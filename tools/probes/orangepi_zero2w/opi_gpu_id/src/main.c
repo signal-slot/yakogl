@@ -13,7 +13,7 @@
  *   4. yd_h618_gpu_probe: the reset, the G31's quirk writes, L2, shader
  *      cores and tiler (gpu::mali::jm::probe);
  *
- * then the PSCI reset. A GPU_ID other than the G31's (0x70930000 under
+ * then the GPU stopped and off. A GPU_ID other than the G31's (0x70930000 under
  * Armbian) stops at step 4 with nothing written to the GPU.
  */
 #include <zephyr/kernel.h>
@@ -21,6 +21,7 @@
 #include <zephyr/sys/printk.h>
 
 #include <yakogl_drivers.h>
+#include <noua.h>
 #include <orangepi_zero2w.h>
 
 static void delay_us(uint32_t us)
@@ -64,25 +65,31 @@ int main(void)
 	int rc;
 
 	printk("opi_gpu_id: build %s\n", OPI_GPU_ID_BUILD);
+	noua_step(1);
 	b.ccu = map(YD_H618_CCU_PHYS, 0x1000);
 	b.prcm = map(YD_H618_PRCM_PHYS, 0x1000);
 	gpu = map(YD_H618_GPU_PHYS, 0x40000);
 	printk("opi_gpu_id: 1 mapped: CCU 0x%lx PRCM 0x%lx GPU 0x%lx\n", (unsigned long)b.ccu,
 	       (unsigned long)b.prcm, (unsigned long)gpu);
 
+	noua_step(2);
 	rc = yd_h618_gpu_up(&b, delay_us, &up);
 	printk("opi_gpu_id: 2 gpu_up rc %d refusal %u: PPU 0x%08x PLL_GPU 0x%08x -> 0x%08x GPU0 "
 	       "0x%08x -> 0x%08x BGR 0x%08x -> 0x%08x, lock %u us, %u Hz\n",
 	       rc, up.refusal, up.ppu_before, up.pll_before, up.pll, up.gpu0_before, up.gpu0,
 	       up.bgr_before, up.bgr, up.lock_us, up.hz);
 	if (rc != 0) {
-		orangepi_zero2w_reset("opi_gpu_id: the GPU did not come up");
+		noua_verdict(NOUA_VERDICT_FAIL);
+		orangepi_zero2w_end("opi_gpu_id: the GPU did not come up");
 	}
+	orangepi_zero2w_gpu_guard(&b, gpu);
 
+	noua_step(3);
 	rc = yd_h618_gpu_ident(gpu, &id);
 	printk("opi_gpu_id: 3 ident rc %d\n", rc);
 	print_ident("3", &id);
 
+	noua_step(4);
 	rc = yd_h618_gpu_probe(gpu, delay_us, &p);
 	printk("opi_gpu_id: 4 probe rc %d stop %u refusal %u detail 0x%08x%08x: reset soft %u us "
 	       "hard %u us, SHADER_CONFIG 0x%08x TILER_CONFIG 0x%08x -> 0x%08x, READY L2 0x%x "
@@ -94,5 +101,6 @@ int main(void)
 		print_ident("4", &p.ident);
 	}
 	printk("opi_gpu_id: %s\n", rc == 0 ? "PASS" : "FAIL");
-	orangepi_zero2w_reset("opi_gpu_id done");
+	noua_verdict(rc == 0 ? NOUA_VERDICT_PASS : NOUA_VERDICT_FAIL);
+	orangepi_zero2w_end("opi_gpu_id done");
 }

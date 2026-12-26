@@ -23,10 +23,11 @@
 //!   logged per space ([`JmGpu::as_log`]).
 //! - job slots: `JS_COMMAND_NEXT` = START runs the chain at `JS_HEAD_NEXT`
 //!   in the space `JS_CONFIG_NEXT` names, walking each header through the
-//!   latched tables (VMSAv8-64 stage 1, 4 KiB granule, the input size from
-//!   `AS_TRANSCFG`; walked here from the descriptors in the model's memory,
-//!   not through the table builder): a write-value job writes its value, a
-//!   null job nothing, any other type is logged ([`JmGpu::ran`]); each
+//!   latched tables (Mali's LPAE format in the legacy address mode, or
+//!   VMSAv8-64 stage 1 with a 4 KiB granule; walked here from the descriptors
+//!   in the model's memory, not through the table builder): a write-value job
+//!   writes its value, a null job nothing, any other type does what the test
+//!   gives ([`JmGpu::other_job`]); all are logged ([`JmGpu::ran`]); each
 //!   header gets exception status DONE. The slot's done bit rises after
 //!   `lag` reads of `JOB_INT_RAWSTAT`.
 //! - faults: a header, payload or target the walk cannot translate (or a
@@ -93,6 +94,19 @@ pub const G31: [(usize, u32); 24] = [
 /// [`JmGpu::g31`] beside the table.
 pub const G31_PRESENT: [(usize, u32); 2] = [(GPU_L2_PRESENT, 1), (GPU_STACK_PRESENT, 1)];
 
+/// A GPU access, by its number in `AS_FAULTSTATUS` bits 9:8.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Access {
+    Execute = 1,
+    Read = 2,
+    Write = 3,
+}
+
+/// What a job of a type this model does not run itself does (address space,
+/// header VA, job type), or the fault it takes: `AS_FAULTSTATUS` and
+/// the address.
+pub type OtherJob = Box<dyn Fn(&JmGpu, u32, u64, u32) -> Result<(), (u32, u64)>>;
+
 /// One address space: the words written, what `UPDATE` latched, the lock
 /// state, reads left while active.
 #[derive(Clone, Copy, Debug, Default)]
@@ -126,6 +140,8 @@ pub struct JmGpu {
     pub ran: RefCell<Vec<(u32, u64, u32)>>,
     /// Every `AS_COMMAND` per space, in order.
     pub as_log: RefCell<Vec<(u32, u32)>>,
+    /// Every other job type, when a test models it.
+    pub other_job: Option<OtherJob>,
     reset_left: RefCell<Option<u32>>,
     power_left: RefCell<[Option<u32>; 3]>,
     spaces: RefCell<[Space; 8]>,
@@ -154,6 +170,7 @@ impl JmGpu {
             mem: RefCell::new(vec![0; mem_bytes]),
             ran: RefCell::new(vec![]),
             as_log: RefCell::new(vec![]),
+            other_job: None,
             reset_left: RefCell::new(None),
             power_left: RefCell::new([None; 3]),
             spaces: RefCell::new([Space::default(); 8]),
@@ -199,44 +216,63 @@ impl JmGpu {
             .collect()
     }
 
-    /// Translate `va` in space `as_nr` for a read or a write: the physical
-    /// address, or the fault's `AS_FAULTSTATUS` (exception code with its
-    /// level; access type 2 read, 3 write in bits 9:8).
-    fn translate(&self, as_nr: u32, va: u64, write: bool) -> Result<u64, u32> {
-        let access = if write { 3 << 8 } else { 2 << 8 };
+    /// Translate `va` in space `as_nr`: the physical address, or the fault's
+    /// `AS_FAULTSTATUS` (exception code with its level; the access type in
+    /// bits 9:8).
+    pub fn translate(&self, as_nr: u32, va: u64, access: Access) -> Result<u64, u32> {
+        let how = (access as u32) << 8;
         let (transtab, _, transcfg) =
-            self.spaces.borrow()[as_nr as usize].latched.ok_or(EXCEPTION_TRANSLATION_FAULT_0 | access)?;
-        assert_eq!(transcfg & 0xf, AS_TRANSCFG_ADRMODE_AARCH64_4K, "only the AArch64 4K mode is modelled");
-        let va_bits = 55 - ((transcfg >> 6) & 0x1f) as u32;
+            self.spaces.borrow()[as_nr as usize].latched.ok_or(EXCEPTION_TRANSLATION_FAULT_0 | how)?;
+        // the mode, and the levels the walk has: the legacy mode's walk is
+        // four levels from a table AS_TRANSTAB's low bits name; the AArch64
+        // mode's follows the input size, 48 bits when the field is 0
+        let lpae = match transcfg & 0xf {
+            AS_TRANSCFG_ADRMODE_LEGACY => {
+                assert_eq!(transtab & 3, AS_TRANSTAB_LPAE_ADRMODE_TABLE, "legacy mode: AS_TRANSTAB names no table");
+                true
+            }
+            AS_TRANSCFG_ADRMODE_AARCH64_4K => false,
+            m => panic!("address mode {m} not modelled"),
+        };
+        let va_bits = match (transcfg >> 6) & 0x1f {
+            0 => 48,
+            ina => 55 - ina as u32,
+        };
         let levels = (va_bits as usize - 12).div_ceil(9);
         let first = 4 - levels;
         if va >> va_bits != 0 {
-            return Err(EXCEPTION_TRANSLATION_FAULT_0 | first as u32 | access);
+            return Err(EXCEPTION_TRANSLATION_FAULT_0 | first as u32 | how);
         }
         let mut table = transtab & 0x0000_ffff_ffff_f000;
         for level in first..4 {
             let shift = 12 + 9 * (3 - level);
             let idx = (va >> shift) & 0x1ff;
-            let d = self.phys_u64(table + idx * 8).ok_or(0xd0 | level as u32 | access)?;
-            if d & 1 == 0 {
-                return Err(EXCEPTION_TRANSLATION_FAULT_0 | level as u32 | access);
+            let d = self.phys_u64(table + idx * 8).ok_or(0xd0 | level as u32 | how)?;
+            // a block above the last level is not modelled: the builder makes
+            // none
+            let want = if level < 3 || !lpae { 3 } else { 1 };
+            if d & 3 != want {
+                return Err(EXCEPTION_TRANSLATION_FAULT_0 | level as u32 | how);
             }
             if level < 3 {
-                if d & 3 != 3 {
-                    // a block: the builder makes none
-                    return Err(EXCEPTION_TRANSLATION_FAULT_0 | level as u32 | access);
-                }
                 table = d & 0x0000_ffff_ffff_f000;
                 continue;
             }
-            if d & 3 != 3 {
-                return Err(EXCEPTION_TRANSLATION_FAULT_0 | 3 | access);
-            }
-            if d & (1 << 10) == 0 {
-                return Err(EXCEPTION_ACCESS_FLAG_0 | 3 | access);
-            }
-            if write && d & (1 << 7) != 0 {
-                return Err(EXCEPTION_PERM_FAULT_0 | 3 | access);
+            let (readable, writable) = if lpae {
+                (d & (1 << 6) != 0, d & (1 << 7) != 0)
+            } else {
+                if d & (1 << 10) == 0 {
+                    return Err(EXCEPTION_ACCESS_FLAG_0 | 3 | how);
+                }
+                (d & (1 << 6) != 0, d & (1 << 7) == 0)
+            };
+            let allowed = match access {
+                Access::Read => readable,
+                Access::Write => writable,
+                Access::Execute => readable && d & (1 << 54) == 0,
+            };
+            if !allowed {
+                return Err(EXCEPTION_PERM_FAULT_0 | 3 | how);
             }
             return Ok((d & 0x0000_ffff_ffff_f000) | (va & 0xfff));
         }
@@ -244,20 +280,20 @@ impl JmGpu {
     }
 
     /// `n` bytes at `va`, or the fault: its status and the address.
-    fn read_va(&self, as_nr: u32, va: u64, n: usize) -> Result<Vec<u8>, (u32, u64)> {
+    pub fn read_va(&self, as_nr: u32, va: u64, n: usize) -> Result<Vec<u8>, (u32, u64)> {
         let mut out = Vec::with_capacity(n);
         for i in 0..n as u64 {
-            let pa = self.translate(as_nr, va + i, false).map_err(|s| (s, va + i))?;
+            let pa = self.translate(as_nr, va + i, Access::Read).map_err(|s| (s, va + i))?;
             let o = pa.wrapping_sub(self.mem_base) as usize;
             out.push(*self.mem.borrow().get(o).ok_or((0x88u32 | 2 << 8, va + i))?);
         }
         Ok(out)
     }
 
-    fn write_va(&self, as_nr: u32, va: u64, bytes: &[u8]) -> Result<(), (u32, u64)> {
+    pub fn write_va(&self, as_nr: u32, va: u64, bytes: &[u8]) -> Result<(), (u32, u64)> {
         for (i, b) in bytes.iter().enumerate() {
             let at = va + i as u64;
-            let pa = self.translate(as_nr, at, true).map_err(|s| (s, at))?;
+            let pa = self.translate(as_nr, at, Access::Write).map_err(|s| (s, at))?;
             let o = pa.wrapping_sub(self.mem_base) as usize;
             *self.mem.borrow_mut().get_mut(o).ok_or((0x88u32 | 3 << 8, at))? = *b;
         }
@@ -290,6 +326,10 @@ impl JmGpu {
                     k => panic!("write-value type {k} not modelled"),
                 };
                 self.write_va(as_nr, target, &bytes).map_err(fault)?;
+            } else if job_type != JOB_TYPE_NULL {
+                if let Some(run) = &self.other_job {
+                    run(self, as_nr, va, job_type).map_err(fault)?;
+                }
             }
             self.write_va(as_nr, va, &EXCEPTION_DONE.to_le_bytes()).map_err(fault)?;
             last = va;
@@ -427,6 +467,10 @@ impl Mmio for JmGpu {
                     Some(n) => *r = Some(n - 1),
                     None => {}
                 }
+            }
+            JOB_INT_JS_STATE => {
+                let runs = self.runs.borrow();
+                return (0..3).filter(|&s| runs[s].is_some()).map(|s| 1 << s).sum();
             }
             JOB_INT_RAWSTAT => {
                 for slot in 0..3u32 {

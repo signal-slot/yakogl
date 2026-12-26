@@ -154,6 +154,8 @@ endif()
 if(CONFIG_YAKOGL_ORANGEPI_ZERO2W)
   zephyr_library_named(yakogl_board_orangepi_zero2w)
   zephyr_library_sources(orangepi_zero2w/orangepi_zero2w.c)
+  zephyr_library_sources_ifdef(CONFIG_YAKOGL_ORANGEPI_ZERO2W_NOUA
+    orangepi_zero2w/noua.c orangepi_zero2w/ramlog.c)
   add_dependencies(yakogl_board_orangepi_zero2w yakogl_drivers_rust)
   zephyr_include_directories(orangepi_zero2w)
   if(YAKOGL_WERROR)

@@ -9,7 +9,8 @@
 //! - with `mali`, the G31's identity read with no write
 //!   ([`yd_h618_gpu_ident`]) and the job manager's bring-up: reset, quirk
 //!   writes, L2, shader cores, tiler ([`yd_h618_gpu_probe`];
-//!   gpu::mali::jm::probe).
+//!   gpu::mali::jm::probe), then an address space and a first job
+//!   ([`yd_h618_gpu_tri`]; board::orangepi_zero2w_tri).
 //!
 //! The image hands in where it mapped each block (`device_map`); the
 //! physical addresses are the `YD_H618_*_PHYS` of the header.
@@ -152,9 +153,12 @@ pub unsafe extern "C" fn yd_h618_gpu_up(
 #[cfg(any(feature = "mali", test))]
 mod mali {
     use super::*;
-    use crate::gpu::mali::jm::{self, JmIdent, JmModel, JmProbe, JmStop};
+    use crate::board::orangepi_zero2w_tri::{self as tri, Host, Plan};
+    use crate::gpu::mali::jm::{self, JmIdent, JmModel, JmProbe, JmStop, PtFormat};
+    use crate::gpu::mali::pgtable::{Table, PAGE};
     #[cfg(test)]
     use crate::gpu::mali::MaliRefusal;
+    use crate::mmio::Mmio;
 
     /// `struct yd_h618_gpu_ident`: the job manager's identity words in
     /// [`JmIdent`]'s order, the 64-bit ones lo, hi; `model` 1 for the G31,
@@ -341,6 +345,226 @@ mod mali {
             -EIO
         }
     }
+
+    /// `struct yd_h618_tri`: the memory and the callbacks of
+    /// [`yd_h618_gpu_tri`].
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    pub struct YdH618Tri {
+        /// [`YD_H618_TRI_ARENA_BYTES`] of memory, 4 KiB aligned, uncached
+        /// (Normal non-cacheable), and its physical address.
+        pub arena: *mut u8,
+        pub arena_pa: u64,
+        /// [`YD_H618_TRI_FORMAT_LPAE`] or [`YD_H618_TRI_FORMAT_AARCH64`].
+        pub format: u32,
+        /// 3 or 4: the last stage run.
+        pub last_stage: u32,
+        /// The step about to run.
+        pub step: Option<extern "C" fn(u32)>,
+        /// A line of the log, NUL-terminated, without its end of line.
+        pub line: Option<extern "C" fn(*const core::ffi::c_char)>,
+        pub delay_us: Option<extern "C" fn(u32)>,
+        /// Where each GPU access is recorded before it is made ([`Traced`]),
+        /// or null.
+        pub trace: *mut u32,
+    }
+
+    /// The GPU's registers with the last access recorded in memory that
+    /// outlives a reset: a register access that never completes stops the
+    /// CPU, and then this names it. Four words: the accesses begun, the last
+    /// one's register offset (bit 31: a write), its value (a read: 0), the
+    /// accesses completed.
+    pub(super) struct Traced<M> {
+        hw: M,
+        gpu: usize,
+        at: *mut u32,
+    }
+
+    impl<M: Mmio> Traced<M> {
+        /// # Safety
+        /// `at` is null or four aligned words, uncached on the board.
+        pub(super) unsafe fn new(hw: M, gpu: usize, at: *mut u32) -> Traced<M> {
+            Traced { hw, gpu, at }
+        }
+        fn put(&self, word: usize, v: u32) {
+            // SAFETY: `new`'s contract; `word` is below 4.
+            unsafe { self.at.add(word).write_volatile(v) }
+        }
+        fn around<R>(&self, what: u32, val: u32, access: impl FnOnce() -> R) -> R {
+            if self.at.is_null() {
+                return access();
+            }
+            // SAFETY: `new`'s contract.
+            let n = unsafe { self.at.read_volatile() }.wrapping_add(1);
+            self.put(1, what);
+            self.put(2, val);
+            self.put(0, n);
+            barrier();
+            let r = access();
+            self.put(3, n);
+            r
+        }
+    }
+
+    impl<M: Mmio> Mmio for Traced<M> {
+        fn read32(&self, addr: usize) -> u32 {
+            self.around((addr - self.gpu) as u32, 0, || self.hw.read32(addr))
+        }
+        fn write32(&self, addr: usize, val: u32) {
+            self.around((addr - self.gpu) as u32 | 1 << 31, val, || self.hw.write32(addr, val))
+        }
+        fn read8(&self, addr: usize) -> u8 {
+            self.hw.read8(addr)
+        }
+        fn write8(&self, addr: usize, val: u8) {
+            self.hw.write8(addr, val)
+        }
+    }
+
+    /// Completes the stores before it.
+    fn barrier() {
+        #[cfg(target_arch = "aarch64")]
+        // SAFETY: a barrier.
+        unsafe {
+            core::arch::asm!("dsb sy", options(nostack, preserves_flags));
+        }
+    }
+
+    /// `struct yd_h618_quiet`: what [`yd_h618_gpu_off`] saw
+    /// ([`jm::Quiesced`]); `u32::MAX` in the last two: nothing refused.
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub struct YdH618Quiet {
+        pub js_before: u32,
+        pub js_after: u32,
+        pub as_status: u32,
+        pub reset_raw: u32,
+    }
+
+    /// The GPU mapped at `gpu` stopped (jobs, address space 0, reset;
+    /// gpu::mali::jm::quiesce), then its bus gate, its clock, its reset and
+    /// its power domain off (soc::h618::gpu_down). Only after
+    /// [`yd_h618_gpu_up`] returned 0: a register read of an unpowered GPU may
+    /// never complete. At most about 40 ms. 0, `-EINVAL`.
+    ///
+    /// # Safety
+    /// As [`yd_h618_gpu_probe`]'s; `trace` as [`YdH618Tri`]'s; any context.
+    #[no_mangle]
+    pub unsafe extern "C" fn yd_h618_gpu_off(
+        b: *const YdH618Bases,
+        gpu: usize,
+        delay_us: Option<extern "C" fn(u32)>,
+        trace: *mut u32,
+        out: *mut YdH618Quiet,
+    ) -> i32 {
+        // SAFETY: the caller's contract.
+        let (Some(b), Some(delay_us), Some(out)) = (unsafe { b.as_ref() }, delay_us, unsafe { out.as_mut() }) else {
+            return -EINVAL;
+        };
+        if gpu == 0 || b.ccu == 0 || b.prcm == 0 {
+            return -EINVAL;
+        }
+        // SAFETY: the caller's contract.
+        let (t, hw) = unsafe { (Traced::new(Hw::new(), gpu, trace), Hw::new()) };
+        let q = jm::quiesce(&t, gpu, 0, &mut |us| delay_us(us));
+        h618::gpu_down(&hw, Bases { ccu: b.ccu, prcm: b.prcm });
+        *out = YdH618Quiet {
+            js_before: q.js_before,
+            js_after: q.js_after,
+            as_status: q.as_stuck.unwrap_or(u32::MAX),
+            reset_raw: q.reset_refused.map_or(u32::MAX, |(_, raw)| raw),
+        };
+        0
+    }
+
+    pub const YD_H618_TRI_ARENA_BYTES: usize = 0x0001_2000;
+    const _: () = assert!(tri::ARENA_BYTES == YD_H618_TRI_ARENA_BYTES);
+    pub const YD_H618_TRI_FORMAT_LPAE: u32 = 0;
+    pub const YD_H618_TRI_FORMAT_AARCH64: u32 = 1;
+
+    /// The image under the stages: its arena and its callbacks.
+    struct Image {
+        arena: *mut u8,
+        step: extern "C" fn(u32),
+        line: extern "C" fn(*const core::ffi::c_char),
+        delay_us: extern "C" fn(u32),
+    }
+
+    impl Image {
+        /// `len` bytes at `at` are in the arena.
+        fn at(&self, at: usize, len: usize) -> *mut u8 {
+            assert!(at <= tri::ARENA_BYTES && len <= tri::ARENA_BYTES - at);
+            // SAFETY: inside the arena, whose size the caller vouched for.
+            unsafe { self.arena.add(at) }
+        }
+    }
+
+    impl Host for Image {
+        fn step(&mut self, step: u32) {
+            (self.step)(step);
+        }
+        fn line(&mut self, line: &str) {
+            let mut b = [0u8; 256];
+            let n = line.len().min(b.len() - 1);
+            b[..n].copy_from_slice(&line.as_bytes()[..n]);
+            (self.line)(b.as_ptr().cast());
+        }
+        fn delay_us(&mut self, us: u32) {
+            (self.delay_us)(us);
+        }
+        fn barrier(&mut self) {
+            barrier();
+        }
+        fn fill(&mut self, at: usize, len: usize, byte: u8) {
+            // SAFETY: `at` checked the range; the GPU runs no job meanwhile.
+            unsafe { self.at(at, len).write_bytes(byte, len) }
+        }
+        fn write(&mut self, at: usize, bytes: &[u8]) {
+            // SAFETY: as in `fill`; `bytes` is not in the arena.
+            unsafe { self.at(at, bytes.len()).copy_from_nonoverlapping(bytes.as_ptr(), bytes.len()) }
+        }
+        fn read(&mut self, at: usize, out: &mut [u8]) {
+            // SAFETY: as in `write`.
+            unsafe { self.at(at, out.len()).copy_to_nonoverlapping(out.as_mut_ptr(), out.len()) }
+        }
+        fn tables(&mut self, build: &mut dyn FnMut(&mut [Table])) {
+            let p = self.at(0, tri::TABLE_PAGES * PAGE as usize).cast::<Table>();
+            // SAFETY: the arena's first pages, 4 KiB aligned, zeroed by the
+            // run before this; the slice ends with the call, before the
+            // tables are given to the GPU.
+            build(unsafe { core::slice::from_raw_parts_mut(p, tri::TABLE_PAGES) });
+        }
+    }
+
+    /// An address space (stage 3) and a write-value job (4) on the GPU mapped at `gpu` that [`yd_h618_gpu_probe`] brought up:
+    /// board::orangepi_zero2w_tri::run. 0, the step that failed (its reason
+    /// is in the lines), `-EINVAL`.
+    ///
+    /// # Safety
+    /// As [`yd_h618_gpu_probe`]'s; `t` points at the record, whose arena is
+    /// as [`YdH618Tri`] says and used by nothing else.
+    #[no_mangle]
+    pub unsafe extern "C" fn yd_h618_gpu_tri(gpu: usize, t: *const YdH618Tri) -> i32 {
+        // SAFETY: the caller's contract.
+        let Some(t) = (unsafe { t.as_ref() }) else { return -EINVAL };
+        let (Some(step), Some(line), Some(delay_us)) = (t.step, t.line, t.delay_us) else { return -EINVAL };
+        let format = match t.format {
+            YD_H618_TRI_FORMAT_LPAE => PtFormat::MaliLpae,
+            YD_H618_TRI_FORMAT_AARCH64 => PtFormat::Aarch64_4k,
+            _ => return -EINVAL,
+        };
+        let aligned = (t.arena as u64 | t.arena_pa) & (PAGE - 1) == 0;
+        if gpu == 0 || t.arena.is_null() || !aligned || !(3..=4).contains(&t.last_stage) {
+            return -EINVAL;
+        }
+        // SAFETY: the caller's contract.
+        let hw = unsafe { Traced::new(Hw::new(), gpu, t.trace) };
+        let mut h = Image { arena: t.arena, step, line, delay_us };
+        match tri::run(&hw, gpu, t.arena_pa, &Plan { format, last_stage: t.last_stage }, &mut h) {
+            Ok(()) => 0,
+            Err(step) => step as i32,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -349,6 +573,7 @@ mod tests {
     use super::*;
     use crate::gpu::mali::jm::mock::{JmGpu, BASE, G31_GPU_ID};
     use crate::gpu::mali::jm::{probe, JmProbe};
+    use crate::mmio::Mmio;
 
     const H: &str = include_str!("../../include/yakogl_drivers.h");
 
@@ -367,6 +592,8 @@ mod tests {
             ("YD_H618_PROBE_STOP_UNSUPPORTED", YD_H618_PROBE_STOP_UNSUPPORTED),
             ("YD_H618_PROBE_STOP_RESET", YD_H618_PROBE_STOP_RESET),
             ("YD_H618_PROBE_STOP_POWER", YD_H618_PROBE_STOP_POWER),
+            ("YD_H618_TRI_FORMAT_LPAE", YD_H618_TRI_FORMAT_LPAE),
+            ("YD_H618_TRI_FORMAT_AARCH64", YD_H618_TRI_FORMAT_AARCH64),
         ] {
             assert_eq!(def(name), v, "{name}");
         }
@@ -378,6 +605,7 @@ mod tests {
             ("YD_H618_PRCM_PHYS", h618::PRCM_BASE),
             ("YD_H618_WDT_PHYS", h618::WDT_BASE),
             ("YD_H618_GPU_PHYS", h618::GPU_BASE),
+            ("YD_H618_TRI_ARENA_BYTES", YD_H618_TRI_ARENA_BYTES),
         ] {
             let l = H.lines().find(|l| l.starts_with(&format!("#define {name} "))).expect(name);
             let hex = l.split_whitespace().nth(2).unwrap().trim_start_matches("0x").trim_end_matches('u');
@@ -386,6 +614,8 @@ mod tests {
         assert!(H.contains("_Static_assert(sizeof(struct yd_h618_gpu_up) == 44,"));
         assert!(H.contains("_Static_assert(sizeof(struct yd_h618_gpu_ident) == 124,"));
         assert!(H.contains("_Static_assert(sizeof(struct yd_h618_gpu_probe) == 172,"));
+        assert_eq!((size_of::<YdH618Tri>(), size_of::<YdH618Quiet>()), (56, 16));
+        assert!(H.contains("_Static_assert(sizeof(struct yd_h618_tri) == 56,"));
     }
 
     #[test]
@@ -401,6 +631,34 @@ mod tests {
             assert_eq!(yd_h618_gpu_up(&YdH618Bases { ccu: 1, prcm: 1 }, None, &mut up), -EINVAL);
             assert_eq!(yd_h618_gpu_ident(0, &mut YdH618GpuIdent::default()), -EINVAL);
             assert_eq!(yd_h618_gpu_probe(1, Some(d), core::ptr::null_mut()), -EINVAL);
+            assert_eq!(yd_h618_gpu_tri(1, core::ptr::null()), -EINVAL);
+            extern "C" fn l(_: *const core::ffi::c_char) {}
+            let good = YdH618Tri {
+                arena: 0x1000 as *mut u8,
+                arena_pa: 0x1000,
+                format: YD_H618_TRI_FORMAT_LPAE,
+                last_stage: 4,
+                step: Some(d),
+                line: Some(l),
+                delay_us: Some(d),
+                trace: core::ptr::null_mut(),
+            };
+            let (b1, mut q) = (YdH618Bases { ccu: 1, prcm: 1 }, YdH618Quiet::default());
+            let none = core::ptr::null_mut();
+            assert_eq!(yd_h618_gpu_off(&b, 1, Some(d), none, &mut q), -EINVAL);
+            assert_eq!(yd_h618_gpu_off(&b1, 0, Some(d), none, &mut q), -EINVAL);
+            assert_eq!(yd_h618_gpu_off(&b1, 1, None, none, &mut q), -EINVAL);
+            assert_eq!(yd_h618_gpu_off(&b1, 1, Some(d), none, core::ptr::null_mut()), -EINVAL);
+            for bad in [
+                YdH618Tri { arena: core::ptr::null_mut(), ..good },
+                YdH618Tri { arena_pa: 0x1010, ..good },
+                YdH618Tri { format: 2, ..good },
+                YdH618Tri { last_stage: 2, ..good },
+                YdH618Tri { last_stage: 5, ..good },
+                YdH618Tri { line: None, ..good },
+            ] {
+                assert_eq!(yd_h618_gpu_tri(1, &bad), -EINVAL);
+            }
         }
     }
 
@@ -415,6 +673,37 @@ mod tests {
         assert_eq!((o.shader_config, o.ready), (1 << 17, [1, 1, 1]));
         assert_eq!((o.ident.gpu_id, o.ident.model, o.ident.mmu_features), (G31_GPU_ID, YD_H618_MODEL_G31, 0x2821));
         assert_eq!(o.ident.js_features, [0x20e, 0x4fe, 0x7e]);
+    }
+
+    /// A register whose access never completes, seen from after the reset:
+    /// the words name it, and say that it did not complete.
+    #[test]
+    fn the_trace_names_the_access_before_it_is_made() {
+        struct Stuck;
+        impl Mmio for Stuck {
+            fn read32(&self, a: usize) -> u32 {
+                assert_ne!(a, 0x1_0024, "stuck");
+                7
+            }
+            fn write32(&self, _: usize, _: u32) {}
+            fn read8(&self, _: usize) -> u8 {
+                unreachable!()
+            }
+            fn write8(&self, _: usize, _: u8) {
+                unreachable!()
+            }
+        }
+        let mut w = [0u32; 4];
+        // SAFETY: `w` is four words.
+        let t = unsafe { Traced::new(Stuck, 0x1_0000, w.as_mut_ptr()) };
+        t.write32(0x1_0020, 3);
+        assert_eq!(t.read32(0x1_0028), 7);
+        let hung = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.read32(0x1_0024)));
+        assert!(hung.is_err());
+        assert_eq!(w, [3, 0x24, 0, 2]);
+        // SAFETY: no trace.
+        let t = unsafe { Traced::new(Stuck, 0x1_0000, core::ptr::null_mut()) };
+        t.write32(0x1_0020, 3);
     }
 
     #[test]
