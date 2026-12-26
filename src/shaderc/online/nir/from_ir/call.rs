@@ -745,7 +745,12 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         let t = &mut *self.t;
         let c =
             if c.src.swizzle[0] == 0 && t.b.sh.def(c.src.def).comps == 1 { c.src.def } else { t.swizzle(c.src, 1)? };
+        let old = match t.b.cursor {
+            Cursor::BeforeBlock(b) | Cursor::AfterBlock(b) => b,
+            Cursor::BeforeInstr(i) | Cursor::AfterInstr(i) => t.b.sh.instr(i).block,
+        };
         let nif = t.b.push_if(c)?;
+        t.split_head(old, nif);
         t.enter();
         let deref = self.t.b.deref_var(var)?;
         let v = then_(self)?;
@@ -797,6 +802,34 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         let sign = 1u64 << (bits - 1);
         let def = b.imm(bits, if rest { sign - 1 } else { sign })?;
         Ok(builtins::Val { src: AluSrc::from(def), width: 1 })
+    }
+}
+
+impl Tx<'_, '_, '_, '_> {
+    /// A built-in's `if` ([`Site::branch`]) goes before the caller's
+    /// statement, ahead of what that statement made already (a look-up's
+    /// sampler `deref_var`, `texture2D(m0, refract(.., u).st ..)`), so the
+    /// insertion splits the block `old` there and the instructions before
+    /// the `if` move to a new block in front (cf_edit.rs
+    /// `split_block_before_instr`, as Mesa's split_block_before_instr):
+    /// the head of `old`'s list is that block now. [`Tx::start`] and the
+    /// declarations placed at that head or after an instruction that moved
+    /// ([`Tx::decls`]) follow it, as nir_lower_variable_initializers reads
+    /// `nir_start_block` when it runs ([`Tx::initializers`]).
+    fn split_head(&mut self, old: BlockId, nif: super::super::CfId) {
+        let Cursor::AfterBlock(front) = self.b.sh.before_cf_node(nif) else { return };
+        if front == old {
+            return;
+        }
+        if self.start == old {
+            self.start = front;
+        }
+        let sh = &self.b.sh;
+        for d in self.decls.as_mut_slice() {
+            if d.1 == old && (d.2.is_none() || sh.instr(d.2).block == front) {
+                d.1 = front;
+            }
+        }
     }
 }
 
