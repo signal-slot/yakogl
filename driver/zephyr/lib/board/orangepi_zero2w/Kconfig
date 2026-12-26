@@ -31,6 +31,16 @@ config YAKOGL_ORANGEPI_ZERO2W_GPU_PROBE
 	  yd_h618_gpu_tri or yd_h618_gpu_off (ffi::h618): the probes opi_gpu_id and opi_gpu_tri
 	  (tools/probes/orangepi_zero2w).
 
+config YAKOGL_ORANGEPI_ZERO2W_DISPLAY_PROBE
+	bool "The display's probe guard"
+	depends on !YAKOGL_ORANGEPI_ZERO2W_GPU_PROBE
+	help
+	  For an image that calls yd_h618_disp_up (ffi::h618_display, in the
+	  drivers crate of every image for the board): the probes opi_disp_*
+	  (tools/probes/orangepi_zero2w). orangepi_zero2w_disp_guard() has the
+	  run's end turn the display off before the reset. The end has one
+	  hook, so an image has this or the GPU's.
+
 config YAKOGL_ORANGEPI_ZERO2W_NOUA
 	bool "The console and a status word left for Linux after the reset"
 	default y
