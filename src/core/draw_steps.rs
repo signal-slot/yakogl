@@ -60,30 +60,37 @@ pub enum Step {
      * what it counts under them. One set keeps the steps within the
      * record's 4-bit step field (record.rs CHECK_RUN_STEP_MAX), which a set
      * per back end would not. */
-    /// The back end's checks and bookkeeping around its steps below.
+    /// The back end's checks and bookkeeping around its steps below. Mali
+    /// (arch 7, the one of its two paths that is timed): the programs' tables
+    /// for the draw.
     BackRest,
     /// The depth/stencil surface chosen. GC7000: `ds_cache::select` (a
     /// plane moved on the CPU is here). PowerVR: the frame's depth/stencil
-    /// buffers made room for, resolved, seeded and refused.
+    /// buffers made room for, resolved, seeded and refused. Mali: the frame
+    /// opened (one of another target ended), its clear and its depth/stencil
+    /// buffer.
     BackDs,
     /// The textures' data or state the draw needs. GC7000: the tiled copies
     /// of mipmapped layered textures. PowerVR: the texture descriptors of
     /// both stages.
     BackTextures,
     /// A frame submitted and the next opened (a wait for a kick is here),
-    /// and, on the GC7000, memory for a draw too large for the arena.
+    /// and, on the GC7000, memory for a draw too large for the arena. Mali: the
+    /// draw's programs found in the frame, or uploaded into it.
     BackFrame,
     /// The uniforms and uniform blocks. GC7000: copied into the stream or
     /// memory. PowerVR: the snapshots, the block address pairs and the
-    /// common-store DMA programs that fill the shared registers.
+    /// common-store DMA programs that fill the shared registers. Mali: the two
+    /// stages' words put together.
     BackUniforms,
     /// The vertex input and the indices. PowerVR: the staged indices and
-    /// arrays copied into the arena and the vertex-fetch PDS program.
+    /// arrays copied into the arena and the vertex-fetch PDS program. Mali: the
+    /// attributes, the indices and the textures staged.
     BackVertex,
     /// The draw's state and commands. GC7000: the clear and the draw
     /// written into the stream. PowerVR: the fragment kick and varying PDS
     /// programs, the PPP state block, the depth-bias and scissor tables and
-    /// the VDM words.
+    /// the VDM words. Mali: the descriptors and the jobs.
     BackEmit,
 }
 
