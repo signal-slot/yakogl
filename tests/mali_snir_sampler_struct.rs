@@ -310,10 +310,12 @@ fn the_other_structure_shapes_are_refused_by_name() {
     let cases: &[(&str, &str)] = &[
         /* u.b unread in a structure that is no array: Mesa's index, now
          * (tests/mali_snir_struct_sampler.rs) */
-        /* u[1] unread: update_array_sizes would not shrink Mesa's */
+        /* u[1] unread, one member and nothing after: Mesa's index, now
+         * (tests/mali_snir_struct_sampler.rs, from_ir/tex.rs
+         * `unread_trail`); u[0] unread below the read u[1] is not */
         (
             "precision mediump float;\nstruct S { sampler2D a; };\nuniform S u[2];\n\
-             varying mediump vec4 v_coords;\nvoid main() { gl_FragColor = texture2D(u[0].a, v_coords.xy); }\n",
+             varying mediump vec4 v_coords;\nvoid main() { gl_FragColor = texture2D(u[1].a, v_coords.xy); }\n",
             "a structure some of whose samplers no look-up of the stage reads",
         ),
         /* a sampler array in an array of structures: sampler2D[2][2] */

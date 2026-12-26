@@ -8,7 +8,8 @@
 //! They are the dEQP-GLES2 programs with samplers inside structs and
 //! struct arrays (array, arrfnarg, fnarg, nested, sampler; each as vs and
 //! fs). The path refused them at the sampler-in-struct translation of
-//! src/shaderc/online/nir/from_ir/tex.rs.
+//! src/shaderc/online/nir/from_ir/tex.rs; it compiles each of them to
+//! Mesa's words now.
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product is byte-equal to the reference in every region.
@@ -30,41 +31,41 @@ use yakogl::shaderc::online::mali::snir::{product, PassError};
 const LOWERED: &[&str] = &[
     "deqp_snsst_array_fs",
     "deqp_snsst_array_vs",
+    "deqp_snsst_arrfnarg_fs",
+    "deqp_snsst_arrfnarg_vs",
+    "deqp_snsst_fnarg_fs",
+    "deqp_snsst_fnarg_vs",
     "deqp_snsst_nested_fs",
     "deqp_snsst_nested_vs",
     "deqp_snsst_sampler_fs",
     "deqp_snsst_sampler_vs",
 ];
 
-/// The refusal of the programs that pass a sampler member to a function.
-const SAMPLER_PARAM: &str = "glsl_to_nir: a sampler parameter (glsl_to_nir derefs its uniform at the call; not built)";
-
 /// What the product (the GL core's compile and link) gives for a pair.
+/// No refused pair now; kept for a pair the path refuses again.
+#[allow(dead_code)]
 enum Product {
     /// Mesa's words, byte for byte (light1omni, with its structure
     /// members' values, tests/mali_ref/mod.rs `STRUCT_VALUES`).
     Equal,
-    /// It compiles the pair, but not to Mesa's words. No refused pair is
-    /// one now; kept for a pair the path refuses again.
-    #[allow(dead_code)]
+    /// It compiles the pair, but not to Mesa's words.
     Differs,
 }
 
 /// A program the path still refuses: its name, the path's refusal text
 /// now, and what the product gives.
+#[allow(dead_code)]
 struct Refused {
     name: &'static str,
     path: &'static str,
     product: Product,
 }
 
-/// The programs the path still refuses.
-const REFUSED: &[Refused] = &[
-    Refused { name: "deqp_snsst_arrfnarg_fs", path: SAMPLER_PARAM, product: Product::Equal },
-    Refused { name: "deqp_snsst_arrfnarg_vs", path: SAMPLER_PARAM, product: Product::Equal },
-    Refused { name: "deqp_snsst_fnarg_fs", path: SAMPLER_PARAM, product: Product::Equal },
-    Refused { name: "deqp_snsst_fnarg_vs", path: SAMPLER_PARAM, product: Product::Equal },
-];
+/// The programs the path still refuses. None now: the four that pass a
+/// structure holding a sampler to a function (fnarg, arrfnarg) moved to
+/// [`LOWERED`] once the path built their sampler parameter and admitted
+/// the unread trailing elements of `S s[2]` (from_ir/tex.rs `unread_trail`).
+const REFUSED: &[Refused] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
