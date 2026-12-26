@@ -103,6 +103,11 @@ pub struct Compiled {
     /// target's `BLEND` takes (bifrost_compile.c:1703), 0 for a target the
     /// program does not blend to.
     pub blend_types: [u8; 8],
+    /// `info.bifrost->blend[rt].return_offset`: where in the program a
+    /// blend shader of target rt returns to (bi_pack.c
+    /// `bi_collect_blend_ret_addr`), 0 when the target's `BLEND` ends the
+    /// program (the blend shader then ends the thread).
+    pub blend_returns: [u32; 8],
 }
 
 /// `first_block->reg_live_in` as `bi_compile_variant` reads it (:4686-4687):
@@ -172,5 +177,12 @@ pub fn compile_bifrost(
         wait_7: packed.wait_7,
         preload,
         blend_types: ctx.blend_types,
+        blend_returns: {
+            let mut r = [0u32; 8];
+            for &(rt, offset) in &packed.blend_returns {
+                r[usize::from(rt)] = offset as u32;
+            }
+            r
+        },
     })
 }

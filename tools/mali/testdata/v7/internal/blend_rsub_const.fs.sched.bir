@@ -1,0 +1,34 @@
+
+block0 {
+id(0) nbb
+	*         _.h00 = LSHIFT_AND.i32 r60, fau.y, t.b0
+	+ NOP
+	* NOP
+	+         r3:r4 = LD_TILE.v4.f16 fau.y, t0, fau.x
+ff000000000ed000 1f00000000 
+
+id(0) wait(0 ) nbb
+	*         _.h00 = FADD.v2f16.clamp_0_1 r1, t.neg
+	+         _.h00 = V2F32_TO_V2F16.clamp_0_1 fau.x, fau.y
+	*         _.h00 = FMA.v2f16 t0, t1, t.neg
+	+         _.h00 = FADD.v2f16 t1.neg, fau.y.h00
+	*         r1 = FMA.v2f16 r4, t1, t0.neg
+	+ NOP
+	*         _.h00 = FADD.v2f16.clamp_0_1 r0, t.neg
+	+         _.h00 = V2F32_TO_V2F16.clamp_0_1 fau.x, fau.y
+	*         _.h00 = FMA.v2f16 t0, t1, t.neg
+	+         _.h00 = FADD.v2f16 t1.neg, fau.y.h00
+	*         r0 = FMA.v2f16 r3, t1, t0.neg
+	+ NOP
+	* NOP
+	+         r0 = BLEND.f16 r0:r1, r60, fau.x, fau.y, _.h00, sr_count:2, sr_count_2:2
+ed00000000019 3c0000000000 
+
+id(0) nbb r_uncond no_prefetch
+	* NOP
+	+         JUMP r48
+
+}
+slot 0 reads: r0 r1
+
+

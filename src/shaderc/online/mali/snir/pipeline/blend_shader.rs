@@ -46,8 +46,14 @@ use super::{refuse, Run, Trace, R};
 /// variant, `BI_IDVS_NONE`), on v10. The NIR left is what
 /// `blend::shader_snir` selects.
 pub fn blend(sh: &mut Shader, trace: Trace) -> R<()> {
+    blend_on(sh, trace, 10)
+}
+
+/// [`blend`] on `arch`: 10 (the Mali-G610), or 7 (the Mali-G31), whose
+/// NIR left the Bifrost selection takes (`snir::blend_bifrost`).
+pub fn blend_on(sh: &mut Shader, trace: Trace, arch: u32) -> R<()> {
     let mut trace = trace;
-    let mut run = Run::new(&mut trace, 10);
+    let mut run = Run::new(&mut trace, arch);
     if sh.stage != Stage::Fragment {
         return refuse("pipeline::blend", "a vertex shader");
     }
@@ -88,8 +94,7 @@ pub fn blend(sh: &mut Shader, trace: Trace) -> R<()> {
     /* pan_varying_collect_formats reads the inputs and outputs: none; with
      * is_blend no pan_nir_lower_fs_inputs */
     run.pass(sh, "pan_nir_lower_fs_outputs", |sh| io_fs::pan_nir_lower_fs_outputs(sh, false))?;
-    /* a blend shader is compiled on v10 */
-    postprocess_tail(run, sh, 10)?;
+    postprocess_tail(run, sh, arch)?;
 
     /* pan_shader_compile (pan_compiler.c:325-341) */
     run.guard(sh, "nir_inline_sysval", not_in_the_table)?;

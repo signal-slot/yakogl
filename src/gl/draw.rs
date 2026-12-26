@@ -6187,6 +6187,7 @@ fn draw_arrays(c: Option<&mut GlContext>, st: &mut DrawState, mode: GLenum, firs
     d.index_size = 0;
     d.index_cpu = core::ptr::null();
     d.index_bytes = 0;
+    d.index_bounds_valid = false;
 
     let mut kicks =
         StagingKicks { index: &mut st.index_kick, attrib: &mut st.attrib_kick, dup: &mut st.dup_kick, pg: &mut st.pg };
@@ -6300,6 +6301,62 @@ impl Drop for HeapCopy {
     }
 }
 
+/// The smallest and the largest of the `count` indices of `isz` bytes at
+/// byte `off` of element buffer `ib` (name `h` of share group `group`),
+/// read in place by the draw: from the buffer's cache of them
+/// (`index_bounds`), else, on a miss, one pass over its CPU view (its cache
+/// lines invalidated first), or over a copy the OSAL reads when it has
+/// none. `None` when neither can be had.
+fn in_place_index_bounds(
+    group: u8,
+    h: GLuint,
+    ib: &mut super::context::GlBuffer,
+    off: usize,
+    isz: u8,
+    count: GLsizei,
+    ops: &osal::OsalOps,
+) -> Option<[u32; 2]> {
+    /// The indices a miss reads: `n` bytes at `at`, the buffer's own or
+    /// those of the heap copy it holds until the pass is done.
+    struct Indices {
+        at: *const u8,
+        n: usize,
+        _copy: HeapCopy,
+    }
+    impl AsRef<[u8]> for Indices {
+        fn as_ref(&self) -> &[u8] {
+            // SAFETY: `n` readable bytes at `at`, in the buffer's mapping
+            // or the heap copy this holds.
+            unsafe { core::slice::from_raw_parts(self.at, self.n) }
+        }
+    }
+    let n = (count as usize).checked_mul(usize::from(isz))?;
+    let read = || -> Option<Indices> {
+        if !ib.mem.cpu.is_null() {
+            // SAFETY: the caller checked off + n against the buffer's size,
+            // inside its CPU mapping.
+            let at = unsafe {
+                let at = (ib.mem.cpu as *mut u8).add(off);
+                invd_cache(at as *mut c_void, n);
+                at
+            };
+            return Some(Indices { at, n, _copy: HeapCopy(core::ptr::null_mut()) });
+        }
+        let read = ops.gpu_read?;
+        let tmp = HeapCopy(
+            // SAFETY: malloc has no preconditions.
+            unsafe { util::malloc(n) } as *mut u8,
+        );
+        // SAFETY: `tmp` has room for n bytes; `ib.mem` is a live allocation
+        // holding off + n.
+        if tmp.0.is_null() || unsafe { read(&mut ib.mem, off, tmp.0 as *mut c_void, n) } != 0 {
+            return None;
+        }
+        Some(Indices { at: tmp.0, n, _copy: tmp })
+    };
+    super::index_bounds::bounds(group, h, off, isz, count as u32, read)
+}
+
 fn draw_elements(
     c: Option<&mut GlContext>,
     st: &mut DrawState,
@@ -6353,6 +6410,8 @@ fn draw_elements(
     let mut index_size: u8 = 2;
     let mut index_gpu = 0u64;
     let mut max_index = 0u32;
+    /* the bounds of indices read in place, for a back end that asks */
+    let mut in_place_bounds: Option<[u32; 2]> = None;
     let mut src: *const u8 = core::ptr::null(); /* index bytes readable by the CPU */
     let mut tmp = HeapCopy(core::ptr::null_mut()); /* VBO copy when it has no CPU mapping */
     let mut esz: usize = match type_ {
@@ -6435,6 +6494,17 @@ fn draw_elements(
         if let Some((isz, _)) = in_place.filter(|&(_, align)| !need_range && aligned(align)) {
             index_size = isz;
             index_gpu = ib.mem.gpu + off as u64;
+            /* a back end that shades the vertices between the smallest and
+             * the largest index (the Mali's arch-7 path) gets them, from
+             * the buffer's cache of them or one CPU pass that fills it
+             * (`index_bounds`, Mesa's `panfrost_get_index_buffer_bounded`);
+             * no other back end pays the pass. Primitive restart (ES 3.0)
+             * never reaches here: it reads the indices on the CPU and
+             * stages them (`need_range`). Without a CPU view or a read the
+             * draw goes without them and the back end refuses it by name. */
+            if !c.primitive_restart && super::hooks::index_bounds() {
+                in_place_bounds = in_place_index_bounds(c.group, c.bound_element_buffer, ib, off, isz, count, ops);
+            }
             ib.last_use = draw_stamp(StampAt::Buffer { group: c.group, bi: c.bound_element_buffer as u16 });
         } else if !ib.mem.cpu.is_null() {
             // SAFETY: off + src_bytes was checked against the buffer's size.
@@ -6642,6 +6712,9 @@ fn draw_elements(
     let staged = staged && !st.index_scratch.cpu.is_null();
     d.index_cpu = if staged { st.index_scratch.cpu } else { core::ptr::null() };
     d.index_bytes = if staged { (count as u32).wrapping_mul(u32::from(index_size)) } else { 0 };
+    let bounds = in_place_bounds.filter(|_| !staged);
+    d.index_bounds_valid = bounds.is_some();
+    [d.index_min, d.index_max] = bounds.unwrap_or([0, 0]);
     if attrib_dump_enabled() && staged && log_enabled() {
         let osz = index_size as usize;
         // SAFETY: the scratch holds the count * osz bytes written above.

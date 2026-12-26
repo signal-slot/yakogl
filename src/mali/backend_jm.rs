@@ -38,17 +38,20 @@
 //! NIR Mesa builds (src/shaderc/online/mali/snir/preload_bifrost.rs) at a
 //! frame's first need ([`NOT_BUILT_JM_FRAME_SHADER`] when it refuses).
 //!
-//! What this path does not build is refused by name: a frame without a
-//! colour target ([`NOT_BUILT_JM_DEPTH_ONLY`]), an integer target's
-//! preload ([`NOT_BUILT_INT_LOAD`]), an indexed draw whose
-//! indices the GL core did not read ([`NOT_BUILT_JM_INDEXED`]), a program naming a uniform buffer past the
+//! A framebuffer object of a depth (or depth/stencil) attachment alone is a
+//! frame of no colour target, as on arch 10: Mesa's dummy render target
+//! (`jm::frame::begin_frame_depth_only`), every draw's colour writes off.
+//!
+//! What this path does not build is refused by name: an integer target's
+//! preload ([`NOT_BUILT_INT_LOAD`]), an indexed draw read in place whose
+//! bounds the GL core could not read ([`NOT_BUILT_JM_INDEXED`]), a program naming a uniform buffer past the
 //! uniforms' and the sysvals' ([`NOT_BUILT_JM_UNIFORMS`]), and, from
 //! src/mali/jm/ and [`Jm`], several targets, multisampling, textures and
 //! the rest. The user uniforms are the stage's pushed words and its block
 //! in memory (UBO 0), uploaded at each draw from the GL core's values.
 
 use super::*;
-use crate::mali::arch::{Arch, Heap, Jm, JmOpen, NOT_BUILT_JM_DEPTH_ONLY, NOT_BUILT_JM_TARGETS};
+use crate::mali::arch::{Arch, Heap, Jm, JmOpen, NOT_BUILT_JM_TARGETS};
 use crate::mali::jm;
 use crate::osal::mali::{OsalMaliJmHeap, OsalMaliJobKick, OSAL_QUERY_MALI_JM_HEAP};
 #[cfg(feature = "mali-bifrost")]
@@ -58,15 +61,20 @@ use crate::shaderc::online::mali::snir::product_bifrost;
 /// arch-7 compile refused, or one it cannot build in this build.
 #[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
 pub const NOT_BUILT_JM_FRAME_SHADER: &str = "mali jm: the arch-7 compile refused a frame shader (a preload)";
-/// An indexed draw whose indices the GL core read in place from an
-/// element buffer: jm's vertex job shades the vertices between the
-/// smallest and the largest index, which only a CPU read of the indices
-/// gives (Mesa: `panfrost_get_index_buffer_bounded`, its per-resource
-/// min/max cache, pan_helpers.c:110-146), and the core reads them only when
-/// it stages them (client arrays, a conversion, primitive restart).
+/// An indexed draw whose indices the back end reads in place from an
+/// element buffer without their bounds: jm's vertex job shades the
+/// vertices between the smallest and the largest index, which the GL core
+/// gives this back end from its per-buffer cache of them
+/// (`GlesDraw::index_bounds_valid`, `gl::index_bounds`; Mesa's
+/// `panfrost_get_index_buffer_bounded`, pan_helpers.c:110-146). It has
+/// none when the buffer has neither a CPU view nor an OSAL read.
 #[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
 pub const NOT_BUILT_JM_INDEXED: &str =
-    "mali jm: an indexed draw from an element buffer read in place (its index bounds unread) is not built yet";
+    "mali jm: an indexed draw from an element buffer read in place without its index bounds (no CPU read of the buffer)";
+/// Index bounds the GL core gave whose smallest index is above its
+/// largest.
+#[cfg(feature = "mali-bifrost")]
+pub const INVALID_INDEX_BOUNDS: &str = "mali jm: an in-place indexed draw's index bounds with min above max";
 /// A program that names a uniform buffer past UBO 0 (the uniforms) and
 /// the sysvals' (ES 2.0 has no uniform blocks): refused at its link by
 /// the arch-7 compile, which says what this path fills.
@@ -279,18 +287,23 @@ pub(super) fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
     if d.occlusion_query != 0 {
         return Err(FrameError::NotBuilt(NOT_BUILT_JM_QUERY).into());
     }
-    if depth_only(d) {
-        return Err(FrameError::NotBuilt(NOT_BUILT_JM_DEPTH_ONLY).into());
-    }
     let gpu_id = g.jm.as_ref().map_or(0, |j| j.gpu_id);
     /* a draw's programs are found (or refused) before the frame is
      * touched, as on arch 10 */
     if d.index_count != 0 {
         programs::check(d, gpu_id)?;
     }
-    let format = target_format(d)?;
-    let row_stride =
-        backend::draw_pitch(d).checked_mul(format.bytes()).ok_or(FrameError::Invalid(INVALID_ROW_STRIDE))?;
+    /* a depth-only draw's frame has no colour target: as on arch 10, its
+     * target is the depth/stencil size at no address, no row stride, and
+     * RGBA8, the format of Mesa's dummy render target
+     * (`jm::frame::begin_frame_depth_only`) */
+    let no_colour = depth_only(d);
+    let format = if no_colour { frame::TargetFormat::Rgba8888 } else { target_format(d)? };
+    let row_stride = if no_colour {
+        0
+    } else {
+        backend::draw_pitch(d).checked_mul(format.bytes()).ok_or(FrameError::Invalid(INVALID_ROW_STRIDE))?
+    };
     let key = TargetKey::of(d, row_stride, format);
     if key.more[0].is_some() || key.empty != 0 {
         return Err(FrameError::NotBuilt(NOT_BUILT_JM_TARGETS).into());
@@ -312,12 +325,14 @@ pub(super) fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
     /* the clear's parts, as on arch 10 ([`super::record_in`]): a whole one
      * is a start value while nothing of the frame has used its buffer; any
      * other is drawn, by the clear quad */
-    let colour_whole = d.do_clear && !d.clear_quad && colour_clear_mask(d) == 0xf;
+    /* with no colour target there is no colour to clear */
+    let do_clear = d.do_clear && !no_colour;
+    let colour_whole = do_clear && !d.clear_quad && colour_clear_mask(d) == 0xf;
     let ds_whole = [d.do_clear_depth && !d.clear_quad, d.do_clear_stencil && !d.clear_quad];
     let values = [d.clear_depth.to_bits(), u32::from(d.clear_stencil)];
     let mut quad = QuadBuffers { colour: false, depth: false, stencil: false };
     if let Some(draws) = open_of(g).map(|o| o.frame.draws) {
-        if d.do_clear {
+        if do_clear {
             if colour_whole && draws == 0 {
                 if let Some(o) = open_mut(g) {
                     o.clear = d.clear_rgba;
@@ -328,8 +343,8 @@ pub(super) fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
             }
         }
     } else if colour_whole {
-        open_frame(g, key, target, Some(d.clear_rgba))?;
-    } else if d.index_count == 0 && !d.do_clear && !d.clear_quad {
+        open_frame(g, key, target, Some(d.clear_rgba), false)?;
+    } else if d.index_count == 0 && !do_clear && !d.clear_quad {
         /* a whole depth/stencil clear and no frame: the plane's value for
          * the next frame */
         for (aspect, whole) in ds_whole.iter().enumerate() {
@@ -344,9 +359,10 @@ pub(super) fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
         /* no whole colour clear: the frame starts from the old image (the
          * colour preload, Mesa's pan_fb_preload.c), and a part clear is
          * drawn into it; a depth or stencil clear quad writes no colour
-         * (st_cb_clear.c:224-240) */
-        open_frame(g, key, target, None)?;
-        quad.colour = d.do_clear;
+         * (st_cb_clear.c:224-240). A frame of no colour target has none
+         * to keep (Mesa's dummy render target) */
+        open_frame(g, key, target, None, no_colour)?;
+        quad.colour = do_clear;
     }
     if let Some(o) = open_mut(g) {
         let uses_zs = o.uses_zs;
@@ -393,8 +409,15 @@ fn open_mut(g: &mut MaliState) -> Option<&mut JmFrame> {
 
 /// Open a frame of `target` in the next slot, from a whole clear to
 /// `clear`, or from the target's old image (`None`: the colour preload,
-/// which an integer target has none of here).
-fn open_frame(g: &mut MaliState, key: TargetKey, target: frame::Target, clear: Option<[f32; 4]>) -> Result<(), Fail> {
+/// which an integer target has none of here); with `no_colour` a frame of
+/// no colour target over `target`'s size (Mesa's dummy render target).
+fn open_frame(
+    g: &mut MaliState,
+    key: TargetKey,
+    target: frame::Target,
+    clear: Option<[f32; 4]>,
+    no_colour: bool,
+) -> Result<(), Fail> {
     if clear.is_none() && target.format.is_integer() {
         return Err(FrameError::NotBuilt(NOT_BUILT_INT_LOAD).into());
     }
@@ -405,7 +428,11 @@ fn open_frame(g: &mut MaliState, key: TargetKey, target: frame::Target, clear: O
     }
     // SAFETY: the slot is free of the GPU since the wait above.
     let (mut a, mut vary) = unsafe { jm_arenas(&g.slots[i], Tops::ZERO, PoolTop::ZERO) }?;
-    let frame = Jm::begin_frame_slots(&mut a.desc, &mut vary, &target, clear, &[], 0)?;
+    let frame = if no_colour {
+        Jm::begin_frame_depth_only(&mut a.desc, &mut vary, &target)?
+    } else {
+        Jm::begin_frame_slots(&mut a.desc, &mut vary, &target, clear, &[], 0)?
+    };
     let zs = key.has_zs().then(|| OpenZs {
         buf: usize::MAX,
         start: [start_of(g, &key, 0), start_of(g, &key, 1)],
@@ -626,7 +653,9 @@ mod programs {
     use crate::mali::jm::program::{
         MessagePreload, Program as JmProgram, ProgramInfo, Secondary, Stage, Varying, VaryingSlot, MAX_BLEND_TYPES,
     };
+    use crate::shaderc::online::mali::blend::Key as BlendKey;
     use crate::shaderc::online::mali::fau::FauWord;
+    use crate::shaderc::online::mali::snir::blend_bifrost::{self, BifrostBlend};
     use crate::shaderc::online::mali::snir::io_vs;
     use crate::shaderc::online::mali::snir::preload_bifrost::{self, BifrostPreload, Kept};
     use crate::shaderc::online::mali::snir::product_bifrost::{
@@ -766,6 +795,7 @@ mod programs {
         for v in p.vs.varyings {
             vs_varyings.push(match *v {
                 VsVarying::Position => Varying { slot: VaryingSlot::Position, format: 0, offset: 0 },
+                VsVarying::PointSize => Varying { slot: VaryingSlot::PointSize, format: 0, offset: 0 },
                 VsVarying::Generic { location, alu_type, ncomps, offset } => {
                     Varying { slot: generic(location)?, format: varying_format(alu_type, ncomps)?, offset }
                 }
@@ -838,7 +868,7 @@ mod programs {
             ubo_count: v.stage.ubo_count,
             texture_count: 0,
             sampler_count: 0,
-            idvs: true,
+            idvs: v.idvs,
             secondary: v.secondary.map(|(offset, work_reg_count, preload)| Secondary {
                 offset,
                 work_reg_count,
@@ -848,6 +878,7 @@ mod programs {
             wait_6: false,
             wait_7: false,
             blend_types: [RegisterFileFormat::F32; MAX_BLEND_TYPES],
+            blend_returns: [0; MAX_BLEND_TYPES],
             can_fpk: false,
             early_fragment_tests: false,
             tls_size: v.stage.tls_size,
@@ -888,6 +919,7 @@ mod programs {
             wait_6: f.wait_6,
             wait_7: f.wait_7,
             blend_types: f.blend_types.map(blend_format),
+            blend_returns: f.blend_returns,
             /* `info.fs.can_fpk` (pan_compiler.c:269-271) */
             can_fpk: !f.writes_depth
                 && !f.writes_stencil
@@ -927,6 +959,79 @@ mod programs {
             })?;
         table.push((kept, p));
         Ok(table.len() - 1)
+    }
+
+    /// The blend shaders compiled so far, newest first, at most
+    /// [`BLEND_SHADERS`] (arch 10's bound, backend.rs): Mesa caches them
+    /// on the key without the constants (pan_blend_cso.c:59-98), so one
+    /// serves every glBlendColor; a full table drops its oldest.
+    static JM_BLEND_SHADERS: Global<Vec<(BlendKey, BifrostBlend)>> = Global::new(Vec::new());
+
+    /// `nir_type_float16`, `nir_type_float32`: the colour types a blend
+    /// shader is built for (`col0_type`, the fragment program's
+    /// `blend[0].type`, G/pan_context.c:210-216).
+    const FLOAT16: u8 = 144;
+    const FLOAT32: u8 = 160;
+
+    /// The blend shader of `key` (src/shaderc/online/mali/snir/
+    /// blend_bifrost.rs), from [`JM_BLEND_SHADERS`] or compiled now; None when
+    /// the compile refuses it (the frame builder then refuses the draw by
+    /// name).
+    fn blend_shader(key: BlendKey, gpu_id: u32) -> Option<BifrostBlend> {
+        // SAFETY: the back end's single-threaded contract; no other
+        // reference to the table is live.
+        let table = unsafe { JM_BLEND_SHADERS.get() };
+        if let Some((_, b)) = table.iter().find(|(k, _)| *k == key) {
+            return Some(b.clone());
+        }
+        let b = match crate::shaderc::online::store::with_scratch(|sc| blend_bifrost::compile(key, gpu_id, sc)) {
+            Some(Ok(b)) => b,
+            Some(Err(e)) => {
+                glog_once!("mali jm: the arch-7 compile refused the blend shader of {:?}: {:?}", key, e);
+                return None;
+            }
+            None => {
+                glog!("mali jm: the blend shader of {:?} did not build: the compiler's scratch arena is held", key);
+                return None;
+            }
+        };
+        table.insert(0, (key, b.clone()));
+        table.truncate(BLEND_SHADERS);
+        Some(b)
+    }
+
+    /// The address of the blend shader draw `d` needs (`blend::needs_shader`)
+    /// for its target, uploaded into the frame's code (in the fragment
+    /// program's 4 GiB window: the descriptor holds the low 32 bits of
+    /// its address); None for a draw that needs none or whose key is not
+    /// built (the frame builder refuses that one by name).
+    /// `colour_type` is the fragment program's `blend[0].type`.
+    fn draw_blend_shader(
+        d: &GlesDraw,
+        gpu_id: u32,
+        target: &frame::Target,
+        colour_type: u8,
+        a: &mut Arenas,
+    ) -> Result<Option<u64>, FrameError> {
+        /* the mask the draw gives the frame */
+        let mask = if d.color_write { target.format.draw_mask(d.color_mask, d.target_alpha_bits) } else { 0 };
+        if !d.blend || mask == 0 || depth_only(d) {
+            return Ok(None);
+        }
+        let b = blending(d)?;
+        if !blend::needs_shader(&b, &d.blend_color) || blend::is_opaque(&b) && mask & 0xf == 0xf {
+            return Ok(None);
+        }
+        let colour_f16 = match colour_type {
+            FLOAT16 => true,
+            FLOAT32 => false,
+            _ => return Ok(None),
+        };
+        let Some(key) = blend::shader_key(&b, u32::from(mask), target.samples, target.format, colour_f16) else {
+            return Ok(None);
+        };
+        let Some(p) = blend_shader(key, gpu_id) else { return Ok(None) };
+        Ok(Some(a.code.upload(&p.code, 128)?.gpu))
     }
 
     /// The coordinate varying of the frame shaders: RGB32F
@@ -977,6 +1082,7 @@ mod programs {
             wait_6: p.wait_6,
             wait_7: p.wait_7,
             blend_types: p.blend_types.map(blend_format),
+            blend_returns: [0; MAX_BLEND_TYPES],
             /* `info.fs.can_fpk`: a frame shader is built with
              * `is_blit` and reads its target (pan_compiler.c:269-271) */
             can_fpk: false,
@@ -1002,7 +1108,7 @@ mod programs {
         zs: Option<frame::ZsAttachment>,
         zs_kept: [bool; 2],
     ) -> Result<jm::frame::FrameEnd, FrameError> {
-        let keep_colour = o.frame.frame.clear.colour.is_none();
+        let keep_colour = !o.frame.frame.no_colour && o.frame.frame.clear.colour.is_none();
         let mut upload = |kept: Kept| -> Result<JmProgram<'static>, FrameError> {
             let k = frame_shader(kept, gpu_id)?;
             // SAFETY: as in `draw`; `frame_shader` holds no reference.
@@ -1053,6 +1159,8 @@ mod programs {
         }
         let vs = Jm::upload_program_cached(&mut o.frame, &mut a.code, &mut a.spds, c.program.vs.stage.code, vi)?;
         let fs = Jm::upload_program_cached(&mut o.frame, &mut a.code, &mut a.spds, c.program.fs.stage.code, fi)?;
+        let target = o.target;
+        let blend_shader = draw_blend_shader(d, gpu_id, &target, c.program.fs.blend_types[0], a)?;
         let mut attributes = [frame::VertexAttribute {
             buffer: frame::VertexBuffer { gpu: 0, size: 0 },
             offset: 0,
@@ -1067,7 +1175,6 @@ mod programs {
         let indices = super::indices(d, &mut a.data)?;
         let fs_tex = super::stage_textures(d, false, views, &mut a.data)?;
         let vs_tex = super::stage_textures(d, true, views, &mut a.data)?;
-        let target = o.target;
         let draw: DrawCall<'_, JmProgram<'_>> = DrawCall {
             vs: &vs,
             fs: &fs,
@@ -1095,26 +1202,41 @@ mod programs {
             vs_uniforms: super::uniform_words(d.vs_uniform_cpu, d.vs_uniform_dwords),
             fs_uniforms: super::uniform_words(d.fs_uniform_cpu, d.fs_uniform_dwords),
             zs: depth_stencil_state(d),
-            colour_mask: if d.color_write { target.format.draw_mask(d.color_mask, d.target_alpha_bits) } else { 0 },
+            /* a frame of no colour target writes none (arch 10's
+             * `open.no_colour`) */
+            colour_mask: if d.color_write && !o.frame.frame.no_colour {
+                target.format.draw_mask(d.color_mask, d.target_alpha_bits)
+            } else {
+                0
+            },
             front_cw: d.front_cw,
             cull: cull(d.cull)?,
             textures: fs_tex.as_ref().map_or(&[], |(t, n)| &t[..*n]),
             vs_textures: vs_tex.as_ref().map_or(&[], |(t, n)| &t[..*n]),
             occlusion_query: None,
-            blend_shader: None,
+            blend_shader,
             alpha_to_coverage: d.alpha_to_coverage,
         };
         Jm::add_draw(&mut o.frame, &mut a.desc, vary, ctx, &target, false, &draw, bounds)
     }
 
-    /// An indexed draw's smallest and largest index, read from the GL
-    /// core's staged copy (`index_cpu`); `None` for a draw without indices.
+    /// An indexed draw's smallest and largest index: read from the GL
+    /// core's staged copy (`index_cpu`), or, for indices read in place
+    /// from an element buffer, the ones the GL core found in its
+    /// per-buffer cache of them (`index_bounds_valid`, Mesa's
+    /// `panfrost_get_index_buffer_bounded`, pan_helpers.c:110-146, which
+    /// this back end asks for: `needs_index_bounds`); `None` for a draw
+    /// without indices. In place without them ([`NOT_BUILT_JM_INDEXED`]).
     fn index_bounds(d: &GlesDraw) -> Result<Option<[u32; 2]>, FrameError> {
         if d.index_buf_gpu == 0 && d.index_cpu.is_null() {
             return Ok(None);
         }
         if d.index_cpu.is_null() {
-            return Err(FrameError::NotBuilt(NOT_BUILT_JM_INDEXED));
+            return match d.index_bounds_valid {
+                true if d.index_min <= d.index_max => Ok(Some([d.index_min, d.index_max])),
+                true => Err(FrameError::Invalid(INVALID_INDEX_BOUNDS)),
+                false => Err(FrameError::NotBuilt(NOT_BUILT_JM_INDEXED)),
+            };
         }
         let size = usize::from(d.index_size);
         if !matches!(size, 2 | 4) || u64::from(d.index_bytes) != size as u64 * u64::from(d.index_count) {
@@ -1166,7 +1288,7 @@ mod programs {
         zs: Option<frame::ZsAttachment>,
         zs_kept: [bool; 2],
     ) -> Result<jm::frame::FrameEnd, FrameError> {
-        if o.frame.frame.clear.colour.is_none() || zs_kept.contains(&true) {
+        if (!o.frame.frame.no_colour && o.frame.frame.clear.colour.is_none()) || zs_kept.contains(&true) {
             return Err(FrameError::NotBuilt(NOT_BUILT_JM_COMPILE));
         }
         Jm::end_frame_preloaded(&mut o.frame, &mut a.desc, ctx, o.clear, zs, &jm::preload::Preload::default())

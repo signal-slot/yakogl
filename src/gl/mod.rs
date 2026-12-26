@@ -37,6 +37,7 @@ pub(crate) mod heap_name;
 /// What the GL core asks the build's back end outside its table.
 pub mod high_water;
 pub mod hooks;
+pub mod index_bounds;
 pub mod limits;
 pub(crate) mod msaa;
 pub(crate) mod msaa_resolve;

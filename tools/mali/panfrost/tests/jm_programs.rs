@@ -97,6 +97,7 @@ pub fn pf_tri(code: u64) -> (Program<'static>, Program<'static>) {
         wait_6: false,
         wait_7: false,
         blend_types: [RegisterFileFormat::F32; MAX_BLEND_TYPES],
+        blend_returns: [0; MAX_BLEND_TYPES],
         can_fpk: false,
         early_fragment_tests: false,
         tls_size: 0,
@@ -111,6 +112,7 @@ pub fn pf_tri(code: u64) -> (Program<'static>, Program<'static>) {
         secondary: None,
         idvs: false,
         wait_6: true,
+        blend_returns: [0; MAX_BLEND_TYPES],
         can_fpk: true,
         ..vs
     };
@@ -298,6 +300,7 @@ pub fn preload_colour(code: u64) -> Program<'static> {
         wait_6: false,
         wait_7: false,
         blend_types: [RegisterFileFormat::F32; MAX_BLEND_TYPES],
+        blend_returns: [0; MAX_BLEND_TYPES],
         can_fpk: false,
         early_fragment_tests: false,
         tls_size: 0,

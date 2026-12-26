@@ -131,6 +131,12 @@ pub struct ProgramInfo<'a> {
     /// `bifrost.blend[i].type` as the register format of the blend
     /// descriptor of target i (`pan_blend_type_from_nir`).
     pub blend_types: [RegisterFileFormat; MAX_BLEND_TYPES],
+    /// `bifrost.blend[i].return_offset`: the byte offset in the program
+    /// where a blend shader of target i returns, 0 when the target's
+    /// `BLEND` ends the program (the descriptor's return value is then 0,
+    /// which ends the thread; `panfrost_emit_blend`, Mesa 26.2.1
+    /// src/gallium/drivers/panfrost/pan_cmdstream.c:378-382).
+    pub blend_returns: [u32; MAX_BLEND_TYPES],
     /// `fs.can_fpk`: forward pixel kill allowed by the shader.
     pub can_fpk: bool,
     /// `fs.early_fragment_tests`.
