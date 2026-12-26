@@ -87,6 +87,7 @@ The row gives 16 [M:17981], the value the GL core reports as `MAX_VERTEX_ATTRIBS
 ### 4.4 Outside the back end
 
 - Linux's etnaviv applies a clock-gating workaround to revisions 0x6202 and 0x6203 and not to 0x6204 [sources section 7 row 22, `drivers/gpu/drm/etnaviv/etnaviv_gpu.c:645-653` of Linux v6.12]. That is the kernel driver's power code, not the command stream. It is for the SoC power item to compare with the board's behaviour.
+- The workaround is in `hw::init_with`: on model 0x7000 revision 0x6203 it ORs PM_MODULE_CONTROLS bit 7 (`DISABLE_MODULE_CLOCK_GATING_TX`, 0x80) into the value it writes; revision 0x6202 gets bits 5, 6 and 7 (SE, RA, TX); revision 0x6204 gets none. PM_POWER_CONTROLS bit 0 stays on, as in etnaviv (`drivers/gpu/drm/etnaviv/etnaviv_gpu.c` v6.12 :645-655, `state_hi.xml.h` for the bit names). The caller gives the part's model and revision through `HwOptions::clock_gate_part` (`yd_gc_hw_init` reads them), so the recorded register traces gain no read. Pinned by `tests_clockgate.rs`.
 - The GPU's base (0x38000000, window 0x8000), interrupt (GIC SPI 3) and clocks (core and shader at 600 MHz under galcore) are in [board] section 1.3. Power domain, clocks and reset belong to the SoC code.
 
 ## 5. What the feature changes

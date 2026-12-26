@@ -408,10 +408,46 @@ pub struct HwOptions {
     /// layer's `gc_board_power_on` (gc_power_mp2.c, Kconfig
     /// `YAKOGL_STM32MP2_GC_SH_EU_CG_OFF`, default n).
     pub sh_eu_cg_off: bool,
+    /// The part's (model, revision) as read from CHIP_MODEL and CHIP_REV, for
+    /// the clock-gating workaround of [`init_with`] (etnaviv's, on model
+    /// 0x7000 revisions 0x6202 and 0x6203). `None`: no workaround and no
+    /// extra register read, the write sequence is what it always was. The
+    /// caller supplies it so `init_with` adds no read to the recorded
+    /// traces.
+    pub clock_gate_part: Option<(u32, u32)>,
 }
 
 /// PM_MODULE_CONTROLS bit 10: SH_EU module clock gating disabled.
 pub const VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_SH_EU: u32 = 0x0000_0400;
+
+/// PM_MODULE_CONTROLS bit 7: TX module clock gating disabled.
+pub const VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_TX: u32 = 0x0000_0080;
+/// PM_MODULE_CONTROLS bits 5 and 6: SE and RA module clock gating disabled.
+pub const VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_SE_RA: u32 = 0x0000_0020 | 0x0000_0040;
+
+/// The part's (model, revision) registers, for [`HwOptions::clock_gate_part`].
+pub fn part_of(m: &impl Mmio, regs: usize) -> (u32, u32) {
+    (rd(m, regs, VIVS_HI_CHIP_MODEL), rd(m, regs, VIVS_HI_CHIP_REV))
+}
+
+/// The extra PM_MODULE_CONTROLS bits Linux's etnaviv sets for the model
+/// 0x7000 revisions that need them (`etnaviv_gpu.c` `etnaviv_hw_reset`'s
+/// init, v6.12 :645-655): TX on 0x6202 and 0x6203, SE and RA on 0x6202 only.
+/// Revision 0x6204 (the i.MX8MP) gets none. PM_POWER_CONTROLS bit 0 stays
+/// on, as in etnaviv.
+fn clock_gate_workaround(model: u32, rev: u32) -> u32 {
+    if model != 0x7000 {
+        return 0;
+    }
+    match rev {
+        0x6202 => {
+            VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_TX
+                | VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_SE_RA
+        }
+        0x6203 => VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_TX,
+        _ => 0,
+    }
+}
 
 /// Whether the model and revision registers read as the ST part's
 /// ([`DB_STM32MP257F`]'s model and revision).
@@ -575,6 +611,9 @@ pub fn init_with(m: &impl Mmio, regs: usize, env: &impl Env, opts: HwOptions) {
     let mut pmc = rd(m, regs, VIVS_PM_MODULE_CONTROLS)
         | VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_RA_HZ
         | VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_RA_EZ;
+    if let Some((model, rev)) = opts.clock_gate_part {
+        pmc |= clock_gate_workaround(model, rev);
+    }
     if opts.sh_eu_cg_off && st_part(m, regs) {
         pmc |= VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_SH_EU;
     }

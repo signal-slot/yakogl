@@ -96,6 +96,7 @@ fn hw_options() -> hw::HwOptions {
         ahb_reset_release: AHB_RESET_RELEASE.load(Ordering::Relaxed),
         flop_reset: FLOP_RESET.load(Ordering::Relaxed),
         sh_eu_cg_off: SH_EU_CG_OFF.load(Ordering::Relaxed),
+        clock_gate_part: None,
     }
 }
 
@@ -148,7 +149,9 @@ pub unsafe extern "C" fn yd_gc_reset(regs: usize, env: *const YdEnv, id: *const 
 pub unsafe extern "C" fn yd_gc_hw_init(core: *mut GcCore, env: *const YdEnv) -> i32 {
     // SAFETY: the caller's contract.
     let (c, env) = unsafe { (&*core, &*env) };
-    hw::init_with(&hwio(), c.regs, env, hw_options());
+    let m = hwio();
+    let opts = hw::HwOptions { clock_gate_part: Some(hw::part_of(&m, c.regs)), ..hw_options() };
+    hw::init_with(&m, c.regs, env, opts);
     0
 }
 
