@@ -85,12 +85,22 @@ class Noua(unittest.TestCase):
             self.assertTrue(have)
             self.assertEqual([x for x in notes if "0 damaged" not in x], [])
 
-    def test_the_ring_keeps_the_end(self):
-        text = b"".join(b"line %06d\n" % i for i in range(9000))
-        got, notes, _ = nl.read_log(self.region(text), RUN)
-        self.assertTrue(text.endswith(got.encode()))
-        self.assertGreater(len(got), 1022 * nl.TEXT - nl.TEXT)
-        self.assertTrue(any("overwritten" in n for n in notes))
+    def test_a_full_log_keeps_its_beginning_and_its_end(self):
+        slots = nl.ZONE_BYTES // nl.SLOT - 1
+        for records in (slots - 1, slots, slots + 1, 2 * slots, 5000):
+            text = b"".join(b"line %06d\n" % i for i in range(records * nl.TEXT // 12 + 1))[: records * nl.TEXT]
+            got, notes, _ = nl.read_log(self.region(text), RUN)
+            self.assertEqual([n for n in notes if "damaged" in n and "0 damaged" not in n], [])
+            if records <= slots:
+                self.assertEqual(got.encode(), text)
+                self.assertFalse(any("overwritten" in n for n in notes))
+                continue
+            head, cut, tail = got.partition("\n[noua: records ")
+            _, _, tail = tail.partition("]\n")
+            self.assertTrue(cut)
+            self.assertEqual(head.encode(), text[: nl.HEAD * nl.TEXT])
+            self.assertEqual(tail.encode(), text[-(slots - nl.HEAD) * nl.TEXT :])
+            self.assertTrue(any("records %d-%d were overwritten" % (nl.HEAD + 1, records - (slots - nl.HEAD)) in n for n in notes))
 
     def test_a_record_damaged_in_one_zone_comes_from_the_other(self):
         text = bytes(33 + i % 90 for i in range(520))
@@ -131,7 +141,7 @@ class Noua(unittest.TestCase):
             (0, "RTC word alone", b"", rtc()),
             (1, "FAIL at step 4", r, rtc(zs=0x5A020407)),
             (1, "fatal error at step 2", r, rtc(zs=0x5A030207)),
-            (1, "past its lifetime", r, rtc(zs=0x5A000309)),
+            (1, "hung on purpose", r, rtc(zs=0x5A000309)),
             (1, "without a verdict: EL1", r, rtc(zs=0x5A000002)),
             (1, "did not reach its EL2 hook", r, rtc(zs=0)),
             (1, "did not load", r, rtc(ub=0x420001E1, zs=0)),

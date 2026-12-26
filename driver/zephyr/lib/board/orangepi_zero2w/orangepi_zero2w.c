@@ -16,8 +16,10 @@
  *   POST_KERNEL 0: the arming's line and the marker. With
  *     CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S 0, the default, nothing
  *     touches the watchdog again: the SoC resets 16 s after the arming
- *     whatever the image does. Otherwise a 1 s timer restarts it up to that
- *     uptime; the bound is in the timer's own handler.
+ *     whatever the image does. Otherwise orangepi_zero2w_alive(), called by
+ *     the application's main loop, restarts it up to that uptime and then
+ *     ends the run. No timer and no interrupt does: they go on when the main
+ *     loop hangs, and a hang must reach the reset.
  *
  * The end is not PSCI SYSTEM_RESET. BL31 implements that with this same
  * watchdog: it writes the shortest interval into MODE and does not restart
@@ -33,6 +35,7 @@
 #include <zephyr/sys/device_mmio.h>
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/util.h>
+#include <stdbool.h>
 #include <stdint.h>
 
 #include <yakogl_drivers.h>
@@ -61,11 +64,33 @@ static const char s_marker[] =
 static mm_reg_t s_wdt_page;
 static uintptr_t s_wdt;
 static uint32_t s_mode;
+#if CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S > 0
+/* the uptime of the last restart, and the longest time between two */
+static int64_t s_fed_ms;
+static int64_t s_gap_ms;
+#endif
 static orangepi_zero2w_end_hook_t s_at_end;
 
 uintptr_t orangepi_zero2w_watchdog_base(void)
 {
 	return s_wdt;
+}
+
+void orangepi_zero2w_alive(void)
+{
+#if CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S > 0
+	int64_t now = k_uptime_get();
+
+	if (k_is_in_isr()) {
+		return;
+	}
+	s_gap_ms = MAX(s_gap_ms, now - s_fed_ms);
+	if (yd_h618_wdt_alive(s_wdt, (uint64_t)now, CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S) ==
+	    0) {
+		orangepi_zero2w_end("lifetime over");
+	}
+	s_fed_ms = now;
+#endif
 }
 
 void orangepi_zero2w_at_end(orangepi_zero2w_end_hook_t fn)
@@ -83,6 +108,11 @@ FUNC_NORETURN void orangepi_zero2w_end(const char *why)
 	/* a fault inside the hook comes back here and skips it */
 	s_at_end = NULL;
 	printk("orangepi_zero2w: %s, at %lld ms\n", why, (long long)k_uptime_get());
+#if CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S > 0
+	printk("orangepi_zero2w: watchdog last restarted at %lld ms, the longest time between two "
+	       "restarts %lld ms\n",
+	       (long long)s_fed_ms, (long long)s_gap_ms);
+#endif
 	if (fn != NULL) {
 		noua_stage(NOUA_STAGE_QUIESCE);
 		fn();
@@ -107,27 +137,9 @@ static int wdt_arm(void)
 }
 SYS_INIT(wdt_arm, PRE_KERNEL_1, 0);
 
-#if CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S > 0
-static void feed_tick(struct k_timer *t)
-{
-	if (k_uptime_get() >= (int64_t)CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S * MSEC_PER_SEC) {
-		k_timer_stop(t);
-		noua_stage(NOUA_STAGE_UNFED);
-		printk("orangepi_zero2w: lifetime over: the watchdog resets the SoC within %u ms\n",
-		       WDT_SECONDS * MSEC_PER_SEC);
-		return;
-	}
-	yd_h618_wdt_feed(s_wdt);
-}
-static K_TIMER_DEFINE(s_feeder, feed_tick, NULL);
-#endif
-
 static int wdt_report(void)
 {
 	printk("orangepi_zero2w: SoC watchdog armed: MODE 0x%08x\n%s\n", s_mode, s_marker);
-#if CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S > 0
-	k_timer_start(&s_feeder, K_SECONDS(1), K_SECONDS(1));
-#endif
 	return 0;
 }
 SYS_INIT(wdt_report, POST_KERNEL, 0);

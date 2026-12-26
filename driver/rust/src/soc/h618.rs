@@ -3,7 +3,7 @@
 //! The Allwinner H618 (Orange Pi Zero 2W, issues #31625 and #33058): the
 //! Mali-G31's power domain, clock, reset and bus gate, in the order the GPU
 //! needs before its first register read ([`gpu_up`]), and the SoC watchdog
-//! ([`wdt_arm`], [`wdt_feed`], [`wdt_stop`]).
+//! ([`wdt_arm`], [`wdt_feed`], [`wdt_alive`], [`wdt_stop`]).
 //!
 //! The H618 is the H616 die (Linux binds the same drivers to both). Facts
 //! from Linux v6.18 (GPL-2.0-only or GPL-2.0+: facts and file:line only,
@@ -290,6 +290,22 @@ pub fn wdt_feed(m: &impl Mmio, base: usize) {
     m.write32(base + WDT_CTRL, WDT_CTRL_RELOAD);
 }
 
+/// The application's main loop is alive at `uptime_ms`: the count is
+/// restarted while the uptime is below the image's lifetime. `false` from the
+/// lifetime on, with no write: the caller ends the run, and the count that is
+/// left ends it if the caller does not. A lifetime of 0 never writes and is
+/// never over: such an image has the boot's arming and nothing more.
+pub fn wdt_alive(m: &impl Mmio, base: usize, uptime_ms: u64, lifetime_s: u32) -> bool {
+    if lifetime_s == 0 {
+        return true;
+    }
+    let alive = uptime_ms < u64::from(lifetime_s) * 1000;
+    if alive {
+        wdt_feed(m, base);
+    }
+    alive
+}
+
 /// Disable the watchdog (`sunxi_wdt_stop`, :155-164: MODE written 0).
 pub fn wdt_stop(m: &impl Mmio, base: usize) {
     m.write32(base + WDT_MODE, 0);
@@ -466,6 +482,34 @@ mod tests {
             let bl31 = [Some(1401), Some(901), None][kind as usize];
             assert_eq!(resets_at(kind, &w), bl31, "{kind:?}");
         }
+    }
+
+    /// A run of `lifetime_s` whose main loop says it is alive every
+    /// `every_ms` until `stuck_ms`, and does nothing about its end: when the
+    /// SoC resets.
+    fn a_run_resets_at(lifetime_s: u32, every_ms: u32, stuck_ms: u32) -> u32 {
+        let m = Regs::new(&[], None);
+        wdt_arm(&m, WDT_BASE, 16);
+        let mut w: Vec<_> = m.writes.borrow().iter().map(|&(a, v)| (0, a - WDT_BASE, v)).collect();
+        for t in (0..stuck_ms).step_by(every_ms as usize) {
+            let n = m.writes.borrow().len();
+            let alive = wdt_alive(&m, WDT_BASE, t.into(), lifetime_s);
+            assert_eq!(alive, lifetime_s == 0 || t < lifetime_s * 1000);
+            w.extend(m.writes.borrow()[n..].iter().map(|&(a, v)| (t, a - WDT_BASE, v)));
+        }
+        resets_at(ModeWrite::Misses, &w).unwrap()
+    }
+
+    /// Past 16 s only while the loop lives, never past the lifetime and one
+    /// interval, and within one interval of the loop's last sign of life.
+    #[test]
+    fn a_run_lasts_as_long_as_its_loop_and_no_longer_than_its_lifetime() {
+        assert_eq!(a_run_resets_at(40, 100, 100_000), 39_900 + 16_000);
+        assert_eq!(a_run_resets_at(300, 17, 20_000), 19_992 + 16_000);
+        // a loop slower than the interval is a stuck one
+        assert_eq!(a_run_resets_at(300, 16_001, 100_000), 16_000);
+        // no lifetime: the arming alone
+        assert_eq!(a_run_resets_at(0, 100, 100_000), 16_000);
     }
 
     #[test]
