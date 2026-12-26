@@ -226,6 +226,7 @@ impl Word {
                 Reg::Rf(n) => rf(self, n)?,
             },
             Operand::Payload(n) => rf(self, n)?,
+            Operand::Undef => rf(self, 5)?,
             Operand::R5 => Mux::R5,
             Operand::SmallImm(i) => {
                 match self.raddr_b {
@@ -1307,10 +1308,14 @@ pub fn schedule<'a>(sel: &Selected<'_>, al: &Allocation<'_>, a: &Arena<'a>) -> R
 
     /* The thrend: a THRSW on the earliest word from which every word to the
      * end is valid in its thrend slot, outside the last THRSW's delay slots,
-     * and no more than two words from the end. */
+     * and no more than three words from the end: the THRSW's own word and
+     * both delay slots may hold work (emit_thrsw walks back until
+     * `slots_filled == 3`, qpu_schedule.c:2284-2347, Mesa 26.2.1). A TLB Z
+     * write never lands in slot 2 (:1984): it is a TLBU write, whose uniform
+     * `ok_in_thrend` refuses after slot 0. */
     let n = words.len();
     let mut k = n
-        .saturating_sub(2)
+        .saturating_sub(3)
         .max(last_thrsw.map_or(0, |t| t + 3))
         .max(last_branch.map_or(0, |b| b + 4))
         .max(last_label.unwrap_or(0));
@@ -1819,5 +1824,33 @@ mod tests {
         let text = listing_with(&ops, &[r0, r1, r2, r3], true);
         let push_at = text.iter().position(|t| t.contains("mov.pushz -, r0")).expect("the push");
         assert!(text[push_at].starts_with("fadd r2, r0, r0"), "the push in the FADD's word: {text:#?}");
+    }
+
+    /// A discarding shader's end, in Mesa's words (v3d_shc on texdiscard.frag
+    /// with can_earlyz_with_discard off): the SETMSF, the pass-through Z in a
+    /// later word, never the same one (qpu_schedule.c:407-412), and the
+    /// program's THRSW on the Z write with both colour writes in its delay
+    /// slots. A Z write that read rf2 could not hold the THRSW
+    /// (`ok_in_thrend`), and the program would be a word longer.
+    #[test]
+    fn a_discards_z_write_follows_the_setmsf_and_holds_the_program_end() {
+        let tlb = VOp::Mul { op: MulOp::Mov, dst: Dst::Tlb, a: Operand::V(V(0)), b: Operand::None };
+        let z = |a| VOp::Mul { op: MulOp::Mov, dst: Dst::Tlbu(Uniform::constant(0xffff_ff84)), a, b: Operand::None };
+        let ops = |zsrc| {
+            [
+                VOp::Ldunif { dst: V(0), u: Uniform::constant(0) },
+                VOp::Setmsf { src: Operand::V(V(0)), cond: Cond::None },
+                z(zsrc),
+                tlb,
+                tlb,
+            ]
+        };
+        let text = listing(&ops(Operand::Undef), &[Reg::Rf(6)]);
+        let at = text.iter().position(|t| t.starts_with("setmsf")).expect("the SETMSF");
+        assert!(!text[at].contains("tlb"), "no TLB write in the SETMSF's word: {text:#?}");
+        assert!(text[at + 1].contains("mov tlbu, rf5") && text[at + 1].contains("thrsw"), "{text:#?}");
+        assert!(text[at + 2].contains("mov tlb, rf6") && text[at + 3].contains("mov tlb, rf6"), "{text:#?}");
+        assert_eq!(text.len(), at + 4, "no NOP at the end: {text:#?}");
+        assert_eq!(listing(&ops(Operand::Payload(2)), &[Reg::Rf(6)]).len(), at + 5, "rf2 costs the slot");
     }
 }

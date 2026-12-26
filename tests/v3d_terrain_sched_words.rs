@@ -29,7 +29,7 @@
 //! the list order made before allocation, with a limit on the values live
 //! at once, tried at three limits at 2 threads and one at 4, and kept
 //! when shorter) to 980, the
-//! terrain VS to 150 (still 4 threads), the CS to 79 and the FS to 141. The
+//! terrain VS to 150 (still 4 threads), the CS to 79 and the FS to 141 (140 since 2026-12-27). The
 //! test asserts the noise FS at 1000 words or fewer beside its exact pin.
 //!
 //! The programs are compiled as the note's section 1 and
@@ -203,5 +203,5 @@ const TERRAIN_CS: Stage = (79, 4, 60, 54);
 // coordinates' lanes in swapped registers, so `tmut` and `tmus` take a word
 // each), a change of the allocation and the list order, not of the
 // rsqrt's own stretch. 141 since the order made before allocation
-// (noise-fix2).
-const TERRAIN_FS: Stage = (141, 4, 88, 119);
+// (noise-fix2), 140 since the program end's third slot holds work.
+const TERRAIN_FS: Stage = (140, 4, 88, 119);

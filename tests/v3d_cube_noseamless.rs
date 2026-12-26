@@ -594,7 +594,8 @@ fn a_fragment_lookup_with_a_constant_direction_magnifies() {
 /// byte-identical, in this build and in the other (the hash does not depend
 /// on `report-es2`). Re-pinned 2026-11-27 with the packing change of chain.rs
 /// `PAIRING` (plan #419 sched-pair), which is no cube change: the keyed and
-/// the unkeyed compile of each case still give one hash.
+/// the unkeyed compile of each case still give one hash; the two `fs-` cases
+/// 2026-12-27 with the program end's third slot (sched.rs), no cube change.
 #[test]
 fn an_unkeyed_program_is_unchanged() {
     fn fnv(h: &mut u64, x: u64) {
@@ -611,7 +612,7 @@ fn an_unkeyed_program_is_unchanged() {
             pass.to_string(),
             "precision mediump float;\nvarying vec4 v_d;\nuniform samplerCube u_cube;\nuniform float u_b;\n\
              void main() { gl_FragColor = textureCube(u_cube, v_d.xyz, u_b); }\n",
-            0x699d736a4cf6931a,
+            0x38692cda8f6313f6,
         ),
         (
             "vs-cube-lod",
@@ -626,7 +627,7 @@ fn an_unkeyed_program_is_unchanged() {
             pass.to_string(),
             "precision mediump float;\nvarying vec4 v_d;\nuniform samplerCube u_cube;\nuniform sampler2D u_2d;\n\
              void main() { gl_FragColor = textureCube(u_cube, v_d.xyz) + texture2D(u_2d, v_d.xy); }\n",
-            0x38a4eed07f1ca3a9,
+            0x593cef2bf7eb554d,
         ),
     ];
     for (name, vs, fs, want) in cases {

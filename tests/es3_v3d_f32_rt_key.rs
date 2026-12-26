@@ -128,20 +128,22 @@ const SHADERS: [(&str, &str, &str); 10] = [
 /// before the key existed; vec2, float, mrt4 and fragcolor re-pinned 2026-11-16
 /// (v3d-shout4: a narrow float output writes its own size and one word); all
 /// but vec3's twin re-pinned 2026-11-27 (chain.rs `PAIRING`: the vertex and
-/// coordinate shaders' uniform loads into r5 pack shorter; the key is still off).
+/// coordinate shaders' uniform loads into r5 pack shorter; the key is still off);
+/// vec4, vec3, discard and fragdata re-pinned 2026-12-27 (sched.rs: work in all
+/// three words of the program end; the pass-through Z write reads rf5).
 const PINNED: [(&str, u64); 10] = [
     /* vec3 is the same program as vec4: a float output writes all four lanes, the one not
      * declared as 0 (prepare_fragment_with) */
-    ("vec4", 0xc49aba3a03779610),
-    ("vec3", 0xc49aba3a03779610),
+    ("vec4", 0xabc1400b4f6b4971),
+    ("vec3", 0xabc1400b4f6b4971),
     ("vec2", 0xe637e4da6419e4b0),
     ("float", 0x70a5028b4c4f4958),
     ("varying", 0x43bbbe62435ff008),
-    ("discard", 0x304405ba685e8843),
+    ("discard", 0x07530c9856493611),
     ("mrt4", 0x209e067b81c514e8),
     ("int+float", 0xf27a4439bc4f9382),
     ("fragcolor", 0x762a24c0d75d3cf9),
-    ("fragdata", 0xef9827842c774815),
+    ("fragdata", 0xa865f39942308ad4),
 ];
 
 /// With the key off, through either entry point, every program is the one

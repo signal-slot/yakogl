@@ -277,6 +277,11 @@ pub enum Operand {
     /// is Z, rf1 the centroid W, read by a centroid varying
     /// (nir_to_vir.c:4853-4858).
     Payload(u8),
+    /// A register whose value nobody reads (Mesa's QFILE_NULL source): rf5
+    /// at 4.2, "a reg that doesn't have sched. restrictions"
+    /// (vir_to_qpu.c:285-291, Mesa 26.2.1), where rf0..rf2 may not be read
+    /// in a thread end's slots.
+    Undef,
     /// r5: the C term of the `ldvary` issued before this operation.
     R5,
     /// The low (`Lo`) or high (`Hi`) f16 half of a register, as an f32,
@@ -951,7 +956,7 @@ impl<'a> Sel<'a> {
          * `ldvary` and a payload register may be reused, so those two are
          * never shared */
         if let Operand::V(v) = r {
-            if !matches!(x, Operand::R5 | Operand::Payload(_) | Operand::None) {
+            if !matches!(x, Operand::R5 | Operand::Payload(_) | Operand::Undef | Operand::None) {
                 self.rsqrts.push(a, (x, v))?;
             }
         }
@@ -2601,8 +2606,10 @@ pub fn select_fragment_keyed<'a>(
      * speed only. A shader that reads Z (gl_FragCoord.z, the payload rf2)
      * writes it too, as the 4.2 spec asks and Mesa does (`reads_z`). The
      * write is the FEP's Z passed through, before the colour writes; its
-     * value is ignored (INVARIANT), so the source is rf2, the FEP's Z,
-     * where Mesa reads an undefined rf5. */
+     * value is ignored (INVARIANT), so the source is Mesa's undefined rf5:
+     * rf2, the FEP's Z, may not be read in the program end's slots
+     * (qpu_inst_valid_in_thrend_slot, qpu_schedule.c:2029-2041), and the
+     * final THRSW could then not go on this write. */
     let reads_z = p.ops.contains(&SOp::FragCoord { lane: 2 });
     /* No colour write: Mesa writes Z and flags the shader as possibly
      * discarding, so it takes the late path too (nir_to_vir.c:2120-2126, and
@@ -2633,7 +2640,7 @@ pub fn select_fragment_keyed<'a>(
             VOp::Mul {
                 op: MulOp::Mov,
                 dst: Dst::Tlbu(Uniform::constant(TLB_Z_FROM_FEP)),
-                a: Operand::Payload(2),
+                a: Operand::Undef,
                 b: Operand::None,
             },
         )?;

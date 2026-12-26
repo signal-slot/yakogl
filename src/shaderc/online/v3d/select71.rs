@@ -150,6 +150,8 @@ fn src71(o: Operand) -> Result<Src71, Select71Error> {
         Operand::Payload(0) => Src71::Payload(3),
         Operand::Payload(1) => Src71::Payload(1),
         Operand::Payload(2) => Src71::Payload(2),
+        /* the pass-through Z write's ignored source: the FEP's Z at 7.1 */
+        Operand::Undef => Src71::Payload(2),
         Operand::Payload(_) => return Err(Select71Error::NotOn71("a payload register other than rf0..rf2")),
         /* ldvary's C: r5 at 4.2, rf0 at 7.1 (nir_to_vir.c:1054-1057). */
         Operand::R5 => Src71::LdvaryC,

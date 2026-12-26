@@ -150,8 +150,11 @@ fn check(sel: &Selected<'_>, before: &Selected<'_>, l: &Selected71<'_>, what: &s
     assert_eq!(vary_c, r5, "{what}: LdvaryC uses vs r5 uses");
     let mut want = [0usize; 4];
     for o in sel.ops.iter().flat_map(|o| o.uses()) {
-        if let Operand::Payload(n) = o {
-            want[[3, 1, 2][n as usize]] += 1;
+        match o {
+            Operand::Payload(n) => want[[3, 1, 2][n as usize]] += 1,
+            /* the pass-through Z write's ignored source: rf2 at 7.1 */
+            Operand::Undef => want[2] += 1,
+            _ => {}
         }
     }
     assert_eq!(payload, want, "{what}: payload uses");
