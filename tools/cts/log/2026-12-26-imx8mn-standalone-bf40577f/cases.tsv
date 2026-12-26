@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-26-imx8mn-standalone-bf40577f: one line per case, from console.txt (the case never started: no gl_test case line)
+case	status	value	detail
+gl_test.266.offscreen800	NoResult	-	the GPU device did not initialise: main has no i.MX 8M Nano GPU power-up (gc_board_power_on is the weak -ENOTSUP default); CASE record status 5 (no device)
