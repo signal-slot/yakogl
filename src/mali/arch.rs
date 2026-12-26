@@ -372,6 +372,18 @@ pub struct JmProgramCache {
     pub hits: u32,
 }
 
+impl JmProgramCache {
+    /// Forget the binaries at or past offset `top` of the code arena, which
+    /// was rewound there: a refused draw's own.
+    pub fn forget_from(&mut self, top: usize) {
+        for e in &mut self.entries {
+            if e.is_some_and(|b| b.offset + b.len > top) {
+                *e = None;
+            }
+        }
+    }
+}
+
 impl Arch for Jm {
     type Context = jm::frame::Context;
     type Open = JmOpen;

@@ -174,6 +174,14 @@ know is refused by name and the link fails: there is no second path on arch 7.
   what the frame already holds: it compares with a cached copy
   (`backend_jm.rs`, `jm_arenas`), the same rule as on arch 10
   (`src/mali/arena.rs`, `Arena::with_copy`).
+- **A draw's descriptors are composed in cached memory** and copied to the
+  GPU's memory once per draw (`src/mali/arena.rs`, `Arena::with_stage`). Written
+  in place, a block goes to the DRAM twice, once as zeros. The GPU's memory
+  stays mapped non-cacheable, as in every Mali OSAL here: a cacheable mapping
+  needs a clean of every buffer before each kick, and an invalidate of
+  everything the CPU reads back.
+- **A descriptor that repeats is packed once** (`src/mali/jm/packed.rs`). The
+  draw still writes its own copy, so what the GPU gets does not change.
 - **The sample clears before it draws** (`SLINT_CLEAR_FIRST`). Slint draws a
   gradient background as a rectangle and clears nothing. A window surface keeps
   its picture over a swap (`EGL_BUFFER_PRESERVED`), so without a clear the GPU
