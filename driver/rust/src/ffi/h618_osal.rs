@@ -1,0 +1,479 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! The ops of the Zephyr OSAL of a job-manager Mali (src/osal/
+//! zephyr_mali_jm.c), each one method of board::orangepi_zero2w_osal over the
+//! GPU's registers.
+
+use core::ffi::c_void;
+use core::mem::size_of;
+
+use super::h618::mali::{barrier, probe_record, Traced, YdH618GpuProbe};
+use super::OsalGpuMem;
+use crate::board::orangepi_zero2w_osal::{Alloc, Mem, Osal, UpStop};
+use crate::errno::{EINVAL, EIO};
+use crate::gpu::mali::jm::JmProbe;
+use crate::gpu::mali::pgtable::{Table, PAGE};
+use crate::mmio::Hw;
+
+/// `struct yd_h618_osal_mem`: the image's memory for the GPU, uncached,
+/// page aligned.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct YdH618OsalMem {
+    pub tables: *mut c_void,
+    pub tables_pa: u64,
+    pub table_pages: u64,
+    pub heap_pa: u64,
+    pub heap_bytes: u64,
+    pub carve: *mut c_void,
+    pub carve_pa: u64,
+    pub carve_bytes: u64,
+    pub window_bytes: u64,
+}
+
+/// `struct yd_h618_osal_up`: where [`yd_h618_osal_up`] stopped.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct YdH618OsalUp {
+    pub stop: u32,
+    /// AS_STATUS of a stop at the MMU.
+    pub detail: u32,
+    pub probe: YdH618GpuProbe,
+}
+
+pub const YD_H618_OSAL_STOP_NONE: u32 = 0;
+pub const YD_H618_OSAL_STOP_MEMORY: u32 = 1;
+pub const YD_H618_OSAL_STOP_PROBE: u32 = 2;
+pub const YD_H618_OSAL_STOP_TABLES: u32 = 3;
+pub const YD_H618_OSAL_STOP_MMU: u32 = 4;
+
+/// `struct yd_h618_osal_threads`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct YdH618OsalThreads {
+    pub max_threads: u32,
+    pub tls_alloc: u32,
+    pub shader_present: u64,
+}
+
+/// `struct yd_h618_osal_counts`; the pairs: the fragment slot (0), the
+/// vertex/tiler slot (1).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct YdH618OsalCounts {
+    pub kicks: u64,
+    pub lost: u64,
+    pub total_us: [u64; 2],
+    pub last_us: [u32; 2],
+    pub chains: [u32; 2],
+    pub live_pages: u32,
+    pub live_pages_high: u32,
+    pub held_pages: u32,
+    pub refused_frees: u32,
+    pub restarts: u32,
+    pub dead: u32,
+}
+
+/// `struct yd_h618_osal_fault`: the last kick that failed.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct YdH618OsalFault {
+    /// 0: none.
+    pub kick: u64,
+    pub head: u64,
+    pub tail: u64,
+    pub mmu_address: u64,
+    pub slot: u32,
+    pub js_status: u32,
+    pub mmu_raw: u32,
+    pub mmu_status: u32,
+    pub timed_out: u32,
+    pub busy: u32,
+    pub waited_us: u32,
+    pub reserved: u32,
+    /// The words of the job header at `head`.
+    pub header: [u32; 8],
+}
+
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    assert!(size_of::<YdH618OsalMem>() == 72);
+    assert!(size_of::<YdH618OsalUp>() == 180);
+    assert!(size_of::<YdH618OsalThreads>() == 16);
+    assert!(size_of::<YdH618OsalCounts>() == 72);
+    assert!(size_of::<YdH618OsalFault>() == 96);
+};
+
+/// The image's one OSAL, the trace its register accesses are recorded in and
+/// the delay it polls with. The library calls the ops one at a time
+/// (include/gles_osal.h, "threads").
+struct Cell(core::cell::UnsafeCell<State>);
+
+struct State {
+    osal: Osal,
+    gpu: usize,
+    trace: *mut u32,
+    delay_us: Option<extern "C" fn(u32)>,
+}
+
+// SAFETY: see [`Cell`]; only the entries below reach it.
+unsafe impl Sync for Cell {}
+
+static STATE: Cell = Cell(core::cell::UnsafeCell::new(State {
+    osal: Osal::new(),
+    gpu: 0,
+    trace: core::ptr::null_mut(),
+    delay_us: None,
+}));
+
+/// # Safety
+/// One thread, and no other reference alive.
+unsafe fn state() -> &'static mut State {
+    // SAFETY: the caller's contract.
+    unsafe { &mut *STATE.0.get() }
+}
+
+impl State {
+    /// # Safety
+    /// `gpu` and `trace` are what [`yd_h618_osal_up`] was given.
+    unsafe fn regs(&self) -> Traced<Hw> {
+        // SAFETY: the caller's contract.
+        unsafe { Traced::new(Hw::new(), self.gpu, self.trace) }
+    }
+}
+
+fn fill(out: &mut OsalGpuMem, a: &Alloc) {
+    *out = OsalGpuMem {
+        cpu: a.cpu as *mut c_void,
+        gpu: a.gpu,
+        phys: a.phys,
+        size: a.size,
+        impl_: a.handle as *mut c_void,
+    };
+}
+
+/// The GPU mapped at `gpu`, which `yd_h618_gpu_up` powered, brought up with
+/// `mem` in its address space (board::orangepi_zero2w_osal::Osal::up). 0,
+/// `-EIO` (`out->stop`), `-EINVAL`.
+///
+/// # Safety
+/// `gpu` maps the GPU's registers for as long as the OSAL is used; `mem`'s
+/// areas are as [`YdH618OsalMem`] says, the GPU's alone from here on;
+/// `trace` is null or four aligned words, uncached; `delay_us` busy-waits;
+/// `out` is valid for a write. One thread for this and every entry below.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_osal_up(
+    gpu: usize,
+    mem: *const YdH618OsalMem,
+    delay_us: Option<extern "C" fn(u32)>,
+    trace: *mut u32,
+    out: *mut YdH618OsalUp,
+) -> i32 {
+    // SAFETY: the caller's contract.
+    let (Some(mem), Some(out), Some(delay)) = (unsafe { mem.as_ref() }, unsafe { out.as_mut() }, delay_us) else {
+        return -EINVAL;
+    };
+    *out = YdH618OsalUp { stop: YD_H618_OSAL_STOP_MEMORY, ..YdH618OsalUp::default() };
+    if gpu == 0 || mem.tables.is_null() || mem.carve.is_null() || mem.tables as u64 & (PAGE - 1) != 0 {
+        return -EINVAL;
+    }
+    // SAFETY: the caller's contract.
+    let s = unsafe { state() };
+    (s.gpu, s.trace, s.delay_us) = (gpu, trace, delay_us);
+    // SAFETY: `gpu` and `trace` as just given.
+    let regs = unsafe { s.regs() };
+    // SAFETY: the caller's contract: `table_pages` pages nothing else uses.
+    let tables = unsafe { core::slice::from_raw_parts_mut(mem.tables.cast::<Table>(), mem.table_pages as usize) };
+    let m = Mem {
+        regs: gpu,
+        tables_pa: mem.tables_pa,
+        heap_pa: mem.heap_pa,
+        heap_bytes: mem.heap_bytes,
+        carve_pa: mem.carve_pa,
+        carve_cpu: mem.carve as usize,
+        carve_bytes: mem.carve_bytes,
+        window_bytes: mem.window_bytes,
+    };
+    let mut p = JmProbe::default();
+    let r = s.osal.up(&regs, &m, tables, &mut barrier, &mut |us| delay(us), &mut p);
+    let probed = match r {
+        Err(UpStop::Probe(why)) => Err(why),
+        _ => p.ident.model().map_err(crate::gpu::mali::jm::JmStop::Unsupported),
+    };
+    (out.stop, out.detail) = match r {
+        Ok(()) => (YD_H618_OSAL_STOP_NONE, 0),
+        Err(UpStop::Memory) => return -EINVAL,
+        Err(UpStop::Probe(_)) => (YD_H618_OSAL_STOP_PROBE, 0),
+        Err(UpStop::Space(_)) => (YD_H618_OSAL_STOP_TABLES, 0),
+        Err(UpStop::Mmu(_, status)) => (YD_H618_OSAL_STOP_MMU, status),
+    };
+    out.probe = probe_record(&p, probed);
+    if r.is_ok() {
+        0
+    } else {
+        -EIO
+    }
+}
+
+/// `gpu_alloc`: 0 and `*out`, or a negative errno. `exec` not 0: programs.
+///
+/// # Safety
+/// As [`yd_h618_osal_up`]'s; `out` null or valid for a write.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_osal_alloc(size: usize, exec: u32, out: *mut OsalGpuMem) -> i32 {
+    // SAFETY: the caller's contract.
+    let (s, Some(out)) = (unsafe { state() }, unsafe { out.as_mut() }) else { return -EINVAL };
+    match s.osal.alloc(size, exec != 0) {
+        Ok(a) => {
+            fill(out, &a);
+            0
+        }
+        Err(e) => e,
+    }
+}
+
+/// `gpu_free`: `*mem` cleared either way; 0 for an empty one.
+///
+/// # Safety
+/// As [`yd_h618_osal_alloc`]'s; `mem` a descriptor this OSAL filled.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_osal_free(mem: *mut OsalGpuMem) -> i32 {
+    // SAFETY: the caller's contract.
+    let (s, Some(m)) = (unsafe { state() }, unsafe { mem.as_mut() }) else { return -EINVAL };
+    let rc = if m.impl_.is_null() { 0 } else { s.osal.free(m.gpu, m.impl_ as usize) };
+    *m = OsalGpuMem { cpu: core::ptr::null_mut(), gpu: 0, phys: 0, size: 0, impl_: core::ptr::null_mut() };
+    rc
+}
+
+/// `map_phys`: a range inside the carve-out; `-ENOTSUP` for any other.
+///
+/// # Safety
+/// As [`yd_h618_osal_alloc`]'s.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_osal_map_phys(phys: u64, size: usize, out: *mut OsalGpuMem) -> i32 {
+    // SAFETY: the caller's contract.
+    let (s, Some(out)) = (unsafe { state() }, unsafe { out.as_mut() }) else { return -EINVAL };
+    match s.osal.window(phys, size) {
+        Ok(a) => {
+            fill(out, &a);
+            0
+        }
+        Err(e) => e,
+    }
+}
+
+/// `submit` of a `struct osal_mali_job_kick`: both chains have run when it
+/// returns the fence; `-EIO`: the kick is lost ([`yd_h618_osal_fault`]).
+///
+/// # Safety
+/// As [`yd_h618_osal_up`]'s; the chains are the back end's.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_osal_submit(vertex_tiler: u64, fragment: u64) -> i64 {
+    // SAFETY: the caller's contract.
+    let s = unsafe { state() };
+    let Some(delay) = s.delay_us else { return -i64::from(EINVAL) };
+    // SAFETY: `up` stored them.
+    let regs = unsafe { s.regs() };
+    s.osal.submit(&regs, vertex_tiler, fragment, &mut barrier, &mut |us| delay(us), &mut |at| {
+        // SAFETY: the OSAL gives the address of a word of the carve-out.
+        unsafe { (at as *const u32).read_volatile() }
+    })
+}
+
+/// `wait`: 0, or `-EINVAL` for a fence never given out.
+///
+/// # Safety
+/// As [`yd_h618_osal_up`]'s.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_osal_wait(fence: i64) -> i32 {
+    // SAFETY: the caller's contract.
+    unsafe { state() }.osal.wait(fence)
+}
+
+/// `completed`.
+///
+/// # Safety
+/// As [`yd_h618_osal_up`]'s.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_osal_completed() -> i64 {
+    // SAFETY: the caller's contract.
+    unsafe { state() }.osal.completed()
+}
+
+/// `OSAL_QUERY_MALI_FRAME_OPEN`.
+///
+/// # Safety
+/// As [`yd_h618_osal_up`]'s.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_osal_frame_open(open: u32) {
+    // SAFETY: the caller's contract.
+    unsafe { state() }.osal.frame_open(open != 0);
+}
+
+/// The identity words the queries answer: `GPU_ID`, `TILER_FEATURES`,
+/// `CORE_FEATURES`, and `*threads`. 0; `-EINVAL` before the up.
+///
+/// # Safety
+/// As [`yd_h618_osal_up`]'s; `words` null or three words, `threads` null or
+/// valid for a write.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_osal_gpu(words: *mut u32, threads: *mut YdH618OsalThreads) -> i32 {
+    // SAFETY: the caller's contract.
+    let Some(i) = unsafe { state() }.osal.ident() else { return -EINVAL };
+    // SAFETY: the caller's contract.
+    if let Some(w) = unsafe { words.cast::<[u32; 3]>().as_mut() } {
+        *w = [i.gpu_id, i.tiler_features, i.core_features];
+    }
+    // SAFETY: the caller's contract.
+    if let Some(t) = unsafe { threads.as_mut() } {
+        *t = YdH618OsalThreads {
+            max_threads: i.thread_max_threads,
+            tls_alloc: i.thread_tls_alloc,
+            shader_present: i.shader_present,
+        };
+    }
+    0
+}
+
+/// The tiler heap: its GPU address and bytes. 0; `-EINVAL` before the up.
+///
+/// # Safety
+/// As [`yd_h618_osal_up`]'s; both null or valid for a write.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_osal_heap(gpu: *mut u64, bytes: *mut u64) -> i32 {
+    // SAFETY: the caller's contract.
+    let heap = unsafe { state() }.osal.heap();
+    // SAFETY: the caller's contract.
+    match (heap, unsafe { gpu.as_mut() }, unsafe { bytes.as_mut() }) {
+        (Some((va, n)), Some(gpu), Some(bytes)) => {
+            (*gpu, *bytes) = (va, n);
+            0
+        }
+        _ => -EINVAL,
+    }
+}
+
+/// The OSAL's counts.
+///
+/// # Safety
+/// As [`yd_h618_osal_up`]'s; `out` null or valid for a write.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_osal_counts(out: *mut YdH618OsalCounts) -> i32 {
+    // SAFETY: the caller's contract.
+    let (s, Some(out)) = (unsafe { state() }, unsafe { out.as_mut() }) else { return -EINVAL };
+    let c = s.osal.counts();
+    *out = YdH618OsalCounts {
+        kicks: c.kicks,
+        lost: c.lost,
+        total_us: c.total_us,
+        last_us: c.last_us,
+        chains: c.chains,
+        live_pages: c.live_pages,
+        live_pages_high: c.live_pages_high,
+        held_pages: c.held_pages,
+        refused_frees: c.refused_frees,
+        restarts: c.restarts,
+        dead: u32::from(s.osal.is_dead()),
+    };
+    0
+}
+
+/// The last kick that failed.
+///
+/// # Safety
+/// As [`yd_h618_osal_counts`]'s.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_osal_fault(out: *mut YdH618OsalFault) -> i32 {
+    // SAFETY: the caller's contract.
+    let (s, Some(out)) = (unsafe { state() }, unsafe { out.as_mut() }) else { return -EINVAL };
+    let f = s.osal.fault();
+    *out = YdH618OsalFault {
+        kick: f.kick,
+        head: f.job.head,
+        tail: f.job.tail,
+        mmu_address: f.job.mmu_address,
+        slot: f.job.slot,
+        js_status: f.job.js_status,
+        mmu_raw: f.job.mmu_raw,
+        mmu_status: f.job.mmu_status,
+        timed_out: u32::from(f.job.timed_out),
+        busy: f.job.busy.unwrap_or(0),
+        waited_us: f.job.waited_us,
+        reserved: 0,
+        header: f.header,
+    };
+    0
+}
+
+/// `shutdown`: the GPU stopped and reset, its address space disabled; the
+/// power stays on. 0, `-EINVAL` when it was not up.
+///
+/// # Safety
+/// As [`yd_h618_osal_up`]'s.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_osal_shutdown() -> i32 {
+    // SAFETY: the caller's contract.
+    let s = unsafe { state() };
+    let Some(delay) = s.delay_us else { return -EINVAL };
+    // SAFETY: `up` stored them.
+    let regs = unsafe { s.regs() };
+    if s.osal.shutdown(&regs, &mut |us| delay(us)) {
+        0
+    } else {
+        -EINVAL
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::board::orangepi_zero2w_osal::{table_pages, CARVE_MAX, HEAP_MAX};
+
+    const H: &str = include_str!("../../include/yakogl_drivers.h");
+
+    #[test]
+    fn the_c_header_has_the_same_numbers_and_sizes() {
+        for (name, v) in [
+            ("YD_H618_OSAL_STOP_NONE", YD_H618_OSAL_STOP_NONE),
+            ("YD_H618_OSAL_STOP_MEMORY", YD_H618_OSAL_STOP_MEMORY),
+            ("YD_H618_OSAL_STOP_PROBE", YD_H618_OSAL_STOP_PROBE),
+            ("YD_H618_OSAL_STOP_TABLES", YD_H618_OSAL_STOP_TABLES),
+            ("YD_H618_OSAL_STOP_MMU", YD_H618_OSAL_STOP_MMU),
+        ] {
+            let l = H.lines().find(|l| l.starts_with(&format!("#define {name} "))).expect(name);
+            assert_eq!(l.split_whitespace().nth(2).unwrap().parse::<u32>().unwrap(), v, "{name}");
+        }
+        for (name, n) in [("mem", 72), ("up", 180), ("threads", 16), ("counts", 72), ("fault", 96)] {
+            let want = format!("_Static_assert(sizeof(struct yd_h618_osal_{name}) == {n},");
+            assert!(H.contains(&want), "{want}");
+        }
+    }
+
+    /// The numbers YD_H618_OSAL_TABLE_PAGES (the header's own arithmetic,
+    /// which sizes a static array) and `table_pages` give.
+    #[test]
+    fn the_header_s_table_count_is_the_osal_s() {
+        assert!(
+            H.contains("#define YD_H618_OSAL_TABLE_PAGES(heap, carve) (3u + ((heap) + 0x1fffffu) / 0x200000u + \\\n")
+        );
+        assert!(H.contains("((carve) + 0x1fffffu) / 0x200000u)\n"));
+        assert_eq!(table_pages(16 << 20, 48 << 20), 3 + 8 + 24);
+        assert_eq!(table_pages(4096, (2 << 20) + 4096), 3 + 1 + 2);
+        assert!(H.contains("#define YD_H618_OSAL_HEAP_MAX  0x08000000u") && HEAP_MAX == 0x0800_0000);
+        assert!(H.contains("#define YD_H618_OSAL_CARVE_MAX 0x10000000u") && CARVE_MAX == 0x1000_0000);
+    }
+
+    #[test]
+    fn before_the_up_every_entry_refuses() {
+        extern "C" fn d(_: u32) {}
+        let mut up = YdH618OsalUp::default();
+        // SAFETY: each call returns before it touches a register.
+        unsafe {
+            assert_eq!(yd_h618_osal_up(1, core::ptr::null(), Some(d), core::ptr::null_mut(), &mut up), -EINVAL);
+            assert_eq!(yd_h618_osal_alloc(4096, 0, core::ptr::null_mut()), -EINVAL);
+            assert_eq!(yd_h618_osal_submit(0x1000_0000, 0), -i64::from(EINVAL));
+            assert_eq!(yd_h618_osal_gpu(core::ptr::null_mut(), core::ptr::null_mut()), -EINVAL);
+            assert_eq!(yd_h618_osal_shutdown(), -EINVAL);
+        }
+    }
+}

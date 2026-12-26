@@ -10,6 +10,8 @@
 //! its mappings and logs from what comes back. Declarations:
 //! include/yakogl_drivers.h ("RK3588 board glue").
 
+#[cfg(any(feature = "mali", test))]
+use super::OsalGpuMem;
 use crate::errno::{EINVAL, EIO};
 use crate::ip::dw_wdt::{self, Armed, Refused};
 use crate::mmio::{Hw, Mmio};
@@ -1503,22 +1505,6 @@ pub struct YdT6OsalMem {
 
 #[cfg(all(any(feature = "mali", test), target_pointer_width = "64"))]
 const _: () = assert!(size_of::<YdT6OsalMem>() == 200);
-
-/// `struct osal_gpu_mem` (include/gles_osal.h), which this crate cannot
-/// import from the library: the same fields at the same offsets.
-#[cfg(any(feature = "mali", test))]
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub struct OsalGpuMem {
-    pub cpu: *mut core::ffi::c_void,
-    pub gpu: u64,
-    pub phys: u64,
-    pub size: usize,
-    pub impl_: *mut core::ffi::c_void,
-}
-
-#[cfg(all(any(feature = "mali", test), target_pointer_width = "64"))]
-const _: () = assert!(size_of::<OsalGpuMem>() == 40);
 
 /// The one OSAL of the image and the delay its waits poll with. The OSAL
 /// contract is one thread (include/gles_osal.h, "threads"): the library
