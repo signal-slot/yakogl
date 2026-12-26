@@ -466,7 +466,8 @@ struct shc_backend {
 	uint64_t (*lod_sensitivity)(const struct shc_shader *sh);
 	/* The shader compiled again for one such key, in two words: `key`
 	 * (LodKey::bits) and `compare_func` (LodKey::compare_func, four bits a
-	 * binding); 0 and *out filled, or <0 with the meaning blend_variant
+	 * binding, and in bit 63 LodKey::no_kill: the fragment shader without
+	 * its discards); 0 and *out filled, or <0 with the meaning blend_variant
 	 * gives it (-ENOMEM: no room now) and, if `log` is non-NULL, why. Both
 	 * words 0 copies the input. */
 	int (*sampler_variant)(const struct shc_shader *sh, uint64_t key,
