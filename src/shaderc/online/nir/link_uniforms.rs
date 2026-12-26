@@ -212,27 +212,8 @@ pub fn update_array_sizes(sh: &mut Shader, own: &UniformArrays, other: Option<&[
         ty.array = max;
         ty.unsized_array = max == 0;
         progress = true;
-    }
-    /* a sampler split out of an array of structures holding values too
-     * (from_ir/tex.rs `member_of`): Mesa splits it after the link, an
-     * array of the length its structure array has now
-     * (gl_nir_lower_samplers_as_deref.c `remove_struct_derefs_prep`,
-     * :94-101, reads the resized `deref_var`) */
-    for v in (0..sh.num_vars()).map(VarId) {
-        let var = *sh.var(v);
-        if var.mode != mode::UNIFORM || var.ty.array == 0 {
-            continue;
-        }
-        let Some(root) = super::lower_samplers::split_root(var.name) else { continue };
-        let Some(len) = (0..sh.num_vars()).map(VarId).find_map(|x| {
-            let x = sh.var(x);
-            (x.mode == mode::UNIFORM && x.name == root && x.ty.holds_struct() && x.ty.array != 0).then_some(x.ty.array)
-        }) else {
-            continue;
-        };
-        if len != var.ty.array {
-            sh.var_mut(v).ty.array = len;
-            progress = true;
+        if var.ty.holds_struct() && max != 0 {
+            resize_split(sh, var.name, size, max);
         }
     }
     if progress {
@@ -255,6 +236,26 @@ pub fn update_array_sizes(sh: &mut Shader, own: &UniformArrays, other: Option<&[
         }
     }
     Ok(progress)
+}
+
+/// The samplers split out of the array of structures `root` holding
+/// values too (from_ir/tex.rs `member_of`), which [`update_array_sizes`]
+/// resized from `size` to `len` structures: Mesa splits them after the
+/// link, each an array over the arrays around the member and its own
+/// (`remove_struct_derefs_prep`, gl_nir_lower_samplers_as_deref.c:94-118,
+/// reads the resized `deref_var`), `[len][inner]` with the member's
+/// `inner` elements per structure. The translation's split variable is
+/// one array of `size * inner` elements, the structures' in their order
+/// (the outer element first), so it keeps its first `len * inner`.
+fn resize_split(sh: &mut Shader, root: &str, size: u32, len: u32) {
+    for v in (0..sh.num_vars()).map(VarId) {
+        let var = *sh.var(v);
+        if var.mode != mode::UNIFORM || var.ty.array == 0 || super::lower_samplers::split_root(var.name) != Some(root) {
+            continue;
+        }
+        let inner = var.ty.array / size;
+        sh.var_mut(v).ty.array = len * inner.max(1);
+    }
 }
 
 fn refuse<T>(shape: &'static str) -> R<T> {
