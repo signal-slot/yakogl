@@ -441,3 +441,16 @@ frame held for 5 s.
 | Nothing after `GL_RENDERER`, the reset 16 s later | One link took a watchdog period, or hung. |
 | A Rust panic about an allocation | The C heap (`app.conf`) or the UI heap is too small. |
 | `-EIO` and a fault address in the tiler heap | A frame needs more than `YAKOGL_MALI_JM_HEAP_BYTES`. |
+
+With `slint_prof.conf` after `slint.conf` the log also has `prof:` lines: two when
+the animation starts, then four every ten seconds, in microseconds a frame.
+
+| In the log | What it says |
+|---|---|
+| `CPU N kHz measured` | About 1008000: the SPL's rate. About 408000: the SPL did not reach the PMIC. |
+| `D-cache 1 I-cache 1` | A 0 explains a slow CPU by itself. |
+| `a byte load: A ps cached, B ps from the GPU's memory` | B times the bytes read back a frame is what a read-back costs. |
+| `frame`: `draw`, `swap`, `show` | Their sum is the frame. `swap` less its two chains is the CPU's work at the frame's end. |
+| `draw`: `render` less `in GL` | Slint and FemtoVG themselves. |
+| `gl`: time/calls by kind | The GL core and the back end. |
+| `steps` | The draws again, before the bar the GL core, after it the back end. A large `code` is the program lookup. |

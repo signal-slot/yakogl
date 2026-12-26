@@ -54,4 +54,27 @@ config SLINT_FRAME_REPORT
 	  A measurement: off, the sample neither times its phases nor prints
 	  them, and the report thread does not exist.
 
+config SLINT_FRAME_PROFILE
+	bool "Orange Pi Zero 2W measurement: where each frame's time goes, on the console"
+	depends on YAKOGL_BOARD_ORANGEPI_ZERO2W
+	select YAKOGL_DRAW_STEP_STATS
+	help
+	  At the start the CPU's clock and caches, then every ten seconds
+	  four lines with the averages of a frame: Slint, the GL calls by
+	  kind, the draw calls by step, the GPU's chains and the wait for the
+	  screen (src/frame_profile.c). It reads the clock some thousand
+	  times a frame, so the frame is a little longer than without it.
+
+config SLINT_CLEAR_FIRST
+	bool "Clear the window before each frame is drawn"
+	default y if YAKOGL_MALI_BIFROST
+	help
+	  The cluster's background is a gradient. Slint draws it as a
+	  rectangle over whatever the window holds and clears nothing, and a
+	  window surface keeps its picture over a swap
+	  (EGL_BUFFER_PRESERVED), so a GPU that renders in tiles first loads
+	  the old picture into each tile. A clear before the drawing says
+	  that nothing of it is needed. No use on a GPU that renders to
+	  memory: there a clear is one more fill.
+
 source "Kconfig.zephyr"

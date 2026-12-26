@@ -134,6 +134,34 @@ with shapes that `src/shaderc/online/nir/from_ir/` has to know (a matrix
 constructor inside a product, a call returned as it is). A shape it does not
 know is refused by name and the link fails: there is no second path on arch 7.
 
+## Where a frame's time can go
+
+- **The CPU never reads the GPU's memory back.** It is mapped non-cacheable, so
+  each load is a trip to the DRAM, and `memcmp` in the image reads a byte at a
+  time. The back end looks up a draw's programs by comparing their code with
+  what the frame already holds: it compares with a cached copy
+  (`backend_jm.rs`, `jm_arenas`), the same rule as on arch 10
+  (`src/mali/arena.rs`, `Arena::with_copy`).
+- **The sample clears before it draws** (`SLINT_CLEAR_FIRST`). Slint draws a
+  gradient background as a rectangle and clears nothing. A window surface keeps
+  its picture over a swap (`EGL_BUFFER_PRESERVED`), so without a clear the GPU
+  first loads the old picture into every tile.
+- **The caches are on** in the image: Zephyr turns the MMU and both caches on
+  before `main` (`arch/arm64/core/reset.c`, `mmu.c`), and the image's RAM is
+  write-back.
+- **The CPU's clock is the SPL's.** U-Boot sets 1008 MHz once the PMIC has
+  answered, and stays at 408 MHz if it has not
+  (`uboot:board/sunxi/board.c`, `uboot:arch/arm/mach-sunxi/clock_sun50i_h6.c`).
+  Nothing in the image changes it. Linux's faster rates, up to 1512 MHz, go with
+  a higher core voltage (`sun50i-h616-cpu-opp.dtsi`), which means writing to
+  the PMIC.
+- **The GPU runs at 216 MHz, half of what Linux uses.**
+  `YAKOGL_ORANGEPI_ZERO2W_GPU_432MHZ` gives it the full rate. It is off, because
+  the voltage of the GPU's supply has not been read under this boot.
+
+`slint_prof.conf` after `slint.conf` builds the sample with the frame's time by
+part on the console (`examples/slint/src/frame_profile.c` names each number).
+
 ## The picture's way to the screen
 
 `opi_gl_tri`'s window surface is single-buffered over memory the display engine is

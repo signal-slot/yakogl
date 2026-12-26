@@ -60,6 +60,9 @@
 
 #include <yakogl_board.h>
 #include <yakogl_record.h>
+#ifdef CONFIG_SLINT_FRAME_PROFILE
+#include "frame_profile.h"
+#endif
 #ifdef CONFIG_YAKOGL_BOARD_IMX8MP_ROUTE3
 /* Route 3 on the Verdin iMX8MP direct image: the M7 shows the frames
  * and publishes the vehicle state (docs/notes/imx8mp-direct-boot.md) */
@@ -374,6 +377,16 @@ static void show(void)
 	}
 }
 
+/* CONFIG_SLINT_CLEAR_FIRST: a frame starts from a clear, so that a tile GPU
+ * does not load the window's last picture, which the UI then covers whole. */
+static void clear_first(void)
+{
+	if (IS_ENABLED(CONFIG_SLINT_CLEAR_FIRST)) {
+		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT);
+	}
+}
+
 static int first_frame_and_check(void)
 {
 	int ret;
@@ -390,6 +403,7 @@ static int first_frame_and_check(void)
 		return ret;
 	board_progress(YK_RECORD_WHERE_STAGE | STAGE_RENDERED);
 #else
+	clear_first();
 	ret = slint_sample_first_frame(get_proc, WIN_W, WIN_H);
 	if (ret)
 		return ret;
@@ -631,6 +645,9 @@ static int animate(void)
 #endif
 
 	board_progress(YK_RECORD_WHERE_STAGE | STAGE_ANIMATING);
+#ifdef CONFIG_SLINT_FRAME_PROFILE
+	frame_profile_start(s_win.cpu);
+#endif
 	while ((now = k_uptime_get() - t0) < bound_ms || IS_ENABLED(CONFIG_SLINT_ANIMATE_FOREVER)) {
 		ret = next_window();
 		uint32_t c0 = k_cycle_get_32();
@@ -639,8 +656,10 @@ static int animate(void)
 			ret = slint_sample_animate_frame_m7(get_proc, WIN_W, WIN_H, (uint32_t)now, frame,
 							    route3_vehicle());
 #else
-		if (ret == 0)
+		if (ret == 0) {
+			clear_first();
 			ret = slint_sample_animate_frame(get_proc, WIN_W, WIN_H, (uint32_t)now, frame);
+		}
 #endif
 		uint32_t c1 = k_cycle_get_32();
 #if R3_PIPELINE
@@ -690,6 +709,8 @@ static int animate(void)
 		phase_add(&ph_draw, c0, c1);
 		phase_add(&ph_swap, c1, c2);
 		phase_add(&ph_show, c2, c3);
+#elif defined(CONFIG_SLINT_FRAME_PROFILE)
+		frame_profile_frame(c0, c1, c2, c3);
 #elif !PHASE_REPORT
 		ARG_UNUSED(c0);
 		ARG_UNUSED(c1);

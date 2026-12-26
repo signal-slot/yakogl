@@ -493,8 +493,8 @@ fn phase_add(i: usize, t0: u64) -> u64 {
 }
 
 /// The three sums of [`PHASE_TICKS`] into `out`, cleared: set_vehicle,
-/// update_timers_and_animations, render(). Only with the route-3 frame
-/// report (feature frame-report, Kconfig SLINT_FRAME_REPORT).
+/// update_timers_and_animations, render(). Only with a frame report
+/// (feature frame-report, Kconfig SLINT_FRAME_REPORT and SLINT_FRAME_PROFILE).
 ///
 /// # Safety
 /// `out` points at three u64s.
@@ -673,7 +673,9 @@ pub extern "C" fn slint_sample_animate_frame(get_proc: GetProc, width: u32, heig
         line!("slint: animation frame {frame}: no component (the first frame did not run)");
         return 2;
     };
+    let t0 = ticks();
     set_vehicle(ui, &demo_vehicle(t_ms as i64, frame));
+    phase_add(0, t0);
     state().clock_ms = FRAME2_CLOCK_MS + t_ms as u64;
     let rc = draw(get_proc, width, height);
     if rc != 0 {

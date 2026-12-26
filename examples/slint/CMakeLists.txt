@@ -22,6 +22,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/../zephyr.cmake")
 project(slint)
 
 target_sources(app PRIVATE src/main.c)
+target_sources_ifdef(CONFIG_SLINT_FRAME_PROFILE app PRIVATE src/frame_profile.c)
 
 # ---------------------------------------------------------------------------
 # The no_std Slint workspace and the femtovg/glow forks.
@@ -88,9 +89,9 @@ if(SLINT_CARGO_LOCKED)
   configure_file("${slint_lock}" "${cargo_build_dir}/Cargo.lock" COPYONLY)
   set(slint_cargo_flags --locked)
 endif()
-# The route-3 frame report (Kconfig SLINT_FRAME_REPORT): the Rust side times
-# its phases only with it.
-if(CONFIG_SLINT_FRAME_REPORT)
+# The frame reports (Kconfig SLINT_FRAME_REPORT, SLINT_FRAME_PROFILE): the Rust
+# side times its phases only with one of them.
+if(CONFIG_SLINT_FRAME_REPORT OR CONFIG_SLINT_FRAME_PROFILE)
   list(APPEND slint_cargo_flags --features frame-report)
 endif()
 
