@@ -15,7 +15,13 @@
 //! ends the walk (the IR keeps the local). Here, after [`grafts`] decided
 //! which locals GLSL grafts, the walk goes on into a grafted local's
 //! right-hand side, and a swap it finds there is made on a copy of the
-//! instructions, which the rest of the translation reads.
+//! instructions, which the rest of the translation reads. The copy is made
+//! at the first swap, and the swaps after it are made in it in place: a
+//! module with no swap is not copied, and the walk's constants are given
+//! back either way, so a swap leaves the one table behind. The module's
+//! own table stays as it is: the constant initializers are the source's
+//! (mod.rs `translate`), and the product reads the module after the
+//! translation.
 //!
 //! Built: the operand the swap moves up is a variable's read (glsl_to_nir
 //! reads it where it visits it: alu.rs `reread` moves it behind the
@@ -330,6 +336,9 @@ pub(super) fn across_grafts<'a>(
     if !any_graft {
         return Ok(None);
     }
+    /* what the walk allocates (its constants, then the copy) goes back
+     * at the end but for the copy */
+    let mark = arena.used();
     let konst = super::super::glsl_const::evaluate(m, arena)?;
     /* `glsl::passes_nir` swapped inside a tree where GLSL may have walked a
      * grafted right-hand side first: its swap leaves an operation of two
@@ -364,9 +373,11 @@ pub(super) fn across_grafts<'a>(
             }
         }
     }
-    let instrs = arena.alloc_copy(m.instrs).map_err(oom)?;
-    let mut changed = false;
-    for i in 0..instrs.len() {
+    /* the instructions as swapped so far: the module's until the first
+     * swap, then the copy the swaps are made in */
+    let mut copy: Option<&'a mut [Op]> = None;
+    for i in 0..m.instrs.len() {
+        let instrs: &[Op] = copy.as_deref().unwrap_or(m.instrs);
         let ir1 = ValueId(i as u32);
         let Some(op) = tree_op(instrs, m, ir1) else { continue };
         let Op::Alu(a1, mut s1) = instrs[i] else { continue };
@@ -410,9 +421,22 @@ pub(super) fn across_grafts<'a>(
         chain[x.0 as usize] = Chain::No;
         s1[2] = s1[1];
         s2[2] = s2[1];
+        let instrs = match copy {
+            Some(ref mut c) => c,
+            None => copy.insert(arena.alloc_copy(m.instrs).map_err(oom)?),
+        };
         instrs[i] = Op::Alu(a1, s1);
         instrs[ir2.0 as usize] = Op::Alu(a2, s2);
-        changed = true;
     }
-    Ok(changed.then_some(&*instrs))
+    Ok(match copy {
+        // SAFETY: of what was allocated since `mark`, only the copy is read
+        // again: the constants and the walk's own tables are dead.
+        Some(c) => Some(unsafe { arena.keep_only(mark, c) }),
+        None => {
+            // SAFETY: nothing allocated since `mark` is read again: the
+            // swaps' results are in `chain`, which the caller owns.
+            unsafe { arena.reset_to(mark) };
+            None
+        }
+    })
 }
