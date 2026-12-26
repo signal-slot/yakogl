@@ -11,6 +11,7 @@
 #ifndef YAKOGL_ORANGEPI_ZERO2W_NOUA_H
 #define YAKOGL_ORANGEPI_ZERO2W_NOUA_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* The RTC's general-purpose registers this route uses: words 4-7 of the
@@ -30,8 +31,8 @@ enum noua_stage {
 	NOUA_STAGE_CONSOLE = 4,     /* the RAM log chained before the console */
 	NOUA_STAGE_POST_KERNEL = 5, /* the kernel is up */
 	NOUA_STAGE_APP = 6,         /* the application, at `step` */
-	NOUA_STAGE_RESET = 7,       /* PSCI SYSTEM_RESET about to be called */
-	NOUA_STAGE_PSCI_BACK = 8,   /* it returned: the watchdog's turn */
+	NOUA_STAGE_END = 7,         /* halted: the watchdog's turn */
+	NOUA_STAGE_QUIESCE = 8,     /* the end's hook is running */
 	NOUA_STAGE_UNFED = 9,       /* feeding stopped: the watchdog's turn */
 	NOUA_STAGE_FATAL = 14,      /* a fatal error, before its report */
 };
@@ -48,6 +49,9 @@ enum noua_verdict {
 void noua_stage(enum noua_stage stage);
 void noua_step(uint8_t step); /* and the stage NOUA_STAGE_APP */
 void noua_verdict(enum noua_verdict verdict);
+/* Four words of the log's region, uncached, for the last GPU access
+ * (struct yd_h618_tri's trace); noua_log.py prints them. */
+uint32_t *noua_trace(void);
 #else
 static inline void noua_stage(enum noua_stage stage)
 {
@@ -60,6 +64,10 @@ static inline void noua_step(uint8_t step)
 static inline void noua_verdict(enum noua_verdict verdict)
 {
 	(void)verdict;
+}
+static inline uint32_t *noua_trace(void)
+{
+	return NULL;
 }
 #endif
 

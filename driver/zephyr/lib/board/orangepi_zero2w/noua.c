@@ -19,10 +19,9 @@
  *   PRE_KERNEL_1 98 (after the UART console, which installs its own hook at
  *     CONSOLE_INIT_PRIORITY): the hook again, before the UART's.
  *   A fatal error: its dump goes through printk into the log; the status
- *     word gets the verdict FATAL, then the reset at once.
+ *     word gets the verdict FATAL, then the run's end (orangepi_zero2w_end).
  *
- * Only PSCI's reset (or the watchdog's) ends a run, and psci_call's dsb
- * completes the stores: the mappings are uncached, nothing has to be cleaned.
+ * The mappings are uncached: nothing has to be cleaned before the reset.
  */
 #include <zephyr/devicetree.h>
 #include <zephyr/fatal.h>
@@ -41,6 +40,7 @@
 #define RTC_PHYS  DT_REG_ADDR(DT_NODELABEL(rtc))
 #define LOG_NODE  DT_NODELABEL(noua_log)
 #define LOG_PHYS  DT_REG_ADDR(LOG_NODE)
+#define TRACE     0x10u    /* noua_trace: free in the script's record, which it zeroes */
 #define ZONE_A    0x10000u /* below it: the U-Boot script's record and witness */
 #define ZONE_B    0x20000u
 #define ZONE_SIZE 0x10000u
@@ -95,6 +95,11 @@ void noua_step(uint8_t step)
 void noua_verdict(enum noua_verdict verdict)
 {
 	word_set(0xff0000u, (uint32_t)verdict << 16);
+}
+
+uint32_t *noua_trace(void)
+{
+	return (uint32_t *)(s_log_map + TRACE);
 }
 
 static int log_out(int c)
@@ -156,5 +161,5 @@ void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf)
 	}
 	s_fatal = true;
 	printk("orangepi_zero2w: fatal error, reason %u\n", reason);
-	orangepi_zero2w_reset("fatal error");
+	orangepi_zero2w_end("fatal error");
 }

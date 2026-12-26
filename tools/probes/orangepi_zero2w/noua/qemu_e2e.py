@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """The no-UART route end to end in QEMU's virt machine: a real U-Boot runs
-fixup.cmd as it is, `go` starts the image, PSCI resets the machine, U-Boot runs
-fixup.cmd again, and noua_log.py reads the region out of the guest's memory.
+fixup.cmd as it is, `go` starts the image, the image ends, the machine is reset
+in the watchdog's place, U-Boot runs fixup.cmd again, and noua_log.py reads the
+region out of the guest's memory.
 
 usage: qemu_e2e.py --uboot <u-boot.bin> --image <zephyr.bin> [--mkimage <mkimage>]
            [--verdict <text>] [--expect-line <text>]... [--slow]
@@ -14,8 +15,10 @@ trial, which waits out its 40 s because virt has no such watchdog. The scratch
 files are made in a temporary directory beside the image.
 
 What QEMU stands in for: the RTC words are a page of its RAM, which it keeps
-over a reset. So this proves the script, the image's half and the reader, and
-nothing about the board's DRAM, RTC or watchdog.
+over a reset; virt has no such watchdog, so the reset is the monitor's
+system_reset once the image has said that it halted. So this proves the script,
+the image's half and the reader, and nothing about the board's DRAM, RTC or
+watchdog.
 """
 import argparse
 import os
@@ -100,18 +103,21 @@ class Guest:
         for line in SETUP:
             self.cmd(line)
 
-    def memory(self, addr, size):
-        path = os.path.join(self.work, "mem")
-        if os.path.exists(path):
-            os.unlink(path)
+    def monitor(self, line):
         with socket.socket(socket.AF_UNIX) as s:
             s.connect(self.mon_path)
             s.settimeout(10)
             s.recv(4096)
-            s.sendall(b'pmemsave 0x%x 0x%x "mem"\n' % (addr, size))
+            s.sendall(line + b"\n")
             seen = b""
             while seen.count(b"(qemu)") < 1:
                 seen += s.recv(4096)
+
+    def memory(self, addr, size):
+        path = os.path.join(self.work, "mem")
+        if os.path.exists(path):
+            os.unlink(path)
+        self.monitor(b'pmemsave 0x%x 0x%x "mem"' % (addr, size))
         for _ in range(100):
             if os.path.exists(path) and os.path.getsize(path) == size:
                 break
@@ -183,8 +189,10 @@ def main():
 
             arm(0x594B0001)
             g.send(hook)
-            first = g.wait(b"Hit any key", 60)
-            g.log = b"Hit any key" + g.log
+            first = g.wait(b"the SoC watchdog ends the run within 16000 ms", 60)
+            time.sleep(0.5)
+            check("run: the image stays halted", b"Hit any key" not in g.log and g.p.poll() is None)
+            g.monitor(b"system_reset")
             rc, line, detail, console, tree = read("run")
             check("run: %s" % line, a.verdict in line, first + detail)
             check("run: the region is a no-map nvmem-rmem node of 192 KiB",

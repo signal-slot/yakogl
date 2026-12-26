@@ -126,7 +126,7 @@ class Noua(unittest.TestCase):
             (0, "RTC word alone", b"", rtc()),
             (1, "FAIL at step 4", r, rtc(zs=0x5A020407)),
             (1, "fatal error at step 2", r, rtc(zs=0x5A030207)),
-            (1, "stopped feeding", r, rtc(zs=0x5A000309)),
+            (1, "past its lifetime", r, rtc(zs=0x5A000309)),
             (1, "without a verdict: EL1", r, rtc(zs=0x5A000002)),
             (1, "did not reach its EL2 hook", r, rtc(zs=0)),
             (1, "did not load", r, rtc(ub=0x420001E1, zs=0)),
@@ -141,6 +141,14 @@ class Noua(unittest.TestCase):
             rc, line = self.verdict(region, words)
             self.assertEqual(rc, want, line)
             self.assertIn(piece, line)
+
+    def test_the_last_gpu_access(self):
+        r = self.region(b"")
+        self.assertNotIn("gpu:", "\n".join(nl.judge(bytes(r), rtc())[2]))
+        struct.pack_into("<4I", r, nl.TRACE, 7, 0x80001880 + 0x60, 1, 6)
+        self.assertIn("access 7, a write of 0x00000001 to +0x18e0, DID NOT COMPLETE", "\n".join(nl.judge(bytes(r), rtc())[2]))
+        struct.pack_into("<4I", r, nl.TRACE, 8, 0x1000, 0, 8)
+        self.assertIn("access 8, a read of +0x1000, the last, completed", "\n".join(nl.judge(bytes(r), rtc())[2]))
 
     def test_the_trials(self):
         r = self.region(b"", mode=2)

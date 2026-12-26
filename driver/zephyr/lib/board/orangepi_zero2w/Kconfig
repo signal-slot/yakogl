@@ -8,27 +8,27 @@ config YAKOGL_ORANGEPI_ZERO2W
 	help
 	  The SoC watchdog (0x030090a0, soc::h618 in the yakogl-drivers
 	  crate, feature h618) armed for 16 s in the first PRE_KERNEL_1
-	  hook, fed from a 1 s timer up to YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S
-	  of uptime, and orangepi_zero2w_reset() (orangepi_zero2w.h), the
-	  end of a run: PSCI SYSTEM_RESET, with the watchdog behind it.
+	  hook, and orangepi_zero2w_end() (orangepi_zero2w.h), the end of a
+	  run: a halt the watchdog's reset ends.
 
 if YAKOGL_ORANGEPI_ZERO2W
 
 config YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S
 	int "Seconds of uptime the watchdog is fed at most"
-	default 60
-	range 10 3600
+	default 0
+	range 0 3600
 	help
-	  After this nothing feeds the watchdog and the SoC resets within its
-	  16 s, also when the image hangs or faults. The run must end before
-	  it (orangepi_zero2w_reset()).
+	  0: never fed. The SoC resets 16 s after the arming at boot,
+	  whatever the image does, and a run has that long. An image that
+	  needs longer names the uptime up to which a 1 s timer feeds it;
+	  the reset then comes within 16 s of that.
 
 config YAKOGL_ORANGEPI_ZERO2W_GPU_PROBE
 	bool "The GPU's probe entries"
 	help
 	  The drivers crate with the features h618 and mali, for an image
-	  that calls yd_h618_gpu_up, yd_h618_gpu_ident, yd_h618_gpu_probe or
-	  yd_h618_gpu_tri (ffi::h618): the probes opi_gpu_id and opi_gpu_tri
+	  that calls yd_h618_gpu_up, yd_h618_gpu_ident, yd_h618_gpu_probe,
+	  yd_h618_gpu_tri or yd_h618_gpu_off (ffi::h618): the probes opi_gpu_id and opi_gpu_tri
 	  (tools/probes/orangepi_zero2w).
 
 config YAKOGL_ORANGEPI_ZERO2W_NOUA
@@ -40,6 +40,6 @@ config YAKOGL_ORANGEPI_ZERO2W_NOUA
 	  and the stage, the step and the verdict in a general-purpose
 	  register of the RTC. tools/probes/orangepi_zero2w/noua has the
 	  U-Boot script that hands the log to Linux and its reader. A fatal
-	  error resets the SoC at once instead of halting.
+	  error is a run's end too: its dump, then orangepi_zero2w_end().
 
 endif # YAKOGL_ORANGEPI_ZERO2W

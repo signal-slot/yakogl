@@ -3,7 +3,7 @@
 # opi_gpu_id: the Orange Pi Zero 2W's first GPU image (issue #33058, stage 2):
 # the Mali-G31 powered, clocked and out of reset (soc::h618), its identity read
 # with no write, then the job manager's bring-up (gpu::mali::jm: reset, quirk
-# writes, L2, shader cores, tiler), each printed, then the PSCI reset.
+# writes, L2, shader cores, tiler), each printed, then the watchdog's reset.
 #
 #   west build -p always -b orangepi_zero2w -d build/opi_gpu_id yakogl/tools/probes/orangepi_zero2w/opi_gpu_id
 cmake_minimum_required(VERSION 3.20.0)

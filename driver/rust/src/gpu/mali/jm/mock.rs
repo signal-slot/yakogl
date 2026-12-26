@@ -468,6 +468,10 @@ impl Mmio for JmGpu {
                     None => {}
                 }
             }
+            JOB_INT_JS_STATE => {
+                let runs = self.runs.borrow();
+                return (0..3).filter(|&s| runs[s].is_some()).map(|s| 1 << s).sum();
+            }
             JOB_INT_RAWSTAT => {
                 for slot in 0..3u32 {
                     let r = self.runs.borrow()[slot as usize];

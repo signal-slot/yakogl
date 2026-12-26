@@ -13,7 +13,9 @@
  *          slot 0, the target against the picture Linux's run drew.
  *
  * A step's number is recorded and its line printed before it runs, so a step
- * that hangs is the last one named. The run stops at the first failure.
+ * that hangs is the last one named; from step 31 on the register access that
+ * hangs is named too (noua_trace). The run stops at the first failure. However
+ * it ends, the GPU is stopped and powered off before the reset.
  */
 #include <zephyr/arch/arm64/arm_mem.h>
 #include <zephyr/cache.h>
@@ -65,7 +67,7 @@ static FUNC_NORETURN void end(bool pass, const char *why)
 {
 	printk("opi_gpu_tri: %s\n", pass ? "PASS" : "FAIL");
 	noua_verdict(pass ? NOUA_VERDICT_PASS : NOUA_VERDICT_FAIL);
-	orangepi_zero2w_reset(why);
+	orangepi_zero2w_end(why);
 }
 
 int main(void)
@@ -83,6 +85,7 @@ int main(void)
 		.step = step,
 		.line = line,
 		.delay_us = delay_us,
+		.trace = noua_trace(),
 	};
 	uintptr_t gpu;
 	int rc;
@@ -103,12 +106,14 @@ int main(void)
 
 	noua_step(2);
 	rc = yd_h618_gpu_up(&b, delay_us, &up);
-	printk("opi_gpu_tri: 2 gpu_up rc %d refusal %u: PLL_GPU 0x%08x GPU0 0x%08x BGR 0x%08x, "
-	       "lock %u us, %u Hz\n",
-	       rc, up.refusal, up.pll, up.gpu0, up.bgr, up.lock_us, up.hz);
+	printk("opi_gpu_tri: 2 gpu_up rc %d refusal %u: PPU 0x%08x PLL_GPU 0x%08x -> 0x%08x GPU0 "
+	       "0x%08x -> 0x%08x BGR 0x%08x -> 0x%08x, lock %u us, %u Hz\n",
+	       rc, up.refusal, up.ppu_before, up.pll_before, up.pll, up.gpu0_before, up.gpu0,
+	       up.bgr_before, up.bgr, up.lock_us, up.hz);
 	if (rc != 0) {
 		end(false, "opi_gpu_tri: the GPU did not come up");
 	}
+	orangepi_zero2w_gpu_guard(&b, gpu);
 
 	noua_step(3);
 	rc = yd_h618_gpu_ident(gpu, &id);

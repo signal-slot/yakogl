@@ -5,7 +5,7 @@
 The unit's 40-pin header is not soldered, so uart0 cannot be read (issue
 #33058). Linux arms one run, U-Boot starts the image once, the image leaves its
 console in DRAM and a status word in the RTC, the SoC resets, and Linux reads
-both over ssh. Checked in QEMU with a real U-Boot; **not run on the board**.
+both over ssh. The board runs this route; what each run showed is in the issue.
 
 | File | Where it runs |
 |---|---|
@@ -23,7 +23,7 @@ The image's half is `driver/zephyr/lib/board/orangepi_zero2w/` (`noua.c`,
 Sources: `linux:` v6.18, `uboot:` v2026.10, `tfa:` v2.14.0, `armbian:`
 armbian/build main (read 2026-12-26), `T5UM` the Allwinner T5 Series User Manual
 1.3 (the T507's; same peripherals at the same addresses as the H616 in the
-sources above. No H616 or H618 user manual was read).
+sources above), `UM` the H616 User Manual 1.0.
 
 **The log, in DRAM** at `0x64000000`, 192 KiB. The SPL trains the DRAM again on
 every reset. What its source says about the content:
@@ -52,6 +52,36 @@ PSCI's reset, U-Boot's `reset` and the watchdog are one mechanism on this SoC,
 the watchdog at `0x030090a0`: `tfa:plat/allwinner/common/sunxi_native_pm.c:53-66`,
 `uboot:drivers/watchdog/sunxi_wdt.c:108-119` (the board's config takes
 `SYSRESET_WATCHDOG`, not PSCI). Linux's `reboot` is PSCI's.
+
+### The end of a run
+
+An image does not end with PSCI SYSTEM_RESET. It stops the GPU and powers it
+off, says `halted`, and leaves the watchdog that has been running since the boot
+to reset the SoC (`orangepi_zero2w_end()`). Why:
+
+- The watchdog counts down and is restarted by a write to its control register
+  (UM 3.6.3.3.2). BL31's reset writes the configuration and the shortest
+  interval, 0.5 s, and **does not restart it**
+  (`tfa:plat/allwinner/common/sunxi_native_pm.c:53-66`, the same up to TF-A's
+  main). Linux's restart handler and U-Boot's do restart it
+  (`linux:drivers/watchdog/sunxi_wdt.c`, `sunxi_wdt_restart`). Armbian's
+  patch for the reset of a self-refreshing DRAM restarts it "so that it also
+  fires when the OS left it running"
+  (`armbian:patch/atf/atf-sun50iw9/0003-*`); `sunxi_system_reset` is not patched.
+- What the new interval does to a count that is already past 0.5 s is in no
+  source. If it is missed, the SoC never resets: BL31 waits, panics and stays in
+  EL3 with the interrupts masked, and it has just reprogrammed the only
+  watchdog. `opi_wdt` asks the board.
+- An untouched count is the state `arm wdt` tests.
+
+So no image feeds the watchdog (`CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S` 0):
+the reset comes at most 16 s after the image's boot, and no code in the image
+can move it except by writing the watchdog's registers.
+**What this does not cover**: a watchdog reset that itself does not work, for
+example with the bus held by a GPU access that never completes. No source says
+that it can happen or that it cannot. The GPU's accesses are recorded one by
+one from step 31 on, so the run after such a one names the access, if the DRAM
+outlived it; a power cycle loses the record.
 
 Rejected: U-Boot saving the log to the card (`CMD_EXT4_WRITE` is off in the
 board's U-Boot, and `/boot` is on the ext4 root); ramoops (Linux writes its own
@@ -84,7 +114,7 @@ one it reads the RTC and returns.
 |---|---|
 | `zephyr.bin` missing or unreadable | The script turns the watchdog off and Linux boots in the same boot. The reader says so. |
 | The image hangs before it arms the watchdog | U-Boot's arming is still running: a reset within 16 s, then Linux. |
-| The image hangs or faults later | A fault resets at once with its dump in the log; a hang resets within 16 s of the last feed (60 s of uptime at most plus 16). |
+| The image hangs or faults later | The watchdog resets the SoC 16 s after the image's boot. A fault leaves its dump in the log and has the GPU powered off first. |
 | The watchdog's reset does not work | **A power cycle by hand.** `arm wdt` tests this before any image runs. |
 | U-Boot itself hangs before the arming (a few register writes) | A power cycle by hand. |
 | The devicetree node stops Linux from booting | A power cycle: it clears the RTC words, and the node is only added while word 6 is set. |
@@ -138,8 +168,7 @@ Do the steps in order; each one's failure says what not to do next.
    `ssh $BOARD mkdir -p /root/noua; scp $N/fixup.cmd $N/noua.sh $BOARD:/root/noua/; ssh $BOARD sh /root/noua/noua.sh preflight`
    Expect six `ok` lines and `preflight: ok`; RTC words 4 to 7 should be 0. A
    `MISSING` line: stop. Words that are not 0: something else uses them; stop.
-2. **The baseline.** `again`. Expect `back`. This is the PSCI reset, the one the
-   image ends with. Not back: stop, this board does not come back from a warm
+2. **The baseline.** `again`. Expect `back`. Not back: stop, this board does not come back from a warm
    reset and the route cannot work.
 3. **Install, and boot with nothing armed.**
    `ssh $BOARD sh /root/noua/noua.sh install /root/noua/fixup.cmd && again`
@@ -160,22 +189,31 @@ Do the steps in order; each one's failure says what not to do next.
    `scp <build>/opi_hello/zephyr/zephyr.bin $BOARD:/root/noua/; ssh $BOARD "sh /root/noua/noua.sh image /root/noua/zephyr.bin && sh /root/noua/noua.sh arm run" && again && judge hello run`
    Expect the console from `SoC watchdog armed` to `opi_hello: PASS: counted 10 s`
    and `VERDICT: the image reports PASS`.
-7. **`opi_hello` with `wdt_proof.conf`**, the same way, `judge wdt_proof run`.
-   Expect `VERDICT: the image ended without a verdict: the application, step N`,
-   N near 16 (exit status 1): the image counts until the watchdog ends it.
+7. **`opi_wdt`**, the same way, `judge wdt_age run`: BL31's two writes, made by
+   the image 0.8 s after the watchdog's last restart. No GPU.
+   - `opi_wdt: 3 NO RESET` and `VERDICT: the image reports PASS`: the writes miss
+     a count past 0.5 s. PSCI's reset hangs this board whenever the watchdog has
+     run that long.
+   - `VERDICT: the image ended without a verdict: the application, step 2`: they
+     reset it. The last `2 +N ms` says when: near 0, at once; near 500, the
+     write restarts the count. PSCI's reset is then not what hangs.
 8. **`opi_gpu_id`**, the same way, `judge gpu_id run`. Expect
    `GPU_ID 0x70930000` in the console and `VERDICT: the image reports PASS`.
    `FAIL at step 2`: the PLL did not lock; `at step 4`: the identity or the
    bring-up. Without a verdict, the step is the one that hung.
-9. **`opi_gpu_tri`**, the same way, `judge gpu_tri run`. Expect `stage 3 PASS`,
-   `stage 4 PASS`, `stage 5 PASS` and `VERDICT: the image reports PASS`. The
+   From here on the log also has `GPU off rc 0: JS_STATE ... -> 0x0` and
+   `halted`. Not so: stop before the next image.
+9. **`opi_gpu_tri`**, three builds, one per run, each only after the one before
+   passed: `-DCONFIG_OPI_GPU_TRI_LAST_STAGE=3`, `4`, then `5` (the default);
+   `judge tri3 run` and so on. Expect `stage 3 PASS` (`4`, `5`), `GPU off rc 0`
+   and `VERDICT: the image reports PASS`. The
    step's first digit from 31 on is the stage; the table below reads a failure.
 10. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
    installed: without a token it only reads the RTC. `noua.sh clear` drops the
    last run's words and its reserved memory.
 
 `again` that does not come back in steps 4 to 9: wait one more minute (16 s of
-watchdog, two boots), then a power cycle by hand. It clears the token and the
+watchdog, two boots), note what the LEDs and the HDMI output show, then a power cycle by hand. It clears the token and the
 run's words, and Linux boots.
 
 ### Reading `opi_gpu_tri`

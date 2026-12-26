@@ -27,6 +27,7 @@ TEXT = 52
 RAMLOG_MAGIC = 0x4C5A4B59
 UBOOT_MAGIC = 0x594B5542
 WITNESS = 0xA5C30F69
+TRACE = 0x10
 WITNESS_AT = ((0x4000, 0), (0x8000, 0xFFFFFFFF))
 WITNESS_BYTES = 0x4000
 TOKEN = {0x594B0001: "run", 0x594B0002: "reset", 0x594B0003: "wdt"}
@@ -47,8 +48,8 @@ STAGE = {
     4: "PRE_KERNEL_1, the console up",
     5: "POST_KERNEL",
     6: "the application",
-    7: "the PSCI reset was called",
-    8: "PSCI SYSTEM_RESET returned",
+    7: "halted for the watchdog, which reset it",
+    8: "the end's hook (the GPU stopped and powered off)",
     9: "the watchdog was no longer fed",
     14: "a fatal error",
 }
@@ -164,6 +165,11 @@ def judge(region, rtc, expect=None):
         wrong, bits = witness(region, run)
         dram = wrong / bits
         out.append("dram: witness: %d of %d bits wrong" % (wrong, bits))
+        begun, what, val, done = words(region, TRACE, 4)
+        if begun:
+            how = "write of 0x%08x to" % val if what >> 31 else "read of"
+            how = "gpu: access %d, a %s +0x%04x" % (begun, how, what & 0x7FFFFFFF)
+            out.append(how + (", the last, completed" if begun == done else ", DID NOT COMPLETE"))
         text, notes, have_log = read_log(region, run)
         if mode in (None, "run"):
             out.extend(notes)
@@ -197,7 +203,7 @@ def judge(region, rtc, expect=None):
     if verdict == 3:
         return 1, "a fatal error at step %d%s" % (step, lost), out, text
     if stage == 9:
-        return 1, "the watchdog reset an image that stopped feeding it (expected of wdt_proof.conf), step %d%s" % (step, lost), out, text
+        return 1, "the watchdog reset an image past its lifetime, step %d%s" % (step, lost), out, text
     return 1, "the image ended without a verdict: %s, step %d%s" % (STAGE.get(stage, "stage %d" % stage), step, lost), out, text
 
 

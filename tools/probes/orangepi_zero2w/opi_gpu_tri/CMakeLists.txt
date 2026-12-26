@@ -3,7 +3,7 @@
 # opi_gpu_tri: the Orange Pi Zero 2W's first triangle from Zephyr (issue
 # #33058, stages 3 to 5): opi_gpu_id's bring-up, then an address space, a
 # write-value job and the frame pf_tri draws under Linux
-# (board::orangepi_zero2w_tri), each step printed, then the PSCI reset.
+# (board::orangepi_zero2w_tri), each step printed, then the watchdog's reset.
 # Kconfig has the build that stops after stage 3 or 4 and the other
 # page-table format.
 #

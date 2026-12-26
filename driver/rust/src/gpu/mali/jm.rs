@@ -1001,6 +1001,50 @@ pub fn run_kick(
     Ok(d)
 }
 
+// ---- the end ----
+
+/// What [`quiesce`] saw: a value that stayed means the GPU did not obey.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Quiesced {
+    /// `JOB_INT_JS_STATE` before, and after the stops and their wait.
+    pub js_before: u32,
+    pub js_after: u32,
+    /// `AS_STATUS` of a space whose disable did not complete.
+    pub as_stuck: Option<u32>,
+    /// The reset's refusal and its value.
+    pub reset_refused: Option<(MaliRefusal, u32)>,
+}
+
+/// The GPU left with nothing to do and nothing to walk, before its clocks and
+/// its power go (soc::h618::gpu_down): the interrupts masked; on every slot
+/// the next job dropped and the running one hard-stopped, `JOB_INT_JS_STATE`
+/// polled until no slot is busy ([`STOP_WAIT_US`]); space `as_nr` flushed and
+/// disabled; the reset, which panfrost also takes when a stop does not help.
+/// Every wait is bounded and no refusal ends the sequence.
+pub fn quiesce(m: &impl Mmio, base: usize, as_nr: u32, delay_us: &mut impl FnMut(u32)) -> Quiesced {
+    let mut o = Quiesced { js_before: m.read32(base + JOB_INT_JS_STATE), ..Quiesced::default() };
+    irqs_quiet(m, base);
+    for slot in 0..3 {
+        m.write32(base + js(slot) + JS_COMMAND_NEXT, JS_COMMAND_NOP);
+        m.write32(base + js(slot) + JS_COMMAND, JS_COMMAND_HARD_STOP);
+    }
+    let mut t = 0;
+    loop {
+        o.js_after = m.read32(base + JOB_INT_JS_STATE);
+        if o.js_after == 0 || t >= STOP_WAIT_US {
+            break;
+        }
+        delay_us(JOB_POLL_US);
+        t += JOB_POLL_US;
+    }
+    if let Err((_, status)) = as_disable(m, base, as_nr, delay_us) {
+        o.as_stuck = Some(status);
+    }
+    o.reset_refused = soft_reset(m, base, delay_us).err();
+    irqs_quiet(m, base);
+    o
+}
+
 // ---- job headers (Mesa 26.2.1 src/panfrost/genxml/v7.xml) ----
 
 /// A job header's size and the write-value job's (v7.xml:1334-1351,

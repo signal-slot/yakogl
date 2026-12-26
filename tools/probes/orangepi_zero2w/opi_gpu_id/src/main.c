@@ -13,7 +13,7 @@
  *   4. yd_h618_gpu_probe: the reset, the G31's quirk writes, L2, shader
  *      cores and tiler (gpu::mali::jm::probe);
  *
- * then the PSCI reset. A GPU_ID other than the G31's (0x70930000 under
+ * then the GPU stopped and off. A GPU_ID other than the G31's (0x70930000 under
  * Armbian) stops at step 4 with nothing written to the GPU.
  */
 #include <zephyr/kernel.h>
@@ -80,8 +80,9 @@ int main(void)
 	       up.bgr_before, up.bgr, up.lock_us, up.hz);
 	if (rc != 0) {
 		noua_verdict(NOUA_VERDICT_FAIL);
-		orangepi_zero2w_reset("opi_gpu_id: the GPU did not come up");
+		orangepi_zero2w_end("opi_gpu_id: the GPU did not come up");
 	}
+	orangepi_zero2w_gpu_guard(&b, gpu);
 
 	noua_step(3);
 	rc = yd_h618_gpu_ident(gpu, &id);
@@ -101,5 +102,5 @@ int main(void)
 	}
 	printk("opi_gpu_id: %s\n", rc == 0 ? "PASS" : "FAIL");
 	noua_verdict(rc == 0 ? NOUA_VERDICT_PASS : NOUA_VERDICT_FAIL);
-	orangepi_zero2w_reset("opi_gpu_id done");
+	orangepi_zero2w_end("opi_gpu_id done");
 }
