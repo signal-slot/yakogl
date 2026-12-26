@@ -547,7 +547,12 @@ int yd_t6_hdmi0_pins(uintptr_t ioc, struct yd_t6_pins *out);
  * line()s. 0, the number of the step that failed (31-54,
  * board::orangepi_zero2w_tri), -EINVAL. yd_h618_gpu_off: jobs stopped, AS0
  * disabled, the GPU reset, then gated, held in reset and powered off; only
- * after yd_h618_gpu_up returned 0. Bounded, any context. 0, -EINVAL. */
+ * after yd_h618_gpu_up returned 0. Bounded, any context. 0, -EINVAL.
+ * yd_h618_tri_differing: the target's pixels that are not Linux's picture, read
+ * again with no job running. yd_h618_tri_enlarge: the target, each pixel a
+ * square, in the middle of a framebuffer of a YD_H618_DISP_* mode, XRGB8888, on
+ * a colour (0xRRGGBB), written (write 0: not) and read back: the pixels that
+ * read wrong. Both: ~0 for a bad argument. */
 #define YD_H618_GPU_PHYS  0x01800000u /* 0x40000 bytes */
 #define YD_H618_CCU_PHYS  0x03001000u
 #define YD_H618_R_PIO_PHYS 0x07022000u
@@ -622,6 +627,14 @@ struct yd_h618_gpu_probe {
 
 #define YD_H618_TRI_ARENA_BYTES 0x0101b000u
 
+/* The render target in the arena: linear, bytes R, G, B, A, no AFBC; its first
+ * line is GL's bottom one. */
+#define YD_H618_TRI_TARGET_OFFSET 0x00017000u
+#define YD_H618_TRI_TARGET_BYTES  0x00004000u
+#define YD_H618_TRI_TARGET_WIDTH  64
+#define YD_H618_TRI_TARGET_HEIGHT 64
+#define YD_H618_TRI_TARGET_PITCH  256
+
 #define YD_H618_TRI_FORMAT_LPAE    0 /* Mali LPAE, as Linux's panfrost on this SoC */
 #define YD_H618_TRI_FORMAT_AARCH64 1 /* AArch64 4K, as Arm's kbase */
 
@@ -662,6 +675,8 @@ int yd_h618_gpu_rail(uintptr_t prcm, uintptr_t r_pio, uintptr_t r_twi, void (*de
 int yd_h618_gpu_ident(uintptr_t gpu, struct yd_h618_gpu_ident *out);
 int yd_h618_gpu_probe(uintptr_t gpu, void (*delay_us)(uint32_t), struct yd_h618_gpu_probe *out);
 int yd_h618_gpu_tri(uintptr_t gpu, const struct yd_h618_tri *t);
+uint32_t yd_h618_tri_differing(const struct yd_h618_tri *t);
+uint32_t yd_h618_tri_enlarge(const uint8_t *target, uint32_t mode, uint32_t *fb, uint32_t background, uint32_t write);
 int yd_h618_gpu_off(const struct yd_h618_bases *b, uintptr_t gpu, void (*delay_us)(uint32_t), uint32_t *trace,
 		    struct yd_h618_quiet *out);
 
