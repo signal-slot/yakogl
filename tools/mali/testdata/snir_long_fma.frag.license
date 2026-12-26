@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+The fragment shader: the varying as the colour (tests/mali_snir_long_program.rs, bir.rs MAX_INSTRS).

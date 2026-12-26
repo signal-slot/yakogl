@@ -1231,9 +1231,14 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
         ),
         E::ValueTableFull => Some(
             "the values' index is a u16 (bir.rs MAX_NODES) and no table is sized by it: a program reaches the \
-             instruction table (1536, at most four values each) or the front end's IR values long before 65535",
+             front end's IR values or the scratch arena long before 65535",
         ),
-        E::Spill | E::TooManyConstants | E::InstrTableFull | E::BlockTableFull => None,
+        E::InstrTableFull => Some(
+            "a compile's program grows its instruction table in the scratch arena (bir.rs Prog::new_in) and stops \
+             only at the arena (OutOfScratch); the fixed tables are the preload and blend programs', of a few \
+             instructions",
+        ),
+        E::Spill | E::TooManyConstants | E::BlockTableFull => None,
         E::TooManyUniforms => {
             Some("a stage's uniforms are bounded by MAX_*_UNIFORM_VECTORS, far below the record's 65,535 rows (#7106)")
         }
@@ -4911,19 +4916,10 @@ fn a_chain_of_additions_is_mesa_s_rebalanced_tree() {
 /// The gaps that need a large program, each reached by one.
 fn stress_cases() -> Vec<(u32, String, MaliError)> {
     const VS: u32 = SHC_STAGE_VERTEX;
-    /* 93 matrix products in one block: past the program's 1536
-     * instructions (bir.rs MAX_INSTRS; 60 compile; 80 outgrow the scratch
-     * arena at the register allocator's table first). 94 filled the
-     * values table of 1536 before it; the per-program value tables
-     * (docs/notes/mali-fs-arith.md 5.14) have no such cap to reach
-     * (`unreachable_from_es100`) */
-    let chain = |n: usize| {
-        format!(
-            "attribute vec4 a; uniform mat4 m; void main(){{ vec4 t = a; {} gl_Position = t; }}",
-            "t = m * t; ".repeat(n)
-        )
-    };
-    let instrs = chain(93);
+    /* a program has no instruction table to fill: its table grows in the
+     * scratch arena (bir.rs Prog::new_in), and the per-program value
+     * tables (docs/notes/mali-fs-arith.md 5.14) have no cap to reach
+     * either (`unreachable_from_es100`) */
     /* 516 distinct fused addends, four a statement: past the constant
      * histogram's 512 (fau.rs MAX_CONSTANTS) */
     let mut body = String::new();
@@ -4954,7 +4950,6 @@ fn stress_cases() -> Vec<(u32, String, MaliError)> {
     );
     vec![
         (SHC_STAGE_FRAGMENT, chain, MaliError::FragmentTooLarge),
-        (VS, instrs, MaliError::InstrTableFull),
         (VS, consts, MaliError::TooManyConstants),
         (VS, spill, MaliError::Spill),
     ]

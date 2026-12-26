@@ -77,7 +77,7 @@ pub mod select;
 pub mod snir;
 pub mod vec16;
 
-use super::arena::Arena;
+use super::arena::{AVec, Arena};
 use super::codegen::{Blocks, CompileError, Token, Which};
 use crate::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 use bir::{Ins, Prog, RegFmt};
@@ -89,6 +89,7 @@ impl From<bir::Full> for MaliError {
     fn from(f: bir::Full) -> MaliError {
         match f {
             bir::Full::Instrs => MaliError::InstrTableFull,
+            bir::Full::Scratch => MaliError::OutOfScratch,
             bir::Full::Values => MaliError::ValueTableFull,
             bir::Full::Blocks => MaliError::BlockTableFull,
         }
@@ -324,7 +325,8 @@ pub enum Table {
     Locals,
     /// The vertex program's NIR instructions (nir.rs `MAX_NODES`).
     NirNodes,
-    /// One program's BIR instructions (bir.rs `MAX_INSTRS`).
+    /// One program's BIR instructions (bir.rs `MAX_INSTRS`, the table a
+    /// program starts with; it grows in the scratch arena past it).
     Instrs,
     /// One program's SSA values (bir.rs `MAX_NODES`).
     Values,
@@ -373,6 +375,7 @@ impl Table {
             Table::IrValues => nir::MAX_VALUES,
             Table::Locals => nir::MAX_LOCALS,
             Table::NirNodes => nir::MAX_NODES,
+            /* the table a program starts with; it grows past it */
             Table::Instrs => bir::MAX_INSTRS,
             Table::Values => bir::MAX_NODES,
             Table::FauWords => fau::FAU_MAX_WORDS,
@@ -434,14 +437,15 @@ struct Compiled {
     ubo_loaded: bool,
 }
 
-/// Run the passes after selection on `p`, writing the words into `out`.
-fn finish(
+/// Run the passes after selection on `p`, appending the words to `out`
+/// ([`pack_into`]).
+fn finish<'a>(
     p: &mut Prog<'_>,
     fau_layout: &mut fau::Layout,
     fragment: bool,
     ubo: &select::UboLayout,
-    scratch: &Arena<'_>,
-    out: &mut [u64],
+    scratch: &Arena<'a>,
+    out: &mut AVec<'a, u64>,
     marks: &mut Marks,
 ) -> Result<Compiled, MaliError> {
     let r = finish_passes(p, fau_layout, fragment, ubo, scratch, out, marks);
@@ -450,13 +454,13 @@ fn finish(
     r
 }
 
-fn finish_passes(
+fn finish_passes<'a>(
     p: &mut Prog<'_>,
     fau_layout: &mut fau::Layout,
     fragment: bool,
     ubo: &select::UboLayout,
-    scratch: &Arena<'_>,
-    out: &mut [u64],
+    scratch: &Arena<'a>,
+    out: &mut AVec<'a, u64>,
     marks: &mut Marks,
 ) -> Result<Compiled, MaliError> {
     let ubo_loaded = fau::push_ubo(p, fau_layout, fragment, ubo, false)?;
@@ -472,13 +476,13 @@ fn finish_passes(
 /// section 6.2 item 4): first [`early_passes_nir`], then the same tail
 /// ([`finish_tail`]).
 #[cfg(any(test, feature = "host-test", mali_snir))]
-fn finish_passes_nir(
+fn finish_passes_nir<'a>(
     p: &mut Prog<'_>,
     fau_layout: &mut fau::Layout,
     fragment: bool,
     ubo: &select::UboLayout,
-    scratch: &Arena<'_>,
-    out: &mut [u64],
+    scratch: &Arena<'a>,
+    out: &mut AVec<'a, u64>,
     marks: &mut Marks,
 ) -> Result<Compiled, MaliError> {
     /* a load past the FAU: the record keeps the block (snir/product.rs
@@ -535,12 +539,12 @@ fn keep_block(kept: &mut select::UboLayout, ubo: &select::UboLayout) -> Result<(
 /// no iterator and an iterator does not move past them
 /// ([`sched::iterator_schedule`]), so tests.rs pins them (`CapEdit`) as
 /// the walks place them.
-fn finish_tail(
+fn finish_tail<'a>(
     p: &mut Prog<'_>,
     fau_layout: &mut fau::Layout,
     fragment: bool,
-    scratch: &Arena<'_>,
-    out: &mut [u64],
+    scratch: &Arena<'a>,
+    out: &mut AVec<'a, u64>,
     marks: &mut Marks,
 ) -> Result<Compiled, MaliError> {
     fau::reorder_push(p, fau_layout)?;
@@ -569,21 +573,42 @@ fn finish_tail(
     if fragment {
         pack::lower_blend(p)?;
     }
-    let words = pack::pack(p, out)?;
+    let words = pack_into(p, out, scratch)?;
     Ok(Compiled { words, preload, work_reg_count, ubo_loaded: false })
 }
 
-/// The position program without its point size store, packed into `out`
+/// [`pack::pack`] after the words already in `out`, which grows in
+/// `scratch` by the program's own padded length
+/// ([`pack::padded_words`]): a stage's code is as long as its programs,
+/// as Mesa's `util_dynarray` of a variant's binary is
+/// (bifrost_compile.c `bi_compile_variant`), and a stage the arena cannot
+/// hold is refused as [`MaliError::OutOfScratch`]. The words written,
+/// padding included; on a refusal `out` keeps its earlier words.
+fn pack_into<'a>(p: &Prog<'_>, out: &mut AVec<'a, u64>, scratch: &Arena<'a>) -> Result<usize, MaliError> {
+    let at = out.len();
+    let words = pack::padded_words(p);
+    out.reserve(scratch, words).map_err(|_| MaliError::OutOfScratch)?;
+    for _ in 0..words {
+        out.push(scratch, 0).map_err(|_| MaliError::OutOfScratch)?;
+    }
+    let r = pack::pack(p, &mut out.as_mut_slice()[at..]);
+    if r.is_err() {
+        out.truncate(at);
+    }
+    r
+}
+
+/// The position program without its point size store, appended to `out`
 /// (bifrost_compile.c:4724-4750): the store is removed, a NOP keeping its
 /// flow control in its place when it had any (`bi_before_instr(write)`:
 /// in the store's own block, also when it ended a block of a program with
 /// control flow); nothing is scheduled again. The words written, 0 for a
 /// program with no point size store.
-fn no_psiz_copy(p: &mut Prog<'_>, out: &mut [u64]) -> Result<usize, MaliError> {
+fn no_psiz_copy<'a>(p: &mut Prog<'_>, out: &mut AVec<'a, u64>, scratch: &Arena<'a>) -> Result<usize, MaliError> {
     if !remove_psiz_write(p)? {
         return Ok(0);
     }
-    pack::pack(p, out)
+    pack_into(p, out, scratch)
 }
 
 /// [`no_psiz_copy`]'s edit: the first point size store removed, a NOP with
@@ -599,11 +624,6 @@ fn remove_psiz_write(p: &mut Prog<'_>) -> Result<bool, MaliError> {
     }
     Ok(true)
 }
-
-/// The longest code one stage makes: three programs of [`bir::MAX_INSTRS`]
-/// (the position program, its no_psiz copy, the varying program), each
-/// padded.
-const MAX_CODE_WORDS: usize = 3 * (bir::MAX_INSTRS + 18);
 
 /// The attribute records a vertex shader may read (the frame builder's
 /// `MAX_ATTRIBUTES`).
@@ -637,9 +657,8 @@ pub struct StageCode<'s> {
     nsamplers: usize,
 }
 
-fn prog<'s>(scratch: &Arena<'s>) -> Result<Prog<'s>, MaliError> {
-    let ins = scratch.alloc_filled(bir::MAX_INSTRS, Ins::NOP).map_err(|_| MaliError::OutOfScratch)?;
-    Ok(Prog::new(ins))
+fn prog<'s>(scratch: &'s Arena<'s>) -> Result<Prog<'s>, MaliError> {
+    Ok(Prog::new_in(scratch)?)
 }
 
 /// The width of a fragment shader's float values. Mesa takes it from GLSL
@@ -1217,7 +1236,9 @@ fn compile_stage<'s>(
 ) -> Result<StageCode<'s>, MaliError> {
     use super::ast::Precision;
     let prec = |name: &str| precision.iter().find(|u| u.name == name).map(|u| u.precision);
-    let out = scratch.alloc_filled(MAX_CODE_WORDS, 0u64).map_err(|_| MaliError::OutOfScratch)?;
+    /* the stage's programs one after another, as long as they are
+     * ([`pack_into`]) */
+    let mut out = AVec::new();
     let mut layout = fau::Layout::EMPTY;
     let empty = MaliShader {
         magic: MALI_RECORD_MAGIC,
@@ -1342,8 +1363,8 @@ fn compile_stage<'s>(
         let sel = select::vs_variant(&mut p, &mut vs, 0, &ubo, scratch);
         marks.prog(&p);
         sel?;
-        let pos = finish(&mut p, &mut layout, false, &ubo, scratch, out, marks)?;
-        let no_psiz = no_psiz_copy(&mut p, &mut out[pos.words..])?;
+        let pos = finish(&mut p, &mut layout, false, &ubo, scratch, &mut out, marks)?;
+        let no_psiz = no_psiz_copy(&mut p, &mut out, scratch)?;
         if no_psiz > 0 {
             sc.info.no_psiz_offset = Some((pos.words * 8) as u32);
         }
@@ -1354,7 +1375,7 @@ fn compile_stage<'s>(
             marks.prog(&p);
             sel?;
         }
-        let var = finish(&mut p, &mut layout, false, &ubo, scratch, &mut out[pos_words..], marks)?;
+        let var = finish(&mut p, &mut layout, false, &ubo, scratch, &mut out, marks)?;
         /* a variant with a load past the FAU's 128 words reads the block
          * from memory too (deqp_newtext_ubo_light_16dir) */
         if pos.ubo_loaded || var.ubo_loaded {
@@ -1469,7 +1490,7 @@ fn compile_stage<'s>(
                 marks.prog(&p);
                 sel?;
                 marks.note(Table::UboRows, g.ubo.rows());
-                let c = finish(&mut p, &mut layout, true, &g.ubo, scratch, out, marks)?;
+                let c = finish(&mut p, &mut layout, true, &g.ubo, scratch, &mut out, marks)?;
                 if c.ubo_loaded {
                     keep_block(&mut sc.ubo, &g.ubo)?;
                 }
@@ -1478,7 +1499,8 @@ fn compile_stage<'s>(
                 sc.info.colour_f16 = fs.colour_f16();
                 sc.info.colour_outputs = 1;
                 sc.rows = rows;
-                sc.code = &out[..c.words];
+                debug_assert_eq!(out.len(), c.words);
+                sc.code = out.into_slice();
                 sc.fau = layout;
                 return Ok(sc);
             }
@@ -1687,7 +1709,7 @@ fn compile_stage<'s>(
         /* the words of a wide fp16 constant read beside a uniform stay
          * moves, as `bi_opt_copy_prop` leaves them */
         nir_fs::move_wide_constants(&mut p, &f, m)?;
-        let c = finish(&mut p, &mut layout, true, &ubo, scratch, out, marks)?;
+        let c = finish(&mut p, &mut layout, true, &ubo, scratch, &mut out, marks)?;
         sc.info.preload = c.preload;
         sc.info.work_reg_count = c.work_reg_count;
         sc.info.colour_f16 = fs.colour_f16();
@@ -1750,7 +1772,8 @@ fn compile_stage<'s>(
         }
         c.words
     };
-    sc.code = &out[..total];
+    debug_assert_eq!(out.len(), total);
+    sc.code = out.into_slice();
     sc.fau = layout;
     Ok(sc)
 }

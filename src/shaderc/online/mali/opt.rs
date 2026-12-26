@@ -2684,17 +2684,17 @@ mod early {
                         let held = walk_forms(p.as_slice());
                         let mut layout = m::fau::Layout::EMPTY;
                         let mut marks = m::Marks([0; m::Table::ALL.len()]);
-                        let out = s.alloc_filled(m::MAX_CODE_WORDS, 0u64).ok()?;
+                        let mut out = crate::shaderc::online::arena::AVec::new();
                         /* the shader NIR path's early passes, then the
                          * tail both paths share (mod.rs `finish_tail`):
                          * only the early passes compared */
                         let c = if nir {
                             m::early_passes_nir(&mut p, &mut layout, false, &ubo, s)
-                                .and_then(|_| m::finish_tail(&mut p, &mut layout, false, s, out, &mut marks))
+                                .and_then(|_| m::finish_tail(&mut p, &mut layout, false, s, &mut out, &mut marks))
                         } else {
-                            m::finish_passes(&mut p, &mut layout, false, &ubo, s, out, &mut marks)
+                            m::finish_passes(&mut p, &mut layout, false, &ubo, s, &mut out, &mut marks)
                         };
-                        Some((c.map(|c| (out[..c.words].to_vec(), c.work_reg_count, layout.count)), held))
+                        Some((c.map(|c| (out.as_slice()[..c.words].to_vec(), c.work_reg_count, layout.count)), held))
                     })
                     .expect("the scratch arena is free")
                 };

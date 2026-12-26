@@ -45,7 +45,7 @@
 use super::super::nir_fs::MAX_LOOK_UPS;
 use super::super::{
     fau, finish_passes_nir, no_psiz_copy, prog, select as old_select, MaliError, MaliShader, Marks, Secondary, Section,
-    StageCode, VaryingSlot, MAX_CODE_WORDS,
+    StageCode, VaryingSlot,
 };
 use super::io_link::{VaryingLink, VARYING_SLOT_VAR0};
 use super::io_vs::{self, VaryingSection};
@@ -55,7 +55,7 @@ use super::opt_varyings;
 use super::pipeline::{self, FragmentOptions, Options, Variant};
 use super::select::{self, FsRecord, VsRecord};
 use super::{mode, PassError, Shader, VarId};
-use crate::shaderc::online::arena::Arena;
+use crate::shaderc::online::arena::{AVec, Arena};
 use crate::shaderc::online::{codegen, ir, reflect, sema};
 use crate::shaderc::{ShcAttribMap, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX, SHC_UNIFORM_NO_BLOCK};
 
@@ -100,58 +100,122 @@ pub fn owns_alone(stage: u32, glsl: &[u8], scratch: &Arena<'_>) -> bool {
 
 /// The program `src` through the path, both stages, or the first refusal.
 pub fn compile_program<'s>(src: Sources<'_>, scratch: &Arena<'s>) -> R<Program<'s>> {
-    let vs_out = scratch.alloc_filled(MAX_CODE_WORDS, 0u64).map_err(oom)?;
-    let fs_out = scratch.alloc_filled(MAX_CODE_WORDS, 0u64).map_err(oom)?;
     /* the rest of the scratch is the runs': the caller's record (the old
      * front end, the reflection, the attribute rows: `mali::record`) is
      * made after them, in what `buf` gives back below, so nothing is kept
      * back from them. A program whose runs need more than the 4 MiB
-     * product scratch less the code buffers (uniform_api.random.13's
-     * pair: 3.7 MB at its deepest run) was refused here as OutOfScratch
-     * while 1 MiB stood unused for the record, and its stage that waited
-     * for the program took the old path's refusal at the link
-     * (backend.rs `awaiting_refusal`; tests/mali_snir_routegap.rs) */
+     * product scratch (uniform_api.random.13's pair: 3.7 MB at its deepest
+     * run) was refused here as OutOfScratch while 1 MiB stood unused for
+     * the record, and its stage that waited for the program took the old
+     * path's refusal at the link (backend.rs `awaiting_refusal`;
+     * tests/mali_snir_routegap.rs). The code is as long as the programs
+     * are: each run packs into its own arena (mod.rs `pack_into`), and
+     * its words move down to the front of `buf` ([`Codes::keep`]), under
+     * the arenas of the runs after it */
     let room = scratch.left() & !7;
     if room == 0 {
         return Err(PassError::Mali(MaliError::OutOfScratch));
     }
-    let buf = scratch.alloc_filled(room, 0u8).map_err(oom)?;
+    let mut codes = Codes::new(scratch.alloc_filled(room, 0u8).map_err(oom)?);
     let mut vs_layout = fau::Layout::EMPTY;
     let mut fs_layout = fau::Layout::EMPTY;
     let mut marks = Marks::default();
     let mut peak = 0usize;
-    let pos = {
-        let a = Arena::new(&mut buf[..]);
-        let r = run(&a, src, Which::Vertex(Variant::Position), &mut vs_layout, vs_out, &mut marks);
-        peak = peak.max(a.peak());
-        r?
+    let mut one = |codes: &mut Codes<'s>, which: Which, layout: &mut fau::Layout| -> R<Run> {
+        let held = codes.held();
+        let a = Arena::new(codes.room());
+        let mut out = AVec::new();
+        let r = run(&a, src, which, layout, &mut out, &mut marks);
+        peak = peak.max(held + a.peak());
+        let r = r?;
+        let (at, n) = (out.raw().0, out.len());
+        codes.keep(at, n)?;
+        Ok(r)
     };
-    let pos_words = pos.words + pos.no_psiz;
-    let var = {
-        let a = Arena::new(&mut buf[..]);
-        let r = run(&a, src, Which::Vertex(Variant::Varying), &mut vs_layout, &mut vs_out[pos_words..], &mut marks);
-        peak = peak.max(a.peak());
-        r?
-    };
-    let frag = {
-        let a = Arena::new(&mut buf[..]);
-        let r = run(&a, src, Which::Fragment, &mut fs_layout, fs_out, &mut marks);
-        peak = peak.max(a.peak());
-        r?
-    };
+    let pos = one(&mut codes, Which::Vertex(Variant::Position), &mut vs_layout)?;
+    let var = one(&mut codes, Which::Vertex(Variant::Varying), &mut vs_layout)?;
+    let vs_words = codes.words;
+    let frag = one(&mut codes, Which::Fragment, &mut fs_layout)?;
     /* the route's own refusal after the runs, so a program the path does
      * not lower is refused at its own step first */
     {
-        let a = Arena::new(&mut buf[..]);
+        let a = Arena::new(codes.room());
         look_ups_without_variants(&a, src)?;
     }
-    // SAFETY: `buf` is the scratch's latest allocation and nothing refers
-    // to it any more (each run's arena is gone, and only words and Copy
-    // records left them).
-    unsafe { scratch.give_back(buf) };
-    let vs = vertex_code(&vs_out[..pos_words + var.words], &pos, &var, &frag.generic, vs_layout)?;
-    let fs = fragment_code(&fs_out[..frag.words], &frag, fs_layout)?;
+    let code = codes.finish(scratch)?;
+    let (vs_code, fs_code) = code.split_at(vs_words);
+    debug_assert_eq!((vs_words, fs_code.len()), (pos.words + pos.no_psiz + var.words, frag.words));
+    let vs = vertex_code(vs_code, &pos, &var, &frag.generic, vs_layout)?;
+    let fs = fragment_code(fs_code, &frag, fs_layout)?;
     Ok(Program { vs, fs, scratch_peak: peak, vs_moved: pos.moved.union(&var.moved) })
+}
+
+/// The scratch [`compile_program`]'s runs share: the words the runs before
+/// packed, one after another at its front (aligned for `u64`), and the room
+/// above them, which the next run's arena takes whole.
+struct Codes<'s> {
+    buf: &'s mut [u8],
+    /// Where the words start in `buf`: the first byte aligned for `u64`.
+    start: usize,
+    /// The words kept.
+    words: usize,
+}
+
+impl<'s> Codes<'s> {
+    fn new(buf: &'s mut [u8]) -> Codes<'s> {
+        let start = buf.as_ptr().align_offset(core::mem::align_of::<u64>()).min(buf.len());
+        Codes { buf, start, words: 0 }
+    }
+
+    /// The bytes of `buf` the kept words take, the alignment's included.
+    fn held(&self) -> usize {
+        self.start + self.words * 8
+    }
+
+    /// The room above the kept words, for one arena at a time.
+    fn room(&mut self) -> &mut [u8] {
+        let held = self.held();
+        &mut self.buf[held..]
+    }
+
+    /// Keep the `n` words at address `at`, which a run packed in the
+    /// arena [`Codes::room`] gave it (that arena is gone): they move down
+    /// to follow the words kept before. No words, nothing to move.
+    fn keep(&mut self, at: usize, n: usize) -> R<()> {
+        if n == 0 {
+            return Ok(());
+        }
+        let held = self.held();
+        let from = at.wrapping_sub(self.buf.as_ptr() as usize);
+        let bytes = n * 8;
+        /* the words lie in the room, at or above where they go */
+        if from < held || from.checked_add(bytes).is_none_or(|e| e > self.buf.len()) {
+            return Err(PassError::Mali(MaliError::Defect(super::super::Defect::CodeBuffer)));
+        }
+        self.buf.copy_within(from..from + bytes, held);
+        self.words += n;
+        Ok(())
+    }
+
+    /// The kept words; the room above them goes back to `scratch`, whose
+    /// latest allocation `buf` is, for the caller's record.
+    fn finish(self, scratch: &Arena<'s>) -> R<&'s [u64]> {
+        let held = self.held();
+        let (head, room) = self.buf.split_at_mut(held);
+        // SAFETY: nothing refers to `room` any more: each run's arena over
+        // it is gone, and only words (moved below it) and Copy records
+        // left them. It ends where `buf`, the scratch's latest allocation,
+        // does, so the bump pointer moves back to its start.
+        unsafe { scratch.give_back(room) };
+        // SAFETY: `head[start..]` starts aligned for `u64` and holds
+        // `words` whole words (8 bytes each), and every bit pattern is a
+        // `u64`.
+        let (pre, words, post) = unsafe { head[self.start..].align_to::<u64>() };
+        if !pre.is_empty() || !post.is_empty() || words.len() != self.words {
+            return Err(PassError::Mali(MaliError::Defect(super::super::Defect::CodeBuffer)));
+        }
+        Ok(words)
+    }
 }
 
 /// Which program a run makes.
@@ -539,13 +603,13 @@ fn precisions<'a>(sh: &Shader, m: u32, room: &'a mut [(u8, u8, u8)], a: &Arena<'
 }
 
 /// One run: both stages translated, the pipeline and the selection of the
-/// program `which`, its words into `out`.
+/// program `which`, its words appended to `out`, which grows in `a`.
 fn run<'a>(
     a: &'a Arena<'a>,
     src: Sources<'_>,
     which: Which,
     layout: &mut fau::Layout,
-    out: &mut [u64],
+    out: &mut AVec<'a, u64>,
     marks: &mut Marks,
 ) -> R<Run> {
     /* where the run starts: the back end keeps only the program, which
@@ -635,7 +699,7 @@ fn run<'a>(
             let c = finish_passes_nir(&mut p, layout, false, &ubo, a, out, marks)?;
             let ubo = memory_loads(&p).then_some(ubo);
             let no_psiz = match variant {
-                Variant::Position => no_psiz_copy(&mut p, &mut out[c.words..])?,
+                Variant::Position => no_psiz_copy(&mut p, out, a)?,
                 Variant::Varying => 0,
             };
             Ok(Run {
@@ -703,7 +767,8 @@ fn run<'a>(
 /// write the BIR program alone, so the translated shaders, the front
 /// ends' modules and the selection's tables need not stay under them.
 /// The instructions keep their order and their bytes, the NOPs past
-/// [`Prog::n`] included (`MAX_INSTRS` of them, as [`prog`] made them).
+/// [`Prog::n`] included (the table's whole length, as [`prog`] made it or
+/// `Prog::grow` doubled it).
 ///
 /// # Safety
 /// Nothing allocated at or above `mark` but `p.ins` is read or written
