@@ -24,8 +24,9 @@
 //!
 //! Past that site the references compile byte-equal ([`LOWERED`]), compile
 //! with other words than Mesa's ([`DIFFERS`]) or stop at another gap
-//! ([`REFUSED`], `mali_ref::refusal_change` prints a refusal that moves or
-//! a compile).
+//! ([`REFUSED`]). Those two lists are checked by
+//! `mali_ref::unlowered_change`: Mesa's words or a gap (printed), other
+//! words only for [`DIFFERS`].
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_cfrand_r2
@@ -48,7 +49,7 @@ const DIFFERS: &[(&str, &str)] = &[
 ];
 
 /// Every reference still refused past the R2 site, with its whole
-/// `MaliError` message.
+/// `MaliError` message when written (printed only).
 const REFUSED: &[(&str, &str)] = &[
     /* fragment transcendentals (`sin`, `atan`, `log`, `asin` of computed
      * lanes) */
@@ -72,15 +73,13 @@ fn trigonometric_vertex_34() {
 }
 
 /// `random.trigonometric.vertex.30`: `ivec2(int(p), asin(-0.875))`
-/// compiles; its words differ from Mesa's as [`DIFFERS`] says.
+/// compiled with the words [`DIFFERS`] says when written, or Mesa's, or
+/// refused as a gap.
 #[test]
 fn trigonometric_vertex_30_differs() {
     for (name, first) in DIFFERS {
-        match mali_ref::outcome(&format!("deqp_cfrand_r2_{name}")) {
-            Ok(d) if d.is_empty() => println!("{name}: byte-equal now; move it to LOWERED"),
-            Ok(d) => assert!(d[0].starts_with(first), "{name}: differs otherwise now: {}", d[0]),
-            Err(e) => panic!("{name}: refused: {e}"),
-        }
+        let name = format!("deqp_cfrand_r2_{name}");
+        mali_ref::assert_unlowered(&name, &mali_ref::outcome(&name), mali_ref::Product::Differs, first);
     }
 }
 
@@ -96,7 +95,7 @@ fn on_disk() -> Vec<String> {
 
 /// Every `deqp_cfrand_r2_*` reference has an outcome here, its trace is its
 /// own and its pair is the `deqp_shapes/cfrand_r2_*` pair; each of
-/// [`REFUSED`] is refused with its text or compiles (printed).
+/// [`REFUSED`] is refused as a gap or compiles to Mesa's words (printed).
 #[test]
 fn refusals_pinned() {
     let mut listed: Vec<&str> =
@@ -119,7 +118,8 @@ fn refusals_pinned() {
         }
     }
     for (name, text) in REFUSED {
-        bad.extend(mali_ref::refusal_change(&format!("deqp_cfrand_r2_{name}"), text));
+        let name = format!("deqp_cfrand_r2_{name}");
+        bad.extend(mali_ref::unlowered_change(&name, &mali_ref::outcome(&name), mali_ref::Product::Equal, text));
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

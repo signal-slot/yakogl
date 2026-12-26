@@ -22,8 +22,9 @@
 //! `move_all`).
 //!
 //! A reference the compiler refuses is `#[ignore]`d and listed in
-//! [`REFUSED`] with the gap that refused it; `refusals_pinned` holds it to
-//! a gap's refusal or a compile, and prints either move. The lowering step that lifts
+//! [`REFUSED`] with the gap that refused it when written (printed only);
+//! `refusals_pinned` holds it to a gap's refusal or Mesa's words
+//! (tests/mali_ref/mod.rs `unlowered_change`), and prints either. The lowering step that lifts
 //! one moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with
 //! other words than Mesa's) in the same commit and drops its `#[ignore]`.
 //! `references_parse` checks every file and one line of Mesa's disassembly
@@ -239,8 +240,8 @@ fn references_parse() {
 }
 
 /// Each refused reference of [`REFUSED`] is refused as a gap or compiles
-/// (`mali_ref::refusal_change`: a refusal that moves, or a compile, is
-/// printed), each of [`DIFFERS`] compiles, each of [`LOWERED`] is
+/// to Mesa's words, each of [`DIFFERS`] compiles or is refused as a gap
+/// (`mali_ref::unlowered_change`), each of [`LOWERED`] is
 /// byte-equal, and the three
 /// lists cover every `deqp_fmavs_*` reference on disk.
 #[test]
@@ -252,18 +253,13 @@ fn refusals_pinned() {
     let mut changed = Vec::new();
     /* a refused reference is a gap's: refused as one, or compiling (printed) */
     for (name, refused) in REFUSED {
-        changed.extend(mali_ref::refusal_change(&format!("deqp_fmavs_{name}"), refused));
+        let name = format!("deqp_fmavs_{name}");
+        changed.extend(mali_ref::unlowered_change(&name, &mali_ref::outcome(&name), mali_ref::Product::Equal, refused));
     }
     for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_fmavs_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if mali_ref::differences(&r, &pair).is_empty() {
-                    println!("{name}: now byte-equal; move it to LOWERED");
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
+        let name = format!("deqp_fmavs_{name}");
+        let got = mali_ref::outcome(&name);
+        changed.extend(mali_ref::unlowered_change(&name, &got, mali_ref::Product::Differs, "differs"));
     }
     for name in LOWERED {
         let r = mali_ref::Reference::load(&format!("deqp_fmavs_{name}"));
