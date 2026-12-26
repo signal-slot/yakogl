@@ -272,6 +272,7 @@ mod locals;
 mod loop_jumps;
 mod mat_ctor;
 mod matrix;
+mod matrix_arg;
 mod matrix_params;
 mod precision;
 mod reassoc;

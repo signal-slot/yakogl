@@ -237,6 +237,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 if self.chain[i] == Chain::PostCopy {
                     return self.post_copy(v);
                 }
+                /* a column of a constructor's matrix argument: its
+                 * `matrix_tmp`'s (matrix_arg.rs) */
+                if self.matrix_arg(v)? {
+                    return Ok(());
+                }
                 /* an assignment's value: its temporary (statements.rs) */
                 let mut val = if m.origin_of(v) == Some(Origin::AssignValue) {
                     self.assign_value_read(v)?

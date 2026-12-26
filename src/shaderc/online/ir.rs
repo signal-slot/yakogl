@@ -1057,6 +1057,14 @@ pub enum Origin {
     /// by the copy's read (glsl_to_nir.cpp:2916-2929). `arg`: the place in
     /// [`Module::origin_args`] of the step's read of `i`, the value copied.
     FoldedIndex { arg: u32 },
+    /// This read of a variable (`LoadInput`, `LoadLocal`, `LoadUniform`)
+    /// is a column of a whole matrix given as an argument of a scalar or
+    /// vector constructor (`vec4(m)`, lower.rs `assemble_with_matrices`).
+    /// GLSL first assigns the matrix to a temporary `matrix_tmp` and reads
+    /// that temporary's columns (Mesa 26.2.1 ast_function.cpp:2342-2365);
+    /// the IR reads the variable's columns, as it does for `vec4(m[0],
+    /// m[1])`, which reads no temporary.
+    MatrixArg,
 }
 
 /// The built-in constants [`Origin::BuiltinConstant`] names, ES 1.00's then
