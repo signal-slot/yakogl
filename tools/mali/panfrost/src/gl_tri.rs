@@ -23,11 +23,21 @@
 //!   ([`crate::tri::POSITIONS`], [`crate::tri::COLOURS`]) as client arrays,
 //!   the 64x64 FBO cleared to [`crate::tri::CLEAR`]; the read-back is held
 //!   to [`crate::tri::check`], `pf_tri`'s own verdict.
+//! - [`GlScene::Cells`]: one frame of four large draws, as
+//!   dEQP-GLES2.functional.texture.vertex.* draws its cells: tri/pf_tri's
+//!   program, the 64x64 FBO cleared to [`CELLS_CLEAR`], then each quarter of
+//!   it drawn as a grid of [`CELL_GRID`] x [`CELL_GRID`] quads (four
+//!   vertices a quad, 64516 a draw, from client arrays, and glDrawElements
+//!   of 16-bit client indices) in its own colour ([`CELL_COLOURS`]). One
+//!   draw stages about 2.2 MiB of client data, so the frame's data pool
+//!   runs out of chunks at its third draw and the back end goes on in a
+//!   second frame (src/mali/backend_jm.rs `add_draw`); the read-back is
+//!   held to [`cells_tally`]: every pixel its quarter's colour.
 
 use std::ffi::CString;
 
 use yakogl::gl::consts::*;
-use yakogl::gl::draw::glDrawArrays;
+use yakogl::gl::draw::{glDrawArrays, glDrawElements};
 use yakogl::gl::egl::{
     eglChooseConfig, eglCreateContext, eglCreatePbufferSurface, eglGetDisplay, eglInitialize, eglMakeCurrent,
 };
@@ -67,6 +77,7 @@ const PF_TRI_FS: &str = include_str!("../tri/pf_tri.frag");
 pub enum GlScene {
     Red,
     PfTri,
+    Cells,
 }
 
 impl GlScene {
@@ -75,6 +86,7 @@ impl GlScene {
         match self {
             GlScene::Red => "GL triangle (expect red 2048 blue 2048 other 0 misplaced 0)",
             GlScene::PfTri => "GL pf_tri scene (expect pf_tri's verdict: every sure pixel within tolerance)",
+            GlScene::Cells => "GL cells: four draws of 64516 vertices in one frame (expect every quarter its colour)",
         }
     }
 }
@@ -113,6 +125,57 @@ pub fn tally(px: &[u8]) -> Tally {
         }
     }
     t
+}
+
+/// [`GlScene::Cells`]'s grid: the quads a side of one draw (dEQP's
+/// `GRID_SIZE_2D`, es2fVertexTextureTests.cpp).
+pub const CELL_GRID: usize = 127;
+
+/// [`GlScene::Cells`]'s clear colour (dEQP's, es2fVertexTextureTests.cpp
+/// `iterate`), and the colour of each quarter in draw order: bottom left,
+/// bottom right, top left, top right (row 0 is GL's bottom).
+pub const CELLS_CLEAR: [f32; 4] = [0.125, 0.25, 0.5, 1.0];
+pub const CELL_COLOURS: [[u8; 4]; 4] =
+    [[0xff, 0, 0, 0xff], [0, 0xff, 0, 0xff], [0xff, 0xff, 0, 0xff], [0xff, 0xff, 0xff, 0xff]];
+
+/// One cell draw of [`GlScene::Cells`]: quarter `q`'s positions and
+/// colours (vec4s, four vertices a quad) and its indices (two triangles a
+/// quad, 0 1 2 1 3 2, as dEQP's `PosTexCoordQuadGrid`).
+pub fn cell(q: usize) -> (Vec<[f32; 4]>, Vec<[f32; 4]>, Vec<u16>) {
+    let (x0, y0) = ((q % 2) as f32 - 1.0, (q / 2) as f32 - 1.0);
+    let c = CELL_COLOURS[q].map(|v| f32::from(v) / 255.0);
+    let n = CELL_GRID;
+    let (mut pos, mut idx) = (Vec::with_capacity(4 * n * n), Vec::with_capacity(6 * n * n));
+    for y in 0..n {
+        for x in 0..n {
+            let at = |i: usize| (i as f32) / n as f32;
+            let first = pos.len() as u16;
+            for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                pos.push([x0 + at(x + dx), y0 + at(y + dy), 0.0, 1.0]);
+            }
+            idx.extend([0, 1, 2, 1, 3, 2].map(|k| first + k));
+        }
+    }
+    let col = vec![c; pos.len()];
+    (pos, col, idx)
+}
+
+/// [`GlScene::Cells`]'s verdict of a read-back: the pixels of their
+/// quarter's colour and the others.
+pub fn cells_tally(px: &[u8]) -> (usize, usize) {
+    let (mut right, mut wrong) = (0, 0);
+    for y in 0..H {
+        for x in 0..W {
+            let p: [u8; 4] = px[(y * W + x) * 4..][..4].try_into().expect("four bytes");
+            let q = usize::from(x >= W / 2) + 2 * usize::from(y >= H / 2);
+            if p == CELL_COLOURS[q] {
+                right += 1;
+            } else {
+                wrong += 1;
+            }
+        }
+    }
+    (right, wrong)
 }
 
 /// The read-back of a run, and the back end's counters over it.
@@ -214,18 +277,19 @@ pub fn run(scene: GlScene) -> Result<Readback, String> {
                 let c = crate::tri::CLEAR.map(|v| f32::from(v) / 255.0);
                 glClearColor(c[0], c[1], c[2], c[3]);
             }
+            GlScene::Cells => glClearColor(CELLS_CLEAR[0], CELLS_CLEAR[1], CELLS_CLEAR[2], CELLS_CLEAR[3]),
         }
         glClear(GL_COLOR_BUFFER_BIT);
         gl_error("glClear")?;
         let (vs, fs) = match scene {
             GlScene::Red => (TRI_VS, TRI_FS),
-            GlScene::PfTri => (PF_TRI_VS, PF_TRI_FS),
+            GlScene::PfTri | GlScene::Cells => (PF_TRI_VS, PF_TRI_FS),
         };
         let p = glCreateProgram();
         glAttachShader(p, shader(GL_VERTEX_SHADER, vs)?);
         glAttachShader(p, shader(GL_FRAGMENT_SHADER, fs)?);
         glBindAttribLocation(p, 0, c"pos".as_ptr());
-        if scene == GlScene::PfTri {
+        if scene != GlScene::Red {
             glBindAttribLocation(p, 1, c"col".as_ptr());
         }
         glLinkProgram(p);
@@ -236,6 +300,7 @@ pub fn run(scene: GlScene) -> Result<Readback, String> {
         }
         glUseProgram(p);
         let (pos, col) = (crate::tri::POSITIONS, crate::tri::COLOURS);
+        let cells: Vec<_> = if scene == GlScene::Cells { (0..4).map(cell).collect() } else { Vec::new() };
         match scene {
             GlScene::Red => {
                 glEnableVertexAttribArray(0);
@@ -248,6 +313,16 @@ pub fn run(scene: GlScene) -> Result<Readback, String> {
                 glEnableVertexAttribArray(1);
                 glVertexAttribPointer(1, 4, GL_FLOAT, 0, 0, col.as_ptr().cast());
                 glDrawArrays(GL_TRIANGLES, 0, 3);
+            }
+            GlScene::Cells => {
+                glEnableVertexAttribArray(0);
+                glEnableVertexAttribArray(1);
+                for (pos, col, idx) in &cells {
+                    glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, pos.as_ptr().cast());
+                    glVertexAttribPointer(1, 4, GL_FLOAT, 0, 0, col.as_ptr().cast());
+                    glDrawElements(GL_TRIANGLES, idx.len() as GLsizei, GL_UNSIGNED_SHORT, idx.as_ptr().cast());
+                    gl_error("glDrawElements")?;
+                }
             }
         }
         gl_error("glDrawArrays")?;

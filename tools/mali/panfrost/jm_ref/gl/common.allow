@@ -14,6 +14,21 @@
 vbuf - /attributes/buffers/\d+/size: \d+$
 vbuf + /attributes/buffers/\d+/size: \d+$
 
+# narrow-array: a client array wider than the shader's input (a vec4 array
+# for a float attribute: the bind_aliasing scenes). Mesa fetches the
+# application's array as it is (u_vbuf's upload keeps its stride and
+# format: RGBA32F, stride 16); the GL core stages a client array at the
+# input's width, tightly (src/gl/draw.rs `build_common`, the attributes:
+# R32F, stride 4), so two staged arrays may share one 64-byte
+# rounded base where Mesa's uploads do not. The input reads the same
+# component.
+narrow-array - /attributes/\d+/format: 782336$
+narrow-array + /attributes/\d+/format: 684048$
+narrow-array - /attributes/buffers/\d+/stride: 16$
+narrow-array + /attributes/buffers/\d+/stride: 4$
+narrow-array - /attributes/buffers/\d+/pointer: @c\d+/j\d+/vertex_draw/attributes/buffers/\d+/pointer$
+narrow-array + /attributes/buffers/\d+/pointer: @c\d+/j\d+/vertex_draw/attributes/buffers/\d+/pointer$
+
 # next-slot: a second frame's addresses. Mesa's transient pool hands the
 # second frame the memory the first one had, after its submit
 # (`panfrost_batch_init`, G/pan_job.c); the GL path records each frame in

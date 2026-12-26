@@ -42,6 +42,12 @@ tex2d_mip ../tri/pf_tri.vert tex2d.frag --tex2d 8x8,4,LINEAR_MIPMAP_LINEAR,LINEA
 tex2d_mip_nearest ../tri/pf_tri.vert tex2d.frag --tex2d 16x4,5,NEAREST_MIPMAP_LINEAR,NEAREST,MIRRORED_REPEAT,REPEAT
 tex2d_npot ../tri/pf_tri.vert tex2d.frag --tex2d 6x5,1,LINEAR,LINEAR,CLAMP_TO_EDGE,CLAMP_TO_EDGE
 texcube ../tri/pf_tri.vert texcube.frag
+# ETC1 (GL_OES_compressed_ETC1_RGB8_texture): blocks, levels below a block
+# a side, a cube's faces
+tex2d_etc1 ../tri/pf_tri.vert tex2d.frag --etc1
+tex2d_etc1_mip ../tri/pf_tri.vert tex2d.frag --tex2d 16x8,5,LINEAR_MIPMAP_LINEAR,LINEAR,REPEAT,MIRRORED_REPEAT --etc1
+tex2d_etc1_npot ../tri/pf_tri.vert tex2d.frag --tex2d 6x5,1,LINEAR,LINEAR,CLAMP_TO_EDGE,CLAMP_TO_EDGE --etc1
+texcube_etc1 ../tri/pf_tri.vert texcube.frag --etc1
 tex2d_vs tex2d_vs.vert ../tri/pf_tri.frag
 preload ../tri/pf_tri.vert ../tri/pf_tri.frag --second-frame
 preload_zs ../tri/pf_tri.vert ../tri/pf_tri.frag --second-frame --depth-stencil

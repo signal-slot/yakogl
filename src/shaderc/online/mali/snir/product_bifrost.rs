@@ -70,7 +70,7 @@ use super::io_link::VaryingLink;
 use super::io_vs::{self, VaryingSection};
 use super::link_varyings::{Place, Placement};
 use super::pipeline::{self, FragmentOptions, Options, Variant};
-use super::product::{at_ssa, front, precisions, Fp16, Sources};
+use super::product::{ahead_of_link, at_ssa, front, front_over, precisions, Fp16, Sources};
 use super::select::{self, Moved};
 use super::select_bifrost::{self, Idvs};
 use super::{mode, AluType, InstrId, Kind, NirIndex, NirIntrinsic, PassError, Shader};
@@ -257,6 +257,10 @@ fn refuse_unfed(sh: &Shader) -> R<()> {
     Ok(())
 }
 
+/// The source of `texc0_pan`, `texc1_pan` and `texc2_pan` that holds the
+/// `bifrost_texture_operation` word.
+const TEXC_DESCRIPTOR_SRC: u32 = 2;
+
 /// The texture descriptor indices the stage's look-ups read, bit i for
 /// index i (Mesa's `textures_used`, whose last bit is `texture_count` and
 /// `sampler_count`, pan_compiler.c:305-306), from pan_nir_lower_tex's
@@ -274,9 +278,12 @@ fn textures_used(sh: &Shader) -> R<u64> {
                 (flags as u32 >> 24) & 0xff
             }
             Some(NirIntrinsic::Texc0Pan | NirIntrinsic::Texc1Pan | NirIntrinsic::Texc2Pan) => {
-                /* the descriptor is the last source */
-                let n = sh.instr_num_srcs(i);
-                let Some(w) = n.checked_sub(1).and_then(|k| const_src(sh, i, k)) else {
+                /* the descriptor is source 2 of all three, after the
+                 * coordinate's x and y and before the staging vectors
+                 * (nir_intrinsics.py `texc0_pan`..`texc2_pan`; `bi_emit_
+                 * intrinsic` reads it as `instr->src[2]`,
+                 * bifrost_compile.c:1907-1912) */
+                let Some(w) = const_src(sh, i, TEXC_DESCRIPTOR_SRC) else {
                     return refuse("a TEXC whose descriptor is not a constant");
                 };
                 let w = w as u32;
@@ -361,47 +368,49 @@ fn compile_error(e: super::compile_bifrost::CompileError) -> PassError {
     }
 }
 
+/// `pan_arch` of the GPUs this compiles for.
+const ARCH: u32 = 7;
+
+/// What [`with_pair`] runs: on the vertex and the fragment shader, the
+/// link's facts, and what the first loop said of the stage translated first.
+type OnPair<'f, 'a, T> = dyn FnMut(&mut Shader<'a, 'a>, &mut Shader<'a, 'a>, VaryingLink, R<()>) -> R<T> + 'f;
+
 /// Both stages of `src` at the `ssa` point in `a`, the run's own stage
-/// translated last (as product.rs `run`), and the link's facts; `f` runs
-/// on them.
-fn with_pair<'a, T>(
-    a: &'a Arena<'a>,
-    src: Sources<'_>,
-    vertex: bool,
-    f: &mut dyn FnMut(&mut Shader<'a, 'a>, &mut Shader<'a, 'a>, VaryingLink) -> R<T>,
-) -> R<T> {
-    let (vm, bound) = front(SHC_STAGE_VERTEX, src.vs, src.map, a)?;
+/// translated last and the other one through the link's first loop before
+/// it (as product.rs `run`, [`ahead_of_link`]), and the link's facts; `f`
+/// runs on them, with what that loop said of the other stage.
+fn with_pair<'a, T>(a: &'a Arena<'a>, src: Sources<'_>, vertex: bool, f: &mut OnPair<'_, 'a, T>) -> R<T> {
+    let (vm, bound) = front_over(SHC_STAGE_VERTEX, src.vs, src.map, true, a)?;
     let (fm, _) = front(SHC_STAGE_FRAGMENT, src.fs, None, a)?;
     let fp16v = Fp16::of(SHC_STAGE_VERTEX, src.vs, a).ok_or_else(|| oom(()))?;
     let fp16f = Fp16::of(SHC_STAGE_FRAGMENT, src.fs, a).ok_or_else(|| oom(()))?;
     let placement = Placement::of(&vm, &fm, a)?;
     let places: &[Place] = placement.places(&fm, a)?;
-    /* the room of the precision lists comes before the shaders; the other
-     * stage gives the instruction table's far end back at once, as it did
-     * before the link's passes ahead of it ([`ahead_of_link`]) */
+    /* the room of the precision lists comes before the shaders; the
+     * precisions are the `ssa` point's */
     let vs_room = a.alloc_filled(vm.outputs.len(), (0u8, 0u8, 0u8)).map_err(oom)?;
     let fs_room = a.alloc_filled(fm.inputs.len(), (0u8, 0u8, 0u8)).map_err(oom)?;
-    let (mut vsh, mut fsh, vs_prec, fs_prec3) = if vertex {
+    let (mut vsh, mut fsh, vs_prec, fs_prec3, ahead) = if vertex {
         let mut fsh = at_ssa(&fm, &vm, &fp16f, None, a)?;
         let fs_prec3 = precisions(&fsh, mode::SHADER_IN, fs_room, a)?;
-        fsh.instrs_from_far_end()?;
+        let ahead = ahead_of_link(&mut fsh, ARCH)?;
         let vsh = at_ssa(&vm, &fm, &fp16v, bound, a)?;
         let vs_prec = precisions(&vsh, mode::SHADER_OUT, vs_room, a)?;
-        (vsh, fsh, vs_prec, fs_prec3)
+        (vsh, fsh, vs_prec, fs_prec3, ahead)
     } else {
         let mut vsh = at_ssa(&vm, &fm, &fp16v, bound, a)?;
         let vs_prec = precisions(&vsh, mode::SHADER_OUT, vs_room, a)?;
-        vsh.instrs_from_far_end()?;
+        let ahead = ahead_of_link(&mut vsh, ARCH)?;
         let fsh = at_ssa(&fm, &vm, &fp16f, None, a)?;
         let fs_prec3 = precisions(&fsh, mode::SHADER_IN, fs_room, a)?;
-        (vsh, fsh, vs_prec, fs_prec3)
+        (vsh, fsh, vs_prec, fs_prec3, ahead)
     };
     let fs_prec = a.alloc_filled(fs_prec3.len(), (0u8, 0u8)).map_err(oom)?;
     for (o, x) in fs_prec.iter_mut().zip(fs_prec3) {
         *o = (x.0, x.2);
     }
     let link = VaryingLink { fs_precision: Some(fs_prec), vs_precision: Some(vs_prec), places: Some(places) };
-    f(&mut vsh, &mut fsh, link)
+    f(&mut vsh, &mut fsh, link, ahead)
 }
 
 struct VsRun {
@@ -412,6 +421,9 @@ struct VsRun {
     ubo: UboLayout,
     /// (record, `VERT_ATTRIB_*` slot) of each attribute load.
     loads: Vec<(u32, u8)>,
+    /// (record, `VERT_ATTRIB_*` slot) of each input variable the link
+    /// numbered ([`numbered_inputs`]).
+    inputs: Vec<(u32, u8)>,
     /// The sampler bindings by descriptor index, and the cube ones.
     samplers: (Vec<u8>, u64),
 }
@@ -424,9 +436,16 @@ fn run_vertex<'a>(
     gpu_id: u32,
     fau: &mut FauLayout,
 ) -> R<VsRun> {
-    with_pair(a, src, true, &mut |vsh, fsh, link| {
-        let opts = Options { arch: 7, link };
-        let bindings = pipeline::vertex_and_samplers(vsh, Some(fsh), variant, &opts, None)?;
+    with_pair(a, src, true, &mut |vsh, fsh, link, ahead| {
+        let opts = Options { arch: ARCH, link };
+        /* a fragment shader refused ahead of the link: the vertex shader
+         * links alone, and where that needs the fragment shader the
+         * program's refusal is the fragment shader's (product.rs `run`) */
+        let fs = if ahead.is_ok() { Some(fsh) } else { None };
+        let bindings = match (pipeline::vertex_and_samplers(vsh, fs, variant, &opts, None), ahead) {
+            (Err(PassError::Refused { pass: "nir_opt_varyings", .. }), Err(e)) => return Err(e),
+            (r, _) => r?,
+        };
         refuse_unfed(vsh)?;
         let textures = textures_used(vsh)?;
         /* the uniform block's words by the front end's module, as the
@@ -445,6 +464,7 @@ fn run_vertex<'a>(
         }
         let ubo = select::ubo_layout(&m.module, vsh)?;
         let samplers = stage_samplers(vsh, &bindings, &m.module, textures)?;
+        let inputs = numbered_inputs(vsh)?;
         let mut loads = Vec::new();
         for i in instrs(vsh) {
             match intrinsic(vsh, i) {
@@ -463,13 +483,19 @@ fn run_vertex<'a>(
         let mut sel = select_bifrost::Options { gpu_id, idvs, outputs_written: 0, fau: fau.clone(), is_blend: false };
         let r = compile_bifrost(vsh, &mut sel, None).map_err(compile_error);
         *fau = sel.fau;
-        Ok(VsRun { compiled: r?, textures, sysvals: sysvals(vsh), ubo, loads, samplers })
+        Ok(VsRun { compiled: r?, textures, sysvals: sysvals(vsh), ubo, loads, inputs, samplers })
     })
 }
 
 fn run_fragment<'a>(a: &'a Arena<'a>, src: Sources<'_>, gpu_id: u32) -> R<(BifrostFragment, Vec<VsVarying>, u32)> {
-    with_pair(a, src, false, &mut |vsh, fsh, link| {
-        let opts = FragmentOptions { arch: 7, link, nr_cbufs_for_fragcolor: 1 };
+    with_pair(a, src, false, &mut |vsh, fsh, link, ahead| {
+        /* a vertex shader refused ahead of the link: the fragment shader's
+         * own refusal up to the link comes first (product.rs `run`) */
+        if let Err(e) = ahead {
+            pipeline::fragment_at_link(fsh, &link)?;
+            return Err(e);
+        }
+        let opts = FragmentOptions { arch: ARCH, link, nr_cbufs_for_fragcolor: 1 };
         let lf = pipeline::fragment_and_layout(fsh, Some(vsh), &opts, None)?;
         refuse_unfed(fsh)?;
         let textures = textures_used(fsh)?;
@@ -623,11 +649,35 @@ pub fn compile_pair(src: Sources<'_>, gpu_id: u32, scratch: &Arena<'_>) -> R<Bif
     Ok(p)
 }
 
+/// The scratch ran out in one of [`compile_pair`]'s runs, named by the
+/// run. Each run holds what Mesa's link holds: both stages' front-end
+/// modules and both stages' NIR (the run's own stage and its partner,
+/// which the link's varying passes read), and the run's peak is the
+/// translation of its second stage to NIR (`product::at_ssa`) or the
+/// pipeline after it; the Bifrost compile of the stage (BIR, register
+/// allocation, scheduling, packing) takes none of it
+/// (docs/notes/mali-arch7-backend.md section 5, "The scratch").
+pub const RAN_OUT_POSITION: &str =
+    "the scratch arena ran out in the arch-7 compile's vertex run (both stages' NIR at once, as Mesa's link holds them)";
+pub const RAN_OUT_VARYING: &str =
+    "the scratch arena ran out in the arch-7 compile's varying run (both stages' NIR at once, as Mesa's link holds them)";
+pub const RAN_OUT_FRAGMENT: &str =
+    "the scratch arena ran out in the arch-7 compile's fragment run (both stages' NIR at once, as Mesa's link holds them)";
+
+/// A run's exhaustion of the scratch as the run's refusal; any other
+/// error as it is.
+fn ran_out(shape: &'static str) -> impl Fn(PassError) -> PassError {
+    move |e| match e {
+        PassError::Mali(super::super::MaliError::OutOfScratch) => PassError::Refused { pass: PASS, shape },
+        e => e,
+    }
+}
+
 fn compile_in(buf: &mut [u8], src: Sources<'_>, gpu_id: u32) -> R<BifrostProgram> {
     let mut fau = FauLayout::default();
     let first = {
         let a = Arena::new(&mut buf[..]);
-        run_vertex(&a, src, Variant::Position, Idvs::Position, gpu_id, &mut fau)
+        run_vertex(&a, src, Variant::Position, Idvs::Position, gpu_id, &mut fau).map_err(ran_out(RAN_OUT_POSITION))
     };
     /* a vertex shader that writes gl_PointSize has no IDVS below arch 9
      * (`bi_should_idvs`, bifrost_nir.c:1170-1187): its one program,
@@ -636,12 +686,13 @@ fn compile_in(buf: &mut [u8], src: Sources<'_>, gpu_id: u32) -> R<BifrostProgram
         Err(PassError::Refused { pass: "bi_should_idvs", shape }) if shape == pipeline::NO_IDVS => {
             fau = FauLayout::default();
             let a = Arena::new(&mut buf[..]);
-            (run_vertex(&a, src, Variant::None, Idvs::None, gpu_id, &mut fau)?, None)
+            (run_vertex(&a, src, Variant::None, Idvs::None, gpu_id, &mut fau).map_err(ran_out(RAN_OUT_POSITION))?, None)
         }
         first => {
             let pos = first?;
             let a = Arena::new(&mut buf[..]);
-            let var = run_vertex(&a, src, Variant::Varying, Idvs::Varying, gpu_id, &mut fau)?;
+            let var = run_vertex(&a, src, Variant::Varying, Idvs::Varying, gpu_id, &mut fau)
+                .map_err(ran_out(RAN_OUT_VARYING))?;
             (pos, Some(var))
         }
     };
@@ -667,21 +718,9 @@ fn compile_in(buf: &mut [u8], src: Sources<'_>, gpu_id: u32) -> R<BifrostProgram
     let vs_samplers = (long.0.clone(), pos.samplers.1 | var.samplers.1);
     let (fs, varyings, generic_size) = {
         let a = Arena::new(&mut buf[..]);
-        run_fragment(&a, src, gpu_id)?
+        run_fragment(&a, src, gpu_id).map_err(ran_out(RAN_OUT_FRAGMENT))?
     };
-    /* attribute record r: the attribute whose load has base r (Mesa's
-     * attribute_count is popcount(inputs_read), pan_compiler.c:223-225:
-     * here both variants' loads) */
-    let mut loads: Vec<(u32, u8)> = pos.loads.iter().chain(&var.loads).copied().collect();
-    loads.sort_unstable();
-    loads.dedup();
-    let mut attributes = Vec::new();
-    for (k, &(record, slot)) in loads.iter().enumerate() {
-        if record as usize != k {
-            return refuse("attribute records that are not one a load base from 0");
-        }
-        attributes.push(slot);
-    }
+    let attributes = attribute_records(&[&pos, var])?;
     let mut code = pos.compiled.code.clone();
     let secondary = (idvs && var.compiled.secondary_enable).then_some((
         pos.compiled.code.len() as u32,
@@ -714,6 +753,57 @@ fn compile_in(buf: &mut [u8], src: Sources<'_>, gpu_id: u32) -> R<BifrostProgram
         generic_size,
     };
     Ok(BifrostProgram { gpu_id, vs, fs })
+}
+
+/// The input variables of a vertex shader at selection as (record,
+/// `VERT_ATTRIB_*` slot): the numbering the link gave them
+/// (`driver_location`), which is Mesa's base of their loads. st/mesa makes
+/// vertex element i from the i-th location in `inputs_read`
+/// (st_atom_array.cpp) and `nir_recompute_io_bases` numbers the loads the
+/// same way (docs/notes/mali-builtin-inputs.md, "Attribute records: the
+/// locations Mesa numbers"); the variables stay in the shader to the back
+/// end, one per location, also when a fold of the back end's
+/// (`bifrost_preprocess_nir`'s `bi_optimize_loop`) removed the location's
+/// last load, which keeps its record (snir/select.rs `numbered_attributes`,
+/// the same rule on arch 10).
+fn numbered_inputs(sh: &Shader) -> R<Vec<(u32, u8)>> {
+    let mut out = Vec::new();
+    for k in 0..sh.num_vars() {
+        let v = sh.var(super::VarId(k));
+        if v.mode != mode::SHADER_IN {
+            continue;
+        }
+        let Ok(slot) = u8::try_from(v.location) else { return refuse("an input variable without a slot") };
+        out.push((v.driver_location, slot));
+    }
+    Ok(out)
+}
+
+/// Attribute record r's `VERT_ATTRIB_*` slot, records from 0: every
+/// location the link numbered, read by a load or not (Mesa's
+/// `attribute_count` is `popcount(inputs_read)`, pan_compiler.c:223-225,
+/// and `panfrost_emit_vertex_data` packs a descriptor for each, Mesa
+/// 26.2.1 src/gallium/drivers/panfrost/pan_cmdstream.c:2333-2336, 2524-2549), from
+/// the runs of the vertex shader's variants. A load whose base no input
+/// variable numbers, a record of two slots or a hole in the records is
+/// refused.
+fn attribute_records(runs: &[&VsRun]) -> R<Vec<u8>> {
+    let mut records: Vec<(u32, u8)> = runs.iter().flat_map(|r| r.inputs.iter().copied()).collect();
+    records.sort_unstable();
+    records.dedup();
+    for r in runs {
+        if r.loads.iter().any(|l| !records.contains(l)) {
+            return refuse("an attribute load whose base no input variable numbers");
+        }
+    }
+    let mut attributes = Vec::new();
+    for (k, &(record, slot)) in records.iter().enumerate() {
+        if record as usize != k {
+            return refuse("attribute records that are not one a location from 0");
+        }
+        attributes.push(slot);
+    }
+    Ok(attributes)
 }
 
 /// The sampler bindings of a stage's look-ups by descriptor index

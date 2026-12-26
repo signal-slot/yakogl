@@ -86,13 +86,22 @@ fn a_frame_s_varyings_grow_past_the_first_chunk() {
 
 /// A refused case names the refusal whole: an occlusion query (196,
 /// `occl`) is refused by the query's begin and by its counted draw, with
-/// no fault (the arch-10 counter block is not the job manager's).
+/// no fault (the arch-10 counter block is not the job manager's). A
+/// `report-es2` build is an ES 2.0 context, which has no query: its
+/// glBeginQuery is GL_INVALID_OPERATION before any back end is asked
+/// (src/gl/es3.rs `glBeginQuery`), so the case reads GL's error and fails
+/// at its first check with nothing refused.
 #[test]
 fn an_occlusion_query_is_refused_whole() {
     let v = verdicts(&[196]);
     assert_eq!(v.len(), 1);
     let (_, word, why) = &v[0];
-    assert_eq!((word.as_str(), why.as_str()), ("REFUSED", "draw: mali jm: an occlusion query is not built yet"));
+    if yakogl::REPORT_ES2 {
+        assert_eq!(word, "FAIL", "{why}");
+        assert!(why.starts_with("rc -1, first bad check -1 "), "{why}");
+    } else {
+        assert_eq!((word.as_str(), why.as_str()), ("REFUSED", "draw: mali jm: an occlusion query is not built yet"));
+    }
 }
 
 /// 90 (`churn`): 1000 programs created, compiled, linked, drawn once and

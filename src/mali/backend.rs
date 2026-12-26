@@ -1694,6 +1694,40 @@ fn compile_clear_program(fs_source: &[u8], log: &mut [core::ffi::c_char; 256]) -
         crate::shaderc::release_shader(&vs);
         return Err("the fragment shader did not compile");
     }
+    /* a vertex shader whose compile left its attribute layout to the link
+     * (`layout_at_link`: every arch-7 vertex shader, mod.rs
+     * `arch7_record`) is made at the link's locations, as the GL core's
+     * link makes an application's (gl/program.rs `link_attrib_layout`):
+     * the active attributes in declaration order from location 0 */
+    if vs.layout_at_link != 0 {
+        let Some(relink) = be.compile_vs_linked else {
+            crate::shaderc::release_shader(&vs);
+            crate::shaderc::release_shader(&fs);
+            return Err("the shader back end cannot lay out the vertex shader's attributes");
+        };
+        let mut map = crate::shaderc::ShcAttribMap::ZERO;
+        let mut next = 0u8;
+        for (d, s) in map.b.iter_mut().zip(crate::shaderc::declared(&vs)) {
+            *d = *s;
+            d.location = crate::shaderc::SHC_ATTRIB_NO_LOCATION;
+            if s.active != 0 {
+                d.location = next;
+                next = next.saturating_add(s.columns.max(1));
+            }
+            map.count += 1;
+        }
+        let mut out = ShcShader::ZERO;
+        // SAFETY: the NUL-terminated source; `map`, `fs` and `out` live
+        // across the call; a log of the size given.
+        let rc =
+            unsafe { relink(CLEAR_VS.as_ptr() as *const c_char, &map, &fs, &mut out, log.as_mut_ptr(), log.len()) };
+        crate::shaderc::release_shader(&vs);
+        if rc != 0 {
+            crate::shaderc::release_shader(&fs);
+            return Err("the vertex shader did not compile at its attribute locations");
+        }
+        vs = out;
+    }
     // SAFETY: two compiled shaders.
     let rc = unsafe { link(&vs, &mut fs, log.as_mut_ptr(), log.len()) };
     if rc == 0 {

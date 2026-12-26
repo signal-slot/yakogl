@@ -2228,6 +2228,23 @@ fn awaiting_record<'s>(
 /// and the GL core links with its tables; Mesa compiles a stage for its
 /// program only, at glLinkProgram, and so does the arch-7 compile
 /// ([`compile_arch7_program`]). No Valhall code is generated.
+///
+/// A vertex shader's record leaves its attribute layout to the link,
+/// always (`layout_at_link` with every declared attribute and whether it
+/// is active, [`record`]'s rule: `codegen::deferred_record`): the GL core
+/// then decides every location (the bindings, the rest in declaration
+/// order, an attribute that is not active none) and makes the program's
+/// vertex record at them ([`arch7_mapped_record`]), whose map the program's
+/// compile takes. That is Mesa's order: the attributes nothing reads are
+/// removed and the others take their locations before the state tracker
+/// compiles the vertex program (`M:compiler/glsl/gl_nir_linker.c:4103-4108`,
+/// `gl_assign_attribute_or_color_locations`), so the program's inputs are
+/// at GL locations, never at the source's declaration slots. A source's
+/// declaration slots count every declared column, the inactive ones too,
+/// so they pass the 16 generic slots (`VERT_ATTRIB_GENERIC0..15`) where
+/// the GL locations do not: dEQP-GLES2 attribute_location.bind_aliasing.
+/// max_inactive_* (32 declared, 16 read) and max_cond_* (32 read, two a
+/// location by glBindAttribLocation, more than the record's 16 rows).
 #[cfg(any(feature = "host-test", mali_snir))]
 #[inline(never)]
 fn arch7_record<'s>(
@@ -2237,6 +2254,13 @@ fn arch7_record<'s>(
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
     let (l, es3) = arch7_lowered(stage, glsl, scratch)?;
+    if stage == SHC_STAGE_VERTEX {
+        let dead = dead_sides(&l.module, scratch)?;
+        let active = |a: &super::reflect::AttribRow<'_>| statically_read(&l.module, dead, a);
+        let attrib = |e| CompileError::BackEnd(super::codegen::BackEndError::Attrib(e));
+        let (sh, names) = super::codegen::deferred_record(l.reflection.attribs, active, keep, attrib)?;
+        return Ok((sh, Blocks::of(&l.reflection).named(names)));
+    }
     let sc = snir::product::stage_code(stage, &[], fau::Layout::EMPTY);
     let (sh, names) = record(stage, &l, es3, &sc, scratch, keep)?;
     Ok((sh, Blocks::of(&l.reflection).named(names)))
@@ -2257,7 +2281,10 @@ fn arch7_mapped_record<'s>(
     /* the source's declarations, before the map moves and drops rows */
     let declared = l.reflection.attribs;
     let module = scratch.alloc_copy(core::slice::from_ref(&l.module)).map_err(|_| refused(MaliError::OutOfScratch))?;
-    let (m, rows) = super::powervr::abi::with_attrib_map(scratch, &module[0], l.reflection.attribs, map)
+    /* a load no path runs of an attribute the link did not place (one
+     * that is not active, [`record`]'s rule) stays where it is */
+    let dead = dead_sides(&l.module, scratch)?;
+    let (m, rows) = super::powervr::abi::with_attrib_map_over(scratch, &module[0], l.reflection.attribs, map, dead)
         .map_err(|e| CompileError::BackEnd(super::codegen::BackEndError::Attrib(e)))?;
     let l =
         super::lower::Lowered { module: *m, reflection: super::reflect::Reflection { attribs: rows, ..l.reflection } };

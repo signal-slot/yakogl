@@ -17,7 +17,13 @@
 //! G/pan_cmdstream.c:2556-2570). Its end is jm's ([`Jm::end_frame`]) and
 //! its kick an [`OsalMaliJobKick`]: the vertex/tiler chain's first job and
 //! the fragment job, which the OSAL submits in that order
-//! (`GENX(jm_submit_batch)`, G/pan_jm.c:190-230).
+//! (`GENX(jm_submit_batch)`, G/pan_jm.c:190-230). A block that does not
+//! fit the frame's data or varyings grows that pool by a chunk, as Mesa's
+//! pools take another BO; a frame whose room its draws have spent (every
+//! chunk a pool chains taken, or the descriptors full) is submitted and
+//! its next draw goes on in a frame that starts from its image, as on
+//! arch 10. Mesa's pools chain any number of BOs, so Mesa never splits
+//! such a frame: the pictures are the same, the kicks are two.
 //!
 //! A draw's programs are the program glLinkProgram compiled for the GPU
 //! (feature `mali-bifrost`: the Bifrost compile,
@@ -132,9 +138,11 @@ struct JmFrame {
     vary: PoolTop,
     frame: JmOpen,
     key: TargetKey,
-    /// The draws' target (read by the arch-7 compile's draws).
-    #[cfg_attr(not(feature = "mali-bifrost"), allow(dead_code))]
+    /// The draws' target (read by the arch-7 compile's draws, and by a
+    /// split's next frame).
     target: frame::Target,
+    /// A frame of no colour target ([`open_frame`]'s `no_colour`).
+    no_colour: bool,
     clear: [f32; 4],
     /// The depth/stencil attachment, as on arch 10 (`OpenZs`).
     zs: Option<OpenZs>,
@@ -439,8 +447,18 @@ fn open_frame(
         written: [false; 2],
     });
     let rgba = clear.unwrap_or_default();
-    let open =
-        JmFrame { slot: i, tops: a.tops(), vary: vary.top(), frame, key, target, clear: rgba, zs, uses_zs: false };
+    let open = JmFrame {
+        slot: i,
+        tops: a.tops(),
+        vary: vary.top(),
+        frame,
+        key,
+        target,
+        no_colour,
+        clear: rgba,
+        zs,
+        uses_zs: false,
+    };
     if let Some(j) = g.jm.as_mut() {
         j.open = Some(open);
     }
@@ -519,6 +537,25 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
          * pool grows by a chunk that holds it and the draw is made again
          * (every block of the frame stays where it is) */
         Err(FrameError::Arena(ArenaError::Full { label, need, align, .. })) if grow_pool(g, label, need, align) => {
+            add_draw(g, d)
+        }
+        /* the frame's room is spent by its earlier draws (its descriptor
+         * arena, which does not grow): submit it and go on in a fresh frame
+         * of the same target from its image, as arch 10 does
+         * (`add_to_open`) and as `backend::draw`'s contract asks (a draw
+         * that does not fit the open frame is never an error); a draw that
+         * does not fit an empty frame is refused as it is. Mesa's batch
+         * grows instead (its pools take more BOs) and splits only past
+         * 10000 draws (pan_cmdstream.c:3538-3548); the descriptor arena
+         * ends a frame long before that, which also keeps its job chain
+         * far under the Job Header's 16-bit index
+         * ([`jm::job::INVALID_JOB_INDEX`]) */
+        Err(e) if o.frame.draws > 0 && no_room(&e) => {
+            let rc = end_open(g);
+            if rc != 0 {
+                return Err(Fail::Errno(rc));
+            }
+            open_frame(g, o.key, o.target, None, o.no_colour)?;
             add_draw(g, d)
         }
         Err(e) => Err(e.into()),

@@ -235,12 +235,12 @@ fn child(case: c_int, mock: bool) -> ExitCode {
     };
     /* the jobs of every completed kick, read back (the OSAL's): a kick
      * still running is waited for by the library before the case ends */
-    let faults = match if mock { Some((0, None)) } else { osal::faults() } {
-        Some((n, first)) => {
-            if let Some(f) = first {
+    let faults = match if mock { Some(osal::JobHealth::default()) } else { osal::faults() } {
+        Some(h) => {
+            if let Some(f) = &h.first {
                 println!("pf_gltest: job fault: {f}");
             }
-            n.to_string()
+            h.bad().to_string()
         }
         None => "absent".into(),
     };

@@ -24,7 +24,9 @@
 //! A scene the GL path refuses names its refusal in [`REFUSED`], the
 //! whole string (a draw's refusal, or the arch-7 compile's at the link,
 //! which the program's info log names); one this driver cannot draw is in
-//! [`NOT_DRIVEN`].
+//! [`NOT_DRIVEN`] (in a `report-es2` build, an ES 2.0 context, also
+//! [`NOT_DRIVEN_ES2`]). A `report-es2` build's differences from Mesa's ES 3
+//! context are the rules of jm_ref/gl/es2.allow, read in that build only.
 //!
 //! `cargo test -p yakogl-mali-panfrost --test gl_ref`
 
@@ -49,12 +51,31 @@ const REFUSED: &[(&str, &str)] = &[(
     "a select of a run-time index that is not the elements of one array at one place of a chain (not built)",
 )];
 
+/// The scenes a `report-es2` build does not draw, and why: it is an ES 2.0
+/// context, where Mesa's context of gl_ref.py's EGL_CONTEXT_CLIENT_VERSION
+/// 2 is the highest ES version the driver has, an ES 3 one (jm_ref/gl/
+/// es2.allow), so a scene that uses an ES 3.0 enum, or an ES 2.0 extension
+/// this build does not report, has no such call here.
+const NOT_DRIVEN_ES2: &[(&str, &str)] = &[
+    ("indexed32", "GL_UNSIGNED_INT indices: GL_OES_element_index_uint, which report-es2 does not report"),
+    ("blend_shader_min", "GL_MIN: GL_EXT_blend_minmax, which report-es2 does not report"),
+];
+
 /// The scenes src/gl_scene.rs does not draw, and why.
 const NOT_DRIVEN: &[(&str, &str)] = &[
     ("occlusion", "EXT_occlusion_query_boolean, which gl_scene.rs does not call"),
     ("xrgb8888", "a pbuffer target (the default framebuffer), which gl_scene.rs does not draw into"),
     ("preload_xrgb8888", "a pbuffer target (the default framebuffer), which gl_scene.rs does not draw into"),
 ];
+
+/// [`NOT_DRIVEN_ES2`] in a `report-es2` build, else none.
+fn not_driven_es2() -> &'static [(&'static str, &'static str)] {
+    if yakogl::REPORT_ES2 {
+        NOT_DRIVEN_ES2
+    } else {
+        &[]
+    }
+}
 
 #[test]
 fn the_gl_path_builds_mesa_s_frames() {
@@ -63,6 +84,9 @@ fn the_gl_path_builds_mesa_s_frames() {
     let _ = std::fs::create_dir_all(&out);
     let gdir = dir().join("gl");
     let mut common = rules(&gdir.join("common.allow"));
+    if yakogl::REPORT_ES2 {
+        common.extend(rules(&gdir.join("es2.allow")));
+    }
     let mut failures = Vec::new();
     let mut names = BTreeSet::new();
     /* jm_ref's scenes, then the GL path's own (jm_ref/gl/scenes.txt), each
@@ -74,7 +98,7 @@ fn the_gl_path_builds_mesa_s_frames() {
     }
     for (sdir, scene) in all {
         names.insert(scene.name.clone());
-        if NOT_DRIVEN.iter().any(|(n, _)| *n == scene.name) {
+        if NOT_DRIVEN.iter().chain(not_driven_es2()).any(|(n, _)| *n == scene.name) {
             continue;
         }
         let k0 = mock_g31::with(|m| m.kicks.len());
@@ -148,12 +172,12 @@ fn the_gl_path_builds_mesa_s_frames() {
     for e in std::fs::read_dir(&gdir).into_iter().flatten().flatten() {
         let n = e.file_name().to_string_lossy().into_owned();
         if let Some(stem) = n.strip_suffix(".allow").or_else(|| n.strip_suffix(".mem")) {
-            if stem != "common" && !names.contains(stem) {
+            if stem != "common" && stem != "es2" && !names.contains(stem) {
                 failures.push(format!("jm_ref/gl/{n} belongs to no scene of scenes.txt"));
             }
         }
     }
-    for (n, _) in REFUSED.iter().chain(NOT_DRIVEN) {
+    for (n, _) in REFUSED.iter().chain(NOT_DRIVEN).chain(NOT_DRIVEN_ES2) {
         if !names.contains(*n) {
             failures.push(format!("{n}: listed, but no scene of scenes.txt"));
         }

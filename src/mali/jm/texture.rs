@@ -29,13 +29,41 @@ use super::super::arena::{Arena, Block};
 use super::super::draw::{flip_compare, SampledTexture, TexelLayout, SEAMLESS_CUBE_MAP};
 use super::super::frame::FrameError;
 use super::super::genxml::shared::{Func, WrapMode};
-use super::super::genxml::v7::{Sampler, SurfaceWithStride, Texture, TextureDimension, TextureLayout};
+use super::super::genxml::v7::{Format, Sampler, SurfaceWithStride, Texture, TextureDimension, TextureLayout};
 
-/// A texture the builder does not build yet: block formats (ETC), whose
-/// v7 words differ from the v10 ones `SampledTexture` carries, 2D arrays
-/// and 3D textures (ES 3.0).
-pub const NOT_BUILT_TEXTURE_KIND: &str =
-    "mali jm texture: block-compressed, 2D array and 3D textures are not built yet";
+/// A texture the builder does not build yet: 2D arrays and 3D textures
+/// (ES 3.0).
+pub const NOT_BUILT_TEXTURE_KIND: &str = "mali jm texture: 2D array and 3D textures are not built yet";
+
+/// A texture whose storage layout and block size disagree, which the
+/// stager never makes.
+pub const INVALID_TEXTURE_BLOCKS: &str = "mali jm texture: a block format's layout and block size disagree";
+
+/// The v7 format word of a texture: `t.format` as the stager built it
+/// (the arch-10 back end's word, `MALI_PACK_FMT`: format number at bit 12,
+/// the RGB component order in bits 0-11, sRGB at bit 20) for a texel
+/// format, and for a block format ETC2 RGB8, RGBA8 or RGB8A1 in place of
+/// v10's RGBA8_UNORM, with the order and sRGB bit of the arch-10 word
+/// (Mesa's `FMTC`, pan_format.c:231-241, :244).
+pub fn format_word(t: &SampledTexture) -> u32 {
+    let format = match t.layout {
+        TexelLayout::Etc2Rgb8 => Format::ETC2_RGB8,
+        TexelLayout::Etc2Rgba8 => Format::ETC2_RGBA8,
+        TexelLayout::Etc2Rgb8A1 => Format::ETC2_RGB8A1,
+        _ => return t.format,
+    };
+    (t.format & !(0xff << 12)) | format.0 << 12
+}
+
+/// Whether `t`'s block size is its block layout's: 8 bytes a 4x4 block for
+/// ETC2 RGB8 and RGB8A1, 16 for RGBA8, none for texels.
+fn blocks_agree(t: &SampledTexture) -> bool {
+    match t.layout {
+        TexelLayout::Etc2Rgb8 | TexelLayout::Etc2Rgb8A1 => t.block_bytes == 8,
+        TexelLayout::Etc2Rgba8 => t.block_bytes == 16,
+        _ => t.block_bytes == 0,
+    }
+}
 
 /// GL's default GL_TEXTURE_MAX_LOD, 1000, as the sampler's 5.8 field holds
 /// it: Mesa clamps it there (`util_bitpack_ufixed_clamp`, the `ulod` type,
@@ -83,7 +111,7 @@ pub fn sampler(t: &SampledTexture) -> Sampler {
 pub fn texture(t: &SampledTexture, surfaces: u64) -> Texture {
     Texture {
         dimension: if t.is_cube() { TextureDimension::CUBE } else { TextureDimension::_2D },
-        format: t.format,
+        format: format_word(t),
         width: t.width,
         height: t.height,
         sample_count: 1,
@@ -122,11 +150,10 @@ pub fn stage_tables(desc: &mut Arena, textures: &[SampledTexture]) -> Result<(Op
         return Ok((None, desc.upload(&Sampler::default().pack()?, Sampler::ALIGN as u64)?));
     }
     for t in textures {
-        let texels = matches!(
-            t.layout,
-            TexelLayout::Texel16 | TexelLayout::Texel32 | TexelLayout::Texel64 | TexelLayout::Texel128
-        );
-        if !texels || t.block_bytes != 0 || t.array || t.volume || !(t.faces == 1 || t.is_cube()) || t.levels == 0 {
+        if !blocks_agree(t) {
+            return Err(FrameError::Invalid(INVALID_TEXTURE_BLOCKS));
+        }
+        if t.array || t.volume || !(t.faces == 1 || t.is_cube()) || t.levels == 0 {
             return Err(FrameError::NotBuilt(NOT_BUILT_TEXTURE_KIND));
         }
     }
@@ -151,7 +178,128 @@ pub fn stage_tables(desc: &mut Arena, textures: &[SampledTexture]) -> Result<(Op
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::draw::{
+        SampledTexture, TexelLayout, TextureLevel, MAX_TEXTURE_LEVELS, SWIZZLE_RGB1, SWIZZLE_RGBA,
+    };
+    use super::super::super::frame::FrameError;
+    use super::super::super::genxml::shared::{MipmapMode, WrapMode};
+    use super::{format_word, stage_tables, INVALID_TEXTURE_BLOCKS, NOT_BUILT_TEXTURE_KIND};
+    use crate::mali::arena::Arena;
     use crate::mali::genxml::{v10, v7};
+
+    /// ETC1 as the stager hands it (src/mali/backend.rs `texel_format`):
+    /// the arch-10 word, RGBA8_UNORM in the RGB1 order, 8-byte blocks in
+    /// raster rows on 64 bytes, 5 levels of a 16x8 image, `faces` faces.
+    fn etc1(faces: u32) -> SampledTexture {
+        let mut level = [TextureLevel::default(); MAX_TEXTURE_LEVELS];
+        let mut at = 0x4000_0000u64;
+        for (l, lv) in level.iter_mut().enumerate().take(5) {
+            let (w, h) = ((16u32 >> l).max(1), (8u32 >> l).max(1));
+            *lv = TextureLevel { gpu: at, row_stride: (8 * w.div_ceil(4)).next_multiple_of(64) };
+            at += u64::from(lv.row_stride * h.div_ceil(4) * faces).next_multiple_of(64);
+        }
+        SampledTexture {
+            width: 16,
+            height: 8,
+            level,
+            levels: 5,
+            faces,
+            array: false,
+            volume: false,
+            format: v7::Format::RGBA8_UNORM.0 << 12 | v7::RgbComponentOrder::RGB1.0,
+            layout: TexelLayout::Etc2Rgb8,
+            block_bytes: 8,
+            swizzle: SWIZZLE_RGB1,
+            min_nearest: false,
+            mag_nearest: false,
+            mipmap: MipmapMode::TRILINEAR,
+            wrap_s: WrapMode::REPEAT,
+            wrap_t: WrapMode::REPEAT,
+            wrap_r: WrapMode::REPEAT,
+            compare: None,
+        }
+    }
+
+    /// The block formats' v7 words: the compressed format itself with the
+    /// order of the arch-10 word (Mesa's `FMTC`, pan_format.c:231-241,
+    /// :244), the texel formats' unchanged.
+    #[test]
+    fn a_block_format_is_its_own_v7_format() {
+        let rgb1 = v7::RgbComponentOrder::RGB1.0;
+        let rgba = v7::RgbComponentOrder::RGBA.0;
+        let t = etc1(1);
+        assert_eq!(format_word(&t), v7::Format::ETC2_RGB8.0 << 12 | rgb1);
+        let t = SampledTexture {
+            layout: TexelLayout::Etc2Rgba8,
+            block_bytes: 16,
+            format: v7::Format::RGBA8_UNORM.0 << 12 | rgba,
+            swizzle: SWIZZLE_RGBA,
+            ..t
+        };
+        assert_eq!(format_word(&t), v7::Format::ETC2_RGBA8.0 << 12 | rgba);
+        let t = SampledTexture { layout: TexelLayout::Etc2Rgb8A1, block_bytes: 8, ..t };
+        assert_eq!(format_word(&t), v7::Format::ETC2_RGB8A1.0 << 12 | rgba);
+        let t = SampledTexture { layout: TexelLayout::Texel32, block_bytes: 0, ..t };
+        assert_eq!(format_word(&t), t.format);
+    }
+
+    /// An ETC1 cube's tables: the descriptor (ETC2_RGB8 RGB1, linear, the
+    /// extent of one face, its five levels) and a surface a face and
+    /// level, face-major: the row stride a row of blocks, the surface
+    /// stride a face's block rows.
+    #[test]
+    fn an_etc1_cube_has_a_plane_a_face_and_level() {
+        let mut mem = vec![0u8; 1 << 14];
+        let mut desc = Arena::new("desc", 0x1000_0000, &mut mem).unwrap();
+        let t = SampledTexture { width: 16, height: 16, ..etc1(6) };
+        let (table, _) = stage_tables(&mut desc, &[t]).unwrap();
+        let table = table.expect("a texture table");
+        let tex = v7::Texture::unpack(desc.bytes(table).unwrap()[..v7::Texture::LENGTH].try_into().unwrap()).unwrap();
+        assert_eq!(tex.dimension, v7::TextureDimension::CUBE);
+        assert_eq!(tex.format, v7::Format::ETC2_RGB8.0 << 12 | v7::RgbComponentOrder::RGB1.0);
+        assert_eq!((tex.texel_ordering, tex.levels, tex.width, tex.height), (v7::TextureLayout::LINEAR, 5, 16, 16));
+        assert_eq!(tex.swizzle, SWIZZLE_RGB1);
+        let surfaces = (tex.surfaces - 0x1000_0000) as usize;
+        let s = |k: usize| {
+            let o = surfaces + k * v7::SurfaceWithStride::LENGTH;
+            v7::SurfaceWithStride::unpack(mem[o..o + v7::SurfaceWithStride::LENGTH].try_into().unwrap()).unwrap()
+        };
+        /* face 0, level 0: 4 blocks of 8 bytes a row on 64, 4 block rows a face */
+        assert_eq!((s(0).row_stride, s(0).surface_stride), (64, 64 * 4));
+        /* level 3 of the 16x16 cube, 2x2 texels: one block, one block row */
+        assert_eq!((s(3).row_stride, s(3).surface_stride), (64, 64));
+        /* face 1's level 0 follows face 0's last level */
+        assert_eq!(s(5).pointer, super::surface(&t, 1, 0).pointer);
+    }
+
+    /// The Orange Pi Zero 2W's G31 reports the three ETC2 formats the
+    /// stager samples: `TEXTURE_FEATURES0` read on the board
+    /// (docs/notes/pre-study-orange-pi-zero-2w.md) has the bit of each
+    /// format's number set, the bit Mesa tests for a compressed format
+    /// (`texfeat_bit = MALI_<format>`, pan_format.c:160-178).
+    #[test]
+    fn the_g31_reports_the_etc2_formats() {
+        const TEXTURE_FEATURES0: u32 = 0xf7ff_fffe;
+        for f in [v7::Format::ETC2_RGB8, v7::Format::ETC2_RGBA8, v7::Format::ETC2_RGB8A1] {
+            assert!(TEXTURE_FEATURES0 >> f.0 & 1 == 1, "format {}", f.0);
+        }
+    }
+
+    /// A block format whose size is not its layout's is the caller's
+    /// error, a 2D array or 3D texture is not built.
+    #[test]
+    fn what_is_refused_is_named() {
+        let mut mem = vec![0u8; 1 << 14];
+        let mut desc = Arena::new("desc", 0x1000_0000, &mut mem).unwrap();
+        let bad = SampledTexture { block_bytes: 16, ..etc1(1) };
+        assert!(matches!(stage_tables(&mut desc, &[bad]), Err(FrameError::Invalid(INVALID_TEXTURE_BLOCKS))));
+        let texels_with_bytes = SampledTexture { layout: TexelLayout::Texel32, ..etc1(1) };
+        assert!(matches!(stage_tables(&mut desc, &[texels_with_bytes]), Err(FrameError::Invalid(_))));
+        for t in [SampledTexture { array: true, ..etc1(3) }, SampledTexture { volume: true, ..etc1(3) }] {
+            assert!(matches!(stage_tables(&mut desc, &[t]), Err(FrameError::NotBuilt(NOT_BUILT_TEXTURE_KIND))));
+        }
+        assert!(NOT_BUILT_TEXTURE_KIND.contains("2D array and 3D") && !NOT_BUILT_TEXTURE_KIND.contains("block"));
+    }
 
     /// The `MALI_*` format numbers of the formats `texel_format` lists are
     /// the same on v7 and v10, so its words are v7's (the module's doc).

@@ -169,6 +169,25 @@ pub fn with_attrib_map<'a>(
     attribs: &'a [AttribRow<'a>],
     map: &crate::shaderc::ShcAttribMap,
 ) -> Result<(&'a crate::shaderc::online::ir::Module<'a>, &'a [AttribRow<'a>]), UscAbiError> {
+    with_attrib_map_over(a, m, attribs, map, &[])
+}
+
+/// [`with_attrib_map`], where `dead[i]` marks instruction `i` as one no
+/// path runs (a side of an `if` whose constant condition does not take it,
+/// the Mali's rule of an active attribute, `mali::dead_sides`): a load
+/// there of an attribute the map did not place keeps its location instead
+/// of being refused. Mesa's front end has removed such a load before the
+/// link assigns any location (ast_to_hir folds the constant condition), so
+/// the attribute is not active and takes none (dEQP-GLES2
+/// attribute_location.bind_aliasing.max_inactive_*: `a_16` read under
+/// `if (0 != 0)`). An empty `dead` is [`with_attrib_map`].
+pub fn with_attrib_map_over<'a>(
+    a: &'a crate::shaderc::online::arena::Arena<'a>,
+    m: &'a crate::shaderc::online::ir::Module<'a>,
+    attribs: &'a [AttribRow<'a>],
+    map: &crate::shaderc::ShcAttribMap,
+    dead: &[bool],
+) -> Result<(&'a crate::shaderc::online::ir::Module<'a>, &'a [AttribRow<'a>]), UscAbiError> {
     use crate::shaderc::online::arena::AVec;
     use crate::shaderc::online::ir::{IoKind, IoSlot, Op};
     let oom = |_| UscAbiError::OutOfMemory { left: 0 };
@@ -220,6 +239,13 @@ pub fn with_attrib_map<'a>(
             .push(
                 a,
                 match *op {
+                    Op::LoadInput { slot: IoSlot::Attrib(l), comps }
+                        if to[usize::from(l)].is_none()
+                            && gone[usize::from(l)]
+                            && dead.get(i).copied().unwrap_or(false) =>
+                    {
+                        Op::LoadInput { slot: IoSlot::Attrib(l), comps }
+                    }
                     Op::LoadInput { slot: IoSlot::Attrib(l), comps } => {
                         Op::LoadInput { slot: IoSlot::Attrib(moved(l, i)?), comps }
                     }
