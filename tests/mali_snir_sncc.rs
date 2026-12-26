@@ -28,9 +28,24 @@ use yakogl::shaderc::online::mali::snir::{product, PassError};
 const SITE: &str = "glsl_const: a constant call to ";
 
 /// The programs the path compiles to Mesa's words, in the product too.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &[
+    "deqp_sncc_compmult_mat3_vs",
+    "deqp_sncc_compmult_mat4_fs",
+    "deqp_sncc_degrees_float_fs",
+    "deqp_sncc_degrees_vec3_vs",
+    "deqp_sncc_mix_vec2f_vs",
+    "deqp_sncc_mix_vec4_fs",
+    "deqp_sncc_radians_vec2_fs",
+    "deqp_sncc_radians_vec4_vs",
+    "deqp_sncc_smoothstep_vec3f_fs",
+    "deqp_sncc_smoothstep_vec4_vs",
+    "deqp_sncc_step_vec3f_vs",
+    "deqp_sncc_step_vec4_fs",
+];
 
 /// What the product (the GL core's compile and link) gives for a pair.
+/// No refused pair now; kept for a pair the path refuses again.
+#[allow(dead_code)]
 enum Product {
     /// Mesa's words, byte for byte.
     Equal,
@@ -47,68 +62,7 @@ struct Refused {
 }
 
 /// The programs the path still refuses.
-const REFUSED: &[Refused] = &[
-    Refused {
-        name: "deqp_sncc_compmult_mat3_vs",
-        path: "glsl_const: a constant call to matrixCompMult (Mesa evaluates it; its body is not run here)",
-        product: Product::Equal,
-    },
-    Refused {
-        name: "deqp_sncc_compmult_mat4_fs",
-        path: "glsl_const: a constant call to matrixCompMult (Mesa evaluates it; its body is not run here)",
-        product: Product::Equal,
-    },
-    Refused {
-        name: "deqp_sncc_degrees_float_fs",
-        path: "glsl_const: a constant call to degrees (Mesa evaluates it; its body is not run here)",
-        product: Product::Differs,
-    },
-    Refused {
-        name: "deqp_sncc_degrees_vec3_vs",
-        path: "glsl_const: a constant call to degrees (Mesa evaluates it; its body is not run here)",
-        product: Product::Equal,
-    },
-    Refused {
-        name: "deqp_sncc_mix_vec2f_vs",
-        path: "glsl_const: a constant call to mix (Mesa evaluates it; its body is not run here)",
-        product: Product::Equal,
-    },
-    Refused {
-        name: "deqp_sncc_mix_vec4_fs",
-        path: "glsl_const: a constant call to mix (Mesa evaluates it; its body is not run here)",
-        product: Product::Equal,
-    },
-    Refused {
-        name: "deqp_sncc_radians_vec2_fs",
-        path: "glsl_const: a constant call to radians (Mesa evaluates it; its body is not run here)",
-        product: Product::Equal,
-    },
-    Refused {
-        name: "deqp_sncc_radians_vec4_vs",
-        path: "glsl_const: a constant call to radians (Mesa evaluates it; its body is not run here)",
-        product: Product::Equal,
-    },
-    Refused {
-        name: "deqp_sncc_smoothstep_vec3f_fs",
-        path: "glsl_const: a constant call to smoothstep (Mesa evaluates it; its body is not run here)",
-        product: Product::Equal,
-    },
-    Refused {
-        name: "deqp_sncc_smoothstep_vec4_vs",
-        path: "glsl_const: a constant call to smoothstep (Mesa evaluates it; its body is not run here)",
-        product: Product::Equal,
-    },
-    Refused {
-        name: "deqp_sncc_step_vec3f_vs",
-        path: "glsl_const: a constant call to step (Mesa evaluates it; its body is not run here)",
-        product: Product::Equal,
-    },
-    Refused {
-        name: "deqp_sncc_step_vec4_fs",
-        path: "glsl_const: a constant call to step (Mesa evaluates it; its body is not run here)",
-        product: Product::Equal,
-    },
-];
+const REFUSED: &[Refused] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
