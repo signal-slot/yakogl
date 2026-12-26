@@ -527,7 +527,12 @@ const ARCH: u32 = 10;
 /// allocated before the shader was translated, so that the shader stays
 /// the arena's top; a shader with more varying variables than `room`
 /// holds gets a list of its own.
-pub(super) fn precisions<'a>(sh: &Shader, m: u32, room: &'a mut [(u8, u8, u8)], a: &Arena<'a>) -> R<&'a [(u8, u8, u8)]> {
+pub(super) fn precisions<'a>(
+    sh: &Shader,
+    m: u32,
+    room: &'a mut [(u8, u8, u8)],
+    a: &Arena<'a>,
+) -> R<&'a [(u8, u8, u8)]> {
     let of = |v: u32| *sh.var(VarId(v));
     let hit = |v: &super::Var| v.mode == m && v.location >= i32::from(VARYING_SLOT_VAR0);
     let n = (0..sh.num_vars()).filter(|&v| hit(&of(v))).count();
