@@ -3,12 +3,11 @@
 
 config OPI_GPU_TRI_LAST_STAGE
 	int "The last stage to run"
-	default 4
-	range 3 4
+	default 5
+	range 3 5
 	help
-	  3: the address space alone. 4: and the write-value job. The
-	  triangle, 5, comes with the arch-7 frame builder that generates
-	  its frame.
+	  3: the address space alone. 4: and the write-value job. 5: and the
+	  triangle.
 
 config OPI_GPU_TRI_AARCH64_TABLES
 	bool "AArch64 4K page tables, as Arm's kbase configures them"

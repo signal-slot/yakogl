@@ -203,11 +203,11 @@ Do the steps in order; each one's failure says what not to do next.
    bring-up. Without a verdict, the step is the one that hung.
    From here on the log also has `GPU off rc 0: JS_STATE ... -> 0x0` and
    `halted`. Not so: stop before the next image.
-9. **`opi_gpu_tri`**, two builds, one per run, the second only after the first
-   passed: `-DCONFIG_OPI_GPU_TRI_LAST_STAGE=3`, then `4` (the default);
-   `judge tri3 run` and so on. Expect `stage 3 PASS` (`4`), `GPU off rc 0`
-   and `VERDICT: the image reports PASS`. The step's first digit from 31 on is
-   the stage; the table below reads a failure.
+9. **`opi_gpu_tri`**, three builds, one per run, each only after the one before
+   passed: `-DCONFIG_OPI_GPU_TRI_LAST_STAGE=3`, `4`, then `5` (the default);
+   `judge tri3 run` and so on. Expect `stage 3 PASS` (`4`, `5`), `GPU off rc 0`
+   and `VERDICT: the image reports PASS`. The
+   step's first digit from 31 on is the stage; the table below reads a failure.
 10. **The HDMI output**, four images, one run each, the next only after the one
    before passed: `opi_disp_census`, `opi_disp_link`, `opi_disp_pattern`,
    `opi_disp_bars` (then the same with `-DCONFIG_OPI_DISP_1080P=y`). A capture
@@ -241,6 +241,15 @@ no such failure has been seen on the board.
 | `42 FAIL`, `timed out`, `JS1 STATUS` 0 | The slot never started the job: the affinity, or the shader cores' power. |
 | `42 FAIL`, `timed out`, `JS_STATUS` `ACTIVE` or `TERMINATED` | It started and did not end: the job manager waits for memory. |
 | `43 FAIL`, the cell still `ee` | The job ended and the CPU does not see its store: the GPU's caches were not cleaned, or it wrote elsewhere. |
+| `52 FAIL`, address in `code` | The shaders' page: its execute permission. |
+| `52 FAIL`, address in or after `heap`, or `OOM` | The tiler's memory. |
+| `52 FAIL`, `INSTR_*` or `DATA_INVALID_FAULT` | A shader or a descriptor the GPU refuses, though Linux ran the same bytes: memory the GPU reads differently. |
+| 52 passes, `vertex 0` all 0 | The position program stored nothing the CPU sees. `heap: 0 pages`: the tiler neither. |
+| `53 FAIL`, `TILE_RANGE_FAULT` or an address in `target` | The fragment job's bounds, or the target's mapping. |
+| `54 FAIL`, all `?` | Slot 0 ended and no pixel reached memory. |
+| `54 FAIL`, all `.` | The clear is right, the triangle is missing: the tiler's lists. |
+| `54 FAIL`, `x` in whole blocks | Tiles written back late or partly. |
+| `54 FAIL`, few pixels, by a small number | The triangle is there; shading differs from Linux's run. |
 
 ### Reading `opi_disp_*`
 

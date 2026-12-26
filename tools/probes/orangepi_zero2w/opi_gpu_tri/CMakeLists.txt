@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# opi_gpu_tri: the way to the Orange Pi Zero 2W's first triangle from Zephyr
-# (issue #33058, stages 3 and 4): opi_gpu_id's bring-up, then an address space
-# and a write-value job (board::orangepi_zero2w_tri), each step printed, then
-# the watchdog's reset. Kconfig has the build that stops after stage 3 and the
-# other page-table format.
+# opi_gpu_tri: the Orange Pi Zero 2W's first triangle from Zephyr (issue
+# #33058, stages 3 to 5): opi_gpu_id's bring-up, then an address space, a
+# write-value job and the frame pf_tri draws under Linux
+# (board::orangepi_zero2w_tri), each step printed, then the watchdog's reset.
+# Kconfig has the build that stops after stage 3 or 4 and the other
+# page-table format.
 #
 #   west build -p always -b orangepi_zero2w -d build/opi_gpu_tri yakogl/tools/probes/orangepi_zero2w/opi_gpu_tri
 cmake_minimum_required(VERSION 3.20.0)

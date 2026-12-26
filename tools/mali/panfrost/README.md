@@ -31,6 +31,7 @@ descriptors in `src/job.rs` are hand-packed from Mesa 26.2.1's
 | `src/bin/pf_probe.rs` | the board probe (below) |
 | `uapi_pins.c`, `uapi_pins.sh`, `uapi_pins.expected` | the C compiler's sizes, offsets, ioctl numbers and constants for the header, which the `uapi` tests compare with |
 | `job_ref.c`, `job_ref.sh`, `job_ref.expected` | Mesa's own packer for the `job` tests' cases, which those tests compare with |
+| `tests/opi_frame_blob.rs`, `tests/jm_tri_frame/`, `tri/pf_tri_g31.ppm` | the Zephyr probe `opi_gpu_tri`'s frame, generated from `jm/`'s build of `pf_tri`'s triangle into `driver/rust/src/board/orangepi_zero2w_frame.rs`, with the picture the board's GPU drew of it |
 
 ## Addresses are the kernel's
 
