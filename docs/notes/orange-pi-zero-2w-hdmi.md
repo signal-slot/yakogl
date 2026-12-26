@@ -17,7 +17,7 @@ images that run it are `tools/probes/orangepi_zero2w/opi_disp_*` (issue #33058).
 | 2 PLL | PLL_VIDEO0 1188 MHz, PLL_DE 600 MHz | `soc::h618_display::plls_on` |
 | 3 clocks | the CCU's resets, clocks and bus gates | `de_clock_on`, `output_clocks_on` |
 | 4 SRAM | SRAM C, the display engine's line memory | `sram_to_de` |
-| 5 DE33 | mixer 0 running black, no layer | `ip::sun_de33` |
+| 5 DE33 | mixer 0 running its background, no layer | `ip::sun_de33` |
 | 6 TCON TOP | mixer 0 to TCON TV0 to HDMI | `ip::sun_tcon_tv::route` |
 | 7 TCON TV0 | the timing, running | `ip::sun_tcon_tv::start` |
 | 8 PHY wrapper | the reference resistor | `soc::h618_display::phy_wrapper_on` |
@@ -103,19 +103,50 @@ table.
   leaves all ones, tristate, and the HDMI works: it takes the pixels inside the
   chip.
 - **The blender's background colour** reads 0 although Linux's driver writes
-  opaque black. The chain writes 0; both are black.
+  opaque black. The register seems to have no alpha. The chain writes the colour
+  without one; pipe 0's fill colour, which does have one, is the same colour.
 - **Mixer 0's word at +4** is a status register in Linux's header. Its value
   differs between the dumps and is not reproduced.
 
 ## Memory
 
-The framebuffer is at 0x63000000, linear XRGB8888 without padding: above the
-image, the kernel's virtual space and the GPU probes' arena at 0x62000000, below
-the console's copy at 0x64000000. It is mapped Normal non-cacheable, because the
+The `opi_disp_*` images' framebuffer is at 0x63000000, linear XRGB8888 without
+padding: above the image and the kernel's virtual space, below the console's
+copy at 0x64000000. The GPU probes' arena, 0x62000000 to 0x6301b000, would
+overlap it, so an image that has both puts its framebuffer at 0x63200000. It is mapped Normal non-cacheable, because the
 display engine reads the DRAM and not the CPU's caches. The display engine's
 IOMMU is off after a reset and stays off, so the layer's address is physical.
 
+## A GPU's render target as the layer
+
+`opi_gpu_tri_hdmi` points the layer at the memory the Mali-G31 draws into
+(`Show::Window`). No copy is needed:
+
+- **Format.** The render target descriptor says R8G8B8A8, linear, no AFBC, the
+  channels in order, so the bytes are R, G, B, A. That is the display engine's
+  XBGR8888, code 5 (Linux `sun8i_mixer.h:85`, `sun8i_mixer.c:62-63`). ABGR8888,
+  code 1, is the same bytes with the alpha used: a GL clear with alpha 0 would
+  then show the background.
+- **Lines.** Both sides count the pitch in bytes. The target's is 256.
+- **Address.** The layer takes the physical address; the GPU has its own
+  virtual one. The memory is non-cacheable for the CPU, and the fragment job's
+  end cleans the GPU's caches.
+- **Size.** A layer smaller than the screen has its size in the layer, the
+  overlay and pipe 0, and its place in pipe 0's position word alone
+  (`sun8i_ui_layer.c:89-94`, `sun8i_mixer.c:290-303`). It is not scaled: for the
+  DE33's interface channels Linux uses the video scaler with its filter tables
+  (`sun8i_ui_layer.c:101-105`, `sun8i_vi_scaler.c`), and the golden dump
+  has it off, so nothing here could check its registers.
+- **Which way up.** The layer's first line is the top one. GL's first line is
+  the bottom one, so a frame drawn as into a texture, as `pf_tri`'s is, stands
+  on its head. The layer has no register to turn it. The flip belongs to the
+  draw: a surface that is shown is drawn top-down by a mirrored viewport, as
+  `DrawCall::flip_y` in `src/mali/frame.rs` does for a window on the CSF Malis.
+
 ## Open until a board run
+
+- Which of the background and pipe 0's fill colour shows beside a layer smaller
+  than the screen. Both are set to the same colour.
 
 - Whether the PMIC's 1.8 V rail for the HDMI is on without Linux having run
   since power was applied. The probes start after a Linux boot, whose driver

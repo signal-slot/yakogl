@@ -151,6 +151,55 @@ fn the_order_of_the_word_writes() {
     assert_eq!(w.len(), want.len());
 }
 
+/// opi_gpu_tri_hdmi's: the GPU's target, where the arena has it.
+fn window(x: u32, y: u32) -> Show {
+    Show::Window(
+        de::Surface { pa: 0x6201_7000, pitch: 256, w: 64, h: 64, x, y, format: de::Format::Xbgr8888 },
+        0x40_2000,
+    )
+}
+
+/// A window differs from the full-screen layer in the layer's and pipe 0's
+/// words and in the background's, and in no other write.
+#[test]
+fn a_window_is_the_layer_s_size_place_format_and_the_background() {
+    for (mode, x, y, place) in [(HD720_60, 608, 328, 0x0148_0260), (FHD1080_60, 928, 508, 0x01fc_03a0)] {
+        let writes = |show| {
+            let m = DisplayModel::cold();
+            let (r, stages, lines) = run(&m, &Config { mode, show, ..LAYER });
+            assert!(r.is_ok(), "{r:?} {lines:#?}");
+            assert_eq!(stages, (1..=stage::LAST).collect::<Vec<_>>());
+            m.writes.take()
+        };
+        let (full, win) = (writes(LAYER.show), writes(window(x, y)));
+        assert_eq!(full.len(), win.len());
+        let changed: Vec<(usize, u32)> =
+            full.iter().zip(&win).filter(|(a, b)| a != b).map(|(_, b)| (b.0, b.1)).collect();
+        assert!(full.iter().zip(&win).all(|(a, b)| a.0 == b.0));
+        let want = [
+            (DE_BLEND + 0x88, 0x0040_2000),
+            (DE_BLEND + 4, 0xff40_2000),
+            (DE_UI6 + 4, 0x003f_003f),
+            (DE_UI6 + 0x88, 0x003f_003f),
+            (DE_UI6 + 0xc, 256),
+            (DE_UI6 + 0x10, 0x6201_7000),
+            (DE_UI6, 0xff00_0501),
+            (DE_BLEND + 0xc, place),
+            (DE_BLEND + 8, 0x003f_003f),
+        ];
+        assert_eq!(changed, want);
+    }
+}
+
+#[test]
+fn a_window_off_the_screen_is_refused_before_any_write() {
+    let m = DisplayModel::cold();
+    for show in [window(1217, 0), window(0, 657)] {
+        assert_eq!(run(&m, &Config { show, ..LAYER }).0, Err(Failed { stage: 1, errno: -EINVAL }));
+    }
+    assert!(m.writes.borrow().is_empty());
+}
+
 /// The byte writes: the composer, the PHY's two passes, the video path, in
 /// `dw_hdmi_setup`'s order.
 #[test]
@@ -213,7 +262,7 @@ fn the_converter_holds_full_to_limited() {
 /// that no stage's end leaves a state `off` cannot handle.
 #[test]
 fn off_from_every_stage_closes_everything_in_bounded_time() {
-    for show in [LAYER.show, PATTERN.show, LINK.show] {
+    for show in [LAYER.show, window(608, 328), PATTERN.show, LINK.show] {
         for stop_after in 1..=stage::LAST {
             let m = DisplayModel::cold();
             let (r, stages, _) = run(&m, &Config { show, stop_after, ..LAYER });

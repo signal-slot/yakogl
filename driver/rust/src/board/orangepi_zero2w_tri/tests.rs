@@ -244,6 +244,47 @@ fn the_layout_is_sound() {
     assert_eq!(crc, frame::PICTURE_CRC32);
 }
 
+/// What the fragment job's render target descriptor says the GPU stores:
+/// R8G8B8A8 in linear lines of 256 bytes, one sample, no sRGB, the channels in
+/// their order (three bits each: 0, 1, 2, 3). It is the display engine's
+/// XBGR8888 (`ip::sun_de33::Format`), so opi_gpu_tri_hdmi shows it in place.
+#[test]
+fn the_target_is_what_the_display_reads() {
+    let mut mem = jm_walk::Memory::new();
+    mem.add(frame::DESC_VA, frame::DESC.to_vec());
+    let (lines, _) = jm_walk::walk_addresses(&[(frame::FRAGMENT_JOB, &mem)]);
+    for want in [
+        // v7.xml's "Color Format" and "Block Format": 19 R8G8B8A8, 2 Linear
+        "writeback_format: ColorFormat(19)",
+        "writeback_block_format: BlockFormat(2)",
+        "writeback_msaa: Msaa(0)",
+        "srgb: false",
+        "swizzle: 1672",
+        "writeback_buffer/row_stride: 256",
+    ] {
+        assert!(lines.contains(&format!("c0/j1/payload/fbd/rt/0/{want}")), "{want}: {lines:#?}");
+    }
+    assert_eq!(1672, 1 << 3 | 2 << 6 | 3 << 9);
+}
+
+/// tools/mali/panfrost/tri/pf_tri_g31.ppm was written from the target's last
+/// line up: the target's first line, the top one on the screen, is the
+/// file's last.
+#[test]
+fn the_screen_shows_the_ppm_upside_down() {
+    let ppm = include_bytes!("../../../../../tools/mali/panfrost/tri/pf_tri_g31.ppm");
+    let rgb = ppm.strip_prefix(b"P6\n64 64\n255\n").unwrap();
+    let (target, line) = (picture(), 3 * frame::WIDTH);
+    for (y, row) in target.chunks(frame::ROW_STRIDE).enumerate() {
+        let at = (frame::HEIGHT - 1 - y) * line;
+        assert!(row.chunks(4).zip(rgb[at..at + line].chunks(3)).all(|(p, q)| &p[..3] == q), "line {y}");
+    }
+    // red above, on the left; green on the right; blue below
+    let p = |x: usize, y: usize| &target[y * frame::ROW_STRIDE + 4 * x..][..3];
+    let most = |x, y, c: usize| (0..3).all(|i| i == c || p(x, y)[c] > 3 * p(x, y)[i]);
+    assert!(most(7, 6, 0) && most(56, 14, 1) && most(24, 56, 2), "{:?} {:?} {:?}", p(7, 6), p(56, 14), p(24, 56));
+}
+
 /// The log of a good run and of each kind of failure, for a reader:
 /// `cargo test ... prints_the_logs -- --ignored --nocapture`.
 #[test]

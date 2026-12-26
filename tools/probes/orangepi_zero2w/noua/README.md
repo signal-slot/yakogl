@@ -214,7 +214,12 @@ Do the steps in order; each one's failure says what not to do next.
    device or a monitor is on the HDMI port before the run. "Reading
    `opi_disp_*`" below has what to expect. Each needs `display off rc 0` and
    `halted` in its log before the next.
-11. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
+11. **The triangle on the HDMI output**, after `opi_gpu_tri` and
+   `opi_disp_bars` passed: `opi_gpu_tri_hdmi`; then, if wanted, with
+   `-DCONFIG_OPI_DISP_1080P=y` and `-DCONFIG_OPI_TRI_HDMI_COPY=y`. "Reading
+   `opi_gpu_tri_hdmi`" below has what to expect. It needs `display off rc 0`,
+   `GPU off rc 0` and `halted` in its log before the next.
+12. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
    installed: without a token it only reads the RTC. `noua.sh clear` drops the
    last run's words and its reserved memory.
 
@@ -281,3 +286,43 @@ The register lines after `UP` are in the format of
 | A pattern, but black in `opi_disp_bars` | The display engine: SRAM C, its clocks, the layer. |
 | Bars with noise or lines that jump | The display engine does not get its memory in time; compare the underflow count with the pattern's. |
 | Red and blue swapped | The layer's format. |
+
+### Reading `opi_gpu_tri_hdmi`
+
+The display's steps are those above plus 100 (101, 102, 121 to 134, 140 to
+142); the GPU's keep their numbers, 1 to 54. The display comes up first and
+stays on while the GPU works.
+
+On the screen, dark brown (red 64, green 32, blue 0) with a square in the
+middle:
+
+| Build | The square | At 1280x720 | At 1920x1080 |
+|---|---|---|---|
+| in place | the GPU's memory, 64x64 | x 608-671, y 328-391 | x 928-991, y 508-571 |
+| `OPI_TRI_HDMI_COPY` | enlarged 8 or 12 times | x 384-895, y 104-615 | x 576-1343, y 156-923 |
+
+The square is black, then light grey, then the triangle on steel blue
+(64, 128, 192), from about 4 s to 11.4 s of uptime. The triangle's corners, in
+the target's pixels from the square's top left: **red at (6, 5), top left; green
+at (57, 14), right; blue at (24, 56), bottom.** That is
+`tools/mali/panfrost/tri/pf_tri_g31.ppm` upside down (its red corner is at the
+bottom left, its blue one on top), and not mirrored left to right. It is as
+expected: the memory's first line is GL's bottom one, and the flip belongs to
+the draw (`docs/notes/orange-pi-zero-2w-hdmi.md`, "Which way up").
+
+| In the log | What it proves |
+|---|---|
+| `layer: 64x64 at 608,328 from 0x62017000, 256 bytes a line, format 5` | The display reads the GPU's memory (`PA` of `target` in step 31's list), and no other. |
+| `UP at` | The display runs before the GPU is powered. |
+| `stage 5 PASS` | The GPU drew that memory; it is Linux's picture byte for byte. |
+| `the copy at 0x63200000, 0 pixels wrong` | Only with the copy: the framebuffer holds the target. |
+| `again: 0 pixels of the target differ from Linux's` | The memory is still the picture at the end of the hold. |
+
+| On the screen, with a good log | What it points to |
+|---|---|
+| Red and blue swapped, the background dark blue | The output's channel order, not the layer's: the background has no format. |
+| Red and blue swapped, the background brown | The layer's format. |
+| Steel blue missing, brown in its place | The layer's alpha is used although the format has none. |
+| The background black | Neither background word shows beside a layer. |
+| Slanted or repeated pieces | The pitch. |
+| The square stays black or grey | The display engine keeps what it read once, or reads elsewhere. |
