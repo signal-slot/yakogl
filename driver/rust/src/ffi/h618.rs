@@ -156,8 +156,8 @@ pub unsafe extern "C" fn yd_h618_gpu_up(
     unsafe { gpu_up_c(b, h618::GPU0_DIV, delay_us, out) }
 }
 
-/// [`yd_h618_gpu_up`] with `gpu0` at 432 MHz (soc::h618::GPU0_DIV_FULL, which
-/// says what is not known of the GPU's rail).
+/// [`yd_h618_gpu_up`] with `gpu0` at 432 MHz (soc::h618::GPU0_DIV_FULL): for a
+/// supply that [`yd_h618_gpu_rail`] found high enough.
 ///
 /// # Safety
 /// As [`yd_h618_gpu_up`]'s.
@@ -169,6 +169,75 @@ pub unsafe extern "C" fn yd_h618_gpu_up_432(
 ) -> i32 {
     // SAFETY: the caller's contract.
     unsafe { gpu_up_c(b, h618::GPU0_DIV_FULL, delay_us, out) }
+}
+
+/// `struct yd_h618_gpu_rail`: [`h618::GpuRail`], and why it is not known (0:
+/// it is).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct YdH618GpuRail {
+    pub mv: u32,
+    pub control: u32,
+    pub output: u32,
+    pub version: u32,
+    /// 1: the supply is on and high enough for 432 MHz.
+    pub full_rate: u32,
+    /// 1 the bus's clock, 2 the bus, 3 the PMIC.
+    pub refusal: u32,
+    /// The clock's register; the step (ip::sunxi_twi::Step) at bit 8 and the
+    /// status, 0xff for a step that did not end; the PMIC's version.
+    pub detail: u32,
+}
+
+const _: () = assert!(size_of::<YdH618GpuRail>() == 28);
+
+fn rail_record(r: Result<h618::GpuRail, h618::RailRefusal>) -> YdH618GpuRail {
+    use crate::ip::sunxi_twi::Refusal;
+    let not = |refusal, detail| YdH618GpuRail { refusal, detail, ..YdH618GpuRail::default() };
+    match r {
+        Ok(g) => YdH618GpuRail {
+            mv: g.mv,
+            control: g.control.into(),
+            output: g.output.into(),
+            version: g.version.into(),
+            full_rate: g.takes_full_rate().into(),
+            ..YdH618GpuRail::default()
+        },
+        Err(h618::RailRefusal::Clock(v)) => not(1, v),
+        Err(h618::RailRefusal::Bus(Refusal::Timeout(s))) => not(2, (s as u32) << 8 | 0xff),
+        Err(h618::RailRefusal::Bus(Refusal::Status(s, got))) => not(2, (s as u32) << 8 | u32::from(got)),
+        Err(h618::RailRefusal::Pmic(v)) => not(3, v.into()),
+    }
+}
+
+/// The GPU's supply read from the PMIC over `r_i2c` (soc::h618::gpu_rail);
+/// the PMIC is not written. 0, `-EIO` (`out->refusal`), `-EINVAL` (a null
+/// argument or base).
+///
+/// # Safety
+/// `prcm`, `r_pio` and `r_twi` map their blocks; `out` is valid for a write;
+/// `delay_us` busy-waits.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_gpu_rail(
+    prcm: usize,
+    r_pio: usize,
+    r_twi: usize,
+    delay_us: Option<extern "C" fn(u32)>,
+    out: *mut YdH618GpuRail,
+) -> i32 {
+    // SAFETY: the caller's contract.
+    let (Some(out), Some(delay_us)) = (unsafe { out.as_mut() }, delay_us) else { return -EINVAL };
+    if prcm == 0 || r_pio == 0 || r_twi == 0 {
+        return -EINVAL;
+    }
+    // SAFETY: the caller's contract.
+    let hw = unsafe { Hw::new() };
+    *out = rail_record(h618::gpu_rail(&hw, h618::RailBases { prcm, r_pio, r_twi }, &mut |us| delay_us(us)));
+    if out.refusal == 0 {
+        0
+    } else {
+        -EIO
+    }
 }
 
 /// # Safety
@@ -717,6 +786,8 @@ mod tests {
             ("YD_H618_PRCM_PHYS", h618::PRCM_BASE),
             ("YD_H618_WDT_PHYS", h618::WDT_BASE),
             ("YD_H618_GPU_PHYS", h618::GPU_BASE),
+            ("YD_H618_R_PIO_PHYS", h618::R_PIO_BASE),
+            ("YD_H618_R_TWI_PHYS", h618::R_TWI_BASE),
             ("YD_H618_TRI_ARENA_BYTES", YD_H618_TRI_ARENA_BYTES),
             ("YD_H618_TRI_TARGET_OFFSET", YD_H618_TRI_TARGET_OFFSET),
             ("YD_H618_TRI_TARGET_BYTES", YD_H618_TRI_TARGET_BYTES),
@@ -726,6 +797,7 @@ mod tests {
             assert_eq!(usize::from_str_radix(hex, 16).unwrap(), v, "{name}");
         }
         assert!(H.contains("_Static_assert(sizeof(struct yd_h618_gpu_up) == 44,"));
+        assert!(H.contains("_Static_assert(sizeof(struct yd_h618_gpu_rail) == 28,"));
         assert!(H.contains("_Static_assert(sizeof(struct yd_h618_gpu_ident) == 124,"));
         assert!(H.contains("_Static_assert(sizeof(struct yd_h618_gpu_probe) == 172,"));
         assert_eq!((size_of::<YdH618Tri>(), size_of::<YdH618Quiet>()), (56, 16));

@@ -59,9 +59,12 @@ config YAKOGL_ORANGEPI_ZERO2W_GPU_432MHZ
 	help
 	  432 MHz is what Linux runs this GPU at, with its supply (the PMIC's
 	  DCDC1) at 0.90 V. This image sets no voltage and neither do the SPL
-	  and TF-A, so the supply is at the PMIC's own start value, which is
-	  not known here. Off until someone has read it on the board: at too
-	  low a voltage the GPU computes wrong pixels or hangs.
+	  and TF-A, so the supply is at the PMIC's own start value. Every GL
+	  image reads it at its start and says it on the console. With this
+	  option the GPU runs at 432 MHz if the supply is at 900 mV or more,
+	  else at 216 MHz, and the console says that too. Off until the board
+	  has shown what the supply is: at too low a voltage the GPU computes
+	  wrong pixels or hangs.
 
 config YAKOGL_ORANGEPI_ZERO2W_DISPLAY_PROBE
 	bool "The display's probe guard"

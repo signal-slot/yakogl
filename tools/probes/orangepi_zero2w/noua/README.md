@@ -135,6 +135,7 @@ one it reads the RTC and returns.
 | The image hangs before it arms the watchdog | U-Boot's arming is still running: a reset within 16 s, then Linux. |
 | The image hangs or faults later | The watchdog resets the SoC 16 s after the image's boot, or after the main loop's last feed. A fault leaves its dump in the log and has the GPU powered off first. |
 | The GPU's job interrupt storms, or a job runs when the image ends | The image masks the interrupt after 64 with nothing to do; a storm that keeps the main loop from running ends at the watchdog. The end of the run stops the job before the GPU is off, and the SoC's reset takes what is left. |
+| The image's read of the PMIC stops half way | Each step ends after 1 ms and the image goes on at 216 MHz. If the PMIC still holds the bus's data line after a reset, the SPL cannot reach it and the CPU stays at 408 MHz: **a power cycle by hand**. |
 | The watchdog's reset does not work | **A power cycle by hand.** `arm wdt` tests this before any image runs. |
 | U-Boot itself hangs before the arming (a few register writes) | A power cycle by hand. |
 | The devicetree node stops Linux from booting | A power cycle: it clears the RTC words, and the node is only added while word 6 is set. |
@@ -439,6 +440,7 @@ frame held for 5 s.
 | In the log | What it points to |
 |---|---|
 | `yakogl-refusal: link errno=-95` and a shape's name, then Slint's panic | A program the arch-7 compiler does not translate. |
+| `vdd-gpu-sys not read: rc -5 refusal R detail D` | 1: the bus's clock is not the 24 MHz oscillator. 2: the step in D's second byte (`ip/sunxi_twi.rs`, `Step`) got the status in the first, 0xff for no end. 3: another PMIC. |
 | Nothing after `GL_RENDERER`, the reset 16 s later | One link took a watchdog period, or hung. |
 | A Rust panic about an allocation | The C heap (`app.conf`) or the UI heap is too small. |
 | `osal(mali-jm): kick N LOST`, `slint: a frame was lost` | A chain faulted or took 500 ms. The line has the slot and the fault; the GPU was restarted and the run goes on. |

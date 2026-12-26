@@ -196,11 +196,31 @@ know is refused by name and the link fails: there is no second path on arch 7.
   a higher core voltage (`sun50i-h616-cpu-opp.dtsi`), which means writing to
   the PMIC.
 - **The GPU runs at 216 MHz, half of what Linux uses.**
-  `YAKOGL_ORANGEPI_ZERO2W_GPU_432MHZ` gives it the full rate. It is off, because
-  the voltage of the GPU's supply has not been read under this boot.
+  `YAKOGL_ORANGEPI_ZERO2W_GPU_432MHZ` gives it the full rate if the supply is
+  high enough; the next section says how the image knows.
 
 `slint_prof.conf` after `slint.conf` builds the sample with the frame's time by
 part on the console (`examples/slint/src/frame_profile.c` names each number).
+
+## The GPU's supply and its rate
+
+The GPU's supply is `vdd-gpu-sys`, DCDC1 of the AXP313A at address 0x36 on
+`r_i2c` (`linux:arch/arm64/boot/dts/allwinner/sun50i-h618-orangepi-zero2w.dts:72-75,96-105,128-133`).
+The devicetree allows 810 to 990 mV. Linux sets 900 mV for 432 MHz. U-Boot's
+SPL sets DCDC2 and DCDC3 only (`uboot:arch/arm/mach-sunxi/axp_spl.c:56-66`), so
+under this boot the supply is what the PMIC starts with.
+
+- Every GL image reads the supply before the GPU's clock runs and prints
+  `vdd-gpu-sys N mV (register 0x13 = 0x..)` (`driver/rust/src/soc/h618.rs`,
+  `gpu_rail`). It writes no register of the PMIC. The I2C master
+  (`ip/sunxi_twi.rs`) has no call that could.
+- With the 432 MHz option, the GPU runs at 432 MHz if DCDC1 is on and at 900 mV
+  or more. Otherwise, also when the PMIC does not answer, it runs at 216 MHz
+  and the console says so.
+- The rate is chosen once, with the GPU's gate closed. No clock changes under a
+  running GPU. Linux moves the GPU to a second clock while its PLL changes
+  (`linux:drivers/clk/sunxi-ng/ccu-sun50i-h616.c:1154-1165,1245-1250`); an image
+  that changed the rate later would have to do that too.
 
 ## The picture's way to the screen
 
