@@ -104,7 +104,7 @@ static struct {
 static struct yd_pvr_render RR;
 
 #if defined(CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF) || defined(CONFIG_GL_TEST_PVR_TQ) || \
-	defined(CONFIG_GL_TEST_PVR_HWR)
+	defined(CONFIG_GL_TEST_PVR_HWR) || defined(CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP)
 /* The state the HWPerf drain joins the kicks' post times from (pvr_fw_boot.c)
  * and the test-knobs feature's transfer probe reads (gl_test case 252). The
  * second and third conditions are those under which driver/zephyr/CMakeLists.txt

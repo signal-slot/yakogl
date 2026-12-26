@@ -336,12 +336,6 @@ config YAKOGL_DRV_GPU_PVR_TQ_MIPMAP
 	  docs/notes/am62p-slow-terrain.md, docs/notes/pvr-tq-mipmap.md; off
 	  until a board run has shown the pictures and the mipmap cases hold.
 	  The default is tests/pvr_tq_mipmap.rs's contract.
-	  For now an image with this option also needs
-	  YAKOGL_DRV_GPU_PVR_HWPERF=y: pvr_render.c builds
-	  pvr_render_state(), which the transfer context reads, only under
-	  that option (and gl_test's two probes), and pvr_tq_mip.c stops the
-	  build with that sentence otherwise. The requirement goes when that
-	  guard names this option.
 
 config YAKOGL_DRV_GPU_PVR_KICK_TIMES
 	bool "Keep per-kick timestamps (instrument)"

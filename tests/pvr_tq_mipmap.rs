@@ -201,10 +201,10 @@ fn without_the_symbol_the_c_side_has_no_transfer_chain() {
         DRIVER_C[..at].lines().filter(|l| !l.is_empty() && !l.starts_with(['/', ' ', '#'])).collect();
     assert!(before.is_empty(), "code before the guard: {before:?}");
     assert!(DRIVER_C.trim_end().ends_with(&format!("#endif /* CONFIG_{SYMBOL} */")));
-    // Inside it only the one check of what the option needs opens and
-    // closes a block: no `#else` and no second branch leaves the guard early.
+    // Inside it no #if opens a block and only the guard's own #endif closes:
+    // no `#else` and no second branch leaves the guard early.
     let inside = &DRIVER_C[at + guard.len()..];
-    assert_eq!((inside.matches("\n#if").count(), inside.matches("\n#endif").count()), (1, 2), "the guard's nesting");
+    assert_eq!((inside.matches("\n#if").count(), inside.matches("\n#endif").count()), (0, 1), "the guard's nesting");
     assert!(!inside.contains("\n#else") && !inside.contains("\n#elif"));
     // The OSAL: the two query cases sit between the symbol's #ifdef and its
     // #endif, and their numbers are the library's.
