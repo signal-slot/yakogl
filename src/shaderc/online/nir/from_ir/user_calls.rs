@@ -443,6 +443,23 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             let d = locals.as_mut_slice().get_mut(l.0 as usize).ok_or(shape("a return flag of no local"))?;
             d.name = arena.alloc_str("return").map_err(oom)?;
         }
+        /* a structure result's `return_tmp` and `<name>_retval`, runs the
+         * front end made ([`UserCall::result`]): NIR's variable and the
+         * call's, whose copies are whole copies (aggregates.rs) */
+        if let Some((rt, rv)) = c.result {
+            for (first, role) in [(rt, Role::Return), (rv, Role::Retval)] {
+                let ty = m.aggregates.iter().find_map(|x| match *x {
+                    crate::shaderc::online::ir::Aggregate::Decl { first: f, ty } if f == first => Some(ty),
+                    _ => None,
+                });
+                let n = ty.and_then(|t| super::aggregates::slots(m, t, 0));
+                let n = n.ok_or(shape("a structure result of no recorded type"))?;
+                for l in first.0..first.0 + n {
+                    let r = roles.as_mut_slice().get_mut(l as usize).ok_or(shape("a structure result of no local"))?;
+                    *r = role;
+                }
+            }
+        }
         if let (Some(l), Some(v)) = (c.slot, c.ret) {
             let d = locals.as_slice()[l.0 as usize];
             if d.ty.comps != c.ret_ty.comps || !matches!(m.def(v.val), Some(&Op::LoadLocal { local, .. }) if local == l)
@@ -2323,6 +2340,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             self.b.sh.var_mut(var).ty.base = BaseType::Bool;
             self.ret_flags.push(self.arena, var).map_err(oom)?;
             self.return_flag(false)?;
+            /* an assignment: the body's first statement starts after it
+             * (a constructor's constant lanes, assign.rs `ctor_constants`) */
+            self.end_statement()?;
         }
         let top = self.here();
         let outer = self.region;

@@ -1335,7 +1335,7 @@ fn const_structures(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain]) {
 /// (`do_dead_code_unlinked`, opt_dead_code.cpp:167). A structure is built
 /// in the next step; the shapes of one GLSL grafts that are not built are
 /// refused here (aggregate_select.rs).
-pub(super) fn holders(m: &Module<'_>) -> Result<(), PassError> {
+pub(super) fn holders(m: &Module<'_>, roles: &[super::user_calls::Role]) -> Result<(), PassError> {
     for x in m.aggregates {
         let Aggregate::Decl { first, ty } = *x else { continue };
         /* a matrix written whole only is locals.rs's */
@@ -1352,7 +1352,7 @@ pub(super) fn holders(m: &Module<'_>) -> Result<(), PassError> {
             return Err(shape("an array or structure local never read (GLSL's dead code removes its assignments)"));
         }
     }
-    super::aggregate_select::refused(m)
+    super::aggregate_select::refused(m, roles)
 }
 
 /// The key bit of an argument's own `record_ctor` ([`Tx::record_ctor_var`]).
@@ -1806,7 +1806,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
                 let dd = self.chain_deref(d0, dlen, None)?;
                 /* `t = s` of a structure GLSL grafted: `t = record_ctor` */
-                let sd = match super::aggregate_select::graft_source(m, w.stores[0]) {
+                let sd = match super::aggregate_select::graft_source(m, self.roles, w.stores[0]) {
                     Some(ctor) => {
                         let rc = self.record_ctor_var(ctor.0, sty)?;
                         self.b.deref_var(rc)?
@@ -1895,7 +1895,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             return Ok(());
         }
         /* grafted into the structure's one copy (aggregate_select.rs) */
-        if super::aggregate_select::ctor_grafted(m, w.stores[0]) {
+        if super::aggregate_select::ctor_grafted(m, self.roles, w.stores[0]) {
             return self.end_statement();
         }
         let dd = self.chain_deref(d0, dlen, None)?;

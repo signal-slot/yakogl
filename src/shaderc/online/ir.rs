@@ -1311,6 +1311,13 @@ pub struct UserCall<'a> {
     /// follows the statement (`if (flag) {} else { ... }`). It is
     /// `nir_lower_returns`' `return` variable (nir_lower_returns.c).
     pub ret_flag: Option<LocalId>,
+    /// A function that returns a structure: the first locals of the runs
+    /// of glsl_to_nir's `return_tmp`, which the body's `return` copies its
+    /// value to, and of ast_to_hir's `<name>_retval`, copied whole from it
+    /// at the call's end and whole to the caller's destination after it
+    /// (lower.rs `inline`). Neither is a GLSL variable an assignment
+    /// writes.
+    pub result: Option<(LocalId, LocalId)>,
 }
 
 /// One read of a [`CallParam::Value`] parameter by the source: the front

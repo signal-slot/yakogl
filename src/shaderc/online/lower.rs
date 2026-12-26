@@ -1144,6 +1144,7 @@ fn lower_ordered<'a>(
         call_reads: AVec::new(),
         call_early: AVec::new(),
         fn_last: None,
+        void_fn: false,
         global_locals: 0,
         returns_early: false,
         main_ids: &[],
@@ -1419,6 +1420,10 @@ struct Lower<'x, 'a> {
     /// The last statement of the function body being inlined with a
     /// result slot: its final return.
     fn_last: Option<StmtId>,
+    /// The body being inlined is a `void` function's: with the origin
+    /// table, its returns before the end take the flag form
+    /// ([`Lower::void_flag_form`]).
+    void_fn: bool,
     /// [`ir::Module::global_locals`]: the locals `declare_globals` made.
     global_locals: u16,
     /// `main` returns before its end ([`ir::Module::returns_early`]).
@@ -5220,6 +5225,19 @@ impl<'a> Lower<'_, 'a> {
         /* the call's record ([`ir::UserCall`]), its place taken now: the
          * calls are recorded in the order they start */
         let rec = if self.origins { Some(self.open_call_record(decl)?) } else { None };
+        /* A structure result with the origin table: glsl_to_nir's
+         * `return_tmp`, which the body's `return e` copies `e` to
+         * (glsl_to_nir.cpp:870-891), and ast_to_hir's `<name>_retval`
+         * (ast_function.cpp:672-693), copied from it after the copy back
+         * (glsl_to_nir.cpp:1885-1890), which the caller's assignment copies
+         * to its destination: whole copies of the structure, each a run of
+         * its own, that nir_lower_vars_to_ssa leaves movs of. */
+        let (want, result) = match (want, rec) {
+            (Want::Struct { dst, sname }, Some(k)) => {
+                (Want::Struct { dst: self.open_struct_result(k, sname)?, sname }, Some(dst))
+            }
+            (w, _) => (w, None),
+        };
 
         /* Bind the arguments BEFORE the parameters come into scope, so that
          * `f(x)` where the parameter is also called `x` passes the caller's
@@ -5554,7 +5572,10 @@ impl<'a> Lower<'_, 'a> {
         self.inlined_calls = true;
         /* the body's own record of its return, apart from a nested call's */
         let outer_rec = (self.last_ret.take(), self.call_refusal.take());
+        let void = matches!(*self.ast.decl(decl), Decl::Function { ret, .. } if ret.base == BaseType::Void);
+        let outer_void = core::mem::replace(&mut self.void_fn, void);
         let r = self.inline_body(name, body, want, ret, out);
+        self.void_fn = outer_void;
         let body_rec = (
             core::mem::replace(&mut self.last_ret, outer_rec.0),
             core::mem::replace(&mut self.call_refusal, outer_rec.1),
@@ -5582,12 +5603,85 @@ impl<'a> Lower<'_, 'a> {
         let outer = (self.cur, self.cur_class);
         (self.cur, self.cur_class) = (Prec::High, Prec::None);
         let r = self.copy_back(bound, out).map(|()| r);
+        /* `<name>_retval = return_tmp`, the call's last copy */
+        let r = match (r, rec, result) {
+            (Ok(x), Some(k), Some(_)) => self.struct_result(k, want, None, out).map(|()| x),
+            (r, ..) => r,
+        };
         (self.cur, self.cur_class) = outer;
         let end_seq = self.call_step();
         if let Some(k) = rec {
             self.close_call_record(k, decl, tail, [tail_seq, end_seq], body_rec);
         }
-        r
+        /* the caller's destination `= <name>_retval` */
+        match (r, rec, result) {
+            (Ok(x), Some(k), Some(dst)) => self.struct_result(k, want, Some(dst), out).map(|()| x),
+            (r, ..) => r,
+        }
+    }
+
+    /// The runs of a structure result of the call `k` ([`Lower::inline`],
+    /// [`ir::UserCall::result`]): `return_tmp`, the body's destination,
+    /// and `<name>_retval`.
+    #[inline(never)]
+    fn open_struct_result(&mut self, k: usize, sname: &'a str) -> R<'a, Local<'a>> {
+        let line = self.line;
+        let rt = self.alloc_var("return_tmp", BaseType::Struct(sname), 0, line)?;
+        let rv = self.alloc_var("retval", BaseType::Struct(sname), 0, line)?;
+        if let Some(c) = self.user_calls.as_mut_slice().get_mut(k) {
+            c.result = Some((rt.id, rv.id));
+        }
+        Ok(rt)
+    }
+
+    /// A copy of the structure result of the call `k`, whose body filled
+    /// `want`'s `return_tmp`: `<name>_retval = return_tmp` (`dst` None),
+    /// or the caller's `dst = <name>_retval`.
+    #[inline(never)]
+    fn struct_result(
+        &mut self,
+        k: usize,
+        want: Want<'a>,
+        dst: Option<Local<'a>>,
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, ()> {
+        let (Want::Struct { dst: rt, sname }, Some((_, rv))) =
+            (want, self.user_calls.as_slice().get(k).and_then(|c| c.result))
+        else {
+            return Err(self.err("return", "this function does not return that struct"));
+        };
+        let rv = Local { id: rv, ..rt };
+        match dst {
+            None => self.copy_whole_struct(sname, rv, rt, out),
+            Some(d) => self.copy_whole_struct(sname, d, rv, out),
+        }
+    }
+
+    /// `dst = src` of two structure runs of type `sname`, an assignment of
+    /// the whole structure from a variable ([`ir::Origin::Whole`]).
+    fn copy_whole_struct(
+        &mut self,
+        sname: &'a str,
+        dst: Local<'a>,
+        src: Local<'a>,
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, ()> {
+        let start = self.instrs.len();
+        self.copy_struct_slots(sname, dst.id.0, src.id.0, "", 0, out)?;
+        let mut k = 0u8;
+        let run = dst.id.0..dst.id.0 + u32::from(dst.run.slots());
+        for i in start..self.instrs.len() {
+            if let Some(&Op::StoreLocal { local, .. }) = self.instrs.as_slice().get(i) {
+                if run.contains(&local.0) {
+                    self.set_origin(
+                        ValueId(i as u32),
+                        ir::Origin::Whole { slot: k, rhs: ir::MatRhs::Variable, konst: false },
+                    );
+                    k = k.saturating_add(1);
+                }
+            }
+        }
+        Ok(())
     }
 
     /* The call records are kept out of line: `inline` is on the recursion
@@ -5623,6 +5717,7 @@ impl<'a> Lower<'_, 'a> {
                 slot: None,
                 early: &[],
                 ret_flag: None,
+                result: None,
             },
         )?;
         Ok(self.user_calls.len() - 1)
@@ -5672,7 +5767,10 @@ impl<'a> Lower<'_, 'a> {
             c.end = end;
             c.ret = body_rec.0;
             c.refused = c.refused.or(body_rec.1);
-            if !void && !matrix && c.ret.is_none() {
+            /* a structure's value is its `<name>_retval` ([`Lower::inline`]) */
+            let structure = matches!(*self.ast.decl(decl), Decl::Function { ret, .. }
+                if matches!(ret.base, BaseType::Struct(_)) && ret.array_len.is_none());
+            if !void && !matrix && !structure && c.ret.is_none() {
                 c.refused = c.refused.or(Some("a function that ends without returning a value (not built)"));
             }
         }
@@ -5828,7 +5926,9 @@ impl<'a> Lower<'_, 'a> {
         }
         for &id in ids {
             if let Stmt::Return(Some(e)) = *self.ast.stmt(id) {
-                if matches!(want, Want::Struct { .. } | Want::Array { .. }) {
+                /* a structure's with the origin table: its `return_tmp`
+                 * and `<name>_retval` are made ([`Lower::inline`]) */
+                if matches!(want, Want::Array { .. }) || (matches!(want, Want::Struct { .. }) && !self.origins) {
                     self.call_refusal = Some("a function that returns a matrix, a structure or an array (not built)");
                 }
                 /* `return e` of a matrix: lower_jumps' return value, then
@@ -5984,8 +6084,14 @@ impl<'a> Lower<'_, 'a> {
                 }
             }
             self.call_refusal = self.call_refusal.or(match want {
-                Want::Value(_) if !always => Some("a function that ends without returning a value (not built)"),
+                /* with the origin table the slot is left undefined there,
+                 * as glsl_to_nir's `return_tmp` is (below) */
+                Want::Value(_) if !always && !self.origins => {
+                    Some("a function that ends without returning a value (not built)")
+                }
                 Want::Value(_) => None,
+                /* a void function's: the flag form ([`Lower::void_flag_form`]) */
+                Want::Nothing if self.void_fn => None,
                 Want::Nothing => Some("a return before the end of a void function (not built)"),
                 _ => Some("a function that returns a matrix, a structure or an array (not built)"),
             });
@@ -5994,7 +6100,12 @@ impl<'a> Lower<'_, 'a> {
             out.extend_from_slice(self.a, run.as_slice())?;
             return Ok(Ret::Value(Src::id(ValueId(0))));
         }
-        if !always {
+        /* With the origin table, a path that reaches the end without
+         * returning leaves the slot undefined: it is glsl_to_nir's
+         * `return_tmp`, which nothing stores on that path, so the call's
+         * value is undefined there (Mesa's phi of an undef after
+         * nir_lower_vars_to_ssa; dEQP functions.misc.missing_returns). */
+        if !always && !(self.origins && matches!(want, Want::Value(_))) {
             /* A path that reaches the end without returning. Section 6.1
              * makes the result undefined, not the shader illegal, so the
              * slot is given a zero FIRST -- before the body, so a path that
@@ -6065,6 +6176,16 @@ impl<'a> Lower<'_, 'a> {
         }
     }
 
+    /// A `void` function's return before its end, with the origin table:
+    /// no value is stored where it stands, so it takes the flag form (the
+    /// arm of a statement that holds a return), whose stores of the flag
+    /// the shader NIR translation reads as GLSL's `ir_return`s
+    /// (nir/from_ir/cf.rs `call_returns`), lowered there as
+    /// `nir_lower_returns` does.
+    fn void_flag_form(&self, want: Want<'a>) -> bool {
+        self.origins && self.void_fn && matches!(want, Want::Nothing)
+    }
+
     /// Lower one run of statements from such a body. `true` means the run
     /// always reaches a `return`, so nothing after it in the enclosing run
     /// can run.
@@ -6094,7 +6215,7 @@ impl<'a> Lower<'_, 'a> {
                     }
                     /* a return before the function's last statement: the
                      * record's early store ([`ir::UserCall::early`]) */
-                    if self.origins && self.fn_last != Some(id) {
+                    if self.origins && self.fn_last != Some(id) && !self.void_flag_form(want) {
                         if let (Some(&k), Some(st)) =
                             (self.open_calls.as_slice().last(), self.instrs.len().checked_sub(1))
                         {
@@ -6108,7 +6229,8 @@ impl<'a> Lower<'_, 'a> {
                 }
                 Stmt::If { cond, then_s, else_s }
                     if !returns_sometimes(self.ast, then_s)
-                        && !else_s.is_some_and(|e| returns_sometimes(self.ast, e)) =>
+                        && !else_s.is_some_and(|e| returns_sometimes(self.ast, e))
+                        && !self.void_flag_form(want) =>
                 {
                     let c = self.value(cond, 1, out)?;
                     let mut then_items: AVec<Node> = AVec::new();
@@ -10386,6 +10508,9 @@ impl<'a> Lower<'_, 'a> {
             {
                 ir::MatRhs::Constructor
             }
+            /* a call of the shader's own function: its `<name>_retval`
+             * ([`Lower::inline`]), a variable */
+            Expr::Call { name, args } if self.user_function(name, args).is_some() => ir::MatRhs::Variable,
             _ => ir::MatRhs::Expression,
         };
         let run = dst.id.0..dst.id.0 + u32::from(dst.run.slots());
