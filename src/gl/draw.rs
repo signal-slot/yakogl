@@ -4641,6 +4641,33 @@ fn cube_face_mean(texels: &[u8], off: usize, lw: u32, lh: u32, pitch: u32) -> f3
     }
 }
 
+/// [`cube_face_mean`] for an owned (tiled) texture: the same texels, each read
+/// through [`super::hooks::read_texels`] (debug only, so one texel a read).
+fn cube_face_mean_owned(t: &GlTexture, lv: u32, face: u32, lw: u32, lh: u32) -> f32 {
+    let b = super::texture::owned_bind(t);
+    let (sy, sx) = (lh.div_ceil(8).max(1), lw.div_ceil(8).max(1));
+    let (mut sum, mut n) = (0.0f32, 0u32);
+
+    for y in (0..lh).step_by(sy as usize) {
+        for x in (0..lw).step_by(sx as usize) {
+            let r = super::hooks::TexelRect { level: lv as u8, layer: face, x, y, w: 1, h: 1 };
+            let mut px = [0u8; 8];
+            // SAFETY: `px` holds the one RGBA16F texel of `r`, which lies
+            // inside the level and layer.
+            unsafe { super::hooks::read_texels(&b, &r, px.as_mut_ptr(), 8) };
+            for c in 0..3 {
+                sum += half_to_float(u16::from_le_bytes([px[c * 2], px[c * 2 + 1]]));
+            }
+            n += 3;
+        }
+    }
+    if n != 0 {
+        sum / n as f32
+    } else {
+        0.0
+    }
+}
+
 /// One cube map's faces, level by level. `unit` is the sampler binding it was
 /// sampled through (0 from the swap).
 fn dump_cube_atlas(c: &mut GlContext, ti: usize, unit: u8, when: &str) {
@@ -4712,6 +4739,7 @@ fn dump_cube_atlas(c: &mut GlContext, ti: usize, unit: u8, when: &str) {
         t.levels_written,
         t.max_level
     );
+    let owned = super::texture::owned_layout_of(t).is_some();
     // SAFETY: the texture owns its live allocation and the GPU is idle
     // (drained just above); nothing else refers to the bytes here.
     let Some(texels) = (unsafe { t.mem.bytes_mut() }) else {
@@ -4729,6 +4757,10 @@ fn dump_cube_atlas(c: &mut GlContext, ti: usize, unit: u8, when: &str) {
         for f in 0..t.layers as u32 {
             if line.as_bytes().len() >= 176 - 24 {
                 break;
+            }
+            if owned {
+                let _ = write!(line, " {:.4}", cube_face_mean_owned(t, lv, f, lw, lh));
+                continue;
             }
             let off = t.level_off[lv as usize] as usize + (f * lh * pitch * 8) as usize;
             let _ = write!(line, " {:.4}", cube_face_mean(texels, off, lw, lh, pitch));
@@ -4780,6 +4812,7 @@ fn dump_bound_texture(t: &GlTexture, binding: u8, tw: u32, rows: u32) {
     if !attrib_dump_enabled() || t.mem.cpu.is_null() || !log_enabled() {
         return;
     }
+    let owned = super::texture::owned_layout_of(t).is_some();
     let bpt = gles_texfmt_bytes(t.texfmt) as usize;
     let pitch = tex_pitch(tw) as usize;
     let mut line = FmtBuf::<160>::new();
@@ -4788,17 +4821,30 @@ fn dump_bound_texture(t: &GlTexture, binding: u8, tw: u32, rows: u32) {
         let x = if px < tw { px } else { 0 };
         let y = if py < rows { py } else { 0 };
         let need = if t.texfmt == GLES_TEXFMT_RGB565 || bpt == 0 { 2 } else { 4 };
-        let off = (y as usize)
-            .checked_mul(pitch)
-            .and_then(|r| r.checked_add(x as usize))
-            .and_then(|i| i.checked_mul(bpt.max(1)));
-        let Some(off) = off.filter(|o| o.checked_add(need).is_some_and(|e| e <= t.mem.size)) else {
-            continue;
-        };
-        let mut b = [0u8; 4];
-        // SAFETY: off + need <= mem.size of a live CPU mapping; bytes need
-        // no alignment.
-        unsafe { core::ptr::copy_nonoverlapping((t.mem.cpu as *const u8).add(off), b.as_mut_ptr(), need) };
+        let mut b = [0u8; 8];
+        if owned {
+            /* tiled storage: the texel through the back end, from level 0 of
+             * the layer the stacked row falls in */
+            let lh = t.height.max(1);
+            if bpt == 0 || bpt > b.len() || y / lh >= u32::from(t.layers.max(1)) {
+                continue;
+            }
+            let r = super::hooks::TexelRect { level: 0, layer: y / lh, x, y: y % lh, w: 1, h: 1 };
+            // SAFETY: `b` holds the one texel of `r` (bpt <= 8), which lies
+            // inside level 0 of the layer.
+            unsafe { super::hooks::read_texels(&super::texture::owned_bind(t), &r, b.as_mut_ptr(), bpt as u32) };
+        } else {
+            let off = (y as usize)
+                .checked_mul(pitch)
+                .and_then(|r| r.checked_add(x as usize))
+                .and_then(|i| i.checked_mul(bpt.max(1)));
+            let Some(off) = off.filter(|o| o.checked_add(need).is_some_and(|e| e <= t.mem.size)) else {
+                continue;
+            };
+            // SAFETY: off + need <= mem.size of a live CPU mapping; bytes
+            // need no alignment.
+            unsafe { core::ptr::copy_nonoverlapping((t.mem.cpu as *const u8).add(off), b.as_mut_ptr(), need) };
+        }
         let _ = match t.texfmt {
             GLES_TEXFMT_RGBA8 => {
                 write!(line, " ({x},{y})={:02x}{:02x}{:02x}{:02x}", b[0], b[1], b[2], b[3])
@@ -4817,7 +4863,7 @@ fn dump_bound_texture(t: &GlTexture, binding: u8, tw: u32, rows: u32) {
      * is either empty (the upload never arrived) or holds its glyphs
      * somewhere other than where the text's texture coordinates look; four
      * texels cannot tell those apart, a bounding box can. */
-    if t.texfmt != GLES_TEXFMT_RGBA8 || ALPHA_SCANS.load(Ordering::Relaxed) <= 0 || tw < 1024 || rows >= 512 {
+    if owned || t.texfmt != GLES_TEXFMT_RGBA8 || ALPHA_SCANS.load(Ordering::Relaxed) <= 0 || tw < 1024 || rows >= 512 {
         return; /* not a glyph atlas's shape */
     }
     /* the last row's last texel must be inside the mapping */
