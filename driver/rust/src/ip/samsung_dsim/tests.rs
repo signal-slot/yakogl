@@ -27,7 +27,7 @@ pub(crate) const LINK: Link = Link {
     pll_ref_hz: 12_000_000,
     lane_rate_hz: 426_600_000,
     esc_max_hz: 20_000_000,
-    burst: true,
+    flags: dsi_flags::MODE_VIDEO | dsi_flags::MODE_VIDEO_BURST,
 };
 
 #[test]
@@ -88,7 +88,23 @@ fn the_board_plan() {
     assert_eq!(p.plltmr, 250_000);
     assert_eq!(p.timing, dphy_timing::compute(426_600_000).unwrap());
     assert_eq!(clkctrl(&p, 4), 0x91f8_0003, "golden CLKCTRL");
-    assert_eq!(config(4, true), 0x0600_707f, "golden CONFIG");
+    assert_eq!(config(4, LINK.flags), 0x0600_707f, "golden CONFIG");
+}
+
+/// The kind of video mode is the device's: burst, sync pulses, sync events.
+#[test]
+fn the_video_mode_is_what_the_device_asks_for() {
+    use dsi_flags::*;
+    let kind = |f| config(4, MODE_VIDEO | f) & 0x1c80_0000;
+    assert_eq!(kind(0), 0, "sync events, EoT packets, no HSE");
+    assert_eq!(kind(MODE_VIDEO_BURST), 1 << 26);
+    assert_eq!(kind(MODE_VIDEO_SYNC_PULSE), 1 << 27);
+    assert_eq!(kind(MODE_NO_EOT_PACKET), 1 << 28);
+    assert_eq!(kind(MODE_VIDEO_HSE), 1 << 23);
+    let refused = |flags| plan(&Link { flags, ..LINK }) == Err(-EINVAL);
+    assert!(refused(0), "not a video link");
+    assert!(refused(MODE_VIDEO | MODE_VIDEO_BURST | MODE_VIDEO_SYNC_PULSE));
+    assert!(!refused(MODE_VIDEO | MODE_VIDEO_SYNC_PULSE));
 }
 
 #[test]

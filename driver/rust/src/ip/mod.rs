@@ -16,6 +16,9 @@ pub mod cdns_dsi;
 /// D-PHY timing arithmetic, any SoC with a D-PHY transmitter.
 #[cfg(any(feature = "imx8mp", feature = "stm32mp2", feature = "imx8mn", test))]
 pub mod dphy_timing;
+/// What a DSI device asks of its host (`mode_flags`).
+#[cfg(any(feature = "imx8mp", feature = "imx8mn", feature = "stm32mp2", feature = "imx95", test))]
+pub mod dsi_flags;
 /// The DesignWare HDMI QP TX controller and its RK3588 GRF glue.
 #[cfg(any(feature = "rk3588", test))]
 pub mod dw_hdmi_qp;

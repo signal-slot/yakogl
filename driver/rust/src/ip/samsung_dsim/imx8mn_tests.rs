@@ -10,6 +10,7 @@
 
 use super::mode_fit::{fit, IMX8MN_DSIM_REF_HZ};
 use super::*;
+use crate::ip::adv7535;
 use crate::ip::edid::wsd034;
 use crate::model::TestEnv;
 use crate::video::FHD1080_60;
@@ -63,7 +64,7 @@ fn link(mode: VideoMode) -> (Link, super::mode_fit::Fit) {
         pll_ref_hz: IMX8MN_DSIM_REF_HZ,
         lane_rate_hz: f.lane_rate_hz,
         esc_max_hz: 0,
-        burst: false,
+        flags: adv7535::DSI_MODE_FLAGS,
     };
     (l, f)
 }
@@ -104,8 +105,10 @@ fn wsd034_800x800_registers() {
     // CLKCTRL: TxRequestHsClk, EscClkEn, ByteClkEn, LaneEscClkEn clock + 4
     // data lanes (19-23), EscPrescaler 5
     assert_eq!(d.reg(r::DSI_CLKCTRL), 0x9 << 28 | 0x1f << 19 | 1 << 24 | 5);
-    // CONFIG: video mode, non-burst, RGB888 (0b111 at 12:12+), 4 lanes
-    assert_eq!(d.reg(r::DSI_CONFIG), config(4, false));
+    // CONFIG: video, sync pulses (27), no EoT (28), HSE (23), RGB888, 4 lanes:
+    // the value the board's Linux has (issue #33916)
+    assert_eq!(d.reg(r::DSI_CONFIG), 1 << 25 | 1 << 27 | 1 << 28 | 1 << 23 | 0b111 << 12 | 3 << 5 | 0x1f);
+    assert_eq!(d.reg(r::DSI_CONFIG), 0x1a80_707f);
     assert_eq!(d.reg(r::DSI_MDRESOL), 800 << 16 | 800 | r::dsi_mdresol::MAINSTANDBY_MASK);
     assert_eq!(d.reg(r::DSI_MVPORCH), 16 << 16 | 80);
     // the board's Linux has the same three words for this mode (issue #33916)
