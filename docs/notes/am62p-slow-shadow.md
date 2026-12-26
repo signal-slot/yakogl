@@ -34,7 +34,7 @@ guard for it exists (item `shadow-clear-guard`, `gl_set_reattach_same_keeps`
 in `src/gl/framebuffer.rs`, candidate 1 below). After it, measure with
 HWPerf how the two remaining kicks split the frame before changing anything
 else. Where the CPU
-waits changed on main on 2026-12-17 (`4157ca675`, the swap waits for the
+waits changed on main on 2026-12-17 (the swap waits for the
 window's previous frame), after every AM62P glmark2 slice was recorded: the
 slices show the older single wait in the swap, and the model below for the
 current tree has not been read on a board.
@@ -260,13 +260,13 @@ draws the one before. That moves time from the frame line's `swap` column
 to its `gl` column without changing what the GPU has to do; with the CPU's
 own work this small, no change of the frame's length follows from it.
 
-The four slices under "Board records" are older than `4157ca675`. Then the
+The four slices under "Board records" are older than the swap-wait change of 2026-12-17. Then the
 swap waited for every kick but the last (`pvr_backend_finish_previous`,
 `:12369`), which for shadow is K2, the frame's own depth pass: one wait a
 frame, in the swap, and no frame-set wait met. Those slices read that way:
 as many waits as frames in `glmark2-counters: [shadow]`, the frame in the
 `swap` column of `glmark2-frame: [shadow]`, no re-post. A slice from a
-commit with `4157ca675` is what checks the table above.
+commit with that change is what checks the table above.
 
 That older rule as a table, as item `shadow-note` wrote it (it is the rule
 of the slices, and still the rule of the first swap and of a back end that
@@ -382,7 +382,7 @@ Not candidates:
 - **Mip and upload work**: there is none.
 - **The depth texture's resolve**: gone (`pvr-depth-sample.md`); the map is
   sampled from its depth buffer.
-- **Where the CPU waits**: the swap rule of `4157ca675` moves shadow's waits
+- **Where the CPU waits**: the swap rule of 2026-12-17 moves shadow's waits
   between the swap and the draws; the GPU's work is the same under both.
 - **The shadow map's size**: 1600x1200 is glmark2's (twice the canvas).
 - **Logging, the 20 ms fence, mip chain kicks**: none in this frame.
@@ -393,7 +393,7 @@ Not candidates:
   has it for shadow.
 - **Waits by call site.** `wait_fence` names its site already; a count a
   site in the `glmark2-counters:` line would check the wait table above
-  instead of only its sum, and would show at once what `4157ca675` changed.
+  instead of only its sum, and would show at once what the swap-wait change did.
 
 ## The re-attach guard
 
@@ -437,13 +437,19 @@ for the shape of the frame (kicks, waits and tiles a frame, `gl` against
 - `tools/cts/log/2026-12-11-am62p-glmark2-bd0aa741/`
 
 Their kicks and tiles a frame are the host's three kicks, the clear-only
-kick included. All four are from commits before `4157ca675`, and none was
+kick included. All four are from commits before the swap-wait change of 2026-12-17, and none was
 built with the kick-times or HWPerf instruments.
 
 ## Open
 
-- Where shadow's waits are on the board since `4157ca675`: the `gl` and
-  `swap` columns and the waits a frame of a new glmark2 slice.
+- Where shadow's waits fall by call site on the board, now that the swap
+  waits for the window's previous frame. The columns and the sum are read:
+  `tools/cts/log/2026-12-24-am62p-glmark2-2d1c4df9-arm-a/` (and the
+  `-shadow-guard` slice beside it) show about one wait for each kick of the
+  frame, most of the time in the `gl` column and little in `swap`, and no
+  re-post. What remains is the split of those waits between the frame set,
+  the swap and the draws: the `glmark2-counters:` line has only their sum,
+  so a count by call site is still to be added to it.
 - The GPU's split of the frame between the depth pass and the window pass,
   and how much of it the firmware's take-up of each queued kick is: HWPerf
   on shadow's frames (candidate 2).
