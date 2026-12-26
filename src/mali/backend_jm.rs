@@ -1258,6 +1258,7 @@ mod programs {
         a: &mut Arenas,
         vary: &mut Pool,
     ) -> Result<(), FrameError> {
+        let mut clock = Timer::start();
         let c = tables(of(d, gpu_id)?)?;
         let (mut vi, mut fi) = infos(&c);
         /* each stage's texture and sampler tables: index i holds the
@@ -1270,10 +1271,12 @@ mod programs {
             info.sampler_count = n;
             info.info.samples_texture = n != 0;
         }
+        clock.lap(Step::BackRest);
         let vs = Jm::upload_program_cached(&mut o.frame, &mut a.code, &mut a.spds, c.program.vs.stage.code, vi)?;
         let fs = Jm::upload_program_cached(&mut o.frame, &mut a.code, &mut a.spds, c.program.fs.stage.code, fi)?;
         let target = o.target;
         let blend_shader = draw_blend_shader(d, gpu_id, &target, c.program.fs.blend_types[0], a)?;
+        clock.lap(Step::BackFrame);
         let mut attributes = [frame::VertexAttribute {
             buffer: frame::VertexBuffer { gpu: 0, size: 0 },
             offset: 0,
@@ -1288,10 +1291,12 @@ mod programs {
         let indices = super::indices(d, &mut a.data)?;
         let fs_tex = super::stage_textures(d, false, views, &mut a.data)?;
         let vs_tex = super::stage_textures(d, true, views, &mut a.data)?;
+        clock.lap(Step::BackVertex);
         let vs_words = super::uniform_words(d.vs_uniform_cpu, d.vs_uniform_dwords);
         let fs_words = super::uniform_words(d.fs_uniform_cpu, d.fs_uniform_dwords);
         let mut vs_buf = [0u32; super::program::UNIFORM_WORDS_MAX];
         let vs_uniforms = with_moved(vs_words, fs_words, c.program.vs.moved, &mut vs_buf)?;
+        clock.lap(Step::BackUniforms);
         let draw: DrawCall<'_, JmProgram<'_>> = DrawCall {
             vs: &vs,
             fs: &fs,
@@ -1334,7 +1339,9 @@ mod programs {
             blend_shader,
             alpha_to_coverage: d.alpha_to_coverage,
         };
-        Jm::add_draw(&mut o.frame, &mut a.desc, vary, ctx, &target, false, &draw, bounds)
+        let drawn = Jm::add_draw(&mut o.frame, &mut a.desc, vary, ctx, &target, false, &draw, bounds);
+        clock.lap(Step::BackEmit);
+        drawn
     }
 
     /// The vertex stage's uniform words `vs` with the fragment uniforms

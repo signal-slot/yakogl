@@ -92,6 +92,7 @@ use super::program::{self, StageMeta};
 use crate::backend::{
     self, gles_attribf_bit, GlesAttrib, GlesDraw, YakoglBackend, GLES_ATTRIBF_FLOAT32, GLES_ATTRIBF_STAGED_ON_HEAP,
 };
+use crate::draw_steps::{Step, Timer};
 use crate::ds_retention::{self, Plane};
 use crate::msaa_hw::mali as msaa_hw;
 use crate::msaa_store::{MsaaStore, MSAA_SLOTS};
@@ -4456,7 +4457,15 @@ pub unsafe extern "C" fn mali_draw(draw: *const GlesDraw) -> i32 {
     };
     // SAFETY: as in `mali_init`.
     let g = unsafe { STATE.get() };
-    let recorded = if g.jm.is_some() { jm_path::record_in(g, d) } else { record_in(g, d) };
+    let recorded = if g.jm.is_some() {
+        let mut clock = Timer::start();
+        let r = jm_path::record_in(g, d);
+        /* what `programs::draw` did not count under its own steps */
+        clock.lap(Step::BackDs);
+        r
+    } else {
+        record_in(g, d)
+    };
     match recorded {
         Ok(()) => {
             LAST_REFUSAL.store(0, Ordering::Relaxed);
