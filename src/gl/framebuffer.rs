@@ -238,6 +238,14 @@ pub fn draw_buffer(c: &GlContext, i: usize) -> GLenum {
 fn stamp_target_use(c: &GlContext, loc: MemLoc) {
     if let MemLoc::Texture(i) = loc {
         let group = marks_row(c);
+        /* A render into a texture the parked frame samples: that frame is
+         * submitted first, so it reads the texels from before this draw
+         * (docs/notes/egl-open-frame-across-make-current.md, rule 2; a
+         * render into what the parked frame renders into is the back end's
+         * to see, by address). */
+        if c.objs_ref().textures.get(i).is_some_and(|t| super::hooks::kick_parked(t.last_use)) {
+            super::hooks::submit_parked();
+        }
         let kick = draw::draw_stamp(draw::StampAt::Target { group: group as u8, ti: i as u16 });
         set_target_use(group, i, kick);
     }
@@ -249,7 +257,9 @@ pub(crate) fn set_target_use(group: usize, ti: usize, kick: u32) {
     // SAFETY: single-threaded by contract; no other reference is live.
     let t = unsafe { TARGET_USE.get() };
     if let Some(e) = t.get_mut(group % MAX_SHARE_GROUPS).and_then(|row| row.get_mut(ti)) {
-        *e = kick;
+        /* the parked frame's number stays: another level of the texture
+         * rendered by a later frame does not hide the frame not yet run */
+        *e = draw::stamp_over(*e, kick);
     }
 }
 

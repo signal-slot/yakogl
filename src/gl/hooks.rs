@@ -71,12 +71,50 @@ pub struct BackendHooks {
     pub write_texels: unsafe fn(b: &GlesTextureBind, r: &TexelRect, src: *const u8, src_pitch: u32),
     /// [`read_texels`].
     pub read_texels: unsafe fn(b: &GlesTextureBind, r: &TexelRect, dst: *mut u8, dst_pitch: u32),
+    /// The open frame a context switch sets aside ([`OpenFrameHooks`]).
+    pub open_frame: OpenFrameHooks,
     /// [`renderer`].
     #[cfg(feature = "gpu-mali")]
     pub renderer: fn() -> &'static [u8],
     /// [`rig_reset`].
     #[cfg(feature = "host-test")]
     pub rig_reset: fn(),
+}
+
+/// What the GL core asks a back end that can set an open frame aside at
+/// `eglMakeCurrent` and submit it when something depends on it
+/// (docs/notes/egl-open-frame-across-make-current.md). The PowerVR's;
+/// every other back end answers [`OpenFrameHooks::NONE`], and the switch
+/// submits the frame as before. See the functions of this module, one per
+/// entry.
+pub struct OpenFrameHooks {
+    /// [`set_parking`].
+    pub set_parking: fn(on: bool) -> bool,
+    /// [`open_frame_target`].
+    pub open_frame_target: fn() -> u64,
+    /// [`park_frame`].
+    pub park_frame: fn() -> bool,
+    /// [`flush_recorded`].
+    pub flush_recorded: fn() -> Option<i32>,
+    /// [`kick_parked`].
+    pub kick_parked: fn(kick: u32) -> bool,
+    /// [`submit_parked`].
+    pub submit_parked: fn(),
+    /// [`last_kick`].
+    pub last_kick: fn() -> Option<u32>,
+}
+
+impl OpenFrameHooks {
+    /// A back end that keeps one open frame and never sets it aside.
+    pub const NONE: OpenFrameHooks = OpenFrameHooks {
+        set_parking: |_| false,
+        open_frame_target: || 0,
+        park_frame: || false,
+        flush_recorded: || None,
+        kick_parked: |_| false,
+        submit_parked: || {},
+        last_kick: || None,
+    };
 }
 
 #[cfg(not(test))]
@@ -245,6 +283,60 @@ pub unsafe fn read_texels(b: &GlesTextureBind, r: &TexelRect, dst: *mut u8, dst_
     unsafe { (hooks().read_texels)(b, r, dst, dst_pitch) }
 }
 
+/// Turn the parking of open frames on or off in the back end. True: the
+/// back end parks (the PowerVR). False: it cannot, and the GL core leaves
+/// its own switch off.
+pub fn set_parking(on: bool) -> bool {
+    (hooks().open_frame.set_parking)(on)
+}
+
+/// The address of colour attachment 0 of the frame the back end is
+/// recording, when that frame could be parked now (0: none). The GL core
+/// parks only a frame whose address is the storage of a texture of the
+/// outgoing context's share group.
+pub fn open_frame_target() -> u64 {
+    (hooks().open_frame.open_frame_target)()
+}
+
+/// Set the frame being recorded aside instead of submitting it. False,
+/// with nothing changed: the back end cannot (its limits, the note's
+/// list), and the caller submits as before.
+pub fn park_frame() -> bool {
+    (hooks().open_frame.park_frame)()
+}
+
+/// Submit the frame being recorded and leave a parked one alone: the
+/// submit of `eglSwapBuffers`. With nothing parked this is the installed
+/// table's flush.
+pub fn flush_recorded() -> i32 {
+    (hooks().open_frame.flush_recorded)().unwrap_or_else(crate::backend::flush)
+}
+
+/// Is `kick` a number the parked frame was recorded under? A stamp with
+/// such a number is kept when another frame's draw would restamp the
+/// object, and a draw that depends on what carries it has the parked frame
+/// submitted first ([`submit_parked`]).
+pub fn kick_parked(kick: u32) -> bool {
+    kick != 0 && (hooks().open_frame.kick_parked)(kick)
+}
+
+/// Submit the parked frame, before the thing the GL core found to depend
+/// on it. Nothing with nothing parked.
+pub fn submit_parked() {
+    (hooks().open_frame.submit_parked)()
+}
+
+/// The number of the kick the back end will submit next when nothing
+/// submitted is skipped: one past the last kick submitted. On a back end
+/// that never parks this is `backend::kick_id()`; with a frame parked,
+/// `kick_id()` is past the number taken out for it.
+pub fn next_kick() -> u32 {
+    match (hooks().open_frame.last_kick)() {
+        Some(last) => last.wrapping_add(1),
+        None => crate::backend::kick_id(),
+    }
+}
+
 /// `GL_RENDERER` on the Mali, NUL-terminated: the string of the model the
 /// backend found at `init` (`mali::backend::renderer`), one that names no
 /// model before that.
@@ -334,6 +426,7 @@ pub(crate) mod stand_in {
         owned_layout: super::owns_no_layout,
         write_texels: super::no_texels_written,
         read_texels: super::no_texels_read,
+        open_frame: super::OpenFrameHooks::NONE,
         #[cfg(feature = "gpu-mali")]
         renderer: || b"Arm Mali (YakoGL)\0",
         #[cfg(feature = "host-test")]
