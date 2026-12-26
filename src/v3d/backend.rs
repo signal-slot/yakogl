@@ -2890,8 +2890,9 @@ fn begin_job(g: &mut V3dState, target: Target) -> i32 {
     let Target { gpu, w, h, pitch, no_alpha, bgr, rgb565, msaa, .. } = target;
     /* a 4x target's colour samples, and its depth/stencil at 4x: Mesa's
      * multisampled layout (v3d_tex_layout_msaa), never lent to a
-     * single-sampled target (zs_buf matches and lends by kind too) */
-    let ms = if msaa && !target.fbo_ms() { ms_buf(g, gpu, w, h) } else { None };
+     * single-sampled target (zs_buf matches and lends by kind too). A 4x
+     * job with no colour buffer (address 0) has no RT 0 samples to keep. */
+    let ms = if msaa && gpu != 0 && !target.fbo_ms() { ms_buf(g, gpu, w, h) } else { None };
     /* a 4x framebuffer object: each RT's samples by its renderbuffer (the
      * sample buffer, and whether an earlier job stored samples there) */
     let mut fbo_ms: [Option<(V3dJobRt, bool)>; 4] = [None; 4];
@@ -7298,15 +7299,17 @@ unsafe fn draw_call(draw: *const GlesDraw) -> i32 {
     drop_stale_copies(g, d);
     /* target_gpu 0: no colour buffer (DRAWS_WITHOUT_COLOUR), a job at
      * address 0. Such a framebuffer always has a depth or stencil
-     * attachment (the GL core's status), and is single-sampled. With
-     * several RTs it is a list whose draw buffer 0 is GL_NONE in
-     * draw-buffer order (above): RT 0 has no address, the later RTs do. */
+     * attachment (the GL core's status). With several RTs it is a list
+     * whose draw buffer 0 is GL_NONE in draw-buffer order (above): RT 0
+     * has no address, the later RTs do. At 4x (a depth- or stencil-only 4x
+     * framebuffer object) the job is Mesa's with nr_cbufs 0 and msaa: the
+     * tile buffer configured at 4x for one RT that is never loaded or
+     * stored, RT 0 keeping no samples (begin_job asks no `ms_buf` for
+     * address 0), and the depth/stencil buffers at 4x, loaded and stored
+     * with ALL_SAMPLES; their resolves read sample 0 (`zs_msaa_sample0`). */
     let addr = if d.target_gpu == 0 {
         if !d.ds_persist && d.num_targets <= 1 {
             return refuse(g, "a draw with no colour target and no depth/stencil buffer");
-        }
-        if d.samples == 4 {
-            return refuse_unsupported(g, "4x multisampling with no colour target");
         }
         0
     } else {

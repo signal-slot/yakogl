@@ -50,7 +50,9 @@ struct v3d_job_target {
 	 * only framebuffer, Mesa's job with nr_cbufs 0): RT 0 is configured, so
 	 * the TLB has room for a fragment's colour, but it is never loaded or
 	 * stored; a tile list that then stores nothing stores buffer NONE
-	 * (v3dx_rcl.c:315-321). Not with msaa. */
+	 * (v3dx_rcl.c:315-321). With msaa too (a depth/stencil-only 4x
+	 * framebuffer): RT 0 keeps no samples (ms_address 0) and the Z/S
+	 * buffers are 4x ones, as below. */
 	uint32_t address;
 	uint32_t stride;         /* bytes per row */
 	uint32_t tile_alloc;     /* GPU address, 64-byte aligned */

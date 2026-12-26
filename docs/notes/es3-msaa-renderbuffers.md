@@ -1208,7 +1208,6 @@ authority. No `#[ignore]` is in `es3_msaa_gc_invalidate.rs`,
 | `es3_msaa_v3d_formats.rs` | `resolved_clear_colour_per_format` | V3D (src/v3d, driver/src/v3d/v3d_job.c): the host job builder draws no pixels; board-only (BOARD-UNVERIFIED, no Pi 4 run) |
 | `es3_msaa_v3d_mixed_size.rs` | `frame_is_limited_by_a_smaller_depth_stencil` | V3D defect: the 4x job frame ignores a smaller depth/stencil attachment (ds_w/h), so the frame is the colour size instead of the intersection; docs/notes/v3d-mrt-sizes.md (e) 4, src/v3d owner |
 | `es3_msaa_v3d_mixed_size.rs` | `resolve_is_limited_by_a_smaller_depth_stencil` | V3D defect: the 4x job frame ignores a smaller depth/stencil attachment (ds_w/h), so the frame is the colour size instead of the intersection; docs/notes/v3d-mrt-sizes.md (e) 4, src/v3d owner |
-| `es3_msaa_v3d_readbuf.rs` | `draw_into_attachment_1_alone_resolves` | src/v3d (plan #330): `yakogl/v3d: draw refused: 4x multisampling with no colour target` for draw buffers {NONE, COLOR_ATTACHMENT1} |
 
 ## (e) Open points and the RC8 row draft
 
