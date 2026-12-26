@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-26-am62p-gles3-71b4dafc-rows22-26: one line per case, read from dEQP consoles (5) by tools/cts/slices.py cases --mustpass tools/cts/gles3-mustpass.txt
+case	status	value	detail
+dEQP-GLES3.functional.texture.filtering.3d.formats.r11f_g11f_b10f_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.r11f_g11f_b10f_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.r11f_g11f_b10f_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.r11f_g11f_b10f_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.r11f_g11f_b10f_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.r11f_g11f_b10f_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb10_a2_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb10_a2_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb10_a2_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb10_a2_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb10_a2_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb10_a2_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb565_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb565_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb565_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb565_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb565_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb565_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb5_a1_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb5_a1_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb5_a1_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb5_a1_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb5_a1_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb5_a1_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb9_e5_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb9_e5_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb9_e5_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb9_e5_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb9_e5_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba16f_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba16f_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba16f_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba16f_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba16f_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba4_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba4_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba4_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba4_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba4_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_snorm_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_snorm_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_snorm_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_snorm_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_snorm_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb8_alpha8_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb8_alpha8_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb8_alpha8_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb8_alpha8_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb8_alpha8_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_linear	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_linear_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_nearest	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_nearest_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_nearest_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_linear	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_linear_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
