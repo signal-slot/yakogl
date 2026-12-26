@@ -112,8 +112,9 @@
 #   DEQP_REATTACH_SAME_KEEPS  optional, 1: -DCONFIG_DEQP_REATTACH_SAME_KEEPS=y for every
 #                 image: the sample calls gl_set_reattach_same_keeps(1) before the first
 #                 test and prints "deqp: gl_set_reattach_same_keeps(1) ..." (the gl re-attach
-#                 guard, src/gl/framebuffer.rs; a measurement arm). Unset or 0: the Kconfig
-#                 default n, the commands as before.
+#                 guard, src/gl/framebuffer.rs). 0: -DCONFIG_DEQP_REATTACH_SAME_KEEPS=n, the
+#                 guard off (an arm for comparison). Unset: the Kconfig default (y on
+#                 the PowerVR driver).
 #   DEQP_PVR_INSTANCE_DIVISOR  optional, 0 or 1: -DCONFIG_YAKOGL_PVR_INSTANCE_DIVISOR=y/n
 #                 for every image (unset: the Kconfig default n): the PowerVR
 #                 hardware instance divisors (P3, docs/notes/instanceid-per-draw.md,
@@ -296,7 +297,8 @@ case "${DEQP_PVR_NATIVE_ARRAY:-}" in
     *) die "DEQP_PVR_NATIVE_ARRAY must be 0 or 1, not '$DEQP_PVR_NATIVE_ARRAY'" ;;
 esac
 case "${DEQP_REATTACH_SAME_KEEPS:-}" in
-    '' | 0) ;;
+    '') ;;
+    0) MODARGS="$MODARGS -DCONFIG_DEQP_REATTACH_SAME_KEEPS=n" ;;
     1) MODARGS="$MODARGS -DCONFIG_DEQP_REATTACH_SAME_KEEPS=y" ;;
     *) die "DEQP_REATTACH_SAME_KEEPS must be 0 or 1, not '$DEQP_REATTACH_SAME_KEEPS'" ;;
 esac

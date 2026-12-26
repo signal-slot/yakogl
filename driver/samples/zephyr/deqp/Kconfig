@@ -211,15 +211,20 @@ config PVR_DEQP_MRT4
 
 config DEQP_REATTACH_SAME_KEEPS
 	bool "gl: re-attaching the same texture to a framebuffer adds no clear kick (measurement)"
+	default y if YAKOGL_DRV_GPU_PVR
 	default n
 	help
 	  Calls gl_set_reattach_same_keeps(1) (src/gl/framebuffer.rs) once
 	  before the first test and prints one console line,
 	  "deqp: gl_set_reattach_same_keeps(1) ...", so a record tells the
 	  arms apart. The glmark2 sample's twin is
-	  CONFIG_GLMARK2_REATTACH_SAME_KEEPS. A measurement arm for a board
-	  session: off for every sweep image, so the guard keeps its
-	  library default.
+	  CONFIG_GLMARK2_REATTACH_SAME_KEEPS. On by default when the PowerVR
+	  GPU driver is selected: the AM62P board confirmed the guard
+	  (glmark2 shadow: tools/cts/log/2026-12-24-am62p-glmark2-2d1c4df9-
+	  arm-a and -shadow-guard; dEQP-GLES2 fbo and color_clear equal off
+	  and on: tools/cts/log/2026-12-26-am62p-gles2-3fa36229-guard-off
+	  and -guard-on). Off for every other GPU, whose guard keeps the
+	  library default: none has been checked.
 
 config GC_DEQP_MRT4
 	bool "GC7000UL: ask for four draw targets before the first context (test knob)"
