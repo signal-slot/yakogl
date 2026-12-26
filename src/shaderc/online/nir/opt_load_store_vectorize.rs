@@ -1616,4 +1616,69 @@ impl main {
     block b6:
 }
 ";
+
+    /// nsadi (`nested_struct_array_dynamic_index_*`,
+    /// deqp_snir_sdyn_nsadi_*): the nested uniform indices make addresses
+    /// of several scaled terms. `a * 48 + (b << 3)` and
+    /// `(b << 3) + a * 48 + 4` are two different `iadd`s; as Mesa's
+    /// `parse_entry_key_from_offset` and `add_to_entry_key` do, each is
+    /// split into the terms `a * 48` and `b * 8`, kept in one order, so the
+    /// two loads have one key at offsets 0 and 4 and join into one `vec2`
+    /// load. Its alignment is the least stride's, `align_mul` 8. Without
+    /// the split each key would be its own `iadd` and nothing would join.
+    #[test]
+    fn nsadi_addresses_of_the_same_terms_in_two_orders_join() {
+        check(Stage::Fragment, NSADI_BEFORE, Some(NSADI_AFTER), &mut opt_load_store_vectorize);
+    }
+
+    const NSADI_BEFORE: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32     %1 = load_const (0x00000008)
+    32     %2 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=4, align_offset=0, range_base=0, range=256)
+    32     %3 = @load_ubo (%0 (0x0), %1 (0x8)) (access=none, align_mul=4, align_offset=0, range_base=0, range=256)
+    32     %4 = load_const (0x00000030 = 48)
+    32     %5 = imul %2, %4 (0x30)
+    32     %6 = load_const (0x00000003)
+    32     %7 = ishl %3, %6 (0x3)
+    32     %8 = iadd %5, %7
+    32     %9 = @load_ubo (%0 (0x0), %8) (access=none, align_mul=4, align_offset=0, range_base=0, range=256)
+    32    %10 = iadd %7, %5
+    32    %11 = load_const (0x00000004)
+    32    %12 = iadd %10, %11 (0x4)
+    32    %13 = @load_ubo (%0 (0x0), %12) (access=none, align_mul=4, align_offset=0, range_base=0, range=256)
+    32    %14 = fadd %9, %13
+                // succs: b1
+    block b1:
+}
+";
+
+    const NSADI_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = undefined
+    32     %1 = undefined
+    32     %2 = load_const (0x00000000)
+    32     %3 = load_const (0x00000008)
+    32     %4 = @load_ubo (%2 (0x0), %2 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=256)
+    32     %5 = @load_ubo (%2 (0x0), %3 (0x8)) (access=none, align_mul=1073741824, align_offset=8, range_base=0, range=256)
+    32     %6 = load_const (0x00000030 = 48)
+    32     %7 = imul %4, %6 (0x30)
+    32     %8 = load_const (0x00000003)
+    32     %9 = ishl %5, %8 (0x3)
+    32    %10 = iadd %7, %9
+    32x2  %11 = @load_ubo (%2 (0x0), %10) (access=none, align_mul=8, align_offset=0, range_base=0, range=256)
+    32    %12 = mov %11.x
+    32    %13 = mov %12
+    32    %14 = mov %11.y
+    32    %15 = mov %14
+    32    %16 = mov %13
+    32    %17 = mov %15
+    32    %18 = iadd %9, %7
+    32    %19 = load_const (0x00000004)
+    32    %20 = iadd %18, %19 (0x4)
+    32    %21 = fadd %16, %17
+                // succs: b1
+    block b1:
+}
+";
 }
