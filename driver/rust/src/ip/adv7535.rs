@@ -162,6 +162,10 @@ pub const MAX_LANE_FREQ_KHZ: u32 = 891_000;
 pub const MAX_MODE_CLOCK_KHZ: u32 = 148_500;
 /// MIPI_DSI_FMT_RGB888 (adv7533_attach_dsi, dsi:151).
 pub const DSI_BPP: u32 = 24;
+/// What the part asks of its DSI host (adv7533_attach_dsi, dsi:152-153): sync
+/// pulses. On the i.MX 8M Nano EVK a host that sent sync events got no
+/// picture, and one bit (the DSIM's `SyncInform`) gave it (2026-12-27).
+pub const DSI_MODE_FLAGS: u32 = crate::ip::dsi_flags::ADV7535;
 
 /// adv7533_mode_fixup (dsi:130-133): the DSI lanes the part is run with for a
 /// mode, whatever adi,dsi-lanes says (both ADV7533 and ADV7535): 4 above

@@ -208,22 +208,8 @@ pub mod regs {
 
 use regs as r;
 
-/// `mode_flags` bits of a DSI device (Linux include/drm/drm_mipi_dsi.h:116-140).
-pub mod flags {
-    pub const MODE_VIDEO: u32 = 1 << 0;
-    pub const MODE_VIDEO_BURST: u32 = 1 << 1;
-    pub const MODE_VIDEO_SYNC_PULSE: u32 = 1 << 2;
-    pub const MODE_VIDEO_HSE: u32 = 1 << 4;
-    /// No horizontal sync active (drm_mipi_dsi.h); this host never reads it
-    /// (dw-mipi-dsi.c), kept so a device's flags can be stated whole.
-    pub const MODE_VIDEO_NO_HSA: u32 = 1 << 7;
-    pub const MODE_NO_EOT_PACKET: u32 = 1 << 9;
-    pub const CLOCK_NON_CONTINUOUS: u32 = 1 << 10;
-    /// What the ADV7533/7535 asks of its host (adv7533.c:152-153): video,
-    /// non-burst with sync pulses, no EoT packet, HSE packets (the last has
-    /// no effect on this host: dw-mipi-dsi.c never reads it).
-    pub const ADV7535: u32 = MODE_VIDEO | MODE_VIDEO_SYNC_PULSE | MODE_NO_EOT_PACKET | MODE_VIDEO_HSE;
-}
+/// `mode_flags` bits of a DSI device.
+pub use super::dsi_flags as flags;
 
 /// `enum mipi_dsi_pixel_format`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

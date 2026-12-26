@@ -34,7 +34,8 @@
 //!    [`disp_clk::enable_display_roots`], which writes only what changed).
 //! 6. The eLCDIF: reset, timing, framebuffer (XRGB8888, stride = width x 4).
 //! 7. The DSIM: [`samsung_dsim::attach_for`] with [`IMX8MN`], the lane rate
-//!    `mode_fit` found, the 12 MHz reference, non-burst; data lanes held.
+//!    `mode_fit` found, the 12 MHz reference, the video mode the bridge asks for
+//!    ([`adv7535::DSI_MODE_FLAGS`]: sync pulses); data lanes held.
 //! 8. The eLCDIF's `enable()`, then [`samsung_dsim::video_start`].
 //! 9. The ADV7535 ([`Bridge::start`]): the timing generator, lanes, HDMI.
 //!
@@ -437,7 +438,7 @@ pub fn start<M: Mmio, E: Env, B: Env>(
         pll_ref_hz: IMX8MN_DSIM_REF_HZ,
         lane_rate_hz: c.fit.lane_rate_hz,
         esc_max_hz: 0,
-        burst: false,
+        flags: adv7535::DSI_MODE_FLAGS,
     };
     samsung_dsim::attach_for(&IMX8MN, m, b.dsim, os, &link)
         .map_err(|f| Failed { stage: stage::DSIM, errno: f.errno })?;
@@ -1013,6 +1014,8 @@ mod tests {
         // the DSIM and the ADV7535 agree on 3 lanes
         let cfg = hw.peek(B.dsim + dr::DSI_CONFIG as usize);
         assert_eq!(crate::mmio::get(dr::dsi_config::NUMOFDATLANE_MASK, cfg), 2);
+        // and the DSIM sends the sync pulses the ADV7535 asks for
+        assert_ne!(cfg & dr::dsi_config::SYNCINFORM_MASK, 0);
         assert_eq!(adv.get(BUS_DSI_CEC, 0x1c), 3 << 4);
         let pms = samsung_dsim::programmed_pms(&hw, B.dsim, IMX8MN_DSIM_REF_HZ).unwrap();
         assert_eq!(pms.fout_hz, 475_200_000);

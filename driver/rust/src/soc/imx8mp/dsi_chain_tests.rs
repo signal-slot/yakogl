@@ -13,6 +13,7 @@ use super::media::tests::{bases, bring_up, bring_up_at, cold, golden};
 use super::media::Track;
 use crate::env::{Env, Level};
 use crate::errno::{EIO, ETIMEDOUT};
+use crate::ip::dsi_flags;
 use crate::ip::lcdifv3::{self as lcdif, Layer, Output, Panic};
 use crate::ip::samsung_dsim::{self as dsim, step, Link};
 use crate::ip::sn65dsi8x::{self, Board, Bridge};
@@ -138,7 +139,7 @@ fn run_at(faults: Faults, want: u32, video_pll1_hz: u32) -> Result<Run, (Model, 
         // (426.6 Mbit/s x 4 < 71.43 MHz x 24) and derives its own
         lane_rate_hz: if video_pll1_hz != 0 { 426_600_000 } else { 0 },
         esc_max_hz: 20_000_000,
-        burst: true,
+        flags: dsi_flags::MODE_VIDEO | dsi_flags::MODE_VIDEO_BURST,
     };
     let plan = match dsim::attach(&m, ds, &e, &link) {
         Ok(p) => p,
@@ -330,7 +331,7 @@ fn without_the_phy_reference_root_the_pll_never_settles() {
         pll_ref_hz: 12_000_000,
         lane_rate_hz: 426_600_000,
         esc_max_hz: 0,
-        burst: true,
+        flags: dsi_flags::MODE_VIDEO | dsi_flags::MODE_VIDEO_BURST,
     };
     assert_eq!(
         dsim::attach(&m, m.base(DSIM), &e, &link).map(|_| ()),
@@ -347,8 +348,14 @@ fn a_bad_link_writes_nothing() {
     let mut t = Track::default();
     bring_up(&m, &bases(&m), &e, &mut t, 1_039_500_000).unwrap();
     m.clear_log();
-    let link =
-        Link { mode: RIVERDI, lanes: 1, pll_ref_hz: 12_000_000, lane_rate_hz: 426_600_000, esc_max_hz: 0, burst: true };
+    let link = Link {
+        mode: RIVERDI,
+        lanes: 1,
+        pll_ref_hz: 12_000_000,
+        lane_rate_hz: 426_600_000,
+        esc_max_hz: 0,
+        flags: dsi_flags::MODE_VIDEO | dsi_flags::MODE_VIDEO_BURST,
+    };
     assert_eq!(dsim::attach(&m, m.base(DSIM), &e, &link).map(|_| ()).unwrap_err().step, step::PLAN);
     assert!(m.writes().is_empty());
 }
@@ -451,7 +458,7 @@ mod verdin_dt {
             pll_ref_hz: 12_000_000,
             lane_rate_hz: d.lane_hz,
             esc_max_hz: 20_000_000,
-            burst: true,
+            flags: dsi_flags::MODE_VIDEO | dsi_flags::MODE_VIDEO_BURST,
         }
     }
 

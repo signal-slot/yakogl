@@ -46,6 +46,13 @@
 //!   `MainPixFormat` 111 = 24-bit RGB, `NumOfDatLane` lanes - 1, `LaneEn[0]`
 //!   clock lane, `[4:1]` data lanes; `Mflush_VS` 0 = the main FIFO is flushed
 //!   by VSYNC ("0 = Enable (default)"), `EoT_r03` 0 = EoT packets sent.
+//!   Which of these a link needs is the device's ([`Link::flags`]), set bit
+//!   for bit as both Linux drivers of this block do: NXP's
+//!   `sec_mipi_dsim_config_dpi` (nxp-imx/linux-imx tag lf-6.18.20-2.0.0,
+//!   drivers/gpu/drm/bridge/sec-dsim.c:947-963) and samsung-dsim.c (v6.12
+//!   :892-920). `HseDisableMode` bit 23 is set to send the HSE packets: its
+//!   name says the opposite of its description, "0 = Disables transfer, 1 =
+//!   Enables transfer" (quoted in samsung-dsim.c:74-89).
 //! - `MDRESOL` (13.6.9.1.10): resolutions 1-2047; "In Video mode, if
 //!   \[MainStandby\] is 0, data is not transferred". `MVPORCH` (13.6.9.1.11):
 //!   `CmdAllow` lines where command packets may go after the stable VFP,
@@ -94,6 +101,7 @@
 use crate::env::Env;
 use crate::errno::{EINVAL, EIO, ETIMEDOUT};
 use crate::ip::dphy_timing::{self, Timing};
+use crate::ip::dsi_flags;
 use crate::mmio::{field, Mmio};
 use crate::soc::imx8mp::regs::mipi_dsi as r;
 use crate::video::VideoMode;
@@ -253,8 +261,9 @@ pub struct Link {
     pub lane_rate_hz: u32,
     /// The escape clock not to exceed (capped at 20 MHz).
     pub esc_max_hz: u32,
-    /// Burst mode (else non-burst with sync events).
-    pub burst: bool,
+    /// What the device on the link asks for ([`dsi_flags`]): video, and burst,
+    /// sync pulses or (neither) sync events; no EoT packet; HSE packets.
+    pub flags: u32,
 }
 
 /// What [`plan`] computed, and what [`attach`] programmed.
@@ -356,6 +365,12 @@ pub fn plan(l: &Link) -> Result<Plan, i32> {
 pub fn plan_for(v: &Variant, l: &Link) -> Result<Plan, i32> {
     let m = &l.mode;
     m.check()?;
+    // a video link, and burst or sync pulses, not both (`SyncInform`: "pulse
+    // mode is non-burst only"; sec-dsim.c:458-463 refuses the pair too)
+    let both = dsi_flags::MODE_VIDEO_BURST | dsi_flags::MODE_VIDEO_SYNC_PULSE;
+    if l.flags & dsi_flags::MODE_VIDEO == 0 || l.flags & both == both {
+        return Err(-EINVAL);
+    }
     if !(1..=4).contains(&l.lanes) || m.hactive > 2047 || m.vactive > 2047 {
         return Err(-EINVAL);
     }
@@ -454,10 +469,15 @@ pub fn clkctrl(p: &Plan, lanes: u32) -> u32 {
         | field(r::dsi_clkctrl::ESCPRESCALER_MASK, p.esc_div)
 }
 
-/// `CONFIG` for a 24-bit RGB video link.
-pub fn config(lanes: u32, burst: bool) -> u32 {
-    r::dsi_config::VIDEOMODE_MASK
-        | if burst { r::dsi_config::BURSTMODE_MASK } else { 0 }
+/// `CONFIG` for a 24-bit RGB link to a device that asks for `flags`
+/// ([`dsi_flags`]).
+pub fn config(lanes: u32, flags: u32) -> u32 {
+    let set = |flag, mask| if flags & flag != 0 { mask } else { 0 };
+    set(dsi_flags::MODE_VIDEO, r::dsi_config::VIDEOMODE_MASK)
+        | set(dsi_flags::MODE_VIDEO_BURST, r::dsi_config::BURSTMODE_MASK)
+        | set(dsi_flags::MODE_VIDEO_SYNC_PULSE, r::dsi_config::SYNCINFORM_MASK)
+        | set(dsi_flags::MODE_NO_EOT_PACKET, r::dsi_config::EOT_R03_MASK)
+        | set(dsi_flags::MODE_VIDEO_HSE, r::dsi_config::HSEDISABLEMODE_MASK)
         | field(r::dsi_config::MAINPIXFORMAT_MASK, 0b111)
         | field(r::dsi_config::NUMOFDATLANE_MASK, lanes - 1)
         | field(r::dsi_config::LANEEN_MASK, (lane_bits(lanes) << 1) | 1)
@@ -535,7 +555,7 @@ pub fn attach_for(v: &Variant, m: &impl Mmio, base: usize, env: &impl Env, l: &L
 
     // the lanes on; every data lane and the clock lane in stop state (or the
     // clock lane already in HS: TxRequestHsClk is set)
-    wr(m, base, r::DSI_CONFIG, config(l.lanes, l.burst));
+    wr(m, base, r::DSI_CONFIG, config(l.lanes, l.flags));
     let dat = field(r::dsi_status::STOPSTATEDAT_MASK, lane_bits(l.lanes));
     if !poll(m, base, env, LANE_WAIT_US, |rd| {
         let s = rd(r::DSI_STATUS);
