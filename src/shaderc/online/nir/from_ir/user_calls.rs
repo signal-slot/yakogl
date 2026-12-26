@@ -47,6 +47,10 @@
 //!   call's value is a read of `<name>_retval`. A built-in's call returned
 //!   bare (`return all(...)`) is first stored in the built-in's own
 //!   `<b>_retval`, which `return_tmp` is stored from ([`bare_retval`]);
+//!   before the function's end the same, ahead of the result slot's store
+//!   ([`bare_in_slot`]). A call returned as it is (`return g(x);`), for
+//!   which the front end has one value, reads `<g>_retval` in the return
+//!   ([`returns_call`]);
 //!   a one-lane parameter of a constant argument read as an operation's
 //!   operand is a scalar operand ([`Emit::scalar_reads`]).
 //!
@@ -466,7 +470,8 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             roles.as_mut_slice()[l.0 as usize] = Role::Return;
             moved[v.val.0 as usize] = true;
         }
-        let read = c.ret.is_some_and(|v| read_after(m, c, v.val));
+        let read = c.ret.is_some_and(|v| read_after(m, c, v.val)) || calls.iter().any(|f| returns_call(f, c));
+        let forwards = forwards(calls, k);
         let (ret, retval, lowerp) = match c.ret {
             Some(_) => {
                 let r = match c.slot {
@@ -504,7 +509,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         };
         /* `return t` of a 16-bit local: through a 32-bit `lowerp`, which
          * no graft takes (a bare return value is no graft's place) */
-        let ret_low = match c.ret.filter(|_| c.slot.is_none()).and_then(|v| Some((v, m.def(v.val)?))) {
+        let ret_low = match c.ret.filter(|_| c.slot.is_none() && !forwards).and_then(|v| Some((v, m.def(v.val)?))) {
             Some((v, &Op::LoadLocal { local, index: None, comps }))
                 if half(local)
                     && comps == c.ret_ty.comps
@@ -522,7 +527,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             }
             _ => u32::MAX,
         };
-        let bare = match c.ret.filter(|_| c.slot.is_none()) {
+        let bare = match c.ret.filter(|_| c.slot.is_none() && !forwards) {
             Some(v) if bare_retval(m, v) => {
                 let l = locals.len() as u32;
                 push_local(arena, &mut locals, &mut roles, "retval", c.ret_ty, Role::None)?;
@@ -628,7 +633,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
      * (find_lowerable_rvalues_visitor::visit_leave(ir_assignment),
      * lower_variables_visitor::visit(ir_variable)) */
     let first = locals.len() as u32;
-    for c in calls {
+    for (k, c) in calls.iter().enumerate() {
         let mut add = |v: Src| -> Result<(), PassError> {
             if needs_ctor(m, v, c.ret_ty.comps) {
                 if half_ctor(m, v, c.ret_ty) {
@@ -640,7 +645,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             Ok(())
         };
         match (c.slot, c.ret) {
-            (None, Some(v)) => add(v)?,
+            (None, Some(v)) if !forwards(calls, k) => add(v)?,
             (Some(l), _) => {
                 for i in c.body..c.tail {
                     if let Op::StoreLocal { local, src, index: None, .. } = m.instrs[i as usize] {
@@ -671,6 +676,22 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         }
     }
     let lowps = (first, locals.len() as u32);
+    /* the `<b>_retval` of each built-in's call returned bare into the
+     * result slot ([`bare_in_slot`]) */
+    let first = locals.len() as u32;
+    for c in calls {
+        let Some(l) = c.slot else { continue };
+        let n = (c.body..c.tail)
+            .filter(|&i| {
+                matches!(m.instrs[i as usize], Op::StoreLocal { local, src, index: None, .. }
+                if local == l && bare_in_slot(m, src))
+            })
+            .count();
+        for _ in 0..n {
+            push_local(arena, &mut locals, &mut roles, "retval", c.ret_ty, Role::None)?;
+        }
+    }
+    let bares = (first, locals.len() as u32);
     let roles: &'a [Role] = roles.into_slice();
     let locals: &'a [VarDecl<'a>] = locals.into_slice();
     let mut local_prec = AVec::new();
@@ -733,6 +754,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         flags: AVec::new(),
         ctors,
         lowps,
+        bares,
         shared: None,
     };
     let body = e.list(m.body, 0)?;
@@ -975,16 +997,47 @@ fn check_values<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Result<&'a [u32], Pass
                     && i.end <= o.body
                     && o.params.iter().any(|q| matches!(*q, CallParam::Value { src: s, .. } if s.val == r.val))
             };
-            let shared = calls
-                .iter()
-                .enumerate()
-                .any(|(o, x)| o != k && x.ret.is_some_and(|y| y.val == r.val) && !nested(x, c) && !nested(c, x));
+            let shared = calls.iter().enumerate().any(|(o, x)| {
+                o != k
+                    && x.ret.is_some_and(|y| y.val == r.val)
+                    && !nested(x, c)
+                    && !nested(c, x)
+                    && !returns_call(x, c)
+                    && !returns_call(c, x)
+            });
             if shared {
                 return Err(shape("two calls whose values the IR has as one"));
             }
         }
     }
     Ok(owner)
+}
+
+/// The function of the call `f` returns the value of the call `g` in its
+/// body whole (`return g(x);`): the front end has one value for both. GLSL
+/// reads `<g>_retval` in the return ([`Emit::call_value`]: `f`'s is not made
+/// yet), and the caller of `f` reads `<f>_retval`, made last. A 16-bit
+/// result, whose `<g>_retval` would be returned through a `lowerp`, is not
+/// built.
+fn returns_call(f: &UserCall<'_>, g: &UserCall<'_>) -> bool {
+    let (Some(a), Some(b)) = (f.ret, g.ret) else { return false };
+    let lanes = usize::from(f.ret_ty.comps.clamp(1, 4));
+    /* not itself: a body of no parameter starts where its call does */
+    !core::ptr::eq(f, g)
+        && f.body <= g.start
+        && g.end <= f.tail
+        && f.slot.is_none()
+        && a.val == b.val
+        && (g.body..g.tail).contains(&b.val.0)
+        && f.ret_ty == g.ret_ty
+        && a.swizzle[..lanes] == b.swizzle[..lanes]
+        && [f, g].iter().all(|c| c.ret_prec == Prec::High || c.ret_ty.scalar != ScalarType::F32)
+}
+
+/// The call `k` returns another call's value whole ([`returns_call`]): the
+/// forms its returned value is recorded in are the other function's return's.
+fn forwards(calls: &[UserCall<'_>], k: usize) -> bool {
+    calls.get(k).is_some_and(|c| calls.iter().any(|g| returns_call(c, g)))
 }
 
 /// `v` is a constant of the IR (a float, an int or a bool one).
@@ -1204,6 +1257,9 @@ struct Emit<'m, 'a> {
     ctors: (u32, u32),
     /// The `lowerp`s of the result slot's stores, the same.
     lowps: (u32, u32),
+    /// The `<b>_retval`s of the built-ins returned bare into the slot, the
+    /// same.
+    bares: (u32, u32),
     /// The parameter's read a run-time index's compares share
     /// ([`index_compare`]): (call, parameter, old value, new read), while
     /// the values of one dereference's selects are made, until the next
@@ -1722,7 +1778,8 @@ impl<'a> Emit<'_, 'a> {
                         Some(s) => s,
                         None => self.operands(&[v], out)?[0],
                     };
-                    let s = self.ctor_of_return(v, s, c.ret_ty, out)?;
+                    let s =
+                        if forwards(self.calls, k as usize) { s } else { self.ctor_of_return(v, s, c.ret_ty, out)? };
                     /* a built-in's value through its `<name>_retval` */
                     let s = if p.bare != u32::MAX {
                         self.store(p.bare, c.ret_ty, s, v.val, out)?;
@@ -2056,6 +2113,19 @@ impl<'a> Emit<'_, 'a> {
                 let x = self.operands(&[src], out)?[0];
                 let x = self.ctor_of_return(src, x, ty, out)?;
                 let _ = k;
+                /* a built-in's value through its `<b>_retval`, as at a
+                 * body's end ([`Event::Tail`]) */
+                let x = if bare_in_slot(self.m, src) {
+                    if self.bares.0 >= self.bares.1 {
+                        return Err(shape("a built-in returned bare of no local"));
+                    }
+                    let l = self.bares.0;
+                    self.bares.0 += 1;
+                    self.store(l, ty, x, src.val, out)?;
+                    Src::id(ValueId(self.load(l, ty, src.val, out)?))
+                } else {
+                    x
+                };
                 /* a 16-bit local returned through a `lowerp` */
                 let x = if half_read(self.m, src, ty.comps) || half_ctor(self.m, src, ty) {
                     if self.lowps.0 >= self.lowps.1 {
@@ -2393,10 +2463,18 @@ fn bare_half(m: &Module<'_>, v: Src) -> bool {
     bare_retval(m, v) && m.prec_of(v.val) == Prec::Medium && !super::int_bool::int_or_bool(m, v.val)
 }
 
-/// A built-in's call that a function returns bare into the front end's
-/// result slot (a function that returns before its end): the store of
-/// the slot reads the built-in's value, whose `<name>_retval`
-/// ([`bare_retval`]) is not made there. Refused by name.
+/// `return b(...)` of a function that returns before its end, whose store
+/// to the front end's result slot reads the value `v`: the same
+/// `<b>_retval`, made before the store ([`Emit::instr`]). Not of a 16-bit one
+/// ([`bare_half`]), which would also need its `lowerp`.
+fn bare_in_slot(m: &Module<'_>, v: Src) -> bool {
+    bare_retval(m, v) && !bare_half(m, v)
+}
+
+/// A mediump or lowp built-in's call that a function returns bare into the
+/// front end's result slot (a function that returns before its end): the
+/// store of the slot reads the built-in's value, whose 16-bit
+/// `<name>_retval` ([`bare_in_slot`]) is not made there. Refused by name.
 pub(super) fn returned_builtins(m: &Module<'_>, roles: &[Role]) -> Result<(), PassError> {
     for op in m.instrs {
         let Op::StoreLocal { local, src, .. } = *op else { continue };

@@ -61,6 +61,14 @@
 //! programs of both (`conversions.matrix_to_matrix`). Refused: a computed
 //! argument, a swizzle, a constant among the arguments and one value read
 //! for two arguments.
+//!
+//! A constructor that is itself the matrix of a product (`mat3(u[0].xyz,
+//! u[1].xyz, u[2].xyz) * v`) is stored to no matrix: the IR has the
+//! product's terms alone, each of a column's value. [`product_of_ctor`]
+//! takes one column per argument, a uniform's 32-bit read or its first
+//! lanes; the `mat_ctor` is built where GLSL meets the constructor, ahead
+//! of the statements of the vector ([`product_ctors`]), and the product
+//! reads its columns (matrix.rs [`Tx::mat_vec`]).
 
 use super::locals::{matrix_local, store_src, MatLocal};
 use super::vars::HIGHP;
@@ -512,6 +520,116 @@ fn read_here_of(m: &Module<'_>, first: usize, n: u8, temps: &[u32], v: ValueId) 
             .any(|op| matches!(*op, Op::StoreLocal { local, src, .. } if temps.contains(&local.0) && src.val == v))
 }
 
+/// A constructor that is itself the matrix of a product (`mat3(a, b, c) *
+/// v`): the product's root, the instruction ahead of which GLSL builds the
+/// `mat_ctor` ([`product_ctors`]) and the temporary once built.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ProductCtor {
+    pub(super) root: u32,
+    place: u32,
+    pub(super) var: VarId,
+}
+
+/// The columns of the matrix of the product `root` of `n` terms, in order,
+/// where that matrix is a constructor `matN(a, b, ..)` written in the
+/// product: each column one argument, the first lanes in order (`u[0].xyz`
+/// or the whole) of a uniform vector's 32-bit read, read for the column
+/// alone. `None` for any other matrix. The matrix is square (GLSL ES 1.00 has
+/// no other), its rows `n`; the module's width of the product is not it: it is
+/// the read's (4 of `u[0].xyz`).
+pub(super) fn product_of_ctor(m: &Module<'_>, root: ValueId, n: u8) -> Option<[Src; 4]> {
+    if m.prec_of(root) != Prec::High {
+        return None;
+    }
+    let rows = usize::from(n);
+    if !(2..=4).contains(&rows) {
+        return None;
+    }
+    let mut cols = [Src::id(ValueId(0)); 4];
+    let mut at = root;
+    for k in 0..usize::from(n) {
+        let Some(&Op::Alu(_, [c, _, acc])) = m.def(at) else { return None };
+        let j = match usize::from(n) - 1 - k {
+            0 => 1,
+            1 => 0,
+            j => j,
+        };
+        let Some(&Op::LoadUniform { dword_off, comps }) = m.def(c.val) else { return None };
+        let (u, _) = super::vars::uniform_at(m, dword_off)?;
+        let d = m.uniforms[u];
+        let (_, _, ucols) = super::vars::float_type(d.gl_type)?;
+        /* `rows` lanes in order, the last one again past them */
+        let lanes = usize::from(comps).min(4);
+        let in_order = (0..rows).all(|l| usize::from(c.swizzle[l]) == l)
+            && (rows == lanes || (rows..4).all(|l| usize::from(c.swizzle[l]) < rows));
+        if ucols != 1
+            || super::struct_uniforms::struct_root(d.name).is_some()
+            || lanes < rows
+            || !in_order
+            || m.prec_of(c.val) != Prec::High
+        {
+            return None;
+        }
+        cols[j] = c;
+        at = acc.val;
+    }
+    Some(cols)
+}
+
+/// The products whose matrix is a constructor written in them
+/// ([`product_of_ctor`]). ast_to_hir makes the `mat_ctor`'s assignments
+/// where it meets the constructor, the product's first operand, so ahead of
+/// the statements of the second one (ast_expression::do_hir takes the
+/// operands in order): the front end computes the vector first (lower.rs
+/// `mat_times_vec`), whose first instruction is then the place.
+pub(super) fn product_ctors<'a>(
+    m: &Module<'_>,
+    chain: &[Chain],
+    arena: &Arena<'a>,
+) -> Result<AVec<'a, ProductCtor>, PassError> {
+    let mut out = AVec::new();
+    for (i, c) in chain.iter().enumerate() {
+        let Chain::Root(n) = *c else { continue };
+        let root = ValueId(i as u32);
+        if product_of_ctor(m, root, n).is_none() {
+            continue;
+        }
+        let Some(&Op::Alu(_, [_, v, _])) = m.def(root) else { continue };
+        let place = first_of(m, v.val, 0).ok_or(shape("a matrix constructor's product of a long vector"))?;
+        out.push(arena, ProductCtor { root: root.0, place, var: VarId::NONE })
+            .map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+    }
+    Ok(out)
+}
+
+/// The first instruction that makes the value `v`: of its operands, and of
+/// a vector constructor's lanes, the stores to its temporary of no name.
+/// `None` past 32 levels.
+fn first_of(m: &Module<'_>, v: ValueId, depth: u8) -> Option<u32> {
+    if depth == 32 {
+        return None;
+    }
+    let mut first = v.0;
+    match m.def(v) {
+        Some(&Op::Alu(a, s)) => {
+            for x in &s[..a.arity()] {
+                first = first.min(first_of(m, x.val, depth + 1)?);
+            }
+        }
+        Some(&Op::LoadLocal { local, .. }) if m.locals.get(local.0 as usize)?.name.is_empty() => {
+            for (i, op) in m.instrs[..v.0 as usize].iter().enumerate() {
+                if let Op::StoreLocal { local: l, src, .. } = *op {
+                    if l == local {
+                        first = first.min(i as u32).min(first_of(m, src.val, depth + 1)?);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+    Some(first)
+}
+
 /// A global matrix of constants and its columns ([`Tx::global_matrices`]).
 pub(super) type GlobalMatrix = (MatLocal, [[u32; 4]; 4]);
 
@@ -749,6 +867,35 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
         }
         Ok(t)
+    }
+
+    /// The `mat_ctor`s of the products whose place is `v`
+    /// ([`product_ctors`]): each column's `mat_ctor_vec` is read once, so
+    /// tree grafting leaves `mat_ctor[j] = u[j].xyz`, a statement a column.
+    pub(super) fn product_ctors_at(&mut self, v: ValueId) -> Result<(), PassError> {
+        for k in 0..self.mat_ctors.len() {
+            let c = self.mat_ctors.as_slice()[k];
+            if c.place != v.0 || !c.var.is_none() {
+                continue;
+            }
+            let root = ValueId(c.root);
+            let Chain::Root(n) = self.chain[c.root as usize] else { return Err(shape("a matrix constructor")) };
+            let cols = product_of_ctor(self.m, root, n).ok_or(shape("a matrix constructor"))?;
+            let rows = n;
+            let t = self.ctor_temp("mat_ctor", rows, n, false)?;
+            for (j, col) in cols.iter().enumerate().take(usize::from(n)) {
+                let lhs = self.ctor_column(t, j as u8)?;
+                let op = *self.m.def(col.val).ok_or(shape("a matrix constructor"))?;
+                let x = self.load(op)?;
+                if self.b.sh.def(x.def).bits != 32 {
+                    return Err(shape("a matrix constructor of a 16-bit uniform in a product (not built)"));
+                }
+                let rhs = self.swizzle(AluSrc::swz(x.def, &x.swz[..usize::from(rows)]), rows)?;
+                self.ctor_store(lhs, rhs, rows, (1u8 << rows) - 1)?;
+            }
+            self.mat_ctors.as_mut_slice()[k].var = t;
+        }
+        Ok(())
     }
 
     /// The converted argument `d` of a constructor ([`converted_arg`]):

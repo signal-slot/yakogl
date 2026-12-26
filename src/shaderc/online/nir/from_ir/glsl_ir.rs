@@ -122,7 +122,9 @@ pub(super) fn named_locals(
             continue;
         }
         let mut read = false;
+        let mut stored = false;
         for (i, op) in m.instrs.iter().enumerate() {
+            stored |= matches!(*op, Op::StoreLocal { local, .. } if local.0 as usize == l);
             match *op {
                 Op::LoadLocal { local, .. } if local.0 as usize == l => read = true,
                 /* a global's initializer is a global instruction, which
@@ -136,7 +138,9 @@ pub(super) fn named_locals(
                 _ => {}
             }
         }
-        if !read {
+        /* a declaration nothing in the program names (`vec4 r;` used after a
+         * `return;` only, which the front end drops): GLSL removes it too */
+        if !read && stored {
             return Err(shape("a local never read (GLSL's dead code removes its assignments)"));
         }
     }
@@ -398,8 +402,8 @@ pub(super) fn grafts(
                 continue;
             }
             /* a built-in's argument that is a matrix product: a leaf
-             * ([`arg_product`]) */
-            if arg_product(m, chain, calls, v) || (whole && v == src.val) {
+             * or another operation's operand ([`held_product`]) */
+            if held_product(m, uses, chain, calls, v) || (whole && v == src.val) {
                 continue;
             }
             /* a read at run-time indices, made whole where it is read
@@ -436,7 +440,7 @@ pub(super) fn grafts(
             let Some(&Op::StoreLocal { local, .. }) = m.instr(IrInstr(id)) else { return false };
             tree[..n].iter().any(|&v| {
                 reads_local(m, chain, nested, selects, v, local, 0)
-                    || ((arg_product(m, chain, calls, v) || (whole && v == src.val))
+                    || ((held_product(m, uses, chain, calls, v) || (whole && v == src.val))
                         && product_reads_local(m, v, local))
             }) || indexed[..ni].iter().any(|&v| reads_local(m, chain, nested, selects, v, local, 0))
         });
@@ -469,7 +473,7 @@ pub(super) fn grafts(
             let i = v.0 as usize;
             if super::int_bool::is_konst(m, v)
                 || matches!(chain[i], Chain::Step | Chain::Arg { .. } | Chain::PostCopy)
-                || arg_product(m, chain, calls, v)
+                || held_product(m, uses, chain, calls, v)
                 || (whole && v == src.val)
             {
                 continue;
@@ -546,6 +550,16 @@ fn nest_depth(nested: &[u32], i: usize, depth: u32) -> u32 {
 fn arg_product(m: &Module<'_>, chain: &[Chain], calls: &[Call], v: ValueId) -> bool {
     matches!(chain.get(v.0 as usize), Some(Chain::Root(_)))
         && calls.iter().any(|c| m.origin_args_of(c.args).iter().any(|a| a.val == v))
+}
+
+/// The value `v` of a grafted right-hand side is a matrix product that is a
+/// leaf of it: a built-in's argument ([`arg_product`]), or read once by any
+/// operation of the tree (`vec2 sc = abs((m * vec3(p, 1.0)).xy) - e;`, whose
+/// product is the operand of a swizzle). The graft moves the whole tree and
+/// the flattening then takes the product out ahead of the statement the read
+/// ends in, whatever reads it ([`graft_held_products`]).
+fn held_product(m: &Module<'_>, uses: &[u16], chain: &[Chain], calls: &[Call], v: ValueId) -> bool {
+    whole_product(uses, chain, v) || arg_product(m, chain, calls, v)
 }
 
 /// The value `v` stored by a grafted store is a matrix product
@@ -850,7 +864,7 @@ fn later_lanes(m: &Module<'_>, chain: &mut [Chain], l: usize) {
 /// The matrix products held in the right-hand sides of the grafted
 /// locals read in the tree of the store `store` (`reads`, and the grafted
 /// reads nested in their right-hand sides), each a built-in's argument
-/// [`grafts`] left in place ([`arg_product`]): GLSL flattens them after it
+/// [`grafts`] left in place ([`held_product`]): GLSL flattens them after it
 /// grafted, ahead of this statement. Their holder is `store`, in the
 /// order of (their reader, their operand); the count of them.
 fn graft_held_products(
@@ -872,8 +886,18 @@ fn graft_held_products(
         j += 1;
         /* the product that is the grafted store's whole right-hand side
          * ([`whole_product`]): in the tree where the read is */
-        if let Some(Chain::GraftRead(st)) = chain.get(g as usize) {
-            if let Some(&Op::StoreLocal { src, .. }) = m.instr(IrInstr(*st)) {
+        let st = match (chain.get(g as usize), m.def(ValueId(g))) {
+            (Some(Chain::GraftRead(st)), _) => Some(*st),
+            (Some(Chain::Arg { .. }), Some(&Op::LoadLocal { local, .. })) => (0..m.instrs.len())
+                .find(|&s| {
+                    chain[s] == Chain::GraftStore
+                        && matches!(m.instrs[s], Op::StoreLocal { local: l, .. } if l == local)
+                })
+                .map(|s| s as u32),
+            _ => None,
+        };
+        if let Some(st) = st {
+            if let Some(&Op::StoreLocal { src, .. }) = m.instr(IrInstr(st)) {
                 let i = src.val.0 as usize;
                 if whole_product(uses, chain, src.val) && holder[i].0 == NO_HOLDER {
                     holder[i] = (store, g << 2);
@@ -1028,7 +1052,26 @@ pub(super) fn defer_rhs(
             }
             k += 1;
         }
-        roots += graft_held_products(m, uses, chain, holder, id.0, &reads[..nr])?;
+        /* a local grafted into the argument of a look-up of this tree: its
+         * read stays the argument's ([`grafts`]), its products are held as
+         * any grafted local's */
+        let mut held = [ValueId(0); 64];
+        held[..nr].copy_from_slice(&reads[..nr]);
+        let mut nh = nr;
+        for (r, c) in chain.iter().enumerate() {
+            let Chain::Arg { call, .. } = *c else { continue };
+            let look_up = matches!(m.def(ValueId(call)), Some(Op::Tex { .. }))
+                && (tree[..n].iter().any(|t| t.0 == call) || src.val.0 == call);
+            if !look_up || !matches!(m.def(ValueId(r as u32)), Some(Op::LoadLocal { .. })) {
+                continue;
+            }
+            if nh == held.len() {
+                return Err(shape("a right-hand side of more than 64 grafted locals"));
+            }
+            held[nh] = ValueId(r as u32);
+            nh += 1;
+        }
+        roots += graft_held_products(m, uses, chain, holder, id.0, &held[..nh])?;
         let ahead = prev.is_some_and(|prev| tree[..n].iter().chain(&reads[..nr]).any(|v| at(v.0) < prev));
         /* a constructor's lane made with its last store ([`ctors`]): its
          * right-hand side goes with it, past the statements in between */

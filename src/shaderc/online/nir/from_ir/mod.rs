@@ -648,6 +648,7 @@ fn translate<'r, 'a>(
     inits.as_mut_slice().sort_unstable_by_key(|x: &(u32, [u32; 4])| core::cmp::Reverse(x.0));
     let inits: &'a [(u32, [u32; 4])] = inits.into_slice();
     let globals = statements::global_initializers(m, arena)?;
+    let mat_ctors = mat_ctor::product_ctors(m, chain, arena)?;
     let at = sh.after_impl();
     {
         let start = sh.start_block();
@@ -677,6 +678,7 @@ fn translate<'r, 'a>(
             globals,
             wrapper_consts: 0,
             mat_consts: AVec::new(),
+            mat_ctors,
             param_mat_consts: AVec::new(),
             conds,
             calls: call_list,
@@ -914,6 +916,8 @@ struct Tx<'m, 's, 'r, 'a> {
     /// The `const_temp`s of the global matrices' instructions (mat_ctor.rs
     /// [`Tx::global_matrix_instruction`]): the variable and its columns.
     mat_consts: AVec<'a, (VarId, [[u32; 4]; 4])>,
+    /// The constructors that are a product's matrix (mat_ctor.rs).
+    mat_ctors: AVec<'a, mat_ctor::ProductCtor>,
     /// The `const_temp`s of the matrix parameters' constant arguments
     /// (matrix_params.rs): the variable, its columns, its function.
     param_mat_consts: AVec<'a, (VarId, [[u32; 4]; 4], u32)>,

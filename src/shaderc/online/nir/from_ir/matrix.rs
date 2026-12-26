@@ -99,11 +99,17 @@ pub(super) fn mat_vec_chains(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) 
             1 => 0,
             j => j as u8,
         };
-        let Some((x, _, cols)) = product_column(m, terms[0].0) else { continue };
+        let named = product_column(m, terms[0].0);
+        let cols = match named {
+            Some((_, _, cols)) => cols,
+            /* `matN(a, b, ..) * v` (mat_ctor.rs `product_of_ctor`) */
+            None if super::mat_ctor::product_of_ctor(m, ValueId(i as u32), n as u8).is_some() => n as u8,
+            None => continue,
+        };
         let fits = (0..n).all(|k| {
             let (c, v) = terms[k];
             let j = lane_of(k);
-            product_column(m, c) == Some((x, j, cols))
+            named.is_none_or(|(x, _, _)| product_column(m, c) == Some((x, j, cols)))
                 && v.val == terms[0].1.val
                 && v.swizzle[..width as usize].iter().all(|&s| s == v.swizzle[0])
                 && v.swizzle[0] == j
@@ -210,6 +216,27 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(t)
     }
 
+    /// The 32-bit copy of the 16-bit uniform matrix `u` a 32-bit product
+    /// reads (`f162f`, precision.rs `convert_matrix`), of its columns
+    /// `cols`; `None` for a matrix of 32 bits, read as it is.
+    fn widened_matrix(&mut self, u: usize, rows: u8, mcols: u8, cols: &[ValueId]) -> Result<Option<VarId>, PassError> {
+        let m = self.m;
+        /* a structure uniform's member is 32-bit, its columns its chain's
+         * (struct_uniforms.rs) */
+        if super::struct_uniforms::struct_root(m.uniforms[u].name).is_some() {
+            return Ok(None);
+        }
+        let mvar = self.uniform_var(u, rows, mcols, BaseType::Float)?;
+        Ok(match (self.var_bits(mvar), m.uniforms[u].array_len > 1) {
+            (16, true) if column_of(m, cols[0]).is_some_and(|x| x.1 == AT_INDEX) => {
+                Some(self.convert_element_at_index(cols, rows)?)
+            }
+            (16, true) => return Err(shape("a matrix product of an element of a 16-bit matrix array (not built)")),
+            (16, false) => Some(self.convert_matrix(mvar, mcols, 32)?),
+            _ => None,
+        })
+    }
+
     /// `m * v` as GLSL IR has it when glsl_to_nir runs: flattened into
     /// its own assignment ahead of the statement that reads it
     /// (`do_expression_flattening`, lower_mat_op_to_vec.cpp:96; the
@@ -241,15 +268,20 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
         /* a matrix local's or input's product, and lower_precision's 16-bit
          * product ([`Tx::var_mat_vec`]) */
+        let ctor = self.mat_ctors.as_slice().iter().find(|c| c.root == root.0).map(|c| c.var);
         let uniform = matches!(product_column(m, cols[0]), Some((ColumnOf::Uniform(..), _, _)));
-        if self.medium(root) || !uniform {
+        if self.medium(root) || (!uniform && ctor.is_none()) {
             return self.var_mat_vec(root, &cols[..n as usize], vec);
         }
         /* the product is a column's type, vecN of the matrix's rows
          * (do_mul_mat_vec, lower_mat_op_to_vec.cpp:163-176), whatever
          * lanes the IR's terms fill */
-        let (u, _, _) = column_of(m, cols[0]).ok_or(shape("a matrix product"))?;
-        let (_, width, _) = float_type(m.uniforms[u].gl_type).ok_or(shape("a matrix product"))?;
+        let u = column_of(m, cols[0]).map(|(u, _, _)| u);
+        let width = match (ctor, u) {
+            (Some(t), _) => self.b.sh.var(t).ty.vec,
+            (None, Some(u)) => float_type(m.uniforms[u].gl_type).ok_or(shape("a matrix product"))?.1,
+            (None, None) => return Err(shape("a matrix product")),
+        };
         /* a grafted local's read: the variable its right-hand side reads
          * ([`grafted_vector`]) */
         let vec_op = super::locals::grafted_vector(m, self.chain, vec.val)?;
@@ -280,21 +312,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         };
         /* a 16-bit matrix read by the 32-bit product: `f162f` of it, an
          * expression flattened first (precision.rs `convert_matrix`) */
-        let (_, rows, mcols) = float_type(m.uniforms[u].gl_type).ok_or(shape("a matrix product"))?;
-        /* a structure uniform's member is 32-bit, its columns its chain's
-         * (struct_uniforms.rs) */
-        let wide = if super::struct_uniforms::struct_root(m.uniforms[u].name).is_some() {
-            None
+        let wide = if let (None, Some(u)) = (ctor, u) {
+            let (_, rows, mcols) = float_type(m.uniforms[u].gl_type).ok_or(shape("a matrix product"))?;
+            self.widened_matrix(u, rows, mcols, &cols[..n as usize])?
         } else {
-            let mvar = self.uniform_var(u, rows, mcols, BaseType::Float)?;
-            match (self.var_bits(mvar), m.uniforms[u].array_len > 1) {
-                (16, true) if column_of(m, cols[0]).is_some_and(|x| x.1 == AT_INDEX) => {
-                    Some(self.convert_element_at_index(&cols[..n as usize], rows)?)
-                }
-                (16, true) => return Err(shape("a matrix product of an element of a 16-bit matrix array (not built)")),
-                (16, false) => Some(self.convert_matrix(mvar, mcols, 32)?),
-                _ => None,
-            }
+            /* a constructor's `mat_ctor`, a variable of 32 bits */
+            ctor
         };
         let result = self.temp("flattening_tmp", width, 0)?;
         let deref = self.lhs(result)?;
