@@ -1,0 +1,18 @@
+block0 {
+        r0:r1 = LD_ATTR_IMM.f32.v2 r61, r62, attribute_index:0
+        r0 = FADD.f32 r0, r0
+        r2 = FRCP.f32 u2[1]
+        r0 = FMA.f32 r0, r2, #0xbf800000
+        r1 = FADD.f32 r1, r1
+        r2 = FRCP.f32 u3
+        r1 = FMA.f32 r1.neg, r2, #0x3f800000
+        r0 = FMA.f32 r0, u0, u0[1]
+        r1 = FMA.f32 r1, u1, u1[1]
+        r2 = MOV.i32 #0x3f800000
+        r3 = MOV.i32 r0
+        r4 = MOV.i32 r1
+        r5 = MOV.i32 u2
+        r6 = MOV.i32 r2
+        ST_CVT.f32.v4 r3:r4:r5:r6, r58, r59, #0x105e000
+}
+

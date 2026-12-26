@@ -93,17 +93,33 @@ const PRR2: &[Prr2] = &[
     Prr2 { cases: "{info_query,value.assigned.*}.nested_structs_arrays.sampler2D_samplerCube_fragment", name: "nsa" },
 ];
 
-/// A program whose fragment shader is refused before the link (a
-/// nesting deeper than `nir_opt_copy_prop_vars` takes, in the fragment
-/// shader's `gl_nir_opts`) and whose vertex shader stores a generic
-/// varying (gl_test's `texbranch`). The program this was first, an input
-/// load at a run-time offset (`deqp_cfold5_idx_varying_vec4_dloop_dyn`),
-/// compiles since the fragment stage keeps such an offset through the
-/// link (69b037b91).
-const FS_REFUSED: &str = "alu_texbranch";
+/// A program whose fragment shader is refused before the link (its
+/// constant call to `degrees`, which `glsl_const` leaves to Mesa) and
+/// whose vertex shader stores a generic varying ([`VS_VARYING_GLSL`]).
+/// The programs this was before compile now: an input load at a run-time
+/// offset (`deqp_cfold5_idx_varying_vec4_dloop_dyn`) since the fragment
+/// stage keeps such an offset through the link (69b037b91), gl_test's
+/// `texbranch` (`alu_texbranch`) since `nir_opt_copy_prop_vars` keeps the
+/// enclosing control flow on its recursion's stack, as Mesa does, and
+/// `deqp_snir_sdyn_dlnsa_fs` since `nir_opt_load_store_vectorize` takes an
+/// address of several terms.
+const FS_REFUSED: &str = "deqp_sncc_degrees_float_fs";
 
 /// The pass [`FS_REFUSED`]'s fragment shader is refused in.
-const FS_REFUSED_PASS: &str = "nir_opt_copy_prop_vars";
+const FS_REFUSED_PASS: &str = "glsl_const";
+
+/// A vertex shader that stores the generic varying `v` (VAR0).
+const VS_VARYING_GLSL: &str = "#version 100
+precision highp float;
+precision highp int;
+attribute highp vec4 a_pos;
+varying highp vec4 v;
+void main()
+{
+    v = a_pos;
+    gl_Position = a_pos;
+}
+";
 
 /// The vertex shader `v = a_pos; gl_Position = a_pos;` at the `ssa`
 /// point: it stores the generic varying `v` (VAR0).
@@ -347,7 +363,7 @@ fn the_product_takes_both_records_from_the_path() {
 fn a_fragment_refusal_before_the_link_is_the_program_s() {
     let _one = serial();
     let r = mali_ref::Reference::load(FS_REFUSED);
-    match program(&r.vs, &r.fs) {
+    match program(VS_VARYING_GLSL, &r.fs) {
         Ok(_) => panic!("{FS_REFUSED}: the path compiles it; pick another program refused before the link"),
         Err(e) => {
             assert!(!e.contains(NOT_KNOWN), "{FS_REFUSED}: the fragment shader's refusal is hidden: {e}");
