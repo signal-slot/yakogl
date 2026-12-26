@@ -31,8 +31,9 @@ however it ends, so a killed compiler never keeps its memory booked.
 A compiler that uses more than its class books does not stop: the part kept
 back from the budget holds it. It is named instead, so the table cannot rot
 silently. Under check.sh its line in the compilers' log (below) carries
-both figures, and check.sh fails the row that ran it and says to measure
-the class again (check.sh, `over_class`). The compiler's standard error is
+both figures, and check.sh names it in the row's output and in its summary
+and says to measure the class again (check.sh, `over_class`); the row does
+not fail for it. The compiler's standard error is
 left alone there: it is cargo's, and rows compare outputs that carry it.
 Without a log (the wrapper run by hand) it prints the compiler, its peak
 and its class on its standard error instead.
@@ -99,8 +100,8 @@ UNIT_MB = 128
 # units_of's kind, `crate` the crate name, `feature` a cargo feature the
 # compile has ("*": any). `measured` is the largest peak seen (compiler and
 # linker together); `books` is that with a quarter on top, rounded up to a
-# unit. A compile above `books` fails its row (see the docstring), so a
-# class that grows by more than a quarter is measured again.
+# unit. A compile above `books` is named in the gate's summary (see the
+# docstring), so a class that grows by more than a quarter is measured again.
 #
 # The library is a workspace of crates (docs/notes/crate-split-plan.md), so
 # a class is a crate of it and a kind: the crate name is what the compile's
