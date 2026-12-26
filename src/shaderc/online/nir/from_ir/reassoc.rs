@@ -30,22 +30,38 @@
 //! local (GLSL walks the grafted tree first: the order of the two walks
 //! is not modelled).
 //!
+//! An integer sum or product is walked the same way (`reassociate_constant`
+//! takes any type): its literals are `ConstI32`, and no precision class
+//! applies to it ([`int_op`]).
+//!
 //! [`grafts`]: super::glsl_ir::grafts
 
 use super::super::glsl_const::K;
 use super::*;
 
-/// A tree node's operation as GLSL's: an `fadd` or `fmul` the front end
-/// recorded `Plain` (glsl.rs `Tree::tree_op` for the shader NIR's entry).
+/// A tree node's operation as GLSL's: an `fadd`, `fmul`, `iadd` or
+/// `imul` the front end recorded `Plain` (glsl.rs `Tree::tree_op` for the
+/// shader NIR's entry).
 fn tree_op(instrs: &[Op], m: &Module<'_>, v: ValueId) -> Option<AluOp> {
     match instrs.get(v.0 as usize)? {
-        Op::Alu(a @ (AluOp::Fadd | AluOp::Fmul), _) if m.origin_of(v) == Some(Origin::Plain) => Some(*a),
+        Op::Alu(a @ (AluOp::Fadd | AluOp::Fmul | AluOp::Iadd | AluOp::Imul), _)
+            if m.origin_of(v) == Some(Origin::Plain) =>
+        {
+            Some(*a)
+        }
         _ => None,
     }
 }
 
+/// An integer sum or product: 32 bits at any precision (Panfrost lowers
+/// no int to 16 bits, pan_screen.c `caps->int16 = false`), so no class of
+/// GLSL's lower_precision applies to its tree.
+fn int_op(op: AluOp) -> bool {
+    matches!(op, AluOp::Iadd | AluOp::Imul)
+}
+
 fn literal(instrs: &[Op], v: ValueId) -> bool {
-    matches!(instrs.get(v.0 as usize), Some(Op::ConstF32(_)))
+    matches!(instrs.get(v.0 as usize), Some(Op::ConstF32(_) | Op::ConstI32(_)))
 }
 
 /// The operand `s` of a node of `w` lanes is read whole, lane for lane.
@@ -82,7 +98,7 @@ impl Walk<'_, '_> {
     /// right-hand side (with `true`). None where GLSL's tree has no
     /// expression there (a swizzle, a variable, a conversion between
     /// classes).
-    fn node(&self, s: Src, w: u8, class: Prec) -> Result<Option<(ValueId, bool)>, PassError> {
+    fn node(&self, op: AluOp, s: Src, w: u8, class: Prec) -> Result<Option<(ValueId, bool)>, PassError> {
         let m = self.m;
         let i = s.val.0 as usize;
         let (v, crossed) = match self.chain[i] {
@@ -96,7 +112,7 @@ impl Walk<'_, '_> {
                     return Ok(None);
                 }
                 let storage = m.local_prec_of(local);
-                if storage != class || m.prec_of(src.val) != class {
+                if !int_op(op) && (storage != class || m.prec_of(src.val) != class) {
                     return Ok(None);
                 }
                 (src.val, true)
@@ -140,12 +156,13 @@ impl Walk<'_, '_> {
         if depth > 64 {
             return Ok(None);
         }
-        let Some((ir2, through)) = self.node(s, w, class)? else { return Ok(None) };
+        let Some((ir2, through)) = self.node(op, s, w, class)? else { return Ok(None) };
         let crossed = crossed || through;
         if tree_op(self.instrs, self.m, ir2) != Some(op) {
             return Ok(None);
         }
         match self.m.prec_of(ir2) {
+            _ if int_op(op) => {}
             p if p == class => {}
             Prec::High | Prec::Medium => return Ok(None),
             _ => return Err(shape("a constant's walk across a grafted local into a value of no known class")),
@@ -194,9 +211,24 @@ impl Walk<'_, '_> {
     }
 }
 
-/// The instructions with GLSL's swaps across grafted locals made, or None
-/// when there is none; `chain` gives the operand each swap moves up its
-/// own place ([`Chain::No`]).
+/// The node of the integer operation `a` at the operand `x`: an
+/// operation of the source (`Plain`) read once, or a grafted local's
+/// right-hand side (with `true`).
+fn int_node(m: &Module<'_>, uses: &[u16], chain: &[Chain], x: ValueId, a: AluOp) -> Option<(ValueId, bool)> {
+    let (v, graft) = match chain.get(x.0 as usize) {
+        Some(&Chain::GraftRead(st)) => match m.instr(IrInstr(st)) {
+            Some(&Op::StoreLocal { src, .. }) => (src.val, true),
+            _ => return None,
+        },
+        _ if uses.get(x.0 as usize) == Some(&1) => (x, false),
+        _ => return None,
+    };
+    match m.def(v) {
+        Some(&Op::Alu(b, _)) if b == a && m.origin_of(v) == Some(Origin::Plain) => Some((v, graft)),
+        _ => None,
+    }
+}
+
 /// An integer sum or product GLSL's `reassociate_constant` changes
 /// (opt_algebraic.cpp:175-216, :265-284 take any type): a constant
 /// operand and the other operand a tree of the same operation, read once
@@ -204,49 +236,46 @@ impl Walk<'_, '_> {
 /// (`(int(l) * 1) * k` is `(k * 1) * int(l)`). `glsl::passes_nir` makes
 /// that swap inside the IR's trees (`Tree::reassoc_op`), before this runs,
 /// so the module this reads has a swap only where it moves nothing: what
-/// is left is a tree the port does not move, across a grafted local
-/// ([`across_grafts`] moves float trees only) or past a swizzle, refused by
-/// name, but for a tree of identities round one leaf, which comes out alike
-/// ([`identities_of_one_leaf`]).
+/// is left is a tree the port does not move inside the IR, across a
+/// grafted local or past a swizzle. A literal beside a tree whose literal
+/// the walk meets across a grafted local, each read on the way whole, is
+/// [`across_grafts`]'s, which makes GLSL's swap (`1 + s` of `int s = -2 +
+/// u;`, GLSL's `u + (-2 + 1)`, random.scalar_conversion.combined.64); any
+/// other is refused by name, but for a tree of identities round one leaf,
+/// which comes out alike ([`identities_of_one_leaf`]).
 pub(super) fn integer_trees(m: &Module<'_>, uses: &[u16], chain: &[Chain], k: &[K]) -> Result<(), PassError> {
     let konst = |v: ValueId| k.get(v.0 as usize).is_some_and(|x| x.is_const());
-    /* the node of the same operation `a` at the operand `x` */
-    let node = |x: ValueId, a: AluOp| -> Option<ValueId> {
-        let v = match chain.get(x.0 as usize) {
-            Some(&Chain::GraftRead(st)) => match m.instr(IrInstr(st)) {
-                Some(&Op::StoreLocal { src, .. }) => src.val,
-                _ => return None,
-            },
-            _ if uses.get(x.0 as usize) == Some(&1) => x,
-            _ => return None,
-        };
-        match m.def(v) {
-            Some(&Op::Alu(b, _)) if b == a && m.origin_of(v) == Some(Origin::Plain) => Some(v),
-            _ => None,
-        }
-    };
+    let node = |x: ValueId, a: AluOp| int_node(m, uses, chain, x, a).map(|(v, _)| v);
     'root: for (i, op) in m.instrs.iter().enumerate() {
         let Op::Alu(a @ (AluOp::Iadd | AluOp::Imul), s) = *op else { continue };
         if m.origin_of(ValueId(i as u32)) != Some(Origin::Plain) {
             continue;
         }
+        let w = width(m, ValueId(i as u32));
         for at in 0..2 {
             if !konst(s[at].val) || konst(s[1 - at].val) {
                 continue;
             }
-            /* a constant down the other operand's tree of `a` */
-            let mut stack = [ValueId(0); 16];
+            /* a constant down the other operand's tree of `a`; with each
+             * node whether the path to it crossed a grafted local and read
+             * every operand on the way whole */
+            let mut stack = [(ValueId(0), false, false); 16];
             let mut sp = 0;
-            if let Some(n) = node(s[1 - at].val, a) {
-                stack[0] = n;
+            if let Some((n, graft)) = int_node(m, uses, chain, s[1 - at].val, a) {
+                stack[0] = (n, graft, direct(m, w, s[1 - at]));
                 sp = 1;
             }
             while sp > 0 {
                 sp -= 1;
-                let Some(&Op::Alu(_, t)) = m.def(stack[sp]) else { continue };
+                let (v, crossed, straight) = stack[sp];
+                let Some(&Op::Alu(_, t)) = m.def(v) else { continue };
                 for x in &t[..2] {
                     if konst(x.val) {
                         if identities_of_one_leaf(m, a, ValueId(i as u32), &node, k) {
+                            continue 'root;
+                        }
+                        /* [`across_grafts`] walks it as GLSL does */
+                        if crossed && straight && literal(m.instrs, s[at].val) && literal(m.instrs, x.val) {
                             continue 'root;
                         }
                         return Err(shape(
@@ -254,9 +283,9 @@ pub(super) fn integer_trees(m: &Module<'_>, uses: &[u16], chain: &[Chain], k: &[
                              or a swizzle; not built)",
                         ));
                     }
-                    if let Some(n) = node(x.val, a) {
+                    if let Some((n, graft)) = int_node(m, uses, chain, x.val, a) {
                         if sp < stack.len() {
-                            stack[sp] = n;
+                            stack[sp] = (n, crossed || graft, straight && direct(m, w, *x));
                             sp += 1;
                         }
                     }
@@ -325,6 +354,10 @@ fn identities_of_one_leaf(
     leaves == 1
 }
 
+/// The instructions with GLSL's swaps across grafted locals made, or None
+/// when there is none; `chain` gives the operand each swap moves up its
+/// own place ([`Chain::No`]). A float sum or product, and an integer one
+/// (not of the identities [`integer_trees`] leaves as they are).
 pub(super) fn across_grafts<'a>(
     m: &Module<'a>,
     uses: &[u16],
@@ -387,8 +420,14 @@ pub(super) fn across_grafts<'a>(
             _ => continue,
         };
         let class = m.prec_of(ir1);
-        if !matches!(class, Prec::High | Prec::Medium) {
+        if !int_op(op) && !matches!(class, Prec::High | Prec::Medium) {
             continue;
+        }
+        if int_op(op) {
+            let node = |x: ValueId, a: AluOp| int_node(m, uses, chain, x, a).map(|(v, _)| v);
+            if identities_of_one_leaf(m, op, ir1, &node, konst) {
+                continue;
+            }
         }
         let w = width(m, ir1);
         let found = Walk { m, instrs, uses, chain, konst }.walk(op, class, w, s1[1 - at], false, 0)?;
