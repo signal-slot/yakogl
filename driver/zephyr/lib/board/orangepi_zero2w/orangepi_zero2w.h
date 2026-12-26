@@ -10,21 +10,27 @@
 #include <stdint.h>
 #include <zephyr/toolchain.h>
 
-/* The end of a run: `why` is printed, then PSCI SYSTEM_RESET (TF-A's BL31,
- * which resets through its own watchdog, plat/allwinner/common/
- * sunxi_native_pm.c). If it returns, the error is printed and the core
- * halts with interrupts off, so nothing feeds the SoC watchdog and it
- * resets the SoC. Any context. */
-FUNC_NORETURN void orangepi_zero2w_reset(const char *why);
+/* The end of a run, any context, interrupts off for good: `why` is printed,
+ * the hook runs once, and the core halts until the SoC watchdog, armed since
+ * boot and no longer touched, resets the SoC (at most 16 s; why it is not
+ * PSCI SYSTEM_RESET is in orangepi_zero2w.c). A fatal error ends here too. */
+FUNC_NORETURN void orangepi_zero2w_end(const char *why);
 
-/* The SoC watchdog's period as armed (16000 ms), 0 before the arming. */
-uint32_t orangepi_zero2w_watchdog_period_ms(void);
+/* What the end does before it halts: hardware that must not run on into the
+ * reset. Called with interrupts off, also after a fatal error, at most once;
+ * it must be bounded and must not sleep. NULL: nothing. */
+typedef void (*orangepi_zero2w_end_hook_t)(void);
+void orangepi_zero2w_at_end(orangepi_zero2w_end_hook_t fn);
 
-/* The uptime up to which the watchdog is fed, in ms. */
-uint32_t orangepi_zero2w_watchdog_deadline_ms(void);
+#ifdef CONFIG_YAKOGL_ORANGEPI_ZERO2W_GPU_PROBE
+#include <yakogl_drivers.h>
+/* From here on the run's end stops the GPU mapped at `gpu` and powers it off
+ * first (yd_h618_gpu_off), and prints what it saw. Call it once
+ * yd_h618_gpu_up has returned 0. */
+void orangepi_zero2w_gpu_guard(const struct yd_h618_bases *b, uintptr_t gpu);
+#endif
 
-/* Stop feeding the watchdog now (the watchdog proof): the SoC resets within
- * one period. */
-void orangepi_zero2w_watchdog_release(void);
+/* Where the SoC watchdog is mapped (the probe opi_wdt). */
+uintptr_t orangepi_zero2w_watchdog_base(void);
 
 #endif /* YAKOGL_ORANGEPI_ZERO2W_H */

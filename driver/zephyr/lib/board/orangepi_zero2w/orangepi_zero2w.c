@@ -2,30 +2,30 @@
 /* SPDX-FileCopyrightText: 2026 Signal Slot, Inc. */
 /*
  * The Orange Pi Zero 2W board glue (CONFIG_YAKOGL_ORANGEPI_ZERO2W): the SoC
- * watchdog armed at boot and fed for a bounded time, and the end of a run
- * through PSCI. The Verdin iMX95's glue (lib/board/verdin_imx95) is the
- * pattern: the watchdog's steps are the yakogl-drivers crate's (soc::h618,
- * ffi::h618), this file maps the block and owns the timers.
+ * watchdog armed at boot, and the end of a run, which is that watchdog. The
+ * watchdog's steps are the yakogl-drivers crate's (soc::h618, ffi::h618),
+ * this file maps the block.
  *
  * Order:
  *   PRE_KERNEL_1 0: the watchdog mapped (device_map works at PRE_KERNEL_1,
  *     as the console's own mapping does) and armed for 16 s, the longest
- *     interval it has (yd_h618_wdt_arm: the interval, a restart, the
- *     system-reset function, the enable). From U-Boot's `go` to this hook
- *     nothing guards the image: Zephyr's early init, the MMU set-up and
- *     the earlier PRE_KERNEL_1 hooks of level 0 run first. Closing that
- *     window (an arming from z_arm64_el1_plat_init with the MMU off, as on
- *     the OK3572-C) is open in issue #33058.
- *   POST_KERNEL 0: the arming's line and the marker; a 1 s timer feeds the
- *     watchdog until CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S of uptime.
- *     After that the watchdog resets the SoC within 16 s, also when the
- *     image hangs or a fatal error halts it (the timer stops with it).
- *   POST_KERNEL 99: a lifetime timer that takes the PSCI reset at the same
- *     uptime.
+ *     interval it has; one U-Boot's script armed is only restarted. From
+ *     `go` to this hook the image is guarded only by that script's arming
+ *     (tools/probes/orangepi_zero2w/noua/fixup.cmd); a `go` typed at the
+ *     prompt has no guard until here.
+ *   POST_KERNEL 0: the arming's line and the marker. With
+ *     CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S 0, the default, nothing
+ *     touches the watchdog again: the SoC resets 16 s after the arming
+ *     whatever the image does. Otherwise a 1 s timer restarts it up to that
+ *     uptime; the bound is in the timer's own handler.
  *
- * Built, not run on the board yet: what the watchdog's reset does to the
- * boot chain (the BROM, the SPL from the card, U-Boot) is the first board
- * run's to read.
+ * The end is not PSCI SYSTEM_RESET. BL31 implements that with this same
+ * watchdog: it writes the shortest interval into MODE and does not restart
+ * the count (TF-A lts-v2.14.11 plat/allwinner/common/sunxi_native_pm.c:53-66),
+ * then stays in EL3. So PSCI has no watchdog behind it, and what it does to a
+ * count already past 0.5 s is not documented. An end that changes nothing in
+ * the watchdog is the one the board has shown to work (README.md beside
+ * fixup.cmd, "The end of a run").
  */
 #include <zephyr/devicetree.h>
 #include <zephyr/init.h>
@@ -37,6 +37,7 @@
 
 #include <yakogl_drivers.h>
 
+#include "noua.h"
 #include "orangepi_zero2w.h"
 
 #define WDT_NODE  DT_NODELABEL(wdt)
@@ -60,49 +61,40 @@ static const char s_marker[] =
 static mm_reg_t s_wdt_page;
 static uintptr_t s_wdt;
 static uint32_t s_mode;
-static volatile bool s_released;
-static volatile uint32_t s_feeds;
+static orangepi_zero2w_end_hook_t s_at_end;
 
-/* PSCI 0.2+ SYSTEM_RESET (SMC32 function id). */
-#define PSCI_SYSTEM_RESET 0x84000009u
-
-static int64_t psci_call(uint32_t fn)
+uintptr_t orangepi_zero2w_watchdog_base(void)
 {
-	register uint64_t x0 __asm__("x0") = fn;
-
-	/* SMCCC: x0 in and out; x1-x3 may come back changed. */
-	__asm__ volatile("dsb sy\n\tsmc #0" : "+r"(x0) : : "x1", "x2", "x3", "memory");
-	return (int64_t)x0;
+	return s_wdt;
 }
 
-uint32_t orangepi_zero2w_watchdog_period_ms(void)
+void orangepi_zero2w_at_end(orangepi_zero2w_end_hook_t fn)
 {
-	return s_wdt != 0u ? WDT_SECONDS * MSEC_PER_SEC : 0u;
+	s_at_end = fn;
 }
 
-uint32_t orangepi_zero2w_watchdog_deadline_ms(void)
+FUNC_NORETURN void orangepi_zero2w_end(const char *why)
 {
-	return CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S * MSEC_PER_SEC;
-}
+	orangepi_zero2w_end_hook_t fn;
 
-void orangepi_zero2w_watchdog_release(void)
-{
-	s_released = true;
-}
-
-FUNC_NORETURN void orangepi_zero2w_reset(const char *why)
-{
-	int64_t rc;
-
-	printk("orangepi_zero2w: %s: PSCI SYSTEM_RESET at %lld ms\n", why, (long long)k_uptime_get());
-	rc = psci_call(PSCI_SYSTEM_RESET);
-	/* Interrupts off from here: the feeder stops, and the watchdog bites. */
+	/* for good: nothing restarts the watchdog from here on */
 	(void)arch_irq_lock();
-	printk("orangepi_zero2w: PSCI SYSTEM_RESET returned %lld: halted; the SoC watchdog resets "
-	       "it within %u ms\n",
-	       (long long)rc, orangepi_zero2w_watchdog_period_ms());
+	fn = s_at_end;
+	/* a fault inside the hook comes back here and skips it */
+	s_at_end = NULL;
+	printk("orangepi_zero2w: %s, at %lld ms\n", why, (long long)k_uptime_get());
+	if (fn != NULL) {
+		noua_stage(NOUA_STAGE_QUIESCE);
+		fn();
+	}
+	noua_stage(NOUA_STAGE_END);
+	printk("orangepi_zero2w: halted at %lld ms: the SoC watchdog ends the run within %u ms\n",
+	       (long long)k_uptime_get(), WDT_SECONDS * MSEC_PER_SEC);
 	for (;;) {
-		__asm__ volatile("wfi");
+		/* no wfi: the core waits as U-Boot's `sleep` did in the
+		 * watchdog trial
+		 */
+		__asm__ volatile("yield");
 	}
 }
 
@@ -115,44 +107,54 @@ static int wdt_arm(void)
 }
 SYS_INIT(wdt_arm, PRE_KERNEL_1, 0);
 
+#if CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S > 0
 static void feed_tick(struct k_timer *t)
 {
-	int64_t now = k_uptime_get();
-
-	if (s_released || now >= (int64_t)orangepi_zero2w_watchdog_deadline_ms()) {
+	if (k_uptime_get() >= (int64_t)CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S * MSEC_PER_SEC) {
 		k_timer_stop(t);
-		printk("orangepi_zero2w: watchdog feeding stopped at %lld ms after %u feeds (%s): it "
-		       "resets the SoC within %u ms\n",
-		       (long long)now, s_feeds, s_released ? "released" : "lifetime over",
-		       orangepi_zero2w_watchdog_period_ms());
+		noua_stage(NOUA_STAGE_UNFED);
+		printk("orangepi_zero2w: lifetime over: the watchdog resets the SoC within %u ms\n",
+		       WDT_SECONDS * MSEC_PER_SEC);
 		return;
 	}
 	yd_h618_wdt_feed(s_wdt);
-	s_feeds++;
 }
 static K_TIMER_DEFINE(s_feeder, feed_tick, NULL);
+#endif
 
 static int wdt_report(void)
 {
-	printk("orangepi_zero2w: SoC watchdog armed: MODE 0x%08x, %u s, fed until %u ms of uptime\n",
-	       s_mode, WDT_SECONDS, orangepi_zero2w_watchdog_deadline_ms());
-	printk("%s\n", s_marker);
-	yd_h618_wdt_feed(s_wdt);
+	printk("orangepi_zero2w: SoC watchdog armed: MODE 0x%08x\n%s\n", s_mode, s_marker);
+#if CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S > 0
 	k_timer_start(&s_feeder, K_SECONDS(1), K_SECONDS(1));
+#endif
 	return 0;
 }
 SYS_INIT(wdt_report, POST_KERNEL, 0);
 
-static void lifetime_expired(struct k_timer *t)
-{
-	ARG_UNUSED(t);
-	orangepi_zero2w_reset("lifetime over");
-}
-static K_TIMER_DEFINE(s_lifetime, lifetime_expired, NULL);
+#ifdef CONFIG_YAKOGL_ORANGEPI_ZERO2W_GPU_PROBE
+static struct yd_h618_bases s_gpu_bases;
+static uintptr_t s_gpu;
 
-static int lifetime_start(void)
+static void gpu_delay_us(uint32_t us)
 {
-	k_timer_start(&s_lifetime, K_SECONDS(CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S), K_NO_WAIT);
-	return 0;
+	k_busy_wait(us);
 }
-SYS_INIT(lifetime_start, POST_KERNEL, 99);
+
+static void gpu_at_end(void)
+{
+	struct yd_h618_quiet q = {0};
+	int rc = yd_h618_gpu_off(&s_gpu_bases, s_gpu, gpu_delay_us, noua_trace(), &q);
+
+	printk("orangepi_zero2w: GPU off rc %d: JS_STATE 0x%x -> 0x%x, AS_STATUS 0x%x, reset 0x%x "
+	       "(ffffffff: done)\n",
+	       rc, q.js_before, q.js_after, q.as_status, q.reset_raw);
+}
+
+void orangepi_zero2w_gpu_guard(const struct yd_h618_bases *b, uintptr_t gpu)
+{
+	s_gpu_bases = *b;
+	s_gpu = gpu;
+	orangepi_zero2w_at_end(gpu_at_end);
+}
+#endif
