@@ -41,12 +41,10 @@
 //!   (src/gl/program.rs `link_attrib_layout`): the path refuses the
 //!   sources alone with that text, and with dEQP's bindings (the
 //!   `.bind` fixtures) compiles them. Six of the 14 are pinned elsewhere
-//!   (tests/mali_snir_snsr.rs, tests/mali_snir_snst.rs); [`BOUND`] are
-//!   the others that give Mesa's words. [`BOUND_DIFFER`],
-//!   `max_inactive_mat{2,3,4}`, compile with Mesa's instructions in
-//!   another order (Mesa merges the `if (u_A != 0.0)` blocks around
-//!   `vec4(a_k)` of a matrix attribute; the path does not), a difference
-//!   of the matrix constructor's translation, not of the attributes.
+//!   (tests/mali_snir_snsr.rs, tests/mali_snir_snst.rs), and
+//!   `max_inactive_mat{2,3,4}` in tests/mali_snir_ifmerge.rs (Mesa merges
+//!   their `if (u_A != 0.0)` blocks around `vec4(a_k)` of a matrix
+//!   attribute); [`BOUND`] are the others that give Mesa's words.
 //!
 //! The fixtures are `tests/fixtures/mali_snir_vars/<name>.{vert,frag,
 //! expect.json}` (and `.bind`): each dEQP pair verbatim from the
@@ -105,11 +103,6 @@ const BOUND: &[&str] = &[
     "bind_aliasing_max_inactive_vec2",
     "bind_aliasing_max_inactive_vec3",
 ];
-
-/// The bind_aliasing programs that compile with dEQP's bindings, in
-/// another order than Mesa's (the module's comment).
-const BOUND_DIFFER: &[&str] =
-    &["bind_aliasing_max_inactive_mat2", "bind_aliasing_max_inactive_mat3", "bind_aliasing_max_inactive_mat4"];
 
 /// Fixture `name` of `tests/fixtures/mali_snir_vars/`.
 fn load(name: &str) -> mali_ref::Reference {
@@ -364,24 +357,12 @@ fn each_bound_program_is_mesa_s_words_on_the_path_and_in_the_product() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-#[test]
-fn the_matrix_bound_programs_compile_with_their_bindings() {
-    let _one = one_at_a_time();
-    for &name in BOUND_DIFFER {
-        let r = load(name);
-        let map = attrib_map(&r.vs, &bindings(name));
-        if let Err(e) = program(&r.vs, &r.fs, Some(&map)) {
-            panic!("{name}: the path refuses with dEQP's bindings: {e}");
-        }
-    }
-}
-
 /// Without dEQP's bindings each bind_aliasing program takes more than the
 /// 16 generic slots, which Mesa's link refuses too.
 #[test]
 fn the_bind_aliasing_sources_alone_are_refused_past_the_generic_slots() {
     let _one = one_at_a_time();
-    for &name in BOUND.iter().chain(BOUND_DIFFER) {
+    for &name in BOUND {
         let r = load(name);
         match program(&r.vs, &r.fs, None) {
             Err(e) => assert_eq!(e, PAST_THE_SLOTS, "{name}: refused with another text"),
@@ -400,13 +381,8 @@ fn the_tables_name_every_fixture_once() {
         .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
         .collect();
     on_disk.sort();
-    let mut named: Vec<String> = LOWERED
-        .iter()
-        .chain(REFUSED.iter().map(|r| &r.name))
-        .chain(BOUND)
-        .chain(BOUND_DIFFER)
-        .map(|n| n.to_string())
-        .collect();
+    let mut named: Vec<String> =
+        LOWERED.iter().chain(REFUSED.iter().map(|r| &r.name)).chain(BOUND).map(|n| n.to_string()).collect();
     named.sort();
     assert_eq!(named, on_disk, "the tables name each fixture once");
 }

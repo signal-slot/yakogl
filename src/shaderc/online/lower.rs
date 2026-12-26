@@ -6697,7 +6697,19 @@ impl<'a> Lower<'_, 'a> {
             let t = self.types.of(e);
             let mut pieces: [(Src, u8); 4] = [(Src::id(ValueId(0)), 0); 4];
             let n = if let BaseType::Mat(c, r) = t.base {
+                let start = self.instrs.len();
                 let cols = self.matrix_value(e, c, out)?;
+                /* GLSL's `matrix_tmp` of the argument ([`ir::Origin::MatrixArg`]):
+                 * the column reads made for it */
+                for col in &cols[..usize::from(c)] {
+                    let read = matches!(
+                        self.instrs.as_slice().get(col.val.0 as usize),
+                        Some(Op::LoadInput { .. } | Op::LoadLocal { index: None, .. } | Op::LoadUniform { .. })
+                    );
+                    if read && col.val.0 as usize >= start {
+                        self.set_origin(col.val, ir::Origin::MatrixArg);
+                    }
+                }
                 for j in 0..usize::from(c) {
                     let v = match to {
                         ir::ScalarType::F32 => cols[j],

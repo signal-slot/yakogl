@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+A shape of tests/mali_snir_ifmerge.rs: two ifs on one condition around vec4(a_k) of a highp mat2 attribute.
