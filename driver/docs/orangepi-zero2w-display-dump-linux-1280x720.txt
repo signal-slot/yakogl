@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The Orange Pi Zero 2W's display registers under Linux (Armbian), read on
+# 2026-12-27 while the kernel drove 1280x720 at 60 Hz on the HDMI output. How the
+# dump was taken and what it is used for: docs/notes/orange-pi-zero-2w-hdmi.md.
+#
+# Format: address, bytes per register, name, values (hexadecimal, without 0x).
+# "gates_open" is the check, made between the CCU's words and the first display
+# block, that every block read below was clocked and out of reset.
+0x03001040 4 ccu_pll_video0 b8006202
+0x03001048 4 ccu_pll_video1 28006202
+0x03001050 4 ccu_pll_video2 28006212
+0x03001060 4 ccu_pll_de b8001800
+0x03001140 4 ccu_pll_video0_pattern 00000000 00000000
+0x03001160 4 ccu_pll_de_pattern 00000000 00000000
+0x03001600 4 ccu_de_clk 80000000
+0x0300160c 4 ccu_de_bgr 00010001
+0x030017bc 4 ccu_iommu_bgr 00000000
+0x03001b00 4 ccu_hdmi_clk 80000003
+0x03001b04 4 ccu_hdmi_slow_clk 80000000
+0x03001b10 4 ccu_hdmi_cec_clk c1000000
+0x03001b1c 4 ccu_hdmi_bgr 00030001
+0x03001b5c 4 ccu_display_if_top_bgr 00010001
+0x03001b80 4 ccu_tcon_tv0_clk 80000003
+0x03001b9c 4 ccu_tcon_tv_bgr 00010001
+0x03001c40 4 ccu_hdcp_clk 00000000
+0x03001c4c 4 ccu_hdcp_bgr 00000000
+0x03000004 4 syscfg_sram_c_owner 00000000
+gates_open True
+0x01008000 4 de33_clk_gates_resets 00000003 00000003 00000001
+0x01008024 4 de33_plane_map 00100014 00000980 00000a21
+0x01008100 4 de33_top0 00000001 00000111 02cf04ff 00000001
+0x01281000 4 de33_mixer0_blend_pipes 00000101 ff000000 02cf04ff 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+0x01281080 4 de33_mixer0_blend_route_size_mode 00000001 00000000 00000000 02cf04ff 03010301 03010301 03010301 03010301 03010301 03010301
+0x012810b0 4 de33_mixer0_blend_colorkey 00000000 00000000
+0x012810fc 4 de33_mixer0_blend_outctl_csc 00000000 00000000
+0x01101000 4 de33_vi_ch0_attr 00000000
+0x011c1000 4 de33_ui_ch6_layer0 ff000401 02cf04ff 00000000 00001400 7ce00000 00000000 00000000
+0x011c1080 4 de33_ui_ch6_haddr_ovlsize 00000000 00000000 02cf04ff
+0x011c4000 4 de33_ui_ch6_scaler_ctrl 00000000
+0x011e1000 4 de33_ui_ch7_attr 00000000
+0x06510000 4 tcon_top_tv_setup 00000000
+0x0651001c 4 tcon_top_port_sel_gate_src 00000002 10100000
+0x06515000 4 tcon_tv0_gctl_gint 80000003 00005000 00000000
+0x06515040 4 tcon_tv0_src_ctl 00000000
+0x06515088 4 tcon_tv0_io_ctl_timing 03000000 ffffffff 800001c0 04ff02cf 04ff02cf 04ff02cf 06710103 05dc0018 00270004
+0x065150f0 4 tcon_tv0_io1_ecc_debug 00000000 00000000 00000000 40000222
+0x06515100 4 tcon_tv0_ceu_ctl 00000000
+0x065151f0 4 tcon_tv0_safe_period 00000000
+0x06515300 4 tcon_tv0_fill_ctl 00000000
+0x06515330 4 tcon_tv0_data_io_pixeldepth 00000000 00000000 03ff03ff 03ff0000 00000000
+0x06010000 4 hdmi_phy_wrapper_dbg_rext 00000000 80c00000
+0x06010010 4 hdmi_phy_wrapper_read_en_unscramble 00000000 000f990b
+0x06000000 1 dw_hdmi_id_config 21 2a a0 c1 9f 62 f3 00
+0x06000200 1 dw_hdmi_video_sampler 01 07 00 00 00 00 00 00
+0x06000800 1 dw_hdmi_video_packetizer 00 40 27 00 47
+0x06001000 1 dw_hdmi_frame_composer 78 00 05 72 01 d0 02 1e 6e 00 28 00 05 05 00 00 00 0c 20 01 0b 16 21 00 00 60 28 04 04 00 00 00
+0x060010e0 1 dw_hdmi_fc_prconf_scrambler 10 00
+0x060010e3 1 dw_hdmi_fc_packet_tx_en 1f
+0x06001200 1 dw_hdmi_fc_dbgforce 00
+0x06003000 1 dw_hdmi_phy_conf0_tst_stat0 2e 00 00 00 f3
+0x06004000 1 dw_hdmi_main_controller 00 6c df 00 01 00 71 00

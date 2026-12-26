@@ -19,10 +19,14 @@ pub mod dphy_timing;
 /// What a DSI device asks of its host (`mode_flags`).
 #[cfg(any(feature = "imx8mp", feature = "imx8mn", feature = "stm32mp2", feature = "imx95", test))]
 pub mod dsi_flags;
+/// The DesignWare HDMI TX controller with its own gen-2 PHY, HDMI mode.
+#[cfg(any(feature = "h618", test))]
+pub mod dw_hdmi_gen2;
 /// The DesignWare HDMI QP TX controller and its RK3588 GRF glue.
 #[cfg(any(feature = "rk3588", test))]
 pub mod dw_hdmi_qp;
-#[cfg(any(feature = "imx8mp", test))]
+/// The DesignWare HDMI TX controller: its registers, a DVI-mode picture.
+#[cfg(any(feature = "imx8mp", feature = "h618", test))]
 pub mod dw_hdmi_tx;
 /// The Synopsys DesignWare MIPI DSI host controller.
 #[cfg(any(feature = "stm32mp2", feature = "imx95", test))]
@@ -84,6 +88,12 @@ pub mod stm32_i2c;
 /// ST's LCD-TFT display controller (LTDC).
 #[cfg(any(feature = "stm32mp2", test))]
 pub mod stm32_ltdc;
+/// Allwinner's display engine 3.3: mixer 0, one layer.
+#[cfg(any(feature = "h618", test))]
+pub mod sun_de33;
+/// Allwinner's TV timing controller and the TCON TOP.
+#[cfg(any(feature = "h618", test))]
+pub mod sun_tcon_tv;
 #[cfg(any(feature = "am62p", test))]
 pub mod ti_dss7;
 #[cfg(any(feature = "imx95", test))]
