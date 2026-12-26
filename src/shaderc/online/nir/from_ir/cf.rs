@@ -163,8 +163,8 @@ pub(super) enum L<'a> {
     /// The `if` of a `?:`, `&&` or `||` ([`select`]) of the value `v`:
     /// each branch's statements, then its store of the operand into the
     /// temporary; the value is the temporary's read. The select is behind
-    /// a reference: it is the largest thing an item holds, and the lists
-    /// are copied by each of the passes on them.
+    /// a reference: it is the largest thing an item holds, and a list a
+    /// pass changes is made again ([`Rw`]).
     Select {
         v: u32,
         sel: &'a Sel,
@@ -232,6 +232,101 @@ fn oom<E>(_: E) -> PassError {
 
 fn one<'a, T: Copy>(arena: &Arena<'a>, x: T) -> Result<&'a T, PassError> {
     Ok(&arena.alloc_copy(&[x]).map_err(oom)?[0])
+}
+
+/// The same item: the same kind with the same values, its lists and its
+/// condition the same memory. A list that holds the same items is the
+/// list itself ([`Rw`]).
+fn same(a: &L<'_>, b: &L<'_>) -> bool {
+    let list = |x: &[L<'_>], y: &[L<'_>]| core::ptr::eq(x, y);
+    match (*a, *b) {
+        (L::Instr(x), L::Instr(y)) => x == y,
+        (L::If { cond: c0, then_: t0, else_: e0 }, L::If { cond: c1, then_: t1, else_: e1 }) => {
+            core::ptr::eq(c0, c1) && list(t0, t1) && list(e0, e1)
+        }
+        (
+            L::Loop { body: b0, cont: c0, do_while: d0, flag: f0 },
+            L::Loop { body: b1, cont: c1, do_while: d1, flag: f1 },
+        ) => list(b0, b1) && list(c0, c1) && d0 == d1 && f0 == f1,
+        (L::Break, L::Break)
+        | (L::Continue, L::Continue)
+        | (L::Return, L::Return)
+        | (L::CallReturn, L::CallReturn)
+        | (L::RetSet, L::RetSet)
+        | (L::JumpFlag, L::JumpFlag) => true,
+        (L::SetFlag(x), L::SetFlag(y)) => x == y,
+        (L::Select { v: v0, sel: s0, then_: t0, else_: e0 }, L::Select { v: v1, sel: s1, then_: t1, else_: e1 }) => {
+            v0 == v1 && core::ptr::eq(s0, s1) && list(t0, t1) && list(e0, e1)
+        }
+        (L::Call { body: b0, list: l0 }, L::Call { body: b1, list: l1 }) => b0 == b1 && list(l0, l1),
+        _ => false,
+    }
+}
+
+/// A list a pass rewrites from the list `src`: the tree is built once
+/// ([`structure`]'s `shape_list`), and each pass after it ([`group_calls`],
+/// [`call_returns`], [`lower_jumps`]) allocates only the lists it
+/// changes. While the items pushed are `src`'s own, in its order, nothing
+/// is allocated and the result is `src` (or the part of it pushed); at the
+/// first item that differs, the items so far are copied and the list goes
+/// on in a list of its own. A list nothing under it changes is shared by
+/// the tree before and after the pass, which is all a pass reads.
+struct Rw<'a> {
+    src: &'a [L<'a>],
+    /// The length of the list a change allocates ([`Rw::with_len`]).
+    len: usize,
+    /// How many of `src`'s first items were pushed unchanged.
+    n: usize,
+    out: Option<AVec<'a, L<'a>>>,
+}
+
+impl<'a> Rw<'a> {
+    /// A rewrite that makes about as many items as `src` has.
+    fn new(src: &'a [L<'a>]) -> Rw<'a> {
+        Rw::with_len(src, src.len())
+    }
+
+    /// A rewrite that makes about `len` items.
+    fn with_len(src: &'a [L<'a>], len: usize) -> Rw<'a> {
+        Rw { src, len, n: 0, out: None }
+    }
+
+    fn push(&mut self, arena: &Arena<'a>, l: L<'a>) -> Result<(), PassError> {
+        let out = match self.out {
+            Some(ref mut out) => out,
+            None => {
+                if self.src.get(self.n).is_some_and(|x| same(x, &l)) {
+                    self.n += 1;
+                    return Ok(());
+                }
+                let mut out = AVec::with_capacity(arena, self.len.max(self.n + 1)).map_err(oom)?;
+                out.extend_from_slice(arena, &self.src[..self.n]).map_err(oom)?;
+                self.out.insert(out)
+            }
+        };
+        out.push(arena, l).map_err(oom)
+    }
+
+    fn extend(&mut self, arena: &Arena<'a>, items: &[L<'a>]) -> Result<(), PassError> {
+        for l in items {
+            self.push(arena, *l)?;
+        }
+        Ok(())
+    }
+
+    fn last(&self) -> Option<&L<'a>> {
+        match self.out {
+            Some(ref out) => out.as_slice().last(),
+            None => self.src[..self.n].last(),
+        }
+    }
+
+    fn finish(self, arena: &Arena<'a>) -> &'a [L<'a>] {
+        match self.out {
+            Some(out) => out.into_fit(arena),
+            None => &self.src[..self.n],
+        }
+    }
 }
 
 /// The control flow of `m`'s body after `do_if_simplification` and
@@ -314,7 +409,7 @@ fn call_returns<'a>(
             }
         })
     };
-    let mut out: AVec<'a, L<'a>> = AVec::new();
+    let mut out = Rw::new(list);
     let mut skip_break = false;
     for l in list {
         let l = *l;
@@ -328,8 +423,8 @@ fn call_returns<'a>(
                         return Err(shape("a store of the front end's return flag of no constant"));
                     };
                     if b[usize::from(src.swizzle[0] & 3)] != 0 {
-                        if !matches!(out.as_slice().last(), Some(L::CallReturn)) {
-                            out.push(arena, L::CallReturn).map_err(oom)?;
+                        if !matches!(out.last(), Some(L::CallReturn)) {
+                            out.push(arena, L::CallReturn)?;
                         }
                         skip_break = true;
                     }
@@ -337,9 +432,9 @@ fn call_returns<'a>(
                 Some(&Op::ConstBool(_)) if flag.is_some() && flag_konst(i) => {}
                 Some(&Op::LoadLocal { local, .. }) if is_flag(local) => {}
                 _ => {
-                    out.push(arena, l).map_err(oom)?;
+                    out.push(arena, l)?;
                     if flag.is_some() && early.contains(&i) {
-                        out.push(arena, L::CallReturn).map_err(oom)?;
+                        out.push(arena, L::CallReturn)?;
                     }
                 }
             },
@@ -350,38 +445,38 @@ fn call_returns<'a>(
             }
             L::If { cond: &Cond::Not(c), then_, else_: &[] } if flag.is_some() && flag_read(c) => {
                 let rest = call_returns(m, then_, bodies, early, flag, arena, depth + 1)?;
-                out.extend_from_slice(arena, rest).map_err(oom)?;
+                out.extend(arena, rest)?;
             }
             L::If { cond: &Cond::And(&Cond::Not(c), inner), then_, else_: &[] } if flag.is_some() && flag_read(c) => {
                 let then_ = call_returns(m, then_, bodies, early, flag, arena, depth + 1)?;
-                out.push(arena, L::If { cond: inner, then_, else_: &[] }).map_err(oom)?;
+                out.push(arena, L::If { cond: inner, then_, else_: &[] })?;
             }
             L::If { cond, then_, else_ } => {
                 let then_ = call_returns(m, then_, bodies, early, flag, arena, depth + 1)?;
                 let else_ = call_returns(m, else_, bodies, early, flag, arena, depth + 1)?;
-                out.push(arena, L::If { cond, then_, else_ }).map_err(oom)?;
+                out.push(arena, L::If { cond, then_, else_ })?;
             }
             L::Loop { body, cont, do_while, flag: f } => {
                 let body = call_returns(m, body, bodies, early, flag, arena, depth + 1)?;
                 let cont = call_returns(m, cont, bodies, early, flag, arena, depth + 1)?;
-                out.push(arena, L::Loop { body, cont, do_while, flag: f }).map_err(oom)?;
+                out.push(arena, L::Loop { body, cont, do_while, flag: f })?;
             }
             L::Select { v, sel, then_, else_ } => {
                 let then_ = call_returns(m, then_, bodies, early, flag, arena, depth + 1)?;
                 let else_ = call_returns(m, else_, bodies, early, flag, arena, depth + 1)?;
-                out.push(arena, L::Select { v, sel, then_, else_ }).map_err(oom)?;
+                out.push(arena, L::Select { v, sel, then_, else_ })?;
             }
             L::Call { body, list } => {
                 let own = bodies.get(body as usize).and_then(|b| b.ret_flag);
                 let list = call_returns(m, list, bodies, early, own, arena, depth + 1)?;
-                out.push(arena, L::Call { body, list }).map_err(oom)?;
+                out.push(arena, L::Call { body, list })?;
             }
             L::Break | L::Continue | L::Return | L::SetFlag(_) | L::CallReturn | L::RetSet | L::JumpFlag => {
-                out.push(arena, l).map_err(oom)?
+                out.push(arena, l)?
             }
         }
     }
-    Ok(out.into_fit(arena))
+    Ok(out.finish(arena))
 }
 
 /// A call's body under `list`.
@@ -617,9 +712,8 @@ fn group_list<'a>(
             .min_by_key(|(_, b)| b.body)
             .map(|(k, b)| (k as u32, *b))
     };
-    let mut out = AVec::new();
-    let mut i = 0;
-    while i < list.len() {
+    /* the body whose call starts at item `i`, and its last item */
+    let call_at = |i: usize| {
         /* an `if` or loop that holds values past the body is the
          * caller's, the call inside one of its branches (the right
          * operand of an `||` or `&&`, ast_to_hir.cpp:1664-1730): its
@@ -627,18 +721,32 @@ fn group_list<'a>(
         let past = |b: super::user_calls::Body| {
             !matches!(list[i], L::Instr(_)) && last_value(&list[i]).is_some_and(|v| v >= b.tail)
         };
-        if let Some((k, b)) = first_value(&list[i]).and_then(body_of).filter(|&(_, b)| !past(b)) {
-            /* to the last item of the body; the items of no value between */
-            let mut j = i;
-            for (x, l) in list.iter().enumerate().skip(i + 1) {
-                match first_value(l) {
-                    Some(v) if (b.body..b.tail).contains(&v) => j = x,
-                    Some(_) => break,
-                    None => {}
-                }
+        let (k, b) = first_value(&list[i]).and_then(body_of).filter(|&(_, b)| !past(b))?;
+        /* to the last item of the body; the items of no value between */
+        let mut j = i;
+        for (x, l) in list.iter().enumerate().skip(i + 1) {
+            match first_value(l) {
+                Some(v) if (b.body..b.tail).contains(&v) => j = x,
+                Some(_) => break,
+                None => {}
             }
+        }
+        Some((k, b, j))
+    };
+    /* the list's length after the grouping, for the one list it needs if
+     * it changes */
+    let mut len = 0;
+    let mut i = 0;
+    while i < list.len() {
+        i = call_at(i).map_or(i, |(_, _, j)| j) + 1;
+        len += 1;
+    }
+    let mut out = Rw::with_len(list, len);
+    let mut i = 0;
+    while i < list.len() {
+        if let Some((k, b, j)) = call_at(i) {
             let inner = group_list(&list[i..=j], bodies, (b.body, b.tail), arena, depth + 1)?;
-            out.push(arena, L::Call { body: k, list: inner }).map_err(oom)?;
+            out.push(arena, L::Call { body: k, list: inner })?;
             i = j + 1;
             continue;
         }
@@ -662,10 +770,10 @@ fn group_list<'a>(
             },
             other => other,
         };
-        out.push(arena, l).map_err(oom)?;
+        out.push(arena, l)?;
         i += 1;
     }
-    Ok(out.into_fit(arena))
+    Ok(out.finish(arena))
 }
 
 /// How many [`L::Call`]s of the body `k` are under `list` (`found`), and
@@ -780,11 +888,16 @@ fn shape_list<'a>(
     if depth > MAX_DEPTH {
         return Err(shape("control flow nested deeper than 64"));
     }
-    let mut out = AVec::new();
-    /* where each node's items start in `out` */
-    let starts = arena.alloc_filled(nodes.len() + 1, 0usize).map_err(oom)?;
+    /* the list is made once: at about one item per node, given back
+     * whole when the selects make it again */
+    let mut out = AVec::with_capacity(arena, nodes.len()).map_err(oom)?;
+    /* where each node's items start in `out`, for a continue's */
+    let continues = nodes.iter().any(|n| matches!(n, Node::Continue));
+    let starts = arena.alloc_filled(if continues { nodes.len() + 1 } else { 0 }, 0usize).map_err(oom)?;
     for (k, node) in nodes.iter().enumerate() {
-        starts[k] = out.len();
+        if let Some(s) = starts.get_mut(k) {
+            *s = out.len();
+        }
         match *node {
             /* a value nothing reads makes no GLSL instruction
              * (statements.rs `dropped`): a branch of such alone is empty */
@@ -854,17 +967,23 @@ fn shape_list<'a>(
             Node::Continue => {
                 let Some(do_while) = lp else { return Err(shape("a continue outside a loop")) };
                 let copy = continue_len(m, &nodes[..k], do_while);
-                let keep = starts[k - copy];
-                let mut kept = AVec::new();
-                kept.extend_from_slice(arena, &out.as_slice()[..keep]).map_err(oom)?;
-                out = kept;
+                out.truncate(starts[k - copy]);
                 out.push(arena, L::Continue).map_err(oom)?;
             }
             /* the last node of its branch (lower.rs) */
             Node::Return => out.push(arena, L::Return).map_err(oom)?,
         }
     }
-    selects_of(m, uses, out.into_fit(arena), arena, depth)
+    // SAFETY: nothing refers to `starts` any more.
+    unsafe { arena.give_back(starts) };
+    match selects_of(m, uses, out.as_slice(), arena, depth)? {
+        Some(list) => {
+            /* the list the selects were made from is not read again */
+            out.release(arena);
+            Ok(list)
+        }
+        None => Ok(out.into_fit(arena)),
+    }
 }
 
 /// The selects of `list` ([`select`]) as GLSL IR has them: an `if` at the
@@ -875,15 +994,15 @@ fn shape_list<'a>(
 fn selects_of<'a>(
     m: &Module<'_>,
     uses: &[u16],
-    list: &'a [L<'a>],
+    list: &[L<'a>],
     arena: &Arena<'a>,
     depth: u32,
-) -> Result<&'a [L<'a>], PassError> {
+) -> Result<Option<&'a [L<'a>]>, PassError> {
     if depth > MAX_DEPTH {
         return Err(shape("control flow nested deeper than 64"));
     }
     if !list.iter().any(|l| matches!(*l, L::Instr(i) if select(m, ValueId(i)).is_some())) {
-        return Ok(list);
+        return Ok(None);
     }
     /* the branch each instruction of the list is claimed by: (the item of
      * the select, the branch), the outer selects first */
@@ -965,15 +1084,27 @@ fn selects_of<'a>(
         }
     }
     let branch = |k: usize, b: u8| -> Result<&'a [L<'a>], PassError> {
-        let mut out = AVec::new();
+        let n = claim.iter().filter(|c| **c == (k as u32, b)).count();
+        let mut out = AVec::with_capacity(arena, n).map_err(oom)?;
         for (j, l) in list.iter().enumerate() {
             if claim[j] == (k as u32, b) {
                 out.push(arena, *l).map_err(oom)?;
             }
         }
-        selects_of(m, uses, out.into_fit(arena), arena, depth + 1)
+        Ok(match selects_of(m, uses, out.as_slice(), arena, depth + 1)? {
+            Some(x) => {
+                out.release(arena);
+                x
+            }
+            None => out.into_slice(),
+        })
     };
-    let mut out = AVec::new();
+    /* the list once: its items no select claims, and the selects */
+    let n: usize = (0..list.len())
+        .filter(|&k| claim[k].0 == u32::MAX)
+        .map(|k| if matches!(list[k], L::Instr(v) if select(m, ValueId(v)).is_some()) { 2 } else { 1 })
+        .sum();
+    let mut out = AVec::with_capacity(arena, n).map_err(oom)?;
     for (k, l) in list.iter().enumerate() {
         if claim[k].0 != u32::MAX {
             continue;
@@ -986,7 +1117,10 @@ fn selects_of<'a>(
         }
         out.push(arena, *l).map_err(oom)?;
     }
-    ahead_of_constructors(m, uses, out.into_fit(arena), arena)
+    let out = out.into_fit(arena);
+    // SAFETY: nothing refers to `claim` any more.
+    unsafe { arena.give_back(claim) };
+    ahead_of_constructors(m, uses, out, arena).map(Some)
 }
 
 /// A select that is an argument of a constructor: ast_function evaluates
@@ -1671,7 +1805,7 @@ struct Rec {
 
 /// `do_lower_jumps` (the module doc) of the body: the lists with what it
 /// removes, moves, lowers and guards.
-pub(super) fn lower_jumps<'a>(tree: &[L<'a>], arena: &Arena<'a>) -> Result<&'a [L<'a>], PassError> {
+pub(super) fn lower_jumps<'a>(tree: &'a [L<'a>], arena: &Arena<'a>) -> Result<&'a [L<'a>], PassError> {
     let mut flag = false;
     let body = lower_list(tree, arena, &mut flag, 0)?.0;
     /* a void function's return at its end goes (`visit(ir_function_
@@ -1695,7 +1829,7 @@ fn tail_jump(list: &[L<'_>]) -> Option<Strength> {
 /// `visit_block` (:340-358) of `list`; `flag`: the innermost loop's
 /// execute flag is used (`get_execute_flag`, :176-189).
 fn lower_list<'a>(
-    list: &[L<'a>],
+    list: &'a [L<'a>],
     arena: &Arena<'a>,
     flag: &mut bool,
     depth: u32,
@@ -1703,15 +1837,13 @@ fn lower_list<'a>(
     if depth > MAX_DEPTH {
         return Err(shape("control flow nested deeper than 64"));
     }
-    let mut out = AVec::new();
+    let mut out = Rw::new(list);
     let mut rec = Rec::default();
-    let mut rest: &[L<'a>] = list;
+    let mut rest: &'a [L<'a>] = list;
     while let Some((&l, tail)) = rest.split_first() {
         rest = tail;
         match l {
-            L::Instr(_) | L::Select { .. } | L::SetFlag(_) | L::RetSet | L::JumpFlag => {
-                out.push(arena, l).map_err(oom)?
-            }
+            L::Instr(_) | L::Select { .. } | L::SetFlag(_) | L::RetSet | L::JumpFlag => out.push(arena, l)?,
             /* the callee: do_lower_jumps of a function of its own
              * (`visit(ir_function_signature)`, :779-814), outside any
              * loop */
@@ -1723,19 +1855,19 @@ fn lower_list<'a>(
                 }
                 /* nir_lower_returns of the callee before its inlining */
                 let b = if has_call_return(b) { lower_returns(b, arena)? } else { b };
-                out.push(arena, L::Call { body, list: b }).map_err(oom)?;
+                out.push(arena, L::Call { body, list: b })?;
             }
             /* visit(ir_return) (:281-298): what follows is dead; no
              * lowering of a return here (`get_jump_strength`, :287-297,
              * has none), nir_lower_returns takes it */
             L::Return | L::CallReturn => {
-                out.push(arena, l).map_err(oom)?;
+                out.push(arena, l)?;
                 rec.min = Strength::Return;
                 break;
             }
             /* visit(ir_loop_jump) (:260-279): what follows is dead */
             L::Break | L::Continue => {
-                out.push(arena, l).map_err(oom)?;
+                out.push(arena, l)?;
                 rec.min = if matches!(l, L::Break) { Strength::Break } else { Strength::Continue };
                 break;
             }
@@ -1763,7 +1895,7 @@ fn lower_list<'a>(
                 } else {
                     (b, cont)
                 };
-                out.push(arena, L::Loop { body: b, cont, do_while, flag: own }).map_err(oom)?;
+                out.push(arena, L::Loop { body: b, cont, do_while, flag: own })?;
             }
             L::If { cond, then_, else_ } => {
                 let (t0, r0) = lower_list(then_, arena, flag, depth + 1)?;
@@ -1772,7 +1904,7 @@ fn lower_list<'a>(
                 let mut b = [r0, r1];
                 let mut after: Option<L<'a>> = None;
                 /* the code after the if, once it is moved or guarded */
-                let mut next: &[L<'a>] = rest;
+                let mut next: &'a [L<'a>] = rest;
                 loop {
                     /* retry (:402) */
                     let mut j = [tail_jump(t), tail_jump(e)];
@@ -1884,7 +2016,7 @@ fn lower_list<'a>(
                         }
                     }
                 }
-                out.push(arena, L::If { cond, then_: t, else_: e }).map_err(oom)?;
+                out.push(arena, L::If { cond, then_: t, else_: e })?;
                 rest = next;
                 if rec.min != Strength::None {
                     break;
@@ -1892,7 +2024,7 @@ fn lower_list<'a>(
             }
         }
     }
-    Ok((out.into_fit(arena), rec))
+    Ok((out.finish(arena), rec))
 }
 
 /// The `if` conditions are read by the `if` too (`count_uses` counts the
