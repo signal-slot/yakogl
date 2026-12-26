@@ -1104,6 +1104,24 @@ int gc_render_wait(uint32_t fence, uint32_t timeout_ms)
 }
 
 
+/* MMUv2_SEC_COMMAND_CONTROL (hw/state_mmu is not in the C headers). */
+#define GC_MMU_SEC_COMMAND_CONTROL 0x3a4u
+
+/* The three reads a fence that never completes needs to tell its causes
+ * apart (issue #33695): the secure command control after the ring was
+ * started, the interrupt acknowledge, the GIC's view of the GPU's line.
+ * Timeout path only. HI_INTR_ACKNOWLEDGE clears on read: the value is read
+ * once, printed, and not given to the ISR, so a pending event it holds is
+ * consumed here (the recovery that follows resets the core). */
+static void gc_stall_dump_irq(struct gc_dev *g)
+{
+	uint32_t ack = gc_rd(g, VIVS_HI_INTR_ACKNOWLEDGE);
+
+	LOG_ERR("sec: SEC_COMMAND_CONTROL 0x%08x", gc_rd(g, GC_MMU_SEC_COMMAND_CONTROL));
+	LOG_ERR("irq: INTR_ACKNOWLEDGE 0x%08x%s", ack, ack ? " (consumed by this read)" : "");
+	gc_irq_dump(g);
+}
+
 void gc_render_stall_dump(const char *why)
 {
 	struct gc_dev *g = gc_dev_get();
@@ -1135,6 +1153,7 @@ void gc_render_stall_dump(const char *why)
 		gc_rd(g, VIVS_PM_PULSE_EATER));
 	gc_ring_dump(g);
 	gc_mmu_dump(g);
+	gc_stall_dump_irq(g);
 	/* No shader-state read-back here, and none anywhere: reading the
 	 * 0x0800+ state registers from the CPU resets this board. Two builds
 	 * that did it took the board down, one on a wedged GPU and one on a

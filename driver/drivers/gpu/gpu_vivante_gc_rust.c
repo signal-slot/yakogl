@@ -23,6 +23,10 @@
 #include <zephyr/irq.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/util.h>
+#include <zephyr/sys/sys_io.h>
+#if DT_HAS_COMPAT_STATUS_OKAY(arm_gic)
+#include <zephyr/drivers/interrupt_controller/gic.h>
+#endif
 #include <errno.h>
 #include <string.h>
 
@@ -399,9 +403,32 @@ bool gc_irq_handle(struct gc_dev *g)
 	return ours;
 }
 
+/* Entries of the ISR, for the stall dump (gc_irq_dump). */
+static volatile uint32_t gc_isr_entries;
+
 static void gc_isr(const void *arg)
 {
+	gc_isr_entries++;
 	(void)gc_irq_handle((struct gc_dev *)arg);
+}
+
+/* The stall dump's GIC line: the distributor's ISPENDR and ISENABLER bits of
+ * the GPU's interrupt (its INTID from the devicetree, the GIC's base from the
+ * node that Zephyr's gic.h names) and how often the ISR was entered. */
+void gc_irq_dump(struct gc_dev *g)
+{
+	ARG_UNUSED(g);
+#if DT_HAS_COMPAT_STATUS_OKAY(arm_gic)
+	uint32_t irq = DT_INST_IRQN(0);
+	uint32_t word = (irq / 32u) * 4u;
+	uint32_t bit = BIT(irq % 32u);
+
+	LOG_ERR("irq: line %u GIC pend %u enable %u, isr entered %u times", irq,
+		(sys_read32(GICD_ISPENDRn + word) & bit) ? 1u : 0u,
+		(sys_read32(GICD_ISENABLERn + word) & bit) ? 1u : 0u, gc_isr_entries);
+#else
+	LOG_ERR("irq: isr entered %u times (no GIC in the devicetree)", gc_isr_entries);
+#endif
 }
 
 #ifdef CONFIG_YAKOGL_STM32MP2_GPU

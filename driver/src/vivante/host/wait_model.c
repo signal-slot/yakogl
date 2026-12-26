@@ -145,6 +145,10 @@ void gc_mmu_dump(struct gc_dev *g)
 {
 	ARG_UNUSED(g);
 }
+void gc_irq_dump(struct gc_dev *g)
+{
+	ARG_UNUSED(g);
+}
 void gc_idle_state_decode(uint32_t idle)
 {
 	ARG_UNUSED(idle);
