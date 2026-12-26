@@ -558,9 +558,9 @@ fn the_scene_draw_samples_a_ten_level_trilinear_chain() {
         let (base, size) = with_platform(|p| p.alloc_of(u64::from(a[0]))).expect("level 0's address is no allocation");
         assert_eq!(u64::from(a[0]), base, "level 0 is the resource's base");
         assert!(lay.bytes as usize <= size, "the resource ({} bytes) is inside its allocation ({size})", lay.bytes);
-        for l in 0..LEVELS as usize {
+        for (l, &x) in a.iter().enumerate().take(LEVELS as usize) {
             /* each level where the layout puts it, in the one resource */
-            assert_eq!(u64::from(a[l]), base + lay.layer_offset(l as u8, 0) as u64, "level {l}'s address");
+            assert_eq!(u64::from(x), base + lay.layer_offset(l as u8, 0) as u64, "level {l}'s address");
         }
         let mut sorted = a[..LEVELS as usize].to_vec();
         sorted.dedup();
