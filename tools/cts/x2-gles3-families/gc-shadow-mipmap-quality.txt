@@ -2,6 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gc-shadow-mipmap-quality: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the X2 slice 2026-12-25-x2-gles3-e75894ea-rows86-91 (variant rerun-e75894ea, measured on the Armadillo-X2, same SoC and GPU as the Verdin i.MX8MP).
 # Cause: after the depth-format shadow fix, the texture.shadow *_mipmap_linear cases (2d, 2d_array, cube; every compare function and depth format) end in QualityWarning "Low-quality result", not Fail. Not a defect: for a compared depth texture the driver programs the MIP filter LINEAR as NEAREST, as Mesa's etnaviv driver does (third_party Mesa, src/gallium/drivers/etnaviv/etnaviv_texture_desc.c:324-328; ours: samp_ctrl0_word in src/vivante/texture.rs, "2 if compare => GC_TEX_FILTER_NEAREST", see docs/notes/gc-shadow-compare.md). The hardware therefore does not blend the compared results of two mip levels, and dEQP's strict bound for a trilinear shadow lookup is not met while its loose bound is.
+# Unchanged by the X2 slice 2026-12-26-x2-gles3-98fedc94-rows52p86-91 (rerun6, measured on the Armadillo-X2): the 16-bit and 24-bit cases end the same way. The float-depth cases (depth_component32f) went to gc-shadow-float-compare-quality after the 32F fix.
 # issue: #24
-@commit e75894ea
-dEQP-GLES3.functional.texture.shadow.*_mipmap_linear.*	^Low-quality result
+@commit e75894ea 98fedc94
+dEQP-GLES3.functional.texture.shadow.*_mipmap_linear.*_depth_component16	^Low-quality result
+dEQP-GLES3.functional.texture.shadow.*_mipmap_linear.*_depth24_stencil8	^Low-quality result
