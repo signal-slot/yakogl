@@ -474,6 +474,14 @@ Origin = Plain
 
 - Other back ends do not read it, so their words cannot move. Their gate rows
   prove it (the rule of #11251).
+- Four shapes are lowered in a form of their own when the table is asked
+  for, because Mesa keeps what the shared form drops: a structure returned
+  by a function (`UserCall::ret_run`), a void function's return before its
+  end (`UserCall::ret_flag`), a function some paths of which return nothing
+  (no store of zero), and a run-time index into a uniform array of one
+  structure (a select between two reads of it). The front end's test
+  `the_table_moves_nothing_else_on_the_reference_pairs` names every
+  reference stage that moves.
 - #11254 found that precision needs no such table (the classes are already
   recorded, `docs/notes/mali-precision-frontend.md` section 0), so the
   origin table serves only the operator and built-in identity. Its rows

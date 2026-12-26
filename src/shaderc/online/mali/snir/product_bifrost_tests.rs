@@ -216,6 +216,47 @@ fn texc_look_ups_are_mesa_s() {
     }
 }
 
+/// The dEQP-GLES2 programs of a user function whose value is a structure,
+/// that returns before its end or on some paths only, or whose parameter
+/// indexes a uniform array of one structure (from_ir/user_calls.rs,
+/// aggregate_uniform.rs): each program is Mesa's bytes on the G31
+/// (tools/mali/testdata/v7/<name>.*.code, tools/mali/bir_refs.py).
+#[test]
+fn user_functions_are_mesa_s() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata");
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .expect("tools/mali/testdata")
+        .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".vert").map(String::from))
+        .filter(|n| n.starts_with("deqp_snrf_"))
+        .collect();
+    assert!(!names.is_empty());
+    names.extend(
+        ["deqp_fclres_struct_local_int", "deqp_snsy_light1omni", "deqp_unitype_vsmat3_light"].map(String::from),
+    );
+    names.sort();
+    let source = |n: &str, ext: &str| std::fs::read_to_string(dir.join(format!("{n}.{ext}"))).unwrap();
+    let mut bad = Vec::new();
+    for n in &names {
+        let p = match compile(&source(n, "vert"), &source(n, "frag")) {
+            Ok(p) => p,
+            Err(e) => {
+                bad.push(format!("{n}: {e}"));
+                continue;
+            }
+        };
+        let vs = &p.vs.stage.code;
+        let (off, _, _) = p.vs.secondary.unwrap_or_else(|| panic!("{n}: no varying program"));
+        for (code, variant) in
+            [(&p.fs.stage.code[..], "fs"), (&vs[..off as usize], "vs.position"), (&vs[off as usize..], "vs.varying")]
+        {
+            if !is_bytes(code, &testdata_v7(&format!("{n}.{variant}.code"))) {
+                bad.push(format!("{n}: {variant} bytes"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
 /// jm_ref/gl/attr_latefold.vert: `d`'s only use is a product by a vector
 /// of zeros of both signs, which the link keeps and the back end folds
 /// after the link numbered the locations; `d` keeps record 1 (with no

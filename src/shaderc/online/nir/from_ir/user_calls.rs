@@ -93,7 +93,17 @@
 //! front end's flag form ([`UserCall::ret_flag`]), whose flag is named
 //! `return` here ([`expand`]) and which cf.rs `call_returns` gives GLSL's
 //! passes as returns and `lower_returns` lowers as `nir_lower_returns`
-//! does, after `do_lower_jumps`.
+//! does, after `do_lower_jumps`. A void function's `return` before its end
+//! is recorded in that form always: it stores no value whose store could
+//! stand for it. A function some paths of which return nothing leaves
+//! `return_tmp` undefined there (no store), which nir_lower_vars_to_ssa
+//! reads as an undef.
+//!
+//! A function that returns a structure (ES 1.00) by one final `return e`:
+//! `e` fills the front end's run for `return_tmp`, copied whole to the run
+//! for `<name>_retval` after the copies back, which the caller's
+//! assignment copies ([`crate::shaderc::online::ir::RetRun`]; the copies
+//! are aggregates.rs's).
 //!
 //! A body of no instruction (`vec4 f(vec4 a) { return a.yzwx; }`, `int
 //! f(int a) { return a; }`): the front end has the call's value as the
@@ -110,12 +120,14 @@
 //! argument's read the constructor's of a one-lane value or none.
 //!
 //! Refused by name: what the record names (a
-//! void function's early return, an `out` or `inout` matrix parameter
+//! structure or a matrix returned before the end, a value returned before
+//! the end of a function called as a statement, an `out` or `inout` matrix
+//! parameter
 //! (an `in` one is matrix_params.rs's, a structure or an array one
 //! local_arrays.rs's: one `param` copied whole), an
-//! argument of `out` that is no whole variable, a result of a structure
-//! or array, a matrix result computed in another class than the
-//! function's, a function that ends without a `return`), a
+//! argument of `out` that is no whole variable, a structure or array
+//! result in ES 3.00, a matrix result computed in another class than the
+//! function's, a function of a value with no `return`), a
 //! sampler parameter (glsl_to_nir derefs its uniform at the call), a read
 //! of a parameter the front end folded (a constant argument), and the
 //! shapes where the IR shares one value between two of these places (but
@@ -429,6 +441,18 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         if let Some(l) = c.ret_flag {
             let d = locals.as_mut_slice().get_mut(l.0 as usize).ok_or(shape("a return flag of no local"))?;
             d.name = arena.alloc_str("return").map_err(oom)?;
+        }
+        /* a structure's value: two variables of the call's own, the
+         * front end's copies whole ones (aggregates.rs) */
+        if let Some(r) = c.ret_run {
+            for (first, name, role) in [(r.tmp, "return_tmp", Role::Return), (r.retval, "retval", Role::Retval)] {
+                super::local_arrays::check(m, first, u16::from(r.slots))?;
+                let name = arena.alloc_str(name).map_err(oom)?;
+                for l in first.0 as usize..first.0 as usize + usize::from(r.slots) {
+                    locals.as_mut_slice()[l].name = name;
+                    roles.as_mut_slice()[l] = role;
+                }
+            }
         }
         if let (Some(l), Some(v)) = (c.slot, c.ret) {
             let d = locals.as_slice()[l.0 as usize];
@@ -2295,6 +2319,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             self.b.sh.var_mut(var).ty.base = BaseType::Bool;
             self.ret_flags.push(self.arena, var).map_err(oom)?;
             self.return_flag(false)?;
+            /* the first statement's left-hand side after it */
+            self.end_statement()?;
         }
         let top = self.here();
         let outer = self.region;
