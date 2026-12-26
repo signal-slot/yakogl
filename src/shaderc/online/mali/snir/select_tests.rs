@@ -24,13 +24,13 @@ use std::string::{String, ToString};
 use std::vec::Vec;
 
 use super::super::tests::{region, Region};
-use super::super::{fau, finish_passes_nir, no_psiz_copy, prog, remove_psiz_write, Marks, MAX_CODE_WORDS};
+use super::super::{fau, finish_passes_nir, no_psiz_copy, prog, remove_psiz_write, Marks};
 use super::io_fs::FsInfo;
 #[cfg(not(feature = "report-es2"))]
 use super::select::FsLoad;
 use super::select::{fs_variant, ubo_layout, vs_variant, FsRecord, VsRecord};
 use super::{parse, PassError, Stage};
-use crate::shaderc::online::arena::Arena;
+use crate::shaderc::online::arena::{AVec, Arena};
 use crate::shaderc::online::store;
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
@@ -106,12 +106,13 @@ pub(super) fn variant_of(
     let ubo = ubo_layout(m, sh).map_err(refusal)?;
     let mut p = prog(scratch).map_err(|e| format!("{e:?}"))?;
     let rec = vs_variant(&mut p, sh, scratch).map_err(refusal)?;
-    let out = scratch.alloc_filled(MAX_CODE_WORDS, 0u64).map_err(|e| format!("{e:?}"))?;
+    let mut out = AVec::new();
     let mut marks = Marks::default();
-    let c = finish_passes_nir(&mut p, layout, false, &ubo, scratch, out, &mut marks).map_err(|e| format!("{e:?}"))?;
-    let words = trim(&out[..c.words]);
-    let n = no_psiz_copy(&mut p, &mut out[c.words..]).map_err(|e| format!("{e:?}"))?;
-    let no_psiz = trim(&out[c.words..c.words + n]);
+    let c =
+        finish_passes_nir(&mut p, layout, false, &ubo, scratch, &mut out, &mut marks).map_err(|e| format!("{e:?}"))?;
+    let n = no_psiz_copy(&mut p, &mut out, scratch).map_err(|e| format!("{e:?}"))?;
+    let words = trim(&out.as_slice()[..c.words]);
+    let no_psiz = trim(&out.as_slice()[c.words..c.words + n]);
     Ok(Program { words, no_psiz, work_reg_count: c.work_reg_count, preload: c.preload, rec })
 }
 
@@ -523,12 +524,12 @@ pub(super) fn fs_program_of(
     let ubo = ubo_layout(m, sh).map_err(refusal)?;
     let mut p = prog(scratch).map_err(|e| format!("{e:?}"))?;
     let rec = fs_variant(&mut p, sh, info, scratch).map_err(refusal)?;
-    let out = scratch.alloc_filled(MAX_CODE_WORDS, 0u64).map_err(|e| format!("{e:?}"))?;
+    let mut out = AVec::new();
     let mut marks = Marks::default();
     let mut layout = fau::Layout::EMPTY;
-    let c =
-        finish_passes_nir(&mut p, &mut layout, true, &ubo, scratch, out, &mut marks).map_err(|e| format!("{e:?}"))?;
-    Ok(FsProgram { words: trim(&out[..c.words]), work_reg_count: c.work_reg_count, preload: c.preload, rec })
+    let c = finish_passes_nir(&mut p, &mut layout, true, &ubo, scratch, &mut out, &mut marks)
+        .map_err(|e| format!("{e:?}"))?;
+    Ok(FsProgram { words: trim(&out.as_slice()[..c.words]), work_reg_count: c.work_reg_count, preload: c.preload, rec })
 }
 
 /// One reference's fragment shader: its GLSL (for the module the uniform
@@ -1055,10 +1056,10 @@ fn a_16_bit_select_on_a_whole_word_is_csel_v2u16() {
     let mut p = prog(&arena).unwrap();
     fs_variant(&mut p, &mut sh, &target0(), &arena).unwrap();
     let ubo = super::super::select::UboLayout::NONE;
-    let out = arena.alloc_filled(MAX_CODE_WORDS, 0u64).unwrap();
+    let mut out = AVec::new();
     let mut layout = fau::Layout::EMPTY;
-    let c = finish_passes_nir(&mut p, &mut layout, true, &ubo, &arena, out, &mut Marks::default()).unwrap();
-    let texts: Vec<String> = out[..c.words]
+    let c = finish_passes_nir(&mut p, &mut layout, true, &ubo, &arena, &mut out, &mut Marks::default()).unwrap();
+    let texts: Vec<String> = out.as_slice()[..c.words]
         .iter()
         .map(|&w| {
             let mut s = String::new();

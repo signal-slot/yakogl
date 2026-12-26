@@ -1106,14 +1106,25 @@ fn branch_offset(p: &Prog<'_>, k: usize) -> i32 {
     }
 }
 
+/// The words [`pack`] writes for `p`: its instructions, then zeros up to
+/// the next multiple of 128 bytes past 16 more (`bi_pack_valhall`,
+/// va_pack.c:1225-1239); none for an empty program.
+pub fn padded_words(p: &Prog<'_>) -> usize {
+    if p.n == 0 {
+        return 0;
+    }
+    (p.n * 8 + 16).div_ceil(128) * 128 / 8
+}
+
 /// The bytes of a program: its words, then zeros up to the next multiple of
 /// 128 bytes past 16 more (`bi_pack_valhall`, va_pack.c:1225-1239); an
-/// empty program stays empty. Returns the words written, padding included.
+/// empty program stays empty. Returns the words written, padding included
+/// ([`padded_words`]); `out` must hold them.
 pub fn pack(p: &Prog<'_>, out: &mut [u64]) -> Result<usize, MaliError> {
     if p.n == 0 {
         return Ok(0);
     }
-    let padded = (p.n * 8 + 16).div_ceil(128) * 128 / 8;
+    let padded = padded_words(p);
     if padded > out.len() {
         return Err(MaliError::Defect(Defect::CodeBuffer));
     }

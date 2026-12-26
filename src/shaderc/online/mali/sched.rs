@@ -41,8 +41,18 @@ use crate::shaderc::online::arena::Arena;
 /// sources ([`MAX_SRCS`]), the last preload and at most three of the
 /// memory-load, memory-store and coverage chains (a DISCARD's three). Like
 /// util/dag.c's per-node child lists, this bounds a node's row and not a
-/// block, which [`MAX_INSTRS`] alone bounds.
+/// block, whose tables [`pressure_schedule`] sizes from the largest block
+/// ([`MAX_BLOCK_INSTRS`]).
 const MAX_CHILDREN: usize = MAX_SRCS + 4;
+
+/// The most instructions one block may hold here: the DAG's nodes and the
+/// block's order are `u16` indices, and [`schedule_capped`]'s order is
+/// placed after the block's own instructions, so twice the block must be
+/// indexable. Mesa's `bi_schedule` has no such bound (its DAG nodes are
+/// pointers); a program's table grows past [`MAX_INSTRS`] in the arena
+/// (bir.rs `Prog::new_in`), so a longer block is refused by name
+/// ([`MaliError::InstrTableFull`]), not cut.
+const MAX_BLOCK_INSTRS: usize = (u16::MAX as usize + 1) / 2;
 
 /// The values one [`Cap`] holds: each walk names at most three per kept
 /// loop (its `cap_nodes`, `snir/loop_cap.rs` `Caps`), and
@@ -678,7 +688,7 @@ pub fn iterator_schedule(p: &mut Prog<'_>) -> Result<(), MaliError> {
 
 /// `bi_pressure_schedule` (:278-293): each block, with its live-out set.
 pub fn pressure_schedule(p: &mut Prog<'_>, scratch: &Arena<'_>) -> Result<(), MaliError> {
-    if p.n > MAX_INSTRS || p.cap.over || p.cap_words.over {
+    if p.cap.over || p.cap_words.over {
         return Err(MaliError::Defect(super::Defect::ScheduleTable));
     }
     let live_out = liveness_ssa(p, scratch)?;
@@ -690,6 +700,9 @@ pub fn pressure_schedule(p: &mut Prog<'_>, scratch: &Arena<'_>) -> Result<(), Ma
         .map(|b| p.block_end(b) - p.block_start(b))
         .max()
         .unwrap_or(0);
+    if max_n > MAX_BLOCK_INSTRS {
+        return Err(MaliError::InstrTableFull);
+    }
     let oos = |_| MaliError::OutOfScratch;
     let (nv, w) = (p.value_count(), live_out.words);
     let mut tables = Tables {
