@@ -44,6 +44,7 @@
 //! groups of one mode in the order they first appear (Mesa walks its hash
 //! table, whose order only matters for a combination).
 
+use super::super::arena::AVec;
 use super::super::MaliError;
 use super::nir_builder::extract_bits;
 use super::opt_sink::intrinsic_can_reorder;
@@ -69,9 +70,8 @@ const MODE_GLOBAL: usize = 1;
 
 /// An offset term `s * mul` (`struct offset_term`, :149-162) with its
 /// `offset_def_num_lsbz` (`fill_in_offset_defs`, :550-565; at most 64,
-/// so a byte in the padding beside `comp`: an `Entry` is copied in tables
-/// of 256 on the stack, and a wider field grew a compile's stack by 24 KiB,
-/// tests/mali_locals.rs).
+/// so a byte in the padding beside `comp`: the scratch arena holds an
+/// `Entry` for every access of a block).
 #[derive(Clone, Copy, Debug)]
 struct Term {
     def: DefId,
@@ -82,9 +82,9 @@ struct Term {
 
 const _: () = assert!(size_of::<Term>() == 16);
 
-/// The most terms of an address here (Mesa's `terms[32]`): an `Entry` is
-/// copied in tables of 256, so its terms stay few; an address of more is
-/// refused by name.
+/// The most terms of an address here (Mesa's `terms[32]`): a block's
+/// accesses are held in tables of [`Entry`], so its terms stay few; an
+/// address of more is refused by name.
 const MAX_TERMS: usize = 4;
 
 /// `struct entry` (:181-216), the fields used here.
@@ -474,16 +474,12 @@ fn new_bit_size(sh: &Shader, low: &Entry, high: &Entry) -> Option<u32> {
 /// `vectorize_entries` (:1743-1771) on one group: sorted by offset, then
 /// by index (`sort_entries`, :300-318), combined while a round combines
 /// (`vectorize_sorted_entries`), then `update_align` of what is left.
+/// Each of `slots` holds an access of the group.
 /// Returns (progress, whether a pair was combined).
-fn vectorize_group(sh: &mut Shader, group: &mut [Entry]) -> R<(bool, bool)> {
+fn vectorize_group(sh: &mut Shader, slots: &mut [Option<Entry>]) -> R<(bool, bool)> {
     /* the index breaks every tie: a total order, which any sort gives
      * alike */
-    group.sort_unstable_by(|a, b| a.offset.cmp(&b.offset).then(a.index.cmp(&b.index)));
-    let mut slots = [None::<Entry>; MAX_ENTRIES];
-    for (k, e) in group.iter().enumerate() {
-        slots[k] = Some(*e);
-    }
-    let slots = &mut slots[..group.len()];
+    slots.sort_unstable_by_key(|e| e.as_ref().map(|e| (e.offset, e.index)));
     let mut combined = false;
     while vectorize_sorted_entries(sh, slots)? {
         combined = true;
@@ -756,9 +752,6 @@ fn intrinsic_ncomps(sh: &Shader, i: InstrId) -> u32 {
     }
 }
 
-/// The most accesses one block holds here.
-const MAX_ENTRIES: usize = 256;
-
 /// `nir_opt_load_store_vectorize` with panfrost's options
 /// (bifrost_nir.c:298-310): the alignment of each access updated; refused
 /// when two accesses would be combined.
@@ -799,8 +792,14 @@ fn process_block<'a>(
     block: BlockId,
     last: &mut [[Option<InstrId>; 2]],
 ) -> R<bool> {
-    let mut entries = [None::<Entry>; MAX_ENTRIES];
-    let mut n = 0;
+    let oom = |_| PassError::Mali(MaliError::OutOfScratch);
+    /* Mesa's `ralloc`ed entries: the block's accesses and one a mode of the
+     * predecessors' */
+    let accesses = sh
+        .block_instrs(block)
+        .filter(|&i| matches!(sh.instr(i).kind, Kind::Intrinsic { op, .. } if info(op).is_some()))
+        .count();
+    let mut entries = AVec::<'a, Entry>::with_capacity(sh.arena, accesses + 2).map_err(oom)?;
     /* add_entries_from_predecessor (:1871-1920) */
     let parent = sh.cf(sh.block(block).cf).parent;
     let lp = if !parent.is_none()
@@ -841,8 +840,7 @@ fn process_block<'a>(
         }
         if let Some(i) = entry {
             if let Some(e) = create_entry(sh, ht, i, -1)? {
-                entries[n] = Some(e);
-                n += 1;
+                entries.push(sh.arena, e).map_err(oom)?;
             }
         }
     }
@@ -859,38 +857,36 @@ fn process_block<'a>(
             }
         }
         if let Some(e) = create_entry(sh, ht, i, index)? {
-            if n == MAX_ENTRIES {
-                return Err(PassError::Refused { pass: PASS, shape: "more than 256 memory accesses in a block" });
-            }
-            entries[n] = Some(e);
-            n += 1;
+            entries.push(sh.arena, e).map_err(oom)?;
         }
     }
     let mut progress = false;
     let made_before = sh.num_instrs();
     let mut several_combined = false;
+    let n = entries.len();
+    let mut done = AVec::<'a, bool>::with_capacity(sh.arena, n).map_err(oom)?;
+    let mut group = AVec::<'a, Option<Entry>>::with_capacity(sh.arena, n).map_err(oom)?;
     for mode in [MODE_UBO, MODE_GLOBAL] {
         let mut groups_combined = false;
         for is_store in [false, true] {
             /* the groups by key, in the order they first appear */
-            let mut done = [false; MAX_ENTRIES];
+            done.truncate(0);
+            for _ in 0..n {
+                done.push(sh.arena, false).map_err(oom)?;
+            }
             for k in 0..n {
-                let Some(e) = entries[k] else { continue };
+                let e = entries[k];
                 if done[k] || e.mode != mode || e.is_store != is_store {
                     continue;
                 }
-                let mut group = [e; MAX_ENTRIES];
-                let mut g = 0;
-                for (j, d) in done.iter_mut().enumerate().take(n).skip(k) {
-                    if let Some(o) = entries[j] {
-                        if o.mode == mode && o.is_store == is_store && o.same_key(&e) {
-                            group[g] = o;
-                            g += 1;
-                            *d = true;
-                        }
+                group.truncate(0);
+                for (o, d) in entries.as_slice().iter().zip(done.as_mut_slice()).skip(k) {
+                    if o.mode == mode && o.is_store == is_store && o.same_key(&e) {
+                        group.push(sh.arena, Some(*o)).map_err(oom)?;
+                        *d = true;
                     }
                 }
-                let (p, combined) = vectorize_group(sh, &mut group[..g])?;
+                let (p, combined) = vectorize_group(sh, group.as_mut_slice())?;
                 progress |= p;
                 if combined {
                     /* Mesa walks its hash table of groups, whose order
@@ -902,12 +898,15 @@ fn process_block<'a>(
         }
         /* the block's last load entry of the mode, after the loads */
         /* (a load a combination removed has left the list) */
-        if let Some(e) = entries[..n].iter().rev().flatten().find(|e| e.mode == mode && sh.instr(e.instr).linked) {
+        if let Some(e) = entries.as_slice().iter().rev().find(|e| e.mode == mode && sh.instr(e.instr).linked) {
             if !e.is_store {
                 last[sh.block(block).index as usize][mode] = Some(e.instr);
             }
         }
     }
+    group.release(sh.arena);
+    done.release(sh.arena);
+    entries.release(sh.arena);
     if several_combined {
         order_free(sh, made_before)?;
     }

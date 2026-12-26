@@ -74,3 +74,10 @@ vertex_cube_lod ../../../testdata/v7/texc/vertex_cube_lod.vert ../../../testdata
 # (both stages read u_var0[1], not u_var0[0]; dEQP-GLES2.functional.
 # uniform_api.random.22, .32): Mesa binds element 0's unit at index 0 too
 sampler_hole sampler_hole.vert sampler_hole.frag
+# samplers in nested arrays of a structure, most of them read by no
+# look-up (dEQP-GLES2.functional.uniform_api.random.3, .23, .79's form):
+# each index holds its own member's unit, not the front end's order
+sampler_nested sampler_nested.vert sampler_nested.frag
+# an array of structures of samplers read in part by each stage and passed
+# as a parameter (shaders.struct.uniform.sampler_in_array_function_arg_*)
+sampler_structs sampler_structs.vert sampler_structs.frag

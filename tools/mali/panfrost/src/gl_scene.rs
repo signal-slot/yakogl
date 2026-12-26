@@ -14,7 +14,7 @@
 //! attachments; the attributes bound to 0, 1, ... in declaration order,
 //! each a client array of six zero vec4s (`--constant-attrib` gives one
 //! its current value instead, `--interleaved` one zeroed array buffer);
-//! each sampler a texture at its own unit (a samplerCube gl_test case
+//! each sampler, a structure's too, a texture at its own unit (a samplerCube gl_test case
 //! 113's 16x16 RGBA8 cube of five levels, a sampler2D `--tex2d`'s or a 2x2
 //! RGBA8; `--etc1` makes each of them GL_ETC1_RGB8_OES blocks, an
 //! ascending byte count a block); `--uniform-values` sets uniform k's component c to 16(k + 1) +
@@ -425,6 +425,73 @@ fn uniforms(texts: &[&str]) -> Vec<(String, String)> {
     out
 }
 
+/// The struct types of GLSL ES 1.00 sources written one member a line,
+/// each once: (name, its members' (name, type, array length)).
+type Structs = Vec<(String, Vec<(String, String, Option<usize>)>)>;
+
+/// `a` or `a[3]`: the name and the array's length.
+fn declarator(d: &str) -> (String, Option<usize>) {
+    match d.trim().split_once('[') {
+        Some((n, l)) => (n.trim().to_string(), l.trim_end_matches(']').trim().parse().ok()),
+        None => (d.trim().to_string(), None),
+    }
+}
+
+fn struct_types(texts: &[&str]) -> Structs {
+    let mut out: Structs = Vec::new();
+    for text in texts {
+        let mut lines = text.lines().map(str::trim);
+        while let Some(l) = lines.next() {
+            let Some(name) = l.strip_prefix("struct ").and_then(|r| r.strip_suffix('{')) else { continue };
+            let mut members = Vec::new();
+            for m in lines.by_ref().take_while(|m| *m != "};") {
+                let mut w =
+                    m.trim_end_matches(';').split_whitespace().filter(|w| !["highp", "mediump", "lowp"].contains(w));
+                let (Some(ty), d) = (w.next(), w.collect::<Vec<_>>().join(" ")) else { continue };
+                members.extend(d.split(',').map(declarator).map(|(n, len)| (n, ty.to_string(), len)));
+            }
+            if !out.iter().any(|(n, _)| n == name.trim()) {
+                out.push((name.trim().to_string(), members));
+            }
+        }
+    }
+    out
+}
+
+/// The samplers to bind, in unit order (gl_ref.py `sampler_leaves`): the
+/// plain sampler uniforms and the sampler leaves of the struct uniforms,
+/// element by element and depth first, each at its declaration's place.
+fn sampler_leaves(texts: &[&str]) -> Vec<(String, String)> {
+    fn expand(name: &str, ty: &str, len: Option<usize>, structs: &Structs, out: &mut Vec<(String, String)>) {
+        let elements = match len {
+            None => vec![name.to_string()],
+            Some(n) => (0..n).map(|k| format!("{name}[{k}]")).collect(),
+        };
+        for e in elements {
+            match structs.iter().find(|s| s.0 == ty) {
+                Some((_, members)) => {
+                    for (n, t, l) in members {
+                        expand(&format!("{e}.{n}"), t, *l, structs, out);
+                    }
+                }
+                None => out.push((e, ty.to_string())),
+            }
+        }
+    }
+    let structs = struct_types(texts);
+    let mut out = Vec::new();
+    for (name, ty) in uniforms(texts) {
+        if structs.iter().any(|s| s.0 == ty) {
+            let (n, len) = declarator(&name);
+            expand(&n, &ty, len, &structs, &mut out);
+        } else {
+            out.push((name, ty));
+        }
+    }
+    out.retain(|(_, ty)| ty == "sampler2D" || ty == "samplerCube");
+    out
+}
+
 /// The attributes of a GLSL ES 1.00 vertex shader in declaration order.
 fn attributes(vs: &str) -> Vec<String> {
     attribute_widths(vs).into_iter().map(|(n, _)| n).collect()
@@ -624,10 +691,7 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
         };
         /* the samplers, a texture each at its own unit */
         let mut unit = 0;
-        for (name, ty) in &decls {
-            if ty != "sampler2D" && ty != "samplerCube" {
-                continue;
-            }
+        for (name, ty) in &sampler_leaves(&[&vs_text, &fs_text]) {
             let mut t = 0;
             glActiveTexture(GL_TEXTURE0 + unit);
             glGenTextures(1, &mut t);

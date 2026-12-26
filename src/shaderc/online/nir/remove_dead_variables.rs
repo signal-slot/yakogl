@@ -27,7 +27,7 @@
 //! pointer initializers do not exist here.
 
 use super::super::MaliError;
-use super::{metadata, mode, DerefType, InstrId, Kind, NirIntrinsic, Parent, PassError, Shader, VarId};
+use super::{lower_samplers, metadata, mode, DerefType, InstrId, Kind, NirIntrinsic, Parent, PassError, Shader, VarId};
 
 /// `deref_used_for_not_store` (:31-61).
 fn deref_used_for_not_store(sh: &Shader, deref: InstrId) -> bool {
@@ -73,6 +73,21 @@ pub fn remove_dead_variables(sh: &mut Shader, modes: u32) -> Result<bool, PassEr
             live[dr.var.0 as usize] = true;
         }
         b = sh.block_cf_tree_next(b);
+    }
+
+    /* a read sampler of an array of structures: Mesa's deref starts at the
+     * structure array, which stays (the translation splits the sampler out
+     * at once, from_ir/tex.rs `struct_samplers`; its size and its
+     * samplers' indices are the array's, link_uniforms.rs and
+     * lower_samplers.rs) */
+    for v in 0..n {
+        let var = sh.var(VarId(v as u32));
+        if !live[v] || var.mode != mode::UNIFORM {
+            continue;
+        }
+        if let Some(h) = lower_samplers::split_root(var.name).and_then(|root| lower_samplers::holder_of(sh, root)) {
+            live[h.0 as usize] |= sh.var(h).ty.array != 0;
+        }
     }
 
     /* remove_dead_vars (:146-164), on the shader's list and then on the

@@ -301,38 +301,6 @@ fn group_a_passes_the_struct_sampler_site() {
     }
 }
 
-/// The shapes the split does not number as Mesa does are refused by name.
-#[test]
-fn the_other_structure_shapes_are_refused_by_name() {
-    let _one = serial();
-    let vs = "attribute highp vec4 a_position;\nvarying mediump vec4 v_coords;\n\
-              void main() { gl_Position = a_position; v_coords = a_position; }\n";
-    let cases: &[(&str, &str)] = &[
-        /* u.b unread in a structure that is no array: Mesa's index, now
-         * (tests/mali_snir_struct_sampler.rs) */
-        /* u[1] unread: update_array_sizes would not shrink Mesa's */
-        (
-            "precision mediump float;\nstruct S { sampler2D a; };\nuniform S u[2];\n\
-             varying mediump vec4 v_coords;\nvoid main() { gl_FragColor = texture2D(u[0].a, v_coords.xy); }\n",
-            "a structure some of whose samplers no look-up of the stage reads",
-        ),
-        /* a sampler array in an array of structures: sampler2D[2][2] */
-        (
-            "precision mediump float;\nstruct S { sampler2D a[2]; };\nuniform S u[2];\n\
-             varying mediump vec4 v_coords;\nvoid main() { gl_FragColor = texture2D(u[0].a[0], v_coords.xy) \
-             + texture2D(u[0].a[1], v_coords.xy) + texture2D(u[1].a[0], v_coords.xy) \
-             + texture2D(u[1].a[1], v_coords.xy); }\n",
-            "a sampler array in an array of structures",
-        ),
-    ];
-    for (fs, want) in cases {
-        match program(vs, fs) {
-            Err(e) => assert!(e.contains(want), "{fs}: refused, but not as `{want}`: {e}"),
-            Ok(_) => panic!("{fs}: compiled, want the refusal `{want}`"),
-        }
-    }
-}
-
 /// The split variable's element k is the k-th element of the front end's
 /// rows of its path, in their order: an array of structures' rows
 /// `u[k].m`, a member array's row `u.m` element by element.

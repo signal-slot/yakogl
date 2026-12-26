@@ -11,7 +11,8 @@
 //! ir_basic_block.cpp:79-82). glsl_to_nir makes the call
 //! (glsl_to_nir.cpp:1807-1890): a `return_tmp` for the result, then for
 //! each parameter a variable `param` that an `in` or `inout` parameter
-//! stores its argument in (an opaque one has none, :1830-1832), the call,
+//! stores its argument in (one that holds a sampler has none, it is the
+//! argument's deref, :1829-1832), the call,
 //! the copy back of each `out` and `inout` parameter to its argument and
 //! last `<name>_retval = return_tmp`. In the callee a parameter's read is
 //! a read of that variable (:2850-2867) and `return e` stores `e` in the
@@ -115,8 +116,7 @@
 //! local_arrays.rs's: one `param` copied whole), an
 //! argument of `out` that is no whole variable, a result of a structure
 //! or array, a matrix result computed in another class than the
-//! function's, a function that ends without a `return`), a
-//! sampler parameter (glsl_to_nir derefs its uniform at the call), a read
+//! function's, a function that ends without a `return`), a read
 //! of a parameter the front end folded (a constant argument), and the
 //! shapes where the IR shares one value between two of these places (but
 //! nested calls of bodies of no instruction).
@@ -404,11 +404,13 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
                         moved[s as usize] = true;
                     }
                 }
-                /* glsl_to_nir derefs the uniform at the call
-                 * (glsl_to_nir.cpp:1830-1832), the look-up reads that deref */
-                CallParam::Sampler => {
-                    return Err(shape("a sampler parameter (glsl_to_nir derefs its uniform at the call; not built)"))
-                }
+                /* no variable: glsl_to_nir passes the uniform's deref
+                 * (glsl_to_nir.cpp:1829-1832, `glsl_contains_opaque`), and
+                 * the look-up reads the uniform through it, which is what
+                 * the IR's look-up names (tex.rs `sampler_of`); a value
+                 * beside the sampler in a structure parameter is read
+                 * from the uniform the same way */
+                CallParam::Sampler => {}
             }
         }
         /* a mediump or lowp float result: `<name>_retval` is mediump

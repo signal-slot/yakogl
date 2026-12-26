@@ -383,8 +383,8 @@ const MAX_JOINED: usize = JOIN_LOADS / 2;
 const JOIN_LOADS: usize = 256;
 
 /* The block's `load_ubo`s one variant of the shader NIR keeps
- * ([`UboLayout::from_loads`]) fit [`MAX_JOINED`]: a load is a word or more,
- * and more words than the FAU's 128 are not pushed. */
+ * ([`UboLayout::from_loads`]) that can be pushed fit [`MAX_JOINED`]: a load
+ * is a word or more, and more words than the FAU's 128 are not pushed. */
 const _: () = assert!(MAX_JOINED >= 128);
 
 /// The rows one stage's layout holds: a mediump fragment shader's array
@@ -713,9 +713,15 @@ impl UboLayout {
             if words == 0 || first < end {
                 return Err(MaliError::Defect(super::Defect::IrIndex));
             }
-            *l.joined.get_mut(l.njoined).ok_or(MaliError::UboRowsFull)? = (first, words);
-            l.njoined += 1;
             end = first + words;
+            /* the push takes the loads in word order until one does not
+             * fit (`bi_pick_ubo`, bi_opt_push_ubo.c:118-147), and the
+             * table's MAX_JOINED loads of a word or more fill the FAU's 128
+             * words: a load past them is never pushed */
+            if let Some(j) = l.joined.get_mut(l.njoined) {
+                *j = (first, words);
+                l.njoined += 1;
+            }
         }
         Ok(l)
     }

@@ -21,7 +21,7 @@
 //!   words already, so the host test route never saw the stop.
 //! - the two `unused_uniforms` programs: "a structure some of whose
 //!   samplers no look-up of the stage reads (Mesa numbers them all)"
-//!   (from_ir/tex.rs `struct_read_whole`). Item snir-struct-sampler (plan
+//!   (from_ir/tex.rs). Item snir-struct-sampler (plan
 //!   #494) lowers that stop and pins it in tests/mali_snir_struct_sampler.rs.
 //!   This file accepts that refusal or the program's words. Behind it,
 //!   `_both`'s vertex shader reads `u_var.m3[1]` as a cube.
@@ -89,7 +89,7 @@ const BOTH: &[&str] = &[
 const UNUSED: &[&str] = &["uapi_iq_unused_both", "uapi_iq_unused_fragment"];
 
 /// The translation's refusal of the unread structure samplers
-/// (from_ir/tex.rs `struct_read_whole`), lowered by snir-struct-sampler.
+/// (from_ir/tex.rs), lowered by snir-struct-sampler.
 const UNREAD: &str = "a structure some of whose samplers no look-up of the stage reads";
 
 /// The product's refusal this file's change lifts.

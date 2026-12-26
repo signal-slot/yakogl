@@ -76,18 +76,21 @@ const PATH: &str = "the path refuses it";
 /// values the record writes) differ from Mesa's.
 const FAU_VALUES: &str = "the product's FAU words of the uniform values";
 
-const SAMPLER_ARRAY_IN_STRUCT_ARRAY: &str = "a sampler array in an array of structures (an array of arrays)";
-const SAMPLER_IN_NESTED_ARRAYS: &str = "a sampler in nested arrays of structures (an array of arrays)";
+/// The Valhall back end's instruction table.
+const LONG: &str = "a program longer than the back end's 1536-instruction table";
 
 /// Each refused case of the slice: `uniform_api.random.<N>`, its
 /// reference, the path's outcome and the product's.
 const PROGRAMS: &[(u32, &str, Path, Product)] = &[
-    (3, "deqp_snir_suni_rnd3", Path::Refused(SAMPLER_ARRAY_IN_STRUCT_ARRAY), Product::Gap(PATH)),
+    /* 3, 23, 79: the samplers in nested arrays are lowered
+     * (tests/mali_snir_sampler_params.rs); the arch-7 compile gives
+     * Mesa's bytes (tools/mali/testdata/v7/samplers/) */
+    (3, "deqp_snir_suni_rnd3", Path::Refused(LONG), Product::Gap(PATH)),
     (8, "deqp_snir_suni_rnd8", Path::Mesa, Product::Gap(SCRATCH)),
     (13, "deqp_snir_suni_rnd13", Path::Mesa, Product::Gap(SCRATCH)),
     /* lowered here: fp16 uniforms past the FAU, LD_PKA.i16 */
     (21, "deqp_snir_suni_rnd21", Path::Mesa, Product::Gap(SCRATCH)),
-    (23, "deqp_snir_suni_rnd23", Path::Refused(SAMPLER_IN_NESTED_ARRAYS), Product::Gap(PATH)),
+    (23, "deqp_snir_suni_rnd23", Path::Refused(LONG), Product::Gap(PATH)),
     /* 24, 41: Mesa's words on the path before this change
      * (tests/mali_snir_struct_sampler.rs) */
     (24, "deqp_snir_suni_rnd24", Path::Mesa, Product::Gap(SCRATCH)),
@@ -102,7 +105,7 @@ const PROGRAMS: &[(u32, &str, Path, Product)] = &[
     (72, "deqp_snir_s1bcd_c_rnd72", Path::Mesa, Product::Gap(BOOL_WORD)),
     (75, "deqp_snir_suni_rnd75", Path::Mesa, Product::Gap(SCRATCH)),
     (78, "deqp_snir_s1bcd_c_rnd78", Path::Mesa, Product::Mesa),
-    (79, "deqp_snir_suni_rnd79", Path::Refused(SAMPLER_IN_NESTED_ARRAYS), Product::Gap(PATH)),
+    (79, "deqp_snir_suni_rnd79", Path::Refused(LONG), Product::Gap(PATH)),
     (81, "deqp_snir_suni_rnd81", Path::Mesa, Product::Gap(SCRATCH)),
     /* Mesa's words on the path before this change
      * (tests/mali_snir_sampler_struct.rs) */

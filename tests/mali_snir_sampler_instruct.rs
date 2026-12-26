@@ -294,19 +294,3 @@ fn the_records_publish_mesa_s_descriptor_order() {
     release(&v);
     release(&f);
 }
-
-/// A sampler declared before a structure of samplers and values, both read:
-/// Mesa numbers the sampler first (the source's order), while the
-/// structure's variable stands among the block's uniforms; refused by
-/// name, not numbered differently.
-#[test]
-fn a_sampler_before_a_structure_of_samplers_and_values_is_refused() {
-    let vs = "attribute highp vec4 a_position;\nvoid main (void) { gl_Position = a_position; }\n";
-    let fs = "precision mediump float;\n\
-              struct S { float a; sampler2D t; };\n\
-              uniform sampler2D u_first;\n\
-              uniform S u_s;\n\
-              void main (void) { gl_FragColor = texture2D(u_first, vec2(0.0)) + texture2D(u_s.t, vec2(0.0)) * u_s.a; }\n";
-    let e = compiled(vs, fs).map(|_| ()).expect_err("refused");
-    assert!(e.contains("a look-up of a sampler declared before a structure holding samplers and values"), "{e}");
-}

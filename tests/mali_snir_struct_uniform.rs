@@ -39,7 +39,7 @@
 //! - `shape_resize`: an array of structures `update_array_sizes` shortens
 //!   to its last read element, then a uniform after it.
 //!
-//! Three checks:
+//! Two checks:
 //!
 //! - [`MESA_IN_THE_PRODUCT`]: the program through the shader NIR path's
 //!   product (`compile_program_stage` of each stage, the record's words,
@@ -51,8 +51,6 @@
 //!   and `.8` showed it as the vertex link's "the fragment shader is not
 //!   known" and the product's own front end run, until the path's runs
 //!   were given the whole scratch (item route-gap).
-//! - [`STILL_REFUSED`]: the group-E programs the path still refuses, with
-//!   the place each stops now.
 //!
 //! And dEQP-GLES2's `shaders.struct.uniform.struct_array_dynamic_index_fragment`
 //! and `array_member_dynamic_index_fragment` ([`DEQP_BLOCK_LOADS`],
@@ -113,29 +111,6 @@ const MESA_ON_THE_PATH: &[(&str, &str)] = &[
     /* more uniform words than the FAU holds: the rest load from the UBO
      * as Mesa's (tests/mali_snir_uapi_random.rs) */
     ("deqp_snir_suni_rnd21", OUT_OF_SCRATCH),
-];
-
-/// The stops of the programs the path still refuses.
-const SAMPLER_ARRAY_IN_STRUCT_ARRAY: &str = "a sampler array in an array of structures (an array of arrays)";
-const SAMPLER_IN_NESTED_ARRAYS: &str = "a sampler in nested arrays of structures (an array of arrays)";
-
-/// Each group-E program the path still refuses, and where it stops.
-const STILL_REFUSED: &[(&str, &str)] = &[
-    /* u_var0.m0[k].m2 a sampler array inside an array of structures */
-    ("deqp_snir_suni_rnd3", SAMPLER_ARRAY_IN_STRUCT_ARRAY),
-    /* a sampler in an array of structures inside an array of structures */
-    ("deqp_snir_suni_rnd23", SAMPLER_IN_NESTED_ARRAYS),
-    ("deqp_snir_suni_rnd79", SAMPLER_IN_NESTED_ARRAYS),
-    /* rnd24 and rnd41 (a structure's sampler the stage does not look
-     * up) are Mesa's words: tests/mali_snir_struct_sampler.rs */
-];
-
-/// The refusals of a structure uniform before this change.
-const STRUCT_UNIFORM_STOPS: &[&str] = &[
-    "a struct or built-in uniform",
-    "a matrix argument that is a structure uniform's member",
-    "a structure holding a sampler and a value of the uniform block",
-    "a uniform of a structure type",
 ];
 
 /// The compiler's scratch and record cache are process-wide; the harness
@@ -236,27 +211,6 @@ fn the_large_programs_are_mesa_s_words_on_the_path() {
             Err(e) if e.contains(stop) => {}
             Err(e) => bad.push(format!("{name}: the product stops elsewhere: {e}")),
             Ok(_) => println!("{name}: the product's stages fit the scratch now; move it to MESA_IN_THE_PRODUCT"),
-        }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-/// The group-E programs still refused stop where the list says, none at a
-/// structure uniform; one that compiles to Mesa's words is printed (an
-/// improvement, for the list's next change).
-#[test]
-fn the_programs_still_refused_stop_where_listed() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for &(name, stop) in STILL_REFUSED {
-        match path_differences(name) {
-            Err(e) if STRUCT_UNIFORM_STOPS.iter().any(|s| e.contains(s)) => {
-                bad.push(format!("{name}: the path stops at a structure uniform: {e}"))
-            }
-            Err(e) if e.contains(stop) => {}
-            Err(e) => bad.push(format!("{name}: the path stops elsewhere than {stop:?}: {e}")),
-            Ok(d) if d.is_empty() => println!("{name}: Mesa's words on the path now"),
-            Ok(d) => bad.push(format!("{name}: the path compiles it, differing:\n  {}", d.join("\n  "))),
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));

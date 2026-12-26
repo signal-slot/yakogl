@@ -301,11 +301,22 @@ pub fn lower_vars_to_ssa(sh: &mut Shader) -> R<bool> {
     if !(0..sh.num_vars()).any(|v| sh.var(VarId(v)).mode == mode::FUNCTION_TEMP) {
         return Ok(sh.progress(false, metadata::NONE));
     }
+    /* Checked first, so that a refusal leaves the shader as it was. What
+     * the check allocated goes back, and its counts are the lists' room: a
+     * list that doubles leaves its old copies in the scratch. */
+    let mark = sh.arena.used();
+    let (nodes, direct, (defs, srcs)) = {
+        let mut st = State::new(sh)?;
+        let made = check_variable_uses(sh, &mut st)?;
+        (st.nodes.len(), st.direct.len(), made)
+    };
+    // SAFETY: the check reads the shader alone; what it allocated is its
+    // state's, which is gone.
+    unsafe { sh.arena.reset_to(mark) };
+    sh.reserve_values(defs, srcs)?;
     let mut st = State::new(sh)?;
-
-    /* Checked first, so that a refusal leaves the shader as it was. */
-    check_variable_uses(sh, &mut st)?;
-    let mut st = State::new(sh)?;
+    st.nodes.reserve(sh.arena, nodes).map_err(oos)?;
+    st.direct.reserve(sh.arena, direct).map_err(oos)?;
     let mut progress = register_variable_uses(sh, &mut st)?;
     st.add_to_direct_deref_nodes = false;
 
@@ -381,8 +392,10 @@ fn intrinsic_deref(sh: &Shader, intrin: InstrId) -> R<InstrId> {
 
 /// What this port does not take, checked on the whole shader before any
 /// change: a masked store of other than 2 to 4 lanes, a vector component
-/// at a run-time index.
-fn check_variable_uses<'a>(sh: &Shader<'_, 'a>, st: &mut State<'a>) -> R<()> {
+/// at a run-time index. Gives the defs and the sources the renaming makes
+/// at most, but for its phis and undefs.
+fn check_variable_uses<'a>(sh: &Shader<'_, 'a>, st: &mut State<'a>) -> R<(usize, usize)> {
+    let (mut defs, mut srcs) = (0, 0);
     let mut block = sh.start_block();
     while !block.is_none() {
         for i in sh.block_instrs(block) {
@@ -406,10 +419,20 @@ fn check_variable_uses<'a>(sh: &Shader<'_, 'a>, st: &mut State<'a>) -> R<()> {
             {
                 return Err(PassError::Refused { pass: PASS, shape: "a masked store of other than 2 to 4 lanes" });
             }
+            /* what rename_block makes of it: a load's mov and its lane, a
+             * store's mov or vector */
+            let lane = deref_vec_component(sh, d).is_some();
+            if op == NirIntrinsic::LoadDeref {
+                defs += 1 + usize::from(lane);
+                srcs += 1 + usize::from(lane);
+            } else {
+                defs += 1;
+                srcs += if lane || wrmask != (1u32 << num_components) - 1 { 4 } else { 1 };
+            }
         }
         block = sh.block_cf_tree_next(block);
     }
-    Ok(())
+    Ok((defs, srcs))
 }
 
 /// `register_variable_uses` (:470-516) with `register_load_instr` and
