@@ -28,6 +28,7 @@ pub mod jm_walk;
 pub mod job;
 pub mod kick_dump;
 pub mod mock_g31;
+pub mod opi_gl;
 pub mod osal;
 pub mod pictures;
 pub mod tri;
