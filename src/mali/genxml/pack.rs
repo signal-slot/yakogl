@@ -18,6 +18,7 @@
 //! non-zero field took and refuses the second one.
 
 use core::fmt;
+use core::mem::MaybeUninit;
 
 /// Why a value was refused.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -122,30 +123,88 @@ pub struct EnumDef {
     pub zero_named: bool,
 }
 
+/// First bit, last bit and name of a field.
+type Span = (u32, u32, &'static str);
+
+/// Up to `L` spans. The memory starts unwritten: a draw packs a dozen
+/// structures and the largest has over a hundred fields, so zeroing the lists
+/// first cost more than the packing.
+struct Spans<const L: usize> {
+    at: [MaybeUninit<Span>; L],
+    n: usize,
+}
+
+impl<const L: usize> Spans<L> {
+    fn new() -> Self {
+        Spans { at: [const { MaybeUninit::uninit() }; L], n: 0 }
+    }
+
+    /// `false`: the list is full.
+    fn push(&mut self, span: Span) -> bool {
+        let Some(s) = self.at.get_mut(self.n) else { return false };
+        s.write(span);
+        self.n += 1;
+        true
+    }
+
+    fn as_slice(&self) -> &[Span] {
+        // SAFETY: `push` alone moves `n`, by one, after it wrote the entry
+        // there; a `MaybeUninit<T>` has `T`'s layout.
+        unsafe { core::slice::from_raw_parts(self.at.as_ptr().cast(), self.n) }
+    }
+}
+
 /// One structure being packed: `W` 32-bit words and room to remember the
 /// bits of up to `L` non-zero fields (the generator passes its field count).
 pub struct Packer<const W: usize, const L: usize> {
     structure: &'static str,
     words: [u32; W],
-    /* (first bit, last bit, field) of each non-zero field so far */
-    claims: [(u32, u32, &'static str); L],
-    n: usize,
-    /* the same for each enum field left at an unnamed zero, judged in finish() */
-    unset: [(u32, u32, &'static str); L],
-    n_unset: usize,
+    /* the bits some non-zero field took */
+    taken: [u32; W],
+    /* each non-zero field so far: read to name the other field of a clash */
+    claims: Spans<L>,
+    /* each enum field left at an unnamed zero, judged in finish() */
+    unset: Spans<L>,
+}
+
+/// The bits `start..=end` of a structure, as (word, its mask).
+fn masks(start: u32, end: u32) -> impl Iterator<Item = (usize, u32)> {
+    (start / 32..=end / 32).map(move |w| {
+        let lo = if w == start / 32 { start % 32 } else { 0 };
+        let hi = if w == end / 32 { end % 32 } else { 31 };
+        (w as usize, u32::MAX << lo & u32::MAX >> (31 - hi))
+    })
 }
 
 impl<const W: usize, const L: usize> Packer<W, L> {
     pub fn new(structure: &'static str) -> Self {
-        Packer { structure, words: [0; W], claims: [(0, 0, ""); L], n: 0, unset: [(0, 0, ""); L], n_unset: 0 }
+        Packer { structure, words: [0; W], taken: [0; W], claims: Spans::new(), unset: Spans::new() }
     }
 
+    /// Has a non-zero field one of the bits `start..=end`?
+    fn clashes(&self, start: u32, end: u32) -> bool {
+        masks(start, end).any(|(w, m)| self.taken.get(w).is_some_and(|t| t & m != 0))
+    }
+
+    #[cold]
     fn err(&self, field: &'static str, refusal: Refusal) -> PackError {
         PackError { structure: self.structure, field, refusal }
     }
 
-    /// The raw bits of one field, `size` bits from bit `start`.
+    /// The raw bits of one field, `size` bits from bit `start`. Inlined into
+    /// the generated packers: most fields of a descriptor are zero, and where
+    /// `start` and `size` are constants a zero is one comparison.
+    #[inline(always)]
     pub fn put(&mut self, field: &'static str, start: u32, size: u32, raw: u64) -> Result<(), PackError> {
+        if raw == 0 && start + size <= W as u32 * 32 {
+            return Ok(());
+        }
+        self.put_bits(field, start, size, raw)
+    }
+
+    /// [`Packer::put`] of a value that is not zero, or of a field outside the
+    /// structure.
+    fn put_bits(&mut self, field: &'static str, start: u32, size: u32, raw: u64) -> Result<(), PackError> {
         if size < 64 && raw >> size != 0 {
             return Err(self.err(field, Refusal::TooWide { value: raw, bits: size }));
         }
@@ -153,20 +212,26 @@ impl<const W: usize, const L: usize> Packer<W, L> {
         if end as usize >= W * 32 {
             return Err(self.err(field, Refusal::Layout));
         }
-        if raw == 0 {
+        if self.clashes(start, end) {
+            let hit = self.claims.as_slice().iter().find(|&&(s, e, _)| s <= end && start <= e);
+            return Err(self.err(field, hit.map_or(Refusal::Layout, |&(_, _, other)| Refusal::SharedBits { other })));
+        }
+        if !self.claims.push((start, end, field)) {
+            return Err(self.err(field, Refusal::Layout));
+        }
+        for (w, m) in masks(start, end) {
+            if let Some(t) = self.taken.get_mut(w) {
+                *t |= m;
+            }
+        }
+        let (first, bit) = ((start / 32) as usize, start % 32);
+        if end / 32 == start / 32 {
+            /* checked: `end` lies in the structure, `raw` in the field */
+            self.words[first] |= (raw as u32) << bit;
             return Ok(());
         }
-        if let Some(&(_, _, other)) = self.claims[..self.n].iter().find(|&&(s, e, _)| s <= end && start <= e) {
-            return Err(self.err(field, Refusal::SharedBits { other }));
-        }
-        match self.claims.get_mut(self.n) {
-            Some(c) => *c = (start, end, field),
-            None => return Err(self.err(field, Refusal::Layout)),
-        }
-        self.n += 1;
         /* up to 64 bits from any bit of a word: at most three words */
-        let wide = u128::from(raw) << (start % 32);
-        let first = (start / 32) as usize;
+        let wide = u128::from(raw) << bit;
         let count = (end / 32) as usize - first + 1;
         for (i, w) in self.words.iter_mut().skip(first).take(count).enumerate() {
             /* the i-th 32-bit slice of `wide` */
@@ -176,6 +241,7 @@ impl<const W: usize, const L: usize> Packer<W, L> {
     }
 
     /// A plain unsigned field.
+    #[inline]
     pub fn uint(&mut self, field: &'static str, start: u32, size: u32, v: u64) -> Result<(), PackError> {
         self.put(field, start, size, v)
     }
@@ -241,6 +307,7 @@ impl<const W: usize, const L: usize> Packer<W, L> {
     /// name is Mesa's header default for a field without one; it is accepted
     /// here only if [`Packer::finish`] finds the field's bits taken by a
     /// non-zero field of another arm of a union.
+    #[inline]
     pub fn enum_value(
         &mut self,
         field: &'static str,
@@ -254,12 +321,8 @@ impl<const W: usize, const L: usize> Packer<W, L> {
             return Err(self.err(field, Refusal::NotInEnum { value: raw, enumeration: def.name }));
         }
         self.put(field, start, size, u64::from(raw))?;
-        if raw == 0 && !def.zero_named {
-            match self.unset.get_mut(self.n_unset) {
-                Some(u) => *u = (start, start + size - 1, field),
-                None => return Err(self.err(field, Refusal::Layout)),
-            }
-            self.n_unset += 1;
+        if raw == 0 && !def.zero_named && !self.unset.push((start, start + size - 1, field)) {
+            return Err(self.err(field, Refusal::Layout));
         }
         Ok(())
     }
@@ -308,8 +371,8 @@ impl<const W: usize, const L: usize> Packer<W, L> {
     /// enum field was left at a zero the enum does not name and no non-zero
     /// field shares its bits.
     pub fn finish<const N: usize>(&self) -> Result<[u8; N], PackError> {
-        for &(start, end, field) in &self.unset[..self.n_unset] {
-            if !self.claims[..self.n].iter().any(|&(s, e, _)| s <= end && start <= e) {
+        for &(start, end, field) in self.unset.as_slice() {
+            if !self.clashes(start, end) {
                 return Err(self.err(field, Refusal::EnumUnset));
             }
         }
