@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The i.MX 8M Nano variant ([`IMX8MN`]): the register values [`attach_for`]
-//! writes for the published 800x800 panel mode and for 1920x1080@60, with the
+//! writes for the 800x800 panel's mode (its EDID, `ip::edid::wsd034`) and for 1920x1080@60, with the
 //! PLL settings mode_fit.rs computes. Cross-check: Linux v6.12
 //! drivers/gpu/drm/bridge/samsung-dsim.c, `imx8mm_dsi_driver_data` (shared by
 //! the 8MM, 8MN and 8MP: `plltmr_reg` 0xa0, `pll_p_offset` 14, M 64-1023,
@@ -10,6 +10,7 @@
 
 use super::mode_fit::{fit, IMX8MN_DSIM_REF_HZ};
 use super::*;
+use crate::ip::edid::wsd034;
 use crate::model::TestEnv;
 use crate::video::FHD1080_60;
 use core::cell::RefCell;
@@ -17,23 +18,6 @@ use std::collections::BTreeMap;
 
 const LANES: u32 = 4;
 const BASE: usize = IMX8MN.base;
-
-/// Waveshare's published timing (`hdmi_timings`), 59.4 MHz, 800/68/32/200
-/// both ways, sync polarity -/-.
-const WAVESHARE: VideoMode = VideoMode {
-    pixel_clock_hz: 59_400_000,
-    hactive: 800,
-    hfront: 68,
-    hsync: 32,
-    hback: 200,
-    vactive: 800,
-    vfront: 68,
-    vsync: 32,
-    vback: 200,
-    hsync_high: false,
-    vsync_high: false,
-    de_high: true,
-};
 
 /// A DSIM that is always ready: status reports the PLL stable, the reset
 /// released and every lane in stop state; the rest is storage.
@@ -92,7 +76,7 @@ fn the_variant_is_the_nanos() {
 
 #[test]
 fn the_8mp_plan_is_the_old_plan() {
-    let (l, _) = link(WAVESHARE);
+    let (l, _) = link(wsd034::MODE);
     assert_eq!(plan_for(&IMX8MP, &l), plan(&l));
     assert_eq!(min_lane_rate_for(&IMX8MP, 69_300_000, 4), min_lane_rate(69_300_000, 4));
     // the 8MP's headroom refuses what the 8MN runs at exactly 24 x pixel / lanes
@@ -102,8 +86,8 @@ fn the_8mp_plan_is_the_old_plan() {
 
 /// 59.4 MHz, 800x800: 356.4 Mbit/s a lane, P 5 M 594 S 2 from 12 MHz.
 #[test]
-fn waveshare_800x800_registers() {
-    let (l, f) = link(WAVESHARE);
+fn wsd034_800x800_registers() {
+    let (l, f) = link(wsd034::MODE);
     assert_eq!((f.pms.p, f.pms.m, f.pms.s, f.pms.fout_hz), (5, 594, 2, 356_400_000));
     let d = Dsim::default();
     let env = TestEnv::default();
@@ -123,9 +107,12 @@ fn waveshare_800x800_registers() {
     // CONFIG: video mode, non-burst, RGB888 (0b111 at 12:12+), 4 lanes
     assert_eq!(d.reg(r::DSI_CONFIG), config(4, false));
     assert_eq!(d.reg(r::DSI_MDRESOL), 800 << 16 | 800 | r::dsi_mdresol::MAINSTANDBY_MASK);
-    assert_eq!(d.reg(r::DSI_MVPORCH), 68 << 16 | 200);
+    assert_eq!(d.reg(r::DSI_MVPORCH), 16 << 16 | 80);
+    // the board's Linux has the same three words for this mode (issue #33916)
     assert_eq!(d.reg(r::DSI_MHPORCH), 45 << 16 | 144);
-    assert_eq!(d.reg(r::DSI_MSYNC), 32 << 22 | 18);
+    assert_eq!(d.reg(r::DSI_MHPORCH), 0x002d_0090);
+    assert_eq!(d.reg(r::DSI_MSYNC), 4 << 22 | 18);
+    assert_eq!(d.reg(r::DSI_MSYNC), 0x0100_0012);
     // lanes held until video_start
     assert!(is_held(&d, BASE));
     video_start(&d, BASE);
