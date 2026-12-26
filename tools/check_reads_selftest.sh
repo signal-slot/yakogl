@@ -523,7 +523,9 @@ check "shim, threads: the threaded program builds" $?
 hung=0
 for i in $(seq 1 30); do
   rm -rf "$tmp/thr" && mkdir "$tmp/thr" || exit 1
-  ROWTRACE_DIR="$tmp/thr" LD_PRELOAD="$tmp/rowtrace.so" timeout 60 "$tmp/threads" 32 2200 || hung=$((hung + 1))
+  # ROWTRACE_ROOT empty: the /nonexistent paths are written even when the
+  # gate's reads record exports a root (check.sh under YAKOGL_CHECK_READS_RECORD)
+  ROWTRACE_DIR="$tmp/thr" ROWTRACE_ROOT= LD_PRELOAD="$tmp/rowtrace.so" timeout 60 "$tmp/threads" 32 2200 || hung=$((hung + 1))
 done
 [ "$hung" = 0 ]
 check "shim, threads: a process whose 32 threads look at more paths than the table holds ends, 30 times of 30 ($hung did not)" $?
