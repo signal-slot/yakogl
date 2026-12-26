@@ -739,6 +739,22 @@ pub(crate) fn draw_stamp(at: StampAt) -> u32 {
     backend::kick_id()
 }
 
+/// The stamp an object keeps when a draw stamps it with `new`: `new`, unless
+/// its stamp `old` names the frame the back end has parked
+/// ([`hooks::kick_parked`]). A stamp is one number, the newest reader, and
+/// a parked frame is a reader that has not run while later kicks complete:
+/// its number stays, pending until that frame's kick is done, and the back
+/// end makes it cover the frame being recorded too when the parked one is
+/// submitted first (docs/notes/egl-open-frame-across-make-current.md,
+/// "Stamps that are not overwritten").
+pub(crate) fn stamp_over(old: u32, new: u32) -> u32 {
+    if old != new && super::hooks::kick_parked(old) {
+        old
+    } else {
+        new
+    }
+}
+
 /// A draw entry point (or a pending clear's emission) from its start to
 /// its end: the stamps taken meanwhile are the ones [`restamp_draw`] moves.
 /// Nested scopes share the outer one's stamps.
@@ -797,12 +813,12 @@ fn restamp_draw(kicks: Option<&mut StagingKicks<'_>>) {
             (StampAt::Target { group, ti }, _) => framebuffer::set_target_use(group as usize, ti as usize, k),
             (StampAt::Texture { group, ti }, _) => {
                 if let Some(t) = context::objects(group).textures.get_mut(ti as usize) {
-                    t.last_use = k;
+                    t.last_use = stamp_over(t.last_use, k);
                 }
             }
             (StampAt::Buffer { group, bi }, _) => {
                 if let Some(b) = buffer_table::record(group, GLuint::from(bi)) {
-                    b.last_use = k;
+                    b.last_use = stamp_over(b.last_use, k);
                 }
             }
             (StampAt::IndexStaging, Some(sk)) => *sk.index = k,
@@ -5458,7 +5474,8 @@ fn build_common(
                 }
                 pa.buffer_gpu = vb.mem.gpu;
                 pa.buffer_bytes = vb.size as u64;
-                vb.last_use = draw_stamp(StampAt::Buffer { group: c.group, bi: ga.buffer as u16 });
+                vb.last_use =
+                    stamp_over(vb.last_use, draw_stamp(StampAt::Buffer { group: c.group, bi: ga.buffer as u16 }));
                 /* the dwords of the last element, up to three bytes past the
                  * data store: inside the allocation (`raw_attrib_format`) */
                 let (extent, avail) =
@@ -5516,7 +5533,7 @@ fn build_common(
             /* the store's size: the range check above held the draw's
              * vertices to it */
             pa.buffer_bytes = vb.size as u64;
-            vb.last_use = draw_stamp(StampAt::Buffer { group: c.group, bi: ga.buffer as u16 });
+            vb.last_use = stamp_over(vb.last_use, draw_stamp(StampAt::Buffer { group: c.group, bi: ga.buffer as u16 }));
             if attrib_dump_enabled() && src_fmt == GLES_ATTRIBF_FLOAT32 && !vb.mem.cpu.is_null() && log_enabled() {
                 /* debug: the first vertices of an in-place stream */
                 for v in 0..a_count.min(24) {
@@ -5667,6 +5684,14 @@ fn build_common(
             let sampler = super::es3::sampler_state(c.index, unit);
             /* the render-into stamp is kept by texture NAME (its slot) */
             let target_kick = slot.map_or(0, |s| framebuffer::texture_target_use(c, s));
+            /* The frame that renders the texture is parked: it is submitted
+             * before this draw's kick. A plain colour texture has no other
+             * check: its render is found by the target change alone, which a
+             * parked frame does not make
+             * (docs/notes/egl-open-frame-across-make-current.md, rule 1). */
+            if super::hooks::kick_parked(target_kick) {
+                super::hooks::submit_parked();
+            }
             /* the texture is an attachment of the framebuffer this draw
              * renders into (a feedback loop, undefined in GL): asked only
              * for a texture some kick rendered into */
@@ -5739,7 +5764,7 @@ fn build_common(
              * (texture::depth_for_draw): the texels are stale, by agreement */
             tb.depth_id = depth_ids.of(ti);
             tb.cpu = t.mem.cpu as *const core::ffi::c_void;
-            t.last_use = draw_stamp(StampAt::Texture { group: c.group, ti: ti as u16 });
+            t.last_use = stamp_over(t.last_use, draw_stamp(StampAt::Texture { group: c.group, ti: ti as u16 }));
             tb.width = tw;
             tb.height = rows;
             tb.stride_texels = t.level_pitch(tw);
@@ -6437,7 +6462,10 @@ fn draw_elements(
         if let Some((isz, _)) = in_place.filter(|&(_, align)| !need_range && aligned(align)) {
             index_size = isz;
             index_gpu = ib.mem.gpu + off as u64;
-            ib.last_use = draw_stamp(StampAt::Buffer { group: c.group, bi: c.bound_element_buffer as u16 });
+            ib.last_use = stamp_over(
+                ib.last_use,
+                draw_stamp(StampAt::Buffer { group: c.group, bi: c.bound_element_buffer as u16 }),
+            );
         } else if !ib.mem.cpu.is_null() {
             // SAFETY: off + src_bytes was checked against the buffer's size.
             unsafe {

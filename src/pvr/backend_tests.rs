@@ -1040,12 +1040,12 @@ fn a_pvr_draw_reports_each_of_its_parts_under_its_step() {
     assert!(with_platform(|p| core::mem::take(&mut p.draw_stats)).is_empty(), "a flush outside a draw is not timed");
 }
 
-/// Each kick names the GL context current when its frame closes
+/// Each kick names the GL context current when its frame began
 /// (`PvrRenderKick::ctx` from `gl::context::current_id`, 0 with none), so
 /// the driver's HWPerf drain can split the GPU time of an application with
 /// two contexts (a page drawn into a texture, the window that shows it).
 #[test]
-fn each_kick_names_the_gl_context_current_when_its_frame_closes() {
+fn each_kick_names_the_gl_context_its_frame_began_in() {
     use crate::gl::context::{current_id, gl_context_create, gl_context_destroy, gl_context_set_current};
     let rig = Rig::new();
     let first = current_id();
@@ -1074,6 +1074,283 @@ fn each_kick_names_the_gl_context_current_when_its_frame_closes() {
     assert_ne!(second, first);
     let ctx: Vec<u32> = rig.kicks().iter().map(|(k, _)| k.ctx).collect();
     assert_eq!(ctx, [first, second, 0, first]);
+    /* a frame submitted under another context than the one it began in (a
+     * parked frame's case) is still the first one's */
+    assert_eq!(draw(&d), 0);
+    // SAFETY: as above.
+    unsafe { gl_context_set_current(core::ptr::null_mut()) };
+    assert_eq!(pvr_backend_flush(), 0);
+    // SAFETY: as above.
+    unsafe { gl_context_set_current(rig.gl.ctx()) };
+    assert_eq!(rig.kicks().last().map(|(k, _)| k.ctx), Some(first));
+}
+
+/* ---- a frame set aside (docs/notes/egl-open-frame-across-make-current.md) ----
+ * The back end's half, driven as the GL core's hooks drive it: `frame_park`,
+ * the draw that takes the frame up again, `flush_parked`, and the kick
+ * numbers around them. The GL core's half is tests/egl_open_frame_*.rs. */
+
+/// Parking on for a test, and off again when it ends, whatever it did.
+struct Parking;
+
+impl Parking {
+    fn on() -> Parking {
+        PARKING.store(true, core::sync::atomic::Ordering::Relaxed);
+        Parking
+    }
+}
+
+impl Drop for Parking {
+    fn drop(&mut self) {
+        PARKING.store(false, core::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// `rig.draw(count)` into a second target, of another size.
+fn window_draw(rig: &Rig, count: u32) -> GlesDraw {
+    let mut d = rig.draw(count);
+    d.target_gpu = HEAP_GENERAL_BASE + 0x2800_0000;
+    (d.target_w, d.target_h) = (32, 32);
+    d.viewport = [0, 0, 32, 32];
+    d
+}
+
+fn park() -> bool {
+    // SAFETY: serialised; no entry point is running.
+    frame_park(unsafe { &mut PVR.get().b })
+}
+
+fn submit_parked() -> i32 {
+    // SAFETY: serialised; no entry point is running.
+    flush_parked(unsafe { PVR.get() })
+}
+
+/// A parked frame's number is taken out of the sequence: the kicks
+/// submitted meanwhile take the numbers after it, it stays pending while
+/// they complete, and once the frame is taken up again and submitted the
+/// number stands for that kick.
+#[test]
+fn a_parked_frame_s_number_is_a_hole_that_stays_pending_until_its_kick_is_done() {
+    let rig = Rig::new();
+    let _parking = Parking::on();
+    with_platform(|p| p.hold_completion = true);
+    let page = GlesDraw { do_clear: false, ..rig.draw(3) };
+    assert_eq!(draw(&rig.draw(3)), 0);
+    assert_eq!(pvr_backend_kick_id(), 1);
+    assert!(park());
+    assert!(!rig.b().frame_open && rig.b().parked.open);
+    assert_eq!(pvr_backend_kick_id(), 2, "the next frame's number is past the parked one's");
+    assert_eq!(pvr_last_kick(), Some(0), "nothing was submitted");
+    assert_eq!(pvr_backend_free_fence(0), 1, "a free waits for a kick not yet made");
+    /* two window frames */
+    for id in [2u32, 3] {
+        assert_eq!(draw(&window_draw(&rig, 9)), 0);
+        assert_eq!(pvr_backend_kick_id(), id);
+        // SAFETY: serialised; no entry point is running.
+        assert_eq!(flush(unsafe { PVR.get() }), 0);
+        assert_eq!(pvr_last_kick(), Some(id));
+    }
+    assert_eq!(rig.kicks().len(), 2);
+    assert_eq!(pvr_backend_wait_kick(3), 0);
+    assert_eq!(with_platform(|p| p.waits.clone()), [2], "kick 3 is the second fence");
+    assert!(!pvr_backend_kick_pending(2) && !pvr_backend_kick_pending(3));
+    assert!(pvr_backend_kick_pending(1), "the parked frame has not run");
+    assert!(pvr_kick_parked(1) && !pvr_kick_parked(2));
+    /* a draw into its target takes it up again, under a new number */
+    assert_eq!(draw(&page), 0);
+    assert!(rig.b().frame_open && !rig.b().parked.open);
+    assert_eq!(pvr_backend_kick_id(), 4);
+    assert!(pvr_backend_kick_pending(1) && !pvr_kick_parked(1));
+    assert_eq!(pvr_backend_flush(), 0);
+    let kicks = rig.kicks();
+    assert_eq!(kicks.len(), 3);
+    assert_eq!((kicks[2].0.width, kicks[2].0.height), (64, 64), "the page, after both window kicks");
+    assert!(pvr_backend_kick_pending(1) && pvr_backend_kick_pending(4), "its kick is running");
+    /* a wait for the old number is a wait for that kick */
+    assert_eq!(pvr_backend_wait_kick(1), 0);
+    assert_eq!(with_platform(|p| p.waits.clone()), [2, 3]);
+    assert!(!pvr_backend_kick_pending(1) && !pvr_backend_kick_pending(4));
+    assert_eq!(pvr_backend_kick_id(), 5);
+    assert_eq!((rig.b().parks, rig.b().park_resumes, rig.b().park_submits), (1, 1, 0));
+}
+
+/// A parked frame submitted while another frame is being recorded takes
+/// that frame's number: the number, and the parked frame's own, become
+/// earlier numbers of the frame being recorded, pending until its kick has
+/// completed (what was stamped with them is read by it).
+#[test]
+fn a_parked_frame_submitted_around_a_recorded_one_passes_its_numbers_on() {
+    let rig = Rig::new();
+    let _parking = Parking::on();
+    with_platform(|p| p.hold_completion = true);
+    assert_eq!(draw(&rig.draw(3)), 0);
+    assert!(park());
+    assert_eq!(draw(&window_draw(&rig, 9)), 0);
+    assert_eq!(pvr_backend_kick_id(), 2);
+    let window_draws = rig.b().ndraws;
+    assert_eq!(submit_parked(), 0);
+    assert_eq!(rig.kicks().len(), 1, "the parked frame alone");
+    assert_eq!(rig.kicks()[0].0.width, 64);
+    assert!(rig.b().frame_open && rig.b().target_w == 32, "the window frame is still the one recorded");
+    assert_eq!(rig.b().ndraws, window_draws, "with what it held");
+    assert_eq!(pvr_backend_kick_id(), 3, "its kick will be the one after the page's");
+    /* the page's kick completes: both old numbers still name the window frame */
+    assert_eq!(rig.b().wait_fence(1, crate::osal::OSAL_WAIT_SITE_KICK), 0);
+    assert!(pvr_backend_kick_pending(1) && pvr_backend_kick_pending(2));
+    assert_eq!(draw(&window_draw(&rig, 12)), 0);
+    assert_eq!(pvr_backend_flush(), 0);
+    let kicks = rig.kicks();
+    assert_eq!(kicks.len(), 2);
+    assert_eq!(kicks[1].0.width, 32);
+    assert!(pvr_backend_kick_pending(1) && pvr_backend_kick_pending(2) && pvr_backend_kick_pending(3));
+    assert_eq!(pvr_backend_wait_kick(2), 0);
+    assert_eq!(with_platform(|p| p.waits.clone()), [1, 2], "the window's kick, which the number stands for");
+    assert!(!pvr_backend_kick_pending(1) && !pvr_backend_kick_pending(2) && !pvr_backend_kick_pending(3));
+}
+
+/// The parked frame keeps its frame set, its arenas' cursors and its
+/// tables: the frames recorded meanwhile use the other sets, and the kick
+/// of a frame parked and taken up again holds every draw, in order.
+#[test]
+fn a_frame_parked_and_taken_up_again_keeps_its_set_and_its_draws() {
+    let rig = Rig::new();
+    let _parking = Parking::on();
+    let page = GlesDraw { do_clear: false, ..rig.draw(3) };
+    assert_eq!(draw(&rig.draw(3)), 0);
+    let (set, gen, pds, vdm) = (rig.b().cur, rig.b().gen.bump, rig.b().pds.bump, rig.b().vdm_dw);
+    assert!(park());
+    /* more frames than there are other sets */
+    for _ in 0..5 {
+        assert_eq!(draw(&window_draw(&rig, 9)), 0);
+        assert_ne!(rig.b().cur, set, "the parked frame's set is stepped over");
+        assert_eq!(pvr_backend_flush_recorded_for_tests(), 0);
+    }
+    assert!(rig.b().parked.open);
+    assert_eq!(draw(&GlesDraw { index_count: 6, ..page }), 0);
+    let b = rig.b();
+    assert_eq!(b.cur, set);
+    assert!(b.gen.bump > gen && b.pds.bump > pds && b.vdm_dw > vdm, "the frame goes on where it stopped");
+    assert_eq!(b.ndraws, 2);
+    rig.reset_records();
+    assert_eq!(pvr_backend_flush(), 0);
+    let lists: Vec<u32> = rig.index_lists().iter().map(|l| l.2).collect();
+    assert!(lists.is_empty(), "no object was recorded by the flush itself: {lists:?}");
+    assert_eq!(rig.kicks().len(), 1);
+}
+
+/// What cannot be parked is refused with nothing changed: no frame, a
+/// frame while one is parked, a frame that counts a query, a 4x frame, and
+/// any frame with parking off or fewer than three frame sets.
+#[test]
+fn a_frame_that_cannot_be_parked_is_left_as_it_is() {
+    let rig = Rig::new();
+    assert_eq!(draw(&rig.draw(3)), 0);
+    assert!(!park(), "parking is off");
+    let _parking = Parking::on();
+    assert_eq!(pvr_backend_flush(), 0);
+    assert!(!park(), "no frame");
+    assert_eq!(draw(&GlesDraw { samples: 4, ..rig.draw(3) }), 0);
+    assert!(!park(), "a 4x frame");
+    assert_eq!(pvr_backend_flush(), 0);
+    assert_eq!(draw(&rig.draw(3)), 0);
+    rig.b().vis_frame = 1;
+    assert!(!park(), "a frame that counts a query");
+    rig.b().vis_frame = 0;
+    assert!(park());
+    assert_eq!(draw(&window_draw(&rig, 9)), 0);
+    assert!(!park(), "one is parked already");
+    assert!(rig.b().frame_open && rig.b().parked.open);
+    assert_eq!(pvr_backend_flush(), 0);
+    assert!(!rig.b().frame_open && !rig.b().parked.open, "a flush submits both");
+    assert_eq!(rig.kicks().len(), 4);
+    restart_with_arenas(2, 1024, 768);
+    assert_eq!(draw(&rig.draw(3)), 0);
+    assert!(!park(), "two frame sets");
+    assert_eq!(pvr_backend_flush(), 0);
+    restart_with_arenas(4, 1024, 768);
+}
+
+/// One block of the pool, as the back end allocates its own.
+fn pool_block() -> OsalGpuMem {
+    let mut m = OsalGpuMem::ZERO;
+    assert_eq!(osal::gpu_alloc_now(HEAP_GENERAL_BASE, 4096, osal::OSAL_MEM_DATA, &mut m), 0);
+    m
+}
+
+/// The back end's own frees while a frame is parked never reach the OSAL
+/// before that frame's kick, however many there are: the OSAL would tag
+/// them with the next kick submitted, which is another frame's. Past the
+/// list's size a block is kept for good instead.
+#[test]
+fn a_back_end_free_never_reaches_the_osal_before_the_parked_frame_s_kick() {
+    use core::sync::atomic::Ordering;
+    let rig = Rig::new();
+    let _parking = Parking::on();
+    assert_eq!(draw(&rig.draw(3)), 0);
+    assert!(park());
+    with_platform(|p| p.frees.clear());
+    let kept = HELD_KEPT.load(Ordering::Relaxed);
+    let over = 3;
+    let mut blocks = Vec::new();
+    for _ in 0..HELD_FREES + over {
+        let mut m = pool_block();
+        blocks.push(m.gpu);
+        held_free(&mut m);
+        assert!(m.impl_.is_null(), "the caller's handle is cleared either way");
+    }
+    assert!(rig.frees().is_empty(), "nothing was freed with the page not submitted: {:?}", rig.frees());
+    assert_eq!(HELD_KEPT.load(Ordering::Relaxed) - kept, over as u32, "what did not fit is kept");
+    assert!(rig.logs().iter().any(|l| l.contains("is kept, not freed")), "{:?}", rig.logs());
+    /* a window frame is submitted meanwhile: still none */
+    assert_eq!(draw(&window_draw(&rig, 9)), 0);
+    assert_eq!(pvr_backend_flush_recorded_for_tests(), 0);
+    assert_eq!(rig.kicks().len(), 1);
+    assert!(rig.b().parked.open);
+    assert!(rig.frees().is_empty(), "the window's kick is not the page's: {:?}", rig.frees());
+    /* the page's kick: the held ones go, in order; the kept ones never */
+    assert_eq!(pvr_backend_flush(), 0);
+    assert_eq!(rig.kicks().len(), 2);
+    assert_eq!(rig.frees(), blocks[..HELD_FREES]);
+    /* the test's own: the kept blocks are still the platform's */
+    with_platform(|p| {
+        for gpu in &blocks[HELD_FREES..] {
+            assert!(p.allocs.remove(gpu).is_some(), "a kept block is still allocated");
+        }
+    });
+}
+
+/// A parked frame whose submit fails is dropped: nothing of it reached the
+/// GPU, so the held frees go with the next kick as their tag and no frame
+/// stays behind that could read them.
+#[test]
+fn a_parked_frame_that_does_not_submit_is_dropped_before_the_held_frees_go() {
+    let rig = Rig::new();
+    let _parking = Parking::on();
+    assert_eq!(draw(&rig.draw(3)), 0);
+    assert!(park());
+    assert_eq!(draw(&window_draw(&rig, 9)), 0);
+    with_platform(|p| p.frees.clear());
+    let mut m = pool_block();
+    let gpu = m.gpu;
+    held_free(&mut m);
+    assert!(rig.frees().is_empty());
+    /* this rig installs no back-end table, so the hook's flush reaches
+     * nothing: with the page still parked the frees stay */
+    unpark();
+    assert!(rig.b().parked.open && rig.frees().is_empty(), "{:?}", rig.frees());
+    with_platform(|p| p.fail_submit = true);
+    assert_ne!(submit_parked(), 0);
+    with_platform(|p| p.fail_submit = false);
+    assert!(rig.frees().is_empty(), "the frame being recorded is not pinned yet: {:?}", rig.frees());
+    unpark();
+    assert!(rig.kicks().is_empty(), "the page was not submitted");
+    assert!(!rig.b().parked.open, "and is not kept to be submitted later");
+    assert!(rig.b().frame_open && rig.b().target_w == 32 && rig.b().frame_pinned, "the window frame is the next kick");
+    assert_eq!(pvr_backend_free_fence(0), 1, "which is the tag the frees get");
+    assert_eq!(rig.frees(), [gpu]);
+    assert_eq!(pvr_backend_flush(), 0);
+    assert_eq!(rig.kicks().len(), 1);
+    assert_eq!(rig.kicks()[0].0.width, 32);
 }
 
 fn varying(name: &str, vtxout_off: u8) -> crate::shaderc::ShcVarying {
