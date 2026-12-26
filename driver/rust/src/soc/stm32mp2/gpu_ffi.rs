@@ -1728,7 +1728,7 @@ mod tests {
                 "scmi < 054404000000000000000040",
             ]
         );
-        assert!(lines.contains(&"rcc gpucfgr 0x00000101".to_string()));
+        assert!(lines.iter().any(|l| l == "rcc gpucfgr 0x00000101"));
     }
 
     #[test]
@@ -1738,7 +1738,7 @@ mod tests {
         let mut err = YdMp2GpuErr::default();
         let calls = with_open_close(vec![scmi("pd_protocol_version"), scmi("pd_state_get_off")]);
         assert_eq!(power_off(calls, &bus, 0, &mut lines, &mut err), (0, 0));
-        assert!(lines.contains(&"power domain 0 already off".to_string()));
+        assert!(lines.iter().any(|l| l == "power domain 0 already off"));
     }
 
     #[test]
