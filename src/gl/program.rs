@@ -977,7 +977,8 @@ pub(super) fn bind_uniform_blocks(c: &mut GlContext, program: GLuint, d: &mut Gl
             named = true;
         }
         if named {
-            buf.last_use = draw::draw_stamp(draw::StampAt::Buffer { group, bi: bi as u16 });
+            buf.last_use =
+                draw::stamp_over(buf.last_use, draw::draw_stamp(draw::StampAt::Buffer { group, bi: bi as u16 }));
         }
     }
 }

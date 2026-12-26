@@ -23,6 +23,17 @@ pub static yakogl_gl_backend_hooks: BackendHooks = BackendHooks {
     owned_layout: crate::gl::hooks::owns_no_layout,
     write_texels: crate::gl::hooks::no_texels_written,
     read_texels: crate::gl::hooks::no_texels_read,
+    /* a texture frame is set aside at a context switch
+     * (docs/notes/egl-open-frame-across-make-current.md) */
+    open_frame: crate::gl::hooks::OpenFrameHooks {
+        set_parking: crate::pvr::backend::pvr_set_parking,
+        open_frame_target: crate::pvr::backend::pvr_open_frame_target,
+        park_frame: crate::pvr::backend::pvr_park_frame,
+        flush_recorded: crate::pvr::backend::pvr_flush_recorded,
+        kick_parked: crate::pvr::backend::pvr_kick_parked,
+        submit_parked: crate::pvr::backend::pvr_submit_parked,
+        last_kick: crate::pvr::backend::pvr_last_kick,
+    },
     #[cfg(feature = "host-test")]
     rig_reset: hook_rig_reset,
 };

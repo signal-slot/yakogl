@@ -1838,6 +1838,87 @@ struct FrameSet {
     eot_pr_data_local: u32,
     /// The kick that last used the set (0: none).
     fence: i64,
+    /// The other kick numbers that kick stands for ([`Frame::ids`]): they
+    /// are pending until it has completed.
+    ids: [u32; FRAME_IDS],
+    nids: u8,
+}
+
+/// The kick numbers one frame can have been recorded under before the one
+/// it is submitted with ([`Frame::ids`]).
+const FRAME_IDS: usize = 16;
+/// How often one frame is set aside ([`frame_park`]) before it is submitted
+/// instead. A frame also takes the numbers of a parked frame submitted
+/// while it was being recorded ([`flush_parked`]), its own old number and
+/// that frame's: 2 * PARK_IDS + 1 fit `FRAME_IDS`.
+const PARK_IDS: usize = 4;
+/// Kick numbers taken out of the sequence and not yet behind the completed
+/// kick ([`Backend::holes`]).
+const KICK_HOLES: usize = 16;
+
+/// An open frame set aside (docs/notes/egl-open-frame-across-make-current.md):
+/// every field of [`Backend`] that says what the frame being recorded is and
+/// how far its tables are filled, copied out by [`frame_save`] and back by
+/// [`frame_load`]. The frame's memory is its frame set, which the rotation
+/// steps over while the frame is parked. Not kept: the per-frame caches of
+/// uploaded programs (`pds_seen`, `kick_once`, `coeff_once`, a vertex
+/// layout's code, `varying_pairs`), which a frame loaded again starts anew.
+#[derive(Clone, Copy)]
+struct Frame {
+    open: bool,
+    /// The frame set (`Backend::cur`) and its arenas' cursors.
+    set: usize,
+    pds_bump: u32,
+    gen_bump: u32,
+    ndraws: u32,
+    prims: u32,
+    target_gpu: u64,
+    target_w: u32,
+    target_h: u32,
+    target_pitch: u32,
+    target_format: u8,
+    target_alpha_bits: u8,
+    target_flip_y: bool,
+    target_absent: [u8; PVR_BACKEND_MAX_RT as usize],
+    targets: [GlesDrawTarget; PVR_BACKEND_MAX_RT as usize],
+    num_targets: u8,
+    samples: u32,
+    clear_rgba: [f32; 4],
+    clear_depth: f32,
+    clear_stencil: u8,
+    frame_clr: [Plane; 2],
+    frame_wrote: [bool; 2],
+    frame_ds_id: u32,
+    frame_ds_persist: bool,
+    frame_ds: DsStore,
+    frame_s: DsStore,
+    frame_zs: [u32; 4],
+    frame_gamma: u8,
+    frame_cleared: bool,
+    frame_loads_color: bool,
+    frame_quads: u32,
+    frame_tile_buffers: u32,
+    ndbias: u32,
+    dbias_last: [f32; 3],
+    nscissor: u32,
+    scissor_last: [u32; 2],
+    load_depth: bool,
+    load_stencil: bool,
+    vdm_dw: u32,
+    term_gpu: u64,
+    ds_refused_logged: bool,
+    /* what a parked frame never has, kept for the frame being recorded
+     * when a parked one is submitted around it ([`flush_parked`]) */
+    vis_frame: u64,
+    frame_clip: (u32, u32),
+    frame_pitch: [u32; PVR_BACKEND_MAX_RT as usize],
+    swap_drops_zs: bool,
+    frame_swapped: bool,
+    /// `Backend::frame_ctx`, `frame_ids`, `frame_nids`, `frame_pinned`.
+    ctx: u32,
+    ids: [u32; FRAME_IDS],
+    nids: u8,
+    pinned: bool,
 }
 
 /// The backend's state (`static struct { ... } B` + `B_stats` of the C file).
@@ -1885,6 +1966,27 @@ struct Backend {
     cur: usize,
     /// The most recent kick submitted (0: none).
     last_fence: i64,
+    /// Kick numbers as the GL core sees them
+    /// (docs/notes/egl-open-frame-across-make-current.md, "Its own kick
+    /// number"). A kick's number is its fence plus `id_base`, plus one for
+    /// each entry of `holes` at or below it ([`Backend::id_of_fence`]). A
+    /// hole is a number a frame was recorded under when it was parked: no
+    /// kick is submitted with it. `holes` is ascending; one the completed
+    /// kick has passed is folded into `id_base` ([`Backend::holes_fold`]).
+    /// With no frame ever parked both are zero and a number is its fence.
+    id_base: i64,
+    holes: [u32; KICK_HOLES],
+    nholes: usize,
+    /// The frame set aside by `eglMakeCurrent` ([`frame_park`]); `open`
+    /// false: none.
+    parked: Frame,
+    /// Frames parked, parked frames taken up again by a draw into their
+    /// target, and parked frames submitted because something depended on
+    /// them, since the back end started (instruments;
+    /// [`pvr_backend_parked_counters`]).
+    parks: u32,
+    park_resumes: u32,
+    park_submits: u32,
 
     /* persistent frag-side objects */
     /// Clear FS USC (one colour dword).
@@ -2044,6 +2146,22 @@ struct Backend {
 
     /* current frame */
     frame_open: bool,
+    /// The GL context that was current when the frame began (0: none), for
+    /// the kick descriptor: a parked frame is submitted while another
+    /// context is current.
+    frame_ctx: u32,
+    /// The kick numbers the frame was recorded under before its present one
+    /// ([`pvr_backend_kick_id`]): one for each time it was parked, and the
+    /// numbers it took over from a parked frame submitted while it was
+    /// being recorded ([`flush_parked`]). What the GL core stamped with them
+    /// is in this frame's kick, so they are pending until that kick has
+    /// completed ([`FrameSet::ids`] after the submit).
+    frame_ids: [u32; FRAME_IDS],
+    frame_nids: u8,
+    /// The frame cannot be parked any more: frees the back end held for it
+    /// went to the OSAL tagged with the next kick ([`held_release`]), which
+    /// this frame must therefore be.
+    frame_pinned: bool,
     ndraws: u32,
     /// Primitives tiled into the open kick.
     prims: u32,
@@ -3041,7 +3159,7 @@ fn mem_write<T: Copy>(m: &OsalGpuMem, off: u32, src: &[T]) {
 /// checks (the C code would fault on a platform that does not map it; here
 /// that is an init/draw error instead).
 fn alloc_mapped(heap: u64, size: usize, out: &mut OsalGpuMem) -> i32 {
-    let rc = osal::gpu_alloc(heap, size, OSAL_MEM_DATA, out);
+    let rc = osal::gpu_alloc_now(heap, size, OSAL_MEM_DATA, out);
 
     if rc == 0 && out.cpu.is_null() {
         return -EIO; /* bring-up platforms CPU-map the carveout */
@@ -3112,10 +3230,533 @@ impl Backend {
     fn frame_ds(&self) -> Option<&DsBuf> {
         self.frame_ds.buf().map(|i| &self.ds[i])
     }
+
+    /// The number of the kick with fence `f` ([`Backend::holes`]).
+    fn id_of_fence(&self, f: i64) -> i64 {
+        let mut id = f + self.id_base;
+        for &h in &self.holes[..self.nholes] {
+            if i64::from(h) <= id {
+                id += 1;
+            }
+        }
+        id
+    }
+
+    /// The number of the frame being recorded, or of the next one to begin.
+    fn cur_id(&self) -> u32 {
+        self.id_of_fence(self.last_fence + 1) as u32
+    }
+
+    /// Fold the holes the completed kick has passed into `id_base`: every
+    /// kick still running has a number above them.
+    fn holes_fold(&mut self) {
+        let done = self.completed_fence();
+        let mut n = 0;
+        while n < self.nholes && i64::from(self.holes[n]) <= done + self.id_base {
+            self.id_base += 1;
+            n += 1;
+        }
+        self.holes.copy_within(n..self.nholes, 0);
+        self.nholes -= n;
+    }
+
+    /// `id` is a number the parked frame was recorded under.
+    fn names_parked(&self, id: u32) -> bool {
+        self.parked.open && self.parked.ids[..self.parked.nids as usize].contains(&id)
+    }
+
+    /// `id` is an earlier number of the frame being recorded.
+    fn names_recorded(&self, id: u32) -> bool {
+        self.frame_open && self.frame_ids[..self.frame_nids as usize].contains(&id)
+    }
+
+    /// The newest submitted kick `id` also stands for (0: none).
+    fn alias_fence(&self, id: u32) -> i64 {
+        let named = |s: &&FrameSet| s.ids[..s.nids as usize].contains(&id);
+        self.sets[..self.nsets].iter().filter(named).map(|s| s.fence).max().unwrap_or(0)
+    }
+
+    /// The fence of the kick numbered `id`, None for the frame being
+    /// recorded or a later one. A hole answers the kick after it. The
+    /// distance back from the last kick crosses a wrap of the u32.
+    fn fence_of_id(&self, id: u32) -> Option<i64> {
+        let last = self.id_of_fence(self.last_fence) as u32;
+        let back = last.wrapping_sub(id) as i32;
+        if back < 0 {
+            return None;
+        }
+        let between = |h: &&u32| (0..=back).contains(&(last.wrapping_sub(**h) as i32));
+        let holes = self.holes[..self.nholes].iter().filter(between).count() as i64;
+        Some(self.last_fence - (i64::from(back) - holes))
+    }
+
+    /// The parked frame draws into depth/stencil slot `i`.
+    fn parked_holds_ds(&self, i: usize) -> bool {
+        self.parked.open && (self.parked.frame_ds.buf() == Some(i) || self.parked.frame_s.buf() == Some(i))
+    }
+}
+
+/// Parking is on ([`pvr_set_parking`]): `eglMakeCurrent` may set a frame
+/// aside, and frees are held for the frames not yet submitted ([`HELD`]).
+static PARKING: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+fn parking() -> bool {
+    PARKING.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// Frees the back end holds at once. The last [`HELD_RESERVE`] are for its
+/// own frees, made where no frame can be submitted.
+const HELD_FREES: usize = 256;
+const HELD_RESERVE: usize = 32;
+
+/// GPU memory freed while a frame that may still name it is not submitted
+/// (docs/notes/egl-open-frame-across-make-current.md, "Frees held back").
+/// The OSAL keeps a free until the kick recorded at the time has completed,
+/// which is the next kick submitted. With a parked frame that is another
+/// frame's kick, so with parking on a free waits here and reaches the OSAL
+/// when every frame open at the time has been submitted ([`held_release`]).
+/// Outside [`Backend`]: a free made inside the back end adds to it while the
+/// state is borrowed.
+struct HeldFrees {
+    n: usize,
+    mem: [OsalGpuMem; HELD_FREES],
+}
+
+static HELD: Global<HeldFrees> = Global::zeroed();
+
+/// Blocks [`held_free`] kept for good because the list was full.
+static HELD_KEPT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// Hand every held free to the OSAL. Called when no frame is open or
+/// parked, or with the one frame open pinned as the next kick.
+fn held_release() {
+    // SAFETY: single-threaded by contract; no other reference is live.
+    let h = unsafe { HELD.get() };
+    for m in &mut h.mem[..h.n] {
+        osal::gpu_free_now(m);
+    }
+    h.n = 0;
+}
+
+/// A free made by the back end itself: held with parking on, else the
+/// OSAL's at once, as before. With the list full the block is kept and
+/// never reaches the OSAL: a held free is never made early.
+pub(super) fn held_free(mem: &mut OsalGpuMem) {
+    // SAFETY: single-threaded by contract; no other reference is live.
+    let h = unsafe { HELD.get() };
+    if !parking() || mem.impl_.is_null() {
+        osal::gpu_free_now(mem);
+        return;
+    }
+    if h.n == HELD_FREES {
+        /* No room, and no frame can be submitted from here (the back end's
+         * state is borrowed). A frame not yet submitted may read the block,
+         * and the OSAL would tag the free with the next kick, which need
+         * not be that frame's: the block is kept, never freed early. Losing
+         * it is the lesser harm, as in `pvr_backend_shutdown`. The GL
+         * core's next free or flush empties the list. */
+        glog_once!(
+            "pvr_backend: more than {} frees held: a block of {} bytes is kept, not freed",
+            HELD_FREES,
+            mem.size
+        );
+        HELD_KEPT.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        *mem = OsalGpuMem::ZERO;
+        return;
+    }
+    h.mem[h.n] = *mem;
+    h.n += 1;
+    *mem = OsalGpuMem::ZERO;
+}
+
+/// The OSAL wrapper's hook ([`osal::set_free_hooks`]): a free the GL core
+/// makes. True: held, `mem` cleared. With no frame open or parked nothing
+/// can name the memory later, and what was held goes first. With the list
+/// full the parked frame is submitted and the frame being recorded pinned,
+/// so the frees can go.
+fn free_hold(mem: &mut OsalGpuMem) -> bool {
+    // SAFETY: single-threaded by contract; the GL core frees outside the
+    // back end's entry points, so no reference to its state is live.
+    let b = unsafe { &PVR.get().b };
+    if !b.inited || !parking() {
+        return false;
+    }
+    // SAFETY: as above.
+    let n = unsafe { HELD.get() }.n;
+    if !(b.frame_open || b.parked.open) {
+        held_release();
+        return false;
+    }
+    if n >= HELD_FREES - HELD_RESERVE {
+        unpark();
+        // SAFETY: as above.
+        if unsafe { HELD.get() }.n == 0 {
+            return false;
+        }
+        /* a frame is still parked: this free waits with the others */
+    }
+    held_free(mem);
+    true
+}
+
+/// The OSAL wrapper's hook: an allocation of the GL core was refused. True:
+/// held frees went to the OSAL (the parked frame submitted first), so the
+/// allocation is worth one more try.
+fn alloc_refused() -> bool {
+    // SAFETY: as in `free_hold`.
+    let b = unsafe { &PVR.get().b };
+    // SAFETY: as above.
+    let n = unsafe { HELD.get() }.n;
+    if !b.inited || !parking() || (n == 0 && !b.parked.open) {
+        return false;
+    }
+    unpark();
+    true
+}
+
+/// What the next [`pvr_backend_flush`] submits ([`flush_scoped`]).
+const FLUSH_ALL: u8 = 0;
+const FLUSH_RECORDED: u8 = 1;
+const FLUSH_PARKED: u8 = 2;
+static FLUSH_SCOPE: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(FLUSH_ALL);
+
+/// One of the two open frames submitted for the GL core's hooks
+/// (src/pvr/hooks.rs): through the back end's table entry
+/// ([`pvr_backend_flush`], which reads the scope), never by a call of
+/// [`flush`]. The hooks are in every link of this crate, a host test on a
+/// mock table included, and such a binary has no command generators for a
+/// flush to call. A frame is parked only when this back end's table is the
+/// one installed, so with `inited` the entry is this back end's. No
+/// reference to the back end's state is held across the call.
+fn flush_scoped(scope: u8) -> i32 {
+    use core::sync::atomic::Ordering;
+    FLUSH_SCOPE.store(scope, Ordering::Relaxed);
+    let rc = crate::backend::flush();
+    FLUSH_SCOPE.store(FLUSH_ALL, Ordering::Relaxed);
+    rc
+}
+
+/// Submit the parked frame and hand the held frees to the OSAL. A frame
+/// being recorded stays open and is pinned: the frees are tagged with the
+/// next kick, which it now has to be. A parked frame whose submit fails is
+/// dropped (nothing of it reached the GPU), so the frees go all the same;
+/// while a frame is still parked they do not. For the hooks: the caller holds no
+/// reference to the back end's state.
+fn unpark() {
+    // SAFETY: single-threaded by contract; released before the flush.
+    let parked = unsafe { PVR.get() }.b.parked.open;
+    if parked {
+        let rc = flush_scoped(FLUSH_PARKED);
+        if rc != 0 {
+            glog_once!("pvr_backend: the parked frame did not submit ({})", rc);
+        }
+    }
+    // SAFETY: single-threaded by contract; taken after the flush returned.
+    let b = unsafe { &mut PVR.get().b };
+    if b.parked.open {
+        /* the flush did not reach this back end (another table is the one
+         * installed): the frame may still be submitted, and the frees wait
+         * for it */
+        glog_once!("pvr_backend: the parked frame is still parked: the held frees stay");
+        return;
+    }
+    if b.frame_open {
+        b.frame_pinned = true;
+    }
+    held_release();
+}
+
+/// The frame being recorded as a [`Frame`].
+fn frame_save(b: &Backend) -> Frame {
+    Frame {
+        open: b.frame_open,
+        set: b.cur,
+        pds_bump: b.pds.bump,
+        gen_bump: b.gen.bump,
+        ndraws: b.ndraws,
+        prims: b.prims,
+        target_gpu: b.target_gpu,
+        target_w: b.target_w,
+        target_h: b.target_h,
+        target_pitch: b.target_pitch,
+        target_format: b.target_format,
+        target_alpha_bits: b.target_alpha_bits,
+        target_flip_y: b.target_flip_y,
+        target_absent: b.target_absent,
+        targets: b.targets,
+        num_targets: b.num_targets,
+        samples: b.samples,
+        clear_rgba: b.clear_rgba,
+        clear_depth: b.clear_depth,
+        clear_stencil: b.clear_stencil,
+        frame_clr: b.frame_clr,
+        frame_wrote: b.frame_wrote,
+        frame_ds_id: b.frame_ds_id,
+        frame_ds_persist: b.frame_ds_persist,
+        frame_ds: b.frame_ds,
+        frame_s: b.frame_s,
+        frame_zs: b.frame_zs,
+        frame_gamma: b.frame_gamma,
+        frame_cleared: b.frame_cleared,
+        frame_loads_color: b.frame_loads_color,
+        frame_quads: b.frame_quads,
+        frame_tile_buffers: b.frame_tile_buffers,
+        ndbias: b.ndbias,
+        dbias_last: b.dbias_last,
+        nscissor: b.nscissor,
+        scissor_last: b.scissor_last,
+        load_depth: b.load_depth,
+        load_stencil: b.load_stencil,
+        vdm_dw: b.vdm_dw,
+        term_gpu: b.term_gpu,
+        ds_refused_logged: b.ds_refused_logged,
+        vis_frame: b.vis_frame,
+        frame_clip: b.frame_clip,
+        frame_pitch: b.frame_pitch,
+        swap_drops_zs: b.swap_drops_zs,
+        frame_swapped: b.frame_swapped,
+        ctx: b.frame_ctx,
+        ids: b.frame_ids,
+        nids: b.frame_nids,
+        pinned: b.frame_pinned,
+    }
+}
+
+/// Make `f` the frame being recorded: its frame set the active one, with
+/// its cursors. The caches of what a frame uploaded start empty (they name
+/// offsets of the arena of the frame recorded until now).
+fn frame_load(b: &mut Backend, f: &Frame) {
+    b.cur = f.set;
+    b.frame_set_activate(f.set);
+    b.pds.bump = f.pds_bump;
+    b.gen.bump = f.gen_bump;
+    b.pds_seen = [PdsSeen::ZERO; PDS_SEEN_SLOTS];
+    pds_once_forget(b, 0);
+    b.varying_pairs = [(0, 0); VARYING_PAIR_SLOTS];
+    b.varying_pairs_next = 0;
+    b.tb_quad = None;
+    b.frame_open = f.open;
+    b.ndraws = f.ndraws;
+    b.prims = f.prims;
+    b.target_gpu = f.target_gpu;
+    b.target_w = f.target_w;
+    b.target_h = f.target_h;
+    b.target_pitch = f.target_pitch;
+    b.target_format = f.target_format;
+    b.target_alpha_bits = f.target_alpha_bits;
+    b.target_flip_y = f.target_flip_y;
+    b.target_absent = f.target_absent;
+    b.targets = f.targets;
+    b.num_targets = f.num_targets;
+    b.samples = f.samples;
+    b.clear_rgba = f.clear_rgba;
+    b.clear_depth = f.clear_depth;
+    b.clear_stencil = f.clear_stencil;
+    b.frame_clr = f.frame_clr;
+    b.frame_wrote = f.frame_wrote;
+    b.frame_ds_id = f.frame_ds_id;
+    b.frame_ds_persist = f.frame_ds_persist;
+    b.frame_ds = f.frame_ds;
+    b.frame_s = f.frame_s;
+    b.frame_zs = f.frame_zs;
+    b.frame_gamma = f.frame_gamma;
+    b.frame_cleared = f.frame_cleared;
+    b.frame_loads_color = f.frame_loads_color;
+    b.frame_quads = f.frame_quads;
+    b.frame_tile_buffers = f.frame_tile_buffers;
+    b.ndbias = f.ndbias;
+    b.dbias_last = f.dbias_last;
+    b.nscissor = f.nscissor;
+    b.scissor_last = f.scissor_last;
+    b.load_depth = f.load_depth;
+    b.load_stencil = f.load_stencil;
+    b.vdm_dw = f.vdm_dw;
+    b.term_gpu = f.term_gpu;
+    b.ds_refused_logged = f.ds_refused_logged;
+    b.vis_frame = f.vis_frame;
+    b.frame_clip = f.frame_clip;
+    b.frame_pitch = f.frame_pitch;
+    b.swap_drops_zs = f.swap_drops_zs;
+    b.frame_swapped = f.frame_swapped;
+    b.frame_ctx = f.ctx;
+    b.frame_ids = f.ids;
+    b.frame_nids = f.nids;
+    b.frame_pinned = f.pinned;
+}
+
+/// Set the frame being recorded aside
+/// (docs/notes/egl-open-frame-across-make-current.md, "The rule"): nothing
+/// is submitted, and the next frame is recorded into another frame set.
+/// The number the frame was recorded under is taken out of the sequence and
+/// stays pending until the frame's kick has completed. False, with nothing
+/// changed: there is no frame, one is parked already, or this one cannot be
+/// parked (the note's list); the caller submits it as before.
+fn frame_park(b: &mut Backend) -> bool {
+    if !b.inited || !parking() || !b.frame_open || b.parked.open {
+        return false;
+    }
+    let plain = b.target_gpu != 0
+        && b.samples == 1
+        && b.vis_frame == 0
+        && b.frame_clip == (0, 0)
+        && b.frame_pitch == [0; PVR_BACKEND_MAX_RT as usize]
+        && !b.frame_swapped
+        && !b.swap_drops_zs;
+    if !plain
+        || b.frame_pinned
+        || b.frame_nids as usize >= PARK_IDS
+        || b.nsets < 3
+        || b.opt(PVR_BACKEND_OPT_ONE_IN_FLIGHT) != 0
+    {
+        return false;
+    }
+    b.holes_fold();
+    if b.nholes == KICK_HOLES {
+        return false;
+    }
+    let id = b.cur_id();
+    let mut f = frame_save(b);
+    f.ids[f.nids as usize] = id;
+    f.nids += 1;
+    b.holes[b.nholes] = id;
+    b.nholes += 1;
+    b.parked = f;
+    b.frame_open = false;
+    b.frame_nids = 0;
+    b.frame_pinned = false;
+    b.parks = b.parks.wrapping_add(1);
+    true
+}
+
+/// Submit the parked frame, before whatever depends on it. A frame being
+/// recorded stays open around it: the parked frame's kick takes the number
+/// that frame was recorded under, so that number and the parked frame's
+/// own become earlier numbers of the frame being recorded, pending until
+/// its kick has completed (a stamp that kept the parked frame's number
+/// covers both readers). The held frees stay held while a frame is open.
+fn flush_parked(p: &mut Pvr) -> i32 {
+    if !p.b.inited || !p.b.parked.open {
+        return 0;
+    }
+    let f = p.b.parked;
+    p.b.parked.open = false;
+    p.b.park_submits = p.b.park_submits.wrapping_add(1);
+    if !p.b.frame_open {
+        frame_load(&mut p.b, &f);
+        return flush(p);
+    }
+    let r = frame_save(&p.b);
+    let (r_id, before) = (p.b.cur_id(), p.b.last_fence);
+    frame_load(&mut p.b, &f);
+    let rc = flush_frame(p);
+    let b = &mut p.b;
+    frame_load(b, &r);
+    if b.last_fence != before {
+        for id in core::iter::once(r_id).chain(f.ids[..f.nids as usize].iter().copied()) {
+            /* room by construction (PARK_IDS) */
+            if (b.frame_nids as usize) < FRAME_IDS {
+                b.frame_ids[b.frame_nids as usize] = id;
+                b.frame_nids += 1;
+            }
+        }
+    }
+    rc
+}
+
+/// The rows of [`frame_ends_here`] that say which target a frame renders
+/// into, of the frame being recorded or of a parked one.
+struct FrameKey<'a> {
+    target_gpu: u64,
+    target_w: u32,
+    target_h: u32,
+    target_pitch: u32,
+    samples: u32,
+    num_targets: u8,
+    targets: &'a [GlesDrawTarget; PVR_BACKEND_MAX_RT as usize],
+    frame_gamma: u8,
+    frame_ds_persist: bool,
+    frame_ds_id: u32,
+    frame_zs: [u32; 4],
+}
+
+impl<'a> FrameKey<'a> {
+    fn recorded(b: &'a Backend) -> Self {
+        FrameKey {
+            target_gpu: b.target_gpu,
+            target_w: b.target_w,
+            target_h: b.target_h,
+            target_pitch: b.target_pitch,
+            samples: b.samples,
+            num_targets: b.num_targets,
+            targets: &b.targets,
+            frame_gamma: b.frame_gamma,
+            frame_ds_persist: b.frame_ds_persist,
+            frame_ds_id: b.frame_ds_id,
+            frame_zs: b.frame_zs,
+        }
+    }
+
+    fn parked(b: &'a Backend) -> Self {
+        let f = &b.parked;
+        FrameKey {
+            target_gpu: f.target_gpu,
+            target_w: f.target_w,
+            target_h: f.target_h,
+            target_pitch: f.target_pitch,
+            samples: f.samples,
+            num_targets: f.num_targets,
+            targets: &f.targets,
+            frame_gamma: f.frame_gamma,
+            frame_ds_persist: f.frame_ds_persist,
+            frame_ds_id: f.frame_ds_id,
+            frame_zs: f.frame_zs,
+        }
+    }
+
+    /// The draw `d` renders into something this frame renders into: one of
+    /// its colour attachments, or its depth/stencil.
+    fn shares_target(&self, d: &GlesDraw) -> bool {
+        let mine = |gpu: u64| gpu != 0 && self.targets[..self.num_targets as usize].iter().any(|t| t.gpu == gpu);
+        let n = (d.num_targets as usize).min(d.targets.len());
+        let [depth_id, _, stencil_id, _] = self.frame_zs;
+        let ds = |id: u32| id != 0 && (id == depth_id || id == stencil_id);
+        mine(d.target_gpu)
+            || d.targets[..n].iter().skip(1).any(|t| mine(t.gpu))
+            || (d.ds_persist
+                && self.frame_ds_persist
+                && (d.ds_id == self.frame_ds_id || ds(d.depth_id) || ds(d.stencil_id)))
+    }
+}
+
+/// A draw arrives while a frame is parked. One that joins the frame being
+/// recorded changes nothing. One into the parked frame's target takes that
+/// frame up again: the frame being recorded, of another target, is
+/// submitted as the draw would submit it anyway, and the parked frame is
+/// the one recorded from here on. One into something the parked frame
+/// renders into, without being its target, has the parked frame submitted
+/// first.
+fn parked_meets_draw(p: &mut Pvr, d: &GlesDraw) -> i32 {
+    let b = &p.b;
+    if b.frame_open && !target_differs(&FrameKey::recorded(b), b, d) {
+        return 0;
+    }
+    let key = FrameKey::parked(b);
+    if target_differs(&key, b, d) {
+        return if key.shares_target(d) { flush_parked(p) } else { 0 };
+    }
+    let rc = flush(p);
+    if rc != 0 {
+        return rc;
+    }
+    let f = p.b.parked;
+    p.b.parked.open = false;
+    frame_load(&mut p.b, &f);
+    p.b.park_resumes = p.b.park_resumes.wrapping_add(1);
+    0
 }
 
 fn arena_init(a: &mut Arena, heap: u64, bytes: u32) -> i32 {
-    let rc = osal::gpu_alloc(heap, bytes as usize, OSAL_MEM_DATA, &mut a.mem);
+    let rc = osal::gpu_alloc_now(heap, bytes as usize, OSAL_MEM_DATA, &mut a.mem);
 
     a.bump = 0;
     rc
@@ -4139,7 +4780,7 @@ fn pr_scratch_for(b: &mut Backend, w: u32, h: u32, samples: u32, load: SpmLoad) 
     let mut rc = if bytes > u32::MAX as u64 {
         -ENOMEM
     } else {
-        osal::gpu_alloc(HEAP_GENERAL_BASE, bytes as usize, OSAL_MEM_DATA, &mut s.mem)
+        osal::gpu_alloc_now(HEAP_GENERAL_BASE, bytes as usize, OSAL_MEM_DATA, &mut s.mem)
     };
     if rc == 0 {
         rc = alloc_mapped(HEAP_GENERAL_BASE, PR_CONSTS_BYTES, &mut s.consts);
@@ -4165,7 +4806,7 @@ fn pr_scratch_for(b: &mut Backend, w: u32, h: u32, samples: u32, load: SpmLoad) 
     if rc != 0 {
         for m in [&mut s.mem, &mut s.consts] {
             if !m.impl_.is_null() {
-                osal::gpu_free(m);
+                held_free(m);
             }
         }
         return None;
@@ -4535,10 +5176,16 @@ pub extern "C" fn pvr_backend_init() -> i32 {
             rc = alloc_mapped(HEAP_GENERAL_BASE, VDM_STREAM_BYTES as usize, &mut fs.vdm);
         }
         if rc == 0 {
-            rc = osal::gpu_alloc(HEAP_GENERAL_BASE, (DBIAS_MAX_ENTRIES * 12) as usize, OSAL_MEM_DATA, &mut fs.dbias);
+            rc =
+                osal::gpu_alloc_now(HEAP_GENERAL_BASE, (DBIAS_MAX_ENTRIES * 12) as usize, OSAL_MEM_DATA, &mut fs.dbias);
         }
         if rc == 0 {
-            rc = osal::gpu_alloc(HEAP_GENERAL_BASE, (SCISSOR_MAX_ENTRIES * 8) as usize, OSAL_MEM_DATA, &mut fs.scissor);
+            rc = osal::gpu_alloc_now(
+                HEAP_GENERAL_BASE,
+                (SCISSOR_MAX_ENTRIES * 8) as usize,
+                OSAL_MEM_DATA,
+                &mut fs.scissor,
+            );
         }
     }
     if rc == 0 {
@@ -4574,6 +5221,9 @@ pub extern "C" fn pvr_backend_shutdown() {
      * last kick is waited for: the GPU may read every block below until it
      * completes. If it does not, the memory is kept (freeing what the GPU
      * still reads would be worse than losing it) and the line says so. */
+    if flush_parked(p) != 0 {
+        glog!("pvr_backend: shutdown: the parked frame did not submit; dropped");
+    }
     if p.b.frame_open && flush(p) != 0 {
         glog!("pvr_backend: shutdown: the open frame did not submit; dropped");
     }
@@ -4582,6 +5232,7 @@ pub extern "C" fn pvr_backend_shutdown() {
     if b.wait_fence(last, osal::OSAL_WAIT_SITE_SHUTDOWN) != 0 {
         glog!("pvr_backend: shutdown: kick {} did not complete: the backend's pool memory is kept", last);
         b.inited = false;
+        held_release(); /* the OSAL keeps them until that kick is done */
         return;
     }
     /* Everything pvr_backend_init() and the draws allocated (the owner
@@ -4600,7 +5251,7 @@ pub extern "C" fn pvr_backend_shutdown() {
             &mut fs.pds_static,
             &mut fs.bg_color,
         ] {
-            osal::gpu_free(m);
+            osal::gpu_free_now(m);
         }
     }
     for m in [
@@ -4616,34 +5267,34 @@ pub extern "C" fn pvr_backend_shutdown() {
         &mut b.black_tex,
         &mut b.seq_idx,
     ] {
-        osal::gpu_free(m);
+        osal::gpu_free_now(m);
     }
     for m in b.fbload_fs_rt.iter_mut().chain(b.fbload_fs_int.iter_mut()).chain(b.clear_mask_fs.iter_mut()) {
-        osal::gpu_free(m);
+        osal::gpu_free_now(m);
     }
     for m in b.fbload_fs_at.iter_mut().flatten().chain(b.clear_fs_at.iter_mut().flatten()) {
-        osal::gpu_free(m);
+        osal::gpu_free_now(m);
     }
     for m in b.fbload_tb.iter_mut().chain(b.clear_tb.iter_mut()) {
-        osal::gpu_free(m);
+        osal::gpu_free_now(m);
     }
     for s in b.ds.iter_mut() {
-        osal::gpu_free(&mut s.mem);
+        osal::gpu_free_now(&mut s.mem);
         *s = DsBuf::ZERO;
     }
     b.ds_stage.clear();
     for s in b.ms.slot.iter_mut() {
-        osal::gpu_free(&mut s.mem);
+        osal::gpu_free_now(&mut s.mem);
     }
     b.ms = MsStores::ZERO;
     for m in b.pr.mems() {
         if !m.impl_.is_null() {
-            osal::gpu_free(m);
+            osal::gpu_free_now(m);
         }
     }
     b.pr = PrLoad::ZERO;
     if !b.vis.impl_.is_null() {
-        osal::gpu_free(&mut b.vis);
+        osal::gpu_free_now(&mut b.vis);
     }
     b.vis = OsalGpuMem::ZERO;
     /* uploaded on demand: the next backend's first chain uploads it again */
@@ -4651,6 +5302,8 @@ pub extern "C" fn pvr_backend_shutdown() {
     (b.vis_frame, b.vis_fence, b.vis_mask, b.vis_lost) = (0, [0; VIS_SLOTS], [0; VIS_SLOTS], 0);
     b.vis_sum = [0; GLES_QUERY_HANDLES as usize];
     b.inited = false;
+    /* what the back end held, and what it freed just now with parking on */
+    held_release();
 }
 
 /* ------------------------------------------------------------------------- *
@@ -4724,7 +5377,7 @@ pub extern "C" fn pvr_backend_query_begin(handle: u32) -> i32 {
     }
     if b.vis.impl_.is_null() && alloc_mapped(HEAP_GENERAL_BASE, VIS_SLOTS * VIS_SLOT_BYTES, &mut b.vis) != 0 {
         if !b.vis.impl_.is_null() {
-            osal::gpu_free(&mut b.vis);
+            held_free(&mut b.vis);
         }
         b.vis = OsalGpuMem::ZERO;
         glog_once!("pvr_backend: no GPU memory for the visibility results ({} bytes)", VIS_SLOTS * VIS_SLOT_BYTES);
@@ -4958,12 +5611,12 @@ fn seq_indices_ensure(b: &mut Backend, count: u32) -> i32 {
     }
     let mut fresh = OsalGpuMem::ZERO;
     if alloc_mapped(HEAP_GENERAL_BASE, (want * 2) as usize, &mut fresh) != 0 {
-        osal::gpu_free(&mut fresh);
+        osal::gpu_free_now(&mut fresh);
         return -ENOMEM;
     }
     /* the smaller one goes back: the OSAL holds it until the kicks that may
      * still read it (the open frame's, those in flight) have completed */
-    osal::gpu_free(&mut b.seq_idx);
+    held_free(&mut b.seq_idx);
     b.seq_idx = fresh;
     // SAFETY: a fresh, CPU-mapped (alloc_mapped), allocator-aligned block of
     // want * 2 bytes that nothing else references yet.
@@ -5985,7 +6638,7 @@ fn ds_get(b: &mut Backend, id: DsKey, w: u32, h: u32, samples: u32) -> Option<us
                 return Some(i);
             }
             /* resized under the same id: the old buffer goes back */
-            osal::gpu_free(&mut s.mem);
+            held_free(&mut s.mem);
             *s = DsBuf::ZERO;
             free_slot = Some(i);
             break;
@@ -5998,7 +6651,11 @@ fn ds_get(b: &mut Backend, id: DsKey, w: u32, h: u32, samples: u32) -> Option<us
      * room before the frame began, or refused the draw. No buffer is given
      * up here. */
     let slot = match (free_slot, bytes) {
-        (Some(i), Some(bytes)) if osal::gpu_alloc(HEAP_GENERAL_BASE, bytes, OSAL_MEM_DATA, &mut b.ds[i].mem) == 0 => i,
+        (Some(i), Some(bytes))
+            if osal::gpu_alloc_now(HEAP_GENERAL_BASE, bytes, OSAL_MEM_DATA, &mut b.ds[i].mem) == 0 =>
+        {
+            i
+        }
         _ => {
             if !b.warned_ds {
                 glog!(
@@ -6604,9 +7261,9 @@ fn ms_store_ready(b: &mut Backend) -> Option<usize> {
     }
     /* too small for this target: the old store goes back (the OSAL holds it
      * until the kicks that may still read it have completed) */
-    osal::gpu_free(&mut s.mem);
+    held_free(&mut s.mem);
     *s = MsStore::ZERO;
-    if osal::gpu_alloc(HEAP_GENERAL_BASE, bytes, OSAL_MEM_DATA, &mut s.mem) != 0 {
+    if osal::gpu_alloc_now(HEAP_GENERAL_BASE, bytes, OSAL_MEM_DATA, &mut s.mem) != 0 {
         s.mem = OsalGpuMem::ZERO;
         glog_once!(
             "pvr_backend: no sample store for the {}x{} {}x target ({} bytes): a split frame reloads its resolved colour",
@@ -6667,7 +7324,7 @@ impl MsStores {
             if open.is_some_and(inside) {
                 s.valid = false;
             } else {
-                osal::gpu_free(&mut s.mem);
+                held_free(&mut s.mem);
                 *s = MsStore::ZERO;
             }
         }
@@ -6755,7 +7412,9 @@ fn ds_make_room(b: &mut Backend, d: &GlesDraw) -> i32 {
     let missing: usize = want.iter().flatten().filter(|&&k| !held(b, k)).count();
     let mut free = b.ds.iter().filter(|s| s.mem.impl_.is_null()).count();
     while free < missing {
-        let open = |i: usize| b.frame_open && (b.frame_ds.buf() == Some(i) || b.frame_s.buf() == Some(i));
+        let open = |i: usize| {
+            (b.frame_open && (b.frame_ds.buf() == Some(i) || b.frame_s.buf() == Some(i))) || b.parked_holds_ds(i)
+        };
         let can_go = |i: usize| {
             let s = &b.ds[i];
             let cleared = s.planes.iter().any(|p| p.cleared_value().is_some());
@@ -6777,7 +7436,7 @@ fn ds_make_room(b: &mut Backend, d: &GlesDraw) -> i32 {
         if s.planes.iter().any(|p| p.cleared_value().is_some()) {
             b.ds_parked.park(s.id, s.owners, s.planes);
         }
-        osal::gpu_free(&mut b.ds[i].mem);
+        held_free(&mut b.ds[i].mem);
         b.ds[i] = DsBuf::ZERO;
         b.ds_given_up = b.ds_given_up.wrapping_add(1);
         free += 1;
@@ -6829,6 +7488,13 @@ pub extern "C" fn pvr_backend_attachment_gone(id: u32) {
     }
     p.b.ds_parked.forget(id);
     p.b.ds_stage.forget(id);
+    let [parked_depth, _, parked_stencil, _] = p.b.parked.frame_zs;
+    if p.b.parked.open && (parked_depth == id || parked_stencil == id) {
+        let rc = flush_parked(p);
+        if rc != 0 {
+            glog_once!("pvr_backend: the parked frame drawing into object 0x{:x} did not submit ({})", id, rc);
+        }
+    }
     let [depth_id, _, stencil_id, _] = p.b.frame_zs;
     if p.b.frame_open && p.b.frame_ds.buf().is_some() && (depth_id == id || stencil_id == id) {
         let rc = flush(p);
@@ -6843,7 +7509,7 @@ pub extern "C" fn pvr_backend_attachment_gone(id: u32) {
             }
         }
         if s.planes == [Plane::UNDEFINED; 2] {
-            osal::gpu_free(&mut s.mem);
+            held_free(&mut s.mem);
             *s = DsBuf::ZERO;
         }
     }
@@ -6860,7 +7526,7 @@ pub extern "C" fn pvr_backend_attachment_gone(id: u32) {
 fn depth_buffer_sampleable(b: &Backend, id: u32, w: u32, h: u32) -> Option<usize> {
     let i = ds_plane_buf(b, DEPTH, id)?;
     let s = &b.ds[i];
-    let open = b.frame_open && (b.frame_ds.buf() == Some(i) || b.frame_s.buf() == Some(i));
+    let open = (b.frame_open && (b.frame_ds.buf() == Some(i) || b.frame_s.buf() == Some(i))) || b.parked_holds_ds(i);
     (s.valid && s.planes[DEPTH].is_live() && s.samples <= 1 && (s.w, s.h) == (w, h) && !open).then_some(i)
 }
 
@@ -7309,6 +7975,11 @@ fn frame_begin_with(p: &mut Pvr, d: &GlesDraw, (frame_ds, frame_s): (DsStore, Ds
     b.frame_open = true;
     b.ndraws = 0;
     b.vis_frame = 0;
+    /* the frame is the current context's, whichever context is current
+     * when its kick is submitted (a parked frame's is another) */
+    b.frame_ctx = crate::gl::context::current_id();
+    b.frame_nids = 0;
+    b.frame_pinned = false;
     /* The channels each attachment's GL format lacks, for the PBE's swizzle
      * at the kick. The draw carries the store's surface class only
      * (RGBA8888 for GL_R8), so the GL core is asked by the image's address:
@@ -7395,9 +8066,14 @@ fn frame_begin_with(p: &mut Pvr, d: &GlesDraw, (frame_ds, frame_s): (DsStore, Ds
      * cursors replace them */
     note_arena_hw(b);
     b.cur = (b.cur + 1) % b.nsets;
+    if b.parked.open && b.cur == b.parked.set {
+        /* the parked frame keeps its set (at least three are in use then) */
+        b.cur = (b.cur + 1) % b.nsets;
+    }
     if b.wait_fence(b.sets[b.cur].fence, osal::OSAL_WAIT_SITE_FRAME_SET) != 0 {
         glog_once!("pvr_backend: reusing frame set {} before its kick completed", b.cur);
     }
+    b.sets[b.cur].nids = 0;
     b.frame_set_activate(b.cur);
     b.pds.bump = 0;
     b.pds_seen = [PdsSeen::ZERO; PDS_SEEN_SLOTS];
@@ -8120,37 +8796,44 @@ impl StagedIndices<'_> {
 /// the colour address, the size and the sample count all agree while the
 /// draws must not land in one frame (dEQP's fbo.render.shared_colorbuffer and
 /// .shared_depthbuffer).
-fn frame_ends_here(b: &Backend, d: &GlesDraw, any_clear: bool) -> bool {
+/// The target rows of [`frame_ends_here`]: the draw `d` renders into
+/// another target than the frame `f` (`b` for what is not a frame's: the
+/// attachment limit and the draw's gamma slots).
+fn target_differs(f: &FrameKey<'_>, b: &Backend, d: &GlesDraw) -> bool {
     /* (the C code compared the raw sample count with the frame's normalised
      * one, so a draw with an unsupported count, e.g. 3, split every frame) */
     let dtargets = if d.num_targets != 0 { d.num_targets } else { 1 };
 
-    b.target_gpu != d.target_gpu
-        || b.target_w != d.target_w
-        || b.target_h != d.target_h
-        || b.target_pitch != crate::backend::draw_pitch(d)
-        || b.samples != frame_samples(d.samples)
-        || b.num_targets != dtargets.min(b.eot_pairs as u8)
+    f.target_gpu != d.target_gpu
+        || f.target_w != d.target_w
+        || f.target_h != d.target_h
+        || f.target_pitch != crate::backend::draw_pitch(d)
+        || f.samples != frame_samples(d.samples)
+        || f.num_targets != dtargets.min(b.eot_pairs as u8)
         /* a list that starts past draw buffer 0 reads its outputs from other
          * registers: {NONE, ATT1} after a draw into attachment 1 alone is
          * another frame */
-        || b.targets[0].out_shift != if d.num_targets != 0 { d.targets[0].out_shift } else { 0 }
+        || f.targets[0].out_shift != if d.num_targets != 0 { d.targets[0].out_shift } else { 0 }
         /* the other attachments too: a frame stores the slots it began with,
          * so a draw into (A, none, C) after one into (A, B, C) -- or into
          * (A, D, C) -- is another frame, or its output 1 would land in B */
-        || (1..b.num_targets as usize).any(|i| {
-            let (x, y) = (&b.targets[i], &d.targets[i]);
+        || (1..f.num_targets as usize).any(|i| {
+            let (x, y) = (&f.targets[i], &d.targets[i]);
             (x.gpu, x.w, x.h, x.format) != (y.gpu, y.w, y.h, y.format)
         })
         /* an sRGB attachment drawn as RGBA8 beside another format stores
          * with the PBE's gamma ([`srgb_beside_other_as_rgba8`]): a frame
          * of other slots is another frame */
-        || b.frame_gamma != b.draw_gamma
-        || b.frame_ds_persist != d.ds_persist
-        || (d.ds_persist && b.frame_ds_id != d.ds_id)
+        || f.frame_gamma != b.draw_gamma
+        || f.frame_ds_persist != d.ds_persist
+        || (d.ds_persist && f.frame_ds_id != d.ds_id)
         /* apart, a respecified object (same names, a new stamp) is another
          * buffer, and so another frame */
-        || (d.ds_persist && split_zs_on() && b.frame_zs != [d.depth_id, d.depth_gen, d.stencil_id, d.stencil_gen])
+        || (d.ds_persist && split_zs_on() && f.frame_zs != [d.depth_id, d.depth_gen, d.stencil_id, d.stencil_gen])
+}
+
+fn frame_ends_here(b: &Backend, d: &GlesDraw, any_clear: bool) -> bool {
+    target_differs(&FrameKey::recorded(b), b, d)
         /* A whole-target clear after the frame's objects, which
          * [`clear_joins_frame`] left out: made the background clear, it
          * would sit under the objects drawn before it. */
@@ -8594,6 +9277,14 @@ pub unsafe extern "C" fn pvr_backend_draw(draw: *const GlesDraw) -> i32 {
     /* A whole-target clear after the frame's objects: a clear quad in the
      * frame, where GL put the clear, then the draw it was fused into, if
      * any ([`clear_joins_frame`]). */
+    if p.b.parked.open {
+        /* before the clear is judged: a parked frame the draw takes up
+         * again is the frame the clear may join */
+        let rc = parked_meets_draw(p, d);
+        if rc != 0 {
+            return public_rc(rc);
+        }
+    }
     let staged = d.ds_persist && (p.b.ds_stage.holds(d.depth_id) || p.b.ds_stage.holds(d.stencil_id));
     if d.depth_texels.is_null() && !staged && clear_joins_frame(&p.b, d) {
         /* a background clear writes every bit: 0 is "not given" for both
@@ -8691,7 +9382,12 @@ fn draw_one(p: &mut Pvr, d: &GlesDraw) -> i32 {
     /* a frame this draw opens needs its depth/stencil buffers: made room
      * for, or the draw is refused before anything is recorded */
     if !p.b.frame_open || ends(&p.b) {
-        let rc = ds_make_room(&mut p.b, d);
+        let mut rc = ds_make_room(&mut p.b, d);
+        if rc != 0 && p.b.parked.open {
+            /* the parked frame holds slots: submitted, they may go */
+            let _ = flush_parked(p);
+            rc = ds_make_room(&mut p.b, d);
+        }
         if rc != 0 {
             return rc;
         }
@@ -9157,6 +9853,12 @@ pub unsafe extern "C" fn pvr_generate_mipmap(b: *const GlesTextureBind, levels: 
     let Some(t) = (unsafe { b.as_ref() }) else { return 0 };
     if !p.b.inited {
         return 0;
+    }
+    /* the levels are drawn from level 0, which a parked frame may render:
+     * it goes first, as the target change submits the frame being recorded */
+    let rc = flush_parked(p);
+    if rc != 0 {
+        glog_once!("pvr_backend: the parked frame did not submit ({}) before a mipmap chain", rc);
     }
     match mip_chain_gpu(p, t, levels) {
         Ok(drawn) => {
@@ -10507,7 +11209,7 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
         b.draw_log_left -= 1;
         glog!(
             "pvr_backend: k{} d{}: vs {}, fs {}, fs dw {}, vs dw {}, {} tex, fs uniforms {}/{} dw",
-            b.last_fence as u32 + 1,
+            b.cur_id(),
             b.ndraws,
             shaderc::shader_source_name(vs),
             shaderc::shader_source_name(fs),
@@ -11688,6 +12390,17 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
  * flush: close the stream, build the kick, submit, wait
  * ------------------------------------------------------------------------- */
 fn flush(p: &mut Pvr) -> i32 {
+    let rc = flush_frame(p);
+    /* every frame the held frees could be named by is submitted */
+    if !p.b.frame_open && !p.b.parked.open && parking() {
+        held_release();
+    }
+    rc
+}
+
+/// [`flush`] without the release of the held frees: the frame being
+/// recorded alone, whatever is parked.
+fn flush_frame(p: &mut Pvr) -> i32 {
     let mut term = [0u32; 3];
     let mut term_gpu = 0u64;
 
@@ -11993,10 +12706,9 @@ fn flush(p: &mut Pvr) -> i32 {
     b.kick.width = b.target_w;
     b.kick.height = b.target_h;
     b.kick.samples = b.samples;
-    /* the frame is the current context's: a switch flushes the frame of the
-     * context it leaves before the new one is current (egl.rs make_current,
-     * context.rs destroy_with) */
-    b.kick.ctx = crate::gl::context::current_id();
+    /* the context the frame began in (`frame_begin_with`): a frame parked
+     * at a context switch is submitted with another context current */
+    b.kick.ctx = b.frame_ctx;
     b.kick.geom.vdm_ctrl_stream_base = b.vdm.gpu;
     b.kick.geom.ppp_ctrl = if b.opt(PVR_BACKEND_OPT_PPP_CTRL) != 0 {
         b.opt(PVR_BACKEND_OPT_PPP_CTRL)
@@ -12325,6 +13037,9 @@ fn flush(p: &mut Pvr) -> i32 {
      * loads its depth/stencil needs no wait. pvr_backend_finish() (glFinish,
      * read-back, context switch) and the frame-set reuse above wait. */
     b.sets[b.cur].fence = fence;
+    /* what was stamped with the frame's earlier numbers is in this kick */
+    (b.sets[b.cur].ids, b.sets[b.cur].nids) = (b.frame_ids, b.frame_nids);
+    b.frame_nids = 0;
     b.last_fence = fence;
     b.draws_total = b.draws_total.wrapping_add(b.ndraws);
     b.quads_total = b.quads_total.wrapping_add(b.frame_quads);
@@ -12433,19 +13148,39 @@ pub extern "C" fn pvr_backend_surface_swapped(surface_gpu: u64) {
 #[no_mangle]
 pub extern "C" fn pvr_backend_texture_released(base_gpu: u64, bytes: u64) {
     // SAFETY: single-threaded by contract; taken once per entry point.
-    let b = unsafe { &mut PVR.get().b };
-    if !b.inited {
+    let p = unsafe { PVR.get() };
+    if !p.b.inited {
         return;
     }
+    /* a parked frame that renders into the storage is submitted before the
+     * free is scheduled, so its kick is among those the free waits for */
+    let end = base_gpu.saturating_add(bytes);
+    let f = &p.b.parked;
+    if f.open && f.targets[..f.num_targets as usize].iter().any(|t| (base_gpu..end).contains(&t.gpu)) {
+        let rc = flush_parked(p);
+        if rc != 0 {
+            glog_once!("pvr_backend: the parked frame did not submit ({}) before its target went", rc);
+        }
+    }
+    let b = &mut p.b;
     let open = b.frame_open.then_some(b.target_gpu);
-    b.ms.release(base_gpu, base_gpu.saturating_add(bytes), open);
+    b.ms.release(base_gpu, end, open);
 }
 
 #[no_mangle]
 pub extern "C" fn pvr_backend_flush() -> i32 {
     // SAFETY: single-threaded by contract; taken once per entry point.
     let p = unsafe { PVR.get() };
+    /* everything recorded: the parked frame first (it is the older one in
+     * GL's order), then the frame being recorded. One of the two alone for
+     * a hook that asks so ([`flush_scoped`]). */
+    let scope = FLUSH_SCOPE.load(core::sync::atomic::Ordering::Relaxed);
+    if scope == FLUSH_PARKED {
+        return public_rc(flush_parked(p));
+    }
+    let parked = if scope == FLUSH_RECORDED { 0 } else { flush_parked(p) };
     let rc = public_rc(flush(p));
+    let rc = if parked != 0 { public_rc(parked) } else { rc };
     if rc != 0 || p.b.opt(PVR_BACKEND_OPT_ONE_IN_FLIGHT) == 0 {
         return rc;
     }
@@ -12464,6 +13199,11 @@ pub extern "C" fn pvr_backend_finish() -> i32 {
     // SAFETY: single-threaded by contract; taken once per entry point.
     let b = unsafe { &mut PVR.get().b };
 
+    /* every kick submitted. A parked frame is not one and stays: the swap
+     * of a window that must be complete finishes, and must not cut a page
+     * another context left open. Who depends on the parked frame submits
+     * it first (`pvr_backend_flush`, `pvr_backend_wait_kick`,
+     * `pvr_submit_parked`). */
     b.wait_fence(b.last_fence, osal::OSAL_WAIT_SITE_FINISH)
 }
 
@@ -12499,18 +13239,30 @@ pub extern "C" fn pvr_backend_wait_kick(kick_id: u32) -> i32 {
     if kick_id == 0 {
         return 0; /* "no kick" */
     }
-    let back = (p.b.last_fence as u32).wrapping_sub(kick_id) as i32;
-    if back < 0 {
-        /* the kick being recorded: submit it (a flush with nothing
-         * recorded submits nothing, and the last kick is waited for) */
-        let rc = public_rc(flush(p));
+    /* a number of the parked frame: that frame is submitted, and its kick
+     * (or the kick of a frame that took its numbers over) waited for */
+    if p.b.names_parked(kick_id) {
+        let rc = public_rc(flush_parked(p));
         if rc != 0 {
             return rc;
         }
-        let last = p.b.last_fence;
-        return p.b.wait_fence(last, osal::OSAL_WAIT_SITE_KICK);
     }
-    let fence = p.b.last_fence - i64::from(back);
+    let fence = match p.b.fence_of_id(kick_id) {
+        Some(f) if !p.b.names_recorded(kick_id) => f,
+        _ => {
+            /* the kick being recorded, or an earlier number of it: submit
+             * it (a flush with nothing recorded submits nothing, and the
+             * last kick is waited for) */
+            let rc = public_rc(flush(p));
+            if rc != 0 {
+                return rc;
+            }
+            let last = p.b.last_fence;
+            return p.b.wait_fence(last, osal::OSAL_WAIT_SITE_KICK);
+        }
+    };
+    /* the kick itself, and the later kick the number also stands for */
+    let fence = fence.max(p.b.alias_fence(kick_id));
     p.b.wait_fence(fence, osal::OSAL_WAIT_SITE_KICK)
 }
 
@@ -12579,7 +13331,7 @@ pub extern "C" fn pvr_backend_kick_id() -> u32 {
     // SAFETY: single-threaded by contract; taken once per entry point.
     let b = unsafe { &PVR.get().b };
 
-    (b.last_fence as u32).wrapping_add(1) /* the kick being recorded */
+    b.cur_id() /* the kick being recorded */
 }
 
 /// Fence waits that timed out since the process started: a read-back after
@@ -12628,7 +13380,7 @@ pub extern "C" fn pvr_backend_free_fence(last_submitted: u32) -> u32 {
     // SAFETY: single-threaded by contract; taken once per entry point.
     let b = unsafe { &PVR.get().b };
 
-    if b.inited && b.frame_open {
+    if b.inited && (b.frame_open || b.parked.open) {
         last_submitted.wrapping_add(1)
     } else {
         last_submitted
@@ -12758,7 +13510,119 @@ pub extern "C" fn pvr_backend_kick_pending(kick_id: u32) -> bool {
     // SAFETY: single-threaded by contract; taken once per entry point.
     let b = unsafe { &PVR.get().b };
 
-    kick_id != 0 && kick_id as i64 > b.completed_fence()
+    if kick_id == 0 {
+        return false;
+    }
+    /* a frame not submitted yet under an earlier number of it, or a kick
+     * still running that an earlier number stands for */
+    if b.names_parked(kick_id) || b.names_recorded(kick_id) {
+        return true;
+    }
+    let done = b.completed_fence();
+    kick_id as i64 > b.id_of_fence(done) || b.alias_fence(kick_id) > done
+}
+
+/// Frames parked, parked frames taken up again by a draw into their target,
+/// and parked frames submitted because something depended on them, since
+/// the back end started. An instrument for the board session and the host
+/// tests; no product code reads it.
+///
+/// # Safety
+/// Each pointer is null or valid for a write.
+#[no_mangle]
+pub unsafe extern "C" fn pvr_backend_parked_counters(parks: *mut u32, resumes: *mut u32, submits: *mut u32) {
+    // SAFETY: single-threaded by contract; taken once per entry point.
+    let b = unsafe { &PVR.get().b };
+    for (out, v) in [(parks, b.parks), (resumes, b.park_resumes), (submits, b.park_submits)] {
+        if !out.is_null() {
+            // SAFETY: valid for a write, per the contract above.
+            unsafe { *out = v };
+        }
+    }
+}
+
+/// `BackendHooks::set_parking`: `eglMakeCurrent` may park from now on (or
+/// no longer). Turning it off submits what is parked and lets the held
+/// frees go. True: this back end parks.
+pub fn pvr_set_parking(on: bool) -> bool {
+    use core::sync::atomic::Ordering;
+    // SAFETY: single-threaded by contract; the GL core calls this outside
+    // the back end's entry points.
+    let inited = unsafe { PVR.get() }.b.inited;
+    if !on && PARKING.load(Ordering::Relaxed) && inited {
+        unpark();
+    }
+    PARKING.store(on, Ordering::Relaxed);
+    if on {
+        osal::set_free_hooks(Some(free_hold), Some(alloc_refused));
+    } else {
+        osal::set_free_hooks(None, None);
+    }
+    true
+}
+
+/// `BackendHooks::open_frame_target`: the address of colour attachment 0 of
+/// the frame being recorded (0: no frame, or none to park).
+pub fn pvr_open_frame_target() -> u64 {
+    // SAFETY: single-threaded by contract; taken once per entry point.
+    let b = unsafe { &PVR.get().b };
+    if b.inited && parking() && b.frame_open && !b.parked.open {
+        b.target_gpu
+    } else {
+        0
+    }
+}
+
+/// `BackendHooks::park_frame`: [`frame_park`].
+pub fn pvr_park_frame() -> bool {
+    // SAFETY: single-threaded by contract; taken once per entry point.
+    frame_park(unsafe { &mut PVR.get().b })
+}
+
+/// `BackendHooks::flush_recorded`: submit the frame being recorded and
+/// leave the parked one. None with nothing parked: the GL core's flush is
+/// the table's, as before.
+pub fn pvr_flush_recorded() -> Option<i32> {
+    // SAFETY: single-threaded by contract; taken once per entry point.
+    let b = unsafe { &PVR.get().b };
+    (b.inited && b.parked.open).then(|| flush_scoped(FLUSH_RECORDED))
+}
+
+/// The frame being recorded alone, as [`pvr_flush_recorded`] submits it,
+/// for the back end's own tests (no table is installed there).
+#[cfg(test)]
+pub(super) fn pvr_backend_flush_recorded_for_tests() -> i32 {
+    // SAFETY: single-threaded by contract; taken once per entry point.
+    public_rc(flush(unsafe { PVR.get() }))
+}
+
+/// `BackendHooks::kick_parked`: `kick_id` is a number of the parked frame.
+pub fn pvr_kick_parked(kick_id: u32) -> bool {
+    // SAFETY: single-threaded by contract; taken once per entry point.
+    let b = unsafe { &PVR.get().b };
+    b.inited && kick_id != 0 && b.names_parked(kick_id)
+}
+
+/// `BackendHooks::submit_parked`: [`flush_parked`], for a dependent the GL
+/// core found.
+pub fn pvr_submit_parked() {
+    // SAFETY: single-threaded by contract; taken once per entry point.
+    let b = unsafe { &PVR.get().b };
+    if b.inited && b.parked.open {
+        let rc = flush_scoped(FLUSH_PARKED);
+        if rc != 0 {
+            glog_once!("pvr_backend: the parked frame did not submit ({})", rc);
+        }
+    }
+}
+
+/// `BackendHooks::last_kick`: the number of the last kick submitted (0:
+/// none). `kick_id() - 1` is that only while no frame was ever parked: a
+/// parked frame's number is a hole below the next kick's.
+pub fn pvr_last_kick() -> Option<u32> {
+    // SAFETY: single-threaded by contract; taken once per entry point.
+    let b = unsafe { &PVR.get().b };
+    b.inited.then(|| if b.last_fence == 0 { 0 } else { b.id_of_fence(b.last_fence) as u32 })
 }
 
 /// The PowerVR implementation of the backend contract (`crate::backend`).

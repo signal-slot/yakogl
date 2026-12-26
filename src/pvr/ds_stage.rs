@@ -213,7 +213,7 @@ impl DsStage {
 /// Free a staged entry's memory.
 pub fn release(s: &mut Staged) {
     if !s.mem.impl_.is_null() {
-        osal::gpu_free(&mut s.mem);
+        super::backend::held_free(&mut s.mem);
     }
     *s = Staged::ZERO;
 }
@@ -227,8 +227,8 @@ fn grow(s: &mut Staged, w: u32, h: u32) -> bool {
     }
     let n = nw as usize * nh as usize;
     let mut m = OsalGpuMem::default();
-    if osal::gpu_alloc(HEAP_GENERAL_BASE, n * 4, OSAL_MEM_DATA, &mut m) != 0 || m.cpu.is_null() {
-        osal::gpu_free(&mut m);
+    if osal::gpu_alloc_now(HEAP_GENERAL_BASE, n * 4, OSAL_MEM_DATA, &mut m) != 0 || m.cpu.is_null() {
+        osal::gpu_free_now(&mut m);
         return false;
     }
     // SAFETY: a fresh CPU mapping of n words.
@@ -240,7 +240,7 @@ fn grow(s: &mut Staged, w: u32, h: u32) -> bool {
         new[y * nw as usize..y * nw as usize + s.w as usize].copy_from_slice(row);
     }
     if !s.mem.impl_.is_null() {
-        osal::gpu_free(&mut s.mem);
+        super::backend::held_free(&mut s.mem);
     }
     (s.mem, s.w, s.h) = (m, nw, nh);
     true

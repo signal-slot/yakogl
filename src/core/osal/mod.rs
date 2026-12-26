@@ -335,8 +335,47 @@ pub fn ops() -> Option<&'static OsalOps> {
 
 /* ---- wrappers the core uses ------------------------------------------------ */
 
-/// Allocate GPU memory in `heap`. Returns 0 or a negative errno.
+/// What a back end that holds frees itself asks of the wrappers below
+/// ([`set_free_hooks`]): `hold` takes a free the GL core makes (true: the
+/// back end keeps the block and hands it to [`gpu_free_now`] later; `mem`
+/// is cleared), `refused` is told that an allocation failed (true: it let
+/// held memory go, so one more try is worth it). None: the OSAL is called
+/// at once, as on every back end that keeps one open frame.
+#[derive(Clone, Copy)]
+struct FreeHooks {
+    hold: Option<fn(&mut OsalGpuMem) -> bool>,
+    refused: Option<fn() -> bool>,
+}
+
+static FREE_HOOKS: crate::util::Global<FreeHooks> = crate::util::Global::new(FreeHooks { hold: None, refused: None });
+
+/// Install (or, with None, remove) the hooks of [`gpu_free`] and
+/// [`gpu_alloc`]. The PowerVR back end sets them while it may set an open
+/// frame aside (docs/notes/egl-open-frame-across-make-current.md, "Frees
+/// held back"); its own allocations and frees use the `_now` forms.
+pub fn set_free_hooks(hold: Option<fn(&mut OsalGpuMem) -> bool>, refused: Option<fn() -> bool>) {
+    // SAFETY: single-threaded by contract; no other reference is live.
+    unsafe { *FREE_HOOKS.get() = FreeHooks { hold, refused } };
+}
+
+fn free_hooks() -> FreeHooks {
+    // SAFETY: single-threaded by contract; no other reference is live.
+    unsafe { *FREE_HOOKS.get() }
+}
+
+/// Allocate GPU memory in `heap`. Returns 0 or a negative errno. A refusal
+/// is tried once more when the back end let held memory go for it
+/// ([`set_free_hooks`]).
 pub fn gpu_alloc(heap: u64, size: usize, flags: u32, out: &mut OsalGpuMem) -> i32 {
+    let rc = gpu_alloc_now(heap, size, flags, out);
+    match free_hooks().refused {
+        Some(refused) if rc != 0 && refused() => gpu_alloc_now(heap, size, flags, out),
+        _ => rc,
+    }
+}
+
+/// [`gpu_alloc`] without the hook: the OSAL's answer as it is.
+pub fn gpu_alloc_now(heap: u64, size: usize, flags: u32, out: &mut OsalGpuMem) -> i32 {
     match ops().and_then(|o| o.gpu_alloc) {
         // SAFETY: `out` is a valid exclusive reference.
         Some(f) => unsafe { f(heap, size, flags, out) },
@@ -357,6 +396,16 @@ static REFUSED_FREES: AtomicU32 = AtomicU32::new(0);
 /// counted ([`refused_frees`]) and the first one is logged. The OSAL counts
 /// it too and prints its queue's counters at close.
 pub fn gpu_free(mem: &mut OsalGpuMem) {
+    if let Some(hold) = free_hooks().hold {
+        if !mem.impl_.is_null() && hold(mem) {
+            return;
+        }
+    }
+    gpu_free_now(mem);
+}
+
+/// [`gpu_free`] without the hook: the block goes to the OSAL now.
+pub fn gpu_free_now(mem: &mut OsalGpuMem) {
     if let Some(f) = ops().and_then(|o| o.gpu_free) {
         let size = mem.size;
         // SAFETY: `mem` is a valid exclusive reference.
