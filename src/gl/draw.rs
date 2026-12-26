@@ -2416,10 +2416,21 @@ fn free_lod_variant(pg: &mut ProgGpu, i: usize) {
 
 /// Is the variant's fragment shader a program of its own (linked to the
 /// variant's vertex shader, its code uploaded)? When the fragment key is set
-/// it is; on the V3D the program holds both stages' code, so a vertex key
-/// (`cube_noseam`, `mag_switch`) rebuilds it too.
+/// it is; where the program holds both stages' code ([`program_in_fs`]) a
+/// vertex key (`cube_noseam`, `mag_switch`) rebuilds it too.
 fn fs_rebuilt(key: [shaderc::LodKey; 2]) -> bool {
-    !key[1].is_none() || (cfg!(feature = "gpu-v3d") && !key[0].is_none())
+    !key[1].is_none() || (program_in_fs() && !key[0].is_none())
+}
+
+/// Does the record of a program's fragment shader hold the code of both
+/// stages, made at the link? On the V3D, and on an arch-7 Mali, which the
+/// back end finds at its bring-up (`mali_codegen::arch7_gpu`).
+fn program_in_fs() -> bool {
+    #[cfg(all(feature = "gpu-mali", feature = "shaderc-online"))]
+    if shaderc::online::mali_codegen::arch7_gpu().is_some() {
+        return true;
+    }
+    cfg!(feature = "gpu-v3d")
 }
 
 /// The variant slot for `key` (not both `LodKey::NONE`): found, or compiled into a free

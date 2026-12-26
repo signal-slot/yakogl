@@ -51,7 +51,7 @@ bifrost_tri_tests.rs` writes them).
 | `jm_ref.sh`, `jm_ref/` | the arch-7 builder (`src/mali/jm/`) against Mesa's own G31 frames: the scenes (`scenes.txt`, the shaders they draw), Mesa's excerpts (`<scene>.mem`) and the named differences (`<scene>.allow`, `common.allow`) |
 | `src/gl_tri.rs`, `src/bin/pf_gl.rs`, `tests/gl_tri.rs`, `tests/gl_cells.rs` | the GL triangle and the four dEQP-sized grids through the library (below), and their host tests over a G31 mock OSAL |
 | `src/mock_g31.rs` | the G31 mock OSAL: answers as the board's panfrost does and keeps every buffer and kick (the host tests' and `pf_gltest --mock`'s) |
-| `src/gl_scene.rs`, `tests/gl_ref.rs`, `jm_ref/gl/` | every jm_ref scene drawn through EGL and GL on the mock and walked against Mesa's excerpt; the GL path's own scenes |
+| `src/gl_scene.rs`, `tests/gl_ref.rs`, `tests/gl_magswitch.rs`, `jm_ref/gl/` | every jm_ref scene drawn through EGL and GL on the mock and walked against Mesa's excerpt; the GL path's own scenes |
 | `src/bin/pf_gltest.rs`, `tests/gltest_mock.rs` | gl_test on the G31 (below), and its host run on the mock |
 | `src/bin/pf_deqp.rs`, `tests/deqp_runner.rs` | dEQP-GLES2 on the G31, resumable on the board (below), and its runner's host tests |
 | `deqp-build.sh`, `deqp/cts-yakogl-static.patch` | dEQP-GLES2's libraries for `pf_deqp`, for aarch64 or the host |
@@ -377,7 +377,9 @@ too, which name what an ES 2.0 context samples otherwise than Mesa's ES 3
 context (a cube map is not seamless), and leave out the GL scenes whose
 calls ES 2.0 does not have (`NOT_DRIVEN_ES2` in `tests/gl_ref.rs`).
 `cargo test --test gl_cells` runs `--cells` on the mock and checks the two
-kicks.
+kicks. `cargo test --test gl_magswitch` draws a vertex cube look-up in
+every filter pair and checks which of them take the program with the
+ES 2.0 magnification switch (docs/notes/mali-arch7-backend.md section 10).
 
 ## pf_gltest
 

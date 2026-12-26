@@ -528,11 +528,25 @@ pub(super) fn at_ssa<'r, 'a>(
     bound: Option<&'a [Option<u8>]>,
     a: &'r Arena<'a>,
 ) -> R<Shader<'r, 'a>> {
+    at_ssa_keyed(m, partner, fp16, bound, 0, a)
+}
+
+/// [`at_ssa`] with the ES 2.0 magnification switch of the sampler bindings
+/// `mag_switch` ([`super::from_ir::shader_of_keyed`]): a sampler-state
+/// variant of the arch-7 program (snir/product_bifrost.rs `with_pair`).
+pub(super) fn at_ssa_keyed<'r, 'a>(
+    m: &ir::Module<'a>,
+    partner: &ir::Module<'_>,
+    fp16: &Fp16<'_>,
+    bound: Option<&'a [Option<u8>]>,
+    mag_switch: u32,
+    a: &'r Arena<'a>,
+) -> R<Shader<'r, 'a>> {
     /* the translation's own tables and the module's rewrites are dead once
      * the shader is made: only the shader stays above the mark (the note's
      * "The scratch arena") */
     let mark = a.used();
-    let mut sh = super::from_ir::shader_of_bound(m, Some(partner), &|n: &str| fp16.has(n), bound, a)?;
+    let mut sh = super::from_ir::shader_of_keyed(m, Some(partner), &|n: &str| fp16.has(n), bound, mag_switch, a)?;
     // SAFETY: shader_of returns the shader alone; nothing else it allocated
     // is read again.
     unsafe { sh.compact(mark) }?;
@@ -574,7 +588,12 @@ const ARCH: u32 = 10;
 /// allocated before the shader was translated, so that the shader stays
 /// the arena's top; a shader with more varying variables than `room`
 /// holds gets a list of its own.
-pub(super) fn precisions<'a>(sh: &Shader, m: u32, room: &'a mut [(u8, u8, u8)], a: &Arena<'a>) -> R<&'a [(u8, u8, u8)]> {
+pub(super) fn precisions<'a>(
+    sh: &Shader,
+    m: u32,
+    room: &'a mut [(u8, u8, u8)],
+    a: &Arena<'a>,
+) -> R<&'a [(u8, u8, u8)]> {
     let of = |v: u32| *sh.var(VarId(v));
     let hit = |v: &super::Var| v.mode == m && v.location >= i32::from(VARYING_SLOT_VAR0);
     let n = (0..sh.num_vars()).filter(|&v| hit(&of(v))).count();

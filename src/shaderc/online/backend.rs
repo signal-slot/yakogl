@@ -3192,6 +3192,11 @@ fn snir_program_stage(
 /// and freed with the last program that holds it. A refusal of the compile
 /// is the link's, by its name (-ENOTSUP), as a refusal of the Valhall code
 /// generator is on arch 10.
+///
+/// The program of a vertex record of a sampler-state variant
+/// (`Compiled::lod_key`: a draw's, gl/draw.rs `lod_variant_for`) is
+/// compiled with that key, as the V3D's is ([`link_program`]); the vertex
+/// record's key, in this one's, tells the two programs apart.
 #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
 #[inline(never)]
 fn arch7_program(vs: &ShcShader, vr: &Base, fr: &Base, gpu: u32, fs: &mut ShcShader, log: &mut CStrWriter) -> i32 {
@@ -3207,6 +3212,13 @@ fn arch7_program(vs: &ShcShader, vr: &Base, fr: &Base, gpu: u32, fs: &mut ShcSha
             };
             let src = super::mali_codegen::Sources { vs: vr.source, fs: fr.source, map: vr.attrib_map };
             let mut text_kept = None;
+            struct Restore(LodKey);
+            impl Drop for Restore {
+                fn drop(&mut self) {
+                    crate::shaderc::set_compile_lod_key(self.0);
+                }
+            }
+            let _restore = Restore(crate::shaderc::set_compile_lod_key(vr.lod_key));
             let built = store::with_scratch(|scratch| {
                 text_kept = compact_into_keep(scratch, glsl);
                 match (super::mali_codegen::codegen().compile_arch7_program)(src, gpu, scratch, store::keep()) {
