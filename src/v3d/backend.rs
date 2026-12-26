@@ -4356,7 +4356,8 @@ fn release_clear_program(p: &mut ClearProgram) {
 const F32_RT_WRITES: bool = cfg!(feature = "color-buffer-float") && !crate::REPORT_ES2;
 
 /// How many render-target variants of programs the backend keeps at once:
-/// a (program, 32-bit float targets, dropped targets) key each, built the
+/// a (program, 32-bit float targets, dropped targets, alpha to coverage)
+/// key each, built the
 /// first time it is drawn. When the table is full the oldest slot is given
 /// up, as the several-attachment clear programs' is ([`mrt_clear_program`]).
 const F32_RT_PROGRAMS: usize = 8;
@@ -4365,8 +4366,9 @@ const F32_RT_PROGRAMS: usize = 8;
 /// (`shaderc::online::backend::v3d_rt_variant`): the GL core's program it
 /// was built from, the 32-bit float targets (`mask`) and the targets with no
 /// attachment slot whose outputs it leaves out (`drop`), which name the
-/// slot; the variant's record; and its code where the V3D fetches it. The
-/// slot holds a reference to both records: while it does, the plain
+/// slot, and whether it ANDs RT 0's alpha into the sample mask (`a2c`,
+/// [`a2c_key`]); the variant's record; and its code where the V3D fetches
+/// it. The slot holds a reference to both records: while it does, the plain
 /// program's code address names that program and no other, so a draw finds
 /// its variant by the address without asking the compiler.
 #[derive(Clone, Copy)]
@@ -4375,6 +4377,7 @@ struct F32RtProgram {
     base: ShcShader,
     mask: u8,
     drop: u8,
+    a2c: bool,
     fs: ShcShader,
     code: OsalGpuMem,
 }
@@ -4385,6 +4388,7 @@ impl F32RtProgram {
         base: ShcShader::ZERO,
         mask: 0,
         drop: 0,
+        a2c: false,
         fs: ShcShader::ZERO,
         code: OsalGpuMem::ZERO,
     };
@@ -4418,6 +4422,20 @@ fn rt_variant_key(target: &Target, rt_mask: u8) -> (u8, u8) {
     (f32, drop)
 }
 
+/// The alpha-to-coverage key of draw `d` with a program writing `rt_mask`
+/// (bit n: RT n): GL_SAMPLE_ALPHA_TO_COVERAGE on (the GL core sets
+/// `alpha_to_coverage` only on a multisampled target, ES 3.0 4.1.3) into a
+/// 4x target, by a program that writes RT 0, whose alpha is the coverage.
+/// The V3D 4.2 has no control-list bit for it (CFG_BITS, v3d_packet.xml:
+/// 831-847): Mesa keys the fragment shader (`sample_alpha_to_coverage`,
+/// set with `msaa`, v3d_program.c:615-617), whose end ANDs `FTOC(alpha)`
+/// into the multisample flags (nir_to_vir.c:2054-2063). A program that does
+/// not write RT 0 has nothing to turn into coverage, as in Mesa
+/// (`output_color_var[0]`), and is drawn as it is.
+fn a2c_key(d: &GlesDraw, rt_mask: u8) -> bool {
+    d.alpha_to_coverage && d.samples == 4 && rt_mask & 1 != 0
+}
+
 /// Give a slot's records and code back; the slot is `NOT_BUILT`.
 fn release_f32_rt_program(p: &mut F32RtProgram) {
     if p.built {
@@ -4434,7 +4452,9 @@ fn release_f32_rt_program(p: &mut F32RtProgram) {
 /// `mask` targets as 32-bit TLB words (Mesa's `f32_color_rb` key; the plain
 /// program's f16 pairs would reach a 32F tile buffer as garbage), and
 /// nothing to the `drop` targets, for which the draw has no attachment slot
-/// (ES 3.0 4.2.1 drops the write; Mesa's `fs_key->cbufs`). The first draw
+/// (ES 3.0 4.2.1 drops the write; Mesa's `fs_key->cbufs`), and with `a2c`
+/// ANDs a coverage mask made from RT 0's alpha into the multisample flags
+/// ([`a2c_key`], Mesa's `sample_alpha_to_coverage`). The first draw
 /// of a (program, targets) key
 /// asks the compiler and uploads the code; the draws after it find the slot
 /// by the plain program's code address, which the slot's reference keeps
@@ -4451,11 +4471,17 @@ fn f32_rt_program(
     fs: &ShcShader,
     mask: u8,
     drop: u8,
+    a2c: bool,
 ) -> Result<(&'static ShcShader, u64), state::Refusal> {
     use core::ffi::c_char;
     const NO_VARIANT: state::Refusal = "a variant of the program for the draw's colour targets could not be built";
     let held = |e: &F32RtProgram| {
-        e.built && e.mask == mask && e.drop == drop && e.base.usc == fs.usc && e.base.usc_dw == fs.usc_dw
+        e.built
+            && e.mask == mask
+            && e.drop == drop
+            && e.a2c == a2c
+            && e.base.usc == fs.usc
+            && e.base.usc_dw == fs.usc_dw
     };
     let slot = match g.f32_rt_programs.iter().position(held) {
         Some(i) => i,
@@ -4464,12 +4490,13 @@ fn f32_rt_program(
             let vs = unsafe { d.vs.as_ref() }.ok_or(NO_VARIANT)?;
             let mut log = [0 as c_char; 192];
             let mut v = ShcShader::ZERO;
-            let rc = crate::shaderc::online::backend::v3d_rt_variant(vs, fs, mask, drop, &mut v, &mut log);
+            let rc = crate::shaderc::online::backend::v3d_rt_variant(vs, fs, mask, drop, a2c, &mut v, &mut log);
             if rc != 0 {
                 glog_once!(
-                    "yakogl/v3d: no program for 32-bit float targets {:#x}, dropped targets {:#x} ({}): {}; its draws are refused",
+                    "yakogl/v3d: no program for 32-bit float targets {:#x}, dropped targets {:#x}, alpha to coverage {} ({}): {}; its draws are refused",
                     mask,
                     drop,
+                    a2c,
                     rc,
                     log_text(&log)
                 );
@@ -4509,7 +4536,7 @@ fn f32_rt_program(
             /* the slot's reference to the plain program: its code address
              * stays its own while the slot names it */
             crate::shaderc::retain_shader(fs);
-            g.f32_rt_programs[i] = F32RtProgram { built: true, base: *fs, mask, drop, fs: v, code };
+            g.f32_rt_programs[i] = F32RtProgram { built: true, base: *fs, mask, drop, a2c, fs: v, code };
             i
         }
     };
@@ -7385,16 +7412,19 @@ unsafe fn draw_call(draw: *const GlesDraw) -> i32 {
      *   (past the framebuffer's attachments or the glDrawBuffers list) is
      *   left out: ES 3.0 4.2.1 drops the write, and the TLB must not take
      *   one for an RT the job does not configure (Mesa's `fs_key->cbufs`).
-     *   The job and its RT count stay the framebuffer's.
+     *   The job and its RT count stay the framebuffer's;
+     * - alpha to coverage on a 4x target ANDs RT 0's alpha, as a coverage
+     *   mask, into the multisample flags (`a2c_key`; the V3D 4.2 has no
+     *   control-list bit for it).
      * The draw goes on with that program and its code in place of the GL
      * core's; the uniform block, the bindings and the attributes are the
      * same (one source, one reflection). Before anything is recorded, like
      * the refusals above. */
     let f32_draw;
     let (d, fs) = match fs.filter(|_| d.index_count != 0) {
-        Some(plain) if rt_variant_key(&target, plain.v3d.fs.rt_mask) != (0, 0) => {
+        Some(plain) if rt_variant_key(&target, plain.v3d.fs.rt_mask) != (0, 0) || a2c_key(d, plain.v3d.fs.rt_mask) => {
             let (mask, drop) = rt_variant_key(&target, plain.v3d.fs.rt_mask);
-            match f32_rt_program(g, d, plain, mask, drop) {
+            match f32_rt_program(g, d, plain, mask, drop, a2c_key(d, plain.v3d.fs.rt_mask)) {
                 Ok((variant, code_gpu)) => {
                     f32_draw = GlesDraw { fs: variant, fs_usc_gpu: code_gpu, ..*d };
                     (&f32_draw, Some(variant))

@@ -2471,6 +2471,13 @@ mod rec {
         if let Some(why) = state::unsupported(d) {
             return Err(refused(why, -ENOTSUP));
         }
+        /* alpha to coverage: the 4.2 table draws it with a fragment-shader
+         * variant (backend.rs `a2c_key`); chain71 has no such key yet
+         * (link71.rs `A2C_NOT_YET`), so the 7.1 table keeps the refusal the
+         * two tables shared, under the same string */
+        if d.alpha_to_coverage {
+            return Err(refused("alpha-to-coverage is not implemented", -ENOTSUP));
+        }
         /* glue71's checks but its "textures" one: the table samples them
          * (P10), glue71::ops_textured runs the rest again with the units */
         let mut probe = *d;

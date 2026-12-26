@@ -171,6 +171,11 @@ pub struct FsProg<'a> {
     /// `disable_ez`; select.rs select_fragment): Mesa's output for a draw
     /// that writes depth or stencil (`can_earlyz_with_discard` false).
     pub uses_discard: bool,
+    /// The shader ANDs a coverage mask into the multisample flags at its
+    /// end (the alpha-to-coverage key, [`compile_program_rts`]'s `a2c`):
+    /// it runs with late tests and writes the pass-through Z, as Mesa's
+    /// does (nir_to_vir.c:2067-2078: no early-tests promotion).
+    pub writes_sample_mask: bool,
 }
 
 /// A vertex or coordinate shader and the fields of `struct v3d_vs_prog`.
@@ -736,7 +741,7 @@ pub fn compile_program_rt<'a>(
     rt_f32: u8,
     a: &'a Arena<'a>,
 ) -> Result<V3dProgram<'a>, V3dError> {
-    compile_program_rts(vs, fs, prim, target, vs_key, fs_key, rt_f32, 0, a)
+    compile_program_rts(vs, fs, prim, target, vs_key, fs_key, rt_f32, 0, false, a)
 }
 
 /// [`compile_program_rt`] with the dropped render-target key `rt_drop`:
@@ -744,6 +749,12 @@ pub fn compile_program_rt<'a>(
 /// fragment shader leaves that output out, its TLB write and the code only
 /// it needed (`prepare_fragment_keyed`, Mesa's `fs_key->cbufs`). With 0 the
 /// program is [`compile_program_rt`]'s, word for word.
+///
+/// `a2c`: the draw is into a 4x target with alpha to coverage on, and the
+/// fragment shader ANDs a coverage mask made from render target 0's alpha
+/// into the multisample flags (`Prepared::a2c`, Mesa's
+/// `fs_key->sample_alpha_to_coverage`). With false the program is the one
+/// without the key, word for word.
 #[allow(clippy::too_many_arguments)]
 pub fn compile_program_rts<'a>(
     vs: &'a ir::Module<'a>,
@@ -754,6 +765,7 @@ pub fn compile_program_rts<'a>(
     fs_key: crate::shaderc::LodKey,
     rt_f32: u8,
     rt_drop: u8,
+    a2c: bool,
     a: &'a Arena<'a>,
 ) -> Result<V3dProgram<'a>, V3dError> {
     match prim {
@@ -773,6 +785,7 @@ pub fn compile_program_rts<'a>(
     /* The fragment shader, and the order of its inputs. */
     let mut fsp = prepare_fragment_keyed(fs, fs_trips, fs_key.cube_noseam, rt_drop, a)?;
     fsp.rt_f32 = rt_f32 & !rt_drop;
+    fsp.a2c = a2c;
     let inputs = fragment_inputs(&fsp, a)?;
     /* Bit i: input i is flat (Mesa emit_fragment_varying: BITSET_SET of
      * flat_shade_flags at the input's index). Inputs 0..31 are in
@@ -904,6 +917,8 @@ pub fn compile_program_rts<'a>(
             /* Mesa flags a shader with no colour write as discarding
              * (nir_to_vir.c:2124-2126): its Z write is its TLB write. */
             uses_discard: fsp.discard.is_some() || fsp.rt_mask == 0,
+            /* select.rs select_fragment: the alpha-to-coverage epilogue */
+            writes_sample_mask: super::select::a2c_applies(&fsp),
             force_per_sample_msaa: false,
             tmu_dirty_rcl: false,
         },
