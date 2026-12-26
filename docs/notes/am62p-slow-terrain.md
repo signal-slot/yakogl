@@ -740,8 +740,14 @@ on the board, in two slices: `tools/cts/log/2026-12-23-am62p-glmark2-b593a1dd-hw
 (`CONFIG_YAKOGL_DRV_GPU_PVR_RERING_EVERY_MS=y`). The decoded lines are in
 the commit message of the commit that added them
 (`git log -- tools/cts/log/2026-12-23-am62p-glmark2-b593a1dd-hwperf`).
-Neither slice is a gl_test run; a transfer-queue or two-renders-one-command
-timing is still not answered here (candidates 4 and 8).
+Neither slice is a gl_test run. The transfer-queue timing (candidate 8) is
+answered elsewhere: the real TQ_3D blit, timed against a render kick, has a
+go verdict in the gl_test slice
+`tools/cts/log/2026-12-24-am62p-gltest-fa3e101e-tqbody` (see item 8 of
+'Fix candidates, ranked' and `docs/notes/pvr-tq-mipmap.md`). What stays open
+is candidate 4, one submit for a chain: no board run has timed two renders
+behind one command, and the analysis below says it can move only the CPU's
+post.
 
 ### What the firmware does between a queued kick's post and its geometry fence
 
