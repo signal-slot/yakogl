@@ -221,6 +221,16 @@ fn moved_uniforms_name_both_blocks() {
     assert_eq!(at("fragcoord_xyz"), []);
 }
 
+/// tools/mali/testdata/v7/consts: dEQP-GLES2 pairs whose constant
+/// expressions GLSL folds or reorders before NIR (drawn by
+/// tools/mali/texc_refs.py --dir consts): a `const` matrix whose
+/// initializer is an expression, and `reassociate_constant` in a sum of
+/// ints with a grafted local.
+#[test]
+fn constant_expressions_are_mesa_s() {
+    programs_are_mesa_s("consts");
+}
+
 /// Every pair of `tools/mali/testdata/v7/<dir>` compiles to Mesa's bytes
 /// and texture counts.
 fn programs_are_mesa_s(dir: &str) {

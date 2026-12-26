@@ -426,6 +426,7 @@ pub fn shader_of_bound<'r, 'a>(
     }
     /* before the GLSL passes, which read the table too */
     origins(&m)?;
+    int_bool::conversions_folded(&m)?;
     /* a constant expression reassociate_constant moves, its value */
     if let Some(x) = glsl_const::reassociated(&m, glsl_const::evaluate_grafted(&m, arena)?, arena)? {
         m = x;
@@ -551,7 +552,7 @@ fn translate<'r, 'a>(
     };
     /* GLSL's constant expressions of the source's values (glsl_const.rs):
      * a constant `if` condition, the constant initializers */
-    let k = glsl_const::evaluate(m, arena)?;
+    let k: &[glsl_const::K] = glsl_const::evaluate(m, arena)?;
     cf::count_cond_uses(m, k, uses)?;
     statements::dropped(m, k, user.roles, uses, chain, arena)?;
     statements::chains(m, uses, chain)?;
@@ -582,10 +583,9 @@ fn translate<'r, 'a>(
     mat_vec_chains(m, uses, chain);
     /* a vector times a matrix (vec_mat.rs) */
     vec_mat::chains(m, uses, chain);
-    grafts(m, uses, chain, nested, call_list, steps, conds, selects, user.roles)?;
+    grafts(m, uses, chain, nested, call_list, steps, conds, selects, user.roles, arena)?;
     /* a matrix constructor's converted scalar (mat_ctor.rs) */
     mat_ctor::defer_scalars(m, uses, chain)?;
-    reassoc::integer_trees(m, uses, chain, k)?;
     /* GLSL's reassociate_constant in a grafted tree (reassoc.rs): the
      * instructions as do_algebraic leaves them */
     let swapped;
@@ -599,10 +599,12 @@ fn translate<'r, 'a>(
         }
         None => m,
     };
+    let after = if core::ptr::eq(m, source) { k } else { glsl_const::evaluate(m, arena)? };
+    reassoc::integer_trees(m, uses, chain, after)?;
     tex::grafted(m, chain, looks)?;
     ctors(m, chain);
     aggregates::record_ctor_fields(m, chain);
-    defer_rhs(m, uses, chain, holder, steps, selects)?;
+    defer_rhs(m, uses, chain, holder, steps, selects, arena)?;
     cf::defer_conds(m, uses, chain, steps, tree, selects)?;
     let tree = cf::lower_jumps(tree, arena)?;
     saturates(m, uses, chain, call_list, sat)?;

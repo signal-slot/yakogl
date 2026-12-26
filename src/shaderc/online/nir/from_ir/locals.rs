@@ -109,6 +109,15 @@ pub(super) fn matrix_local(m: &Module<'_>, l: usize) -> Option<MatLocal> {
     if d.name.is_empty() {
         return None;
     }
+    /* a matrix has two columns or more: the next column's local, or the
+     * one before, is of the same declaration. Asked before the walk of the
+     * module below, which most locals would take for nothing */
+    let beside = |k: Option<usize>| {
+        k.and_then(|k| m.locals.get(k)).is_some_and(|e| core::ptr::eq(e.name, d.name) && e.ty == d.ty)
+    };
+    if !beside(l.checked_add(1)) && !beside(l.checked_sub(1)) {
+        return None;
+    }
     let mut found = None;
     for (i, op) in m.instrs.iter().enumerate() {
         let Op::StoreLocal { local, .. } = *op else { continue };
@@ -715,7 +724,7 @@ fn constructor(m: &Module<'_>, first: usize, n: u8) -> PassError {
 /// `highp mat2 p = mat2(0.0, ..);`, which ast_to_hir folds to an
 /// `ir_constant` ([`Tx::local_constant_store`]). `None` for any other
 /// assignment.
-fn local_constant(m: &Module<'_>, first: usize, n: u8) -> Option<[[u32; 4]; 4]> {
+pub(super) fn local_constant(m: &Module<'_>, first: usize, n: u8) -> Option<[[u32; 4]; 4]> {
     let mut values = [[0u32; 4]; 4];
     for j in 0..usize::from(n) {
         let Some(&Op::StoreLocal { local, src, index: None, .. }) = m.instrs.get(first + j) else { return None };
@@ -862,6 +871,9 @@ pub(super) fn matrices(
                 _ => {}
             }
         }
+        if stores == 1 && reads == 0 && unread_init(m, chain, x) {
+            continue;
+        }
         if reads == 0 {
             return Err(shape("a matrix local never read (GLSL's dead code removes its assignments)"));
         }
@@ -871,6 +883,15 @@ pub(super) fn matrices(
         }
     }
     Ok(())
+}
+
+/// Whether the matrix local `x` is one nothing reads whose initializer
+/// leaves its `assignment_tmp` ([`Chain::InitTmp`], statements.rs
+/// `unread_matrices`).
+fn unread_init(m: &Module<'_>, chain: &[Chain], x: MatLocal) -> bool {
+    m.instrs.iter().zip(chain).any(|(op, c)| {
+        *c == Chain::InitTmp && matches!(*op, Op::StoreLocal { local, .. } if local.0 as usize == x.base)
+    })
 }
 
 /// The lanes of the value `v` its readers read, as a mask over the
@@ -1333,6 +1354,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if self.b.sh.block_last_instr(self.block) != self.last_store {
             return Err(shape("a matrix assignment after a value of a later statement"));
         }
+        /* the declaration of a local nothing reads (statements.rs
+         * `unread_matrices`): its assignment_tmp alone */
+        if self.chain[first] == Chain::InitTmp {
+            return self.unread_matrix_init(first, n);
+        }
         let dst = match lhs_of(m, first, n)? {
             Lhs::Local(base) => {
                 let x = matrix_local(m, base).ok_or(shape("a matrix local"))?;
@@ -1514,6 +1540,20 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             .push(self.arena, (ct, values, self.region))
             .map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
         self.copy(dst, ct, n)
+    }
+
+    /// The initializer of constants of a matrix local nothing reads
+    /// (statements.rs `unread_matrices`): `assignment_tmp = c`, which dead
+    /// code leaves when it removes the local and `p = assignment_tmp` (and,
+    /// for a 16-bit local, the conversion of it). The temporary has the
+    /// constant's type and no precision (lower_precision.cpp:593-606: none
+    /// for a constant).
+    fn unread_matrix_init(&mut self, first: usize, n: u8) -> Result<(), PassError> {
+        let l = first_local(self.m, first);
+        let d = self.m.locals.get(l).ok_or(shape("a matrix local"))?;
+        let tmp = self.var(mode::FUNCTION_TEMP, d.ty.comps, n, 0, 0, -1, "assignment_tmp")?;
+        self.local_constant_store(tmp, first, n)?;
+        self.end_statement()
     }
 
     /// `t = -c` of the literal `c` read by a matrix expression (a

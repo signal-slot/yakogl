@@ -61,6 +61,13 @@ use yakogl::osal::{OsalGpuMem, OsalOps, OSAL_MEM_GPU_EXEC};
 /// pan_device.c:101-102).
 pub const HEAP_BYTES: u32 = 128 << 20;
 
+/// The compiler's scratch region both of this tool's OSALs lend (this one
+/// and `mock_g31.rs`, so that the mock refuses what the board refuses): the
+/// tool's own choice. The arch-7 link holds both stages' NIR at once, as
+/// Mesa's link does (docs/notes/mali-arch7-backend.md section 5), and the
+/// library's default is sized for one stage at a time.
+pub const SCRATCH_BYTES: usize = 16 * 1024 * 1024;
+
 /// The threads a core of an arch-7 GPU when panfrost gives no
 /// `MAX_THREADS` (Mesa 26.2.1 panfrost_kmod.c:119-122).
 pub const ARCH7_MAX_THREADS: u32 = 768;
@@ -245,13 +252,8 @@ unsafe extern "C" fn o_init(_arg: *mut c_void) -> i32 {
         })
     })();
     /* the in-process compiler's two regions, lent once as a Zephyr OSAL
-     * lends its statics at boot. The keep region is the library's default
-     * size. The scratch is this tool's own choice, 16 MiB: the arch-7 link
-     * holds both stages' NIR at once, as Mesa's link does, and the largest
-     * dEQP-GLES2 programs peak at about 8.5 MB there
-     * (docs/notes/mali-arch7-backend.md section 5); the library's default
-     * is sized for one stage at a time. */
-    const SCRATCH_BYTES: usize = 16 * 1024 * 1024;
+     * lends its statics at boot; the keep region is the library's default
+     * size */
     let made = made.and_then(|s| {
         use yakogl::shaderc::online::store;
         let scratch: &'static mut [u8] = Box::leak(vec![0u8; SCRATCH_BYTES].into_boxed_slice());

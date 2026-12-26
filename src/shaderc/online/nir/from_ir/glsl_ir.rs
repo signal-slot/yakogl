@@ -7,6 +7,7 @@
 //! store ([`defer_rhs`]) and saturates ([`saturates`]).
 
 /* the scope this code had in the one file: the parent's imports and items */
+use super::super::glsl_const::Locals;
 use super::cf::{self, Step};
 use super::*;
 
@@ -167,6 +168,20 @@ pub(super) fn named_locals(
 /// and an assignment between the later store and its read must not write
 /// a variable either right-hand side reads.
 #[allow(clippy::too_many_arguments)]
+/// The place of each instruction in the walk `steps`, its first; `u32::MAX`
+/// one not in it.
+fn places<'a>(m: &Module<'_>, steps: &[Step], arena: &Arena<'a>) -> Result<&'a [u32], PassError> {
+    let to = arena.alloc_filled(m.instrs.len(), u32::MAX).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+    for (p, step) in steps.iter().enumerate() {
+        if let Step::Instr(i) = *step {
+            if let Some(t) = to.get_mut(i as usize).filter(|t| **t == u32::MAX) {
+                *t = p as u32;
+            }
+        }
+    }
+    Ok(to)
+}
+
 pub(super) fn grafts(
     m: &Module<'_>,
     uses: &[u16],
@@ -177,20 +192,19 @@ pub(super) fn grafts(
     conds: &[u8],
     selects: &[u32],
     roles: &[super::user_calls::Role],
+    arena: &Arena<'_>,
 ) -> Result<(), PassError> {
     let nodes = steps;
-    let at = |id: usize| nodes.iter().position(|n| matches!(*n, Step::Instr(x) if x as usize == id));
+    let places = places(m, steps, arena)?;
+    let at = |id: usize| places.get(id).filter(|p| **p != u32::MAX).map(|p| *p as usize);
+    let locals = Locals::of(m, arena)?;
     /* in the order of the locals' first stores: a local read in a later
      * local's right-hand side is stored before that local, so its graft
      * is marked first and the later one nests it (`nested`), whatever
      * the locals' numbers (an inlined call's `retval` is numbered after
      * the local its call initialises: `float g = func(f);`) */
     let first_stores = m.instrs.iter().enumerate().filter_map(|(i, op)| match *op {
-        Op::StoreLocal { local, .. }
-            if !m.instrs[..i].iter().any(|o| matches!(*o, Op::StoreLocal { local: x, .. } if x == local)) =>
-        {
-            Some(local.0 as usize)
-        }
+        Op::StoreLocal { local, .. } if locals.stores(local.0).next() == Some(i) => Some(local.0 as usize),
         _ => None,
     });
     for (l, d) in
@@ -224,21 +238,18 @@ pub(super) fn grafts(
         let mut stores = 0;
         let mut read = None;
         let mut reads = 0;
-        for (i, op) in m.instrs.iter().enumerate() {
-            match *op {
-                Op::StoreLocal { local, write_mask, .. } if local.0 as usize == l => {
-                    stores += 1;
-                    if write_mask & ((1 << d.ty.comps) - 1) == (1 << d.ty.comps) - 1 {
-                        store = Some(i);
-                    }
-                }
-                /* a read GLSL drops (statements.rs) is none */
-                Op::LoadLocal { local, .. } if local.0 as usize == l && chain[i] != Chain::Dead => {
-                    reads += reads_of(chain, calls, i);
-                    read = Some(i);
-                }
-                _ => {}
+        for i in locals.stores(l as u32) {
+            stores += 1;
+            if matches!(m.instrs[i], Op::StoreLocal { write_mask, .. }
+                if write_mask & ((1 << d.ty.comps) - 1) == (1 << d.ty.comps) - 1)
+            {
+                store = Some(i);
             }
+        }
+        /* a read GLSL drops (statements.rs) is none */
+        for i in locals.loads(l as u32).filter(|&i| chain[i] != Chain::Dead) {
+            reads += reads_of(chain, calls, i);
+            read = Some(i);
         }
         let (Some(s), Some(r), 1, 1) = (store, read, stores, reads) else { continue };
         /* a matrix constructor's temporary of the front end: GLSL has
@@ -932,9 +943,11 @@ pub(super) fn defer_rhs(
     holder: &mut [(u32, u32)],
     steps: &[Step],
     selects: &[u32],
+    arena: &Arena<'_>,
 ) -> Result<(), PassError> {
     let nodes = steps;
-    let at = |id: u32| nodes.iter().position(|n| matches!(*n, Step::Instr(x) if x == id)).unwrap_or(usize::MAX);
+    let places = places(m, steps, arena)?;
+    let at = |id: u32| places.get(id as usize).filter(|p| **p != u32::MAX).map_or(usize::MAX, |p| *p as usize);
     let own = |chain: &[Chain], v: ValueId| {
         uses.get(v.0 as usize) == Some(&1)
             && chain[v.0 as usize] == Chain::No
