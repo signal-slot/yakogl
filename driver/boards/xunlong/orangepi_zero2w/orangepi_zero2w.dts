@@ -25,6 +25,12 @@
  * - the GPU (:153-166), the CCU (:194) and the PRCM with its power-domain
  *   block (:882-896), named for the glue and the probes; no Zephyr driver
  *   binds them.
+ * - the RTC (:871-880), for the general-purpose registers that keep a status
+ *   word over a reset, and noua_log, 192 KiB of DRAM for the console's copy
+ *   (driver/zephyr/lib/board/orangepi_zero2w/noua.c). noua_log is outside
+ *   zephyr,sram and every address U-Boot, Linux's loader or the SPL's size
+ *   tests write (tools/probes/orangepi_zero2w/noua/README.md, "Where the log
+ *   is").
  */
 /dts-v1/;
 
@@ -45,6 +51,10 @@
 		compatible = "mmio-sram";
 		device_type = "memory";
 		reg = <0x40200000 DT_SIZE_M(256)>;
+	};
+
+	noua_log: noua-log@64000000 {
+		reg = <0x64000000 0x30000>;
 	};
 
 	soc {
@@ -68,6 +78,12 @@
 			compatible = "allwinner,sun50i-h616-wdt", "allwinner,sun6i-a31-wdt";
 			reg = <0x030090a0 0x20>;
 			interrupts = <GIC_SPI 50 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			status = "okay";
+		};
+
+		rtc: rtc@7000000 {
+			compatible = "allwinner,sun50i-h616-rtc";
+			reg = <0x07000000 0x400>;
 			status = "okay";
 		};
 

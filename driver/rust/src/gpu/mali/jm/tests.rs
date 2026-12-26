@@ -354,3 +354,28 @@ fn the_job_headers_are_v7_xml_s_layout() {
     assert_eq!((w(8), w(9), w(10), w(11)), (0x0200_1000, 0, 7, 0));
     assert_eq!((w(12), w(13)), (0xdead_beef, 0));
 }
+
+/// A chain that never ends, a space with a chain waiting on its fault, and a
+/// GPU that only takes the hard reset: each is left stopped, unmapped and
+/// reset, in bounded time.
+#[test]
+fn quiesce_leaves_no_job_and_no_space() {
+    for soft_reset_hangs in [false, true] {
+        let (mut g, p) = up(2);
+        let cfg = tables(&g, &p.ident_after_reset, &[(JOB_VA, JOB_PA, PAGE, RW)]);
+        as_enable(&g, BASE, 0, &cfg, &mut |_| {}).unwrap();
+        g.hang = true;
+        g.soft_reset_hangs = soft_reset_hangs;
+        let job = SlotJob { slot: SLOT_VERTEX_TILER, head: JOB_VA, affinity: 1, as_nr: 0, chain_flag: false };
+        submit(&g, BASE, &job, &JmModel::G31.quirks()).unwrap();
+        let mut us = 0;
+        let q = quiesce(&g, BASE, 0, &mut |d| us += d);
+        assert_eq!((q.js_before, q.js_after, q.as_stuck, q.reset_refused), (1 << SLOT_VERTEX_TILER, 0, None, None));
+        assert_eq!(g.latched(0), None);
+        assert_eq!(g.regs.borrow()[&crate::gpu::mali::L2_READY], 0);
+        assert!(us < 40_000, "{us} us");
+    }
+    // nothing started: the same sequence, nothing to stop
+    let (g, _) = up(0);
+    assert_eq!(quiesce(&g, BASE, 0, &mut |_| {}), Quiesced::default());
+}
