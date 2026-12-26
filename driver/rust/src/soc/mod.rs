@@ -23,6 +23,12 @@ pub mod am62p;
 
 #[cfg(any(feature = "h618", test))]
 pub mod h618;
+#[cfg(any(feature = "h618", test))]
+pub mod h618_display;
+#[cfg(any(feature = "h618", test))]
+pub mod h618_display_chain;
+#[cfg(test)]
+pub mod h618_display_golden;
 
 #[cfg(any(feature = "imx95", test))]
 pub mod imx95;
