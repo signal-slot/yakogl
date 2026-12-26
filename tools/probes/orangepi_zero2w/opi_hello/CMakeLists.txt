@@ -3,7 +3,7 @@
 # opi_hello: the first image on the Orange Pi Zero 2W (issue #33058, stage 1;
 # docs/notes/pre-study-orange-pi-zero-2w.md, section 7): the build line and
 # the watchdog arming on uart0, ten seconds counted on the system timer, then
-# the PSCI reset back into the boot chain.
+# the watchdog's reset back into the boot chain.
 #
 #   west build -p always -b orangepi_zero2w -d build/opi_hello yakogl/tools/probes/orangepi_zero2w/opi_hello
 cmake_minimum_required(VERSION 3.20.0)

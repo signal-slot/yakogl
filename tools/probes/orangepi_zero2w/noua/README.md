@@ -1,0 +1,212 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
+# The Orange Pi Zero 2W without a UART
+
+The unit's 40-pin header is not soldered, so uart0 cannot be read (issue
+#33058). Linux arms one run, U-Boot starts the image once, the image leaves its
+console in DRAM and a status word in the RTC, the SoC resets, and Linux reads
+both over ssh. The board runs this route; what each run showed is in the issue.
+
+| File | Where it runs |
+|---|---|
+| `fixup.cmd` | U-Boot, on every boot, as `/boot/fixup.scr` |
+| `noua.sh` | the board's Linux, as root: install, arm, collect, undo |
+| `noua_log.py` | the laptop: prints the console and the verdict |
+| `noua_selftest.py` | host: the log's format, the verdicts, `noua.sh` on a made tree |
+| `qemu_e2e.py`, `qemu_virt.overlay` | host: the whole route in QEMU |
+
+The image's half is `driver/zephyr/lib/board/orangepi_zero2w/` (`noua.c`,
+`ramlog.c`; `CONFIG_YAKOGL_ORANGEPI_ZERO2W_NOUA`, on by default).
+
+## The two channels
+
+Sources: `linux:` v6.18, `uboot:` v2026.10, `tfa:` v2.14.0, `armbian:`
+armbian/build main (read 2026-12-26), `T5UM` the Allwinner T5 Series User Manual
+1.3 (the T507's; same peripherals at the same addresses as the H616 in the
+sources above), `UM` the H616 User Manual 1.0.
+
+**The log, in DRAM** at `0x64000000`, 192 KiB. The SPL trains the DRAM again on
+every reset. What its source says about the content:
+
+- It resets the controller and the PHY and never clears the array
+  (`uboot:arch/arm/mach-sunxi/dram_sun50i_h616.c:95-142`, `:1200-1320`).
+- Its size detection writes only the first 64 bytes at `0x40000000` and puts
+  them back, "important if controller was already initialized and holds any
+  data" (`dram_dw_helpers.c:98-103`, `:116-138`); the last test touches one word
+  at three quarters of the size, `0x70000000` on the 1 GB unit (`:158`).
+- Not in any source: what the PHY's own read and write training
+  (`dram_sun50i_h616.c:440-621`) sends to the array, and whether the cells
+  outlast the gap without refresh. **Only the board settles this**, so the script
+  writes 32 KiB of a known pattern before each hand-over and the reader counts
+  its wrong bits.
+
+**The status word, in the RTC**: general-purpose words 4 to 7 at `0x07000110`.
+"Watchdog Reset cannot reset RTC" (T5UM 3.13.3.2); only the loss of VCC-RTC
+clears them. Linux exposes words 0 to 7 as an nvmem device
+(`linux:drivers/rtc/rtc-sun6i.c:74-75`, `:679-710`). Word 4 is the one-shot
+token, 5 the run id, 6 the script's progress, 7 the image's stage, step and
+verdict. Word 7 is written from the image's EL2 init on and needs no DRAM, so a
+lost log and an image that never ran look different.
+
+PSCI's reset, U-Boot's `reset` and the watchdog are one mechanism on this SoC,
+the watchdog at `0x030090a0`: `tfa:plat/allwinner/common/sunxi_native_pm.c:53-66`,
+`uboot:drivers/watchdog/sunxi_wdt.c:108-119` (the board's config takes
+`SYSRESET_WATCHDOG`, not PSCI). Linux's `reboot` is PSCI's.
+
+### The end of a run
+
+An image does not end with PSCI SYSTEM_RESET. It stops the GPU and powers it
+off, says `halted`, and leaves the watchdog that has been running since the boot
+to reset the SoC (`orangepi_zero2w_end()`). Why:
+
+- The watchdog counts down and is restarted by a write to its control register
+  (UM 3.6.3.3.2). BL31's reset writes the configuration and the shortest
+  interval, 0.5 s, and **does not restart it**
+  (`tfa:plat/allwinner/common/sunxi_native_pm.c:53-66`, the same up to TF-A's
+  main). Linux's restart handler and U-Boot's do restart it
+  (`linux:drivers/watchdog/sunxi_wdt.c`, `sunxi_wdt_restart`). Armbian's
+  patch for the reset of a self-refreshing DRAM restarts it "so that it also
+  fires when the OS left it running"
+  (`armbian:patch/atf/atf-sun50iw9/0003-*`); `sunxi_system_reset` is not patched.
+- A count that is already past 0.5 s misses the new interval: no source says
+  so, `opi_wdt` showed it on the board. The SoC then never resets: BL31 waits,
+  panics and stays in EL3 with the interrupts masked, and it has just
+  reprogrammed the only watchdog.
+- An untouched count is the state `arm wdt` tests.
+
+So no image feeds the watchdog (`CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S` 0):
+the reset comes at most 16 s after the image's boot, and no code in the image
+can move it except by writing the watchdog's registers.
+**What this does not cover**: a watchdog reset that itself does not work, for
+example with the bus held by a GPU access that never completes. No source says
+that it can happen or that it cannot. The GPU's accesses at a run's
+end are recorded one by one, so the run after such a one names the access, if
+the DRAM outlived it; a power cycle loses the record.
+
+Rejected: U-Boot saving the log to the card (`CMD_EXT4_WRITE` is off in the
+board's U-Boot, and `/boot` is on the ext4 root); ramoops (Linux writes its own
+console over the zone in the same boot, and has no check word per record).
+
+### Where the log is
+
+`0x64000000` is outside the image's window (`0x40200000`-`0x501fffff`) and the
+kernel's virtual space, above every load address of U-Boot
+(`uboot:include/configs/sunxi-common.h:89-109`: at most `0x4ff00000` plus the
+initrd), below `0x70000000`, and far below U-Boot's relocated copy and heap at
+the end of DRAM. On the boot after a run the script adds a `no-map`
+`nvmem-rmem` node, so Linux never uses the memory and shows it as an nvmem file
+(`linux:drivers/nvmem/rmem.c`; `armbian:config/kernel/linux-sunxi64-current.config:2709`,
+a module).
+
+## The boot route
+
+Armbian's boot script runs `/boot/fixup.scr`, when it exists, after the
+devicetree is loaded and before the kernel is
+(`armbian:config/bootscripts/boot-sun50i-next.cmd:120-124`). That file is the
+only thing the route adds to the boot. `boot.scr`, `armbianEnv.txt`, the
+devicetree, the kernel and the boot area at 8 KiB are not touched.
+
+With a token the script clears it, reads it back, **then** arms the watchdog for
+16 s, loads `/boot/yakogl/zephyr.bin` to `0x40200000` and calls `go`. Without
+one it reads the RTC and returns.
+
+| What goes wrong | What happens |
+|---|---|
+| `zephyr.bin` missing or unreadable | The script turns the watchdog off and Linux boots in the same boot. The reader says so. |
+| The image hangs before it arms the watchdog | U-Boot's arming is still running: a reset within 16 s, then Linux. |
+| The image hangs or faults later | The watchdog resets the SoC 16 s after the image's boot. A fault leaves its dump in the log and has the GPU powered off first. |
+| The watchdog's reset does not work | **A power cycle by hand.** `arm wdt` tests this before any image runs. |
+| U-Boot itself hangs before the arming (a few register writes) | A power cycle by hand. |
+| The devicetree node stops Linux from booting | A power cycle: it clears the RTC words, and the node is only added while word 6 is set. |
+| The script's RTC read faults in U-Boot | **Every boot fails, also after a power cycle.** The card has to come out and `/boot/fixup.scr` be deleted on another machine. |
+
+The last case is the route's one risk to the card. Against it: U-Boot maps all
+of `0`-`0x40000000` as device memory (`uboot:arch/arm/mach-sunxi/board.c:48-56`),
+Linux reads the same registers from the non-secure side, and the RTC's bus clock
+is marked `CLK_IGNORE_UNUSED` (`linux:drivers/clk/sunxi-ng/ccu-sun50i-h6-r.c:101-102`).
+That U-Boot finds that clock on after a reset is not documented. If it is off,
+the likely result is that the token reads 0 and nothing ever runs.
+
+## Host checks
+
+```sh
+python3 tools/probes/orangepi_zero2w/noua/noua_selftest.py
+# an image for QEMU: the board's build with two more arguments
+#   -DEXTRA_DTC_OVERLAY_FILE=<repo>/tools/probes/orangepi_zero2w/noua/qemu_virt.overlay
+#   -DCONFIG_UART_INTERRUPT_DRIVEN=n
+python3 tools/probes/orangepi_zero2w/noua/qemu_e2e.py --uboot <qemu_arm64 u-boot.bin> \
+	--image <build>/zephyr/zephyr.bin --expect-line 'opi_hello: PASS' --slow
+```
+
+## The board session
+
+`$BOARD` is the ssh name of the board as root; run from the checkout. The three
+images are built for the board as usual, not with the QEMU overlay.
+
+```sh
+N=tools/probes/orangepi_zero2w/noua
+again() { # reboot, wait for a new boot, at most 5 minutes
+	old=$(ssh "$BOARD" cat /proc/sys/kernel/random/boot_id) || return 1
+	ssh "$BOARD" reboot
+	for _ in $(seq 60); do
+		sleep 5
+		new=$(ssh -o ConnectTimeout=4 -o BatchMode=yes "$BOARD" cat /proc/sys/kernel/random/boot_id 2>/dev/null) || continue
+		[ "$new" != "$old" ] && { echo "back"; return 0; }
+	done
+	echo "NOT BACK after 5 minutes"; return 1
+}
+judge() { # <name> <run|reset|wdt>: collect, read
+	mkdir -p "records/opi/$1" && ssh "$BOARD" "sh /root/noua/noua.sh collect /root/noua/$1" &&
+	scp -q "$BOARD:/root/noua/$1/*.bin" "records/opi/$1/" &&
+	python3 $N/noua_log.py "records/opi/$1/region.bin" "records/opi/$1/rtc.bin" --expect "$2"
+}
+```
+
+Do the steps in order; each one's failure says what not to do next.
+
+1. **Preflight, read only.**
+   `ssh $BOARD mkdir -p /root/noua; scp $N/fixup.cmd $N/noua.sh $BOARD:/root/noua/; ssh $BOARD sh /root/noua/noua.sh preflight`
+   Expect six `ok` lines and `preflight: ok`; RTC words 4 to 7 should be 0. A
+   `MISSING` line: stop. Words that are not 0: something else uses them; stop.
+2. **The baseline.** `again`. Expect `back`. Not back: stop, this board does not come back from a warm
+   reset and the route cannot work.
+3. **Install, and boot with nothing armed.**
+   `ssh $BOARD sh /root/noua/noua.sh install /root/noua/fixup.cmd && again`
+   Expect `installed /boot/fixup.scr`, then `back`. Not back: power cycle once;
+   still not back: the card has to come out (the table's last row).
+4. **The reset trial, no image.** `ssh $BOARD sh /root/noua/noua.sh arm reset && again && judge reset reset`
+   Expect `VERDICT: the U-Boot reset came back; the RTC and the DRAM kept their content`.
+   - `the token is still set`: U-Boot does not see the RTC or did not run the
+     script. Stop; nothing can be started.
+   - `the DRAM lost ...`, or `the region was not shown to Linux`: go on. The RTC
+     word still gives stage, step and verdict, without the text.
+5. **The watchdog trial, no image.** The same with `wdt`:
+   `ssh $BOARD sh /root/noua/noua.sh arm wdt && again && judge wdt wdt`
+   Expect `VERDICT: the watchdog reset came back; ...`, about 16 s later than
+   step 4. `the watchdog did not reset the SoC within 40 s`: stop. Linux is
+   up, but an image that hangs would need a power cycle.
+6. **`opi_hello`.**
+   `scp <build>/opi_hello/zephyr/zephyr.bin $BOARD:/root/noua/; ssh $BOARD "sh /root/noua/noua.sh image /root/noua/zephyr.bin && sh /root/noua/noua.sh arm run" && again && judge hello run`
+   Expect the console from `SoC watchdog armed` to `opi_hello: PASS: counted 10 s`
+   and `VERDICT: the image reports PASS`.
+7. **`opi_wdt`**, the same way, `judge wdt_age run`: BL31's two writes, made by
+   the image 0.8 s after the watchdog's last restart. No GPU.
+   - `opi_wdt: 3 NO RESET` and `VERDICT: the image reports PASS`: the writes miss
+     a count past 0.5 s. PSCI's reset hangs this board whenever the watchdog has
+     run that long.
+   - `VERDICT: the image ended without a verdict: the application, step 2`: they
+     reset it. The last `2 +N ms` says when: near 0, at once; near 500, the
+     write restarts the count. PSCI's reset is then not what hangs.
+8. **`opi_gpu_id`**, the same way, `judge gpu_id run`. Expect
+   `GPU_ID 0x70930000` in the console and `VERDICT: the image reports PASS`.
+   `FAIL at step 2`: the PLL did not lock; `at step 4`: the identity or the
+   bring-up. Without a verdict, the step is the one that hung.
+   From here on the log also has `GPU off rc 0: JS_STATE ... -> 0x0` and
+   `halted`. Not so: stop before the next image.
+9. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
+   installed: without a token it only reads the RTC. `noua.sh clear` drops the
+   last run's words and its reserved memory.
+
+`again` that does not come back in steps 4 to 8: wait one more minute (16 s of
+watchdog, two boots), note what the LEDs and the HDMI output show, then a power cycle by hand. It clears the token and the
+run's words, and Linux boots.

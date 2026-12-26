@@ -15,7 +15,7 @@
 //! board settles, is in docs/notes/pre-study-orange-pi-zero-2w.md, "The
 //! job-manager kernel side".
 //!
-//! Host-verified only: nothing here has run on the board.
+//! What ran on the board is in issue #33058.
 
 use crate::mmio::Mmio;
 
@@ -262,8 +262,19 @@ pub const fn wdt_interval(seconds: u32) -> u32 {
 /// interval (`sunxi_wdt_set_timeout`, which also restarts the count,
 /// :131-153), the system-reset function, then the enable. Returns the MODE
 /// value written last.
+///
+/// When it already runs as asked (U-Boot's script armed it), the count is
+/// restarted and MODE is left alone: what a MODE write does to a running
+/// count is not in the H616 User Manual 1.0 (3.6.3.3.2: a down counter,
+/// restarted by the control register).
 pub fn wdt_arm(m: &impl Mmio, base: usize, seconds: u32) -> u32 {
     let mode = m.read32(base + WDT_MODE);
+    let want = wdt_interval(seconds) << WDT_MODE_INTV_SHIFT | WDT_MODE_EN;
+    let runs = mode & (WDT_MODE_INTV_MASK | WDT_MODE_EN) == want;
+    if runs && m.read32(base + WDT_CFG) & WDT_CFG_MASK == WDT_CFG_RESET {
+        wdt_feed(m, base);
+        return mode;
+    }
     let mode = (mode & !WDT_MODE_INTV_MASK) | wdt_interval(seconds) << WDT_MODE_INTV_SHIFT;
     m.write32(base + WDT_MODE, mode);
     m.write32(base + WDT_CTRL, WDT_CTRL_RELOAD);
@@ -397,6 +408,66 @@ mod tests {
         assert_eq!(wdt_interval(WDT_MAX_S), WDT_INTV_16S);
     }
 
+    /// What a MODE write may do to a running count, which the manual leaves
+    /// open: restart it, compare the time run so far with the new interval, or
+    /// end only when the two are equal (an interval already past is missed).
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum ModeWrite {
+        Restarts,
+        Compares,
+        Misses,
+    }
+
+    /// When a watchdog resets the SoC, in ms, given its writes (when, register
+    /// offset, value) in order; `None`: never.
+    fn resets_at(kind: ModeWrite, writes: &[(u32, usize, u32)]) -> Option<u32> {
+        let (mut from, mut mode) = (0, 0);
+        // each write, and at last the end of time
+        for w in writes.iter().map(Some).chain([None]) {
+            let ms = match mode >> WDT_MODE_INTV_SHIFT & 0xf {
+                0 => 500,
+                0xb => 16_000,
+                n => panic!("interval {n}"),
+            };
+            if mode & WDT_MODE_EN != 0 && w.is_none_or(|w| from + ms <= w.0) {
+                return Some(from + ms);
+            }
+            let &(t, reg, v) = w?;
+            match reg {
+                WDT_CTRL => from = t,
+                WDT_MODE => {
+                    let past = v & WDT_MODE_EN != 0 && v >> WDT_MODE_INTV_SHIFT & 0xf == 0 && t > from + 500;
+                    mode = v;
+                    match kind {
+                        ModeWrite::Restarts => from = t,
+                        ModeWrite::Compares if past => return Some(t),
+                        // past it: nothing before the counter wraps
+                        ModeWrite::Misses if past => mode = 0,
+                        _ => (),
+                    }
+                }
+                _ => (),
+            }
+        }
+        None
+    }
+
+    /// The run's end leaves the armed watchdog alone, and that resets the SoC
+    /// 16 s after the arming whatever a MODE write does. BL31's reset (CFG,
+    /// MODE 1, no restart) does so only under two of the three readings.
+    #[test]
+    fn the_end_does_not_depend_on_what_a_mode_write_does() {
+        for kind in [ModeWrite::Restarts, ModeWrite::Compares, ModeWrite::Misses] {
+            let m = Regs::new(&[], None);
+            wdt_arm(&m, WDT_BASE, 16);
+            let mut w: Vec<_> = m.writes.borrow().iter().map(|&(a, v)| (1, a - WDT_BASE, v)).collect();
+            assert_eq!(resets_at(kind, &w), Some(16_001), "{kind:?}");
+            w.extend([(901, WDT_CFG, 1), (901, WDT_MODE, 1)]);
+            let bl31 = [Some(1401), Some(901), None][kind as usize];
+            assert_eq!(resets_at(kind, &w), bl31, "{kind:?}");
+        }
+    }
+
     #[test]
     fn the_watchdog_is_armed_interval_restart_function_enable() {
         // a MODE and CFG left with other bits
@@ -411,6 +482,13 @@ mod tests {
                 (WDT_BASE + WDT_MODE, 0xb1),
             ]
         );
+        // armed again as it runs: the count restarted, MODE and CFG not touched
+        let n = m.writes.borrow().len();
+        assert_eq!(wdt_arm(&m, WDT_BASE, 16), 0xb1);
+        assert_eq!(m.writes.borrow()[n..], [(WDT_BASE + WDT_CTRL, 0x14af)]);
+        // another interval is a full arming
+        assert_eq!(wdt_arm(&m, WDT_BASE, 5), 0x51);
+        assert_eq!(m.writes.borrow().len(), n + 5);
         wdt_feed(&m, WDT_BASE);
         assert_eq!(m.writes.borrow().last(), Some(&(WDT_BASE + WDT_CTRL, 0x14af)));
         wdt_stop(&m, WDT_BASE);

@@ -155,6 +155,7 @@ mod mali {
     use crate::gpu::mali::jm::{self, JmIdent, JmModel, JmProbe, JmStop};
     #[cfg(test)]
     use crate::gpu::mali::MaliRefusal;
+    use crate::mmio::Mmio;
 
     /// `struct yd_h618_gpu_ident`: the job manager's identity words in
     /// [`JmIdent`]'s order, the 64-bit ones lo, hi; `model` 1 for the G31,
@@ -341,6 +342,114 @@ mod mali {
             -EIO
         }
     }
+
+    /// The GPU's registers with the last access recorded in memory that
+    /// outlives a reset: a register access that never completes stops the
+    /// CPU, and then this names it. Four words: the accesses begun, the last
+    /// one's register offset (bit 31: a write), its value (a read: 0), the
+    /// accesses completed.
+    pub(super) struct Traced<M> {
+        hw: M,
+        gpu: usize,
+        at: *mut u32,
+    }
+
+    impl<M: Mmio> Traced<M> {
+        /// # Safety
+        /// `at` is null or four aligned words, uncached on the board.
+        pub(super) unsafe fn new(hw: M, gpu: usize, at: *mut u32) -> Traced<M> {
+            Traced { hw, gpu, at }
+        }
+        fn put(&self, word: usize, v: u32) {
+            // SAFETY: `new`'s contract; `word` is below 4.
+            unsafe { self.at.add(word).write_volatile(v) }
+        }
+        fn around<R>(&self, what: u32, val: u32, access: impl FnOnce() -> R) -> R {
+            if self.at.is_null() {
+                return access();
+            }
+            // SAFETY: `new`'s contract.
+            let n = unsafe { self.at.read_volatile() }.wrapping_add(1);
+            self.put(1, what);
+            self.put(2, val);
+            self.put(0, n);
+            barrier();
+            let r = access();
+            self.put(3, n);
+            r
+        }
+    }
+
+    impl<M: Mmio> Mmio for Traced<M> {
+        fn read32(&self, addr: usize) -> u32 {
+            self.around((addr - self.gpu) as u32, 0, || self.hw.read32(addr))
+        }
+        fn write32(&self, addr: usize, val: u32) {
+            self.around((addr - self.gpu) as u32 | 1 << 31, val, || self.hw.write32(addr, val))
+        }
+        fn read8(&self, addr: usize) -> u8 {
+            self.hw.read8(addr)
+        }
+        fn write8(&self, addr: usize, val: u8) {
+            self.hw.write8(addr, val)
+        }
+    }
+
+    /// Completes the stores before it.
+    fn barrier() {
+        #[cfg(target_arch = "aarch64")]
+        // SAFETY: a barrier.
+        unsafe {
+            core::arch::asm!("dsb sy", options(nostack, preserves_flags));
+        }
+    }
+
+    /// `struct yd_h618_quiet`: what [`yd_h618_gpu_off`] saw
+    /// ([`jm::Quiesced`]); `u32::MAX` in the last two: nothing refused.
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub struct YdH618Quiet {
+        pub js_before: u32,
+        pub js_after: u32,
+        pub as_status: u32,
+        pub reset_raw: u32,
+    }
+
+    /// The GPU mapped at `gpu` stopped (jobs, address space 0, reset;
+    /// gpu::mali::jm::quiesce), then its bus gate, its clock, its reset and
+    /// its power domain off (soc::h618::gpu_down). Only after
+    /// [`yd_h618_gpu_up`] returned 0: a register read of an unpowered GPU may
+    /// never complete. At most about 40 ms. 0, `-EINVAL`.
+    ///
+    /// # Safety
+    /// As [`yd_h618_gpu_probe`]'s; `trace` as [`Traced::new`]'s `at`; any context.
+    #[no_mangle]
+    pub unsafe extern "C" fn yd_h618_gpu_off(
+        b: *const YdH618Bases,
+        gpu: usize,
+        delay_us: Option<extern "C" fn(u32)>,
+        trace: *mut u32,
+        out: *mut YdH618Quiet,
+    ) -> i32 {
+        // SAFETY: the caller's contract.
+        let (Some(b), Some(delay_us), Some(out)) = (unsafe { b.as_ref() }, delay_us, unsafe { out.as_mut() }) else {
+            return -EINVAL;
+        };
+        if gpu == 0 || b.ccu == 0 || b.prcm == 0 {
+            return -EINVAL;
+        }
+        // SAFETY: the caller's contract.
+        let (t, hw) = unsafe { (Traced::new(Hw::new(), gpu, trace), Hw::new()) };
+        let q = jm::quiesce(&t, gpu, 0, &mut |us| delay_us(us));
+        h618::gpu_down(&hw, Bases { ccu: b.ccu, prcm: b.prcm });
+        *out = YdH618Quiet {
+            js_before: q.js_before,
+            js_after: q.js_after,
+            as_status: q.as_stuck.unwrap_or(u32::MAX),
+            reset_raw: q.reset_refused.map_or(u32::MAX, |(_, raw)| raw),
+        };
+        0
+    }
 }
 
 #[cfg(test)]
@@ -349,6 +458,7 @@ mod tests {
     use super::*;
     use crate::gpu::mali::jm::mock::{JmGpu, BASE, G31_GPU_ID};
     use crate::gpu::mali::jm::{probe, JmProbe};
+    use crate::mmio::Mmio;
 
     const H: &str = include_str!("../../include/yakogl_drivers.h");
 
@@ -386,6 +496,7 @@ mod tests {
         assert!(H.contains("_Static_assert(sizeof(struct yd_h618_gpu_up) == 44,"));
         assert!(H.contains("_Static_assert(sizeof(struct yd_h618_gpu_ident) == 124,"));
         assert!(H.contains("_Static_assert(sizeof(struct yd_h618_gpu_probe) == 172,"));
+        assert_eq!(size_of::<YdH618Quiet>(), 16);
     }
 
     #[test]
@@ -401,6 +512,12 @@ mod tests {
             assert_eq!(yd_h618_gpu_up(&YdH618Bases { ccu: 1, prcm: 1 }, None, &mut up), -EINVAL);
             assert_eq!(yd_h618_gpu_ident(0, &mut YdH618GpuIdent::default()), -EINVAL);
             assert_eq!(yd_h618_gpu_probe(1, Some(d), core::ptr::null_mut()), -EINVAL);
+            let (b1, mut q) = (YdH618Bases { ccu: 1, prcm: 1 }, YdH618Quiet::default());
+            let none = core::ptr::null_mut();
+            assert_eq!(yd_h618_gpu_off(&b, 1, Some(d), none, &mut q), -EINVAL);
+            assert_eq!(yd_h618_gpu_off(&b1, 0, Some(d), none, &mut q), -EINVAL);
+            assert_eq!(yd_h618_gpu_off(&b1, 1, None, none, &mut q), -EINVAL);
+            assert_eq!(yd_h618_gpu_off(&b1, 1, Some(d), none, core::ptr::null_mut()), -EINVAL);
         }
     }
 
@@ -415,6 +532,37 @@ mod tests {
         assert_eq!((o.shader_config, o.ready), (1 << 17, [1, 1, 1]));
         assert_eq!((o.ident.gpu_id, o.ident.model, o.ident.mmu_features), (G31_GPU_ID, YD_H618_MODEL_G31, 0x2821));
         assert_eq!(o.ident.js_features, [0x20e, 0x4fe, 0x7e]);
+    }
+
+    /// A register whose access never completes, seen from after the reset:
+    /// the words name it, and say that it did not complete.
+    #[test]
+    fn the_trace_names_the_access_before_it_is_made() {
+        struct Stuck;
+        impl Mmio for Stuck {
+            fn read32(&self, a: usize) -> u32 {
+                assert_ne!(a, 0x1_0024, "stuck");
+                7
+            }
+            fn write32(&self, _: usize, _: u32) {}
+            fn read8(&self, _: usize) -> u8 {
+                unreachable!()
+            }
+            fn write8(&self, _: usize, _: u8) {
+                unreachable!()
+            }
+        }
+        let mut w = [0u32; 4];
+        // SAFETY: `w` is four words.
+        let t = unsafe { Traced::new(Stuck, 0x1_0000, w.as_mut_ptr()) };
+        t.write32(0x1_0020, 3);
+        assert_eq!(t.read32(0x1_0028), 7);
+        let hung = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.read32(0x1_0024)));
+        assert!(hung.is_err());
+        assert_eq!(w, [3, 0x24, 0, 2]);
+        // SAFETY: no trace.
+        let t = unsafe { Traced::new(Stuck, 0x1_0000, core::ptr::null_mut()) };
+        t.write32(0x1_0020, 3);
     }
 
     #[test]
