@@ -127,6 +127,10 @@ pub mod fmath;
 /// USC's `select`).
 #[doc(hidden)]
 pub mod fold;
+/// Integer division and remainder by a constant: Mesa's
+/// `nir_opt_idiv_const` forms once, for the shader NIR's pass and for the
+/// code generators not on it yet (issue #31114).
+pub mod idiv_const;
 /// Mesa's GLSL compiler passes that reshape an expression tree before NIR
 /// sees it (`do_rebalance_tree`, `reassociate_constant`), on the IR: the
 /// Mali's code generator and the shader NIR's `from_ir` run them. Only in a

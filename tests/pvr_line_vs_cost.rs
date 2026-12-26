@@ -13,8 +13,8 @@
 //!   (an `add64_32`, an `ld` and a wait each); Mesa's `nir_opt_cse` keeps
 //!   one `load_ubo` of a place (`prepare::share_common`);
 //! - `int / 256` was the general divide (a reciprocal and two corrections,
-//!   about twenty groups); Mesa's `nir_opt_algebraic` makes a division by a
-//!   power of two a shift (`select::udiv_value`).
+//!   about twenty groups); Mesa makes a division by a constant shifts, masks
+//!   and a multiply-high (`online::idiv_const`, `select::const_divide`).
 //!
 //! A third pin is the shader with its mask written as a literal 0 (issue
 //! #29232): the branches on the mask bits, and the block reads only they
@@ -97,11 +97,14 @@ void main() {
 ///   not a shared register), and the five properties. It was 18 before the
 ///   same read was shared: row 0 was read three times, row 1 four times,
 ///   `u_fallback` five times.
-/// - 250 groups. It was 338 with every divide by a power of two the general
-///   divide, and 257 until the front end folded the constant `1u << k` of
-///   each mask test (`dead_branch.rs`, issue #29232).
+/// - 201 groups. It was 338 with every divide by a power of two the general
+///   divide, 257 until the front end folded the constant `1u << k` of
+///   each mask test (`dead_branch.rs`, issue #29232), and 250 until every
+///   constant divisor took the shared forms (`online::idiv_const`, issue
+///   #31114: `/ -256`, `/ 3`, `% 3` were the general divide, a signed
+///   `/ 256` and `% 256` `|x|` and a select on the sign).
 const LDS: usize = 9;
-const GROUPS: usize = 250;
+const GROUPS: usize = 201;
 
 fn compile(src: &str) -> ShcShader {
     let text = CString::new(src).unwrap();
@@ -271,9 +274,8 @@ fn the_line_shader_computes_what_the_glsl_says() {
 
 /// The compile's `ld`s and groups are pinned ([`LDS`], [`GROUPS`]): a
 /// header row read again, or a divide by 256 made general again, shows
-/// here before it shows on the board. Revert checks, each alone:
-/// `share_common` not sharing `SelOp::Add64` and `SelOp::Ld` gives 18
-/// `ld`s; `udiv_value` without its power-of-two rule gives 338 groups.
+/// here before it shows on the board. Revert check: `share_common` not
+/// sharing `SelOp::Add64` and `SelOp::Ld` gives 18 `ld`s.
 #[test]
 fn the_line_shader_reads_each_header_row_once() {
     let sh = compile(LINE_VS);
@@ -304,15 +306,16 @@ fn line_vs_mask0() -> String {
 /// - 2 `ld`: header row 2 (`gl_Position.z`) and `u_fallback`. It was 9,
 ///   the general shader's: rows 0 and 1 and the five properties were
 ///   still read for branches that cannot run.
-/// - 111 groups, and 111 run: no branch is left. It was 258 static and
-///   176 run.
+/// - 63 groups, and 63 run: no branch is left. It was 258 static and
+///   176 run, and 111 until every constant divisor took the shared forms
+///   (issue #31114).
 ///
 /// Revert check: without `dead_branch::fold` in `compile_powervr` this
-/// gives 9 `ld` and 258 groups.
+/// gives 9 `ld` and more groups.
 #[test]
 fn a_literal_mask_folds_its_branches_and_their_reads() {
     const LDS_MASK0: usize = 2;
-    const GROUPS_MASK0: usize = 111;
+    const GROUPS_MASK0: usize = 63;
     let sh = compile(&line_vs_mask0());
     let (groups, ops) = census(&sh);
     assert_eq!(ops.get("ld").copied().unwrap_or(0), LDS_MASK0, "ld count; every op: {ops:?}");
