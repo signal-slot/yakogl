@@ -16,6 +16,7 @@
 #   tools/cts/board-stage.sh x2 gles3         the Armadillo-X2's dEQP-GLES3 tree image (build only)
 #   tools/cts/board-stage.sh imx8mn common    the i.MX 8M Nano EVK's gl_test and glmark2 images (build only)
 #   tools/cts/board-stage.sh imx8mn deqp      the i.MX 8M Nano EVK's dEQP-GLES2 tree image (build only)
+#   tools/cts/board-stage.sh imx8mn display   the i.MX 8M Nano EVK's imx8mn_display800 image (800x800 inside HDMI; build only)
 #   tools/cts/board-stage.sh stm32mp257f-dk common   the STM32MP257F-DK's gl_test image (build only)
 #   tools/cts/board-stage.sh stm32mp257f-dk deqp     the STM32MP257F-DK's dEQP-GLES2 tree image (build only)
 #   tools/cts/board-stage.sh pi5 common   the Raspberry Pi 5's gl_test image (GT), built and run
@@ -317,9 +318,10 @@ needed_deps() {
     [ "$what" = common ] && [ "$board" != stm32mp257f-dk ] &&
         { [ "$board" != pi5 ] || [ "${PI5_COMMON_GM:-0}" = 1 ]; } && echo GLMARK2_SRC
     [ "$what" = glmark2 ] && echo GLMARK2_SRC
+    # display (imx8mn only): the sample needs the workspace, the SDK and the output directory, no source tree
     [ "$layout" = am62p ] && echo PVR_FW_BLOB
     [ "$layout" = imx8mp ] && [ "$board" != stm32mp257f-dk ] && echo IMX8MP_OUT
-    if [ "$what" != common ] && [ "$what" != glmark2 ] && ! { [ "$what" = gles3 ] && [ "$board" = x2 ]; }; then
+    if [ "$what" != common ] && [ "$what" != glmark2 ] && [ "$what" != display ] && ! { [ "$what" = gles3 ] && [ "$board" = x2 ]; }; then
         if [ "$board" = stm32mp257f-dk ]; then :   # DEQP_STAGE1_DK, checked by the stage itself
         elif [ "$layout" = imx8mp ]; then echo DEQP_STAGE1; else echo DEQP_WORK; fi
     fi
@@ -375,7 +377,7 @@ dated_record() {
 }
 [ "${BOARD_STAGE_SOURCE_ONLY:-}" = 1 ] && return 0 2>/dev/null
 
-usage() { echo "usage: tools/cts/board-stage.sh am62p|imx8mp common|deqp|ms4|gles3 | pi4 common|deqp|gles3 | reterminal|cm4 common|deqp | pi5 common|deqp | x2 common|deqp|gles3 | imx8mn common|deqp|glmark2 | stm32mp257f-dk common|deqp" >&2; exit 2; }
+usage() { echo "usage: tools/cts/board-stage.sh am62p|imx8mp common|deqp|ms4|gles3 | pi4 common|deqp|gles3 | reterminal|cm4 common|deqp | pi5 common|deqp | x2 common|deqp|gles3 | imx8mn common|deqp|glmark2|display | stm32mp257f-dk common|deqp" >&2; exit 2; }
 die() { echo "board-stage.sh: $1" >&2; exit "${2:-2}"; }
 [ $# -eq 2 ] || usage
 board=$1 what=$2
@@ -394,14 +396,16 @@ if [ "$board" = stm32mp257f-dk ]; then
     case "$what" in common | deqp) ;; *) die "$what is not staged for the stm32mp257f-dk: only 'common' (its gl_test image) and 'deqp' (its dEQP-GLES2 tree image), both build only; ms4 and gles3 are not its sets" ;; esac
 fi
 if [ "$board" = imx8mn ]; then
-    case "$what" in common | deqp | glmark2) ;; *) die "$what is not staged for the imx8mn: only 'common' (its gl_test and glmark2 images), 'glmark2' (its glmark2 image alone) and 'deqp' (its dEQP-GLES2 tree image), all build only; ms4 and gles3 are not its sets yet" ;; esac
+    case "$what" in common | deqp | glmark2 | display) ;; *) die "$what is not staged for the imx8mn: only 'common' (its gl_test and glmark2 images), 'glmark2' (its glmark2 image alone), 'display' (its imx8mn_display800 image) and 'deqp' (its dEQP-GLES2 tree image), all build only; ms4 and gles3 are not its sets yet" ;; esac
 elif [ "$what" = glmark2 ]; then
     die "glmark2 is a stage of the imx8mn only (the other boards build glmark2 in 'common')"
+elif [ "$what" = display ]; then
+    die "display is a stage of the imx8mn only (the imx8mn_display800 sample)"
 fi
 if [ "$board" = reterminal ]; then
     case "$what" in common | deqp) ;; *) die "$what is not staged for the reterminal: only 'common' (glmark2 and gl_test, tools/cts/cts-common.sh reterminal) and 'deqp' (tools/cts/pi4-full-tree.txt, built and run by tools/board.sh reterminal tree)" ;; esac
 fi
-case "$what" in common | deqp | glmark2) ;; ms4 | gles3)
+case "$what" in common | deqp | glmark2 | display) ;; ms4 | gles3)
     [ "$board:$what" = x2:ms4 ] && die "ms4 is the AM62P's tree; the x2 stage builds the gl_test image, the dEQP-GLES2 and the dEQP-GLES3 tree images, and runs no board"
     [ "$board" = pi5 ] && die "$what is not staged for the pi5: only 'common' (gl_test; glmark2 a named gap) and 'deqp' (tools/cts/pi5-full-tree.txt)"
     [ "$board" = am62p ] || [ "$board:$what" = x2:gles3 ] || [ "$board:$what" = pi4:gles3 ] || die "$what is the AM62P's tree only (and gles3 also the pi4's and the x2's)" ;; *) usage ;; esac
@@ -621,6 +625,10 @@ if [ "$board" = imx8mn ] && [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
         echo "board-stage.sh: imx8mn glmark2 builds the glmark2-es2 image alone (800x600, 33 scenes, the sample's defaults; needs GLMARK2_SRC)"
         echo "board-stage.sh\$ west build -p always -b imx8m_nano_evk/mimx8mn6/a53 -d \$IMX8MP_OUT/imx8mn/glmark2-$H8 driver/samples/zephyr/glmark2 -- -DGLMARK2_SRC=\$GLMARK2_SRC -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y <IMX8MN_ARGS: vivante-imx8mn (-DCONFIG_YAKOGL_VIVANTE_IMX8MN=y)>"
         echo "  -> \$IMX8MP_OUT/imx8mn/glmark2-$H8/zephyr/zephyr.bin (arms WDOG1: \"gc_wdog_arm: armed\")" ;;
+    display)
+        echo "board-stage.sh: imx8mn display builds the imx8mn_display800 image (800x800 inside the HDMI mode; no GPU)"
+        echo "board-stage.sh\$ west build -p always -b imx8m_nano_evk/mimx8mn6/a53 -d \$IMX8MP_OUT/imx8mn/display800-$H8 driver/samples/imx8mn_display800"
+        echo "  -> \$IMX8MP_OUT/imx8mn/display800-$H8/zephyr/zephyr.bin (log: \$IMX8MP_OUT/imx8mn/display800-$H8.log)" ;;
     deqp)
         echo "board-stage.sh\$ IMX8MP_BOARD=imx8mn tools/cts/imx8mp-deqp-build.sh deqp-$H8 'dEQP-GLES2.info.*' --table tools/cts/imx8mp-full-tree.txt"
         echo "  -> \$IMX8MP_OUT/imx8mn/deqp-$H8/zephyr/zephyr.bin (arms WDOG1: \"gc_wdog_arm: armed\")" ;;
@@ -862,6 +870,19 @@ common)
     ;;
 glmark2)
     imx8mn_glmark2
+    ;;
+display)
+    # the imx8mn_display800 sample: no GPU (its prj.conf switches the Vivante driver off), so no IMX8MN_ARGS and no
+    # watchdog marker; the board is imx8mp-env.sh's imx8mn selection. Running it is a board session.
+    dd=$IMX8MP_OUT/imx8mn/display800-$H8
+    mkdir -p "$IMX8MP_OUT/imx8mn" || die "cannot create $IMX8MP_OUT/imx8mn" 1
+    echo "board-stage.sh\$ west build -p always -b imx8m_nano_evk/mimx8mn6/a53 -d $dd driver/samples/imx8mn_display800   (log: $dd.log)"
+    ( . tools/cts/imx8mp-env.sh && imx8mp_zephyr_env &&
+      west build -p always -b "$BOARD" -d "$dd" "$YAKOGL_DIR/driver/samples/imx8mn_display800" -- \
+        -DZEPHYR_MODULES="$ZEPHYR_MODULES" -DYAKOGL_DIR="$YAKOGL_DIR" ) > "$dd.log" 2>&1 < /dev/null ||
+        die "imx8mn display800 image build failed ($dd.log)" 1
+    [ -s "$dd/zephyr/zephyr.bin" ] || die "imx8mn display800 build wrote no image ($dd.log)" 1
+    echo "board-stage.sh: imx8mn image: $dd/zephyr/zephyr.bin"
     ;;
 deqp)
     case "$board" in

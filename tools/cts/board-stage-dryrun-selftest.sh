@@ -195,6 +195,11 @@ check "5b imx8mn glmark2 dry run exits 0, calls no stub and writes nothing" \
     '[ "$RC" = 0 ] && [ ! -s "$LOG" ] && [ ! -e "$R/driver" ] && [ ! -e "$R/build" ] && [ ! -e "$R/records" ] || { echo "$OUT"; cat "$LOG"; false; }'
 check "5b imx8mn glmark2 dry run: the glmark2 image alone for the Nano's board, 800x600, 33 scenes, vivante-imx8mn, watchdog on" \
     'line=$(grep "^board-stage.sh\\$ west build" <<< "$OUT"); grep -qF -- "-b imx8m_nano_evk/mimx8mn6/a53 -d \$IMX8MP_OUT/imx8mn/glmark2-$H8 driver/samples/zephyr/glmark2" <<< "$line" && grep -qF -- "-DCONFIG_GC_BOARD_WDOG_SELF_ARM=y" <<< "$line" && grep -qF "CONFIG_YAKOGL_VIVANTE_IMX8MN=y" <<< "$line" && grep -qF "800x600, 33 scenes" <<< "$OUT" && grep -qF "imx8mn/glmark2-$H8/zephyr/zephyr.bin" <<< "$OUT" && ! grep -qE "gltest|deqp|IMX8MP_OUT/(x2/|glmark2-)|armadillo|verdin|BOARD_HOST|BOARD_UART|tools/board.sh" <<< "$OUT" || { echo "$OUT"; false; }'
+stage BOARD_STAGE_DRY_RUN=1 "${BOARD[@]}" imx8mn display
+check "5b imx8mn display dry run exits 0, calls no stub and writes nothing" \
+    '[ "$RC" = 0 ] && [ ! -s "$LOG" ] && [ ! -e "$R/driver" ] && [ ! -e "$R/build" ] && [ ! -e "$R/records" ] || { echo "$OUT"; cat "$LOG"; false; }'
+check "5b imx8mn display dry run: the display800 sample for the Nano's board, its output path and log, no GPU options" \
+    'line=$(grep "^board-stage.sh\\$ west build" <<< "$OUT"); grep -qF -- "-b imx8m_nano_evk/mimx8mn6/a53 -d \$IMX8MP_OUT/imx8mn/display800-$H8 driver/samples/imx8mn_display800" <<< "$line" && grep -qF "imx8mn/display800-$H8/zephyr/zephyr.bin" <<< "$OUT" && grep -qF "imx8mn/display800-$H8.log" <<< "$OUT" && ! grep -qE "gltest|deqp|glmark2|VIVANTE|WDOG|IMX8MP_OUT/(x2/|display800)|armadillo|verdin|BOARD_HOST|BOARD_UART|tools/board.sh" <<< "$OUT" || { echo "$OUT"; false; }'
 stage BOARD_STAGE_DRY_RUN=1 x2 glmark2
 check "5b glmark2 is a stage of the imx8mn only (x2 glmark2 is refused, exit 2)" '[ "$RC" = 2 ] && [ ! -s "$LOG" ] && grep -q "imx8mn only" <<< "$OUT"'
 for w in ms4 gles3; do
