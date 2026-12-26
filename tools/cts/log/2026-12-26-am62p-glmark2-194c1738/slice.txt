@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-26-am62p-glmark2-194c1738: tools/cts/board-stage.sh am62p common, the GM row; what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=glmark2
+commit=194c17389ebf713927c3072031d1702cf873016a
+date=2026-12-26
+result=cases
+value=ms
+scope=glmark2's 33 default scenes on the PowerVR BXS-4-64 (Verdin AM62P), Zephyr image
