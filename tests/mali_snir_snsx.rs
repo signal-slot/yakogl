@@ -34,12 +34,14 @@ use yakogl::shaderc::online::mali::snir::{product, PassError};
 /// a uniform structure array whose element is copied whole).
 const NO_RECORD: &str = "glsl_to_nir: a parameter's read the record does not have";
 
-/// The same family at a constant argument the front end folded.
+/// The refusal the same family had at a constant argument the front end
+/// folded.
 const FOLDED: &str = "glsl_to_nir: a parameter's read no operation takes (the front end folded a constant argument into its reader, or GLSL drops the expression; Mesa reads the parameter's variable)";
 
 /// The programs the path compiles to Mesa's words, in the product too.
 /// The qualification-order programs: the constant argument's literal is
-/// read beside its parameter (user_calls.rs `Emit::operands`).
+/// read beside its parameter (user_calls.rs `Emit::operands`); the light_*
+/// programs: see the header.
 const LOWERED: &[&str] = &[
     "deqp_snsx_light_16dir_vs",
     "deqp_snsx_light_16omni_vs",
