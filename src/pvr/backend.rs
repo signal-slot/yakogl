@@ -1966,6 +1966,10 @@ struct Backend {
     cur: usize,
     /// The most recent kick submitted (0: none).
     last_fence: i64,
+    /// When each frame set last became the set being recorded, on
+    /// `set_clock` (0: never); [`Backend::next_set`] takes the oldest.
+    set_seq: [u64; PVR_BACKEND_FRAME_SETS],
+    set_clock: u64,
     /// Kick numbers as the GL core sees them
     /// (docs/notes/egl-open-frame-across-make-current.md, "Its own kick
     /// number"). A kick's number is its fence plus `id_base`, plus one for
@@ -3290,6 +3294,33 @@ impl Backend {
         Some(self.last_fence - (i64::from(back) - holes))
     }
 
+    /// The frame set the next frame is recorded into: the one that was the
+    /// set being recorded longest ago ([`Backend::set_taken`]), never the
+    /// parked frame's (at least three are in use then). A kick is submitted
+    /// from the set being recorded, so this is the set whose kick is the
+    /// oldest, or one with no kick yet: the wait for it is the shortest.
+    /// With no frame ever set aside a set is taken only when a frame
+    /// begins, and the order is the rotation `cur + 1`, which also breaks a
+    /// tie. A frame taken up again makes its set the newest: the rotation
+    /// alone would give the next frame the set of the kick submitted just
+    /// before that frame's, and wait for it while older sets are free.
+    fn next_set(&self) -> usize {
+        let kept = |i: &usize| !(self.parked.open && *i == self.parked.set);
+        let from = self.cur + 1;
+        (from..from + self.nsets)
+            .map(|i| i % self.nsets)
+            .filter(kept)
+            .min_by_key(|&i| self.set_seq[i])
+            .unwrap_or(from % self.nsets)
+    }
+
+    /// `set` becomes the set being recorded: a frame begins in it, or a
+    /// frame that was set aside is loaded again ([`frame_load`]).
+    fn set_taken(&mut self, set: usize) {
+        self.set_clock += 1;
+        self.set_seq[set] = self.set_clock;
+    }
+
     /// The parked frame draws into depth/stencil slot `i`.
     fn parked_holds_ds(&self, i: usize) -> bool {
         self.parked.open && (self.parked.frame_ds.buf() == Some(i) || self.parked.frame_s.buf() == Some(i))
@@ -3527,6 +3558,7 @@ fn frame_save(b: &Backend) -> Frame {
 /// offsets of the arena of the frame recorded until now).
 fn frame_load(b: &mut Backend, f: &Frame) {
     b.cur = f.set;
+    b.set_taken(f.set);
     b.frame_set_activate(f.set);
     b.pds.bump = f.pds_bump;
     b.gen.bump = f.gen_bump;
@@ -5193,6 +5225,7 @@ pub extern "C" fn pvr_backend_init() -> i32 {
     }
     if rc == 0 {
         b.cur = 0;
+        (b.set_seq, b.set_clock) = ([0; PVR_BACKEND_FRAME_SETS], 0);
         b.frame_set_activate(0);
     }
     if rc != 0 {
@@ -8065,11 +8098,8 @@ fn frame_begin_with(p: &mut Pvr, d: &GlesDraw, (frame_ds, frame_s): (DsStore, Ds
     /* the frame recorded last: its arenas' use, before the next set's
      * cursors replace them */
     note_arena_hw(b);
-    b.cur = (b.cur + 1) % b.nsets;
-    if b.parked.open && b.cur == b.parked.set {
-        /* the parked frame keeps its set (at least three are in use then) */
-        b.cur = (b.cur + 1) % b.nsets;
-    }
+    b.cur = b.next_set();
+    b.set_taken(b.cur);
     if b.wait_fence(b.sets[b.cur].fence, osal::OSAL_WAIT_SITE_FRAME_SET) != 0 {
         glog_once!("pvr_backend: reusing frame set {} before its kick completed", b.cur);
     }
