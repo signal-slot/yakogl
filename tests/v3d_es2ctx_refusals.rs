@@ -17,7 +17,7 @@
 //!
 //! | site (src/v3d) | ES 2.0 | here |
 //! | --- | --- | --- |
-//! | draw_call: 4x multisampling, no colour target | no: the core makes no multisampled renderbuffer (glRenderbufferStorageMultisample is ES 3.0) and dEQP-GLES2 asks for a 0-sample surface | - |
+//! | draw_call: 4x multisampling, no colour target (removed by plan #592: a 4x job at address 0) | no: the core makes no multisampled renderbuffer (glRenderbufferStorageMultisample is ES 3.0) and dEQP-GLES2 asks for a 0-sample surface | - |
 //! | draw_call: target outside the 32-bit address space | no: a guard (needs a target above 4 GiB) | - |
 //! | draw_call: target past 2048 a side (past 4096 since #1261) | past 2048: by the API yes (GL_MAX_RENDERBUFFER_SIZE), by dEQP-GLES2 no (no case clears or draws a target past 256 a side), taken since #1261; past 4096: no, GL_INVALID_VALUE at the storage | `a_2048_target_is_accepted`, `a_4096_target_is_accepted` |
 //! | extra_targets: attachments of different sizes / past the 32-bit space / 4x several attachments / 4x an ES 3.0 format | no: ES 2.0 has one colour attachment (no GL_EXT_draw_buffers) and no 4x target | - |

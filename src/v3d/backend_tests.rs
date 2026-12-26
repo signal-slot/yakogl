@@ -9794,8 +9794,8 @@ fn ds_write_and_stencil_resolve_go_through_an_s8_buffer() {
 /// address 0, which the job builder loads and stores no render target for
 /// (v3d_job.c, job_check part 18), and the depth texture's buffer is
 /// stored for the read back that samples it. A window draw after it is a
-/// job of its own. With no depth/stencil buffer, or at 4x, the draw is
-/// refused by name.
+/// job of its own. With no depth/stencil buffer the draw is refused by
+/// name; at 4x it is a 4x job at address 0 with no RT 0 samples.
 ///
 /// Revert checks: refusing target 0 as "outside the 32-bit address space"
 /// fails the first draw; dropping the no-depth/stencil refusal draws the
@@ -9831,18 +9831,24 @@ fn a_depth_texture_alone_is_drawn_into_with_no_colour_target() {
     // SAFETY: 1 row of 4 floats.
     assert_eq!(unsafe { v3d_depth_resolve(id, px.as_mut_ptr(), 4, 1, 4) }, 0, "the depth reads back");
 
-    /* no colour and no depth/stencil buffer; no colour at 4x */
+    /* no colour and no depth/stencil buffer */
     let mut none = d;
     none.ds_persist = false;
     assert_eq!(draw(&none), -EINVAL);
+    let logs = rig.gl.logs().join("\n");
+    let why = "a draw with no colour target and no depth/stencil buffer";
+    assert!(logs.contains(why), "{why:?} not in {logs}");
+    assert_eq!(rig.jobs().len(), 2, "the refused draw recorded nothing");
+    /* no colour at 4x: a 4x job at address 0 that keeps no RT 0 samples */
     let mut ms = d;
     ms.samples = 4;
-    assert_eq!(draw(&ms), -ENOTSUP);
-    let logs = rig.gl.logs().join("\n");
-    for why in ["a draw with no colour target and no depth/stencil buffer", "4x multisampling with no colour target"] {
-        assert!(logs.contains(why), "{why:?} not in {logs}");
-    }
-    assert_eq!(rig.jobs().len(), 2, "the refused draws recorded nothing");
+    assert_eq!(draw(&ms), 0, "{:?}", rig.gl.logs());
+    assert_eq!(v3d_flush(), 0);
+    let jobs = rig.jobs();
+    assert_eq!(jobs.len(), 3, "{jobs:?}");
+    let (t, c) = (jobs[2].target, jobs[2].clear.expect("the 4x job ended"));
+    assert!(t.msaa && t.address == 0 && t.ms_address == 0, "{t:?}");
+    assert!(c.zs_address != 0 && c.zs_store, "the 4x depth is stored: {c:?}");
 }
 
 /// A buffer the last job only cleared holds that value everywhere; a depth

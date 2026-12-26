@@ -326,10 +326,12 @@ bool v3d_job_begin(struct v3d_job *j, const struct v3d_job_target *t, struct v3d
 {
 	*j = (struct v3d_job){ .bcl = bcl, .rcl = rcl, .ind = ind, .t = *t };
 	j->pack.on = v3d_job_pack_skip;
-	/* 4x with no colour buffer (address 0) is refused: a 4x depth-only
-	 * framebuffer has no user (draw_call refuses it too). Each RT at 4x
-	 * keeps its samples in its own buffer (v3d_job.h msaa). */
-	if (t->width == 0 || t->height == 0 || t->rts > 4 || (t->msaa && !t->address)) {
+	/* Each RT at 4x keeps its samples in its own buffer (v3d_job.h msaa).
+	 * 4x with no colour buffer (address 0, a depth/stencil-only 4x
+	 * framebuffer) is Mesa's job with nr_cbufs 0 and msaa: RT 0 configured
+	 * at 4x, never loaded or stored (emit_tile_list's rt0), Z/S with
+	 * ALL_SAMPLES. */
+	if (t->width == 0 || t->height == 0 || t->rts > 4) {
 		j->broken = true;
 		return false;
 	}
