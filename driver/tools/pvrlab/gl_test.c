@@ -510,6 +510,17 @@
  *               panel): tolerance 3, edge pixels not compared
  *               (gl_test_offscreen800.inc; roadmap stage 5, issue #7). Every
  *               GPU. Not in the set; by number
+ * 267 ta3d      what a 3D job costs a TA job that runs beside it (issue
+ *               #33927): the harness context draws ptcost's small-quad mesh
+ *               (a constant TA job of about 11 ms), a second context blended
+ *               fills of 800x600 whose 3D job is posted first, in variants
+ *               (none, covering, ending inside, ending and starting inside,
+ *               three short ones; a textured and a computed fill), 208 jobs
+ *               each; per job the TA and 3D busy time, and under
+ *               CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF the drain's per-kick lines,
+ *               read by tools/pvr-hwperf/ta3d.py (gl_test_ta3d.inc). A
+ *               measurement: PASS on the links, the targets, one kick a
+ *               frame and no GL error. Not in the set; by number
  * 217 forcedpr  a forced partial render read back whole (PowerVR, #3):
  *               overlapping 512x512 rectangles of known colour and scrambled
  *               depth in a 1024x1024 target, one kick in flight, the free
@@ -1077,6 +1088,19 @@ struct pvr_hwperf_clock {
 };
 extern void pvr_fw_hwperf_clock(struct pvr_hwperf_clock *c);
 extern int pvr_fw_hwperf_drain_join(const struct pvr_hwperf_clock *c);
+/* the joined drain's tasks as records instead of log lines (case 267):
+ * struct yd_pvr_hwperf_kick of driver/rust/include/yakogl_drivers.h */
+struct yd_pvr_hwperf_kick {
+	uint32_t seq;
+	uint32_t lane; /* 0 TA, 1 3D */
+	uint32_t ctx;
+	uint32_t flags; /* 1: k2s_ns from the kick's own post */
+	uint64_t k2s_ns;
+	uint64_t start_ns;
+	uint64_t end_ns;
+};
+extern int pvr_fw_hwperf_drain_kicks(const struct pvr_hwperf_clock *c, struct yd_pvr_hwperf_kick *out,
+				     uint32_t cap, uint32_t *n);
 #endif
 #endif
 #include "osal_internal.h"
@@ -8805,7 +8829,7 @@ static const char *const case_names[] = {
 	[63] = "matattr", [65] = "polyunit", [66] = "clearvp", [67] = "fbods", [68] = "armselect", [69] = "ioswap", [70] = "loopcarry", [71] = "deadloop", [72] = "intlit", [73] = "branchlane", [74] = "ifoutput", [75] = "immneg", [76] = "boolany", [77] = "transc", [78] = "matvary", [79] = "idiv", [80] = "matdyn", [81] = "branchquad", [82] = "fragcentre", [83] = "pointcoord", [84] = "fragcoord", [85] = "cubetail", [86] = "anyall", [87] = "databreak", [88] = "rsflip", [89] = "flatlast", [90] = "churn", [91] = "hdrblend", [97] = "varyings15", [98] = "uniloop", [100] = "idxtex", [101] = "cubebias", [102] = "maskclear", [103] = "maskdepth", [104] = "divloop", [105] = "pointcoordvary", [106] = "mrt3", [107] = "clearload", [108] = "uniidx", [109] = "texlinear", [110] = "psizvpm", [111] = "points", [112] = "affectand", [113] = "cubemap", [114] = "cubelod", [115] = "texcube", [116] = "uniidxe", [117] = "uniidxf", [118] = "texmip", [119] = "pbufup", [120] = "uniidxg", [121] = "uniidxh", [122] = "uniidxi", [123] = "zsapart", [124] = "binovf", [125] = "texsubfbo", [126] = "etcmip", [127] = "lines", [128] = "uniidxj", [129] = "vstexlod", [130] = "allfeat3", [131] = "allfeat1", [132] = "narrowla", [133] = "texcubemip", [134] = "texcubethin", [135] = "texnarrow", [136] = "psizmax", [137] = "psizmin", [138] = "deriv", [140] = "tfuprobe", [141] = "es3instdiv", [142] = "unibranch", [145] = "samplecov", [148] = "texbranch", [149] = "vsunits", [150] = "shprobe", [162] = "dskeep", [163] = "drawbuf0", [164] = "bufdel", [165] = "ctxclear", [166] = "fshprobe", [167] = "stcycle", [168] = "stlayers", [169] = "dstex", [171] = "viewwin", [172] = "swapzs", [173] = "splitzs", [174] = "fwccbloss", [175] = "refusehang", [176] = "mapbuf", [177] = "zonly", [178] = "heldfree", [179] = "retile", [180] = "teardown", [181] = "fusemad", [182] = "fsat", [183] = "unipad", [184] = "depchain", [185] = "kindcost", [186] = "fcsplit", [187] = "predarm", [188] = "predif", [189] = "mulone", [190] = "blendonce", [191] = "varyfma", [192] = "predlive", [193] = "offarm", [194] = "offarmn", [195] = "ifbranch", [196] = "occl", [197] = "vtxgrid", [198] = "a2cconst", [199] = "es3trunc", [200] = "intrt", [201] = "usamp", [202] = "blitconv", [203] = "tfcap", [204] = "srgb", [205] = "mappbo", [206] = "es3levels", [207] = "msaazs", [208] = "msaapre", [209] = "varyorder", [210] = "occlacc", [211] = "msaablend", [212] = "ifsel", [213] = "discloop", [214] = "splitkick", [215] = "shadowmap", [216] = "mipchains", [217] = "forcedpr", [218] = "shadowcmp", [219] = "kickpair", [220] = "lodtime", [221] = "instmix", [222] = "dtpu", [223] = "msaarbo", [224] = "negapi_texsubimage2d", [225] = "negapi_texsubimage3d", [226] = "negapi_uniformui", [227] = "negapi_uniformuiv", [228] = "negapi_readpix_fmt", [229] = "tf_deleted_output", [230] = "flat_lines", [231] = "flat_lines_wide", [232] = "flat_line_strip", [233] = "flat_line_strip_wide", [234] = "flat_line_loop", [235] = "flat_line_loop_wide", [236] = "flat_tri_strip", [237] = "flat_tri_fan", [238] = "drawrandom_packed", [239] = "drawrandom_intfloat", [240] = "drawrandom_intw", [241] = "es3_precision_int", [242] = "es3_precision_uint", [243] = "divmix", [244] = "w128tex", [245] = "mrt4", [246] = "tsprobe", [247] = "dlayout", [248] = "tearbars", [249] = "linewidth", [250] = "miplevels", [251] = "spillprobe",
 	[252] = "tqprobe", [253] = "pboom", [254] = "pbrecover", [255] = "rt128probe",
 	[256] = "tar_elem30", [257] = "tar_arr30", [258] = "tar_elem4", [259] = "tar_arr4", [260] = "midclear", [261] = "ferate", [262] = "vsfscost", [263] = "voutedge",
-	[264] = "dual16zw", [265] = "ptcost", [266] = "offscreen800",
+	[264] = "dual16zw", [265] = "ptcost", [266] = "offscreen800", [267] = "ta3d",
 };
 
 /* ---- case 67: what a framebuffer object does NOT have -----------------------
@@ -21629,6 +21653,7 @@ static int case_tearbars(void)
 #include "gl_test_vsfscost.inc"
 #include "gl_test_dual16zw.inc"
 #include "gl_test_ptcost.inc"
+#include "gl_test_ta3d.inc"
 #include "gl_test_offscreen800.inc"
 #include "gl_test_es3_rt128probe.inc"
 
@@ -26158,6 +26183,11 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 		break;
 	case 266:
 		rc = case_offscreen800();
+		break;
+	case 267:
+		rc = case_ta3d();
+		if (rc == -3)
+			return -3; /* skipped by name: no context slot for the second context */
 		break;
 	case 252:
 		rc = case_tqprobe();
