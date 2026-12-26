@@ -83,7 +83,7 @@ needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 
 # Its stages are tested on the host (driver/rust board::orangepi_zero2w_tri);
 # the second row is the other page-table format's image.
-row: zephyr  orangepi_zero2w opi_gpu_tri image (address space, first job), built not run
+row: zephyr  orangepi_zero2w opi_gpu_tri image (address space, first job, triangle), built not run
 run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_gpu_tri orangepi_zero2w-opi_gpu_tri
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 

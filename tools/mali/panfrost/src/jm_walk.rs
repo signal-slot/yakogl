@@ -898,6 +898,13 @@ impl Walk<'_> {
 /// The lines of a frame: chain `i` of `chains` walked in its own memory
 /// (the memory pandecode printed after it, or the builder's arenas).
 pub fn walk(chains: &[(u64, &Memory)]) -> Vec<String> {
+    walk_addresses(chains).0
+}
+
+/// [`walk`]'s lines, and every address a field held with the path of the
+/// first field that did: also those nothing is read at (a program, a render
+/// target, the heap, the varyings).
+pub fn walk_addresses(chains: &[(u64, &Memory)]) -> (Vec<String>, BTreeMap<u64, String>) {
     let mut lines = Vec::new();
     let mut labels = BTreeMap::new();
     for (c, (head, mem)) in chains.iter().enumerate() {
@@ -906,7 +913,7 @@ pub fn walk(chains: &[(u64, &Memory)]) -> Vec<String> {
         lines.append(&mut w.lines);
         labels = w.labels;
     }
-    lines
+    (lines, labels)
 }
 
 #[cfg(test)]

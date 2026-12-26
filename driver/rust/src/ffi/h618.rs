@@ -9,8 +9,8 @@
 //! - with `mali`, the G31's identity read with no write
 //!   ([`yd_h618_gpu_ident`]) and the job manager's bring-up: reset, quirk
 //!   writes, L2, shader cores, tiler ([`yd_h618_gpu_probe`];
-//!   gpu::mali::jm::probe), then an address space and a first job
-//!   ([`yd_h618_gpu_tri`]; board::orangepi_zero2w_tri).
+//!   gpu::mali::jm::probe), then an address space, a first job and a
+//!   triangle ([`yd_h618_gpu_tri`]; board::orangepi_zero2w_tri).
 //!
 //! The image hands in where it mapped each block (`device_map`); the
 //! physical addresses are the `YD_H618_*_PHYS` of the header.
@@ -357,7 +357,7 @@ mod mali {
         pub arena_pa: u64,
         /// [`YD_H618_TRI_FORMAT_LPAE`] or [`YD_H618_TRI_FORMAT_AARCH64`].
         pub format: u32,
-        /// 3 or 4: the last stage run.
+        /// 3, 4 or 5: the last stage run.
         pub last_stage: u32,
         /// The step about to run.
         pub step: Option<extern "C" fn(u32)>,
@@ -477,12 +477,12 @@ mod mali {
         0
     }
 
-    pub const YD_H618_TRI_ARENA_BYTES: usize = 0x0001_2000;
+    pub const YD_H618_TRI_ARENA_BYTES: usize = 0x0101_b000;
     const _: () = assert!(tri::ARENA_BYTES == YD_H618_TRI_ARENA_BYTES);
     pub const YD_H618_TRI_FORMAT_LPAE: u32 = 0;
     pub const YD_H618_TRI_FORMAT_AARCH64: u32 = 1;
 
-    /// The image under the stages: its arena and its callbacks.
+    /// The image under the triangle: its arena and its callbacks.
     struct Image {
         arena: *mut u8,
         step: extern "C" fn(u32),
@@ -536,7 +536,8 @@ mod mali {
         }
     }
 
-    /// An address space (stage 3) and a write-value job (4) on the GPU mapped at `gpu` that [`yd_h618_gpu_probe`] brought up:
+    /// An address space (stage 3), a write-value job (4) and the triangle
+    /// (5) on the GPU mapped at `gpu` that [`yd_h618_gpu_probe`] brought up:
     /// board::orangepi_zero2w_tri::run. 0, the step that failed (its reason
     /// is in the lines), `-EINVAL`.
     ///
@@ -554,7 +555,7 @@ mod mali {
             _ => return -EINVAL,
         };
         let aligned = (t.arena as u64 | t.arena_pa) & (PAGE - 1) == 0;
-        if gpu == 0 || t.arena.is_null() || !aligned || !(3..=4).contains(&t.last_stage) {
+        if gpu == 0 || t.arena.is_null() || !aligned || !(3..=5).contains(&t.last_stage) {
             return -EINVAL;
         }
         // SAFETY: the caller's contract.
@@ -637,7 +638,7 @@ mod tests {
                 arena: 0x1000 as *mut u8,
                 arena_pa: 0x1000,
                 format: YD_H618_TRI_FORMAT_LPAE,
-                last_stage: 4,
+                last_stage: 5,
                 step: Some(d),
                 line: Some(l),
                 delay_us: Some(d),
@@ -654,7 +655,7 @@ mod tests {
                 YdH618Tri { arena_pa: 0x1010, ..good },
                 YdH618Tri { format: 2, ..good },
                 YdH618Tri { last_stage: 2, ..good },
-                YdH618Tri { last_stage: 5, ..good },
+                YdH618Tri { last_stage: 6, ..good },
                 YdH618Tri { line: None, ..good },
             ] {
                 assert_eq!(yd_h618_gpu_tri(1, &bad), -EINVAL);

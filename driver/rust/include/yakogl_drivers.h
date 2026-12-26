@@ -536,9 +536,10 @@ int yd_t6_hdmi0_pins(uintptr_t ioc, struct yd_t6_pins *out);
  * soft reset, hard reset after its timeout; the G31's quirk writes; L2,
  * shader cores, tiler; job and MMU interrupts masked and cleared): 0, -EIO
  * (out->stop), -EINVAL. yd_h618_gpu_tri, after it returned 0: an address
- * space (stage 3), a write-value job (4), up to last_stage; every step is
- * given to step() before it runs and told in line()s. 0, the number of the
- * step that failed (31-43, board::orangepi_zero2w_tri), -EINVAL. yd_h618_gpu_off: jobs stopped, AS0
+ * space (stage 3), a write-value job (4), pf_tri's triangle (5), up to
+ * last_stage; every step is given to step() before it runs and told in
+ * line()s. 0, the number of the step that failed (31-54,
+ * board::orangepi_zero2w_tri), -EINVAL. yd_h618_gpu_off: jobs stopped, AS0
  * disabled, the GPU reset, then gated, held in reset and powered off; only
  * after yd_h618_gpu_up returned 0. Bounded, any context. 0, -EINVAL. */
 #define YD_H618_GPU_PHYS  0x01800000u /* 0x40000 bytes */
@@ -602,7 +603,7 @@ struct yd_h618_gpu_probe {
 	struct yd_h618_gpu_ident ident; /* read after the reset */
 };
 
-#define YD_H618_TRI_ARENA_BYTES 0x00012000u
+#define YD_H618_TRI_ARENA_BYTES 0x0101b000u
 
 #define YD_H618_TRI_FORMAT_LPAE    0 /* Mali LPAE, as Linux's panfrost on this SoC */
 #define YD_H618_TRI_FORMAT_AARCH64 1 /* AArch64 4K, as Arm's kbase */
@@ -611,7 +612,7 @@ struct yd_h618_tri {
 	uint8_t *arena;      /* YD_H618_TRI_ARENA_BYTES, 4 KiB aligned, uncached */
 	uint64_t arena_pa;
 	uint32_t format;     /* YD_H618_TRI_FORMAT_* */
-	uint32_t last_stage; /* 3 or 4 */
+	uint32_t last_stage; /* 3, 4 or 5 */
 	void (*step)(uint32_t step);
 	void (*line)(const char *line); /* without its end of line */
 	void (*delay_us)(uint32_t us);

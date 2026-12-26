@@ -141,3 +141,7 @@ vivante = ["imx8mp"]
 # feature (the test installs its ops), the in-process compiler, no table.
 [dev-dependencies]
 yakogl = { path = "../..", default-features = false, features = ["gpu-mali", "shaderc-online", "no-shader-table"] }
+# board::orangepi_zero2w_tri's test decodes the triangle's job chains with
+# tools/mali/panfrost's walker (src/jm_walk.rs, included by path), which reads
+# them through these unpackers.
+yakogl-mali-genxml = { path = "../../src/mali/genxml" }
