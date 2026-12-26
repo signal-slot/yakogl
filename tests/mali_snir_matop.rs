@@ -29,6 +29,36 @@
 //! byte. The FAU words are the product's record's, made after the path, so
 //! they are not compared here (as tests/mali_snir_struct_dloop.rs).
 //!
+//! Two more kinds of matrix assignment (plan #543's snir-matop, from
+//! snir-remeasure5's groups 4 and 24), which the path refused in
+//! from_ir/locals.rs, are the fixtures of [`FIXTURES`]:
+//!
+//! - `matrix.unary_addition.*` (18 programs): `highp mat4 res = +a_mat4;`.
+//!   The front end gives `+m` the columns of `m` and records the
+//!   assignment as an expression, which the path took for an operation
+//!   lower_mat_op_to_vec lowers, and refused. GLSL's `+m` is its operand
+//!   itself (ast_to_hir.cpp `ast_plus`: `result = op[0]`), so the
+//!   assignment is the copy `res = a_mat4` (glsl_to_nir.cpp:1903-1913),
+//!   lowered column by column by `nir_lower_var_copies` (locals.rs
+//!   `copy_rhs`).
+//! - `conditionals.if.*_conditional_assignment_to_matrix` (3 programs):
+//!   `mat2 p = mat2(0.0, 0.0, 0.0, 0.0); if (c) p[0][0] = 1.0;`. The front
+//!   end stores the element as a plain store to the column's local, which
+//!   made the local no matrix local. A store to one column is GLSL's
+//!   assignment to the column's `deref_array` (lower_vector_derefs.cpp
+//!   makes `m[j][k] = x` a write mask of the column; locals.rs
+//!   `column_store`, `Tx::column_lhs`), and a local's constructor of
+//!   constants is the copy of a matrix `const_temp` (locals.rs
+//!   `local_constant`, `Tx::local_constant_store`).
+//!
+//! Each fixture is `tests/fixtures/mali_snir_matop/<name>.{vert,frag,
+//! expect.json}`: the pair verbatim from the DEQP_ES2_PROGRAMS harvest
+//! (tools/cts/deps.toml; the case is named in its `.license`), the
+//! `expect.json` drawn with `tools/mali/deqp_ref.sh <vert> <frag>
+//! tests/fixtures/mali_snir_matop/<name> --instrument shim`, compared
+//! through the back end's entry points in every region, the FAU words too
+//! (tests/mali_snir_frag20.rs).
+//!
 //! ```text
 //! cargo test --no-default-features \
 //!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_matop
@@ -130,4 +160,54 @@ fn each_left_program_refuses_at_its_stop() {
 fn serial() -> std::sync::MutexGuard<'static, ()> {
     static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     ONE.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// The fixtures of `tests/fixtures/mali_snir_matop/` (this file's head)
+/// and their dEQP-GLES2 case under `functional.shaders.`.
+const FIXTURES: &[(&str, &str)] = &[
+    ("plus_highp_mat4_vertex", "matrix.unary_addition.dynamic_highp_mat4_vertex"),
+    ("plus_mediump_mat2_vertex", "matrix.unary_addition.dynamic_mediump_mat2_vertex"),
+    ("plus_lowp_mat3_fragment", "matrix.unary_addition.dynamic_lowp_mat3_fragment"),
+    ("cond_uniform_matrix", "conditionals.if.uniform_conditional_assignment_to_matrix"),
+    ("cond_input_matrix", "conditionals.if.input_conditional_assignment_to_matrix"),
+    ("cond_constant_matrix", "conditionals.if.constant_conditional_assignment_to_matrix"),
+];
+
+/// Fixture `name` of `tests/fixtures/mali_snir_matop/`.
+fn fixture(name: &str) -> mali_ref::Reference {
+    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mali_snir_matop");
+    let read = |ext: &str| {
+        let p = dir.join(format!("{name}.{ext}"));
+        std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+    };
+    mali_ref::Reference {
+        name: name.to_string(),
+        vs: read("vert"),
+        fs: read("frag"),
+        json: read("expect.json"),
+        uniform_values: true,
+    }
+}
+
+#[test]
+fn each_fixture_is_taken_and_mesa_s_words() {
+    let _one = serial();
+    let mut bad = Vec::new();
+    for (name, case) in FIXTURES {
+        let r = fixture(name);
+        if let Err(e) = program(&r.vs, &r.fs) {
+            bad.push(format!("{name} ({case}): refused: {e}"));
+            continue;
+        }
+        match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(pair) => {
+                let d = mali_ref::differences(&r, &pair);
+                if !d.is_empty() {
+                    bad.push(format!("{name} ({case}):\n  {}", d.join("\n  ")));
+                }
+            }
+            Err(e) => bad.push(format!("{name} ({case}): the pair is refused: {e}")),
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
