@@ -185,21 +185,23 @@ if command -v flock > /dev/null; then
   check "waiting: the compilers ran one at a time ($overlaps runs start inside another)" test "$overlaps" -eq 0
 fi
 
-# check.sh fails the row of a compiler above its class, and says what to do;
-# the control row (inside its class) passes.
+# check.sh names a compiler above its class, in the row's place and in the
+# summary, and says what to do; the row passes all the same (the compile is
+# right). The control row (inside its class) passes with no such line.
 demo() {
   env -u YAKOGL_CHECK_JOBS -u MAKEFLAGS -u CARGO_MAKEFLAGS YAKOGL_CHECK_MEM_BUDGET_MB=999999 \
     YAKOGL_CHECK_TIMES="$abs/times.tsv" YAKOGL_DEMO_ROW="\"\$RUSTC_WRAPPER\" '$abs/hold.sh' $1 $2 --crate-name build_script_probe build.rs" \
     tools/check.sh --jobs 2 --pool-demo "$dir" 2>&1 | sed 's/\x1b\[[0-9;]*m//g'
 }
 out=$(demo "$half" 2)
-expect "row: a compiler above its class fails its row" '^FAIL  demo    extra' "$out"
-expect "row: the row says to measure the class again" 'a compiler used more memory than its class books; measure the class again' "$out"
+expect "row: a compiler above its class does not fail its row" '^ok    demo    extra' "$out"
+expect "row: the summary says to measure the class again" '^check\.sh: over class: a compiler used more memory than its class books \(not a failure; measure the class again' "$out"
 expect "row: the compiler is named" "^  build_script_probe \(build-script, class build-script\) peaked at [0-9]+ MB, above the $BOOKS MB its class books" "$out"
 check "row: every compiler's line is in the run's compilers table, after its row's number" \
   awk -F'\t' '$7 == "build_script_probe" && $1 ~ /^[0-9]+$/ { found = 1 } END { exit !found }' "$abs/times.compilers.tsv"
 out=$(demo $((BOOKS * 3 / 10)) 1)
 expect "control: the row of a compiler inside its class passes" '^ok    demo    extra' "$out"
+check "control: the summary names no compiler above its class" bash -c '! grep -q "over class" <<<"$1"' - "$out"
 
 checks_end || fails=$((fails + 1))
 echo "check_rustc_slot_selftest: $fails failed"

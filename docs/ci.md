@@ -656,8 +656,11 @@ of measured peaks in the wrapper, with a quarter on top (the library's
 unit-test binary, the library, the archive, a test crate, a build script, a
 registry dependency, any other crate), in 128 MB units, each a flock(2)
 lock, so a killed compiler frees its units. The wrapper measures each
-compiler with its children (the linker); a compiler above its class fails
-its row, which says to measure the class again, so the table cannot rot.
+compiler with its children (the linker); a compiler above its class is
+named in its row's output and in the summary (in the CI a notice,
+`gate-over-class`), which say to measure the class again, so the table
+cannot rot. It fails no row: the compile is right, and the change under
+test is seldom the one that made the crate grow.
 Every compiler's line (wait, time, peak, class) is in
 `build/check-times/<pid>.compilers.tsv` (the CI artifact). Without the
 bound each cargo starts one compiler per core: on 2026-10-13 runner C (16

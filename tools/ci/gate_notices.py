@@ -5,7 +5,7 @@
 
 usage: tools/ci/gate_notices.py [<gate log>]     (default build/gate-ci.log)
 
-Prints three workflow commands (a fourth only when rows were running), so that the facts of a run can be
+Prints three workflow commands (one more when a compiler was above its class, one more when rows were running), so that the facts of a run can be
 read without a token, from the job's check-run annotations
 (GET /repos/<repo>/check-runs/<job id>/annotations):
 
@@ -16,6 +16,11 @@ read without a token, from the job's check-run annotations
                           or `none`; before 2026-12-24 the names were joined
                           by single spaces>
   ::notice title=gate-slow-rows::<row>=<seconds>, <row>=<seconds>, ...
+
+  ::notice title=gate-over-class::<one compiler per line: crate (kind, class)
+                          peaked at N MB, above the M MB its class books>
+                          (only when check.sh's summary named one: not a
+                          failure, tools/gate/step.sh over_class)
 
   ::notice title=gate-running-rows::<row>=<seconds running>, ...   (only when a
                           row had started and not ended: a run cancelled at the
@@ -54,6 +59,8 @@ _EVERYROW = re.compile(r"^\s+(every row: .*?)\s*$")
 _READS = re.compile(r"^check\.sh: reads record of (\S+?): (.*?)\s*$")
 _ROW = re.compile(r"^(ok|FAIL|gap)\s+(.*?)\s*\[(\d+)s\]\s*$")
 _FAILNOTIME = re.compile(r"^FAIL\s+(\S.*?)\s*$")
+# a compiler above its class, as check.sh's summary names it (step.sh, over_class)
+_OVER = re.compile(r"^  (\S+ \(.*?, class \S+\) peaked at \d+ MB, above the \d+ MB its class books)\s*$")
 
 
 def parse(text):
@@ -109,6 +116,16 @@ def notices(text):
     ]
 
 
+def over_class(text):
+    """The compilers above their class, each once (none: no notice)."""
+    out = []
+    for ln in text.splitlines():
+        m = _OVER.match(_ANSI.sub("", _TS.sub("", ln, count=1)).rstrip("\r"))
+        if m:
+            out.append(m.group(1))
+    return list(dict.fromkeys(out))
+
+
 def running(now=None, pattern=None):
     """(label, seconds) of each row started and not ended, longest first."""
     pattern = pattern or os.environ.get("GATE_NOTICES_ROWS") or "build/check/tests-*/rows"
@@ -139,6 +156,9 @@ def main(argv):
         text = ""
     for title, msg in notices(text):
         print(f"::notice title={title}::{escape(msg)}")
+    over = over_class(text)
+    if over:
+        print("::notice title=gate-over-class::" + escape("\n".join(over)))
     run = running()
     if run:
         print("::notice title=gate-running-rows::" + escape(", ".join(f"{k}={v}" for k, v in run)))

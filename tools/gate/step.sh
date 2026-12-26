@@ -288,12 +288,17 @@ row_fn_ran() {
   printf '%s\n' "$ROW_FNS_LAST" >> "$ROW_FNS_FILE"
 }
 
-# over_class <n>: row <n> fails when one of its compilers used more memory
+# over_class <n>: row <n> is named when one of its compilers used more memory
 # than its class books (tools/check_rustc_slot.py, CLASSES: the 10th field
 # of its line, in MB). Nothing broke, the part of MemAvailable the budget
 # keeps back held it, but the bound on the compilers at once rests on the
 # classes, so a class that no longer holds its compiler is measured again
-# before it can rot (issue #25313). The row's output names each compiler.
+# before it can rot (issue #25313). The row's output names each compiler,
+# and the summary names them all (summary.sh; the CI makes a notice of it,
+# gate-over-class). It does not fail the row: the compile is right, and
+# the change under test is seldom the one that made the crate grow. Until
+# 2026-12-26 it did, and a pull request that touched one workflow file was
+# red for a crate that peaked 5 MB above its 640.
 over_class() {
   local n=$1 over
   [ -e "$ROWS/$n.rustc" ] || return 0
@@ -303,7 +308,7 @@ over_class() {
   [ -n "$over" ] || return 0
   { echo "check.sh: a compiler used more memory than its class books; measure the class again (tools/check_rustc_slot.py, CLASSES):"
     printf '%s\n' "$over"; } >> "$ROWS/$n.out"
-  [ "$(cat "$ROWS/$n.verdict")" = gap ] || echo fail > "$ROWS/$n.verdict"
+  printf '%s\n' "$over" >> "$ROWS/over"
 }
 
 # row_times <n>: row <n>'s times, two lines: the one report_row prints under

@@ -46,6 +46,12 @@ expect notimes "$fx/notimes.log" '::notice title=gate-scope::none
 expect missing "$fx/does-not-exist.log" '::notice title=gate-scope::none
 ::notice title=gate-failed-rows::none
 ::notice title=gate-slow-rows::none'
+# A compiler above its class (check.sh's summary names it): one more notice,
+# and the row is not a failed one.
+expect over-class "$fx/over-class.log" '::notice title=gate-scope::1 path(s), scopes: tools
+::notice title=gate-failed-rows::none
+::notice title=gate-slow-rows::build   yakogl-mali-gles (mali-shader-nir, without host-test)=82
+::notice title=gate-over-class::yakogl_mali_genxml (crate, class other) peaked at 645 MB, above the 640 MB its class books'
 { printf 'check.sh: --changed 1: 1 path(s), scopes: a%%b\r\n'
   for i in 1 2 3 4 5 6 7 8 9 10 11 12; do printf 'ok    r%s [%ss]\n' "$i" "$i"; done; } > "$t/log"
 out=$(python3 -I tools/ci/gate_notices.py "$t/log")

@@ -99,8 +99,8 @@ declare -A POOL_W=()
 # self-tests do). A compiler books what its class needs: the classes are a
 # table of measured peaks per crate of the library and kind of compile in
 # the wrapper (the Mali code generator's unit-test binary about 2.2 GB, a
-# test crate about 0.5 GB), and a compile above its class fails its row
-# (over_class), so the table is measured again when it grows.
+# test crate about 0.5 GB), and a compile above its class is named in the
+# summary (over_class), so the table is measured again when it grows.
 # Until issue #25313's measurement every compiler but a test crate or a build
 # script booked a whole 3072 MB slot: the library's unit-test binary less than
 # it uses (3,329 MB in run 47677217403), the library and the small crates far
