@@ -83,11 +83,11 @@ if [ "${IMX8MP_CONSOLE:-}" = 1 ] && [ "${IMX8MP_BOARD:-}" = imx8mn ]; then
 	echo "imx8mp: IMX8MP_CONSOLE=1 is the Verdin's UART3; the i.MX 8M Nano EVK's console is UART2 (its devicetree)" >&2; exit 2
 fi
 if [ "${IMX8MP_BOARD:-}" = imx8mn ]; then
-	x2conf=$YAKOGL_DIR/driver/samples/zephyr/deqp/boards/armadillo_x2_mimx8ml8_a53.conf
+	nanoconf=$YAKOGL_DIR/driver/samples/zephyr/deqp/boards/imx8m_nano_evk_mimx8mn6_a53.conf
 	if [ ${#extra[@]} -gt 0 ]; then
-		extra=(-DEXTRA_CONF_FILE="${extra[0]#-DEXTRA_CONF_FILE=};$x2conf")
+		extra=(-DEXTRA_CONF_FILE="${extra[0]#-DEXTRA_CONF_FILE=};$nanoconf")
 	else
-		extra=(-DEXTRA_CONF_FILE="$x2conf")
+		extra=(-DEXTRA_CONF_FILE="$nanoconf")
 	fi
 fi
 if [ "${IMX8MP_CONSOLE:-}" = 1 ]; then
