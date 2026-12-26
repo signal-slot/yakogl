@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-26-am62p-gltest-0e4a3a2a-ta3d: console excerpt of the run, copied by hand from the leased console's replies (README.md says which lines were left out)
+sample: build tree=bacdbed4a table=6c5b8a70
+I: rti_arm: armed preload 0xef rate 32768 Hz: expiry 60000 ms, fed for 150 s
+*** Booting Zephyr OS build af17c0c8aa2a ***
+gl_test: PVR_BACKEND_OPT_FS_TEMPS_MIN=0
+gl_test: the list 267 (1 cases) on one context
+gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+I: render: parameter buffer: carveout 64 MiB -> 448 pages listed, 4096 max, grow 256, pool 0 pages
+gl_test:   ta3d: A's program linked     = 0x00000001  want 0x00000001  ok  [check 1]
+gl_test:   ta3d: A's framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 2]
+gl_test: ta3d: A 2816 visible quads and 2 culled draws (64768 tris): TA busy 3032 us, 3D busy 1309 us, 1 kicks a frame
+gl_test: ta3d: A 2816 visible quads and 6 culled draws (183040 tris): TA busy 8444 us, 3D busy 1306 us, 1 kicks a frame
+gl_test: ta3d: A 2816 visible quads and 8 culled draws (242176 tris): TA busy 11146 us, 3D busy 1309 us, 1 kicks a frame
+gl_test:   ta3d: error after A's setup  = 0x00000000  want 0x00000000  ok  [check 3]
+gl_test:   ta3d: B's programs linked    = 0x00000002  want 0x00000002  ok  [check 4]
+gl_test:   ta3d: B's framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 5]
+gl_test:   ta3d: B's framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 6]
+gl_test:   ta3d: B's framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 7]
+gl_test: ta3d: B tex: 3D busy 2233 us at 2 layers, 8687 us at 8: 1075 us a layer + 83 us
+gl_test: ta3d: B math: 3D busy 4616 us at 2 layers, 18437 us at 8: 2303 us a layer + 10 us
+gl_test:   ta3d: error after B's setup  = 0x00000000  want 0x00000000  ok  [check 8]
+gl_test: ta3d variant none begin: 0 B frames (tex) of 0, 0, 0 thousandths of a layer, lead 0 us, 208 jobs
+gl_test: ta3d variant none job 0 kick seq 45 lane ta ctx 1 queued 127 start 53777 end 64968
+gl_test: ta3d variant none job 0 kick seq 45 lane 3d ctx 1 queued 11485 start 65135 end 66487
+gl_test: ta3d variant none job 1 kick seq 46 lane ta ctx 1 queued 128 start 17573 end 28762
+gl_test: ta3d variant none job 1 kick seq 46 lane 3d ctx 1 queued 11483 start 28928 end 30281
+gl_test: ta3d variant none job 2 kick seq 47 lane ta ctx 1 queued 126 start 17569 end 28772
+gl_test: ta3d variant none job 2 kick seq 47 lane 3d ctx 1 queued 11495 start 28937 end 30290
+gl_test: ta3d variant none busy: 208 jobs, TA busy us median 11151 p10 11142 p90 11160 min 11129 max 11170, 3D busy us median 1308, wall us median 13932, reposts 0
+gl_test: ta3d variant none hwperf: 208 jobs, 0 not read: queued us median 127 p10 126 p90 128 min 124 max 130; run us median 11189 p10 11180 p90 11199 min 11167 max 11208
+gl_test: ta3d variant none hwperf: covered us median 0 p10 0 p90 0 min 0 max 0; 3D starts inside 0:208 1:0 2:0 3+:0; 3D ends inside 0:208 1:0 2:0 3+:0; B 3D us median 0 (first), 0 (last)
+gl_test: ta3d variant none run us histogram from 11000 step 250: 208
+gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 9]
+gl_test: ta3d variant cover job 2 kick seq 261 lane ta ctx 2 queued 128 start 37097 end 37696
+gl_test: ta3d variant cover job 2 kick seq 262 lane ta ctx 1 queued 128 start 39648 end 64888
+gl_test: ta3d variant cover job 2 kick seq 261 lane 3d ctx 2 queued 882 start 37851 end 77586
+gl_test: ta3d variant cover job 2 kick seq 262 lane 3d ctx 1 queued 38205 start 77725 end 79073
+gl_test: ta3d variant cover busy: 208 jobs, TA busy us median 25765 p10 25741 p90 25787 min 25707 max 25811, 3D busy us median 40992, wall us median 45684, reposts 210
+gl_test: ta3d variant cover hwperf: 208 jobs, 0 not read: queued us median 129 p10 127 p90 131 min 126 max 133; run us median 25239 p10 25217 p90 25260 min 25184 max 25282
+gl_test: ta3d variant cover hwperf: covered us median 25239 p10 25217 p90 25260 min 25184 max 25282; 3D starts inside 0:208 1:0 2:0 3+:0; 3D ends inside 0:208 1:0 2:0 3+:0; B 3D us median 39724 (first), 39724 (last)
+gl_test: ta3d variant cover run us histogram from 25000 step 250: 160 48
+gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 10]
+gl_test: ta3d variant endstart begin: 2 B frames (tex) of 14438, 31027, 0 thousandths of a layer, lead 0 us, 208 jobs
+gl_test: ta3d variant endstart job 0 kick seq 679 lane ta ctx 2 queued 128 start 46675 end 46988
+gl_test: ta3d variant endstart job 0 kick seq 680 lane ta ctx 2 queued 131 start 50240 end 50859
+gl_test: ta3d variant endstart job 0 kick seq 679 lane 3d ctx 2 queued 597 start 47144 end 66604
+gl_test: ta3d variant endstart job 0 kick seq 681 lane ta ctx 1 queued 129 start 51307 end 76406
+gl_test: ta3d variant endstart job 0 kick seq 680 lane 3d ctx 2 queued 16632 start 66742 end 102368
+gl_test: ta3d variant endstart job 0 kick seq 681 lane 3d ctx 1 queued 51323 start 102501 end 103850
+gl_test: ta3d variant endstart busy: 208 jobs, TA busy us median 25937 p10 25883 p90 25995 min 25841 max 26049, 3D busy us median 56303, wall us median 59059, reposts 210
+gl_test: ta3d variant endstart hwperf: 207 jobs, 1 not read: queued us median 130 p10 128 p90 132 min 126 max 133; run us median 25120 p10 25068 p90 25181 min 25027 max 25232
+gl_test: ta3d variant endstart hwperf: covered us median 24980 p10 24931 p90 25043 min 24887 max 25090; 3D starts inside 0:0 1:207 2:0 3+:0; 3D ends inside 0:0 1:207 2:0 3+:0; B 3D us median 19441 (first), 35636 (last)
+gl_test: ta3d variant endstart run us histogram from 25000 step 250: 207
+gl_test: ta3d variant end45 busy: 208 jobs, TA busy us median 13783 p10 13773 p90 13795 min 13754 max 13809, 3D busy us median 7138, wall us median 18091, reposts 0
+gl_test: ta3d variant end45 hwperf: 208 jobs, 0 not read: queued us median 133 p10 131 p90 134 min 129 max 136; run us median 13719 p10 13708 p90 13730 min 13691 max 13744
+gl_test: ta3d variant end45 hwperf: covered us median 4112 p10 4101 p90 4121 min 4091 max 4132; 3D starts inside 0:208 1:0 2:0 3+:0; 3D ends inside 0:0 1:208 2:0 3+:0; B 3D us median 5872 (first), 5872 (last)
+gl_test: ta3d variant end45 run us histogram from 13500 step 250: 208
+gl_test: ta3d variant end80 job 2 kick seq 1732 lane ta ctx 1 queued 134 start 62184 end 78810
+gl_test: ta3d variant end80 job 2 kick seq 1732 lane 3d ctx 1 queued 16925 start 78975 end 80325
+gl_test: ta3d variant end80 busy: 208 jobs, TA busy us median 16751 p10 16739 p90 16762 min 16725 max 16773, 3D busy us median 12356, wall us median 21429, reposts 0
+gl_test: ta3d variant end80 hwperf: 208 jobs, 0 not read: queued us median 135 p10 133 p90 136 min 131 max 137; run us median 16621 p10 16610 p90 16632 min 16594 max 16642
+gl_test: ta3d variant end80 hwperf: covered us median 9402 p10 9387 p90 9415 min 9379 max 9428; 3D starts inside 0:208 1:0 2:0 3+:0; 3D ends inside 0:0 1:208 2:0 3+:0; B 3D us median 11090 (first), 11090 (last)
+gl_test: ta3d variant end80 run us histogram from 16500 step 250: 208
+gl_test: ta3d variant short3 busy: 208 jobs, TA busy us median 14103 p10 14091 p90 14120 min 14078 max 14129, 3D busy us median 7249, wall us median 17664, reposts 0
+gl_test: ta3d variant short3 hwperf: 206 jobs, 2 not read: queued us median 190 p10 187 p90 193 min 184 max 198; run us median 13982 p10 13969 p90 13997 min 13957 max 14006
+gl_test: ta3d variant short3 hwperf: covered us median 4663 p10 4647 p90 4675 min 4625 max 4687; 3D starts inside 0:0 1:0 2:206 3+:0; 3D ends inside 0:0 1:0 2:0 3+:206; B 3D us median 1836 (first), 2134 (last)
+gl_test: ta3d variant short3 run us histogram from 13750 step 250: 198 8
+gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 14]
+gl_test: ta3d variant coverm begin: 1 B frames (math) of 24194, 0, 0 thousandths of a layer, lead 1500 us, 208 jobs
+gl_test: ta3d variant coverm job 0 kick seq 2987 lane ta ctx 2 queued 128 start 46998 end 47477
+gl_test: ta3d variant coverm job 0 kick seq 2988 lane ta ctx 1 queued 127 start 49549 end 84793
+gl_test: ta3d variant coverm job 0 kick seq 2987 lane 3d ctx 2 queued 761 start 47632 end 109784
+gl_test: ta3d variant coverm job 0 kick seq 2988 lane 3d ctx 1 queued 60488 start 109910 end 111259
+gl_test: ta3d variant coverm busy: 208 jobs, TA busy us median 35692 p10 35588 p90 36247 min 35487 max 36358, 3D busy us median 63422, wall us median 66849, reposts 210
+gl_test: ta3d variant coverm hwperf: 207 jobs, 1 not read: queued us median 127 p10 124 p90 129 min 122 max 131; run us median 35286 p10 35181 p90 35844 min 35081 max 35950
+gl_test: ta3d variant coverm hwperf: covered us median 35286 p10 35181 p90 35844 min 35081 max 35950; 3D starts inside 0:207 1:0 2:0 3+:0; 3D ends inside 0:207 1:0 2:0 3+:0; B 3D us median 62153 (first), 62153 (last)
+gl_test: ta3d variant coverm run us histogram from 35000 step 250: 72 73 2 60
+gl_test: ta3d variant end45m busy: 208 jobs, TA busy us median 14041 p10 14029 p90 14053 min 14018 max 14061, 3D busy us median 6753, wall us median 18114, reposts 0
+gl_test: ta3d variant end45m hwperf: 207 jobs, 1 not read: queued us median 134 p10 132 p90 136 min 129 max 137; run us median 14019 p10 14007 p90 14031 min 13996 max 14041
+gl_test: ta3d variant end45m hwperf: covered us median 3678 p10 3668 p90 3687 min 3657 max 3699; 3D starts inside 0:207 1:0 2:0 3+:0; 3D ends inside 0:0 1:207 2:0 3+:0; B 3D us median 5488 (first), 5488 (last)
+gl_test: ta3d variant end45m run us histogram from 13750 step 250: 1 206
+gl_test: ta3d variant covermq job 2 kick seq 3832 lane ta ctx 1 queued 127 start 39846 end 75080
+gl_test: ta3d variant covermq job 2 kick seq 3831 lane 3d ctx 2 queued 763 start 37934 end 100091
+gl_test: ta3d variant covermq job 2 kick seq 3832 lane 3d ctx 1 queued 60498 start 100217 end 101567
+gl_test: ta3d variant covermq busy: 208 jobs, TA busy us median 35690 p10 35599 p90 36271 min 35507 max 36328, 3D busy us median 63422, wall us median 66859, reposts 0
+gl_test: ta3d variant covermq hwperf: 207 jobs, 1 not read: queued us median 126 p10 125 p90 128 min 123 max 129; run us median 35287 p10 35193 p90 35863 min 35103 max 35914
+gl_test: ta3d variant covermq hwperf: covered us median 35287 p10 35193 p90 35863 min 35103 max 35914; 3D starts inside 0:207 1:0 2:0 3+:0; 3D ends inside 0:207 1:0 2:0 3+:0; B 3D us median 62153 (first), 62153 (last)
+gl_test: ta3d variant covermq run us histogram from 35000 step 250: 66 89 2 50
+gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 17]
+gl_test:   ta3d: jobs whose frames were not one kick each = 0x00000000  want 0x00000000  ok  [check 18]
+gl_test:   ta3d: error at the end (B)   = 0x00000000  want 0x00000000  ok  [check 19]
+gl_test: case 267 ta3d: PASS
+gl_test: all: 0 of 1 cases failed (1 passed; 0 timed out; first failure case -1 at index -1; second failure case -1; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 23
+gl_test: done
+I: render pool losses: dropped 0 KiB, 0 double frees, 0 bad chain headers, rolled back 0 KiB
+I: render freelists: 0 grow requests, 0 served, 0 unserved, 0 KiB taken on demand; GPU recoveries 0 (HWR counter 0)
