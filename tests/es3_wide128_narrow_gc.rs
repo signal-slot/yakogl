@@ -231,6 +231,8 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* owned tiled storage, before any texture has storage (issue #24) */
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -239,6 +241,7 @@ fn on_gc7000(case: impl FnOnce()) {
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
+        yakogl::vivante::owned::set_enabled(false);
         yakogl::vivante::backend::gc_shutdown();
     }
     let faults = with_platform(|p| {
@@ -374,11 +377,31 @@ fn open(format: u8) -> bool {
 /// as 32-bit words (a half of RGBA16F widened to its float's bits).
 fn stored(name: GLuint) -> (u8, Vec<u32>) {
     let c = yakogl::gl::context::current().expect("context");
-    let t = &c.objs().textures[name as usize];
+    let slot = yakogl::gl::names::slot_of(c, yakogl::gl::names::Kind::Texture, name).expect("a texture name");
+    let t = c.texture_object(slot).expect("a texture");
     assert!(!t.mem.cpu.is_null(), "texture {name} has storage with a CPU view");
     let bpp = t.bpp as usize;
-    // SAFETY: texel (0, 0) of level 0 lies inside the storage the core laid out.
-    let b = unsafe { core::slice::from_raw_parts((t.mem.cpu as *const u8).add(t.level_off[0] as usize), bpp) };
+    /* owned tiled storage: texel (0, 0) of level 0 through the owned layout
+     * (a 128-bit texel put together from its two planes); a texture that is
+     * not owned keeps the core's rows */
+    let mut b = vec![0u8; bpp];
+    // SAFETY: the texture's own CPU mapping, `size` bytes.
+    let storage = unsafe { core::slice::from_raw_parts(t.mem.cpu as *const u8, t.mem.size) };
+    match yakogl::vivante::owned::layout_of(
+        GLES_TEXTYPE_2D,
+        t.texfmt,
+        t.width,
+        t.height,
+        u32::from(t.layers),
+        t.chain_levels,
+    ) {
+        Some(lay) => {
+            assert_eq!(lay.bpp as usize, bpp, "texture {name}: the owned layout's texel");
+            yakogl::vivante::owned::read_rect(&lay, storage, 0, 0, 0, 0, 1, 1, &mut b, bpp);
+        }
+        None => b.copy_from_slice(&storage[t.level_off[0] as usize..][..bpp]),
+    }
+    let b = &b[..];
     let words = if t.texfmt == GLES_TEXFMT_RGBA16F {
         b.chunks(2).map(|h| half_to_f32(u16::from_ne_bytes([h[0], h[1]])).to_bits()).collect()
     } else {

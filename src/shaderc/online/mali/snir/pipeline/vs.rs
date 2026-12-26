@@ -14,11 +14,12 @@
 // Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_nir.c (the pass order)
 // Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_compile.c (the pass order)
 // Upstream: Mesa 26.2.1 src/panfrost/compiler/pan_compiler.c (the pass order)
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/pan_nir_lower_vertex_id.c
 // Upstream-Copyright: Copyright (C) 2012, 2018 Intel Corporation (gl_nir_link_varyings.c,
 //    gl_nir_linker.c)
 // Upstream-Copyright: Copyright (C) 2015, 2019 Red Hat (st_glsl_to_nir.cpp, pan_shader.c)
 // Upstream-Copyright: Copyright (C) 2019-2026 Collabora, Ltd. (pan_shader.c, bifrost_nir.c,
-//    bifrost_compile.c, pan_compiler.c)
+//    bifrost_compile.c, pan_compiler.c, pan_nir_lower_vertex_id.c)
 // Upstream-Copyright: Copyright (C) 2021, 2025 Valve Corporation (gl_nir_link_varyings.c)
 // Upstream-Copyright: Copyright (C) 2022 Alyssa Rosenzweig and Copyright (C) 2025 Arm Ltd.
 //    (bifrost_nir.c, bifrost_compile.c, pan_shader.c)
@@ -42,7 +43,9 @@ use super::super::lower_tex;
 use super::super::lower_var_copies;
 use super::super::lower_vars_to_ssa;
 use super::super::lower_wpos_ytransform;
+use super::super::metadata;
 use super::super::mode;
+use super::super::nir_builder;
 use super::super::opt_constant_folding;
 use super::super::opt_copy_prop;
 use super::super::opt_cse;
@@ -51,9 +54,9 @@ use super::super::opt_dead_cf;
 use super::super::opt_undef;
 use super::super::opt_varyings;
 use super::super::remove_dead_variables;
-use super::super::{Kind, NirIntrinsic, PassError, Shader, Stage};
+use super::super::{Builder, Cursor, Kind, NirIntrinsic, NirOp, PassError, Shader, Stage};
 use super::fs::fs_link_tail;
-use super::guards::{each, has_intrinsic, lower_returns, no_copy_deref, no_halt, not_in_the_table, reachable_only};
+use super::guards::{has_intrinsic, lower_returns, no_copy_deref, no_halt, not_in_the_table, reachable_only};
 use super::guards_alu::no_64bit_value;
 use super::guards_io::constant_io_offsets;
 use super::guards_vars::{no_constant_local_array, no_deref_left_but_uniform};
@@ -153,7 +156,11 @@ pub fn vertex_and_samplers(
 /// scalar outputs that `nir_opt_varyings_bulk` makes and optimizes
 /// (nir_opt_varyings.c:6191-6215).
 pub(super) fn vs_link_head(run: &mut Run, sh: &mut Shader, link: &VaryingLink) -> R<()> {
-    gl_nir_opts(run, sh, 3)?;
+    /* done ahead of the link when the caller ran it there
+     * (link.rs `link_opts_ahead`) */
+    if !core::mem::take(&mut sh.link_opts_run) {
+        gl_nir_opts(run, sh, 3)?;
+    }
     /* nir_link_varying_precision (:4180), no NIR_PASS */
     if io_link::link_varying_precision(sh, link).is_none() {
         return refuse("nir_link_varying_precision", "the fragment shader's input precisions are not known");
@@ -290,7 +297,7 @@ pub(super) fn vs_driver_create(run: &mut Run, sh: &mut Shader) -> R<[Option<Vary
     run.guard(sh, "nir_split_var_copies", no_copy_deref)?;
     if run.arch <= 7 {
         /* bifrost_nir.c:417-419 */
-        run.guard(sh, "pan_nir_lower_vertex_id", no_vertex_id)?;
+        run.pass(sh, "pan_nir_lower_vertex_id", lower_vertex_id)?;
     }
     run.guard(sh, "nir_lower_halt_to_return", no_halt)?;
     run.pass(sh, "nir_lower_returns", lower_returns)?;
@@ -334,14 +341,20 @@ fn vs_compile(
     run.pass(sh, "nir_lower_point_size", |sh| io_vs::lower_point_size(sh, 1.0, 0.0))?;
     /* bi_should_idvs (bifrost_nir.c:1170-1187): IDVS on v9 and up, and
      * below unless the shader writes gl_PointSize */
-    if run.arch < 9 {
-        run.guard(sh, "bi_should_idvs", no_point_size_store)?;
+    let idvs = run.arch >= 9 || !writes_point_size(sh);
+    match (idvs, variant) {
+        (true, Variant::None) => return refuse("bi_should_idvs", super::IDVS),
+        (false, Variant::Position | Variant::Varying) => return refuse("bi_should_idvs", super::NO_IDVS),
+        _ => {}
     }
-    run.guard(sh, "bifrost_nir_lower_vs_atomics", not_in_the_table)?;
+    /* only with IDVS (bifrost_nir.c:952-953) */
+    if idvs {
+        run.guard(sh, "bifrost_nir_lower_vs_atomics", not_in_the_table)?;
+    }
     run.pass(sh, "pan_nir_lower_noperspective_vs", lower_noperspective_vs)?;
     run.pass(sh, "pan_nir_lower_vs_outputs", |sh| {
         let any = has_intrinsic(sh, NirIntrinsic::StoreOutput);
-        io_vs::lower_vs_outputs(sh, opts.arch, layout, true)?;
+        io_vs::lower_vs_outputs(sh, opts.arch, layout, idvs)?;
         Ok(any)
     })?;
     postprocess_tail(run, sh, opts.arch)?;
@@ -362,7 +375,11 @@ fn vs_compile(
     run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
 
     /* bi_compile_variant_nir (bifrost_compile.c:4374-4400): the position
-     * variant is a clone (offset 0), the varying variant the shader itself */
+     * variant is a clone (offset 0), the varying variant the shader itself;
+     * BI_IDVS_NONE compiles the shader as it is */
+    if variant == Variant::None {
+        return Ok(());
+    }
     if variant == Variant::Position {
         sh.clone_uses_order();
     }
@@ -384,27 +401,43 @@ fn vs_compile(
     Ok(())
 }
 
-/// `pan_nir_lower_vertex_id` (pan_nir_lower_vertex_id.c) does nothing: no
-/// `load_vertex_id` (gl_VertexID is not GLSL ES 1.00's).
-fn no_vertex_id(sh: &Shader, pass: &'static str) -> R<()> {
-    if has_intrinsic(sh, NirIntrinsic::LoadVertexId) {
-        return refuse(pass, "a load_vertex_id (gl_VertexID)");
-    }
-    Ok(())
+/// `pan_nir_lower_vertex_id` (pan_nir_lower_vertex_id.c:31-49): each
+/// `load_vertex_id` becomes `load_raw_vertex_id_pan` plus
+/// `load_raw_vertex_offset_pan` (Bifrost's zero-based vertex index and the
+/// draw's offset, a sysval).
+fn lower_vertex_id(sh: &mut Shader) -> R<bool> {
+    nir_builder::intrinsics_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| {
+        let Kind::Intrinsic { op: NirIntrinsic::LoadVertexId, .. } = sh.instr(i).kind else { return Ok(false) };
+        let d = sh.instr(i).def;
+        let mut b = Builder::at(sh, Cursor::BeforeInstr(i));
+        /* nir_iadd(b, nir_load_raw_vertex_id_pan(b),
+         * nir_load_raw_vertex_offset_pan(b)): the arguments right to left
+         * (Mesa's build), so the offset first */
+        let offset = b.intrinsic(NirIntrinsic::LoadRawVertexOffsetPan, 0, 32, &[], &[])?;
+        let id = b.intrinsic(NirIntrinsic::LoadRawVertexIdPan, 0, 32, &[], &[])?;
+        let sum = b.alu(NirOp::Iadd, &[id.into(), offset.into()])?;
+        /* nir_def_replace */
+        sh.def_rewrite_uses(d, sum);
+        sh.instr_remove(i);
+        Ok(true)
+    })
 }
 
-/// No store to gl_PointSize: below arch 9 such a vertex shader has no IDVS
-/// (bifrost_nir.c:1181-1183), a variant of its own this port does not
-/// make.
-fn no_point_size_store(sh: &Shader, pass: &'static str) -> R<()> {
-    each(sh, &mut |i| match sh.instr(i).kind {
-        Kind::Intrinsic { op: NirIntrinsic::StoreOutput, .. }
-            if sh.io_semantics(i).is_some_and(|io| io.location == io_vs::slot::PSIZ) =>
-        {
-            refuse(pass, "a gl_PointSize store below arch 9 (no IDVS, BI_IDVS_NONE)")
+/// `nir->info.outputs_written & VARYING_BIT_PSIZ` (bifrost_nir.c:1181):
+/// a store to gl_PointSize.
+fn writes_point_size(sh: &Shader) -> bool {
+    let mut b = sh.start_block();
+    while !b.is_none() {
+        for i in sh.block_instrs(b) {
+            if let Kind::Intrinsic { op: NirIntrinsic::StoreOutput, .. } = sh.instr(i).kind {
+                if sh.io_semantics(i).is_some_and(|io| io.location == io_vs::slot::PSIZ) {
+                    return true;
+                }
+            }
         }
-        _ => Ok(()),
-    })
+        b = sh.block_cf_tree_next(b);
+    }
+    false
 }
 
 /// `panfrost_nir_lower_sysvals` (pan_nir_lower_sysvals.c:223-268): its
@@ -423,6 +456,9 @@ pub(super) fn vs_lower_sysvals(run: &mut Run, sh: &mut Shader) -> R<()> {
         }
     }
     let lowered = run.silent(sh, |sh| io_vs::lower_sysvals(sh, &mut sysvals))?;
+    if lowered {
+        sh.sysvals = Some(sysvals);
+    }
     run.passes(sh, &["panfrost_nir_lower_sysvals"], |_| Ok(changed || lowered))?;
     Ok(())
 }

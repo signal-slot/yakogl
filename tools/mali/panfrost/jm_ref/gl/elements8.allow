@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# u8-widened: Mesa draws GL_UNSIGNED_BYTE indices in place (index type 1,
+# one byte each); the GL core stages them widened to u16 for every GPU
+# (src/gl/draw.rs `draw_elements`), so the tiler job reads two-byte
+# indices from its staged copy. The indices and their bounds (the vertex
+# job's) are the same.
+u8-widened - ^c0/j1/primitive/index_type: IndexType\(1\)$
+u8-widened + ^c0/j1/primitive/index_type: IndexType\(2\)$

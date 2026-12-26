@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# rgb565-as-rgba8: as rgb565.allow, in both frames: the GL core stores a
+# GL_RGB565 renderbuffer as RGBA8888 (src/gl/framebuffer.rs
+# `renderbuffer_surf_format`), where Mesa makes a B5G6R5 surface. The
+# draws write R, G and B only; the target's formats, stride and the first
+# frame's packed clear colour differ, and so do the second frame's colour
+# frame shader's texture view of the target (its format, swizzle and
+# strides) and its blend descriptor's memory format.
+rgb565-as-rgba8 - ^c[02]/j1/fragment_draw/state/rsd/properties/allow_forward_pixel_to_kill: true$
+rgb565-as-rgba8 + ^c[02]/j1/fragment_draw/state/rsd/properties/allow_forward_pixel_to_kill: false$
+rgb565-as-rgba8 - ^c[02]/j1/fragment_draw/state/blend/0/load_destination: false$
+rgb565-as-rgba8 + ^c[02]/j1/fragment_draw/state/blend/0/load_destination: true$
+rgb565-as-rgba8 - ^c[02]/j1/fragment_draw/state/blend/0/equation/color_mask: 15$
+rgb565-as-rgba8 + ^c[02]/j1/fragment_draw/state/blend/0/equation/color_mask: 7$
+rgb565-as-rgba8 - ^c[02]/j1/fragment_draw/state/blend/0/internal/mode: BlendMode\(1\)$
+rgb565-as-rgba8 + ^c[02]/j1/fragment_draw/state/blend/0/internal/mode: BlendMode\(2\)$
+rgb565-as-rgba8 - ^c[02]/j1/fragment_draw/state/blend/0/internal/fixed_function/conversion/memory_format: 925712$
+rgb565-as-rgba8 + ^c[02]/j1/fragment_draw/state/blend/0/internal/fixed_function/conversion/memory_format: 970752$
+rgb565-as-rgba8 - ^c[13]/j1/payload/fbd/rt/0/(internal_format: ColorBufferInternalFormat\(5\)|writeback_format: ColorFormat\(21\)|swizzle: 2058|writeback_buffer/row_stride: 128|writeback_buffer/surface_stride: 8192|clear/color_[0-3]: 1040187392)$
+rgb565-as-rgba8 + ^c[13]/j1/payload/fbd/rt/0/(internal_format: ColorBufferInternalFormat\(1\)|writeback_format: ColorFormat\(19\)|swizzle: 1672|writeback_buffer/row_stride: 256|writeback_buffer/surface_stride: 16384|clear/color_[0-3]: 4294901760)$
+rgb565-as-rgba8 - ^c3/j1/payload/fbd/frame_shader_dcds/0/(state/blend/0/internal/fixed_function/conversion/memory_format: 929808|textures/0/(format: 262160|swizzle: 1546|surfaces/0/row_stride: 128|surfaces/0/surface_stride: 8192))$
+rgb565-as-rgba8 + ^c3/j1/payload/fbd/frame_shader_dcds/0/(state/blend/0/internal/fixed_function/conversion/memory_format: 970752|textures/0/(format: 765952|swizzle: 1672|surfaces/0/row_stride: 256|surfaces/0/surface_stride: 16384))$

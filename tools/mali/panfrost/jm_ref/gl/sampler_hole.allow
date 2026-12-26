@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# one-view: u_var0[0], which no look-up reads, and u_var0[1] both read unit
+# 0 (gl_ref.py sets only element 0; element 1 keeps unit 0), so both indices
+# of both stages hold the one texture. Mesa's descriptor is the sampler
+# view's, made once with its surfaces in the view's own memory
+# (`panfrost_create_sampler_view_bo`, Mesa 26.2.1 pan_cmdstream.c:1857-1869),
+# and every table copies it (:1975-1977), so the four descriptors name one
+# surface list; the jm path writes a texture's surfaces next to each table
+# entry (src/mali/jm/texture.rs `stage_tables`). The descriptors and the
+# surfaces they hold are equal.
+one-view - ^c0/j1/(fragment_draw/textures/1|vertex_draw/textures/[01])/surfaces: @c0/j1/fragment_draw/textures/0/surfaces$
+one-view + ^c0/j1/(fragment_draw/textures/1|vertex_draw/textures/[01])/surfaces: @c0/j1/(fragment|vertex)_draw/textures/[01]/surfaces$

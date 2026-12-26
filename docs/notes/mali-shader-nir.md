@@ -1364,6 +1364,99 @@ The source tree has no module for the structure compare: it is in
   uniforms. Tests: `tests/mali_snir_sampler_after_struct.rs`,
   `tests/mali_snir_sampler_instruct.rs`.
 
+#### 6.5.10 A grafted local's dead `lowerp` read: `src/shaderc/online/nir/from_ir/`
+
+- **Mesa.** `do_dead_code_unlinked` removes an assignment nothing reads but
+  leaves the `lowerp = f2f32(var)` statement a 32-bit reader of a 16-bit
+  local made; `do_tree_grafting`, the next pass
+  (`glsl_parser_extras.cpp:2601-2602`), then moves the local's store into
+  that statement, with the store's and the read's conversions.
+- **What the translation does.** `Chain::DeadLowerpGraft(s)`
+  (`src/shaderc/online/nir/from_ir/mod.rs`, `s` the value id of the local's
+  store) marks such a read. `grafts` in
+  `src/shaderc/online/nir/from_ir/glsl_ir.rs` sets it where a graft's only
+  read is already a `Chain::DeadLowerp` (the store becomes
+  `Chain::GraftStore`). `Tx::dead_lowerp_graft` in
+  `src/shaderc/online/nir/from_ir/precision.rs`, called from
+  `src/shaderc/online/nir/from_ir/alu.rs`, makes the graft's read
+  (`graft_read`: the store's conversion on the right-hand side, then the
+  read's) and hoists the `lowerp` statement alone, as `Tx::dead_lowerp`
+  does for an ungrafted one.
+- **Refuses.** A result that is not a 16-bit local's 32-bit conversion
+  (a 32-bit result that is the right-hand side itself), by name: "a dead
+  assignment's 32-bit read of a grafted local that is no 16-bit one".
+
+#### 6.5.11 Cubes read as layers: `src/shaderc/online/nir/mod.rs`, `snir/pan_lower_tex.rs`
+
+- **Not Mesa's.** A build that reports ES 2.0 reads a vertex shader's cube
+  look-up as the 2D array of the cube's six faces
+  (`docs/notes/mali-cube-noseam.md`).
+- **What the path does.** Whether a shader reads its cubes so is a
+  function of the shader: `cube_as_layers` in
+  `src/shaderc/online/mali/snir/pan_lower_tex.rs` is true for a vertex
+  shader when `vertex_cubes_as_layers()` (`src/shaderc/online/mali/mod.rs`)
+  holds. The product alone sets that state; nothing in the pass loop
+  derives it from the program. `va_lower_tex` then stages S, T and the
+  layer `u2f32(face >> 29)` with the array bit, and the look-up stays a
+  cube (not an array), which `snir/select.rs` reads as a 2D array of the
+  face layers and records in `cube_layers`
+  (`src/shaderc/online/mali/snir/product.rs` publishes it as
+  `MaliShader::cube_layers`, a subset of `cube_samplers`).
+  `Tex::array_is_lowered_cube` (`src/shaderc/online/nir/mod.rs`) is the
+  NIR field Mesa keeps for a cube lowered to an array. Only the field
+  exists here: it is false for every look-up the translation and the parser
+  make, and `nir_opt_cse` (`src/shaderc/online/nir/opt_cse.rs`) compares it.
+- **Refuses.** A real `sampler2DArray` look-up (a 2D or 3D array look-up
+  with no reference) is still refused by name in `snir/select.rs`:
+  "a 2D array or 3D look-up (no reference checks it yet)".
+
+#### 6.5.12 The published uniform block: `src/shaderc/online/mali/snir/product.rs`, `fau.rs`, `mod.rs`
+
+- **Mesa.** A program that loads a uniform from memory (an `LD_PKA`: an
+  element read at a run-time index, or a push that overflowed the FAU)
+  has `ubo_mask` bit 0 set, and the state tracker uploads the uniform
+  parameter storage whole as UBO 0.
+- **What the product does.** The layout is
+  `select::ubo_layout` (`src/shaderc/online/mali/snir/select.rs`, 6.5's
+  uniform layout), taken per stage in `compile_program`. After
+  `finish_passes_nir` the run keeps that layout only when `memory_loads`
+  finds an `LD_PKA` in the program (`product.rs`); `loaded_block` merges
+  the runs of a stage into the layout of `StageCode::ubo`, and
+  `MaliShader::ubo` (`src/shaderc/online/mali/mod.rs`) is filled from it,
+  so the frame uploads the block. A stage left with a push-fallback load
+  (a load past the FAU's words that `push_ubo` leaves in memory) publishes
+  `StageCode::ubo` the same way. `loaded_block` refuses, by name, two
+  vertex variants that load in different layouts and a layout with a word
+  no uniform of the stage covers.
+- **`fau::push_ubo`** (`src/shaderc/online/mali/fau.rs`) takes an
+  `fp16_loads` argument: true on the shader NIR path
+  (`early_passes_nir`), where a load of the fp16 block's words may stay in
+  memory; false on the old path (`finish_passes`), which refuses it.
+- **`finish_passes_nir`** (`src/shaderc/online/mali/mod.rs`) returns
+  `Compiled { ubo_loaded, .. }`, the answer of `fau::push_ubo` taken by
+  `early_passes_nir`.
+
+#### 6.5.13 The refusal text: `src/shaderc/online/mali_codegen.rs`, `mali/entry.rs`, `online/backend.rs`
+
+- **What it does.** With `mali-shader-nir` on, a program the shader NIR
+  path refuses is reported at `glLinkProgram` with the shader NIR path's
+  own stop first, "... is not lowered yet (<pass>: <shape>)", and the old
+  walks' refusal (the text the stage waited with at `glCompileShader`)
+  after it, as "; the old path's refusal: <text>".
+  `MaliError::ShaderNir { pass, shape, old }` carries it
+  (`src/shaderc/online/mali_codegen.rs`; `MaliError::after` adds the old
+  text); `compile_program_stage` in
+  `src/shaderc/online/mali/entry.rs` returns the reason instead of
+  dropping it; `snir_program_stage` and `awaiting_refusal` in
+  `src/shaderc/online/backend.rs` pass it to the report. The code either
+  path emits and the text without the feature are unchanged. Test:
+  `tests/mali_snir_refusal_text.rs`.
+- **In the slices.** `refusals.tsv` of a `--shader-nir` slice
+  (`tools/cts/mali-deqp-run.sh`) records the first refusal line the library
+  printed, so it carries that text: the shader NIR stop first, the old
+  path's text as the suffix. A tally by refusal text reads the head of the
+  line for the shader NIR stop.
+
 ## 7. Shadow mode
 
 ### 7.1 Where both paths run
@@ -1599,10 +1692,9 @@ size was not changed to fit them:
   "the state changed" exactly as before, because two equal sets have one
   number.
 
-Still open: the translation's own peak (its module rewrites live together
-until the shader is made), and the holes the vertex shader's passes leave
-in a fragment run (its tables are below the fragment shader's, so it is
-never the arena's top).
+Still open: the translation's walk and its control-flow trees, which
+live together until the shader is made (the module's rewrites no longer
+do, see "What a run holds" below).
 
 #### The back end after the selection
 
@@ -1641,6 +1733,71 @@ and links (`tests/mali_gm2_terrain_arena.rs`). The next margin is
 arena-study's R2 (the register allocator's square interference table) or
 R3 (packing both shaders while the pipeline runs on the pair). No arena
 size or other limit was changed.
+
+#### What a run holds
+
+dEQP-GLES2 `uniform_api.random.3`, `.21`, `.23`, `.24`, `.25` and `.79`
+ran out of the product's arena on the OK3572-C (plan #494 item
+snir-scratch, issue #27010). Their shaders call small compare functions
+hundreds of times, and each call is inlined. The arena's size was not
+changed. Measured per step with the arena's own counters, a run held five
+things it did not need. The peaks before and after are in the commit
+message.
+
+- **Dead table entries.** `nir_instr_remove` unlinks an instruction and
+  leaves its entry, its def's and its sources' in the tables. A pass that
+  replaces an instruction adds entries. The tables only grew: after the
+  first optimisation loop a few entries in a hundred were alive, every
+  pass sized its work from the tables' lengths, and two such shaders were
+  alive at once. `Shader::sweep` (nir/shader/compact.rs) drops the
+  entries nothing reaches and numbers the rest again in their order. It
+  keeps an instruction in a block's list, its def and its sources, and a
+  source in a def's use list. It changes nothing when fewer than half the
+  instructions are dead, or when a kept entry names a dropped one. The
+  entries keep their order, and `nir_def::index` is not touched, so a
+  pass reads what it read before. It runs at the `ssa` point
+  (`product.rs` `at_ssa`) and at the end of every pass (`pipeline/mod.rs`
+  `kept`), before the tables are packed. It does not run while a pass
+  above holds ids: `nir_opt_varyings` around its clean-up loop
+  (`Run::ids_held`, set in link.rs `link_stages`). An id held outside the
+  shader across a pass of the pipeline would be stale; none is.
+- **The module's rewrites.** Before its walk the translation rewrites the
+  module several times (`from_ir::shader_of_bound`: the calls' variables,
+  the constant folds, the reassociations, the GLSL passes). Each rewrite
+  left a copy of the instruction tables and its own work beside the last.
+  Only the last module and the calls' tables are read on, so after each
+  step `keep_module` moves those down and gives the rest back
+  (`lower::relocate_with`, the front end's own compaction of a module,
+  which now also carries tables of plain values for its caller).
+- **The control-flow lists.** The lists of `from_ir/cf.rs` are built by
+  doubling and copied by each pass on them. They now give their unused
+  capacity back (`AVec::into_fit`), and an item holds its select behind a
+  reference, which makes an item about half as large.
+- **The phi builder's table.** `nir_lower_vars_to_ssa` kept a slot for
+  every value in every block, and two block lists per value. Most
+  variables of these shaders are a call's parameters, stored and read in
+  one block. The builder now keeps a hash table of the blocks a value was
+  asked for, as Mesa's does (nir_phi_builder.c:62-64), and one block list
+  for all values (nir/regs.rs `PhiBuilder`).
+- **The other stage, unoptimised.** A run translated both stages and then
+  ran the pipeline on the pair, so the second translation, the run's
+  deepest step, worked above the first stage's whole translated shader.
+  The link's first `gl_nir_opts` reads one shader alone. The run now
+  makes it on the first stage right after its translation
+  (`product.rs` `ahead_of_link`, `pipeline::link_opts_ahead`), while that
+  shader is the arena's top and each pass packs it; the link's head then
+  starts after the loop (`Shader::link_opts_run`). A refusal of that loop
+  is reported where the link met it: after the run's own stage's steps,
+  and for a vertex run only when the vertex shader cannot link alone.
+  The lists of varying precisions are allocated before the shaders, so a
+  shader stays the arena's top, and the mediump uniforms' names are kept
+  without the parse they were read from (`Fp16`).
+
+`tests/mali_snir_routegap.rs` compiles the six programs in the product's
+scratch. Three of them stop later at a step of their own (samplers in
+arrays of arrays of structures); for those the test asks only that the
+scratch is not the stop. The largest step left in a run is the
+translation's walk with its control-flow trees.
 
 ## 8. The cut into steps
 

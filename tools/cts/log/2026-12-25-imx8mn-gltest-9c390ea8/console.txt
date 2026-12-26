@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# first-light on the i.MX 8M Nano EVK at 9c390ea8 (uboot-loady, case 266): UART2 console from U-Boot SPL after the reboot to U-Boot SPL after the image's reset; host timestamps (UTC), escape sequences and the YMODEM reply bytes removed
+20:59:44 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+20:59:44 DDRINFO: start DRAM init
+20:59:44 DDRINFO: DRAM rate 3200MTS
+20:59:44 DDRINFO:ddrphy calibration done
+20:59:44 DDRINFO: ddrmix config done
+20:59:44 SEC0:  RNG instantiated
+20:59:44 Normal Boot
+20:59:44 Trying to boot from BOOTROM
+20:59:44 Boot Stage: Primary boot
+20:59:44 image offset 0x0, pagesize 0x200, ivt offset 0x0
+20:59:44 NOTICE:  Do not release JR0 to NS as it can be used by HAB
+20:59:44 NOTICE:  BL31: v2.14.1(release):lf-6.18.20-2.0.0-rc1-5-g0779f89a5
+20:59:44 NOTICE:  BL31: Built : 12:42:19, Jun  8 2026
+20:59:44
+20:59:44
+20:59:44 U-Boot 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+20:59:44
+20:59:44 CPU:   NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz
+20:59:44 CPU:   Consumer temperature grade (0C to 95C) at 47C
+20:59:44 Model: NXP i.MX8MNano EVK board
+20:59:44 DRAM:  2 GiB
+20:59:44 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x52]
+20:59:44 Power supply on USB2
+20:59:44 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x50]
+20:59:44 Core:  224 devices, 36 uclasses, devicetree: separate
+20:59:44 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+20:59:44 Loading Environment from MMC... Reading from MMC(2)... *** Warning - bad CRC, using default environment
+20:59:44
+20:59:44 [*]-Video Link 0 (1920 x 1080)
+20:59:45 	[0] lcdif@32e00000, video
+20:59:45 	[1] dsi@32e10000, video_bridge
+20:59:45 	[2] adv7535@3d, panel
+20:59:45 In:    serial
+20:59:45 Out:   serial
+20:59:45 Err:   serial
+20:59:45 SEC0:  RNG instantiated
+20:59:45 switch to partitions #0, OK
+20:59:45 mmc2(part 0) is current device
+20:59:45 flash target is MMC:2
+20:59:45 Net:   eth0: ethernet@30be0000
+20:59:45 Fastboot: Normal
+20:59:45
+20:59:45 Normal Boot
+20:59:45 Hit any key to stop autoboot: 2Hit any key to stop autoboot: 0
+20:59:45 u-boot=> <INTERRUPT>
+20:59:46 u-boot=> loady 0x60000000
+20:59:46 ## Ready for binary (ymodem) download to 0x60000000 at 115200 bps...
+21:08:45 (YMODEM: the 'C' and ACK reply bytes of 3202 blocks left out)
+21:08:45 ## Total Size      = 0x00320730 = 3278640 Bytes
+21:08:45 ## Start Addr      = 0x60000000
+21:08:46 u-boot=> crc32 0x60000000 0x320730
+21:08:46 crc32 for 60000000 ... 6032072f ==> e07616bb
+21:08:46 u-boot=> dcache off
+21:08:46 u-boot=> icache off
+21:08:46 u-boot=> go 0x60000000
+21:08:46 ## Starting application at 0x60000000 ...
+21:08:46 *** Booting Zephyr OS build af17c0c8aa2a ***
+21:08:46 yk-record: 594b0502 000000a1 00000004 00000002
+21:08:46 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+21:08:46 Secondary CPU core 1 (MPID:0x1) is up
+21:08:46 Secondary CPU core 2 (MPID:0x2) is up
+21:08:46 Secondary CPU core 3 (MPID:0x3) is up
+21:08:46 I: gc_gl_test: case 266 on the GC7000UL
+21:08:46 E: gc_gl_test: FAIL the GPU device did not initialise
+21:08:46 yk-record: 594b0103 010aff05 00000000 00000000
+21:08:47 I: resetting the SoC
+21:08:47 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)

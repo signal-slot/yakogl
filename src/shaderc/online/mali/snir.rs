@@ -14,7 +14,13 @@
 
 pub use crate::shaderc::online::nir::*;
 
-#[cfg(feature = "host-test")]
+#[cfg(all(test, feature = "host-test"))]
+mod bifrost_tri_tests;
+#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
+pub mod blend_bifrost;
+#[cfg(all(test, feature = "host-test"))]
+mod blend_bifrost_tests;
+#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
 pub mod compile_bifrost;
 #[cfg(all(test, feature = "host-test"))]
 mod compile_bifrost_tests;
@@ -27,8 +33,16 @@ pub mod pan_lower_tex;
 pub mod pipeline;
 #[cfg(test)]
 mod pipeline_tests;
+#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
+pub mod preload_bifrost;
+#[cfg(all(test, feature = "host-test"))]
+mod preload_bifrost_tests;
 #[cfg(any(feature = "host-test", mali_snir))]
 pub mod product;
+#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
+pub mod product_bifrost;
+#[cfg(all(test, feature = "host-test"))]
+mod product_bifrost_tests;
 pub mod rows;
 pub mod rules_bifrost;
 pub mod rules_bool_bitwise;
@@ -39,7 +53,7 @@ mod search_tests;
 pub mod select;
 #[cfg(test)]
 mod select_alu_tests;
-#[cfg(feature = "host-test")]
+#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
 pub mod select_bifrost;
 #[cfg(test)]
 mod select_tests;

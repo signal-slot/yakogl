@@ -677,6 +677,43 @@ impl<'a, T: Copy> AVec<'a, T> {
         Ok(())
     }
 
+    /// Drop the elements from `len` on (nothing happens when the vector is
+    /// no longer). The buffer keeps its capacity: [`AVec::block`] and
+    /// [`AVec::fit_far`] give the slack back.
+    pub fn truncate(&mut self, len: usize) {
+        self.len = self.len.min(len);
+    }
+
+    /// Shrink the far-end region to the vector's length and a quarter more
+    /// (as [`AVec::block`] packs a table), when the vector holds the region
+    /// and holds more than that: the elements move up to the buffer's end,
+    /// and the bytes below them go back to the bump pointer's side. For a
+    /// table whose entries were dropped ([`AVec::truncate`]); the region
+    /// otherwise only grows.
+    pub fn fit_far(&mut self, a: &Arena<'a>) {
+        if !self.is_far(a) {
+            return;
+        }
+        let cap = (self.len + self.len / 4).max(8);
+        if cap >= self.cap {
+            return;
+        }
+        let Some(start) = a.far_place(a.len, cap * size_of::<T>(), align_of::<T>()) else { return };
+        if start <= a.far_start() {
+            return;
+        }
+        let p = a.base.wrapping_add(start) as *mut T;
+        // SAFETY: `[start, start + cap * size)` lies inside the region the
+        // vector holds (`start` is above the region's start, and it ends at
+        // or below the buffer's end); the elements move up within it
+        // (`copy` allows the overlap).
+        unsafe { core::ptr::copy(self.ptr, p, self.len) };
+        a.peak.set(a.peak());
+        a.far.set(a.len - start);
+        self.ptr = p;
+        self.cap = cap;
+    }
+
     /// Room for `extra` more elements without another copy.
     pub fn reserve(&mut self, a: &Arena<'a>, extra: usize) -> Result<(), ArenaError> {
         let want = self.len.checked_add(extra).ok_or(ArenaError::OutOfScratch)?;
@@ -790,6 +827,22 @@ impl<'a, T: Copy> AVec<'a, T> {
         // to the elements survives this call.
         unsafe { slice::from_raw_parts(self.ptr, self.len) }
     }
+
+    /// [`AVec::into_slice`], giving the capacity the vector did not fill
+    /// back to `a` (the bump pointer when the buffer is the latest
+    /// allocation, else a remembered free block): for a list that is one
+    /// of many built by doubling and kept, whose slack would otherwise
+    /// stay allocated as long as the lists do.
+    pub fn into_fit(self, a: &Arena<'a>) -> &'a [T] {
+        let slack = (self.cap - self.len) * size_of::<T>();
+        if slack > 0 && !self.is_far(a) {
+            // SAFETY: `[ptr + len, ptr + cap)` is the vector's own
+            // allocation past its elements, which nothing refers to once
+            // the vector is consumed.
+            a.recycle(unsafe { self.ptr.add(self.len) } as *mut u8, slack);
+        }
+        self.into_slice()
+    }
 }
 
 impl<T: Copy> Default for AVec<'_, T> {
@@ -829,6 +882,62 @@ mod tests {
         assert_eq!(y, [1, 2]);
         let xr = x.as_ptr() as usize..x.as_ptr() as usize + 12;
         assert!(!xr.contains(&(y.as_ptr() as usize)), "the two allocations do not overlap");
+    }
+
+    /// A far-end vector whose elements were dropped gives the region's
+    /// slack back and keeps the elements left; it still grows where it is.
+    #[test]
+    fn fit_far_gives_a_truncated_far_end_vector_s_room_back() {
+        let mut buf = std::vec![0u8; 4096];
+        let a = Arena::new(&mut buf[..]);
+        let mut v: AVec<u32> = AVec::new();
+        assert!(v.to_far_end(&a).expect("the far end is free"));
+        for i in 0..200 {
+            v.push(&a, i).expect("room");
+        }
+        let full = a.left();
+        v.truncate(10);
+        v.fit_far(&a);
+        assert!(v.is_far(&a), "still the far end's");
+        assert!(a.left() >= full + 180 * 4, "the dropped elements' room is back: {} then {}", full, a.left());
+        assert_eq!(v.as_slice(), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        assert!(a.peak() >= 200 * 4, "the peak keeps what the region held");
+        for i in 10..40 {
+            v.push(&a, i).expect("room");
+        }
+        assert_eq!(v.len(), 40);
+        assert!(v.as_slice().iter().copied().eq(0..40));
+        /* a longer truncate, and a vector not at the far end, change nothing */
+        v.truncate(100);
+        assert_eq!(v.len(), 40);
+        let mut w: AVec<u8> = AVec::new();
+        w.push(&a, 1).expect("room");
+        let used = a.used();
+        w.fit_far(&a);
+        assert_eq!((a.used(), w.as_slice()), (used, &[1u8][..]));
+    }
+
+    /// `into_fit` gives the unused capacity back: to the bump pointer for
+    /// the latest allocation, else as a block the next allocation takes.
+    #[test]
+    fn into_fit_gives_the_unused_capacity_back() {
+        let mut buf = std::vec![0u8; 4096];
+        let a = Arena::new(&mut buf[..]);
+        let mut v: AVec<u32> = AVec::with_capacity(&a, 64).expect("room");
+        v.extend_from_slice(&a, &[1, 2, 3]).expect("room");
+        let top = a.used();
+        let s = v.into_fit(&a);
+        assert_eq!(s, [1, 2, 3]);
+        assert_eq!(a.used(), top - 61 * 4, "the latest allocation ends at its elements");
+        let mut v: AVec<u32> = AVec::with_capacity(&a, 64).expect("room");
+        v.extend_from_slice(&a, &[4, 5]).expect("room");
+        let _above = a.alloc_filled::<u8>(8, 0).expect("room");
+        let top = a.used();
+        let s = v.into_fit(&a);
+        let reused = a.alloc_filled::<u32>(62, 7).expect("the slack holds it");
+        assert_eq!(a.used(), top, "taken from the vector's slack, not from the top");
+        assert_eq!(reused.as_ptr() as usize, s.as_ptr() as usize + 8);
+        assert_eq!(s, [4, 5]);
     }
 
     /// `keep_only` leaves the kept slice, moved down to the mark, and gives

@@ -90,7 +90,7 @@ pub mod vivante {
     }
     /// `yakogl::vivante::texture`.
     pub mod texture {
-        pub use yakogl_core::gpu::vivante::{companion_slot, is_wide128, wide128_sampled};
+        pub use yakogl_core::gpu::vivante::{companion_slot, float_depth_compare, is_wide128, wide128_sampled};
     }
 }
 

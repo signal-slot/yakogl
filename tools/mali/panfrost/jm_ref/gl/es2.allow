@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# Differences of the GL path's frames (tests/gl_ref.rs) from Mesa's in
+# a `report-es2` build; `<id> <-|+> <regex>` as common.allow. The scenes
+# such a build does not draw are gl_ref.rs' NOT_DRIVEN_ES2.
+#
+# A `report-es2` build is an ES 2.0 context; gl_ref.py asks Mesa for
+# EGL_CONTEXT_CLIENT_VERSION 2 and gets the highest ES version the driver
+# has, an ES 3 one (the excerpts' cube samplers are seamless, which Mesa
+# sets in an ES 3 context only). Its rules are read in that build only
+# (the tests' `yakogl::REPORT_ES2`).
+
+# no-seam: a cube map's sampler. Mesa turns seamless filtering on in an
+# ES 3 context only (main/version.c:690, `CubeMapSeamless =
+# _mesa_is_gles3(ctx)`), and st/mesa clamps every wrap mode of a seamless
+# cube to the edge (st_atom_sampler.c:84-94); Mesa's ES 3 context has it
+# on. The ES 2.0 build has it off and keeps GL's wrap modes
+# (src/mali/draw.rs SEAMLESS_CUBE_MAP; dEQP-GLES2's reference is
+# non-seamless in a context that is not ES 3 capable,
+# es2fVertexTextureTests.cpp:1154; docs/notes/mali-cube-textures.md (i)).
+no-seam - /samplers/\d+/seamless_cube_map: true$
+no-seam + /samplers/\d+/seamless_cube_map: false$
+no-seam - /samplers/\d+/wrap_mode_[str]: WrapMode\(9\)$
+no-seam + /samplers/\d+/wrap_mode_[str]: WrapMode\(\d+\)$

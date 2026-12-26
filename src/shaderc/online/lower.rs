@@ -676,6 +676,37 @@ std::thread_local! {
 /// in `l` and in its rows are then rewritten through the same table. The
 /// table itself is allocated above everything and released with the rest.
 pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -> R<'a, Lowered<'a>> {
+    relocate_with(a, l, text, mark, &mut [])
+}
+
+/// A block of the caller's that [`relocate_with`] keeps beside the module:
+/// its address, its bytes and its alignment. `ptr` is where it is
+/// afterwards.
+#[derive(Clone, Copy)]
+pub struct Carried {
+    pub ptr: usize,
+    pub len: usize,
+    pub align: usize,
+}
+
+impl Carried {
+    pub fn of<T>(s: &[T]) -> Carried {
+        Carried { ptr: s.as_ptr() as usize, len: core::mem::size_of_val(s), align: core::mem::align_of::<T>() }
+    }
+}
+
+/// [`relocate`], keeping the blocks `extra` too: tables of plain values
+/// (no pointer in them) that the caller made above `mark` beside the
+/// module and reads on, moved with the module's own blocks. Each
+/// [`Carried::ptr`] is the block's address afterwards (unchanged when the
+/// block lies below `mark`, or when the compaction is skipped).
+pub fn relocate_with<'a>(
+    a: &Arena<'a>,
+    l: Lowered<'a>,
+    text: &'a str,
+    mark: usize,
+    extra: &mut [Carried],
+) -> R<'a, Lowered<'a>> {
     #[cfg(test)]
     if RELOCATE_OFF.with(|o| o.get()) {
         return Ok(l);
@@ -701,6 +732,9 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
             let (p, n, al) = slice($s);
             add(&mut blocks, p, n, al)?;
         }};
+    }
+    for e in extra.iter() {
+        add(&mut blocks, e.ptr, e.len, e.align)?;
     }
     blk!(m.instrs);
     blk!(m.comps);
@@ -815,6 +849,9 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
         unsafe {
             core::str::from_utf8_unchecked(core::slice::from_raw_parts(map(s.as_ptr() as usize) as *const u8, s.len()))
         }
+    }
+    for e in extra.iter_mut() {
+        e.ptr = map(e.ptr);
     }
     let locals: &'a mut [ir::VarDecl<'a>] = moved_slice(m.locals, &map);
     for v in locals.iter_mut() {

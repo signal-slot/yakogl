@@ -1,0 +1,34 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+16x4 %0 = @load_blend_input_pan (io location=FRAG_RESULT_DATA0 slots=1, dest_type=float16)
+32 %1 = @load_cumulative_coverage_pan
+32 %2 = load_const (0x0000001f = 31)
+32 %3 = iand %1, %2 (0x1f)
+32 %4 = load_const (0x000ed000 = 0.000000 = 970752)
+32 %5 = load_const (0xff000000 = -1.701412e+38 = -16777216 = 4278190080)
+16x4 %6 = @load_tile_pan (%5 (0xff000000), %3, %4 (0xed000)) (access=none, dest_type=float16, io location=FRAG_RESULT_DATA0 slots=1)
+16x2 %7 = fsat %0.xy
+16x2 %8 = fsat %0.zw
+16 %9 = fneg %6.w
+16 %10 = load_const (0x3c00 = 1.000000)
+16 %11 = fadd %10 (1.000000), %9
+16 %12 = fmin %8.y, %11
+16x2 %13 = fmul %7, %12.xx
+16x2 %14 = fneg %7
+16x2 %15 = fadd %14, %10 (1.000000).xx
+16x2 %16 = fneg %13
+16x2 %17 = ffma %6.xy, %15, %16
+16 %18 = fmul %8.x, %12
+16 %19 = fneg %8.x
+16 %20 = fadd %19, %10 (1.000000)
+16 %21 = fneg %18
+16 %22 = ffma %6.z, %20, %21
+16 %23 = fadd %8.y, %9
+16x4 %24 = vec4 %17.x, %17.y, %22, %23
+64 %25 = load_const (0x000ed00000000019 = 0.000000 = 4169348092526617)
+@blend_pan (%1, %25 (0xed00000000019), %24) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+@blend_return_pan
+// succs: b1
+block b1:
+}

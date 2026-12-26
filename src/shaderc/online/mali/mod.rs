@@ -273,6 +273,49 @@ pub struct MaliShader<'k> {
     /// (`nir_lower_vars_to_explicit_types`). 0 for every record of the
     /// old path, which spills nothing.
     pub tls_size: u32,
+    /// The program compiled for an arch-7 Mali at glLinkProgram (the
+    /// Bifrost compile, snir/product_bifrost.rs), in the record of the
+    /// program's fragment shader ([`compile_arch7_program`]); None in every
+    /// other record. A record of an arch-7 build has no Valhall code: its
+    /// tables are the front end's reflection (`arch7_record`).
+    pub arch7: Option<&'k Arch7Program<'k>>,
+}
+
+/// The program of an arch-7 Mali a record holds ([`MaliShader::arch7`]).
+#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
+pub use snir::product_bifrost::KeptProgram as Arch7Program;
+
+/// A build without the arch-7 compile has no such program: no record
+/// holds one.
+#[cfg(not(any(feature = "host-test", feature = "mali-bifrost")))]
+#[derive(Clone, Copy, Debug)]
+pub enum Arch7Program<'k> {
+    #[doc(hidden)]
+    None(core::convert::Infallible, core::marker::PhantomData<&'k ()>),
+}
+
+#[cfg(not(any(feature = "host-test", feature = "mali-bifrost")))]
+impl<'k> Arch7Program<'k> {
+    /// As the arch-7 compile's (snir/product_bifrost.rs `KeptProgram`).
+    pub fn samplers(&self, _vertex: bool) -> (&'k [u8], u64) {
+        match *self {
+            Arch7Program::None(n, _) => match n {},
+        }
+    }
+
+    /// As the arch-7 compile's.
+    pub fn attribute_count(&self) -> usize {
+        match *self {
+            Arch7Program::None(n, _) => match n {},
+        }
+    }
+
+    /// As the arch-7 compile's.
+    pub fn attribute_location(&self, _r: usize) -> Option<u8> {
+        match *self {
+            Arch7Program::None(n, _) => match n {},
+        }
+    }
 }
 
 impl MaliShader<'_> {
@@ -1246,6 +1289,7 @@ fn compile_stage<'s>(
         program: 0,
         awaits_program: None,
         tls_size: 0,
+        arch7: None,
     };
     let none = VaryingSlot { varying: None, comps: 0, section: Section::Position, offset: 0, mask: 0 };
     let mut sc = StageCode {
@@ -2103,6 +2147,15 @@ pub fn compile_linked_blocks<'s>(
     scratch: &Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
+    /* an arch-7 Mali: the stage's record is its reflection, the program
+     * is compiled at the link (`arch7_record`) */
+    #[cfg(any(feature = "host-test", mali_snir))]
+    if crate::shaderc::online::mali_codegen::arch7_gpu().is_some() {
+        if blend_key != 0 || !zero.is_empty() {
+            return Err(refused(MaliError::Arch7Variant));
+        }
+        return arch7_record(stage, glsl, scratch, keep);
+    }
     #[cfg(any(feature = "host-test", mali_snir))]
     let mark = scratch.used();
     let r = compile_linked_blocks_old(stage, glsl, blend_key, zero, scratch, keep);
@@ -2167,6 +2220,141 @@ fn awaiting_record<'s>(
     let (sh, names) = record(stage, &l, decls.es3(), &sc, scratch, keep)?;
     let blocks = Blocks::of(&l.reflection).named(names);
     Ok((sh, blocks))
+}
+
+/// The record of a stage on an arch-7 Mali (`mali_codegen::arch7_gpu`):
+/// no code, the front end's reflection (the varyings, the active
+/// attributes, the uniforms and blocks). glCompileShader answers from it
+/// and the GL core links with its tables; Mesa compiles a stage for its
+/// program only, at glLinkProgram, and so does the arch-7 compile
+/// ([`compile_arch7_program`]). No Valhall code is generated.
+///
+/// A vertex shader's record leaves its attribute layout to the link,
+/// always (`layout_at_link` with every declared attribute and whether it
+/// is active, [`record`]'s rule: `codegen::deferred_record`): the GL core
+/// then decides every location (the bindings, the rest in declaration
+/// order, an attribute that is not active none) and makes the program's
+/// vertex record at them ([`arch7_mapped_record`]), whose map the program's
+/// compile takes. That is Mesa's order: the attributes nothing reads are
+/// removed and the others take their locations before the state tracker
+/// compiles the vertex program (`M:compiler/glsl/gl_nir_linker.c:4103-4108`,
+/// `gl_assign_attribute_or_color_locations`), so the program's inputs are
+/// at GL locations, never at the source's declaration slots. A source's
+/// declaration slots count every declared column, the inactive ones too,
+/// so they pass the 16 generic slots (`VERT_ATTRIB_GENERIC0..15`) where
+/// the GL locations do not: dEQP-GLES2 attribute_location.bind_aliasing.
+/// max_inactive_* (32 declared, 16 read) and max_cond_* (32 read, two a
+/// location by glBindAttribLocation, more than the record's 16 rows).
+#[cfg(any(feature = "host-test", mali_snir))]
+#[inline(never)]
+fn arch7_record<'s>(
+    stage: u32,
+    glsl: &[u8],
+    scratch: &Arena<'s>,
+    keep: &'static Arena<'static>,
+) -> Result<(ShcShader, Blocks<'s>), CompileError> {
+    let (l, es3) = arch7_lowered(stage, glsl, scratch)?;
+    if stage == SHC_STAGE_VERTEX {
+        let dead = dead_sides(&l.module, scratch)?;
+        let active = |a: &super::reflect::AttribRow<'_>| statically_read(&l.module, dead, a);
+        let attrib = |e| CompileError::BackEnd(super::codegen::BackEndError::Attrib(e));
+        let (sh, names) = super::codegen::deferred_record(l.reflection.attribs, active, keep, attrib)?;
+        return Ok((sh, Blocks::of(&l.reflection).named(names)));
+    }
+    let sc = snir::product::stage_code(stage, &[], fau::Layout::EMPTY);
+    let (sh, names) = record(stage, &l, es3, &sc, scratch, keep)?;
+    Ok((sh, Blocks::of(&l.reflection).named(names)))
+}
+
+/// [`arch7_record`] of a vertex shader with the attribute rows at the
+/// locations of `map`, which the link decided (as
+/// [`compile_vs_mapped_blocks`]'s rows).
+#[cfg(any(feature = "host-test", mali_snir))]
+#[inline(never)]
+fn arch7_mapped_record<'s>(
+    glsl: &[u8],
+    map: &crate::shaderc::ShcAttribMap,
+    scratch: &'s Arena<'s>,
+    keep: &'static Arena<'static>,
+) -> Result<(ShcShader, Blocks<'s>), CompileError> {
+    let l = lower_source(SHC_STAGE_VERTEX, glsl, &[], scratch)?;
+    /* the source's declarations, before the map moves and drops rows */
+    let declared = l.reflection.attribs;
+    let module = scratch.alloc_copy(core::slice::from_ref(&l.module)).map_err(|_| refused(MaliError::OutOfScratch))?;
+    /* a load no path runs of an attribute the link did not place (one
+     * that is not active, [`record`]'s rule) stays where it is */
+    let dead = dead_sides(&l.module, scratch)?;
+    let (m, rows) = super::powervr::abi::with_attrib_map_over(scratch, &module[0], l.reflection.attribs, map, dead)
+        .map_err(|e| CompileError::BackEnd(super::codegen::BackEndError::Attrib(e)))?;
+    let l =
+        super::lower::Lowered { module: *m, reflection: super::reflect::Reflection { attribs: rows, ..l.reflection } };
+    let sc = snir::product::stage_code(SHC_STAGE_VERTEX, &[], fau::Layout::EMPTY);
+    let (sh, names) = record(SHC_STAGE_VERTEX, &l, true, &sc, scratch, keep)?;
+    Ok((sh, Blocks::of(&l.reflection).named(names).declared_as(declared)))
+}
+
+/// A stage's front end for [`arch7_record`]: the lowering, and whether its
+/// attribute rows keep the front end's locations (an ES 3.00 shader's,
+/// [`record`]).
+#[cfg(any(feature = "host-test", mali_snir))]
+fn arch7_lowered<'s>(
+    stage: u32,
+    glsl: &[u8],
+    scratch: &Arena<'s>,
+) -> Result<(super::lower::Lowered<'s>, bool), CompileError> {
+    let l = lower_source(stage, glsl, &[], scratch)?;
+    let st = if stage == SHC_STAGE_VERTEX { super::sema::Stage::Vertex } else { super::sema::Stage::Fragment };
+    let src = core::str::from_utf8(glsl).map_err(|_| refused(MaliError::Defect(Defect::IrIndex)))?;
+    let src = scratch.alloc_str(src).map_err(|_| refused(MaliError::OutOfScratch))?;
+    let decls = super::reflect::interface(scratch, st, src).map_err(|_| refused(MaliError::Defect(Defect::IrIndex)))?;
+    Ok((l, decls.es3()))
+}
+
+/// Program `src` for the arch-7 GPU `gpu_id` (`mali_codegen::arch7_gpu`),
+/// at glLinkProgram: the Bifrost compile of both stages
+/// (snir/product_bifrost.rs `compile_pair`), kept in `keep`, as the record
+/// of the program's fragment shader: the fragment source's reflection
+/// ([`arch7_record`]) and the program beside it ([`MaliShader::arch7`]),
+/// with the fragment stage's sampler bindings. Err: the refusal's name,
+/// which fails the link.
+#[cfg(any(feature = "host-test", mali_snir))]
+pub fn compile_arch7_program<'s>(
+    src: snir::product::Sources<'_>,
+    gpu_id: u32,
+    scratch: &Arena<'s>,
+    keep: &'static Arena<'static>,
+) -> Result<(ShcShader, Blocks<'s>), &'static str> {
+    #[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
+    {
+        let name = |e: snir::PassError| match e {
+            snir::PassError::Refused { shape, .. } => shape,
+            snir::PassError::Mali(e) => e.message(),
+        };
+        let p = snir::product_bifrost::compile_pair(src, gpu_id, scratch).map_err(name)?;
+        let kept = p.keep(keep).map_err(|_| "the arch-7 program does not fit the compiler's keep region")?;
+        let front = |e: CompileError| match e {
+            CompileError::BackEnd(super::codegen::BackEndError::Mali(e)) => e.message(),
+            _ => "the front end refuses the fragment shader of the arch-7 program",
+        };
+        let (l, _) = arch7_lowered(SHC_STAGE_FRAGMENT, src.fs, scratch).map_err(front)?;
+        let mut sc = snir::product::stage_code(SHC_STAGE_FRAGMENT, &[], fau::Layout::EMPTY);
+        sc.info.arch7 = Some(kept);
+        let (samplers, cubes) = kept.samplers(false);
+        if samplers.len() > sc.samplers.len() {
+            return Err("a descriptor index past the record's sampler bindings");
+        }
+        sc.samplers[..samplers.len()].copy_from_slice(samplers);
+        sc.nsamplers = samplers.len();
+        sc.info.sampler = samplers.first().copied();
+        sc.info.cube_samplers = cubes;
+        let (sh, names) = record(SHC_STAGE_FRAGMENT, &l, false, &sc, scratch, keep).map_err(front)?;
+        Ok((sh, Blocks::of(&l.reflection).named(names)))
+    }
+    #[cfg(not(any(feature = "host-test", feature = "mali-bifrost")))]
+    {
+        let _ = (src, gpu_id, scratch, keep);
+        Err("this build has no arch-7 compile (feature mali-bifrost)")
+    }
 }
 
 /// One stage of program `src` compiled by the shader NIR path
@@ -2578,6 +2766,12 @@ pub fn compile_fs_for_vs<'s>(
     scratch: &Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
+    /* never asked for on an arch-7 Mali (online/backend.rs builds its
+     * program at the link alone) */
+    #[cfg(any(feature = "host-test", mali_snir))]
+    if crate::shaderc::online::mali_codegen::arch7_gpu().is_some() {
+        return Err(refused(MaliError::Arch7Variant));
+    }
     let mark = scratch.used();
     let l = lower_source(SHC_STAGE_FRAGMENT, glsl, &[], scratch)?;
     let linked = compile_lowered(SHC_STAGE_FRAGMENT, glsl, l, None, consts, false, FsGate::Linked, scratch, keep);
@@ -2612,6 +2806,12 @@ pub fn compile_vs_for_reads<'s>(
     scratch: &Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
+    /* never asked for on an arch-7 Mali (online/backend.rs builds its
+     * program at the link alone) */
+    #[cfg(any(feature = "host-test", mali_snir))]
+    if crate::shaderc::online::mali_codegen::arch7_gpu().is_some() {
+        return Err(refused(MaliError::Arch7Variant));
+    }
     let l = lower_source(SHC_STAGE_VERTEX, glsl, &[], scratch)?;
     /* its glCompileShader record waits for the link's locations, and the
      * GL core compiles it again with them (`compile_vs_mapped_blocks`):
@@ -3322,6 +3522,15 @@ pub fn compile_vs_mapped_blocks<'s>(
     scratch: &'s Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
+    /* an arch-7 Mali: the reflection at the map's locations; the program
+     * is compiled at the link (`arch7_mapped_record`) */
+    #[cfg(any(feature = "host-test", mali_snir))]
+    if crate::shaderc::online::mali_codegen::arch7_gpu().is_some() {
+        if reads.is_some() || !moved.is_empty() {
+            return Err(refused(MaliError::Arch7Variant));
+        }
+        return arch7_mapped_record(glsl, map, scratch, keep);
+    }
     let l = lower_source(SHC_STAGE_VERTEX, glsl, &[], scratch)?;
     /* the source's declarations, before the map moves and drops rows */
     let declared = l.reflection.attribs;

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# vbuf-range: u_vbuf uploads a client array's vertices from the smallest
+# index to the largest (2 to 5 here, u_vbuf.c:1229-1239) and points the
+# attribute buffer at where vertex 0 would be, its 64-byte rounding left
+# in the attribute's offset; the GL core stages vertices 0 to the largest
+# index (src/gl/draw.rs `build_common`, `0, max_index + 1`), so the
+# second array's offset is its own rounding.
+vbuf-range - ^c0/j1/vertex_draw/attributes/1/offset: 0$
+vbuf-range + ^c0/j1/vertex_draw/attributes/1/offset: 32$

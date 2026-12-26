@@ -26,6 +26,8 @@ impl<'r, 'a> Shader<'r, 'a> {
             flrp_lowered: false,
             scratch_size: 0,
             lowered_for: None,
+            link_opts_run: false,
+            sysvals: None,
             imp: Impl {
                 body: CfList { first: CfId::NONE, last: CfId::NONE },
                 end_block: BlockId::NONE,

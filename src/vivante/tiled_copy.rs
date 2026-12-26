@@ -214,8 +214,19 @@ fn wide_texels(t: &GlesTextureBind) -> bool {
 /// Not a binding that samples a depth surface in place (`depth_id`, which
 /// depth_sample.rs's view already describes as D24X8), nor an owned one (no
 /// R32F cube or array is owned, owned.rs `layout_of`).
+///
+/// Nor, in a build with the in-process compiler, a float depth texture
+/// (DEPTH_COMPONENT32F, DEPTH32F_STENCIL8; `float_depth_compare`): its
+/// shadow look-ups compare in the shader, unclamped, on the R32F texels as
+/// they are (`shaderc::online::vivante::shadow_cmp`, keyed per draw by the
+/// GL core; docs/notes/gc-shadow-compare.md section 10). Without that
+/// compiler no draw keys them, and they keep this copy.
 pub fn depth24(t: &GlesTextureBind) -> bool {
-    t.format == GLES_TEXFMT_R32F && t.compare_op & 16 == 0 && t.depth_id == 0 && t.owned == 0
+    t.format == GLES_TEXFMT_R32F
+        && t.compare_op & 16 == 0
+        && t.depth_id == 0
+        && t.owned == 0
+        && !(cfg!(feature = "shaderc-online") && super::texture::float_depth_compare(t))
 }
 
 /// The D24X8 word of an R32F depth texel `d`: the depth clamped to [0, 1]

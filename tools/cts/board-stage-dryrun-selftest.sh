@@ -176,6 +176,43 @@ for bw in "am62p common" "am62p deqp" "am62p ms4" "imx8mp common" "imx8mp deqp" 
     check "5 $bw dry run prints its commands" 'grep -q "^board-stage.sh\\$ " <<< "$OUT"'
 done
 
+# 5b. imx8mn (the i.MX 8M Nano EVK): builds only, its own output directory
+for w in common deqp; do
+    stage BOARD_STAGE_DRY_RUN=1 "${BOARD[@]}" imx8mn $w
+    check "5b imx8mn $w dry run exits 0, calls no stub and writes nothing" \
+        '[ "$RC" = 0 ] && [ ! -s "$LOG" ] && [ ! -e "$R/driver" ] && [ ! -e "$R/build" ] && [ ! -e "$R/records" ] || { echo "$OUT"; cat "$LOG"; false; }'
+    check "5b imx8mn $w dry run names the imx8mn selection and only the imx8mn output directory" \
+        'grep -qF "IMX8MP_BOARD=imx8mn tools/cts/imx8mp-" <<< "$OUT" && grep -qF "\$IMX8MP_OUT/imx8mn/" <<< "$OUT" && ! grep -qE "IMX8MP_OUT/(x2/|deqp-|gltest-|glmark2-)|armadillo|verdin|BOARD_HOST|BOARD_UART|tools/board.sh" <<< "$OUT"'
+done
+stage BOARD_STAGE_DRY_RUN=1 imx8mn common
+check "5b imx8mn common dry run: gl_test and glmark2 images for the Nano's Zephyr board" \
+    'grep -qF "imx8mp-gltest-build.sh gltest-$H8 0" <<< "$OUT" && grep -qF "west build -p always -b imx8m_nano_evk/mimx8mn6/a53 -d \$IMX8MP_OUT/imx8mn/glmark2-$H8" <<< "$OUT"'
+stage BOARD_STAGE_DRY_RUN=1 imx8mn deqp
+check "5b imx8mn deqp dry run: the whole dEQP-GLES2 table, one image" \
+    'grep -qF "imx8mp-deqp-build.sh deqp-$H8 '"'"'dEQP-GLES2.info.*'"'"' --table tools/cts/imx8mp-full-tree.txt" <<< "$OUT" && grep -qF "imx8mn/deqp-$H8/zephyr/zephyr.bin" <<< "$OUT"'
+for w in ms4 gles3; do
+    stage BOARD_STAGE_DRY_RUN=1 imx8mn $w
+    check "5b imx8mn $w is refused (exit 2)" '[ "$RC" = 2 ] && [ ! -s "$LOG" ] && grep -q "not staged for the imx8mn" <<< "$OUT"'
+done
+# the image builders' own dry runs with the imx8mn selection: the Zephyr board, the Cargo profile's Kconfig
+# symbol, the watchdog marker's option, and the output directory imx8mn/ under IMX8MP_OUT, no other
+mkdir -p "$SCR/o/imx8mn" "$SCR/o/x2"
+GT=$(IMX8MP_BOARD=imx8mn DRYRUN=1 IMX8MP_OUT="$SCR/o" "$HERE/imx8mp-gltest-build.sh" gltest-$H8 0 2>&1)
+DQ=$(IMX8MP_BOARD=imx8mn DRYRUN=1 IMX8MP_OUT="$SCR/o" "$HERE/imx8mp-deqp-build.sh" deqp-$H8 'dEQP-GLES2.info.*' --table "$HERE/imx8mp-full-tree.txt" 2>&1)
+for out in GT DQ; do
+    check "5b imx8mn $out builder dry run: the Nano's board, vivante-imx8mn, no display, UART2 console, WDOG1 self-arm, only $SCR/o/imx8mn/" \
+        'line=$(grep "^west build" <<< "${!out}"); grep -qF -- "-b imx8m_nano_evk/mimx8mn6/a53 -d $SCR/o/imx8mn/" <<< "$line" && grep -qF -- "-DCONFIG_YAKOGL_VIVANTE_IMX8MN=y" <<< "$line" && grep -qF -- "-DCONFIG_YAKOGL_DRV_DISPLAY_IMX8MP=n" <<< "$line" && grep -qF -- "-DCONFIG_UART_CONSOLE=y" <<< "$line" && grep -qF -- "-DCONFIG_GC_BOARD_WDOG_SELF_ARM=y" <<< "$line" && ! grep -qF "$SCR/o/x2" <<< "$line" && ! grep -qE "$SCR/o/(deqp|gltest|glmark2)" <<< "$line" || { echo "${!out}"; false; }'
+done
+check "5b imx8mn gl_test builder dry run: boards/imx8mp.conf after prj_sweep.conf" 'grep -qF -- "prj_sweep.conf\\;boards/imx8mp.conf" <<< "$GT"'
+check "5b imx8mn dEQP builder dry run: the table fragment is under imx8mn/" 'grep -qF "$SCR/o/imx8mn/deqp-$H8.table.conf" <<< "$DQ"'
+XB=$(IMX8MP_BOARD=x2 DRYRUN=1 IMX8MP_OUT="$SCR/o" "$HERE/imx8mp-gltest-build.sh" gltest-$H8 0 2>&1)
+check "5b x2 builder dry run is unchanged: its board, its directory, no Nano symbol" \
+    'grep -qF -- "-b armadillo_x2/mimx8ml8/a53 -d $SCR/o/x2/" <<< "$XB" && ! grep -q "IMX8MN\|nano" <<< "$XB"'
+IMX8MP_BOARD=imx8mq DRYRUN=1 IMX8MP_OUT="$SCR/o" "$HERE/imx8mp-gltest-build.sh" gltest-$H8 0 > /dev/null 2>&1
+check "5b an unknown IMX8MP_BOARD is still refused (exit 2)" '[ $? = 2 ]'
+# nothing of these dry runs wrote an image directory
+check "5b the builders' dry runs wrote no image or log under imx8mn/ or x2/" '[ -z "$(ls -A "$SCR/o/imx8mn")" ] && [ -z "$(ls -A "$SCR/o/x2")" ]'
+
 # 6. the reterminal (alias cm4): records/reterminal, its own board word; only deqp
 stage BOARD_STAGE_DRY_RUN=1 "${BOARD[@]}" cm4 deqp
 check "6 cm4 dry run names board.sh reterminal tree and records/reterminal" \

@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# What pf_tri's frame (pf_decode on `pf_tri --dump`) differs in from Mesa
+# 26.2.1's own frame for the same program (drm_shim_ref.sh run --gpu g31,
+# gl_ref.py's default draw), after tri_ref.py's address normalization, and
+# why. Format: <id> <side> <path regex>; side - is Mesa's line, + pf_tri's.
+# tri_ref.py fails on a difference no rule explains and on a rule that
+# explained nothing.
+
+# vertices: gl_ref.py draws six vertices (two triangles, glDrawArrays(…, 0,
+# 6)); pf_tri draws one triangle. The invocation count (vertices less one),
+# the index count and the varying buffers' sizes follow (the position
+# buffer 16 bytes a vertex; the general one 16 for pf_tri's vec4 v_col, 12
+# for pf_mix's v_bgr and v_g, packed in one vec3).
+vertices - ^Invocation \(1, 1, 1\) x \(1, 6, 1\)$
+vertices + ^Invocation \(1, 1, 1\) x \(1, 3, 1\)$
+vertices - ^Invocation/Invocations: 0x5$
+vertices + ^Invocation/Invocations: 0x2$
+vertices - ^Primitive/Index count: 0x6$
+vertices + ^Primitive/Index count: 0x3$
+vertices - ^Varying Buffer/Size: 0x(60|48)$
+vertices + ^Varying Buffer/Size: 0x(30|24)$
+
+# upload: Mesa's vertex data is in its 1 MiB upload buffer; each attribute
+# buffer starts at the data's address rounded down to 64 bytes and runs to
+# the upload buffer's end, and the attribute record's offset carries the rest
+# (pan_cmdstream.c:2514-2530: the second attribute's data sat 32 bytes past a
+# 64-byte boundary). pf_tri's vertex data is 64-byte aligned in its
+# descriptor buffer: offset 0, and the buffer is the three vertices' 48
+# bytes.
+upload - ^Attribute/Offset: 32$
+upload + ^Attribute/Offset: 0$
+upload - ^Attribute Buffer/Size: 0x(100000|fffc0)$
+upload + ^Attribute Buffer/Size: 0x30$
+
+# crc: Mesa gives the texture gl_ref.py renders to a CRC buffer
+# (transaction elimination), so Mesa's framebuffer has the ZS/CRC
+# extension (a CRC buffer, no depth or stencil) and writes CRCs and
+# empty-tile state. pf_tri's target has no CRC buffer and the frame no
+# depth or stencil: no extension, tag 1 not 3.
+crc - Parameters/Has ZS CRC Extension: true$
+crc + Parameters/Has ZS CRC Extension: false$
+crc - Parameters/Empty Tile Write Enable: true$
+crc + Parameters/Empty Tile Write Enable: false$
+crc - Parameters/CRC Write Enable: true$
+crc + Parameters/CRC Write Enable: false$
+crc - ^(CRC|ZS|S)(/|:$)
+crc - ^Fragment Job Payload/Framebuffer: <A>\|3$
+crc + ^Fragment Job Payload/Framebuffer: <A>\|1$
+
+# linear: Mesa lays the texture out u-interleaved tiled (row stride: a row
+# of 16x16 tiles, 16 * 64 * 4 bytes); pf_tri's target is linear (a row of
+# 64 pixels, 256 bytes), so the CPU reads it back row by row without
+# detiling. The surface stride (one surface, 16 KiB) is the same.
+linear - Color Render Targets @<A>/U-Tiled RGB Color Render Target 0:?$
+linear + Color Render Targets @<A>/Linear RGB Color Render Target 0:?$
+linear - U-Tiled RGB Color Render Target 0/Writeback Block Format: Tiled U-Interleaved$
+linear + Linear RGB Color Render Target 0/Writeback Block Format: Linear$
+linear - U-Tiled RGB Color Render Target 0/Writeback buffer/Row Stride: 0x1000$
+linear + Linear RGB Color Render Target 0/Writeback buffer/Row Stride: 0x100$
+
+# clear: gl_ref.py clears to opaque blue (RGBA8 bytes 00 00 ff ff); pf_tri
+# to tri::CLEAR (40 80 c0, alpha 0, so a covered pixel is told from a
+# cleared one by alpha alone).
+clear - U-Tiled RGB Color Render Target 0/Clear/Color [0-3]: 0xffff0000$
+clear + Linear RGB Color Render Target 0/Clear/Color [0-3]: 0xc08040$

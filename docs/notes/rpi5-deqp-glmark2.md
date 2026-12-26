@@ -329,10 +329,10 @@ link (69 of 93) link at 7.1 (`docs/notes/v3d71-backend.md:987,992-998`).
 | build (2): client arrays and VBOs | attribute arrays, VBO, indexed draw, depth test | `attr71`, `prim71`, `draw71`, `zskeep71` | the general uniform fill (matrices); the indexed comparison is on the host (`gl_indexed`, `tests/v3d71_glue_prims.rs`, `ed36498d`), its u8/u32-widening gap (`gap_index_widen`) named |
 | texture (3): nearest, linear, mipmap | 2D texture, filters, `glGenerateMipmap` of an uploaded texture | `texture71`/`sampler71` and the TFU chain | none named: `mip71`, `texuni71` and the OSAL's 7.1 TFU entry are wired in every `gpu-v3d71` build (`0198ce921`, `355651ffe`; history: until then they were merged as code only) |
 | shading (4), bump (3), pulsar (1), jellyfish (1), ideas (1) | per-pixel lighting, normal/height maps, blending, many draws | compiler (matrices, `normalize`, loops of the `shading` scenes), blend, textures | none named (the GL table, `feat71`, and the textures are on main); the blend compose check is on the host: `compose71d`, `tests/v3d71_compose5.rs`, `8bc24775`, its `BLEND_CCOLOR` packet-spec gap named) |
-| effect2d (2), desktop (2: blur, shadow) | full-window fragment convolution; render-to-texture composition passes | FBO colour render target sampled as a texture | none named: the sampled render target path is wired with P10 (`0198ce921`); the `desktop` scene's texture-copy memory cause is fixed on the host harness by `d44284cc9`, not yet confirmed on the board (section 7 item 13) |
+| effect2d (2), desktop (2: blur, shadow) | full-window fragment convolution; render-to-texture composition passes | FBO colour render target sampled as a texture | none named: the sampled render target path is wired with P10 (`0198ce921`); the `desktop` scene's texture-copy memory cause is fixed by `d44284cc9` (section 7 item 5) |
 | buffer (3): map, subdata, interleave | `GL_OES_mapbuffer` (two of three) | shared; buffers as in SMALL | none expected |
 | terrain (1) | **vertex texture fetch**, a multi-pass render-to-texture chain, NPOT mip chains by TFU | `sampler71`, `texture71`, TFU | the vertex-stage texture words and `shaders71tex` (no such file on main) are not shown wired by this note; 24 MiB of tiled copies, carve-out over 30.5 MB (`glmark2/boards/rpi_4b.conf:6-11`) |
-| shadow (1), refract (1) | **`GL_OES_depth_texture`**, a depth-only framebuffer, a 1600x1200 RGBA8 target with its mip chain every frame | D24S8 sampled as a depth texture (`format71`'s depth rows: not yet a compared board shape), `Clear Render Targets`, `zskeep71` | shadow's depth-texture answer (on the 4.2 table a compared depth texture is an R32F TMU type, the pin of commit `8b3ee326`; the compare code 0x18 for a `GL_DEPTH_COMPONENT`/`UNSIGNED_INT` texture is accepted since `d109f8cc2`, verified on the host harness only, section 7 item 13); refract's chain needs the TFU in the render image (`glmark2/boards/rpi_4b.conf:13-31`) |
+| shadow (1), refract (1) | **`GL_OES_depth_texture`**, a depth-only framebuffer, a 1600x1200 RGBA8 target with its mip chain every frame | D24S8 sampled as a depth texture (`format71`'s depth rows: not yet a compared board shape), `Clear Render Targets`, `zskeep71` | shadow's depth-texture answer (on the 4.2 table a compared depth texture is an R32F TMU type, the pin of commit `8b3ee326`; the compare code 0x18 for a `GL_DEPTH_COMPONENT`/`UNSIGNED_INT` texture is accepted since `d109f8cc2`, section 7 item 5); refract's chain needs the TFU in the render image (`glmark2/boards/rpi_4b.conf:13-31`) |
 | conditionals (3), function (2), loop (3) | branches, calls and loops in the fragment shader | the compiler's branched programs (`branches_are_structured71`, `v3d71-backend.md:324`) | none named: the table and the `gl_FragCoord` y words (`3fd63d1ef`) are on main; a larger loop may still exceed a 7.1 limit and refuse by name |
 
 Other things glmark2 needs that are not scenes:
@@ -614,7 +614,9 @@ it does not read) names every non-pass as an expected refusal: no new cause.
   `tools/cts/cts-common.sh pi5 build`). The texture path and the
   `gl_FragCoord` y words are on main and no scene is refused wholesale for
   either. The scenes that did not draw right at that slice, and the commits that
-  fixed their causes, are named under item 13. One
+  fixed their causes, are named under item 13; the board slice
+  `tools/cts/log/2026-12-25-pi5-glmark2-7b67691c` confirms the `desktop`
+  memory and the `shadow`/`refract` compare-code fixes. One
   `GL_INVALID_FRAMEBUFFER_OPERATION` at canvas init appears in every scene
   and does not block the draws.
 - **Item 13:** done through `board-stage.sh pi5 common` with off-screen
@@ -625,7 +627,7 @@ it does not read) names every non-pass as an expected refusal: no new cause.
   refused. The `conditionals`, `function` and `loop` scenes draw and are no
   longer refused for the `gl_FragCoord` y transform. What still does not
   draw right, by cause:
-  - **Fixed on the host, not yet on the board**: the two causes first named
+  - **Fixed, confirmed on the board**: the two causes first named
     here are removed on main. `shadow` and `refract`: `texglue71` refused
     compare code 0x18 (the fixed-point-depth bit with compare off) for a
     `GL_DEPTH_COMPONENT`/`UNSIGNED_INT` texture; it now accepts it
@@ -633,8 +635,13 @@ it does not read) names every non-pass as an expected refusal: no new cause.
     stored (`db86eea88`). `desktop`: texture copies of one storage were never
     marked dead, so the tiled-copy budget filled; a new copy now marks the
     older ones dead (`d44284cc9`). The slice above was made before these
-    commits and still shows both causes; the GM slice from a commit that
-    contains them replaces it as the evidence of what draws.
+    commits and still shows both causes. The GM slice
+    `tools/cts/log/2026-12-25-pi5-glmark2-7b67691c`, run on the Pi 5 from a
+    commit that contains them, confirms both fixed on the board: `desktop`
+    no longer runs out of GPU memory, and `shadow` and `refract` print no
+    compare-code refusal. It is the evidence of what draws; its README names
+    the scenes that did not pass (none) and the Laplacian `effect2d` scene
+    that stays mostly black by construction.
   - **Canvas-init clear error**: the `GL_INVALID_FRAMEBUFFER_OPERATION`
     (`0x506` in `glClear`) once per scene is still open; no commit removes
     it and it does not block a draw.

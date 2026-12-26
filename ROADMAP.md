@@ -218,12 +218,16 @@ paragraph points at rather than repeats. The probe
 HVS plane (design and verdict in `docs/notes/rpi5-gl-scanout.md`). The first
 clear and triangle are under `tools/v3d/pi5/`. The standalone boot partition
 is built from the repository (`tools/rpi5`, the Pi 5 section of
-`docs/standalone-boot.md`). Still open: the gate row P12 M5 (the Pi 5 gate
-rows are in `docs/notes/rpi5-gate-rows.md`, each declared beside what it
-checks), a standalone boot from the board's own storage to a booted image
-(its state and next step are in `docs/standalone-boot.md`), and the glmark2
-scene causes (fixes belong to plan #384). Stage 5 needs 0 Fail on the whole
-tree and the three benchmarks; neither is met yet.
+`docs/standalone-boot.md`). Item 14 of section 7 of the note (0 Fail over
+the whole dEQP-GLES2 tree) holds: `python3 -I tools/cts/slices.py families
+--board pi5 --set gles2 --rules tools/cts/pi5-gles2-families` leaves no
+not-pass case unclassified. Stage 5 is still not met for the Pi 5. What
+remains: the gate row P12 M5 (the Pi 5 gate rows are in
+`docs/notes/rpi5-gate-rows.md`; M5 waits on plan #384's V3D 7.1 tests, issue
+#25445), a standalone boot from the board's own storage to a booted image
+(needs an attended session and a spare FAT partition; its state and next step
+are in `docs/standalone-boot.md`), and the glmark2 scenes that do not pass
+yet (fixes belong to plan #384).
 
 STM32MP257F-DK (STM32MP257F, 2x Cortex-A35, Vivante GCNANOULTRA31_VIP2;
 issues #7 and #1281): the bring-up under Zephyr, our image started by the

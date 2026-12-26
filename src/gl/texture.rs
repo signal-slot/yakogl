@@ -204,19 +204,28 @@ fn src_texel_float(src: &[u8], format: GLenum, type_: GLenum) -> [f32; 4] {
     v
 }
 
-/// One depth texel's value in [0, 1] (ES 3.0.6 3.8.3, "For depth component
-/// groups, the depth value is clamped to [0, 1]"; the types of table 3.2): an
-/// unsigned integer divided by its type's maximum (the 24-bit depth of a
-/// UNSIGNED_INT_24_8 texel is its top 24 bits), a float clamped to [0, 1]
-/// (the 32F + 8 pair: its first word). The stencil byte is not kept: no
-/// sampler reads it here.
+/// One depth texel's value (the types of table 3.2): an unsigned integer
+/// divided by its type's maximum (the 24-bit depth of a UNSIGNED_INT_24_8
+/// texel is its top 24 bits), in [0, 1] as a fixed-point depth is; a float
+/// as it is (the 32F + 8 pair: its first word). The float types are the
+/// float depth formats' alone (DEPTH_COMPONENT32F, DEPTH32F_STENCIL8), whose
+/// values GL does not clamp: a shadow look-up compares them unclamped ("If
+/// the texture's internal format indicates a fixed-point depth texture, then
+/// Dt and Dref are clamped to the range [0, 1]; otherwise no clamping is
+/// performed", ES 3.0.6 3.8.15.1), and dEQP-GLES3 texture.shadow uploads
+/// float depths from -0.5 to 1.0 and judges against those very values
+/// (es3fTextureShadowTests.cpp `fillWithComponentGradients`,
+/// tcuTexCompareVerifier.cpp `clampValues = isFixedPoint`). Until 2026-12-25
+/// the float was clamped to [0, 1] here, and the X2's `*_depth_component32f`
+/// shadow cases compared 0 where dEQP had -0.5 (docs/notes/gc-shadow-compare.md
+/// section 10). The stencil byte is not kept: no sampler reads it here.
 fn depth_texel(src: &[u8], type_: GLenum) -> f32 {
     let u32_at = |o: usize| u32::from_ne_bytes([src[o], src[o + 1], src[o + 2], src[o + 3]]);
     match type_ {
         GL_UNSIGNED_SHORT => u16::from_ne_bytes([src[0], src[1]]) as f32 / 65535.0,
         GL_UNSIGNED_INT => (u32_at(0) as f64 / u32::MAX as f64) as f32,
         GL_UNSIGNED_INT_24_8 => (u32_at(0) >> 8) as f32 / 16_777_215.0,
-        GL_FLOAT | GL_FLOAT_32_UNSIGNED_INT_24_8_REV => f32::from_bits(u32_at(0)).clamp(0.0, 1.0),
+        GL_FLOAT | GL_FLOAT_32_UNSIGNED_INT_24_8_REV => f32::from_bits(u32_at(0)),
         _ => 0.0,
     }
 }

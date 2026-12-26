@@ -362,9 +362,14 @@ above (`fb1+2 fb0+11`). The `fb1` draw loses one of its two
 kicks (the clear-only one); the window's 11 are unchanged, so the window pass, where most of
 the frame is, is the same work.
 
-Not done: the board run. Whether it moves refract's frame time, and whether
-the pictures still match, is open until an AM62P glmark2 run of the guard
-arm.
+Board: confirmed in direction. Same two slices as for shadow: arm A
+(`tools/cts/log/2026-12-24-am62p-glmark2-2d1c4df9-arm-a/`) and the guard arm (`tools/cts/log/2026-12-24-am62p-glmark2-2d1c4df9-shadow-guard/`). With the guard the frame queues one kick
+fewer, as on the host, and the frame time is a little lower than arm A's;
+the gain is small because the window pass, where most of the frame is,
+is unchanged. The pictures matched by mean; probe c differs between the two
+runs, but it is the probe of an animated scene that moves between runs of
+one image (the note in `tools/cts/glmark2-pictures.txt`), and the other four
+probes are equal. The guard stays default off.
 
 ## Board records
 

@@ -1,0 +1,917 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! The jm_ref scenes (jm_ref/scenes.txt) drawn through YakoGL's EGL and GL
+//! entry points, as tools/mali/gl_ref.py draws them through Mesa's: the
+//! same GL calls in the same order for the arguments a scene gives, so the
+//! frame the library's arch-7 path builds (src/mali/backend_jm.rs, the
+//! frame of src/mali/jm/, the programs our Bifrost compile made at their
+//! link) can be walked and compared with Mesa's own frame of the
+//! scene (tests/gl_ref.rs). The OSAL is whatever is installed.
+//!
+//! gl_ref.py's defaults and rules, read from tools/mali/gl_ref.py: a 64x64
+//! RGBA8 texture as the FBO's colour attachment (`--target rgb565`: an
+//! RGB565 renderbuffer), `--depth-stencil` a D24S8 renderbuffer on both
+//! attachments; the attributes bound to 0, 1, ... in declaration order,
+//! each a client array of six zero vec4s (`--constant-attrib` gives one
+//! its current value instead, `--interleaved` one zeroed array buffer);
+//! each sampler a texture at its own unit (a samplerCube gl_test case
+//! 113's 16x16 RGBA8 cube of five levels, a sampler2D `--tex2d`'s or a 2x2
+//! RGBA8; `--etc1` makes each of them GL_ETC1_RGB8_OES blocks, an
+//! ascending byte count a block); `--uniform-values` sets uniform k's component c to 16(k + 1) +
+//! c (an int its integer, a bool true where c is even); the viewport and
+//! depth range, a clear to opaque blue (with depth and stencil, under
+//! `--depth-stencil`'s state), the scene's state, six vertices (or
+//! `--indices`, from a client array or `--element-buffer`'s element buffer;
+//! `--no-colour` leaves the colour attachment out), glFlush; `--second-frame` draws again into the kept
+//! target and flushes, after `--second-clear`'s clear (scissored by
+//! `--second-clear-scissor`, masked by `--second-clear-mask`). `--occlusion` and `--target xrgb8888` (a pbuffer)
+//! are not driven here: such a scene is reported as not run.
+
+use std::ffi::CString;
+use std::path::Path;
+
+use yakogl::gl::buffer::{glBindBuffer, glBufferData, glGenBuffers};
+use yakogl::gl::consts::*;
+use yakogl::gl::draw::{glDrawArrays, glDrawElements};
+use yakogl::gl::egl::{
+    eglChooseConfig, eglCreateContext, eglCreatePbufferSurface, eglDestroyContext, eglDestroySurface, eglGetDisplay,
+    eglInitialize, eglMakeCurrent,
+};
+use yakogl::gl::egl_consts::*;
+use yakogl::gl::framebuffer::{
+    glBindFramebuffer, glBindRenderbuffer, glCheckFramebufferStatus, glFramebufferRenderbuffer, glFramebufferTexture2D,
+    glGenFramebuffers, glGenRenderbuffers, glRenderbufferStorage,
+};
+use yakogl::gl::program::{
+    glAttachShader, glBindAttribLocation, glCreateProgram, glGetProgramInfoLog, glGetProgramiv, glGetUniformLocation,
+    glLinkProgram, glUniform1fv, glUniform1i, glUniform1iv, glUniform2fv, glUniform2iv, glUniform3fv, glUniform3iv,
+    glUniform4fv, glUniform4iv, glUniformMatrix2fv, glUniformMatrix3fv, glUniformMatrix4fv, glUseProgram,
+};
+use yakogl::gl::shader::{glCompileShader, glCreateShader, glGetShaderInfoLog, glGetShaderiv, glShaderSource};
+use yakogl::gl::state::{
+    glBlendColor, glBlendEquation, glBlendEquationSeparate, glBlendFunc, glBlendFuncSeparate, glClear, glClearColor,
+    glColorMask, glCullFace, glDepthFunc, glDepthMask, glDepthRangef, glDisable, glEnable, glFlush, glFrontFace,
+    glGetError, glLineWidth, glPolygonOffset, glScissor, glStencilFunc, glStencilFuncSeparate, glStencilMaskSeparate,
+    glStencilOp, glStencilOpSeparate, glViewport,
+};
+use yakogl::gl::texture::{
+    glActiveTexture, glBindTexture, glCompressedTexImage2D, glGenTextures, glTexImage2D, glTexParameteri,
+};
+use yakogl::gl::types::*;
+use yakogl::gl::vertex::{glEnableVertexAttribArray, glVertexAttrib4f, glVertexAttribPointer};
+
+/// One line of jm_ref/scenes.txt.
+#[derive(Clone, Debug)]
+pub struct Scene {
+    pub name: String,
+    pub vs: String,
+    pub fs: String,
+    pub args: Vec<String>,
+}
+
+/// The scenes of a scenes.txt.
+pub fn scenes(text: &str) -> Vec<Scene> {
+    text.lines()
+        .filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'))
+        .filter_map(|l| {
+            let w: Vec<&str> = l.split_whitespace().collect();
+            (w.len() >= 3).then(|| Scene {
+                name: w[0].into(),
+                vs: w[1].into(),
+                fs: w[2].into(),
+                args: w[3..].iter().map(|s| s.to_string()).collect(),
+            })
+        })
+        .collect()
+}
+
+/// What a scene's run came to: the back end's counters over it and its
+/// latest refusal.
+#[derive(Debug)]
+pub struct SceneRun {
+    /// glGetError after the draws (a refused draw is GL_INVALID_OPERATION).
+    pub error: GLenum,
+    pub lost: u32,
+    pub refused: u32,
+    pub refusal: Option<&'static str>,
+}
+
+/// gl_ref.py's names of GL enums.
+fn gl_enum(name: &str) -> Result<GLenum, String> {
+    Ok(match name {
+        "NEVER" => GL_NEVER,
+        "LESS" => GL_LESS,
+        "EQUAL" => GL_EQUAL,
+        "LEQUAL" => GL_LEQUAL,
+        "GREATER" => GL_GREATER,
+        "NOTEQUAL" => GL_NOTEQUAL,
+        "GEQUAL" => GL_GEQUAL,
+        "ALWAYS" => GL_ALWAYS,
+        "KEEP" => GL_KEEP,
+        "ZERO" => GL_ZERO,
+        "REPLACE" => GL_REPLACE,
+        "INCR" => GL_INCR,
+        "DECR" => GL_DECR,
+        "INVERT" => GL_INVERT,
+        "INCR_WRAP" => GL_INCR_WRAP,
+        "DECR_WRAP" => GL_DECR_WRAP,
+        "ONE" => GL_ONE,
+        "SRC_COLOR" => GL_SRC_COLOR,
+        "ONE_MINUS_SRC_COLOR" => GL_ONE_MINUS_SRC_COLOR,
+        "SRC_ALPHA" => GL_SRC_ALPHA,
+        "ONE_MINUS_SRC_ALPHA" => GL_ONE_MINUS_SRC_ALPHA,
+        "DST_ALPHA" => GL_DST_ALPHA,
+        "ONE_MINUS_DST_ALPHA" => GL_ONE_MINUS_DST_ALPHA,
+        "DST_COLOR" => GL_DST_COLOR,
+        "ONE_MINUS_DST_COLOR" => GL_ONE_MINUS_DST_COLOR,
+        "SRC_ALPHA_SATURATE" => GL_SRC_ALPHA_SATURATE,
+        "CONSTANT_COLOR" => GL_CONSTANT_COLOR,
+        "ONE_MINUS_CONSTANT_COLOR" => GL_ONE_MINUS_CONSTANT_COLOR,
+        "CONSTANT_ALPHA" => GL_CONSTANT_ALPHA,
+        "FUNC_ADD" => GL_FUNC_ADD,
+        "FUNC_SUBTRACT" => GL_FUNC_SUBTRACT,
+        "FUNC_REVERSE_SUBTRACT" => GL_FUNC_REVERSE_SUBTRACT,
+        "MIN" => GL_MIN,
+        "MAX" => GL_MAX,
+        "ONE_MINUS_CONSTANT_ALPHA" => GL_ONE_MINUS_CONSTANT_ALPHA,
+        "NEAREST" => GL_NEAREST,
+        "LINEAR" => GL_LINEAR,
+        "NEAREST_MIPMAP_NEAREST" => GL_NEAREST_MIPMAP_NEAREST,
+        "LINEAR_MIPMAP_NEAREST" => GL_LINEAR_MIPMAP_NEAREST,
+        "NEAREST_MIPMAP_LINEAR" => GL_NEAREST_MIPMAP_LINEAR,
+        "LINEAR_MIPMAP_LINEAR" => GL_LINEAR_MIPMAP_LINEAR,
+        "REPEAT" => GL_REPEAT,
+        "CLAMP_TO_EDGE" => GL_CLAMP_TO_EDGE,
+        "MIRRORED_REPEAT" => GL_MIRRORED_REPEAT,
+        _ => return Err(format!("gl_scene: not a GL name gl_ref.py takes: {name}")),
+    })
+}
+
+fn floats(v: &str) -> Result<Vec<f32>, String> {
+    v.split(',').map(|x| x.parse().map_err(|_| format!("gl_scene: not a number list: {v}"))).collect()
+}
+
+fn ints(v: &str) -> Result<Vec<i64>, String> {
+    v.split(',').map(|x| x.parse().map_err(|_| format!("gl_scene: not an integer list: {v}"))).collect()
+}
+
+/// `FUNC,REF,VALUEMASK,FAIL,ZFAIL,ZPASS,WRITEMASK`.
+type StencilArgs = (GLenum, GLint, GLuint, GLenum, GLenum, GLenum, GLuint);
+
+fn stencil(v: &str) -> Result<StencilArgs, String> {
+    let w: Vec<&str> = v.split(',').collect();
+    if w.len() != 7 {
+        return Err(format!("gl_scene: --stencil FUNC,REF,VALUEMASK,FAIL,ZFAIL,ZPASS,WRITEMASK: {v}"));
+    }
+    let n = |s: &str| s.parse::<u32>().map_err(|_| format!("gl_scene: not a stencil value: {s}"));
+    Ok((gl_enum(w[0])?, n(w[1])? as GLint, n(w[2])?, gl_enum(w[3])?, gl_enum(w[4])?, gl_enum(w[5])?, n(w[6])?))
+}
+
+/// The GL state a scene's arguments set (gl_ref.py's options).
+#[derive(Default)]
+struct Args {
+    prim: GLenum,
+    size: (i32, i32),
+    viewport: Option<[i32; 4]>,
+    depth_range: (f32, f32),
+    zs: bool,
+    depth_func: GLenum,
+    depth_mask: bool,
+    stencil: Option<StencilArgs>,
+    stencil_back: Option<StencilArgs>,
+    /// glBlendFunc's two factors, or glBlendFuncSeparate's four.
+    blend: Option<Vec<GLenum>>,
+    /// glBlendEquation's mode, or glBlendEquationSeparate's two.
+    blend_equation: Option<Vec<GLenum>>,
+    blend_color: [f32; 4],
+    cull: Option<GLenum>,
+    front_face: Option<GLenum>,
+    polygon_offset: Option<[f32; 2]>,
+    scissor: Option<[i32; 4]>,
+    color_mask: Option<[u8; 4]>,
+    line_width: Option<f32>,
+    indices: Option<(u32, Vec<u32>)>,
+    /// `--element-buffer`: the indices in an element buffer from this
+    /// byte on, drawn from there (read in place).
+    element_offset: Option<usize>,
+    /// `--no-colour`: the D24S8 renderbuffer alone, no colour attachment.
+    no_colour: bool,
+    uniform_values: bool,
+    rgb565: bool,
+    constant: Option<(String, [f32; 4])>,
+    clear_only: bool,
+    second: bool,
+    /// `--second-clear`: the buffer bits the second frame clears first,
+    /// with `--second-clear-scissor`'s box and `--second-clear-mask`.
+    second_clear: GLbitfield,
+    second_clear_scissor: Option<[i32; 4]>,
+    second_clear_mask: Option<[u8; 4]>,
+    interleaved: bool,
+    tex2d: Option<Tex2d>,
+    /// `--etc1`: the textures are GL_ETC1_RGB8_OES blocks.
+    etc1: bool,
+    /// `--attrib-bindings`: glBindAttribLocation's (name, location) pairs.
+    bindings: Option<Vec<(String, u32)>>,
+    /// `--draws N`: the draw made N times into the frame (1 when absent).
+    /// This driver's own, for a frame no excerpt holds (gl_ref.py has no
+    /// such option): tests/jm_split.rs.
+    draws: Option<u32>,
+}
+
+/// `--tex2d`: size, levels, min and mag filters, S and T wraps.
+type Tex2d = ((i32, i32), u32, GLenum, GLenum, GLenum, GLenum);
+
+/// A scene this driver does not draw: the reason.
+pub const NOT_DRIVEN: &str = "gl_scene: not driven here";
+
+fn parse(args: &[String]) -> Result<Args, String> {
+    let mut g = Args {
+        prim: GL_TRIANGLES,
+        size: (64, 64),
+        depth_range: (0.0, 1.0),
+        depth_func: GL_LESS,
+        depth_mask: true,
+        ..Args::default()
+    };
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        let v = args.get(i + 1).map(String::as_str).unwrap_or("");
+        i += 2;
+        match a {
+            "--prim" => {
+                g.prim = match v {
+                    "triangles" => GL_TRIANGLES,
+                    "lines" => GL_LINES,
+                    "points" => GL_POINTS,
+                    _ => return Err(format!("gl_scene: --prim {v}")),
+                }
+            }
+            "--size" => {
+                let (w, h) = v.split_once('x').ok_or("gl_scene: --size WxH")?;
+                g.size = (w.parse().map_err(|_| "--size")?, h.parse().map_err(|_| "--size")?);
+            }
+            "--viewport" => {
+                let x = ints(v)?;
+                g.viewport = Some([x[0] as i32, x[1] as i32, x[2] as i32, x[3] as i32]);
+            }
+            "--depth-range" => {
+                let x = floats(v)?;
+                g.depth_range = (x[0], x[1]);
+            }
+            "--depth-stencil" => {
+                g.zs = true;
+                i -= 1;
+            }
+            "--depth-func" => g.depth_func = gl_enum(v)?,
+            "--depth-mask" => g.depth_mask = v == "1",
+            "--stencil" => g.stencil = Some(stencil(v)?),
+            "--stencil-back" => g.stencil_back = Some(stencil(v)?),
+            "--blend-func" => {
+                let f = v.split(',').map(gl_enum).collect::<Result<Vec<_>, _>>()?;
+                if f.len() != 2 && f.len() != 4 {
+                    return Err(String::from("gl_scene: --blend-func SRC,DST[,SRC_A,DST_A]"));
+                }
+                g.blend = Some(f);
+            }
+            "--blend-equation" => {
+                let e = v.split(',').map(gl_enum).collect::<Result<Vec<_>, _>>()?;
+                if e.len() != 1 && e.len() != 2 {
+                    return Err(String::from("gl_scene: --blend-equation MODE[,MODE_A]"));
+                }
+                g.blend_equation = Some(e);
+            }
+            "--blend-color" => {
+                let x = floats(v)?;
+                g.blend_color = [x[0], x[1], x[2], x[3]];
+            }
+            "--cull" => {
+                g.cull = Some(match v {
+                    "back" => GL_BACK,
+                    "front" => GL_FRONT,
+                    _ => return Err(format!("gl_scene: --cull {v}")),
+                })
+            }
+            "--front-face" => g.front_face = Some(if v == "cw" { GL_CW } else { GL_CCW }),
+            "--polygon-offset" => {
+                let x = floats(v)?;
+                g.polygon_offset = Some([x[0], x[1]]);
+            }
+            "--scissor" => {
+                let x = ints(v)?;
+                g.scissor = Some([x[0] as i32, x[1] as i32, x[2] as i32, x[3] as i32]);
+            }
+            "--color-mask" => {
+                let x = ints(v)?;
+                g.color_mask = Some([x[0] as u8, x[1] as u8, x[2] as u8, x[3] as u8]);
+            }
+            "--line-width" => g.line_width = Some(floats(v)?[0]),
+            "--indices" => {
+                let (ty, list) = v.split_once(':').ok_or("gl_scene: --indices u8|u16|u32:I,...")?;
+                let size = match ty {
+                    "u8" => 1,
+                    "u16" => 2,
+                    "u32" => 4,
+                    _ => return Err(format!("gl_scene: --indices {v}")),
+                };
+                g.indices = Some((size, ints(list)?.into_iter().map(|x| x as u32).collect()));
+            }
+            "--element-buffer" => g.element_offset = Some(v.parse().map_err(|_| "gl_scene: --element-buffer OFFSET")?),
+            "--no-colour" => {
+                g.no_colour = true;
+                i -= 1;
+            }
+            "--uniform-values" => {
+                g.uniform_values = true;
+                i -= 1;
+            }
+            "--target" => match v {
+                "rgb565" => g.rgb565 = true,
+                _ => return Err(format!("{NOT_DRIVEN}: --target {v}")),
+            },
+            "--constant-attrib" => {
+                let (n, x) = v.split_once('=').ok_or("gl_scene: --constant-attrib NAME=X,Y,Z,W")?;
+                let x = floats(x)?;
+                g.constant = Some((n.to_string(), [x[0], x[1], x[2], x[3]]));
+            }
+            "--clear-only" => {
+                g.clear_only = true;
+                i -= 1;
+            }
+            "--draws" => g.draws = Some(v.parse().map_err(|_| "gl_scene: --draws N")?),
+            "--second-frame" => {
+                g.second = true;
+                i -= 1;
+            }
+            "--second-clear" => {
+                g.second_clear = match v {
+                    "colour" => GL_COLOR_BUFFER_BIT,
+                    "depth" => GL_DEPTH_BUFFER_BIT,
+                    "stencil" => GL_STENCIL_BUFFER_BIT,
+                    _ => return Err(format!("gl_scene: --second-clear {v}")),
+                }
+            }
+            "--second-clear-scissor" => {
+                let n = ints(v)?;
+                g.second_clear_scissor = Some([n[0] as i32, n[1] as i32, n[2] as i32, n[3] as i32]);
+            }
+            "--second-clear-mask" => {
+                let n = ints(v)?;
+                g.second_clear_mask = Some([n[0] as u8, n[1] as u8, n[2] as u8, n[3] as u8]);
+            }
+            "--interleaved" => {
+                g.interleaved = true;
+                i -= 1;
+            }
+            "--etc1" => {
+                g.etc1 = true;
+                i -= 1;
+            }
+            "--attrib-bindings" => {
+                let mut b = Vec::new();
+                for item in v.split(',') {
+                    let (n, l) = item.split_once('=').ok_or_else(|| format!("gl_scene: --attrib-bindings: {item}"))?;
+                    b.push((n.to_string(), l.parse().map_err(|_| format!("gl_scene: --attrib-bindings: {item}"))?));
+                }
+                g.bindings = Some(b);
+            }
+            "--tex2d" => {
+                let w: Vec<&str> = v.split(',').collect();
+                let (x, y) = w[0].split_once('x').ok_or("gl_scene: --tex2d WxH,...")?;
+                g.tex2d = Some((
+                    (x.parse().map_err(|_| "--tex2d")?, y.parse().map_err(|_| "--tex2d")?),
+                    w[1].parse().map_err(|_| "--tex2d")?,
+                    gl_enum(w[2])?,
+                    gl_enum(w[3])?,
+                    gl_enum(w[4])?,
+                    gl_enum(w[5])?,
+                ));
+            }
+            _ => return Err(format!("{NOT_DRIVEN}: {a}")),
+        }
+    }
+    /* gl_ref.py's rules for the two */
+    if g.element_offset.is_some_and(|o| g.indices.as_ref().is_none_or(|(size, _)| o % *size as usize != 0)) {
+        return Err("gl_scene: --element-buffer needs --indices, at a multiple of the index size".into());
+    }
+    if g.no_colour && (!g.zs || g.rgb565) {
+        return Err("gl_scene: --no-colour needs --depth-stencil and no --target".into());
+    }
+    if g.bindings.is_some() && (g.interleaved || g.constant.is_some()) {
+        return Err(format!("{NOT_DRIVEN}: --attrib-bindings with --interleaved or --constant-attrib"));
+    }
+    Ok(g)
+}
+
+/// A GLSL ES 1.00 source's uniform declarations in order, each name once
+/// (gl_ref.py `uniforms`): `uniform [precision] TYPE a, b;`.
+fn uniforms(texts: &[&str]) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for text in texts {
+        for l in text.lines() {
+            let Some(rest) = l.trim().strip_prefix("uniform ") else { continue };
+            let mut w =
+                rest.trim_end_matches(';').split_whitespace().filter(|w| !["highp", "mediump", "lowp"].contains(w));
+            let Some(ty) = w.next() else { continue };
+            let names: String = w.collect::<Vec<_>>().join(" ");
+            for n in names.split(',') {
+                let n = n.trim().to_string();
+                if !out.iter().any(|(m, _)| *m == n) {
+                    out.push((n, ty.to_string()));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The attributes of a GLSL ES 1.00 vertex shader in declaration order.
+fn attributes(vs: &str) -> Vec<String> {
+    attribute_widths(vs).into_iter().map(|(n, _)| n).collect()
+}
+
+/// [`attributes`] with the locations each covers (a matN N, any other 1).
+fn attribute_widths(vs: &str) -> Vec<(String, u32)> {
+    vs.lines()
+        .filter_map(|l| l.trim().strip_prefix("attribute "))
+        .filter_map(|l| {
+            let w: Vec<&str> = l.trim_end_matches(';').split_whitespace().collect();
+            let width = match w.iter().rev().nth(1).copied() {
+                Some("mat2") => 2,
+                Some("mat3") => 3,
+                Some("mat4") => 4,
+                _ => 1,
+            };
+            w.last().map(|n| (n.to_string(), width))
+        })
+        .collect()
+}
+
+/// gl_ref.py's `attribute_locations`: each name's location, `bindings` as
+/// given and the others in declaration order at the lowest locations no
+/// bound attribute covers; without bindings 0, w0, w0 + w1, ...
+fn attribute_locations(names: &[(String, u32)], bindings: Option<&[(String, u32)]>) -> Result<Vec<u32>, String> {
+    let bound = bindings.unwrap_or(&[]);
+    if let Some((n, _)) = bound.iter().find(|(n, _)| !names.iter().any(|(m, _)| m == n)) {
+        return Err(format!("gl_scene: --attrib-bindings: not an attribute of the vertex shader: {n}"));
+    }
+    let width = |n: &str| names.iter().find(|(m, _)| m == n).map_or(1, |(_, w)| *w);
+    let mut used: std::collections::BTreeSet<u32> =
+        bound.iter().flat_map(|(n, l)| (0..width(n)).map(move |k| l + k)).collect();
+    let (mut locs, mut next) = (Vec::new(), 0u32);
+    for (n, w) in names {
+        if let Some((_, l)) = bound.iter().find(|(m, _)| m == n) {
+            locs.push(*l);
+            continue;
+        }
+        if bindings.is_some() {
+            while (0..*w).any(|k| used.contains(&(next + k))) {
+                next += 1;
+            }
+        }
+        locs.push(next);
+        used.extend((0..*w).map(|k| next + k));
+        next += w;
+    }
+    Ok(locs)
+}
+
+fn info_log(get: unsafe extern "C" fn(GLuint, GLsizei, *mut GLsizei, *mut GLchar), o: GLuint) -> String {
+    let mut buf = [0u8; 1024];
+    let mut n: GLsizei = 0;
+    // SAFETY: a buffer of the size passed.
+    unsafe { get(o, buf.len() as GLsizei, &mut n, buf.as_mut_ptr().cast()) };
+    String::from_utf8_lossy(&buf[..n.max(0) as usize]).into_owned()
+}
+
+fn shader(ty: GLenum, src: &str) -> Result<GLuint, String> {
+    let text = CString::new(src).map_err(|e| e.to_string())?;
+    // SAFETY: plain GL calls; one NUL-terminated source.
+    unsafe {
+        let s = glCreateShader(ty);
+        let p = [text.as_ptr()];
+        glShaderSource(s, 1, p.as_ptr(), core::ptr::null());
+        glCompileShader(s);
+        let mut ok: GLint = 0;
+        glGetShaderiv(s, GL_COMPILE_STATUS, &mut ok);
+        if ok != 1 {
+            return Err(format!("compile: {}", info_log(glGetShaderInfoLog, s)));
+        }
+        Ok(s)
+    }
+}
+
+fn gl_error(at: &str) -> Result<(), String> {
+    // SAFETY: a plain GL call.
+    let e = unsafe { glGetError() };
+    if e != GL_NO_ERROR {
+        return Err(format!("{at}: GL error {e:#x}"));
+    }
+    Ok(())
+}
+
+/// The previous scene's surface and context.
+static CURRENT: std::sync::Mutex<Option<(usize, usize)>> = std::sync::Mutex::new(None);
+
+/// EGL up, and a fresh ES 2 context on a 64x64 pbuffer current: each
+/// scene starts from GL's initial state, as each gl_ref.py run does. The
+/// previous scene's context and surface are destroyed first (an OSAL that
+/// keeps freed memory, as the host test's mock, keeps their frames).
+fn egl() -> Result<(), String> {
+    // SAFETY: plain EGL calls on this thread.
+    unsafe {
+        let dpy = eglGetDisplay(core::ptr::null_mut());
+        if eglInitialize(dpy, core::ptr::null_mut(), core::ptr::null_mut()) == 0 {
+            return Err("eglInitialize failed (the OSAL or the backend did not come up)".into());
+        }
+        let mut cur = CURRENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((surf, ctx)) = cur.take() {
+            let none = core::ptr::null_mut();
+            eglMakeCurrent(dpy, none, none, none);
+            eglDestroyContext(dpy, ctx as EGLContext);
+            eglDestroySurface(dpy, surf as EGLSurface);
+        }
+        let cfg_attrs = [EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT, EGL_NONE];
+        let mut cfg: EGLConfig = core::ptr::null_mut();
+        let mut n = 0;
+        if eglChooseConfig(dpy, cfg_attrs.as_ptr(), &mut cfg, 1, &mut n) == 0 || n < 1 {
+            return Err("eglChooseConfig: no pbuffer ES 2 config".into());
+        }
+        let surf = eglCreatePbufferSurface(dpy, cfg, [EGL_WIDTH, 64, EGL_HEIGHT, 64, EGL_NONE].as_ptr());
+        let ctx = eglCreateContext(dpy, cfg, core::ptr::null_mut(), [EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE].as_ptr());
+        if surf.is_null() || ctx.is_null() || eglMakeCurrent(dpy, surf, surf, ctx) == 0 {
+            return Err("pbuffer, context or eglMakeCurrent failed".into());
+        }
+        *cur = Some((surf as usize, ctx as usize));
+    }
+    Ok(())
+}
+
+/// The value gl_ref.py's `--uniform-values` gives component `c` of
+/// uniform `k`.
+fn uniform_value(k: usize, c: usize) -> f32 {
+    (16 * (k + 1) + c) as f32
+}
+
+/// Draw `scene` (its shaders relative to `dir`) on the installed OSAL.
+pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
+    let g = parse(&scene.args)?;
+    let read = |p: &str| std::fs::read_to_string(dir.join(p)).map_err(|e| format!("{p}: {e}"));
+    let (vs_text, fs_text) = (read(&scene.vs)?, read(&scene.fs)?);
+    egl()?;
+    let lost0 = yakogl::backend::yakogl_gpu_work_lost();
+    let refused0 = yakogl::backend::yakogl_draws_refused();
+    let (w, h) = g.size;
+    let zeros = [0f32; 6 * 16];
+    // SAFETY: plain GL calls on this thread, in order; every client array
+    // lives until the flush that builds the frame reading it.
+    unsafe {
+        let mut fbo = 0;
+        glGenFramebuffers(1, &mut fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        if g.no_colour {
+            /* the depth/stencil renderbuffer below alone */
+        } else if g.rgb565 {
+            let mut rb = 0;
+            glGenRenderbuffers(1, &mut rb);
+            glBindRenderbuffer(GL_RENDERBUFFER, rb);
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_RGB565, w, h);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
+        } else {
+            let mut tex = 0;
+            glGenTextures(1, &mut tex);
+            glBindTexture(GL_TEXTURE_2D, tex);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA as GLint, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, core::ptr::null());
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+        }
+        if g.zs {
+            let mut rb = 0;
+            glGenRenderbuffers(1, &mut rb);
+            glBindRenderbuffer(GL_RENDERBUFFER, rb);
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8_OES, w, h);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rb);
+        }
+        let status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+        if status != GL_FRAMEBUFFER_COMPLETE {
+            return Err(format!("FBO status {status:#x}"));
+        }
+        let p = glCreateProgram();
+        glAttachShader(p, shader(GL_VERTEX_SHADER, &vs_text)?);
+        glAttachShader(p, shader(GL_FRAGMENT_SHADER, &fs_text)?);
+        let names = attributes(&vs_text);
+        let widths = attribute_widths(&vs_text);
+        let locs = match &g.bindings {
+            /* the declaration order, one location a name (as before) */
+            None => (0..names.len() as u32).collect(),
+            Some(b) => attribute_locations(&widths, Some(b))?,
+        };
+        for (n, l) in names.iter().zip(&locs) {
+            let c = CString::new(n.as_str()).map_err(|e| e.to_string())?;
+            glBindAttribLocation(p, *l, c.as_ptr());
+        }
+        glLinkProgram(p);
+        let mut ok: GLint = 0;
+        glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
+        if ok != 1 {
+            return Err(format!("link: {}", info_log(glGetProgramInfoLog, p)));
+        }
+        glUseProgram(p);
+        let decls = uniforms(&[&vs_text, &fs_text]);
+        let loc = |n: &str| -> Result<GLint, String> {
+            let c = CString::new(n).map_err(|e| e.to_string())?;
+            Ok(glGetUniformLocation(p, c.as_ptr()))
+        };
+        /* the samplers, a texture each at its own unit */
+        let mut unit = 0;
+        for (name, ty) in &decls {
+            if ty != "sampler2D" && ty != "samplerCube" {
+                continue;
+            }
+            let mut t = 0;
+            glActiveTexture(GL_TEXTURE0 + unit);
+            glGenTextures(1, &mut t);
+            let red = |n: i32| -> Vec<u8> { (0..n).flat_map(|_| [255u8, 0, 0, 255]).collect() };
+            /* a level of ETC1 blocks (8 bytes a 4x4 block), glCompressedTexImage2D */
+            let etc1 = |target: GLenum, level: i32, w: i32, h: i32| {
+                let n = 8 * ((w + 3) / 4) * ((h + 3) / 4);
+                let blocks: Vec<u8> = (0..n).map(|k| k as u8).collect();
+                glCompressedTexImage2D(target, level, GL_ETC1_RGB8_OES, w, h, 0, n, blocks.as_ptr().cast());
+            };
+            let (target, min, mag, wrap) = if ty == "samplerCube" {
+                glBindTexture(GL_TEXTURE_CUBE_MAP, t);
+                for level in 0..5 {
+                    let n = 16 >> level;
+                    let texels = red(n * n);
+                    for face in 0..6 {
+                        if g.etc1 {
+                            etc1(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, level, n, n);
+                            continue;
+                        }
+                        glTexImage2D(
+                            GL_TEXTURE_CUBE_MAP_POSITIVE_X + face,
+                            level,
+                            GL_RGBA as GLint,
+                            n,
+                            n,
+                            0,
+                            GL_RGBA,
+                            GL_UNSIGNED_BYTE,
+                            texels.as_ptr().cast(),
+                        );
+                    }
+                }
+                (GL_TEXTURE_CUBE_MAP, GL_NEAREST_MIPMAP_NEAREST, GL_NEAREST, (GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE))
+            } else if let Some(((tw, th), levels, min, mag, ws, wt)) = g.tex2d {
+                glBindTexture(GL_TEXTURE_2D, t);
+                for level in 0..levels as i32 {
+                    let (lw, lh) = ((tw >> level).max(1), (th >> level).max(1));
+                    if g.etc1 {
+                        etc1(GL_TEXTURE_2D, level, lw, lh);
+                        continue;
+                    }
+                    let texels = red(lw * lh);
+                    glTexImage2D(
+                        GL_TEXTURE_2D,
+                        level,
+                        GL_RGBA as GLint,
+                        lw,
+                        lh,
+                        0,
+                        GL_RGBA,
+                        GL_UNSIGNED_BYTE,
+                        texels.as_ptr().cast(),
+                    );
+                }
+                (GL_TEXTURE_2D, min, mag, (ws, wt))
+            } else {
+                glBindTexture(GL_TEXTURE_2D, t);
+                let texels = red(4);
+                if g.etc1 {
+                    etc1(GL_TEXTURE_2D, 0, 2, 2);
+                } else {
+                    glTexImage2D(
+                        GL_TEXTURE_2D,
+                        0,
+                        GL_RGBA as GLint,
+                        2,
+                        2,
+                        0,
+                        GL_RGBA,
+                        GL_UNSIGNED_BYTE,
+                        texels.as_ptr().cast(),
+                    );
+                }
+                (GL_TEXTURE_2D, GL_NEAREST, GL_NEAREST, (GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE))
+            };
+            for (pname, value) in [
+                (GL_TEXTURE_MIN_FILTER, min),
+                (GL_TEXTURE_MAG_FILTER, mag),
+                (GL_TEXTURE_WRAP_S, wrap.0),
+                (GL_TEXTURE_WRAP_T, wrap.1),
+            ] {
+                glTexParameteri(target, pname, value as GLint);
+            }
+            glUniform1i(loc(name)?, unit as GLint);
+            unit += 1;
+        }
+        glActiveTexture(GL_TEXTURE0);
+        gl_error("textures")?;
+        if g.uniform_values {
+            for (k, (name, ty)) in decls.iter().enumerate() {
+                let l = loc(name)?;
+                let f = |n: usize| -> Vec<f32> { (0..n).map(|c| uniform_value(k, c)).collect() };
+                let i = |n: usize| -> Vec<GLint> { (0..n).map(|c| uniform_value(k, c) as GLint).collect() };
+                let b = |n: usize| -> Vec<GLint> { (0..n).map(|c| 1 - (c % 2) as GLint).collect() };
+                match ty.as_str() {
+                    "sampler2D" | "samplerCube" => {}
+                    "float" => glUniform1fv(l, 1, f(1).as_ptr()),
+                    "vec2" => glUniform2fv(l, 1, f(2).as_ptr()),
+                    "vec3" => glUniform3fv(l, 1, f(3).as_ptr()),
+                    "vec4" => glUniform4fv(l, 1, f(4).as_ptr()),
+                    "mat2" => glUniformMatrix2fv(l, 1, 0, f(4).as_ptr()),
+                    "mat3" => glUniformMatrix3fv(l, 1, 0, f(9).as_ptr()),
+                    "mat4" => glUniformMatrix4fv(l, 1, 0, f(16).as_ptr()),
+                    "int" => glUniform1iv(l, 1, i(1).as_ptr()),
+                    "ivec2" => glUniform2iv(l, 1, i(2).as_ptr()),
+                    "ivec3" => glUniform3iv(l, 1, i(3).as_ptr()),
+                    "ivec4" => glUniform4iv(l, 1, i(4).as_ptr()),
+                    "bool" => glUniform1iv(l, 1, b(1).as_ptr()),
+                    "bvec2" => glUniform2iv(l, 1, b(2).as_ptr()),
+                    "bvec3" => glUniform3iv(l, 1, b(3).as_ptr()),
+                    "bvec4" => glUniform4iv(l, 1, b(4).as_ptr()),
+                    _ => return Err(format!("{NOT_DRIVEN}: --uniform-values of a {ty}")),
+                }
+            }
+            gl_error("uniforms")?;
+        }
+        /* the indices in an element buffer, 0xff before them */
+        if let (Some(off), Some((size, idx))) = (g.element_offset, &g.indices) {
+            let mut data = vec![0xffu8; off];
+            for &x in idx {
+                data.extend_from_slice(&x.to_ne_bytes()[..*size as usize]);
+            }
+            let mut ebo = 0;
+            glGenBuffers(1, &mut ebo);
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, data.len() as GLsizeiptr, data.as_ptr().cast(), GL_STATIC_DRAW);
+            gl_error("element buffer")?;
+        }
+        /* the attributes: six zero vec4s each, or one zeroed buffer */
+        let vbo_bytes = vec![0u8; 6 * 16 * names.len().max(1)];
+        if g.interleaved {
+            let stride = 16 * names.len() as GLsizei;
+            let mut vbo = 0;
+            glGenBuffers(1, &mut vbo);
+            glBindBuffer(GL_ARRAY_BUFFER, vbo);
+            glBufferData(GL_ARRAY_BUFFER, (6 * stride) as GLsizeiptr, vbo_bytes.as_ptr().cast(), GL_STATIC_DRAW);
+            for k in 0..names.len() {
+                glVertexAttribPointer(k as GLuint, 4, GL_FLOAT, 0, stride, (16 * k) as *const core::ffi::c_void);
+                glEnableVertexAttribArray(k as GLuint);
+            }
+            glBindBuffer(GL_ARRAY_BUFFER, 0);
+        } else if g.bindings.is_some() {
+            /* gl_ref.py: every location up to the highest bound one gets
+             * a vec4 array of zeros, enabled */
+            let nloc = locs.iter().zip(&widths).map(|(l, (_, w))| l + w).max().unwrap_or(0);
+            for k in 0..nloc {
+                glVertexAttribPointer(k, 4, GL_FLOAT, 0, 0, zeros.as_ptr().cast());
+                glEnableVertexAttribArray(k);
+            }
+        } else {
+            for (k, n) in names.iter().enumerate() {
+                match &g.constant {
+                    Some((c, v)) if c == n => glVertexAttrib4f(k as GLuint, v[0], v[1], v[2], v[3]),
+                    _ => {
+                        glVertexAttribPointer(k as GLuint, 4, GL_FLOAT, 0, 0, zeros.as_ptr().cast());
+                        glEnableVertexAttribArray(k as GLuint);
+                    }
+                }
+            }
+        }
+        gl_error("attributes")?;
+        let [vx, vy, vw, vh] = g.viewport.unwrap_or([0, 0, w, h]);
+        glViewport(vx, vy, vw, vh);
+        glDepthRangef(g.depth_range.0, g.depth_range.1);
+        glClearColor(0.0, 0.0, 1.0, 1.0);
+        if g.zs {
+            glEnable(GL_DEPTH_TEST);
+            glDepthFunc(GL_LESS);
+            glEnable(GL_STENCIL_TEST);
+            glStencilFunc(GL_ALWAYS, 1, 0xff);
+            glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+        }
+        glClear(GL_COLOR_BUFFER_BIT | if g.zs { GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT } else { 0 });
+        if g.zs {
+            glDepthFunc(g.depth_func);
+            glDepthMask(u8::from(g.depth_mask));
+            for (faces, st) in [(GL_FRONT_AND_BACK, g.stencil), (GL_BACK, g.stencil_back)] {
+                if let Some((func, r, vmask, sfail, zfail, zpass, wmask)) = st {
+                    glStencilFuncSeparate(faces, func, r, vmask);
+                    glStencilOpSeparate(faces, sfail, zfail, zpass);
+                    glStencilMaskSeparate(faces, wmask);
+                }
+            }
+        }
+        if let Some(f) = &g.blend {
+            glEnable(GL_BLEND);
+            let c = g.blend_color;
+            glBlendColor(c[0], c[1], c[2], c[3]);
+            if let [s, d, sa, da] = f[..] {
+                glBlendFuncSeparate(s, d, sa, da);
+            } else {
+                glBlendFunc(f[0], f[1]);
+            }
+            match g.blend_equation.as_deref() {
+                Some(&[m, ma]) => glBlendEquationSeparate(m, ma),
+                Some(&[m]) => glBlendEquation(m),
+                _ => {}
+            }
+        }
+        if let Some(c) = g.cull {
+            glEnable(GL_CULL_FACE);
+            glCullFace(c);
+        }
+        if let Some(f) = g.front_face {
+            glFrontFace(f);
+        }
+        if let Some([factor, units]) = g.polygon_offset {
+            glEnable(GL_POLYGON_OFFSET_FILL);
+            glPolygonOffset(factor, units);
+        }
+        if let Some([x, y, sw, sh]) = g.scissor {
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(x, y, sw, sh);
+        }
+        if let Some(m) = g.color_mask {
+            glColorMask(m[0], m[1], m[2], m[3]);
+        }
+        if let Some(lw) = g.line_width {
+            glLineWidth(lw);
+        }
+        gl_error("state")?;
+        let ty = |size: u32| match size {
+            1 => GL_UNSIGNED_BYTE,
+            4 => GL_UNSIGNED_INT,
+            _ => GL_UNSIGNED_SHORT,
+        };
+        let draw = || match (&g.indices, g.element_offset) {
+            (Some((size, idx)), Some(off)) => {
+                glDrawElements(g.prim, idx.len() as GLsizei, ty(*size), core::ptr::without_provenance(off))
+            }
+            (Some((4, idx)), None) => {
+                glDrawElements(g.prim, idx.len() as GLsizei, GL_UNSIGNED_INT, idx.as_ptr().cast())
+            }
+            (Some((1, idx)), None) => {
+                let idx8: Vec<u8> = idx.iter().map(|&x| x as u8).collect();
+                glDrawElements(g.prim, idx8.len() as GLsizei, GL_UNSIGNED_BYTE, idx8.as_ptr().cast())
+            }
+            (Some((_, idx)), None) => {
+                let idx16: Vec<u16> = idx.iter().map(|&x| x as u16).collect();
+                glDrawElements(g.prim, idx16.len() as GLsizei, GL_UNSIGNED_SHORT, idx16.as_ptr().cast())
+            }
+            (None, _) => glDrawArrays(g.prim, 0, 6),
+        };
+        if !g.clear_only {
+            for _ in 0..g.draws.unwrap_or(1) {
+                draw();
+            }
+        }
+        glFlush();
+        if g.second {
+            if g.second_clear != 0 {
+                if let Some([x, y, sw, sh]) = g.second_clear_scissor {
+                    glEnable(GL_SCISSOR_TEST);
+                    glScissor(x, y, sw, sh);
+                }
+                if let Some(m) = g.second_clear_mask {
+                    glColorMask(m[0], m[1], m[2], m[3]);
+                }
+                glClear(g.second_clear);
+                /* the draw's own scissor and colour mask again */
+                if g.second_clear_scissor.is_some() {
+                    match g.scissor {
+                        Some([x, y, sw, sh]) => glScissor(x, y, sw, sh),
+                        None => glDisable(GL_SCISSOR_TEST),
+                    }
+                }
+                if g.second_clear_mask.is_some() {
+                    let m = g.color_mask.unwrap_or([1; 4]);
+                    glColorMask(m[0], m[1], m[2], m[3]);
+                }
+                gl_error("second clear")?;
+            }
+            draw();
+            glFlush();
+        }
+    }
+    // SAFETY: a plain GL call.
+    let error = unsafe { glGetError() };
+    let refused = yakogl::backend::yakogl_draws_refused().wrapping_sub(refused0);
+    Ok(SceneRun {
+        error,
+        lost: yakogl::backend::yakogl_gpu_work_lost() - lost0,
+        refused,
+        refusal: if refused != 0 { yakogl::mali::backend::latest_refusal() } else { None },
+    })
+}

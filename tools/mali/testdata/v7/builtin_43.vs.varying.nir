@@ -1,0 +1,31 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = @load_raw_vertex_id_pan
+32 %1 = load_const (0x00000000)
+32 %2 = load_const (0x00000001)
+32 %3 = @load_ubo (%2 (0x1), %1 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+32 %4 = iadd %0, %3
+32 %5 = load_const (0x00000003)
+32 %6 = iand %4, %5 (0x3)
+32 %7 = ieq_pan %6, %1 (0x0)
+32 %8 = ieq_pan %6, %5 (0x3)
+32 %9 = bcsel_pan %7, %7, %8
+32 %10 = load_const (0x3f800000 = 1065353216)
+32 %11 = bcsel_pan %9, %10 (0x3f800000), %1 (0x0)
+32 %12 = ieq_pan %6, %2 (0x1)
+32 %13 = bcsel_pan %12, %12, %8
+32 %14 = bcsel_pan %13, %10 (0x3f800000), %1 (0x0)
+32 %15 = load_const (0x00000002)
+32 %16 = ieq_pan %6, %15 (0x2)
+32 %17 = bcsel_pan %16, %16, %8
+32 %18 = bcsel_pan %17, %10 (0x3f800000), %1 (0x0)
+32 %19 = @load_instance_id
+32x3 %20 = @lea_attr_pan (%2 (0x1), %0, %19) (src_type=float32, desc_set=0)
+64 %21 = pack_64_2x32 %20.xy
+32 %22 = mov %20.z
+32x3 %23 = vec3 %11, %14, %18
+@store_global_cvt_pan (%23, %21, %22) (src_type=float32, access=none)
+// succs: b1
+block b1:
+}

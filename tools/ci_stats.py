@@ -50,8 +50,18 @@ environment step's duration and whether it built entries; the runner of each job
 
 Everything fetched is kept under --cache (raw JSON, logs), so a rerun makes no
 request. Requests are paced by the X-RateLimit-Remaining/-Reset headers
-(--on-limit wait sleeps until the reset; stop, the default, ends cleanly and
-says how many runs are unfetched; rerun with the same --cache). Percentiles use linear interpolation between ranks.
+(--on-limit wait sleeps until the reset; stop ends cleanly and says how many
+runs are unfetched; rerun with the same --cache). The default depends on the
+token: without GH_TOKEN/GITHUB_TOKEN (60 core requests an hour) it is wait, or
+a few hundred runs would end at once with nothing; with a token it is stop. An
+explicit --on-limit always wins, and one stderr line names the default used.
+Percentiles use linear interpolation between ranks.
+
+Exit codes: 0 the report is complete as far as the API allows; 2 usage error
+or a request the tool cannot make; 3 the figures are incomplete: a window
+fetched 0 runs while merged pull requests show runs existed, or the limit cut
+the runs, jobs or merged-pull-request fetch (stderr says so, and the report
+is printed all the same): an empty or cut report is never a measurement.
 """
 import argparse
 import datetime as dt
@@ -296,30 +306,35 @@ class Api:
         return text
 
 
-def fetch_all(api, since, until, slice_h=6, gaps=None, workflow=WORKFLOW):
+def fetch_all(api, since, until, slice_h=6, gaps=None, workflow=WORKFLOW, cut=None):
     """(runs, jobs_by_run, pulls) of the window, from the API object.
 
     A request the API refuses (Unavailable: rate limit without a token) does
     not end the run: what it would have brought is left out and named in
-    `gaps` (a list, appended to), and pulls is None when they are unknown."""
+    `gaps` (a list, appended to), and pulls is None when they are unknown.
+    `cut` (a list, appended to) gets one word per fetch the limit cut."""
     gaps = [] if gaps is None else gaps
+    cut = [] if cut is None else cut
     repo = api.repo
     runs, seen = [], set()
     try:
         _fetch_runs(api, repo, since, until, slice_h, runs, seen, workflow)
     except Unavailable as e:
         gaps.append(f"runs: the listing stopped after {len(runs)} run(s) ({e})")
+        cut.append("the runs listing")
     jobs = {}
     for r in runs:
         try:
             jobs[r["id"]] = _fetch_jobs(api, repo, r["id"])
         except Unavailable as e:
             gaps.append(f"jobs of {len(runs) - len(jobs)} run(s) from run {r['id']} on ({e})")
+            cut.append("the jobs of the runs")
             break
     try:
         pulls = _fetch_pulls(api, repo, since, until)
     except Unavailable as e:
         gaps.append(f"merged pull requests ({e})")
+        cut.append("the merged pull requests")
         pulls = None
     return runs, jobs, pulls
 
@@ -1067,8 +1082,12 @@ def window(text):
 def measure(api, since, until, a):
     """Fetch and analyze one window; what could not be fetched is named in
     the report's measures.left_out instead of failing."""
-    gaps = []
-    runs, jobs, pulls = fetch_all(api, since, until, gaps=gaps, workflow=a.workflow)
+    gaps, cut = [], []
+    runs, jobs, pulls = fetch_all(api, since, until, gaps=gaps, workflow=a.workflow,
+                                  cut=cut)
+    if not runs and pulls:
+        cut.append(f"0 runs fetched while {len(pulls)} pull request(s) merged in the window")
+    getattr(a, "incomplete", []).extend(cut)
     logs, no_log = {}, 0
     notices = {}
     if a.no_logs:
@@ -1118,9 +1137,33 @@ Token from GH_TOKEN or GITHUB_TOKEN. Without one the unauthenticated REST API
 is used for runs, jobs, steps and pulls; job logs need a token, and the
 report names every measure it had to leave out.
 
+--on-limit defaults to wait without a token (60 requests an hour: stopping
+would end almost at once) and to stop with one; giving it always wins.
+
+exit codes: 0 complete; 2 usage error or a request the tool cannot make;
+3 incomplete (0 runs fetched while pull requests merged, or the rate limit cut
+a fetch): stderr says so, the report is still printed.
+
   --since A --until B          one window
   --before A..B --after C..D   both windows side by side, with their run IDs
   --compare X.json Y.json      the same from two saved --json reports"""
+
+
+INCOMPLETE_EXIT = 3
+
+
+def finish(a, token):
+    """Closing stderr lines and the exit code: 3 when a fetch was cut."""
+    if not token:
+        print("ci_stats: no GH_TOKEN/GITHUB_TOKEN: unauthenticated API; "
+              "see 'left out' above", file=sys.stderr)
+    if a.incomplete:
+        print("ci_stats: INCOMPLETE: the figures above are not a measurement ("
+              + "; ".join(a.incomplete) + "); rerun with the same --cache"
+              + (" and --on-limit wait" if a.on_limit == "stop" else ""),
+              file=sys.stderr)
+        return INCOMPLETE_EXIT
+    return 0
 
 
 def main(argv=None):
@@ -1150,9 +1193,10 @@ def main(argv=None):
     ap.add_argument("--same-main-hours", type=float, default=6.0,
                     help="a failing row is `shared` when another branch's run created within "
                          "this many hours failed it too (default 6)")
-    ap.add_argument("--on-limit", choices=("wait", "stop"), default="stop",
+    ap.add_argument("--on-limit", choices=("wait", "stop"), default=None,
                     help="when the API's remaining budget runs low: wait until the reset, or "
-                         "stop cleanly and keep the cache for a rerun (default stop)")
+                         "stop cleanly and keep the cache for a rerun (default: wait "
+                         "without a token, stop with one)")
     ap.add_argument("--reserve", type=int, default=3, metavar="N",
                     help="requests left unspent in each budget before pacing (default 3)")
     ap.add_argument("--workflow", default=WORKFLOW, metavar="FILE",
@@ -1183,22 +1227,26 @@ def main(argv=None):
             ap.error(f"no timeout-minutes for the check job of {a.workflow} in the tree: "
                      "give --timeout-min")
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if a.on_limit is None:
+        a.on_limit = "stop" if token else "wait"
+        print(f"ci_stats: --on-limit not given: default {a.on_limit} "
+              + ("(a token is set: the budget is 5000 requests an hour)" if token else
+                 "(no GH_TOKEN/GITHUB_TOKEN: 60 requests an hour, stopping would end "
+                 "almost at once with nothing)"), file=sys.stderr)
+    a.incomplete = []
     api = Api(a.cache, token, a.repo, on_limit=a.on_limit, reserve=a.reserve)
     try:
         if a.before:
             ra, rb = (measure(api, s, u, a) for s, u in (a.before, a.after))
             print(json.dumps({"before": ra, "after": rb}, indent=1, sort_keys=True)
                   if a.json else compare_text(ra, rb))
-            return 0
+            return finish(a, token)
         rep = measure(api, parse_ts(a.since), parse_ts(a.until), a)
     except NoRequest as e:
         print("ci_stats:", e, file=sys.stderr)
         return 2
     print(json.dumps(rep, indent=1, sort_keys=True) if a.json else report_text(rep))
-    if not token:
-        print("ci_stats: no GH_TOKEN/GITHUB_TOKEN: unauthenticated API; "
-              "see 'left out' above", file=sys.stderr)
-    return 0
+    return finish(a, token)
 
 
 if __name__ == "__main__":

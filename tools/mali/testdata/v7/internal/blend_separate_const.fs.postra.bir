@@ -1,0 +1,18 @@
+block0 {
+        r2 = LSHIFT_AND.i32 r60, #0x1f, #0x0.b0
+        r2:r3 = LD_TILE.v4.f16 #0xff000000, r2, #0xed000
+        r4 = V2F32_TO_V2F16.clamp_0_1 u0, u0[1]
+        r5 = FADD.v2f16 r4.neg, #0x3c00.h00
+        r2 = FMA.v2f16 r2, r5, #0x0.neg
+        r0 = FADD.v2f16.clamp_0_1 r0, #0x0.neg
+        r0 = FMA.v2f16 r0, r4, r2
+        r2 = V2F32_TO_V2F16.clamp_0_1 u1, u1
+        r4 = FADD.v2f16 r2.neg.h00, #0x3c00.h00
+        r3 = FMA.v2f16 r3.h00, r4.h00, #0x0.neg
+        r1 = FADD.v2f16.clamp_0_1 r1, #0x0.neg
+        r2 = FMA.v2f16 r1.h00, r2.h00, r3.h00
+        r1 = MKVEC.v2i16 r2.h00, r1.h11
+        r0 = BLEND.f16 r0:r1, r60, #0x19, #0xed000, _.h00, sr_count:2, sr_count_2:2
+        JUMP r48
+}
+

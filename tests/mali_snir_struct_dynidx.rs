@@ -35,7 +35,16 @@
 //!   compared there) and in the product (the GL core's compile and link
 //!   under `mali-shader-nir`, `mali_ref::compile_pair`, every region and
 //!   the FAU words, the members' values gl_ref.py set included). A counted loop's indices are constant once
-//!   `nir_opt_loop_unroll` has run, and the reads are the FAU's.
+//!   `nir_opt_loop_unroll` has run, and the reads are the FAU's. The
+//!   nested uniform indices of `nested_struct_array_dynamic_index_*` make
+//!   an address of several terms, which `nir_opt_load_store_vectorize`
+//!   parses as Mesa does (opt_load_store_vectorize.rs
+//!   `parse_entry_key_from_offset`, plan #494 item snir-lsv).
+//! - [`CAPPED`]: the same, but for the kept loops' pass counter
+//!   (src/shaderc/online/mali/snir/loop_cap.rs): the indices of
+//!   `dynamic_loop_nested_struct_array_*` are the counters of loops bound
+//!   by uniforms, so the addresses hold the loops' phis, whose low zero
+//!   bits come from `get_phi_num_lsb` (range_analysis.rs).
 //! - [`LOADED`]: an index read from a uniform; the read is one `LD_PKA`
 //!   from the block in memory, which the product's record does not carry
 //!   yet (snir/product.rs `memory_loads`, as tests/mali_snir_uniidx.rs's
@@ -43,8 +52,6 @@
 //!   never earlier; the words up to it are compared with Mesa's by the
 //!   lib test `a_struct_array_member_at_a_uniform_s_index_is_mesa_s_ld_pka`
 //!   (src/shaderc/online/mali/snir/uniform_index_tests.rs).
-//! - [`LEFT`]: translated, then stopped at a named step of a later pass,
-//!   each pinned here so the item that ports it sees the program move.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -59,8 +66,23 @@ use yakogl::shaderc::online::mali::snir::{product, PassError};
 
 /// Mesa's words on the path and in the product: (reference, case under
 /// `dEQP-GLES2.functional.shaders.struct.uniform.`).
-const MESA_EQUAL: &[(&str, &str)] =
-    &[("lnsa_fs", "loop_nested_struct_array_fragment"), ("lnsa_vs", "loop_nested_struct_array_vertex")];
+const MESA_EQUAL: &[(&str, &str)] = &[
+    ("lnsa_fs", "loop_nested_struct_array_fragment"),
+    ("lnsa_vs", "loop_nested_struct_array_vertex"),
+    ("nsadi_fs", "nested_struct_array_dynamic_index_fragment"),
+    ("nsadi_vs", "nested_struct_array_dynamic_index_vertex"),
+];
+
+/// Mesa's words on the path and in the product but for the kept loops'
+/// pass counter (src/shaderc/online/mali/snir/loop_cap.rs, the back end's
+/// one DELIBERATE deviation, docs/notes/mali-loop-board-failures.md): the
+/// bounds are uniforms, so Mesa keeps the loops. The path is compared
+/// without the counter (`loop_cap::without`), the product with
+/// `mali_ref::differences_members_but_cap`.
+const CAPPED: &[(&str, &str)] = &[
+    ("dlnsa_fs", "dynamic_loop_nested_struct_array_fragment"),
+    ("dlnsa_vs", "dynamic_loop_nested_struct_array_vertex"),
+];
 
 /// Translated, stopped at the product's record of a load from memory.
 const LOADED: &[(&str, &str)] = &[
@@ -68,31 +90,6 @@ const LOADED: &[(&str, &str)] = &[
     ("sadi_vs", "struct_array_dynamic_index_vertex"),
     ("amdi_fs", "array_member_dynamic_index_fragment"),
     ("amdi_vs", "array_member_dynamic_index_vertex"),
-];
-
-/// Translated, stopped at a later pass's step: (reference, case, the
-/// refusal).
-const LEFT: &[(&str, &str, &str)] = &[
-    (
-        "nsadi_fs",
-        "nested_struct_array_dynamic_index_fragment",
-        "nir_opt_load_store_vectorize: an address of several terms",
-    ),
-    (
-        "nsadi_vs",
-        "nested_struct_array_dynamic_index_vertex",
-        "nir_opt_load_store_vectorize: an address of several terms",
-    ),
-    (
-        "dlnsa_fs",
-        "dynamic_loop_nested_struct_array_fragment",
-        "nir_opt_load_store_vectorize: an address of a phi (get_phi_num_lsb is not ported)",
-    ),
-    (
-        "dlnsa_vs",
-        "dynamic_loop_nested_struct_array_vertex",
-        "nir_opt_load_store_vectorize: an address of a phi (get_phi_num_lsb is not ported)",
-    ),
 ];
 
 /// The product's refusal of a program that loads from the block in
@@ -134,13 +131,20 @@ fn reference(name: &str) -> mali_ref::Reference {
     mali_ref::Reference::load(&format!("deqp_snir_sdyn_{name}"))
 }
 
-#[test]
-fn counted_loop_indices_into_a_uniform_struct_array_are_mesa_s_words() {
+/// Each pair of `list` is Mesa's words on the path (`cap`: compiled
+/// without the kept loops' pass counter) and in the product (the counter
+/// left out of the compare where the path keeps a loop).
+fn assert_mesa_equal(list: &[(&str, &str)], cap: bool) {
     let _one = serial();
     let mut bad = Vec::new();
-    for &(name, case) in MESA_EQUAL {
+    for &(name, case) in list {
         let r = reference(name);
-        match program(&r.vs, &r.fs) {
+        let path = if cap {
+            yakogl::shaderc::online::mali::snir::loop_cap::without(|| program(&r.vs, &r.fs))
+        } else {
+            program(&r.vs, &r.fs)
+        };
+        match path {
             Ok(pair) => {
                 let d: Vec<String> =
                     mali_ref::differences(&r, &pair).into_iter().filter(|d| !d.contains(": FAU words ours")).collect();
@@ -159,6 +163,20 @@ fn counted_loop_indices_into_a_uniform_struct_array_are_mesa_s_words() {
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+#[test]
+fn counted_loop_indices_into_a_uniform_struct_array_are_mesa_s_words() {
+    assert_mesa_equal(MESA_EQUAL, false);
+}
+
+/// The nested run-time indices of a dynamic loop: the address of a
+/// `load_ubo` is a sum of terms, the loop counters' phis among them
+/// (opt_load_store_vectorize.rs `parse_entry_key_from_offset`, the phi's
+/// low zero bits from range_analysis.rs).
+#[test]
+fn dynamic_loop_indices_are_mesa_s_words_but_for_the_pass_counter() {
+    assert_mesa_equal(CAPPED, true);
 }
 
 #[test]
@@ -183,21 +201,6 @@ fn a_uniform_s_index_into_a_uniform_struct_array_is_taken_up_to_the_record() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-#[test]
-fn nested_run_time_indices_translate_and_stop_at_a_later_pass() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for &(name, case, want) in LEFT {
-        let r = reference(name);
-        match program(&r.vs, &r.fs) {
-            Ok(_) => bad.push(format!("{name} ({case}) compiles now: move it to MESA_EQUAL or LOADED")),
-            Err(e) if e == want => {}
-            Err(e) => bad.push(format!("{name} ({case}): {e} (pinned: {want})")),
-        }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
 /// Every `deqp_snir_sdyn_*` reference on disk is in one of the lists, and
 /// each names its case in its `.license`.
 #[test]
@@ -209,8 +212,7 @@ fn every_reference_is_listed() {
         .filter_map(|n| n.strip_prefix("deqp_snir_sdyn_")?.strip_suffix(".expect.json").map(str::to_string))
         .collect();
     on_disk.sort();
-    let all: Vec<(&str, &str)> =
-        MESA_EQUAL.iter().chain(LOADED).copied().chain(LEFT.iter().map(|&(n, c, _)| (n, c))).collect();
+    let all: Vec<(&str, &str)> = MESA_EQUAL.iter().chain(CAPPED).chain(LOADED).copied().collect();
     let mut listed: Vec<String> = all.iter().map(|(n, _)| n.to_string()).collect();
     listed.sort();
     assert_eq!(on_disk, listed);

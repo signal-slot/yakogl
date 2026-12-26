@@ -41,8 +41,8 @@ use yakogl_mali_bi_ir::early::FauLayout;
 use super::compile_bifrost::{compile_bifrost, CompileError, Compiled};
 use super::pipeline::{self, Variant};
 use super::pipeline_tests::{
-    arch7_dir, arch7_names, arch7_read, leak, mark_do_while, pair_link, read_back, refusal, varying_link,
-    vertex_options, PairLink,
+    arch7_dir, arch7_names, arch7_read, declare_bound_of, leak, mark_do_while, pair_link, read_back, refusal,
+    varying_link, vertex_options, PairLink,
 };
 use super::select_bifrost::{Idvs, Options};
 use super::Stage;
@@ -93,6 +93,7 @@ fn fragment(p: &PairLink) -> Got {
                 idvs: Idvs::None,
                 outputs_written: info.outputs_written,
                 fau: FauLayout::default(),
+                is_blend: false,
             };
             compile(&mut fsh, &mut sel)
         }
@@ -118,7 +119,7 @@ fn vertex_variant(p: &PairLink, variant: Variant, idvs: Idvs, fau: &mut FauLayou
     match run() {
         Err(r) => Got::Pipeline(r),
         Ok(mut sh) => {
-            let mut sel = Options { gpu_id: G31, idvs, outputs_written: 0, fau: fau.clone() };
+            let mut sel = Options { gpu_id: G31, idvs, outputs_written: 0, fau: fau.clone(), is_blend: false };
             let got = compile(&mut sh, &mut sel);
             *fau = sel.fau;
             got
@@ -196,8 +197,14 @@ fn pair(read: &dyn Fn(&str) -> Option<String>) -> Vec<(&'static str, Verdict)> {
     };
     let fs = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| fragment(&p)));
     let mut fau = FauLayout::default();
+    let no_idvs = format!("bi_should_idvs: {}", pipeline::NO_IDVS);
     let pos = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        vertex_variant(&p, Variant::Position, Idvs::Position, &mut fau)
+        match vertex_variant(&p, Variant::Position, Idvs::Position, &mut fau) {
+            // no IDVS (gl_PointSize below arch 9): the one program
+            // (BI_IDVS_NONE), which Mesa's files name as the position one
+            Got::Pipeline(why) if why == no_idvs => vertex_variant(&p, Variant::None, Idvs::None, &mut fau),
+            got => got,
+        }
     }));
     let var = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         vertex_variant(&p, Variant::Varying, Idvs::Varying, &mut fau)
@@ -206,11 +213,12 @@ fn pair(read: &dyn Fn(&str) -> Option<String>) -> Vec<(&'static str, Verdict)> {
     for (variant, got) in [("fs", fs), ("vs.position", pos), ("vs.varying", var)] {
         let want = POINTS.map(|pt| read(&format!("{variant}.{pt}.bir")).unwrap_or_default());
         let code = read(&format!("{variant}.code"));
-        let v = match code {
+        let v = match (code, got) {
             // Mesa compiled no such variant (a vertex shader without IDVS):
-            // ours must be refused by the pipeline or the pair is wrong
-            None => continue,
-            Some(code) => verdict(got, &want, &code),
+            // ours must refuse it as such
+            (None, Ok(Got::Pipeline(why))) if why == no_idvs => continue,
+            (None, _) => Err(("pipeline".to_string(), "Mesa made no such program (no IDVS), ours does".to_string())),
+            (Some(code), got) => verdict(got, &want, &code),
         };
         out.push((variant, v));
     }
@@ -244,7 +252,12 @@ fn run(names: &[String], read: &(dyn Fn(&str, &str) -> Option<String> + Sync), t
         for (variant, v) in vs {
             match v {
                 Ok(None) => equal += 1,
-                Ok(Some(why)) => *refused.entry(why).or_insert(0) += 1,
+                Ok(Some(why)) => {
+                    if std::env::var_os("YAKOGL_BIFROST_COMPILE_SWEEP_LIST").is_some() {
+                        std::println!("REFUSED {n}.{variant}: {why}");
+                    }
+                    *refused.entry(why).or_insert(0) += 1
+                }
                 Err((stage, what)) => fails.push((stage, format!("{n}.{variant}"), what)),
             }
         }
@@ -260,6 +273,8 @@ fn the_bifrost_compile_on_the_arch_7_references() {
     let dir = arch7_dir();
     let read = |n: &str, ext: &str| match ext {
         "vert" | "frag" => Some(arch7_read(n, ext)),
+        /* aliased attributes: declared from the .bind file */
+        "vs.ssa.nir" => std::fs::read_to_string(format!("{dir}/{n}.{ext}")).ok().map(|t| declare_bound_of(n, t)),
         _ => std::fs::read_to_string(format!("{dir}/{n}.{ext}")).ok(),
     };
     let (equal, refused, fails) = run(&names, &read, 4);
@@ -290,6 +305,8 @@ fn the_bifrost_compile_sweep() {
     names.sort();
     let read = |n: &str, ext: &str| match ext {
         "vert" | "frag" => Some(arch7_read(n, ext)),
+        /* aliased attributes: declared from the .bind file */
+        "vs.ssa.nir" => std::fs::read_to_string(format!("{dir}/{n}.{ext}")).ok().map(|t| declare_bound_of(n, t)),
         _ => std::fs::read_to_string(format!("{dir}/{n}.{ext}")).ok(),
     };
     let threads = std::env::var("YAKOGL_BIFROST_COMPILE_SWEEP_THREADS").ok().and_then(|t| t.parse().ok()).unwrap_or(4);

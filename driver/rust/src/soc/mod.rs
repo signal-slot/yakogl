@@ -6,6 +6,9 @@
 #[cfg(any(feature = "imx8mp", test))]
 pub mod imx8mp;
 
+#[cfg(any(feature = "imx8mn", test))]
+pub mod imx8mn;
+
 #[cfg(any(feature = "am62p", test))]
 pub mod am62p;
 

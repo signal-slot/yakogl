@@ -35,8 +35,9 @@
 //!
 //! What the record needs and this path does not give yet is refused here by
 //! name, never guessed: a look-up whose level a sampler-state variant
-//! remaps, a descriptor index no look-up reads below one that is read, a
-//! flat varying, a varying layout of a size that is not whole words. A
+//! remaps, a descriptor index no look-up reads below one that is read
+//! (arch 10's; the arch-7 compile binds there what Mesa binds), a flat
+//! varying, a varying layout of a size that is not whole words. A
 //! program that loads uniforms from memory keeps its block's layout in the
 //! record ([`loaded_block`]). A vertex shader's cube look-up in a build
 //! that reports ES 2.0 is the six-layer read the old path makes
@@ -228,8 +229,29 @@ impl Samplers {
     /// reads index i), of which `cube` are read as cube maps, in stage
     /// `sh` whose sampler uniforms the link indexed as `b`; `m` is the
     /// stage's front-end module, which `sh` was translated from.
-    fn of(sh: &Shader, b: &Bindings, m: &ir::Module<'_>, textures: u64, cube: u64) -> R<Samplers> {
+    ///
+    /// `unread_elements` (the arch-7 compile) takes an element of a sampler
+    /// array that no look-up reads below an index that is read: it holds
+    /// the element's own binding, as Mesa's does. Mesa's link marks every
+    /// element of an active sampler uniform used (gl_nir_link_uniforms.c:
+    /// 913-918, `shader_samplers_used`, the program's `SamplersUsed`), so
+    /// the state tracker binds the texture of that element's unit there
+    /// (st_atom_texture.c:113-121 skips only an index whose bit is clear),
+    /// and panfrost writes its descriptor and its sampler (pan_cmdstream.c:
+    /// 1955-1979, 2037-2041); the jm_ref scene `sampler_hole` holds Mesa's
+    /// frame (tools/mali/panfrost/jm_ref/gl/scenes.txt). Without it (arch
+    /// 10) the element is refused.
+    fn of(
+        sh: &Shader,
+        b: &Bindings,
+        m: &ir::Module<'_>,
+        textures: u64,
+        cube: u64,
+        unread_elements: bool,
+    ) -> R<Samplers> {
         let mut out = Samplers { cube, ..Samplers::NONE };
+        /* bit i: a structure's index nothing reads, filled below */
+        let mut holes = 0u64;
         out.n = (u64::BITS - textures.leading_zeros()) as usize;
         if out.n > MAX_LOOK_UPS {
             return refuse("a descriptor index past the record's sampler bindings");
@@ -246,17 +268,21 @@ impl Samplers {
                 /* an index nothing reads: of a sampler of a structure the
                  * stage does not look up (no variable holds it;
                  * opaque_indices numbers it as Mesa's get_next_index does),
-                 * filled below; an element of a sampler array is refused,
-                 * Mesa binds no texture there either (st_atom_texture.c:
-                 * 118-120) and the old path takes it */
+                 * filled below; an element of a sampler array is refused
+                 * without `unread_elements` (arch 10) and holds its own
+                 * binding with it, which Mesa's link marks used */
                 /* an element of a structure's sampler array nothing reads
                  * is such a structure index too: Mesa's variable is the
                  * structure, numbered whole (lower_samplers.rs
                  * `reserves_indices`) */
-                if holder(i).is_some_and(|k| !sh.var(b.vars[k]).name.starts_with(lower_samplers::SPLIT_PREFIX)) {
+                if !holder(i).is_some_and(|k| !sh.var(b.vars[k]).name.starts_with(lower_samplers::SPLIT_PREFIX)) {
+                    holes |= 1 << i;
+                    continue;
+                }
+                if !unread_elements {
                     return refuse("a descriptor index no look-up reads below one that is read");
                 }
-                continue;
+                /* arch 7: the element's own binding, as a read one's */
             }
             let k = holder(i).map_or(refuse("a descriptor index of no sampler uniform"), Ok)?;
             let var = sh.var(b.vars[k]);
@@ -288,7 +314,7 @@ impl Samplers {
          * the list, so the hole names the binding of the next index read,
          * a texture the draw samples anyway (the old path's rule,
          * mali/mod.rs) */
-        for i in (0..out.n.saturating_sub(1)).rev().filter(|&i| (textures >> i) & 1 == 0) {
+        for i in (0..out.n.saturating_sub(1)).rev().filter(|&i| (holes >> i) & 1 != 0) {
             out.binding[i] = out.binding[i + 1];
         }
         Ok(out)
@@ -387,23 +413,49 @@ fn slot_varying(
 
 /// The mediump and lowp uniforms of a stage (the fp16 storage of
 /// `LowerPrecisionFloat16Uniforms`, as the measures take them:
-/// from_ir_tests.rs `fp16_names`).
-struct Fp16<'a> {
-    decls: &'a [reflect::UniformDecl<'a>],
+/// from_ir_tests.rs `fp16_names`): their names alone, each as its length
+/// in two bytes and its bytes. The stage's parse, which the names are read
+/// from, is given back (a run holds both stages' lists through all its
+/// steps).
+pub(super) struct Fp16<'a> {
+    names: &'a [u8],
 }
 
 impl<'a> Fp16<'a> {
-    fn of(stage: u32, glsl: &[u8], a: &Arena<'a>) -> Option<Fp16<'a>> {
+    pub(super) fn of(stage: u32, glsl: &[u8], a: &Arena<'a>) -> Option<Fp16<'a>> {
+        use crate::shaderc::online::ast::Precision;
         let st = if stage == SHC_STAGE_FRAGMENT { sema::Stage::Fragment } else { sema::Stage::Vertex };
+        let mark = a.used();
         let src = core::str::from_utf8(glsl).ok()?;
         let src = a.alloc_str(src).ok()?;
         let d = reflect::interface(a, st, src).ok()?;
-        Some(Fp16 { decls: d.uniforms })
+        let fp16 = |u: &&reflect::UniformDecl<'_>| matches!(u.precision, Precision::Medium | Precision::Low);
+        let bytes = d.uniforms.iter().filter(fp16).map(|u| 2 + u.name.len()).sum();
+        let names = a.alloc_filled(bytes, 0u8).ok()?;
+        let mut at = 0;
+        for u in d.uniforms.iter().filter(fp16) {
+            let n = u.name.len();
+            names[at..at + 2].copy_from_slice(&u16::try_from(n).ok()?.to_le_bytes());
+            names[at + 2..at + 2 + n].copy_from_slice(u.name.as_bytes());
+            at += 2 + n;
+        }
+        // SAFETY: the source's copy and the parse are not read again; the
+        // names were copied out of them.
+        let names = unsafe { a.keep_only(mark, names) };
+        Some(Fp16 { names })
     }
 
     fn has(&self, name: &str) -> bool {
-        use crate::shaderc::online::ast::Precision;
-        self.decls.iter().any(|u| u.name == name && matches!(u.precision, Precision::Medium | Precision::Low))
+        let mut rest = self.names;
+        while let [a, b, tail @ ..] = rest {
+            let n = usize::from(u16::from_le_bytes([*a, *b]));
+            let Some((this, next)) = tail.split_at_checked(n) else { return false };
+            if this == name.as_bytes() {
+                return true;
+            }
+            rest = next;
+        }
+        false
     }
 }
 
@@ -414,20 +466,41 @@ impl<'a> Fp16<'a> {
 /// (`powervr::abi::with_attrib_map`), whose rows say where each declared
 /// attribute went. The module stays at the source's locations: two
 /// attributes the map binds to one location are two variables there.
-fn front<'a>(
+pub(super) fn front<'a>(
     stage: u32,
     glsl: &[u8],
     map: Option<&ShcAttribMap>,
     a: &'a Arena<'a>,
 ) -> R<(ir::Module<'a>, Option<&'a [Option<u8>]>)> {
-    use crate::shaderc::online::powervr::abi::{matrix_columns, with_attrib_map};
+    front_over(stage, glsl, map, false, a)
+}
+
+/// [`front`], and with `dead_loads` a load no path runs (mod.rs
+/// `dead_sides`) of an attribute the map did not place is no refusal
+/// (`powervr::abi::with_attrib_map_over`): the arch-7 program's, whose map
+/// is always the link's and leaves out every attribute that is not
+/// active (mod.rs `arch7_record`).
+pub(super) fn front_over<'a>(
+    stage: u32,
+    glsl: &[u8],
+    map: Option<&ShcAttribMap>,
+    dead_loads: bool,
+    a: &'a Arena<'a>,
+) -> R<(ir::Module<'a>, Option<&'a [Option<u8>]>)> {
+    use crate::shaderc::online::powervr::abi::{matrix_columns, with_attrib_map_over};
     let l = codegen::lower_source_nir(stage, glsl, &[], a)
         .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses a stage" })?;
     let Some(map) = map.filter(|_| stage == SHC_STAGE_VERTEX) else {
         return Ok((l.module, None));
     };
     let module = a.alloc_copy(core::slice::from_ref(&l.module)).map_err(oom)?;
-    let (_, rows) = with_attrib_map(a, &module[0], l.reflection.attribs, map)
+    let dead: &[bool] = if dead_loads {
+        super::super::dead_sides(&l.module, a)
+            .map_err(|_| PassError::Refused { pass: PASS, shape: "the attribute map does not apply" })?
+    } else {
+        &[]
+    };
+    let (_, rows) = with_attrib_map_over(a, &module[0], l.reflection.attribs, map, dead)
         .map_err(|_| PassError::Refused { pass: PASS, shape: "the attribute map does not apply" })?;
     let bound = a.alloc_filled(256, None::<u8>).map_err(oom)?;
     for r in l.reflection.attribs {
@@ -445,15 +518,14 @@ fn front<'a>(
 /// A translated stage at the `ssa` point (gl_nir_linker.c:55-66, as
 /// pipeline_tests.rs `translated_at_ssa`). The translation keeps the
 /// instruction table at the arena's far end, where it grows in place
-/// (`Shader::instrs_to_far_end`); with `keep_far` it stays there, for the
-/// run's own stage, whose passes grow it further; otherwise it is given
-/// back, for the other stage's translation.
-fn at_ssa<'r, 'a>(
+/// (`Shader::instrs_to_far_end`), and it stays there: for the run's own
+/// stage, whose passes grow it further, and for the other stage until its
+/// passes ahead of the link are done ([`ahead_of_link`]).
+pub(super) fn at_ssa<'r, 'a>(
     m: &ir::Module<'a>,
     partner: &ir::Module<'_>,
     fp16: &Fp16<'_>,
     bound: Option<&'a [Option<u8>]>,
-    keep_far: bool,
     a: &'r Arena<'a>,
 ) -> R<Shader<'r, 'a>> {
     /* the translation's own tables and the module's rewrites are dead once
@@ -467,23 +539,46 @@ fn at_ssa<'r, 'a>(
     let mark = sh.compact_mark();
     super::lower_vars_to_ssa::lower_vars_to_ssa(&mut sh)?;
     super::remove_dead_variables::remove_dead_variables(&mut sh, mode::FUNCTION_TEMP | mode::SHADER_TEMP)?;
+    /* the translation's and the two passes' dead entries go before the
+     * tables are packed (most of what the translation made: a value it
+     * builds per reader and removes again) */
+    sh.sweep();
     // SAFETY: the two passes return no data of their own.
     unsafe { sh.compact(mark) }?;
-    if !keep_far {
-        sh.instrs_from_far_end()?;
-    }
     Ok(sh)
 }
+
+/// The other stage of a run, just translated ([`at_ssa`]), through the
+/// link's first `gl_nir_opts` before the run's own stage is translated
+/// (`pipeline::link_opts_ahead`): the loop removes most of a translated
+/// shader, and while the shader is the arena's top each pass packs it
+/// (`Shader::compact_mark`), so the second translation, a run's deepest
+/// step, works above a shader of a few hundred instructions instead of
+/// one of thousands. The far end then goes back for that translation.
+///
+/// The loop's refusal is the inner result: the link met it after the
+/// run's own stage's steps, so [`run`] reports it where the link did.
+fn ahead_of_link(sh: &mut Shader) -> R<R<()>> {
+    let r = pipeline::link_opts_ahead(sh, ARCH);
+    sh.instrs_from_far_end()?;
+    Ok(r)
+}
+
+/// `pan_arch` of the product's GPUs (Valhall, the Mali-G310 and G610).
+const ARCH: u32 = 10;
 
 /// The varying precisions a translated shader declares at the temporary
 /// places: the vertex shader's outputs (location, first component,
 /// precision), or the fragment shader's inputs (location, precision)
-/// (pipeline_tests.rs `shader_precisions`).
-fn precisions<'a>(sh: &Shader, m: u32, a: &Arena<'a>) -> R<&'a [(u8, u8, u8)]> {
+/// (pipeline_tests.rs `shader_precisions`). Into `room`, which the caller
+/// allocated before the shader was translated, so that the shader stays
+/// the arena's top; a shader with more varying variables than `room`
+/// holds gets a list of its own.
+pub(super) fn precisions<'a>(sh: &Shader, m: u32, room: &'a mut [(u8, u8, u8)], a: &Arena<'a>) -> R<&'a [(u8, u8, u8)]> {
     let of = |v: u32| *sh.var(VarId(v));
     let hit = |v: &super::Var| v.mode == m && v.location >= i32::from(VARYING_SLOT_VAR0);
     let n = (0..sh.num_vars()).filter(|&v| hit(&of(v))).count();
-    let out = a.alloc_filled(n, (0u8, 0u8, 0u8)).map_err(oom)?;
+    let out = if n <= room.len() { &mut room[..n] } else { a.alloc_filled(n, (0u8, 0u8, 0u8)).map_err(oom)? };
     for (o, v) in out.iter_mut().zip((0..sh.num_vars()).map(of).filter(hit)) {
         *o = (v.location as u8, v.location_frac, v.precision);
     }
@@ -510,29 +605,52 @@ fn run<'a>(
     let fp16f = Fp16::of(SHC_STAGE_FRAGMENT, src.fs, a).ok_or(PassError::Mali(MaliError::OutOfScratch))?;
     let placement = Placement::of(&vm, &fm, a)?;
     let places: &[Place] = placement.places(&fm, a)?;
-    /* the run's own stage last: it keeps the far end for its passes
-     * (`at_ssa`) until the back end, when the other stage has used it */
-    let (mut vsh, mut fsh) = match which {
+    /* the precision lists' room, before the shaders */
+    let vs_room = a.alloc_filled(vm.outputs.len(), (0u8, 0u8, 0u8)).map_err(oom)?;
+    let fs_room = a.alloc_filled(fm.inputs.len(), (0u8, 0u8, 0u8)).map_err(oom)?;
+    let fs_prec = a.alloc_filled(fm.inputs.len(), (0u8, 0u8)).map_err(oom)?;
+    /* the other stage first, through its passes ahead of the link; the
+     * run's own stage last: it keeps the far end for its passes until the
+     * back end. The precisions are the `ssa` point's */
+    let (mut vsh, mut fsh, vs_prec, fs_prec3, ahead) = match which {
         Which::Vertex(_) => {
-            let fsh = at_ssa(&fm, &vm, &fp16f, None, false, a)?;
-            (at_ssa(&vm, &fm, &fp16v, bound, true, a)?, fsh)
+            let mut fsh = at_ssa(&fm, &vm, &fp16f, None, a)?;
+            let fs_prec3 = precisions(&fsh, mode::SHADER_IN, fs_room, a)?;
+            let ahead = ahead_of_link(&mut fsh)?;
+            let vsh = at_ssa(&vm, &fm, &fp16v, bound, a)?;
+            let vs_prec = precisions(&vsh, mode::SHADER_OUT, vs_room, a)?;
+            (vsh, fsh, vs_prec, fs_prec3, ahead)
         }
         Which::Fragment => {
-            let vsh = at_ssa(&vm, &fm, &fp16v, bound, false, a)?;
-            (vsh, at_ssa(&fm, &vm, &fp16f, None, true, a)?)
+            let mut vsh = at_ssa(&vm, &fm, &fp16v, bound, a)?;
+            let vs_prec = precisions(&vsh, mode::SHADER_OUT, vs_room, a)?;
+            let ahead = ahead_of_link(&mut vsh)?;
+            let fsh = at_ssa(&fm, &vm, &fp16f, None, a)?;
+            let fs_prec3 = precisions(&fsh, mode::SHADER_IN, fs_room, a)?;
+            (vsh, fsh, vs_prec, fs_prec3, ahead)
         }
     };
-    let vs_prec = precisions(&vsh, mode::SHADER_OUT, a)?;
-    let fs_prec3 = precisions(&fsh, mode::SHADER_IN, a)?;
-    let fs_prec = a.alloc_filled(fs_prec3.len(), (0u8, 0u8)).map_err(oom)?;
+    /* a list of its own (`precisions`) may be longer than the room */
+    let fs_prec = match fs_prec.get_mut(..fs_prec3.len()) {
+        Some(room) => room,
+        None => a.alloc_filled(fs_prec3.len(), (0u8, 0u8)).map_err(oom)?,
+    };
     for (o, x) in fs_prec.iter_mut().zip(fs_prec3) {
         *o = (x.0, x.2);
     }
     let link = VaryingLink { fs_precision: Some(fs_prec), vs_precision: Some(vs_prec), places: Some(places) };
     match which {
         Which::Vertex(variant) => {
-            let bindings =
-                pipeline::vertex_and_samplers(&mut vsh, Some(&mut fsh), variant, &Options { arch: 10, link }, None)?;
+            /* a fragment shader refused ahead of the link is one refused
+             * before the link (vs.rs `vertex_and_samplers`): the vertex
+             * shader links alone, and where that needs the fragment
+             * shader the program's refusal is the fragment shader's */
+            let fs = if ahead.is_ok() { Some(&mut fsh) } else { None };
+            let linked = pipeline::vertex_and_samplers(&mut vsh, fs, variant, &Options { arch: ARCH, link }, None);
+            let bindings = match (linked, ahead) {
+                (Err(PassError::Refused { pass: "nir_opt_varyings", .. }), Err(e)) => return Err(e),
+                (r, _) => r?,
+            };
             /* the uniform block's words by the old front end's module, as
              * the measures map them (select_tests.rs `variant_of`) */
             let m = super::super::lower_source(SHC_STAGE_VERTEX, src.vs, &[], a)
@@ -565,7 +683,7 @@ fn run<'a>(
             let ubo = memory_loads(&p).then_some(ubo);
             let no_psiz = match variant {
                 Variant::Position => no_psiz_copy(&mut p, &mut out[c.words..])?,
-                Variant::Varying => 0,
+                Variant::Varying | Variant::None => 0,
             };
             Ok(Run {
                 words: c.words,
@@ -582,7 +700,14 @@ fn run<'a>(
             })
         }
         Which::Fragment => {
-            let opts = FragmentOptions { arch: 10, link, nr_cbufs_for_fragcolor: 1 };
+            /* a vertex shader refused ahead of the link: the link met its
+             * refusal after the fragment shader's own steps up to the link,
+             * whose refusal comes first */
+            if let Err(e) = ahead {
+                pipeline::fragment_at_link(&mut fsh, &link)?;
+                return Err(e);
+            }
+            let opts = FragmentOptions { arch: ARCH, link, nr_cbufs_for_fragcolor: 1 };
             let linked = pipeline::fragment_and_layout(&mut fsh, Some(&mut vsh), &opts, None)?;
             let generic = generic_slots(linked.layout.as_ref().map(|l| &l[..]).unwrap_or(&[]), |location| {
                 slot_varying(location, &linked.origins, &placement, places, &vm, &fm)
@@ -790,7 +915,25 @@ fn stage_samplers(
     if samplers & !textures != 0 || cube & !textures != 0 {
         return Err(PassError::Mali(MaliError::Defect(super::super::Defect::IrIndex)));
     }
-    Samplers::of(sh, b, m, textures, cube)
+    Samplers::of(sh, b, m, textures, cube, false)
+}
+
+/// [`Samplers::of`] for the arch-7 compile (snir/product_bifrost.rs): the
+/// sampler bindings of descriptor indices 0 to the highest one read, of
+/// the stage `sh` whose sampler uniforms the link indexed as `b`, from its
+/// front-end module `m`; the same rule and the same refusals but one: an
+/// element of a sampler array no look-up reads below an index that is
+/// read holds its own binding, as Mesa's ([`Samplers::of`]'s
+/// `unread_elements`).
+#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
+pub(super) fn sampler_bindings(
+    sh: &Shader,
+    b: &Bindings,
+    m: &ir::Module<'_>,
+    textures: u64,
+) -> R<([u8; MAX_LOOK_UPS], usize)> {
+    let s = Samplers::of(sh, b, m, textures, 0, true)?;
+    Ok((s.binding, s.n))
 }
 
 /// The generic slots of `layout` (the vertex shader's varying layout) as
@@ -862,6 +1005,7 @@ pub(in crate::shaderc::online::mali) fn stage_code<'s>(stage: u32, code: &'s [u6
             program: 0,
             awaits_program: None,
             tls_size: 0,
+            arch7: None,
         },
         fau,
         ubo: old_select::UboLayout::NONE,

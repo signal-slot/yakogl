@@ -517,6 +517,60 @@ with tempfile.TemporaryDirectory() as td:
         for k, v in zip(("GH_TOKEN", "GITHUB_TOKEN"), saved[1:]):
             if v is not None:
                 os.environ[k] = v
+    # --on-limit's default depends on the token; an explicit value wins; a cut
+    # or empty fetch exits 3 and says so
+    seen = {}
+
+    class Cut(NoToken):
+        def get_json(self, path, params=None):
+            if "/jobs" in path and "1003" in path:
+                raise cs.RateLimited(path + ": core rate limit")
+            return super().get_json(path, params)
+
+    class Empty(NoToken):
+        def get_json(self, path, params=None):
+            if path.endswith("/runs"):
+                return {"workflow_runs": []}
+            return super().get_json(path, params)
+
+    def run_main(extra, token, cls=NoToken):
+        for k in ("GH_TOKEN", "GITHUB_TOKEN"):
+            os.environ.pop(k, None)
+        if token:
+            os.environ["GH_TOKEN"] = "t"
+
+        def mk(cache, tok, repo, **kw):
+            seen.update(kw)
+            return cls()
+        cs.Api = mk
+        o, e = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e):
+            rc = cs.main(["--since", "2026-12-01T00:00:00Z", "--until",
+                          "2026-12-02T00:00:00Z", "--cache", td] + extra)
+        os.environ.pop("GH_TOKEN", None)
+        return rc, e.getvalue()
+    try:
+        rc, e = run_main([], False)
+        check("on-limit: no token, none given: wait, said on stderr",
+              (seen["on_limit"], "default wait" in e and "no GH_TOKEN" in e), ("wait", True))
+        rc, e = run_main([], True)
+        check("on-limit: token, none given: stop, said on stderr",
+              (seen["on_limit"], "default stop" in e), ("stop", True))
+        rc, e = run_main(["--on-limit", "stop"], False)
+        check("on-limit: explicit stop kept without a token",
+              (seen["on_limit"], "default" in e.split("ci_stats: no GH_TOKEN")[0]), ("stop", False))
+        rc, e = run_main(["--on-limit", "wait"], True)
+        check("on-limit: explicit wait kept with a token", seen["on_limit"], "wait")
+        rc, e = run_main([], False, Cut)
+        check("cut fetch: exit 3 and the message",
+              (rc, "INCOMPLETE" in e and "the jobs of the runs" in e), (3, True))
+        rc, e = run_main([], False, Empty)
+        check("0 runs while pull requests merged: exit 3 and the message",
+              (rc, "INCOMPLETE" in e and "0 runs fetched" in e), (3, True))
+        rc, e = run_main([], False)
+        check("complete fetch: exit 0, no incomplete line", (rc, "INCOMPLETE" in e), (0, False))
+    finally:
+        cs.Api = saved[0]
     try:
         cs.window("2026-12-02T00:00:00Z..2026-12-01T00:00:00Z")
         check("window: reversed refused", False, True)

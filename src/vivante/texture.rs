@@ -218,6 +218,8 @@ pub fn wide128_plane_format(format: u8) -> Option<GcTexfmt> {
 
 pub use yakogl_core::gpu::vivante::wide128_sampled;
 
+pub use yakogl_core::gpu::vivante::float_depth_compare;
+
 pub use yakogl_core::gpu::vivante::GC_HW_SAMPLER_SLOTS;
 
 pub use yakogl_core::gpu::vivante::companion_slot;
@@ -899,10 +901,14 @@ fn emit_slot(f: &mut GcFrame, out: &mut DrawSlots, slot: u32, t: &GlesTextureBin
 /// filter becomes NEAREST, as Mesa does for a depth view
 /// (etnaviv_texture_desc.c:324-328; only a depth texture has a compare mode
 /// in GL). MIN and MAG stay: the texture engine filters the compare results
-/// (PCF). `compare_op & 8` (fixed-point depth) does not reach the word: the
-/// texture engine compares fixed and float depth alike in this first cut
-/// (the note's 4.1; float depth's unclamped compare is the shader route,
-/// not done). Under GL_NONE (bit 4) the word is what it was before compares.
+/// (PCF). `compare_op & 8` (fixed-point depth) does not reach the word. A
+/// float depth binding the shader compares (`float_depth_compare`, the
+/// note's section 10) keeps the same word on its `EXT_R32F` texels, as
+/// Mesa's sampler state keeps the compare for its emulated `Z32_FLOAT`
+/// (etnaviv_texture_desc.c:112-113 reads the gallium state, not the
+/// format): the engine does not compare on that format (x2-gles3-rerun4),
+/// and the plain look-up the shader makes hands it no reference. Under
+/// GL_NONE (bit 4) the word is what it was before compares.
 ///
 /// Only a depth binding compares ([`compares_depth`]): ES 3.0.6 3.8.15 applies
 /// the compare mode to a DEPTH_COMPONENT or DEPTH_STENCIL texture alone, and

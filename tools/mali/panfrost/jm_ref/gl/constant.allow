@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# vbuf-constant: u_vbuf uploads a disabled array's current value
+# (glVertexAttrib4f) into its one upload buffer before the enabled
+# arrays (u_vbuf.c:1229-1239, the constant at offset 0, `pos` after it,
+# both attributes on buffer 0's memory); the GL core stages the current
+# value and each array in buffers of their own (src/mali/backend.rs
+# `vertex_attributes`).
+vbuf-constant - ^c0/j1/vertex_draw/attributes/[01]/offset: (16|0)$
+vbuf-constant + ^c0/j1/vertex_draw/attributes/[01]/offset: (0|32)$
+vbuf-constant - ^c0/j1/vertex_draw/attributes/buffers/1/pointer: @c0/j1/vertex_draw/attributes/buffers/0/pointer$
+vbuf-constant + ^c0/j1/vertex_draw/attributes/buffers/1/pointer: @c0/j1/vertex_draw/attributes/buffers/1/pointer$

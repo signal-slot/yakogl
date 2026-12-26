@@ -14,6 +14,13 @@
 //! (snir/product.rs `compile_program`); `uniform_api.random.13`'s pair
 //! needs 3.7 MB at its deepest run. The reserve is gone.
 //!
+//! The same refusal met dEQP-GLES2 uniform_api.random.3, 21, 23, 24, 25 and
+//! 79 on the OK3572-C's shader NIR image (plan #494 item snir-scratch,
+//! issue #27010): their runs held more than the scratch has, random.21's
+//! about twice it. The scratch is not larger; the path holds less
+//! (docs/notes/mali-shader-nir.md, "What a run holds"). [`SCRATCH`] has
+//! the six: [`the_runs_fit_the_product_s_scratch`].
+//!
 //! Each program of [`PROGRAMS`] (references under tools/mali/testdata,
 //! Mesa 26.2.1's words, drawn with their struct members set) is checked
 //! twice: `mali::compile_program_stage` takes both stages in the product's
@@ -54,6 +61,22 @@ const PROGRAMS: &[&str] = &[
     /* shaders.struct.uniform.* */
     "deqp_unif2_fs_struct_uniform",
     "deqp_unif2_vs_struct_uniform",
+];
+
+/// The dEQP-GLES2 uniform_api.random programs whose runs ran out of the
+/// product's scratch on the path, by their sources under
+/// tools/mali/testdata (`<name>.vert`, `<name>.frag`, as dEQP logs them),
+/// and whether the path compiles the program today. One it does not
+/// compile yet stops at a step of its own, which is another item's
+/// (samplers in arrays of arrays of structures): for it the scratch is
+/// only not to be the stop.
+const SCRATCH: &[(&str, bool)] = &[
+    ("deqp_snir_scratch_r3", false),
+    ("deqp_snir_ubo_r21", true),
+    ("deqp_snir_scratch_r23", false),
+    ("deqp_snir_scratch_r24", true),
+    ("deqp_snir_scratch_r25", true),
+    ("deqp_snir_scratch_r79", false),
 ];
 
 /// One program at a time: the compiler's scratch, keep arena and record
@@ -159,6 +182,32 @@ fn compile_program_stage_takes_the_programs() {
         let r = mali_ref::Reference::load(name);
         let [v, f] = program_stages(&r.vs, &r.fs);
         if v != "ok" || f != "ok" {
+            broken.push(format!("{name}: vertex {v}; fragment {f}"));
+        }
+    }
+    assert!(broken.is_empty(), "{}", broken.join("\n"));
+}
+
+/// The runs of each program of [`SCRATCH`] fit the product's scratch
+/// (`store::SCRATCH_BYTES`, which `program_stages` compiles in): the
+/// programs the path compiles compile in both stages, and no program's
+/// verdict is the scratch.
+#[test]
+fn the_runs_fit_the_product_s_scratch() {
+    let _one = one_at_a_time();
+    let out_of_scratch = yakogl::shaderc::online::mali::MaliError::OutOfScratch.message();
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let read = |name: &str, ext: &str| {
+        let p = dir.join(format!("{name}.{ext}"));
+        std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+    };
+    let mut broken = Vec::new();
+    for &(name, compiles) in SCRATCH {
+        let [v, f] = program_stages(&read(name, "vert"), &read(name, "frag"));
+        println!("{name}: vertex {v}; fragment {f}");
+        if v == out_of_scratch || f == out_of_scratch {
+            broken.push(format!("{name}: out of the product's scratch: vertex {v}; fragment {f}"));
+        } else if compiles && (v != "ok" || f != "ok") {
             broken.push(format!("{name}: vertex {v}; fragment {f}"));
         }
     }

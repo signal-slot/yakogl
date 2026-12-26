@@ -6,4 +6,5 @@ set=gles2
 commit=d19a6da49be51b5b329e81d18f1a3b102e801774
 date=2026-12-24
 result=cases
+variant=lanez-mode13
 scope=22 vertex-stage dEQP-GLES2 cases (the 8 that passed at f2538b20 and failed at 7d917455, the other vertex Fails of the 7d917455 sweep, 10 controls) under lane-z knob modes 0, 4 and 13 (CONFIG_DEQP_MP2_LANE_Z_MODE), each mode on four boots, alternating, with the boot's lane-z level read (CONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT=y); a case is '<case> lane_z=<mode>@<round>'; console_source=sdlog (MP2_SDLOG=1, the printk ring read back from raw SD sectors)

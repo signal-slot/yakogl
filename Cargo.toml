@@ -219,6 +219,13 @@ mali-shader-nir = ["gpu-mali", "yakogl-shaderc/mali-shader-nir", "yakogl-shaderc
 # off by default it changes nothing; it is the way to build the old walks
 # alone once the path is the default (issue #11251).
 mali-old-walks = ["yakogl-shaderc/mali-old-walks", "yakogl-shaderc-mali?/mali-old-walks"]
+# The arch-7 Mali (Bifrost, the job manager: the Mali-G31 of the Orange Pi
+# Zero 2W, docs/notes/mali-arch7-backend.md): the back end draws for it
+# through src/mali/jm/ with programs compiled at their first draw by
+# src/shaderc/online/mali/snir/product_bifrost.rs, which needs an allocator.
+# Without it an arch-7 GPU is brought up and every draw on it refused by
+# name. It implies `mali-shader-nir`. Off by default.
+mali-bifrost = ["mali-shader-nir", "yakogl-shaderc-mali?/mali-bifrost", "yakogl-mali?/mali-bifrost"]
 # The Vivante depth canary (the C's CONFIG_YAKOGL_VIVANTE_DEPTH_GUARD): a
 # guard either side of the depth surface, filled with a pattern, so what the
 # pixel engine writes outside the surface can be read back. Bring-up only.

@@ -25,6 +25,7 @@ pub static yakogl_gl_backend_hooks: BackendHooks = BackendHooks {
     owned_layout: hook_owned_layout,
     write_texels: hook_write_texels,
     read_texels: crate::vivante::storage::gc_read_texels,
+    index_bounds: crate::gl::hooks::no_index_bounds,
     #[cfg(feature = "host-test")]
     rig_reset: hook_rig_reset,
 };

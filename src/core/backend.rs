@@ -1689,6 +1689,15 @@ pub struct GlesDraw {
     /// for every target of a back end that owns no layout. In what was tail
     /// padding.
     pub target_tiled: u8,
+    /// [`GlesDraw::index_min`] and [`GlesDraw::index_max`] hold the
+    /// smallest and the largest index of this indexed draw, whose indices
+    /// the back end reads in place at `index_buf_gpu` (`index_cpu` null):
+    /// set for a back end that asks (`gl::hooks::index_bounds`, the Mali's
+    /// arch-7 path), from the GL core's per-buffer cache of them
+    /// (`gl::index_bounds`, Mesa's `pan_minmax_cache`). False for every
+    /// other draw: a staged one carries its indices in `index_cpu`, and a
+    /// back end that does not ask is never given them. In what was padding.
+    pub index_bounds_valid: bool,
     /// The CPU view of each `targets[k]`'s storage (the attached level,
     /// face or layer, as [`GlesDraw::target_cpu`] is for the frame's own
     /// target; `[0]` is `target_cpu`), null for a slot with no memory or no
@@ -1705,6 +1714,12 @@ pub struct GlesDraw {
     /// through `target_cpus` (the GC7000's tiled shadows). After
     /// `target_cpus`.
     pub target_pitches: [u32; GLES_MAX_TARGETS],
+    /// The smallest index of an in-place indexed draw, with
+    /// [`GlesDraw::index_bounds_valid`]. After `target_pitches`.
+    pub index_min: u32,
+    /// The largest index of an in-place indexed draw, with
+    /// [`GlesDraw::index_bounds_valid`].
+    pub index_max: u32,
 }
 
 /// Attachment 0's row pitch in pixels: [`GlesDraw::target_pitch`], else the
@@ -1832,6 +1847,9 @@ impl GlesDraw {
         target_cpus: [core::ptr::null_mut(); GLES_MAX_TARGETS],
         target_pitches: [0; GLES_MAX_TARGETS],
         target_tiled: 0,
+        index_bounds_valid: false,
+        index_min: 0,
+        index_max: 0,
     };
 }
 

@@ -4,7 +4,7 @@
 //! texture.units on the back end's owned tiled storage (issue #24,
 //! docs/notes/gc-tiled-storage.md).
 //!
-//! With the tiled twin (src/vivante/tiled_copy.rs) every mipmapped cube a
+//! With the old tiled twin (since deleted) every mipmapped cube a
 //! draw samples takes one of its 16 entries and part of its 16 MiB budget:
 //! sixteen cubes in the fragment stage and one more in the vertex stage want
 //! seventeen, and the draw is refused (GL_OUT_OF_MEMORY with the owned
@@ -29,7 +29,7 @@
 //!   (driver/samples/zephyr/deqp/boards/armadillo_x2_mimx8ml8_a53.conf),
 //!   and the draw is recorded and sampled from that storage.
 //!
-//! In both, the draw makes no tiled copy. tiled_copy.rs keeps no public
+//! In both, the draw makes no tiled copy. The twin kept no public
 //! counter of its entries, so "no copy" is what a copy cannot happen
 //! without: its `refresh` allocates every copy in the data heap
 //! (`osal::gpu_alloc(heap_data())`) and adds the CPU tile pass to the back
@@ -93,7 +93,7 @@ struct Platform {
     allocated: u64,
     freed: u64,
     /// Allocations in the data heap, where a tiled copy is made
-    /// (tiled_copy.rs `refresh`, `heap_data()`).
+    /// (where the old twin's `refresh` allocated).
     data_allocated: u64,
     /// Bytes live, every heap (the X2's one carve-out holds them all), and
     /// their high-water.

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# Format: <id> <side> <regex on "path: value">; side - is Mesa's line, +
+# the builder's.
+
+# constant: 0.5 in an 8-bit target. Mesa 26.2.1 multiplies by the shifted
+# maximum (`pan_pack_blend_constant`, G/pan_cmdstream.c:261-280: 0x7f80);
+# the board's Mesa 25.0.7 truncates to the channel first (0x7f00), and the
+# builder follows the board (src/mali/blend.rs `pack_constant`).
+constant - /blend/0/blend_constant: 32640$
+constant + /blend/0/blend_constant: 32512$

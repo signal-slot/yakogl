@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The GL path's own scenes (tests/gl_ref.rs), beside jm_ref/scenes.txt:
+# GL state the arch-7 path builds that no jm_ref scene draws, in the same
+# form (tools/mali/gl_ref.py's arguments; shader paths relative to this
+# directory). `JM_REF_DIR=tools/mali/panfrost/jm_ref/gl jm_ref.sh <shim>`
+# writes their excerpts here (<scene>.mem).
+#
+# name  vertex shader  fragment shader  gl_ref.py arguments
+uniform_array uniform_array.vert uniform_array.frag --uniform-values
+uniform_varying uniform_varying.vert uniform_varying.frag --uniform-values
+highp_varying highp_varying.vert highp_varying.frag --uniform-values
+varyorder varyorder.vert varyorder.frag
+# the frame shaders and the clear quad: a second frame that keeps the
+# target, or one plane of the depth/stencil buffer, and a scissored or
+# masked clear drawn into it
+preload_depth ../../tri/pf_tri.vert ../../tri/pf_tri.frag --second-frame --depth-stencil --second-clear stencil
+preload_stencil ../../tri/pf_tri.vert ../../tri/pf_tri.frag --second-frame --depth-stencil --second-clear depth
+clear_scissor ../../tri/pf_tri.vert ../../tri/pf_tri.frag --second-frame --second-clear colour --second-clear-scissor 8,4,40,30
+clear_mask ../../tri/pf_tri.vert ../../tri/pf_tri.frag --second-frame --second-clear colour --second-clear-mask 1,0,1,0
+clear_depth_scissor ../../tri/pf_tri.vert ../../tri/pf_tri.frag --second-frame --depth-stencil --second-clear depth --second-clear-scissor 8,4,40,30
+# the frame shaders on a target of no whole tile (600 is not a multiple of
+# 16 or 32): gl_test case 168's second pass (a kept target and stencil)
+preload_stencil_600 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --size 600x600 --second-frame --depth-stencil --second-clear depth
+preload_zs_600 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --size 600x600 --second-frame --depth-stencil
+preload_600 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --size 600x600 --second-frame
+# blend shaders: GL blend states the fixed-function unit cannot run on v7
+# (`pan_blend_can_fixed_function`, a constant whose channels differ), each
+# drawn with Mesa's blend shader (tools/mali/testdata/v7/internal/blend_*)
+blend_shader_const ../../tri/pf_tri.vert ../../tri/pf_tri.frag --blend-func CONSTANT_COLOR,ONE_MINUS_CONSTANT_COLOR --blend-color 0.25,0.5,0.75,1
+blend_shader_mask ../../tri/pf_tri.vert ../../tri/pf_tri.frag --blend-func CONSTANT_COLOR,ONE_MINUS_CONSTANT_COLOR --blend-color 0.25,0.5,0.75,1 --color-mask 1,0,1,1
+blend_shader_saturate ../../tri/pf_tri.vert ../../tri/pf_tri.frag --blend-func SRC_ALPHA_SATURATE,ONE
+blend_shader_separate ../../tri/pf_tri.vert ../../tri/pf_tri.frag --blend-func CONSTANT_COLOR,ONE_MINUS_CONSTANT_COLOR,ONE,ZERO --blend-color 0.25,0.5,0.75,1
+blend_shader_sub ../../tri/pf_tri.vert ../../tri/pf_tri.frag --blend-func SRC_ALPHA,DST_ALPHA --blend-equation FUNC_SUBTRACT
+blend_shader_equations ../../tri/pf_tri.vert ../../tri/pf_tri.frag --blend-func SRC_ALPHA_SATURATE,ONE_MINUS_SRC_COLOR,ONE,ONE --blend-equation FUNC_REVERSE_SUBTRACT,FUNC_SUBTRACT
+# gl_PointSize below arch 9: one vertex program without IDVS, a vertex job
+# and a tiler job; gl_PointCoord is LD_VAR_SPECIAL (no varying record),
+# with a per-vertex size (../psiz.vert) and a constant one
+pointcoord ../psiz.vert pointcoord.frag --prim points
+pointcoord_16 pointsize16.vert pointcoord.frag --prim points
+blend_shader_min ../../tri/pf_tri.vert ../../tri/pf_tri.frag --blend-func SRC_ALPHA,ONE_MINUS_SRC_ALPHA --blend-equation MIN,FUNC_ADD
+blend_shader_inv_dst_alpha ../../tri/pf_tri.vert ../../tri/pf_tri.frag --blend-func ONE_MINUS_DST_ALPHA,ONE_MINUS_SRC_ALPHA,ONE,ZERO
+# indices in an element buffer, read in place: the vertex job's bounds
+# from the per-buffer min/max cache (smallest index above 0, an offset
+# into the buffer); u8 indices too, which Mesa reads in place and the GL
+# core stages widened to u16
+elements16 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --interleaved --indices u16:2,3,4,4,3,5 --element-buffer 6
+elements8 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --interleaved --indices u8:3,4,5,5,4,2 --element-buffer 3
+# a framebuffer object of the depth/stencil renderbuffer alone: a frame of
+# no colour target (Mesa's dummy render target), and a second one that
+# draws back the depth and stencil the first wrote
+depth_only ../../tri/pf_tri.vert ../../tri/pf_tri.frag --depth-stencil --no-colour
+depth_only_preload ../../tri/pf_tri.vert ../../tri/pf_tri.frag --depth-stencil --no-colour --second-frame
+# vertex attribute records: a location the link numbered whose last load the
+# back end folds keeps its record and descriptor (dEQP-GLES2's
+# shaders.random.all_features.vertex.0 and .78 have such attributes)
+attr_latefold attr_latefold.vert attr_latefold.frag
+# dEQP-GLES2 attribute_location.bind_aliasing: 32 attributes, a_i and
+# a_{i+16} bound to location 15 - i (glsAttributeLocationTests.cpp's
+# BindMaxAliasingAttributeTest); max_inactive reads the a_{i+16} under
+# `if (0 != 0)` only (16 active), max_cond all 32 under opposite conditions
+alias_max_inactive alias_max_inactive.vert alias.frag --uniform-values --attrib-bindings a_0=15,a_16=15,a_1=14,a_17=14,a_2=13,a_18=13,a_3=12,a_19=12,a_4=11,a_20=11,a_5=10,a_21=10,a_6=9,a_22=9,a_7=8,a_23=8,a_8=7,a_24=7,a_9=6,a_25=6,a_10=5,a_26=5,a_11=4,a_27=4,a_12=3,a_28=3,a_13=2,a_29=2,a_14=1,a_30=1,a_15=0,a_31=0
+alias_max_cond alias_max_cond.vert alias.frag --uniform-values --attrib-bindings a_0=15,a_16=15,a_1=14,a_17=14,a_2=13,a_18=13,a_3=12,a_19=12,a_4=11,a_20=11,a_5=10,a_21=10,a_6=9,a_22=9,a_7=8,a_23=8,a_8=7,a_24=7,a_9=6,a_25=6,a_10=5,a_26=5,a_11=4,a_27=4,a_12=3,a_28=3,a_13=2,a_29=2,a_14=1,a_30=1,a_15=0,a_31=0
+# dEQP-GLES2 flush_finish.*'s draw (es2fFlushFinishTests.cpp): its program
+# and blend (ONE, ONE, FUNC_ADD), each of the test's quads one such draw
+flush_finish flush_finish.vert flush_finish.frag --blend-func ONE,ONE
+# a look-up in the vertex shader alone with an explicit LOD from a uniform,
+# dEQP-GLES2.functional.texture.vertex.*'s programs
+# (tools/mali/testdata/v7/texc): a 2D mip chain and a cube of five levels
+vertex_2d_lod ../../../testdata/v7/texc/vertex_2d_lod.vert ../../../testdata/v7/texc/vertex_2d_lod.frag --uniform-values --tex2d 8x8,4,LINEAR_MIPMAP_LINEAR,LINEAR,REPEAT,MIRRORED_REPEAT
+vertex_cube_lod ../../../testdata/v7/texc/vertex_cube_lod.vert ../../../testdata/v7/texc/vertex_cube_lod.frag --uniform-values
+# an element of a sampler array no look-up reads below one that is read
+# (both stages read u_var0[1], not u_var0[0]; dEQP-GLES2.functional.
+# uniform_api.random.22, .32): Mesa binds element 0's unit at index 0 too
+sampler_hole sampler_hole.vert sampler_hole.frag
