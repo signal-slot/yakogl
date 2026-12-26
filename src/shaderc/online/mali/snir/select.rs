@@ -94,6 +94,7 @@ use super::super::bir::{
     MAX_SRCS,
 };
 use super::super::emit;
+use super::super::fau::UBO_WORDS;
 use super::super::select::{self, UboLayout};
 use super::super::{Defect, MaliError};
 use super::io_fs::FsInfo;
@@ -2092,8 +2093,12 @@ pub fn ubo_layout(m: &Module<'_>, sh: &Shader) -> R<UboLayout> {
     if uniforms[..nu].iter().any(|u| !declared(u.0)) {
         return refuse_layout("a uniform no row of the module names (the link's moved rows not added)");
     }
-    let mut loads = [(0u16, 0u16); MAX];
-    let mut nl = 0;
+    /* the words of the load starting at each word of the block (0: none):
+     * any number of loads, as Mesa's push counts none (`bi_analyze_ranges`
+     * keeps a range per word, bi_opt_push_ubo.c:37-41, :78-82); the push
+     * takes the first ones while the FAU has room and leaves the rest
+     * `LD_PKA`s ([`UboLayout::from_loads`]) */
+    let mut loads = [0u8; UBO_WORDS];
     /* every block, in program order (Mesa's push walks the BIR blocks,
      * bi_opt_push_ubo.c:85-98) */
     let mut b = sh.start_block();
@@ -2111,20 +2116,17 @@ pub fn ubo_layout(m: &Module<'_>, sh: &Shader) -> R<UboLayout> {
             /* the load's words: two fp16 components a word */
             let def = sh.def(sh.instr(i).def);
             let words = (u16::from(def.comps) * u16::from(def.bits)).div_ceil(32);
-            match loads[..nl].iter_mut().find(|l| l.0 == first) {
-                Some(l) => l.1 = l.1.max(words),
-                None => {
-                    *loads.get_mut(nl).map_or(refuse_layout("more than 128 loads of the uniform block"), Ok)? =
-                        (first, words);
-                    nl += 1;
-                }
-            }
+            /* a word past the ones fau.rs `push_ubo` reads is
+             * `UboRowsFull` there */
+            let l = loads.get_mut(usize::from(first)).ok_or(PassError::Mali(MaliError::UboRowsFull))?;
+            *l = (*l).max(u8::try_from(words).map_err(|_| PassError::Mali(MaliError::Defect(Defect::IrIndex)))?);
         }
         b = sh.block_cf_tree_next(b);
     }
-    loads[..nl].sort_unstable();
-    if loads[..nl].windows(2).any(|w| w[0].0 + w[0].1 > w[1].0) {
+    /* in word order */
+    let mut in_order = loads.iter().enumerate().filter(|l| *l.1 != 0).map(|(w, &n)| (w as u16, u16::from(n)));
+    if in_order.clone().zip(in_order.clone().skip(1)).any(|(a, b)| a.0 + a.1 > b.0) {
         return refuse_layout("two load_ubo of the uniform block that share words");
     }
-    Ok(UboLayout::from_loads(m, &uniforms[..nu], &loads[..nl])?)
+    Ok(UboLayout::from_loads(m, &uniforms[..nu], &mut in_order)?)
 }
