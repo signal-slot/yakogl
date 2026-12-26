@@ -71,6 +71,14 @@ row: zephyr  orangepi_zero2w opi_wdt image (a running watchdog given a shorter i
 run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_wdt orangepi_zero2w-opi_wdt
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 
+row: zephyr  orangepi_zero2w opi_wdt_life image (a run past 16 s, fed by its main loop, that ends itself), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_wdt_life orangepi_zero2w-opi_wdt_life
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+row: zephyr  orangepi_zero2w opi_wdt_stuck image (a main loop that hangs), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_wdt_stuck orangepi_zero2w-opi_wdt_stuck
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
 row: zephyr  orangepi_zero2w opi_gpu_id image (the G31's power-on, identity and job-manager bring-up), built not run
 run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_gpu_id orangepi_zero2w-opi_gpu_id
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS

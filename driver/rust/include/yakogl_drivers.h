@@ -527,6 +527,8 @@ int yd_t6_hdmi0_pins(uintptr_t ioc, struct yd_t6_pins *out);
  * yd_h618_wdt_arm: the interval (seconds 1-16; more is 16), a restart, the
  * system-reset function, the enable; returns the MODE word written last.
  * yd_h618_wdt_feed: one write of the restart word. yd_h618_wdt_stop: MODE 0.
+ * yd_h618_wdt_alive: that write and 1 while uptime_ms is below lifetime_s
+ * seconds; then 0, no write. lifetime_s 0: 1, no write.
  * yd_h618_gpu_up: the GPU's power domain on, PLL_GPU at 432 MHz and locked,
  * the reset deasserted, gpu0 at 216 MHz, the bus gate open; no GPU register
  * touched. 0 (out->on 1), -EIO (the PLL did not lock; refusal), -EINVAL.
@@ -634,6 +636,7 @@ _Static_assert(sizeof(struct yd_h618_gpu_probe) == 172, "struct yd_h618_gpu_prob
 
 uint32_t yd_h618_wdt_arm(uintptr_t base, uint32_t seconds);
 void yd_h618_wdt_feed(uintptr_t base);
+int yd_h618_wdt_alive(uintptr_t base, uint64_t uptime_ms, uint32_t lifetime_s);
 void yd_h618_wdt_stop(uintptr_t base);
 int yd_h618_gpu_up(const struct yd_h618_bases *b, void (*delay_us)(uint32_t), struct yd_h618_gpu_up *out);
 int yd_h618_gpu_ident(uintptr_t gpu, struct yd_h618_gpu_ident *out);

@@ -14,14 +14,17 @@ config YAKOGL_ORANGEPI_ZERO2W
 if YAKOGL_ORANGEPI_ZERO2W
 
 config YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S
-	int "Seconds of uptime the watchdog is fed at most"
+	int "Seconds of uptime after which a run ends"
 	default 0
 	range 0 3600
 	help
-	  0: never fed. The SoC resets 16 s after the arming at boot,
-	  whatever the image does, and a run has that long. An image that
-	  needs longer names the uptime up to which a 1 s timer feeds it;
-	  the reset then comes within 16 s of that.
+	  0: the watchdog is never fed. The SoC resets 16 s after the arming
+	  at boot, whatever the image does, and a run has that long. An image
+	  that needs longer names the uptime up to which its main loop,
+	  through orangepi_zero2w_alive(), restarts the watchdog; the call
+	  that finds the uptime reached turns the GPU off and
+	  halts, and the reset comes within 16 s. A main loop that hangs is
+	  reset within 16 s of its last call.
 
 config YAKOGL_ORANGEPI_ZERO2W_GPU_PROBE
 	bool "The GPU's probe entries"

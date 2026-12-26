@@ -28,6 +28,7 @@ void ramlog_init(struct ramlog *l, volatile uint32_t *a, volatile uint32_t *b, u
 	l->zone[0] = a;
 	l->zone[1] = b;
 	l->slots = bytes / (RAMLOG_SLOT_WORDS * 4u);
+	l->head = (l->slots - 1u) / 2u;
 	l->run = run;
 	for (uint32_t i = 0; i < RAMLOG_SLOT_WORDS - 1u; i++) {
 		l->rec[i] = 0u;
@@ -36,6 +37,7 @@ void ramlog_init(struct ramlog *l, volatile uint32_t *a, volatile uint32_t *b, u
 	l->rec[1] = RAMLOG_VERSION;
 	l->rec[2] = run;
 	l->rec[3] = l->slots;
+	l->rec[4] = l->head;
 	for (uint32_t z = 0; z < RAMLOG_ZONES; z++) {
 		for (uint32_t i = 0; i < l->slots * RAMLOG_SLOT_WORDS; i++) {
 			l->zone[z][i] = 0u;
@@ -64,7 +66,10 @@ void ramlog_putc(struct ramlog *l, uint8_t c)
 	len = l->rec[1]++;
 	l->rec[2u + len / 4u] |= (uint32_t)c << (8u * (len % 4u));
 	crc = check_word(l->run, l->rec);
-	slot = 1u + (l->rec[0] - 1u) % (l->slots - 1u);
+	slot = l->rec[0];
+	if (slot > l->head) {
+		slot = l->head + 1u + (slot - 1u - l->head) % (l->slots - 1u - l->head);
+	}
 	for (uint32_t z = 0; z < RAMLOG_ZONES; z++) {
 		volatile uint32_t *s = l->zone[z] + slot * RAMLOG_SLOT_WORDS;
 
