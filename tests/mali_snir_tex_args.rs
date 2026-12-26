@@ -44,7 +44,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
 mod mali_ref;
 
-use yakogl::shaderc::online::mali::snir::{product, PassError};
+use yakogl::shaderc::online::mali::snir::product;
 
 const PREFIX: &str = "deqp_snir_texarg_";
 
@@ -65,14 +65,16 @@ const EQUAL: &[&str] = &[
     "rnd_texture_fragment_62",
 ];
 
-/// The programs the path compiles to other words than Mesa's, each with
-/// the region that differs first: none. all_features.fragment.20 (the
-/// halves of one V2F32_TO_V2F16 in the other order) is Mesa's since
+/// The programs the path compiled to other words than Mesa's when
+/// written, each with the region that differed first (printed only):
+/// none. all_features.fragment.20 (the halves of one V2F32_TO_V2F16 in
+/// the other order) is Mesa's since
 /// f8e9ebbdc, which makes a condition's built-in call ahead of its later
 /// constructor statements (tests/mali_snir_frag20.rs).
 const DIFFERS: &[(&str, &str)] = &[];
 
-/// The programs the path still refuses, each with its stop: none.
+/// The programs the path still refuses, each with its stop when written
+/// (printed only): none.
 const REFUSED: &[(&str, &str)] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
@@ -83,8 +85,7 @@ fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
     let src = product::Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None };
     let p = match product::compile_program(src, &a) {
         Ok(p) => p,
-        Err(PassError::Refused { pass, shape }) => return Err(format!("{pass}: {shape}")),
-        Err(PassError::Mali(e)) => return Err(format!("{e:?}")),
+        Err(e) => return Err(mali_ref::path_refusal(e)),
     };
     let stage = |c: &yakogl::shaderc::online::mali::StageCode<'_>| mali_ref::Stage {
         code: c.code.to_vec(),
@@ -166,32 +167,18 @@ fn equal_programs_are_mesa_s_words_in_the_product() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// A program of [`DIFFERS`] or [`REFUSED`] gives Mesa's words or a gap on
+/// the path, one of [`DIFFERS`] other words too (`mali_ref::unlowered_change`).
 #[test]
-fn differing_programs_still_differ_where_named() {
+fn unlowered_programs_are_mesa_s_words_or_a_gap() {
     let _one = serial();
-    for (n, region) in DIFFERS {
+    let mut bad = Vec::new();
+    let lists = DIFFERS.iter().map(|e| (e, mali_ref::Product::Differs));
+    for (&(n, was), product) in lists.chain(REFUSED.iter().map(|e| (e, mali_ref::Product::Equal))) {
         let name = format!("{PREFIX}{n}");
         let r = mali_ref::Reference::load(&name);
-        match program(&r.vs, &r.fs) {
-            Err(e) => panic!("{name}: the path refuses: {e}"),
-            Ok(pair) => {
-                let d = path_differences(&r, &pair);
-                assert!(!d.is_empty(), "{name} gives Mesa's words: move it to EQUAL");
-                assert!(d[0].starts_with(region), "{name}: another difference first: {}", d[0]);
-            }
-        }
+        let got = program(&r.vs, &r.fs).map(|pair| path_differences(&r, &pair));
+        bad.extend(mali_ref::unlowered_change(&name, &got, product, was));
     }
-}
-
-#[test]
-fn refused_programs_stop_by_name() {
-    let _one = serial();
-    for (n, stop) in REFUSED {
-        let name = format!("{PREFIX}{n}");
-        let r = mali_ref::Reference::load(&name);
-        match program(&r.vs, &r.fs) {
-            Err(e) => assert!(e.contains(stop), "{name}: another refusal: {e}"),
-            Ok(_) => panic!("{name} compiles: list it as equal or with its new stop"),
-        }
-    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

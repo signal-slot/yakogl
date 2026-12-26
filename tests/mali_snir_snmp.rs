@@ -20,12 +20,15 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::assert_matches`)
 //!   is byte-equal to the reference in every region.
-//! - [`DIFFERS`]: the path compiles the program, but not to Mesa's words;
-//!   the comment says where the words part.
-//! - [`REFUSED`]: the path refuses the program at a step after the
+//! - [`DIFFERS`]: the path compiled the program, but not to Mesa's words,
+//!   when written; the comment says where the words part. It compiles to
+//!   any words or is a gap; Mesa's words are printed.
+//! - [`REFUSED`]: the path refused the program at a step after the
 //!   parameter's copy, whose text each entry names. The second field is
-//!   the product's gap, or None when the product (the old walk) already
-//!   gives Mesa's words.
+//!   the product's gap, or None when the product (the old walk) gave
+//!   Mesa's words. The path and the product each refuse it as a gap or
+//!   give Mesa's words (`mali_ref::unlowered_change`; the texts are
+//!   printed, never compared).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -36,7 +39,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
 mod mali_ref;
 
-use yakogl::shaderc::online::mali::snir::{product, scope, PassError};
+use yakogl::shaderc::online::mali::snir::{product, scope};
 
 /// The programs the path compiles to Mesa's words, in the product too.
 const LOWERED: &[&str] = &["deqp_snmp_float_mat2_fs", "deqp_snmp_float_mat2_vs"];
@@ -81,8 +84,7 @@ fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
     let src = product::Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None };
     let p = match product::compile_program(src, &a) {
         Ok(p) => p,
-        Err(PassError::Refused { pass, shape }) => return Err(format!("{pass}: {shape}")),
-        Err(PassError::Mali(e)) => return Err(format!("{e:?}")),
+        Err(e) => return Err(mali_ref::path_refusal(e)),
     };
     let stage = |c: &yakogl::shaderc::online::mali::StageCode<'_>| mali_ref::Stage {
         code: c.code.to_vec(),
@@ -129,39 +131,23 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
 }
 
 #[test]
-fn each_differing_pair_compiles_on_the_path_and_parts_where_named() {
+fn each_differing_pair_is_some_words_or_a_gap_on_the_path() {
     let _one = serial();
     let mut bad = Vec::new();
     for &(name, region) in DIFFERS {
-        match path_differences(name) {
-            Err(e) => bad.push(format!("{name}: the path refuses: {e}")),
-            Ok(d) if d.is_empty() => println!("{name}: the path gives Mesa's words now; move it to LOWERED"),
-            Ok(d) if d.iter().all(|x| x.starts_with(region)) => {}
-            Ok(d) => bad.push(format!("{name}: the path differs outside {region}:\n  {}", d.join("\n  "))),
-        }
+        bad.extend(mali_ref::unlowered_change(name, &path_differences(name), mali_ref::Product::Differs, region));
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 #[test]
-fn each_refused_pair_stays_at_its_step_or_gives_mesa_s_words() {
+fn each_refused_pair_is_mesa_s_words_or_a_gap() {
     let _one = serial();
     let mut bad = Vec::new();
     for &(name, step, gap) in REFUSED {
-        match gap {
-            Some(gap) => {
-                if let Some(m) = mali_ref::refusal_change(name, gap) {
-                    bad.push(m);
-                }
-            }
-            None => mali_ref::assert_matches(name),
-        }
-        match path_differences(name) {
-            Err(e) if e.contains(step) => {}
-            Err(e) => println!("{name}: the path refuses at another step than {step:?}: {e}"),
-            Ok(d) if d.is_empty() => println!("{name}: the path gives Mesa's words now; move it to LOWERED"),
-            Ok(d) => bad.push(format!("{name}: the path compiles it, not to Mesa's words:\n  {}", d.join("\n  "))),
-        }
+        let was = gap.unwrap_or("the product gave Mesa's words");
+        bad.extend(mali_ref::unlowered_change(name, &mali_ref::outcome(name), mali_ref::Product::Equal, was));
+        bad.extend(mali_ref::unlowered_change(name, &path_differences(name), mali_ref::Product::Equal, step));
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

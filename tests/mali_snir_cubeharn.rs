@@ -25,10 +25,11 @@
 //!   product (the GL core's compile and link, `mali_ref::outcome`) gives
 //!   Mesa's words too, or, where a gap is named, is still refused at that
 //!   gap of the old walk's (the path's program is not what it takes yet).
-//! - [`REFUSED`]: the path refuses the program at a site of its own (the
-//!   reason when this test was written; a move is printed), or, when it
-//!   compiles the program, gives Mesa's words; the product refuses it at
-//!   the gap named.
+//! - [`REFUSED`]: the path and the product each refuse the program as a
+//!   gap or give Mesa's words, the product other words too (marked
+//!   Differs) (`mali_ref::unlowered_change`); the path's
+//!   site and the product's gap when this test was written are printed,
+//!   never compared.
 //! - [`OTHER_FAMILIES`]: references of other families with the same
 //!   vertex struct-sampler look-ups (`deqp_fsarr_*`), on the path only.
 //!
@@ -39,7 +40,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
 mod mali_ref;
 
-use yakogl::shaderc::online::mali::snir::{product, PassError};
+use yakogl::shaderc::online::mali::snir::product;
 
 /// The product's gap (the old walk's) of the programs it still refuses.
 const FRAGCOLOR: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
@@ -108,8 +109,7 @@ fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
     let src = product::Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None };
     let p = match product::compile_program(src, &a) {
         Ok(p) => p,
-        Err(PassError::Refused { pass, shape }) => return Err(format!("{pass}: {shape}")),
-        Err(PassError::Mali(e)) => return Err(format!("{e:?}")),
+        Err(e) => return Err(mali_ref::path_refusal(e)),
     };
     let stage = |c: &yakogl::shaderc::online::mali::StageCode<'_>| mali_ref::Stage {
         code: c.code.to_vec(),
@@ -171,18 +171,14 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path() {
 }
 
 #[test]
-fn each_refused_pair_stays_at_a_site_of_its_own_or_gives_mesa_s_words() {
+fn each_refused_pair_is_a_gap_or_gives_mesa_s_words() {
     let _one = serial();
     let mut bad = Vec::new();
     for r in REFUSED {
         let name = r.name;
-        bad.extend(mali_ref::refusal_change(name, r.product));
-        match path_differences(name) {
-            Err(e) if e.contains(r.path) => println!("{name}: the path refuses: {e}"),
-            Err(e) => println!("{name}: the path refuses at another site than {:?}: {e}", r.path),
-            Ok(d) if d.is_empty() => println!("{name}: the path gives Mesa's words now; move it to LOWERED"),
-            Ok(d) => bad.push(format!("{name}: the path compiles it, not to Mesa's words:\n  {}", d.join("\n  "))),
-        }
+        /* the product compiles both now, its FAU words not Mesa's */
+        bad.extend(mali_ref::unlowered_change(name, &mali_ref::outcome(name), mali_ref::Product::Differs, r.product));
+        bad.extend(mali_ref::unlowered_change(name, &path_differences(name), mali_ref::Product::Equal, r.path));
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

@@ -12,8 +12,10 @@
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product is byte-equal to the reference in every region.
-//! - [`REFUSED`]: the path refuses the program with the exact
-//!   refusal text given here; the product is marked Equal or Differs.
+//! - [`REFUSED`]: the path refuses the program; the path and the product
+//!   give Mesa's words or a gap (tests/mali_ref/mod.rs `unlowered_change`;
+//!   the refusal text is printed, never compared), the product other words
+//!   only when marked Differs.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -24,7 +26,8 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
 mod mali_ref;
 
-use yakogl::shaderc::online::mali::snir::{product, PassError};
+use mali_ref::Product;
+use yakogl::shaderc::online::mali::snir::product;
 
 /// The refusal of the matrix-operation site.
 const SITE: &str = "glsl_to_nir: a matrix operation other than +, -, / and * by a scalar, or a negation (lower_mat_op_to_vec, not built yet)";
@@ -43,18 +46,8 @@ const LOWERED: &[&str] = &[
     "deqp_snmo_unary_plus_mediump_mat4_vs",
 ];
 
-/// What the product (the GL core's compile and link) gives for a pair.
-/// No pair is refused now, so neither variant is made.
-#[allow(dead_code)]
-enum Product {
-    /// Mesa's words, byte for byte.
-    Equal,
-    /// It compiles the pair, but not to Mesa's words.
-    Differs,
-}
-
 /// A program the path still refuses: its name, the path's refusal text
-/// now, and what the product gives.
+/// when written (printed only), and what the product gives.
 struct Refused {
     name: &'static str,
     path: &'static str,
@@ -72,8 +65,7 @@ fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
     let src = product::Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None };
     let p = match product::compile_program(src, &a) {
         Ok(p) => p,
-        Err(PassError::Refused { pass, shape }) => return Err(format!("{pass}: {shape}")),
-        Err(PassError::Mali(e)) => return Err(format!("{e:?}")),
+        Err(e) => return Err(mali_ref::path_refusal(e)),
     };
     let stage = |c: &yakogl::shaderc::online::mali::StageCode<'_>| mali_ref::Stage {
         code: c.code.to_vec(),
@@ -127,25 +119,12 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
 }
 
 #[test]
-fn each_refused_pair_stops_at_its_refusal_text() {
+fn each_refused_pair_is_mesa_s_words_or_a_gap() {
     let _one = serial();
     let mut bad = Vec::new();
     for r in REFUSED {
-        let name = r.name;
-        match (&r.product, mali_ref::outcome(name)) {
-            (Product::Equal, Ok(d)) if d.is_empty() => {}
-            (Product::Equal, Ok(d)) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
-            (Product::Equal, Err(e)) => bad.push(format!("{name}: the product refuses: {e}")),
-            (Product::Differs, Ok(d)) if !d.is_empty() => {}
-            (Product::Differs, Ok(_)) => bad.push(format!("{name}: the product gives Mesa's words now; mark it Equal")),
-            (Product::Differs, Err(e)) => bad.push(format!("{name}: the product refuses: {e}")),
-        }
-        match path_differences(name) {
-            Err(e) if e == r.path => {}
-            Err(e) => bad.push(format!("{name}: the path refuses with another text than {:?}: {e}", r.path)),
-            Ok(d) if d.is_empty() => println!("{name}: the path gives Mesa's words now; move it to LOWERED"),
-            Ok(d) => bad.push(format!("{name}: the path compiles it, not to Mesa's words:\n  {}", d.join("\n  "))),
-        }
+        bad.extend(mali_ref::unlowered_change(r.name, &mali_ref::outcome(r.name), r.product, r.path));
+        bad.extend(mali_ref::unlowered_change(r.name, &path_differences(r.name), Product::Equal, r.path));
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

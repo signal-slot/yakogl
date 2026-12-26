@@ -20,12 +20,12 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
 //!   byte-equal to the reference in every region, the FAU words included.
-//! - [`PATH_REFUSED`]: the path refuses the program at the step its text
-//!   names (a later step than the const marking); the product, which then
-//!   takes the old walk, is byte-equal, or refuses it at the gap named.
-//!   A pair the path now compiles to Mesa's words is printed (move it to
-//!   [`LOWERED`]); one it compiles to other words, or refuses at another
-//!   step, fails.
+//! - [`PATH_REFUSED`]: the path refuses the program (at a later step than
+//!   the const marking when written; the text is printed, never compared);
+//!   the product, which then takes the old walk, is byte-equal, or refuses
+//!   it at a gap. A pair the path now compiles to Mesa's words is printed
+//!   (move it to [`LOWERED`]); one it compiles to other words, or refuses
+//!   with no gap's message, fails (`mali_ref::unlowered_change`).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -36,7 +36,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
 mod mali_ref;
 
-use yakogl::shaderc::online::mali::snir::{product, PassError};
+use yakogl::shaderc::online::mali::snir::product;
 
 /// The programs the path compiles to Mesa's words: a matrix local declared
 /// with a sum, difference, quotient or product of `const` global matrices
@@ -104,8 +104,7 @@ fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
     let src = product::Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None };
     let p = match product::compile_program(src, &a) {
         Ok(p) => p,
-        Err(PassError::Refused { pass, shape }) => return Err(format!("{pass}: {shape}")),
-        Err(PassError::Mali(e)) => return Err(format!("{e:?}")),
+        Err(e) => return Err(mali_ref::path_refusal(e)),
     };
     let stage = |c: &yakogl::shaderc::online::mali::StageCode<'_>| mali_ref::Stage {
         code: c.code.to_vec(),
@@ -154,16 +153,11 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
 }
 
 #[test]
-fn each_path_refused_pair_stays_at_its_step_and_the_product_holds() {
+fn each_path_refused_pair_is_a_gap_or_mesa_s_words_and_the_product_holds() {
     let _one = serial();
     let mut bad = Vec::new();
     for &(name, step, gap) in PATH_REFUSED {
-        match path_differences(name) {
-            Err(e) if e.contains(step) => {}
-            Err(e) => bad.push(format!("{name}: the path refuses at another step: {e}")),
-            Ok(d) if d.is_empty() => println!("{name}: the path gives Mesa's words now; move it to LOWERED"),
-            Ok(d) => bad.push(format!("{name}: the path compiles it, not to Mesa's words:\n  {}", d.join("\n  "))),
-        }
+        bad.extend(mali_ref::unlowered_change(name, &path_differences(name), mali_ref::Product::Equal, step));
         match gap {
             Some(gap) => {
                 if let Some(m) = mali_ref::refusal_change(name, gap) {

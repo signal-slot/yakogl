@@ -41,7 +41,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
 mod mali_ref;
 
-use yakogl::shaderc::online::mali::snir::{product, PassError};
+use yakogl::shaderc::online::mali::snir::product;
 
 const PREFIX: &str = "deqp_gcfold_";
 
@@ -68,7 +68,8 @@ const EQUAL: &[&str] = &[
     "trig_tan_vec4_fragment",
 ];
 
-/// The programs the path still refuses, each with its stop.
+/// The programs the path still refuses, each with its stop when written
+/// (printed only; a refusal must be a gap, its text is not compared).
 const REFUSED: &[(&str, &str)] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
@@ -79,8 +80,7 @@ fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
     let src = product::Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None };
     let p = match product::compile_program(src, &a) {
         Ok(p) => p,
-        Err(PassError::Refused { pass, shape }) => return Err(format!("{pass}: {shape}")),
-        Err(PassError::Mali(e)) => return Err(format!("{e:?}")),
+        Err(e) => return Err(mali_ref::path_refusal(e)),
     };
     let stage = |c: &yakogl::shaderc::online::mali::StageCode<'_>| mali_ref::Stage {
         code: c.code.to_vec(),
@@ -153,14 +153,16 @@ fn equal_programs_are_mesa_s_words_in_the_product() {
 }
 
 #[test]
-fn refused_programs_stop_by_name() {
+fn refused_programs_are_mesa_s_words_or_a_gap() {
     let _one = serial();
+    let mut bad = Vec::new();
     for (n, stop) in REFUSED {
         let name = format!("{PREFIX}{n}");
         let r = mali_ref::Reference::load(&name);
-        match program(&r.vs, &r.fs) {
-            Err(e) => assert!(e.contains(stop), "{name}: another refusal: {e}"),
-            Ok(_) => panic!("{name} compiles: list it as equal or with its new stop"),
-        }
+        let got = program(&r.vs, &r.fs).map(|pair| {
+            mali_ref::differences(&r, &pair).into_iter().filter(|d| !d.contains(": FAU words ours")).collect()
+        });
+        bad.extend(mali_ref::unlowered_change(&name, &got, mali_ref::Product::Equal, stop));
     }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

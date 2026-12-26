@@ -21,12 +21,13 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
 //!   byte-equal to the reference in every region, the FAU words included.
-//! - [`REFUSED`]: the product refuses the program at the gap it names
-//!   (`mali_ref::refusal_change`: a gap that closes or moves is printed,
-//!   not a failure); the path refuses it at a step of its own, or, when it
-//!   compiles the program, gives Mesa's words.
+//! - [`REFUSED`]: the product and the path each refuse the program as a
+//!   gap or give Mesa's words, the product other words too (marked
+//!   Differs) (`mali_ref::unlowered_change`: the refusal
+//!   text is printed, never compared; the gap named is the product's when
+//!   written).
 //! - [`PATH_REFUSED`]: the product compiles the program; the path refuses
-//!   it at a step of its own, or gives Mesa's words.
+//!   it as a gap, or gives Mesa's words.
 //!
 //! Every `deqp_sndyn_*` reference on disk is in one of the three lists.
 //!
@@ -39,7 +40,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
 mod mali_ref;
 
-use yakogl::shaderc::online::mali::snir::{product, PassError};
+use yakogl::shaderc::online::mali::snir::product;
 
 /// The programs the path compiles to Mesa's words.
 const LOWERED: &[&str] = &[
@@ -90,8 +91,7 @@ fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
     let src = product::Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None };
     let p = match product::compile_program(src, &a) {
         Ok(p) => p,
-        Err(PassError::Refused { pass, shape }) => return Err(format!("{pass}: {shape}")),
-        Err(PassError::Mali(e)) => return Err(format!("{e:?}")),
+        Err(e) => return Err(mali_ref::path_refusal(e)),
     };
     let stage = |c: &yakogl::shaderc::online::mali::StageCode<'_>| mali_ref::Stage {
         code: c.code.to_vec(),
@@ -120,14 +120,11 @@ fn serial() -> std::sync::MutexGuard<'static, ()> {
     ONE.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// The path refuses `name` (printed) or gives Mesa's words; a program it
-/// compiles to other words is in `bad`.
+/// The path refuses `name` as a gap (printed) or gives Mesa's words; a
+/// program it compiles to other words is in `bad`.
 fn path_stays_or_matches(name: &str, bad: &mut Vec<String>) {
-    match path_differences(name) {
-        Err(e) => println!("{name}: the path refuses: {e}"),
-        Ok(d) if d.is_empty() => println!("{name}: the path gives Mesa's words now; move it to LOWERED"),
-        Ok(d) => bad.push(format!("{name}: the path compiles it, not to Mesa's words:\n  {}", d.join("\n  "))),
-    }
+    let got = path_differences(name);
+    bad.extend(mali_ref::unlowered_change(name, &got, mali_ref::Product::Equal, "a step of its own"));
 }
 
 #[test]
@@ -169,9 +166,9 @@ fn each_refused_pair_stays_at_a_gap_or_gives_mesa_s_words() {
     let _one = serial();
     let mut bad = Vec::new();
     for &(name, gap) in REFUSED {
-        if let Some(m) = mali_ref::refusal_change(name, gap) {
-            bad.push(m);
-        }
+        /* the product compiles deqp_sndyn_fs_struct_uni now, its FAU words
+         * not Mesa's */
+        bad.extend(mali_ref::unlowered_change(name, &mali_ref::outcome(name), mali_ref::Product::Differs, gap));
         path_stays_or_matches(name, &mut bad);
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));

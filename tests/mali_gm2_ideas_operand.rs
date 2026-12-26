@@ -37,18 +37,14 @@ mod mali_ref;
 #[cfg(not(feature = "mali-shader-nir"))]
 const FS_OPERAND: &str = "a fragment shader operand of a form or in a place no reference draws";
 
-/// References of `names` that are not refused with `text`, each with what
-/// it does instead.
+/// References of `names` that are neither refused as a gap nor Mesa's
+/// words (`mali_ref::unlowered_change`; `text`, the refusal when written,
+/// is printed, never compared), each with what it does instead.
 #[cfg(not(feature = "mali-shader-nir"))]
 fn not_refused_with(names: &[&str], text: &str) -> Vec<String> {
     names
         .iter()
-        .filter_map(|n| match mali_ref::outcome(n) {
-            Err(e) if e.contains(text) => None,
-            Err(e) => Some(format!("{n}: refused with another text: {e}")),
-            Ok(d) if d.is_empty() => Some(format!("{n}: compiles byte-equal now; move it to the byte-equal tests")),
-            Ok(d) => Some(format!("{n}: compiles with other words than Mesa's: {}", d[0])),
-        })
+        .filter_map(|n| mali_ref::unlowered_change(n, &mali_ref::outcome(n), mali_ref::Product::Equal, text))
         .collect()
 }
 

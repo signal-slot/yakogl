@@ -32,7 +32,8 @@
 //!   refuses, leaves the stage to the link only when the classifier
 //!   (`nir::scope::owns`, through `snir::product::owns_alone`) keeps the
 //!   stage alone, and the classifier refuses it (the reason). The product
-//!   stays at the old path's gap, or gives Mesa's words.
+//!   refuses it as a gap or gives Mesa's words (`mali_ref::unlowered_change`;
+//!   the old path's gap when written is printed, never compared).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -43,7 +44,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
 mod mali_ref;
 
-use yakogl::shaderc::online::mali::snir::{product, PassError};
+use yakogl::shaderc::online::mali::snir::product;
 
 /// The refusal of the site these references were made for.
 const SITE: &str = "a grafted right-hand side with a shared value or a matrix product";
@@ -99,8 +100,7 @@ fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
     let src = product::Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None };
     let p = match product::compile_program(src, &a) {
         Ok(p) => p,
-        Err(PassError::Refused { pass, shape }) => return Err(format!("{pass}: {shape}")),
-        Err(PassError::Mali(e)) => return Err(format!("{e:?}")),
+        Err(e) => return Err(mali_ref::path_refusal(e)),
     };
     let stage = |c: &yakogl::shaderc::online::mali::StageCode<'_>| mali_ref::Stage {
         code: c.code.to_vec(),
@@ -176,9 +176,7 @@ fn each_refused_pair_is_mesa_s_words_on_the_path_and_stays_at_its_gap_in_the_pro
             Ok(d) => bad.push(format!("{name}: the path differs:\n  {}", d.join("\n  "))),
             Err(e) => bad.push(format!("{name}: the path refuses: {e}")),
         }
-        if let Some(m) = mali_ref::refusal_change(name, r.product) {
-            bad.push(m);
-        }
+        bad.extend(mali_ref::unlowered_change(name, &mali_ref::outcome(name), mali_ref::Product::Equal, r.product));
         let src = mali_ref::Reference::load(name);
         let glsl = if r.stage == FRAGMENT { &src.fs } else { &src.vs };
         match classifier_refusal(r.stage, glsl) {

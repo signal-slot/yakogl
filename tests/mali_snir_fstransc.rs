@@ -20,9 +20,9 @@
 //! (`snir::product::compile_program`; the FAU words are the product's
 //! record's, made after the path, so they are left out there) and through
 //! the product's route (`mali_ref::outcome`, the FAU words included). Each
-//! of [`STAYS_REFUSED`] is refused by the path with its pinned text, or
-//! moved on (printed, not a failure), and the product's route refuses it as
-//! a gap or compiles it (`mali_ref::refusal_change`).
+//! of [`STAYS_REFUSED`] is refused as a gap or gives Mesa's words, on the
+//! path and on the product's route (`mali_ref::unlowered_change`; the
+//! refusal text is printed, never compared).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -33,7 +33,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
 mod mali_ref;
 
-use yakogl::shaderc::online::mali::snir::{product, PassError};
+use yakogl::shaderc::online::mali::snir::product;
 
 const PREFIX: &str = "deqp_fstransc_";
 
@@ -68,7 +68,7 @@ const LOWERED: &[&str] = &[
 ];
 
 /// The references the path still refuses, without [`PREFIX`], and the
-/// start of the path's refusal.
+/// start of the path's refusal when written (printed only).
 const STAYS_REFUSED: &[(&str, &str)] = &[];
 
 /// The compiler's scratch and record cache are process-wide; the harness
@@ -86,8 +86,7 @@ fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
     let src = product::Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None };
     let p = match product::compile_program(src, &a) {
         Ok(p) => p,
-        Err(PassError::Refused { pass, shape }) => return Err(format!("{pass}: {shape}")),
-        Err(PassError::Mali(e)) => return Err(format!("{e:?}")),
+        Err(e) => return Err(mali_ref::path_refusal(e)),
     };
     /* the FAU words and the uniform rows are the record's: not compared */
     let stage = |c: &yakogl::shaderc::online::mali::StageCode<'_>| mali_ref::Stage {
@@ -139,22 +138,17 @@ fn each_lowered_reference_is_mesa_s_words_on_the_product_s_route() {
 }
 
 #[test]
-fn each_refused_reference_keeps_its_refusal() {
+fn each_refused_reference_is_mesa_s_words_or_a_gap() {
     let _one = serial();
     let mut bad = Vec::new();
     for (name, text) in STAYS_REFUSED {
         let name = format!("{PREFIX}{name}");
         let r = mali_ref::Reference::load(&name);
-        /* a path that takes it, or stops at another refusal, is printed:
-         * the product's route below holds the regressions */
-        match program(&r.vs, &r.fs) {
-            Err(e) if e.starts_with(text) => {}
-            Err(e) => println!("{name}: refused on the path with {e:?}, pinned {text:?}"),
-            Ok(_) => println!("{name}: compiles on the path now: move it to LOWERED or say why not"),
-        }
-        if let Some(m) = mali_ref::refusal_change(&name, mali_ref::GAP_SUFFIX) {
-            bad.push(m);
-        }
+        let path = program(&r.vs, &r.fs).map(|pair| {
+            mali_ref::differences(&r, &pair).into_iter().filter(|d| !d.contains(": FAU words ours")).collect()
+        });
+        bad.extend(mali_ref::unlowered_change(&name, &path, mali_ref::Product::Equal, text));
+        bad.extend(mali_ref::unlowered_change(&name, &mali_ref::outcome(&name), mali_ref::Product::Equal, text));
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

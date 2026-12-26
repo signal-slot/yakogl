@@ -49,8 +49,9 @@
 //! 38th statement (tests/mali_deqp_intval_i2.rs).
 //!
 //! A reference the compiler refuses is `#[ignore]`d and listed in
-//! [`REFUSED`] with the gap that refused it; `refusals_pinned` holds it to
-//! a gap's refusal or a compile, and prints either move; the lowering that lifts one
+//! [`REFUSED`] with the gap that refused it when written (printed only);
+//! `refusals_pinned` holds it to a gap's refusal or Mesa's words
+//! (`mali_ref::unlowered_change`), and prints either; the lowering that lifts one
 //! moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with other
 //! words than Mesa's) in the same commit and drops its `#[ignore]`.
 //! `deqp_intval_uniapi_texmixed` and `_mixvec` are pinned in
@@ -276,9 +277,9 @@ fn refused_assert_matches() {
     }
 }
 
-/// Each refused reference of [`REFUSED`] is refused as a gap or compiles
-/// (`mali_ref::refusal_change`: a refusal that moves, or a compile, is
-/// printed), each of [`DIFFERS`] compiles, and the lists cover every `deqp_ivtex_*` reference on disk and
+/// Each refused reference of [`REFUSED`] is refused as a gap or compiles to
+/// Mesa's words, each of [`DIFFERS`] may also compile to other words
+/// (`mali_ref::unlowered_change`, printed), and the lists cover every `deqp_ivtex_*` reference on disk and
 /// the two `deqp_intval_uniapi_*` ones of I1.
 #[test]
 fn refusals_pinned() {
@@ -301,17 +302,16 @@ fn refusals_pinned() {
     listed.sort_unstable();
     assert_eq!(on_disk, listed, "an I1 reference has no test here");
     let mut changed = Vec::new();
-    /* a refused reference is a gap's: refused as one, or compiling (printed) */
     for (name, refused) in REFUSED {
-        changed.extend(mali_ref::refusal_change(name, refused));
+        changed.extend(mali_ref::unlowered_change(name, &mali_ref::outcome(name), mali_ref::Product::Equal, refused));
     }
     for name in DIFFERS {
-        let r = mali_ref::Reference::load(name);
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(p) if mali_ref::differences(&r, &p).is_empty() => println!("{name}: now byte-equal; move it to LOWERED"),
-            Ok(_) => {}
-            Err(e) => changed.push(format!("{name}: refused now: {e}")),
-        }
+        changed.extend(mali_ref::unlowered_change(
+            name,
+            &mali_ref::outcome(name),
+            mali_ref::Product::Differs,
+            "other words",
+        ));
     }
     assert!(changed.is_empty(), "{}", changed.join("\n"));
 }

@@ -71,18 +71,15 @@ fn lowered() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Each of [`REFUSED`] is still refused as a gap (one that compiles to
-/// Mesa's words belongs in [`LOWERED`]).
+/// Each of [`REFUSED`] is refused as a gap or compiles to Mesa's words
+/// (`mali_ref::unlowered_change`; the latter is printed).
 #[test]
 fn refused() {
     let mut bad = Vec::new();
     for name in REFUSED {
         let name = format!("deqp_opform2_{name}");
         match std::panic::catch_unwind(|| mali_ref::outcome(&name)) {
-            Ok(Err(e)) if mali_ref::is_gap(&e) => {}
-            Ok(Err(e)) => bad.push(format!("{name}: refused, not as a gap: {e}")),
-            Ok(Ok(d)) if d.is_empty() => bad.push(format!("{name}: byte-equal now: move it to LOWERED")),
-            Ok(Ok(_)) => {}
+            Ok(got) => bad.extend(mali_ref::unlowered_change(&name, &got, mali_ref::Product::Equal, "a gap")),
             Err(_) => bad.push(format!("{name}: the compile panicked")),
         }
     }

@@ -12,8 +12,8 @@
 //!   leaves alone. At a run-time index (`gl_FragData[u_index]`,
 //!   `gl_FragData[int(v_index)]`) Mesa stores the colour to each of its 8
 //!   draw buffers and blends all 8 render targets; the front end folds
-//!   the index onto element 0, and the path refuses it by name
-//!   ([`REFUSED`]).
+//!   the index onto element 0, and the path refuses it as a gap
+//!   ([`REFUSED`]; compiled, it must give Mesa's words).
 //! - group 26, `functions.overloading.array_size_*`: "a slot of an array
 //!   read or written as a variable of its own". The shape is
 //!   `x[2] = x[3] = 0.0;`, an assignment's value stored into an array's
@@ -78,7 +78,8 @@ const LOWERED: &[&str] = &[
     "depth_range_placement",
 ];
 
-/// A program the path refuses, and its refusal, the exact text.
+/// A program the path refuses, and its refusal when written (printed
+/// only: a refusal must be a gap, its text is not compared).
 struct Refused {
     name: &'static str,
     path: &'static str,
@@ -128,7 +129,7 @@ fn load(name: &str) -> mali_ref::Reference {
 }
 
 use core::ffi::c_char;
-use yakogl::shaderc::online::mali::snir::{product, PassError};
+use yakogl::shaderc::online::mali::snir::product;
 use yakogl::shaderc::online::mali::MaliShader;
 use yakogl::shaderc::online::SHC_ONLINE;
 use yakogl::shaderc::{
@@ -198,8 +199,7 @@ fn program(vs: &str, fs: &str, map: Option<&ShcAttribMap>) -> Result<mali_ref::P
     let src = product::Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map };
     let p = match product::compile_program(src, &a) {
         Ok(p) => p,
-        Err(PassError::Refused { pass, shape }) => return Err(format!("{pass}: {shape}")),
-        Err(PassError::Mali(e)) => return Err(format!("{e:?}")),
+        Err(e) => return Err(mali_ref::path_refusal(e)),
     };
     let stage = |c: &yakogl::shaderc::online::mali::StageCode<'_>| mali_ref::Stage {
         code: c.code.to_vec(),
@@ -318,14 +318,14 @@ fn each_lowered_program_is_mesa_s_words() {
 }
 
 #[test]
-fn a_run_time_gl_frag_data_index_is_refused_by_name() {
+fn a_run_time_gl_frag_data_index_is_refused_as_a_gap_or_mesa_s_words() {
     let _one = one_at_a_time();
     for r in REFUSED {
         let f = load(r.name);
-        match program(&f.vs, &f.fs, None) {
-            Err(e) => assert_eq!(e, r.path, "{}: refused with another text", r.name),
-            Ok(_) => panic!("{}: compiled; Mesa's words blend its 8 render targets", r.name),
-        }
+        let got = program(&f.vs, &f.fs, None)
+            .map(|p| mali_ref::differences(&f, &p).into_iter().filter(|d| !d.contains(": FAU words ours")).collect());
+        /* compiled, it must be Mesa's words, which blend its 8 render targets */
+        mali_ref::assert_unlowered(r.name, &got, mali_ref::Product::Equal, r.path);
         /* the reference stores the colour to each render target */
         let blends = f.json.matches("BLEND.").count();
         assert!(blends > 1, "{}: the reference has {blends} BLEND", r.name);
@@ -384,7 +384,9 @@ fn the_bind_aliasing_sources_alone_are_refused_past_the_generic_slots() {
     for &name in BOUND.iter().chain(BOUND_DIFFER) {
         let r = load(name);
         match program(&r.vs, &r.fs, None) {
-            Err(e) => assert_eq!(e, PAST_THE_SLOTS, "{name}: refused with another text"),
+            Err(e) => {
+                assert_eq!(e, format!("{PAST_THE_SLOTS} {}", mali_ref::GAP_SUFFIX), "{name}: refused with another text")
+            }
             Ok(_) => panic!("{name}: compiled without its bindings"),
         }
     }

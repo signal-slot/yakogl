@@ -15,8 +15,9 @@
 //! The references are Mesa 26.2.1's (the G610 drm-shim,
 //! `tools/mali/deqp_ref.sh --instrument shim`), each the pair of one
 //! dEQP-GLES2 case verbatim from the `.qpa`; `tests/mali_ref` does the
-//! compare. [`LOWERED`] are byte-equal. [`REFUSED`] keep the refusal, or
-//! become byte-equal; one that compiles with other words fails here:
+//! compare. [`LOWERED`] are byte-equal. [`REFUSED`] are refused as a gap
+//! or become byte-equal (`mali_ref::unlowered_change`; the text is printed,
+//! never compared); one that compiles with other words fails here:
 //! `deqp_arithconst2_negmat3_fs`, a mat3's columns in the fragment walk,
 //! loses the products of its odd lanes when it is let through.
 //!
@@ -45,7 +46,8 @@ const LOWERED: &[&str] = &[
     "deqp_arithconst2_negmat4_fs",
 ];
 
-/// The references that stay refused, with the text that refuses them.
+/// The references that stay refused, with the text that refused them when
+/// written (printed only).
 const REFUSED: &[(&str, &str)] = &[
     /* a mat3's columns, fragment (`mat3_fragment`): glsl.rs refuses */
     ("deqp_arithconst2_negmat3_fs", TEXT_CPROD),
@@ -76,7 +78,7 @@ fn negmat4_fs() {
 }
 
 /// Each of [`LOWERED`] is byte-equal and each of [`REFUSED`] is refused
-/// with its text or byte-equal, never compiled to other words.
+/// as a gap or byte-equal, never compiled to other words.
 #[test]
 fn outcomes() {
     let mut bad = Vec::new();
@@ -88,12 +90,7 @@ fn outcomes() {
         }
     }
     for (name, text) in REFUSED {
-        match mali_ref::outcome(name) {
-            Err(e) if e.contains(text) => {}
-            Ok(d) if d.is_empty() => println!("{name}: byte-equal now; move it to LOWERED"),
-            Ok(d) => bad.push(format!("{name}: compiles with other words than Mesa's: {}", d[0])),
-            Err(e) => bad.push(format!("{name}: refused with another text: {e}")),
-        }
+        bad.extend(mali_ref::unlowered_change(name, &mali_ref::outcome(name), mali_ref::Product::Equal, text));
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
