@@ -807,16 +807,30 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let Some(&Op::StoreLocal { local, src, .. }) = m.def(v) else {
             return Err(shape("an assignment used as a value that is no store"));
         };
-        let var = self.local_var(local.0 as usize)?;
         let d = m.locals.get(local.0 as usize).ok_or(shape("a local with no declaration"))?;
-        let comps = self.b.sh.var(var).ty.vec;
+        /* a slot of an array or structure (`x[2] = x[3] = 0.0`): the
+         * left-hand side is its chain (aggregates.rs), made after the
+         * temporary's store as for a variable */
+        let slot = super::aggregates::local_slot(m, local.0 as usize);
+        let var = match slot {
+            Some(_) => VarId::NONE,
+            None => self.local_var(local.0 as usize)?,
+        };
+        let comps = if slot.is_some() { d.ty.comps } else { self.b.sh.var(var).ty.vec };
         let full = (1u8 << comps) - 1;
         let tmp = self.assignment_tmp("assignment_tmp", int_bool::local_base(d.ty.scalar), comps, src.val)?;
         self.store(tmp, comps, src, full, false)?;
-        let deref = self.lhs(var)?;
+        let deref = match slot {
+            Some(s) => {
+                let at = self.statement_start();
+                self.at(at, |t| t.store_slot_deref(v, s))?.0
+            }
+            None => self.lhs(var)?,
+        };
         let d = self.b.deref_var(tmp)?;
         let value = self.load_deref(d, comps)?;
-        let value = self.convert_rhs(value, self.var_bits(var))?;
+        let bits = if slot.is_some() { self.deref_bits(deref) } else { self.var_bits(var) };
+        let value = self.convert_rhs(value, bits)?;
         self.store_deref(deref, value, comps, full)?;
         self.end_statement()?;
         self.flat[v.0 as usize] = tmp;
