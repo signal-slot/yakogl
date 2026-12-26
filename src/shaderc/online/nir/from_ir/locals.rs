@@ -35,6 +35,13 @@
 //!   `assignment_tmp = m + 1.0; m = assignment_tmp;` when its value is
 //!   read ([`MatStep`], [`Tx::matrix_step`]); `m++` read as a value (its
 //!   `_post_incdec_tmp`) and a column stepped alone are not built.
+//! - `x = +m` is the copy `x = m`: GLSL's `+m` is its operand itself
+//!   ([`copy_rhs`]). A local's constructor of constants is the copy of a
+//!   matrix `const_temp` ([`local_constant`], [`Tx::local_constant_store`]).
+//! - `m[j] = v` and `m[j][k] = x`, which the front end stores as a plain
+//!   store to the column's local, are an assignment to the column's
+//!   `deref_array`, a write mask of its lanes ([`column_store`],
+//!   [`Tx::column_lhs`]).
 //! - `v[k]` of a variable's read (the front end's [`Origin::Element`]) is
 //!   GLSL's `vector_extract`, the `ilt`/`bcsel` tree glsl_to_nir makes of
 //!   an index read from its `const_temp` ([`Tx::vector_extract`]); `v.x`
@@ -113,6 +120,11 @@ pub(super) fn matrix_local(m: &Module<'_>, l: usize) -> Option<MatLocal> {
         if step_at(m, i).is_some() {
             continue;
         }
+        /* `m[j] = v` or `m[j][k] = x` of one column ([`column_store`]);
+         * a column stepped alone (`m[1]++`) is not built */
+        if m.origin_of(ValueId(i as u32)) == Some(Origin::Plain) && step_triple(m, i).is_none() {
+            continue;
+        }
         let Some(Origin::Column { col, .. }) = m.origin_of(ValueId(i as u32)) else { return None };
         let (_, cols) = assignment_of(m, i)?;
         let x = MatLocal { base: l.checked_sub(usize::from(col))?, col, cols };
@@ -127,6 +139,22 @@ pub(super) fn matrix_local(m: &Module<'_>, l: usize) -> Option<MatLocal> {
         return None;
     }
     Some(x)
+}
+
+/// The matrix local column the store `v` assigns alone: `m[j] = v`, or
+/// `m[j][k] = x` (GLSL's assignment to the column, its write mask the
+/// lane, lower_vector_derefs.cpp:63-92), which the front end stores as a
+/// plain store to the column's local. GLSL's left-hand side is the
+/// column's `deref_array`, its index's `const_temp` read first
+/// (glsl_to_nir.cpp:1918-1919, :2916-2929; [`Tx::column_lhs`]). `None`
+/// for any other instruction, a column's step (`m[1]++`) among them.
+pub(super) fn column_store(m: &Module<'_>, v: ValueId) -> Option<MatLocal> {
+    let i = v.0 as usize;
+    let Op::StoreLocal { local, index: None, .. } = *m.def(v)? else { return None };
+    if m.origin_of(v) != Some(Origin::Plain) || step_at(m, i).is_some() || step_triple(m, i).is_some() {
+        return None;
+    }
+    matrix_local(m, local.0 as usize)
 }
 
 /// A step by one of a whole matrix local (`++m`, `--m`), which the front
@@ -681,6 +709,27 @@ fn constructor(m: &Module<'_>, first: usize, n: u8) -> PassError {
     })
 }
 
+/// The columns of a matrix local of `main` (no global: mat_ctor.rs
+/// `global_constant`) stored whole by a constructor of constants, the
+/// assignment whose column stores start at `first` (`n` of them):
+/// `highp mat2 p = mat2(0.0, ..);`, which ast_to_hir folds to an
+/// `ir_constant` ([`Tx::local_constant_store`]). `None` for any other
+/// assignment.
+fn local_constant(m: &Module<'_>, first: usize, n: u8) -> Option<[[u32; 4]; 4]> {
+    let mut values = [[0u32; 4]; 4];
+    for j in 0..usize::from(n) {
+        let Some(&Op::StoreLocal { local, src, index: None, .. }) = m.instrs.get(first + j) else { return None };
+        if local.0 < u32::from(m.global_locals) {
+            return None;
+        }
+        let Some(&Op::ConstF32(bits)) = m.def(src.val) else { return None };
+        for (r, v) in values[j].iter_mut().enumerate() {
+            *v = bits[usize::from(src.swizzle[r]) & 3];
+        }
+    }
+    Some(values)
+}
+
 /// The local the store `i` stores to (none: past the locals).
 fn first_local(m: &Module<'_>, i: usize) -> usize {
     match m.instrs.get(i) {
@@ -760,11 +809,13 @@ pub(super) fn matrices(
             }
             continue;
         }
-        match rhs {
+        match copy_rhs(m, rhs, first, n) {
             /* a global's initializer of constants (mat_ctor.rs) */
             MatRhs::Constructor if super::mat_ctor::global_constant(m, first, n).is_some() => {}
             /* a constant argument (matrix_params.rs) */
             MatRhs::Constructor if super::matrix_params::constant(m, roles, first, n).is_some() => {}
+            /* a local's constructor of constants ([`local_constant`]) */
+            MatRhs::Constructor if local_constant(m, first, n).is_some() => {}
             /* a constructor of no constants (mat_ctor.rs) */
             MatRhs::Constructor if super::mat_ctor::form(m, uses, first, n).is_some() => {
                 super::mat_ctor::mark(m, uses, chain, first, n)?;
@@ -802,6 +853,10 @@ pub(super) fn matrices(
                 Op::StoreLocal { local, .. }
                     if of(local) && matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Column { col: 0, .. })) =>
                 {
+                    stores += 1
+                }
+                /* an assignment to one column ([`column_store`]) */
+                Op::StoreLocal { local, .. } if of(local) && column_store(m, ValueId(i as u32)).is_some() => {
                     stores += 1
                 }
                 _ => {}
@@ -911,6 +966,20 @@ fn variable_of(m: &Module<'_>, first: usize, n: u8) -> Result<(Matrix, u8), Pass
         src = Some(x);
     }
     Ok((src.ok_or(shape("a matrix copy"))?, n))
+}
+
+/// The kind of the right-hand side `rhs` of the assignment whose column
+/// stores start at `first` (`n` of them), as GLSL IR has it: an
+/// expression whose columns are a matrix variable's columns read whole,
+/// each its own, is that variable's dereference. `+m` is its operand
+/// itself (ast_to_hir.cpp `ast_plus`: `result = op[0]`), so `x = +m` is
+/// the copy `x = m` (glsl_to_nir.cpp:1903-1913), which the front end
+/// records as an expression of `m`'s column reads ([`Tx::copy`]).
+fn copy_rhs(m: &Module<'_>, rhs: MatRhs, first: usize, n: u8) -> MatRhs {
+    match rhs {
+        MatRhs::Expression if variable_of(m, first, n).is_ok() => MatRhs::Variable,
+        _ => rhs,
+    }
 }
 
 /// Whether the store's right-hand side `src` is a variable's read whole,
@@ -1194,6 +1263,23 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.load_deref(deref, rows)
     }
 
+    /// The left-hand side of an assignment to the column `x` alone
+    /// ([`column_store`]): the index's `const_temp` read, `deref_var` and
+    /// `deref_array`, before the instructions of the assignment
+    /// (glsl_to_nir.cpp:1918-1919, as [`Tx::lhs`]).
+    pub(super) fn column_lhs(&mut self, x: MatLocal) -> Result<DefId, PassError> {
+        let var = self.matrix_local_var(MatLocal { base: x.base, col: 0, cols: x.cols })?;
+        let at = self.statement_start();
+        let (deref, _) = self.at(at, |t| {
+            let index = t.index(u32::from(x.col))?;
+            let d = t.b.deref_var(var)?;
+            let i = t.b.sh.deref_array_create(d, index)?;
+            t.b.insert(i)?;
+            Ok(t.b.sh.instr(i).def)
+        })?;
+        Ok(deref)
+    }
+
     /// Column `j` of `x`, read: a uniform's through the uniforms' own read
     /// ([`Tx::load`]), which is the same deref chain.
     fn matrix_column(&mut self, x: Matrix, j: u8) -> Result<DefId, PassError> {
@@ -1298,7 +1384,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             self.matrix_param_element(dst, first, n)?;
             return self.end_statement();
         }
-        match rhs {
+        match copy_rhs(m, rhs, first, n) {
             MatRhs::Variable => {
                 let (x, _) = variable_of(m, first, n)?;
                 let src = self.matrix_var(x)?;
@@ -1332,6 +1418,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             MatRhs::Constructor if super::matrix_params::constant(m, self.roles, first, n).is_some() => {
                 self.matrix_param_constant(dst, first, n)?;
+            }
+            MatRhs::Constructor if local_constant(m, first, n).is_some() => {
+                self.local_constant_store(dst, first, n)?;
             }
             /* a constructor of no constants: its `mat_ctor`, copied
              * (mat_ctor.rs) */
@@ -1394,6 +1483,37 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let t = if self.var_bits(t) == want { t } else { self.convert_matrix(t, n, want)? };
         self.copy(dst, t, n)?;
         self.end_statement()
+    }
+
+    /// `p = c` of the matrix local `dst` and the constant `c` of a
+    /// constructor of constants ([`local_constant`]). ast_to_hir folds the
+    /// constructor to an `ir_constant` (ast_function.cpp:2349-2361); a
+    /// declaration's `assignment_tmp = c; p = assignment_tmp;`
+    /// (`do_assignment` with an r-value, ast_to_hir.cpp:1083-1092) is
+    /// `p = c` once tree grafting has moved the constant to the
+    /// temporary's one read (opt_tree_grafting.cpp:366-395), and the
+    /// declaration's constant initializer is stored at the top of `main`
+    /// (mat_ctor.rs [`super::mat_ctor::local_initializers`]). glsl_to_nir
+    /// makes the constant a `const_temp` of the matrix type with that
+    /// constant initializer, read through its deref (glsl_to_nir.cpp
+    /// :2833-2847), and the assignment a copy (:1903-1913), lowered column
+    /// by column ([`Tx::copy`]); the `const_temp`'s initializer goes at
+    /// the top of the function in the order of the reads (vars.rs
+    /// [`Tx::initializers_of`]).
+    fn local_constant_store(&mut self, dst: VarId, first: usize, n: u8) -> Result<(), PassError> {
+        let values = local_constant(self.m, first, n).ok_or(shape("a matrix constructor of constants"))?;
+        if self.var_bits(dst) != 32 {
+            return Err(shape(
+                "a 16-bit matrix local assigned a constructor of constants (lower_precision's fp16 constant, not \
+                 built)",
+            ));
+        }
+        let rows = self.b.sh.var(dst).ty.vec;
+        let ct = self.var(mode::FUNCTION_TEMP, rows, n, 0, 0, -1, "const_temp")?;
+        self.param_mat_consts
+            .push(self.arena, (ct, values, self.region))
+            .map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+        self.copy(dst, ct, n)
     }
 
     /// `t = -c` of the literal `c` read by a matrix expression (a

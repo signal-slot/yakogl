@@ -39,20 +39,29 @@ mod mali_ref;
 use yakogl::shaderc::online::mali::snir::{product, PassError};
 
 /// The programs the path compiles to Mesa's words: a matrix local declared
-/// with a sum, difference or quotient of `const` global matrices, and a
+/// with a sum, difference, quotient or product of `const` global matrices
+/// (a product's terms evaluated as GLSL's mul template, glsl_const.rs
+/// `mat_term`), and a
 /// lowp or mediump `vec2 * mat2` of a `const` matrix (from_ir/alu.rs, the dot
 /// products' shared vector read).
 const LOWERED: &[&str] = &[
     "deqp_cfold2_const_other_rcp16",
     "deqp_cfold2_zero_operand_rcp16",
+    "deqp_colour_rtne_mul_mat4_fs",
     "deqp_colour_rtne_sub_mat3_fs",
     "deqp_colour_rtne_sub_mat3_vs",
     "deqp_constop_mat3sub_vs",
+    "deqp_constprod_fma_matmul_const_vs",
     "deqp_constres_cfd_div_highp_mat4",
     "deqp_fclres_link_dup_mat2",
+    "deqp_fclres_mat3_mul_const_mp",
     "deqp_fcr4_vdup_vec2_mat2_const_lp",
+    "deqp_fmaloc_fma_constmat_mat",
+    "deqp_fsopform_ob_matmul_const_mat4",
     "deqp_mixprec2_hp_mat2_add",
+    "deqp_mixprec6_mat3_mat3",
     "deqp_mixres_hp_mat2_div",
+    "deqp_mixres_hp_mat2_mul",
     "deqp_mixres_hp_mat3_add",
     "deqp_mixres_hp_mat4_div",
     "deqp_mixres_hp_mat4_sub",
@@ -62,10 +71,11 @@ const LOWERED: &[&str] = &[
     "deqp_vsconst_fsdiv_highp_mat3",
 ];
 
-/// A matrix product of constants as a declaration's initializer: GLSL folds
-/// it (its constant initializer), and the IR does not keep the product's
-/// terms to evaluate it (glsl_const.rs `Glsl::Lost`).
-const PRODUCT: &str = "glsl_const: a constant expression of an operation the IR does not keep (a matrix product";
+/// A product of two matrix constructors (`const mat3 a = mat3(3.0) *
+/// mat3(4.0)`): glsl_const.rs evaluates it (`mat_term`), and the
+/// translation builds a matrix product of two matrix variables only
+/// (locals.rs `product`).
+const PRODUCT: &str = "glsl_to_nir: a matrix product whose operands are not two matrix variables";
 /// `vec * m` or `m * vec` of a `const` matrix, its column read for several
 /// terms (snir/from_ir, the matrix product's chains).
 const SHARED: &str = "glsl_to_nir: a variable read once for several users (v * m, or a built-in's expansion)";
@@ -75,15 +85,8 @@ const GRAFTED: &str = "glsl_to_nir: a grafted right-hand side with a shared valu
 /// The programs the path refuses at a step after the const marking: (name,
 /// the path's refusal, the product's gap or None for byte-equal).
 const PATH_REFUSED: &[(&str, &str, Option<&str>)] = &[
-    ("deqp_colour_rtne_mul_mat4_fs", PRODUCT, None),
-    ("deqp_constprod_fma_matmul_const_vs", PRODUCT, None),
-    ("deqp_fclres_mat3_mul_const_mp", PRODUCT, None),
     /* `const mat3 a = mat3(3.0) * mat3(4.0)` and two more const locals */
     ("deqp_fmaloc_fma_const_matmat", PRODUCT, None),
-    ("deqp_fmaloc_fma_constmat_mat", PRODUCT, None),
-    ("deqp_fsopform_ob_matmul_const_mat4", PRODUCT, None),
-    ("deqp_mixprec6_mat3_mat3", PRODUCT, None),
-    ("deqp_mixres_hp_mat2_mul", PRODUCT, None),
     ("deqp_fmares_k6_const_highp_mat4_vec4", SHARED, None),
     ("deqp_fmares_k6_const_lowp_mat4_vec4", SHARED, None),
     ("deqp_fmares_k6_const_mediump_mat2_vec2", SHARED, None),

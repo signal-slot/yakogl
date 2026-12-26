@@ -365,6 +365,11 @@ pub(super) fn grafts(
             pr
         };
         let Op::StoreLocal { src, .. } = m.instrs[s] else { continue };
+        /* a right-hand side that is a matrix product read by the store
+         * alone (`highp vec3 res = a_mat3 * a_coords;` read once): GLSL
+         * grafts the product to the read, then flattens it ahead of the
+         * statement the read is in ([`whole_product`], [`defer_rhs`]) */
+        let whole = whole_product(uses, chain, src.val);
         /* the right-hand side: the stored value and what it is made of,
          * down to the reads; the locals it reads */
         let mut tree = [ValueId(0); 64];
@@ -383,7 +388,7 @@ pub(super) fn grafts(
             }
             /* a built-in's argument that is a matrix product: a leaf
              * ([`arg_product`]) */
-            if arg_product(m, chain, calls, v) {
+            if arg_product(m, chain, calls, v) || (whole && v == src.val) {
                 continue;
             }
             /* a read at run-time indices, made whole where it is read
@@ -420,7 +425,8 @@ pub(super) fn grafts(
             let Some(&Op::StoreLocal { local, .. }) = m.instr(IrInstr(id)) else { return false };
             tree[..n].iter().any(|&v| {
                 reads_local(m, chain, nested, selects, v, local, 0)
-                    || (arg_product(m, chain, calls, v) && product_reads_local(m, v, local))
+                    || ((arg_product(m, chain, calls, v) || (whole && v == src.val))
+                        && product_reads_local(m, v, local))
             }) || indexed[..ni].iter().any(|&v| reads_local(m, chain, nested, selects, v, local, 0))
         });
         if killed {
@@ -453,6 +459,7 @@ pub(super) fn grafts(
             if super::int_bool::is_konst(m, v)
                 || matches!(chain[i], Chain::Step | Chain::Arg { .. } | Chain::PostCopy)
                 || arg_product(m, chain, calls, v)
+                || (whole && v == src.val)
             {
                 continue;
             }
@@ -530,14 +537,28 @@ fn arg_product(m: &Module<'_>, chain: &[Chain], calls: &[Call], v: ValueId) -> b
         && calls.iter().any(|c| m.origin_args_of(c.args).iter().any(|a| a.val == v))
 }
 
-/// The vector of the matrix product `v` ([`arg_product`]) reads the local
-/// `local` (a constructor's temporary, `vec4(normal, 1.0)`): an assignment
+/// The value `v` stored by a grafted store is a matrix product
+/// ([`Chain::Root`]) the store alone reads: `res = m * v;` then `res` read
+/// once. do_tree_grafting (do_common_optimization) moves the product to
+/// the read before do_mat_op_to_vec flattens it (glsl_parser_extras.cpp
+/// :2291, :2318), so it is flattened ahead of the statement the read ends
+/// in ([`graft_held_products`] gives it that holder), and the product is
+/// the whole right-hand side, a leaf of it.
+fn whole_product(uses: &[u16], chain: &[Chain], v: ValueId) -> bool {
+    uses.get(v.0 as usize) == Some(&1) && matches!(chain.get(v.0 as usize), Some(Chain::Root(_)))
+}
+
+/// The matrix product `v` ([`arg_product`], [`whole_product`]) reads
+/// the local `local` in its vector (a constructor's temporary,
+/// `vec4(normal, 1.0)`) or in its columns (a matrix local): an assignment
 /// to it between the grafted store and its read keeps GLSL from grafting.
 /// Read as true past 64 values.
 fn product_reads_local(m: &Module<'_>, v: ValueId, local: crate::shaderc::online::ir::LocalId) -> bool {
-    let Some(&Op::Alu(_, [_, vec, _])) = m.def(v) else { return true };
+    if !matches!(m.def(v), Some(&Op::Alu(..))) {
+        return true;
+    }
     let mut stack = [ValueId(0); 64];
-    stack[0] = vec.val;
+    stack[0] = v;
     let mut sp = 1;
     while sp > 0 {
         sp -= 1;
@@ -838,6 +859,17 @@ fn graft_held_products(
     while j < n {
         let g = seen[j].0;
         j += 1;
+        /* the product that is the grafted store's whole right-hand side
+         * ([`whole_product`]): in the tree where the read is */
+        if let Some(Chain::GraftRead(st)) = chain.get(g as usize) {
+            if let Some(&Op::StoreLocal { src, .. }) = m.instr(IrInstr(*st)) {
+                let i = src.val.0 as usize;
+                if whole_product(uses, chain, src.val) && holder[i].0 == NO_HOLDER {
+                    holder[i] = (store, g << 2);
+                    roots += 1;
+                }
+            }
+        }
         for k in 0..chain.len() {
             if chain[k] != Chain::Graft(g) {
                 continue;

@@ -3,7 +3,9 @@
 //! A matrix times a vector: the front end's terms found ([`mat_vec_chains`])
 //! and GLSL IR's flattened product built ([`Tx::mat_vec`]).
 
+use super::locals::{column_load, Matrix};
 use super::vars::{float_type, uniform_at};
+use crate::shaderc::online::ir::GlslPrecision;
 /* the scope this code had in the one file: the parent's imports and items */
 use super::*;
 
@@ -24,10 +26,33 @@ pub(in super::super) fn column_of(m: &Module<'_>, v: ValueId) -> Option<(usize, 
     (cols > 1 && at.lane == 0 && comps == rows).then_some((u, at.elem, at.col))
 }
 
+/// The matrix a product's column reads: a uniform (element `elem` of an
+/// array, [`column_of`]) or a matrix local or input (locals.rs
+/// [`column_load`]: a `const` global, a local, an attribute or a varying).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ColumnOf {
+    Uniform(usize, u16),
+    Var(Matrix),
+}
+
+/// The matrix the load `v` reads a whole column of, the column and the
+/// matrix's columns: `None` for any other value.
+fn product_column(m: &Module<'_>, v: ValueId) -> Option<(ColumnOf, u8, u8)> {
+    if let Some((u, elem, j)) = column_of(m, v) {
+        let (_, _, cols) = float_type(m.uniforms[u].gl_type)?;
+        return Some((ColumnOf::Uniform(u, elem), j, cols));
+    }
+    match column_load(m, v)? {
+        (x @ (Matrix::Local(_) | Matrix::Input(_)), j, cols) => Some((ColumnOf::Var(x), j, cols)),
+        _ => None,
+    }
+}
+
 /// Mark each `m * v` of the front end's `MatOrder::MesaGlsl` order
 /// (`fmul(m[1], v.y)`, `ffma(m[0], v.x, _)`, then `ffma(m[j], v[j], _)` for
 /// j = 2 up: ir.rs `MatOrder`), its terms `Origin::MatVec` in the table,
-/// whose columns are one uniform matrix's and whose terms have no other
+/// whose columns are one matrix's (a uniform, a local or an input:
+/// [`product_column`]) and whose terms have no other
 /// reader. A term left unmarked is refused ([`Tx::alu`]).
 pub(super) fn mat_vec_chains(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) {
     let term = |v: ValueId| m.origin_of(v) == Some(Origin::MatVec);
@@ -74,16 +99,15 @@ pub(super) fn mat_vec_chains(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) 
             1 => 0,
             j => j as u8,
         };
-        let Some((u, elem, _)) = column_of(m, terms[0].0) else { continue };
+        let Some((x, _, cols)) = product_column(m, terms[0].0) else { continue };
         let fits = (0..n).all(|k| {
             let (c, v) = terms[k];
             let j = lane_of(k);
-            column_of(m, c) == Some((u, elem, j))
+            product_column(m, c) == Some((x, j, cols))
                 && v.val == terms[0].1.val
                 && v.swizzle[..width as usize].iter().all(|&s| s == v.swizzle[0])
                 && v.swizzle[0] == j
         });
-        let (_, _, cols) = float_type(m.uniforms[u].gl_type).unwrap_or((0, 0, 0));
         let vec = terms[0].1.val;
         /* the columns and the vector are read by the product alone: Mesa
          * reads each again for each term (get_column, get_element,
@@ -200,11 +224,6 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// flattened.
     fn mat_vec(&mut self, root: ValueId, n: u8) -> Result<VarId, PassError> {
         let m = self.m;
-        /* lower_precision's 16-bit matrix product (its flattening_tmp, the
-         * columns' reads) is not built (precision.rs) */
-        if self.medium(root) {
-            return Err(shape("a mediump matrix product"));
-        }
         /* the columns, by walking the chain again (mat_vec_chains checked it) */
         let mut cols = [ValueId(0); 4];
         let mut vec = Src::id(ValueId(0));
@@ -219,6 +238,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             cols[j] = c.val;
             vec = v;
             at = acc.val;
+        }
+        /* a matrix local's or input's product, and lower_precision's 16-bit
+         * product ([`Tx::var_mat_vec`]) */
+        let uniform = matches!(product_column(m, cols[0]), Some((ColumnOf::Uniform(..), _, _)));
+        if self.medium(root) || !uniform {
+            return self.var_mat_vec(root, &cols[..n as usize], vec);
         }
         /* the product is a column's type, vecN of the matrix's rows
          * (do_mul_mat_vec, lower_mat_op_to_vec.cpp:163-176), whatever
@@ -300,6 +325,101 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             acc = if j == 0 { t } else { self.b.alu_comps(NirOp::Fadd, width, &[acc.into(), t.into()])? };
         }
         self.store_deref(deref, acc, width, (1 << width) - 1)?;
+        self.end_statement()?;
+        Ok(result)
+    }
+
+    /// [`Tx::mat_vec`] of a matrix variable read whole: a matrix local (a
+    /// `const` global too), an input or, in a lowered tree, a uniform that
+    /// is no array element and no structure member. GLSL's `do_mul_mat_vec`
+    /// reads the matrix by `get_column` and the vector by `get_element`
+    /// for each term (lower_mat_op_to_vec.cpp:104-122, :156-178).
+    ///
+    /// In a tree `lower_precision` lowers (a mediump or lowp product) the
+    /// operands are 16-bit: a 32-bit matrix is `f2fmp` of it, an
+    /// expression of a matrix operand that `do_expression_flattening`
+    /// moves into its own `flattening_tmp` first ([`Tx::convert_matrix`]),
+    /// as is a 16-bit matrix read by a 32-bit product (`f162f`); a 32-bit
+    /// vector variable's read is `f2fmp` of it, no dereference, so
+    /// `do_mat_op_to_vec` stores it in a `mat_op_to_vec` temporary
+    /// (:385-412) and reads that at each term; a 16-bit vector variable is
+    /// read again at each term as it is. The product is stored to its
+    /// `flattening_tmp` at the product's width.
+    fn var_mat_vec(&mut self, root: ValueId, cols: &[ValueId], vec: Src) -> Result<VarId, PassError> {
+        let m = self.m;
+        let bits = if self.medium(root) { 16 } else { 32 };
+        let Some((x, _, mcols)) = product_column(m, cols[0]) else { return Err(shape("a matrix product")) };
+        if usize::from(mcols) != cols.len() {
+            return Err(shape("a matrix product"));
+        }
+        let rows = self::width(m, cols[0]);
+        /* the vector: the variable read again at each term, a grafted
+         * local's read the variable its right-hand side reads
+         * ([`grafted_vector`]) */
+        if self.chain[vec.val.0 as usize] != Chain::Inner {
+            return Err(shape("a matrix product of a vector other than a variable's read (not built)"));
+        }
+        let vec_op = super::locals::grafted_vector(m, self.chain, vec.val)?;
+        let half_vec = match vec_op {
+            Op::LoadLocal { local, index: None, .. } => self.local_bits(local) == 16,
+            Op::LoadUniform { dword_off, .. } => uniform_at(m, dword_off)
+                .is_some_and(|(u, _)| matches!(m.uniform_word_of(u), Some(GlslPrecision::Medium | GlslPrecision::Low))),
+            _ => false,
+        };
+        let mvar = match x {
+            ColumnOf::Var(x) => self.matrix_var(x)?,
+            ColumnOf::Uniform(u, _) => {
+                let d = m.uniforms[u];
+                if d.array_len > 1 || super::struct_uniforms::struct_root(d.name).is_some() {
+                    return Err(shape(
+                        "a 16-bit matrix product of a uniform array's element or a structure member (not built)",
+                    ));
+                }
+                self.uniform_var(u, rows, mcols, BaseType::Float)?
+            }
+        };
+        let mat = if self.var_bits(mvar) == bits { mvar } else { self.convert_matrix(mvar, mcols, bits)? };
+        let tmp = if bits == 16 && !half_vec {
+            let t = self.plain_half_temp("mat_op_to_vec", self::width(m, vec.val))?;
+            let lhs = self.b.deref_var(t)?;
+            let v = self.load(vec_op)?;
+            let comps = self.b.sh.var(t).ty.vec;
+            if self.b.sh.def(v.def).bits != 32
+                || v.swz[..usize::from(comps)].iter().enumerate().any(|(k, &c)| usize::from(c) != k)
+            {
+                return Err(shape("a 16-bit matrix product of a vector read in part (not built)"));
+            }
+            let c = self.b.alu(NirOp::F2fmp, &[AluSrc::from(v.def)])?;
+            self.store_deref(lhs, c, comps, (1 << comps) - 1)?;
+            self.end_statement()?;
+            t
+        } else {
+            VarId::NONE
+        };
+        let result = if bits == 16 {
+            self.plain_half_temp("flattening_tmp", rows)?
+        } else {
+            self.temp("flattening_tmp", rows, 0)?
+        };
+        let deref = self.lhs(result)?;
+        let mut acc = DefId::NONE;
+        for j in 0..cols.len() {
+            let col = self.column(mat, j as u8)?;
+            let v = if tmp.is_none() {
+                self.load(vec_op)?
+            } else {
+                let d = self.b.deref_var(tmp)?;
+                let comps = self.b.sh.var(tmp).ty.vec;
+                Val { def: self.load_deref(d, comps)?, swz: [0, 1, 2, 3] }
+            };
+            if self.b.sh.def(col).bits != bits || self.b.sh.def(v.def).bits != bits {
+                return Err(shape("a matrix product of operands of two widths (not built)"));
+            }
+            let x = self.swizzle(AluSrc::swz(v.def, &[v.swz[j]]), 1)?;
+            let t = self.b.alu_comps(NirOp::Fmul, rows, &[col.into(), AluSrc::swz(x, &[0; 4][..rows as usize])])?;
+            acc = if j == 0 { t } else { self.b.alu_comps(NirOp::Fadd, rows, &[acc.into(), t.into()])? };
+        }
+        self.store_deref(deref, acc, rows, (1 << rows) - 1)?;
         self.end_statement()?;
         Ok(result)
     }

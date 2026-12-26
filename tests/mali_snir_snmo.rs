@@ -5,8 +5,10 @@
 //! src/shaderc/online/nir/, issue #11251, docs/notes/mali-shader-nir.md).
 //!
 //! They are unary `+` on a matrix (`matrix.unary_addition.dynamic_*`), the
-//! programs only the shader NIR path refuses at the matrix-operation site of
-//! src/shaderc/online/nir/from_ir/locals.rs (`SITE`).
+//! programs only the shader NIR path refused at the matrix-operation site of
+//! src/shaderc/online/nir/from_ir/locals.rs (`SITE`). `+a` is `a` in GLSL
+//! IR (ast_to_hir.cpp `ast_plus`), so the front end records `m = +a` as the
+//! copy `m = a` (lower.rs `mark_columns`), and the path copies it.
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product is byte-equal to the reference in every region.
@@ -28,9 +30,22 @@ use yakogl::shaderc::online::mali::snir::{product, PassError};
 const SITE: &str = "glsl_to_nir: a matrix operation other than +, -, / and * by a scalar, or a negation (lower_mat_op_to_vec, not built yet)";
 
 /// The programs the path compiles to Mesa's words, in the product too.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &[
+    "deqp_snmo_unary_plus_highp_mat2_vs",
+    "deqp_snmo_unary_plus_highp_mat3_vs",
+    "deqp_snmo_unary_plus_highp_mat4_fs",
+    "deqp_snmo_unary_plus_highp_mat4_vs",
+    "deqp_snmo_unary_plus_lowp_mat2_fs",
+    "deqp_snmo_unary_plus_lowp_mat2_vs",
+    "deqp_snmo_unary_plus_lowp_mat4_fs",
+    "deqp_snmo_unary_plus_mediump_mat3_fs",
+    "deqp_snmo_unary_plus_mediump_mat3_vs",
+    "deqp_snmo_unary_plus_mediump_mat4_vs",
+];
 
 /// What the product (the GL core's compile and link) gives for a pair.
+/// No pair is refused now, so neither variant is made.
+#[allow(dead_code)]
 enum Product {
     /// Mesa's words, byte for byte.
     Equal,
@@ -47,18 +62,7 @@ struct Refused {
 }
 
 /// The programs the path still refuses.
-const REFUSED: &[Refused] = &[
-    Refused { name: "deqp_snmo_unary_plus_highp_mat2_vs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snmo_unary_plus_highp_mat3_vs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snmo_unary_plus_highp_mat4_fs", path: SITE, product: Product::Differs },
-    Refused { name: "deqp_snmo_unary_plus_highp_mat4_vs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snmo_unary_plus_lowp_mat2_fs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snmo_unary_plus_lowp_mat2_vs", path: SITE, product: Product::Differs },
-    Refused { name: "deqp_snmo_unary_plus_lowp_mat4_fs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snmo_unary_plus_mediump_mat3_fs", path: SITE, product: Product::Equal },
-    Refused { name: "deqp_snmo_unary_plus_mediump_mat3_vs", path: SITE, product: Product::Differs },
-    Refused { name: "deqp_snmo_unary_plus_mediump_mat4_vs", path: SITE, product: Product::Differs },
-];
+const REFUSED: &[Refused] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {

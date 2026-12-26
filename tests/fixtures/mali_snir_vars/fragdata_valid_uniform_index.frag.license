@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The fragment shader of dEQP-GLES2.functional.shaders.fragdata.valid_uniform_index as dEQP-GLES2 writes it: taken verbatim from the DEQP_ES2_PROGRAMS harvest (tools/cts/deqp-es2-programs.sh, program cb88bab2e03df39f) at VK-GL-CTS 93bca01.

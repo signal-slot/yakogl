@@ -1393,11 +1393,6 @@ fn call_shapes_outside_the_rules_are_refused_by_name() {
             fs("float f(float x) { gl_FragColor = vec4(x); }", "f(u.x);"),
             "a function that ends without returning a value",
         ),
-        /* do_rebalance_tree of an integer sum */
-        (
-            fs("int s(ivec4 a) { return a.x + a.y + a.z + a.w; }", "gl_FragColor = vec4(float(s(ivec4(v))));"),
-            "three or more additions or multiplications in a chain",
-        ),
         /* a vec_ctor in a condition stays a variable */
         (
             fs("", "if (any(bvec2(v))) gl_FragColor = u; else gl_FragColor = v;"),

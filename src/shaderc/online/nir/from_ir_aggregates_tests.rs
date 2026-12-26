@@ -1325,9 +1325,10 @@ fn global_matrix_reads_glsl_folds_are_refused_by_name() {
         )
     };
     let cases: &[(&str, &str)] = &[
-        /* a matrix product of `const` globals as a declaration's initializer: its constant initializer is
-         * the folded product, which the IR does not keep (glsl_const.rs) */
-        ("highp mat2 r = in0 * in1; gl_FragColor = vec4(r[0], r[1]);", "a matrix product"),
+        /* a product of two `const` globals and a vector as a declaration's initializer: its constant
+         * initializer is GLSL's `(in0 * in1) * v`, which the IR computes as `in0 * (in1 * v)`
+         * (glsl_const.rs `mat_term`) */
+        ("highp vec2 r = in0 * in1 * vec2(0.5, 0.25); gl_FragColor = vec4(r, r);", "a matrix product"),
         (
             "highp mat2 r = in1 * u_s; gl_FragColor = vec4(in0[1], r[0] + r[1]);",
             /* `vec4(in0[1], ..)`: the column of a `const` global is a
@@ -1346,7 +1347,9 @@ fn global_matrix_reads_glsl_folds_are_refused_by_name() {
     }
 }
 
-/// The structure shapes not built are refused by name.
+/// The structure shapes not built are refused by name. (A constructor of
+/// constants, `S s = S(1.0, vec2(2.0));`, is taken:
+/// tests/mali_snir_aggconst.rs.)
 #[test]
 fn structure_shapes_outside_the_rules_are_refused_by_name() {
     let vs = |body: &str| {
@@ -1364,7 +1367,6 @@ fn structure_shapes_outside_the_rules_are_refused_by_name() {
             "S s = S(a_pos.x, a_pos.yz); float k = 0.0; if (u_i > 0) k = 1.0; S t; t = s; v_c = vec4(t.a, k, 0.0, 0.0);",
             "a structure assigned whole once and copied whole once after control flow",
         ),
-        ("S s = S(1.0, vec2(2.0)); v_c = vec4(s.a);", "a structure constructor of constants"),
         (
             "N n = N(a_pos.w, S(a_pos.x, a_pos.yz)); v_c = vec4(n.c, n.s.a, 0.0, 0.0);",
             "a structure constructor whose last argument is a structure",

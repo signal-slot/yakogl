@@ -1,0 +1,15 @@
+precision mediump float;
+precision mediump int;
+
+attribute highp vec4 dEQP_Position;
+attribute mat4 in0;
+varying mat4 out0;
+
+
+void main()
+{
+    
+    out0 = mat4(in0);
+    gl_Position = dEQP_Position;
+
+}

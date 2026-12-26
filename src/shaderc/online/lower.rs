@@ -9092,7 +9092,14 @@ impl<'a> Lower<'_, 'a> {
                  * each must already have the member's type. So it is a store
                  * per member, at the member's own width. */
                 self.bind(l, global)?;
-                return self.struct_fill(e, l, ty.base, name, out);
+                let start = self.instrs.len();
+                self.struct_fill(e, l, ty.base, name, out)?;
+                /* a `const` structure's initializer, as a vector's
+                 * ([`ir::Origin::Whole`]'s `konst`) */
+                if storage == StorageQualifier::Const && !global {
+                    self.mark_const_whole(start);
+                }
+                return Ok(());
             }
             if let Some(n) = run.columns() {
                 let cols = self.matrix_value(e, n, out)?;
@@ -10386,14 +10393,31 @@ impl<'a> Lower<'_, 'a> {
         for i in start..self.instrs.len() {
             if let Some(&Op::StoreLocal { local, .. }) = self.instrs.as_slice().get(i) {
                 if run.contains(&local.0) {
-                    self.set_origin(ValueId(i as u32), ir::Origin::Whole { slot: k, rhs: kind });
+                    self.set_origin(ValueId(i as u32), ir::Origin::Whole { slot: k, rhs: kind, konst: false });
                     k = k.saturating_add(1);
                 }
             }
         }
     }
 
+    /// Mark the whole-structure stores made since instruction `start`, a
+    /// `const` local structure's initializer, `konst`
+    /// ([`ir::Origin::Whole`]).
+    fn mark_const_whole(&mut self, start: usize) {
+        for x in self.origin.as_mut_slice().iter_mut().skip(start) {
+            if let ir::Origin::Whole { konst, .. } = x {
+                *konst = true;
+            }
+        }
+    }
+
     fn mark_columns(&mut self, n: u8, rhs: Option<ExprId>) {
+        /* `+x` is `x` in GLSL IR (ast_to_hir.cpp `ast_plus`: `result =
+         * op[0]`), so `m = +a` is the copy `m = a` */
+        let mut rhs = rhs;
+        while let Some(Expr::Unary(UnOp::Plus, x)) = rhs.map(|e| *self.ast.expr(e)) {
+            rhs = Some(x);
+        }
         let kind = match rhs.map(|e| *self.ast.expr(e)) {
             Some(Expr::Ident(_)) => ir::MatRhs::Variable,
             Some(Expr::Call { name, .. }) if super::sema::constructor_type(name, self.ast.es3).is_some() => {
