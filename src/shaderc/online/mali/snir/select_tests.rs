@@ -1089,10 +1089,15 @@ fn the_frag_coord_state_uniform_is_in_the_block() {
     store::with_scratch(|scratch| {
         let l = super::super::lower_source(SHC_STAGE_FRAGMENT, frag.as_bytes(), &[], scratch).unwrap();
         let wpos = super::super::select::FB_WPOS_Y_TRANSFORM_NAME;
-        let ubo = UboLayout::from_loads(&l.module, &[("u", 0, true), (wpos, 4, false)], &[(0, 2), (4, 2)]).unwrap();
+        let ubo =
+            UboLayout::from_loads(&l.module, &[("u", 0, true), (wpos, 4, false)], &mut [(0, 2), (4, 2)].into_iter())
+                .unwrap();
         assert_eq!(ubo.fau(4), Some(FauWord::FbWposYTransform(0)));
         assert_eq!(ubo.fau(5), Some(FauWord::FbWposYTransform(1)));
-        assert_eq!(UboLayout::from_loads(&l.module, &[(wpos, 0, true)], &[(0, 1)]).err(), Some(MaliError::UniformType));
+        assert_eq!(
+            UboLayout::from_loads(&l.module, &[(wpos, 0, true)], &mut [(0, 1)].into_iter()).err(),
+            Some(MaliError::UniformType)
+        );
     })
     .unwrap();
 }
