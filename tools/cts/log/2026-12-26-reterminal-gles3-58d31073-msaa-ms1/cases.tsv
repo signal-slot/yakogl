@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-26-reterminal-gles3-58d31073-msaa-ms1: one line per case, read from dEQP consoles (1) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.fbo.completeness.samples.rbo0_none_none	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo0_rbo0_tex	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo0_tex_none	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo1_none_none	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo1_rbo1_rbo1	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo1_rbo2_rbo0	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo1_rbo2_rbo4	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo1_tex_none	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo2_none_none	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo2_rbo1_none	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo2_rbo2_none	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo2_rbo2_rbo0	Pass	-	
+dEQP-GLES3.functional.fbo.completeness.samples.rbo2_tex_none	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.depth24_stencil8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.depth32f_stencil8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component16	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component24	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component32f	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.2_samples.r16f	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.2_samples.r8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.2_samples.rg8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgba16f	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.2_samples.stencil_index8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.depth24_stencil8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.depth32f_stencil8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component16	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component24	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component32f	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.4_samples.r16f	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.4_samples.r8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.4_samples.rg8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.4_samples.stencil_index8	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.8_samples.depth24_stencil8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.depth32f_stencil8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component16	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component24	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component32f	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.r16f	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.r8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rg16f	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rg8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgb10_a2	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgb565	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgb5_a1	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgb8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgba16f	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgba4	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.rgba8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.srgb8_alpha8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.8_samples.stencil_index8	NotSupported	-	Sample count not supported
+dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.ms_to_ms	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.ms_to_nonms	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.nonms_to_ms	Pass	-	
+dEQP-GLES3.functional.fbo.msaa.renderbuffer_resize.nonms_to_nonms	Pass	-	
+dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer_multisample	Pass	-	
+dEQP-GLES3.functional.negative_api.buffer.read_pixels_fbo_format_mismatch	Pass	-	
+dEQP-GLES3.functional.state_query.integers.max_samples_getboolean	Pass	-	
+dEQP-GLES3.functional.state_query.integers.max_samples_getfloat	Pass	-	
+dEQP-GLES3.functional.state_query.integers.max_samples_getinteger64	Pass	-	
