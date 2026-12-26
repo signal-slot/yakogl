@@ -334,8 +334,8 @@ consoles_with_deqp() {
     done
 }
 
-# es2_stage1 DIR: x2's whole dEQP-GLES2 tree (every tree.txt filter a
-# dEQP-GLES2 one): stage 1's fields from tools/cts/es2-tree-gate.py, with
+# es2_stage1 DIR: x2's and imx8mn's whole dEQP-GLES2 tree (every tree.txt filter a
+# dEQP-GLES2 one; imx8mn is read by the plain call, same agreed set): stage 1's fields from tools/cts/es2-tree-gate.py, with
 # NotSupported against BOARD_ACCEPTED; returns the gate's exit status. Any
 # other board or tree: nothing printed, 0.
 es2_stage1() {
@@ -345,7 +345,7 @@ es2_stage1() {
         # tree.txt): the gate reads the consoles, the table says how many rows there must be
         table=(--table "$HERE/cts/pi4-full-tree.txt")
     else
-        [ "$BOARD" = x2 ] && [ -f "$dir/tree.txt" ] || return 0
+        { [ "$BOARD" = x2 ] || [ "$BOARD" = imx8mn ]; } && [ -f "$dir/tree.txt" ] || return 0
     fi
     pi4_path || awk -F'\t' '/^[[:space:]]*(#|$)/ { next } { n++ } $4 !~ /^dEQP-GLES2\./ { bad = 1 } END { exit bad || !n }' \
         "$dir/tree.txt" || return 0
