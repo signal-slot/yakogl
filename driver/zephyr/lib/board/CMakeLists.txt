@@ -12,6 +12,11 @@ zephyr_include_directories(include common)
 # for the applications outside this repository that link it.
 add_subdirectory_ifdef(CONFIG_YAKOGL_GC_BOARD imx8mp)
 
+# The i.MX 8M Nano's GPU power-up (imx8mn/gc_power_imx8mn.c: a strong
+# gc_board_power_on over the crate's soc::imx8mn::gpu_power): every image with
+# the Vivante driver for the SoC (imx8mn/Kconfig).
+add_subdirectory_ifdef(CONFIG_YAKOGL_IMX8MN_GPU_POWER imx8mn)
+
 # The AM62P MAIN RTI0 self-arm (am62p/rti_arm.c), for the netboot images.
 if(CONFIG_YAKOGL_AM62P_RTI_SELF_ARM)
   zephyr_library_named(yakogl_board_am62p_rti)
