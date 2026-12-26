@@ -15,7 +15,8 @@
 //! each a client array of six zero vec4s (`--constant-attrib` gives one
 //! its current value instead, `--interleaved` one zeroed array buffer);
 //! each sampler a texture at its own unit (a samplerCube gl_test case
-//! 113's 16x16 RGBA8 cube of five levels, a sampler2D `--tex2d`'s or a 2x2
+//! 113's 16x16 RGBA8 cube of five levels, with `--cube-filter`'s filters
+//! and wraps when given, a sampler2D `--tex2d`'s or a 2x2
 //! RGBA8; `--etc1` makes each of them GL_ETC1_RGB8_OES blocks, an
 //! ascending byte count a block); `--uniform-values` sets uniform k's component c to 16(k + 1) +
 //! c (an int its integer, a bool true where c is even); the viewport and
@@ -208,6 +209,8 @@ struct Args {
     second_clear_mask: Option<[u8; 4]>,
     interleaved: bool,
     tex2d: Option<Tex2d>,
+    /// `--cube-filter`: a cube map's min and mag filters, S and T wraps.
+    cube_filter: Option<(GLenum, GLenum, GLenum, GLenum)>,
     /// `--etc1`: the textures are GL_ETC1_RGB8_OES blocks.
     etc1: bool,
     /// `--attrib-bindings`: glBindAttribLocation's (name, location) pairs.
@@ -374,6 +377,11 @@ fn parse(args: &[String]) -> Result<Args, String> {
                     b.push((n.to_string(), l.parse().map_err(|_| format!("gl_scene: --attrib-bindings: {item}"))?));
                 }
                 g.bindings = Some(b);
+            }
+            "--cube-filter" => {
+                let w = v.split(',').map(gl_enum).collect::<Result<Vec<_>, _>>()?;
+                let &[min, mag, s, t] = &w[..] else { return Err(format!("gl_scene: --cube-filter: {v}")) };
+                g.cube_filter = Some((min, mag, s, t));
             }
             "--tex2d" => {
                 let w: Vec<&str> = v.split(',').collect();
@@ -661,7 +669,13 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
                         );
                     }
                 }
-                (GL_TEXTURE_CUBE_MAP, GL_NEAREST_MIPMAP_NEAREST, GL_NEAREST, (GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE))
+                let (min, mag, s, t) = g.cube_filter.unwrap_or((
+                    GL_NEAREST_MIPMAP_NEAREST,
+                    GL_NEAREST,
+                    GL_CLAMP_TO_EDGE,
+                    GL_CLAMP_TO_EDGE,
+                ));
+                (GL_TEXTURE_CUBE_MAP, min, mag, (s, t))
             } else if let Some(((tw, th), levels, min, mag, ws, wt)) = g.tex2d {
                 glBindTexture(GL_TEXTURE_2D, t);
                 for level in 0..levels as i32 {

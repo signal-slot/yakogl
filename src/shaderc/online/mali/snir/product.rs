@@ -492,11 +492,26 @@ pub(super) fn at_ssa<'r, 'a>(
     keep_far: bool,
     a: &'r Arena<'a>,
 ) -> R<Shader<'r, 'a>> {
+    at_ssa_keyed(m, partner, fp16, bound, 0, keep_far, a)
+}
+
+/// [`at_ssa`] with the ES 2.0 magnification switch of the sampler bindings
+/// `mag_switch` ([`super::from_ir::shader_of_keyed`]): a sampler-state
+/// variant of the arch-7 program (snir/product_bifrost.rs `with_pair`).
+pub(super) fn at_ssa_keyed<'r, 'a>(
+    m: &ir::Module<'a>,
+    partner: &ir::Module<'_>,
+    fp16: &Fp16<'_>,
+    bound: Option<&'a [Option<u8>]>,
+    mag_switch: u32,
+    keep_far: bool,
+    a: &'r Arena<'a>,
+) -> R<Shader<'r, 'a>> {
     /* the translation's own tables and the module's rewrites are dead once
      * the shader is made: only the shader stays above the mark (the note's
      * "The scratch arena") */
     let mark = a.used();
-    let mut sh = super::from_ir::shader_of_bound(m, Some(partner), &|n: &str| fp16.has(n), bound, a)?;
+    let mut sh = super::from_ir::shader_of_keyed(m, Some(partner), &|n: &str| fp16.has(n), bound, mag_switch, a)?;
     // SAFETY: shader_of returns the shader alone; nothing else it allocated
     // is read again.
     unsafe { sh.compact(mark) }?;

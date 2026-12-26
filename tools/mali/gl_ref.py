@@ -21,6 +21,7 @@ tools/mali/drm_shim_ref.sh).
         [--target rgb565|xrgb8888] [--no-colour]
         [--constant-attrib NAME=X,Y,Z,W] [--clear-only]
         [--tex2d WxH,LEVELS,MIN,MAG,WRAP_S,WRAP_T] [--etc1]
+        [--cube-filter MIN,MAG,WRAP_S,WRAP_T]
 
 <libdir> holds the libEGL.so.1 and libGLESv2.so.2 to use. The program runs on
 an EGL surfaceless display (EGL_PLATFORM_SURFACELESS_MESA) into a WxH RGBA8
@@ -149,6 +150,10 @@ textures GL_ETC1_RGB8_OES ones, each level given with glCompressedTexImage2D
 (8 bytes a 4x4 block, the blocks' bytes a counter): a plain sampler2D's is
 `--tex2d`'s size and levels (the 2x2 one without it), a samplerCube's the
 16x16 five-level cube of case 113, every face.
+
+`--cube-filter MIN,MAG,WRAP_S,WRAP_T` (ES 2.0 path) gives every samplerCube's
+texture these filters and wraps (`--tex2d`'s names) in place of case 113's
+GL_NEAREST_MIPMAP_NEAREST, GL_NEAREST and clamp to edge.
 
 `--clear-only` clears (as every run does) and flushes without drawing: the
 frame is the clear alone. With `--second-frame` the second frame draws as
@@ -536,6 +541,14 @@ def parse_tex2d(text):
     return (w, h), levels, GL_FILTERS[mn], GL_FILTERS[mg], (GL_WRAPS[ws], GL_WRAPS[wt])
 
 
+def parse_cube_filter(text):
+    """`MIN,MAG,WRAP_S,WRAP_T` -> (min, mag, (wrap s, wrap t))."""
+    mn, mg, ws, wt = text.split(",")
+    if GL_FILTERS[mg] > 0x2601:
+        raise ValueError(text)
+    return GL_FILTERS[mn], GL_FILTERS[mg], (GL_WRAPS[ws], GL_WRAPS[wt])
+
+
 def etc1_blocks(w, h):
     """The size and bytes of a w x h ETC1 level (8 bytes a 4x4 block, a counter in them)."""
     n = 8 * ((w + 3) // 4) * ((h + 3) // 4)
@@ -653,6 +666,7 @@ def main():
         indices = option(args, "--indices", None, parse_indices)
         element_offset = option(args, "--element-buffer", None, int)
         tex2d = option(args, "--tex2d", None, parse_tex2d)
+        cube_filter = option(args, "--cube-filter", None, parse_cube_filter)
         colour_target = option(args, "--target", "rgba8", lambda v: {"rgb565": v, "xrgb8888": v}[v])
         constant = option(args, "--constant-attrib", None, parse_constant_attrib)
     except (ValueError, IndexError, KeyError):
@@ -984,6 +998,8 @@ def main():
         tex_wrap = (GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE)
         if tex2d is not None and not es3 and ty == "sampler2D":
             tex_wrap = tex2d[4]
+        elif cube_filter is not None and not es3 and ty == "samplerCube":
+            min_filter, mag_filter, tex_wrap = cube_filter
         elif ty not in ("sampler3D", "sampler2DArray", "sampler2DShadow"):
             mag_filter = GL_NEAREST
         for pname, value in ((GL_TEXTURE_MIN_FILTER, min_filter), (GL_TEXTURE_MAG_FILTER, mag_filter),
