@@ -10,9 +10,18 @@
 #include <stdint.h>
 #include <zephyr/toolchain.h>
 
+/* The application's main loop is alive: with
+ * CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S above 0 the watchdog's count is
+ * restarted, and at that uptime this call ends the run instead of returning
+ * (orangepi_zero2w_end). Call it from the main loop, once a turn, more often
+ * than every 16 s: from an interrupt or a timer's handler it does nothing, and
+ * a thread or a work item of its own would hide a main loop that hangs. With
+ * the lifetime 0 it does nothing. */
+void orangepi_zero2w_alive(void);
+
 /* The end of a run, any context, interrupts off for good: `why` is printed,
- * the hook runs once, and the core halts until the SoC watchdog, armed since
- * boot and no longer touched, resets the SoC (at most 16 s; why it is not
+ * the hook runs once, and the core halts until the SoC watchdog, which runs since
+ * boot and is no longer touched, resets the SoC (at most 16 s; why it is not
  * PSCI SYSTEM_RESET is in orangepi_zero2w.c). A fatal error ends here too. */
 FUNC_NORETURN void orangepi_zero2w_end(const char *why);
 

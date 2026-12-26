@@ -33,7 +33,7 @@ enum noua_stage {
 	NOUA_STAGE_APP = 6,         /* the application, at `step` */
 	NOUA_STAGE_END = 7,         /* halted: the watchdog's turn */
 	NOUA_STAGE_QUIESCE = 8,     /* the end's hook is running */
-	NOUA_STAGE_UNFED = 9,       /* feeding stopped: the watchdog's turn */
+	NOUA_STAGE_UNFED = 9,       /* the main loop hangs on purpose (opi_wdt_stuck) */
 	NOUA_STAGE_FATAL = 14,      /* a fatal error, before its report */
 };
 

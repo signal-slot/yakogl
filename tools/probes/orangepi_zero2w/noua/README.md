@@ -74,9 +74,19 @@ to reset the SoC (`orangepi_zero2w_end()`). Why:
   reprogrammed the only watchdog.
 - An untouched count is the state `arm wdt` tests.
 
-So no image feeds the watchdog (`CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S` 0):
-the reset comes at most 16 s after the image's boot, and no code in the image
-can move it except by writing the watchdog's registers.
+So by default no image feeds the watchdog
+(`CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S` 0): the reset comes at most 16 s
+after the image's boot, and no code in the image can move it except by writing
+the watchdog's registers.
+
+An image that needs longer sets the lifetime, in seconds of uptime, and its
+main loop calls `orangepi_zero2w_alive()` once a turn. Below the lifetime the
+call restarts the count; the first call at or after it ends the run as above.
+No timer, interrupt or thread of its own feeds: those go on when the main loop
+hangs. So a hang is reset within 16 s of the last call, and no run outlasts its
+lifetime by more than 16 s. The end prints the longest time between two
+restarts, which says how near a run came to being taken for a hang.
+
 **What this does not cover**: a watchdog reset that itself does not work, for
 example with the bus held by a register access that never completes. No source
 says that it can happen or that it cannot. The GPU's accesses are recorded one
@@ -86,6 +96,15 @@ one names the access, if the DRAM outlived it; a power cycle loses the record.
 Rejected: U-Boot saving the log to the card (`CMD_EXT4_WRITE` is off in the
 board's U-Boot, and `/boot` is on the ext4 root); ramoops (Linux writes its own
 console over the zone in the same boot, and has no check word per record).
+
+### When the log is full
+
+A zone holds 1023 records of 52 bytes, about 52 KiB of text. The first 511
+records stay as they are; the later ones go round in the other half, so a long
+run's log has its beginning and its end, and the reader prints which records
+in between were overwritten. An application's lines are therefore one a second
+at most, never one a frame: at two records a second the log is whole for more
+than eight minutes.
 
 ### Where the log is
 
@@ -114,7 +133,7 @@ one it reads the RTC and returns.
 |---|---|
 | `zephyr.bin` missing or unreadable | The script turns the watchdog off and Linux boots in the same boot. The reader says so. |
 | The image hangs before it arms the watchdog | U-Boot's arming is still running: a reset within 16 s, then Linux. |
-| The image hangs or faults later | The watchdog resets the SoC 16 s after the image's boot. A fault leaves its dump in the log and has the GPU powered off first. |
+| The image hangs or faults later | The watchdog resets the SoC 16 s after the image's boot, or after the main loop's last feed. A fault leaves its dump in the log and has the GPU powered off first. |
 | The watchdog's reset does not work | **A power cycle by hand.** `arm wdt` tests this before any image runs. |
 | U-Boot itself hangs before the arming (a few register writes) | A power cycle by hand. |
 | The devicetree node stops Linux from booting | A power cycle: it clears the RTC words, and the node is only added while word 6 is set. |
@@ -214,12 +233,22 @@ Do the steps in order; each one's failure says what not to do next.
    device or a monitor is on the HDMI port before the run. "Reading
    `opi_disp_*`" below has what to expect. Each needs `display off rc 0` and
    `halted` in its log before the next.
-11. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
+11. **Runs longer than 16 s**, no GPU and no display; both before the first
+   image that sets a lifetime.
+   - `opi_wdt_life`, `judge life run`: a line a second to `39 s`, `lifetime
+     over, at 40...`, `PASS: counted to 39 s of 40`, `halted`. Linux is back 16 s
+     after that plus its boot. `lifetime over` missing, and the last line at
+     about 16 s: the feeding does not reach the watchdog; stop.
+   - `opi_wdt_stuck`, `judge stuck run`: `1 fed, 19 s`, `2 the main loop hangs`,
+     then `2 +N ms` lines that break off near 16000. The reader says `the main
+     loop hung on purpose` and PASS. `3 FAIL`: a hang is not reset; stop, an
+     image that hangs would need a power cycle.
+12. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
    installed: without a token it only reads the RTC. `noua.sh clear` drops the
    last run's words and its reserved memory.
 
-`again` that does not come back in steps 4 to 10: wait one more minute (16 s of
-watchdog, two boots), note what the LEDs and the HDMI output show, then a power cycle by hand. It clears the token and the
+`again` that does not come back in steps 4 to 11: wait one more minute (16 s of
+watchdog, two boots; and the image's lifetime, when it has one), note what the LEDs and the HDMI output show, then a power cycle by hand. It clears the token and the
 run's words, and Linux boots.
 
 ### Reading `opi_gpu_tri`
