@@ -26,10 +26,29 @@ if [ "$MODE" = bash ]; then part_end; exit 0; fi
 mkimg "$S/img/imx8mn.bin" 4194304 'board: watchdog armed'
 mkimg "$S/img/imx8mn-nowd.bin" 4194304 'nothing arms here'
 mkimg "$S/img/imx8mn-huge.bin" $((256 * 1024 * 1024 + 4096)) 'board: watchdog armed'
+# one image per kind: the end line's text is among the image's strings
+for k in 'glmark2: score %s' 'deqp: summary: %s' 'gl_test: all: %s'; do
+    kn=$(printf '%s' "$k" | sed 's/:.*//')
+    cp "$S/img/imx8mn.bin" "$S/img/imx8mn-$kn.bin"
+    printf "$k\\0" x >> "$S/img/imx8mn-$kn.bin"
+done
 # the console driver alone (its check, lines and scan modes open nothing)
 drv() { IMX8MN_TOOLS_DIR=$HERE python3 -I -c "$(sed -n "/^read -r -d '' IMX8MN_PY <<'PY'/,/^PY\$/p" "$HERE/board/imx8mn.sh" | sed '1d;$d')" "$@"; }
 
 echo "== 1. the dry runs: the steps printed, nothing run, nothing written"
+# the end line and its bound belong to the image's kind; IMX8MN_WAIT (the
+# autoboot line's wait) decides none of them, RUN_BOUND overrides explicitly
+for k in glmark2 deqp gl_test; do
+    eval "o_$k=\$(IMX8MN_WAIT=7 dry imx8mn run \"\$S/img/imx8mn-$k.bin\" \"\$S/logs\" 2>&1)"
+done
+o_other=$(IMX8MN_WAIT=7 dry imx8mn run "$S/img/imx8mn.bin" "$S/logs" 2>&1)
+o_ovr=$(RUN_BOUND=33 dry imx8mn run "$S/img/imx8mn-glmark2.bin" "$S/logs" 2>&1)
+check "imx8mn run --dry-run: each image kind waits for its own end line with its own bound, not IMX8MN_WAIT's" \
+    eval 'hs "$o_glmark2" | grep -q "end line (glmark2: score .*<= 800 s (glmark2)" && hs "$o_deqp" | grep -q "end line (deqp: summary: .*<= 4200 s (deqp)" &&
+          hs "$o_gl_test" | grep -q "end line (gl_test: .*(gl_test)" && hs "$o_other" | grep -q "none for kind other"
+          [ "$(hs "$o_glmark2" | grep -c "<= 7 s (")" = 0 ]'
+check "imx8mn run --dry-run: RUN_BOUND overrides the kind's bound explicitly" eval 'hs "$o_ovr" | grep -q "<= 33 s (glmark2)"'
+
 out=$(dry imx8mn run "$S/img/imx8mn.bin" "$S/logs" 2>&1)
 rc=$?
 check "imx8mn run --dry-run: rc 0, the uboot-loady backend (a row), the console driver's session, no ssh" \
@@ -295,6 +314,8 @@ while True:
         if scen == "hang":
             mode = "silent"
             continue
+        if scen == "late":
+            time.sleep(5)
         time.sleep(0.3)
         after_reset()
     elif cmd == "boot":
@@ -319,7 +340,7 @@ fake_end() { kill "$FBPID" 2> /dev/null; wait "$FBPID" 2> /dev/null; }
 # reaches a board's Linux are in front, ssh, scp, sudo, kexec, curl, ping)
 mkdir -p "$S/stub-real"
 for c in ssh scp sudo kexec curl ping; do cp "$S/stub/$c" "$S/stub-real/$c"; done
-real() { BOARD_UART=$FBADDR BOARD_LOCK=$S/lock LOCK_WAIT=5 IMX8MN_WAIT=20 RUN_BOUND=20 RETURN_BOUND=20 PATH="$S/stub-real:$PATH" "$B" imx8mn "$@"; }
+real() { BOARD_UART=$FBADDR BOARD_LOCK=$S/lock LOCK_WAIT=5 IMX8MN_WAIT=20 RUN_BOUND=20 RESET_GRACE=20 RETURN_BOUND=20 PATH="$S/stub-real:$PATH" "$B" imx8mn "$@"; }
 
 fake linux
 out=$(real probe "$S/runs" 2>&1)
@@ -367,11 +388,21 @@ check "fake probe with the board already at U-Boot's prompt: used as it is (no r
     eval '[ "$rc" = 0 ] && hs "$out" | grep -q " verdict=probe_ok " && ! grep -q "reboot" "$FB/typed.log"'
 
 fake hang
-out=$(RUN_BOUND=3 real run "$S/img/imx8mn.bin" "$S/runs" hang 2>&1)
+out=$(RUN_BOUND=3 RESET_GRACE=3 real run "$S/img/imx8mn.bin" "$S/runs" hang 2>&1)
 rc=$?
 fake_end
 check "fake run whose image does not reset: rc 5, verdict=no_reset, the power cycle named" \
     eval '[ "$rc" = 5 ] && hs "$out" | grep -q " verdict=no_reset " && hs "$out" | grep -q "power_cycle"'
+
+# the end line ends the wait: the reset comes later than RUN_BOUND, still done
+fake late
+out=$(RUN_BOUND=2 RESET_GRACE=15 real run "$S/img/imx8mn-gl_test.bin" "$S/runs" late 2>&1)
+rc=$?
+fake_end
+rl=$(ls -d "$S"/runs/*-late-* 2> /dev/null | sed -n 1p)
+check "fake run with the reset after RUN_BOUND but the end line before it: rc 0, verdict=done, end_line then reset_seen in the events" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q " verdict=done " && [ -n "$rl" ] && grep -q " end_line" "$rl/events.log" &&
+          [ "$(grep -o " end_line\| reset_seen" "$rl/events.log" | tr -d "\n")" = " end_line reset_seen" ]'
 
 fake silent
 out=$(real run "$S/img/imx8mn.bin" "$S/runs" silent 2>&1)
