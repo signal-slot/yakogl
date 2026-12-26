@@ -1,0 +1,204 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-26-ok3572-gles2-REGOPF-8fb2041f: one line per case, read from dEQP consoles (1) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES2.functional.shaders.random.exponential.fragment.0	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.1	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.10	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.11	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.12	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.13	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.14	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.15	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.16	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.17	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.18	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.19	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.2	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.20	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.21	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.22	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.23	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.24	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.25	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.26	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.27	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.28	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.29	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.3	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.30	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.31	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.32	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.33	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.34	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.35	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.36	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.37	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.38	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.39	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.4	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.40	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.41	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.42	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.43	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.44	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.45	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.46	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.47	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.48	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.49	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.5	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.50	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.51	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.52	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.53	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.54	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.55	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.56	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.57	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.58	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.59	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.6	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.60	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.61	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.62	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.63	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.64	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.65	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.66	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.67	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.68	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.69	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.7	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.70	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.71	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.72	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.73	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.74	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.75	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.76	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.77	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.78	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.79	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.8	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.80	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.81	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.82	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.83	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.84	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.85	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.86	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.87	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.88	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.89	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.9	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.90	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.exponential.fragment.91	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.92	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.93	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.94	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.95	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.96	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.97	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.98	Pass	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.99	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.0	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.1	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.10	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.11	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.12	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.13	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.14	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.15	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.16	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.17	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.18	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.19	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.2	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.20	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.21	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.22	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.23	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.24	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.25	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.26	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.27	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.28	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.29	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.3	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.30	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.31	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.32	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.33	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.34	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.35	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.36	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.37	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.38	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.39	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.4	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.40	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.41	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.42	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.43	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.44	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.45	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.46	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.47	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.48	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.49	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.5	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.50	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.51	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.52	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.53	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.54	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.55	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.56	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.57	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.58	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.59	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.6	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.60	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.61	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.62	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.63	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.64	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.65	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.66	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.67	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.68	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.69	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.7	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.70	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.71	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.72	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.73	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.74	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.75	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.76	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.77	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.78	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.79	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.8	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.80	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.81	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.82	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.83	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.84	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.85	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.86	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.87	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.88	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.89	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.9	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.90	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.91	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.92	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.93	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.94	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.95	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.96	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.97	Pass	-	
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.98	Fail	-	Failed to compile shader
+dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.99	Pass	-	
