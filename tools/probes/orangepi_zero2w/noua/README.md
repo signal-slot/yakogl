@@ -110,7 +110,7 @@ python3 tools/probes/orangepi_zero2w/noua/qemu_e2e.py --uboot <qemu_arm64 u-boot
 
 ## The board session
 
-`$BOARD` is the ssh name of the board as root; run from the checkout. The three
+`$BOARD` is the ssh name of the board as root; run from the checkout. The
 images are built for the board as usual, not with the QEMU overlay.
 
 ```sh
@@ -167,10 +167,42 @@ Do the steps in order; each one's failure says what not to do next.
    `GPU_ID 0x70930000` in the console and `VERDICT: the image reports PASS`.
    `FAIL at step 2`: the PLL did not lock; `at step 4`: the identity or the
    bring-up. Without a verdict, the step is the one that hung.
-9. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
+9. **`opi_gpu_tri`**, the same way, `judge gpu_tri run`. Expect `stage 3 PASS`,
+   `stage 4 PASS`, `stage 5 PASS` and `VERDICT: the image reports PASS`. The
+   step's first digit from 31 on is the stage; the table below reads a failure.
+10. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
    installed: without a token it only reads the RTC. `noua.sh clear` drops the
    last run's words and its reserved memory.
 
-`again` that does not come back in steps 4 to 8: wait one more minute (16 s of
+`again` that does not come back in steps 4 to 9: wait one more minute (16 s of
 watchdog, two boots), then a power cycle by hand. It clears the token and the
 run's words, and Linux boots.
+
+### Reading `opi_gpu_tri`
+
+A step without a verdict is the one that hung. `FAIL` lines carry the slot's and
+the address space's registers in words, the job's header as memory has it, and
+the GPU's power state. The right column is read from the registers' definitions;
+no such failure has been seen on the board.
+
+| In the log | What it points to |
+|---|---|
+| `31 FAIL` | Before any GPU write: the GPU is not the G31, or the tables did not fit. |
+| `32 FAIL`, `33 FAIL`: `AS_STATUS 0x1` | The MMU does not finish its command: the L2 or the clock, not the tables. |
+| `NOTE: not the words written` at 34 | The registers read back other words. Not a failure; stage 4 decides. |
+| `42 FAIL`, `TRANSLATION_FAULT level N`, address in `job` | The GPU walks the tables and stops at level N. Level 0: the root or the mode. Build with `CONFIG_OPI_GPU_TRI_AARCH64_TABLES=y` next. |
+| `42 FAIL`, `TRANSTAB_BUS_FAULT` | The walk reads no memory: the root's physical address. |
+| `42 FAIL`, `PERMISSION_FAULT`, `ACCESS_FLAG_FAULT` or `MEMORY_ATTRIBUTE_FAULT` | The walk ends at a page whose descriptor bits are wrong for the format. |
+| `42 FAIL`, `JOB_CONFIG_FAULT`, no fault of the address space | The header was read and is not a job: stale memory, or the header's words. |
+| `42 FAIL`, `timed out`, `JS1 STATUS` 0 | The slot never started the job: the affinity, or the shader cores' power. |
+| `42 FAIL`, `timed out`, `JS_STATUS` `ACTIVE` or `TERMINATED` | It started and did not end: the job manager waits for memory. |
+| `43 FAIL`, the cell still `ee` | The job ended and the CPU does not see its store: the GPU's caches were not cleaned, or it wrote elsewhere. |
+| `52 FAIL`, address in `code` | The shaders' page: its execute permission. |
+| `52 FAIL`, address in or after `heap`, or `OOM` | The tiler's memory. |
+| `52 FAIL`, `INSTR_*` or `DATA_INVALID_FAULT` | A shader or a descriptor the GPU refuses, though Linux ran the same bytes: memory the GPU reads differently. |
+| 52 passes, `vertex 0` all 0 | The position program stored nothing the CPU sees. `heap: 0 pages`: the tiler neither. |
+| `53 FAIL`, `TILE_RANGE_FAULT` or an address in `target` | The fragment job's bounds, or the target's mapping. |
+| `54 FAIL`, all `?` | Slot 0 ended and no pixel reached memory. |
+| `54 FAIL`, all `.` | The clear is right, the triangle is missing: the tiler's lists. |
+| `54 FAIL`, `x` in whole blocks | Tiles written back late or partly. |
+| `54 FAIL`, few pixels, by a small number | The triangle is there; shading differs from Linux's run. |

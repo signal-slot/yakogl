@@ -27,8 +27,9 @@ config YAKOGL_ORANGEPI_ZERO2W_GPU_PROBE
 	bool "The GPU's probe entries"
 	help
 	  The drivers crate with the features h618 and mali, for an image
-	  that calls yd_h618_gpu_up, yd_h618_gpu_ident or yd_h618_gpu_probe
-	  (ffi::h618): the probe opi_gpu_id (tools/probes/orangepi_zero2w).
+	  that calls yd_h618_gpu_up, yd_h618_gpu_ident, yd_h618_gpu_probe or
+	  yd_h618_gpu_tri (ffi::h618): the probes opi_gpu_id and opi_gpu_tri
+	  (tools/probes/orangepi_zero2w).
 
 config YAKOGL_ORANGEPI_ZERO2W_NOUA
 	bool "The console and a status word left for Linux after the reset"

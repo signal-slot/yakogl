@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+
+config OPI_GPU_TRI_LAST_STAGE
+	int "The last stage to run"
+	default 5
+	range 3 5
+	help
+	  3: the address space alone. 4: and the write-value job. 5: and the
+	  triangle.
+
+config OPI_GPU_TRI_AARCH64_TABLES
+	bool "AArch64 4K page tables, as Arm's kbase configures them"
+	help
+	  Off, the tables are Mali's LPAE format in the legacy address mode,
+	  which Linux's panfrost uses on this SoC (gpu::mali::jm::PtFormat).
+
+source "Kconfig.zephyr"

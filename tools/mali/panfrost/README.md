@@ -57,6 +57,7 @@ bifrost_tri_tests.rs` writes them).
 | `deqp-build.sh`, `deqp/cts-yakogl-static.patch` | dEQP-GLES2's libraries for `pf_deqp`, for aarch64 or the host |
 | `src/lib.rs` `instrument` | tools/mali/panthor-gles/src/instrument.rs, included: the refusal instrument the T6's dEQP library has |
 | `tests/jm_tri.rs`, `tests/jm_ref.rs`, `tests/jm_programs.rs` | `pf_tri`'s frame rebuilt through `jm/` to its bytes; every scene built through `jm/` and compared field by field with Mesa's; the program records the scenes draw |
+| `tests/opi_frame_blob.rs`, `tests/jm_tri_frame/`, `tri/pf_tri_g31.ppm` | the Zephyr probe `opi_gpu_tri`'s frame, generated from `jm/`'s build of `pf_tri`'s triangle into `driver/rust/src/board/orangepi_zero2w_frame.rs`, with the picture the board's GPU drew of it |
 | `internal_ref.py` | Mesa's frame shaders for the G31 (the colour, depth, stencil and depth/stencil preloads) drawn on the shim, cut into `tools/mali/testdata/v7/internal/` (NIR, the three BIR prints, the code), which the product's own build of them is held to (`src/shaderc/online/mali/snir/preload_bifrost_tests.rs`) |
 
 ## Addresses are the kernel's

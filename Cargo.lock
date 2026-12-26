@@ -469,6 +469,7 @@ name = "yakogl-drivers"
 version = "0.1.0"
 dependencies = [
  "yakogl",
+ "yakogl-mali-genxml",
 ]
 
 [[package]]

@@ -9,7 +9,8 @@
 //! - with `mali`, the G31's identity read with no write
 //!   ([`yd_h618_gpu_ident`]) and the job manager's bring-up: reset, quirk
 //!   writes, L2, shader cores, tiler ([`yd_h618_gpu_probe`];
-//!   gpu::mali::jm::probe).
+//!   gpu::mali::jm::probe), then an address space, a first job and a
+//!   triangle ([`yd_h618_gpu_tri`]; board::orangepi_zero2w_tri).
 //!
 //! The image hands in where it mapped each block (`device_map`); the
 //! physical addresses are the `YD_H618_*_PHYS` of the header.
@@ -152,7 +153,9 @@ pub unsafe extern "C" fn yd_h618_gpu_up(
 #[cfg(any(feature = "mali", test))]
 mod mali {
     use super::*;
-    use crate::gpu::mali::jm::{self, JmIdent, JmModel, JmProbe, JmStop};
+    use crate::board::orangepi_zero2w_tri::{self as tri, Host, Plan};
+    use crate::gpu::mali::jm::{self, JmIdent, JmModel, JmProbe, JmStop, PtFormat};
+    use crate::gpu::mali::pgtable::{Table, PAGE};
     #[cfg(test)]
     use crate::gpu::mali::MaliRefusal;
 
@@ -341,6 +344,120 @@ mod mali {
             -EIO
         }
     }
+
+    /// `struct yd_h618_tri`: the memory and the callbacks of
+    /// [`yd_h618_gpu_tri`].
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    pub struct YdH618Tri {
+        /// [`YD_H618_TRI_ARENA_BYTES`] of memory, 4 KiB aligned, uncached
+        /// (Normal non-cacheable), and its physical address.
+        pub arena: *mut u8,
+        pub arena_pa: u64,
+        /// [`YD_H618_TRI_FORMAT_LPAE`] or [`YD_H618_TRI_FORMAT_AARCH64`].
+        pub format: u32,
+        /// 3, 4 or 5: the last stage run.
+        pub last_stage: u32,
+        /// The step about to run.
+        pub step: Option<extern "C" fn(u32)>,
+        /// A line of the log, NUL-terminated, without its end of line.
+        pub line: Option<extern "C" fn(*const core::ffi::c_char)>,
+        pub delay_us: Option<extern "C" fn(u32)>,
+    }
+
+    pub const YD_H618_TRI_ARENA_BYTES: usize = 0x0101_b000;
+    const _: () = assert!(tri::ARENA_BYTES == YD_H618_TRI_ARENA_BYTES);
+    pub const YD_H618_TRI_FORMAT_LPAE: u32 = 0;
+    pub const YD_H618_TRI_FORMAT_AARCH64: u32 = 1;
+
+    /// The image under the triangle: its arena and its callbacks.
+    struct Image {
+        arena: *mut u8,
+        step: extern "C" fn(u32),
+        line: extern "C" fn(*const core::ffi::c_char),
+        delay_us: extern "C" fn(u32),
+    }
+
+    impl Image {
+        /// `len` bytes at `at` are in the arena.
+        fn at(&self, at: usize, len: usize) -> *mut u8 {
+            assert!(at <= tri::ARENA_BYTES && len <= tri::ARENA_BYTES - at);
+            // SAFETY: inside the arena, whose size the caller vouched for.
+            unsafe { self.arena.add(at) }
+        }
+    }
+
+    impl Host for Image {
+        fn step(&mut self, step: u32) {
+            (self.step)(step);
+        }
+        fn line(&mut self, line: &str) {
+            let mut b = [0u8; 256];
+            let n = line.len().min(b.len() - 1);
+            b[..n].copy_from_slice(&line.as_bytes()[..n]);
+            (self.line)(b.as_ptr().cast());
+        }
+        fn delay_us(&mut self, us: u32) {
+            (self.delay_us)(us);
+        }
+        fn barrier(&mut self) {
+            #[cfg(target_arch = "aarch64")]
+            // SAFETY: a barrier: completes the stores before it.
+            unsafe {
+                core::arch::asm!("dsb sy", options(nostack, preserves_flags));
+            }
+        }
+        fn fill(&mut self, at: usize, len: usize, byte: u8) {
+            // SAFETY: `at` checked the range; the GPU runs no job meanwhile.
+            unsafe { self.at(at, len).write_bytes(byte, len) }
+        }
+        fn write(&mut self, at: usize, bytes: &[u8]) {
+            // SAFETY: as in `fill`; `bytes` is not in the arena.
+            unsafe { self.at(at, bytes.len()).copy_from_nonoverlapping(bytes.as_ptr(), bytes.len()) }
+        }
+        fn read(&mut self, at: usize, out: &mut [u8]) {
+            // SAFETY: as in `write`.
+            unsafe { self.at(at, out.len()).copy_to_nonoverlapping(out.as_mut_ptr(), out.len()) }
+        }
+        fn tables(&mut self, build: &mut dyn FnMut(&mut [Table])) {
+            let p = self.at(0, tri::TABLE_PAGES * PAGE as usize).cast::<Table>();
+            // SAFETY: the arena's first pages, 4 KiB aligned, zeroed by the
+            // run before this; the slice ends with the call, before the
+            // tables are given to the GPU.
+            build(unsafe { core::slice::from_raw_parts_mut(p, tri::TABLE_PAGES) });
+        }
+    }
+
+    /// An address space (stage 3), a write-value job (4) and the triangle
+    /// (5) on the GPU mapped at `gpu` that [`yd_h618_gpu_probe`] brought up:
+    /// board::orangepi_zero2w_tri::run. 0, the step that failed (its reason
+    /// is in the lines), `-EINVAL`.
+    ///
+    /// # Safety
+    /// As [`yd_h618_gpu_probe`]'s; `t` points at the record, whose arena is
+    /// as [`YdH618Tri`] says and used by nothing else.
+    #[no_mangle]
+    pub unsafe extern "C" fn yd_h618_gpu_tri(gpu: usize, t: *const YdH618Tri) -> i32 {
+        // SAFETY: the caller's contract.
+        let Some(t) = (unsafe { t.as_ref() }) else { return -EINVAL };
+        let (Some(step), Some(line), Some(delay_us)) = (t.step, t.line, t.delay_us) else { return -EINVAL };
+        let format = match t.format {
+            YD_H618_TRI_FORMAT_LPAE => PtFormat::MaliLpae,
+            YD_H618_TRI_FORMAT_AARCH64 => PtFormat::Aarch64_4k,
+            _ => return -EINVAL,
+        };
+        let aligned = (t.arena as u64 | t.arena_pa) & (PAGE - 1) == 0;
+        if gpu == 0 || t.arena.is_null() || !aligned || !(3..=5).contains(&t.last_stage) {
+            return -EINVAL;
+        }
+        // SAFETY: the caller's contract.
+        let hw = unsafe { Hw::new() };
+        let mut h = Image { arena: t.arena, step, line, delay_us };
+        match tri::run(&hw, gpu, t.arena_pa, &Plan { format, last_stage: t.last_stage }, &mut h) {
+            Ok(()) => 0,
+            Err(step) => step as i32,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -367,6 +484,8 @@ mod tests {
             ("YD_H618_PROBE_STOP_UNSUPPORTED", YD_H618_PROBE_STOP_UNSUPPORTED),
             ("YD_H618_PROBE_STOP_RESET", YD_H618_PROBE_STOP_RESET),
             ("YD_H618_PROBE_STOP_POWER", YD_H618_PROBE_STOP_POWER),
+            ("YD_H618_TRI_FORMAT_LPAE", YD_H618_TRI_FORMAT_LPAE),
+            ("YD_H618_TRI_FORMAT_AARCH64", YD_H618_TRI_FORMAT_AARCH64),
         ] {
             assert_eq!(def(name), v, "{name}");
         }
@@ -378,6 +497,7 @@ mod tests {
             ("YD_H618_PRCM_PHYS", h618::PRCM_BASE),
             ("YD_H618_WDT_PHYS", h618::WDT_BASE),
             ("YD_H618_GPU_PHYS", h618::GPU_BASE),
+            ("YD_H618_TRI_ARENA_BYTES", YD_H618_TRI_ARENA_BYTES),
         ] {
             let l = H.lines().find(|l| l.starts_with(&format!("#define {name} "))).expect(name);
             let hex = l.split_whitespace().nth(2).unwrap().trim_start_matches("0x").trim_end_matches('u');
@@ -386,6 +506,8 @@ mod tests {
         assert!(H.contains("_Static_assert(sizeof(struct yd_h618_gpu_up) == 44,"));
         assert!(H.contains("_Static_assert(sizeof(struct yd_h618_gpu_ident) == 124,"));
         assert!(H.contains("_Static_assert(sizeof(struct yd_h618_gpu_probe) == 172,"));
+        assert_eq!(size_of::<YdH618Tri>(), 48);
+        assert!(H.contains("_Static_assert(sizeof(struct yd_h618_tri) == 48,"));
     }
 
     #[test]
@@ -401,6 +523,27 @@ mod tests {
             assert_eq!(yd_h618_gpu_up(&YdH618Bases { ccu: 1, prcm: 1 }, None, &mut up), -EINVAL);
             assert_eq!(yd_h618_gpu_ident(0, &mut YdH618GpuIdent::default()), -EINVAL);
             assert_eq!(yd_h618_gpu_probe(1, Some(d), core::ptr::null_mut()), -EINVAL);
+            assert_eq!(yd_h618_gpu_tri(1, core::ptr::null()), -EINVAL);
+            extern "C" fn l(_: *const core::ffi::c_char) {}
+            let good = YdH618Tri {
+                arena: 0x1000 as *mut u8,
+                arena_pa: 0x1000,
+                format: YD_H618_TRI_FORMAT_LPAE,
+                last_stage: 5,
+                step: Some(d),
+                line: Some(l),
+                delay_us: Some(d),
+            };
+            for bad in [
+                YdH618Tri { arena: core::ptr::null_mut(), ..good },
+                YdH618Tri { arena_pa: 0x1010, ..good },
+                YdH618Tri { format: 2, ..good },
+                YdH618Tri { last_stage: 2, ..good },
+                YdH618Tri { last_stage: 6, ..good },
+                YdH618Tri { line: None, ..good },
+            ] {
+                assert_eq!(yd_h618_gpu_tri(1, &bad), -EINVAL);
+            }
         }
     }
 

@@ -87,7 +87,13 @@ bring-up samples `gc_fence` and `gc_clear`; `triangle` and `slint` are under
   write, then the job manager's bring-up (`gpu::mali::jm`: reset, quirk
   writes, L2, shader cores, tiler), a line after every step, the PSCI reset
   at the end. Built, not run on the board.
-- `orangepi_zero2w/noua/`: how the two images above are started and read on
+- `orangepi_zero2w/opi_gpu_tri`: the board's first triangle from Zephyr:
+  `opi_gpu_id`'s bring-up, then an address space, a write-value job and the
+  frame `pf_tri` draws under Linux (`board::orangepi_zero2w_tri`), the
+  target compared with Linux's picture; `CONFIG_OPI_GPU_TRI_LAST_STAGE`
+  stops it after stage 3 or 4, `CONFIG_OPI_GPU_TRI_AARCH64_TABLES` takes the
+  other page-table format.
+- `orangepi_zero2w/noua/`: how the images above are started and read on
   the unit that has no UART access: a one-shot U-Boot script, the console in
   DRAM and a status word in the RTC, both read by Linux after the reset
   (its `README.md` has the board procedure). Host-verified, not run on the

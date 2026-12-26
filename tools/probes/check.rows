@@ -60,7 +60,7 @@ needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
 # The Orange Pi Zero 2W's first images (orangepi_zero2w/opi_hello: the
 # watchdog armed by the board glue, ten seconds, the PSCI reset; opi_gpu_id:
 # the Mali-G31's power, clock and reset, its identity and the job manager's
-# bring-up), built with -DYAKOGL_WERROR=ON. Built, not run on the board.
+# bring-up), built with -DYAKOGL_WERROR=ON. A row builds, it runs nothing.
 # Without ZEPHYR_WS (the west workspace) they are a gap.
 row: zephyr  orangepi_zero2w opi_hello image (the SoC watchdog armed by the glue), built not run
 run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_hello orangepi_zero2w-opi_hello
@@ -74,4 +74,14 @@ run: python3 -I tools/probes/orangepi_zero2w/noua/noua_selftest.py
 
 row: zephyr  orangepi_zero2w opi_gpu_id image (the G31's power-on, identity and job-manager bring-up), built not run
 run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_gpu_id orangepi_zero2w-opi_gpu_id
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+# Its stages are tested on the host (driver/rust board::orangepi_zero2w_tri);
+# the second row is the other page-table format's image.
+row: zephyr  orangepi_zero2w opi_gpu_tri image (address space, first job, triangle), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_gpu_tri orangepi_zero2w-opi_gpu_tri
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+row: zephyr  orangepi_zero2w opi_gpu_tri image, AArch64 tables, built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_gpu_tri orangepi_zero2w-opi_gpu_tri-aarch64 -DCONFIG_OPI_GPU_TRI_AARCH64_TABLES=y
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
