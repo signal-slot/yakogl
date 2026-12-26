@@ -37,7 +37,8 @@
 //! item's (gles2-triage O13 uniform kinds); their references are here for
 //! the test that lowers them. A program of [`LATER`] that compiles is
 //! compared with its reference, so the item that lifts its stop keeps
-//! this test green when the words are Mesa's.
+//! this test green when the words are Mesa's; which gap stops one is
+//! printed, never compared.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -48,7 +49,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
 mod mali_ref;
 
-use yakogl::shaderc::online::mali::snir::{product, PassError};
+use yakogl::shaderc::online::mali::snir::product;
 
 /// The refusal this test lifted.
 const UELEM: &str = "a code motion through a uniform array or structure element";
@@ -73,7 +74,8 @@ const ZERO_UNIFORMS: &[&str] = &["deqp_snir_optvu_rnd37"];
 /// (tests/mali_snir_routegap.rs).
 const PATH_ONLY: &[(&str, &str)] = &[];
 
-/// Past the code motion, stopped at a later site (the text of the stop).
+/// Past the code motion, stopped at a later site (the text of the stop
+/// when written, printed only).
 const LATER: &[(&str, &str)] = &[
     ("deqp_snir_optvu_rnd70", "a uniform other than a float, vec2, vec3, vec4 or mat4 is not lowered yet"),
     ("deqp_snir_optvu_rnd75", "a uniform other than a float, vec2, vec3, vec4 or mat4 is not lowered yet"),
@@ -93,8 +95,7 @@ fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
     let src = product::Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None };
     let p = match product::compile_program(src, &a) {
         Ok(p) => p,
-        Err(PassError::Refused { pass, shape }) => return Err(format!("{pass}: {shape}")),
-        Err(PassError::Mali(e)) => return Err(format!("{e:?}")),
+        Err(e) => return Err(mali_ref::path_refusal(e)),
     };
     let stage = |c: &yakogl::shaderc::online::mali::StageCode<'_>| mali_ref::Stage {
         code: c.code.to_vec(),
@@ -154,19 +155,16 @@ fn the_path_only_program_is_mesa_s_words_on_the_path() {
             Err(e) => bad.push(format!("{name}: the path refuses: {e}")),
         }
         let r = load(name);
-        match mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members_but_cap(&r, &pair, true)) {
-            Err(e) if e.contains(refusal) => {}
-            Ok(d) if d.is_empty() => bad.push(format!("{name}: the product is Mesa's words now: move it to LOWERED")),
-            Ok(d) => bad.push(format!("{name}: the product compiles and differs:\n  {}", d.join("\n  "))),
-            Err(e) => bad.push(format!("{name}: a new product refusal (was `{refusal}`): {e}")),
-        }
+        let got =
+            mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members_but_cap(&r, &pair, true));
+        bad.extend(mali_ref::unlowered_change(name, &got, mali_ref::Product::Equal, refusal));
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// The others pass the code motion and stop where their own item takes
-/// them up; one that compiles is Mesa's words on the path (move it to
-/// [`LOWERED`] when its product is too).
+/// The others pass the code motion; past it each is refused as a gap or
+/// is Mesa's words on the path (`mali_ref::unlowered_change`; the stop
+/// named here is printed, never compared).
 #[test]
 fn the_later_programs_pass_the_code_motion() {
     let _one = serial();
@@ -175,13 +173,7 @@ fn the_later_programs_pass_the_code_motion() {
         let r = load(name);
         match program(&r.vs, &r.fs) {
             Err(e) if e.contains(UELEM) => bad.push(format!("{name}: still refused at the code motion: {e}")),
-            Err(e) if e.contains(stop) => {}
-            Err(e) => bad.push(format!("{name}: a new stop (was `{stop}`): {e}")),
-            Ok(_) => match path_differences(name) {
-                Ok(d) if d.is_empty() => {}
-                Ok(d) => bad.push(format!("{name}: compiles on the path and differs:\n  {}", d.join("\n  "))),
-                Err(e) => bad.push(format!("{name}: compiles once and is refused once: {e}")),
-            },
+            _ => bad.extend(mali_ref::unlowered_change(name, &path_differences(name), mali_ref::Product::Equal, stop)),
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));

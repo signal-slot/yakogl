@@ -18,8 +18,9 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
 //!   byte-equal to the reference in every region, the FAU words included.
-//! - [`REFUSED`]: the path refuses the program at a later site of its own
-//!   (the reason); the product still compiles it.
+//! - [`REFUSED`]: the path refused the program at a later site of its own
+//!   (the reason, printed only); the path and the product give Mesa's words
+//!   or a gap (`mali_ref::unlowered_change`), the product other words too.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -30,7 +31,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
 mod mali_ref;
 
-use yakogl::shaderc::online::mali::snir::{product, PassError};
+use yakogl::shaderc::online::mali::snir::product;
 
 /// The refusal of the site the `vecsub` modes stopped at.
 const SITE: &str = "a select (?: is an if in GLSL IR";
@@ -83,8 +84,7 @@ fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
     let src = product::Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None };
     let p = match product::compile_program(src, &a) {
         Ok(p) => p,
-        Err(PassError::Refused { pass, shape }) => return Err(format!("{pass}: {shape}")),
-        Err(PassError::Mali(e)) => return Err(format!("{e:?}")),
+        Err(e) => return Err(mali_ref::path_refusal(e)),
     };
     let stage = |c: &yakogl::shaderc::online::mali::StageCode<'_>| mali_ref::Stage {
         code: c.code.to_vec(),
@@ -138,22 +138,12 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
 }
 
 #[test]
-fn each_refused_pair_stays_at_a_site_of_its_own() {
+fn each_refused_pair_is_mesa_s_words_or_a_gap() {
     let _one = serial();
     let mut bad = Vec::new();
     for r in REFUSED {
-        let name = r.name;
-        match mali_ref::outcome(name) {
-            Ok(d) if d.is_empty() => println!("{name}: the product gives Mesa's words now"),
-            Ok(d) => println!("{name}: the product differs: {}", d[0].lines().next().unwrap_or("")),
-            Err(e) => bad.push(format!("{name}: the product refuses (it compiled): {e}")),
-        }
-        match path_differences(name) {
-            Err(e) if e.contains(r.path) => println!("{name}: the path refuses: {e}"),
-            Err(e) => println!("{name}: the path refuses at another site than {:?}: {e}", r.path),
-            Ok(d) if d.is_empty() => println!("{name}: the path gives Mesa's words now; move it to LOWERED"),
-            Ok(d) => bad.push(format!("{name}: the path compiles it, not to Mesa's words:\n  {}", d.join("\n  "))),
-        }
+        bad.extend(mali_ref::unlowered_change(r.name, &mali_ref::outcome(r.name), mali_ref::Product::Differs, r.path));
+        bad.extend(mali_ref::unlowered_change(r.name, &path_differences(r.name), mali_ref::Product::Equal, r.path));
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

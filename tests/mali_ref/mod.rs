@@ -41,6 +41,17 @@
 //!   [`refusal_change`]: a shape no lowering takes yet is refused as a gap
 //!   or compiles (compared with its reference, when it has one, and the
 //!   verdict printed); a gap that closes is never a failure.
+//! * [`unlowered_change`] / [`assert_unlowered`]: a reference a test does
+//!   not list as lowered (its REFUSED list) compiles byte-equal (printed:
+//!   move it to LOWERED), compiles to other words only when marked
+//!   [`Product::Differs`], or is refused as a gap ([`is_gap`]; the text is
+//!   printed, never compared). A test never pins which gap refuses a
+//!   program, nor that a program is still refused: each such pin was a
+//!   fact that two parallel compiler changes shared, and a change that
+//!   moved a program forward broke the other's test. Main was red four
+//!   times in four days that way (issue #33791). A REFUSED row keeps what
+//!   refused it when written, printed only. A refusal by construction (a
+//!   table's limit) is [`assert_refused`]'s, whose text is a contract.
 //! * [`assert_contract`] / [`assert_contract_with`]: the contract of a
 //!   family of references, every one on disk of a prefix: the byte-equal
 //!   ones stay byte-equal, the compiling ones keep compiling, and every
@@ -996,19 +1007,66 @@ pub fn assert_gap_or_compiles_ref(name: &str, gap: &str) {
 pub fn refusal_change(name: &str, gap: &str) -> Option<String> {
     match outcome(name) {
         Err(e) if e.contains(gap) => None,
+        got => unlowered_change(name, &got, Product::Differs, gap),
+    }
+}
+
+/// What the product gives for a program a test does not list as lowered,
+/// as the test marks it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Product {
+    /// Not measured to compile to other words: compiled, its words must be
+    /// Mesa's.
+    Equal,
+    /// Measured to compile to other words than Mesa's when the test was
+    /// written: other words are no failure; Mesa's are printed.
+    Differs,
+}
+
+/// What a program not in a test's LOWERED list gives, as a failure or
+/// None. `got` is its [`Outcome`] (the product's or a path's). Compiled
+/// byte-equal: printed ("move it to LOWERED"), None. Compiled to other
+/// words: a failure, unless `product` is [`Product::Differs`]. Refused: the
+/// refusal must be a gap ([`is_gap`]); its text is printed with `was`, what
+/// refused it when the test was written, and never compared. So a program
+/// not lowered yet never compiles to wrong words, and no test pins which gap
+/// refuses it or that it is still refused (issue #33791).
+pub fn unlowered_change(name: &str, got: &Outcome, product: Product, was: &str) -> Option<String> {
+    match got {
         Ok(d) if d.is_empty() => {
-            println!("{name}: compiles byte-equal now (was refused: {gap}); remove its #[ignore] and its pin");
+            println!("{name}: compiles now, equal: move it to LOWERED (was: {was})");
             None
         }
-        Ok(d) => {
-            println!("{name}: compiles now (was refused: {gap}), not byte-equal: {}", d[0]);
+        Ok(d) if product == Product::Differs => {
+            println!("{name}: compiles, not equal, as marked (was: {was}): {}", d[0]);
             None
         }
-        Err(e) if !is_gap(&e) => Some(format!("{name}: refused with no gap's message: {e}")),
-        Err(e) => {
-            println!("{name}: refused at another gap than {gap:?}: {e}");
+        Ok(d) => Some(format!("{name}: compiles to other words than its reference:\n  {}", d.join("\n  "))),
+        Err(e) if is_gap(e) => {
+            println!("{name}: refused: {e} (was: {was})");
             None
         }
+        Err(e) => Some(format!("{name}: refused with no gap's message: {e}")),
+    }
+}
+
+/// [`unlowered_change`] as a panic.
+pub fn assert_unlowered(name: &str, got: &Outcome, product: Product, was: &str) {
+    if let Some(m) = unlowered_change(name, got, product, was) {
+        panic!("{m}");
+    }
+}
+
+/// The shader NIR path's refusal as a gap's text: a pass that declines a
+/// shape (`PassError::Refused`, never another result, nir/mod.rs) is a gap,
+/// `<pass>: <shape> is not lowered yet`; a core error is its `MaliError`'s
+/// text, which [`is_gap`] reads as any other.
+#[cfg(feature = "mali-shader-nir")]
+pub fn path_refusal(e: yakogl::shaderc::online::mali::snir::PassError) -> String {
+    use yakogl::shaderc::online::mali::snir::PassError;
+    match e {
+        PassError::Refused { pass, shape } => format!("{pass}: {shape} {GAP_SUFFIX}"),
+        PassError::Mali(e) => format!("{e:?}"),
     }
 }
 
