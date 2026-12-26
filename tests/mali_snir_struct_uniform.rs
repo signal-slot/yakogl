@@ -37,7 +37,9 @@
 //!   `mat2` parameter;
 //! - `shape_sampler`: a structure holding a sampler between two values;
 //! - `shape_resize`: an array of structures `update_array_sizes` shortens
-//!   to its last read element, then a uniform after it.
+//!   to its last read element, then a uniform after it;
+//! - `shape_depthrange`: the built-in structure `gl_DepthRange`, each
+//!   member read.
 //!
 //! Two checks:
 //!
@@ -78,6 +80,7 @@ const MESA_IN_THE_PRODUCT: &[&str] = &[
     "deqp_snir_suni_shape_matparam",
     "deqp_snir_suni_shape_sampler",
     "deqp_snir_suni_shape_resize",
+    "deqp_snir_suni_shape_depthrange",
     "deqp_snir_suni_rnd62",
     "deqp_snir_suni_rnd89",
     "deqp_snir_suni_rnd4",
@@ -211,32 +214,6 @@ fn the_large_programs_are_mesa_s_words_on_the_path() {
             Err(e) if e.contains(stop) => {}
             Err(e) => bad.push(format!("{name}: the product stops elsewhere: {e}")),
             Ok(_) => println!("{name}: the product's stages fit the scratch now; move it to MESA_IN_THE_PRODUCT"),
-        }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-/// What the path does not build of a structure uniform is refused by name.
-#[test]
-fn what_is_not_built_is_refused_by_name() {
-    let _one = serial();
-    const VS: &str = "attribute highp vec4 a_position;\nvoid main() { gl_Position = a_position; }\n";
-    let cases = [
-        /* a built-in structure (struct_uniforms.rs); an element of an
-         * array of structures at a run-time index, which stood here, loads
-         * from the block the record now keeps (DEQP_BLOCK_LOADS) */
-        (
-            "precision mediump float;\n\
-             void main() { gl_FragColor = vec4(gl_DepthRange.near, gl_DepthRange.far, gl_DepthRange.diff, 1.0); }\n",
-            "a struct or built-in uniform",
-        ),
-    ];
-    let mut bad = Vec::new();
-    for (fs, want) in cases {
-        match program(VS, fs) {
-            Err(e) if e.contains(want) => {}
-            Err(e) => bad.push(format!("{fs}: {e}, not a refusal for {want:?}")),
-            Ok(_) => bad.push(format!("{fs}: compiles, not a refusal for {want:?}")),
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));

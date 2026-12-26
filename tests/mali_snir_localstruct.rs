@@ -25,7 +25,8 @@
 //! The shapes `deqp_snir_lstruct_shape_*` (a mediump `mat3` uniform
 //! against another, a `mat3` and a `mat4` uniform against constants, a
 //! `mat2` against constants and another uniform, the same in a vertex
-//! shader) are Mesa's words on the path and in the product.
+//! shader; a `mat2` parameter the body writes by column) are Mesa's words
+//! on the path and in the product.
 //!
 //! No group-E program gives words on the path yet: each stage that
 //! stopped at the matrix parameter now goes on to a later site, owned
@@ -78,6 +79,8 @@ const SHAPES: &[&str] = &[
     "deqp_snir_lstruct_shape_mat2",
     "deqp_snir_lstruct_shape_mat4",
     "deqp_snir_lstruct_shape_vsm",
+    /* `m[0] = m[1];` of the parameter `mat2 m` */
+    "deqp_snir_lstruct_shape_colwrite",
 ];
 
 /// Group E's programs kept with their references.
@@ -189,14 +192,6 @@ fn what_is_not_built_is_refused_by_name() {
              void main() { mat2 t; g(t); gl_FragColor = vec4(t[0], t[1]); }\n"
                 .to_string(),
             "a parameter of several slots",
-        ),
-        /* a matrix parameter the body writes by column */
-        (
-            "precision highp float;\nuniform mat2 u;\n\
-             float h(mat2 m) { m[0] = m[1]; return m[0].x; }\n\
-             void main() { float r = h(u); gl_FragColor = vec4(r, 0.0, 0.0, 1.0); }\n"
-                .to_string(),
-            "a local of several slots",
         ),
     ];
     let mut bad = Vec::new();

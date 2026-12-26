@@ -74,12 +74,17 @@ fn path_verdict(vs: &str, fs: &str) -> String {
 /// through the back end's entry points the program is byte-equal to Mesa's
 /// words in every region.
 fn assert_taken_and_mesa(name: &str) {
+    assert_is_mesa(&load(name));
+}
+
+/// [`assert_taken_and_mesa`] of a reference read already.
+fn assert_is_mesa(r: &mali_ref::Reference) {
     let _one = serial();
-    let r = load(name);
+    let name = &r.name;
     assert_eq!(path_verdict(&r.vs, &r.fs), "ok", "{name}: the shader NIR path takes the program");
     match mali_ref::compile_pair(&r.vs, &r.fs) {
         Ok(pair) => {
-            let d = mali_ref::differences(&r, &pair);
+            let d = mali_ref::differences(r, &pair);
             assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
         }
         Err(e) => panic!("{name}: the pair is refused: {e}"),
@@ -119,15 +124,21 @@ fn an_array_in_parameter_of_a_global() {
     assert_taken_and_mesa("array_in_global_vs");
 }
 
-/// What the path does not build of these parameters is refused by name, so
-/// the old path takes the program as before: a matrix parameter, which is
-/// still the classifier's local of several slots. An argument that is a
-/// 16-bit local (lower_precision passes it through a 32-bit `lowerp`,
-/// converted element by element) is built now
-/// (tests/mali_snir_func_agg.rs holds its words); this program stops
-/// later, by another name.
+/// `float h(mat2 m)` whose body writes a column of its copy of a uniform
+/// matrix from the other column (`m[0] = m[1];`), which the classifier
+/// refused as "a local of several slots": the reference is
+/// tests/mali_snir_localstruct.rs's shape, under tools/mali/testdata/.
 #[test]
-fn what_is_not_built_is_refused_by_name() {
+fn a_matrix_in_parameter_written_by_column() {
+    assert_is_mesa(&mali_ref::Reference::load("deqp_snir_lstruct_shape_colwrite"));
+}
+
+/// An argument that is a 16-bit local (lower_precision passes it through a
+/// 32-bit `lowerp`, converted element by element) is not refused as such
+/// (tests/mali_snir_func_agg.rs holds its words): this program compiles, or
+/// stops later, by another name.
+#[test]
+fn a_16_bit_array_argument_is_not_refused_as_such() {
     let _one = serial();
     const VS: &str = "attribute highp vec4 a_position;\nvoid main() { gl_Position = a_position; }\n";
     const HALF_ARRAY_FS: &str = "precision mediump float;\nuniform float u;\n\
@@ -136,9 +147,4 @@ fn what_is_not_built_is_refused_by_name() {
     let v = path_verdict(VS, HALF_ARRAY_FS);
     assert!(!v.contains("a structure or array parameter whose argument is a 16-bit local"), "{v}");
     assert!(v == "ok" || v.starts_with("glsl_to_nir: "), "{v}");
-    const MATRIX_FS: &str = "precision highp float;\nuniform mat2 u;\n\
-        float func (mat2 m) { m[0] = m[1]; return m[0].x; }\n\
-        void main() { float r = func(u); gl_FragColor = vec4(r, 0.0, 0.0, 1.0); }\n";
-    let v = path_verdict(VS, MATRIX_FS);
-    assert!(v.contains("a local of several slots"), "{v}");
 }

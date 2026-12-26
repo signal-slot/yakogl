@@ -4,7 +4,7 @@
 //! Mesa's words) on the Mali's shader NIR path (feature `mali-shader-nir`,
 //! src/shaderc/online/nir/, issue #11251, docs/notes/mali-shader-nir.md).
 //!
-//! They are programs the path refuses at the matrix constructor site of
+//! They are programs the path refused at the matrix constructor site of
 //! src/shaderc/online/nir/from_ir/locals.rs (`SITE`).
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
@@ -30,8 +30,10 @@ const SITE: &str = "glsl_to_nir: a matrix constructor (GLSL's mat_ctor and mat_c
 /// The programs the path compiles to Mesa's words, in the product too.
 const LOWERED: &[&str] = &[
     "deqp_snsv_bool_mat2_vs",
+    "deqp_snsv_bvec2x2_mat2_vs",
     "deqp_snsv_float4_mat2_fs",
     "deqp_snsv_float_mat3_fs",
+    "deqp_snsv_int_ivec2_int_mat2_fs",
     "deqp_snsv_mat2_mat3_fs",
     "deqp_snsv_mat4_mat2_vs",
     "deqp_snsv_vec2_vec2_mat2_fs",
@@ -49,10 +51,7 @@ struct Refused {
 }
 
 /// The programs the path still refuses.
-const REFUSED: &[Refused] = &[
-    Refused { name: "deqp_snsv_bvec2x2_mat2_vs", path: SITE },
-    Refused { name: "deqp_snsv_int_ivec2_int_mat2_fs", path: SITE },
-];
+const REFUSED: &[Refused] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {

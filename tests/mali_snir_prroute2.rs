@@ -36,10 +36,7 @@
 //! And [`a_fragment_refusal_before_the_link_is_the_program_s`]: a program
 //! whose fragment shader is refused before the link while its vertex
 //! shader stores a generic varying is refused with the fragment shader's
-//! refusal: `alu_texbranch` (gl_test's `texbranch`), whose fragment
-//! shader is refused in `nir_opt_copy_prop_vars`
-//! (`deqp_cfold5_idx_varying_vec4_dloop_dyn`, the program first used, compiles
-//! since 69b037b91, tests/mali_snir_varying_dynread.rs). And
+//! refusal ([`FS_REFUSED`]). And
 //! [`a_hand_fragment_refusal_before_the_link_is_the_program_s`]: the same
 //! branch on hand shaders at the `ssa` point, run through
 //! `snir::pipeline::vertex` (as pipeline/link_tests.rs), so it keeps a case
@@ -48,10 +45,9 @@
 //! (`fragment_at_link`), beside a vertex shader that stores the varying it
 //! reads.
 //!
-//! And [`the_program_once_refused_before_the_link_is_mesa_s_words`]: the
-//! program this file once pinned for that refusal, whose fragment shader
-//! the path refused at an input load at a run-time offset, now gives
-//! Mesa's words (69b037b91: such a load stays, as Panfrost's).
+//! And [`the_programs_once_refused_before_the_link_are_mesa_s_words`]: the
+//! programs this file once pinned for that refusal ([`FS_ONCE_REFUSED`])
+//! now give Mesa's words.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -93,20 +89,14 @@ const PRR2: &[Prr2] = &[
     Prr2 { cases: "{info_query,value.assigned.*}.nested_structs_arrays.sampler2D_samplerCube_fragment", name: "nsa" },
 ];
 
-/// A program whose fragment shader is refused before the link (a uniform
-/// load whose address is a phi, `nir_opt_load_store_vectorize`'s
-/// get_phi_num_lsb, which is not ported) and whose vertex shader stores a
-/// generic varying (`v_coords`). The programs this was before compile now:
-/// an input load at a run-time offset
-/// (`deqp_cfold5_idx_varying_vec4_dloop_dyn`) since the fragment stage
-/// keeps such an offset through the link (69b037b91), and gl_test's
-/// `texbranch` (`alu_texbranch`, a nesting deeper than
-/// `nir_opt_copy_prop_vars` took) since that pass keeps the enclosing
-/// control flow on its recursion's stack, as Mesa does.
-const FS_REFUSED: &str = "deqp_snir_sdyn_dlnsa_fs";
+/// A program whose fragment shader is refused before the link (its call to
+/// `refract` with a constant argument) and whose vertex shader stores
+/// generic varyings. The programs this was before compile now
+/// ([`FS_ONCE_REFUSED`]).
+const FS_REFUSED: &str = "gm2_refrtex_1";
 
-/// The pass [`FS_REFUSED`]'s fragment shader is refused in.
-const FS_REFUSED_PASS: &str = "nir_opt_load_store_vectorize";
+/// The refusal of [`FS_REFUSED`]'s fragment shader, its start.
+const FS_REFUSAL: &str = "glsl_to_nir: a call to distance, faceforward or refract with a constant argument";
 
 /// The vertex shader `v = a_pos; gl_Position = a_pos;` at the `ssa`
 /// point: it stores the generic varying `v` (VAR0).
@@ -153,11 +143,25 @@ const FS_HAND_REFUSAL: PassError = PassError::Refused {
 /// which the fragment shader's refusal replaces.
 const NOT_KNOWN: &str = "the fragment shader is not known";
 
-/// A program whose fragment shader the path refused before the link (an
-/// input load at a run-time offset, `nir_lower_io_indirect_loads`, until
-/// 69b037b91) and whose vertex shader stores a generic varying
-/// (tests/mali_snir_cfold5.rs).
-const FS_ONCE_REFUSED: &str = "deqp_cfold5_idx_varying_vec4_dloop_dyn";
+/// The programs whose fragment shader the path once refused before the
+/// link and whose vertex shader stores a generic varying, which stood at
+/// [`FS_REFUSED`] one after the other.
+const FS_ONCE_REFUSED: &[&str] = &[
+    /* an input load at a run-time offset, which the fragment stage keeps
+     * through the link since 69b037b91 (tests/mali_snir_cfold5.rs) */
+    "deqp_cfold5_idx_varying_vec4_dloop_dyn",
+    /* gl_test's `texbranch`: nir_opt_copy_prop_vars keeps the enclosing
+     * control flow on its recursion's stack, as Mesa does */
+    "alu_texbranch",
+];
+
+/// As [`FS_ONCE_REFUSED`], with loops the product keeps: a uniform load
+/// whose address is a phi, which nir_opt_load_store_vectorize takes since
+/// 98fedc9443. The fragment program has the loops' counters, a deliberate
+/// deviation from Mesa (snir/loop_cap.rs); without them its words are
+/// Mesa's (snir/deqp_measure_tests.rs `KEPT_LOOPS`), so here every region
+/// but that one is.
+const FS_ONCE_REFUSED_KEPT_LOOPS: &str = "deqp_snir_sdyn_dlnsa_fs";
 
 /// The product's scratch for one stage's compile
 /// (`store::SCRATCH_BYTES`).
@@ -355,8 +359,8 @@ fn a_fragment_refusal_before_the_link_is_the_program_s() {
         Err(e) => {
             assert!(!e.contains(NOT_KNOWN), "{FS_REFUSED}: the fragment shader's refusal is hidden: {e}");
             assert!(
-                e.starts_with(FS_REFUSED_PASS),
-                "{FS_REFUSED}: refused elsewhere than the fragment shader's {FS_REFUSED_PASS}: {e}"
+                e.starts_with(FS_REFUSAL),
+                "{FS_REFUSED}: refused elsewhere than the fragment shader's {FS_REFUSAL:?}: {e}"
             );
         }
     }
@@ -400,21 +404,31 @@ fn a_hand_fragment_refusal_before_the_link_is_the_program_s() {
     );
 }
 
-/// The program of [`FS_ONCE_REFUSED`] is neither refused as "the
-/// fragment shader is not known" nor by its fragment shader: the path
-/// gives Mesa's words in every region but the FAU words (the record's).
+/// No program of [`FS_ONCE_REFUSED`] is refused, as "the fragment shader
+/// is not known" or by its fragment shader: the path gives Mesa's words in
+/// every region but the FAU words (the record's) and, of
+/// [`FS_ONCE_REFUSED_KEPT_LOOPS`], the fragment program.
 #[test]
-fn the_program_once_refused_before_the_link_is_mesa_s_words() {
+fn the_programs_once_refused_before_the_link_are_mesa_s_words() {
     let _one = serial();
-    let r = mali_ref::Reference::load(FS_ONCE_REFUSED);
-    match program(&r.vs, &r.fs) {
-        Ok(pair) => {
-            let d: Vec<String> =
-                mali_ref::differences(&r, &pair).into_iter().filter(|d| !d.contains(": FAU words ours")).collect();
-            assert!(d.is_empty(), "{FS_ONCE_REFUSED}: the path differs:\n  {}", d.join("\n  "));
+    let mut bad = Vec::new();
+    for &name in FS_ONCE_REFUSED.iter().chain(&[FS_ONCE_REFUSED_KEPT_LOOPS]) {
+        let r = mali_ref::Reference::load(name);
+        match program(&r.vs, &r.fs) {
+            Ok(pair) => {
+                let known = |d: &str| {
+                    d.contains(": FAU words ours")
+                        || (name == FS_ONCE_REFUSED_KEPT_LOOPS && d.trim_start().starts_with("fs.fragment: "))
+                };
+                let d: Vec<String> = mali_ref::differences(&r, &pair).into_iter().filter(|d| !known(d)).collect();
+                if !d.is_empty() {
+                    bad.push(format!("{name}: the path differs:\n  {}", d.join("\n  ")));
+                }
+            }
+            Err(e) => bad.push(format!("{name}: the path refuses: {e}")),
         }
-        Err(e) => panic!("{FS_ONCE_REFUSED}: the path refuses: {e}"),
     }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 /// The table names every `deqp_snir_prr2_*` reference on disk, once.
