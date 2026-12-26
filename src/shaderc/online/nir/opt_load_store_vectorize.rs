@@ -44,6 +44,7 @@
 //! groups of one mode in the order they first appear (Mesa walks its hash
 //! table, whose order only matters for a combination).
 
+use super::super::arena::AVec;
 use super::super::MaliError;
 use super::nir_builder::extract_bits;
 use super::opt_sink::intrinsic_can_reorder;
@@ -69,9 +70,8 @@ const MODE_GLOBAL: usize = 1;
 
 /// An offset term `s * mul` (`struct offset_term`, :149-162) with its
 /// `offset_def_num_lsbz` (`fill_in_offset_defs`, :550-565; at most 64,
-/// so a byte in the padding beside `comp`: an `Entry` is copied in tables
-/// of 256 on the stack, and a wider field grew a compile's stack by 24 KiB,
-/// tests/mali_locals.rs).
+/// so a byte in the padding beside `comp`: an `Entry` is kept for every
+/// access of a block, so it stays small).
 #[derive(Clone, Copy, Debug)]
 struct Term {
     def: DefId,
@@ -83,8 +83,8 @@ struct Term {
 const _: () = assert!(size_of::<Term>() == 16);
 
 /// The most terms of an address here (Mesa's `terms[32]`): an `Entry` is
-/// copied in tables of 256, so its terms stay few; an address of more is
-/// refused by name.
+/// kept for every access of a block, so its terms stay few; an address of
+/// more is refused by name.
 const MAX_TERMS: usize = 4;
 
 /// `struct entry` (:181-216), the fields used here.
@@ -475,21 +475,22 @@ fn new_bit_size(sh: &Shader, low: &Entry, high: &Entry) -> Option<u32> {
 /// by index (`sort_entries`, :300-318), combined while a round combines
 /// (`vectorize_sorted_entries`), then `update_align` of what is left.
 /// Returns (progress, whether a pair was combined).
-fn vectorize_group(sh: &mut Shader, group: &mut [Entry]) -> R<(bool, bool)> {
+fn vectorize_group<'a>(sh: &mut Shader<'_, 'a>, group: &mut [Entry]) -> R<(bool, bool)> {
     /* the index breaks every tie: a total order, which any sort gives
      * alike */
     group.sort_unstable_by(|a, b| a.offset.cmp(&b.offset).then(a.index.cmp(&b.index)));
-    let mut slots = [None::<Entry>; MAX_ENTRIES];
-    for (k, e) in group.iter().enumerate() {
-        slots[k] = Some(*e);
+    /* the sorted util_dynarray (:1747-1751), its combined entries NULL */
+    let arena = sh.arena;
+    let mut slots = AVec::<Option<Entry>>::with_capacity(arena, group.len()).map_err(|_| MaliError::OutOfScratch)?;
+    for e in group.iter() {
+        slots.push(arena, Some(*e)).map_err(|_| MaliError::OutOfScratch)?;
     }
-    let slots = &mut slots[..group.len()];
     let mut combined = false;
-    while vectorize_sorted_entries(sh, slots)? {
+    while vectorize_sorted_entries(sh, slots.as_mut_slice())? {
         combined = true;
     }
     let mut progress = combined;
-    for e in slots.iter().flatten() {
+    for e in slots.as_slice().iter().flatten() {
         let mul = sh.index(e.instr, NirIndex::AlignMul).unwrap_or(0) as u32;
         let off = sh.index(e.instr, NirIndex::AlignOffset).unwrap_or(0) as u32;
         if e.align_mul != mul || e.align_offset != off {
@@ -498,6 +499,7 @@ fn vectorize_group(sh: &mut Shader, group: &mut [Entry]) -> R<(bool, bool)> {
             progress = true;
         }
     }
+    slots.release(arena);
     Ok((progress, combined))
 }
 
@@ -756,9 +758,6 @@ fn intrinsic_ncomps(sh: &Shader, i: InstrId) -> u32 {
     }
 }
 
-/// The most accesses one block holds here.
-const MAX_ENTRIES: usize = 256;
-
 /// `nir_opt_load_store_vectorize` with panfrost's options
 /// (bifrost_nir.c:298-310): the alignment of each access updated; refused
 /// when two accesses would be combined.
@@ -799,8 +798,11 @@ fn process_block<'a>(
     block: BlockId,
     last: &mut [[Option<InstrId>; 2]],
 ) -> R<bool> {
-    let mut entries = [None::<Entry>; MAX_ENTRIES];
-    let mut n = 0;
+    let oom = |_| PassError::from(MaliError::OutOfScratch);
+    let arena = sh.arena;
+    /* the block's entries in the order they are made (Mesa's linear
+     * allocator, :1830, and the util_dynarray of each key, :1843-1868) */
+    let mut entries = AVec::<Entry>::new();
     /* add_entries_from_predecessor (:1871-1920) */
     let parent = sh.cf(sh.block(block).cf).parent;
     let lp = if !parent.is_none()
@@ -841,8 +843,7 @@ fn process_block<'a>(
         }
         if let Some(i) = entry {
             if let Some(e) = create_entry(sh, ht, i, -1)? {
-                entries[n] = Some(e);
-                n += 1;
+                entries.push(arena, e).map_err(oom)?;
             }
         }
     }
@@ -859,38 +860,34 @@ fn process_block<'a>(
             }
         }
         if let Some(e) = create_entry(sh, ht, i, index)? {
-            if n == MAX_ENTRIES {
-                return Err(PassError::Refused { pass: PASS, shape: "more than 256 memory accesses in a block" });
-            }
-            entries[n] = Some(e);
-            n += 1;
+            entries.push(arena, e).map_err(oom)?;
         }
     }
     let mut progress = false;
     let made_before = sh.num_instrs();
     let mut several_combined = false;
+    let n = entries.len();
+    let done = arena.alloc_filled(n, false).map_err(oom)?;
+    let mut group = AVec::<Entry>::new();
     for mode in [MODE_UBO, MODE_GLOBAL] {
         let mut groups_combined = false;
         for is_store in [false, true] {
             /* the groups by key, in the order they first appear */
-            let mut done = [false; MAX_ENTRIES];
+            done.fill(false);
             for k in 0..n {
-                let Some(e) = entries[k] else { continue };
+                let e = entries[k];
                 if done[k] || e.mode != mode || e.is_store != is_store {
                     continue;
                 }
-                let mut group = [e; MAX_ENTRIES];
-                let mut g = 0;
-                for (j, d) in done.iter_mut().enumerate().take(n).skip(k) {
-                    if let Some(o) = entries[j] {
-                        if o.mode == mode && o.is_store == is_store && o.same_key(&e) {
-                            group[g] = o;
-                            g += 1;
-                            *d = true;
-                        }
+                group.truncate(0);
+                for (j, d) in done.iter_mut().enumerate().skip(k) {
+                    let o = entries[j];
+                    if o.mode == mode && o.is_store == is_store && o.same_key(&e) {
+                        group.push(arena, o).map_err(oom)?;
+                        *d = true;
                     }
                 }
-                let (p, combined) = vectorize_group(sh, &mut group[..g])?;
+                let (p, combined) = vectorize_group(sh, group.as_mut_slice())?;
                 progress |= p;
                 if combined {
                     /* Mesa walks its hash table of groups, whose order
@@ -902,12 +899,16 @@ fn process_block<'a>(
         }
         /* the block's last load entry of the mode, after the loads */
         /* (a load a combination removed has left the list) */
-        if let Some(e) = entries[..n].iter().rev().flatten().find(|e| e.mode == mode && sh.instr(e.instr).linked) {
+        if let Some(e) = entries.as_slice().iter().rev().find(|e| e.mode == mode && sh.instr(e.instr).linked) {
             if !e.is_store {
                 last[sh.block(block).index as usize][mode] = Some(e.instr);
             }
         }
     }
+    group.release(arena);
+    // SAFETY: `done` is not read after this; nothing else refers to it.
+    unsafe { arena.give_back(done) };
+    entries.release(arena);
     if several_combined {
         order_free(sh, made_before)?;
     }
@@ -1681,4 +1682,89 @@ impl main {
     block b1:
 }
 ";
+
+    /// A block of `far` scalar `load_ubo`s of UBO 1, 64 bytes apart (too
+    /// far to join), then two of UBO 0 at offsets 0 and 4: before and after
+    /// the pass. Each far load takes `NIR_ALIGN_MUL_MAX` and its offset; the
+    /// pair joins into one vec2 load, its values taken out by `mov`s and
+    /// its padding undefs at the top (as in `scalar_loads_of_a_column_combine`).
+    fn many_loads(far: usize) -> (std::string::String, std::string::String) {
+        use std::fmt::Write;
+        let ubo = "access=none, align_mul=4, align_offset=0, range_base=0, range=4";
+        let mut b = std::string::String::from("impl main {\n    block b0:   // preds:\n");
+        let mut a = b.clone();
+        b += "    32 %0 = load_const (0x00000000)\n    32 %1 = load_const (0x00000001)\n";
+        a += "    32 %0 = undefined\n    32 %1 = undefined\n";
+        a += "    32 %2 = load_const (0x00000000)\n    32 %3 = load_const (0x00000001)\n";
+        for j in 0..far {
+            let (c, o) = (2 + 2 * j, 64 * j);
+            writeln!(b, "    32 %{c} = load_const (0x{o:08x})").unwrap();
+            writeln!(b, "    32 %{} = @load_ubo (%1 (0x1), %{c} (0x{o:x})) ({ubo})", c + 1).unwrap();
+            writeln!(a, "    32 %{} = load_const (0x{o:08x})", c + 2).unwrap();
+            writeln!(
+                a,
+                "    32 %{} = @load_ubo (%3 (0x1), %{} (0x{o:x})) (access=none, align_mul=1073741824, \
+                 align_offset={o}, range_base=0, range=4)",
+                c + 3,
+                c + 2
+            )
+            .unwrap();
+        }
+        let p = 2 + 2 * far;
+        writeln!(b, "    32 %{p} = @load_ubo (%0 (0x0), %0 (0x0)) ({ubo})").unwrap();
+        writeln!(b, "    32 %{} = load_const (0x00000004)", p + 1).unwrap();
+        writeln!(b, "    32 %{} = @load_ubo (%0 (0x0), %{} (0x4)) ({ubo})", p + 2, p + 1).unwrap();
+        writeln!(b, "    32 %{} = fadd %{p}, %{}", p + 3, p + 2).unwrap();
+        let q = p + 2;
+        writeln!(
+            a,
+            "    32x2 %{q} = @load_ubo (%2 (0x0), %2 (0x0)) (access=none, align_mul=1073741824, align_offset=0, \
+             range_base=0, range=4)"
+        )
+        .unwrap();
+        writeln!(a, "    32 %{} = mov %{q}.x", q + 1).unwrap();
+        writeln!(a, "    32 %{} = mov %{}", q + 2, q + 1).unwrap();
+        writeln!(a, "    32 %{} = mov %{q}.y", q + 3).unwrap();
+        writeln!(a, "    32 %{} = mov %{}", q + 4, q + 3).unwrap();
+        writeln!(a, "    32 %{} = mov %{}", q + 5, q + 2).unwrap();
+        writeln!(a, "    32 %{} = mov %{}", q + 6, q + 4).unwrap();
+        writeln!(a, "    32 %{} = load_const (0x00000004)", q + 7).unwrap();
+        writeln!(a, "    32 %{} = fadd %{}, %{}", q + 8, q + 5, q + 6).unwrap();
+        let end = "                // succs: b1\n    block b1:\n}\n";
+        (b + end, a + end)
+    }
+
+    /// The pass on `many_loads(far)`, printed, and the expected text read
+    /// and printed the same way.
+    fn run_many_loads(far: usize) -> (std::string::String, std::string::String) {
+        use super::super::parse::{printed, shader};
+        use crate::shaderc::online::arena::Arena;
+        let (before, after) = many_loads(far);
+        let before: &'static str = std::boxed::Box::leak(before.into_boxed_str());
+        let after: &'static str = std::boxed::Box::leak(after.into_boxed_str());
+        let mut buf = std::vec![0u8; 1 << 22];
+        let arena = Arena::new(&mut buf);
+        let mut sh = shader(&arena, Stage::Vertex, before);
+        assert!(opt_load_store_vectorize(&mut sh).unwrap(), "progress");
+        let got = printed(&mut sh);
+        let mut buf = std::vec![0u8; 1 << 22];
+        let arena = Arena::new(&mut buf);
+        let want = printed(&mut shader(&arena, Stage::Vertex, after));
+        (got, want)
+    }
+
+    /// A block of more than 256 accesses (Mesa keeps a block's entries in
+    /// its linear allocator and a dynarray per key, with no bound): every
+    /// load gets its alignment and the pair after the 256th access joins,
+    /// as in the same block with three far loads.
+    #[test]
+    fn a_block_of_more_than_256_loads_vectorizes_as_a_small_one() {
+        for far in [3, 300] {
+            let (got, want) = run_many_loads(far);
+            for (k, (g, w)) in got.lines().zip(want.lines()).enumerate() {
+                assert_eq!(g, w, "{far} far loads, line {k}:\n{got}");
+            }
+            assert_eq!(got, want, "{far} far loads");
+        }
+    }
 }
