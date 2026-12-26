@@ -65,6 +65,7 @@ use crate::shaderc::online::ir::{AluOp, Module, Op, Origin, Prec, Splat, Src, Va
 
 use super::super::MaliError;
 use super::fold_libm;
+use super::glsl_const_builtins as builtins;
 use super::PassError;
 
 /// The pass name of a refusal here.
@@ -307,6 +308,19 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId, grafted: bool) -> K {
                 Origin::Builtin { id, .. } if vector_relational(builtin_call::builtin_name(id).unwrap_or("")) => {}
                 Origin::Builtin { id, args, .. } => {
                     let srcs = m.origin_args_of(args);
+                    /* a column of matrixCompMult, all its columns constant
+                     * (glsl_const_builtins.rs) */
+                    if builtin_call::builtin_name(id) == Some("matrixCompMult") {
+                        if let Some(other) = srcs.iter().map(|a| k[a.val.0 as usize]).find(|x| !matches!(x, K::Yes(_)))
+                        {
+                            return other;
+                        }
+                        return match builtins::matrix_comp_mult(m, v, w, &|s| lanes(k, s)) {
+                            Some(Ok(r)) => done(r),
+                            Some(Err(other)) => other,
+                            None => K::Refused(constant_call("matrixCompMult")),
+                        };
+                    }
                     let mut x = [[0f32; 4]; 4];
                     for (j, a) in srcs.iter().enumerate().take(4) {
                         match lanes(k, *a) {
@@ -593,7 +607,9 @@ fn call(m: &Module<'_>, v: ValueId, name: &str, x: &[[f32; 4]], w: usize) -> Res
         /* `atan(y, x)`: atan2f(y, x) (:6866-6871, binop's operands in
          * order, :6454-6471) */
         ("atan", 2) => Ok(each(&|a| fold_libm::atan2f(a[0], a[1]))),
-        _ => Err(constant_call(name)),
+        /* radians, degrees, step, smoothstep and mix
+         * (glsl_const_builtins.rs) */
+        _ => builtins::call(name, x, w).ok_or_else(|| constant_call(name)),
     }
 }
 
