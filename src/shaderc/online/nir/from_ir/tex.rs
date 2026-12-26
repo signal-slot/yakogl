@@ -399,23 +399,23 @@ fn reads_values(m: &Module<'_>, root: &str) -> bool {
 /// front end's rows of the member, one per structure, so element k is
 /// structure k's whatever the size.
 ///
-/// Refused by name: a member inside two arrays of structures, and a
-/// sampler array inside an array of structures (both arrays of arrays,
-/// `glsl_get_aoa_size`).
+/// A member inside two arrays of structures, or a sampler array inside an
+/// array of structures, is Mesa's array of arrays (`samplerCube[4][3]`),
+/// which `nir_lower_samplers` folds at constant indices to
+/// `binding + i * 3 + j` (nir_lower_samplers.c:28-111, `glsl_get_aoa_size`
+/// of each level), and `get_next_index` numbers in that order, the outer
+/// element first (gl_nir_link_uniforms.c:797-829). The front end's rows of
+/// the member are in the same order (one per structure, a row's own
+/// elements after it), so element `i * 3 + j` of the one array here is the
+/// same sampler; link_uniforms.rs `resize_split` keeps it so when the
+/// outer array is resized.
 fn member_of(m: &Module<'_>, k: usize, unit: u8) -> Result<Member, PassError> {
     let d = m.uniforms[k];
     let root = root_of(d.name);
-    let arrays = d.name.matches("].").count();
-    if arrays > 1 {
-        return Err(shape("a sampler in nested arrays of structures (an array of arrays)"));
-    }
     let mut rep = None;
     let (mut elem, mut total) = (0usize, 0usize);
     for (j, u) in struct_rows(m, root).filter(|(_, u)| lower_samplers::same_member(u.name, d.name)) {
         let n = usize::from(u.array_len.max(1));
-        if arrays == 1 && n > 1 {
-            return Err(shape("a sampler array in an array of structures (an array of arrays)"));
-        }
         rep.get_or_insert(j);
         if j == k {
             elem = total + usize::from(unit - u.binding);
@@ -528,16 +528,23 @@ fn unread_trail(m: &Module<'_>, looks: &[LookUp], root: &str) -> Result<Option<u
 /// them in the source's order. So a look-up of a sampler declared before
 /// such a structure (the front end's units are in the source's order) is
 /// refused, not numbered differently from Mesa.
+///
+/// A look-up of a sampler of another such structure declared before it
+/// is not: both variables stand among the block's uniforms in the
+/// source's order (the front end's value rows are in it), and
+/// `opaque_indices` numbers the two where they stand, as Mesa does
+/// (dEQP-GLES2 uniform_api.random.3: `u_var1`, `u_var3` and `u_var4`).
 fn struct_holder_first(m: &Module<'_>, looks: &[LookUp]) -> Result<(), PassError> {
+    let holder = |root: &str| holds_values(m, root) && reads_values(m, root);
     for u in m.uniforms.iter().filter(|u| u.dword_off == SHC_UNIFORM_NO_BLOCK && u.name.contains('.')) {
         let root = root_of(u.name);
-        if !holds_values(m, root) || !reads_values(m, root) {
+        if !holder(root) {
             continue;
         }
         let first = struct_rows(m, root).map(|(_, r)| r.binding).min().unwrap_or(u.binding);
         for l in looks {
             let d = m.uniforms[usize::from(l.uniform)];
-            if d.binding < first && !(d.name.contains('.') && root_of(d.name) == root) {
+            if d.binding < first && !(d.name.contains('.') && holder(root_of(d.name))) {
                 return Err(shape(
                     "a look-up of a sampler declared before a structure holding samplers and values of the uniform block",
                 ));

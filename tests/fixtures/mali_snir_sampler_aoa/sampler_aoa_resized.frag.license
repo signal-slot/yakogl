@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+A fragment shader reading a sampler array inside an array of structures holding values, the array read up to its second element, for tests/mali_snir_sampler_aoa.rs.
