@@ -89,11 +89,12 @@ bring-up samples `gc_fence` and `gc_clear`; `triangle` and `slint` are under
   write, then the job manager's bring-up (`gpu::mali::jm`: reset, quirk
   writes, L2, shader cores, tiler), a line after every step, the GPU stopped
   and powered off at the end.
-- `orangepi_zero2w/opi_gpu_tri`: the way to the board's first triangle from
-  Zephyr: `opi_gpu_id`'s bring-up, then an address space and a write-value job
-  (`board::orangepi_zero2w_tri`); `CONFIG_OPI_GPU_TRI_LAST_STAGE` 3 stops it
-  after the address space, `CONFIG_OPI_GPU_TRI_AARCH64_TABLES` takes the other
-  page-table format.
+- `orangepi_zero2w/opi_gpu_tri`: the board's first triangle from Zephyr:
+  `opi_gpu_id`'s bring-up, then an address space, a write-value job and the
+  frame `pf_tri` draws under Linux (`board::orangepi_zero2w_tri`), the
+  target compared with Linux's picture; `CONFIG_OPI_GPU_TRI_LAST_STAGE`
+  stops it after stage 3 or 4, `CONFIG_OPI_GPU_TRI_AARCH64_TABLES` takes the
+  other page-table format.
 - `orangepi_zero2w/opi_disp_census`, `opi_disp_link`, `opi_disp_pattern`,
   `opi_disp_bars`: the board's HDMI output from cold
   (`soc::h618_display_chain`, `docs/notes/orange-pi-zero-2w-hdmi.md`), one step
