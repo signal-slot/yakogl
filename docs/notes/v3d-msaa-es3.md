@@ -317,7 +317,8 @@ small commit.
   into across jobs without clearing).
 - Whether 2 samples are reported as 4 (Mesa does) or `GL_SAMPLES` stays the
   request (`GL_RENDERBUFFER_SAMPLES` must be at least the request; dEQP
-  checks it).
+  checks it). Settled: 2 is stored as 4 and `GL_SAMPLES` lists 4 alone,
+  see (9).
 - `glBlitFramebuffer` between a 4x read and a differently-sized draw is the
   spec's `INVALID_OPERATION`; a 4x to 4x blit is also refused (draw
   framebuffer has sample buffers), so no sample-to-sample copy is needed.
@@ -348,3 +349,39 @@ belongs to this default, not to the rows.
 Still open after the flip, outside the script: alpha to coverage on a 4x target
 is refused by the back end (`src/v3d/state.rs`) and needs shader-compiler work,
 and a 4x stencil-only (S8) buffer is unreadable.
+
+## (9) `fbo.msaa.2_samples.rgba16f` is NotSupported, and that is correct (item fix-msaa2-rgba16f, plan #592)
+
+The reTerminal msaa slices give `fbo.msaa.2_samples.rgba16f` NotSupported
+("Sample count not supported") while `2_samples.r16f`, `2_samples.rg16f` and
+`4_samples.rgba16f` pass. The 4x RGBA16F path is not what differs: a
+2-sample RGBA16F storage is accepted, stored as 4 and drawn, resolved and read
+back exactly as a 4-sample one.
+
+What differs is dEQP's own check. `FboTestCase::checkSampleCount`
+(es3fFboTestCase.cpp) asks `glGetInternalformativ(GL_RENDERBUFFER, format,
+GL_SAMPLES)` only when the request exceeds `getMinimumSampleCount`, the count
+it takes every implementation to accept: 4 for the ES 3.0 core formats and
+for R16F, RG16F and R11F_G11F_B10F, 0 for RGBA16F and the 32F formats. So
+the 2-sample RGBA16F case (and no other 2-sample case of the list) runs only
+if 2 is a listed count. The GL core lists the counts the back end keeps
+(`msaa::internalformat_sample_counts`): {4} on the V3D.
+
+The list stays {4}. ES 3.0.6 4.4.2.1 makes a request's
+`RENDERBUFFER_SAMPLES` "greater than or equal to samples and no more than the
+next larger sample count supported by the implementation", and 6.1.15's
+`GL_SAMPLES` lists those supported counts. Listing 2 would oblige a 2-sample
+request to store 2 samples; the V3D keeps 1 or 4 a pixel (`V3D_MAX_SAMPLES`;
+Mesa's `v3d_screen_is_format_supported` refuses any other count above 1), so a
+request of 2 stores 4 and 2 is not a supported count. Mesa's v3d answers the
+same list (`st_QuerySamplesForFormat` keeps the counts the screen supports),
+so the case is NotSupported under Mesa too. Neither `src/core/msaa_hw/v3d.rs`,
+the back end nor `GL_EXT_color_buffer_float` is involved: RGBA16F passes
+dEQP's format check through `GL_EXT_color_buffer_half_float`.
+
+Pinned by `tests/es3_fbo_msaa2_rgba16f_v3d.rs`: dEQP's check replayed for the
+16F formats at 2, 4 and 8 samples, the list-versus-storage rule for RGBA16F,
+R16F, RG16F and RGBA8 at every request up to `GL_MAX_SAMPLES`, and a
+2-sample RGBA16F (and R16F, RG16F) storage through the real job builder's 4x
+job, resolve and readback. A V3D generation with a real 2x mode would list 2
+and make the case run; until then it stays NotSupported, not Fail.
