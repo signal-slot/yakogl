@@ -134,6 +134,9 @@ TEST_TREE_PATHS=(
   tools/v3d/pi5 tools/v3d/gltest-shaders71
   driver/docs/rpi5-v3d71-facts.md docs/notes/pre-study-rpi5.md
   src/v3d/zskeep71.rs src/v3d/backend.rs src/v3d/ffi.rs src/shaderc/online/v3d/select.rs
+  # tests/pvr_tq_mipmap.rs reads the symbol's Kconfig, CMake and manifest lines
+  driver/zephyr/CMakeLists.txt zephyr/CMakeLists.txt capi/yakogl_capi.cmake
+  driver/rust/Cargo.toml capi/Cargo.toml src/pvr/Cargo.toml
   # tests/common/board_fact.rs runs tools/board.sh, which sources tools/board/
   tools/board.sh tools/board
 )

@@ -52,16 +52,6 @@
 
 #ifdef CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP
 
-/* The transfer context is built on the render service's memory context and
- * fenced on its fence word: pvr_render_state(). pvr_render.c defines that
- * only under the three options below (its guard), and this option is not
- * one of them yet, so an image with this option alone would not link. Say so
- * here instead; this block goes when that guard names this option. */
-#if !defined(CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF) && !defined(CONFIG_GL_TEST_PVR_TQ) && \
-	!defined(CONFIG_GL_TEST_PVR_HWR)
-#error "CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP needs CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF=y for now: pvr_render.c builds pvr_render_state() only with it"
-#endif
-
 #define PVR_MESA_NO_PDS
 #include "pvr_mesa.h"
 
