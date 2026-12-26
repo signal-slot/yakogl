@@ -926,12 +926,13 @@ DIR = MNT + "/yakogl"
 F_ZEPH, F_LEFT, F_SCR = DIR + "/zephyr.bin", DIR + "/left", MNT + "/boot.scr"
 RC = "; echo yk-rc=$?"
 _F = "(?:%s)" % "|".join(re.escape(x) for x in (F_ZEPH, F_LEFT, F_SCR))
-_FP = _F + "(?:\\.part)?"
+_FP = _F + "(?:\\.part|\\.gz)?"
 LALLOW = [re.compile("^(?:" + p + ")" + re.escape(RC) + "$") for p in (
     "stty -?echo|stty echo|sync", "echo 3 > /proc/sys/vm/drop_caches",
     "test -s " + re.escape(MNT + "/tee.bin"), "test -[sd] " + _F, "test ! -e " + _F,
     "test -d " + re.escape(DIR), "mkdir -p " + re.escape(DIR), "rmdir " + re.escape(DIR),
     ": > " + _FP, "echo [A-Za-z0-9+/=]{1,1400} \\| base64 -d >> " + _FP,
+    "command -v gunzip", "gunzip -c " + _F + "\\.gz > " + _F + "\\.part",
     "mv " + _F + "\\.part " + _F, "sha256sum " + _F, "rm -f " + _FP)]
 
 
@@ -986,16 +987,51 @@ def plan(op, zeph=b"", left=b"", scr=b""):
                     for f in (F_SCR, F_LEFT, F_ZEPH)] + [("rmdir", "rmdir " + DIR, "mkdir -p %s" % DIR)]
 
 
+GZ_MIN, GZ_GAIN = 4096, 0.9   # compress when the gzip is under 90 % of the image
+
+
+def gz_pays(data):
+    """gzip -9 of data (mtime 0, so the bytes are the same every run) when it is clearly smaller, else None."""
+    import gzip
+    if len(data) < GZ_MIN:
+        return None
+    gz = gzip.compress(data, 9, mtime=0)
+    return gz if len(gz) < GZ_GAIN * len(data) else None
+
+
+def gzinfo(data):
+    gz = gz_pays(data)
+    return "" if gz is None else ", sent as %d gzip bytes unpacked by gunzip on the board" % len(gz)
+
+
 def put(con, path, data):
     import base64, hashlib
-    for line in (": > " + path + ".part",):
+    wire, dest = data, path + ".part"
+    gz = gz_pays(data)
+    if gz is not None:
+        rc, _ = lrun(con, "command -v gunzip")
+        if rc:
+            ev("gz", "no gunzip on the board: sending %s uncompressed" % path)
+        else:
+            # the gzip goes to path.gz, the board unpacks it to path.part; the
+            # sha256 read back below is of the unpacked file
+            wire, dest = gz, path + ".gz"
+            ev("gz", "%s %d bytes sent as %d gzip bytes" % (path, len(data), len(gz)))
+    for line in (": > " + dest,):
         rc, _ = lrun(con, line)
         if rc:
-            raise Stop("cannot create %s.part" % path)
-    for i in range(0, len(data), 600):
-        rc, _ = lrun(con, "echo %s | base64 -d >> %s.part" % (base64.b64encode(data[i:i + 600]).decode(), path), 30)
+            raise Stop("cannot create %s" % dest)
+    for i in range(0, len(wire), 600):
+        rc, _ = lrun(con, "echo %s | base64 -d >> %s" % (base64.b64encode(wire[i:i + 600]).decode(), dest), 30)
         if rc:
-            raise Stop("a chunk at %d of %s failed" % (i, path))
+            raise Stop("a chunk at %d of %s failed" % (i, dest))
+    if wire is not data:
+        rc, _ = lrun(con, "gunzip -c %s.gz > %s.part" % (path, path), 120)
+        if rc:
+            raise Stop("gunzip of %s.gz failed (corrupt transfer or no space)" % path)
+        rc, _ = lrun(con, "rm -f %s.gz" % path)
+        if rc:
+            raise Stop("cannot remove %s.gz" % path)
     for line in ("sync", "mv %s.part %s" % (path, path), "sync", "echo 3 > /proc/sys/vm/drop_caches"):
         rc, _ = lrun(con, line)
         if rc:
@@ -1016,7 +1052,7 @@ def files(a):
     if a.plan:
         for s in steps:
             if s[0] == "put":
-                print("UNDO: %s\nwrite %s (%d bytes: .part, sync, rename, sync, sha256 read back)" % (s[3], s[1], len(s[2])))
+                print("UNDO: %s\nwrite %s (%d bytes%s: .part, sync, rename, sync, sha256 read back)" % (s[3], s[1], len(s[2]), gzinfo(s[2])))
             elif s[0] == "chk":
                 print("check: %s (%s)" % (s[1], s[2]))
             else:
