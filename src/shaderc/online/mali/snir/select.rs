@@ -1876,8 +1876,13 @@ impl Moved {
 /// Uniform row `d` is the variable `name`'s: the variable itself, or a
 /// leaf of a structure variable (`name.m`, `name[1].m`).
 fn row_of(d: &crate::shaderc::online::ir::UniformDecl<'_>, name: &str) -> bool {
-    d.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK
-        && (d.name == name || d.name.strip_prefix(name).is_some_and(|r| r.starts_with(['.', '['])))
+    d.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK && names(d, name)
+}
+
+/// [`row_of`], a sampler's row too: an array of structures of samplers
+/// only is a variable no row of the block is of.
+fn names(d: &crate::shaderc::online::ir::UniformDecl<'_>, name: &str) -> bool {
+    d.name == name || d.name.strip_prefix(name).is_some_and(|r| r.starts_with(['.', '[']))
 }
 
 /// The uniforms of vertex shader `sh` its module `vs` does not declare,
@@ -1896,7 +1901,7 @@ pub fn moved_uniforms(vs: &Module<'_>, fs: &Module<'_>, sh: &Shader) -> R<Moved>
         if v.mode != super::mode::UNIFORM || matches!(v.ty.base, BaseType::Sampler(_)) {
             continue;
         }
-        if v.name == select::FB_WPOS_Y_TRANSFORM_NAME || vs.uniforms.iter().any(|d| row_of(d, v.name)) {
+        if v.name == select::FB_WPOS_Y_TRANSFORM_NAME || vs.uniforms.iter().any(|d| names(d, v.name)) {
             continue;
         }
         let mut found = false;
@@ -2117,8 +2122,8 @@ pub fn ubo_layout(m: &Module<'_>, sh: &Shader) -> R<UboLayout> {
     if uniforms[..nu].iter().any(|u| !declared(u.0)) {
         return refuse_layout("a uniform no row of the module names (the link's moved rows not added)");
     }
-    let mut loads = [(0u16, 0u16); MAX];
-    let mut nl = 0;
+    /* one entry a word loaded: as many as the block has words */
+    let mut loads = AVec::new();
     /* every block, in program order (Mesa's push walks the BIR blocks,
      * bi_opt_push_ubo.c:85-98) */
     let mut b = sh.start_block();
@@ -2136,20 +2141,18 @@ pub fn ubo_layout(m: &Module<'_>, sh: &Shader) -> R<UboLayout> {
             /* the load's words: two fp16 components a word */
             let def = sh.def(sh.instr(i).def);
             let words = (u16::from(def.comps) * u16::from(def.bits)).div_ceil(32);
-            match loads[..nl].iter_mut().find(|l| l.0 == first) {
+            match loads.as_mut_slice().iter_mut().find(|l: &&mut (u16, u16)| l.0 == first) {
                 Some(l) => l.1 = l.1.max(words),
-                None => {
-                    *loads.get_mut(nl).map_or(refuse_layout("more than 128 loads of the uniform block"), Ok)? =
-                        (first, words);
-                    nl += 1;
-                }
+                None => loads.push(sh.arena, (first, words)).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?,
             }
         }
         b = sh.block_cf_tree_next(b);
     }
-    loads[..nl].sort_unstable();
-    if loads[..nl].windows(2).any(|w| w[0].0 + w[0].1 > w[1].0) {
+    loads.as_mut_slice().sort_unstable();
+    if loads.as_slice().windows(2).any(|w| w[0].0 + w[0].1 > w[1].0) {
         return refuse_layout("two load_ubo of the uniform block that share words");
     }
-    Ok(UboLayout::from_loads(m, &uniforms[..nu], &loads[..nl])?)
+    let layout = UboLayout::from_loads(m, &uniforms[..nu], loads.as_slice())?;
+    loads.release(sh.arena);
+    Ok(layout)
 }

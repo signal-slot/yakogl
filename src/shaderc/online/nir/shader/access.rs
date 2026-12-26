@@ -75,6 +75,15 @@ impl<'r, 'a> Shader<'r, 'a> {
         &mut self.instrs[i.ix()]
     }
 
+    /// Room for `defs` more defs and `srcs` more sources, and no more than
+    /// that: the two tables [`Shader::compact`] packed double on their next
+    /// entry otherwise (the instruction table, at the far end of the
+    /// scratch, grows by a quarter where it is).
+    pub(in crate::shaderc::online) fn reserve_values(&mut self, defs: usize, srcs: usize) -> Result<(), MaliError> {
+        self.defs.reserve_exact(self.arena, defs).map_err(|_| MaliError::OutOfScratch)?;
+        self.srcs.reserve_exact(self.arena, srcs).map_err(|_| MaliError::OutOfScratch)
+    }
+
     /// How many instructions were made (an array by [`InstrId`]).
     pub fn num_instrs(&self) -> usize {
         self.instrs.len()

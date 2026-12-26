@@ -15,8 +15,9 @@
 //! tests/mali_snir_routegap.rs `the_runs_fit_the_product_s_scratch` has
 //! the six verdicts). This test pins two of the programs the path now
 //! compiles, byte for byte against Mesa 26.2.1, which no test did:
-//! `.21` is `tests/mali_snir_ubo.rs`'s, and `.3`, `.23`, `.79` stop at a
-//! step of their own (a sampler in an array of arrays of structures).
+//! `.21` is `tests/mali_snir_ubo.rs`'s, and `.3`, `.23`, `.79` (a sampler
+//! in an array of arrays of structures, then a program longer than the back
+//! end's instruction table) are `tests/mali_snir_uapi_random.rs`'s.
 //!
 //! Each program is compiled twice: by `snir::product::compile_program` in
 //! the product's scratch (`store::with_scratch`; the verdict and the runs'

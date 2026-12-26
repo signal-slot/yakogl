@@ -269,15 +269,17 @@ fn refuse_unfed(sh: &Shader) -> R<()> {
 /// `bifrost_texture_operation` word.
 const TEXC_DESCRIPTOR_SRC: u32 = 2;
 
-/// The texture descriptor indices the stage's look-ups read, bit i for
-/// index i (Mesa's `textures_used`, whose last bit is `texture_count` and
+/// The texture descriptor indices of the sampler uniforms (`b`) the
+/// stage's look-ups read, bit i for index i, every element of an array one
+/// of whose elements is read (`record_textures_used`,
+/// gl_nir_lower_samplers_as_deref.c:232-242; Mesa's `textures_used`, whose last bit is `texture_count` and
 /// `sampler_count`, pan_compiler.c:305-306), from pan_nir_lower_tex's
 /// intrinsics: a TEXS's flags (`pan_bi_tex_flags`, the texture index in
 /// bits 24-31), a TEXC's descriptor word (the index in bits 4-10 when the
 /// indices are immediate or the mode names an immediate texture,
 /// bifrost_compile.c `bi_emit_texc`'s `bifrost_texture_operation`). A
 /// look-up of a texture index in a register is refused.
-fn textures_used(sh: &Shader) -> R<u64> {
+fn textures_used(sh: &Shader, b: &super::lower_samplers::Bindings) -> R<u64> {
     let mut used = 0u64;
     for i in instrs(sh) {
         let index = match intrinsic(sh, i) {
@@ -307,6 +309,16 @@ fn textures_used(sh: &Shader) -> R<u64> {
             return refuse("a texture index past 63");
         }
         used |= 1 << index;
+    }
+    for (&v, &first) in b.vars[..b.n].iter().zip(&b.index[..b.n]) {
+        let end = first + sh.var(v).ty.array.max(1);
+        if end > 64 {
+            return refuse("a texture index past 63");
+        }
+        let all = (first..end).fold(0u64, |m, i| m | 1 << i);
+        if used & all != 0 {
+            used |= all;
+        }
     }
     Ok(used)
 }
@@ -454,7 +466,7 @@ fn run_vertex<'a>(
         let opts = Options { arch: 7, link };
         let bindings = pipeline::vertex_and_samplers(vsh, Some(fsh), variant, &opts, None)?;
         refuse_unfed(vsh)?;
-        let textures = textures_used(vsh)?;
+        let textures = textures_used(vsh, &bindings)?;
         /* the uniform block's words by the front end's module, as the
          * Valhall product maps them (product.rs `run`) */
         let m = super::super::lower_source(SHC_STAGE_VERTEX, src.vs, &[], a)
@@ -498,7 +510,7 @@ fn run_fragment<'a>(a: &'a Arena<'a>, src: Sources<'_>, gpu_id: u32) -> R<(Bifro
         let opts = FragmentOptions { arch: 7, link, nr_cbufs_for_fragcolor: 1 };
         let lf = pipeline::fragment_and_layout(fsh, Some(vsh), &opts, None)?;
         refuse_unfed(fsh)?;
-        let textures = textures_used(fsh)?;
+        let textures = textures_used(fsh, &lf.samplers)?;
         let m = super::super::lower_source(SHC_STAGE_FRAGMENT, src.fs, &[], a)
             .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses the fragment shader" })?;
         let ubo = select::ubo_layout(&m.module, fsh)?;

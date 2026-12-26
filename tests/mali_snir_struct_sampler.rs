@@ -10,8 +10,8 @@
 //! values) read some of a structure's samplers and leave
 //! the others (`u_var.m1`, `u_var.m2[*]`, `u_var.m3[0]`, `u_var3.m0[0..1]`).
 //! They stopped in the translation at "a structure some of whose samplers
-//! no look-up of the stage reads (Mesa numbers them all)" (from_ir/tex.rs
-//! `struct_read_whole`), `.24` and `.41` in the product at "a descriptor
+//! no look-up of the stage reads (Mesa numbers them all)"
+//! (from_ir/tex.rs), `.24` and `.41` in the product at "a descriptor
 //! index no look-up reads below one that is read".
 //!
 //! Mesa's variable is the whole structure until
@@ -33,8 +33,8 @@
 //!   sampler array as it takes a structure's unread index (the draw binds
 //!   the next read index's texture there; Mesa binds none).
 //!
-//! An array of structures some of whose samplers are not read stays
-//! refused by name (Mesa resizes the array, `update_array_sizes`).
+//! An array of structures some of whose samplers are not read is resized
+//! as Mesa's (`update_array_sizes`): tests/mali_snir_sampler_params.rs.
 //!
 //! The references are Mesa 26.2.1's words on the G610 drm-shim, drawn with
 //! `tools/mali/deqp_ref.sh <vert> <frag> <prefix> --instrument shim --zero-uniforms`:
@@ -89,10 +89,6 @@ const RECORDS: &[(&str, &[u8], u64)] = &[
     /* u_var3.m0[2] at 2 (binding 2) */
     ("deqp_snir_smpstruct_rnd82", &[2, 2, 2], 1 << 2),
 ];
-
-/// The refusal this work lifts for a structure (an array of structures
-/// keeps it).
-const LIFTED: &str = "a structure some of whose samplers no look-up of the stage reads";
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
@@ -215,9 +211,8 @@ fn the_records_publish_mesa_s_descriptor_order() {
     }
 }
 
-/// A structure of samplers one of which is read compiles; an array of
-/// structures some of whose samplers are not read is still refused by
-/// name.
+/// A structure of samplers one of which is read compiles, and an array of
+/// structures some of whose samplers are not read.
 #[test]
 fn the_shapes_of_unread_structure_samplers() {
     let _one = serial();
@@ -232,9 +227,8 @@ fn the_shapes_of_unread_structure_samplers() {
     /* u[1] unread: update_array_sizes resizes Mesa's array */
     let arr = "precision mediump float;\nstruct S { sampler2D a; };\nuniform S u[2];\n\
                varying mediump vec4 v_coords;\nvoid main() { gl_FragColor = texture2D(u[0].a, v_coords.xy); }\n";
-    match program(vs, arr) {
-        Err(e) => assert!(e.contains(LIFTED), "{arr}: refused, but not as `{LIFTED}`: {e}"),
-        Ok(_) => panic!("{arr}: compiled, want the refusal `{LIFTED}`"),
+    if let Err(e) = program(vs, arr) {
+        panic!("{arr}: refused: {e}");
     }
 }
 

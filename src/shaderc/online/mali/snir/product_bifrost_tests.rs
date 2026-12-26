@@ -231,6 +231,19 @@ fn constant_expressions_are_mesa_s() {
     programs_are_mesa_s("consts");
 }
 
+/// tools/mali/testdata/v7/samplers: samplers as parameters and in arrays
+/// of structures (dEQP-GLES2's `shaders.struct.uniform.sampler_in_*` and
+/// `uniform_api.random.3`, `.23`, `.79`, and small shapes: a structure
+/// array of samplers read in part, by both stages, nested arrays, values
+/// the stage does not read), whose descriptor indices are in the look-ups'
+/// words (tools/mali/texc_refs.py --dir). The three large programs hold
+/// more than 256 memory accesses in a block and more than 128 loads of the
+/// uniform block.
+#[test]
+fn samplers_in_parameters_and_nested_arrays_are_mesa_s() {
+    programs_are_mesa_s("samplers");
+}
+
 /// Every pair of `tools/mali/testdata/v7/<dir>` compiles to Mesa's bytes
 /// and texture counts.
 fn programs_are_mesa_s(dir: &str) {

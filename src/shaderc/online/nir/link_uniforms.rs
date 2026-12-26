@@ -27,7 +27,7 @@
 //! an initializer.
 
 use super::io_offset::as_const;
-use super::{mode, DerefType, InstrId, Kind, NirIntrinsic, PassError, Shader, TexSrcType, VarId};
+use super::{lower_samplers, mode, DerefType, InstrId, Kind, NirIntrinsic, PassError, Shader, TexSrcType, VarId};
 
 type R<T> = Result<T, PassError>;
 
@@ -128,6 +128,41 @@ fn array_use(sh: &Shader, deref: InstrId) -> R<Option<(VarId, InstrId, u32)>> {
     Ok(Some((vd.var, at, end)))
 }
 
+/// The use of a sampler split out of an array of structures (from_ir/tex.rs
+/// `member_of`): Mesa's variable is the structure array until
+/// `gl_nir_lower_samplers_as_deref`, so the use is of its element, the one
+/// the split variable's element is in: (the structure's name, one past the
+/// element). None for any other deref, and for a sampler of a structure
+/// that is no array.
+fn split_use<'n>(sh: &Shader<'_, 'n>, deref: InstrId) -> Option<(&'n str, u32)> {
+    let Kind::Deref(d) = sh.instr(deref).kind else { return None };
+    let (at, element) = match d.deref_type {
+        DerefType::Var => (deref, None),
+        DerefType::Array => {
+            (sh.def_instr(sh.src_def(sh.instr_src(deref, 0))), Some(sh.src_def(sh.instr_src(deref, 1))))
+        }
+        _ => return None,
+    };
+    let Kind::Deref(vd) = sh.instr(at).kind else { return None };
+    if vd.deref_type != DerefType::Var {
+        return None;
+    }
+    let name = sh.var(vd.var).name;
+    let holder = sh.var(lower_samplers::holder_of(sh, lower_samplers::split_root(name)?)?);
+    let size = holder.ty.array;
+    if size == 0 {
+        return None;
+    }
+    /* the split variable's elements in each of the structure's */
+    let inner = (sh.var(vd.var).ty.array.max(1) / size).max(1);
+    let end = match element.map(|e| as_const(sh, e)) {
+        None => 1,
+        Some(Some(c)) if c / u64::from(inner) < u64::from(size) => (c / u64::from(inner)) as u32 + 1,
+        Some(_) => size,
+    };
+    Some((holder.name, end))
+}
+
 /// `add_var_use_shader` (:600-660) on one stage: its table, for the other
 /// stage's [`update_array_sizes`] and its own.
 pub fn add_var_use_shader<'n>(sh: &Shader<'_, 'n>) -> R<UniformArrays<'n>> {
@@ -136,8 +171,10 @@ pub fn add_var_use_shader<'n>(sh: &Shader<'_, 'n>) -> R<UniformArrays<'n>> {
     while !b.is_none() {
         for i in sh.block_instrs(b) {
             for d in counted_derefs(sh, i).into_iter().flatten() {
-                let Some((v, _, end)) = array_use(sh, d)? else { continue };
-                let name = sh.var(v).name;
+                let Some((name, end)) = split_use(sh, d).or(array_use(sh, d)?.map(|(v, _, end)| (sh.var(v).name, end)))
+                else {
+                    continue;
+                };
                 match t.arrays[..t.n].iter_mut().find(|a| a.0 == name) {
                     Some(a) => a.1 = a.1.max(end),
                     None if t.n < MAX_UNIFORM_ARRAYS => {
@@ -163,7 +200,8 @@ pub fn add_var_use_shader<'n>(sh: &Shader<'_, 'n>) -> R<UniformArrays<'n>> {
 /// uniform's dword and a load's range, `io_link::lower_uniforms`).
 ///
 /// Not resized, as in Mesa: an array of arrays (:203-205: the type here
-/// holds one level, ES 2 has none), an array in a block, of atomic
+/// holds one level, ES 2 has none; a structure's member is no variable), an
+/// array in a block, of atomic
 /// counters, of subroutines, or with an initializer (:216-219: ES 2 has no
 /// block, atomic counter or subroutine, and no initializer on a uniform;
 /// `nir_lower_const_arrays_to_uniforms`, gl_nir_linker.c:4141-4144, which
@@ -185,10 +223,10 @@ pub fn update_array_sizes(sh: &mut Shader, own: &UniformArrays, other: Option<&[
         }
         /* a sampler split out of a structure (from_ir/tex.rs): Mesa's
          * variable here is the structure, which is no 1D array of the
-         * member (:203-206); an array of structures of samplers only is
-         * read whole or refused before (tex.rs `struct_read_whole`), one
-         * holding values too is resized with its structure below */
-        if var.name.starts_with(super::lower_samplers::SPLIT_PREFIX) {
+         * member (:203-206), or the array of structures, resized here
+         * by its own uses and its samplers' ([`split_use`]), the split
+         * variable with it below */
+        if var.name.starts_with(lower_samplers::SPLIT_PREFIX) {
             continue;
         }
         let size = var.ty.array;
@@ -213,22 +251,25 @@ pub fn update_array_sizes(sh: &mut Shader, own: &UniformArrays, other: Option<&[
         ty.unsized_array = max == 0;
         progress = true;
     }
-    /* a sampler split out of an array of structures holding values too
-     * (from_ir/tex.rs `member_of`): Mesa splits it after the link, an
-     * array of the length its structure array has now
-     * (gl_nir_lower_samplers_as_deref.c `remove_struct_derefs_prep`,
-     * :94-101, reads the resized `deref_var`) */
+    /* a sampler split out of an array of structures (from_ir/tex.rs
+     * `member_of`): Mesa splits it after the link, an array over the length
+     * its structure array has now (gl_nir_lower_samplers_as_deref.c
+     * `remove_struct_derefs_prep`, :94-101, reads the resized `deref_var`)
+     * and the arrays inside it, which keep theirs */
     for v in (0..sh.num_vars()).map(VarId) {
         let var = *sh.var(v);
         if var.mode != mode::UNIFORM || var.ty.array == 0 {
             continue;
         }
-        let Some(root) = super::lower_samplers::split_root(var.name) else { continue };
-        let Some(len) = (0..sh.num_vars()).map(VarId).find_map(|x| {
-            let x = sh.var(x);
-            (x.mode == mode::UNIFORM && x.name == root && x.ty.holds_struct() && x.ty.array != 0).then_some(x.ty.array)
-        }) else {
+        let Some(holder) = lower_samplers::split_root(var.name).and_then(|root| lower_samplers::holder_of(sh, root))
+        else {
             continue;
+        };
+        if sh.var(holder).ty.array == 0 {
+            continue;
+        }
+        let Some((_, len)) = lower_samplers::split_member(sh, holder, var.name) else {
+            return refuse("a split sampler variable of no sampler member of its structure");
         };
         if len != var.ty.array {
             sh.var_mut(v).ty.array = len;

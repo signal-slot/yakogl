@@ -231,9 +231,9 @@ impl Samplers {
     /// stage's front-end module, which `sh` was translated from.
     ///
     /// `unread_elements` (the arch-7 compile) takes an element of a sampler
-    /// array that no look-up reads below an index that is read: it holds
-    /// the element's own binding, as Mesa's does. Mesa's link marks every
-    /// element of an active sampler uniform used (gl_nir_link_uniforms.c:
+    /// array, or a sampler of a structure, that no look-up reads below an
+    /// index that is read: it holds its own binding, as Mesa's does. Mesa's
+    /// link marks every element of an active sampler uniform used (gl_nir_link_uniforms.c:
     /// 913-918, `shader_samplers_used`, the program's `SamplersUsed`), so
     /// the state tracker binds the texture of that element's unit there
     /// (st_atom_texture.c:113-121 skips only an index whose bit is clear),
@@ -276,6 +276,15 @@ impl Samplers {
                  * structure, numbered whole (lower_samplers.rs
                  * `reserves_indices`) */
                 if !holder(i).is_some_and(|k| !sh.var(b.vars[k]).name.starts_with(lower_samplers::SPLIT_PREFIX)) {
+                    /* arch 7: that member's own binding, which Mesa's link
+                     * marks used as well (get_next_index reserves the
+                     * structure's indices, :913-918 marks each) */
+                    if unread_elements {
+                        *slot = b
+                            .unread_binding(sh, m.uniforms, i as u32)
+                            .map_or(refuse("a structure's sampler the front end's reflection does not name"), Ok)?;
+                        continue;
+                    }
                     holes |= 1 << i;
                     continue;
                 }
@@ -309,11 +318,10 @@ impl Samplers {
             *slot =
                 u8::try_from(usize::from(row.binding) + element).map_or(refuse("a sampler binding past 255"), Ok)?;
         }
-        /* Mesa binds no texture at a structure's index nothing reads
-         * (st_atom_texture.c:118-120); the draw binds one at every index of
-         * the list, so the hole names the binding of the next index read,
-         * a texture the draw samples anyway (the old path's rule,
-         * mali/mod.rs) */
+        /* arch 10 only: the draw binds a texture at every index of the
+         * list, and the hole names the binding of the next index read, a
+         * texture the draw samples anyway (the old path's rule, mali/mod.rs;
+         * Mesa binds the index's own, as above) */
         for i in (0..out.n.saturating_sub(1)).rev().filter(|&i| (holes >> i) & 1 != 0) {
             out.binding[i] = out.binding[i + 1];
         }
@@ -941,8 +949,8 @@ fn stage_samplers(
 /// sampler bindings of descriptor indices 0 to the highest one read, of
 /// the stage `sh` whose sampler uniforms the link indexed as `b`, from its
 /// front-end module `m`; the same rule and the same refusals but one: an
-/// element of a sampler array no look-up reads below an index that is
-/// read holds its own binding, as Mesa's ([`Samplers::of`]'s
+/// element of a sampler array, or a structure's sampler, no look-up reads
+/// below an index that is read holds its own binding, as Mesa's ([`Samplers::of`]'s
 /// `unread_elements`).
 #[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
 pub(super) fn sampler_bindings(

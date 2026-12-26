@@ -737,11 +737,24 @@ impl<'a, T: Copy> AVec<'a, T> {
 
     /// Room for `extra` more elements without another copy.
     pub fn reserve(&mut self, a: &Arena<'a>, extra: usize) -> Result<(), ArenaError> {
+        self.grow(a, extra, self.cap * 2)
+    }
+
+    /// [`AVec::reserve`] of no more than `extra` more elements, for a vector
+    /// whose growth is known: a large one that doubles takes its size again
+    /// for the few it gets.
+    pub fn reserve_exact(&mut self, a: &Arena<'a>, extra: usize) -> Result<(), ArenaError> {
+        self.grow(a, extra, 0)
+    }
+
+    /// Room for `extra` more elements, and for `least` in all when that
+    /// takes a larger buffer.
+    fn grow(&mut self, a: &Arena<'a>, extra: usize, least: usize) -> Result<(), ArenaError> {
         let want = self.len.checked_add(extra).ok_or(ArenaError::OutOfScratch)?;
         if want <= self.cap {
             return Ok(());
         }
-        let cap = want.max(self.cap * 2).max(8);
+        let cap = want.max(least).max(8);
         /* The far-end vector grows downwards where it is: its elements
          * move down within the region, which takes the room below it. It
          * leaves no old buffer behind, so it grows by a quarter, not by
@@ -906,6 +919,23 @@ mod tests {
         unsafe { a.give_back_room(room, used) };
         assert_eq!((used, a.used(), a.peak()), (40, 100, 140));
         assert!(kept.iter().all(|&b| b == 1));
+    }
+
+    /// The room of a known growth is that and no more, with the elements
+    /// kept; the next one past it doubles.
+    #[test]
+    fn an_exact_reserve_takes_what_it_is_asked() {
+        let mut mem = [0u8; 256];
+        let a = Arena::new(&mut mem);
+        let mut v = AVec::<u8>::with_capacity(&a, 40).expect("room");
+        v.extend_from_slice(&a, &[7; 40]).expect("room");
+        let _after = a.alloc_filled(1, 0u8).expect("room");
+        v.reserve_exact(&a, 3).expect("room");
+        assert_eq!((v.cap, a.used()), (43, 84));
+        v.extend_from_slice(&a, &[8; 3]).expect("room");
+        assert_eq!(a.used(), 84);
+        v.push(&a, 9).expect("room");
+        assert_eq!((v.cap, v.as_slice()[39], v.as_slice()[43]), (86, 7, 9));
     }
 
     #[test]

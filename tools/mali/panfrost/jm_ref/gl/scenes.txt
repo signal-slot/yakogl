@@ -90,3 +90,10 @@ moved_uniform ../../../testdata/v7/pairs/const_float_input_fragment.vert ../../.
 # gl_FragData at a run-time index: the program blends 8 draw buffers, the
 # frame has one
 fragdata_index ../../../testdata/v7/pairs/fragdata_valid_uniform_index.vert ../../../testdata/v7/pairs/fragdata_valid_uniform_index.frag --uniform-values
+# samplers in nested arrays of a structure, most of them read by no
+# look-up (dEQP-GLES2.functional.uniform_api.random.3, .23, .79's form):
+# each index holds its own member's unit, not the front end's order
+sampler_nested sampler_nested.vert sampler_nested.frag
+# an array of structures of samplers read in part by each stage and passed
+# as a parameter (shaders.struct.uniform.sampler_in_array_function_arg_*)
+sampler_structs sampler_structs.vert sampler_structs.frag
