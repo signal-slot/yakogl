@@ -1,0 +1,25 @@
+# one row per run shard of part 2, measured on the DK; level the image's 'deqp: lane-z level=' reading of its boot (level draw compiled with the z/w split off), mode the 'deqp: lane-z mode=' line's mode, run_ms the layer's 'PSCI SYSTEM_RESET at <n> ms' (uptime of the image), lifetime_ms the image's CONFIG_YAKOGL_STM32MP2_LIFETIME_S, back_after_s the runner's reboot-to-ssh time, verdict the runner's rc, verdict and result
+index	part	cases	est_ms	level	mode	run_ms	lifetime_ms	lifetime_used_pct	back_after_s	pass	fail	notsupported	other	noresult	verdict
+23	2	125	12500	exact	0	16736	600000	2.8	59	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+24	2	125	12500	exact	0	16769	600000	2.8	70	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+25	2	125	12500	exact	0	16702	600000	2.8	73	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+26	2	125	12500	exact	0	18060	600000	3.0	61	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+27	2	125	12500	exact	0	15831	600000	2.6	73	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+28	2	125	12500	exact	0	9674	600000	1.6	58	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+29	2	125	12500	exact	0	4317	600000	0.7	61	108	0	17	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+30	2	125	12500	exact	0	4147	600000	0.7	47	116	0	9	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+31	2	125	12500	exact	0	12559	600000	2.1	71	120	0	0	5	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+32	2	125	12500	exact	0	6025	600000	1.0	49	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+33	2	125	12500	exact	0	4615	600000	0.8	58	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+34	2	125	12500	exact	0	4754	600000	0.8	47	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+35	2	125	12500	exact	0	4940	600000	0.8	62	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+36	2	125	12500	exact	0	4003	600000	0.7	46	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+37	2	125	12500	exact	0	5501	600000	0.9	63	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+38	2	125	12500	exact	0	5899	600000	1.0	49	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+39	2	125	12500	exact	0	5519	600000	0.9	70	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+40	2	125	12500	exact	0	5057	600000	0.8	47	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+41	2	125	12500	exact	0	5970	600000	1.0	71	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+42	2	125	12500	exact	0	4830	600000	0.8	46	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+43	2	125	12500	exact	0	7262	600000	1.2	58	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+44	2	125	12500	exact	0	9987	600000	1.7	50	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+45	2	125	12500	exact	0	9776	600000	1.6	58	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
