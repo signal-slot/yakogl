@@ -70,6 +70,8 @@ mod tests;
 #[cfg(test)]
 mod tests_imx8mn;
 #[cfg(test)]
+mod tests_imx8mn_power;
+#[cfg(test)]
 mod tests_st;
 
 use core::ffi::c_void;
