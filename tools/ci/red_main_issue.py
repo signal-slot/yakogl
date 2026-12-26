@@ -30,7 +30,11 @@ mentions anyone. The episode ends when the fix closes the issue.
 
 Every network call goes through Api.http(), which the self-test replaces
 (tools/ci/red_main_issue_selftest.sh); nothing else here reaches the network.
-A job status other than `failure` does nothing.
+A run cancelled on main (the job's timeout-minutes cuts it as `cancelled`, not
+`failure`) is handled too: the issue or comment says the run was cut at the
+limit and lists the rows that finished (ok), failed, and the rest of the plan,
+which check.sh's log does not list: those rows never started or were cut
+while running. Any other job status does nothing.
 """
 import argparse
 import json
@@ -54,6 +58,7 @@ GAP = re.compile(r"^gap   (?P<label>.+?): an input is missing")
 # the row's times, which check.sh prints under a row's line (issue #25313)
 TIME = re.compile(r"^      time  \+")
 WHOLE = re.compile(r"^\(whole output: build/check-fail/(?P<pid>\d+)/\d+\.log\)$")
+OK = re.compile(r"^ok    (?P<label>.+?) \[[0-9?]+s\]$")
 SUMMARY = re.compile(r"^check\.sh: \d+ ok, (?P<failed>\d+) failed, (?P<gaps>\d+) gap\(s\)")
 
 
@@ -116,6 +121,16 @@ def failed_rows(text):
             summary = ln
         i += 1
     return fails, gaps, summary
+
+
+def finished_ok(text):
+    """The labels of the rows the log shows as passed, in log order."""
+    out = []
+    for ln in text.splitlines():
+        m = OK.match(ANSI.sub("", ln).rstrip("\r\n"))
+        if m:
+            out.append(m.group("label"))
+    return out
 
 
 def quiet(text):
@@ -213,6 +228,49 @@ def title_of(fails, gaps, steps):
     return quiet(title if len(title) <= 240 else title[:237] + "...")
 
 
+def cancelled_title(fails, gaps):
+    names = fails + [f"gap {g}" for g in gaps]
+    shown = ", ".join(names[:TITLE_ROWS]) + (f" (+{len(names) - TITLE_ROWS} more)" if len(names) > TITLE_ROWS else "")
+    title = "main red: run cut at the time limit" + (f"; failed: {shown}" if names else "")
+    return quiet(title if len(title) <= 240 else title[:237] + "...")
+
+
+def cancelled_body(env, oks, fails, gaps, summary, green, commits, log_found):
+    run_url = f"{env['server']}/{env['repo']}/actions/runs/{env['run_id']}"
+    out = [f"The gate run on main at {env['sha']} was cut at the job's time limit (the run ended as cancelled, "
+           "not failed): it gave no verdict.", "", f"Run: {run_url}",
+           f"Artifact: gate-{env['sha']} (build/gate-ci.log and the whole output of each failed row in build/check-fail/)", ""]
+    if not log_found:
+        out += ["No check.sh log reached this job: which rows finished is not known.", ""]
+    else:
+        out.append(f"Rows that finished and passed: {len(oks)}")
+        out.append("")
+        out.append(f"Rows that failed: {len(fails)}")
+        out += [f"- `{f}`" for f in fails]
+        if gaps:
+            out += ["", "Gaps (an input was missing; a gap is not a pass):"] + [f"- `{g}`" for g in gaps]
+        out += ["", "Rows that never started, or were cut while running: every other row of the plan "
+                "(check.sh's log lists no row before it finishes; the plan is `YAKOGL_CHECK_PLAN=1 tools/check.sh`)."]
+        out.append("")
+    if summary:
+        out += ["check.sh's summary:", "", "```", summary, "```", ""]
+    if green is None:
+        out.append("No green run of the gate on main was found: the commits since are not listed.")
+    else:
+        gsha, gurl = green
+        if not commits:
+            out.append(f"The last green run on main ({gurl}) was on this same commit {gsha[:12]}.")
+        else:
+            out.append(f"Commits since the last green run on main ({gurl}, {gsha[:12]}), oldest first:")
+            out += [f"- {s[:12]} {subj}" for s, subj in commits[-MAX_COMMITS:]]
+            if len(commits) > MAX_COMMITS:
+                out.append(f"- ... and {len(commits) - MAX_COMMITS} older ones")
+    out += ["", "Until a run finishes, main's rows are unverified; the fix lands as a pull request that closes this "
+            "issue, and the next run on main that finishes green proves it "
+            "(docs/ci.md, \"The nightly: a red one is a fix task\")."]
+    return quiet("\n".join(out))
+
+
 def body_of(env, fails, gaps, summary, steps, green, commits, log_found):
     run_url = f"{env['server']}/{env['repo']}/actions/runs/{env['run_id']}"
     out = [f"The gate failed on main at {env['sha']}.", "", f"Run: {run_url}",
@@ -251,21 +309,25 @@ def body_of(env, fails, gaps, summary, steps, green, commits, log_found):
 
 def run(api, env, job_status, log_path):
     """What the step does; returns a line saying what it did."""
-    if job_status != "failure":
+    if job_status not in ("failure", "cancelled"):
         return f"the run is {job_status or 'unknown'}, not failure: nothing to do"
     log_found = bool(log_path) and os.path.isfile(log_path)
     text = open(log_path, encoding="utf-8", errors="replace").read() if log_found else ""
     fails, gaps, summary = failed_rows(text)
-    steps = [] if fails or gaps else api.failed_steps(env["run_id"])
+    cut = job_status == "cancelled"
+    steps = [] if cut or fails or gaps else api.failed_steps(env["run_id"])
     green = api.last_green(env["run_id"], env.get("workflow") or WORKFLOW)
     commits = api.commits_between(green[0], env["sha"]) if green and green[0] != env["sha"] else []
-    body = body_of(env, fails, gaps, summary, steps, green, commits, log_found)
+    if cut:
+        body = cancelled_body(env, finished_ok(text), fails, gaps, summary, green, commits, log_found)
+    else:
+        body = body_of(env, fails, gaps, summary, steps, green, commits, log_found)
     number = api.open_issue()
     if number is not None:
         api.comment(number, body)
         return f"commented on the open {LABEL} issue #{number}"
     api.ensure_label()
-    title = title_of(fails, gaps, steps)
+    title = cancelled_title(fails, gaps) if cut else title_of(fails, gaps, steps)
     number = api.create_issue(title, body)
     return f"opened issue #{number}: {title}"
 
@@ -297,8 +359,8 @@ def main(argv):
                     help="the workflow file whose last green run on main starts the commit range "
                          "(default: the running workflow, GITHUB_WORKFLOW_REF; else gate.yml)")
     a = ap.parse_args(argv)
-    if a.job_status != "failure":
-        print(f"red_main_issue: the run is {a.job_status}, not failure: nothing to do")
+    if a.job_status not in ("failure", "cancelled"):
+        print(f"red_main_issue: the run is {a.job_status}, neither failure nor cancelled: nothing to do")
         return 0
     env = env_of()
     if a.workflow:
