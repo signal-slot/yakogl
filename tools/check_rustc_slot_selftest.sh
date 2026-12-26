@@ -75,7 +75,8 @@ for c in m.CLASSES:
 check "table: a class names a crate no package of the workspace has: $(printf '%s' "$names" | tr '\n' ';')" \
   test -z "$names"
 # Each crate of the library takes its own class, the facade and the small
-# crates `other`; a crate's unit-test binary and its library are told apart.
+# crates `other`; a crate's unit-test binary and its library are told apart,
+# and the C archive of the Mali from the other GPUs' (`archive-mali`).
 classes=$(cd tools && python3 -c '
 import check_rustc_slot as m
 for a in (["--crate-name", "yakogl_shaderc_mali", "--test", "src/shaderc/online/mali/lib.rs"],
@@ -92,11 +93,12 @@ for a in (["--crate-name", "yakogl_shaderc_mali", "--test", "src/shaderc/online/
           ["--crate-name", "yakogl", "--test", "src/lib.rs"],
           ["--crate-name", "yakogl_core", "--test", "src/core/lib.rs"],
           ["--crate-name", "yakogl_capi", "capi/src/lib.rs"],
+          ["--crate-name", "yakogl_capi", "--cfg", "feature=\"gpu-mali\"", "capi/src/lib.rs"],
           ["--crate-name", "usc_limits", "--test", "tests/usc_limits.rs"]):
     print(m.units_of(a)[3][0], end=" ")
 ')
 expect "classes: each crate of the library and kind of compile" \
-  '^shaderc-mali-unit-test shaderc-mali shaderc-unit-test shaderc gl-unit-test gl mali-unit-test vivante-unit-test pvr-unit-test v3d-unit-test other other other archive test-crate $' \
+  '^shaderc-mali-unit-test shaderc-mali shaderc-unit-test shaderc gl-unit-test gl mali-unit-test vivante-unit-test pvr-unit-test v3d-unit-test other other other archive archive-mali test-crate $' \
   "$classes"
 
 # A fake compiler classed as a build script (the smallest class) that holds

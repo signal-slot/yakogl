@@ -114,6 +114,12 @@ UNIT_MB = 128
 # the crate's largest compile over the sets (for `yakogl_shaderc` the
 # PowerVR set's; the Mali set's is about half of it), and a class per GPU
 # would save a few units on the other sets' compiles for a longer table.
+# The one exception is the C archive (`yakogl_capi`): the Mali's peaks at
+# about twice any other GPU's, and `archive` is also what sizes the artefact
+# rows' workers (tools/gate/artefact.sh, `--fit archive`), whose archives
+# hold no Mali. Booked at the Mali's size it let 2 of their 4 workers run on
+# a 12 GB runner and made each of their archive compiles wait for 3200 MB
+# it does not use, so the Mali's archive is `archive-mali` (see below).
 #
 # How the figures were measured: cold builds through this wrapper
 # (YAKOGL_CHECK_RUSTC_LOG, the peak of each compiler's process tree),
@@ -162,6 +168,18 @@ UNIT_MB = 128
 # The other classes these builds reach peaked inside what they book, and
 # are left as they were.
 #
+# `archive` split by the GPU (2026-12-26, rustc 1.99.1, the same rules on a
+# 4-thread host, main 6c6d49ab): `archive-mali` is the figures above, every
+# archive with `gpu-mali`. `archive` is every other GPU's, measured over the
+# 17 closures of the artefact rows (tools/gate/artefact.sh: mesa_entries and
+# knob_closures, osal-zephyr, aarch64-unknown-none, release) and the other
+# GPUs' image feature sets (test-knobs with gl-test-runner, with msaa-fbo
+# where the GPU has it, for powervr, vivante, v3d and v3d71; vivante-st with
+# report-es2; powervr with report-es2): 1,293 MB at most (powervr
+# shaderc-online,no-shader-table,precompiled-shaders), the controls
+# (mesa-reference-table) and the archives without a compiler 615 to 648 MB.
+# It keeps the larger 1,477 MB of the AM62P gl_test image above.
+#
 # `shaderc-nir` (the shader NIR, yakogl_shaderc_nir) was measured when it
 # left the Mali's code generator (2026-12-21, a 64-thread host, the same
 # rules, issue #30694): its unit-test build peaked at 1,110 MB (the Mali
@@ -198,7 +216,8 @@ CLASSES = (
     ("vivante-unit-test", "unit-test", "yakogl_vivante", "*", 539, 768),
     ("pvr-unit-test", "unit-test", "yakogl_pvr", "*", 513, 768),
     ("v3d-unit-test", "unit-test", "yakogl_v3d", "*", 512, 640),
-    ("archive", "crate", "yakogl_capi", "*", 2556, 3200),
+    ("archive-mali", "crate", "yakogl_capi", "gpu-mali", 2556, 3200),
+    ("archive", "crate", "yakogl_capi", "*", 1477, 1920),
     ("drivers", "*", "yakogl_drivers", "*", 1817, 2304),
     ("tools", "crate", "yakogl_tools", "*", 745, 1024),
     ("test-crate", "test-crate", "*", "*", 547, 768),
