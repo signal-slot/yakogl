@@ -30,6 +30,11 @@
 //! `MAX_NODES` entries on the stack would not fit it. The stack bound of a
 //! whole compile and link is tests/mali_locals.rs's, which still holds.
 //!
+//! In the gate, what this file reads of glmark2 is checked by the corpus row
+//! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
+//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
+//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_gm2_terrain_values
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_gm2_terrain_values

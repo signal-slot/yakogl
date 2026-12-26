@@ -26,6 +26,11 @@
 //! SKIP line. The eleven: noise, terrain.vert, terrain.frag, tilt_h,
 //! tilt_v, bloom_h, bloom_v, normalmap, overlay, quad.vert, luminance.
 //!
+//! In the gate, what this file reads of glmark2 is checked by the corpus row
+//! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
+//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
+//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//!
 //! ```text
 //! GLMARK2_SRC=... cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_terrain_values -- --nocapture
 //! ```
