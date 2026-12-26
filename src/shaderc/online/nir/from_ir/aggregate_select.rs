@@ -49,11 +49,14 @@ struct Graft {
 /// whole, whose one other dereference is a whole copy. Its graft when the
 /// assignment is a constructor's and the copy is in the constructor's
 /// block with only instructions between (Mesa's words are drawn for
-/// that); `None` for a local of another shape. Refused by name: the shape
+/// that); `None` for a local of another shape, one a call makes for
+/// itself ([`Role::of_call`]) or one that is returned. Refused by name: the shape
 /// with another right-hand side (GLSL grafts the variable or the
 /// expression), or with control flow between (GLSL keeps the local).
-fn graft_of(m: &Module<'_>, first: u32, n: u32) -> Result<Option<Graft>, PassError> {
-    if first < u32::from(m.global_locals) {
+fn graft_of(m: &Module<'_>, roles: &[Role], first: u32, n: u32) -> Result<Option<Graft>, PassError> {
+    let role = |l: u32| roles.get(l as usize).copied().unwrap_or(Role::None);
+    /* a call's own variable is no GLSL one, or no assignment writes it */
+    if first < u32::from(m.global_locals) || role(first).of_call() {
         return Ok(None);
     }
     let of = |l: LocalId| (first..first + n).contains(&l.0);
@@ -70,10 +73,15 @@ fn graft_of(m: &Module<'_>, first: u32, n: u32) -> Result<Option<Graft>, PassErr
                 Some(Origin::Whole { .. }) => {}
                 _ => assigned += 1,
             },
-            Op::StoreLocal { src, .. }
+            Op::StoreLocal { local: to, src, .. }
                 if matches!(m.origin_of(v), Some(Origin::Whole { slot: 0, rhs: ir::MatRhs::Variable, .. }))
                     && matches!(m.def(src.val), Some(&Op::LoadLocal { local, .. }) if of(local)) =>
             {
+                /* `return s`: nothing is grafted into an `ir_return`
+                 * (opt_tree_grafting.cpp has none) */
+                if role(to.0) == Role::Return {
+                    return Ok(None);
+                }
                 copies += 1;
                 copy = Some(v);
             }
@@ -120,31 +128,31 @@ fn graft_of(m: &Module<'_>, first: u32, n: u32) -> Result<Option<Graft>, PassErr
 
 /// The grafts of every structure local of `m`, in declaration order (the
 /// first refusal ends them).
-fn grafts<'a>(m: &'a Module<'a>) -> impl Iterator<Item = Result<Graft, PassError>> + 'a {
+fn grafts<'a>(m: &'a Module<'a>, roles: &'a [Role]) -> impl Iterator<Item = Result<Graft, PassError>> + 'a {
     m.aggregates.iter().filter_map(move |x| {
         let Aggregate::Decl { first, ty } = *x else { return None };
         if !holds_struct(m, ty) {
             return None;
         }
-        graft_of(m, first.0, slots(m, ty, 0)?).transpose()
+        graft_of(m, roles, first.0, slots(m, ty, 0)?).transpose()
     })
 }
 
 /// The structure locals of the grafting shape that are not built are
 /// refused by name ([`graft_of`]); aggregates.rs `holders` asks first.
-pub(super) fn refused(m: &Module<'_>) -> Result<(), PassError> {
-    grafts(m).try_for_each(|g| g.map(|_| ()))
+pub(super) fn refused(m: &Module<'_>, roles: &[Role]) -> Result<(), PassError> {
+    grafts(m, roles).try_for_each(|g| g.map(|_| ()))
 }
 
 /// Whether the constructor's assignment whose first store is `ctor` is to
 /// a structure GLSL grafts: its `record_ctor` is filled, and not copied.
-pub(super) fn ctor_grafted(m: &Module<'_>, ctor: ValueId) -> bool {
-    grafts(m).any(|g| g.is_ok_and(|g| g.ctor == ctor))
+pub(super) fn ctor_grafted(m: &Module<'_>, roles: &[Role], ctor: ValueId) -> bool {
+    grafts(m, roles).any(|g| g.is_ok_and(|g| g.ctor == ctor))
 }
 
 /// The constructor (the first store of its assignment, the key of its
 /// `record_ctor`) whose `record_ctor` the whole copy whose first store is
 /// `copy` copies, when GLSL grafted it there.
-pub(super) fn graft_source(m: &Module<'_>, copy: ValueId) -> Option<ValueId> {
-    grafts(m).filter_map(Result::ok).find(|g| g.copy == copy).map(|g| g.ctor)
+pub(super) fn graft_source(m: &Module<'_>, roles: &[Role], copy: ValueId) -> Option<ValueId> {
+    grafts(m, roles).filter_map(Result::ok).find(|g| g.copy == copy).map(|g| g.ctor)
 }

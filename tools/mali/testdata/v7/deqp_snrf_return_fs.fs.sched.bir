@@ -1,0 +1,20 @@
+
+block0 {
+id(0) wait(6 ) nbb td
+	* NOP
+	+         _.h00 = S32_TO_F32 fau.x
+	* NOP
+	+         r2 = V2F32_TO_V2F16 t1, t1
+	* NOP
+	+         r60 = ATEST r60, t1.h00, fau.x
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	* NOP
+	+         r1 = MKVEC.v2i16 r1.h00, r2.h00
+	* NOP
+	+         r48 = BLEND.f16 r0:r1, r60, fau.x, fau.y, _.h00, sr_count:2, sr_count_2:2
+
+}
+slot 0 reads: r0 r1
+
+

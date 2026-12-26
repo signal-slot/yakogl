@@ -1,0 +1,359 @@
+shader: MESA_SHADER_VERTEX
+source_blake3: {0xa59264ff, 0xb248eb1b, 0x9bc22413, 0xe0af7395, 0x35ad31ec, 0x4a57fc32, 0x31d16ae0, 0x99e9daf2}
+next_stage: MESA_SHADER_FRAGMENT
+inputs_read: 15-16
+outputs_written: 0
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x20
+bit_sizes_int: 0x21
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrix (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none Light[1] u_lights (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp mat4 u_modelviewMatrix (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp mat4 u_modelviewProjectionMatrix (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp mat3 u_normalMatrix (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_position (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec3 a_normal (VERT_ATTRIB_GENERIC1.xyz, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec3 v_color (VARYING_SLOT_VAR0.xyz, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:    // preds:
+    32      %0 = load_const (0x00000000 = 0.000000)
+    32      %1 = load_const (0x00000000 = 0.000000)
+    32x3    %2 = load_const (0x00000000, 0x00000000, 0x00000000) = (0.000000, 0.000000, 0.000000)
+    32      %3 = load_const (0x00000000 = 0.000000)
+    32      %4 = load_const (0x00000001 = 0.000000)
+    32      %5 = load_const (0x00000002 = 0.000000)
+    32      %6 = load_const (0x00000003 = 0.000000)
+    32      %7 = load_const (0x00000000 = 0.000000)
+    32      %8 = load_const (0x00000001 = 0.000000)
+    32      %9 = load_const (0x00000002 = 0.000000)
+    32     %10 = load_const (0x00000000 = 0.000000)
+    32     %11 = load_const (0x00000001 = 0.000000)
+    32     %12 = load_const (0x00000002 = 0.000000)
+    32     %13 = load_const (0x00000000 = 0.000000)
+    32     %14 = load_const (0x00000001 = 0.000000)
+    32     %15 = load_const (0x00000002 = 0.000000)
+    32x3   %16 = load_const (0x00000000, 0x00000000, 0x00000000) = (0.000000, 0.000000, 0.000000)
+    32     %17 = load_const (0x00000000)
+    32     %18 = load_const (0x00000001)
+    32     %19 = load_const (0x00000001)
+    32     %20 = load_const (0x00000000)
+    32     %21 = load_const (0x00000000)
+    32     %22 = load_const (0x00000001)
+    32     %23 = load_const (0x00000001)
+    32     %24 = load_const (0x00000000 = 0.000000)
+    32     %25 = load_const (0x00000001 = 0.000000)
+    32     %26 = load_const (0x00000002 = 0.000000)
+    32     %27 = load_const (0x00000003 = 0.000000)
+    32     %28 = mov %3 (0x0)
+    32     %29 = deref_var &u_modelviewMatrix (uniform highp mat4)
+    32     %30 = deref_array &(*%29)[%28] (uniform highp vec4)  // &u_modelviewMatrix[%28]
+    32x4   %31 = @load_deref (%30) (access=none)
+    32     %32 = deref_var &a_position (shader_in highp vec4)
+    32x4   %33 = @load_deref (%32) (access=none)
+    32     %34 = mov %33.x
+    32x4   %35 = fmul %31, %34.xxxx
+    32     %36 = mov %4 (0x1)
+    32     %37 = deref_var &u_modelviewMatrix (uniform highp mat4)
+    32     %38 = deref_array &(*%37)[%36] (uniform highp vec4)  // &u_modelviewMatrix[%36]
+    32x4   %39 = @load_deref (%38) (access=none)
+    32     %40 = deref_var &a_position (shader_in highp vec4)
+    32x4   %41 = @load_deref (%40) (access=none)
+    32     %42 = mov %41.y
+    32x4   %43 = fmul %39, %42.xxxx
+    32x4   %44 = fadd %35, %43
+    32     %45 = mov %5 (0x2)
+    32     %46 = deref_var &u_modelviewMatrix (uniform highp mat4)
+    32     %47 = deref_array &(*%46)[%45] (uniform highp vec4)  // &u_modelviewMatrix[%45]
+    32x4   %48 = @load_deref (%47) (access=none)
+    32     %49 = deref_var &a_position (shader_in highp vec4)
+    32x4   %50 = @load_deref (%49) (access=none)
+    32     %51 = mov %50.z
+    32x4   %52 = fmul %48, %51.xxxx
+    32x4   %53 = fadd %44, %52
+    32     %54 = mov %6 (0x3)
+    32     %55 = deref_var &u_modelviewMatrix (uniform highp mat4)
+    32     %56 = deref_array &(*%55)[%54] (uniform highp vec4)  // &u_modelviewMatrix[%54]
+    32x4   %57 = @load_deref (%56) (access=none)
+    32     %58 = deref_var &a_position (shader_in highp vec4)
+    32x4   %59 = @load_deref (%58) (access=none)
+    32     %60 = mov %59.w
+    32x4   %61 = fmul %57, %60.xxxx
+    32x4   %62 = fadd %53, %61
+    32x4   %63 = mov %62
+    32x3   %64 = mov %63.xyz
+    32     %65 = mov %7 (0x0)
+    32     %66 = deref_var &u_normalMatrix (uniform highp mat3)
+    32     %67 = deref_array &(*%66)[%65] (uniform highp vec3)  // &u_normalMatrix[%65]
+    32x3   %68 = @load_deref (%67) (access=none)
+    32     %69 = deref_var &a_normal (shader_in highp vec3)
+    32x3   %70 = @load_deref (%69) (access=none)
+    32     %71 = mov %70.x
+    32x3   %72 = fmul %68, %71.xxx
+    32     %73 = mov %8 (0x1)
+    32     %74 = deref_var &u_normalMatrix (uniform highp mat3)
+    32     %75 = deref_array &(*%74)[%73] (uniform highp vec3)  // &u_normalMatrix[%73]
+    32x3   %76 = @load_deref (%75) (access=none)
+    32     %77 = deref_var &a_normal (shader_in highp vec3)
+    32x3   %78 = @load_deref (%77) (access=none)
+    32     %79 = mov %78.y
+    32x3   %80 = fmul %76, %79.xxx
+    32x3   %81 = fadd %72, %80
+    32     %82 = mov %9 (0x2)
+    32     %83 = deref_var &u_normalMatrix (uniform highp mat3)
+    32     %84 = deref_array &(*%83)[%82] (uniform highp vec3)  // &u_normalMatrix[%82]
+    32x3   %85 = @load_deref (%84) (access=none)
+    32     %86 = deref_var &a_normal (shader_in highp vec3)
+    32x3   %87 = @load_deref (%86) (access=none)
+    32     %88 = mov %87.z
+    32x3   %89 = fmul %85, %88.xxx
+    32x3   %90 = fadd %81, %89
+    32     %91 = mov %10 (0x0)
+    32     %92 = deref_var &u_normalMatrix (uniform highp mat3)
+    32     %93 = deref_array &(*%92)[%91] (uniform highp vec3)  // &u_normalMatrix[%91]
+    32x3   %94 = @load_deref (%93) (access=none)
+    32     %95 = deref_var &a_normal (shader_in highp vec3)
+    32x3   %96 = @load_deref (%95) (access=none)
+    32     %97 = mov %96.x
+    32x3   %98 = fmul %94, %97.xxx
+    32     %99 = mov %11 (0x1)
+    32    %100 = deref_var &u_normalMatrix (uniform highp mat3)
+    32    %101 = deref_array &(*%100)[%99] (uniform highp vec3)  // &u_normalMatrix[%99]
+    32x3  %102 = @load_deref (%101) (access=none)
+    32    %103 = deref_var &a_normal (shader_in highp vec3)
+    32x3  %104 = @load_deref (%103) (access=none)
+    32    %105 = mov %104.y
+    32x3  %106 = fmul %102, %105.xxx
+    32x3  %107 = fadd %98, %106
+    32    %108 = mov %12 (0x2)
+    32    %109 = deref_var &u_normalMatrix (uniform highp mat3)
+    32    %110 = deref_array &(*%109)[%108] (uniform highp vec3)  // &u_normalMatrix[%108]
+    32x3  %111 = @load_deref (%110) (access=none)
+    32    %112 = deref_var &a_normal (shader_in highp vec3)
+    32x3  %113 = @load_deref (%112) (access=none)
+    32    %114 = mov %113.z
+    32x3  %115 = fmul %111, %114.xxx
+    32x3  %116 = fadd %107, %115
+    32    %117 = mov %13 (0x0)
+    32    %118 = deref_var &u_normalMatrix (uniform highp mat3)
+    32    %119 = deref_array &(*%118)[%117] (uniform highp vec3)  // &u_normalMatrix[%117]
+    32x3  %120 = @load_deref (%119) (access=none)
+    32    %121 = deref_var &a_normal (shader_in highp vec3)
+    32x3  %122 = @load_deref (%121) (access=none)
+    32    %123 = mov %122.x
+    32x3  %124 = fmul %120, %123.xxx
+    32    %125 = mov %14 (0x1)
+    32    %126 = deref_var &u_normalMatrix (uniform highp mat3)
+    32    %127 = deref_array &(*%126)[%125] (uniform highp vec3)  // &u_normalMatrix[%125]
+    32x3  %128 = @load_deref (%127) (access=none)
+    32    %129 = deref_var &a_normal (shader_in highp vec3)
+    32x3  %130 = @load_deref (%129) (access=none)
+    32    %131 = mov %130.y
+    32x3  %132 = fmul %128, %131.xxx
+    32x3  %133 = fadd %124, %132
+    32    %134 = mov %15 (0x2)
+    32    %135 = deref_var &u_normalMatrix (uniform highp mat3)
+    32    %136 = deref_array &(*%135)[%134] (uniform highp vec3)  // &u_normalMatrix[%134]
+    32x3  %137 = @load_deref (%136) (access=none)
+    32    %138 = deref_var &a_normal (shader_in highp vec3)
+    32x3  %139 = @load_deref (%138) (access=none)
+    32    %140 = mov %139.z
+    32x3  %141 = fmul %137, %140.xxx
+    32x3  %142 = fadd %133, %141
+    32x3  %143 = mov %142
+    32x3  %144 = mov %90
+    32x3  %145 = mov %116
+    32    %146 = fdot3 %144, %145
+    32    %147 = frsq %146
+    32x3  %148 = fmul %143, %147.xxx
+    32x3  %149 = mov %16 (0x0, 0x0, 0x0)
+    32    %150 = mov %17 (0x0)
+                 // succs: b1
+    loop {
+        block b1:    // preds: b0 b4
+        32x3  %151 = phi b0: %149, b4: %179
+        32    %152 = phi b0: %150, b4: %182
+        32    %153 = mov %152
+        32    %154 = mov %18 (0x1)
+        1     %155 = ilt %153, %154
+        1     %156 = inot %155
+                     // succs: b2 b3
+        if %156 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:    // preds: b3
+        32    %157 = mov %152
+        32x3  %158 = mov %64
+        32x3  %159 = mov %148
+        32    %160 = mov %157
+        32    %161 = deref_var &u_lights (uniform Light[1])
+        32    %162 = deref_array &(*%161)[%160] (uniform Light)  // &u_lights[%160]
+        32    %163 = deref_struct &%162->position (uniform vec3)  // &u_lights[%160].position
+        32x3  %164 = @load_deref (%163) (access=none)
+        32    %165 = deref_struct &%162->diffuse (uniform vec3)  // &u_lights[%160].diffuse
+        32x3  %166 = @load_deref (%165) (access=none)
+        32    %167 = deref_struct &%162->specular (uniform vec3)  // &u_lights[%160].specular
+        32x3  %168 = @load_deref (%167) (access=none)
+        32    %169 = deref_struct &%162->attenuation (uniform vec3)  // &u_lights[%160].attenuation
+        32x3  %170 = @load_deref (%169) (access=none)
+        32x3  %171 = mov %164
+        32x3  %172 = mov %159
+        32    %173 = fdot3 %171, %172
+        32x3  %174 = mov %166
+        32x3  %175 = fmul %173.xxx, %174
+        32x3  %176 = mov %175
+        32x3  %177 = mov %151
+        32x3  %178 = mov %176
+        32x3  %179 = fadd %177, %178
+        32    %180 = mov %152
+        32    %181 = mov %19 (0x1)
+        32    %182 = iadd %180, %181
+                     // succs: b1
+    }
+    block b5:    // preds: b2
+    32    %183 = mov %20 (0x0)
+                 // succs: b6
+    loop {
+        block b6:    // preds: b5 b9
+        32x3  %184 = phi b5: %151, b9: %249
+        32    %185 = phi b5: %183, b9: %252
+        32    %186 = mov %185
+        32    %187 = mov %21 (0x0)
+        1     %188 = ilt %186, %187
+        1     %189 = inot %188
+                     // succs: b7 b8
+        if %189 {
+            block b7:// preds: b6
+            break
+            // succs: b10
+        } else {
+            block b8:  // preds: b6, succs: b9
+        }
+        block b9:    // preds: b8
+        32    %190 = mov %22 (0x1)
+        32    %191 = mov %185
+        32    %192 = iadd %190, %191
+        32x3  %193 = mov %64
+        32x3  %194 = mov %148
+        32    %195 = mov %192
+        32    %196 = deref_var &u_lights (uniform Light[1])
+        32    %197 = deref_array &(*%196)[%195] (uniform Light)  // &u_lights[%195]
+        32    %198 = deref_struct &%197->position (uniform vec3)  // &u_lights[%195].position
+        32x3  %199 = @load_deref (%198) (access=none)
+        32    %200 = deref_struct &%197->diffuse (uniform vec3)  // &u_lights[%195].diffuse
+        32x3  %201 = @load_deref (%200) (access=none)
+        32    %202 = deref_struct &%197->specular (uniform vec3)  // &u_lights[%195].specular
+        32x3  %203 = @load_deref (%202) (access=none)
+        32    %204 = deref_struct &%197->attenuation (uniform vec3)  // &u_lights[%195].attenuation
+        32x3  %205 = @load_deref (%204) (access=none)
+        32x3  %206 = mov %199
+        32x3  %207 = mov %193
+        32x3  %208 = fsub %206, %207
+        32x3  %209 = mov %208
+        32x3  %210 = mov %208
+        32x3  %211 = mov %208
+        32    %212 = fdot3 %210, %211
+        32    %213 = frsq %212
+        32x3  %214 = fmul %209, %213.xxx
+        32x3  %215 = mov %194
+        32    %216 = fdot3 %214, %215
+        32x3  %217 = mov %208
+        32x3  %218 = mov %205
+        32    %219 = load_const (0x3f800000 = 1.000000)
+        32x3  %220 = mov %217
+        32x3  %221 = mov %217
+        32    %222 = fdot3 %220, %221
+        32    %223 = fsqrt %222
+        32    %224 = mov %219 (0x3f800000)
+        32x3  %225 = mov %218
+        32    %226 = mov %225.x
+        32x3  %227 = mov %218
+        32    %228 = mov %227.y
+        32    %229 = mov %223
+        32    %230 = fmul %228, %229
+        32    %231 = fadd %226, %230
+        32x3  %232 = mov %218
+        32    %233 = mov %232.z
+        32    %234 = mov %223
+        32    %235 = fmul %233, %234
+        32    %236 = mov %223
+        32    %237 = fmul %235, %236
+        32    %238 = fadd %231, %237
+        32    %239 = fdiv %224, %238
+        32    %240 = mov %239
+        32    %241 = mov %240
+        32    %242 = mov %216
+        32    %243 = fmul %241, %242
+        32x3  %244 = mov %201
+        32x3  %245 = fmul %243.xxx, %244
+        32x3  %246 = mov %245
+        32x3  %247 = mov %184
+        32x3  %248 = mov %246
+        32x3  %249 = fadd %247, %248
+        32    %250 = mov %185
+        32    %251 = mov %23 (0x1)
+        32    %252 = iadd %250, %251
+                     // succs: b6
+    }
+    block b10:   // preds: b7
+    32    %253 = deref_var &v_color (shader_out highp vec3)
+    32x3  %254 = mov %184
+                 @store_deref (%253, %254) (wrmask=xyz, access=none)
+    32    %255 = mov %24 (0x0)
+    32    %256 = deref_var &u_modelviewProjectionMatrix (uniform highp mat4)
+    32    %257 = deref_array &(*%256)[%255] (uniform highp vec4)  // &u_modelviewProjectionMatrix[%255]
+    32x4  %258 = @load_deref (%257) (access=none)
+    32    %259 = deref_var &a_position (shader_in highp vec4)
+    32x4  %260 = @load_deref (%259) (access=none)
+    32    %261 = mov %260.x
+    32x4  %262 = fmul %258, %261.xxxx
+    32    %263 = mov %25 (0x1)
+    32    %264 = deref_var &u_modelviewProjectionMatrix (uniform highp mat4)
+    32    %265 = deref_array &(*%264)[%263] (uniform highp vec4)  // &u_modelviewProjectionMatrix[%263]
+    32x4  %266 = @load_deref (%265) (access=none)
+    32    %267 = deref_var &a_position (shader_in highp vec4)
+    32x4  %268 = @load_deref (%267) (access=none)
+    32    %269 = mov %268.y
+    32x4  %270 = fmul %266, %269.xxxx
+    32x4  %271 = fadd %262, %270
+    32    %272 = mov %26 (0x2)
+    32    %273 = deref_var &u_modelviewProjectionMatrix (uniform highp mat4)
+    32    %274 = deref_array &(*%273)[%272] (uniform highp vec4)  // &u_modelviewProjectionMatrix[%272]
+    32x4  %275 = @load_deref (%274) (access=none)
+    32    %276 = deref_var &a_position (shader_in highp vec4)
+    32x4  %277 = @load_deref (%276) (access=none)
+    32    %278 = mov %277.z
+    32x4  %279 = fmul %275, %278.xxxx
+    32x4  %280 = fadd %271, %279
+    32    %281 = mov %27 (0x3)
+    32    %282 = deref_var &u_modelviewProjectionMatrix (uniform highp mat4)
+    32    %283 = deref_array &(*%282)[%281] (uniform highp vec4)  // &u_modelviewProjectionMatrix[%281]
+    32x4  %284 = @load_deref (%283) (access=none)
+    32    %285 = deref_var &a_position (shader_in highp vec4)
+    32x4  %286 = @load_deref (%285) (access=none)
+    32    %287 = mov %286.w
+    32x4  %288 = fmul %284, %287.xxxx
+    32x4  %289 = fadd %280, %288
+    32    %290 = deref_var &gl_Position (shader_out highp vec4)
+    32x4  %291 = mov %289
+                 @store_deref (%290, %291) (wrmask=xyzw, access=none)
+                 // succs: b11
+    block b11:
+}
+

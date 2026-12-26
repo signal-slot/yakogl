@@ -1,0 +1,91 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x00000040 = 64)
+32 %1 = load_const (0x00000000)
+32x3 %2 = @load_ubo (%1 (0x0), %0 (0x40)) (access=none, align_mul=1073741824, align_offset=64, range_base=48, range=64)
+32x4 %3 = @load_input (%1 (0x0)) (base=0, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)
+32 %4 = fmul %2.x, %3.y
+32 %5 = fmul %2.y, %3.y
+32 %6 = fmul %2.z, %3.y
+32 %7 = load_const (0x00000030 = 48)
+32x3 %8 = @load_ubo (%1 (0x0), %7 (0x30)) (access=none, align_mul=1073741824, align_offset=48, range_base=48, range=64)
+32 %9 = ffma %8.x, %3.x, %4
+32 %10 = ffma %8.y, %3.x, %5
+32 %11 = ffma %8.z, %3.x, %6
+32 %12 = load_const (0x00000050 = 80)
+32x3 %13 = @load_ubo (%1 (0x0), %12 (0x50)) (access=none, align_mul=1073741824, align_offset=80, range_base=48, range=64)
+32 %14 = ffma %13.x, %3.z, %9
+32 %15 = ffma %13.y, %3.z, %10
+32 %16 = ffma %13.z, %3.z, %11
+32 %17 = load_const (0x00000060 = 96)
+32x3 %18 = @load_ubo (%1 (0x0), %17 (0x60)) (access=none, align_mul=1073741824, align_offset=96, range_base=48, range=64)
+32 %19 = ffma %18.x, %3.w, %14
+32 %20 = ffma %18.y, %3.w, %15
+32 %21 = ffma %18.z, %3.w, %16
+32 %22 = load_const (0x000000b0 = 176)
+32x4 %23 = @load_ubo (%1 (0x0), %22 (0xb0)) (access=none, align_mul=1073741824, align_offset=176, range_base=176, range=36)
+32x3 %24 = @load_input (%1 (0x0)) (base=1, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1)
+32 %25 = fmul %23.w, %24.y
+32 %26 = load_const (0x000000c0 = 192)
+32x4 %27 = @load_ubo (%1 (0x0), %26 (0xc0)) (access=none, align_mul=1073741824, align_offset=192, range_base=176, range=36)
+32 %28 = fmul %27.x, %24.y
+32 %29 = fmul %27.y, %24.y
+32 %30 = ffma %23.x, %24.x, %25
+32 %31 = ffma %23.y, %24.x, %28
+32 %32 = ffma %23.z, %24.x, %29
+32 %33 = ffma %27.z, %24.z, %30
+32 %34 = ffma %27.w, %24.z, %31
+32 %35 = load_const (0x000000d0 = 208)
+32 %36 = @load_ubo (%1 (0x0), %35 (0xd0)) (access=none, align_mul=1073741824, align_offset=208, range_base=176, range=36)
+32 %37 = ffma %36, %24.z, %32
+32 %38 = fmul %37, %37
+32 %39 = ffma %34, %34, %38
+32 %40 = ffma %33, %33, %39
+32 %41 = frsq %40
+32 %42 = fmul %33, %41
+32 %43 = fmul %34, %41
+32 %44 = fmul %37, %41
+32 %45 = fneg %19
+32 %46 = fneg %20
+32 %47 = fneg %21
+32x4 %48 = @load_ubo (%1 (0x0), %1 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=48)
+32 %49 = fadd %48.x, %45
+32 %50 = fadd %48.y, %46
+32 %51 = fadd %48.z, %47
+32 %52 = fmul %51, %51
+32 %53 = ffma %50, %50, %52
+32 %54 = ffma %49, %49, %53
+32 %55 = frsq %54
+32 %56 = fmul %49, %55
+32 %57 = fmul %50, %55
+32 %58 = fmul %51, %55
+32 %59 = fmul %58, %44
+32 %60 = ffma %57, %43, %59
+32 %61 = ffma %56, %42, %60
+32 %62 = frcp %55
+32 %63 = load_const (0x00000028 = 40)
+32x2 %64 = @load_ubo (%1 (0x0), %63 (0x28)) (access=none, align_mul=1073741824, align_offset=40, range_base=0, range=48)
+32 %65 = load_const (0x00000024 = 36)
+32 %66 = @load_ubo (%1 (0x0), %65 (0x24)) (access=none, align_mul=1073741824, align_offset=36, range_base=0, range=48)
+32 %67 = ffma %64.x, %62, %66
+32 %68 = fmul %64.y, %62
+32 %69 = ffma %68, %62, %67
+32 %70 = frcp %69
+32 %71 = fmul %70, %61
+32 %72 = fmul %71, %48.w
+32 %73 = load_const (0x00000010 = 16)
+32x2 %74 = @load_ubo (%1 (0x0), %73 (0x10)) (access=none, align_mul=1073741824, align_offset=16, range_base=0, range=48)
+32 %75 = fmul %71, %74.x
+32 %76 = fmul %71, %74.y
+32 %77 = load_const (0x00000001 = 0.000000)
+32 %78 = @load_raw_vertex_id_pan
+32 %79 = @load_instance_id
+32x3 %80 = @lea_attr_pan (%77 (0x1), %78, %79) (src_type=uint32, desc_set=0)
+64 %81 = pack_64_2x32 %80.xy
+32 %82 = mov %80.z
+32x3 %83 = vec3 %72, %75, %76
+@store_global_cvt_pan (%83, %81, %82) (src_type=uint32, access=none)
+// succs: b1
+block b1:
+}

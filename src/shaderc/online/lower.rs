@@ -5613,6 +5613,9 @@ impl<'a> Lower<'_, 'a> {
         (self.cur, self.cur_class) = (Prec::High, Prec::None);
         let r = self.copy_back(bound, out).map(|()| r);
         (self.cur, self.cur_class) = outer;
+        if let (Some(k), Want::Struct { sname, .. }) = (rec, want) {
+            self.copy_result_run(k, sname, out)?;
+        }
         let end_seq = self.call_step();
         if let Some(k) = rec {
             self.close_call_record(k, decl, tail, [tail_seq, end_seq], body_rec);
@@ -5653,6 +5656,7 @@ impl<'a> Lower<'_, 'a> {
                 slot: None,
                 early: &[],
                 ret_flag: None,
+                ret_run: None,
             },
         )?;
         Ok(self.user_calls.len() - 1)
@@ -5702,10 +5706,64 @@ impl<'a> Lower<'_, 'a> {
             c.end = end;
             c.ret = body_rec.0;
             c.refused = c.refused.or(body_rec.1);
-            if !void && !matrix && c.ret.is_none() {
+            if !void && !matrix && c.ret.is_none() && c.ret_run.is_none() {
                 c.refused = c.refused.or(Some("a function that ends without returning a value (not built)"));
             }
         }
+    }
+
+    /// The variable of the structure `sname` a call's record names
+    /// ([`ir::RetRun`]), stored at 32 bits as every structure.
+    #[inline(never)]
+    fn result_run(&mut self, sname: &'a str, name: &'a str) -> R<'a, Local<'a>> {
+        let outer = (self.cur, self.cur_class);
+        (self.cur, self.cur_class) = (Prec::High, Prec::None);
+        let l = self.alloc_var(name, BaseType::Struct(sname), 0, self.line);
+        (self.cur, self.cur_class) = outer;
+        l
+    }
+
+    /// `return e` of the structure `sname` as the origin table has it: `e`
+    /// fills the call's `return_tmp`, and the record names it and the
+    /// caller's run `retval` ([`ir::RetRun`]), copied from it after the
+    /// call ([`Self::copy_result_run`]).
+    #[inline(never)]
+    fn return_run(&mut self, e: ExprId, retval: Local<'a>, sname: &'a str, out: &mut AVec<'a, Node>) -> R<'a, ()> {
+        let tmp = self.result_run(sname, "return_tmp")?;
+        self.struct_fill(e, tmp, BaseType::Struct(sname), sname, out)?;
+        if let Some(&k) = self.open_calls.as_slice().last() {
+            if let Some(c) = self.user_calls.as_mut_slice().get_mut(k as usize) {
+                c.ret_run = Some(ir::RetRun { tmp: tmp.id, retval: retval.id, slots: tmp.run.slots() });
+            }
+        }
+        Ok(())
+    }
+
+    /// `<name>_retval = return_tmp` of the call `k` that returns the
+    /// structure `sname`, a copy of the whole variable.
+    #[inline(never)]
+    fn copy_result_run(&mut self, k: usize, sname: &'a str, out: &mut AVec<'a, Node>) -> R<'a, ()> {
+        let Some(r) = self.user_calls.as_slice().get(k).and_then(|c| c.ret_run) else { return Ok(()) };
+        self.copy_whole_run(sname, r.retval, r.tmp, sname, out)
+    }
+
+    /// A copy of the structure `sname` from the run `src` to `dst`, both
+    /// variables, recorded as one ([`ir::Origin::Whole`]).
+    fn copy_whole_run(
+        &mut self,
+        sname: &'a str,
+        dst: ir::LocalId,
+        src: ir::LocalId,
+        name: &'a str,
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, ()> {
+        let outer = (self.cur, self.cur_class);
+        (self.cur, self.cur_class) = (Prec::High, Prec::None);
+        let start = self.instrs.len();
+        let r = self.copy_struct_slots(sname, dst.0, src.0, name, 0, out);
+        (self.cur, self.cur_class) = outer;
+        self.mark_run_stores(start, dst.0..dst.0 + r?, ir::MatRhs::Variable);
+        Ok(())
     }
 
     /// The next step of the calls' records ([`ir::UserCall::seq`]).
@@ -5858,8 +5916,12 @@ impl<'a> Lower<'_, 'a> {
         }
         for &id in ids {
             if let Stmt::Return(Some(e)) = *self.ast.stmt(id) {
+                if let (true, Want::Struct { dst, sname }) = (self.result_runs(), want) {
+                    self.return_run(e, dst, sname, out)?;
+                    return Ok(Ret::Struct);
+                }
                 if matches!(want, Want::Struct { .. } | Want::Array { .. }) {
-                    self.call_refusal = Some("a function that returns a matrix, a structure or an array (not built)");
+                    self.call_refusal = Some("a function that returns a structure or an array (ES 3.00, not built)");
                 }
                 /* `return e` of a matrix: lower_jumps' return value, then
                  * `return_tmp` and `<name>_retval`, each a copy of the
@@ -5972,6 +6034,8 @@ impl<'a> Lower<'_, 'a> {
          * 2026-09-23 (Qt Quick 3D's `qt_sampleSpotLight`, 21 sources). */
         if let Want::Struct { dst, .. } | Want::Array { dst } = want {
             let mut run: AVec<Node> = AVec::new();
+            self.call_refusal =
+                Some("a function that returns a structure or an array before its end (its return_tmp: not built)");
             self.lower_run(name, ids, want, Some(dst), &mut run)?;
             out.extend_from_slice(self.a, run.as_slice())?;
             return Ok(Ret::Struct);
@@ -5998,6 +6062,14 @@ impl<'a> Lower<'_, 'a> {
         }
         let slot = Local { name: "", id, comps, run, value: None };
         let mut run: AVec<Node> = AVec::new();
+        /* a void function's early return has no store the record could
+         * name ([`ir::UserCall::early`]): it is recorded in the flag form
+         * from the start ([`ir::UserCall::ret_flag`]), whose store of
+         * `true` stands where the return does */
+        if self.origins && matches!(want, Want::Nothing) && self.ret.is_none() {
+            let flag = self.return_flag_local()?;
+            self.ret = Some(RetCtx { flag, slot: Some(slot), want, name, loops: 0 });
+        }
         /* the record's returns (origins only): the function's last
          * statement is its final return */
         let outer_last = core::mem::replace(&mut self.fn_last, ids.last().copied());
@@ -6014,17 +6086,15 @@ impl<'a> Lower<'_, 'a> {
                 }
             }
             self.call_refusal = self.call_refusal.or(match want {
-                Want::Value(_) if !always => Some("a function that ends without returning a value (not built)"),
-                Want::Value(_) => None,
-                Want::Nothing => Some("a return before the end of a void function (not built)"),
-                _ => Some("a function that returns a matrix, a structure or an array (not built)"),
+                Want::Value(_) | Want::Nothing => None,
+                _ => Some("a function that returns a matrix before its end (not built)"),
             });
         }
         if matches!(want, Want::Nothing) {
             out.extend_from_slice(self.a, run.as_slice())?;
             return Ok(Ret::Value(Src::id(ValueId(0))));
         }
-        if !always {
+        if !always && !(self.origins && matches!(want, Want::Value(_))) {
             /* A path that reaches the end without returning. Section 6.1
              * makes the result undefined, not the shader illegal, so the
              * slot is given a zero FIRST -- before the body, so a path that
@@ -6034,7 +6104,11 @@ impl<'a> Lower<'_, 'a> {
              *
              * The body is built into `run` rather than straight into `out`
              * so the initialiser can be placed ahead of it without the cost
-             * falling on every inlined function. */
+             * falling on every inlined function.
+             *
+             * With the origin table the slot is glsl_to_nir's `return_tmp`,
+             * which such a path leaves undefined: no store is made, and
+             * nir_lower_vars_to_ssa reads an undef there. */
             let zero = self.const_value([0.0; 4], out)?;
             for j in 0..columns {
                 self.store_local(slot.column(j), zero, out)?;
@@ -6124,7 +6198,7 @@ impl<'a> Lower<'_, 'a> {
                     }
                     /* a return before the function's last statement: the
                      * record's early store ([`ir::UserCall::early`]) */
-                    if self.origins && self.fn_last != Some(id) {
+                    if self.origins && self.fn_last != Some(id) && !matches!(want, Want::Nothing) {
                         if let (Some(&k), Some(st)) =
                             (self.open_calls.as_slice().last(), self.instrs.len().checked_sub(1))
                         {
@@ -6188,13 +6262,7 @@ impl<'a> Lower<'_, 'a> {
                     let flag = match self.ret {
                         Some(c) => c.flag,
                         None => {
-                            let fid = ir::LocalId(self.locals.len() as u32);
-                            self.push_local(ir::VarDecl {
-                                name: "",
-                                ty: ir::Type::new(ir::ScalarType::Bool, 1),
-                                array_len: 1,
-                            })?;
-                            let flag = Local { name: "", id: fid, comps: 1, run: Run::Single, value: None };
+                            let flag = self.return_flag_local()?;
                             self.ret = Some(RetCtx { flag, slot, want, name, loops: 0 });
                             flag
                         }
@@ -6291,8 +6359,21 @@ impl<'a> Lower<'_, 'a> {
              * here.) This refused "this function returns no value" for
              * every such call whose body returns early until 2026-09-24:
              * dEQP-GLES3 shaders.metamorphic.synthetic.variant_2. */
-            Want::Nothing => self.evaluate_and_discard(e, out),
+            Want::Nothing => {
+                self.call_refusal = Some(
+                    "a function that returns a value before its end, called as a statement (its return_tmp: not built)",
+                );
+                self.evaluate_and_discard(e, out)
+            }
         }
+    }
+
+    /// The flag of a body whose returns are in the flag form
+    /// ([`RetCtx::flag`]): a bool local of no name.
+    fn return_flag_local(&mut self) -> R<'a, Local<'a>> {
+        let id = ir::LocalId(self.locals.len() as u32);
+        self.push_local(ir::VarDecl { name: "", ty: ir::Type::new(ir::ScalarType::Bool, 1), array_len: 1 })?;
+        Ok(Local { name: "", id, comps: 1, run: Run::Single, value: None })
     }
 
     /// One branch of an `if` inside such a body, in its own scope.
@@ -8808,8 +8889,14 @@ impl<'a> Lower<'_, 'a> {
                 }
                 let i = self.index_value(idx, out)?;
                 let mut els: AVec<Src> = AVec::new();
-                for k in 0..bt.array_len {
-                    let el = reflect::index_name(self.a, "", k)?;
+                /* an array of one element has nothing to choose, but Mesa's
+                 * dereference keeps its run-time index: with the origin
+                 * table the select is made between two reads of the
+                 * element, which reads the index (aggregate_uniform.rs
+                 * `struct_reads`) */
+                let n = if self.origins { bt.array_len.max(2) } else { bt.array_len };
+                for k in 0..n {
+                    let el = reflect::index_name(self.a, "", k.min(bt.array_len - 1))?;
                     let sfx = self.cat(el, suffix)?;
                     let Some(v) = self.uniform_leaf(b, sfx, load, w, out)? else {
                         return Ok(None);
@@ -9787,6 +9874,15 @@ impl<'a> Lower<'_, 'a> {
             let Some(f) = self.user_function(cname, args) else {
                 return Err(self.err(cname, "this constructor is not for that struct"));
             };
+            /* with the origin table the value has variables of its own,
+             * `<name>_retval` the one the caller's assignment reads */
+            if self.result_runs() {
+                let retval = self.result_run(sname, "retval")?;
+                return match self.inline(cname, f, args, Want::Struct { dst: retval, sname }, out)? {
+                    Ret::Struct => self.copy_whole_run(sname, l.id, retval.id, name, out),
+                    _ => Err(self.err(cname, "this function does not return that struct")),
+                };
+            }
             return match self.inline(cname, f, args, Want::Struct { dst: l, sname }, out)? {
                 Ret::Struct => Ok(()),
                 /* The want decided the shape, so nothing else can come back. */
@@ -10407,8 +10503,16 @@ impl<'a> Lower<'_, 'a> {
             e = b;
         }
         let deref = matches!(*self.ast.expr(e), Expr::Ident(_));
+        let mut start = start;
         let kind = match *self.ast.expr(rhs) {
             _ if deref => ir::MatRhs::Variable,
+            /* a function's structure: the copy of its `<name>_retval`, the
+             * reads and stores made last (`p = f(p)` with an `out p` stores
+             * to `p` before them) */
+            Expr::Call { name, args } if self.result_runs() && self.user_function(name, args).is_some() => {
+                start = start.max(self.instrs.len().saturating_sub(2 * usize::from(dst.run.slots())));
+                ir::MatRhs::Variable
+            }
             Expr::ArrayCtor { .. } => ir::MatRhs::Constructor,
             Expr::Call { name, .. }
                 if super::sema::constructor_type(name, self.ast.es3).is_some()
@@ -10418,7 +10522,18 @@ impl<'a> Lower<'_, 'a> {
             }
             _ => ir::MatRhs::Expression,
         };
-        let run = dst.id.0..dst.id.0 + u32::from(dst.run.slots());
+        self.mark_run_stores(start, dst.id.0..dst.id.0 + u32::from(dst.run.slots()), kind);
+    }
+
+    /// Whether a call's structure value has variables of its own
+    /// ([`ir::RetRun`]): with the origin table, in ES 1.00.
+    fn result_runs(&self) -> bool {
+        self.origins && !self.ast.es3
+    }
+
+    /// The stores to the locals `run` made since instruction `start`, as
+    /// [`ir::Origin::Whole`] of `kind`, numbered in their order.
+    fn mark_run_stores(&mut self, start: usize, run: core::ops::Range<u32>, kind: ir::MatRhs) {
         let mut k = 0u8;
         for i in start..self.instrs.len() {
             if let Some(&Op::StoreLocal { local, .. }) = self.instrs.as_slice().get(i) {
@@ -18854,12 +18969,41 @@ mod origin_tests {
 
     /// Recording the table changes nothing else of the module, the
     /// precision tables included (docs/notes/mali-shader-nir.md, section
-    /// 4.4), but a `return` of `main` kept in its branch ([`node_tree`]),
-    /// on every stage of every committed Mali reference pair; and
+    /// 4.4), but a `return` of `main` kept in its branch ([`node_tree`])
+    /// and the forms of the test's list, on every stage of every committed
+    /// Mali reference pair; and
     /// `relocate` moves the table with the module. The record of the
     /// varyings' use (`varying_use.rs`) is made with it and kept alike.
     #[test]
     fn the_table_moves_nothing_else_on_the_reference_pairs() {
+        /* The stages lowered in a form of their own with the table, which
+         * only the Mali shader NIR asks for: a structure result's
+         * `return_tmp` and `retval` runs ([`ir::RetRun`]), a void
+         * function's early return in the flag form, a result slot no store
+         * of zero fills where a path returns nothing, and a uniform array
+         * of one structure read through a select ([`Lower::uniform_leaf`]).
+         * Every one of these moves, and no other. */
+        const OWN_FORMS: &[&str] = &[
+            "deqp_fclres_struct_local_int.frag",
+            "deqp_snrf_missing_fs.frag",
+            "deqp_snrf_missing_vs.vert",
+            "deqp_snrf_nested_fs.frag",
+            "deqp_snrf_nested_vs.vert",
+            "deqp_snrf_return_fs.frag",
+            "deqp_snrf_return_nested_vs.vert",
+            "deqp_snrf_return_vs.vert",
+            "deqp_snrf_struct_fs.frag",
+            "deqp_snrf_struct_vs.vert",
+            "deqp_snrf_void_always_fs.frag",
+            "deqp_snrf_void_always_vs.vert",
+            "deqp_snrf_void_dynamic_fs.frag",
+            "deqp_snrf_void_dynamic_vs.vert",
+            "deqp_snrf_void_never_fs.frag",
+            "deqp_snrf_void_never_vs.vert",
+            "deqp_snsy_light1omni.vert",
+            "deqp_unitype_vsmat3_light.vert",
+        ];
+        let mut moved: Vec<String> = Vec::new();
         let dir = concat!(repo_root!(), "/tools/mali/testdata");
         let mut names: Vec<String> = std::fs::read_dir(dir)
             .expect("the reference directory")
@@ -18915,7 +19059,9 @@ mod origin_tests {
                 match (without, with) {
                     (Ok((a, none, _)), Ok((b, table, _))) => {
                         assert!(none.is_empty(), "{n}.{ext}: a table nobody asked for");
-                        assert_eq!(a, b, "{n}.{ext}: the module moved with the table");
+                        if a != b {
+                            moved.push(format!("{n}.{ext}"));
+                        }
                         stages += 1;
                         marked_values += table.iter().filter(|o| **o != ir::Origin::Plain).count();
                     }
@@ -18925,6 +19071,7 @@ mod origin_tests {
             }
         }
         std::println!("{stages} stages lowered alike with and without the table; {marked_values} values not Plain");
+        assert_eq!(moved, OWN_FORMS, "the modules that moved with the table");
         assert!(stages > 2000, "the reference pairs are read");
     }
 }

@@ -1,0 +1,70 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         r0:r1:r2:r3 = LD_ATTR_IMM.f32.v4 r61, r62, attribute_index:0
+
+id(0) wait(0 ) nbb
+	*         r4 = FMA.f32 fau.x, r1, t.neg
+	+ NOP
+
+id(0) nbb
+	*         r5 = FMA.f32 fau.y, r1, t.neg
+	+ NOP
+	*         r6 = FMA.f32 fau.x, r1, t.neg
+	+ NOP
+	*         r1 = FMA.f32 fau.y, r1, t.neg
+	+ NOP
+	*         r4 = FMA.f32 fau.x, r0, r4
+	+ NOP
+	*         r5 = FMA.f32 fau.y, r0, r5
+	+ NOP
+	*         r6 = FMA.f32 fau.x, r0, r6
+	+ NOP
+	*         r0 = FMA.f32 fau.y, r0, r1
+	+ NOP
+	*         r1 = FMA.f32 fau.x, r2, r4
+	+ NOP
+
+id(0) nbb
+	*         r4 = FMA.f32 fau.y, r2, r5
+	+ NOP
+	*         r5 = FMA.f32 fau.x, r2, r6
+	+ NOP
+	*         r0 = FMA.f32 fau.y, r2, r0
+	+ NOP
+	*         r1 = FMA.f32 fau.x, r3, r1
+	+ NOP
+	*         r2 = FMA.f32 fau.y, r3, r4
+	+ NOP
+	*         _.h00 = FMA.f32 fau.y, r3, r0
+	+ NOP
+	*         r4 = FMA.f32 fau.x, r3, r5
+	+         _.h00 = FRCP.f32 t0
+	* NOP
+	+         r0 = FMAX.f32.nan_suppress t1, fau.y
+c700000000000000 
+
+id(0) wait(0 ) nbb r_uncond
+	* NOP
+	+         r0 = FMIN.f32.nan_suppress r0, fau.y
+	*         r1 = FMA.f32 r1, t1, t.neg
+	+ NOP
+	*         r2 = FMA.f32 r2, r0, t.neg
+	+ NOP
+	*         r3 = FMA.f32 r4, r0, t.neg
+	+ NOP
+	*         r1 = FMA.f32 r1, fau.x, fau.y
+	+ NOP
+	*         r2 = FMA.f32 r2, fau.x, fau.y
+	+ NOP
+	*         r3 = FMA.f32 r3, fau.x, fau.y
+	+         r4 = MOV.i32 r0
+	* NOP
+	+         ST_CVT.f32.v4 r1:r2:r3:r4, r58, r59, fau.x
+470000000105e000 
+
+}
+slot 0 reads: r1 r2 r3 r4
+
+

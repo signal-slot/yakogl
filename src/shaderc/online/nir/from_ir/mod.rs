@@ -540,7 +540,7 @@ fn translate<'r, 'a>(
     frag_data::indices(m, uses, chain)?;
     /* a vector's lane at a run-time index (lanes.rs) */
     lanes::lane_reads(m, uses, chain)?;
-    aggregates::holders(m)?;
+    aggregates::holders(m, user.roles)?;
     /* a lone dereference GLSL reads at 32 bits (statements.rs) */
     let relaxed;
     let m = match statements::lone_medium_reads(m, arena)? {

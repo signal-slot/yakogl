@@ -1,0 +1,14 @@
+block0 {
+32      %32 = MOV.i32 r0
+32      %25 = MOV.i32 r60
+32      %5 = FADD.v2f16 u2.abs.h00, #0x0.neg
+32      %7 = FMA.v2f16 #0x2a66.h00, %5^.h00, #0x2a66.h00
+32      %9 = FADD.v2f16 %32^.neg.h00, u2.neg.h00
+32      %14 = FCMP.v2f16.ge.f1 %7^.h00, %9^.abs.h00
+32      %16 = ATEST %25^, #0x3c00.h00, atest-param
+32      %29 = SWZ.v2i16 %14.h00
+32      %30 = MKVEC.v2i16 %14^.h00, #0x3c00.h00
+32x2    %28 = COLLECT.i32 %29^, %30^ 
+32      %31 = BLEND.f16 %28^, %16^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

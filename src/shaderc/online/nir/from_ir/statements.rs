@@ -772,6 +772,14 @@ fn medium_read(m: &Module<'_>, v: ValueId) -> bool {
             .find(|d| d.slot() == slot)
             .filter(|d| vars::float_type(d.gl_type).is_some())
             .map(|d| d.precision),
+        /* a float member of a structure has its own qualifier
+         * (`ir_dereference_record::precision`), its variable 32-bit
+         * storage (lower_precision.cpp:1018-1060 takes no structure) */
+        Some(&Op::LoadLocal { local, index: None, .. }) if super::aggregates::in_structure(m, local) => m
+            .locals
+            .get(local.0 as usize)
+            .filter(|d| d.ty.scalar == ScalarType::F32)
+            .and_then(|_| super::aggregates::member_word(m, local)),
         /* a mediump local or uniform is stored at 16 bits, and its read
          * at 32 bits is the `f2f32` (precision.rs `narrow_read`) */
         Some(&Op::LoadLocal { local, .. }) => m
