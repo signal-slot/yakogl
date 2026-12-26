@@ -108,6 +108,7 @@
 #include <zephyr/sys/printk-hooks.h>
 #include <zephyr/sys/libc-hooks.h>
 #include <zephyr/sys/util.h>
+#include <zephyr/sys/atomic.h>
 #include <zephyr/kernel/mm.h>
 #include <zephyr/arch/arm64/lib_helpers.h>
 #include <zephyr/linker/section_tags.h>
@@ -503,6 +504,27 @@ BUILD_ASSERT(!IS_ENABLED(CONFIG_UART_CONSOLE) || CONFIG_CONSOLE_INIT_PRIORITY < 
 SYS_INIT(t6_console_pace, PRE_KERNEL_1, 98);
 #endif
 
+/* The liveness marker the runner's bridge reads (tools/cts/t6-console-pty.py,
+ * T6_LIVE_S; docs/notes/mali-t6-runner.md, "Is the console alive?"):
+ * "T6LIVE <seq> <uptime_ms>", seq counting up by one from 0, and
+ * "T6LIVE <seq> <uptime_ms> end" as the last one before the image stops on
+ * purpose. Atomic: the feeder runs in the timer ISR, t6_reset_to_linux() in a
+ * thread, and a seq must never repeat or skip. */
+#if CONFIG_YAKOGL_NANOPC_T6_LIVE_TICKS > 0
+static atomic_t s_live_seq;
+static void t6_live(int64_t now, bool end)
+{
+	printk("T6LIVE %ld %lld%s\n", (long)atomic_inc(&s_live_seq), (long long)now,
+	       end ? " end" : "");
+}
+#else
+static void t6_live(int64_t now, bool end)
+{
+	ARG_UNUSED(now);
+	ARG_UNUSED(end);
+}
+#endif
+
 #ifdef CONFIG_YAKOGL_NANOPC_T6_WDT_PROOF
 static void proof_backstop(struct k_timer *t)
 {
@@ -533,6 +555,7 @@ static void feed_tick(struct k_timer *t)
 	}
 	if (v != YD_T6_FEED_YES) {
 		k_timer_stop(t);
+		t6_live(now, true);
 		printk("t6: feeding stopped at %lld ms after %u feeds (%s): WDT0 resets the SoC "
 		       "within %u ms\n",
 		       (long long)now, s_feeds,
@@ -552,6 +575,10 @@ static void feed_tick(struct k_timer *t)
 		printk("yakogl-wdt: nanopc_t6 first feed at %lld ms\n", (long long)now);
 	}
 	s_feeds++;
+	if (CONFIG_YAKOGL_NANOPC_T6_LIVE_TICKS > 0 &&
+	    s_feeds % CONFIG_YAKOGL_NANOPC_T6_LIVE_TICKS == 0) {
+		t6_live(now, false);
+	}
 }
 static K_TIMER_DEFINE(s_feeder, feed_tick, NULL);
 #endif
@@ -579,6 +606,7 @@ FUNC_NORETURN void t6_reset_to_linux(const char *why)
 			k_sleep(K_FOREVER);
 		}
 	}
+	t6_live(k_uptime_get(), true);
 	printk("t6: %s: PSCI SYSTEM_RESET at %lld ms (%u feeds)\n", why,
 	       (long long)k_uptime_get(), s_feeds);
 	psci_reset_or_wait();
