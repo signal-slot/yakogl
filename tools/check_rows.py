@@ -7,17 +7,18 @@ usage: tools/check_rows.py
        tools/check_rows.py --test-blocks
        tools/check_rows.py --blocks
 
-A root integration test file, tests/<t>.rs, declares the rows of the gate
-that run it in its header, one line per feature set:
+A root integration test file, tests/<t>.rs, or the main.rs of a test target
+of several modules, tests/<t>/main.rs, declares the rows of the gate that
+run it in its header, one line per feature set:
 
     //! gate: test <feature>,<feature>,...
     //! gate: test <feature>,<feature>,... every-declared
     //! gate: test <feature>,<feature>,... also local
 
 tools/check.sh gives each declared row the row it had when it was written
-there by hand: the label `test    <features> (tests/<t>.rs)` and the command
-`cargo_test --no-fail-fast --no-default-features --features <features>
---test <t>`. With `every-declared`, every #[test] of the file must run and
+there by hand: the label `test    <features> (tests/<t>.rs)` (`(tests/<t>/main.rs)`
+for a target of several modules) and the command `cargo_test --no-fail-fast
+--no-default-features --features <features> --test <t>`. With `every-declared`, every #[test] of the file must run and
 pass (none ignored, none compiled out): the label is `test    <features>
 (tests/<t>.rs, every declared test)` and the command `every_declared_test
 <t> <features>` (tests_as_declared). `also local` puts the row in the
@@ -38,7 +39,10 @@ fields of that mode, below): check.sh plans them with the declared rows.
 Refuses the tree (exit 1, every reason on stderr, nothing on stdout) when a
 `gate:` line would not make the row it says:
 
-- it is in a .rs file that is not a root tests/<t>.rs (no row reads it);
+- it is in a .rs file that is not a root tests/<t>.rs or tests/<t>/main.rs
+  (a module of a target among them: no row reads it);
+- it is `every-declared` in a tests/<t>/main.rs (check.sh's
+  every_declared_test reads the #[test]s of tests/<t>.rs alone);
 - its kind is not `test`, or it is not `test`, one feature set, an optional
   `every-declared` and an optional `also local`;
 - a feature is not one of Cargo.toml's [features];
@@ -212,7 +216,11 @@ import subprocess
 import sys
 
 DECL = re.compile(r"^\s*//!\s*gate:(.*)$")
-ROOT_TEST = re.compile(r"^tests/([a-z0-9_]+)\.rs$")
+# a target's root: tests/<t>.rs, or tests/<t>/main.rs for a target of
+# several modules (cargo finds both)
+ROOT_TEST = re.compile(r"^tests/([a-z0-9_]+)(\.rs|/main\.rs)$")
+# the path of each target's root, as rows() found it
+ROOT_OF = {}
 FEATURE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 LABEL = re.compile(r"^(tools|run|gen|cc|sha256|host|test|clippy|check|build|zephyr) +\S")
 LANE = re.compile(r"[rw]:[A-Za-z0-9_-]+")
@@ -334,7 +342,8 @@ def rows():
         where = "%s:%d" % (path, n)
         m = ROOT_TEST.match(path)
         if not m:
-            bad.append("%s: a gate line outside a root tests/<name>.rs declares no row" % where)
+            bad.append("%s: a gate line outside a root tests/<name>.rs or tests/<name>/main.rs declares no row"
+                       % where)
             continue
         words = text.split()
         rest = words[2:]
@@ -355,6 +364,13 @@ def rows():
             bad.append("%s: a test row's features need host-test and exactly one GPU (a gpu-* feature, "
                        "or a feature that turns one on)" % where)
             continue
+        if form == "every-declared" and m.group(2) != ".rs":
+            bad.append("%s: every-declared reads the #[test]s of tests/%s.rs (check.sh's every_declared_test), "
+                       "not those of a target of several modules" % (where, m.group(1)))
+            continue
+        if ROOT_OF.setdefault(m.group(1), path) != path:
+            bad.append("%s: target %s has a root at %s already" % (where, m.group(1), ROOT_OF[m.group(1)]))
+            continue
         key = (m.group(1), words[1])
         if key in seen:
             bad.append("%s: %s declares the row of %s a second time" % (where, path, words[1]))
@@ -371,14 +387,15 @@ def test_blocks(got):
     lines = []
     for row in got:
         _, features, target, form, also = row.split("\t")
+        root = ROOT_OF.get(target, "tests/%s.rs" % target)
         if form == "every-declared":
             label = "test    %s (tests/%s.rs, every declared test)" % (features, target)
             tests, words = target, ["every_declared_test", target, features]
         else:
-            label = "test    %s (tests/%s.rs)" % (features, target)
+            label = "test    %s (%s)" % (features, root)
             tests, words = "", ["cargo_test", "--no-fail-fast", "--no-default-features", "--features", features,
                                 "--test", target]
-        lines.append(US.join(["row", "tests/%s.rs" % target, label, also, "", "", "", "", "", "", "", tests, ""]
+        lines.append(US.join(["row", root, label, also, "", "", "", "", "", "", "", tests, ""]
                              + words))
     return lines
 

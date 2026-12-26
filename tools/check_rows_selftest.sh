@@ -56,17 +56,23 @@ cat > "$tree/tests/a_one.rs" <<'EOF'
 EOF
 echo '// no gate line' > "$tree/tests/common/mod.rs"
 echo '//! gate: test host-test,gpu-powervr' > "$tree/tests/untracked.rs"
-git -C "$tree" init -q && git -C "$tree" add Cargo.toml tests/b_two.rs tests/a_one.rs tests/common/mod.rs || exit 1
+# a target of several modules: its main.rs declares, its modules do not
+mkdir -p "$tree/tests/c_dir" || exit 1
+printf '//! gate: test host-test,gpu-vivante\nmod part;\n' > "$tree/tests/c_dir/main.rs"
+echo '// a module of c_dir' > "$tree/tests/c_dir/part.rs"
+git -C "$tree" init -q && git -C "$tree" add Cargo.toml tests/b_two.rs tests/a_one.rs tests/common/mod.rs \
+  tests/c_dir/main.rs tests/c_dir/part.rs || exit 1
 
 want="test	host-test,gpu-powervr,report-es2	a_one	plain	
 test	host-test,gpu-vivante,report-es2	b_two	plain	
 test	host-test,gpu-powervr	b_two	plain	local
 test	host-test,vivante-other	b_two	every-declared	
-test	host-test,gpu-vivante	b_two	every-declared	local"
+test	host-test,gpu-vivante	b_two	every-declared	local
+test	host-test,gpu-vivante	c_dir	plain	"
 got=$(cd "$tree" && python3 -I "$tool" 2> "$tmp/err")
 rc=$?
 if [ "$rc" -eq 0 ] && [ "$got" = "$want" ]; then
-  ok "the rows of the stand-in tree, by path and then in the file's order; untracked and plain comments declare none; the form is never empty, also local comes last; a feature that turns on one gpu-* feature is the set's GPU"
+  ok "the rows of the stand-in tree, by path and then in the file's order; a tests/<t>/main.rs declares its target's rows; untracked and plain comments declare none; the form is never empty, also local comes last; a feature that turns on one gpu-* feature is the set's GPU"
 else
   bad "the rows of the stand-in tree: rc $rc"
   diff <(echo "$want") <(echo "$got")
@@ -77,16 +83,17 @@ fi
 # local from also, the target in `tests:` and check.sh's function
 # for an every-declared row, cargo_test with --test for a plain one
 us=$'\x1f'
-tb() { printf 'row%stests/%s.rs%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s' "$us" "$1" "$us" "$2" "$us" "$3" "$us" "$us" "$us" "$us" "$us" "$us" "$us" "$us" "$4" "$us" "$us"; }
+tb() { printf 'row%stests/%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s' "$us" "$1" "$us" "$2" "$us" "$3" "$us" "$us" "$us" "$us" "$us" "$us" "$us" "$us" "$4" "$us" "$us"; }
 tbc() { printf 'cargo_test%s--no-fail-fast%s--no-default-features%s--features%s%s%s--test%s%s' "$us" "$us" "$us" "$us" "$1" "$us" "$us" "$2"; }
-want="$(tb a_one 'test    host-test,gpu-powervr,report-es2 (tests/a_one.rs)' '' '')$(tbc host-test,gpu-powervr,report-es2 a_one)
-$(tb b_two 'test    host-test,gpu-vivante,report-es2 (tests/b_two.rs)' '' '')$(tbc host-test,gpu-vivante,report-es2 b_two)
-$(tb b_two 'test    host-test,gpu-powervr (tests/b_two.rs)' local '')$(tbc host-test,gpu-powervr b_two)
-$(tb b_two 'test    host-test,vivante-other (tests/b_two.rs, every declared test)' '' b_two)every_declared_test${us}b_two${us}host-test,vivante-other
-$(tb b_two 'test    host-test,gpu-vivante (tests/b_two.rs, every declared test)' local b_two)every_declared_test${us}b_two${us}host-test,gpu-vivante"
+want="$(tb a_one.rs 'test    host-test,gpu-powervr,report-es2 (tests/a_one.rs)' '' '')$(tbc host-test,gpu-powervr,report-es2 a_one)
+$(tb b_two.rs 'test    host-test,gpu-vivante,report-es2 (tests/b_two.rs)' '' '')$(tbc host-test,gpu-vivante,report-es2 b_two)
+$(tb b_two.rs 'test    host-test,gpu-powervr (tests/b_two.rs)' local '')$(tbc host-test,gpu-powervr b_two)
+$(tb b_two.rs 'test    host-test,vivante-other (tests/b_two.rs, every declared test)' '' b_two)every_declared_test${us}b_two${us}host-test,vivante-other
+$(tb b_two.rs 'test    host-test,gpu-vivante (tests/b_two.rs, every declared test)' local b_two)every_declared_test${us}b_two${us}host-test,gpu-vivante
+$(tb c_dir/main.rs 'test    host-test,gpu-vivante (tests/c_dir/main.rs)' '' '')$(tbc host-test,gpu-vivante c_dir)"
 got=$(cd "$tree" && python3 -I "$tool" --test-blocks 2> "$tmp/err")
 if [ "$got" = "$want" ]; then
-  ok "--test-blocks: the test files' rows as declared rows"
+  ok "--test-blocks: the test files' rows as declared rows; a target of several modules is labelled with its main.rs"
 else
   bad "--test-blocks"
   diff <(tr "$us" '|' <<<"$want") <(tr "$us" '|' <<<"$got")
@@ -121,9 +128,16 @@ refused() {
   fi
 }
 refused "a gate line in a module of tests/" tests/common/mod.rs '//! gate: test host-test,gpu-powervr' \
-  'tests/common/mod.rs:2: a gate line outside a root tests/<name>.rs declares no row'
+  'tests/common/mod.rs:2: a gate line outside a root tests/<name>.rs or tests/<name>/main.rs declares no row'
 refused "a gate line under src/" src/lib.rs '//! gate: test host-test,gpu-powervr' \
-  'src/lib.rs:1: a gate line outside a root tests/<name>.rs declares no row'
+  'src/lib.rs:1: a gate line outside a root tests/<name>.rs or tests/<name>/main.rs declares no row'
+refused "a gate line in a module of a target of several modules" tests/c_dir/part.rs \
+  '//! gate: test host-test,gpu-powervr' \
+  'tests/c_dir/part.rs:2: a gate line outside a root tests/<name>.rs or tests/<name>/main.rs declares no row'
+refused "every-declared in a tests/<t>/main.rs" tests/c_dir/main.rs '//! gate: test host-test,gpu-powervr every-declared' \
+  'tests/c_dir/main.rs:3: every-declared reads the #[test]s of tests/c_dir.rs'
+refused "a target declared in tests/<t>.rs and tests/<t>/main.rs" tests/c_dir.rs '//! gate: test host-test,gpu-powervr' \
+  'tests/c_dir/main.rs:1: target c_dir has a root at tests/c_dir.rs already'
 refused "a kind other than test" tests/a_one.rs '//! gate: clippy host-test,gpu-powervr' \
   "tests/a_one.rs:3: 'clippy host-test,gpu-powervr' is not 'gate: test <features> [every-declared] [also local]'"
 refused "a test with no feature set" tests/a_one.rs '//! gate: test' \
@@ -483,6 +497,8 @@ else
   plan_line() {
     if [ "$3" = every-declared ]; then
       printf 'plan  test    %s (tests/%s.rs, every declared test)' "$1" "$2"
+    elif [ -f "tests/$2/main.rs" ]; then
+      printf 'plan  test    %s (tests/%s/main.rs)' "$1" "$2"
     else
       printf 'plan  test    %s (tests/%s.rs)' "$1" "$2"
     fi
