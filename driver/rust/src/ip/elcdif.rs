@@ -33,13 +33,11 @@
 //!    then pulses `CTRL1.FIFO_CLEAR` (set through +4, then cleared through
 //!    +8). Nothing else of the block is written before the reset is
 //!    released: a write to a register of a block in reset is lost.
-//! 2. The sync polarities. Linux sets the register's active-high bit for a
-//!    mode flag that says "positive" (L: `DRM_MODE_FLAG_PHSYNC` ->
-//!    `VDCTRL0_HSYNC_ACT_HIGH`). NXP's driver for this SoC inverts all
-//!    three (`hsync_invert`, `vsync_invert`, `de_invert`, N, K:lcdif-common.c
-//!    :69-73): a "low" flag becomes the active-high bit. [`Convention`]
-//!    picks one; [`Elcdif::new`] takes it. `DOTCLK_POL` (bit 25) is not
-//!    inverted: [`Polarity::pxck_falling`] sets it as it stands.
+//! 2. The polarity bits say how a signal leaves the block: 1 is active high
+//!    (N, RM p.2880; L: `VDCTRL0_HSYNC_ACT_HIGH`). [`Polarity`] is therefore
+//!    what the block it feeds wants on its input, which is not always the
+//!    video mode's polarity at the sink: `soc::imx8mn::display` has the rule
+//!    for the DSIM. `DOTCLK_POL` (bit 25) is [`Polarity::pxck_falling`].
 //! 3. `VDCTRL0` carries `ENABLE_PRESENT`, both unit bits (`VSYNC_PERIOD_UNIT`
 //!    21 and `VSYNC_PULSE_WIDTH_UNIT` 20, set to 1: count in lines, N) and
 //!    the vsync width in lines (17:0). `VDCTRL1` is the frame in lines,
@@ -136,18 +134,8 @@ pub mod r {
 /// Polls of a clear bit, each 1 us apart (L: `RESET_TIMEOUT` 1000 us).
 const POLLS: u32 = 1000;
 
-/// What a register bit means for a mode flag (rule 2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Convention {
-    /// A positive sync or DE sets the active-high bit (Linux `mxsfb`).
-    Linux,
-    /// A negative sync or DE sets the active-high bit: NXP's driver for the
-    /// i.MX 8M Nano.
-    Nxp,
-}
-
-/// Signal polarities of a mode: `true` is the signal's active-low (negative)
-/// form, as a mode's `-hsync` flag says.
+/// The polarities of the block's output signals: `true` is active low
+/// (rule 2).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Polarity {
     pub hsync_low: bool,
@@ -216,7 +204,6 @@ pub struct Elcdif<'a, M: Mmio, E: Env> {
     mmio: &'a M,
     env: &'a E,
     base: usize,
-    conv: Convention,
     h_active: u32,
     v_active: u32,
     format: Format,
@@ -224,8 +211,8 @@ pub struct Elcdif<'a, M: Mmio, E: Env> {
 }
 
 impl<'a, M: Mmio, E: Env> Elcdif<'a, M, E> {
-    pub fn new(mmio: &'a M, env: &'a E, base: usize, conv: Convention) -> Self {
-        Elcdif { mmio, env, base, conv, h_active: 0, v_active: 0, format: Format::Xrgb8888, configured: false }
+    pub fn new(mmio: &'a M, env: &'a E, base: usize) -> Self {
+        Elcdif { mmio, env, base, h_active: 0, v_active: 0, format: Format::Xrgb8888, configured: false }
     }
 
     fn rd(&self, off: usize) -> u32 {
@@ -263,18 +250,6 @@ impl<'a, M: Mmio, E: Env> Elcdif<'a, M, E> {
         Ok(())
     }
 
-    fn pol_bit(&self, low: bool, bit: u32) -> u32 {
-        let high = match self.conv {
-            Convention::Linux => !low,
-            Convention::Nxp => low,
-        };
-        if high {
-            bit
-        } else {
-            0
-        }
-    }
-
     /// Program the mode (rule 3), the bus (24 bit) and master mode, with
     /// the pixel format `format`. The block must be out of reset and not
     /// running. Writes `CTRL` and `CTRL1` whole, keeping only
@@ -310,9 +285,9 @@ impl<'a, M: Mmio, E: Env> Elcdif<'a, M, E> {
             | r::vdctrl0::VSYNC_PERIOD_UNIT
             | r::vdctrl0::VSYNC_PULSE_WIDTH_UNIT
             | field(r::vdctrl0::VSYNC_PULSE_WIDTH, vs)
-            | self.pol_bit(t.pol.hsync_low, r::vdctrl0::HSYNC_POL)
-            | self.pol_bit(t.pol.vsync_low, r::vdctrl0::VSYNC_POL)
-            | self.pol_bit(t.pol.de_low, r::vdctrl0::ENABLE_POL)
+            | if t.pol.hsync_low { 0 } else { r::vdctrl0::HSYNC_POL }
+            | if t.pol.vsync_low { 0 } else { r::vdctrl0::VSYNC_POL }
+            | if t.pol.de_low { 0 } else { r::vdctrl0::ENABLE_POL }
             | if t.pol.pxck_falling { r::vdctrl0::DOTCLK_POL } else { 0 };
         self.wr(r::VDCTRL0, v0);
         self.wr(r::VDCTRL1, t.v_total());

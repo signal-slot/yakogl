@@ -81,7 +81,7 @@ use crate::env::Env;
 use crate::errno::{EINVAL, ETIMEDOUT};
 use crate::ip::adv7535::{self, Bridge, Config, Sink, EDID_BLOCK};
 use crate::ip::edid;
-use crate::ip::elcdif::{self, Convention, Elcdif, Format, Polarity, Timing};
+use crate::ip::elcdif::{self, Elcdif, Format, Polarity, Timing};
 use crate::ip::samsung_dsim::mode_fit::{self, Fit, Rule, IMX8MN_DSIM_REF_HZ};
 use crate::ip::samsung_dsim::{self, Link, IMX8MN};
 use crate::mmio::Mmio;
@@ -383,8 +383,23 @@ pub fn prepare<M: Mmio, E: Env, B: Env>(
     Ok(c)
 }
 
-/// The eLCDIF timing for `m` (front, sync, back porches as they are; the
-/// polarity flags are the mode's, which [`Convention::Nxp`] inverts).
+/// What the DSIM takes from the eLCDIF on this SoC, whatever the mode: HSYNC,
+/// VSYNC and DE all active low at the eLCDIF. The DSIM's own inputs are active
+/// high (IMX8MNRM 13.6.2.7.2, "Vsync, Hsync, and VDEN are active high
+/// signals") and the glue between the two blocks on the 8M Mini and Nano
+/// inverts them (Linux v6.12 drivers/gpu/drm/bridge/samsung-dsim.c:1587-1603,
+/// which quotes the manual and forces negative syncs for these two SoCs). NXP's
+/// tree gets the same register value in two steps: the DSIM turns the mode
+/// into +h +v, DE high (K:drivers/gpu/drm/bridge/sec-dsim.c:1568-1590), and the
+/// controller inverts that (`imx8mm_pdata`, K:drivers/gpu/imx/lcdif/
+/// lcdif-common.c:69-73,470-494). The sink's polarity goes nowhere near here: a
+/// DSI link carries sync packets, not levels, and the ADV7535 gives HSYNC and
+/// VSYNC the mode's polarity on the HDMI side ([`Bridge::start`], main map
+/// 0x17).
+pub const DSIM_INPUT: Polarity = Polarity { hsync_low: true, vsync_low: true, de_low: true, pxck_falling: false };
+
+/// The eLCDIF timing for `m`: the porches and syncs as they are, the
+/// polarities the DSIM's ([`DSIM_INPUT`]).
 pub fn lcdif_timing(m: &VideoMode) -> Timing {
     Timing {
         pixel_clock_hz: m.pixel_clock_hz,
@@ -396,7 +411,7 @@ pub fn lcdif_timing(m: &VideoMode) -> Timing {
         v_front: m.vfront,
         v_sync: m.vsync,
         v_back: m.vback,
-        pol: Polarity { hsync_low: !m.hsync_high, vsync_low: !m.vsync_high, de_low: !m.de_high, pxck_falling: false },
+        pol: DSIM_INPUT,
     }
 }
 
@@ -428,7 +443,7 @@ pub fn start<M: Mmio, E: Env, B: Env>(
     if real != md.pixel_clock_hz {
         ylog!(os, Wrn, "display: pixel clock {} Hz for a {} Hz mode", real, md.pixel_clock_hz);
     }
-    let mut lcd = Elcdif::new(m, os, b.lcdif, Convention::Nxp);
+    let mut lcd = Elcdif::new(m, os, b.lcdif);
     lcd.reset().map_err(at(stage::LCDIF))?;
     lcd.configure(&lcdif_timing(md), Format::Xrgb8888).map_err(at(stage::LCDIF))?;
     lcd.set_framebuffer(fb_phys, md.hactive * FB_BPP, Format::Xrgb8888).map_err(at(stage::LCDIF))?;
@@ -451,7 +466,7 @@ pub fn start<M: Mmio, E: Env, B: Env>(
 
 /// The scan-out's [`elcdif::Status`] now.
 pub fn lcdif_status<M: Mmio, E: Env>(m: &M, os: &E, b: &Bases) -> elcdif::Status {
-    Elcdif::new(m, os, b.lcdif, Convention::Nxp).status()
+    Elcdif::new(m, os, b.lcdif).status()
 }
 
 /// The lanes `adv7535` itself would pick for `m` (re-exported for callers
@@ -1011,6 +1026,12 @@ mod tests {
         assert_eq!(hw.peek(B.lcdif + lr::CUR_BUF), fb as u32);
         assert_eq!(hw.peek(B.lcdif + lr::TRANSFER_COUNT), (800 << 16) | 800);
         assert_eq!(hw.peek(B.lcdif + lr::VDCTRL2) & 0x3_ffff, 1100);
+        // ENABLE_PRESENT, both units in lines, every polarity bit clear, 4
+        // lines of vsync: the value of the board's Linux (issue #33916)
+        assert_eq!(hw.peek(B.lcdif + lr::VDCTRL0), 1 << 28 | 1 << 21 | 1 << 20 | 4);
+        assert_eq!(hw.peek(B.lcdif + lr::VDCTRL0), 0x1030_0004);
+        // the sink still gets -h -v: the ADV7535 inverts both syncs
+        assert_eq!(adv.get(BUS_MAIN, reg::SYNC_POLARITY), 0x60);
         // the DSIM and the ADV7535 agree on 3 lanes
         let cfg = hw.peek(B.dsim + dr::DSI_CONFIG as usize);
         assert_eq!(crate::mmio::get(dr::dsi_config::NUMOFDATLANE_MASK, cfg), 2);
@@ -1036,6 +1057,9 @@ mod tests {
         let pms = samsung_dsim::programmed_pms(&hw, B.dsim, IMX8MN_DSIM_REF_HZ).unwrap();
         assert_eq!(pms.fout_hz, 891_000_000);
         assert_eq!(hw.peek(B.lcdif + lr::TRANSFER_COUNT), (1080 << 16) | 1920);
+        // +h +v at the sink: the same polarity into the DSIM, no inversion after
+        assert_eq!(hw.peek(B.lcdif + lr::VDCTRL0), 0x1030_0005);
+        assert_eq!(adv.get(BUS_MAIN, reg::SYNC_POLARITY), 0);
         // VIC 16 in the AVI infoframe's PB4 (0x52 + 3 + 4)
         assert_eq!(sink_for(&c.mode).vic, 16);
     }
@@ -1055,8 +1079,9 @@ mod tests {
     fn the_lcdif_timing_carries_the_mode() {
         let t = lcdif_timing(&FHD1080_60);
         assert_eq!((t.h_total(), t.v_total(), t.pixel_clock_hz), (2200, 1125, 148_500_000));
-        assert_eq!(t.pol, Polarity { hsync_low: false, vsync_low: false, de_low: false, pxck_falling: false });
+        // the DSIM's input polarity, not the mode's (+h +v here, -h -v there)
+        assert_eq!(t.pol, DSIM_INPUT);
         let t = lcdif_timing(&wsd034::MODE);
-        assert_eq!((t.pol.hsync_low, t.pol.vsync_low), (true, true));
+        assert_eq!((t.h_total(), t.v_total(), t.pol), (1100, 900, DSIM_INPUT));
     }
 }
