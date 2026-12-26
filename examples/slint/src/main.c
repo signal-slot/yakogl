@@ -57,6 +57,24 @@
 #else
 #define R3_PIPELINE 0
 #endif
+#ifdef CONFIG_SLINT_PIPELINE
+#include <GLES3/gl3.h> /* glFenceSync, glClientWaitSync */
+/*
+ * The screen flips to a window by address (SLINT_PIPELINE): per frame k,
+ *   record k into its window; swap k, which submits it behind k - 1 and
+ *   returns; wait for k - 1's fence; show k - 1, which waits for the blanking.
+ * So the GPU draws k - 1 and k while the CPU waits and records k + 1. A frame
+ * is shown only after its fence, one frame later than without.
+ * Four windows: k + 1 is recorded once k - 1 is shown, into the window of
+ * k - 3, which k - 2 replaced on the screen a period earlier. With three it
+ * would be k - 2's, just replaced, and a display that takes an address only at
+ * its next frame would still read it.
+ */
+#define PIPELINE 1
+BUILD_ASSERT(CONFIG_SLINT_WINDOW_BUFFERS == 4, "recorded, on the GPU, on the screen, just off it");
+#else
+#define PIPELINE 0
+#endif
 
 #include <yakogl_board.h>
 #include <yakogl_record.h>
@@ -240,7 +258,7 @@ static int egl_up(void)
 			.phys = s_wins[i].phys, .width = s_wins[i].w, .height = s_wins[i].h,
 			.stride_bytes = s_wins[i].stride, .format = s_wins[i].format,
 		};
-#if R3_PIPELINE
+#if R3_PIPELINE || PIPELINE
 		nw[i].format |= GLES_NATIVE_WINDOW_PIPELINED;
 #endif
 	}
@@ -271,7 +289,8 @@ static int egl_up(void)
 	return 0;
 }
 
-/* eglSwapBuffers submits the frame and waits for it; a GL error during the
+/* eglSwapBuffers submits the frame and waits for it (a pipelined window's
+ * swap only submits it); a GL error during the
  * frame is a failure (a refused draw logs its reason). */
 static int swap(void)
 {
@@ -365,10 +384,10 @@ static int window_one(unsigned int i)
 	return 0;
 }
 
-static void show(void)
+static void show(const struct board_window *win)
 {
 	static bool reported;
-	int ret = board_show(&s_win);
+	int ret = board_show(win);
 
 	/* the check reads the window, not the screen: go on, say it once */
 	if (ret && !reported) {
@@ -386,6 +405,33 @@ static void clear_first(void)
 		glClear(GL_COLOR_BUFFER_BIT);
 	}
 }
+
+#if PIPELINE
+/* The frame submitted last: its window and its fence. */
+static struct {
+	struct board_window win;
+	GLsync fence; /* NULL: none */
+} s_sent;
+
+/* The frame of s_sent, when there is one: waited for, then shown. `*waited`:
+ * between the two. A frame the GPU lost is not shown. */
+static void show_sent(uint32_t *waited)
+{
+	const GLsync fence = s_sent.fence;
+
+	if (fence == NULL)
+		return;
+	s_sent.fence = NULL;
+	const GLenum r = glClientWaitSync(fence, 0, GL_TIMEOUT_IGNORED);
+
+	glDeleteSync(fence);
+	*waited = k_cycle_get_32();
+	if (r == GL_WAIT_FAILED)
+		printk("slint: a frame was lost and is not shown\n");
+	else
+		show(&s_sent.win);
+}
+#endif
 
 static int first_frame_and_check(void)
 {
@@ -411,11 +457,11 @@ static int first_frame_and_check(void)
 	ret = swap();
 	if (ret)
 		return ret;
-#if R3_PIPELINE
+#if R3_PIPELINE || PIPELINE
 	glFinish(); /* a pipelined swap returns with the frame still drawing */
 #endif
 	board_progress(YK_RECORD_WHERE_STAGE | STAGE_SWAPPED);
-	show();
+	show(&s_win);
 	/* The check's reference points (check/src/lib.rs REFERENCE) are pixel
 	 * positions and colours of the 1024x600 design, and the check reads
 	 * the whole window back through the CPU: on another window size the
@@ -702,15 +748,25 @@ static int animate(void)
 		uint32_t c2 = k_cycle_get_32();
 		if (ret)
 			break;
-		show();
+		uint32_t cw = c2; /* the wait's end */
+#if PIPELINE
+		const GLsync fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+
+		show_sent(&cw);
+		s_sent.win = s_win;
+		s_sent.fence = fence;
+#else
+		show(&s_win);
+#endif
 		uint32_t c3 = k_cycle_get_32();
 #endif
 #if PHASE_REPORT && !R3_PIPELINE
 		phase_add(&ph_draw, c0, c1);
 		phase_add(&ph_swap, c1, c2);
 		phase_add(&ph_show, c2, c3);
+		ARG_UNUSED(cw);
 #elif defined(CONFIG_SLINT_FRAME_PROFILE)
-		frame_profile_frame(c0, c1, c2, c3);
+		frame_profile_frame(c0, c1, c2, cw, c3);
 #elif !PHASE_REPORT
 		ARG_UNUSED(c0);
 		ARG_UNUSED(c1);
@@ -720,6 +776,7 @@ static int animate(void)
 		ARG_UNUSED(cs);
 #else
 		ARG_UNUSED(c2);
+		ARG_UNUSED(cw);
 #endif
 #endif
 		board_watchdog_feed();
@@ -735,6 +792,11 @@ static int animate(void)
 			win_frames = 0;
 		}
 	}
+#if PIPELINE
+	uint32_t cw;
+
+	show_sent(&cw);
+#endif
 	fps_line(win_frames, k_uptime_get() - win_t0);
 	now = k_uptime_get() - t0;
 	printk("slint: animation: %u frames in %lld ms%s\n", frame - 1, (long long)now,

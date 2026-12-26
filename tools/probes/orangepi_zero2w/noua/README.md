@@ -134,6 +134,7 @@ one it reads the RTC and returns.
 | `zephyr.bin` missing or unreadable | The script turns the watchdog off and Linux boots in the same boot. The reader says so. |
 | The image hangs before it arms the watchdog | U-Boot's arming is still running: a reset within 16 s, then Linux. |
 | The image hangs or faults later | The watchdog resets the SoC 16 s after the image's boot, or after the main loop's last feed. A fault leaves its dump in the log and has the GPU powered off first. |
+| The GPU's job interrupt storms, or a job runs when the image ends | The image masks the interrupt after 64 with nothing to do; a storm that keeps the main loop from running ends at the watchdog. The end of the run stops the job before the GPU is off, and the SoC's reset takes what is left. |
 | The watchdog's reset does not work | **A power cycle by hand.** `arm wdt` tests this before any image runs. |
 | U-Boot itself hangs before the arming (a few register writes) | A power cycle by hand. |
 | The devicetree node stops Linux from booting | A power cycle: it clears the RTC words, and the node is only added while word 6 is set. |
@@ -428,7 +429,7 @@ frame held for 5 s.
 
 | In the log | What it proves |
 |---|---|
-| `slint: window 0:` to `window 2:`, `slint: GL_RENDERER` | The windows are in the carve-out and EGL is up. |
+| `slint: window 0:` to `window 3:`, `slint: GL_RENDERER` | The windows are in the carve-out and EGL is up. |
 | `frame 1 (build + default state): rc 0, ok` | Every program compiled on the board. |
 | five `slint: point` lines, `slint: check PASS` | The first frame's colours at the reference points are the other boards'. |
 | `slint-frame: frames=120 ms_per_frame=X`, again and again | The frame time, the wait for the blanking in it: 16.67 when every refresh showed a frame, up to 33.33 when a frame takes longer than one. |
@@ -440,17 +441,22 @@ frame held for 5 s.
 | `yakogl-refusal: link errno=-95` and a shape's name, then Slint's panic | A program the arch-7 compiler does not translate. |
 | Nothing after `GL_RENDERER`, the reset 16 s later | One link took a watchdog period, or hung. |
 | A Rust panic about an allocation | The C heap (`app.conf`) or the UI heap is too small. |
+| `osal(mali-jm): kick N LOST`, `slint: a frame was lost` | A chain faulted or took 500 ms. The line has the slot and the fault; the GPU was restarted and the run goes on. |
+| `the interrupt GIVEN UP` in the OSAL's last lines | The job interrupt came again and again with nothing to do. The pictures are right, the frames slower. |
 | `-EIO` and a fault address in the tiler heap | A frame needs more than `YAKOGL_MALI_JM_HEAP_BYTES`. |
 
 With `slint_prof.conf` after `slint.conf` the log also has `prof:` lines: two when
-the animation starts, then four every ten seconds, in microseconds a frame.
+the animation starts, then five every ten seconds, in microseconds a frame.
 
 | In the log | What it says |
 |---|---|
 | `CPU N kHz measured` | About 1008000: the SPL's rate. About 408000: the SPL did not reach the PMIC. |
 | `D-cache 1 I-cache 1` | A 0 explains a slow CPU by itself. |
 | `a byte load: A ps cached, B ps from the GPU's memory` | B times the bytes read back a frame is what a read-back costs. |
-| `frame`: `draw`, `swap`, `show` | Their sum is the frame. `swap` less its two chains is the CPU's work at the frame's end. |
+| `frame`: `draw`, `swap`, `wait`, `show` | Their sum is the frame. `swap` is the CPU's work at the frame's end, `wait` the time for the frame before it on the GPU, `show` the time to the blanking. |
+| `GPU`: `vertex+tiler`, `fragment`, `idle` | The two chains, and the time between kicks. `idle` near 0: the GPU sets the frame rate. |
+| `waited for`, `in flight` | All the CPU's waits for the GPU; 200/100 is a frame submitted behind a running one each time, 100/100 no overlap at all. |
+| `ends irq`, `poll` | Who saw the chains end. All `poll`: the interrupt does not arrive. |
 | `draw`: `render` less `in GL` | Slint and FemtoVG themselves. |
 | `gl`: time/calls by kind | The GL core and the back end. |
 | `steps` | The draws again, before the bar the GL core, after it the back end. A large `code` is the program lookup. |

@@ -10,6 +10,7 @@
 #ifndef YAKOGL_ZEPHYR_MALI_JM_BOARD_H
 #define YAKOGL_ZEPHYR_MALI_JM_BOARD_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -19,6 +20,12 @@
  * register access is recorded in before it is made, or NULL. 0, or a negative
  * errno after a line that says why. */
 int osal_zephyr_mali_jm_board_up(uintptr_t *gpu, uint32_t **trace);
+
+/* The GPU's job interrupt's line at the interrupt controller, on; its handler
+ * calls osal_zephyr_mali_jm_isr() and turns the line off for good when that
+ * returns false. */
+void osal_zephyr_mali_jm_board_irq_on(void);
+bool osal_zephyr_mali_jm_isr(void);
 
 /* The carve-out's last CONFIG_YAKOGL_MALI_WINDOW_BYTES: zeroed once,
  * uncached, physically contiguous, never allocated; the GPU reaches them

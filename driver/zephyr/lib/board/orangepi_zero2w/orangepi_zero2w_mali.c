@@ -12,6 +12,8 @@
 #include <errno.h>
 #include <stdbool.h>
 
+#include <zephyr/devicetree.h>
+#include <zephyr/irq.h>
 #include <zephyr/kernel.h>
 #include <zephyr/kernel/mm.h>
 #include <zephyr/sys/device_mmio.h>
@@ -22,6 +24,26 @@
 #include "noua.h"
 #include "orangepi_zero2w.h"
 #include "zephyr_mali_jm_board.h"
+
+/* The GPU's job interrupt: SPI 95, a level (Linux v6.18 sun50i-h616.dtsi:153-160,
+ * the board's devicetree). The GPU's other two, MMU and GPU, stay off: what they
+ * would say, a look at the registers finds. */
+#define JOB_IRQ DT_IRQ_BY_NAME(DT_NODELABEL(gpu), job, irq)
+BUILD_ASSERT(JOB_IRQ == 95 + 32, "SPI 95 is the GIC's interrupt 127");
+
+static void job_isr(const void *arg)
+{
+	ARG_UNUSED(arg);
+	if (!osal_zephyr_mali_jm_isr()) {
+		irq_disable(JOB_IRQ);
+	}
+}
+
+void osal_zephyr_mali_jm_board_irq_on(void)
+{
+	IRQ_CONNECT(JOB_IRQ, IRQ_DEFAULT_PRIORITY, job_isr, NULL, IRQ_TYPE_LEVEL);
+	irq_enable(JOB_IRQ);
+}
 
 /* The page range at its physical address, unless it is there already (the
  * display's pages hold the CCU's). */

@@ -25,7 +25,8 @@
  * read the old buffer for one frame more. With three buffers in turn neither
  * matters: a buffer is drawn into again two shows after it left the screen's
  * turn. EGL's own ring has three (src/gl/egl.rs); an application that swaps
- * windows of its own takes three.
+ * windows of its own takes three, or four when it records a frame while two
+ * are on the GPU (examples/slint/src/main.c, SLINT_PIPELINE).
  * docs/notes/orange-pi-zero-2w-hdmi.md, "An animated picture".
  */
 #include <errno.h>

@@ -3,13 +3,18 @@
 /*
  * Where a frame's time goes on the Orange Pi Zero 2W
  * (CONFIG_SLINT_FRAME_PROFILE). The console is a log in RAM with room for one
- * or two lines a second, so the frames are summed and four lines printed
+ * or two lines a second, so the frames are summed and five lines printed
  * every ten seconds, all of them microseconds a frame:
  *
  *   prof: frame  the four parts of a frame, which are all of it: the drawing
- *                (Slint, FemtoVG and the GL calls), the swap (the frame's end
- *                and the GPU, which is waited for), the show (the wait for
- *                the blanking)
+ *                (Slint, FemtoVG and the GL calls), the swap (the frame's end,
+ *                submitted), the wait for the frame before it, its show (the
+ *                wait for the blanking)
+ *   prof: GPU    beside them: its two chains, from start to end; how long it
+ *                had no kick; all the CPU's waits for it, the one above among
+ *                them; the kicks in flight at a submit, the new one counted,
+ *                in hundredths; the chain ends the interrupt saw and those a
+ *                wait saw first, in the whole period
  *   prof: draw   the drawing: the vehicle's properties, Slint's timers and
  *                render(), and how much of render() is in GL calls
  *   prof: gl     those calls by kind, each with its number: buffer and
@@ -17,8 +22,7 @@
  *   prof: steps  the draw calls by step (src/core/draw_steps.rs), the GL
  *                core's, then the back end's
  *
- * and in the first of them the GPU's two chains as the OSAL polled them. What
- * is measured costs a few clock reads a draw, so the frame is a little longer
+ * What is measured costs a few clock reads a draw, so the frame is a little longer
  * than without.
  */
 #include <stdbool.h>
@@ -36,6 +40,7 @@
 /* src/osal/osal_internal.h, src/gl/timing.rs, rust/src/lib.rs */
 #define STEPS 12u
 bool osal_draw_stats(uint64_t ns[STEPS], uint32_t *untimed);
+uint64_t osal_mali_waited_us(void);
 int yakogl_gl_timing_row(int i, const char **name, uint32_t *calls, uint64_t *us);
 void slint_sample_phase_ticks(uint64_t *out);
 
@@ -111,11 +116,12 @@ void frame_profile_start(const volatile void *window)
 enum { UPLOAD, UNIFORM, DRAW, OTHER, KINDS };
 
 static struct {
-	uint64_t draw, swap, show; /* cycles of the counter */
+	uint64_t draw, swap, wait, show; /* cycles of the counter */
 	uint32_t frames;
 	uint64_t since;
 	/* the running totals at the last print */
-	uint64_t gl_us[KINDS], step_ns[STEPS], gpu_us[2];
+	uint64_t gl_us[KINDS], step_ns[STEPS], waited_us;
+	struct yd_h618_osal_counts gpu;
 	uint32_t gl_calls[KINDS];
 } s;
 
@@ -168,11 +174,22 @@ static void print(void)
 	gl_totals(us, calls);
 	(void)osal_draw_stats(ns, &untimed);
 	slint_sample_phase_ticks(ph);
+	const uint64_t waited = osal_mali_waited_us();
+	unsigned int key = irq_lock();
+
 	(void)yd_h618_osal_counts(&gpu);
+	irq_unlock(key);
 #define US(cycles) ((uint32_t)(k_cyc_to_us_floor64(cycles) / n))
 #define PER(now, then) ((uint32_t)(((now) - (then)) / n))
-	printk("prof: frame %u: draw %u swap %u (vertex+tiler %u fragment %u) show %u\n", n, US(s.draw),
-	       US(s.swap), PER(gpu.total_us[1], s.gpu_us[1]), PER(gpu.total_us[0], s.gpu_us[0]), US(s.show));
+	printk("prof: frame %u: draw %u swap %u wait %u show %u\n", n, US(s.draw), US(s.swap), US(s.wait),
+	       US(s.show));
+	printk("prof: GPU: vertex+tiler %u fragment %u idle %u, waited for %u, in flight %u/100, ends "
+	       "irq %u poll %u\n",
+	       PER(gpu.total_us[1], s.gpu.total_us[1]), PER(gpu.total_us[0], s.gpu.total_us[0]),
+	       PER(gpu.idle_us, s.gpu.idle_us), PER(waited, s.waited_us),
+	       100u + (uint32_t)((gpu.overlapped - s.gpu.overlapped) * 100ull /
+				 MAX(gpu.kicks - s.gpu.kicks, 1ull)),
+	       gpu.ends_irq - s.gpu.ends_irq, gpu.ends_poll - s.gpu.ends_poll);
 	for (int k = 0; k < KINDS; k++) {
 		gl += us[k] - s.gl_us[k];
 	}
@@ -190,15 +207,17 @@ static void print(void)
 	memcpy(s.gl_us, us, sizeof(us));
 	memcpy(s.gl_calls, calls, sizeof(calls));
 	memcpy(s.step_ns, ns, sizeof(ns));
-	memcpy(s.gpu_us, gpu.total_us, sizeof(s.gpu_us));
+	s.gpu = gpu;
+	s.waited_us = waited;
 }
 
-void frame_profile_frame(uint32_t draw, uint32_t swap, uint32_t show, uint32_t end)
+void frame_profile_frame(uint32_t draw, uint32_t swap, uint32_t wait, uint32_t show, uint32_t end)
 {
 	const uint64_t now = k_cycle_get_64();
 
 	s.draw += swap - draw;
-	s.swap += show - swap;
+	s.swap += wait - swap;
+	s.wait += show - wait;
 	s.show += end - show;
 	s.frames++;
 	if (s.since == 0u) {
@@ -208,7 +227,7 @@ void frame_profile_frame(uint32_t draw, uint32_t swap, uint32_t show, uint32_t e
 		return;
 	}
 	print();
-	s.draw = s.swap = s.show = 0u;
+	s.draw = s.swap = s.wait = s.show = 0u;
 	s.frames = 0u;
 	s.since = now;
 }

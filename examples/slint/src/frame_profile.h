@@ -13,8 +13,8 @@
  * `window` is a window's memory as the CPU has it (uncached). */
 void frame_profile_start(const volatile void *window);
 
-/* A frame's four times (k_cycle_get_32): before the drawing, after it, after
- * the swap and after the show. Prints at most once in ten seconds. */
-void frame_profile_frame(uint32_t draw, uint32_t swap, uint32_t show, uint32_t end);
+/* A frame's five times (k_cycle_get_32): before the drawing, after it, after
+ * the swap, after the wait for the frame before and after that one's show. Prints at most once in ten seconds. */
+void frame_profile_frame(uint32_t draw, uint32_t swap, uint32_t wait, uint32_t show, uint32_t end);
 
 #endif

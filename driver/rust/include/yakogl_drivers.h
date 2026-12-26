@@ -664,16 +664,20 @@ int yd_h618_gpu_off(const struct yd_h618_bases *b, uintptr_t gpu, void (*delay_u
 		    struct yd_h618_quiet *out);
 
 /* The Zephyr OSAL of the job-manager Mali (src/osal/zephyr_mali_jm.c), its
- * logic: ffi::h618_osal over board::orangepi_zero2w_osal. One thread.
+ * logic: ffi::h618_osal over board::orangepi_zero2w_osal. One call at a time,
+ * with interrupts locked, so that yd_h618_osal_irq runs between two of them.
  * yd_h618_osal_up, after yd_h618_gpu_up returned 0: the job manager's
  * bring-up, page tables for the heap and the carve-out, AS0. 0, -EIO
  * (out->stop), -EINVAL. Then the ops of struct osal_ops: alloc (exec: a
- * buffer of programs), free (held until the frame being recorded has run),
- * map_phys (a range inside the carve-out), submit (both chains have run when
- * it returns the fence; -EIO: the kick is lost, yd_h618_osal_fault, and the
- * GPU was restarted or is dead), wait, completed, frame_open, and what the
- * queries answer: yd_h618_osal_gpu (GPU_ID, TILER_FEATURES, CORE_FEATURES),
- * _heap. yd_h618_osal_shutdown leaves the power on. */
+ * buffer of programs), free (held until the kicks that may read it have run),
+ * map_phys (a range inside the carve-out), submit (the fence; the kick runs or
+ * waits behind one that does; -EAGAIN: one runs and one waits, so wait for
+ * yd_h618_osal_oldest and ask again; -EIO: the GPU is dead), poll (one look:
+ * 0 complete, 1 not yet, -EIO the kick was lost, yd_h618_osal_fault; it
+ * restarts a GPU that failed), completed, oldest (0: no kick outstanding),
+ * irq_on and irq (the job interrupt: on at the GPU; its handler, 0: turn the
+ * line off for good), frame_open, and what the queries answer:
+ * yd_h618_osal_gpu (GPU_ID, TILER_FEATURES, CORE_FEATURES), _heap. yd_h618_osal_shutdown leaves the power on. */
 struct osal_gpu_mem; /* include/gles_osal.h */
 
 /* The pages of tables a heap and a carve-out take, for a static's size. */
@@ -719,6 +723,10 @@ struct yd_h618_osal_counts { /* pairs: the fragment slot, the vertex/tiler slot 
 	uint32_t chains[2];
 	uint32_t live_pages, live_pages_high, held_pages, refused_frees;
 	uint32_t restarts, dead;
+	uint64_t idle_us;               /* the GPU without a kick, after the first */
+	uint32_t overlapped;            /* kicks submitted while another ran */
+	uint32_t ends_irq, ends_poll;   /* chains whose end the interrupt saw, a call saw */
+	uint32_t spurious, irq_on, reserved;
 };
 
 struct yd_h618_osal_fault {
@@ -733,17 +741,20 @@ struct yd_h618_osal_fault {
 _Static_assert(sizeof(struct yd_h618_osal_mem) == 72, "struct yd_h618_osal_mem");
 _Static_assert(sizeof(struct yd_h618_osal_up) == 180, "struct yd_h618_osal_up");
 _Static_assert(sizeof(struct yd_h618_osal_threads) == 16, "struct yd_h618_osal_threads");
-_Static_assert(sizeof(struct yd_h618_osal_counts) == 72, "struct yd_h618_osal_counts");
+_Static_assert(sizeof(struct yd_h618_osal_counts) == 104, "struct yd_h618_osal_counts");
 _Static_assert(sizeof(struct yd_h618_osal_fault) == 96, "struct yd_h618_osal_fault");
 
 int yd_h618_osal_up(uintptr_t gpu, const struct yd_h618_osal_mem *mem, void (*delay_us)(uint32_t),
-		    uint32_t *trace, struct yd_h618_osal_up *out);
+		    uint64_t (*now_us)(void), uint32_t *trace, struct yd_h618_osal_up *out);
 int yd_h618_osal_alloc(size_t size, uint32_t exec, struct osal_gpu_mem *out);
 int yd_h618_osal_free(struct osal_gpu_mem *mem);
 int yd_h618_osal_map_phys(uint64_t phys, size_t size, struct osal_gpu_mem *out);
 int64_t yd_h618_osal_submit(uint64_t vertex_tiler, uint64_t fragment);
-int yd_h618_osal_wait(int64_t fence);
+int yd_h618_osal_poll(int64_t fence);
 int64_t yd_h618_osal_completed(void);
+int64_t yd_h618_osal_oldest(void);
+void yd_h618_osal_irq_on(void);
+uint32_t yd_h618_osal_irq(void);
 void yd_h618_osal_frame_open(uint32_t open);
 int yd_h618_osal_gpu(uint32_t words[3], struct yd_h618_osal_threads *threads);
 int yd_h618_osal_heap(uint64_t *gpu, uint64_t *bytes);

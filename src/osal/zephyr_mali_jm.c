@@ -9,8 +9,16 @@
  * The logic is Rust (driver/rust, board::orangepi_zero2w_osal, through the
  * yd_h618_osal_* entries of yakogl_drivers.h, which say what each op does);
  * this file holds what is the image's: the GPU's memory, the delay, the log
- * and the table. The GPU's power is the board's (zephyr_mali_jm_board.h).
+ * and the table. The GPU's power and its interrupt line are the board's
+ * (zephyr_mali_jm_board.h).
  * docs/notes/orange-pi-zero-2w-gl.md has the design.
+ *
+ * Kicks: submit returns with the kick running or waiting behind the one that
+ * does; the job interrupt starts what comes next. Every entry of the Rust side
+ * is called with interrupts locked, the interrupt's among them, so they never
+ * meet. A wait looks at the GPU itself every WAIT_POLL_US, with the lock taken
+ * for each look only, so it ends with or without the interrupt; the first
+ * look past a chain's 500 ms stops it and restarts the GPU.
  *
  * Memory: one .noinit block, 2 MiB aligned, made Normal non-cacheable in
  * place as zephyr_mali.c's (its comment says why it is done so): the page
@@ -57,9 +65,12 @@ BUILD_ASSERT(JM_WINDOW % PAGE == 0 && JM_WINDOW < JM_CARVE,
 
 static uint8_t jm_mem[JM_MEM_BYTES] __noinit __aligned(JM_BLOCK);
 
+#define WAIT_POLL_US 10u
+
 static struct {
 	bool inited;
 	bool uncached;
+	uint64_t waited_us; /* in wait and for room, by the application */
 } s;
 
 static int mem_uncache(void)
@@ -105,6 +116,11 @@ static void delay_us(uint32_t us)
 	k_busy_wait(us);
 }
 
+static uint64_t now_us(void)
+{
+	return k_cyc_to_us_floor64(k_cycle_get_64());
+}
+
 /* ---- lifecycle ---------------------------------------------------------- */
 
 static int z_init(void *platform_arg)
@@ -138,7 +154,7 @@ static int z_init(void *platform_arg)
 	if (rc != 0) {
 		return rc;
 	}
-	rc = yd_h618_osal_up(gpu, &mem, delay_us, trace, &o);
+	rc = yd_h618_osal_up(gpu, &mem, delay_us, now_us, trace, &o);
 	printk("osal(mali-jm): up rc %d stop %u detail 0x%x: GPU_ID 0x%08x; probe stop %u refusal %u "
 	       "detail 0x%08x%08x, READY L2 0x%x SHADER 0x%x TILER 0x%x\n",
 	       rc, o.stop, o.detail, o.probe.ident.gpu_id, o.probe.stop, o.probe.refusal,
@@ -152,15 +168,38 @@ static int z_init(void *platform_arg)
 	       (unsigned long long)mem.heap_pa, (unsigned int)(JM_HEAP / 1024u),
 	       (unsigned int)(JM_CARVE / 1024u), (unsigned int)(JM_WINDOW / 1024u),
 	       (unsigned int)JM_TABLES);
+	unsigned int key = irq_lock();
+
+	yd_h618_osal_irq_on();
+	osal_zephyr_mali_jm_board_irq_on();
+	irq_unlock(key);
 	s.inited = true;
 	return 0;
+}
+
+bool osal_zephyr_mali_jm_isr(void)
+{
+	return yd_h618_osal_irq() != 0u;
+}
+
+static void counts(struct yd_h618_osal_counts *c)
+{
+	unsigned int key = irq_lock();
+
+	(void)yd_h618_osal_counts(c);
+	irq_unlock(key);
+}
+
+uint64_t osal_mali_waited_us(void)
+{
+	return s.waited_us;
 }
 
 void osal_mali_diag_print(void)
 {
 	struct yd_h618_osal_counts c;
 
-	(void)yd_h618_osal_counts(&c);
+	counts(&c);
 	printk("osal(mali-jm): kicks %llu, lost %llu, restarts %u%s; vertex/tiler chains %u in %llu us "
 	       "(the last %u), fragment %u in %llu us (the last %u)\n",
 	       (unsigned long long)c.kicks, (unsigned long long)c.lost, c.restarts,
@@ -169,22 +208,86 @@ void osal_mali_diag_print(void)
 	printk("osal(mali-jm): %u pages in use of %u (high-water %u), %u held, frees refused %u\n",
 	       c.live_pages, (unsigned int)((JM_CARVE - JM_WINDOW) / PAGE), c.live_pages_high,
 	       c.held_pages, c.refused_frees);
+	printk("osal(mali-jm): %u kicks submitted while another ran; the GPU without a kick %llu us, "
+	       "the CPU waiting for it %llu us\n",
+	       c.overlapped, (unsigned long long)c.idle_us, (unsigned long long)s.waited_us);
+	printk("osal(mali-jm): the ends of %u chains seen by the interrupt, %u by a wait; %u interrupts "
+	       "with nothing to do%s\n",
+	       c.ends_irq, c.ends_poll, c.spurious,
+	       s.inited && c.irq_on == 0u ? ", the interrupt GIVEN UP" : "");
 }
 
 void osal_mem_line(char *buf, size_t n)
 {
 	struct yd_h618_osal_counts c;
 
-	(void)yd_h618_osal_counts(&c);
+	counts(&c);
 	snprintk(buf, n, "osal(mali-jm) mem: %u KiB in use of %u (high-water %u), %u held",
 		 c.live_pages * 4u, (unsigned int)((JM_CARVE - JM_WINDOW) / 1024u),
 		 c.live_pages_high * 4u, c.held_pages * 4u);
 }
 
+/* The last kick lost, once. */
+static void fault_print(void)
+{
+	static uint64_t told;
+	struct yd_h618_osal_counts c;
+	struct yd_h618_osal_fault f;
+
+	/* a kick is lost inside a call for another fence, too */
+	if (yd_h618_osal_fault(&f) != 0 || f.kick == 0u || f.kick == told) {
+		return;
+	}
+	counts(&c);
+	told = f.kick;
+	printk("osal(mali-jm): kick %llu LOST: slot %u (%s)%s after %u us, JS_STATUS 0x%08x, head "
+	       "0x%llx, tail 0x%llx, JS_COMMAND_NEXT 0x%x\n",
+	       (unsigned long long)f.kick, f.slot, f.slot == 1u ? "vertex/tiler" : "fragment",
+	       f.timed_out != 0u ? " timed out" : "", f.waited_us, f.js_status,
+	       (unsigned long long)f.head, (unsigned long long)f.tail, f.busy);
+	printk("osal(mali-jm):   MMU_INT_RAWSTAT 0x%x, AS_FAULTSTATUS 0x%08x, address 0x%llx\n",
+	       f.mmu_raw, f.mmu_status, (unsigned long long)f.mmu_address);
+	printk("osal(mali-jm):   header %08x %08x %08x %08x %08x %08x %08x %08x\n", f.header[0],
+	       f.header[1], f.header[2], f.header[3], f.header[4], f.header[5], f.header[6],
+	       f.header[7]);
+	printk("osal(mali-jm):   the GPU was %s (restart %u)\n",
+	       c.dead != 0u ? "NOT restarted: every later kick is -EIO" : "restarted", c.restarts);
+}
+
+/* The op `wait`: 0 the kick ran, 1 the time is over, -EIO the kick was lost. */
+static int wait_for(int64_t fence, int64_t timeout_us)
+{
+	const uint64_t t0 = now_us();
+	int rc;
+
+	for (;;) {
+		unsigned int key = irq_lock();
+
+		rc = yd_h618_osal_poll(fence);
+		irq_unlock(key);
+		if (rc != 1 || (timeout_us >= 0 && now_us() - t0 >= (uint64_t)timeout_us)) {
+			break;
+		}
+		k_busy_wait(WAIT_POLL_US);
+	}
+	s.waited_us += now_us() - t0;
+	fault_print();
+	return rc;
+}
+
 static void z_shutdown(void)
 {
-	int rc = yd_h618_osal_shutdown();
+	unsigned int key;
+	int64_t last;
+	int rc;
 
+	/* bounded: a kick that hangs is stopped and lost */
+	while ((last = yd_h618_osal_oldest()) != 0) {
+		(void)wait_for(last, -1);
+	}
+	key = irq_lock();
+	rc = yd_h618_osal_shutdown();
+	irq_unlock(key);
 	s.inited = false;
 	printk("osal(mali-jm): shutdown rc %d\n", rc);
 	osal_mali_diag_print();
@@ -194,13 +297,31 @@ static void z_shutdown(void)
 
 static int z_gpu_alloc(uint64_t heap_base, size_t size, uint32_t flags, struct osal_gpu_mem *out)
 {
+	unsigned int key;
+	int64_t kick;
+	int rc;
+
 	ARG_UNUSED(heap_base);
-	return yd_h618_osal_alloc(size, flags & OSAL_MEM_GPU_EXEC, out);
+	for (;;) {
+		key = irq_lock();
+		rc = yd_h618_osal_alloc(size, flags & OSAL_MEM_GPU_EXEC, out);
+		kick = yd_h618_osal_oldest();
+		irq_unlock(key);
+		if (rc != -ENOMEM || kick == 0) {
+			return rc;
+		}
+		/* what the kick holds comes back with it */
+		(void)wait_for(kick, -1);
+	}
 }
 
 static int z_gpu_free(struct osal_gpu_mem *mem)
 {
-	return yd_h618_osal_free(mem);
+	unsigned int key = irq_lock();
+	int rc = yd_h618_osal_free(mem);
+
+	irq_unlock(key);
+	return rc;
 }
 
 static int z_map_phys(uint64_t heap_base, uint64_t phys, size_t size, uint32_t flags,
@@ -220,31 +341,6 @@ static void z_cache_nop(void *cpu, size_t n)
 
 /* ---- submit + completion ------------------------------------------------ */
 
-static void fault_print(void)
-{
-	static uint64_t told;
-	struct yd_h618_osal_counts c;
-	struct yd_h618_osal_fault f;
-
-	(void)yd_h618_osal_counts(&c);
-	if (yd_h618_osal_fault(&f) != 0 || f.kick == 0u || f.kick == told) {
-		return; /* refused by a dead OSAL: told when it died */
-	}
-	told = f.kick;
-	printk("osal(mali-jm): kick %llu LOST: slot %u (%s)%s after %u us, JS_STATUS 0x%08x, head "
-	       "0x%llx, tail 0x%llx, JS_COMMAND_NEXT 0x%x\n",
-	       (unsigned long long)f.kick, f.slot, f.slot == 1u ? "vertex/tiler" : "fragment",
-	       f.timed_out != 0u ? " timed out" : "", f.waited_us, f.js_status,
-	       (unsigned long long)f.head, (unsigned long long)f.tail, f.busy);
-	printk("osal(mali-jm):   MMU_INT_RAWSTAT 0x%x, AS_FAULTSTATUS 0x%08x, address 0x%llx\n",
-	       f.mmu_raw, f.mmu_status, (unsigned long long)f.mmu_address);
-	printk("osal(mali-jm):   header %08x %08x %08x %08x %08x %08x %08x %08x\n", f.header[0],
-	       f.header[1], f.header[2], f.header[3], f.header[4], f.header[5], f.header[6],
-	       f.header[7]);
-	printk("osal(mali-jm):   the GPU was %s (restart %u)\n",
-	       c.dead != 0u ? "NOT restarted: every later kick is -EIO" : "restarted", c.restarts);
-}
-
 static int64_t z_submit(const void *kick_desc, size_t kick_desc_len)
 {
 	const struct osal_mali_job_kick *k = kick_desc;
@@ -253,26 +349,34 @@ static int64_t z_submit(const void *kick_desc, size_t kick_desc_len)
 	if (k == NULL || kick_desc_len != sizeof(*k)) {
 		return -EINVAL;
 	}
-	fence = yd_h618_osal_submit(k->vertex_tiler, k->fragment);
-	if (fence == -EIO) {
-		fault_print();
-	}
-	return fence;
-}
+	for (;;) {
+		unsigned int key = irq_lock();
 
-static int z_wait(int64_t fence, int64_t timeout_us)
-{
-	ARG_UNUSED(timeout_us); /* a fence given out is complete */
-	return yd_h618_osal_wait(fence);
+		fence = yd_h618_osal_submit(k->vertex_tiler, k->fragment);
+		irq_unlock(key);
+		if (fence != -EAGAIN) {
+			break;
+		}
+		(void)wait_for(yd_h618_osal_oldest(), -1);
+	}
+	fault_print();
+	return fence;
 }
 
 static int64_t z_completed(void)
 {
-	return yd_h618_osal_completed();
+	unsigned int key = irq_lock();
+	int64_t done = yd_h618_osal_completed();
+
+	irq_unlock(key);
+	fault_print();
+	return done;
 }
 
 static int z_query(uint32_t what, void *out, size_t out_sz)
 {
+	unsigned int key;
+
 	if (out == NULL) {
 		return -EINVAL;
 	}
@@ -310,7 +414,9 @@ static int z_query(uint32_t what, void *out, size_t out_sz)
 		if (out_sz != sizeof(uint32_t)) {
 			return -EINVAL;
 		}
+		key = irq_lock();
 		yd_h618_osal_frame_open(*(const uint32_t *)out);
+		irq_unlock(key);
 		return 0;
 	case OSAL_QUERY_CLOCK_NS:
 	case OSAL_QUERY_DRAW_STATS:
@@ -353,7 +459,7 @@ const struct osal_ops osal_zephyr_ops = {
 	.cache_flush  = z_cache_nop,
 	.cache_invd   = z_cache_nop,
 	.submit       = z_submit,
-	.wait         = z_wait,
+	.wait         = wait_for,
 	.completed    = z_completed,
 	.query        = z_query,
 	.log          = z_log,

@@ -25,13 +25,11 @@ file or the other.
 
 ## Decisions
 
-- **A kick is synchronous.** `submit` runs the vertex/tiler chain on slot 1,
-  polls it to its end, then runs the fragment chain on slot 0. The back end
-  builds a frame's two chains so that the second needs all of the first, and
-  the board's images have no GPU interrupt. A fence that was given out is
-  complete, so `wait` never waits. The price is that the CPU does not record
-  the next frame while the GPU draws; an application that needs both has to
-  have the slots' `_NEXT` registers and the interrupt.
+- **A kick runs beside the CPU.** `submit` starts the vertex/tiler chain on
+  slot 1 and returns; the fragment chain on slot 0 starts when the first has
+  ended, and the next kick after that. One kick runs and one waits. A third
+  waits in `submit` for the running one. Kicks do not overlap each other,
+  because they share the tiler heap. "A kick in flight" below has the rules.
 - **One address space, mapped once.** The heap and the whole carve-out are
   mapped at the bring-up. Nothing is mapped later, so no TLB flush can be
   forgotten. The carve-out is executable as a whole, because its pages change
@@ -43,12 +41,14 @@ file or the other.
 - **Programs stay inside 16 MiB.** Bifrost's program counter has 24 bits, so a
   buffer with `OSAL_MEM_GPU_EXEC` does not cross a 16 MiB boundary of the GPU
   address. The carve-out starts at one.
-- **A free waits for one frame at most.** With no kick outstanding, only the
-  frame being recorded can still name a freed buffer. Its pages are held until
-  the next kick has run, or until the back end says that no frame is open.
+- **A free waits for the kicks that can name the buffer.** These are the ones
+  outstanding and the frame being recorded. The pages come back when the last
+  of them has ended. An allocation that finds no room waits for the oldest kick
+  and tries again.
 - **A lost kick restarts the GPU.** The job manager is reset and brought up
   again over the same tables, at most 16 times in an image. After that every
-  kick is refused; the console says so once.
+  kick is refused; the console says so once. The kick waiting behind the lost
+  one starts after the restart.
 - **The CPU's side is non-cacheable**, so the cache ops do nothing. The jobs'
   start and end flags do the GPU's caches.
 - **The compile allocates.** The Bifrost compiler uses Rust's `alloc`. Its
@@ -61,6 +61,33 @@ file or the other.
   symbols of `libyakogl.a` local, the allocator's among them, so the two never
   meet at the link. A block is freed by the archive that allocated it: nothing
   allocated in Rust crosses the GL ABI.
+
+## A kick in flight
+
+The state is `board::orangepi_zero2w_osal`; `zephyr_mali_jm.c` calls it with the
+interrupts locked, so the interrupt and the callers take turns.
+
+- **The interrupt chains, the callers complete.** The GPU's job interrupt (SPI
+  95, `linux:arch/arm64/boot/dts/allwinner/sun50i-h616.dtsi:153-160`) starts the
+  fragment chain and the next kick. This is what the V3D's OSAL does with its
+  bins and renders. The Malis with a firmware need no interrupt for it: there
+  the firmware chains. Restarts, frees and the log are never done in the
+  interrupt.
+- **The interrupt is not needed for the result.** Each OSAL call, and each look
+  of a wait (every 10 us), does the same step as the interrupt. A lost
+  interrupt costs the overlap, not a frame. The console counts who saw the
+  ends.
+- **A storm ends.** After 64 interrupts in a row with nothing to do, the GPU's
+  job interrupts are masked and the GIC line is disabled for the rest of the
+  run. The callers go on as above.
+- **A chain has 500 ms** from its start, by the clock. The next call then stops
+  it, and its kick is lost. A wait is therefore bounded by its own kick and the
+  one before it.
+- **A frame's memory is its own while its kick is in flight.** The back end has
+  two sets of arenas and waits for a set's fence before it uses it again
+  (`src/mali/backend.rs`, `wait_slot`).
+- **The end of the run** turns the GPU off with the interrupts locked, whatever
+  is in flight: the running chain is stopped, and a waiting kick is not started.
 
 ## The memory of `opi_gl_tri`
 
@@ -89,13 +116,13 @@ beside it.
 
 - **Windows** are parts of the carve-out's last `YAKOGL_MALI_WINDOW_BYTES`,
   which the OSAL's allocator leaves alone. The sizes in `app.conf` hold three
-  full screens there. An EGL window that is double-buffered takes one of them
+  full screens there, or four windows of 1024x600. An EGL window that is double-buffered takes one of them
   and gets its ring's other two buffers from the rest of the carve-out.
 - **eglSwapBuffers blocks** until the frame before the one just drawn is on the
-  screen: `board_show()` waits for the vertical blanking (the HDMI note, "An
-  animated picture"). The kick before it is synchronous, so a buffer that is
-  shown is finished. A frame whose CPU and GPU time is more than a refresh
-  period costs whole periods.
+  screen. It waits for that frame's fence, then `board_show()` waits for the
+  vertical blanking (the HDMI note, "An animated picture"), so a buffer that is
+  shown is finished. The frame just drawn runs meanwhile. A frame costs whole
+  refresh periods, as many as the longer of its CPU and GPU time needs.
 - **The watchdog** is fed by the main loop, through `board_watchdog_feed()`,
   `board_progress()` and `board_show()`; no timer feeds it. Between two of them
   a program has 16 s, and building its shaders is what takes longest: the
@@ -110,6 +137,11 @@ design's 1024x600, in the middle of the screen, so that its first frame is
 checked against the reference points. The demo's vehicle drives the picture, as
 on the other boards; there is no touch input.
 
+The sample shows its windows itself (`SLINT_PIPELINE`): it swaps frame k, waits
+for the fence of k - 1 and shows k - 1. The picture is one frame later than
+without. It has four windows, so that the one it draws into left the screen a
+whole period earlier, whichever way the display engine takes a new address.
+
 `tools/mali/panfrost`'s `pf_slint` runs the same Rust archive on a host over the
 G31 mock and prints what the image has to hold. The sizes follow from it:
 
@@ -120,7 +152,7 @@ G31 mock and prints what the image has to hold. The sizes follow from it:
 | the shader store (`YAKOGL_SHADERC_KEEP_BYTES`) | 0.35 MiB | 1 MiB |
 | the main stack | between 128 and 192 KiB | 512 KiB |
 | the UI heap (`main.c`) | under 1 MiB | 48 MiB |
-| GPU memory, three windows of 7.1 MiB in all among it | 19 MiB | 48 MiB |
+| GPU memory, four windows of 9.5 MiB in all among it | 22 MiB | 48 MiB |
 | the tiler heap | not known to the mock | 16 MiB |
 
 The first frame links every program FemtoVG has, 36 of them, before anything is

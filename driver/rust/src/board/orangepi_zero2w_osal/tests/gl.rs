@@ -97,10 +97,10 @@ unsafe extern "C" fn o_submit(kick: *const c_void, len: usize) -> i64 {
     })
 }
 unsafe extern "C" fn o_wait(fence: i64, _: i64) -> i32 {
-    with(|g| g.r.osal.wait(fence))
+    with(|g| g.r.wait(fence))
 }
 unsafe extern "C" fn o_completed() -> i64 {
-    with(|g| g.r.osal.completed())
+    with(|g| g.r.completed())
 }
 unsafe extern "C" fn o_query(what: u32, out: *mut c_void, sz: usize) -> i32 {
     with(|g| {

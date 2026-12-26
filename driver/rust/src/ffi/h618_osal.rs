@@ -9,9 +9,9 @@ use core::mem::size_of;
 
 use super::h618::mali::{barrier, probe_record, Traced, YdH618GpuProbe};
 use super::OsalGpuMem;
-use crate::board::orangepi_zero2w_osal::{Alloc, Mem, Osal, UpStop};
+use crate::board::orangepi_zero2w_osal::{Alloc, Env, Mem, Osal, UpStop};
 use crate::errno::{EINVAL, EIO};
-use crate::gpu::mali::jm::JmProbe;
+use crate::gpu::mali::jm::{JmProbe, Kick};
 use crate::gpu::mali::pgtable::{Table, PAGE};
 use crate::mmio::Hw;
 
@@ -72,6 +72,13 @@ pub struct YdH618OsalCounts {
     pub refused_frees: u32,
     pub restarts: u32,
     pub dead: u32,
+    pub idle_us: u64,
+    pub overlapped: u32,
+    pub ends_irq: u32,
+    pub ends_poll: u32,
+    pub spurious: u32,
+    pub irq_on: u32,
+    pub reserved: u32,
 }
 
 /// `struct yd_h618_osal_fault`: the last kick that failed.
@@ -100,31 +107,51 @@ const _: () = {
     assert!(size_of::<YdH618OsalMem>() == 72);
     assert!(size_of::<YdH618OsalUp>() == 180);
     assert!(size_of::<YdH618OsalThreads>() == 16);
-    assert!(size_of::<YdH618OsalCounts>() == 72);
+    assert!(size_of::<YdH618OsalCounts>() == 104);
     assert!(size_of::<YdH618OsalFault>() == 96);
 };
 
-/// The image's one OSAL, the trace its register accesses are recorded in and
-/// the delay it polls with. The library calls the ops one at a time
-/// (include/gles_osal.h, "threads").
+/// The image's one OSAL, the trace its register accesses are recorded in, the
+/// delay and the clock it polls with. The library calls the ops one at a time
+/// (include/gles_osal.h, "threads"), and the image locks its interrupts round
+/// every entry, so [`yd_h618_osal_irq`] runs between two of them.
 struct Cell(core::cell::UnsafeCell<State>);
 
 struct State {
     osal: Osal,
     gpu: usize,
     trace: *mut u32,
-    delay_us: Option<extern "C" fn(u32)>,
+    clock: Option<Clock>,
+}
+
+/// The image's busy wait and its microseconds.
+#[derive(Clone, Copy)]
+struct Clock {
+    delay_us: extern "C" fn(u32),
+    now_us: extern "C" fn() -> u64,
+}
+
+impl Env for Clock {
+    fn barrier(&mut self) {
+        barrier();
+    }
+    fn now_us(&mut self) -> u64 {
+        (self.now_us)()
+    }
+    fn delay_us(&mut self, us: u32) {
+        (self.delay_us)(us);
+    }
+    fn read(&mut self, cpu: usize) -> u32 {
+        // SAFETY: the OSAL gives the address of a word of the carve-out.
+        unsafe { (cpu as *const u32).read_volatile() }
+    }
 }
 
 // SAFETY: see [`Cell`]; only the entries below reach it.
 unsafe impl Sync for Cell {}
 
-static STATE: Cell = Cell(core::cell::UnsafeCell::new(State {
-    osal: Osal::new(),
-    gpu: 0,
-    trace: core::ptr::null_mut(),
-    delay_us: None,
-}));
+static STATE: Cell =
+    Cell(core::cell::UnsafeCell::new(State { osal: Osal::new(), gpu: 0, trace: core::ptr::null_mut(), clock: None }));
 
 /// # Safety
 /// One thread, and no other reference alive.
@@ -159,27 +186,28 @@ fn fill(out: &mut OsalGpuMem, a: &Alloc) {
 /// # Safety
 /// `gpu` maps the GPU's registers for as long as the OSAL is used; `mem`'s
 /// areas are as [`YdH618OsalMem`] says, the GPU's alone from here on;
-/// `trace` is null or four aligned words, uncached; `delay_us` busy-waits;
-/// `out` is valid for a write. One thread for this and every entry below.
+/// `trace` is null or four aligned words, uncached; `delay_us` busy-waits,
+/// `now_us` does not go back; `out` is valid for a write. One call at a time
+/// for this and every entry below, with interrupts locked.
 #[no_mangle]
 pub unsafe extern "C" fn yd_h618_osal_up(
     gpu: usize,
     mem: *const YdH618OsalMem,
     delay_us: Option<extern "C" fn(u32)>,
+    now_us: Option<extern "C" fn() -> u64>,
     trace: *mut u32,
     out: *mut YdH618OsalUp,
 ) -> i32 {
     // SAFETY: the caller's contract.
-    let (Some(mem), Some(out), Some(delay)) = (unsafe { mem.as_ref() }, unsafe { out.as_mut() }, delay_us) else {
-        return -EINVAL;
-    };
+    let (Some(mem), Some(out)) = (unsafe { mem.as_ref() }, unsafe { out.as_mut() }) else { return -EINVAL };
+    let (Some(delay), Some(now_us)) = (delay_us, now_us) else { return -EINVAL };
     *out = YdH618OsalUp { stop: YD_H618_OSAL_STOP_MEMORY, ..YdH618OsalUp::default() };
     if gpu == 0 || mem.tables.is_null() || mem.carve.is_null() || mem.tables as u64 & (PAGE - 1) != 0 {
         return -EINVAL;
     }
     // SAFETY: the caller's contract.
     let s = unsafe { state() };
-    (s.gpu, s.trace, s.delay_us) = (gpu, trace, delay_us);
+    (s.gpu, s.trace, s.clock) = (gpu, trace, Some(Clock { delay_us: delay, now_us }));
     // SAFETY: `gpu` and `trace` as just given.
     let regs = unsafe { s.regs() };
     // SAFETY: the caller's contract: `table_pages` pages nothing else uses.
@@ -262,8 +290,9 @@ pub unsafe extern "C" fn yd_h618_osal_map_phys(phys: u64, size: usize, out: *mut
     }
 }
 
-/// `submit` of a `struct osal_mali_job_kick`: both chains have run when it
-/// returns the fence; `-EIO`: the kick is lost ([`yd_h618_osal_fault`]).
+/// `submit` of a `struct osal_mali_job_kick`: its fence; the kick runs, or
+/// waits for the one before it. `-EAGAIN`: one runs and one waits; ask again
+/// after a wait for `yd_h618_osal_oldest`. `-EIO`: the GPU is dead.
 ///
 /// # Safety
 /// As [`yd_h618_osal_up`]'s; the chains are the back end's.
@@ -271,33 +300,79 @@ pub unsafe extern "C" fn yd_h618_osal_map_phys(phys: u64, size: usize, out: *mut
 pub unsafe extern "C" fn yd_h618_osal_submit(vertex_tiler: u64, fragment: u64) -> i64 {
     // SAFETY: the caller's contract.
     let s = unsafe { state() };
-    let Some(delay) = s.delay_us else { return -i64::from(EINVAL) };
+    let Some(mut clock) = s.clock else { return -i64::from(EINVAL) };
     // SAFETY: `up` stored them.
     let regs = unsafe { s.regs() };
-    s.osal.submit(&regs, vertex_tiler, fragment, &mut barrier, &mut |us| delay(us), &mut |at| {
-        // SAFETY: the OSAL gives the address of a word of the carve-out.
-        unsafe { (at as *const u32).read_volatile() }
-    })
+    s.osal.submit(&regs, Kick { vertex_tiler, fragment }, &mut clock)
 }
 
-/// `wait`: 0, or `-EINVAL` for a fence never given out.
+/// One look at `fence`: 0 complete, 1 not yet, `-EIO`: its kick was lost
+/// ([`yd_h618_osal_fault`]), `-EINVAL`: never given out. A look that finds a
+/// fault, or a chain past its time, restarts the GPU before it returns.
 ///
 /// # Safety
 /// As [`yd_h618_osal_up`]'s.
 #[no_mangle]
-pub unsafe extern "C" fn yd_h618_osal_wait(fence: i64) -> i32 {
+pub unsafe extern "C" fn yd_h618_osal_poll(fence: i64) -> i32 {
     // SAFETY: the caller's contract.
-    unsafe { state() }.osal.wait(fence)
+    let s = unsafe { state() };
+    let Some(mut clock) = s.clock else { return -EINVAL };
+    // SAFETY: `up` stored them.
+    let regs = unsafe { s.regs() };
+    s.osal.poll(&regs, fence, &mut clock)
 }
 
-/// `completed`.
+/// `completed`: the last fence complete, after one look at the GPU.
 ///
 /// # Safety
 /// As [`yd_h618_osal_up`]'s.
 #[no_mangle]
 pub unsafe extern "C" fn yd_h618_osal_completed() -> i64 {
     // SAFETY: the caller's contract.
-    unsafe { state() }.osal.completed()
+    let s = unsafe { state() };
+    let Some(mut clock) = s.clock else { return 0 };
+    // SAFETY: `up` stored them.
+    let regs = unsafe { s.regs() };
+    s.osal.completed(&regs, &mut clock)
+}
+
+/// The oldest fence not yet seen complete; 0: none.
+///
+/// # Safety
+/// As [`yd_h618_osal_up`]'s.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_osal_oldest() -> i64 {
+    // SAFETY: the caller's contract.
+    unsafe { state() }.osal.outstanding().unwrap_or(0)
+}
+
+/// The job interrupt's bits on at the GPU; the image has connected its line
+/// to a handler that calls [`yd_h618_osal_irq`].
+///
+/// # Safety
+/// As [`yd_h618_osal_up`]'s.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_osal_irq_on() {
+    // SAFETY: the caller's contract.
+    let s = unsafe { state() };
+    // SAFETY: `up` stored them; without an `up` nothing is written.
+    let regs = unsafe { s.regs() };
+    s.osal.irq_on(&regs);
+}
+
+/// The job interrupt's handler: 1, or 0 when the line is to be turned off
+/// for good (board::orangepi_zero2w_osal::Osal::irq).
+///
+/// # Safety
+/// As [`yd_h618_osal_up`]'s, in the interrupt.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_osal_irq() -> u32 {
+    // SAFETY: the caller's contract.
+    let s = unsafe { state() };
+    let Some(mut clock) = s.clock else { return 0 };
+    // SAFETY: `up` stored them.
+    let regs = unsafe { s.regs() };
+    u32::from(s.osal.irq(&regs, clock.now_us()))
 }
 
 /// `OSAL_QUERY_MALI_FRAME_OPEN`.
@@ -374,6 +449,13 @@ pub unsafe extern "C" fn yd_h618_osal_counts(out: *mut YdH618OsalCounts) -> i32 
         refused_frees: c.refused_frees,
         restarts: c.restarts,
         dead: u32::from(s.osal.is_dead()),
+        idle_us: c.idle_us,
+        overlapped: c.overlapped,
+        ends_irq: c.ends_irq,
+        ends_poll: c.ends_poll,
+        spurious: c.spurious,
+        irq_on: u32::from(s.osal.irq_is_on()),
+        reserved: 0,
     };
     0
 }
@@ -414,10 +496,10 @@ pub unsafe extern "C" fn yd_h618_osal_fault(out: *mut YdH618OsalFault) -> i32 {
 pub unsafe extern "C" fn yd_h618_osal_shutdown() -> i32 {
     // SAFETY: the caller's contract.
     let s = unsafe { state() };
-    let Some(delay) = s.delay_us else { return -EINVAL };
+    let Some(mut clock) = s.clock else { return -EINVAL };
     // SAFETY: `up` stored them.
     let regs = unsafe { s.regs() };
-    if s.osal.shutdown(&regs, &mut |us| delay(us)) {
+    if s.osal.shutdown(&regs, &mut |us| clock.delay_us(us)) {
         0
     } else {
         -EINVAL
@@ -443,7 +525,7 @@ mod tests {
             let l = H.lines().find(|l| l.starts_with(&format!("#define {name} "))).expect(name);
             assert_eq!(l.split_whitespace().nth(2).unwrap().parse::<u32>().unwrap(), v, "{name}");
         }
-        for (name, n) in [("mem", 72), ("up", 180), ("threads", 16), ("counts", 72), ("fault", 96)] {
+        for (name, n) in [("mem", 72), ("up", 180), ("threads", 16), ("counts", 104), ("fault", 96)] {
             let want = format!("_Static_assert(sizeof(struct yd_h618_osal_{name}) == {n},");
             assert!(H.contains(&want), "{want}");
         }
@@ -466,12 +548,20 @@ mod tests {
     #[test]
     fn before_the_up_every_entry_refuses() {
         extern "C" fn d(_: u32) {}
+        extern "C" fn t() -> u64 {
+            0
+        }
         let mut up = YdH618OsalUp::default();
         // SAFETY: each call returns before it touches a register.
         unsafe {
-            assert_eq!(yd_h618_osal_up(1, core::ptr::null(), Some(d), core::ptr::null_mut(), &mut up), -EINVAL);
+            assert_eq!(
+                yd_h618_osal_up(1, core::ptr::null(), Some(d), Some(t), core::ptr::null_mut(), &mut up),
+                -EINVAL
+            );
             assert_eq!(yd_h618_osal_alloc(4096, 0, core::ptr::null_mut()), -EINVAL);
             assert_eq!(yd_h618_osal_submit(0x1000_0000, 0), -i64::from(EINVAL));
+            assert_eq!((yd_h618_osal_poll(1), yd_h618_osal_completed(), yd_h618_osal_oldest()), (-EINVAL, 0, 0));
+            assert_eq!(yd_h618_osal_irq(), 0);
             assert_eq!(yd_h618_osal_gpu(core::ptr::null_mut(), core::ptr::null_mut()), -EINVAL);
             assert_eq!(yd_h618_osal_shutdown(), -EINVAL);
         }
