@@ -80,13 +80,19 @@ bring-up samples `gc_fence` and `gc_clear`; `triangle` and `slint` are under
   board.
 - `orangepi_zero2w/opi_hello`: the first image on the Orange Pi Zero 2W
   (issue #33058): the build line and the SoC watchdog's arming on uart0,
-  ten seconds on the system timer, then PSCI reset; `wdt_proof.conf` stops
-  the feeding instead. Built, not run on the board.
+  ten seconds on the system timer, then the watchdog's reset.
+- `orangepi_zero2w/opi_wdt`: what the SoC watchdog does when a running count
+  gets a shorter interval and no restart, which is how BL31's PSCI reset uses
+  it. No GPU.
 - `orangepi_zero2w/opi_gpu_id`: the board's first GPU image: the Mali-G31
   powered, clocked and out of reset (`soc::h618`), its identity read with no
   write, then the job manager's bring-up (`gpu::mali::jm`: reset, quirk
-  writes, L2, shader cores, tiler), a line after every step, the PSCI reset
-  at the end. Built, not run on the board.
+  writes, L2, shader cores, tiler), a line after every step, the GPU stopped
+  and powered off at the end.
+- `orangepi_zero2w/noua/`: how the images above are started and read on
+  the unit that has no UART access: a one-shot U-Boot script, the console in
+  DRAM and a status word in the RTC, both read by Linux after the reset
+  (its `README.md` has the board procedure).
 - `verdin_imx95/*`: the Verdin iMX95's first-session probes (`imx95_wdog`,
   `imx95_scmi`, `imx95_ident`, `imx95_fw`, `imx95_dsi_ids`) and the Linux
   day-one reading (`linux_day_one/`), `tools/probes/verdin_imx95/README.md`.

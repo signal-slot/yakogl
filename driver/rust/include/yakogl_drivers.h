@@ -535,7 +535,11 @@ int yd_t6_hdmi0_pins(uintptr_t ioc, struct yd_t6_pins *out);
  * job manager's bring-up (identity, refused before any write unless a G31;
  * soft reset, hard reset after its timeout; the G31's quirk writes; L2,
  * shader cores, tiler; job and MMU interrupts masked and cleared): 0, -EIO
- * (out->stop), -EINVAL. */
+ * (out->stop), -EINVAL. yd_h618_gpu_off: jobs stopped, AS0
+ * disabled, the GPU reset, then gated, held in reset and powered off; only
+ * after yd_h618_gpu_up returned 0. Bounded, any context; trace: 4 uncached
+ * words, or NULL: the GPU accesses begun, the last one's offset (bit 31: a
+ * write), its value, the accesses completed. 0, -EINVAL. */
 #define YD_H618_GPU_PHYS  0x01800000u /* 0x40000 bytes */
 #define YD_H618_CCU_PHYS  0x03001000u
 #define YD_H618_WDT_PHYS  0x030090a0u /* 0x20 bytes */
@@ -597,6 +601,14 @@ struct yd_h618_gpu_probe {
 	struct yd_h618_gpu_ident ident; /* read after the reset */
 };
 
+struct yd_h618_quiet {
+	uint32_t js_before; /* JOB_INT_JS_STATE before the stops */
+	uint32_t js_after;  /* and after them: not 0, a slot did not stop */
+	uint32_t as_status; /* AS_STATUS when AS0 could not be disabled, else ~0 */
+	uint32_t reset_raw; /* GPU_INT_RAWSTAT when neither reset completed, else ~0 */
+};
+
+_Static_assert(sizeof(struct yd_h618_quiet) == 16, "struct yd_h618_quiet");
 _Static_assert(sizeof(struct yd_h618_gpu_up) == 44, "struct yd_h618_gpu_up");
 _Static_assert(sizeof(struct yd_h618_gpu_ident) == 124, "struct yd_h618_gpu_ident");
 _Static_assert(sizeof(struct yd_h618_gpu_probe) == 172, "struct yd_h618_gpu_probe");
@@ -607,6 +619,8 @@ void yd_h618_wdt_stop(uintptr_t base);
 int yd_h618_gpu_up(const struct yd_h618_bases *b, void (*delay_us)(uint32_t), struct yd_h618_gpu_up *out);
 int yd_h618_gpu_ident(uintptr_t gpu, struct yd_h618_gpu_ident *out);
 int yd_h618_gpu_probe(uintptr_t gpu, void (*delay_us)(uint32_t), struct yd_h618_gpu_probe *out);
+int yd_h618_gpu_off(const struct yd_h618_bases *b, uintptr_t gpu, void (*delay_us)(uint32_t), uint32_t *trace,
+		    struct yd_h618_quiet *out);
 
 /* ---- STM32MP2 OP-TEE watchdog (soc::stm32mp2::smc_wdt; feature stm32mp2) --
  * The arm,smc-wdt service by SMC, func_id the board's arm,smc-id (0xbc000000
