@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-26-reterminal-gles3-194c1738-tmu-tm2: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=gles3
+commit=194c17389ebf713927c3072031d1702cf873016a
+date=2026-12-26
+result=cases
+listed=all
+scope=tmu-tm2: image TM2 of tools/cts/reterminal-tmu-tree.txt (shaders.derivate dfdx, dfdy and fwidth texture.basic, texture.float_fastest and texture.float_nicest), built with MSAA_FBO=1 (msaa-fbo=ON, CONFIG_YAKOGL_MSAA_FBO=y); measured on the reTerminal (CM4), not on the Raspberry Pi 4
