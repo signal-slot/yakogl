@@ -1350,6 +1350,22 @@ fn a_return_inside_a_loop_takes_nir_lower_returns_flag() {
     assert!(ours.contains("break"), "{ours}");
 }
 
+/// A void callee's return before its end is translated, not refused: the
+/// front end's flag form (ir.rs `TableForm::VoidReturn`), read as
+/// nir_lower_returns' `return` flag and the predicated rest (byte-equal to
+/// Mesa in tests/mali_snir_fn_lower.rs).
+#[test]
+fn a_void_functions_early_return_takes_nir_lower_returns_flag() {
+    let src = "precision highp float; precision highp int; uniform vec4 u; varying vec4 v; \
+               void f(float x) { if (x > 0.5) return; gl_FragColor = vec4(x); } \
+               void main() { f(u.x); }";
+    let ours = match at_ssa(SHC_STAGE_FRAGMENT, src, &hand_partner(SHC_STAGE_FRAGMENT, src)) {
+        Ok(t) => t,
+        Err(e) => panic!("{src}: refused: {e}"),
+    };
+    assert!(ours.contains("if"), "{ours}");
+}
+
 /// The calls the translation does not build are refused by name.
 #[test]
 fn call_shapes_outside_the_rules_are_refused_by_name() {
@@ -1357,11 +1373,6 @@ fn call_shapes_outside_the_rules_are_refused_by_name() {
         std::format!("precision highp float; precision highp int; uniform vec4 u; varying vec4 v; {decls} void main() {{ {body} }}")
     };
     let cases: &[(String, &str)] = &[
-        /* no return_tmp in a void function's early return */
-        (
-            fs("void f(float x) { if (x > 0.5) return; gl_FragColor = vec4(x); }", "f(u.x);"),
-            "a return before the end of a void function",
-        ),
         /* the front end folds a constant argument through the parameter */
         (
             fs(
