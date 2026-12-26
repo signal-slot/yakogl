@@ -104,7 +104,7 @@ fn load(name: &str) -> mali_ref::Reference {
 }
 
 use core::ffi::c_char;
-use yakogl::shaderc::online::mali::snir::{product, PassError};
+use yakogl::shaderc::online::mali::snir::product;
 use yakogl::shaderc::online::mali::MaliShader;
 use yakogl::shaderc::online::SHC_ONLINE;
 use yakogl::shaderc::{
@@ -174,8 +174,7 @@ fn program(vs: &str, fs: &str, map: Option<&ShcAttribMap>) -> Result<mali_ref::P
     let src = product::Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map };
     let p = match product::compile_program(src, &a) {
         Ok(p) => p,
-        Err(PassError::Refused { pass, shape }) => return Err(format!("{pass}: {shape}")),
-        Err(PassError::Mali(e)) => return Err(format!("{e:?}")),
+        Err(e) => return Err(mali_ref::path_refusal(e)),
     };
     let stage = |c: &yakogl::shaderc::online::mali::StageCode<'_>| mali_ref::Stage {
         code: c.code.to_vec(),
@@ -333,7 +332,9 @@ fn the_bind_aliasing_sources_alone_are_refused_past_the_generic_slots() {
     for &name in BOUND {
         let r = load(name);
         match program(&r.vs, &r.fs, None) {
-            Err(e) => assert_eq!(e, PAST_THE_SLOTS, "{name}: refused with another text"),
+            Err(e) => {
+                assert_eq!(e, format!("{PAST_THE_SLOTS} {}", mali_ref::GAP_SUFFIX), "{name}: refused with another text")
+            }
             Ok(_) => panic!("{name}: compiled without its bindings"),
         }
     }
