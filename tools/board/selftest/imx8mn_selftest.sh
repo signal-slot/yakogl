@@ -485,4 +485,34 @@ fake_end
 check "fake stage with the console at U-Boot: rc 3, nothing written (no Linux shell)" eval '[ "$rc" = 3 ] && [ ! -e "$FB/mnt/yakogl" ]'
 check "the staging runs: no ssh, scp or other stub ran" untouched
 
+# gzip framing: an image that compresses goes over the console as gzip, the
+# board unpacks it with gunzip and the sha256 read back is of the unpacked
+# file; one that does not compress, or a small one, goes as before
+cp "$S/img/imx8mn.bin" "$S/img/gz.bin"; head -c 131072 /dev/zero >> "$S/img/gz.bin"
+cp "$S/img/imx8mn.bin" "$S/img/rnd.bin"; head -c 65536 /dev/urandom >> "$S/img/rnd.bin"
+for k in gz rnd; do
+    M=$S/mnt-$k; mkdir -p "$M"; echo tee > "$M/tee.bin"; export FAKE_MNT=$M
+    fake shell
+    out=$(real stage "$S/img/$k.bin" 1 2>&1)
+    eval "rc_$k=\$?"
+    eval "out_$k=\$out"
+    cp "$FB/typed.log" "$S/typed-$k.log"
+    fake_end
+done
+unset FAKE_MNT
+check "fake stage of a compressible image: sent as .gz, unpacked by gunzip on the board, the file equal, no .gz or .part left" \
+    eval '[ "$rc_gz" = 0 ] && cmp -s "$S/img/gz.bin" "$S/mnt-gz/yakogl/zephyr.bin" && grep -q "base64 -d >> .*zephyr.bin.gz" "$S/typed-gz.log" &&
+          grep -q "gunzip -c .*zephyr.bin.gz > .*zephyr.bin.part" "$S/typed-gz.log" && ! grep -q "base64 -d >> .*zephyr.bin.part" "$S/typed-gz.log" &&
+          [ -z "$(ls "$S"/mnt-gz/yakogl | grep -E "\.(gz|part)\$")" ]'
+check "fake stage of a compressible image: the sha256 read back is of the unpacked file, and fewer bytes were typed than the raw framing needs" \
+    eval 'sha=$(sha256sum "$S/img/gz.bin" | cut -d" " -f1); sz=$(wc -c < "$S/img/gz.bin");
+          hs "$out_gz" | grep -q "imx8mn-files: /run/media/boot-mmcblk2p1/yakogl/zephyr.bin $sz bytes sha256 $sha read back" &&
+          grep -q "sha256sum .*zephyr.bin; echo" "$S/typed-gz.log" &&
+          [ "$(wc -c < "$S/typed-gz.log")" -lt $((sz / 600 * 800 / 4)) ]'
+check "fake stage of an incompressible image: no gzip, no gunzip typed, the file equal" \
+    eval '[ "$rc_rnd" = 0 ] && cmp -s "$S/img/rnd.bin" "$S/mnt-rnd/yakogl/zephyr.bin" && ! grep -qE "gunzip|\.gz" "$S/typed-rnd.log" &&
+          grep -q "base64 -d >> .*zephyr.bin.part" "$S/typed-rnd.log"'
+out=$(dry imx8mn stage "$S/img/gz.bin" 1 2>&1)
+check "imx8mn stage --dry-run of a compressible image names the gzip bytes" eval 'hs "$out" | grep -q "sent as [0-9]* gzip bytes"'
+
 part_end
