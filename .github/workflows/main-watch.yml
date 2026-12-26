@@ -240,7 +240,8 @@ jobs:
     needs: check
     # not after a run that only ran out of time (verdict `incomplete`): no
     # row failed, so there is no fix to ask for
-    if: failure() && github.ref == 'refs/heads/main' && needs.check.outputs.verdict != 'incomplete'
+    # cancelled(): a run cut at its time limit ends as cancelled, not failure
+    if: (failure() || cancelled()) && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.check.outputs.verdict != 'incomplete'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

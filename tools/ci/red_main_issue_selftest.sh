@@ -15,6 +15,11 @@
 #               last green run (a pull request in the issue list is no issue)
 #   open-issue  an open one: a comment on it, no new issue (no second notice)
 #   green       a run that did not fail: no call at all
+#   cancelled   a run cut at the job's time limit (job status cancelled, no
+#               summary line in the log): an issue titled "main red: run cut
+#               at the time limit; failed: <row>" that says it was cut, counts
+#               the rows that passed, names the failed one and the rows that
+#               never started
 #   main-watch  the run is main-watch's ("workflow" in the case): the last green
 #               run is looked up in main-watch.yml, and the commit range starts
 #               at main-watch's newer green run, not at the gate's
@@ -115,6 +120,18 @@ if issue:
         check("two-rows", row in b["body"], f"body lacks {row!r}")
     check("two-rows", "inner-row-of-a-selftest" not in b["body"] + b["title"], "a FAIL line of an inner check.sh named as a row")
 
+# cancelled: one issue that says the run was cut, which rows passed and failed
+issue = posted("cancelled", "/issues")
+check("cancelled", len(issue) == 1, f"{len(issue)} issues opened, not 1")
+if issue:
+    b = issue[0]
+    check("cancelled", b["title"] == "main red: run cut at the time limit; failed: tools/check-gles3-failures-doc-selftest.sh", f"title {b['title']!r}")
+    for want in ("cut at the job's time limit", "Rows that finished and passed: 3", "Rows that failed: 1",
+                 "- `tools/check-gles3-failures-doc-selftest.sh`", "never started", "actions/runs/900",
+                 "bbbbbbbbbbbb docs: the AM62P family table"):
+        check("cancelled", want in b["body"], f"body lacks {want!r}")
+check("cancelled", not results["cancelled"][1] or "failed_steps" not in repr(results["cancelled"][1]) and not any("/jobs" in c[1] for c in results["cancelled"][1]), "asked for failed steps of a cut run")
+
 # main-watch: the range starts at main-watch's green run (850, dddd...), not gate's
 issue = posted("main-watch", "/issues")
 check("main-watch", len(issue) == 1, f"{len(issue)} issues opened, not 1")
@@ -145,7 +162,7 @@ check("parse", t == "main red: step check: the project environment", f"title {t!
 
 import shutil
 shutil.rmtree(tmp)
-check("cases", sorted(results) == ["green", "main-watch", "no-issue", "open-issue", "two-rows"], f"cases {sorted(results)}")
+check("cases", {"cancelled", "green", "main-watch", "no-issue", "open-issue", "two-rows"} <= set(results), f"cases {sorted(results)}")
 print(f"red_main_issue_selftest: {checks} checks, {fails} failed")
 sys.exit(1 if fails else 0)
 EOF
