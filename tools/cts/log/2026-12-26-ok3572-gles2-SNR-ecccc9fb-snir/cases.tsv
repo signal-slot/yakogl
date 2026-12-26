@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-26-ok3572-gles2-SNR-ecccc9fb-snir: one line per case, read from dEQP consoles (3) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES2.functional.shaders.indexing.tmp_array.float_const_write_dynamic_loop_read_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.indexing.tmp_array.float_const_write_dynamic_loop_read_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.indexing.tmp_array.float_const_write_dynamic_read_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.indexing.tmp_array.vec2_const_write_dynamic_loop_read_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.indexing.tmp_array.vec2_const_write_dynamic_read_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.indexing.tmp_array.vec3_const_write_dynamic_loop_read_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.indexing.tmp_array.vec3_const_write_dynamic_read_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.indexing.tmp_array.vec4_const_write_dynamic_loop_read_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.indexing.tmp_array.vec4_const_write_dynamic_read_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.nested_struct_array_dynamic_index_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.array_member_dynamic_index_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.dynamic_loop_nested_struct_array_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.dynamic_loop_nested_struct_array_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.nested_struct_array_dynamic_index_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.sampler_array_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.struct_array_dynamic_index_fragment	Pass	-	
+dEQP-GLES2.functional.uniform_api.random.21	Pass	-	Passed
+dEQP-GLES2.functional.uniform_api.random.23	Fail	-	Compile failed
+dEQP-GLES2.functional.uniform_api.random.24	Pass	-	Passed
+dEQP-GLES2.functional.uniform_api.random.25	Pass	-	Passed
+dEQP-GLES2.functional.uniform_api.random.29	Pass	-	Passed
+dEQP-GLES2.functional.uniform_api.random.3	Fail	-	Compile failed
+dEQP-GLES2.functional.uniform_api.random.79	Fail	-	Compile failed
