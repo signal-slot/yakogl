@@ -432,8 +432,8 @@ fn capture(c: &Class, looks: &[Look]) -> Vec<[f32; 4]> {
         let m = glMapBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0, bytes as isize, GL_MAP_READ_BIT) as *const f32;
         assert!(!m.is_null(), "the buffer maps");
         for (i, v) in out.iter_mut().enumerate() {
-            for k in 0..4 {
-                v[k] = m.add(i * 4 + k).read_unaligned();
+            for (k, slot) in v.iter_mut().enumerate() {
+                *slot = m.add(i * 4 + k).read_unaligned();
             }
         }
         glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
