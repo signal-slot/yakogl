@@ -23,6 +23,7 @@ list=
 for a in "$@"; do case $a in --deqp-caselist-file=*) list=${a#*=} ;; esac; done
 [ -n "$list" ] || { echo "stand-in: no case list" >&2; exit 3; }
 echo "pf_deqp: build stand-in"
+echo "yakogl-mali-panfrost: /dev/dri/renderD128 panfrost 1.4.0, gpu_id 0x70930000, tiler_features 0x209"
 while read -r c; do
   case $c in *unknown*) continue ;; esac
   echo "pf_deqp: case-start $c"
@@ -133,6 +134,12 @@ fn each_case_gets_one_line_and_a_crash_or_a_hang_loses_only_its_own() {
     assert!(!rows.iter().any(|r| r.0.contains(".b.")), "{rows:?}");
     let refusal = std::fs::read_to_string(d.0.join("results.tsv")).unwrap();
     assert!(refusal.contains("\tcompile: texture2DLod is not lowered yet\t"), "{refusal}");
+
+    /* the run record: the build, and the GPU line once, without the node's path */
+    let record = std::fs::read_to_string(d.0.join("results.tsv.run")).unwrap();
+    assert!(record.starts_with("build="), "{record}");
+    assert_eq!(record.matches("gpu=panfrost 1.4.0, gpu_id 0x70930000, tiler_features 0x209\n").count(), 1, "{record}");
+    assert!(record.contains("\nboot_id=") && record.contains("\nkernel="), "{record}");
 
     let (rc, out) = d.run(&cases, &["--filter", "dEQP-GLES2.a.*", "--timeout", "2"]);
     assert_eq!(rc, 0, "{out}");

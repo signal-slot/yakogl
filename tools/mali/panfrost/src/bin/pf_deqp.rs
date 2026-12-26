@@ -61,6 +61,12 @@
 //! reboot it becomes `Lost board-lost`, after the runner alone was stopped
 //! (same boot) it runs again.
 //!
+//! `FILE.run` gets a record of each start (`build=`, `boot_id=`, `kernel=`,
+//! `mock=1` for a `--mock` run) and of the GPU the children report (`gpu=`:
+//! the OSAL's line, driver version and GPU_ID words), appended: what
+//! tools/cts/pf-deqp-slice.py names a result by. It holds no date: the board
+//! has no RTC.
+//!
 //! A child's whole output (dEQP's lines, the library's, the instrument's) is
 //! kept in `FILE.d/p<N>.log`, its test log in `FILE.d/p<N>.qpa` when one of
 //! its cases did not pass (or always, `--keep-qpa`). After `--max-wedged`
@@ -87,6 +93,8 @@ use std::time::{Duration, Instant};
 /// The child's lines the parent reads.
 const START: &str = "pf_deqp: case-start ";
 const END: &str = "pf_deqp: case-end\t";
+/// The OSAL's identity line starts so (osal.rs `o_init`).
+const IDENTITY: &str = "yakogl-mali-panfrost: ";
 /// The results file's first line.
 const HEADER: &str = "case\tstatus\tdetail\tdraws_refused\tshaders_refused\twork_lost\tjob_faults\trefusal\tseconds";
 const CHILD_EXE_ENV: &str = "PF_DEQP_CHILD";
@@ -589,6 +597,25 @@ fn kmsg(line: &str) {
     }
 }
 
+/// Append `key=value` lines to the run record and sync them.
+fn record(path: &Path, lines: &[String]) {
+    let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
+    let r = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .and_then(|mut f| f.write_all(text.as_bytes()).and_then(|_| f.sync_data()));
+    if let Err(e) = r {
+        println!("pf_deqp: could not write {}: {e}", path.display());
+    }
+}
+
+/// The identity line without the render node's path: "panfrost 1.4.0, gpu_id ...".
+fn identity(line: &str) -> Option<&str> {
+    let rest = line.strip_prefix(IDENTITY)?.split_once(' ')?.1;
+    rest.contains(", gpu_id ").then_some(rest)
+}
+
 /// A run: the options, the files and the count of consecutive bad cases.
 struct Run<'a> {
     o: &'a Opts,
@@ -599,6 +626,9 @@ struct Run<'a> {
     boot: String,
     seq: usize,
     wedged: usize,
+    /// `FILE.run`, and whether this start wrote its `gpu=` line.
+    record: PathBuf,
+    gpu_recorded: bool,
 }
 
 impl Run<'_> {
@@ -716,6 +746,10 @@ impl Run<'_> {
             match rx.recv_timeout(Duration::from_millis(100)) {
                 Ok(Some(l)) => {
                     let _ = writeln!(log, "{l}");
+                    if let Some(g) = identity(&l).filter(|_| !self.gpu_recorded) {
+                        self.gpu_recorded = true;
+                        record(&self.record, &[format!("gpu={g}")]);
+                    }
                     if let Some(p) = l.strip_prefix(START) {
                         self.set_inflight(p);
                         cur = Some((p.to_string(), Instant::now()));
@@ -1002,7 +1036,29 @@ fn main() -> ExitCode {
             .map_or(0, |m| m + 1)
         })
         .unwrap_or(0);
-    let mut run = Run { o: &o, exe, work, res, inflight: inflight.clone(), boot: boot.clone(), seq, wedged: 0 };
+    let rec = PathBuf::from(format!("{}.run", o.results.display()));
+    let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
+    let mut lines = vec![
+        format!("build={}", yakogl_mali_panfrost::BUILD),
+        format!("boot_id={boot}"),
+        format!("kernel={}", kernel.trim()),
+    ];
+    if o.mock {
+        lines.push("mock=1".into());
+    }
+    record(&rec, &lines);
+    let mut run = Run {
+        o: &o,
+        exe,
+        work,
+        res,
+        inflight: inflight.clone(),
+        boot: boot.clone(),
+        seq,
+        wedged: 0,
+        record: rec,
+        gpu_recorded: false,
+    };
     if let Ok(text) = std::fs::read_to_string(&inflight) {
         let mut f = text.trim_end().splitn(2, '\t');
         let (case, then) = (f.next().unwrap_or(""), f.next().unwrap_or(""));
