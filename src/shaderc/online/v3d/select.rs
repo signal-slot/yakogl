@@ -963,14 +963,23 @@ impl<'a> Sel<'a> {
         /* A comparison whose every reader is a Bcsel condition is never
          * made a value: each Bcsel pushes its flag again (Mesa's
          * ntq_emit_bool_to_cond reuses the comparison the same way). */
-        let as_value = a.alloc_filled(p.ops.len(), false)?;
+        /* One flag byte per operation: AS_VALUE (bit 0), and in a fragment
+         * shader prepare::skip_helpers' bits, SKIP_HELPERS the look-ups
+         * that may skip helper lanes (P1 bit 2). One table, so the
+         * analysis takes no scratch of its own. */
+        const AS_VALUE: u8 = 1;
+        const _: () = assert!(AS_VALUE & super::prepare::SKIP_HELPERS_BITS == 0);
+        let flags = a.alloc_filled(p.ops.len(), 0u8)?;
+        if self.fragment {
+            super::prepare::skip_helpers(p, flags);
+        }
         for r in p.color.iter().flatten().chain(&p.position).chain(p.varyings.iter().flatten()).chain(&p.psiz) {
-            as_value[r.0 as usize] = true;
+            flags[r.0 as usize] |= AS_VALUE;
         }
         for op in p.ops {
             if matches!(op, SOp::Phi { .. } | SOp::PhiNext { .. } | SOp::LoopEnd { .. } | SOp::IfMerge { .. }) {
                 for x in op.operands() {
-                    as_value[x.0 as usize] = true;
+                    flags[x.0 as usize] |= AS_VALUE;
                 }
             }
         }
@@ -1006,24 +1015,24 @@ impl<'a> Sel<'a> {
                             _ => false,
                         };
                     if !fused {
-                        as_value[x.0 as usize] = true;
+                        flags[x.0 as usize] |= AS_VALUE;
                     }
                 }
             }
             if let SOp::Tex { srcs, cube, layer, vol, bias, lod, shadow, .. } = *op {
                 for x in srcs.iter().take(super::prepare::tex_operands(cube || layer || vol, bias || lod, shadow)) {
-                    as_value[x.0 as usize] = true;
+                    flags[x.0 as usize] |= AS_VALUE;
                 }
             }
             if let SOp::MemLoad { addr } = *op {
-                as_value[addr[0].0 as usize] = true;
+                flags[addr[0].0 as usize] |= AS_VALUE;
             }
         }
         /* A Bnot of a comparison that is selected reads it as a value. */
         for (i, op) in p.ops.iter().enumerate() {
             if let SOp::Alu(AluOp::Bnot, s) = *op {
                 if bnot_read[i] && is_comparison_op(p, s[0]) {
-                    as_value[s[0].0 as usize] = true;
+                    flags[s[0].0 as usize] |= AS_VALUE;
                 }
             }
         }
@@ -1038,7 +1047,7 @@ impl<'a> Sel<'a> {
                 self.flush_tmu(a)?;
             }
             /* A comparison only a select reads is fused into that select. */
-            if matches!(op, SOp::Alu(c, _) if is_comparison(*c)) && !as_value[i] {
+            if matches!(op, SOp::Alu(c, _) if is_comparison(*c)) && flags[i] & AS_VALUE == 0 {
                 continue;
             }
             /* A Bnot of a comparison only fused B2f's read (step()). */
@@ -1099,14 +1108,17 @@ impl<'a> Sel<'a> {
                     };
                     let unit = u32::from(sampler) << 24;
                     self.push(a, VOp::Wrtmuc { u: Uniform { contents: QUNIFORM_TMU_CONFIG_P0, data: unit | words } })?;
-                    /* P1: per-pixel mask enable (bit 2), as Mesa's fragment
-                     * look-ups carry it (v3d_tex.c:320-325; its output for
-                     * es100/textured has 41:0x00000004), and every look-up
+                    /* P1: per-pixel mask enable (bit 2) for every look-up
                      * outside the fragment stage (`stage != FRAGMENT`,
-                     * v3d_tex.c:317). */
+                     * v3d_tex.c:317) and for a fragment look-up that may
+                     * skip helper lanes (`skip_helpers`, prepare.rs
+                     * skip_helpers: Mesa's es100/textured has
+                     * 41:0x00000004); clear where a derivative, an implicit
+                     * level or control flow needs its helper lanes. */
+                    let mask = !self.fragment || flags[i] & super::prepare::SKIP_HELPERS != 0;
                     /* bit 0, "Output Type 32-bit" (v3d_packet.xml TMU Config
                      * Parameter 1), for a ret32 binding */
-                    let p1 = unit | 4 | u32::from(ret32);
+                    let p1 = unit | (u32::from(mask) << 2) | u32::from(ret32);
                     self.push(a, VOp::Wrtmuc { u: Uniform { contents: QUNIFORM_TMU_CONFIG_P1, data: p1 } })?;
                     /* P2, after P1, only when it differs from the regular
                      * look-up's (Mesa, v3d_tex.c:303-306): a cube at an
