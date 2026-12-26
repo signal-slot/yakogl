@@ -797,7 +797,6 @@ imx8mn_glmark2() {
     ( . tools/cts/imx8mp-env.sh && imx8mp_zephyr_env &&
       west build -p always -b "$BOARD" -d "$gm" "$YAKOGL_DIR/driver/samples/zephyr/glmark2" -- \
         -DZEPHYR_MODULES="$ZEPHYR_MODULES" -DYAKOGL_DIR="$YAKOGL_DIR" -DGLMARK2_SRC="$GLMARK2_SRC" \
-        -DEXTRA_CONF_FILE="$YAKOGL_DIR/driver/samples/zephyr/glmark2/boards/armadillo_x2_mimx8ml8_a53.conf" \
         -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y "${IMX8MN_ARGS[@]}" ) > "$gm.log" 2>&1 < /dev/null ||
         die "imx8mn glmark2 image build failed ($gm.log)" 1
     [ -s "$gm/zephyr/zephyr.bin" ] || die "imx8mn glmark2 build wrote no image ($gm.log)" 1
