@@ -2239,7 +2239,7 @@ uint32_t yd_pvr_fl_audit(const struct yd_pvr_km *km);
 void yd_pvr_fwinit_build(struct yd_pvr_km *km, const struct yd_pvr_fwinit *cfg);
 int yd_pvr_fw_wait_started(struct yd_pvr_km *km);
 
-#ifdef CONFIG_YAKOGL_TEST_KNOBS
+#if defined(CONFIG_YAKOGL_TEST_KNOBS) || defined(CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP)
 /* gpu::pvr::transfer (the crate's feature test-knobs; the PowerVR debug
  * namespace, docs/notes/pvr-test-knobs.md): an experiment-only transfer-queue
  * (TQ3D) context and one TQ_3D job on it, to time a transfer job against a
@@ -2272,6 +2272,37 @@ struct pvr_debug_tq {
 #define PVR_DEBUG_TQ_CMD_MAX_BYTES 4096u
 
 struct yd_pvr_render;
+#endif /* CONFIG_YAKOGL_TEST_KNOBS || CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP */
+
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP
+/* gpu::pvr::transfer with the crate's feature pvr-tq-mipmap
+ * (CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP, default n): the same transfer context
+ * as the carrier of a glGenerateMipmap chain, one TQ_3D job a level
+ * (driver/src/pvr_tq_mip.c is the caller; docs/notes/pvr-tq-mipmap.md). */
+/* The most jobs of one chain: the levels above 0 of a 13-level chain. */
+#define YD_PVR_TQ_CHAIN_MAX_JOBS 12u
+/* pvr_debug_tq_create without a parameter block: the blits have no
+ * host-built ISP input. */
+int yd_pvr_tq_create(struct yd_pvr_km *km, const struct yd_pvr_render *r, struct pvr_debug_tq *tq);
+/* Queue `count` jobs, `bodies` their command bodies of `body_bytes` each
+ * back to back, in order, each followed by the UPDATE of the context's fence
+ * word to its own number, with one KICK. `after` not 0: the chain starts with
+ * a FENCE on the render service's fragment fence word holding `after` (render
+ * kick `after` has completed). The firmware tests that for equality, so the
+ * caller keeps later render kicks back until the chain has completed.
+ * `*fence_out` is the last job's number. A mapping made since the last
+ * render kick gets its MMU cache invalidate first. 0; -EINVAL; -ESHUTDOWN;
+ * -EBUSY: no room in the client CCB yet, nothing written; -ETIMEDOUT: the
+ * invalidate was not acknowledged, nothing written. */
+int yd_pvr_tq_submit_chain(struct yd_pvr_km *km, const struct yd_pvr_render *r, struct pvr_debug_tq *tq,
+			   const uint32_t *bodies, uint32_t body_bytes, uint32_t count, uint32_t after,
+			   uint32_t *fence_out);
+/* pvr_debug_tq_wait and pvr_debug_tq_completed. */
+int yd_pvr_tq_wait(struct yd_pvr_km *km, const struct pvr_debug_tq *tq, uint32_t fence, uint32_t timeout_us);
+uint32_t yd_pvr_tq_completed(const struct yd_pvr_km *km, const struct pvr_debug_tq *tq);
+#endif /* CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP */
+
+#ifdef CONFIG_YAKOGL_TEST_KNOBS
 /* Build the context (its client CCB, control and state, its fence word) on
  * the render service's memory context and, the first time, map a block of
  * `params_bytes` (0: none) in the TQ3DPARAMETERS heap. 0; -EINVAL before the
@@ -3372,7 +3403,7 @@ _Static_assert(offsetof(struct yd_pvr_render, post_ring) ==
 _Static_assert(sizeof(struct yd_pvr_bo) == 24, "struct yd_pvr_bo");
 _Static_assert(offsetof(struct yd_pvr_bo, heap_off) == 16, "yd_pvr_bo.heap_off");
 _Static_assert(sizeof(struct yd_pvr_pool) == YD_PVR_POOL_BYTES, "struct yd_pvr_pool");
-#ifdef CONFIG_YAKOGL_TEST_KNOBS
+#if defined(CONFIG_YAKOGL_TEST_KNOBS) || defined(CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP)
 _Static_assert(sizeof(struct pvr_debug_tq) == 88, "struct pvr_debug_tq");
 _Static_assert(offsetof(struct pvr_debug_tq, kicks) == 52, "pvr_debug_tq.kicks");
 _Static_assert(offsetof(struct pvr_debug_tq, params) == 64, "pvr_debug_tq.params");

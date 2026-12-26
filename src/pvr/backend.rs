@@ -1954,6 +1954,20 @@ struct Backend {
     /// than the whole chain (see the constant). Set by the host tests of
     /// the prefix.
     mip_cpu_tail: bool,
+    /// A chain is on the transfer queue ([`mip_chain_tq`]) and has not been
+    /// seen complete: `tq_fence` is the transfer fence of its last blit and
+    /// `tq_after` the render kick it runs after, which is `last_fence` for
+    /// as long as this is set (the gate in [`flush`]).
+    #[cfg(feature = "pvr-tq-mipmap")]
+    tq_pending: bool,
+    #[cfg(feature = "pvr-tq-mipmap")]
+    tq_fence: u32,
+    #[cfg(feature = "pvr-tq-mipmap")]
+    tq_after: i64,
+    /// A transfer chain did not complete: every later chain is drawn with
+    /// render kicks.
+    #[cfg(feature = "pvr-tq-mipmap")]
+    tq_dead: bool,
     /// The extent the PBE clips attachment 0 to in the next frame
     /// [`record_mip_level`] opens, and in the open frame (0, 0: the
     /// target's own extent, every frame but a chain level's). Set only for
@@ -3074,11 +3088,87 @@ impl Backend {
     /// The highest fence the GPU has completed (a platform without in-flight
     /// kicks reports every submitted fence as completed).
     fn completed_fence(&self) -> i64 {
-        match osal::ops().and_then(|o| o.completed) {
+        let done = match osal::ops().and_then(|o| o.completed) {
             // SAFETY: an OSAL entry of the documented signature.
             Some(f) => unsafe { f() },
             None => self.last_fence,
+        };
+        /* a chain on the transfer queue is part of the kick it runs after:
+         * that kick has completed once the chain has */
+        #[cfg(feature = "pvr-tq-mipmap")]
+        if done >= self.tq_after && self.tq_busy() {
+            return self.tq_after - 1;
         }
+        done
+    }
+
+    /// [`osal::OSAL_QUERY_PVR_TQ_WAIT`] for the pending chain's fence:
+    /// 0 reached, the OSAL's error otherwise (`timeout_us` 0: one look).
+    #[cfg(feature = "pvr-tq-mipmap")]
+    fn tq_query_wait(&self, timeout_us: u32) -> i32 {
+        let Some(query) = osal::ops().and_then(|o| o.query) else {
+            return -ENODEV;
+        };
+        let mut w = osal::OsalPvrTqWait { fence: self.tq_fence, timeout_us, completed: 0 };
+        // SAFETY: `w` is what OSAL_QUERY_PVR_TQ_WAIT takes, and its size.
+        unsafe {
+            query(
+                osal::OSAL_QUERY_PVR_TQ_WAIT,
+                &mut w as *mut osal::OsalPvrTqWait as *mut c_void,
+                size_of::<osal::OsalPvrTqWait>(),
+            )
+        }
+    }
+
+    /// A chain is on the transfer queue and its last blit has not completed.
+    #[cfg(feature = "pvr-tq-mipmap")]
+    fn tq_busy(&self) -> bool {
+        self.tq_pending && self.tq_query_wait(0) != 0
+    }
+
+    /// Wait for the pending chain's blits, the render kick they run after
+    /// having completed. A chain that does not complete in [`TQ_WAIT_US`]
+    /// is given up, said once and counted as a wait that timed out; the
+    /// transfer queue then makes no more chains.
+    #[cfg(feature = "pvr-tq-mipmap")]
+    fn tq_wait(&mut self) -> i32 {
+        if !self.tq_pending {
+            return 0;
+        }
+        let rc = self.tq_query_wait(TQ_WAIT_US);
+        self.tq_pending = false;
+        if rc != 0 {
+            self.tq_dead = true;
+            self.wait_timeouts = self.wait_timeouts.wrapping_add(1);
+            glog_once!(
+                "pvr_backend: the transfer queue's mipmap chain after kick {} did not complete ({}): chains are drawn with render kicks from here",
+                self.tq_after,
+                rc
+            );
+            return -ETIMEDOUT;
+        }
+        0
+    }
+
+    /// The gate of [`flush`]: no render kick is submitted while a chain is
+    /// on the transfer queue. The chain's first blit is fenced on the render
+    /// service's fence word holding kick `tq_after`, an equality the next
+    /// kick would break; and the next kick may sample the chain. So the
+    /// kick the chain runs after is waited for, then the chain.
+    #[cfg(feature = "pvr-tq-mipmap")]
+    fn tq_settle(&mut self) {
+        if !self.tq_pending {
+            return;
+        }
+        let after = self.tq_after;
+        if self.wait_fence(after, osal::OSAL_WAIT_SITE_KICK) != 0 && self.tq_pending {
+            /* the render kick itself did not complete: its wait said so */
+            self.tq_pending = false;
+            self.tq_dead = true;
+        }
+        /* a wait that found the kick complete found the chain complete too
+         * (`completed_fence`) */
+        self.tq_pending = false;
     }
 
     fn wait_fence(&mut self, fence: i64, site: u32) -> i32 {
@@ -3096,6 +3186,11 @@ impl Backend {
             self.wait_timeouts = self.wait_timeouts.wrapping_add(1);
             glog_once!("pvr_backend: kick {} did not complete ({})", fence, rc);
             return if rc > 0 { -ETIMEDOUT } else { rc };
+        }
+        /* the kick a transfer chain runs after is complete with its chain */
+        #[cfg(feature = "pvr-tq-mipmap")]
+        if fence >= self.tq_after {
+            return self.tq_wait();
         }
         0
     }
@@ -9061,6 +9156,68 @@ fn mip3_program(b: &mut Backend) -> bool {
     true
 }
 
+/// How long the pending transfer chain is waited for once the render kick it
+/// runs after has completed (`Backend::tq_wait`): a chain is at most twelve
+/// blits of well under a millisecond each.
+#[cfg(feature = "pvr-tq-mipmap")]
+const TQ_WAIT_US: u32 = 2_000_000;
+
+/// The chain `lv` of the texture at `base_gpu` on the transfer queue
+/// (feature `pvr-tq-mipmap`, Kconfig `YAKOGL_DRV_GPU_PVR_TQ_MIPMAP`, off by
+/// default; issue #1199 candidate 8, docs/notes/pvr-tq-mipmap.md): one
+/// TQ_3D blit a level instead of one render kick a level, all queued by one
+/// OSAL query ([`osal::OSAL_QUERY_PVR_TQ_CHAIN`]) behind the last render
+/// kick submitted -- the open frame, which rendered level 0 if anything
+/// did, is submitted first -- and not waited for. The chain is then part of
+/// that kick: `completed_fence` does not report the kick complete before
+/// the chain, a wait for it waits for the chain, and [`flush`] submits no
+/// later kick before the chain has completed.
+///
+/// False, and nothing queued, when the platform does not take the chain (no
+/// such query, a chain the driver refuses, no room yet), before the first
+/// render kick (the chain needs a kick to belong to), or after a chain that
+/// did not complete: the caller then draws the chain with render kicks, and
+/// the flush made here is the one its first level's draw would have made.
+#[cfg(feature = "pvr-tq-mipmap")]
+fn mip_chain_tq(p: &mut Pvr, base_gpu: u64, lv: &[MipLevel]) -> bool {
+    if p.b.tq_dead || lv.len() > osal::OSAL_PVR_TQ_MAX_LEVELS {
+        return false;
+    }
+    let Some(query) = osal::ops().and_then(|o| o.query) else {
+        return false;
+    };
+    if flush(p) != 0 {
+        return false;
+    }
+    let after = p.b.last_fence;
+    if after <= 0 {
+        return false;
+    }
+    let mut c = osal::OsalPvrTqChain { base_gpu, levels: lv.len() as u32, after: after as u32, ..Default::default() };
+    for (o, l) in c.lv.iter_mut().zip(lv) {
+        *o = osal::OsalPvrTqLevel { off: l.off, w: l.w, h: l.h, pitch: l.pitch, rows: l.rows };
+    }
+    // SAFETY: `c` is what OSAL_QUERY_PVR_TQ_CHAIN takes, and its size.
+    let rc = unsafe {
+        query(
+            osal::OSAL_QUERY_PVR_TQ_CHAIN,
+            &mut c as *mut osal::OsalPvrTqChain as *mut c_void,
+            size_of::<osal::OsalPvrTqChain>(),
+        )
+    };
+    if rc != 0 {
+        glog_once!("pvr_backend: the transfer queue did not take a mipmap chain ({}): render kicks", rc);
+        return false;
+    }
+    /* a chain still pending runs after this same kick (the gate lets no
+     * kick out in between), and this one's fence is behind its */
+    let b = &mut p.b;
+    (b.tq_pending, b.tq_fence, b.tq_after) = (true, c.fence, after);
+    b.mip_fence = after;
+    glog_once!("pvr_backend: mipmap chains go to the transfer queue ({} levels after kick {})", lv.len(), after);
+    true
+}
+
 /// [`pvr_generate_mipmap`]: the levels drawn -- `None` the whole chain, its
 /// last kick in flight; `Some(n)` levels 1 ..= n, every kick of them
 /// complete -- or why the chain is left to the GL core.
@@ -9091,6 +9248,12 @@ fn mip_chain_gpu(p: &mut Pvr, t: &GlesTextureBind, levels: u32) -> Result<Option
         return Err("a level one texel wide above a taller tail: the PBE writes pixel pairs");
     }
     let last = mip_gpu_last(&lv, n, p.b.mip_cpu_tail);
+    /* the whole chain as transfer-queue blits, when the build has them and
+     * the platform takes it; else the render kicks below, as without */
+    #[cfg(feature = "pvr-tq-mipmap")]
+    if last + 1 == n && mip_chain_tq(p, t.base_gpu, &lv[..n]) {
+        return Ok(None);
+    }
     /* three levels a render: only on the all-GPU arm (path B's prefix keeps
      * a kick a level), and only with the program uploaded */
     let three = last + 1 == n && MIP_THREE_LEVELS.load(core::sync::atomic::Ordering::Relaxed) && mip3_program(&mut p.b);
@@ -12307,6 +12470,9 @@ fn flush(p: &mut Pvr) -> i32 {
         b.vis_lost |= vis_frame; /* no area: those queries answer "passed" */
     }
 
+    /* a chain on the transfer queue completes before the next kick goes out */
+    #[cfg(feature = "pvr-tq-mipmap")]
+    b.tq_settle();
     let Some(submit) = osal::ops().and_then(|o| o.submit) else {
         return -ENODEV; /* pvr_backend_init() checked it */
     };
@@ -12628,6 +12794,13 @@ pub extern "C" fn pvr_backend_free_fence(last_submitted: u32) -> u32 {
     // SAFETY: single-threaded by contract; taken once per entry point.
     let b = unsafe { &PVR.get().b };
 
+    /* a chain on the transfer queue reads and writes its texture after the
+     * last kick submitted has completed: memory freed meanwhile is held for
+     * the next kick, which goes out only once the chain is done (`flush`) */
+    #[cfg(feature = "pvr-tq-mipmap")]
+    if b.inited && b.tq_busy() {
+        return last_submitted.wrapping_add(1);
+    }
     if b.inited && b.frame_open {
         last_submitted.wrapping_add(1)
     } else {

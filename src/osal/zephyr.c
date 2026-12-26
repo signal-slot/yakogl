@@ -42,6 +42,7 @@
 #include "osal_log.h"
 #include "pvr_drv.h"
 #include "pvr_render.h"
+#include "pvr_tq_mip.h"
 #include "pvr/pvr_backend.h"  /* pvr_backend_ds_report */
 
 LOG_MODULE_REGISTER(gles_osal, CONFIG_YAKOGL_LOG_LEVEL);
@@ -681,6 +682,16 @@ static int z_query(uint32_t what, void *out, size_t out_sz)
 	case OSAL_QUERY_PMU_READ:
 	case OSAL_QUERY_DRAW_PMU:
 		return osal_zephyr_timing_query(what, out, out_sz);
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP
+	case OSAL_QUERY_PVR_TQ_CHAIN:
+		if (out_sz < sizeof(struct pvr_tq_mip_chain))
+			return -EINVAL;
+		return pvr_tq_mip_chain((struct pvr_tq_mip_chain *)out);
+	case OSAL_QUERY_PVR_TQ_WAIT:
+		if (out_sz < sizeof(struct pvr_tq_mip_wait))
+			return -EINVAL;
+		return pvr_tq_mip_wait((struct pvr_tq_mip_wait *)out);
+#endif
 	default:
 		return -ENOTSUP;
 	}

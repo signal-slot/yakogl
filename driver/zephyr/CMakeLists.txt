@@ -225,6 +225,11 @@ if(CONFIG_YAKOGL_DRV_DISPLAY_RUST OR CONFIG_YAKOGL_DRV_GPU_PVR_RUST OR CONFIG_YA
   if(CONFIG_YAKOGL_DRV_GPU_PVR_IRQ_WAIT)
     list(APPEND _yd_features pvr-irq-wait)
   endif()
+  # glGenerateMipmap's chain on the transfer queue (driver/src/pvr_tq_mip.c):
+  # gpu::pvr::transfer's chain submit and the yd_pvr_tq_* entries.
+  if(CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP)
+    list(APPEND _yd_features pvr-tq-mipmap)
+  endif()
   if(CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES)
     list(APPEND _yd_features pvr-kick-times)
   endif()
