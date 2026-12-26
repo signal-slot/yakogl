@@ -2742,6 +2742,165 @@ fn refuse_helper_loads(ops: &[SOp]) -> Result<(), PrepError> {
     Ok(())
 }
 
+/// [`skip_helpers`]' bit of a flag byte: the value differs between the
+/// lanes of a quad (a varying, a fragment input, or computed from one).
+const HELPER_DIVERGENT: u8 = 1 << 5;
+/// [`skip_helpers`]' bit of a flag byte: a reader needs the value in the
+/// quad's helper lanes.
+const HELPER_NEEDED: u8 = 1 << 6;
+/// [`skip_helpers`]' result bit of a flag byte: the operation is a look-up
+/// ([`SOp::Tex`]) that may skip the helper lanes (P1 bit 2).
+pub(super) const SKIP_HELPERS: u8 = 1 << 7;
+/// The bits of a flag byte [`skip_helpers`] writes; the others are the
+/// caller's.
+pub(super) const SKIP_HELPERS_BITS: u8 = HELPER_DIVERGENT | HELPER_NEEDED | SKIP_HELPERS;
+
+/// Per operation of a fragment shader `p`, whether it is a look-up
+/// ([`SOp::Tex`]) that may skip the quad's helper lanes ([`SKIP_HELPERS`]
+/// in `flags[i]`): select.rs sets TMU config parameter 1's "per-pixel mask
+/// enable" (bit 2) only for such a look-up. With the bit set the TMU
+/// returns no texel data to a lane the primitive does not cover, so a
+/// look-up whose value a helper lane needs must clear it, as Mesa does
+/// (`per_pixel_mask_enable = stage != FRAGMENT || skip_helpers`,
+/// v3d_tex.c:317-320). `skip_helpers` is Mesa's nir_opt_load_skip_helpers
+/// (vir.c:2081-2091, `no_add_divergence`):
+///
+/// * a value needs helper lanes when a derivative (`Fddx`, `Fddy`: QUADGROUP
+///   intrinsics, which always need helpers), the coordinates of a look-up
+///   at an implicit level of detail (neither `lod` nor `fetch`: the TMU
+///   takes the level from the quad), a branch or loop condition (control
+///   flow is taken as affecting helpers), or the `discard` condition
+///   (`terminate_if`, as v3d's GLSL `discard` is) reads it, or when it is an
+///   operand of a value that needs them (a loop's carried value through its
+///   end-of-pass copy too);
+/// * a look-up whose result is uniform (no operand from a varying, a
+///   fragment input or a divergent value) is never marked: its helper lanes
+///   then keep the value every lane has (`no_add_divergence`).
+///
+/// Before this rule every fragment look-up set the bit, and dEQP-GLES3
+/// `shaders.derivate.*.texture.*` read garbage in the helper lanes of the
+/// quads along the triangle edge (RC8 cause C, issue #339).
+///
+/// `flags` is the caller's table, one byte per operation; only the bits of
+/// [`SKIP_HELPERS_BITS`] are written (cleared first), the others are left
+/// as they are. The analysis allocates nothing: a table of its own in the
+/// scratch, taken in the middle of the selection, carved the free block a
+/// later pass needed (dEQP-GLES2 uniform_api.random.79 then ran out of
+/// scratch at 7.1).
+pub(super) fn skip_helpers(p: &Prepared<'_>, flags: &mut [u8]) {
+    let ops = p.ops;
+    debug_assert_eq!(flags.len(), ops.len());
+    let flags = &mut flags[..ops.len()];
+    for f in flags.iter_mut() {
+        *f &= !SKIP_HELPERS_BITS;
+    }
+    let set = |flags: &mut [u8], x: S, bit: u8| -> bool {
+        let f = &mut flags[x.0 as usize];
+        let new = *f & bit == 0;
+        *f |= bit;
+        new
+    };
+    /* Divergence, forward (operands come first); a loop's carried value
+     * takes its end-of-pass copy's, to a fixed point. */
+    loop {
+        let mut changed = false;
+        for (i, op) in ops.iter().enumerate() {
+            let d = match *op {
+                SOp::Varying { .. }
+                | SOp::FragCoord { .. }
+                | SOp::PointCoord { .. }
+                | SOp::FrontFacing
+                | SOp::Undef => true,
+                _ => op.operands().iter().any(|x| flags[x.0 as usize] & HELPER_DIVERGENT != 0),
+            };
+            if d {
+                changed |= set(flags, S(i as u32), HELPER_DIVERGENT);
+            }
+            match *op {
+                SOp::PhiNext { ops: [phi, next] } if flags[next.0 as usize] & HELPER_DIVERGENT != 0 => {
+                    changed |= set(flags, phi, HELPER_DIVERGENT);
+                }
+                /* a loop that some lanes leave before others: every value
+                 * it carries is divergent */
+                SOp::LoopEnd { exit: [e], has_exit: true, .. } if flags[e.0 as usize] & HELPER_DIVERGENT != 0 => {
+                    let head = loop_head(ops, i);
+                    for q in &ops[head..i] {
+                        if let SOp::PhiNext { ops: [phi, _] } = *q {
+                            changed |= set(flags, phi, HELPER_DIVERGENT);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    /* Needs helper lanes, backward from the readers that need them. */
+    if let Some(d) = p.discard {
+        set(flags, d, HELPER_NEEDED);
+    }
+    for op in ops {
+        match *op {
+            SOp::Alu(AluOp::Fddx | AluOp::Fddy, s) => {
+                set(flags, s[0], HELPER_NEEDED);
+            }
+            SOp::Tex { srcs, cube, layer, vol, lod, fetch, .. } if !lod && !fetch => {
+                for &x in &srcs[..tex_operands(cube || layer || vol, false, false)] {
+                    set(flags, x, HELPER_NEEDED);
+                }
+            }
+            SOp::IfBranch { cond: [c] } | SOp::LoopBreak { cond: [c], .. } => {
+                set(flags, c, HELPER_NEEDED);
+            }
+            SOp::LoopEnd { exit: [e], has_exit: true, .. } => {
+                set(flags, e, HELPER_NEEDED);
+            }
+            _ => {}
+        }
+    }
+    loop {
+        let mut changed = false;
+        for (i, op) in ops.iter().enumerate().rev() {
+            if let SOp::PhiNext { ops: [phi, next] } = *op {
+                if flags[phi.0 as usize] & HELPER_NEEDED != 0 {
+                    changed |= set(flags, next, HELPER_NEEDED);
+                }
+            }
+            if flags[i] & HELPER_NEEDED != 0 {
+                for &x in op.operands() {
+                    changed |= set(flags, x, HELPER_NEEDED);
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    for (op, f) in ops.iter().zip(flags.iter_mut()) {
+        /* its lanes (SOp::TexLane) pass their need on to it above */
+        if matches!(op, SOp::Tex { .. }) && *f & HELPER_DIVERGENT != 0 && *f & HELPER_NEEDED == 0 {
+            *f |= SKIP_HELPERS;
+        }
+    }
+}
+
+/// The index of the [`SOp::LoopHead`] that the `SOp::LoopEnd` at `end`
+/// closes (loops nest; 0 when none is found).
+fn loop_head(ops: &[SOp], end: usize) -> usize {
+    let mut depth = 0usize;
+    for j in (0..end).rev() {
+        match ops[j] {
+            SOp::LoopEnd { .. } => depth += 1,
+            SOp::LoopHead if depth == 0 => return j,
+            SOp::LoopHead => depth -= 1,
+            _ => {}
+        }
+    }
+    0
+}
+
 /// How many of [`SOp::Tex`]'s `srcs` it reads: s and t, r for a cube or the
 /// layer of an array look-up (`third_coord`), the bias or level (`third`),
 /// and a shadow look-up's reference depth last (`shadow`), so the reference
