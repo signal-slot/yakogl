@@ -90,3 +90,25 @@ needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 row: zephyr  orangepi_zero2w opi_gpu_tri image, AArch64 tables, built not run
 run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_gpu_tri orangepi_zero2w-opi_gpu_tri-aarch64 -DCONFIG_OPI_GPU_TRI_AARCH64_TABLES=y
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+# The HDMI output, one step per image; the chain, its order and its way back
+# to off are tested on the host (driver/rust soc::h618_display_chain).
+row: zephyr  orangepi_zero2w opi_disp_census image (the display's registers, read only), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_disp_census orangepi_zero2w-opi_disp_census
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+row: zephyr  orangepi_zero2w opi_disp_link image (HDMI timing and link), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_disp_link orangepi_zero2w-opi_disp_link
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+row: zephyr  orangepi_zero2w opi_disp_pattern image (the TCON's pattern), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_disp_pattern orangepi_zero2w-opi_disp_pattern
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+row: zephyr  orangepi_zero2w opi_disp_bars image (colour bars, 720p), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_disp_bars orangepi_zero2w-opi_disp_bars
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+row: zephyr  orangepi_zero2w opi_disp_bars image (colour bars, 1080p), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_disp_bars orangepi_zero2w-opi_disp_bars-1080p -DCONFIG_OPI_DISP_1080P=y
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS

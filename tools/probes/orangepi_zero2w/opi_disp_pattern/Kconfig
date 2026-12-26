@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+
+rsource "../disp_common/Kconfig"
+
+config OPI_DISP_PATTERN
+	int "The TCON's pattern"
+	default 1
+	range 1 7
+	help
+	  TV_SRC_SEL of the H616 User Manual 1.0, 7.1.6.4: 1 the colour check,
+	  2 grey steps, 3 black and white, 7 a grid. 4 to 6 are reserved and
+	  refused.
+
+source "Kconfig.zephyr"

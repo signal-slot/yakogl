@@ -30,6 +30,14 @@ void orangepi_zero2w_at_end(orangepi_zero2w_end_hook_t fn);
 void orangepi_zero2w_gpu_guard(const struct yd_h618_bases *b, uintptr_t gpu);
 #endif
 
+#ifdef CONFIG_YAKOGL_ORANGEPI_ZERO2W_DISPLAY_PROBE
+struct yd_h618_disp;
+/* From here on the run's end turns the display off first (yd_h618_disp_off),
+ * whatever state it is in. Call it before yd_h618_disp_up, with the pages
+ * mapped; `d` is copied. */
+void orangepi_zero2w_disp_guard(const struct yd_h618_disp *d);
+#endif
+
 /* Where the SoC watchdog is mapped (the probe opi_wdt). */
 uintptr_t orangepi_zero2w_watchdog_base(void);
 
