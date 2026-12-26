@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Runner output and SD-card console capture (MP2_SDLOG=1) of one STM32MP257F-DK dEQP-GLES2 shard (the c8a66147 list-shard sweep with the mode-12 and mode-13 ST defaults, part 2), redacted (README.md).
