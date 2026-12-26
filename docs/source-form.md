@@ -304,7 +304,8 @@ pinned on both sides (`driver/rust/include/yakogl_drivers.h`
 on Zephyr, the host tests their own), and registers are read and written
 through an `Mmio` trait whose hardware form is Zephyr's arm64
 `sys_read32`/`sys_write32` inline (`ldr w` + `dmb sy`, `dmb sy` + `str w`).
-Register offsets and fields come from `soc/imx8mp/regs.rs`, generated from the
+Register offsets and fields come from `soc/imx8mp/regs.rs` (the HDMI
+controller's from `ip/dw_hdmi_tx/regs.rs`), generated from the
 unmodified hal_nxp `PERI_*.h` (revision 1e91007b, sha256-pinned) by
 `tools/hal-nxp/gen_regs.py`; `tools/check.sh` regenerates and compares. The
 host tests (`cargo test -p yakogl-drivers`) run each driver against a register
