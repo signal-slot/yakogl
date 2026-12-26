@@ -8,7 +8,7 @@
 //! IMX8MPRM Rev. 3, 08/2024 ("RM"), section 13.9 "HDMI TX Controller", whose
 //! register chapter 13.9.3 is the controller's register map (the RM notes it
 //! as Synopsys information used with permission); register names and bits
-//! from the hal_nxp headers generated into [`crate::soc::imx8mp::regs`]
+//! from the hal_nxp headers generated into [`regs`]
 //! (`identification`, `videosampler`, `videopacketizer`, `framecomposer`,
 //! `phyconfiguration`, `maincontroller`). Every register is 8 bits wide at its
 //! own byte address, so all accesses here are byte accesses. What the code
@@ -64,9 +64,12 @@
 
 use crate::errno::EINVAL;
 use crate::mmio::{field, get, Mmio};
-use crate::soc::imx8mp::regs::{framecomposer as fc, maincontroller as mc, phyconfiguration as phy};
-use crate::soc::imx8mp::regs::{identification as id, videopacketizer as vp, videosampler as vs};
 use crate::video::VideoMode;
+use regs::{framecomposer as fc, maincontroller as mc, phyconfiguration as phy};
+use regs::{identification as id, videopacketizer as vp, videosampler as vs};
+
+/// The controller's registers (generated: tools/hal-nxp/gen_regs.py).
+pub mod regs;
 
 /// Sub-block offsets from the controller base (see the module text).
 pub const IDENTIFICATION: u32 = 0x0000;
@@ -90,11 +93,11 @@ const CLKDIS_UNUSED: u32 =
 const CTRLDUR_MIN: u32 = 12;
 const EXCTRLDUR_MIN: u32 = 32;
 
-fn rd(m: &impl Mmio, base: usize, off: u32) -> u32 {
+pub(super) fn rd(m: &impl Mmio, base: usize, off: u32) -> u32 {
     u32::from(m.read8(base + off as usize))
 }
 
-fn wr(m: &impl Mmio, base: usize, off: u32, v: u32) {
+pub(super) fn wr(m: &impl Mmio, base: usize, off: u32, v: u32) {
     m.write8(base + off as usize, v as u8)
 }
 
@@ -120,7 +123,7 @@ pub fn exctrlspac(tmds_hz: u32) -> u32 {
     n1.clamp(1, 256) as u32 - 1
 }
 
-fn fits(mode: &VideoMode) -> bool {
+pub(super) fn fits(mode: &VideoMode) -> bool {
     mode.hactive < 1 << 14
         && mode.hblank() < 1 << 13
         && mode.vactive < 1 << 13
@@ -131,8 +134,27 @@ fn fits(mode: &VideoMode) -> bool {
         && mode.vsync < 1 << 6
 }
 
-fn invidconf(mode: &VideoMode) -> u32 {
-    // DVI_modez 0: DVI; in_I_P 0: progressive
+/// The frame composer's active and blanking sizes and sync positions of
+/// `mode`, whose fields [`fits`].
+pub(super) fn input_timing(m: &impl Mmio, base: usize, mode: &VideoMode) {
+    let f = |o: u32| FRAMECOMPOSER + o;
+    wr(m, base, f(fc::FC_INHACTIV0), mode.hactive & 0xff);
+    wr(m, base, f(fc::FC_INHACTIV1), (mode.hactive >> 8) & 0x3f);
+    wr(m, base, f(fc::FC_INHBLANK0), mode.hblank() & 0xff);
+    wr(m, base, f(fc::FC_INHBLANK1), (mode.hblank() >> 8) & 0x1f);
+    wr(m, base, f(fc::FC_INVACTIV0), mode.vactive & 0xff);
+    wr(m, base, f(fc::FC_INVACTIV1), (mode.vactive >> 8) & 0x1f);
+    wr(m, base, f(fc::FC_INVBLANK), mode.vblank());
+    wr(m, base, f(fc::FC_HSYNCINDELAY0), mode.hfront & 0xff);
+    wr(m, base, f(fc::FC_HSYNCINDELAY1), (mode.hfront >> 8) & 0x1f);
+    wr(m, base, f(fc::FC_HSYNCINWIDTH0), mode.hsync & 0xff);
+    wr(m, base, f(fc::FC_HSYNCINWIDTH1), (mode.hsync >> 8) & 0x03);
+    wr(m, base, f(fc::FC_VSYNCINDELAY), mode.vfront);
+    wr(m, base, f(fc::FC_VSYNCINWIDTH), mode.vsync);
+}
+
+/// `fc_invidconf` in DVI mode (DVI_modez 0), progressive (in_I_P 0).
+pub(super) fn invidconf(mode: &VideoMode) -> u32 {
     (if mode.vsync_high { fc::fc_invidconf::VSYNC_IN_POLARITY_MASK } else { 0 })
         | (if mode.hsync_high { fc::fc_invidconf::HSYNC_IN_POLARITY_MASK } else { 0 })
         | (if mode.de_high { fc::fc_invidconf::DE_IN_POLARITY_MASK } else { 0 })
@@ -158,19 +180,7 @@ pub fn configure(m: &impl Mmio, base: usize, mode: &VideoMode, tmds_hz: u32, phy
     wr(m, base, VIDEOPACKETIZER + vp::VP_CONF, VP_CONF_RESET);
 
     wr(m, base, f(fc::FC_INVIDCONF), invidconf(mode));
-    wr(m, base, f(fc::FC_INHACTIV0), mode.hactive & 0xff);
-    wr(m, base, f(fc::FC_INHACTIV1), (mode.hactive >> 8) & 0x3f);
-    wr(m, base, f(fc::FC_INHBLANK0), mode.hblank() & 0xff);
-    wr(m, base, f(fc::FC_INHBLANK1), (mode.hblank() >> 8) & 0x1f);
-    wr(m, base, f(fc::FC_INVACTIV0), mode.vactive & 0xff);
-    wr(m, base, f(fc::FC_INVACTIV1), (mode.vactive >> 8) & 0x1f);
-    wr(m, base, f(fc::FC_INVBLANK), mode.vblank());
-    wr(m, base, f(fc::FC_HSYNCINDELAY0), mode.hfront & 0xff);
-    wr(m, base, f(fc::FC_HSYNCINDELAY1), (mode.hfront >> 8) & 0x1f);
-    wr(m, base, f(fc::FC_HSYNCINWIDTH0), mode.hsync & 0xff);
-    wr(m, base, f(fc::FC_HSYNCINWIDTH1), (mode.hsync >> 8) & 0x03);
-    wr(m, base, f(fc::FC_VSYNCINDELAY), mode.vfront);
-    wr(m, base, f(fc::FC_VSYNCINWIDTH), mode.vsync);
+    input_timing(m, base, mode);
     wr(m, base, f(fc::FC_CTRLDUR), CTRLDUR_MIN);
     wr(m, base, f(fc::FC_EXCTRLDUR), EXCTRLDUR_MIN);
     wr(m, base, f(fc::FC_EXCTRLSPAC), exctrlspac(tmds_hz));
@@ -261,7 +271,7 @@ mod tests {
         assert_eq!((fc::FC_PRCONF, fc::FC_DBGFORCE), (0xe0, 0x200));
         assert_eq!((phy::PHY_CONF0, phy::PHY_STAT0), (0, 4));
         assert_eq!((mc::MC_CLKDIS, mc::MC_SWRSTZREQ_1, mc::MC_FLOWCTRL, mc::MC_PHYRSTZ), (1, 2, 4, 5));
-        assert_eq!(crate::soc::imx8mp::regs::framecomposer::REG_BITS, 8);
+        assert_eq!(fc::REG_BITS, 8);
     }
 
     #[test]
