@@ -58,8 +58,9 @@
 //!
 //! Both paths (the cfg `mali_snir` of build.rs): with the shader NIR path
 //! `deqp_intval_uniapi_mixvec`, `_texmixed`, `rand29`, `rand82`, `rand94`,
-//! `rand37` and `rand72` ([`SNIR_LOWERED`]) are byte-equal and pinned so;
-//! `rand21`, `rand24`, `rand25`, `rand3` and `rand79` are refused at the
+//! `rand37`, `rand72`, `rand6`, `rand21`, `rand24` and `rand25`
+//! ([`SNIR_LOWERED`]) are byte-equal and pinned so;
+//! `rand3` and `rand79` are refused at the
 //! scratch arena (read as a gap by `mali_ref::is_gap`) or compile, and
 //! `refusals_pinned` holds them to that. The old walks keep every refusal
 //! of [`REFUSED`] under `not(mali_snir)`.
@@ -83,7 +84,10 @@ const UBO_FALLBACK: &str =
 const LOWERED: &[&str] = &["deqp_ivtex_arrinstruct", "deqp_ivtex_nested", "deqp_ivtex_structinarr"];
 
 /// The references that compile with other words than Mesa's.
+#[cfg(not(mali_snir))]
 const DIFFERS: &[&str] = &["deqp_ivtex_rand6"];
+#[cfg(mali_snir)]
+const DIFFERS: &[&str] = &[];
 
 /// With the shader NIR path (`cfg(mali_snir)`) these compile byte-equal to
 /// Mesa's words (`rand37` and `rand72` with their struct members set, as
@@ -93,8 +97,12 @@ const DIFFERS: &[&str] = &["deqp_ivtex_rand6"];
 const SNIR_LOWERED: &[&str] = &[
     "deqp_intval_uniapi_mixvec",
     "deqp_intval_uniapi_texmixed",
+    "deqp_ivtex_rand21",
+    "deqp_ivtex_rand24",
+    "deqp_ivtex_rand25",
     "deqp_ivtex_rand29",
     "deqp_ivtex_rand37",
+    "deqp_ivtex_rand6",
     "deqp_ivtex_rand72",
     "deqp_ivtex_rand82",
     "deqp_ivtex_rand94",
@@ -123,13 +131,8 @@ const REFUSED: &[(&str, &str)] = &[
     ("deqp_ivtex_rand94", FRAG_LANE),
 ];
 #[cfg(mali_snir)]
-const REFUSED: &[(&str, &str)] = &[
-    ("deqp_ivtex_rand21", mali_ref::SCRATCH_MESSAGE),
-    ("deqp_ivtex_rand24", mali_ref::SCRATCH_MESSAGE),
-    ("deqp_ivtex_rand25", mali_ref::SCRATCH_MESSAGE),
-    ("deqp_ivtex_rand3", mali_ref::SCRATCH_MESSAGE),
-    ("deqp_ivtex_rand79", mali_ref::SCRATCH_MESSAGE),
-];
+const REFUSED: &[(&str, &str)] =
+    &[("deqp_ivtex_rand3", mali_ref::SCRATCH_MESSAGE), ("deqp_ivtex_rand79", mali_ref::SCRATCH_MESSAGE)];
 
 /// A fragment shader that reads the cases' varying and nothing else.
 const PLAIN_FS: &str = "varying mediump float v_vtxOut;\n\
