@@ -91,6 +91,16 @@ row: zephyr  orangepi_zero2w opi_gpu_tri image, AArch64 tables, built not run
 run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_gpu_tri orangepi_zero2w-opi_gpu_tri-aarch64 -DCONFIG_OPI_GPU_TRI_AARCH64_TABLES=y
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 
+# The GPU's triangle on the HDMI output: the render target scanned out in
+# place, and the copy enlarged by the CPU.
+row: zephyr  orangepi_zero2w opi_gpu_tri_hdmi image (the GPU's target scanned out in place, 720p), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_gpu_tri_hdmi orangepi_zero2w-opi_gpu_tri_hdmi
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+row: zephyr  orangepi_zero2w opi_gpu_tri_hdmi image (an enlarged copy, 1080p), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_gpu_tri_hdmi orangepi_zero2w-opi_gpu_tri_hdmi-copy-1080p -DCONFIG_OPI_TRI_HDMI_COPY=y -DCONFIG_OPI_DISP_1080P=y
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
 # The HDMI output, one step per image; the chain, its order and its way back
 # to off are tested on the host (driver/rust soc::h618_display_chain).
 row: zephyr  orangepi_zero2w opi_disp_census image (the display's registers, read only), built not run

@@ -541,7 +541,12 @@ int yd_t6_hdmi0_pins(uintptr_t ioc, struct yd_t6_pins *out);
  * line()s. 0, the number of the step that failed (31-54,
  * board::orangepi_zero2w_tri), -EINVAL. yd_h618_gpu_off: jobs stopped, AS0
  * disabled, the GPU reset, then gated, held in reset and powered off; only
- * after yd_h618_gpu_up returned 0. Bounded, any context. 0, -EINVAL. */
+ * after yd_h618_gpu_up returned 0. Bounded, any context. 0, -EINVAL.
+ * yd_h618_tri_differing: the target's pixels that are not Linux's picture, read
+ * again with no job running. yd_h618_tri_enlarge: the target, each pixel a
+ * square, in the middle of a framebuffer of a YD_H618_DISP_* mode, XRGB8888, on
+ * a colour (0xRRGGBB), written (write 0: not) and read back: the pixels that
+ * read wrong. Both: ~0 for a bad argument. */
 #define YD_H618_GPU_PHYS  0x01800000u /* 0x40000 bytes */
 #define YD_H618_CCU_PHYS  0x03001000u
 #define YD_H618_WDT_PHYS  0x030090a0u /* 0x20 bytes */
@@ -605,6 +610,14 @@ struct yd_h618_gpu_probe {
 
 #define YD_H618_TRI_ARENA_BYTES 0x0101b000u
 
+/* The render target in the arena: linear, bytes R, G, B, A, no AFBC; its first
+ * line is GL's bottom one. */
+#define YD_H618_TRI_TARGET_OFFSET 0x00017000u
+#define YD_H618_TRI_TARGET_BYTES  0x00004000u
+#define YD_H618_TRI_TARGET_WIDTH  64
+#define YD_H618_TRI_TARGET_HEIGHT 64
+#define YD_H618_TRI_TARGET_PITCH  256
+
 #define YD_H618_TRI_FORMAT_LPAE    0 /* Mali LPAE, as Linux's panfrost on this SoC */
 #define YD_H618_TRI_FORMAT_AARCH64 1 /* AArch64 4K, as Arm's kbase */
 
@@ -640,6 +653,8 @@ int yd_h618_gpu_up(const struct yd_h618_bases *b, void (*delay_us)(uint32_t), st
 int yd_h618_gpu_ident(uintptr_t gpu, struct yd_h618_gpu_ident *out);
 int yd_h618_gpu_probe(uintptr_t gpu, void (*delay_us)(uint32_t), struct yd_h618_gpu_probe *out);
 int yd_h618_gpu_tri(uintptr_t gpu, const struct yd_h618_tri *t);
+uint32_t yd_h618_tri_differing(const struct yd_h618_tri *t);
+uint32_t yd_h618_tri_enlarge(const uint8_t *target, uint32_t mode, uint32_t *fb, uint32_t background, uint32_t write);
 int yd_h618_gpu_off(const struct yd_h618_bases *b, uintptr_t gpu, void (*delay_us)(uint32_t), uint32_t *trace,
 		    struct yd_h618_quiet *out);
 
@@ -678,6 +693,11 @@ int yd_h618_gpu_off(const struct yd_h618_bases *b, uintptr_t gpu, void (*delay_u
 #define YD_H618_DISP_LINK    0 /* timing and link, the display engine closed */
 #define YD_H618_DISP_PATTERN 1 /* the TCON's own pattern, the display engine closed */
 #define YD_H618_DISP_LAYER   2 /* a framebuffer, XRGB8888, no padding */
+#define YD_H618_DISP_WINDOW  3 /* width x height pixels in the middle, on background */
+
+/* format of a window (the DE33's codes) */
+#define YD_H618_DISP_XRGB8888 4 /* bytes B, G, R, X */
+#define YD_H618_DISP_XBGR8888 5 /* bytes R, G, B, X */
 
 #define YD_H618_DISP_FB_BYTES_720P  0x00384000u
 #define YD_H618_DISP_FB_BYTES_1080P 0x007e9000u
@@ -686,11 +706,12 @@ int yd_h618_gpu_off(const struct yd_h618_bases *b, uintptr_t gpu, void (*delay_u
 
 struct yd_h618_disp {
 	uint32_t mode;       /* YD_H618_DISP_720P, _1080P */
-	uint32_t show;       /* YD_H618_DISP_LINK, _PATTERN, _LAYER */
+	uint32_t show;       /* YD_H618_DISP_LINK, _PATTERN, _LAYER, _WINDOW */
 	uint32_t pattern;    /* 1 colours, 2 greys, 3 black and white, 7 a grid */
-	uint32_t fb_pa;      /* 4 KiB aligned */
+	uint32_t fb_pa;      /* of a layer or a window; 4 KiB aligned */
 	uint32_t stop_after; /* the last stage run; 0: all */
-	uint32_t reserved;
+	uint32_t background; /* of a window: 0xRRGGBB */
+	uint32_t width, height, pitch, format; /* of a window: pixels, bytes per line, YD_H618_DISP_X* */
 	void (*stage)(uint32_t stage);  /* about to run */
 	void (*line)(const char *line); /* without its end of line */
 	void (*delay_us)(uint32_t us);
@@ -714,7 +735,7 @@ struct yd_h618_disp_report {
 	uint32_t debug;     /* TV_DEBUG_REG as read last */
 };
 
-_Static_assert(sizeof(struct yd_h618_disp) == 56, "struct yd_h618_disp");
+_Static_assert(sizeof(struct yd_h618_disp) == 72, "struct yd_h618_disp");
 _Static_assert(sizeof(struct yd_h618_disp_report) == 52, "struct yd_h618_disp_report");
 
 int yd_h618_disp_census(const struct yd_h618_disp *d);

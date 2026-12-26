@@ -55,7 +55,8 @@ const JOB_AT: usize = TABLE_PAGES * PAGE as usize;
 const CELL_AT: usize = JOB_AT + PAGE as usize;
 const DESC_AT: usize = CELL_AT + PAGE as usize;
 const CODE_AT: usize = DESC_AT + frame::DESC_SIZE;
-const TARGET_AT: usize = CODE_AT + frame::CODE_SIZE;
+/// The render target, which the display engine can read where it is.
+pub const TARGET_AT: usize = CODE_AT + frame::CODE_SIZE;
 const TARGET_BYTES: usize = frame::ROW_STRIDE * frame::HEIGHT;
 const HEAP_AT: usize = TARGET_AT + TARGET_BYTES;
 /// The arena's size; it is 4 KiB aligned.
@@ -612,6 +613,11 @@ fn survey(h: &mut impl Host) -> Survey {
     }
     s.crc = !s.crc;
     s
+}
+
+/// The pixels of the target that are not the picture's, read now.
+pub fn differing(h: &mut impl Host) -> u32 {
+    survey(h).differ
 }
 
 fn say_picture(h: &mut impl Host, s: &Survey) {

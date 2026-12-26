@@ -153,7 +153,10 @@ pub unsafe extern "C" fn yd_h618_gpu_up(
 #[cfg(any(feature = "mali", test))]
 mod mali {
     use super::*;
+    use crate::board::orangepi_zero2w_enlarged as enlarged;
+    use crate::board::orangepi_zero2w_frame as frame;
     use crate::board::orangepi_zero2w_tri::{self as tri, Host, Plan};
+    use crate::ffi::h618_display::mode_of;
     use crate::gpu::mali::jm::{self, JmIdent, JmModel, JmProbe, JmStop, PtFormat};
     use crate::gpu::mali::pgtable::{Table, PAGE};
     #[cfg(test)]
@@ -479,6 +482,19 @@ mod mali {
 
     pub const YD_H618_TRI_ARENA_BYTES: usize = 0x0101_b000;
     const _: () = assert!(tri::ARENA_BYTES == YD_H618_TRI_ARENA_BYTES);
+    /// The render target in the arena: R, G, B, A bytes, its first line
+    /// GL's bottom one.
+    pub const YD_H618_TRI_TARGET_OFFSET: usize = 0x1_7000;
+    pub const YD_H618_TRI_TARGET_BYTES: usize = 0x4000;
+    pub const YD_H618_TRI_TARGET_WIDTH: usize = 64;
+    pub const YD_H618_TRI_TARGET_HEIGHT: usize = 64;
+    pub const YD_H618_TRI_TARGET_PITCH: usize = 256;
+    const _: () = {
+        assert!(tri::TARGET_AT == YD_H618_TRI_TARGET_OFFSET);
+        assert!(enlarged::TARGET_BYTES == YD_H618_TRI_TARGET_BYTES);
+        assert!(frame::WIDTH == YD_H618_TRI_TARGET_WIDTH && frame::HEIGHT == YD_H618_TRI_TARGET_HEIGHT);
+        assert!(frame::ROW_STRIDE == YD_H618_TRI_TARGET_PITCH);
+    };
     pub const YD_H618_TRI_FORMAT_LPAE: u32 = 0;
     pub const YD_H618_TRI_FORMAT_AARCH64: u32 = 1;
 
@@ -566,6 +582,57 @@ mod mali {
             Err(step) => step as i32,
         }
     }
+
+    /// The pixels of the target that are not the picture Linux's run drew,
+    /// read again after [`yd_h618_gpu_tri`]; `u32::MAX` for a bad argument.
+    ///
+    /// # Safety
+    /// As [`yd_h618_gpu_tri`]'s; no job runs.
+    #[no_mangle]
+    pub unsafe extern "C" fn yd_h618_tri_differing(t: *const YdH618Tri) -> u32 {
+        // SAFETY: the caller's contract.
+        let Some(t) = (unsafe { t.as_ref() }) else { return u32::MAX };
+        let (Some(step), Some(line), Some(delay_us)) = (t.step, t.line, t.delay_us) else { return u32::MAX };
+        if t.arena.is_null() {
+            return u32::MAX;
+        }
+        tri::differing(&mut Image { arena: t.arena, step, line, delay_us })
+    }
+
+    /// The target enlarged (board::orangepi_zero2w_enlarged) into `fb`, a
+    /// framebuffer of `mode`'s size (ffi::h618_display), XRGB8888, on
+    /// `background`, then read back: the pixels that read wrong, `u32::MAX`
+    /// for a bad argument. `write` 0: only read.
+    ///
+    /// # Safety
+    /// `target` is null or [`YD_H618_TRI_TARGET_BYTES`] bytes, `fb` null or
+    /// the mode's width x height x 4 bytes; nothing writes to either
+    /// meanwhile, and they do not overlap.
+    #[no_mangle]
+    pub unsafe extern "C" fn yd_h618_tri_enlarge(
+        target: *const u8,
+        mode: u32,
+        fb: *mut u32,
+        background: u32,
+        write: u32,
+    ) -> u32 {
+        let Some(v) = mode_of(mode) else { return u32::MAX };
+        if target.is_null() || fb.is_null() || !fb.is_aligned() {
+            return u32::MAX;
+        }
+        let size = (v.hactive, v.vactive);
+        // SAFETY: the caller's contract.
+        let (target, fb) = unsafe {
+            (
+                core::slice::from_raw_parts(target, YD_H618_TRI_TARGET_BYTES),
+                core::slice::from_raw_parts_mut(fb, (size.0 * size.1) as usize),
+            )
+        };
+        if write != 0 {
+            enlarged::fill(fb, target, size, background);
+        }
+        enlarged::wrong(fb, target, size, background)
+    }
 }
 
 #[cfg(test)]
@@ -595,6 +662,9 @@ mod tests {
             ("YD_H618_PROBE_STOP_POWER", YD_H618_PROBE_STOP_POWER),
             ("YD_H618_TRI_FORMAT_LPAE", YD_H618_TRI_FORMAT_LPAE),
             ("YD_H618_TRI_FORMAT_AARCH64", YD_H618_TRI_FORMAT_AARCH64),
+            ("YD_H618_TRI_TARGET_WIDTH", YD_H618_TRI_TARGET_WIDTH as u32),
+            ("YD_H618_TRI_TARGET_HEIGHT", YD_H618_TRI_TARGET_HEIGHT as u32),
+            ("YD_H618_TRI_TARGET_PITCH", YD_H618_TRI_TARGET_PITCH as u32),
         ] {
             assert_eq!(def(name), v, "{name}");
         }
@@ -607,6 +677,8 @@ mod tests {
             ("YD_H618_WDT_PHYS", h618::WDT_BASE),
             ("YD_H618_GPU_PHYS", h618::GPU_BASE),
             ("YD_H618_TRI_ARENA_BYTES", YD_H618_TRI_ARENA_BYTES),
+            ("YD_H618_TRI_TARGET_OFFSET", YD_H618_TRI_TARGET_OFFSET),
+            ("YD_H618_TRI_TARGET_BYTES", YD_H618_TRI_TARGET_BYTES),
         ] {
             let l = H.lines().find(|l| l.starts_with(&format!("#define {name} "))).expect(name);
             let hex = l.split_whitespace().nth(2).unwrap().trim_start_matches("0x").trim_end_matches('u');
@@ -660,6 +732,12 @@ mod tests {
             ] {
                 assert_eq!(yd_h618_gpu_tri(1, &bad), -EINVAL);
             }
+            assert_eq!(yd_h618_tri_differing(core::ptr::null()), u32::MAX);
+            assert_eq!(yd_h618_tri_differing(&YdH618Tri { arena: core::ptr::null_mut(), ..good }), u32::MAX);
+            let (t, mut fb) = ([0u8; 4], [0u32; 1]);
+            assert_eq!(yd_h618_tri_enlarge(core::ptr::null(), 0, fb.as_mut_ptr(), 0, 1), u32::MAX);
+            assert_eq!(yd_h618_tri_enlarge(t.as_ptr(), 0, core::ptr::null_mut(), 0, 1), u32::MAX);
+            assert_eq!(yd_h618_tri_enlarge(t.as_ptr(), 2, fb.as_mut_ptr(), 0, 1), u32::MAX);
         }
     }
 

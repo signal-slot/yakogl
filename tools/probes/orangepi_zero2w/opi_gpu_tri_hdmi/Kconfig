@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+
+config OPI_TRI_HDMI_COPY
+	bool "Show a copy enlarged by the CPU, not the render target itself"
+	help
+	  Off, the display engine reads the GPU's 64x64 render target in
+	  place, one screen pixel per target pixel. On, the CPU copies it into
+	  a framebuffer of the screen's size, 8 (720p) or 12 (1080p) times as
+	  large, and the layer is the one opi_disp_bars shows.
+
+rsource "../disp_common/Kconfig"
+
+source "Kconfig.zephyr"

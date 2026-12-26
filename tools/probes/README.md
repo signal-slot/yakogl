@@ -103,6 +103,10 @@ bring-up samples `gc_fence` and `gc_clear`; `triangle` and `slint` are under
   pattern; colour bars from memory. The last two hold the picture for eight
   seconds. The display is turned off before the reset. `disp_common/` is
   their shared body.
+- `orangepi_zero2w/opi_gpu_tri_hdmi`: `opi_gpu_tri`'s triangle on the HDMI
+  output, the display engine reading the GPU's render target in place;
+  `CONFIG_OPI_TRI_HDMI_COPY` shows a copy the CPU enlarged,
+  `CONFIG_OPI_DISP_1080P` the larger mode.
 - `orangepi_zero2w/noua/`: how the images above are started and read on
   the unit that has no UART access: a one-shot U-Boot script, the console in
   DRAM and a status word in the RTC, both read by Linux after the reset

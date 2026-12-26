@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Allwinner's display engine 3.3 (DE33: H616, H618), as far as one picture
 //! needs: mixer 0 blending one user-interface channel, 32 bits per pixel,
-//! unscaled, onto black, into the TCON.
+//! unscaled, onto one colour, into the TCON.
 //!
 //! No manual describes it (the H616 User Manual 1.0 has no DE chapter). Facts
 //! from the mainline Linux drivers (GPL-2.0+: facts and file:line only,
@@ -79,14 +79,67 @@ pub mod ui {
     pub const OVL_SIZE: usize = 0x88;
 }
 
+/// A layer's pixels, 32 bits each, without alpha; the discriminant is the
+/// format's code (`SUN8I_MIXER_FBFMT_*`, sun8i_mixer.h:80-87, and the table of
+/// DRM formats in sun8i_mixer.c). A code with alpha would let the background
+/// through where a GPU's clear left alpha 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum Format {
+    /// Memory bytes B, G, R, X.
+    Xrgb8888 = 4,
+    /// Memory bytes R, G, B, X: GL's RGBA8 with its alpha ignored.
+    Xbgr8888 = 5,
+}
+
+impl Format {
+    pub fn from_code(code: u32) -> Option<Format> {
+        [Format::Xrgb8888, Format::Xbgr8888].into_iter().find(|f| *f as u32 == code)
+    }
+}
+
 /// The layer's attribute word: alpha FF (pixel mode, ignored without an alpha
-/// channel), format 4 (XRGB8888: `SUN8I_MIXER_FBFMT_XRGB8888`), enabled.
-pub const ATTR_XRGB8888: u32 = 0xff00_0000 | 4 << 8 | 1;
-const BLACK: u32 = 0xff00_0000;
+/// channel), the format, enabled.
+pub const fn attr(format: Format) -> u32 {
+    0xff00_0000 | (format as u32) << 8 | 1
+}
+
+/// A picture in memory and where on the screen it is: `w` x `h` pixels at the
+/// physical address `pa`, `pitch` bytes from line to line, the first line at
+/// the top, its top left pixel at `x`, `y`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Surface {
+    pub pa: u32,
+    pub pitch: u32,
+    pub w: u32,
+    pub h: u32,
+    pub x: u32,
+    pub y: u32,
+    pub format: Format,
+}
+
+impl Surface {
+    /// Whether it lies inside a `w` x `h` screen, its lines do not overlap,
+    /// and its pixels are aligned.
+    pub fn fits(&self, w: u32, h: u32) -> bool {
+        let inside = |at: u32, n: u32, of: u32| n != 0 && at.checked_add(n).is_some_and(|end| end <= of);
+        inside(self.x, self.w, w)
+            && inside(self.y, self.h, h)
+            && self.pitch >= 4 * self.w
+            && self.pitch.is_multiple_of(4)
+            && self.pa.is_multiple_of(4)
+            && self.pitch.checked_mul(self.h).is_some_and(|n| self.pa.checked_add(n).is_some())
+    }
+}
 
 /// A size word: height - 1 in 31:16, width - 1 in 15:0 (`SUN8I_MIXER_SIZE`).
 pub const fn size(w: u32, h: u32) -> u32 {
     (h - 1) << 16 | (w - 1)
+}
+
+/// A position word: y in 31:16, x in 15:0 (`SUN8I_MIXER_COORD`).
+pub const fn coord(x: u32, y: u32) -> u32 {
+    y << 16 | x
 }
 
 /// Mixer 0's reset released, then its bus gate and its module clock; the
@@ -104,15 +157,16 @@ pub fn clocks_off(m: &impl Mmio, clk: usize) {
     }
 }
 
-/// Mixer 0 of the DE at `clk` running `w` x `h` of black with no layer: the
-/// channel map, the global block (`sun8i_mixer_init`, sun8i_mixer.c:482-520)
+/// Mixer 0 of the DE at `clk` running `w` x `h` of the colour `background`
+/// (0xRRGGBB) with no layer: the channel map, the global block (`sun8i_mixer_init`, sun8i_mixer.c:482-520)
 /// and the output size (`sun8i_mixer_mode_set`). The channels in `layers`
 /// are turned off first.
 ///
-/// The background colour is written 0, not Linux's opaque black: that is how
-/// the golden dump reads although `sun8i_mixer_init` writes FF000000 (:500),
-/// and both are black.
-pub fn mixer(m: &impl Mmio, clk: usize, top: usize, bld: usize, layers: &[usize], w: u32, h: u32) {
+/// The background colour is written without an alpha, not as Linux's opaque
+/// black: the golden dump reads 0 although `sun8i_mixer_init` writes FF000000
+/// (:500). Pipe 0's fill colour is the same one, opaque: no document says
+/// which of the two shows beside a layer smaller than the screen.
+pub fn mixer(m: &impl Mmio, clk: usize, top: usize, bld: usize, layers: &[usize], (w, h): (u32, u32), background: u32) {
     for (reg, v) in [clk::CHN2CORE, clk::PORT02CHN, clk::PORT12CHN].into_iter().zip(PLANE_MAP) {
         m.write32(clk + reg, v);
     }
@@ -121,9 +175,9 @@ pub fn mixer(m: &impl Mmio, clk: usize, top: usize, bld: usize, layers: &[usize]
     }
     m.write32(top + top::CTL, top::RT_EN);
     m.write32(top + top::CLK, 1);
-    m.write32(bld + blend::BKCOLOR, 0);
+    m.write32(bld + blend::BKCOLOR, background);
     m.write32(bld + blend::PIPE_CTL, blend::FILL_EN0);
-    m.write32(bld + blend::FCOLOR0, BLACK);
+    m.write32(bld + blend::FCOLOR0, 0xff00_0000 | background);
     for i in 0..blend::PLANES {
         m.write32(bld + blend::MODE0 + 4 * i, blend::MODE_DEF);
     }
@@ -141,23 +195,24 @@ pub struct Channel {
     pub port: u32,
 }
 
-/// `channel`'s layer 0 showing `w` x `h` XRGB8888 pixels at the physical
-/// address `fb`, `pitch` bytes per line, unscaled, as the blender's pipe 0
+/// `channel`'s layer 0 showing `s`, unscaled, as the blender's pipe 0
 /// (`sun8i_ui_layer_atomic_update`, sun8i_ui_layer.c; `sun8i_mixer_commit`,
-/// sun8i_mixer.c:283-308).
+/// sun8i_mixer.c:283-308). The place on the screen is the blender's alone:
+/// the layer's own position stays 0 inside an overlay of its size, as Linux
+/// has it for a plane smaller than the screen.
 ///
 /// The attributes come after the address: the layer is enabled last.
-pub fn layer_on(m: &impl Mmio, bld: usize, channel: &Channel, fb: u32, pitch: u32, (w, h): (u32, u32)) {
+pub fn layer_on(m: &impl Mmio, bld: usize, channel: &Channel, s: &Surface) {
     let ch = channel.regs;
-    m.write32(ch + ui::SIZE, size(w, h));
-    m.write32(ch + ui::OVL_SIZE, size(w, h));
+    m.write32(ch + ui::SIZE, size(s.w, s.h));
+    m.write32(ch + ui::OVL_SIZE, size(s.w, s.h));
     m.write32(channel.scaler, 0);
     m.write32(ch + ui::COORD, 0);
-    m.write32(ch + ui::PITCH, pitch);
-    m.write32(ch + ui::ADDR, fb);
-    m.write32(ch + ui::ATTR, ATTR_XRGB8888);
-    m.write32(bld + blend::COORD0, 0);
-    m.write32(bld + blend::INSIZE0, size(w, h));
+    m.write32(ch + ui::PITCH, s.pitch);
+    m.write32(ch + ui::ADDR, s.pa);
+    m.write32(ch + ui::ATTR, attr(s.format));
+    m.write32(bld + blend::COORD0, coord(s.x, s.y));
+    m.write32(bld + blend::INSIZE0, size(s.w, s.h));
     m.write32(bld + blend::ROUTE, channel.port);
     m.write32(bld + blend::PIPE_CTL, blend::PIPE_EN0 | blend::FILL_EN0);
 }
@@ -198,5 +253,31 @@ mod tests {
     #[test]
     fn a_size_word_is_height_then_width() {
         assert_eq!((size(1280, 720), size(1920, 1080)), (0x02cf_04ff, 0x0437_077f));
+        assert_eq!(coord(608, 328), 0x0148_0260);
+    }
+
+    #[test]
+    fn a_format_is_its_code() {
+        assert_eq!((attr(Format::Xrgb8888), attr(Format::Xbgr8888)), (0xff00_0401, 0xff00_0501));
+        assert_eq!([0, 1, 4, 5].map(Format::from_code), [None, None, Some(Format::Xrgb8888), Some(Format::Xbgr8888)]);
+    }
+
+    #[test]
+    fn a_surface_off_the_screen_or_with_short_lines_does_not_fit() {
+        let s = Surface { pa: 0x6201_7000, pitch: 256, w: 64, h: 64, x: 1216, y: 656, format: Format::Xbgr8888 };
+        assert!(s.fits(1280, 720));
+        for bad in [
+            Surface { x: 1217, ..s },
+            Surface { y: 657, ..s },
+            Surface { x: u32::MAX, ..s },
+            Surface { w: 0, ..s },
+            Surface { h: 0, ..s },
+            Surface { pitch: 252, ..s },
+            Surface { pitch: 258, ..s },
+            Surface { pa: 0x6201_7002, ..s },
+            Surface { pa: 0xffff_ff00, ..s },
+        ] {
+            assert!(!bad.fits(1280, 720), "{bad:?}");
+        }
     }
 }
