@@ -21,6 +21,8 @@
 //! 5 V ([`nanopc_t6_pins`]).
 //! The Forlinx OK3572-C's GPU power-on ahead of the same Mali bring-up
 //! ([`ok3572_c_gpu`]).
+//! The Orange Pi Zero 2W's address space and first job
+//! ([`orangepi_zero2w_tri`]).
 //! The record screen, the console's last lines drawn over the picture when a
 //! run ends, is any board's ([`record_screen`]); the glmark2 sample's
 //! one line per scene at a run's end is worded by [`glmark2_list`].
@@ -61,6 +63,8 @@ pub mod nanopc_t6_sections;
 pub mod nanopc_t6_submit;
 #[cfg(any(all(feature = "rk3572", feature = "rk3588", feature = "mali"), test))]
 pub mod ok3572_c_gpu;
+#[cfg(any(all(feature = "h618", feature = "mali"), test))]
+pub mod orangepi_zero2w_tri;
 pub mod record;
 pub mod record_screen;
 pub mod rpi4;
