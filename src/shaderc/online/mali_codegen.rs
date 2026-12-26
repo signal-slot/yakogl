@@ -60,14 +60,18 @@ pub enum Defect {
     OperandName,
     OperandUnset,
     Encode,
-    /// `pack` was handed a code buffer shorter than a padded program of
-    /// `bir::MAX_INSTRS` (`MAX_CODE_WORDS` is sized for two).
+    /// `pack` was handed a code buffer shorter than the padded program
+    /// (`pack::padded_words`), or a run's words were not where its arena
+    /// put them (snir/product.rs `Codes`). A stage's code grows in the
+    /// scratch arena to its programs' length (mod.rs `pack_into`): only
+    /// the fixed buffers of the preload and blend programs are sized
+    /// ahead.
     CodeBuffer,
     /// A program's last word packed as zero (`pack`: the `.end` word never
     /// is).
     ZeroLastWord,
-    /// The scheduler was handed more instructions than `bir::MAX_INSTRS`,
-    /// which a `bir::Prog` cannot hold.
+    /// The scheduler's tables were short: a DAG node's children, a capped
+    /// loop's values (`sched::Cap`) or the iterators' list.
     ScheduleTable,
     /// A pseudo-op (`FABSNEG`) reached the packer: `opt::lower_opt_instructions`
     /// lowers every one first.
@@ -294,7 +298,11 @@ pub enum MaliError {
     /// More distinct immediates outside the table than the constant
     /// histogram holds (fau.rs).
     TooManyConstants,
-    /// A program longer than `bir::MAX_INSTRS`.
+    /// A program longer than its fixed instruction table (the preload and
+    /// blend programs', `bir::MAX_INSTRS`; a compile's program grows in
+    /// the scratch arena, bir.rs `Prog::new_in`), or a block longer than
+    /// the pre-RA scheduler's `u16` indices reach (sched.rs
+    /// `MAX_BLOCK_INSTRS`).
     InstrTableFull,
     /// A program defining more than `bir::MAX_NODES` SSA values (the
     /// range of its `u16` index; no table is sized by it).

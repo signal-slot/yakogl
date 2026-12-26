@@ -71,8 +71,9 @@ fn terrain_1637_links_in_the_products_arena() {
 /// The path's program in the product's scratch: it compiles, and the
 /// most the runs held at once (`Program::scratch_peak`, which
 /// `reset_to` keeps, so it is the largest phase of any run) stays inside
-/// the room the runs get (the arena less the two code buffers and
-/// `RECORD_ROOM`). Printed with `--nocapture`.
+/// the room the runs get (the arena less `RECORD_ROOM`; the peak counts
+/// the code of the runs before, which stays under the next one's arena).
+/// Printed with `--nocapture`.
 #[test]
 fn terrain_1637_peak_fits_the_runs_room() {
     let Some((vs, fs)) = pair("terrain_1637_peak_fits_the_runs_room") else { return };
@@ -87,6 +88,6 @@ fn terrain_1637_peak_fits_the_runs_room() {
     });
     let (peak, left) = got.expect("terrain fs 1637 compiles in the product's scratch");
     println!("terrain fs 1637: scratch peak {peak} bytes of the {left} the arena had free");
-    /* the two code buffers and the record's room come off the top */
+    /* the record's room comes off the top */
     assert!(peak + (1 << 20) < left, "peak {peak} bytes leaves the record no room in {left}");
 }
