@@ -28,7 +28,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         mask: u8,
         swizzled: bool,
     ) -> Result<(), PassError> {
-        let deref = self.lhs(var)?;
+        /* `m[j] = v`, `m[j][k] = x` of a matrix local (locals.rs) */
+        let deref = match v.and_then(|v| super::locals::column_store(self.m, v)) {
+            Some(x) => self.column_lhs(x)?,
+            None => self.lhs(var)?,
+        };
         let want = self.var_bits(var);
         self.store_to(v, deref, want, comps, src, mask, swizzled)
     }
