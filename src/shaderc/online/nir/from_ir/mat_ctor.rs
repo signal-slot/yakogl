@@ -51,14 +51,16 @@
 //! stores each column, through a temporary of no name where a column takes
 //! lanes of several values or constants (lower.rs `matrix_constructor`).
 //! [`form`] reads the arguments back off the columns' lanes, and only
-//! where they say one thing: each argument a variable's whole value (or
-//! `b2f` of a bool's for the scalar form), its lanes in column-major
-//! order; one scalar on the diagonal; or the columns of a matrix of
-//! another size with the identity's lanes. `matN(m)` of a matrix of the
-//! same size gives the IR `matN(m[0], ..)` gives, which GLSL builds
-//! otherwise (a `mat_ctor_mat` copy, not a `mat_ctor_vec` per column):
-//! refused. So are a converted or computed argument, a swizzle, a constant
-//! among the arguments and one value read for two arguments.
+//! where they say one thing: each argument a variable's whole value, or
+//! `b2f` or `i2f` of a bool's or int's whole value (GLSL converts each
+//! argument whole, ast_function.cpp:2416-2435), its lanes in column-major
+//! order; one scalar on the diagonal; or the columns of a matrix with the
+//! identity's lanes past them. `matN(m)` of a matrix of the same size
+//! gives the IR `matN(m[0], ..)` gives; it is read as `matN(m)`, GLSL's
+//! `mat_ctor_mat` copy, which gives Mesa's words for the dEQP-GLES2
+//! programs of both (`conversions.matrix_to_matrix`). Refused: a computed
+//! argument, a swizzle, a constant among the arguments and one value read
+//! for two arguments.
 
 use super::locals::{matrix_local, store_src, MatLocal};
 use super::vars::HIGHP;
@@ -196,8 +198,8 @@ pub(super) enum Form {
     Args { args: [ValueId; 16], n: u8 },
     /// `matN(s)`: the scalar's read, on the diagonal.
     Scalar(ValueId),
-    /// `matN(m)` of a matrix `m` of another size: the reads of its `cols`
-    /// columns of `rows` lanes (the first of them read).
+    /// `matN(m)` of a matrix `m`: the reads of its `cols` columns of
+    /// `rows` lanes (the first of them read).
     Matrix { x: super::locals::Matrix, col0: ValueId, cols: u8, rows: u8 },
 }
 
@@ -228,11 +230,26 @@ fn variable_read(m: &Module<'_>, v: ValueId) -> bool {
 /// variable's read read by the conversion alone. GLSL grafts a local's
 /// right-hand side into it (statements.rs).
 fn converted(m: &Module<'_>, uses: &[u16], d: ValueId) -> Option<ValueId> {
-    let Some(&Op::Alu(crate::shaderc::online::ir::AluOp::B2f, s)) = m.def(d) else { return None };
+    converted_arg(m, uses, d).filter(|&x| width(m, x) == 1)
+}
+
+/// The read `x` of a bool or int vector `b2f(x)` or `i2f(x)` converts
+/// whole to the floats a matrix constructor's argument is
+/// (ast_function.cpp:2416-2435, `convert_component`): a variable's read
+/// read by the conversion alone, all its lanes in order. GLSL's
+/// `mat_ctor_vec = b2f(x)`, which tree grafting moves into the column's
+/// store where the argument fills one column.
+fn converted_arg(m: &Module<'_>, uses: &[u16], d: ValueId) -> Option<ValueId> {
+    let Some(&Op::Alu(crate::shaderc::online::ir::AluOp::B2f | crate::shaderc::online::ir::AluOp::I2f, s)) = m.def(d)
+    else {
+        return None;
+    };
     let x = s[0].val;
     let read =
         matches!(m.def(x), Some(Op::LoadInput { .. } | Op::LoadUniform { .. } | Op::LoadLocal { index: None, .. }));
-    (read && width(m, x) == 1 && uses.get(x.0 as usize) == Some(&1)).then_some(x)
+    let w = width(m, d);
+    let whole = width(m, x) == w && (0..usize::from(w)).all(|l| usize::from(s[0].swizzle[l]) == l);
+    (read && whole && uses.get(x.0 as usize) == Some(&1)).then_some(x)
 }
 
 /// The lanes of the columns of the assignment whose column stores start
@@ -296,8 +313,8 @@ fn lanes(m: &Module<'_>, first: usize, n: u8) -> Option<([Lane; 16], u8, [u32; 4
 
 /// The form of the constructor whose column stores start at `first` (`n`
 /// of them), with `uses` the module's counts of reads. `None` for a
-/// constructor of another form (a converted or computed argument, a
-/// swizzle, a constant among the arguments, the same value read twice).
+/// constructor of another form (a computed argument, a swizzle, a
+/// constant among the arguments, the same value read twice).
 pub(super) fn form(m: &Module<'_>, uses: &[u16], first: usize, n: u8) -> Option<Ctor> {
     let (lanes, r, temps, nt) = lanes(m, first, n)?;
     let all = &lanes[..usize::from(n) * usize::from(r)];
@@ -328,11 +345,12 @@ pub(super) fn form(m: &Module<'_>, uses: &[u16], first: usize, n: u8) -> Option<
     let one = 1.0f32.to_bits();
     let zero = 0.0f32.to_bits();
     let at = |j: usize, k: usize| all[j * usize::from(r) + k];
-    /* `matN(m)`: column j of m in column j, the identity elsewhere */
+    /* `matN(m)`: column j of m in column j, the identity elsewhere (of
+     * the same size too: `matN(m[0], ..)` is the same IR) */
     if let Some(Lane::Of(v0, _)) = all.first().copied() {
         if let Some((x, 0, cols)) = super::locals::column_load(m, v0) {
             let rows = width(m, v0);
-            let mut ok = cols != n || rows != r;
+            let mut ok = true;
             for j in 0..usize::from(n) {
                 for k in 0..usize::from(r) {
                     let want = if j < usize::from(cols) && k < usize::from(rows) {
@@ -375,7 +393,11 @@ pub(super) fn form(m: &Module<'_>, uses: &[u16], first: usize, n: u8) -> Option<
     while i < all.len() {
         let Lane::Of(v, 0) = all[i] else { return None };
         let w = usize::from(width(m, v));
-        if i + w > all.len() || !variable_read(m, v) || args[..na].contains(&v) || !read_here(v) {
+        if i + w > all.len()
+            || !(variable_read(m, v) || converted_arg(m, uses, v).is_some())
+            || args[..na].contains(&v)
+            || !read_here(v)
+        {
             return None;
         }
         for l in 0..w {
@@ -451,15 +473,34 @@ pub(super) fn defer_scalars(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -
             continue;
         }
         let Some((_, n)) = super::locals::assignment_of(m, i) else { continue };
-        let Some(Ctor { form: Form::Scalar(d), .. }) = form(m, uses, i, n) else { continue };
-        let Some(x) = converted(m, uses, d) else { continue };
-        let c = &mut chain[x.0 as usize];
-        *c = match *c {
-            Chain::GraftRead(s) => Chain::DeferGraft { graft: s, store: i as u32 },
-            Chain::No => Chain::Defer(i as u32),
-            _ => return Err(shape("a matrix constructor's converted argument read for something else too")),
-        };
+        match form(m, uses, i, n).map(|c| c.form) {
+            Some(Form::Scalar(d)) => {
+                let Some(x) = converted(m, uses, d) else { continue };
+                defer(chain, x, i as u32)?;
+            }
+            /* each converted argument's read, keyed by its conversion: made
+             * in the argument's own `mat_ctor_vec` statement */
+            Some(Form::Args { args, n }) => {
+                for &a in &args[..usize::from(n)] {
+                    if let Some(x) = converted_arg(m, uses, a) {
+                        defer(chain, x, a.0)?;
+                    }
+                }
+            }
+            _ => {}
+        }
     }
+    Ok(())
+}
+
+/// The read `x` deferred to `key` ([`defer_scalars`]).
+fn defer(chain: &mut [Chain], x: ValueId, key: u32) -> Result<(), PassError> {
+    let c = &mut chain[x.0 as usize];
+    *c = match *c {
+        Chain::GraftRead(s) => Chain::DeferGraft { graft: s, store: key },
+        Chain::No => Chain::Defer(key),
+        _ => return Err(shape("a matrix constructor's converted argument read for something else too")),
+    };
     Ok(())
 }
 
@@ -561,8 +602,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     ///   lowerable, so `mat_ctor` is mediump when every argument is. A
     ///   mediump temporary is stored at 16 bits (`lower_variables_visitor`,
     ///   :1022-1060) and a 32-bit right-hand side is `f2fmp` into it
-    ///   (:1160-1191), a constant's too. Arguments of both kinds are
-    ///   refused by name.
+    ///   (:1160-1191), a constant's too. Arguments of both kinds: a highp
+    ///   `mat_ctor` of mediump and highp `mat_ctor_vec`s.
     /// - Tree grafting (do_common_optimization, opt_tree_grafting.cpp
     ///   :366-395) moves the right-hand side of a `mat_ctor_vec` read once
     ///   (an argument whose lanes all go to one column) into its read.
@@ -583,15 +624,17 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             Form::Matrix { col0, .. } => core::slice::from_ref(col0),
         };
         let medium = reads.iter().filter(|&&a| self.lowerable_rvalue(a)).count();
-        let half =
-            match medium {
-                0 => false,
-                k if k == reads.len() => true,
-                _ => return Err(shape(
-                    "a matrix constructor of mediump and highp arguments (a highp mat_ctor of mediump mat_ctor_vecs: \
-                     not built)",
-                )),
-            };
+        let half = medium > 0 && medium == reads.len();
+        /* arguments of both kinds (`mat2(v, bvec2(b))` of a mediump `v`):
+         * `mat_ctor` is highp (an assignment of a highp right-hand side
+         * makes a temporary highp, whatever came first, lower_precision.cpp
+         * :593-606), each mediump argument's `mat_ctor_vec` mediump, and
+         * its 16-bit read into the 32-bit column a `lowerp = f2f32(
+         * mat_ctor_vec)` (lower_variables_visitor, :1225-1252) that tree
+         * grafting moves into the column's store: `f2f32` of the whole
+         * load, before the store's swizzle (precision.rs
+         * `Tx::narrow_read`) */
+        let mixed = medium > 0 && !half;
         let t = self.ctor_temp("mat_ctor", r, n, half)?;
         let full = (1u8 << r) - 1;
         match c.form {
@@ -599,11 +642,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let (mut col, mut row) = (0u8, 0u8);
                 for &a in &args[..usize::from(na)] {
                     let w = width(m, a);
+                    /* this argument's `mat_ctor_vec` is mediump */
+                    let ah = half || (mixed && self.lowerable_rvalue(a));
+                    let widen = ah && !half;
                     /* read by more than one column: its own temporary */
                     let tmp = if row + w > r {
-                        let tv = self.ctor_temp("mat_ctor_vec", w, 1, half)?;
+                        let tv = self.ctor_temp("mat_ctor_vec", w, 1, ah)?;
                         let d = self.b.deref_var(tv)?;
-                        let v = self.ctor_read(a, half)?;
+                        let v = self.ctor_arg(a, ah)?;
                         self.store_deref(d, v, w, (1 << w) - 1)?;
                         self.end_statement()?;
                         Some(tv)
@@ -615,10 +661,18 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                         let count = (r - row).min(w - base);
                         let lhs = self.ctor_column(t, col)?;
                         let rhs = match tmp {
-                            None => self.ctor_read(a, half)?,
+                            None => {
+                                let v = self.ctor_arg(a, ah)?;
+                                if widen {
+                                    self.b.alu(NirOp::F2f32, &[AluSrc::from(v)])?
+                                } else {
+                                    v
+                                }
+                            }
                             Some(tv) => {
                                 let d = self.b.deref_var(tv)?;
                                 let v = self.load_deref(d, w)?;
+                                let v = if widen { self.b.alu(NirOp::F2f32, &[AluSrc::from(v)])? } else { v };
                                 let lanes = [base, base + 1, base + 2, base + 3];
                                 self.swizzle(AluSrc::swz(v, &lanes[..usize::from(count)]), count)?
                             }
@@ -646,30 +700,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     None => self.ctor_read(d, half)?,
                     /* `b2f(x)`: the read deferred here ([`defer_scalars`]),
                      * then the conversion */
-                    Some(_) => {
-                        for k in 0..first {
-                            match self.chain[k] {
-                                Chain::Defer(s) if s as usize == first => {
-                                    self.chain[k] = Chain::No;
-                                    self.instr(ValueId(k as u32))?;
-                                }
-                                Chain::DeferGraft { graft, store } if store as usize == first => {
-                                    self.chain[k] = Chain::GraftRead(graft);
-                                    self.instr(ValueId(k as u32))?;
-                                }
-                                _ => {}
-                            }
-                        }
-                        self.chain[d.0 as usize] = Chain::No;
-                        self.instr(d)?;
-                        let x = self.vals[d.0 as usize];
-                        let v = self.swizzle(AluSrc::swz(x.def, &x.swz[..1]), 1)?;
-                        if half && self.b.sh.def(v).bits == 32 {
-                            self.b.alu(NirOp::F2fmp, &[AluSrc::from(v)])?
-                        } else {
-                            v
-                        }
-                    }
+                    Some(_) => self.ctor_converted(d, first as u32, half)?,
                 };
                 let v = self.swizzle(AluSrc::swz(v, &[0; 4]), 4)?;
                 self.store_deref(dv, v, 4, 1)?;
@@ -718,6 +749,43 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
         }
         Ok(t)
+    }
+
+    /// The converted argument `d` of a constructor ([`converted_arg`]):
+    /// the read deferred to `key` ([`defer_scalars`]), then the
+    /// conversion, `f2fmp` into a mediump temporary.
+    fn ctor_converted(&mut self, d: ValueId, key: u32, half: bool) -> Result<DefId, PassError> {
+        for k in 0..d.0 as usize {
+            match self.chain[k] {
+                Chain::Defer(s) if s == key => {
+                    self.chain[k] = Chain::No;
+                    self.instr(ValueId(k as u32))?;
+                }
+                Chain::DeferGraft { graft, store } if store == key => {
+                    self.chain[k] = Chain::GraftRead(graft);
+                    self.instr(ValueId(k as u32))?;
+                }
+                _ => {}
+            }
+        }
+        self.chain[d.0 as usize] = Chain::No;
+        self.instr(d)?;
+        let x = self.vals[d.0 as usize];
+        let w = width(self.m, d);
+        let v = self.swizzle(AluSrc::swz(x.def, &x.swz[..usize::from(w)]), w)?;
+        if half && self.b.sh.def(v).bits == 32 {
+            return Ok(self.b.alu(NirOp::F2fmp, &[AluSrc::from(v)])?);
+        }
+        Ok(v)
+    }
+
+    /// An argument `a` of `matN(a, b, ..)`: a variable's read, or a
+    /// converted one ([`Tx::ctor_converted`]).
+    fn ctor_arg(&mut self, a: ValueId, half: bool) -> Result<DefId, PassError> {
+        if converted_arg(self.m, self.uses, a).is_some() {
+            return self.ctor_converted(a, a.0, half);
+        }
+        self.ctor_read(a, half)
     }
 
     /// A temporary of a constructor (`ir_var_temporary`) of `cols`
