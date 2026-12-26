@@ -1,0 +1,26 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: 2026 Signal Slot, Inc. */
+/*
+ * i.MX 8M Nano EVK (board definition: driver/boards/nxp/imx8mn_evk). One
+ * change for glmark2, not in the board's own files.
+ *
+ * GPU carve-out: 240 MiB instead of the board's 128 MiB, as the X2's and the
+ * Verdin's glmark2 overlays have (issue #814: every GC7000UL allocation of
+ * all the scenes of a run comes from this one pool, and a refused allocation
+ * is a GL error). 0x80000000 + 0x0f000000 = 0x8f000000, 4 MiB aligned below
+ * 4 GiB as the GC's MMU needs; 240 MiB is 60 of the 64 slave tables
+ * (gc_internal.h GC_STLB_COUNT).
+ *
+ * It overlaps nothing, against the board's devicetree: the DDR is 2 GiB at
+ * 0x40000000 (memory@40000000, 0x40000000..0xc0000000), so the carve-out
+ * lies inside it; Zephyr's own RAM (zephyr,sram = a53_ddr_section) is
+ * 0x60000000..0x70000000, below it; the only other reserved region, OP-TEE
+ * (0x56000000..0x58000000), is below that. The 16 MiB gap 0x8f000000..
+ * 0x90000000 stays free, as on the X2.
+ *
+ * Display: none. The board's devicetree has no display0 node (the EVK's
+ * display is not driven by this sample), so there is nothing to override.
+ */
+&gpu_carveout {
+	reg = <0x80000000 0x0f000000>;
+};
