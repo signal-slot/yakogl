@@ -1,0 +1,2083 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# am62p dEQP-GLES2 img17 at 194c1738, console (redacted)
+17:00:32 [   82.322604] IOCTL failed: 000000009a2be952 id=0x10000, sub_id=0x10003 action=1, status_code=0x80000007
+17:00:33 [   83.584619] watchdog: watchdog0: watchdog did not stop!
+17:00:33 [   83.872030] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+17:00:33 [   83.881522] watchdog: watchdog0: watchdog did not stop!
+17:00:33 [   83.977202] failed to disconnect on suspend
+17:00:33 [   83.983454] reboot: Restarting system
+17:00:33 
+17:00:33 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+17:00:33 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+17:00:34 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+17:00:34 SPL initial stack usage: 17088 bytes
+17:00:34 Trying to boot from MMC1
+17:00:34 Authentication passed
+17:00:34 Authentication passed
+17:00:34 Authentication passed
+17:00:34 Loading Environment from nowhere... OK
+17:00:34 init_env from device 9 not supported!
+17:00:34 Authentication passed
+17:00:34 Authentication passed
+17:00:34 Starting ATF on ARM64 core...
+17:00:34 
+17:00:34 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+17:00:34 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+17:00:34 
+17:00:34 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+17:00:34 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+17:00:34 SPL initial stack usage: 1920 bytes
+17:00:34 HW CFG: 0x00
+17:00:34 Trying to boot from MMC1
+17:00:34 Authentication passed
+17:00:34 Authentication passed
+17:00:36 
+17:00:36 
+17:00:36 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+17:00:36 
+17:00:36 SoC:   AM62PX SR1.0 HS-FS
+17:00:36 DRAM:  2 GiB
+17:00:36 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+17:00:36 Core:  161 devices, 34 uclasses, devicetree: separate
+17:00:36 MMC:   <userhost>: 0, <userhost>: 1
+17:00:36 Loading Environment from MMC... OK
+17:00:36 In:    serial@2800000
+17:00:36 Out:   serial@2800000
+17:00:36 Err:   serial@2800000
+17:00:36 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+17:00:36 Serial#: <serial>
+17:00:36 Carrier: Toradex Dahlia V1.1C, Serial# <serial>
+17:00:36 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+17:00:36 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for <userhost>: addr 7
+17:00:36 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+17:00:36 
+17:00:36 Hit any key to stop autoboot:  0 
+17:00:37 yakogl-netboot: once=img17-194c1738-8ca2a7f92d6bc980-1798304400
+17:00:37 Saving Environment to MMC... Writing to MMC(0)... OK
+17:00:37 yakogl-netboot: cleared
+17:00:37 11752192 bytes read in 86 ms (130.3 MiB/s)
+17:00:37 yakogl-netboot: go 0x82000000
+17:00:37 ## Starting application at 0x82000000 ...
+17:00:37 H0sample: build tree=194c17389 table=6c5b8a70
+17:00:37 I: rti_arm: armed preload 0xef rate 32768 Hz: expiry 60000 ms, fed for 600 s
+17:00:37 board: watchdog armed
+17:00:37 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+17:00:37 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+17:00:37 I: VP clock source 51200000 Hz (pixel clock 51200000 Hz)
+17:00:37 I: DSS rev 0x64040901
+17:00:37 I: DSS ready: VP2 1024x600 @ 51200000 Hz, safety layer ARGB8888 at 0x83eca9c0
+17:00:37 I: TISCI: power domain 237 on
+17:00:37 I: TISCI: power domain 242 on
+17:00:37 I: TISCI: GPU clock 237/3 = 800000000 Hz
+17:00:37 I: TISCI: GPU clock 237/3 runs at 800000000 Hz
+17:00:37 I: GPU regs 0xfd80000 (512 KiB) mapped at 0xfd80000
+17:00:37 I: CORE_ID = 0x002400350068031c -> BVNC 36.53.104.796
+17:00:37 I: PowerVR BXS-4-64 MC1 alive (BVNC 36.53.104.796)
+17:00:37 I: GPU bring-up milestone 1 complete (power + BVNC readback)
+17:00:37 I: GPU core clock measured: 800 MHz (CR_TIMER 31252 ticks in 10 ms)
+17:00:37 I: GPU carveout phys 0xa0000000 (256 MiB) mapped at 0x91e00000
+17:00:37 I: DDK FW: code@0x0 (196608 B), data@0x80000 (135168 B), objs from 0xc0000
+17:00:37 I: DDK FW: 229376-byte image for DDK 25.2 loaded (code 0x0, data 0x80000, rodata 0xa0000)
+17:00:37 I: runtime cfg: ActivePMLatency 5 ms
+17:00:37 I: FWIF structs built (KCCB/FWCCB/sysinit/osinit); heap used to 0xd8d28
+17:00:37 I: MMU: FW heap mapped (4096 KiB main + 192 KiB config of the 32 MiB window), PC root phys=0xa0430000
+17:00:37 I: M3 complete (MMU + FW load + FWIF structs). Booting FW core...
+17:00:37 I: FW boot: firmware_started=0x1 after ~1 ms
+17:00:37 I: GPU bring-up milestone 4 complete (firmware booted)
+17:00:37 I: DDK FW: skipping open-FW healthcheck; render KICK drives the FW
+17:00:37 I: render: scaffolding built; awaiting final cmd_transfer regs (pvr_render_regs.h) before first GPU draw
+17:00:37 I: DSI host reset: TISCI devices 231 and 238 off and on
+17:00:37 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+17:00:37 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+17:00:37 I: D-PHY: 307812500 bit/s per lane, band 5
+17:00:37 I: DSI link up: 4 lanes, sync events, line 4047 B, 307812500 bit/s per lane
+17:00:37 I: sn65dsi8x: ID "58ISD" rev 0x01 (attempt 1)
+17:00:37 I: sn65dsi8x: up, DSI 153600 kHz (range 0x1e), LVDS 51200 kHz = /3 (range 1), fmt 0x68
+17:00:37 I: sn65dsi8x: link clean (IRQ_STAT 0x00)
+17:00:37 W: display link: attempt 1, bridge 0a=0x83 e0=0x00 e1=0x00 e5=0x00, DSI MCTL_MAIN_STS=0x0000003f VID_MODE_STS=0x00000001 reset=yes
+17:00:37 W: bridge up, video on, IRQ_STAT 0x00, at 294 ms
+17:00:37 W: backlight on at 298 ms
+17:00:37 I: SN65DSI8x up: lvds range 1, dsi range 30, div 2, fmt 0x68, IRQ_STAT 0x00
+17:00:37 *** Booting Zephyr OS build af17c0c8aa2a ***
+17:00:37 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+17:00:37 Secondary CPU core 1 (MPID:0x1) is up
+17:00:37 Secondary CPU core 2 (MPID:0x2) is up
+17:00:37 Secondary CPU core 3 (MPID:0x3) is up
+17:00:37 deqp: case filter 'dEQP-GLES2.info.*,dEQP-GLES2.functional.attribute_location.*,dEQP-GLES2.functional.rasterization.*,dEQP-GLES2.functional.buffer.*,dEQP-GLES2.functional.default_vertex_attrib.*,dEQP-GLES2.functional.shader_api.*,dEQP-GLES2.functional.lifetime.*,dEQP-GLES2.functional.depth_range.*,dEQP-GLES2.functional.dither.*,dEQP-GLES2.functional.light_amount.*,dEQP-GLES2.functional.multisample.*,dEQP-GLES2.functional.implementation_limits.*,dEQP-GLES2.functional.depth_stencil_clear.*,dEQP-GLES2.functional.polygon_offset.*,dEQP-GLES2.functional.read_pixels.*,dEQP-GLES2.functional.clip_control.*,dEQP-GLES2.functional.flush_finish.*,dEQP-GLES2.functional.prerequisite.*,dEQP-GLES2.functional.debug_marker.*,dEQP-GLES2.functional.multisampled_render_to_texture.*'
+17:00:37 deqp: pvr_native_cube=1 (CONFIG_DEQP_PVR_NATIVE_CUBE=-1: the library's default)
+17:00:37 deqp: pvr_native_array=1 (CONFIG_DEQP_PVR_NATIVE_ARRAY=-1: the library's default)
+17:00:37 deqp: pvr_native_3d=1 (CONFIG_DEQP_PVR_NATIVE_3D=-1: the library's default)
+17:00:37 Writing test log into deqp.qpa
+17:00:37 dEQP Core vulkan-cts-<192.0.2-1>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+17:00:37   target implementation = 'YakoGL-Zephyr'
+17:00:37 I: freelist grow pool: 16384 pages (64 MiB) at phys 0xa0858000
+17:00:37 I: render: parameter buffer: carveout 256 MiB -> 2048 pages listed, 18432 max, grow 1024, pool 16384 pages
+17:00:37 I: freelist id=1 np=2048 max=18432 backing=2048 fpm=0 ebase=16384 arr.gpu=0xfa00000000 pages_phys=0xa4858000 cur_dev=0xfa00010000 pfn[16384]=0x000a4858 pfn[18431]=0x000a5057
+17:00:37 I: freelist id=2 np=2048 max=18432 backing=2048 fpm=0 ebase=16384 arr.gpu=0xfa00014000 pages_phys=0xa506c000 cur_dev=0xfa00024000 pfn[16384]=0x000a506c pfn[18431]=0x000a586b
+17:00:37 I: freelist id=3 np=26 max=32 backing=26 fpm=0 ebase=4 arr.gpu=0xfa00028000 pages_phys=0xa5880000 cur_dev=0xfa00028010 pfn[4]=0x000a5880 pfn[31]=0x00000000
+17:00:37 I: render: pds0: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 f4000002 | @0x80: f0080101 f0090201  usc0: 0580a044 ff000000 00000000 00000000
+17:00:37 I: render: init ok (PB@0x8000000000 border@0x8000200000 eot_usc_off=0x1000 gen_b=0x5234000 pds_b=0x1000 usc_b=0xb000)
+17:00:37 I: osal(zephyr): ready (regs=0xfd80000)
+17:00:37 I: pvr_backend: init ok (pds arena off 0x1000, gen arena 0x804ff00000, vdm 0x8005234000, clear_fs off 0xd000)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind.float'..
+17:00:37 I: render: hc dwords: 00000000 00ff00ff 00000088 00000000 00000088 00000000 00000000 00000200 0000f00f 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+17:00:37 I: render: hrt[0]: 0002c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+17:00:37 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:00:37 I: render: hrt[16]: 00000000 400e9d00 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+17:00:37 I: render: hrt[24]: 00000000 00000000 05307000 00000080 00000000 00000000 00000000 00000000
+17:00:37 I: render: hrt[32]: 00000000 00000000 00000000 00000000 05303000 00000080 05319000 00000080
+17:00:37 I: render: hrt[40]: 05309000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+17:00:37 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:00:37 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:00:37 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind.float
+17:00:37   Pass (Pass)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind.mat2'..
+17:00:37 I: render: hc dwords: 00000000 00ff00ff 00000088 00000000 00000088 00000000 00000000 00000200 0000f00f 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+17:00:37 I: render: hrt[0]: 00030000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+17:00:37 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:00:37 I: render: hrt[16]: 00000000 400e9e80 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+17:00:37 I: render: hrt[24]: 00000000 00000000 0531e000 00000080 00000000 00000000 00000000 00000000
+17:00:37 I: render: hrt[32]: 00000000 00000000 00000000 00000000 0531a000 00000080 05330000 00000080
+17:00:37 I: render: hrt[40]: 05320000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+17:00:37 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:00:37 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:00:37 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind.mat2
+17:00:37   Pass (Pass)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind.mat3'..
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind.mat3
+17:00:37   Pass (Pass)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind.mat4'..
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind.mat4
+17:00:37   Pass (Pass)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind.vec2'..
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind.vec2
+17:00:37   Pass (Pass)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind.vec3'..
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind.vec3
+17:00:37   Pass (Pass)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind.vec4'..
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind.vec4
+17:00:37   Pass (Pass)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_float'..
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_float
+17:00:37   Pass (Pass)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2'..
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2
+17:00:37   Pass (Pass)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2_offset_1'..
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2_offset_1
+17:00:37   Pass (Pass)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3'..
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3
+17:00:37   Pass (Pass)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3_offset_1'..
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3_offset_1
+17:00:37   Pass (Pass)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4'..
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4
+17:00:37   Pass (Pass)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4_offset_1'..
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4_offset_1
+17:00:37   Pass (Pass)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec2'..
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec2
+17:00:37   Pass (Pass)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec3'..
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec3
+17:00:37   Pass (Pass)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec4'..
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec4
+17:00:37   Pass (Pass)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_float'..
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_float
+17:00:37   Pass (Pass)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat2'..
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat2
+17:00:37   Pass (Pass)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat3'..
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat3
+17:00:37   Pass (Pass)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat4'..
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat4
+17:00:37   Pass (Pass)
+17:00:37 
+17:00:37 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec2'..
+17:00:37 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec2
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec3'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec3
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec4'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec4
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_float'..
+17:00:39 I: yakogl-refusal: form=1
+17:00:39 I: glLinkProgram(2): link error: attribute 'a_8' has location 16, beyond the 16 vertex inputs
+17:00:39 deqp: Fail dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_float
+17:00:39   Fail (Program link failed: 'getProgramLinkStatus(gl, program)' at glsAttributeLocationTests.cpp:728)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat2'..
+17:00:39 I: glLinkProgram(2): link error: attribute 'a_4' has location 16, beyond the 16 vertex inputs
+17:00:39 deqp: Fail dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat2
+17:00:39   Fail (Program link failed: 'getProgramLinkStatus(gl, program)' at glsAttributeLocationTests.cpp:728)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat3'..
+17:00:39 I: glLinkProgram(2): link error: attribute 'a_3' has location 18, beyond the 16 vertex inputs
+17:00:39 deqp: Fail dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat3
+17:00:39   Fail (Program link failed: 'getProgramLinkStatus(gl, program)' at glsAttributeLocationTests.cpp:728)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat4'..
+17:00:39 I: glLinkProgram(2): link error: attribute 'a_2' has location 16, beyond the 16 vertex inputs
+17:00:39 deqp: Fail dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat4
+17:00:39   Fail (Program link failed: 'getProgramLinkStatus(gl, program)' at glsAttributeLocationTests.cpp:728)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec2'..
+17:00:39 I: glLinkProgram(2): link error: attribute 'a_8' has location 16, beyond the 16 vertex inputs
+17:00:39 deqp: Fail dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec2
+17:00:39   Fail (Program link failed: 'getProgramLinkStatus(gl, program)' at glsAttributeLocationTests.cpp:728)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec3'..
+17:00:39 I: glLinkProgram(2): link error: attribute 'a_8' has location 16, beyond the 16 vertex inputs
+17:00:39 deqp: Fail dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec3
+17:00:39   Fail (Program link failed: 'getProgramLinkStatus(gl, program)' at glsAttributeLocationTests.cpp:728)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec4'..
+17:00:39 I: glLinkProgram(2): link error: attribute 'a_8' has location 16, beyond the 16 vertex inputs
+17:00:39 deqp: Fail dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec4
+17:00:39   Fail (Program link failed: 'getProgramLinkStatus(gl, program)' at glsAttributeLocationTests.cpp:728)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.float'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.float
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.mat2'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.mat2
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.mat3'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.mat3
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.mat4'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.mat4
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.vec2'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.vec2
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.vec3'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.vec3
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.vec4'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.vec4
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.float'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.float
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat2'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat2
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat3'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat3
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat4'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat4
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec2'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec2
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec3'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec3
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec4'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec4
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.float'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.float
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat2'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat2
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat3'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat3
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat4'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat4
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec2'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec2
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec3'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec3
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec4'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec4
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_time.post_link'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.post_link
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_time.pre_attach'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.pre_attach
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_time.pre_link'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.pre_link
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_time.reattach'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.reattach
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.attribute_location.bind_time.relink'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.relink
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.basic.array_dynamic_draw'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.basic.array_dynamic_draw
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.basic.array_static_draw'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.basic.array_static_draw
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.basic.array_stream_draw'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.basic.array_stream_draw
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.basic.element_array_dynamic_draw'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.basic.element_array_dynamic_draw
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.basic.element_array_static_draw'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.basic.element_array_static_draw
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.basic.element_array_stream_draw'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.basic.element_array_stream_draw
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.basic_subdata.array_dynamic_draw'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.basic_subdata.array_dynamic_draw
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.basic_subdata.array_static_draw'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.basic_subdata.array_static_draw
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.basic_subdata.array_stream_draw'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.basic_subdata.array_stream_draw
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.basic_subdata.element_array_dynamic_draw'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.basic_subdata.element_array_dynamic_draw
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.basic_subdata.element_array_static_draw'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.basic_subdata.element_array_static_draw
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.basic_subdata.element_array_stream_draw'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.basic_subdata.element_array_stream_draw
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.high_1'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.high_1
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.high_2'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.high_2
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.high_3'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.high_3
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.low_1'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.low_1
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.low_2'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.low_2
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.low_3'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.low_3
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.middle_1'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.middle_1
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.middle_2'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.middle_2
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.middle_3'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.middle_3
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.whole_1'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.whole_1
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.whole_2'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.whole_2
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.whole_3'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.whole_3
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.whole_4'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.whole_4
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.random.0'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.random.0
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.random.1'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.random.1
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.random.2'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.random.2
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.random.3'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.random.3
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.random.4'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.random.4
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.random.5'..
+17:00:39 deqp: Pass dEQP-GLES2.functional.buffer.write.random.5
+17:00:39   Pass (Pass)
+17:00:39 
+17:00:39 Test case 'dEQP-GLES2.functional.buffer.write.random.6'..
+17:00:40 deqp: Pass dEQP-GLES2.functional.buffer.write.random.6
+17:00:40   Pass (Pass)
+17:00:40 
+17:00:40 Test case 'dEQP-GLES2.functional.buffer.write.random.7'..
+17:00:40 deqp: Pass dEQP-GLES2.functional.buffer.write.random.7
+17:00:40   Pass (Pass)
+17:00:40 
+17:00:40 Test case 'dEQP-GLES2.functional.buffer.write.random.8'..
+17:00:40 deqp: Pass dEQP-GLES2.functional.buffer.write.random.8
+17:00:40   Pass (Pass)
+17:00:40 
+17:00:40 Test case 'dEQP-GLES2.functional.buffer.write.random.9'..
+17:00:40 deqp: Pass dEQP-GLES2.functional.buffer.write.random.9
+17:00:40   Pass (Pass)
+17:00:40 
+17:00:40 Test case 'dEQP-GLES2.functional.buffer.write.recreate_store.different_size'..
+17:00:40 deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.different_size
+17:00:40   Pass (Pass)
+17:00:40 
+17:00:40 Test case 'dEQP-GLES2.functional.buffer.write.recreate_store.different_target_1'..
+17:00:40 deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.different_target_1
+17:00:40   Pass (Pass)
+17:00:40 
+17:00:40 Test case 'dEQP-GLES2.functional.buffer.write.recreate_store.different_target_2'..
+17:00:40 deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.different_target_2
+17:00:40   Pass (Pass)
+17:00:40 
+17:00:40 Test case 'dEQP-GLES2.functional.buffer.write.recreate_store.different_usage'..
+17:00:40 deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.different_usage
+17:00:40   Pass (Pass)
+17:00:40 
+17:00:40 Test case 'dEQP-GLES2.functional.buffer.write.recreate_store.identical_1'..
+17:00:40 deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.identical_1
+17:00:40   Pass (Pass)
+17:00:40 
+17:00:40 Test case 'dEQP-GLES2.functional.buffer.write.recreate_store.identical_2'..
+17:00:40 deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.identical_2
+17:00:40   Pass (Pass)
+17:00:40 
+17:00:40 Test case 'dEQP-GLES2.functional.buffer.write.recreate_store.random_1'..
+17:00:40 deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.random_1
+17:00:40   Pass (Pass)
+17:00:40 
+17:00:40 Test case 'dEQP-GLES2.functional.buffer.write.recreate_store.random_2'..
+17:00:42 deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.random_2
+17:00:42   Pass (Pass)
+17:00:42 
+17:00:42 Test case 'dEQP-GLES2.functional.buffer.write.recreate_store.random_3'..
+17:00:42 deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.random_3
+17:00:42   Pass (Pass)
+17:00:42 
+17:00:42 Test case 'dEQP-GLES2.functional.buffer.write.recreate_store.random_4'..
+17:00:43 deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.random_4
+17:00:43   Pass (Pass)
+17:00:43 
+17:00:43 Test case 'dEQP-GLES2.functional.buffer.write.use.index_array.array'..
+17:00:43 deqp: Pass dEQP-GLES2.functional.buffer.write.use.index_array.array
+17:00:43   Pass (Pass)
+17:00:43 
+17:00:43 Test case 'dEQP-GLES2.functional.buffer.write.use.index_array.element_array'..
+17:00:43 deqp: Pass dEQP-GLES2.functional.buffer.write.use.index_array.element_array
+17:00:43   Pass (Pass)
+17:00:43 
+17:00:43 Test case 'dEQP-GLES2.functional.buffer.write.use.vertex_array.array'..
+17:00:43 deqp: Pass dEQP-GLES2.functional.buffer.write.use.vertex_array.array
+17:00:43   Pass (Pass)
+17:00:43 
+17:00:43 Test case 'dEQP-GLES2.functional.buffer.write.use.vertex_array.element_array'..
+17:00:43 deqp: Pass dEQP-GLES2.functional.buffer.write.use.vertex_array.element_array
+17:00:43   Pass (Pass)
+17:00:43 
+17:00:43 Test case 'dEQP-GLES2.functional.clip_control.depth_mode_one_to_one'..
+17:00:43 deqp: NotSupported dEQP-GLES2.functional.clip_control.depth_mode_one_to_one
+17:00:43   NotSupported (Required extension EXT_clip_control is not supported)
+17:00:43 
+17:00:43 Test case 'dEQP-GLES2.functional.clip_control.depth_mode_zero_to_one'..
+17:00:43 deqp: NotSupported dEQP-GLES2.functional.clip_control.depth_mode_zero_to_one
+17:00:43   NotSupported (Required extension EXT_clip_control is not supported)
+17:00:43 
+17:00:43 Test case 'dEQP-GLES2.functional.clip_control.errors'..
+17:00:43 deqp: NotSupported dEQP-GLES2.functional.clip_control.errors
+17:00:43   NotSupported (Required extension EXT_clip_control is not supported)
+17:00:43 
+17:00:43 Test case 'dEQP-GLES2.functional.clip_control.face_culling'..
+17:00:43 deqp: NotSupported dEQP-GLES2.functional.clip_control.face_culling
+17:00:43   NotSupported (Required extension EXT_clip_control is not supported)
+17:00:43 
+17:00:43 Test case 'dEQP-GLES2.functional.clip_control.initial'..
+17:00:43 deqp: NotSupported dEQP-GLES2.functional.clip_control.initial
+17:00:43   NotSupported (Required extension EXT_clip_control is not supported)
+17:00:43 
+17:00:43 Test case 'dEQP-GLES2.functional.clip_control.modify_get'..
+17:00:43 deqp: NotSupported dEQP-GLES2.functional.clip_control.modify_get
+17:00:43   NotSupported (Required extension EXT_clip_control is not supported)
+17:00:43 
+17:00:43 Test case 'dEQP-GLES2.functional.clip_control.origin'..
+17:00:43 deqp: NotSupported dEQP-GLES2.functional.clip_control.origin
+17:00:43   NotSupported (Required extension EXT_clip_control is not supported)
+17:00:43 
+17:00:43 Test case 'dEQP-GLES2.functional.clip_control.viewport_bounds'..
+17:00:43 deqp: NotSupported dEQP-GLES2.functional.clip_control.viewport_bounds
+17:00:43   NotSupported (Required extension EXT_clip_control is not supported)
+17:00:43 
+17:00:43 Test case 'dEQP-GLES2.functional.debug_marker.invalid'..
+17:00:43 I: gl_fb_target: framebuffer 1 unknown (status 0x0)
+17:00:43 deqp: Pass dEQP-GLES2.functional.debug_marker.invalid
+17:00:43   Pass (All calls passed)
+17:00:43 
+17:00:43 Test case 'dEQP-GLES2.functional.debug_marker.random'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.debug_marker.random
+17:00:44   Pass (All calls passed)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.debug_marker.supported'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.debug_marker.supported
+17:00:44   Pass (GL_EXT_debug_marker is supported)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_1f'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_1f
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_1fv'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_1fv
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_2f'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_2f
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_2fv'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_2fv
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_3f'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_3f
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_3fv'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_3fv
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_4f'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_4f
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_4fv'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_4fv
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.mat2.vertex_attrib_1f'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.mat2.vertex_attrib_1f
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.mat2.vertex_attrib_1fv'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.mat2.vertex_attrib_1fv
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.mat2.vertex_attrib_4f'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.mat2.vertex_attrib_4f
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.mat2.vertex_attrib_4fv'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.mat2.vertex_attrib_4fv
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.mat3.vertex_attrib_1f'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.mat3.vertex_attrib_1f
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.mat3.vertex_attrib_1fv'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.mat3.vertex_attrib_1fv
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.mat3.vertex_attrib_4f'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.mat3.vertex_attrib_4f
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.mat3.vertex_attrib_4fv'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.mat3.vertex_attrib_4fv
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_1f'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_1f
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_1fv'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_1fv
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_2f'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_2f
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_2fv'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_2fv
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_3f'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_3f
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_3fv'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_3fv
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_4f'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_4f
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_4fv'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_4fv
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.vec2.vertex_attrib_1f'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.vec2.vertex_attrib_1f
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.vec2.vertex_attrib_1fv'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.vec2.vertex_attrib_1fv
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.vec2.vertex_attrib_4f'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.vec2.vertex_attrib_4f
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.vec2.vertex_attrib_4fv'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.vec2.vertex_attrib_4fv
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.vec3.vertex_attrib_1f'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.vec3.vertex_attrib_1f
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.vec3.vertex_attrib_1fv'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.vec3.vertex_attrib_1fv
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.vec3.vertex_attrib_4f'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.vec3.vertex_attrib_4f
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:44 Test case 'dEQP-GLES2.functional.default_vertex_attrib.vec3.vertex_attrib_4fv'..
+17:00:44 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.vec3.vertex_attrib_4fv
+17:00:44   Pass (Pass)
+17:00:44 
+17:00:45 Test case 'dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_1f'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_1f
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_1fv'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_1fv
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_2f'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_2f
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_2fv'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_2fv
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_3f'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_3f
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_3fv'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_3fv
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_4f'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_4f
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_4fv'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_4fv
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.compare.0_8_to_third'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.compare.0_8_to_third
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.compare.clamp_both'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.compare.clamp_both
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.compare.clamp_far'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.compare.clamp_far
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.compare.clamp_near'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.compare.clamp_near
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.compare.default'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.compare.default
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.compare.half_to_half'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.compare.half_to_half
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.compare.half_to_one'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.compare.half_to_one
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.compare.half_to_zero'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.compare.half_to_zero
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.compare.one_to_half'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.compare.one_to_half
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.compare.one_to_one'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.compare.one_to_one
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.compare.reverse'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.compare.reverse
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.compare.third_to_0_8'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.compare.third_to_0_8
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.compare.zero_to_half'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.compare.zero_to_half
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.compare.zero_to_zero'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.compare.zero_to_zero
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.write.0_8_to_third'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.write.0_8_to_third
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.write.clamp_both'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.write.clamp_both
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.write.clamp_far'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.write.clamp_far
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.write.clamp_near'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.write.clamp_near
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.write.default'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.write.default
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.write.half_to_half'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.write.half_to_half
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.write.half_to_one'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.write.half_to_one
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.write.half_to_zero'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.write.half_to_zero
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.write.one_to_half'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.write.one_to_half
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.write.one_to_one'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.write.one_to_one
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.write.reverse'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.write.reverse
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.write.third_to_0_8'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.write.third_to_0_8
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.write.zero_to_half'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.write.zero_to_half
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_range.write.zero_to_zero'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_range.write.zero_to_zero
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_stencil_clear.depth'..
+17:00:45 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.depth
+17:00:45   Pass (Pass)
+17:00:45 
+17:00:45 Test case 'dEQP-GLES2.functional.depth_stencil_clear.depth_scissored'..
+17:00:46 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.depth_scissored
+17:00:46   Pass (Pass)
+17:00:46 
+17:00:46 Test case 'dEQP-GLES2.functional.depth_stencil_clear.depth_scissored_masked'..
+17:00:46 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.depth_scissored_masked
+17:00:46   Pass (Pass)
+17:00:46 
+17:00:46 Test case 'dEQP-GLES2.functional.depth_stencil_clear.depth_stencil'..
+17:00:46 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.depth_stencil
+17:00:46   Pass (Pass)
+17:00:46 
+17:00:46 Test case 'dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_masked'..
+17:00:46 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_masked
+17:00:46   Pass (Pass)
+17:00:46 
+17:00:46 Test case 'dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_scissored'..
+17:00:46 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_scissored
+17:00:46   Pass (Pass)
+17:00:46 
+17:00:46 Test case 'dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_scissored_masked'..
+17:00:47 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_scissored_masked
+17:00:47   Pass (Pass)
+17:00:47 
+17:00:47 Test case 'dEQP-GLES2.functional.depth_stencil_clear.stencil'..
+17:00:47 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.stencil
+17:00:47   Pass (Pass)
+17:00:47 
+17:00:47 Test case 'dEQP-GLES2.functional.depth_stencil_clear.stencil_masked'..
+17:00:47 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.stencil_masked
+17:00:47   Pass (Pass)
+17:00:47 
+17:00:47 Test case 'dEQP-GLES2.functional.depth_stencil_clear.stencil_scissored'..
+17:00:47 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.stencil_scissored
+17:00:47   Pass (Pass)
+17:00:47 
+17:00:47 Test case 'dEQP-GLES2.functional.depth_stencil_clear.stencil_scissored_masked'..
+17:00:48 deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.stencil_scissored_masked
+17:00:48   Pass (Pass)
+17:00:48 
+17:00:48 Test case 'dEQP-GLES2.functional.dither.disabled.gradient_alpha'..
+17:00:49 deqp: Pass dEQP-GLES2.functional.dither.disabled.gradient_alpha
+17:00:49   Pass (Pass)
+17:00:49 
+17:00:49 Test case 'dEQP-GLES2.functional.dither.disabled.gradient_blue'..
+17:00:50 deqp: Pass dEQP-GLES2.functional.dither.disabled.gradient_blue
+17:00:50   Pass (Pass)
+17:00:50 
+17:00:50 Test case 'dEQP-GLES2.functional.dither.disabled.gradient_green'..
+17:00:51 deqp: Pass dEQP-GLES2.functional.dither.disabled.gradient_green
+17:00:51   Pass (Pass)
+17:00:51 
+17:00:51 Test case 'dEQP-GLES2.functional.dither.disabled.gradient_red'..
+17:00:52 deqp: Pass dEQP-GLES2.functional.dither.disabled.gradient_red
+17:00:52   Pass (Pass)
+17:00:52 
+17:00:52 Test case 'dEQP-GLES2.functional.dither.disabled.gradient_white'..
+17:00:53 deqp: Pass dEQP-GLES2.functional.dither.disabled.gradient_white
+17:00:53   Pass (Pass)
+17:00:53 
+17:00:53 Test case 'dEQP-GLES2.functional.dither.disabled.unicolored_quad_alpha'..
+17:00:54 deqp: Pass dEQP-GLES2.functional.dither.disabled.unicolored_quad_alpha
+17:00:54   Pass (Pass)
+17:00:54 
+17:00:54 Test case 'dEQP-GLES2.functional.dither.disabled.unicolored_quad_blue'..
+17:00:54 deqp: Pass dEQP-GLES2.functional.dither.disabled.unicolored_quad_blue
+17:00:54   Pass (Pass)
+17:00:54 
+17:00:54 Test case 'dEQP-GLES2.functional.dither.disabled.unicolored_quad_green'..
+17:00:54 deqp: Pass dEQP-GLES2.functional.dither.disabled.unicolored_quad_green
+17:00:54   Pass (Pass)
+17:00:54 
+17:00:54 Test case 'dEQP-GLES2.functional.dither.disabled.unicolored_quad_red'..
+17:00:54 deqp: Pass dEQP-GLES2.functional.dither.disabled.unicolored_quad_red
+17:00:54   Pass (Pass)
+17:00:54 
+17:00:54 Test case 'dEQP-GLES2.functional.dither.disabled.unicolored_quad_white'..
+17:00:54 deqp: Pass dEQP-GLES2.functional.dither.disabled.unicolored_quad_white
+17:00:54   Pass (Pass)
+17:00:54 
+17:00:54 Test case 'dEQP-GLES2.functional.dither.enabled.gradient_alpha'..
+17:00:56 deqp: Pass dEQP-GLES2.functional.dither.enabled.gradient_alpha
+17:00:56   Pass (Pass)
+17:00:56 
+17:00:56 Test case 'dEQP-GLES2.functional.dither.enabled.gradient_blue'..
+17:00:57 deqp: Pass dEQP-GLES2.functional.dither.enabled.gradient_blue
+17:00:57   Pass (Pass)
+17:00:57 
+17:00:57 Test case 'dEQP-GLES2.functional.dither.enabled.gradient_green'..
+17:00:58 deqp: Pass dEQP-GLES2.functional.dither.enabled.gradient_green
+17:00:58   Pass (Pass)
+17:00:58 
+17:00:58 Test case 'dEQP-GLES2.functional.dither.enabled.gradient_red'..
+17:00:59 deqp: Pass dEQP-GLES2.functional.dither.enabled.gradient_red
+17:00:59   Pass (Pass)
+17:00:59 
+17:00:59 Test case 'dEQP-GLES2.functional.dither.enabled.gradient_white'..
+17:01:00 deqp: Pass dEQP-GLES2.functional.dither.enabled.gradient_white
+17:01:00   Pass (Pass)
+17:01:00 
+17:01:00 Test case 'dEQP-GLES2.functional.dither.enabled.unicolored_quad_alpha'..
+17:01:00 deqp: Pass dEQP-GLES2.functional.dither.enabled.unicolored_quad_alpha
+17:01:00   Pass (Pass)
+17:01:00 
+17:01:00 Test case 'dEQP-GLES2.functional.dither.enabled.unicolored_quad_blue'..
+17:01:00 deqp: Pass dEQP-GLES2.functional.dither.enabled.unicolored_quad_blue
+17:01:00   Pass (Pass)
+17:01:00 
+17:01:00 Test case 'dEQP-GLES2.functional.dither.enabled.unicolored_quad_green'..
+17:01:01 deqp: Pass dEQP-GLES2.functional.dither.enabled.unicolored_quad_green
+17:01:01   Pass (Pass)
+17:01:01 
+17:01:01 Test case 'dEQP-GLES2.functional.dither.enabled.unicolored_quad_red'..
+17:01:01 deqp: Pass dEQP-GLES2.functional.dither.enabled.unicolored_quad_red
+17:01:01   Pass (Pass)
+17:01:01 
+17:01:01 Test case 'dEQP-GLES2.functional.dither.enabled.unicolored_quad_white'..
+17:01:01 deqp: Pass dEQP-GLES2.functional.dither.enabled.unicolored_quad_white
+17:01:01   Pass (Pass)
+17:01:01 
+17:01:01 Test case 'dEQP-GLES2.functional.flush_finish.finish'..
+17:01:01 W: render: fence 1177 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (1 so far) site=finish last_posted=1177
+17:01:02 W: render: fence 1178 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (2 so far) site=finish last_posted=1178
+17:01:02 W: render: fence 1179 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (3 so far) site=finish last_posted=1179
+17:01:02 W: render: fence 1181 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (4 so far) site=finish last_posted=1181
+17:01:02 I: render: hc dwords: 00000000 00ff00ff 00000088 00000000 00000088 00000000 00000000 00000200 0000f00f 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+17:01:02 I: render: hrt[0]: 00034000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+17:01:02 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:01:02 I: render: hrt[16]: 00000000 400ea000 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+17:01:02 I: render: hrt[24]: 00000000 00000000 053ac000 00000080 00000000 00000000 00000000 00000000
+17:01:02 I: render: hrt[32]: 00000000 00000000 00000000 00000000 053a8000 00000080 053be000 00000080
+17:01:02 I: render: hrt[40]: 053ae000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+17:01:02 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:01:02 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:01:02 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+17:01:02 W: render: fence 1184 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (5 so far) site=finish last_posted=1184
+17:01:03 I: render: hc dwords: 00000000 00ff00ff 00000088 00000000 00000088 00000000 00000000 00000200 0000f00f 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+17:01:03 I: render: hrt[0]: 00038000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+17:01:03 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:01:03 I: render: hrt[16]: 00000000 400ea180 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+17:01:03 I: render: hrt[24]: 00000000 00000000 053c3000 00000080 00000000 00000000 00000000 00000000
+17:01:03 I: render: hrt[32]: 00000000 00000000 00000000 00000000 053bf000 00000080 053d5000 00000080
+17:01:03 I: render: hrt[40]: 053c5000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+17:01:03 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:01:03 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:01:03 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+17:01:03 W: render: fence 1185 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (6 so far) site=frame set last_posted=1188
+17:01:03 W: render: fence 1189 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (7 so far) site=finish last_posted=1189
+17:01:04 W: render: fence 1190 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (8 so far) site=frame set last_posted=1193
+17:01:19 deqp: Pass dEQP-GLES2.functional.flush_finish.finish
+17:01:19   Pass (Pass)
+17:01:19 
+17:01:19 Test case 'dEQP-GLES2.functional.flush_finish.finish_wait'..
+17:02:06 deqp: Pass dEQP-GLES2.functional.flush_finish.finish_wait
+17:02:06   Pass (Pass)
+17:02:06 
+17:02:06 Test case 'dEQP-GLES2.functional.flush_finish.flush'..
+17:02:23 deqp: Pass dEQP-GLES2.functional.flush_finish.flush
+17:02:23   Pass (Pass)
+17:02:23 
+17:02:23 Test case 'dEQP-GLES2.functional.flush_finish.flush_wait'..
+17:02:58 deqp: Pass dEQP-GLES2.functional.flush_finish.flush_wait
+17:02:58   Pass (Pass)
+17:02:58 
+17:02:58 Test case 'dEQP-GLES2.functional.flush_finish.wait'..
+17:03:36 deqp: Pass dEQP-GLES2.functional.flush_finish.wait
+17:03:36   Pass (Pass)
+17:03:36 
+17:03:36 Test case 'dEQP-GLES2.functional.implementation_limits.aliased_line_width_range'..
+17:03:36 deqp: Pass dEQP-GLES2.functional.implementation_limits.aliased_line_width_range
+17:03:36   Pass (Pass)
+17:03:36 
+17:03:36 Test case 'dEQP-GLES2.functional.implementation_limits.aliased_point_size_range'..
+17:03:36 deqp: Pass dEQP-GLES2.functional.implementation_limits.aliased_point_size_range
+17:03:36   Pass (Pass)
+17:03:36 
+17:03:36 Test case 'dEQP-GLES2.functional.implementation_limits.max_combined_texture_image_units'..
+17:03:36 deqp: Pass dEQP-GLES2.functional.implementation_limits.max_combined_texture_image_units
+17:03:36   Pass (Pass)
+17:03:36 
+17:03:36 Test case 'dEQP-GLES2.functional.implementation_limits.max_cube_map_texture_size'..
+17:03:36 deqp: Pass dEQP-GLES2.functional.implementation_limits.max_cube_map_texture_size
+17:03:36   Pass (Pass)
+17:03:36 
+17:03:36 Test case 'dEQP-GLES2.functional.implementation_limits.max_fragment_uniform_vectors'..
+17:03:36 deqp: Pass dEQP-GLES2.functional.implementation_limits.max_fragment_uniform_vectors
+17:03:36   Pass (Pass)
+17:03:36 
+17:03:36 Test case 'dEQP-GLES2.functional.implementation_limits.max_renderbuffer_size'..
+17:03:36 deqp: Pass dEQP-GLES2.functional.implementation_limits.max_renderbuffer_size
+17:03:36   Pass (Pass)
+17:03:36 
+17:03:36 Test case 'dEQP-GLES2.functional.implementation_limits.max_texture_image_units'..
+17:03:36 deqp: Pass dEQP-GLES2.functional.implementation_limits.max_texture_image_units
+17:03:36   Pass (Pass)
+17:03:36 
+17:03:36 Test case 'dEQP-GLES2.functional.implementation_limits.max_texture_size'..
+17:03:36 deqp: Pass dEQP-GLES2.functional.implementation_limits.max_texture_size
+17:03:36   Pass (Pass)
+17:03:36 
+17:03:36 Test case 'dEQP-GLES2.functional.implementation_limits.max_varying_vectors'..
+17:03:36 deqp: Pass dEQP-GLES2.functional.implementation_limits.max_varying_vectors
+17:03:36   Pass (Pass)
+17:03:36 
+17:03:36 Test case 'dEQP-GLES2.functional.implementation_limits.max_vertex_attribs'..
+17:03:36 deqp: Pass dEQP-GLES2.functional.implementation_limits.max_vertex_attribs
+17:03:36   Pass (Pass)
+17:03:36 
+17:03:36 Test case 'dEQP-GLES2.functional.implementation_limits.max_vertex_texture_image_units'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.implementation_limits.max_vertex_texture_image_units
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.implementation_limits.max_vertex_uniform_vectors'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.implementation_limits.max_vertex_uniform_vectors
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.implementation_limits.num_compressed_texture_formats'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.implementation_limits.num_compressed_texture_formats
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.implementation_limits.num_shader_binary_formats'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.implementation_limits.num_shader_binary_formats
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.implementation_limits.shader_compiler'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.implementation_limits.shader_compiler
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.implementation_limits.subpixel_bits'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.implementation_limits.subpixel_bits
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_input.renderbuffer_framebuffer'..
+17:03:37 I: render: hc dwords: 00000000 007f007f 00000088 00000000 00000088 00000000 00000000 00000080 00007007 00000004 00000000 00080000 00080000 00000000 00000000 00000000
+17:03:37 I: render: hrt[0]: 0003c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:37 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:37 I: render: hrt[16]: 00000000 400ea300 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+17:03:37 I: render: hrt[24]: 00000000 00000000 053da000 00000080 00000000 00000000 00000000 00000000
+17:03:37 I: render: hrt[32]: 00000000 00000000 00000000 00000000 053d6000 00000080 053ec000 00000080
+17:03:37 I: render: hrt[40]: 053dc000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:37 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:37 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:37 I: render: HWRT 128x128 x1 te_screen=0x00007007 mtile1=0x00080000 mtile2=0x00080000 isp_mtile=0x00020002 stride=4 rgn=16 tpc=128 teaa=0
+17:03:37 I: render: hc dwords: 00000000 007f007f 00000088 00000000 00000088 00000000 00000000 00000080 00007007 00000004 00000000 00080000 00080000 00000000 00000000 00000000
+17:03:37 I: render: hrt[0]: 00040000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:37 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:37 I: render: hrt[16]: 00000000 400ea480 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+17:03:37 I: render: hrt[24]: 00000000 00000000 053f1000 00000080 00000000 00000000 00000000 00000000
+17:03:37 I: render: hrt[32]: 00000000 00000000 00000000 00000000 053ed000 00000080 05403000 00000080
+17:03:37 I: render: hrt[40]: 053f3000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:37 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:37 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:37 I: render: HWRT 128x128 x1 te_screen=0x00007007 mtile1=0x00080000 mtile2=0x00080000 isp_mtile=0x00020002 stride=4 rgn=16 tpc=128 teaa=0
+17:03:37 deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_input.renderbuffer_framebuffer
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_input.shader_program'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_input.shader_program
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_input.texture_framebuffer'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_input.texture_framebuffer
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_name.renderbuffer_framebuffer'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_name.renderbuffer_framebuffer
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_name.shader_program'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_name.shader_program
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_name.texture_framebuffer'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_name.texture_framebuffer
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_output.renderbuffer_framebuffer'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_output.renderbuffer_framebuffer
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_output.texture_framebuffer'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_output.texture_framebuffer
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.lifetime.bind.buffer'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.lifetime.bind.buffer
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.lifetime.bind.framebuffer'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.lifetime.bind.framebuffer
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.lifetime.bind.renderbuffer'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.lifetime.bind.renderbuffer
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.lifetime.bind.texture'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.lifetime.bind.texture
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.lifetime.bind_no_gen.buffer'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.lifetime.bind_no_gen.buffer
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.lifetime.bind_no_gen.framebuffer'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.lifetime.bind_no_gen.framebuffer
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.lifetime.bind_no_gen.renderbuffer'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.lifetime.bind_no_gen.renderbuffer
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.lifetime.bind_no_gen.texture'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.lifetime.bind_no_gen.texture
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.lifetime.delete.buffer'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.lifetime.delete.buffer
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.lifetime.delete.framebuffer'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.lifetime.delete.framebuffer
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.lifetime.delete.program'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.lifetime.delete.program
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.lifetime.delete.renderbuffer'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.lifetime.delete.renderbuffer
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:37 Test case 'dEQP-GLES2.functional.lifetime.delete.shader'..
+17:03:37 deqp: Pass dEQP-GLES2.functional.lifetime.delete.shader
+17:03:37   Pass (Pass)
+17:03:37 
+17:03:38 Test case 'dEQP-GLES2.functional.lifetime.delete.texture'..
+17:03:38 deqp: Pass dEQP-GLES2.functional.lifetime.delete.texture
+17:03:38   Pass (Pass)
+17:03:38 
+17:03:38 Test case 'dEQP-GLES2.functional.lifetime.delete_bound.buffer'..
+17:03:38 deqp: Pass dEQP-GLES2.functional.lifetime.delete_bound.buffer
+17:03:38   Pass (Pass)
+17:03:38 
+17:03:38 Test case 'dEQP-GLES2.functional.lifetime.delete_bound.framebuffer'..
+17:03:38 deqp: Pass dEQP-GLES2.functional.lifetime.delete_bound.framebuffer
+17:03:38   Pass (Pass)
+17:03:38 
+17:03:38 Test case 'dEQP-GLES2.functional.lifetime.delete_bound.renderbuffer'..
+17:03:38 deqp: Pass dEQP-GLES2.functional.lifetime.delete_bound.renderbuffer
+17:03:38   Pass (Pass)
+17:03:38 
+17:03:38 Test case 'dEQP-GLES2.functional.lifetime.delete_bound.texture'..
+17:03:38 deqp: Pass dEQP-GLES2.functional.lifetime.delete_bound.texture
+17:03:38   Pass (Pass)
+17:03:38 
+17:03:38 Test case 'dEQP-GLES2.functional.lifetime.delete_used.program'..
+17:03:38 deqp: Pass dEQP-GLES2.functional.lifetime.delete_used.program
+17:03:38   Pass (Pass)
+17:03:38 
+17:03:38 Test case 'dEQP-GLES2.functional.lifetime.gen.buffer'..
+17:03:38 deqp: Pass dEQP-GLES2.functional.lifetime.gen.buffer
+17:03:38   Pass (Pass)
+17:03:38 
+17:03:38 Test case 'dEQP-GLES2.functional.lifetime.gen.framebuffer'..
+17:03:38 deqp: Pass dEQP-GLES2.functional.lifetime.gen.framebuffer
+17:03:38   Pass (Pass)
+17:03:38 
+17:03:38 Test case 'dEQP-GLES2.functional.lifetime.gen.program'..
+17:03:38 deqp: Pass dEQP-GLES2.functional.lifetime.gen.program
+17:03:38   Pass (Pass)
+17:03:38 
+17:03:38 Test case 'dEQP-GLES2.functional.lifetime.gen.renderbuffer'..
+17:03:38 deqp: Pass dEQP-GLES2.functional.lifetime.gen.renderbuffer
+17:03:38   Pass (Pass)
+17:03:38 
+17:03:38 Test case 'dEQP-GLES2.functional.lifetime.gen.shader'..
+17:03:38 deqp: Pass dEQP-GLES2.functional.lifetime.gen.shader
+17:03:38   Pass (Pass)
+17:03:38 
+17:03:38 Test case 'dEQP-GLES2.functional.lifetime.gen.texture'..
+17:03:38 deqp: Pass dEQP-GLES2.functional.lifetime.gen.texture
+17:03:38   Pass (Pass)
+17:03:38 
+17:03:38 Test case 'dEQP-GLES2.functional.light_amount.10dir'..
+17:03:38 deqp: Pass dEQP-GLES2.functional.light_amount.10dir
+17:03:38   Pass (Pass)
+17:03:38 
+17:03:38 Test case 'dEQP-GLES2.functional.light_amount.10omni'..
+17:03:38 deqp: Pass dEQP-GLES2.functional.light_amount.10omni
+17:03:38   Pass (Pass)
+17:03:38 
+17:03:38 Test case 'dEQP-GLES2.functional.light_amount.12dir'..
+17:03:38 deqp: Pass dEQP-GLES2.functional.light_amount.12dir
+17:03:38   Pass (Pass)
+17:03:38 
+17:03:38 Test case 'dEQP-GLES2.functional.light_amount.12omni'..
+17:03:38 deqp: Pass dEQP-GLES2.functional.light_amount.12omni
+17:03:38   Pass (Pass)
+17:03:38 
+17:03:38 Test case 'dEQP-GLES2.functional.light_amount.14dir'..
+17:03:38 deqp: Pass dEQP-GLES2.functional.light_amount.14dir
+17:03:38   Pass (Pass)
+17:03:38 
+17:03:38 Test case 'dEQP-GLES2.functional.light_amount.14omni'..
+17:03:38 deqp: Pass dEQP-GLES2.functional.light_amount.14omni
+17:03:38   Pass (Pass)
+17:03:38 
+17:03:38 Test case 'dEQP-GLES2.functional.light_amount.16dir'..
+17:03:39 deqp: Pass dEQP-GLES2.functional.light_amount.16dir
+17:03:39   Pass (Pass)
+17:03:39 
+17:03:39 Test case 'dEQP-GLES2.functional.light_amount.16omni'..
+17:03:39 deqp: Pass dEQP-GLES2.functional.light_amount.16omni
+17:03:39   Pass (Pass)
+17:03:39 
+17:03:39 Test case 'dEQP-GLES2.functional.light_amount.1dir'..
+17:03:39 deqp: Pass dEQP-GLES2.functional.light_amount.1dir
+17:03:39   Pass (Pass)
+17:03:39 
+17:03:39 Test case 'dEQP-GLES2.functional.light_amount.1omni'..
+17:03:39 deqp: Pass dEQP-GLES2.functional.light_amount.1omni
+17:03:39   Pass (Pass)
+17:03:39 
+17:03:39 Test case 'dEQP-GLES2.functional.light_amount.2dir'..
+17:03:39 deqp: Pass dEQP-GLES2.functional.light_amount.2dir
+17:03:39   Pass (Pass)
+17:03:39 
+17:03:39 Test case 'dEQP-GLES2.functional.light_amount.2omni'..
+17:03:39 deqp: Pass dEQP-GLES2.functional.light_amount.2omni
+17:03:39   Pass (Pass)
+17:03:39 
+17:03:39 Test case 'dEQP-GLES2.functional.light_amount.4dir'..
+17:03:39 deqp: Pass dEQP-GLES2.functional.light_amount.4dir
+17:03:39   Pass (Pass)
+17:03:39 
+17:03:39 Test case 'dEQP-GLES2.functional.light_amount.4omni'..
+17:03:39 deqp: Pass dEQP-GLES2.functional.light_amount.4omni
+17:03:39   Pass (Pass)
+17:03:39 
+17:03:39 Test case 'dEQP-GLES2.functional.light_amount.6dir'..
+17:03:39 deqp: Pass dEQP-GLES2.functional.light_amount.6dir
+17:03:39   Pass (Pass)
+17:03:39 
+17:03:39 Test case 'dEQP-GLES2.functional.light_amount.6omni'..
+17:03:39 deqp: Pass dEQP-GLES2.functional.light_amount.6omni
+17:03:39   Pass (Pass)
+17:03:39 
+17:03:39 Test case 'dEQP-GLES2.functional.light_amount.8dir'..
+17:03:39 deqp: Pass dEQP-GLES2.functional.light_amount.8dir
+17:03:39   Pass (Pass)
+17:03:39 
+17:03:39 Test case 'dEQP-GLES2.functional.light_amount.8omni'..
+17:03:40 deqp: Pass dEQP-GLES2.functional.light_amount.8omni
+17:03:40   Pass (Pass)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.light_amount.none'..
+17:03:40 deqp: Pass dEQP-GLES2.functional.light_amount.none
+17:03:40   Pass (Pass)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.multisample.common_edge_big_quad'..
+17:03:40 deqp: NotSupported dEQP-GLES2.functional.multisample.common_edge_big_quad
+17:03:40   NotSupported (No multisample buffers)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.multisample.common_edge_small_quads'..
+17:03:40 deqp: NotSupported dEQP-GLES2.functional.multisample.common_edge_small_quads
+17:03:40   NotSupported (No multisample buffers)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.multisample.common_edge_viewport_quad'..
+17:03:40 deqp: NotSupported dEQP-GLES2.functional.multisample.common_edge_viewport_quad
+17:03:40   NotSupported (No multisample buffers)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.multisample.constancy_alpha_to_coverage'..
+17:03:40 deqp: NotSupported dEQP-GLES2.functional.multisample.constancy_alpha_to_coverage
+17:03:40   NotSupported (No multisample buffers)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.multisample.constancy_both'..
+17:03:40 deqp: NotSupported dEQP-GLES2.functional.multisample.constancy_both
+17:03:40   NotSupported (No multisample buffers)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.multisample.constancy_both_inverted'..
+17:03:40 deqp: NotSupported dEQP-GLES2.functional.multisample.constancy_both_inverted
+17:03:40   NotSupported (No multisample buffers)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.multisample.constancy_sample_coverage'..
+17:03:40 deqp: NotSupported dEQP-GLES2.functional.multisample.constancy_sample_coverage
+17:03:40   NotSupported (No multisample buffers)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.multisample.constancy_sample_coverage_inverted'..
+17:03:40 deqp: NotSupported dEQP-GLES2.functional.multisample.constancy_sample_coverage_inverted
+17:03:40   NotSupported (No multisample buffers)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.multisample.depth'..
+17:03:40 deqp: NotSupported dEQP-GLES2.functional.multisample.depth
+17:03:40   NotSupported (No multisample buffers)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.multisample.num_samples_line'..
+17:03:40 deqp: NotSupported dEQP-GLES2.functional.multisample.num_samples_line
+17:03:40   NotSupported (No multisample buffers)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.multisample.num_samples_polygon'..
+17:03:40 deqp: NotSupported dEQP-GLES2.functional.multisample.num_samples_polygon
+17:03:40   NotSupported (No multisample buffers)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.multisample.proportionality_alpha_to_coverage'..
+17:03:40 deqp: NotSupported dEQP-GLES2.functional.multisample.proportionality_alpha_to_coverage
+17:03:40   NotSupported (No multisample buffers)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.multisample.proportionality_sample_coverage'..
+17:03:40 deqp: NotSupported dEQP-GLES2.functional.multisample.proportionality_sample_coverage
+17:03:40   NotSupported (No multisample buffers)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.multisample.proportionality_sample_coverage_inverted'..
+17:03:40 deqp: NotSupported dEQP-GLES2.functional.multisample.proportionality_sample_coverage_inverted
+17:03:40   NotSupported (No multisample buffers)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.multisample.sample_coverage_invert'..
+17:03:40 deqp: NotSupported dEQP-GLES2.functional.multisample.sample_coverage_invert
+17:03:40   NotSupported (No multisample buffers)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.multisample.stencil'..
+17:03:40 deqp: NotSupported dEQP-GLES2.functional.multisample.stencil
+17:03:40   NotSupported (No multisample buffers)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.multisampled_render_to_texture.readpixels'..
+17:03:40 deqp: NotSupported dEQP-GLES2.functional.multisampled_render_to_texture.readpixels
+17:03:40   NotSupported (EXT_multisampled_render_to_texture is not supported at es2fMultisampledRenderToTextureTests.cpp:77)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.polygon_offset.default_displacement_with_units'..
+17:03:40 deqp: Pass dEQP-GLES2.functional.polygon_offset.default_displacement_with_units
+17:03:40   Pass (Pass)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.polygon_offset.default_enable'..
+17:03:40 deqp: Pass dEQP-GLES2.functional.polygon_offset.default_enable
+17:03:40   Pass (Pass)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.polygon_offset.default_factor_0_slope'..
+17:03:40 deqp: Pass dEQP-GLES2.functional.polygon_offset.default_factor_0_slope
+17:03:40   Pass (Pass)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.polygon_offset.default_factor_1_slope'..
+17:03:40 deqp: Pass dEQP-GLES2.functional.polygon_offset.default_factor_1_slope
+17:03:40   Pass (Pass)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.polygon_offset.default_render_with_factor'..
+17:03:40 deqp: Pass dEQP-GLES2.functional.polygon_offset.default_render_with_factor
+17:03:40   Pass (Pass)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.polygon_offset.default_render_with_units'..
+17:03:40 deqp: Pass dEQP-GLES2.functional.polygon_offset.default_render_with_units
+17:03:40   Pass (Pass)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.polygon_offset.default_result_depth_clamp'..
+17:03:40 deqp: Pass dEQP-GLES2.functional.polygon_offset.default_result_depth_clamp
+17:03:40   Pass (Pass)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_displacement_with_units'..
+17:03:40 I: render: hc dwords: 00000000 00c700c7 00000088 00000000 00000088 00000000 00000000 00000200 0000d00d 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+17:03:40 I: render: hrt[0]: 00044000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:40 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:40 I: render: hrt[16]: 00000000 400ea600 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+17:03:40 I: render: hrt[24]: 00000000 00000000 05408000 00000080 00000000 00000000 00000000 00000000
+17:03:40 I: render: hrt[32]: 00000000 00000000 00000000 00000000 05404000 00000080 0541a000 00000080
+17:03:40 I: render: hrt[40]: 0540a000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:40 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:40 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:40 I: render: HWRT 200x200 x1 te_screen=0x0000d00d mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+17:03:40 I: render: hc dwords: 00000000 00c700c7 00000088 00000000 00000088 00000000 00000000 00000200 0000d00d 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+17:03:40 I: render: hrt[0]: 00048000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:40 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:40 I: render: hrt[16]: 00000000 400ea780 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+17:03:40 I: render: hrt[24]: 00000000 00000000 0541f000 00000080 00000000 00000000 00000000 00000000
+17:03:40 I: render: hrt[32]: 00000000 00000000 00000000 00000000 0541b000 00000080 05431000 00000080
+17:03:40 I: render: hrt[40]: 05421000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:40 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:40 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:40 I: render: HWRT 200x200 x1 te_screen=0x0000d00d mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+17:03:40 deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_displacement_with_units
+17:03:40   Pass (Pass)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_enable'..
+17:03:40 deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_enable
+17:03:40   Pass (Pass)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_factor_0_slope'..
+17:03:40 deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_factor_0_slope
+17:03:40   Pass (Pass)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_factor_1_slope'..
+17:03:40 deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_factor_1_slope
+17:03:40   Pass (Pass)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_render_with_factor'..
+17:03:40 deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_render_with_factor
+17:03:40   Pass (Pass)
+17:03:40 
+17:03:40 Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_render_with_units'..
+17:03:40 deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_render_with_units
+17:03:40   Pass (Pass)
+17:03:40 
+17:03:41 Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_result_depth_clamp'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_result_depth_clamp
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.prerequisite.clear_color'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.prerequisite.clear_color
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.prerequisite.read_pixels'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.prerequisite.read_pixels
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.prerequisite.state_reset'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.prerequisite.state_reset
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.culling.back_triangle_fan'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.culling.back_triangle_fan
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.culling.back_triangle_fan_reverse'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.culling.back_triangle_fan_reverse
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.culling.back_triangle_strip'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.culling.back_triangle_strip
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.culling.back_triangle_strip_reverse'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.culling.back_triangle_strip_reverse
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.culling.back_triangles'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.culling.back_triangles
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.culling.back_triangles_reverse'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.culling.back_triangles_reverse
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.culling.both_triangle_fan'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.culling.both_triangle_fan
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.culling.both_triangle_fan_reverse'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.culling.both_triangle_fan_reverse
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.culling.both_triangle_strip'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.culling.both_triangle_strip
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.culling.both_triangle_strip_reverse'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.culling.both_triangle_strip_reverse
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.culling.both_triangles'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.culling.both_triangles
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.culling.both_triangles_reverse'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.culling.both_triangles_reverse
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.culling.front_triangle_fan'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.culling.front_triangle_fan
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.culling.front_triangle_fan_reverse'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.culling.front_triangle_fan_reverse
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.culling.front_triangle_strip'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.culling.front_triangle_strip
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.culling.front_triangle_strip_reverse'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.culling.front_triangle_strip_reverse
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.culling.front_triangles'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.culling.front_triangles
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.culling.front_triangles_reverse'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.culling.front_triangles_reverse
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.fill_rules.basic_quad'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.fill_rules.basic_quad
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.fill_rules.basic_quad_reverse'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.fill_rules.basic_quad_reverse
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.fill_rules.clipped_full'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.fill_rules.clipped_full
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.fill_rules.clipped_partly'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.fill_rules.clipped_partly
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.fill_rules.projected'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.fill_rules.projected
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.line_loop'..
+17:03:41 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.basic.line_loop
+17:03:41   Pass (Pass)
+17:03:41 
+17:03:41 Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.line_loop_wide'..
+17:03:42 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.basic.line_loop_wide
+17:03:42   Pass (Pass)
+17:03:42 
+17:03:42 Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip'..
+17:03:42 deqp: QualityWarning dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip
+17:03:42   QualityWarning (Interpolation was calculated using projected coordinateds)
+17:03:42 
+17:03:42 Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip_wide'..
+17:03:43 deqp: QualityWarning dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip_wide
+17:03:43   QualityWarning (Interpolation was calculated using projected coordinateds)
+17:03:43 
+17:03:43 Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.lines'..
+17:03:43 deqp: QualityWarning dEQP-GLES2.functional.rasterization.interpolation.basic.lines
+17:03:43   QualityWarning (Interpolation was calculated using projected coordinateds)
+17:03:43 
+17:03:43 Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.lines_wide'..
+17:03:43 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.basic.lines_wide
+17:03:43   Pass (Pass)
+17:03:43 
+17:03:43 Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.triangle_fan'..
+17:03:44 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.basic.triangle_fan
+17:03:44   Pass (Pass)
+17:03:44 
+17:03:44 Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.triangle_strip'..
+17:03:44 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.basic.triangle_strip
+17:03:44   Pass (Pass)
+17:03:44 
+17:03:44 Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.triangles'..
+17:03:44 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.basic.triangles
+17:03:44   Pass (Pass)
+17:03:44 
+17:03:44 Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.line_loop'..
+17:03:45 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.projected.line_loop
+17:03:45   Pass (Pass)
+17:03:45 
+17:03:45 Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.line_loop_wide'..
+17:03:45 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.projected.line_loop_wide
+17:03:45   Pass (Pass)
+17:03:45 
+17:03:45 Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.line_strip'..
+17:03:46 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.projected.line_strip
+17:03:46   Pass (Pass)
+17:03:46 
+17:03:46 Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.line_strip_wide'..
+17:03:46 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.projected.line_strip_wide
+17:03:46   Pass (Pass)
+17:03:46 
+17:03:46 Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.lines'..
+17:03:46 deqp: QualityWarning dEQP-GLES2.functional.rasterization.interpolation.projected.lines
+17:03:46   QualityWarning (Interpolation was calculated using projected coordinateds)
+17:03:46 
+17:03:46 Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.lines_wide'..
+17:03:46 deqp: QualityWarning dEQP-GLES2.functional.rasterization.interpolation.projected.lines_wide
+17:03:46   QualityWarning (Interpolation was calculated using projected coordinateds)
+17:03:46 
+17:03:46 Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.triangle_fan'..
+17:03:47 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.projected.triangle_fan
+17:03:47   Pass (Pass)
+17:03:47 
+17:03:47 Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.triangle_strip'..
+17:03:47 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.projected.triangle_strip
+17:03:47   Pass (Pass)
+17:03:47 
+17:03:47 Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.triangles'..
+17:03:47 deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.projected.triangles
+17:03:47   Pass (Pass)
+17:03:47 
+17:03:47 Test case 'dEQP-GLES2.functional.rasterization.limits.points'..
+17:03:47 I: render: hc dwords: 00000000 00030107 00000088 00000000 00000088 00000000 00000000 00000800 00001011 0000000c 00000000 00180000 00080000 00000000 00000000 00000000
+17:03:47 I: render: hrt[0]: 0004c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:47 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:47 I: render: hrt[16]: 00000000 400ea900 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+17:03:47 I: render: hrt[24]: 00000000 00000000 05436000 00000080 00000000 00000000 00000000 00000000
+17:03:47 I: render: hrt[32]: 00000000 00000000 00000000 00000000 05432000 00000080 05448000 00000080
+17:03:47 I: render: hrt[40]: 05438000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:47 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:47 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+17:03:47 I: render: HWRT 264x4 x1 te_screen=0x00001011 mtile1=0x00180000 mtile2=0x00080000 isp_mtile=0x00060002 stride=12 rgn=48 tpc=2048 teaa=0
+17:03:47 deqp: Pass dEQP-GLES2.functional.rasterization.limits.points
+17:03:47   Pass (Pass)
+17:03:47 
+17:03:47 Test case 'dEQP-GLES2.functional.rasterization.primitives.line_loop'..
+17:03:47 deqp: Pass dEQP-GLES2.functional.rasterization.primitives.line_loop
+17:03:47   Pass (Pass)
+17:03:47 
+17:03:47 Test case 'dEQP-GLES2.functional.rasterization.primitives.line_loop_wide'..
+17:03:47 deqp: Pass dEQP-GLES2.functional.rasterization.primitives.line_loop_wide
+17:03:47   Pass (Pass)
+17:03:47 
+17:03:47 Test case 'dEQP-GLES2.functional.rasterization.primitives.line_strip'..
+17:03:48 deqp: Pass dEQP-GLES2.functional.rasterization.primitives.line_strip
+17:03:48   Pass (Pass)
+17:03:48 
+17:03:48 Test case 'dEQP-GLES2.functional.rasterization.primitives.line_strip_wide'..
+17:03:48 deqp: Pass dEQP-GLES2.functional.rasterization.primitives.line_strip_wide
+17:03:48   Pass (Pass)
+17:03:48 
+17:03:48 Test case 'dEQP-GLES2.functional.rasterization.primitives.lines'..
+17:03:48 deqp: Pass dEQP-GLES2.functional.rasterization.primitives.lines
+17:03:48   Pass (Pass)
+17:03:48 
+17:03:48 Test case 'dEQP-GLES2.functional.rasterization.primitives.lines_wide'..
+17:03:48 deqp: Pass dEQP-GLES2.functional.rasterization.primitives.lines_wide
+17:03:48   Pass (Pass)
+17:03:48 
+17:03:48 Test case 'dEQP-GLES2.functional.rasterization.primitives.points'..
+17:03:48 deqp: Pass dEQP-GLES2.functional.rasterization.primitives.points
+17:03:48   Pass (Pass)
+17:03:48 
+17:03:48 Test case 'dEQP-GLES2.functional.rasterization.primitives.triangle_fan'..
+17:03:48 deqp: Pass dEQP-GLES2.functional.rasterization.primitives.triangle_fan
+17:03:48   Pass (Pass)
+17:03:48 
+17:03:48 Test case 'dEQP-GLES2.functional.rasterization.primitives.triangle_strip'..
+17:03:48 deqp: Pass dEQP-GLES2.functional.rasterization.primitives.triangle_strip
+17:03:48   Pass (Pass)
+17:03:48 
+17:03:48 Test case 'dEQP-GLES2.functional.rasterization.primitives.triangles'..
+17:03:48 deqp: Pass dEQP-GLES2.functional.rasterization.primitives.triangles
+17:03:48   Pass (Pass)
+17:03:48 
+17:03:48 Test case 'dEQP-GLES2.functional.read_pixels.choose_align_1'..
+17:03:48 deqp: Pass dEQP-GLES2.functional.read_pixels.choose_align_1
+17:03:48   Pass (Pass)
+17:03:48 
+17:03:48 Test case 'dEQP-GLES2.functional.read_pixels.choose_align_2'..
+17:03:48 deqp: Pass dEQP-GLES2.functional.read_pixels.choose_align_2
+17:03:48   Pass (Pass)
+17:03:48 
+17:03:48 Test case 'dEQP-GLES2.functional.read_pixels.choose_align_4'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.read_pixels.choose_align_4
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.read_pixels.choose_align_8'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.read_pixels.choose_align_8
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_1'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_1
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_2'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_2
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_4'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_4
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_8'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_8
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.compile_link.compile_fragment_shader'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.compile_link.compile_fragment_shader
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.compile_link.compile_vertex_shader'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.compile_link.compile_vertex_shader
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.compile_link.link_vertex_fragment'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.compile_link.link_vertex_fragment
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.create_delete.create_fragment_shader'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.create_delete.create_fragment_shader
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.create_delete.create_vertex_shader'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.create_delete.create_vertex_shader
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.create_delete.delete_vertex_fragment'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.create_delete.delete_vertex_fragment
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.program_state.delete_shader_fragment'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.delete_shader_fragment
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.program_state.delete_shader_vertex'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.delete_shader_vertex
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.program_state.detach_shader_fragment'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.detach_shader_fragment
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.program_state.detach_shader_vertex'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.detach_shader_vertex
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.program_state.reattach_shader_fragment'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.reattach_shader_fragment
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.program_state.reattach_shader_vertex'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.reattach_shader_vertex
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.program_state.recompile_shader_fragment'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.recompile_shader_fragment
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.program_state.recompile_shader_vertex'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.recompile_shader_vertex
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.program_state.replace_shader_fragment'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.replace_shader_fragment
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.program_state.replace_shader_vertex'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.replace_shader_vertex
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.program_state.replace_source_fragment'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.replace_source_fragment
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.program_state.replace_source_vertex'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.program_state.replace_source_vertex
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.shader_source.replace_source_fragment'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.replace_source_fragment
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.shader_source.replace_source_vertex'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.replace_source_vertex
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.shader_source.split_source_2_null_terminated_fragment'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.split_source_2_null_terminated_fragment
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.shader_source.split_source_2_null_terminated_vertex'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.split_source_2_null_terminated_vertex
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.shader_source.split_source_2_random_negative_length_fragment'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.split_source_2_random_negative_length_fragment
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.shader_source.split_source_2_random_negative_length_vertex'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.split_source_2_random_negative_length_vertex
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.shader_source.split_source_2_specify_lengths_fragment'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.split_source_2_specify_lengths_fragment
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.shader_source.split_source_2_specify_lengths_vertex'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.split_source_2_specify_lengths_vertex
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.shader_source.split_source_4_null_terminated_fragment'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.split_source_4_null_terminated_fragment
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.shader_source.split_source_4_null_terminated_vertex'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.split_source_4_null_terminated_vertex
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.shader_source.split_source_4_random_negative_length_fragment'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.split_source_4_random_negative_length_fragment
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.shader_source.split_source_4_random_negative_length_vertex'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.split_source_4_random_negative_length_vertex
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.shader_source.split_source_4_specify_lengths_fragment'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.split_source_4_specify_lengths_fragment
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.shader_source.split_source_4_specify_lengths_vertex'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.split_source_4_specify_lengths_vertex
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.shader_source.split_source_8_null_terminated_fragment'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.split_source_8_null_terminated_fragment
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.shader_source.split_source_8_null_terminated_vertex'..
+17:03:49 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.split_source_8_null_terminated_vertex
+17:03:49   Pass (Pass)
+17:03:49 
+17:03:49 Test case 'dEQP-GLES2.functional.shader_api.shader_source.split_source_8_random_negative_length_fragment'..
+17:03:50 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.split_source_8_random_negative_length_fragment
+17:03:50   Pass (Pass)
+17:03:50 
+17:03:50 Test case 'dEQP-GLES2.functional.shader_api.shader_source.split_source_8_random_negative_length_vertex'..
+17:03:50 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.split_source_8_random_negative_length_vertex
+17:03:50   Pass (Pass)
+17:03:50 
+17:03:50 Test case 'dEQP-GLES2.functional.shader_api.shader_source.split_source_8_specify_lengths_fragment'..
+17:03:50 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.split_source_8_specify_lengths_fragment
+17:03:50   Pass (Pass)
+17:03:50 
+17:03:50 Test case 'dEQP-GLES2.functional.shader_api.shader_source.split_source_8_specify_lengths_vertex'..
+17:03:50 deqp: Pass dEQP-GLES2.functional.shader_api.shader_source.split_source_8_specify_lengths_vertex
+17:03:50   Pass (Pass)
+17:03:50 
+17:03:50 Test case 'dEQP-GLES2.info.extensions'..
+17:03:50 deqp:   GL_OES_EGL_image
+17:03:50 deqp:   GL_OES_standard_derivatives
+17:03:50 deqp:   GL_OES_compressed_ETC1_RGB8_texture
+17:03:50 deqp:   GL_OES_compressed_ETC2_RGB8_texture
+17:03:50 deqp:   GL_OES_compressed_ETC2_RGBA8_texture
+17:03:50 deqp:   GL_OES_vertex_array_object
+17:03:50 deqp:   GL_OES_mapbuffer
+17:03:50 deqp:   GL_OES_fbo_render_mipmap
+17:03:50 deqp:   GL_EXT_texture_format_BGRA8888
+17:03:50 deqp:   GL_OES_rgb8_rgba8
+17:03:50 deqp:   GL_OES_required_internalformat
+17:03:50 deqp:   GL_EXT_texture_rg
+17:03:50 deqp:   GL_OES_texture_half_float
+17:03:50 deqp:   GL_EXT_color_buffer_half_float
+17:03:50 deqp:   GL_NV_fbo_color_attachments
+17:03:50 deqp:   GL_EXT_debug_marker
+17:03:50 deqp:   GL_OES_texture_npot
+17:03:50 deqp:   GL_OES_depth_texture
+17:03:50 deqp:   GL_OES_packed_depth_stencil
+17:03:50 deqp:   GL_OES_depth24
+17:03:50 deqp: Pass dEQP-GLES2.info.extensions
+17:03:50   Pass (Pass)
+17:03:50 
+17:03:50 Test case 'dEQP-GLES2.info.render_target'..
+17:03:50 deqp: Pass dEQP-GLES2.info.render_target
+17:03:50   Pass (Pass)
+17:03:50 
+17:03:50 Test case 'dEQP-GLES2.info.renderer'..
+17:03:50 deqp:   PowerVR BXS-4-64 (YakoGL)
+17:03:50 deqp: Pass dEQP-GLES2.info.renderer
+17:03:50   Pass (Pass)
+17:03:50 
+17:03:50 Test case 'dEQP-GLES2.info.shading_language_version'..
+17:03:50 deqp:   OpenGL ES GLSL ES 1.00
+17:03:50 deqp: Pass dEQP-GLES2.info.shading_language_version
+17:03:50   Pass (Pass)
+17:03:50 
+17:03:50 Test case 'dEQP-GLES2.info.vendor'..
+17:03:50 deqp:   Signal Slot
+17:03:50 deqp: Pass dEQP-GLES2.info.vendor
+17:03:50   Pass (Pass)
+17:03:50 
+17:03:50 Test case 'dEQP-GLES2.info.version'..
+17:03:50 deqp:   OpenGL ES 2.0 YakoGL
+17:03:50 deqp: Pass dEQP-GLES2.info.version
+17:03:50   Pass (Pass)
+17:03:50 
+17:03:50 DONE!
+17:03:50 
+17:03:50 Test run totals:
+17:03:50   Passed:        390/427 (91.3%)
+17:03:50   Failed:        7/427 (1.6%)
+17:03:50   Not supported: 25/427 (5.9%)
+17:03:50   Warnings:      5/427 (1.2%)
+17:03:50   Waived:        0/427 (0.0%)
+17:03:50 deqp: done: 390 passed, 7 failed, 25 not supported, 5 warnings, complete=1
+17:03:50 deqp: summary: 427 cases begun, 427 with a result, 0 without
+17:03:50 I: dss stats before hold t=193369 ms: vsyncs 11359 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+17:04:10 I: dss stats after hold t=213381 ms: vsyncs 12537 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+17:04:10 I: sample done (-1): resetting the SoC
+17:04:10 �
+17:04:10 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+17:04:10 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+17:04:10 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+17:04:10 SPL initial stack usage: 17088 bytes
+17:04:10 Trying to boot from MMC1
+17:04:10 Authentication passed
+17:04:10 Authentication passed
+17:04:10 Authentication passed
+17:04:10 Loading Environment from nowhere... OK
+17:04:10 init_env from device 9 not supported!
+17:04:10 Authentication passed
+17:04:10 Authentication passed
+17:04:10 Starting ATF on ARM64 core...
+17:04:10 
+17:04:10 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+17:04:10 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+17:04:10 
+17:04:10 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+17:04:10 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+17:04:10 SPL initial stack usage: 1920 bytes
+17:04:10 HW CFG: 0x00
+17:04:10 Trying to boot from MMC1
+17:04:10 Authentication passed
+17:04:10 Authentication passed
+17:04:12 
+17:04:12 
+17:04:12 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+17:04:12 
+17:04:12 SoC:   AM62PX SR1.0 HS-FS
+17:04:12 DRAM:  2 GiB
+17:04:12 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+17:04:12 Core:  161 devices, 34 uclasses, devicetree: separate
+17:04:12 MMC:   <userhost>: 0, <userhost>: 1
+17:04:12 Loading Environment from MMC... OK
+17:04:12 In:    serial@2800000
+17:04:12 Out:   serial@2800000
+17:04:12 Err:   serial@2800000
+17:04:12 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+17:04:12 Serial#: <serial>
+17:04:12 Carrier: Toradex Dahlia V1.1C, Serial# <serial>
+17:04:12 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+17:04:12 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for <userhost>: addr 7
+17:04:12 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+17:04:12 
+17:04:12 Hit any key to stop autoboot:  0 
+17:04:12 6188160 bytes read in 55 ms (107.3 MiB/s)
+17:04:12 288 bytes read in 21 ms (12.7 KiB/s)
+17:04:12 Failed to load '/safeui/zephyr_a53.bin'
+17:04:12 SafeUI images not found, booting Linux
+17:04:12 7[r[999;999H[6n8MMC: no card present
+17:04:12 No EFI system partition
+17:04:12 No EFI system partition
+17:04:12 Failed to persist EFI variables
+17:04:12 No EFI system partition
+17:04:12 Failed to persist EFI variables
+17:04:12 No EFI system partition
+17:04:12 Failed to persist EFI variables
+17:04:12 ** Booting bootflow '<NULL>' with efi_mgr
+17:04:12 Loading Boot0000 'mmc 0' failed
+17:04:12 EFI boot manager: Cannot load any image
+17:04:12 Boot failed (err=-14)
+17:04:13 MMC: no card present
+17:04:13 MMC: no card present
+17:04:13 MMC: no card present
+17:04:13 MMC: no card present
+17:04:13 ** Booting bootflow 'mmc@fa10000.bootdev.part_1' with script
+17:04:13 6956 bytes read in 21 ms (323.2 KiB/s)
+17:04:13 75135 bytes read in 22 ms (3.3 MiB/s)
+17:04:13 65 bytes read in 21 ms (2.9 KiB/s)
+17:04:13 Working FDT set to 90200000
+17:04:13 Applying Overlay: verdin-am62p_panel-cap-touch-7inch-dsi_overlay.dtbo
+17:04:13 4693 bytes read in 21 ms (217.8 KiB/s)
+17:04:13 11272338 bytes read in 83 ms (129.5 MiB/s)
+17:04:13 13381763 bytes read in 95 ms (134.3 MiB/s)
+17:04:13    Uncompressing Kernel Image to 0
+17:04:13 ## Flattened Device Tree blob at 90200000
+17:04:13    Booting using the fdt blob at 0x90200000
+17:04:13 Working FDT set to 90200000
+17:04:13    Loading Ramdisk to fc1d3000, end fce96083 ... OK
+17:04:13    Loading Device Tree to 00000000fc19d000, end 00000000fc1d2fff ... OK
+17:04:13 Working FDT set to fc19d000
+17:04:13 
+17:04:13 Starting kernel ...
+17:04:13 
+17:04:15 [    1.059208] tps65219 0-0030: Error IRQ trap residual voltage for LDO4
+17:04:15 [    1.084649] debugfs: File ':<userhost>:bus@48000000:interrupt-controller@48000000' in directory 'domains' already present!
+17:04:15 [    1.084988] debugfs: File ':<userhost>:bus@4e000000:interrupt-controller@4e400000' in directory 'domains' already present!
+17:04:16 [    1.694419] OF: graph: no port node found in /<userhost>/dss@30220000/oldi-txes/oldi@1/ports
+17:04:16 [    1.752560] OF: graph: no port node found in /<userhost>/dss@30220000/oldi-txes/oldi@1/ports
+17:04:16 [    1.762225] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /<userhost>/dsi@30500000/port@1
+17:04:16 [    1.771321] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /<userhost>/dsi@30500000/port@0
+17:04:16 [    1.783484] OF: graph: no port node found in /<userhost>/dss@30220000/oldi-txes/oldi@1/ports
+17:04:16 Starting systemd-udevd version 255.21^
+17:04:16 sysroot.readonly configuration value: 0 (fs writable: 1)
+17:04:16 Using legacy ostree bind mount for /
+17:04:22 [    8.122060] omap-mailbox 29000000.mailbox: no available mbox devices found
+17:04:22 [    8.129684] omap-mailbox 29020000.mailbox: no available mbox devices found
+17:04:22 [    8.129901] omap-mailbox 29030000.mailbox: no available mbox devices found
+17:04:22 [    8.323154] vdec 30210000.video-codec: OPP table not found in device tree
+17:04:22 [    8.882677] remoteproc remoteproc0: request_firmware failed: -2
+17:04:23 [    8.972819] platform 78000000.r5f: mbox_request_channel: can't parse "mboxes" property
+17:04:23 [    9.070726] platform 78000000.r5f: error -ENOENT: mbox_request_channel failed
+17:04:23 [    9.077913] k3_r5_rproc <userhost>:<userhost>:r5fss@78000000: k3_r5_cluster_rproc_init failed, ret = -2
+17:04:43 
+17:04:43 Torizon OS 7.6.1+build.38 <board-host> ttyS2
+17:04:43 
+17:04:48 <board-host> login: 
