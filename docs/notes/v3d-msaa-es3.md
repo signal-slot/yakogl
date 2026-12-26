@@ -143,8 +143,11 @@ halves), identically for the samples store and the resolve store.
 Job builder, `driver/src/v3d/v3d_job.[ch]`:
 
 1. Lift two guards in `v3d_job_begin`: `t->msaa && t->rts > 1` and
-   `t->typed && t->msaa` (both set `j->broken`). Keep `msaa && !t->address`
-   (a 4x depth-only framebuffer has no colour; `draw_call` also refuses it) and
+   `t->typed && t->msaa` (both set `j->broken`). `msaa && !t->address` was
+   kept at first and lifted by plan #592 (fix-colourless-msaa-draw): a 4x
+   depth- or stencil-only framebuffer is Mesa's job with nr_cbufs 0 and msaa,
+   RT 0 configured at 4x and never loaded or stored, Z/S with ALL_SAMPLES
+   (tools/v3d/job_check.c part 18, tests/es3_msaa_colourless_v3d.rs). Keep
    the `uif_*` render-image rule (no render image at 4x; a 4x texture is not
    a thing in ES 3.0).
 2. Per-RT sample buffers. `struct v3d_job_target` has `ms_address`,

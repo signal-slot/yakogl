@@ -16,11 +16,11 @@
 //!   core;
 //! - the read buffer is queryable state of the read framebuffer.
 //!
-//! Writing attachment 1 alone (draw buffers {NONE, COLOR_ATTACHMENT1}) is
-//! refused today by the V3D back end, draw and clear alike ("4x multisampling
-//! with no colour target", -EOPNOTSUPP, GL_INVALID_OPERATION): pinned, and the
-//! expected result is an ignored test (owner src/v3d, plan #330; item
-//! v3d-msaa-readbuf-tests2).
+//! Writing attachment 1 alone (draw buffers {NONE, COLOR_ATTACHMENT1}) is a
+//! 4x job whose RT 0 has no address, draw and clear alike (plan #592, item
+//! fix-colourless-msaa-draw: the back end refused it as "4x multisampling
+//! with no colour target", -EOPNOTSUPP, GL_INVALID_OPERATION, until then);
+//! the resolve with glReadBuffer(COLOR_ATTACHMENT1) gives attachment 1.
 //!
 //! BOARD-UNVERIFIED: no Pi 4 run.
 //!
@@ -800,43 +800,27 @@ fn clear_1_raw() -> ([GLenum; 2], Seen) {
     (e, seen(core::mem::take))
 }
 
-/// Pin of today's refusal: the V3D refuses a 4x draw whose draw buffer 0 is
-/// GL_NONE (`draw_call` answers -EOPNOTSUPP and logs, once per process,
-/// `yakogl/v3d: draw refused: 4x multisampling with no colour target`); it surfaces as
-/// GL_INVALID_OPERATION and no job is built. Owner: src/v3d (plan #330);
-/// the expected result is `draw_into_attachment_1_alone_resolves`.
+/// A 4x glClearBufferfv of draw buffer 1 alone is accepted: no GL error, and
+/// one 4x job whose RT 0 (draw buffer 0, GL_NONE) has no address and keeps no
+/// samples, RT 1 at attachment 1's target and cleared, not loaded.
 #[test]
-fn draw_into_attachment_1_alone_is_refused() {
-    let _g = context();
-    let _src = attachment_1_alone();
-    let (e, s) = draw_raw();
-    /* the V3D logs its refusal line once per process: the first refused 4x
-     * draw or clear of the file carries it, so only the -95 is pinned here */
-    assert!(s.log.iter().any(|l| l.contains("not recorded (-95)")), "refused: {:?}", s.log);
-    assert!(e.contains(&GL_INVALID_OPERATION), "surfaces as GL_INVALID_OPERATION: {e:x?}");
-    let d = s.gl.iter().find(|d| d.draws).expect("the draw reached the back end");
-    assert_eq!((d.samples, d.rc), (4, -95), "{d:?}");
-    assert!(s.jobs.is_empty(), "no job: {:?}", s.jobs.len());
-}
-
-/// Pin of today's refusal: a 4x glClearBufferfv of draw buffer 1 alone is
-/// refused by the V3D as the draw is; GL_INVALID_OPERATION at the flush and no
-/// clear recorded. Owner: src/v3d (plan #330).
-#[test]
-fn clear_of_attachment_1_alone_is_refused() {
+fn clear_of_attachment_1_alone_is_a_4x_job() {
     let _g = context();
     let _src = attachment_1_alone();
     let (e, s) = clear_1_raw();
-    assert!(e.contains(&GL_INVALID_OPERATION), "surfaces as GL_INVALID_OPERATION: {e:x?} {:?}", s.log);
-    assert!(s.gl.iter().any(|d| d.samples == 4 && d.rc == -95), "the V3D answered -EOPNOTSUPP: {:?}", s.gl);
-    assert!(s.clears.is_empty() && s.jobs.is_empty(), "nothing recorded: {:?}", s.log);
+    assert_eq!(e, [GL_NO_ERROR; 2], "{:?}", s.log);
+    assert!(s.gl.iter().any(|d| d.samples == 4 && d.rc == 0), "the V3D took the clear: {:?}", s.gl);
+    let t = *s.jobs.last().expect("a 4x job");
+    assert!(t.msaa && t.address == 0 && t.ms_address == 0, "RT 0 has no address: {t:?}");
+    assert!(t.rts == 2 && t.rt[0].address != 0, "RT 1 is attachment 1: {t:?}");
+    let c = *s.clears.last().expect("the job ended");
+    assert!(!c.load_rt[0], "RT 1 is cleared, not loaded: {c:?}");
 }
 
-/// Expected result: a 4x draw into attachment 1 alone is accepted (a 4x job),
-/// and a resolve with glReadBuffer(COLOR_ATTACHMENT1) gives what the GPU
-/// stored for attachment 1.
+/// A 4x draw into attachment 1 alone is accepted (a 4x job), and a resolve
+/// with glReadBuffer(COLOR_ATTACHMENT1) gives what the GPU stored for
+/// attachment 1.
 #[test]
-#[ignore = "src/v3d (plan #330): `yakogl/v3d: draw refused: 4x multisampling with no colour target` for draw buffers {NONE, COLOR_ATTACHMENT1}"]
 fn draw_into_attachment_1_alone_resolves() {
     let _g = context();
     let src = attachment_1_alone();
