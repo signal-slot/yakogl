@@ -1341,28 +1341,6 @@ fn const_structures(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain]) {
     }
 }
 
-/// The reads of the copy `w` of a structure uniform array's element at a
-/// run-time index into a local structure of leaves of one slot each
-/// (aggregate_uniform.rs `element_copy`), `None` for a copy of any other
-/// form.
-fn element_copy_of(m: &Module<'_>, w: &Whole) -> Option<aggregate_uniform::StructReads> {
-    let dst = whole_slots(m, w).ok()?;
-    let (_, _, dty) = structure_of(m, &dst[..w.n]).ok()?;
-    let Some(&Aggregate::Struct { fields, .. }) = m.aggregates.get(usize::from(dty)) else { return None };
-    let mut names = [""; MAX_ELEMENTS];
-    if usize::from(fields) != w.n || w.n > names.len() {
-        return None;
-    }
-    for (f, x) in names.iter_mut().enumerate().take(w.n) {
-        let Some(&Aggregate::Field { name, ty }) = m.aggregates.get(usize::from(dty) + 1 + f) else { return None };
-        if !matches!(m.aggregates.get(usize::from(ty)), Some(Aggregate::Leaf { cols: 1, .. })) {
-            return None;
-        }
-        *x = name;
-    }
-    aggregate_uniform::element_copy(m, &w.stores[..w.n], &names[..w.n])
-}
-
 /// The locals of several slots that GLSL removes or keeps otherwise than
 /// the IR: a holder no instruction reads is dead code
 /// (`do_dead_code_unlinked`, opt_dead_code.cpp:167). A structure is built
