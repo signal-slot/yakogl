@@ -219,11 +219,14 @@ Do the steps in order; each one's failure says what not to do next.
    `-DCONFIG_OPI_DISP_1080P=y` and `-DCONFIG_OPI_TRI_HDMI_COPY=y`. "Reading
    `opi_gpu_tri_hdmi`" below has what to expect. It needs `display off rc 0`,
    `GPU off rc 0` and `halted` in its log before the next.
-12. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
+12. **GL on the HDMI output**, after `opi_gpu_tri_hdmi` passed: `opi_gl_tri`.
+   "Reading `opi_gl_tri`" below has what to expect. It needs `display off
+   rc 0`, `GPU off rc 0` and `halted` in its log before the next.
+13. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
    installed: without a token it only reads the RTC. `noua.sh clear` drops the
    last run's words and its reserved memory.
 
-`again` that does not come back in steps 4 to 10: wait one more minute (16 s of
+`again` that does not come back in steps 4 to 12: wait one more minute (16 s of
 watchdog, two boots), note what the LEDs and the HDMI output show, then a power cycle by hand. It clears the token and the
 run's words, and Linux boots.
 
@@ -326,3 +329,27 @@ the draw (`docs/notes/orange-pi-zero-2w-hdmi.md`, "Which way up").
 | The background black | Neither background word shows beside a layer. |
 | Slanted or repeated pieces | The pitch. |
 | The square stays black or grey | The display engine keeps what it read once, or reads elsewhere. |
+
+### Reading `opi_gl_tri`
+
+The display's steps are those above plus 100; the GL program's are 1 to 6
+(`opi_gl_tri/src/gl_scene.h`): 1 EGL and the GPU's bring-up, 2 the shaders, 3
+the link, which is where they become the GPU's code, 4 buffers and textures, 5
+the draw, 6 its end.
+
+The screen is black, then, at 1280x720: dark teal (0, 64, 72) over the whole
+screen; a rectangle, x 128-1151, y 72-647, whose corners run into each other:
+**blue top left, yellow top right, red bottom left, green bottom right**; in
+its upper left part a black square, x 272-527, y 104-359, with an **orange
+capital F** (255, 128, 0), upright and not mirrored.
+
+| In the log | What it proves |
+|---|---|
+| `glLinkProgram: ok` | The compiler ran on the board and the GL took its program. |
+| `glGetError 0x0`, `kicks 1, lost 0` | One frame, both job chains done. |
+| `0 points wrong`, then the same CRC-32 twice | The picture in memory is the one above, and nothing wrote it while it was held. |
+
+| On the screen, with a good log | What it points to |
+|---|---|
+| Upside down (the F too) | The window surface's flip. |
+| Red and blue swapped | The layer's format. |
