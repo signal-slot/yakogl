@@ -54,6 +54,12 @@ runs:
         # The image generations a machine may start from; empty when the API
         # cannot be read (the warm check then says so and checks no generation).
         gens=$(python3 -I tools/env/gate_generations.py) || gens=
+        # TEMPORARY (issue #33911, 2026-12-26): no generation is judged. The
+        # pool keeps one line of image captures per server, so a green image
+        # job stamps the image of one server only, and every pull request's
+        # job on the other servers stopped here as "stale". Remove this line
+        # when every server's image carries a stamp (the issue's item 1 or 2).
+        gens=
         if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
           git show HEAD^1:tools/cts/deps.toml > "$RUNNER_TEMP/base-deps.toml"
           tools/env/gate-warm-check.sh --base-toml "$RUNNER_TEMP/base-deps.toml" --generations "$gens"
