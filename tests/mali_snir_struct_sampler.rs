@@ -91,7 +91,7 @@ const RECORDS: &[(&str, &[u8], u64)] = &[
 ];
 
 /// The refusal this work lifts for a structure (an array of structures
-/// keeps it).
+/// keeps it, unless its unread elements trail the read ones).
 const LIFTED: &str = "a structure some of whose samplers no look-up of the stage reads";
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
@@ -215,9 +215,11 @@ fn the_records_publish_mesa_s_descriptor_order() {
     }
 }
 
-/// A structure of samplers one of which is read compiles; an array of
-/// structures some of whose samplers are not read is still refused by
-/// name.
+/// A structure of samplers one of which is read compiles, and so does an
+/// array of structures of one sampler member whose unread elements come
+/// after the last one read (from_ir/tex.rs `unread_trail`); an array of
+/// structures whose unread samplers would move a read one's index is
+/// still refused by name.
 #[test]
 fn the_shapes_of_unread_structure_samplers() {
     let _one = serial();
@@ -229,12 +231,33 @@ fn the_shapes_of_unread_structure_samplers() {
     if let Err(e) = program(vs, one) {
         panic!("{one}: refused: {e}");
     }
-    /* u[1] unread: update_array_sizes resizes Mesa's array */
+    /* u[1] unread: update_array_sizes resizes Mesa's array past u[0],
+     * whose index stays 0 (dEQP's arrfnarg, tests/mali_snir_snsst.rs) */
     let arr = "precision mediump float;\nstruct S { sampler2D a; };\nuniform S u[2];\n\
                varying mediump vec4 v_coords;\nvoid main() { gl_FragColor = texture2D(u[0].a, v_coords.xy); }\n";
-    match program(vs, arr) {
-        Err(e) => assert!(e.contains(LIFTED), "{arr}: refused, but not as `{LIFTED}`: {e}"),
-        Ok(_) => panic!("{arr}: compiled, want the refusal `{LIFTED}`"),
+    if let Err(e) = program(vs, arr) {
+        panic!("{arr}: refused: {e}");
+    }
+    let refused = [
+        /* u[1] unread with two sampler members: Mesa's u[0].b moves with
+         * the size update_array_sizes leaves */
+        "precision mediump float;\nstruct S { sampler2D a; sampler2D b; };\nuniform S u[2];\n\
+         varying mediump vec4 v_coords;\nvoid main() { gl_FragColor = texture2D(u[0].a, v_coords.xy) \
+         + texture2D(u[0].b, v_coords.xy); }\n",
+        /* u[1] unread and a sampler declared after it read: t's index
+         * moves with the size */
+        "precision mediump float;\nstruct S { sampler2D a; };\nuniform S u[2];\nuniform sampler2D t;\n\
+         varying mediump vec4 v_coords;\nvoid main() { gl_FragColor = texture2D(u[0].a, v_coords.xy) \
+         + texture2D(t, v_coords.xy); }\n",
+        /* u[0] unread below the read u[1] */
+        "precision mediump float;\nstruct S { sampler2D a; };\nuniform S u[2];\n\
+         varying mediump vec4 v_coords;\nvoid main() { gl_FragColor = texture2D(u[1].a, v_coords.xy); }\n",
+    ];
+    for fs in refused {
+        match program(vs, fs) {
+            Err(e) => assert!(e.contains(LIFTED), "{fs}: refused, but not as `{LIFTED}`: {e}"),
+            Ok(_) => panic!("{fs}: compiled, want the refusal `{LIFTED}`"),
+        }
     }
 }
 

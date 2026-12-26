@@ -441,7 +441,8 @@ fn member_of(m: &Module<'_>, k: usize, unit: u8) -> Result<Member, PassError> {
 /// ([`member_of`]), which the dead-variable pass and `update_array_sizes`
 /// would shrink. So an array of structures some of whose samplers no
 /// look-up of the stage reads is refused, not numbered differently from
-/// Mesa.
+/// Mesa, unless they are elements past the last one read whose indices
+/// move no other ([`unread_trail`]).
 ///
 /// A structure that is no array (`u.m`, `u.s[1].m`, `u.m[2]`) is not
 /// resized by `update_array_sizes` (it resizes a variable that is a 1D
@@ -470,10 +471,15 @@ fn struct_read_whole(m: &Module<'_>, looks: &[LookUp]) -> Result<(), PassError> 
         if d.name.as_bytes().get(root_of(d.name).len()) == Some(&b'.') {
             continue;
         }
-        for (j, u) in struct_rows(m, root_of(d.name)) {
+        let root = root_of(d.name);
+        let trailing = unread_trail(m, looks, root)?;
+        for (j, u) in struct_rows(m, root) {
             for unit in u.binding..u.binding.saturating_add(u.array_len.max(1) as u8) {
                 let s = member_of(m, j, unit)?;
-                if !looks.iter().any(|x| x.uniform == s.rep && x.elem == s.elem) {
+                if looks.iter().any(|x| x.uniform == s.rep && x.elem == s.elem) {
+                    continue;
+                }
+                if !trailing.is_some_and(|last| s.elem.is_some_and(|e| e > last)) {
                     return Err(shape(
                         "a structure some of whose samplers no look-up of the stage reads (Mesa numbers them all)",
                     ));
@@ -482,6 +488,37 @@ fn struct_read_whole(m: &Module<'_>, looks: &[LookUp]) -> Result<(), PassError> 
         }
     }
     Ok(())
+}
+
+/// The last element the stage reads of the array of structures `root`,
+/// when its unread elements after that one take no index Mesa gives
+/// another sampler, so they need not be read ([`struct_read_whole`]).
+///
+/// `update_array_sizes` shrinks Mesa's structure array to its last element
+/// read (by either stage); the split variable here keeps its size (link_uniforms.rs
+/// skips it), so the unread elements past the last read one still take
+/// their indices after the read ones. The read ones' indices are Mesa's
+/// when the structure has one sampler member (`get_next_index` gives each
+/// member an index per element, so a second member's would move with the
+/// size) and the stage reads no sampler declared after the structure (its
+/// index would move too). This is the structure passed whole to a function
+/// (dEQP's `arrfnarg`, `fun(S s[2])` reading `s[0].source`).
+fn unread_trail(m: &Module<'_>, looks: &[LookUp], root: &str) -> Result<Option<u8>, PassError> {
+    let mut rows = struct_rows(m, root);
+    let Some((first, f)) = rows.next() else { return Ok(None) };
+    if !rows.all(|(_, u)| lower_samplers::same_member(u.name, f.name)) {
+        return Ok(None);
+    }
+    let rep = member_of(m, first, f.binding)?.rep;
+    let last_unit = struct_rows(m, root).map(|(_, u)| u.binding.saturating_add(u.array_len.max(1) as u8) - 1).max();
+    let later = looks.iter().any(|x| {
+        let d = m.uniforms[usize::from(x.uniform)];
+        !(d.name.contains('.') && root_of(d.name) == root) && last_unit.is_some_and(|l| d.binding > l)
+    });
+    if later {
+        return Ok(None);
+    }
+    Ok(looks.iter().filter(|x| x.uniform == rep).filter_map(|x| x.elem).max())
 }
 
 /// A structure that holds samplers and values whose values the stage
