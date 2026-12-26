@@ -6,6 +6,15 @@
 #[cfg(any(feature = "imx8mp", test))]
 pub mod imx8mp;
 
+/// An i.MX 8M Nano build without the i.MX 8M Plus: only the generated
+/// register map, which `ip::samsung_dsim` takes its DSIM registers from
+/// (the 8MN's DSIM has the same offsets).
+#[cfg(all(feature = "imx8mn", not(any(feature = "imx8mp", test))))]
+pub mod imx8mp {
+    #[path = "regs.rs"]
+    pub mod regs;
+}
+
 #[cfg(any(feature = "imx8mn", test))]
 pub mod imx8mn;
 

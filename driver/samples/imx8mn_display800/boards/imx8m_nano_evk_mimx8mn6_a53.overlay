@@ -1,0 +1,30 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+ *
+ * The ADV7535's I2C2 pads (I2C2_SCL, I2C2_SDA, mode 0), as Linux's EVK
+ * devicetree sets them (imx8mn-evk.dtsi pinctrl_i2c2: pad control
+ * 0x400001c3, i.e. SION, PE | HYS | PUE, DSE 01 = x4, FSEL slow;
+ * docs/notes/imx8mn-display-path.md, (e)). The controller node stays
+ * disabled: the sample drives it through the crate's ip::imx_i2c and only
+ * applies these pins (src/main.c).
+ */
+
+&pinctrl {
+	i2c2_display: i2c2_display {
+		group0 {
+			pinmux = <&iomuxc_i2c2_scl_i2c_scl_i2c2_scl>,
+				 <&iomuxc_i2c2_sda_i2c_sda_i2c2_sda>;
+			bias-pull-up;
+			input-schmitt-enable;
+			input-enable;
+			slew-rate = "slow";
+			drive-strength = "x4";
+		};
+	};
+};
+
+&i2c2 {
+	pinctrl-0 = <&i2c2_display>;
+	pinctrl-names = "default";
+};
