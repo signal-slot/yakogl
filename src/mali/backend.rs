@@ -2175,11 +2175,18 @@ fn stage_metas(d: &GlesDraw) -> Result<(StageMeta, StageMeta), FrameError> {
 /// is what the slot's memory holds. One pair serves every slot, as only the
 /// open frame's arenas are ever resumed. The arch-7 path's table
 /// (`JmProgramCache`, `backend_jm.rs` `jm_arenas`) reads the same code copy:
-/// a build drives one GPU, and it has no descriptors to compare.
+/// a build drives one GPU, and it has no descriptors to compare. It composes
+/// a draw's descriptors in `stage` ([`Arena::with_stage`]).
 struct ArenaCopies {
     code: [u8; CODE_BYTES],
     spds: [u8; SPD_BYTES],
+    stage: [u8; STAGE_BYTES],
 }
+
+/// The stage of the arch-7 path's descriptor arena: the descriptors of a
+/// draw of a few textures are 2 to 3 KiB, and a draw of more goes out in
+/// pieces. A quarter of the L1 data cache of a Cortex-A53.
+const STAGE_BYTES: usize = 8 * 1024;
 
 static ARENA_COPIES: Global<ArenaCopies> = Global::zeroed();
 
@@ -2206,7 +2213,11 @@ impl Tops {
 }
 
 impl Arenas<'_> {
-    fn tops(&self) -> Tops {
+    /// Where they stand, everything composed written out
+    /// ([`Arena::commit`]): the blocks below the tops are in the slot's
+    /// memory.
+    fn tops(&mut self) -> Tops {
+        self.desc.commit();
         Tops { desc: self.desc.top(), data: self.data.top(), code: self.code.top(), spds: self.spds.top() }
     }
 
@@ -2311,8 +2322,11 @@ fn add_gl_draw(
     /* the data arena's order: the attributes, the indices, the fragment
      * textures, the vertex textures */
     let indices = indices(d, &mut a.data)?;
-    let fs_tex = stage_textures(d, false, views, &mut a.data)?;
-    let vs_tex = stage_textures(d, true, views, &mut a.data)?;
+    // SAFETY: the back end's single-threaded contract; the slices end with
+    // this draw.
+    let [fs_room, vs_room] = unsafe { STAGE_TEXTURES.get() };
+    let fs_tex = stage_textures(d, false, views, &mut a.data, fs_room)?;
+    let vs_tex = stage_textures(d, true, views, &mut a.data, vs_room)?;
     let programs = (
         frame::Program {
             tls_size: vs.tls_size,
@@ -2369,8 +2383,8 @@ fn add_gl_draw(
         },
         front_cw: d.front_cw,
         cull: cull(d.cull)?,
-        textures: fs_tex.as_ref().map_or(&[], |(t, n)| &t[..*n]),
-        vs_textures: vs_tex.as_ref().map_or(&[], |(t, n)| &t[..*n]),
+        textures: fs_tex,
+        vs_textures: vs_tex,
         occlusion_query: occlusion,
         blend_shader,
         /* the GL core's state is already "on and the target multisampled"
@@ -2763,29 +2777,33 @@ const BLACK_TEXEL: [u8; 4] = [0, 0, 0, 0xff];
 /// The textures the draw's fragment shader (or, `vertex`, its vertex
 /// shader) reads, texture i of sampler binding [`MaliShader::samplers`]`[i]`
 /// ([`stage_texture`]: a cube's own dimension and sampler, its black
-/// fallback), and their count; None for a shader that samples nothing.
+/// fallback), in `room`; none for a shader that samples nothing.
 /// Both stages build one descriptor array a stage, texture i at index i
 /// (`panfrost_emit_texture_descriptors` and
 /// `panfrost_emit_sampler_descriptors`, Mesa 26.2.1
 /// pan_cmdstream.c:1935-1985, 2024-2043, called per stage).
-#[allow(clippy::type_complexity)]
-fn stage_textures(
+fn stage_textures<'r>(
     d: &GlesDraw,
     vertex: bool,
     views: &DepthViews,
     data: &mut Pool,
-) -> Result<Option<([frame::SampledTexture; frame::MAX_STAGE_TEXTURES], usize)>, FrameError> {
+    room: &'r mut StageTextures,
+) -> Result<&'r [frame::SampledTexture], FrameError> {
     let bindings = sampler_bindings(d, vertex);
-    let Some(&first) = bindings.first() else { return Ok(None) };
-    if bindings.len() > frame::MAX_STAGE_TEXTURES {
-        return Err(FrameError::NotBuilt(frame::NOT_BUILT_TEXTURE_SIZE));
-    }
-    let mut out = [stage_texture(d, vertex, 0, first, views, data)?; frame::MAX_STAGE_TEXTURES];
-    for (i, (slot, &b)) in out.iter_mut().zip(bindings).enumerate().skip(1) {
+    let out = room.get_mut(..bindings.len()).ok_or(FrameError::NotBuilt(frame::NOT_BUILT_TEXTURE_SIZE))?;
+    for (i, (slot, &b)) in out.iter_mut().zip(bindings).enumerate() {
         *slot = stage_texture(d, vertex, i, b, views, data)?;
     }
-    Ok(Some((out, bindings.len())))
+    Ok(out)
 }
+
+/// Room for one stage's textures ([`stage_textures`]).
+type StageTextures = [frame::SampledTexture; frame::MAX_STAGE_TEXTURES];
+
+/// The room of the draw being built, fragment stage first: 300 bytes a
+/// texture and sixteen a stage, which a draw of one texture need not write.
+static STAGE_TEXTURES: Global<[StageTextures; 2]> =
+    Global::new([[frame::SampledTexture::EMPTY; frame::MAX_STAGE_TEXTURES]; 2]);
 
 /// The texture at descriptor index `index` of the draw's fragment (or,
 /// `vertex`, vertex) shader, sampler binding `binding` ([`texture_of`]).

@@ -38,6 +38,7 @@ use super::super::genxml::v7::{
     Viewport,
 };
 use super::frame::{local_storage_block, tile, tiler_context, Context, OpenFrame};
+use super::packed::Packed;
 use super::program::{AttributeBase, MessagePreload as Msg, Program, ProgramInfo, Stage, VaryingSlot};
 use super::target::TileFormat;
 use super::texture;
@@ -511,7 +512,12 @@ pub(super) fn blend_off() -> Result<[u8; 16], FrameError> {
 /// written; a blend shader's when the blend needs one; else opaque or fixed
 /// function with the tile buffer's dithered format and the shader's
 /// register format.
-fn blend_descriptor(d: &DrawCall<'_, Program<'_>>, bi: &BlendInfo, t: TargetFormat) -> Result<[u8; 16], FrameError> {
+fn blend_descriptor(
+    d: &DrawCall<'_, Program<'_>>,
+    bi: &BlendInfo,
+    t: TargetFormat,
+    packed: &mut Packed,
+) -> Result<[u8; 16], FrameError> {
     let replace =
         BlendFunction { a: BlendOperandA::SRC, b: BlendOperandB::SRC, c: BlendOperandC::ZERO, ..Default::default() };
     if !bi.enabled {
@@ -567,7 +573,7 @@ fn blend_descriptor(d: &DrawCall<'_, Program<'_>>, bi: &BlendInfo, t: TargetForm
         },
         ..Blend::default()
     };
-    Ok(b.pack()?)
+    packed.blend.get(&b, Blend::pack)
 }
 
 /// Render target 0's Blend descriptor with the blend shader at `pc`
@@ -862,13 +868,13 @@ pub fn add_draw(
     let mut sys = [None, None];
     for (k, (p, _)) in stages.iter().enumerate() {
         if !p.info.sysvals.is_empty() {
-            let b = desc.alloc(16 * p.info.sysvals.len(), 16)?;
-            for (i, s) in p.info.sysvals.iter().enumerate() {
-                for c in 0..4 {
-                    let v = sysval(*s, c, &d.viewport, flip, &d.blend_color);
-                    desc.write(b, 16 * i + 4 * c, &v.to_le_bytes())?;
+            let b = desc.alloc_words(4 * p.info.sysvals.len(), 16, |out| {
+                for (four, s) in out.as_chunks_mut::<4>().0.iter_mut().zip(p.info.sysvals) {
+                    for (c, w) in four.iter_mut().enumerate() {
+                        *w = sysval(*s, c, &d.viewport, flip, &d.blend_color).to_le_bytes();
+                    }
                 }
-            }
+            })?;
             sys[k] = Some(b);
         }
     }
@@ -888,12 +894,13 @@ pub fn add_draw(
     for (k, (p, uniforms)) in stages.iter().enumerate() {
         let bytes = ubo_block_bytes(p.info.ubo);
         if bytes > 0 {
-            let b = desc.alloc(bytes, 16)?;
-            for r in p.info.ubo {
-                for w in 0..r.words() {
-                    desc.write(b, 4 * (r.word() + w), &r.value(w, uniforms).to_le_bytes())?;
+            let b = desc.alloc_words(bytes / 4, 16, |out| {
+                for r in p.info.ubo {
+                    for (w, o) in out[r.word()..][..r.words()].iter_mut().enumerate() {
+                        *o = r.value(w, uniforms).to_le_bytes();
+                    }
                 }
-            }
+            })?;
             table_blocks[k] = Some((b, bytes));
         }
     }
@@ -913,13 +920,11 @@ pub fn add_draw(
              * zero (Mesa's is whatever its fresh pool holds, zero on a
              * first frame) rather than a stale word of the arena */
             let n = p.info.push.len();
-            let b = desc.alloc(4 * n.next_multiple_of(2), 16)?;
-            for (i, w) in p.info.push.iter().enumerate() {
-                desc.write(b, 4 * i, &push_word(*w, p.info.sysvals, d, t.height, uniforms).to_le_bytes())?;
-            }
-            if n % 2 == 1 {
-                desc.write(b, 4 * n, &0u32.to_le_bytes())?;
-            }
+            let b = desc.alloc_words(n.next_multiple_of(2), 16, |out| {
+                for (o, w) in out.iter_mut().zip(p.info.push) {
+                    *o = push_word(*w, p.info.sysvals, d, t.height, uniforms).to_le_bytes();
+                }
+            })?;
             push[k] = Some(b);
         }
     }
@@ -928,8 +933,8 @@ pub fn add_draw(
     /* each stage's textures and samplers (texture.rs): "We always need
      * at least 1 sampler for txf to work" (`panfrost_emit_sampler_descriptors`,
      * :2022-2043), so a stage without textures has the workaround one */
-    let (vs_tex, vs_samplers) = texture::stage_tables(desc, d.vs_textures)?;
-    let (fs_tex, fs_samplers) = texture::stage_tables(desc, d.textures)?;
+    let (vs_tex, vs_samplers) = texture::stage_tables(desc, &mut open.packed, d.vs_textures)?;
+    let (fs_tex, fs_samplers) = texture::stage_tables(desc, &mut open.packed, d.textures)?;
     out.vertex_sampler = Some(vs_samplers);
     out.fragment_sampler = Some(fs_samplers);
     out.vertex_textures = vs_tex;
@@ -952,11 +957,11 @@ pub fn add_draw(
         scissor_maximum_y: maxy - 1,
         ..Viewport::default()
     };
-    let viewport = desc.upload(&vp.pack()?, 64)?;
+    let viewport = desc.upload(&open.packed.viewport.get(&vp, Viewport::pack)?, 64)?;
     out.viewport = Some(viewport);
 
     /* the Renderer States */
-    let vs_rsd = desc.upload(&shader_rsd(d.vs).pack()?, 64)?;
+    let vs_rsd = desc.upload(&open.packed.vertex.get(&shader_rsd(d.vs), RendererState::pack)?, 64)?;
     out.vertex_renderer_state = Some(vs_rsd);
     let required = fs_required(d);
     let bi = blend_info(d);
@@ -968,8 +973,8 @@ pub fn add_draw(
      * and the other BLENDs read what its pool holds after them */
     let blends = (u32::BITS - d.fs.info.info.colour_outputs.leading_zeros()).max(1) as usize;
     let fs_rsd = desc.alloc(RendererState::LENGTH + Blend::LENGTH * blends, 64)?;
-    desc.write(fs_rsd, 0, &fragment_rsd(d, required, &bi).pack()?)?;
-    desc.write(fs_rsd, RendererState::LENGTH, &blend_descriptor(d, &bi, t.format)?)?;
+    desc.write(fs_rsd, 0, &open.packed.fragment.get(&fragment_rsd(d, required, &bi), RendererState::pack)?)?;
+    desc.write(fs_rsd, RendererState::LENGTH, &blend_descriptor(d, &bi, t.format, &mut open.packed)?)?;
     for k in 1..blends {
         desc.write(fs_rsd, RendererState::LENGTH + Blend::LENGTH * k, &blend_off()?)?;
     }
