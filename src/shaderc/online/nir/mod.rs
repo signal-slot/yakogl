@@ -115,6 +115,7 @@ mod from_ir_tex_tests;
 #[cfg(test)]
 mod from_ir_uniforms_tests;
 pub mod glsl_const;
+mod glsl_const_builtins;
 #[cfg(test)]
 mod glsl_const_tests;
 pub mod intrinsics;
