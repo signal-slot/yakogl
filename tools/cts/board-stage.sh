@@ -299,6 +299,7 @@ clear_stale_once() {
 # needed_deps <layout> <what> [board]: the deps.toml entries a stage reads,
 # one per line. Read from what the builders take from the environment:
 #   every image   the west workspace (cts-build-zephyr.sh, common-images.sh)
+#   glmark2       (imx8mn only) the glmark2 source, and nothing else beyond the workspace and IMX8MP_OUT
 #   common        the glmark2 source (common-images.sh, and board x2's glmark2 image; not the DK:
 #                 glmark2 has no image for either, they build gl_test alone; not
 #                 pi5 unless PI5_COMMON_GM=1: GM is its named gap)
@@ -315,9 +316,10 @@ needed_deps() {
     printf '%s\n' ZEPHYR_WS WEST_VENV ZEPHYR_SDK_INSTALL_DIR
     [ "$what" = common ] && [ "$board" != stm32mp257f-dk ] &&
         { [ "$board" != pi5 ] || [ "${PI5_COMMON_GM:-0}" = 1 ]; } && echo GLMARK2_SRC
+    [ "$what" = glmark2 ] && echo GLMARK2_SRC
     [ "$layout" = am62p ] && echo PVR_FW_BLOB
     [ "$layout" = imx8mp ] && [ "$board" != stm32mp257f-dk ] && echo IMX8MP_OUT
-    if [ "$what" != common ] && ! { [ "$what" = gles3 ] && [ "$board" = x2 ]; }; then
+    if [ "$what" != common ] && [ "$what" != glmark2 ] && ! { [ "$what" = gles3 ] && [ "$board" = x2 ]; }; then
         if [ "$board" = stm32mp257f-dk ]; then :   # DEQP_STAGE1_DK, checked by the stage itself
         elif [ "$layout" = imx8mp ]; then echo DEQP_STAGE1; else echo DEQP_WORK; fi
     fi
@@ -373,7 +375,7 @@ dated_record() {
 }
 [ "${BOARD_STAGE_SOURCE_ONLY:-}" = 1 ] && return 0 2>/dev/null
 
-usage() { echo "usage: tools/cts/board-stage.sh am62p|imx8mp common|deqp|ms4|gles3 | pi4 common|deqp|gles3 | reterminal|cm4 common|deqp | pi5 common|deqp | x2 common|deqp|gles3 | imx8mn common|deqp | stm32mp257f-dk common|deqp" >&2; exit 2; }
+usage() { echo "usage: tools/cts/board-stage.sh am62p|imx8mp common|deqp|ms4|gles3 | pi4 common|deqp|gles3 | reterminal|cm4 common|deqp | pi5 common|deqp | x2 common|deqp|gles3 | imx8mn common|deqp|glmark2 | stm32mp257f-dk common|deqp" >&2; exit 2; }
 die() { echo "board-stage.sh: $1" >&2; exit "${2:-2}"; }
 [ $# -eq 2 ] || usage
 board=$1 what=$2
@@ -392,12 +394,14 @@ if [ "$board" = stm32mp257f-dk ]; then
     case "$what" in common | deqp) ;; *) die "$what is not staged for the stm32mp257f-dk: only 'common' (its gl_test image) and 'deqp' (its dEQP-GLES2 tree image), both build only; ms4 and gles3 are not its sets" ;; esac
 fi
 if [ "$board" = imx8mn ]; then
-    case "$what" in common | deqp) ;; *) die "$what is not staged for the imx8mn: only 'common' (its gl_test and glmark2 images) and 'deqp' (its dEQP-GLES2 tree image), both build only; ms4 and gles3 are not its sets yet" ;; esac
+    case "$what" in common | deqp | glmark2) ;; *) die "$what is not staged for the imx8mn: only 'common' (its gl_test and glmark2 images), 'glmark2' (its glmark2 image alone) and 'deqp' (its dEQP-GLES2 tree image), all build only; ms4 and gles3 are not its sets yet" ;; esac
+elif [ "$what" = glmark2 ]; then
+    die "glmark2 is a stage of the imx8mn only (the other boards build glmark2 in 'common')"
 fi
 if [ "$board" = reterminal ]; then
     case "$what" in common | deqp) ;; *) die "$what is not staged for the reterminal: only 'common' (glmark2 and gl_test, tools/cts/cts-common.sh reterminal) and 'deqp' (tools/cts/pi4-full-tree.txt, built and run by tools/board.sh reterminal tree)" ;; esac
 fi
-case "$what" in common | deqp) ;; ms4 | gles3)
+case "$what" in common | deqp | glmark2) ;; ms4 | gles3)
     [ "$board:$what" = x2:ms4 ] && die "ms4 is the AM62P's tree; the x2 stage builds the gl_test image, the dEQP-GLES2 and the dEQP-GLES3 tree images, and runs no board"
     [ "$board" = pi5 ] && die "$what is not staged for the pi5: only 'common' (gl_test; glmark2 a named gap) and 'deqp' (tools/cts/pi5-full-tree.txt)"
     [ "$board" = am62p ] || [ "$board:$what" = x2:gles3 ] || [ "$board:$what" = pi4:gles3 ] || die "$what is the AM62P's tree only (and gles3 also the pi4's and the x2's)" ;; *) usage ;; esac
@@ -613,6 +617,10 @@ if [ "$board" = imx8mn ] && [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
         echo "  -> \$IMX8MP_OUT/imx8mn/gltest-$H8/zephyr/zephyr.bin (arms WDOG1: \"gc_wdog_arm: armed\")"
         echo "board-stage.sh\$ west build -p always -b imx8m_nano_evk/mimx8mn6/a53 -d \$IMX8MP_OUT/imx8mn/glmark2-$H8 driver/samples/zephyr/glmark2 -- -DGLMARK2_SRC=\$GLMARK2_SRC -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y <IMX8MN_ARGS: vivante-imx8mn>"
         echo "  -> \$IMX8MP_OUT/imx8mn/glmark2-$H8/zephyr/zephyr.bin (arms WDOG1: \"gc_wdog_arm: armed\")" ;;
+    glmark2)
+        echo "board-stage.sh: imx8mn glmark2 builds the glmark2-es2 image alone (800x600, 33 scenes, the sample's defaults; needs GLMARK2_SRC)"
+        echo "board-stage.sh\$ west build -p always -b imx8m_nano_evk/mimx8mn6/a53 -d \$IMX8MP_OUT/imx8mn/glmark2-$H8 driver/samples/zephyr/glmark2 -- -DGLMARK2_SRC=\$GLMARK2_SRC -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y <IMX8MN_ARGS: vivante-imx8mn (-DCONFIG_YAKOGL_VIVANTE_IMX8MN=y)>"
+        echo "  -> \$IMX8MP_OUT/imx8mn/glmark2-$H8/zephyr/zephyr.bin (arms WDOG1: \"gc_wdog_arm: armed\")" ;;
     deqp)
         echo "board-stage.sh\$ IMX8MP_BOARD=imx8mn tools/cts/imx8mp-deqp-build.sh deqp-$H8 'dEQP-GLES2.info.*' --table tools/cts/imx8mp-full-tree.txt"
         echo "  -> \$IMX8MP_OUT/imx8mn/deqp-$H8/zephyr/zephyr.bin (arms WDOG1: \"gc_wdog_arm: armed\")" ;;
@@ -780,6 +788,23 @@ dk_limits() {
 }
 echo "board-stage.sh: $board $what at $H8 ($(git describe --always --dirty 2>/dev/null || echo unknown))"
 run(){ echo "board-stage.sh\$ $*"; "$@"; }
+# imx8mn_glmark2: the glmark2-es2 image of the i.MX 8M Nano EVK (the sample's defaults: 800x600, 33 scenes), the
+# watchdog on, under $IMX8MP_OUT/imx8mn/; the 'common' and the 'glmark2' stage. Running it is tools/board.sh imx8mn run.
+imx8mn_glmark2() {
+    local gm
+    gm=$IMX8MP_OUT/imx8mn/glmark2-$H8
+    echo "board-stage.sh\$ west build -p always -b imx8m_nano_evk/mimx8mn6/a53 -d $gm driver/samples/zephyr/glmark2   (log: $gm.log)"
+    ( . tools/cts/imx8mp-env.sh && imx8mp_zephyr_env &&
+      west build -p always -b "$BOARD" -d "$gm" "$YAKOGL_DIR/driver/samples/zephyr/glmark2" -- \
+        -DZEPHYR_MODULES="$ZEPHYR_MODULES" -DYAKOGL_DIR="$YAKOGL_DIR" -DGLMARK2_SRC="$GLMARK2_SRC" \
+        -DEXTRA_CONF_FILE="$YAKOGL_DIR/driver/samples/zephyr/glmark2/boards/armadillo_x2_mimx8ml8_a53.conf" \
+        -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y "${IMX8MN_ARGS[@]}" ) > "$gm.log" 2>&1 < /dev/null ||
+        die "imx8mn glmark2 image build failed ($gm.log)" 1
+    [ -s "$gm/zephyr/zephyr.bin" ] || die "imx8mn glmark2 build wrote no image ($gm.log)" 1
+    grep -aqF 'gc_wdog_arm: armed' "$gm/zephyr/zephyr.bin" ||
+        die "imx8mn glmark2 image has no \"gc_wdog_arm: armed\" (the runner would refuse it): $gm/zephyr/zephyr.bin" 1
+    echo "board-stage.sh: imx8mn image: $gm/zephyr/zephyr.bin"
+}
 case "$what" in
 common)
     if [ "$board" = stm32mp257f-dk ]; then
@@ -808,18 +833,7 @@ common)
         run tools/cts/imx8mp-gltest-build.sh "gltest-$H8" 0 ||
             die "imx8mn gl_test image build failed ($IMX8MP_OUT/imx8mn/gltest-$H8.log)" 1
         echo "board-stage.sh: imx8mn image: $IMX8MP_OUT/imx8mn/gltest-$H8/zephyr/zephyr.bin"
-        gm=$IMX8MP_OUT/imx8mn/glmark2-$H8
-        echo "board-stage.sh\$ west build -p always -b imx8m_nano_evk/mimx8mn6/a53 -d $gm driver/samples/zephyr/glmark2   (log: $gm.log)"
-        ( . tools/cts/imx8mp-env.sh && imx8mp_zephyr_env &&
-          west build -p always -b "$BOARD" -d "$gm" "$YAKOGL_DIR/driver/samples/zephyr/glmark2" -- \
-            -DZEPHYR_MODULES="$ZEPHYR_MODULES" -DYAKOGL_DIR="$YAKOGL_DIR" -DGLMARK2_SRC="$GLMARK2_SRC" \
-            -DEXTRA_CONF_FILE="$YAKOGL_DIR/driver/samples/zephyr/glmark2/boards/armadillo_x2_mimx8ml8_a53.conf" \
-            -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y "${IMX8MN_ARGS[@]}" ) > "$gm.log" 2>&1 < /dev/null ||
-            die "imx8mn glmark2 image build failed ($gm.log)" 1
-        [ -s "$gm/zephyr/zephyr.bin" ] || die "imx8mn glmark2 build wrote no image ($gm.log)" 1
-        grep -aqF 'gc_wdog_arm: armed' "$gm/zephyr/zephyr.bin" ||
-            die "imx8mn glmark2 image has no \"gc_wdog_arm: armed\" (the runner would refuse it): $gm/zephyr/zephyr.bin" 1
-        echo "board-stage.sh: imx8mn image: $gm/zephyr/zephyr.bin"
+        imx8mn_glmark2
     elif [ "$board" = pi5 ]; then
         # GT (GM only with PI5_COMMON_GM=1, else its gap is named); the run
         # takes only the built rows (TREE_ROWS, empty: every row)
@@ -845,6 +859,9 @@ common)
         run tools/cts/cts-common.sh "$board" run "$COMMON_BUILD" "$COMMON_REC" || die "common run failed" 1
         dated_record "$COMMON_REC" || die "dated record of $COMMON_REC failed" 1
     fi
+    ;;
+glmark2)
+    imx8mn_glmark2
     ;;
 deqp)
     case "$board" in
