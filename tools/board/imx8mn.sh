@@ -17,6 +17,7 @@
 #   tools/board.sh [--dry-run] imx8mn probe <logdir>
 #   tools/board.sh [--dry-run] imx8mn run <image> <logdir> [name]
 #   tools/board.sh imx8mn tally <rundir> | facts <NAME>...
+#   tools/board.sh [--dry-run] imx8mn stage [--table] <zephyr.bin> [N] | arm [N] | disarm
 #
 # Its one backend is uboot-loady: the image is sent into RAM over the console
 # with U-Boot's own `loady` (YMODEM), the one route of the note's section 5
@@ -53,8 +54,9 @@
 #
 # run <image> <logdir> [name]: one boot of the image, nothing persistent
 # written. At the prompt: "loady YAKO_ADDR" and the image sent by YMODEM-1K
-# (at 115200 baud about 11 KB/s: a 4 MiB image takes about 6 min; the
-# transfer's bound is size / 9000 + 120 s), U-Boot's "## Total Size" must be
+# (measured over the bridge 6.1 KB/s, YMODEM's stop-and-wait: a 4 MiB image
+# takes about 11 min; the transfer's bound is that rate with a margin, the
+# driver's bound()), U-Boot's "## Total Size" must be
 # the image's size, "crc32 YAKO_ADDR SIZE" must be the host's CRC-32, then
 # "dcache off", "icache off", "go YAKO_ADDR". A size or CRC that does not match
 # (or a transfer that fails: CAN sent) types `boot` instead. After the go the
@@ -95,7 +97,8 @@
 #                 autoboot line (300)
 #   RUN_BOUND, RETURN_BOUND  seconds from the go to the image's end line (a
 #                 hang bound per image kind, imx8mn_kind: glmark2 800, dEQP
-#                 4200, gl_test and others 600; an override), RESET_GRACE
+#                 720 (one entry a boot), gl_test and others 600; an
+#                 override), RESET_GRACE
 #                 (120) from the end line to U-Boot SPL, and from `boot` or
 #                 SPL to the login prompt (300)
 #   BOARD_LOCK    the host lock (default /run/user/<uid>/yakogl-locks/
@@ -129,7 +132,7 @@ hook_imx8mn_verbs() {
     case "$VERB" in
     status | probe | run | tally | stage | arm | disarm) ;;
     *)
-        echo "board.sh imx8mn: '$VERB' is refused: the i.MX 8M Nano EVK's route is the console one-shot (status, probe <logdir>, run <image> <logdir> [name], tally <rundir>, stage <zephyr.bin> [boots], arm, disarm); it writes no boot command, no default and no U-Boot environment (tools/board/imx8mn.sh)" >&2
+        echo "board.sh imx8mn: '$VERB' is refused: the i.MX 8M Nano EVK's route is the console one-shot (status, probe <logdir>, run <image> <logdir> [name], tally <rundir>, stage [--table] <zephyr.bin> [N], arm [N], disarm); it writes no boot command, no default and no U-Boot environment (tools/board/imx8mn.sh)" >&2
         exit 2
         ;;
     esac
@@ -226,19 +229,36 @@ imx8mn_boot_scr() {
     [ -s "$2" ] || die "mkimage made no boot.scr" 3
 }
 
-# imx8mn_files stage <zephyr.bin> [boots] | arm | disarm: the standalone files
-# on the eMMC's FAT partition, written through NXP's root shell on the console
-# in the order /yakogl/zephyr.bin, /yakogl/left (stage), /boot.scr (arm, last);
-# disarm removes them in the reverse order. Each file: .part, sync, rename,
-# sha256 read back; an UNDO: line before every write. No saveenv, no fw_setenv.
+# imx8mn_files stage [--table] <zephyr.bin> [N] | arm [N] | disarm: the
+# standalone files on the eMMC's FAT partition, written through NXP's root
+# shell on the console in the order /yakogl/zephyr.bin, /yakogl/left (stage),
+# /boot.scr (arm, last); disarm removes them in the reverse order. Each file:
+# .part, sync, rename, sha256 read back; an UNDO: line before every write. No
+# saveenv, no fw_setenv.
+#   stage <zephyr.bin> [N]          the single-image form: N boots (1..99,
+#                                   default 1) of the image, no selector
+#   stage --table <zephyr.bin> N    the table form: N boots (1..99), boot k
+#                                   (from 0) given selector k through SNVS
+#                                   LPGPR1..2 (tools/board/imx8mn-boot.cmd)
+#   arm [N]                         boot.scr; with N, only when the staged
+#                                   count is N and untouched
+# The lock's hold for stage is bound("stage") of the console driver: the
+# measured rate of the root shell's base64 lines applied to the bytes sent
+# (the gzip's when it pays), with a margin.
 imx8mn_files() {
-    local zbin="" n=1 scr="" tmp="" rc=0 src=$HERE/board/imx8mn-boot.cmd
+    local zbin="" n=1 scr="" tmp="" rc=0 src=$HERE/board/imx8mn-boot.cmd table=0 expect=0 hold
     case $VERB in
     stage)
+        if [ "${1:-}" = --table ]; then table=1; shift; [ $# = 2 ] || usage; fi
         { [ $# -ge 1 ] && [ $# -le 2 ]; } || usage
         zbin=$1; n=${2:-1}
-        [[ $n =~ ^[1-9]$ ]] || die "boots: one digit 1 to 9 (the count of boots the script gives the image)" 2
+        [[ $n =~ ^[1-9][0-9]?$ ]] || die "boots: 1 to 99, at most two digits (the count of boots, or of table entries, the script gives the image)" 2
         check_image "$zbin"
+        ;;
+    arm)
+        [ $# -le 1 ] || usage
+        expect=${1:-0}
+        [[ $expect =~ ^[1-9][0-9]?$ ]] || [ $# = 0 ] || die "arm N: 1 to 99, the staged count of boots or entries" 2
         ;;
     *) [ $# = 0 ] || usage ;;
     esac
@@ -246,8 +266,17 @@ imx8mn_files() {
     imx8mn_uart
     local opt=()
     [ -z "$zbin" ] || opt=(--zephyr "$zbin" --left "$n")
+    [ "$table" = 0 ] || opt+=(--table)
+    [ "$expect" = 0 ] || opt+=(--expect "$expect")
+    if [ -n "$zbin" ]; then
+        hold=$(imx8mn_py bound stage "$zbin") || die "cannot read $zbin" 2
+        HOLD_MAX=${HOLD_MAX:-${hold% *}}
+    fi
+    HOLD_MAX=${HOLD_MAX:-600}
+    [ -z "$zbin" ] || opt+=(--hold "$HOLD_MAX")
     if [ "$DRY" = 1 ]; then
-        [ "$VERB" != arm ] || opt=(--scr /dev/null)
+        [ "$VERB" != arm ] || opt=(--scr /dev/null ${opt[@]+"${opt[@]}"})
+        [ -z "$zbin" ] || echo "DRY host\$ HOLD_MAX=$HOLD_MAX   # the lock's hold: ${hold#* } bytes sent at the measured stage rate, with the margin"
         echo "DRY host\$ python3 -I -c \"\$IMX8MN_PY\" files $VERB $IMX8MN_UART_SHOWN ${opt[*]}   # Ctrl-C, then the root shell of NXP's Linux (never U-Boot)"
         if [ "$VERB" != disarm ]; then
             echo "DRY host\$ mkimage -A arm64 -O linux -T script -C none -n yakogl -d tools/board/imx8mn-boot.cmd <boot.scr>"
@@ -260,9 +289,8 @@ imx8mn_files() {
         tmp=$(mktemp -d "${TMPDIR:-/tmp}/imx8mn-scr.XXXXXX") || die "no temporary directory" 3
         scr=$tmp/boot.scr
         imx8mn_boot_scr "$src" "$scr" || { rm -rf "$tmp"; exit 3; }
-        [ "$VERB" != arm ] || opt=(--scr "$scr")
+        [ "$VERB" != arm ] || opt=(--scr "$scr" ${opt[@]+"${opt[@]}"})
     fi
-    HOLD_MAX=${HOLD_MAX:-$((600 + ${IMG_SIZE:-0} / 4000))}
     imx8mn_lock
     imx8mn_py files "$VERB" "$BOARD_UART" ${opt[@]+"${opt[@]}"} || rc=$?
     [ -z "$tmp" ] || rm -rf "$tmp"
@@ -299,9 +327,12 @@ imx8mn_ev() { sed -n "s/^imx8mn: \([0-9]*\)[0-9.]* $2\( .*\)*\$/\1/p" "$1/events
 #   glmark2: 'glmark2: score N: R scenes ran, F failed, U unsupported' (the
 #     sample's summary); 385 s whole 33-scene run: back_after=385s in
 #     tools/cts/log/2026-12-09-imx8mp-glmark2-07d901c6/README.md -> 800 s
-#   deqp: 'deqp: summary: ...' (driver/samples/zephyr/deqp/src/deqp_log.c); the
-#     29 chunks of a whole GLES2 tree sum to 2079 s of back_after in
-#     tools/cts/log/2026-12-09-x2-gles2-6b7e19ee/README.md -> 4200 s
+#   deqp: 'deqp: summary: ...' (driver/samples/zephyr/deqp/src/deqp_log.c); one
+#     boot runs one entry of the tree (a whole tree is 29 boots, one per
+#     entry: tools/cts/log/2026-12-09-x2-gles2-6b7e19ee/README.md, 2079 s of
+#     back_after summed over the 29), and the image's watchdog ends any boot
+#     at CONFIG_GC_BOARD_WDOG_SECONDS (600, the deqp conf) + 60 s of WDOG1's
+#     timeout -> 720 s with 60 s of margin, the most one boot can take
 #   gl_test: 'gl_test: all: ' or 'gl_test: OK|FAILED (rc=N)'; 47 s, back_after=47s
 #     in tools/cts/log/2026-12-14-x2-gltest-02d37ba7/README.md; the 8M Nano's
 #     own runs reached the reset within the old 600 s
@@ -313,7 +344,7 @@ imx8mn_kind() {
     if grep -aq 'glmark2: score ' "$IMG"; then
         KIND=glmark2; KIND_END_RE='glmark2: score [0-9]+: '; KIND_BOUND=800
     elif grep -aq 'deqp: summary: ' "$IMG"; then
-        KIND=deqp; KIND_END_RE='deqp: summary: '; KIND_BOUND=4200
+        KIND=deqp; KIND_END_RE='deqp: summary: '; KIND_BOUND=720
     elif grep -aq 'gl_test: all: ' "$IMG"; then
         KIND=gl_test; KIND_END_RE='gl_test: (all: |(OK|FAILED) \(rc=)'; KIND_BOUND=600
     fi
@@ -349,7 +380,10 @@ imx8mn_run() {
     # IMX8MN_WAIT: only the autoboot line's wait (U-Boot after a power cycle),
     # never the run's; an explicit override of its default
     wait_s=${IMX8MN_WAIT:-300}
-    xfer=$((IMG_SIZE / 9000 + 120))
+    # the transfer's bound: the measured loady rate applied to the image's
+    # bytes, with a margin (bound() of the console driver)
+    xfer=$(imx8mn_py bound loady "$IMG_SIZE") || die "the console driver gives no transfer bound" 2
+    xfer=${xfer% *}
     HOLD_MAX=${HOLD_MAX:-$((60 + wait_s + xfer + RUN_BOUND + RESET_GRACE + RETURN_BOUND + 300))}
     lines=$(imx8mn_py lines "$mode" --addr "$YAKO_ADDR" --window "$(printf '0x%x' $((LOAD_END - YAKO_ADDR)))" \
         --size "$IMG_SIZE" --crc "${crc:-00000000}" --mmc-dev "$IMX8MN_MMC_DEV" 2>&1) ||
@@ -455,6 +489,13 @@ imx8mn_py() { IMX8MN_TOOLS_DIR=$HERE python3 -I -c "$IMX8MN_PY" "$@"; }
 #       "imx8mn-scan: verdict=<word> phases=<a,b,...>"; exit 0 for done or probe_ok.
 #   check LINE...
 #       exit 0 when every LINE may be typed at U-Boot's prompt, 2 if not.
+#   bound loady SIZE | bound stage FILE
+#       "<seconds> <bytes sent>": the transfer's bound for SIZE bytes over
+#       loady, or the lock's hold for staging FILE (its gzip when that pays),
+#       from the measured rates (LOADY_BPS, STAGE_BPS) and MARGIN. Opens nothing.
+#   files stage|arm|disarm ADDR [--zephyr F --left N [--table]] [--scr F]
+#         [--expect N] [--hold S] [--plan]
+#       the standalone files (below); --plan prints the steps and opens nothing.
 read -r -d '' IMX8MN_PY <<'PY' || true
 import argparse, binascii, importlib.util, os, re, select, socket, sys, time, zlib
 
@@ -983,6 +1024,7 @@ LALLOW = [re.compile("^(?:" + p + ")" + re.escape(RC) + "$") for p in (
     "test -s " + re.escape(MNT + "/tee.bin"), "test -[sd] " + _F, "test ! -e " + _F,
     "test -d " + re.escape(DIR), "mkdir -p " + re.escape(DIR), "rmdir " + re.escape(DIR),
     ": > " + _FP, "echo [A-Za-z0-9+/=]{1,1400} \\| base64 -d >> " + _FP,
+    "grep -qx -e [0-9]{2} -e [0-9]{2}/[0-9]{2} " + re.escape(F_LEFT),
     "command -v gunzip", "gunzip -c " + _F + "\\.gz > " + _F + "\\.part",
     "mv " + _F + "\\.part " + _F, "sha256sum " + _F, "rm -f " + _FP)]
 
@@ -1040,6 +1082,29 @@ def plan(op, zeph=b"", left=b"", scr=b""):
 
 GZ_MIN, GZ_GAIN = 4096, 0.9   # compress when the gzip is under 90 % of the image
 
+# The console's measured rates, the one place the bounds come from (bound()):
+#   LOADY_BPS: image bytes a second over loady (YMODEM-1K, stop-and-wait over
+#     the bridge): 3202 blocks in 539 s, tools/cts/log/2026-12-25-imx8mn-gltest-9c390ea8
+#   STAGE_BPS: bytes sent a second by stage's base64 lines at the root shell
+#     (600 bytes a line): 3290928 bytes in 1340 s,
+#     tools/cts/log/2026-12-26-imx8mn-standalone-bf40577f
+# Each bound is the measured time of the bytes actually sent (the gzip's, when
+# stage compresses) times MARGIN, plus a fixed part for what is not the transfer.
+LOADY_BPS, STAGE_BPS, MARGIN = 6100, 2450, 1.5
+LOADY_FIXED, STAGE_FIXED = 120, 600
+
+
+def wire_bytes(data):
+    gz = gz_pays(data)
+    return len(data) if gz is None else len(gz)
+
+
+def bound(kind, n):
+    """Seconds for N bytes sent: loady (the transfer) or stage (the lock's hold)."""
+    if kind == "loady":
+        return int(n * MARGIN / LOADY_BPS) + LOADY_FIXED
+    return int(n * MARGIN / STAGE_BPS) + STAGE_FIXED
+
 
 def gz_pays(data):
     """gzip -9 of data (mtime 0, so the bytes are the same every run) when it is clearly smaller, else None."""
@@ -1096,10 +1161,19 @@ def put(con, path, data):
     print("imx8mn-files: %s %d bytes sha256 %s read back" % (path, len(data), want))
 
 
+def left_bytes(n, table):
+    """/yakogl/left as imx8mn-boot.cmd reads it: "LL\\n", or "NN/NN\\n" for a table of N."""
+    return (("%02d/%02d\n" % (n, n)) if table else ("%02d\n" % n)).encode()
+
+
 def files(a):
     rd = lambda f: open(f, "rb").read() if f else b""
     zeph, scr = rd(a.zephyr), rd(a.scr)
-    steps = plan(a.op, zeph, ("%d\n" % a.left).encode(), scr)
+    steps = plan(a.op, zeph, left_bytes(a.left, a.table), scr)
+    if a.op == "arm" and a.expect:
+        # the staged count is the one this arm is for (fresh: nothing counted yet)
+        steps.insert(3, ("chk", "grep -qx -e %02d -e %02d/%02d %s" % (a.expect, a.expect, a.expect, F_LEFT),
+                         "the staged boots are not %d: stage again" % a.expect))
     if a.plan:
         for s in steps:
             if s[0] == "put":
@@ -1130,6 +1204,14 @@ def files(a):
             ev("stopped", "the console is at %s, not at NXP's Linux: nothing changed (run probe first)" % st)
             return 3
         lrun(con, "stty -echo")
+        # the lock's hold (--hold, from bound()) was set for the gzip's bytes:
+        # a board without gunzip would get the raw image, so check before any write
+        if a.op == "stage" and a.hold and gz_pays(zeph) is not None and lrun(con, "command -v gunzip")[0]:
+            need = bound("stage", len(zeph))
+            if need > a.hold:
+                ev("stopped", "no gunzip on the board, and the raw image needs about %d s, more than the hold of %d s" % (need, a.hold))
+                print("imx8mn-files: stage REFUSED: no gunzip on the board; the raw image needs HOLD_MAX=%d; nothing written" % need)
+                return 3
         for s in steps:
             if s[0] == "chk":
                 rc, _ = lrun(con, s[1])
@@ -1206,7 +1288,13 @@ def main(argv):
     s.add_argument("--zephyr")
     s.add_argument("--scr")
     s.add_argument("--left", type=int, default=1)
+    s.add_argument("--table", action="store_true")
+    s.add_argument("--expect", type=int, default=0)
+    s.add_argument("--hold", type=int, default=0)
     s.add_argument("--plan", action="store_true")
+    s = sub.add_parser("bound")
+    s.add_argument("kind", choices=("loady", "stage"))
+    s.add_argument("what", help="loady: the image's size in bytes; stage: the image file")
     s = sub.add_parser("scan")
     s.add_argument("events")
     s.add_argument("--probe", action="store_true")
@@ -1240,10 +1328,14 @@ def main(argv):
     if a.cmd == "status":
         return status(a)
     if a.cmd == "files":
-        if not 1 <= a.left <= 9 or (a.op == "stage" and not a.zephyr) or (a.op == "arm" and not a.scr):
-            print("files: stage needs --zephyr, arm --scr, --left 1..9", file=sys.stderr)
+        if not 1 <= a.left <= 99 or not 0 <= a.expect <= 99 or (a.op == "stage" and not a.zephyr) or (a.op == "arm" and not a.scr):
+            print("files: stage needs --zephyr, arm --scr, --left and --expect 1..99", file=sys.stderr)
             return 2
         return files(a)
+    if a.cmd == "bound":
+        n = wire_bytes(open(a.what, "rb").read()) if a.kind == "stage" else int(a.what)
+        print("%d %d" % (bound(a.kind, n), n))
+        return 0
     if a.cmd == "scan":
         return scan(a)
     if a.mode == "run" and not a.image:
