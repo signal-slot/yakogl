@@ -981,7 +981,7 @@ impl crate::mmio::Mmio for LiveAhb<'_> {
 fn with_the_ahb_release_off_reset_and_init_write_what_they_always_did() {
     assert_eq!(
         hw::HwOptions::default(),
-        hw::HwOptions { ahb_reset_release: false, flop_reset: false, sh_eu_cg_off: false }
+        hw::HwOptions { ahb_reset_release: false, flop_reset: false, sh_eu_cg_off: false, clock_gate_part: None }
     );
     for st in [false, true] {
         let m = Model::new();
