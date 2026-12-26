@@ -54,6 +54,7 @@
 
 use super::sel::{Bank, MachineOp, Mods, OpType, PredArm, SelDst, SelGroup, SelOp, SelSrc, SmpLod, Trig, VReg};
 use crate::shaderc::online::arena::{AVec, Arena, ArenaError};
+use crate::shaderc::online::idiv_const;
 use crate::shaderc::online::ir;
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
@@ -3417,14 +3418,24 @@ impl<'a> Sel<'a> {
     ///   x / y = sign(x ^ y) < 0 ? -q : q,  x % y = x < 0 ? -m : m
     /// ```
     ///
-    /// A zero divisor, and `INT_MIN / -1`, are undefined in GLSL; this
-    /// computes whatever the sequence computes for them.
+    /// A constant divisor takes the shared forms instead
+    /// ([`Sel::const_divide`]). A zero divisor, and `INT_MIN / -1`, are
+    /// undefined in GLSL; this computes whatever the sequence computes for
+    /// them.
     fn idiv(&mut self, id: ir::InstrId, rem: bool, args: &[ir::Src; 3]) -> Result<(), SelectError> {
         for lane in 0..self.result_lanes(id) {
-            let (x, y) = (self.src(args[0], lane)?, self.src(args[1], lane)?);
+            let (x, mut y) = (self.src(args[0], lane)?, self.src(args[1], lane)?);
             for s in [x, y] {
                 if matches!(s, SelSrc::Virtual { mods, .. } | SelSrc::Fixed { mods, .. } if mods != Mods::default()) {
                     return Err(SelectError::Unsupported("a float modifier on an integer divide's operand"));
+                }
+            }
+            /* A negative constant reaches here as an `ineg` of one (`x /
+             * -256`): it is the constant it negates, negated. */
+            if let Some(&ir::Op::Alu(ir::AluOp::Ineg, [c, ..])) = self.m.def(args[1].val) {
+                let pick = c.swizzle[args[1].swizzle[lane as usize % 4] as usize % 4] as usize % 4;
+                if let Some(&ir::Op::ConstI32(v)) = self.m.def(c.val) {
+                    y = SelSrc::Imm(v[pick].wrapping_neg() as u32);
                 }
             }
             self.idiv_into(x, y, rem, SelDst::Virtual(Self::reg(ir::ValueId(id.0), lane)))?;
@@ -3435,22 +3446,16 @@ impl<'a> Sel<'a> {
     /// One lane of [`Sel::idiv`]: `x / y` (or `x % y` when `rem`) into `dst`.
     fn idiv_into(&mut self, x: SelSrc, y: SelSrc, rem: bool, dst: SelDst) -> Result<(), SelectError> {
         use ir::AluOp::*;
+        if self.const_divide(x, y, if rem { ConstDiv::Irem } else { ConstDiv::Idiv }, dst)? {
+            return Ok(());
+        }
         let imm = |v: u32| Some(SelSrc::Imm(v));
         let a = self.fresh_group(SelOp::Machine(MachineOp::Iabs), [Some(x), None, None])?;
-        /* A positive constant divisor is its own magnitude, so a power of
-         * two reaches udiv_value's shift ([`Sel::udiv_value`]), and the
-         * quotient takes the dividend's sign. (A negative constant reaches
-         * here as an `ineg` of one, not as an immediate.) */
-        let positive = matches!(y, SelSrc::Imm(d) if (d as i32) > 0);
-        let b = if positive { y } else { self.fresh_group(SelOp::Machine(MachineOp::Iabs), [Some(y), None, None])? };
+        let b = self.fresh_group(SelOp::Machine(MachineOp::Iabs), [Some(y), None, None])?;
         let res = self.udiv_value(a, b, rem)?;
         /* emit_idiv's sign: the quotient's is x ^ y's, the remainder's
          * the dividend's. */
-        let sign_of = if rem || positive {
-            x
-        } else {
-            self.fresh_typed(SelOp::Alu(Ixor), OpType::U32, [Some(x), Some(y), None])?
-        };
+        let sign_of = if rem { x } else { self.fresh_typed(SelOp::Alu(Ixor), OpType::U32, [Some(x), Some(y), None])? };
         let neg = self.fresh_typed(SelOp::Alu(Ilt), OpType::S32, [Some(sign_of), imm(0), None])?;
         let nres = self.fresh_typed(SelOp::Alu(Ineg), OpType::S32, [Some(res), None, None])?;
         self.emit(SelGroup {
@@ -3463,10 +3468,37 @@ impl<'a> Sel<'a> {
     }
 
     /// One lane of GLSL ES 3.00's unsigned `x / y` (or `x % y` when `rem`)
-    /// into `dst`: nir_lower_idiv's `emit_udiv` on the operands as they are.
+    /// into `dst`: nir_lower_idiv's `emit_udiv` on the operands as they are,
+    /// or the shared form of a constant divisor ([`Sel::const_divide`]).
     fn udiv_into(&mut self, x: SelSrc, y: SelSrc, rem: bool, dst: SelDst) -> Result<(), SelectError> {
+        if self.const_divide(x, y, if rem { ConstDiv::Umod } else { ConstDiv::Udiv }, dst)? {
+            return Ok(());
+        }
         let res = self.udiv_value(x, y, rem)?;
         self.emit(SelGroup { op: SelOp::Copy, ty: OpType::U32, dst: Some(dst), srcs: [Some(res), None, None] })
+    }
+
+    /// `x / y` or `x % y` by a constant `y` into `dst` with the forms every
+    /// GPU shares (`online::idiv_const`, issue #31114: Mesa's
+    /// `nir_opt_idiv_const`, which pco runs before `nir_lower_idiv`), in
+    /// their shortest style and with the one multiply-high this machine has
+    /// (`umul_high`, `imadd64`). False, and nothing emitted, where the
+    /// general sequence stays: a divisor that is not a constant, or 0.
+    ///
+    /// Mapbox's line vertex shader divides by 256 eight times and by 3 and
+    /// -256 (issues #29205, #31114).
+    fn const_divide(&mut self, x: SelSrc, y: SelSrc, kind: ConstDiv, dst: SelDst) -> Result<bool, SelectError> {
+        let SelSrc::Imm(d) = y else { return Ok(false) };
+        let mut e = UscDivide(self);
+        let built = match kind {
+            ConstDiv::Udiv => idiv_const::udiv(&mut e, x, u64::from(d))?,
+            ConstDiv::Umod => idiv_const::umod(&mut e, x, u64::from(d))?,
+            ConstDiv::Idiv => idiv_const::idiv(&mut e, x, i64::from(d as i32))?,
+            ConstDiv::Irem => idiv_const::irem(&mut e, x, i64::from(d as i32))?,
+        };
+        let Some(v) = built else { return Ok(false) };
+        self.emit(SelGroup { op: SelOp::Copy, ty: OpType::U32, dst: Some(dst), srcs: [Some(v), None, None] })?;
+        Ok(true)
     }
 
     /// nir_lower_idiv's `emit_udiv(a, b)` (MIT, transcribed): a reciprocal
@@ -3474,25 +3506,11 @@ impl<'a> Sel<'a> {
     /// from it, and two corrections. The quotient, or the remainder when
     /// `rem`.
     ///
-    /// A constant power of two `b` is a shift (the quotient) or a mask (the
-    /// remainder): nir_opt_algebraic's `udiv(a, #b(is_pos_power_of_two))`
-    /// and `umod` rules, which Mesa runs before `nir_lower_idiv`
-    /// (`pco/pco_nir.c`). Mapbox's `unpack_float` divides by 256 eight
-    /// times in its line vertex shader (issue #29205).
+    /// A constant divisor does not reach here: [`Sel::const_divide`] takes
+    /// it first.
     fn udiv_value(&mut self, a: SelSrc, b: SelSrc, rem: bool) -> Result<SelSrc, SelectError> {
         use ir::AluOp::*;
         let imm = |v: u32| Some(SelSrc::Imm(v));
-        if let SelSrc::Imm(d) = b {
-            if d.is_power_of_two() {
-                return if rem {
-                    self.fresh_typed(SelOp::Alu(Iand), OpType::U32, [Some(a), imm(d - 1), None])
-                } else if d == 1 {
-                    Ok(a)
-                } else {
-                    self.fresh_group(SelOp::Machine(MachineOp::Ushr), [Some(a), imm(d.trailing_zeros()), None])
-                };
-            }
-        }
         let fb = self.fresh_group(SelOp::Machine(MachineOp::U2f), [Some(b), None, None])?;
         let fr = self.fresh_typed(SelOp::Alu(Frcp), OpType::F32, [Some(fb), None, None])?;
         let fr =
@@ -5861,6 +5879,77 @@ fn terms(o: ir::AluOp) -> u32 {
         ir::AluOp::Fdot2 => 2,
         ir::AluOp::Fdot3 => 3,
         _ => 4,
+    }
+}
+
+/// Which division [`Sel::const_divide`] builds.
+#[derive(Clone, Copy)]
+enum ConstDiv {
+    Udiv,
+    Umod,
+    Idiv,
+    Irem,
+}
+
+/// The selection as the shared division forms' emitter
+/// (`online::idiv_const`): 32-bit values, the shortest forms, `umul_high`
+/// as the one multiply-high (no `imul_high`, no `uadd_sat`). A boolean is
+/// all ones, so `b2i` is a mask of bit 0.
+struct UscDivide<'s, 'a>(&'s mut Sel<'a>);
+
+impl idiv_const::Emit for UscDivide<'_, '_> {
+    type V = SelSrc;
+    type E = SelectError;
+
+    fn bits(&self, _: SelSrc) -> u32 {
+        32
+    }
+
+    fn imm(&mut self, _: u32, v: u64) -> Result<SelSrc, SelectError> {
+        Ok(SelSrc::Imm(v as u32))
+    }
+
+    fn op(&mut self, op: idiv_const::Op, s: &[SelSrc]) -> Result<SelSrc, SelectError> {
+        use idiv_const::Op as D;
+        use ir::AluOp as A;
+        let srcs = [s.first().copied(), s.get(1).copied(), s.get(2).copied()];
+        let (sel, ty) = match op {
+            D::Ushr => (SelOp::Machine(MachineOp::Ushr), OpType::U32),
+            D::Iabs => (SelOp::Machine(MachineOp::Iabs), OpType::U32),
+            D::Uge => (SelOp::Machine(MachineOp::Uge), OpType::U32),
+            D::UmulHigh => (SelOp::Machine(MachineOp::UmulHi), OpType::U32),
+            D::Isub => {
+                let n = self.0.fresh_typed(SelOp::Alu(A::Ineg), OpType::S32, [srcs[1], None, None])?;
+                return self.0.fresh_typed(SelOp::Alu(A::Iadd), OpType::S32, [srcs[0], Some(n), None]);
+            }
+            D::B2i(_) => {
+                return self.0.fresh_typed(SelOp::Alu(A::Iand), OpType::U32, [srcs[0], Some(SelSrc::Imm(1)), None])
+            }
+            D::Ishr => (SelOp::Alu(A::Ishr), op_type(A::Ishr)),
+            D::Ishl => (SelOp::Alu(A::Ishl), op_type(A::Ishl)),
+            D::Iand => (SelOp::Alu(A::Iand), op_type(A::Iand)),
+            D::Ior => (SelOp::Alu(A::Ior), op_type(A::Ior)),
+            D::Iadd => (SelOp::Alu(A::Iadd), op_type(A::Iadd)),
+            D::Ineg => (SelOp::Alu(A::Ineg), op_type(A::Ineg)),
+            D::Inot => (SelOp::Alu(A::Inot), op_type(A::Inot)),
+            D::Imul => (SelOp::Alu(A::Imul), op_type(A::Imul)),
+            D::Ieq => (SelOp::Alu(A::Ieq), op_type(A::Ieq)),
+            D::Ilt => (SelOp::Alu(A::Ilt), op_type(A::Ilt)),
+            D::Ult => (SelOp::Alu(A::Ult), op_type(A::Ult)),
+            D::Bcsel => (SelOp::Alu(A::Bcsel), op_type(A::Bcsel)),
+            D::Ige | D::UaddSat | D::ImulHigh => {
+                return Err(SelectError::Unsupported("a division form this machine has no operation for"))
+            }
+        };
+        self.0.fresh_typed(sel, ty, srcs)
+    }
+
+    fn mesa(&self) -> bool {
+        false
+    }
+
+    fn has(&self, op: idiv_const::Op) -> bool {
+        op == idiv_const::Op::UmulHigh
     }
 }
 

@@ -12,8 +12,8 @@ use super::{refuse, R};
 /// `bifrost_postprocess_nir` runs the port ([`super::super::lower_alu`])
 /// before this guard, the link's `gl_nir_opts` does not.
 /// `nir_opt_idiv_const` makes a `umul_high` for an unsigned division by a
-/// constant; `imul_high` is outside
-/// `REACHABLE`. The bit-count and bit-reverse operations are refused too
+/// constant and an `imul_high` for a signed one (`online::idiv_const`);
+/// `imul_high` is outside `REACHABLE`. The bit-count and bit-reverse operations are refused too
 /// (panfrost does not lower them; the check is kept from before).
 pub(super) fn no_lower_alu_op(sh: &Shader, pass: &'static str) -> R<()> {
     each(sh, &mut |i| match alu_op(sh, i) {
