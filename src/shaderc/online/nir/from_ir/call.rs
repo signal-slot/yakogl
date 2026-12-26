@@ -394,7 +394,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(def)
     }
 
-    /// The built-in calls with a body inside an argument of `c` that the
+    /// The built-in calls inside an argument of `c` that the
     /// body reads more than once, or inside its `if` only, each made as a
     /// statement of its own before `c`'s body, and their `<name>_retval`s.
     /// GLSL makes every call a statement before the one that reads it,
@@ -422,7 +422,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             while sp > 0 {
                 sp -= 1;
                 let w = stack[sp];
-                if self.calls.iter().any(|x| x.r == w.0) {
+                if self.calls.iter().any(|x| x.r == w.0) || self.one_opcode_call(w) {
                     if !found[..n].contains(&w.0) {
                         if n == found.len() {
                             return Err(shape("a built-in's argument of more than 8 calls"));
@@ -454,6 +454,20 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(())
     }
 
+    /// The value `v` is the call of a built-in of one opcode (`max`,
+    /// `abs`), whose body no file builds: a call like any other to
+    /// `generate_call`. Of floats; one that is a part of a saturate
+    /// ([`saturates`]) stays in its place.
+    fn one_opcode_call(&self, v: ValueId) -> bool {
+        /* a matrixCompMult is a call of all its columns, each recorded
+         * apart: not one statement here */
+        let Some(Origin::Builtin { id, .. }) = self.m.origin_of(v) else { return false };
+        builtin_call::builtin_name(id).is_some_and(|n| ONE_OPCODE.contains(&n) && n != "matrixCompMult")
+            && matches!(self.m.def(v), Some(Op::Alu(..)))
+            && self.sat[v.0 as usize] == Sat::No
+            && !int_bool::int_or_bool(self.m, v)
+    }
+
     /// The call at `x` made before the current statement and assigned to
     /// its `<name>_retval` ([`Tx::retval_args`]); [`Tx::remake`] reads
     /// the variable.
@@ -480,7 +494,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.chain[i] = Chain::No;
         self.vals[i] = Val::NONE;
         self.first[i] = InstrId::NONE;
-        let r = self.instr(ValueId(x));
+        let r = if self.calls.iter().any(|c| c.r == x) {
+            self.instr(ValueId(x))
+        } else {
+            /* its operands with it, in the same statement */
+            self.chain[i] = chain;
+            self.remake(ValueId(x))
+        };
         self.chain[i] = chain;
         r?;
         let made = self.vals[i].def;
@@ -539,7 +559,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             tree[n] = w.0;
             n += 1;
-            if self.calls.iter().any(|c| c.r == w.0) || matches!(self.chain[w.0 as usize], Chain::Root(_)) {
+            if self.calls.iter().any(|c| c.r == w.0)
+                || matches!(self.chain[w.0 as usize], Chain::Root(_))
+                || self.retvals.as_slice().iter().any(|e| e.0 == w.0)
+            {
                 continue;
             }
             if let Some(&Op::Alu(a, srcs)) = m.def(w) {

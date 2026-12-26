@@ -38,6 +38,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
         /* the copy of a folded index, made before its step (folded_index.rs) */
         self.folded_index_copy(v)?;
+        /* a constructor that is a product's matrix (mat_ctor.rs) */
+        self.product_ctors_at(v)?;
         let mark = self.mark(self.b.cursor);
         match self.chain[i] {
             Chain::Graft(_)
