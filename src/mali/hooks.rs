@@ -23,6 +23,8 @@ pub static yakogl_gl_backend_hooks: BackendHooks = BackendHooks {
     owned_layout: crate::gl::hooks::owns_no_layout,
     write_texels: crate::gl::hooks::no_texels_written,
     read_texels: crate::gl::hooks::no_texels_read,
+    /* one open frame, submitted at a context switch as before */
+    open_frame: crate::gl::hooks::OpenFrameHooks::NONE,
     renderer: crate::mali::backend::renderer,
     #[cfg(feature = "host-test")]
     rig_reset: hook_rig_reset,

@@ -57,6 +57,12 @@ bool pvr_backend_kick_pending(uint32_t kick_id);
 /* The newest kick that may read GPU memory freed now: last_submitted + 1
  * while a frame is being recorded, last_submitted otherwise. */
 uint32_t pvr_backend_free_fence(uint32_t last_submitted);
+/* Frames set aside at a context switch, parked frames taken up again by a
+ * draw into their target, and parked frames submitted because something
+ * depended on them, since the backend started (egl_set_open_frame_parks;
+ * docs/notes/egl-open-frame-across-make-current.md). Each pointer may be
+ * NULL. */
+void pvr_backend_parked_counters(uint32_t *parks, uint32_t *resumes, uint32_t *submits);
 /* The frame sets the next backend init builds (CONFIG_YAKOGL_PVR_FRAME_SETS;
  * default 4 x (1024 KiB general + 768 KiB pds)): 0, -EBUSY once the backend
  * runs with another, -EINVAL outside 1..4 sets, 16..4096 KiB general,

@@ -2,7 +2,12 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # EGL: a frame that renders into a texture stays open across eglMakeCurrent (design)
 
-A design study, written 2026-12-23 for issue #31691; nothing here is built.
+A design study, written 2026-12-23 for issue #31691. Sections 1 to 5 are the
+study as it was written, before any code. The PowerVR part (steps 1 to 4 of
+section 5) was built on 2026-12-26 behind a switch that is off by default,
+`egl_set_open_frame_parks`; section 6 says what was built, where it differs
+from sections 4 and 5, and how each case the study left open was decided.
+Nothing has run on a board: step 5 is still to do.
 `eglMakeCurrent` submits the frame of the context it leaves. An application
 that draws a page into a texture with one context, shows it with another
 context of the same share group, and switches in the middle of the page pays
@@ -393,6 +398,9 @@ under `PVR_BACKEND_OPT_ONE_IN_FLIGHT`. It is flushed as today.
 
 ### Where it lives
 
+(As built, section 6: the frame is a saved copy, the hooks are seven, and
+the switch is a run-time option, not a cargo feature.)
+
 - `src/pvr/backend.rs`: the open frame's fields become one struct
   (`Frame`), and `Backend` holds two: the one recorded and `parked`.
   Parking and resuming swap them. The parked frame keeps its frame set; the
@@ -408,6 +416,9 @@ under `PVR_BACKEND_OPT_ONE_IN_FLIGHT`. It is flushed as today.
   is added to the GL core.
 
 ### What the parked frame needs
+
+(As built, section 6: the back end keeps its own numbers, and holds the
+frees itself; the OSAL is not changed.)
 
 **Its own kick number.** Today a frame's number is `last_fence + 1`, and it
 is right because nothing is submitted while the frame is open. A parked
@@ -521,3 +532,178 @@ Steps, one pull request each, PowerVR first:
    `tools/cts/log/`. Then the feature becomes the default.
 6. The GC7000: design C, its own pull request and tests.
 7. V3D and Mali: issues of their own, each with the set or slot it needs.
+
+## 6. As built (PowerVR, 2026-12-26)
+
+Steps 1 to 4 of section 5 are one change. The switch is
+`egl_set_open_frame_parks(1)` (`src/gl/egl.rs`), off by default: with it off
+no frame parks, no free is held, and every kick is the kick of before. The
+other back ends answer `OpenFrameHooks::NONE` (`src/gl/hooks.rs`) and are
+not changed. Nothing ran on hardware.
+
+### Where the build differs from sections 4 and 5
+
+- **A run-time switch, not a cargo feature.** Section 5, step 4 said "behind
+  a cargo feature that is off". The switch follows
+  `gl_set_reattach_same_keeps`: one binary takes both paths, so one test
+  compares them, and the board session of step 5 turns it on from the
+  application's image without a second build. It becomes the default by
+  changing one initial value.
+- **`Frame` is a saved copy.** The frame's fields stay where they are in
+  `Backend`. `Frame` (`src/pvr/backend.rs`) holds a copy of them,
+  `frame_save` and `frame_load` move a frame out and in, and `Backend` has
+  the one frame being recorded and `parked`. Moving every field into a
+  struct would have touched each of the back end's functions for no change
+  of behaviour. A field added to the frame later has to be added to `Frame`
+  too; `frame_save` names every field, so the struct does not compile
+  without it. The per-frame caches of uploaded programs are not kept: a
+  frame loaded again starts them empty.
+- **The back end keeps its own kick numbers.** The driver's fence is its
+  kick sequence, which is also the value the firmware's completion
+  timeline counts in (`driver/rust/src/gpu/pvr/render.rs`, `seq`; the
+  question section 4 left for step 2), so no number is skipped there. A
+  kick number is now its fence plus `id_base`,
+  plus one for each number taken out at or below it (`Backend::holes`,
+  `id_of_fence`, `fence_of_id`). With no frame ever parked a number is its
+  fence, as before. A frame carries the numbers it was recorded under
+  before its present one (`frame_ids`); at its submit they go to its frame
+  set (`FrameSet::ids`), and each is pending until that kick has completed.
+- **A parked frame submitted around the frame being recorded** takes that
+  frame's number. That number, and the parked frame's own, become earlier
+  numbers of the frame being recorded (`flush_parked`). This is the rule of
+  "Stamps that are not overwritten", and it also covers the stamps the
+  frame being recorded made for itself, which section 4 did not say.
+- **Frees are held in the back end, not asked by the OSAL.** The OSAL tags
+  a free with a fence, and no fence is known for a parked frame. Instead of
+  teaching every OSAL to ask, the wrappers `osal::gpu_free` and
+  `osal::gpu_alloc` (`src/core/osal/mod.rs`) take two hooks the PowerVR
+  sets while the switch is on. A free made while a frame is open or parked
+  waits in the back end (`HELD`, 256 blocks) and reaches the OSAL when
+  every frame open at the time has been submitted, tagged as before. When
+  the list is full, or the OSAL refuses an allocation, the parked frame is
+  submitted, the frame being recorded is pinned as the next kick (it cannot
+  park any more), the frees go, and the allocation is tried once more. The
+  back end's own frees and allocations do not pass the hooks: such a free
+  joins the same list (`held_free`), where the last 32 places are kept for
+  them, since the back end cannot submit a frame from inside itself. A held
+  free never goes to the OSAL early. If the list is full all the same, the
+  block is kept and never freed (one log line): losing a block is the
+  lesser harm, the choice `pvr_backend_shutdown` makes too. A parked frame
+  whose submit fails is dropped whole (one descriptor, nothing reached the
+  GPU), so nothing reads the held blocks for it and they go as above;
+  while a frame is still parked they never go.
+  `src/osal/zephyr.c` is not changed.
+- **Seven hooks, in one struct** (`OpenFrameHooks`): the switch, the open
+  frame's colour address, park, submit the frame being recorded only, "does
+  this number name the parked frame", submit the parked frame, and the last
+  kick submitted (for the swap, below). They reach a submit through the
+  installed table's `flush`, never by name: the hooks are in every link, a
+  host test on a mock table included, which has no command generators.
+- **`finish` does not submit the parked frame; `flush` does.** A swap of a
+  window drawn in place finishes, and must not cut the page. Every place
+  that finishes for a dependent flushes or waits by number first; the one
+  place that did not (a native cube or array copy of a rendered texture)
+  is behind rule 1's check.
+- **The swap reads the last kick submitted**, not `kick_id() - 1`: with a
+  frame parked, `kick_id()` is past the number taken out for it, and a
+  window frame that drew nothing would no longer look idle.
+- **`PvrRenderKick::ctx`** is the context the frame began in.
+
+### Why the open frame is within EGL 1.5 3.7.3
+
+EGL 1.5 3.7.3 says of `eglMakeCurrent`: "If the calling thread already has
+a current context of the same client API type as ctx, then that context is
+flushed and marked as no longer current." A flush is defined by OpenGL ES
+3.0.6 5.1: glFlush "indicates that all commands that have previously been
+sent to the GL must complete in finite time." It promises completion, not a
+submit at that moment, and no query reports a submit.
+
+What a program can see of a frame that renders into a texture is: the
+texels (a read, a copy, a draw that samples them, a write that must land
+after them), a sync object or a query result, another user of the storage
+(an EGLImage), and the end of the objects. Each of these submits the parked
+frame first (the rules of section 4 and the cases below), and a wait among
+them waits for its kick. So every run gives what a submit at the switch
+would have given, at another time. A frame into a window, a pbuffer or a
+renderbuffer is never parked: a window is seen by the display.
+
+What is not kept is the letter for a frame nobody ever depends on: it
+completes at the next glFlush, glFinish, sync, release or eglTerminate of
+any context, not by itself. Nothing can see that. It is the reason the
+switch is the application's to turn on until the board run, as
+`EGL_CONTEXT_RELEASE_BEHAVIOR_NONE_KHR` is in Mesa.
+
+### Cases the study left open, as decided
+
+Each has a test (below).
+
+- **glFlush, glFinish, eglWaitGL, a sync, a query result of any context**
+  submit the parked frame (rule 4, the careful choice). Whether glFlush of
+  the other context may leave it is still for the board run.
+- **`eglMakeCurrent` to the same context on another surface** does not
+  park (the rule says "to another context") and submits the frame being
+  recorded only. So does a switch whose own frame cannot be parked while
+  another context's frame is parked: that frame stays.
+- **A draw of another context into the parked frame's own target** (a
+  framebuffer object of its own with the same attachments) joins the
+  parked frame. A frame is its target, not its context (section 1), and GL
+  orders the draws of one thread whatever the context.
+- **A draw into the parked frame's colour or depth/stencil that is not its
+  target** (the same texture with another depth) submits it first. The
+  back end sees this by address (`FrameKey::shares_target`).
+- **An EGLImage made from a GL texture or renderbuffer** submits the parked
+  frame (EGL 1.5 3.9: the image's siblings share the storage, and a sibling
+  is another texture name, which rule 1 does not follow). The storage is
+  `external` from then on and a frame into it is not parked again.
+- **Deleting the context that parked the frame** submits it even when its
+  share group lives on (EGL 1.5 3.7.3 flushed it when it was released;
+  nothing of that context is left pending past its end).
+  eglDestroySurface submits it too.
+- **glGenerateMipmap** of any texture submits the parked frame: the levels
+  are drawn by the back end, outside rule 1's check.
+- **A frame parked four times** is submitted at the next switch
+  (`PARK_IDS`); it can park again as a new frame.
+
+### Not built, or not tested on the host
+
+- No pixels: the host has no PowerVR rasteriser. "The same texels" is
+  shown as the same kick: target, background, load and store state, and
+  the same draws in the same order
+  (`the_one_kick_is_the_kick_of_the_same_draws_without_a_switch`).
+- Every depth/stencil slot in use: the code submits the parked frame and
+  tries again (`draw_one`), but a slot that holds contents GL keeps still
+  cannot go, so the draw is refused as before. No test.
+- The arena full after a frame is taken up again: the split is the one of
+  every frame (`frame_has_room`). No test of its own.
+- The HWPerf drain and the frame-set waits with numbers that skip: the
+  board (section 5).
+
+### Tests
+
+`tests/egl_open_frame_*.rs` over `tests/common/pvr_egl_rig.rs` (the real
+EGL, GL core and PowerVR back end; a host OSAL that records kicks, waits
+and frees), each `//! gate: test host-test,gpu-powervr,shaderc-online`:
+`one_kick`, `sample`, `write`, `delete`, `stamps`, `fence`, `readback`,
+`destroy`, `limits`, as the table of section 5. The back end's half
+(numbers, park, take up again, submit around a recorded frame) is in
+`src/pvr/backend_tests.rs`.
+
+### The board session (step 5)
+
+On the AM62P, with the application's page: call
+`egl_set_open_frame_parks(1)` once after `eglInitialize`, and record with
+it off and on in one session:
+
+- kicks a page frame, page TA and 3D time (HWPerf), against the numbers of
+  "The cost";
+- `pvr_backend_parked_counters`: parks, frames taken up again, frames
+  submitted for a dependent. A submit count near the park count means
+  something in the application's frame depends on the page early (a glFlush
+  of the window's context, a sync, a free that fills the list), and names
+  what to look at next;
+- that the HWPerf drain attributes the page's kick to the page's context,
+  and that no wait times out (`pvr_backend_wait_timeouts`) with kick
+  numbers that skip;
+- waits at the frame-set rotation with three sets in rotation
+  (`OSAL_WAIT_SITE_FRAME_SET`);
+- the picture: the page and the window as with the switch off.

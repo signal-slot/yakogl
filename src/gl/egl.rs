@@ -1700,6 +1700,8 @@ fn destroy_surface(e: &mut EglState, dpy: EGLDisplay, surface: EGLSurface) -> EG
     if e.cur_draw == Some(i) {
         make_current(e, dpy, NO_SURFACE, NO_SURFACE, NO_CONTEXT);
     }
+    /* no frame stays parked across the end of a surface */
+    crate::gl::hooks::submit_parked();
     /* pbuffer memory: the OSAL frees it when it can; a window mapping is
      * left (the pool VA range is not reclaimable without an unmap) */
     let s = &mut e.surf[i];
@@ -2046,6 +2048,8 @@ fn destroy_context(e: &mut EglState, dpy: EGLDisplay, ctx: EGLContext) -> EGLBoo
     if e.cur_ctx == Some(i) {
         make_current(e, dpy, NO_SURFACE, NO_SURFACE, NO_CONTEXT);
     }
+    /* a frame this context left parked goes before its objects can */
+    crate::gl::hooks::submit_parked();
     let (gl, group) = (e.ctx[i].gl, e.ctx[i].group);
     if !gl.is_null() {
         /* the context's EGLImage siblings drop their hold on the images'
@@ -2066,6 +2070,52 @@ pub unsafe extern "C" fn eglDestroyContext(dpy: EGLDisplay, ctx: EGLContext) -> 
     egl_entry!();
     state().error = EGL_SUCCESS;
     destroy_context(state(), dpy, ctx)
+}
+
+/// The switch of [`egl_set_open_frame_parks`]: off by default, and off is
+/// the path every build took before it.
+static OPEN_FRAME_PARKS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Option, off by default (issue #31691,
+/// docs/notes/egl-open-frame-across-make-current.md): with `on` non-zero,
+/// `eglMakeCurrent` from one context to another does not submit an open
+/// frame that renders into a texture of the outgoing context's share group.
+/// The back end sets it aside and submits it when something depends on it
+/// (a draw that samples the texture, a read, glFlush, glFinish, a sync, a
+/// delete), or takes it up again when a draw into its target arrives: a
+/// page drawn into a texture across a context switch is one kick instead of
+/// two. Only a back end that can park honours it (the PowerVR); on the
+/// others the call changes nothing and returns 0. 0 turns it off again and
+/// submits what is parked. Returns 1 when the option is on afterwards.
+#[no_mangle]
+pub extern "C" fn egl_set_open_frame_parks(on: i32) -> i32 {
+    let parks = crate::gl::hooks::set_parking(on != 0) && on != 0;
+    OPEN_FRAME_PARKS.store(parks, core::sync::atomic::Ordering::Relaxed);
+    parks as i32
+}
+
+/// The switch leaves context `ci`: can the frame being recorded stay open
+/// (docs/notes/egl-open-frame-across-make-current.md, "The rule")? Yes when
+/// its colour target is the storage of a texture of that context's share
+/// group that no EGLImage shares, and the back end sets it aside. No: the
+/// caller submits it, as every switch did before.
+fn park_open_frame(e: &EglState, ci: usize) -> bool {
+    if !OPEN_FRAME_PARKS.load(core::sync::atomic::Ordering::Relaxed) {
+        return false;
+    }
+    let target = crate::gl::hooks::open_frame_target();
+    let group = e.ctx[ci].group;
+    if target == 0 || group == context::GROUP_NONE {
+        return false;
+    }
+    let holds = |t: &context::GlTexture| {
+        let base = t.mem.gpu;
+        t.used
+            && !t.external
+            && !t.mem.impl_.is_null()
+            && (base..base.saturating_add(t.mem.size as u64)).contains(&target)
+    };
+    context::objects(group).textures.iter().any(holds) && crate::gl::hooks::park_frame()
 }
 
 /// eglMakeCurrent (traced here: the destroy paths and eglTerminate enter it).
@@ -2124,7 +2174,18 @@ fn make_current(e: &mut EglState, dpy: EGLDisplay, draw: EGLSurface, read: EGLSu
          * application that draws a page into a texture with one context and
          * shows it with another (5.9 ms a frame on the AM62P). */
         flush_pending_clear();
-        backend::flush();
+        /* A frame that renders into a texture may stay open when another
+         * context comes in (`egl_set_open_frame_parks`): what the flush of
+         * 3.7.3 guarantees, that the commands complete in finite time for
+         * whoever can see their result, is kept by submitting the frame
+         * before anything that depends on it
+         * (docs/notes/egl-open-frame-across-make-current.md, section 4). */
+        let leaves = e.cur_ctx.filter(|&cur| cur != ci);
+        if !leaves.is_some_and(|cur| park_open_frame(e, cur)) {
+            /* the frame being recorded: one another switch left parked
+             * stays until its own dependents or its own context come */
+            crate::gl::hooks::flush_recorded();
+        }
     }
     let s = &mut e.surf[si];
     let (w, h, format, samples) = (s.width, s.height, s.format, s.samples);
@@ -2431,8 +2492,12 @@ pub unsafe extern "C" fn eglSwapBuffers(dpy: EGLDisplay, surface: EGLSurface) ->
      *
      * A pbuffer is never shown: its swap "has no effect" (EGL 1.5 3.10.1)
      * and waits for the frames before it as it always did. eglWaitGL /
-     * glFinish wait for everything. */
-    if backend::flush() != 0 {
+     * glFinish wait for everything.
+     *
+     * The submit is of the frame being recorded. A frame another context
+     * left parked (`egl_set_open_frame_parks`) is not this surface's and
+     * stays: submitted here, a page would be cut at every window frame. */
+    if crate::gl::hooks::flush_recorded() != 0 {
         return e.fail(EGL_CONTEXT_LOST);
     }
     if e.surf[i].back && !window_buffers_ready(&mut e.surf[i]) {
@@ -2447,7 +2512,9 @@ pub unsafe extern "C" fn eglSwapBuffers(dpy: EGLDisplay, surface: EGLSurface) ->
      * the one about to be shown, and "all but the last kick" would show it
      * while the GPU still writes it. Wait for it. A backend with no kick ids
      * (0) keeps the plain wait. */
-    let kick = backend::kick_id();
+    /* (one past the last kick submitted: `backend::kick_id()`, but for the
+     * number a parked frame took out of the sequence) */
+    let kick = crate::gl::hooks::next_kick();
     let idle = e.surf[i].back && e.surf[i].pending != NO_BUFFER && kick != 0 && kick == e.surf[i].frame_kick;
     /* "The frame before" is this window's previous frame: every kick
      * submitted up to its previous swap (`swap_kick`). The GPU runs the
@@ -2484,7 +2551,7 @@ pub unsafe extern "C" fn eglSwapBuffers(dpy: EGLDisplay, surface: EGLSurface) ->
             return e.fail(EGL_BAD_SURFACE);
         };
         shown_at_vblank = waited;
-        e.surf[i].frame_kick = backend::kick_id();
+        e.surf[i].frame_kick = crate::gl::hooks::next_kick();
     }
     /* Debug: the frame's kicks are done here, which is the only point at
      * which reading GPU-written texture storage says anything. */
@@ -2877,6 +2944,11 @@ unsafe fn create_image(dpy: EGLDisplay, ctx: EGLContext, target: EGLenum, buffer
             e.error = EGL_BAD_CONTEXT;
             return NO_IMAGE;
         }
+        /* The image gives the storage users this library cannot follow by
+         * the texture's name (a sibling texture is another name). A frame
+         * into it that a context switch left parked is submitted now; from
+         * here on the storage is `external`, which is never parked. */
+        crate::gl::hooks::submit_parked();
         // SAFETY: a by-value read of the current-context pointer.
         let saved = unsafe { context::gl_ctx };
         // SAFETY: `gl` is a live GL context and no reference to any GL
