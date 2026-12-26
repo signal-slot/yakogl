@@ -164,6 +164,8 @@ if(CONFIG_YAKOGL_ORANGEPI_ZERO2W)
     # (common/check_main_stack.py, its own cases first).
     get_filename_component(_opi_repo "${CMAKE_CURRENT_SOURCE_DIR}/../../../.." ABSOLUTE)
     zephyr_library_sources(orangepi_zero2w/orangepi_zero2w_mali.c)
+    zephyr_library_sources_ifdef(CONFIG_YAKOGL_BOARD_ORANGEPI_ZERO2W
+      orangepi_zero2w/board_orangepi_zero2w.c)
     zephyr_library_include_directories("${_opi_repo}/src/osal")
     set_property(GLOBAL APPEND PROPERTY extra_post_build_commands
       COMMAND ${PYTHON_EXECUTABLE}

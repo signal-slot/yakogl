@@ -76,9 +76,29 @@ the console's copy at 0x64000000. The first block is one `.noinit` array,
 The window is a full 1280x720 target: the display engine reads linear lines
 and does not scale, so a smaller one would only be a smaller picture.
 
+## The board layer
+
+An image with `YAKOGL_BOARD` (the examples, `opi_gl_spin`) takes its window and
+its screen from `board_orangepi_zero2w.c` and its settings from `app.conf`
+beside it.
+
+- **Windows** are parts of the carve-out's last `YAKOGL_MALI_WINDOW_BYTES`,
+  which the OSAL's allocator leaves alone. The sizes in `app.conf` hold three
+  full screens there. An EGL window that is double-buffered takes one of them
+  and gets its ring's other two buffers from the rest of the carve-out.
+- **eglSwapBuffers blocks** until the frame before the one just drawn is on the
+  screen: `board_show()` waits for the vertical blanking (the HDMI note, "An
+  animated picture"). The kick before it is synchronous, so a buffer that is
+  shown is finished. A frame whose CPU and GPU time is more than a refresh
+  period costs whole periods.
+- **The watchdog** is fed by the main loop, through `board_watchdog_feed()`,
+  `board_progress()` and `board_show()`; no timer feeds it. Between two of them
+  a program has 16 s, and building its shaders is what takes longest.
+- **The console** gets one line a second about the frames, and none a frame.
+
 ## The picture's way to the screen
 
-The window surface is single-buffered over memory the display engine is
+`opi_gl_tri`'s window surface is single-buffered over memory the display engine is
 reading (`GLES_NATIVE_WINDOW_SCANOUT`, `EGL_SINGLE_BUFFER`); there is no
 present. The bytes are R, G, B, A, the display engine's XBGR8888.
 

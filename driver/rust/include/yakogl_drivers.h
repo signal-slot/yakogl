@@ -760,7 +760,13 @@ int yd_h618_osal_shutdown(void);
  * stop_after). What a failed run started is left as it is.
  * yd_h618_disp_watch: `samples` readings of the scan, 100 us apart, and the
  * PHY's status: 0 the lines move and the PHY is locked, 1 not so.
- * yd_h618_disp_off: everything off, from any state, at most about 35 ms, any
+ * yd_h618_disp_flip_wait, then yd_h618_disp_flip until it is not -EAGAIN: the
+ * window of `d` (YD_H618_DISP_WINDOW) on the screen, written in the first 100 us
+ * of a vertical blanking; `whole` 1: the layer with its place and shape (the
+ * first one, or a changed one), 0: its address alone. Lock the interrupts
+ * around each call, the time taken inside: `now_us` is a clock that never goes
+ * back. 0 shown, -EIO the display is closed. The memory shown before is the
+ * display's until the flip after this one. yd_h618_disp_off: everything off, from any state, at most about 35 ms, any
  * context: 0, 1 the PHY's lock did not drop. All: -EINVAL.
  * yd_h618_disp_bars: the probe's picture (board::orangepi_zero2w_bars) for a
  * mode written to `fb` (write 0: not) and read back: the pixels that read
@@ -785,6 +791,7 @@ int yd_h618_osal_shutdown(void);
 #define YD_H618_DISP_PATTERN 1 /* the TCON's own pattern, the display engine closed */
 #define YD_H618_DISP_LAYER   2 /* a framebuffer, XRGB8888, no padding */
 #define YD_H618_DISP_WINDOW  3 /* width x height pixels in the middle, on background */
+#define YD_H618_DISP_BACKGROUND 4 /* background alone, until yd_h618_disp_flip */
 
 /* format of a window (the DE33's codes) */
 #define YD_H618_DISP_XRGB8888 4 /* bytes B, G, R, X */
@@ -826,12 +833,22 @@ struct yd_h618_disp_report {
 	uint32_t debug;     /* TV_DEBUG_REG as read last */
 };
 
+struct yd_h618_disp_blanking {
+	uint64_t looked_us; /* the last look */
+	uint32_t line;      /* the TCON's line at the write */
+	uint32_t late;      /* blankings let go by: the look came over 100 us after the last */
+};
+
+_Static_assert(sizeof(struct yd_h618_disp_blanking) == 16, "struct yd_h618_disp_blanking");
 _Static_assert(sizeof(struct yd_h618_disp) == 72, "struct yd_h618_disp");
 _Static_assert(sizeof(struct yd_h618_disp_report) == 52, "struct yd_h618_disp_report");
 
 int yd_h618_disp_census(const struct yd_h618_disp *d);
 int yd_h618_disp_up(const struct yd_h618_disp *d, struct yd_h618_disp_report *out);
 int yd_h618_disp_watch(const struct yd_h618_disp *d, uint32_t samples, struct yd_h618_disp_report *out);
+int yd_h618_disp_flip_wait(const struct yd_h618_disp *d, uint64_t now_us, struct yd_h618_disp_blanking *b);
+int yd_h618_disp_flip(const struct yd_h618_disp *d, uint64_t now_us, uint32_t whole,
+		      struct yd_h618_disp_blanking *b);
 int yd_h618_disp_off(const struct yd_h618_disp *d);
 uint32_t yd_h618_disp_bars(uint32_t mode, uint32_t *fb, uint32_t write);
 

@@ -15,6 +15,7 @@ if YAKOGL_ORANGEPI_ZERO2W
 
 config YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S
 	int "Seconds of uptime after which a run ends"
+	default YAKOGL_BOARD_LIFETIME_S if YAKOGL_BOARD
 	default 0
 	range 0 3600
 	help
@@ -25,6 +26,21 @@ config YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S
 	  that finds the uptime reached turns the display and the GPU off and
 	  halts, and the reset comes within 16 s. A main loop that hangs is
 	  reset within 16 s of its last call.
+
+config YAKOGL_BOARD_ORANGEPI_ZERO2W
+	def_bool YAKOGL_BOARD && YAKOGL_ORANGEPI_ZERO2W
+	depends on YAKOGL_GPU_MALI
+	select YAKOGL_ORANGEPI_ZERO2W_DISPLAY_PROBE
+	help
+	  The board layer on the Orange Pi Zero 2W (board_orangepi_zero2w.c).
+	  Window: the end of the Mali OSAL's carve-out
+	  (YAKOGL_MALI_WINDOW_BYTES), one part per board_window(), the first
+	  before eglInitialize(); screen: HDMI at 1280x720, a smaller window in
+	  the middle, board_show() waiting for the vertical blanking; record:
+	  the console's copy in RAM; watchdog: the SoC's, fed by the main loop
+	  up to YAKOGL_BOARD_LIFETIME_S (YAKOGL_BOARD_ALIVE_S is not used: a
+	  loop silent for 16 s is reset); end: a halt the watchdog's reset
+	  ends.
 
 config YAKOGL_ORANGEPI_ZERO2W_GPU_PROBE
 	bool "The GPU's probe entries"

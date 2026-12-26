@@ -217,6 +217,15 @@ pub fn layer_on(m: &impl Mmio, bld: usize, channel: &Channel, s: &Surface) {
     m.write32(bld + blend::PIPE_CTL, blend::PIPE_EN0 | blend::FILL_EN0);
 }
 
+/// The shown layer's memory replaced by another of the same size, pitch and
+/// format: one register, the one Linux gives a new buffer in
+/// (`sun8i_ui_layer_update_buffer`, sun8i_ui_layer.c:122-146), with no commit
+/// after it (above). When the DE takes it, at once or at the next frame's
+/// start, is not documented; in the vertical blanking either is a whole frame.
+pub fn layer_flip(m: &impl Mmio, channel: &Channel, pa: u32) {
+    m.write32(channel.regs + ui::ADDR, pa);
+}
+
 /// The channel's layer off. The DE may still finish the line it reads: the
 /// memory is free a frame later.
 pub fn layer_off(m: &impl Mmio, bld: usize, ch: usize) {
