@@ -115,11 +115,17 @@
 //! local_arrays.rs's: one `param` copied whole), an
 //! argument of `out` that is no whole variable, a result of a structure
 //! or array, a matrix result computed in another class than the
-//! function's, a function that ends without a `return`), a
-//! sampler parameter (glsl_to_nir derefs its uniform at the call), a read
+//! function's, a function that ends without a `return`), a read
 //! of a parameter the front end folded (a constant argument), and the
 //! shapes where the IR shares one value between two of these places (but
 //! nested calls of bodies of no instruction).
+//!
+//! A parameter that holds a sampler has no variable: glsl_to_nir's call
+//! parameter is the uniform's deref, which inlining puts where the body
+//! reads it, and the front end has those reads as the uniform's own. An
+//! `int` parameter that indexes an array of one element at run time is
+//! read for the `deref_array`, which the front end has as element 0 with
+//! no compare ([`Emit::dropped_index`]: the read stays, unread).
 
 use super::*;
 use crate::shaderc::online::ir::{CallParam, CallRead, LocalId, Range, Type as IrType, UserCall, VarDecl};
@@ -404,11 +410,18 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
                         moved[s as usize] = true;
                     }
                 }
-                /* glsl_to_nir derefs the uniform at the call
-                 * (glsl_to_nir.cpp:1830-1832), the look-up reads that deref */
-                CallParam::Sampler => {
-                    return Err(shape("a sampler parameter (glsl_to_nir derefs its uniform at the call; not built)"))
-                }
+                /* a parameter that holds a sampler (a sampler, or a
+                 * structure or array of structures with one): glsl_to_nir
+                 * makes no `param` of it, the call's parameter is the
+                 * argument's deref, `deref_var` of the uniform
+                 * (glsl_to_nir.cpp:1828-1832), and nir_inline_functions
+                 * puts that deref where the body reads the parameter, before
+                 * nir_lower_samplers. The front end binds the parameter to
+                 * the uniform by name (lower.rs `Run::Uniform`): the body's
+                 * reads of it are the uniform's own (a look-up's sampler, a
+                 * member's load), as in a body that names the uniform, so
+                 * nothing is made here */
+                CallParam::Sampler => {}
             }
         }
         /* a mediump or lowp float result: `<name>_retval` is mediump
@@ -707,6 +720,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         flags: AVec::new(),
         ctors,
         lowps,
+        shared: None,
     };
     let body = e.list(m.body, 0)?;
     if e.map.contains(&u32::MAX) {
@@ -717,8 +731,10 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
     }
     /* a read no operation takes: the front end folded a constant argument
      * through the parameter (`b.w` of `vec4(0.0, 0.0, 0.0, 1.0)` a divisor
-     * it takes the reciprocal of), or an expression with no effect */
-    if e.ready.as_slice().iter().any(|r| r.2 != u32::MAX) {
+     * it takes the reciprocal of), or an expression with no effect; but
+     * an `int` index of an array of one, whose `load_deref` stays unread
+     * ([`Emit::dropped_index`]) */
+    if e.ready.as_slice().iter().any(|r| r.2 != u32::MAX && !e.dropped_index(r.0, r.1)) {
         return Err(shape(
             "a parameter's read no operation takes (the front end folded a constant argument into its reader, or \
              GLSL drops the expression; Mesa reads the parameter's variable)",
@@ -1177,6 +1193,11 @@ struct Emit<'m, 'a> {
     ctors: (u32, u32),
     /// The `lowerp`s of the result slot's stores, the same.
     lowps: (u32, u32),
+    /// The parameter's read a run-time index's compares share
+    /// ([`index_compare`]): (call, parameter, old value, new read), while
+    /// the values of one dereference's selects are made, until the next
+    /// read of the parameter (the next select's).
+    shared: Option<(u32, u8, u32, u32)>,
 }
 
 /// `a && b` or `a || b` whose right operand has a side effect, as the
@@ -1578,6 +1599,10 @@ impl<'a> Emit<'_, 'a> {
         }
         self.ready.push(self.arena, (c, x.param, id)).map_err(oom)?;
         self.next_read += 1;
+        /* the next select's compares read this one ([`Emit::shared`]) */
+        if self.shared.is_some_and(|s| s.0 == c && s.1 == x.param) {
+            self.shared = None;
+        }
         Ok(())
     }
 
@@ -1766,6 +1791,14 @@ impl<'a> Emit<'_, 'a> {
         None
     }
 
+    /// The read of a parameter the run-time index's compares share for the
+    /// old value `v` ([`Emit::shared`]), when no read of it is ready: its
+    /// call, parameter and new read.
+    fn shared_read(&self, v: u32) -> Option<(u32, u8, u32)> {
+        let (k, j, old, x) = self.shared?;
+        (old == v && self.ready_reads(k, j) == 0 && self.param_of(v) == Some((k, j))).then_some((k, j, x))
+    }
+
     /// How many reads of the call `k`'s parameter `j` are ready.
     fn ready_reads(&self, k: u32, j: u8) -> usize {
         self.ready.as_slice().iter().filter(|r| r.0 == k && r.1 == j && r.2 != u32::MAX).count()
@@ -1802,7 +1835,7 @@ impl<'a> Emit<'_, 'a> {
         let mut new = [Src::id(ValueId(0)); 8];
         let mut keys = [None::<(u32, u8)>; 8];
         for (key, s) in keys.iter_mut().zip(srcs) {
-            if !self.group.as_slice().iter().any(|g| g.0 == s.val.0) {
+            if !self.group.as_slice().iter().any(|g| g.0 == s.val.0) && self.shared_read(s.val.0).is_none() {
                 *key = self.param_of(s.val.0);
             }
             /* a constant argument is one value with every equal literal
@@ -1818,6 +1851,9 @@ impl<'a> Emit<'_, 'a> {
             let v = s.val.0;
             new[i] = if let Some(&(_, x)) = self.group.as_slice().iter().find(|g| g.0 == v) {
                 Src { val: ValueId(x), swizzle: s.swizzle }
+            } else if let Some((k, j, x)) = self.shared_read(v) {
+                let (_, arg, ty) = self.param(k, j).ok_or(shape("a parameter's read of no value parameter"))?;
+                Src { val: ValueId(x), swizzle: param_lanes(arg, ty.comps, s.swizzle)? }
             } else if let Some((k, j)) = keys[i] {
                 if keys[..i].contains(&keys[i]) {
                     continue;
@@ -1971,6 +2007,19 @@ impl<'a> Emit<'_, 'a> {
         Ok(Some(Src { val: ValueId(got), swizzle }))
     }
 
+    /// The call `k`'s parameter `j` is an `int` of a value the front end
+    /// does not know (no constant): a read of it no operation takes is
+    /// the index of an array of one element, `u[ndx]` of `uniform S
+    /// u[1]`, which the front end reads at element 0 (lower.rs
+    /// `select_among` makes no compare of one element). glsl_to_nir reads
+    /// `param` for the `deref_array` (glsl_to_nir.cpp:2850-2867); that
+    /// read stays, the element's dereference is the IR's (the index of an
+    /// array of one is 0 for every defined read, ES 1.00 5.7).
+    fn dropped_index(&self, k: u32, j: u8) -> bool {
+        self.param(k, j)
+            .is_some_and(|(_, src, ty)| ty.scalar == ScalarType::I32 && ty.comps == 1 && !is_constant(self.m, src.val))
+    }
+
     /// The old instruction `i`, its sources read at this place.
     fn instr(&mut self, i: u32, out: &mut AVec<'a, Node>) -> Result<(), PassError> {
         let m = self.m;
@@ -2044,9 +2093,20 @@ impl<'a> Emit<'_, 'a> {
         if ns > srcs.len() {
             return Err(shape("an instruction of more than 8 sources"));
         }
+        /* a run-time index's compares share one read of a parameter
+         * ([`index_compare`]); any other value ends the selects */
+        let compare = index_compare(m, i);
+        if !compare && !select_value(m, i) {
+            self.shared = None;
+        }
         let new = self.operands(&srcs[..ns], out)?;
         if let Op::Alu(..) = op {
             self.scalar_reads(&srcs[..ns], &new[..ns]);
+        }
+        if let (true, Op::Alu(AluOp::Ieq, [a, ..])) = (compare, m.instrs[i as usize]) {
+            if self.shared.is_none() {
+                self.shared = self.param_of(a.val.0).map(|(k, j)| (k, j, a.val.0, new[0].val.0));
+            }
         }
         let mut k = 0;
         map_srcs(&mut op, &mut |s| {
@@ -2109,6 +2169,38 @@ fn param_lanes(arg: Src, comps: u8, read: [u8; 4]) -> Result<[u8; 4], PassError>
         ));
     }
     Ok(read.map(|r| lanes.iter().position(|&l| l == r).unwrap_or(0) as u8))
+}
+
+/// The old value `i` is a compare of a run-time index's select (lower.rs
+/// `select_among`, [`Origin::Index`]): `ieq(index, k)`, the condition of
+/// a `Bcsel` of that origin. The front end makes a select of every leaf
+/// a dereference reads (each member of a structure copied whole,
+/// `light = u[i]`), each with its own compares of the index, and records
+/// one read of a parameter index for each select ([`UserCall::reads`]):
+/// every compare of the select reads that one. GLSL evaluates the
+/// dereference's index once (glsl_to_nir.cpp:2916-2929); the later
+/// selects' reads are copies of it, which the translation does not make
+/// (aggregate_uniform.rs `mark_copy`).
+fn index_compare(m: &Module<'_>, i: u32) -> bool {
+    matches!(m.instrs.get(i as usize), Some(Op::Alu(AluOp::Ieq, _)))
+        && m.instrs.iter().enumerate().any(|(k, op)| {
+            matches!(*op, Op::Alu(AluOp::Bcsel, [c, ..]) if c.val.0 == i)
+                && m.origin_of(ValueId(k as u32)) == Some(Origin::Index)
+        })
+}
+
+/// The old value `i` is one of the values a dereference's selects are
+/// made of besides their compares: an element's read of a uniform, a
+/// compare's constant, a select or the store of a slot of a structure
+/// copied whole ([`index_compare`]).
+fn select_value(m: &Module<'_>, i: u32) -> bool {
+    let v = ValueId(i);
+    match m.instrs.get(i as usize) {
+        Some(Op::LoadUniform { .. } | Op::ConstI32(_)) => true,
+        Some(Op::Alu(AluOp::Bcsel, _)) => m.origin_of(v) == Some(Origin::Index),
+        Some(Op::StoreLocal { .. }) => matches!(m.origin_of(v), Some(Origin::Whole { .. })),
+        _ => false,
+    }
 }
 
 /// The built-in call whose expansion the value `i` starts: the result of
