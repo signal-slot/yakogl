@@ -257,7 +257,9 @@ unsafe fn jm_arenas<'m>(slot: &Slot, tops: Tops, vary: PoolTop) -> Result<(Arena
     // live while the open frame's arenas are.
     let copies = unsafe { ARENA_COPIES.get() };
     let a = Arenas {
-        desc: mk(0, tops.desc)?,
+        /* a draw's descriptors are composed in cached memory and go out in
+         * one copy (`Arenas::tops`) */
+        desc: mk(0, tops.desc)?.with_stage(&mut copies.stage),
         data: Pool::resume(REGIONS[1].0, chunks, tops.data)?,
         // SAFETY: the caller's contract.
         code: unsafe { copied_arena(slot, 2, tops.code, &mut copies.code) }?,
@@ -516,19 +518,28 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
     texture_ready(g, d)?;
     let key = open_of(g).ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?.key;
     let views = depth_views(g, d, &key)?;
-    let j = g.jm.as_ref().ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?;
-    let (ctx, gpu_id, mut o) = (j.ctx, j.gpu_id, j.open.ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?);
-    let slot = g.slots[o.slot];
+    let MaliState { jm, slots, .. } = &mut *g;
+    let j = jm.as_mut().ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?;
+    let o = j.open.as_mut().ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?;
+    let slot = &slots[o.slot];
+    /* the frame is drawn into where it is, not in a copy of it (2 KiB, each
+     * way, a draw); a refused draw puts back what it changed */
+    let before = o.frame.frame.mark();
     /* the arenas live in this block only: they are done with the slot's
      * memory before a retry makes its own; a refused draw leaves the open
      * frame's tops as they were */
     let (drawn, tops) = {
         // SAFETY: the open frame's slot: the GPU does not read it until it
         // is submitted.
-        let (mut a, mut vary) = unsafe { jm_arenas(&slot, o.tops, o.vary) }?;
-        let drawn = programs::draw(d, gpu_id, &ctx, &views, &mut o, &mut a, &mut vary);
+        let (mut a, mut vary) = unsafe { jm_arenas(slot, o.tops, o.vary) }?;
+        let drawn = programs::draw(d, j.gpu_id, &j.ctx, &views, o, &mut a, &mut vary);
         (drawn, (a.tops(), vary.top()))
     };
+    if drawn.is_err() {
+        o.frame.frame.undo(before);
+        o.frame.programs.forget_from(o.tops.code);
+    }
+    let (key, target, no_colour, draws) = (o.key, o.target, o.no_colour, o.frame.draws);
     match drawn {
         Ok(()) => {
             (o.tops, o.vary) = tops;
@@ -538,9 +549,6 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
                     let w = writes(&zs);
                     z.written = [z.written[0] || w[0], z.written[1] || w[1]];
                 }
-            }
-            if let Some(j) = g.jm.as_mut() {
-                j.open = Some(o);
             }
             Ok(())
         }
@@ -561,12 +569,12 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
          * ends a frame long before that, which also keeps its job chain
          * far under the Job Header's 16-bit index
          * ([`jm::job::INVALID_JOB_INDEX`]) */
-        Err(e) if o.frame.draws > 0 && no_room(&e) => {
+        Err(e) if draws > 0 && no_room(&e) => {
             let rc = end_open(g);
             if rc != 0 {
                 return Err(Fail::Errno(rc));
             }
-            open_frame(g, o.key, o.target, None, o.no_colour)?;
+            open_frame(g, key, target, None, no_colour)?;
             add_draw(g, d)
         }
         Err(e) => Err(e.into()),
@@ -723,15 +731,37 @@ mod programs {
         varyings: Vec<Varying>,
     }
 
+    impl Tables {
+        const EMPTY: Tables = Tables { sysvals: Vec::new(), push: Vec::new(), ubo: Vec::new(), varyings: Vec::new() };
+
+        fn clear(&mut self) {
+            self.sysvals.clear();
+            self.push.clear();
+            self.ubo.clear();
+            self.varyings.clear();
+        }
+    }
+
+    /// A draw's tables: both stages', and (GL location, attribute record) of
+    /// each record.
+    struct DrawTables {
+        vs: Tables,
+        fs: Tables,
+        attributes: Vec<(u8, u8)>,
+    }
+
+    /// The room of the draw being built: filled again for each, so that a
+    /// draw asks the allocator for nothing once the largest program has been
+    /// drawn.
+    static DRAW_TABLES: Global<DrawTables> =
+        Global::new(DrawTables { vs: Tables::EMPTY, fs: Tables::EMPTY, attributes: Vec::new() });
+
     /// A program as the frame builder reads it: the record's program, and
     /// its tables in the frame builder's types (made at each draw from the
     /// record, which the link compiled; nothing is compiled here).
     pub(super) struct Compiled<'k> {
         program: &'k KeptProgram<'k>,
-        vs: Tables,
-        fs: Tables,
-        /// (GL location, attribute record) of each record.
-        attributes: Vec<(u8, u8)>,
+        tables: &'k DrawTables,
     }
 
     /// The draw's program: the one its link compiled for GPU `gpu_id`,
@@ -751,10 +781,7 @@ mod programs {
         }
     }
 
-    /// A stage's sysvals, push words and uniform block rows.
-    type StageTables = (Vec<Sysval>, Vec<PushWord>, Vec<UboRow>);
-
-    /// The stage's sysvals, push words and uniform block: a word of the
+    /// Into `t`, the stage's sysvals, push words and uniform block: a word of the
     /// sysval buffer (UBO 1, `PAN_UBO_SYSVALS`) is a component of its
     /// 16-byte slot; one of the uniform block (UBO 0) is the GL uniform
     /// storage's dword (or two as fp16 halves) the compile named, which
@@ -762,11 +789,13 @@ mod programs {
     /// (pan_cmdstream.c:1590-1651); the block's rows when the stage reads
     /// it from memory. A stage naming a uniform buffer past those two is
     /// refused ([`NOT_BUILT_JM_UNIFORMS`]: ES 2.0 has no uniform blocks).
-    fn stage_tables(s: &KeptStage) -> Result<StageTables, FrameError> {
-        let sysvals = s.sysvals.iter().map(|&v| sysval(v)).collect::<Result<Vec<_>, _>>()?;
-        let mut push = Vec::new();
+    fn stage_tables(s: &KeptStage, t: &mut Tables) -> Result<(), FrameError> {
+        t.clear();
+        for &v in s.sysvals {
+            t.sysvals.push(sysval(v)?);
+        }
         for p in s.push {
-            push.push(match *p {
+            t.push.push(match *p {
                 BiPush::Sysval { offset } => {
                     PushWord::Sysval { sysval: usize::from(offset / 16), component: usize::from(offset % 16 / 4) }
                 }
@@ -783,9 +812,8 @@ mod programs {
         if s.ubo_count > 2 {
             return Err(FrameError::NotBuilt(NOT_BUILT_JM_UNIFORMS));
         }
-        let ubo =
-            s.ubo.iter().map(|r| UboRow { dword: r.dword, word: r.word, comps: r.comps, halves: r.halves }).collect();
-        Ok((sysvals, push, ubo))
+        t.ubo.extend(s.ubo.iter().map(|r| UboRow { dword: r.dword, word: r.word, comps: r.comps, halves: r.halves }));
+        Ok(())
     }
 
     /// `pan_varying_format` (src/panfrost/compiler/pan_nir_collect_varyings.c:
@@ -836,12 +864,11 @@ mod programs {
         }
     }
 
-    fn tables<'k>(p: &'k KeptProgram<'k>) -> Result<Compiled<'k>, FrameError> {
-        let (vs_sysvals, vs_push, vs_ubo) = stage_tables(&p.vs.stage)?;
-        let (fs_sysvals, fs_push, fs_ubo) = stage_tables(&p.fs.stage)?;
-        let mut vs_varyings = Vec::new();
+    fn tables<'k>(p: &'k KeptProgram<'k>, t: &'k mut DrawTables) -> Result<Compiled<'k>, FrameError> {
+        stage_tables(&p.vs.stage, &mut t.vs)?;
+        stage_tables(&p.fs.stage, &mut t.fs)?;
         for v in p.vs.varyings {
-            vs_varyings.push(match *v {
+            t.vs.varyings.push(match *v {
                 VsVarying::Position => Varying { slot: VaryingSlot::Position, format: 0, offset: 0 },
                 VsVarying::PointSize => Varying { slot: VaryingSlot::PointSize, format: 0, offset: 0 },
                 VsVarying::Generic { location, alu_type, ncomps, offset } => {
@@ -852,7 +879,6 @@ mod programs {
         /* a fragment slot reads the vertex slot of its location: the base
          * type its own, the size and the count the vertex shader's
          * (`panfrost_bi_emit_varying_descs`, G/pan_cmdstream.c:2737-2824) */
-        let mut fs_varyings = Vec::new();
         for &(location, ty) in p.fs.varyings {
             let vs = p.vs.varyings.iter().find_map(|v| match *v {
                 VsVarying::Generic { location: l, alu_type, ncomps, offset } if l == location => {
@@ -861,7 +887,7 @@ mod programs {
                 _ => None,
             });
             let slot = generic(location)?;
-            fs_varyings.push(match vs {
+            t.fs.varyings.push(match vs {
                 Some((vty, ncomps, offset)) => {
                     let t = AluType(ty.base().0 | vty.size());
                     Varying { slot, format: varying_format(t, ncomps)?, offset }
@@ -869,17 +895,12 @@ mod programs {
                 None => Varying { slot, format: Format::CONSTANT.0 << 12 | RgbComponentOrder::RGBA.0, offset: 0 },
             });
         }
-        let mut attributes = Vec::new();
+        t.attributes.clear();
         for (r, &slot) in p.vs.attributes.iter().enumerate() {
             let loc = slot.checked_sub(VERT_ATTRIB_GENERIC0).ok_or(FrameError::NotBuilt(NOT_BUILT_JM_ATTRIBUTE))?;
-            attributes.push((loc, r as u8));
+            t.attributes.push((loc, r as u8));
         }
-        Ok(Compiled {
-            program: p,
-            vs: Tables { sysvals: vs_sysvals, push: vs_push, ubo: vs_ubo, varyings: vs_varyings },
-            fs: Tables { sysvals: fs_sysvals, push: fs_push, ubo: fs_ubo, varyings: fs_varyings },
-            attributes,
-        })
+        Ok(Compiled { program: p, tables: t })
     }
 
     fn stage_info<'a>(t: &'a Tables, varying_bytes: u32, colour_outputs: u32) -> StageInfo<'a> {
@@ -908,11 +929,11 @@ mod programs {
         let (v, f) = (&c.program.vs, &c.program.fs);
         let vs = ProgramInfo {
             stage: Stage::Vertex,
-            info: stage_info(&c.vs, v.generic_size, 0),
+            info: stage_info(&c.tables.vs, v.generic_size, 0),
             work_reg_count: v.stage.work_reg_count,
             preload: v.stage.preload,
-            attribute_count: c.attributes.len() as u32,
-            varyings: &c.vs.varyings,
+            attribute_count: c.tables.attributes.len() as u32,
+            varyings: &c.tables.vs.varyings,
             ubo_count: v.stage.ubo_count,
             texture_count: 0,
             sampler_count: 0,
@@ -946,7 +967,7 @@ mod programs {
          * stores past the colour buffers the compile removed) */
         let colour_outputs =
             f.blend_types.iter().enumerate().fold(0u32, |m, (rt, &ty)| if ty != 0 { m | 1 << rt } else { m });
-        let mut info = stage_info(&c.fs, 0, colour_outputs);
+        let mut info = stage_info(&c.tables.fs, 0, colour_outputs);
         /* `contains_barrier` (pan_compiler.c:276) */
         info.requires_helper_threads = f.helper_threads;
         info.can_discard = f.can_discard;
@@ -960,7 +981,7 @@ mod programs {
             work_reg_count: f.stage.work_reg_count,
             preload: f.stage.preload,
             attribute_count: 0,
-            varyings: &c.fs.varyings,
+            varyings: &c.tables.fs.varyings,
             ubo_count: f.stage.ubo_count,
             texture_count: 0,
             sampler_count: 0,
@@ -1143,7 +1164,7 @@ mod programs {
     }
 
     /// The tables of a program with none (a frame shader's).
-    static NO_TABLES: Tables = Tables { sysvals: Vec::new(), push: Vec::new(), ubo: Vec::new(), varyings: Vec::new() };
+    static NO_TABLES: Tables = Tables::EMPTY;
 
     /// The end of the open frame `o`: its frame shaders, when it keeps its
     /// target (no colour clear) or the planes `zs_kept` of its
@@ -1197,7 +1218,9 @@ mod programs {
         vary: &mut Pool,
     ) -> Result<(), FrameError> {
         let mut clock = Timer::start();
-        let c = tables(of(d, gpu_id)?)?;
+        // SAFETY: the back end's single-threaded contract; the tables are
+        // read until this draw is built, and no other draw is meanwhile.
+        let c = tables(of(d, gpu_id)?, unsafe { DRAW_TABLES.get() })?;
         let (mut vi, mut fi) = infos(&c);
         /* each stage's texture and sampler tables: index i holds the
          * texture of the sampler binding the compile named for index i
@@ -1222,18 +1245,20 @@ mod programs {
             components: 0,
             instance_divisor: 0,
         }; 16];
-        let n = vertex_attributes(d, &c.attributes, &mut a.data, &mut attributes)?;
+        let n = vertex_attributes(d, &c.tables.attributes, &mut a.data, &mut attributes)?;
         /* the data arena's order as on arch 10: the attributes, then the
          * indices (`super::indices`) */
         let bounds = index_bounds(d)?;
         let indices = super::indices(d, &mut a.data)?;
-        let fs_tex = super::stage_textures(d, false, views, &mut a.data)?;
-        let vs_tex = super::stage_textures(d, true, views, &mut a.data)?;
+        // SAFETY: as the tables above.
+        let [fs_room, vs_room] = unsafe { super::STAGE_TEXTURES.get() };
+        let fs_tex = super::stage_textures(d, false, views, &mut a.data, fs_room)?;
+        let vs_tex = super::stage_textures(d, true, views, &mut a.data, vs_room)?;
         clock.lap(Step::BackVertex);
         let vs_words = super::uniform_words(d.vs_uniform_cpu, d.vs_uniform_dwords);
         let fs_words = super::uniform_words(d.fs_uniform_cpu, d.fs_uniform_dwords);
-        let mut vs_buf = [0u32; super::program::UNIFORM_WORDS_MAX];
-        let vs_uniforms = with_moved(vs_words, fs_words, c.program.vs.moved, &mut vs_buf)?;
+        // SAFETY: as the tables above.
+        let vs_uniforms = with_moved(vs_words, fs_words, c.program.vs.moved, unsafe { VS_WORDS.get() })?;
         clock.lap(Step::BackUniforms);
         let draw: DrawCall<'_, JmProgram<'_>> = DrawCall {
             vs: &vs,
@@ -1271,8 +1296,8 @@ mod programs {
             },
             front_cw: d.front_cw,
             cull: cull(d.cull)?,
-            textures: fs_tex.as_ref().map_or(&[], |(t, n)| &t[..*n]),
-            vs_textures: vs_tex.as_ref().map_or(&[], |(t, n)| &t[..*n]),
+            textures: fs_tex,
+            vs_textures: vs_tex,
             occlusion_query: None,
             blend_shader,
             alpha_to_coverage: d.alpha_to_coverage,
@@ -1281,6 +1306,10 @@ mod programs {
         clock.lap(Step::BackEmit);
         drawn
     }
+
+    /// The room [`with_moved`] puts a draw's words together in: 6 KiB, which
+    /// a draw writes only as far as its words go.
+    static VS_WORDS: Global<[u32; super::super::program::UNIFORM_WORDS_MAX]> = Global::zeroed();
 
     /// The vertex stage's uniform words `vs` with the fragment uniforms
     /// the link moved into the vertex shader (`moved`,

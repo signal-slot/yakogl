@@ -140,6 +140,7 @@ impl<const L: usize> Spans<L> {
     }
 
     /// `false`: the list is full.
+    #[inline(always)]
     fn push(&mut self, span: Span) -> bool {
         let Some(s) = self.at.get_mut(self.n) else { return false };
         s.write(span);
@@ -192,18 +193,41 @@ impl<const W: usize, const L: usize> Packer<W, L> {
     }
 
     /// The raw bits of one field, `size` bits from bit `start`. Inlined into
-    /// the generated packers: most fields of a descriptor are zero, and where
-    /// `start` and `size` are constants a zero is one comparison.
+    /// the generated packers, where `start` and `size` are constants: most
+    /// fields of a descriptor are zero, and a zero is one comparison; a field
+    /// inside one word that packs as it should, or a whole aligned pair of
+    /// words (an address), is a test and a few stores.
+    /// Everything else, and every refusal, is [`Packer::put_bits`].
     #[inline(always)]
     pub fn put(&mut self, field: &'static str, start: u32, size: u32, raw: u64) -> Result<(), PackError> {
         if raw == 0 && start + size <= W as u32 * 32 {
             return Ok(());
         }
+        let (w, bit) = ((start / 32) as usize, start % 32);
+        if size > 0 && bit + size <= 32 && w < W && raw >> size == 0 {
+            let mask = (u32::MAX >> (32 - size)) << bit;
+            if self.taken[w] & mask == 0 && self.claims.push((start, start + size - 1, field)) {
+                self.taken[w] |= mask;
+                self.words[w] |= (raw as u32) << bit;
+                return Ok(());
+            }
+        }
+        if size == 64
+            && bit == 0
+            && w + 1 < W
+            && self.taken[w] | self.taken[w + 1] == 0
+            && self.claims.push((start, start + 63, field))
+        {
+            (self.taken[w], self.taken[w + 1]) = (u32::MAX, u32::MAX);
+            (self.words[w], self.words[w + 1]) = (raw as u32, (raw >> 32) as u32);
+            return Ok(());
+        }
         self.put_bits(field, start, size, raw)
     }
 
-    /// [`Packer::put`] of a value that is not zero, or of a field outside the
-    /// structure.
+    /// [`Packer::put`] of any value: the fields that span words, and the ones
+    /// that are refused.
+    #[inline(never)]
     fn put_bits(&mut self, field: &'static str, start: u32, size: u32, raw: u64) -> Result<(), PackError> {
         if size < 64 && raw >> size != 0 {
             return Err(self.err(field, Refusal::TooWide { value: raw, bits: size }));
@@ -307,7 +331,7 @@ impl<const W: usize, const L: usize> Packer<W, L> {
     /// name is Mesa's header default for a field without one; it is accepted
     /// here only if [`Packer::finish`] finds the field's bits taken by a
     /// non-zero field of another arm of a union.
-    #[inline]
+    #[inline(always)]
     pub fn enum_value(
         &mut self,
         field: &'static str,

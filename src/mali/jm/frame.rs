@@ -23,6 +23,7 @@ use super::super::genxml::v7::{
     STarget, SamplePattern, TieBreakRule, TilerContext, TilerHeap, ZInternalFormat, ZsCrcExtension, ZsFormat, ZsTarget,
 };
 use super::job::Chain;
+use super::packed::Packed;
 use super::preload::{self, Preload, INVALID_PRELOAD};
 
 /// A frame the builder does not build yet.
@@ -196,6 +197,34 @@ pub struct OpenFrame {
     /// The largest thread-local storage a draw's programs use
     /// (`batch->stack_size`).
     pub tls_size: u32,
+    /// The descriptors its draws repeat.
+    pub packed: Packed,
+}
+
+/// What a draw changes of an [`OpenFrame`] and a refused one gives back.
+#[derive(Clone, Copy, Debug)]
+pub struct Mark {
+    vtc: Chain,
+    tiler_context: Option<u64>,
+    local_storage: Option<Block>,
+    tls_size: u32,
+}
+
+impl OpenFrame {
+    pub fn mark(&self) -> Mark {
+        Mark {
+            vtc: self.vtc,
+            tiler_context: self.tiler_context,
+            local_storage: self.local_storage,
+            tls_size: self.tls_size,
+        }
+    }
+
+    /// The frame as it was at `m`; the arenas are the caller's to rewind.
+    pub fn undo(&mut self, m: Mark) {
+        (self.vtc, self.tiler_context, self.local_storage, self.tls_size) =
+            (m.vtc, m.tiler_context, m.local_storage, m.tls_size);
+    }
 }
 
 /// The data a kick takes: the vertex/tiler chain's first job and the
@@ -238,6 +267,7 @@ pub fn begin_frame(target: Target, zs: Option<ZsAttachment>, clear: Clear) -> Re
         tiler_context: None,
         local_storage: None,
         tls_size: 0,
+        packed: Packed::default(),
     })
 }
 

@@ -137,6 +137,7 @@ pub struct StageInfo<'a> {
 
 /// The value of one sysval component for this draw. `flip_height` is the
 /// target's height when it is top-down ([`DrawCall::flip_y`]).
+#[inline]
 pub fn sysval(s: Sysval, component: usize, v: &Viewport, flip_height: Option<u32>, blend_color: &[f32; 4]) -> f32 {
     /* _mesa_get_viewport_xform (Mesa 26.2.1, src/mesa/main/viewport.c:535-561): GL's
      * lower-left origin, depth -1..1 */
@@ -162,6 +163,7 @@ pub fn sysval(s: Sysval, component: usize, v: &Viewport, flip_height: Option<u32
 /// (Mesa 26.2.1 pan_cmdstream.c:1590-1651) on every arch. The caller has
 /// checked that the word names a slot of `sysvals` and dwords of
 /// `uniforms`.
+#[inline]
 pub fn push_word<P>(w: PushWord, sysvals: &[Sysval], d: &DrawCall<'_, P>, target_height: u32, uniforms: &[u32]) -> u32 {
     let flip = d.flip_y.then_some(target_height);
     match w {
@@ -811,6 +813,28 @@ pub const SWIZZLE_BGR1: u32 = swizzle4(2, 1, 0, 5);
 pub const SWIZZLE_RRR1: u32 = swizzle4(0, 0, 0, 5);
 
 impl SampledTexture {
+    /// No texture: what room for one holds before it is written.
+    pub const EMPTY: SampledTexture = SampledTexture {
+        width: 0,
+        height: 0,
+        level: [TextureLevel { gpu: 0, row_stride: 0 }; MAX_TEXTURE_LEVELS],
+        levels: 0,
+        faces: 0,
+        array: false,
+        volume: false,
+        format: 0,
+        layout: TexelLayout::Texel32,
+        block_bytes: 0,
+        swizzle: 0,
+        min_nearest: false,
+        mag_nearest: false,
+        mipmap: MipmapMode::NONE,
+        wrap_s: WrapMode::REPEAT,
+        wrap_t: WrapMode::REPEAT,
+        wrap_r: WrapMode::REPEAT,
+        compare: None,
+    };
+
     /// A cube map: six faces that are not a 2D array's layers.
     pub fn is_cube(&self) -> bool {
         self.faces == 6 && !self.array && !self.volume
