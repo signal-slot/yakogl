@@ -111,14 +111,10 @@
 //!   47.25 MHz exactly. No mode_valid path of NXP's chain refuses it, so the
 //!   refusal seen on 2026-12-24 comes from elsewhere (the display stack's
 //!   choice of mode, the EDID read, the sink): display-survey's question.
-//! - The panel's own EDID has not been read (Waveshare publishes none,
-//!   `docs/notes/imx8mn-display-800x800.md` section 1), so its preferred
-//!   mode has no verdict yet. The only timing Waveshare publishes, the
-//!   Raspberry Pi line `800 0 68 32 200 800 0 68 32 200 ... 59400000`
-//!   (59.4 MHz, 1100 x 1100), fits: P 5, M 594, S 2, 356.4 Mbit/s a lane,
-//!   exactly; 59.4 MHz is VIDEO_PLL1's 594 MHz table rate divided by 10.
-//!   [`fit_edid`] gives the verdict for the panel's EDID once its bytes are a
-//!   fixture.
+//! - The panel's own mode (its EDID, read on 2026-12-27: 800x800 at 60 Hz,
+//!   1100 x 900 at 59.4 MHz; `docs/notes/imx8mn-display-800x800.md` section 1)
+//!   fits: P 5, M 594, S 2, 356.4 Mbit/s a lane on 4 lanes, exactly; 59.4 MHz
+//!   is VIDEO_PLL1's 594 MHz table rate divided by 10. The board shows it.
 
 use super::{pll_candidates, Pms};
 use crate::ip::adv7535;
@@ -321,6 +317,7 @@ pub fn fit_edid(edid: &[u8], lanes: u32, ref_hz: u32) -> Result<(VideoMode, Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ip::edid::wsd034;
     use crate::video::{edid_dtd, FHD1080_60};
 
     /// The EVK's `adi,dsi-lanes` (K:dts/imx8mn-evk.dtsi:285).
@@ -337,25 +334,6 @@ mod tests {
     /// 2026-12-24. Flags: digital separate sync, +hsync, -vsync.
     const CVT_800X800_DTD: [u8; 18] =
         [0x75, 0x12, 0x20, 0xa0, 0x30, 0x20, 0x17, 0x30, 0x30, 0x20, 0x3a, 0x00, 0, 0, 0, 0, 0, 0x1a];
-
-    /// The only timing Waveshare publishes for the 3.4" 800x800 panel: the
-    /// wiki's Raspberry Pi `hdmi_timings=800 0 68 32 200 800 0 68 32 200 0
-    /// 0 0 60 0 59400000 0`, read in the firmware's field order
-    /// (`docs/notes/imx8mn-display-800x800.md` section 1). Not an EDID.
-    const WAVESHARE_HDMI_TIMINGS: VideoMode = VideoMode {
-        pixel_clock_hz: 59_400_000,
-        hactive: 800,
-        hfront: 68,
-        hsync: 32,
-        hback: 200,
-        vactive: 800,
-        vfront: 68,
-        vsync: 32,
-        vback: 200,
-        hsync_high: false,
-        vsync_high: false,
-        de_high: true,
-    };
 
     /// A base EDID block whose only content is `dtd` as the first detailed
     /// timing (header and checksum valid). For the EDID path only.
@@ -406,10 +384,12 @@ mod tests {
         assert_eq!(v, Ok(f));
     }
 
-    /// The panel's published timing (its EDID is not in the tree): fits.
+    /// The 800x800 panel's preferred mode, from its EDID: fits.
     #[test]
-    fn waveshare_published_timing_fits() {
-        let f = fit(&WAVESHARE_HDMI_TIMINGS, LANES, IMX8MN_DSIM_REF_HZ).unwrap();
+    fn the_panels_edid_mode_fits() {
+        let (m, f) = fit_edid(&wsd034::EDID, LANES, IMX8MN_DSIM_REF_HZ).unwrap();
+        assert_eq!(m, wsd034::MODE);
+        let f = f.unwrap();
         assert_eq!(f.lane_rate_hz, 356_400_000);
         assert_eq!((f.pms.p, f.pms.m, f.pms.s, f.pms.fout_hz), (5, 594, 2, 356_400_000));
         assert_eq!(f.pixel.pll_hz / u64::from(f.pixel.pre * f.pixel.post), 59_400_000);

@@ -59,34 +59,18 @@ pub fn fit_preferred(edid: &[u8], lanes: u32, ref_hz: u32) -> Result<(VideoMode,
 }
 
 #[cfg(test)]
+pub(crate) mod wsd034;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::video::FHD1080_60;
 
     const LANES: u32 = 4;
-    /// [`WAVESHARE`] as an EDID can hold it (see the test below).
-    const ENC: VideoMode = VideoMode { vfront: 63, vback: 205, ..WAVESHARE };
     const REF: u32 = mode_fit::IMX8MN_DSIM_REF_HZ;
-
-    /// The published Waveshare 3.4" timing (module note of `mode_fit`).
-    const WAVESHARE: VideoMode = VideoMode {
-        pixel_clock_hz: 59_400_000,
-        hactive: 800,
-        hfront: 68,
-        hsync: 32,
-        hback: 200,
-        vactive: 800,
-        vfront: 68,
-        vsync: 32,
-        vback: 200,
-        hsync_high: false,
-        vsync_high: false,
-        de_high: true,
-    };
 
     /// What an EDID detailed timing can hold: the vertical front porch is 6
     /// bits (0-63), the vertical sync 6 bits, the horizontal ones 10 bits.
-    /// The published Waveshare vertical front porch, 68, is over it.
     fn encodable(m: &VideoMode) -> bool {
         m.hfront < 1024 && m.hsync < 1024 && m.vfront < 64 && m.vsync < 64
     }
@@ -135,27 +119,24 @@ mod tests {
         assert!(v.is_ok());
     }
 
-    /// The published timing has a vertical front porch of 68 lines; an EDID
-    /// detailed timing holds at most 63 (6 bits: byte 10 high nibble and
-    /// byte 11 bits 3:2), so the synthetic EDID moves the 5 lines to the back
-    /// porch (205): same vertical total, same active area, same horizontal
-    /// timing, clock and polarities. Everything else parses back exactly.
+    /// The panel's own EDID: exactly one mode in the base block, its 60 Hz
+    /// total, and `mode_fit` accepts it on four lanes.
     #[test]
-    fn waveshare_timing_parses_back_and_fits() {
-        assert!(!encodable(&WAVESHARE));
-        let enc = VideoMode { vfront: 63, vback: 205, ..WAVESHARE };
-        let e = block(&[enc]);
-        let m = preferred(&e).unwrap();
-        assert_eq!(m, enc);
-        assert_eq!(
-            (m.pixel_clock_hz, m.hactive, m.hfront, m.hsync, m.hback, m.vactive, m.vsync),
-            (59_400_000, 800, 68, 32, 200, 800, 32)
-        );
-        assert_eq!((m.vtotal(), m.htotal()), (WAVESHARE.vtotal(), WAVESHARE.htotal()));
-        assert_eq!((m.hsync_high, m.vsync_high), (false, false));
-        let (_, v) = fit_preferred(&e, LANES, REF).unwrap();
-        assert_eq!(v, mode_fit::fit(&WAVESHARE, LANES, REF));
+    fn the_wsd034_panel_edid_gives_800x800_at_60_hz() {
+        assert_eq!(preferred(&wsd034::EDID), Ok(wsd034::MODE));
+        let m = wsd034::MODE;
+        assert_eq!((m.htotal(), m.vtotal(), m.refresh_mhz(m.pixel_clock_hz)), (1100, 900, 60_000));
+        let mut seen = [None; 4];
+        for_each_dtd(&wsd034::EDID, |i, m| seen[i] = Some(m)).unwrap();
+        assert_eq!(seen, [Some(wsd034::MODE), None, None, None]);
+        let (_, v) = fit_preferred(&wsd034::EDID, LANES, REF).unwrap();
         assert_eq!(v.unwrap().lane_rate_hz, 356_400_000);
+        // the extension block is whole too
+        assert!(edid_block_ok(wsd034::EDID[..128].try_into().unwrap()));
+        assert_eq!(wsd034::EDID[128..].iter().fold(0u8, |a, &x| a.wrapping_add(x)), 0);
+        // and the encoder of these tests writes the same descriptor (the
+        // panel leaves the image size and border fields zero)
+        assert_eq!(encode(&m), wsd034::EDID[DESC_AT..DESC_AT + DESC_LEN]);
     }
 
     #[test]
@@ -163,18 +144,18 @@ mod tests {
         // slot 1 is left as a display descriptor (zero clock)
         let mut e = block(&[FHD1080_60]);
         let at = DESC_AT + 2 * DESC_LEN;
-        e[at..at + DESC_LEN].copy_from_slice(&encode(&ENC));
+        e[at..at + DESC_LEN].copy_from_slice(&encode(&wsd034::MODE));
         e[127] = 0;
         let sum = e.iter().fold(0u8, |a, &x| a.wrapping_add(x));
         e[127] = sum.wrapping_neg();
         let mut seen = [None; 4];
         for_each_dtd(&e, |i, m| seen[i] = Some(m)).unwrap();
-        assert_eq!(seen, [Some(FHD1080_60), None, Some(ENC), None]);
+        assert_eq!(seen, [Some(FHD1080_60), None, Some(wsd034::MODE), None]);
     }
 
     #[test]
     fn bad_blocks_are_refused() {
-        let good = block(&[ENC]);
+        let good = block(&[wsd034::MODE]);
         assert_eq!(for_each_dtd(&good[..127], |_, _| ()), Err(-EINVAL));
         let mut bad_sum = good;
         bad_sum[127] ^= 1;
@@ -190,6 +171,6 @@ mod tests {
         // an extension block after a good base block is skipped
         let mut with_ext = [0u8; 256];
         with_ext[..128].copy_from_slice(&good);
-        assert_eq!(preferred(&with_ext), Ok(ENC));
+        assert_eq!(preferred(&with_ext), Ok(wsd034::MODE));
     }
 }

@@ -631,6 +631,7 @@ mod tests {
     use crate::env::Level;
     use crate::errno::ENODEV;
     use crate::ip::adv7535::{reg, BUS_DSI_CEC, BUS_EDID, BUS_MAIN};
+    use crate::ip::edid::wsd034;
     use crate::ip::elcdif::r as lr;
     use crate::model::TestEnv;
     use crate::soc::imx8mp::regs::mipi_dsi as dr;
@@ -785,23 +786,6 @@ mod tests {
         }
     }
 
-    /// The published Waveshare 3.4" timing as an EDID holds it: the
-    /// vertical front porch 68 is over a detailed timing's 6 bits, so 5
-    /// lines move to the back porch (as `ip::edid`'s test does).
-    const WAVESHARE_ENC: VideoMode = VideoMode {
-        pixel_clock_hz: 59_400_000,
-        hactive: 800,
-        hfront: 68,
-        hsync: 32,
-        hback: 200,
-        vactive: 800,
-        vfront: 63,
-        vsync: 32,
-        vback: 205,
-        hsync_high: false,
-        vsync_high: false,
-        de_high: true,
-    };
     const FB_1080: usize = 1920 * 1080 * 4;
 
     fn dtd(m: &VideoMode) -> [u8; 18] {
@@ -853,19 +837,19 @@ mod tests {
     }
 
     #[test]
-    fn the_waveshare_timing_edid_gives_800x800_on_the_bridges_three_lanes() {
-        let e = edid_with(&WAVESHARE_ENC);
+    fn the_panels_edid_gives_800x800_on_the_bridges_three_lanes() {
+        let e = wsd034::EDID;
         let c = choose(Ok(&e), FB_1080).unwrap();
-        assert_eq!((c.mode, c.source, c.verdict), (WAVESHARE_ENC, Source::Edid, Verdict::Ok));
+        assert_eq!((c.mode, c.source, c.verdict), (wsd034::MODE, Source::Edid, Verdict::Ok));
         // 59.4 MHz <= 80 MHz: the tree's ADV7535 runs 3 lanes, so does the DSIM
         assert_eq!(c.lanes, 3);
         assert_eq!(u32::from(adv7535::dsi_lanes(&c.mode)), c.lanes);
-        assert_eq!(c.fit, mode_fit::fit(&WAVESHARE_ENC, 3, IMX8MN_DSIM_REF_HZ).unwrap());
+        assert_eq!(c.fit, mode_fit::fit(&wsd034::MODE, 3, IMX8MN_DSIM_REF_HZ).unwrap());
         assert_eq!(c.fit.lane_rate_hz, 475_200_000);
-        assert!(mode_fit::fit(&WAVESHARE_ENC, 4, IMX8MN_DSIM_REF_HZ).is_ok(), "the DT's 4 lanes accept it too");
+        assert!(mode_fit::fit(&wsd034::MODE, 4, IMX8MN_DSIM_REF_HZ).is_ok(), "the DT's 4 lanes accept it too");
         assert_eq!(line(&c), "display: mode 800x800@59400000 from edid, fit ok");
         // the 800x800 buffer is enough for it
-        assert_eq!(choose(Ok(&e), 800 * 800 * 4).unwrap().mode, WAVESHARE_ENC);
+        assert_eq!(choose(Ok(&e), 800 * 800 * 4).unwrap().mode, wsd034::MODE);
     }
 
     #[test]
@@ -880,7 +864,7 @@ mod tests {
         // an EDID clock (10 kHz steps) that some rule after the bridge's
         // refuses (the PLLs cannot make it exactly), the first above 60 MHz
         let odd = (6001..7000u32)
-            .map(|c| VideoMode { pixel_clock_hz: c * 10_000, ..WAVESHARE_ENC })
+            .map(|c| VideoMode { pixel_clock_hz: c * 10_000, ..wsd034::MODE })
             .find(|m| fit_both(m).is_err())
             .expect("a refused clock");
         let c = choose(Ok(&edid_with(&odd)), FB_1080).unwrap();
@@ -977,7 +961,7 @@ mod tests {
     fn prepare_without_a_sink_falls_back_and_says_so() {
         let log: Log = Rc::default();
         let hw = Hw::new(&log);
-        let adv = Adv::new(&log, &edid_with(&WAVESHARE_ENC));
+        let adv = Adv::new(&log, &wsd034::EDID);
         adv.hpd.set(false);
         let os = TestEnv::default();
         let c = prepare(&hw, &os, &adv, &B, |_| Ok(()), FB_1080).unwrap();
@@ -1002,10 +986,10 @@ mod tests {
     fn start_runs_pixel_clock_lcdif_dsim_then_the_bridge() {
         let log: Log = Rc::default();
         let hw = Hw::new(&log);
-        let adv = Adv::new(&log, &edid_with(&WAVESHARE_ENC));
+        let adv = Adv::new(&log, &wsd034::EDID);
         let os = TestEnv::default();
         let c = prepare(&hw, &os, &adv, &B, |_| Ok(()), FB_1080).unwrap();
-        assert_eq!(c.mode, WAVESHARE_ENC);
+        assert_eq!(c.mode, wsd034::MODE);
         log.borrow_mut().clear();
         let fb = 0x6800_0000u64;
         start(&hw, &os, &adv, &B, &c, fb).unwrap();
@@ -1055,7 +1039,7 @@ mod tests {
 
     #[test]
     fn the_c_struct_round_trips_and_a_changed_one_is_refused() {
-        let c = choose(Ok(&edid_with(&WAVESHARE_ENC)), FB_1080).unwrap();
+        let c = choose(Ok(&wsd034::EDID), FB_1080).unwrap();
         let s = ffi::to_c(&c);
         assert_eq!((s.hactive, s.vactive, s.lanes, s.from_edid, s.flags), (800, 800, 3, 1, 4));
         let back = ffi::from_c(&s).unwrap();
@@ -1069,7 +1053,7 @@ mod tests {
         let t = lcdif_timing(&FHD1080_60);
         assert_eq!((t.h_total(), t.v_total(), t.pixel_clock_hz), (2200, 1125, 148_500_000));
         assert_eq!(t.pol, Polarity { hsync_low: false, vsync_low: false, de_low: false, pxck_falling: false });
-        let t = lcdif_timing(&WAVESHARE_ENC);
+        let t = lcdif_timing(&wsd034::MODE);
         assert_eq!((t.pol.hsync_low, t.pol.vsync_low), (true, true));
     }
 }
