@@ -1422,6 +1422,16 @@ pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
          * nothing, where glsl::passes_nir sees a literal and a tree of the
          * same operation with a literal in it, which it moves
          * (`(c1 * k) * c2`, `k` a `const` variable's read) */
+        /* an integer sum or product whose value is computed here: every
+         * leaf is a constant (a grafted local's, as the passes after the
+         * grafting see it), and two's complement sums and products give
+         * the same value in any order, so whatever either walk moves, NIR
+         * folds the tree to that one constant (`int(false) + k + j.x` of a
+         * local `int k = l.s;` and `const ivec3 l, j`,
+         * random.all_features.vertex.61) */
+        if matches!(a, AluOp::Iadd | AluOp::Imul) && matches!(k.get(i), Some(K::Yes(_))) {
+            continue;
+        }
         if c == [true, true] {
             for at in 0..2 {
                 let other = s[1 - at].val;
