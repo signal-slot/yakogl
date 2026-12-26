@@ -482,6 +482,54 @@ has "shim: a child's read is seen" "o ROOT/tools/c.py" "$events"
 has "shim: a git command's words are written" "$(printf 'g ROOT\x1frev-parse\x1fHEAD')" "$events"
 hasnt "shim: a path outside the tree is not written" "o /etc/hostname" "$events"
 
+# A process with threads (git refreshes its index on up to 20): 32 threads
+# look at 2200 paths each, more lines together than the shim's table of
+# written lines holds. The shim's state is under one lock, so the process
+# ends and its file holds every path once. Without the lock the table's
+# count lost increments, the table filled past its limit and the search for
+# a free slot never ended: about one such process in 30 hung on a 64-core
+# host (and eight rows of the nightly of 2026-12-24, in `git describe
+# --dirty`). 30 processes here, so the old shim fails this most of the time
+# and the locked one never.
+cat > "$tmp/threads.c" <<'EOF'
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/stat.h>
+static int per;
+static void *run(void *a) {
+    long t = (long)a;
+    char p[256];
+    struct stat st;
+    for (int i = 0; i < per; i++) {
+        snprintf(p, sizeof p, "/nonexistent/a-long-directory-name-to-hash/and-another-one-below-it/t%ld/f%d", t, i);
+        lstat(p, &st);
+    }
+    return 0;
+}
+int main(int c, char **v) {
+    if (c != 3) return 2;
+    int n = atoi(v[1]);
+    pthread_t th[64];
+    per = atoi(v[2]);
+    if (n < 1 || n > 64) return 2;
+    for (long i = 0; i < n; i++) pthread_create(&th[i], 0, run, (void *)i);
+    for (int i = 0; i < n; i++) pthread_join(th[i], 0);
+    return 0;
+}
+EOF
+cc -O2 -o "$tmp/threads" "$tmp/threads.c" -lpthread
+check "shim, threads: the threaded program builds" $?
+hung=0
+for i in $(seq 1 30); do
+  rm -rf "$tmp/thr" && mkdir "$tmp/thr" || exit 1
+  ROWTRACE_DIR="$tmp/thr" LD_PRELOAD="$tmp/rowtrace.so" timeout 60 "$tmp/threads" 32 2200 || hung=$((hung + 1))
+done
+[ "$hung" = 0 ]
+check "shim, threads: a process whose 32 threads look at more paths than the table holds ends, 30 times of 30 ($hung did not)" $?
+has "shim, threads: its file holds each path once" "70400 70400" \
+  "$(cat "$tmp/thr"/* | grep '^s /nonexistent/' | sort | uniq -c | awk '{ n++; t += $1 } END { print n + 0, t + 0 }')"
+
 # A row's own trace directory (check.sh's run_row exports ROWTRACE_DIR in
 # the row's shell): that shell's reads from then on, its subshells' and its
 # children's land there, each line once per process; nothing is written
