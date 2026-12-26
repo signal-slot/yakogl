@@ -2172,7 +2172,9 @@ fn stage_metas(d: &GlesDraw) -> Result<(StageMeta, StageMeta), FrameError> {
 /// frame's arenas start at top 0 (`open_frame`) and every write to them goes
 /// through its `Arena`, which writes the copy too, so below the top a copy
 /// is what the slot's memory holds. One pair serves every slot, as only the
-/// open frame's arenas are ever resumed.
+/// open frame's arenas are ever resumed. The arch-7 path's table
+/// (`JmProgramCache`, `backend_jm.rs` `jm_arenas`) reads the same code copy:
+/// a build drives one GPU, and it has no descriptors to compare.
 struct ArenaCopies {
     code: [u8; CODE_BYTES],
     spds: [u8; SPD_BYTES],
@@ -2215,6 +2217,26 @@ impl Arenas<'_> {
     }
 }
 
+/// Region `r` of slot `slot` resumed at `top`, with `copy` as the CPU-side
+/// copy its reads come from ([`ArenaCopies`]) and without its last `end`
+/// bytes.
+///
+/// # Safety
+/// As [`slot_arenas`].
+unsafe fn copied_arena<'m>(
+    slot: &Slot,
+    r: usize,
+    top: usize,
+    end: usize,
+    copy: &'m mut [u8],
+) -> Result<Arena<'m>, ArenaError> {
+    let m = &slot.mem[r];
+    // SAFETY: the caller's contract.
+    let mem = unsafe { bytes_of(m) };
+    let n = mem.len().min(copy.len()) - end;
+    Arena::resume(REGIONS[r].0, m.gpu, &mut mem[..n], top)?.with_copy(copy)
+}
+
 /// The arenas and the stream of slot `slot`, resumed at `tops` and `cs_len`.
 ///
 /// # Safety
@@ -2232,13 +2254,6 @@ unsafe fn slot_arenas<'m>(
     };
     /* the code and the descriptor arenas keep their CPU-side copies: the
      * program table reads them back on every draw (`ArenaCopies`) */
-    let copied = |r: usize, top: usize, copy: &'m mut [u8]| {
-        let m = &slot.mem[r];
-        // SAFETY: the caller's contract.
-        let mem = unsafe { bytes_of(m) };
-        let n = mem.len().min(copy.len());
-        Arena::resume(REGIONS[r].0, m.gpu, &mut mem[..n], top)?.with_copy(copy)
-    };
     // SAFETY: the caller's contract: no other reference to the copies is
     // live while the open frame's arenas are.
     let copies = unsafe { ARENA_COPIES.get() };
@@ -2250,8 +2265,10 @@ unsafe fn slot_arenas<'m>(
     let a = Arenas {
         desc: mk(0, tops.desc)?,
         data: Pool::resume(REGIONS[1].0, chunks, tops.data)?,
-        code: copied(2, tops.code, &mut copies.code)?,
-        spds: copied(3, tops.spds, &mut copies.spds)?,
+        // SAFETY: the caller's contract.
+        code: unsafe { copied_arena(slot, 2, tops.code, 0, &mut copies.code) }?,
+        // SAFETY: the caller's contract.
+        spds: unsafe { copied_arena(slot, 3, tops.spds, 0, &mut copies.spds) }?,
     };
     // SAFETY: the caller's contract.
     let cs = Stream::resume(unsafe { words_of(&slot.mem[4]) }, cs_len, user_regs)

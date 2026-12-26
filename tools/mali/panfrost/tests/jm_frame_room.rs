@@ -119,6 +119,12 @@ fn nothing_lost(what: &str) {
     assert_eq!((error, lost, yakogl::backend::yakogl_draws_refused()), (0, 0, 0), "{what}: GL error, lost, refused");
 }
 
+/// The programs that fill the code arena: small ones, together longer than a
+/// large one, and large ones, drawn in turn. The large ones are more than
+/// the frame remembers (PROGRAM_CACHE_ENTRIES, 16), so each draw takes room.
+const SMALL: usize = 24;
+const LARGE: usize = 20;
+
 #[test]
 fn a_full_frame_can_be_ended() {
     mock_g31::install();
@@ -179,29 +185,37 @@ fn a_full_frame_can_be_ended() {
             walk_chain(draws, &format!("{shift} small draws first, the last frame"));
         }
 
-        /* the code: programs of their own, drawn once each */
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-        let start = kicks();
-        let (mut seen, mut draws) = (start, 0);
-        for k in 0.. {
-            let p = program(&format!("sin(u * {k}.5) + cos(u.yzwx * {k}.25) * exp2(u.zwxy + {k}.0)"));
+        /* the code: a frame that starts from the one before, whose end
+         * uploads the shaders that load it, filled with programs of
+         * different code. The small ones first move the place the large
+         * ones start at, so that what is left of the arena when a program
+         * does not fit is small once, whatever the programs' lengths */
+        let term = |k: usize| format!("sin(u * {k}.5) + cos(u.yzwx * {k}.25) * exp2(u.zwxy + {k}.0)");
+        let small: Vec<u32> = (1..=SMALL).map(|k| program(&format!("u * {k}.5"))).collect();
+        let large: Vec<u32> =
+            (0..LARGE).map(|k| program(&(0..3).map(|t| term(3 * k + t)).collect::<Vec<_>>().join(" + "))).collect();
+        for shift in 0..=SMALL {
+            let what = format!("{shift} small programs first");
+            glUseProgram(small[0]);
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
             glDrawArrays(GL_POINTS, 0, 1);
-            glUseProgram(0);
-            glDeleteProgram(p);
-            if kicks() != seen {
-                seen = kicks();
-                walk_chain(draws, "a frame full of programs");
-                draws = 0;
+            glFlush();
+            let start = kicks();
+            let mut draws = 0;
+            for &p in small[..shift].iter().chain(large.iter().cycle().take(2000)) {
+                glUseProgram(p);
+                glDrawArrays(GL_POINTS, 0, 1);
+                if kicks() != start {
+                    break;
+                }
+                draws += 1;
             }
-            draws += 1;
-            if seen == start + 2 {
-                break;
-            }
-            assert!(k < 2000, "no frame was split");
+            assert_eq!(kicks(), start + 1, "{what}: the programs fill the arena");
+            walk_chain(draws, &what);
+            nothing_lost(&what);
+            glFlush();
+            nothing_lost(&format!("{what}, the last frame"));
+            walk_chain(1, &format!("{what}, the last frame"));
         }
-        nothing_lost("a frame full of programs");
-        glFlush();
-        nothing_lost("a frame full of programs, the last frame");
-        walk_chain(draws, "a frame full of programs, the last frame");
     }
 }

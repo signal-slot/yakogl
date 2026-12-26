@@ -259,17 +259,17 @@ unsafe fn jm_arenas<'m>(
     vary: PoolTop,
     of: ArenasOf,
 ) -> Result<(Arenas<'m>, Pool<'m>), FrameError> {
+    /* what the draws leave free for the frame's end */
+    let reserve = |r: usize| match (of, r) {
+        (ArenasOf::Draws, 0) => END_DESC_BYTES,
+        (ArenasOf::Draws, 2) => END_CODE_BYTES,
+        _ => 0,
+    };
     let mk = |r: usize, top: usize| {
         let m = &slot.mem[r];
         // SAFETY: the caller's contract.
         let bytes = unsafe { bytes_of(m) };
-        /* what the draws leave free for the frame's end */
-        let reserve = match (of, r) {
-            (ArenasOf::Draws, 0) => END_DESC_BYTES,
-            (ArenasOf::Draws, 2) => END_CODE_BYTES,
-            _ => 0,
-        };
-        let len = bytes.len().saturating_sub(reserve);
+        let len = bytes.len().saturating_sub(reserve(r));
         Arena::resume(REGIONS[r].0, m.gpu, &mut bytes[..len], top)
     };
     let chunks = core::array::from_fn(|k| {
@@ -277,10 +277,17 @@ unsafe fn jm_arenas<'m>(
         // SAFETY: the caller's contract; a chunk not grown has no memory.
         (!m.cpu.is_null()).then(|| (m.gpu, unsafe { bytes_of(m) }))
     });
+    /* the program table compares each draw's programs with the ones in the
+     * code arena (`Jm::upload_program_cached`): from the CPU-side copy, as
+     * on arch 10, never from the slot's uncached memory */
+    // SAFETY: the caller's contract: no other reference to the copies is
+    // live while the open frame's arenas are.
+    let copies = unsafe { ARENA_COPIES.get() };
     let a = Arenas {
         desc: mk(0, tops.desc)?,
         data: Pool::resume(REGIONS[1].0, chunks, tops.data)?,
-        code: mk(2, tops.code)?,
+        // SAFETY: the caller's contract.
+        code: unsafe { copied_arena(slot, 2, tops.code, reserve(2), &mut copies.code) }?,
         spds: mk(3, tops.spds)?,
     };
     let vchunks = core::array::from_fn(|k| {
