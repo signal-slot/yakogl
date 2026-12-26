@@ -123,8 +123,7 @@ const M800: Timing = Timing {
     pol: ONE_P_PIX,
 };
 
-fn up(conv: Convention) -> (Fake, TestEnv) {
-    let _ = conv;
+fn up() -> (Fake, TestEnv) {
     (Fake::new(), TestEnv::default())
 }
 
@@ -139,8 +138,8 @@ fn layout_is_the_note() {
 
 #[test]
 fn reset_releases_sftrst_then_clkgate_and_pulses_the_fifo_clear() {
-    let (m, e) = up(Convention::Nxp);
-    let mut d = Elcdif::new(&m, &e, BASE, Convention::Nxp);
+    let (m, e) = up();
+    let mut d = Elcdif::new(&m, &e, BASE);
     d.reset().unwrap();
     assert_eq!(m.reg(CTRL), 0, "both bits out");
     assert_eq!(
@@ -161,15 +160,15 @@ fn reset_times_out_when_sftrst_sticks() {
     let mut m = Fake::new();
     m.stuck_reset = true;
     let e = TestEnv::default();
-    let mut d = Elcdif::new(&m, &e, BASE, Convention::Nxp);
+    let mut d = Elcdif::new(&m, &e, BASE);
     assert_eq!(d.reset(), Err(-errno::ETIMEDOUT));
     assert_eq!(*e.waited_us.borrow(), 1000);
 }
 
 #[test]
 fn configure_1080p60_writes_the_registers() {
-    let (m, e) = up(Convention::Linux);
-    let mut d = Elcdif::new(&m, &e, BASE, Convention::Linux);
+    let (m, e) = up();
+    let mut d = Elcdif::new(&m, &e, BASE);
     d.reset().unwrap();
     m.clear_log();
     d.configure(&M1080, Format::Xrgb8888).unwrap();
@@ -192,8 +191,8 @@ fn configure_1080p60_writes_the_registers() {
 
 #[test]
 fn configure_800x800_writes_the_registers() {
-    let (m, e) = up(Convention::Nxp);
-    let mut d = Elcdif::new(&m, &e, BASE, Convention::Nxp);
+    let (m, e) = up();
+    let mut d = Elcdif::new(&m, &e, BASE);
     d.reset().unwrap();
     d.configure(&M800, Format::Rgb565).unwrap();
     assert_eq!(m.reg(CTRL1) & 0xf_0000, 0xf_0000, "RGB565 packs all four bytes valid");
@@ -208,12 +207,10 @@ fn configure_800x800_writes_the_registers() {
 }
 
 #[test]
-fn polarity_is_inverted_for_nxp_and_not_for_linux() {
-    let neg = Polarity { hsync_low: true, vsync_low: true, de_low: false, pxck_falling: false };
-    let pos = Polarity { hsync_low: false, vsync_low: false, de_low: true, pxck_falling: true };
-    let bits = |conv, pol| {
-        let (m, e) = up(conv);
-        let mut d = Elcdif::new(&m, &e, BASE, conv);
+fn a_polarity_bit_is_an_active_high_output() {
+    let bits = |pol| {
+        let (m, e) = up();
+        let mut d = Elcdif::new(&m, &e, BASE);
         d.reset().unwrap();
         d.configure(&Timing { pol, ..M1080 }, Format::Xrgb8888).unwrap();
         m.reg(VDCTRL0) & 0x0f00_0000
@@ -222,18 +219,17 @@ fn polarity_is_inverted_for_nxp_and_not_for_linux() {
     const H: u32 = 1 << 26;
     const D: u32 = 1 << 25;
     const E: u32 = 1 << 24;
-    // Linux: negative syncs leave the bits clear; a positive DE sets ENABLE_POL
-    assert_eq!(bits(Convention::Linux, neg), E);
-    assert_eq!(bits(Convention::Linux, pos), V | H | D);
-    // NXP: the same flags give the opposite bits (DOTCLK_POL is not inverted)
-    assert_eq!(bits(Convention::Nxp, neg), V | H);
-    assert_eq!(bits(Convention::Nxp, pos), E | D);
+    assert_eq!(bits(ONE_P_PIX), V | H | E);
+    assert_eq!(bits(Polarity { hsync_low: true, vsync_low: true, de_low: true, pxck_falling: false }), 0);
+    assert_eq!(bits(Polarity { hsync_low: true, ..ONE_P_PIX }), V | E);
+    assert_eq!(bits(Polarity { vsync_low: true, ..ONE_P_PIX }), H | E);
+    assert_eq!(bits(Polarity { de_low: true, pxck_falling: true, ..ONE_P_PIX }), V | H | D);
 }
 
 #[test]
 fn framebuffer_stride_and_alignment_are_checked() {
-    let (m, e) = up(Convention::Nxp);
-    let mut d = Elcdif::new(&m, &e, BASE, Convention::Nxp);
+    let (m, e) = up();
+    let mut d = Elcdif::new(&m, &e, BASE);
     assert_eq!(d.set_framebuffer(0x9000_0000, 7680, Format::Xrgb8888), Err(-errno::EINVAL), "not configured");
     d.reset().unwrap();
     d.configure(&M800, Format::Xrgb8888).unwrap();
@@ -250,8 +246,8 @@ fn framebuffer_stride_and_alignment_are_checked() {
 
 #[test]
 fn enable_orders_sync_before_run_and_a_flip_writes_next_buf_only() {
-    let (m, e) = up(Convention::Nxp);
-    let mut d = Elcdif::new(&m, &e, BASE, Convention::Nxp);
+    let (m, e) = up();
+    let mut d = Elcdif::new(&m, &e, BASE);
     d.reset().unwrap();
     d.configure(&M1080, Format::Xrgb8888).unwrap();
     d.set_framebuffer(0x9000_0000, 7680, Format::Xrgb8888).unwrap();
@@ -271,8 +267,8 @@ fn enable_orders_sync_before_run_and_a_flip_writes_next_buf_only() {
 
 #[test]
 fn disable_stops_the_dma_then_the_sync() {
-    let (m, e) = up(Convention::Nxp);
-    let mut d = Elcdif::new(&m, &e, BASE, Convention::Nxp);
+    let (m, e) = up();
+    let mut d = Elcdif::new(&m, &e, BASE);
     d.reset().unwrap();
     d.configure(&M800, Format::Xrgb8888).unwrap();
     d.set_framebuffer(0x9000_0000, 3200, Format::Xrgb8888).unwrap();
@@ -288,7 +284,7 @@ fn disable_with_a_stuck_run_still_drops_the_sync_and_reports_it() {
     let mut m = Fake::new();
     m.stuck_run = true;
     let e = TestEnv::default();
-    let mut d = Elcdif::new(&m, &e, BASE, Convention::Nxp);
+    let mut d = Elcdif::new(&m, &e, BASE);
     d.reset().unwrap();
     d.configure(&M800, Format::Xrgb8888).unwrap();
     d.enable().unwrap();
@@ -298,8 +294,8 @@ fn disable_with_a_stuck_run_still_drops_the_sync_and_reports_it() {
 
 #[test]
 fn status_reads_the_error_bits_and_clear_status_writes_the_alias() {
-    let (m, e) = up(Convention::Nxp);
-    let d = Elcdif::new(&m, &e, BASE, Convention::Nxp);
+    let (m, e) = up();
+    let d = Elcdif::new(&m, &e, BASE);
     assert_eq!(d.status(), Status::default());
     m.set(CTRL1, (1 << 10) | (1 << 9));
     assert_eq!(d.status(), Status { underflow: true, frame_done: true, ..Status::default() });
@@ -313,8 +309,8 @@ fn status_reads_the_error_bits_and_clear_status_writes_the_alias() {
 
 #[test]
 fn bad_modes_and_unreleased_blocks_are_refused() {
-    let (m, e) = up(Convention::Nxp);
-    let mut d = Elcdif::new(&m, &e, BASE, Convention::Nxp);
+    let (m, e) = up();
+    let mut d = Elcdif::new(&m, &e, BASE);
     assert_eq!(d.configure(&M800, Format::Xrgb8888), Err(-errno::EBUSY), "still in reset");
     d.reset().unwrap();
     assert_eq!(d.configure(&Timing { pixel_clock_hz: 0, ..M800 }, Format::Xrgb8888), Err(-errno::EINVAL));

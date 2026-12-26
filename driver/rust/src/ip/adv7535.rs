@@ -35,6 +35,8 @@
 //! - no AVI/audio difference is made: r3.1 writes an AVI frame without a VIC
 //!   or aspect (hdmi_avi_infoframe_init, drv:232) and no 0x71/0x74; this
 //!   driver adds the VIC (a sink wants it) and mainline master's 0x71/0x74.
+//! - the sync polarity toward HDMI is the mode's (`mode_set`), as in NXP's
+//!   tree; r3.1 leaves it positive.
 //! - polled: no interrupt line; `adv7511_wait_for_edid` (drv:494) has the
 //!   same polling branch.
 //! - a DDC error ends the EDID read with `-EIO` (Linux counts it as "read
@@ -84,6 +86,8 @@ pub mod reg {
     /// SYNC polarity bits of drv:742: VS << 6, HS << 5 (1 = invert).
     pub const SYNC_POLARITY: u8 = 0x17;
     pub const SYNC_POLARITY_MASK: u8 = 0x60;
+    pub const SYNC_POLARITY_VS_LOW: u8 = 1 << 6;
+    pub const SYNC_POLARITY_HS_LOW: u8 = 1 << 5;
     /// ADV7511_REG_POWER, ADV7511_POWER_POWER_DOWN.
     pub const POWER: u8 = 0x41;
     pub const POWER_DOWN: u8 = 1 << 6;
@@ -525,13 +529,21 @@ impl<'a, E: Env> Bridge<'a, E> {
 
     /// adv7511_mode_set (drv:706, before power_on) for a non-embedded-sync
     /// input: the low refresh rate (0x4A bits 3:2 for a non-ADV7511,
-    /// drv:785), the sync polarity inversion (0x17 bits 6:5, drv:788; both 0:
-    /// the link config is pass-through, DSI regenerates the syncs). The
+    /// drv:785), the sync polarity inversion (0x17 bits 6:5, drv:788). The
     /// timing generator is programmed by [`Bridge::power_up`] (dsi:70).
-    fn mode_set(&self, sink: &Sink) -> Result<(), i32> {
+    ///
+    /// The inversion is the mode's: a DSI link carries no sync level, the part
+    /// makes the syncs itself, active high, and a set bit turns one active low.
+    /// r3.1 and mainline leave both bits 0 for a DSI part (the link config is
+    /// pass-through), so they send +h +v for every mode; NXP's "Set ADV753x
+    /// sync polarity based upon DRM mode" (nxp-imx/linux-imx de3a9310e43c, in
+    /// tag lf-6.18.20-2.0.0, adv7511_drv.c:667-673,753-754) is the rule here.
+    fn mode_set(&self, mode: &VideoMode, sink: &Sink) -> Result<(), i32> {
         let lr = low_refresh_rate(sink.refresh_hz);
         self.update(BUS_MAIN, reg::INFOFRAME_UPDATE, reg::LOW_REFRESH_MASK, lr << 2)?;
-        self.update(BUS_MAIN, reg::SYNC_POLARITY, reg::SYNC_POLARITY_MASK, 0)
+        let inv = if mode.vsync_high { 0 } else { reg::SYNC_POLARITY_VS_LOW }
+            | if mode.hsync_high { 0 } else { reg::SYNC_POLARITY_HS_LOW };
+        self.update(BUS_MAIN, reg::SYNC_POLARITY, reg::SYNC_POLARITY_MASK, inv)
     }
 
     /// adv7511_bridge_hdmi_write_avi_infoframe (drv:929) or, in DVI mode,
@@ -564,7 +576,7 @@ impl<'a, E: Env> Bridge<'a, E> {
         self.set_config_csc(sink)?;
         // Linux runs mode_set before power_on and replays it from the
         // regcache; without a cache it is written once the part is up
-        self.mode_set(sink)?;
+        self.mode_set(mode, sink)?;
         self.infoframes(sink)?;
         ylog!(
             self.env,
@@ -804,6 +816,23 @@ mod tests {
         assert_eq!((f.reg(BUS_DSI_CEC, 0x16), f.reg(BUS_DSI_CEC, 0x1c)), (0x20, 0x30));
         // mode_valid still counts the devicetree lanes (dsi:117)
         assert!(!mode_valid(&at(148_500_000), 2));
+    }
+
+    /// The HDMI side has the mode's sync polarity: 0x17 bit 6 vsync, bit 5
+    /// hsync, set for a negative one; the other bits are kept.
+    #[test]
+    fn the_sync_polarity_is_the_modes() {
+        let at = |hsync_high, vsync_high| {
+            let f = Fake::new();
+            f.regs.borrow_mut()[0][0x17] = 0x02;
+            let m = VideoMode { hsync_high, vsync_high, ..mode_720p60() };
+            Bridge::new(&f).start(&Config::new(4), &m, &SINK).unwrap();
+            f.reg(BUS_MAIN, 0x17)
+        };
+        assert_eq!(at(true, true), 0x02);
+        assert_eq!(at(false, true), 0x22);
+        assert_eq!(at(true, false), 0x42);
+        assert_eq!(at(false, false), 0x62);
     }
 
     /// adv7533_dsi_power_on (dsi:70-93) puts the timing generator image
