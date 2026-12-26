@@ -29,17 +29,29 @@
 use super::super::glsl_const::K;
 use super::*;
 
-/// A tree node's operation as GLSL's: an `fadd` or `fmul` the front end
-/// recorded `Plain` (glsl.rs `Tree::tree_op` for the shader NIR's entry).
+/// A tree node's operation as GLSL's: an `fadd` or `fmul`, or a sum or
+/// product of ints, the front end recorded `Plain` (glsl.rs
+/// `Tree::reassoc_op` for the shader NIR's entry).
 fn tree_op(instrs: &[Op], m: &Module<'_>, v: ValueId) -> Option<AluOp> {
     match instrs.get(v.0 as usize)? {
-        Op::Alu(a @ (AluOp::Fadd | AluOp::Fmul), _) if m.origin_of(v) == Some(Origin::Plain) => Some(*a),
+        Op::Alu(a @ (AluOp::Fadd | AluOp::Fmul | AluOp::Iadd | AluOp::Imul), _)
+            if m.origin_of(v) == Some(Origin::Plain) =>
+        {
+            Some(*a)
+        }
         _ => None,
     }
 }
 
 fn literal(instrs: &[Op], v: ValueId) -> bool {
     matches!(instrs.get(v.0 as usize), Some(Op::ConstF32(_)))
+}
+
+/// `op` is an operation of ints: its tree has no class and no conversion in
+/// it (Panfrost has no `int16`, glsl.rs `Tree::reassoc_op`), and its folds
+/// are exact in any order.
+fn of_ints(op: AluOp) -> bool {
+    matches!(op, AluOp::Iadd | AluOp::Imul)
 }
 
 /// The operand `s` of a node of `w` lanes is read whole, lane for lane.
@@ -71,12 +83,29 @@ impl Walk<'_, '_> {
         self.konst.get(v.0 as usize).is_some_and(|k| k.is_const()) && !literal(self.instrs, v)
     }
 
+    /// What the walk of `op` takes for a constant: a literal; of ints any
+    /// constant expression, as GLSL does (NIR's fold of it is GLSL's value
+    /// bit for bit), the operation of two constants a swap made among them.
+    /// A float constant that is no literal is [`Walk::hidden_constant`]'s.
+    fn constant(&self, op: AluOp, v: ValueId) -> bool {
+        self.constant_at(op, v, 0)
+    }
+
+    fn constant_at(&self, op: AluOp, v: ValueId, depth: usize) -> bool {
+        if !of_ints(op) {
+            return literal(self.instrs, v);
+        }
+        self.konst.get(v.0 as usize).is_some_and(|k| k.is_const())
+            || matches!(self.instrs.get(v.0 as usize), Some(Op::Alu(AluOp::Iadd | AluOp::Imul, s))
+                if depth < 64 && s[..2].iter().all(|x| self.constant_at(op, x.val, depth + 1)))
+    }
+
     /// The node GLSL's tree has at the operand `s` of a node of `w` lanes
-    /// and of class `class`: an operand expression, or a grafted local's
-    /// right-hand side (with `true`). None where GLSL's tree has no
-    /// expression there (a swizzle, a variable, a conversion between
-    /// classes).
-    fn node(&self, s: Src, w: u8, class: Prec) -> Result<Option<(ValueId, bool)>, PassError> {
+    /// and of class `class` (none in a tree of ints): an operand
+    /// expression, or a grafted local's right-hand side (with `true`).
+    /// None where GLSL's tree has no expression there (a swizzle, a
+    /// variable, a conversion between classes).
+    fn node(&self, op: AluOp, s: Src, w: u8, class: Prec) -> Result<Option<(ValueId, bool)>, PassError> {
         let m = self.m;
         let i = s.val.0 as usize;
         let (v, crossed) = match self.chain[i] {
@@ -90,7 +119,7 @@ impl Walk<'_, '_> {
                     return Ok(None);
                 }
                 let storage = m.local_prec_of(local);
-                if storage != class || m.prec_of(src.val) != class {
+                if !of_ints(op) && (storage != class || m.prec_of(src.val) != class) {
                     return Ok(None);
                 }
                 (src.val, true)
@@ -134,24 +163,25 @@ impl Walk<'_, '_> {
         if depth > 64 {
             return Ok(None);
         }
-        let Some((ir2, through)) = self.node(s, w, class)? else { return Ok(None) };
+        let Some((ir2, through)) = self.node(op, s, w, class)? else { return Ok(None) };
         let crossed = crossed || through;
         if tree_op(self.instrs, self.m, ir2) != Some(op) {
             return Ok(None);
         }
         match self.m.prec_of(ir2) {
+            _ if of_ints(op) => {}
             p if p == class => {}
             Prec::High | Prec::Medium => return Ok(None),
             _ => return Err(shape("a constant's walk across a grafted local into a value of no known class")),
         }
         let Op::Alu(_, s2) = self.instrs[ir2.0 as usize] else { return Ok(None) };
-        if crossed && (self.hidden_constant(s2[0].val) || self.hidden_constant(s2[1].val)) {
+        if crossed && !of_ints(op) && (self.hidden_constant(s2[0].val) || self.hidden_constant(s2[1].val)) {
             return Err(shape(
                 "a constant expression that is no literal in a grafted local's sum or product (GLSL's \
                  reassociate_constant moves it; not built)",
             ));
         }
-        match [literal(self.instrs, s2[0].val), literal(self.instrs, s2[1].val)] {
+        match [self.constant(op, s2[0].val), self.constant(op, s2[1].val)] {
             [true, true] => Ok(None),
             [true, false] => Ok(Some(Swap { ir2, k2: 1, crossed })),
             [false, true] => Ok(Some(Swap { ir2, k2: 0, crossed })),
@@ -196,10 +226,11 @@ impl Walk<'_, '_> {
 /// operand and the other operand a tree of the same operation, read once
 /// or a grafted local's right-hand side, with a constant in it
 /// (`(int(l) * 1) * k` is `(k * 1) * int(l)`). `glsl::passes_nir` makes
-/// that swap inside the IR's trees (`Tree::reassoc_op`), before this runs,
-/// so the module this reads has a swap only where it moves nothing: what
-/// is left is a tree the port does not move, across a grafted local
-/// ([`across_grafts`] moves float trees only) or past a swizzle, refused by
+/// that swap inside the IR's trees (`Tree::reassoc_op`) and
+/// [`across_grafts`] the one into a grafted local's (a variable's read
+/// moved up), before this runs (`k` is of the instructions they left): what
+/// is left is a tree neither moves, an expression moved up across a
+/// grafted local or a constant past a swizzle, refused by
 /// name, but for a tree of identities round one leaf, which comes out alike
 /// ([`identities_of_one_leaf`]).
 pub(super) fn integer_trees(m: &Module<'_>, uses: &[u16], chain: &[Chain], k: &[K]) -> Result<(), PassError> {
@@ -340,7 +371,7 @@ pub(super) fn across_grafts<'a>(
             let v = ValueId(i as u32);
             let Some(op) = tree_op(m.instrs, m, v) else { continue };
             let Op::Alu(_, s) = m.instrs[i] else { continue };
-            if !(literal(m.instrs, s[0].val) && literal(m.instrs, s[1].val)) {
+            if !(w.constant(op, s[0].val) && w.constant(op, s[1].val)) {
                 continue;
             }
             /* the top of the operation's tree */
@@ -370,17 +401,18 @@ pub(super) fn across_grafts<'a>(
         let ir1 = ValueId(i as u32);
         let Some(op) = tree_op(instrs, m, ir1) else { continue };
         let Op::Alu(a1, mut s1) = instrs[i] else { continue };
-        let at = match [literal(instrs, s1[0].val), literal(instrs, s1[1].val)] {
+        let walk = Walk { m, instrs, uses, chain, konst };
+        let at = match [walk.constant(op, s1[0].val), walk.constant(op, s1[1].val)] {
             [true, false] => 0,
             [false, true] => 1,
             _ => continue,
         };
         let class = m.prec_of(ir1);
-        if !matches!(class, Prec::High | Prec::Medium) {
+        if !of_ints(op) && !matches!(class, Prec::High | Prec::Medium) {
             continue;
         }
         let w = width(m, ir1);
-        let found = Walk { m, instrs, uses, chain, konst }.walk(op, class, w, s1[1 - at], false, 0)?;
+        let found = walk.walk(op, class, w, s1[1 - at], false, 0)?;
         let Some(Swap { ir2, k2, crossed: true }) = found else { continue };
         let Op::Alu(a2, mut s2) = instrs[ir2.0 as usize] else { continue };
         /* reassociate_operands(ir1, const_index, ir2, op2) */
@@ -402,6 +434,10 @@ pub(super) fn across_grafts<'a>(
         let read =
             matches!(m.def(x), Some(Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. }));
         if !read || uses[x.0 as usize] != 1 || !matches!(chain[x.0 as usize], Chain::Graft(_)) {
+            /* [`integer_trees`] takes or refuses it */
+            if of_ints(op) {
+                continue;
+            }
             return Err(shape(
                 "a constant GLSL's reassociate_constant moves across a grafted local past an operand that is no \
                  variable's read (not built)",

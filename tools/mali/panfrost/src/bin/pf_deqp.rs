@@ -317,6 +317,11 @@ mod child {
         // SAFETY: flush C's buffered output before the process ends.
         unsafe { libc::fflush(core::ptr::null_mut()) };
         println!("pf_deqp: dEQP returned {rc}");
+        println!(
+            "pf_deqp: the compiler's scratch peak {} of {} bytes",
+            yakogl::shaderc::online::store::scratch_peak(),
+            yakogl::shaderc::online::store::scratch_size()
+        );
         ExitCode::from(rc.clamp(0, 255) as u8)
     }
 }

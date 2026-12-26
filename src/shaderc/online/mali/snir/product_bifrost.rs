@@ -625,10 +625,11 @@ pub fn compile_pair(src: Sources<'_>, gpu_id: u32, scratch: &Arena<'_>) -> R<Bif
     }
     let room = scratch.left() & !7;
     let buf = scratch.alloc_filled(room, 0u8).map_err(oom)?;
-    let r = compile_in(&mut buf[..], src, gpu_id);
+    let mut peak = 0;
+    let r = compile_in(&mut buf[..], src, gpu_id, &mut peak);
     // SAFETY: `buf` is the scratch's latest allocation, and no run's arena
     // or anything they made is alive.
-    unsafe { scratch.give_back(buf) };
+    unsafe { scratch.give_back_room(buf, peak) };
     let p = r?;
     fed(&p)?;
     Ok(p)
@@ -658,11 +659,14 @@ fn ran_out(shape: &'static str) -> impl Fn(PassError) -> PassError {
     }
 }
 
-fn compile_in(buf: &mut [u8], src: Sources<'_>, gpu_id: u32) -> R<BifrostProgram> {
+/// [`compile_pair`]'s runs; `peak` is the most one of them held of `buf`.
+fn compile_in(buf: &mut [u8], src: Sources<'_>, gpu_id: u32, peak: &mut usize) -> R<BifrostProgram> {
     let mut fau = FauLayout::default();
     let first = {
         let a = Arena::new(&mut buf[..]);
-        run_vertex(&a, src, Variant::Position, Idvs::Position, gpu_id, &mut fau).map_err(ran_out(RAN_OUT_POSITION))
+        let r = run_vertex(&a, src, Variant::Position, Idvs::Position, gpu_id, &mut fau);
+        *peak = (*peak).max(a.peak());
+        r.map_err(ran_out(RAN_OUT_POSITION))
     };
     /* a vertex shader that writes gl_PointSize has no IDVS below arch 9
      * (`bi_should_idvs`, bifrost_nir.c:1170-1187): its one program,
@@ -671,14 +675,16 @@ fn compile_in(buf: &mut [u8], src: Sources<'_>, gpu_id: u32) -> R<BifrostProgram
         Err(PassError::Refused { pass: "bi_should_idvs", shape }) if shape == pipeline::NO_IDVS => {
             fau = FauLayout::default();
             let a = Arena::new(&mut buf[..]);
-            (run_vertex(&a, src, Variant::None, Idvs::None, gpu_id, &mut fau).map_err(ran_out(RAN_OUT_POSITION))?, None)
+            let r = run_vertex(&a, src, Variant::None, Idvs::None, gpu_id, &mut fau);
+            *peak = (*peak).max(a.peak());
+            (r.map_err(ran_out(RAN_OUT_POSITION))?, None)
         }
         first => {
             let pos = first?;
             let a = Arena::new(&mut buf[..]);
-            let var = run_vertex(&a, src, Variant::Varying, Idvs::Varying, gpu_id, &mut fau)
-                .map_err(ran_out(RAN_OUT_VARYING))?;
-            (pos, Some(var))
+            let r = run_vertex(&a, src, Variant::Varying, Idvs::Varying, gpu_id, &mut fau);
+            *peak = (*peak).max(a.peak());
+            (pos, Some(r.map_err(ran_out(RAN_OUT_VARYING))?))
         }
     };
     let idvs = var.is_some();
@@ -703,7 +709,9 @@ fn compile_in(buf: &mut [u8], src: Sources<'_>, gpu_id: u32) -> R<BifrostProgram
     let vs_samplers = (long.0.clone(), pos.samplers.1 | var.samplers.1);
     let (fs, varyings, generic_size) = {
         let a = Arena::new(&mut buf[..]);
-        run_fragment(&a, src, gpu_id).map_err(ran_out(RAN_OUT_FRAGMENT))?
+        let r = run_fragment(&a, src, gpu_id);
+        *peak = (*peak).max(a.peak());
+        r.map_err(ran_out(RAN_OUT_FRAGMENT))?
     };
     let attributes = attribute_records(&[&pos, var])?;
     let mut code = pos.compiled.code.clone();

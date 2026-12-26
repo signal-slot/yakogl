@@ -40,7 +40,7 @@ pub fn with<R>(f: impl FnOnce(&mut Mock) -> R) -> R {
 
 unsafe extern "C" fn m_init(_arg: *mut c_void) -> i32 {
     use yakogl::shaderc::online::store;
-    let scratch: &'static mut [u8] = Box::leak(vec![0u8; store::SCRATCH_BYTES].into_boxed_slice());
+    let scratch: &'static mut [u8] = Box::leak(vec![0u8; crate::osal::SCRATCH_BYTES].into_boxed_slice());
     let keep: &'static mut [u64] = Box::leak(vec![0u64; store::KEEP_BYTES / 8].into_boxed_slice());
     // SAFETY: both are leaked; only the compiler touches them.
     unsafe {

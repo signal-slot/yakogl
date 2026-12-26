@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""Mesa 26.2.1's programs for the G31 of the GLES2 pairs whose look-ups
-bi_lower_tex makes a TEXC of (tools/mali/testdata/v7/texc/).
+"""Mesa 26.2.1's programs for the G31 of the GLES2 pairs the product's
+arch-7 compile is held to from their sources: those whose look-ups
+bi_lower_tex makes a TEXC of (tools/mali/testdata/v7/texc/, the default),
+or another directory of such pairs (--dir tools/mali/testdata/v7/consts:
+constant expressions as GLSL orders and folds them).
 
-    python3 -I tools/mali/texc_refs.py [--build-dir DIR] [--scratch DIR] [NAME...]
+    python3 -I tools/mali/texc_refs.py [--dir DIR] [--build-dir DIR] [--scratch DIR] [NAME...]
 
-Each pair <name>.vert and <name>.frag of tools/mali/testdata/v7/texc is
+Each pair <name>.vert and <name>.frag of the directory is
 drawn once on Mesa's drm-shim as the Mali-G31 (drm_shim_ref.sh run --gpu
 g31 --uniform-values, which sets BIFROST_MESA_DEBUG=shaders), and each
 program's bytes are cut from the pandecode trace as tools/mali/bir_refs.py
@@ -51,8 +54,8 @@ def texture_counts(trace):
     return "vs %d\nfs %d\n" % (got["vs"], got["fs"])
 
 
-def one(work, name, scratch):
-    base = os.path.join(DIR, name)
+def one(work, name, scratch, pairs):
+    base = os.path.join(pairs, name)
     with tempfile.TemporaryDirectory(prefix="texc_refs.", dir=scratch) as tmp:
         out = os.path.join(tmp, "g")
         r = subprocess.run(["bash", os.path.join(HERE, "drm_shim_ref.sh"), "run", work, base + ".vert",
@@ -80,7 +83,7 @@ def one(work, name, scratch):
 
 
 def main(argv):
-    vals = {"--build-dir": None, "--scratch": None}
+    vals = {"--build-dir": None, "--scratch": None, "--dir": DIR}
     names = []
     it = iter(argv)
     for a in it:
@@ -89,12 +92,12 @@ def main(argv):
         else:
             names.append(a)
     if not names:
-        names = sorted(f[:-len(".vert")] for f in os.listdir(DIR) if f.endswith(".vert"))
+        names = sorted(f[:-len(".vert")] for f in os.listdir(vals["--dir"]) if f.endswith(".vert"))
     work = nir_refs.shim_work(vals["--build-dir"])
     bad = 0
     for n in names:
         try:
-            status, detail = one(work, n, vals["--scratch"])
+            status, detail = one(work, n, vals["--scratch"], vals["--dir"])
         except bir_refs.BirError as e:
             status, detail = "ERROR", str(e)
         bad += status == "ERROR"

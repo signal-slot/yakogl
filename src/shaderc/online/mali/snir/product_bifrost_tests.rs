@@ -185,10 +185,26 @@ fn point_programs_are_mesa_s() {
 /// (tools/mali/texc_refs.py, which drew them on the G31 drm-shim).
 #[test]
 fn texc_look_ups_are_mesa_s() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata/v7/texc");
+    pairs_are_mesa_s("texc");
+}
+
+/// tools/mali/testdata/v7/consts: dEQP-GLES2 pairs whose constant
+/// expressions GLSL folds or reorders before NIR (drawn by
+/// tools/mali/texc_refs.py --dir): a `const` matrix whose initializer is
+/// an expression, and `reassociate_constant` in a sum of ints with a
+/// grafted local.
+#[test]
+fn constant_expressions_are_mesa_s() {
+    pairs_are_mesa_s("consts");
+}
+
+/// Every pair of tools/mali/testdata/v7/`dir` compiles from its sources
+/// to Mesa's bytes and texture counts.
+fn pairs_are_mesa_s(dir: &str) {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata/v7").join(dir);
     let read = |n: &str, ext: &str| std::fs::read_to_string(dir.join(format!("{n}.{ext}")));
     let mut names: Vec<String> = std::fs::read_dir(&dir)
-        .expect("tools/mali/testdata/v7/texc")
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
         .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".vert").map(String::from))
         .collect();
     names.sort();

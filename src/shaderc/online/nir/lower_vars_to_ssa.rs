@@ -105,18 +105,39 @@ struct Node {
     has_wildcard: bool,
     /// Its phi builder value (`pb_value`), once it is lowered.
     value: u32,
+    /// Its first child and its parent's next one, [`NO_NODE`] none
+    /// (`children`, `wildcard` and `indirect`).
+    first_child: u32,
+    sibling: u32,
+    /// The last of its stores in [`State::stores`], [`NO_NODE`] none.
+    stores: u32,
 }
 
 struct State<'a> {
     nodes: AVec<'a, Node>,
+    /// The root node of each variable (`deref_var_nodes`), [`NO_NODE`] none.
+    roots: &'a mut [u32],
     /// `direct_deref_nodes` in the order they were added.
     direct: AVec<'a, u32>,
     add_to_direct_deref_nodes: bool,
     /// The `copies` sets of the nodes: (node, `copy_deref`).
     copies: AVec<'a, (u32, InstrId)>,
+    /// The `stores` sets of the nodes: (the node's store before it, block).
+    stores: AVec<'a, (u32, BlockId)>,
 }
 
 impl<'a> State<'a> {
+    fn new(sh: &Shader<'_, 'a>) -> R<Self> {
+        Ok(State {
+            nodes: AVec::new(),
+            roots: sh.arena.alloc_filled(sh.num_vars() as usize, NO_NODE).map_err(oos)?,
+            direct: AVec::new(),
+            add_to_direct_deref_nodes: true,
+            copies: AVec::new(),
+            stores: AVec::new(),
+        })
+    }
+
     fn push(&mut self, sh: &Shader<'_, 'a>, n: Node) -> R<u32> {
         self.nodes.push(sh.arena, n).map_err(oos)?;
         Ok(self.nodes.len() as u32 - 1)
@@ -139,20 +160,30 @@ impl<'a> State<'a> {
                 has_indirect: false,
                 has_wildcard: false,
                 value: 0,
+                first_child: NO_NODE,
+                sibling: if parent == NO_NODE { NO_NODE } else { self.nodes[parent as usize].first_child },
+                stores: NO_NODE,
             },
         )
     }
 
     /// `get_deref_node_for_var` (:117-135).
     fn node_for_var(&mut self, sh: &Shader<'_, 'a>, var: VarId) -> R<u32> {
-        if let Some(k) = self.nodes.as_slice().iter().position(|n| n.parent == NO_NODE && n.var == var) {
-            return Ok(k as u32);
+        let root = self.roots[var.0 as usize];
+        if root != NO_NODE {
+            return Ok(root);
         }
-        self.create(sh, var, NO_NODE, 0, sh.var(var).ty, true)
+        let root = self.create(sh, var, NO_NODE, 0, sh.var(var).ty, true)?;
+        self.roots[var.0 as usize] = root;
+        Ok(root)
     }
 
     fn child(&self, parent: u32, key: u32) -> u32 {
-        self.nodes.as_slice().iter().position(|n| n.parent == parent && n.key == key).map_or(NO_NODE, |k| k as u32)
+        let mut c = self.nodes[parent as usize].first_child;
+        while c != NO_NODE && self.nodes[c as usize].key != key {
+            c = self.nodes[c as usize].sibling;
+        }
+        c
     }
 
     fn child_or_create(&mut self, sh: &Shader<'_, 'a>, parent: u32, key: u32, ty: Type, is_direct: bool) -> R<u32> {
@@ -161,7 +192,9 @@ impl<'a> State<'a> {
             return Ok(c);
         }
         let var = self.nodes[parent as usize].var;
-        self.create(sh, var, parent, key, ty, is_direct)
+        let c = self.create(sh, var, parent, key, ty, is_direct)?;
+        self.nodes[parent as usize].first_child = c;
+        Ok(c)
     }
 
     /// `get_deref_node_recur` (:137-215).
@@ -268,13 +301,11 @@ pub fn lower_vars_to_ssa(sh: &mut Shader) -> R<bool> {
     if !(0..sh.num_vars()).any(|v| sh.var(VarId(v)).mode == mode::FUNCTION_TEMP) {
         return Ok(sh.progress(false, metadata::NONE));
     }
-    let new_state =
-        || State { nodes: AVec::new(), direct: AVec::new(), add_to_direct_deref_nodes: true, copies: AVec::new() };
-    let mut st = new_state();
+    let mut st = State::new(sh)?;
 
     /* Checked first, so that a refusal leaves the shader as it was. */
     check_variable_uses(sh, &mut st)?;
-    let mut st = new_state();
+    let mut st = State::new(sh)?;
     let mut progress = register_variable_uses(sh, &mut st)?;
     st.add_to_direct_deref_nodes = false;
 
@@ -303,13 +334,19 @@ pub fn lower_vars_to_ssa(sh: &mut Shader) -> R<bool> {
     /* one list of blocks for every node in turn (the phi builder reads it
      * in add_value and keeps nothing of it) */
     let blocks = sh.arena.alloc_filled(pb.num_blocks(), false).map_err(oos)?;
+    register_stores(sh, &mut st)?;
     for k in 0..st.direct.len() {
         let node = st.direct[k];
         if !st.nodes[node as usize].lower_to_ssa {
             continue;
         }
         blocks.fill(false);
-        store_blocks(sh, &mut st, node, blocks)?;
+        let mut s = st.nodes[node as usize].stores;
+        while s != NO_NODE {
+            let (before, b) = st.stores[s as usize];
+            blocks[sh.block(b).index as usize] = true;
+            s = before;
+        }
         let (comps, bits) = value_shape(st.nodes[node as usize].ty);
         st.nodes[node as usize].value = pb.add_value(sh, comps, bits, blocks)?;
     }
@@ -318,16 +355,17 @@ pub fn lower_vars_to_ssa(sh: &mut Shader) -> R<bool> {
     Ok(sh.progress(true, metadata::CONTROL_FLOW))
 }
 
-/// The blocks that store `node` (`node->stores`, register_store_instr
-/// :450-468): a `store_deref` whose deref is the node's.
-fn store_blocks<'a>(sh: &Shader<'_, 'a>, st: &mut State<'a>, node: u32, blocks: &mut [bool]) -> R<()> {
+/// The stores of the nodes (`node->stores`, register_store_instr
+/// :450-468): each `store_deref` with the node of its deref.
+fn register_stores<'a>(sh: &Shader<'_, 'a>, st: &mut State<'a>) -> R<()> {
     let mut b = sh.start_block();
     while !b.is_none() {
         for i in sh.block_instrs(b) {
             if let Kind::Intrinsic { op: NirIntrinsic::StoreDeref, .. } = sh.instr(i).kind {
-                let d = intrinsic_deref(sh, i)?;
-                if st.node(sh, d)? == node {
-                    blocks[sh.block(b).index as usize] = true;
+                let node = st.node(sh, intrinsic_deref(sh, i)?)?;
+                if node != NO_NODE && node != UNDEF_NODE {
+                    let before = core::mem::replace(&mut st.nodes[node as usize].stores, st.stores.len() as u32);
+                    st.stores.push(sh.arena, (before, b)).map_err(oos)?;
                 }
             }
         }

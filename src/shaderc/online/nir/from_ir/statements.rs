@@ -174,6 +174,7 @@ pub(super) fn dropped(
      * assignment_tmp;` (ast_to_hir.cpp:1083-1092): the first stays
      * ([`Chain::InitTmp`]). A global's instructions are not in a
      * function: kept. */
+    unread_matrices(m, reads, roles, chain);
     for (l, d) in m.locals.iter().enumerate().skip(usize::from(m.global_locals)) {
         /* a matrix's column is no variable of its own (locals.rs); a
          * call's variable is NIR's or one the call writes, no GLSL
@@ -237,6 +238,34 @@ pub(super) fn dropped(
         }
     }
     Ok(())
+}
+
+/// The matrix locals of `main` nothing reads (`reads`, by local) whose one
+/// assignment is a declaration's initializer of constants: dead code
+/// removes the local and `a = assignment_tmp`, and `assignment_tmp =
+/// constant` stays, as a vector's does ([`Chain::InitTmp`], [`dropped`];
+/// [`Tx::unread_matrix_init`]). `const mat3 a = mat3(3.0) * mat3(4.0);`
+/// whose reads GLSL folded
+/// (constant_expressions.operators.math_mat_*). Any other such local
+/// stays for locals.rs `matrices` to refuse.
+fn unread_matrices(m: &Module<'_>, reads: &[u32], roles: &[super::user_calls::Role], chain: &mut [Chain]) {
+    for i in 0..m.instrs.len() {
+        let Some(x) = super::mat_ctor::declaration(m, i) else { continue };
+        let columns = x.base..x.base + usize::from(x.cols);
+        let unread = columns.clone().all(|l| {
+            reads.get(l) == Some(&0)
+                && roles.get(l).is_none_or(|r| *r == super::user_calls::Role::None)
+                && super::locals::shadowed_output(m, l).is_none()
+        });
+        let stores = m
+            .instrs
+            .iter()
+            .filter(|op| matches!(**op, Op::StoreLocal { local, .. } if columns.contains(&(local.0 as usize))))
+            .count();
+        if unread && stores == usize::from(x.cols) && super::locals::local_constant(m, i, x.cols).is_some() {
+            chain[i..i + usize::from(x.cols)].fill(Chain::InitTmp);
+        }
+    }
 }
 
 /// Whether local `l` is stored and every store to it is [`Chain::Dead`].
@@ -570,6 +599,38 @@ pub(super) fn whole_constant(m: &Module<'_>, v: ValueId) -> Option<u8> {
 /// High (None when there is none). A read of another reader is refused by
 /// name.
 pub(super) fn lone_medium_reads<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<&'a [Prec]>, PassError> {
+    /* of every value, what its readers are: one walk of them */
+    const READ: u8 = 1;
+    const NOT_PLAIN: u8 = 2;
+    const SIXTEEN: u8 = 4;
+    let readers = arena.alloc_filled(m.instrs.len(), 0u8).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+    for (r, op) in m.instrs.iter().enumerate() {
+        /* a look-up reads its arguments at 32 bits (from_ir/tex.rs
+         * `argument`): the bias or level `float(p)` is the lone
+         * dereference */
+        let plain = matches!(op, Op::Alu(..) | Op::StoreLocal { .. } | Op::StoreOutput { .. } | Op::Tex { .. });
+        let sixteen = match *op {
+            Op::Alu(..) => m.prec_of(ValueId(r as u32)) == Prec::Medium,
+            /* a 16-bit variable, or a lane of a constructor's
+             * temporary: the constructor's `ir_swizzle` is
+             * lowered ([`lone_ctor_read`]) */
+            Op::StoreLocal { local, write_mask, .. } => {
+                m.local_prec_of(local) == Prec::Medium
+                    || half_const(m, local)
+                    || m.locals.get(local.0 as usize).is_some_and(|d| {
+                        let full = (1u8 << d.ty.comps.clamp(1, 4)) - 1;
+                        d.name.is_empty() && write_mask & full != full
+                    })
+            }
+            _ => false,
+        };
+        let of = READ | if plain { 0 } else { NOT_PLAIN } | if sixteen { SIXTEEN } else { 0 };
+        op.for_each_src(|s| {
+            if let Some(x) = readers.get_mut(s.val.0 as usize) {
+                *x |= of;
+            }
+        });
+    }
     let mut high: Option<&'a mut [Prec]> = None;
     for (i, op) in m.instrs.iter().enumerate() {
         let v = ValueId(i as u32);
@@ -588,35 +649,8 @@ pub(super) fn lone_medium_reads<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result
         if !one || m.prec_of(v) != Prec::Medium || m.splat_of(v) == Some(Splat::Ctor) {
             continue;
         }
-        let mut sixteen = false;
-        let mut read = false;
-        let mut plain = true;
-        for (r, op) in m.instrs.iter().enumerate() {
-            let mut reads = false;
-            op.for_each_src(|s| reads |= s.val == v);
-            read |= reads;
-            /* a look-up reads its arguments at 32 bits (from_ir/tex.rs
-             * `argument`): the bias or level `float(p)` is the lone
-             * dereference */
-            plain &=
-                !reads || matches!(op, Op::Alu(..) | Op::StoreLocal { .. } | Op::StoreOutput { .. } | Op::Tex { .. });
-            sixteen |= reads
-                && match *op {
-                    Op::Alu(..) => m.prec_of(ValueId(r as u32)) == Prec::Medium,
-                    /* a 16-bit variable, or a lane of a constructor's
-                     * temporary: the constructor's `ir_swizzle` is
-                     * lowered ([`lone_ctor_read`]) */
-                    Op::StoreLocal { local, write_mask, .. } => {
-                        m.local_prec_of(local) == Prec::Medium
-                            || half_const(m, local)
-                            || m.locals.get(local.0 as usize).is_some_and(|d| {
-                                let full = (1u8 << d.ty.comps.clamp(1, 4)) - 1;
-                                d.name.is_empty() && write_mask & full != full
-                            })
-                    }
-                    _ => false,
-                };
-        }
+        let of = readers[i];
+        let (read, plain, sixteen) = (of & READ != 0, of & NOT_PLAIN == 0, of & SIXTEEN != 0);
         /* a read nothing reads is made by nobody (an array varying's
          * element the front end reads beside the one read) */
         if read && !sixteen && !plain {
