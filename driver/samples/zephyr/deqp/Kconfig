@@ -209,6 +209,18 @@ config PVR_DEQP_MRT4
 	  The V3D image's twin is CONFIG_V3D_DEQP_MRT4, the GC7000UL's
 	  (i.MX8MP, run on the Armadillo-X2) is CONFIG_GC_DEQP_MRT4.
 
+config DEQP_REATTACH_SAME_KEEPS
+	bool "gl: re-attaching the same texture to a framebuffer adds no clear kick (measurement)"
+	default n
+	help
+	  Calls gl_set_reattach_same_keeps(1) (src/gl/framebuffer.rs) once
+	  before the first test and prints one console line,
+	  "deqp: gl_set_reattach_same_keeps(1) ...", so a record tells the
+	  arms apart. The glmark2 sample's twin is
+	  CONFIG_GLMARK2_REATTACH_SAME_KEEPS. A measurement arm for a board
+	  session: off for every sweep image, so the guard keeps its
+	  library default.
+
 config GC_DEQP_MRT4
 	bool "GC7000UL: ask for four draw targets before the first context (test knob)"
 	default n
