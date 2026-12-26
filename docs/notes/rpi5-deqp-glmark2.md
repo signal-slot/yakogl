@@ -625,21 +625,8 @@ it does not read) names every non-pass as an expected refusal: no new cause.
   case. GM runs all 33 scenes to their end; "ran" is not "drew right", so the
   GM slice's README names each scene whose picture is empty or whose draw was
   refused. The `conditionals`, `function` and `loop` scenes draw and are no
-  longer refused for the `gl_FragCoord` y transform. What still does not
-  draw right, by cause:
-  - **Fixed, confirmed on the board**: the causes first named here are
-    removed on main. `shadow` and `refract`: `texglue71` refused compare code
-    0x18 (the fixed-point-depth bit with compare off) for a
-    `GL_DEPTH_COMPONENT`/`UNSIGNED_INT` texture; it now accepts it
-    (`d109f8cc2`), and a rendered depth texture samples the depth its job
-    stored (`db86eea88`). `desktop`: texture copies of one storage were never
-    marked dead, so the tiled-copy budget filled; a new copy now marks the
-    older ones dead (`d44284cc9`). The slices above were made before these
-    commits and still show the causes. The GM slice
-    `tools/cts/log/2026-12-25-pi5-glmark2-fa70b037` (GT beside it), run on
-    the Pi 5 from a commit that contains them, shows `desktop`, `shadow` and
-    `refract` drawing: no compare-code refusal, no `out of GPU memory`, no GL
-    error 0x502. Its README holds their `glmark2-picture:` values.
+  longer refused for the `gl_FragCoord` y transform. What is still open,
+  seen in the board slice `tools/cts/log/2026-12-25-pi5-glmark2-fa70b037/`, by cause:
   - **Canvas-init clear error** (glmark2's own off-screen set-up quirk): the
     `GL_INVALID_FRAMEBUFFER_OPERATION` (`0x506` in `glClear`, glmark2's entry
     255, before the first scene) is the only GL error of the run; no commit
@@ -647,8 +634,8 @@ it does not read) names every non-pass as an expected refusal: no new cause.
   - **Not judged, no refusal**: the `effect2d` Laplacian kernel scene, whose
     picture is mostly black by construction (no reference picture to judge
     it by).
-  - **Slow**: the `textures` step of `shadow` and `refract` takes about 0.1 s
-    a frame; the scenes draw, the cause of the time is open.
+  - **Slow**: the `textures` step of `shadow` and `refract` is slow
+    (the CPU depth resolve, `v3d71_depth_resolve`); the scenes draw.
 - **Item 14: met.** The whole dEQP-GLES2 tree ran from one origin/main
   commit; its slices are the pi5 gles2 slices under `tools/cts/log/`
   (`python3 -I tools/cts/slices.py state --board pi5` lists them). Every
