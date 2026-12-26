@@ -169,8 +169,22 @@ static const struct cluster_vehicle_state *route3_vehicle(void)
 }
 #endif
 
+/*
+ * The first frame links every program of the renderer in one call into the
+ * Rust archive. Where the compiler runs at the link (the Mali-G31), that is
+ * longer than a watchdog period of 16 s; a link that returned is progress, and
+ * one that hangs is still the watchdog's.
+ */
+static void GL_APIENTRY link_program(GLuint program)
+{
+	glLinkProgram(program);
+	board_watchdog_feed();
+}
+
 static const void *get_proc(const char *name)
 {
+	if (strcmp(name, "glLinkProgram") == 0)
+		return (const void *)link_program;
 	return (const void *)eglGetProcAddress(name);
 }
 

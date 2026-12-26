@@ -253,11 +253,13 @@ Do the steps in order; each one's failure says what not to do next.
      image that hangs would need a power cycle.
 14. **An animated picture**, after steps 12 and 13: `opi_gl_spin`, `judge spin
    run`. "Reading `opi_gl_spin`" below has what to expect.
-15. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
+15. **The Slint sample**, after step 14: `opi_slint`, `judge slint run`, five
+   minutes. "Reading `opi_slint`" below has what to expect.
+16. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
    installed: without a token it only reads the RTC. `noua.sh clear` drops the
    last run's words and its reserved memory.
 
-`again` that does not come back in steps 4 to 14: wait one more minute (16 s of
+`again` that does not come back in steps 4 to 15: wait one more minute (16 s of
 watchdog, two boots; and the image's lifetime, when it has one), note what the LEDs and the HDMI output show, then a power cycle by hand. It clears the token and the
 run's words, and Linux boots.
 
@@ -412,3 +414,30 @@ torn frame, if the capture card itself does not make one of two.
 |---|---|
 | `spin: FAIL` or no first frame, `eglSwapBuffers: FAILED` | The blanking's flag does not come with the interrupts disabled, or the display closed. |
 | Frames above 61 a second | The flag is not taken back by writing 0. |
+
+### Reading `opi_slint`
+
+`examples/slint` built with `slint.conf`
+(`driver/zephyr/lib/board/orangepi_zero2w/`). The screen stays black for half a
+minute after the start: the first frame links every program of the renderer
+before anything is shown.
+
+On the screen: the vehicle cluster, 1024x600 in the middle of black, its
+gauges and values moving with the demo's drive, for four minutes; then the last
+frame held for 5 s.
+
+| In the log | What it proves |
+|---|---|
+| `slint: window 0:` to `window 2:`, `slint: GL_RENDERER` | The windows are in the carve-out and EGL is up. |
+| `frame 1 (build + default state): rc 0, ok` | Every program compiled on the board. |
+| five `slint: point` lines, `slint: check PASS` | The first frame's colours at the reference points are the other boards'. |
+| `slint-frame: frames=120 ms_per_frame=X`, again and again | The frame time, the wait for the blanking in it: 16.67 when every refresh showed a frame, up to 33.33 when a frame takes longer than one. |
+| `board: N s: F frames, worst ... us, work W us, ...`, a line a second | As `opi_gl_spin`'s. |
+| `slint: animation: N frames in 240... ms` | The run went to its end; the verdict is `slint: PASS`. |
+
+| In the log | What it points to |
+|---|---|
+| `yakogl-refusal: link errno=-95` and a shape's name, then Slint's panic | A program the arch-7 compiler does not translate. |
+| Nothing after `GL_RENDERER`, the reset 16 s later | One link took a watchdog period, or hung. |
+| A Rust panic about an allocation | The C heap (`app.conf`) or the UI heap is too small. |
+| `-EIO` and a fault address in the tiler heap | A frame needs more than `YAKOGL_MALI_JM_HEAP_BYTES`. |

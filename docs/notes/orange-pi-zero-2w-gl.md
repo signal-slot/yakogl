@@ -53,9 +53,14 @@ file or the other.
   start and end flags do the GPU's caches.
 - **The compile allocates.** The Bifrost compiler uses Rust's `alloc`. Its
   allocator is the C library's heap (`capi/src/lib.rs`, feature
-  `mali-bifrost`), beside the panic handler and for its reason: an image has
+  `mali-bifrost`), beside the panic handler and for its reason: an archive has
   one of each. An allocation that fails is a panic, not a link error of the
   program.
+- **Each Rust archive has its own allocator.** An application in Rust brings a
+  global allocator of its own. `capi/assemble.cmake` makes the runtime's
+  symbols of `libyakogl.a` local, the allocator's among them, so the two never
+  meet at the link. A block is freed by the archive that allocated it: nothing
+  allocated in Rust crosses the GL ABI.
 
 ## The memory of `opi_gl_tri`
 
@@ -70,7 +75,7 @@ the console's copy at 0x64000000. The first block is one `.noinit` array,
 | the window, the carve-out's last bytes | 1280 x 720 x 4 | 0x12c7c000 |
 | page tables, after the carve-out | 35 pages | none |
 | the compile's scratch (`.bss`, cached) | 16 MiB | none |
-| the C heap (`.bss`, cached) | 1 MiB | none |
+| the C heap (`.bss`, cached) | 1 MiB (8 MiB with the board layer) | none |
 | the main stack | 256 KiB | none |
 
 The window is a full 1280x720 target: the display engine reads linear lines
@@ -93,8 +98,41 @@ beside it.
   period costs whole periods.
 - **The watchdog** is fed by the main loop, through `board_watchdog_feed()`,
   `board_progress()` and `board_show()`; no timer feeds it. Between two of them
-  a program has 16 s, and building its shaders is what takes longest.
+  a program has 16 s, and building its shaders is what takes longest: the
+  compile runs in `glLinkProgram`. An application that links many programs in
+  a row calls `board_watchdog_feed()` after each.
 - **The console** gets one line a second about the frames, and none a frame.
+
+## The Slint sample
+
+`examples/slint` runs on the board layer with `slint.conf`. Its window is the
+design's 1024x600, in the middle of the screen, so that its first frame is
+checked against the reference points. The demo's vehicle drives the picture, as
+on the other boards; there is no touch input.
+
+`tools/mali/panfrost`'s `pf_slint` runs the same Rust archive on a host over the
+G31 mock and prints what the image has to hold. The sizes follow from it:
+
+| What | Needed | In the image |
+|---|---|---|
+| the C heap, for one link | 2.2 MiB | 8 MiB |
+| the compile's scratch | under 2 MiB | 16 MiB |
+| the shader store (`YAKOGL_SHADERC_KEEP_BYTES`) | 0.35 MiB | 1 MiB |
+| the main stack | between 128 and 192 KiB | 512 KiB |
+| the UI heap (`main.c`) | under 1 MiB | 48 MiB |
+| GPU memory, three windows of 7.1 MiB in all among it | 19 MiB | 48 MiB |
+| the tiler heap | not known to the mock | 16 MiB |
+
+The first frame links every program FemtoVG has, 36 of them, before anything is
+drawn. A link takes about 36 times as long on the board as on the host that
+measured it (`opi_gl_tri`'s program on both), so the whole is longer than a
+watchdog period and one link is far shorter. The sample feeds the watchdog
+after each link: a link that hangs is still reset.
+
+FemtoVG's fragment programs reach the arch-7 compiler's translation from GLSL
+with shapes that `src/shaderc/online/nir/from_ir/` has to know (a matrix
+constructor inside a product, a call returned as it is). A shape it does not
+know is refused by name and the link fails: there is no second path on arch 7.
 
 ## The picture's way to the screen
 
