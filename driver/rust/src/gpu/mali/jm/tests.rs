@@ -34,18 +34,21 @@ fn bytes_of(pages: &[Table]) -> Vec<u8> {
     pages.iter().flat_map(|t| t.iter().flat_map(|d| d.to_le_bytes())).collect()
 }
 
-/// Tables of the G31's shape in a pool at [`POOL_PA`] with `maps`, copied
-/// into the model's memory; the space's configuration.
-fn tables(g: &JmGpu, id: &JmIdent, maps: &[(u64, u64, u64, Prot)]) -> AsConfig {
-    let shape = id.mmu_shape().expect("the G31's MMU_FEATURES");
+/// Tables of `format` in a pool at [`POOL_PA`] with `maps`, copied into the
+/// model's memory; the space's configuration.
+fn tables_of(format: PtFormat, g: &JmGpu, id: &JmIdent, maps: &[(u64, u64, u64, Prot)]) -> AsConfig {
     let mut pool = vec![[0u64; ENTRIES]; POOL_PAGES];
-    let mut t = Tables::with_shape(&mut pool, POOL_PA, shape).unwrap();
+    let mut t = format.tables(&mut pool, POOL_PA, id.mmu_features).unwrap();
     for &(va, pa, size, prot) in maps {
         map(&mut t, va, pa, size, prot).unwrap();
     }
     let used = t.used();
     g.load(POOL_PA, &bytes_of(&pool[..used]));
-    AsConfig::new(PtFormat::Aarch64_4k, POOL_PA, shape.va_bits).unwrap()
+    AsConfig::new(format, POOL_PA).unwrap()
+}
+
+fn tables(g: &JmGpu, id: &JmIdent, maps: &[(u64, u64, u64, Prot)]) -> AsConfig {
+    tables_of(PtFormat::default(), g, id, maps)
 }
 
 fn job_at(g: &JmGpu, pa: u64, bytes: &[u8]) {
@@ -144,13 +147,14 @@ fn a_soft_reset_that_never_completes_falls_back_to_the_hard_reset() {
 fn the_address_space_is_enabled_with_as_commands_and_no_gpu_cache_flush() {
     let (g, p) = up(2);
     let cfg = tables(&g, &p.ident, &[(JOB_VA, JOB_PA, PAGE, RW)]);
-    assert_eq!(cfg.transcfg, 0x4200_0586, "33 VA bits: 22 input bits off 55");
-    assert_eq!(cfg.memattr, 0x4c4c_4c4c_8c4c_8f4c);
+    // panfrost's words for the H616: the legacy mode, a table read through
+    // the inner cache, io-pgtable's Mali attributes
+    assert_eq!(cfg, AsConfig { transtab: POOL_PA | 7, memattr: 0x88_8d88, transcfg: 0 });
     let before = g.writes.borrow().len();
     let e = as_enable(&g, BASE, 0, &cfg, &mut |_| {}).unwrap();
     assert_eq!(e.flush.lockaddr, 63, "the whole VA");
     assert_eq!(*g.as_log.borrow(), [(0, AS_COMMAND_LOCK), (0, AS_COMMAND_FLUSH_MEM), (0, AS_COMMAND_UPDATE)]);
-    assert_eq!(g.latched(0), Some((POOL_PA, cfg.memattr, cfg.transcfg)));
+    assert_eq!(g.latched(0), Some((cfg.transtab, cfg.memattr, cfg.transcfg)));
     // the mock fails any GPU_CMD but a reset; none was written here
     assert!(g.writes.borrow()[before..].iter().all(|w| w.0 != crate::gpu::mali::GPU_CMD));
     // a change of the tables: FLUSH_PT over its range
@@ -161,14 +165,39 @@ fn the_address_space_is_enabled_with_as_commands_and_no_gpu_cache_flush() {
 #[test]
 fn the_window_and_the_format_are_checked_before_anything_is_written() {
     let mut pool = vec![[0u64; ENTRIES]; 4];
-    let shape = Shape::from_mmu_features(0x2821).unwrap();
-    let mut t = Tables::with_shape(&mut pool, POOL_PA, shape).unwrap();
+    let mut t = PtFormat::MaliLpae.tables(&mut pool, POOL_PA, 0x2821).unwrap();
+    assert_eq!(t.shape(), Shape { va_bits: 48, pa_bits: 40 }, "four levels whatever the GPU's 33 VA bits");
     assert_eq!(map(&mut t, VA_START - PAGE, JOB_PA, PAGE, RW), Err(AsRefusal::OutsideWindow));
     assert_eq!(map(&mut t, VA_END - PAGE, JOB_PA, 2 * PAGE, RW), Err(AsRefusal::OutsideWindow));
     assert_eq!(t.used(), 1);
     assert_eq!(map(&mut t, VA_END - PAGE, JOB_PA, PAGE, RW), Ok(()));
-    assert_eq!(AsConfig::new(PtFormat::MaliLpae, POOL_PA, 33), Err(AsRefusal::FormatNotBuilt));
-    assert_eq!(AsConfig::new(PtFormat::Aarch64_4k, POOL_PA + 8, 33), Err(AsRefusal::RootUnaligned));
+    for f in [PtFormat::MaliLpae, PtFormat::Aarch64_4k] {
+        assert_eq!(AsConfig::new(f, POOL_PA + 16), Err(AsRefusal::RootUnaligned));
+        assert_eq!(f.tables(&mut pool, POOL_PA, 0).err(), Some(AsRefusal::Features));
+    }
+}
+
+/// kbase's configuration of a job-manager GPU: the same job through AArch64
+/// tables, four levels, no input size in `AS_TRANSCFG`.
+#[test]
+fn the_aarch64_format_runs_the_job_too() {
+    let (g, p) = up(1);
+    let maps = [(JOB_VA, JOB_PA, PAGE, RW), (TARGET_VA, TARGET_PA, PAGE, RW)];
+    let cfg = tables_of(PtFormat::Aarch64_4k, &g, &p.ident, &maps);
+    assert_eq!(cfg, AsConfig { transtab: POOL_PA, memattr: 0x4c4c_4c4c_8c4c_8f4c, transcfg: 0x4200_0006 });
+    as_enable(&g, BASE, 0, &cfg, &mut |_| {}).unwrap();
+    let mut job = [0u8; WRITE_VALUE_JOB_BYTES];
+    write_value_job(&mut job, 1, 0, TARGET_VA, 9);
+    job_at(&g, JOB_PA, &job);
+    run_kick(&g, BASE, 0, Kick { vertex_tiler: JOB_VA, fragment: 0 }, 1, &JmModel::G31.quirks(), &mut |_| {}).unwrap();
+    assert_eq!(g.peek(TARGET_PA, 8), 9u64.to_le_bytes());
+    // tables of one format under the other's configuration do not walk
+    let lpae = AsConfig::new(PtFormat::MaliLpae, POOL_PA).unwrap();
+    as_enable(&g, BASE, 0, &lpae, &mut |_| {}).unwrap();
+    job_at(&g, JOB_PA, &job);
+    let f = run_kick(&g, BASE, 0, Kick { vertex_tiler: JOB_VA, fragment: 0 }, 1, &JmModel::G31.quirks(), &mut |_| {})
+        .unwrap_err();
+    assert_eq!((f.mmu_status & 0xff, f.mmu_address), (0xc3, JOB_VA));
 }
 
 #[test]

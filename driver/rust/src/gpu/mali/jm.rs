@@ -13,8 +13,8 @@
 //! | the model | — | [`identify_jm`]: arch 7 product 3 (the G31); [`super::identify`] still refuses it |
 //! | reset | [`super::reset_polled`] (clear, command, poll) | the command encoding (0x1 soft, 0x2 hard) and panfrost's waits ([`soft_reset`]) |
 //! | power blocks | [`super::block_power_on`] | L2, then shader cores, then tiler ([`power_on`]); no coherency write |
-//! | page tables | [`super::pgtable`] (AArch64 4K, the GPU's widths) | the format as a parameter ([`PtFormat`]); the 32 MiB-4 GiB window ([`VA_START`], [`VA_END`]) |
-//! | AS registers | [`super::mmu::as_set_config`], [`super::mmu::lock`], `transcfg`, `mair_to_memattr` | the flush is an `AS_COMMAND` ([`as_operation`]), not the CSF's `GPU_CMD` flush |
+//! | page tables | [`super::pgtable`] (the walk and both leaf formats) | the format and its `AS_*` words ([`PtFormat`], [`AsConfig`]); the 32 MiB-4 GiB window ([`VA_START`], [`VA_END`]) |
+//! | AS registers | [`super::mmu::as_set_config`], [`super::mmu::lock`], `mair_to_memattr` | the flush is an `AS_COMMAND` ([`as_operation`]), not the CSF's `GPU_CMD` flush |
 //! | page allocator | [`super::pages::PageRuns`] | used by the OSAL of stage 6, not here |
 //!
 //! Sources, read as facts (register offsets, bit positions, values,
@@ -30,16 +30,18 @@
 //! Interrupts are not used: every wait polls the raw status, as the Zephyr
 //! Mali OSAL of the NanoPC-T6 does; the interrupt masks are written 0.
 //!
-//! Host-verified only (against [`mock`]); nothing here has run on the G31.
+//! The bring-up ([`probe`]) ran on the board's G31; the address space and the
+//! job slots are host-verified only (against [`mock`]) until
+//! `board::orangepi_zero2w_tri` runs there.
 //! What the board stages settle is in docs/notes/pre-study-orange-pi-zero-2w.md,
 //! "The job-manager kernel side".
 
 use super::mmu::{
-    as_set_config, lock, mair_to_memattr, mmu_as, transcfg, write_cmd, AS_COMMAND_FLUSH_MEM, AS_COMMAND_FLUSH_PT,
-    AS_COMMAND_UNLOCK, AS_FAULTADDRESS, AS_FAULTSTATUS, AS_TRANSCFG_ADRMODE_UNMAPPED, MMU_INT_CLEAR, MMU_INT_MASK,
-    MMU_INT_RAWSTAT,
+    as_set_config, lock, mair_to_memattr, mmu_as, write_cmd, AS_COMMAND_FLUSH_MEM, AS_COMMAND_FLUSH_PT,
+    AS_COMMAND_UNLOCK, AS_FAULTADDRESS, AS_FAULTSTATUS, AS_TRANSCFG_ADRMODE_AARCH64_4K, AS_TRANSCFG_ADRMODE_UNMAPPED,
+    AS_TRANSCFG_PTW_MEMATTR_WB, AS_TRANSCFG_PTW_RA, MMU_INT_CLEAR, MMU_INT_MASK, MMU_INT_RAWSTAT,
 };
-use super::pgtable::{Prot, PtRefusal, Shape, Tables, MAIR};
+use super::pgtable::{Leaf, Prot, PtRefusal, Shape, Table, Tables, MAIR, PAGE};
 use super::{
     arch_major, block_power_on, prod_major, read64, reset_polled, Block, L2On, MaliRefusal, Reset, ResetPoll,
     GPU_INT_CLEAR, GPU_INT_MASK, GPU_INT_RAWSTAT, L2_WAIT_US,
@@ -156,6 +158,58 @@ pub const EXCEPTION_MAX_NON_FAULT: u32 = 0x3f;
 pub const EXCEPTION_TRANSLATION_FAULT_0: u32 = 0xc0;
 pub const EXCEPTION_PERM_FAULT_0: u32 = 0xc8;
 pub const EXCEPTION_ACCESS_FLAG_0: u32 = 0xd8;
+
+/// The name of an exception code (panfrost_device.h:248-316), without the
+/// level a family of codes has in its low bits.
+pub const fn exception_name(code: u32) -> &'static str {
+    match code {
+        0x00 => "none",
+        0x01 => "DONE",
+        0x02 => "INTERRUPTED",
+        0x03 => "STOPPED",
+        0x04 => "TERMINATED",
+        0x08 => "ACTIVE",
+        0x40 => "JOB_CONFIG_FAULT",
+        0x41 => "JOB_POWER_FAULT",
+        0x42 => "JOB_READ_FAULT",
+        0x43 => "JOB_WRITE_FAULT",
+        0x44 => "JOB_AFFINITY_FAULT",
+        0x48 => "JOB_BUS_FAULT",
+        0x50 => "INSTR_INVALID_PC",
+        0x51 => "INSTR_INVALID_ENC",
+        0x52 => "INSTR_TYPE_MISMATCH",
+        0x53 => "INSTR_OPERAND_FAULT",
+        0x54 => "INSTR_TLS_FAULT",
+        0x55 => "INSTR_BARRIER_FAULT",
+        0x56 => "INSTR_ALIGN_FAULT",
+        0x58 => "DATA_INVALID_FAULT",
+        0x59 => "TILE_RANGE_FAULT",
+        0x5a => "ADDR_RANGE_FAULT",
+        0x5b => "IMPRECISE_FAULT",
+        0x60 | 0x61 => "OOM",
+        0x7f => "UNKNOWN",
+        0x80 => "DELAYED_BUS_FAULT",
+        0x88 | 0x89 => "SHAREABILITY_FAULT",
+        0x8a => "CACHEABILITY_FAULT",
+        0xc0..=0xc7 => "TRANSLATION_FAULT",
+        0xc8..=0xcb => "PERMISSION_FAULT",
+        0xd0..=0xd3 => "TRANSTAB_BUS_FAULT",
+        0xd8..=0xdb => "ACCESS_FLAG_FAULT",
+        0xe0..=0xe7 => "ADDRESS_SIZE_FAULT",
+        0xe8..=0xef => "MEMORY_ATTRIBUTE_FAULT",
+        _ => "unlisted",
+    }
+}
+
+/// The access of an `AS_FAULTSTATUS`, bits 9:8 (panfrost_regs.h:365-369).
+pub const fn access_name(fault_status: u32) -> &'static str {
+    match (fault_status >> 8) & 3 {
+        0 => "atomic",
+        1 => "execute",
+        2 => "read",
+        _ => "write",
+    }
+}
 
 // ---- the model ----
 
@@ -277,7 +331,8 @@ impl JmIdent {
     }
 
     /// The page-table widths `MMU_FEATURES` asks for (the G31's 0x2821: 33
-    /// VA bits, 40 PA bits: a three-level walk whose root has 8 entries).
+    /// VA bits, 40 PA bits). The walk has four levels all the same
+    /// ([`PtFormat`]).
     pub const fn mmu_shape(&self) -> Option<Shape> {
         Shape::from_mmu_features(self.mmu_features)
     }
@@ -498,31 +553,72 @@ pub fn probe(m: &impl Mmio, base: usize, delay_us: &mut impl FnMut(u32), o: &mut
 pub const VA_START: u64 = 32 << 20;
 pub const VA_END: u64 = 4 << 30;
 
-/// The page-table format of the address space. panfrost on the H616 runs
-/// [`PtFormat::MaliLpae`] (`ARM_MALI_LPAE`, `AS_TRANSCFG_ADRMODE_LEGACY`,
-/// panfrost_mmu.c:206-218, :727-736): the AArch64 format is used there only
-/// under `GPU_QUIRK_FORCE_AARCH64_PGTABLE`, which the H616's match data does
-/// not set, although the G31 has `HW_FEATURE_AARCH64_MMU`. The first board
-/// run of an address space (stage 4) decides; until then only
-/// [`PtFormat::Aarch64_4k`] is built ([`AsConfig::new`] refuses the other).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The page-table format of the address space. Both walk four levels from a
+/// level-0 root whatever VA bits `MMU_FEATURES` gives, because every driver
+/// that ran this GPU does (facts, read 2026-12-26; both sources are GPL only
+/// and nothing is transcribed):
+///
+/// - panfrost on the H616 takes [`PtFormat::MaliLpae`] (`ARM_MALI_LPAE` with
+///   `AS_TRANSCFG_ADRMODE_LEGACY`, panfrost_mmu.c:206-218, :727-736), and
+///   io-pgtable forces four levels for it: "Mali seems to need a full 4-level
+///   table regardless of IAS" (io-pgtable-arm.c:1200-1204). This is what the
+///   unit's own GPU ran under Linux, so it is the default.
+/// - Arm's kbase takes [`PtFormat::Aarch64_4k`] on a job-manager GPU, with a
+///   level-0 root (`MIDGARD_MMU_TOPLEVEL`, mali_kbase_defs.h:100) and **no**
+///   input size in `AS_TRANSCFG` (mmu/backend/mali_kbase_mmu_jm.c:47-49,
+///   mmu/mali_kbase_mmu_hw_direct.c:331-346; Rockchip's develop-5.10 tree).
+///   panfrost's own AArch64 configuration (`INA_BITS(55 - ias)` and io-pgtable's
+///   shorter walk, panfrost_mmu.c:220-242) runs only under the quirk of three
+///   MediaTek SoCs whose GPUs are Valhall (panfrost_drv.c:903-928), so it is
+///   not built.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[allow(non_camel_case_types)]
 pub enum PtFormat {
-    /// VMSAv8-64 stage 1, 4 KiB granule ([`super::pgtable`]): what
-    /// `mmu_cfg_init_aarch64_4k` configures (panfrost_mmu.c:220-242), the
-    /// same values as panthor's.
-    Aarch64_4k,
-    /// Mali's LPAE format with the legacy `AS_TRANSCFG`: not built yet.
+    /// Mali's LPAE format, the legacy address mode.
+    #[default]
     MaliLpae,
+    /// VMSAv8-64 stage 1, 4 KiB granule, as kbase configures it.
+    Aarch64_4k,
 }
+
+impl PtFormat {
+    pub const fn name(self) -> &'static str {
+        match self {
+            PtFormat::MaliLpae => "Mali LPAE",
+            PtFormat::Aarch64_4k => "AArch64 4K",
+        }
+    }
+
+    /// The tables of this format in `pages` at physical `pa`, empty: 48 VA
+    /// bits (four levels), the PA bits of `mmu_features`.
+    pub fn tables<'a>(self, pages: &'a mut [Table], pa: u64, mmu_features: u32) -> Result<Tables<'a>, AsRefusal> {
+        let Some(gpu) = Shape::from_mmu_features(mmu_features) else { return Err(AsRefusal::Features) };
+        let leaf = match self {
+            PtFormat::MaliLpae => Leaf::MaliLpae,
+            PtFormat::Aarch64_4k => Leaf::Aarch64,
+        };
+        Tables::with_leaf(pages, pa, Shape { va_bits: Shape::MAX_BITS, ..gpu }, leaf).map_err(AsRefusal::Tables)
+    }
+}
+
+/// `AS_TRANSCFG_ADRMODE_LEGACY` (panfrost_regs.h:330): `AS_TRANSTAB` holds the
+/// mode.
+pub const AS_TRANSCFG_ADRMODE_LEGACY: u64 = 0;
+/// `AS_TRANSTAB` in the legacy mode (panfrost_regs.h:350-355): walk a table,
+/// read it through the inner cache. `SHARE_OUTER` (bit 4) is a coherent GPU's.
+pub const AS_TRANSTAB_LPAE_ADRMODE_TABLE: u64 = 3;
+pub const AS_TRANSTAB_LPAE_READ_INNER: u64 = 1 << 2;
+/// `AS_MEMATTR` of the legacy mode, by attribute index (io-pgtable-arm.c:144-145,
+/// :1205-1218): 0 and 2 the implementation's policy (0x88), 1 write-allocate
+/// (0x8d).
+pub const MEMATTR_LPAE: u64 = 0x88 | 0x8d << 8 | 0x88 << 16;
 
 /// Why an address-space step refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AsRefusal {
-    /// The format has no table builder here ([`PtFormat::MaliLpae`]).
-    FormatNotBuilt,
-    /// The root is not 16-byte aligned (`AS_TRANSTAB_AARCH64_4K_ADDR_MASK`,
-    /// panfrost_regs.h:361; panfrost_mmu.c:225-227 refuses it).
+    /// `MMU_FEATURES` gives widths no table here serves.
+    Features,
+    /// The root is not 4 KiB aligned.
     RootUnaligned,
     /// A mapping outside [`VA_START`]..[`VA_END`].
     OutsideWindow,
@@ -541,22 +637,25 @@ pub struct AsConfig {
 }
 
 impl AsConfig {
-    /// The configuration of tables of `format` rooted at `root_pa` for
-    /// `va_bits` (the GPU's `MMU_FEATURES`), on a GPU that is not coherent
-    /// (the H616's node has no `dma-coherent`; `COHERENCY_FEATURES` reads
-    /// 0): `AS_TRANSTAB` the root, `AS_MEMATTR` from the tables' `MAIR`,
-    /// `AS_TRANSCFG` write-back read-allocate walks, the AArch64 4K mode,
-    /// `55 - va_bits` input bits.
-    pub const fn new(format: PtFormat, root_pa: u64, va_bits: u32) -> Result<AsConfig, AsRefusal> {
-        match format {
-            PtFormat::MaliLpae => Err(AsRefusal::FormatNotBuilt),
-            PtFormat::Aarch64_4k if root_pa & 0xf != 0 => Err(AsRefusal::RootUnaligned),
-            PtFormat::Aarch64_4k => Ok(AsConfig {
+    /// The configuration of tables of `format` rooted at `root_pa` on a GPU
+    /// that is not coherent (the H616's node has no `dma-coherent`;
+    /// `COHERENCY_FEATURES` reads 0): see [`PtFormat`].
+    pub const fn new(format: PtFormat, root_pa: u64) -> Result<AsConfig, AsRefusal> {
+        if root_pa & (PAGE - 1) != 0 {
+            return Err(AsRefusal::RootUnaligned);
+        }
+        Ok(match format {
+            PtFormat::MaliLpae => AsConfig {
+                transtab: root_pa | AS_TRANSTAB_LPAE_READ_INNER | AS_TRANSTAB_LPAE_ADRMODE_TABLE,
+                memattr: MEMATTR_LPAE,
+                transcfg: AS_TRANSCFG_ADRMODE_LEGACY,
+            },
+            PtFormat::Aarch64_4k => AsConfig {
                 transtab: root_pa,
                 memattr: mair_to_memattr(MAIR, false),
-                transcfg: transcfg(va_bits, false),
-            }),
-        }
+                transcfg: AS_TRANSCFG_PTW_MEMATTR_WB | AS_TRANSCFG_PTW_RA | AS_TRANSCFG_ADRMODE_AARCH64_4K,
+            },
+        })
     }
 }
 
@@ -958,6 +1057,7 @@ pub const JOB_TYPE_WRITE_VALUE: u32 = 2;
 pub const JOB_TYPE_VERTEX: u32 = 5;
 pub const JOB_TYPE_TILER: u32 = 7;
 pub const JOB_TYPE_FRAGMENT: u32 = 9;
+pub const JOB_TYPE_INDEXED_VERTEX: u32 = 10;
 /// `Write Value Type` (v7.xml:1368-1376): `Immediate 32` 6, `Immediate 64` 7.
 pub const WRITE_VALUE_IMMEDIATE_32: u32 = 6;
 pub const WRITE_VALUE_IMMEDIATE_64: u32 = 7;

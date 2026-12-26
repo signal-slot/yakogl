@@ -50,7 +50,7 @@ void noua_stage(enum noua_stage stage);
 void noua_step(uint8_t step); /* and the stage NOUA_STAGE_APP */
 void noua_verdict(enum noua_verdict verdict);
 /* Four words of the log's region, uncached, for the last GPU access
- * (yd_h618_gpu_off's trace); noua_log.py prints them. */
+ * (struct yd_h618_tri's trace); noua_log.py prints them. */
 uint32_t *noua_trace(void);
 #else
 static inline void noua_stage(enum noua_stage stage)
