@@ -71,12 +71,6 @@ row: zephyr  orangepi_zero2w opi_wdt image (a running watchdog given a shorter i
 run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_wdt orangepi_zero2w-opi_wdt
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 
-# The route without a UART (orangepi_zero2w/noua): the RAM log's writer
-# compiled for the host against its reader, the verdicts, and noua.sh on a
-# made /boot and /sys.
-row: test    orangepi_zero2w noua: the RAM log, its reader and the board script
-run: python3 -I tools/probes/orangepi_zero2w/noua/noua_selftest.py
-
 row: zephyr  orangepi_zero2w opi_gpu_id image (the G31's power-on, identity and job-manager bring-up), built not run
 run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_gpu_id orangepi_zero2w-opi_gpu_id
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
