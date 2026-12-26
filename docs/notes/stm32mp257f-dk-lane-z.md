@@ -878,9 +878,8 @@ The code path:
   writes no other state. Its compile-cache key differs from mode 11's: the
   lane-z field of the key is four bits (bits 3-6 of `switches`, so keys 9-15
   are free for later modes), and bit 7 is still the colour-output knob.
-- Nothing makes it a profile's default. Whether the ST profile should split
-  outputs by default is for a later item, after a board session has
-  confirmed it.
+- It is the ST profile's default since `c8a66147d` (6.12a); on the A/B
+  image mode 13 still means mode 4's placement and no lowering.
 
 Selecting it:
 
@@ -892,6 +891,63 @@ Selecting it:
   (`driver/tools/pvrlab/gl_test.c`, `CONFIG_GL_TEST_MP2_LANE_Z_AB`).
 
 Pinned in `tests/vivante_lane_z_vs_out_split.rs`.
+
+### 6.12a The ST defaults of modes 12 and 13 (`mode12-default`, `vs-out-default`)
+
+The ST row (`GCNANOULTRA31_VIP2_ST`) now compiles by default as modes 12 and
+13 together: its own literal placement (mode 2's), the fragment and vertex
+splits of 6.8 and 6.9, the vertex split over every register, outputs
+included (6.12), and then the dp3/dp4 lowering of 6.11 in both stages. The
+GC7000UL (i.MX8MP, i.MX8MN) keeps its old compile word for word; its profile
+answers false to both.
+
+- `mode12-default` (commit `a40822e0c`, `ChipProfile::dp_mul_mad`). Cause:
+  a `dp3`/`dp4` multiplies the z and w lanes of its sources in the ALU's own
+  lanes z and w whatever lane it writes (r1-study H1), so no split of its
+  destination clears the R1 fragment cases (`dot`, `length`, `distance`,
+  `vec4 * mat4`, and `faceforward`/`refract`, whose dot product the
+  `mul`/`mad` splits do not reach). Design: a profile bit that makes
+  `knobs_lane_z::dp_mul_mad_for` follow the profile under mode 0; codegen
+  already asked it in both stages. Board evidence: session `dk-mode12-session`,
+  slices `tools/cts/log/2026-12-23-mp2-gles2-32cf2fe3-mode12` and
+  `tools/cts/log/2026-12-25-mp2-gles2-769b7a3c-mode12` (default against mode
+  12: `...-769b7a3c-mode12-default`).
+- `vs-out-default` (commit `c8a66147d`, `ChipProfile::vs_out_zw_split`).
+  Cause: gl_test case 182's vertex saturate reads wrong and changes per boot
+  because a vertex `mul`/`mad` writes lane z or w of an output (varying)
+  register, the one case the mode-11 default left alone (`vs-fsat-study`).
+  Design: a profile bit that makes `vs_out_split_for` follow the profile
+  under mode 0, so codegen hands the vertex split no output registers. Board
+  evidence: session `dk-mode13-session`, slices
+  `tools/cts/log/2026-12-24-mp2-gltest-d19a6da4-mode13` (case 182) and
+  `tools/cts/log/2026-12-24-mp2-gles2-d19a6da4-mode13` (the vertex cases, the
+  `sequence.side_effects` vec4 ones included).
+- Modes 12 and 13 stay A/B modes. `dp_mul_mad_for` is false for the literal
+  arms 1-3 and modes 4, 10, 11 and 13; `vs_out_split_for` is false for 1-3,
+  4, 10, 11 and 12. So an image built with mode 11, 12 or 13 differs from
+  the default: mode 12 has mode 4's literal placement and the lowering, mode
+  13 has mode 4's placement and the output split but no lowering, and the
+  default has mode 2's placement and both. The combination of the default
+  had not run on the board when it landed; read the results of an image
+  from a main with both commits as that run, not as either session's.
+- Tests: `tests/vivante_st_r1_default.rs` and
+  `tests/vivante_st_vs_out_split_default.rs` (rows `vivante-st` and
+  `gpu-vivante`).
+
+Building an A/B image: a dEQP image takes
+`-DCONFIG_DEQP_MP2_LANE_Z_MODE=12` or `=13` (with `DEQP_TEST_KNOBS`), against
+the default image. The gl_test image's lane-z A/B
+(`CONFIG_GL_TEST_MP2_LANE_Z_AB`) has the mode-13 arm (`vs-out-split`) and
+no mode-12 arm.
+
+Per-boot level variance and the 7d917455 "regressions": the lane-z level of
+a boot changes from power-on to power-on (section 5). The `sequence.side_effects`
+vec4 vertex cases and `refract.highp_vec4_float_fragment` failed in the
+`7d917455` sweep (slices `tools/cts/log/2026-12-23-mp2-gles2-7d917455-shards*`)
+and had passed at `f2538b20`; that is the level of the boot that ran them,
+not a compile change (host studies `vs-regress-study`, `refract-vec4-study`). The default image's `lane-z level=` line
+(`deqp-level-print`, `driver/samples/zephyr/deqp/Kconfig`) prints the boot's
+level before the first case so each shard's result can be read against it.
 
 ### 6.13 Issue texts
 
