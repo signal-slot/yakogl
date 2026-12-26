@@ -5986,7 +5986,16 @@ impl<'a> Lower<'_, 'a> {
             self.call_refusal = self.call_refusal.or(match want {
                 Want::Value(_) if !always => Some("a function that ends without returning a value (not built)"),
                 Want::Value(_) => None,
-                Want::Nothing => Some("a return before the end of a void function (not built)"),
+                /* a void function's early return in an `if` that always
+                 * returns: what follows is in its other branch, no slot,
+                 * no flag read (deqp_snfr_ret_outwrite_*, Mesa's words;
+                 * built since 2026-12-26). The flag form (a return in a
+                 * loop, or in a branch that returns on some paths only)
+                 * has no reference yet. */
+                Want::Nothing if self.ret.is_some() => {
+                    Some("a return of a void function in a loop or on some paths only (not built)")
+                }
+                Want::Nothing => None,
                 _ => Some("a function that returns a matrix, a structure or an array (not built)"),
             });
         }

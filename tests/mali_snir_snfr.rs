@@ -6,9 +6,10 @@
 //!
 //! They are the programs refused at the user-function site: the front end
 //! (src/shaderc/online/lower.rs, `call_refusal`, `UserCall::refused`) does
-//! not inline a user function that returns an aggregate, ends without a
-//! return value, or returns early from a void function, and the path passes
-//! that refusal on.
+//! not inline a user function that returns an aggregate or ends without a
+//! return value, and the path passes that refusal on. A void function's
+//! early return in an `if` that always returns is built (the
+//! `ret_outwrite_*` pairs).
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words.
 //! - [`REFUSED`]: the path refuses the program with the exact refusal text
@@ -27,11 +28,10 @@ use yakogl::shaderc::online::mali::snir::{product, PassError};
 
 const AGG: &str = "glsl_to_nir: a function that returns a matrix, a structure or an array (not built)";
 const NORET: &str = "glsl_to_nir: a function that ends without returning a value (not built)";
-const EARLY: &str = "glsl_to_nir: a return before the end of a void function (not built)";
 
 /// The programs the path compiles to Mesa's words, in the product too.
-/// None yet: the user-function site is refused for all ten.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] =
+    &["deqp_snfr_ret_outwrite_always_fs", "deqp_snfr_ret_outwrite_dynamic_vs", "deqp_snfr_ret_outwrite_never_fs"];
 
 /// What the product (the GL core's compile and link) gives for a pair.
 enum Product {
@@ -55,9 +55,6 @@ const REFUSED: &[Refused] = &[
     Refused { name: "deqp_snfr_fn_struct_struct_vs", path: AGG, product: Product::Differs },
     Refused { name: "deqp_snfr_missing_returns_fs", path: NORET, product: Product::Differs },
     Refused { name: "deqp_snfr_missing_returns_vs", path: NORET, product: Product::Differs },
-    Refused { name: "deqp_snfr_ret_outwrite_always_fs", path: EARLY, product: Product::Equal },
-    Refused { name: "deqp_snfr_ret_outwrite_dynamic_vs", path: EARLY, product: Product::Differs },
-    Refused { name: "deqp_snfr_ret_outwrite_never_fs", path: EARLY, product: Product::Equal },
     Refused { name: "deqp_snfr_struct_return_fs", path: AGG, product: Product::Equal },
     Refused { name: "deqp_snfr_struct_return_nested_fs", path: AGG, product: Product::Equal },
     Refused { name: "deqp_snfr_struct_return_vs", path: AGG, product: Product::Equal },
