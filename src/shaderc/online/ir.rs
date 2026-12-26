@@ -1319,6 +1319,35 @@ pub struct UserCall<'a> {
     /// follows the statement (`if (flag) {} else { ... }`). It is
     /// `nir_lower_returns`' `return` variable (nir_lower_returns.c).
     pub ret_flag: Option<LocalId>,
+    /// A function that returns a structure: the first locals of the runs
+    /// of glsl_to_nir's `return_tmp`, which the body's `return` copies its
+    /// value to, and of ast_to_hir's `<name>_retval`, copied whole from it
+    /// at the call's end and whole to the caller's destination after it
+    /// (lower.rs `inline`). Neither is a GLSL variable an assignment
+    /// writes.
+    pub result: Option<(LocalId, LocalId)>,
+    /// The form of Mesa's the front end gave the call where the lowering
+    /// without the origin table has none (lower.rs `call_forms`): the only
+    /// calls whose instructions differ from that lowering's
+    /// (docs/notes/mali-shader-nir.md section 4.4).
+    pub form: Option<CallForm>,
+}
+
+/// A call's form of Mesa's that the lowering without the origin table
+/// does not make ([`UserCall::form`]): the module differs from that
+/// lowering's in these calls only.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CallForm {
+    /// A `void` function that returns before its end: its returns are the
+    /// flag form's stores, nir_lower_returns' `return` variable, and an
+    /// `if` with no return is kept where it stands.
+    VoidReturns,
+    /// A function a path of which ends without returning: its result slot
+    /// is not given a zero first, as glsl_to_nir's `return_tmp` is not.
+    MissingReturn,
+    /// A function that returns a structure: [`UserCall::result`]'s two
+    /// runs and their whole copies.
+    StructResult,
 }
 
 /// One read of a [`CallParam::Value`] parameter by the source: the front

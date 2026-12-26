@@ -1356,12 +1356,10 @@ fn call_shapes_outside_the_rules_are_refused_by_name() {
     let fs = |decls: &str, body: &str| {
         std::format!("precision highp float; precision highp int; uniform vec4 u; varying vec4 v; {decls} void main() {{ {body} }}")
     };
+    /* A void function's return before its end, a function that can end
+     * without returning and a structure result are built (Mesa's call
+     * forms, ir::CallForm): tests/mali_snir_fn_lower.rs. */
     let cases: &[(String, &str)] = &[
-        /* no return_tmp in a void function's early return */
-        (
-            fs("void f(float x) { if (x > 0.5) return; gl_FragColor = vec4(x); }", "f(u.x);"),
-            "a return before the end of a void function",
-        ),
         /* the front end folds a constant argument through the parameter */
         (
             fs(
