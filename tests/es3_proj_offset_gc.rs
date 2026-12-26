@@ -7,8 +7,7 @@
 //! textureprojlodoffset,textureprojgradoffset}.*`
 //! (es3fShaderTextureFunctionTests.cpp) divide the coordinate by its last
 //! lane and then add a constant texel offset. On the GC7000 every one was
-//! refused at compile with the projective family's hand-on refusal (rule
-//! tools/cts/x2-gles3-families/gc-texfunc-proj-grad-offset.txt). The
+//! refused at compile with the projective family's hand-on refusal. The
 //! projective family now divides and hands the quotient to the offset
 //! family's entry for a selected coordinate (`Sel::tex_offset_at`), in Mesa's
 //! pass order (`nir_lower_tex` `lower_txp` before etnaviv's offset passes).
