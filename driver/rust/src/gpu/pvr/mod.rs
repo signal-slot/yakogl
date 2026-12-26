@@ -32,8 +32,9 @@ pub mod pool;
 pub mod pr_diag;
 pub mod render;
 pub mod rgxlayer;
-// Experiment only (the transfer queue, issue #1199 candidate 8): never in a
-// product archive.
-#[cfg(feature = "test-knobs")]
+// The transfer queue (issue #1199 candidate 8): the probe's entry points
+// with `test-knobs`, glGenerateMipmap's chain with `pvr-tq-mipmap`; in no
+// archive built without one of them.
+#[cfg(any(feature = "test-knobs", feature = "pvr-tq-mipmap"))]
 pub mod transfer;
 pub mod wait_knobs;

@@ -319,6 +319,30 @@ config YAKOGL_DRV_GPU_PVR_IRQ_WAIT
 	  firmware raises the interrupt for a completed kick. The default is
 	  tests/pvr_irq_wait.rs's contract.
 
+config YAKOGL_DRV_GPU_PVR_TQ_MIPMAP
+	bool "glGenerateMipmap makes its chain with transfer-queue blits (experiment)"
+	default n
+	help
+	  The PowerVR backend draws each level of a glGenerateMipmap chain
+	  with one render kick. With this option a plain RGBA8 2D chain goes
+	  to the transfer queue instead: one TQ_3D blit a level on a transfer
+	  context of the render service's memory context, all of a chain
+	  behind one KICK, fenced on the render kick that made level 0
+	  (driver/src/pvr_tq_mip.c; the yakogl-drivers and the library
+	  feature pvr-tq-mipmap). The next render kick is submitted once the
+	  chain has completed. A chain the transfer path cannot take, and
+	  every chain after a transfer job that did not complete, is drawn
+	  with render kicks as before. Candidate 8 (path A) of
+	  docs/notes/am62p-slow-terrain.md, docs/notes/pvr-tq-mipmap.md; off
+	  until a board run has shown the pictures and the mipmap cases hold.
+	  The default is tests/pvr_tq_mipmap.rs's contract.
+	  For now an image with this option also needs
+	  YAKOGL_DRV_GPU_PVR_HWPERF=y: pvr_render.c builds
+	  pvr_render_state(), which the transfer context reads, only under
+	  that option (and gl_test's two probes), and pvr_tq_mip.c stops the
+	  build with that sentence otherwise. The requirement goes when that
+	  guard names this option.
+
 config YAKOGL_DRV_GPU_PVR_KICK_TIMES
 	bool "Keep per-kick timestamps (instrument)"
 	help
