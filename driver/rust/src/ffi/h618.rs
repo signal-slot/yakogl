@@ -75,10 +75,11 @@ fn up_record(o: &GpuUp, refusal: Option<GpuUpRefusal>) -> YdH618GpuUp {
 fn gpu_up_into(
     m: &impl crate::mmio::Mmio,
     b: &YdH618Bases,
+    div: u32,
     delay_us: &mut impl FnMut(u32),
     out: &mut YdH618GpuUp,
 ) -> i32 {
-    match h618::gpu_up(m, Bases { ccu: b.ccu, prcm: b.prcm }, delay_us) {
+    match h618::gpu_up_at(m, Bases { ccu: b.ccu, prcm: b.prcm }, div, delay_us) {
         Ok(o) => {
             *out = up_record(&o, None);
             0
@@ -152,6 +153,33 @@ pub unsafe extern "C" fn yd_h618_gpu_up(
     out: *mut YdH618GpuUp,
 ) -> i32 {
     // SAFETY: the caller's contract.
+    unsafe { gpu_up_c(b, h618::GPU0_DIV, delay_us, out) }
+}
+
+/// [`yd_h618_gpu_up`] with `gpu0` at 432 MHz (soc::h618::GPU0_DIV_FULL, which
+/// says what is not known of the GPU's rail).
+///
+/// # Safety
+/// As [`yd_h618_gpu_up`]'s.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_gpu_up_432(
+    b: *const YdH618Bases,
+    delay_us: Option<extern "C" fn(u32)>,
+    out: *mut YdH618GpuUp,
+) -> i32 {
+    // SAFETY: the caller's contract.
+    unsafe { gpu_up_c(b, h618::GPU0_DIV_FULL, delay_us, out) }
+}
+
+/// # Safety
+/// As [`yd_h618_gpu_up`]'s.
+unsafe fn gpu_up_c(
+    b: *const YdH618Bases,
+    div: u32,
+    delay_us: Option<extern "C" fn(u32)>,
+    out: *mut YdH618GpuUp,
+) -> i32 {
+    // SAFETY: the caller's contract.
     let (Some(b), Some(out), Some(delay_us)) = (unsafe { b.as_ref() }, unsafe { out.as_mut() }, delay_us) else {
         return -EINVAL;
     };
@@ -160,7 +188,7 @@ pub unsafe extern "C" fn yd_h618_gpu_up(
     }
     // SAFETY: the caller's contract.
     let hw = unsafe { Hw::new() };
-    gpu_up_into(&hw, b, &mut |us| delay_us(us), out)
+    gpu_up_into(&hw, b, div, &mut |us| delay_us(us), out)
 }
 
 #[cfg(any(feature = "mali", test))]

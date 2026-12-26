@@ -53,6 +53,16 @@ config YAKOGL_ORANGEPI_ZERO2W_GPU_PROBE
 	  (yd_h618_osal_*) and the guard that turns the GPU off are the same
 	  crate's.
 
+config YAKOGL_ORANGEPI_ZERO2W_GPU_432MHZ
+	bool "A GL image's GPU at 432 MHz instead of 216 MHz"
+	depends on YAKOGL_GPU_MALI
+	help
+	  432 MHz is what Linux runs this GPU at, with its supply (the PMIC's
+	  DCDC1) at 0.90 V. This image sets no voltage and neither do the SPL
+	  and TF-A, so the supply is at the PMIC's own start value, which is
+	  not known here. Off until someone has read it on the board: at too
+	  low a voltage the GPU computes wrong pixels or hangs.
+
 config YAKOGL_ORANGEPI_ZERO2W_DISPLAY_PROBE
 	bool "The display's probe guard"
 	help

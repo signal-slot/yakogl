@@ -88,10 +88,14 @@ pub const OSC_HZ: u64 = 24_000_000;
 /// section 6), so N = 18 with both PLL dividers 1 is a setting the PLL
 /// runs; half of it at the GPU because the GPU's supply rail is whatever
 /// the boot left (the PMIC is not touched here), and Linux's OPP for
-/// 432 MHz may have raised it. A rate is chosen after the board reads the
-/// rail (open in issue #33058).
+/// 432 MHz may have raised it. [`GPU0_DIV_FULL`] is the other choice.
 pub const PLL_GPU_N: u32 = 18;
 pub const GPU0_DIV: u32 = 2;
+/// `gpu0` at PLL_GPU's own 432 MHz, for an image that asks for it
+/// ([`gpu_up_at`]). Linux runs the unit's GPU at it, with the rail (the PMIC's
+/// DCDC1) at 0.90 V. Neither the SPL nor TF-A sets that rail, so here it is at
+/// the PMIC's own start value, which no source read gives.
+pub const GPU0_DIV_FULL: u32 = 1;
 pub const GPU_HZ: u64 = OSC_HZ * PLL_GPU_N as u64 / GPU0_DIV as u64;
 
 /// The PLL lock wait (`ccu_helper_wait_for_lock`, ccu_common.c:25-39):
@@ -154,6 +158,11 @@ pub enum GpuUpRefusal {
     PllNoLock(u32),
 }
 
+/// [`gpu_up_at`] at [`GPU_HZ`].
+pub fn gpu_up(m: &impl Mmio, b: Bases, delay_us: &mut impl FnMut(u32)) -> Result<GpuUp, (GpuUpRefusal, GpuUp)> {
+    gpu_up_at(m, b, GPU0_DIV, delay_us)
+}
+
 /// The GPU from whatever the boot left to clocked, powered and out of reset,
 /// in the order Linux gets there (the power domain before the device's
 /// runtime resume; the resume deasserts the reset, then enables the core
@@ -165,9 +174,15 @@ pub enum GpuUpRefusal {
 ///    ([`PLL_GPU_VALUE`]) and polled for lock: the PLL is never changed
 ///    under a running GPU clock (Linux moves `gpu0` to `gpu1` instead);
 /// 3. the reset deasserted;
-/// 4. `gpu0` from PLL_GPU divided by [`GPU0_DIV`], its gate opened;
+/// 4. `gpu0` from PLL_GPU divided by `div` ([`GPU0_DIV`] or
+///    [`GPU0_DIV_FULL`]), its gate opened;
 /// 5. the bus gate opened.
-pub fn gpu_up(m: &impl Mmio, b: Bases, delay_us: &mut impl FnMut(u32)) -> Result<GpuUp, (GpuUpRefusal, GpuUp)> {
+pub fn gpu_up_at(
+    m: &impl Mmio,
+    b: Bases,
+    div: u32,
+    delay_us: &mut impl FnMut(u32),
+) -> Result<GpuUp, (GpuUpRefusal, GpuUp)> {
     let (ccu, prcm) = (b.ccu, b.prcm);
     let mut o = GpuUp {
         ppu_before: m.read32(prcm + PPU_GPU),
@@ -196,7 +211,7 @@ pub fn gpu_up(m: &impl Mmio, b: Bases, delay_us: &mut impl FnMut(u32)) -> Result
     o.lock_us = t;
     o.bgr = o.bgr_before | GPU_RST;
     m.write32(ccu + GPU_BGR, o.bgr);
-    o.gpu0 = GPU0_VALUE;
+    o.gpu0 = GPU0_GATE | (div.wrapping_sub(1) & GPU0_M_MASK);
     m.write32(ccu + GPU0_CLK, o.gpu0);
     o.bgr |= GPU_BUS_GATE;
     m.write32(ccu + GPU_BGR, o.bgr);
@@ -402,6 +417,20 @@ mod tests {
         assert_eq!(m.r.borrow()[&(CCU_BASE + GPU_BGR)], 0);
         assert_eq!(m.r.borrow()[&(CCU_BASE + GPU0_CLK)], GPU0_VALUE & !GPU0_GATE);
         assert_eq!(m.r.borrow()[&(PRCM_BASE + PPU_GPU)], 1);
+    }
+
+    #[test]
+    fn the_full_rate_changes_the_divider_and_nothing_else() {
+        let run = |div| {
+            let m = Regs::new(&[], Some(0));
+            let o = gpu_up_at(&m, Bases::PHYS, div, &mut |_| {}).unwrap();
+            (gpu_hz(o.pll, o.gpu0), m.writes.into_inner())
+        };
+        let ((half, a), (full, b)) = (run(GPU0_DIV), run(GPU0_DIV_FULL));
+        assert_eq!((half, full), (Some(216_000_000), Some(432_000_000)));
+        let differ: Vec<_> = a.iter().zip(&b).filter(|(x, y)| x != y).collect();
+        assert_eq!(differ, [(&(CCU_BASE + GPU0_CLK, GPU0_VALUE), &(CCU_BASE + GPU0_CLK, GPU0_GATE))]);
+        assert_eq!(a.len(), b.len());
     }
 
     #[test]

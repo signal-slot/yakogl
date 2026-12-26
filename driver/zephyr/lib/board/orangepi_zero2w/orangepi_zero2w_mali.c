@@ -61,7 +61,8 @@ int osal_zephyr_mali_jm_board_up(uintptr_t *gpu, uint32_t **trace)
 		printk("orangepi_zero2w: the GPU's blocks are not mapped 1:1\n");
 		return rc;
 	}
-	rc = yd_h618_gpu_up(&b, delay_us, &up);
+	rc = IS_ENABLED(CONFIG_YAKOGL_ORANGEPI_ZERO2W_GPU_432MHZ) ? yd_h618_gpu_up_432(&b, delay_us, &up)
+								  : yd_h618_gpu_up(&b, delay_us, &up);
 	printk("orangepi_zero2w: GPU power rc %d refusal %u: PLL_GPU 0x%08x GPU0 0x%08x BGR 0x%08x, "
 	       "lock %u us, %u Hz\n",
 	       rc, up.refusal, up.pll, up.gpu0, up.bgr, up.lock_us, up.hz);

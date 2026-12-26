@@ -532,6 +532,7 @@ int yd_t6_hdmi0_pins(uintptr_t ioc, struct yd_t6_pins *out);
  * yd_h618_gpu_up: the GPU's power domain on, PLL_GPU at 432 MHz and locked,
  * the reset deasserted, gpu0 at 216 MHz, the bus gate open; no GPU register
  * touched. 0 (out->on 1), -EIO (the PLL did not lock; refusal), -EINVAL.
+ * yd_h618_gpu_up_432: the same with gpu0 at 432 MHz.
  * With the mali feature: yd_h618_gpu_ident reads the job manager's identity
  * with no write (after yd_h618_gpu_up returned 0); yd_h618_gpu_probe is the
  * job manager's bring-up (identity, refused before any write unless a G31;
@@ -653,6 +654,7 @@ void yd_h618_wdt_feed(uintptr_t base);
 int yd_h618_wdt_alive(uintptr_t base, uint64_t uptime_ms, uint32_t lifetime_s);
 void yd_h618_wdt_stop(uintptr_t base);
 int yd_h618_gpu_up(const struct yd_h618_bases *b, void (*delay_us)(uint32_t), struct yd_h618_gpu_up *out);
+int yd_h618_gpu_up_432(const struct yd_h618_bases *b, void (*delay_us)(uint32_t), struct yd_h618_gpu_up *out);
 int yd_h618_gpu_ident(uintptr_t gpu, struct yd_h618_gpu_ident *out);
 int yd_h618_gpu_probe(uintptr_t gpu, void (*delay_us)(uint32_t), struct yd_h618_gpu_probe *out);
 int yd_h618_gpu_tri(uintptr_t gpu, const struct yd_h618_tri *t);
