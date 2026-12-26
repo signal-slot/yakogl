@@ -646,9 +646,26 @@ setsid nohup ./pf_deqp --results full.tsv > full.out 2>&1 < /dev/null &
 ```
 
 The same command started again goes on after the last line (after a
-reboot too). To take the results home: `ssh <board> 'tar czf - -C
-/root/deqp full.tsv full.tsv.d full.out' | tar xzf -`, then `pf_deqp
---summary full.tsv` on the host (any build of it reads the file).
+reboot too); append to the stdout file then (`>> full.out`). Beside the
+results file the run keeps `full.tsv.run`: the build, the boot id, the kernel
+release and the GPU the children reported.
+
+### The record slice
+
+On the laptop, with the board's ssh target in `BOARD_HOST`:
+
+```
+BOARD_HOST=<board> tools/cts/pf-deqp-slice.py fetch --out build/opi_zero2w/deqp-<sha8>
+tools/cts/pf-deqp-slice.py slice build/opi_zero2w/deqp-<sha8>
+```
+
+`fetch` copies `full.tsv`, `full.tsv.run`, `full.tsv.d/`, `full.out` and the
+board's `dmesg` (`--dir`, default `/root/deqp`; `--name`, default `full`) and
+notes the laptop's clock, which is the slice's date. `slice` writes the
+redacted `tools/cts/log/<date>-zero2w-gles2-<sha8>/`
+(`tools/cts/log/README.md`, "zero2w-gles2 slices"); it refuses a build that
+is not on `origin/main`. `pf_deqp --summary full.tsv` on the host (any build
+of it reads the file) prints the counts of a fetched run.
 
 ## Host checks
 

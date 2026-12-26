@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""Cover check and tally over NanoPC-T6 and Verdin iMX95 dEQP-GLES2 slices.
+"""Cover check and tally over NanoPC-T6, Verdin iMX95 and Orange Pi Zero 2W
+dEQP-GLES2 slices.
 
   python3 -I tools/cts/mali-deqp-tally.py --check-cover MUSTPASS SLICE...
   python3 -I tools/cts/mali-deqp-tally.py --tally [--markdown] SLICE...
@@ -80,6 +81,13 @@ one of chunk-crash, chunk-hang, board-lost, not-run in an iMX95 slice:
             started (not-run); the rows after a lost board are not-run
 No new reason is needed. Reruns= and replaces= work as for the T6.
 
+An Orange Pi Zero 2W slice (tools/cts/log/<date>-zero2w-gles2-...,
+board=orangepi-zero2w) is what tools/cts/pf-deqp-slice.py writes from a
+pf_deqp run on the board: a chunk is one dEQP child, ssh_after and boot_same
+are '-' (the runner is on the board), kmsg and resets are '-' without the
+child's dmesg markers, the Lost reasons are the four above, and two more
+statuses are pf_deqp's own: Fault and JobTimeout.
+
 A case may then appear in the rerunning slice and in an earlier slice, and
 only so: that earlier slice is one of the names in reruns and has the case as
 Lost. The later status wins: the earlier Lost row is dropped from the tally
@@ -130,7 +138,7 @@ import importlib.util
 
 STATUSES = ("Pass", "Fail", "NotSupported", "QualityWarning",
             "CompatibilityWarning", "InternalError", "ResourceError",
-            "Crash", "Timeout", "Lost")
+            "Crash", "Timeout", "Lost", "Fault", "JobTimeout")
 CHUNK_STATUS = ("done", "crash", "hang", "fault", "lost")
 CHUNK_COLS = ("row", "label", "cases", "status", "seconds", "kmsg",
               "resets", "ssh_after", "boot_same", "exit_line")
@@ -142,8 +150,9 @@ BEGIN = "<!-- mali-deqp-tally begin -->"
 END = "<!-- mali-deqp-tally end -->"
 BEGIN_IMX95 = "<!-- mali-deqp-tally begin imx95 -->"
 END_IMX95 = "<!-- mali-deqp-tally end imx95 -->"
-BOARDS = ("nanopc-t6", "verdin-imx95")
-BOARD_TAG = {"t6": "nanopc-t6", "imx95": "verdin-imx95"}
+BOARDS = ("nanopc-t6", "verdin-imx95", "orangepi-zero2w")
+BOARD_TAG = {"t6": "nanopc-t6", "imx95": "verdin-imx95",
+             "zero2w": "orangepi-zero2w"}
 IMX95_SESSIONS = ("S1a", "S1b", "S2", "S3a", "S3b", "S4")
 # A back end refusal in a detail or an exit line: "refused <name>",
 # "refused: <name>" or "refusal=<name>".
@@ -201,7 +210,7 @@ def slices_module():
 
 # slices.py's board word -> this tool's board name; another word is kept, so
 # RULE board-unknown names it.
-SLICE_BOARDS = {"t6": "nanopc-t6", "imx95": "verdin-imx95"}
+SLICE_BOARDS = BOARD_TAG
 
 
 def load_current_slice(path):
@@ -275,8 +284,8 @@ def is_ancestor(commit, ref, cwd):
 
 def slice_board(s):
     """(board, error) of a slice: meta board=, else the directory name's
-    tag (-t6-, -imx95-), else nanopc-t6."""
-    tag = re.search(r"-(t6|imx95)-gles2-", s["name"])
+    tag (-t6-, -imx95-, -zero2w-), else nanopc-t6."""
+    tag = re.search(r"-(t6|imx95|zero2w)-gles2-", s["name"])
     tagged = BOARD_TAG[tag.group(1)] if tag else None
     key = s["meta"].get("board")
     if key:
@@ -465,6 +474,9 @@ def check_cover(mustpass, slices, git=True, main_ref="origin/main", cwd=None):
         if berr:
             errs.append(berr)
         zephyr = board == "verdin-imx95"
+        # pf_deqp runs on the board itself: it measures no ssh and no boot
+        # per chunk, and its kernel lines may be missing
+        onboard = board == "orangepi-zero2w"
         if zephyr and s["meta"].get("session") and \
                 s["meta"]["session"] not in IMX95_SESSIONS:
             errs.append("RULE session-name: %s: session %r is not %s" % (
@@ -482,7 +494,7 @@ def check_cover(mustpass, slices, git=True, main_ref="origin/main", cwd=None):
             for i, col in enumerate(CHUNK_COLS):
                 if not f[i]:
                     errs.append("RULE chunk-field: %s: %s is empty" % (row, col))
-            unrun = f[CHUNK_COLS.index("status")] == "lost" or zephyr
+            unrun = f[CHUNK_COLS.index("status")] == "lost" or zephyr or onboard
             for col in ("kmsg", "resets", "cases", "seconds"):
                 v = f[CHUNK_COLS.index(col)]
                 if unrun and v == "-" and col in ("kmsg", "resets"):
@@ -511,7 +523,7 @@ def check_cover(mustpass, slices, git=True, main_ref="origin/main", cwd=None):
             elif st == "Lost" and not detail.strip():
                 errs.append("RULE lost-reason: %s: %s is Lost without a reason"
                             % (where, case))
-            elif st == "Lost" and zephyr and \
+            elif st == "Lost" and (zephyr or onboard) and \
                     not detail.strip().startswith(LOST_REASONS):
                 errs.append("RULE lost-reason: %s: %s Lost reason %r is not "
                             "%s" % (where, case, detail.strip(),
