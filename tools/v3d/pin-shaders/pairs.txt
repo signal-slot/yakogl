@@ -20,3 +20,12 @@ vsret32v4.vert passcol.frag --vs-ret32 0x1
 vsret32i.vert passcol.frag --vs-ret32 0x1
 vsmixed.vert passcol.frag --vs-ret32 0x1
 vsshadow.vert passcol.frag --vs-ret32 0x1
+# Helper lanes (TMU P1 per-pixel mask enable, bit 2, v3d_tex.c:317 and
+# nir_opt_load_skip_helpers): a look-up a derivative, a later look-up's
+# implicit level or a discard needs, or one at a uniform coordinate, has
+# the bit clear; one only the output reads keeps it.
+quad.vert derivtex.frag
+quad.vert derivtexmix.frag
+quad.vert texdep.frag
+quad.vert texuniform.frag
+quad.vert texdiscard.frag

@@ -964,6 +964,8 @@ impl<'a> Sel<'a> {
          * made a value: each Bcsel pushes its flag again (Mesa's
          * ntq_emit_bool_to_cond reuses the comparison the same way). */
         let as_value = a.alloc_filled(p.ops.len(), false)?;
+        /* The fragment look-ups that may skip helper lanes (P1 bit 2). */
+        let skip_helpers: &[bool] = if self.fragment { super::prepare::skip_helpers(p, a)? } else { &[] };
         for r in p.color.iter().flatten().chain(&p.position).chain(p.varyings.iter().flatten()).chain(&p.psiz) {
             as_value[r.0 as usize] = true;
         }
@@ -1099,14 +1101,17 @@ impl<'a> Sel<'a> {
                     };
                     let unit = u32::from(sampler) << 24;
                     self.push(a, VOp::Wrtmuc { u: Uniform { contents: QUNIFORM_TMU_CONFIG_P0, data: unit | words } })?;
-                    /* P1: per-pixel mask enable (bit 2), as Mesa's fragment
-                     * look-ups carry it (v3d_tex.c:320-325; its output for
-                     * es100/textured has 41:0x00000004), and every look-up
+                    /* P1: per-pixel mask enable (bit 2) for every look-up
                      * outside the fragment stage (`stage != FRAGMENT`,
-                     * v3d_tex.c:317). */
+                     * v3d_tex.c:317) and for a fragment look-up that may
+                     * skip helper lanes (`skip_helpers`, prepare.rs
+                     * skip_helpers: Mesa's es100/textured has
+                     * 41:0x00000004); clear where a derivative, an implicit
+                     * level or control flow needs its helper lanes. */
+                    let mask = !self.fragment || skip_helpers.get(i).copied().unwrap_or(false);
                     /* bit 0, "Output Type 32-bit" (v3d_packet.xml TMU Config
                      * Parameter 1), for a ret32 binding */
-                    let p1 = unit | 4 | u32::from(ret32);
+                    let p1 = unit | (u32::from(mask) << 2) | u32::from(ret32);
                     self.push(a, VOp::Wrtmuc { u: Uniform { contents: QUNIFORM_TMU_CONFIG_P1, data: p1 } })?;
                     /* P2, after P1, only when it differs from the regular
                      * look-up's (Mesa, v3d_tex.c:303-306): a cube at an
