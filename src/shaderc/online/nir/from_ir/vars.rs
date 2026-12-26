@@ -85,6 +85,7 @@ pub(super) const VERT_ATTRIB_GENERIC0: i32 = 15;
 const VARYING_SLOT_POS: i32 = 0;
 const VARYING_SLOT_PSIZ: i32 = 12;
 const FRAG_RESULT_COLOR: i32 = 2;
+const FRAG_RESULT_DATA0: i32 = 4;
 
 impl<'a> Tx<'_, '_, '_, 'a> {
     /// A `const_temp` of `values` (no precision, as glsl_to_nir.cpp:2843
@@ -306,8 +307,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let d = m.uniforms[u];
                 let (_, rows, cols, base) =
                     uniform_type(d.gl_type).ok_or(shape("a uniform of a type other than float, int or bool"))?;
-                /* a structure uniform's member (struct_uniforms.rs) */
-                if d.inner <= 1 && d.name.contains('.') && !d.name.starts_with("gl_") {
+                /* a structure uniform's member, gl_DepthRange's too
+                 * (struct_uniforms.rs) */
+                if d.inner <= 1 && d.name.contains('.') && super::struct_uniforms::is_struct_row(d.name) {
                     return self.struct_member_load(u, at, comps);
                 }
                 if d.inner > 1 || d.name.contains('.') || d.name.starts_with("gl_") {
@@ -387,6 +389,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 IoKind::Position => VARYING_SLOT_POS,
                 IoKind::PointSize => VARYING_SLOT_PSIZ,
                 IoKind::Colour if d.name == "gl_FragColor" => FRAG_RESULT_COLOR,
+                IoKind::Colour if d.name == "gl_FragData" => self.frag_data_location(slot)?,
                 IoKind::Varying => self.varying_location(k)?,
                 _ => return Err(shape("an output other than gl_Position, gl_PointSize, gl_FragColor or a varying")),
             };
@@ -394,6 +397,48 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 self.var(mode::SHADER_OUT, comps, 1, 0, super::io_precision::of(&d)?, location, d.name)?;
         }
         Ok(self.outputs[k])
+    }
+
+    /// The location of `gl_FragData[0]`'s variable: `FRAG_RESULT_DATA0`.
+    /// GLSL declares `gl_FragData` as an array of `gl_MaxDrawBuffers`
+    /// vec4s at `FRAG_RESULT_DATA0` (builtin_variables.cpp:1376-1377),
+    /// and a store to element 0 at a constant index is `nir_lower_io`'s
+    /// `store_output` at that location, which `nir_lower_fragcolor` leaves
+    /// as it is (its location is not `FRAG_RESULT_COLOR`,
+    /// nir_lower_fragcolor.c:60-62): the variable here is that element.
+    ///
+    /// The front end folds an index chosen at run time onto element 0
+    /// (lower.rs, one draw buffer) and keeps the index's value, unused,
+    /// right before the store. Mesa's array of 8 (Panfrost's
+    /// `MaxDrawBuffers`) is stored at a run-time index through
+    /// `nir_lower_indirect_derefs`, and each element's `store_output`
+    /// stays, so its words blend every one of the 8 render targets
+    /// (dEQP fragdata.valid_uniform_index and valid_dynamic_index):
+    /// refused by name, since pan_nir_lower_fs_outputs here takes one
+    /// colour output.
+    fn frag_data_location(&self, slot: IoSlot) -> Result<i32, PassError> {
+        let m = self.m;
+        for (s, op) in m.instrs.iter().enumerate() {
+            if !matches!(*op, Op::StoreOutput { slot: t, .. } if t == slot) {
+                continue;
+            }
+            /* the values of the store's own statement, back to the one
+             * before: a value no instruction uses is the front end's
+             * evaluated index (lower.rs `evaluate_and_discard`) */
+            for j in (0..s).rev() {
+                let op = m.instrs[j];
+                if matches!(op, Op::StoreOutput { .. } | Op::StoreLocal { .. } | Op::Discard) {
+                    break;
+                }
+                let constant = matches!(op, Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_));
+                if !constant && self.chain.get(j) == Some(&Chain::Dead) {
+                    return Err(shape(
+                        "a gl_FragData element at a run-time index (Mesa stores each of its 8 draw buffers' colours)",
+                    ));
+                }
+            }
+        }
+        Ok(FRAG_RESULT_DATA0)
     }
 
     /// The location of the stage's varying declaration `k` at this point:

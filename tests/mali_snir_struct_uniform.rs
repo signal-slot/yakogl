@@ -262,31 +262,11 @@ fn the_programs_still_refused_stop_where_listed() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// What the path does not build of a structure uniform is refused by name.
-#[test]
-fn what_is_not_built_is_refused_by_name() {
-    let _one = serial();
-    const VS: &str = "attribute highp vec4 a_position;\nvoid main() { gl_Position = a_position; }\n";
-    let cases = [
-        /* a built-in structure (struct_uniforms.rs); an element of an
-         * array of structures at a run-time index, which stood here, loads
-         * from the block the record now keeps (DEQP_BLOCK_LOADS) */
-        (
-            "precision mediump float;\n\
-             void main() { gl_FragColor = vec4(gl_DepthRange.near, gl_DepthRange.far, gl_DepthRange.diff, 1.0); }\n",
-            "a struct or built-in uniform",
-        ),
-    ];
-    let mut bad = Vec::new();
-    for (fs, want) in cases {
-        match program(VS, fs) {
-            Err(e) if e.contains(want) => {}
-            Err(e) => bad.push(format!("{fs}: {e}, not a refusal for {want:?}")),
-            Ok(_) => bad.push(format!("{fs}: compiles, not a refusal for {want:?}")),
-        }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
+/* What stood here as refused by name is built now: an element of an array
+ * of structures at a run-time index loads from the block the record keeps
+ * (DEQP_BLOCK_LOADS below), and the built-in structure `gl_DepthRange` is
+ * Mesa's words (tests/mali_snir_vars.rs, struct_uniforms.rs
+ * `DEPTH_RANGE`). GLES2 declares no other built-in structure uniform. */
 
 /* ---- dEQP-GLES2 shaders.struct.uniform programs that load the block ----
  *

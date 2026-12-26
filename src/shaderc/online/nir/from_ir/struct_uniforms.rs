@@ -38,7 +38,8 @@
 //! it in the structure's place as `get_next_index` does, and its look-ups
 //! read tex.rs's split variable `lower@<path>`, never this one.
 //!
-//! Refused by name: a built-in structure (`gl_DepthRange`), a leaf whose
+//! Refused by name: a built-in structure other than `gl_DepthRange`
+//! ([`DEPTH_RANGE`]), a leaf whose
 //! row's type is no float, int or bool one, or no sampler2D or
 //! samplerCube. A leaf member of an
 //! element of an array of structures read at a run-time index (`s[i].a`,
@@ -73,13 +74,33 @@ pub(super) fn struct_root(name: &str) -> Option<&str> {
     name.find(['.', '[']).map(|i| &name[..i])
 }
 
+/// The built-in structure uniform this file takes: `gl_DepthRange`
+/// (`gl_DepthRangeParameters`, builtin_variables.cpp:1034). Panfrost sets
+/// `PackedDriverUniformStorage`, so the state tracker does not lower the
+/// built-in (`st_nir_lower_builtin` runs only without it,
+/// st_glsl_to_nir.cpp:280-286): glsl_to_nir's variable of the structure
+/// stays, its fields read as any structure uniform's. The front end gives
+/// its three rows `gl_DepthRange.near`, `.far`, `.diff` after the
+/// application's uniforms (reflect.rs `DEPTH_RANGE_MEMBERS`), where the
+/// state tracker adds its state parameter (st_glsl_to_nir.cpp:249-270,
+/// `_mesa_add_sized_state_reference` unpadded); io_link.rs
+/// `lower_uniforms` places it there.
+pub const DEPTH_RANGE: &str = "gl_DepthRange";
+
+/// Whether row `name` is a member of a structure uniform this file takes:
+/// the application's, or [`DEPTH_RANGE`]'s.
+pub(super) fn is_struct_row(name: &str) -> bool {
+    struct_root(name).is_some_and(|r| !r.starts_with("gl_") || r == DEPTH_RANGE)
+}
+
 /// Whether row `u` is the first of a structure uniform of the block (not
-/// a built-in's): where [`Tx::declare_uniforms`] makes its variable.
+/// a built-in's but [`DEPTH_RANGE`]): where [`Tx::declare_uniforms`] makes
+/// its variable.
 pub(super) fn declares(m: &Module<'_>, u: usize) -> bool {
     let d = m.uniforms[u];
     let Some(root) = struct_root(d.name) else { return false };
     d.dword_off != SHC_UNIFORM_NO_BLOCK
-        && !root.starts_with("gl_")
+        && is_struct_row(d.name)
         && m.uniforms.iter().position(|x| x.dword_off != SHC_UNIFORM_NO_BLOCK && under(x.name, root)) == Some(u)
 }
 
@@ -259,8 +280,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let m = self.m;
         let name = m.uniforms[u].name;
         let root = struct_root(name).ok_or(shape("a structure uniform's row name"))?;
-        if root.starts_with("gl_") {
-            return Err(shape("a built-in structure uniform (gl_DepthRange)"));
+        if !is_struct_row(name) {
+            return Err(shape("a built-in structure uniform other than gl_DepthRange"));
         }
         /* held at its first row of the block ([`declares`]): a sampler
          * row's place holds its split variable (tex.rs `struct_samplers`) */
