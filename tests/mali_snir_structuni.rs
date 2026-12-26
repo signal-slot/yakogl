@@ -34,7 +34,7 @@
 //! Not taken yet, refused by name: an element of an array of structures
 //! read at a run-time index (`s[i].a`: the front end makes it a select
 //! among the elements' rows), a structure holding a sampler and a value of
-//! the block, `gl_DepthRange`, a member matrix copied or converted whole
+//! the block, a member matrix copied or converted whole
 //! (`mat2 t = s.m;`, a mediump product), and a fragment shader's uniform-only
 //! expression of a member that `nir_opt_varyings` would move into the
 //! vertex shader (its deref chain is not cloned across the stages).

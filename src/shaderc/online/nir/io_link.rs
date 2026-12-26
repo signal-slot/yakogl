@@ -465,6 +465,17 @@ pub fn lower_uniforms(sh: &mut Shader) -> R<(bool, bool)> {
             samplers += var.ty.array.max(1);
             continue;
         }
+        /* gl_DepthRange, a built-in structure of state slots the state
+         * tracker leaves a structure under PackedDriverUniformStorage
+         * (from_ir/struct_uniforms.rs `DEPTH_RANGE`): its parameter is
+         * added after the uniforms by `_mesa_add_sized_state_reference`
+         * unpadded, the size of STATE_DEPTH_RANGE's value, four
+         * (st_glsl_to_nir.cpp:249-270, prog_statevars.c:474-478) */
+        if super::lower_wpos_ytransform::is_state_var(&var) && var.ty.holds_struct() {
+            sh.var_mut(v).driver_location = dword;
+            dword += 4;
+            continue;
+        }
         /* a state variable (gl_FbWposYTransform) is a parameter
          * `_mesa_add_state_reference` added after the uniforms' (it is made
          * later, at the end of the variable list), padded and aligned to a

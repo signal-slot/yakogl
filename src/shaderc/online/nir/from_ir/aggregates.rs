@@ -1546,7 +1546,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// [`Tx::slot_deref`] of the store `v`; at an index the front end
     /// folded (folded_index.rs), the array's element at the index's read.
-    fn store_slot_deref(&mut self, v: ValueId, s: Slot) -> Result<DefId, PassError> {
+    pub(super) fn store_slot_deref(&mut self, v: ValueId, s: Slot) -> Result<DefId, PassError> {
         let Some(index) = self.folded_index_read(v)? else { return self.slot_deref(s, None) };
         let p = slot_path(self.m, s).ok_or(shape(DYN_SHAPE))?;
         if p.n != 1 || !matches!(p.steps[0], Step::Elem(_)) {
