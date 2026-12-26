@@ -4,7 +4,7 @@
 //! orangepi_zero2w/, tools/probes/orangepi_zero2w/; issue #33058):
 //!
 //! - the SoC watchdog ([`yd_h618_wdt_arm`], [`yd_h618_wdt_feed`],
-//!   [`yd_h618_wdt_stop`]; soc::h618);
+//!   [`yd_h618_wdt_alive`], [`yd_h618_wdt_stop`]; soc::h618);
 //! - the GPU powered, clocked and out of reset ([`yd_h618_gpu_up`]);
 //! - with `mali`, the G31's identity read with no write
 //!   ([`yd_h618_gpu_ident`]) and the job manager's bring-up: reset, quirk
@@ -111,6 +111,19 @@ pub unsafe extern "C" fn yd_h618_wdt_feed(base: usize) {
     // SAFETY: the caller's contract.
     let hw = unsafe { Hw::new() };
     h618::wdt_feed(&hw, base);
+}
+
+/// The main loop is alive at `uptime_ms`: the count is restarted and 1
+/// returned below `lifetime_s` seconds of uptime; 0 from there on, with no
+/// write. A `lifetime_s` of 0: 1, with no write (soc::h618::wdt_alive).
+///
+/// # Safety
+/// As [`yd_h618_wdt_arm`]'s.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_wdt_alive(base: usize, uptime_ms: u64, lifetime_s: u32) -> i32 {
+    // SAFETY: the caller's contract.
+    let hw = unsafe { Hw::new() };
+    h618::wdt_alive(&hw, base, uptime_ms, lifetime_s).into()
 }
 
 /// Disable the watchdog.

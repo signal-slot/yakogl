@@ -23,6 +23,7 @@ REGION = 0x30000
 ZONES = (0x10000, 0x20000)
 ZONE_BYTES = 0x10000
 SLOT = 64
+HEAD = (ZONE_BYTES // SLOT - 1) // 2  # the records that stay, ramlog.c's
 TEXT = 52
 RAMLOG_MAGIC = 0x4C5A4B59
 UBOOT_MAGIC = 0x594B5542
@@ -50,7 +51,7 @@ STAGE = {
     6: "the application",
     7: "halted for the watchdog, which reset it",
     8: "the end's hook (the GPU or the display turned off)",
-    9: "the watchdog was no longer fed",
+    9: "the main loop hung on purpose, the watchdog no longer fed",
     14: "a fatal error",
 }
 # The trace's address word: a GPU access is an offset into its 0x40000 bytes,
@@ -76,12 +77,17 @@ def check_word(run, slot):
     return zlib.crc32(struct.pack("<I", run) + slot[: SLOT - 4])
 
 
+def slot_of(n, slots, head):
+    """Where record n is: the first `head` stay, the others are a ring."""
+    return n if n <= head else head + 1 + (n - 1 - head) % (slots - 1 - head)
+
+
 def read_zone(zone, run):
     """(header is good, {n: text}, {n: text} of the records that fail)."""
     slots = len(zone) // SLOT
     head = zone[:SLOT]
     w = words(head, 0, 16)
-    good = w[0] == RAMLOG_MAGIC and w[2] == run and w[3] == slots and w[15] == check_word(run, head)
+    good = w[0] == RAMLOG_MAGIC and w[2] == run and w[3] == slots and w[4] == HEAD and w[15] == check_word(run, head)
     ok, bad = {}, {}
     for i in range(1, slots):
         s = zone[i * SLOT : (i + 1) * SLOT]
@@ -89,7 +95,7 @@ def read_zone(zone, run):
         if n == 0 and not any(s):
             continue
         text = s[8 : 8 + min(length, TEXT)]
-        placed = n != 0 and 1 + (n - 1) % (slots - 1) == i and 1 <= length <= TEXT
+        placed = n != 0 and slot_of(n, slots, HEAD) == i and 1 <= length <= TEXT
         if placed and words(s, 60, 1)[0] == check_word(run, s):
             ok[n] = text
         elif placed:
@@ -118,10 +124,16 @@ def read_log(region, run):
         if last + 1 in bad:
             notes.append("record %d was being written at the reset: %r" % (last + 1, bad[last + 1]))
             break
-    if first > 1:
-        notes.append("records 1-%d were overwritten (the ring is full)" % (first - 1))
+    # the ring's oldest record: before it and after the head, overwritten
+    oldest = max(HEAD + 1, last - (ZONE_BYTES // SLOT - 1 - HEAD) + 1)
     out = []
     for n in range(first, last + 1):
+        if HEAD < n < oldest:
+            continue
+        if n == oldest and oldest > HEAD + 1:
+            line = "records %d-%d were overwritten: the log keeps its beginning and its end" % (HEAD + 1, oldest - 1)
+            notes.append(line)
+            out.append("\n[noua: %s]\n" % line)
         out.append(good[n].decode("utf-8", "replace") if n in good else "\n[noua: record %d lost]\n" % n)
     return "".join(out), notes, True
 
@@ -224,7 +236,7 @@ def judge(region, rtc, expect=None):
     if verdict == 3:
         return 1, "a fatal error at step %d%s" % (step, lost), out, text
     if stage == 9:
-        return 1, "the watchdog reset an image past its lifetime, step %d%s" % (step, lost), out, text
+        return 1, "the watchdog reset an image that hung on purpose, step %d%s" % (step, lost), out, text
     return 1, "the image ended without a verdict: %s, step %d%s" % (STAGE.get(stage, "stage %d" % stage), step, lost), out, text
 
 
