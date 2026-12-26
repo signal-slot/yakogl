@@ -1,26 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The PowerVR's pass type for gl_test 265 `ptcost`'s programs, as the back
-//! end chooses it today (issue #31633; driver/tools/pvrlab/gl_test_ptcost.inc).
+//! end chooses it (issue #31633; driver/tools/pvrlab/gl_test_ptcost.inc).
 //!
 //! The pass type choice in src/pvr/backend.rs makes every object of a
-//! program whose fragment shader can discard PUNCH_THROUGH, whether or not
-//! the discard can be reached; a blended draw of a program without one is
-//! TRANSLUCENT. The board case measures what that costs a map page's line
-//! draws. This test pins the pass each arm's program gets in the case's
-//! state (blend ONE, ONE_MINUS_SRC_ALPHA; depth LEQUAL, no depth write;
-//! stencil EQUAL, KEEP, KEEP, REPLACE, write mask 0; u_kill 0, so the
-//! discard is never taken):
+//! fragment shader that can discard PUNCH_THROUGH; a blended draw of one
+//! that cannot is TRANSLUCENT. The board case measured what that costs a
+//! map page's line draws, whose discard stands behind a uniform test they
+//! never pass. Since the fix of that issue a draw asks, with the uniform
+//! values it has, whether a discard can be reached
+//! (`shaderc::online::kill_guard`, src/gl/draw_kill.rs): where none can, it
+//! takes the fragment shader compiled without its discards, and the back
+//! end's rule gives that one the pass of a shader that does not discard.
 //!
-//!   arm A  the rich shader with the discard     PUNCH_THROUGH
+//! The case's arms in its state (blend ONE, ONE_MINUS_SRC_ALPHA; depth
+//! LEQUAL, no depth write; stencil EQUAL, KEEP, KEEP, REPLACE, write mask
+//! 0), u_kill 0, so `if (u_kill > 0.5) { if (a < u_kill) discard; }` cannot
+//! reach its discard:
+//!
+//!   arm A  the rich shader with the discard     TRANSLUCENT (PUNCH_THROUGH
+//!                                               before the fix)
 //!   arm B  the same text without it             TRANSLUCENT
-//!   arm C  the trivial shader with the discard  PUNCH_THROUGH
+//!   arm C  the trivial shader with the discard  TRANSLUCENT (as A)
 //!   arm D  the trivial shader without it        TRANSLUCENT
 //!
-//! (arm E is B's program on other geometry.) A later change of the rule
-//! (say, a discard behind a uniform no longer forcing PUNCH_THROUGH) shows
-//! up here as a changed expectation, next to the board case that measures
-//! it. The shader texts are read out of the case's .inc, so the two cannot
+//! (arm E is B's program on other geometry.) And what the fix must not
+//! change, or must see:
+//!
+//! - u_kill 0.75: the discard can be reached in some fragments, so the same
+//!   program draws PUNCH_THROUGH again, at the next draw after glUniform;
+//! - a discard behind a per-fragment test alone is PUNCH_THROUGH whatever
+//!   the uniforms hold;
+//! - a discard that only uniforms decide, when they say it is taken: every
+//!   fragment is discarded and the draw leaves no object at all;
+//! - the shader without its discards is compiled once for a program, not
+//!   once a draw.
+//!
+//! The shader texts are read out of the case's .inc, so the two cannot
 //! drift.
 //!
 //! The pass type is read from the PPP stand-in's input through the REAL
@@ -607,18 +623,20 @@ static DATA: [u8; 32] = [
 ];
 static IDX: [u16; 12] = [0, 1, 2, 1, 3, 2, 4, 5, 6, 5, 7, 6];
 
-/// One draw of the case's program `fs` in the case's state and uniforms;
-/// the pass type of its PPP block.
-fn pass_of(fs: &str) -> u32 {
+/// Draws of the case's program `fs` in the case's state and uniforms, one
+/// for each value of `kills` given to `u_kill` before it; the pass type of
+/// the PPP block each draw left (`None`: the draw was not recorded, and
+/// nothing was kicked). `probe` runs after each draw.
+fn passes_of(fs: &str, kills: &[f32], mut probe: impl FnMut(usize)) -> Vec<Option<u32>> {
     let _g = rig();
     let prog = program(&ptc_source("ptc_vs"), fs);
-    // SAFETY: plain GL calls; the client arrays outlive the draw (glFlush below).
+    let mut out = Vec::new();
+    // SAFETY: plain GL calls; the client arrays outlive the draws (glFinish below).
     unsafe {
         glUseProgram(prog);
         let u = |n: &str| loc(glGetUniformLocation, prog, n);
         glUniform2f(u("u_scale"), 2.0 / 704.0, 2.0 / 504.0);
         glUniform4f(u("u_k"), 0.75, 0.25, 0.9, 0.5);
-        glUniform1f(u("u_kill"), 0.0);
         glUniform1i(u("u_tex"), 0);
         glUniform1f(u("u_mode"), 2.0);
         glUniform1f(u("u_opacity"), 0.8);
@@ -643,7 +661,8 @@ fn pass_of(fs: &str) -> u32 {
         glClearDepthf(1.0);
         glClearStencil(0x5a);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-        with_platform(|p| p.passtypes.clear());
+        /* the clear's own blocks are out before the first draw */
+        glFinish();
 
         let (a_pos, a_data) = (loc(glGetAttribLocation, prog, "a_pos"), loc(glGetAttribLocation, prog, "a_data"));
         assert!(a_pos >= 0 && a_data >= 0, "the case's attributes");
@@ -651,9 +670,22 @@ fn pass_of(fs: &str) -> u32 {
         glEnableVertexAttribArray(a_pos as GLuint);
         glVertexAttribPointer(a_data as GLuint, 4, GL_UNSIGNED_BYTE, 1, 0, DATA.as_ptr() as *const c_void);
         glEnableVertexAttribArray(a_data as GLuint);
-        glDrawElements(GL_TRIANGLES, IDX.len() as GLsizei, GL_UNSIGNED_SHORT, IDX.as_ptr() as *const c_void);
-        assert_eq!(glGetError(), GL_NO_ERROR, "{:?}", logs());
-        glFlush();
+        for (k, &kill) in kills.iter().enumerate() {
+            with_platform(|p| p.passtypes.clear());
+            glUniform1f(u("u_kill"), kill);
+            glDrawElements(GL_TRIANGLES, IDX.len() as GLsizei, GL_UNSIGNED_SHORT, IDX.as_ptr() as *const c_void);
+            assert_eq!(glGetError(), GL_NO_ERROR, "{:?}", logs());
+            glFinish();
+            /* a kick starts with a block of its own (the target's contents
+             * brought back, TRANSLUCENT); the draw's is the one after it */
+            let blocks = with_platform(|p| p.passtypes.clone());
+            out.push(match blocks[..] {
+                [] => None,
+                [TL, pass] => Some(pass),
+                _ => panic!("u_kill {kill}: blocks {blocks:?} ({:?})", logs()),
+            });
+            probe(k);
+        }
         glDisableVertexAttribArray(a_pos as GLuint);
         glDisableVertexAttribArray(a_data as GLuint);
 
@@ -668,10 +700,20 @@ fn pass_of(fs: &str) -> u32 {
         glUseProgram(0);
         glDeleteProgram(prog);
     }
-    /* the clear is deferred to the draw's kick and leaves blocks of its own
-     * before the draw's: the draw's block is the last */
-    let pass = with_platform(|p| p.passtypes.clone());
-    *pass.last().unwrap_or_else(|| panic!("the draw wrote no PPP block ({:?})", logs()))
+    out
+}
+
+/// One draw with `u_kill` 0, as the case draws: the pass type of its block.
+fn pass_of(fs: &str) -> u32 {
+    passes_of(fs, &[0.0], |_| {})[0].unwrap_or_else(|| panic!("the draw wrote no PPP block ({:?})", logs()))
+}
+
+const PT: u32 = PVR_PPP_PASSTYPE_PUNCH_THROUGH;
+const TL: u32 = PVR_PPP_PASSTYPE_TRANSLUCENT;
+
+/// The trivial shader with the statement `kill` between its head and tail.
+fn triv_with(kill: &str) -> String {
+    ptc_source("ptc_fs_triv_head") + kill + &ptc_source("ptc_fs_triv_tail")
 }
 
 /* ---- the tests --------------------------------------------------------------- */
@@ -689,21 +731,75 @@ fn the_arms_differ_by_the_discard_only() {
 }
 
 /// Arm A: the rich shader with a discard behind `u_kill > 0.5`, u_kill 0, so
-/// it is never taken: PUNCH_THROUGH, as every program that can discard.
+/// it cannot be reached: the draw takes the shader without it, TRANSLUCENT
+/// as arm B.
 #[test]
-fn arm_a_never_taken_discard_is_punch_through() {
-    assert_eq!(pass_of(&ptc_fs(true, true)), PVR_PPP_PASSTYPE_PUNCH_THROUGH);
+fn arm_a_unreachable_discard_is_translucent() {
+    assert_eq!(pass_of(&ptc_fs(true, true)), TL);
 }
 
 /// Arm B (and E): the same text without the discard, blended: TRANSLUCENT.
 #[test]
 fn arm_b_without_the_discard_is_translucent() {
-    assert_eq!(pass_of(&ptc_fs(true, false)), PVR_PPP_PASSTYPE_TRANSLUCENT);
+    assert_eq!(pass_of(&ptc_fs(true, false)), TL);
 }
 
 /// Arms C and D: the trivial shader with and without the same discard.
 #[test]
-fn arms_c_and_d_follow_the_discard() {
-    assert_eq!(pass_of(&ptc_fs(false, true)), PVR_PPP_PASSTYPE_PUNCH_THROUGH, "arm C");
-    assert_eq!(pass_of(&ptc_fs(false, false)), PVR_PPP_PASSTYPE_TRANSLUCENT, "arm D");
+fn arms_c_and_d_are_translucent() {
+    assert_eq!(pass_of(&ptc_fs(false, true)), TL, "arm C");
+    assert_eq!(pass_of(&ptc_fs(false, false)), TL, "arm D");
+}
+
+/// The uniform's value is read at each draw: with u_kill 0.75 the discard
+/// can be reached in some fragments and the same program is PUNCH_THROUGH,
+/// with 0 again it is not. A value with no exact comparison (a NaN) keeps
+/// the program's own shader.
+#[test]
+fn a_uniform_change_between_draws_is_seen() {
+    for rich in [true, false] {
+        let got = passes_of(&ptc_fs(rich, true), &[0.0, 0.75, 0.0, 0.5, 0.500_000_1, f32::NAN, 0.25], |_| {});
+        assert_eq!(got, [TL, PT, TL, TL, PT, PT, TL].map(Some), "rich {rich}");
+    }
+}
+
+/// The shader without its discards is the program's, compiled once: the
+/// draws after the first that took it add no record to the compiler's
+/// cache and take no more of its keep region.
+#[test]
+fn the_variant_is_compiled_once_for_a_program() {
+    use yakogl::shaderc::online::{backend::stats, store::keep_in_use};
+    let mut seen = Vec::new();
+    let got = passes_of(&ptc_fs(true, true), &[0.0, 0.0, 0.75, 0.0, 0.75, 0.0], |_| {
+        seen.push((stats().0, keep_in_use()));
+    });
+    assert_eq!(got, [TL, TL, PT, TL, PT, TL].map(Some));
+    /* the first PUNCH_THROUGH draw compiles the program's own blend
+     * variant; after it nothing is compiled */
+    assert_eq!(seen[1], seen[0], "the second draw without the kill");
+    assert!(seen[3..].iter().all(|s| *s == seen[2]), "{seen:?}");
+}
+
+/// A discard behind a per-fragment test alone: PUNCH_THROUGH whatever the
+/// uniform holds, as before.
+#[test]
+fn a_per_fragment_discard_stays_punch_through() {
+    let got = passes_of(&triv_with("    if (a < u_kill) discard;\n"), &[0.0, 0.75, 0.0], |_| {});
+    assert_eq!(got, [Some(PT); 3]);
+}
+
+/// A discard only the uniform decides: where it is taken every fragment is
+/// discarded and the draw leaves no object; where it is not, the draw is
+/// TRANSLUCENT.
+#[test]
+fn a_draw_that_discards_everything_is_not_recorded() {
+    use yakogl::gl::draw::discard_plan_counts;
+    /* counted from the first draw on, under the rig's lock */
+    let mut seen = Vec::new();
+    let got = passes_of(&triv_with("    if (u_kill > 0.5) discard;\n"), &[0.0, 0.75, 0.0, 1.0], |_| {
+        seen.push(discard_plan_counts());
+    });
+    assert_eq!(got, [Some(TL), None, Some(TL), None]);
+    let (first, last) = (seen[0], seen[3]);
+    assert_eq!((last.0 - first.0, last.1 - first.1), (1, 2), "{seen:?}");
 }

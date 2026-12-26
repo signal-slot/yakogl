@@ -311,6 +311,11 @@ struct ProgGpu {
     /// its first draw asks, no heap when its vertex shader keys no word.
     #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
     uni: uvar::Variants,
+    /// The plan of the fragment shader's discards that only uniforms
+    /// decide ([`kill`]): null until the first draw of a program that
+    /// discards asks.
+    #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
+    kill: kill::Plan,
     /// Which sampler bindings a 128-bit plane key would change in each stage
     /// (`shaderc::wide128_sensitivity`; [vertex, fragment]), asked once after
     /// the link ([`wide128_select`]).
@@ -434,6 +439,15 @@ pub use vtx::{live_variant_blocks, vertex_keys_computed};
 mod uvar;
 #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online", feature = "host-test"))]
 pub use uvar::uniform_variant_counts;
+
+/// Discards that only uniforms decide (issue #31633): the PowerVR's draws
+/// without the kill where no discard can be reached, and no draw where
+/// every fragment is discarded.
+#[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
+#[path = "draw_kill.rs"]
+mod kill;
+#[cfg(all(feature = "gpu-powervr", feature = "shaderc-online", feature = "host-test"))]
+pub use kill::discard_plan_counts;
 
 /// Room in the keep region for the application's shaders: variants given
 /// back when it is full (issue #29236).
@@ -1969,6 +1983,8 @@ pub fn invalidate_program_in(group: u8, program: GLuint) {
     pg.vtx.free();
     #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
     pg.uni.free();
+    #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
+    pg.kill.free();
     #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
     {
         for v in pg.w128_var.iter_mut() {
@@ -2339,16 +2355,23 @@ fn draw_lod_key(c: &GlContext, pg: &mut ProgGpu, p: &GlProgram, d: &GlesDraw) ->
         }
         pg.kill_sense == 2
     };
+    /* no discard of the fragment shader can be reached with the uniform
+     * values the draw has: the shader without them (`kill`) */
+    #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
+    let no_kill = kill::no_kill(pg, p, d);
+    #[cfg(not(all(feature = "gpu-powervr", feature = "shaderc-online")))]
+    let no_kill = false;
+    let fs_key = |k: shaderc::LodKey| if no_kill { k.with_no_kill() } else { k };
     let none = shaderc::LodKey::NONE;
     if pg.lod_sense == [0, 0] {
-        return [none, shaderc::LodKey { sample_kill: kill, ..none }];
+        return [none, fs_key(shaderc::LodKey { sample_kill: kill, ..none })];
     }
     [
         vs_key,
-        shaderc::LodKey {
+        fs_key(shaderc::LodKey {
             sample_kill: kill,
             ..stage_lod_key(c, shaderc::LodKey::from_bits(pg.lod_sense[1]), &p.rfs, &p.fs_sampler_unit)
-        },
+        }),
     ]
 }
 
@@ -2379,8 +2402,14 @@ fn vertex_lod_key(c: &GlContext, pg: &mut ProgGpu, p: &GlProgram) -> shaderc::Lo
 /// is on, and the shader does not already carry the epilogue that applies
 /// them (a shader that discards does).
 fn needs_sample_kill(d: &GlesDraw, fs: &ShcShader) -> bool {
+    sample_state_kills(d) && fs.uses_discard == 0
+}
+
+/// Does draw `d`'s sample state kill samples: a multisampled target with a
+/// sample mask that leaves a sample out, or alpha to coverage?
+fn sample_state_kills(d: &GlesDraw) -> bool {
     let full = ((1u32 << d.samples.min(8)) - 1) as u8;
-    d.samples > 1 && (d.sample_mask & full != full || d.alpha_to_coverage) && fs.uses_discard == 0
+    d.samples > 1 && (d.sample_mask & full != full || d.alpha_to_coverage)
 }
 
 /// Empty variant slot `i`: its uploads freed, its shaders released, and the
@@ -5060,7 +5089,10 @@ fn build_common(
          * stencil exactly this way, gl_test case 38). Such draws run the
          * ZERO/ONE blend variant instead: the shader executes, its output
          * writes the destination colour back unchanged. */
-        let stencil_only_discard = !fixed_function_blend && channels_off == 0xf && p.rfs.uses_discard != 0;
+        /* The shader without its discards (`LodKey::no_kill`) is not such a
+         * shader: its draw is a tag-write disable like any other. */
+        let stencil_only_discard =
+            !fixed_function_blend && channels_off == 0xf && p.rfs.uses_discard != 0 && !fs_lod_key.no_kill();
 
         if stencil_only_discard {
             /* in the target's class: the colour written back is read and
@@ -6120,6 +6152,15 @@ fn draw_arrays(c: Option<&mut GlContext>, st: &mut DrawState, mode: GLenum, firs
         }
         return;
     }
+    /* every fragment is discarded, by a condition only uniforms decide
+     * (`kill`): nothing to record either */
+    #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
+    if kill::discards_everything(&mut st.pg[c.group as usize], c.group, handle) {
+        if let Err((e, func)) = resolve_target(c, d) {
+            c.set_error(e, func);
+        }
+        return;
+    }
     let pgs = &mut st.pg[c.group as usize];
     let staging = AttribStaging {
         scratch: &mut st.attrib_scratch,
@@ -6567,6 +6608,15 @@ fn draw_elements(
     settle_split_clear(c, &mut st.clear_draw, &mut st.draw_fail_reported);
     let d = &mut st.elements_draw;
     if culls_everything(c, prim) {
+        if let Err((e, func)) = resolve_target(c, d) {
+            c.set_error(e, func);
+        }
+        return;
+    }
+    /* every fragment is discarded, by a condition only uniforms decide
+     * (`kill`): nothing to record either */
+    #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
+    if kill::discards_everything(&mut st.pg[c.group as usize], c.group, handle) {
         if let Err((e, func)) = resolve_target(c, d) {
             c.set_error(e, func);
         }

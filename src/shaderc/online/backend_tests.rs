@@ -1297,6 +1297,8 @@ fn a_constant_w_program_samples_as_the_switch_off_does() {
 /// 63. Bindings 16 and up of the first two pairs are not carried: the GL core keys
 /// bindings below CAP_SAMPLERS, 16, which this test also pins (a larger
 /// CAP_SAMPLERS needs another layout).
+/// The second word is `compare_func`, four bits a binding, and in its bit
+/// 63 `no_kill`.
 #[test]
 fn the_lod_key_layout_is_pinned() {
     let n = LodKey::NONE;
@@ -1349,6 +1351,16 @@ fn the_lod_key_layout_is_pinned() {
         assert_eq!(LodKey { compare_func: raw, ..n }.compare_func_at(0), None, "{raw}: not one of the six");
     }
     assert!(!LodKey { compare_func: 1, ..n }.is_none());
+    /* bit 63 of the second word is no binding's: the shader without its
+     * discards (`LodKey::no_kill`). A function's code never sets it, and it
+     * leaves binding 15's function as it was */
+    assert_eq!(n.with_no_kill().compare_func, 1 << 63);
+    assert_eq!(n.with_no_kill().bits(), 0, "not in the first word");
+    assert!(n.with_no_kill().no_kill() && !n.with_no_kill().is_none() && !n.no_kill() && !kc.no_kill());
+    assert_eq!(kc.with_no_kill().compare_func_at(15), Some(6));
+    assert_eq!(kc.with_no_kill().compare_func_at(0), kc.compare_func_at(0));
+    assert_eq!(n.with_no_kill().compare_func_at(15), None);
+    assert_eq!(LodKey::from_words(kc.bits(), kc.with_no_kill().compare_func), kc.with_no_kill());
     assert_eq!(
         LodKey { mip_free: 1 << 16, shadow_linear: 1 << 16, ret32: 1 << 16, fixed_depth: 1 << 16, ..n }.bits(),
         0,
