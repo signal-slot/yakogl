@@ -12,14 +12,21 @@
 //! calls; each is compiled here the way glBindAttribLocation and
 //! glLinkProgram compile it ([`link_map`]).
 //!
-//! Measured when the test was written: the path refuses all six pairs at
-//! that site, with one text. The product (the GL core's compile and link)
-//! compiles them on the old path to words that are not Mesa's (the test
-//! prints the product's state per pair; it never gives Mesa's words, or
-//! the test says so).
+//! Measured when snat-pin wrote the test: the path refused all six pairs
+//! at that site, with one text, and the product (the GL core's compile
+//! and link) compiled them on the old path to words that are not Mesa's.
+//! snat-lower lowered the site: the link's map of these programs names
+//! the 16 active attributes alone (src/gl/program.rs `reorder_map`), and
+//! a declaration it does not name is an inactive one, dropped
+//! (snir/product.rs `with_inactive`), whose variable the path keeps at no
+//! location until the dead inputs' removal, as Mesa drops it before its
+//! link places anything.
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product is byte-equal to the reference in every region.
+//! - [`DIFFERS`]: the path compiles the program past the site, but not to
+//!   Mesa's words; the comment says where the words part. The product
+//!   never gives Mesa's words for it, or the test says so.
 //! - [`REFUSED`]: the path refuses the program with the text pinned here.
 //!   A moved refusal, or Mesa's words, fails the test: move the pair.
 //!
@@ -44,7 +51,19 @@ use yakogl::shaderc::{
 const SITE: &str = "an attribute past the 16 generic slots (aliased by its binding)";
 
 /// The programs the path compiles to Mesa's words, in the product too.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &["deqp_snat_maxinact_float", "deqp_snat_maxinact_vec2", "deqp_snat_maxinact_vec3"];
+
+/// The programs the path compiles past the site to words that are not
+/// Mesa's: the name and the prefix of every region that differs.
+const DIFFERS: &[(&str, &str)] = &[
+    /* `color += vec4(a_i)` of a matrix under `if (u_A != 0.0)`: the path
+     * selects (`MUX.v2i16`) the first sum before it adds the next matrix's
+     * columns, one select pair more per matrix than Mesa, which adds the
+     * first two matrices' columns before its first select */
+    ("deqp_snat_maxinact_mat2", "vs."),
+    ("deqp_snat_maxinact_mat3", "vs."),
+    ("deqp_snat_maxinact_mat4", "vs."),
+];
 
 /// A program the path still refuses: its name and the path's refusal.
 struct Refused {
@@ -52,14 +71,7 @@ struct Refused {
     path: &'static str,
 }
 
-const REFUSED: &[Refused] = &[
-    Refused { name: "deqp_snat_maxinact_float", path: SITE },
-    Refused { name: "deqp_snat_maxinact_mat2", path: SITE },
-    Refused { name: "deqp_snat_maxinact_mat3", path: SITE },
-    Refused { name: "deqp_snat_maxinact_mat4", path: SITE },
-    Refused { name: "deqp_snat_maxinact_vec2", path: SITE },
-    Refused { name: "deqp_snat_maxinact_vec3", path: SITE },
-];
+const REFUSED: &[Refused] = &[];
 
 const LOG: usize = 4096;
 /// GL_MAX_VERTEX_ATTRIBS (src/gl/context.rs).
@@ -330,7 +342,7 @@ fn path_differences(name: &str) -> Result<Vec<String>, String> {
 
 /// Every reference of the file.
 fn every_name() -> impl Iterator<Item = &'static str> {
-    LOWERED.iter().copied().chain(REFUSED.iter().map(|r| r.name))
+    LOWERED.iter().copied().chain(DIFFERS.iter().map(|d| d.0)).chain(REFUSED.iter().map(|r| r.name))
 }
 
 #[test]
@@ -347,6 +359,29 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
             Ok(d) if d.is_empty() => {}
             Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
             Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+#[test]
+fn each_differing_pair_compiles_on_the_path_and_parts_where_named() {
+    let _one = one_at_a_time();
+    let mut bad = Vec::new();
+    for &(name, region) in DIFFERS {
+        match product_outcome(name) {
+            Ok(d) if d.is_empty() => {
+                bad.push(format!("{name}: the product gives Mesa's words now; move it to LOWERED"))
+            }
+            Ok(_) => {}
+            Err(e) if mali_ref::is_gap(&e) => println!("{name}: the product refuses it as a gap now: {e}"),
+            Err(e) => bad.push(format!("{name}: the product refuses with no gap's message: {e}")),
+        }
+        match path_differences(name) {
+            Err(e) => bad.push(format!("{name}: the path refuses: {e}")),
+            Ok(d) if d.is_empty() => bad.push(format!("{name}: the path gives Mesa's words now; move it to LOWERED")),
+            Ok(d) if d.iter().all(|x| x.starts_with(region)) => {}
+            Ok(d) => bad.push(format!("{name}: the path differs outside {region}:\n  {}", d.join("\n  "))),
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
@@ -376,7 +411,7 @@ fn each_refused_pair_keeps_its_pinned_refusal() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Every REFUSED pair is refused at the pinned site, none elsewhere.
+/// No reference is refused at another site than the pinned one.
 #[test]
 fn no_reference_is_refused_elsewhere() {
     let _one = one_at_a_time();
@@ -405,5 +440,5 @@ fn the_tables_name_every_reference_once() {
     on_disk.sort();
     let mut named: Vec<String> = every_name().map(str::to_string).collect();
     named.sort();
-    assert_eq!(named, on_disk, "LOWERED and REFUSED name each deqp_snat_* reference once");
+    assert_eq!(named, on_disk, "LOWERED, DIFFERS and REFUSED name each deqp_snat_* reference once");
 }

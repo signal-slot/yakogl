@@ -55,7 +55,7 @@ use super::super::{Kind, NirIntrinsic, PassError, Shader, Stage};
 use super::fs::fs_link_tail;
 use super::guards::{each, has_intrinsic, lower_returns, no_copy_deref, no_halt, not_in_the_table, reachable_only};
 use super::guards_alu::no_64bit_value;
-use super::guards_io::constant_io_offsets;
+use super::guards_io::{constant_io_offsets, no_unplaced_attrib};
 use super::guards_vars::{no_constant_local_array, no_deref_left_but_uniform};
 use super::inline_sysval::{inline_sysval, Sysval};
 use super::link::{final_places, fragment_at_link, link_stages, link_uniforms_sizes};
@@ -168,6 +168,7 @@ pub(super) fn vs_link_head(run: &mut Run, sh: &mut Shader, link: &VaryingLink) -
     })?;
     /* not separable: the first stage's unused inputs (:4224-4225) */
     run.pass(sh, "nir_remove_dead_variables", |sh| remove_dead_variables::remove_dead_variables(sh, mode::SHADER_IN))?;
+    run.guard(sh, "nir_remove_dead_variables", no_unplaced_attrib)?;
     final_places(run, sh, link.places)?;
 
     /* nir_lower_io_passes(nir, true), nir_lower_io.c:1418-1517 */

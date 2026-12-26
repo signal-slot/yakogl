@@ -344,6 +344,7 @@ pub use precision::mesa_classes;
 use tex::LookUp;
 pub use user_calls::{is_param_slot, same_body};
 pub(super) use user_calls::{Body as CallBody, Role};
+pub use vars::UNPLACED_ATTRIB;
 
 /// The NIR of the stage `m` (the front end's module) at the point before
 /// `nir_lower_vars_to_ssa`: the classifier ([`scope::owns`]), the GLSL
