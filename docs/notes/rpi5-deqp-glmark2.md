@@ -649,17 +649,16 @@ it does not read) names every non-pass as an expected refusal: no new cause.
     it by).
   - **Slow**: the `textures` step of `shadow` and `refract` takes about 0.1 s
     a frame; the scenes draw, the cause of the time is open.
-- **Item 14:** the dEQP tree rows run from one commit are the pi5 gles2
-  slices under `tools/cts/log/` (`python3 -I tools/cts/slices.py state
-  --board pi5` lists them); the newest are
-  `2026-12-22-pi5-gles2-77089c50-rows01-16` and
-  `2026-12-23-pi5-gles2-77089c50-rows17-31`. Their non-passes are named by
-  the rule files in `tools/cts/pi5-gles2-families/` (for instance
-  `fragcoord-y`, `depth-scale`, `multisample`, `msrtt`, `clip-control`,
-  `compressed-formats`, `line-interpolation-window-space`,
-  `flush-finish-timing`). `zs-d16-s8-shared-history` covers the FB2 D16+S8
-  cases; its header states the measured cause. Rule files that no slice
-  needs any more are retired by the `fam-retire` work, not here.
+- **Item 14: met.** The whole dEQP-GLES2 tree ran from one origin/main
+  commit; its slices are the pi5 gles2 slices under `tools/cts/log/`
+  (`python3 -I tools/cts/slices.py state --board pi5` lists them). Every
+  not-pass case of them is named: `python3 -I tools/cts/slices.py families
+  --board pi5 --set gles2 --rules tools/cts/pi5-gles2-families/` classifies
+  each one into a family of that rules directory (for instance
+  `multisample`, `msrtt`, `clip-control`, `compressed-formats`,
+  `line-interpolation-window-space`, `flush-finish-timing`) and leaves none
+  unclassified. A new slice that adds a not-pass case outside these rules
+  makes the command say so; that case is then named or given an issue.
 - P11 (the scanout of a rendered frame) is in `rpi5-gl-scanout.md`.
 
 Sequence: 1 and 2 may start as soon as the cargo feature is in the tree
