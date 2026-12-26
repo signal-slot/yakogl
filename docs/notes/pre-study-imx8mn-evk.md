@@ -283,3 +283,33 @@ The eMMC's size on this board is in section 3 [observe]; compare it with the "16
 
 - The switch positions on the board, and the eMMC's size against 8.2: the board.
 - Whether the guide's table holds unchanged for the DDR4 variant: IMX8MNEVKHUG, behind a login.
+
+## 9. The facts in one place, with their sources
+
+The facts an item that brings the board up needs, gathered from the sections above and from what later board sessions read. Each row names its source; nothing here is a result figure. The sessions' slices are the records; this note does not copy their counts.
+
+| Fact | Value | Source |
+|---|---|---|
+| SoC variant | i.MX8MNano Quad rev 1.0 (`soc_id` `i.MX8MN`), four Cortex-A53 at 1200 MHz, consumer grade | section 1.1 [observe] |
+| GPU identity as read on the board | ChipID 0x7000 (GC7000), ChipRevision 0x6203, ProductID 0x70003, EcoID 0x0, CustomerID 0x4 (galcore's report: "model 7000, revision 6203, product 70003, eco 0") | section 1.2 [observe]; read again by our own image after a GPUMIX power-up in the slice `tools/cts/log/2026-12-25-imx8mn-gltest-9c390ea8` (commit `73671c36d`) |
+| GPU against the i.MX8MP | Mesa hwdb row `gc7000ULN_v122`; the i.MX8MP's rows are v123 (revision 0x6204, customer 0x11) and differ in four feature bits | section 1.2 [sources]; `docs/notes/imx8mn-soc-vs-imx8mp.md` |
+| Memory | 2 GiB DDR4 at 3200 MT/s | section 1.1 [observe] |
+| Boot media now | eMMC boot partition 1 (`SRC_SBMR2` BOOT_MODE `0010`); no SD card present | section 2 [observe] |
+| Boot switch setting (SW1101) | published table: eMMC `0100`, microSD `1100`, serial download `1000`, NAND `0010` (1 = ON). The physical position on this board: **not read yet** | section 8.1 [documents: NXP GS-8MNANOLPD4-EVK Table 1; NXP MCUXpresso SDK page]; section 6 |
+| Console | debug USB (micro-B J901), second interface = A53 console (`ttymxc1`, UART2), **115200 8N1, no flow control**; the farm's adapter reports the same line settings | sections 1 and 8.3; slice `tools/cts/log/2026-12-25-imx8mn-gltest-9c390ea8` README (commit `73671c36d`) |
+| U-Boot as found | `2026.04-lf_v2026.04`, BL31 v2.14.1; default environment, `bootflow scan` runs before NXP's `bsp_bootcmd` | section 2; slice README above |
+| What is on the storage | NXP i.MX Distro (Wayland, 6.18-wrynose), Linux 6.18.20-2.0.0; FAT boot partition (`mmcblk2p1`, U-Boot `mmc 2:1`) with kernel and device trees, ext4 root; partition table and sha256 of the boot files in section 3 | sections 2 and 3 [observe] |
+| A boot script on the FAT partition is taken | `boot.scr` on `mmc 2:1` started our image with nothing typed; the script then removed itself and NXP's Linux booted | slice `tools/cts/log/2026-12-26-imx8mn-standalone-bf40577f` (commit `9ea22790b`); `docs/standalone-boot.md`, "NXP i.MX 8M Nano EVK" |
+
+### 9.1 How to restore
+
+- **Our image started from U-Boot with `loady` and `go`**: nothing was written; the image's reset (watchdog) brings NXP's Linux back by itself. No restore is needed [slice 2026-12-25-imx8mn-gltest-9c390ea8].
+- **Files staged on the eMMC's FAT partition** (`/yakogl/*`, `/boot.scr`): `tools/board.sh imx8mn disarm` removes them; each write prints its `UNDO:` line first. Deleting `boot.scr` is the whole restore, since `bootflow scan` then finds nothing and `bsp_bootcmd` boots NXP's image [sections 5 and 2; slice 2026-12-26-imx8mn-standalone-bf40577f].
+- **The eMMC re-written or broken**: the hashes in section 3 say whether it matches. NXP's prebuilt demo image (release Linux 6.18.20_2.0.0, NXP account needed) is written with `uuu` over USB serial download (SW1101 `1000` and a cable to the USB-C port, both a person's work: section 6) or with `dd` from a running Linux [section 5].
+- **U-Boot's variables**: none was saved; the stored environment has a bad CRC and the built-in default is used, so there is nothing to restore.
+
+### 9.2 Not read yet
+
+- SW1101's physical position (needs a person at the board or a photo).
+- Whether the guide's switch table holds for the DDR4 variant (the user guide IMX8MNEVKHUG is behind an NXP login).
+- The first serial interface (probably the Cortex-M7's console).
