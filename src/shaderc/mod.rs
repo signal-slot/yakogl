@@ -458,6 +458,10 @@ pub struct LodKey {
     /// The GL core sets it with `mip_free` at every shadow binding sensitive
     /// to [`Self::shadow_linear`] ([`Self::compare_func_of`]). Not part of
     /// [`Self::bits`]: the C ABI's second word.
+    ///
+    /// Bit 63 of the word is not a binding's ([`LOD_KEY_NO_KILL`],
+    /// [`Self::no_kill`]): a function's code is 0 or 2..=7, so the top bit
+    /// of each four is free, and the first word is full.
     pub compare_func: u64,
 }
 
@@ -471,6 +475,10 @@ const LOD_KEY_MID_IS_RET32: bool = cfg!(feature = "gpu-v3d");
 
 /// [`LodKey::sample_kill`]'s bit in [`LodKey::bits`].
 pub const LOD_KEY_SAMPLE_KILL: u64 = 1 << 63;
+
+/// [`LodKey::no_kill`]'s bit in [`LodKey::compare_func`], the C ABI's
+/// second word.
+pub const LOD_KEY_NO_KILL: u64 = 1 << 63;
 
 impl LodKey {
     pub const NONE: LodKey = LodKey {
@@ -503,10 +511,31 @@ impl LodKey {
         if binding >= 16 {
             return None;
         }
-        match (self.compare_func >> (4 * binding as u32)) & 0xf {
+        /* the top bit of binding 15's four is `LOD_KEY_NO_KILL` */
+        match ((self.compare_func & !LOD_KEY_NO_KILL) >> (4 * binding as u32)) & 0xf {
             n @ 2..=7 => Some((n - 1) as u8),
             _ => None,
         }
+    }
+
+    /// Fragment: not a sampler fact but what the draw's uniform values say
+    /// about the shader's discards, carried in the same key as
+    /// [`Self::sample_kill`] is, because it is the same kind of variant
+    /// (the stage compiled again, everything else as it was). Set: no
+    /// `discard` of the shader can be reached in this draw
+    /// (`online::kill_guard`, issue #31633), and the variant is compiled
+    /// with every discard removed (`online::dead_branch::fold`), so it is
+    /// a program that does not discard: the PowerVR runs it TRANSLUCENT or
+    /// OPAQUE where the shader itself is PUNCH_THROUGH. A draw asks for it
+    /// only when the shader's own plan says so for the values it has
+    /// (`gl::draw`), never together with [`Self::sample_kill`].
+    pub const fn no_kill(self) -> bool {
+        self.compare_func & LOD_KEY_NO_KILL != 0
+    }
+
+    /// The key with [`Self::no_kill`] set.
+    pub const fn with_no_kill(self) -> LodKey {
+        LodKey { compare_func: self.compare_func | LOD_KEY_NO_KILL, ..self }
     }
 
     /// The C ABI's first `uint64_t`: every field but [`Self::compare_func`],

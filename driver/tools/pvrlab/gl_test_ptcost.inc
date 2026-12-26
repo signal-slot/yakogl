@@ -11,10 +11,16 @@
  * one line program's fragment shader has 13 varyings (26 components), 8
  * uniforms (one sampler, no texture read in these draws), a dozen `if`, six
  * `?:` and one discard behind a uniform test the draws never reach. The
- * PowerVR back end runs every object of a program that can discard as
- * PUNCH_THROUGH (src/pvr/backend.rs, the pass type choice); without the
- * discard the same draws are TRANSLUCENT. This case tells whether
- * punch-through is what makes those fragments expensive.
+ * PowerVR back end runs every object of a fragment shader that can discard
+ * as PUNCH_THROUGH (src/pvr/backend.rs, the pass type choice); without the
+ * discard the same draws are TRANSLUCENT. This case told whether
+ * punch-through is what makes those fragments expensive (it is: arm A
+ * against arm B before the fix), and now tells whether the fix holds: a draw
+ * whose uniform values leave no discard reachable takes the shader compiled
+ * without its discards (src/gl/draw_kill.rs,
+ * src/shaderc/online/kill_guard.rs), so arm A is TRANSLUCENT as arm B and
+ * should cost what B costs. A run of the commit before the fix is the
+ * PUNCH_THROUGH figure to compare with.
  *
  * It draws a stand-in of that frame (its own shader text, not the map's)
  * into a 704x504 RGBA8 texture with a DEPTH24_STENCIL8 renderbuffer, in the
@@ -27,21 +33,22 @@
  *
  * Arms, each differing from another in one thing:
  *
- *   A  rich shader, discard behind u_kill (0: never taken), small quads.
- *      Pass PUNCH_THROUGH.
+ *   A  rich shader, discard behind u_kill (0: not reachable), small quads.
+ *      Pass TRANSLUCENT since the fix (PUNCH_THROUGH before it).
  *   B  A's shader text without the discard statement. Pass TRANSLUCENT.
- *      A against B: the cost of punch-through with a heavy shader.
- *   C  trivial shader (one varying, no branch) with the same never-taken
- *      discard. Pass PUNCH_THROUGH.
+ *      A against B: nothing since the fix; before it, the cost of
+ *      punch-through with a heavy shader.
+ *   C  trivial shader (one varying, no branch) with the same unreachable
+ *      discard. Pass TRANSLUCENT since the fix (PUNCH_THROUGH before it).
  *   D  C without the discard. Pass TRANSLUCENT.
- *      C against D: punch-through with almost no shader work; A against C
+ *      C against D: as A against B, with almost no shader work; A against C
  *      and B against D: the shader body and its varyings.
  *   E  B with big quads. Pass TRANSLUCENT.
  *      B against E: per-triangle against per-fragment cost.
  *
- * The pass printed is the one the back end's rule gives the arm's program
- * and state today; tests/pvr_passtype_discard.rs pins it on the host with
- * these sources, so a change of the rule shows there.
+ * The pass printed is the one the arm's draws get today (u_kill 0);
+ * tests/pvr_passtype_discard.rs pins it on the host with these sources, so
+ * a change of the rule shows there.
  *
  * Each arm draws one warm-up frame, then PTC_FRAMES frames of clear (colour,
  * depth 1.0, stencil to the reference), the 4 draws and glFinish. Lines:
@@ -245,9 +252,9 @@ struct ptc_arm {
 };
 
 static const struct ptc_arm ptc_arms[] = {
-	{ 'A', 0, 0, "rich, discard never taken", "PUNCH_THROUGH" },
+	{ 'A', 0, 0, "rich, discard not reachable", "TRANSLUCENT" },
 	{ 'B', 1, 0, "rich, no discard", "TRANSLUCENT" },
-	{ 'C', 2, 0, "trivial, discard never taken", "PUNCH_THROUGH" },
+	{ 'C', 2, 0, "trivial, discard not reachable", "TRANSLUCENT" },
 	{ 'D', 3, 0, "trivial, no discard", "TRANSLUCENT" },
 	{ 'E', 1, 1, "rich, no discard, 4x larger triangles", "TRANSLUCENT" },
 };
@@ -321,7 +328,7 @@ static int case_ptcost(void)
 		glUseProgram(prog[i]);
 		glUniform2f(glGetUniformLocation(prog[i], "u_scale"), 2.0f / (float)PTC_W, 2.0f / (float)PTC_H);
 		glUniform4f(glGetUniformLocation(prog[i], "u_k"), 0.75f, 0.25f, 0.9f, 0.5f);
-		/* the never-taken discard: u_kill 0 fails the u_kill > 0.5 test */
+		/* the unreachable discard: u_kill 0 fails the u_kill > 0.5 test */
 		glUniform1f(glGetUniformLocation(prog[i], "u_kill"), 0.0f);
 		glUniform1i(glGetUniformLocation(prog[i], "u_tex"), 0);
 		glUniform1f(glGetUniformLocation(prog[i], "u_mode"), 2.0f);

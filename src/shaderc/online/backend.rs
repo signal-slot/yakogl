@@ -1425,14 +1425,18 @@ pub struct RecordView {
 /// precompiled table has no row for one (its key depends on the arrays a
 /// draw binds, not on the program), and a precompiled image's draws convert
 /// such arrays in the GL core. Nor is a uniform-value variant
-/// ([`uniform_variant`]): its key is the values a draw has.
+/// ([`uniform_variant`]): its key is the values a draw has. Nor is a
+/// fragment shader compiled without its discards ([`LodKey::no_kill`]) or
+/// a blend variant of one: a draw asks for it from the shader's plan
+/// ([`kill_guards`]), which needs the source and which the table does not
+/// record.
 pub fn each_record(mut f: impl FnMut(&RecordView)) {
     // SAFETY: single-threaded by contract.
     let c = unsafe { CACHE.get() };
     for &p in c.slots[..c.used].iter().filter(|p| !p.is_null()) {
         // SAFETY: an indexed record is live (release takes it out first).
         let r = unsafe { &*p };
-        if !r.vtx_key.is_none() || !r.uni_key.is_none() {
+        if !r.vtx_key.is_none() || !r.uni_key.is_none() || r.lod_key.no_kill() {
             continue;
         }
         f(&RecordView {
@@ -4305,6 +4309,58 @@ pub fn uni_key_of(sh: &ShcShader) -> UniKey {
     // SAFETY: a live record is valid until its last holder releases it, and
     // the caller holds `sh`.
     record_of(sh).map_or(UniKey::NONE, |p| unsafe { (*p).uni_key })
+}
+
+/* ---- discards that only uniforms decide (kill_guard, issue #31633) -------- */
+
+/// The plan of fragment shader `sh`'s discards
+/// ([`super::kill_guard::KillGuards`]): the conditions around them that
+/// only uniforms decide, for a draw to ask with the values it has. The
+/// words it names are dwords of `sh`'s flat uniform array. `None` for a
+/// shader this back end did not compile (a precompiled row's too), a
+/// vertex shader, a variant, a shader with no discard, one whose discards no draw can know about (the
+/// module's rules), and a source the front end cannot run again.
+///
+/// A draw whose plan says [`super::kill_guard::Fate::NoKill`] takes the
+/// shader compiled without its discards: the sampler-state variant
+/// ([`online_sampler_variant`]) of a key with [`LodKey::no_kill`].
+///
+/// One front-end run; asked once per program, at its first draw. The plan
+/// is of the source alone, as [`uniform_sensitivity`]'s answer is: what the
+/// link folds into the stage (a varying its vertex shader writes a
+/// constant to) can only make a condition the plan left out decidable,
+/// never one it took wrong.
+pub fn kill_guards(sh: &ShcShader) -> Option<super::kill_guard::KillGuards> {
+    #[cfg(feature = "host-test")]
+    let _serial = store::test_lock();
+    if sh.uses_discard == 0 {
+        return None;
+    }
+    /* a record of this back end's own: the precompiled table has no row
+     * for the variant a plan asks for, so its shaders get no plan */
+    // SAFETY: a live record is valid until its last holder releases it, and
+    // the caller holds `sh`.
+    let rec = record_of(sh).map(|p| Base::of_record(unsafe { &*p }))?;
+    if rec.stage != SHC_STAGE_FRAGMENT || rec.blend_key != 0 || !rec.lod_key.is_none() {
+        return None;
+    }
+    struct Restore(LodKey, UniKey);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            crate::shaderc::set_compile_lod_key(self.0);
+            crate::shaderc::set_compile_uni_key(self.1);
+        }
+    }
+    let _restore =
+        Restore(crate::shaderc::set_compile_lod_key(LodKey::NONE), crate::shaderc::set_compile_uni_key(UniKey::NONE));
+    store::with_scratch(|a| {
+        let text = core::str::from_utf8(rec.source).ok().and_then(|s| a.alloc_str(s).ok())?;
+        let l = super::lower::compile_to_ir(a, super::sema::Stage::Fragment, text).ok()?;
+        /* constant conditions first, as every compile folds them */
+        let m = super::dead_branch::fold_module(a, &l.module).ok()?;
+        super::kill_guard::KillGuards::of(a, &m).ok()?
+    })
+    .flatten()
 }
 
 /* ---- registration -------------------------------------------------------- */

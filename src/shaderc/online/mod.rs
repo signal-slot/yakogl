@@ -136,6 +136,10 @@ pub mod fold;
 pub mod glsl;
 /// The contract between the front end and the code generator.
 pub mod ir;
+/// Discards that only uniforms decide: what a draw can know about a
+/// fragment shader's discards before it starts (every back end that
+/// compiles from the IR).
+pub mod kill_guard;
 pub mod lexer;
 /// Which local lanes are live where (the slots a kept loop carries).
 pub mod local_live;

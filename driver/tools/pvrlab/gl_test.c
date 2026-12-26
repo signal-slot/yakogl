@@ -496,9 +496,11 @@
  * 265 ptcost    what punch-through costs a map page's line draws (issue
  *               #31633): about 118,000 tiny triangles (3 fragments each)
  *               into 704x504 with blend, depth LEQUAL no write and stencil
- *               EQUAL; arms A (13-varying shader, never-taken discard,
- *               PUNCH_THROUGH), B (A without the discard, TRANSLUCENT), C
- *               and D (a trivial shader with and without it), E (B with a
+ *               EQUAL; arms A (13-varying shader, a discard its uniforms
+ *               leave unreachable: TRANSLUCENT since that issue's fix,
+ *               PUNCH_THROUGH before), B (A without the discard,
+ *               TRANSLUCENT), C and D (a trivial shader with and without
+ *               it), E (B with a
  *               quarter of the triangles, 4x larger); per arm the TA and 3D
  *               busy time a frame and a kick, and under
  *               CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF the drain's per-kick lines
