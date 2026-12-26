@@ -65,7 +65,12 @@ the cut into steps for the first item of recommendation (C) in
    a host test. The rule is **"equal or refused, never differ"** for the new
    path, at two checkpoints: the NIR at selection (against Mesa's printed
    NIR) and the words (against `*.expect.json`). A stage class moves when the
-   criteria of section 7.3 hold (section 7).
+   criteria of section 7.3 hold (section 7). A test's REFUSED list checks
+   only that rule (`tests/mali_ref/mod.rs` `unlowered_change`): it never
+   pins which gap refuses a program, nor that a program is still refused.
+   Such a pin is a fact two parallel compiler changes share, and main was
+   red four times in four days when one change moved a program the other's
+   test pinned (issue #33791).
 9. **19 steps** of 2 to 6 days (estimate), 5 to 7 lanes in parallel after
    the first week (section 8). The first engine number is the 4,103 blend
    keys (step S8); the first shader number is "vertex shaders whose NIR at
