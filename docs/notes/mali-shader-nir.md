@@ -1457,6 +1457,154 @@ The source tree has no module for the structure compare: it is in
   path's text as the suffix. A tally by refusal text reads the head of the
   line for the shader NIR stop.
 
+### 6.6 Lowerings added in the matrix-product, constant-matrix, aggregate-constant, parameter and variable round
+
+Each entry says which GLSL front-end step or Mesa pass the code follows, and
+what it still refuses. The paths are under
+`src/shaderc/online/nir/from_ir/` unless the entry says otherwise. This
+section records designs, not results.
+
+#### 6.6.1 Matrix products read by several users, grafted or mediump: `matrix.rs`, `glsl_ir.rs`
+
+- **Mesa.** `m * v` is `do_mul_mat_vec`: a sum of the matrix's columns
+  scaled by the vector's lanes. `do_tree_grafting` moves a product to its
+  one read before `do_mat_op_to_vec` flattens it, and `lower_precision`
+  makes a mediump product at 16 bits.
+- **What the code does.** `mat_vec_chains` took the columns of a uniform
+  matrix only. `product_column` (with `ColumnOf`) now also yields the
+  columns of a matrix local, const global, attribute or varying, and
+  `Tx::var_mat_vec` builds `do_mul_mat_vec` on the matrix variable, so a
+  matrix read for several users is read column by column as Mesa does.
+  `product_reads_local` follows the product's columns.
+- **A product grafted into its read** (`res = m * v;` read once in
+  `vec4(res, 1.0)`): `whole_product` (`glsl_ir.rs`) makes the product a leaf
+  of the grafted right-hand side, and `graft_held_products` keeps it in the
+  statement of the read, because the graft happens before the matrix
+  operation is flattened.
+- **A mediump product** is `lower_precision`'s: a 32-bit matrix's `f2fmp`
+  is flattened first, a 32-bit vector's `f2fmp` sits in its `mat_op_to_vec`
+  temporary, and the product runs at 16 bits (`var_mat_vec`).
+- **Refuses.** A matrix product whose operands are not two matrix
+  variables stays refused by name where the constructor and operation
+  lowerings of the matrix items have not taken it (`locals.rs`).
+
+#### 6.6.2 Constant matrix products and reassociated constants: `glsl_const.rs`, `reassoc.rs`
+
+- **GLSL.** `ast_to_hir` folds constant expressions, and
+  `opt_algebraic`'s `reassociate_constant` and `do_rebalance_tree` move or
+  fold the constants of a tree of sums or products. The folded value has
+  the order of the evaluation GLSL does, not the one the IR has.
+- **What the code does.** `glsl_const.rs` `mat_term` evaluates a matrix
+  product's terms (`Origin::MatVec`) as the `mul` template of
+  `ir_expression_operation.py` does: each lane a sum from 0.0 of the
+  products in column order, nothing fused. `++` and `--` of a constant is
+  the sum it is, and a `?:` of a constant condition is the operand the
+  condition's first lane chooses (`ast_to_hir.cpp`).
+- **`reassociation` and `reassociated`** (`glsl_const.rs`) follow
+  `reassociate_constant`: a tree nothing reads (an expression statement)
+  is skipped; two negated literals of a tree are made literals; a `const`
+  variable's read beside the constant is taken as the literal it becomes;
+  after the grafts a constructor is a constant only where `ast_to_hir`
+  folded it; a grafted local's read in a tree of constants is its
+  right-hand side. `reassoc.rs` is the walk over the module's values that
+  finds the trees and rewrites them.
+- **An integer tree** of three or more sums or products is rebalanced as
+  `do_rebalance_tree` does a float one (`Tree::dsw` in `glsl.rs`, taken by
+  the shader NIR entry only); one whose `is_reduction` the IR does not tell
+  is refused by name.
+- **Refuses.** `m1 * m2 * v` (the IR's `m1 * (m2 * v)`) stays refused, and
+  so does a const local that holds a folded constant matrix.
+
+#### 6.6.3 Aggregate constants and copies: `aggregates.rs`, `aggregate_uniform.rs`, `statements.rs`
+
+- **GLSL.** `const S s = S(..)` is folded by `ast_to_hir`; a structure so
+  read nowhere else goes with GLSL's dead code. `Light l = u_lights[ndx]`
+  is one copy of the element at a run-time index, split by NIR into a
+  copy per member.
+- **What the code does.** The front end marks a `const` local structure's
+  initializer (`Origin::Whole { slot, rhs, konst }`). `glsl_const` reads
+  `konst` as the variable's constant value. A structure read nowhere else
+  is dropped; one read elsewhere, or a structure of constants that is not
+  `const`, is assigned its constant leaf by leaf (`const_structures`,
+  `Tx::constant_structure_store`, `aggregates.rs`).
+- **The element's copy.** The index is evaluated once; the code makes
+  `deref_var`, `deref_array`, and a `deref_struct` and `load_deref` per
+  member (`aggregate_uniform.rs` `uniform_copy`, `aggregates.rs`
+  `mark_copy`, `Tx::uniform_copy_deref`).
+- **An assignment's value.** `(i.x += i.y) < i.z` reads the
+  `assignment_tmp` of the written lanes, stored back through the left-hand
+  side's swizzles (`statements.rs` `Tx::assign_tmp_lanes`).
+
+#### 6.6.4 Inlined parameters: `user_calls.rs`
+
+- **Mesa.** Inlining binds a parameter to the argument; `glsl_to_nir` makes
+  no `param` for a sampler (the call's parameter is the uniform's deref),
+  and evaluates a dereference's index once.
+- **What the code does.** The compares of one select over a run-time index
+  share that single read of the index (`index_compare`, `Emit::shared`).
+  An int parameter that indexes an array of one at run time is read at
+  element 0 with no compare, and `glsl_to_nir`'s `load_deref` of the index
+  stays unread (`Emit::dropped_index`). A sampler parameter is bound to
+  the uniform by name in the front end, and nothing is made for it.
+- **A sampler array's unread tail.** A structure array passed whole may
+  have trailing elements no look-up reads. Mesa's `update_array_sizes`
+  shrinks the array to its last read element; the split variable here keeps
+  its size. The element numbers still agree when the unread ones come after
+  the last read one, the structure has one sampler member and the stage
+  reads no sampler declared after it (`tex.rs` `unread_trail`); every other
+  unread shape is refused by name.
+- **Refuses.** A sampler array element passed as a function argument is
+  not taken yet (`tex.rs`).
+
+#### 6.6.5 Aliased attributes, `gl_FragData`, array slots and `gl_DepthRange`: `vars.rs`, `uniform_index.rs`
+
+- **`gl_FragData[0]`** is its own output at `FRAG_RESULT_DATA0`, as GLSL
+  declares the array, and `nir_lower_fragcolor` leaves it alone
+  (`Tx::frag_data_location`). At a run-time index Mesa writes all 8 draw
+  buffers while the front end folds the index onto element 0, so that shape
+  is refused by name.
+- **An array slot as a variable.** `x[2] = x[3] = 0.0;` stores an
+  assignment's value into a slot. `Tx::assign_tmp` makes GLSL's
+  `assignment_tmp` and takes the slot's chain as the left-hand side
+  (`aggregates.rs` `store_slot_deref`).
+- **`gl_DepthRange`.** Panfrost sets `PackedDriverUniformStorage`, so the
+  state tracker does not run `st_nir_lower_builtin`, and `gl_DepthRange`
+  stays `glsl_to_nir`'s structure uniform. `struct_uniforms` takes it
+  (`DEPTH_RANGE`), and `io_link.rs` `lower_uniforms` places its state
+  parameter right after the uniforms, unpadded, four words.
+- **Aliased attributes.** Two attributes bound to one location are read
+  through dEQP's `glBindAttribLocation` map; without the bindings Mesa's
+  link fails too, so the sources alone stay refused past the slots.
+- **Refuses.** Consecutive ifs on one condition that `nir_opt_if` merges
+  are selected one by one here, so such a program compiles with Mesa's
+  instructions in another order.
+
+#### 6.6.6 The scratch arena: why it ran out and how its use was redesigned
+
+- **Cause.** The dEQP-GLES2 `uniform_api.random` programs call small
+  compare functions hundreds of times and each call is inlined. The
+  arena's size was not the defect: a run held dead table entries, every
+  rewrite of the module, the control-flow lists' slack, a phi builder slot
+  per value per block, and the other stage's unoptimised shader. 7.5
+  ("What a run holds") describes the five and the passes that give them
+  back, which `snir/product.rs` drives (`at_ssa`, `keep_prog`,
+  `ahead_of_link`).
+- **What decides the fit.** The runs' peak (`Program::scratch_peak`) is the
+  largest phase of the three runs of 7.4. The size of `store::SCRATCH_BYTES`
+  was not changed; a new lowering that holds a value per use or per
+  inlined call has to give it back at its step as the others do.
+- **A program that fits now.** The programs that stopped at the arena
+  compile byte-equal through the product's scratch. The ones that stop at
+  a sampler in a nested array of structures are not an arena question;
+  once that lowering lands their peak is to be checked again.
+
+#### 6.6.7 Constant `all()` and `any()` of a `bvec2`
+
+The front end evaluates a constant call of `all` or `any` on a `bvec2`
+before the translation, so the program compiles to Mesa's words in both
+stages with no lowering of its own. The shape is pinned byte-equal by
+`tests/mali_snir_bvec_allany.rs`, which declares its gate row in its header.
+
 ## 7. Shadow mode
 
 ### 7.1 Where both paths run
