@@ -1,0 +1,91 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
+# GL ES on the Orange Pi Zero 2W's Mali-G31 under Zephyr
+
+What stands between the arch-7 back end (`docs/notes/mali-arch7-backend.md`)
+and the H618's GPU in a Zephyr image: the OSAL of a job-manager Mali, the
+image's memory, and the hand-off to the display
+(`docs/notes/orange-pi-zero-2w-hdmi.md`). The first image is
+`tools/probes/orangepi_zero2w/opi_gl_tri` (issue #33058, stage 6).
+
+## The parts
+
+| Part | Where |
+|---|---|
+| The ops' logic | `driver/rust` `board::orangepi_zero2w_osal`, over `gpu::mali::jm` |
+| Its C entries | `ffi::h618_osal`, `yd_h618_osal_*` in `yakogl_drivers.h` |
+| The OSAL table, the memory, the log | `src/osal/zephyr_mali_jm.c` |
+| Mapping, power and the end of the run | `driver/zephyr/lib/board/orangepi_zero2w/orangepi_zero2w_mali.c` |
+| The switch | Kconfig `YAKOGL_MALI_BIFROST`, on for this board |
+
+`src/osal/zephyr_mali.c` is the OSAL of the Malis with a CSF firmware. The two
+share the ops table and nothing below it: there is no firmware here, no
+command queue, no doorbell and no protected region, so the build takes one
+file or the other.
+
+## Decisions
+
+- **A kick is synchronous.** `submit` runs the vertex/tiler chain on slot 1,
+  polls it to its end, then runs the fragment chain on slot 0. The back end
+  builds a frame's two chains so that the second needs all of the first, and
+  the board's images have no GPU interrupt. A fence that was given out is
+  complete, so `wait` never waits. The price is that the CPU does not record
+  the next frame while the GPU draws; an application that needs both has to
+  have the slots' `_NEXT` registers and the interrupt.
+- **One address space, mapped once.** The heap and the whole carve-out are
+  mapped at the bring-up. Nothing is mapped later, so no TLB flush can be
+  forgotten. The carve-out is executable as a whole, because its pages change
+  use. The heap is not.
+- **The heap does not grow.** Linux maps heap pages on the tiler's translation
+  faults (`panfrost_mmu.c:544-655`). Here the heap is one buffer of
+  `YAKOGL_MALI_JM_HEAP_BYTES`; a frame that needs more is lost, with `-EIO`
+  and the fault on the console.
+- **Programs stay inside 16 MiB.** Bifrost's program counter has 24 bits, so a
+  buffer with `OSAL_MEM_GPU_EXEC` does not cross a 16 MiB boundary of the GPU
+  address. The carve-out starts at one.
+- **A free waits for one frame at most.** With no kick outstanding, only the
+  frame being recorded can still name a freed buffer. Its pages are held until
+  the next kick has run, or until the back end says that no frame is open.
+- **A lost kick restarts the GPU.** The job manager is reset and brought up
+  again over the same tables, at most 16 times in an image. After that every
+  kick is refused; the console says so once.
+- **The CPU's side is non-cacheable**, so the cache ops do nothing. The jobs'
+  start and end flags do the GPU's caches.
+- **The compile allocates.** The Bifrost compiler uses Rust's `alloc`. Its
+  allocator is the C library's heap (`capi/src/lib.rs`, feature
+  `mali-bifrost`), beside the panic handler and for its reason: an image has
+  one of each. An allocation that fails is a panic, not a link error of the
+  program.
+
+## The memory of `opi_gl_tri`
+
+All of it is in the image's RAM (256 MiB from 0x40200000), so nothing overlaps
+the console's copy at 0x64000000. The first block is one `.noinit` array,
+2 MiB aligned, zeroed and then made non-cacheable in place.
+
+| What | Size | GPU address |
+|---|---|---|
+| tiler heap | 16 MiB | 0x08000000 |
+| carve-out: buffers, textures, programs, descriptors | 48 MiB less the window | 0x10000000 |
+| the window, the carve-out's last bytes | 1280 x 720 x 4 | 0x12c7c000 |
+| page tables, after the carve-out | 35 pages | none |
+| the compile's scratch (`.bss`, cached) | 16 MiB | none |
+| the C heap (`.bss`, cached) | 1 MiB | none |
+| the main stack | 256 KiB | none |
+
+The window is a full 1280x720 target: the display engine reads linear lines
+and does not scale, so a smaller one would only be a smaller picture.
+
+## The picture's way to the screen
+
+The window surface is single-buffered over memory the display engine is
+reading (`GLES_NATIVE_WINDOW_SCANOUT`, `EGL_SINGLE_BUFFER`); there is no
+present. The bytes are R, G, B, A, the display engine's XBGR8888.
+
+The arch-7 path draws a window surface with its first line at the top: the
+state tracker's `flip_y`, which the viewport and the winding take. A texture
+or a framebuffer object keeps GL's order. Nothing in the image turns the
+picture.
+
+The display comes up before the GPU. Its end-of-run hook then runs first, so
+the display engine has stopped reading before the GPU is turned off.

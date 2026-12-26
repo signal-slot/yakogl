@@ -29,7 +29,10 @@ config YAKOGL_ORANGEPI_ZERO2W_GPU_PROBE
 	  The drivers crate with the features h618 and mali, for an image
 	  that calls yd_h618_gpu_up, yd_h618_gpu_ident, yd_h618_gpu_probe,
 	  yd_h618_gpu_tri or yd_h618_gpu_off (ffi::h618): the probes opi_gpu_id,
-	  opi_gpu_tri and opi_gpu_tri_hdmi (tools/probes/orangepi_zero2w).
+	  opi_gpu_tri and opi_gpu_tri_hdmi (tools/probes/orangepi_zero2w). A GL
+	  image (YAKOGL_GPU_MALI) selects it: its OSAL's entries
+	  (yd_h618_osal_*) and the guard that turns the GPU off are the same
+	  crate's.
 
 config YAKOGL_ORANGEPI_ZERO2W_DISPLAY_PROBE
 	bool "The display's probe guard"
