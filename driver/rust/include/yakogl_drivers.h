@@ -642,6 +642,86 @@ int yd_h618_gpu_tri(uintptr_t gpu, const struct yd_h618_tri *t);
 int yd_h618_gpu_off(const struct yd_h618_bases *b, uintptr_t gpu, void (*delay_us)(uint32_t), uint32_t *trace,
 		    struct yd_h618_quiet *out);
 
+/* The HDMI output (ffi::h618_display over soc::h618_display_chain; the probes
+ * opi_disp_*). The image first maps every range of YD_H618_DISP_PAGES at its
+ * physical address, device memory. Every register access is preceded by a look
+ * at the block's gates in the CCU; a closed block's is not made.
+ * yd_h618_disp_census: which blocks are open, and every register of the golden
+ * dumps' list (docs/notes/orange-pi-zero-2w-hdmi.md) whose block is; read
+ * only. 0 cold, 1 a block is open. yd_h618_disp_up: the picture from cold; 0,
+ * or the negative errno of the stage in out->failed_stage (-ECANCELED:
+ * stop_after). What a failed run started is left as it is.
+ * yd_h618_disp_watch: `samples` readings of the scan, 100 us apart, and the
+ * PHY's status: 0 the lines move and the PHY is locked, 1 not so.
+ * yd_h618_disp_off: everything off, from any state, at most about 35 ms, any
+ * context: 0, 1 the PHY's lock did not drop. All: -EINVAL.
+ * yd_h618_disp_bars: the probe's picture (board::orangepi_zero2w_bars) for a
+ * mode written to `fb` (write 0: not) and read back: the pixels that read
+ * wrong, ~0 for a bad argument. */
+#define YD_H618_DISP_PAGES                                                                        \
+	{0x03000000u, 0x2000u}, /* SYSCFG, CCU */                                                 \
+	{0x01008000u, 0x1000u}, /* DE33: clocks, mixer 0's global block */                        \
+	{0x01101000u, 0x1000u}, /* video channel 0 */                                             \
+	{0x011c1000u, 0x1000u}, /* interface channel 6 */                                         \
+	{0x011c4000u, 0x1000u}, /* its scaler */                                                  \
+	{0x011e1000u, 0x1000u}, /* interface channel 7 */                                         \
+	{0x01281000u, 0x1000u}, /* mixer 0's blender */                                           \
+	{0x06510000u, 0x1000u}, /* TCON TOP */                                                    \
+	{0x06515000u, 0x1000u}, /* TCON TV0 */                                                    \
+	{0x06000000u, 0x5000u}, /* the HDMI controller */                                         \
+	{0x06010000u, 0x1000u}, /* the HDMI PHY's wrapper */
+
+#define YD_H618_DISP_720P  0 /* 1280x720 at 60 Hz */
+#define YD_H618_DISP_1080P 1 /* 1920x1080 at 60 Hz */
+
+#define YD_H618_DISP_LINK    0 /* timing and link, the display engine closed */
+#define YD_H618_DISP_PATTERN 1 /* the TCON's own pattern, the display engine closed */
+#define YD_H618_DISP_LAYER   2 /* a framebuffer, XRGB8888, no padding */
+
+#define YD_H618_DISP_FB_BYTES_720P  0x00384000u
+#define YD_H618_DISP_FB_BYTES_1080P 0x007e9000u
+
+#define YD_H618_DISP_STAGE_LAST 14 /* soc::h618_display_chain::stage */
+
+struct yd_h618_disp {
+	uint32_t mode;       /* YD_H618_DISP_720P, _1080P */
+	uint32_t show;       /* YD_H618_DISP_LINK, _PATTERN, _LAYER */
+	uint32_t pattern;    /* 1 colours, 2 greys, 3 black and white, 7 a grid */
+	uint32_t fb_pa;      /* 4 KiB aligned */
+	uint32_t stop_after; /* the last stage run; 0: all */
+	uint32_t reserved;
+	void (*stage)(uint32_t stage);  /* about to run */
+	void (*line)(const char *line); /* without its end of line */
+	void (*delay_us)(uint32_t us);
+	uint32_t *trace; /* 4 uncached words, or NULL: the accesses begun, the last one's
+			  * address (bit 31: a write, bit 30: a byte), its value, those completed */
+};
+
+struct yd_h618_disp_report {
+	uint32_t failed_stage; /* 0: none */
+	uint32_t was_hot;
+	uint32_t design_id;
+	uint32_t config2_id;
+	uint32_t phy_acks; /* PHY registers acknowledged; 18 is all */
+	uint32_t phy_lock;
+	uint32_t hpd;
+	uint32_t rx_sense; /* a bit per lane */
+	uint32_t max_line;
+	uint32_t frames;    /* begun during the samples */
+	uint32_t samples;
+	uint32_t underflow; /* samples with the TCON's underflow bit set */
+	uint32_t debug;     /* TV_DEBUG_REG as read last */
+};
+
+_Static_assert(sizeof(struct yd_h618_disp) == 56, "struct yd_h618_disp");
+_Static_assert(sizeof(struct yd_h618_disp_report) == 52, "struct yd_h618_disp_report");
+
+int yd_h618_disp_census(const struct yd_h618_disp *d);
+int yd_h618_disp_up(const struct yd_h618_disp *d, struct yd_h618_disp_report *out);
+int yd_h618_disp_watch(const struct yd_h618_disp *d, uint32_t samples, struct yd_h618_disp_report *out);
+int yd_h618_disp_off(const struct yd_h618_disp *d);
+uint32_t yd_h618_disp_bars(uint32_t mode, uint32_t *fb, uint32_t write);
+
 /* ---- STM32MP2 OP-TEE watchdog (soc::stm32mp2::smc_wdt; feature stm32mp2) --
  * The arm,smc-wdt service by SMC, func_id the board's arm,smc-id (0xbc000000
  * on the DK, lib/board/stm32mp2/stm32mp2_wdog.h). Each call returns 0, -EIO

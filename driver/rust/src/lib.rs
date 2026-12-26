@@ -50,6 +50,8 @@ pub mod model;
 #[cfg(test)]
 pub mod model_am62p;
 #[cfg(test)]
+pub mod model_h618_display;
+#[cfg(test)]
 pub mod model_hdmi;
 #[cfg(test)]
 pub mod model_imx95_display;

@@ -52,6 +52,10 @@ mod am62p;
 /// manager's bring-up, gpu::mali::jm): src/ffi/h618.rs.
 #[cfg(any(feature = "h618", test))]
 mod h618;
+/// Its display probe entries (soc::h618_display_chain):
+/// src/ffi/h618_display.rs.
+#[cfg(any(feature = "h618", test))]
+mod h618_display;
 
 /// The i.MX 8M Plus HDMI display (`yakogl,imx8mp-hdmi`,
 /// soc::imx8mp::hdmi_chain): src/ffi/hdmi.rs.
