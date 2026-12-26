@@ -5745,7 +5745,7 @@ impl<'a> Sel<'a> {
         let dead = self.arena.alloc_filled(n, false)?;
 
         for i in 0..n {
-            let (d, m, p) = {
+            let (d, m, p, seed_f32) = {
                 let ins = self.instrs.as_slice()[i];
                 if ins.op != self.mov || ins.cond.is_some() || ins.saturate || ins.tex.is_some() {
                     continue;
@@ -5794,7 +5794,7 @@ impl<'a> Sel<'a> {
                         continue;
                     }
                 }
-                (d, m, p)
+                (d, m, p, ins.ty == OpType::F32)
             };
 
             /* The other writes of `d`. One that touches a lane of the seed's
@@ -5864,12 +5864,7 @@ impl<'a> Sel<'a> {
                     why = Some(Why::Modifier);
                     break;
                 }
-                let mut after = ins.srcs;
-                for slot in after.iter_mut() {
-                    if slot.as_ref().is_some_and(taken) {
-                        *slot = Some(SelSrc::Physical(p));
-                    }
-                }
+                let after = self.folded_srcs(ins, p, seed_f32, &taken);
                 if !within_caps(&after) {
                     why = Some(Why::OverCap);
                     break;
@@ -5891,36 +5886,17 @@ impl<'a> Sel<'a> {
                 continue;
             }
 
-            let slice = self.instrs.as_mut_slice();
-            for (j, item) in slice.iter_mut().enumerate().take(n).skip(i + 1) {
+            for j in i + 1..n {
                 if dead[j] {
                     continue;
                 }
-                for slot in item.srcs.iter_mut() {
-                    let Some(SelSrc::Virtual { v, swizzle: outer, neg, abs }) = *slot else { continue };
-                    if v != d || !slot.as_ref().is_some_and(taken) {
-                        continue;
-                    }
-                    *slot = Some(if p.is_immediate() {
-                        /* One value in all four lanes, so the reader's lane
-                         * choice is the identity on it; its negate and
-                         * absolute were refused above. */
-                        SelSrc::Physical(p)
-                    } else {
-                        let mut folded = p;
-                        folded.swizzle = [
-                            p.swizzle[outer[0] as usize & 3],
-                            p.swizzle[outer[1] as usize & 3],
-                            p.swizzle[outer[2] as usize & 3],
-                            p.swizzle[outer[3] as usize & 3],
-                        ];
-                        /* The reader's own modifiers, not the seed's: the
-                         * seed has none, checked above. */
-                        folded.neg = neg;
-                        folded.abs = abs;
-                        SelSrc::Physical(folded)
-                    });
+                let item = self.instrs.as_slice()[j];
+                if !item.srcs.iter().flatten().any(taken) {
+                    continue;
                 }
+                /* The same operands the check above accepted for it. */
+                let after = self.folded_srcs(&item, p, seed_f32, &taken);
+                self.instrs.as_mut_slice()[j].srcs = after;
             }
             /* The seed goes when no read of its lanes is left; a shared
              * register read through a mixed swizzle keeps it. */
@@ -5933,6 +5909,78 @@ impl<'a> Sel<'a> {
         }
 
         self.compact(dead)
+    }
+
+    /// A reader's operands with the seed `mov d, p` read through: each read
+    /// `taken` says the seed replaces becomes `p`.
+    ///
+    /// An immediate `p` is one value in all four lanes, so the reader's lane
+    /// choice is the identity on it; a reader's negate or absolute on it is
+    /// refused by the caller. A constant-file `p` takes the reader's swizzle
+    /// on top of its own and the reader's modifiers (the seed has none).
+    ///
+    /// A constant-file read of ONE literal lane (`d.wwww` of `mov d.__zw,
+    /// u8.zzzy`) by an F32 operation is that lane's value as an f20
+    /// immediate when the value is exact in one and the operation takes an
+    /// immediate, as long as the operands stay within the caps; otherwise
+    /// the constant-file read. [`Sel::join_constant_lane`] packs a
+    /// constructor's `0.0` and `1.0` into one constant-file register
+    /// (`vec4(p, 0.0, 1.0)`); the readers of one lane each, a matrix
+    /// product's `mul`/`mad` that already reads a uniform register, could
+    /// take an immediate but not a second constant-file register
+    /// ([`within_caps`]), so without this the seed stays, an instruction
+    /// and a temporary more than the two immediate seeds cost before the
+    /// join (glmark2 shadow's ground vertex shader, 9 to 10 instructions,
+    /// tests/gc_sr_shader_count.rs). The bits are the literal's, so the
+    /// value is the same.
+    fn folded_srcs(
+        &self,
+        ins: &SelInstr,
+        p: build::Src,
+        seed_f32: bool,
+        taken: &dyn Fn(&SelSrc) -> bool,
+    ) -> [Option<SelSrc>; 3] {
+        let fold = |as_imm: bool| {
+            let mut after = ins.srcs;
+            for slot in after.iter_mut() {
+                let Some(SelSrc::Virtual { swizzle: outer, neg, abs, .. }) = *slot else { continue };
+                if !slot.as_ref().is_some_and(taken) {
+                    continue;
+                }
+                if p.is_immediate() {
+                    *slot = Some(SelSrc::Physical(p));
+                    continue;
+                }
+                let mut folded = p;
+                folded.swizzle = [
+                    p.swizzle[outer[0] as usize & 3],
+                    p.swizzle[outer[1] as usize & 3],
+                    p.swizzle[outer[2] as usize & 3],
+                    p.swizzle[outer[3] as usize & 3],
+                ];
+                folded.neg = neg;
+                folded.abs = abs;
+                let one_lane = folded.swizzle.iter().all(|c| *c == folded.swizzle[0]);
+                let imm = (as_imm && one_lane)
+                    .then(|| self.literal_lane(SelSrc::Physical(folded), 0))
+                    .flatten()
+                    .and_then(|b| build::Src::imm_f32(f32::from_bits(b)).ok());
+                *slot = Some(SelSrc::Physical(imm.unwrap_or(folded)));
+            }
+            after
+        };
+        let imm_ok = self.f20_literals
+            && seed_f32
+            && !p.is_immediate()
+            && ins.ty == OpType::F32
+            && ins.op.takes_group(build::RGROUP_IMMED);
+        if imm_ok {
+            let after = fold(true);
+            if within_caps(&after) {
+                return after;
+            }
+        }
+        fold(false)
     }
 
     /// Put an operand the operation may not take into a register first.
