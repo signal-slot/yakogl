@@ -74,3 +74,14 @@ vertex_cube_lod ../../../testdata/v7/texc/vertex_cube_lod.vert ../../../testdata
 # (both stages read u_var0[1], not u_var0[0]; dEQP-GLES2.functional.
 # uniform_api.random.22, .32): Mesa binds element 0's unit at index 0 too
 sampler_hole sampler_hole.vert sampler_hole.frag
+# gl_FragCoord.z and .w (dEQP-GLES2 builtin_variable.fragcoord_xyz and
+# fragcoord_w): LD_VAR_SPECIAL, no varying record and no varying buffer
+fragcoord_xyz ../../../testdata/v7/pairs/fragcoord_xyz.vert ../../../testdata/v7/pairs/fragcoord_xyz.frag --uniform-values
+fragcoord_w ../../../testdata/v7/pairs/fragcoord_w.vert ../../../testdata/v7/pairs/fragcoord_w.frag
+# a fragment uniform the link moved into the vertex shader (dEQP-GLES2
+# constants.float_input_fragment): the vertex shader's words read it from
+# past its own block
+moved_uniform ../../../testdata/v7/pairs/const_float_input_fragment.vert ../../../testdata/v7/pairs/const_float_input_fragment.frag --uniform-values
+# gl_FragData at a run-time index: the program blends 8 draw buffers, the
+# frame has one
+fragdata_index ../../../testdata/v7/pairs/fragdata_valid_uniform_index.vert ../../../testdata/v7/pairs/fragdata_valid_uniform_index.frag --uniform-values

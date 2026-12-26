@@ -185,10 +185,49 @@ fn point_programs_are_mesa_s() {
 /// (tools/mali/texc_refs.py, which drew them on the G31 drm-shim).
 #[test]
 fn texc_look_ups_are_mesa_s() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata/v7/texc");
+    programs_are_mesa_s("texc");
+}
+
+/// tools/mali/testdata/v7/pairs: programs the arch-7 path does something
+/// for past the compile, each Mesa's bytes from its sources
+/// (tools/mali/texc_refs.py --dir pairs): gl_FragCoord's z and w
+/// (LD_VAR_SPECIAL), fragment uniforms the link moves into the vertex
+/// shader, and gl_FragData at a run-time index (from_ir/frag_data.rs),
+/// whose program blends Mesa's 8 draw buffers.
+#[test]
+fn pairs_are_mesa_s() {
+    programs_are_mesa_s("pairs");
+}
+
+fn testdata_pair(name: &str) -> BifrostProgram {
+    let read = |ext: &str| testdata_v7_text(&format!("pairs/{name}.{ext}"));
+    compile(&read("vert"), &read("frag")).unwrap_or_else(|e| panic!("{name}: {e}"))
+}
+
+/// The fragment uniforms the link moved into the vertex shader, by where
+/// each block has them: past the vertex shader's own block at a multiple
+/// of four dwords (moved_beside_uniforms: u_mvp and u_bias are its dwords
+/// 0-16; u_scale is the fragment block's second row, u_add an array of
+/// three after it); a uniform that stays is not named, and a program none
+/// moved in has an empty table.
+#[test]
+fn moved_uniforms_name_both_blocks() {
+    let at = |n: &str| -> Vec<(u16, u16, u16)> {
+        testdata_pair(n).vs.moved.iter().map(|r| (r.vs_dword, r.fs_dword, r.dwords)).collect()
+    };
+    assert_eq!(at("const_float_input_fragment"), [(0, 0, 1)]);
+    assert_eq!(at("ce_array_fragment"), [(0, 0, 1)]);
+    assert_eq!(at("moved_beside_uniforms"), [(28, 8, 3)]);
+    assert_eq!(at("fragcoord_xyz"), []);
+}
+
+/// Every pair of `tools/mali/testdata/v7/<dir>` compiles to Mesa's bytes
+/// and texture counts.
+fn programs_are_mesa_s(dir: &str) {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata/v7").join(dir);
     let read = |n: &str, ext: &str| std::fs::read_to_string(dir.join(format!("{n}.{ext}")));
     let mut names: Vec<String> = std::fs::read_dir(&dir)
-        .expect("tools/mali/testdata/v7/texc")
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
         .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".vert").map(String::from))
         .collect();
     names.sort();
@@ -275,10 +314,13 @@ fn compile_mapped(vs: &str, fs: &str, map: &crate::shaderc::ShcAttribMap) -> Res
         .map_err(|e| format!("{e:?}"))
 }
 
-fn testdata_v7(name: &str) -> Vec<u8> {
+fn testdata_v7_text(name: &str) -> String {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata/v7").join(name);
-    let t = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
-    unhex(&[t.trim()])
+    std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+}
+
+fn testdata_v7(name: &str) -> Vec<u8> {
+    unhex(&[testdata_v7_text(name).trim()])
 }
 
 /// `code` is `want`, then the packer's zero padding and nothing else.

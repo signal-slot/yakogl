@@ -297,8 +297,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             Op::StoreOutput { slot, src } => {
                 let var = self.output_var(slot)?;
-                let comps = self.b.sh.var(var).ty.vec;
-                self.store(var, comps, src, (1 << comps) - 1, false)?;
+                let ty = self.b.sh.var(var).ty;
+                let comps = ty.vec;
+                if ty.array > 0 {
+                    self.frag_data_store(v, var, comps, src)?;
+                } else {
+                    self.store(var, comps, src, (1 << comps) - 1, false)?;
+                }
             }
             /* cf.rs */
             Op::Discard => self.discard()?,

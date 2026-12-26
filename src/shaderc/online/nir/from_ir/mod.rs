@@ -262,6 +262,7 @@ mod builtin_consts;
 mod call;
 mod cf;
 mod folded_index;
+mod frag_data;
 mod glsl_ir;
 mod int_bool;
 mod invariant;
@@ -534,6 +535,8 @@ fn translate<'r, 'a>(
     origins(m)?;
     count_uses(m, uses);
     aggregates::index_reads(m, uses, chain)?;
+    /* gl_FragData at a run-time index (frag_data.rs) */
+    frag_data::indices(m, uses, chain)?;
     /* a vector's lane at a run-time index (lanes.rs) */
     lanes::lane_reads(m, uses, chain)?;
     aggregates::holders(m)?;

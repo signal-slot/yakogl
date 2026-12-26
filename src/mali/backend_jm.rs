@@ -91,6 +91,10 @@ pub const NOT_BUILT_JM_UNIFORMS: &str = product_bifrost::NOT_FED_UNIFORMS;
 /// draw's DCD, pan_context.c:753-758) are not built; the arch-10 path's
 /// counter block is not allocated on the job manager.
 pub const NOT_BUILT_JM_QUERY: &str = "mali jm: an occlusion query is not built yet";
+/// A fragment uniform the link moved into the vertex shader whose words
+/// are not in the fragment stage's block or do not fit the vertex stage's.
+#[cfg(feature = "mali-bifrost")]
+pub const INVALID_MOVED: &str = "mali jm: a fragment uniform the link moved into the vertex shader is outside a block";
 /// A build without the arch-7 compile.
 #[cfg(not(feature = "mali-bifrost"))]
 pub const NOT_BUILT_JM_COMPILE: &str = "mali jm: this build has no arch-7 compile (feature mali-bifrost)";
@@ -930,8 +934,11 @@ mod programs {
             skip: m.skip,
             zero_lod: m.zero_lod,
         };
-        /* `FRAG_RESULT_DATA0` = 4: the colour targets written */
-        let colour_outputs = ((f.outputs_written >> 4) & 0xff) as u32;
+        /* the colour targets the program's BLENDs write (`outputs_written`
+         * names all 8 for gl_FragColor, `nir_lower_fragcolor`, whose
+         * stores past the colour buffers the compile removed) */
+        let colour_outputs =
+            f.blend_types.iter().enumerate().fold(0u32, |m, (rt, &ty)| if ty != 0 { m | 1 << rt } else { m });
         let mut info = stage_info(&c.fs, 0, colour_outputs);
         /* `contains_barrier` (pan_compiler.c:276) */
         info.requires_helper_threads = f.helper_threads;
@@ -1212,6 +1219,10 @@ mod programs {
         let indices = super::indices(d, &mut a.data)?;
         let fs_tex = super::stage_textures(d, false, views, &mut a.data)?;
         let vs_tex = super::stage_textures(d, true, views, &mut a.data)?;
+        let vs_words = super::uniform_words(d.vs_uniform_cpu, d.vs_uniform_dwords);
+        let fs_words = super::uniform_words(d.fs_uniform_cpu, d.fs_uniform_dwords);
+        let mut vs_buf = [0u32; super::program::UNIFORM_WORDS_MAX];
+        let vs_uniforms = with_moved(vs_words, fs_words, c.program.vs.moved, &mut vs_buf)?;
         let draw: DrawCall<'_, JmProgram<'_>> = DrawCall {
             vs: &vs,
             fs: &fs,
@@ -1236,8 +1247,8 @@ mod programs {
             blend: d.blend.then(|| blending(d)).transpose()?,
             polygon_offset: d.polygon_offset.then_some([d.polygon_offset_factor, d.polygon_offset_units]),
             sample_mask: d.sample_mask,
-            vs_uniforms: super::uniform_words(d.vs_uniform_cpu, d.vs_uniform_dwords),
-            fs_uniforms: super::uniform_words(d.fs_uniform_cpu, d.fs_uniform_dwords),
+            vs_uniforms,
+            fs_uniforms: fs_words,
             zs: depth_stencil_state(d),
             /* a frame of no colour target writes none (arch 10's
              * `open.no_colour`) */
@@ -1255,6 +1266,32 @@ mod programs {
             alpha_to_coverage: d.alpha_to_coverage,
         };
         Jm::add_draw(&mut o.frame, &mut a.desc, vary, ctx, &target, false, &draw, bounds)
+    }
+
+    /// The vertex stage's uniform words `vs` with the fragment uniforms
+    /// the link moved into the vertex shader (`moved`,
+    /// `BifrostVertex::moved`) after them, from the fragment stage's words
+    /// `fs`: a write of such a uniform reaches both stages' words in Mesa
+    /// too (`nir_clone_uniform_variable`, nir_opt_varyings.c, before
+    /// `gl_nir_link_uniforms`). `vs` itself when none moved.
+    fn with_moved<'a>(
+        vs: &'a [u32],
+        fs: &[u32],
+        moved: &[product_bifrost::MovedRow],
+        buf: &'a mut [u32; super::super::program::UNIFORM_WORDS_MAX],
+    ) -> Result<&'a [u32], FrameError> {
+        let Some(end) = moved.iter().map(|r| usize::from(r.vs_dword) + usize::from(r.dwords)).max() else {
+            return Ok(vs);
+        };
+        const OUTSIDE: FrameError = FrameError::Invalid(INVALID_MOVED);
+        let n = end.max(vs.len());
+        buf.get_mut(..vs.len()).ok_or(OUTSIDE)?.copy_from_slice(vs);
+        for r in moved {
+            let (to, from, len) = (usize::from(r.vs_dword), usize::from(r.fs_dword), usize::from(r.dwords));
+            let src = fs.get(from..from + len).ok_or(OUTSIDE)?;
+            buf.get_mut(to..to + len).ok_or(OUTSIDE)?.copy_from_slice(src);
+        }
+        buf.get(..n).ok_or(OUTSIDE)
     }
 
     /// An indexed draw's smallest and largest index: read from the GL

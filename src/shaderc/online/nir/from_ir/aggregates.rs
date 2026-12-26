@@ -726,7 +726,7 @@ pub(super) fn index_read_values(m: &Module<'_>, chain: &[Chain], v: ValueId, out
 /// source (no built-in's step) or a variable's read, read once, by the
 /// expression; the constants are made at their use. `None` when `x` is no
 /// such expression.
-fn index_tree(m: &Module<'_>, uses: &[u16], chain: &[Chain], x: ValueId) -> Option<([ValueId; 16], usize)> {
+pub(super) fn index_tree(m: &Module<'_>, uses: &[u16], chain: &[Chain], x: ValueId) -> Option<([ValueId; 16], usize)> {
     let read = |v: ValueId| {
         matches!(m.def(v), Some(Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. }))
     };

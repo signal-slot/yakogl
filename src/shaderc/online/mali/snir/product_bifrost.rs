@@ -46,11 +46,16 @@
 //! default key (`nr_cbufs_for_fragcolor` 1), so the record holds no
 //! variant.
 //!
+//! The link can move an expression of the fragment shader's into the vertex
+//! shader (`nir_opt_varyings`), with the uniforms it reads: the vertex
+//! stage's words then name dwords past the vertex shader's own block, which
+//! the draw fills from the fragment shader's ([`BifrostVertex::moved`]).
+//!
 //! What the frame builder does not feed yet is refused by name here: a
 //! look-up of a texture index in a register, a load of a uniform buffer
-//! other than the uniforms' and the sysvals', a fragment uniform the link moved into the vertex shader,
-//! a special varying load other than gl_PointCoord or a buffer one, a hole in the
-//! fragment shader's varying indices; and ([`fed`]) a sysval, a pushed word,
+//! other than the uniforms' and the sysvals', a varying load from a buffer
+//! (LD_VAR_BUF), a hole in the fragment shader's varying indices; and
+//! ([`fed`]) a sysval, a pushed word,
 //! a uniform buffer, a varying or an attribute the job manager's draw does
 //! not fill (src/mali/backend_jm.rs reads each of these names).
 
@@ -71,7 +76,8 @@ use super::io_vs::{self, VaryingSection};
 use super::link_varyings::{Place, Placement};
 use super::pipeline::{self, FragmentOptions, Options, Variant};
 use super::product::{at_ssa, front, front_over, precisions, Fp16, Sources};
-use super::select::{self, Moved};
+use super::select;
+pub use super::select::MovedRow;
 use super::select_bifrost::{self, Idvs};
 use super::{mode, AluType, InstrId, Kind, NirIndex, NirIntrinsic, PassError, Shader};
 use crate::shaderc::online::arena::Arena;
@@ -96,8 +102,6 @@ const FRAG_RESULT_SAMPLE_MASK: u32 = 3;
 
 /// `VARYING_SLOT_PSIZ` (shader_enums.h).
 const VARYING_SLOT_PSIZ: u8 = 12;
-/// `BI_VARYING_NAME_POINT` (the LD_VAR_SPECIAL of gl_PointCoord).
-const VARYING_NAME_POINT: i32 = 0;
 
 /// `VERT_ATTRIB_GENERIC0` (shader_enums.h): a GL attribute location's
 /// `VERT_ATTRIB_*` slot is this plus the location.
@@ -181,6 +185,10 @@ pub struct BifrostVertex {
     pub varyings: Vec<VsVarying>,
     /// `generic_size_B`: the general buffer's bytes a vertex.
     pub generic_size: u32,
+    /// The fragment shader's uniforms the link moved into this shader: the
+    /// dwords the stage's words name them by, past the vertex shader's own
+    /// block, and where the fragment shader's block holds them.
+    pub moved: Vec<MovedRow>,
 }
 
 /// The fragment shader.
@@ -417,6 +425,9 @@ struct VsRun {
     sysvals: Vec<u32>,
     /// The variant's layout of the uniform block.
     ubo: UboLayout,
+    /// The fragment shader's uniforms the link moved into the variant
+    /// ([`BifrostVertex::moved`]).
+    moved: Vec<MovedRow>,
     /// (record, `VERT_ATTRIB_*` slot) of each attribute load.
     loads: Vec<(u32, u8)>,
     /// (record, `VERT_ATTRIB_*` slot) of each input variable the link
@@ -445,15 +456,14 @@ fn run_vertex<'a>(
             .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses the vertex shader" })?;
         let fl = super::super::lower_source(SHC_STAGE_FRAGMENT, src.fs, &[], a)
             .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses the fragment shader" })?;
-        /* a fragment uniform the link moved here needs the GL core to
-         * write it into the vertex block too, which the Valhall record's
-         * reflection arranges at link (product.rs `with_moved_rows`); the
-         * arch-7 program's vertex record is the shader object's
-         * reflection, which has no row for it */
-        if select::moved_uniforms(&m.module, &fl.module, vsh)? != Moved::NONE {
-            return refuse("a fragment uniform the link moved into the vertex shader");
-        }
-        let ubo = select::ubo_layout(&m.module, vsh)?;
+        /* the fragment uniforms the link moved here: past the vertex
+         * shader's own block, as the Valhall product places them
+         * (product.rs `with_moved_rows`); the program holds both stages,
+         * so the draw takes their values from the fragment shader's block
+         * and the vertex record names none of them */
+        let moved = select::moved_uniforms(&m.module, &fl.module, vsh)?;
+        let ubo = select::ubo_layout(&select::with_moved(&m.module, &fl.module, &moved, a)?, vsh)?;
+        let moved = select::moved_rows(&m.module, &fl.module, &moved).collect::<R<Vec<_>>>()?;
         let samplers = stage_samplers(vsh, &bindings, &m.module, textures)?;
         let inputs = numbered_inputs(vsh)?;
         let mut loads = Vec::new();
@@ -474,7 +484,7 @@ fn run_vertex<'a>(
         let mut sel = select_bifrost::Options { gpu_id, idvs, outputs_written: 0, fau: fau.clone(), is_blend: false };
         let r = compile_bifrost(vsh, &mut sel, None).map_err(compile_error);
         *fau = sel.fau;
-        Ok(VsRun { compiled: r?, textures, sysvals: sysvals(vsh), ubo, loads, inputs, samplers })
+        Ok(VsRun { compiled: r?, textures, sysvals: sysvals(vsh), ubo, moved, loads, inputs, samplers })
     })
 }
 
@@ -541,14 +551,20 @@ fn run_fragment<'a>(a: &'a Arena<'a>, src: Sources<'_>, gpu_id: u32) -> R<(Bifro
                     }
                     varyings[idx] = Some((sem.location, AluType(ty as u8)));
                 }
-                /* gl_PointCoord (`bi_emit_load_var_special_pan`,
-                 * bifrost_compile.c:1419-1441): LD_VAR_SPECIAL of the
-                 * point, which reads no varying record; the frame's
-                 * Renderer State gives its origin */
-                Some(NirIntrinsic::LoadVarSpecialPan) if fsh.index(i, NirIndex::Flags) == Some(VARYING_NAME_POINT) => {}
-                Some(
-                    NirIntrinsic::LoadVarSpecialPan | NirIntrinsic::LoadVarBufPan | NirIntrinsic::LoadVarBufFlatPan,
-                ) => return refuse("a special varying load other than gl_PointCoord, or an LD_VAR_BUF one"),
+                /* gl_PointCoord, gl_FragCoord.z and gl_FragCoord.w
+                 * (pan_nir_lower_var_special.c:12-48,
+                 * `bi_emit_load_var_special_pan`, bifrost_compile.c:
+                 * 1419-1441): LD_VAR_SPECIAL of the point, frag_z or
+                 * frag_w, which reads no varying record nor buffer: only
+                 * Midgard has special varying buffers for them
+                 * (`panfrost_bi_varying_present`, `#if PAN_ARCH <= 5`,
+                 * G/pan_cmdstream.c:2599-2632). The Renderer State gives
+                 * the point's origin. gl_FragCoord.xy is the preloaded
+                 * pixel position ([`BifrostStage::preload`]) */
+                Some(NirIntrinsic::LoadVarSpecialPan) => {}
+                Some(NirIntrinsic::LoadVarBufPan | NirIntrinsic::LoadVarBufFlatPan) => {
+                    return refuse("a varying load from a buffer (LD_VAR_BUF)")
+                }
                 Some(NirIntrinsic::Demote | NirIntrinsic::DemoteIf) => fs.can_discard = true,
                 Some(NirIntrinsic::StoreGlobal) => fs.writes_global = true,
                 Some(NirIntrinsic::LoadSampleId) => fs.sample_shading = true,
@@ -716,6 +732,9 @@ fn compile_in(buf: &mut [u8], src: Sources<'_>, gpu_id: u32) -> R<BifrostProgram
         code.extend_from_slice(&var.compiled.code);
     }
     let words = fau.words[..fau.count as usize].to_vec();
+    /* a uniform's place is the same in both variants (`moved_dword`) */
+    let mut moved = pos.moved.clone();
+    moved.extend(var.moved.iter().filter(|r| !pos.moved.contains(r)));
     let vs = BifrostVertex {
         stage: BifrostStage {
             code,
@@ -736,6 +755,7 @@ fn compile_in(buf: &mut [u8], src: Sources<'_>, gpu_id: u32) -> R<BifrostProgram
         attributes,
         varyings,
         generic_size,
+        moved,
     };
     Ok(BifrostProgram { gpu_id, vs, fs })
 }
@@ -936,6 +956,7 @@ pub struct KeptVertex<'k> {
     pub attributes: &'k [u8],
     pub varyings: &'k [VsVarying],
     pub generic_size: u32,
+    pub moved: &'k [MovedRow],
 }
 
 /// [`BifrostFragment`] in the record's memory.
@@ -1021,6 +1042,7 @@ impl BifrostProgram {
                 attributes: keep.alloc_copy(&v.attributes)?,
                 varyings: keep.alloc_copy(&v.varyings)?,
                 generic_size: v.generic_size,
+                moved: keep.alloc_copy(&v.moved)?,
             },
             fs: KeptFragment {
                 stage: stage(&f.stage)?,

@@ -828,9 +828,19 @@ pub fn add_draw(
     out.vertex_renderer_state = Some(vs_rsd);
     let required = fs_required(d);
     let bi = blend_info(d);
-    let fs_rsd = desc.alloc(RendererState::LENGTH + Blend::LENGTH, 64)?;
+    /* one descriptor for the one target, and one for each output past it
+     * (dEQP fragdata.valid_dynamic_index stores all of gl_FragData's 8):
+     * off, so that every BLEND the program runs reads one that writes
+     * nothing, as arch 10's frame has them (src/mali/frame.rs). Mesa packs
+     * the targets' alone (`MAX2(nr_cbufs, 1)`, G/pan_cmdstream.c:684-701),
+     * and the other BLENDs read what its pool holds after them */
+    let blends = (u32::BITS - d.fs.info.info.colour_outputs.leading_zeros()).max(1) as usize;
+    let fs_rsd = desc.alloc(RendererState::LENGTH + Blend::LENGTH * blends, 64)?;
     desc.write(fs_rsd, 0, &fragment_rsd(d, required, &bi).pack()?)?;
     desc.write(fs_rsd, RendererState::LENGTH, &blend_descriptor(d, &bi, blend_memory_format(t.format))?)?;
+    for k in 1..blends {
+        desc.write(fs_rsd, RendererState::LENGTH + Blend::LENGTH * k, &blend_off()?)?;
+    }
     out.fragment_renderer_state = Some(fs_rsd);
 
     /* the tiler context, at the frame's first draw (`jm_emit_tiler_desc`,

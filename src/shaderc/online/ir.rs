@@ -1057,6 +1057,15 @@ pub enum Origin {
     /// by the copy's read (glsl_to_nir.cpp:2916-2929). `arg`: the place in
     /// [`Module::origin_args`] of the step's read of `i`, the value copied.
     FoldedIndex { arg: u32 },
+    /// This `StoreOutput` of `gl_FragData` stores the element at an index
+    /// chosen at run time, which the front end takes for element 0 (ES 2.0
+    /// has one draw buffer; lower.rs). GLSL's `gl_FragData` is an array of
+    /// `gl_MaxDrawBuffers` vec4s (Mesa 26.2.1 builtin_variables.cpp:
+    /// 1376-1377), dereferenced at the index's value. `arg`: the place in
+    /// [`Module::origin_args`] of that value, which no instruction reads;
+    /// `None` when the index does something besides (`gl_FragData[i++]`),
+    /// whose value the IR does not keep.
+    FragDataIndex { arg: Option<u32> },
 }
 
 /// The built-in constants [`Origin::BuiltinConstant`] names, ES 1.00's then

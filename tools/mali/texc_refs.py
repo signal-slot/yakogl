@@ -4,7 +4,7 @@
 """Mesa 26.2.1's programs for the G31 of the GLES2 pairs whose look-ups
 bi_lower_tex makes a TEXC of (tools/mali/testdata/v7/texc/).
 
-    python3 -I tools/mali/texc_refs.py [--build-dir DIR] [--scratch DIR] [NAME...]
+    python3 -I tools/mali/texc_refs.py [--dir NAME] [--build-dir DIR] [--scratch DIR] [NAME...]
 
 Each pair <name>.vert and <name>.frag of tools/mali/testdata/v7/texc is
 drawn once on Mesa's drm-shim as the Mali-G31 (drm_shim_ref.sh run --gpu
@@ -21,6 +21,11 @@ of them (src/shaderc/online/mali/snir/product_bifrost.rs `compile_pair`) is
 held to these bytes (product_bifrost_tests.rs). The shim is nir_refs.py's
 (--build-dir, MESA_SHIM_WORK, $CONNECTED_DEPS_DIR/mesa-shim). One line per
 pair (WROTE, SAME, ERROR); exit 1 on an ERROR.
+
+--dir names another directory of tools/mali/testdata/v7 with pairs in this
+form: `pairs`, programs whose link or draw the arch-7 path does something
+for (gl_FragCoord.z and .w, a fragment uniform moved into the vertex
+shader, gl_FragData at a run-time index).
 """
 import os
 import subprocess
@@ -32,7 +37,7 @@ sys.path.insert(0, HERE)
 import bir_refs  # noqa: E402
 import nir_refs  # noqa: E402
 
-DIR = os.path.join(HERE, "testdata", "v7", "texc")
+V7 = os.path.join(HERE, "testdata", "v7")
 
 
 def texture_counts(trace):
@@ -51,8 +56,8 @@ def texture_counts(trace):
     return "vs %d\nfs %d\n" % (got["vs"], got["fs"])
 
 
-def one(work, name, scratch):
-    base = os.path.join(DIR, name)
+def one(work, d, name, scratch):
+    base = os.path.join(d, name)
     with tempfile.TemporaryDirectory(prefix="texc_refs.", dir=scratch) as tmp:
         out = os.path.join(tmp, "g")
         r = subprocess.run(["bash", os.path.join(HERE, "drm_shim_ref.sh"), "run", work, base + ".vert",
@@ -80,7 +85,7 @@ def one(work, name, scratch):
 
 
 def main(argv):
-    vals = {"--build-dir": None, "--scratch": None}
+    vals = {"--dir": "texc", "--build-dir": None, "--scratch": None}
     names = []
     it = iter(argv)
     for a in it:
@@ -88,13 +93,14 @@ def main(argv):
             vals[a] = next(it, None)
         else:
             names.append(a)
+    d = os.path.join(V7, vals["--dir"])
     if not names:
-        names = sorted(f[:-len(".vert")] for f in os.listdir(DIR) if f.endswith(".vert"))
+        names = sorted(f[:-len(".vert")] for f in os.listdir(d) if f.endswith(".vert"))
     work = nir_refs.shim_work(vals["--build-dir"])
     bad = 0
     for n in names:
         try:
-            status, detail = one(work, n, vals["--scratch"])
+            status, detail = one(work, d, n, vals["--scratch"])
         except bir_refs.BirError as e:
             status, detail = "ERROR", str(e)
         bad += status == "ERROR"

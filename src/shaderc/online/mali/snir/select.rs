@@ -1960,6 +1960,31 @@ pub fn with_moved<'a>(vs: &Module<'a>, fs: &Module<'a>, moved: &Moved, a: &Arena
     Ok(Module { uniforms: rows, ..*vs })
 }
 
+/// A run of the fragment shader's block in the vertex shader's: the dwords
+/// of a uniform the link moved ([`moved_uniforms`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct MovedRow {
+    /// The first dword in the vertex shader's block ([`moved_dword`]).
+    pub vs_dword: u16,
+    /// The first dword in the fragment shader's own block.
+    pub fs_dword: u16,
+    pub dwords: u16,
+}
+
+/// The rows [`with_moved`] adds for `moved`, each with the place of the
+/// same uniform in the fragment shader's block.
+#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
+pub fn moved_rows<'m>(
+    vs: &'m Module<'_>,
+    fs: &'m Module<'_>,
+    moved: &'m Moved,
+) -> impl Iterator<Item = R<MovedRow>> + 'm {
+    fs.uniforms.iter().enumerate().filter(|(k, _)| moved.has(*k)).map(|(k, d)| {
+        let vs_dword = moved_dword(vs, fs, k).map_or(refuse_layout("a moved uniform past the block's dwords"), Ok)?;
+        Ok(MovedRow { vs_dword, fs_dword: d.dword_off, dwords: d.dwords })
+    })
+}
+
 /// The module's uniform rows [`ubo_layout`] may hold: every row of a
 /// stage's module, struct members and samplers included, when one array
 /// is cut ([`trimmed_arrays`]).

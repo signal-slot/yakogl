@@ -7,13 +7,16 @@
 //! - group 22, `shaders.fragdata.valid_*_index`: "an output other than
 //!   gl_Position, gl_PointSize, gl_FragColor or a varying". GLSL's
 //!   `gl_FragData` is an array of `gl_MaxDrawBuffers` vec4s at
-//!   `FRAG_RESULT_DATA0`; `gl_FragData[0]` is now that output
-//!   (vars.rs `Tx::frag_data_location`), which `nir_lower_fragcolor`
-//!   leaves alone. At a run-time index (`gl_FragData[u_index]`,
-//!   `gl_FragData[int(v_index)]`) Mesa stores the colour to each of its 8
-//!   draw buffers and blends all 8 render targets; the front end folds
-//!   the index onto element 0, and the path refuses it by name
-//!   ([`REFUSED`]).
+//!   `FRAG_RESULT_DATA0`; `gl_FragData[0]` alone is now that output
+//!   (vars.rs `Tx::output_var`), which `nir_lower_fragcolor` leaves
+//!   alone. At a run-time index (`gl_FragData[u_index]`,
+//!   `gl_FragData[int(v_index)]`) Mesa stores each of its 8 draw buffers
+//!   and blends all 8 render targets; the front end folds the index onto
+//!   element 0 and records it, and the path stores the array's element
+//!   (from_ir/frag_data.rs). Three shapes of our own: element 0 beside a
+//!   uniform's index, an index expression under an `if`, and a constant
+//!   built-in call, whose element is a plain constant one. An index with a side effect, whose
+//!   value the IR does not keep, is refused by name.
 //! - group 26, `functions.overloading.array_size_*`: "a slot of an array
 //!   read or written as a variable of its own". The shape is
 //!   `x[2] = x[3] = 0.0;`, an assignment's value stored into an array's
@@ -70,6 +73,11 @@ use std::path::PathBuf;
 /// The programs the path compiles from their sources to Mesa's words.
 const LOWERED: &[&str] = &[
     "fragdata_valid_static_index",
+    "fragdata_valid_uniform_index",
+    "fragdata_valid_dynamic_index",
+    "fragdata_static_and_uniform",
+    "fragdata_index_expr",
+    "fragdata_const_call",
     "overloading_array_size_fragment",
     "overloading_array_size_vertex",
     "depth_range_fragment",
@@ -78,20 +86,9 @@ const LOWERED: &[&str] = &[
     "depth_range_placement",
 ];
 
-/// A program the path refuses, and its refusal, the exact text.
-struct Refused {
-    name: &'static str,
-    path: &'static str,
-}
-
-/// The run-time gl_FragData index: Mesa blends its 8 render targets.
-const REFUSED: &[Refused] = &[
-    Refused { name: "fragdata_valid_uniform_index", path: FRAG_DATA_DYNAMIC },
-    Refused { name: "fragdata_valid_dynamic_index", path: FRAG_DATA_DYNAMIC },
-];
-
-const FRAG_DATA_DYNAMIC: &str =
-    "glsl_to_nir: a gl_FragData element at a run-time index (Mesa stores each of its 8 draw buffers' colours)";
+/// The refusal of `gl_FragData[i++]`.
+const FRAG_DATA_SIDE_EFFECT: &str =
+    "glsl_to_nir: a gl_FragData element at an index with a side effect (its value is not kept)";
 
 /// The refusal of the sources alone of a bind_aliasing program.
 const PAST_THE_SLOTS: &str = "glsl_to_nir: an attribute past the 16 generic slots (aliased by its binding)";
@@ -318,17 +315,15 @@ fn each_lowered_program_is_mesa_s_words() {
 }
 
 #[test]
-fn a_run_time_gl_frag_data_index_is_refused_by_name() {
+fn a_gl_frag_data_index_with_a_side_effect_is_refused_by_name() {
     let _one = one_at_a_time();
-    for r in REFUSED {
-        let f = load(r.name);
-        match program(&f.vs, &f.fs, None) {
-            Err(e) => assert_eq!(e, r.path, "{}: refused with another text", r.name),
-            Ok(_) => panic!("{}: compiled; Mesa's words blend its 8 render targets", r.name),
-        }
-        /* the reference stores the colour to each render target */
-        let blends = f.json.matches("BLEND.").count();
-        assert!(blends > 1, "{}: the reference has {blends} BLEND", r.name);
+    let f = load("fragdata_valid_uniform_index");
+    let fs =
+        "varying mediump vec4 v_color;\nuniform mediump int u_index;\nvoid main (void)\n{\n    int i = u_index;\n    \
+              gl_FragData[i++] = v_color;\n}\n";
+    match program(&f.vs, fs, None) {
+        Err(e) => assert_eq!(e, FRAG_DATA_SIDE_EFFECT),
+        Ok(_) => panic!("compiled"),
     }
 }
 
@@ -400,13 +395,7 @@ fn the_tables_name_every_fixture_once() {
         .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
         .collect();
     on_disk.sort();
-    let mut named: Vec<String> = LOWERED
-        .iter()
-        .chain(REFUSED.iter().map(|r| &r.name))
-        .chain(BOUND)
-        .chain(BOUND_DIFFER)
-        .map(|n| n.to_string())
-        .collect();
+    let mut named: Vec<String> = LOWERED.iter().chain(BOUND).chain(BOUND_DIFFER).map(|n| n.to_string()).collect();
     named.sort();
     assert_eq!(named, on_disk, "the tables name each fixture once");
 }

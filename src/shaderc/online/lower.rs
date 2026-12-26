@@ -3233,6 +3233,29 @@ impl<'a> Lower<'_, 'a> {
         }
     }
 
+    /// [`Lower::evaluate_and_discard`] of a scalar index, with the value it
+    /// made and nothing reads: `None` for an index evaluated as a statement
+    /// (an assignment, a step, a sequence, a call of the shader's own
+    /// function). A constructor or built-in (`int(v)`) is evaluated as a
+    /// value, which is what [`Lower::expr_statement`] does with it.
+    fn evaluate_index(&mut self, e: ExprId, out: &mut AVec<'a, Node>) -> R<'a, Option<Src>> {
+        let value = match *self.ast.expr(e) {
+            Expr::Call { name, args } => self.user_function(name, args).is_none(),
+            Expr::Assign(..)
+            | Expr::Comma(..)
+            | Expr::Unary(UnOp::PreInc | UnOp::PreDec | UnOp::PostInc | UnOp::PostDec, _) => false,
+            _ => true,
+        };
+        if !value {
+            self.evaluate_and_discard(e, out)?;
+            return Ok(None);
+        }
+        self.at(e, |s| {
+            let w = s.width(e)?;
+            Ok(Some(s.value(e, w, out)?))
+        })
+    }
+
     /// The only expression statement in the subset: an assignment to an
     /// output.
     fn expr_statement(&mut self, e: ExprId, out: &mut AVec<'a, Node>) -> R<'a, ()> {
@@ -3359,10 +3382,17 @@ impl<'a> Lower<'_, 'a> {
                          * of them. The index is still evaluated, for
                          * whatever it does (dEQP fragdata.valid_dynamic_index
                          * and valid_uniform_index). */
-                        self.evaluate_and_discard(idx, out)?;
+                        let index = self.evaluate_index(idx, out)?;
                         let slot = self.frag_data_slot(bname)?;
                         let src = value_of(self, 4, out)?;
                         let v = self.push_instr(Op::StoreOutput { slot, src })?;
+                        if self.origins {
+                            let arg = match index {
+                                Some(x) => Some(self.origin_args(&[x])?.0),
+                                None => None,
+                            };
+                            self.set_origin(ValueId(v.0), ir::Origin::FragDataIndex { arg });
+                        }
                         out.push(self.a, Node::Instr(ir::InstrId(v.0)))?;
                         return Ok(());
                     };
