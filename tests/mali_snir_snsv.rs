@@ -4,14 +4,14 @@
 //! Mesa's words) on the Mali's shader NIR path (feature `mali-shader-nir`,
 //! src/shaderc/online/nir/, issue #11251, docs/notes/mali-shader-nir.md).
 //!
-//! They are programs the path refuses at the matrix constructor site of
-//! src/shaderc/online/nir/from_ir/locals.rs (`SITE`).
-//!
-//! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
-//!   product is byte-equal to the reference in every region.
-//! - [`REFUSED`]: the path refuses the program at the site named (the
-//!   refusal text as it is now); the product compiles it, not to Mesa's
-//!   words.
+//! They are programs the path refused at the matrix constructor site of
+//! src/shaderc/online/nir/from_ir/locals.rs (`SITE`). [`LOWERED`] names
+//! each: the path compiles the program to Mesa's words, and the product is
+//! byte-equal to the reference in every region. The last two, a
+//! constructor of converted arguments (`mat2(bvec2, bvec2)`,
+//! `mat2(int, ivec2, int)`), came with from_ir/mat_ctor.rs reading a
+//! conversion of a variable's whole read as an argument
+//! (tests/mali_snir_matctor.rs).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -30,28 +30,15 @@ const SITE: &str = "glsl_to_nir: a matrix constructor (GLSL's mat_ctor and mat_c
 /// The programs the path compiles to Mesa's words, in the product too.
 const LOWERED: &[&str] = &[
     "deqp_snsv_bool_mat2_vs",
+    "deqp_snsv_bvec2x2_mat2_vs",
     "deqp_snsv_float4_mat2_fs",
     "deqp_snsv_float_mat3_fs",
+    "deqp_snsv_int_ivec2_int_mat2_fs",
     "deqp_snsv_mat2_mat3_fs",
     "deqp_snsv_mat4_mat2_vs",
     "deqp_snsv_vec2_vec2_mat2_fs",
     "deqp_snsv_vec3_float_mat2_vs",
     "deqp_snsv_vec4x4_mat4_vs",
-];
-
-/// A program the path still refuses: its name and the path's refusal
-/// text now. The product (the GL core's compile and link) compiles each,
-/// but not to Mesa's words (the attribute order: the vertex shader's
-/// LD_ATTR_IMM indices differ).
-struct Refused {
-    name: &'static str,
-    path: &'static str,
-}
-
-/// The programs the path still refuses.
-const REFUSED: &[Refused] = &[
-    Refused { name: "deqp_snsv_bvec2x2_mat2_vs", path: SITE },
-    Refused { name: "deqp_snsv_int_ivec2_int_mat2_fs", path: SITE },
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
@@ -92,11 +79,6 @@ fn serial() -> std::sync::MutexGuard<'static, ()> {
     ONE.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// Every reference of the file, the lowered and the refused.
-fn every_name() -> impl Iterator<Item = &'static str> {
-    LOWERED.iter().copied().chain(REFUSED.iter().map(|r| r.name))
-}
-
 #[test]
 fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     let _one = serial();
@@ -111,27 +93,6 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
             Ok(d) if d.is_empty() => {}
             Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
             Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
-        }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-#[test]
-fn each_refused_pair_stays_at_a_site_of_its_own_or_gives_mesa_s_words() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for r in REFUSED {
-        let name = r.name;
-        match mali_ref::outcome(name) {
-            Ok(d) if !d.is_empty() => {}
-            Ok(_) => bad.push(format!("{name}: the product gives Mesa's words now; check it as such")),
-            Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
-        }
-        match path_differences(name) {
-            Err(e) if e.contains(r.path) => println!("{name}: the path refuses: {e}"),
-            Err(e) => println!("{name}: the path refuses at another site than {:?}: {e}", r.path),
-            Ok(d) if d.is_empty() => println!("{name}: the path gives Mesa's words now; move it to LOWERED"),
-            Ok(d) => bad.push(format!("{name}: the path compiles it, not to Mesa's words:\n  {}", d.join("\n  "))),
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
@@ -164,7 +125,7 @@ fn the_tables_name_every_reference_once() {
         .filter(|n| n.starts_with("deqp_snsv_"))
         .collect();
     on_disk.sort();
-    let mut named: Vec<String> = every_name().map(str::to_string).collect();
+    let mut named: Vec<String> = LOWERED.iter().map(|n| n.to_string()).collect();
     named.sort();
-    assert_eq!(named, on_disk, "LOWERED and REFUSED name each deqp_snsv_* reference once");
+    assert_eq!(named, on_disk, "LOWERED names each deqp_snsv_* reference once");
 }
