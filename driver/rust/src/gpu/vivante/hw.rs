@@ -104,6 +104,20 @@ pub const DB_IMX8MP: DbEntry = DbEntry {
     security_ahb: true,
 };
 
+/// The i.MX 8M Nano's row (GC7000UL revision 0x6203, customer 0x4), read on
+/// the EVK (plan #598 first-light) and equal to Mesa's NXP hwdb row
+/// `gc7000ULN_v122` (gc_feature_database.h :17945-17951). Every limit equals
+/// [`DB_IMX8MP`]'s; only revision and customer differ
+/// (`docs/notes/imx8mn-gc-differences.md`).
+pub const DB_IMX8MN: DbEntry = DbEntry {
+    name: "gc7000ULN_v122",
+    revision_mask: 0xffff,
+    revision: 0x6203,
+    board_revision: 0x6203,
+    customer_id: Some(0x4),
+    ..DB_IMX8MP
+};
+
 /// The STM32MP257F's row, read on the DK (issue #1281): model 0x8000,
 /// revision 0x6205, product 0x80003, eco 0, customer id 0x15 — read on the
 /// board (`docs/notes/stm32mp257f-dk-bringup.md` step 4: the `mp2_gpu`
@@ -137,7 +151,7 @@ pub const DB_STM32MP257F: DbEntry = DbEntry {
 };
 
 /// The database: the parts this driver knows, searched in order.
-pub const DB: [DbEntry; 2] = [DB_IMX8MP, DB_STM32MP257F];
+pub const DB: [DbEntry; 3] = [DB_IMX8MP, DB_IMX8MN, DB_STM32MP257F];
 
 /// The interconnect's answer to a read nobody decodes on this SoC
 /// (0xdeadde..). Measured on the board, 2026-09-22 (MMUv2_AHB_CONTROL reads
