@@ -206,7 +206,8 @@ pub const CEC_ADDR_DEFAULT: u8 = 0x3c;
 
 /// adv7511_wait_for_edid's polling branch (drv:494-514): up to 200 ms in
 /// steps of 25.
-pub const EDID_POLL_MS: u32 = 25;
+pub const HPD_POLL_MS: u32 = 10;
+const EDID_POLL_MS: u32 = 25;
 pub const EDID_TIMEOUT_MS: u32 = 200;
 /// One EDID block is 128 bytes; a segment (two blocks) is read as four
 /// 64-byte transfers (drv:546-571).
@@ -421,6 +422,26 @@ impl<'a, E: Env> Bridge<'a, E> {
         }
         self.update(BUS_MAIN, reg::POWER2, reg::POWER2_HPD_OVERRIDE, reg::POWER2_HPD_OVERRIDE)?;
         Ok(up)
+    }
+
+    /// Wait until HPD has been high at every poll for `stable_ms`, giving up
+    /// `timeout_ms` after the call: `true` when it was. Not in the Linux
+    /// drivers, which get an interrupt per edge; a polled caller that reads the
+    /// EDID in the first moment of a pulse reads a sink that is not ready.
+    pub fn wait_hpd(&self, stable_ms: u32, timeout_ms: u32) -> Result<bool, i32> {
+        let (mut waited, mut high) = (0, 0);
+        loop {
+            let up = self.hpd()?;
+            if up && high >= stable_ms {
+                return Ok(true);
+            }
+            if waited >= timeout_ms {
+                return Ok(false);
+            }
+            self.env.sleep_ms(HPD_POLL_MS);
+            waited += HPD_POLL_MS;
+            high = if up { high + HPD_POLL_MS } else { 0 };
+        }
     }
 
     /// __adv7511_power_on (drv:306, polled: no interrupt enables): segment

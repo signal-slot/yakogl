@@ -23,11 +23,14 @@
 //!    ([`dsim_release`]) with the GPC's MIPI domain at the same point.
 //! 3. I2C2's root and gate ([`disp_clk::enable_i2c2`]), the controller at
 //!    400 kHz (the caller's `i2c_init`; `imx8mn-evk.dtsi:273`), the ADV7535's
-//!    probe ([`Bridge::init`]) and EDID block 0 ([`Bridge::read_edid_block`]).
+//!    probe ([`Bridge::init`]) and EDID block 0 ([`read_edid`]: once HPD is
+//!    stable, retried).
 //! 4. The mode ([`choose`]): the EDID's preferred mode if `mode_fit` accepts
 //!    it on the board's four lanes and it fits the caller's
 //!    buffer; else 1920x1080@60 (CEA VIC 16). One console line:
-//!    `display: mode WxH@<pixel clock Hz> from edid|fallback, fit <verdict>`.
+//!    `display: mode WxH@<pixel clock Hz> from edid|fallback, fit <verdict>`,
+//!    and before it, for a fallback, a warning that the sink did not offer
+//!    the mode ([`log_line`]).
 //!
 //! [`start`]:
 //! 5. The eLCDIF's reset, which stops one that Linux left running (a warm
@@ -78,14 +81,14 @@
 use super::disp_clk::{self, CLK_EN_CSR, SFT_RSTN_CSR};
 use super::video_pll;
 use crate::env::Env;
-use crate::errno::{EINVAL, ETIMEDOUT};
+use crate::errno::{EINVAL, ENODEV, ETIMEDOUT};
 use crate::ip::adv7535::{self, Bridge, Config, Sink, EDID_BLOCK};
 use crate::ip::edid;
 use crate::ip::elcdif::{self, Elcdif, Format, Polarity, Timing};
 use crate::ip::samsung_dsim::mode_fit::{self, Fit, Rule, IMX8MN_DSIM_REF_HZ};
 use crate::ip::samsung_dsim::{self, Link, IMX8MN};
 use crate::mmio::Mmio;
-use crate::video::{VideoMode, FHD1080_60};
+use crate::video::{edid_block_ok, VideoMode, FHD1080_60};
 use crate::ylog;
 use core::fmt;
 
@@ -292,6 +295,13 @@ pub fn choose(edid: Result<&[u8], i32>, fb_bytes: usize) -> Result<Choice, i32> 
 
 /// The console line of [`prepare`].
 pub fn log_line(env: &impl Env, c: &Choice) {
+    if c.source == Source::Fallback {
+        ylog!(
+            env,
+            Wrn,
+            "display: no usable mode from the sink's EDID, using the fixed fallback; a panel that shows only its own mode stays dark"
+        );
+    }
     let from = match c.source {
         Source::Edid => "edid",
         Source::Fallback => "fallback",
@@ -334,6 +344,40 @@ fn at(stage: u32) -> impl Fn(i32) -> Failed {
     move |errno| Failed { stage, errno }
 }
 
+/// HPD must have been high this long before the EDID is read. A read 100 ms
+/// after the rising edge worked with the 800x800 panel (issue #33916).
+pub const HPD_STABLE_MS: u32 = 100;
+/// How long one try waits for that: the panel drops HPD for about 0.5 s every
+/// 20 s for as long as it gets no picture it accepts, so a drop that
+/// has just begun and the stable time fit.
+pub const HPD_TIMEOUT_MS: u32 = 1000;
+/// Reads of the EDID before the fallback.
+pub const EDID_TRIES: u32 = 3;
+
+/// EDID block 0 into `block`, read with HPD stable and with a good header and
+/// checksum; [`EDID_TRIES`] tries. A sink whose HPD does not become stable is
+/// `-ENODEV` at once: nothing is connected.
+fn read_edid<E: Env, B: Env>(os: &E, bridge: &Bridge<B>, block: &mut [u8; EDID_BLOCK]) -> Result<(), i32> {
+    let mut last = -ENODEV;
+    for n in 1..=EDID_TRIES {
+        let read = match bridge.wait_hpd(HPD_STABLE_MS, HPD_TIMEOUT_MS) {
+            Ok(true) => bridge.read_edid_block(0, block),
+            Ok(false) => {
+                ylog!(os, Wrn, "display: no sink, HPD not stable in {} ms", HPD_TIMEOUT_MS);
+                return Err(-ENODEV);
+            }
+            Err(e) => Err(e),
+        };
+        match read {
+            Ok(()) if edid_block_ok(block) => return Ok(()),
+            Ok(()) => last = -EINVAL,
+            Err(e) => last = e,
+        }
+        ylog!(os, Wrn, "display: EDID read {} of {} failed ({})", n, EDID_TRIES, last);
+    }
+    Err(last)
+}
+
 /// Steps 1-4 (module text). `os` is the OS's services, `bus` the ADV7535's
 /// four I2C maps (`imx_i2c::Adv7535Bus` on the board), `i2c_init` brings
 /// the I2C controller up at the root rate it is given. An EDID that cannot
@@ -367,7 +411,7 @@ pub fn prepare<M: Mmio, E: Env, B: Env>(
     let bridge = Bridge::new(bus);
     bridge.init(&Config::as_wired(DT_LANES as u8)).map_err(at(stage::BRIDGE_PROBE))?;
     let mut block = [0u8; EDID_BLOCK];
-    let read = bridge.read_edid_block(0, &mut block);
+    let read = read_edid(os, &bridge, &mut block);
     let c = choose(read.map(|()| &block[..]), fb_bytes).map_err(at(stage::MODE))?;
     log_line(os, &c);
     Ok(c)
@@ -730,6 +774,11 @@ mod tests {
         maps: RefCell<[[u8; 256]; 4]>,
         edid: Vec<u8>,
         hpd: Cell<bool>,
+        /// HPD is low until this many ms of sleep have passed.
+        hpd_from_ms: Cell<u32>,
+        slept_ms: Cell<u32>,
+        /// This many EDID fetches end in a DDC error.
+        ddc_errors: Cell<u32>,
         log: Log,
     }
 
@@ -740,7 +789,15 @@ mod tests {
             maps[0][usize::from(reg::POWER)] = 0x50;
             let mut e = edid.to_vec();
             e.resize(512, 0);
-            Adv { maps: RefCell::new(maps), edid: e, hpd: Cell::new(true), log: log.clone() }
+            Adv {
+                maps: RefCell::new(maps),
+                edid: e,
+                hpd: Cell::new(true),
+                hpd_from_ms: Cell::new(0),
+                slept_ms: Cell::new(0),
+                ddc_errors: Cell::new(0),
+                log: log.clone(),
+            }
         }
         fn get(&self, bus: u32, r: u8) -> u8 {
             self.maps.borrow()[bus as usize][usize::from(r)]
@@ -749,7 +806,9 @@ mod tests {
 
     impl Env for Adv {
         fn busy_wait_us(&self, _: u32) {}
-        fn sleep_ms(&self, _: u32) {}
+        fn sleep_ms(&self, ms: u32) {
+            self.slept_ms.set(self.slept_ms.get() + ms);
+        }
         fn log_str(&self, _: Level, _: &str) {}
         fn i2c_write(&self, bus: u32, buf: &[u8]) -> Result<(), i32> {
             let (r, v) = (buf[0], buf[1]);
@@ -760,7 +819,13 @@ mod tests {
                 (BUS_MAIN, reg::INT0) | (BUS_MAIN, reg::INT1) => map[usize::from(r)] &= !v,
                 (BUS_MAIN, reg::EDID_SEGMENT) => {
                     map[usize::from(r)] = v;
-                    map[usize::from(reg::INT0)] |= reg::INT0_EDID_READY;
+                    match self.ddc_errors.get() {
+                        0 => map[usize::from(reg::INT0)] |= reg::INT0_EDID_READY,
+                        n => {
+                            self.ddc_errors.set(n - 1);
+                            map[usize::from(reg::INT1)] |= reg::INT1_DDC_ERROR;
+                        }
+                    }
                 }
                 _ => map[usize::from(r)] = v,
             }
@@ -777,7 +842,8 @@ mod tests {
             for (i, b) in rd.iter_mut().enumerate() {
                 *b = maps[bus as usize][at + i];
             }
-            if bus == BUS_MAIN && at == usize::from(reg::STATUS) && self.hpd.get() {
+            let hpd = self.hpd.get() && self.slept_ms.get() >= self.hpd_from_ms.get();
+            if bus == BUS_MAIN && at == usize::from(reg::STATUS) && hpd {
                 rd[0] |= reg::STATUS_HPD;
             }
             Ok(())
@@ -823,9 +889,11 @@ mod tests {
         let e = TestEnv::default();
         log_line(&e, c);
         let l = e.lines.borrow();
-        assert_eq!(l.len(), 1);
-        assert_eq!(l[0].0, Level::Inf);
-        l[0].1.clone()
+        // a fallback has its warning first
+        assert_eq!(l.len(), 1 + usize::from(c.source == Source::Fallback));
+        let (level, text) = l.last().unwrap();
+        assert_eq!(*level, Level::Inf);
+        text.clone()
     }
 
     #[test]
@@ -966,6 +1034,57 @@ mod tests {
         assert_eq!((c.source, c.verdict), (Source::Fallback, Verdict::NoEdid(-ENODEV)));
         let want = format!("display: mode 1920x1080@148500000 from fallback, fit no-edid {}", -ENODEV);
         assert_eq!(os.lines.borrow().last().unwrap().1, want);
+    }
+
+    fn prepared(adv: &Adv) -> (Choice, Vec<(Level, String)>) {
+        let os = TestEnv::default();
+        let c = prepare(&Hw::new(&adv.log), &os, adv, &B, |_| Ok(()), FB_1080).unwrap();
+        let lines = os.lines.borrow().clone();
+        (c, lines)
+    }
+
+    /// Without a sink the wait is bounded, and the fallback says what it is.
+    #[test]
+    fn a_fallback_is_a_warning_before_the_mode_line() {
+        let adv = Adv::new(&Rc::default(), &wsd034::EDID);
+        adv.hpd.set(false);
+        let (_, lines) = prepared(&adv);
+        assert_eq!(adv.slept_ms.get(), HPD_TIMEOUT_MS);
+        let (level, text) = &lines[lines.len() - 2];
+        assert!(*level == Level::Wrn && text.contains("fixed fallback"), "{text}");
+    }
+
+    /// The read falls into one of the panel's HPD drops (0.5 s): it waits for
+    /// HPD to come back and to stay, then gets the panel's mode.
+    #[test]
+    fn an_hpd_drop_is_waited_out() {
+        let adv = Adv::new(&Rc::default(), &wsd034::EDID);
+        adv.hpd_from_ms.set(500);
+        let (c, lines) = prepared(&adv);
+        assert_eq!((c.mode, c.source), (wsd034::MODE, Source::Edid));
+        assert!((500 + HPD_STABLE_MS..HPD_TIMEOUT_MS).contains(&adv.slept_ms.get()), "{}", adv.slept_ms.get());
+        assert!(!lines.iter().any(|l| l.0 == Level::Wrn));
+    }
+
+    /// Failed reads are retried, a bounded number of times, each with a line.
+    #[test]
+    fn a_failed_edid_read_is_retried() {
+        let failed = |lines: &[(Level, String)]| lines.iter().filter(|l| l.1.contains("EDID read")).count() as u32;
+        let adv = Adv::new(&Rc::default(), &wsd034::EDID);
+        adv.ddc_errors.set(EDID_TRIES - 1);
+        let (c, lines) = prepared(&adv);
+        assert_eq!((c.mode, c.source, failed(&lines)), (wsd034::MODE, Source::Edid, EDID_TRIES - 1));
+
+        let adv = Adv::new(&Rc::default(), &wsd034::EDID);
+        adv.ddc_errors.set(u32::MAX);
+        let (c, lines) = prepared(&adv);
+        assert_eq!((c.mode, c.verdict, failed(&lines)), (FALLBACK, Verdict::NoEdid(-crate::errno::EIO), EDID_TRIES));
+
+        // a block whose checksum is wrong is no EDID either
+        let mut bad = wsd034::EDID;
+        bad[127] ^= 1;
+        let (c, lines) = prepared(&Adv::new(&Rc::default(), &bad));
+        assert_eq!((c.verdict, failed(&lines)), (Verdict::NoEdid(-EINVAL), EDID_TRIES));
     }
 
     #[test]
