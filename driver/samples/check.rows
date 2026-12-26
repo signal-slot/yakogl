@@ -151,3 +151,13 @@ needs: $GLMARK2_SRC/src/default-benchmarks.h
   no glmark2 checkout at GLMARK2_SRC='$GLMARK2_SRC' (set GLMARK2_SRC; tools/cts/deps-env.sh --build GLMARK2_SRC)
 needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
   the board's CSF firmware, from which driver/tools/mkmalifw.sh makes driver/src/fw/mali_csffw_blob.h: tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW
+
+# imx8mn_display800 for the NXP i.MX 8M Nano EVK (driver/samples/
+# imx8mn_display800: LCDIF -> DSIM -> ADV7535, the 800x800 picture inside
+# 1920x1080), built with -DYAKOGL_WERROR=ON. Built, not run on a board. The
+# sample lives beside, not under, driver/samples/zephyr, so the row names it
+# as ../imx8mn_display800; it makes no GL call, so the triangle variant
+# leaves out the present-hook check.
+row: zephyr  imx8m_nano_evk imx8mn_display800 image, -Werror on our C files
+run: zephyr_triangle_image imx8m_nano_evk/mimx8mn6/a53 ../imx8mn_display800 imx8m_nano_evk-display800
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
