@@ -188,11 +188,28 @@ with markers that only the target can make:
   `bridge-loss` (not seen), and the ssh check gives the hang.
 - **Where it works.** Only on the one console session (`T6_CONSOLE_CMD` or
   the lease). With `T6_UART` / `BOARD_UART` opened per row, `T6_LIVE_S` is
-  refused. The image does not print the marker yet: the board layer
-  (`driver/zephyr/lib/board/nanopc_t6`, the 1 s feed tick) has to print it,
-  and until it does, leave `T6_LIVE_S` unset. With `T6_LIVE_S` set and an
-  image that prints no markers, every row would be `bridge-loss`, which is
-  the right verdict for a run that cannot prove its rows.
+  refused. The image prints the marker
+  (see "The image side" below); an image built before that, such as one
+  built at 750dec0b9, prints none, and with `T6_LIVE_S` set every row of it
+  would be `bridge-loss`, which is the right verdict for a run that cannot
+  prove its rows. Leave `T6_LIVE_S` unset for such an image: the runner
+  does not detect the image's age, so "no marker" there means "not proven",
+  never a pass.
+
+### The image side: where the markers come from
+
+`feed_tick` in `driver/zephyr/lib/board/nanopc_t6/nanopc_t6.c` (the 1 s
+feeder timer) prints `T6LIVE <seq> <ms>` every
+`CONFIG_YAKOGL_NANOPC_T6_LIVE_TICKS` ticks (its Kconfig help carries the
+same pairing; 0 prints none). `seq` is one atomic counter, so the markers of
+the feeder and of the end never repeat or skip. The `end` marker is printed
+in two places, each just before the line that stops the image:
+`t6_reset_to_linux` before the PSCI SYSTEM_RESET line, and `feed_tick`
+before "feeding stopped". The pairing is by design: the runner's
+`T6_LIVE_S` is the image's tick count times the feeder's period (1 s), so
+the two numbers are set together. A larger `T6_LIVE_S` than the image's
+cadence only delays the loss verdict; a smaller one makes the bridge call a
+healthy link silent. The WDT proof image has no feeder and prints none.
 
 Self-test, no board: `tools/cts/t6-console-liveness-selftest.sh` (a gate
 row of its own). It covers the logic with a clock of its own, the bridge

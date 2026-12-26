@@ -88,6 +88,21 @@ config YAKOGL_NANOPC_T6_LIFETIME_S
 	  before it (t6_reset_to_linux()). An image with the board layer
 	  sets YAKOGL_BOARD_LIFETIME_S, not this.
 
+config YAKOGL_NANOPC_T6_LIVE_TICKS
+	int "Feeder ticks (1 s each) between two T6LIVE markers (0: none)"
+	default 5
+	range 0 600
+	help
+	  Every this many ticks of the 1 s feeder the image prints
+	  "T6LIVE <seq> <uptime_ms>", and "T6LIVE <seq> <uptime_ms> end"
+	  just before the PSCI SYSTEM_RESET and before "feeding stopped".
+	  The runner's console bridge (tools/cts/t6-console-pty.py) reads
+	  them to prove the console end to end. The pairing: the runner's
+	  T6_LIVE_S is this value times the feeder's 1 s period, so the
+	  default 5 pairs with T6_LIVE_S=5
+	  (docs/notes/mali-t6-runner.md, "Is the console alive?"). Not
+	  built in the WDT proof image, which has no feeder.
+
 config YAKOGL_NANOPC_T6_ALIVE_S
 	int "Seconds between two t6_watchdog_feed() calls at most"
 	default YAKOGL_BOARD_ALIVE_S if YAKOGL_BOARD
