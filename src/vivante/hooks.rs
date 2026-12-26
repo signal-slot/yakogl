@@ -46,6 +46,10 @@ fn hook_defers_depth_storage() -> bool {
 /// A level's `pitch` and `layer_stride` are the engines': those of one
 /// 8-byte plane for a 128-bit level, whose second plane follows the first
 /// plane's layers ([`owned::Layout::second_plane_offset`]).
+///
+/// Asked with `GLES_TEXFMT_D24S8`, the answer is a depth texture's
+/// SUPER_TILED D24S8 layout ([`owned::depth_layout`]); the GL core does not
+/// ask so yet (item depth-owned-gl).
 fn hook_owned_layout(type_: GlesTexType, texfmt: u8, w: u32, h: u32, layers: u32, levels: u8) -> Option<OwnedLayout> {
     if !owned::enabled() || usize::from(levels) > CAP_MIP_LEVELS {
         return None;
@@ -92,13 +96,46 @@ pub(crate) fn rows_bytes(r: &TexelRect, bpp: u32, pitch: u32) -> usize {
     (r.h as usize - 1) * pitch as usize + r.w as usize * bpp as usize
 }
 
+/// Bytes a texel of `r` takes on the GL core's side of the hooks for
+/// binding `b` laid out as `l`: the storage's texel, or for an owned depth
+/// texture (`GLES_TEXBIND_OWNED_DEPTH`) the form `r.aspect` names
+/// ([`owned::depth_texel_bytes`]: an R32F depth, a stencil byte, or both).
+pub(crate) fn hook_texel_bytes(b: &GlesTextureBind, l: &owned::Layout, r: &TexelRect) -> u32 {
+    if b.owned == GLES_TEXBIND_OWNED_DEPTH {
+        owned::depth_texel_bytes(r.aspect)
+    } else {
+        l.bpp
+    }
+}
+
+/// `read_texels`' move of rectangle `r` of binding `b` (laid out as `l`)
+/// out of `storage` into `to`, rows `pitch` bytes apart: the texels as
+/// stored ([`owned::read_rect`]), or an owned depth texture's converted to
+/// the GL core's form ([`owned::read_depth_rect`]).
+pub(crate) fn read_owned(
+    b: &GlesTextureBind,
+    l: &owned::Layout,
+    r: &TexelRect,
+    storage: &[u8],
+    to: &mut [u8],
+    pitch: u32,
+) {
+    if b.owned == GLES_TEXBIND_OWNED_DEPTH {
+        owned::read_depth_rect(l, storage, r.level, r.layer, r.x, r.y, r.w, r.h, r.aspect, to, pitch as usize);
+    } else {
+        owned::read_rect(l, storage, r.level, r.layer, r.x, r.y, r.w, r.h, to, pitch as usize);
+    }
+}
+
 /// `write_texels`: the rectangle tiled into the texture's own storage where
 /// its layout puts it ([`owned::write_rect`]; the two planes of a 128-bit
-/// texel), and the bytes written flushed from the CPU's cache.
+/// texel; an owned depth texture's R32F depth or stencil bytes converted
+/// into its D24S8 words, [`owned::write_depth_rect`]), and the bytes
+/// written flushed from the CPU's cache.
 ///
 /// # Safety
-/// The entry's: `src` holds `r.h` rows of `r.w` texels of `b.format`,
-/// `src_pitch` bytes apart, and `b.cpu` is the storage's CPU view for
+/// The entry's: `src` holds `r.h` rows of `r.w` texels of `b.format` (of
+/// `r.aspect`'s form for an owned depth texture), `src_pitch` bytes apart, and `b.cpu` is the storage's CPU view for
 /// `b.bytes` bytes, which nothing else refers to during the call.
 unsafe fn hook_write_texels(b: &GlesTextureBind, r: &TexelRect, src: *const u8, src_pitch: u32) {
     let Some(l) = owned_rect(b, r) else { return };
@@ -110,11 +147,15 @@ unsafe fn hook_write_texels(b: &GlesTextureBind, r: &TexelRect, src: *const u8, 
     // `b.bytes`), written by the GL core through this hook alone.
     let (from, storage) = unsafe {
         (
-            core::slice::from_raw_parts(src, rows_bytes(r, l.bpp, src_pitch)),
+            core::slice::from_raw_parts(src, rows_bytes(r, hook_texel_bytes(b, &l, r), src_pitch)),
             core::slice::from_raw_parts_mut(b.cpu as *mut u8, l.bytes as usize),
         )
     };
-    owned::write_rect(&l, storage, r.level, r.layer, r.x, r.y, r.w, r.h, from, src_pitch as usize);
+    if b.owned == GLES_TEXBIND_OWNED_DEPTH {
+        owned::write_depth_rect(&l, storage, r.level, r.layer, r.x, r.y, r.w, r.h, r.aspect, from, src_pitch as usize);
+    } else {
+        owned::write_rect(&l, storage, r.level, r.layer, r.x, r.y, r.w, r.h, from, src_pitch as usize);
+    }
     for (at, n) in touched_ranges(&l, r).into_iter().flatten() {
         // SAFETY: a range of the storage (`owned::touched` stays in the layer).
         unsafe { crate::osal::cache_flush(storage.as_mut_ptr().add(at) as *mut core::ffi::c_void, n) };

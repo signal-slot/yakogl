@@ -439,7 +439,7 @@ fn verify(t: &Tex, name: GLuint, want: &Want) {
         for k in 0..t.level_layers(l) {
             let pitch = lw * t.fmt.bpp;
             let mut got = vec![0xeeu8; (pitch * lh) as usize];
-            let r = TexelRect { level: l as u8, layer: k, x: 0, y: 0, w: lw, h: lh };
+            let r = TexelRect { level: l as u8, layer: k, x: 0, y: 0, w: lw, h: lh, ..Default::default() };
             // SAFETY: `got` holds lh rows of lw texels; `b` names the live storage.
             unsafe { read_texels(&b, &r, got.as_mut_ptr(), pitch) };
             let w = want.get(&(l, k)).unwrap_or_else(|| panic!("level {l} layer {k} was never defined"));

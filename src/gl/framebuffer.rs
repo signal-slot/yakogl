@@ -4039,7 +4039,15 @@ pub unsafe fn read_pixels(
              * an owned texture's span untiled into `stage` */
             let (cpu, src_off) = match owned {
                 Some((ti, level, layer)) => {
-                    let r = backend::TexelRect { level, layer, x: x0 as u32, y: row, w: count as u32, h: 1 };
+                    let r = backend::TexelRect {
+                        level,
+                        layer,
+                        x: x0 as u32,
+                        y: row,
+                        w: count as u32,
+                        h: 1,
+                        ..Default::default()
+                    };
                     // SAFETY: `stage` holds OWNED_CHUNK texels of up to 16
                     // bytes (checked above) and `count` is at most that; the
                     // span lies inside the attached level (row < th, x1 <=

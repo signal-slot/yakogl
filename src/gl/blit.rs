@@ -997,7 +997,15 @@ fn owned_scratch(c: &GlContext, img: &Image, cut: Rect) -> Option<Option<Image>>
 /// rectangle `cut` (inside the image) covers.
 fn owned_rect(img: &Image, cut: Rect) -> backend::TexelRect {
     let (_, level, layer) = img.owned.unwrap_or_default();
-    backend::TexelRect { level, layer, x: cut.x as u32, y: cut.y as u32, w: cut.w as u32, h: cut.h as u32 }
+    backend::TexelRect {
+        level,
+        layer,
+        x: cut.x as u32,
+        y: cut.y as u32,
+        w: cut.w as u32,
+        h: cut.h as u32,
+        ..Default::default()
+    }
 }
 
 /// The blitted rectangle `cut` of owned image `img`'s scratch tiled back
