@@ -615,8 +615,8 @@ it does not read) names every non-pass as an expected refusal: no new cause.
   `gl_FragCoord` y words are on main and no scene is refused wholesale for
   either. The scenes that did not draw right at that slice, and the commits that
   fixed their causes, are named under item 13; the board slice
-  `tools/cts/log/2026-12-25-pi5-glmark2-7b67691c` confirms the `desktop`
-  memory and the `shadow`/`refract` compare-code fixes. One
+  `tools/cts/log/2026-12-25-pi5-glmark2-fa70b037` confirms the `desktop`
+  memory and the `shadow`/`refract` compare-code and depth fixes. One
   `GL_INVALID_FRAMEBUFFER_OPERATION` at canvas init appears in every scene
   and does not block the draws.
 - **Item 13:** done through `board-stage.sh pi5 common` with off-screen
@@ -627,27 +627,28 @@ it does not read) names every non-pass as an expected refusal: no new cause.
   refused. The `conditionals`, `function` and `loop` scenes draw and are no
   longer refused for the `gl_FragCoord` y transform. What still does not
   draw right, by cause:
-  - **Fixed, confirmed on the board**: the two causes first named
-    here are removed on main. `shadow` and `refract`: `texglue71` refused
-    compare code 0x18 (the fixed-point-depth bit with compare off) for a
+  - **Fixed, confirmed on the board**: the causes first named here are
+    removed on main. `shadow` and `refract`: `texglue71` refused compare code
+    0x18 (the fixed-point-depth bit with compare off) for a
     `GL_DEPTH_COMPONENT`/`UNSIGNED_INT` texture; it now accepts it
     (`d109f8cc2`), and a rendered depth texture samples the depth its job
     stored (`db86eea88`). `desktop`: texture copies of one storage were never
     marked dead, so the tiled-copy budget filled; a new copy now marks the
-    older ones dead (`d44284cc9`). The slice above was made before these
-    commits and still shows both causes. The GM slice
-    `tools/cts/log/2026-12-25-pi5-glmark2-7b67691c`, run on the Pi 5 from a
-    commit that contains them, confirms both fixed on the board: `desktop`
-    no longer runs out of GPU memory, and `shadow` and `refract` print no
-    compare-code refusal. It is the evidence of what draws; its README names
-    the scenes that did not pass (none) and the Laplacian `effect2d` scene
-    that stays mostly black by construction.
-  - **Canvas-init clear error**: the `GL_INVALID_FRAMEBUFFER_OPERATION`
-    (`0x506` in `glClear`) once per scene is still open; no commit removes
-    it and it does not block a draw.
-  - Not a blocker: the canvas-init clear error, and the `effect2d`
-    Laplacian kernel scene whose picture is mostly black by construction
-    (no refusal; no reference picture to judge it by).
+    older ones dead (`d44284cc9`). The slices above were made before these
+    commits and still show the causes. The GM slice
+    `tools/cts/log/2026-12-25-pi5-glmark2-fa70b037` (GT beside it), run on
+    the Pi 5 from a commit that contains them, shows `desktop`, `shadow` and
+    `refract` drawing: no compare-code refusal, no `out of GPU memory`, no GL
+    error 0x502. Its README holds their `glmark2-picture:` values.
+  - **Canvas-init clear error** (glmark2's own off-screen set-up quirk): the
+    `GL_INVALID_FRAMEBUFFER_OPERATION` (`0x506` in `glClear`, glmark2's entry
+    255, before the first scene) is the only GL error of the run; no commit
+    removes it and it does not block a draw.
+  - **Not judged, no refusal**: the `effect2d` Laplacian kernel scene, whose
+    picture is mostly black by construction (no reference picture to judge
+    it by).
+  - **Slow**: the `textures` step of `shadow` and `refract` takes about 0.1 s
+    a frame; the scenes draw, the cause of the time is open.
 - **Item 14:** the dEQP tree rows run from one commit are the pi5 gles2
   slices under `tools/cts/log/` (`python3 -I tools/cts/slices.py state
   --board pi5` lists them); the newest are
