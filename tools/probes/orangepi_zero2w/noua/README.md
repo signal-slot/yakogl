@@ -251,11 +251,13 @@ Do the steps in order; each one's failure says what not to do next.
      then `2 +N ms` lines that break off near 16000. The reader says `the main
      loop hung on purpose` and PASS. `3 FAIL`: a hang is not reset; stop, an
      image that hangs would need a power cycle.
-14. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
+14. **An animated picture**, after steps 12 and 13: `opi_gl_spin`, `judge spin
+   run`. "Reading `opi_gl_spin`" below has what to expect.
+15. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
    installed: without a token it only reads the RTC. `noua.sh clear` drops the
    last run's words and its reserved memory.
 
-`again` that does not come back in steps 4 to 13: wait one more minute (16 s of
+`again` that does not come back in steps 4 to 14: wait one more minute (16 s of
 watchdog, two boots; and the image's lifetime, when it has one), note what the LEDs and the HDMI output show, then a power cycle by hand. It clears the token and the
 run's words, and Linux boots.
 
@@ -382,3 +384,31 @@ capital F** (255, 128, 0), upright and not mirrored.
 |---|---|
 | Upside down (the F too) | The window surface's flip. |
 | Red and blue swapped | The layer's format. |
+
+### Reading `opi_gl_spin`
+
+The display's steps are 121 to 134; the program's are 1 (EGL, the GPU, the
+shaders), 2 (the animation, 60 s) and 3 (the first frame once more, read back
+and held).
+
+On the screen, at 1280x720 on dark teal (0, 64, 72): a **square of 400 pixels in
+the middle, turning anticlockwise, a turn in 4 s** at 60 frames a second, with a
+bright F on a dark ground, red, green, blue and yellow from corner to corner;
+and a **white bar** as high as the screen that crosses it from left to right in
+2.7 s. The end is the first frame: the F upright and not mirrored, blue top
+left, yellow top right, red bottom left, green bottom right, the bar at the left
+edge. A capture while it turns must show the bar straight: a step in it is a
+torn frame, if the capture card itself does not make one of two.
+
+| In the log | What it proves |
+|---|---|
+| `the first frame is on the screen at ... ms, written at line N` | The TCON's flag came and the layer was added. |
+| `N s: 60 frames, worst 16... us, work W us, lines A-B, late 0`, a line a second | Every refresh showed a new frame. `work` is the longest time a frame took without the wait; `lines` are the TCON's at the writes, close together. |
+| `30 frames, worst 33... us` | `work` is longer than a refresh: every other one is missed. |
+| `late` more than 0 | Something kept the CPU for 100 us in the wait; that frame came one refresh later, whole. |
+| `frame 0 again: 0 points wrong` | The GPU still draws the right picture after the run. |
+
+| In the log | What it points to |
+|---|---|
+| `spin: FAIL` or no first frame, `eglSwapBuffers: FAILED` | The blanking's flag does not come with the interrupts disabled, or the display closed. |
+| Frames above 61 a second | The flag is not taken back by writing 0. |
