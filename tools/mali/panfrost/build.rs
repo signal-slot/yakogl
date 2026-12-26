@@ -210,9 +210,26 @@ fn run(mut c: Command, what: &str) {
     }
 }
 
+/// The Slint sample's archive for `pf_slint`: `PF_SLINT_LIB` names the
+/// directory slint-build.sh writes it in. Without it `pf_slint` is built
+/// without the sample (the cfg `pf_slint_linked` unset).
+fn slint() {
+    println!("cargo::rustc-check-cfg=cfg(pf_slint_linked)");
+    println!("cargo:rerun-if-env-changed=PF_SLINT_LIB");
+    let Some(dir) = std::env::var_os("PF_SLINT_LIB").filter(|v| !v.is_empty()) else {
+        return;
+    };
+    let lib = std::path::PathBuf::from(dir).join("libpf_slint_sample.a");
+    assert!(lib.is_file(), "PF_SLINT_LIB: no {} (tools/mali/panfrost/slint-build.sh writes it)", lib.display());
+    println!("cargo:rerun-if-changed={}", lib.display());
+    println!("cargo:rustc-link-search=native={}", lib.parent().expect("a directory").display());
+    println!("cargo:rustc-cfg=pf_slint_linked");
+}
+
 fn main() {
     gl_test();
     deqp();
+    slint();
     let build = git(&["describe", "--always", "--dirty"]).unwrap_or_else(|| "unknown".into());
     println!("cargo:rustc-env=YAKOGL_MALI_PANFROST_BUILD={build}");
     // Run again when HEAD or the branch it names moves (not the index: see

@@ -60,6 +60,7 @@ bifrost_tri_tests.rs` writes them).
 | `internal_ref.py` | Mesa's frame shaders for the G31 (the colour, depth, stencil and depth/stencil preloads) drawn on the shim, cut into `tools/mali/testdata/v7/internal/` (NIR, the three BIR prints, the code), which the product's own build of them is held to (`src/shaderc/online/mali/snir/preload_bifrost_tests.rs`) |
 | `tests/opi_frame_blob.rs`, `tests/jm_tri_frame/`, `tri/pf_tri_g31.ppm` | the Zephyr probe `opi_gpu_tri`'s frame, generated from `jm/`'s build of `pf_tri`'s triangle into `driver/rust/src/board/orangepi_zero2w_frame.rs`, with the picture the board's GPU drew of it |
 | `src/opi_gl.rs`, `src/bin/pf_opi_gl.rs`, `tests/opi_gl.rs`, `tests/opi_gl.walk` | the Zephyr image `opi_gl_tri`'s GL program (its own C file) on the board under Linux, `pf_opi_gl [ppm]`, and on the mock: its job chains, its compile's heap, its picture check. `OPI_GL_WALK=write` writes the walk again |
+| `src/bin/pf_slint.rs`, `slint-build.sh` | the Slint sample's frames (`examples/slint`'s Rust archive, which the script builds) on the board under Linux or, `--mock`, on any host: the time of the first frame and of a link, and what the image's memory has to hold |
 
 ## Addresses are the kernel's
 
