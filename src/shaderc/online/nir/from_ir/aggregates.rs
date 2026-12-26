@@ -956,6 +956,7 @@ fn copied_member(m: &Module<'_>, v: ValueId) -> bool {
 /// is one read ([`reads`]). Refused: what [`reads`] and [`read_slots`] do
 /// not take, an index of another form or that something else reads too.
 pub(super) fn index_reads(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain]) -> Result<(), PassError> {
+    const_structures(m, uses, chain);
     index_writes(m, uses, chain)?;
     whole_copies(m, uses, chain)?;
     /* the spare element reads ([`spare_element_read`]): not made */
@@ -1073,7 +1074,7 @@ pub(super) fn whole(m: &Module<'_>, v: ValueId) -> Result<Whole, PassError> {
     let mut cur: Option<Whole> = None;
     for i in 0..m.instrs.len() {
         let Op::StoreLocal { .. } = m.instrs[i] else { continue };
-        let Some(Origin::Whole { slot, rhs }) = m.origin_of(ValueId(i as u32)) else { continue };
+        let Some(Origin::Whole { slot, rhs, .. }) = m.origin_of(ValueId(i as u32)) else { continue };
         if slot == 0 {
             if let Some(w) = cur.take().filter(|w| w.stores[..w.n].contains(&v)) {
                 return Ok(w);
@@ -1239,6 +1240,96 @@ fn whole_copies(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain]) -> Result
     Ok(())
 }
 
+/// Whether the local structure `h` is `const` ([`Origin::Whole`]'s
+/// `konst`): stored by its declaration's initializer alone.
+fn const_structure(m: &Module<'_>, h: Holder) -> bool {
+    let mut any = false;
+    for (i, op) in m.instrs.iter().enumerate() {
+        let Op::StoreLocal { local, .. } = *op else { continue };
+        if local_slot(m, local.0 as usize).is_none_or(|s| s.holder != h) {
+            continue;
+        }
+        if !matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Whole { konst: true, .. })) {
+            return false;
+        }
+        any = true;
+    }
+    any
+}
+
+/// Whether the read `v` is a read GLSL does not make: a slot of a `const`
+/// structure read by the initializers of `const` structures alone
+/// (`const T t = T(s, ..)`), which ast_to_hir folds to the constant of
+/// the whole right-hand side (ast_to_hir.cpp:4841-4873), reading no
+/// variable.
+fn folded_const_read(m: &Module<'_>, v: ValueId) -> bool {
+    let Some(&op @ Op::LoadLocal { index: None, .. }) = m.def(v) else { return false };
+    let Some(s) = load_slot(m, op) else { return false };
+    if !matches!(s.holder, Holder::Local { .. }) || !const_structure(m, s.holder) {
+        return false;
+    }
+    let mut readers = 0;
+    let mut stores = true;
+    for (i, x) in m.instrs.iter().enumerate() {
+        let mut here = false;
+        x.for_each_src(|s| here |= s.val == v);
+        if !here {
+            continue;
+        }
+        readers += 1;
+        stores &= matches!(*x, Op::StoreLocal { .. })
+            && matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Whole { konst: true, .. }));
+    }
+    readers > 0 && stores
+}
+
+/// Whether the `const` structure `h` is read nowhere GLSL reads it: each
+/// of its reads is folded by ast_to_hir (glsl_const.rs folds those where
+/// GLSL evaluates, [`folded_const_read`] the ones of another `const`
+/// structure's initializer).
+fn unread_const_structure(m: &Module<'_>, h: Holder) -> bool {
+    const_structure(m, h)
+        && m.instrs.iter().enumerate().all(|(i, op)| {
+            !matches!(*op, Op::LoadLocal { .. })
+                || load_slot(m, *op).is_none_or(|s| s.holder != h)
+                || folded_const_read(m, ValueId(i as u32))
+        })
+}
+
+/// The `const` local structures (`const S s = S(..)`): GLSL folds the
+/// initializer to one constant and makes it the variable's constant
+/// value (ast_to_hir.cpp:4841-4873), which ast_to_hir reads where it
+/// folds (glsl_const.rs: a call's or a constructor's argument, another
+/// `const` structure's initializer). A read of the latter kind is no
+/// read ([`folded_const_read`], [`Chain::Dead`]). A structure so read
+/// nowhere else is removed with its assignment by `do_dead_code_unlinked`
+/// (opt_dead_code.cpp:46-120): its stores are [`Chain::Dead`]. What
+/// remains of the declaration in Mesa, `assignment_tmp = constant`
+/// (ast_to_hir.cpp:1083-1092, read by nothing once the structure's
+/// assignment is gone), is glsl_to_nir's copy of the constant's
+/// `const_temp` to the temporary (glsl_to_nir.cpp:2833-2847, :1903-1913),
+/// into a variable no instruction reads: `nir_lower_vars_to_ssa` and
+/// `nir_opt_dce` leave none of it, so it is not made. A structure read
+/// elsewhere is assigned its constant ([`Tx::record_ctor_store`]).
+fn const_structures(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain]) {
+    for i in 0..m.instrs.len() {
+        let v = ValueId(i as u32);
+        if folded_const_read(m, v) {
+            chain[i] = Chain::Dead;
+            continue;
+        }
+        let Op::StoreLocal { local, src, .. } = m.instrs[i] else { continue };
+        let Some(s) = local_slot(m, local.0 as usize) else { continue };
+        if !matches!(s.holder, Holder::Local { .. }) || !unread_const_structure(m, s.holder) {
+            continue;
+        }
+        chain[i] = Chain::Dead;
+        if let Some(u) = uses.get_mut(src.val.0 as usize) {
+            *u = u.saturating_sub(1);
+        }
+    }
+}
+
 /// The locals of several slots that GLSL removes or keeps otherwise than
 /// the IR: a holder no instruction reads is dead code
 /// (`do_dead_code_unlinked`, opt_dead_code.cpp:167). A structure is built
@@ -1253,6 +1344,10 @@ pub(super) fn holders(m: &Module<'_>) -> Result<(), PassError> {
         }
         let n = slots(m, ty, 0).ok_or(shape("a local of several slots of a type the record does not describe"))?;
         let of = |l: LocalId| (first.0..first.0 + n).contains(&l.0);
+        /* a `const` structure GLSL reads nowhere ([`const_structures`]) */
+        if unread_const_structure(m, Holder::Local { first: first.0, ty }) {
+            continue;
+        }
         if !m.instrs.iter().any(|op| matches!(*op, Op::LoadLocal { local, .. } if of(local))) {
             return Err(shape("an array or structure local never read (GLSL's dead code removes its assignments)"));
         }
@@ -1346,7 +1441,7 @@ fn ctor_fields(m: &Module<'_>, w: &Whole, dty: u16) -> Result<([CtorField; 64], 
 pub(super) fn record_ctor_fields(m: &Module<'_>, chain: &mut [Chain]) {
     for i in 0..m.instrs.len() {
         let v = ValueId(i as u32);
-        if !matches!(m.origin_of(v), Some(Origin::Whole { slot: 0, rhs: ir::MatRhs::Constructor })) {
+        if !matches!(m.origin_of(v), Some(Origin::Whole { slot: 0, rhs: ir::MatRhs::Constructor, .. })) {
             continue;
         }
         let Ok(w) = whole(m, v) else { continue };
@@ -1742,7 +1837,6 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// ([`record_ctor_fields`] makes those at the last store).
     fn record_ctor_store(&mut self, w: &Whole, k: usize, d0: Slot, dlen: usize, dty: u16) -> Result<(), PassError> {
         let m = self.m;
-        let (groups, n) = ctor_fields(m, w, dty)?;
         let mut constant = true;
         for s in &w.stores[..w.n] {
             let Some(&Op::StoreLocal { src, .. }) = m.def(*s) else { return Err(shape("a structure constructor")) };
@@ -1751,10 +1845,21 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
         }
         if constant {
-            return Err(shape(
-                "a structure constructor of constants (GLSL's constant of the structure type and its const_temp: not built)",
-            ));
+            return self.constant_structure_store(w.stores[k]);
         }
+        /* a read `const` structure initialized from another `const`
+         * structure (`const T t = T(s, ..)`): GLSL's whole constant, whose
+         * lanes the folded reads hold ([`folded_const_read`]) */
+        for s in &w.stores[..w.n] {
+            let Some(&Op::StoreLocal { src, .. }) = m.def(*s) else { return Err(shape("a structure constructor")) };
+            if folded_const_read(m, src.val) {
+                return Err(shape(
+                    "a const structure read whose initializer reads another const structure (its folded constant: \
+                     not built)",
+                ));
+            }
+        }
+        let (groups, n) = ctor_fields(m, w, dty)?;
         let g = groups[..n]
             .iter()
             .position(|f| (f.start..f.start + f.len).contains(&k))
@@ -1797,6 +1902,33 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let sd = self.b.deref_var(rc)?;
         self.split_copy(dd, sd, dty, 0)?;
         self.end_statement()
+    }
+
+    /// The store `v` of a structure constructor of constants (`S s =
+    /// S(1.0, vec2(2.0))`, `const U v = U(S(..), T(..))`): one constant
+    /// of the structure type (ast_function.cpp:2452-2453; a `const`
+    /// variable's initializer folded, ast_to_hir.cpp:4841-4873), which
+    /// tree grafting moves into the variable's assignment from its
+    /// `assignment_tmp` (opt_tree_grafting.cpp:348-395). glsl_to_nir
+    /// copies the constant's `const_temp` to the variable
+    /// (glsl_to_nir.cpp:2833-2847, :1903-1913) and the variable's
+    /// constant initializer is the same constant (ast_to_hir.cpp:4904);
+    /// `nir_split_var_copies` and `nir_lower_var_copies` make the copy a
+    /// store of each leaf in turn, whose value `nir_lower_vars_to_ssa`
+    /// makes the constant itself. Each slot's store is so made here, at
+    /// its place in the IR's order (the leaves' order), its left-hand
+    /// side's chain first.
+    fn constant_structure_store(&mut self, v: ValueId) -> Result<(), PassError> {
+        let m = self.m;
+        let Some(&Op::StoreLocal { local, src, write_mask, .. }) = m.def(v) else {
+            return Err(shape("a structure constructor"));
+        };
+        let s = local_slot(m, local.0 as usize).ok_or(shape("a structure constructor"))?;
+        let at = self.statement_start();
+        let (deref, _) = self.at(at, |t| t.store_slot_deref(v, s))?;
+        let comps = self.deref_comps(deref);
+        let want = self.deref_bits(deref);
+        self.store_to(None, deref, want, comps, src, write_mask & ((1 << comps) - 1), true)
     }
 
     /// The `record_ctor` of type `ty` of the constructor whose key is
