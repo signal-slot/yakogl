@@ -115,7 +115,7 @@ G31 mock and prints what the image has to hold. The sizes follow from it:
 
 | What | Needed | In the image |
 |---|---|---|
-| the C heap, for one link | 2.2 MiB | 8 MiB |
+| the C heap: one link, and the programs' sources, which stay | 2.2 MiB and 0.4 MiB | 8 MiB |
 | the compile's scratch | under 2 MiB | 16 MiB |
 | the shader store (`YAKOGL_SHADERC_KEEP_BYTES`) | 0.35 MiB | 1 MiB |
 | the main stack | between 128 and 192 KiB | 512 KiB |
