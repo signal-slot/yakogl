@@ -1037,6 +1037,8 @@ sensitivity reports `mag_switch` only in a `report-es2` build
 end's module unchanged, so the program a non-variant draw takes, and #367's
 corpus verdicts, do not move.
 
+On arch 7 the remap is made elsewhere, `mali-arch7-backend.md` section 10.
+
 **What the vertex stage gets.** For `vcube.vert` (level `u_lod`, a
 uniform), the keyed program adds, before the cube sequence of (b):
 

@@ -388,6 +388,22 @@ pub fn shader_of_bound<'r, 'a>(
     bound: Option<&'a [Option<u8>]>,
     arena: &'r Arena<'a>,
 ) -> Result<Shader<'r, 'a>, PassError> {
+    shader_of_keyed(m, partner, fp16, bound, 0, arena)
+}
+
+/// [`shader_of_bound`] with the ES 2.0 magnification switch: a look-up at
+/// an explicit level of a sampler binding in `mag_switch` (bit b: binding
+/// b, [`crate::shaderc::LodKey::mag_switch`]) reads its level through
+/// lodkey.rs' remap, `lod <= 0.5 ? -1.0 : lod` ([`Tx::look_up`]). Mesa has
+/// no such step; with 0 the shader is Mesa's.
+pub fn shader_of_keyed<'r, 'a>(
+    m: &Module<'a>,
+    partner: Option<&Module<'_>>,
+    fp16: &dyn Fn(&str) -> bool,
+    bound: Option<&'a [Option<u8>]>,
+    mag_switch: u32,
+    arena: &'r Arena<'a>,
+) -> Result<Shader<'r, 'a>, PassError> {
     /* the classes as Mesa's lower_precision gives them, which this path
      * builds (precision.rs `mesa_classes`) */
     let mesa = precision::mesa_classes(m)?;
@@ -456,7 +472,7 @@ pub fn shader_of_bound<'r, 'a>(
         m = shape.module(instrs, &m);
     }
     let (m, user) = unsafe { keep_module(m, user, mark, arena) }?;
-    translate(&m, place, user, bound, arena)
+    translate(&m, place, user, bound, mag_switch, arena)
 }
 
 /// Give back what the module's rewrites allocated from `mark` on but the
@@ -510,6 +526,7 @@ fn translate<'r, 'a>(
     place: Option<Placement<'a>>,
     user: user_calls::Calls<'a>,
     bound: Option<&'a [Option<u8>]>,
+    mag_switch: u32,
     arena: &'r Arena<'a>,
 ) -> Result<Shader<'r, 'a>, PassError> {
     let stage = if m.stage == SHC_STAGE_FRAGMENT { Stage::Fragment } else { Stage::Vertex };
@@ -652,6 +669,7 @@ fn translate<'r, 'a>(
             uniforms,
             inputs,
             bound,
+            mag_switch,
             outputs,
             consts: AVec::new(),
             record_ctors: AVec::new(),
@@ -871,6 +889,8 @@ struct Tx<'m, 's, 'r, 'a> {
     inputs: &'a mut [VarId],
     /// The link's attribute locations by the module's ([`shader_of_bound`]).
     bound: Option<&'a [Option<u8>]>,
+    /// The bindings whose explicit levels are remapped ([`shader_of_keyed`]).
+    mag_switch: u32,
     outputs: &'a mut [VarId],
     /// Each `const_temp` and its value, in the order made: their
     /// initializers are stored at the end ([`Tx::initializers`]).

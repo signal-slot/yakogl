@@ -94,6 +94,7 @@ use super::super::lower_samplers;
 use super::super::{AluType, SampledType, SamplerDim, SamplerType, Tex, TexOp, TexSrcType};
 use super::call::constant_expr;
 use crate::shaderc::online::ir::{ScalarType, TexDim, TexLod};
+use crate::shaderc::online::lodkey::{MAGNIFY_LOD, MAG_SWITCH_C};
 use crate::shaderc::SHC_UNIFORM_NO_BLOCK;
 
 /// The built-ins this file builds.
@@ -631,7 +632,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         };
         if let Some(t) = lod {
             let a = *args.get(1).ok_or(shape("a look-up's level"))?;
-            srcs[n] = (t, self.argument(a, 1, None)?);
+            let mut x = self.argument(a, 1, None)?;
+            if t == TexSrcType::Lod && self.switches_at_half(v) {
+                x = self.mag_switched(x)?;
+            }
+            srcs[n] = (t, x);
             n += 1;
         }
         /* a look-up of a mediump or lowp sampler is 16-bit (precision.rs) */
@@ -643,6 +648,26 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.b.insert(i)?;
         self.first[v.0 as usize] = self.made_since(mark);
         Ok(self.b.sh.instr(i).def)
+    }
+
+    /// Whether the look-up `v` reads a binding of the magnification switch
+    /// at 0.5 ([`super::shader_of_keyed`]).
+    fn switches_at_half(&self, v: ValueId) -> bool {
+        match self.m.def(v) {
+            Some(&Op::Tex { sampler, .. }) => {
+                1u32.checked_shl(u32::from(sampler)).is_some_and(|b| self.mag_switch & b != 0)
+            }
+            _ => false,
+        }
+    }
+
+    /// The level `lod` as lodkey.rs' remap gives it to the hardware, which
+    /// magnifies at levels at or below 0: `lod <= 0.5 ? -1.0 : lod`.
+    fn mag_switched(&mut self, lod: DefId) -> Result<DefId, PassError> {
+        let half = self.b.imm_f32(MAG_SWITCH_C)?;
+        let magnify = self.b.imm_f32(MAGNIFY_LOD)?;
+        let le = self.b.alu(NirOp::Fge, &[AluSrc::from(half), AluSrc::from(lod)])?;
+        Ok(self.b.alu(NirOp::Bcsel, &[AluSrc::from(le), AluSrc::from(magnify), AluSrc::from(lod)])?)
     }
 
     /// The value of the argument `a` over `width` lanes, made where the

@@ -75,7 +75,7 @@ use super::io_link::VaryingLink;
 use super::io_vs::{self, VaryingSection};
 use super::link_varyings::{Place, Placement};
 use super::pipeline::{self, FragmentOptions, Options, Variant};
-use super::product::{at_ssa, front, front_over, precisions, Fp16, Sources};
+use super::product::{at_ssa, at_ssa_keyed, front, front_over, precisions, Fp16, Sources};
 use super::select;
 pub use super::select::MovedRow;
 use super::select_bifrost::{self, Idvs};
@@ -378,7 +378,11 @@ fn compile_error(e: super::compile_bifrost::CompileError) -> PassError {
 
 /// Both stages of `src` at the `ssa` point in `a`, the run's own stage
 /// translated last (as product.rs `run`), and the link's facts; `f` runs
-/// on them.
+/// on them. The compile's sampler-state key (`shaderc::compile_lod_key`,
+/// which `backend.rs` `arch7_program` sets to the vertex record's) moves
+/// the vertex shader's magnification switch: the G31's texture unit
+/// magnifies at levels at or below 0, ES 2.0 at or below 0.5 with mag
+/// LINEAR and min NEAREST_MIPMAP_* (lodkey.rs).
 fn with_pair<'a, T>(
     a: &'a Arena<'a>,
     src: Sources<'_>,
@@ -391,6 +395,7 @@ fn with_pair<'a, T>(
     let fp16f = Fp16::of(SHC_STAGE_FRAGMENT, src.fs, a).ok_or_else(|| oom(()))?;
     let placement = Placement::of(&vm, &fm, a)?;
     let places: &[Place] = placement.places(&fm, a)?;
+    let switch = crate::shaderc::compile_lod_key().mag_switch;
     /* the room of the precision lists comes before the shaders; the other
      * stage gives the instruction table's far end back at once, as it did
      * before the link's passes ahead of it ([`ahead_of_link`]) */
@@ -400,11 +405,11 @@ fn with_pair<'a, T>(
         let mut fsh = at_ssa(&fm, &vm, &fp16f, None, a)?;
         let fs_prec3 = precisions(&fsh, mode::SHADER_IN, fs_room, a)?;
         fsh.instrs_from_far_end()?;
-        let vsh = at_ssa(&vm, &fm, &fp16v, bound, a)?;
+        let vsh = at_ssa_keyed(&vm, &fm, &fp16v, bound, switch, a)?;
         let vs_prec = precisions(&vsh, mode::SHADER_OUT, vs_room, a)?;
         (vsh, fsh, vs_prec, fs_prec3)
     } else {
-        let mut vsh = at_ssa(&vm, &fm, &fp16v, bound, a)?;
+        let mut vsh = at_ssa_keyed(&vm, &fm, &fp16v, bound, switch, a)?;
         let vs_prec = precisions(&vsh, mode::SHADER_OUT, vs_room, a)?;
         vsh.instrs_from_far_end()?;
         let fsh = at_ssa(&fm, &vm, &fp16f, None, a)?;

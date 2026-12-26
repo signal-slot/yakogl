@@ -19,7 +19,9 @@ vertex shader, fs), and <name>.textures, each stage's texture count
 (Mesa's `texture_count`, the last bit of `textures_used` plus one,
 pan_compiler.c:305-306) as the trace's Renderer State of the vertex job
 and of the fragment job print it ("vs N", "fs N"). The pairs are the dEQP-GLES2 shaders named in each
-file's first line, as dEQP's log printed them; the product's arch-7 compile
+file's first line, as dEQP's log printed them (vertex_*_lod_switch: with the
+ES 2.0 magnification switch written in, which a keyed compile of
+vertex_*_lod is held to); the product's arch-7 compile
 of them (src/shaderc/online/mali/snir/product_bifrost.rs `compile_pair`) is
 held to these bytes (product_bifrost_tests.rs). The shim is nir_refs.py's
 (--build-dir, MESA_SHIM_WORK, $CONNECTED_DEPS_DIR/mesa-shim). One line per

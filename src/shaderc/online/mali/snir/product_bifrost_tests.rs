@@ -265,6 +265,42 @@ fn programs_are_mesa_s(dir: &str) {
     }
 }
 
+/// The ES 2.0 magnification switch (3.7.8, c = 0.5 with mag LINEAR and min
+/// NEAREST_MIPMAP_*) of dEQP-GLES2's vertex look-ups, 2D and cube: under
+/// the sampler-state key of their binding the program is, byte for byte,
+/// Mesa's for the same source with the remap written in it (`0.5 >= u_lod
+/// ? -1.0 : u_lod`, testdata/v7/texc `*_lod_switch`); under no key, or
+/// another binding's, Mesa's for the source as it is. The rest of the
+/// record does not move.
+#[test]
+fn a_keyed_vertex_look_up_switches_to_magnification_at_one_half() {
+    use crate::shaderc::{set_compile_lod_key, LodKey};
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata/v7/texc");
+    let read = |f: String| std::fs::read_to_string(dir.join(&f)).unwrap_or_else(|e| panic!("{f}: {e}"));
+    let _serial = store::test_lock();
+    for n in ["vertex_2d_lod", "vertex_cube_lod"] {
+        let (v, f) = (read(format!("{n}.vert")), read(format!("{n}.frag")));
+        let compiled = |mag_switch: u32| {
+            let old = set_compile_lod_key(LodKey { mag_switch, ..LodKey::NONE });
+            let p = compile(&v, &f);
+            set_compile_lod_key(old);
+            p.unwrap_or_else(|e| panic!("{n}, key {mag_switch}: {e}"))
+        };
+        let plain = compiled(0);
+        for (key, mesa) in [(0, n.into()), (1 << 3, n.into()), (1, format!("{n}_switch"))] {
+            let p = compiled(key);
+            let code = |v: &str| read(format!("{mesa}.{v}.code"));
+            let off = p.vs.secondary.expect("a varying program").0 as usize;
+            let (pos, var) = p.vs.stage.code.split_at(off);
+            assert!(is_mesa_s(pos, &[code("vs.position").trim()]), "{n}, key {key}: position bytes");
+            assert!(is_mesa_s(var, &[code("vs.varying").trim()]), "{n}, key {key}: varying bytes");
+            assert!(is_mesa_s(&p.fs.stage.code, &[code("fs").trim()]), "{n}, key {key}: fragment bytes");
+            assert_eq!((p.vs.stage.textures, &p.vs.stage.samplers), (1, &plain.vs.stage.samplers), "{n}, key {key}");
+            assert_eq!((&p.vs.varyings, &p.vs.attributes), (&plain.vs.varyings, &plain.vs.attributes), "{n}: {key}");
+        }
+    }
+}
+
 /// jm_ref/gl/attr_latefold.vert: `d`'s only use is a product by a vector
 /// of zeros of both signs, which the link keeps and the back end folds
 /// after the link numbered the locations; `d` keeps record 1 (with no
