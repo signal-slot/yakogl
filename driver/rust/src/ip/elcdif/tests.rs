@@ -4,7 +4,8 @@
 //! offsets from the display-path note (not from the driver), gives `CTRL`,
 //! `CTRL1`, `CTRL2` and `VDCTRL0` their `_SET`/`_CLR`/`_TOG` aliases, resets
 //! `CTRL` to 0xC000_0000, and clears `RUN` when `DOTCLK_MODE` is cleared (a
-//! stopped block finishes its FIFO and drops `RUN`). It logs every write.
+//! stopped block finishes its FIFO and drops `RUN`). Setting `SFTRST` gives
+//! the registers their reset values, `CLKGATE` with them. It logs every write.
 
 use super::*;
 use crate::model::TestEnv;
@@ -24,6 +25,8 @@ struct Fake {
     stuck_run: bool,
     /// `SFTRST` ignores clears.
     stuck_reset: bool,
+    /// Setting `SFTRST` resets nothing and sets no `CLKGATE`.
+    no_soft_reset: bool,
 }
 
 impl Fake {
@@ -33,6 +36,7 @@ impl Fake {
             log: RefCell::new(vec![]),
             stuck_run: false,
             stuck_reset: false,
+            no_soft_reset: false,
         };
         f.regs.borrow_mut().insert(CTRL, 0xc000_0000);
         f
@@ -76,6 +80,10 @@ impl Mmio for Fake {
             if base == CTRL {
                 if self.stuck_reset {
                     v |= 0x8000_0000;
+                }
+                if off & 0xf == 4 && val & 0x8000_0000 != 0 && !self.no_soft_reset {
+                    self.regs.borrow_mut().clear();
+                    v = 0xc000_0000;
                 }
                 if v & 0x0002_0000 == 0 && !self.stuck_run {
                     v &= !1;
@@ -153,6 +161,47 @@ fn reset_releases_sftrst_then_clkgate_and_pulses_the_fifo_clear() {
             (0x18, 0x0020_0000),
         ]
     );
+}
+
+/// What Linux leaves at a warm reboot: out of reset, scanning out.
+fn left_running() -> Fake {
+    let m = Fake::new();
+    m.set(CTRL, 0x000a_0f21); // BYPASS_COUNT DOTCLK_MODE 24/24 MASTER RUN
+    m.set(0xb0, 800 | (1 << 18));
+    m
+}
+
+/// `configure` would refuse a running block (EBUSY): `reset` stops it first,
+/// and only then clears the FIFO.
+#[test]
+fn reset_stops_a_block_that_runs() {
+    let (m, e) = (left_running(), TestEnv::default());
+    let mut d = Elcdif::new(&m, &e, BASE);
+    d.reset().unwrap();
+    assert_eq!(m.reg(CTRL) & 0x0002_0001, 0, "DOTCLK_MODE and RUN clear");
+    assert_eq!(m.writes()[4..], [(0x08, 1 << 17), (0xb0, 800), (0x14, 0x0020_0000), (0x18, 0x0020_0000)]);
+    assert_eq!(*e.waited_us.borrow(), 0, "no soft reset, no timeout");
+    d.configure(&M800, Format::Xrgb8888).unwrap();
+}
+
+/// A block that never drops `RUN` goes through the soft reset, in bounded
+/// time; one whose soft reset does not answer is an error.
+#[test]
+fn reset_puts_a_wedged_block_through_the_soft_reset() {
+    let (mut m, e) = (left_running(), TestEnv::default());
+    m.stuck_run = true;
+    let mut d = Elcdif::new(&m, &e, BASE);
+    d.reset().unwrap();
+    assert!(m.writes().contains(&(0x04, 0x8000_0000)));
+    assert_eq!(m.reg(CTRL), 0);
+    assert_eq!(*e.waited_us.borrow(), u64::from(STOP_US));
+    d.configure(&M800, Format::Xrgb8888).unwrap();
+
+    let (mut m, e) = (left_running(), TestEnv::default());
+    m.stuck_run = true;
+    m.no_soft_reset = true;
+    assert_eq!(Elcdif::new(&m, &e, BASE).reset(), Err(-errno::ETIMEDOUT));
+    assert_eq!(*e.waited_us.borrow(), u64::from(STOP_US) + 1000);
 }
 
 #[test]

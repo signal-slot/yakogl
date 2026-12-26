@@ -33,6 +33,14 @@
 //!    then pulses `CTRL1.FIFO_CLEAR` (set through +4, then cleared through
 //!    +8). Nothing else of the block is written before the reset is
 //!    released: a write to a register of a block in reset is lost.
+//!    A block that is already out of reset keeps running through that (after a
+//!    warm reboot from Linux `CTRL` is out of reset with `RUN` set), and "you
+//!    can't re-program the controller if it is still running" (L
+//!    `mxsfb_reset_block`), so `reset` then stops it as rule 5 says, before the
+//!    FIFO clear. If it does not stop in [`STOP_US`] (a scanout wedged in an
+//!    underflow keeps `RUN`), the block is put through the manual's soft reset:
+//!    set `SFTRST`, wait until the block sets `CLKGATE`, release both (N, RM
+//!    13.3.2.6 p.2865).
 //! 2. The polarity bits say how a signal leaves the block: 1 is active high
 //!    (N, RM p.2880; L: `VDCTRL0_HSYNC_ACT_HIGH`). [`Polarity`] is therefore
 //!    what the block it feeds wants on its input, which is not always the
@@ -57,6 +65,7 @@
 use crate::env::Env;
 use crate::errno;
 use crate::mmio::{field, get, Mmio};
+use crate::ylog;
 
 pub mod r {
     pub const CTRL: usize = 0x00;
@@ -133,6 +142,10 @@ pub mod r {
 
 /// Polls of a clear bit, each 1 us apart (L: `RESET_TIMEOUT` 1000 us).
 const POLLS: u32 = 1000;
+/// How long `RUN` may take to clear once `DOTCLK_MODE` is off, us: more than a
+/// whole frame at 24 Hz (41.7 ms). L and NXP's driver give 1000 us and go on
+/// with a warning; [`Elcdif::reset`] must know that the block has stopped.
+pub const STOP_US: u32 = 50_000;
 
 /// The polarities of the block's output signals: `true` is active low
 /// (rule 2).
@@ -222,12 +235,10 @@ impl<'a, M: Mmio, E: Env> Elcdif<'a, M, E> {
         self.mmio.write32(self.base + off, v)
     }
 
-    /// Clear `mask` of `CTRL` through the alias and wait for the block to
-    /// show it clear.
-    fn clear_poll(&self, mask: u32) -> Result<(), i32> {
-        self.wr(r::CTRL + r::CLR, mask);
-        for _ in 0..POLLS {
-            if self.rd(r::CTRL) & mask == 0 {
+    /// Wait until `CTRL & mask` is `want`, `limit_us` at the most.
+    fn poll(&self, mask: u32, want: u32, limit_us: u32) -> Result<(), i32> {
+        for _ in 0..limit_us {
+            if self.rd(r::CTRL) & mask == want {
                 return Ok(());
             }
             self.env.busy_wait_us(1);
@@ -235,14 +246,36 @@ impl<'a, M: Mmio, E: Env> Elcdif<'a, M, E> {
         Err(-errno::ETIMEDOUT)
     }
 
-    /// Release the block from reset and gate (rule 1). The block's clocks
-    /// must run. Leaves the block idle, not configured.
-    pub fn reset(&mut self) -> Result<(), i32> {
-        self.configured = false;
+    /// Clear `mask` of `CTRL` through the alias and wait for the block to
+    /// show it clear.
+    fn clear_poll(&self, mask: u32) -> Result<(), i32> {
+        self.wr(r::CTRL + r::CLR, mask);
+        self.poll(mask, 0, POLLS)
+    }
+
+    /// `SFTRST` and `CLKGATE` out (rule 1).
+    fn release(&self) -> Result<(), i32> {
         self.clear_poll(r::ctrl::SFTRST)?;
         self.wr(r::CTRL + r::CLR, r::ctrl::CLKGATE);
         self.clear_poll(r::ctrl::SFTRST)?;
-        self.clear_poll(r::ctrl::CLKGATE)?;
+        self.clear_poll(r::ctrl::CLKGATE)
+    }
+
+    /// Release the block from reset and gate, and stop it if it runs (rule 1).
+    /// The block's clocks must run. Leaves the block idle, not configured.
+    pub fn reset(&mut self) -> Result<(), i32> {
+        self.configured = false;
+        self.release()?;
+        if self.rd(r::CTRL) & r::ctrl::RUN != 0 {
+            ylog!(self.env, Inf, "elcdif: running at entry, stopping it");
+            if self.disable().is_err() {
+                ylog!(self.env, Wrn, "elcdif: RUN still set after {} us, soft reset", STOP_US);
+                self.wr(r::CTRL + r::SET, r::ctrl::SFTRST);
+                self.poll(r::ctrl::CLKGATE, r::ctrl::CLKGATE, POLLS)?;
+                self.release()?;
+                self.poll(r::ctrl::RUN, 0, 1)?;
+            }
+        }
         self.wr(r::CTRL1 + r::SET, r::ctrl1::FIFO_CLEAR);
         let _ = self.rd(r::CTRL1);
         self.wr(r::CTRL1 + r::CLR, r::ctrl1::FIFO_CLEAR);
@@ -369,14 +402,7 @@ impl<'a, M: Mmio, E: Env> Elcdif<'a, M, E> {
     /// when `RUN` does not clear in time (then `-ETIMEDOUT`).
     pub fn disable(&mut self) -> Result<(), i32> {
         self.wr(r::CTRL + r::CLR, r::ctrl::DOTCLK_MODE);
-        let mut res = Err(-errno::ETIMEDOUT);
-        for _ in 0..POLLS {
-            if self.rd(r::CTRL) & r::ctrl::RUN == 0 {
-                res = Ok(());
-                break;
-            }
-            self.env.busy_wait_us(1);
-        }
+        let res = self.poll(r::ctrl::RUN, 0, STOP_US);
         let v4 = self.rd(r::VDCTRL4);
         self.wr(r::VDCTRL4, v4 & !r::vdctrl4::SYNC_SIGNALS_ON);
         res

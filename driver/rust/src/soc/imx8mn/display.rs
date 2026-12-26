@@ -30,9 +30,13 @@
 //!    `display: mode WxH@<pixel clock Hz> from edid|fallback, fit <verdict>`.
 //!
 //! [`start`]:
-//! 5. VIDEO_PLL1 and the pixel root for the chosen pixel clock (again
+//! 5. The eLCDIF's reset, which stops one that Linux left running (a warm
+//!    reboot, `ip::elcdif` rule 1), while its clock is still step 1's; then
+//!    VIDEO_PLL1 and the pixel root for the chosen pixel clock (again
 //!    [`disp_clk::enable_display_roots`], which writes only what changed).
-//! 6. The eLCDIF: reset, timing, framebuffer (XRGB8888, stride = width x 4).
+//!    Linux has the same order (v6.12 mxsfb_kms.c `mxsfb_crtc_mode_set_nofb`:
+//!    the block's reset, then the clock's rate).
+//! 6. The eLCDIF: timing, framebuffer (XRGB8888, stride = width x 4).
 //! 7. The DSIM: [`samsung_dsim::attach_for`] with [`IMX8MN`], the lane rate
 //!    `mode_fit` found, the 12 MHz reference, the video mode the bridge asks for
 //!    ([`adv7535::DSI_MODE_FLAGS`]: sync pulses); data lanes held.
@@ -423,14 +427,14 @@ pub fn start<M: Mmio, E: Env, B: Env>(
     fb_phys: u64,
 ) -> Result<(), Failed> {
     let md = &c.mode;
+    let mut lcd = Elcdif::new(m, os, b.lcdif);
+    lcd.reset().map_err(at(stage::LCDIF))?;
     let plan =
         disp_clk::enable_display_roots(m, b.ccm, b.anatop, os, md.pixel_clock_hz).map_err(at(stage::PIXEL_CLOCK))?;
     let real = plan.pll_hz / plan.div;
     if real != md.pixel_clock_hz {
         ylog!(os, Wrn, "display: pixel clock {} Hz for a {} Hz mode", real, md.pixel_clock_hz);
     }
-    let mut lcd = Elcdif::new(m, os, b.lcdif);
-    lcd.reset().map_err(at(stage::LCDIF))?;
     lcd.configure(&lcdif_timing(md), Format::Xrgb8888).map_err(at(stage::LCDIF))?;
     lcd.set_framebuffer(fb_phys, md.hactive * FB_BPP, Format::Xrgb8888).map_err(at(stage::LCDIF))?;
     let link = Link {
@@ -977,7 +981,7 @@ mod tests {
     }
 
     #[test]
-    fn start_runs_pixel_clock_lcdif_dsim_then_the_bridge() {
+    fn start_runs_lcdif_reset_pixel_clock_lcdif_dsim_then_the_bridge() {
         let log: Log = Rc::default();
         let hw = Hw::new(&log);
         let adv = Adv::new(&log, &wsd034::EDID);
@@ -997,7 +1001,7 @@ mod tests {
         let run = pos(&l, |e| matches!(e, Ev::W(a, v) if *a == B.lcdif + lr::CTRL + lr::SET && *v == lr::ctrl::RUN));
         let video = rpos(&l, w(B.dsim + dr::DSI_ESCMODE as usize));
         let lanes = pos(&l, |e| matches!(e, Ev::I2c(BUS_DSI_CEC, 0x1c, _)));
-        let order = [pixel, lcd_reset, timing, cur, pll, standby, run, video, lanes];
+        let order = [lcd_reset, pixel, timing, cur, pll, standby, run, video, lanes];
         assert!(order.windows(2).all(|p| p[0] < p[1]), "{order:?}");
         // 59.4 MHz from 594 MHz / 10; the framebuffer and its 800-pixel line
         assert_eq!(hw.peek(B.ccm + 0xa500), 0x1100_0009);
@@ -1026,6 +1030,29 @@ mod tests {
         let pms = samsung_dsim::programmed_pms(&hw, B.dsim, IMX8MN_DSIM_REF_HZ).unwrap();
         assert_eq!(pms.fout_hz, 356_400_000);
         assert!(!samsung_dsim::is_held(&hw, B.dsim));
+        assert!(lcdif_status(&hw, &os, &B).running);
+    }
+
+    /// A warm reboot from Linux leaves the eLCDIF scanning out: the chain
+    /// stops it, before the pixel clock changes, and comes up as from cold.
+    #[test]
+    fn start_stops_an_lcdif_left_running() {
+        let log: Log = Rc::default();
+        let hw = Hw::new(&log);
+        hw.poke(B.lcdif + lr::CTRL, 0x000a_0f21);
+        hw.poke(B.lcdif + lr::VDCTRL4, lr::vdctrl4::SYNC_SIGNALS_ON | 800);
+        let adv = Adv::new(&log, &wsd034::EDID);
+        let os = TestEnv::default();
+        let c = prepare(&hw, &os, &adv, &B, |_| Ok(()), FB_1080).unwrap();
+        log.borrow_mut().clear();
+        start(&hw, &os, &adv, &B, &c, 0x6800_0000).unwrap();
+        let l = log.borrow();
+        let clr = B.lcdif + lr::CTRL + lr::CLR;
+        let stop = pos(&l, |e| *e == Ev::W(clr, lr::ctrl::DOTCLK_MODE));
+        let sync_off = pos(&l, |e| *e == Ev::W(B.lcdif + lr::VDCTRL4, 800));
+        let pixel = pos(&l, w(B.ccm + 0xa500));
+        let timing = pos(&l, w(B.lcdif + lr::VDCTRL0));
+        assert!(stop < sync_off && sync_off < pixel && pixel < timing);
         assert!(lcdif_status(&hw, &os, &B).running);
     }
 
