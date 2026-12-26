@@ -630,7 +630,7 @@ pub fn programmed_pms(m: &impl Mmio, base: usize, fin: u32) -> Option<Pms> {
 
 #[cfg(test)]
 mod imx8mn_tests;
-#[cfg(test)]
+#[cfg(any(feature = "imx8mn", test))]
 pub mod mode_fit;
 #[cfg(test)]
 mod tests;

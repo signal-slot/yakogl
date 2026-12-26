@@ -7,14 +7,14 @@
 //! was first written for, or, for an external part, from its data sheet.
 
 /// The ADV7535 HDMI transmitter on I2C, fed by MIPI DSI.
-#[cfg(any(feature = "stm32mp2", test))]
+#[cfg(any(feature = "stm32mp2", feature = "imx8mn", test))]
 pub mod adv7535;
 #[cfg(any(feature = "am62p", test))]
 pub mod cdns_dphy;
 #[cfg(any(feature = "am62p", test))]
 pub mod cdns_dsi;
 /// D-PHY timing arithmetic, any SoC with a D-PHY transmitter.
-#[cfg(any(feature = "imx8mp", feature = "stm32mp2", test))]
+#[cfg(any(feature = "imx8mp", feature = "stm32mp2", feature = "imx8mn", test))]
 pub mod dphy_timing;
 /// The DesignWare HDMI QP TX controller and its RK3588 GRF glue.
 #[cfg(any(feature = "rk3588", test))]
@@ -29,13 +29,11 @@ pub mod dw_mipi_dsi;
 #[cfg(any(feature = "rk3588", test))]
 pub mod dw_wdt;
 /// An EDID base block's detailed timings as [`crate::video::VideoMode`],
-/// for `samsung_dsim::mode_fit`. Host tests only until the imx8mn feature
-/// exists.
-#[cfg(test)]
+/// for `samsung_dsim::mode_fit`.
+#[cfg(any(feature = "imx8mn", test))]
 pub mod edid;
-/// The i.MX 8M Nano's eLCDIF (the mxsfb family) in DOTCLK mode. Host tests
-/// only until the imx8mn feature exists.
-#[cfg(test)]
+/// The i.MX 8M Nano's eLCDIF (the mxsfb family) in DOTCLK mode.
+#[cfg(any(feature = "imx8mn", test))]
 pub mod elcdif;
 /// The RK3588 Samsung HDMI/DP combo PHY (HDPTX) in HDMI TMDS mode.
 #[cfg(any(feature = "rk3588", test))]
@@ -43,9 +41,8 @@ pub mod hdptx;
 #[cfg(any(feature = "imx8mp", test))]
 pub mod imx8mp_hdmi_phy;
 /// NXP's classic i.MX I2C controller as a polled master (the i.MX 8M
-/// Nano's I2C1-I2C4), with `ip::adv7535`'s bus over it. Host tests only
-/// until the imx8mn feature exists.
-#[cfg(test)]
+/// Nano's I2C1-I2C4), with `ip::adv7535`'s bus over it.
+#[cfg(any(feature = "imx8mn", test))]
 pub mod imx_i2c;
 #[cfg(any(feature = "imx8mp", test))]
 pub mod imx_pwm;
@@ -68,7 +65,7 @@ pub mod rk_iommu;
 /// The Rockchip SPI controller as a polled host (the RK3588's SPI2).
 #[cfg(any(feature = "rk3588", test))]
 pub mod rockchip_spi;
-#[cfg(any(feature = "imx8mp", test))]
+#[cfg(any(feature = "imx8mp", feature = "imx8mn", test))]
 pub mod samsung_dsim;
 /// On I2C only, on any SoC: always built.
 pub mod sn65dsi8x;
