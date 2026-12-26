@@ -1506,6 +1506,14 @@ impl Tree<'_, '_, '_> {
         }
     }
 
+    /// The value `v` is a `Plain` integer sum or product (GLSL's
+    /// `ir_binop_add` or `ir_binop_mul` of ints), a node of an integer
+    /// reduction ([`Tree::int_reduction`]).
+    fn int_tree_op(&self, v: ValueId) -> bool {
+        self.m.origin_of(v) == Some(Origin::Plain)
+            && matches!(self.op(v), Some(IrOp::Alu(AluOp::Iadd | AluOp::Imul, _)))
+    }
+
     /// The operation of a node `reassociate_constant` walks: [`Tree::tree_op`]'s,
     /// and for the shader NIR's entry also a `Plain` integer sum or product
     /// (opt_algebraic.cpp:175-216, :266-283 take any type; the walks'
@@ -2080,15 +2088,17 @@ impl Tree<'_, '_, '_> {
     fn rebalance(&mut self) -> Result<(), MaliError> {
         let n = self.instrs.len();
         /* the shader NIR's entry: GLSL rebalances an integer reduction as
-         * a float one (opt_rebalance_tree.cpp:166-183), which [`Tree::dsw`]
-         * does not build: a chain of three or more operations of one is
-         * refused, unless GLSL's `is_reduction` says it is no reduction
-         * ([`Tree::int_reduction`]), which GLSL leaves as it is */
+         * a float one (opt_rebalance_tree.cpp:166-183), which
+         * [`Tree::visit`] does ([`Tree::int_reduction`]); a chain of three
+         * or more operations of one whose `is_reduction` the IR does not
+         * tell is refused */
         if !self.fold {
             for i in 0..n {
                 let v = ValueId(i as u32);
                 if let Some(IrOp::Alu(op @ (AluOp::Iadd | AluOp::Imul), _)) = self.op(v) {
-                    if self.int_chain(v, op, 0) >= 3 && !self.unread_tree(v) && self.int_reduction(v) != Reduction::Not
+                    if self.int_chain(v, op, 0) >= 3
+                        && !self.unread_tree(v)
+                        && self.int_reduction(v) == Reduction::Unknown
                     {
                         return Err(MaliError::Rebalance);
                     }
@@ -2132,6 +2142,15 @@ impl Tree<'_, '_, '_> {
                 Reduction::Yes(k) if k > 2 => self.dsw(v)?,
                 Reduction::Unknown if self.chain(v) >= 3 => return Err(MaliError::Rebalance),
                 _ => {}
+            }
+        } else if handled && !self.fold && self.int_tree_op(v) {
+            /* an integer reduction: `is_reduction` takes any type
+             * (opt_rebalance_tree.cpp:201-257); an unknown one is refused
+             * in [`Tree::rebalance`] */
+            if let Reduction::Yes(k) = self.int_reduction(v) {
+                if k > 2 {
+                    self.dsw(v)?;
+                }
             }
         }
         let Some(IrOp::Alu(a, s)) = self.op(v) else { return Ok(()) };
@@ -2229,6 +2248,7 @@ impl Tree<'_, '_, '_> {
                     self.op(s.val),
                     Some(
                         IrOp::ConstF32(_)
+                            | IrOp::ConstI32(_)
                             | IrOp::LoadUniform { .. }
                             | IrOp::LoadInput { .. }
                             | IrOp::LoadLocal { index: None, .. }
