@@ -520,10 +520,13 @@ int main(int c, char **v) {
 EOF
 cc -O2 -o "$tmp/threads" "$tmp/threads.c" -lpthread
 check "shim, threads: the threaded program builds" $?
+# ROWTRACE_ROOT is set here, not inherited: when this self-test is a row of
+# a recording run (the nightly) the outer run's root (the checkout and the
+# cargo target directory) would leave /nonexistent unwritten.
 hung=0
 for i in $(seq 1 30); do
   rm -rf "$tmp/thr" && mkdir "$tmp/thr" || exit 1
-  ROWTRACE_DIR="$tmp/thr" LD_PRELOAD="$tmp/rowtrace.so" timeout 60 "$tmp/threads" 32 2200 || hung=$((hung + 1))
+  ROWTRACE_DIR="$tmp/thr" ROWTRACE_ROOT=/nonexistent LD_PRELOAD="$tmp/rowtrace.so" timeout 60 "$tmp/threads" 32 2200 || hung=$((hung + 1))
 done
 [ "$hung" = 0 ]
 check "shim, threads: a process whose 32 threads look at more paths than the table holds ends, 30 times of 30 ($hung did not)" $?
