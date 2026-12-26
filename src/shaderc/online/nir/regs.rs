@@ -359,7 +359,7 @@ impl<'a> Shader<'_, 'a> {
                                 });
                             }
                             let block = self.instr(i).block;
-                            pb.set(self, v, block, Slot::Def(value));
+                            pb.set(self, v, block, Slot::Def(value))?;
                             self.instr_remove(i);
                             if self.def_is_unused(reg) {
                                 self.instr_remove(self.def_instr(reg));
@@ -389,10 +389,7 @@ pub(super) enum Slot {
 }
 
 /// A [`Slot`] as [`PhiBuilder::slots`] holds it, four bytes: a def's
-/// index, or one of the two values no def has. The table has a slot per
-/// value per block, so its size is what lowering many variables in many
-/// blocks costs (Mesa's values keep a hash table of the blocks they were
-/// asked for, nir_phi_builder.c:62-64).
+/// index, or one of the two values no def has.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Packed(u32);
 
@@ -420,13 +417,25 @@ impl Packed {
     }
 }
 
-/// A `nir_phi_builder_value`: its size and where its block table starts
-/// in [`PhiBuilder::slots`].
+/// A `nir_phi_builder_value`: its size.
 #[derive(Clone, Copy)]
 struct Value {
     comps: u8,
     bits: u8,
-    base: usize,
+}
+
+/// What a value holds for a block, an entry of [`PhiBuilder::slots`]:
+/// the value, the block's index, the slot. `value` is `u32::MAX` in an
+/// entry not taken.
+#[derive(Clone, Copy)]
+struct Entry {
+    value: u32,
+    block: u32,
+    slot: Packed,
+}
+
+impl Entry {
+    const FREE: Entry = Entry { value: u32::MAX, block: 0, slot: Packed::ABSENT };
 }
 
 /// `struct nir_phi_builder` (nir_phi_builder.c:28-45), the blocks by
@@ -437,8 +446,18 @@ pub(super) struct PhiBuilder<'a> {
     /// 93-108), as a flat list of (block index, frontier block).
     frontier: AVec<'a, (u32, BlockId)>,
     values: AVec<'a, Value>,
-    /// Every value's block table, `num_blocks` entries each.
-    slots: AVec<'a, Packed>,
+    /// The blocks each value has an entry for, as Mesa's values keep a
+    /// hash table of the blocks they were asked for (nir_phi_builder.c:
+    /// 62-64), one table for all the values here: open addressing over a
+    /// power of two of entries, at most half of them taken. A slot per
+    /// value per block instead was the pass's whole cost on a shader of
+    /// many variables and many blocks, most of them read in the block
+    /// that stores them (dEQP's uniform_api.random.21: the inlined
+    /// compare functions' parameters).
+    slots: &'a mut [Entry],
+    taken: usize,
+    /// The work lists of [`PhiBuilder::add_value`], one flag per block.
+    queued: &'a mut [bool],
     /// The phis made and not yet placed, with their value, oldest first
     /// (each value's `phis` list; a value's list only grows while that
     /// value is asked for).
@@ -474,21 +493,27 @@ impl<'a> PhiBuilder<'a> {
             }
             block = sh.block_cf_tree_next(block);
         }
-        Ok(PhiBuilder { num_blocks, frontier, values: AVec::new(), slots: AVec::new(), phis: AVec::new() })
+        let queued = sh.arena.alloc_filled(num_blocks, false).map_err(oos)?;
+        Ok(PhiBuilder {
+            num_blocks,
+            frontier,
+            values: AVec::new(),
+            slots: &mut [],
+            taken: 0,
+            queued,
+            phis: AVec::new(),
+        })
     }
 
     /// `nir_phi_builder_add_value` (:120-176): the blocks of the iterated
     /// dominance frontier of `defs` (the end block excepted) need a phi.
     pub(super) fn add_value(&mut self, sh: &Shader<'_, 'a>, comps: u8, bits: u8, defs: &[bool]) -> R<u32> {
-        let base = self.slots.len();
-        for _ in 0..self.num_blocks {
-            self.slots.push(sh.arena, Packed::ABSENT).map_err(oos)?;
-        }
-        let queued = sh.arena.alloc_filled(self.num_blocks, false).map_err(oos)?;
+        let v = self.values.len() as u32;
+        self.queued.fill(false);
         let mut work: AVec<u32> = AVec::new();
         for (k, &d) in defs.iter().enumerate() {
             if d {
-                queued[k] = true;
+                self.queued[k] = true;
                 work.push(sh.arena, k as u32).map_err(oos)?;
             }
         }
@@ -501,28 +526,24 @@ impl<'a> PhiBuilder<'a> {
                 if from != cur || next == sh.imp.end_block {
                     continue;
                 }
-                let n = sh.block(next).index as usize;
-                if self.slots[base + n] == Packed::ABSENT {
-                    self.slots.as_mut_slice()[base + n] = Packed::NEEDS_PHI;
-                    if !queued[n] {
-                        queued[n] = true;
-                        work.push(sh.arena, n as u32).map_err(oos)?;
+                let n = sh.block(next).index;
+                if self.entry(v, n) == Packed::ABSENT {
+                    self.set_entry(sh, v, n, Packed::NEEDS_PHI)?;
+                    if !self.queued[n as usize] {
+                        self.queued[n as usize] = true;
+                        work.push(sh.arena, n).map_err(oos)?;
                     }
                 }
             }
         }
         work.release(sh.arena);
-        let v = self.values.len() as u32;
-        self.values.push(sh.arena, Value { comps, bits, base }).map_err(oos)?;
+        self.values.push(sh.arena, Value { comps, bits }).map_err(oos)?;
         Ok(v)
     }
 
-    /// Room for `values` more values' block tables at once: a table that
-    /// grows by doubling while each value's work lists are allocated after
-    /// it moves at every doubling and leaves its old buffer behind.
+    /// Room for `values` more values at once, so that the value table does
+    /// not move while each value's work list is allocated after it.
     pub(super) fn reserve_values(&mut self, sh: &Shader<'_, 'a>, values: usize) -> R<()> {
-        let slots = values.checked_mul(self.num_blocks).ok_or(MaliError::OutOfScratch)?;
-        self.slots.reserve(sh.arena, slots).map_err(oos)?;
         self.values.reserve(sh.arena, values).map_err(oos)?;
         Ok(())
     }
@@ -532,14 +553,72 @@ impl<'a> PhiBuilder<'a> {
         self.num_blocks
     }
 
+    /// Where the entry of value `v` and block index `b` is in a table of
+    /// `len` entries (a power of two), before probing.
+    fn home(v: u32, b: u32, len: usize) -> usize {
+        let h = v.wrapping_mul(0x9E37_79B1) ^ b.wrapping_mul(0x85EB_CA6B);
+        (h ^ (h >> 15)) as usize & (len - 1)
+    }
+
+    /// What value `v` holds for the block of index `b`.
+    fn entry(&self, v: u32, b: u32) -> Packed {
+        if self.slots.is_empty() {
+            return Packed::ABSENT;
+        }
+        let mask = self.slots.len() - 1;
+        let mut at = Self::home(v, b, self.slots.len());
+        loop {
+            let e = self.slots[at];
+            if e.value == u32::MAX {
+                return Packed::ABSENT;
+            }
+            if e.value == v && e.block == b {
+                return e.slot;
+            }
+            at = (at + 1) & mask;
+        }
+    }
+
+    /// Value `v` holds `s` for the block of index `b`.
+    fn set_entry(&mut self, sh: &Shader<'_, 'a>, v: u32, b: u32, s: Packed) -> R<()> {
+        if (self.taken + 1) * 2 > self.slots.len() {
+            let len = (self.slots.len() * 2).max(64);
+            let old = core::mem::replace(&mut self.slots, sh.arena.alloc_filled(len, Entry::FREE).map_err(oos)?);
+            for e in old.iter().filter(|e| e.value != u32::MAX) {
+                let mut at = Self::home(e.value, e.block, len);
+                while self.slots[at].value != u32::MAX {
+                    at = (at + 1) & (len - 1);
+                }
+                self.slots[at] = *e;
+            }
+            // SAFETY: the old table's entries were copied and nothing
+            // refers to it any more.
+            unsafe { sh.arena.give_back(old) };
+        }
+        let mask = self.slots.len() - 1;
+        let mut at = Self::home(v, b, self.slots.len());
+        loop {
+            let e = &mut self.slots[at];
+            if e.value == u32::MAX {
+                *e = Entry { value: v, block: b, slot: s };
+                self.taken += 1;
+                return Ok(());
+            }
+            if e.value == v && e.block == b {
+                e.slot = s;
+                return Ok(());
+            }
+            at = (at + 1) & mask;
+        }
+    }
+
     fn slot(&self, sh: &Shader, v: u32, b: BlockId) -> Slot {
-        self.slots[self.values[v as usize].base + sh.block(b).index as usize].slot()
+        self.entry(v, sh.block(b).index).slot()
     }
 
     /// `nir_phi_builder_value_set_block_def` (:178-188).
-    pub(super) fn set(&mut self, sh: &Shader, v: u32, b: BlockId, s: Slot) {
-        let n = self.values[v as usize].base + sh.block(b).index as usize;
-        self.slots.as_mut_slice()[n] = Packed::of(s);
+    pub(super) fn set(&mut self, sh: &Shader<'_, 'a>, v: u32, b: BlockId, s: Slot) -> R<()> {
+        self.set_entry(sh, v, sh.block(b).index, Packed::of(s))
     }
 
     /// `nir_phi_builder_value_get_block_def` (:190-262): the closest
@@ -564,7 +643,7 @@ impl<'a> PhiBuilder<'a> {
                     sh.instr_mut(phi).block = dom;
                     self.phis.push(sh.arena, (v, phi)).map_err(oos)?;
                     let d = sh.instr(phi).def;
-                    self.set(sh, v, dom, Slot::Def(d));
+                    self.set(sh, v, dom, Slot::Def(d))?;
                     d
                 }
                 Slot::Def(d) => d,
@@ -576,7 +655,7 @@ impl<'a> PhiBuilder<'a> {
             if self.slot(sh, v, b) != Slot::Absent {
                 break;
             }
-            self.set(sh, v, b, Slot::Def(def));
+            self.set(sh, v, b, Slot::Def(def))?;
             b = sh.block(b).idom;
         }
         Ok(def)

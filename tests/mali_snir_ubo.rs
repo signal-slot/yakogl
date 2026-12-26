@@ -35,6 +35,18 @@
 //!   vertex shader's own block (snir/select.rs `moved_dword`), so the GL
 //!   core writes it into the vertex block too.
 //!
+//! A fourth shape is a load past the FAU's 128 words (`deqp_snir_ubo_r21`,
+//! dEQP-GLES2 uniform_api.random.21, its pair and Mesa's words in
+//! tools/mali/testdata/, drawn with `--zero-uniforms`: a struct uniform
+//! holds a sampler). Mesa's `bi_pick_ubo` stops pushing at the first load
+//! that does not fit, and every load from there on stays an `LD_PKA` from
+//! uniform buffer 0 (bi_opt_push_ubo.c:120-147, :183-186), `u_var3`, a
+//! mediump float alone in its word, an `LD_PKA.i16`. The refusal was "a
+//! uniform past the FAU's 128 words" (`MaliError::UboFallback`): the path
+//! kept no block for a program that loads one (mod.rs
+//! `finish_passes_nir`), and `fau.rs`
+//! `keep_loads` loaded no 16-bit word.
+//!
 //! The programs are dEQP-GLES2's, in tests/fixtures/mali_snir_ubo/, with
 //! Mesa 26.2.1's words drawn by tools/mali/deqp_ref.sh on the drm-shim
 //! (`--uniform-values`). Each is compiled twice: by
@@ -127,7 +139,12 @@ fn compiled(vs: &str, fs: &str) -> Result<(Vec<u64>, Vec<u64>), String> {
 /// position then varying program (the varying one at the reference's
 /// `secondary_offset`, in bytes), the fragment shader's.
 fn differences(name: &str, vs: &[u64], fs: &[u64]) -> Vec<String> {
-    let json = testdata(&format!("{name}.expect.json"));
+    differences_from(name, &testdata(&format!("{name}.expect.json")), vs, fs)
+}
+
+/// [`differences`] against the reference `json`.
+fn differences_from(name: &str, json: &str, vs: &[u64], fs: &[u64]) -> Vec<String> {
+    let json = json.to_string();
     let mut want_vs = region_words(&json, "vs.position").expect("the reference has vs.position");
     if let Some(var) = region_words(&json, "vs.varying") {
         let off = after(&json, "secondary_offset")
@@ -247,4 +264,51 @@ fn the_vertex_record_names_the_moved_uniform() {
             );
         }
     }
+}
+
+/// uniform_api.random.21: the reference in tools/mali/testdata, drawn
+/// without uniform values (every uniform word is 0).
+const PAST_FAU: &str = "deqp_snir_ubo_r21";
+
+fn past_fau() -> Reference {
+    Reference { uniform_values: false, ..Reference::load(PAST_FAU) }
+}
+
+/// Both stages of uniform_api.random.21 load the words past the FAU's 128
+/// from uniform buffer 0 and give Mesa's words.
+#[test]
+fn a_load_past_the_fau_gives_mesa_s_words() {
+    let r = past_fau();
+    let d = match compiled(&r.vs, &r.fs) {
+        Ok((v, f)) => differences_from(PAST_FAU, &r.json, &v, &f),
+        Err(e) => vec![format!("{PAST_FAU}: refused: {e}")],
+    };
+    assert!(d.is_empty(), "{}", d.join("\n"));
+}
+
+/// The records of uniform_api.random.21 give Mesa's words and facts, and
+/// each keeps the uniform block its program loads from memory.
+///
+/// Compiled in a scratch of its own: when this was written the path's
+/// runs held more than the product's `store::SCRATCH_BYTES` (4 MiB) for
+/// this program ("the scratch arena ran out"), which is the scratch's
+/// question, not the block's; tests/mali_snir_routegap.rs has the
+/// program in the product's scratch.
+#[test]
+fn the_records_keep_the_block_past_the_fau() {
+    let r = past_fau();
+    let _keep = store::test_keep();
+    let src = product::Sources { vs: r.vs.as_bytes(), fs: r.fs.as_bytes(), map: None };
+    let mut stages = [SHC_STAGE_VERTEX, SHC_STAGE_FRAGMENT].map(|stage| {
+        let mut buf = vec![0u8; 64 << 20];
+        let scratch = yakogl::shaderc::online::arena::Arena::new(&mut buf);
+        let (sh, _) = compile_program_stage(stage, src, 1, &scratch, store::keep())
+            .unwrap_or_else(|e| panic!("{PAST_FAU}: the shader NIR path refuses stage {stage}: {e:?}"));
+        let rec = MaliShader::of(&sh).expect("a Mali record");
+        assert!(!rec.ubo.is_empty(), "{PAST_FAU}: stage {stage} keeps the block it loads");
+        Some(mali_ref::stage_of(&sh))
+    });
+    let p = Pair { vs: stages[0].take().expect("the vertex stage"), fs: stages[1].take().expect("the fragment stage") };
+    let d = mali_ref::differences_members(&r, &p, true);
+    assert!(d.is_empty(), "{PAST_FAU}: {}", d.join("\n"));
 }

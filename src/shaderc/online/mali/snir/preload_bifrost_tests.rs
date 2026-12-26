@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The arch-7 frame shaders (preload_bifrost.rs) against Mesa 26.2.1's own
-//! on the Mali-G31: tools/mali/testdata/v7/internal, which
-//! tools/mali/panfrost/internal_ref.py draws on the drm-shim
-//! (`BIFROST_MESA_DEBUG=shaders,internal`).
+//! on the Mali-G31: tools/mali/testdata/v7/internal, drawn on the drm-shim
+//! (`BIFROST_MESA_DEBUG=shaders,internal`) by tools/mali/panfrost/internal_ref.py,
+//! which is not in this tree: it comes with the driver half, with the row
+//! that draws the directory both ways.
 //!
 //! For each program: the NIR [`build_nir`] makes, printed and normalised,
 //! is Mesa's print at selection (`<name>.fs.nir`); the compile's three
@@ -107,7 +108,7 @@ fn the_frame_shaders_are_mesa_s() {
 
 /// What the frame builder reads of each program: the coordinate as one
 /// LD_VAR message of two fp32 components (Mesa's Renderer States of the
-/// preload frames, tools/mali/panfrost/tests/jm_programs.rs), no ATEST
+/// preload frames, the driver half's tools/mali/panfrost/tests/jm_programs.rs), no ATEST
 /// wait for the colour one, the textures it reads.
 #[test]
 fn the_frame_shaders_facts() {

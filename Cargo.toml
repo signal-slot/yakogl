@@ -212,6 +212,13 @@ gpu-mali = [
 # It implies `gpu-mali`. Off by default; Kconfig YAKOGL_MALI_SHADER_NIR
 # (default n) turns it on in a Zephyr image.
 mali-shader-nir = ["gpu-mali", "yakogl-shaderc/mali-shader-nir", "yakogl-shaderc-mali?/mali-shader-nir"]
+# The old walks alone (nir/, nir_fs/) in a Mali build: the shader NIR path
+# is left out of the link (src/shaderc/mali_snir_cfg.rs, `cfg(mali_snir)`).
+# `mali-shader-nir` wins if both are named. It does not imply `gpu-mali`, so
+# a build of another GPU may name it and nothing changes. While the path is
+# off by default it changes nothing; it is the way to build the old walks
+# alone once the path is the default (issue #11251).
+mali-old-walks = ["yakogl-shaderc/mali-old-walks", "yakogl-shaderc-mali?/mali-old-walks"]
 # The arch-7 Mali (Bifrost, the job manager: the Mali-G31 of the Orange Pi
 # Zero 2W, docs/notes/mali-arch7-backend.md): the back end draws for it
 # through src/mali/jm/ with programs compiled at their first draw by
@@ -234,6 +241,16 @@ vivante-depth-guard = ["gpu-vivante", "yakogl-vivante?/vivante-depth-guard"]
 # reads the GPU's identity at run time. Without it the i.MX8MP's streams are
 # what they were (tests/vivante_st_profile.rs pins both).
 vivante-st = ["gpu-vivante", "yakogl-core/vivante-st", "yakogl-shaderc/vivante-st", "yakogl-vivante?/vivante-st"]
+# The i.MX 8M Nano's GPU, a GC7000UL of revision 0x6203 (NXP's hwdb row
+# `gc7000ULN_v122`; the 8M Nano EVK, issue #7), in place of the i.MX8MP's
+# revision 0x6204: the same `vivante/` back end and shader table, built with
+# `vivante::profile::GC7000UL_IMX8MN` as `profile::ACTIVE`. That row's limits
+# and bits equal the i.MX8MP's, so only the ids and the backend's name differ
+# (docs/notes/imx8mn-gc-differences.md). It implies `gpu-vivante`; it and
+# `vivante-st` exclude each other (src/core/gpu/vivante/profile.rs). Without
+# it the i.MX8MP's and the ST's streams are what they were
+# (tests/vivante_imx8mn_profile.rs).
+vivante-imx8mn = ["gpu-vivante", "yakogl-core/vivante-imx8mn", "yakogl-shaderc/vivante-imx8mn", "yakogl-vivante?/vivante-imx8mn"]
 # The test knobs: C entry points the on-silicon suites (gl_test.c, the dEQP
 # sample) set to run an experiment's arms or to probe the backend's state,
 # and the switches behind them. Without it none of them is in the build and

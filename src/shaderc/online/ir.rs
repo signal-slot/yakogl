@@ -916,8 +916,13 @@ pub enum Origin {
     /// (first, count) in [`Module::origin_args`]: the value arguments in
     /// order, a matrix as its columns (a sampler is no value and is not
     /// listed). The values between the arguments and the result are the
-    /// front end's expansion of the built-in.
-    Builtin { id: BuiltinId, args: (u32, u8) },
+    /// front end's expansion of the built-in. `width` is the type
+    /// checker's width of the first value argument (its components, 1 to
+    /// 4; a matrix's, its column's), which the argument's `Src` does not
+    /// keep where a swizzle repeats a lane: a projective look-up's vec3
+    /// `P` is read as `P.xyzz` (builtin_call.rs `texture`), the same
+    /// read as a vec4 `P.xyzz`. 0 where the call records no argument.
+    Builtin { id: BuiltinId, args: (u32, u8), width: u8 },
     /// A value of a built-in's expansion short of its result (the values
     /// between the arguments and the [`Origin::Builtin`] one): the front
     /// end's own step, no operation of GLSL's. GLSL inlines the built-in's

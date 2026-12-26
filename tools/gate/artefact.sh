@@ -43,8 +43,9 @@ key_release_archives() {
   key_table build/precompiled/check-powervr.rs
   key_table build/precompiled/check-gc7000.rs
   declare -f table_symbols mesa_reference_symbols knob_symbols knob_sets dep_info_within release_artifact artifact_dep_info
-  declare -f artefact_worker check_no_mesa_reference
-  echo "quick $QUICK; knobs $KNOB_VIVANTE_SYMBOLS / $KNOB_POWERVR_SYMBOLS / $KNOB_V3D_SYMBOLS (product $KNOB_V3D_PRODUCT)"
+  declare -f artefact_worker check_no_mesa_reference artefact_target artefact_dir closure_archive artefact_read
+  declare -f mesa_entries knob_closures check_knobs_absent
+  echo "quick $QUICK; image target $ARTEFACT_TARGET; knobs $KNOB_VIVANTE_SYMBOLS / $KNOB_POWERVR_SYMBOLS / $KNOB_V3D_SYMBOLS (product $KNOB_V3D_PRODUCT)"
 }
 
 # dep_info_within <file.d>: every input cargo's dep-info lists for an archive
@@ -180,59 +181,147 @@ check_table_absent() {
 }
 
 
-# No Mesa reference in a product artefact. The Mesa-built tables
-# (tests/reference/, `shaderc::mesa_reference`) are host-test material; the
-# one product build that may link them is a measurement image that asks for
-# them as its table (`mesa-reference-table`: Kconfig YAKOGL_SHADERC_OFFLINE,
-# the C builds' SHADERC offline). This builds the archive an image links
-# (yakogl-capi, release, as capi/yakogl_capi.cmake does) for the product
-# configurations and counts the reference's symbols in it: the modules
-# (`14mesa_reference`; the internal programs' `13mesa_internal` and
-# `17mesa_clear_shader`; v0 mangling) and the two tables. The control is the
-# same command on a measurement build, which must find them. Every OSAL,
-# every GPU, the in-process compiler with and without `no-shader-table`, on
-# the image target; the host target once (osal-linux). --quick builds the
-# control and the AM62P image only; the full matrix (20 archives and two controls) took 863 s here.
-# mesa_reference_symbols <target|host> <features> <target dir>: build the
-# archive into that cargo target directory and count the reference's symbols.
-mesa_reference_symbols() {
-  local target="$1" features="$2" dir="$3" lib table=""
+
+# The archives of the "no Mesa reference" and "no test knob" rows. Both read
+# the archive an image links (yakogl-capi, release, on the image target, as
+# capi/yakogl_capi.cmake does), each a release build with `lto = true` and
+# `codegen-units = 1`, so one core each. What either row looks for is decided
+# by the feature closure alone, so each distinct closure is built once and
+# both rows read the same archive:
+# - the Mesa reference is compiled under `cfg(mesa_reference)`, which
+#   src/shaderc/mesa_reference_cfg.rs sets from the features alone
+#   (mesa-reference-table, or host-test without no-shader-table on a GPU
+#   that has a reference), and the knobs are behind `test-knobs`;
+# - `cargo tree -e features` of yakogl-capi with each OSAL, GPU
+#   (powervr, vivante, v3d) and table switch, on the image target and the
+#   host: no OSAL enables mesa-reference-table, test-knobs or host-test in
+#   any package, and with the osal-* feature itself left out the closures of
+#   the three OSALs (and of the host's osal-linux) are the same. The one
+#   code an OSAL adds (osal-linux: the PowerVR switch's getenv,
+#   src/shaderc/mod.rs; each OSAL's ops table, src/core/osal/mod.rs) is
+#   neither. So the closures are built with osal-zephyr, the image's OSAL.
+# Each closure has a cargo target directory of its own,
+# <target>/check-artefact/<features, commas as +>, which is its cache: the
+# row that comes second finds the archive fresh (cargo's own check, about a
+# second) instead of building it again, and two rows that reach one closure
+# at once wait on cargo's lock of that directory. Each archive's build time
+# is written to the row's log.
+ARTEFACT_TARGET=aarch64-unknown-none
+
+# artefact_target: the image target is installed, or the row says so.
+artefact_target() {
+  rustup target list --installed 2>/dev/null | grep -qx "$ARTEFACT_TARGET" && return 0
+  echo "$ARTEFACT_TARGET is not installed (rustup target add $ARTEFACT_TARGET): the image archives were NOT built"
+  return 1
+}
+
+# artefact_dir <features>: the closure's target directory.
+artefact_dir() {
+  local base
+  base=$(cargo metadata --no-deps --format-version 1 |
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])') || return 1
+  echo "$base/check-artefact/${1//,/+}"
+}
+
+# closure_archive <features>: build the closure's archive in its own target
+# directory (fresh when the other row built it), check its dep-info, print its
+# path. The build time goes to stderr, the row's log.
+closure_archive() {
+  local features="$1" dir lib table="" t0
+  dir=$(artefact_dir "$features") || return 1
   case "$features" in
   *precompiled-shaders*gpu-vivante* | *gpu-vivante*precompiled-shaders*)
     table="$PWD/build/precompiled/check-gc7000.rs" ;;
   *precompiled-shaders*) table="$PWD/build/precompiled/check-powervr.rs" ;;
   esac
-  if [ "$target" = host ]; then
-    lib=$([ -z "$table" ] || export YAKOGL_PRECOMPILED_TABLE="$table"
-      release_artifact yakogl_capi .a -q -p yakogl-capi --release --no-default-features \
-        --features "$features" --target-dir "$dir") || return 1
-  else
-    lib=$([ -z "$table" ] || export YAKOGL_PRECOMPILED_TABLE="$table"
-      release_artifact yakogl_capi .a -q -p yakogl-capi --release --target "$target" \
-        --no-default-features --features "$features" --target-dir "$dir") || return 1
+  t0=$(date +%s)
+  if ! lib=$([ -z "$table" ] || export YAKOGL_PRECOMPILED_TABLE="$table"
+    release_artifact yakogl_capi .a -q -p yakogl-capi --release --target "$ARTEFACT_TARGET" \
+      --no-default-features --features "$features" --target-dir "$dir"); then
+    echo "archive [$features]: the build failed after $(($(date +%s) - t0)) s" >&2
+    return 1
   fi
+  echo "archive [$features]: $(($(date +%s) - t0)) s" >&2
   dep_info_within "$(artifact_dep_info "$lib")" || return 1
-  nm "$lib" 2>/dev/null |
-    grep -cE '14mesa_reference|13mesa_internal|17mesa_clear_shader|SHC_BLOB_TABLE|SHC_SOURCE_TABLE' || true
+  echo "$lib"
 }
 
-# The row builds 26 archives (3 with --quick), each a release build with
-# `lto = true` and `codegen-units = 1`, so one core each, and cargo's lock
-# runs builds in one target directory one at a time: 731 s on runner A in the
-# CI run of 5503e1c4 (38148174637) after a change to src/. So the archives
-# are built in YAKOGL_CHECK_ARTEFACT_JOBS (default 4) target directories of
-# their own at once, <target>/check-artefact/<k>, each archive in the
-# directory of its place in the list modulo that count, so a directory
-# builds the same configurations every run and stays warm. Measured
-# 2026-10-12 without a compiler cache: one archive 39 s cold; two at once in
-# two directories 51 s.
-# artefact_worker <k> <jobs> <dir> <out> <entry>...: the entries at k, k+jobs, ...
+# artefact_read <mesa|knob> <features>: the row has read the closure's
+# archive. A directory only this row reads is the row's own (row_private).
+# One both rows read is listed by the row that reads it second, which knows
+# it is second by the other row's mark in the run's row directory: each row
+# marks before it looks, so at least one of two rows that finish at once
+# lists it, and neither can before both have read it.
+artefact_read() {
+  local row="$1" features="$2" dir other m
+  dir=$(artefact_dir "$features") || return 1
+  if [ "$row" = mesa ]; then
+    other=knob
+    knob_closures | grep -qxF -- "$features" || { row_private "$dir"; return 0; }
+  else
+    other=mesa
+    mesa_entries | cut -d' ' -f2- | grep -qxF -- "$features" || { row_private "$dir"; return 0; }
+  fi
+  [ -n "${ROW_SEQ-}" ] && [ -n "${ROWS_ABS-}" ] || return 0
+  m="$ROWS_ABS/artefact.${features//,/+}"
+  : > "$m.$row"
+  [ ! -e "$m.$other" ] || row_private "$dir"
+}
+
+# No Mesa reference in a product artefact. The Mesa-built tables
+# (tests/reference/, `shaderc::mesa_reference`) are host-test material; the
+# one product build that may link them is a measurement image that asks for
+# them as its table (`mesa-reference-table`: Kconfig YAKOGL_SHADERC_OFFLINE,
+# the C builds' SHADERC offline). This counts the reference's symbols in the
+# product closures' archives: the modules (`14mesa_reference`; the internal
+# programs' `13mesa_internal` and `17mesa_clear_shader`; v0 mangling) and the
+# two tables. The control is the same command on a measurement build, which
+# must find them.
+# mesa_entries: "<control|product> <features>", the controls first. Every
+# GPU, the in-process compiler with and without `no-shader-table`, and the
+# precompiled shaders alone and in front of the compiler. --quick builds the
+# PowerVR control and the AM62P image only.
+mesa_entries() {
+  local gpu
+  echo "control osal-zephyr,gpu-powervr,mesa-reference-table"
+  if [ "${QUICK:-0}" -eq 1 ]; then
+    echo "product osal-zephyr,gpu-powervr,shaderc-online,no-shader-table"
+    echo "product osal-zephyr,gpu-powervr,precompiled-shaders"
+    return 0
+  fi
+  echo "control osal-zephyr,gpu-vivante,mesa-reference-table"
+  for gpu in powervr vivante v3d; do
+    echo "product osal-zephyr,gpu-$gpu,shaderc-online,no-shader-table"
+    echo "product osal-zephyr,gpu-$gpu,shaderc-online"
+  done
+  for gpu in powervr vivante; do
+    echo "product osal-zephyr,gpu-$gpu,precompiled-shaders"
+    echo "product osal-zephyr,gpu-$gpu,shaderc-online,no-shader-table,precompiled-shaders"
+  done
+}
+
+# mesa_reference_symbols <features>: build the closure's archive (or find it
+# fresh) and count the reference's symbols in it.
+mesa_reference_symbols() {
+  local lib n
+  lib=$(closure_archive "$1") || return 1
+  n=$(nm "$lib" 2>/dev/null |
+    grep -cE '14mesa_reference|13mesa_internal|17mesa_clear_shader|SHC_BLOB_TABLE|SHC_SOURCE_TABLE' || true)
+  artefact_read mesa "$1" || return 1
+  echo "$n"
+}
+
+# The archives are built YAKOGL_CHECK_ARTEFACT_JOBS (default 4) at once, each
+# in its closure's own target directory, so cargo's lock of one directory
+# does not hold the others. Measured 2026-10-12 without a compiler cache: one
+# archive 39 s cold; two at once in two directories 51 s.
+# artefact_worker <k> <jobs> <out> <entry>...: the entries at k, k+jobs, ...
 artefact_worker() {
-  local k=$1 jobs=$2 dir=$3 out=$4 i=0 e n
-  shift 4
+  local k=$1 jobs=$2 out=$3 i=0 e n
+  shift 3
   for e in "$@"; do
     if [ $((i % jobs)) -eq "$k" ]; then
-      if n=$(mesa_reference_symbols "$(cut -d' ' -f2 <<< "$e")" "$(cut -d' ' -f3 <<< "$e")" "$dir/$k"); then
+      if n=$(mesa_reference_symbols "${e#* }"); then
         echo "$i $n" >> "$out"
       else
         echo "$i failed" >> "$out"
@@ -243,44 +332,19 @@ artefact_worker() {
 }
 
 check_no_mesa_reference() {
-  local t=aarch64-unknown-none jobs=${YAKOGL_CHECK_ARTEFACT_JOBS:-4} dir out entries=() i k n e
-  if ! rustup target list --installed 2>/dev/null | grep -qx "$t"; then
-    echo "$t is not installed (rustup target add $t): the image archives were NOT built"
-    return 1
-  fi
-  # "<control|product> <target> <features>", the controls first
-  entries=("control $t osal-zephyr,gpu-powervr,mesa-reference-table")
-  [ "$QUICK" -eq 1 ] || entries+=("control $t osal-zephyr,gpu-vivante,mesa-reference-table")
-  if [ "$QUICK" -eq 1 ]; then
-    entries+=("product $t osal-zephyr,gpu-powervr,shaderc-online,no-shader-table"
-      "product $t osal-zephyr,gpu-powervr,precompiled-shaders")
-  else
-    for osal in zephyr baremetal linux; do
-      for gpu in powervr vivante v3d; do
-        entries+=("product $t osal-$osal,gpu-$gpu,shaderc-online,no-shader-table"
-          "product $t osal-$osal,gpu-$gpu,shaderc-online")
-      done
-    done
-    entries+=("product host osal-linux,gpu-powervr,shaderc-online" "product host osal-linux,gpu-vivante,shaderc-online")
-    # the precompiled shaders, alone and in front of the compiler
-    for gpu in powervr vivante; do
-      entries+=("product $t osal-zephyr,gpu-$gpu,precompiled-shaders"
-        "product $t osal-zephyr,gpu-$gpu,shaderc-online,no-shader-table,precompiled-shaders")
-    done
-  fi
-  dir=$(cargo metadata --no-deps --format-version 1 |
-    python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')/check-artefact || return 1
-  row_private "$dir"
+  local jobs=${YAKOGL_CHECK_ARTEFACT_JOBS:-4} out entries=() i k n e
+  artefact_target || return 1
+  mapfile -t entries < <(mesa_entries)
   out=$(mktemp "${TMPDIR:-/tmp}/check-artefact.XXXXXX") || return 1
   # No more workers than the compilers' memory holds of their largest
   # compiler, the archive's own (tools/check_rustc_slot.py, class
   # `archive`: the whole library's code generation under `lto = true`), so
   # more would wait.
   local fit
-  [ "$JS_OWN" -eq 0 ] || fit=$(tools/check_rustc_slot.py --fit archive) || return 1
-  [ "$JS_OWN" -eq 0 ] || [ "$jobs" -le "$fit" ] || jobs=$fit
+  [ "${JS_OWN:-0}" -eq 0 ] || fit=$(tools/check_rustc_slot.py --fit archive) || return 1
+  [ "${JS_OWN:-0}" -eq 0 ] || [ "$jobs" -le "$fit" ] || jobs=$fit
   for ((k = 0; k < jobs; k++)); do
-    artefact_worker "$k" "$jobs" "$dir" "$out" "${entries[@]}" &
+    artefact_worker "$k" "$jobs" "$out" "${entries[@]}" &
   done
   wait
   # Judged in the list's order, every entry: a result missing is a failure.
@@ -298,13 +362,13 @@ check_no_mesa_reference() {
         echo "the control [${e#* }] links no reference symbol: the pattern no longer matches, so 0 below means nothing"
         return 1
       fi
-      echo "control ${e##* }: $n reference symbols"
+      echo "control ${e#* }: $n reference symbols"
     elif [ "$n" -ne 0 ]; then
       echo "the product archive [${e#* }] links $n Mesa reference symbol(s)"
       return 1
     fi
   done
-  echo "$(grep -c '^product' <<< "$(printf '%s\n' "${entries[@]}")") product archive(s), 0 reference symbols each, in $jobs target directories"
+  echo "$(grep -c '^product' <<< "$(printf '%s\n' "${entries[@]}")") product archive(s), 0 reference symbols each, $jobs at once"
 }
 
 
@@ -312,15 +376,27 @@ check_no_mesa_reference() {
 # product archive defines no symbol of its knob namespace, its test-knobs
 # archive exactly the knobs (KNOB_VIVANTE_SYMBOLS, KNOB_POWERVR_SYMBOLS,
 # KNOB_V3D_SYMBOLS and KNOB_V3D_PRODUCT, defined with the release archives'
-# key, above).
+# key, above). The product archives are the "no Mesa reference" row's
+# closures with no table (the V3D 7.1's is this row's own).
+# knob_closures: the closures this row reads, a product and a test-knobs
+# archive per GPU.
+knob_closures() {
+  local gpu
+  for gpu in vivante powervr v3d v3d71; do
+    echo "osal-zephyr,gpu-$gpu,shaderc-online,no-shader-table"
+    echo "osal-zephyr,gpu-$gpu,shaderc-online,no-shader-table,test-knobs"
+  done
+}
+
 # knob_symbols <features> <awk pattern> [<awk pattern left out>]: the
 # archive's defined globals that match the first pattern and not the second
 knob_symbols() {
-  local lib
-  lib=$(release_artifact yakogl_capi .a -p yakogl-capi --release --no-default-features --features "$1") || return 1
-  dep_info_within "$(artifact_dep_info "$lib")" || return 1
-  nm --defined-only -g "$lib" 2>/dev/null |
-    awk -v pat="$2" -v skip="${3:-^\$}" 'NF == 3 && $3 ~ pat && $3 !~ skip { print $3 }' | sort -u
+  local lib syms
+  lib=$(closure_archive "$1") || return 1
+  syms=$(nm --defined-only -g "$lib" 2>/dev/null |
+    awk -v pat="$2" -v skip="${3:-^\$}" 'NF == 3 && $3 ~ pat && $3 !~ skip { print $3 }' | sort -u)
+  artefact_read knob "$1" || return 1
+  [ -z "$syms" ] || printf '%s\n' "$syms"
 }
 
 # knob_sets <gpu> <awk pattern> <knobs> [<product switches>]: the product
@@ -349,6 +425,7 @@ knob_sets() {
 # The gl_test runner's symbols are in both GPUs' patterns: neither archive
 # here is built with `gl-test-runner`, so the expected sets hold none.
 check_knobs_absent() {
+  artefact_target || return 1
   knob_sets vivante '^(gc_(debug|perf|kick_diff)_|gl_test_)' "$KNOB_VIVANTE_SYMBOLS" || return 1
   knob_sets powervr '^(pvr_debug_|gl_test_)' "$KNOB_POWERVR_SYMBOLS" || return 1
   knob_sets v3d '^(v3d_debug_|gl_test_)' "$KNOB_V3D_SYMBOLS" "$KNOB_V3D_PRODUCT" || return 1

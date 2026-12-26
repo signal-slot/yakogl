@@ -67,8 +67,9 @@
 //! word ([`Idx::Ubo`], [`Idx::Sysval`]) until `fau::push_ubo`, in
 //! `finish_passes_nir` (mod.rs) where Mesa's push runs, gives them their
 //! FAU slots; the push takes each load whole ([`UboLayout::from_loads`]).
-//! A load the push would not push (the FAU full) is refused there
-//! ([`MaliError::UboFallback`]), never loaded.
+//! A load the push would not push (the FAU full) stays an `LD_PKA` of the
+//! block in memory, an fp16 block's too (fau.rs `keep_loads`), whose
+//! layout the record keeps (product.rs `memory_loads`, `loaded_block`).
 //! A `load_ubo` of the uniform block at a run-time offset (a uniform
 //! array's element at a run-time index) is `bi_load_ubo_to`'s `LD_PKA`
 //! itself ([`emit_load_ubo_at`]), which the push leaves.
@@ -170,6 +171,9 @@ pub struct VsRecord {
     pub samplers: u64,
     /// The textures read as a cube map ([`FsRecord::cube_textures`]).
     pub cube_textures: u64,
+    /// Of those, the ones read as the 2D array of their six faces
+    /// ([`FsRecord::cube_layers`]).
+    pub cube_layers: u64,
 }
 
 impl VsRecord {
@@ -183,6 +187,7 @@ impl VsRecord {
         textures: 0,
         samplers: 0,
         cube_textures: 0,
+        cube_layers: 0,
     };
 }
 
@@ -1298,6 +1303,9 @@ fn emit_tex(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, n: u32)
     let dim = match (tex.dim, array) {
         (SamplerDim::D2, false) => TexDim::D2,
         (SamplerDim::Cube, false) => TexDim::Cube,
+        /* not Mesa's: a cube read as the 2D array of its six faces, its
+         * layer staged after S and T (pan_lower_tex.rs `cube_as_layers`) */
+        (SamplerDim::Cube, true) if !tex.is_array => TexDim::D2Array,
         (SamplerDim::D2, true) | (SamplerDim::D3, false) => {
             return refuse("a 2D array or 3D look-up (no reference checks it yet)")
         }
@@ -1364,8 +1372,11 @@ fn emit_tex(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, n: u32)
     make_vec_bits_to(p, cx, def_index(sh, d)?, &[Src::ssa(dest); 4][..comps], &channel[..comps], bits)?;
     let rec = &mut cx.fs;
     rec.textures |= 1 << texture;
-    if dim == TexDim::Cube {
+    if tex.dim == SamplerDim::Cube {
         rec.cube_textures |= 1 << texture;
+    }
+    if dim == TexDim::D2Array {
+        rec.cube_layers |= 1 << texture;
     }
     if !fetch {
         rec.samplers |= 1 << sampler;
@@ -1464,8 +1475,8 @@ pub fn vs_variant(p: &mut Prog<'_>, sh: &mut Shader, scratch: &Arena<'_>) -> R<V
     emit_body(p, &mut cx, sh)?;
     numbered_attributes(&mut cx.rec, sh)?;
     /* the look-ups' descriptors, which `emit_tex` notes in either stage */
-    let FsRecord { textures, samplers, cube_textures, .. } = cx.fs;
-    Ok(VsRecord { textures, samplers, cube_textures, ..cx.rec })
+    let FsRecord { textures, samplers, cube_textures, cube_layers, .. } = cx.fs;
+    Ok(VsRecord { textures, samplers, cube_textures, cube_layers, ..cx.rec })
 }
 
 /// The records of the attributes the link numbered whose load is gone by
@@ -1547,6 +1558,12 @@ pub struct FsRecord {
     /// texture descriptor i: the draw must bind a cube map there
     /// (`MaliShader::cube_samplers`).
     pub cube_textures: u64,
+    /// The cube maps of [`FsRecord::cube_textures`] read as the 2D array of
+    /// their six faces (`TEX_SINGLE ... .2d.array_enable`, a vertex
+    /// shader's in a build that reports ES 2.0, pan_lower_tex.rs
+    /// `cube_as_layers`): the draw binds that view of the cube
+    /// (`MaliShader::cube_layers`).
+    pub cube_layers: u64,
 }
 
 /// The varying loads a fragment shader's record holds.
@@ -1586,6 +1603,7 @@ impl FsRecord {
         textures: 0,
         samplers: 0,
         cube_textures: 0,
+        cube_layers: 0,
     };
 }
 

@@ -4,6 +4,8 @@
 //!
 //! * `cfg(mesa_reference)` (mesa_reference_cfg.rs, the one rule the library's
 //!   build script shares).
+//! * `cfg(mali_snir)`: the Mali's shader NIR path in the link (mali_snir_cfg.rs,
+//!   shared the same way).
 //! * `precompiled-shaders`: the table named by YAKOGL_PRECOMPILED_TABLE as
 //!   `shaderc::precompiled::table`.
 //! * `gpu-v3d`: Mesa 26.2.1's QPU packer
@@ -33,11 +35,14 @@ use std::env;
 use std::path::{Path, PathBuf};
 
 include!("mesa_reference_cfg.rs");
+include!("mali_snir_cfg.rs");
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=mesa_reference_cfg.rs");
+    println!("cargo:rerun-if-changed=mali_snir_cfg.rs");
     mesa_reference();
+    mali_snir();
     precompiled_table();
     if env::var_os("CARGO_FEATURE_GPU_V3D").is_some() {
         v3d_qpu();

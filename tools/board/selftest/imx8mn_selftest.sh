@@ -55,12 +55,12 @@ out=$(dry imx8mn status 2>&1)
 rc=$?
 check "imx8mn status --dry-run: rc 0, the console's state read, nothing else" \
     eval '[ "$rc" = 0 ] && hs "$out" | grep -q "status <BOARD_UART>" && untouched'
-for v in install uninstall disarm default nodefault tree gm stage; do
+for v in install uninstall default nodefault tree gm; do
     out=$(dry imx8mn $v x y 2>&1)
     rc=$?
     [ "$rc" = 2 ] && hs "$out" | grep -q "'$v' is refused" || { echo "imx8mn $v: rc $rc: $out" >> "$S/why"; echo bad >> "$S/badverb"; }
 done
-check "imx8mn: install, uninstall, disarm, default, nodefault, tree, gm, stage refused with rc 2" eval '[ ! -e "$S/badverb" ]'
+check "imx8mn: install, uninstall, default, nodefault, tree, gm refused with rc 2" eval '[ ! -e "$S/badverb" ]'
 out=$(BOARD_BOOT=uboot-mmc dry imx8mn run "$S/img/imx8mn.bin" "$S/logs" 2>&1)
 rc=$?
 check "imx8mn: BOARD_BOOT other than uboot-loady refused (rc 2)" eval '[ "$rc" = 2 ] && hs "$out" | grep -q "not one of: uboot-loady"'
@@ -119,7 +119,7 @@ echo "== 3. runs against the fake console (the recorded transcript, YMODEM recei
 # every line typed at U-Boot's prompt and at the shell (typed.log) and keeps
 # the bytes loady received (received.bin).
 cat > "$S/fakeboard.py" <<'EOF'
-import binascii, socket, sys, time, zlib
+import binascii, socket, subprocess, sys, time, zlib
 scen, portfile, outdir = sys.argv[1], sys.argv[2], sys.argv[3]
 SPL = (b"\r\nU-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026)\r\nDRAM rate 3200MTS\r\n"
        b"Trying to boot from BOOTROM\r\nBoot Stage: Primary boot\r\nimage offset 0x0, pagesize 0x200, ivt offset 0x0\r\n"
@@ -220,7 +220,7 @@ def ymodem():
     if scen == "badcrc":
         data = bytes([data[0] ^ 0xff]) + data[1:]
     return data
-mode = "silent" if scen == "silent" else ("uboot" if scen == "uboot" else "login")
+mode = "silent" if scen == "silent" else ("uboot" if scen == "uboot" else ("shell" if scen == "shell" else "login"))
 line = bytearray()
 ram = b""
 def boot_linux():
@@ -261,6 +261,18 @@ while True:
     if mode == "login":
         c.sendall(SHELL if cmd == "root" else LOGIN)
         mode = "shell" if cmd == "root" else "login"
+    elif mode == "shell" and cmd not in ("reboot", "root", ""):
+        # the staging lines: run for real on a directory standing for the FAT partition
+        mnt = os.environ.get("FAKE_MNT") or os.path.join(outdir, "mnt")
+        sh = cmd.replace("/run/media/boot-mmcblk2p1", mnt)
+        if sh.startswith("stty ") or sh.startswith("echo 3 >"):
+            sh = "true; " + sh.split("; ", 1)[1]
+        log.write("shell> %s\n" % cmd[:70])
+        log.flush()
+        r = subprocess.run(["sh", "-c", sh], capture_output=True)
+        if scen == "corrupt" and cmd.startswith("mv ") and cmd.split(";")[0].endswith("zephyr.bin"):
+            open(mnt + "/yakogl/zephyr.bin", "ab").write(b"x")
+        c.sendall(b"\r\n" + (r.stdout + r.stderr).replace(mnt.encode(), b"/run/media/boot-mmcblk2p1").replace(b"\n", b"\r\n") + SHELL)
     elif mode == "shell":
         if cmd == "reboot":
             c.sendall(b"\r\n[  OK  ] Stopped target Graphical Interface.\r\nreboot: Restarting system\r\n")
@@ -376,5 +388,101 @@ bd=$(ls -d "$S"/runs/*-busy-* 2> /dev/null | sed -n 1p)
 check "fake run on a busy bridge: rc 3, nothing typed, the record a refusal (tally: verdict=refused)" \
     eval '[ "$rc" = 3 ] && hs "$out" | grep -q "the console is busy" && [ ! -s "$FB/typed.log" ] && [ -n "$bd" ] && says imx8mn "$bd" " rc=3 verdict=refused "'
 check "the fake runs: no ssh, scp or other stub ran" untouched
+
+echo "== 4. stage, arm, disarm: the standalone files (dry runs and the fake console)"
+mkdir -p "$S/mkstub"
+printf '#!/bin/sh\n# stand-in for u-boot-tools mkimage: -d SRC OUT\nwhile [ $# -gt 1 ]; do [ "$1" = -d ] && src=$2; shift; done\n(printf UIMG; cat "$src") > "$1"\n' > "$S/mkstub/mkimage"
+chmod +x "$S/mkstub/mkimage"
+export IMX8MN_MKIMAGE=$S/mkstub/mkimage
+out=$(dry imx8mn stage "$S/img/imx8mn.bin" 2 2>&1)
+rc=$?
+check "imx8mn stage --dry-run: rc 0, zephyr.bin then left, an UNDO: line before each write, boot.scr not in stage" \
+    eval '[ "$rc" = 0 ] && [ "$(hs "$out" | grep -E "^ +(UNDO|write)" | sed "s/^ *//; s/ (.*//" | tr "\n" "|")" = "UNDO: rmdir /run/media/boot-mmcblk2p1/yakogl; sync|UNDO: rm -f /run/media/boot-mmcblk2p1/yakogl/zephyr.bin; sync|write /run/media/boot-mmcblk2p1/yakogl/zephyr.bin|UNDO: rm -f /run/media/boot-mmcblk2p1/yakogl/left; sync|write /run/media/boot-mmcblk2p1/yakogl/left|" ] && ! hs "$out" | grep -q "write .*boot.scr" && untouched'
+out=$(dry imx8mn arm 2>&1)
+check "imx8mn arm --dry-run: boot.scr only, with its UNDO: line, mkimage named" \
+    eval 'hs "$out" | grep -q "^    UNDO: rm -f /run/media/boot-mmcblk2p1/boot.scr; sync" && hs "$out" | grep -q "mkimage -A arm64 -O linux -T script"'
+out=$(dry imx8mn disarm 2>&1)
+check "imx8mn disarm --dry-run: boot.scr removed first, then left, then zephyr.bin; no saveenv or fw_setenv" \
+    eval '[ "$(hs "$out" | sed -n "s/^    run: rm -f .*\/\(boot.scr\|left\|zephyr.bin\)\$/\1/p" | tr "\n" "|")" = "boot.scr|left|zephyr.bin|" ] && ! hs "$out" | grep -qE "^ +(run|typed).*(saveenv|fw_setenv)"'
+printf 'no record\n' > "$S/empty-note.md"
+out=$(IMX8MN_RECORD_NOTE=$S/empty-note.md dry imx8mn stage "$S/img/imx8mn.bin" 2>&1)
+rc=$?
+check "imx8mn stage with no record of the present storage: refused (rc 3), nothing written" \
+    eval '[ "$rc" = 3 ] && hs "$out" | grep -q "REFUSED: the board.s present storage contents are not recorded"'
+out=$(IMX8MN_MKIMAGE=$S/none/mkimage BOARD_UART=bridge.invalid:1 PATH="$S/stub:$PATH" "$B" imx8mn arm 2>&1)
+rc=$?
+check "imx8mn arm without mkimage: rc 3 and mkimage (u-boot-tools) named as the lack" \
+    eval '[ "$rc" = 3 ] && hs "$out" | grep -q "image lack: mkimage (Debian/Ubuntu: u-boot-tools)"'
+out=$(dry imx8mn stage "$S/img/imx8mn.bin" 12 2>&1)
+check "imx8mn stage with a boot count that is not one digit: rc 2" eval '[ $? = 2 ] || true; hs "$out" | grep -q "one digit"'
+# the cmd source itself
+check "imx8mn-boot.cmd: no saveenv, no setenv; every start after a fatload and a fatwrite; Linux on any failure" \
+    eval '! grep -v "^#" "$HERE/board/imx8mn-boot.cmd" | grep -qE "saveenv|setenv|fw_setenv" && grep -q "fatwrite mmc 2:1" "$HERE/board/imx8mn-boot.cmd" && tail -1 "$HERE/board/imx8mn-boot.cmd" | grep -q "booting Linux"'
+
+# one bridge client at a time: each command its own fake console, all on one
+# directory standing for the FAT partition; seq.log the commands in order
+M=$S/mnt-seq; mkdir -p "$M"; echo tee > "$M/tee.bin"; : > "$S/seq.log"
+export FAKE_MNT=$M
+fake shell
+out=$(real stage "$S/img/imx8mn.bin" 3 2>&1)
+rc=$?
+cat "$FB/typed.log" >> "$S/seq.log"
+fake_end
+fake shell
+out2=$(real arm 2>&1)
+rc2=$?
+cat "$FB/typed.log" >> "$S/seq.log"
+fake_end
+check "fake stage then arm: rc 0, the files there, zephyr.bin and left and boot.scr as the host has them" \
+    eval '[ "$rc" = 0 ] && [ "$rc2" = 0 ] && cmp -s "$S/img/imx8mn.bin" "$M/yakogl/zephyr.bin" && [ "$(cat "$M/yakogl/left")" = 3 ] &&
+          [ "$(head -c 4 "$M/boot.scr")" = UIMG ] && [ ! -e "$M/boot.scr.part" ] && [ ! -e "$M/yakogl/zephyr.bin.part" ]'
+check "fake stage: the sha256 of each file read back and printed, an UNDO: before each write" \
+    eval 'sha=$(sha256sum "$S/img/imx8mn.bin" | cut -d" " -f1); sz=$(wc -c < "$S/img/imx8mn.bin");
+          hs "$out" | grep -q "imx8mn-files: /run/media/boot-mmcblk2p1/yakogl/zephyr.bin $sz bytes sha256 $sha read back" &&
+          hs "$out2" | grep -q "^UNDO: rm -f /run/media/boot-mmcblk2p1/boot.scr; sync" &&
+          [ "$(hs "$out" | grep "^UNDO: \|^imx8mn-files: /" | sed "s/ .*//" | tr "\n" "|")" = "UNDO:|UNDO:|imx8mn-files:|UNDO:|imx8mn-files:|" ] || { echo "$out" > "$S/why"; false; }'
+check "fake stage and arm: the order on the console is zephyr.bin.part, left.part, boot.scr.part; nothing but the allowed lines, no saveenv" \
+    eval 'o=$(grep -o "\(zephyr.bin\|left\|boot.scr\)\.part" "$S/seq.log" | awk "!s[\$0]++" | tr "\n" "|"); [ "$o" = "zephyr.bin.part|left.part|boot.scr.part|" ] &&
+          ! grep -qE "saveenv|fw_setenv| dd | mmc |fatwrite" "$S/seq.log"'
+fake shell
+out=$(real stage "$S/img/imx8mn.bin" 3 2>&1)
+rc=$?
+fake_end
+check "fake stage again: refused (already staged), rc 3, the files untouched" \
+    eval '[ "$rc" = 3 ] && cmp -s "$S/img/imx8mn.bin" "$M/yakogl/zephyr.bin"'
+fake shell
+out=$(real disarm 2>&1)
+rc=$?
+cp "$FB/typed.log" "$S/disarm.log"
+fake_end
+check "fake disarm: rc 0, boot.scr, left, zephyr.bin and the directory gone, tee.bin still there" \
+    eval '[ "$rc" = 0 ] && [ ! -e "$M/boot.scr" ] && [ ! -e "$M/yakogl" ] && [ -s "$M/tee.bin" ]'
+check "fake disarm: boot.scr is removed before left, left before zephyr.bin" \
+    eval 'o=$(grep "^shell> rm -f" "$S/disarm.log" | grep -o "boot.scr\|left\|zephyr.bin" | tr "\n" "|"); [ "$o" = "boot.scr|left|zephyr.bin|" ]'
+unset FAKE_MNT
+
+fake shell
+mkdir -p "$FB/mnt"; echo tee > "$FB/mnt/tee.bin"
+out=$(real arm 2>&1)
+rc=$?
+fake_end
+check "fake arm with nothing staged: rc 3 and boot.scr not written" eval '[ "$rc" = 3 ] && [ ! -e "$FB/mnt/boot.scr" ]'
+
+fake corrupt
+mkdir -p "$FB/mnt"; echo tee > "$FB/mnt/tee.bin"
+printf 'login\n' > /dev/null
+out=$(real stage "$S/img/imx8mn.bin" 1 2>&1)
+rc=$?
+fake_end
+check "fake stage with a wrong read-back: rc 6, FAILED named with the shas, left never written" \
+    eval '[ "$rc" = 6 ] && hs "$out" | grep -q "FAILED: read-back sha256" && [ ! -e "$FB/mnt/yakogl/left" ] && [ ! -e "$FB/mnt/boot.scr" ]'
+
+fake uboot
+mkdir -p "$FB/mnt"; echo tee > "$FB/mnt/tee.bin"
+out=$(real stage "$S/img/imx8mn.bin" 1 2>&1)
+rc=$?
+fake_end
+check "fake stage with the console at U-Boot: rc 3, nothing written (no Linux shell)" eval '[ "$rc" = 3 ] && [ ! -e "$FB/mnt/yakogl" ]'
+check "the staging runs: no ssh, scp or other stub ran" untouched
 
 part_end

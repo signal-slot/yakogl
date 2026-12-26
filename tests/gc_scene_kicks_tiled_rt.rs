@@ -43,6 +43,12 @@
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2,test-knobs --test gc_scene_kicks_tiled_rt -- --nocapture
 //! ```
 //!
+//! Every scene runs on linear storage (`gc_scenes::twin_storage`, owned
+//! tiled storage off, the back end's default): the knobs measured here act
+//! on the GL core's linear textures only, and with owned storage every 2D
+//! colour texture these scenes render into is TILED and rendered in place
+//! (issue #24, f27479ed9), which leaves them nothing to act on.
+//!
 //! gate: test host-test,gpu-vivante,shaderc-online,test-knobs,report-es2 every-declared
 
 #![cfg(all(
@@ -73,7 +79,10 @@ type Scene = fn() -> Box<dyn FnMut()>;
 fn run_knob(gpu: Gpu, on: bool, scene: Scene) -> (Vec<Counts>, Vec<StreamTally>) {
     let tallies = RefCell::new(Vec::new());
     let hooks = Hooks {
-        after_init: Some(Box::new(|| gc_debug_set_tiled_rt(i32::from(on)))),
+        after_init: Some(Box::new(|| {
+            twin_storage();
+            gc_debug_set_tiled_rt(i32::from(on));
+        })),
         each_frame: Some(Box::new(|_| tallies.borrow_mut().push(stream_tally()))),
         after_frame: Some(Box::new(|n| {
             let mut t = tallies.borrow_mut();

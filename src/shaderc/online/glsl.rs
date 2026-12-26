@@ -310,7 +310,7 @@ pub fn passes<'s>(
 /// the local is glsl_to_nir's `param` or `return_tmp` of a call the module
 /// has expanded (snir/from_ir/user_calls.rs), whose store is the call's
 /// argument or the callee's `return` value.
-#[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(test, feature = "host-test", mali_snir))]
 pub fn passes_nir<'s>(
     m: &Module<'_>,
     highp_fragment: bool,
@@ -4642,7 +4642,7 @@ fn const_libm(name: &str, arity: u8) -> Option<fn(f32) -> Option<f32>> {
 
 /// glibc 2.44's `<name>f` of `x` ([`const_libm`]): the port the code
 /// generator's table carries.
-#[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir"), not(test)))]
+#[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir), not(test)))]
 fn libm_c(name: &str, x: f32) -> Option<f32> {
     let c = &super::mali_codegen::codegen().libm;
     Some(match name {
@@ -4657,7 +4657,7 @@ fn libm_c(name: &str, x: f32) -> Option<f32> {
 
 /// `<name>f` of `x` without the port ([`const_libm`]; this crate's unit
 /// tests hold no code generator either).
-#[cfg(not(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir"), not(test))))]
+#[cfg(not(all(feature = "gpu-mali", any(feature = "host-test", mali_snir), not(test))))]
 fn libm_c(name: &str, x: f32) -> Option<f32> {
     use crate::shaderc::online::fold::fold_float;
     use mesa_fold::Libm;

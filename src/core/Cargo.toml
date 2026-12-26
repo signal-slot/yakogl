@@ -42,6 +42,9 @@ gpu-v3d = []
 gpu-mali = []
 # The STM32MP257F's part as `gpu::vivante::profile::ACTIVE`.
 vivante-st = ["gpu-vivante"]
+# The i.MX 8M Nano's part as `gpu::vivante::profile::ACTIVE` (excludes
+# vivante-st).
+vivante-imx8mn = ["gpu-vivante"]
 # The test knobs this crate holds (`backend::KNOB_DRAW_TARGETS`, the
 # GC7000's lane-z literal knob).
 test-knobs = []

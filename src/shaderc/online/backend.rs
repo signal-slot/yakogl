@@ -598,19 +598,19 @@ fn viv_rows_unshared(stage: u32, plan: &VivRows, sh: &ShcShader) -> bool {
 /// shader ([`snir_program_stage`]). Chained into the record key, so such
 /// a record is never an old path's; a record compiled again from it (a
 /// variant) is not made. None for every other compile.
-#[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+#[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct SnirPartner(Option<[u8; 32]>);
 
 /// Without the shader NIR path: nothing, in no bytes.
-#[cfg(not(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir"))))]
+#[cfg(not(all(feature = "gpu-mali", any(feature = "host-test", mali_snir))))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct SnirPartner;
 
 impl SnirPartner {
-    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
     const NONE: SnirPartner = SnirPartner(None);
-    #[cfg(not(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir"))))]
+    #[cfg(not(all(feature = "gpu-mali", any(feature = "host-test", mali_snir))))]
     const NONE: SnirPartner = SnirPartner;
 }
 
@@ -1628,7 +1628,7 @@ fn record_key(
     facts: Facts<'_>,
 ) -> [u8; 32] {
     let sha = record_key_of_facts(glsl, zero, map, facts);
-    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
     if let Some(gpu) = super::mali_codegen::arch7_gpu() {
         let mut sha = sha;
         for extra in [&b"mali-arch7"[..], &gpu.to_le_bytes()[..]] {
@@ -1727,7 +1727,7 @@ fn record_key_of_facts(
     }
     /* a stage of the shader NIR path's program: chained with its partner's
      * key, so it is never the record of the old path or of another program */
-    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
     if let SnirPartner(Some(k)) = facts.snir {
         let mut sha = sha;
         for extra in [&b"snir-program"[..], &k[..]] {
@@ -1793,7 +1793,7 @@ fn compile_and_publish_keyed(
         text_kept = compact_into_keep(scratch, source);
         /* a stage of a shader NIR program is made only with its program
          * ([`snir_program_stage`]); the old path does not compile it again */
-        #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+        #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
         if facts.snir != SnirPartner::NONE {
             return Err(CompileError::BackEnd(codegen::BackEndError::Mali(
                 super::mali_codegen::MaliError::ProgramVariant,
@@ -2583,7 +2583,7 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
      * sources (Mesa's link runs nir_opt_varyings on them, which the
      * Bifrost compile's pipeline does); the zero list's varyings are its
      * undefs there */
-    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
     if let Some(gpu) = super::mali_codegen::arch7_gpu() {
         let _ = (zero, affine, consts);
         return arch7_program(vs, vr, fr, gpu, fs, log);
@@ -2601,10 +2601,11 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
         /* a program whose vertex shader the shader NIR path built for this
          * fragment shader ([`vs_for_fragment`]): its fragment shader is the
          * same program's */
-        #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+        #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
         if super::mali_codegen::shader_nir_route() && vr.snir == SnirPartner(Some(fr.sha)) {
             let src = super::mali_codegen::Sources { vs: vsrc, fs: fsrc, map: vr.attrib_map };
-            return match snir_program_stage(SHC_STAGE_FRAGMENT, src, fr.glsl(), vr.sha, fr.sha, log) {
+            let mut why = None;
+            return match snir_program_stage(SHC_STAGE_FRAGMENT, src, fr.glsl(), vr.sha, fr.sha, &mut why, log) {
                 Some(Ok(sh)) => {
                     let old = *fs;
                     *fs = sh;
@@ -2615,7 +2616,9 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
                 None => report(
                     log,
                     SHC_STAGE_FRAGMENT,
-                    CompileError::BackEnd(codegen::BackEndError::Mali(super::mali_codegen::MaliError::ProgramMixed)),
+                    CompileError::BackEnd(codegen::BackEndError::Mali(
+                        why.unwrap_or(super::mali_codegen::MaliError::ProgramMixed),
+                    )),
                 ),
             };
         }
@@ -3127,7 +3130,7 @@ pub unsafe extern "C" fn online_compile_vs_linked(
 /// kept (the log written).
 /// Never inlined: its frame is not on the stack while the old path that
 /// follows it compiles (tests/mali_locals.rs bounds that stack).
-#[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+#[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
 #[inline(never)]
 fn snir_program_stage(
     stage: u32,
@@ -3135,6 +3138,7 @@ fn snir_program_stage(
     stage_glsl: Glsl<'_>,
     partner: [u8; 32],
     fs_object: [u8; 32],
+    why: &mut Option<super::mali_codegen::MaliError>,
     log: &mut CStrWriter,
 ) -> Option<Result<ShcShader, i32>> {
     /* `stage_glsl`: this stage's text of `src`, with its source's hash */
@@ -3158,13 +3162,17 @@ fn snir_program_stage(
     let mut text_kept = None;
     let built = store::with_scratch(|scratch| {
         text_kept = compact_into_keep(scratch, glsl);
-        (super::mali_codegen::codegen().compile_program_stage)(stage, src, program, scratch, store::keep()).and_then(
-            |(sh, b)| {
+        match (super::mali_codegen::codegen().compile_program_stage)(stage, src, program, scratch, store::keep()) {
+            Ok((sh, b)) => {
                 /* copied out of the scratch while it is still lent; a
                  * record that cannot be kept is not taken, as before */
                 keep_blocks(&sh, b, store::keep()).ok().map(|kept| (sh, kept))
-            },
-        )
+            }
+            Err(e) => {
+                *why = e;
+                None
+            }
+        }
     });
     let (shader, kept) = built.flatten()?;
     match publish_as(txn, sha, stage, 0, glsl, text_kept, map, facts, shader, kept) {
@@ -3184,7 +3192,7 @@ fn snir_program_stage(
 /// and freed with the last program that holds it. A refusal of the compile
 /// is the link's, by its name (-ENOTSUP), as a refusal of the Valhall code
 /// generator is on arch 10.
-#[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+#[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
 #[inline(never)]
 fn arch7_program(vs: &ShcShader, vr: &Base, fr: &Base, gpu: u32, fs: &mut ShcShader, log: &mut CStrWriter) -> i32 {
     let glsl = fr.glsl();
@@ -3238,19 +3246,25 @@ fn arch7_program(vs: &ShcShader, vr: &Base, fr: &Base, gpu: u32, fs: &mut ShcSha
 /// program's `fs`; the vertex shader's is its object's record, the one
 /// glCompileShader published (a cache hit; compiled again as the object
 /// was when the cache no longer holds it). None when neither waits.
-#[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+#[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
 #[inline(never)]
-fn awaiting_refusal(vs_text: &[u8], fs: &ShcShader, log: &mut CStrWriter) -> Option<i32> {
+fn awaiting_refusal(
+    vs_text: &[u8],
+    fs: &ShcShader,
+    why: Option<super::mali_codegen::MaliError>,
+    log: &mut CStrWriter,
+) -> Option<i32> {
     let mali = |e| CompileError::BackEnd(codegen::BackEndError::Mali(e));
     if let Ok(vs) = compile_and_publish(SHC_STAGE_VERTEX, Glsl::of(vs_text), 0, store::KeepEnd::High, log) {
         let waits = (super::mali_codegen::codegen().awaits_program)(&vs);
         release(&vs);
         if let Some(e) = waits {
-            return Some(report(log, SHC_STAGE_VERTEX, mali(e)));
+            /* with `mali-shader-nir`, the shader NIR path's own refusal */
+            return Some(report(log, SHC_STAGE_VERTEX, mali(why.map_or(e, |w| w.after(e)))));
         }
     }
     let e = (super::mali_codegen::codegen().awaits_program)(fs)?;
-    Some(report(log, SHC_STAGE_FRAGMENT, mali(e)))
+    Some(report(log, SHC_STAGE_FRAGMENT, mali(why.map_or(e, |w| w.after(e)))))
 }
 
 /// [`online_compile_vs_linked`]'s vertex shader for the program's fragment
@@ -3288,7 +3302,7 @@ fn vs_for_fragment(
     /* an arch-7 Mali: the shader's own record (the front end's reflection,
      * at the map's locations when the link decided them) is the program's;
      * the link compiles the program for the GPU ([`arch7_program`]) */
-    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
     if super::mali_codegen::arch7_gpu().is_some() {
         let _ = (text, map, fs, out, log);
         return 1;
@@ -3296,12 +3310,13 @@ fn vs_for_fragment(
     /* the shader NIR path first: the program through it when it takes
      * both stages; else a stage that waits for the program has the old
      * path's refusal, and the old path builds the vertex shader below */
-    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
     let snir_fs = base_of(fs).filter(|fr| fr.stage == SHC_STAGE_FRAGMENT);
-    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
     if let Some(fr) = snir_fs.filter(|_| super::mali_codegen::shader_nir_route()) {
         let src = super::mali_codegen::Sources { vs: text, fs: fr.source, map };
-        match snir_program_stage(SHC_STAGE_VERTEX, src, Glsl::of(text), fr.sha, fr.sha, log) {
+        let mut why = None;
+        match snir_program_stage(SHC_STAGE_VERTEX, src, Glsl::of(text), fr.sha, fr.sha, &mut why, log) {
             Some(Ok(sh)) => {
                 // SAFETY: out is non-null and points at the caller's shc_shader.
                 unsafe { out.write(sh) };
@@ -3310,7 +3325,7 @@ fn vs_for_fragment(
             Some(Err(rc)) => return rc,
             None => {}
         }
-        if let Some(rc) = awaiting_refusal(text, fs, log) {
+        if let Some(rc) = awaiting_refusal(text, fs, why, log) {
             return rc;
         }
     }
@@ -3824,8 +3839,10 @@ fn chain_key(sha: [u8; 32], extra: &[u8]) -> [u8; 32] {
 /// [`wide128_variant`]'s record key: `sha` chained with `"wide128-planes"`
 /// and the plane key (only the units in the mask and their companions), then,
 /// when a keyed unit is not the identity, `"wide128-swizzle"` and the lane
-/// sources of the keyed units. A key with every unit the identity is the one
-/// it always was.
+/// sources of the keyed units; then, when a unit compares its shadow
+/// look-ups in the shader ([`wide128::Planes::cmp_mask`]), `"shadow-cmp"`
+/// and the mask with each unit's function. A key with every unit the
+/// identity and no compare unit is the one it always was.
 #[cfg(feature = "gpu-vivante")]
 fn planes_record_key(sha: [u8; 32], planes: wide128::Planes) -> [u8; 32] {
     let mut key = [0u8; 8 + wide128::UNITS];
@@ -3845,6 +3862,17 @@ fn planes_record_key(sha: [u8; 32], planes: wide128::Planes) -> [u8; 32] {
     }
     if swizzled {
         sha = chain_key(chain_key(sha, b"wide128-swizzle"), &sw);
+    }
+    /* the units whose shadow look-ups compare in the shader, and each one's
+     * function: only when there is one, so a 128-bit key is the one it
+     * always was */
+    if planes.cmp_mask != 0 {
+        let mut cmp = [0u8; 4 + wide128::UNITS];
+        cmp[..4].copy_from_slice(&planes.cmp_mask.to_le_bytes());
+        for (u, k) in cmp[4..].iter_mut().enumerate() {
+            *k = planes.compare_of(u as u8).unwrap_or(0xff);
+        }
+        sha = chain_key(chain_key(sha, b"shadow-cmp"), &cmp);
     }
     sha
 }

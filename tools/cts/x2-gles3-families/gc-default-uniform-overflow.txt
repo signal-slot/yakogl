@@ -6,5 +6,6 @@
 # issue: none yet
 # Host fix: the commit that adds tests/gc_default_uniform_overflow.rs (select.rs select_from: a stage whose default block and literals do not fit the constant file is selected again with the end of its default block read with load from the stage array in memory; literals, the GL limits and MAX_UNIFORM_DWORDS unchanged). HOST-ONLY: the case's own sources now compile and link on the GC back end. The case stays listed until an X2 run of the uniform_api image at or after that commit records it.
 # Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+@commit 5b091df8
 dEQP-GLES3.functional.uniform_api.random.83
 dEQP-GLES3.functional.uniform_api.random.23

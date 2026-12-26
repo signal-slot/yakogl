@@ -48,6 +48,20 @@
 //! `nir_opt_loop_unroll` makes constant for a counted loop's index and
 //! the selection reads from the block in memory otherwise (`LD_PKA`).
 //!
+//! A copy of a whole element of a structure uniform array to a local
+//! (`Light l = u[i];`, `u[1]`; [`uniform_copy`]) is the front end's
+//! store of each member's row ([`ir::Origin::Whole`] of a variable), at
+//! a run-time index a select of each, every one with its own compares
+//! and its copy of the index. GLSL keeps one `ir_assignment` of the
+//! element's dereference, which glsl_to_nir makes `nir_copy_deref` of
+//! the local's chain and `deref_var &u`, `deref_array [index]` (the index
+//! evaluated once), split and lowered member by member
+//! (`nir_split_var_copies`, `nir_lower_var_copies`: a `deref_struct` and
+//! a `load_deref` of each member, aggregates.rs `Tx::split_copy`; Mesa
+//! 26.2.1's NIR of deqp_snsx_light_4dir_vs). [`mark_copy`] marks the
+//! rows' reads, the selects and the copies of the index not made, the
+//! index made at the dereference ([`Tx::uniform_copy_deref`]).
+//!
 //! Refused by name (the select stays aggregates.rs's otherwise): an index
 //! expression of more than [`MAX_TREE`] values, of a value read elsewhere
 //! too, or of a value other than an operation, a variable's read or a
@@ -57,6 +71,7 @@ use super::aggregates::{select, Select};
 use super::struct_uniforms::{links, struct_root, Link, MAX_LINKS};
 use super::vars::{uniform_at, uniform_type};
 use super::*;
+use crate::shaderc::online::ir::Aggregate;
 use crate::shaderc::SHC_UNIFORM_NO_BLOCK;
 
 /// The most run-time indices one chain into a structure uniform takes.
@@ -534,4 +549,195 @@ impl Tx<'_, '_, '_, '_> {
         self.first[root.0 as usize] = self.made_since(mark);
         Ok(Val { def, swz: [0, 1, 2, 3] })
     }
+
+    /// The source's dereference of the copy `c`: the element's indices
+    /// from the last to the first (the run-time one's values made there,
+    /// aggregates.rs `Tx::dynamic_index`), `deref_var` and the links to
+    /// the element.
+    pub(super) fn uniform_copy_deref(&mut self, c: &UniformCopy) -> Result<DefId, PassError> {
+        let bad = || shape("a structure uniform's row name");
+        let name = self.m.uniforms[c.u].name;
+        let base = struct_root(name).ok_or_else(bad)?;
+        let mut l = [Link::Elem(0); MAX_LINKS];
+        if links(&name[base.len()..], &mut l).is_none_or(|n| n <= c.n) {
+            return Err(bad());
+        }
+        let mut idx = [DefId::NONE; MAX_LINKS];
+        for i in (0..c.n).rev() {
+            if let Link::Elem(k) = l[i] {
+                idx[i] = match c.index {
+                    Some((root, x, place)) if place == i => self.dynamic_index(root, x)?,
+                    _ => self.index(k)?,
+                };
+            }
+        }
+        let var = self.struct_uniform_var(c.u)?;
+        let mut d = self.b.deref_var(var)?;
+        for (i, x) in l[..c.n].iter().enumerate() {
+            let x = match *x {
+                Link::Elem(_) => self.b.sh.deref_array_create(d, idx[i])?,
+                Link::Field(f) => {
+                    let ty = match self.b.sh.instr(self.b.sh.def_instr(d)).kind {
+                        Kind::Deref(x) => x.ty,
+                        _ => return Err(bad()),
+                    };
+                    let BaseType::Struct(s) = ty.base else { return Err(bad()) };
+                    let f = self.b.sh.struct_field_index(s, f).ok_or_else(bad)?;
+                    self.b.sh.deref_struct_create(d, f)?
+                }
+            };
+            self.b.insert(x)?;
+            d = self.b.sh.instr(x).def;
+        }
+        Ok(d)
+    }
+}
+
+/// A copy of a whole element of a structure uniform (array) to a local
+/// (the module doc): the row of the element's first member, how many
+/// links of its name lead to the element, and the run-time index (the
+/// select of member 0 it is marked of, the index, its link).
+pub(super) struct UniformCopy {
+    u: usize,
+    n: usize,
+    index: Option<(ValueId, Src, usize)>,
+}
+
+/// One member's read of a [`UniformCopy`]: the row read whole at
+/// constant indices, or the select (its last `Bcsel`) among the rows of
+/// the elements at one run-time index ([`StructReads`] of one level).
+#[derive(Clone, Copy)]
+enum MemberRead {
+    Row(ValueId),
+    Select(ValueId),
+}
+
+/// The members' reads of the copy whose stores are `stores` (of a local
+/// structure of type `dty`, members of one slot each), in order, with
+/// the [`UniformCopy`]; `None` when they are not one element of one
+/// structure uniform's members in the structure's order.
+fn member_reads(
+    m: &Module<'_>,
+    stores: &[ValueId],
+    dty: u16,
+) -> Option<(UniformCopy, [Option<MemberRead>; MAX_LEAVES])> {
+    let Some(&Aggregate::Struct { fields, .. }) = m.aggregates.get(usize::from(dty)) else { return None };
+    if usize::from(fields) != stores.len() || stores.len() > MAX_LEAVES || stores.is_empty() {
+        return None;
+    }
+    let mut reads = [None::<MemberRead>; MAX_LEAVES];
+    let mut l0 = [Link::Elem(0); MAX_LINKS];
+    let (mut u0, mut n0, mut root0) = (0usize, 0usize, "");
+    let mut index: Option<(ValueId, Src, usize)> = None;
+    for (k, st) in stores.iter().enumerate() {
+        let Some(&Op::StoreLocal { src, index: None, .. }) = m.def(*st) else { return None };
+        let w = usize::from(width(m, src.val));
+        if (0..w).any(|c| usize::from(src.swizzle[c]) != c) {
+            return None;
+        }
+        let (leaf, read, dynamic) = match m.def(src.val) {
+            Some(Op::LoadUniform { .. }) => (src, MemberRead::Row(src.val), None),
+            Some(Op::Alu(AluOp::Bcsel, _)) if m.origin_of(src.val) == Some(Origin::Index) => {
+                let r = struct_reads(m, src.val)?;
+                if r.levels != 1 || r.elem.is_some() {
+                    return None;
+                }
+                let (leaf, x, place) = (r.leaves[0], r.index[0], r.place[0]);
+                (leaf, MemberRead::Select(src.val), Some((src.val, x, place)))
+            }
+            _ => return None,
+        };
+        let mut l = [Link::Elem(0); MAX_LINKS];
+        let (u, elem, n, _) = leaf_links(m, leaf, &mut l)?;
+        let root = struct_root(m.uniforms[u].name)?;
+        /* the member: the last link, field `k` of the local's type */
+        let Link::Field(f) = l[n.checked_sub(1)?] else { return None };
+        let Some(&Aggregate::Field { name, ty }) = m.aggregates.get(usize::from(dty) + 1 + k) else { return None };
+        if name != f
+            || elem.is_some()
+            || !matches!(m.aggregates.get(usize::from(ty)), Some(Aggregate::Leaf { cols: 1, .. }))
+        {
+            return None;
+        }
+        if k == 0 {
+            (u0, n0, root0, l0) = (u, n, root, l);
+            index = dynamic;
+            if index.is_some_and(|(_, _, p)| p + 1 >= n) {
+                return None;
+            }
+        } else {
+            if root != root0 || n != n0 || !(0..n - 1).all(|i| same(l[i], l0[i])) {
+                return None;
+            }
+            match (index, dynamic) {
+                (None, None) => {}
+                (Some((_, x0, p0)), Some((_, x, p))) if p == p0 && same_index(m, x0, x, 0) => {}
+                _ => return None,
+            }
+        }
+        reads[k] = Some(read);
+    }
+    Some((UniformCopy { u: u0, n: n0 - 1, index }, reads))
+}
+
+/// [`UniformCopy`] of the copy whose stores are `stores` (of a local
+/// structure of type `dty`), `None` when it is no copy of a structure
+/// uniform's element.
+pub(super) fn uniform_copy(m: &Module<'_>, stores: &[ValueId], dty: u16) -> Option<UniformCopy> {
+    member_reads(m, stores, dty).map(|(c, _)| c)
+}
+
+/// The values of the copy whose stores are `stores` marked (the module
+/// doc): the rows' reads, the selects, their compares and the copies of
+/// the index not made ([`Chain::Inner`]); the index of member 0's select
+/// made at the dereference ([`index_tree`]). False when it is no copy of
+/// a structure uniform's element.
+pub(super) fn mark_copy(
+    m: &Module<'_>,
+    uses: &mut [u16],
+    chain: &mut [Chain],
+    stores: &[ValueId],
+    dty: u16,
+) -> Result<bool, PassError> {
+    let Some((c, reads)) = member_reads(m, stores, dty) else { return Ok(false) };
+    let bad = || shape("a copy of a structure uniform's element whose reads are read for something else too");
+    let one = |uses: &[u16], x: ValueId| uses.get(x.0 as usize) == Some(&1);
+    let mut want = 0u16;
+    for r in reads.iter().take(stores.len()) {
+        match *r {
+            Some(MemberRead::Row(x)) => {
+                if !one(uses, x) || chain[x.0 as usize] != Chain::No {
+                    return Err(bad());
+                }
+                chain[x.0 as usize] = Chain::Inner;
+            }
+            Some(MemberRead::Select(root)) => {
+                let r = struct_reads(m, root).ok_or_else(bad)?;
+                if !one(uses, root)
+                    || r.leaves[..r.n].iter().any(|e| !one(uses, e.val) || chain[e.val.0 as usize] != Chain::No)
+                    || r.inner[..r.n_inner].iter().any(|&x| !one(uses, x))
+                {
+                    return Err(bad());
+                }
+                let Some((_, x0, _)) = c.index else { return Err(bad()) };
+                if r.index[0].val == x0.val {
+                    want += r.eqs[0];
+                } else {
+                    spare_tree(m, uses, chain, r.index[0].val, r.eqs[0])?;
+                }
+                for e in &r.leaves[..r.n] {
+                    chain[e.val.0 as usize] = Chain::Inner;
+                }
+                for &x in &r.inner[..r.n_inner] {
+                    chain[x.0 as usize] = Chain::Inner;
+                }
+                chain[root.0 as usize] = Chain::Inner;
+            }
+            None => return Err(bad()),
+        }
+    }
+    if let Some((root, x, _)) = c.index {
+        index_tree(m, uses, chain, x.val, want, root)?;
+    }
+    Ok(true)
 }

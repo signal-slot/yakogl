@@ -33,14 +33,16 @@
 #
 # - One the environment step builds (marked job_built): a `::warning::` line
 #   each and the job goes ahead. The image is older than the entry: a
-#   generation of the image is captured only from a green job on main
-#   (yakogl-gate.yaml, `refresh: main`), so while main's nightly is red every
-#   machine starts from the last green one and builds what was added since.
+#   generation is captured from a green job on main (yakogl-gate.yaml,
+#   `refresh: main`), made by gate.yml's job `image` on the nightly, on a
+#   dispatch and on every merge that changes tools/cts/deps.toml, so a merged
+#   entry is missing only until the generation after its merge is captured.
 #   On 2026-12-04 that was MP2_QEMU and DEQP_ES2_PROGRAMS (with
 #   HOST_DEQP_CTS), 10-16 minutes of the step in every pull request's job.
 #   Failing here would make every pull request red for the image's age, not
-#   for its change, so it is a warning that names the cause, in the log and
-#   in the step summary.
+#   for its change (plan #374: a pull request that failed on it was red on
+#   MESA_SHIM_WORK, merged that day), so it is a warning that names the
+#   cause, in the log and in the step summary.
 # - One this change adds (its marker is no board-less entry's marker in
 #   --base-toml) and nothing builds: a `::error::` line each, exit 1. Merged,
 #   it would stop every gate job here until the image carried it, and the
@@ -62,20 +64,28 @@
 # job-built entry is a `::error title=stale gate image::` naming it and its
 # marker, exit 1, in a second instead of tens of minutes of builds.
 #
-# --stamp SHA (the image job, after its builds) writes SHA, the commit the
-#   image job ran on, to <layout>/.gate-generation when the layout is warm:
-#   the captured image carries it.
+# --stamp SHA (the image job, after its builds) writes the stamp to
+#   <layout>/.gate-generation when the layout is warm, so the captured image
+#   carries it: one line, SHA (the commit the image job ran on) and
+#   `deps.toml=<sha256>`, the hash of the dependency definitions the image
+#   was built from. Only the first field is the generation that is judged;
+#   the hash is printed with it, so a log tells an image whose definitions
+#   differ from the tree's at a glance. A stamp of one field (written before
+#   the hash) reads the same.
 # --generations LIST (the jobs that start from the image) is the commits of
 #   the last green image jobs (tools/env/gate_generations.py), separated by
 #   white space. Empty (the API could not be read, or the last green image
 #   jobs predate the stamp, so a current image records none): the
 #   generation is not checked and a `::warning::` says so; the missing
-#   job-built entries stay warnings as before.
+#   job-built entries stay warnings as before. Given, one line names the
+#   machine's stamp, the current generations and whether it is one of them,
+#   warm or not (a stale but warm machine costs nothing and is not stopped:
+#   failing it would make a pull request red for the image's age).
 #
-# Exit 0 (one line when every entry is present), 1 when an entry nothing
-# builds is missing or a job-built one on a stale image, 2 when deps.toml or
-# the --base-toml cannot be read or an ENTRY is not one of the board-less
-# entries.
+# Exit 0 (one line when every entry is present, after the stamp line with
+# --generations), 1 when an entry nothing builds is missing or a job-built
+# one on a stale image, 2 when deps.toml or the --base-toml cannot be read or
+# an ENTRY is not one of the board-less entries.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 cts=$(cd "$here/../cts" && pwd)
@@ -107,6 +117,7 @@ while [ $# -gt 0 ]; do
 done
 export DEPS_TOML=$toml
 exec python3 -I - "$cts" "$base" "$gens" "$stamp" "$@" <<'PY'
+import hashlib
 import os
 import sys
 import tomllib
@@ -165,20 +176,29 @@ for d in counted:
             refused.append((d["name"], marker))
 
 STAMP = deps / ".gate-generation"
+# the stamp found: "<commit> deps.toml=<sha256>", or one field (older images)
+try:
+    found = " ".join(STAMP.read_text().split()) or None
+except OSError:
+    found = None
+have = found.split()[0] if found else None
+if generations is not None:
+    state = ("not judged (the current generations are not known)" if not generations
+             else "current" if have in generations else "not one of them")
+    print(f"gate-warm-check: this machine's image stamp: {found or f'none ({STAMP} is missing)'}; "
+          f"the last green image jobs ran on {' '.join(generations) or '(unknown)'}: {state}")
 if not built and not added and not refused:
     print(f"gate-warm-check: warm: all {len(counted)} entries the image prepares are in {deps}")
     if stamp:
-        STAMP.write_text(stamp + "\n")
-        print(f"gate-warm-check: generation {stamp} written to {STAMP}")
+        with open(deps_env.TOML, "rb") as f:
+            defs = hashlib.sha256(f.read()).hexdigest()
+        STAMP.write_text(f"{stamp} deps.toml={defs}\n")
+        print(f"gate-warm-check: generation {stamp} (deps.toml={defs}) written to {STAMP}")
     sys.exit(0)
 
 lines = []
 stale = []
 if built and generations is not None:
-    try:
-        have = STAMP.read_text().strip() or None
-    except OSError:
-        have = None
     if not generations:
         print("::warning title=gate image generation unknown::the current image generations are "
               "not known (tools/env/gate_generations.py says why above: the API could not be read, "
@@ -186,7 +206,7 @@ if built and generations is not None:
               "job-built entries are built without knowing whether this machine's image is current")
     elif have not in generations:
         stale, built = built, []
-        what = f"generation {have}" if have else f"no generation ({STAMP} is missing)"
+        what = f"generation {found}" if found else f"no generation ({STAMP} is missing)"
         for name, marker in stale:
             print(f"::error title=stale gate image::{name} is missing: expected {marker}")
         print(f"gate-warm-check: stale: this machine's image has {what}, the last green image "
@@ -209,14 +229,16 @@ for name, marker in refused:
 if built:
     msg = (f"gate-warm-check: {len(built)} of {len(counted)} entries are missing and the "
            f"environment step builds them in this job: {' '.join(n for n, _ in built)}. The image "
-           f"is older than these entries: a generation is captured only from a green job on main "
-           f"(tools/env/yakogl-gate.yaml, refresh: main), so every machine builds them until "
-           f"main's nightly is green.")
+           f"is older than these entries: gate.yml's job `image` makes the next generation on a "
+           f"merge that changes tools/cts/deps.toml, on the nightly and on a dispatch on main "
+           f"(tools/env/yakogl-gate.yaml, refresh: main); until it is captured every machine "
+           f"builds them.")
     print(msg)
     lines.append(f"### Gate image older than its entries: {len(built)} built in this job\n\n"
-                 "A generation of the image is captured only from a green job on main "
-                 "(`tools/env/yakogl-gate.yaml`, `refresh: main`); until main's nightly is green "
-                 "every machine builds these in the environment step:\n\n")
+                 "gate.yml's job `image` makes the next generation on a merge that changes "
+                 "`tools/cts/deps.toml`, on the nightly and on a dispatch on main "
+                 "(`tools/env/yakogl-gate.yaml`, `refresh: main`); until it is captured every "
+                 "machine builds these in the environment step:\n\n")
     lines += [f"- `{n}`: `{m}`\n" for n, m in built]
 if added:
     print(f"gate-warm-check: {len(added)} entries this change adds to tools/cts/deps.toml are "

@@ -82,6 +82,9 @@ pvr-instance-divisor = ["yakogl/pvr-instance-divisor"]
 # The Mali's shader NIR compile path (the yakogl crate's own feature; CMake
 # YAKOGL_MALI_SHADER_NIR, Kconfig YAKOGL_MALI_SHADER_NIR). Off by default.
 mali-shader-nir = ["yakogl/mali-shader-nir"]
+# The old walks alone in a Mali build (the yakogl crate's own feature). It
+# does not imply `gpu-mali`.
+mali-old-walks = ["yakogl/mali-old-walks"]
 # ES 3.0 4x multisample framebuffers (the crate's feature; CMake YAKOGL_MSAA_FBO).
 msaa-fbo = ["yakogl/msaa-fbo"]
 # GL_EXT_color_buffer_float (the crate's feature; CMake YAKOGL_COLOR_BUFFER_FLOAT).
@@ -89,6 +92,9 @@ color-buffer-float = ["yakogl/color-buffer-float"]
 # The STM32MP257F's GPU profile (the yakogl crate's own feature; CMake
 # YAKOGL_VIVANTE_ST, Kconfig YAKOGL_VIVANTE_ST).
 vivante-st = ["yakogl/vivante-st"]
+# The i.MX 8M Nano's GPU profile (the yakogl crate's own feature; CMake
+# YAKOGL_VIVANTE_IMX8MN, Kconfig YAKOGL_VIVANTE_IMX8MN).
+vivante-imx8mn = ["yakogl/vivante-imx8mn"]
 # The gl_test runner (driver/tools/pvrlab/runner): the walker of
 # tools/pvrlab/gl_test.c, which that file's gl_test_run calls, so every
 # build that links gl_test.c takes it (the gl_test images through Kconfig

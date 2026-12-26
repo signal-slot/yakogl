@@ -1018,6 +1018,10 @@ pub struct Shader<'r, 'a> {
     /// and up is Valhall's NIR; below it the NIR is Bifrost's (other IO
     /// and texture intrinsics), which the Valhall selection refuses.
     pub lowered_for: Option<u32>,
+    /// The link's first `gl_nir_opts` ran on the shader already, ahead of
+    /// its link (the Mali's pass pipeline, snir/pipeline/link.rs
+    /// `link_opts_ahead`): the link's head starts after it, once.
+    pub link_opts_run: bool,
     /// The sysval UBO's table (`panfrost_compiled_shader::sysvals`), as
     /// `panfrost_nir_lower_sysvals` left it ([`io_vs::lower_sysvals`]):
     /// `None` until the Mali's pass pipeline ran that pass on a shader

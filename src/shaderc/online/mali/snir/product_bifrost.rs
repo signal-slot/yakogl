@@ -383,15 +383,26 @@ fn with_pair<'a, T>(
     let fp16f = Fp16::of(SHC_STAGE_FRAGMENT, src.fs, a).ok_or_else(|| oom(()))?;
     let placement = Placement::of(&vm, &fm, a)?;
     let places: &[Place] = placement.places(&fm, a)?;
-    let (mut vsh, mut fsh) = if vertex {
-        let fsh = at_ssa(&fm, &vm, &fp16f, None, false, a)?;
-        (at_ssa(&vm, &fm, &fp16v, bound, true, a)?, fsh)
+    /* the room of the precision lists comes before the shaders; the other
+     * stage gives the instruction table's far end back at once, as it did
+     * before the link's passes ahead of it ([`ahead_of_link`]) */
+    let vs_room = a.alloc_filled(vm.outputs.len(), (0u8, 0u8, 0u8)).map_err(oom)?;
+    let fs_room = a.alloc_filled(fm.inputs.len(), (0u8, 0u8, 0u8)).map_err(oom)?;
+    let (mut vsh, mut fsh, vs_prec, fs_prec3) = if vertex {
+        let mut fsh = at_ssa(&fm, &vm, &fp16f, None, a)?;
+        let fs_prec3 = precisions(&fsh, mode::SHADER_IN, fs_room, a)?;
+        fsh.instrs_from_far_end()?;
+        let vsh = at_ssa(&vm, &fm, &fp16v, bound, a)?;
+        let vs_prec = precisions(&vsh, mode::SHADER_OUT, vs_room, a)?;
+        (vsh, fsh, vs_prec, fs_prec3)
     } else {
-        let vsh = at_ssa(&vm, &fm, &fp16v, bound, false, a)?;
-        (vsh, at_ssa(&fm, &vm, &fp16f, None, true, a)?)
+        let mut vsh = at_ssa(&vm, &fm, &fp16v, bound, a)?;
+        let vs_prec = precisions(&vsh, mode::SHADER_OUT, vs_room, a)?;
+        vsh.instrs_from_far_end()?;
+        let fsh = at_ssa(&fm, &vm, &fp16f, None, a)?;
+        let fs_prec3 = precisions(&fsh, mode::SHADER_IN, fs_room, a)?;
+        (vsh, fsh, vs_prec, fs_prec3)
     };
-    let vs_prec = precisions(&vsh, mode::SHADER_OUT, a)?;
-    let fs_prec3 = precisions(&fsh, mode::SHADER_IN, a)?;
     let fs_prec = a.alloc_filled(fs_prec3.len(), (0u8, 0u8)).map_err(oom)?;
     for (o, x) in fs_prec.iter_mut().zip(fs_prec3) {
         *o = (x.0, x.2);

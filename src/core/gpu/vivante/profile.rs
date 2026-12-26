@@ -4,8 +4,9 @@
 //! limits and the feature bits of its hardware database row, and the line
 //! width range the GL core reports for it.
 //!
-//! Two parts of the same family: the i.MX8MP's GC7000UL, which the backend
-//! was written for and the only one it has run on, and the STM32MP257F's
+//! Three parts of the same family: the i.MX8MP's GC7000UL, which the backend
+//! was written for, the i.MX 8M Nano's GC7000UL of revision 0x6203 (below),
+//! and the STM32MP257F's
 //! `GCNANOULTRA31_VIP2` (model 0x8000, revision 0x6205, product 0x80003,
 //! eco 0, read on the board under ST's Linux, issue #1281). Every value is
 //! from Mesa 26.2.1's copies of the vendors' databases (tag mesa-26.2.1):
@@ -14,10 +15,18 @@
 //! the `GCNANOULTRA31_VIP2` entry at :4720. The comparison is section 3 of
 //! docs/notes/pre-study-stm32mp257f-dk.md.
 //!
-//! The backend is built for one part, [`ACTIVE`]: the i.MX8MP's, or the
-//! STM32MP257F's with the `vivante-st` feature (Cargo.toml). Nothing carries
-//! the GPU's identity to the backend at run time yet, so the part is chosen
-//! when the library is built.
+//! The i.MX 8M Nano's part (model 0x7000, revision 0x6203, product 0x70003,
+//! eco 0, customer 0x4, read from its registers on the 8M Nano EVK,
+//! docs/notes/pre-study-imx8mn-evk.md section 1.2) is NXP's `gc7000ULN_v122`
+//! entry at :17945 of the same file; it differs from the i.MX8MP's row in
+//! the revision, the customer id and four bits no field here holds
+//! (docs/notes/imx8mn-gc-differences.md).
+//!
+//! The backend is built for one part, [`ACTIVE`]: the i.MX8MP's, the
+//! STM32MP257F's with the `vivante-st` feature, or the i.MX 8M Nano's with
+//! the `vivante-imx8mn` feature (Cargo.toml; the two exclude each other).
+//! Nothing carries the GPU's identity to the backend at run time yet, so the
+//! part is chosen when the library is built.
 
 use core::ffi::CStr;
 
@@ -106,6 +115,31 @@ pub struct ChipProfile {
     /// fragment split leaves on the STM32MP257F-DK and broke nothing
     /// (docs/notes/stm32mp257f-dk-lane-z.md, section 6.9).
     pub vs_mul_zw_split: bool,
+    /// No `dp3` or `dp4` is left in a fragment or a vertex shader: each is
+    /// a `mul`/`mad` chain in lane x of the splits' spare temporary and a
+    /// `mov` into the lanes it wrote
+    /// (`shaderc::online::vivante::dp_split::lower_dp_encoded`, read through
+    /// `knobs_lane_z::dp_mul_mad`). A MEASURED BEHAVIOUR, not a hardware
+    /// database bit: a dot product multiplies lanes z and w of its sources
+    /// in the ALU's own lanes z and w, and the lane-z knob's mode 12 (the
+    /// same lowering) passed every residual arithmetic case (constant
+    /// dot/length/distance, `vec4 * mat4`, vector_subscript, faceforward,
+    /// refract) on the STM32MP257F-DK at both boot levels, where the
+    /// default compile failed them (slice
+    /// tools/cts/log/2026-12-23-mp2-gles2-32cf2fe3-mode12).
+    pub dp_mul_mad: bool,
+    /// The vertex split ([`Self::vs_mul_zw_split`]) takes the output
+    /// registers too: no vertex `mul` or `mad` writes lane z or w of any
+    /// register, the position, the point size and the varyings included
+    /// (`shaderc::online::vivante::vs_split`, handed no output registers;
+    /// read through `knobs_lane_z::vs_out_split`). A MEASURED BEHAVIOUR,
+    /// not a hardware database bit: the lane-z knob's mode 13 (the same
+    /// split) read gl_test case 182's vertex saturate right on every boot
+    /// and passed the sequence.side_effects vec4 vertex cases on high-level
+    /// boots on the STM32MP257F-DK, where the default compile failed them
+    /// (slices tools/cts/log/2026-12-24-mp2-gltest-d19a6da4-mode13 and
+    /// 2026-12-24-mp2-gles2-d19a6da4-mode13).
+    pub vs_out_zw_split: bool,
 
     /* The bits below are in the rows and Mesa maps none of them (no
      * ETNA_FEATURE in etna_hwdb.c); nothing here reads them. They are kept
@@ -160,6 +194,8 @@ pub const GC7000UL_IMX8MP: ChipProfile = ChipProfile {
     reads_lane_z_literals: true,      // measured: the board's runs read f20 literals right
     fs_mul_zw_split: false,           // measured: the board's runs read mul/mad z and w right
     vs_mul_zw_split: false,           // measured: the board's runs read mul/mad z and w right
+    dp_mul_mad: false,                // measured: the board's runs read dp3/dp4 right
+    vs_out_zw_split: false,           // measured: the board's runs read varyings' z and w right
     no_index_const_on_a0: false,      // :19245
     movai_movar_dirty_data_fix: true, // :19645
     texld_u_fix: false,               // :19272
@@ -199,6 +235,8 @@ pub const GCNANOULTRA31_VIP2_ST: ChipProfile = ChipProfile {
     reads_lane_z_literals: false,      // measured: DK sweeps 2026-12-22-mp2-gles2-f2538b20 (stm32mp257f-dk-lane-z.md)
     fs_mul_zw_split: true,             // measured: lane-z knob mode 4 on the DK (stm32mp257f-dk-lane-z.md 6.8)
     vs_mul_zw_split: true,             // measured: lane-z knob mode 11 on the DK (stm32mp257f-dk-lane-z.md 6.9)
+    dp_mul_mad: true,                  // measured: lane-z knob mode 12 on the DK (2026-12-23-mp2-gles2-32cf2fe3-mode12)
+    vs_out_zw_split: true,             // measured: lane-z knob mode 13 on the DK (2026-12-24-mp2-gles2-d19a6da4-mode13)
     no_index_const_on_a0: true,        // :5130
     movai_movar_dirty_data_fix: false, // :5553
     texld_u_fix: true,                 // :5157
@@ -215,15 +253,75 @@ pub const GCNANOULTRA31_VIP2_ST: ChipProfile = ChipProfile {
     line_width_range: [1.0, 16.0],
 };
 
+/// The i.MX 8M Nano's GC7000UL: NXP `gc7000ULN_v122` (:17945), the ids
+/// :17947-17951, which are the ids read from the GPU's registers on the 8M
+/// Nano EVK (docs/notes/pre-study-imx8mn-evk.md section 1.2: ChipID 0x7000,
+/// ChipRevision 0x6203, ProductID 0x70003, EcoID 0, CustomerID 0x4). Every
+/// hwdb value below equals the i.MX8MP's row; the four measured fields are
+/// the i.MX8MP's until they are measured on the imx8mn
+/// (docs/notes/imx8mn-gc-differences.md). Every field is written out; the
+/// closing `..GC7000UL_IMX8MP` gives a measured field added to
+/// [`ChipProfile`] later the i.MX8MP's value until it is measured on the
+/// imx8mn, which is this part's rule for every measured field.
+#[allow(clippy::needless_update)] // the base is for a field added later (above)
+pub const GC7000UL_IMX8MN: ChipProfile = ChipProfile {
+    name: c"Vivante GC7000UL (i.MX8MN)",
+    renderer: b"Vivante GC7000UL (YakoGL)\0",
+    model: 0x7000,                    // :17947, board: ChipID 0x020
+    revision: 0x6203,                 // :17948, board: ChipRevision 0x024
+    product: 0x70003,                 // :17949, board: ProductID 0x0a8
+    eco: 0,                           // :17950, board: EcoID 0x0e8
+    customer: 0x4,                    // :17951, board: CustomerID 0x030
+    instructions: 512,                // :17958
+    temp_registers: 64,               // :17955
+    constants: 320,                   // :17959
+    varyings: 16,                     // :17982
+    streams: 16,                      // :17981 (the board's own feature word not read)
+    pixel_pipes: 1,                   // :17972
+    shader_cores: 2,                  // :17957
+    threads: 512,                     // :17956
+    non_power_of_two: true,           // :18142
+    wideline_triangle_emu: false,     // :18403
+    no_oneconst_limit: false,         // :18352
+    reads_lane_z_literals: true,      // the i.MX8MP's; to be measured on the imx8mn
+    fs_mul_zw_split: false,           // the i.MX8MP's; to be measured on the imx8mn
+    vs_mul_zw_split: false,           // the i.MX8MP's; to be measured on the imx8mn
+    no_index_const_on_a0: false,      // :18351
+    movai_movar_dirty_data_fix: true, // :18751
+    texld_u_fix: false,               // :18378
+    tx_border_clamp_fix: false,       // :18397
+    evis: false,                      // :18279
+    fe_draw_direct: false,            // :18421
+    multiview_render: false,          // :18420
+    pe_advance_blend_part0: false,    // :18381
+    tx_unnormalized_coord: false,     // :18423
+    /* the i.MX8MP's; to be measured on the imx8mn (wideline_triangle_emu is
+     * 0, :18403, so the wide-line registers are what the back end programs) */
+    line_width_range: [1.0, 16.0],
+    ..GC7000UL_IMX8MP
+};
+
 /// Every part this backend knows.
-pub const PROFILES: [&ChipProfile; 2] = [&GC7000UL_IMX8MP, &GCNANOULTRA31_VIP2_ST];
+pub const PROFILES: [&ChipProfile; 3] = [&GC7000UL_IMX8MP, &GCNANOULTRA31_VIP2_ST, &GC7000UL_IMX8MN];
+
+/* One part per build: the part features exclude each other, as src/core/lib.rs
+ * refuses two GPUs. */
+#[cfg(all(feature = "vivante-st", feature = "vivante-imx8mn"))]
+compile_error!(
+    "select at most one Vivante part feature: \"vivante-st\" (STM32MP257F) or \"vivante-imx8mn\" (i.MX 8M Nano); \
+     neither is the i.MX8MP"
+);
 
 /// The part the backend is built for: the i.MX8MP's GC7000UL by default.
-#[cfg(not(feature = "vivante-st"))]
+#[cfg(not(any(feature = "vivante-st", feature = "vivante-imx8mn")))]
 pub const ACTIVE: &ChipProfile = &GC7000UL_IMX8MP;
 /// The part the backend is built for: the STM32MP257F's GPU (`vivante-st`).
 #[cfg(feature = "vivante-st")]
 pub const ACTIVE: &ChipProfile = &GCNANOULTRA31_VIP2_ST;
+/// The part the backend is built for: the i.MX 8M Nano's GC7000UL
+/// (`vivante-imx8mn`).
+#[cfg(all(feature = "vivante-imx8mn", not(feature = "vivante-st")))]
+pub const ACTIVE: &ChipProfile = &GC7000UL_IMX8MN;
 
 /// The profile of the part with these ids (`CHIP_MODEL`, `CHIP_REV`,
 /// `CHIP_PRODUCT_ID`), or `None` for a part this backend does not know.

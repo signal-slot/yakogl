@@ -218,6 +218,8 @@ pub fn wide128_plane_format(format: u8) -> Option<GcTexfmt> {
 
 pub use yakogl_core::gpu::vivante::wide128_sampled;
 
+pub use yakogl_core::gpu::vivante::float_depth_compare;
+
 pub use yakogl_core::gpu::vivante::GC_HW_SAMPLER_SLOTS;
 
 pub use yakogl_core::gpu::vivante::companion_slot;
@@ -296,10 +298,23 @@ fn unorm_format(format: u8) -> GcTexfmt {
 pub fn descriptor_swizzle(fmt: &GcTexfmt, t: &GlesTextureBind) -> [u32; 4] {
     const _: () = assert!(GC_SWIZZLE_0 == 4 && GC_SWIZZLE_1 == 5);
     let lum = t.depth_luminance != 0;
+    /* D24X8 has one channel, the depth: GL's (d, 0, 0, 1) reads 0 in G and B
+     * (Mesa's state tracker hands etnaviv the view swizzle (X, 0, 0, 1) for
+     * a depth texture); the luminance one (d, d, d, 1) reads R there */
+    let depth = fmt.format == super::depth_sample::GC_TEX_FORMAT_D24X8 && fmt.format_ext == 0;
+    let gb = |c| {
+        if lum {
+            GC_SWIZZLE_R
+        } else if depth {
+            GC_SWIZZLE_0
+        } else {
+            c
+        }
+    };
     let base = [
         GC_SWIZZLE_R,
-        if lum { GC_SWIZZLE_R } else { GC_SWIZZLE_G },
-        if lum { GC_SWIZZLE_R } else { GC_SWIZZLE_B },
+        gb(GC_SWIZZLE_G),
+        gb(GC_SWIZZLE_B),
         if fmt.no_alpha || t.no_alpha != 0 { GC_SWIZZLE_1 } else { GC_SWIZZLE_A },
     ];
     if is_wide128(t.format) {
@@ -331,7 +346,18 @@ pub const SEAMLESS_CUBE_MAP: bool = !crate::REPORT_ES2;
 /// planes ([`wide128_plane_format`]; Mesa copies the descriptor whole,
 /// etnaviv_texture_desc.c:404-410).
 pub fn format_words(t: &GlesTextureBind, tiled: bool) -> [u32; 3] {
-    let mut fmt = wide128_plane_format(t.format).unwrap_or_else(|| gc_texfmt(t.format));
+    format_words_as(t, tiled, false)
+}
+
+/// [`format_words`], with `depth24` naming `TEXTURE_FORMAT_D24X8` in place
+/// of `t`'s class: a depth texture sampled with a compare from its D24X8
+/// copy (tiled_copy.rs [`super::tiled_copy::depth24`]).
+fn format_words_as(t: &GlesTextureBind, tiled: bool, depth24: bool) -> [u32; 3] {
+    let mut fmt = if depth24 {
+        gc_texfmt(super::depth_sample::GC_TEXFMT_DEPTH_VIEW)
+    } else {
+        wide128_plane_format(t.format).unwrap_or_else(|| gc_texfmt(t.format))
+    };
     /* the channel order is the storage's, even when a tiled copy is sampled */
     /* B,G,R,A texels (an XRGB8888 image, or a texture a draw rendered into:
      * the GL core converted it then and says so in `bgra`) take the format
@@ -560,7 +586,12 @@ fn fill_descriptor(desc: &mut DescWords, t: &GlesTextureBind, plane: u32) {
      * `depth_sample::copy_sampler_words` */
     let depth_copy = t.format == super::depth_sample::GC_TEXFMT_DEPTH_COPY;
     let tiled = fmt.compressed || copy.is_some() || depth_copy;
-    let [config0, config1, config2] = format_words(t, tiled);
+    /* a depth texture under a compare is sampled from its D24X8 copy, the
+     * only depth format the texture engine compares (tiled_copy.rs
+     * `depth24`, docs/notes/gc-shadow-compare.md section 9); a lookup with
+     * no copy (no CPU view) keeps the R32F words */
+    let depth24 = copy.is_some() && super::tiled_copy::depth24(t);
+    let [config0, config1, config2] = format_words_as(t, tiled, depth24);
     desc[GC_TEXDESC_CONFIG0 as usize / 4] = config0;
     /* a copy the resolve engine made is padded to 16x4 (tiled_copy.rs
      * `rs_fits`), Mesa's TILED layout when the RS may touch it
@@ -870,10 +901,14 @@ fn emit_slot(f: &mut GcFrame, out: &mut DrawSlots, slot: u32, t: &GlesTextureBin
 /// filter becomes NEAREST, as Mesa does for a depth view
 /// (etnaviv_texture_desc.c:324-328; only a depth texture has a compare mode
 /// in GL). MIN and MAG stay: the texture engine filters the compare results
-/// (PCF). `compare_op & 8` (fixed-point depth) does not reach the word: the
-/// texture engine compares fixed and float depth alike in this first cut
-/// (the note's 4.1; float depth's unclamped compare is the shader route,
-/// not done). Under GL_NONE (bit 4) the word is what it was before compares.
+/// (PCF). `compare_op & 8` (fixed-point depth) does not reach the word. A
+/// float depth binding the shader compares (`float_depth_compare`, the
+/// note's section 10) keeps the same word on its `EXT_R32F` texels, as
+/// Mesa's sampler state keeps the compare for its emulated `Z32_FLOAT`
+/// (etnaviv_texture_desc.c:112-113 reads the gallium state, not the
+/// format): the engine does not compare on that format (x2-gles3-rerun4),
+/// and the plain look-up the shader makes hands it no reference. Under
+/// GL_NONE (bit 4) the word is what it was before compares.
 ///
 /// Only a depth binding compares ([`compares_depth`]): ES 3.0.6 3.8.15 applies
 /// the compare mode to a DEPTH_COMPONENT or DEPTH_STENCIL texture alone, and
@@ -907,8 +942,9 @@ fn samp_ctrl0_word(t: &GlesTextureBind, uwrap: u32, vwrap: u32, wwrap: u32) -> u
 /// Does the texture engine compare for `t`: GL_COMPARE_REF_TO_TEXTURE
 /// (`compare_op` bit 4 clear) on a depth binding? A depth texture is the R32F
 /// class here (src/gl/texture.rs stores every DEPTH_COMPONENT* and
-/// DEPTH*_STENCIL8 texture as `GLES_TEXFMT_R32F`), or depth_sample.rs's D24X8
-/// view or copy of the depth surface.
+/// DEPTH*_STENCIL8 texture as `GLES_TEXFMT_R32F`), sampled under a compare
+/// from its D24X8 tiled copy (tiled_copy.rs `depth24`), or depth_sample.rs's
+/// D24X8 view or copy of the depth surface.
 fn compares_depth(t: &GlesTextureBind) -> bool {
     t.compare_op & 16 == 0
         && matches!(

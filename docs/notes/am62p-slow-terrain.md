@@ -164,7 +164,7 @@ two.
 | CPU waits on the GPU, from kick to kick | about 57 to 59 | 52 to 52.7 kicks at about 1.1 ms (`ce3354ac`: "kicks completing 1.11 ms apart and every wait about 1 ms"; after it, "the frame is still waits of about 1 ms a kick") |
 | the once-a-frame 20 ms fence | about 20 | `ce3354ac`: "every frame now has one frame fence that does not move for 20 ms until the render service re-posts the kick" |
 | **sum** | **about 80 to 83** | the board: 83.06 ms (`6a7021ec`), 83.08 ms (`ce3354ac`) |
-| GPU time (TA or 3D busy) | about 10, under the waits | case 216: 7.75 ms a frame for 40 kicks, 0.19 ms a kick; 52 kicks x 0.19 |
+| GPU time (TA or 3D busy) | taken from the board record, under the waits | the HWPerf slice `tools/cts/log/2026-12-23-am62p-glmark2-b593a1dd-hwperf` (the host estimate, from gl_test case 216's mip chains, is not the frame's GPU busy time) |
 
 The GPU time is not added: it runs while the CPU waits. The kicks are the
 waits: the CPU is never more than four kicks ahead of the GPU, so the kick
@@ -276,6 +276,11 @@ reported strings (`tests/es2_report_guard.rs`).
      frames run: about 1 a terrain frame now, 0 after); terrain's `FPS:`
      and the `glmark2-frame: [terrain]` line's gl and swap us; with the
      kick-times build, `pvr last completed kick per frame: ... wait`.
+   - Board verdict (wait A/B, `tools/cts/log/2026-12-23-am62p-glmark2-11544520-ab-a`
+     against `-ab-b`, re-ring every ms, and `-ab-c`, re-post sooner): no win.
+     Terrain's frame time did not move in either arm, so neither knob
+     shortens the stall, as the "Open" answer predicted. The tool's verdict
+     reads loss because the picture split also differs from arm A's.
 2. **Fewer renders a chain: three levels a render.** Level 1 from level 0,
    then levels l+1..l+3 from level l in one render with three colour
    targets (each the 2^j box of level l, as bilinear taps), so 4 renders an
@@ -430,11 +435,11 @@ reported strings (`tests/es2_report_guard.rs`).
    - Expected: -1.4 ms. Pictures and ES 2.0: none.
    - Confirms it: terrain's ms a frame, `pvr last completed kick per frame:
      ... wait` bounded within 20 us.
-   - **Board verdict: no win.** Arm D (interrupt wait) against arm A, in
-     the same A/B (`tools/cts/log/2026-12-23-am62p-glmark2-*-ab-a` and
-     `-ab-d`): `am62p-wait-ab-verdict.py` gives D a "loss", because
-     terrain's frame time does not move and the pictures differ from A's
-     split. The interrupt wait stays default off.
+   - Board verdict (wait A/B, `tools/cts/log/2026-12-23-am62p-glmark2-11544520-ab-a`
+     against `-ab-d`, interrupt wait): no win. Terrain's frame time did not
+     move, so the interrupt gains nothing measurable; the tool's verdict
+     reads loss because the picture split differs from arm A's. The
+     interrupt wait stays default off.
 8. **The transfer queue (path A).** One TQ job a level, or one submit for
    the chain. Unknown whether a transfer job costs less than a render's
    ~1.1 ms, and the most code: a transfer context, its CCB and programs, a
@@ -456,6 +461,15 @@ reported strings (`tests/es2_report_guard.rs`).
      case. A FAIL line, `tq_us=none` or n < 20 gives no verdict. The
      verdict's slice is
      `tools/cts/log/<date>-am62p-gltest-<sha8>-tq/`.
+   - **Board verdict: go.** The slice
+     `tools/cts/log/2026-12-24-am62p-gltest-fa3e101e-tqbody/` timed a real
+     `TQ_3D` blit body against a render kick, and `am62p-tq-verdict.py`
+     reads it as `go: rho <= 0.5`: the TQ job costs well under half a
+     render kick, so the predicted saving is above the rule's go line.
+     The earlier slice `2026-12-20-am62p-gltest-8955c2da-tq` had no real
+     TQ body and decided nothing. What is still missing is a driver knob
+     that puts glmark2's mip chain on the TQ (default off), and then the
+     picture and dEQP-GLES2 `texture.mipmap.2d.generate.*` confirmation.
    - Confirms it: the TQ job's post -> fence time against `kick->frag`.
 
 Not candidates:
@@ -770,12 +784,31 @@ doorbell, so no re-ring or earlier re-post can end it.
 
 ### What stays open
 
-- The "GPU time" row of the table above ("about 10") was taken from gl_test
-  case 216's mip chains. The drained terrain frames show the GPU busy for
-  most of the frame, with the heavy kick the largest part. HWPerf has its
-  own cost and only the drained frames were measured, so the table's row
-  is a different quantity from the frame's GPU busy time. A drain of every
-  frame, or a timeline without HWPerf's overhead, would decide the split.
+Answered since the first draft of this section:
+
+- The "GPU time" row of the frame breakdown no longer carries a host
+  estimate. It points to the board record,
+  `tools/cts/log/2026-12-23-am62p-glmark2-b593a1dd-hwperf`. That row and
+  the frame's GPU busy time are different quantities (the host estimate
+  came from gl_test case 216's mip chains), so no figure is kept here.
+- The transfer-queue question (candidate 8) has its verdict, **go**, from
+  `tools/cts/log/2026-12-24-am62p-gltest-fa3e101e-tqbody/`; see candidate 8
+  above.
+- Candidates 1 (re-ring, re-post sooner) and 7 (interrupt wait) have a
+  no-winner verdict from
+  `tools/cts/log/2026-12-23-am62p-glmark2-11544520-ab-a`, `-ab-b`, `-ab-c`
+  and `-ab-d`; see those candidates above.
+
+Still open:
+
+- The transfer-queue mip chain (candidate 8, path A) is a default-off
+  driver knob. It has not been confirmed on the board: a glmark2 run
+  against the am62p column of `tools/cts/glmark2-pictures.txt`, and a rerun
+  of dEQP-GLES2 `texture.mipmap.2d.generate.*`, are needed before the knob
+  can be considered for a default. Its slice does not exist yet.
 - Which pass is the heavy kick (the noise pass or the normal pass) and how
   much of it is TA and how much 3D: the drain names the fence, a draw-level
   label on the kick would name the pass.
+- The HWPerf slices above drained only the first frames, and HWPerf has its
+  own cost; a timeline of every frame without that overhead would decide
+  the split of the frame between GPU busy time and waits.

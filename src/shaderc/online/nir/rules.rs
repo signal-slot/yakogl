@@ -244,10 +244,19 @@ pub struct Rule {
 /// One algebraic pass. `item_rules[id]` are the rules whose search root
 /// is item `id`, in Mesa's order; the rules a state tries are those of
 /// its items, sorted (nir_algebraic.py `process_new_states`).
+///
+/// `key_items[key_start[k]..key_start[k + 1]]` are the indices in
+/// `items` of the items whose operation has search key `k` (the opcode
+/// `NirOp as usize`, a conversion `NirOp::COUNT + SearchConv as usize`;
+/// `NirOp::COUNT + 1 + SearchConv::COUNT` entries in `key_start`), in
+/// the order of `items`: the index the automaton looks an instruction's
+/// items up in, made with the table, as Mesa's tables are.
 pub struct Pass {
     pub name: &'static str,
     pub n_items: usize,
     pub items: &'static [Item],
+    pub key_start: &'static [u16],
+    pub key_items: &'static [u16],
     pub item_rules: &'static [&'static [u16]],
     pub rules: &'static [Rule],
     pub nodes: &'static [Node],

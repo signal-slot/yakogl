@@ -48,7 +48,9 @@
 //! the structure's samplers numbered together, field by field, its
 //! unread ones too (lower_samplers.rs `opaque_indices`); an array of
 //! structures some of whose samplers the stage does not read is refused
-//! ([`struct_read_whole`]).
+//! unless the stage reads its values too ([`struct_read_whole`]): then the
+//! structure array is the translation's variable, which the link resizes
+//! as Mesa's (link_uniforms.rs) before its samplers are numbered.
 //!
 //! The IR keeps only the look-up's `Op::Tex`; the origin table names the
 //! built-in and its value arguments, from which the look-up is built here
@@ -75,10 +77,10 @@
 //!
 //! An argument that is a constant expression is its constant
 //! (`process_parameters`, ast_function.cpp:60-64), folded by
-//! glsl_const::fold before the translation. A projective coordinate whose
-//! GLSL width the IR does not keep (its last two lanes one lane: `P.xyz`
-//! or `P.xyzz`) is taken as a vec3, which gives the same words
-//! ([`projective_width`]).
+//! glsl_const::fold before the translation. A projective coordinate's
+//! GLSL width is the one the front end recorded for the call
+//! (`Origin::Builtin`'s `width`): the IR's read of a vec3 `P.xyz` is
+//! `P.xyzz`, the same as a vec4 `P.xyzz` ([`projective_width`]).
 //!
 //! Refused by name: an argument of constants that was not folded (a
 //! module glsl_const::fold did not see), a look-up inside a look-up's
@@ -158,7 +160,7 @@ pub(super) fn look_ups<'a>(
         if shadow || ret != ScalarType::F32 || offset.is_some() || !matches!(dim, TexDim::D2 | TexDim::Cube) {
             return Err(shape("a look-up of another form than a float sampler2D's or samplerCube's"));
         }
-        let Some(Origin::Builtin { id, args }) = m.origin_of(v) else {
+        let Some(Origin::Builtin { id, args, width: p_width }) = m.origin_of(v) else {
             return Err(shape("a look-up the origin table does not name"));
         };
         let name = builtin_call::builtin_name(id).unwrap_or("");
@@ -231,7 +233,7 @@ pub(super) fn look_ups<'a>(
             chain[w as usize] = Chain::Step;
         }
         let width = match (proj, dim) {
-            (true, _) => projective_width(m, &m.instrs[i], op_proj, coord, srcs[0])?,
+            (true, _) => projective_width(m, &m.instrs[i], op_proj, coord, srcs[0], p_width)?,
             (false, TexDim::Cube) => 3,
             (false, _) => 2,
         };
@@ -274,21 +276,16 @@ fn sampler_dim(dim: TexDim) -> SamplerDim {
     }
 }
 
-/// The GLSL width of a projective look-up's `P`, 3 or 4, from the lane
-/// the IR divides by: lane w of the coordinate the `Op::Tex` reads
-/// (`proj`, builtin_call.rs repeats a vec3's z there), or the lane of the
-/// front end's reciprocal (a projective form with a level or a bias,
-/// written out). The argument `p` names that lane at its z (vec3) or its
-/// w (vec4). Where it names it at both, the IR does not keep the width
-/// (`P.xyz` and `P.xyzz` are one read: lower.rs `swizzle` repeats the
-/// last lane named): 3 is taken. No word depends on it there. The
-/// argument's `ir_swizzle` is a `mov` of 3 or 4 lanes of the same value,
-/// the coordinate is its lanes x and y and the projector is the lane both
-/// widths name (its z or its w), so after `nir_copy_prop` the look-up
-/// reads the same lanes of the same value either way
-/// (tests/mali_snir_tex_args.rs: all_features.fragment.17, a bias form,
-/// and .43 give Mesa's words with either width).
-fn projective_width(m: &Module<'_>, op: &Op, op_proj: bool, coord: Src, p: Src) -> Result<u8, PassError> {
+/// The GLSL width of a projective look-up's `P`, 3 or 4: `width`, the
+/// type checker's width of the argument as the front end recorded it
+/// (`Origin::Builtin`). The argument's `Src` alone does not keep it: a
+/// vec3 `P.xyz` is read as `P.xyzz` (builtin_call.rs `texture` repeats
+/// its z into w), the same read as a vec4 `P.xyzz` (tests/mali_snir_projw.rs).
+/// The lane the IR divides by, lane w of the coordinate the `Op::Tex`
+/// reads (`proj`) or the lane of the front end's reciprocal (a projective
+/// form with a level or a bias, written out), must be the argument's last
+/// lane at that width.
+fn projective_width(m: &Module<'_>, op: &Op, op_proj: bool, coord: Src, p: Src, width: u8) -> Result<u8, PassError> {
     let lost = || shape("a projective look-up that does not divide by its coordinate's last lane");
     let lane = if op_proj {
         if coord.val != p.val {
@@ -305,15 +302,13 @@ fn projective_width(m: &Module<'_>, op: &Op, op_proj: bool, coord: Src, p: Src) 
         }
         d.swizzle[0]
     };
-    match (p.swizzle[2] == lane, p.swizzle[3] == lane) {
-        (true, false) => Ok(3),
-        /* both lanes: also a value of exactly three lanes read whole
-         * (`exp2(v.ywx)`, its `.xyz`; random.all_features.fragment.43,
-         * tests/mali_deqp_opform2.rs) */
-        (true, _) => Ok(3),
-        (false, true) => Ok(4),
-        (false, false) => Err(lost()),
+    if !matches!(width, 3 | 4) {
+        return Err(shape("a projective look-up whose coordinate's width the front end did not record"));
     }
+    if p.swizzle[usize::from(width) - 1] != lane {
+        return Err(lost());
+    }
+    Ok(width)
 }
 
 /// The declaration of the sampler at unit `unit` (lower.rs `operand`: an
@@ -395,19 +390,21 @@ fn reads_values(m: &Module<'_>, root: &str) -> bool {
 
 /// The split variable of the sampler at `unit` of the member row `k`.
 ///
-/// Refused by name: an array of structures that holds a value of the
-/// block too (Mesa may shrink it, `update_array_sizes`), a member inside
-/// two arrays of
-/// structures, and a sampler array inside an array of structures (both
-/// arrays of arrays, `glsl_get_aoa_size`).
+/// An array of structures that holds values of the block too is
+/// `update_array_sizes`'s to shrink: its variable is the translation's
+/// whole structure array (struct_uniforms.rs), which link_uniforms.rs
+/// resizes, and the split variable with it, before
+/// lower_samplers.rs `opaque_indices` numbers the samplers per element of
+/// the size left (`get_next_index`). The split variable's elements are the
+/// front end's rows of the member, one per structure, so element k is
+/// structure k's whatever the size.
+///
+/// Refused by name: a member inside two arrays of structures, and a
+/// sampler array inside an array of structures (both arrays of arrays,
+/// `glsl_get_aoa_size`).
 fn member_of(m: &Module<'_>, k: usize, unit: u8) -> Result<Member, PassError> {
     let d = m.uniforms[k];
     let root = root_of(d.name);
-    if holds_values(m, root) && d.name.as_bytes().get(root.len()) == Some(&b'[') {
-        /* gl_nir_link_uniforms' update_array_sizes may shrink it
-         * (lower_samplers.rs `opaque_indices`) */
-        return Err(shape("an array of structures holding a sampler and a value of the uniform block"));
-    }
     let arrays = d.name.matches("].").count();
     if arrays > 1 {
         return Err(shape("a sampler in nested arrays of structures (an array of arrays)"));

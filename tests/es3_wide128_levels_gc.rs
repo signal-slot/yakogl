@@ -17,7 +17,7 @@
 //! The model of a draw of a complete texture: BASELOD names
 //! GL_TEXTURE_BASE_LEVEL and `min(GL_TEXTURE_MAX_LEVEL, levels - 1)`, both
 //! planes' descriptors carry every level's address, and plane 1 of level `l`
-//! starts `layers * align4(w_l) * align4(h_l) * 8` bytes after plane 0.
+//! starts `layers * align16(w_l) * align4(h_l) * 8` bytes after plane 0.
 //!
 //! - The draw tests go through the GL API on the stand-in OSAL
 //!   (tests/es3_wide128_planes_gc.rs). The sampled mask hook that opens the
@@ -91,15 +91,11 @@ fn open(format: u8) -> bool {
     (sampled_texfmts() as u64) & (gles_texfmt_bit(format) as u64) != 0
 }
 
-fn align4(v: u32) -> u32 {
-    (v + 3) & !3
-}
-
 fn level_dims(w: u32, h: u32, l: u32) -> (u32, u32) {
     ((w >> l).max(1), (h >> l).max(1))
 }
 
-/* ---- the stand-in OSAL (as tests/gc_tiled_copy_reuse.rs) ---------------- */
+/* ---- the stand-in OSAL (as tests/gc_tiled_storage_upload.rs) ---------------- */
 
 struct Alloc {
     mem: Box<[u64]>,
@@ -276,6 +272,7 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -284,6 +281,7 @@ fn on_gc7000(case: impl FnOnce()) {
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
+        yakogl::vivante::owned::set_enabled(false);
         yakogl::vivante::backend::gc_shutdown();
     }
     let faults = with_platform(|p| {
@@ -563,6 +561,9 @@ fn check(class: &(&str, u8, u32, &str), s: &Shape, base: u32, max: u32, stream: 
     let d1 = descriptor(stream, 1).unwrap_or_else(|| panic!("{what}: no companion descriptor in slot 1"));
     let float = class.1 == GLES_TEXFMT_RGBA32F;
     let want_max = max.min(s.levels - 1);
+    let type_ = if s.array { GLES_TEXTYPE_2D_ARRAY } else { GLES_TEXTYPE_2D };
+    let lay =
+        yakogl::vivante::owned::layout_of(type_, class.1, s.w, s.h, s.layers, s.levels as u8).expect("an owned layout");
     for (p, d) in [&d0, &d1].into_iter().enumerate() {
         assert_eq!(d[GC_TEXDESC_CONFIG1 as usize / 4] & 0x3f, rnndb(class.3), "{what}: plane {p}: {}", class.3);
         assert_eq!(
@@ -583,9 +584,14 @@ fn check(class: &(&str, u8, u32, &str), s: &Shape, base: u32, max: u32, stream: 
             assert_eq!(a0, a1, "{what}: level {l} is unused in both");
             continue;
         }
-        let (lw, lh) = level_dims(s.w, s.h, l);
-        let plane = align4(lw) * align4(lh) * 8;
+        let plane = lay.level[l as usize].layer_stride;
         assert_eq!(a0 as usize % GC_TEXDESC_LOD_ALIGN, 0, "{what}: level {l}: 64-byte level");
+        assert_eq!(
+            a0 - d0[texdesc_lod_addr(0) as usize / 4],
+            lay.level[l as usize].off,
+            "{what}: level {l}: inside the owned storage at the layout's offset"
+        );
+        assert_eq!(Some(plane * s.layers), lay.second_plane_offset(l as u8), "{what}: level {l}: second plane");
         assert_eq!(a1, a0 + plane * s.layers, "{what}: level {l}: plane 1 after all {} layers of plane 0", s.layers);
         if l < want_max {
             let next = d0[texdesc_lod_addr(l + 1) as usize / 4];

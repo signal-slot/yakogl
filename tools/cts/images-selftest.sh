@@ -348,11 +348,11 @@ out=$(env -u ZEPHYR_WS -u DEQP_WORK "$P" --dry-run "$T/pi4-es2.txt" "$T/p0" 2>&1
 want=$(printf 'A1 dEQP-GLES2.a.*\nT5 dEQP-GLES2.t.* [-DEXTRA_CONF_FILE=texture-2048.conf]')
 [ "$rc" = 0 ] && [ "$out" = "$want" ] && ok "gles2 dry run: rc 0, exactly the two lines, texture-2048.conf's argument on T5 only" \
     || bad "gles2 dry run: rc=$rc: $out"
-out=$(env -u ZEPHYR_WS -u DEQP_WORK DEQP_MODULE=gles3 "$P" --dry-run "$T/pi4-es3.txt" "$T/p0" 2>&1); rc=$?
+out=$(env -u ZEPHYR_WS -u DEQP_WORK DEQP_MODULE=gles3 MSAA_FBO=0 "$P" --dry-run "$T/pi4-es3.txt" "$T/p0" 2>&1); rc=$?
 want=$(printf 'A1 dEQP-GLES3.a.*,dEQP-GLES3.b.* [%s]\nS01 dEQP-GLES3.s.* [%s]' "$GLES3_ARGS" "$GLES3_ARGS")
 [ "$rc" = 0 ] && [ "$out" = "$want" ] && ok "gles3 dry run: rc 0, every line carries [$GLES3_ARGS]" \
     || bad "gles3 dry run: rc=$rc: $out"
-out=$(DEQP_MODULE=gles3 "$P" --dry-run "$T/pi4-es3.txt" "$T/p0" S01 2>&1)
+out=$(DEQP_MODULE=gles3 MSAA_FBO=0 "$P" --dry-run "$T/pi4-es3.txt" "$T/p0" S01 2>&1)
 [ "$out" = "S01 dEQP-GLES3.s.* [$GLES3_ARGS]" ] && ok "gles3 dry run with a label lists that image only" || bad "gles3 dry run S01: $out"
 out=$(DEQP_MODULE=gles4 "$P" --dry-run "$T/pi4-es3.txt" "$T/p0" 2>&1); rc=$?
 [ "$rc" = 2 ] && ok "DEQP_MODULE=gles4 refused (rc 2)" || bad "DEQP_MODULE=gles4: rc=$rc: $out"
@@ -367,7 +367,7 @@ absent "pi4-full-tree.txt: no DEQP_MODULE argument" "DEQP_MODULE" "$out"
 absent "pi4-full-tree.txt: no REPORT_ES2 argument" "REPORT_ES2" "$out"
 [ "$(printf '%s\n' "$out" | grep -c '\[-DEXTRA_CONF_FILE=texture-2048.conf\]$')" = 1 ] \
     && ok "pi4-full-tree.txt: texture-2048.conf's argument on one image" || bad "pi4-full-tree.txt: texture-2048.conf lines: $out"
-out=$(DEQP_MODULE=gles3 "$P" --dry-run "$HERE/pi4-gles3-tree.txt" "$T/p0" 2>&1); rc=$?
+out=$(DEQP_MODULE=gles3 MSAA_FBO=0 "$P" --dry-run "$HERE/pi4-gles3-tree.txt" "$T/p0" 2>&1); rc=$?
 n=$(printf '%s\n' "$out" | grep -c .); m=$(grep -c '^# image ' "$HERE/pi4-gles3-tree.txt")
 # the images whose '# image' line carries '(with texture-2048.conf)' (the
 # 8_units labels, board-recipe-pi4.md section 6) add that conf after the three
@@ -410,6 +410,11 @@ check "pi4 cmake, K1: the knob" "-DCONFIG_V3D_DEQP_MRT4=y" "$(cat "$T/pk/K1/cmak
 absent "pi4 cmake, K2: knob-free" "V3D_DEQP_MRT4" "$(cat "$T/pk/K2/cmake.args" 2>&1)"
 out=$(env -u ZEPHYR_WS "$R/tools/cts/t6-deqp-images.sh" --dry-run "$T/pi4-mrt4.txt" "$T/t0" 2>&1); rc=$?
 [ "$rc" = 2 ] && check "the knob marker is refused on another board" "rpi_4b" "$out" || bad "t6 with the V3D marker: rc=$rc: $out"
+# the V3D 4.2 gles3 images build with msaa-fbo unless MSAA_FBO=0; gles2 and other boards do not
+printf '# image G1: x\ndEQP-GLES3.a.*\n' > "$T/pi4-msaa.txt"
+check "pi4 gles3 dry-run: msaa-fbo on by default" "-DEXTRA_CONF_FILE=msaa-fbo.conf" "$(DEQP_MODULE=gles3 "$P" --dry-run "$T/pi4-msaa.txt" "$T/p0" 2>&1)"
+absent "pi4 gles3 dry-run, MSAA_FBO=0: msaa-fbo off" "msaa-fbo.conf" "$(DEQP_MODULE=gles3 MSAA_FBO=0 "$P" --dry-run "$T/pi4-msaa.txt" "$T/p0" 2>&1)"
+absent "pi4 gles2 dry-run: msaa-fbo off" "msaa-fbo.conf" "$("$P" --dry-run "$T/pi4-msaa.txt" "$T/p0" 2>&1)"
 for tbl in pi4-full-tree.txt pi4-gles3-tree.txt; do
     out=$("$P" --dry-run "$HERE/$tbl" "$T/p0" 2>&1)
     absent "$tbl: default rows are knob-free" "V3D_DEQP_MRT4" "$out"

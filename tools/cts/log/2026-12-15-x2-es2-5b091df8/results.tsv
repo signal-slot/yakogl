@@ -14,6 +14,11 @@
 12	dEQP-GLES2.functional.texture.filtering.cube.*	112	112	0	0	0	-	-
 13	dEQP-GLES2.functional.texture.format.*	36	36	0	0	0	-	-
 14	dEQP-GLES2.functional.texture.mipmap.*	112	98	0	0	14	-	dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_fastest;dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_nicest;dEQP-GLES2.functional.texture.mipmap.cube.generate.l8_fastest;dEQP-GLES2.functional.texture.mipmap.cube.generate.la88_fastest;dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb565_fastest;dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb565_nicest;dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb888_fastest;dEQP-GLES2.functional.texture.mipmap.cube.generate.rgb888_nicest;dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba4444_fastest;dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba4444_nicest;dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba5551_fastest;dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba5551_nicest;dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba8888_fastest;dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba8888_nicest
+15	dEQP-GLES2.functional.texture.size.*	80	80	0	0	0	-	-
+16	dEQP-GLES2.functional.texture.specification.*	192	192	0	0	0	-	-
+17	dEQP-GLES2.functional.texture.vertex.*	90	90	0	0	0	-	-
+18	dEQP-GLES2.functional.texture.wrap.*	58	58	0	0	0	-	-
+19	dEQP-GLES2.functional.fragment_ops.blend.*	1060	1060	0	0	0	-	-
 20	dEQP-GLES2.functional.fragment_ops.depth.*,dEQP-GLES2.functional.fragment_ops.stencil.*,dEQP-GLES2.functional.fragment_ops.depth_stencil.*,dEQP-GLES2.functional.fragment_ops.random.*,dEQP-GLES2.functional.fragment_ops.interaction.*,dEQP-GLES2.functional.fragment_ops.scissor.*	863	863	0	0	0	-	-
 21	dEQP-GLES2.functional.fbo.*	711	711	0	0	0	-	-
 22	dEQP-GLES2.functional.negative_api.*	246	237	0	9	0	-	-

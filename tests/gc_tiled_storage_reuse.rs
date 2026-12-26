@@ -20,6 +20,12 @@
 //!   says, in place, and the next frame samples that same storage, again
 //!   with no copy.
 //!
+//! A 2D texture that is rendered into as a colour attachment and then
+//! sampled in the vertex stage (glmark2 terrain's maps) holds the same for
+//! frames 2 and later: no tiled-destination RS copy, no CPU bytes counted
+//! (`carveout_cpu_bytes`), no pool allocation or free of the map's size, and
+//! the vertex descriptor's level 0 address is the render target's address.
+//!
 //! The host OSAL reads every pixel black, so the pixels are the board's to
 //! say.
 //!
@@ -37,6 +43,7 @@ use std::ffi::CString;
 use std::sync::Mutex;
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
+use yakogl::gl::framebuffer::*;
 use yakogl::gl::program::*;
 use yakogl::gl::shader::*;
 use yakogl::gl::state::*;
@@ -622,8 +629,6 @@ fn descriptor(stream: &[(u32, u32)], slot: u32) -> Option<Vec<u32>> {
     (a != 0).then(|| words_at(u64::from(a), GC_TEXDESC_BYTES / 4))
 }
 
-/// The whole case of one texture: upload, storage, read-back, sub-image,
-
 /// Pool allocations and frees of exactly `bytes` since event `from`.
 fn big_events(from: usize, bytes: usize) -> Vec<(bool, usize)> {
     with_platform(|p| p.events[from..].iter().copied().filter(|e| e.1 == bytes).collect())
@@ -650,6 +655,8 @@ fn frame(t: &Tex, gpu: u64) -> u64 {
     at
 }
 
+/// The whole case of one texture: upload, storage, read-back, sub-image,
+/// and the base address and the texels kept in place across frames.
 fn check(t: &Tex) {
     let layout = t.layout();
     let bytes = layout.bytes as usize;
@@ -709,4 +716,139 @@ fn a_64_bit_texture_stays_in_place_across_frames() {
 #[test]
 fn a_128_bit_texture_stays_in_place_across_frames() {
     on_gc7000(|| check(&WIDE128));
+}
+
+/* ---- a rendered-into, vertex-sampled 2D texture --------------------------- */
+
+const MAP: u32 = 16;
+const VS_MAP: &str = "attribute vec4 p;\nuniform sampler2D s;\nvarying vec4 c;\nvoid main() { c = texture2D(s, vec2(0.5, 0.5)); gl_Position = p; }\n";
+const FS_MAP: &str = "precision mediump float;\nvarying vec4 c;\nvoid main() { gl_FragColor = c; }\n";
+const VS_PLAIN: &str = "attribute vec4 p;\nvoid main() { gl_Position = p; }\n";
+const FS_PLAIN: &str = "precision mediump float;\nvoid main() { gl_FragColor = vec4(0.5, 0.25, 0.125, 1.0); }\n";
+
+fn program2(vs: &str, fs: &str) -> GLuint {
+    // SAFETY: plain GL calls.
+    unsafe {
+        let p = glCreateProgram();
+        glAttachShader(p, shader(GL_VERTEX_SHADER, vs));
+        glAttachShader(p, shader(GL_FRAGMENT_SHADER, fs));
+        glBindAttribLocation(p, 0, c"p".as_ptr());
+        glLinkProgram(p);
+        let mut ok: GLint = 0;
+        glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
+        assert_eq!(ok, 1, "link failed");
+        p
+    }
+}
+
+fn quad(p: GLuint, size: u32) {
+    // SAFETY: plain GL calls; QUAD is a static.
+    unsafe {
+        glViewport(0, 0, size as GLsizei, size as GLsizei);
+        glUseProgram(p);
+        glUniform1i(glGetUniformLocation(p, c"s".as_ptr()), 0);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, QUAD.as_ptr() as *const c_void);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    }
+    no_error("quad");
+}
+
+#[test]
+fn a_rendered_vertex_sampled_2d_texture_stays_in_place_across_frames() {
+    on_gc7000(|| {
+        let before = allocations();
+        let mut tex: GLuint = 0;
+        let mut fbo: GLuint = 0;
+        let texels = vec![0x40u8; (MAP * MAP * 4) as usize];
+        // SAFETY: plain GL calls; `texels` holds the 16x16 RGBA8 image.
+        unsafe {
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+            glGenTextures(1, &mut tex);
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, tex);
+            glTexImage2D(
+                GL_TEXTURE_2D,
+                0,
+                GL_RGBA as GLint,
+                MAP as GLsizei,
+                MAP as GLsizei,
+                0,
+                GL_RGBA,
+                GL_UNSIGNED_BYTE,
+                texels.as_ptr().cast(),
+            );
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST as GLint);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST as GLint);
+            glGenFramebuffers(1, &mut fbo);
+            glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+            assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        }
+        no_error("the map");
+        let bytes = Tex {
+            id: 6,
+            target: GL_TEXTURE_2D,
+            kind: Kind::Tex2D,
+            internal: GL_RGBA8,
+            format: GL_RGBA,
+            data_type: GL_UNSIGNED_BYTE,
+            bpp: 4,
+            w: MAP,
+            h: MAP,
+            layers: 1,
+            levels: 1,
+            sampler: "sampler2D",
+            coord: "vec2(0.5, 0.5)",
+        }
+        .layout()
+        .bytes as usize;
+        let new: Vec<(u64, usize)> =
+            allocations().into_iter().filter(|a| !before.contains(a) && a.1 >= bytes && a.1 < bytes + 4096).collect();
+        assert!(!new.is_empty(), "the map's owned storage was allocated: {new:x?}");
+        let size = new[0].1;
+        let plain = program2(VS_PLAIN, FS_PLAIN);
+        let sampling = program2(VS_MAP, FS_MAP);
+        let carveout = || {
+            let mut s = yakogl::vivante::mipmap::YakoglGcFallbackStats::default();
+            // SAFETY: a valid out pointer.
+            assert_eq!(unsafe { yakogl::vivante::mipmap::yakogl_gc_fallback_stats(&mut s) }, 0);
+            s.carveout_cpu_bytes
+        };
+        for n in 1..=4u32 {
+            let (ev0, kicks0, cpu0) = (with_platform(|p| p.events.len()), with_platform(|p| p.kicks.len()), carveout());
+            // SAFETY: plain GL calls.
+            unsafe {
+                glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+                quad(plain, MAP);
+                glBindFramebuffer(GL_FRAMEBUFFER, 0);
+                quad(sampling, 64);
+                glFinish();
+            }
+            no_error("frame");
+            let stream: Vec<(u32, u32)> = with_platform(|p| p.kicks[kicks0..].iter().flat_map(|k| writes(k)).collect());
+            /* the render target's address, and the vertex sampler's level 0 */
+            let rt = stream
+                .iter()
+                .filter(|(r, v)| *r == pe_pipe_color_addr(0) && in_storage(&new, *v))
+                .map(|(_, v)| u64::from(*v))
+                .next_back()
+                .unwrap_or_else(|| panic!("frame {n}: no render into the map's storage"));
+            let d = descriptor(&stream, 0).expect("a descriptor in slot 0");
+            let at = u64::from(d[texdesc_lod_addr(0) as usize / 4]);
+            assert_eq!(at, rt, "frame {n}: the vertex descriptor's base is the render target's storage");
+            if n >= 2 {
+                assert_eq!(tiled_rs_kicks(kicks0), 0, "frame {n}: an RS kick with a tiled destination");
+                assert_eq!(carveout() - cpu0, 0, "frame {n}: carveout_cpu_bytes grew");
+                assert_eq!(big_events(ev0, size), vec![], "frame {n}: a pool allocation or free of the map's size");
+                let rs_kicker = stream.iter().filter(|(r, _)| *r == GC_RS_KICKER).count();
+                assert_eq!(rs_kicker, 0, "frame {n}: an RS kick (GC_RS_KICKER) for a copy");
+            }
+        }
+    });
+}
+
+fn in_storage(allocs: &[(u64, usize)], v: u32) -> bool {
+    allocs.iter().any(|(g, s)| (*g..*g + *s as u64).contains(&u64::from(v)))
 }

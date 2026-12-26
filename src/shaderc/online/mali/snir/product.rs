@@ -35,11 +35,13 @@
 //!
 //! What the record needs and this path does not give yet is refused here by
 //! name, never guessed: a look-up whose level a sampler-state variant
-//! remaps, a vertex shader's cube look-up read as six layers, a descriptor
-//! index no look-up reads below one that is read (arch 10's; the arch-7
-//! compile binds there what Mesa binds), a flat varying, a uniform
-//! block read from memory, a varying layout of a size that is not whole
-//! words.
+//! remaps, a descriptor index no look-up reads below one that is read
+//! (arch 10's; the arch-7 compile binds there what Mesa binds), a flat
+//! varying, a varying layout of a size that is not whole words. A
+//! program that loads uniforms from memory keeps its block's layout in the
+//! record ([`loaded_block`]). A vertex shader's cube look-up in a build
+//! that reports ES 2.0 is the six-layer read the old path makes
+//! (docs/notes/mali-cube-noseam.md), its index in `cube_layers`.
 
 use super::super::nir_fs::MAX_LOOK_UPS;
 use super::super::{
@@ -185,6 +187,10 @@ struct Run {
     samplers: Samplers,
     /// A vertex variant's uniforms the link moved from the fragment shader.
     moved: select::Moved,
+    /// The uniform block the run's program loads from memory (an
+    /// `LD_PKA`), in the run's layout; None when every uniform read is a
+    /// pushed FAU word.
+    ubo: Option<old_select::UboLayout>,
 }
 
 /// The sampler bindings of a stage by descriptor index, the form the old
@@ -210,10 +216,14 @@ struct Samplers {
     n: usize,
     /// Bit i: the look-ups at index i read a cube map.
     cube: u64,
+    /// Bit i: of those, the cube is read as the 2D array of its six faces
+    /// (a vertex shader's in a build that reports ES 2.0, select.rs
+    /// `VsRecord::cube_layers`).
+    layers: u64,
 }
 
 impl Samplers {
-    const NONE: Samplers = Samplers { binding: [0; MAX_LOOK_UPS], n: 0, cube: 0 };
+    const NONE: Samplers = Samplers { binding: [0; MAX_LOOK_UPS], n: 0, cube: 0, layers: 0 };
 
     /// The bindings of the descriptor indices `textures` (bit i: a look-up
     /// reads index i), of which `cube` are read as cube maps, in stage
@@ -318,16 +328,17 @@ impl Samplers {
         if long.binding[..short.n] != short.binding[..short.n] {
             return refuse("the vertex variants' look-ups at one index of two bindings");
         }
-        Ok(Samplers { cube: a.cube | b.cube, ..*long })
+        Ok(Samplers { cube: a.cube | b.cube, layers: a.layers | b.layers, ..*long })
     }
 
     /// Into the stage code: `MaliShader::samplers`, `sampler` (the first),
-    /// `cube_samplers`.
+    /// `cube_samplers`, `cube_layers`.
     fn publish(&self, sc: &mut StageCode<'_>) {
         sc.samplers[..self.n].copy_from_slice(&self.binding[..self.n]);
         sc.nsamplers = self.n;
         sc.info.sampler = self.binding[..self.n].first().copied();
         sc.info.cube_samplers = self.cube;
+        sc.info.cube_layers = self.layers;
     }
 }
 
@@ -402,23 +413,49 @@ fn slot_varying(
 
 /// The mediump and lowp uniforms of a stage (the fp16 storage of
 /// `LowerPrecisionFloat16Uniforms`, as the measures take them:
-/// from_ir_tests.rs `fp16_names`).
+/// from_ir_tests.rs `fp16_names`): their names alone, each as its length
+/// in two bytes and its bytes. The stage's parse, which the names are read
+/// from, is given back (a run holds both stages' lists through all its
+/// steps).
 pub(super) struct Fp16<'a> {
-    decls: &'a [reflect::UniformDecl<'a>],
+    names: &'a [u8],
 }
 
 impl<'a> Fp16<'a> {
     pub(super) fn of(stage: u32, glsl: &[u8], a: &Arena<'a>) -> Option<Fp16<'a>> {
+        use crate::shaderc::online::ast::Precision;
         let st = if stage == SHC_STAGE_FRAGMENT { sema::Stage::Fragment } else { sema::Stage::Vertex };
+        let mark = a.used();
         let src = core::str::from_utf8(glsl).ok()?;
         let src = a.alloc_str(src).ok()?;
         let d = reflect::interface(a, st, src).ok()?;
-        Some(Fp16 { decls: d.uniforms })
+        let fp16 = |u: &&reflect::UniformDecl<'_>| matches!(u.precision, Precision::Medium | Precision::Low);
+        let bytes = d.uniforms.iter().filter(fp16).map(|u| 2 + u.name.len()).sum();
+        let names = a.alloc_filled(bytes, 0u8).ok()?;
+        let mut at = 0;
+        for u in d.uniforms.iter().filter(fp16) {
+            let n = u.name.len();
+            names[at..at + 2].copy_from_slice(&u16::try_from(n).ok()?.to_le_bytes());
+            names[at + 2..at + 2 + n].copy_from_slice(u.name.as_bytes());
+            at += 2 + n;
+        }
+        // SAFETY: the source's copy and the parse are not read again; the
+        // names were copied out of them.
+        let names = unsafe { a.keep_only(mark, names) };
+        Some(Fp16 { names })
     }
 
     fn has(&self, name: &str) -> bool {
-        use crate::shaderc::online::ast::Precision;
-        self.decls.iter().any(|u| u.name == name && matches!(u.precision, Precision::Medium | Precision::Low))
+        let mut rest = self.names;
+        while let [a, b, tail @ ..] = rest {
+            let n = usize::from(u16::from_le_bytes([*a, *b]));
+            let Some((this, next)) = tail.split_at_checked(n) else { return false };
+            if this == name.as_bytes() {
+                return true;
+            }
+            rest = next;
+        }
+        false
     }
 }
 
@@ -481,15 +518,14 @@ pub(super) fn front_over<'a>(
 /// A translated stage at the `ssa` point (gl_nir_linker.c:55-66, as
 /// pipeline_tests.rs `translated_at_ssa`). The translation keeps the
 /// instruction table at the arena's far end, where it grows in place
-/// (`Shader::instrs_to_far_end`); with `keep_far` it stays there, for the
-/// run's own stage, whose passes grow it further; otherwise it is given
-/// back, for the other stage's translation.
+/// (`Shader::instrs_to_far_end`), and it stays there: for the run's own
+/// stage, whose passes grow it further, and for the other stage until its
+/// passes ahead of the link are done ([`ahead_of_link`]).
 pub(super) fn at_ssa<'r, 'a>(
     m: &ir::Module<'a>,
     partner: &ir::Module<'_>,
     fp16: &Fp16<'_>,
     bound: Option<&'a [Option<u8>]>,
-    keep_far: bool,
     a: &'r Arena<'a>,
 ) -> R<Shader<'r, 'a>> {
     /* the translation's own tables and the module's rewrites are dead once
@@ -503,23 +539,46 @@ pub(super) fn at_ssa<'r, 'a>(
     let mark = sh.compact_mark();
     super::lower_vars_to_ssa::lower_vars_to_ssa(&mut sh)?;
     super::remove_dead_variables::remove_dead_variables(&mut sh, mode::FUNCTION_TEMP | mode::SHADER_TEMP)?;
+    /* the translation's and the two passes' dead entries go before the
+     * tables are packed (most of what the translation made: a value it
+     * builds per reader and removes again) */
+    sh.sweep();
     // SAFETY: the two passes return no data of their own.
     unsafe { sh.compact(mark) }?;
-    if !keep_far {
-        sh.instrs_from_far_end()?;
-    }
     Ok(sh)
 }
+
+/// The other stage of a run, just translated ([`at_ssa`]), through the
+/// link's first `gl_nir_opts` before the run's own stage is translated
+/// (`pipeline::link_opts_ahead`): the loop removes most of a translated
+/// shader, and while the shader is the arena's top each pass packs it
+/// (`Shader::compact_mark`), so the second translation, a run's deepest
+/// step, works above a shader of a few hundred instructions instead of
+/// one of thousands. The far end then goes back for that translation.
+///
+/// The loop's refusal is the inner result: the link met it after the
+/// run's own stage's steps, so [`run`] reports it where the link did.
+fn ahead_of_link(sh: &mut Shader) -> R<R<()>> {
+    let r = pipeline::link_opts_ahead(sh, ARCH);
+    sh.instrs_from_far_end()?;
+    Ok(r)
+}
+
+/// `pan_arch` of the product's GPUs (Valhall, the Mali-G310 and G610).
+const ARCH: u32 = 10;
 
 /// The varying precisions a translated shader declares at the temporary
 /// places: the vertex shader's outputs (location, first component,
 /// precision), or the fragment shader's inputs (location, precision)
-/// (pipeline_tests.rs `shader_precisions`).
-pub(super) fn precisions<'a>(sh: &Shader, m: u32, a: &Arena<'a>) -> R<&'a [(u8, u8, u8)]> {
+/// (pipeline_tests.rs `shader_precisions`). Into `room`, which the caller
+/// allocated before the shader was translated, so that the shader stays
+/// the arena's top; a shader with more varying variables than `room`
+/// holds gets a list of its own.
+pub(super) fn precisions<'a>(sh: &Shader, m: u32, room: &'a mut [(u8, u8, u8)], a: &Arena<'a>) -> R<&'a [(u8, u8, u8)]> {
     let of = |v: u32| *sh.var(VarId(v));
     let hit = |v: &super::Var| v.mode == m && v.location >= i32::from(VARYING_SLOT_VAR0);
     let n = (0..sh.num_vars()).filter(|&v| hit(&of(v))).count();
-    let out = a.alloc_filled(n, (0u8, 0u8, 0u8)).map_err(oom)?;
+    let out = if n <= room.len() { &mut room[..n] } else { a.alloc_filled(n, (0u8, 0u8, 0u8)).map_err(oom)? };
     for (o, v) in out.iter_mut().zip((0..sh.num_vars()).map(of).filter(hit)) {
         *o = (v.location as u8, v.location_frac, v.precision);
     }
@@ -546,29 +605,52 @@ fn run<'a>(
     let fp16f = Fp16::of(SHC_STAGE_FRAGMENT, src.fs, a).ok_or(PassError::Mali(MaliError::OutOfScratch))?;
     let placement = Placement::of(&vm, &fm, a)?;
     let places: &[Place] = placement.places(&fm, a)?;
-    /* the run's own stage last: it keeps the far end for its passes
-     * (`at_ssa`) until the back end, when the other stage has used it */
-    let (mut vsh, mut fsh) = match which {
+    /* the precision lists' room, before the shaders */
+    let vs_room = a.alloc_filled(vm.outputs.len(), (0u8, 0u8, 0u8)).map_err(oom)?;
+    let fs_room = a.alloc_filled(fm.inputs.len(), (0u8, 0u8, 0u8)).map_err(oom)?;
+    let fs_prec = a.alloc_filled(fm.inputs.len(), (0u8, 0u8)).map_err(oom)?;
+    /* the other stage first, through its passes ahead of the link; the
+     * run's own stage last: it keeps the far end for its passes until the
+     * back end. The precisions are the `ssa` point's */
+    let (mut vsh, mut fsh, vs_prec, fs_prec3, ahead) = match which {
         Which::Vertex(_) => {
-            let fsh = at_ssa(&fm, &vm, &fp16f, None, false, a)?;
-            (at_ssa(&vm, &fm, &fp16v, bound, true, a)?, fsh)
+            let mut fsh = at_ssa(&fm, &vm, &fp16f, None, a)?;
+            let fs_prec3 = precisions(&fsh, mode::SHADER_IN, fs_room, a)?;
+            let ahead = ahead_of_link(&mut fsh)?;
+            let vsh = at_ssa(&vm, &fm, &fp16v, bound, a)?;
+            let vs_prec = precisions(&vsh, mode::SHADER_OUT, vs_room, a)?;
+            (vsh, fsh, vs_prec, fs_prec3, ahead)
         }
         Which::Fragment => {
-            let vsh = at_ssa(&vm, &fm, &fp16v, bound, false, a)?;
-            (vsh, at_ssa(&fm, &vm, &fp16f, None, true, a)?)
+            let mut vsh = at_ssa(&vm, &fm, &fp16v, bound, a)?;
+            let vs_prec = precisions(&vsh, mode::SHADER_OUT, vs_room, a)?;
+            let ahead = ahead_of_link(&mut vsh)?;
+            let fsh = at_ssa(&fm, &vm, &fp16f, None, a)?;
+            let fs_prec3 = precisions(&fsh, mode::SHADER_IN, fs_room, a)?;
+            (vsh, fsh, vs_prec, fs_prec3, ahead)
         }
     };
-    let vs_prec = precisions(&vsh, mode::SHADER_OUT, a)?;
-    let fs_prec3 = precisions(&fsh, mode::SHADER_IN, a)?;
-    let fs_prec = a.alloc_filled(fs_prec3.len(), (0u8, 0u8)).map_err(oom)?;
+    /* a list of its own (`precisions`) may be longer than the room */
+    let fs_prec = match fs_prec.get_mut(..fs_prec3.len()) {
+        Some(room) => room,
+        None => a.alloc_filled(fs_prec3.len(), (0u8, 0u8)).map_err(oom)?,
+    };
     for (o, x) in fs_prec.iter_mut().zip(fs_prec3) {
         *o = (x.0, x.2);
     }
     let link = VaryingLink { fs_precision: Some(fs_prec), vs_precision: Some(vs_prec), places: Some(places) };
     match which {
         Which::Vertex(variant) => {
-            let bindings =
-                pipeline::vertex_and_samplers(&mut vsh, Some(&mut fsh), variant, &Options { arch: 10, link }, None)?;
+            /* a fragment shader refused ahead of the link is one refused
+             * before the link (vs.rs `vertex_and_samplers`): the vertex
+             * shader links alone, and where that needs the fragment
+             * shader the program's refusal is the fragment shader's */
+            let fs = if ahead.is_ok() { Some(&mut fsh) } else { None };
+            let linked = pipeline::vertex_and_samplers(&mut vsh, fs, variant, &Options { arch: ARCH, link }, None);
+            let bindings = match (linked, ahead) {
+                (Err(PassError::Refused { pass: "nir_opt_varyings", .. }), Err(e)) => return Err(e),
+                (r, _) => r?,
+            };
             /* the uniform block's words by the old front end's module, as
              * the measures map them (select_tests.rs `variant_of`) */
             let m = super::super::lower_source(SHC_STAGE_VERTEX, src.vs, &[], a)
@@ -583,11 +665,12 @@ fn run<'a>(
             cap_values(&mut p, &vsh, &caps)?;
             let samplers = stage_samplers(&vsh, &bindings, &vm, rec.textures, rec.samplers, rec.cube_textures)?;
             /* a build that reports ES 2.0 reads a vertex shader's cube as
-             * the 2D array of its faces (mod.rs `vertex_cubes_as_layers`,
-             * `MaliShader::cube_layers`); Mesa's look-up is the cube's */
-            if samplers.cube != 0 && super::super::vertex_cubes_as_layers() {
-                return refuse("a vertex shader's cube look-up in a build that reports ES 2.0 (read as six layers)");
+             * the 2D array of its faces, as the old path does (mod.rs
+             * `vertex_cubes_as_layers`, pan_lower_tex.rs `cube_as_layers`) */
+            if rec.cube_layers & !rec.cube_textures != 0 {
+                return Err(PassError::Mali(MaliError::Defect(super::super::Defect::IrIndex)));
             }
+            let samplers = Samplers { layers: rec.cube_layers, ..samplers };
             let tls_size = vsh.scratch_size;
             /* the far end goes back with the shader, which is not read again */
             vsh.drop_instrs();
@@ -597,7 +680,7 @@ fn run<'a>(
             // read again.
             unsafe { keep_prog(a, mark, &mut p) };
             let c = finish_passes_nir(&mut p, layout, false, &ubo, a, out, marks)?;
-            memory_loads(&p)?;
+            let ubo = memory_loads(&p).then_some(ubo);
             let no_psiz = match variant {
                 Variant::Position => no_psiz_copy(&mut p, &mut out[c.words..])?,
                 Variant::Varying | Variant::None => 0,
@@ -613,10 +696,18 @@ fn run<'a>(
                 generic: Generic::NONE,
                 samplers,
                 moved,
+                ubo,
             })
         }
         Which::Fragment => {
-            let opts = FragmentOptions { arch: 10, link, nr_cbufs_for_fragcolor: 1 };
+            /* a vertex shader refused ahead of the link: the link met its
+             * refusal after the fragment shader's own steps up to the link,
+             * whose refusal comes first */
+            if let Err(e) = ahead {
+                pipeline::fragment_at_link(&mut fsh, &link)?;
+                return Err(e);
+            }
+            let opts = FragmentOptions { arch: ARCH, link, nr_cbufs_for_fragcolor: 1 };
             let linked = pipeline::fragment_and_layout(&mut fsh, Some(&mut vsh), &opts, None)?;
             let generic = generic_slots(linked.layout.as_ref().map(|l| &l[..]).unwrap_or(&[]), |location| {
                 slot_varying(location, &linked.origins, &placement, places, &vm, &fm)
@@ -634,7 +725,7 @@ fn run<'a>(
             // SAFETY: as in the vertex arm (`generic` is Copy too).
             unsafe { keep_prog(a, mark, &mut p) };
             let c = finish_passes_nir(&mut p, layout, true, &ubo, a, out, marks)?;
-            memory_loads(&p)?;
+            let ubo = memory_loads(&p).then_some(ubo);
             Ok(Run {
                 words: c.words,
                 no_psiz: 0,
@@ -646,6 +737,7 @@ fn run<'a>(
                 generic,
                 samplers,
                 moved: select::Moved::NONE,
+                ubo,
             })
         }
     }
@@ -748,14 +840,42 @@ fn cap_values(p: &mut crate::shaderc::online::mali::bir::Prog<'_>, sh: &Shader, 
     Ok(())
 }
 
-/// A program that loads uniforms from memory (`LD_PKA`) needs the block's
-/// layout in its record (`MaliShader::ubo`), which this path does not
-/// make: refused. Its selection pushes every uniform word today.
-fn memory_loads(p: &crate::shaderc::online::mali::bir::Prog<'_>) -> R<()> {
-    if p.as_slice().iter().any(|i| matches!(i.op, crate::shaderc::online::mali::bir::Op::LdPka { .. })) {
-        return refuse("a uniform load from memory (the record's block layout is not made)");
+/// Whether the program loads uniforms from memory (an `LD_PKA`: an
+/// element read at a run-time index, `load_ubo` of a non-constant offset,
+/// bi_emit_load_ubo): its record then keeps the block ([`loaded_block`]).
+fn memory_loads(p: &crate::shaderc::online::mali::bir::Prog<'_>) -> bool {
+    p.as_slice().iter().any(|i| matches!(i.op, crate::shaderc::online::mali::bir::Op::LdPka { .. }))
+}
+
+/// The block the record keeps for a stage whose programs load from memory
+/// (`MaliShader::ubo`, Mesa's `ubo_mask` bit 0): the layout of the runs
+/// that load (`select::ubo_layout`: the stage's uniforms at their
+/// `driver_location` words, Mesa's packed parameter storage, which the
+/// state tracker uploads whole as UBO 0). The frame uploads each row's
+/// words from word 0 up, one after the other (src/mali/frame.rs
+/// `check_draw`); a layout with a word no row covers (a uniform variable
+/// the pipeline removed below one it kept) is refused by name, as are two
+/// vertex variants that load in different layouts.
+fn loaded_block(runs: &[&Run]) -> R<old_select::UboLayout> {
+    let mut kept: Option<old_select::UboLayout> = None;
+    for l in runs.iter().filter_map(|r| r.ubo.as_ref()) {
+        match &kept {
+            Some(k) if k.as_slice() != l.as_slice() => {
+                return refuse("two vertex variants that load the uniform block in different layouts")
+            }
+            Some(_) => {}
+            None => kept = Some(*l),
+        }
     }
-    Ok(())
+    let Some(k) = kept else { return Ok(old_select::UboLayout::NONE) };
+    let mut next = 0;
+    for r in k.as_slice() {
+        if r.word != next {
+            return refuse("a loaded uniform block with a word no uniform of the stage covers");
+        }
+        next += r.words();
+    }
+    k.kept().map_err(PassError::Mali)
 }
 
 /// A look-up in either stage whose explicit level the old path remaps in
@@ -949,6 +1069,7 @@ fn vertex_code<'s>(code: &'s [u64], pos: &Run, var: &Run, generic: &Generic, fau
         return refuse("generic varyings and no varying program");
     }
     sc.rows = vp.rows | vv.rows;
+    sc.ubo = loaded_block(&[pos, var])?;
     Samplers::union(&pos.samplers, &var.samplers)?.publish(&mut sc);
     Ok(sc)
 }
@@ -976,6 +1097,7 @@ fn fragment_code<'s>(code: &'s [u64], frag: &Run, fau: fau::Layout) -> R<StageCo
         sc.nvar = generic.n;
     }
     sc.rows = fr.rows;
+    sc.ubo = loaded_block(&[frag])?;
     frag.samplers.publish(&mut sc);
     Ok(sc)
 }

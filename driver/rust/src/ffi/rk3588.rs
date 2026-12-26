@@ -1884,6 +1884,29 @@ pub unsafe extern "C" fn yd_t6_osal_heap(out: *mut crate::gpu::mali::heap::OsalM
     }
 }
 
+/// `OSAL_QUERY_MALI_THREADS`'s answer into `*out` (`struct
+/// osal_mali_threads`): `THREAD_MAX_THREADS` and `SHADER_PRESENT`
+/// ([`crate::board::nanopc_t6_osal::Osal::threads`]); 0, or `-EINVAL` as
+/// [`yd_t6_osal_gpu`]. The same on every board whose OSAL is this one
+/// (the NanoPC-T6, the OK3572-C through `yd_rk3572_osal_up`, the Verdin
+/// iMX95 through `yd_imx95_osal_up`).
+///
+/// # Safety
+/// As [`yd_t6_osal_gpu`].
+#[cfg(feature = "mali")]
+#[no_mangle]
+pub unsafe extern "C" fn yd_t6_osal_threads(out: *mut crate::board::nanopc_t6_osal::OsalMaliThreads) -> i32 {
+    // SAFETY: the caller's contract.
+    let (s, out) = unsafe { (osal(), out.as_mut()) };
+    match (s.0.threads(), out) {
+        (Some(t), Some(out)) => {
+            *out = t;
+            0
+        }
+        _ => -EINVAL,
+    }
+}
+
 /// The OSAL's counts for its log: kicks submitted and completed, pages in
 /// use now and at most, frees held and refused; the sched refusal that
 /// stopped it (`dead_refusal` 0 for none) with its value; the group's

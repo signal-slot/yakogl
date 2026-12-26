@@ -35,6 +35,8 @@ host-test = ["yakogl-shaderc/host-test", "dep:yakogl-shaderc-nir", "yakogl-shade
 report-es2 = ["yakogl-shaderc/report-es2", "yakogl-shaderc-nir?/report-es2"]
 # The shader NIR compile path in the link.
 mali-shader-nir = ["yakogl-shaderc/mali-shader-nir", "dep:yakogl-shaderc-nir", "yakogl-shaderc-nir/mali-shader-nir"]
+# The old walks alone (the library's feature of that name; mali_snir_cfg.rs).
+mali-old-walks = ["yakogl-shaderc/mali-old-walks", "yakogl-shaderc-nir?/mali-old-walks"]
 # The arch-7 (Bifrost) compile in the product (snir/product_bifrost.rs): the
 # shader NIR's translation and passes, the Bifrost selection and BIR.
 mali-bifrost = ["mali-shader-nir", "dep:yakogl-mali-bi-ir"]

@@ -615,6 +615,24 @@ pub fn run_with(gpu: Gpu, scene: impl FnOnce() -> Box<dyn FnMut()>, hooks: Hooks
     (counts, events)
 }
 
+/// Owned storage off, for a run's `after_init` (before the scene's setup, so
+/// no texture has storage yet): the run is then the twin's, which is what
+/// runs while `owned::enabled` is off by default. [`run_full`] switches owned
+/// storage on, and a colour 2D texture is then TILED storage of its own,
+/// rendered into and sampled in place (step B of
+/// docs/notes/gc-tiled-storage.md): it has no tiled shadow, so no tile-in and
+/// no copy back for `gc_tiled_rt`, `gc_tiled_sample` and `gc_tiled_chain` to
+/// add or drop, and no shadow for W8 and W9 to clear. The tests that pin what
+/// those knobs do to the twin call this.
+pub fn twin_storage() {
+    yakogl::vivante::owned::set_enabled(false);
+}
+
+/// [`Hooks`] that do nothing but [`twin_storage`].
+pub fn twin_hooks() -> Hooks<'static> {
+    Hooks { after_init: Some(Box::new(twin_storage)), ..Hooks::default() }
+}
+
 /// [`run_with`] with the counted frames' [`StreamCounts`] as well.
 pub fn run_full(
     gpu: Gpu,

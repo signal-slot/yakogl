@@ -24,13 +24,14 @@ pub static yakogl_shaderc_mali_codegen: MaliCodegen = MaliCodegen {
     fragment_reads,
     program_reads,
     reads_at_vertex_locations: super::reads_at_vertex_locations,
-    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+    #[cfg(any(feature = "host-test", mali_snir))]
     compile_program_stage,
-    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+    #[cfg(any(feature = "host-test", mali_snir))]
+    #[cfg(any(feature = "host-test", mali_snir))]
     compile_arch7_program: super::compile_arch7_program,
-    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+    #[cfg(any(feature = "host-test", mali_snir))]
     awaits_program,
-    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+    #[cfg(any(feature = "host-test", mali_snir))]
     libm: {
         use super::snir::fold_libm as c;
         crate::shaderc::online::mali_codegen::FoldLibm {
@@ -62,22 +63,31 @@ fn program_reads(fs: &ShcShader, fs_glsl: &[u8]) -> Option<Result<ProgramReads, 
         .map(|r| store::with_scratch(|a| super::program_reads(r, fs_glsl, a)).unwrap_or(Err(CompileError::Reentered)))
 }
 
-/// [`super::compile_program_stage`], its refusal dropped: the old path
-/// compiles the program then.
-#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+/// [`super::compile_program_stage`]. A refusal is the old path's cue to
+/// compile the program; with `mali-shader-nir` it also carries the shader
+/// NIR path's own reason, which the link reports ([`MaliError::ShaderNir`]).
+#[cfg(any(feature = "host-test", mali_snir))]
 fn compile_program_stage<'s>(
     stage: u32,
     src: super::snir::product::Sources<'_>,
     program: u64,
     scratch: &'s crate::shaderc::online::arena::Arena<'s>,
     keep: &'static crate::shaderc::online::arena::Arena<'static>,
-) -> Option<(ShcShader, crate::shaderc::online::codegen::Blocks<'s>)> {
-    super::compile_program_stage(stage, src, program, scratch, keep).ok()
+) -> Result<(ShcShader, crate::shaderc::online::codegen::Blocks<'s>), Option<MaliError>> {
+    super::compile_program_stage(stage, src, program, scratch, keep).map_err(|e| {
+        if !cfg!(mali_snir) {
+            return None;
+        }
+        Some(match e {
+            super::snir::PassError::Mali(m) => m,
+            super::snir::PassError::Refused { pass, shape } => MaliError::ShaderNir { pass, shape, old: None },
+        })
+    })
 }
 
 /// The refusal `sh`'s record waits for its program with
 /// ([`MaliShader::awaits_program`]).
-#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(feature = "host-test", mali_snir))]
 fn awaits_program(sh: &ShcShader) -> Option<MaliError> {
     MaliShader::of(sh).and_then(|r| r.awaits_program)
 }

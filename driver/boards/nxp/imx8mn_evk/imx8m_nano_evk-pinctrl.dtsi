@@ -1,0 +1,26 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+ *
+ * Pins the A53 image uses on the i.MX 8M Nano EVK. UART2 is the A53's console
+ * (ttymxc1 under NXP's image, the debug adapter's second interface: the
+ * survey, docs/notes/pre-study-imx8mn-evk.md). Pads and mux as Linux's EVK
+ * devicetree sets them (imx8mn-evk.dtsi, pinctrl_uart2: UART2_RXD/UART2_TXD,
+ * mode 0, pad control 0x140 = PE | PUE, DSE x1, FSEL slow;
+ * docs/notes/imx8mn-soc-vs-imx8mp.md, section 2.3), which is the X2's block
+ * in form. The pad registers are the 8M Nano's, from the HAL's include.
+ */
+
+#include <nxp/nxp_imx/mimx8mn6dvtjz-pinctrl.dtsi>
+
+&pinctrl {
+	uart2_default: uart2_default {
+		group0 {
+			pinmux = <&iomuxc_uart2_rxd_uart_rx_uart2_rx>,
+				 <&iomuxc_uart2_txd_uart_tx_uart2_tx>;
+			bias-pull-up;
+			slew-rate = "slow";
+			drive-strength = "x1";
+		};
+	};
+};

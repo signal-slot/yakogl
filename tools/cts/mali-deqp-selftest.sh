@@ -323,7 +323,10 @@ check "a bad --replaces value is a usage error (exit 1)" \
 # as the format wants passes slices.py check; --shader-nir writes variant=snir
 # and refuses a build whose library lacks the feature.
 SLICES=$HERE/slices.py
-named=$tmp/log/2026-12-24-t6-gles2-${c1:0:8}
+# the date is the one the runner wrote (the day the run started), which the
+# format's name must carry; each slice has its own
+day=$(sed -n 's/^date=//p' "$tmp/clean/slice/slice.txt")
+named=$tmp/log/$day-t6-gles2-${c1:0:8}
 mkdir -p "$tmp/log"
 cp -r "$tmp/clean/slice" "$named"
 rm -f "$named/slice.txt" "$named/cases.tsv" "$named/README.md"
@@ -343,15 +346,16 @@ check "--shader-nir with a build lacking the feature is refused (exit 1)" \
   bash -c "[ \"\$(cat '$tmp/snirbad/rc')\" = 1 ] && grep -q 'not the shader NIR one' '$tmp/snirbad/out.txt'"
 # the slice as a directory of the format's name: the commit the runner wrote
 # is the repository's c1, the name carries its sha8
-mv "$tmp/snir/slice" "$tmp/log/2026-12-24-t6-gles2-${c1:0:8}-snir"
-mv "$named" "$tmp/log/2026-12-24-t6-gles2-${c1:0:8}-old"
-cp "$tmp/clean/slice/slice.txt" "$tmp/log/2026-12-24-t6-gles2-${c1:0:8}-old/"
-cp "$tmp/clean/slice/cases.tsv" "$tmp/log/2026-12-24-t6-gles2-${c1:0:8}-old/"
-cp "$tmp/clean/slice/README.md" "$tmp/log/2026-12-24-t6-gles2-${c1:0:8}-old/"
+sday=$(sed -n 's/^date=//p' "$tmp/snir/slice/slice.txt")
+mv "$tmp/snir/slice" "$tmp/log/$sday-t6-gles2-${c1:0:8}-snir"
+mv "$named" "$tmp/log/$day-t6-gles2-${c1:0:8}-old"
+cp "$tmp/clean/slice/slice.txt" "$tmp/log/$day-t6-gles2-${c1:0:8}-old/"
+cp "$tmp/clean/slice/cases.tsv" "$tmp/log/$day-t6-gles2-${c1:0:8}-old/"
+cp "$tmp/clean/slice/README.md" "$tmp/log/$day-t6-gles2-${c1:0:8}-old/"
 check "slices.py check passes the --shader-nir slice (named by the format)" \
-  python3 -I "$SLICES" check "$tmp/log/2026-12-24-t6-gles2-${c1:0:8}-snir"
+  python3 -I "$SLICES" check "$tmp/log/$sday-t6-gles2-${c1:0:8}-snir"
 check "slices.py check passes the default slice (named by the format)" \
-  python3 -I "$SLICES" check "$tmp/log/2026-12-24-t6-gles2-${c1:0:8}-old"
+  python3 -I "$SLICES" check "$tmp/log/$day-t6-gles2-${c1:0:8}-old"
 
 # checks_end names each check line that did not run
 checks_end || failed=$((failed + 1))

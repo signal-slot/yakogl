@@ -7,39 +7,22 @@
 //! docs/notes/mali-shader-nir.md).
 //!
 //! snsite-a measured them refusing at "a sampler in a structure"
-//! (from_ir/tex.rs `sampler_of`). That site is lowered on main
-//! (tests/mali_snir_sampler_struct.rs, `struct_samplers`), and
-//! [`no_reference_is_refused_as_a_sampler_in_a_structure`] holds it for
-//! all eight. None of them gives Mesa's words on the path yet: each stops
-//! at a later site ([`REFUSED`], measured at this test's commit), and each
-//! has a second stop behind the first:
+//! (from_ir/tex.rs `sampler_of`); later stops followed (a look-up beside a
+//! uniform of the block, a built-in's call inside a condition, a structure
+//! holding a sampler and a value of the block). All are lowered now, the
+//! last an array of structures holding a sampler and a value of the block
+//! (`shaders.struct.uniform.sampler_array_fragment`, `S s[2]`; plan #494's
+//! cause SSV, tests/mali_snir_ssv.rs). All eight give Mesa's words on the
+//! path ([`EQUAL`]), in every region but the FAU words, which the
+//! product's record fills after the path.
 //!
-//! - `random_37`, `random_82`: a look-up beside a uniform of the block
-//!   (#25284 J1); behind it, `compare_float`'s mediump `abs` inside `?:`.
-//!   snir-s1-bcd (plan #494, its sites B and D) lifts both.
-//! - `array_in_struct_both`, `unused_both`: `compare_float`'s mediump
-//!   `abs(a - b) < 0.05 ? 1.0 : 0.0`, a built-in's call inside a
-//!   condition (snir-s1-bcd's site D). Behind it, `unused_both` meets the
-//!   unread structure samplers (`struct_read_whole`: Mesa numbers
-//!   `u_var.m1`, `u_var.m2` and the other elements of `u_var.m3` too).
-//! - `random_51`, `sam_vert`, `samnest_frag`, `samparr_frag`: a
-//!   structure holding a sampler and a value of the uniform block
-//!   (`member_of`). Its value members need a uniform variable of a
-//!   structure type: the translation reads no struct uniform ("a struct
-//!   or built-in uniform", from_ir/vars.rs `load`), the shader's
-//!   structure table keeps no field layout (nir/mod.rs `StructEntry`), and
-//!   `nir_lower_io` refuses "a uniform of a structure type"
-//!   (nir/io_link.rs `lower_uniforms`). With site B lifted and this
-//!   refusal skipped (measured locally, not committed), `sam_vert` and
-//!   `samnest_frag` stop at "a struct or built-in uniform",
-//!   `samparr_frag` at the unread structure samplers (`s[0].c`), and
-//!   `random_51` at site D.
-//!
-//! The product (the GL core's compile and link, the old walks where the
-//! path refuses) refuses six of them at a gap of its own and gives Mesa's
-//! words for `sam_vert` and `samnest_frag` with their struct members set
-//! (gl_ref.py sets them; tests/mali_ref `STRUCT_VALUES` does not list
-//! these two, so the product is compared with `members_set` here).
+//! The product (the GL core's compile and link) gives Mesa's words for all
+//! eight too, the FAU words included, with their struct members set as
+//! gl_ref.py sets them (tests/mali_ref `STRUCT_VALUES` does not list
+//! these, so the product is compared with `members_set` here). The old
+//! walk's gaps the table named before (a gl_FragColor lane, and for
+//! `samparr_frag` a mediump fragment shader uniform other than a float or a
+//! vector) are not reached: the product takes the path's program.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -52,62 +35,31 @@ mod mali_ref;
 
 use yakogl::shaderc::online::mali::snir::{product, PassError};
 
-/// The refusal of the site these references were made for.
-const SITE: &str = "a sampler in a structure";
-
-/// The path's refusals where the references stop at this commit.
-const LOOKUP_BESIDE_BLOCK: &str = "a look-up and a uniform of the block";
-const CALL_IN_CONDITION: &str = "a built-in's call inside an if's condition";
-const STRUCT_WITH_VALUE: &str = "a structure holding a sampler and a value of the uniform block";
-
-/// The product's gaps (the old walk's) of the programs it refuses.
-const FRAGCOLOR_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
-const MEDIUMP_FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, vec2, vec3, vec4";
-
-/// What the product (the GL core's compile and link) does with a program.
-enum Product {
-    /// Refuses it at this gap.
-    Gap(&'static str),
-    /// Gives Mesa's words, the struct members compared with gl_ref.py's
-    /// values.
-    MesaWords,
-}
-
-/// A program the path still refuses: its name, the path's refusal at
-/// this commit, and the product's outcome.
-struct Refused {
-    name: &'static str,
-    path: &'static str,
-    product: Product,
-}
-
-/// Every `deqp_snsa_*` reference: none is Mesa's words on the path yet
-/// (this file's head names the stop behind each refusal).
-const REFUSED: &[Refused] = &[
-    /* uniform_api.info_query.array_in_struct.sampler2D_samplerCube_both:
-     * compare_float's mediump abs inside ?: (snir-s1-bcd site D) */
-    Refused { name: "deqp_snsa_array_in_struct_both", path: CALL_IN_CONDITION, product: Product::Gap(FRAGCOLOR_LANE) },
+/// Every `deqp_snsa_*` reference: Mesa's words on the path and in the
+/// product.
+const EQUAL: &[&str] = &[
+    /* uniform_api.info_query.array_in_struct.sampler2D_samplerCube_both */
+    "deqp_snsa_array_in_struct_both",
     /* uniform_api.random.37: bvec2[5] and bool uniforms beside the
-     * structure's look-ups (#25284 J1, snir-s1-bcd site B), then site D */
-    Refused { name: "deqp_snsa_random_37", path: LOOKUP_BESIDE_BLOCK, product: Product::Gap(FRAGCOLOR_LANE) },
+     * structure's look-ups */
+    "deqp_snsa_random_37",
     /* uniform_api.random.51: structType1 {samplerCube m0; vec3 m1} */
-    Refused { name: "deqp_snsa_random_51", path: STRUCT_WITH_VALUE, product: Product::Gap(FRAGCOLOR_LANE) },
+    "deqp_snsa_random_51",
     /* uniform_api.random.82: bvec4, bvec2, bool[5], int beside the
-     * structure's look-up (site B), then site D, then u_var3.m0[0], [1]
-     * and [3] unread */
-    Refused { name: "deqp_snsa_random_82", path: LOOKUP_BESIDE_BLOCK, product: Product::Gap(FRAGCOLOR_LANE) },
+     * structure's look-up, u_var3.m0[0], [1] and [3] unread */
+    "deqp_snsa_random_82",
     /* shaders.struct.uniform.sampler_vertex: S {float a; vec3 b;
      * sampler2D c} */
-    Refused { name: "deqp_snsa_sam_vert", path: STRUCT_WITH_VALUE, product: Product::MesaWords },
-    /* shaders.struct.uniform.sampler_nested_fragment: S {float a; T {sampler2D
-     * a; vec2 b} b; int c} */
-    Refused { name: "deqp_snsa_samnest_frag", path: STRUCT_WITH_VALUE, product: Product::MesaWords },
+    "deqp_snsa_sam_vert",
+    /* shaders.struct.uniform.sampler_nested_fragment: S {float a; T
+     * {sampler2D a; vec2 b} b; int c} */
+    "deqp_snsa_samnest_frag",
     /* shaders.struct.uniform.sampler_array_fragment: S s[2], s[0].c
-     * unread */
-    Refused { name: "deqp_snsa_samparr_frag", path: STRUCT_WITH_VALUE, product: Product::Gap(MEDIUMP_FS_UNIFORM) },
+     * unread (cause SSV) */
+    "deqp_snsa_samparr_frag",
     /* uniform_api.info_query.unused_uniforms.sampler2D_samplerCube_both:
-     * site D, then u_var.m1, m2[*], m3[0] and m3[2] unread */
-    Refused { name: "deqp_snsa_unused_both", path: CALL_IN_CONDITION, product: Product::Gap(FRAGCOLOR_LANE) },
+     * u_var.m1, m2[*], m3[0] and m3[2] unread */
+    "deqp_snsa_unused_both",
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
@@ -158,48 +110,31 @@ fn serial() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
-fn each_pair_stays_at_its_site_or_gives_mesa_s_words() {
+fn each_pair_is_mesa_s_words_on_the_path() {
     let _one = serial();
     let mut bad = Vec::new();
-    for r in REFUSED {
-        let name = r.name;
-        match r.product {
-            Product::Gap(gap) => {
-                if let Some(m) = mali_ref::refusal_change(name, gap) {
-                    bad.push(m);
-                }
-            }
-            Product::MesaWords => match product_differences(name) {
-                Ok(d) if d.is_empty() => {}
-                Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
-                Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
-            },
-        }
+    for &name in EQUAL {
         match path_differences(name) {
-            Err(e) if e.contains(r.path) => println!("{name}: the path refuses: {e}"),
-            Err(e) => println!("{name}: the path refuses at another site than {:?}: {e}", r.path),
-            Ok(d) if d.is_empty() => println!("{name}: the path gives Mesa's words now; pin it as lowered"),
-            Ok(d) => bad.push(format!("{name}: the path compiles it, not to Mesa's words:\n  {}", d.join("\n  "))),
+            Ok(d) if d.is_empty() => {}
+            Ok(d) => bad.push(format!("{name}: the path differs:\n  {}", d.join("\n  "))),
+            Err(e) => bad.push(format!("{name}: the path refuses: {e}")),
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// The site stays lowered: no reference is refused as a sampler in a
-/// structure.
 #[test]
-fn no_reference_is_refused_as_a_sampler_in_a_structure() {
+fn each_pair_is_mesa_s_words_in_the_product() {
     let _one = serial();
     let mut bad = Vec::new();
-    for r in REFUSED {
-        let src = mali_ref::Reference::load(r.name);
-        if let Err(e) = program(&src.vs, &src.fs) {
-            if e.ends_with(SITE) {
-                bad.push(format!("{}: {e}", r.name));
-            }
+    for &name in EQUAL {
+        match product_differences(name) {
+            Ok(d) if d.is_empty() => {}
+            Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
+            Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
         }
     }
-    assert!(bad.is_empty(), "refused as a sampler in a structure:\n{}", bad.join("\n"));
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 /// The table names every `deqp_snsa_*` reference on disk, once.
@@ -213,7 +148,7 @@ fn the_table_names_every_reference_once() {
         .filter(|n| n.starts_with("deqp_snsa_"))
         .collect();
     on_disk.sort();
-    let mut named: Vec<String> = REFUSED.iter().map(|r| r.name.to_string()).collect();
+    let mut named: Vec<String> = EQUAL.iter().map(|n| n.to_string()).collect();
     named.sort();
-    assert_eq!(named, on_disk, "REFUSED names each deqp_snsa_* reference once");
+    assert_eq!(named, on_disk, "EQUAL names each deqp_snsa_* reference once");
 }

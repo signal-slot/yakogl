@@ -1588,6 +1588,8 @@ pub enum SearchConv {
 }
 
 impl SearchConv {
+    pub const COUNT: usize = 9;
+
     /// `nir_op_for_search_op`: the sized opcode, or None for a bit size it lacks.
     pub fn sized(self, bit_size: u8) -> Option<NirOp> {
         Some(match (self, bit_size) {

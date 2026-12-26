@@ -398,6 +398,8 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* owned tiled storage, before any texture has storage (issue #24) */
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -406,6 +408,7 @@ fn on_gc7000(case: impl FnOnce()) {
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
+        yakogl::vivante::owned::set_enabled(false);
         yakogl::vivante::backend::gc_shutdown();
     }
     let faults = with_platform(|p| {
@@ -586,11 +589,23 @@ fn cube_7_in_its_upload_order_is_two_complete_planes() {
                 "plane {p}: every level"
             );
         }
+        /* owned tiled storage: a face is align4(s) rows of align16(s) texels of 8 bytes */
+        let lay = yakogl::vivante::owned::layout_of(
+            yakogl::backend::GLES_TEXTYPE_CUBE,
+            yakogl::backend::GLES_TEXFMT_RGBA32I,
+            size,
+            size,
+            6,
+            LEVELS as u8,
+        )
+        .expect("an owned 128-bit cube layout");
         for l in 0..LEVELS {
             let s = (size >> l).max(1);
-            let tw = align4(s);
-            let layer = tw * align4(s) * 8;
+            let lv = lay.level[l as usize];
+            let tw = lv.pitch / lay.plane_bpp();
+            let layer = lv.pitch * align4(s);
             let (a0, a1) = (d0[texdesc_lod_addr(l) as usize / 4], d1[texdesc_lod_addr(l) as usize / 4]);
+            assert_eq!(lv.layer_stride, layer, "level {l}: the owned face step");
             assert_eq!(a1, a0 + 6 * layer, "level {l}: plane 1 after the six faces of plane 0");
             for face in 0..6 {
                 for y in 0..s {

@@ -162,10 +162,12 @@ pub(super) enum L<'a> {
     JumpFlag,
     /// The `if` of a `?:`, `&&` or `||` ([`select`]) of the value `v`:
     /// each branch's statements, then its store of the operand into the
-    /// temporary; the value is the temporary's read.
+    /// temporary; the value is the temporary's read. The select is behind
+    /// a reference: it is the largest thing an item holds, and the lists
+    /// are copied by each of the passes on them.
     Select {
         v: u32,
-        sel: Sel,
+        sel: &'a Sel,
         then_: &'a [L<'a>],
         else_: &'a [L<'a>],
     },
@@ -221,7 +223,7 @@ pub(super) fn selects<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Result<&'a [u32]
             out.push(arena, i).map_err(oom)?;
         }
     }
-    Ok(out.into_slice())
+    Ok(out.into_fit(arena))
 }
 
 fn oom<E>(_: E) -> PassError {
@@ -258,7 +260,8 @@ pub(super) fn structure<'a>(
         return Err(shape("a return before the end of main beside a call of the shader's own function (not built)"));
     }
     let tree = group_calls(tree, bodies, arena)?;
-    call_returns(m, tree, bodies, early, None, arena, 0)
+    let r = call_returns(m, tree, bodies, early, None, arena, 0);
+    r
 }
 
 /// The front end's flag form of a callee's returns
@@ -378,7 +381,7 @@ fn call_returns<'a>(
             }
         }
     }
-    Ok(out.into_slice())
+    Ok(out.into_fit(arena))
 }
 
 /// A call's body under `list`.
@@ -434,7 +437,7 @@ fn cons<'a>(arena: &Arena<'a>, a: &[L<'a>], b: &[L<'a>]) -> Result<&'a [L<'a>], 
     let mut x = AVec::new();
     x.extend_from_slice(arena, a).map_err(oom)?;
     x.extend_from_slice(arena, b).map_err(oom)?;
-    Ok(x.into_slice())
+    Ok(x.into_fit(arena))
 }
 
 /// [`lower_returns`] of one list: `in_loop` (`state->loop`), `top` (the
@@ -662,7 +665,7 @@ fn group_list<'a>(
         out.push(arena, l).map_err(oom)?;
         i += 1;
     }
-    Ok(out.into_slice())
+    Ok(out.into_fit(arena))
 }
 
 /// How many [`L::Call`]s of the body `k` are under `list` (`found`), and
@@ -861,7 +864,7 @@ fn shape_list<'a>(
             Node::Return => out.push(arena, L::Return).map_err(oom)?,
         }
     }
-    selects_of(m, uses, out.into_slice(), arena, depth)
+    selects_of(m, uses, out.into_fit(arena), arena, depth)
 }
 
 /// The selects of `list` ([`select`]) as GLSL IR has them: an `if` at the
@@ -968,7 +971,7 @@ fn selects_of<'a>(
                 out.push(arena, *l).map_err(oom)?;
             }
         }
-        selects_of(m, uses, out.into_slice(), arena, depth + 1)
+        selects_of(m, uses, out.into_fit(arena), arena, depth + 1)
     };
     let mut out = AVec::new();
     for (k, l) in list.iter().enumerate() {
@@ -978,12 +981,12 @@ fn selects_of<'a>(
         if let L::Instr(v) = *l {
             if let Some(sel) = select(m, ValueId(v)) {
                 let (then_, else_) = (branch(k, 0)?, branch(k, 1)?);
-                out.push(arena, L::Select { v, sel, then_, else_ }).map_err(oom)?;
+                out.push(arena, L::Select { v, sel: one(arena, sel)?, then_, else_ }).map_err(oom)?;
             }
         }
         out.push(arena, *l).map_err(oom)?;
     }
-    ahead_of_constructors(m, uses, out.into_slice(), arena)
+    ahead_of_constructors(m, uses, out.into_fit(arena), arena)
 }
 
 /// A select that is an argument of a constructor: ast_function evaluates
@@ -1060,7 +1063,7 @@ fn ahead_of_constructors<'a>(
             }
         }
         out.extend_from_slice(arena, &list[p + 1..]).map_err(oom)?;
-        list = out.into_slice();
+        list = out.into_fit(arena);
         p += 1;
     }
     Ok(list)
@@ -1087,7 +1090,7 @@ fn statement(m: &Module<'_>, i: u32) -> bool {
 pub(super) fn steps<'a>(m: &Module<'_>, tree: &[L<'_>], arena: &Arena<'a>) -> Result<&'a [Step], PassError> {
     let mut out = AVec::new();
     steps_of(m, tree, &mut out, arena)?;
-    Ok(out.into_slice())
+    Ok(out.into_fit(arena))
 }
 
 fn steps_of<'a>(m: &Module<'_>, list: &[L<'_>], out: &mut AVec<'a, Step>, arena: &Arena<'a>) -> Result<(), PassError> {
@@ -1749,7 +1752,7 @@ fn lower_list<'a>(
                     let mut x = AVec::new();
                     x.push(arena, L::SetFlag(true)).map_err(oom)?;
                     x.extend_from_slice(arena, b).map_err(oom)?;
-                    b = x.into_slice();
+                    b = x.into_fit(arena);
                 }
                 /* a body that ends in a callee's return (glsl_to_nir's
                  * nir_jump_return): nir_lower_continue_constructs' jump
@@ -1799,7 +1802,7 @@ fn lower_list<'a>(
                         let mut x = AVec::new();
                         x.extend_from_slice(arena, &branch[..branch.len() - 1]).map_err(oom)?;
                         x.push(arena, L::SetFlag(false)).map_err(oom)?;
-                        *branch = x.into_slice();
+                        *branch = x.into_fit(arena);
                         j[k] = None;
                         b[k].min = Strength::ClearsFlag;
                         b[k].may_clear = true;
@@ -1821,14 +1824,14 @@ fn lower_list<'a>(
                             let mut x = AVec::new();
                             x.push(arena, a).map_err(oom)?;
                             x.extend_from_slice(arena, next).map_err(oom)?;
-                            next = x.into_slice();
+                            next = x.into_fit(arena);
                             after = None;
                         }
                     } else if let Some(a) = after.take() {
                         let mut x = AVec::new();
                         x.push(arena, a).map_err(oom)?;
                         x.extend_from_slice(arena, next).map_err(oom)?;
-                        next = x.into_slice();
+                        next = x.into_fit(arena);
                     }
                     rec.min = b[0].min.min(b[1].min);
                     rec.may_clear = rec.may_clear || b[0].may_clear || b[1].may_clear;
@@ -1858,7 +1861,7 @@ fn lower_list<'a>(
                             let mut x = AVec::new();
                             x.extend_from_slice(arena, branch).map_err(oom)?;
                             x.extend_from_slice(arena, moved).map_err(oom)?;
-                            *branch = x.into_slice();
+                            *branch = x.into_fit(arena);
                             b[k] = r;
                             next = &[];
                             continue;
@@ -1875,7 +1878,7 @@ fn lower_list<'a>(
                                     _ => x.push(arena, *n).map_err(oom)?,
                                 }
                             }
-                            let guard = L::If { cond: one(arena, Cond::Flag)?, then_: x.into_slice(), else_: &[] };
+                            let guard = L::If { cond: one(arena, Cond::Flag)?, then_: x.into_fit(arena), else_: &[] };
                             next = arena.alloc_copy(&[guard]).map_err(oom)?;
                             break;
                         }
@@ -1889,7 +1892,7 @@ fn lower_list<'a>(
             }
         }
     }
-    Ok((out.into_slice(), rec))
+    Ok((out.into_fit(arena), rec))
 }
 
 /// The `if` conditions are read by the `if` too (`count_uses` counts the
@@ -2144,7 +2147,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 L::RetSet => self.return_flag(true)?,
                 L::JumpFlag => return Err(shape("a jump flag away from its loop's head")),
                 L::CallReturn => return Err(shape("a return nir_lower_returns leaves (not built)")),
-                L::Select { v, sel, then_, else_ } => self.select_if(v, sel, then_, else_)?,
+                L::Select { v, sel, then_, else_ } => self.select_if(v, *sel, then_, else_)?,
                 L::Call { body, list } => self.call_body(body, list)?,
             }
         }

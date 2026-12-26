@@ -4,7 +4,7 @@
 //! addresses (LOD_ADDR) of a mipmapped 3D texture are Mesa's.
 //!
 //! A mipmapped 3D texture is sampled from its 4x4-tiled copy
-//! (src/vivante/tiled_copy.rs). Mesa 26.2.1 etnaviv lays a volume out in
+//! (owned tiled storage). Mesa 26.2.1 etnaviv lays a volume out in
 //! setup_miptree (etnaviv_resource.c:311-346): level `l` holds
 //! `u_minify(depth0, l)` slices of `layer_stride_l` bytes each, and the next
 //! level starts `align(layer_stride_l, 64) * depth_l` bytes on; the
@@ -55,7 +55,7 @@ fn level_dims(w: u32, h: u32, l: u32) -> (u32, u32) {
     ((w >> l).max(1), (h >> l).max(1))
 }
 
-/* ---- the stand-in OSAL (as tests/gc_tiled_copy_reuse.rs) ---------------- */
+/* ---- the stand-in OSAL (as tests/gc_tiled_storage_reuse.rs) ---------------- */
 
 struct Alloc {
     mem: Box<[u64]>,

@@ -240,3 +240,46 @@ The KVM's keyboard cannot reach the board (no USB host port in use); it is not n
 - The bit meanings of `SRC_SBMR2` and the boot switch table from NXP's reference manual and the EVK's user guide: the 'sources' item.
 - The GPU's power domain, clocks and reset as registers: the 'sources' and 'soc-power' items.
 - Display modes and the 800x800 question: the 'display-survey' item.
+
+## 8. Boot switches, boot media and console settings [documents]
+
+Every fact in this section is **[documents]**: read from NXP's and U-Boot's published text on 2026-12-25, **not read on this board**. Sections 1 to 7 are unchanged. The board's own state is in sections 2 and 3: it booted from eMMC boot partition 1 with `SRC_SBMR2` BOOT_MODE `0010`, and the switch positions were not seen.
+
+Sources: *Getting Started with the i.MX 8M Nano EVK Board* (NXP document GS-8MNANOLPD4-EVK, web page; the guide for the LPDDR4 EVK, no guide for the DDR4 one turned up), NXP's 8M Nano EVK product page (8MNANOD4-EVK URL), U-Boot's `doc/board/nxp/imx8mn_evk.rst` and `arch/arm/dts/imx8mn-evk.dtsi` (v2023.10). The user guide IMX8MNEVKHUG itself was not read (NXP login); where only it would answer, the fact is listed as open.
+
+### 8.1 Boot mode switch (SW1101)
+
+The guide's Table 1 (section 1.6), `1` = ON, `0` = OFF, `X` = don't care. Section 1.2 of the guide says only SW1101 [1-4] are used for boot; SW1102 is `xxxxxxxxxx` in every row.
+
+| Boot media | SW1101 D1-D10 | SW1102 |
+|---|---|---|
+| eMMC (uSDHC3) | `0100xxxxxx` | x |
+| microSD (uSDHC2) | `1100xxxxxx` | x |
+| NAND | `0010xxxxxx` | x |
+| Serial download (SDP, USB) | `1000xxxxxx` | x |
+
+QSPI is not a row of the guide's table. U-Boot's board document says "Set Boot switch to SD boot" and writes `flash.bin` to a microSD card at 32 KiB offset (`dd ... bs=1024 seek=32`); it gives no switch positions. The board's present switch positions are open (a photo; section 6).
+
+### 8.2 Storage the EVK has
+
+| Part | From documents | Where |
+|---|---|---|
+| LPDDR4 | 2 GB (the product page lists LPDDR4 x16 w/ 2 GB; the page does not mention DDR4 for the kit) | product page |
+| eMMC | 5.0/5.1, "16 / 32 GB" (the page's wording; the fitted size is not settled by the text) | product page |
+| QSPI NOR | 32 MB; U-Boot's device tree has it as `flexspi` with a `jedec,spi-nor` `flash@0`, 4-bit, 166 MHz | product page; `imx8mn-evk.dtsi` |
+| microSD | slot on uSDHC2, 4-bit, card-detect on GPIO1_15 | `imx8mn-evk.dtsi` (`&usdhc2`) |
+| eMMC bus | uSDHC3, 8-bit, non-removable | `imx8mn-evk.dtsi` (`&usdhc3`) |
+
+The eMMC's size on this board is in section 3 [observe]; compare it with the "16 / 32 GB" above, and note that the product page text may describe the LPDDR4 kit.
+
+### 8.3 Debug USB and console line settings
+
+- The debug USB is the micro-B connector **J901** ("Debug UART port"); it enumerates **two** serial interfaces on the host [guide section 1.4 and 4.2].
+- The lower-numbered one is the **Cortex-A53** console, the higher-numbered one the **Cortex-M7** console [guide, Tera Term and minicom sections].
+- Line settings: **115200 bit/s, 8 data bits, no parity, 1 stop bit (8N1)** [guide section 4.2]; the guide names no flow control.
+- U-Boot's device tree has `stdout-path = &uart2` and marks `uart2` "console" [`imx8mn-evk.dtsi`]. The i.MX 8M Nano's UART2 is the A53 console, which the board's kernel command line (`console=ttymxc1,115200`, section 2) agrees with; which of the two USB interfaces the farm's serial adapter is wired to is a farm fact, not read here, and section 1.1 says what was observed.
+
+### 8.4 Open after this section
+
+- The switch positions on the board, and the eMMC's size against 8.2: the board.
+- Whether the guide's table holds unchanged for the DDR4 variant: IMX8MNEVKHUG, behind a login.

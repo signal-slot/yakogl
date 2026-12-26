@@ -1081,6 +1081,7 @@ struct yd_t6_osal_counts {
 struct osal_gpu_mem;   /* include/gles_osal.h */
 struct osal_mali_gpu;  /* src/osal/osal_internal.h */
 struct osal_mali_heap;
+struct osal_mali_threads;
 
 /* yd_t6_osal_up: the firmware's sections placed in mem->fw, Z1 to Z3 (the
  * arguments as yd_t6_fw_up's), the group over mem's regions; 0 when up,
@@ -1387,6 +1388,7 @@ int64_t yd_t6_osal_completed(void);
 int yd_t6_osal_shutdown(void);
 int yd_t6_osal_gpu(struct osal_mali_gpu *out);
 int yd_t6_osal_heap(struct osal_mali_heap *out);
+int yd_t6_osal_threads(struct osal_mali_threads *out);
 int yd_t6_osal_counts(struct yd_t6_osal_counts *out);
 
 /* yd_imx95_display_*: the Verdin iMX95's picture on X4, the Toradex 10.1"

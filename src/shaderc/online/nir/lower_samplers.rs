@@ -102,7 +102,12 @@ impl Bindings {
 /// type, as Mesa's) takes as many indices as it has samplers, where it
 /// stands ([`struct_sampler_count`]); its split variables `lower@<path>`
 /// (from_ir/tex.rs, made after it) take the index of their member in it
-/// ([`struct_sampler_index`]), not the next ones.
+/// ([`struct_sampler_index`]), not the next ones. An array of such
+/// structures (`uniform S s[2]`) is numbered at the size
+/// `update_array_sizes` left it: each sampler member takes one index per
+/// element, and the split variable `lower@s.m`, an array over the
+/// structures (link_uniforms.rs resizes it with them), starts at its
+/// member's first.
 ///
 /// The split variables of a structure of samplers only are numbered in
 /// list order, as any sampler; one the dead-variable pass removed while a
@@ -129,16 +134,19 @@ pub fn opaque_indices(sh: &Shader) -> R<Bindings> {
             continue;
         }
         if var.ty.holds_struct() {
+            /* an array of structures: each sampler member reserves an
+             * index for every element at its first meeting (get_next_index,
+             * :806-818), of the size update_array_sizes left it (it ran
+             * before, link.rs `link_uniforms_sizes`) */
+            if var.ty.is_unsized_array() {
+                return Err(PassError::Refused {
+                    pass: "gl_nir_link_uniforms",
+                    shape: "a uniform of an unsized array of structures",
+                });
+            }
             match struct_sampler_count(sh, var.ty) {
                 Some(0) => {}
                 Some(n) => {
-                    if var.ty.array != 0 {
-                        /* update_array_sizes may shrink it (:197-242) */
-                        return Err(PassError::Refused {
-                            pass: "gl_nir_link_uniforms",
-                            shape: "an array of structures holding a sampler and a value of the uniform block",
-                        });
-                    }
                     if nholders == MAX_SAMPLERS {
                         return Err(PassError::Refused {
                             pass: "gl_nir_link_uniforms",
@@ -216,7 +224,7 @@ pub fn opaque_indices(sh: &Shader) -> R<Bindings> {
 
 /// The structure uniform a split variable `lower@<root>.<path>` was split
 /// out of: `<root>`.
-fn split_root(name: &str) -> Option<&str> {
+pub fn split_root(name: &str) -> Option<&str> {
     let path = name.strip_prefix(SPLIT_PREFIX)?;
     path.find(['.', '[']).map(|i| &path[..i])
 }
@@ -248,31 +256,31 @@ fn reserves_indices(sh: &Shader, v: VarId, holders: &[(VarId, u32)]) -> bool {
 }
 
 /// The indices `get_next_index` (:797-829) gives the samplers of a
-/// uniform of the structure type `ty` (an array of one counted once: the
-/// caller multiplies or refuses): each sampler member, at its first
-/// meeting in the walk field by field, reserves one index for every
-/// element of the arrays around it and of its own. None when the samplers
+/// uniform of the structure type `ty`, or of an array of it: each sampler
+/// member, at its first meeting in the walk field by field (element 0 of
+/// an array of structures), reserves one index for every element of the
+/// arrays around it, the uniform's own included, and of its own. None when the samplers
 /// are not known: a structure the shader has not made whole
 /// ([`Shader::struct_complete`], from_ir/struct_uniforms.rs makes its
 /// structure uniforms so) names only the fields a print's deref reaches,
 /// and an unnamed one may be a sampler.
 pub fn struct_sampler_count(sh: &Shader, ty: super::Type) -> Option<u32> {
     let mut n = 0;
-    struct_sampler_walk(sh, ty, 1, &mut |_, k| {
+    struct_sampler_walk(sh, ty, ty.array.max(1), &mut |_, k| {
         n += k;
         false
     })?;
     Some(n)
 }
 
-/// The index within the structure type `ty` (as [`struct_sampler_count`]
-/// numbers them) of its sampler member at `path`, the field names of the
-/// split variable's name after the structure's (`m2.m1`); None when no
-/// sampler member is there.
+/// The index within the structure type `ty` or an array of it (as
+/// [`struct_sampler_count`] numbers them) of its sampler member at `path`,
+/// the field names of the split variable's name after the structure's
+/// (`m2.m1`), element 0's; None when no sampler member is there.
 pub fn struct_sampler_index(sh: &Shader, ty: super::Type, path: &str) -> Option<u32> {
     let mut at = 0;
     let mut found = None;
-    struct_sampler_walk(sh, ty, 1, &mut |p, k| {
+    struct_sampler_walk(sh, ty, ty.array.max(1), &mut |p, k| {
         if p.eq(path.split('.')) {
             found = Some(at);
             return true;

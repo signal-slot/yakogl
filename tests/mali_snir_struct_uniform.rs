@@ -54,6 +54,13 @@
 //! - [`STILL_REFUSED`]: the group-E programs the path still refuses, with
 //!   the place each stops now.
 //!
+//! And dEQP-GLES2's `shaders.struct.uniform.struct_array_dynamic_index_fragment`
+//! and `array_member_dynamic_index_fragment` ([`DEQP_BLOCK_LOADS`],
+//! tests/fixtures/mali_snir_struct_uniform/): an element read at a
+//! uniform's value is an `LD_PKA` from the block in memory, and the
+//! product's record keeps the block in Mesa's packed layout
+//! (snir/product.rs `loaded_block`); words, facts and block are Mesa's.
+//!
 //! ```text
 //! cargo test --no-default-features \
 //!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_struct_uniform
@@ -101,11 +108,14 @@ const OUT_OF_SCRATCH: &str = "the scratch arena ran out";
 /// Mesa's words on the path; the product's stage runs out of scratch
 /// (each program's peak is above the store's 4 MiB), or stops otherwise,
 /// with this refusal.
-const MESA_ON_THE_PATH: &[(&str, &str)] = &[("deqp_snir_suni_rnd25", OUT_OF_SCRATCH)];
+const MESA_ON_THE_PATH: &[(&str, &str)] = &[
+    ("deqp_snir_suni_rnd25", OUT_OF_SCRATCH),
+    /* more uniform words than the FAU holds: the rest load from the UBO
+     * as Mesa's (tests/mali_snir_uapi_random.rs) */
+    ("deqp_snir_suni_rnd21", OUT_OF_SCRATCH),
+];
 
 /// The stops of the programs the path still refuses.
-const FAU_PAST_128: &str =
-    "Valhall: a uniform past the FAU's 128 words (Mesa loads it from the UBO) is not lowered yet";
 const SAMPLER_ARRAY_IN_STRUCT_ARRAY: &str = "a sampler array in an array of structures (an array of arrays)";
 const SAMPLER_IN_NESTED_ARRAYS: &str = "a sampler in nested arrays of structures (an array of arrays)";
 
@@ -113,9 +123,6 @@ const SAMPLER_IN_NESTED_ARRAYS: &str = "a sampler in nested arrays of structures
 const STILL_REFUSED: &[(&str, &str)] = &[
     /* u_var0.m0[k].m2 a sampler array inside an array of structures */
     ("deqp_snir_suni_rnd3", SAMPLER_ARRAY_IN_STRUCT_ARRAY),
-    /* more uniform words than the FAU holds: Mesa loads the rest from
-     * the UBO, which the path does not lower yet */
-    ("deqp_snir_suni_rnd21", FAU_PAST_128),
     /* a sampler in an array of structures inside an array of structures */
     ("deqp_snir_suni_rnd23", SAMPLER_IN_NESTED_ARRAYS),
     ("deqp_snir_suni_rnd79", SAMPLER_IN_NESTED_ARRAYS),
@@ -261,13 +268,13 @@ fn what_is_not_built_is_refused_by_name() {
     let _one = serial();
     const VS: &str = "attribute highp vec4 a_position;\nvoid main() { gl_Position = a_position; }\n";
     let cases = [
-        /* an element of an array of structures at a run-time index
-         * (aggregate_uniform.rs): a load from memory the record's block
-         * layout does not make */
+        /* a built-in structure (struct_uniforms.rs); an element of an
+         * array of structures at a run-time index, which stood here, loads
+         * from the block the record now keeps (DEQP_BLOCK_LOADS) */
         (
-            "precision mediump float;\nstruct S { float a; };\nuniform S u[3];\nuniform int i;\n\
-             void main() { gl_FragColor = vec4(u[i].a); }\n",
-            "a uniform load from memory (the record's block layout is not made)",
+            "precision mediump float;\n\
+             void main() { gl_FragColor = vec4(gl_DepthRange.near, gl_DepthRange.far, gl_DepthRange.diff, 1.0); }\n",
+            "a struct or built-in uniform",
         ),
     ];
     let mut bad = Vec::new();
@@ -276,6 +283,126 @@ fn what_is_not_built_is_refused_by_name() {
             Err(e) if e.contains(want) => {}
             Err(e) => bad.push(format!("{fs}: {e}, not a refusal for {want:?}")),
             Ok(_) => bad.push(format!("{fs}: compiles, not a refusal for {want:?}")),
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/* ---- dEQP-GLES2 shaders.struct.uniform programs that load the block ----
+ *
+ * An element of a structure array, or of a member array, read at a
+ * uniform's value (`s[ui_two].a`, `s.b[ui_one]`) is Mesa's `load_ubo` at a
+ * run-time offset, an `LD_PKA` from the block in memory (bi_emit_load_ubo):
+ * the record keeps the stage's block layout (snir/product.rs
+ * `loaded_block`, `MaliShader::ubo`), which the frame uploads as UBO 0.
+ * The pairs are verbatim from the DEQP_ES2_PROGRAMS harvest
+ * (tools/cts/deps.toml, the case named in each `.license`), in
+ * tests/fixtures/mali_snir_struct_uniform/, each `expect.json` drawn with
+ * `tools/mali/deqp_ref.sh <vert> <frag>
+ * tests/fixtures/mali_snir_struct_uniform/<name> --instrument shim`. */
+
+/// A kept block's rows: (front-end row name, first word, words).
+type Block<'a> = &'a [(&'a str, u16, u16)];
+
+/// The dEQP programs that load the block, and the block their fragment
+/// record keeps: (front-end row, Mesa's first word, words) per row. Mesa's
+/// block is the packed parameter storage (`PackedDriverUniformStorage`):
+/// one 32-bit word per component in declaration order, a structure's
+/// members 32-bit whatever their precision (lower_precision.cpp:1022-1031),
+/// which the reference's `LD_PKA` offsets read (`s[i].a` at byte 12 + 8i).
+const DEQP_BLOCK_LOADS: &[(&str, Block<'static>)] = &[
+    /* dEQP-GLES2.functional.shaders.struct.uniform.struct_array_dynamic_index_fragment */
+    (
+        "struct_array_dynamic_index_fs",
+        &[
+            ("ui_zero", 0, 1),
+            ("ui_one", 1, 1),
+            ("ui_two", 2, 1),
+            ("s[0].a", 3, 1),
+            ("s[0].b", 4, 1),
+            ("s[1].a", 5, 1),
+            ("s[1].b", 6, 1),
+            ("s[2].a", 7, 1),
+            ("s[2].b", 8, 1),
+        ],
+    ),
+    /* dEQP-GLES2.functional.shaders.struct.uniform.array_member_dynamic_index_fragment */
+    (
+        "array_member_dynamic_index_fs",
+        &[("ui_zero", 0, 1), ("ui_one", 1, 1), ("ui_two", 2, 1), ("s.a", 3, 1), ("s.b", 4, 3), ("s.c", 7, 1)],
+    ),
+];
+
+/// Fixture `name` of tests/fixtures/mali_snir_struct_uniform/.
+fn deqp_fixture(name: &str) -> mali_ref::Reference {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mali_snir_struct_uniform");
+    let read = |ext: &str| {
+        let p = dir.join(format!("{name}.{ext}"));
+        std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+    };
+    mali_ref::Reference {
+        name: name.to_string(),
+        vs: read("vert"),
+        fs: read("frag"),
+        json: read("expect.json"),
+        uniform_values: true,
+    }
+}
+
+/// Stage `stage` of `r` through the product's record: its words and facts,
+/// and its kept block as (row name, word, words), or the refusal.
+/// A record's block, owned: (row name, first word, words).
+type KeptBlock = Vec<(String, u16, u16)>;
+
+fn product_stage(r: &mali_ref::Reference, stage: u32) -> Result<(mali_ref::Stage, KeptBlock), String> {
+    let _keep = yakogl::shaderc::online::store::test_keep();
+    yakogl::shaderc::online::store::with_scratch(|a| {
+        let src = product::Sources { vs: r.vs.as_bytes(), fs: r.fs.as_bytes(), map: None };
+        let keep = yakogl::shaderc::online::store::keep();
+        match yakogl::shaderc::online::mali::compile_program_stage(stage, src, 1, a, keep) {
+            Ok((sh, _)) => {
+                let s = mali_ref::stage_of(&sh);
+                let m = yakogl::shaderc::online::mali::MaliShader::of(&sh).expect("a Mali record");
+                let block = m
+                    .ubo
+                    .iter()
+                    .map(|row| {
+                        let name = s.uniforms.iter().find(|u| u.1 == row.dword).map_or("?", |u| u.0.as_str());
+                        (name.to_string(), row.word, row.words())
+                    })
+                    .collect();
+                Ok((s, block))
+            }
+            Err(PassError::Refused { pass, shape }) => Err(format!("{pass}: {shape}")),
+            Err(PassError::Mali(e)) => Err(format!("{e:?}")),
+        }
+    })
+    .expect("the scratch arena is free")
+}
+
+#[test]
+fn deqp_struct_uniform_loads_are_mesa_s_words_with_mesa_s_block() {
+    let _one = serial();
+    let mut bad = Vec::new();
+    for &(name, want) in DEQP_BLOCK_LOADS {
+        let r = deqp_fixture(name);
+        let (vs, fs) = match (product_stage(&r, SHC_STAGE_VERTEX), product_stage(&r, SHC_STAGE_FRAGMENT)) {
+            (Ok(v), Ok(f)) => (v, f),
+            (v, f) => {
+                bad.push(format!("{name}: the product refuses: {:?} {:?}", v.err(), f.err()));
+                continue;
+            }
+        };
+        let d = mali_ref::differences_members(&r, &mali_ref::Pair { vs: vs.0, fs: fs.0 }, true);
+        if !d.is_empty() {
+            bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  ")));
+        }
+        if !vs.1.is_empty() {
+            bad.push(format!("{name}: the vertex record keeps a block it does not load: {:?}", vs.1));
+        }
+        let want: KeptBlock = want.iter().map(|&(n, w, k)| (n.to_string(), w, k)).collect();
+        if fs.1 != want {
+            bad.push(format!("{name}: the fragment record's block {:?}, Mesa's {want:?}", fs.1));
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));

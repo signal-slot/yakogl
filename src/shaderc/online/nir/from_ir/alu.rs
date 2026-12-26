@@ -63,7 +63,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             /* inside a later graft's right-hand side: made with it, at
              * that local's read (below) */
             Chain::GraftRead(_) if self.nested[i] != NOT_NESTED => return Ok(()),
-            Chain::GraftRead(s) => {
+            Chain::GraftRead(s) | Chain::DeadLowerpGraft(s) => {
                 if self.m.origin_of(v) == Some(Origin::Element) {
                     return Err(shape("a grafted local read at an index (GLSL's vector_extract of the grafted value)"));
                 }
@@ -86,6 +86,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 /* the store's and the read's conversions, which the graft
                  * keeps (precision.rs) */
                 let rhs = Val { def: w.def, swz };
+                if self.chain[i] == Chain::DeadLowerpGraft(s) {
+                    return self.dead_lowerp_graft(v, rhs, comps, ValueId(s), mark);
+                }
                 let read = self.graft_read(v, rhs, comps, ValueId(s))?;
                 let val = self.grafted_rhs(src.val, rhs, read, comps)?;
                 /* read through a swizzle of a swizzle: the grafted tree,

@@ -71,6 +71,11 @@ pub const GPU_INT_CLEAR: usize = 0x24;
 pub const GPU_INT_MASK: usize = 0x28;
 pub const GPU_CMD: usize = 0x30;
 pub const GPU_STATUS: usize = 0x34;
+/// `THREAD_MAX_THREADS` at 0xa0, which panthor reads into
+/// `drm_panthor_gpu_info`'s `thread_max_threads` (panthor_gpu.c) and Mesa
+/// sizes thread-local storage from (pan_props.c,
+/// `pan_query_thread_tls_alloc`). Read by the OSAL only, not by [`ident`].
+pub const GPU_THREAD_MAX_THREADS: usize = 0xa0;
 pub const GPU_SHADER_PRESENT: usize = 0x100;
 pub const GPU_TILER_PRESENT: usize = 0x110;
 pub const GPU_L2_PRESENT: usize = 0x120;

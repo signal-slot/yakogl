@@ -5,5 +5,20 @@
 # issue: #24
 # The rules hold for the slices of the images before the fix; at a6ce30fe the precision cases of entry 26 after its watchdog end are gc-precision-watchdog-end.
 @commit 05769bf2 5b091df8
+dEQP-GLES3.functional.shaders.builtin_functions.common.*.*vec3_*
+dEQP-GLES3.functional.shaders.builtin_functions.common.*.*vec4_*
 dEQP-GLES3.functional.shaders.builtin_functions.precision.*.*.vec3
 dEQP-GLES3.functional.shaders.builtin_functions.precision.*.*.vec4
+dEQP-GLES3.functional.shaders.builtin_functions.precision.cross.*
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*.mat2x3
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*.mat2x4
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*.mat3
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*.mat3x4
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*.mat2x3
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*.mat2x4
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*.mat3
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*.mat3x4
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*.mat2x3
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*.mat2x4
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*.mat3
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*.mat3x4

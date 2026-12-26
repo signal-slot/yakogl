@@ -195,6 +195,34 @@ fn tables_are_well_formed() {
     }
 }
 
+/// The index of the items by search key (`Pass::key_start`, `key_items`)
+/// lists, for each opcode and each unsized conversion, the items of that
+/// operation in the order of `items`, and every item once: what search.rs
+/// reads instead of sorting the items itself on each run.
+#[test]
+fn the_item_index_is_the_items_by_search_key() {
+    let keys = NirOp::COUNT + SearchConv::COUNT;
+    for (p, name) in ALL_PASSES {
+        assert_eq!(p.key_start.len(), keys + 1, "{name}");
+        assert_eq!((p.key_start[0], p.key_start[keys] as usize), (0, p.items.len()), "{name}");
+        assert_eq!(p.key_items.len(), p.items.len(), "{name}");
+        let mut seen = vec![false; p.items.len()];
+        for k in 0..keys {
+            let of_key = &p.key_items[p.key_start[k] as usize..p.key_start[k + 1] as usize];
+            assert!(of_key.windows(2).all(|w| w[0] < w[1]), "{name}: key {k}");
+            for &n in of_key {
+                let key = match p.items[n as usize].op {
+                    SearchOp::Op(o) => o as usize,
+                    SearchOp::Conv(c) => NirOp::COUNT + c as usize,
+                };
+                assert_eq!(key, k, "{name}: item {n}");
+                assert!(!core::mem::replace(&mut seen[n as usize], true), "{name}: item {n} twice");
+            }
+        }
+        assert!(seen.iter().all(|&s| s), "{name}");
+    }
+}
+
 /// A few transforms read against nir_opt_algebraic.py.
 #[test]
 fn rules_hold_mesa_s_values() {

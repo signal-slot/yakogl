@@ -73,7 +73,7 @@ pub mod sched;
 pub mod select;
 /// The shader NIR (docs/notes/mali-shader-nir.md): built for tests and
 /// `host-test`, and in a product with `mali-shader-nir` (its section 7.4).
-#[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(test, feature = "host-test", mali_snir))]
 pub mod snir;
 pub mod vec16;
 
@@ -502,7 +502,7 @@ fn finish_passes(
     out: &mut [u64],
     marks: &mut Marks,
 ) -> Result<Compiled, MaliError> {
-    let ubo_loaded = fau::push_ubo(p, fau_layout, fragment, ubo)?;
+    let ubo_loaded = fau::push_ubo(p, fau_layout, fragment, ubo, false)?;
     /* bifrost_compile.c `bi_compile_variant_nir`, in its order */
     opt::mod_prop_forward(p)?;
     opt::mod_prop_backward(p);
@@ -514,7 +514,7 @@ fn finish_passes(
 /// [`finish_passes`] for the shader NIR path (docs/notes/mali-shader-nir.md,
 /// section 6.2 item 4): first [`early_passes_nir`], then the same tail
 /// ([`finish_tail`]).
-#[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(test, feature = "host-test", mali_snir))]
 fn finish_passes_nir(
     p: &mut Prog<'_>,
     fau_layout: &mut fau::Layout,
@@ -524,12 +524,11 @@ fn finish_passes_nir(
     out: &mut [u64],
     marks: &mut Marks,
 ) -> Result<Compiled, MaliError> {
-    /* a load past the FAU stays refused on this path (snir/product.rs
-     * keeps no block for it) */
-    if early_passes_nir(p, fau_layout, fragment, ubo, scratch)? {
-        return Err(MaliError::UboFallback);
-    }
-    finish_tail(p, fau_layout, fragment, scratch, out, marks)
+    /* a load past the FAU: the record keeps the block (snir/product.rs
+     * `memory_loads`, `loaded_block`) */
+    let ubo_loaded = early_passes_nir(p, fau_layout, fragment, ubo, scratch)?;
+    let c = finish_tail(p, fau_layout, fragment, scratch, out, marks)?;
+    Ok(Compiled { ubo_loaded, ..c })
 }
 
 /// The passes Mesa runs between selection and the modifier propagation,
@@ -539,7 +538,7 @@ fn finish_passes_nir(
 /// Mesa's `optimize` is on, its `pushable_ubos` set, and the arch-7
 /// preload block does not run (arch 10). Returns [`fau::push_ubo`]'s
 /// answer: a load stayed in the uniform buffer.
-#[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(test, feature = "host-test", mali_snir))]
 fn early_passes_nir(
     p: &mut Prog<'_>,
     fau_layout: &mut fau::Layout,
@@ -548,7 +547,7 @@ fn early_passes_nir(
     scratch: &Arena<'_>,
 ) -> Result<bool, MaliError> {
     opt::lower_swizzle(p, scratch)?;
-    let ubo_loaded = fau::push_ubo(p, fau_layout, fragment, ubo)?;
+    let ubo_loaded = fau::push_ubo(p, fau_layout, fragment, ubo, true)?;
     opt::copy_prop(p, scratch, true)?;
     while opt::constant_fold(p)? {
         opt::copy_prop(p, scratch, false)?;
@@ -2150,17 +2149,17 @@ pub fn compile_linked_blocks<'s>(
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
     /* an arch-7 Mali: the stage's record is its reflection, the program
      * is compiled at the link (`arch7_record`) */
-    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+    #[cfg(any(feature = "host-test", mali_snir))]
     if crate::shaderc::online::mali_codegen::arch7_gpu().is_some() {
         if blend_key != 0 || !zero.is_empty() {
             return Err(refused(MaliError::Arch7Variant));
         }
         return arch7_record(stage, glsl, scratch, keep);
     }
-    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+    #[cfg(any(feature = "host-test", mali_snir))]
     let mark = scratch.used();
     let r = compile_linked_blocks_old(stage, glsl, blend_key, zero, scratch, keep);
-    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+    #[cfg(any(feature = "host-test", mali_snir))]
     if let Err(CompileError::BackEnd(super::codegen::BackEndError::Mali(e))) = r {
         if blend_key == 0 && zero.is_empty() && !shader_nir_held_off() {
             // SAFETY: nothing the refused compile made is referred to any
@@ -2189,7 +2188,7 @@ pub fn compile_linked_blocks<'s>(
 /// old path alone (tests.rs `OldPathAlone`), or the route is off
 /// (`mali_codegen::shader_nir_route`, always on with `mali-shader-nir`;
 /// a `host-test` build's per-thread switch otherwise).
-#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(feature = "host-test", mali_snir))]
 fn shader_nir_held_off() -> bool {
     let route = crate::shaderc::online::mali_codegen::shader_nir_route();
     #[cfg(test)]
@@ -2202,7 +2201,7 @@ fn shader_nir_held_off() -> bool {
 /// shader NIR path may own ([`MaliShader::awaits_program`]): no code, the
 /// front end's reflection, so glCompileShader succeeds and the GL core
 /// asks for the program at glLinkProgram, as Mesa compiles there.
-#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(feature = "host-test", mali_snir))]
 #[inline(never)]
 fn awaiting_record<'s>(
     stage: u32,
@@ -2246,7 +2245,7 @@ fn awaiting_record<'s>(
 /// the GL locations do not: dEQP-GLES2 attribute_location.bind_aliasing.
 /// max_inactive_* (32 declared, 16 read) and max_cond_* (32 read, two a
 /// location by glBindAttribLocation, more than the record's 16 rows).
-#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(feature = "host-test", mali_snir))]
 #[inline(never)]
 fn arch7_record<'s>(
     stage: u32,
@@ -2270,7 +2269,7 @@ fn arch7_record<'s>(
 /// [`arch7_record`] of a vertex shader with the attribute rows at the
 /// locations of `map`, which the link decided (as
 /// [`compile_vs_mapped_blocks`]'s rows).
-#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(feature = "host-test", mali_snir))]
 #[inline(never)]
 fn arch7_mapped_record<'s>(
     glsl: &[u8],
@@ -2297,7 +2296,7 @@ fn arch7_mapped_record<'s>(
 /// A stage's front end for [`arch7_record`]: the lowering, and whether its
 /// attribute rows keep the front end's locations (an ES 3.00 shader's,
 /// [`record`]).
-#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(feature = "host-test", mali_snir))]
 fn arch7_lowered<'s>(
     stage: u32,
     glsl: &[u8],
@@ -2318,7 +2317,7 @@ fn arch7_lowered<'s>(
 /// ([`arch7_record`]) and the program beside it ([`MaliShader::arch7`]),
 /// with the fragment stage's sampler bindings. Err: the refusal's name,
 /// which fails the link.
-#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(feature = "host-test", mali_snir))]
 pub fn compile_arch7_program<'s>(
     src: snir::product::Sources<'_>,
     gpu_id: u32,
@@ -2364,7 +2363,7 @@ pub fn compile_arch7_program<'s>(
 /// locations of `src.map` when the link decided them (as
 /// [`compile_vs_mapped_blocks`]), or the fragment shader. `Err`: the path's
 /// refusal, after which the old path compiles the program as before.
-#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(feature = "host-test", mali_snir))]
 pub fn compile_program_stage<'s>(
     stage: u32,
     src: snir::product::Sources<'_>,
@@ -2769,7 +2768,7 @@ pub fn compile_fs_for_vs<'s>(
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
     /* never asked for on an arch-7 Mali (online/backend.rs builds its
      * program at the link alone) */
-    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+    #[cfg(any(feature = "host-test", mali_snir))]
     if crate::shaderc::online::mali_codegen::arch7_gpu().is_some() {
         return Err(refused(MaliError::Arch7Variant));
     }
@@ -2809,7 +2808,7 @@ pub fn compile_vs_for_reads<'s>(
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
     /* never asked for on an arch-7 Mali (online/backend.rs builds its
      * program at the link alone) */
-    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+    #[cfg(any(feature = "host-test", mali_snir))]
     if crate::shaderc::online::mali_codegen::arch7_gpu().is_some() {
         return Err(refused(MaliError::Arch7Variant));
     }
@@ -3525,7 +3524,7 @@ pub fn compile_vs_mapped_blocks<'s>(
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
     /* an arch-7 Mali: the reflection at the map's locations; the program
      * is compiled at the link (`arch7_mapped_record`) */
-    #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+    #[cfg(any(feature = "host-test", mali_snir))]
     if crate::shaderc::online::mali_codegen::arch7_gpu().is_some() {
         if reads.is_some() || !moved.is_empty() {
             return Err(refused(MaliError::Arch7Variant));

@@ -70,7 +70,9 @@ The lines below are in `GT.console.txt`.
   `mrt3 hole draw attachment 0 = 0x00000000 want 0xff0000ff`, `mrt3 fail mask
   (0-2 clear, 3-5 draw, 6-8 NONE draw, 9-11 NONE clear) = 2112 want 0`. The
   plain three-target clear and draw are right. Both failures come with a
-  `GL_NONE` hole in the draw-buffer list: a clear writes the target behind
+  `GL_NONE` hole in the middle of the draw-buffer list, the layout
+  {ATT0, NONE, ATT2} (`GL_COLOR_ATTACHMENT0`, `GL_NONE`,
+  `GL_COLOR_ATTACHMENT2`): a clear writes the target behind
   the hole, and a draw leaves attachment 0 at zero. Cause: the 7.1 table
   does not map draw buffers to render targets around a `GL_NONE` entry.
 - **111 points**: `points window: NOT EXERCISED: no draw carried the point

@@ -37,7 +37,7 @@ mod pipeline_tests;
 pub mod preload_bifrost;
 #[cfg(all(test, feature = "host-test"))]
 mod preload_bifrost_tests;
-#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(feature = "host-test", mali_snir))]
 pub mod product;
 #[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
 pub mod product_bifrost;

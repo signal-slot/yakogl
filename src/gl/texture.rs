@@ -204,19 +204,28 @@ fn src_texel_float(src: &[u8], format: GLenum, type_: GLenum) -> [f32; 4] {
     v
 }
 
-/// One depth texel's value in [0, 1] (ES 3.0.6 3.8.3, "For depth component
-/// groups, the depth value is clamped to [0, 1]"; the types of table 3.2): an
-/// unsigned integer divided by its type's maximum (the 24-bit depth of a
-/// UNSIGNED_INT_24_8 texel is its top 24 bits), a float clamped to [0, 1]
-/// (the 32F + 8 pair: its first word). The stencil byte is not kept: no
-/// sampler reads it here.
+/// One depth texel's value (the types of table 3.2): an unsigned integer
+/// divided by its type's maximum (the 24-bit depth of a UNSIGNED_INT_24_8
+/// texel is its top 24 bits), in [0, 1] as a fixed-point depth is; a float
+/// as it is (the 32F + 8 pair: its first word). The float types are the
+/// float depth formats' alone (DEPTH_COMPONENT32F, DEPTH32F_STENCIL8), whose
+/// values GL does not clamp: a shadow look-up compares them unclamped ("If
+/// the texture's internal format indicates a fixed-point depth texture, then
+/// Dt and Dref are clamped to the range [0, 1]; otherwise no clamping is
+/// performed", ES 3.0.6 3.8.15.1), and dEQP-GLES3 texture.shadow uploads
+/// float depths from -0.5 to 1.0 and judges against those very values
+/// (es3fTextureShadowTests.cpp `fillWithComponentGradients`,
+/// tcuTexCompareVerifier.cpp `clampValues = isFixedPoint`). Until 2026-12-25
+/// the float was clamped to [0, 1] here, and the X2's `*_depth_component32f`
+/// shadow cases compared 0 where dEQP had -0.5 (docs/notes/gc-shadow-compare.md
+/// section 10). The stencil byte is not kept: no sampler reads it here.
 fn depth_texel(src: &[u8], type_: GLenum) -> f32 {
     let u32_at = |o: usize| u32::from_ne_bytes([src[o], src[o + 1], src[o + 2], src[o + 3]]);
     match type_ {
         GL_UNSIGNED_SHORT => u16::from_ne_bytes([src[0], src[1]]) as f32 / 65535.0,
         GL_UNSIGNED_INT => (u32_at(0) as f64 / u32::MAX as f64) as f32,
         GL_UNSIGNED_INT_24_8 => (u32_at(0) >> 8) as f32 / 16_777_215.0,
-        GL_FLOAT | GL_FLOAT_32_UNSIGNED_INT_24_8_REV => f32::from_bits(u32_at(0)).clamp(0.0, 1.0),
+        GL_FLOAT | GL_FLOAT_32_UNSIGNED_INT_24_8_REV => f32::from_bits(u32_at(0)),
         _ => 0.0,
     }
 }
@@ -1751,6 +1760,24 @@ unsafe fn owned_level_in(t: &GlTexture, l: u32, rows: usize, row: usize, src: *c
 /// [`texture_alloc_storage_ex`] ([`grow_npot_chain`] lays a level 0 that
 /// is specified out again this way).
 fn relayout_keeping_levels(t: &mut GlTexture, w: u32, h: u32, layers: u32, texfmt: u8, npot_chain: NpotChain) -> bool {
+    let bpp = gles_texfmt_bytes(t.texfmt) as usize;
+    let keep = !t.mem.cpu.is_null() && t.texfmt == texfmt && t.layers as u32 == layers && t.block_bytes == 0;
+    /* a level the old chain holds at its size in the new chain: GL keeps it */
+    let fits = |t: &GlTexture, l: u32| {
+        let bit = 1u16 << l;
+        t.level_defined & bit != 0 && t.level_bad & bit == 0 && level_size(t, l) == ((w >> l).max(1), (h >> l).max(1))
+    };
+    /* A kept level above 0 under a non-power-of-two level 0, whose own
+     * layout is one level until a level above it comes (grow_npot_chain):
+     * the chain is laid out whole, so the level has its place. A cube with
+     * a 2x2 level 1 (a 4x4 chain) and then a 5x5 level 0 kept level 1 in a
+     * one-level layout: the linear chain wrote it at level_off[1] and told
+     * the back end two levels, an owned layout had no level 1 to tile it
+     * into, and the next level's grow dropped it on both (issue #24,
+     * tests/gc_tiled_storage_relayout_outchain.rs). */
+    let gl_levels = u32::from(context::gl_mip_levels(w, h)).min(t.chain_levels as u32).min(CAP_MIP_LEVELS as u32);
+    let npot_chain =
+        if keep && (1..gl_levels).any(|l| fits(t, l)) { NpotChain::from(true, npot_chain.stacked) } else { npot_chain };
     /* the new storage before the texture changes at all: with the old one
      * released first, a refused glGenerateMipmap left the texture without
      * level 0 and every later frame reported
@@ -1767,22 +1794,18 @@ fn relayout_keeping_levels(t: &mut GlTexture, w: u32, h: u32, layers: u32, texfm
         }
         storage = NewStorage::Given(next);
     }
-    let bpp = gles_texfmt_bytes(t.texfmt) as usize;
-    let keep = !t.mem.cpu.is_null() && t.texfmt == texfmt && t.layers as u32 == layers && t.block_bytes == 0;
     /* (level, offset, pitch bytes, row bytes, rows) of each level that fits */
     let mut kept: [(u32, usize, usize, usize, usize); CAP_MIP_LEVELS] = [(0, 0, 0, 0, 0); CAP_MIP_LEVELS];
     let mut n = 0;
     let mut total = 0usize;
     if keep {
-        for l in 0..(t.chain_levels as u32).min(CAP_MIP_LEVELS as u32) {
-            let bit = 1u16 << l;
-            if t.level_defined & bit == 0 || t.level_bad & bit != 0 {
+        /* only the levels the new layout holds (a back end without
+         * non-power-of-two chains lays one out): one past it has no place */
+        for l in 0..(t.chain_levels as u32).min(levels as u32).min(CAP_MIP_LEVELS as u32) {
+            if !fits(t, l) {
                 continue;
             }
             let (ow, oh) = level_size(t, l);
-            if (ow, oh) != ((w >> l).max(1), (h >> l).max(1)) {
-                continue;
-            }
             let pitch = t.level_pitch_at(l) as usize * bpp;
             let rows = oh as usize * layers as usize;
             kept[n] = (l, t.level_off[l as usize] as usize, pitch, ow as usize * bpp, rows);
@@ -5334,6 +5357,126 @@ fn mip_box_row_u8(texels: &mut [u8], (r0, r1): (usize, usize), two_rows: bool, d
     }
 }
 
+/// glGenerateMipmap of a cube, a 2D array or a 64-bit-texel 2D texture whose
+/// storage the back end owns: each level's layers untiled into a scratch
+/// (`read_texels`), box-filtered there from the level before it as the
+/// linear chain's filter does, and tiled back (`write_texels`;
+/// docs/notes/gc-tiled-storage.md row 8). 1 when it is no such texture or a
+/// format the filter here does not take (the caller's linear filter runs),
+/// 0 when the chain is made, -1 when the scratch could not be had.
+fn owned_generate_mipmap(c: &mut GlContext, ti: usize) -> i32 {
+    let t = &c.objs_ref().textures[ti];
+    let (srgb, narrow) = (t.texfmt == GLES_TEXFMT_SRGB8_A8, is_narrow(t.texfmt));
+    let known = matches!(
+        t.texfmt,
+        GLES_TEXFMT_RGBA8 | GLES_TEXFMT_SRGB8_A8 | GLES_TEXFMT_RGBA16F | GLES_TEXFMT_R16F | GLES_TEXFMT_R32F
+    ) || narrow;
+    if t.target == GL_TEXTURE_3D || owned_layout_of(t).is_none() || !known || t.mem.cpu.is_null() {
+        return 1;
+    }
+    if !settle_texture(c, ti) {
+        return -1;
+    }
+    let t = &c.objs_ref().textures[ti];
+    let bpp = gles_texfmt_bytes(t.texfmt) as usize;
+    let comps = if matches!(t.texfmt, GLES_TEXFMT_RGBA8 | GLES_TEXFMT_SRGB8_A8 | GLES_TEXFMT_RGBA16F) {
+        4usize
+    } else if narrow {
+        bpp
+    } else {
+        1
+    };
+    let csize = bpp / comps;
+    let layers = t.layers.max(1) as usize;
+    let levels = (t.chain_levels as usize).min(CAP_MIP_LEVELS);
+    let (w0, h0) = level_size(t, 0);
+    let (w1, h1) = level_size(t, 1.min(levels as u32 - 1));
+    let (src_bytes, dst_bytes) = (layers * (w0 * h0) as usize * bpp, layers * (w1 * h1) as usize * bpp);
+    // SAFETY: freed below.
+    let buf = unsafe { util::malloc(src_bytes + dst_bytes) } as *mut u8;
+    if buf.is_null() {
+        return -1;
+    }
+    for l in 1..levels {
+        let ((pw, ph), (dw, dh)) = (level_size(t, l as u32 - 1), level_size(t, l as u32));
+        let (pw, ph, dw, dh) = (pw as usize, ph as usize, dw as usize, dh as usize);
+        // SAFETY: `buf` holds level 0's layers (the largest source) and level
+        // 1's (the largest destination); this level's are no larger.
+        let (src, dst) = unsafe {
+            (
+                core::slice::from_raw_parts_mut(buf, layers * pw * ph * bpp),
+                core::slice::from_raw_parts_mut(buf.add(src_bytes), layers * dw * dh * bpp),
+            )
+        };
+        // SAFETY: `src` holds `layers * ph` rows of `pw * bpp` bytes.
+        unsafe { owned_level_out(t, l as u32 - 1, layers * ph, pw * bpp, src.as_mut_ptr()) };
+        let (sx, sy) = (if pw > 1 { 2usize } else { 1 }, if ph > 1 { 2usize } else { 1 });
+        let n = sx * sy;
+        for k in 0..layers {
+            for y in 0..dh {
+                for x in 0..dw {
+                    for ch in 0..comps {
+                        let at =
+                            |j: usize, i: usize| (k * ph + y * sy + j) * pw * bpp + (x * sx + i) * bpp + ch * csize;
+                        let d = (k * dh + y) * dw * bpp + x * bpp + ch * csize;
+                        if csize == 1 {
+                            if srgb && ch < 3 {
+                                let mut sum = 0.0f32;
+                                for j in 0..sy {
+                                    for i in 0..sx {
+                                        sum += super::srgb::decode(src[at(j, i)]);
+                                    }
+                                }
+                                dst[d] = super::srgb::encode(sum / n as f32);
+                            } else {
+                                let mut sum = 0usize;
+                                for j in 0..sy {
+                                    for i in 0..sx {
+                                        sum += usize::from(src[at(j, i)]);
+                                    }
+                                }
+                                dst[d] = ((sum + n / 2) / n) as u8;
+                            }
+                            continue;
+                        }
+                        let mut sum = 0.0f32;
+                        for j in 0..sy {
+                            for i in 0..sx {
+                                let p = at(j, i);
+                                sum += if csize == 2 {
+                                    draw::half_to_float(u16::from_le_bytes([src[p], src[p + 1]]))
+                                } else {
+                                    f32::from_le_bytes([src[p], src[p + 1], src[p + 2], src[p + 3]])
+                                };
+                            }
+                        }
+                        sum /= n as f32;
+                        if csize == 2 {
+                            dst[d..d + 2].copy_from_slice(&float_to_half(sum).to_le_bytes());
+                        } else {
+                            dst[d..d + 4].copy_from_slice(&sum.to_le_bytes());
+                        }
+                    }
+                }
+            }
+        }
+        // SAFETY: `dst` holds `layers * dh` rows of `dw * bpp` bytes.
+        unsafe { owned_level_in(t, l as u32, layers * dh, dw * bpp, dst.as_ptr()) };
+    }
+    // SAFETY: from util::malloc above.
+    unsafe { util::free(buf as *mut c_void) };
+    let t = &mut c.objs().textures[ti];
+    // SAFETY: the whole CPU mapping of the allocation.
+    unsafe { osal::cache_flush(t.mem.cpu, t.mem.size) };
+    stamp_texels(t);
+    t.levels = t.chain_levels;
+    t.levels_written = t.chain_levels;
+    t.level_defined = ((1u32 << u32::from(super::context::gl_mip_levels(t.width, t.height).min(15))) - 1) as u16;
+    t.level_bad = 0;
+    t.level_faces = [0x3f; CAP_MIP_LEVELS];
+    0
+}
+
 /// Box-filter the chain down from level 0 (CPU; the chain is CPU-visible).
 #[no_mangle]
 pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
@@ -5501,6 +5644,14 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
              * chain_in_backend, and the CPU path below finds no kick */
             backend::MipChain::Prefix(n) => first = n as usize + 1,
             backend::MipChain::None => {}
+        }
+    }
+    match owned_generate_mipmap(c, ti) {
+        0 => return,
+        1 => {}
+        _ => {
+            c.set_error(GL_OUT_OF_MEMORY, FUNC);
+            return;
         }
     }
     /* the chain is rewritten in place: no kick may still read or write it */

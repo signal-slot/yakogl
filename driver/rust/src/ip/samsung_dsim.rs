@@ -147,6 +147,42 @@ impl Pms {
     }
 }
 
+/// Every PLL setting [`pll_pms`] weighs for `want` Hz from `fin` Hz: for each
+/// p with fin / p inside Fin_pll and each s, the m nearest want x p x 2^s /
+/// fin and its neighbour, kept when m, the VCO (the NOTE's range) and Fout are
+/// inside their Table 13-27 windows. In the order p, then s, then m. An m that
+/// makes `want` exactly (fin x m == want x p x 2^s) is always among them.
+/// `fin` is the reference (the i.MX 8M Plus's or another SoC's); a `fin`
+/// outside 6-300 MHz is the caller's to refuse.
+pub fn pll_candidates(fin: u32, want: u32) -> impl Iterator<Item = Pms> {
+    let (fin64, want64) = (u64::from(fin), u64::from(want));
+    // FIN_PLL_MIN <= fin / p <= FIN_PLL_MAX, exactly (so fin > 0 below)
+    (1..=P_MAX)
+        .filter(move |&p| {
+            (u64::from(FIN_PLL_MIN) * u64::from(p)..=u64::from(FIN_PLL_MAX) * u64::from(p)).contains(&fin64)
+        })
+        .flat_map(move |p| {
+            (0..=S_MAX).flat_map(move |s| {
+                // the m nearest want x p x 2^s / fin, and its neighbour
+                let lo = ((want64 * u64::from(p)) << s) / fin64;
+                [lo, lo + 1].into_iter().filter_map(move |m| {
+                    if !(u64::from(M_MIN)..=u64::from(M_MAX)).contains(&m) {
+                        return None;
+                    }
+                    let vco = fin64 * m / u64::from(p);
+                    if !(VCO_MIN..=VCO_MAX).contains(&vco) {
+                        return None;
+                    }
+                    let fout = (fin64 * m) / (u64::from(p) << s);
+                    if !(FOUT_MIN..=FOUT_MAX).contains(&fout) {
+                        return None;
+                    }
+                    Some(Pms { p, m: m as u32, s, fout_hz: fout as u32 })
+                })
+            })
+        })
+}
+
 /// The PLL setting nearest `want` Hz from `fin` Hz inside every Table 13-27
 /// window (VCO: the NOTE's). Ties go to the smaller p, then the smaller s.
 pub fn pll_pms(fin: u32, want: u32) -> Result<Pms, i32> {
@@ -154,33 +190,10 @@ pub fn pll_pms(fin: u32, want: u32) -> Result<Pms, i32> {
         return Err(-EINVAL);
     }
     let mut best: Option<(u64, Pms)> = None;
-    for p in 1..=P_MAX {
-        // FIN_PLL_MIN <= fin / p <= FIN_PLL_MAX, exactly
-        let (lo, hi) = (u64::from(FIN_PLL_MIN) * u64::from(p), u64::from(FIN_PLL_MAX) * u64::from(p));
-        if !(lo..=hi).contains(&u64::from(fin)) {
-            continue;
-        }
-        for s in 0..=S_MAX {
-            // the m nearest want x p x 2^s / fin, and its neighbour
-            let num = (u64::from(want) * u64::from(p)) << s;
-            let lo = num / u64::from(fin);
-            for m in [lo, lo + 1] {
-                if !(u64::from(M_MIN)..=u64::from(M_MAX)).contains(&m) {
-                    continue;
-                }
-                let vco = u64::from(fin) * m / u64::from(p);
-                if !(VCO_MIN..=VCO_MAX).contains(&vco) {
-                    continue;
-                }
-                let fout = (u64::from(fin) * m) / (u64::from(p) << s);
-                if !(FOUT_MIN..=FOUT_MAX).contains(&fout) {
-                    continue;
-                }
-                let err = fout.abs_diff(u64::from(want));
-                if best.is_none_or(|(e, _)| err < e) {
-                    best = Some((err, Pms { p, m: m as u32, s, fout_hz: fout as u32 }));
-                }
-            }
+    for pms in pll_candidates(fin, want) {
+        let err = u64::from(pms.fout_hz).abs_diff(u64::from(want));
+        if best.is_none_or(|(e, _)| err < e) {
+            best = Some((err, pms));
         }
     }
     best.map(|(_, pms)| pms).ok_or(-EINVAL)
@@ -287,8 +300,47 @@ pub const LINK_MARGIN_PERMILLE: u64 = 25;
 /// [`LINK_MARGIN_PERMILLE`] of headroom: pixel x 24 / lanes x 1.025, rounded
 /// up.
 pub fn min_lane_rate(pixel_clock_hz: u32, lanes: u32) -> u64 {
-    (u64::from(pixel_clock_hz) * 24 * (1000 + LINK_MARGIN_PERMILLE)).div_ceil(u64::from(lanes.max(1)) * 1000)
+    min_lane_rate_for(&IMX8MP, pixel_clock_hz, lanes)
 }
+
+/// [`min_lane_rate`] with `v`'s headroom.
+pub fn min_lane_rate_for(v: &Variant, pixel_clock_hz: u32, lanes: u32) -> u64 {
+    (u64::from(pixel_clock_hz) * 24 * (1000 + v.margin_permille)).div_ceil(u64::from(lanes.max(1)) * 1000)
+}
+
+/// What differs between the SoCs' DSIM blocks, chosen by the caller (no
+/// Cargo feature). The register map, the PMS split (P at 14), the PLL
+/// windows, the D-PHY and the bring-up order are one block's: Linux's
+/// drivers/gpu/drm/bridge/samsung-dsim.c (tag v6.12) serves the i.MX 8M
+/// Mini, Nano and Plus with one `imx8mm_dsi_driver_data` (`reg_ofs`
+/// exynos5433, `plltmr_reg` 0xa0, `pll_p_offset` 14, P 2-30 MHz after
+/// division, M 64-1023, VCO 1050-2100 MHz, `has_clklane_stop`). What is left
+/// is what the board and the sink decide.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Variant {
+    /// The block's base address (RM Table 2-6: 8MP 0x32E6_0000, 8MN
+    /// 0x32E1_0000). [`attach`] takes `base` from its caller; this is the
+    /// address to give it.
+    pub base: usize,
+    /// Headroom over the bare pixel stream, per mille ([`LINK_MARGIN_PERMILLE`]
+    /// for the 8MP: measured on a SN65DSI84 link). The 8MN's is 0: NXP's
+    /// driver runs the lane at exactly 24 x pixel clock / lanes into the
+    /// ADV7535 (sec-dsim.c:1262-1263), and the plan's PLL is mode_fit's exact
+    /// one. Not measured on the 8MN board.
+    pub margin_permille: u64,
+    /// The escape clock to stay under when [`Link::esc_max_hz`] is 0 (always
+    /// capped at [`ESC_MAX`]). 8MN: 10 MHz, `samsung,esc-clock-frequency` of
+    /// imx8mn-evk.dtsi:358.
+    pub esc_default_hz: u32,
+}
+
+/// The i.MX 8M Plus's DSIM (the behaviour before the variants).
+pub const IMX8MP: Variant =
+    Variant { base: 0x32E6_0000, margin_permille: LINK_MARGIN_PERMILLE, esc_default_hz: ESC_MAX };
+
+/// The i.MX 8M Nano's DSIM; the PLL reference is the caller's
+/// (`mode_fit::IMX8MN_DSIM_REF_HZ`, 12 MHz, for NXP's clock plan).
+pub const IMX8MN: Variant = Variant { base: 0x32E1_0000, margin_permille: 0, esc_default_hz: 10_000_000 };
 
 fn blank_wc(pixels: u32, byte_hz: u32, pixel_hz: u32) -> u32 {
     let bytes = u64::from(pixels) * u64::from(byte_hz) / u64::from(pixel_hz);
@@ -297,6 +349,11 @@ fn blank_wc(pixels: u32, byte_hz: u32, pixel_hz: u32) -> u32 {
 
 /// Everything [`attach`] writes, computed and range-checked before any write.
 pub fn plan(l: &Link) -> Result<Plan, i32> {
+    plan_for(&IMX8MP, l)
+}
+
+/// [`plan`] for `v`'s DSIM.
+pub fn plan_for(v: &Variant, l: &Link) -> Result<Plan, i32> {
     let m = &l.mode;
     m.check()?;
     if !(1..=4).contains(&l.lanes) || m.hactive > 2047 || m.vactive > 2047 {
@@ -307,7 +364,7 @@ pub fn plan(l: &Link) -> Result<Plan, i32> {
         return Err(-EINVAL);
     }
     // 24 bits a pixel over `lanes` lanes, and the packet overhead's margin
-    let need = min_lane_rate(m.pixel_clock_hz, l.lanes);
+    let need = min_lane_rate_for(v, m.pixel_clock_hz, l.lanes);
     let pms = if l.lane_rate_hz != 0 {
         pll_pms(l.pll_ref_hz, l.lane_rate_hz)?
     } else {
@@ -315,7 +372,7 @@ pub fn plan(l: &Link) -> Result<Plan, i32> {
     };
     let timing = dphy_timing::compute(pms.fout_hz)?;
     let byte_hz = pms.fout_hz / 8;
-    let esc_max = if l.esc_max_hz == 0 { ESC_MAX } else { l.esc_max_hz.min(ESC_MAX) };
+    let esc_max = if l.esc_max_hz == 0 { v.esc_default_hz } else { l.esc_max_hz }.min(ESC_MAX);
     let esc_div = byte_hz.div_ceil(esc_max);
     if esc_div == 0 || esc_div > 0xffff {
         return Err(-EINVAL);
@@ -414,8 +471,13 @@ pub fn config(lanes: u32, burst: bool) -> u32 {
 /// (soc::imx8mp::media), and the pixel clock must run (RM Table 13-26 case
 /// 16: the software reset is synchronous).
 pub fn attach(m: &impl Mmio, base: usize, env: &impl Env, l: &Link) -> Result<Plan, Failed> {
+    attach_for(&IMX8MP, m, base, env, l)
+}
+
+/// [`attach`] for `v`'s DSIM (`base` is `v.base` or the test model's).
+pub fn attach_for(v: &Variant, m: &impl Mmio, base: usize, env: &impl Env, l: &Link) -> Result<Plan, Failed> {
     let at = |step| move |errno| Failed { step, errno };
-    let p = plan(l).map_err(at(step::PLAN))?;
+    let p = plan_for(v, l).map_err(at(step::PLAN))?;
 
     // Table 13-26 case 16: the PLL with the escape prescaler, then reset.
     wr(m, base, r::DSI_PLLTMR, p.plltmr);
@@ -566,5 +628,9 @@ pub fn programmed_pms(m: &impl Mmio, base: usize, fin: u32) -> Option<Pms> {
     Some(p)
 }
 
+#[cfg(test)]
+mod imx8mn_tests;
+#[cfg(test)]
+pub mod mode_fit;
 #[cfg(test)]
 mod tests;

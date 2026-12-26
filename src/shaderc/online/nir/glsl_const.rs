@@ -305,7 +305,7 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId, grafted: bool) -> K {
                  * below as the operator is (from_ir/int_bool.rs
                  * `constant_value`) */
                 Origin::Builtin { id, .. } if vector_relational(builtin_call::builtin_name(id).unwrap_or("")) => {}
-                Origin::Builtin { id, args } => {
+                Origin::Builtin { id, args, .. } => {
                     let srcs = m.origin_args_of(args);
                     let mut x = [[0f32; 4]; 4];
                     for (j, a) in srcs.iter().enumerate().take(4) {

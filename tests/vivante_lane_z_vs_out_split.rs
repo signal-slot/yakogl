@@ -14,13 +14,16 @@
 //! Pinned here:
 //!
 //! - mode 13 splits vertex shaders on every row, outputs included, with mode
-//!   4's literal placement and fragment split; no other mode splits the
-//!   outputs; the cache keys mode 13 apart from mode 11 (a compile under
+//!   4's literal placement and fragment split; the literal arms and modes 4,
+//!   10, 11 and 12 never split the outputs, the modes that compile as mode 0
+//!   split them as the built row does; the cache keys mode 13 apart from mode 11 (a compile under
 //!   one is never handed back under the other);
 //! - case 182's two vertex shaders and a minimal VS whose `mul` writes the
-//!   `.zw` of a varying (the last write of its register): under mode 0 a `mul` or `mad` writes lane z or w of
-//!   an output register (on either row: the ST default leaves outputs out),
-//!   under mode 13 none writes lane z or w of any register; mode 13's
+//!   `.zw` of a varying (the last write of its register): under mode 11, and
+//!   under mode 0 on the i.MX8MP's row, a `mul` or `mad` writes lane z or w
+//!   of an output register (the ST row's mode 0 splits the outputs too since
+//!   dk-mode13-session, tests/vivante_st_vs_out_split_default.rs), under
+//!   mode 13 none writes lane z or w of any register; mode 13's
 //!   program is mode 4's with the split applied over every register, one
 //!   temporary more;
 //! - the C setter accepts 13 (`test-knobs`).
@@ -70,14 +73,23 @@ fn split(words: &[u32], tmp: u8, outputs: Outputs) -> (Vec<u32>, usize) {
     (out, added)
 }
 
-/// Mode 13 is mode 11 with the outputs split too; no other mode splits them.
+/// Mode 13 is mode 11 with the outputs split too; the literal arms and
+/// modes 4, 10, 11 and 12 never split them, and the modes that compile as
+/// mode 0 split them as the built row does (the ST row only,
+/// tests/vivante_st_vs_out_split_default.rs).
 #[test]
 fn only_mode_13_splits_vertex_outputs_and_it_is_mode_11_otherwise() {
     assert_eq!(knob::LANE_Z_VS_OUT_SPLIT, 13);
     let (m4, m11, m13) = (knob::LANE_Z_FS_ZW_SPLIT, knob::LANE_Z_VS_ZW_SPLIT, knob::LANE_Z_VS_OUT_SPLIT);
     assert!(knob::vs_out_split_for(m13));
+    let never = [1, 2, 3, m4, knob::LANE_Z_FS_DP_SPLIT, m11, knob::LANE_Z_DP_MUL_MAD];
+    let row = yakogl::vivante::profile::ACTIVE.vs_out_zw_split;
     for m in (-1..=14).chain([i32::MAX]).filter(|m| *m != m13) {
-        assert!(!knob::vs_out_split_for(m), "mode {m} leaves the outputs' writes as they are");
+        if never.contains(&m) {
+            assert!(!knob::vs_out_split_for(m), "mode {m} leaves the outputs' writes as they are");
+        } else {
+            assert_eq!(knob::vs_out_split_for(m), row, "mode {m} splits the outputs as the row does");
+        }
     }
     assert!(knob::vs_zw_split_for(m13) && knob::fs_zw_split_for(m13), "both splits, as mode 11");
     assert!(!knob::fs_dp_split_for(m13) && !knob::dp_mul_mad_for(m13), "no dot-product mode");
@@ -98,7 +110,7 @@ fn only_mode_13_splits_vertex_outputs_and_it_is_mode_11_otherwise() {
     knob::set_mode(knob::LANE_Z_LITERALS_PROFILE);
     assert_eq!(got, eleven, "mode 13 is mode 11 for selection and both splits");
     assert!(out && !out11);
-    assert!(!knob::vs_out_split(), "mode 0 leaves the outputs out of the split");
+    assert_eq!(knob::vs_out_split(), row, "mode 0 splits the outputs as the row does");
 }
 
 /// The setter takes 13 and hands it back as the previous mode. Per thread
@@ -196,8 +208,14 @@ fn under_mode_13_no_vertex_mul_or_mad_writes_z_or_w_of_an_output() {
         let thirteen = at(knob::LANE_Z_VS_OUT_SPLIT);
         knob::set_mode(knob::LANE_Z_LITERALS_PROFILE);
 
-        /* mode 0 (either row) and mode 11 keep an output's z/w mul or mad */
-        assert!(output_zw_writers(&zero.0, zero.2) > 0, "{name}: mode 0 writes an output's z/w with a mul or mad");
+        /* mode 11 keeps an output's z/w mul or mad, and so does mode 0 on
+         * a row that does not split the outputs (the i.MX8MP's); the ST
+         * row's mode 0 leaves none (tests/vivante_st_vs_out_split_default.rs) */
+        if yakogl::vivante::profile::ACTIVE.vs_out_zw_split {
+            assert_eq!(zw_writers(&zero.0), 0, "{name}: the ST default leaves no z/w mul or mad");
+        } else {
+            assert!(output_zw_writers(&zero.0, zero.2) > 0, "{name}: mode 0 writes an output's z/w with a mul or mad");
+        }
         assert!(output_zw_writers(&eleven.0, eleven.2) > 0, "{name}: mode 11 leaves the outputs' writes");
 
         /* mode 13: none on any register, the outputs where they were */

@@ -834,10 +834,11 @@ fn a_128_bit_2d_texture_is_uploaded_as_two_tiled_planes() {
     on_gc7000(|| check(&WIDE128));
 }
 
-/// The `owned_layout` hook while the switch is on: step A's classes and no
-/// other, the levels asked for, at `vivante::owned`'s offsets.
+/// The `owned_layout` hook while the switch is on: steps A and B (every
+/// uncompressed colour class but GL_R32F outside 3D) and no other, the
+/// levels asked for, at `vivante::owned`'s offsets.
 #[test]
-fn the_hook_owns_the_layered_and_the_wide_classes_and_nothing_else() {
+fn the_hook_owns_the_uncompressed_colour_classes_and_nothing_else() {
     on_gc7000(|| {
         for t in [CUBE, ARRAY, VOLUME, NARROW, WIDE64, WIDE128] {
             let layout = t.layout();
@@ -856,8 +857,9 @@ fn the_hook_owns_the_layered_and_the_wide_classes_and_nothing_else() {
             }
         }
         let owns = |type_, texfmt| owned_layout(type_, texfmt, 16, 16, 6, 1).is_some();
-        assert!(!owns(GLES_TEXTYPE_2D, GLES_TEXFMT_RGBA8), "a plain 2D texture stays linear (step B)");
-        assert!(!owns(GLES_TEXTYPE_2D, GLES_TEXFMT_R32F), "and a 2D depth texture's storage");
+        assert!(owns(GLES_TEXTYPE_2D, GLES_TEXFMT_RGBA8), "a plain 2D texture is owned too (step B)");
+        assert!(!owns(GLES_TEXTYPE_2D, GLES_TEXFMT_R32F), "but not a 2D depth texture's storage class");
+        assert!(!owns(GLES_TEXTYPE_2D, GLES_TEXFMT_ETC2_RGB), "nor a 2D block format");
         assert!(!owns(GLES_TEXTYPE_CUBE, GLES_TEXFMT_R32F), "a depth cube's storage class stays linear");
         assert!(!owns(GLES_TEXTYPE_2D_ARRAY, GLES_TEXFMT_R32F), "and a depth array's");
         assert!(owns(GLES_TEXTYPE_3D, GLES_TEXFMT_R32F), "a volume is never depth");

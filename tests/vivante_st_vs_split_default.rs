@@ -19,10 +19,14 @@
 //! - a `vivante-st` build: no `mul` or `mad` of a set of vertex shaders with
 //!   `mul`, `mad` and dot products (dEQP's refract, faceforward and
 //!   side-effects kinds, a dynamic loop) writes lane z or w of a temporary,
-//!   every write of an output register is the one of the unsplit compile,
-//!   and each program is the unsplit constant-file compile (the literal arm
+//!   nor of an output register on a row that splits the outputs too
+//!   (`vs_out_zw_split`, the ST row: tests/vivante_st_vs_out_split_default.rs;
+//!   on a row that does not, every write of an output register is the one of
+//!   the unsplit compile), and each program is the unsplit constant-file compile (the literal arm
 //!   2, the ST row's vertex compile before this default) with the vertex
-//!   split applied and one temporary more: the default changed nothing else;
+//!   split applied and one temporary more (and the default dot-product
+//!   lowering in the same register, tests/vivante_st_r1_default.rs): the
+//!   default changed nothing else;
 //! - a non-ST build: the default is the GC7000UL's own unsplit compile (the
 //!   literal arm 1, f20 immediates), with its temporary z/w writes as before,
 //!   word for word.
@@ -36,6 +40,7 @@
 #![cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
 
 use yakogl::shaderc::online::arena::Arena;
+use yakogl::shaderc::online::vivante::dp_split::{lower_dp_encoded, DP_MUL_MAD_LINES};
 use yakogl::shaderc::online::vivante::isa::Instr;
 use yakogl::shaderc::online::vivante::vs_split::{split_vs_encoded, temporary_writes, Outputs};
 use yakogl::shaderc::online::vivante::zw_split::zw_written;
@@ -79,19 +84,37 @@ fn output_writes(words: &[u32], outputs: Outputs) -> Vec<[u32; 4]> {
 /// One compile: the program, its temporary count and its output registers.
 type Compiled = (Vec<u32>, u16, Outputs);
 
-/// The vertex split applied to a compile: the program with its temporary
-/// count as the spare register, and one temporary more.
-fn split((words, temps, outputs): &Compiled) -> Compiled {
+/// The vertex split applied to a compile, `kept` the output registers it
+/// leaves as they are: the program with its temporary count as the spare
+/// register, and one temporary more.
+fn split((words, temps, outputs): &Compiled, kept: Outputs) -> Compiled {
     let n = words.len() / 4;
     let mut out = words.to_vec();
     out.resize(n * 12, 0);
     let mut room = vec![0u8; 16 * (n + 2)];
     let arena = Arena::new(&mut room);
     let tmp = u8::try_from(*temps).expect("a register number");
-    let added = split_vs_encoded(&arena, &mut out, n, tmp, *outputs, &mut []).expect("the split");
+    let added = split_vs_encoded(&arena, &mut out, n, tmp, kept, &mut []).expect("the split");
     assert!(added > 0, "the program has a temporary mul or mad that writes z or w");
     out.truncate((n + added) * 4);
     (out, temps + 1, *outputs)
+}
+
+/// The ST row's default dot-product lowering (mode 12's,
+/// `ChipProfile::dp_mul_mad`) applied to `words` with `tmp` as the spare
+/// register, when the built row has it; `words` as they are otherwise.
+fn row_lowered(words: Vec<u32>, tmp: u8) -> Vec<u32> {
+    if !yakogl::vivante::profile::ACTIVE.dp_mul_mad {
+        return words;
+    }
+    let n = words.len() / 4;
+    let mut out = words;
+    out.resize(n * 4 * DP_MUL_MAD_LINES, 0);
+    let mut room = vec![0u8; 16 * (n + 2)];
+    let arena = Arena::new(&mut room);
+    let added = lower_dp_encoded(&arena, &mut out, n, tmp, &mut []).expect("the lowering");
+    out.truncate((n + added) * 4);
+    out
 }
 
 #[test]
@@ -227,12 +250,26 @@ fn the_default_compile_splits_vertex_shaders_on_the_st_row_only() {
         );
         if st {
             assert_eq!(temporary_zw_writers(words, *outputs), 0, "{name}: no temporary z/w write on the ST row");
-            assert_eq!(
-                output_writes(words, *outputs),
-                output_writes(&unsplit.0, unsplit.2),
-                "{name}: the outputs' writes are as they were"
-            );
-            assert_eq!(default, split(&unsplit), "{name}: the ST default is arm {own}'s compile, split");
+            /* the ST row splits the outputs' writes too (`vs_out_zw_split`,
+             * tests/vivante_st_vs_out_split_default.rs); a row that does not
+             * leaves them as they were */
+            let kept = if profile::ACTIVE.vs_out_zw_split {
+                assert_eq!(temporary_zw_writers(words, Outputs::default()), 0, "{name}: no z/w write of any register");
+                Outputs::default()
+            } else {
+                assert_eq!(
+                    output_writes(words, *outputs),
+                    output_writes(&unsplit.0, unsplit.2),
+                    "{name}: the outputs' writes are as they were"
+                );
+                *outputs
+            };
+            /* and its dot products lowered in the same spare register
+             * (`dp_mul_mad`, tests/vivante_st_r1_default.rs) */
+            let (split_words, split_temps, split_outputs) = split(&unsplit, kept);
+            let tmp = u8::try_from(unsplit.1).expect("a register number");
+            let want = (row_lowered(split_words, tmp), split_temps, split_outputs);
+            assert_eq!(default, want, "{name}: the ST default is arm {own}'s compile, split");
             assert!(*temps <= 63, "{name}: {temps} temporaries");
         } else {
             assert_eq!(default, unsplit, "{name}: the i.MX8MP default is its own unsplit compile, word for word");

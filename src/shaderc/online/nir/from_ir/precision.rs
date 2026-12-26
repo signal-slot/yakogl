@@ -438,6 +438,29 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(())
     }
 
+    /// The read `v` of a 16-bit local by a 32-bit operation in an
+    /// assignment GLSL's dead code removes, the local's only read, whose
+    /// store `st` (of the right-hand side `rhs`, made since `mark`) is
+    /// grafted ([`Chain::DeadLowerpGraft`]): do_dead_code_unlinked leaves
+    /// `lowerp = f2f32(var)` ([`Tx::dead_lowerp`]) and do_tree_grafting
+    /// moves the right-hand side into it, with the store's and the read's
+    /// conversions ([`Tx::graft_read`]); nothing reads `lowerp`.
+    pub(super) fn dead_lowerp_graft(
+        &mut self,
+        v: ValueId,
+        rhs: Val,
+        comps: u8,
+        st: ValueId,
+        mark: InstrId,
+    ) -> Result<(), PassError> {
+        let val = self.graft_read(v, rhs, comps, st)?;
+        if bits(self, val.def) != 32 || val.def == rhs.def {
+            return Err(shape("a dead assignment's 32-bit read of a grafted local that is no 16-bit one"));
+        }
+        self.hoist(self.made_since(mark), val.def, false, "lowerp", false)?;
+        Ok(())
+    }
+
     /// The read `v` of a local `l` (of `comps` lanes) whose store
     /// `do_tree_grafting` moves to it (glsl_ir.rs `grafts`): the store's
     /// right-hand side `rhs`. GLSL grafts after `lower_precision`, so the

@@ -123,6 +123,203 @@ impl<'r, 'a> Shader<'r, 'a> {
         Ok(())
     }
 
+    /// Drop the entries nothing reaches from the instruction, def and source
+    /// tables, and number the rest again in their order: `true` when it did.
+    ///
+    /// The tables only grow: `nir_instr_remove` takes an instruction out of
+    /// its block's list and leaves its entry, its def's and its sources'
+    /// where they are, and a pass that replaces an instruction adds new
+    /// entries. After the first optimisation rounds a few entries in a
+    /// hundred are alive on a shader of many inlined calls (dEQP's
+    /// uniform_api.random.21), and every pass sizes its own tables from
+    /// the tables' lengths.
+    ///
+    /// Alive: an instruction in a block's list, its def, its sources, and a
+    /// source in a def's use list (an `if`'s condition). The entries keep
+    /// their order, so whatever a pass reads in table order it reads as
+    /// before; `nir_def::index` and `nir_instr::index` are not touched.
+    /// Nothing is changed, and the answer is `false`, when fewer than half
+    /// of the instructions are dead ([`Shader::sweep_dead`] has no such
+    /// floor), when an entry that stays names one that goes (no pass
+    /// leaves the tables so; the sweep does not guess), or when the arena
+    /// has no room for the sweep's three maps (the compile goes on with
+    /// the tables as they are).
+    ///
+    /// Every `InstrId`, `DefId` and `SrcId` held outside the shader is
+    /// stale after it: call it between passes, where none is.
+    /// [`Shader::compact`] then gives the tables' room back.
+    pub fn sweep(&mut self) -> bool {
+        let live = self.instrs.as_slice().iter().filter(|i| i.linked).count();
+        live * 2 <= self.instrs.len() && self.sweep_dead()
+    }
+
+    /// [`Shader::sweep`] however few entries are dead.
+    pub fn sweep_dead(&mut self) -> bool {
+        const DEAD: u32 = u32::MAX;
+        let a = self.arena;
+        let Ok(imap) = a.alloc_filled(self.instrs.len(), DEAD) else { return false };
+        let Ok(dmap) = a.alloc_filled(self.defs.len(), DEAD) else {
+            // SAFETY: the latest allocation, which nothing refers to.
+            unsafe { a.give_back(imap) };
+            return false;
+        };
+        let swept = match a.alloc_filled(self.srcs.len(), DEAD) {
+            Ok(smap) => {
+                let swept = self.sweep_with(imap, dmap, smap);
+                // SAFETY: as the two below.
+                unsafe { a.give_back(smap) };
+                swept
+            }
+            Err(_) => false,
+        };
+        // SAFETY: the maps are the latest allocations, given back in
+        // reverse order, and nothing refers to them any more.
+        unsafe {
+            a.give_back(dmap);
+            a.give_back(imap);
+        }
+        if swept {
+            self.instrs.fit_far(a);
+        }
+        swept
+    }
+
+    /// [`Shader::sweep`] with its three maps (old entry to new, `u32::MAX`
+    /// for one that goes), each of its table's length and all `u32::MAX`.
+    fn sweep_with(&mut self, imap: &mut [u32], dmap: &mut [u32], smap: &mut [u32]) -> bool {
+        const DEAD: u32 = u32::MAX;
+        /* what stays, marked 0 */
+        for (i, ins) in self.instrs.as_slice().iter().enumerate() {
+            if !ins.linked {
+                continue;
+            }
+            imap[i] = 0;
+            if !ins.def.is_none() {
+                match dmap.get_mut(ins.def.ix()) {
+                    Some(d) => *d = 0,
+                    None => return false,
+                }
+            }
+            let (mut s, mut left) = (ins.first_src, smap.len());
+            while !s.is_none() {
+                /* a list that does not end is no list */
+                if left == 0 || s.ix() >= smap.len() {
+                    return false;
+                }
+                left -= 1;
+                smap[s.ix()] = 0;
+                s = self.srcs[s.ix()].next_src;
+            }
+        }
+        for (s, src) in self.srcs.as_slice().iter().enumerate() {
+            if src.linked {
+                smap[s] = 0;
+            }
+        }
+        /* every entry that stays names entries that stay */
+        let ok_i = |x: InstrId| x.is_none() || imap.get(x.ix()) == Some(&0);
+        let ok_d = |x: DefId| x.is_none() || dmap.get(x.ix()) == Some(&0);
+        let ok_s = |x: SrcId| x.is_none() || smap.get(x.ix()) == Some(&0);
+        for (i, ins) in self.instrs.as_slice().iter().enumerate() {
+            if imap[i] == DEAD {
+                continue;
+            }
+            let own_def = ins.def.is_none() || self.defs[ins.def.ix()].instr.ix() == i;
+            if !(ok_i(ins.prev) && ok_i(ins.next) && ok_s(ins.first_src) && ok_s(ins.last_src) && own_def) {
+                return false;
+            }
+        }
+        for (d, def) in self.defs.as_slice().iter().enumerate() {
+            if dmap[d] != DEAD && !(ok_s(def.first_use) && ok_s(def.last_use) && ok_i(def.instr)) {
+                return false;
+            }
+        }
+        for (s, src) in self.srcs.as_slice().iter().enumerate() {
+            if smap[s] == DEAD {
+                continue;
+            }
+            let parent = match src.parent {
+                Parent::Instr(i) => ok_i(i) && !i.is_none(),
+                Parent::If(_) => true,
+            };
+            if !(ok_d(src.def) && ok_s(src.prev_use) && ok_s(src.next_use) && ok_s(src.next_src) && parent) {
+                return false;
+            }
+        }
+        if !self.blocks.as_slice().iter().all(|b| ok_i(b.first) && ok_i(b.last)) {
+            return false;
+        }
+        /* the new numbers, in the tables' order */
+        fn number(map: &mut [u32]) -> usize {
+            let mut n = 0u32;
+            for m in map.iter_mut().filter(|m| **m != u32::MAX) {
+                *m = n;
+                n += 1;
+            }
+            n as usize
+        }
+        let (ni, nd, ns) = (number(imap), number(dmap), number(smap));
+        let to_i = |x: InstrId| if x.is_none() { x } else { InstrId(imap[x.ix()]) };
+        let to_d = |x: DefId| if x.is_none() { x } else { DefId(dmap[x.ix()]) };
+        /* a source that goes is named by nothing that stays but the
+         * condition of an `if` that is gone itself */
+        let to_s = |x: SrcId| match smap.get(x.ix()) {
+            Some(&m) if !x.is_none() => SrcId(m),
+            _ => SrcId::NONE,
+        };
+        /* each entry moves down or stays, so the tables are rewritten in
+         * place from their starts */
+        for i in 0..imap.len() {
+            if imap[i] == DEAD {
+                continue;
+            }
+            let mut ins = self.instrs[i];
+            ins.prev = to_i(ins.prev);
+            ins.next = to_i(ins.next);
+            ins.first_src = to_s(ins.first_src);
+            ins.last_src = to_s(ins.last_src);
+            ins.def = to_d(ins.def);
+            self.instrs[imap[i] as usize] = ins;
+        }
+        for d in 0..dmap.len() {
+            if dmap[d] == DEAD {
+                continue;
+            }
+            let mut def = self.defs[d];
+            def.instr = to_i(def.instr);
+            def.first_use = to_s(def.first_use);
+            def.last_use = to_s(def.last_use);
+            self.defs[dmap[d] as usize] = def;
+        }
+        for s in 0..smap.len() {
+            if smap[s] == DEAD {
+                continue;
+            }
+            let mut src = self.srcs[s];
+            src.def = to_d(src.def);
+            src.prev_use = to_s(src.prev_use);
+            src.next_use = to_s(src.next_use);
+            src.next_src = to_s(src.next_src);
+            if let Parent::Instr(i) = src.parent {
+                src.parent = Parent::Instr(to_i(i));
+            }
+            self.srcs[smap[s] as usize] = src;
+        }
+        for b in self.blocks.as_mut_slice() {
+            b.first = to_i(b.first);
+            b.last = to_i(b.last);
+        }
+        for c in self.cfs.as_mut_slice() {
+            if let CfKind::If { cond, .. } = &mut c.kind {
+                *cond = to_s(*cond);
+            }
+        }
+        self.instrs.truncate(ni);
+        self.defs.truncate(nd);
+        self.srcs.truncate(ns);
+        true
+    }
+
     /// The mark to take before a pass whose end [`Shader::compact`]s: where
     /// the last compact packed the shader when it is still there at the
     /// top of the arena, else `arena.used()`. Still there: nothing was

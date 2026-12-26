@@ -180,7 +180,22 @@ pub(super) fn grafts(
 ) -> Result<(), PassError> {
     let nodes = steps;
     let at = |id: usize| nodes.iter().position(|n| matches!(*n, Step::Instr(x) if x as usize == id));
-    for (l, d) in m.locals.iter().enumerate().skip(usize::from(m.global_locals)) {
+    /* in the order of the locals' first stores: a local read in a later
+     * local's right-hand side is stored before that local, so its graft
+     * is marked first and the later one nests it (`nested`), whatever
+     * the locals' numbers (an inlined call's `retval` is numbered after
+     * the local its call initialises: `float g = func(f);`) */
+    let first_stores = m.instrs.iter().enumerate().filter_map(|(i, op)| match *op {
+        Op::StoreLocal { local, .. }
+            if !m.instrs[..i].iter().any(|o| matches!(*o, Op::StoreLocal { local: x, .. } if x == local)) =>
+        {
+            Some(local.0 as usize)
+        }
+        _ => None,
+    });
+    for (l, d) in
+        first_stores.filter(|&l| l >= usize::from(m.global_locals)).filter_map(|l| Some((l, m.locals.get(l)?)))
+    {
         /* a matrix's column is no variable of its own (locals.rs refuses
          * a matrix GLSL grafts); nor is an array's slot, written in part
          * (`whole_variable_written`, opt_tree_grafting.cpp:348-350); a
@@ -226,6 +241,11 @@ pub(super) fn grafts(
             }
         }
         let (Some(s), Some(r), 1, 1) = (store, read, stores, reads) else { continue };
+        /* a matrix constructor's temporary of the front end: GLSL has
+         * its own temporaries there (mat_ctor.rs) */
+        if chain[s] == Chain::Dead {
+            continue;
+        }
         /* a function's `return t`: a bare return value is no place the
          * graft visits (opt_tree_grafting.cpp has no ir_return), the
          * call's `return_tmp` store reads `t` (user_calls.rs) */
@@ -457,6 +477,15 @@ pub(super) fn grafts(
          * as the graft's read where the look-up or the body reads it */
         if in_arg {
             chain[s] = Chain::GraftStore;
+            continue;
+        }
+        /* read by a 32-bit operation of an assignment GLSL's dead code
+         * removes: its `lowerp` statement stays and takes the graft
+         * (dEQP-GLES2 random.all_features.fragment.22's
+         * `ivec3(-9, af, y).yxz * ab * aj - ...;`) */
+        if chain[r] == Chain::DeadLowerp {
+            chain[s] = Chain::GraftStore;
+            chain[r] = Chain::DeadLowerpGraft(s as u32);
             continue;
         }
         if chain[r] != Chain::No {
@@ -971,6 +1000,12 @@ pub(super) fn defer_rhs(
              * across it (`float x = t.x; vec4(x, (t = u).y, ..)`) */
             let stored_between = |v: ValueId| {
                 let Some(&Op::LoadLocal { local, .. }) = m.def(v) else { return false };
+                /* an assignment's value (`f(g = x, --g)`): GLSL reads its
+                 * own `assignment_tmp` (ast_to_hir.cpp `do_assignment`),
+                 * which no later store writes ([`statements::assign_values`]) */
+                if m.origin_of(v) == Some(Origin::AssignValue) {
+                    return false;
+                }
                 let between = nodes.get(at(v.0).saturating_add(1)..upto).unwrap_or(&[]);
                 between.iter().any(|node| match *node {
                     Step::Instr(x) => {
