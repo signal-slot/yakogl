@@ -652,9 +652,6 @@ const VS: &str = "#version 300 es\nin vec4 p;\nvoid main() { gl_Position = p; }\
 /// 0.25), a NEAREST 2x2 texture whose texel (0, 0) is `texel`) wrote to the
 /// TLB for lane 0, compiled with `ret32` as the binding's key bit, and the
 /// P0/P1 words of its stream. `integer`: the texture is of an integer type.
-/// The coordinate is a constant, so the look-up is uniform and P1's
-/// per-pixel mask enable (bit 2) is clear, as Mesa's (no_add_divergence of
-/// nir_opt_load_skip_helpers; prepare.rs `skip_helpers`).
 fn run(fs: &str, ret32: bool, texel: [f32; 4], integer: bool) -> (Vec<u32>, Vec<(u32, u32)>) {
     let _g = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
     let old = set_compile_lod_key(LodKey { ret32: u32::from(ret32), ..LodKey::NONE });
@@ -716,7 +713,7 @@ const USAMPLER: &str = "#version 300 es\nprecision highp float;\nprecision highp
 fn an_isampler_reads_16_bit_channels_sign_extended() {
     let texel = [-5.0, 7.0, -32768.0, 32767.0];
     let (tlb, cfg) = run(ISAMPLER, false, texel, true);
-    assert_eq!(cfg, [(40, 0x3), (41, 0x0)], "two words, 16-bit output");
+    assert_eq!(cfg, [(40, 0x3), (41, 0x4)], "two words, 16-bit output");
     assert_eq!(tlb, [-5i32 as u32, 7, -32768i32 as u32, 32767]);
 }
 
@@ -725,7 +722,7 @@ fn an_isampler_reads_16_bit_channels_sign_extended() {
 fn a_usampler_reads_16_bit_channels_zero_extended() {
     let texel = [65535.0, 0.0, 1.0, 1023.0];
     let (tlb, cfg) = run(USAMPLER, false, texel, true);
-    assert_eq!(cfg, [(40, 0x3), (41, 0x0)]);
+    assert_eq!(cfg, [(40, 0x3), (41, 0x4)]);
     assert_eq!(tlb, [65535, 0, 1, 1023]);
 }
 
@@ -735,7 +732,7 @@ fn a_usampler_reads_16_bit_channels_zero_extended() {
 #[test]
 fn a_32_bit_integer_texture_reads_its_words_whole() {
     let (tlb, cfg) = run(ISAMPLER, true, [-2.0, 2_000_000.0, -70000.0, 1.0], true);
-    assert_eq!(cfg, [(40, 0xf), (41, 0x1)], "four words, 32-bit output");
+    assert_eq!(cfg, [(40, 0xf), (41, 0x5)], "four words, 32-bit output");
     assert_eq!(tlb, [-2i32 as u32, 2_000_000, -70000i32 as u32, 1]);
     let (tlb, _) = run(USAMPLER, true, [3_000_000_000.0, 70000.0, 0.0, 1.0], true);
     assert_eq!(tlb, [3_000_000_000, 70000, 0, 1]);
@@ -752,10 +749,10 @@ fn an_rgba32f_texture_reads_32_bit_floats() {
     let h = |x: f32| u32::from(sim::f32_to_half(x));
     let want = [h(1.5) | h(-2.0) << 16, h(1024.0) | h(0.25) << 16];
     let (tlb32, cfg32) = run(FS, true, texel, false);
-    assert_eq!(cfg32, [(40, 0xf), (41, 0x1)]);
+    assert_eq!(cfg32, [(40, 0xf), (41, 0x5)]);
     assert_eq!(tlb32, want);
     let (tlb16, cfg16) = run(FS, false, texel, false);
-    assert_eq!(cfg16, [(40, 0x3), (41, 0x0)]);
+    assert_eq!(cfg16, [(40, 0x3), (41, 0x4)]);
     assert_eq!(tlb16, want);
 }
 

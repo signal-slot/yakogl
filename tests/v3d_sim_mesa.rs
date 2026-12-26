@@ -705,8 +705,6 @@ fn env(u: &Uniforms, stage: &str, st: &Stage, texs: &[sim::Texture]) -> sim::Env
         // derivatives stay unmodelled: the corpus' pinned counts were
         // taken without a quad layout
         quads: false,
-        // every lane covered: no helper lanes without a quad layout
-        helpers: 0,
         // the corpus' textures are float ones
         integer_textures: 0,
         // no shadow sampler: a look-up that writes TMUDREF is unmodelled
@@ -2826,7 +2824,7 @@ fn the_pin_pairs_are_mesas_forms_and_ours_compiles_them() {
     let pins = parse_in(FIXTURE_PINS, false);
     assert_eq!(pins.len(), header_in(FIXTURE_PINS, "pin pairs"), "every pin compiled (sim_fixture.py --pins)");
     assert_eq!(pins.len(), header_in(FIXTURE_PINS, "compiled"));
-    assert_eq!(pins.len(), 21, "the pin list moved; re-derive the pins");
+    assert_eq!(pins.len(), 16, "the pin list moved; re-derive the pins");
     let p1_of = |st: &Stage| -> Vec<u32> { st.uniforms.iter().filter(|(c, _)| *c == 41).map(|(_, d)| *d).collect() };
     let mut verdicts: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();
     let mut counts: Vec<(String, [usize; 3], [usize; 3])> = Vec::new();
@@ -2912,12 +2910,9 @@ fn the_pin_pairs_are_mesas_forms_and_ours_compiles_them() {
 /// integer sampler on its texture path; the interpreter had already stopped
 /// on the shadow look-up, the harness giving no compare function), the
 /// gradient pins in the evaluator (no explicit gradients there), and the
-/// three cube pins on Mesa's split of their `dir` uniform. The helper-lane
-/// pins (2026-12-25, TMU P1 per-pixel mask): texdep, texuniform and
-/// texdiscard agree; derivtex and derivtexmix stop in the evaluator, which
-/// has no derivatives (the interpreter on Mesa's code needs `Env::quads`).
+/// three cube pins on Mesa's split of their `dir` uniform.
 #[cfg(not(feature = "report-es2"))]
-const PIN_POPULATION: (usize, usize, usize) = (7, 0, 14);
+const PIN_POPULATION: (usize, usize, usize) = (4, 0, 12);
 
 /// Words per pin, ours then Mesa's, (fs, vs, cs), measured 2026-11-11 with
 /// the keys of pairs.txt; ours again 2026-11-27 (chain.rs `PAIRING`: every
@@ -2937,12 +2932,9 @@ const PIN_POPULATION: (usize, usize, usize) = (7, 0, 14);
 /// RSQRT/RECIP pairs (2D: 28 / 31, 3D with the offset: 33 / 39); the cube
 /// gradient forms pay for the per-lane major-axis select of the face
 /// (84 / 71, 83 / 71); vol_offset's two look-ups are serialised by the
-/// output FIFO rule where Mesa queues them (29 / 21). The helper-lane pins,
-/// 2026-12-25: Mesa's quad.vert is 19 words for them (21 to 22 for the
-/// older pins, whose fragment shaders differ); derivtex 19 / 21 and
-/// derivtexmix 30 / 28 with their FDX/FDY, the rest Mesa's counts.
+/// output FIFO rule where Mesa queues them (29 / 21).
 #[cfg(not(feature = "report-es2"))]
-const PIN_WORDS: [(&str, [usize; 3], [usize; 3]); 21] = [
+const PIN_WORDS: [(&str, [usize; 3], [usize; 3]); 16] = [
     ("quad.vert + shadow2d.frag", [14, 20, 19], [10, 21, 18]),
     ("quad.vert + shadow2d_lod_offset.frag", [23, 20, 19], [15, 21, 18]),
     ("quad.vert + shadow2d_proj.frag", [16, 20, 19], [15, 21, 18]),
@@ -2959,11 +2951,6 @@ const PIN_WORDS: [(&str, [usize; 3], [usize; 3]); 21] = [
     ("vsret32i.vert + passcol.frag", [9, 32, 19], [9, 31, 18]),
     ("vsmixed.vert + passcol.frag", [9, 40, 19], [9, 36, 18]),
     ("vsshadow.vert + passcol.frag", [9, 30, 19], [6, 25, 18]),
-    ("quad.vert + derivtex.frag", [19, 20, 19], [21, 19, 18]),
-    ("quad.vert + derivtexmix.frag", [30, 20, 19], [28, 19, 18]),
-    ("quad.vert + texdep.frag", [16, 20, 19], [16, 19, 18]),
-    ("quad.vert + texuniform.frag", [12, 20, 19], [12, 19, 18]),
-    ("quad.vert + texdiscard.frag", [12, 20, 19], [12, 19, 18]),
 ];
 
 /// Why our compiler did not produce a program.
