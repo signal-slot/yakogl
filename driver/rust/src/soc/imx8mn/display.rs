@@ -1072,4 +1072,112 @@ mod tests {
         let t = lcdif_timing(&WAVESHARE_ENC);
         assert_eq!((t.pol.hsync_low, t.pol.vsync_low), (true, true));
     }
+
+    /// The CVT-RB EDID of 2026-12-24's KVM test as the note's section 4.4
+    /// rebuilt it: 800x800, 47.25 MHz, h 48/32/80, v 3/10/10, +h -v. The
+    /// bytes are made by `edid_with` (a base block whose first detailed
+    /// timing is this mode), the way `tools/cts/edid-make.py` lays one.
+    const CVT_RB_800: VideoMode = VideoMode {
+        pixel_clock_hz: 47_250_000,
+        hactive: 800,
+        hfront: 48,
+        hsync: 32,
+        hback: 80,
+        vactive: 800,
+        vfront: 3,
+        vsync: 10,
+        vback: 10,
+        hsync_high: true,
+        vsync_high: false,
+        de_high: true,
+    };
+
+    /// The two EDIDs, the DSIM PLL and the LCDIF the board ran (note 4.4):
+    /// (mode, p, m, s, h_total, v_total, hsync_low, vsync_low).
+    #[allow(clippy::type_complexity)]
+    fn board_cases() -> [(VideoMode, u32, u32, u32, u32, u32, bool, bool); 2] {
+        [(WAVESHARE_ENC, 5, 594, 2, 1100, 1100, true, true), (CVT_RB_800, 2, 189, 2, 960, 823, false, true)]
+    }
+
+    #[test]
+    fn both_800x800_edids_give_the_clock_and_dsim_pll_the_board_ran() {
+        for (m, p, mm, s, ..) in board_cases() {
+            let e = edid_with(&m);
+            assert_eq!(edid::preferred(&e).unwrap(), m);
+            let c = choose(Ok(&e), FB_1080).unwrap();
+            assert_eq!((c.source, c.verdict), (Source::Edid, Verdict::Ok));
+            assert_eq!((c.mode.hactive, c.mode.vactive), (800, 800));
+            assert_eq!(c.mode, m);
+            assert_eq!(c.mode.pixel_clock_hz, m.pixel_clock_hz);
+            // NXP's Linux ran the DT's 4 lanes: mode_fit at 4 lanes gives its PLL
+            let f4 = mode_fit::fit(&m, DT_LANES, IMX8MN_DSIM_REF_HZ).unwrap();
+            assert_eq!((f4.pms.p, f4.pms.m, f4.pms.s), (p, mm, s), "{:?}", m);
+            // this code runs the ADV7535's 3 lanes (<= 80 MHz): the same
+            // lane rate times 4/3 (the same ratio of M to P, as 126/1 for
+            // the CVT-RB mode's 189/2 * 4/3); reported, not a defect
+            assert_eq!(c.lanes, 3);
+            assert_eq!(c.fit.pms.fout_hz * 3, f4.pms.fout_hz * 4, "{:?}", m);
+            assert_eq!(c.fit.pms.s, s);
+            let hw = Hw::new(&Log::default());
+            let adv = Adv::new(&Log::default(), &e);
+            let os = TestEnv::default();
+            let c = prepare(&hw, &os, &adv, &B, |_| Ok(()), FB_1080).unwrap();
+            start(&hw, &os, &adv, &B, &c, 0x6800_0000).unwrap();
+            let pms = samsung_dsim::programmed_pms(&hw, B.dsim, IMX8MN_DSIM_REF_HZ).unwrap();
+            assert_eq!((pms.p, pms.m, pms.s), (c.fit.pms.p, c.fit.pms.m, c.fit.pms.s), "{:?}", m);
+        }
+    }
+
+    #[test]
+    fn the_lcdif_timing_is_the_raster_the_board_ran() {
+        for (m, _, _, _, ht, vt, hl, vl) in board_cases() {
+            let t = lcdif_timing(&m);
+            assert_eq!((t.h_active, t.v_active), (800, 800));
+            assert_eq!((t.h_total(), t.v_total(), t.pixel_clock_hz), (ht, vt, m.pixel_clock_hz));
+            assert_eq!((t.pol.hsync_low, t.pol.vsync_low), (hl, vl));
+        }
+        // "800 868 900 1100 / 800 863 895 1100" and "800 848 880 960 / 800 803 813 823"
+        let t = lcdif_timing(&WAVESHARE_ENC);
+        assert_eq!((800 + t.h_front, 800 + t.h_front + t.h_sync), (868, 900));
+        assert_eq!((800 + t.v_front, 800 + t.v_front + t.v_sync), (863, 895));
+        let t = lcdif_timing(&CVT_RB_800);
+        assert_eq!((800 + t.h_front, 800 + t.h_front + t.h_sync), (848, 880));
+        assert_eq!((800 + t.v_front, 800 + t.v_front + t.v_sync), (803, 813));
+    }
+
+    #[test]
+    fn the_lcdif_stride_is_the_active_width_never_a_larger_one() {
+        // NXP's Linux ran TRANSFER_COUNT H 1920 (the fbdev stride) in an
+        // 1100-pixel line (note 4.6); here the line is the 800 active pixels
+        for (m, ..) in board_cases() {
+            let log: Log = Rc::default();
+            let hw = Hw::new(&log);
+            let adv = Adv::new(&log, &edid_with(&m));
+            let os = TestEnv::default();
+            let c = prepare(&hw, &os, &adv, &B, |_| Ok(()), FB_1080).unwrap();
+            start(&hw, &os, &adv, &B, &c, 0x6800_0000).unwrap();
+            assert_eq!(hw.peek(B.lcdif + lr::TRANSFER_COUNT), (800 << 16) | 800);
+            // and the block refuses a stride of any other width
+            let hw = Hw::new(&Log::default());
+            let mut lcd = Elcdif::new(&hw, &os, B.lcdif, Convention::Nxp);
+            lcd.reset().unwrap();
+            lcd.configure(&lcdif_timing(&c.mode), Format::Xrgb8888).unwrap();
+            assert_eq!(lcd.set_framebuffer(0x6800_0000, 1920 * 4, Format::Xrgb8888), Err(-EINVAL));
+            assert_eq!(lcd.set_framebuffer(0x6800_0000, 800 * FB_BPP, Format::Xrgb8888), Ok(()));
+            assert_eq!(lcd.transfer_count(), (800, 800));
+        }
+    }
+
+    #[test]
+    fn a_1080p_sized_edid_still_gives_the_1080p_path_with_its_own_stride() {
+        let e = edid_with(&FHD1080_60);
+        let c = choose(Ok(&e), FB_1080).unwrap();
+        assert_eq!((c.mode, c.source, c.lanes), (FHD1080_60, Source::Edid, 4));
+        let hw = Hw::new(&Log::default());
+        let adv = Adv::new(&Log::default(), &e);
+        let os = TestEnv::default();
+        let c = prepare(&hw, &os, &adv, &B, |_| Ok(()), FB_1080).unwrap();
+        start(&hw, &os, &adv, &B, &c, 0x6000_0000).unwrap();
+        assert_eq!(hw.peek(B.lcdif + lr::TRANSFER_COUNT), (1080 << 16) | 1920);
+    }
 }
