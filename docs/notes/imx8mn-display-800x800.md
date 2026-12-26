@@ -2,91 +2,56 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # i.MX 8M Nano EVK: the Waveshare 3.4" 800x800 HDMI panel and the DSI-to-HDMI path's mode limits
 
-Which timing Waveshare publishes for its round 3.4-inch 800x800 HDMI panel
-(no EDID is published, only a Raspberry Pi `hdmi_timings` line that does not
-agree with itself), which mode limits the i.MX 8M Nano's LCDIF, Samsung DSIM
+The timing of Waveshare's round 3.4-inch 800x800 HDMI panel (its EDID, read
+from the panel on 2026-12-27; Waveshare publishes only a Raspberry Pi
+`hdmi_timings` line that is wrong), which mode limits the i.MX 8M Nano's LCDIF, Samsung DSIM
 and ADV7535 path applies (mainline v6.12 and NXP linux-imx `lf-6.12.y`, each
 limit with file and line), and the ranked hypotheses a board session tests to
 find out why an EDID offering only 800x800 at 47.25 MHz (CVT reduced
 blanking) and 640x480 got 640x480 on 2026-12-24. Sections 1 to 3 were
 written from sources only; section 4 ('On the board') is the board session
-that tested them. Issue #7 (ROADMAP stage 5).
+that tested them, and 4.7 is the panel itself on our own driver (issue
+#33916). Issue #7 (ROADMAP stage 5).
 
-## 1. The panel's own timing, from Waveshare's documents
+## 1. The panel's own timing, from its EDID
 
-Sources read on 2026-12-24:
+Read on 2026-12-27 from the EVK's Linux 6.18
+(`/sys/class/drm/card1-HDMI-A-1/edid`) with the panel on the EVK's HDMI
+connector: a base block and one CTA-861 extension, monitor name `WSD034`. The
+bytes are the test data `driver/rust/src/ip/edid/wsd034.rs`, and a test of
+`ip::edid` parses them to this mode:
 
-- Product page `https://www.waveshare.com/3.4inch-800x800-lcd.htm`
-  (SKU 27478): resolution 800x800, display interface HDMI, touch over USB
-  Type-C. It lists **no** refresh rate, supported HDMI timings, pixel clock
-  or EDID, and links no datasheet or timing file; it points to the wiki.
-- Wiki `https://www.waveshare.com/wiki/3.4inch_800x800_LCD`, sections
-  "Parameters" (table: Resolution 800x800 pixels, Refreshing Rate 60 Hz,
-  Display Interface "Standard HDMI Interface", display area 87.60 x 87.60 mm),
-  "User Guide > Working with Raspberry Pi > Software Setting" step 2 and
-  "Working with PC > Support Windows" ("Windows will automatically recognize
-  the display function"). The wiki's "Resource" section holds a 3D drawing and
-  third-party projects only.
+| Item | Value |
+| --- | --- |
+| preferred mode | 800x800 at 60 Hz, 59.400 MHz |
+| h front porch / sync / back porch | 68 / 32 / 200 (total 1100) |
+| v front porch / sync / back porch | 16 / 4 / 80 (total 900) |
+| sync polarity | -hsync -vsync |
+| range limits | 20 to 120 Hz vertical, 290 MHz pixel clock |
+| CTA-861 video data block | VICs 4, 19, 3, 2, 7, 6, 1 |
 
-**Waveshare publishes no EDID dump.** The only timing is the Raspberry Pi
-`config.txt` text of "Software Setting" step 2:
+The extension repeats the same detailed timing four times.
+
+**The VIC list is not true of the glass.** 1280x720 sent by the EVK left the
+panel dark: it shows 800x800 and nothing else, so a fixed 1920x1080 fallback
+is a dark panel. While it gets no video it accepts, it drops HPD for about
+0.5 s every 20 s or so; that stops once a picture is accepted.
+
+**What was believed before, and why it was wrong.** Waveshare publishes no
+EDID (product page `https://www.waveshare.com/3.4inch-800x800-lcd.htm` and
+wiki `https://www.waveshare.com/wiki/3.4inch_800x800_LCD`, read on
+2026-12-24). The wiki's only timing is a Raspberry Pi line:
 
 ```
-hdmi_group=2
-hdmi_mode=87
-hdmi_force_hotplug=1
 hdmi_timings=800 0 68 32 200 800 0 68 32 200 0 0 0 60 0 59400000 0
 ```
 
-Read in the Raspberry Pi firmware's field order (h_active, h_sync_polarity,
-h_front_porch, h_sync_pulse, h_back_porch, the same five for v, then
-v_sync_offset_a, v_sync_offset_b, pixel_rep, frame_rate, interlaced,
-pixel_freq, aspect_ratio). That order is the firmware's convention, not stated
-on Waveshare's page, and this session could not re-read Raspberry Pi's own
-text (its page was too long for the fetch tool): treat the mapping as
-unverified. Under it:
-
-| Item | Value | Source |
-| --- | --- | --- |
-| h active / front porch / sync / back porch | 800 / 68 / 32 / 200 (total 1100) | wiki, Software Setting step 2 |
-| v active / front porch / sync / back porch | 800 / 68 / 32 / 200 (total 1100) | same line |
-| sync polarity (h, v) | 0, 0 (negative in the firmware's convention) | same line |
-| pixel clock | 59.400 MHz | same line, 16th field |
-| frame_rate field | 60 | same line; wiki "Parameters": 60 Hz |
-| interlaced | 0 | same line |
-
-**The line does not agree with itself.** 1100 x 1100 pixels at 59.4 MHz is
-49.09 Hz; 60 Hz at that raster needs 72.6 MHz. Either the frame_rate field is
-only a label and the panel runs at about 49 Hz, or the porches are not what
-the mapping above says. Waveshare gives no other number to settle it. The
-v-front-porch and v-back-porch of 68 and 200 lines are unusually large for a
-square panel, which suggests the line was tuned for the Raspberry Pi
-firmware, not copied from the panel's EDID. Whether the panel accepts other
-modes is not stated anywhere on either page; Windows is said to recognise it
-over HDMI (so it presents some EDID), and the Raspberry Pi line forces
-`hdmi_group=2` (DMT) `hdmi_mode=87` (custom), which says a Pi did not get a
-usable mode by itself without the line.
-
-The CVT timing (800x800, 59.8 Hz, 47.25 MHz) in the KVM's EDID is not the
-panel's timing and is not used here except as the thing the board was asked
-to send.
-
-**What a board session must read from the panel** once a person connects it
-to the board's HDMI (or to any host that can read DDC):
-
-1. Its EDID over DDC, whole 128-byte base block and every extension block
-   (`cat /sys/class/drm/card*-HDMI-A-1/edid`, or `i2cdump` on the DDC at
-   0x50): the detailed timing descriptors (pixel clock, h/v active, blanking,
-   sync offset and width, sync polarity flags), the established and standard
-   timing bits, the monitor range limits descriptor (min/max h and v rates,
-   max pixel clock), and the CTA-861 block's video data blocks if any.
-2. Whether the first detailed descriptor is the preferred mode and whether
-   it is 800x800 or something the panel scales (a 1080p or 720p input
-   scaled into the round 800x800 glass would explain the 60 Hz label).
-3. The mode the kernel then lists (`modetest -c`, `drm_info`), to compare
-   with the EDID.
-4. Whether the panel lights with the `hdmi_timings` mode above, using the
-   timing both as written (59.4 MHz) and with a 72.6 MHz clock for 60 Hz.
+It gives the vertical porches as 68/32/200, the horizontal ones again. That is
+49.09 Hz at 59.4 MHz and not the 60 Hz it states, and a vertical front porch
+of 68 does not fit an EDID's 6-bit field. The horizontal numbers, the clock
+and the polarity are the panel's; the vertical ones are not. Until 2026-12-27
+this note, the tests and the two board sessions of section 4 used that line
+(as v 63/32/205 where an EDID was needed).
 
 ## 2. The path's limits
 
@@ -194,7 +159,7 @@ All line numbers are identical in both trees.
 | DSIM forced negative syncs (`:1601-1603`) | CVT-RB wants +hsync -vsync: the output is -/-, differing from the EDID's flags | the line's polarity 0 is negative; matches |
 | DSIM front porch multiple of lane count (`:1619-1627`) | hfp 48 = 12 x 4, unchanged | hfp 68 = 17 x 4, unchanged |
 | LCDIF pixel clock from video PLL (`lcdif_kms.c:540`, `clk-pll14xx.c:128-198`) | not refused by a limit; exact rate depends on the composite divider | same |
-| Total timing sanity (frame rate) | 59.8 Hz by construction | 49.09 Hz at 1100 x 1100 and 59.4 MHz, 60 Hz needs 72.6 MHz (section 1): the panel's tolerance is unknown |
+| Total timing sanity (frame rate) | 59.8 Hz by construction | 49.09 Hz at the line's 1100 x 1100; the panel's EDID has 1100 x 900, 60 Hz (section 1) |
 
 No limit in these sources refuses either mode: every driver-side check is a
 maximum, and 47.25 and 59.4 MHz are far below all of them. A refusal at the
@@ -205,6 +170,7 @@ EDID never read, or the sink's capture), which the hypotheses cover.
 ## 3. What must change for the panel's mode to be sent: hypotheses
 
 Ranked by evidence, for the display-survey board session. Each names its test.
+Written before the panel's EDID was read (section 1).
 
 1. **The image's display stack does not take the mode from the connected
    sink's EDID.** On 2026-12-24 the KVM first showed a 1920x1080 Yocto splash
@@ -245,18 +211,11 @@ Ranked by evidence, for the display-survey board session. Each names its test.
    solution for both clocks; test with the debug line "hs_clk = ..." the
    DSIM prints (`:731`) and the PMS line (`:653`).
 
-What to change if hypotheses 1 or 2 hold, and the panel's own timing is
-needed because its EDID is not as Waveshare's line suggests: give the kernel
-the EDID read from the panel (`drm.edid_firmware=HDMI-A-1:<file>` with the
-file in the image's firmware directory) or a `video=HDMI-A-1:800x800@60`
-parameter, and for the panel's `hdmi_timings` as written a modeline of
-`59.40 800 868 900 1100 800 868 900 1100 -hsync -vsync` (derived from the
-wiki's numbers with the mapping of section 1, to be replaced by the real
-EDID), then confirm the pixel clock actually reaches 59.4 MHz.
+The panel's own mode as a modeline, from its EDID:
+`59.40 800 868 900 1100 800 816 820 900 -hsync -vsync`.
 
-Open points the board session closes: the panel's EDID; the ADV7535's
-datasheet minimum pixel clock; the kernel release the board runs; the values
-of `LCDIF_MIN_XRES` and friends (not expected to matter at 800).
+Open points: the ADV7535's datasheet minimum pixel clock; the values of
+`LCDIF_MIN_XRES` and friends (not expected to matter at 800).
 
 ## 4. On the board
 
@@ -348,7 +307,9 @@ steps).
 | Waveshare `hdmi_timings` as written, 49.09 Hz | 59.4 MHz | p 5, m 594, s 2, exact | accepted |
 | Waveshare raster at 60 Hz | 72.6 MHz | p 5, m 726, s 2, exact | accepted (model only; not sent on the board) |
 
-### 4.4 The panel's EDID on the board [observe]
+### 4.4 An EDID built from Waveshare's line on the board [observe]
+
+The panel's real EDID is in section 1; this session did not have it.
 
 **The KVM's EDID could not be set.** The NanoKVM's MCP server offers only
 `cube_screenshot`, `cube_press_keys`, `cube_type_text` and the mouse tools;
@@ -360,7 +321,7 @@ In its place the board was given the EDIDs at run time through
 `/sys/kernel/debug/dri/1/HDMI-A-1/edid_override` (no storage written; undone
 with `printf reset`; `echo reset` with a newline is refused with EINVAL):
 
-- **The panel's EDID**, built from Waveshare's `hdmi_timings` (section 1):
+- **The panel's EDID as then believed**, built from Waveshare's `hdmi_timings` (section 1):
   800x800, 59.4 MHz, h 68/32/200, negative syncs, with 640x480 at 59.94 as
   the one established mode. Waveshare's **vertical front porch of 68 lines
   cannot be written into an EDID** detailed timing (the field is 6 bits,
@@ -400,7 +361,8 @@ with `printf reset`; `echo reset` with a newline is refused with EINVAL):
 4. **Forced sync polarity**: not tested (nothing on the farm measures the
    polarity on the wire). Correction to 2.2: NXP's DSIM forces the adjusted
    mode to **positive** HS and VS (`sec-dsim.c:1572-1580`), the opposite of
-   mainline's.
+   mainline's. The register at the LCDIF is the same in both trees; the rule
+   is in 4.7.
 5. **Pixel clock the video PLL cannot make**: does not hold. The 1443x PLL
    made 59.4 and 47.25 MHz exactly with `disp_pixel` at divider 1.
 6. **DSIM PLL cannot hit the lane clock**: this is the rule that refuses
@@ -412,12 +374,8 @@ at 59.4 MHz (or 47.25 or 72.6 MHz) whenever the connected sink's EDID offers
 it as the preferred mode and Weston starts after the sink is connected.
 What decides whether the panel's mode is sent:
 
-- The panel's real EDID (still unread) must carry an 800x800 mode whose clock
-  in kHz is a multiple of 100 or 125 (4.3). A 59.94 Hz-style clock would be
-  refused by `sec-dsim.c:1661` and the next mode in its EDID sent instead.
-  If it does not, give the board a corrected EDID at run time through
-  `edid_override` or with `drm.edid_firmware=` (a file in the image), not a
-  driver change.
+- The clock in kHz must be a multiple of 100 or 125 (4.3), or
+  `sec-dsim.c:1661` refuses the mode. The panel's 59.4 MHz is (section 1).
 - Weston must start after the panel is connected, and the board should
   **boot with the panel connected**. If the sink changes from a wider one
   to the panel while Linux runs, the kernel's fbdev console keeps its
@@ -447,7 +405,7 @@ written to the eMMC or the U-Boot environment.
   148.352, 74.176, 25.175 (twice) and 28.32 MHz with `CLOCK_RANGE`, and
   1920x1080i 50 with `NO_INTERLACE`. `dsi_phy_ref` is again 12 MHz, and
   `video_pll` and `disp_pixel_clk` are at 148.5 MHz.
-- **The panel's EDID gives the same single mode.** The EDID was built again
+- **The EDID as then believed gives the same single mode.** It was built again
   from Waveshare's timing (v 63/32/205, 640x480 at 59.94 established, a range
   descriptor) and given through `edid_override`. The 1080P modes went
   `STALE`, 640x480 at 25.175 MHz was `CLOCK_RANGE`, and the one mode offered
@@ -490,9 +448,38 @@ its record. Either way the panel's mode is safe from the first modeset at
 boot with the panel attached, because the fbdev framebuffer is then made at
 800x800. A sink changed to the panel while Linux runs is not safe.
 
-**Request for a person** (the one step that needs the real panel): connect
-the Waveshare panel's HDMI input to J801's HDMI output in place of the
-NanoKVM, and its USB-C (power and touch) to a 5 V USB supply. A later
-session then reads its EDID from `/sys/class/drm/card1-HDMI-A-1/edid` over
-the serial console, and a person says whether it lights. Put the NanoKVM
-back afterwards.
+### 4.7 The panel on our own driver, 2026-12-27: what the chain had wrong [observe][sources]
+
+The panel was connected to the EVK's HDMI output. Linux shows its mode; the
+tree's chain (`soc::imx8mn::display`) left it dark until the following were
+right. Sources: `nxp-imx/linux-imx` tag `lf-6.18.20-2.0.0` (the board's
+kernel) as "NXP", mainline v6.12.
+
+- **The kind of video mode is the bridge's to say.** The ADV7535 asks its host
+  for video, sync pulses, no EoT packet and HSE packets (NXP `adv7533.c:188-189`,
+  mainline `:159-160`). The chain sent sync events. DSI_CONFIG `SyncInform`
+  (bit 27) alone gives and takes the picture on the board; EoT (28) and HSE
+  (23) made no difference there and are set because the bridge asks for them.
+  In the tree: `adv7535::DSI_MODE_FLAGS`, obeyed by `samsung_dsim::config`.
+- **The LCDIF's sync polarity is the DSIM's input, not the sink's.** The DSIM
+  takes active-high signals, and the glue between the blocks on the 8M Mini and
+  Nano inverts, so the LCDIF drives HS, VS and DE active low for every mode:
+  mainline forces it (`samsung-dsim.c:1587-1603`), NXP turns the mode positive
+  in the DSIM (`sec-dsim.c:1568-1590`) and inverts in the LCDIF
+  (`lcdif-common.c:69-73,470-494`). The chain had taken only NXP's second half.
+  A DSI link carries no sync level; the ADV7535 makes the polarity on the HDMI
+  side, main map 0x17 bit 6 (vsync) and bit 5 (hsync), set for a negative sync
+  (NXP `adv7511_drv.c:667-673,753-754`). Mainline leaves them 0.
+- **Four lanes for every mode.** The rule "3 lanes up to 80 MHz" was written
+  for the ADV7533 (Linux `62b2f026cd8e`) and removed from mainline
+  (`9a0cdcd6649b`) and from NXP's tree (`0b259ad083d9`). ST's v6.6 tree, which
+  the ADV7535 port follows, still has it. The panel was dark on 3 lanes. Three
+  lanes in sync-pulse mode from the start were not tried, so the board does not
+  say that the part cannot do it.
+- **After a warm reboot from Linux the LCDIF still runs**; it is stopped before
+  it is programmed (`ip::elcdif`, rule 1).
+- **An EDID read can fall into one of the panel's HPD drops** (section 1). It
+  is read once HPD has been high for 100 ms, and retried.
+
+The ADV7535's own test pattern (DSI map 0x55 = 0x80) shows on the panel
+whatever the DSIM sends: it tells the HDMI side from the DSI side.
