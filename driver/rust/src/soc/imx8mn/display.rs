@@ -25,7 +25,7 @@
 //!    400 kHz (the caller's `i2c_init`; `imx8mn-evk.dtsi:273`), the ADV7535's
 //!    probe ([`Bridge::init`]) and EDID block 0 ([`Bridge::read_edid_block`]).
 //! 4. The mode ([`choose`]): the EDID's preferred mode if `mode_fit` accepts
-//!    it at the lanes the bridge will run it on and it fits the caller's
+//!    it on the board's four lanes and it fits the caller's
 //!    buffer; else 1920x1080@60 (CEA VIC 16). One console line:
 //!    `display: mode WxH@<pixel clock Hz> from edid|fallback, fit <verdict>`.
 //!
@@ -39,16 +39,12 @@
 //! 8. The eLCDIF's `enable()`, then [`samsung_dsim::video_start`].
 //! 9. The ADV7535 ([`Bridge::start`]): the timing generator, lanes, HDMI.
 //!
-//! The lanes. The EVK's DT gives `adi,dsi-lanes = <4>` and NXP's kernel keeps
-//! 4 for every mode (`mode_fit` module text, "The lane count"). The tree's
-//! ADV7535 port ([`Bridge::start`]) follows mainline Linux's
-//! `adv7533_mode_fixup` and programs 3 lanes into the part for a mode of
-//! 80 MHz or less ([`adv7535::dsi_lanes`]). The DSIM must send on the lanes
-//! the part listens on, so the DSIM runs [`Fit::fixup_lanes`]: 4 for
-//! 1080p, 3 for the 800x800 modes (47.25 and 59.4 MHz). `mode_fit` is asked
-//! at 4 lanes (the DT's count, its verdict) and again at the fixup count;
-//! both must accept. Which of the two the board's ADV7535 really wants is
-//! not measured.
+//! The lanes. Every mode runs on the four the EVK wires ([`DT_LANES`]), as
+//! NXP's kernel and mainline Linux since 2022 do ([`adv7535::LaneRule`]).
+//! [`Choice::lanes`] is the one count: `mode_fit` is asked at it, and the DSIM
+//! and the ADV7535 are both started with it. The chain first took the 3 lanes
+//! ST's Linux gives a mode of 80 MHz or less; the 800x800 panel stayed dark
+//! (2026-12-27, issue #33916), and shows its picture on four.
 //!
 //! GPC (base 0x303A_0000). The 8M Nano's GPCv2 layout is Linux's
 //! `imx8m_pgc_regs` (K:drivers/pmdomain/imx/gpcv2.c, v6.12: A53 mapping
@@ -267,28 +263,18 @@ pub struct Choice {
     pub fit: Fit,
 }
 
-/// `mode_fit` at the DT's lanes, then at the lanes the bridge will run.
-fn fit_both(m: &VideoMode) -> Result<(u32, Fit), (u32, Rule)> {
-    let f4 = mode_fit::fit(m, DT_LANES, IMX8MN_DSIM_REF_HZ).map_err(|r| (DT_LANES, r))?;
-    let lanes = u32::from(f4.fixup_lanes);
-    if lanes == DT_LANES {
-        return Ok((lanes, f4));
-    }
-    mode_fit::fit(m, lanes, IMX8MN_DSIM_REF_HZ).map(|f| (lanes, f)).map_err(|r| (lanes, r))
-}
-
 /// The mode for `edid` (the bytes read, or the read's errno) and a
 /// framebuffer of `fb_bytes`.
 pub fn choose(edid: Result<&[u8], i32>, fb_bytes: usize) -> Result<Choice, i32> {
     let verdict = match edid.and_then(edid::preferred) {
         Err(e) => Verdict::NoEdid(e),
-        Ok(m) => match fit_both(&m) {
-            Err((lanes, rule)) => Verdict::Refused { lanes, rule },
+        Ok(m) => match mode_fit::fit(&m, DT_LANES, IMX8MN_DSIM_REF_HZ) {
+            Err(rule) => Verdict::Refused { lanes: DT_LANES, rule },
             Ok(_) if m.hactive as usize * m.vactive as usize * FB_BPP as usize > fb_bytes => {
                 Verdict::TooBig { width: m.hactive, height: m.vactive }
             }
-            Ok((lanes, fit)) => {
-                return Ok(Choice { mode: m, source: Source::Edid, verdict: Verdict::Ok, lanes, fit });
+            Ok(fit) => {
+                return Ok(Choice { mode: m, source: Source::Edid, verdict: Verdict::Ok, lanes: DT_LANES, fit });
             }
         },
     };
@@ -296,8 +282,8 @@ pub fn choose(edid: Result<&[u8], i32>, fb_bytes: usize) -> Result<Choice, i32> 
     if m.hactive as usize * m.vactive as usize * FB_BPP as usize > fb_bytes {
         return Err(-EINVAL);
     }
-    let (lanes, fit) = fit_both(&m).map_err(|_| -EINVAL)?;
-    Ok(Choice { mode: m, source: Source::Fallback, verdict, lanes, fit })
+    let fit = mode_fit::fit(&m, DT_LANES, IMX8MN_DSIM_REF_HZ).map_err(|_| -EINVAL)?;
+    Ok(Choice { mode: m, source: Source::Fallback, verdict, lanes: DT_LANES, fit })
 }
 
 /// The console line of [`prepare`].
@@ -375,7 +361,7 @@ pub fn prepare<M: Mmio, E: Env, B: Env>(
     let rate = disp_clk::enable_i2c2(m, b.ccm).map_err(at(stage::I2C))?;
     i2c_init(rate).map_err(at(stage::I2C))?;
     let bridge = Bridge::new(bus);
-    bridge.init(&Config::new(DT_LANES as u8)).map_err(at(stage::BRIDGE_PROBE))?;
+    bridge.init(&Config::as_wired(DT_LANES as u8)).map_err(at(stage::BRIDGE_PROBE))?;
     let mut block = [0u8; EDID_BLOCK];
     let read = bridge.read_edid_block(0, &mut block);
     let c = choose(read.map(|()| &block[..]), fb_bytes).map_err(at(stage::MODE))?;
@@ -459,7 +445,8 @@ pub fn start<M: Mmio, E: Env, B: Env>(
         .map_err(|f| Failed { stage: stage::DSIM, errno: f.errno })?;
     lcd.enable().map_err(at(stage::LCDIF))?;
     samsung_dsim::video_start(m, b.dsim);
-    let cfg = Config::new(DT_LANES as u8);
+    // the count the DSIM was attached with, no second rule
+    let cfg = Config::as_wired(c.lanes as u8);
     Bridge::new(bus).start(&cfg, md, &sink_for(md)).map_err(at(stage::BRIDGE_START))?;
     Ok(())
 }
@@ -467,12 +454,6 @@ pub fn start<M: Mmio, E: Env, B: Env>(
 /// The scan-out's [`elcdif::Status`] now.
 pub fn lcdif_status<M: Mmio, E: Env>(m: &M, os: &E, b: &Bases) -> elcdif::Status {
     Elcdif::new(m, os, b.lcdif).status()
-}
-
-/// The lanes `adv7535` itself would pick for `m` (re-exported for callers
-/// that report it).
-pub fn bridge_lanes(m: &VideoMode) -> u8 {
-    adv7535::dsi_lanes(m)
 }
 
 /// The C side: driver/samples/imx8mn_display800 (its `src/imx8mn_display.h`
@@ -853,16 +834,13 @@ mod tests {
     }
 
     #[test]
-    fn the_panels_edid_gives_800x800_on_the_bridges_three_lanes() {
+    fn the_panels_edid_gives_800x800_on_four_lanes() {
         let e = wsd034::EDID;
         let c = choose(Ok(&e), FB_1080).unwrap();
         assert_eq!((c.mode, c.source, c.verdict), (wsd034::MODE, Source::Edid, Verdict::Ok));
-        // 59.4 MHz <= 80 MHz: the tree's ADV7535 runs 3 lanes, so does the DSIM
-        assert_eq!(c.lanes, 3);
-        assert_eq!(u32::from(adv7535::dsi_lanes(&c.mode)), c.lanes);
-        assert_eq!(c.fit, mode_fit::fit(&wsd034::MODE, 3, IMX8MN_DSIM_REF_HZ).unwrap());
-        assert_eq!(c.fit.lane_rate_hz, 475_200_000);
-        assert!(mode_fit::fit(&wsd034::MODE, 4, IMX8MN_DSIM_REF_HZ).is_ok(), "the DT's 4 lanes accept it too");
+        assert_eq!(c.lanes, 4, "under 80 MHz too");
+        assert_eq!(c.fit, mode_fit::fit(&wsd034::MODE, 4, IMX8MN_DSIM_REF_HZ).unwrap());
+        assert_eq!(c.fit.lane_rate_hz, 356_400_000);
         assert_eq!(line(&c), "display: mode 800x800@59400000 from edid, fit ok");
         // the 800x800 buffer is enough for it
         assert_eq!(choose(Ok(&e), 800 * 800 * 4).unwrap().mode, wsd034::MODE);
@@ -881,7 +859,7 @@ mod tests {
         // refuses (the PLLs cannot make it exactly), the first above 60 MHz
         let odd = (6001..7000u32)
             .map(|c| VideoMode { pixel_clock_hz: c * 10_000, ..wsd034::MODE })
-            .find(|m| fit_both(m).is_err())
+            .find(|m| mode_fit::fit(m, DT_LANES, IMX8MN_DSIM_REF_HZ).is_err())
             .expect("a refused clock");
         let c = choose(Ok(&edid_with(&odd)), FB_1080).unwrap();
         assert_eq!(c.source, Source::Fallback);
@@ -898,7 +876,7 @@ mod tests {
         assert_eq!(choose(Ok(&bad), FB_1080).unwrap().verdict, Verdict::NoEdid(-EINVAL));
         // 2040x1040 at 148.5 MHz fits the chain but not a 1080p buffer
         let big = VideoMode { hactive: 2040, vactive: 1040, hfront: 40, hsync: 40, hback: 80, ..FHD1080_60 };
-        assert!(fit_both(&big).is_ok());
+        assert!(mode_fit::fit(&big, DT_LANES, IMX8MN_DSIM_REF_HZ).is_ok());
         let c = choose(Ok(&edid_with(&big)), FB_1080).unwrap();
         assert_eq!((c.mode, c.verdict), (FHD1080_60, Verdict::TooBig { width: 2040, height: 1040 }));
         // a buffer too small for the fallback is an error
@@ -1032,14 +1010,21 @@ mod tests {
         assert_eq!(hw.peek(B.lcdif + lr::VDCTRL0), 0x1030_0004);
         // the sink still gets -h -v: the ADV7535 inverts both syncs
         assert_eq!(adv.get(BUS_MAIN, reg::SYNC_POLARITY), 0x60);
-        // the DSIM and the ADV7535 agree on 3 lanes
+        // the DSIM and the ADV7535 (0x1c lanes, 0x16 clock divider) agree on
+        // 4 lanes
         let cfg = hw.peek(B.dsim + dr::DSI_CONFIG as usize);
-        assert_eq!(crate::mmio::get(dr::dsi_config::NUMOFDATLANE_MASK, cfg), 2);
+        assert_eq!(crate::mmio::get(dr::dsi_config::NUMOFDATLANE_MASK, cfg), 3);
         // and the DSIM sends the sync pulses the ADV7535 asks for
         assert_ne!(cfg & dr::dsi_config::SYNCINFORM_MASK, 0);
-        assert_eq!(adv.get(BUS_DSI_CEC, 0x1c), 3 << 4);
+        assert_eq!((adv.get(BUS_DSI_CEC, 0x1c), adv.get(BUS_DSI_CEC, 0x16)), (4 << 4, 3 << 3));
+        // the link's words, all equal to the board's Linux (issue #33916)
+        let dsim = |off: u32| hw.peek(B.dsim + off as usize);
+        assert_eq!(cfg, 0x1a80_707f);
+        assert_eq!(dsim(dr::DSI_PLLCTRL), 0x0081_6524);
+        assert_eq!(dsim(dr::DSI_MHPORCH), 0x002d_0090);
+        assert_eq!(dsim(dr::DSI_MSYNC), 0x0100_0012);
         let pms = samsung_dsim::programmed_pms(&hw, B.dsim, IMX8MN_DSIM_REF_HZ).unwrap();
-        assert_eq!(pms.fout_hz, 475_200_000);
+        assert_eq!(pms.fout_hz, 356_400_000);
         assert!(!samsung_dsim::is_held(&hw, B.dsim));
         assert!(lcdif_status(&hw, &os, &B).running);
     }
@@ -1068,11 +1053,29 @@ mod tests {
     fn the_c_struct_round_trips_and_a_changed_one_is_refused() {
         let c = choose(Ok(&wsd034::EDID), FB_1080).unwrap();
         let s = ffi::to_c(&c);
-        assert_eq!((s.hactive, s.vactive, s.lanes, s.from_edid, s.flags), (800, 800, 3, 1, 4));
+        assert_eq!((s.hactive, s.vactive, s.lanes, s.from_edid, s.flags), (800, 800, 4, 1, 4));
         let back = ffi::from_c(&s).unwrap();
         assert_eq!((back.mode, back.lanes, back.fit, back.source), (c.mode, c.lanes, c.fit, c.source));
         assert_eq!(ffi::from_c(&ffi::YdImx8mnMode { lane_rate_hz: 1, ..s }), Err(-EINVAL));
         assert_eq!(ffi::from_c(&ffi::YdImx8mnMode { pixel_clock_hz: 200_000_000, ..s }), Err(-EINVAL));
+    }
+
+    /// The count in the C struct is the link's: whatever it says, the DSIM
+    /// and the ADV7535 run the same one.
+    #[test]
+    fn the_dsim_and_the_bridge_take_their_lanes_from_the_choice() {
+        let mut s = ffi::to_c(&choose(Ok(&wsd034::EDID), FB_1080).unwrap());
+        for lanes in [4, 3] {
+            s.lanes = lanes;
+            s.lane_rate_hz = mode_fit::fit(&wsd034::MODE, lanes, IMX8MN_DSIM_REF_HZ).unwrap().lane_rate_hz;
+            let log: Log = Rc::default();
+            let hw = Hw::new(&log);
+            let adv = Adv::new(&log, &wsd034::EDID);
+            start(&hw, &TestEnv::default(), &adv, &B, &ffi::from_c(&s).unwrap(), 0x6800_0000).unwrap();
+            let cfg = hw.peek(B.dsim + dr::DSI_CONFIG as usize);
+            assert_eq!(crate::mmio::get(dr::dsi_config::NUMOFDATLANE_MASK, cfg) + 1, lanes);
+            assert_eq!(adv.get(BUS_DSI_CEC, 0x1c), (lanes as u8) << 4);
+        }
     }
 
     #[test]

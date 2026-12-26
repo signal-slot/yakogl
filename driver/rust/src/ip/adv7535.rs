@@ -171,16 +171,31 @@ pub const DSI_BPP: u32 = 24;
 /// picture, and one bit (the DSIM's `SyncInform`) gave it (2026-12-27).
 pub const DSI_MODE_FLAGS: u32 = crate::ip::dsi_flags::ADV7535;
 
-/// adv7533_mode_fixup (dsi:130-133): the DSI lanes the part is run with for a
-/// mode, whatever adi,dsi-lanes says (both ADV7533 and ADV7535): 4 above
-/// 80000 kHz, else 3. The DSI host must be (re)attached with this count;
-/// adv7533_mode_valid still checks against the devicetree count.
+/// adv7533_mode_fixup (dsi:130-133), [`LaneRule::ThreeTo80Mhz`]: 4 lanes above
+/// 80000 kHz, else 3, whatever adi,dsi-lanes says. The DSI host must be
+/// (re)attached with this count; adv7533_mode_valid still checks against the
+/// devicetree count.
 pub fn dsi_lanes(mode: &VideoMode) -> u8 {
     if mode.pixel_clock_hz / 1000 > 80_000 {
         4
     } else {
         3
     }
+}
+
+/// How many DSI lanes the link runs. Whoever puts the link together decides,
+/// and the host and the part both take [`Config::link_lanes`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LaneRule {
+    /// Every mode on [`Config::lanes`]: mainline Linux since 9a0cdcd6649b
+    /// ("remove dynamic lane switching from adv7533 bridge"; v6.12
+    /// adv7533.c:157) and NXP's tree (nxp-imx/linux-imx 0b259ad083d9: the
+    /// switch "is not necessary"; tag lf-6.18.20-2.0.0, adv7533.c:186).
+    AsWired,
+    /// 3 lanes for a mode of 80 MHz or less, else 4 ([`dsi_lanes`]): written
+    /// for the ADV7533 (Linux 62b2f026cd8e) and kept for the ADV7535 by ST's
+    /// r3.1, which this port follows and the STM32MP257F-DK runs.
+    ThreeTo80Mhz,
 }
 
 /// ADV7511_{EDID,PACKET,CEC}_I2C_ADDR_DEFAULT (the addresses probe passes to
@@ -205,6 +220,7 @@ const SEGMENT: usize = 2 * EDID_BLOCK;
 pub struct Config {
     /// adi,dsi-lanes, 2..=4 (adv7533_parse_dt, dsi:168).
     pub lanes: u8,
+    pub lane_rule: LaneRule,
     /// !adi,disable-timing-generator (dsi:177).
     pub use_timing_gen: bool,
     pub edid_addr: u8,
@@ -213,13 +229,28 @@ pub struct Config {
 }
 
 impl Config {
+    /// ST's r3.1 defaults, its lane rule included.
     pub const fn new(lanes: u8) -> Self {
         Config {
             lanes,
+            lane_rule: LaneRule::ThreeTo80Mhz,
             use_timing_gen: true,
             edid_addr: EDID_ADDR_DEFAULT,
             packet_addr: PACKET_ADDR_DEFAULT,
             cec_addr: CEC_ADDR_DEFAULT,
+        }
+    }
+
+    /// [`Config::new`] with every mode on `lanes` ([`LaneRule::AsWired`]).
+    pub const fn as_wired(lanes: u8) -> Self {
+        Config { lane_rule: LaneRule::AsWired, ..Config::new(lanes) }
+    }
+
+    /// The lanes the link runs for `mode`.
+    pub fn link_lanes(&self, mode: &VideoMode) -> u8 {
+        match self.lane_rule {
+            LaneRule::AsWired => self.lanes,
+            LaneRule::ThreeTo80Mhz => dsi_lanes(mode),
         }
     }
 }
@@ -403,7 +434,7 @@ impl<'a, E: Env> Bridge<'a, E> {
     /// adv7511_power_on (drv:345): the core, the register replay, then
     /// adv7533_dsi_power_on (dsi:66-93): the timing generator image (when
     /// used), lanes << 4 (0x1C; `cfg.lanes` is what the DSI host runs, see
-    /// [`dsi_lanes`]), the generator reset 0xCB, 0x8B, 0xCB or disabled
+    /// [`LaneRule`]), the generator reset 0xCB, 0x8B, 0xCB or disabled
     /// with 0x0B (0x27), 0x03 <- 0x89 (enable hdmi), 0x55 <- 0 (test mode
     /// off), the CEC fixed registers again.
     pub fn power_up(&self, cfg: &Config, mode: &VideoMode) -> Result<(), i32> {
@@ -570,8 +601,8 @@ impl<'a, E: Env> Bridge<'a, E> {
             ylog!(self.env, Err, "adv7535: {} Hz on {} lanes is outside the part", mode.pixel_clock_hz, cfg.lanes);
             return Err(-EINVAL);
         }
-        // dsi:123-143: the lanes follow the mode, not the devicetree
-        let cfg = &Config { lanes: dsi_lanes(mode), ..*cfg };
+        // dsi:123-143 under ST's rule: the lanes follow the mode
+        let cfg = &Config { lanes: cfg.link_lanes(mode), ..*cfg };
         self.power_up(cfg, mode)?;
         self.set_config_csc(sink)?;
         // Linux runs mode_set before power_on and replays it from the
@@ -814,6 +845,12 @@ mod tests {
         let f = Fake::new();
         Bridge::new(&f).start(&Config::new(4), &at(74_250_000), &SINK).unwrap();
         assert_eq!((f.reg(BUS_DSI_CEC, 0x16), f.reg(BUS_DSI_CEC, 0x1c)), (0x20, 0x30));
+        // wired: the same mode stays on 4
+        let f = Fake::new();
+        let cfg = Config::as_wired(4);
+        Bridge::new(&f).start(&cfg, &at(74_250_000), &SINK).unwrap();
+        assert_eq!((f.reg(BUS_DSI_CEC, 0x16), f.reg(BUS_DSI_CEC, 0x1c)), (0x18, 0x40));
+        assert_eq!((cfg.link_lanes(&at(74_250_000)), Config::new(4).link_lanes(&at(74_250_000))), (4, 3));
         // mode_valid still counts the devicetree lanes (dsi:117)
         assert!(!mode_valid(&at(148_500_000), 2));
     }

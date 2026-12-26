@@ -83,13 +83,9 @@
 //!   sec_mipi_dsim-imx.c:230-238) needs an optional clock named "pixel"
 //!   (:477); the board's DSIM node names only "cfg", "pll-ref", "apb-root"
 //!   (K:dts/imx8mn-nxp-display.dtsi:49-52), so it never runs.
-//! - The lane count. The EVK's `adi,dsi-lanes` is 4 (K:dts/imx8mn-evk.dtsi:285)
-//!   and NXP's `adv7533_attach_dsi` runs every mode at that count
-//!   (adv7533.c:186); NXP's `adv7533.c` has no `mode_fixup`. The tree's
-//!   [`adv7535`] is a port of ST's v6.6 tree, whose fixup runs a mode of
-//!   80 MHz or less on 3 lanes ([`adv7535::dsi_lanes`]); [`Fit::fixup_lanes`]
-//!   reports it, and a caller that follows the tree's port calls [`fit`]
-//!   again with that count.
+//! - The lane count. The caller gives it: the EVK's `adi,dsi-lanes`, 4
+//!   (K:dts/imx8mn-evk.dtsi:285), for every mode, as NXP's `adv7533_attach_dsi`
+//!   does (adv7533.c:186; its `adv7533.c` has no `mode_fixup`).
 //! - NXP's PLL table allows S up to 5 (sec_mipi_pll_1432x.h:41), the manual
 //!   2^S of 1, 2, 4 or 8 ([`super::S_MAX`]). The two differ only for lane
 //!   rates under 2100 / 16 = 131.25 Mbit/s, a pixel clock under 21.9 MHz on
@@ -180,9 +176,6 @@ pub struct Fit {
     /// The lane bit rate NXP asks for (rule 4), which `pms` makes exactly.
     pub lane_rate_hz: u32,
     pub pixel: PixelPll,
-    /// The lanes the tree's ADV7535 port would run the mode on
-    /// ([`adv7535::dsi_lanes`]; NXP's driver keeps the DT's count).
-    pub fixup_lanes: u8,
 }
 
 /// VIDEO_PLL1's static table (clk-pll14xx.c:64-81): rate, m, p, s, k.
@@ -304,7 +297,7 @@ pub fn fit(mode: &VideoMode, lanes: u32, ref_hz: u32) -> Result<Fit, Rule> {
         (false, None) => return Err(Rule::DsimPll),
     };
     let pixel = pixel_pll(mode.pixel_clock_hz).ok_or(Rule::PixelClock)?;
-    Ok(Fit { pms, lane_rate_hz: bit, pixel, fixup_lanes: adv7535::dsi_lanes(mode) })
+    Ok(Fit { pms, lane_rate_hz: bit, pixel })
 }
 
 /// [`fit`] for an EDID's preferred mode (its first detailed timing,
@@ -352,7 +345,6 @@ mod tests {
         assert_eq!(f.lane_rate_hz, 891_000_000);
         assert_eq!((f.pms.p, f.pms.m, f.pms.s, f.pms.fout_hz), (2, 297, 1, 891_000_000));
         assert_eq!(f.pixel.pll_hz / u64::from(f.pixel.pre * f.pixel.post), 148_500_000);
-        assert_eq!(f.fixup_lanes, 4);
         // exactly on both ADV7535 limits: one hertz of pixel clock more and
         // the bridge refuses
         let over = VideoMode { pixel_clock_hz: 148_501_000, ..FHD1080_60 };
@@ -374,8 +366,7 @@ mod tests {
         assert_eq!(f.lane_rate_hz, 283_500_000);
         assert_eq!((f.pms.p, f.pms.m, f.pms.s, f.pms.fout_hz), (2, 189, 2, 283_500_000));
         assert_eq!(f.pixel.pll_hz / u64::from(f.pixel.pre * f.pixel.post), 47_250_000);
-        // the tree's ADV7535 port would run it on 3 lanes; that fits too
-        assert_eq!(f.fixup_lanes, 3);
+        // three lanes would fit too
         let f3 = fit(&mode, 3, IMX8MN_DSIM_REF_HZ).unwrap();
         assert_eq!((f3.pms.p, f3.pms.m, f3.pms.s, f3.lane_rate_hz), (1, 126, 2, 378_000_000));
         // and through the EDID path
