@@ -190,6 +190,13 @@ check "5b imx8mn common dry run: gl_test and glmark2 images for the Nano's Zephy
 stage BOARD_STAGE_DRY_RUN=1 imx8mn deqp
 check "5b imx8mn deqp dry run: the whole dEQP-GLES2 table, one image" \
     'grep -qF "imx8mp-deqp-build.sh deqp-$H8 '"'"'dEQP-GLES2.info.*'"'"' --table tools/cts/imx8mp-full-tree.txt" <<< "$OUT" && grep -qF "imx8mn/deqp-$H8/zephyr/zephyr.bin" <<< "$OUT"'
+stage BOARD_STAGE_DRY_RUN=1 "${BOARD[@]}" imx8mn glmark2
+check "5b imx8mn glmark2 dry run exits 0, calls no stub and writes nothing" \
+    '[ "$RC" = 0 ] && [ ! -s "$LOG" ] && [ ! -e "$R/driver" ] && [ ! -e "$R/build" ] && [ ! -e "$R/records" ] || { echo "$OUT"; cat "$LOG"; false; }'
+check "5b imx8mn glmark2 dry run: the glmark2 image alone for the Nano's board, 800x600, 33 scenes, vivante-imx8mn, watchdog on" \
+    'line=$(grep "^board-stage.sh\\$ west build" <<< "$OUT"); grep -qF -- "-b imx8m_nano_evk/mimx8mn6/a53 -d \$IMX8MP_OUT/imx8mn/glmark2-$H8 driver/samples/zephyr/glmark2" <<< "$line" && grep -qF -- "-DCONFIG_GC_BOARD_WDOG_SELF_ARM=y" <<< "$line" && grep -qF "CONFIG_YAKOGL_VIVANTE_IMX8MN=y" <<< "$line" && grep -qF "800x600, 33 scenes" <<< "$OUT" && grep -qF "imx8mn/glmark2-$H8/zephyr/zephyr.bin" <<< "$OUT" && ! grep -qE "gltest|deqp|IMX8MP_OUT/(x2/|glmark2-)|armadillo|verdin|BOARD_HOST|BOARD_UART|tools/board.sh" <<< "$OUT" || { echo "$OUT"; false; }'
+stage BOARD_STAGE_DRY_RUN=1 x2 glmark2
+check "5b glmark2 is a stage of the imx8mn only (x2 glmark2 is refused, exit 2)" '[ "$RC" = 2 ] && [ ! -s "$LOG" ] && grep -q "imx8mn only" <<< "$OUT"'
 for w in ms4 gles3; do
     stage BOARD_STAGE_DRY_RUN=1 imx8mn $w
     check "5b imx8mn $w is refused (exit 2)" '[ "$RC" = 2 ] && [ ! -s "$LOG" ] && grep -q "not staged for the imx8mn" <<< "$OUT"'
