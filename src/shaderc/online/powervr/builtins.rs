@@ -265,7 +265,8 @@ pub fn shape(op: AluOp) -> Shape {
             "fmul then fmad per component; this machine has no dot, and three source slots cannot carry six operands",
         ),
         /* No integer divide on this machine: selection expands both the way
-         * pco's NIR does (`nir_lower_idiv`, `Sel::idiv`). */
+         * pco's NIR does (`nir_lower_idiv`, `Sel::idiv`; a constant divisor
+         * the shared forms of `online::idiv_const`, `Sel::const_divide`). */
         Idiv | Imod => Shape::SelectionExpands("nir_lower_idiv: a reciprocal estimate, umul_high and two refinements"),
 
         /* GLSL ES 3.00 (ir.md, IR v1). Refused until usc-backend transcribes
