@@ -608,6 +608,22 @@ not changed. Nothing ran on hardware.
   frame parked, `kick_id()` is past the number taken out for it, and a
   window frame that drew nothing would no longer look idle.
 - **`PvrRenderKick::ctx`** is the context the frame began in.
+- **The next frame set** is the one that was the set being recorded
+  longest ago (`Backend::next_set`), never the parked frame's, and no
+  longer `cur + 1`. A kick is submitted from the set being recorded, so
+  that is the set whose kick is the oldest, or one with no kick yet, and
+  the wait at `frame_begin_with` is for the oldest kick. The rotation is
+  right only while every frame is submitted from the set it began in, in
+  order. A page taken up again is submitted after the window frame
+  recorded meanwhile, from an older set; the rotation then gave the page's
+  next frame the window kick's set, the kick posted just before the
+  page's, and waited for it while older sets were free (found on the
+  AM62P, issue #31691). With no frame ever set aside a set is taken only
+  when a frame begins, so the order is the rotation of before, exactly:
+  this is not keyed on the switch. With four sets a page frame keeps clear
+  of the two kicks posted last and so does the window frame; with three,
+  two sets rotate beside the parked page's and the window frame keeps
+  clear of the last kick only.
 
 ### Why the open frame is within EGL 1.5 3.7.3
 
@@ -684,7 +700,8 @@ Each has a test (below).
 EGL, GL core and PowerVR back end; a host OSAL that records kicks, waits
 and frees), each `//! gate: test host-test,gpu-powervr,shaderc-online`:
 `one_kick`, `sample`, `write`, `delete`, `stamps`, `fence`, `readback`,
-`destroy`, `limits`, as the table of section 5. The back end's half
+`destroy`, `limits`, as the table of section 5, and `sets` (the next
+frame set, above). The back end's half
 (numbers, park, take up again, submit around a recorded frame) is in
 `src/pvr/backend_tests.rs`.
 
