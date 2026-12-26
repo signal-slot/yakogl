@@ -173,6 +173,9 @@ fn grafted_store(m: &Module<'_>, v: ValueId) -> Option<Src> {
 }
 
 fn evaluate_with<'a>(m: &Module<'_>, arena: &Arena<'a>, grafted: bool) -> Result<&'a mut [K], PassError> {
+    /* the grafts come after ast_to_hir: a constructor is a constant where
+     * its arguments were constants before them ([`value`]) */
+    let base = if grafted { Some(&*evaluate_with(m, arena, false)?) } else { None };
     let k = arena.alloc_filled(m.instrs.len(), K::No).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
     /* GLSL's passes (`glsl::passes_nir`'s rebalance and reassociation)
      * can make a value read one made after it: again until nothing
@@ -180,7 +183,7 @@ fn evaluate_with<'a>(m: &Module<'_>, arena: &Arena<'a>, grafted: bool) -> Result
     loop {
         let mut changed = false;
         for i in 0..m.instrs.len() {
-            let x = value(m, k, ValueId(i as u32), grafted);
+            let x = value(m, k, ValueId(i as u32), base);
             changed |= x != k[i];
             k[i] = x;
         }
@@ -215,7 +218,8 @@ fn int_or_bool(m: &Module<'_>, v: ValueId) -> bool {
 }
 
 /// [`K`] of `v`, its operands' known.
-fn value(m: &Module<'_>, k: &[K], v: ValueId, grafted: bool) -> K {
+fn value(m: &Module<'_>, k: &[K], v: ValueId, base: Option<&[K]>) -> K {
+    let grafted = base.is_some();
     let w = width(m, v);
     let done = |r: [f32; 4]| {
         let mut b = [0u32; 4];
@@ -239,6 +243,14 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId, grafted: bool) -> K {
         Some(&Op::LoadLocal { local, index: None, comps })
             if m.locals.get(local.0 as usize).is_some_and(|d| d.name.is_empty()) =>
         {
+            /* after the grafts ([`evaluate_grafted`]): ast_to_hir folded
+             * the constructor where its arguments were constant expressions
+             * (ast_function.cpp:2452-2453); else it is its `vec_ctor`
+             * variable, written lane by lane, whose read is no constant
+             * expression (`vec4(n, ..)` of a local `n` grafted later) */
+            if let Some(b) = base {
+                return b.get(v.0 as usize).copied().unwrap_or(K::No);
+            }
             let mut r = [None::<u32>; 4];
             for op in &m.instrs[..v.0 as usize] {
                 let Op::StoreLocal { local: l, index, src, write_mask } = *op else { continue };
@@ -331,6 +343,30 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId, grafted: bool) -> K {
             if let Some(r) = super::from_ir::constant_value(a, &si, origin, w, &|x| raw(k, x)) {
                 return r;
             }
+            /* a `?:` of a constant condition and operands of no side
+             * effect: GLSL's value is the operand the condition's first
+             * lane chooses (ast_to_hir.cpp:1973-1978, `result =
+             * cond_val->value.b[0] ? op[1] : op[2]`), bit for bit, an
+             * int's or a bool's as well as a float's */
+            if let (AluOp::Bcsel, Origin::Select { .. }) = (a, origin) {
+                let c = match raw(k, s[0]) {
+                    Ok(c) => c,
+                    Err(other) => return other,
+                };
+                return match raw(k, if c[0] != 0 { s[1] } else { s[2] }) {
+                    Ok(r) => done_raw(r),
+                    Err(other) => other,
+                };
+            }
+            /* a term of a matrix product (from_ir's `mat_times_column`,
+             * Mesa's order: the `fmul` of column 1, the `ffma` of column 0,
+             * then of columns 2 up): GLSL's value of the whole product is
+             * the mul template of ir_expression_operation.py, each lane a
+             * sum from 0.0 of the products in column order, each product
+             * and each sum rounded to `float` (no fusion) */
+            if origin == Origin::MatVec {
+                return mat_term(m, k, a, s, w).map_or_else(|other| other, done);
+            }
             /* the operands GLSL's operation reads: through the front
              * end's negation of a subtraction and reciprocal of a
              * division, or the divisor the table kept */
@@ -351,6 +387,10 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId, grafted: bool) -> K {
                 }
                 /* a `?:`: GLSL's value of it (from_ir/cf.rs builds the if) */
                 (Origin::Plain | Origin::Select { .. }, _) => Glsl::Op(a),
+                /* `++` or `--`: GLSL's `x + 1.0` or `x - 1.0`
+                 * (ast_to_hir.cpp:1358-1373), the IR's `x + 1.0` or
+                 * `x + -1.0`, the same IEEE sum */
+                (Origin::IncDec, AluOp::Fadd) => Glsl::Op(a),
                 _ => Glsl::Lost,
             };
             let mut x = [[0f32; 4]; 3];
@@ -374,6 +414,43 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId, grafted: bool) -> K {
 fn through(m: &Module<'_>, s: Src) -> Src {
     let Some(&Op::Alu(_, [x, ..])) = m.def(s.val) else { return s };
     Src { val: x.val, swizzle: s.swizzle.map(|c| x.swizzle[c as usize & 3]) }
+}
+
+/// The value of the matrix product's term `a(s)` of `w` lanes
+/// (`Origin::MatVec`), as GLSL's sum so far (ir_expression_operation.py's
+/// mul template: `data.f[i+n*j] += op0[i+n*k] * op1[k+m*j]` for k up from
+/// 0, from a zeroed `data`). The IR's `fmul` is column 1's product, a step
+/// of no GLSL value of its own; the `ffma` that reads it adds column 0's:
+/// `(0.0 + p0) + p1`; each later `ffma` adds its column's product to the
+/// sum. A term whose vector is itself a matrix product's (`m1 * m2 * v`,
+/// which the IR builds as `m1 * (m2 * v)`, GLSL as `(m1 * m2) * v`) is
+/// refused.
+fn mat_term(m: &Module<'_>, k: &[K], a: AluOp, s: [Src; 3], w: usize) -> Result<[f32; 4], K> {
+    const LOST: K =
+        K::Refused("a constant expression of an operation the IR does not keep (a matrix product, ++ or --)");
+    let mat_vec = |v: ValueId| m.origin_of(v) == Some(Origin::MatVec);
+    let (p, q) = (lanes(k, s[0])?, lanes(k, s[1])?);
+    if mat_vec(s[1].val) {
+        return Err(LOST);
+    }
+    let mut r = [0f32; 4];
+    match a {
+        AluOp::Fmul => {
+            for c in 0..w {
+                r[c] = p[c] * q[c];
+            }
+        }
+        AluOp::Ffma => {
+            let acc = lanes(k, s[2])?;
+            let first = mat_vec(s[2].val) && matches!(m.def(s[2].val), Some(Op::Alu(AluOp::Fmul, _)));
+            for c in 0..w {
+                let t = p[c] * q[c];
+                r[c] = if first { (0.0 + t) + acc[c] } else { acc[c] + t };
+            }
+        }
+        _ => return Err(LOST),
+    }
+    Ok(r)
 }
 
 /// `MIN2` and `MAX2` (src/util/macros.h:381-384), which the GLSL folder's
@@ -1316,6 +1393,9 @@ pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
     let literal = |v: ValueId| matches!(m.def(v), Some(Op::ConstF32(_) | Op::ConstI32(_)));
     for i in 0..m.instrs.len() {
         let Some((a, s)) = tree(ValueId(i as u32)) else { continue };
+        if unread_tree(m, ValueId(i as u32)) {
+            continue;
+        }
         let c = [konst(s[0].val), konst(s[1].val)];
         /* the other way: GLSL sees both operands constant and moves
          * nothing, where glsl::passes_nir sees a literal and a tree of the
@@ -1381,6 +1461,36 @@ pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
         }
     }
     Ok(())
+}
+
+/// The tree `v` is in has a root nothing reads: an expression statement
+/// (or a comma's left operand), of which ast_to_hir makes no instruction
+/// (ast_to_hir.cpp:2206-2242, :2357-2358), so no GLSL pass sees it and
+/// nothing of it is made (from_ir/statements.rs `dropped`).
+fn unread_tree(m: &Module<'_>, v: ValueId) -> bool {
+    let mut x = v;
+    for _ in 0..m.instrs.len() {
+        let mut readers = 0u32;
+        let mut alu = None;
+        for (i, op) in m.instrs.iter().enumerate() {
+            let mut here = 0u32;
+            op.for_each_src(|s| here += u32::from(s.val == x));
+            if here > 0 {
+                readers += 1;
+                alu = matches!(op, Op::Alu(..)).then_some(ValueId(i as u32));
+            }
+        }
+        let read_by_node = m.nodes.iter().any(|nd| match *nd {
+            crate::shaderc::online::ir::Node::If { cond, .. } => cond.val == x,
+            _ => false,
+        });
+        match (readers, alu) {
+            (0, _) if !read_by_node => return true,
+            (1, Some(p)) if !read_by_node => x = p,
+            _ => return false,
+        }
+    }
+    false
 }
 
 /// The module with each constant expression that GLSL's
@@ -1456,7 +1566,16 @@ pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Re
     fn exact(m: &Module<'_>, v: ValueId, w: usize, depth: u32) -> bool {
         match m.def(v) {
             Some(Op::ConstF32(_)) => true,
-            Some(&Op::LoadLocal { local, index: None, .. }) => depth > 0 && const_init(m, local.0).is_some(),
+            Some(&Op::LoadLocal { local, index: None, .. }) if depth > 0 && const_init(m, local.0).is_some() => true,
+            /* a grafted local's read: its right-hand side, read whole
+             * (do_tree_grafting runs before do_algebraic) */
+            Some(&Op::LoadLocal { local, index: None, .. }) => match grafted_store(m, v) {
+                /* of the local's own class: no conversion between them */
+                Some(s) if depth > 0 && depth < 16 && whole(m, s, w) && m.local_prec_of(local) == m.prec_of(s.val) => {
+                    exact(m, s.val, w, depth + 1)
+                }
+                _ => false,
+            },
             Some(&Op::Alu(a @ (AluOp::Fadd | AluOp::Fmul | AluOp::Fneg), s)) if depth < 16 && width(m, v) == w => {
                 let n = if a == AluOp::Fneg { 1 } else { 2 };
                 s[..n].iter().all(|x| exact(m, x.val, w, depth + 1))
@@ -1573,10 +1692,29 @@ pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Re
          * there was made its literal above (`(l * C) * (T * g)` of `const
          * vec4 l, g`, GLSL's `g * (T * (l * C))`,
          * random.all_features.vertex.14) */
+        /* both a literal's negation (`(f * -0.25) * -1.25`: the parser
+         * makes each `ir_unop_neg` of a literal, ast_to_hir.cpp:1504-1513):
+         * GLSL swaps the outer one with the inner one's partner, `(-1.25 *
+         * -0.25) * f`, and NIR folds the pair; each made its literal (the
+         * same value at any width, as above), `glsl::passes_nir` makes the
+         * same swap of two literals. The tree then holds two constants, so
+         * it is no reduction for either (`is_reduction`,
+         * opt_rebalance_tree.cpp:207-217; GLSL's, of a negation, is none
+         * either: :248-253) */
+        if negated_literal(m, s[at].val, 0)
+            && negated_literal(m, met, 0)
+            && uses[s[at].val.0 as usize] == 1
+            && uses[met.0 as usize] == 1
+        {
+            make(met, &mut to)?;
+            make(s[at].val, &mut to)?;
+            continue;
+        }
         let own_exact = m.prec_of(v) == Prec::High || negated_literal(m, s[at].val, 0);
         let c = if (literal(met) || const_read(met)) && own_exact {
             s[at].val
-        } else if literal(s[at].val) {
+        } else if literal(s[at].val) || const_read(s[at].val) {
+            /* a `const` variable's read was made its literal above */
             met
         } else {
             continue;
@@ -1590,6 +1728,11 @@ pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Re
     let origin = arena.alloc_copy(m.origin).map_err(oom)?;
     dead(m, instrs, origin, arena)?;
     Ok(Some(Module { instrs, origin, ..*m }))
+}
+
+/// The source `s` reads its value whole, its `w` lanes in order.
+fn whole(m: &Module<'_>, s: Src, w: usize) -> bool {
+    width(m, s.val) == w && (0..w).all(|i| usize::from(s.swizzle[i]) == i)
 }
 
 /// Whether `v` is a float literal's negation (`fneg` of a literal, or of
@@ -1644,6 +1787,13 @@ fn chain_literal(
 /// the literal made of it converts to the same half.
 fn stepped(m: &Module<'_>, k: &[K], v: ValueId, depth: u32) -> Option<[u32; 4]> {
     let half = |x: f32| crate::shaderc::online::mesa_fold::f16_to_f32(crate::shaderc::online::mesa_fold::f32_to_f16(x));
+    /* a grafted local's read is its right-hand side, read whole
+     * ([`reassociated`]'s `exact`) */
+    if let (Some(Op::LoadLocal { local, index: None, .. }), Some(s)) = (m.def(v), grafted_store(m, v)) {
+        if const_init(m, local.0).is_none() && depth < 16 {
+            return stepped(m, k, s.val, depth + 1);
+        }
+    }
     match m.def(v)? {
         Op::ConstF32(_) | Op::LoadLocal { .. } => match k.get(v.0 as usize)? {
             K::Yes(b) => Some(*b),

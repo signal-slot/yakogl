@@ -1325,9 +1325,10 @@ fn global_matrix_reads_glsl_folds_are_refused_by_name() {
         )
     };
     let cases: &[(&str, &str)] = &[
-        /* a matrix product of `const` globals as a declaration's initializer: its constant initializer is
-         * the folded product, which the IR does not keep (glsl_const.rs) */
-        ("highp mat2 r = in0 * in1; gl_FragColor = vec4(r[0], r[1]);", "a matrix product"),
+        /* a product of two `const` globals and a vector as a declaration's initializer: its constant
+         * initializer is GLSL's `(in0 * in1) * v`, which the IR computes as `in0 * (in1 * v)`
+         * (glsl_const.rs `mat_term`) */
+        ("highp vec2 r = in0 * in1 * vec2(0.5, 0.25); gl_FragColor = vec4(r, r);", "a matrix product"),
         (
             "highp mat2 r = in1 * u_s; gl_FragColor = vec4(in0[1], r[0] + r[1]);",
             /* `vec4(in0[1], ..)`: the column of a `const` global is a
