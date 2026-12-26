@@ -93,8 +93,11 @@
 #                 session starts after this command
 #   IMX8MN_WAIT   seconds from the reboot (or the start, with power) to the
 #                 autoboot line (300)
-#   RUN_BOUND, RETURN_BOUND  seconds from the go to U-Boot SPL again (600),
-#                 and from `boot` or SPL to the login prompt (300)
+#   RUN_BOUND, RETURN_BOUND  seconds from the go to the image's end line (a
+#                 hang bound per image kind, imx8mn_kind: glmark2 800, dEQP
+#                 4200, gl_test and others 600; an override), RESET_GRACE
+#                 (120) from the end line to U-Boot SPL, and from `boot` or
+#                 SPL to the login prompt (300)
 #   BOARD_LOCK    the host lock (default /run/user/<uid>/yakogl-locks/
 #                 board-imx8mn.lock); LOCK_WAIT, HOLD_MAX as board_lock.sh
 #   NETBOOT_NO_WATCHDOG  1: run an image without the watchdog marker
@@ -287,6 +290,35 @@ imx8mn_status() {
 # imx8mn_ev DIR WORD: the unix time of the first event WORD in DIR's events.log
 imx8mn_ev() { sed -n "s/^imx8mn: \([0-9]*\)[0-9.]* $2\( .*\)*\$/\1/p" "$1/events.log" 2>/dev/null | sed -n 1p; }
 
+# imx8mn_kind: KIND, KIND_END_RE (the image's own end line) and KIND_BOUND (s
+# to wait for it from the go before calling it a hang), from the strings the
+# image carries (its printk literals). The bound is about twice the longest
+# recorded run of the kind (a margin for the 8M Nano's unrecorded rate), from
+# the X2's records (same SoC and GPU; the 8M Nano has no whole-tree run of its
+# own yet):
+#   glmark2: 'glmark2: score N: R scenes ran, F failed, U unsupported' (the
+#     sample's summary); 385 s whole 33-scene run: back_after=385s in
+#     tools/cts/log/2026-12-09-imx8mp-glmark2-07d901c6/README.md -> 800 s
+#   deqp: 'deqp: summary: ...' (driver/samples/zephyr/deqp/src/deqp_log.c); the
+#     29 chunks of a whole GLES2 tree sum to 2079 s of back_after in
+#     tools/cts/log/2026-12-09-x2-gles2-6b7e19ee/README.md -> 4200 s
+#   gl_test: 'gl_test: all: ' or 'gl_test: OK|FAILED (rc=N)'; 47 s, back_after=47s
+#     in tools/cts/log/2026-12-14-x2-gltest-02d37ba7/README.md; the 8M Nano's
+#     own runs reached the reset within the old 600 s
+#     (tools/cts/log/2026-12-25-imx8mn-gltest-9c390ea8) -> 600 s kept
+#   other: no end line known, SPL only, 600 s as before
+imx8mn_kind() {
+    KIND=other; KIND_END_RE=; KIND_BOUND=600
+    if [ -z "${IMG:-}" ] || [ ! -r "$IMG" ]; then return 0; fi
+    if grep -aq 'glmark2: score ' "$IMG"; then
+        KIND=glmark2; KIND_END_RE='glmark2: score [0-9]+: '; KIND_BOUND=800
+    elif grep -aq 'deqp: summary: ' "$IMG"; then
+        KIND=deqp; KIND_END_RE='deqp: summary: '; KIND_BOUND=4200
+    elif grep -aq 'gl_test: all: ' "$IMG"; then
+        KIND=gl_test; KIND_END_RE='gl_test: (all: |(OK|FAILED) \(rc=)'; KIND_BOUND=600
+    fi
+}
+
 # imx8mn_run [probe <logdir> | run <image> <logdir> [name]]
 imx8mn_run() {
     local sha8 mode crc="" rc st lines t wait_s xfer
@@ -311,10 +343,14 @@ imx8mn_run() {
         crc=$(python3 -I -c 'import sys, zlib; print("%08x" % (zlib.crc32(open(sys.argv[1], "rb").read()) & 0xffffffff))' "$IMG") ||
             die "cannot read $IMG" 2
     fi
-    RUN_BOUND=${RUN_BOUND:-600}; RETURN_BOUND=${RETURN_BOUND:-300}
+    imx8mn_kind
+    RUN_BOUND=${RUN_BOUND:-$KIND_BOUND}; RETURN_BOUND=${RETURN_BOUND:-300}
+    RESET_GRACE=${RESET_GRACE:-120}
+    # IMX8MN_WAIT: only the autoboot line's wait (U-Boot after a power cycle),
+    # never the run's; an explicit override of its default
     wait_s=${IMX8MN_WAIT:-300}
     xfer=$((IMG_SIZE / 9000 + 120))
-    HOLD_MAX=${HOLD_MAX:-$((60 + wait_s + xfer + RUN_BOUND + RETURN_BOUND + 300))}
+    HOLD_MAX=${HOLD_MAX:-$((60 + wait_s + xfer + RUN_BOUND + RESET_GRACE + RETURN_BOUND + 300))}
     lines=$(imx8mn_py lines "$mode" --addr "$YAKO_ADDR" --window "$(printf '0x%x' $((LOAD_END - YAKO_ADDR)))" \
         --size "$IMG_SIZE" --crc "${crc:-00000000}" --mmc-dev "$IMX8MN_MMC_DEV" 2>&1) ||
         die "the console driver refuses the lines: $lines" 2
@@ -338,6 +374,8 @@ imx8mn_run() {
     meta image_build "$IMG_BUILD"
     meta image_zephyr "$IMG_ZEPHYR"
     meta from "${IMX8MN_FROM:-linux}"
+    meta image_kind "$KIND"
+    meta end_line "${KIND_END_RE:-none (SPL only)}"
     meta run_bound "$wait_s s to the autoboot line, $xfer s for the transfer, $RUN_BOUND s from the go to U-Boot SPL, $RETURN_BOUND s to the login"
     meta started "$(date '+%F %T')"
     note "$NAME: build ${BOARD_BUILD_ID:=$(build_describe)} boot $BOOT ($ROW) image sha256 ${IMG_SHA:0:16} footprint ${footprint:-none}"
@@ -357,7 +395,7 @@ imx8mn_run() {
             echo "    each answer into <rundir>/uboot-read-<n>-<command>.txt and <rundir>/uboot-reads.txt; then the login of NXP's Linux (<= $RETURN_BOUND s)"
         else
             echo "    the image by YMODEM-1K after 'loady' (<= $xfer s); a size or CRC-32 that is not the host's types 'boot' instead of the go"
-            echo "    after the go: U-Boot SPL again (the image's reset, <= $RUN_BOUND s), then the login of NXP's Linux (<= $RETURN_BOUND s), nothing typed"
+            echo "    after the go: the image's end line (${KIND_END_RE:-none for kind $KIND}), <= $RUN_BOUND s ($KIND), then U-Boot SPL again (the image's reset, <= $RESET_GRACE s after it), then the login of NXP's Linux (<= $RETURN_BOUND s), nothing typed"
         fi
         echo "    nothing else is typed: no saveenv, no setenv, nothing written to the eMMC; U-Boot's environment stays the built-in default"
         echo "DRY host\$ python3 -I -c \"\$IMX8MN_PY\" scan <rundir>/events.log$([ "$PROBE" = 1 ] && echo ' --probe')   # the boot verdict; the console's yk-record: or result line the result"
@@ -367,7 +405,7 @@ imx8mn_run() {
     imx8mn_py session "$mode" "$BOARD_UART" "$RD/console.raw" "$RD/console.ts" ${IMG:+--image "$IMG"} \
         --addr "$YAKO_ADDR" --window "$(printf '0x%x' $((LOAD_END - YAKO_ADDR)))" --mmc-dev "$IMX8MN_MMC_DEV" \
         --from "${IMX8MN_FROM:-linux}" --wait "$wait_s" --xfer-bound "$xfer" --run-bound "$RUN_BOUND" \
-        --return-bound "$RETURN_BOUND" --reads-dir "$RD" 2> "$RD/events.log" || rc=$?
+        --return-bound "$RETURN_BOUND" --end-re "$KIND_END_RE" --reset-grace "$RESET_GRACE" --reads-dir "$RD" 2> "$RD/events.log" || rc=$?
     meta session_rc "$rc"
     case "$rc" in
     4) die "the console is busy (another client holds the bridge) or unreachable: nothing was typed" 3 ;;
@@ -406,7 +444,9 @@ imx8mn_py() { IMX8MN_TOOLS_DIR=$HERE python3 -I -c "$IMX8MN_PY" "$@"; }
 #       is refused. Opens nothing.
 #   session probe|run ADDR RAW TS [--image F] --addr A --window W --mmc-dev D
 #           --from linux|power --wait S --xfer-bound S --run-bound S
-#           --return-bound S --reads-dir DIR
+#           --return-bound S --reads-dir DIR [--end-re RE] [--reset-grace S]
+#       (run: ends on RE, the image's own end line, then waits --reset-grace
+#       for SPL; --run-bound is the bound for the end line or SPL, a hang)
 #       the session (the header of tools/board/imx8mn.sh); events on stderr.
 #       Exit 0 as asked; 3 stopped before the board was changed; 4 busy or
 #       unreachable; 5 silent; 6 a step at the prompt failed, `boot` typed,
@@ -849,9 +889,20 @@ def session(a):
             ev("step_failed", lines[4])
             return 6 if boot_linux(con, a) else 7
         ev("go", a.addr)
-        name, at2 = con.wait([("spl", SPL, False)], a.run_bound, at)
-        if not name:
-            ev("run_bound", "no U-Boot SPL within %d s of the go" % a.run_bound)
+        # the run is over when the image prints its own end line (a.end_re);
+        # run_bound is only how long to wait for it before calling it a hang
+        pats = [("spl", SPL, False)]
+        if a.end_re:
+            pats.insert(0, ("end", re.compile(a.end_re.encode()), False))
+        name, at2 = con.wait(pats, a.run_bound, at)
+        if name == "end":
+            ev("end_line", "after the go, by the image's own end line")
+            name, at2 = con.wait([("spl", SPL, False)], a.reset_grace, at2)
+            if not name:
+                ev("run_bound", "end line seen, no U-Boot SPL within %d s after it" % a.reset_grace)
+                return 7
+        elif not name:
+            ev("run_bound", "no end line and no U-Boot SPL within %d s of the go" % a.run_bound)
             return 7
         ev("reset_seen")
         return 0 if linux_back(con, a, at2) else 7
@@ -1109,6 +1160,8 @@ def main(argv):
     s.add_argument("--wait", type=int, default=300)
     s.add_argument("--xfer-bound", type=int, default=600)
     s.add_argument("--run-bound", type=int, default=600)
+    s.add_argument("--end-re", default="")
+    s.add_argument("--reset-grace", type=int, default=120)
     s.add_argument("--return-bound", type=int, default=300)
     s.add_argument("--reads-dir", default=".")
     s = sub.add_parser("files")
