@@ -260,6 +260,11 @@ if(CONFIG_YAKOGL_DRV_DISPLAY_RUST OR CONFIG_YAKOGL_DRV_GPU_PVR_RUST OR CONFIG_YA
   if(CONFIG_YAKOGL_DRV_GPU_VIVANTE_1000MHZ)
     list(APPEND _yd_features vivante-1000mhz)
   endif()
+  if(CONFIG_YAKOGL_IMX8MN_GPU_POWER)
+    # soc::imx8mn::gpu_power (over soc::imx8mp::ccm) behind
+    # lib/board/imx8mn/gc_power_imx8mn.c (ffi::yd_gc_power_on_imx8mn)
+    list(APPEND _yd_features imx8mn imx8mp vivante)
+  endif()
   if(CONFIG_GC_COMMON_PANEL_CONSOLE)
     # soc::imx8mp::media::lcdif_unreachable behind lib/board/imx8mp/gc_panel_console.c
     list(APPEND _yd_features imx8mp)

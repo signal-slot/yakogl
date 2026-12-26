@@ -364,6 +364,9 @@ config YAKOGL_BOARD_RECORD_RUST
 rsource "am62p/Kconfig"
 rsource "imx8mp/Kconfig"
 
+# The i.MX 8M Nano's GPU power-up for the Vivante driver (imx8mn/Kconfig).
+rsource "imx8mn/Kconfig"
+
 # The NanoPC-T6 (RK3588) glue, on every image built for the board, and its
 # part of the board layer above (nanopc_t6/Kconfig).
 rsource "nanopc_t6/Kconfig"
