@@ -106,6 +106,62 @@ fn gl_test() {
     }
 }
 
+/// dEQP-GLES2 for `pf_deqp`: `PF_DEQP_LIB` names the directory
+/// deqp-build.sh writes (`libpf_deqp_main.a`, `libpf_deqp.a`, `libs`,
+/// `target`). The two archives and the C++ library are `pf_deqp`'s own
+/// `#[link]`s (in the binary, so they come before the Rust libraries that
+/// define the GL and EGL entry points they call, and before the C
+/// library); their search path, dEQP's `-l` flags and the `--wrap`s of the
+/// three test log calls
+/// (`pf_deqp`'s per-case lines) are this build's. Without it `pf_deqp` is
+/// built without dEQP (the cfg `pf_deqp_linked` unset): the runner and its
+/// tests only.
+fn deqp() {
+    println!("cargo::rustc-check-cfg=cfg(pf_deqp_linked)");
+    println!("cargo:rerun-if-env-changed=PF_DEQP_LIB");
+    let Some(dir) = std::env::var_os("PF_DEQP_LIB").filter(|v| !v.is_empty()) else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(dir);
+    let read = |f: &str| {
+        let p = dir.join(f);
+        println!("cargo:rerun-if-changed={}", p.display());
+        std::fs::read_to_string(&p).unwrap_or_else(|e| {
+            panic!("PF_DEQP_LIB: {}: {e} (tools/mali/panfrost/deqp-build.sh writes it)", p.display())
+        })
+    };
+    let target = std::env::var("TARGET").unwrap_or_default();
+    let built_for = read("target");
+    if built_for.trim() != target {
+        panic!(
+            "PF_DEQP_LIB={}: its objects are for {}, this build is for {target} (deqp-build.sh --host builds the host's)",
+            dir.display(),
+            built_for.trim()
+        );
+    }
+    for a in ["libpf_deqp_main.a", "libpf_deqp.a"] {
+        println!("cargo:rerun-if-changed={}", dir.join(a).display());
+    }
+    println!("cargo:rustc-link-search=native={}", dir.display());
+    for f in ["qpTestLog_startCase", "qpTestLog_endCase", "qpTestLog_terminateCase"] {
+        println!("cargo:rustc-link-arg-bin=pf_deqp=-Wl,--wrap={f}");
+    }
+    /* dEQP's own -l flags (the C library's, std links them too) and the
+     * shared libraries a host build names by path. They come last on the
+     * line, where the linker is back in -Bdynamic; a static program (the
+     * board's, crt-static) takes them static as well. */
+    let crt_static = std::env::var("CARGO_CFG_TARGET_FEATURE").is_ok_and(|f| f.split(',').any(|f| f == "crt-static"));
+    if crt_static {
+        println!("cargo:rustc-link-arg-bin=pf_deqp=-Wl,-Bstatic");
+    }
+    for l in read("libs").lines().map(str::trim).filter(|l| !l.is_empty()) {
+        println!("cargo:rustc-link-arg-bin=pf_deqp={l}");
+    }
+    println!("cargo:rustc-cfg=pf_deqp_linked");
+    /* deqp-build.sh's data directory beside it (tests/deqp_runner.rs) */
+    println!("cargo:rustc-env=PF_DEQP_DATA={}", dir.join("../data").display());
+}
+
 /// Run a build step; its failure stops the build with its output.
 fn run(mut c: Command, what: &str) {
     match c.output() {
@@ -122,12 +178,24 @@ fn run(mut c: Command, what: &str) {
 
 fn main() {
     gl_test();
+    deqp();
     let build = git(&["describe", "--always", "--dirty"]).unwrap_or_else(|| "unknown".into());
     println!("cargo:rustc-env=YAKOGL_MALI_PANFROST_BUILD={build}");
     // Run again when HEAD or the branch it names moves (not the index: see
     // tools/mali/panthor/build.rs). A path that does not exist is never
     // watched: cargo would rerun the script on every build.
-    let mut watch = vec!["HEAD".to_string(), "packed-refs".to_string()];
+    //
+    // HEAD's reflog (`logs/HEAD`, this worktree's own) is the one file every
+    // move of HEAD writes: a commit, amend, reset, merge or checkout appends
+    // a line to it (core.logAllRefUpdates, on in a repository with a work
+    // tree). HEAD itself changes on a checkout only, and the branch's loose
+    // ref may not exist when the script runs: once `git gc` or `git
+    // pack-refs` has moved the branch into packed-refs, the next commit
+    // writes a new loose ref that was not watched and leaves HEAD and
+    // packed-refs as they were, so the stamp stayed at the old commit. The
+    // three are still watched for a repository that keeps no reflog, and
+    // `reftable` for one whose refs (and logs) live there.
+    let mut watch = ["logs/HEAD", "HEAD", "packed-refs", "reftable"].map(String::from).to_vec();
     if let Some(r) = git(&["symbolic-ref", "-q", "HEAD"]) {
         watch.push(r);
     }
@@ -138,6 +206,13 @@ fn main() {
             }
         }
     }
+    // `--dirty` follows the sources the binaries are built from: this
+    // crate's, the library's and the files they take from beside it
+    // (src/lib.rs's `#[path]`, src/gl_tri.rs's shaders), so an edit there
+    // restamps them too.
+    println!("cargo:rerun-if-changed=../panthor-gles/src/instrument.rs");
+    println!("cargo:rerun-if-changed=../testdata/tri.vert");
+    println!("cargo:rerun-if-changed=../testdata/tri.frag");
     println!("cargo:rerun-if-changed=src");
     // The binaries link the library: a library edit must restamp them too.
     println!("cargo:rerun-if-changed=../../../src");

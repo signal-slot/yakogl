@@ -362,7 +362,8 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
    framework/common/tcuCompressedTexture.cpp), src/gl/etc2.rs (the ETC2/EAC
    decoder, modelled on the same file), tools/v3d/tex_filter_ref.h,
    tex_mip_case.h, tex_cubemip_case.h (reference arithmetic and geometry),
-   and the patches tools/cts/cts-yakogl-*.patch.
+   and the patches tools/cts/cts-yakogl-*.patch and
+   tools/mali/panfrost/deqp/cts-yakogl-static.patch.
    tools/cts/testdata/wedge-shaders/*.vert, *.frag: the four
    shaders.algorithm.{hsl_to_rgb,rgb_to_hsl}_* programs, built from the
    template of modules/gles2/functional/es2fShaderAlgorithmTests.cpp

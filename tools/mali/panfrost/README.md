@@ -53,6 +53,9 @@ bifrost_tri_tests.rs` writes them).
 | `src/mock_g31.rs` | the G31 mock OSAL: answers as the board's panfrost does and keeps every buffer and kick (the host tests' and `pf_gltest --mock`'s) |
 | `src/gl_scene.rs`, `tests/gl_ref.rs`, `jm_ref/gl/` | every jm_ref scene drawn through EGL and GL on the mock and walked against Mesa's excerpt; the GL path's own scenes |
 | `src/bin/pf_gltest.rs`, `tests/gltest_mock.rs` | gl_test on the G31 (below), and its host run on the mock |
+| `src/bin/pf_deqp.rs`, `tests/deqp_runner.rs` | dEQP-GLES2 on the G31, resumable on the board (below), and its runner's host tests |
+| `deqp-build.sh`, `deqp/cts-yakogl-static.patch` | dEQP-GLES2's libraries for `pf_deqp`, for aarch64 or the host |
+| `src/lib.rs` `instrument` | tools/mali/panthor-gles/src/instrument.rs, included: the refusal instrument the T6's dEQP library has |
 | `tests/jm_tri.rs`, `tests/jm_ref.rs`, `tests/jm_programs.rs` | `pf_tri`'s frame rebuilt through `jm/` to its bytes; every scene built through `jm/` and compared field by field with Mesa's; the program records the scenes draw |
 | `internal_ref.py` | Mesa's frame shaders for the G31 (the colour, depth, stencil and depth/stencil preloads) drawn on the shim, cut into `tools/mali/testdata/v7/internal/` (NIR, the three BIR prints, the code), which the product's own build of them is held to (`src/shaderc/online/mali/snir/preload_bifrost_tests.rs`) |
 
@@ -447,6 +450,206 @@ or the sweep stopped, 2 on a usage error, else 0 (a REFUSED case is not a
 failure: it is the histogram's).
 A faulted job also shows in `dmesg`.
 
+## pf_deqp
+
+```
+pf_deqp [--mock] --results FILE [--cases FILE] [--filter PATTERN]... [--data DIR]
+        [--timeout S] [--batch N] [--max-wedged N] [--surface N] [--rerun-lost] [--keep-qpa]
+pf_deqp --summary FILE [--list STATUS]
+```
+
+dEQP-GLES2 on the G31 through the library and this crate's OSAL, as the
+NanoPC-T6 runs it over panthor. What is the T6's, used as it is:
+
+- dEQP itself: VK-GL-CTS at `CTS_COMMIT` of `tools/cts/mali-deqp-build.sh`
+  (`deqp-build.sh` reads it from there) with the platform port of
+  `tools/cts/cts-yakogl-target.patch` (a pbuffer-only EGL default display);
+  the case list `tools/cts/gles2-mustpass.txt`; dEQP's arguments of
+  `tools/cts/mali-deqp-run.sh` (`--deqp-surface-type=pbuffer`, 256x256,
+  `--deqp-log-images=disable`, `--deqp-log-shader-sources=enable`); and the
+  library with `report-es2`, as `tools/mali/panthor-gles` builds the T6's.
+- The refusal instrument: tools/mali/panthor-gles/src/instrument.rs, the
+  file the T6's libGLESv2.so.2 is built with, included here as the module
+  `instrument` (draws, shaders and programs refused, the first by name and
+  whole).
+- The results' words: dEQP's own status per case, and `Lost` with the T6's
+  reasons (`chunk-crash`, `chunk-hang`, `not-run`, `board-lost`).
+
+What differs, and why:
+
+- One static program. The T6 runs a dynamic deqp-gles2 that dlopen()s the
+  YakoGL pair; here dEQP is linked into `pf_deqp` directly (EGL and GLES2
+  through dEQP's direct-link tables, as the Zephyr boards' dEQP;
+  `deqp/cts-yakogl-static.patch` adds that target), so the board needs no
+  library and no glibc of a given version, and no other libGLESv2 can be
+  picked up by mistake.
+- The runner is on the board. The T6's runner drives the board over ssh row
+  by row from the host; this board is slow and small, a full run takes many
+  hours, so `pf_deqp` runs there by itself, writes a line per case as it
+  ends and can be stopped and started again.
+- Per case, not per chunk: a child prints a line when each case starts and
+  ends (`qpTestLog_startCase` and `qpTestLog_endCase` of dEQP's test log,
+  wrapped at the link, `build.rs`) with that case's own counts, so a GPU
+  fault, a refusal, a crash or a hang is the case's, not a row's.
+- The job fault read-back is in the verdict, as in `pf_gltest`: panfrost
+  signals a faulted job's syncobj like a finished one and reports the fault
+  in the kernel log only, so the OSAL reads the Job Header of every job of
+  each completed kick (`osal::faults`). A case with a faulted job (its
+  header holds a fault, a status past 0x3f: the kernel's rule) or with GPU
+  work the library lost (`yakogl_gpu_work_lost`) is `Fault`, whatever dEQP
+  said (dEQP's status is then in the detail). A case whose only bad jobs
+  did not end and hold no fault is `JobTimeout`: panfrost stops a job at
+  its 500 ms job timeout (`gpu sched timeout` in `dmesg`), resets the GPU
+  and cancels the job, which is a frame too long for the kernel, not a
+  GPU fault (docs/notes/mali-arch7-backend.md section 9). Before a
+  case's end line the child calls glFinish, so the case's kicks are read
+  back as its own.
+
+### The run
+
+The runner (the parent) runs dEQP in children of its own, one at a time,
+each over the next `--batch` (100) cases that have no line yet, in a
+process group of its own, with stdout and stderr on one pipe. Every line a
+child writes goes to `FILE.d/p<N>.log`; its test log to `FILE.d/p<N>.qpa`,
+kept only when one of its cases did not pass (`--keep-qpa`: always). For
+each case the parent appends a line to `FILE` and syncs it, so a board that
+resets keeps every line written:
+
+```
+case  status  detail  draws_refused  shaders_refused  work_lost  job_faults  refusal  seconds
+```
+
+| status | when |
+| --- | --- |
+| dEQP's (`Pass`, `Fail`, `NotSupported`, `QualityWarning`, `CompatibilityWarning`, `ResourceError`, `InternalError`, `Crash`, `Timeout`, ...) | the case ended in dEQP; `detail` is dEQP's text |
+| `Fault` | the case ended, and a job of it faulted or the library lost work; `detail` is the counts, dEQP's status and text, and the first faulted job (`kick N: job at ... exception status ..., fault pointer ...`) |
+| `JobTimeout` | the case ended, and its only bad jobs did not end and hold no fault (the kernel's job timeout); `detail` is their count, whether the GPU finished later work of the case, dEQP's status and text, and the first such job |
+| `Lost` `chunk-crash` | the child died inside the case (a signal or an exit); the next child goes on after it |
+| `Lost` `chunk-hang` | no end within `--timeout` (120 s) of its start: the child is killed with its group; the next child goes on after it. A child that begins no case within the timeout loses its first case so |
+| `Lost` `not-run` | a child that ended normally never began it (dEQP does not know the name) |
+| `Lost` `board-lost` | it was running when the board went down: found on the next start (below) |
+
+`refusal` is the case's first refusal, whole: `draw: ...` (the backend's
+string), `compile: ...` or `link: ...` (the compiler's log, read into 8 KiB);
+`-` when none. The library logs the first refused draw of a process only,
+so a later case of the same child whose draw is refused names the process's
+first reason, marked so.
+
+`--filter PATTERN` (repeatable; `*` matches anything, dots too) takes the
+cases of the list that match, e.g. `'dEQP-GLES2.functional.color_clear.*'`.
+`--cases` is the list (default `gles2-mustpass.txt` beside the binary),
+`--data` dEQP's archive directory, the one holding `gles2/` (default
+`data` beside the binary).
+
+Stopping: after `--max-wedged` (3) consecutive cases after which the GPU
+finished no work, or a child that cannot be reaped after SIGKILL (stuck in
+the kernel: it may still hold the GPU), the run stops (`pf_deqp: STOPPING:
+...`, exit 1); more work on a wedged GPU only deepens the wedge. What counts
+is evidence about the GPU, not the verdict: a `Lost` crash or hang counts;
+a `Fault` or `JobTimeout` counts only when no kick of the case finished
+DONE after its first bad job; a kick finished DONE in a case, or a case with
+no bad job, ends the streak. So cases whose jobs the kernel stopped while
+the GPU went on working (dEQP-GLES2 flush_finish.*) do not stop the run.
+The cases after the stop have no line.
+
+Resuming: start the same command again. Every case with a line is skipped;
+`--rerun-lost` runs the `Lost` ones again (a case's last line is its
+result). The case a child is running is kept in `FILE.inflight` with the
+boot id; found there with no line after a reboot it becomes `Lost
+board-lost` and the run goes on after it; after the runner alone was
+stopped (same boot) it runs again.
+
+`/dev/kmsg` gets `yakogl-run-start pf_deqp p<N> <first case>` and
+`yakogl-run-end pf_deqp p<N>` around each child (when writable: root), so
+a kernel line in `dmesg` (`js fault`, `gpu sched timeout`, `Unhandled Page
+fault`, as under `pf_tri`) names the child whose `p<N>.log` and results
+lines go with it. `PF_KICK_DUMP` works in the children as in `pf_gltest`.
+
+`--summary FILE` counts the statuses, lists every `Fault`, `JobTimeout`,
+`Lost`, `Crash`, `Timeout` and `InternalError` case with its detail and prints the refusal
+histogram; `--list STATUS` prints the cases of one status.
+
+`--mock` runs the children on the G31 mock OSAL: no GPU runs the kicks, so
+dEQP's verdicts on pixels mean nothing; what it tells, on any host, is which
+cases the GL path builds and why the others are refused. The mock keeps
+every buffer (its memory only grows), so keep its batches small.
+
+### The board's limits
+
+- Memory: 1 GB and no swap. One child at a time, a fresh one every
+  `--batch` cases, so what a child leaks or keeps is given back; the parent
+  is small. The heap is the OSAL's 128 MiB HEAP buffer (pages on demand).
+- Storage: the stripped binary (about 18 MiB: dEQP, the library and the
+  compiler in one), the data directory (`data/gles2/`, about 1.1 MiB: the
+  shader test files and the textures dEQP reads) and the case list (1.4
+  MB); together about 8 MiB as a gzip tarball. The results file grows by a
+  line a case, the logs by a few lines a case, the kept test logs with
+  their shader sources.
+- The SD card: two synced writes a case (`FILE.inflight` and `FILE`).
+- Time: the runner's own cost is a process start a batch and the synced
+  writes; dEQP's cases are what take the time, at the board's CPU (the
+  in-process compiler runs per shader).
+- Run it detached from the ssh session (`setsid nohup ... &`), so a dropped
+  connection does not stop it, and read `FILE` or `--summary` while it runs.
+
+### Build
+
+1. The CTS clone of `tools/cts/mali-deqp-build.sh` (VK-GL-CTS at its
+   commit) with the external sources its configure needs: all of
+   `external/fetch_sources.py`, or only `zlib`, `libpng`, `spirv-tools`,
+   `spirv-headers`, `glslang`, `jsoncpp`, `vulkansc-pcutil` and `amber` at
+   that script's pins, in `external/<name>/src`. `CTS=<clone>`.
+2. dEQP's libraries, `-j4` (`JOBS`):
+   ```
+   CTS=<clone> tools/mali/panfrost/deqp-build.sh            # aarch64: build/cts/pf-aarch64
+   CTS=<clone> tools/mali/panfrost/deqp-build.sh --host     # the host's, for --mock
+   ```
+   The aarch64 build uses `MALI_DEQP_TOOLCHAIN` (`TOOLCHAIN=` its
+   directory), the T6's cross gcc. Each writes `lib/` (what `pf_deqp`
+   links) and `data/gles2/` under its build directory.
+3. `pf_deqp`, static, with the same cross gcc as the linker (as
+   `pf_gltest`):
+   ```
+   PF_DEQP_LIB=build/cts/pf-aarch64/lib \
+   CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=<toolchain>/bin/aarch64-linux-gnu-gcc \
+   CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C target-feature=+crt-static" \
+     cargo build -p yakogl-mali-panfrost --features report-es2 --release \
+       --target aarch64-unknown-linux-gnu --bin pf_deqp
+   <toolchain>/bin/aarch64-linux-gnu-strip -o pf_deqp <target dir>/aarch64-unknown-linux-gnu/release/pf_deqp
+   ```
+   For the host: `PF_DEQP_LIB=build/cts/pf-host/lib cargo build -p
+   yakogl-mali-panfrost --features report-es2 --bin pf_deqp`. Without
+   `PF_DEQP_LIB` the binary has the runner only (its child says so, exit 2);
+   without `report-es2` its child refuses to run dEQP.
+
+### Run on the board
+
+Copy `pf_deqp`, `tools/cts/gles2-mustpass.txt` and the data directory
+(`data/gles2/`, the build's `data`) into one directory, e.g. `/root/deqp`
+(from the host: `tar czf - pf_deqp gles2-mustpass.txt data | ssh <board>
+'mkdir -p /root/deqp && tar xzf - -C /root/deqp'`):
+
+```
+/root/deqp/pf_deqp
+/root/deqp/gles2-mustpass.txt
+/root/deqp/data/gles2/...
+```
+
+and run there as a user that may open the render node (`YAKOGL_MALI_DEV`,
+else `/dev/dri/renderD128`):
+
+```
+cd /root/deqp
+./pf_deqp --results smoke.tsv --filter 'dEQP-GLES2.info.*' --filter 'dEQP-GLES2.functional.color_clear.*'
+setsid nohup ./pf_deqp --results full.tsv > full.out 2>&1 < /dev/null &
+./pf_deqp --summary full.tsv
+```
+
+The same command started again goes on after the last line (after a
+reboot too). To take the results home: `ssh <board> 'tar czf - -C
+/root/deqp full.tsv full.tsv.d full.out' | tar xzf -`, then `pf_deqp
+--summary full.tsv` on the host (any build of it reads the file).
+
 ## Host checks
 
 - `cargo test -p yakogl-mali-panfrost`: the layout pins, the job bytes
@@ -469,5 +672,10 @@ A faulted job also shows in `dmesg`.
 - `tools/mali/panfrost/job_ref.sh <Mesa 26.2.1 src/panfrost/genxml/v7.xml>`:
   packs the `job` tests' cases with Mesa's `gen_pack.py` output and compares
   them with `job_ref.expected`. `JOB_REF_UPDATE=1` rewrites it.
+- `cargo test -p yakogl-mali-panfrost --test deqp_runner`: `pf_deqp`'s
+  runner over a stand-in child (filters, a line per case, the Lost
+  reasons, the timeout, the stop, resuming); with a `pf_deqp` built with
+  `PF_DEQP_LIB` (the host's) and `--features report-es2`, also a few cases
+  of several groups through the real dEQP on the mock.
 - The gate rows: `clippy` and `test` of the crate (`tools/mali/check.rows`)
   and its aarch64 clippy (`tools/gate/rows/mali-panfrost-aarch64-clippy.sh`).
