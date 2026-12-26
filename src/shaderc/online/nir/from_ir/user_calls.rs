@@ -115,11 +115,17 @@
 //! local_arrays.rs's: one `param` copied whole), an
 //! argument of `out` that is no whole variable, a result of a structure
 //! or array, a matrix result computed in another class than the
-//! function's, a function that ends without a `return`), a
-//! sampler parameter (glsl_to_nir derefs its uniform at the call), a read
+//! function's, a function that ends without a `return`), a read
 //! of a parameter the front end folded (a constant argument), and the
 //! shapes where the IR shares one value between two of these places (but
 //! nested calls of bodies of no instruction).
+//!
+//! A parameter that holds a sampler has no variable: glsl_to_nir's call
+//! parameter is the uniform's deref, which inlining puts where the body
+//! reads it, and the front end has those reads as the uniform's own. An
+//! `int` parameter that indexes an array of one element at run time is
+//! read for the `deref_array`, which the front end has as element 0 with
+//! no compare ([`Emit::dropped_index`]: the read stays, unread).
 
 use super::*;
 use crate::shaderc::online::ir::{CallParam, CallRead, LocalId, Range, Type as IrType, UserCall, VarDecl};
@@ -404,11 +410,18 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
                         moved[s as usize] = true;
                     }
                 }
-                /* glsl_to_nir derefs the uniform at the call
-                 * (glsl_to_nir.cpp:1830-1832), the look-up reads that deref */
-                CallParam::Sampler => {
-                    return Err(shape("a sampler parameter (glsl_to_nir derefs its uniform at the call; not built)"))
-                }
+                /* a parameter that holds a sampler (a sampler, or a
+                 * structure or array of structures with one): glsl_to_nir
+                 * makes no `param` of it, the call's parameter is the
+                 * argument's deref, `deref_var` of the uniform
+                 * (glsl_to_nir.cpp:1828-1832), and nir_inline_functions
+                 * puts that deref where the body reads the parameter, before
+                 * nir_lower_samplers. The front end binds the parameter to
+                 * the uniform by name (lower.rs `Run::Uniform`): the body's
+                 * reads of it are the uniform's own (a look-up's sampler, a
+                 * member's load), as in a body that names the uniform, so
+                 * nothing is made here */
+                CallParam::Sampler => {}
             }
         }
         /* a mediump or lowp float result: `<name>_retval` is mediump
@@ -718,8 +731,10 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
     }
     /* a read no operation takes: the front end folded a constant argument
      * through the parameter (`b.w` of `vec4(0.0, 0.0, 0.0, 1.0)` a divisor
-     * it takes the reciprocal of), or an expression with no effect */
-    if e.ready.as_slice().iter().any(|r| r.2 != u32::MAX) {
+     * it takes the reciprocal of), or an expression with no effect; but
+     * an `int` index of an array of one, whose `load_deref` stays unread
+     * ([`Emit::dropped_index`]) */
+    if e.ready.as_slice().iter().any(|r| r.2 != u32::MAX && !e.dropped_index(r.0, r.1)) {
         return Err(shape(
             "a parameter's read no operation takes (the front end folded a constant argument into its reader, or \
              GLSL drops the expression; Mesa reads the parameter's variable)",
@@ -1990,6 +2005,19 @@ impl<'a> Emit<'_, 'a> {
         let n = usize::from(self.calls[k as usize].ret_ty.comps.clamp(1, 4));
         self.set_read_form(got, &swizzle[..n], Splat::Swizzle);
         Ok(Some(Src { val: ValueId(got), swizzle }))
+    }
+
+    /// The call `k`'s parameter `j` is an `int` of a value the front end
+    /// does not know (no constant): a read of it no operation takes is
+    /// the index of an array of one element, `u[ndx]` of `uniform S
+    /// u[1]`, which the front end reads at element 0 (lower.rs
+    /// `select_among` makes no compare of one element). glsl_to_nir reads
+    /// `param` for the `deref_array` (glsl_to_nir.cpp:2850-2867); that
+    /// read stays, the element's dereference is the IR's (the index of an
+    /// array of one is 0 for every defined read, ES 1.00 5.7).
+    fn dropped_index(&self, k: u32, j: u8) -> bool {
+        self.param(k, j)
+            .is_some_and(|(_, src, ty)| ty.scalar == ScalarType::I32 && ty.comps == 1 && !is_constant(self.m, src.val))
     }
 
     /// The old instruction `i`, its sources read at this place.

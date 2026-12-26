@@ -4,16 +4,16 @@
 //! Mesa's words) on the Mali's shader NIR path (feature `mali-shader-nir`,
 //! src/shaderc/online/nir/, issue #11251, docs/notes/mali-shader-nir.md).
 //!
-//! They are programs the path refuses at a parameter's read of
+//! They are programs the path refused at a parameter's read of
 //! src/shaderc/online/nir/from_ir/ (`NO_RECORD`, `FOLDED`). The light*
 //! programs copy an element of a structure uniform array whole at a
 //! parameter's index (`Light light = u_lights[ndx];`): the selects'
 //! compares share the parameter's one read (user_calls.rs
 //! `index_compare`), and the copy is Mesa's split `copy_deref` of
 //! `u_lights[ndx]` (aggregate_uniform.rs `uniform_copy`). light1omni's
-//! array is of one element: the front end reads it with no index, so no
-//! operation takes the parameter's read that Mesa's `deref_array` has
-//! (`FOLDED`).
+//! array is of one element: the front end reads it with no index, and the
+//! parameter's read that Mesa's `deref_array` has is emitted beside it
+//! (user_calls.rs `dropped_index`).
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product is byte-equal to the reference in every region.
@@ -36,12 +36,13 @@ use yakogl::shaderc::online::mali::snir::{product, PassError};
 /// the record does not have.
 const NO_RECORD: &str = "glsl_to_nir: a parameter's read the record does not have";
 
-/// The same family at a constant argument the front end folded, or an
-/// index of a uniform array of one element (light1omni).
+/// The refusal the same family had at a constant argument the front end
+/// folded, or at an index of a uniform array of one element (light1omni).
 const FOLDED: &str = "glsl_to_nir: a parameter's read no operation takes (the front end folded a constant argument into its reader, or GLSL drops the expression; Mesa reads the parameter's variable)";
 
 /// The programs the path compiles to Mesa's words, in the product too.
 const LOWERED: &[&str] = &[
+    "deqp_snsy_light1omni",
     "deqp_snsy_light4dir",
     "deqp_snsy_light4omni",
     "deqp_snsy_light6omni",
@@ -55,11 +56,12 @@ const LOWERED: &[&str] = &[
 
 /// What the product (the GL core's compile and link) gives for a pair.
 enum Product {
-    /// Mesa's words, byte for byte (light1omni, with its structure
-    /// members' values, tests/mali_ref/mod.rs `STRUCT_VALUES`).
+    /// Mesa's words, byte for byte. No pair is refused now (the qo_* and
+    /// light* pairs moved to LOWERED); kept for a pair the path refuses
+    /// again.
+    #[allow(dead_code)]
     Equal,
-    /// It compiles the pair, but not to Mesa's words. No refused pair is
-    /// one now; kept for a pair the path refuses again.
+    /// It compiles the pair, but not to Mesa's words.
     #[allow(dead_code)]
     Differs,
 }
@@ -72,8 +74,8 @@ struct Refused {
     product: Product,
 }
 
-/// The programs the path still refuses.
-const REFUSED: &[Refused] = &[Refused { name: "deqp_snsy_light1omni", path: FOLDED, product: Product::Equal }];
+/// The programs the path still refuses: none now.
+const REFUSED: &[Refused] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
