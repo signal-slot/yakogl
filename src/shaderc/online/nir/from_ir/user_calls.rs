@@ -110,7 +110,7 @@
 //! argument's read the constructor's of a one-lane value or none.
 //!
 //! Refused by name: what the record names (a
-//! void function's early return, an `out` or `inout` matrix parameter
+//! void function's return in a loop or on some paths only, an `out` or `inout` matrix parameter
 //! (an `in` one is matrix_params.rs's, a structure or an array one
 //! local_arrays.rs's: one `param` copied whole), an
 //! argument of `out` that is no whole variable, a result of a structure

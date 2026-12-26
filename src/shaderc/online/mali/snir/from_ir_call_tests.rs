@@ -1357,10 +1357,15 @@ fn call_shapes_outside_the_rules_are_refused_by_name() {
         std::format!("precision highp float; precision highp int; uniform vec4 u; varying vec4 v; {decls} void main() {{ {body} }}")
     };
     let cases: &[(String, &str)] = &[
-        /* no return_tmp in a void function's early return */
+        /* a void function's return in a loop: the front end's flag form,
+         * no reference yet (the one in an `if` that always returns is
+         * built, tests/mali_snir_snfr.rs) */
         (
-            fs("void f(float x) { if (x > 0.5) return; gl_FragColor = vec4(x); }", "f(u.x);"),
-            "a return before the end of a void function",
+            fs(
+                "void f(float x) { for (int i = 0; i < 4; i++) { if (x > float(i)) return; } gl_FragColor = vec4(x); }",
+                "f(u.x);",
+            ),
+            "a return of a void function in a loop or on some paths only",
         ),
         /* the front end folds a constant argument through the parameter */
         (
