@@ -1,0 +1,36 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
+<!-- synthetic page in github.com markup, for tools/ci_stats_selftest.sh -->
+<!DOCTYPE html>
+<html><head><title>fixture</title></head><body>
+<script type="application/json" id="client-env">{"locale":"en"}</script>
+<react-app app-name="actions"><script type="application/json" data-target="react-app.embeddedData">{"payload": {"other": true}}</script></react-app>
+<check-steps         class="js-socket-channel"         data-job-status="completed"         data-use-actions-ux>
+<check-step             data-name="Set up job"             data-number="1"             data-conclusion="success"             data-external-id="x1"             data-expand=""             data-started-at="2026-12-01T08:02:00Z"             data-completed-at="2026-12-01T08:03:00Z"             data-log-url=""             data-job-completed>
+</check-step>
+<check-step             data-name="Run actions/checkout@v4"             data-number="2"             data-conclusion="success"             data-external-id="x2"             data-expand=""             data-started-at="2026-12-01T08:03:00Z"             data-completed-at="2026-12-01T08:03:00Z"             data-log-url=""             data-job-completed>
+</check-step>
+<check-step             data-name="the gate environment (warm check, then the job-built dependencies; ./.github/actions/gate-env)"             data-number="3"             data-conclusion="success"             data-external-id="x3"             data-expand=""             data-started-at="2026-12-01T08:03:00Z"             data-completed-at="2026-12-01T08:06:00Z"             data-log-url=""             data-job-completed>
+</check-step>
+<check-step             data-name="a git configuration of this run&#39;s own"             data-number="4"             data-conclusion="success"             data-external-id="x4"             data-expand=""             data-started-at="2026-12-01T08:06:00Z"             data-completed-at="2026-12-01T08:06:00Z"             data-log-url=""             data-job-completed>
+</check-step>
+<check-step             data-name="tools/check.sh --no-clippy --changed &lt;merge base&gt; (a pull request, the rows its diff reaches)"             data-number="5"             data-conclusion="failure"             data-external-id="x5"             data-expand=""             data-started-at="2026-12-01T08:06:00Z"             data-completed-at="2026-12-01T09:32:00Z"             data-log-url=""             data-job-completed>
+</check-step>
+<check-step             data-name="Complete job"             data-number="35"             data-conclusion="failure"             data-external-id="x35"             data-expand=""             data-started-at="2026-12-01T09:32:00Z"             data-completed-at="2026-12-01T09:32:00Z"             data-log-url=""             data-job-completed>
+</check-step>
+</check-steps>
+<tr role="row"><td class="compact"><annotation-message class="d-flex">
+  <div><svg class="octicon octicon-info"></svg></div>
+  <div class="ml-1 overflow-hidden">
+    <a class="d-block no-underline" href="/signal-slot/yakogl/actions/runs/1002/job/2002#step:17:1">
+        <strong>the scope, failed rows and slowest rows as notices</strong>
+    </a>
+    <div class="color-fg-muted">
+      <div data-target="annotation-message.annotationContainer" class="text-small text-mono annotation--contracted">
+        <div>3 path(s), every row: x</div>
+      </div>
+      <button data-action="click:annotation-message#toggleExpansion" type="button">Show more</button>
+    </div>
+  </div>
+</annotation-message></td></tr>
+</body></html>

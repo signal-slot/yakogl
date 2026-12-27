@@ -486,7 +486,7 @@ with tempfile.TemporaryDirectory() as td:
     try:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             rc = cs.main(["--since", "2026-12-01T00:00:00Z", "--until", "2026-12-02T00:00:00Z",
-                          "--cache", td])
+                          "--cache", td, "--source", "api"])
         check("no token: exit 0", rc, 0)
         o = out.getvalue()
         check("no token: names what it left out",
@@ -499,7 +499,7 @@ with tempfile.TemporaryDirectory() as td:
         with contextlib.redirect_stdout(out):
             rc = cs.main(["--before", "2026-12-01T00:00:00Z..2026-12-02T00:00:00Z",
                           "--after", "2026-12-01T00:00:00Z..2026-12-01T12:00:00Z",
-                          "--cache", td])
+                          "--cache", td, "--source", "api"])
         o = out.getvalue()
         check("before/after: exit 0", rc, 0)
         check("before/after: both windows", "before: 2026-12-01T00:00:00Z .. 2026-12-02" in o
@@ -546,7 +546,7 @@ with tempfile.TemporaryDirectory() as td:
         o, e = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e):
             rc = cs.main(["--since", "2026-12-01T00:00:00Z", "--until",
-                          "2026-12-02T00:00:00Z", "--cache", td] + extra)
+                          "2026-12-02T00:00:00Z", "--cache", td, "--source", "api"] + extra)
         os.environ.pop("GH_TOKEN", None)
         return rc, e.getvalue()
     try:
