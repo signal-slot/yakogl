@@ -699,6 +699,11 @@ int yd_h618_gpu_off(const struct yd_h618_bases *b, uintptr_t gpu, void (*delay_u
 #define YD_H618_DISP_LINK    0 /* timing and link, the display engine closed */
 #define YD_H618_DISP_PATTERN 1 /* the TCON's own pattern, the display engine closed */
 #define YD_H618_DISP_LAYER   2 /* a framebuffer, XRGB8888, no padding */
+#define YD_H618_DISP_WINDOW  3 /* width x height pixels in the middle, on background */
+
+/* format of a window (the DE33's codes) */
+#define YD_H618_DISP_XRGB8888 4 /* bytes B, G, R, X */
+#define YD_H618_DISP_XBGR8888 5 /* bytes R, G, B, X */
 
 #define YD_H618_DISP_FB_BYTES_720P  0x00384000u
 #define YD_H618_DISP_FB_BYTES_1080P 0x007e9000u
@@ -707,11 +712,12 @@ int yd_h618_gpu_off(const struct yd_h618_bases *b, uintptr_t gpu, void (*delay_u
 
 struct yd_h618_disp {
 	uint32_t mode;       /* YD_H618_DISP_720P, _1080P */
-	uint32_t show;       /* YD_H618_DISP_LINK, _PATTERN, _LAYER */
+	uint32_t show;       /* YD_H618_DISP_LINK, _PATTERN, _LAYER, _WINDOW */
 	uint32_t pattern;    /* 1 colours, 2 greys, 3 black and white, 7 a grid */
-	uint32_t fb_pa;      /* 4 KiB aligned */
+	uint32_t fb_pa;      /* of a layer or a window; 4 KiB aligned */
 	uint32_t stop_after; /* the last stage run; 0: all */
-	uint32_t reserved;
+	uint32_t background; /* of a window: 0xRRGGBB */
+	uint32_t width, height, pitch, format; /* of a window: pixels, bytes per line, YD_H618_DISP_X* */
 	void (*stage)(uint32_t stage);  /* about to run */
 	void (*line)(const char *line); /* without its end of line */
 	void (*delay_us)(uint32_t us);
@@ -735,7 +741,7 @@ struct yd_h618_disp_report {
 	uint32_t debug;     /* TV_DEBUG_REG as read last */
 };
 
-_Static_assert(sizeof(struct yd_h618_disp) == 56, "struct yd_h618_disp");
+_Static_assert(sizeof(struct yd_h618_disp) == 72, "struct yd_h618_disp");
 _Static_assert(sizeof(struct yd_h618_disp_report) == 52, "struct yd_h618_disp_report");
 
 int yd_h618_disp_census(const struct yd_h618_disp *d);
