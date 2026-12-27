@@ -1,0 +1,25 @@
+block0 {
+32      %51 = MOV.i32 r48
+32      %33 = MOV.i32 r60
+32      %30 = MOV.i32 r1
+32      %29 = MOV.i32 r0
+32      %3 = LSHIFT_AND.i32 %33, #0x1f, #0x0.b0
+32x2    %6 = LD_TILE.v4.f16 #0xff000000, %3^, #0xed000
+32      %37, %38 = SPLIT.i32 %6^
+32      %14 = V2F32_TO_V2F16.clamp_0_1 u0, u0[1]
+32      %15 = V2F32_TO_V2F16.clamp_0_1 u1, u1[1]
+32      %12 = FADD.v2f16.clamp_0_1 %29^, #0x0.neg
+32      %13 = FADD.v2f16.clamp_0_1 %30^, #0x0.neg
+32      %16 = FMA.v2f16 %12^, %14, #0x0.neg
+32      %19 = FADD.v2f16 %14^.neg, #0x3c00.h00
+32      %21 = FMA.v2f16 %37^, %19^, %16^.neg
+32      %22 = FMA.v2f16 %13^, %15, #0x0.neg
+32      %24 = FADD.v2f16 %15^.neg, #0x3c00.h00
+32      %26 = FMA.v2f16 %38^, %24^, %22^.neg
+32      %46 = MOV.i32 %21^
+32      %47 = MOV.i32 %26^
+32x2    %27 = COLLECT.i32 %46^, %47^ 
+32      %50 = BLEND.f16 %27^, %33^, #0x19, #0xed000, _.h00, sr_count:2, sr_count_2:2
+        JUMP %51^
+}
+

@@ -15,6 +15,7 @@ the board's gl_test runs on (`yakogl-mali-panthor`,
 | --- | --- |
 | `Cargo.toml` | the crate `yakogl-mali-gles`, a cdylib. A member of the root workspace outside its `default-members`: it shares the root `Cargo.lock` (which every change to a root crate's dependencies updates, so `build.sh`'s `--locked` cannot go stale), and its release build is the root's profile `mali-gles`. A plain `cargo build` or `cargo test` at the root does not build it |
 | `src/lib.rs` | the library: the `yakogl` crate's GL and EGL entry points, the load-time constructor, the two contract lines |
+| `src/instrument.rs` | the refusal instrument: the draws counted, the refused draws, shaders and programs counted and named whole (the backend's, the shader back end's and the OSAL log's entries wrapped). tools/mali/panfrost's `pf_deqp` includes the same file (its module `instrument`), so the G31's dEQP runs name refusals as this pair does |
 | `src/build.rs` | the `git describe` stamp of the loaded line |
 | `src/deqp-entry-points.txt` | the 44 EGL and 142 ES 2.0 names dEQP looks up, from VK-GL-CTS 93bca01 (the file says where each list comes from) |
 | `build.sh <outdir>` | builds both objects for `aarch64-unknown-linux-gnu` |

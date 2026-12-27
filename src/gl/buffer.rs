@@ -997,6 +997,8 @@ static RETIRED: Global<[Retired; RETIRED_SLOTS]> = Global::zeroed();
 /// glCopyBufferSubData, glReadPixels into a pack buffer, the transform
 /// feedback capture); glBufferData releases the slots instead.
 fn note_write(group: u8, h: GLuint, lo: usize, hi: usize) {
+    /* and the bounds of the indices there (`index_bounds`) */
+    super::index_bounds::written(group, h, lo, hi);
     // SAFETY: single-threaded by contract.
     let slots = unsafe { RETIRED.get() };
     for r in slots.iter_mut().filter(|r| r.buffer == h && r.group == group && h != 0) {
@@ -1051,6 +1053,9 @@ fn retire(group: u8, h: GLuint, kick: u32, mem: &mut OsalGpuMem) {
 /// Buffer `from` of `group` moved to slot `to` (`move_orphan`): its retired
 /// storages and their dirty ranges go with it.
 fn retired_moved(group: u8, from: GLuint, to: GLuint) {
+    /* the index bounds kept by name are not carried (`index_bounds`) */
+    super::index_bounds::forget(group, Some(from));
+    super::index_bounds::forget(group, Some(to));
     // SAFETY: single-threaded by contract.
     let slots = unsafe { RETIRED.get() };
     for r in slots.iter_mut().filter(|r| r.buffer == from && r.group == group && from != 0) {
@@ -1061,6 +1066,9 @@ fn retired_moved(group: u8, from: GLuint, to: GLuint) {
 /// Free the retired storages of buffer `h` of `group`, or of every buffer of
 /// the group when `h` is `None` (the group's end).
 pub(super) fn release_retired(group: u8, h: Option<GLuint>) {
+    /* the buffer's storage is respecified or gone: so are the bounds of
+     * its indices (`index_bounds`) */
+    super::index_bounds::forget(group, h);
     // SAFETY: single-threaded by contract.
     let slots = unsafe { RETIRED.get() };
     for r in slots.iter_mut().filter(|r| r.buffer != 0 && r.group == group && h.is_none_or(|h| r.buffer == h)) {
@@ -1394,6 +1402,7 @@ pub(crate) fn reset_for_tests() {
         core::ptr::write_bytes(STATE.as_ptr(), 0, 1);
         core::ptr::write_bytes(RETIRED.as_ptr(), 0, 1);
     }
+    super::index_bounds::reset_for_tests();
 }
 
 #[cfg(test)]

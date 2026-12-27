@@ -53,25 +53,27 @@ fn regs_at_idvs(words: &[u64]) -> (BTreeMap<u32, u32>, u32) {
 
 fn meta(stage: ShaderStage, no_psiz_offset: Option<u32>) -> ShaderMeta<'static> {
     ShaderMeta {
-        requires_helper_threads: false,
-        samples_texture: false,
         stage,
         register_allocation: ShaderRegisterAllocation::_32_PER_THREAD,
         preload: 0,
-        sysvals: &[],
-        push: &[],
-        varyings: 0,
-        varying_bytes: 0,
         secondary: None,
-        no_psiz_offset,
-        colour_outputs: u32::from(stage == ShaderStage::FRAGMENT),
-        can_discard: false,
-        writes_depth: false,
-        writes_stencil: false,
-        writes_coverage: false,
-        writes_global: false,
-        uses_flat_shading: false,
-        ubo: &[],
+        info: StageInfo {
+            requires_helper_threads: false,
+            samples_texture: false,
+            sysvals: &[],
+            push: &[],
+            varyings: 0,
+            varying_bytes: 0,
+            no_psiz_offset,
+            colour_outputs: u32::from(stage == ShaderStage::FRAGMENT),
+            can_discard: false,
+            writes_depth: false,
+            writes_stencil: false,
+            writes_coverage: false,
+            writes_global: false,
+            uses_flat_shading: false,
+            ubo: &[],
+        },
     }
 }
 
