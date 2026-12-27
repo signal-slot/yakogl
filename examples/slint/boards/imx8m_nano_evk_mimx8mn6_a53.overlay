@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: 2026 Signal Slot, Inc. */
+/*
+ * i.MX 8M Nano EVK (board definition: driver/boards/nxp/imx8mn_evk), for the
+ * Slint sample. The same GPU carve-out as the glmark2 sample's overlay for
+ * this board: 240 MiB instead of the board's 128 MiB, 0x80000000..0x8f000000
+ * inside the 2 GiB DDR, 4 MiB aligned below 4 GiB as the GC's MMU needs (60 of
+ * the 64 slave tables). The 800x800 window needs one buffer of 2.4 MiB per
+ * SLINT_WINDOW_BUFFERS beside the GPU's own allocations.
+ *
+ * Display: none. The board's devicetree has no display0 node, so there is no
+ * mode to override; the window is rendered and read back, not shown (the
+ * display path is driver/samples/zephyr/imx8mn_display800's).
+ */
+&gpu_carveout {
+	reg = <0x80000000 0x0f000000>;
+};
