@@ -36,3 +36,14 @@ run: zephyr_werror_image rpi_zero_2w ws:zephyr/samples/hello_world rpi_zero_2w
 row: zephyr  imx8m_nano_evk gl_test image (Vivante, UART2 console), built not run
 run: zephyr_werror_image imx8m_nano_evk/mimx8mn6/a53 gl_test imx8m_nano_evk-gl_test -DEXTRA_CONF_FILE=boards/imx8mp.conf -DCONFIG_YAKOGL_DRV_DISPLAY_IMX8MP=n -DCONFIG_GC_COMMON_PANEL_CONSOLE=n -DCONFIG_UART_CONSOLE=y
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+# The same board's dEQP-GLES2 image (driver/samples/zephyr/deqp, its own conf
+# boards/imx8m_nano_evk_mimx8mn6_a53.conf: standalone boot from the eMMC, no
+# kexec route), the Vivante GC7000UL profile of the 8M Nano and the UART2
+# console, as tools/cts/imx8mp-deqp-build.sh IMX8MP_BOARD=imx8mn builds it.
+# Built, not run on a board. It needs the west workspace and a dEQP stage 1
+# (DEQP_STAGE1, tools/cts/imx8mp-deqp-stage1.sh); without either it is a gap.
+row: zephyr  imx8m_nano_evk deqp image (Vivante, UART2 console, standalone boot), built not run
+run: zephyr_werror_image imx8m_nano_evk/mimx8mn6/a53 deqp imx8m_nano_evk-deqp -DDEQP_SRC=$DEQP_STAGE1/cts -DDEQP_BUILD=$DEQP_STAGE1/build -DCONFIG_YAKOGL_VIVANTE_IMX8MN=y -DCONFIG_YAKOGL_DRV_DISPLAY_IMX8MP=n -DCONFIG_GC_COMMON_PANEL_CONSOLE=n -DCONFIG_UART_CONSOLE=y -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+needs: $DEQP_STAGE1/build/modules/gles2/libdeqp-gles2-package.a set DEQP_STAGE1
