@@ -1233,4 +1233,80 @@ mod tests {
         let t = lcdif_timing(&wsd034::MODE);
         assert_eq!((t.h_total(), t.v_total(), t.pol), (1100, 900, DSIM_INPUT));
     }
+
+    /// The CVT-RB EDID of 2026-12-24's KVM test as the note's section 4.4
+    /// rebuilt it: 800x800, 47.25 MHz, h 48/32/80, v 3/10/10, +h -v. The
+    /// bytes are made by `edid_with` (a base block whose first detailed
+    /// timing is this mode), the way `tools/cts/edid-make.py` lays one.
+    const CVT_RB_800: VideoMode = VideoMode {
+        pixel_clock_hz: 47_250_000,
+        hactive: 800,
+        hfront: 48,
+        hsync: 32,
+        hback: 80,
+        vactive: 800,
+        vfront: 3,
+        vsync: 10,
+        vback: 10,
+        hsync_high: true,
+        vsync_high: false,
+        de_high: true,
+    };
+
+    /// The two 800x800 EDIDs end to end, the panel's and the CVT-RB one: each
+    /// gives its own mode on four lanes, and the DSIM the PLL words the
+    /// board's Linux ran for that clock (note 4.4; the panel's PLLCTRL,
+    /// 0x00816524, was read again on 2026-12-27). The two modes differ in
+    /// hsync polarity: the eLCDIF's three polarity bits are clear for both,
+    /// the ADV7535 has the mode's.
+    #[test]
+    fn both_800x800_edids_give_the_clock_and_dsim_pll_the_board_ran() {
+        let panel = (wsd034::EDID.to_vec(), wsd034::MODE, (5, 594, 2), 0x60);
+        let cvt_rb = (edid_with(&CVT_RB_800).to_vec(), CVT_RB_800, (2, 189, 2), 0x40);
+        for (e, m, pll, hdmi_sync) in [panel, cvt_rb] {
+            let hw = Hw::new(&Log::default());
+            let adv = Adv::new(&Log::default(), &e);
+            let os = TestEnv::default();
+            let c = prepare(&hw, &os, &adv, &B, |_| Ok(()), FB_1080).unwrap();
+            assert_eq!((c.mode, c.source, c.verdict, c.lanes), (m, Source::Edid, Verdict::Ok, 4));
+            start(&hw, &os, &adv, &B, &c, 0x6800_0000).unwrap();
+            let pms = samsung_dsim::programmed_pms(&hw, B.dsim, IMX8MN_DSIM_REF_HZ).unwrap();
+            assert_eq!((pms.p, pms.m, pms.s), pll, "{m:?}");
+            assert_eq!(hw.peek(B.lcdif + lr::VDCTRL0), 0x1030_0000 | m.vsync);
+            assert_eq!(adv.get(BUS_MAIN, reg::SYNC_POLARITY), hdmi_sync, "{m:?}");
+        }
+    }
+
+    /// The raster of each mode as DRM writes it (active, sync start, sync end,
+    /// total): the panel's "800 868 900 1100 / 800 816 820 900" and the CVT-RB
+    /// mode's "800 848 880 960 / 800 803 813 823".
+    #[test]
+    fn the_lcdif_timing_is_the_raster_of_the_mode() {
+        for (m, h, v) in [
+            (wsd034::MODE, (800, 868, 900, 1100), (800, 816, 820, 900)),
+            (CVT_RB_800, (800, 848, 880, 960), (800, 803, 813, 823)),
+        ] {
+            let t = lcdif_timing(&m);
+            let raster = |active, front, sync, total| (active, active + front, active + front + sync, total);
+            assert_eq!(raster(t.h_active, t.h_front, t.h_sync, t.h_total()), h);
+            assert_eq!(raster(t.v_active, t.v_front, t.v_sync, t.v_total()), v);
+            assert_eq!(t.pixel_clock_hz, m.pixel_clock_hz);
+        }
+    }
+
+    /// NXP's Linux ran TRANSFER_COUNT H 1920 (the fbdev stride) in an
+    /// 1100-pixel line and the eLCDIF stopped (note 4.6); here the line is the
+    /// 800 active pixels, and the block refuses a stride of any other width.
+    #[test]
+    fn the_lcdif_stride_is_the_active_width_never_a_larger_one() {
+        let hw = Hw::new(&Log::default());
+        let os = TestEnv::default();
+        let mut lcd = Elcdif::new(&hw, &os, B.lcdif);
+        lcd.reset().unwrap();
+        lcd.configure(&lcdif_timing(&wsd034::MODE), Format::Xrgb8888).unwrap();
+        assert_eq!(lcd.set_framebuffer(0x6800_0000, 1920 * 4, Format::Xrgb8888), Err(-EINVAL));
+        assert_eq!(lcd.set_framebuffer(0x6800_0000, 800 * FB_BPP, Format::Xrgb8888), Ok(()));
+        assert_eq!(lcd.transfer_count(), (800, 800));
+        assert_eq!(hw.peek(B.lcdif + lr::TRANSFER_COUNT), (800 << 16) | 800);
+    }
 }
