@@ -12,12 +12,15 @@
 #                           the driver repository's samples use). rustc is
 #                           found the way cargo finds it: RUSTC, else PATH.
 #   YAKOGL_RUSTUP_TOOLCHAIN RUSTUP_TOOLCHAIN for cargo (empty: inherited).
-#   YAKOGL_CARGO_BUILD_STD  AUTO|ON|OFF: `-Z build-std=core` (nightly + rust-src)
+#   YAKOGL_CARGO_BUILD_STD  AUTO|ON|OFF: `-Z build-std=core,alloc` (nightly + rust-src)
 #                           instead of the target's precompiled core. AUTO uses
 #                           it only when the toolchain has no core for the target.
 #   YAKOGL_RUST_TARGET      Rust target triple. Empty: the host for a native
 #                           build, derived from the C toolchain for a cross build.
 #   YAKOGL_RUST_TARGET_CPU  -C target-cpu (empty: the target's default).
+#   YAKOGL_RUST_LLVM_FEATURE  -Z llvm-target-feature, e.g. -strict-align (empty:
+#                           the target's default). Nightly, and with
+#                           -Z build-std=core,alloc, as rustc asks for it.
 #   YAKOGL_MAX_CONTEXTS     GL contexts that can exist at once (default 2).
 #   YAKOGL_MAX_SHARE_GROUPS Share groups that can exist at once (empty, the
 #                           default: YAKOGL_MAX_CONTEXTS). Contexts made with
@@ -49,7 +52,7 @@ set_property(CACHE YAKOGL_RUST_LINKAGE PROPERTY STRINGS staticlib external)
 set(YAKOGL_CARGO "" CACHE FILEPATH "cargo executable (empty: cargo on PATH)")
 set(YAKOGL_RUSTUP_TOOLCHAIN "" CACHE STRING "RUSTUP_TOOLCHAIN for cargo (empty: inherited)")
 set(YAKOGL_CARGO_BUILD_STD "AUTO" CACHE STRING
-  "-Z build-std=core: AUTO (when the toolchain lacks the target's core) | ON | OFF")
+  "-Z build-std=core,alloc: AUTO (when the toolchain lacks the target's core) | ON | OFF")
 set_property(CACHE YAKOGL_CARGO_BUILD_STD PROPERTY STRINGS AUTO ON OFF)
 set(YAKOGL_CARGO_PROFILE "release" CACHE STRING "Cargo profile: release|dev")
 set_property(CACHE YAKOGL_CARGO_PROFILE PROPERTY STRINGS release dev)
@@ -343,6 +346,7 @@ function(yakogl_add_capi_archive)
     FEATURES ${_features}
     TARGET "${YAKOGL_RUST_TARGET_RESOLVED}"
     TARGET_CPU "${YAKOGL_RUST_TARGET_CPU}"
+    LLVM_FEATURE "${YAKOGL_RUST_LLVM_FEATURE}"
     RUSTUP_TOOLCHAIN "${YAKOGL_RUSTUP_TOOLCHAIN}"
     OUTPUT "${A_OUTPUT}"
     TARGET_NAME "${A_TARGET_NAME}"
@@ -353,6 +357,7 @@ endfunction()
 # yakogl_add_rust_archive(CRATE <package> MANIFEST <its Cargo.toml>
 #                         LIB_NAME <the [lib] name: cargo writes lib<LIB_NAME>.a>
 #                         [FEATURES <feature>...] [TARGET <triple>] [TARGET_CPU <cpu>]
+#                         [LLVM_FEATURE <features>]
 #                         [RUSTUP_TOOLCHAIN <toolchain>] [CARGO_TARGET_DIR <dir>]
 #                         OUTPUT <archive> TARGET_NAME <tgt>
 #                         [C_OBJECT_LIBRARY <object library>]
@@ -365,11 +370,11 @@ endfunction()
 # names local -- which is what lets several such archives (libyakogl.a,
 # libyakogl_drivers.a, an application's librustapp.a) sit in one image --
 # and appends the objects of C_OBJECT_LIBRARY. Adds custom target <tgt>.
-# RUSTUP_TOOLCHAIN empty: inherited. -Z build-std=core follows
+# RUSTUP_TOOLCHAIN empty: inherited. -Z build-std=core,alloc follows
 # YAKOGL_CARGO_BUILD_STD for this archive's toolchain and target.
 function(yakogl_add_rust_archive)
   set(YAKOGL_CAPI_DIR "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
-  cmake_parse_arguments(A "" "CRATE;MANIFEST;LIB_NAME;TARGET;TARGET_CPU;RUSTUP_TOOLCHAIN;CARGO_TARGET_DIR;OUTPUT;TARGET_NAME;C_OBJECT_LIBRARY;DEPENDS_TARGET"
+  cmake_parse_arguments(A "" "CRATE;MANIFEST;LIB_NAME;TARGET;TARGET_CPU;LLVM_FEATURE;RUSTUP_TOOLCHAIN;CARGO_TARGET_DIR;OUTPUT;TARGET_NAME;C_OBJECT_LIBRARY;DEPENDS_TARGET"
     "FEATURES;ENV;DEPENDS" ${ARGN})
   foreach(_req CRATE MANIFEST LIB_NAME OUTPUT TARGET_NAME)
     if(NOT A_${_req})
@@ -439,12 +444,12 @@ function(yakogl_add_rust_archive)
   endif()
 
   set(_build_std OFF)
+  set(_nightly FALSE)
+  if(_rustc_v MATCHES "-(nightly|dev)")
+    set(_nightly TRUE)
+  endif()
   if(_triple)
     file(GLOB _core "${_sysroot}/lib/rustlib/${_triple}/lib/libcore-*.rlib")
-    set(_nightly FALSE)
-    if(_rustc_v MATCHES "-(nightly|dev)")
-      set(_nightly TRUE)
-    endif()
     if(YAKOGL_CARGO_BUILD_STD STREQUAL "ON")
       set(_build_std ON)
     elseif(YAKOGL_CARGO_BUILD_STD STREQUAL "AUTO" AND NOT _core)
@@ -455,7 +460,7 @@ function(yakogl_add_rust_archive)
           "YakoGL: ${_rustc_v} has no precompiled core for ${_triple} (building ${A_CRATE}). Either "
           "`rustup target add ${_triple}` for this toolchain, or use a nightly "
           "toolchain with rust-src (`rustup component add rust-src`) so that "
-          "-Z build-std=core is used.")
+          "-Z build-std=core,alloc is used.")
       endif()
     elseif(YAKOGL_CARGO_BUILD_STD STREQUAL "OFF" AND NOT _core)
       message(FATAL_ERROR "YakoGL: ${_rustc_v} has no precompiled core for ${_triple} and YAKOGL_CARGO_BUILD_STD=OFF")
@@ -493,11 +498,28 @@ function(yakogl_add_rust_archive)
   else()
     set(_rustflags_key "build.rustflags")
   endif()
-  if(_build_std)
-    list(APPEND _args -Z build-std=core)
+  # the feature changes every function: core's generics and its own code are
+  # built with it, not taken from the toolchain
+  if(A_LLVM_FEATURE)
+    if(NOT _nightly)
+      message(FATAL_ERROR "YakoGL: ${_rustc_v} is not a nightly, which -Z llvm-target-feature=${A_LLVM_FEATURE} "
+        "(building ${A_CRATE}) needs; on Zephyr, CONFIG_YAKOGL_RUST_UNALIGNED=n builds without it")
+    endif()
+    set(_build_std ON)
   endif()
+  if(_build_std)
+    list(APPEND _args -Z build-std=core,alloc)
+  endif()
+  set(_rustflags "")
   if(A_TARGET_CPU)
-    list(APPEND _args --config "${_rustflags_key}=[\"-Ctarget-cpu=${A_TARGET_CPU}\"]")
+    list(APPEND _rustflags "\"-Ctarget-cpu=${A_TARGET_CPU}\"")
+  endif()
+  if(A_LLVM_FEATURE)
+    list(APPEND _rustflags "\"-Zllvm-target-feature=${A_LLVM_FEATURE}\"")
+  endif()
+  if(_rustflags)
+    list(JOIN _rustflags "," _rustflags)
+    list(APPEND _args --config "${_rustflags_key}=[${_rustflags}]")
   endif()
   set(_rust_lib "${_target_dir}/${_pdir}/lib${A_LIB_NAME}.a")
 
@@ -538,7 +560,7 @@ function(yakogl_add_rust_archive)
 
   set(_bs "")
   if(_build_std)
-    set(_bs ", -Z build-std=core")
+    set(_bs ", -Z build-std=core,alloc")
   endif()
   message(STATUS "YakoGL: ${A_CRATE}: cargo ${_cargo} (${_rustc_v}), target '${_triple}'${_bs}, profile ${YAKOGL_CARGO_PROFILE}")
 endfunction()

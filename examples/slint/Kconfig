@@ -76,6 +76,17 @@ config SLINT_FRAME_PROFILE
 	  screen (src/frame_profile.c). It reads the clock some thousand
 	  times a frame, so the frame is a little longer than without it.
 
+config SLINT_RUST_SPEED
+	bool "Build every Rust crate of the sample for speed"
+	default y if YAKOGL_BOARD_ORANGEPI_ZERO2W
+	help
+	  The Rust application's release profile builds the generated item
+	  tree and most of Slint for size (rust/Cargo.toml.in), because the
+	  first boards read the image from eMMC before anything runs. The
+	  generic code of Slint and FemtoVG is built where it is used, so
+	  part of a frame's work is then built for size too. With this the
+	  whole archive is built with opt-level 3, and is larger.
+
 config SLINT_CLEAR_FIRST
 	bool "Clear the window before each frame is drawn"
 	default y if YAKOGL_MALI_BIFROST

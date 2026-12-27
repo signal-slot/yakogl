@@ -133,7 +133,16 @@ set(slint_rustflags "")
 if(CONFIG_CPU_CORTEX_A53)
   set(slint_rustflags "-C target-cpu=cortex-a53")
 endif()
+# The library's own choice (zephyr/Kconfig). -Z build-std below builds core and
+# alloc with it too.
+if(CONFIG_YAKOGL_RUST_UNALIGNED)
+  string(APPEND slint_rustflags " -Z llvm-target-feature=-strict-align")
+endif()
 
+set(slint_profile_env "")
+if(CONFIG_SLINT_RUST_SPEED)
+  set(slint_profile_env "CARGO_PROFILE_RELEASE_OPT_LEVEL=3")
+endif()
 add_custom_command(
   OUTPUT "${slint_staticlib}"
   COMMAND ${CMAKE_COMMAND} -E env
@@ -142,6 +151,7 @@ add_custom_command(
           "CLUSTER_LAYOUT_DIR=${CLUSTER_LAYOUT_DIR}"
           "SLINT_BUILD_INPUTS_FILE=${slint_inputs}"
           "RUSTFLAGS=${slint_rustflags}"
+          ${slint_profile_env}
           ${CARGO} build --release ${slint_cargo_flags}
           -Z build-std=core,alloc
           --target ${RUST_TARGET}
@@ -150,6 +160,25 @@ add_custom_command(
   WORKING_DIRECTORY "${cargo_build_dir}"
   COMMENT "cargo build slint_sample (${RUST_TARGET}, release)"
   VERBATIM)
-add_custom_target(slint_sample_build DEPENDS "${slint_staticlib}")
+# As cargo writes it, the archive brings compiler_builtins' memcpy, memset and
+# memcmp, and being first on the link line it gives them to the whole image,
+# the library included: they copy eight bytes at a time and compare one. Made
+# local (capi/assemble.cmake, as the library's own archive), the image takes
+# the C library's. An image built for size keeps them: its picolibc is the
+# "space" build, whose functions do one byte at a time.
+if(CONFIG_SPEED_OPTIMIZATIONS)
+  set(slint_archive "${cargo_build_dir}/libslint_sample.a")
+  add_custom_command(
+    OUTPUT "${slint_archive}"
+    COMMAND ${CMAKE_COMMAND} "-DRUST_LIB=${slint_staticlib}" "-DOUTPUT=${slint_archive}"
+            -DLTO_MEMBER=slint_sample "-DAR=${CMAKE_AR}" "-DNM=${CMAKE_NM}"
+            "-DOBJCOPY=${CMAKE_OBJCOPY}" -P "${YAKOGL_EXAMPLES}/../capi/assemble.cmake"
+    DEPENDS "${slint_staticlib}" "${YAKOGL_EXAMPLES}/../capi/assemble.cmake"
+    COMMENT "slint: the archive's runtime symbols made local"
+    VERBATIM)
+else()
+  set(slint_archive "${slint_staticlib}")
+endif()
+add_custom_target(slint_sample_build DEPENDS "${slint_archive}")
 add_dependencies(app slint_sample_build)
-target_link_libraries(app PRIVATE "${slint_staticlib}")
+target_link_libraries(app PRIVATE "${slint_archive}")

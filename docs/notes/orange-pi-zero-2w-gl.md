@@ -169,17 +169,31 @@ know is refused by name and the link fails: there is no second path on arch 7.
 ## Where a frame's time can go
 
 - **The CPU never reads the GPU's memory back.** It is mapped non-cacheable, so
-  each load is a trip to the DRAM, and `memcmp` in the image reads a byte at a
-  time. The back end looks up a draw's programs by comparing their code with
-  what the frame already holds: it compares with a cached copy
-  (`backend_jm.rs`, `jm_arenas`), the same rule as on arch 10
-  (`src/mali/arena.rs`, `Arena::with_copy`).
+  each load is a trip to the DRAM.
+- **A draw's programs are found by name**: the serial its link gave the program
+  (`KeptProgram::serial`, never an address, which a later link may be given
+  again). Only a program's first draw in a frame compares code, with a cached
+  copy (`src/mali/arch.rs`, `Jm::upload_named`; `Arena::with_copy`), because
+  two programs may share a stage's binary. The tables the frame builder reads
+  of a program are kept under the same serial (`backend_jm.rs`, `KeptTables`).
 - **A draw's descriptors are composed in cached memory** and copied to the
   GPU's memory once per draw (`src/mali/arena.rs`, `Arena::with_stage`). Written
-  in place, a block goes to the DRAM twice, once as zeros. The GPU's memory
-  stays mapped non-cacheable, as in every Mali OSAL here: a cacheable mapping
-  needs a clean of every buffer before each kick, and an invalidate of
-  everything the CPU reads back.
+  in place, a block goes to the DRAM twice, once as zeros.
+- **A draw's varying buffers are not zeroed** (`Pool::alloc_gpu_only`). The
+  vertex job writes them before anything reads them, and the CPU never does.
+- **The GPU's memory stays mapped non-cacheable**, as in every Mali OSAL here.
+  What a draw still costs there is one pass of aligned 16-byte stores and no
+  load. A cached arena would save those stores and pay for a line fill or a
+  write-back each, a clean before the kick, and page attributes of its own in
+  the carve-out. `slint_prof.conf` prints what a 16-byte store costs either
+  way; the mapping is worth changing, for all arenas the CPU writes and at the
+  one place that already flushes them (`backend_jm.rs`, `submit_open`), only if
+  those two numbers are far apart.
+- **A draw does not move its own state about.** On a data cache of 32 KiB a
+  record of 8 KiB set to its defaults is a quarter of it, and the copy's source
+  another quarter. The GL core leaves out the texture bindings
+  (`GlesDraw::reset`), and a pool is resumed from as little as makes its chunks
+  (`Chunk` in `src/mali/arena.rs`).
 - **A descriptor that repeats is packed once** (`src/mali/jm/packed.rs`). The
   draw still writes its own copy, so what the GPU gets does not change.
 - **The sample clears before it draws** (`SLINT_CLEAR_FIRST`). Slint draws a
@@ -198,6 +212,50 @@ know is refused by name and the link fails: there is no second path on arch 7.
 - **The GPU runs at 216 MHz, half of what Linux uses.**
   `YAKOGL_ORANGEPI_ZERO2W_GPU_432MHZ` gives it the full rate if the supply is
   high enough; the next section says how the image knows.
+
+### How the Rust code is built
+
+Two settings of the image decide more of the CPU's time than any code in it:
+unaligned words and the C library's memory functions.
+
+- **Unaligned words** (`YAKOGL_RUST_UNALIGNED`, on for this board).
+  `aarch64-unknown-none` has `+strict-align`: any word the compiler cannot prove
+  aligned is loaded and stored a byte at a time and put together with shifts.
+  Descriptors are byte arrays, so that was most of the back end's work. The
+  option builds the YakoGL archive and the sample's with
+  `-Z llvm-target-feature=-strict-align`, which rustc wants with
+  `-Z build-std` (rust-lang/rust issue 162235; the same in
+  `-C target-feature` is to become an error).
+- **What it needs of the memory.** An unaligned access is one instruction on
+  Normal memory, cacheable or not, with SCTLR_EL1.A clear. On Device memory it
+  faults. The library has no pointer to Device memory here: the carve-out is
+  `K_MEM_ARM_NORMAL_NC`, and `map_phys` refuses an address outside it. The
+  registers, the RTC and the log are `K_MEM_CACHE_NONE`, which is Device memory
+  on arm64; the drivers archive, which has them, keeps `+strict-align`.
+  Zephyr's reset code clears the A bit of the level it is entered at, EL2 on
+  this board, so `z_arm64_el1_plat_init` (`noua.c`) clears EL1's.
+- **The C library's memory functions** (`CONFIG_SPEED_OPTIMIZATIONS`). A Rust
+  archive brings `memcpy`, `memset` and `memcmp` of its own, and the first on
+  the link line gives them to the whole image. `capi/assemble.cmake` makes them
+  local, for the sample's archive too. The image then has picolibc's, which for
+  an image built for size are byte loops.
+- **The sample's generic crates** (`SLINT_RUST_SPEED`). `rust/Cargo.toml.in`
+  builds the generated item tree and what is instantiated in it for size; here
+  the whole archive is built for speed.
+
+The other boards' images are not built this way. Their Mali, GC7000 and V3D
+code has the same byte loads (`docs/notes/gc-slow-shadow-refract.md`), so the
+option is worth a session on each, after a look at what their OSALs map as
+Device memory.
+
+### The instructions of a frame, without the board
+
+The sample's image runs in `qemu-system-aarch64` with
+`tools/probes/orangepi_zero2w/noua/qemu_virt.overlay` once the GPU, the display
+and the CCU are stubbed. With `-icount shift=0` its clock counts instructions,
+so the `prof:` lines are instruction counts. For code that stays in the caches
+these came out as the board's microseconds; what the board takes longer is its
+misses and its uncached stores.
 
 `slint_prof.conf` after `slint.conf` builds the sample with the frame's time by
 part on the console (`examples/slint/src/frame_profile.c` names each number).

@@ -26,7 +26,7 @@
 #   YAKOGL_CARGO            cargo executable (default: cargo on PATH, like the
 #                           driver repository's samples)
 #   YAKOGL_RUSTUP_TOOLCHAIN RUSTUP_TOOLCHAIN for cargo (default: inherited)
-#   YAKOGL_CARGO_BUILD_STD  AUTO (default: -Z build-std=core when the toolchain
+#   YAKOGL_CARGO_BUILD_STD  AUTO (default: -Z build-std=core,alloc when the toolchain
 #                           has no precompiled core for the target, e.g. the
 #                           nightly the samples use) | ON | OFF
 #   YAKOGL_RUST_TARGET      default aarch64-unknown-none on CONFIG_ARM64
@@ -76,6 +76,11 @@ if(CONFIG_YAKOGL)
   endif()
   set(YAKOGL_RUST_TARGET "${_yakogl_default_target}" CACHE STRING "Rust target triple")
   set(YAKOGL_RUST_TARGET_CPU "${_yakogl_default_cpu}" CACHE STRING "Rust -C target-cpu (empty: the target's default)")
+  if(CONFIG_YAKOGL_RUST_UNALIGNED)
+    set(YAKOGL_RUST_LLVM_FEATURE "-strict-align")
+  else()
+    set(YAKOGL_RUST_LLVM_FEATURE "")
+  endif()
   include("${YAKOGL_DIR}/capi/yakogl_capi.cmake")
   if(YAKOGL_RUST_TARGET)
     set(YAKOGL_RUST_TARGET_RESOLVED "${YAKOGL_RUST_TARGET}")
@@ -335,5 +340,5 @@ if(CONFIG_YAKOGL)
     add_dependencies(yakogl yakogl_rust)
     zephyr_link_libraries(yakogl_rust_lib)
   endif()
-  message(STATUS "YakoGL: GPU=${YAKOGL_GPU} shaderc=${YAKOGL_SHADERC} no-table=${YAKOGL_NO_SHADER_TABLE} test-knobs=${YAKOGL_TEST_KNOBS} msaa-fbo=${YAKOGL_MSAA_FBO} gl-test-runner=${YAKOGL_GL_TEST_RUNNER} vivante-st=${YAKOGL_VIVANTE_ST} linkage=${YAKOGL_RUST_LINKAGE} rust-target=${YAKOGL_RUST_TARGET_RESOLVED} cpu='${YAKOGL_RUST_TARGET_CPU}'")
+  message(STATUS "YakoGL: GPU=${YAKOGL_GPU} shaderc=${YAKOGL_SHADERC} no-table=${YAKOGL_NO_SHADER_TABLE} test-knobs=${YAKOGL_TEST_KNOBS} msaa-fbo=${YAKOGL_MSAA_FBO} gl-test-runner=${YAKOGL_GL_TEST_RUNNER} vivante-st=${YAKOGL_VIVANTE_ST} linkage=${YAKOGL_RUST_LINKAGE} rust-target=${YAKOGL_RUST_TARGET_RESOLVED} cpu='${YAKOGL_RUST_TARGET_CPU}' features='${YAKOGL_RUST_LLVM_FEATURE}'")
 endif()

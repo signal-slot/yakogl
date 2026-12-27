@@ -9,9 +9,10 @@
 
 #include <stdint.h>
 
-/* Once, after the first frame: the clocks, the caches and what a load costs.
+/* Once, after the first frame: the clocks, the caches and what a load and a
+ * store cost.
  * `window` is a window's memory as the CPU has it (uncached). */
-void frame_profile_start(const volatile void *window);
+void frame_profile_start(void *window);
 
 /* A frame's five times (k_cycle_get_32): before the drawing, after it, after
  * the swap, after the wait for the frame before and after that one's show. Prints at most once in ten seconds. */

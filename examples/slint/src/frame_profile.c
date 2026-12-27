@@ -29,6 +29,7 @@
 #include <stddef.h>
 #include <string.h>
 
+#include <zephyr/cache.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/barrier.h>
 #include <zephyr/sys/printk.h>
@@ -92,9 +93,52 @@ static uint32_t load_ps(const volatile uint8_t *p)
 	return (uint32_t)((t1 - t0) * 1000000u / (sys_clock_hw_cycles_per_sec() / 1000000u) / n);
 }
 
-void frame_profile_start(const volatile void *window)
+#define STORE_BYTES 4096u
+
+static void copy_16(void *to, const void *from)
 {
-	static uint8_t cached[4096] __aligned(64);
+	for (uint32_t i = 0; i < STORE_BYTES; i += 16u) {
+		uint64_t a, b;
+
+		__asm__ volatile("ldp %0, %1, [%2]\n"
+				 "stp %0, %1, [%3]\n"
+				 : "=&r"(a), "=&r"(b)
+				 : "r"((uintptr_t)from + i), "r"((uintptr_t)to + i)
+				 : "memory");
+	}
+}
+
+/* Picoseconds a 16-byte store takes until it is in memory, of 4 KiB one after
+ * the other: what a draw's descriptors cost where their arena is mapped
+ * uncached, and what they would cost in a cached one that is cleaned before
+ * the GPU reads it (`clean`; the lines are not in the cache before). */
+static uint32_t store_ps(void *to, const void *from, bool clean)
+{
+	const uint32_t rounds = 8u;
+	uint64_t sum = 0;
+
+	for (uint32_t r = 0; r < rounds; r++) {
+		if (clean) {
+			(void)sys_cache_data_flush_and_invd_range(to, STORE_BYTES);
+		}
+		unsigned int key = arch_irq_lock();
+		uint64_t t0 = k_cycle_get_64();
+
+		copy_16(to, from);
+		if (clean) {
+			(void)sys_cache_data_flush_range(to, STORE_BYTES);
+		}
+		barrier_dsync_fence_full();
+		sum += k_cycle_get_64() - t0;
+		arch_irq_unlock(key);
+	}
+	return (uint32_t)(sum * 1000000u / (sys_clock_hw_cycles_per_sec() / 1000000u) / rounds /
+			  (STORE_BYTES / 16u));
+}
+
+void frame_profile_start(void *window)
+{
+	static uint8_t cached[STORE_BYTES] __aligned(64), other[STORE_BYTES] __aligned(64);
 	const uint64_t sctlr = read_sctlr_el1();
 	/* soc::h618: PLL_CPUX and the CPU's mux; the page is mapped since the
 	 * display's bring-up */
@@ -109,6 +153,12 @@ void frame_profile_start(const volatile void *window)
 	       (unsigned int)((sctlr >> 2) & 1u), (unsigned int)((sctlr >> 12) & 1u));
 	printk("prof: a byte load: %u ps cached, %u ps from the GPU's memory\n", load_ps(cached),
 	       load_ps(window));
+	/* the window's own bytes, stored again */
+	copy_16(cached, window);
+	const uint32_t direct = store_ps(window, cached, false);
+
+	printk("prof: a 16-byte store: %u ps to the GPU's memory, %u ps to cached memory and cleaned\n", direct,
+	       store_ps(other, cached, true));
 }
 
 /* ---- the frames ---------------------------------------------------------- */

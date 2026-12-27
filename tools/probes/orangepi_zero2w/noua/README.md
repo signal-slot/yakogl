@@ -447,7 +447,7 @@ frame held for 5 s.
 | `the interrupt GIVEN UP` in the OSAL's last lines | The job interrupt came again and again with nothing to do. The pictures are right, the frames slower. |
 | `-EIO` and a fault address in the tiler heap | A frame needs more than `YAKOGL_MALI_JM_HEAP_BYTES`. |
 
-With `slint_prof.conf` after `slint.conf` the log also has `prof:` lines: two when
+With `slint_prof.conf` after `slint.conf` the log also has `prof:` lines: three when
 the animation starts, then five every ten seconds, in microseconds a frame.
 
 | In the log | What it says |
@@ -455,10 +455,11 @@ the animation starts, then five every ten seconds, in microseconds a frame.
 | `CPU N kHz measured` | About 1008000: the SPL's rate. About 408000: the SPL did not reach the PMIC. |
 | `D-cache 1 I-cache 1` | A 0 explains a slow CPU by itself. |
 | `a byte load: A ps cached, B ps from the GPU's memory` | B times the bytes read back a frame is what a read-back costs. |
+| `a 16-byte store: A ps to the GPU's memory, B ps to cached memory and cleaned` | A times a frame's stores to the GPU's memory is their cost; B is what they would cost in a cached mapping. |
 | `frame`: `draw`, `swap`, `wait`, `show` | Their sum is the frame. `swap` is the CPU's work at the frame's end, `wait` the time for the frame before it on the GPU, `show` the time to the blanking. |
 | `GPU`: `vertex+tiler`, `fragment`, `idle` | The two chains, and the time between kicks. `idle` near 0: the GPU sets the frame rate. |
 | `waited for`, `in flight` | All the CPU's waits for the GPU; 200/100 is a frame submitted behind a running one each time, 100/100 no overlap at all. |
 | `ends irq`, `poll` | Who saw the chains end. All `poll`: the interrupt does not arrive. |
 | `draw`: `render` less `in GL` | Slint and FemtoVG themselves. |
 | `gl`: time/calls by kind | The GL core and the back end. |
-| `steps` | The draws again, before the bar the GL core, after it the back end. A large `code` is the program lookup. |
+| `steps` | The draws again, before the bar the GL core, after it the back end. `code` is the program lookup and the blend shader; `zs` the checks, the arenas and the copy of the draw's descriptors to the GPU's memory. |
