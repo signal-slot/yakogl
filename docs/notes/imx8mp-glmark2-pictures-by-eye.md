@@ -275,8 +275,8 @@ The verdicts above rest on the UART frame dump. In addition, every scene was
 watched live on the Armadillo-X2 (standing in for the i.MX8MP) through
 x2-display, the NanoKVM on HDMI, in the X2 kexec run of plan #554 (HDMI scan-out
 adopted from Linux). The X2 by-eye verdicts are now in. Scenes 10, 11, 12, 15
-and 25 were judged in single-scene runs of the same session. Verdicts only; all
-33 are `right`. The scene's gm number is the 2-digit prefix.
+and 25 were judged in single-scene runs of the same session. Verdicts only; every scene
+is `right`. The scene's gm number is the 2-digit prefix.
 
 Some probe lines of that run fell outside the imx8mp column of
 `tools/cts/glmark2-pictures.txt` (among them terrain), while every scene looked
