@@ -209,6 +209,23 @@ config YAKOGL_PVR_INSTANCE_DIVISOR
 	  lifts that. A dEQP-GLES3 or gl_test image that wants the hardware
 	  path selects it; a product image leaves it off.
 
+config YAKOGL_RUST_UNALIGNED
+	bool "Rust code loads and stores unaligned words"
+	depends on ARM64
+	help
+	  Build the YakoGL archive with `-Z llvm-target-feature=-strict-align`
+	  (a nightly toolchain, core and alloc built from source: -Z build-std).
+	  The target aarch64-unknown-none has +strict-align: every word the
+	  compiler cannot prove aligned (a descriptor's bytes, a slice of
+	  [u8; 4]) is then read and written a byte at a time. Zephyr runs C code
+	  with SCTLR_EL1.A clear, so on Normal memory, cacheable or not, an
+	  unaligned access is one instruction.
+
+	  On Device memory it faults. Turn this on only where no OSAL or board
+	  hands the library a CPU pointer mapped as Device memory (K_MEM_CACHE_NONE
+	  on arm64). The drivers archive, which does access registers, is not
+	  affected.
+
 config YAKOGL_MALI_SHADER_NIR
 	bool "Mali: the shader NIR compile path (the crate's mali-shader-nir feature)"
 	depends on YAKOGL_GPU_MALI
