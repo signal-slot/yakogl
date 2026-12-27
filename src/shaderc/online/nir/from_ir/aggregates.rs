@@ -53,13 +53,16 @@
 //!   `record_ctor` field by field after every argument is made
 //!   ([`record_ctor_fields`]); an argument that is a structure's
 //!   constructor fills a `record_ctor` of its own, copied into the field
-//!   ([`ctor_fields`]).
+//!   ([`ctor_fields`]); an argument that is a structure variable is copied
+//!   whole into the field ([`copied_argument`]). The copies are made in
+//!   the fields' order, those after the last plain field at the
+//!   constructor's last store ([`Tx::ctor_copies`]).
 //!
 //! What the IR does not say, or what is not built, is refused by name: an
 //! index that is no variable's read, a select among values that are not
 //! the elements of one array at one place of the chain, an array assigned
 //! whole (ES 3.00), a constructor of constants, of a structure nested
-//! deeper than one field or whose last argument is a structure, a
+//! deeper than one field, a
 //! structure GLSL grafts other than a constructor's (aggregate_select.rs),
 //! a 16-bit local other than an array of floats (a mediump matrix is the
 //! precision work's).
@@ -957,6 +960,7 @@ fn copied_member(m: &Module<'_>, v: ValueId) -> bool {
 /// not take, an index of another form or that something else reads too.
 pub(super) fn index_reads(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain]) -> Result<(), PassError> {
     const_structures(m, uses, chain);
+    super::user_calls::unreturned(m, uses, chain);
     index_writes(m, uses, chain)?;
     whole_copies(m, uses, chain)?;
     /* the spare element reads ([`spare_element_read`]): not made */
@@ -1218,6 +1222,12 @@ fn uniform_whole(m: &Module<'_>, v: ValueId) -> Option<(Whole, u16)> {
 fn whole_copies(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain]) -> Result<(), PassError> {
     for i in 0..m.instrs.len() {
         let Op::StoreLocal { local, src, .. } = m.instrs[i] else { continue };
+        /* a constructor's structure variable arguments: read by the copy
+         * to the `record_ctor`'s field ([`Tx::ctor_copies`]) */
+        if matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Whole { slot: 0, rhs: ir::MatRhs::Constructor, .. })) {
+            ctor_copy_reads(m, ValueId(i as u32), uses, chain)?;
+            continue;
+        }
         let Some(Origin::Whole { rhs: ir::MatRhs::Variable, .. }) = m.origin_of(ValueId(i as u32)) else { continue };
         /* a structure uniform's copy to compare it: a plain store of a
          * leaf (from_ir/mod.rs `is_uniform_copy_slot`) */
@@ -1236,6 +1246,26 @@ fn whole_copies(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain]) -> Result
             return Err(shape("a copy of a whole structure that is no local's, or whose reads are read again"));
         }
         chain[src.val.0 as usize] = Chain::Inner;
+    }
+    Ok(())
+}
+
+/// The reads of the structure variables that the constructor whose first
+/// store is `v` copies whole to its fields ([`copied_argument`]):
+/// [`Chain::Inner`], made by the field's copy.
+fn ctor_copy_reads(m: &Module<'_>, v: ValueId, uses: &[u16], chain: &mut [Chain]) -> Result<(), PassError> {
+    let Ok(w) = whole(m, v) else { return Ok(()) };
+    let Ok(dst) = whole_slots(m, &w) else { return Ok(()) };
+    let Ok((_, _, dty)) = structure_of(m, &dst[..w.n]) else { return Ok(()) };
+    let Ok((groups, n)) = ctor_fields(m, &w, dty) else { return Ok(()) };
+    for x in groups[..n].iter().filter(|x| x.copy) {
+        for s in &w.stores[x.start..x.start + x.len] {
+            let Some(&Op::StoreLocal { src, .. }) = m.def(*s) else { continue };
+            if uses.get(src.val.0 as usize) != Some(&1) {
+                return Err(shape("a structure constructor's structure variable argument whose reads are read again"));
+            }
+            chain[src.val.0 as usize] = Chain::Inner;
+        }
     }
     Ok(())
 }
@@ -1366,20 +1396,42 @@ const INNER_CTOR: u32 = 1 << 31;
 
 /// A field of a structure constructor: its stores (`start`, `len` of the
 /// constructor's, in order), its type entry, and whether it is a
-/// structure, which an argument's constructor of its own fills.
+/// structure, which an argument's constructor of its own fills or, `copy`,
+/// a structure variable is copied to whole (`Line(p, Pos(..))`'s `p`).
 #[derive(Clone, Copy)]
 struct CtorField {
     start: usize,
     len: usize,
     ty: u16,
     nested: bool,
+    copy: bool,
+}
+
+/// The structure variable (or member) that the stores `stores` of a
+/// constructor's structure field of type `ty` copy whole: each store a
+/// whole read of the next slot of one structure of that type.
+fn copied_argument(m: &Module<'_>, stores: &[ValueId], ty: u16) -> Option<(Slot, usize)> {
+    let mut src = [Slot { holder: Holder::Local { first: 0, ty: 0 }, k: 0 }; MAX_ELEMENTS];
+    if stores.len() > src.len() {
+        return None;
+    }
+    for (k, s) in stores.iter().enumerate() {
+        let Some(&Op::StoreLocal { src: v, .. }) = m.def(*s) else { return None };
+        let Some(&op @ Op::LoadLocal { index: None, comps, local }) = m.def(v.val) else { return None };
+        if !in_structure(m, local) || !(0..usize::from(comps)).all(|c| usize::from(v.swizzle[c]) == c) {
+            return None;
+        }
+        src[k] = load_slot(m, op)?;
+    }
+    let (s0, len, sty) = structure_of(m, &src[..stores.len()]).ok()?;
+    same_type(m, ty, sty).then_some((s0, len))
 }
 
 /// The fields of the constructor `w` of the structure type `dty`: each a
 /// leaf of one slot, or a structure of such leaves that an argument's own
-/// constructor fills (`S(x, T(p, q), c)`). The last field a structure, a
-/// structure argument that is no constructor (a variable's copy), a
-/// deeper nesting, an array or a matrix member: refused.
+/// constructor fills (`S(x, T(p, q), c)`) or a structure variable is
+/// copied to ([`copied_argument`]). A deeper nesting, an array or a matrix
+/// member: refused.
 fn ctor_fields(m: &Module<'_>, w: &Whole, dty: u16) -> Result<([CtorField; 64], usize), PassError> {
     let nested_refusal = || {
         shape("a constructor of a structure with a structure, array or matrix member (nested record_ctor: not built)")
@@ -1388,7 +1440,7 @@ fn ctor_fields(m: &Module<'_>, w: &Whole, dty: u16) -> Result<([CtorField; 64], 
         return Err(shape("a structure constructor"));
     };
     let leaf = |t: u16| matches!(m.aggregates.get(usize::from(t)), Some(Aggregate::Leaf { cols: 1, .. }));
-    let mut out = [CtorField { start: 0, len: 0, ty: 0, nested: false }; 64];
+    let mut out = [CtorField { start: 0, len: 0, ty: 0, nested: false, copy: false }; 64];
     let n = usize::from(fields);
     if n > out.len() {
         return Err(nested_refusal());
@@ -1399,7 +1451,7 @@ fn ctor_fields(m: &Module<'_>, w: &Whole, dty: u16) -> Result<([CtorField; 64], 
             return Err(shape("a structure constructor"));
         };
         *x = if leaf(ty) {
-            CtorField { start: at, len: 1, ty, nested: false }
+            CtorField { start: at, len: 1, ty, nested: false, copy: false }
         } else {
             let Some(&Aggregate::Struct { fields: g, .. }) = m.aggregates.get(usize::from(ty)) else {
                 return Err(nested_refusal());
@@ -1409,25 +1461,24 @@ fn ctor_fields(m: &Module<'_>, w: &Whole, dty: u16) -> Result<([CtorField; 64], 
             }) {
                 return Err(nested_refusal());
             }
-            CtorField { start: at, len: usize::from(g), ty, nested: true }
+            CtorField { start: at, len: usize::from(g), ty, nested: true, copy: false }
         };
         at += x.len;
     }
     if at != w.n {
         return Err(nested_refusal());
     }
-    if out[..n].last().is_some_and(|x| x.nested) {
-        return Err(shape("a structure constructor whose last argument is a structure (not built)"));
-    }
-    for x in out[..n].iter().filter(|x| x.nested) {
+    for x in out[..n].iter_mut().filter(|x| x.nested) {
         /* a structure variable as the argument: GLSL copies it whole into
          * the field */
-        let copy = w.stores[x.start..x.start + x.len].iter().all(|s| {
-            matches!(m.def(*s), Some(&Op::StoreLocal { src, .. })
-                if matches!(m.def(src.val), Some(&Op::LoadLocal { local, index: None, .. }) if in_structure(m, local)))
-        });
-        if copy {
-            return Err(shape("a structure constructor with a structure variable as an argument (not built)"));
+        x.copy = copied_argument(m, &w.stores[x.start..x.start + x.len], x.ty).is_some();
+        /* a `const` structure's reads that ast_to_hir folds
+         * ([`folded_const_read`]) are no variable's copy */
+        let folded = w.stores[x.start..x.start + x.len]
+            .iter()
+            .any(|s| matches!(m.def(*s), Some(&Op::StoreLocal { src, .. }) if folded_const_read(m, src.val)));
+        if x.copy && folded {
+            return Err(shape("a structure constructor with a folded const structure as an argument (not built)"));
         }
     }
     Ok((out, n))
@@ -1470,7 +1521,7 @@ pub(super) fn record_ctor_fields(m: &Module<'_>, chain: &mut [Chain]) {
             }
         };
         /* an argument's constructor: its fields after its arguments */
-        for x in groups[..n].iter().filter(|x| x.nested) {
+        for x in groups[..n].iter().filter(|x| x.nested && !x.copy) {
             let run = &stores[x.start..x.start + x.len];
             if let (Some(&a), Some(&b)) = (run.first(), run.last()) {
                 if other(a, b) {
@@ -1874,32 +1925,31 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let Some(&Op::StoreLocal { src, write_mask, .. }) = m.def(w.stores[k]) else {
             return Err(shape("a structure constructor"));
         };
+        /* the structure arguments since the last plain field before
+         * field `g` */
+        let since = |g: usize| (0..g).rev().find(|&f| !groups[f].nested).map_or(0, |f| f + 1);
         if field.nested {
-            /* the argument's own record_ctor, its field `k - start` */
-            let key = w.stores[field.start].0 | INNER_CTOR;
-            let rc = self.record_ctor_var(key, field.ty)?;
-            return self.ctor_field_store(rc, (k - field.start) as u32, src, write_mask);
+            if !field.copy {
+                /* the argument's own record_ctor, its field `k - start` */
+                let key = w.stores[field.start].0 | INNER_CTOR;
+                let rc = self.record_ctor_var(key, field.ty)?;
+                self.ctor_field_store(rc, (k - field.start) as u32, src, write_mask)?;
+            }
+            if k + 1 < w.n {
+                return Ok(());
+            }
+            /* the last argument a structure: the copies after it */
+            let rc = self.record_ctor_var(w.stores[0].0, dty)?;
+            self.ctor_copies(w, &groups[..n], rc, since(g + 1), g + 1)?;
+        } else {
+            let rc = self.record_ctor_var(w.stores[0].0, dty)?;
+            self.ctor_copies(w, &groups[..n], rc, since(g), g)?;
+            self.ctor_field_store(rc, g as u32, src, write_mask)?;
+            if k + 1 < w.n {
+                return Ok(());
+            }
         }
         let rc = self.record_ctor_var(w.stores[0].0, dty)?;
-        /* the copies of the structure arguments since the last plain field */
-        let mut f0 = g;
-        while f0 > 0 && groups[f0 - 1].nested {
-            f0 -= 1;
-        }
-        for (f, x) in groups.iter().enumerate().take(g).skip(f0) {
-            let inner = self.record_ctor_var(w.stores[x.start].0 | INNER_CTOR, x.ty)?;
-            let dd = self.b.deref_var(rc)?;
-            let dd = self.b.sh.deref_struct_create(dd, f as u32)?;
-            self.b.insert(dd)?;
-            let dd = self.b.sh.instr(dd).def;
-            let sd = self.b.deref_var(inner)?;
-            self.split_copy(dd, sd, x.ty, 1)?;
-            self.end_statement()?;
-        }
-        self.ctor_field_store(rc, g as u32, src, write_mask)?;
-        if k + 1 < w.n {
-            return Ok(());
-        }
         /* grafted into the structure's one copy (aggregate_select.rs) */
         if super::aggregate_select::ctor_grafted(m, w.stores[0]) {
             return self.end_statement();
@@ -1908,6 +1958,39 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let sd = self.b.deref_var(rc)?;
         self.split_copy(dd, sd, dty, 0)?;
         self.end_statement()
+    }
+
+    /// The copies to the fields `from..to` (structures) of the `record_ctor`
+    /// `rc` of the constructor `w`: each from its argument's own
+    /// `record_ctor`, or from the structure variable the argument is
+    /// ([`copied_argument`]), in the fields' order
+    /// (ast_function.cpp:1965-1992).
+    fn ctor_copies(
+        &mut self,
+        w: &Whole,
+        groups: &[CtorField],
+        rc: VarId,
+        from: usize,
+        to: usize,
+    ) -> Result<(), PassError> {
+        let m = self.m;
+        for (f, x) in groups.iter().enumerate().take(to).skip(from) {
+            let dd = self.b.deref_var(rc)?;
+            let dd = self.b.sh.deref_struct_create(dd, f as u32)?;
+            self.b.insert(dd)?;
+            let dd = self.b.sh.instr(dd).def;
+            let sd = if x.copy {
+                let (s0, len) = copied_argument(m, &w.stores[x.start..x.start + x.len], x.ty)
+                    .ok_or(shape("a structure constructor"))?;
+                self.chain_deref(s0, len, None)?
+            } else {
+                let inner = self.record_ctor_var(w.stores[x.start].0 | INNER_CTOR, x.ty)?;
+                self.b.deref_var(inner)?
+            };
+            self.split_copy(dd, sd, x.ty, 1)?;
+            self.end_statement()?;
+        }
+        Ok(())
     }
 
     /// The store `v` of a structure constructor of constants (`S s =

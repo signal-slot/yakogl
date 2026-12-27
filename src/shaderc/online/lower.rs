@@ -5664,6 +5664,10 @@ impl<'a> Lower<'_, 'a> {
          * refuses the shapes where they would convert */
         let matrix =
             matches!(*self.ast.decl(decl), Decl::Function { ret, .. } if matches!(ret.base, BaseType::Mat(..)));
+        /* a structure function's likewise: its `return e` fills the
+         * caller's structure ([`Lower::returned_struct_built`]) */
+        let structure =
+            matches!(*self.ast.decl(decl), Decl::Function { ret, .. } if matches!(ret.base, BaseType::Struct(_)));
         if let Some(c) = self.user_calls.as_mut_slice().get_mut(k) {
             c.locals[1] = locals_end;
             c.seq[1] = seq[0];
@@ -5672,7 +5676,7 @@ impl<'a> Lower<'_, 'a> {
             c.end = end;
             c.ret = body_rec.0;
             c.refused = c.refused.or(body_rec.1);
-            if !void && !matrix && c.ret.is_none() {
+            if !void && !matrix && !structure && c.ret.is_none() {
                 c.refused = c.refused.or(Some("a function that ends without returning a value (not built)"));
             }
         }
@@ -5828,7 +5832,14 @@ impl<'a> Lower<'_, 'a> {
         }
         for &id in ids {
             if let Stmt::Return(Some(e)) = *self.ast.stmt(id) {
-                if matches!(want, Want::Struct { .. } | Want::Array { .. }) {
+                /* `return e` of a structure: lower_jumps' return value,
+                 * `return_tmp` and `<name>_retval` are copies of the whole
+                 * structure that nir_lower_vars_to_ssa leaves no trace of,
+                 * so `e` fills the caller's structure and its stores keep
+                 * their own marks ([`Lower::mark_whole`]). Built where `e`
+                 * is a variable (or a member of one) or the structure's
+                 * constructor; another call or a selection is not. */
+                if self.origins && !self.returned_struct_built(want, e) {
                     self.call_refusal = Some("a function that returns a matrix, a structure or an array (not built)");
                 }
                 /* `return e` of a matrix: lower_jumps' return value, then
@@ -5912,6 +5923,23 @@ impl<'a> Lower<'_, 'a> {
         Ok(Ret::Value(zero))
     }
 
+    /// Whether `return e` of a function wanted as `want` is a shape the
+    /// call's record describes: any value but a structure or an array; of a
+    /// structure a variable, a member of one, or the structure's own
+    /// constructor.
+    fn returned_struct_built(&self, want: Want<'a>, e: ExprId) -> bool {
+        let Want::Struct { sname, .. } = want else { return !matches!(want, Want::Array { .. }) };
+        let mut x = e;
+        while let Expr::Field(b, _) = *self.ast.expr(x) {
+            x = b;
+        }
+        match *self.ast.expr(x) {
+            Expr::Ident(_) => true,
+            Expr::Call { name, .. } => x == e && name == sname,
+            _ => false,
+        }
+    }
+
     /// An inlined body with more than one `return`: the result goes to a
     /// slot and the early returns become the shape of an `If`.
     ///
@@ -5941,6 +5969,8 @@ impl<'a> Lower<'_, 'a> {
          * after a return, so no copy is needed. Refused by name until
          * 2026-09-23 (Qt Quick 3D's `qt_sampleSpotLight`, 21 sources). */
         if let Want::Struct { dst, .. } | Want::Array { dst } = want {
+            /* nir_lower_returns' form of a structure's `return_tmp` */
+            self.call_refusal = Some("a function that returns a matrix, a structure or an array (not built)");
             let mut run: AVec<Node> = AVec::new();
             self.lower_run(name, ids, want, Some(dst), &mut run)?;
             out.extend_from_slice(self.a, run.as_slice())?;
@@ -5984,7 +6014,8 @@ impl<'a> Lower<'_, 'a> {
                 }
             }
             self.call_refusal = self.call_refusal.or(match want {
-                Want::Value(_) if !always => Some("a function that ends without returning a value (not built)"),
+                /* a path that ends without a `return` leaves glsl_to_nir's
+                 * `return_tmp` unwritten ([`ir::Origin::NoReturn`], below) */
                 Want::Value(_) => None,
                 /* a void function's early return in an `if` that always
                  * returns: what follows is in its other branch, no slot,
@@ -6013,10 +6044,18 @@ impl<'a> Lower<'_, 'a> {
              *
              * The body is built into `run` rather than straight into `out`
              * so the initialiser can be placed ahead of it without the cost
-             * falling on every inlined function. */
+             * falling on every inlined function.
+             *
+             * GLSL makes no such assignment (glsl_to_nir's `return_tmp`
+             * stays unwritten on that path): the store is marked
+             * [`ir::Origin::NoReturn`]. */
             let zero = self.const_value([0.0; 4], out)?;
             for j in 0..columns {
                 self.store_local(slot.column(j), zero, out)?;
+                let at = self.instrs.len().saturating_sub(1);
+                if matches!(self.instrs.as_slice().get(at), Some(Op::StoreLocal { .. })) {
+                    self.set_origin(ValueId(at as u32), ir::Origin::NoReturn);
+                }
             }
             out.extend_from_slice(self.a, run.as_slice())?;
         } else {
@@ -10398,6 +10437,13 @@ impl<'a> Lower<'_, 'a> {
             e = b;
         }
         let deref = matches!(*self.ast.expr(e), Expr::Ident(_));
+        /* a call of the shader's own function: the stores are its body's
+         * `return e`, which filled `dst` and keep the marks of that `e` */
+        if let Expr::Call { name, args } = *self.ast.expr(rhs) {
+            if self.struct_members(BaseType::Struct(name)).is_none() && self.user_function(name, args).is_some() {
+                return;
+            }
+        }
         let kind = match *self.ast.expr(rhs) {
             _ if deref => ir::MatRhs::Variable,
             Expr::ArrayCtor { .. } => ir::MatRhs::Constructor,
