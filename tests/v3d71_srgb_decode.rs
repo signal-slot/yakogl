@@ -29,6 +29,8 @@
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
+// sRGB texture formats and the sampler object are ES 3.0 core: out of an ES 2.0 (report-es2) build.
+#![cfg(not(feature = "report-es2"))]
 
 mod v3d71_table_rig;
 
