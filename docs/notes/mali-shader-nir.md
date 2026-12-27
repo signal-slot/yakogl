@@ -487,6 +487,25 @@ Origin = Plain
 - Fallback if the front end change is refused: recognition of the front
   end's expansions in the translation (as the walks do). It is listed as
   risk R2 because it is lossy.
+- With the table come Mesa's forms of three calls the table-off lowering
+  has no form for (`ir::CallForm`, lower.rs `call_forms`): a `void`
+  function that returns before its end takes the flag form, whose flag is
+  nir_lower_returns' `return` variable; a function a path of which ends
+  without returning leaves its slot undefined, as glsl_to_nir's
+  `return_tmp` is, instead of storing a zero first; a function that
+  returns a structure gets glsl_to_nir's `return_tmp` and ast_to_hir's
+  `<name>_retval` and their whole copies. They change the module's
+  instructions, which the translation cannot rebuild from the table-off
+  form without them (the zero store and an `if` the source wrote are
+  indistinguishable from the ones the lowering made). They still move no
+  other back end's words: only the shader NIR path asks for the table.
+  So the invariant is: recording the table moves nothing else, and the
+  forms move the module of a stage only where a call's record names one
+  (`ir::UserCall::form`). lower.rs's
+  `the_table_moves_nothing_else_on_the_reference_pairs` checks both on
+  every stage of tools/mali/testdata: the table with the forms off
+  against no table exactly, and the forms on against off, equal unless a
+  call's record names a form.
 
 ### 4.5 Translation rules (step S10a)
 

@@ -4,16 +4,18 @@
 //! Mesa's words) on the Mali's shader NIR path (feature `mali-shader-nir`,
 //! src/shaderc/online/nir/, issue #11251, docs/notes/mali-shader-nir.md).
 //!
-//! They are the programs refused at the user-function site: the front end
-//! (src/shaderc/online/lower.rs, `call_refusal`, `UserCall::refused`) does
-//! not inline a user function that returns an aggregate or ends without a
-//! return value, and the path passes that refusal on. A void function's
-//! early return in an `if` that always returns is built (the
-//! `ret_outwrite_*` pairs).
+//! They were the programs refused at the user-function site (the front end,
+//! src/shaderc/online/lower.rs, `call_refusal`, `UserCall::refused`). With
+//! Mesa's call forms (`ir::CallForm`, tests/mali_snir_fn_lower.rs) the path
+//! builds a void function's early return, a function that can end without
+//! returning and a structure result. `deqp_snfr_fn_struct_nested_fs` stops
+//! later, at a structure constructor whose last argument is a structure
+//! (nir/from_ir/aggregates.rs `ctor_fields`), not a call shape.
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words.
 //! - [`REFUSED`]: the path refuses the program with the exact refusal text
-//!   given here; the product is marked Equal or Differs.
+//!   given here; the product (the GL core's compile and link) gives
+//!   Mesa's words.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -26,39 +28,30 @@ mod mali_ref;
 
 use yakogl::shaderc::online::mali::snir::{product, PassError};
 
-const AGG: &str = "glsl_to_nir: a function that returns a matrix, a structure or an array (not built)";
-const NORET: &str = "glsl_to_nir: a function that ends without returning a value (not built)";
+const CTOR: &str = "glsl_to_nir: a structure constructor whose last argument is a structure (not built)";
 
 /// The programs the path compiles to Mesa's words, in the product too.
-const LOWERED: &[&str] =
-    &["deqp_snfr_ret_outwrite_always_fs", "deqp_snfr_ret_outwrite_dynamic_vs", "deqp_snfr_ret_outwrite_never_fs"];
+const LOWERED: &[&str] = &[
+    "deqp_snfr_fn_struct_struct_vs",
+    "deqp_snfr_missing_returns_fs",
+    "deqp_snfr_missing_returns_vs",
+    "deqp_snfr_ret_outwrite_always_fs",
+    "deqp_snfr_ret_outwrite_dynamic_vs",
+    "deqp_snfr_ret_outwrite_never_fs",
+    "deqp_snfr_struct_return_fs",
+    "deqp_snfr_struct_return_nested_fs",
+    "deqp_snfr_struct_return_vs",
+];
 
-/// What the product (the GL core's compile and link) gives for a pair.
-enum Product {
-    /// Mesa's words, byte for byte.
-    Equal,
-    /// It compiles the pair, but not to Mesa's words.
-    Differs,
-}
-
-/// A program the path still refuses: its name, the path's refusal text
-/// now, and what the product gives.
+/// A program the path still refuses: its name and the path's refusal
+/// text now.
 struct Refused {
     name: &'static str,
     path: &'static str,
-    product: Product,
 }
 
 /// The programs the path still refuses.
-const REFUSED: &[Refused] = &[
-    Refused { name: "deqp_snfr_fn_struct_nested_fs", path: AGG, product: Product::Equal },
-    Refused { name: "deqp_snfr_fn_struct_struct_vs", path: AGG, product: Product::Differs },
-    Refused { name: "deqp_snfr_missing_returns_fs", path: NORET, product: Product::Differs },
-    Refused { name: "deqp_snfr_missing_returns_vs", path: NORET, product: Product::Differs },
-    Refused { name: "deqp_snfr_struct_return_fs", path: AGG, product: Product::Equal },
-    Refused { name: "deqp_snfr_struct_return_nested_fs", path: AGG, product: Product::Equal },
-    Refused { name: "deqp_snfr_struct_return_vs", path: AGG, product: Product::Equal },
-];
+const REFUSED: &[Refused] = &[Refused { name: "deqp_snfr_fn_struct_nested_fs", path: CTOR }];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
@@ -128,13 +121,10 @@ fn each_refused_pair_stops_at_its_refusal_text() {
     let mut bad = Vec::new();
     for r in REFUSED {
         let name = r.name;
-        match (&r.product, mali_ref::outcome(name)) {
-            (Product::Equal, Ok(d)) if d.is_empty() => {}
-            (Product::Equal, Ok(d)) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
-            (Product::Equal, Err(e)) => bad.push(format!("{name}: the product refuses: {e}")),
-            (Product::Differs, Ok(d)) if !d.is_empty() => {}
-            (Product::Differs, Ok(_)) => bad.push(format!("{name}: the product gives Mesa's words now; mark it Equal")),
-            (Product::Differs, Err(e)) => bad.push(format!("{name}: the product refuses: {e}")),
+        match mali_ref::outcome(name) {
+            Ok(d) if d.is_empty() => {}
+            Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
+            Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
         }
         match path_differences(name) {
             Err(e) if e == r.path => {}

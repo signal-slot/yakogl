@@ -1356,17 +1356,11 @@ fn call_shapes_outside_the_rules_are_refused_by_name() {
     let fs = |decls: &str, body: &str| {
         std::format!("precision highp float; precision highp int; uniform vec4 u; varying vec4 v; {decls} void main() {{ {body} }}")
     };
+    /* A void function's return before its end (in a loop too: the flag
+     * form, ir::CallForm::VoidReturns), a function that can end without
+     * returning and a structure result are built with Mesa's call forms,
+     * which this path always asks for: tests/mali_snir_fn_lower.rs. */
     let cases: &[(String, &str)] = &[
-        /* a void function's return in a loop: the front end's flag form,
-         * no reference yet (the one in an `if` that always returns is
-         * built, tests/mali_snir_snfr.rs) */
-        (
-            fs(
-                "void f(float x) { for (int i = 0; i < 4; i++) { if (x > float(i)) return; } gl_FragColor = vec4(x); }",
-                "f(u.x);",
-            ),
-            "a return of a void function in a loop or on some paths only",
-        ),
         /* the front end folds a constant argument through the parameter */
         (
             fs(
