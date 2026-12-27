@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-27-imx8mn-panelmode-a1dc8b63: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=imx8mn
+set=panelmode
+commit=a1dc8b63c0b484bce0437d454e4132079df6e295
+date=2026-12-27
+result=none
+scope=the imx8mn_display800 image one-shot from U-Boot (uboot-loady) with the Waveshare 3.4" 800x800 panel (EDID name WSD034) on the EVK's HDMI output: the mode the board read from the panel's EDID and sent; then NXP's Linux booted with the panel attached, its CRTC mode read
