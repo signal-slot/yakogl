@@ -49,7 +49,7 @@ listed, paths looked for, git pathspecs) are check_reads.py check's
 With no file (its gate row, declared above): in a recording run
 (tools/check.sh with YAKOGL_CHECK_READS_RECORD; its rows see
 YAKOGL_CHECK_READS_PRELOADED), the records of the rows that have ended so far
-(<dir>/rows/*.json, reduce-row's), merged by check_reads.merge at HEAD, are
+(<dir>/rows/*.json, reduce-row's), folded by check_reads.fold_rows at HEAD, are
 both the reads and the selection. Outside a recording run (a pull request's
 run, a run by hand) there is no reads record: it says so and exits 0, as
 check_reads.py check does. tools/check.sh unsets YAKOGL_CHECK_READS before
@@ -145,8 +145,9 @@ def main(argv):
                 return 0
             reads_file = sel_file = os.path.join(tmp, "record.json")
             head = check_reads.git_lines("rev-parse", "HEAD")[0]
-            with contextlib.redirect_stdout(io.StringIO()):
-                check_reads.merge(rdir, head, reads_file)
+            # the rows that ended so far, by design a part of the run:
+            # check_reads.merge keeps only a run that ended every row
+            check_reads.write_record(head, check_reads.fold_rows(rdir), reads_file)
             stale_file = None
             what = "the rows of this recording run that ended"
         reads = load(reads_file)["rows"]
