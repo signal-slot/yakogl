@@ -27,7 +27,15 @@ struct Fake {
     stuck_reset: bool,
     /// Setting `SFTRST` resets nothing and sets no `CLKGATE`.
     no_soft_reset: bool,
+    /// A block Linux left scanning out: clearing `DOTCLK_MODE` alone does
+    /// not stop it; `RUN` drops `FRAME_READS` reads after it was cleared.
+    run_needs_clear: bool,
+    /// Reads of `CTRL` left before a requested stop takes effect.
+    stop_in: std::cell::Cell<Option<u32>>,
 }
+
+/// Reads of `CTRL` a running block needs to reach the end of its frame.
+const FRAME_READS: u32 = 3;
 
 impl Fake {
     fn new() -> Fake {
@@ -37,6 +45,8 @@ impl Fake {
             stuck_run: false,
             stuck_reset: false,
             no_soft_reset: false,
+            run_needs_clear: false,
+            stop_in: std::cell::Cell::new(None),
         };
         f.regs.borrow_mut().insert(CTRL, 0xc000_0000);
         f
@@ -63,6 +73,16 @@ impl Mmio for Fake {
     fn read32(&self, addr: usize) -> u32 {
         let off = addr - BASE;
         assert!(!aliased(off) || off & 0xf == 0, "read of an alias {off:#x}");
+        if off == CTRL {
+            if let Some(n) = self.stop_in.get() {
+                if n == 0 {
+                    self.stop_in.set(None);
+                    self.set(CTRL, self.reg(CTRL) & !1);
+                } else {
+                    self.stop_in.set(Some(n - 1));
+                }
+            }
+        }
         self.reg(off)
     }
     fn write32(&self, addr: usize, val: u32) {
@@ -85,7 +105,16 @@ impl Mmio for Fake {
                     self.regs.borrow_mut().clear();
                     v = 0xc000_0000;
                 }
-                if v & 0x0002_0000 == 0 && !self.stuck_run {
+                let was_running = self.reg(CTRL) & 1 != 0;
+                if self.stuck_run {
+                    v |= u32::from(was_running);
+                } else if self.run_needs_clear {
+                    // RUN stays set until the frame ends, whatever else is cleared.
+                    if off & 0xf == 8 && val & 1 != 0 && was_running && self.stop_in.get().is_none() {
+                        self.stop_in.set(Some(FRAME_READS));
+                    }
+                    v |= u32::from(was_running);
+                } else if v & 0x0002_0000 == 0 {
                     v &= !1;
                 }
             }
@@ -179,7 +208,7 @@ fn reset_stops_a_block_that_runs() {
     let mut d = Elcdif::new(&m, &e, BASE);
     d.reset().unwrap();
     assert_eq!(m.reg(CTRL) & 0x0002_0001, 0, "DOTCLK_MODE and RUN clear");
-    assert_eq!(m.writes()[4..], [(0x08, 1 << 17), (0xb0, 800), (0x14, 0x0020_0000), (0x18, 0x0020_0000)]);
+    assert_eq!(m.writes()[4..], [(0x08, 1), (0x08, 1 << 17), (0xb0, 800), (0x14, 0x0020_0000), (0x18, 0x0020_0000)]);
     assert_eq!(*e.waited_us.borrow(), 0, "no soft reset, no timeout");
     d.configure(&M800, Format::Xrgb8888).unwrap();
 }
@@ -324,7 +353,7 @@ fn disable_stops_the_dma_then_the_sync() {
     d.enable().unwrap();
     m.clear_log();
     d.disable().unwrap();
-    assert_eq!(m.writes(), vec![(0x08, 1 << 17), (0xb0, 800)]);
+    assert_eq!(m.writes(), vec![(0x08, 1), (0x08, 1 << 17), (0xb0, 800)]);
     assert!(!d.status().running);
 }
 
@@ -366,4 +395,21 @@ fn bad_modes_and_unreleased_blocks_are_refused() {
     assert_eq!(d.configure(&Timing { h_sync: 0x4000, ..M800 }, Format::Xrgb8888), Err(-errno::EINVAL));
     assert_eq!(d.configure(&Timing { h_back: 4096, ..M800 }, Format::Xrgb8888), Err(-errno::EINVAL));
     assert_eq!(d.enable(), Err(-errno::EINVAL), "not configured");
+}
+
+/// The warm start from Linux: a controller that keeps scanning out until
+/// `RUN` is cleared and the frame ends. The stop takes the clean path: no
+/// soft reset, no timeout, the sync signals dropped, the block configurable.
+#[test]
+fn reset_stops_a_linux_left_controller_without_the_soft_reset() {
+    let (mut m, e) = (left_running(), TestEnv::default());
+    m.run_needs_clear = true;
+    let mut d = Elcdif::new(&m, &e, BASE);
+    d.reset().unwrap();
+    assert_eq!(m.reg(CTRL) & 0x0002_0001, 0, "DOTCLK_MODE and RUN clear");
+    assert_eq!(m.reg(0xb0) & (1 << 18), 0, "sync signals off");
+    assert!(!m.writes().iter().any(|&(o, v)| o == 0x04 && v & 0x8000_0000 != 0), "no SFTRST");
+    assert!(*e.waited_us.borrow() <= u64::from(FRAME_READS) + 1, "stopped at the frame end, not at the bound");
+    assert!(*e.waited_us.borrow() > 0, "it did wait for the frame end");
+    d.configure(&M800, Format::Xrgb8888).unwrap();
 }
