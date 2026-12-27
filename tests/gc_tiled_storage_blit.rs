@@ -650,7 +650,7 @@ fn read_level(t: &Tex, gpu: u64, (x, y, w, h): Rect) -> (Vec<u8>, Vec<u8>) {
         ..GlesTextureBind::ZERO
     };
     let mut got = vec![0u8; (w * h * t.bpp) as usize];
-    let r = TexelRect { level: t.level as u8, layer: t.layer, x, y, w, h };
+    let r = TexelRect { level: t.level as u8, layer: t.layer, x, y, w, h, ..Default::default() };
     // SAFETY: `got` holds h rows of w texels; `b` names the live storage.
     unsafe { read_texels(&b, &r, got.as_mut_ptr(), w * t.bpp) };
     (Vec::new(), got)

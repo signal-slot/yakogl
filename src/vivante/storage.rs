@@ -111,11 +111,14 @@ pub unsafe fn gc_read_texels(b: &GlesTextureBind, r: &TexelRect, dst: *mut u8, d
     // `b.bytes`).
     let (to, storage) = unsafe {
         (
-            core::slice::from_raw_parts_mut(dst, crate::backend::rows_bytes(r, l.bpp, dst_pitch)),
+            core::slice::from_raw_parts_mut(
+                dst,
+                crate::backend::rows_bytes(r, crate::backend::hook_texel_bytes(b, &l, r), dst_pitch),
+            ),
             core::slice::from_raw_parts(b.cpu as *const u8, l.bytes as usize),
         )
     };
-    super::owned::read_rect(&l, storage, r.level, r.layer, r.x, r.y, r.w, r.h, to, dst_pitch as usize);
+    crate::backend::read_owned(b, &l, r, storage, to, dst_pitch);
 }
 
 #[cfg(test)]

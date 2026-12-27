@@ -662,7 +662,7 @@ fn the_read_hook_waits_for_the_kick_that_renders_the_texture() {
             ..GlesTextureBind::ZERO
         };
         let mut got = vec![0u8; (w * h * t.bpp) as usize];
-        let r = TexelRect { level: t.level as u8, layer: t.layer, x, y, w, h };
+        let r = TexelRect { level: t.level as u8, layer: t.layer, x, y, w, h, ..Default::default() };
         // SAFETY: `got` holds h rows of w texels; `b` names the live storage.
         unsafe { read_texels(&b, &r, got.as_mut_ptr(), w * t.bpp) };
         assert!(!yakogl::vivante::backend::gc_kick_pending(kick), "the hook waited for the kick");

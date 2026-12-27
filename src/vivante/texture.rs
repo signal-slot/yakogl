@@ -167,6 +167,13 @@ pub fn gc_texfmt(format: u8) -> GcTexfmt {
          * (:118). A stray binding samples the black texel, by name, rather
          * than its bytes read as A8B8G8R8. */
         GLES_TEXFMT_R8 | GLES_TEXFMT_RG8 => f.decoded = false,
+        /* an owned depth texture's storage (GLES_TEXBIND_OWNED_DEPTH), never
+         * a binding's `format`: the binding keeps the GL core's R32F, and
+         * which descriptor samples the D24S8 words is the binding's `owned`
+         * question, not this class's. Mesa's row for the storage would be
+         * D24X8 with no INT_FILTER (etnaviv_format.c:180, :320); a stray
+         * binding of the class samples the black texel, by name. */
+        crate::backend::GLES_TEXFMT_D24S8 => f.decoded = false,
         /* the compressed sRGB blocks: the block row of the linear twin
          * (etnaviv looks a format up by its linear twin, etnaviv_format.c:278,
          * so SRGB8_ETC2 is EXT_NONE as ETC2_RGB8 is, :244, and

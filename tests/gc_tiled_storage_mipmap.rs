@@ -317,7 +317,7 @@ fn owned_tex(type_: u8, texfmt: u8, w: u32, h: u32, layers: u16, levels: u8, see
         let texels: Vec<u8> = (0..(w * h) as usize * bpp)
             .map(|i| ((i as u32).wrapping_mul(2654435761).wrapping_add(seed.wrapping_mul(97) + layer * 31) >> 13) as u8)
             .collect();
-        let r = TexelRect { level: 0, layer, x: 0, y: 0, w, h };
+        let r = TexelRect { level: 0, layer, x: 0, y: 0, w, h, ..Default::default() };
         // SAFETY: `texels` holds the rectangle's rows; the binding's CPU view is the resource.
         unsafe { write_texels(&t.bind, &r, texels.as_ptr(), w * bpp as u32) };
     }
@@ -329,7 +329,7 @@ impl Tex {
     fn read(&self, l: usize, layer: u32) -> Vec<u8> {
         let lv = &self.layout.level[l];
         let mut out = vec![0u8; (lv.width * lv.height) as usize * self.bpp];
-        let r = TexelRect { level: l as u8, layer, x: 0, y: 0, w: lv.width, h: lv.height };
+        let r = TexelRect { level: l as u8, layer, x: 0, y: 0, w: lv.width, h: lv.height, ..Default::default() };
         // SAFETY: `out` holds the rectangle's rows; the binding's CPU view is the resource.
         unsafe { read_texels(&self.bind, &r, out.as_mut_ptr(), lv.width * self.bpp as u32) };
         out

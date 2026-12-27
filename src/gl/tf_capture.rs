@@ -1380,7 +1380,7 @@ fn owned_scratch(a: &Arena<'_>, t: &GlTexture, b: &mut Bound) -> Result<(), Refu
         let (w, h, n) = b.level_size(l);
         let row = w as usize * b.bpp;
         for k in 0..n {
-            let r = TexelRect { level: (l + base) as u8, layer: k, x: 0, y: 0, w, h };
+            let r = TexelRect { level: (l + base) as u8, layer: k, x: 0, y: 0, w, h, ..Default::default() };
             let at = offs[l as usize] + k as usize * h as usize * row;
             // SAFETY: layer k's h rows of `row` bytes lie inside `buf`
             // (sized above from the same level size).

@@ -40,6 +40,25 @@ pub struct OwnedLayout {
     pub level: [OwnedLevel; CAP_MIP_LEVELS],
 }
 
+/// Which part of a depth-stencil texel a [`TexelRect`] moves, and so the
+/// texels the GL core hands over or gets back. Read only for a texture the
+/// back end owns as depth (`GlesTextureBind::owned` ==
+/// `GLES_TEXBIND_OWNED_DEPTH`); every other texture moves its texels whole
+/// in its storage format, whatever this says.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TexelAspect {
+    /// The depth alone, as the GL core keeps it: one `f32` a texel (its
+    /// R32F interface). A write keeps the texels' stencil.
+    #[default]
+    Depth,
+    /// The stencil alone: one `u8` a texel. A write keeps the depth.
+    Stencil,
+    /// Both, 8 bytes a texel in GL's `FLOAT_32_UNSIGNED_INT_24_8_REV`
+    /// order: the depth as an `f32`, then a `u32` whose low 8 bits are the
+    /// stencil (the other 24 read 0 and are not written).
+    Both,
+}
+
 /// A rectangle of one layer of one level of a texture, in texels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TexelRect {
@@ -49,6 +68,9 @@ pub struct TexelRect {
     pub y: u32,
     pub w: u32,
     pub h: u32,
+    /// The part of an owned depth texel moved ([`TexelAspect`]); ignored
+    /// for every other texture.
+    pub aspect: TexelAspect,
 }
 
 /// The answers of the build's back end; see the functions of this module,
