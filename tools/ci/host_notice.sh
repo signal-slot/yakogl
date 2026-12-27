@@ -27,8 +27,6 @@
 # (epoch seconds, default now), RUNNER_NAME.
 # It never fails the job: every unreadable value prints "?" and exit is 0
 # (only a bad mode exits 2).
-# gate-row: row: tools   gate host notice self-test (fixture /proc files)
-# gate-row: run: bash tools/ci/host_notice_selftest.sh
 set -u
 mode=${1:-}
 case "$mode" in start | end) ;; *) echo "usage: host_notice.sh start|end [STATE]" >&2; exit 2 ;; esac
