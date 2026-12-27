@@ -103,6 +103,14 @@ void pvr_fw_hwperf_clock(struct pvr_hwperf_clock *c);
  * kick (yd_pvr_hwperf_drain_join; needs the crate's pvr-hwperf feature, which
  * the same Kconfig knob turns on). Returns the write index or -ENODEV. */
 int pvr_fw_hwperf_drain_join(const struct pvr_hwperf_clock *c);
+
+/* pvr_fw_hwperf_drain_join() for a caller that reads the tasks itself
+ * (yd_pvr_hwperf_drain_kicks): the first `cap` tasks to `out`, their count
+ * to `*n`, no log line for a whole stretch. Returns the write index or
+ * -ENODEV. */
+struct yd_pvr_hwperf_kick;
+int pvr_fw_hwperf_drain_kicks(const struct pvr_hwperf_clock *c, struct yd_pvr_hwperf_kick *out,
+			      uint32_t cap, uint32_t *n);
 #endif
 /* Print-only: where KCCB slot `slot` and the KCCB write offset live (heap
  * offset, firmware address, physical address, 64-byte line numbers), the

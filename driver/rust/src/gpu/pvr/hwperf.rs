@@ -1452,6 +1452,128 @@ pub unsafe extern "C" fn yd_pvr_hwperf_drain_join(
     drain_log_with(k, from, core_clock_hz, Some(&Join { clock, posted: &posted }))
 }
 
+/// One task of a joined drain as [`yd_pvr_hwperf_drain_kicks`] hands it to
+/// its caller (`struct yd_pvr_hwperf_kick`, yakogl_drivers.h): what a
+/// [`KickLine`] prints, as numbers.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct YdPvrHwperfKick {
+    /// The kick's sequence (the packets' `ui32ExtJobRef`).
+    pub seq: u32,
+    /// The lane, in [`Lane::ALL`]'s order: 0 TA, 1 3D, 2 partial-render 3D,
+    /// 3 3D transfer, 4 compute, 5 TLA, 6 transfer.
+    pub lane: u32,
+    /// The GL context that submitted the kick ([`Task::ctx`]), 0 for a kick
+    /// that named none, [`KICK_CTX_NONE`] when the post ring has no entry.
+    pub ctx: u32,
+    /// [`KICK_K2S_REF`] when `k2s_ns` runs from the kick's own post,
+    /// [`KICK_K2S_FB`] when from the firmware's background stamp; neither:
+    /// no mark, `k2s_ns` is 0.
+    pub flags: u32,
+    /// Kick to start, the task's start and its finish less the drain's first
+    /// stamp, in ns at the caller's core clock ([`ticks_to_ns`]).
+    pub k2s_ns: u64,
+    pub start_ns: u64,
+    pub end_ns: u64,
+}
+
+pub const KICK_CTX_NONE: u32 = u32::MAX;
+pub const KICK_K2S_REF: u32 = 1;
+pub const KICK_K2S_FB: u32 = 2;
+
+/// The record of task `t` ([`YdPvrHwperfKick`]); `base` is the drain's first
+/// stamp ([`Summary::first_ts`]).
+pub fn kick_record(t: &Task, hz: u64, base: u64) -> YdPvrHwperfKick {
+    let (flags, k2s) = match t.k2s() {
+        Some(K2s::Ref(v)) => (KICK_K2S_REF, v),
+        Some(K2s::Fallback(v)) => (KICK_K2S_FB, v),
+        None => (0, 0),
+    };
+    YdPvrHwperfKick {
+        seq: t.ext_job_ref,
+        lane: t.lane.idx() as u32,
+        ctx: t.ctx.unwrap_or(KICK_CTX_NONE),
+        flags,
+        k2s_ns: ticks_to_ns(k2s, hz),
+        start_ns: ticks_to_ns(t.start.saturating_sub(base), hz),
+        end_ns: ticks_to_ns(t.finish.saturating_sub(base), hz),
+    }
+}
+
+/// [`drain_log_with`] for a caller that reads the tasks itself: the same
+/// joined drain, the first `out.len()` tasks (at most [`KICK_LINES`]) written
+/// to `out` as records and no log line, except the totals line (a warning)
+/// when the stretch is not whole: packets lost, a reader error, tasks
+/// unpaired, or more tasks than `out` holds. Returns the write index reached
+/// and the records written, or `None` when HWPerf is off.
+pub fn drain_kicks(
+    k: &YdPvrKm,
+    from: u32,
+    core_hz: u32,
+    join: &Join,
+    out: &mut [YdPvrHwperfKick],
+) -> Option<(u32, u32)> {
+    let mut tasks = [EMPTY_TASK; KICK_LINES];
+    let cap = out.len().min(KICK_LINES);
+    let d = drain_with(k, from, &mut tasks[..cap], Some(join))?;
+    let s = &d.summary;
+    let hz = u64::from(core_hz);
+    let n = (s.tasks as usize).min(cap);
+    if d.fw_drops != 0
+        || s.dropped != 0
+        || s.error.is_some()
+        || s.unmatched_finish != 0
+        || s.open_at_end != 0
+        || s.open_overflow != 0
+        || s.tasks as usize > cap
+    {
+        crate::km_log!(k, Wrn, "{}", TotalsLine { d: &d, hz });
+    }
+    let base = s.first_ts.unwrap_or(0);
+    for (o, t) in out.iter_mut().zip(tasks.iter().take(n)) {
+        *o = kick_record(t, hz, base);
+    }
+    Some((d.widx, n as u32))
+}
+
+/// [`yd_pvr_hwperf_drain_join`] without its log lines: the tasks go to `out`
+/// (`cap` records) and their count to `n`. Returns the write index reached,
+/// or -ENODEV.
+///
+/// # Safety
+/// As [`yd_pvr_hwperf_drain_join`]; `out` points at `cap` writable records
+/// and `n` at a writable `u32`.
+#[no_mangle]
+pub unsafe extern "C" fn yd_pvr_hwperf_drain_kicks(
+    k: *mut YdPvrKm,
+    r: *const super::render::YdPvrRender,
+    from: u32,
+    cpu_count: u64,
+    cpu_hz: u32,
+    cr_timer: u64,
+    core_clock_hz: u32,
+    out: *mut YdPvrHwperfKick,
+    cap: u32,
+    n: *mut u32,
+) -> i32 {
+    // SAFETY: the caller's contract.
+    let (k, r, out) = unsafe { (super::km::km(k), &*r, core::slice::from_raw_parts_mut(out, cap as usize)) };
+    let clock = ClockPair { cpu: cpu_count, cpu_hz, cr: cr_timer, core_hz: core_clock_hz };
+    let posted = |seq: u32| ring_posted(r, seq);
+    match drain_kicks(k, from, core_clock_hz, &Join { clock, posted: &posted }, out) {
+        Some((widx, got)) => {
+            // SAFETY: the caller's contract.
+            unsafe { *n = got };
+            widx.min(i32::MAX as u32) as i32
+        }
+        None => {
+            // SAFETY: the caller's contract.
+            unsafe { *n = 0 };
+            -crate::errno::ENODEV
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1673,6 +1795,34 @@ mod tests {
         // A line not from a join has no ctx field.
         let l = KickLine { t: &t[0], hz, base: 1000, ufo: false, join: false }.to_string();
         assert!(l.ends_with(" end_ns=80000"), "{l}");
+    }
+
+    #[test]
+    fn kick_record_holds_the_kick_lines_numbers() {
+        // As kick_line_ends_with_the_post_time: kick 2 posted 500 us early,
+        // kick 3 with no post time in the ring.
+        let post = |seq: u32| (seq != 3).then_some(5000 + 1000 * u64::from(seq) - if seq == 2 { 500 } else { 10 });
+        let (_, t) = run(&stream(3), &post);
+        let hz = CLK.core_hz.into();
+        assert_eq!(
+            kick_record(&t[0], hz, 1000),
+            YdPvrHwperfKick {
+                seq: 1,
+                lane: 0,
+                ctx: 0,
+                flags: KICK_K2S_REF,
+                k2s_ns: 40000,
+                start_ns: 30000,
+                end_ns: 80000
+            }
+        );
+        let k = kick_record(&t[2], hz, 1000);
+        assert_eq!((k.seq, k.flags, k.k2s_ns, k.start_ns, k.end_ns), (2, KICK_K2S_REF, 530000, 1030000, 1080000));
+        // The 3D task of a kick is lane 1.
+        assert_eq!(kick_record(&t[1], hz, 1000).lane, 1);
+        // No post time: the fallback mark and no context.
+        let k = kick_record(&t[4], hz, 1000);
+        assert_eq!((k.seq, k.flags, k.ctx, k.start_ns, k.end_ns), (3, KICK_K2S_FB, KICK_CTX_NONE, 2030000, 2080000));
     }
 
     // ---- failed fence checks per kick (UFO CHECK_FAIL) -----------------------
