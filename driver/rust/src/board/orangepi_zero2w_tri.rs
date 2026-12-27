@@ -648,4 +648,4 @@ fn say_picture(h: &mut impl Host, s: &Survey) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(in crate::board) mod tests;

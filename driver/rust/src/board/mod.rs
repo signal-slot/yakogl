@@ -73,6 +73,8 @@ pub mod orangepi_zero2w_enlarged;
 #[cfg(any(all(feature = "h618", feature = "mali"), test))]
 pub mod orangepi_zero2w_frame;
 #[cfg(any(all(feature = "h618", feature = "mali"), test))]
+pub mod orangepi_zero2w_osal;
+#[cfg(any(all(feature = "h618", feature = "mali"), test))]
 pub mod orangepi_zero2w_tri;
 pub mod record;
 pub mod record_screen;
