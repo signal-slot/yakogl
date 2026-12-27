@@ -168,7 +168,6 @@ mod tmploop;
 mod trigfold;
 mod uapi_random;
 mod ubo;
-mod ubo_loads;
 mod uniidx;
 mod uniidx_mat;
 mod uniidx_mp;

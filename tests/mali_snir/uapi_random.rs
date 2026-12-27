@@ -75,9 +75,10 @@ const PATH: &str = "the path refuses it";
 const FAU_VALUES: &str = "the product's FAU words of the uniform values";
 
 /// The path's stop of rnd23, whose samplers in nested arrays of structures
-/// are linked (tests/mali_snir_sampler_aoa.rs): it reads past the 512
-/// words of the uniform block arch 10's push takes (mali/fau.rs).
-const BLOCK_WORDS: &str = "a uniform block of more than 256 rows (uniforms and array elements) or 512 words";
+/// are linked (tests/mali_snir_sampler_aoa.rs) and the vectorizer keeps a
+/// block's accesses with no fixed limit: the uniform block's table of
+/// loads (a fixed size).
+const BLOCK_LOADS: &str = "more than 128 loads of the uniform block";
 
 /// Each refused case of the slice: `uniform_api.random.<N>`, its
 /// reference, the path's outcome and the product's.
@@ -87,7 +88,7 @@ const PROGRAMS: &[(u32, &str, Path, Product)] = &[
     (13, "deqp_snir_suni_rnd13", Path::Mesa, Product::Gap(SCRATCH)),
     /* lowered here: fp16 uniforms past the FAU, LD_PKA.i16 */
     (21, "deqp_snir_suni_rnd21", Path::Mesa, Product::Gap(SCRATCH)),
-    (23, "deqp_snir_suni_rnd23", Path::Refused(BLOCK_WORDS), Product::Gap(PATH)),
+    (23, "deqp_snir_suni_rnd23", Path::Refused(BLOCK_LOADS), Product::Gap(PATH)),
     /* 24, 41: Mesa's words on the path before this change
      * (tests/mali_snir_struct_sampler.rs) */
     (24, "deqp_snir_suni_rnd24", Path::Mesa, Product::Gap(SCRATCH)),
