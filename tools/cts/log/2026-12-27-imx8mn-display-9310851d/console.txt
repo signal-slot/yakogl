@@ -1,0 +1,323 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# display-session on the i.MX 8M Nano EVK at 9310851d (imx8mn_display800 one-shot from U-Boot over the console, tools/board.sh imx8mn run, twice): UART2 console, host timestamps (UTC), escape sequences removed; each part from U-Boot SPL after the reboot to the go and the image's lines, then the board's power cycle (the farm's power tool) back to NXP's login; NXP's Linux boot log between left out
+=== run 1 (go at 05:33:05, power cycle at about 05:37:10) ===
+05:32:44 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+05:32:44 DDRINFO: start DRAM init
+05:32:44 DDRINFO: DRAM rate 3200MTS
+05:32:44 DDRINFO:ddrphy calibration done
+05:32:44 DDRINFO: ddrmix config done
+05:32:44 SEC0:  RNG instantiated
+05:32:44 Normal Boot
+05:32:44 Trying to boot from BOOTROM
+05:32:44 Boot Stage: Primary boot
+05:32:44 image offset 0x0, pagesize 0x200, ivt offset 0x0
+05:32:44 NOTICE:  Do not release JR0 to NS as it can be used by HAB
+05:32:44 NOTICE:  BL31: v2.14.1(release):lf-6.18.20-2.0.0-rc1-5-g0779f89a5
+05:32:44 NOTICE:  BL31: Built : 12:42:19, Jun  8 2026
+05:32:44 
+05:32:44 
+05:32:44 U-Boot 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+05:32:44 
+05:32:44 CPU:   NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz
+05:32:44 CPU:   Consumer temperature grade (0C to 95C) at 45C
+05:32:44 Model: NXP i.MX8MNano EVK board
+05:32:44 DRAM:  2 GiB
+05:32:44 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x52]
+05:32:44 Power supply on USB2
+05:32:44 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x50]
+05:32:44 Core:  224 devices, 36 uclasses, devicetree: separate
+05:32:44 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+05:32:44 Loading Environment from MMC... Reading from MMC(2)... *** Warning - bad CRC, using default environment
+05:32:44 
+05:32:45 [*]-Video Link 0 (1920 x 1080)
+05:32:45 	[0] lcdif@32e00000, video
+05:32:45 	[1] dsi@32e10000, video_bridge
+05:32:45 	[2] adv7535@3d, panel
+05:32:45 In:    serial
+05:32:45 Out:   serial
+05:32:45 Err:   serial
+05:32:45 SEC0:  RNG instantiated
+05:32:45 switch to partitions #0, OK
+05:32:45 mmc2(part 0) is current device
+05:32:45 flash target is MMC:2
+05:32:45 Net:   eth0: ethernet@30be0000
+05:32:45 Fastboot: Normal
+05:32:45 
+05:32:45 Normal Boot
+05:32:45 Hit any key to stop autoboot: 2Hit any key to stop autoboot: 0
+05:32:45 u-boot=> <INTERRUPT>
+05:32:46 u-boot=> loady 0x60000000
+05:32:46 ## Ready for binary (ymodem) download to 0x60000000 at 115200 bps...
+05:33:04 CCC## Total Size      = 0x000140b0 = 82096 Bytes
+05:33:04 ## Start Addr      = 0x60000000
+05:33:04 u-boot=> crc32 0x60000000 0x140b0
+05:33:04 crc32 for 60000000 ... 600140af ==> 3d48c0d4
+05:33:05 u-boot=> dcache off
+05:33:05 u-boot=> icache off
+05:33:05 u-boot=> go 0x60000000
+05:33:05 ## Starting application at 0x60000000 ...
+05:33:05 *** Booting Zephyr OS build af17c0c8aa2a ***
+05:33:05 Secondary CPU core 1 (MPID:0x1) is up
+05:33:05 Secondary CPU core 2 (MPID:0x2) is up
+05:33:05 Secondary CPU core 3 (MPID:0x3) is up
+05:33:05 imx8mn_display800: start
+05:33:05 adv7535: chip revision 0x14
+05:33:05 display: mode 800x800@59400000 from edid, fit ok
+05:33:05 imx8mn_display800: picture at 0,0 in 800x800, fb 0x60035000
+05:33:05 elcdif: running at entry, stopping it
+05:33:05 elcdif: RUN still set after 50000 us, soft reset
+05:33:05 adv7535: up, 800x800 at 59400000 Hz, 4 lanes
+05:33:05 imx8mn_display800: up, 800x800 on 4 lanes at 356400000 a lane
+05:37:11 
+05:37:11 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+05:37:11 DDRINFO: start DRAM init
+05:37:11 DDRINFO: DRAM rate 3200MTS
+05:37:11 DDRINFO:ddrphy calibration done
+05:37:11 DDRINFO: ddrmix config done
+05:37:11 SEC0:  RNG instantiated
+05:37:11 Normal Boot
+05:37:11 Trying to boot from BOOTROM
+05:37:11 Boot Stage: Primary boot
+05:37:11 image offset 0x0, pagesize 0x200, ivt offset 0x0
+05:37:11 NOTICE:  Do not release JR0 to NS as it can be used by HAB
+05:37:11 NOTICE:  BL31: v2.14.1(release):lf-6.18.20-2.0.0-rc1-5-g0779f89a5
+05:37:11 NOTICE:  BL31: Built : 12:42:19, Jun  8 2026
+05:37:11 
+05:37:11 
+05:37:11 U-Boot 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+05:37:11 
+05:37:11 CPU:   NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz
+05:37:11 CPU:   Consumer temperature grade (0C to 95C) at 42C
+05:37:11 Model: NXP i.MX8MNano EVK board
+05:37:11 DRAM:  2 GiB
+05:37:13 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x52]
+05:37:13 SNK.Power3.0 on CC2
+05:37:13 PDO 0: type 0, 5000 mV, 3000 mA [E]
+05:37:13 PDO 1: type 0, 9000 mV, 3000 mA []
+05:37:13 PDO 2: type 0, 15000 mV, 3000 mA []
+05:37:13 PDO 3: type 0, 20000 mV, 2250 mA []
+05:37:13 Requesting PDO 1: 9000 mV, 3000 mA
+05:37:13 Source accept request
+05:37:13 PD source ready!
+05:37:13 tcpc_pd_receive_message: Polling ALERT register, TCPC_ALERT_RX_STATUS bit failed, ret = -62
+05:37:13 Power supply on USB2
+05:37:13 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x50]
+05:37:13 Core:  225 devices, 36 uclasses, devicetree: separate
+05:37:13 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+05:37:13 Loading Environment from MMC... Reading from MMC(2)... *** Warning - bad CRC, using default environment
+05:37:13 
+05:37:13 [*]-Video Link 0 (1920 x 1080)
+05:37:13 	[0] lcdif@32e00000, video
+05:37:13 	[1] dsi@32e10000, video_bridge
+05:37:13 	[2] adv7535@3d, panel
+05:37:13 In:    serial
+05:37:13 Out:   serial
+05:37:13 Err:   serial
+05:37:13 SEC0:  RNG instantiated
+05:37:13 switch to partitions #0, OK
+05:37:13 mmc2(part 0) is current device
+05:37:13 flash target is MMC:2
+05:37:13 Net:   eth0: ethernet@30be0000
+05:37:13 Fastboot: Normal
+05:37:13 
+05:37:13 Normal Boot
+05:37:15 Hit any key to stop autoboot: 2Hit any key to stop autoboot: 1Hit any key to stop autoboot: 0
+05:37:15 Working FDT set to 43000000
+05:37:15 Scanning for bootflows in all bootdevs
+05:37:15 Seq  Method       State   Uclass    Part  Name                      Filename
+05:37:15 ---  -----------  ------  --------  ----  ------------------------  ----------------
+05:37:15 Scanning global bootmeth 'efi_mgr':
+05:37:15 MMC: no card present
+05:37:15 Unable to open OP-TEE session (err=-5)
+05:37:15 mm_communicate failed!
+05:37:16 USB EHCI 1.00
+05:37:17 Bus usb@32e40000: 1 USB Device(s) found
+05:37:17 No bootdevs for 'usb0'
+05:37:17 Scanning bootdev 'mmc@30b50000.bootdev':
+05:37:17 MMC: no card present
+05:37:17 MMC: no card present
+05:37:17 MMC: no card present
+05:37:17 MMC: no card present
+05:37:17 Scanning bootdev 'mmc@30b60000.bootdev':
+05:37:17 Unknown uclass 'dhcp' in label
+05:37:17 No more bootdevs
+05:37:17 ---  -----------  ------  --------  ----  ------------------------  ----------------
+05:37:17 (0 bootflows, 0 valid)
+05:37:17 Running BSP bootcmd ...
+05:37:17 switch to partitions #0, OK
+05:37:17 mmc2(part 0) is current device
+05:37:18 35678720 bytes read in 141 ms (241.3 MiB/s)
+05:37:18 Booting from mmc ...
+05:37:18 41767 bytes read in 13 ms (3.1 MiB/s)
+05:37:18 ## Flattened Device Tree blob at 43000000
+05:37:18    Booting using the fdt blob at 0x43000000
+05:37:18 Working FDT set to 43000000
+05:37:18    Loading Device Tree to 000000004fff2000, end 000000004ffff326 ... OK
+05:37:18 Working FDT set to 4fff2000
+05:37:18 
+05:37:18 Starting kernel ...
+05:37:18 
+05:37:18 [    0.000000] Booting Linux on physical CPU 0x0000000000 [0x410fd034]
+[... NXP Linux kernel and systemd boot log (console lines 332-1034 of run 1's record) left out ...]
+05:37:33 imx8mnevk login: 
+=== run 2 (go at 06:08:04, power cycle at about 06:13:00) ===
+06:07:44 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+06:07:44 DDRINFO: start DRAM init
+06:07:44 DDRINFO: DRAM rate 3200MTS
+06:07:44 DDRINFO:ddrphy calibration done
+06:07:44 DDRINFO: ddrmix config done
+06:07:44 SEC0:  RNG instantiated
+06:07:44 Normal Boot
+06:07:44 Trying to boot from BOOTROM
+06:07:44 Boot Stage: Primary boot
+06:07:44 image offset 0x0, pagesize 0x200, ivt offset 0x0
+06:07:44 NOTICE:  Do not release JR0 to NS as it can be used by HAB
+06:07:44 NOTICE:  BL31: v2.14.1(release):lf-6.18.20-2.0.0-rc1-5-g0779f89a5
+06:07:44 NOTICE:  BL31: Built : 12:42:19, Jun  8 2026
+06:07:44 
+06:07:44 
+06:07:44 U-Boot 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+06:07:44 
+06:07:44 CPU:   NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz
+06:07:44 CPU:   Consumer temperature grade (0C to 95C) at 46C
+06:07:44 Model: NXP i.MX8MNano EVK board
+06:07:44 DRAM:  2 GiB
+06:07:44 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x52]
+06:07:44 Power supply on USB2
+06:07:44 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x50]
+06:07:44 Core:  224 devices, 36 uclasses, devicetree: separate
+06:07:44 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+06:07:44 Loading Environment from MMC... Reading from MMC(2)... *** Warning - bad CRC, using default environment
+06:07:44 
+06:07:44 [*]-Video Link 0 (1920 x 1080)
+06:07:44 	[0] lcdif@32e00000, video
+06:07:44 	[1] dsi@32e10000, video_bridge
+06:07:44 	[2] adv7535@3d, panel
+06:07:44 In:    serial
+06:07:44 Out:   serial
+06:07:44 Err:   serial
+06:07:44 SEC0:  RNG instantiated
+06:07:44 switch to partitions #0, OK
+06:07:44 mmc2(part 0) is current device
+06:07:44 flash target is MMC:2
+06:07:45 Net:   eth0: ethernet@30be0000
+06:07:45 Fastboot: Normal
+06:07:45 
+06:07:45 Normal Boot
+06:07:45 Hit any key to stop autoboot: 2Hit any key to stop autoboot: 0
+06:07:45 u-boot=> <INTERRUPT>
+06:07:46 u-boot=> loady 0x60000000
+06:07:46 ## Ready for binary (ymodem) download to 0x60000000 at 115200 bps...
+06:08:03 CCC## Total Size      = 0x000140b0 = 82096 Bytes
+06:08:03 ## Start Addr      = 0x60000000
+06:08:03 u-boot=> crc32 0x60000000 0x140b0
+06:08:03 crc32 for 60000000 ... 600140af ==> 3d48c0d4
+06:08:03 u-boot=> dcache off
+06:08:04 u-boot=> icache off
+06:08:04 u-boot=> go 0x60000000
+06:08:04 ## Starting application at 0x60000000 ...
+06:08:04 *** Booting Zephyr OS build af17c0c8aa2a ***
+06:08:04 Secondary CPU core 1 (MPID:0x1) is up
+06:08:04 Secondary CPU core 2 (MPID:0x2) is up
+06:08:04 Secondary CPU core 3 (MPID:0x3) is up
+06:08:04 imx8mn_display800: start
+06:08:04 adv7535: chip revision 0x14
+06:08:04 display: mode 800x800@59400000 from edid, fit ok
+06:08:04 imx8mn_display800: picture at 0,0 in 800x800, fb 0x60035000
+06:08:04 elcdif: running at entry, stopping it
+06:08:04 elcdif: RUN still set after 50000 us, soft reset
+06:08:04 adv7535: up, 800x800 at 59400000 Hz, 4 lanes
+06:08:04 imx8mn_display800: up, 800x800 on 4 lanes at 356400000 a lane
+06:13:01 
+06:13:01 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+06:13:01 DDRINFO: start DRAM init
+06:13:01 DDRINFO: DRAM rate 3200MTS
+06:13:01 DDRINFO:ddrphy calibration done
+06:13:01 DDRINFO: ddrmix config done
+06:13:01 SEC0:  RNG instantiated
+06:13:01 Normal Boot
+06:13:01 Trying to boot from BOOTROM
+06:13:01 Boot Stage: Primary boot
+06:13:01 image offset 0x0, pagesize 0x200, ivt offset 0x0
+06:13:01 NOTICE:  Do not release JR0 to NS as it can be used by HAB
+06:13:01 NOTICE:  BL31: v2.14.1(release):lf-6.18.20-2.0.0-rc1-5-g0779f89a5
+06:13:01 NOTICE:  BL31: Built : 12:42:19, Jun  8 2026
+06:13:01 
+06:13:01 
+06:13:01 U-Boot 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+06:13:01 
+06:13:01 CPU:   NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz
+06:13:01 CPU:   Consumer temperature grade (0C to 95C) at 43C
+06:13:01 Model: NXP i.MX8MNano EVK board
+06:13:01 DRAM:  2 GiB
+06:13:02 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x52]
+06:13:02 SNK.Power3.0 on CC2
+06:13:02 PDO 0: type 0, 5000 mV, 3000 mA [E]
+06:13:02 PDO 1: type 0, 9000 mV, 3000 mA []
+06:13:02 PDO 2: type 0, 15000 mV, 3000 mA []
+06:13:02 PDO 3: type 0, 20000 mV, 2250 mA []
+06:13:02 Requesting PDO 1: 9000 mV, 3000 mA
+06:13:02 Source accept request
+06:13:02 PD source ready!
+06:13:02 tcpc_pd_receive_message: Polling ALERT register, TCPC_ALERT_RX_STATUS bit failed, ret = -62
+06:13:02 Power supply on USB2
+06:13:02 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x50]
+06:13:02 Core:  225 devices, 36 uclasses, devicetree: separate
+06:13:02 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+06:13:02 Loading Environment from MMC... Reading from MMC(2)... *** Warning - bad CRC, using default environment
+06:13:02 
+06:13:02 [*]-Video Link 0 (1920 x 1080)
+06:13:03 	[0] lcdif@32e00000, video
+06:13:03 	[1] dsi@32e10000, video_bridge
+06:13:03 	[2] adv7535@3d, panel
+06:13:03 In:    serial
+06:13:03 Out:   serial
+06:13:03 Err:   serial
+06:13:03 SEC0:  RNG instantiated
+06:13:03 switch to partitions #0, OK
+06:13:03 mmc2(part 0) is current device
+06:13:03 flash target is MMC:2
+06:13:03 Net:   eth0: ethernet@30be0000
+06:13:03 Fastboot: Normal
+06:13:03 
+06:13:03 Normal Boot
+06:13:05 Hit any key to stop autoboot: 2Hit any key to stop autoboot: 1Hit any key to stop autoboot: 0
+06:13:05 Working FDT set to 43000000
+06:13:05 Scanning for bootflows in all bootdevs
+06:13:05 Seq  Method       State   Uclass    Part  Name                      Filename
+06:13:05 ---  -----------  ------  --------  ----  ------------------------  ----------------
+06:13:05 Scanning global bootmeth 'efi_mgr':
+06:13:06 MMC: no card present
+06:13:06 Unable to open OP-TEE session (err=-5)
+06:13:06 mm_communicate failed!
+06:13:06 USB EHCI 1.00
+06:13:07 Bus usb@32e40000: 1 USB Device(s) found
+06:13:07 No bootdevs for 'usb0'
+06:13:07 Scanning bootdev 'mmc@30b50000.bootdev':
+06:13:07 MMC: no card present
+06:13:07 MMC: no card present
+06:13:07 MMC: no card present
+06:13:07 MMC: no card present
+06:13:07 Scanning bootdev 'mmc@30b60000.bootdev':
+06:13:07 Unknown uclass 'dhcp' in label
+06:13:07 No more bootdevs
+06:13:07 ---  -----------  ------  --------  ----  ------------------------  ----------------
+06:13:07 (0 bootflows, 0 valid)
+06:13:07 Running BSP bootcmd ...
+06:13:07 switch to partitions #0, OK
+06:13:07 mmc2(part 0) is current device
+06:13:07 35678720 bytes read in 142 ms (239.6 MiB/s)
+06:13:07 Booting from mmc ...
+06:13:07 41767 bytes read in 14 ms (2.8 MiB/s)
+06:13:07 ## Flattened Device Tree blob at 43000000
+06:13:07    Booting using the fdt blob at 0x43000000
+06:13:07 Working FDT set to 43000000
+06:13:07    Loading Device Tree to 000000004fff2000, end 000000004ffff326 ... OK
+06:13:07 Working FDT set to 4fff2000
+06:13:07 
+06:13:07 Starting kernel ...
+06:13:07 
+06:13:08 [    0.000000] Booting Linux on physical CPU 0x0000000000 [0x410fd034]
+[... NXP Linux kernel and systemd boot log (console lines 330-1032 of run 2's record) left out ...]
+06:13:22 imx8mnevk login: 
