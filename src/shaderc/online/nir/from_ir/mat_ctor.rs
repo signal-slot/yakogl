@@ -150,8 +150,9 @@ pub(super) fn local_initializers<'a>(
 ) -> Result<(), PassError> {
     for i in 0..m.instrs.len() {
         let Some(x) = declaration(m, i) else { continue };
-        /* a local nothing reads has no declaration left (statements.rs) */
-        if chain[i] == Chain::InitTmp {
+        /* a local nothing reads has no declaration left (statements.rs,
+         * locals.rs `matrices` for a `const` one) */
+        if matches!(chain[i], Chain::InitTmp | Chain::Dead) {
             continue;
         }
         let mut cols = [[0u32; 4]; 4];

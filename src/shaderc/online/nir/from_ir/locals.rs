@@ -741,6 +741,21 @@ fn local_constant(m: &Module<'_>, first: usize, n: u8) -> Option<[[u32; 4]; 4]> 
     Some(values)
 }
 
+/// Whether the assignment whose column stores start at `first` (`n` of
+/// them) is a `const` matrix local's initializer of an expression
+/// (`const mat3 a = mat3(3.0) * mat3(4.0);`, [`Origin::Column`] `konst`)
+/// that glsl_const.rs has folded to its constant columns: ast_to_hir
+/// assigns the folded constant (`rhs = constant_value`,
+/// ast_to_hir.cpp:4867-4871), so the assignment is built as a local's
+/// constructor of constants ([`local_constant`],
+/// [`Tx::local_constant_store`]), and its constant initializer is stored
+/// at the top of `main` as any declaration's (mat_ctor.rs
+/// [`super::mat_ctor::local_initializers`]).
+fn const_matrix(m: &Module<'_>, first: usize, n: u8) -> bool {
+    matches!(m.origin_of(ValueId(first as u32)), Some(Origin::Column { konst: true, rhs, .. }) if rhs != MatRhs::Constructor)
+        && local_constant(m, first, n).is_some()
+}
+
 /// The local the store `i` stores to (none: past the locals).
 fn first_local(m: &Module<'_>, i: usize) -> usize {
     match m.instrs.get(i) {
@@ -820,6 +835,10 @@ pub(super) fn matrices(
             }
             continue;
         }
+        /* a `const` local's folded initializer ([`const_matrix`]) */
+        if const_matrix(m, first, n) {
+            continue;
+        }
         match copy_rhs(m, rhs, first, n) {
             /* a global's initializer of constants (mat_ctor.rs) */
             MatRhs::Constructor if super::mat_ctor::global_constant(m, first, n).is_some() => {}
@@ -857,14 +876,15 @@ pub(super) fn matrices(
             continue;
         }
         let of = |local: ir::LocalId| (x.base..x.base + usize::from(x.cols)).contains(&(local.0 as usize));
-        let (mut reads, mut stores) = (0, 0);
+        let (mut reads, mut stores, mut folded) = (0, 0, 0);
         for (i, op) in m.instrs.iter().enumerate() {
             match *op {
                 Op::LoadLocal { local, .. } if of(local) => reads += 1,
                 Op::StoreLocal { local, .. }
                     if of(local) && matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Column { col: 0, .. })) =>
                 {
-                    stores += 1
+                    stores += 1;
+                    folded += u32::from(const_matrix(m, i, x.cols));
                 }
                 /* an assignment to one column ([`column_store`]) */
                 Op::StoreLocal { local, .. } if of(local) && column_store(m, ValueId(i as u32)).is_some() => {
@@ -872,6 +892,20 @@ pub(super) fn matrices(
                 }
                 _ => {}
             }
+        }
+        /* a `const` local whose reads GLSL evaluated ([`const_matrix`],
+         * `mat4(a[1][1])`: glsl_const.rs makes them constants): GLSL's
+         * dead code removes its assignment and its declaration
+         * (opt_dead_code.cpp:46-120), so nothing of it is made */
+        if reads == 0 && stores == 1 && folded == 1 {
+            for (i, op) in m.instrs.iter().enumerate() {
+                /* each a constant's store: a constant is made at its
+                 * reads, so no value is left unread */
+                if matches!(*op, Op::StoreLocal { local, .. } if of(local)) {
+                    chain[i] = Chain::Dead;
+                }
+            }
+            continue;
         }
         if reads == 0 {
             return Err(shape("a matrix local never read (GLSL's dead code removes its assignments)"));
@@ -1393,6 +1427,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
          * (matrix_params.rs) */
         if super::matrix_params::element(m, self.roles, first, n).is_some() {
             self.matrix_param_element(dst, first, n)?;
+            return self.end_statement();
+        }
+        /* a `const` local's folded initializer ([`const_matrix`]) */
+        if const_matrix(m, first, n) {
+            self.local_constant_store(dst, first, n)?;
             return self.end_statement();
         }
         match copy_rhs(m, rhs, first, n) {

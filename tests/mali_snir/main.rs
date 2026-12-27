@@ -81,6 +81,7 @@ mod mat4_out;
 mod matched;
 mod matcompmult;
 mod matconst;
+mod matconst_local;
 mod matgraft;
 mod mathfn;
 mod matop;

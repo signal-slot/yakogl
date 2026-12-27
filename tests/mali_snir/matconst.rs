@@ -39,7 +39,9 @@ use yakogl::shaderc::online::mali::snir::product;
 /// The programs the path compiles to Mesa's words: a matrix local declared
 /// with a sum, difference, quotient or product of `const` global matrices
 /// (a product's terms evaluated as GLSL's mul template, glsl_const.rs
-/// `mat_term`), and a
+/// `mat_term`), a `const` matrix local of a matrix expression of
+/// constants, folded and assigned as ast_to_hir does (glsl_const.rs
+/// `const_matrix`, locals.rs `const_matrix`), and a
 /// lowp or mediump `vec2 * mat2` of a `const` matrix (from_ir/alu.rs, the dot
 /// products' shared vector read).
 const LOWERED: &[&str] = &[
@@ -54,6 +56,9 @@ const LOWERED: &[&str] = &[
     "deqp_fclres_link_dup_mat2",
     "deqp_fclres_mat3_mul_const_mp",
     "deqp_fcr4_vdup_vec2_mat2_const_lp",
+    /* `const mat3 a = mat3(3.0) * mat3(4.0)` and two more const locals,
+     * folded as ast_to_hir folds them (glsl_const.rs `const_matrix`) */
+    "deqp_fmaloc_fma_const_matmat",
     "deqp_fmaloc_fma_constmat_mat",
     "deqp_fsopform_ob_matmul_const_mat4",
     "deqp_mixprec2_hp_mat2_add",
@@ -69,11 +74,6 @@ const LOWERED: &[&str] = &[
     "deqp_vsconst_fsdiv_highp_mat3",
 ];
 
-/// A product of two matrix constructors (`const mat3 a = mat3(3.0) *
-/// mat3(4.0)`): glsl_const.rs evaluates it (`mat_term`), and the
-/// translation builds a matrix product of two matrix variables only
-/// (locals.rs `product`).
-const PRODUCT: &str = "glsl_to_nir: a matrix product whose operands are not two matrix variables";
 /// `vec * m` or `m * vec` of a `const` matrix, its column read for several
 /// terms (snir/from_ir, the matrix product's chains).
 const SHARED: &str = "glsl_to_nir: a variable read once for several users (v * m, or a built-in's expansion)";
@@ -83,8 +83,6 @@ const GRAFTED: &str = "glsl_to_nir: a grafted right-hand side with a shared valu
 /// The programs the path refuses at a step after the const marking: (name,
 /// the path's refusal, the product's gap or None for byte-equal).
 const PATH_REFUSED: &[(&str, &str, Option<&str>)] = &[
-    /* `const mat3 a = mat3(3.0) * mat3(4.0)` and two more const locals */
-    ("deqp_fmaloc_fma_const_matmat", PRODUCT, None),
     ("deqp_fmares_k6_const_highp_mat4_vec4", SHARED, None),
     ("deqp_fmares_k6_const_lowp_mat4_vec4", SHARED, None),
     ("deqp_fmares_k6_const_mediump_mat2_vec2", SHARED, None),
