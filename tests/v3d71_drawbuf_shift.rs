@@ -69,7 +69,6 @@ mod uniform71;
 mod zskeep71;
 
 use backend::*;
-use ffi71::*;
 use fill71::{ClearQuad, FilledJob, History, Op, Program};
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -375,12 +374,17 @@ fn check_layout(list: &[Option<u32>]) {
             assert!(job.after.colors[n], "{list:?}: RT {n} is stored");
         }
     }
-    /* the glClear: clearplan71 counts a GL_NONE RT as a target the clear
-     * leaves alone, so the clear is the clear quad (as for {ATT0, NONE,
-     * ATT2} before this change), then the draw */
-    assert_eq!(job.draws.len(), 2, "{list:?}: the clear quad and the draw");
-    assert!(job.draws[0].is_clear && !job.draws[1].is_clear, "{list:?}");
-    assert_eq!(job.clear.color, [[0; 4]; V3D_JOB71_MAX_RTS], "{list:?}: no TLB clear colour");
+    /* the glClear: a GL_NONE RT holds nothing a clear could keep, so
+     * fill71 counts it as cleared whole and the clear is the tile clear of
+     * the written RTs (Mesa's v3d_tlb_clear skips a NULL cbuf), then the
+     * draw. Until gl_test 106 on the Pi 5 it was the clear quad, whose
+     * program writes RT 0 only (tests/v3d71_case106_mrt3.rs). */
+    assert_eq!(job.draws.len(), 1, "{list:?}: the draw alone, no clear quad");
+    assert!(!job.draws[0].is_clear, "{list:?}");
+    for n in 0..rts {
+        let cleared = job.clear.color[n] != [0; 4];
+        assert_eq!(cleared, expected_rt(list, n) != 0, "{list:?}: RT {n}'s TLB clear colour");
+    }
     for (n, rt) in job.target.rt.iter().enumerate().skip(rts) {
         assert_eq!(rt.address, 0, "{list:?}: no RT {n}");
     }
@@ -453,7 +457,8 @@ fn per_target_masks_follow_the_shift() {
     let st = glue71::draw_state(&d, &f).unwrap();
     assert_eq!((st.targets[1].color_mask, st.targets[3].color_mask), (0x7, 0x7), "targets 0 and 2");
     let (_, job) = fill(&d).unwrap_or_else(|r| panic!("refused: {}: {}", r.module, r.reason));
-    assert_eq!(job.draws[1].state.colormask, 0x7, "the written targets' one mask");
+    let draw = job.draws.iter().find(|v| !v.is_clear).expect("the draw");
+    assert_eq!(draw.state.colormask, 0x7, "the written targets' one mask");
 }
 
 /// A list past four render targets is malformed: still refused by name.

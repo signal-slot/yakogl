@@ -256,6 +256,30 @@ pub fn draw_buffers(d: &GlesDraw) -> Option<(usize, usize)> {
     (s + n <= GLES_MAX_TARGETS.min(ffi71::V3D_JOB71_MAX_RTS)).then_some((s, n))
 }
 
+/// The render targets of `f` that a program writing `rt_mask` (bit n: RT
+/// n) writes and that have no buffer: a GL_NONE draw buffer inside or
+/// before the list ({ATT0, NONE, ATT2}'s RT 1, {NONE, ATT1}'s RT 0).
+/// v3d_job71 configures such an RT unused
+/// (stride 1, no tile buffer: Mesa's NULL colour buffer, v3dx_rcl.c), so
+/// a TLB write to it lands in another RT's tile buffer; the program the
+/// draw runs is the variant that leaves these outputs out (the compile's
+/// `rt_drop` key, chain71 `compile_program71_rts`), as Mesa 26.2.1 keys
+/// its fragment shader by the colour buffers there are (`fs_key->cbufs`,
+/// v3d_program.c `v3d_update_compiled_fs`; nir_to_vir.c
+/// `vir_emit_tlb_color_write` skips the others). 0: the plain program.
+///
+/// Only the slots inside the frame's targets count: a frame with no colour
+/// target, and the outputs past its last one, keep the plain program, as
+/// before this rule.
+pub fn rt_drop(f: &Frame71, rt_mask: u8) -> u8 {
+    f.colors[..f.n.min(f.colors.len())]
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.address == 0)
+        .fold(0u8, |m, (n, _)| m | 1 << n)
+        & rt_mask
+}
+
 /// The framebuffer of `d`. `ds` is where the table keeps `d.ds_id`'s
 /// depth/stencil; it is read only when the draw has one (`ds_persist`).
 pub fn frame(d: &GlesDraw, ds: DsPlace) -> Result<Frame71, Refusal> {

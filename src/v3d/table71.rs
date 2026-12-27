@@ -417,6 +417,35 @@ mod rec {
         code: OsalGpuMem,
     }
 
+    /// How many programs built again without the outputs of render targets
+    /// that have no buffer ([`DropProgram`]) the table keeps; when they are
+    /// all in use the oldest is given up, as the 4.2 table's
+    /// `F32_RT_PROGRAMS`.
+    const DROP_PROGRAMS: usize = 8;
+
+    /// A program built again for a frame with GL_NONE draw buffers among its
+    /// render targets (`shaderc::online::backend::v3d_rt_variant` with the
+    /// `rt_drop` key, [`glue71::rt_drop`]): the GL core's program it was
+    /// built from (`base`, one reference), the RTs whose outputs it leaves
+    /// out (`drop`), the variant's record (one reference) and its code where
+    /// the V3D fetches it. The 4.2 table's `F32RtProgram`, without the f32
+    /// and a2c keys (refused at 7.1 before a variant is asked for). While
+    /// the slot holds `base`, the plain program's code address names it and
+    /// no other, so a draw finds its variant by that address.
+    #[derive(Clone, Copy)]
+    struct DropProgram {
+        built: bool,
+        base: ShcShader,
+        drop: u8,
+        fs: ShcShader,
+        code: OsalGpuMem,
+    }
+
+    impl DropProgram {
+        const NOT_BUILT: DropProgram =
+            DropProgram { built: false, base: ShcShader::ZERO, drop: 0, fs: ShcShader::ZERO, code: OsalGpuMem::ZERO };
+    }
+
     /// One GlesDraw of the open frame, owned: plain data, its lists and
     /// uniform blocks in the pools.
     #[derive(Clone, Copy)]
@@ -552,6 +581,10 @@ mod rec {
         /// The texture path's state (P10).
         tex: tex::TexState,
         clear_program: ClearProgram,
+        /// The programs without the outputs of RTs that have no buffer, and
+        /// the slot given up next when every one is built.
+        drop_programs: [DropProgram; DROP_PROGRAMS],
+        drop_programs_next: usize,
         open: Option<Open>,
         open_alias: u32,
         in_flight: Option<InFlight>,
@@ -592,6 +625,8 @@ mod rec {
             recs: OsalGpuMem::ZERO,
             tex: tex::TexState::NEW,
             clear_program: ClearProgram::NotBuilt,
+            drop_programs: [DropProgram::NOT_BUILT; DROP_PROGRAMS],
+            drop_programs_next: 0,
             open: None,
             open_alias: 0,
             in_flight: None,
@@ -778,6 +813,9 @@ mod rec {
         if let ClearProgram::Built(mut b) = core::mem::replace(&mut g.clear_program, ClearProgram::NotBuilt) {
             crate::shaderc::release_shader(&b.fs);
             osal::gpu_free(&mut b.code);
+        }
+        for p in g.drop_programs.iter_mut() {
+            release_drop_program(p);
         }
         g.tex.free_all();
         free_spills(g, 0);
@@ -1679,16 +1717,32 @@ mod rec {
     ///
     /// # Safety
     /// `d`'s pointers are live (the draw hook's contract).
-    unsafe fn stage_entry(g: &mut State, s: &mut Store, at: usize, d: &GlesDraw) -> Result<(), Fail> {
+    unsafe fn stage_entry(
+        g: &mut State,
+        s: &mut Store,
+        at: usize,
+        d: &GlesDraw,
+        frame: &glue71::Frame71,
+    ) -> Result<(), Fail> {
         let q = s.queue[at].write(Queued::of(d));
         if d.index_count == 0 {
             return Ok(()); /* a clear alone */
         }
         // SAFETY: the contract: null or a live linked shader.
-        let Some(fs) = (unsafe { d.fs.as_ref() }) else {
+        let Some(plain) = (unsafe { d.fs.as_ref() }) else {
             return Ok(()); /* glue71 names it: a draw with no linked program */
         };
-        let (info, raw) = program(d.fs_usc_gpu, fs)?;
+        /* the outputs of the RTs with no buffer (GL_NONE draw buffers) are
+         * left out: the program's variant without them */
+        let variant;
+        let (fs, code_gpu) = match glue71::rt_drop(frame, plain.v3d.fs.rt_mask) {
+            0 => (plain, d.fs_usc_gpu),
+            drop => {
+                variant = drop_program(g, d, plain, drop)?;
+                (&variant.0, variant.1)
+            }
+        };
+        let (info, raw) = program(code_gpu, fs)?;
         let lists = [
             copy_list(g, &mut s.lists, raw[0])?,
             copy_list(g, &mut s.lists, raw[1])?,
@@ -2059,6 +2113,79 @@ mod rec {
                 Err(fill71::FillEach::Full { .. }) => Ok(Tally { full: true, ..t }),
             }
         })?
+    }
+
+    /* ---- the programs without the outputs of RTs with no buffer ------------------ */
+
+    /// Give a slot's records and code back; the slot is `NOT_BUILT`.
+    fn release_drop_program(p: &mut DropProgram) {
+        if p.built {
+            crate::shaderc::release_shader(&p.fs);
+            crate::shaderc::release_shader(&p.base);
+            osal::gpu_free(&mut p.code);
+        }
+        *p = DropProgram::NOT_BUILT;
+    }
+
+    /// The draw's program `fs` built without the outputs of the RTs in
+    /// `drop` ([`glue71::rt_drop`]), and the address of its code: the 4.2
+    /// table's `f32_rt_program` with the drop key alone. The first draw of a
+    /// (program, drop) key asks the compiler and uploads the code; the draws
+    /// after it find the slot by the plain program's code address. A slot
+    /// given up frees its code through the OSAL, which holds the free until
+    /// every job that may fetch it has completed (as the 4.2 table's). `Err`
+    /// refuses the draw by name; the compiler's reason is logged once.
+    fn drop_program(g: &mut State, d: &GlesDraw, fs: &ShcShader, drop: u8) -> Result<(ShcShader, u64), Fail> {
+        const NO_VARIANT: &str = "a variant of the program for the draw's colour targets could not be built";
+        let held = |e: &DropProgram| e.built && e.drop == drop && e.base.usc == fs.usc && e.base.usc_dw == fs.usc_dw;
+        if let Some(e) = g.drop_programs.iter().find(|e| held(e)) {
+            return Ok((e.fs, e.code.gpu));
+        }
+        // SAFETY: the GL core's vertex shader of the draw's program, live for the draw, or null.
+        let vs = unsafe { d.vs.as_ref() }.ok_or_else(|| refused(NO_VARIANT, -ENOTSUP))?;
+        let mut log = [0 as core::ffi::c_char; 192];
+        let mut v = ShcShader::ZERO;
+        let rc = crate::shaderc::online::backend::v3d_rt_variant(vs, fs, 0, drop, false, &mut v, &mut log);
+        if rc != 0 {
+            glog_once!(
+                "yakogl/v3d71: no program without the outputs of render targets {:#x} ({}): {}; its draws are refused",
+                drop,
+                rc,
+                log_text(&log)
+            );
+            return Err(refused(NO_VARIANT, -ENOTSUP));
+        }
+        let bytes = v.usc_dw as usize * 4;
+        let mut code = OsalGpuMem::ZERO;
+        if bytes == 0 || v.usc.is_null() || !alloc(&mut code, bytes) {
+            if !code.impl_.is_null() || code.gpu != 0 {
+                osal::gpu_free(&mut code);
+            }
+            crate::shaderc::release_shader(&v);
+            glog_once!("yakogl/v3d71: no GPU memory for the code of a program without some render targets");
+            return Err(refused(NO_VARIANT, -ENOMEM));
+        }
+        // SAFETY: the allocation is `bytes` long, and the program's code is
+        // `usc_dw` dwords.
+        unsafe {
+            core::ptr::copy_nonoverlapping(v.usc as *const u8, code.cpu as *mut u8, bytes);
+            osal::cache_flush(code.cpu, bytes);
+        }
+        let i = match g.drop_programs.iter().position(|e| !e.built) {
+            Some(i) => i,
+            None => {
+                /* the oldest slot */
+                let i = g.drop_programs_next;
+                g.drop_programs_next = (i + 1) % DROP_PROGRAMS;
+                release_drop_program(&mut g.drop_programs[i]);
+                i
+            }
+        };
+        /* the slot's reference to the plain program: its code address stays
+         * its own while the slot names it */
+        crate::shaderc::retain_shader(fs);
+        g.drop_programs[i] = DropProgram { built: true, base: *fs, drop, fs: v, code };
+        Ok((v, code.gpu))
     }
 
     /* ---- the clear program ---------------------------------------------------------- */
@@ -2609,7 +2736,7 @@ mod rec {
         let mark = Marks::of(g);
         let mut at = queued(g);
         // SAFETY: the caller's contract.
-        let staged = match unsafe { stage_entry(g, s, at, d) } {
+        let staged = match unsafe { stage_entry(g, s, at, d, &frame) } {
             Err(Fail::Full | Fail::Pools) if at != 0 => {
                 /* the open frame's arrays or uniforms fill the arena or the
                  * pools: submit it and stage this draw into empty ones */
@@ -2618,7 +2745,7 @@ mod rec {
                 start_queue(g)?;
                 at = 0;
                 // SAFETY: as above.
-                unsafe { stage_entry(g, s, 0, d) }
+                unsafe { stage_entry(g, s, 0, d, &frame) }
             }
             r => r,
         };
