@@ -27,7 +27,7 @@ i-slint-renderer-femtovg = { path = "@SLINT_NOSTD_DIR@/internal/renderers/femtov
 i-slint-core = { path = "@SLINT_NOSTD_DIR@/internal/core", default-features = false, features = ["libm", "unsafe-single-threaded"] }
 
 [features]
-# The route-3 frame report's phase times (Kconfig SLINT_FRAME_REPORT).
+# The frame reports' phase times (Kconfig SLINT_FRAME_REPORT, SLINT_FRAME_PROFILE).
 frame-report = []
 
 [build-dependencies]

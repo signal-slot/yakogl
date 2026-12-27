@@ -294,7 +294,13 @@ mod linked {
                 errors += u32::from(gl_error() != 0);
                 VERTICES.0.store(0, Relaxed);
             };
+            /* examples/slint/src/main.c's `clear_first` */
+            let clear_first = || {
+                yakogl::gl::state::glClearColor(0.0, 0.0, 0.0, 1.0);
+                yakogl::gl::state::glClear(0x4000); /* GL_COLOR_BUFFER_BIT */
+            };
             let t = Instant::now();
+            clear_first();
             let rc = slint_sample_first_frame(get_proc, W, H);
             done(rc, surf[0]);
             let first = t.elapsed();
@@ -310,6 +316,7 @@ mod linked {
                 let t = Instant::now();
                 egl("eglMakeCurrent", eglMakeCurrent(dpy, s, s, ctx) != 0)?;
                 let at = (u64::from(i) * SEQUENCE_MS / u64::from(frames)) as u32;
+                clear_first();
                 let rc = slint_sample_animate_frame(get_proc, W, H, at, 2 + i);
                 done(rc, s);
                 total += t.elapsed();

@@ -7,6 +7,11 @@ YakoGL, shows the window, checks the first frame, then animates for
 `CONFIG_YAKOGL_BOARD_ANIMATE_S` seconds. The no_std Slint trees it links are
 described in `../nostd/README.md`.
 
+On the Orange Pi Zero 2W a run of five minutes takes the board layer's
+`slint.conf` besides the board's own files:
+`-DEXTRA_CONF_FILE=<yakogl>/driver/zephyr/lib/board/orangepi_zero2w/slint.conf`
+(`docs/notes/orange-pi-zero-2w-gl.md`, "The Slint sample").
+
 ## Build inputs (`slint-build:`)
 
 The image links Rust that is built from inputs outside the repository: the

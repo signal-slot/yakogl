@@ -22,7 +22,7 @@ config SLINT_WINDOW_HEIGHT
 config SLINT_WINDOW_BUFFERS
 	int "Windows the cluster is rendered into in turn"
 	default 1
-	range 1 3
+	range 1 4
 	help
 	  One where the board layer copies or pans the window (the AM62P,
 	  the Pi 4). Two or three where the screen flips to the window by
@@ -31,6 +31,17 @@ config SLINT_WINDOW_BUFFERS
 	  copy is made, and the show's wait for the latch paces the frames
 	  at the panel's rate. Each window is a full buffer of the board
 	  layer's (the i.MX8MP: the GPU carve-out).
+
+config SLINT_PIPELINE
+	bool "The GPU draws a frame while the CPU records the next"
+	default y if YAKOGL_BOARD_ORANGEPI_ZERO2W && SLINT_WINDOW_BUFFERS = 4
+	depends on YAKOGL_BOARD_ORANGEPI_ZERO2W
+	help
+	  The swap submits a frame and returns; the frame before it is waited
+	  for and shown (src/main.c, PIPELINE). A frame then takes the longer
+	  of the CPU's and the GPU's time instead of their sum, and is on
+	  the screen one frame later. For a screen that flips to a window by
+	  address, with four windows. Route 3 has its own form of it.
 
 config SLINT_ANIMATE_FOREVER
 	bool "Animate until the board is reset (ignore YAKOGL_BOARD_ANIMATE_S)"
@@ -53,5 +64,39 @@ config SLINT_FRAME_REPORT
 	  render); A53Y, YakoGL's draw steps and the GPU's cycle counters.
 	  A measurement: off, the sample neither times its phases nor prints
 	  them, and the report thread does not exist.
+
+config SLINT_FRAME_PROFILE
+	bool "Orange Pi Zero 2W measurement: where each frame's time goes, on the console"
+	depends on YAKOGL_BOARD_ORANGEPI_ZERO2W
+	select YAKOGL_DRAW_STEP_STATS
+	help
+	  At the start the CPU's clock and caches, then every ten seconds
+	  five lines with the averages of a frame: its parts, the GPU beside
+	  them, Slint, the GL calls by kind, the draw calls by step, the GPU's chains and the wait for the
+	  screen (src/frame_profile.c). It reads the clock some thousand
+	  times a frame, so the frame is a little longer than without it.
+
+config SLINT_RUST_SPEED
+	bool "Build every Rust crate of the sample for speed"
+	default y if YAKOGL_BOARD_ORANGEPI_ZERO2W
+	help
+	  The Rust application's release profile builds the generated item
+	  tree and most of Slint for size (rust/Cargo.toml.in), because the
+	  first boards read the image from eMMC before anything runs. The
+	  generic code of Slint and FemtoVG is built where it is used, so
+	  part of a frame's work is then built for size too. With this the
+	  whole archive is built with opt-level 3, and is larger.
+
+config SLINT_CLEAR_FIRST
+	bool "Clear the window before each frame is drawn"
+	default y if YAKOGL_MALI_BIFROST
+	help
+	  The cluster's background is a gradient. Slint draws it as a
+	  rectangle over whatever the window holds and clears nothing, and a
+	  window surface keeps its picture over a swap
+	  (EGL_BUFFER_PRESERVED), so a GPU that renders in tiles first loads
+	  the old picture into each tile. A clear before the drawing says
+	  that nothing of it is needed. No use on a GPU that renders to
+	  memory: there a clear is one more fill.
 
 source "Kconfig.zephyr"
