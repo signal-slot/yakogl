@@ -338,8 +338,12 @@ pub struct Variant {
     /// one. Not measured on the 8MN board.
     pub margin_permille: u64,
     /// The escape clock to stay under when [`Link::esc_max_hz`] is 0 (always
-    /// capped at [`ESC_MAX`]). 8MN: 10 MHz, `samsung,esc-clock-frequency` of
-    /// imx8mn-evk.dtsi:358.
+    /// capped at [`ESC_MAX`]). 8MN: 20 MHz, as the board's own kernel runs it:
+    /// NXP's sec-dsim.c takes the prescaler from `MAX_ESC_CLK_FREQ` (20000
+    /// kHz) and the byte clock (nxp-imx/linux-imx tag lf-6.18.20-2.0.0,
+    /// drivers/gpu/drm/bridge/sec-dsim.c:238,1103-1108); mainline's 10 MHz
+    /// (`samsung,esc-clock-frequency`, v6.12 imx8mn-evk.dtsi:358) is not
+    /// what the board runs (docs/notes/imx8mn-display-800x800.md, section 5).
     pub esc_default_hz: u32,
 }
 
@@ -349,7 +353,7 @@ pub const IMX8MP: Variant =
 
 /// The i.MX 8M Nano's DSIM; the PLL reference is the caller's
 /// (`mode_fit::IMX8MN_DSIM_REF_HZ`, 12 MHz, for NXP's clock plan).
-pub const IMX8MN: Variant = Variant { base: 0x32E1_0000, margin_permille: 0, esc_default_hz: 10_000_000 };
+pub const IMX8MN: Variant = Variant { base: 0x32E1_0000, margin_permille: 0, esc_default_hz: 20_000_000 };
 
 fn blank_wc(pixels: u32, byte_hz: u32, pixel_hz: u32) -> u32 {
     let bytes = u64::from(pixels) * u64::from(byte_hz) / u64::from(pixel_hz);

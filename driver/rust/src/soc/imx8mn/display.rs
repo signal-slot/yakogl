@@ -24,7 +24,7 @@
 //! 3. I2C2's root and gate ([`disp_clk::enable_i2c2`]), the controller at
 //!    400 kHz (the caller's `i2c_init`; `imx8mn-evk.dtsi:273`), the ADV7535's
 //!    probe ([`Bridge::init`]) and EDID block 0 ([`read_edid`]: once HPD is
-//!    stable, retried).
+//!    stable, retried), then its first extension block when it has one.
 //! 4. The mode ([`choose`]): the EDID's preferred mode if `mode_fit` accepts
 //!    it on the board's four lanes and it fits the caller's
 //!    buffer; else 1920x1080@60 (CEA VIC 16). One console line:
@@ -44,7 +44,19 @@
 //!    `mode_fit` found, the 12 MHz reference, the video mode the bridge asks for
 //!    ([`adv7535::DSI_MODE_FLAGS`]: sync pulses); data lanes held.
 //! 8. The eLCDIF's `enable()`, then [`samsung_dsim::video_start`].
-//! 9. The ADV7535 ([`Bridge::start`]): the timing generator, lanes, HDMI.
+//! 9. The ADV7535 ([`Bridge::start_nxp`]): NXP's enable, register for
+//!    register (lanes, timing generator, GC packet, HDMI or DVI, sync
+//!    polarity, the timing generator again, infoframes).
+//!
+//! The HDMI side is NXP's Linux's, the kernel the board runs (nxp-imx/
+//! linux-imx tag lf-6.18.20-2.0.0), not ST's r3.1, which `ip::adv7535` was
+//! ported from for the STM32MP257F-DK: on 2026-12-27 the NanoKVM lost its
+//! capture on our 800x800 signal and kept Linux's for the same mode
+//! (tools/cts/log/2026-12-27-imx8mn-display-9310851d), and each difference
+//! between the two is listed with its source in
+//! docs/notes/imx8mn-display-800x800.md, section 5. Whether the sink is HDMI
+//! (infoframes) or DVI (none) is the EDID's CTA-861 extension's word, as in
+//! Linux ([`Choice::caps`]); no EDID is DVI.
 //!
 //! The lanes. Every mode runs on the four the EVK wires ([`DT_LANES`]), as
 //! NXP's kernel and mainline Linux since 2022 do ([`adv7535::LaneRule`]).
@@ -82,7 +94,7 @@ use super::disp_clk::{self, CLK_EN_CSR, SFT_RSTN_CSR};
 use super::video_pll;
 use crate::env::Env;
 use crate::errno::{EINVAL, ENODEV, ETIMEDOUT};
-use crate::ip::adv7535::{self, Bridge, Config, Sink, EDID_BLOCK};
+use crate::ip::adv7535::{self, Bridge, Config, Sink, SinkCaps, EDID_BLOCK};
 use crate::ip::edid;
 use crate::ip::elcdif::{self, Elcdif, Format, Polarity, Timing};
 use crate::ip::samsung_dsim::mode_fit::{self, Fit, Rule, IMX8MN_DSIM_REF_HZ};
@@ -268,11 +280,28 @@ pub struct Choice {
     pub lanes: u32,
     /// `mode_fit` at [`Choice::lanes`].
     pub fit: Fit,
+    /// What the EDID's CTA-861 extension says of the sink
+    /// ([`adv7535::sink_caps`]); none without an EDID or an extension, so the
+    /// part runs DVI, as NXP's Linux does (module text, "The HDMI side").
+    pub caps: SinkCaps,
+}
+
+/// [`SinkCaps`] of `edid` (the bytes read): its first extension block, when
+/// the base block counts one and it was read with a good checksum.
+pub fn caps_of(edid: &[u8]) -> SinkCaps {
+    match edid.get(EDID_BLOCK..2 * EDID_BLOCK) {
+        Some(ext) if edid[126] >= 1 && ext.iter().fold(0u8, |a, &b| a.wrapping_add(b)) == 0 => adv7535::sink_caps(ext),
+        _ => SinkCaps::default(),
+    }
 }
 
 /// The mode for `edid` (the bytes read, or the read's errno) and a
 /// framebuffer of `fb_bytes`.
 pub fn choose(edid: Result<&[u8], i32>, fb_bytes: usize) -> Result<Choice, i32> {
+    let caps = match edid {
+        Ok(e) if edid::preferred(e).is_ok() => caps_of(e),
+        _ => SinkCaps::default(),
+    };
     let verdict = match edid.and_then(edid::preferred) {
         Err(e) => Verdict::NoEdid(e),
         Ok(m) => match mode_fit::fit(&m, DT_LANES, IMX8MN_DSIM_REF_HZ) {
@@ -281,7 +310,7 @@ pub fn choose(edid: Result<&[u8], i32>, fb_bytes: usize) -> Result<Choice, i32> 
                 Verdict::TooBig { width: m.hactive, height: m.vactive }
             }
             Ok(fit) => {
-                return Ok(Choice { mode: m, source: Source::Edid, verdict: Verdict::Ok, lanes: DT_LANES, fit });
+                return Ok(Choice { mode: m, source: Source::Edid, verdict: Verdict::Ok, lanes: DT_LANES, fit, caps });
             }
         },
     };
@@ -290,7 +319,7 @@ pub fn choose(edid: Result<&[u8], i32>, fb_bytes: usize) -> Result<Choice, i32> 
         return Err(-EINVAL);
     }
     let fit = mode_fit::fit(&m, DT_LANES, IMX8MN_DSIM_REF_HZ).map_err(|_| -EINVAL)?;
-    Ok(Choice { mode: m, source: Source::Fallback, verdict, lanes: DT_LANES, fit })
+    Ok(Choice { mode: m, source: Source::Fallback, verdict, lanes: DT_LANES, fit, caps })
 }
 
 /// The console line of [`prepare`].
@@ -354,10 +383,31 @@ pub const HPD_TIMEOUT_MS: u32 = 1000;
 /// Reads of the EDID before the fallback.
 pub const EDID_TRIES: u32 = 3;
 
-/// EDID block 0 into `block`, read with HPD stable and with a good header and
-/// checksum; [`EDID_TRIES`] tries. A sink whose HPD does not become stable is
-/// `-ENODEV` at once: nothing is connected.
-fn read_edid<E: Env, B: Env>(os: &E, bridge: &Bridge<B>, block: &mut [u8; EDID_BLOCK]) -> Result<(), i32> {
+/// EDID block 0 into `edid[..128]`, read with HPD stable and with a good
+/// header and checksum; [`EDID_TRIES`] tries. A sink whose HPD does not become
+/// stable is `-ENODEV` at once: nothing is connected. Then its first
+/// extension into `edid[128..]` when the base block counts one (the same
+/// segment, from the bridge's cache); the length of what was read. An
+/// extension that cannot be read, or has a bad checksum, is left out, as
+/// Linux drops an invalid block (the sink is then not HDMI, [`caps_of`]).
+fn read_edid<E: Env, B: Env>(os: &E, bridge: &Bridge<B>, edid: &mut [u8; 2 * EDID_BLOCK]) -> Result<usize, i32> {
+    let (base, ext) = edid.split_at_mut(EDID_BLOCK);
+    let (base, ext): (&mut [u8; EDID_BLOCK], &mut [u8; EDID_BLOCK]) =
+        (base.try_into().map_err(|_| -EINVAL)?, ext.try_into().map_err(|_| -EINVAL)?);
+    read_base(os, bridge, base)?;
+    if base[126] == 0 {
+        return Ok(EDID_BLOCK);
+    }
+    match bridge.read_edid_block(1, ext) {
+        Ok(()) if ext.iter().fold(0u8, |a, &b| a.wrapping_add(b)) == 0 => Ok(2 * EDID_BLOCK),
+        r => {
+            ylog!(os, Wrn, "display: EDID extension not read ({:?}), the sink is taken for DVI", r.err());
+            Ok(EDID_BLOCK)
+        }
+    }
+}
+
+fn read_base<E: Env, B: Env>(os: &E, bridge: &Bridge<B>, block: &mut [u8; EDID_BLOCK]) -> Result<(), i32> {
     let mut last = -ENODEV;
     for n in 1..=EDID_TRIES {
         let read = match bridge.wait_hpd(HPD_STABLE_MS, HPD_TIMEOUT_MS) {
@@ -410,9 +460,9 @@ pub fn prepare<M: Mmio, E: Env, B: Env>(
     i2c_init(rate).map_err(at(stage::I2C))?;
     let bridge = Bridge::new(bus);
     bridge.init(&Config::as_wired(DT_LANES as u8)).map_err(at(stage::BRIDGE_PROBE))?;
-    let mut block = [0u8; EDID_BLOCK];
-    let read = read_edid(os, &bridge, &mut block);
-    let c = choose(read.map(|()| &block[..]), fb_bytes).map_err(at(stage::MODE))?;
+    let mut edid = [0u8; 2 * EDID_BLOCK];
+    let read = read_edid(os, &bridge, &mut edid);
+    let c = choose(read.map(|n| &edid[..n]), fb_bytes).map_err(at(stage::MODE))?;
     log_line(os, &c);
     Ok(c)
 }
@@ -449,8 +499,10 @@ pub fn lcdif_timing(m: &VideoMode) -> Timing {
     }
 }
 
-/// What the ADV7535 is told of the sink: HDMI, the VIC of 1080p60 when
-/// that is the mode (none otherwise), the aspect from the active size.
+/// What the ADV7535 is told of the mode: the VIC of 1080p60 when that is the
+/// mode (none otherwise, as Linux's CEA match finds for the 800x800 modes),
+/// the aspect from the active size (used with a VIC only), the frame rate.
+/// `hdmi` is not read by [`Bridge::start_nxp`]: [`Choice::caps`] is.
 pub fn sink_for(m: &VideoMode) -> Sink {
     Sink {
         hdmi: true,
@@ -493,9 +545,9 @@ pub fn start<M: Mmio, E: Env, B: Env>(
         .map_err(|f| Failed { stage: stage::DSIM, errno: f.errno })?;
     lcd.enable().map_err(at(stage::LCDIF))?;
     samsung_dsim::video_start(m, b.dsim);
-    // the count the DSIM was attached with, no second rule
+    // the count the DSIM was attached with, no second rule; NXP's enable
     let cfg = Config::as_wired(c.lanes as u8);
-    Bridge::new(bus).start(&cfg, md, &sink_for(md)).map_err(at(stage::BRIDGE_START))?;
+    Bridge::new(bus).start_nxp(&cfg, md, &sink_for(md), c.caps).map_err(at(stage::BRIDGE_START))?;
     Ok(())
 }
 
@@ -522,7 +574,8 @@ pub mod ffi {
         pub vfront: u32,
         pub vsync: u32,
         pub vback: u32,
-        /// Bit 0 hsync high, 1 vsync high, 2 DE high.
+        /// Bit 0 hsync high, 1 vsync high, 2 DE high; 3 the sink is HDMI, 4
+        /// it takes the HDMI vendor infoframe ([`Choice::caps`]).
         pub flags: u32,
         pub lanes: u32,
         pub lane_rate_hz: u32,
@@ -547,7 +600,11 @@ pub mod ffi {
             vfront: m.vfront,
             vsync: m.vsync,
             vback: m.vback,
-            flags: u32::from(m.hsync_high) | u32::from(m.vsync_high) << 1 | u32::from(m.de_high) << 2,
+            flags: u32::from(m.hsync_high)
+                | u32::from(m.vsync_high) << 1
+                | u32::from(m.de_high) << 2
+                | u32::from(c.caps.is_hdmi) << 3
+                | u32::from(c.caps.hdmi_infoframe) << 4,
             lanes: c.lanes,
             lane_rate_hz: c.fit.lane_rate_hz,
             from_edid: u32::from(c.source == Source::Edid),
@@ -577,7 +634,8 @@ pub mod ffi {
             return Err(-EINVAL);
         }
         let source = if c.from_edid != 0 { Source::Edid } else { Source::Fallback };
-        Ok(Choice { mode, source, verdict: Verdict::Ok, lanes: c.lanes, fit })
+        let caps = SinkCaps { is_hdmi: c.flags & 8 != 0, hdmi_infoframe: c.flags & 16 != 0 };
+        Ok(Choice { mode, source, verdict: Verdict::Ok, lanes: c.lanes, fit, caps })
     }
 
     #[cfg(feature = "imx8mn")]
@@ -675,7 +733,7 @@ mod tests {
     use super::*;
     use crate::env::Level;
     use crate::errno::ENODEV;
-    use crate::ip::adv7535::{reg, BUS_DSI_CEC, BUS_EDID, BUS_MAIN};
+    use crate::ip::adv7535::{reg, BUS_DSI_CEC, BUS_EDID, BUS_MAIN, BUS_PACKET};
     use crate::ip::edid::wsd034;
     use crate::ip::elcdif::r as lr;
     use crate::model::TestEnv;
@@ -1199,9 +1257,14 @@ mod tests {
     fn the_c_struct_round_trips_and_a_changed_one_is_refused() {
         let c = choose(Ok(&wsd034::EDID), FB_1080).unwrap();
         let s = ffi::to_c(&c);
-        assert_eq!((s.hactive, s.vactive, s.lanes, s.from_edid, s.flags), (800, 800, 4, 1, 4));
+        // DE high, and the panel's EDID has an HDMI VSDB (bit 3), no HDMI
+        // vendor infoframe (bit 4)
+        assert_eq!((s.hactive, s.vactive, s.lanes, s.from_edid, s.flags), (800, 800, 4, 1, 4 | 8));
         let back = ffi::from_c(&s).unwrap();
         assert_eq!((back.mode, back.lanes, back.fit, back.source), (c.mode, c.lanes, c.fit, c.source));
+        assert_eq!(back.caps, c.caps);
+        let vsi = ffi::from_c(&ffi::YdImx8mnMode { flags: s.flags | 16, ..s }).unwrap();
+        assert_eq!(vsi.caps, SinkCaps { is_hdmi: true, hdmi_infoframe: true });
         assert_eq!(ffi::from_c(&ffi::YdImx8mnMode { lane_rate_hz: 1, ..s }), Err(-EINVAL));
         assert_eq!(ffi::from_c(&ffi::YdImx8mnMode { pixel_clock_hz: 200_000_000, ..s }), Err(-EINVAL));
     }
@@ -1308,5 +1371,172 @@ mod tests {
         assert_eq!(lcd.set_framebuffer(0x6800_0000, 800 * FB_BPP, Format::Xrgb8888), Ok(()));
         assert_eq!(lcd.transfer_count(), (800, 800));
         assert_eq!(hw.peek(B.lcdif + lr::TRANSFER_COUNT), (800 << 16) | 800);
+    }
+
+    /// The panel's EDID with its CTA-861 extension, and that extension's
+    /// HDMI VSDB grown to 8 payload bytes with HDMI_Video_present (byte 8 bit
+    /// 5): a sink that takes the HDMI vendor infoframe.
+    fn panel_edid_with_vsi() -> [u8; 256] {
+        let mut e = wsd034::EDID;
+        let ext = &mut e[128..];
+        // the VSDB "65 03 0c 00 10 00" at the end of the data blocks
+        let d = usize::from(ext[2]);
+        let at = (4..d).find(|&i| ext[i] == 0x65 && ext[i + 1..i + 4] == [0x03, 0x0c, 0x00]).unwrap();
+        assert_eq!(at + 6, d, "the VSDB ends the collection");
+        // three more payload bytes moved in before the DTDs
+        ext.copy_within(d..124, d + 3);
+        ext[at] = 0x68;
+        ext[d..d + 3].copy_from_slice(&[0x00, 0x00, 0x20]);
+        ext[2] += 3;
+        let sum = ext[..127].iter().fold(0u8, |a, &b| a.wrapping_add(b));
+        ext[127] = sum.wrapping_neg();
+        e
+    }
+
+    fn started(edid: &[u8]) -> (Hw, Adv, Choice, Vec<Ev>) {
+        let log: Log = Rc::default();
+        let hw = Hw::new(&log);
+        let adv = Adv::new(&log, edid);
+        // the reset value of PACKET_ENABLE1 (adv7511_register_defaults:
+        // every audio packet on)
+        adv.maps.borrow_mut()[BUS_MAIN as usize][0x44] = 0x79;
+        let os = TestEnv::default();
+        let c = prepare(&hw, &os, &adv, &B, |_| Ok(()), FB_1080).unwrap();
+        log.borrow_mut().clear();
+        start(&hw, &os, &adv, &B, &c, 0x6800_0000).unwrap();
+        let l = log.borrow().clone();
+        (hw, adv, c, l)
+    }
+
+    /// Note section 5: the panel's 800x800 on the HDMI side as NXP's Linux
+    /// (lf-6.18.20-2.0.0) sends it, register for register.
+    #[test]
+    fn the_800x800_hdmi_side_is_nxp_linuxs() {
+        let (_, adv, c, l) = started(&wsd034::EDID);
+        assert_eq!(c.caps, SinkCaps { is_hdmi: true, hdmi_infoframe: false });
+        let main = |r| adv.get(BUS_MAIN, r);
+        let cec = |r| adv.get(BUS_DSI_CEC, r);
+        // HDMI mode with NXP's 0x16 (adv7533.c:100), the GC packet and SPD
+        // on, of the second register only AVI (the audio packets of the reset
+        // value off again, regcache_sync), 24-bit GC, no down dither
+        assert_eq!(main(reg::HDMI_CFG), 0x16);
+        assert_eq!(main(reg::PACKET_ENABLE0), 0x80 | 0x40);
+        assert_eq!(main(reg::PACKET_ENABLE1), 0x10);
+        assert_eq!((main(0x4c), main(0x49)), (0x04, 0x00));
+        // -h -v on HDMI, the low refresh rate none
+        assert_eq!((main(reg::SYNC_POLARITY), main(reg::INFOFRAME_UPDATE)), (0x60, 0));
+        // AVI: RGB, A0, underscan; no picture aspect (VIC 0), active format
+        // same as picture; Q full; VIC 0
+        let avi: Vec<u8> = (0..16).map(|i| main(0x52 + i)).collect();
+        assert_eq!(avi, [2, 13, 0x4d, 0x12, 0x08, 0x08, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        // SPD in the packet map, no HDMI vendor infoframe
+        let spd: Vec<u8> = (0..29).map(|i| adv.get(BUS_PACKET, i)).collect();
+        assert_eq!(spd, adv7535::spd_infoframe_nxp());
+        assert_eq!(&spd[4..19], b"Analog\0\0ADV7535");
+        assert!((0xc0..0xc8).all(|r| adv.get(BUS_PACKET, r) == 0));
+        // the DSI receiver: 4 lanes, /3, the panel's raster, the generator
+        // running; CEC always active; HDMI on, test mode off
+        assert_eq!((cec(0x1c), cec(0x16), cec(0x27)), (0x40, 0x18, 0xcb));
+        let tg: Vec<u8> = (0x28..=0x37).map(cec).collect();
+        // htotal 1100, hsw 32, hfp 68, hbp 200, vtotal 900, vsw 4, vfp 16, vbp 80
+        assert_eq!(
+            tg,
+            [0x44, 0xc0, 0x02, 0x00, 0x04, 0x40, 0x0c, 0x80, 0x38, 0x40, 0x00, 0x40, 0x01, 0x00, 0x05, 0x00]
+        );
+        assert_eq!((cec(0xbe), cec(0x03), cec(0x55)), (0x3d, 0x89, 0x00));
+        // the order of NXP's enable: the LP oscillator gated before the fixed
+        // registers, lanes / divider / lanes, the generator (enable, porches,
+        // reset); then the sync polarity, and after it the generator again,
+        // so the generator's last reset follows the polarity (drv:753-760);
+        // the infoframes last
+        let i2c: Vec<(u32, u8, u8)> =
+            l.iter().filter_map(|e| if let Ev::I2c(b, r, v) = e { Some((*b, *r, *v)) } else { None }).collect();
+        let at = |e: (u32, u8, u8)| i2c.iter().position(|x| *x == e).unwrap_or_else(|| panic!("{e:?}"));
+        let last = |e: (u32, u8, u8)| i2c.iter().rposition(|x| *x == e).unwrap();
+        let cec_seq: Vec<(u8, u8)> = i2c.iter().filter(|e| e.0 == BUS_DSI_CEC).map(|e| (e.1, e.2)).collect();
+        let first = cec_seq.iter().position(|e| e.0 == 0x03).unwrap();
+        // bit 1 cleared of the 0x0B the probe's power-off left (adv7533.c:78)
+        assert_eq!(cec_seq[first], (0x03, 0x09));
+        assert_eq!(&cec_seq[first + 1..first + 6], &adv7535::DSI_CEC_FIXED_REGISTERS);
+        assert_eq!(&cec_seq[first + 6..first + 10], &[(0x1c, 0x40), (0x16, 0x18), (0x1c, 0x40), (0x27, 0xcb)]);
+        assert_eq!(cec_seq[first + 10].0, 0x28);
+        assert_eq!(&cec_seq[first + 26..first + 29], &[(0x27, 0xcb), (0x27, 0x8b), (0x27, 0xcb)]);
+        assert_eq!(&cec_seq[first + 29..first + 32], &[(0xbe, 0x3d), (0x03, 0x89), (0x55, 0x00)]);
+        let pol = at((BUS_MAIN, reg::SYNC_POLARITY, 0x60));
+        assert!(at((BUS_MAIN, reg::HDMI_CFG, 0x16)) < pol);
+        assert!(pol < last((BUS_DSI_CEC, 0x27, 0x8b)));
+        assert!(last((BUS_DSI_CEC, 0x27, 0xcb)) < at((BUS_MAIN, 0x52, 2)));
+        assert!(at((BUS_MAIN, 0x52, 2)) < at((BUS_PACKET, 0x00, 0x83)));
+    }
+
+    /// The DSIM's CLKCTRL for the panel's mode is NXP's sec-dsim.c word, and
+    /// the escape clock is under its 20 MHz.
+    #[test]
+    fn the_800x800_dsim_clock_word_is_nxp_linuxs() {
+        let (hw, _, _, _) = started(&wsd034::EDID);
+        let clk = hw.peek(B.dsim + dr::DSI_CLKCTRL as usize);
+        assert_eq!(clk, 0x9 << 28 | 0x1f << 19 | 1 << 24 | 3);
+    }
+
+    /// An EDID without a CTA-861 extension (the CVT-RB one of 2026-12-24):
+    /// DVI, as NXP's Linux runs it: no infoframe, the GC packet bit set by
+    /// the DSI power-on all the same.
+    #[test]
+    fn a_sink_without_an_hdmi_vsdb_gets_dvi() {
+        let (_, adv, c, l) = started(&edid_with(&CVT_RB_800));
+        assert_eq!(c.caps, SinkCaps::default());
+        assert_eq!(adv.get(BUS_MAIN, reg::HDMI_CFG), 0x14);
+        assert_eq!(adv.get(BUS_MAIN, reg::PACKET_ENABLE0), 0x80);
+        assert_eq!(adv.get(BUS_MAIN, reg::PACKET_ENABLE1), 0x00);
+        assert!(!l.iter().any(|e| matches!(e, Ev::I2c(BUS_MAIN, 0x52, _) | Ev::I2c(BUS_PACKET, ..))));
+        // +h -v on HDMI
+        assert_eq!(adv.get(BUS_MAIN, reg::SYNC_POLARITY), 0x40);
+        // no EDID at all is DVI too
+        let c = choose(Err(-ENODEV), FB_1080).unwrap();
+        assert_eq!(c.caps, SinkCaps::default());
+    }
+
+    /// A bad extension checksum is no extension (Linux drops the block), so
+    /// the sink is taken for DVI and the mode still comes from the base block.
+    #[test]
+    fn an_extension_with_a_bad_checksum_is_dvi() {
+        let mut e = wsd034::EDID;
+        e[255] ^= 1;
+        let (_, adv, c, _) = started(&e);
+        assert_eq!((c.mode, c.source, c.caps), (wsd034::MODE, Source::Edid, SinkCaps::default()));
+        assert_eq!(adv.get(BUS_MAIN, reg::HDMI_CFG) & 2, 0);
+        assert_eq!(caps_of(&e), SinkCaps::default());
+        assert_eq!(caps_of(&wsd034::EDID[..128]), SinkCaps::default());
+        assert_eq!(caps_of(&wsd034::EDID), SinkCaps { is_hdmi: true, hdmi_infoframe: false });
+    }
+
+    /// A sink whose HDMI VSDB says HDMI_Video_present gets the HDMI vendor
+    /// infoframe in SPARE1, as the state helper writes it.
+    #[test]
+    fn a_sink_that_takes_the_hdmi_vendor_infoframe_gets_it() {
+        let e = panel_edid_with_vsi();
+        let (_, adv, c, _) = started(&e);
+        assert_eq!(c.caps, SinkCaps { is_hdmi: true, hdmi_infoframe: true });
+        assert_eq!(adv.get(BUS_MAIN, reg::PACKET_ENABLE0), 0x80 | 0x40 | 0x01);
+        let vsi: Vec<u8> = (0xc0..0xc8).map(|r| adv.get(BUS_PACKET, r)).collect();
+        assert_eq!(vsi, adv7535::hdmi_vendor_infoframe_nxp());
+        assert_eq!(vsi, [0x81, 1, 4, 0x6b, 0x03, 0x0c, 0x00, 0x00]);
+    }
+
+    /// 1080p60 (VIC 16) takes the same enable: its AVI frame carries the
+    /// VIC's 16:9, Q limited (a CEA mode other than VIC 1), and NXP's PB2
+    /// pre-write of 0x28 for a 16:9 raster.
+    #[test]
+    fn the_1080p_avi_frame_is_nxp_linuxs() {
+        let mut e = edid_with(&FHD1080_60).to_vec();
+        e[126] = 1;
+        let sum = e[..127].iter().fold(0u8, |a, &b| a.wrapping_add(b));
+        e[127] = sum.wrapping_neg();
+        e.extend_from_slice(&wsd034::EDID[128..]);
+        let (_, adv, c, l) = started(&e);
+        assert_eq!((c.mode, c.caps.is_hdmi), (FHD1080_60, true));
+        assert!(l.contains(&Ev::I2c(BUS_MAIN, reg::AVI_PB2, 0x28)));
+        let avi: Vec<u8> = (0..7).map(|i| adv.get(BUS_MAIN, 0x52 + i)).collect();
+        assert_eq!(avi, [2, 13, 0x21, 0x12, 0x28, 0x04, 16]);
     }
 }

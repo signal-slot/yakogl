@@ -11,7 +11,9 @@ find out why an EDID offering only 800x800 at 47.25 MHz (CVT reduced
 blanking) and 640x480 got 640x480 on 2026-12-24. Sections 1 to 3 were
 written from sources only; section 4 ('On the board') is the board session
 that tested them, and 4.7 is the panel itself on our own driver (issue
-#33916). Issue #7 (ROADMAP stage 5).
+#33916). Section 5 compares our 800x800 signal with NXP's Linux's for the same
+EDID mode, register for register, and says which differences the tree
+removed. Issue #7 (ROADMAP stage 5).
 
 ## 1. The panel's own timing, from its EDID
 
@@ -514,3 +516,111 @@ the board's storage.
   `driver/rust/src/ip/edid/wsd034.rs` has CTA-861 byte 3 at `0x40`, and the
   board read `0x70`. The checksum differs to match. The detailed timings are
   the same.
+
+## 5. Our signal against NXP's Linux's for the same mode [sources]
+
+Why: in the display session of 2026-12-27
+(`tools/cts/log/2026-12-27-imx8mn-display-9310851d/`) the NanoKVM showed NXP's
+Linux's 800x800 (README.md:42) and lost its capture each time our image
+started HDMI (README.md:51, console.txt:70 and :230), and it did not recover
+under Linux for minutes (README.md:131). The modes were the same: ours
+`display: mode 800x800@59400000 from edid` (console.txt:66), Linux's
+`800x800 60.00 800 868 900 1100 800 816 820 900 59400 nhsync nvsync`
+(`2026-12-27-imx8mn-panelmode-a1dc8b63/linux-reads.txt:44`). So the
+difference is in how the same mode is sent.
+
+Sources: NXP `nxp-imx/linux-imx` tag `lf-6.18.20-2.0.0` (the board's kernel,
+4.1), fetched from GitHub: `drivers/gpu/drm/bridge/adv7511/adv7511_drv.c`
+("drv"), `adv7533.c` ("dsi"), `adv7511.h`,
+`drivers/gpu/drm/display/drm_hdmi_state_helper.c` ("helper"),
+`drivers/gpu/drm/drm_edid.c` ("edid"), `drivers/video/hdmi.c`,
+`drivers/gpu/drm/bridge/sec-dsim.c` ("sec"),
+`drivers/gpu/drm/imx/sec_mipi_dsim-imx.c`,
+`drivers/gpu/drm/imx/sec_mipi_dphy_ln14lpp.h` and
+`arch/arm64/boot/dts/freescale/imx8mn-evk.dtsi` ("dts"); mainline v6.12 from
+kernel.org for comparison. Our side: `ip::adv7535` (ported from ST's
+`v6.6-stm32mp-r3.1`, which the STM32MP257F-DK runs and which keeps that
+path), `ip::samsung_dsim`, `soc::imx8mn::display`. The i.MX 8M Nano now takes
+NXP's enable, `adv7535::Bridge::start_nxp`; the host tests that pin each row
+are in `soc::imx8mn::display`'s and `ip::adv7535`'s tests.
+
+### 5.1 Already the same before this change
+
+| Item | Ours and NXP's Linux | Evidence |
+| --- | --- | --- |
+| DSI lanes | 4 for every mode (`adi,dsi-lanes = <4>`, dts:285; no lane switch in dsi:186) | 4.7; `the_panels_edid_gives_800x800_on_four_lanes` |
+| DSIM PLL and lane rate | P 5, M 594, S 2 from 12 MHz: 356.4 Mbit/s a lane (sec:1248-1311, `k` 0) | PLLCTRL 0x00816524 read on the board (4.4) |
+| Porches into the DSIM | MHPORCH 0x002D0090, MSYNC 0x01000012, MVPORCH 16/80 with CmdAllow 0 (sec:875-925: DIV_ROUND_UP(porch x 3, 4) - 6) | `start_runs_lcdif_reset_pixel_clock_lcdif_dsim_then_the_bridge` |
+| DSIM video mode | non-burst, sync pulses, no EoT, HSE: CONFIG 0x1A80707F (dsi:188-189, sec:927-1004) | same test, 4.7 |
+| eLCDIF timing and polarity | the raster of the mode, HS/VS/DE active low into the DSIM (VDCTRL0 0x10300004) | 4.7; `the_lcdif_timing_is_the_raster_of_the_mode` |
+| HDMI sync polarity | 0x17 = 0x60 for -h -v (drv:667-672,753-754) | `both_800x800_edids_give_the_clock_and_dsim_pll_the_board_ran` |
+| Low refresh rate | none at 60 Hz (0x4A bits 3:2, drv:737-751) | `the_800x800_hdmi_side_is_nxp_linuxs` |
+| ADV7535 clock divider, timing generator values | 0x16 = 0x18 (4 lanes, dsi:75,88-89); 0x28-0x37 from the mode (dsi:27-63) | same test |
+| Probe | revision read, fixed registers, packets off, the three addresses, CEC map patch, power off, CEC power down (drv:1314-1374) | `init_sequence_is_the_probe` |
+
+The pixel word counts agree for both 800x800 modes and 1080p because every
+porch there is a multiple of 4. For a porch that is not, NXP rounds up
+(`DIV_ROUND_UP`, sec:894-901,914-917) and `samsung_dsim::blank_wc` rounds
+down: one word apart. Left as it is: no mode the i.MX 8M Nano sends has such
+a porch, and the function is shared with the i.MX 8M Plus.
+
+### 5.2 Different, and changed to NXP's Linux's
+
+| What | Before (ST r3.1 / mainline path) | NXP's Linux, now ours | Source |
+| --- | --- | --- | --- |
+| HDMI or DVI | HDMI with an AVI frame for every sink | HDMI only when the EDID's CTA-861 extension (revision 3 or later) has an HDMI VSDB of 5 or more payload bytes; else DVI, no infoframe at all. No EDID is DVI. The extension is read; one with a bad checksum is left out | edid:5060-5092,5181-5185,6354-6356; helper:793-794,1005-1006; drv:244-257 |
+| AVI PB1 | 0x10 (no scan information) | 0x12: underscan (S = 2) | edid:7354; hdmi.c:136-143 |
+| AVI PB2 | 4:3 (0x18) for the square 800x800 | "no aspect" for VIC 0 (0x08); the VIC's aspect when there is one | edid:7310,7324-7330,7352-7353 |
+| AVI PB3 | Q default (0) | Q full (0x08) for VIC 0 and 1, Q limited (0x04) for any other CEA mode | helper:683-685,701; edid:6000-6007,7386-7390 |
+| AVI checksum, 800x800 | 0x47 | 0x4D (frame 02 0D 4D 12 08 08 00 ...) | `avi_infoframe_nxp`; `the_nxp_infoframes` |
+| GC (general control) packet | off | on: PACKET_ENABLE0 bit 7, colour depth 0x4C = 0x04 (24 bit), down dither 0x49 = 0 | dsi:109-116 |
+| SPD infoframe | none | "Analog" / "ADV7535", source PC, packet map 0x00, PACKET_ENABLE0 bit 6 | drv:969-974,1382-1383; helper:710-732,1029-1032; hdmi.c:222-238,281-312 |
+| HDMI vendor infoframe | none | sent (packet map 0xC0, bit 0) when the sink takes it: HDMI VSDB byte 8 bit 5, or an HDMI Forum VSDB / SCDB. The panel's EDID does not, so the panel gets none | edid:6234,6371-6372,6442-6446; helper:760-784,1035-1041; hdmi.c:552-650 |
+| PACKET_ENABLE1 at power-up | not rewritten: the part resets it to 0x79 (every audio packet on) at power-down, and the AVI enable kept those bits | 0x00 rewritten by `regcache_sync` (probe's packet disable), then only AVI: 0x10 | drv:47-80 (0x44 default), :354, :1328 |
+| CEC_CTRL at power-up | not rewritten | power down (0x01) rewritten by `regcache_sync` | drv:354,1373-1374 |
+| HDMI_CFG (0xAF) | bit 1 updated | 0x16 written whole, then the HDMI/DVI bit | dsi:100; drv:256-257 |
+| AVI PB1/PB2 early writes | none | 0x55 = 0x10, and 0x56 = 0x28 (16:9) or 0x18 (4:3) by h x 100 / v; nothing for 800x800 | dsi:102-107; adv7511.h:231-233 |
+| DSI LP oscillator | not touched | CEC map 0x03 bit 1 cleared first ("Gate DSI LP Oscillator") | dsi:77-78 |
+| CEC power mode | not touched | CEC map 0xBE = 0x3D ("Always Active") | dsi:118-119 |
+| Order of the DSI receiver's writes | timing image with 0x16 first, 0x1C, generator reset, 0x03, 0x55, the CEC fixed registers last | 0x03 bit 1, the CEC fixed registers, 0x1C, 0x16, 0x1C, 0x27 = 0xCB, porches, 0x27 = 0xCB 0x8B 0xCB, ..., 0xBE, 0x03 = 0x89, 0x55 = 0 | dsi:71-126 (mainline v6.12 dsi:66-93 is our old order) |
+| Timing generator after the polarity | the sync polarity (0x17) written after the generator's last reset | `adv7511_mode_set` writes 0x4A and 0x17, then programs and resets the generator again, so its last reset follows the polarity | drv:795-822,753-760 |
+| AVI packet disable before the colour setup | yes (r3.1) | no: this tree's `adv7511_set_config_csc` does not | drv:215-258 |
+| DSIM escape clock | prescaler 5 (mainline's 10 MHz, v6.12 imx8mn-evk.dtsi:358) | prescaler 3: DIV_ROUND_UP(byte clock, 20 MHz); CLKCTRL 0x91F80003 for 800x800 (6 for 1080p) | sec:238,1082-1111 |
+
+1080p (VIC 16) takes the same enable: its frame is 02 0D 21 12 28 04 10, with
+NXP's PB2 pre-write of 0x28 (`the_1080p_avi_frame_is_nxp_linuxs`).
+
+### 5.3 Different, left as they are
+
+- **The CEC map's I2C address.** NXP's devicetree moves it to 0x3B
+  (`adi,addr-cec = <0x3b>`, dts:284; drv:1278-1281,1357-1358), ours stays at
+  the part's 0x3C (`ip::imx_i2c::ADV7535_ADDRS`). I2C2 has nothing else at
+  0x3C (the OV5640 at 0x3C is on I2C3, dts:389), and the address only names
+  where the map answers; the map's contents are the same. Outside the
+  display files of this change.
+- **The D-PHY timings.** NXP looks them up in `dphy_timing_ln14lpp_v1p2`
+  (`sec_mipi_dsim-imx.c:291-292`, the "v1p2" table), by the lane rate in
+  Mbit/s within 5 (`sec_mipi_dsim.h` `dphy_timing_default_cmp`,
+  sec:1016,1035-1037): for 356.4 Mbit/s the 360 row
+  (`sec_mipi_dphy_ln14lpp.h:196`), in byte clocks clk prepare/zero/post/trail
+  2/15/9/3, hs prepare/zero/trail 3/4/6, lpx 2, hs exit 4. Ours
+  (`ip::dphy_timing::compute`, the D-PHY minimums rounded up) are 2/12/10/3,
+  3/5/4, 3, 5. Both meet the D-PHY minimums at that rate. Left as they are:
+  they shape only the DSI link, which the ADV7535 decodes (the panel shows
+  our picture on it, 4.7; the HDMI side is made by the ADV7535 from its own
+  timing generator), and the table is NXP's GPL-2.0-or-later code, not data
+  to copy into the Apache-2.0 `samsung_dsim.rs`.
+- **The DSIM's other words.** PLLTMR: NXP 0x8000 (sec:842), ours 250000
+  (3000 PFD periods at the fastest APB clock); it only times the PLL's
+  stable flag. TIMEOUT: NXP 0x00FF00FF (sec:1056-1058), ours the reset value
+  0x00FFFFFF; it times bus turn-around and low-power reads, which neither
+  sends. RGB_STATUS: NXP writes 0 (sec:938), the reset value, which we leave.
+- **The DSIM's bring-up order.** NXP writes the mode and CONFIG before the
+  PLL and has no software reset in its enable (sec:1333-1392); ours follows
+  the reference manual's case 16 (PLL, software reset, then every register),
+  and holds the data lanes in stop state until the eLCDIF runs. The words
+  that result are the same (5.1).
+
+What this does not show: no capture or panel has seen the signal after this
+change. Whether one of these rows was what the NanoKVM tripped on is for the
+next display session to find.
