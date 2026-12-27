@@ -54,6 +54,8 @@ pub const FRAG_RESULT_STENCIL: u8 = 1;
 pub const FRAG_RESULT_COLOR: u8 = 2;
 pub const FRAG_RESULT_SAMPLE_MASK: u8 = 3;
 pub const FRAG_RESULT_DATA0: u8 = 4;
+pub const FRAG_RESULT_DATA1: u8 = 5;
+pub const FRAG_RESULT_DATA7: u8 = 11;
 
 type R<T> = Result<T, PassError>;
 
@@ -424,16 +426,18 @@ fn lower_fs_input_load(sh: &mut Shader, load: InstrId, layout: &[Option<VaryingS
 
 // ---- pan_nir_lower_fs_outputs ----
 
-/// `pan_nir_lower_fs_outputs` (pan_nir_lower_fs_outputs.c:18-203) for one
-/// colour output: each `store_output` to `FRAG_RESULT_DATA0` becomes a
-/// store of the value to a local `data_tmp` (a vec4 of the store's type)
-/// and is removed; at the start the local's alpha is set to 1.0; at the
-/// end come the coverage (`load_cumulative_coverage_pan`), the local's
-/// alpha into `atest_pan`, and `blend_pan` of the local with render
-/// target 0's blend descriptor.
+/// `pan_nir_lower_fs_outputs` (pan_nir_lower_fs_outputs.c:18-203) for
+/// colour outputs: each `store_output` to `FRAG_RESULT_DATA0 + n` becomes
+/// a store of the value to its render target's local `data_tmp` (a vec4
+/// of the store's type) and is removed; at the start target 0's alpha is
+/// set to 1.0; at the end come the coverage
+/// (`load_cumulative_coverage_pan`), target 0's alpha into `atest_pan`,
+/// and for each target with a colour, in order, `blend_pan` of its local
+/// with its blend descriptor (gl_FragData written at a run-time index
+/// stores all 8, from_ir vars.rs).
 ///
-/// Refused: depth, stencil and sample-mask outputs (gl_FragDepth); more
-/// than one colour output (gl_FragData[n], n > 0) or a dual-source one;
+/// Refused: depth, stencil and sample-mask outputs (gl_FragDepth); colour
+/// outputs without gl_FragData[0]; a dual-source colour output;
 /// `FRAG_RESULT_COLOR` (a shader `nir_lower_fragcolor` has not run on); an
 /// integer colour; a store of fewer than four components or at a component
 /// other than x; an indirect store; a shader without a colour store and
@@ -467,6 +471,7 @@ pub fn pan_nir_lower_fs_outputs(sh: &mut Shader, skip_atest: bool) -> R<bool> {
         return refuse("skip_atest (a blit shader)");
     }
     let mut has_store = false;
+    let mut has_data0 = false;
     let mut has_pan_ops = false;
     intrinsics_pass(sh, metadata::NONE, &mut |sh, i| {
         match intrinsic_op(sh, i) {
@@ -488,8 +493,9 @@ pub fn pan_nir_lower_fs_outputs(sh: &mut Shader, skip_atest: bool) -> R<bool> {
                 return refuse("a depth, stencil or sample mask output")
             }
             FRAG_RESULT_COLOR => return refuse("FRAG_RESULT_COLOR (nir_lower_fragcolor has not run)"),
-            FRAG_RESULT_DATA0 => {}
-            _ => return refuse("a colour output other than the first (gl_FragData[n], n > 0)"),
+            FRAG_RESULT_DATA0 => has_data0 = true,
+            FRAG_RESULT_DATA1..=FRAG_RESULT_DATA7 => {}
+            _ => return refuse("an output other than a colour"),
         }
         if io.dual_source_blend_index {
             return refuse("a dual-source colour output");
@@ -508,11 +514,14 @@ pub fn pan_nir_lower_fs_outputs(sh: &mut Shader, skip_atest: bool) -> R<bool> {
     if has_pan_ops {
         return refuse("a shader with both store_output and the Panfrost output intrinsics");
     }
+    if !has_data0 {
+        return refuse("colour outputs without gl_FragData[0]");
+    }
 
-    /* gather_output_intrin, for FRAG_RESULT_DATA0 only (checked above) */
-    let mut data0: Option<VarId> = None;
-    intrinsics_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| gather_output_intrin(sh, i, &mut data0))?;
-    let Some(color0) = data0 else { return Ok(false) };
+    /* gather_output_intrin, for FRAG_RESULT_DATA0..7 (checked above) */
+    let mut data: [Option<VarId>; 8] = [None; 8];
+    intrinsics_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| gather_output_intrin(sh, i, &mut data))?;
+    let Some(color0) = data[0] else { return Ok(false) };
 
     /* Default alpha to 1.0 for the sake of atest */
     let at = sh.before_impl();
@@ -531,13 +540,17 @@ pub fn pan_nir_lower_fs_outputs(sh: &mut Shader, skip_atest: bool) -> R<bool> {
     let alpha = channel(&mut b, whole, 3)?;
     let coverage = b.intrinsic(NirIntrinsic::AtestPan, 0, 32, &[coverage, alpha], &[])?;
 
-    /* The loop over the 8 render targets: only target 0 has a colour. */
-    let color = load_var(&mut b, color0)?;
-    let color_type = ty.alu_type();
-    let desc = b.intrinsic(NirIntrinsic::LoadBlendDescriptorPan, 0, 64, &[], &[Ix::Set(NirIndex::Base, 0)])?;
-    let io = IoSemantics { location: FRAG_RESULT_DATA0, num_slots: 1, ..Default::default() };
-    let ix = [Ix::Set(NirIndex::SrcType, color_type.0 as i32), Ix::Io(io)];
-    b.intrinsic(NirIntrinsic::BlendPan, 0, 0, &[coverage, desc, color], &ix)?;
+    /* The loop over the 8 render targets, each with a colour. */
+    for (rt, var) in data.iter().enumerate() {
+        let Some(var) = *var else { continue };
+        let color = load_var(&mut b, var)?;
+        let color_type = b.sh.var(var).ty.alu_type();
+        let desc =
+            b.intrinsic(NirIntrinsic::LoadBlendDescriptorPan, 0, 64, &[], &[Ix::Set(NirIndex::Base, rt as i32)])?;
+        let io = IoSemantics { location: FRAG_RESULT_DATA0 + rt as u8, num_slots: 1, ..Default::default() };
+        let ix = [Ix::Set(NirIndex::SrcType, color_type.0 as i32), Ix::Io(io)];
+        b.intrinsic(NirIntrinsic::BlendPan, 0, 0, &[coverage, desc, color], &ix)?;
+    }
 
     /* nir_progress(true, impl, nir_metadata_control_flow) */
     sh.metadata_preserve(metadata::CONTROL_FLOW);
@@ -545,13 +558,15 @@ pub fn pan_nir_lower_fs_outputs(sh: &mut Shader, skip_atest: bool) -> R<bool> {
 }
 
 /// `gather_output_intrin` (pan_nir_lower_fs_outputs.c:18-88) for a
-/// `store_output` to `FRAG_RESULT_DATA0` at component 0 of a vec4.
-fn gather_output_intrin(sh: &mut Shader, intrin: InstrId, data0: &mut Option<VarId>) -> R<bool> {
+/// `store_output` to `FRAG_RESULT_DATA0..7` at component 0 of a vec4.
+fn gather_output_intrin(sh: &mut Shader, intrin: InstrId, vars: &mut [Option<VarId>; 8]) -> R<bool> {
     if intrinsic_op(sh, intrin) != Some(NirIntrinsic::StoreOutput) {
         return Ok(false);
     }
     let data = sh.src_def(sh.instr_src(intrin, 0));
     let src_type = AluType(index(sh, intrin, NirIndex::SrcType) as u8);
+    let io = sh.io_semantics(intrin).unwrap_or_default();
+    let data0 = &mut vars[usize::from(io.location - FRAG_RESULT_DATA0)];
     let var = match *data0 {
         Some(v) => v,
         None => {

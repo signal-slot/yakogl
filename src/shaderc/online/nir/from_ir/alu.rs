@@ -300,6 +300,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let made = self.cond_retval(v, made)?;
                 self.vals[i] = Val { def: made, swz: [0, 1, 2, 3] };
             }
+            Op::StoreOutput { slot, src } if vars::frag_data_index(m, i).is_some() => {
+                let index = vars::frag_data_index(m, i).ok_or(shape("a gl_FragData store without its index"))?;
+                self.frag_data_store(index, slot, src)?;
+            }
             Op::StoreOutput { slot, src } => {
                 let var = self.output_var(slot)?;
                 let comps = self.b.sh.var(var).ty.vec;

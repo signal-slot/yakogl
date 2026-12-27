@@ -86,6 +86,76 @@ const VARYING_SLOT_POS: i32 = 0;
 const VARYING_SLOT_PSIZ: i32 = 12;
 const FRAG_RESULT_COLOR: i32 = 2;
 const FRAG_RESULT_DATA0: i32 = 4;
+/// `gl_MaxDrawBuffers` on Panfrost (8): the elements of gl_FragData.
+const FRAG_DATA_ELEMENTS: u32 = 8;
+
+/// The front end's evaluated index of the IR's store `s`, if it is a store
+/// to gl_FragData at a run-time index: the int value no instruction reads
+/// in the store's statement. The front end folds such a store onto element 0
+/// (lower.rs, one draw buffer) and keeps the index's value, unused, right
+/// before it (lower.rs `evaluate_and_discard`).
+///
+/// Mesa keeps GLSL's array of 8 (Panfrost's `MaxDrawBuffers`) and the
+/// store at the index through the link: `nir_lower_io_vars_to_temporaries`
+/// makes the array a temporary stored at the index and copied out whole
+/// at the end, so the fragment shader still reads the index (a varying
+/// in it stays paired) when `nir_opt_varyings` runs. Bifrost's
+/// `nir_lower_indirect_derefs_to_if_else_trees` on the temporaries (8
+/// elements, bifrost_nir.c:975-986) then makes each element written on
+/// one path and undefined on the others, so every element's copy-out
+/// stores the one value and the index is read no more: the words blend
+/// it into each of the 8 render targets (dEQP
+/// fragdata.valid_uniform_index and valid_dynamic_index;
+/// `panfrost_nir_remove_fragcolor_stores` is for a lowered gl_FragColor
+/// only, pan_shader.c:139-142). The translation makes the same store
+/// ([`Tx::frag_data_store`]), and the index is kept as a value
+/// ([`frag_data_index_uses`]).
+pub(super) fn frag_data_index(m: &Module<'_>, s: usize) -> Option<ValueId> {
+    let Op::StoreOutput { slot, .. } = *m.instrs.get(s)? else { return None };
+    let d = m.outputs.iter().find(|d| d.slot() == slot)?;
+    if d.kind != IoKind::Colour || d.name != "gl_FragData" {
+        return None;
+    }
+    for j in (0..s).rev() {
+        let op = m.instrs[j];
+        if matches!(op, Op::StoreOutput { .. } | Op::StoreLocal { .. } | Op::Discard) {
+            break;
+        }
+        if matches!(op, Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_)) {
+            continue;
+        }
+        let mut read = false;
+        for o in &m.instrs[j + 1..] {
+            o.for_each_src(|x| read |= x.val.0 as usize == j);
+        }
+        if !read {
+            /* GLSL's array index is an int */
+            let v = ValueId(j as u32);
+            return (super::int_bool::base_of(m, v) == BaseType::Int).then_some(v);
+        }
+    }
+    None
+}
+
+/// Whether a store to the output `slot` is at a run-time index
+/// ([`frag_data_index`]).
+fn frag_data_stored_indexed(m: &Module<'_>, slot: IoSlot) -> bool {
+    (0..m.instrs.len())
+        .any(|s| matches!(m.instrs[s], Op::StoreOutput { slot: t, .. } if t == slot) && frag_data_index(m, s).is_some())
+}
+
+/// The store to gl_FragData at a run-time index reads its index
+/// ([`frag_data_index`]): one use more, so the value is made, as
+/// glsl_to_nir makes the array deref's index.
+pub(super) fn frag_data_index_uses(m: &Module<'_>, uses: &mut [u16]) {
+    for s in 0..m.instrs.len() {
+        if let Some(j) = frag_data_index(m, s) {
+            if let Some(u) = uses.get_mut(j.0 as usize) {
+                *u = u.saturating_add(1);
+            }
+        }
+    }
+}
 
 impl<'a> Tx<'_, '_, '_, 'a> {
     /// A `const_temp` of `values` (no precision, as glsl_to_nir.cpp:2843
@@ -389,56 +459,47 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 IoKind::Position => VARYING_SLOT_POS,
                 IoKind::PointSize => VARYING_SLOT_PSIZ,
                 IoKind::Colour if d.name == "gl_FragColor" => FRAG_RESULT_COLOR,
-                IoKind::Colour if d.name == "gl_FragData" => self.frag_data_location(slot)?,
+                /* GLSL declares gl_FragData as an array of
+                 * gl_MaxDrawBuffers vec4s at FRAG_RESULT_DATA0
+                 * (builtin_variables.cpp:1376-1377); a store to element 0
+                 * at a constant index is nir_lower_io's store_output there,
+                 * which nir_lower_fragcolor leaves as it is
+                 * (nir_lower_fragcolor.c:60-62): the variable is that
+                 * element, or the array if one is stored at a run-time
+                 * index (frag_data_index) */
+                IoKind::Colour if d.name == "gl_FragData" => FRAG_RESULT_DATA0,
                 IoKind::Varying => self.varying_location(k)?,
                 _ => return Err(shape("an output other than gl_Position, gl_PointSize, gl_FragColor or a varying")),
             };
+            /* gl_FragData stored at a run-time index: GLSL's array of
+             * gl_MaxDrawBuffers (frag_data_index) */
+            let array =
+                if d.kind == IoKind::Colour && frag_data_stored_indexed(m, slot) { FRAG_DATA_ELEMENTS } else { 0 };
             self.outputs[k] =
-                self.var(mode::SHADER_OUT, comps, 1, 0, super::io_precision::of(&d)?, location, d.name)?;
+                self.var(mode::SHADER_OUT, comps, 1, array, super::io_precision::of(&d)?, location, d.name)?;
         }
         Ok(self.outputs[k])
     }
 
-    /// The location of `gl_FragData[0]`'s variable: `FRAG_RESULT_DATA0`.
-    /// GLSL declares `gl_FragData` as an array of `gl_MaxDrawBuffers`
-    /// vec4s at `FRAG_RESULT_DATA0` (builtin_variables.cpp:1376-1377),
-    /// and a store to element 0 at a constant index is `nir_lower_io`'s
-    /// `store_output` at that location, which `nir_lower_fragcolor` leaves
-    /// as it is (its location is not `FRAG_RESULT_COLOR`,
-    /// nir_lower_fragcolor.c:60-62): the variable here is that element.
-    ///
-    /// The front end folds an index chosen at run time onto element 0
-    /// (lower.rs, one draw buffer) and keeps the index's value, unused,
-    /// right before the store. Mesa's array of 8 (Panfrost's
-    /// `MaxDrawBuffers`) is stored at a run-time index through
-    /// `nir_lower_indirect_derefs`, and each element's `store_output`
-    /// stays, so its words blend every one of the 8 render targets
-    /// (dEQP fragdata.valid_uniform_index and valid_dynamic_index):
-    /// refused by name, since pan_nir_lower_fs_outputs here takes one
-    /// colour output.
-    fn frag_data_location(&self, slot: IoSlot) -> Result<i32, PassError> {
-        let m = self.m;
-        for (s, op) in m.instrs.iter().enumerate() {
-            if !matches!(*op, Op::StoreOutput { slot: t, .. } if t == slot) {
-                continue;
-            }
-            /* the values of the store's own statement, back to the one
-             * before: a value no instruction uses is the front end's
-             * evaluated index (lower.rs `evaluate_and_discard`) */
-            for j in (0..s).rev() {
-                let op = m.instrs[j];
-                if matches!(op, Op::StoreOutput { .. } | Op::StoreLocal { .. } | Op::Discard) {
-                    break;
-                }
-                let constant = matches!(op, Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_));
-                if !constant && self.chain.get(j) == Some(&Chain::Dead) {
-                    return Err(shape(
-                        "a gl_FragData element at a run-time index (Mesa stores each of its 8 draw buffers' colours)",
-                    ));
-                }
-            }
+    /// The store to gl_FragData output `slot` at the run-time index `index`
+    /// ([`frag_data_index`]), as glsl_to_nir makes an assignment to
+    /// `gl_FragData[i]` (glsl_to_nir.cpp:2916-2929, then :1921-1947): the
+    /// array's `deref_var`, its `deref_array` at the index's value, and
+    /// `store_deref` of the right-hand side.
+    pub(super) fn frag_data_store(&mut self, index: ValueId, slot: IoSlot, src: Src) -> Result<(), PassError> {
+        let var = self.output_var(slot)?;
+        let comps = self.b.sh.var(var).ty.vec;
+        let i = self.value(index, 1)?;
+        if self.b.sh.def(i.def).comps != 1 {
+            return Err(shape("a gl_FragData index of more than one lane"));
         }
-        Ok(FRAG_RESULT_DATA0)
+        let i = i.def;
+        let d = self.b.deref_var(var)?;
+        let x = self.b.sh.deref_array_create(d, i)?;
+        self.b.insert(x)?;
+        let deref = self.b.sh.instr(x).def;
+        let want = self.var_bits(var);
+        self.store_to(None, deref, want, comps, src, (1 << comps) - 1, false)
     }
 
     /// The location of the stage's varying declaration `k` at this point:

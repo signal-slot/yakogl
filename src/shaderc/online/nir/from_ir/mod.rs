@@ -534,6 +534,8 @@ fn translate<'r, 'a>(
     let sat = arena.alloc_filled(n, Sat::No).map_err(oom)?;
     origins(m)?;
     count_uses(m, uses);
+    /* gl_FragData's index at a run-time index (vars.rs) */
+    vars::frag_data_index_uses(m, uses);
     aggregates::index_reads(m, uses, chain)?;
     /* a vector's lane at a run-time index (lanes.rs) */
     lanes::lane_reads(m, uses, chain)?;

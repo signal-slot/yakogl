@@ -1424,7 +1424,7 @@ fn fs_outputs_refusals() {
     );
     assert_eq!(
         outputs_refusal(one_store("FRAG_RESULT_DATA1", "float32", 4), false),
-        "a colour output other than the first (gl_FragData[n], n > 0)"
+        "colour outputs without gl_FragData[0]"
     );
     assert_eq!(
         outputs_refusal(one_store("FRAG_RESULT_DATA0", "int32", 4), false),

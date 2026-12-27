@@ -8,12 +8,10 @@
 //!   gl_Position, gl_PointSize, gl_FragColor or a varying". GLSL's
 //!   `gl_FragData` is an array of `gl_MaxDrawBuffers` vec4s at
 //!   `FRAG_RESULT_DATA0`; `gl_FragData[0]` is now that output
-//!   (vars.rs `Tx::frag_data_location`), which `nir_lower_fragcolor`
-//!   leaves alone. At a run-time index (`gl_FragData[u_index]`,
-//!   `gl_FragData[int(v_index)]`) Mesa stores the colour to each of its 8
-//!   draw buffers and blends all 8 render targets; the front end folds
-//!   the index onto element 0, and the path refuses it by name
-//!   ([`REFUSED`]).
+//!   (vars.rs `Tx::output_var`), which `nir_lower_fragcolor` leaves
+//!   alone. The run-time index (`gl_FragData[u_index]`,
+//!   `gl_FragData[int(v_index)]`) is pinned in
+//!   tests/mali_snir_fragdata_index.rs.
 //! - group 26, `functions.overloading.array_size_*`: "a slot of an array
 //!   read or written as a variable of its own". The shape is
 //!   `x[2] = x[3] = 0.0;`, an assignment's value stored into an array's
@@ -75,21 +73,6 @@ const LOWERED: &[&str] = &[
     "depth_range_beside_uniforms",
     "depth_range_placement",
 ];
-
-/// A program the path refuses, and its refusal, the exact text.
-struct Refused {
-    name: &'static str,
-    path: &'static str,
-}
-
-/// The run-time gl_FragData index: Mesa blends its 8 render targets.
-const REFUSED: &[Refused] = &[
-    Refused { name: "fragdata_valid_uniform_index", path: FRAG_DATA_DYNAMIC },
-    Refused { name: "fragdata_valid_dynamic_index", path: FRAG_DATA_DYNAMIC },
-];
-
-const FRAG_DATA_DYNAMIC: &str =
-    "glsl_to_nir: a gl_FragData element at a run-time index (Mesa stores each of its 8 draw buffers' colours)";
 
 /// The refusal of the sources alone of a bind_aliasing program.
 const PAST_THE_SLOTS: &str = "glsl_to_nir: an attribute past the 16 generic slots (aliased by its binding)";
@@ -311,21 +294,6 @@ fn each_lowered_program_is_mesa_s_words() {
 }
 
 #[test]
-fn a_run_time_gl_frag_data_index_is_refused_by_name() {
-    let _one = one_at_a_time();
-    for r in REFUSED {
-        let f = load(r.name);
-        match program(&f.vs, &f.fs, None) {
-            Err(e) => assert_eq!(e, r.path, "{}: refused with another text", r.name),
-            Ok(_) => panic!("{}: compiled; Mesa's words blend its 8 render targets", r.name),
-        }
-        /* the reference stores the colour to each render target */
-        let blends = f.json.matches("BLEND.").count();
-        assert!(blends > 1, "{}: the reference has {blends} BLEND", r.name);
-    }
-}
-
-#[test]
 fn each_bound_program_is_mesa_s_words_on_the_path_and_in_the_product() {
     let _one = one_at_a_time();
     let mut bad = Vec::new();
@@ -381,8 +349,7 @@ fn the_tables_name_every_fixture_once() {
         .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
         .collect();
     on_disk.sort();
-    let mut named: Vec<String> =
-        LOWERED.iter().chain(REFUSED.iter().map(|r| &r.name)).chain(BOUND).map(|n| n.to_string()).collect();
+    let mut named: Vec<String> = LOWERED.iter().chain(BOUND).map(|n| n.to_string()).collect();
     named.sort();
     assert_eq!(named, on_disk, "the tables name each fixture once");
 }
