@@ -103,6 +103,21 @@ row: zephyr  orangepi_zero2w opi_gpu_tri_hdmi image (an enlarged copy, 1080p), b
 run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_gpu_tri_hdmi orangepi_zero2w-opi_gpu_tri_hdmi-copy-1080p -DCONFIG_OPI_TRI_HDMI_COPY=y -DCONFIG_OPI_DISP_1080P=y
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 
+# A GL ES 2.0 program with its compiler on the board, over the job-manager
+# Mali's OSAL (src/osal/zephyr_mali_jm.c). The program and the OSAL's logic
+# run on the host in tools/mali/panfrost/tests/opi_gl.rs and driver/rust
+# board::orangepi_zero2w_osal.
+row: zephyr  orangepi_zero2w opi_gl_tri image (a GL ES 2.0 program on the HDMI output, 720p), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_gl_tri orangepi_zero2w-opi_gl_tri -DYAKOGL_RUSTUP_TOOLCHAIN=nightly
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+# The same over the board layer, animated; its program runs on the host in
+# tools/mali/panfrost/tests/opi_gl_spin.rs.
+# Both: the library is built with YAKOGL_RUST_UNALIGNED, which asks for a nightly.
+row: zephyr  orangepi_zero2w opi_gl_spin image (an animated GL ES 2.0 program, 720p), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_gl_spin orangepi_zero2w-opi_gl_spin -DYAKOGL_RUSTUP_TOOLCHAIN=nightly
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
 # The HDMI output, one step per image; the chain, its order and its way back
 # to off are tested on the host (driver/rust soc::h618_display_chain).
 row: zephyr  orangepi_zero2w opi_disp_census image (the display's registers, read only), built not run

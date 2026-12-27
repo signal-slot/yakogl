@@ -134,6 +134,8 @@ one it reads the RTC and returns.
 | `zephyr.bin` missing or unreadable | The script turns the watchdog off and Linux boots in the same boot. The reader says so. |
 | The image hangs before it arms the watchdog | U-Boot's arming is still running: a reset within 16 s, then Linux. |
 | The image hangs or faults later | The watchdog resets the SoC 16 s after the image's boot, or after the main loop's last feed. A fault leaves its dump in the log and has the GPU powered off first. |
+| The GPU's job interrupt storms, or a job runs when the image ends | The image masks the interrupt after 64 with nothing to do; a storm that keeps the main loop from running ends at the watchdog. The end of the run stops the job before the GPU is off, and the SoC's reset takes what is left. |
+| The image's read of the PMIC stops half way | Each step ends after 1 ms and the image goes on at 216 MHz. If the PMIC still holds the bus's data line after a reset, the SPL cannot reach it and the CPU stays at 408 MHz: **a power cycle by hand**. |
 | The watchdog's reset does not work | **A power cycle by hand.** `arm wdt` tests this before any image runs. |
 | U-Boot itself hangs before the arming (a few register writes) | A power cycle by hand. |
 | The devicetree node stops Linux from booting | A power cycle: it clears the RTC words, and the node is only added while word 6 is set. |
@@ -238,8 +240,11 @@ Do the steps in order; each one's failure says what not to do next.
    `-DCONFIG_OPI_DISP_1080P=y` and `-DCONFIG_OPI_TRI_HDMI_COPY=y`. "Reading
    `opi_gpu_tri_hdmi`" below has what to expect. It needs `display off rc 0`,
    `GPU off rc 0` and `halted` in its log before the next.
-12. **Runs longer than 16 s**, no GPU and no display; both before the first
-   image that sets a lifetime.
+12. **GL on the HDMI output**, after `opi_gpu_tri_hdmi` passed: `opi_gl_tri`.
+   "Reading `opi_gl_tri`" below has what to expect. It needs `display off
+   rc 0`, `GPU off rc 0` and `halted` in its log before the next.
+13. **Runs longer than 16 s**, no GPU and no display; both before the first
+   image that sets a lifetime (steps 14 and later).
    - `opi_wdt_life`, `judge life run`: a line a second to `39 s`, `lifetime
      over, at 40...`, `PASS: counted to 39 s of 40`, `halted`. Linux is back 16 s
      after that plus its boot. `lifetime over` missing, and the last line at
@@ -248,11 +253,15 @@ Do the steps in order; each one's failure says what not to do next.
      then `2 +N ms` lines that break off near 16000. The reader says `the main
      loop hung on purpose` and PASS. `3 FAIL`: a hang is not reset; stop, an
      image that hangs would need a power cycle.
-13. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
+14. **An animated picture**, after steps 12 and 13: `opi_gl_spin`, `judge spin
+   run`. "Reading `opi_gl_spin`" below has what to expect.
+15. **The Slint sample**, after step 14: `opi_slint`, `judge slint run`, five
+   minutes. "Reading `opi_slint`" below has what to expect.
+16. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
    installed: without a token it only reads the RTC. `noua.sh clear` drops the
    last run's words and its reserved memory.
 
-`again` that does not come back in steps 4 to 12: wait one more minute (16 s of
+`again` that does not come back in steps 4 to 15: wait one more minute (16 s of
 watchdog, two boots; and the image's lifetime, when it has one), note what the LEDs and the HDMI output show, then a power cycle by hand. It clears the token and the
 run's words, and Linux boots.
 
@@ -355,3 +364,102 @@ the draw (`docs/notes/orange-pi-zero-2w-hdmi.md`, "Which way up").
 | The background black | Neither background word shows beside a layer. |
 | Slanted or repeated pieces | The pitch. |
 | The square stays black or grey | The display engine keeps what it read once, or reads elsewhere. |
+
+### Reading `opi_gl_tri`
+
+The display's steps are those above plus 100; the GL program's are 1 to 6
+(`opi_gl_tri/src/gl_scene.h`): 1 EGL and the GPU's bring-up, 2 the shaders, 3
+the link, which is where they become the GPU's code, 4 buffers and textures, 5
+the draw, 6 its end.
+
+The screen is black, then, at 1280x720: dark teal (0, 64, 72) over the whole
+screen; a rectangle, x 128-1151, y 72-647, whose corners run into each other:
+**blue top left, yellow top right, red bottom left, green bottom right**; in
+its upper left part a black square, x 272-527, y 104-359, with an **orange
+capital F** (255, 128, 0), upright and not mirrored.
+
+| In the log | What it proves |
+|---|---|
+| `glLinkProgram: ok` | The compiler ran on the board and the GL took its program. |
+| `glGetError 0x0`, `kicks 1, lost 0` | One frame, both job chains done. |
+| `0 points wrong`, then the same CRC-32 twice | The picture in memory is the one above, and nothing wrote it while it was held. |
+
+| On the screen, with a good log | What it points to |
+|---|---|
+| Upside down (the F too) | The window surface's flip. |
+| Red and blue swapped | The layer's format. |
+
+### Reading `opi_gl_spin`
+
+The display's steps are 121 to 134; the program's are 1 (EGL, the GPU, the
+shaders), 2 (the animation, 60 s) and 3 (the first frame once more, read back
+and held).
+
+On the screen, at 1280x720 on dark teal (0, 64, 72): a **square of 400 pixels in
+the middle, turning anticlockwise, a turn in 4 s** at 60 frames a second, with a
+bright F on a dark ground, red, green, blue and yellow from corner to corner;
+and a **white bar** as high as the screen that crosses it from left to right in
+2.7 s. The end is the first frame: the F upright and not mirrored, blue top
+left, yellow top right, red bottom left, green bottom right, the bar at the left
+edge. A capture while it turns must show the bar straight: a step in it is a
+torn frame, if the capture card itself does not make one of two.
+
+| In the log | What it proves |
+|---|---|
+| `the first frame is on the screen at ... ms, written at line N` | The TCON's flag came and the layer was added. |
+| `N s: 60 frames, worst 16... us, work W us, lines A-B, late 0`, a line a second | Every refresh showed a new frame. `work` is the longest time a frame took without the wait; `lines` are the TCON's at the writes, close together. |
+| `30 frames, worst 33... us` | `work` is longer than a refresh: every other one is missed. |
+| `late` more than 0 | Something kept the CPU for 100 us in the wait; that frame came one refresh later, whole. |
+| `frame 0 again: 0 points wrong` | The GPU still draws the right picture after the run. |
+
+| In the log | What it points to |
+|---|---|
+| `spin: FAIL` or no first frame, `eglSwapBuffers: FAILED` | The blanking's flag does not come with the interrupts disabled, or the display closed. |
+| Frames above 61 a second | The flag is not taken back by writing 0. |
+
+### Reading `opi_slint`
+
+`examples/slint` built with `slint.conf`
+(`driver/zephyr/lib/board/orangepi_zero2w/`). The screen stays black for half a
+minute after the start: the first frame links every program of the renderer
+before anything is shown.
+
+On the screen: the vehicle cluster, 1024x600 in the middle of black, its
+gauges and values moving with the demo's drive, for four minutes; then the last
+frame held for 5 s.
+
+| In the log | What it proves |
+|---|---|
+| `slint: window 0:` to `window 3:`, `slint: GL_RENDERER` | The windows are in the carve-out and EGL is up. |
+| `frame 1 (build + default state): rc 0, ok` | Every program compiled on the board. |
+| five `slint: point` lines, `slint: check PASS` | The first frame's colours at the reference points are the other boards'. |
+| `slint-frame: frames=120 ms_per_frame=X`, again and again | The frame time, the wait for the blanking in it: 16.67 when every refresh showed a frame, up to 33.33 when a frame takes longer than one. |
+| `board: N s: F frames, worst ... us, work W us, ...`, a line a second | As `opi_gl_spin`'s. |
+| `slint: animation: N frames in 240... ms` | The run went to its end; the verdict is `slint: PASS`. |
+
+| In the log | What it points to |
+|---|---|
+| `yakogl-refusal: link errno=-95` and a shape's name, then Slint's panic | A program the arch-7 compiler does not translate. |
+| `vdd-gpu-sys not read: rc -5 refusal R detail D` | 1: the bus's clock is not the 24 MHz oscillator. 2: the step in D's second byte (`ip/sunxi_twi.rs`, `Step`) got the status in the first, 0xff for no end. 3: another PMIC. |
+| Nothing after `GL_RENDERER`, the reset 16 s later | One link took a watchdog period, or hung. |
+| A Rust panic about an allocation | The C heap (`app.conf`) or the UI heap is too small. |
+| `osal(mali-jm): kick N LOST`, `slint: a frame was lost` | A chain faulted or took 500 ms. The line has the slot and the fault; the GPU was restarted and the run goes on. |
+| `the interrupt GIVEN UP` in the OSAL's last lines | The job interrupt came again and again with nothing to do. The pictures are right, the frames slower. |
+| `-EIO` and a fault address in the tiler heap | A frame needs more than `YAKOGL_MALI_JM_HEAP_BYTES`. |
+
+With `slint_prof.conf` after `slint.conf` the log also has `prof:` lines: three when
+the animation starts, then five every ten seconds, in microseconds a frame.
+
+| In the log | What it says |
+|---|---|
+| `CPU N kHz measured` | About 1008000: the SPL's rate. About 408000: the SPL did not reach the PMIC. |
+| `D-cache 1 I-cache 1` | A 0 explains a slow CPU by itself. |
+| `a byte load: A ps cached, B ps from the GPU's memory` | B times the bytes read back a frame is what a read-back costs. |
+| `a 16-byte store: A ps to the GPU's memory, B ps to cached memory and cleaned` | A times a frame's stores to the GPU's memory is their cost; B is what they would cost in a cached mapping. |
+| `frame`: `draw`, `swap`, `wait`, `show` | Their sum is the frame. `swap` is the CPU's work at the frame's end, `wait` the time for the frame before it on the GPU, `show` the time to the blanking. |
+| `GPU`: `vertex+tiler`, `fragment`, `idle` | The two chains, and the time between kicks. `idle` near 0: the GPU sets the frame rate. |
+| `waited for`, `in flight` | All the CPU's waits for the GPU; 200/100 is a frame submitted behind a running one each time, 100/100 no overlap at all. |
+| `ends irq`, `poll` | Who saw the chains end. All `poll`: the interrupt does not arrive. |
+| `draw`: `render` less `in GL` | Slint and FemtoVG themselves. |
+| `gl`: time/calls by kind | The GL core and the back end. |
+| `steps` | The draws again, before the bar the GL core, after it the back end. `code` is the program lookup and the blend shader; `zs` the checks, the arenas and the copy of the draw's descriptors to the GPU's memory. |

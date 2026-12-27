@@ -107,6 +107,12 @@ bring-up samples `gc_fence` and `gc_clear`; `triangle` and `slint` are under
   output, the display engine reading the GPU's render target in place;
   `CONFIG_OPI_TRI_HDMI_COPY` shows a copy the CPU enlarged,
   `CONFIG_OPI_DISP_1080P` the larger mode.
+- `orangepi_zero2w/opi_gl_tri`: a GL ES 2.0 program on the HDMI output, its
+  shaders compiled on the board, over the job-manager Mali's OSAL
+  (`docs/notes/orange-pi-zero-2w-gl.md`): two indexed draws, vertex colours,
+  uniforms, a texture. `src/gl_scene.h` says what is to be seen; the same C
+  file draws under Linux and on the host (`tools/mali/panfrost`,
+  `pf_opi_gl`).
 - `orangepi_zero2w/noua/`: how the images above are started and read on
   the unit that has no UART access: a one-shot U-Boot script, the console in
   DRAM and a status word in the RTC, both read by Linux after the reset
