@@ -147,15 +147,10 @@ def main(argv):
                 return 0
             reads_file = sel_file = os.path.join(tmp, "record.json")
             head = check_reads.git_lines("rev-parse", "HEAD")[0]
-            # the rows that have ended so far, folded here as check_reads.py
-            # check does: check_reads.merge keeps the record of a run that
-            # ended every row only, and this row runs before the run's end
-            rows = {}
-            for name in sorted(os.listdir(rdir)):
-                if name.endswith(".json"):
-                    with open(os.path.join(rdir, name)) as f:
-                        rows.update(json.load(f))
-            check_reads.write_record(head, rows, reads_file)
+            # the rows that have ended so far: check_reads.merge keeps the
+            # record of a run that ended every row only, and this row runs
+            # before the run's end
+            check_reads.write_record(head, check_reads.fold(rdir), reads_file)
             stale_file = None
             what = "the rows of this recording run that ended"
         reads = load(reads_file)["rows"]

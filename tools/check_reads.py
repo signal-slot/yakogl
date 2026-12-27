@@ -639,6 +639,20 @@ def run_complete(rows_dir):
     return os.path.realpath(rows_dir) == os.path.realpath(os.path.join(top, "rows"))
 
 
+def fold(rows_dir):
+    """The rows of the records reduce-row wrote (<rows dir>/*.json), folded
+    into one dict, whether or not their run has ended. merge keeps a record
+    of them only from a finished run; tools/check_scope_readers.py, a row of
+    the run itself, reads the rows that have ended so far and keeps
+    nothing."""
+    rows_out = {}
+    for name in sorted(os.listdir(rows_dir)):
+        if name.endswith(".json"):
+            with open(os.path.join(rows_dir, name)) as f:
+                rows_out.update(json.load(f))
+    return rows_out
+
+
 def merge(rows_dir, commit, out):
     """The record of <commit> from the rows' records reduce-row wrote
     (<rows dir>/*.json), of a run that ended every row only: a record
@@ -657,11 +671,7 @@ def merge(rows_dir, commit, out):
               "directory of a finished recording run): no record of %s is kept"
               % (run_name(), rows_dir, commit[:10]))
         return 1
-    rows_out = {}
-    for name in sorted(os.listdir(rows_dir)):
-        if name.endswith(".json"):
-            with open(os.path.join(rows_dir, name)) as f:
-                rows_out.update(json.load(f))
+    rows_out = fold(rows_dir)
     write_record(commit, rows_out, out)
     print("check_reads.py: the record of %s: %d row(s)" % (commit[:10], len(rows_out)))
     return 0
