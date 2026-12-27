@@ -261,6 +261,21 @@ pub fn refused_draws() -> u32 {
     REFUSED.load(Ordering::Relaxed)
 }
 
+/// The draws queued since init whose vertex program writes gl_PointSize, so
+/// their shader-state record carries `Point size in shaded vertex data`
+/// (`record71::DrawDesc::point_size`, v3d_job71.c's `vs_writes_psiz`).
+static PSIZ_DRAWS: AtomicU32 = AtomicU32::new(0);
+
+/// The 4.2 table's `v3d_psiz_draws` (src/v3d/backend.rs) for a `gpu-v3d71`
+/// build: the draws recorded since init whose record says the VS writes the
+/// point size. gl_test cases 110 (psizvpm) and 111 (points) read it to show
+/// the path ran; 0 means no such draw reached a job, not that one drew
+/// right. Wraps at 2^32; read it as a difference.
+#[no_mangle]
+pub extern "C" fn v3d_psiz_draws() -> u32 {
+    PSIZ_DRAWS.load(Ordering::Relaxed)
+}
+
 /// Whether [`v3d71_init`] ran and no [`v3d71_shutdown`] since.
 pub fn inited() -> bool {
     INITED.load(Ordering::Relaxed)
@@ -281,8 +296,8 @@ mod rec {
     use super::backend71tex::{self, CTexBuilder71, TexLent71, TmuSpan71};
     use super::{
         BCL_BYTES_PER_DRAW, BCL_FIXED, DATA_BYTES, DEFAULT_DRAWS_PER_JOB, DRAW_SPILLS, IND_BYTES_PER_DRAW, IND_FIXED,
-        INITED, LIST_POOL, QUAD_BYTES, QUEUE_CAP, RCL_BYTES, RECS_BYTES, RECS_BYTES_PER_BINDING, REFUSAL_PREFIX,
-        REFUSED, REF_CLEAR_PROGRAM, REF_POOLS, STREAM_POOL, TEX_BINDS, WORD_POOL, ZS_BUFS,
+        INITED, LIST_POOL, PSIZ_DRAWS, QUAD_BYTES, QUEUE_CAP, RCL_BYTES, RECS_BYTES, RECS_BYTES_PER_BINDING,
+        REFUSAL_PREFIX, REFUSED, REF_CLEAR_PROGRAM, REF_POOLS, STREAM_POOL, TEX_BINDS, WORD_POOL, ZS_BUFS,
     };
     use crate::backend::GlesDraw;
     use crate::osal::{
@@ -783,6 +798,7 @@ mod rec {
         }
         *g = State::ZERO;
         REFUSED.store(0, Ordering::Relaxed);
+        PSIZ_DRAWS.store(0, Ordering::Relaxed);
 
         /* the online compiler links every program for V3D_VPM_BYTES (the
          * 4.2 table's check) */
@@ -2617,6 +2633,12 @@ mod rec {
         }
         if at == 0 {
             job_open_to_osal(true);
+        }
+        /* the draw is in the queue: a VS that writes gl_PointSize is counted,
+         * as the 4.2 table counts the draw its builder took */
+        // SAFETY: `stage_entry` wrote the entry at `at`.
+        if unsafe { s.queue[at].assume_init_ref() }.prog.is_some_and(|p| p.info.desc.point_size) {
+            PSIZ_DRAWS.fetch_add(1, Ordering::Relaxed);
         }
         let open = g.open.as_mut().expect("opened above");
         open.queued = at + 1;
