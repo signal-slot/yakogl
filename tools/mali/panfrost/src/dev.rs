@@ -376,7 +376,16 @@ impl Bo<'_> {
         Ok(GpuAddr(self.gpu + offset))
     }
 
-    fn contains(&self, a: GpuAddr) -> bool {
+    /// The CPU mapping's first byte (null for a heap, which has none). For
+    /// the development OSAL (`crate::osal`), which hands the mapping to the
+    /// library as an `OsalGpuMem`; everything else goes through
+    /// [`Bo::write`] and [`Bo::read`].
+    pub fn cpu_ptr(&self) -> *mut u8 {
+        self.cpu
+    }
+
+    /// Whether `a` lies inside the buffer.
+    pub fn contains(&self, a: GpuAddr) -> bool {
         a.0 >= self.gpu && a.0 - self.gpu < self.size
     }
 

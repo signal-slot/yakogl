@@ -94,6 +94,7 @@ use super::super::bir::{
     MAX_SRCS,
 };
 use super::super::emit;
+use super::super::fau::UBO_WORDS;
 use super::super::select::{self, UboLayout};
 use super::super::{Defect, MaliError};
 use super::io_fs::FsInfo;
@@ -1876,8 +1877,13 @@ impl Moved {
 /// Uniform row `d` is the variable `name`'s: the variable itself, or a
 /// leaf of a structure variable (`name.m`, `name[1].m`).
 fn row_of(d: &crate::shaderc::online::ir::UniformDecl<'_>, name: &str) -> bool {
-    d.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK
-        && (d.name == name || d.name.strip_prefix(name).is_some_and(|r| r.starts_with(['.', '['])))
+    d.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK && names(d, name)
+}
+
+/// [`row_of`], a sampler's row too: an array of structures of samplers
+/// only is a variable no row of the block is of.
+fn names(d: &crate::shaderc::online::ir::UniformDecl<'_>, name: &str) -> bool {
+    d.name == name || d.name.strip_prefix(name).is_some_and(|r| r.starts_with(['.', '[']))
 }
 
 /// The uniforms of vertex shader `sh` its module `vs` does not declare,
@@ -1896,7 +1902,7 @@ pub fn moved_uniforms(vs: &Module<'_>, fs: &Module<'_>, sh: &Shader) -> R<Moved>
         if v.mode != super::mode::UNIFORM || matches!(v.ty.base, BaseType::Sampler(_)) {
             continue;
         }
-        if v.name == select::FB_WPOS_Y_TRANSFORM_NAME || vs.uniforms.iter().any(|d| row_of(d, v.name)) {
+        if v.name == select::FB_WPOS_Y_TRANSFORM_NAME || vs.uniforms.iter().any(|d| names(d, v.name)) {
             continue;
         }
         let mut found = false;
@@ -1958,6 +1964,31 @@ pub fn with_moved<'a>(vs: &Module<'a>, fs: &Module<'a>, moved: &Moved, a: &Arena
         *o = crate::shaderc::online::ir::UniformDecl { dword_off: at, ..*d };
     }
     Ok(Module { uniforms: rows, ..*vs })
+}
+
+/// A run of the fragment shader's block in the vertex shader's: the dwords
+/// of a uniform the link moved ([`moved_uniforms`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct MovedRow {
+    /// The first dword in the vertex shader's block ([`moved_dword`]).
+    pub vs_dword: u16,
+    /// The first dword in the fragment shader's own block.
+    pub fs_dword: u16,
+    pub dwords: u16,
+}
+
+/// The rows [`with_moved`] adds for `moved`, each with the place of the
+/// same uniform in the fragment shader's block.
+#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
+pub fn moved_rows<'m>(
+    vs: &'m Module<'_>,
+    fs: &'m Module<'_>,
+    moved: &'m Moved,
+) -> impl Iterator<Item = R<MovedRow>> + 'm {
+    fs.uniforms.iter().enumerate().filter(|(k, _)| moved.has(*k)).map(|(k, d)| {
+        let vs_dword = moved_dword(vs, fs, k).map_or(refuse_layout("a moved uniform past the block's dwords"), Ok)?;
+        Ok(MovedRow { vs_dword, fs_dword: d.dword_off, dwords: d.dwords })
+    })
 }
 
 /// The module's uniform rows [`ubo_layout`] may hold: every row of a
@@ -2092,8 +2123,12 @@ pub fn ubo_layout(m: &Module<'_>, sh: &Shader) -> R<UboLayout> {
     if uniforms[..nu].iter().any(|u| !declared(u.0)) {
         return refuse_layout("a uniform no row of the module names (the link's moved rows not added)");
     }
-    let mut loads = [(0u16, 0u16); MAX];
-    let mut nl = 0;
+    /* the words of the load starting at each word of the block (0: none):
+     * any number of loads, as Mesa's push counts none (`bi_analyze_ranges`
+     * keeps a range per word, bi_opt_push_ubo.c:37-41, :78-82); the push
+     * takes the first ones while the FAU has room and leaves the rest
+     * `LD_PKA`s ([`UboLayout::from_loads`]) */
+    let mut loads = [0u8; UBO_WORDS];
     /* every block, in program order (Mesa's push walks the BIR blocks,
      * bi_opt_push_ubo.c:85-98) */
     let mut b = sh.start_block();
@@ -2111,20 +2146,18 @@ pub fn ubo_layout(m: &Module<'_>, sh: &Shader) -> R<UboLayout> {
             /* the load's words: two fp16 components a word */
             let def = sh.def(sh.instr(i).def);
             let words = (u16::from(def.comps) * u16::from(def.bits)).div_ceil(32);
-            match loads[..nl].iter_mut().find(|l| l.0 == first) {
-                Some(l) => l.1 = l.1.max(words),
-                None => {
-                    *loads.get_mut(nl).map_or(refuse_layout("more than 128 loads of the uniform block"), Ok)? =
-                        (first, words);
-                    nl += 1;
-                }
-            }
+            /* a load past the words fau.rs `push_ubo` reads: refused there
+             * (arch 10, `UboRowsFull`); arch 7's push has Mesa's 4096 words
+             * and takes no table of the loads (bi_ir/early/push_ubo.rs) */
+            let Some(l) = loads.get_mut(usize::from(first)) else { continue };
+            *l = (*l).max(u8::try_from(words).map_err(|_| PassError::Mali(MaliError::Defect(Defect::IrIndex)))?);
         }
         b = sh.block_cf_tree_next(b);
     }
-    loads[..nl].sort_unstable();
-    if loads[..nl].windows(2).any(|w| w[0].0 + w[0].1 > w[1].0) {
+    /* in word order */
+    let mut in_order = loads.iter().enumerate().filter(|l| *l.1 != 0).map(|(w, &n)| (w as u16, u16::from(n)));
+    if in_order.clone().zip(in_order.clone().skip(1)).any(|(a, b)| a.0 + a.1 > b.0) {
         return refuse_layout("two load_ubo of the uniform block that share words");
     }
-    Ok(UboLayout::from_loads(m, &uniforms[..nu], &loads[..nl])?)
+    Ok(UboLayout::from_loads(m, &uniforms[..nu], &mut in_order)?)
 }
