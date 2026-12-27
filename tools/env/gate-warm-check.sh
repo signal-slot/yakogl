@@ -82,6 +82,17 @@
 #   warm or not (a stale but warm machine costs nothing and is not stopped:
 #   failing it would make a pull request red for the image's age).
 #
+# Cold machine. When all of the job-built entries, or all but one, are missing
+# (and at least two are, so a layout with one job-built entry keeps the rule
+# above), the machine's image did not prepare them: the step would spend tens
+# of minutes building from nothing (12 runs on 2026-12, 7 of 7 measured
+# missing every one). It fails at once, before building, with one `::error
+# title=cold gate machine::` naming each missing entry and the machine's image
+# generation (the stamp's commit, or `unknown`). Only when --generations is not
+# given: with it, the generation judgment below decides (a current image with
+# every entry missing stays a warning, a stale one an error). A machine missing a single entry, or a part of them, is a warning
+# as before. Not with --stamp (the image job builds the entries itself).
+#
 # Exit 0 (one line when every entry is present, after the stamp line with
 # --generations), 1 when an entry nothing builds is missing or a job-built
 # one on a stale image, 2 when deps.toml or the --base-toml cannot be read or
@@ -195,6 +206,23 @@ if not built and not added and not refused:
         STAMP.write_text(f"{stamp} deps.toml={defs}\n")
         print(f"gate-warm-check: generation {stamp} (deps.toml={defs}) written to {STAMP}")
     sys.exit(0)
+
+total_built = len({d["name"] for d in counted} & step_builds)
+if (built and not stamp and generations is None and len(built) >= 2 and len(built) >= total_built - 1):
+    gen = have or "unknown"
+    for name, marker in built:
+        print(f"::error title=cold gate machine::{name} is missing: expected {marker} "
+              f"(image generation {gen})")
+    print(f"gate-warm-check: cold machine: {len(built)} of the {total_built} job-built entries are "
+          f"missing ({' '.join(n for n, _ in built)}); this machine's image generation is {gen}. "
+          f"Its image did not prepare them; building them here would take tens of minutes. "
+          f"The job stops here and is rerun on another machine.")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+            f.write(f"### Cold gate machine: {len(built)} of {total_built} job-built entries missing\n\n"
+                    f"Image generation: `{gen}`. Missing:\n\n")
+            f.writelines(f"- `{n}`: `{m}`\n" for n, m in built)
+    sys.exit(1)
 
 lines = []
 stale = []
