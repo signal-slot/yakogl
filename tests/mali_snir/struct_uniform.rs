@@ -119,16 +119,15 @@ const MESA_ON_THE_PATH: &[(&str, &str)] = &[
 
 /// The stop of the program the path still refuses, since its samplers in
 /// nested arrays of structures are linked (tests/mali_snir_sampler_aoa.rs)
-/// and its loads of the uniform block have no fixed count: it reads past
-/// the 512 words of the block arch 10's push takes (mali/fau.rs
-/// `UBO_WORDS`; Mesa's `MAX_UBO_WORDS` is 4096).
-const BLOCK_WORDS: &str = "a uniform block of more than 256 rows (uniforms and array elements) or 512 words";
+/// and the vectorizer keeps a block's accesses with no fixed limit: the
+/// uniform block's table of loads (a fixed size).
+const BLOCK_LOADS: &str = "more than 128 loads of the uniform block";
 
 /// Each group-E program the path still refuses, and where it stops.
 const STILL_REFUSED: &[(&str, &str)] = &[
     /* a sampler in an array of structures inside an array of structures,
      * linked */
-    ("deqp_snir_suni_rnd23", BLOCK_WORDS),
+    ("deqp_snir_suni_rnd23", BLOCK_LOADS),
     /* rnd24 and rnd41 (a structure's sampler the stage does not look
      * up) are Mesa's words: tests/mali_snir_struct_sampler.rs */
 ];
