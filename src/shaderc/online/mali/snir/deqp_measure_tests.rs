@@ -31,6 +31,10 @@
 //! ([`StageRow::fields`]). A tool for the script and for planning the
 //! translation work: it pins no count and fails on nothing.
 //!
+//! [`KEPT_LOOPS`] is pinned with the same steps: committed references whose
+//! loops the product keeps with a counter Mesa has not (loop_cap.rs), which
+//! this measure's selection does not add.
+//!
 //! With `SNIR_DEQP_DUMP=<dir>`, a program whose words differ from Mesa's
 //! also writes `<name>.<region>.ours.words` and `.ref.words` there (one
 //! hex word per line, the first differing region), for `--dump-words`.
@@ -281,6 +285,54 @@ fn panic_text(e: &(dyn core::any::Any + Send)) -> String {
     flat(m.as_deref().unwrap_or("a panic").lines().next().unwrap_or("a panic"))
 }
 
+/// Both stages of a program through [`new_path`], a panic a refusal.
+fn both_stages(name: &str, vs: &str, fs: &str, json: Option<&str>, buf: &mut [u8]) -> [StageRow; 2] {
+    let inputs = std::panic::catch_unwind(|| {
+        let fp16 = [
+            super::from_ir_tests::fp16_names(SHC_STAGE_VERTEX, vs),
+            super::from_ir_tests::fp16_names(SHC_STAGE_FRAGMENT, fs),
+        ];
+        let places = link_places(vs, fs).map(|(named, _, _)| named.iter().map(|x| x.1).collect());
+        (fp16, places)
+    });
+    /* the arena of the translation's names (link_places takes its own) */
+    let _k = store::test_keep();
+    [SHC_STAGE_VERTEX, SHC_STAGE_FRAGMENT].map(|stage| match &inputs {
+        Err(e) => StageRow::refused_at_front(format!("a panic: {}", panic_text(e.as_ref()))),
+        Ok((fp16, places)) => {
+            let p = Program { name: Some(name), vs, fs, fp16, places, json };
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| new_path(&p, stage, buf)))
+                .unwrap_or_else(|e| StageRow::refused_at_front(format!("a panic: {}", panic_text(e.as_ref()))))
+        }
+    })
+}
+
+/// References (tools/mali/testdata/) whose product words differ from Mesa's
+/// by the kept loops' counters alone: without them, as here, both stages
+/// are Mesa's.
+const KEPT_LOOPS: &[&str] = &[
+    /* a uniform load whose address is a phi, in two nested loops
+     * (tests/mali_snir_prroute2.rs) */
+    "deqp_snir_sdyn_dlnsa_fs",
+];
+
+#[test]
+fn the_kept_loops_are_mesa_s_words_without_the_counter() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata");
+    let mut buf = std::vec![0u8; 32 << 20];
+    for &name in KEPT_LOOPS {
+        let read = |ext: &str| {
+            let p = dir.join(format!("{name}.{ext}"));
+            std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+        };
+        let (vs, fs, json) = (read("vert"), read("frag"), read("expect.json"));
+        for (k, row) in both_stages(name, &vs, &fs, Some(&json), &mut buf).iter().enumerate() {
+            let stage = ["vertex", "fragment"][k];
+            assert!(matches!(row.words, Some(Verdict::Equal)), "{name}, {stage}: {}", row.fields());
+        }
+    }
+}
+
 /// The programs `SNIR_DEQP_LIST` names, one line each (the module's
 /// comment). Without the variable the test returns at once.
 #[test]
@@ -296,28 +348,7 @@ fn the_new_path_on_the_deqp_programs() {
         let json = (json != "-").then(|| read(json));
         let old = std::panic::catch_unwind(|| old_path(&vs, &fs))
             .unwrap_or_else(|e| format!("panic|-|-|{}", panic_text(e.as_ref())));
-        let inputs = std::panic::catch_unwind(|| {
-            let fp16 = [
-                super::from_ir_tests::fp16_names(SHC_STAGE_VERTEX, &vs),
-                super::from_ir_tests::fp16_names(SHC_STAGE_FRAGMENT, &fs),
-            ];
-            let places = link_places(&vs, &fs).map(|(named, _, _)| named.iter().map(|x| x.1).collect());
-            (fp16, places)
-        });
-        /* the arena of the translation's names (link_places takes its own) */
-        let _k = store::test_keep();
-        let mut stages = Vec::new();
-        for stage in [SHC_STAGE_VERTEX, SHC_STAGE_FRAGMENT] {
-            let row = match &inputs {
-                Err(e) => StageRow::refused_at_front(format!("a panic: {}", panic_text(e.as_ref()))),
-                Ok((fp16, places)) => {
-                    let p = Program { name: Some(name), vs: &vs, fs: &fs, fp16, places, json: json.as_deref() };
-                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| new_path(&p, stage, &mut buf)))
-                        .unwrap_or_else(|e| StageRow::refused_at_front(format!("a panic: {}", panic_text(e.as_ref()))))
-                }
-            };
-            stages.push(row.fields());
-        }
+        let stages = both_stages(name, &vs, &fs, json.as_deref(), &mut buf).map(|r| r.fields());
         std::println!("SNIRDEQP\t{name}\t{old}\t{}\t{}", stages[0], stages[1]);
     }
 }

@@ -168,6 +168,27 @@ impl<'a> Arena<'a> {
         self.recycle(s.as_ptr() as *mut u8, core::mem::size_of_val(s));
     }
 
+    /// [`Arena::give_back`] of the latest allocation `s`, a room taken for
+    /// arenas of its own that held `used` bytes at most: the peak counts
+    /// those, not the room.
+    ///
+    /// # Safety
+    /// As [`Arena::give_back`]'s.
+    pub unsafe fn give_back_room(&self, s: &[u8], used: usize) {
+        let start = (s.as_ptr() as usize).wrapping_sub(self.base as usize);
+        if self.top_down || start.checked_add(s.len()) != Some(self.head.get()) {
+            // SAFETY: the caller's promise.
+            return unsafe { self.give_back(s) };
+        }
+        #[cfg(test)]
+        // SAFETY: the caller's promise, as in `give_back`.
+        unsafe {
+            core::ptr::write_bytes(s.as_ptr() as *mut u8, 0xa5, s.len());
+        }
+        self.peak.set(self.peak.get().max(start + used.min(s.len()) + self.far.get()));
+        self.head.set(start);
+    }
+
     /// Give back `[ptr, ptr + bytes)`, which nothing refers to any more:
     /// the bump pointer moves back when it is the latest allocation, and
     /// otherwise the block is remembered for reuse (replacing a smaller
@@ -716,11 +737,24 @@ impl<'a, T: Copy> AVec<'a, T> {
 
     /// Room for `extra` more elements without another copy.
     pub fn reserve(&mut self, a: &Arena<'a>, extra: usize) -> Result<(), ArenaError> {
+        self.grow(a, extra, self.cap * 2)
+    }
+
+    /// [`AVec::reserve`] of no more than `extra` more elements, for a vector
+    /// whose growth is known: a large one that doubles takes its size again
+    /// for the few it gets.
+    pub fn reserve_exact(&mut self, a: &Arena<'a>, extra: usize) -> Result<(), ArenaError> {
+        self.grow(a, extra, 0)
+    }
+
+    /// Room for `extra` more elements, and for `least` in all when that
+    /// takes a larger buffer.
+    fn grow(&mut self, a: &Arena<'a>, extra: usize, least: usize) -> Result<(), ArenaError> {
         let want = self.len.checked_add(extra).ok_or(ArenaError::OutOfScratch)?;
         if want <= self.cap {
             return Ok(());
         }
-        let cap = want.max(self.cap * 2).max(8);
+        let cap = want.max(least).max(8);
         /* The far-end vector grows downwards where it is: its elements
          * move down within the region, which takes the room below it. It
          * leaves no old buffer behind, so it grows by a quarter, not by
@@ -867,6 +901,42 @@ impl<T: Copy> core::ops::IndexMut<usize> for AVec<'_, T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A room given back with what its own arenas held raises the peak by
+    /// that much and leaves the arena as it was before the room.
+    #[test]
+    fn a_room_counts_what_it_held() {
+        let mut mem = [0u8; 1024];
+        let a = Arena::new(&mut mem);
+        let kept = a.alloc_filled(100, 1u8).expect("room");
+        let room = a.alloc_filled(a.left(), 0u8).expect("room");
+        let used = {
+            let own = Arena::new(&mut room[..]);
+            own.alloc_filled(40, 2u8).expect("room");
+            own.peak()
+        };
+        // SAFETY: nothing refers to `room` any more.
+        unsafe { a.give_back_room(room, used) };
+        assert_eq!((used, a.used(), a.peak()), (40, 100, 140));
+        assert!(kept.iter().all(|&b| b == 1));
+    }
+
+    /// The room of a known growth is that and no more, with the elements
+    /// kept; the next one past it doubles.
+    #[test]
+    fn an_exact_reserve_takes_what_it_is_asked() {
+        let mut mem = [0u8; 256];
+        let a = Arena::new(&mut mem);
+        let mut v = AVec::<u8>::with_capacity(&a, 40).expect("room");
+        v.extend_from_slice(&a, &[7; 40]).expect("room");
+        let _after = a.alloc_filled(1, 0u8).expect("room");
+        v.reserve_exact(&a, 3).expect("room");
+        assert_eq!((v.cap, a.used()), (43, 84));
+        v.extend_from_slice(&a, &[8; 3]).expect("room");
+        assert_eq!(a.used(), 84);
+        v.push(&a, 9).expect("room");
+        assert_eq!((v.cap, v.as_slice()[39], v.as_slice()[43]), (86, 7, 9));
+    }
 
     #[test]
     fn allocations_are_aligned_and_disjoint() {

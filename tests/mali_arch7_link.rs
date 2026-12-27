@@ -30,7 +30,9 @@ use yakogl::shaderc::online::codegen::{BackEndError, CompileError};
 use yakogl::shaderc::online::mali::{compile_linked_blocks, MaliShader};
 use yakogl::shaderc::online::mali_codegen::{set_arch7_gpu, MaliError};
 use yakogl::shaderc::online::{store, SHC_ONLINE};
-use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
+use yakogl::shaderc::{
+    declared, ShcAttribMap, ShcShader, SHC_ATTRIB_NO_LOCATION, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX,
+};
 
 /// The Mali-G31's GPU_ID.
 const G31: u32 = 0x7093_0000;
@@ -74,19 +76,39 @@ fn compile(stage: u32, src: &str) -> ShcShader {
     sh
 }
 
-/// glLinkProgram's two steps: the vertex shader's relink (which an arch-7
-/// GPU answers with 1, its own record stays) and the link. The program's
-/// records, or the link's return code (the fragment shader released).
+/// glLinkProgram's steps: the attribute layout, which an arch-7 vertex
+/// record leaves to the link (`layout_at_link`), decided here as the GL core
+/// decides it with nothing bound (declaration order), and the vertex record
+/// at it; the relink for the fragment shader (which an arch-7 GPU answers
+/// with 1, the record stays); and the link. The program's records, or the
+/// link's return code (the fragment shader released).
 fn link(vs_src: &str, fs_src: &str) -> Result<(ShcShader, ShcShader), (i32, String)> {
-    let vs = compile(SHC_STAGE_VERTEX, vs_src);
+    let compiled = compile(SHC_STAGE_VERTEX, vs_src);
     let fs = compile(SHC_STAGE_FRAGMENT, fs_src);
     assert!(MaliShader::of(&fs).expect("a record").arch7.is_none(), "no program before the link");
+    assert_ne!(compiled.layout_at_link, 0, "the link lays the attributes out");
+    let mut map = ShcAttribMap::ZERO;
+    let mut location = 0;
+    for (e, d) in map.b.iter_mut().zip(declared(&compiled)) {
+        *e = *d;
+        e.location = SHC_ATTRIB_NO_LOCATION;
+        if d.active != 0 {
+            e.location = location;
+            location += d.columns;
+        }
+        map.count += 1;
+    }
     let z = format!("{vs_src}\0");
     let mut log = [0 as c_char; 1024];
-    let mut out = ShcShader::ZERO;
+    let mut vs = ShcShader::ZERO;
     let relink = SHC_ONLINE.compile_vs_linked.expect("the back end relinks");
-    // SAFETY: a NUL-terminated source, no map, a valid fragment shader, a
+    // SAFETY: a NUL-terminated source, a map, a valid fragment shader, a
     // real output and a log of the size announced.
+    let rc = unsafe { relink(z.as_ptr().cast(), &map, &fs, &mut vs, log.as_mut_ptr(), log.len()) };
+    assert_eq!(rc, 0, "the vertex record at the link's locations: {}", text(&log));
+    release(&compiled);
+    let mut out = ShcShader::ZERO;
+    // SAFETY: as above, with no map.
     let rc = unsafe { relink(z.as_ptr().cast(), core::ptr::null(), &fs, &mut out, log.as_mut_ptr(), log.len()) };
     assert_eq!(rc, 1, "an arch-7 link keeps the vertex record: {}", text(&log));
     let mut fs = fs;
