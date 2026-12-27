@@ -247,6 +247,11 @@ jobs:
             exit 1
           fi
           echo "testing $HEAD_SHA merged onto $BASE_REF at $(git rev-parse --short HEAD^1) (the run was created against $(git rev-parse --short "$GITHUB_SHA^1"))"
+      # The host's facts as a public notice (tools/ci/host_notice.sh), at the
+      # start and at the end: job logs need a token, notices do not.
+      - name: the gate host as a notice (start)
+        if: steps.seen.outputs.run == 'true'
+        run: bash tools/ci/host_notice.sh start || true
       - name: the distro packages deps.toml names, when the runner lacks one
         if: steps.seen.outputs.run == 'true'
         # A package that joins tools/cts/deps.toml (or the gate's own list in
@@ -470,6 +475,9 @@ jobs:
           for d in "${CARGO_TARGET_DIR:-}" "${TMPDIR:-}" "$GITHUB_WORKSPACE"; do
             if [ -d "$d" ]; then du -sh "$d"; fi
           done
+      - name: the gate host as a notice (end, with pressure deltas and wall time)
+        if: always() && steps.seen.outputs.run == 'true'
+        run: bash tools/ci/host_notice.sh end || true
   # A red run on main is a fix task (docs/ci.md, "The nightly: a red one is a
   # fix task"): tools/ci/red_main_issue.py reads the failed rows from the
   # log check.sh left in the artifact, the commits since the last green run
