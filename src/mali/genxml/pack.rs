@@ -195,8 +195,8 @@ impl<const W: usize, const L: usize> Packer<W, L> {
     /// The raw bits of one field, `size` bits from bit `start`. Inlined into
     /// the generated packers, where `start` and `size` are constants: most
     /// fields of a descriptor are zero, and a zero is one comparison; a field
-    /// inside one word that packs as it should, or a whole aligned pair of
-    /// words (an address), is a test and a few stores.
+    /// inside one word or a pair of them (an address, shifted or not) that
+    /// packs as it should is a test and a few stores.
     /// Everything else, and every refusal, is [`Packer::put_bits`].
     #[inline(always)]
     pub fn put(&mut self, field: &'static str, start: u32, size: u32, raw: u64) -> Result<(), PackError> {
@@ -212,15 +212,19 @@ impl<const W: usize, const L: usize> Packer<W, L> {
                 return Ok(());
             }
         }
-        if size == 64
-            && bit == 0
-            && w + 1 < W
-            && self.taken[w] | self.taken[w + 1] == 0
-            && self.claims.push((start, start + 63, field))
-        {
-            (self.taken[w], self.taken[w + 1]) = (u32::MAX, u32::MAX);
-            (self.words[w], self.words[w + 1]) = (raw as u32, (raw >> 32) as u32);
-            return Ok(());
+        if bit + size > 32 && bit + size <= 64 && w + 1 < W && (size == 64 || raw >> size == 0) {
+            let mask = (u64::MAX >> (64 - size)) << bit;
+            let (lo, hi) = (mask as u32, (mask >> 32) as u32);
+            if self.taken[w] & lo == 0
+                && self.taken[w + 1] & hi == 0
+                && self.claims.push((start, start + size - 1, field))
+            {
+                self.taken[w] |= lo;
+                self.taken[w + 1] |= hi;
+                self.words[w] |= (raw << bit) as u32;
+                self.words[w + 1] |= ((raw << bit) >> 32) as u32;
+                return Ok(());
+            }
         }
         self.put_bits(field, start, size, raw)
     }

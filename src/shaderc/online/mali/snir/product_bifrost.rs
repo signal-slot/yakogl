@@ -1010,9 +1010,24 @@ pub struct KeptFragment<'k> {
 /// extent, freed with the record when the last program holding it lets go.
 #[derive(Clone, Copy, Debug)]
 pub struct KeptProgram<'k> {
+    /// This record's own number, never zero: what is derived from the
+    /// program, or uploaded of it, is kept under it. Its address would not
+    /// do, which a later link may be given again.
+    pub serial: core::num::NonZeroU32,
     pub gpu_id: u32,
     pub vs: KeptVertex<'k>,
     pub fs: KeptFragment<'k>,
+}
+
+/// The next [`KeptProgram::serial`].
+fn next_serial() -> core::num::NonZeroU32 {
+    use core::sync::atomic::{AtomicU32, Ordering};
+    static LAST: AtomicU32 = AtomicU32::new(0);
+    loop {
+        if let Some(n) = core::num::NonZeroU32::new(LAST.fetch_add(1, Ordering::Relaxed).wrapping_add(1)) {
+            return n;
+        }
+    }
 }
 
 impl<'k> KeptProgram<'k> {
@@ -1059,6 +1074,7 @@ impl BifrostProgram {
         };
         let (v, f) = (&self.vs, &self.fs);
         let kept = KeptProgram {
+            serial: next_serial(),
             gpu_id: self.gpu_id,
             vs: KeptVertex {
                 stage: stage(&v.stage)?,

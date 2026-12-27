@@ -3778,7 +3778,7 @@ fn emit_pending_clear(c: &mut GlContext, d: &mut GlesDraw, reported: &mut u32, w
         return;
     }
 
-    *d = GlesDraw::ZERO;
+    d.reset();
     if let Err((e, func)) = resolve_target(c, d) {
         if !quiet {
             c.set_error(e, func);
@@ -3874,7 +3874,7 @@ fn settle_split_clear(c: &mut GlContext, d: &mut GlesDraw, reported: &mut u32) {
     if !NARROW_INT_CLEAR || !pending_clear_of(c).color {
         return;
     }
-    *d = GlesDraw::ZERO;
+    d.reset();
     if resolve_target(c, d).is_err() {
         return; /* the target is the draw's problem to report */
     }
@@ -4946,7 +4946,7 @@ fn build_common(
 ) -> Result<(), DrawError> {
     const FUNC: &str = "build_common";
 
-    *d = GlesDraw::ZERO;
+    d.reset();
     #[cfg(not(feature = "gpu-powervr"))]
     let _ = vtx_known;
     /* each section below is a step of draw_steps.rs */
@@ -5668,13 +5668,7 @@ fn build_common(
             };
             let tw = t.width.saturating_mul(cols);
 
-            let tb = if stage == 1 {
-                d.num_textures += 1;
-                &mut d.textures[d.num_textures as usize - 1]
-            } else {
-                d.num_vs_textures += 1;
-                &mut d.vs_textures[d.num_vs_textures as usize - 1]
-            };
+            let Some(tb) = d.bind_texture(stage != 1) else { break };
             tb.unit = binding;
             tb.format = t.texfmt;
             tb.type_ = match binding_type(gl_type) {

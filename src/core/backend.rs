@@ -1851,7 +1851,49 @@ impl GlesDraw {
         index_min: 0,
         index_max: 0,
     };
+
+    /// [`GlesDraw::ZERO`] but for the texture bindings, which are most of the
+    /// record's 8 KiB: a quarter of a small core's data cache, copied from
+    /// as much again, at every draw. A binding at or past `num_textures`
+    /// (`num_vs_textures`) means nothing, and [`GlesDraw::bind_texture`]
+    /// gives one that starts from [`GlesTextureBind::ZERO`].
+    pub fn reset(&mut self) {
+        use core::mem::{offset_of, size_of};
+        const FROM: usize = offset_of!(GlesDraw, textures);
+        const TO: usize = offset_of!(GlesDraw, vs_textures) + size_of::<[GlesTextureBind; GLES_MAX_VS_TEX_BINDS]>();
+        const END: usize = size_of::<GlesDraw>();
+        const _: () = assert!(FROM < TO && TO <= END);
+        static ZERO: GlesDrawRef = GlesDrawRef(GlesDraw::ZERO);
+        let (from, to) = ((&ZERO.0 as *const GlesDraw).cast::<u8>(), (self as *mut GlesDraw).cast::<u8>());
+        // SAFETY: both ranges lie in the two records, which are different
+        // ones, and hold whole fields (`repr(C)`: the bindings and the count
+        // between them are what is left out).
+        unsafe {
+            core::ptr::copy_nonoverlapping(from, to, FROM);
+            core::ptr::copy_nonoverlapping(from.add(TO), to.add(TO), END - TO);
+        }
+        self.num_textures = 0;
+    }
+
+    /// The next binding of the vertex or the fragment stage, not filled yet;
+    /// None when the stage's are taken.
+    pub fn bind_texture(&mut self, vertex: bool) -> Option<&mut GlesTextureBind> {
+        let (binds, n) = if vertex {
+            (&mut self.vs_textures[..], &mut self.num_vs_textures)
+        } else {
+            (&mut self.textures[..], &mut self.num_textures)
+        };
+        let t = binds.get_mut(usize::from(*n))?;
+        *n += 1;
+        *t = GlesTextureBind::ZERO;
+        Some(t)
+    }
 }
+
+/// A constant draw, whose pointers are null.
+struct GlesDrawRef(GlesDraw);
+// SAFETY: never written, and its pointers point at nothing.
+unsafe impl Sync for GlesDrawRef {}
 
 /// `struct yakogl_backend`: the backend's entry points, one table per GPU.
 #[repr(C)]
@@ -2647,6 +2689,36 @@ pub fn return_mipmap_chain(b: &GlesTextureBind, levels: u32) {
     if let Some(f) = table().and_then(|t| t.return_mipmap_chain) {
         // SAFETY: a static table's entry; `b` is live for the call.
         unsafe { f(b, levels) }
+    }
+}
+
+#[cfg(test)]
+mod draw_reset_tests {
+    use super::*;
+
+    /// A draw that was filled is an empty one again, whatever the record
+    /// held, and a binding taken from it is a fresh one.
+    #[test]
+    fn a_reset_draw_is_empty() {
+        // SAFETY: every field of the record is an integer, a float, a bool
+        // or a pointer, for which 1 in each byte is a value.
+        let mut d: GlesDraw = unsafe { core::mem::transmute([1u8; core::mem::size_of::<GlesDraw>()]) };
+        d.reset();
+        assert_eq!((d.num_textures, d.num_vs_textures), (0, 0));
+        let z = GlesDraw::ZERO;
+        for vertex in [false, true] {
+            let all = if vertex { GLES_MAX_VS_TEX_BINDS } else { GLES_MAX_TEX_BINDS };
+            for _ in 0..all {
+                let t = *d.bind_texture(vertex).expect("a binding");
+                assert_eq!((t.swizzle, t.wrap_r, t.depth_id), ([GLES_SWIZZLE_SAME; 4], GLES_WRAP_REPEAT, 0));
+                assert_eq!((t.base_gpu, t.incomplete, t.owned), (0, 0, 0));
+            }
+            assert!(d.bind_texture(vertex).is_none());
+        }
+        /* the first and the last fields, and the ones next to the bindings */
+        assert_eq!((d.target_gpu, d.target_alpha_bits, d.sample_mask), (z.target_gpu, 8, 0xf));
+        assert_eq!((d.per_target_mask, d.target_color_mask), (z.per_target_mask, z.target_color_mask));
+        assert_eq!((d.viewport, d.index_min, d.index_max), (z.viewport, z.index_min, z.index_max));
     }
 }
 

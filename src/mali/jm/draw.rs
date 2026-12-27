@@ -565,7 +565,7 @@ fn varying_records(
                 }
             }
         };
-        desc.write(out, i * Attribute::LENGTH, &rec.pack()?)?;
+        desc.put(out, i * Attribute::LENGTH, &rec.pack()?)?;
     }
     Ok(Some(out))
 }
@@ -587,7 +587,7 @@ fn ubo_table(
         }
         /* `panfrost_emit_ubo` (:1437-1459): 16-byte entries, at most 4096 */
         let entries = (bytes.div_ceil(16) as u32).min(4096);
-        desc.write(table, at, &UniformBuffer { entries, pointer: gpu }.pack()?)?;
+        desc.put(table, at, &UniformBuffer { entries, pointer: gpu }.pack()?)?;
         Ok(())
     };
     if let Some(s) = sysvals {
@@ -652,7 +652,7 @@ pub fn add_draw(
     let stride = vs.info.varying_bytes;
     let vary_buf = |a: &mut Pool, stride: u32| -> Result<(Block, AttributeBuffer), FrameError> {
         let size = stride * count;
-        let b = a.alloc(size as usize, 64)?;
+        let b = a.alloc_gpu_only(size as usize, 64)?;
         Ok((b, AttributeBuffer { type_: AttributeType::_1D, pointer: b.gpu, stride, size, ..Default::default() }))
     };
     let mut vbufs = [[0u8; AttributeBuffer::LENGTH]; 4];
@@ -689,7 +689,7 @@ pub fn add_draw(
         let size = (u64::from(a.buffer.size) + (raw - addr)).saturating_sub(u64::from(a.offset)) as u32;
         let buf =
             AttributeBuffer { type_: AttributeType::_1D, pointer: addr, stride: a.stride, size, ..Default::default() };
-        desc.write(attr_bufs, i * AttributeBuffer::LENGTH, &buf.pack()?)?;
+        desc.put(attr_bufs, i * AttributeBuffer::LENGTH, &buf.pack()?)?;
         /* the format of `components` 32-bit floats (pan_format.c:451-454:
          * R32F, RG32F, RGB32F, RGBA32F; the component order RGB1 below four) */
         let (f, order) = match a.components {
@@ -705,19 +705,19 @@ pub fn add_draw(
             offset: (raw - addr) as i32,
         };
         if let Some(at) = attributes {
-            desc.write(at, i * Attribute::LENGTH, &rec.pack()?)?;
+            desc.put(at, i * Attribute::LENGTH, &rec.pack()?)?;
         }
     }
     /* "We need an empty attrib buf to stop the prefetching on Bifrost":
      * packed with its defaults (a 1D buffer at 0) right after the last
      * buffer, the even-rounding's spare slot after it left zero
      * (:2498-2500) */
-    desc.write(attr_bufs, nbufs * AttributeBuffer::LENGTH, &AttributeBuffer::default().pack()?)?;
+    desc.put(attr_bufs, nbufs * AttributeBuffer::LENGTH, &AttributeBuffer::default().pack()?)?;
     if let Some(at) = attributes {
         for i in nbufs..records {
             /* MALI_PACK_FMT(CONSTANT, 0000, L) */
             let constant = Attribute { format: Format::CONSTANT.0 << 12, ..Attribute::default() };
-            desc.write(at, i * Attribute::LENGTH, &constant.pack()?)?;
+            desc.put(at, i * Attribute::LENGTH, &constant.pack()?)?;
         }
     }
     let vary_bufs = desc.alloc(AttributeBuffer::LENGTH * nvbufs, 64)?;
@@ -841,14 +841,14 @@ pub fn add_draw(
      * and the other BLENDs read what its pool holds after them */
     let blends = (u32::BITS - d.fs.info.info.colour_outputs.leading_zeros()).max(1) as usize;
     let fs_rsd = desc.alloc(RendererState::LENGTH + Blend::LENGTH * blends, 64)?;
-    desc.write(fs_rsd, 0, &open.packed.fragment.get(&fragment_rsd(d, required, &bi), RendererState::pack)?)?;
-    desc.write(
+    desc.put(fs_rsd, 0, &open.packed.fragment.get(&fragment_rsd(d, required, &bi), RendererState::pack)?)?;
+    desc.put(
         fs_rsd,
         RendererState::LENGTH,
         &blend_descriptor(d, &bi, blend_memory_format(t.format), &mut open.packed)?,
     )?;
     for k in 1..blends {
-        desc.write(fs_rsd, RendererState::LENGTH + Blend::LENGTH * k, &blend_off()?)?;
+        desc.put(fs_rsd, RendererState::LENGTH + Blend::LENGTH * k, &blend_off()?)?;
     }
     out.fragment_renderer_state = Some(fs_rsd);
 
@@ -942,12 +942,12 @@ pub fn add_draw(
     let tiler_ptr = TilerPointer { address: tiler }.pack()?;
     if vs.idvs {
         let job = desc.alloc(IndexedVertexJob::LENGTH, 64)?;
-        desc.write(job, IndexedVertexJob::INVOCATION_OFFSET, &invocation)?;
-        desc.write(job, IndexedVertexJob::PRIMITIVE_OFFSET, &primitive)?;
-        desc.write(job, IndexedVertexJob::PRIMITIVE_SIZE_OFFSET, &prim_size)?;
-        desc.write(job, IndexedVertexJob::TILER_OFFSET, &tiler_ptr)?;
-        desc.write(job, IndexedVertexJob::FRAGMENT_DRAW_OFFSET, &fragment_draw)?;
-        desc.write(job, IndexedVertexJob::VERTEX_DRAW_OFFSET, &vertex_draw)?;
+        desc.put(job, IndexedVertexJob::INVOCATION_OFFSET, &invocation)?;
+        desc.put(job, IndexedVertexJob::PRIMITIVE_OFFSET, &primitive)?;
+        desc.put(job, IndexedVertexJob::PRIMITIVE_SIZE_OFFSET, &prim_size)?;
+        desc.put(job, IndexedVertexJob::TILER_OFFSET, &tiler_ptr)?;
+        desc.put(job, IndexedVertexJob::FRAGMENT_DRAW_OFFSET, &fragment_draw)?;
+        desc.put(job, IndexedVertexJob::VERTEX_DRAW_OFFSET, &vertex_draw)?;
         open.vtc.add_job(desc, job, JobType::INDEXED_VERTEX, false, 0)?;
         out.tiler_job = Some(job);
     } else {
@@ -956,14 +956,14 @@ pub fn add_draw(
          * :935-947) */
         let vjob = desc.alloc(ComputeJob::LENGTH, 64)?;
         let tjob = desc.alloc(TilerJob::LENGTH, 64)?;
-        desc.write(vjob, ComputeJob::INVOCATION_OFFSET, &invocation)?;
-        desc.write(vjob, ComputeJob::PARAMETERS_OFFSET, &ComputeJobParameters { job_task_split: 5 }.pack()?)?;
-        desc.write(vjob, ComputeJob::DRAW_OFFSET, &vertex_draw)?;
-        desc.write(tjob, TilerJob::INVOCATION_OFFSET, &invocation)?;
-        desc.write(tjob, TilerJob::PRIMITIVE_OFFSET, &primitive)?;
-        desc.write(tjob, TilerJob::PRIMITIVE_SIZE_OFFSET, &prim_size)?;
-        desc.write(tjob, TilerJob::TILER_OFFSET, &tiler_ptr)?;
-        desc.write(tjob, TilerJob::DRAW_OFFSET, &fragment_draw)?;
+        desc.put(vjob, ComputeJob::INVOCATION_OFFSET, &invocation)?;
+        desc.put(vjob, ComputeJob::PARAMETERS_OFFSET, &ComputeJobParameters { job_task_split: 5 }.pack()?)?;
+        desc.put(vjob, ComputeJob::DRAW_OFFSET, &vertex_draw)?;
+        desc.put(tjob, TilerJob::INVOCATION_OFFSET, &invocation)?;
+        desc.put(tjob, TilerJob::PRIMITIVE_OFFSET, &primitive)?;
+        desc.put(tjob, TilerJob::PRIMITIVE_SIZE_OFFSET, &prim_size)?;
+        desc.put(tjob, TilerJob::TILER_OFFSET, &tiler_ptr)?;
+        desc.put(tjob, TilerJob::DRAW_OFFSET, &fragment_draw)?;
         let v = open.vtc.add_job(desc, vjob, JobType::VERTEX, false, 0)?;
         open.vtc.add_job(desc, tjob, JobType::TILER, false, v)?;
         out.vertex_job = Some(vjob);
