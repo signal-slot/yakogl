@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-27-am62p-gles2-ec2da300-tqmip-a: one line per case, read from dEQP consoles (1) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_fastest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_nicest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_non_square_fastest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.a8_non_square_nicest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.l8_fastest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.l8_nicest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.l8_non_square_fastest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.l8_non_square_nicest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_fastest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_nicest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_non_square_fastest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.la88_non_square_nicest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb565_fastest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb565_nicest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb565_non_square_fastest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb565_non_square_nicest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_fastest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_nicest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_non_square_fastest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgb888_non_square_nicest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_fastest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_nicest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_non_square_fastest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba4444_non_square_nicest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba5551_fastest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba5551_nicest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba5551_non_square_fastest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba5551_non_square_nicest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_fastest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_nicest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_non_square_fastest	Pass	-	
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_non_square_nicest	Pass	-	
