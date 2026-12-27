@@ -11,6 +11,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 
 use yakogl::v3d::texglue71::{sampler_input, GlSampler71, Refusal, COMPARE_OFF, GLES_TEXFMT_R32F, GLES_TEXFMT_RGBA8};
