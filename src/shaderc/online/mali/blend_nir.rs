@@ -92,7 +92,7 @@
 
 use super::blend_nir_rules;
 use super::select::f16_rtne;
-#[cfg(any(test, feature = "host-test"))]
+#[cfg(any(test, feature = "host-test", feature = "mali-bifrost"))]
 use super::snir;
 use super::MaliError;
 
@@ -783,24 +783,23 @@ fn blend_factor(n: &mut Nir<'_>, v: &Vals, raw: u16, ch: u8, f: Factor) -> R<u16
 }
 
 // ---------------------------------------------------------------- building on snir
-// (built with the shader NIR: tests and host-test only)
+// (built with the shader NIR: tests, host-test, and the arch-7 product)
 
 /// `nir_type_float16`, `nir_type_float32`.
-#[cfg(any(test, feature = "host-test"))]
+#[cfg(any(test, feature = "host-test", feature = "mali-bifrost"))]
 const FLOAT16: i32 = 144;
-#[cfg(any(test, feature = "host-test"))]
+#[cfg(any(test, feature = "host-test", feature = "mali-bifrost"))]
 const FLOAT32: i32 = 160;
 /// `PAN_UBO_SYSVALS` (gallium's pan_context.h:320): the UBO the blend
 /// constants are in.
-#[cfg(any(test, feature = "host-test"))]
+#[cfg(any(test, feature = "host-test", feature = "mali-bifrost"))]
 const PAN_UBO_SYSVALS: u64 = 1;
-/// `GENX(pan_blend_get_internal_desc)` (pan_blend.c:976) of RGBA8 UNORM,
-/// render target 0, 16 bits: the conversion word in the high half.
-#[cfg(any(test, feature = "host-test"))]
-const OPAQUE_BLEND_DESC: u64 = 0x000e_d000_0000_0019;
 
 /// The NIR `GENX(pan_blend_create_shader)` (pan_blend.c:798-946) builds for
-/// `key` on v10, an RGBA8 UNORM target in render target 0, with
+/// `key` on v10 or v7 (whose internal descriptors of these fp16 targets are
+/// the same words: the printed `blend_pan` of the G31's shaders,
+/// tools/mali/testdata/v7/internal/blend_*.fs.nir), the key's UNORM target
+/// in render target 0, with
 /// `nir_color_blend` (nir_lower_blend.c:910-989) as its blend, on the
 /// shader NIR: what [`build`] makes, without the first
 /// `nir_lower_alu_width` that [`build`] has applied. Mesa's builder calls,
@@ -815,7 +814,7 @@ const OPAQUE_BLEND_DESC: u64 = 0x000e_d000_0000_0019;
 /// the generated table, and the lowering runs before any pass prints
 /// (`nir_shader_intrinsics_pass`, not `NIR_PASS`), so the NIR the first
 /// pass sees is the same.
-#[cfg(any(test, feature = "host-test"))]
+#[cfg(any(test, feature = "host-test", feature = "mali-bifrost"))]
 pub fn build_snir(sh: &mut snir::Shader, key: Key) -> Result<(), snir::PassError> {
     use snir::nir_builder::{channel, iand_imm, vec};
     use snir::{Builder, IoSemantics, Ix, NirIndex, NirIntrinsic as I, NirOp as O};
@@ -842,7 +841,7 @@ pub fn build_snir(sh: &mut snir::Shader, key: Key) -> Result<(), snir::PassError
     /* pan_blend.c:878-889: the sample, then load_tile_pan's arguments right
      * to left */
     let sample = if key.samples > 1 { b.intrinsic(I::LoadSampleId, 0, 32, &[], &[])? } else { b.imm(32, 0)? };
-    let conversion = b.imm(32, OPAQUE_BLEND_DESC >> 32)?;
+    let conversion = b.imm(32, u64::from(key.target.conversion()))?;
     /* pan_nir_tile_default_coverage (pan_nir.h:45-49) */
     let coverage = b.intrinsic(I::LoadCumulativeCoveragePan, 0, 32, &[], &[])?;
     let coverage = iand_imm(&mut b, coverage, 0x1f)?;
@@ -894,14 +893,15 @@ pub fn build_snir(sh: &mut snir::Shader, key: Key) -> Result<(), snir::PassError
         let bconst = b.alu(O::Fsat, &[bconst.into()])?;
         /* the dual source, clamped and not read */
         b.alu(O::Fsat, &[src1.into()])?;
-        /* zero and one, for the channels RGBA8 lacks (none) */
+        /* zero and one, for the channels the format lacks: every target
+         * has red, green and blue; a format without alpha reads 1
+         * (nir_lower_blend.c:950-961) */
         b.load_const(16, &[0])?;
-        b.load_const(16, &[ONE16])?;
-        /* every channel of RGBA8 exists: dst = vec4(dst.x .. dst.w), its
-         * arguments right to left */
+        let one = b.load_const(16, &[ONE16])?;
+        /* dst = vec4(dst.x .. dst.w), its arguments right to left */
         let mut d = [dest; 4];
         for c in (0..4).rev() {
-            d[c] = channel(&mut b, dest, c as u8)?;
+            d[c] = if c == 3 && !key.target.has_alpha() { one } else { channel(&mut b, dest, c as u8)? };
         }
         let dst = vec(&mut b, &d)?;
         let v = SnirVals { src, dst, bconst };
@@ -936,12 +936,21 @@ pub fn build_snir(sh: &mut snir::Shader, key: Key) -> Result<(), snir::PassError
         }
         color = vec(&mut b, &m)?;
     }
-    /* nir_color_mask with the format's mask (all four): its undef argument
-     * is made (at the top of the impl), the colour kept */
-    b.undef(4, 16)?;
+    /* nir_color_mask with the format's mask (`util_format_colormask`,
+     * pan_blend.c:919-921): its undef argument is made (at the top of the
+     * impl); all four keep the colour, a format without alpha takes the
+     * undef's alpha, the arguments right to left */
+    let undef = b.undef(4, 16)?;
+    if !key.target.has_alpha() {
+        let mut m = [dest; 4];
+        for c in (0..4).rev() {
+            m[c] = channel(&mut b, if c < 3 { color } else { undef }, c as u8)?;
+        }
+        color = vec(&mut b, &m)?;
+    }
     /* blend_pan's arguments right to left; the colour differs from dest
      * (the mask is not 0) */
-    let desc = b.imm(64, OPAQUE_BLEND_DESC)?;
+    let desc = b.imm(64, u64::from(key.target.conversion()) << 32 | key.target.desc_low())?;
     let coverage = b.intrinsic(I::LoadCumulativeCoveragePan, 0, 32, &[], &[])?;
     b.intrinsic(I::BlendPan, 0, 0, &[coverage, desc, color], &[Ix::Io(io), Ix::Set(NirIndex::SrcType, FLOAT16)])?;
     b.intrinsic(I::BlendReturnPan, 0, 0, &[], &[])?;
@@ -949,7 +958,7 @@ pub fn build_snir(sh: &mut snir::Shader, key: Key) -> Result<(), snir::PassError
 }
 
 /// The values `nir_blend_factor_value` reads, on the shader NIR.
-#[cfg(any(test, feature = "host-test"))]
+#[cfg(any(test, feature = "host-test", feature = "mali-bifrost"))]
 struct SnirVals {
     src: snir::DefId,
     dst: snir::DefId,
@@ -959,7 +968,7 @@ struct SnirVals {
 /// `nir_blend_factor` (nir_lower_blend.c:178-195) with
 /// `nir_blend_factor_value` (:104-136) and `nir_alpha_saturate` (:88-100):
 /// `raw * f`, an inverted factor `nir_fadd_imm(nir_fneg(f), 1.0)`.
-#[cfg(any(test, feature = "host-test"))]
+#[cfg(any(test, feature = "host-test", feature = "mali-bifrost"))]
 fn snir_blend_factor(
     b: &mut snir::Builder,
     v: &SnirVals,

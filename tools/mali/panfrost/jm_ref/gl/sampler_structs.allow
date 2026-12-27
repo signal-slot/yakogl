@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# one-view: both stages hold the array of structures' samplers, so each
+# unit's texture is in both stages' tables. Mesa's descriptor is the sampler
+# view's, made once with its surfaces in the view's own memory
+# (`panfrost_create_sampler_view_bo`, Mesa 26.2.1 pan_cmdstream.c:1857-1869),
+# and every table copies it (:1975-1977); the jm path writes a texture's
+# surfaces next to each table entry (src/mali/jm/texture.rs
+# `stage_tables`), as in sampler_hole.allow. The descriptors and the
+# surfaces they hold are equal.
+one-view - ^c0/j1/vertex_draw/textures/[0-3]/surfaces: @c0/j1/fragment_draw/textures/[0-3]/surfaces$
+one-view + ^c0/j1/vertex_draw/textures/[0-3]/surfaces: @c0/j1/vertex_draw/textures/[0-3]/surfaces$

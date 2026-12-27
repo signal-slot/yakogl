@@ -257,6 +257,11 @@ pub struct Packed {
     pub code: Vec<u8>,
     pub wait_6: bool,
     pub wait_7: bool,
+    /// Per `BLEND` a fragment shader's clause ends with and another clause
+    /// follows: its render target and the byte offset of that next clause,
+    /// where a blend shader returns (`bi_collect_blend_ret_addr`,
+    /// `info.bifrost->blend[rt].return_offset`).
+    pub blend_returns: Vec<(u8, usize)>,
 }
 
 /// [`shader`] packed by the clause packer for the program's GPU.
@@ -265,5 +270,5 @@ pub fn pack(s: &Shader) -> Result<Packed, String> {
     let mut code = Vec::new();
     let target = clause::Target::for_gpu_id(s.gpu_id, s.is_blend);
     let p = clause::pack_program(&input, &target, &mut code).map_err(|e| format!("{e:?}"))?;
-    Ok(Packed { code, wait_6: p.wait_6, wait_7: p.wait_7 })
+    Ok(Packed { code, wait_6: p.wait_6, wait_7: p.wait_7, blend_returns: p.packed.blend_returns })
 }

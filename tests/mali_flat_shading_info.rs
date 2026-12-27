@@ -97,22 +97,24 @@ fn vs_meta() -> ShaderMeta<'static> {
         stage: ShaderStage::VERTEX,
         register_allocation: ShaderRegisterAllocation::_32_PER_THREAD,
         preload: 0x3800,
-        sysvals: &VS_SYSVALS,
-        push: &VS_PUSH,
-        ubo: &[],
-        varyings: 0,
-        varying_bytes: 0,
         secondary: None,
-        no_psiz_offset: None,
-        colour_outputs: 0,
-        samples_texture: false,
-        requires_helper_threads: false,
-        can_discard: false,
-        uses_flat_shading: false,
-        writes_depth: false,
-        writes_stencil: false,
-        writes_coverage: false,
-        writes_global: false,
+        info: StageInfo {
+            sysvals: &VS_SYSVALS,
+            push: &VS_PUSH,
+            ubo: &[],
+            varyings: 0,
+            varying_bytes: 0,
+            no_psiz_offset: None,
+            colour_outputs: 0,
+            samples_texture: false,
+            requires_helper_threads: false,
+            can_discard: false,
+            uses_flat_shading: false,
+            writes_depth: false,
+            writes_stencil: false,
+            writes_coverage: false,
+            writes_global: false,
+        },
     }
 }
 
@@ -194,7 +196,7 @@ fn a_program_without_a_flat_varying_leaves_the_flag_and_allows_rotating() {
     let _one = serial();
     let fs = fragment_record(SMOOTH_VS, SMOOTH_FS).expect("the path compiles a smooth varying");
     assert!(!fs.uses_flat_shading, "no flat load: the flag is clear");
-    assert!(!StageMeta::of(&fs).expect("meta").meta().uses_flat_shading, "the meta carries it");
+    assert!(!StageMeta::of(&fs).expect("meta").meta().info.uses_flat_shading, "the meta carries it");
     assert!(primitive_flags(&draw_words(&fs, Topology::Triangles)).allow_rotating_primitives);
     /* lines never rotate, flat or not */
     assert!(!primitive_flags(&draw_words(&fs, Topology::Lines)).allow_rotating_primitives);
@@ -208,7 +210,7 @@ fn a_program_with_a_flat_varying_sets_the_flag() {
         |ext: &str| std::fs::read_to_string(dir.join(format!("deqp_snir_m4f_bs61.{ext}"))).expect("the reference");
     let fs = fragment_record(&read("vert"), &read("frag")).expect("the path compiles a flat program");
     assert!(fs.uses_flat_shading, "a flat load: the flag is set");
-    assert!(StageMeta::of(&fs).expect("meta").meta().uses_flat_shading, "the meta carries it");
+    assert!(StageMeta::of(&fs).expect("meta").meta().info.uses_flat_shading, "the meta carries it");
     assert!(!primitive_flags(&draw_words(&fs, Topology::Triangles)).allow_rotating_primitives);
 }
 
@@ -217,7 +219,7 @@ fn a_record_with_the_flag_draws_without_rotating_primitives() {
     let _one = serial();
     let smooth = fragment_record(SMOOTH_VS, SMOOTH_FS).expect("the path compiles a smooth varying");
     let flat = MaliShader { uses_flat_shading: true, ..smooth };
-    assert!(StageMeta::of(&flat).expect("meta").meta().uses_flat_shading, "the meta carries the flag");
+    assert!(StageMeta::of(&flat).expect("meta").meta().info.uses_flat_shading, "the meta carries the flag");
     let (a, b) = (draw_words(&smooth, Topology::Triangles), draw_words(&flat, Topology::Triangles));
     let (fa, fb) = (primitive_flags(&a), primitive_flags(&b));
     assert!(fa.allow_rotating_primitives && !fb.allow_rotating_primitives);
