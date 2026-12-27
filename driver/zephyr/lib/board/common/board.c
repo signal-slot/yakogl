@@ -18,6 +18,9 @@
 #include "board_internal.h"
 #include "sample_glue.h"
 
+#ifdef CONFIG_YAKOGL_MALI_BIFROST
+#include <yakogl_drivers.h>
+#endif
 #ifdef CONFIG_YAKOGL_SHADERC_ONLINE
 int shc_online_keep_stats(size_t *in_use, size_t *peak); /* gles_shaderc.h */
 #endif
@@ -67,9 +70,14 @@ uint32_t yakogl_zephyr_display_busy(const uint64_t *phys, size_t n)
 static volatile int64_t s_alive_ms = -1;
 static volatile bool s_released;
 
+__weak void board_alive_hook(void)
+{
+}
+
 void board_watchdog_feed(void)
 {
 	s_alive_ms = k_uptime_get();
+	board_alive_hook();
 }
 
 bool board_wdog_alive(void)
@@ -190,6 +198,12 @@ uint32_t board_gpu_resets(void)
 	/* The firmware recovers a hung data master itself (HWR) and counts
 	 * it; a run that recovered is never a clean pass. */
 	return pvr_render_hwr_recoveries();
+#elif defined(CONFIG_YAKOGL_MALI_BIFROST)
+	/* The job-manager Mali's OSAL restarts the GPU after a lost kick. */
+	struct yd_h618_osal_counts c = {0};
+
+	(void)yd_h618_osal_counts(&c);
+	return (uint32_t)MIN(c.lost, UINT32_MAX);
 #else
 	/* The V3D driver does not recover a wedged GPU: a hang ends the run
 	 * at the watchdog instead. */
