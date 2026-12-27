@@ -8,7 +8,8 @@
 //! Alignment is reckoned on the GPU address, which is what the hardware
 //! sees. A block that does not fit is refused ([`ArenaError::Full`]), never
 //! wrapped or clamped, and every block starts zero-filled, so a descriptor
-//! field nobody writes is 0 whatever the memory held before.
+//! field nobody writes is 0 whatever the memory held before; but for one of
+//! [`Pool::alloc_gpu_only`], which the CPU neither writes nor reads.
 //!
 //! The arena keeps the most it held ([`Arena::high_water`]); its owner logs
 //! that when it rises past every earlier frame's (`backend.rs`): a limit set
@@ -147,11 +148,10 @@ impl<'m> Arena<'m> {
     /// A zero-filled block of `len` bytes whose GPU address is a multiple of
     /// `align`.
     pub fn alloc(&mut self, len: usize, align: u64) -> Result<Block, ArenaError> {
-        let b = self.reserve(len, align)?;
+        let b = self.take(len, align, true)?;
         let (start, end) = (b.offset, b.offset + b.len);
-        match self.stage.as_mut().filter(|s| start >= s.start) {
-            Some(s) => s.buf[start - s.start..end - s.start].fill(0),
-            None => self.mem[start..end].fill(0),
+        if self.stage.as_ref().is_none_or(|s| start < s.start) {
+            self.mem[start..end].fill(0);
         }
         if let Some(c) = self.copy.as_deref_mut() {
             c[start..end].fill(0);
@@ -162,6 +162,13 @@ impl<'m> Arena<'m> {
     /// A block of `len` bytes as [`Arena::alloc`] places it, not filled:
     /// the caller writes every byte of it ([`Arena::upload`]).
     fn reserve(&mut self, len: usize, align: u64) -> Result<Block, ArenaError> {
+        self.take(len, align, false)
+    }
+
+    /// The place of a block of `len` bytes. In the stage the padding before
+    /// it is zeroed, and with `zero` the block too, in one fill.
+    #[inline(always)]
+    fn take(&mut self, len: usize, align: u64, zero: bool) -> Result<Block, ArenaError> {
         let label = self.label;
         if !align.is_power_of_two() {
             return Err(ArenaError::BadAlign { label, align });
@@ -186,7 +193,8 @@ impl<'m> Arena<'m> {
         }
         /* the padding goes out with the blocks around it */
         if let Some(s) = self.stage.as_mut().filter(|s| self.top >= s.start) {
-            s.buf[self.top - s.start..start - s.start].fill(0);
+            let to = if zero && start >= s.start { end } else { start };
+            s.buf[self.top - s.start..to - s.start].fill(0);
         }
         self.top = end;
         self.high_water = self.high_water.max(end);
@@ -225,8 +233,30 @@ impl<'m> Arena<'m> {
         ArenaError::OutOfBlock { label: self.label, at, len, block_len }
     }
 
+    /// [`Arena::write`] of a packed descriptor, whose length the compiler
+    /// knows: into the stage, where a draw's blocks are, it is a few
+    /// comparisons and stores in the caller. Every other case, and every
+    /// refusal, is [`Arena::write`].
+    #[inline(always)]
+    pub fn put<const N: usize>(&mut self, block: Block, at: usize, bytes: &[u8; N]) -> Result<(), ArenaError> {
+        if let (Some(s), None) = (self.stage.as_mut(), self.copy.as_ref()) {
+            if block.gpu == self.base.wrapping_add(block.offset as u64)
+                && block.len <= self.top
+                && block.offset <= self.top - block.len
+                && at <= block.len
+                && N <= block.len - at
+                && block.offset >= s.start
+            {
+                if let Some(to) = s.buf.get_mut(block.offset - s.start + at..).and_then(|b| b.first_chunk_mut::<N>()) {
+                    *to = *bytes;
+                    return Ok(());
+                }
+            }
+        }
+        self.write(block, at, bytes)
+    }
+
     /// Write `bytes` at `at` within `block`.
-    #[inline]
     pub fn write(&mut self, block: Block, at: usize, bytes: &[u8]) -> Result<(), ArenaError> {
         self.own(block)?;
         if at.checked_add(bytes.len()).is_none_or(|end| end > block.len) {
@@ -414,16 +444,31 @@ impl PoolTop {
 /// frame a single [`Arena`] over it builds, byte for byte.
 pub struct Pool<'m> {
     label: &'static str,
-    chunks: [Option<Arena<'m>>; POOL_CHUNKS],
+    chunks: [Option<Chunk<'m>>; POOL_CHUNKS],
     cur: usize,
+}
+
+/// One arena of a [`Pool`], as little as it takes to make it again
+/// ([`Chunk::arena`]): a back end resumes its pools at every draw, and most
+/// have one chunk.
+struct Chunk<'m> {
+    base: u64,
+    mem: &'m mut [u8],
+    top: usize,
+}
+
+impl Chunk<'_> {
+    fn arena(&mut self, label: &'static str) -> Result<Arena<'_>, ArenaError> {
+        Arena::resume(label, self.base, self.mem, self.top)
+    }
 }
 
 impl<'m> Pool<'m> {
     /// A pool of one chunk, `mem` at `base`.
     pub fn new(label: &'static str, base: u64, mem: &'m mut [u8]) -> Result<Self, ArenaError> {
         let mut chunks = [const { None }; POOL_CHUNKS];
-        chunks[0] = Some(Arena::new(label, base, mem)?);
-        Ok(Pool { label, chunks, cur: 0 })
+        chunks[0] = Some((base, mem));
+        Pool::resume(label, chunks, PoolTop::ZERO)
     }
 
     /// The pool over `chunks` (each its GPU address and memory, None for a
@@ -435,37 +480,51 @@ impl<'m> Pool<'m> {
         chunks: [Option<(u64, &'m mut [u8])>; POOL_CHUNKS],
         at: PoolTop,
     ) -> Result<Self, ArenaError> {
-        let mut out = [const { None }; POOL_CHUNKS];
-        for (k, (c, o)) in chunks.into_iter().zip(out.iter_mut()).enumerate() {
+        let mut out = Pool { label, chunks: [const { None }; POOL_CHUNKS], cur: at.chunk };
+        for (k, (c, o)) in chunks.into_iter().zip(out.chunks.iter_mut()).enumerate() {
             match c {
-                Some((base, mem)) => *o = Some(Arena::resume(label, base, mem, at.tops[k])?),
+                Some((base, mem)) => {
+                    /* the arena's own checks of its base and its top */
+                    o.insert(Chunk { base, mem, top: at.tops[k] }).arena(label)?;
+                }
                 None if at.tops[k] == 0 && k != 0 && k != at.chunk => {}
                 None => return Err(ArenaError::Full { label, need: at.tops[k], align: 1, free: 0 }),
             }
         }
-        Ok(Pool { label, chunks: out, cur: at.chunk })
+        Ok(out)
     }
 
     /// A zero-filled block of `len` bytes whose GPU address is a multiple of
     /// `align` (see the type's documentation for where).
     pub fn alloc(&mut self, len: usize, align: u64) -> Result<Block, ArenaError> {
-        self.place(len, align, Arena::alloc)
+        self.place(len, align, |a, len, align| a.alloc(len, align))
     }
 
-    /// [`Arena::alloc`] or [`Arena::reserve`] in the chunk the block goes
-    /// to (see the type's documentation).
+    /// [`Pool::alloc`] for the GPU's use alone (a draw's varying buffers,
+    /// which the vertex job writes before anything reads them): what the
+    /// memory held stays. Zeroing it would be stores to the GPU's memory
+    /// that nothing reads.
+    pub fn alloc_gpu_only(&mut self, len: usize, align: u64) -> Result<Block, ArenaError> {
+        self.place(len, align, |a, len, align| a.reserve(len, align))
+    }
+
+    /// `how` in the chunk the block goes to (see the type's documentation).
     fn place(
         &mut self,
         len: usize,
         align: u64,
-        how: fn(&mut Arena<'m>, usize, u64) -> Result<Block, ArenaError>,
+        how: impl Fn(&mut Arena<'_>, usize, u64) -> Result<Block, ArenaError>,
     ) -> Result<Block, ArenaError> {
         let label = self.label;
         let mut free = 0;
         for k in self.cur..POOL_CHUNKS {
             let Some(c) = self.chunks[k].as_mut() else { continue };
-            match how(c, len, align) {
+            let mut a = c.arena(label)?;
+            let placed = how(&mut a, len, align);
+            let top = a.top();
+            match placed {
                 Ok(b) => {
+                    c.top = top;
                     self.cur = k;
                     return Ok(b);
                 }
@@ -479,16 +538,15 @@ impl<'m> Pool<'m> {
 
     /// A block holding `bytes`, each byte written once ([`Arena::upload`]).
     pub fn upload(&mut self, bytes: &[u8], align: u64) -> Result<Block, ArenaError> {
-        let b = self.place(bytes.len(), align, Arena::reserve)?;
-        self.write(b, 0, bytes)?;
-        Ok(b)
+        self.place(bytes.len(), align, |a, _, align| a.upload(bytes, align))
     }
 
     /// The chunk whose memory holds `block`'s GPU address.
-    fn chunk_of(&mut self, block: Block) -> Result<&mut Arena<'m>, ArenaError> {
-        let foreign =
-            ArenaError::ForeignBlock { label: self.label, offset: block.offset, len: block.len, gpu: block.gpu };
-        self.chunks.iter_mut().flatten().find(|c| block.gpu.wrapping_sub(c.base()) < c.capacity() as u64).ok_or(foreign)
+    fn chunk_of(&mut self, block: Block) -> Result<Arena<'_>, ArenaError> {
+        let label = self.label;
+        let foreign = ArenaError::ForeignBlock { label, offset: block.offset, len: block.len, gpu: block.gpu };
+        let holds = |c: &&mut Chunk<'_>| block.gpu.wrapping_sub(c.base) < c.mem.len() as u64;
+        self.chunks.iter_mut().flatten().find(holds).ok_or(foreign)?.arena(label)
     }
 
     /// Write `bytes` at `at` within `block`.
@@ -498,7 +556,10 @@ impl<'m> Pool<'m> {
 
     /// The bytes of a block, as written.
     pub fn bytes(&mut self, block: Block) -> Result<&[u8], ArenaError> {
-        self.chunk_of(block)?.bytes(block)
+        let a = self.chunk_of(block)?;
+        a.own(block)?;
+        let mem: &[u8] = a.mem;
+        Ok(&mem[block.offset..block.offset + block.len])
     }
 
     /// Where the pool stands: what [`Pool::rewind`] and [`Pool::resume`]
@@ -506,7 +567,7 @@ impl<'m> Pool<'m> {
     pub fn top(&self) -> PoolTop {
         let mut tops = [0; POOL_CHUNKS];
         for (t, c) in tops.iter_mut().zip(&self.chunks) {
-            *t = c.as_ref().map_or(0, Arena::top);
+            *t = c.as_ref().map_or(0, |c| c.top);
         }
         PoolTop { chunk: self.cur, tops }
     }
@@ -516,7 +577,7 @@ impl<'m> Pool<'m> {
     pub fn rewind(&mut self, at: PoolTop) {
         for (c, &t) in self.chunks.iter_mut().zip(&at.tops) {
             if let Some(c) = c {
-                c.rewind(t);
+                c.top = c.top.min(t);
             }
         }
         self.cur = self.cur.min(at.chunk);
@@ -529,7 +590,7 @@ impl<'m> Pool<'m> {
 
     /// The bytes of every chunk.
     pub fn capacity(&self) -> usize {
-        self.chunks.iter().flatten().map(Arena::capacity).sum()
+        self.chunks.iter().flatten().map(|c| c.mem.len()).sum()
     }
 }
 
@@ -639,6 +700,65 @@ mod tests {
             assert_eq!(mem[..16], want);
             assert!(!copied || copy[..16] == want);
         }
+    }
+
+    /// [`Arena::put`] is [`Arena::write`] of a fixed length: the same bytes
+    /// and the same refusals, in the stage, below it, past it, without one
+    /// and with a copy.
+    #[test]
+    fn put_is_write() {
+        type Out = (Vec<Result<(), ArenaError>>, Vec<u8>, Vec<u8>);
+        fn run(stage: Option<usize>, copied: bool, put: bool) -> Out {
+            let (mut mem, mut copy) = (vec![0u8; 256], vec![0u8; 256]);
+            let mut buf = vec![0xa5u8; stage.unwrap_or(0)];
+            let mut a = Arena::new("t", 0x1000, &mut mem).expect("an arena");
+            if copied {
+                a = a.with_copy(&mut copy).expect("as long");
+            }
+            let below = a.alloc(16, 16).expect("fits");
+            if stage.is_some() {
+                a = a.with_stage(&mut buf);
+            }
+            let (x, long) = (a.alloc(24, 16).expect("fits"), a.alloc(100, 16).expect("fits"));
+            let mut out = Vec::new();
+            for (b, at) in [
+                (below, 8),
+                (x, 0),
+                (x, 16),
+                (x, 17),
+                (x, usize::MAX),
+                (long, 92),
+                (Block { gpu: x.gpu + 1, ..x }, 0),
+                (Block { len: 1000, ..x }, 0),
+                (Block { offset: 240, gpu: 0x10f0, len: 16 }, 0),
+            ] {
+                let bytes = [out.len() as u8 + 1; 8];
+                out.push(if put { a.put(b, at, &bytes) } else { a.write(b, at, &bytes) });
+            }
+            a.commit();
+            (out, mem, copy)
+        }
+        for stage in [None, Some(0), Some(24), Some(64), Some(256)] {
+            for copied in [false, true] {
+                let want = run(stage, copied, false);
+                assert_eq!(want.0.iter().filter(|r| r.is_ok()).count(), 4);
+                assert_eq!(run(stage, copied, true), want, "stage {stage:?}, a copy: {copied}");
+            }
+        }
+    }
+
+    /// A block for the GPU alone is placed as any other and keeps what the
+    /// memory held.
+    #[test]
+    fn a_block_for_the_gpu_alone_is_not_zeroed() {
+        let mut mem = [7u8; 64];
+        let mut p = Pool::new("d", 0x1000, &mut mem).expect("a pool");
+        p.alloc(4, 4).expect("fits");
+        let b = p.alloc_gpu_only(16, 16).expect("fits");
+        assert_eq!((b.gpu, b.offset), (0x1010, 16));
+        assert_eq!(p.bytes(b), Ok(&[7u8; 16][..]));
+        assert_eq!(p.top().tops[0], 32);
+        assert!(matches!(p.alloc_gpu_only(64, 1), Err(ArenaError::Full { .. })));
     }
 
     /// Nothing composed is in the memory before the commit, and a rewind

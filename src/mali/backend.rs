@@ -2175,8 +2175,13 @@ fn stage_metas(d: &GlesDraw) -> Result<(StageMeta, StageMeta), FrameError> {
 struct ArenaCopies {
     code: [u8; CODE_BYTES],
     spds: [u8; SPD_BYTES],
-    stage: [u8; STAGE_BYTES],
+    stage: StageRoom,
 }
+
+/// The stage's bytes from a cache line on: a packed descriptor then lies as
+/// it will in the arena, and its copies are whole words.
+#[repr(align(64))]
+struct StageRoom([u8; STAGE_BYTES]);
 
 /// The stage of the arch-7 path's descriptor arena: the descriptors of a
 /// draw of a few textures are 2 to 3 KiB, and a draw of more goes out in
@@ -4120,7 +4125,8 @@ fn add_to_open(g: &mut MaliState, d: &GlesDraw, ctx: &frame::Context) -> Result<
     /* `check` refused a handle past the counters */
     let occlusion = query_counter(g, d.occlusion_query);
     texture_ready(g, d)?;
-    let views = depth_views(g, d, &o.key)?;
+    let mut room = core::mem::MaybeUninit::uninit();
+    let views = depth_views(g, d, &o.key, &mut room)?;
     let copied = sampled_binds(d).any(|t| t.incomplete == 0 && needs_copy(t));
     /* the colour type the fragment program writes (Mesa's blend[0].type) */
     // SAFETY: `programs` found the fragment record non-null; it lives in
@@ -4152,7 +4158,7 @@ fn add_to_open(g: &mut MaliState, d: &GlesDraw, ctx: &frame::Context) -> Result<
             }
             None => None,
         };
-        add_gl_draw(fr, d, shaders, vs_attributes, ctx, &target, has_zs, occlusion, blend_shader, &views, a, cs)
+        add_gl_draw(fr, d, shaders, vs_attributes, ctx, &target, has_zs, occlusion, blend_shader, views, a, cs)
     };
     match with_open(g, draw) {
         Ok(()) => {
@@ -4961,6 +4967,8 @@ struct DepthView {
 /// The depth views of one draw's bindings, at most one a binding.
 struct DepthViews([Option<DepthView>; backend::GLES_MAX_TEX_BINDS + backend::GLES_MAX_VS_TEX_BINDS]);
 
+static NO_DEPTH_VIEWS: DepthViews = DepthViews::NONE;
+
 impl DepthViews {
     const NONE: DepthViews = DepthViews([None; backend::GLES_MAX_TEX_BINDS + backend::GLES_MAX_VS_TEX_BINDS]);
 
@@ -5028,8 +5036,20 @@ pub extern "C" fn mali_depth_sampled(id: u32, w: u32, h: u32) -> bool {
 /// more (its texels are stale), and as a feedback loop
 /// ([`NOT_BUILT_TEXTURE_FEEDBACK`]) when the frame draws into the buffer
 /// it would read.
-fn depth_views(g: &MaliState, d: &GlesDraw, key: &TargetKey) -> Result<DepthViews, Fail> {
-    let mut views = DepthViews::NONE;
+///
+/// Most draws have none ([`NO_DEPTH_VIEWS`]); `room` holds them otherwise.
+fn depth_views<'v>(
+    g: &MaliState,
+    d: &GlesDraw,
+    key: &TargetKey,
+    room: &'v mut core::mem::MaybeUninit<DepthViews>,
+) -> Result<&'v DepthViews, Fail> {
+    /* most draws sample no depth: the bindings are not searched for one */
+    let bound = |b: &[backend::GlesTextureBind], n: u8| b.iter().take(usize::from(n)).any(|t| t.depth_id != 0);
+    if !bound(&d.textures, d.num_textures) && !bound(&d.vs_textures, d.num_vs_textures) {
+        return Ok(&NO_DEPTH_VIEWS);
+    }
+    let views = room.write(DepthViews::NONE);
     let binds = sampled_binds(d).filter(|t| t.depth_id != 0 && t.incomplete == 0);
     for (slot, t) in views.0.iter_mut().zip(binds) {
         /* `key` is the open frame's, this draw's: a buffer it writes back
