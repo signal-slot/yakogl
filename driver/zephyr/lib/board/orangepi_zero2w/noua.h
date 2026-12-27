@@ -52,7 +52,15 @@ void noua_verdict(enum noua_verdict verdict);
 /* Four words of the log's region, uncached, for the last GPU access
  * (struct yd_h618_tri's trace); noua_log.py prints them. */
 uint32_t *noua_trace(void);
+/* How many more characters of console fit before the log loses its middle. */
+uint32_t noua_log_room(void);
+/* From now on the log takes `bytes` more characters and drops the rest;
+ * NOUA_LOG_ALL: all. Returns how many it dropped since the last call. A fatal
+ * error and the run's end lift the limit themselves. */
+#define NOUA_LOG_ALL UINT32_MAX
+uint32_t noua_log_limit(uint32_t bytes);
 #else
+#define NOUA_LOG_ALL UINT32_MAX
 static inline void noua_stage(enum noua_stage stage)
 {
 	(void)stage;
@@ -68,6 +76,11 @@ static inline void noua_verdict(enum noua_verdict verdict)
 static inline uint32_t *noua_trace(void)
 {
 	return NULL;
+}
+static inline uint32_t noua_log_limit(uint32_t bytes)
+{
+	(void)bytes;
+	return 0;
 }
 #endif
 

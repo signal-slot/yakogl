@@ -55,6 +55,8 @@ static struct ramlog s_log;
 static printk_hook_fn_t s_next;
 static uint32_t s_word = (uint32_t)NOUA_MARK << 24;
 static bool s_fatal;
+static uint32_t s_left = NOUA_LOG_ALL; /* noua_log_limit */
+static uint32_t s_dropped;
 
 /* Leaf functions of a few register accesses: they run with the MMU off. */
 void z_arm64_el2_plat_init(void);
@@ -108,11 +110,38 @@ uint32_t *noua_trace(void)
 	return (uint32_t *)(s_log_map + TRACE);
 }
 
+uint32_t noua_log_room(void)
+{
+	unsigned int key = irq_lock();
+	uint32_t room = ramlog_room(&s_log);
+
+	irq_unlock(key);
+	return room;
+}
+
+uint32_t noua_log_limit(uint32_t bytes)
+{
+	unsigned int key = irq_lock();
+	uint32_t dropped = s_dropped;
+
+	s_left = bytes;
+	s_dropped = 0u;
+	irq_unlock(key);
+	return dropped;
+}
+
 static int log_out(int c)
 {
 	unsigned int key = irq_lock();
 
-	ramlog_putc(&s_log, (uint8_t)c);
+	if (s_left == 0u) {
+		s_dropped++;
+	} else {
+		ramlog_putc(&s_log, (uint8_t)c);
+		if (s_left != NOUA_LOG_ALL) {
+			s_left--;
+		}
+	}
 	irq_unlock(key);
 	return s_next != NULL ? s_next(c) : c;
 }
@@ -166,6 +195,7 @@ void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf)
 		}
 	}
 	s_fatal = true;
+	(void)noua_log_limit(NOUA_LOG_ALL);
 	printk("orangepi_zero2w: fatal error, reason %u\n", reason);
 	orangepi_zero2w_end("fatal error");
 }

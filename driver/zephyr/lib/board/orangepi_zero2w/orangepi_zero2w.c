@@ -109,6 +109,7 @@ FUNC_NORETURN void orangepi_zero2w_end(const char *why)
 {
 	/* for good: nothing restarts the watchdog from here on */
 	(void)arch_irq_lock();
+	(void)noua_log_limit(NOUA_LOG_ALL);
 	printk("orangepi_zero2w: %s, at %lld ms\n", why, (long long)k_uptime_get());
 #if CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S > 0
 	printk("orangepi_zero2w: watchdog last restarted at %lld ms, the longest time between two "

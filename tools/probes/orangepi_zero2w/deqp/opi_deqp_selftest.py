@@ -20,13 +20,16 @@ import noua_selftest  # noqa: E402
 import opi_deqp as od  # noqa: E402
 
 GROUP = "dEQP-GLES2.functional.color_clear.*"
+MANY = "dEQP-GLES2.functional.shaders.*"
+ZONE = (od.nl.ZONE_BYTES // od.nl.SLOT - 1) * od.nl.TEXT
 
 
 class FakeBoard:
     """A row's cases one by one; `does` says what a case does instead of passing."""
 
-    def __init__(self, region, does, per_row=10**6):
+    def __init__(self, region, does, per_row=10**6, chatter="yakogl: a line of the library", guard=True):
         self.region, self.does, self.per_row = region, does, per_row
+        self.chatter, self.guard = chatter, guard
         self.run, self.asked, self.off = 0, [], False
 
     def arm(self, image):
@@ -51,9 +54,12 @@ class FakeBoard:
                 return "\n".join(out + ["", od.TOO_LONG + "120 s"]) + "\n", 7, 0
             if i + 1 == self.per_row:
                 return "\n".join(out + [od.LIFETIME + ", at 1800000 ms"]) + "\n", 7, 0
-            out.append("yakogl: a line of the library")
+            if self.chatter:
+                out.append(self.chatter)
             out.append({"Pass": "=Pass 12", "lossy": "=Pass 12 lost=2"}.get(
                 what, "=%s 7 Image\tcomparison failed" % what))
+            if self.guard and sum(len(s) + 1 for s in out) > ZONE - 8192:  # zero2w_deqp_room()
+                return "\n".join(out + [od.FULL + ", at 5 ms"]) + "\n", 7, 0
         out += [od.DONE + "some", od.MARKS + "GPU memory 5 of 9 KiB"]
         return "\n".join(out) + "\n", stage, verdict
 
@@ -82,14 +88,14 @@ class Deqp(noua_selftest.Noua):
         self.addCleanup(self.t.cleanup)
         self.top = os.path.join(self.t.name, "s")
         self.image = os.path.join(self.t.name, "zephyr.bin")
-        od.write(self.image, b"x" * 100 + struct.pack("<24sIiI", od.slot.MAGIC, 65536, -1, 0) + bytes(65536 + 50))
+        od.write(self.image, b"x" * 100 + struct.pack("<24sIiI", od.slot.MAGIC, 131072, -1, 0) + bytes(131072 + 50))
         self.names = od.mustpass([GROUP])
 
-    def drive(self, board, *args):
+    def drive(self, board, *args, only=GROUP):
         out = io.StringIO()
         with mock.patch.object(od, "Board", lambda *a: board), mock.patch.dict(os.environ, BOARD="b"), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            rc = od.main(["run", self.top, "--image", self.image, "--only", GROUP, *args])
+            rc = od.main(["run", self.top, "--image", self.image, "--only", only, *args])
         return rc, out.getvalue()
 
     def results(self):
@@ -173,10 +179,71 @@ class Deqp(noua_selftest.Noua):
         names = od.mustpass([])
         self.assertEqual(len({od.fnv(n) for n in names}), len(names))
 
-    def test_a_row_fits_the_console(self):
-        """400 cases, each failing with the longest message, and 5 KiB more."""
-        line = len("@400 0123456789abcdef\n=CompatibilityWarning 120000 lost=4294967295 \n") + 48
-        self.assertLess(400 * line + 5000, (od.nl.ZONE_BYTES // od.nl.SLOT - 1) * od.nl.TEXT)
+    def test_a_row_of_passes_fills_the_zone_and_no_more(self):
+        n = len(od.mustpass([MANY]))
+        self.assertGreater(n, od.batch())
+        board = FakeBoard(self.region, {}, chatter=None)
+        rc, out = self.drive(board, "--rows", "1", only=MANY)
+        self.assertEqual((rc, len(self.results())), (1, od.batch()), out)
+        self.assertNotIn("run again", out)
+        self.assertNotIn("[noua", od.read(os.path.join(self.top, "row-0001", "console.txt")))
+        # a row more and it would have been the image that ended it
+        self.assertGreater((od.batch() + 80) * od.CASE_LOG + od.ROW_LOG, ZONE)
+
+    def test_a_row_that_prints_much_ends_and_the_next_goes_on(self):
+        n = od.mustpass([MANY])[:900]
+        board = FakeBoard(self.region, dict.fromkeys(n[::3], "Fail"), chatter="y" * 90)
+        rc, out = self.drive(board, "--rows", "2", only=MANY)
+        self.assertEqual(rc, 1, out)
+        self.assertIn(" run again: the log zone was full;", out)
+        first = len(board.asked[0]) - len(set(board.asked[0]) & set(board.asked[1]))
+        self.assertEqual(board.asked[1][0], board.asked[0][first])
+        self.assertLessEqual({v[0] for v in self.results().values()}, {"Pass", "Fail"})
+
+    def test_overwritten_records_are_no_results(self):
+        """An image that does not stop: what the zone lost runs again."""
+        board = FakeBoard(self.region, {}, chatter="y" * 90, guard=False)
+        rc, out = self.drive(board, "--batch", "600", "--rows", "1", only=MANY)
+        got = self.results()
+        self.assertEqual({v[0] for v in got.values()}, {"Pass"})
+        self.assertLess(len(got), 600)
+        self.assertIn("%d of 600 cases have a result; %d run again: the console lacks records"
+                      % (len(got), 600 - len(got)), out)
+        # and a directory that has them as NoResult heals
+        path = os.path.join(self.top, "row-0001", "result.tsv")
+        old = {n: got.get(n, ("NoResult", "-", "the row ended without this case")) for n in board.asked[0]}
+        od.write(path, od.tsv(old))
+        self.assertEqual(self.results(), got)
+        board.guard = True
+        self.drive(board, "--batch", "600", "--rows", "1", only=MANY)
+        self.assertEqual(board.asked[1][0], next(n for n in board.asked[0] if n not in got))
+
+    def test_a_case_dEQP_did_not_run_stays_without(self):
+        n = self.names[:2]
+        self.assertEqual(od.decode("@1 %016x\n=Pass 1\n%s" % (od.fnv(n[0]), od.DONE), n, None)[0][n[1]][0], "NoResult")
+
+    def test_a_record_cut_by_a_hole_is_none(self):
+        n = self.names[:1]
+        text = "@1 %016x\n=Fai\n[noua: records 5-9 were overwritten: x]\nx 3\n%s" % (od.fnv(n[0]), od.DONE)
+        self.assertEqual(od.decode(text.replace("=Fai", "=Pass 1"), n, None)[0], {})
+        self.assertEqual(od.decode(text, n, None)[0], {})
+
+    def test_the_wait_says_what_it_waits_for(self):
+        now = [0]
+        ssh = iter(["old", ""] + ["old"] * 15 + [None] * 15 + ["new"])
+
+        def answer(cmd, **_):
+            a = next(ssh)
+            return mock.Mock(returncode=255 if a is None else 0, stdout=a, stderr="ssh: connect to b: No route to host\n")
+        out = io.StringIO()
+        with mock.patch.object(od.subprocess, "run", answer), contextlib.redirect_stdout(out), \
+                mock.patch.object(od.time, "sleep", lambda s: now.__setitem__(0, now[0] + s)), \
+                mock.patch.object(od.time, "monotonic", lambda: now[0]):
+            od.Board("b", 2400).boot()
+        said = out.getvalue().splitlines()
+        self.assertEqual(len(said), 2, said)
+        self.assertIn("1 min: it answers, but has not rebooted", said[0])
+        self.assertIn("2 min: ssh does not reach it (No route to host)", said[1])
 
     def test_the_slice_is_the_tree_s(self):
         self.drive(FakeBoard(self.region, {self.names[1]: "Fail", self.names[2]: "lossy"}))
@@ -197,6 +264,7 @@ class Deqp(noua_selftest.Noua):
         b = od.read(os.path.join(od.REPO, "driver/samples/zephyr/deqp/src/zero2w_board.c"))
         self.assertIn(od.TOO_LONG + "%d s", b)
         self.assertIn(od.MARKS + "GPU", b)
+        self.assertIn('orangepi_zero2w_end("%s")' % od.FULL.split(": ")[1], b)
 
 
 def load_tests(loader, _tests, _pattern):

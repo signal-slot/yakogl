@@ -84,3 +84,15 @@ void ramlog_putc(struct ramlog *l, uint8_t c)
 		s[RAMLOG_SLOT_WORDS - 1u] = crc;
 	}
 }
+
+uint32_t ramlog_room(const struct ramlog *l)
+{
+	const uint32_t records = l->slots - 1u;
+
+	if (l->rec[0] == 0u) {
+		return records * RAMLOG_TEXT_BYTES;
+	}
+	return l->rec[0] > records
+		       ? 0u
+		       : (records - l->rec[0] + 1u) * RAMLOG_TEXT_BYTES - l->rec[1];
+}

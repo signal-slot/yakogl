@@ -11,16 +11,20 @@ the image left in RAM.
 ## How a row works
 
 - **The row.** `opi_deqp.py` takes the first cases of
-  `tools/cts/gles2-mustpass.txt` that have no result yet, at most 400 and at most
-  64 KiB of names, and writes their names into the image's case slot
-  (`tools/cts/mp2-deqp-slot.py`'s format). Nothing is built between two rows.
+  `tools/cts/gles2-mustpass.txt` that have no result yet and writes their names into
+  the image's case slot (`tools/cts/mp2-deqp-slot.py`'s format, 128 KiB). It asks for
+  as many as the console's zone in RAM holds when they pass (`batch()`). Nothing is
+  built between two rows.
 - **The record.** The image prints two short lines a case
   (`driver/samples/zephyr/deqp/src/deqp_log.c`, `DEQP_ROW_RECORD`): `@12
   <hash>` when the case begins, `=Pass 135` with the milliseconds when it has its
   result, and 48 characters of dEQP's message when it did not pass. The hash is
   of the case's name. The host finds the name by it, so a lost line never moves
-  a result to another case. 400 cases that all fail fit into the 50 KiB with the
-  library's own lines.
+  a result to another case. dEQP's own two lines a case are not printed.
+- **The console's zone** loses its middle when it runs over, so the image does not
+  let it: one case may print 4 KiB, the rest is dropped and counted, and the row
+  ends while 8 KiB are free. Should the console lack records all the same, the cases
+  without a result run again; none of them is given one.
 - **A loss of GPU work** stands in the record of the case that had it
   (`lost=<n>`; `GPU work lost during this case` in the result, also of a case that
   passed). At a case's end the image waits for the GPU and makes the one read the
@@ -34,6 +38,7 @@ the image left in RAM.
   | What happened | The case that ran | The others |
   |---|---|---|
   | The row ran to its end | its result | a case dEQP did not run: `NoResult` |
+  | The console's zone was full | has its result | go into the next row |
   | The image's half hour was over | goes into the next row | go into the next row |
   | One case took more than two minutes | `Timeout` | go into the next row |
   | A fatal error, or the watchdog's reset | `Crash`, with the reason | go into the next row |
@@ -73,7 +78,9 @@ python3 $D/opi_deqp.py run $S --image build/z/opi_deqp/zephyr/zephyr.bin
 python3 $D/opi_deqp.py status $S   # the cases that did not pass, and the count of each status
 ```
 
-`status` lists a case that passed with a loss, too. `run` can be stopped and started again at any time: it collects the row that was
+`status` lists a case that passed with a loss, too. A row's line says how many
+of its cases run again, and why; while the board is away, a line a minute says what
+`run` waits for. `run` can be stopped and started again at any time: it collects the row that was
 on the board and goes on with the cases that are left. It ends with exit status 0
 when every case has a result and with 3 when the board needs a hand; the message
 says what. After a power cycle the same command goes on.

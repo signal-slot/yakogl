@@ -45,5 +45,7 @@ struct ramlog {
 void ramlog_init(struct ramlog *l, volatile uint32_t *a, volatile uint32_t *b, uint32_t bytes,
 		 uint32_t run);
 void ramlog_putc(struct ramlog *l, uint8_t c);
+/* How many more characters fit before the first record is overwritten. */
+uint32_t ramlog_room(const struct ramlog *l);
 
 #endif /* YAKOGL_ORANGEPI_ZERO2W_RAMLOG_H */

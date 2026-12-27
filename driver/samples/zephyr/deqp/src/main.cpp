@@ -71,7 +71,14 @@ static bool deqp_fatal_redirect(int type, const char *format, va_list args)
     static const int message_type_error = 1;
 
     if (type != message_type_error)
+#ifdef CONFIG_DEQP_ROW_RECORD
+        /* The two lines tcuTestSessionExecutor.cpp prints for each case, a
+         * hundred bytes and more of a console of finite size: deqp_log.c's
+         * record has what they say. */
+        return strncmp(format, "\nTest case '", 12) != 0 && strcmp(format, "  %s (%s)\n") != 0;
+#else
         return true; /* dEQP prints it itself */
+#endif
     printk("FATAL ERROR: ");
     vprintk(format, args);
     printk("\ndeqp: fatal: dEQP ended the run (die()); later cases did not run\n");

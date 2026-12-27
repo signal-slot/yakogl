@@ -37,6 +37,7 @@ int main(int argc, char **argv)
 	while ((c = getchar()) != EOF) {
 		ramlog_putc(&l, (uint8_t)c);
 	}
+	fprintf(stderr, "%u", (unsigned)ramlog_room(&l));
 	return fwrite(region, 1, sizeof(region), stdout) == sizeof(region) ? 0 : 1;
 }
 """
@@ -64,8 +65,16 @@ class Noua(unittest.TestCase):
     def tearDownClass(cls):
         cls.dir.cleanup()
 
+    def test_the_room_ends_where_the_first_record_is_overwritten(self):
+        whole = (nl.ZONE_BYTES // nl.SLOT - 1) * nl.TEXT
+        for used in (0, 1, 51, 52, 53, whole - 1, whole, whole + 1, 3 * whole):
+            r = subprocess.run([self.exe, str(RUN)], input=b"x" * used, capture_output=True, check=True)
+            self.assertEqual(int(r.stderr), max(0, whole - used), used)
+            notes = nl.read_log(r.stdout, RUN)[1]
+            self.assertEqual(any("overwritten" in n for n in notes), used > whole, used)
+
     def region(self, text, run=RUN, mode=1):
-        r = bytearray(subprocess.run([self.exe, str(run)], input=text, stdout=subprocess.PIPE, check=True).stdout)
+        r = bytearray(subprocess.run([self.exe, str(run)], input=text, capture_output=True, check=True).stdout)
         r[: 0x10000] = bytes(0x10000)
         struct.pack_into("<4I", r, 0, nl.UBOOT_MAGIC, run, mode, 41264)
         for at, flip in nl.WITNESS_AT:

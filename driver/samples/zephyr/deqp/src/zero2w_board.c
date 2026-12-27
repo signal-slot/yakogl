@@ -18,6 +18,10 @@
  * withholds the first read after a loss (yakogl_gpu_work_lost()); that read is
  * made here, so that it is not the next case's.
  *
+ * No record is ever overwritten: what a case prints beyond CASE_LOG is dropped
+ * and counted, and the row ends while the log still has room for one more case
+ * and for the row's end. The cases left run in the next row.
+ *
  * A GPU that no restart brought back ends the row at the end of the case: every
  * case after it would fail for nothing.
  */
@@ -42,6 +46,11 @@ uint32_t yakogl_gpu_work_lost(void);                          /* src/core/backen
 #ifndef ZERO2W_DEQP_BUILD
 #define ZERO2W_DEQP_BUILD "unknown"
 #endif
+
+/* Bytes of console: what one case may print, and what is kept for the row's end
+ * (its lines, some 1300) or a fatal error's dump. */
+#define CASE_LOG 4096u
+#define END_LOG  4096u
 
 static atomic_t s_since_s; /* the uptime of the last case's start or end */
 static size_t s_c_high;    /* the C heap's high-water mark at the last case's end */
@@ -82,6 +91,30 @@ uint32_t zero2w_deqp_lost(void)
 	return lost;
 }
 
+/* deqp_log.c: a case's start is on record, what follows is the case's */
+void zero2w_deqp_case_console(void)
+{
+	(void)noua_log_limit(CASE_LOG);
+}
+
+/* before the lines of the row itself */
+void zero2w_deqp_row_console(void)
+{
+	const uint32_t dropped = noua_log_limit(NOUA_LOG_ALL);
+
+	if (dropped != 0u) {
+		printk("\ndeqp: %u more bytes of the case's console dropped\n", dropped);
+	}
+}
+
+/* a case's result is on record */
+void zero2w_deqp_room(void)
+{
+	if (noua_log_room() < CASE_LOG + END_LOG) {
+		orangepi_zero2w_end("the log is full, the row is over");
+	}
+}
+
 /* However the row ends: how much memory it needed. No lock is taken here: the
  * end may have come while the main thread held the C heap's. */
 static void marks(void)
@@ -111,6 +144,7 @@ static void watch(void *a, void *b, void *c)
 		const int64_t s = k_uptime_get() / MSEC_PER_SEC - atomic_get(&s_since_s);
 
 		if (s > CONFIG_DEQP_ZERO2W_CASE_S) {
+			zero2w_deqp_row_console();
 			printk("\ndeqp: the case took more than %d s\n", CONFIG_DEQP_ZERO2W_CASE_S);
 			orangepi_zero2w_end("a case that does not end");
 		}

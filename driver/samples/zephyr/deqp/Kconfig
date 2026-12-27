@@ -31,7 +31,7 @@ config DEQP_CASE_SLOT
 config DEQP_CASE_SLOT_SIZE
 	int "Bytes the patch slot keeps for a case filter"
 	depends on DEQP_CASE_SLOT
-	range 256 65536
+	range 256 131072
 	default 16384
 	help
 	  The filter's room in the slot, its NUL included. The default holds

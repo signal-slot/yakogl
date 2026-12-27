@@ -53,8 +53,22 @@ RESULT = re.compile(r"=([A-Za-z]+) (\d+)(?: lost=(\d+))?(?: (.*))?")
 # src/zero2w_board.c and orangepi_zero2w.c
 TOO_LONG = "deqp: the case took more than "
 LIFETIME = "orangepi_zero2w: lifetime over"
+FULL = "orangepi_zero2w: the log is full, the row is over"
+# noua_log.py's lines for what the console lacks
+HOLE = re.compile(r"^\[noua: records? .*(?:overwritten|lost)", re.M)
+
+# How many cases a row asks for: what the console's zone holds of them when they
+# pass. ROW_LOG: the start of an image (1.5 KiB), and the 8 KiB at which
+# zero2w_board.c ends the row. Cases that fail or print take more: that row ends
+# earlier, and the cases left are the next row's.
+CASE_LOG = len("@1000 0123456789abcdef\n=Pass 99999\n")
+ROW_LOG = 2048 + 8192
 DONE = "deqp: done: "
 MARKS = "deqp: marks: "
+
+
+def batch():
+    return ((nl.ZONE_BYTES // nl.SLOT - 1) * nl.TEXT - ROW_LOG) // CASE_LOG
 
 
 class Hand(Exception):
@@ -91,13 +105,19 @@ def decode(text, names, ended):
 
     `ended`: why the image has no end of its own, or None. A record names its
     case by the hash of the name, so a record that was lost shifts nothing.
-    The cases without an outcome are not in the result: they were not run.
+    The cases without an outcome are not in the result: they were not run, or
+    the console lacks the place where their records could be.
     """
     by_hash = {fnv(n): n for n in names}
     if len(by_hash) != len(names):
         raise ValueError("two names of the row have one hash")
     got, out, running = {}, [], None
-    for line in text.split("\n"):
+    lines = text.split("\n")
+    for line, after in zip(lines, lines[1:] + [""]):
+        if line and after.startswith("[noua: record"):
+            running = None  # cut off
+            out.append(line)
+            continue
         b, r = BEGIN.fullmatch(line), RESULT.fullmatch(line)
         if b:
             running = by_hash.get(int(b[2], 16))
@@ -116,12 +136,23 @@ def decode(text, names, ended):
             out.append(line)
     if TOO_LONG in text and running:
         got[running] = ("Timeout", "-", "the case took longer than the image lets one take")
-    elif DONE in text:
+    elif DONE in text and not HOLE.search(text):
         for n in names:
             got.setdefault(n, ("NoResult", "-", "the row ended without this case"))
     elif running and ended and LIFETIME not in text:
         got[running] = ("Crash", "-", ended)
     return got, "\n".join(out)
+
+
+def again(text):
+    """Why cases of the row are left for the next one."""
+    if HOLE.search(text):
+        return "the console lacks records, theirs could be among them"
+    if FULL in text:
+        return "the log zone was full"
+    if LIFETIME in text:
+        return "the image's lifetime was over"
+    return "the row ended before them"
 
 
 def tsv(got):
@@ -147,7 +178,11 @@ class Session:
         got = {}
         for r in self.rows():
             if os.path.exists(self.path(r, "result.tsv")):
-                for n, v in untsv(self.path(r, "result.tsv")).items():
+                here = untsv(self.path(r, "result.tsv"))
+                # a missing record is no result, whoever wrote it down as one
+                if "NoResult" in (v[0] for v in here.values()) and HOLE.search(read(self.path(r, "console.txt"))):
+                    here = {n: v for n, v in here.items() if v[0] != "NoResult"}
+                for n, v in here.items():
                     got.setdefault(n, v)
         return got
 
@@ -209,7 +244,11 @@ class Board:
         return r.stdout.strip() if r.returncode == 0 else None
 
     def boot_id(self):
-        return self.ssh("cat", "/proc/sys/kernel/random/boot_id", check=False)
+        """(the running Linux's boot id or None, why there is none)"""
+        try:
+            return self.ssh("cat", "/proc/sys/kernel/random/boot_id"), None
+        except Hand as e:
+            return None, str(e).rsplit(":", 1)[-1].strip() or "no answer"
 
     def copy(self, src, dst):
         if subprocess.run(["scp", "-q", "-o", "BatchMode=yes", src, dst]).returncode:
@@ -223,14 +262,22 @@ class Board:
         return re.search(r"run ([0-9a-f]{8})", self.ssh("sh", NOUA, "arm", "run"))[1]
 
     def boot(self):
-        old = self.boot_id()
+        old, why = self.boot_id()
+        if old is None:
+            raise Hand("the board does not answer before its reboot: " + why)
         self.ssh("reboot", check=False)
-        end = time.monotonic() + self.wait
-        while time.monotonic() < end:
+        begun = told = time.monotonic()
+        while time.monotonic() < begun + self.wait:
             time.sleep(5)
-            new = self.boot_id()
+            new, why = self.boot_id()
             if new and new != old:
                 return
+            if time.monotonic() >= told + 60:
+                told = time.monotonic()
+                print("waiting for the board, %d min: %s" % ((told - begun) // 60, (
+                    "it answers, but has not rebooted yet (the same boot id)" if new else
+                    "ssh does not reach it (%s): the image is running, Linux is booting, or this "
+                    "host's network to it is down" % why)), flush=True)
         raise Hand("the board is not back after %d s: power it off and on by hand, then run this again" % self.wait)
 
     def collect(self, to):
@@ -260,8 +307,10 @@ def settle(s, board, booted=False):
             continue
         got, verdict = s.finish(row, region, rtc)
         asked = len(read(s.path(row, "names.txt")).split())
-        print("%s: %d of %d cases have a result; %s" % (row, len(got), asked, verdict), flush=True)
-        for line in read(s.path(row, "console.txt")).split("\n"):
+        console = read(s.path(row, "console.txt"))
+        left = "; %d run again: %s" % (asked - len(got), again(console)) if len(got) < asked else ""
+        print("%s: %d of %d cases have a result%s; %s" % (row, len(got), asked, left, verdict), flush=True)
+        for line in console.split("\n"):
             if line.startswith(MARKS):
                 print("%s: %s" % (row, line[len(MARKS):]), flush=True)
 
@@ -347,7 +396,8 @@ def main(argv=None):
     r.add_argument("--image", required=True)
     r.add_argument("--only", action="append", default=[], metavar="GLOB")
     r.add_argument("--rows", type=int, help="stop after this many")
-    r.add_argument("--batch", type=int, default=400, help="cases in a row at most (400)")
+    r.add_argument("--batch", type=int, default=batch(),
+                   help="cases in a row at most (%(default)s: what the console's zone holds)")
     r.add_argument("--wait", type=int, default=2400,
                    help="seconds until the board must be back: the image's lifetime and two boots (2400)")
     t = sub.add_parser("status")

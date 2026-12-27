@@ -61,7 +61,11 @@ static void print_stamp(void)
  * and no count of lines ever stands for a name. */
 static int64_t begun_ms;
 
-uint32_t zero2w_deqp_lost(void); /* zero2w_board.c */
+/* zero2w_board.c */
+uint32_t zero2w_deqp_lost(void);
+void zero2w_deqp_case_console(void);
+void zero2w_deqp_row_console(void);
+void zero2w_deqp_room(void);
 
 static void record_begin(void)
 {
@@ -74,6 +78,7 @@ static void record_begin(void)
 	for (const char *c = cur_case; *c; c++)
 		h = (h ^ (uint8_t)*c) * 0x100000001b3u;
 	printk("@%u %016llx\n", n_begun, (unsigned long long)h);
+	zero2w_deqp_case_console();
 	begun_ms = k_uptime_get();
 }
 
@@ -84,12 +89,14 @@ static void record_result(const char *status, const char *after)
 	const unsigned int ms = (unsigned int)(k_uptime_get() - begun_ms);
 	const uint32_t lost = zero2w_deqp_lost();
 
+	zero2w_deqp_row_console();
 	printk("=%s %u", status, ms);
 	if (lost != 0u)
 		printk(" lost=%u", lost);
 	if (t)
 		printk(" %.*s", (int)MIN(strcspn(t + 1, "<"), (size_t)48), t + 1);
 	printk("\n");
+	zero2w_deqp_room();
 }
 #endif
 
