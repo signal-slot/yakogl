@@ -829,6 +829,17 @@ pub(crate) fn resolve_depth(c: &mut GlContext, ti: usize) {
         return;
     }
     let (w, h) = ((t.width >> level).max(1), (t.height >> level).max(1));
+    if owned_layout_of(t).is_some() {
+        let rc = resolve_depth_owned(t, level as u32, layer);
+        if rc == 0 {
+            stamp_texels(t);
+            t.levels_written = t.levels_written.max(level as u8);
+        } else if rc < 0 {
+            glog!("texture {}: the backend did not resolve its depth ({})", ti, rc);
+        }
+        framebuffer::set_depth_resolved(c, ti, kick);
+        return;
+    }
     let pitch = t.level_pitch_at(level as u32);
     let bytes = image_bytes(t, level as u32);
     let Some(off) = image_off(t, level as u32, layer) else { return };
@@ -846,6 +857,105 @@ pub(crate) fn resolve_depth(c: &mut GlContext, ti: usize) {
         glog!("texture {}: the backend did not resolve its depth ({})", ti, rc);
     }
     framebuffer::set_depth_resolved(c, ti, kick);
+}
+
+/// The R32F depth rectangle of image `layer` of level `level` of owned depth
+/// texture `t`, whole ([`hooks::TexelAspect::Depth`]): what [`resolve_depth`]
+/// and [`depth_seed`] move through the texel hooks instead of the rows of a
+/// linear chain.
+fn owned_depth_image(t: &GlTexture, level: u32, layer: u32) -> TexelRect {
+    let (w, h) = level_size(t, level);
+    TexelRect { level: level as u8, layer, x: 0, y: 0, w, h, aspect: hooks::TexelAspect::Depth }
+}
+
+/// What [`resolve_depth_owned`]'s scratch holds where the backend wrote
+/// nothing: a NaN no resolved depth is (a backend writes depths in [0, 1]).
+const UNRESOLVED: u32 = 0x7fc0_d0d0;
+
+/// [`resolve_depth`] of a texture whose layout the back end owns: the
+/// backend's plane resolved into a scratch (`backend::depth_resolve`) and
+/// tiled into the image ([`hooks::write_texels`], which flushes what it
+/// wrote). A backend leaves the texels past its plane as they are: the
+/// scratch starts as [`UNRESOLVED`], and only the runs of each row it wrote
+/// are tiled in (the whole image at once when it wrote every texel), so the
+/// image is not read first. The backend's answer (0 written, 1 nothing
+/// kept), or -1 when no scratch could be had.
+fn resolve_depth_owned(t: &GlTexture, level: u32, layer: u32) -> i32 {
+    if layer >= u32::from(t.layers.max(1)) {
+        return 1;
+    }
+    let r = owned_depth_image(t, level, layer);
+    let b = owned_bind(t);
+    let n = r.w as usize * r.h as usize;
+    // SAFETY: freed below.
+    let buf = unsafe { util::malloc(n * 4) } as *mut u32;
+    if buf.is_null() {
+        return -1;
+    }
+    // SAFETY: `buf` holds `n` words, no other reference to them.
+    let words = unsafe { core::slice::from_raw_parts_mut(buf, n) };
+    words.fill(UNRESOLVED);
+    // SAFETY: `buf` holds `r.h` rows of `r.w` floats.
+    let rc = unsafe { backend::depth_resolve(context::ds_object_id(t.serial, true), buf as *mut f32, r.w, r.h, r.w) };
+    if rc == 0 {
+        let unresolved = |w: &u32| *w == UNRESOLVED;
+        if !words.iter().any(unresolved) {
+            // SAFETY: `buf` holds the image's `r.h` rows of `r.w` floats.
+            unsafe { hooks::write_texels(&b, &r, buf as *const u8, r.w * 4) };
+        } else {
+            for (y, row) in words.chunks(r.w as usize).enumerate() {
+                let mut x = 0;
+                while x < row.len() {
+                    let run = row[x..].iter().take_while(|w| !unresolved(w)).count();
+                    if run > 0 {
+                        let (rx, ry) = (r.x + x as u32, r.y + y as u32);
+                        let one = TexelRect { x: rx, y: ry, w: run as u32, h: 1, ..r };
+                        // SAFETY: `run` floats of row `y` of the scratch from `x`.
+                        unsafe { hooks::write_texels(&b, &one, row[x..].as_ptr() as *const u8, run as u32 * 4) };
+                    }
+                    x += run + row[x + run..].iter().take_while(|w| unresolved(w)).count();
+                }
+            }
+        }
+    }
+    // SAFETY: from util::malloc above.
+    unsafe { util::free(buf as *mut c_void) };
+    rc
+}
+
+/// The rows [`depth_seed`] hands a draw for a texture whose layout the back
+/// end owns: a heap scratch (floats and their count) kept from one seed to
+/// the next. The backend copies a draw's `GlesDraw::depth_texels` into its
+/// plane while it records the draw, before any later seed writes the
+/// scratch again.
+static OWNED_SEED: Global<(*mut f32, usize)> = Global::zeroed();
+
+/// [`depth_seed`] of image `layer` of level `level` of owned depth texture
+/// `t`: the image untiled into [`OWNED_SEED`] ([`hooks::read_texels`]),
+/// `w` floats a row; (null, 0) when no scratch could be had.
+fn owned_depth_seed(t: &GlTexture, level: u32, layer: u32) -> (*const f32, u32) {
+    if layer >= u32::from(t.layers.max(1)) {
+        return (core::ptr::null(), 0);
+    }
+    let r = owned_depth_image(t, level, layer);
+    let floats = r.w as usize * r.h as usize;
+    // SAFETY: single-threaded by contract; no other reference is live.
+    let seed = unsafe { OWNED_SEED.get() };
+    if seed.1 < floats {
+        // SAFETY: the scratch from util::malloc (or null), replaced at once.
+        unsafe {
+            util::free(seed.0 as *mut c_void);
+            *seed = (util::malloc(floats * 4) as *mut f32, floats);
+        }
+        if seed.0.is_null() {
+            *seed = (core::ptr::null_mut(), 0);
+            glog!("texture {}x{}: no room for the depth seed of an owned depth texture", r.w, r.h);
+            return (core::ptr::null(), 0);
+        }
+    }
+    // SAFETY: the scratch holds `r.h` rows of `r.w` floats; `r` is the image.
+    unsafe { hooks::read_texels(&owned_bind(t), &r, seed.0 as *mut u8, r.w * 4) };
+    (seed.0 as *const f32, r.w)
 }
 
 /// A live depth texture whose rendered depth lives in the backend's buffer
@@ -1140,8 +1250,11 @@ pub(crate) fn depth_seed(c: &GlContext, a: &GlAttachment) -> (*const f32, u32) {
         return NONE;
     };
     let level = a.level.max(0) as u32;
-    if t.mem.cpu.is_null() {
+    if t.mem.cpu.is_null() || level >= u32::from(t.chain_levels) || level as usize >= CAP_MIP_LEVELS {
         return NONE;
+    }
+    if owned_layout_of(t).is_some() {
+        return owned_depth_seed(t, level, a.layer.max(0) as u32);
     }
     let Some(off) = image_off(t, level, a.layer.max(0) as u32) else { return NONE };
     let pitch = t.level_pitch_at(level);
@@ -1164,10 +1277,16 @@ fn image_bytes(t: &GlTexture, level: u32) -> usize {
 /// the level, image k starting `k * lh` rows below `level_off[level]` (the
 /// layout of the colour path, framebuffer.rs `attachment_storage`, with
 /// 4-byte texels). None when the level or layer is not the texture's, or the
-/// image does not fit the allocation.
+/// image does not fit the allocation, and for a texture whose layout the
+/// back end owns ([`owned_layout_of`]: its image is no rows of the
+/// allocation, and is reached through the texel hooks alone).
 pub(crate) fn image_off(t: &GlTexture, level: u32, layer: u32) -> Option<usize> {
     let l = level as usize;
-    if l >= t.chain_levels as usize || l >= CAP_MIP_LEVELS || layer >= u32::from(t.layers.max(1)) {
+    if l >= t.chain_levels as usize
+        || l >= CAP_MIP_LEVELS
+        || layer >= u32::from(t.layers.max(1))
+        || owned_layout_of(t).is_some()
+    {
         return None;
     }
     let lh = (t.height >> level).max(1) as usize;
@@ -1277,6 +1396,14 @@ pub(crate) fn depth_image_switch(c: &mut GlContext, a: &GlAttachment, whole_clea
 /// framebuffer's depth texture ([`depth_seed`]): its plane holds them, and
 /// later draws carry nothing until the CPU writes the texels again.
 pub(crate) fn depth_seeded(c: &mut GlContext) {
+    /* the backend copied the rows: an owned texture's scratch goes */
+    // SAFETY: single-threaded by contract; the scratch from util::malloc
+    // (or null), which no draw refers to any more.
+    unsafe {
+        let seed = OWNED_SEED.get();
+        util::free(seed.0 as *mut c_void);
+        *seed = (core::ptr::null_mut(), 0);
+    }
     let Some(a) = c.framebuffer_ref(c.bound_framebuffer).filter(|_| c.bound_framebuffer != 0).map(|fb| fb.depth) else {
         return;
     };
@@ -2531,8 +2658,9 @@ fn owned_tex_type(target: GLenum) -> backend::GlesTexType {
 ///
 /// `format` is the texture's GL format (`GlTexture::format`, which every
 /// glTexImage* / glTexStorage* that can make a depth texture sets before
-/// it lays the storage out): a depth or depth-stencil texture is never
-/// asked about ([`owned_depth`]).
+/// it lays the storage out): a depth or depth-stencil texture is asked
+/// about as `GLES_TEXFMT_D24S8` ([`owned_question`]), its `texfmt` the
+/// GL core's R32F all the same.
 fn owned_or(
     target: GLenum,
     format: GLenum,
@@ -2545,10 +2673,8 @@ fn owned_or(
     let (_, levels, _, _) = layout;
     /* the levels GlTexture::chain_levels records, which owned_layout_of asks again */
     let asked = levels.max(1);
-    if owned_depth(format) {
-        return Some(layout);
-    }
-    let Some(o) = hooks::owned_layout(owned_tex_type(target), texfmt, w, h, layers, asked) else {
+    let question = owned_question(format, texfmt);
+    let Some(o) = hooks::owned_layout(owned_tex_type(target), question, w, h, layers, asked) else {
         return Some(layout);
     };
     if o.levels != asked || usize::from(o.levels) > CAP_MIP_LEVELS {
@@ -2561,37 +2687,63 @@ fn owned_or(
 /// The layout the back end owns for texture `t` ([`hooks::owned_layout`],
 /// asked again with what its allocation fixed: the answer is the same for
 /// the storage's life), or `None` for the GL core's linear chain: every
-/// texture of a back end that owns none, an imported (EGLImage) storage, a
-/// 3D grid and a depth or depth-stencil texture ([`owned_depth`]). A
-/// texture with an owned layout has its texels moved through
-/// [`hooks::write_texels`] and [`hooks::read_texels`] only.
+/// texture of a back end that owns none, an imported (EGLImage) storage and
+/// a 3D grid. A depth or depth-stencil texture is asked about as one
+/// ([`owned_question`]). A texture with an owned layout has its texels
+/// moved through [`hooks::write_texels`] and [`hooks::read_texels`] only.
 pub(crate) fn owned_layout_of(t: &GlTexture) -> Option<OwnedLayout> {
-    if t.external
-        || t.grid_cols != 0
-        || (t.target == GL_TEXTURE_3D && !backend::native_layered_textures())
-        || owned_depth(t.format)
-    {
+    if t.external || t.grid_cols != 0 || (t.target == GL_TEXTURE_3D && !backend::native_layered_textures()) {
         return None;
     }
-    hooks::owned_layout(owned_tex_type(t.target), t.texfmt, t.width, t.height, u32::from(t.layers), t.chain_levels)
+    let question = owned_question(t.format, t.texfmt);
+    hooks::owned_layout(owned_tex_type(t.target), question, t.width, t.height, u32::from(t.layers), t.chain_levels)
 }
 
 /// Whether a texture of GL format `format` (`GlTexture::format`: the base
 /// format glTexImage* records, or a sized one) holds depth or depth and
-/// stencil. The GL core never asks the `owned_layout` hook about such a
-/// texture: its storage stays the linear chain, whose texels the back ends'
-/// depth resolve and depth write paths address as rows. The hook's
-/// question names only the texel format, and a depth texture's texels are
-/// the same `GLES_TEXFMT_R32F` as a GL_R32F colour texture's, so the GL
-/// core, which alone knows which it is, keeps the two apart here (issue
-/// #24, docs/notes/gc-tiled-storage.md).
+/// stencil. The hook's question names only the texel format, and a depth
+/// texture's texels are the same `GLES_TEXFMT_R32F` as a GL_R32F colour
+/// texture's, so the GL core, which alone knows which it is, keeps the two
+/// apart here ([`owned_question`], issue #24,
+/// docs/notes/gc-tiled-storage.md).
 fn owned_depth(format: GLenum) -> bool {
     depth_base_of(format).is_some()
 }
 
+/// The texel format the back end's [`hooks::owned_layout`] is asked about
+/// for a texture of GL format `format` held as `texfmt`: `texfmt`, or
+/// `GLES_TEXFMT_D24S8` for a depth or depth-stencil texture
+/// ([`owned_depth`]). A back end that owns that layout (the GC7000's
+/// SUPER_TILED D24S8, `vivante::owned::depth_layout`; none for a 3D
+/// texture) is handed the texels as R32F depth through the texel hooks
+/// ([`owned_bind`]: `GLES_TEXBIND_OWNED_DEPTH`), and converts them.
+fn owned_question(format: GLenum, texfmt: u8) -> u8 {
+    if owned_depth(format) {
+        backend::GLES_TEXFMT_D24S8
+    } else {
+        texfmt
+    }
+}
+
+/// [`backend::GlesTextureBind::owned`] of texture `t`: `GLES_TEXBIND_LINEAR`
+/// for the GL core's chain, `GLES_TEXBIND_OWNED` for a layout the back end
+/// owns ([`owned_layout_of`]), `GLES_TEXBIND_OWNED_DEPTH` for one it owns
+/// as a depth texture's ([`owned_question`]).
+pub(crate) fn owned_kind(t: &GlTexture) -> u8 {
+    match owned_layout_of(t) {
+        None => backend::GLES_TEXBIND_LINEAR,
+        Some(_) if owned_depth(t.format) => backend::GLES_TEXBIND_OWNED_DEPTH,
+        Some(_) => backend::GLES_TEXBIND_OWNED,
+    }
+}
+
 /// The binding [`hooks::write_texels`] and [`hooks::read_texels`] are told
 /// owned texture `t` by: its storage, format, type, level-0 size, layers
-/// and levels, B,G,R,A order and write stamp.
+/// and levels, B,G,R,A order and write stamp. A depth texture's is
+/// `GLES_TEXBIND_OWNED_DEPTH` with `format` the GL core's R32F: its texels
+/// move as [`hooks::TexelRect::aspect`] says, the default
+/// [`hooks::TexelAspect::Depth`] being the GL core's R32F rows, so every
+/// owned texel path below moves a depth texture's 4-byte texels unchanged.
 pub(crate) fn owned_bind(t: &GlTexture) -> backend::GlesTextureBind {
     backend::GlesTextureBind {
         format: t.texfmt,
@@ -2605,7 +2757,7 @@ pub(crate) fn owned_bind(t: &GlTexture) -> backend::GlesTextureBind {
         mip_levels: t.chain_levels,
         bgra: (t.bgra || t.pe_order) as u8,
         content_gen: t.content_gen,
-        owned: 1,
+        owned: if owned_depth(t.format) { backend::GLES_TEXBIND_OWNED_DEPTH } else { backend::GLES_TEXBIND_OWNED },
         ..backend::GlesTextureBind::ZERO
     }
 }
@@ -3698,7 +3850,7 @@ unsafe fn tex_image_2d(
                 relayout_keeping_levels(t, width as u32, height as u32, layers, texfmt, NpotChain::from(false, false))
             } else if defers_storage(target, format, texfmt, width as u32, height as u32, pixels) {
                 /* a shadow map: laid out, its storage left to ensure_storage */
-                t.format = format; /* depth: never owned (owned_or) */
+                t.format = format; /* the layout asks whether it is depth (owned_or) */
                 texture_alloc_storage_deferred(t, width as u32, height as u32, texfmt) == 0
             } else {
                 t.format = format; /* the layout asks whether it is depth (owned_or) */

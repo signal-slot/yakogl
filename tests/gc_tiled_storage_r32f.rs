@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP, Armadillo-X2): a GL_R32F colour cube and a GL_R32F
-//! 2D array live in owned tiled storage, while a DEPTH_COMPONENT32F cube
-//! and 2D array stay the GL core's linear chain (issue #24,
-//! docs/notes/gc-tiled-storage.md).
+//! 2D array live in owned tiled storage, and a DEPTH_COMPONENT24 cube and
+//! 2D array live in the owned SUPER_TILED D24S8 storage of a depth texture,
+//! not in the colour layout (issue #24, docs/notes/gc-tiled-storage.md).
 //!
 //! The GL core stores every depth texture as `GLES_TEXFMT_R32F` texels, the
 //! texel format of a GL_R32F colour texture too, and the back end's
 //! `owned_layout` question names only the texel format. So the back end
 //! (`vivante::owned::layout_of`) owns the R32F class like any other colour
-//! class, and the GL core, which alone knows the internal format, never asks
-//! it about a depth or depth-stencil texture (`gl::texture::owned_layout_of`).
-//! With `vivante::owned::set_enabled(true)` this file checks that
+//! class, and the GL core, which alone knows the internal format, asks it
+//! about a depth or depth-stencil texture as `GLES_TEXFMT_D24S8`
+//! (`gl::texture::owned_layout_of`). With `vivante::owned::set_enabled(true)`
+//! this file checks that
 //!
 //! - a mipmapped GL_R32F cube and a mipmapped GL_R32F 2D array are laid out
 //!   as `owned::layout_of` says: their storage is the texels 4x4-tiled at
@@ -20,11 +21,13 @@
 //!   address is in that storage, and no tiled copy of them exists
 //!   (`tiled_copy::lookup` finds none and no other allocation holds their
 //!   texels);
-//! - a DEPTH_COMPONENT32F cube and 2D array of a class `owned::layout_of`
-//!   would own keep their texels in linear rows, are sampled from those rows
-//!   (LINEAR, `EXT_R32F`) without a compare and from the D24X8 tiled copy
-//!   with one, as before, and a face's or layer's depth plane resolves into
-//!   its own linear rows.
+//! - a DEPTH_COMPONENT24 cube and 2D array are laid out as the depth layout
+//!   (`owned::layout_of` asked with `GLES_TEXFMT_D24S8`), not as the R32F
+//!   colour one, and `read_texels` of the binding `GLES_TEXBIND_OWNED_DEPTH`
+//!   gives every image's depth back as its Z24; and a face's or layer's
+//!   depth plane resolves into its own owned image, the others untouched.
+//!   How they are sampled is item depth-owned-sample's
+//!   (tests/gc_tiled_storage_depth_gl.rs has the GL core's other paths).
 //!
 //! The host OSAL runs no GPU; the pictures are the board's to say.
 //!
@@ -41,8 +44,8 @@ use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::sync::Mutex;
 use yakogl::backend::{
-    owned_layout, read_texels, GlesTextureBind, TexelRect, GLES_TEXFMT_R32F, GLES_TEXTYPE_2D, GLES_TEXTYPE_2D_ARRAY,
-    GLES_TEXTYPE_CUBE,
+    owned_layout, read_texels, GlesTextureBind, TexelRect, GLES_TEXBIND_OWNED_DEPTH, GLES_TEXFMT_D24S8,
+    GLES_TEXFMT_R32F, GLES_TEXTYPE_2D, GLES_TEXTYPE_2D_ARRAY, GLES_TEXTYPE_CUBE,
 };
 use yakogl::gl::consts::*;
 use yakogl::gl::context;
@@ -57,7 +60,6 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::gc_depth_resolve;
-use yakogl::vivante::depth_sample::GC_TEX_FORMAT_D24X8;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::owned::{self, Kind, Layout};
 use yakogl::vivante::regs::*;
@@ -338,26 +340,18 @@ fn word(d: &[u32], reg: u32) -> u32 {
 }
 
 /// What the GL core holds for texture name `tex`: its storage (GPU address,
-/// size), its level offsets and its level 0 row pitch in texels.
+/// size) and its level offsets.
 struct Storage {
     gpu: u64,
     size: usize,
     level_off: Vec<u32>,
-    pitch0: u32,
-    height: u32,
 }
 
 fn storage(tex: GLuint) -> Storage {
     let c = context::current().expect("a current context");
     let slot = names::slot_of(c, names::Kind::Texture, tex).expect("a texture name");
     let t = c.texture_object(slot).expect("a texture object");
-    Storage {
-        gpu: t.mem.gpu,
-        size: t.mem.size,
-        level_off: t.level_off.to_vec(),
-        pitch0: t.level_pitch_at(0),
-        height: t.height,
-    }
+    Storage { gpu: t.mem.gpu, size: t.mem.size, level_off: t.level_off.to_vec() }
 }
 
 /// GPU addresses of the stand-in's live allocations, with their sizes.
@@ -602,7 +596,8 @@ fn a_mipmapped_gl_r32f_colour_array_is_owned_and_reads_back_exactly() {
 }
 
 /// The back end owns the R32F class of every type it owns: a GL_R32F 2D
-/// texture, cube and 2D array alike (the GL core keeps depth away).
+/// texture, cube and 2D array alike (the GL core asks about depth as
+/// `GLES_TEXFMT_D24S8`).
 #[test]
 fn the_hook_owns_the_r32f_class() {
     on_gc7000(|| {
@@ -612,7 +607,7 @@ fn the_hook_owns_the_r32f_class() {
     });
 }
 
-/* ---- depth cubes and arrays: linear ------------------------------------- */
+/* ---- depth cubes and arrays: the owned depth layout -------------------- */
 
 const SIDE: u32 = 8;
 
@@ -664,7 +659,7 @@ fn depth_rows(f: impl Fn(u32, u32) -> f32) -> Vec<f32> {
     (0..SIDE).flat_map(|y| (0..SIDE).map(move |x| (x, y))).map(|(x, y)| f(x, y)).collect()
 }
 
-/// A one-level `SIDE` x `SIDE` DEPTH_COMPONENT24 (fixed-point, so the shadow compare uses the D24X8 copy) cube or 3-layer array on
+/// A one-level `SIDE` x `SIDE` DEPTH_COMPONENT24 (fixed-point) cube or 3-layer array on
 /// unit 0, image k holding `image_depth(k)`, uploaded through GL.
 fn depth_texture(kind: Layered) -> GLuint {
     let mut tex = 0;
@@ -699,116 +694,73 @@ fn depth_texture(kind: Layered) -> GLuint {
     tex
 }
 
-/// Image `layer` of level 0 of depth texture `tex` read from its linear
-/// rows: image k's row y at row k * height + y of the level.
-fn linear_image(tex: GLuint, layer: u32) -> Vec<f32> {
+/// The binding the texel hooks are told depth texture `tex` by: the GL
+/// core's R32F format over the owned depth storage.
+fn depth_bind(kind: Layered, tex: GLuint) -> GlesTextureBind {
     let s = storage(tex);
-    let row = |y: u32| u64::from(s.level_off[0]) + u64::from((layer * s.height + y) * s.pitch0 * 4);
-    (0..SIDE)
-        .flat_map(|y| {
-            let b = read_gpu(s.gpu + row(y), (SIDE * 4) as usize);
-            b.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect::<Vec<_>>()
-        })
-        .collect()
+    let cpu = with_platform(|p| p.allocs[&s.gpu].mem.as_ptr() as *const c_void);
+    GlesTextureBind {
+        format: GLES_TEXFMT_R32F,
+        type_: kind.type_(),
+        layers: kind.images() as u16,
+        base_gpu: s.gpu,
+        cpu,
+        width: SIDE,
+        height: SIDE,
+        bytes: s.size as u32,
+        mip_levels: 1,
+        owned: GLES_TEXBIND_OWNED_DEPTH,
+        ..GlesTextureBind::ZERO
+    }
 }
 
-/// The GL core did not lay depth texture `tex` out as the back end would
-/// own its class: the class is owned (the hook alone cannot tell it from
-/// GL_R32F), the storage is shorter than the owned layout and every image's
-/// texels are in the linear rows.
-fn assert_linear(kind: Layered, tex: GLuint, what: &str) {
-    let o = owned::layout_of(kind.type_(), GLES_TEXFMT_R32F, SIDE, SIDE, kind.images(), 1)
+/// Image `layer` of level 0 of depth texture `tex`, read through
+/// `read_texels` (its depth, as the GL core keeps it).
+fn owned_image(kind: Layered, tex: GLuint, layer: u32) -> Vec<f32> {
+    let mut got = vec![f32::NAN; (SIDE * SIDE) as usize];
+    let r = TexelRect { level: 0, layer, x: 0, y: 0, w: SIDE, h: SIDE, ..Default::default() };
+    // SAFETY: `got` holds SIDE rows of SIDE floats; the binding names the live storage.
+    unsafe { read_texels(&depth_bind(kind, tex), &r, got.as_mut_ptr().cast(), SIDE * 4) };
+    got
+}
+
+/// The depth `read_texels` gives for depth `z`: its Z24.
+fn z24_back(z: f32) -> f32 {
+    owned::z32_of(owned::z24_of(z))
+}
+
+/// The GL core laid depth texture `tex` out as the back end's depth layout
+/// (asked as `GLES_TEXFMT_D24S8`), not as the R32F colour one it would own
+/// for a GL_R32F texture of the same shape, and every image's depth reads
+/// back as its Z24.
+fn assert_owned_depth(kind: Layered, tex: GLuint, what: &str) {
+    let d = owned::layout_of(kind.type_(), GLES_TEXFMT_D24S8, SIDE, SIDE, kind.images(), 1)
+        .expect("the back end owns the depth layout of this type");
+    let colour = owned::layout_of(kind.type_(), GLES_TEXFMT_R32F, SIDE, SIDE, kind.images(), 1)
         .expect("the back end owns the R32F class of this type");
+    assert!(d.is_super_tiled() && !colour.is_super_tiled(), "{what}: the two layouts differ");
     let s = storage(tex);
-    assert!(
-        s.size < o.bytes as usize,
-        "{what}: the storage ({} bytes) is the linear chain, not the owned layout ({} bytes)",
-        s.size,
-        o.bytes
-    );
-    assert_eq!(s.pitch0, SIDE, "{what}: level 0's rows are the image's width");
+    assert_eq!(s.gpu % u64::from(d.align), 0, "{what}: the storage starts on the depth layout's alignment");
+    assert!(s.size >= d.bytes as usize, "{what}: the storage ({}) holds the depth layout ({})", s.size, d.bytes);
+    assert_eq!(s.level_off[0], d.level[0].off, "{what}: level 0 at the depth layout's offset");
     for k in 0..kind.images() {
         assert_eq!(
-            linear_image(tex, k),
-            depth_rows(|x, y| image_depth(k, x, y)),
-            "{what}: image {k} in its linear rows"
+            owned_image(kind, tex, k),
+            depth_rows(|x, y| z24_back(image_depth(k, x, y))),
+            "{what}: image {k} through read_texels"
         );
     }
 }
 
-const FORMAT_FIELD: u32 = texdesc_format(0x1f);
-const ADDRESSING_FIELD: u32 = texdesc_addressing_mode(0x3);
-
-fn look(kind: Layered, shadow: bool) -> (&'static str, &'static str) {
-    match (kind, shadow) {
-        (Layered::Cube, false) => ("samplerCube", "vec4(texture(s, vec3(1.0, 0.0, 0.0)).r)"),
-        (Layered::Array, false) => ("sampler2DArray", "vec4(texture(s, vec3(0.5, 0.5, 1.0)).r)"),
-        (Layered::Cube, true) => ("samplerCubeShadow", "vec4(texture(s, vec4(1.0, 0.0, 0.0, 0.5)))"),
-        (Layered::Array, true) => ("sampler2DArrayShadow", "vec4(texture(s, vec4(0.5, 0.5, 1.0, 0.5)))"),
-    }
-}
-
-/// A depth cube and a depth 2D array stay linear, and are sampled as they
-/// were with the owned path off: from their linear rows as `EXT_R32F`
-/// without a compare, from the D24X8 tiled copy with one.
+/// A depth cube and a depth 2D array are owned as depth textures: the
+/// SUPER_TILED D24S8 layout, their texels read back through the hooks. (Their
+/// sampling is item depth-owned-sample's.)
 #[test]
-fn depth_cubes_and_arrays_stay_linear_and_sample_as_before() {
+fn depth_cubes_and_arrays_are_owned_in_the_depth_layout() {
     for kind in [Layered::Cube, Layered::Array] {
         on_gc7000(|| {
             let tex = depth_texture(kind);
-            assert_linear(kind, tex, &format!("{kind:?}"));
-            let s = storage(tex);
-
-            let (sampler, look_) = look(kind, false);
-            let d = descriptor(&draw(sampler, look_), 0).expect("a descriptor in slot 0");
-            let what = format!("{kind:?}, no compare");
-            assert_ne!(
-                word(&d, GC_TEXDESC_CONFIG0) & ADDRESSING_FIELD,
-                texdesc_addressing_mode(GC_TEX_ADDRESSING_TILED),
-                "{what}: not TILED"
-            );
-            assert_eq!(
-                word(&d, GC_TEXDESC_CONFIG1) & texdesc_format_ext(0x3f),
-                GC_TEX_FORMAT_EXT_R32F,
-                "{what}: FORMAT_EXT R32F"
-            );
-            assert_eq!(
-                u64::from(word(&d, texdesc_lod_addr(0))),
-                s.gpu + u64::from(s.level_off[0]),
-                "{what}: level 0 is the linear storage"
-            );
-            assert_eq!(word(&d, GC_TEXDESC_LINEAR_STRIDE), SIDE * 4, "{what}: LINEAR_STRIDE the image's row");
-
-            // SAFETY: plain GL calls on the bound texture.
-            unsafe {
-                glTexParameteri(kind.target(), GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE as GLint);
-                glTexParameteri(kind.target(), GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL as GLint);
-            }
-            no_error("compare state");
-            let (sampler, look_) = look(kind, true);
-            let d = descriptor(&draw(sampler, look_), 0).expect("a descriptor in slot 0");
-            let what = format!("{kind:?}, GL_LEQUAL");
-            assert_eq!(
-                word(&d, GC_TEXDESC_CONFIG0) & FORMAT_FIELD,
-                texdesc_format(GC_TEX_FORMAT_D24X8),
-                "{what}: CONFIG0 FORMAT D24X8"
-            );
-            assert_eq!(
-                word(&d, GC_TEXDESC_CONFIG0) & ADDRESSING_FIELD,
-                texdesc_addressing_mode(GC_TEX_ADDRESSING_TILED),
-                "{what}: the D24X8 tiled copy"
-            );
-            let lod0 = u64::from(word(&d, texdesc_lod_addr(0)));
-            assert!(
-                lod0 < s.gpu || lod0 >= s.gpu + s.size as u64,
-                "{what}: sampled from the copy, not the texture's storage"
-            );
-            /* the copy holds image 0's D24X8 words, 4x4-tiled */
-            let copy = words_at(lod0, 16);
-            let want: Vec<u32> =
-                (0..16u32).map(|i| yakogl::vivante::tiled_copy::depth24_word(image_depth(0, i % 4, i / 4))).collect();
-            assert_eq!(copy, want, "{what}: the copy's first tile");
-            assert_linear(kind, tex, &format!("{kind:?} after the draws"));
+            assert_owned_depth(kind, tex, &format!("{kind:?}"));
         });
     }
 }
@@ -849,10 +801,10 @@ fn plane(tex: GLuint) -> Vec<f32> {
 
 /// Image 0 (a face, a layer) of a depth cube and of a depth 2D array drawn
 /// into, then a CPU write of another image (which settles the texture):
-/// the plane resolves into image 0's own linear rows, and the other images'
-/// rows are untouched.
+/// the plane resolves into image 0 of the owned storage (through
+/// `write_texels`), and the other images are untouched.
 #[test]
-fn a_depth_face_and_layer_resolve_into_their_linear_rows() {
+fn a_depth_face_and_layer_resolve_into_their_owned_images() {
     const CLEAR: f32 = 0.125;
     for kind in [Layered::Cube, Layered::Array] {
         on_gc7000(|| {
@@ -901,12 +853,17 @@ fn a_depth_face_and_layer_resolve_into_their_linear_rows() {
                 }
             }
             no_error("the settling write");
-            let got = linear_image(tex, 0);
+            let got = owned_image(kind, tex, 0);
             for (i, g) in got.iter().enumerate() {
-                assert!((g - CLEAR).abs() <= 0.5 / 16_777_215.0, "{kind:?}: image 0 texel {i}: {g}, want {CLEAR}");
+                /* the plane's CLEAR, stored as its Z24 */
+                assert_eq!(g.to_bits(), z24_back(CLEAR).to_bits(), "{kind:?}: image 0 texel {i}: {g}, want {CLEAR}");
             }
             for k in 1..kind.images() {
-                assert_eq!(linear_image(tex, k), depth_rows(|x, y| image_depth(k, x, y)), "{kind:?}: image {k}");
+                assert_eq!(
+                    owned_image(kind, tex, k),
+                    depth_rows(|x, y| z24_back(image_depth(k, x, y))),
+                    "{kind:?}: image {k}"
+                );
             }
             // SAFETY: names made above.
             unsafe {

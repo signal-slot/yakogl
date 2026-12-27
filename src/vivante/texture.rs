@@ -824,7 +824,13 @@ fn emit_slot(f: &mut GcFrame, out: &mut DrawSlots, slot: u32, t: &GlesTextureBin
     let view;
     let t = if t.depth_id != 0 && t.incomplete == 0 {
         match super::depth_sample::binding(t, super::backend::gc_kick_id()) {
-            Ok(v) => {
+            Ok(mut v) => {
+                /* a view of another surface (the PE's, or its RS copy) is
+                 * not the texture's owned storage the binding's `owned`
+                 * names (an owned depth texture, GLES_TEXBIND_OWNED_DEPTH) */
+                if v.base_gpu != t.base_gpu {
+                    v.owned = crate::backend::GLES_TEXBIND_LINEAR;
+                }
                 view = v;
                 &view
             }

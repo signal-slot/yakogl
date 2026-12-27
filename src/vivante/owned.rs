@@ -51,8 +51,9 @@
 //! super-tiles of 4x4 tiles in [`super::layout::DEPTH_SUPER_ORDER`]);
 //! [`write_depth_rect`] and [`read_depth_rect`] move the GL core's R32F
 //! depth and its stencil bytes in and out of the D24S8 words
-//! ([`TexelAspect`]). No GL texture is laid out so yet: the GL core asks
-//! for no depth layout (item depth-owned-gl).
+//! ([`TexelAspect`]). The GL core asks for it for every depth or
+//! depth-stencil 2D texture, cube and 2D array (`gl::texture::owned_question`)
+//! and binds such a texture as `GLES_TEXBIND_OWNED_DEPTH`.
 //!
 //! Temporary: the answer is given only while [`enabled`], which is off
 //! until [`set_enabled`] turns it on. The GL core routes the upload of an
@@ -108,10 +109,9 @@ pub fn set_enabled(on: bool) -> bool {
 /// any other colour texture: a GL_R32F colour cube, 2D array or 2D texture
 /// is one TILED resource (and a vertex stage samples it from there, with no
 /// `tiled_copy`). R32F is also the class the GL core stores every depth
-/// texture in, whose texels are written and resolved linear (ds_cache.rs,
-/// depth_sample.rs); the question cannot tell the two apart, and need not:
-/// the GL core never asks it about a depth or depth-stencil texture
-/// (`gl::texture::owned_layout_of`), whose storage stays its linear chain.
+/// texture in; the question cannot tell the two apart, and need not: the
+/// GL core asks about a depth or depth-stencil texture as
+/// `GLES_TEXFMT_D24S8` (`gl::texture::owned_layout_of`), below.
 ///
 /// The answer reads only its arguments, so it is the same for the
 /// texture's whole life, [`enabled`] or not: [`bind_layout`] and the hooks
