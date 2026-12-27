@@ -464,10 +464,11 @@ const NUM_CONFIGS: EGLint = ALL_CONFIGS.len() as EGLint;
 /// config is listed only while the backend multisamples
 /// (`backend::window_msaa`: off until the board has measured the resolve;
 /// `gc_debug_set_msaa`, a test knob, and `v3d_debug_set_msaa` turn it on for
-/// that measurement): a config that says EGL_SAMPLES 4 over a single-sampled
-/// draw tells an application something the draw does not do.
+/// that measurement), and on the Mali not on an arch-7 GPU: a config that
+/// says EGL_SAMPLES 4 over a single-sampled draw tells an application
+/// something the draw does not do.
 fn offered_configs() -> &'static [EGLConfig] {
-    #[cfg(any(feature = "gpu-v3d", feature = "gpu-vivante"))]
+    #[cfg(any(feature = "gpu-v3d", feature = "gpu-vivante", feature = "gpu-mali"))]
     {
         const WITHOUT_4X: [EGLConfig; 2] = [CONFIG_1X, CONFIG_565];
         if !crate::backend::window_msaa() {

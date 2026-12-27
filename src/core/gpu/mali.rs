@@ -53,6 +53,42 @@ pub const INTEGER_RT_FORMATS: u32 = (1 << (crate::backend::GLES_SURF_RGBA32I - c
 /// them all (`frame::begin_frame_targets`, `colour_targets`).
 pub const DRAW_TARGETS: usize = 4;
 
+/// The GPU at hand is a job manager's, arch 7 (the Mali-G31): the back end
+/// says so when its bring-up finds one (src/mali/backend_jm.rs) and takes it
+/// back at its shutdown. The constants above are arch 10's; what differs on
+/// arch 7 and is no entry of the back end's table (`mali::backend::jm_table`)
+/// is asked through [`draw_targets`] and [`renders_integers`].
+static JOB_MANAGER: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// [`JOB_MANAGER`], from the back end's bring-up and shutdown.
+pub fn set_job_manager(on: bool) {
+    JOB_MANAGER.store(on, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether the GPU at hand is a job manager's ([`set_job_manager`]).
+pub fn job_manager() -> bool {
+    JOB_MANAGER.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// The colour targets one draw writes on the GPU at hand: [`DRAW_TARGETS`],
+/// and one on a job manager's, whose frame builder refuses a second one
+/// (src/mali/arch.rs `NOT_BUILT_JM_TARGETS`).
+pub fn draw_targets() -> usize {
+    if job_manager() {
+        1
+    } else {
+        DRAW_TARGETS
+    }
+}
+
+/// Whether the GPU at hand can render into the integer surfaces of
+/// [`INTEGER_RT_FORMATS`]: not a job manager's, whose frame builder takes
+/// RGBA8, XRGB8888 and RGB565 targets (src/mali/jm/frame.rs
+/// `NOT_BUILT_TARGET`).
+pub fn renders_integers() -> bool {
+    !job_manager()
+}
+
 /// Vertex-stage texture units (`backend::GLES_VS_TEX_UNITS`): 16, the most
 /// the GL core binds; a vertex shader reads one of them (its look-up's
 /// `MaliShader::sampler`, bound in the vertex resource table). Mesa

@@ -252,8 +252,8 @@ pub fn storage_current(b: &GlesTextureBind) {
 /// something the draw does not do. The GC7000 and the V3D answer with their
 /// MSAA switch (`vivante::backend::msaa_on`, `v3d::backend::msaa_on`: off
 /// until the board has measured it; `gc_debug_set_msaa`,
-/// `v3d_debug_set_msaa` turn it on for that measurement), the PowerVR and
-/// the Mali always yes.
+/// `v3d_debug_set_msaa` turn it on for that measurement), the Mali yes but
+/// on an arch-7 GPU, the PowerVR always yes.
 pub fn window_msaa() -> bool {
     (hooks().window_msaa)()
 }
