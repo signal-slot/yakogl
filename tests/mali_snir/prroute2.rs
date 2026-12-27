@@ -91,20 +91,21 @@ const PRR2: &[Prr2] = &[
     Prr2 { cases: "{info_query,value.assigned.*}.nested_structs_arrays.sampler2D_samplerCube_fragment", name: "nsa" },
 ];
 
-/// A program whose fragment shader is refused before the link (its
-/// constant call to `degrees`, which `glsl_const` leaves to Mesa) and
-/// whose vertex shader stores a generic varying ([`VS_VARYING_GLSL`]).
-/// The programs this was before compile now: an input load at a run-time
+/// A program whose fragment shader is refused before the link (a matrix
+/// product the translation does not build) and whose vertex shader stores
+/// a generic varying ([`VS_VARYING_GLSL`]).
+/// The programs this was before compile now: the constant call to
+/// `degrees` (`deqp_sncc_degrees_float_fs`) since 53cc6a5b4 evaluates it, an input load at a run-time
 /// offset (`deqp_cfold5_idx_varying_vec4_dloop_dyn`) since the fragment
 /// stage keeps such an offset through the link (69b037b91), gl_test's
 /// `texbranch` (`alu_texbranch`) since `nir_opt_copy_prop_vars` keeps the
 /// enclosing control flow on its recursion's stack, as Mesa does, and
 /// `deqp_snir_sdyn_dlnsa_fs` since `nir_opt_load_store_vectorize` takes an
 /// address of several terms.
-const FS_REFUSED: &str = "deqp_sncc_degrees_float_fs";
+const FS_REFUSED: &str = "algfold_189_half";
 
 /// The pass [`FS_REFUSED`]'s fragment shader is refused in.
-const FS_REFUSED_PASS: &str = "glsl_const";
+const FS_REFUSED_PASS: &str = "glsl_to_nir";
 
 /// A vertex shader that stores the generic varying `v` (VAR0).
 const VS_VARYING_GLSL: &str = "#version 100
