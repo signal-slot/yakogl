@@ -1,0 +1,26 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x00000000)
+32x3 %1 = @load_input (%0 (0x0)) (base=1, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1 mediump)
+16x2 %2 = f2f16 %1.xy
+16 %3 = f2f16 %1.z
+16x2 %4 = fneg %2 // preserve:inf
+16 %5 = fneg %3 // preserve:inf
+16 %6 = fadd %2.x, %2.y
+16 %7 = fadd %6, %3
+16 %8 = fadd %4.x, %4.y
+16 %9 = fadd %8, %5
+16 %10 = load_const (0x4000 = 2.000000)
+16 %11 = ffma %10 (2.000000), %9, %7
+32 %12 = f2f32 %11
+32 %13 = load_const (0x00000001 = 0.000000)
+32 %14 = @load_raw_vertex_id_pan
+32 %15 = @load_instance_id
+32x3 %16 = @lea_attr_pan (%13 (0x1), %14, %15) (src_type=float32, desc_set=0)
+64 %17 = pack_64_2x32 %16.xy
+32 %18 = mov %16.z
+@store_global_cvt_pan (%12, %17, %18) (src_type=float32, access=none)
+// succs: b1
+block b1:
+}

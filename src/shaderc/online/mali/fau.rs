@@ -58,6 +58,12 @@ pub const FAU_MAX_WORDS: usize = 128;
 /// [`select_fau_page`]); the layout's 128 words are pages 0 and 1.
 pub const FAU_PAGE_WORDS: usize = 64;
 
+/// The words of the uniform block [`push_ubo`] reads (Mesa's
+/// `MAX_UBO_WORDS`, bi_opt_push_ubo.c:37, is 4096): a word read past them
+/// is [`MaliError::UboRowsFull`]. The block's loads share no word, so they
+/// are at most this many (select.rs `UboLayout::from_loads`).
+pub const UBO_WORDS: usize = 512;
+
 /// `pan_fau_layout` (panfrost/compiler/pan_compiler.h).
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
@@ -167,7 +173,7 @@ pub fn push_ubo(
      * each from its first word up to its last word read, in ascending
      * word order (`range[word]`, then `bi_pick_ubo`); a source names its
      * word as the base of its lanes and the lane (`base + comp`) */
-    const WORDS: usize = 512;
+    const WORDS: usize = UBO_WORDS;
     let mut read = [false; WORDS];
     for i in p.as_slice() {
         for s in i.srcs() {
