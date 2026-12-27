@@ -58,6 +58,10 @@
 # gate-row: row: tools   ok3572-tree-selftest.sh (the OK3572-C tree runner on a fake board.sh, and its slice writer)
 # gate-row: run: selftest_row tools/cts/ok3572-tree-selftest.sh
 set -u
+# The test compares exact text: it must not depend on the host's locale (a
+# LC_ALL that is not installed makes every bash print a setlocale warning).
+export LC_ALL=C
+unset LANGUAGE
 HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=tools/selftest_checks.sh
 . "$HERE/../selftest_checks.sh"
