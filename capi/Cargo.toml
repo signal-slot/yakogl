@@ -86,6 +86,10 @@ pvr-tq-mipmap = ["yakogl/pvr-tq-mipmap"]
 # The Mali's shader NIR compile path (the yakogl crate's own feature; CMake
 # YAKOGL_MALI_SHADER_NIR, Kconfig YAKOGL_MALI_SHADER_NIR). Off by default.
 mali-shader-nir = ["yakogl/mali-shader-nir"]
+# The arch-7 Mali (the yakogl crate's own feature; CMake and Kconfig
+# YAKOGL_MALI_BIFROST). Its compile needs an allocator: this archive's is the
+# C library's malloc (src/lib.rs). Off by default.
+mali-bifrost = ["yakogl/mali-bifrost"]
 # The old walks alone in a Mali build (the yakogl crate's own feature). It
 # does not imply `gpu-mali`.
 mali-old-walks = ["yakogl/mali-old-walks"]
