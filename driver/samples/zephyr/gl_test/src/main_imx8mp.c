@@ -580,7 +580,7 @@ static void report_result(int rc)
 		int only = gc_result_selector();
 		const int f = CONFIG_GC_GL_TEST_SWEEP_FIRST;
 
-		if (only >= GC_RESULT_SWEEP_SEL_LEAKS) {
+		if (only >= (int)GC_RESULT_SWEEP_SEL_LEAKS) {
 			uint32_t timeouts = 0;
 
 			gc_render_counters(&timeouts, NULL, NULL);
@@ -778,7 +778,7 @@ int main(void)
 					/* a KICK_DIFF page: that case alone, or a list */
 					gl_test_kick_diff_cases = 1u << (kd & 0xf);
 					only = kd_list == 0 ? (kd & 0xf) - CONFIG_GC_GL_TEST_SWEEP_FIRST
-							    : GC_RESULT_SWEEP_SEL_LIST + kd_list - 1;
+							    : (int)GC_RESULT_SWEEP_SEL_LIST + kd_list - 1;
 					LOG_INF("gc_gl_test: KICK_DIFF armed for case %d (list %d)",
 						kd & 0xf, kd_list);
 				}
@@ -796,15 +796,15 @@ int main(void)
 				}
 			}
 #endif
-			if (only >= GC_RESULT_SWEEP_SEL_LIST) {
+			if (only >= (int)GC_RESULT_SWEEP_SEL_LIST) {
 				/* a list of the table, in its own order */
-				n = parse_list(only - GC_RESULT_SWEEP_SEL_LIST, list,
+				n = parse_list(only - (int)GC_RESULT_SWEEP_SEL_LIST, list,
 					       GC_RESULT_SWEEP_CASES);
 				LOG_INF("gc_gl_test: list %d, %u cases",
-					only - GC_RESULT_SWEEP_SEL_LIST, n);
+					only - (int)GC_RESULT_SWEEP_SEL_LIST, n);
 			}
 			for (int i = 0; i < GC_RESULT_SWEEP_CASES &&
-					only < GC_RESULT_SWEEP_SEL_LIST; i++) {
+					only < (int)GC_RESULT_SWEEP_SEL_LIST; i++) {
 				int c = CONFIG_GC_GL_TEST_SWEEP_FIRST + i;
 
 				if (only >= 0 && only < GC_RESULT_SWEEP_CASES && i != only) {
@@ -832,7 +832,16 @@ int main(void)
 					s_ab_half);
 			}
 #endif
+			/* int against the unsigned selector macros: a bare -1
+			 * ("no selector") would convert to 0xffffffff and take
+			 * the list branch, running nothing. The casts above
+			 * keep the compare signed. */
 			rc = gl_test_run(gl_test_set_list(list, n, NULL), 0, 0, 0, 0, 0);
+			if (n == 0) {
+				/* a sweep that ran no case proved nothing */
+				LOG_ERR("gc_gl_test: the sweep ran 0 cases");
+				rc = -1;
+			}
 		}
 #else
 		{
