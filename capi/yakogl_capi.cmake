@@ -265,6 +265,11 @@ function(yakogl_add_capi_archive)
   if(YAKOGL_MALI_SHADER_NIR)
     list(APPEND _features "mali-shader-nir")
   endif()
+  # The arch-7 Mali (the crate's `mali-bifrost`), a global too: off unless
+  # the image's GPU is one (Kconfig YAKOGL_MALI_BIFROST).
+  if(YAKOGL_MALI_BIFROST)
+    list(APPEND _features "mali-bifrost")
+  endif()
   # The Vivante back end's STM32MP257F profile (the crate's `vivante-st`), a
   # global too: off unless the image asks for it (Kconfig YAKOGL_VIVANTE_ST).
   if(YAKOGL_VIVANTE_ST)
