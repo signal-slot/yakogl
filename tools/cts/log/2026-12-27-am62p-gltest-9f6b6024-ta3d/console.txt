@@ -1,0 +1,539 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Verdin AM62P console, gl_test case 267 ta3d with HWPerf on, the stand-in commit on 9f6b6024 (redacted)
+07:27:55 [ 1702.429529] IOCTL failed: 00000000c701eeb6 id=0x10000, sub_id=0x10003 action=1, status_code=0x80000007
+07:27:55 [ 1703.723650] watchdog: watchdog0: watchdog did not stop!
+07:27:55 [ 1703.991995] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+07:27:55 [ 1704.001466] watchdog: watchdog0: watchdog did not stop!
+07:27:55 [ 1704.100376] failed to disconnect on suspend
+07:27:55 [ 1704.106625] reboot: Restarting system
+07:27:55 ?
+07:27:55 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+07:27:55 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+07:27:55 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+07:27:55 SPL initial stack usage: 17088 bytes
+07:27:55 Trying to boot from MMC1
+07:27:55 Authentication passed
+07:27:55 Authentication passed
+07:27:55 Authentication passed
+07:27:55 Loading Environment from nowhere... OK
+07:27:55 init_env from device 9 not supported!
+07:27:55 Authentication passed
+07:27:55 Authentication passed
+07:27:55 Starting ATF on ARM64 core...
+07:27:55 
+07:27:55 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+07:27:55 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+07:27:55 
+07:27:55 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+07:27:55 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+07:27:55 SPL initial stack usage: 1920 bytes
+07:27:55 HW CFG: 0x00
+07:27:55 Trying to boot from MMC1
+07:27:55 Authentication passed
+07:27:55 Authentication passed
+07:27:55 
+07:27:55 
+07:27:55 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+07:27:55 
+07:27:55 SoC:   AM62PX SR1.0 HS-FS
+07:27:55 DRAM:  2 GiB
+07:27:55 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+07:27:55 Core:  161 devices, 34 uclasses, devicetree: separate
+07:27:55 MMC:   mmc@fa10000: 0, mmc@fa00000: 1
+07:27:55 Loading Environment from MMC... OK
+07:27:55 In:    serial@2800000
+07:27:55 Out:   serial@2800000
+07:27:55 Err:   serial@2800000
+07:27:55 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+07:27:55 Serial#: <serial>
+07:27:55 Carrier: Toradex Dahlia V1.1C, Serial# <serial>
+07:27:55 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+07:27:55 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for mdio@f00: addr 7
+07:27:55 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+07:27:55 
+07:27:55 Hit any key to stop autoboot:  0 
+07:27:55 yakogl-netboot: once=ta3d-befe023b7d8dce40-1798356405
+07:27:55 Saving Environment to MMC... Writing to MMC(0)... OK
+07:27:55 yakogl-netboot: cleared
+07:27:55 3833392 bytes read in 42 ms (87 MiB/s)
+07:27:55 yakogl-netboot: go 0x82000000
+07:27:55 ## Starting application at 0x82000000 ...
+07:27:55 Hrsample: build tree=aa0478630 table=6c5b8a70
+07:27:55 I: rti_arm: armed preload 0xef rate 32768 Hz: expiry 60000 ms, fed for 150 s
+07:27:55 board: watchdog armed
+07:27:55 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+07:27:55 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+07:27:55 I: VP clock source 51200000 Hz (pixel clock 51200000 Hz)
+07:27:55 I: DSS rev 0x64040901
+07:27:55 I: DSS ready: VP2 1024x600 @ 51200000 Hz, safety layer ARGB8888 at 0x84481040
+07:27:55 I: TISCI: power domain 237 on
+07:27:55 I: TISCI: power domain 242 on
+07:27:55 I: TISCI: GPU clock 237/3 = 800000000 Hz
+07:27:55 I: TISCI: GPU clock 237/3 runs at 800000000 Hz
+07:27:55 I: GPU regs 0xfd80000 (512 KiB) mapped at 0xfd80000
+07:27:55 I: CORE_ID = 0x002400350068031c -> BVNC 36.53.104.796
+07:27:55 I: PowerVR BXS-4-64 MC1 alive (BVNC 36.53.104.796)
+07:27:55 I: GPU bring-up milestone 1 complete (power + BVNC readback)
+07:27:55 I: GPU core clock measured: 800 MHz (CR_TIMER 31252 ticks in 10 ms)
+07:27:55 I: GPU carveout phys 0x97800000 (64 MiB) mapped at 0x8e000000
+07:27:55 I: DDK FW: code@0x0 (196608 B), data@0x80000 (135168 B), objs from 0xc0000
+07:27:55 I: DDK FW: 229376-byte image for DDK 25.2 loaded (code 0x0, data 0x80000, rodata 0xa0000)
+07:27:55 I: runtime cfg: ActivePMLatency 5 ms
+07:27:55 I: HWPerf on: buffer 1024 KiB at fw 0x400d9000, filter 0x030307080ffbfffe
+07:27:55 I: FWIF structs built (KCCB/FWCCB/sysinit/osinit); heap used to 0x1d9c00
+07:27:55 I: MMU: FW heap mapped (4096 KiB main + 192 KiB config of the 32 MiB window), PC root phys=0x97c30000
+07:27:55 I: M3 complete (MMU + FW load + FWIF structs). Booting FW core...
+07:27:55 I: FW boot: firmware_started=0x1 after ~1 ms
+07:27:55 I: GPU bring-up milestone 4 complete (firmware booted)
+07:27:55 I: DDK FW: skipping open-FW healthcheck; render KICK drives the FW
+07:27:55 I: render: scaffolding built; awaiting final cmd_transfer regs (pvr_render_regs.h) before first GPU draw
+07:27:55 I: DSI host reset: TISCI devices 231 and 238 off and on
+07:27:55 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+07:27:55 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+07:27:55 I: D-PHY: 307812500 bit/s per lane, band 5
+07:27:55 I: DSI link up: 4 lanes, sync events, line 4047 B, 307812500 bit/s per lane
+07:27:55 I: sn65dsi8x: ID "58ISD" rev 0x01 (attempt 1)
+07:27:55 I: sn65dsi8x: up, DSI 153600 kHz (range 0x1e), LVDS 51200 kHz = /3 (range 1), fmt 0x68
+07:27:55 I: sn65dsi8x: link clean (IRQ_STAT 0x00)
+07:27:55 W: display link: attempt 1, bridge 0a=0x83 e0=0x00 e1=0x00 e5=0x00, DSI MCTL_MAIN_STS=0x0000003f VID_MODE_STS=0x00000001 reset=yes
+07:27:55 W: bridge up, video on, IRQ_STAT 0x00, at 312 ms
+07:27:55 W: backlight on at 317 ms
+07:27:55 I: SN65DSI8x up: lvds range 1, dsi range 30, div 2, fmt 0x68, IRQ_STAT 0x00
+07:27:55 *** Booting Zephyr OS build af17c0c8aa2a ***
+07:27:55 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+07:27:55 Secondary CPU core 1 (MPID:0x1) is up
+07:27:55 Secondary CPU core 2 (MPID:0x2) is up
+07:27:55 Secondary CPU core 3 (MPID:0x3) is up
+07:27:55 gl_test: PVR_BACKEND_OPT_FS_TEMPS_MIN=0
+07:27:55 gl_test: the list 267 (1 cases) on one context
+07:27:55 gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+07:27:55 I: render: parameter buffer: carveout 64 MiB -> 448 pages listed, 4096 max, grow 256, pool 0 pages
+07:27:55 I: freelist id=1 np=512 max=4096 backing=1536 fpm=0 ebase=3584 arr.gpu=0xfa00000000 pages_phys=0x98058000 cur_dev=0xfa00003800 pfn[3584]=0x00098058 pfn[4095]=0x00098257
+07:27:55 I: freelist id=2 np=512 max=4096 backing=1536 fpm=0 ebase=3584 arr.gpu=0xfa00004000 pages_phys=0x9865c000 cur_dev=0xfa00007800 pfn[3584]=0x0009865c pfn[4095]=0x0009885b
+07:27:55 I: freelist id=3 np=26 max=32 backing=26 fpm=0 ebase=4 arr.gpu=0xfa00008000 pages_phys=0x98c60000 cur_dev=0xfa00008010 pfn[4]=0x00098c60 pfn[31]=0x00000000
+07:27:55 I: render: pds0: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 f4000002 | @0x80: f00a0101 f00b0201  usc0: 0580a044 ff000000 00000000 00000000
+07:28:28 I: render: init ok (PB@0x8000000000 border@0x8000200000 eot_usc_off=0x1000 gen_b=0xe34000 pds_b=0x1000 usc_b=0xb000)
+07:28:28 I: render: end-of-tile PDS program moves 4 PBE states (pvr_render_eot_four_rt), info 0x00000204
+07:28:28 I: osal(zephyr): ready (regs=0xfd80000)
+07:28:28 I: pvr_backend: init ok (pds arena off 0x1000, gen arena 0x8043f00000, vdm 0x8000e34000, clear_fs off 0xd000)
+07:28:28 gl_test:   ta3d: A's program linked     = 0x00000001  want 0x00000001  ok  [check 1]
+07:28:28 gl_test:   ta3d: A's framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 2]
+07:28:28 I: render: hc dwords: 00000000 01f702bf 00000088 00000000 00000088 00000000 00000000 00002000 0001f02b 00000060 00000000 00300000 00200000 00000000 00000000 00000000
+07:28:28 I: render: hrt[0]: 0000c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+07:28:28 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+07:28:28 I: render: hrt[16]: 00000000 401eac00 00000000 00000000 401d9c80 401d9c00 401d9c40 00000000
+07:28:28 I: render: hrt[24]: 00000000 00000000 00eba000 00000080 00000000 00000000 00000000 00000000
+07:28:28 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00eb6000 00000080 00ecc000 00000080
+07:28:28 I: render: hrt[40]: 00ebc000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+07:28:28 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+07:28:28 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+07:28:28 I: render: HWRT 704x504 x1 te_screen=0x0001f02b mtile1=0x00300000 mtile2=0x00200000 isp_mtile=0x000c0008 stride=96 rgn=384 tpc=8192 teaa=0
+07:28:28 I: render: hc dwords: 00000000 01f702bf 00000088 00000000 00000088 00000000 00000000 00002000 0001f02b 00000060 00000000 00300000 00200000 00000000 00000000 00000000
+07:28:28 I: render: hrt[0]: 00010000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+07:28:28 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+07:28:28 I: render: hrt[16]: 00000000 401ead80 00000000 00000000 401d9c80 401d9c00 401d9c40 00000000
+07:28:28 I: render: hrt[24]: 00000000 00000000 00ed1000 00000080 00000000 00000000 00000000 00000000
+07:28:28 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00ecd000 00000080 00ee3000 00000080
+07:28:28 I: render: hrt[40]: 00ed3000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+07:28:28 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+07:28:28 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+07:28:28 I: render: HWRT 704x504 x1 te_screen=0x0001f02b mtile1=0x00300000 mtile2=0x00200000 isp_mtile=0x000c0008 stride=96 rgn=384 tpc=8192 teaa=0
+07:28:28 gl_test: ta3d: A 2816 visible quads and 2 culled draws (64768 tris): TA busy 3032 us, 3D busy 1309 us, 1 kicks a frame
+07:28:28 gl_test: ta3d: A 2816 visible quads and 6 culled draws (183040 tris): TA busy 8445 us, 3D busy 1306 us, 1 kicks a frame
+07:28:28 gl_test: ta3d: A 2816 visible quads and 8 culled draws (242176 tris): TA busy 11158 us, 3D busy 1309 us, 1 kicks a frame
+07:28:28 gl_test:   ta3d: error after A's setup  = 0x00000000  want 0x00000000  ok  [check 3]
+07:28:28 gl_test:   ta3d: B's programs linked    = 0x00000002  want 0x00000002  ok  [check 4]
+07:28:28 gl_test:   ta3d: B's framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 5]
+07:28:28 gl_test:   ta3d: B's framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 6]
+07:28:28 gl_test:   ta3d: B's framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 7]
+07:28:28 I: render: hc dwords: 00000000 0257031f 00000088 00000000 00000088 00000000 00000000 00002000 00025031 0000008c 00000000 00380000 00280000 00000000 00000000 00000000
+07:28:28 I: render: hrt[0]: 00014000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+07:28:28 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+07:28:28 I: render: hrt[16]: 00000000 401eaf00 00000000 00000000 401d9c80 401d9c00 401d9c40 00000000
+07:28:28 I: render: hrt[24]: 00000000 00000000 00ef2000 00000080 00000000 00000000 00000000 00000000
+07:28:28 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00eee000 00000080 00f04000 00000080
+07:28:28 I: render: hrt[40]: 00ef4000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+07:28:28 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+07:28:28 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+07:28:28 I: render: HWRT 800x600 x1 te_screen=0x00025031 mtile1=0x00380000 mtile2=0x00280000 isp_mtile=0x000e000a stride=140 rgn=560 tpc=8192 teaa=0
+07:28:28 I: render: hc dwords: 00000000 0257031f 00000088 00000000 00000088 00000000 00000000 00002000 00025031 0000008c 00000000 00380000 00280000 00000000 00000000 00000000
+07:28:28 I: render: hrt[0]: 00018000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+07:28:28 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+07:28:28 I: render: hrt[16]: 00000000 401eb080 00000000 00000000 401d9c80 401d9c00 401d9c40 00000000
+07:28:28 I: render: hrt[24]: 00000000 00000000 00f09000 00000080 00000000 00000000 00000000 00000000
+07:28:28 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00f05000 00000080 00f1b000 00000080
+07:28:28 I: render: hrt[40]: 00f0b000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+07:28:28 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+07:28:28 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+07:28:28 I: render: HWRT 800x600 x1 te_screen=0x00025031 mtile1=0x00380000 mtile2=0x00280000 isp_mtile=0x000e000a stride=140 rgn=560 tpc=8192 teaa=0
+07:28:28 gl_test: ta3d: B tex: 3D busy 2233 us at 2 layers, 8686 us at 8: 1075 us a layer + 83 us
+07:28:28 gl_test: ta3d: B math: 3D busy 4616 us at 2 layers, 18438 us at 8: 2303 us a layer + 10 us
+07:28:28 gl_test:   ta3d: error after B's setup  = 0x00000000  want 0x00000000  ok  [check 8]
+07:28:28 gl_test: ta3d variant none begin: 0 B frames (tex) of 0, 0, 0 thousandths of a layer, lead 0 us, 208 jobs
+07:28:59 I: pvr-hwperf: from=0 widx=103520 wrap=0 size=1048576 fw_drops=0 packets=1868 dropped=0 other=92 tasks=88 unmatched=0 open=0 overflow=0 span_ticks=5136378 span_ns=1643640960 busy_ticks=1232652 busy_ns=394448640 busy_open_ns=0 busy_cut=0 err=None
+07:28:59 I: pvr-hwperf lane=ta tasks=44 gpu_ticks=508045 gpu_ns=162574400 k2s_n=44 k2s_ticks=18205 k2s_ns=5825600 k2s_ref_n=0 k2s_fb_n=44
+07:28:59 I: pvr-hwperf lane=3d tasks=44 gpu_ticks=724607 gpu_ns=231874240 k2s_n=44 k2s_ticks=209424 k2s_ns=67015680 k2s_ref_n=0 k2s_fb_n=44
+07:28:59 gl_test: ta3d variant none job 0 kick seq 45 lane ta ctx 1 queued 128 start 53784 end 64966
+07:28:59 gl_test: ta3d variant none job 0 kick seq 45 lane 3d ctx 1 queued 11477 start 65133 end 66484
+07:28:59 gl_test: ta3d variant none job 1 kick seq 46 lane ta ctx 1 queued 128 start 17587 end 28787
+07:28:59 gl_test: ta3d variant none job 1 kick seq 46 lane 3d ctx 1 queued 11495 start 28954 end 30306
+07:28:59 gl_test: ta3d variant none job 2 kick seq 47 lane ta ctx 1 queued 126 start 17575 end 28763
+07:28:59 gl_test: ta3d variant none job 2 kick seq 47 lane 3d ctx 1 queued 11480 start 28929 end 30280
+07:28:59 gl_test: ta3d variant none busy: 208 jobs, TA busy us median 11155 p10 11147 p90 11162 min 11132 max 11176, 3D busy us median 1308, wall us median 13940, reposts 0
+07:28:59 gl_test: ta3d variant none hwperf: 208 jobs, 0 not read: queued us median 128 p10 126 p90 129 min 125 max 131; run us median 11194 p10 11186 p90 11201 min 11172 max 11215
+07:28:59 gl_test: ta3d variant none hwperf: covered us median 0 p10 0 p90 0 min 0 max 0; 3D starts inside 0:208 1:0 2:0 3+:0; 3D ends inside 0:208 1:0 2:0 3+:0; B 3D us median 0 (first), 0 (last)
+07:28:59 gl_test: ta3d variant none run us histogram from 11000 step 250: 208
+07:28:59 gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 9]
+07:28:59 gl_test: ta3d variant cover begin: 1 B frames (tex) of 31061, 0, 0 thousandths of a layer, lead 1500 us, 208 jobs
+07:28:59 W: render: fence 254 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (1 so far) site=finish last_posted=254
+07:28:59 W: render: fence 256 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (2 so far) site=finish last_posted=256
+07:28:59 I: pvr-hwperf: from=675088 widx=686000 wrap=0 size=1048576 fw_drops=0 packets=194 dropped=0 other=4 tasks=8 unmatched=0 open=0 overflow=0 span_ticks=504047 span_ns=161295040 busy_ticks=260710 busy_ns=83427200 busy_open_ns=0 busy_cut=0 err=None
+07:28:59 I: pvr-hwperf lane=ta tasks=4 gpu_ticks=161418 gpu_ns=51653760 k2s_n=4 k2s_ticks=1655 k2s_ns=529600 k2s_ref_n=0 k2s_fb_n=4
+07:28:59 I: pvr-hwperf lane=3d tasks=4 gpu_ticks=256939 gpu_ns=82220480 k2s_n=4 k2s_ticks=64991 k2s_ns=20797120 k2s_ref_n=0 k2s_fb_n=4
+07:28:59 W: render: fence 258 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (3 so far) site=finish last_posted=258
+07:28:59 gl_test: ta3d variant cover job 0 kick seq 257 lane ta ctx 2 queued 127 start 47439 end 48048
+07:28:59 gl_test: ta3d variant cover job 0 kick seq 258 lane ta ctx 1 queued 129 start 50000 end 75277
+07:28:59 gl_test: ta3d variant cover job 0 kick seq 257 lane 3d ctx 2 queued 893 start 48205 end 87973
+07:28:59 gl_test: ta3d variant cover job 0 kick seq 258 lane 3d ctx 1 queued 38241 start 88112 end 89451
+07:28:59 W: render: fence 260 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (4 so far) site=finish last_posted=260
+07:28:59 gl_test: ta3d variant cover job 1 kick seq 259 lane ta ctx 2 queued 130 start 37125 end 37727
+07:28:59 gl_test: ta3d variant cover job 1 kick seq 260 lane ta ctx 1 queued 130 start 39682 end 64956
+07:28:59 gl_test: ta3d variant cover job 1 kick seq 259 lane 3d ctx 2 queued 891 start 37885 end 77645
+07:28:59 gl_test: ta3d variant cover job 1 kick seq 260 lane 3d ctx 1 queued 38232 start 77784 end 79136
+07:28:59 W: render: fence 262 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (5 so far) site=finish last_posted=262
+07:28:59 gl_test: ta3d variant cover job 2 kick seq 261 lane ta ctx 2 queued 127 start 37115 end 37719
+07:28:59 gl_test: ta3d variant cover job 2 kick seq 262 lane ta ctx 1 queued 128 start 39676 end 64907
+07:28:59 gl_test: ta3d variant cover job 2 kick seq 261 lane 3d ctx 2 queued 887 start 37875 end 77634
+07:28:59 gl_test: ta3d variant cover job 2 kick seq 262 lane 3d ctx 1 queued 38225 start 77773 end 79126
+07:28:59 W: render: fence 264 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (6 so far) site=finish last_posted=264
+07:28:59 W: render: fence 266 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (7 so far) site=finish last_posted=266
+07:28:59 W: render: fence 268 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (8 so far) site=finish last_posted=268
+07:28:59 W: pvr-hwperf: from=1043520 widx=96 wrap=1048608 size=1048576 fw_drops=0 packets=91 dropped=0 other=1 tasks=4 unmatched=0 open=0 overflow=0 span_ticks=144349 span_ns=46191680 busy_ticks=130405 busy_ns=41729600 busy_open_ns=0 busy_cut=0 err=Some(Truncated { off: 5048, need: 24, have: 8 })
+07:28:59 gl_test: ta3d variant cover busy: 208 jobs, TA busy us median 25767 p10 25745 p90 25791 min 25723 max 25827, 3D busy us median 41029, wall us median 45744, reposts 210
+07:28:59 gl_test: ta3d variant cover hwperf: 208 jobs, 0 not read: queued us median 130 p10 128 p90 131 min 126 max 133; run us median 25241 p10 25219 p90 25262 min 25196 max 25299
+07:28:59 gl_test: ta3d variant cover hwperf: covered us median 25241 p10 25219 p90 25262 min 25196 max 25299; 3D starts inside 0:208 1:0 2:0 3+:0; 3D ends inside 0:208 1:0 2:0 3+:0; B 3D us median 39761 (first), 39761 (last)
+07:28:59 gl_test: ta3d variant cover run us histogram from 25000 step 250: 144 64
+07:28:59 gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 10]
+07:28:59 gl_test: ta3d variant endstart begin: 2 B frames (tex) of 14453, 31061, 0 thousandths of a layer, lead 0 us, 208 jobs
+07:28:59 I: pvr-hwperf: from=727840 widx=742624 wrap=1048608 size=1048576 fw_drops=0 packets=259 dropped=0 other=4 tasks=12 unmatched=0 open=0 overflow=0 span_ticks=600724 span_ns=192231680 busy_ticks=355922 busy_ns=113895040 busy_open_ns=0 busy_cut=0 err=None
+07:28:59 I: pvr-hwperf lane=ta tasks=6 gpu_ticks=162542 gpu_ns=52013440 k2s_n=6 k2s_ticks=2495 k2s_ns=798400 k2s_ref_n=0 k2s_fb_n=6
+07:28:59 I: pvr-hwperf lane=3d tasks=6 gpu_ticks=353081 gpu_ns=112985920 k2s_n=6 k2s_ticks=68650 k2s_ns=21968000 k2s_ref_n=0 k2s_fb_n=6
+07:28:59 gl_test: ta3d variant endstart job 0 kick seq 679 lane ta ctx 2 queued 130 start 46701 end 47018
+07:28:59 gl_test: ta3d variant endstart job 0 kick seq 680 lane ta ctx 2 queued 132 start 50283 end 50903
+07:28:59 gl_test: ta3d variant endstart job 0 kick seq 679 lane 3d ctx 2 queued 604 start 47175 end 66602
+07:28:59 gl_test: ta3d variant endstart job 0 kick seq 681 lane ta ctx 1 queued 131 start 51355 end 76523
+07:28:59 gl_test: ta3d variant endstart job 0 kick seq 680 lane 3d ctx 2 queued 16589 start 66740 end 102433
+07:28:59 gl_test: ta3d variant endstart job 0 kick seq 681 lane 3d ctx 1 queued 51344 start 102568 end 103919
+07:28:59 gl_test: ta3d variant endstart job 1 kick seq 682 lane ta ctx 2 queued 128 start 53898 end 54215
+07:28:59 gl_test: ta3d variant endstart job 1 kick seq 683 lane ta ctx 2 queued 129 start 57471 end 58080
+07:28:59 gl_test: ta3d variant endstart job 1 kick seq 682 lane 3d ctx 2 queued 600 start 54370 end 73803
+07:28:59 gl_test: ta3d variant endstart job 1 kick seq 684 lane ta ctx 1 queued 132 start 58554 end 83734
+07:29:34 gl_test: ta3d variant endstart job 1 kick seq 683 lane 3d ctx 2 queued 16600 start 73942 end 109650
+07:29:34 gl_test: ta3d variant endstart job 1 kick seq 684 lane 3d ctx 1 queued 51363 start 109785 end 111136
+07:29:34 gl_test: ta3d variant endstart job 2 kick seq 685 lane ta ctx 2 queued 129 start 53896 end 54210
+07:29:34 gl_test: ta3d variant endstart job 2 kick seq 686 lane ta ctx 2 queued 130 start 57475 end 58093
+07:29:34 gl_test: ta3d variant endstart job 2 kick seq 685 lane 3d ctx 2 queued 600 start 54366 end 73811
+07:29:34 gl_test: ta3d variant endstart job 2 kick seq 687 lane ta ctx 1 queued 132 start 58549 end 83675
+07:29:34 gl_test: ta3d variant endstart job 2 kick seq 686 lane 3d ctx 2 queued 16605 start 73950 end 109634
+07:29:34 gl_test: ta3d variant endstart job 2 kick seq 687 lane 3d ctx 1 queued 51353 start 109770 end 111111
+07:29:34 W: render: fence 810 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (256 so far) site=finish last_posted=810
+07:29:34 W: pvr-hwperf: from=1048248 widx=6680 wrap=1048616 size=1048576 fw_drops=0 packets=122 dropped=0 other=2 tasks=6 unmatched=0 open=0 overflow=0 span_ticks=186560 span_ns=59699200 busy_ticks=177922 busy_ns=56935040 busy_open_ns=0 busy_cut=0 err=Some(Truncated { off: 288, need: 80, have: 40 })
+07:29:34 W: pvr-hwperf: from=1043280 widx=1712 wrap=1048616 size=1048576 fw_drops=0 packets=122 dropped=0 other=2 tasks=5 unmatched=1 open=1 overflow=0 span_ticks=186518 span_ns=59685760 busy_ticks=96839 busy_ns=30988480 busy_open_ns=37120 busy_cut=0 err=Some(Truncated { off: 5288, need: 24, have: 8 })
+07:29:34 gl_test: ta3d variant endstart busy: 208 jobs, TA busy us median 25938 p10 25893 p90 25998 min 25839 max 26050, 3D busy us median 56356, wall us median 59122, reposts 210
+07:29:34 gl_test: ta3d variant endstart hwperf: 207 jobs, 1 not read: queued us median 131 p10 129 p90 132 min 127 max 135; run us median 25120 p10 25077 p90 25177 min 25027 max 25225
+07:29:34 gl_test: ta3d variant endstart hwperf: covered us median 24978 p10 24937 p90 25037 min 24884 max 25083; 3D starts inside 0:0 1:207 2:0 3+:0; 3D ends inside 0:0 1:207 2:0 3+:0; B 3D us median 19456 (first), 35675 (last)
+07:29:34 gl_test: ta3d variant endstart run us histogram from 25000 step 250: 207
+07:29:34 gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 11]
+07:29:34 gl_test: ta3d variant end45 begin: 1 B frames (tex) of 4593, 0, 0 thousandths of a layer, lead 1000 us, 208 jobs
+07:29:34 I: pvr-hwperf: from=115120 widx=124208 wrap=1048616 size=1048576 fw_drops=0 packets=158 dropped=0 other=4 tasks=8 unmatched=0 open=0 overflow=0 span_ticks=346004 span_ns=110721280 busy_ticks=106198 busy_ns=33983360 busy_open_ns=0 busy_cut=0 err=None
+07:29:34 I: pvr-hwperf lane=ta tasks=4 gpu_ticks=86701 gpu_ns=27744320 k2s_n=4 k2s_ticks=1664 k2s_ns=532480 k2s_ref_n=0 k2s_fb_n=4
+07:29:34 I: pvr-hwperf lane=3d tasks=4 gpu_ticks=45279 gpu_ns=14489280 k2s_n=4 k2s_ticks=26316 k2s_ns=8421120 k2s_ref_n=0 k2s_fb_n=4
+07:29:34 gl_test: ta3d variant end45 job 0 kick seq 1307 lane ta ctx 2 queued 126 start 44610 end 44752
+07:29:34 gl_test: ta3d variant end45 job 0 kick seq 1307 lane 3d ctx 2 queued 423 start 44907 end 50788
+07:29:34 gl_test: ta3d variant end45 job 0 kick seq 1308 lane ta ctx 1 queued 134 start 46676 end 60401
+07:29:34 gl_test: ta3d variant end45 job 0 kick seq 1308 lane 3d ctx 1 queued 14023 start 60565 end 61914
+07:29:34 gl_test: ta3d variant end45 job 1 kick seq 1309 lane ta ctx 2 queued 126 start 34426 end 34570
+07:29:34 gl_test: ta3d variant end45 job 1 kick seq 1309 lane 3d ctx 2 queued 425 start 34726 end 40617
+07:29:34 gl_test: ta3d variant end45 job 1 kick seq 1310 lane ta ctx 1 queued 132 start 36492 end 50206
+07:29:34 gl_test: ta3d variant end45 job 1 kick seq 1310 lane 3d ctx 1 queued 14011 start 50371 end 51721
+07:29:34 gl_test: ta3d variant end45 job 2 kick seq 1311 lane ta ctx 2 queued 127 start 34433 end 34576
+07:29:34 gl_test: ta3d variant end45 job 2 kick seq 1311 lane 3d ctx 2 queued 424 start 34730 end 40614
+07:29:34 gl_test: ta3d variant end45 job 2 kick seq 1312 lane ta ctx 1 queued 132 start 36497 end 50219
+07:29:34 gl_test: ta3d variant end45 job 2 kick seq 1312 lane 3d ctx 1 queued 14019 start 50384 end 51736
+07:29:34 gl_test: ta3d variant end45 busy: 208 jobs, TA busy us median 13787 p10 13774 p90 13797 min 13764 max 13811, 3D busy us median 7148, wall us median 18103, reposts 0
+07:29:34 gl_test: ta3d variant end45 hwperf: 208 jobs, 0 not read: queued us median 133 p10 132 p90 135 min 130 max 137; run us median 13722 p10 13710 p90 13733 min 13702 max 13745
+07:29:34 gl_test: ta3d variant end45 hwperf: covered us median 4115 p10 4104 p90 4126 min 4096 max 4135; 3D starts inside 0:208 1:0 2:0 3+:0; 3D ends inside 0:0 1:208 2:0 3+:0; B 3D us median 5882 (first), 5882 (last)
+07:29:34 gl_test: ta3d variant end45 run us histogram from 13500 step 250: 208
+07:29:34 gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 12]
+07:29:34 gl_test: ta3d variant end80 begin: 1 B frames (tex) of 8226, 0, 0 thousandths of a layer, lead 1000 us, 208 jobs
+07:29:34 I: pvr-hwperf: from=1033584 widx=1042928 wrap=1048616 size=1048576 fw_drops=0 packets=162 dropped=0 other=4 tasks=8 unmatched=0 open=0 overflow=0 span_ticks=359852 span_ns=115152640 busy_ticks=124184 busy_ns=39738880 busy_open_ns=0 busy_cut=0 err=None
+07:29:34 I: pvr-hwperf lane=ta tasks=4 gpu_ticks=105166 gpu_ns=33653120 k2s_n=4 k2s_ticks=1664 k2s_ns=532480 k2s_ref_n=0 k2s_fb_n=4
+07:29:34 I: pvr-hwperf lane=3d tasks=4 gpu_ticks=77841 gpu_ns=24909120 k2s_n=4 k2s_ticks=43124 k2s_ns=13799680 k2s_ref_n=0 k2s_fb_n=4
+07:29:34 gl_test: ta3d variant end80 job 0 kick seq 1727 lane ta ctx 2 queued 125 start 45411 end 45621
+07:29:34 gl_test: ta3d variant end80 job 0 kick seq 1727 lane 3d ctx 2 queued 488 start 45774 end 56880
+07:29:34 gl_test: ta3d variant end80 job 0 kick seq 1728 lane ta ctx 1 queued 130 start 47476 end 64090
+07:29:34 gl_test: ta3d variant end80 job 0 kick seq 1728 lane 3d ctx 1 queued 16910 start 64255 end 65605
+07:29:34 W: pvr-hwperf: from=1047808 widx=4128 wrap=1048608 size=1048576 fw_drops=0 packets=85 dropped=0 other=2 tasks=4 unmatched=0 open=0 overflow=0 span_ticks=172331 span_ns=55145920 busy_ticks=62166 busy_ns=19893120 busy_open_ns=0 busy_cut=0 err=Some(Truncated { off: 720, need: 80, have: 48 })
+07:29:34 gl_test: ta3d variant end80 job 1 kick seq 1729 lane ta ctx 2 queued 126 start 34899 end 35112
+07:29:34 gl_test: ta3d variant end80 job 1 kick seq 1729 lane 3d ctx 2 queued 496 start 35268 end 46355
+07:29:34 gl_test: ta3d variant end80 job 1 kick seq 1730 lane ta ctx 1 queued 135 start 36966 end 53598
+07:29:34 gl_test: ta3d variant end80 job 1 kick seq 1730 lane 3d ctx 1 queued 16930 start 53761 end 55112
+07:29:34 gl_test: ta3d variant end80 job 2 kick seq 1731 lane ta ctx 2 queued 127 start 60133 end 60347
+07:29:34 gl_test: ta3d variant end80 job 2 kick seq 1731 lane 3d ctx 2 queued 496 start 60501 end 71603
+07:29:34 gl_test: ta3d variant end80 job 2 kick seq 1732 lane ta ctx 1 queued 135 start 62200 end 78817
+07:29:34 gl_test: ta3d variant end80 job 2 kick seq 1732 lane 3d ctx 1 queued 16919 start 78984 end 80338
+07:29:34 gl_test: ta3d variant end80 busy: 208 jobs, TA busy us median 16755 p10 16741 p90 16766 min 16723 max 16789, 3D busy us median 12367, wall us median 21443, reposts 0
+07:29:34 gl_test: ta3d variant end80 hwperf: 208 jobs, 0 not read: queued us median 135 p10 134 p90 137 min 130 max 139; run us median 16627 p10 16613 p90 16638 min 16595 max 16658
+07:29:34 gl_test: ta3d variant end80 hwperf: covered us median 9409 p10 9394 p90 9419 min 9381 max 9429; 3D starts inside 0:208 1:0 2:0 3+:0; 3D ends inside 0:0 1:208 2:0 3+:0; B 3D us median 11103 (first), 11103 (last)
+07:29:34 gl_test: ta3d variant end80 run us histogram from 16500 step 250: 208
+07:29:34 gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 13]
+07:29:34 gl_test: ta3d variant short3 begin: 3 B frames (tex) of 1479, 1479, 1479 thousandths of a layer, lead 0 us, 208 jobs
+07:29:34 I: render: hc dwords: 00000000 0257031f 00000088 00000000 00000088 00000000 00000000 00002000 00025031 0000008c 00000000 00380000 00280000 00000000 00000000 00000000
+07:29:34 I: render: hrt[0]: 0001c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+07:29:34 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+07:29:34 I: render: hrt[16]: 00000000 401eb200 00000000 00000000 401d9c80 401d9c00 401d9c40 00000000
+07:30:09 I: render: hrt[24]: 00000000 00000000 00f24000 00000080 00000000 00000000 00000000 00000000
+07:30:09 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00f20000 00000080 00f36000 00000080
+07:30:09 I: render: hrt[40]: 00f26000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+07:30:09 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+07:30:09 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+07:30:09 I: render: HWRT 800x600 x1 te_screen=0x00025031 mtile1=0x00380000 mtile2=0x00280000 isp_mtile=0x000e000a stride=140 rgn=560 tpc=8192 teaa=0
+07:30:09 I: render: hc dwords: 00000000 0257031f 00000088 00000000 00000088 00000000 00000000 00002000 00025031 0000008c 00000000 00380000 00280000 00000000 00000000 00000000
+07:30:09 I: render: hrt[0]: 00020000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+07:30:09 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+07:30:09 I: render: hrt[16]: 00000000 401eb380 00000000 00000000 401d9c80 401d9c00 401d9c40 00000000
+07:30:09 I: render: hrt[24]: 00000000 00000000 00f3b000 00000080 00000000 00000000 00000000 00000000
+07:30:09 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00f37000 00000080 00f4d000 00000080
+07:30:09 I: render: hrt[40]: 00f3d000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+07:30:09 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+07:30:09 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+07:30:09 I: render: HWRT 800x600 x1 te_screen=0x00025031 mtile1=0x00380000 mtile2=0x00280000 isp_mtile=0x000e000a stride=140 rgn=560 tpc=8192 teaa=0
+07:30:09 I: pvr-hwperf: from=905152 widx=921536 wrap=1048608 size=1048576 fw_drops=0 packets=288 dropped=0 other=8 tasks=16 unmatched=0 open=0 overflow=0 span_ticks=895699 span_ns=286623680 busy_ticks=110154 busy_ns=35249280 busy_open_ns=0 busy_cut=0 err=None
+07:30:09 I: pvr-hwperf lane=ta tasks=8 gpu_ticks=75676 gpu_ns=24216320 k2s_n=8 k2s_ticks=3715 k2s_ns=1188800 k2s_ref_n=0 k2s_fb_n=8
+07:30:09 I: pvr-hwperf lane=3d tasks=8 gpu_ticks=42163 gpu_ns=13492160 k2s_n=8 k2s_ticks=25150 k2s_ns=8048000 k2s_ref_n=0 k2s_fb_n=8
+07:30:09 gl_test: ta3d variant short3 job 0 kick seq 2151 lane ta ctx 2 queued 129 start 45070 end 45167
+07:30:09 gl_test: ta3d variant short3 job 0 kick seq 2152 lane ta ctx 2 queued 309 start 45539 end 45651
+07:30:09 gl_test: ta3d variant short3 job 0 kick seq 2153 lane ta ctx 2 queued 409 start 45930 end 46034
+07:30:09 gl_test: ta3d variant short3 job 0 kick seq 2151 lane 3d ctx 2 queued 382 start 45323 end 47163
+07:30:09 gl_test: ta3d variant short3 job 0 kick seq 2152 lane 3d ctx 2 queued 2106 start 47336 end 49470
+07:30:09 gl_test: ta3d variant short3 job 0 kick seq 2153 lane 3d ctx 2 queued 4088 start 49609 end 51744
+07:30:09 gl_test: ta3d variant short3 job 0 kick seq 2154 lane ta ctx 1 queued 193 start 46778 end 60760
+07:30:09 gl_test: ta3d variant short3 job 0 kick seq 2154 lane 3d ctx 1 queued 14340 start 60925 end 62279
+07:30:09 gl_test: ta3d variant short3 job 1 kick seq 2155 lane ta ctx 2 queued 131 start 68507 end 68602
+07:30:09 gl_test: ta3d variant short3 job 1 kick seq 2156 lane ta ctx 2 queued 309 start 68973 end 69086
+07:30:09 gl_test: ta3d variant short3 job 1 kick seq 2157 lane ta ctx 2 queued 408 start 69363 end 69469
+07:30:09 gl_test: ta3d variant short3 job 1 kick seq 2155 lane 3d ctx 2 queued 381 start 68757 end 70597
+07:30:09 gl_test: ta3d variant short3 job 1 kick seq 2156 lane 3d ctx 2 queued 2110 start 70775 end 72909
+07:30:09 gl_test: ta3d variant short3 job 1 kick seq 2157 lane 3d ctx 2 queued 4092 start 73048 end 75181
+07:30:09 gl_test: ta3d variant short3 job 1 kick seq 2158 lane ta ctx 1 queued 191 start 70212 end 84213
+07:30:09 gl_test: ta3d variant short3 job 1 kick seq 2158 lane 3d ctx 1 queued 14360 start 84380 end 85730
+07:30:09 gl_test: ta3d variant short3 job 2 kick seq 2159 lane ta ctx 2 queued 129 start 68503 end 68597
+07:30:09 gl_test: ta3d variant short3 job 2 kick seq 2160 lane ta ctx 2 queued 305 start 68968 end 69083
+07:30:09 gl_test: ta3d variant short3 job 2 kick seq 2161 lane ta ctx 2 queued 406 start 69360 end 69468
+07:30:09 gl_test: ta3d variant short3 job 2 kick seq 2159 lane 3d ctx 2 queued 379 start 68752 end 70588
+07:30:09 gl_test: ta3d variant short3 job 2 kick seq 2160 lane 3d ctx 2 queued 2103 start 70766 end 72906
+07:30:09 gl_test: ta3d variant short3 job 2 kick seq 2161 lane 3d ctx 2 queued 4092 start 73047 end 75192
+07:30:09 gl_test: ta3d variant short3 job 2 kick seq 2162 lane ta ctx 1 queued 192 start 70210 end 84184
+07:30:09 gl_test: ta3d variant short3 job 2 kick seq 2162 lane 3d ctx 1 queued 14332 start 84349 end 85700
+07:30:09 W: pvr-hwperf: from=1047616 widx=6504 wrap=1048584 size=1048576 fw_drops=0 packets=125 dropped=0 other=2 tasks=8 unmatched=0 open=0 overflow=0 span_ticks=57114 span_ns=18276480 busy_ticks=52798 busy_ns=16895360 busy_open_ns=0 busy_cut=0 err=Some(Truncated { off: 888, need: 80, have: 72 })
+07:30:09 W: pvr-hwperf: from=1046680 widx=5424 wrap=1048584 size=1048576 fw_drops=0 packets=122 dropped=0 other=2 tasks=7 unmatched=1 open=1 overflow=0 span_ticks=57172 span_ns=18295040 busy_ticks=49681 busy_ns=15897920 busy_open_ns=243840 busy_cut=0 err=Some(Truncated { off: 1856, need: 48, have: 40 })
+07:30:09 gl_test: ta3d variant short3 busy: 208 jobs, TA busy us median 14107 p10 14094 p90 14121 min 14077 max 14133, 3D busy us median 7258, wall us median 17674, reposts 0
+07:30:09 gl_test: ta3d variant short3 hwperf: 207 jobs, 1 not read: queued us median 191 p10 187 p90 194 min 183 max 199; run us median 13982 p10 13970 p90 13997 min 13954 max 14008
+07:30:09 gl_test: ta3d variant short3 hwperf: covered us median 4652 p10 4637 p90 4667 min 4622 max 4676; 3D starts inside 0:0 1:0 2:207 3+:0; 3D ends inside 0:0 1:0 2:0 3+:207; B 3D us median 1835 (first), 2138 (last)
+07:30:09 gl_test: ta3d variant short3 run us histogram from 13750 step 250: 191 16
+07:30:09 gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 14]
+07:30:09 gl_test: ta3d variant coverm begin: 1 B frames (math) of 24220, 0, 0 thousandths of a layer, lead 1500 us, 208 jobs
+07:30:09 I: pvr-hwperf: from=359728 widx=371632 wrap=1048584 size=1048576 fw_drops=0 packets=212 dropped=0 other=4 tasks=8 unmatched=0 open=0 overflow=0 span_ticks=648005 span_ns=207361600 busy_ticks=400368 busy_ns=128117760 busy_open_ns=0 busy_cut=0 err=None
+07:30:09 I: pvr-hwperf lane=ta tasks=4 gpu_ticks=223152 gpu_ns=71408640 k2s_n=4 k2s_ticks=1654 k2s_ns=529280 k2s_ref_n=0 k2s_fb_n=4
+07:30:09 I: pvr-hwperf lane=3d tasks=4 gpu_ticks=397341 gpu_ns=127149120 k2s_n=4 k2s_ticks=16787 k2s_ns=5371840 k2s_ref_n=0 k2s_fb_n=4
+07:30:09 gl_test: ta3d variant coverm job 0 kick seq 2987 lane ta ctx 2 queued 128 start 47010 end 47492
+07:30:09 gl_test: ta3d variant coverm job 0 kick seq 2988 lane ta ctx 1 queued 128 start 49568 end 85398
+07:30:09 gl_test: ta3d variant coverm job 0 kick seq 2987 lane 3d ctx 2 queued 764 start 47647 end 109867
+07:30:09 gl_test: ta3d variant coverm job 0 kick seq 2988 lane 3d ctx 1 queued 60554 start 109994 end 111342
+07:30:09 gl_test: ta3d variant coverm job 1 kick seq 2989 lane ta ctx 2 queued 128 start 36994 end 37485
+07:30:09 gl_test: ta3d variant coverm job 1 kick seq 2990 lane ta ctx 1 queued 128 start 39552 end 74796
+07:30:09 gl_test: ta3d variant coverm job 1 kick seq 2989 lane 3d ctx 2 queued 775 start 37641 end 99858
+07:30:09 gl_test: ta3d variant coverm job 1 kick seq 2990 lane 3d ctx 1 queued 60562 start 99985 end 101341
+07:30:09 gl_test: ta3d variant coverm job 2 kick seq 2991 lane ta ctx 2 queued 129 start 36807 end 37289
+07:30:09 gl_test: ta3d variant coverm job 2 kick seq 2992 lane ta ctx 1 queued 127 start 39363 end 74704
+07:30:09 gl_test: ta3d variant coverm job 2 kick seq 2991 lane 3d ctx 2 queued 768 start 37446 end 99655
+07:30:09 gl_test: ta3d variant coverm job 2 kick seq 2992 lane 3d ctx 1 queued 60548 start 99784 end 101139
+07:30:09 W: render: fence 3166 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (512 so far) site=finish last_posted=3166
+07:30:09 W: pvr-hwperf: from=1043536 widx=776 wrap=1048584 size=1048576 fw_drops=0 packets=103 dropped=0 other=2 tasks=3 unmatched=1 open=0 overflow=0 span_ticks=210498 span_ns=67359360 busy_ticks=195949 busy_ns=62703680 busy_open_ns=0 busy_cut=0 err=Some(Truncated { off: 4968, need: 80, have: 72 })
+07:30:44 gl_test: ta3d variant coverm busy: 208 jobs, TA busy us median 35718 p10 35639 p90 36261 min 35601 max 36369, 3D busy us median 63483, wall us median 66947, reposts 210
+07:30:44 gl_test: ta3d variant coverm hwperf: 207 jobs, 1 not read: queued us median 127 p10 125 p90 129 min 123 max 132; run us median 35306 p10 35236 p90 35854 min 35199 max 35955
+07:30:44 gl_test: ta3d variant coverm hwperf: covered us median 35306 p10 35236 p90 35854 min 35199 max 35955; 3D starts inside 0:207 1:0 2:0 3+:0; 3D ends inside 0:207 1:0 2:0 3+:0; B 3D us median 62214 (first), 62214 (last)
+07:30:44 gl_test: ta3d variant coverm run us histogram from 35000 step 250: 40 114 2 51
+07:30:44 gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 15]
+07:30:44 gl_test: ta3d variant end45m begin: 1 B frames (math) of 2175, 0, 0 thousandths of a layer, lead 1000 us, 208 jobs
+07:30:44 I: pvr-hwperf: from=526744 widx=535544 wrap=1048584 size=1048576 fw_drops=0 packets=152 dropped=0 other=4 tasks=8 unmatched=0 open=0 overflow=0 span_ticks=346491 span_ns=110877120 busy_ticks=108089 busy_ns=34588480 busy_open_ns=0 busy_cut=0 err=None
+07:30:44 I: pvr-hwperf lane=ta tasks=4 gpu_ticks=88323 gpu_ns=28263360 k2s_n=4 k2s_ticks=1694 k2s_ns=542080 k2s_ref_n=0 k2s_fb_n=4
+07:30:44 I: pvr-hwperf lane=3d tasks=4 gpu_ticks=42810 gpu_ns=13699200 k2s_n=4 k2s_ticks=27988 k2s_ns=8956160 k2s_ref_n=0 k2s_fb_n=4
+07:30:44 gl_test: ta3d variant end45m job 0 kick seq 3407 lane ta ctx 2 queued 127 start 44325 end 44423
+07:30:44 gl_test: ta3d variant end45m job 0 kick seq 3407 lane 3d ctx 2 queued 379 start 44577 end 50077
+07:30:44 gl_test: ta3d variant end45m job 0 kick seq 3408 lane ta ctx 1 queued 134 start 46392 end 60415
+07:30:44 gl_test: ta3d variant end45m job 0 kick seq 3408 lane 3d ctx 1 queued 14321 start 60580 end 61930
+07:30:44 gl_test: ta3d variant end45m job 1 kick seq 3409 lane ta ctx 2 queued 125 start 34524 end 34624
+07:30:44 gl_test: ta3d variant end45m job 1 kick seq 3409 lane 3d ctx 2 queued 379 start 34778 end 40262
+07:30:44 gl_test: ta3d variant end45m job 1 kick seq 3410 lane ta ctx 1 queued 134 start 36591 end 50633
+07:30:44 gl_test: ta3d variant end45m job 1 kick seq 3410 lane 3d ctx 1 queued 14340 start 50797 end 52140
+07:30:44 gl_test: ta3d variant end45m job 2 kick seq 3411 lane ta ctx 2 queued 127 start 34516 end 34616
+07:30:44 gl_test: ta3d variant end45m job 2 kick seq 3411 lane 3d ctx 2 queued 381 start 34770 end 40268
+07:30:44 gl_test: ta3d variant end45m job 2 kick seq 3412 lane ta ctx 1 queued 135 start 36584 end 50594
+07:30:44 gl_test: ta3d variant end45m job 2 kick seq 3412 lane 3d ctx 1 queued 14309 start 50758 end 52106
+07:30:44 W: pvr-hwperf: from=1045224 widx=784 wrap=1048616 size=1048576 fw_drops=0 packets=70 dropped=0 other=2 tasks=4 unmatched=0 open=0 overflow=0 span_ticks=57672 span_ns=18455040 busy_ticks=53979 busy_ns=17273280 busy_open_ns=0 busy_cut=0 err=Some(Truncated { off: 3312, need: 80, have: 40 })
+07:30:44 gl_test: ta3d variant end45m busy: 208 jobs, TA busy us median 14050 p10 14041 p90 14062 min 14030 max 14071, 3D busy us median 6764, wall us median 18144, reposts 0
+07:30:44 gl_test: ta3d variant end45m hwperf: 208 jobs, 0 not read: queued us median 136 p10 134 p90 137 min 131 max 140; run us median 14031 p10 14021 p90 14043 min 14009 max 14052
+07:30:44 gl_test: ta3d variant end45m hwperf: covered us median 3689 p10 3681 p90 3697 min 3670 max 3710; 3D starts inside 0:208 1:0 2:0 3+:0; 3D ends inside 0:0 1:208 2:0 3+:0; B 3D us median 5499 (first), 5499 (last)
+07:30:44 gl_test: ta3d variant end45m run us histogram from 14000 step 250: 208
+07:30:44 gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 16]
+07:30:44 gl_test: ta3d variant covermq begin: 1 B frames (math) of 24220, 0, 0 thousandths of a layer, lead 1500 us, 208 jobs
+07:30:44 I: pvr-hwperf: from=377072 widx=388672 wrap=1048616 size=1048576 fw_drops=0 packets=207 dropped=0 other=4 tasks=8 unmatched=0 open=0 overflow=0 span_ticks=646222 span_ns=206791040 busy_ticks=400281 busy_ns=128089920 busy_open_ns=0 busy_cut=0 err=None
+07:30:44 I: pvr-hwperf lane=ta tasks=4 gpu_ticks=223957 gpu_ns=71666240 k2s_n=4 k2s_ticks=1643 k2s_ns=525760 k2s_ref_n=0 k2s_fb_n=4
+07:30:44 I: pvr-hwperf lane=3d tasks=4 gpu_ticks=397268 gpu_ns=127125760 k2s_n=4 k2s_ticks=16771 k2s_ns=5366720 k2s_ref_n=0 k2s_fb_n=4
+07:30:44 gl_test: ta3d variant covermq job 0 kick seq 3827 lane ta ctx 2 queued 129 start 46984 end 47474
+07:30:44 gl_test: ta3d variant covermq job 0 kick seq 3828 lane ta ctx 1 queued 128 start 49539 end 84780
+07:30:44 gl_test: ta3d variant covermq job 0 kick seq 3827 lane 3d ctx 2 queued 778 start 47633 end 109853
+07:30:44 gl_test: ta3d variant covermq job 0 kick seq 3828 lane 3d ctx 1 queued 60572 start 109983 end 111335
+07:30:44 gl_test: ta3d variant covermq job 1 kick seq 3829 lane ta ctx 2 queued 129 start 37318 end 37809
+07:30:44 gl_test: ta3d variant covermq job 1 kick seq 3830 lane ta ctx 1 queued 127 start 39872 end 75223
+07:30:44 gl_test: ta3d variant covermq job 1 kick seq 3829 lane 3d ctx 2 queued 778 start 37966 end 100180
+07:30:44 gl_test: ta3d variant covermq job 1 kick seq 3830 lane 3d ctx 1 queued 60563 start 100309 end 101660
+07:30:44 gl_test: ta3d variant covermq job 2 kick seq 3831 lane ta ctx 2 queued 128 start 37324 end 37810
+07:30:44 gl_test: ta3d variant covermq job 2 kick seq 3832 lane ta ctx 1 queued 129 start 39885 end 75764
+07:30:44 gl_test: ta3d variant covermq job 2 kick seq 3831 lane 3d ctx 2 queued 772 start 37968 end 100184
+07:30:44 gl_test: ta3d variant covermq job 2 kick seq 3832 lane 3d ctx 1 queued 60559 start 100315 end 101672
+07:30:44 W: pvr-hwperf: from=1045616 widx=2640 wrap=1048576 size=1048576 fw_drops=0 packets=100 dropped=0 other=2 tasks=2 unmatched=2 open=2 overflow=0 span_ticks=210837 span_ns=67467840 busy_ticks=68502 busy_ns=21920640 busy_open_ns=20077440 busy_cut=0 err=None
+07:30:44 gl_test: ta3d variant covermq busy: 208 jobs, TA busy us median 35736 p10 35645 p90 36281 min 35566 max 36356, 3D busy us median 63481, wall us median 66949, reposts 0
+07:30:44 gl_test: ta3d variant covermq hwperf: 207 jobs, 1 not read: queued us median 128 p10 126 p90 129 min 125 max 132; run us median 35328 p10 35240 p90 35870 min 35167 max 35947
+07:30:44 gl_test: ta3d variant covermq hwperf: covered us median 35328 p10 35240 p90 35870 min 35167 max 35947; 3D starts inside 0:207 1:0 2:0 3+:0; 3D ends inside 0:207 1:0 2:0 3+:0; B 3D us median 62214 (first), 62214 (last)
+07:30:44 gl_test: ta3d variant covermq run us histogram from 35000 step 250: 35 99 1 72
+07:30:44 gl_test:   ta3d: error after the variant (A) = 0x00000000  want 0x00000000  ok  [check 17]
+07:30:44 gl_test:   ta3d: jobs whose frames were not one kick each = 0x00000000  want 0x00000000  ok  [check 18]
+07:30:44 gl_test:   ta3d: error at the end (B)   = 0x00000000  want 0x00000000  ok  [check 19]
+07:30:44 gl_test: case 267 ta3d: PASS
+07:30:44 gl_test: all: 0 of 1 cases failed (1 passed; 0 timed out; first failure case -1 at index -1; second failure case -1; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 23
+07:30:44 gl_test: done
+07:30:44 osal(zephyr): pending frees: high-water 1/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+07:30:44 osal(zephyr): at close: pending frees now 0 (0 KiB), oldest fence none, last submitted 4242; reclaim on: 0 refusals, 0 served without a wait, 0 after a wait, 0 refused
+07:30:44 I: render pool summary: 59200 KiB, bump 19164 KiB now, 19164 KiB high-water; top 4096 KiB now, 15252 KiB high-water
+07:30:44 I: render pool general: free 244 KiB in 5 ranges, largest 176 KiB; 0 reused, 36 bumped, 0 refused; 12 frees (11400 KiB)
+07:30:44 I: render pool pds: free 0 KiB in 0 ranges, largest none; 0 reused, 8 bumped, 0 refused; 0 frees (0 KiB)
+07:30:44 I: render pool usc: free 36 KiB in 5 ranges, largest 12 KiB; 0 reused, 50 bumped, 0 refused; 9 frees (36 KiB)
+07:30:44 I: render pool losses: dropped 0 KiB, 0 double frees, 0 bad chain headers, rolled back 0 KiB
+07:30:44 I: render freelists: 0 grow requests, 0 served, 0 unserved, 0 KiB taken on demand; GPU recoveries 0 (HWR counter 0)
+07:30:44 I: render freelists: reserve refills refused 0 (0 KiB); firmware UPDATE_STATS: partial renders 0, out of memory 0, TA stores 0, 3D stores 0, CDM stores 0, TDM stores 0, other 0
+07:31:10 osal(zephyr): ds slots: none allocated, ds given up 0, ds refused 0 (slots full 0, no buffer 0), depth sampled from the buffer 0 (refused 0)
+07:31:10 osal(zephyr): log: 0 causes logged once, 0 repeats not printed
+07:31:10 gl_test: OK (rc=0)
+07:31:10 I: dss stats before hold t=74201 ms: vsyncs 4340 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+07:31:10 I: dss stats after hold t=94212 ms: vsyncs 5517 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+07:31:10 I: sample done (0): resetting the SoC
+07:31:10 
+07:31:10 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+07:31:10 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+07:31:10 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+07:31:10 SPL initial stack usage: 17088 bytes
+07:31:10 Trying to boot from MMC1
+07:31:10 Authentication passed
+07:31:10 Authentication passed
+07:31:10 Authentication passed
+07:31:10 Loading Environment from nowhere... OK
+07:31:10 init_env from device 9 not supported!
+07:31:10 Authentication passed
+07:31:10 Authentication passed
+07:31:10 Starting ATF on ARM64 core...
+07:31:10 
+07:31:10 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+07:31:10 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+07:31:10 
+07:31:10 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+07:31:10 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+07:31:10 SPL initial stack usage: 1920 bytes
+07:31:10 HW CFG: 0x00
+07:31:10 Trying to boot from MMC1
+07:31:10 Authentication passed
+07:31:10 Authentication passed
+07:31:10 
+07:31:10 
+07:31:10 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+07:31:10 
+07:31:10 SoC:   AM62PX SR1.0 HS-FS
+07:31:10 DRAM:  2 GiB
+07:31:10 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+07:31:10 Core:  161 devices, 34 uclasses, devicetree: separate
+07:31:10 MMC:   mmc@fa10000: 0, mmc@fa00000: 1
+07:31:10 Loading Environment from MMC... OK
+07:31:10 In:    serial@2800000
+07:31:10 Out:   serial@2800000
+07:31:10 Err:   serial@2800000
+07:31:10 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+07:31:10 Serial#: <serial>
+07:31:10 Carrier: Toradex Dahlia V1.1C, Serial# <serial>
+07:31:10 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+07:31:10 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for mdio@f00: addr 7
+07:31:10 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+07:31:10 
+07:31:10 Hit any key to stop autoboot:  0 
+07:31:10 6188160 bytes read in 56 ms (105.4 MiB/s)
+07:31:10 288 bytes read in 20 ms (13.7 KiB/s)
+07:31:10 Failed to load '/safeui/zephyr_a53.bin'
+07:31:10 SafeUI images not found, booting Linux
+07:31:10 ?7?[r?[999;999H?[6n?8MMC: no card present
+07:31:10 No EFI system partition
+07:31:10 No EFI system partition
+07:31:10 Failed to persist EFI variables
+07:31:10 No EFI system partition
+07:31:10 Failed to persist EFI variables
+07:31:10 No EFI system partition
+07:31:10 Failed to persist EFI variables
+07:31:10 ** Booting bootflow '<NULL>' with efi_mgr
+07:31:10 Loading Boot0000 'mmc 0' failed
+07:31:10 EFI boot manager: Cannot load any image
+07:31:10 Boot failed (err=-14)
+07:31:10 MMC: no card present
+07:31:10 MMC: no card present
+07:31:10 MMC: no card present
+07:31:10 MMC: no card present
+07:31:10 ** Booting bootflow 'mmc@fa10000.bootdev.part_1' with script
+07:31:10 6956 bytes read in 21 ms (323.2 KiB/s)
+07:31:10 75135 bytes read in 22 ms (3.3 MiB/s)
+07:31:10 65 bytes read in 21 ms (2.9 KiB/s)
+07:31:10 Working FDT set to 90200000
+07:31:10 Applying Overlay: verdin-am62p_panel-cap-touch-7inch-dsi_overlay.dtbo
+07:31:10 4693 bytes read in 21 ms (217.8 KiB/s)
+07:31:10 11272338 bytes read in 83 ms (129.5 MiB/s)
+07:31:10 13381763 bytes read in 95 ms (134.3 MiB/s)
+07:31:10    Uncompressing Kernel Image to 0
+07:31:10 ## Flattened Device Tree blob at 90200000
+07:31:10    Booting using the fdt blob at 0x90200000
+07:31:10 Working FDT set to 90200000
+07:31:10    Loading Ramdisk to fc1d3000, end fce96083 ... OK
+07:31:10    Loading Device Tree to 00000000fc19d000, end 00000000fc1d2fff ... OK
+07:31:10 Working FDT set to fc19d000
+07:31:10 
+07:31:10 Starting kernel ...
+07:31:10 
+07:31:10 [    1.083813] debugfs: File ':bus@f0000:bus@48000000:interrupt-controller@48000000' in directory 'domains' already present!
+07:31:10 [    1.084150] debugfs: File ':bus@f0000:bus@4e000000:interrupt-controller@4e400000' in directory 'domains' already present!
+07:31:10 [    1.723980] OF: graph: no port node found in /bus@f0000/dss@30220000/oldi-txes/oldi@1/ports
+07:31:10 [    1.782776] OF: graph: no port node found in /bus@f0000/dss@30220000/oldi-txes/oldi@1/ports
+07:31:10 [    1.792415] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /bus@f0000/dsi@30500000/port@1
+07:31:10 [    1.801525] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /bus@f0000/dsi@30500000/port@0
+07:31:10 [    1.814071] OF: graph: no port node found in /bus@f0000/dss@30220000/oldi-txes/oldi@1/ports
+07:31:10 Starting systemd-udevd version 255.21^
+07:31:10 sysroot.readonly configuration value: 0 (fs writable: 1)
+07:31:10 Using legacy ostree bind mount for /
+07:31:10 [    7.802574] omap-mailbox 29000000.mailbox: no available mbox devices found
+07:31:10 [    7.821302] omap-mailbox 29020000.mailbox: no available mbox devices found
+07:31:10 [    7.924379] omap-mailbox 29030000.mailbox: no available mbox devices found
+07:31:10 [    8.246369] vdec 30210000.video-codec: OPP table not found in device tree
+07:31:10 [    8.409336] remoteproc remoteproc0: request_firmware failed: -2
+07:31:10 [    8.565075] platform 78000000.r5f: mbox_request_channel: can't parse "mboxes" property
+07:31:10 [    8.626367] platform 78000000.r5f: error -ENOENT: mbox_request_channel failed
+07:31:10 [    8.689831] k3_r5_rproc bus@f0000:bus@b00000:r5fss@78000000: k3_r5_cluster_rproc_init failed, ret = -2
+07:31:10 
+07:31:17 Torizon OS 7.6.1+build.38 <board-host> <tty>
+07:31:17 
+07:31:17 <board-host> login: 
