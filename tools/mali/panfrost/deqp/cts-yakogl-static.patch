@@ -1,0 +1,44 @@
+diff --git a/targets/yakogl-static/yakogl-static.cmake b/targets/yakogl-static/yakogl-static.cmake
+new file mode 100644
+index 0000000..4a14ab2
+--- /dev/null
++++ b/targets/yakogl-static/yakogl-static.cmake
+@@ -0,0 +1,38 @@
++#-------------------------------------------------------------------------
++# dEQP target for YakoGL linked into one static Linux program
++#
++# The yakogl target's platform port (framework/platform/yakogl: a pbuffer-only
++# EGL default display) with EGL and GLES2 linked directly, as the
++# yakogl-zephyr target does: the entry points come from YakoGL at the final
++# link, through dEQP's direct-link tables, and nothing is opened at run time.
++# The libraries and the two objects of deqp-gles2 are built here; the program
++# itself is linked by tools/mali/panfrost (pf_deqp), which brings YakoGL.
++# YAKOGL_INCLUDE_DIR names YakoGL's include/ (EGL/egl.h, GLES2/gl2.h), which
++# the direct-link tables include.
++#-------------------------------------------------------------------------
++
++message("*** Using YakoGL static target")
++
++set(DEQP_TARGET_NAME	"YakoGL-static")
++
++set(DEQP_SUPPORT_GLES2	ON)
++set(DEQP_SUPPORT_EGL	ON)
++
++set(GLES_ALLOW_DIRECT_LINK	ON)
++set(DEQP_GLES2_LIBRARIES	"")
++set(DEQP_EGL_LIBRARIES		"")
++
++if (NOT YAKOGL_INCLUDE_DIR)
++	message(FATAL_ERROR "yakogl-static: set YAKOGL_INCLUDE_DIR to YakoGL's include/")
++endif ()
++include_directories(BEFORE SYSTEM ${YAKOGL_INCLUDE_DIR})
++
++add_definitions(-DDEQP_EGL_LIBRARY_PATH=nullptr)
++add_definitions(-DDEQP_GLES2_LIBRARY_PATH=nullptr)
++
++set(TCUTIL_PLATFORM_SRCS
++	yakogl/tcuYakoGLPlatform.cpp
++	yakogl/tcuYakoGLPlatform.hpp
++	)
++
++set(DEQP_PLATFORM_LIBRARIES "")
