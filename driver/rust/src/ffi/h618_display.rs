@@ -15,7 +15,7 @@ use crate::ip::sun_de33::{Format, Surface};
 use crate::ip::sun_tcon_tv::Source;
 use crate::mmio::{Hw, Mmio};
 use crate::soc::h618_display::Guard;
-use crate::soc::h618_display_chain::{self as chain, stage, Config, Host, Report, Show};
+use crate::soc::h618_display_chain::{self as chain, stage, Blanking, Config, Host, Report, Show};
 use crate::video::{VideoMode, FHD1080_60, HD720_60};
 use core::ffi::c_char;
 use core::mem::size_of;
@@ -26,6 +26,7 @@ pub const YD_H618_DISP_LINK: u32 = 0;
 pub const YD_H618_DISP_PATTERN: u32 = 1;
 pub const YD_H618_DISP_LAYER: u32 = 2;
 pub const YD_H618_DISP_WINDOW: u32 = 3;
+pub const YD_H618_DISP_BACKGROUND: u32 = 4;
 
 /// `struct yd_h618_disp`: what to show, and the image's callbacks.
 #[repr(C)]
@@ -40,8 +41,8 @@ pub struct YdH618Disp {
     pub fb_pa: u32,
     /// The last stage run; 0: all.
     pub stop_after: u32,
-    /// `YD_H618_DISP_WINDOW`: the colour around it, 0xRRGGBB, and its size,
-    /// bytes per line and format (ip::sun_de33::Format); it is shown in the middle of the screen.
+    /// `YD_H618_DISP_WINDOW`: the colour around it, 0xRRGGBB (also
+    /// `_BACKGROUND`'s), and its size, bytes per line and format (ip::sun_de33::Format); it is shown in the middle of the screen.
     pub background: u32,
     pub width: u32,
     pub height: u32,
@@ -76,7 +77,17 @@ pub struct YdH618DispReport {
     pub debug: u32,
 }
 
+/// `struct yd_h618_disp_blanking`: [`Blanking`].
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct YdH618DispBlanking {
+    pub looked_us: u64,
+    pub line: u32,
+    pub late: u32,
+}
+
 const _: () = {
+    assert!(size_of::<YdH618DispBlanking>() == 16);
     assert!(size_of::<YdH618Disp>() == 72);
     assert!(size_of::<YdH618DispReport>() == 52);
 };
@@ -129,6 +140,7 @@ fn config_of(d: &YdH618Disp) -> Option<Config> {
         YD_H618_DISP_PATTERN => Show::Pattern(Source::from_raw(d.pattern).filter(|s| *s != Source::De)?),
         YD_H618_DISP_LAYER if aligned => Show::Layer(d.fb_pa),
         YD_H618_DISP_WINDOW if aligned && d.background >> 24 == 0 => Show::Window(window_of(d, &mode)?, d.background),
+        YD_H618_DISP_BACKGROUND if d.background >> 24 == 0 => Show::Background(d.background),
         _ => return None,
     };
     let stop_after = if d.stop_after == 0 { stage::LAST } else { d.stop_after };
@@ -275,6 +287,44 @@ pub unsafe extern "C" fn yd_h618_disp_watch(d: *const YdH618Disp, samples: u32, 
     !(moves && r.phy_lock && m.refused().is_none()) as i32
 }
 
+/// The wait for the next vertical blanking begins, at `now_us`
+/// (soc::h618_display_chain::flip_wait). 0, `-EINVAL`.
+///
+/// # Safety
+/// As [`yd_h618_disp_up`]'s, after it returned 0; `b` is valid for a write.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_disp_flip_wait(d: *const YdH618Disp, now_us: u64, b: *mut YdH618DispBlanking) -> i32 {
+    // SAFETY: the caller's contract.
+    let (Some((_, m, _)), Some(b)) = (unsafe { open(d) }, unsafe { b.as_mut() }) else { return -EINVAL };
+    let w = chain::flip_wait(&m, now_us);
+    *b = YdH618DispBlanking { looked_us: w.looked_us, line: w.line, late: w.late };
+    0
+}
+
+/// One look for the blanking, at `now_us`, and in it the window of `d`
+/// (`YD_H618_DISP_WINDOW`) put on the screen (soc::h618_display_chain::flip):
+/// `whole` not 0, the layer with its place and shape; 0, its address alone.
+/// 0 shown, `-EAGAIN` not yet, `-EIO` the display is closed, `-EINVAL`.
+///
+/// # Safety
+/// As [`yd_h618_disp_flip_wait`]'s; the window's memory is the display's until
+/// two more flips have returned 0.
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_disp_flip(
+    d: *const YdH618Disp,
+    now_us: u64,
+    whole: u32,
+    b: *mut YdH618DispBlanking,
+) -> i32 {
+    // SAFETY: the caller's contract.
+    let (Some((cfg, m, _)), Some(b)) = (unsafe { open(d) }, unsafe { b.as_mut() }) else { return -EINVAL };
+    let Show::Window(s, _) = cfg.show else { return -EINVAL };
+    let mut w = Blanking { looked_us: b.looked_us, line: b.line, late: b.late };
+    let rc = chain::flip(&m, &mut w, now_us, &s, whole != 0);
+    *b = YdH618DispBlanking { looked_us: w.looked_us, line: w.line, late: w.late };
+    rc.err().unwrap_or(0)
+}
+
 /// Everything off (soc::h618_display_chain::off), at most about 35 ms, from
 /// any state. 0, 1 the PHY's lock did not drop, `-EINVAL`.
 ///
@@ -332,6 +382,7 @@ mod tests {
             ("YD_H618_DISP_PATTERN", YD_H618_DISP_PATTERN),
             ("YD_H618_DISP_LAYER", YD_H618_DISP_LAYER),
             ("YD_H618_DISP_WINDOW", YD_H618_DISP_WINDOW),
+            ("YD_H618_DISP_BACKGROUND", YD_H618_DISP_BACKGROUND),
             ("YD_H618_DISP_XRGB8888", Format::Xrgb8888 as u32),
             ("YD_H618_DISP_XBGR8888", Format::Xbgr8888 as u32),
             ("YD_H618_DISP_FB_BYTES_720P", 4 * HD720_60.hactive * HD720_60.vactive),
@@ -342,6 +393,7 @@ mod tests {
         }
         assert!(H.contains("_Static_assert(sizeof(struct yd_h618_disp) == 72,"));
         assert!(H.contains("_Static_assert(sizeof(struct yd_h618_disp_report) == 52,"));
+        assert!(H.contains("_Static_assert(sizeof(struct yd_h618_disp_blanking) == 16,"));
     }
 
     /// The header's page list is what the chain can touch: every dumped
@@ -424,7 +476,8 @@ mod tests {
         let mut r = YdH618DispReport::default();
         for bad in [
             YdH618Disp { mode: 2, ..g },
-            YdH618Disp { show: 4, ..g },
+            YdH618Disp { show: 5, ..g },
+            YdH618Disp { show: YD_H618_DISP_BACKGROUND, background: 0xff00_0000, ..g },
             YdH618Disp { width: 1281, ..WINDOW },
             YdH618Disp { height: 0, ..WINDOW },
             YdH618Disp { pitch: 255, ..WINDOW },
@@ -447,6 +500,12 @@ mod tests {
         unsafe {
             assert_eq!(yd_h618_disp_up(&g, core::ptr::null_mut()), -EINVAL);
             assert_eq!(yd_h618_disp_census(core::ptr::null()), -EINVAL);
+            let mut b = YdH618DispBlanking::default();
+            assert_eq!(yd_h618_disp_flip_wait(core::ptr::null(), 0, &mut b), -EINVAL);
+            assert_eq!(yd_h618_disp_flip_wait(&g, 0, core::ptr::null_mut()), -EINVAL);
+            // only a window is flipped
+            assert_eq!(yd_h618_disp_flip(&g, 0, 0, &mut b), -EINVAL);
+            assert_eq!(yd_h618_disp_flip(&WINDOW, 0, 0, core::ptr::null_mut()), -EINVAL);
             assert_eq!(yd_h618_disp_bars(2, core::ptr::null_mut(), 1), u32::MAX);
             assert_eq!(yd_h618_disp_bars(0, core::ptr::null_mut(), 1), u32::MAX);
         }

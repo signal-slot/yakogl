@@ -53,6 +53,8 @@ pub struct DisplayModel {
     /// The first access of each 4 KiB page, in order.
     pub pages: RefCell<Vec<usize>>,
     pub now_us: Cell<u64>,
+    /// The frame the TCON was in when its blanking flag was last cleared.
+    cleared_in: Cell<u64>,
     pub fault: Cell<Fault>,
 }
 
@@ -131,15 +133,17 @@ impl DisplayModel {
         }
     }
 
-    /// The line the TCON is at.
-    fn line(&self) -> u32 {
+    /// The frames the TCON has begun, each with its blanking, and the line it
+    /// is at.
+    pub fn scan(&self) -> (u64, u32) {
         let t = |o: usize| self.word(0x0651_5000 + o);
         if t(0) >> 31 == 0 || t(0x90) >> 31 == 0 || self.fault.get() == Fault::ScanStands {
-            return 0;
+            return (0, 0);
         }
         let hz = 297_000_000 / u64::from((self.word(CCU + 0xb80) & 0xf) + 1);
         let (htotal, vtotal) = (u64::from(t(0xa0) >> 16) + 1, u64::from(t(0xa4) >> 16) / 2);
-        (self.now_us.get() * hz / 1_000_000 / htotal % vtotal) as u32
+        let lines = self.now_us.get() * hz / 1_000_000 / htotal;
+        (lines / vtotal, (lines % vtotal) as u32)
     }
 
     fn phy_locked(&self) -> bool {
@@ -172,7 +176,9 @@ impl DisplayModel {
             CCU if matches!(a & 0xfff, 0x40 | 0x60) && v >> 31 == 1 && v >> 29 & 1 == 1 => {
                 v | if self.fault.get() == Fault::PllNoLock(a & 0xfff) { 0 } else { 1 << 28 }
             }
-            0x0651_5000 if a & 0xfff == 0xfc => self.line() | 1 << 30,
+            0x0651_5000 if a & 0xfff == 0xfc => self.scan().1 | 1 << 30,
+            // the blanking's and the line's flags, as the golden dump has them
+            0x0651_5000 if a & 0xfff == 4 && self.scan().0 > self.cleared_in.get() => v | 0x5000,
             _ => v,
         }
     }
@@ -228,6 +234,9 @@ impl Mmio for &DisplayModel {
         self.access(a);
         assert!(!(HDMI..HDMI + 0x8000).contains(&a), "a word write to the byte registers at {a:#x}");
         self.writes.borrow_mut().push((a, v, 4));
+        if a == 0x0651_5004 {
+            self.cleared_in.set(self.scan().0);
+        }
         if self.fault.get() != Fault::CcuStuck(a.wrapping_sub(CCU)) {
             // a PLL's lock bit is read only
             let pll = a == CCU + 0x40 || a == CCU + 0x60;

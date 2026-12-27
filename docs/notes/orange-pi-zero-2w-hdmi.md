@@ -142,6 +142,39 @@ needed:
   draw: a surface that is shown is drawn top-down by a mirrored viewport, as
   `DrawCall::flip_y` in `src/mali/frame.rs` does for a window on the CSF Malis.
 
+## An animated picture
+
+`soc::h618_display_chain::flip` (`yd_h618_disp_flip`) puts another buffer on the
+screen in the vertical blanking.
+
+- **What is written.** The overlay's address register alone. It is the one
+  Linux gives a new buffer in (`sun8i_ui_layer_update_buffer`,
+  `sun8i_ui_layer.c:122-146`). Linux then commits through the mixer's double
+  buffer register on every display engine but the DE33
+  (`sun8i_mixer.c:310-312`), so there is nothing to commit here either. The
+  first buffer, and one of another shape, is written as a whole layer.
+- **When.** The TCON sets a flag when the vertical blanking begins
+  (`TV_VB_INT_FLAG`, H616 manual 7.1.6.2) and does so with its interrupt
+  disabled: Linux's dumps and our runs read it set. The CPU clears it, then
+  looks at it again and again, interrupts locked around each look. Set, with
+  the look before no more than 100 us old: the blanking has just begun, and the
+  address is written. Set, with an older look: the blanking may be over, so the
+  flag is cleared and the next one waited for. The display engine starts
+  `TV_CTL_REG`'s start delay after the blanking (7.1.6.7), 28 lines or about
+  620 us at 720p, so the write is never made while a picture is read.
+- **What is not known.** Whether the DE33 takes the address at once or at its
+  next frame's start. Both show whole frames. With the second, a write in the
+  blanking could come after the DE's own frame start and the old buffer be read
+  for one more frame. So a buffer that has left the screen must rest for one
+  more show before it is drawn into. EGL's ring of three buffers and an
+  application's own three windows do that; two buffers would rest on the
+  answer.
+- **No interrupt.** The wait is a loop, because the image has nothing else to
+  do in it. An application with work for the wait's time would take the TCON's
+  interrupt.
+- **Before the first picture** the display engine shows its background and no
+  layer (`Show::Background`), so no memory is read before a frame is in it.
+
 ## Open until a board run
 
 - Which of the background and pipe 0's fill colour shows beside a layer smaller
