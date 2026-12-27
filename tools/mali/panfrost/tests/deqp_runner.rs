@@ -5,16 +5,18 @@
 //! after wedged cases and resuming. The child is a stand-in (`PF_DEQP_CHILD`,
 //! a shell script that prints the child's lines), so these run on any host
 //! and in the gate. `a_few_cases_run_end_to_end_on_the_mock` runs the real
-//! dEQP on the G31 mock OSAL; it needs a `pf_deqp` built with dEQP
-//! (`PF_DEQP_LIB`, README.md) and `--features report-es2`, and is ignored
-//! without them.
+//! dEQP on the G31 mock OSAL; it needs a `pf_deqp` built with a dEQP module
+//! (`PF_DEQP_LIB`, README.md) on the library that module runs on
+//! (`--features report-es2` for gles2, without it for gles3), and is ignored
+//! otherwise.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// The stand-in: for each case of `--deqp-caselist-file`, its start line
 /// and, by its name, an end line (Pass; `fault`: a faulted job; `refuse`: a
-/// refused compile), nothing (`unknown`: dEQP does not know it), a crash
+/// refused compile), a Fail after which dEQP gives up on its list (`abort`),
+/// nothing (`unknown`: dEQP does not know it), a crash
 /// (`crash`: SIGKILL inside the case, a signal with no core dump, so how fast the host ends a crash cannot race `--timeout`) or a hang (`hang`); `timeout`: jobs
 /// the kernel stopped at its job timeout, the GPU working after them;
 /// `stuck`: one stopped job and no kick finished after it, nor in the case;
@@ -31,6 +33,7 @@ while read -r c; do
   echo "pf_deqp: case-start $c"
   echo "Test case '$c'.."
   case $c in
+    *abort*) printf 'pf_deqp: case-end\t%s\tFail\tFail\t0\t0\t0\t0\t-\t-\n' "$c"; echo "Test run was ABORTED!"; exit 1 ;;
     *crash*) kill -KILL $$ ;;
     *hang*) sleep 60 ;;
     *late*)
@@ -55,18 +58,24 @@ while read -r c; do
 done < "$list"
 "#;
 
-struct Dir(PathBuf);
+/// A test's directory, and the arguments before the others (`--module`).
+struct Dir(PathBuf, &'static [&'static str]);
 
 impl Dir {
     fn new(name: &str) -> Dir {
+        Dir::of(name, "gles2", &["--module", "gles2"])
+    }
+
+    /// With the data directory of `module`.
+    fn of(name: &str, module: &str, args: &'static [&'static str]) -> Dir {
         let d = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("pf_deqp-{name}"));
         let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(d.join("data/gles2")).unwrap();
+        std::fs::create_dir_all(d.join("data").join(module)).unwrap();
         let s = d.join("stand-in.sh");
         std::fs::write(&s, STAND_IN).unwrap();
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&s, std::fs::Permissions::from_mode(0o755)).unwrap();
-        Dir(d)
+        Dir(d, args)
     }
 
     fn cases(&self, names: &[&str]) -> PathBuf {
@@ -78,6 +87,7 @@ impl Dir {
     fn run(&self, cases: &Path, extra: &[&str]) -> (i32, String) {
         let out = Command::new(env!("CARGO_BIN_EXE_pf_deqp"))
             .env("PF_DEQP_CHILD", self.0.join("stand-in.sh"))
+            .args(self.1)
             .arg("--results")
             .arg(self.0.join("results.tsv"))
             .arg("--cases")
@@ -243,6 +253,25 @@ fn job_timeouts_stop_the_run_only_when_the_gpu_finishes_nothing() {
     assert_eq!(rows.iter().map(|r| r.1.as_str()).collect::<Vec<_>>(), ["JobTimeout", "JobTimeout"], "{rows:?}");
 }
 
+/// dEQP aborts its list after a case whose clean-up failed: the cases after
+/// it go to the next child and are not lost, an unknown one still is.
+#[test]
+fn an_aborted_list_goes_on_in_the_next_child() {
+    let d = Dir::new("abort");
+    let names = [
+        "dEQP-GLES2.x.pass1",
+        "dEQP-GLES2.x.abort1",
+        "dEQP-GLES2.x.abort2",
+        "dEQP-GLES2.x.unknown",
+        "dEQP-GLES2.x.pass2",
+    ];
+    let (rc, out) = d.run(&d.cases(&names), &[]);
+    assert_eq!(rc, 0, "{out}");
+    let rows = d.results();
+    let got = names.map(|n| status_of(&rows, n).0.to_string());
+    assert_eq!(got, ["Pass", "Fail", "Fail", "Lost", "Pass"], "{rows:?}");
+}
+
 #[test]
 fn usage_errors_exit_2() {
     let d = Dir::new("usage");
@@ -250,6 +279,72 @@ fn usage_errors_exit_2() {
     assert_eq!(d.run(&cases, &["--filter", "nothing.*"]).0, 2);
     assert_eq!(d.run(&cases, &["--batch", "0"]).0, 2);
     assert_eq!(d.run(&cases, &["--bogus"]).0, 2);
+}
+
+/// `--module gles3` reads `gles3/` of the data directory and says so in the
+/// run's record; the module defaults to the one linked in, gles2
+/// without dEQP.
+#[test]
+fn the_module_names_the_data_directory() {
+    let d = Dir::of("module-gles3", "gles3", &["--module", "gles3"]);
+    let cases = d.cases(&["dEQP-GLES3.m.pass"]);
+    let (rc, out) = d.run(&cases, &[]);
+    assert_eq!(rc, 0, "{out}");
+    assert_eq!(status_of(&d.results(), "dEQP-GLES3.m.pass").0, "Pass");
+    let rec = std::fs::read_to_string(d.0.join("results.tsv.run")).unwrap();
+    assert!(rec.lines().any(|l| l == "module=gles3"), "{rec}");
+    let by_default = Dir::of("module-default", "gles3", &[]).run(&cases, &[]).0;
+    assert_eq!(by_default, if cfg!(pf_deqp_gles3) { 0 } else { 2 }, "gles2's data directory is not there");
+    assert_eq!(Dir::of("module-bogus", "gles3", &["--module", "gles31"]).run(&cases, &[]).0, 2);
+}
+
+/// mesa-deqp-child.sh: a stock dEQP's console output (a program that prints
+/// dEQP's lines) becomes the same results file, by case name, with the crash
+/// of a case Lost and the record naming the child.
+#[test]
+fn a_stock_deqp_gives_the_same_results_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = Dir::new("mesa");
+    let deqp = d.0.join("deqp-gles3");
+    std::fs::write(
+        &deqp,
+        r#"#!/bin/sh
+for a in "$@"; do case $a in --deqp-caselist-file=*) list=${a#*=} ;; esac; done
+echo "dEQP Core git-0 (0x0) starting.."
+while read -r c; do
+  printf "\nTest case '%s'..\n" "$c"
+  case $c in
+    *crash*) kill -SEGV $$ ;;
+    *notsup*) echo "  NotSupported (GL_EXT_x (a) not supported at y.cpp:1)" ;;
+    *) echo "  Pass (Pass)" ;;
+  esac
+done < "$list"
+echo "DONE!"
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&deqp, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let cases = d.cases(&["dEQP-GLES3.s.pass", "dEQP-GLES3.s.notsup", "dEQP-GLES3.s.crash", "dEQP-GLES3.s.last"]);
+    let out = Command::new(env!("CARGO_BIN_EXE_pf_deqp"))
+        .env("PF_DEQP_CHILD", Path::new(env!("CARGO_MANIFEST_DIR")).join("mesa-deqp-child.sh"))
+        .env("MESA_DEQP", &deqp)
+        .args(["--module", "gles2", "--results"])
+        .arg(d.0.join("results.tsv"))
+        .arg("--cases")
+        .arg(&cases)
+        .arg("--data")
+        .arg(d.0.join("data"))
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    let rows = d.results();
+    assert_eq!(status_of(&rows, "dEQP-GLES3.s.pass"), ("Pass", "Pass"));
+    assert_eq!(status_of(&rows, "dEQP-GLES3.s.notsup"), ("NotSupported", "GL_EXT_x (a) not supported at y.cpp:1"));
+    let (s, why) = status_of(&rows, "dEQP-GLES3.s.crash");
+    assert!(s == "Lost" && why.starts_with("chunk-crash"), "{s} {why}");
+    assert_eq!(status_of(&rows, "dEQP-GLES3.s.last").0, "Pass");
+    let rec = std::fs::read_to_string(d.0.join("results.tsv.run")).unwrap();
+    assert!(rec.lines().any(|l| l == "child=mesa-deqp-child.sh"), "{rec}");
 }
 
 /// The real dEQP, linked in, on the G31 mock OSAL: cases of several groups
@@ -262,8 +357,11 @@ fn usage_errors_exit_2() {
     ignore = "pf_deqp built without dEQP: PF_DEQP_LIB (tools/mali/panfrost/deqp-build.sh --host)"
 )]
 #[cfg_attr(
-    all(pf_deqp_linked, not(feature = "report-es2")),
-    ignore = "pf_deqp built without report-es2: its child refuses to run dEQP (README.md, pf_deqp)"
+    all(
+        pf_deqp_linked,
+        any(all(pf_deqp_gles3, feature = "report-es2"), all(not(pf_deqp_gles3), not(feature = "report-es2")))
+    ),
+    ignore = "pf_deqp's library reports the other ES version than its dEQP module needs (README.md, pf_deqp)"
 )]
 fn a_few_cases_run_end_to_end_on_the_mock() {
     let Some(data) = option_env!("PF_DEQP_DATA") else {
@@ -272,15 +370,28 @@ fn a_few_cases_run_end_to_end_on_the_mock() {
     let d = Path::new(env!("CARGO_TARGET_TMPDIR")).join("pf_deqp-mock");
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
-    let mustpass = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../cts/gles2-mustpass.txt");
-    let filters = [
-        "dEQP-GLES2.info.*",
-        "dEQP-GLES2.functional.color_clear.single_rgb",
-        "dEQP-GLES2.functional.color_clear.masked_rgba",
-        "dEQP-GLES2.functional.shaders.operator.binary_operator.add.lowp_vec2_vertex",
-        "dEQP-GLES2.functional.texture.format.rgba8888_2d_pot",
-        "dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb565",
-    ];
+    let gles3 = cfg!(pf_deqp_gles3);
+    let module = if gles3 { "gles3" } else { "gles2" };
+    let mustpass = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../cts/{module}-mustpass.txt"));
+    let filters = if gles3 {
+        [
+            "dEQP-GLES3.info.*",
+            "dEQP-GLES3.functional.color_clear.single_rgb",
+            "dEQP-GLES3.functional.color_clear.masked_rgba",
+            "dEQP-GLES3.functional.shaders.arrays.length.float_vertex",
+            "dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_byte_2d_pot",
+            "dEQP-GLES3.functional.fbo.completeness.renderable.renderbuffer.color0.rgb565",
+        ]
+    } else {
+        [
+            "dEQP-GLES2.info.*",
+            "dEQP-GLES2.functional.color_clear.single_rgb",
+            "dEQP-GLES2.functional.color_clear.masked_rgba",
+            "dEQP-GLES2.functional.shaders.operator.binary_operator.add.lowp_vec2_vertex",
+            "dEQP-GLES2.functional.texture.format.rgba8888_2d_pot",
+            "dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb565",
+        ]
+    };
     let run = || {
         let mut c = Command::new(env!("CARGO_BIN_EXE_pf_deqp"));
         c.arg("--mock").arg("--results").arg(d.join("results.tsv")).arg("--cases").arg(&mustpass);
@@ -300,7 +411,7 @@ fn a_few_cases_run_end_to_end_on_the_mock() {
         assert_ne!(r[1], "Lost", "{text}");
         assert_ne!(r[1], "Fault", "{text}");
     }
-    for r in rows.iter().filter(|r| r[0].starts_with("dEQP-GLES2.info.")) {
+    for r in rows.iter().filter(|r| r[0].contains(".info.")) {
         assert_eq!(r[1], "Pass", "{text}");
     }
     for f in &filters[1..] {

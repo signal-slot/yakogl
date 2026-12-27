@@ -5,13 +5,19 @@
 # Build dEQP-GLES2 for the NanoPC-T6's Armbian (Debian trixie, aarch64; Mali-G610
 # over panthor), into the build directory tools/cts/mali-deqp-run.sh reads.
 #
-#   tools/cts/mali-deqp-build.sh --out DIR [--gles-lib DIR] [--dry-run] [--allow-dirty]
+#   tools/cts/mali-deqp-build.sh --out DIR [--module gles2|gles3] [--gles-lib DIR] [--dry-run] [--allow-dirty]
 #
 # deqp-gles2 is VK-GL-CTS at CTS_COMMIT with cts-yakogl-target.patch: a
 # dynamically linked aarch64 Linux program that links no GL or EGL library and
 # dlopen()s libGLESv2.so.2 and libEGL.so.1 through LD_LIBRARY_PATH at run time,
 # headless, on pbuffer surfaces (--deqp-surface-type=pbuffer), as
 # host-deqp-run.sh runs it on a host.
+#
+# --module gles3 builds dEQP-GLES3 instead (deqp-gles3, data/gles3/,
+# tools/cts/gles3-mustpass.txt), the rest as below; mali-deqp-run.sh runs gles2
+# only. The program opens whatever libEGL.so.1 and libGLESv2.so.2 the loader
+# finds, so it is also dEQP for the board's own Mesa (EGL_PLATFORM=surfaceless;
+# tools/mali/panfrost/README.md, "Mesa's own result").
 #
 # Output, DIR absent or empty beforehand (written as DIR.part, renamed at the end):
 #   DIR/deqp-gles2      the program
@@ -61,25 +67,31 @@ GLIBC_FLOOR=2.41
 GLIBCXX_FLOOR=3.4.33
 CXXABI_FLOOR=1.3.15
 PATCH=$HERE/cts-yakogl-target.patch
-MUSTPASS=$HERE/gles2-mustpass.txt
 
 usage() {
 	sed -n '8p' "$0" | sed 's/^# \{0,1\}//' >&2
 	exit 2
 }
 
-out= gles_lib= dry=0 allow_dirty=0
+out= gles_lib= module=gles2 dry=0 allow_dirty=0
 while [ $# -gt 0 ]; do
 	case $1 in
 	--out) out=${2:?--out needs a directory}; shift 2 ;;
+	--module)
+		case ${2:-} in
+		gles2 | gles3) module=$2; shift 2 ;;
+		*) echo "$me: --module takes gles2 or gles3" >&2; exit 2 ;;
+		esac
+		;;
 	--gles-lib) gles_lib=${2:?--gles-lib needs a directory}; shift 2 ;;
 	--dry-run) dry=1; shift ;;
 	--allow-dirty) allow_dirty=1; shift ;;
-	-h | --help) sed -n '5,49p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	-h | --help) sed -n '5,58p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) echo "$me: unknown argument '$1'" >&2; usage ;;
 	esac
 done
 [ -n "$out" ] || usage
+MUSTPASS=$HERE/$module-mustpass.txt
 
 # --- 0. the arguments and the tree --------------------------------------------
 if [ -e "$out" ] && [ -n "$(ls -A "$out" 2>/dev/null)" ]; then
@@ -109,7 +121,7 @@ deps=$("$HERE/deps-env.sh" --layout)
 CTS=${CTS:-$deps/VK-GL-CTS}
 toolchain_default=$deps/debian-trixie-arm64-cross
 TOOLCHAIN=${TOOLCHAIN:-$toolchain_default}
-BUILD=${BUILD:-$REPO/build/cts/mali-aarch64}
+BUILD=${BUILD:-$REPO/build/cts/mali-aarch64} # both modules build in one tree
 JOBS=${JOBS:-$(nproc)}
 mkdir_out=$(dirname "$out")
 out_abs=$( [ -d "$mkdir_out" ] && cd "$mkdir_out" && pwd || echo "$mkdir_out")/$(basename "$out")
@@ -189,7 +201,7 @@ fi
 # The toolchain file: trixie's drivers (they pass --sysroot themselves), and
 # find_* only inside the toolchain, so zlib and libpng come from the CTS's own
 # external/ copies, never from the host.
-step "3. configure and build deqp-gles2 in $BUILD/build"
+step "3. configure and build deqp-$module in $BUILD/build"
 tcfile=$BUILD/toolchain-trixie-aarch64.cmake
 if [ "$dry" = 1 ]; then
 	echo "+ write $tcfile (CMAKE_SYSTEM_NAME Linux, aarch64, $TOOLCHAIN/bin/aarch64-linux-gnu-{gcc,g++,ar,ranlib,strip}, sysroot $TOOLCHAIN)"
@@ -218,12 +230,12 @@ run cmake -S "$BUILD/cts" -B "$BUILD/build" -G Ninja \
 	-DCMAKE_TOOLCHAIN_FILE="$tcfile" \
 	-DCMAKE_BUILD_TYPE=Release \
 	-DDEQP_TARGET=yakogl \
-	-DSELECTED_BUILD_TARGETS=deqp-gles2
+	-DSELECTED_BUILD_TARGETS=deqp-$module
 t0=$(date +%s)
-run cmake --build "$BUILD/build" --target deqp-gles2 -- -j"$JOBS"
+run cmake --build "$BUILD/build" --target deqp-$module -- -j"$JOBS"
 build_seconds=$(( $(date +%s) - t0 ))
-bin=$BUILD/build/modules/gles2/deqp-gles2
-data=$BUILD/build/modules/gles2/gles2
+bin=$BUILD/build/modules/$module/deqp-$module
+data=$BUILD/build/modules/$module/$module
 
 # --- 4. the floors --------------------------------------------------------------
 step "4. check $bin: AArch64, /lib/ld-linux-aarch64.so.1, no GL/EGL link, objdump -T within GLIBC $GLIBC_FLOOR, GLIBCXX $GLIBCXX_FLOOR, CXXABI $CXXABI_FLOOR"
@@ -268,8 +280,8 @@ fi
 step "5. write $out_abs (through $part)"
 run rm -rf "$part"
 run mkdir -p "$part/data"
-run cp "$bin" "$part/deqp-gles2"
-run cp -r "$data" "$part/data/gles2"
+run cp "$bin" "$part/deqp-$module"
+run cp -r "$data" "$part/data/$module"
 run cp "$MUSTPASS" "$part/mustpass"
 if [ -n "$gles_lib" ]; then
 	run mkdir -p "$part/lib"
@@ -283,7 +295,7 @@ if [ "$dry" = 1 ]; then
 	echo "+ write $part/build.txt (commit=$commit dirty=$dirty${lib_features:+ lib_features=$lib_features} cts=$CTS_COMMIT toolchain= glibc_max= glibcxx_max= cxxabi_max= build_seconds=)"
 else
 	{
-		echo "# tools/cts/mali-deqp-build.sh: deqp-gles2 for the NanoPC-T6's Armbian trixie"
+		echo "# tools/cts/mali-deqp-build.sh: deqp-$module for the NanoPC-T6's Armbian trixie"
 		echo "commit=$commit"
 		if [ "$dirty" = yes ]; then
 			echo "dirty=yes (--allow-dirty: built from a tree with changes, a local test, not a record)"
@@ -299,11 +311,11 @@ else
 		echo "cxxabi_max=${cxxabi_max:-none}"
 		echo "floors=GLIBC_$GLIBC_FLOOR GLIBCXX_$GLIBCXX_FLOOR CXXABI_$CXXABI_FLOOR"
 		echo "build_seconds=$build_seconds"
-		echo "deqp_gles2_bytes=$(stat -c %s "$bin")"
+		echo "deqp_${module}_bytes=$(stat -c %s "$bin")"
 	} > "$part/build.txt"
 fi
 [ -d "$out_abs" ] && run rmdir "$out_abs"
 run mv "$part" "$out_abs"
 if [ "$dry" = 0 ]; then
-	echo "$me: $out_abs: deqp-gles2 $(stat -c %s "$out_abs/deqp-gles2") bytes, build ${build_seconds}s, commit $commit${gles_lib:+, lib/ from $gles_lib}"
+	echo "$me: $out_abs: deqp-$module $(stat -c %s "$out_abs/deqp-$module") bytes, build ${build_seconds}s, commit $commit${gles_lib:+, lib/ from $gles_lib}"
 fi
