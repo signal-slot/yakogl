@@ -73,15 +73,16 @@ config YAKOGL_BOARD_RPI5_FB_VIRTUAL_HEIGHT
 
 menuconfig YAKOGL_BOARD
 	bool "YakoGL board layer (yakogl_board.h)"
-	depends on SOC_SERIES_AM62PX_A53 || SOC_MIMX8ML8_A53 || SOC_BCM2711 || SOC_BCM2712 || \
-		   SOC_SERIES_STM32MP2X_A35 || SOC_RK3588 || SOC_MIMX9596_A55 || SOC_RK3572
+	depends on SOC_SERIES_AM62PX_A53 || SOC_MIMX8ML8_A53 || SOC_MIMX8MN6_A53 || SOC_BCM2711 || \
+		   SOC_BCM2712 || SOC_SERIES_STM32MP2X_A35 || SOC_RK3588 || SOC_MIMX9596_A55 || SOC_RK3572
 	depends on ARM64
 	help
 	  The window, the screen, the result record, the watchdog and the end
 	  of a run, the same calls on the Verdin AM62P, the Verdin iMX8M Plus,
-	  the Raspberry Pi 4 and the NanoPC-T6 (and, without a window or a
-	  watchdog yet, on the STM32MP257F-DK and the Verdin iMX95; without a
-	  screen on the OK3572-C). A sample
+	  the Raspberry Pi 4 and the NanoPC-T6 (without a screen on the
+	  i.MX 8M Nano EVK; without a window or a watchdog yet, on the
+	  STM32MP257F-DK and the Verdin iMX95; without a screen on the
+	  OK3572-C). A sample
 	  includes yakogl_board.h and EGL/GL, nothing else from the board.
 
 if YAKOGL_BOARD
@@ -119,6 +120,22 @@ config YAKOGL_BOARD_IMX8MP
 	  record: the SNVS LPGPR and the panel console line; watchdog: the
 	  WDOG1 self-arm (imx8mp/gc_wdog_arm.c) for GC_BOARD_WDOG_SECONDS
 	  (= YAKOGL_BOARD_LIFETIME_S by default).
+
+config YAKOGL_BOARD_IMX8MN
+	def_bool SOC_MIMX8MN6_A53
+	select REBOOT
+	select YAKOGL_GC_BOARD
+	select GC_COMMON_RESULT_SNVS
+	select GC_BOARD_WDOG_SELF_ARM
+	help
+	  The i.MX 8M Nano EVK: the i.MX8MP's board layer
+	  (imx8mp/board_imx8mp.c) without its screen. Window: the GPU
+	  carve-out; screen: none (board_show() says -ENOTSUP: the
+	  i.MX8MP's display driver is not for the Nano's eLCDIF); record:
+	  the SNVS LPGPR (gc_result.c); watchdog: the WDOG1 self-arm
+	  (gc_wdog_arm.c). The SNVS and WDOG1 are the same blocks at the
+	  same addresses as on the i.MX8MP, and the Nano's GC images use
+	  them already through YAKOGL_GC_BOARD.
 
 config YAKOGL_BOARD_RPI4
 	def_bool SOC_BCM2711
@@ -189,7 +206,7 @@ config YAKOGL_BOARD_IMX8MP_WINDOWS
 	int "i.MX8MP: windows board_window() hands out, each its own carve-out buffer"
 	default 1
 	range 1 3
-	depends on YAKOGL_BOARD_IMX8MP
+	depends on YAKOGL_BOARD_IMX8MP || YAKOGL_BOARD_IMX8MN
 	help
 	  One for every sample so far. Two (or three) for a sample that
 	  renders into windows of the panel's size in turn and shows each
