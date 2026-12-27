@@ -29,7 +29,8 @@
 //! ```
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
-#![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
+/* its one case needs a DEPTH_COMPONENT32F texture, an ES 3.0 format */
+#![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online", not(feature = "report-es2")))]
 
 #[path = "v3d71_table_cases.rs"]
 mod cases;

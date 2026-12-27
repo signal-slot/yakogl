@@ -33,6 +33,7 @@
 //!   and an incomplete texture samples the table's black stand-in.
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 
 mod v3d71_table_rig;
@@ -107,6 +108,7 @@ const FS1: &str = "precision mediump float;\nuniform sampler2D u_a;\nvarying vec
                    void main() { gl_FragColor = texture2D(u_a, v_uv); }\n\0";
 const FS2: &str = "precision mediump float;\nuniform sampler2D u_a;\nuniform sampler2D u_b;\nvarying vec2 v_uv;\n\
                    void main() { gl_FragColor = texture2D(u_a, v_uv) + texture2D(u_b, v_uv); }\n\0";
+#[cfg(not(feature = "report-es2"))]
 const FS_CUBE: &str = "precision mediump float;\nuniform samplerCube u_a;\nvarying vec2 v_uv;\n\
                        void main() { gl_FragColor = textureCube(u_a, vec3(v_uv, 1.0)); }\n\0";
 
@@ -461,6 +463,8 @@ fn a_failed_tfu_job_leaves_the_chain_to_the_cpu() {
     assert!(table71::texture_copies().iter().all(|c| !c.chain));
 }
 
+/* an ES 3.0 case: seamless cube sampling sets wrap R */
+#[cfg(not(feature = "report-es2"))]
 #[test]
 fn a_cube_map_is_sampled_seamlessly() {
     let g = Gl::new();
