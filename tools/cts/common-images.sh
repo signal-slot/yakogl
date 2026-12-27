@@ -48,6 +48,16 @@
 #            never get it. Unset or 0: the commands are exactly as without the switch. The
 #            argument is part of the row's args hash, so a directory built without it is
 #            refused (rc=exists), not reused. On am62p and imx8mp the script refuses it.
+# V3D_GL_TEST_RECORD_AT_S=<s>, V3D_GL_TEST_HOLD_S=<s> (environment, pi4, reterminal and pi5
+#            only): every gl_test row also gets -DCONFIG_V3D_GL_TEST_RECORD_AT_S=<s> (the
+#            second after boot at which the image prints its record, 'RECORD ... INCOMPLETE'
+#            and 'RECORD end', if the case list has not ended; Kconfig default 75) and/or
+#            -DCONFIG_V3D_GL_TEST_HOLD_S=<s> (the watchdog's hold, Kconfig range 30..300,
+#            default 200). A list with slow cases (25, 26, 90, 124) wants a later deadline.
+#            Each is only the digits of a number; the hold must be 30..300 and not below the
+#            record deadline (the other value is the Kconfig default when not given). Unset
+#            or empty: the commands are exactly as without the knob. The arguments are part
+#            of the row's args hash. On am62p and imx8mp the script refuses them.
 # PVR_ARM_CONF=<file> (environment, am62p only; set by tools/cts/board-stage.sh
 #            am62p common from PVR_ARM): an absolute path to an overlay conf
 #            (Kconfig lines) added to the glmark2 and gl_test rows'
@@ -163,6 +173,19 @@ pi5)
 esac
 [ "${V3D_GL_TEST_MRT4:-}" != 1 ] || case "$BOARD" in pi4 | reterminal | pi5) ;; *) die "V3D_GL_TEST_MRT4=1 is for the V3D boards (pi4, reterminal, pi5), not $BOARD" ;; esac
 [ -z "$CASES" ] || [ "$BOARD" != imx8mp ] || die "--cases: gl_test has no case-list option (the i.MX8MP)"
+# the record deadline and the watchdog hold of the V3D gl_test image (Kconfig defaults 75 and 200)
+REC_AT=${V3D_GL_TEST_RECORD_AT_S:-} HOLD=${V3D_GL_TEST_HOLD_S:-}
+if [ -n "$REC_AT$HOLD" ]; then
+    case "$BOARD" in pi4 | reterminal | pi5) ;; *) die "V3D_GL_TEST_RECORD_AT_S and V3D_GL_TEST_HOLD_S are for the V3D boards (pi4, reterminal, pi5), not $BOARD" ;; esac
+    [ -z "$REC_AT" ] || [[ $REC_AT =~ ^[0-9]+$ ]] || die "V3D_GL_TEST_RECORD_AT_S must be a number of seconds, not '$REC_AT'"
+    [ -z "$HOLD" ] || [[ $HOLD =~ ^[0-9]+$ ]] || die "V3D_GL_TEST_HOLD_S must be a number of seconds, not '$HOLD'"
+    [ -z "$HOLD" ] || { [ $((10#$HOLD)) -ge 30 ] && [ $((10#$HOLD)) -le 300 ]; } || die "V3D_GL_TEST_HOLD_S must be 30..300 (the Kconfig range), not '$HOLD'"
+    [ -z "$REC_AT" ] || REC_AT=$((10#$REC_AT))
+    [ -z "$HOLD" ] || HOLD=$((10#$HOLD))
+    if [ -n "$REC_AT$HOLD" ] && [ "${REC_AT:-75}" -gt "${HOLD:-200}" ]; then
+        die "V3D_GL_TEST_RECORD_AT_S (${REC_AT:-75} s) is after V3D_GL_TEST_HOLD_S (${HOLD:-200} s): the watchdog would end the image first"
+    fi
+fi
 NEW_MARKER='board: watchdog armed'
 # the printf format of the build line the image prints first ("sample: build
 # tree=%s ..." from the board layer's sample_glue.c, "v3d_gl_test: build %s", a log prefix the Pi 4 sample keeps),
@@ -197,6 +220,8 @@ row_args() {
         elif [ "${MSAA_FBO:-}" = 1 ]; then ARGS+=("-DEXTRA_CONF_FILE=msaa-fbo.conf")
         elif [ -n "$PVR_ARM_CONF" ]; then ARGS+=("-DEXTRA_CONF_FILE=$PVR_ARM_CONF"); fi
         if [ "${V3D_GL_TEST_MRT4:-}" = 1 ]; then ARGS+=("-DCONFIG_V3D_GL_TEST_MRT4=y"); fi
+        if [ -n "$REC_AT" ]; then ARGS+=("-DCONFIG_V3D_GL_TEST_RECORD_AT_S=$REC_AT"); fi
+        if [ -n "$HOLD" ]; then ARGS+=("-DCONFIG_V3D_GL_TEST_HOLD_S=$HOLD"); fi
         if [ -n "$CASES" ]; then
             case "$BOARD" in
             am62p) ARGS+=("-DCONFIG_GL_TEST_CASES=\"$CASES\"") ;;
