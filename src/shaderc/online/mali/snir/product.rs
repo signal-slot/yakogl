@@ -497,6 +497,40 @@ impl<'a> Fp16<'a> {
     }
 }
 
+/// The attribute map `map` with an entry at no location for each
+/// declaration of `attribs` (the front end's rows, in declaration order)
+/// it does not name. The link's map of a program whose bindings only
+/// reorder the compile's attributes (src/gl/program.rs `reorder_map`)
+/// names the compile's rows, its active attributes, alone: an inactive one
+/// (dEQP's `bind_inactive_aliasing`: `a_{i+16}`, bound at `a_i`'s location
+/// and read only in an `if (0 != 0)`) has no entry. Mesa's compile drops
+/// such a variable (do_dead_code) before its link places any attribute
+/// (gl_assign_attribute_or_color_locations), so it is at no location in
+/// Mesa either; `with_attrib_map` drops a declaration at no location. None
+/// when the entries do not fit the map.
+pub fn with_inactive(map: &ShcAttribMap, attribs: &[reflect::AttribRow<'_>]) -> Option<ShcAttribMap> {
+    use crate::shaderc::online::powervr::abi::{map_entry, matrix_columns};
+    use crate::shaderc::{ShcAttribBinding, SHC_ATTRIB_NO_LOCATION};
+    let mut full = *map;
+    let mut count = usize::from(full.count).min(full.b.len());
+    for (i, r) in attribs.iter().enumerate() {
+        if map_entry(&full.b[..count], i, r.name).is_some() {
+            continue;
+        }
+        *full.b.get_mut(count)? = ShcAttribBinding {
+            location: SHC_ATTRIB_NO_LOCATION,
+            columns: matrix_columns(r.gl_type).unwrap_or(1),
+            gl_type: r.gl_type,
+            active: 0,
+            decl: u8::try_from(i).ok()?,
+            ..ShcAttribBinding::ZERO
+        };
+        count += 1;
+    }
+    full.count = u8::try_from(count).ok()?;
+    Some(full)
+}
+
 /// A stage through the front end with the origin table, and for a vertex
 /// shader with a map the program's attribute locations by the source's
 /// ([`super::from_ir::shader_of_bound`]): the map as mod.rs
@@ -516,8 +550,12 @@ fn front<'a>(
     let Some(map) = map.filter(|_| stage == SHC_STAGE_VERTEX) else {
         return Ok((l.module, None));
     };
-    let module = a.alloc_copy(core::slice::from_ref(&l.module)).map_err(oom)?;
-    let (_, rows) = with_attrib_map(a, &module[0], l.reflection.attribs, map)
+    /* the rows alone: the module stays at the source's locations, where
+     * a dead alias's load still stands in its dead branch */
+    let module = a.alloc_copy(core::slice::from_ref(&ir::Module { instrs: &[], ..l.module })).map_err(oom)?;
+    let map = with_inactive(map, l.reflection.attribs)
+        .ok_or(PassError::Refused { pass: PASS, shape: "the attribute map does not apply" })?;
+    let (_, rows) = with_attrib_map(a, &module[0], l.reflection.attribs, &map)
         .map_err(|_| PassError::Refused { pass: PASS, shape: "the attribute map does not apply" })?;
     let bound = a.alloc_filled(256, None::<u8>).map_err(oom)?;
     for r in l.reflection.attribs {

@@ -12,11 +12,15 @@
 //! calls; each is compiled here the way glBindAttribLocation and
 //! glLinkProgram compile it ([`link_map`]).
 //!
-//! Measured when the test was written: the path refuses all six pairs at
-//! that site, with one text. The product (the GL core's compile and link)
-//! compiles them on the old path to words that are not Mesa's (the test
-//! prints the product's state per pair; it never gives Mesa's words, or
-//! the test says so).
+//! Measured when snat-pin wrote the test: the path refused all six pairs
+//! at that site, with one text, and the product (the GL core's compile
+//! and link) compiled them on the old path to words that are not Mesa's.
+//! snat-lower lowered the site: the link's map of these programs names
+//! the 16 active attributes alone (src/gl/program.rs `reorder_map`), and
+//! a declaration it does not name is an inactive one, dropped
+//! (snir/product.rs `with_inactive`), whose variable the path keeps at no
+//! location until the dead inputs' removal, as Mesa drops it before its
+//! link places anything.
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product is byte-equal to the reference in every region.
@@ -44,7 +48,14 @@ use yakogl::shaderc::{
 const SITE: &str = "an attribute past the 16 generic slots (aliased by its binding)";
 
 /// The programs the path compiles to Mesa's words, in the product too.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &[
+    "deqp_snat_maxinact_float",
+    "deqp_snat_maxinact_mat2",
+    "deqp_snat_maxinact_mat3",
+    "deqp_snat_maxinact_mat4",
+    "deqp_snat_maxinact_vec2",
+    "deqp_snat_maxinact_vec3",
+];
 
 /// A program the path still refuses: its name and the path's refusal.
 struct Refused {
@@ -52,14 +63,7 @@ struct Refused {
     path: &'static str,
 }
 
-const REFUSED: &[Refused] = &[
-    Refused { name: "deqp_snat_maxinact_float", path: SITE },
-    Refused { name: "deqp_snat_maxinact_mat2", path: SITE },
-    Refused { name: "deqp_snat_maxinact_mat3", path: SITE },
-    Refused { name: "deqp_snat_maxinact_mat4", path: SITE },
-    Refused { name: "deqp_snat_maxinact_vec2", path: SITE },
-    Refused { name: "deqp_snat_maxinact_vec3", path: SITE },
-];
+const REFUSED: &[Refused] = &[];
 
 const LOG: usize = 4096;
 /// GL_MAX_VERTEX_ATTRIBS (src/gl/context.rs).
@@ -376,7 +380,7 @@ fn each_refused_pair_keeps_its_pinned_refusal() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Every REFUSED pair is refused at the pinned site, none elsewhere.
+/// No reference is refused at another site than the pinned one.
 #[test]
 fn no_reference_is_refused_elsewhere() {
     let _one = one_at_a_time();
