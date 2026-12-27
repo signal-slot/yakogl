@@ -532,6 +532,10 @@ int yd_t6_hdmi0_pins(uintptr_t ioc, struct yd_t6_pins *out);
  * yd_h618_gpu_up: the GPU's power domain on, PLL_GPU at 432 MHz and locked,
  * the reset deasserted, gpu0 at 216 MHz, the bus gate open; no GPU register
  * touched. 0 (out->on 1), -EIO (the PLL did not lock; refusal), -EINVAL.
+ * yd_h618_gpu_up_432: the same with gpu0 at 432 MHz, for a supply that
+ * yd_h618_gpu_rail found high enough. yd_h618_gpu_rail: the GPU's supply, the
+ * PMIC's DCDC1, read over r_i2c; the PMIC is not written; about 2 ms, at most
+ * 21 ms on a bus that does nothing; thread context. 0, -EIO (refusal), -EINVAL.
  * With the mali feature: yd_h618_gpu_ident reads the job manager's identity
  * with no write (after yd_h618_gpu_up returned 0); yd_h618_gpu_probe is the
  * job manager's bring-up (identity, refused before any write unless a G31;
@@ -545,6 +549,8 @@ int yd_t6_hdmi0_pins(uintptr_t ioc, struct yd_t6_pins *out);
  * after yd_h618_gpu_up returned 0. Bounded, any context. 0, -EINVAL. */
 #define YD_H618_GPU_PHYS  0x01800000u /* 0x40000 bytes */
 #define YD_H618_CCU_PHYS  0x03001000u
+#define YD_H618_R_PIO_PHYS 0x07022000u
+#define YD_H618_R_TWI_PHYS 0x07081400u /* 0x400 bytes, its page 0x07081000 */
 #define YD_H618_WDT_PHYS  0x030090a0u /* 0x20 bytes */
 #define YD_H618_PRCM_PHYS 0x07010000u /* the PRCM; the GPU domain word at +0x254 */
 
@@ -579,6 +585,15 @@ struct yd_h618_gpu_up {
 	uint32_t lock_us;
 	uint32_t pll, gpu0, bgr; /* as left */
 	uint32_t hz;             /* the GPU clock made, 0 when not on */
+};
+
+struct yd_h618_gpu_rail {
+	uint32_t mv;                       /* DCDC1's setting, 0 for none */
+	uint32_t control, output, version; /* registers 0x13, 0x10 (bit 0: on), 0x03 */
+	uint32_t full_rate;                /* 1: on, and high enough for 432 MHz */
+	uint32_t refusal;                  /* 0 read; 1 the bus's clock, 2 the bus, 3 the PMIC */
+	uint32_t detail; /* the clock's register; the step << 8 | the status (0xff: no end),
+			  * ip::sunxi_twi; the version */
 };
 
 struct yd_h618_gpu_ident {
@@ -631,6 +646,7 @@ struct yd_h618_quiet {
 _Static_assert(sizeof(struct yd_h618_tri) == 56, "struct yd_h618_tri");
 _Static_assert(sizeof(struct yd_h618_quiet) == 16, "struct yd_h618_quiet");
 _Static_assert(sizeof(struct yd_h618_gpu_up) == 44, "struct yd_h618_gpu_up");
+_Static_assert(sizeof(struct yd_h618_gpu_rail) == 28, "struct yd_h618_gpu_rail");
 _Static_assert(sizeof(struct yd_h618_gpu_ident) == 124, "struct yd_h618_gpu_ident");
 _Static_assert(sizeof(struct yd_h618_gpu_probe) == 172, "struct yd_h618_gpu_probe");
 
@@ -639,6 +655,9 @@ void yd_h618_wdt_feed(uintptr_t base);
 int yd_h618_wdt_alive(uintptr_t base, uint64_t uptime_ms, uint32_t lifetime_s);
 void yd_h618_wdt_stop(uintptr_t base);
 int yd_h618_gpu_up(const struct yd_h618_bases *b, void (*delay_us)(uint32_t), struct yd_h618_gpu_up *out);
+int yd_h618_gpu_up_432(const struct yd_h618_bases *b, void (*delay_us)(uint32_t), struct yd_h618_gpu_up *out);
+int yd_h618_gpu_rail(uintptr_t prcm, uintptr_t r_pio, uintptr_t r_twi, void (*delay_us)(uint32_t),
+		     struct yd_h618_gpu_rail *out);
 int yd_h618_gpu_ident(uintptr_t gpu, struct yd_h618_gpu_ident *out);
 int yd_h618_gpu_probe(uintptr_t gpu, void (*delay_us)(uint32_t), struct yd_h618_gpu_probe *out);
 int yd_h618_gpu_tri(uintptr_t gpu, const struct yd_h618_tri *t);
