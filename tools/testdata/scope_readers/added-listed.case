@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# A path added since the selection record that the row reads today: the
+# selection has the row listing the directory, so the addition reaches it
+# (plan's rule for a new name in a listed directory, which is there
+# at the record's commit).
+file: tools/doc-selftest.sh
+file: docs/es3-cts-failures.md
+added: docs/new-table.md
+reads-at: head
+reads: tools   doc self-test | files | docs/new-table.md
+selects: tools   doc self-test | dirs | docs

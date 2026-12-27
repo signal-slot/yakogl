@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# A row whose selection reads the document through a pathspec of
+# `git ls-files -s docs` (ls_contents) and not as a file: a change of the
+# document still reaches it, by check_reads.py's rule.
+file: docs/es3-cts-failures.md
+file: tools/doc-selftest.sh
+reads-at: head
+reads: tools   doc self-test | files | docs/es3-cts-failures.md
+selects: tools   doc self-test | ls_contents | docs

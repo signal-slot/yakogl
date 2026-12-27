@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Outside a recording run and with no file: there is no reads record; the
+# checker says so and exits 0.
+file: tools/doc-selftest.sh
+mode: none
+out: check_scope_readers.py: not a recording run (no YAKOGL_CHECK_READS_PRELOADED/rows): no reads record to check

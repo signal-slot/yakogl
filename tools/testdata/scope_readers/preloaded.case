@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# A row of a recording run (no file given): the records of the rows that
+# ended (YAKOGL_CHECK_READS_PRELOADED/rows/*.json) are both the reads and the
+# selection, merged at HEAD.
+file: docs/es3-cts-failures.md
+file: tools/doc-selftest.sh
+mode: preloaded
+reads-at: head
+reads: tools   doc self-test | files | tools/doc-selftest.sh
+reads: tools   doc self-test | files | docs/es3-cts-failures.md
+out: check_scope_readers.py: the rows of this recording run that ended: 1 row(s), 0 pair(s) a diff of only the path does not select

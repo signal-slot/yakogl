@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# The c35b3702 shape: the doc self-test's row reads the document today
+# (the reads record of this run, at HEAD), but the record a pull request
+# selects by (the selection, at the record's commit) lost that read. A diff
+# of only the document does not select the row: the checker fails, naming
+# the row and the path. The unrelated row is reached by what it reads.
+file: docs/es3-cts-failures.md
+file: tools/doc-selftest.sh
+file: tools/unrelated.sh
+reads-at: head
+reads: tools   doc self-test | files | tools/doc-selftest.sh
+reads: tools   doc self-test | files | docs/es3-cts-failures.md
+reads: tools   unrelated | files | tools/unrelated.sh
+selects: tools   doc self-test | files | tools/doc-selftest.sh
+selects: tools   unrelated | files | tools/unrelated.sh
+unreached: tools   doc self-test | docs/es3-cts-failures.md

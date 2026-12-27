@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# The same rows, with a selection record that holds the self-test's read of
+# the document: a diff of only any path either row read selects that row.
+file: docs/es3-cts-failures.md
+file: tools/doc-selftest.sh
+file: tools/unrelated.sh
+reads-at: head
+reads: tools   doc self-test | files | tools/doc-selftest.sh
+reads: tools   doc self-test | files | docs/es3-cts-failures.md
+reads: tools   unrelated | files | tools/unrelated.sh
+selects: tools   doc self-test | files | tools/doc-selftest.sh
+selects: tools   doc self-test | files | docs/es3-cts-failures.md
+selects: tools   unrelated | files | tools/unrelated.sh
