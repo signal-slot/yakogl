@@ -201,6 +201,56 @@ pub fn is_opaque(b: &Blending) -> bool {
     replace(b.rgb) && replace(b.alpha)
 }
 
+/// `is_factor_01` (:468-486): the factor is `val` when the source alpha is
+/// `srca`; a factor that reads anything else is not.
+fn is_factor_01(f: Factor, val: u32, srca: u32) -> bool {
+    match (f.base, f.invert) {
+        (Base::One, true) => val == 0,
+        (Base::One, false) => val == 1,
+        (Base::SrcAlpha, false) => val == srca,
+        (Base::SrcAlpha, true) => val == 1 - srca,
+        _ => false,
+    }
+}
+
+/// `pan_blend_alpha_zero_nop` (:507-527) of target equation `b` (None:
+/// blending off, whose `pan_blend_equation` keeps its factors zero, which
+/// name no factor, pan_cmdstream.c:4367-4379) and `color_mask`: a source
+/// alpha of 0 leaves the destination as it is. The arch-7 blend
+/// descriptor's `Alpha Zero NOP` and the Renderer State's `Overdraw
+/// Alpha0` read it.
+pub fn alpha_zero_nop(b: Option<&Blending>, color_mask: u32) -> bool {
+    let Some(b) = b else {
+        /* ADD with factor 0: true only when no channel is written */
+        return color_mask == 0;
+    };
+    if !matches!(b.rgb.func, Func::Add | Func::ReverseSubtract) {
+        return false;
+    }
+    if color_mask & 0x8 != 0 && !is_factor_01(b.alpha.dst, 1, 0) {
+        return false;
+    }
+    if color_mask & 0x7 != 0 && (!is_factor_01(b.rgb.dst, 1, 0) || !is_factor_01(b.rgb.src, 0, 0)) {
+        return false;
+    }
+    true
+}
+
+/// `pan_blend_alpha_one_store` (:545-557), as [`alpha_zero_nop`]: a source
+/// alpha of 1 stores the source.
+pub fn alpha_one_store(b: Option<&Blending>, color_mask: u32) -> bool {
+    let Some(b) = b else {
+        return false;
+    };
+    if !matches!(b.rgb.func, Func::Add | Func::Subtract) || color_mask != 0xf {
+        return false;
+    }
+    is_factor_01(b.rgb.src, 1, 1)
+        && is_factor_01(b.alpha.src, 1, 1)
+        && is_factor_01(b.rgb.dst, 0, 1)
+        && is_factor_01(b.alpha.dst, 0, 1)
+}
+
 /// `is_dest_factor` (:559-567).
 fn is_dest_factor(f: Factor, alpha: bool) -> bool {
     f.base == Base::DstAlpha || f.base == Base::DstColor || (f.base == Base::SrcAlphaSaturate && !alpha)

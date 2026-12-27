@@ -518,6 +518,25 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.store_to(None, deref, want, comps, src, (1 << comps) - 1, false)
     }
 
+    /// The store of `src` to element 0 of `var`, the array gl_FragData of a
+    /// program that also stores at a run-time index: the constant index and
+    /// the element's deref at the statement's start (glsl_to_nir.cpp:1918-1919
+    /// visits the left-hand side first), then the value. The front end has
+    /// one draw buffer, so a constant index is 0.
+    pub(super) fn frag_data_first(&mut self, var: VarId, src: Src) -> Result<(), PassError> {
+        let comps = self.b.sh.var(var).ty.vec;
+        let start = self.statement_start();
+        let (deref, _) = self.at(start, |t| {
+            let index = t.index(0)?;
+            let array = t.b.deref_var(var)?;
+            let element = t.b.sh.deref_array_create(array, index)?;
+            t.b.insert(element)?;
+            Ok(t.b.sh.instr(element).def)
+        })?;
+        let want = self.var_bits(var);
+        self.store_to(None, deref, want, comps, src, (1 << comps) - 1, false)
+    }
+
     /// The location of the stage's varying declaration `k` at this point:
     /// the link's temporary one, -1 for a varying the other stage does not
     /// use ([`Placement::location`]).
