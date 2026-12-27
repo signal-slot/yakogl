@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Rows the selection has no answer for run for any change: one the selection
+# record does not hold (a new row), and one whose definition changed since
+# its commit (the stale file). Neither is a failure.
+file: docs/es3-cts-failures.md
+file: tools/doc-selftest.sh
+reads-at: head
+reads: tools   new row | files | docs/es3-cts-failures.md
+reads: tools   doc self-test | files | docs/es3-cts-failures.md
+selects: tools   doc self-test | files | tools/doc-selftest.sh
+stale: tools   doc self-test
