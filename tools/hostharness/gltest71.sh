@@ -29,7 +29,8 @@ DRV="$ROOT/driver"
 # The case set and what each must give, as data: <case> <verdict> [refusal name].
 # Verdict is what gl_test prints after the case name: PASS, FAIL or SKIP; a
 # refusal is `REFUSED` followed by the table's log text that must appear in
-# the case's output. Cases 59 and 67 (read-lost stencil) are drawn since
+# the case's output; NOVERDICT expects that the case prints no verdict line
+# (any other case without one is reported and fails). Cases 59 and 67 (read-lost stencil) are drawn since
 # lift59, so they are listed as PASS; a refusal returns here by editing the row.
 CASES='
 5   PASS
@@ -153,8 +154,15 @@ while read -r c verdict why; do
   rc=0
   (cd "$out/logs" && HH_SHADERS="$ROOT/tools/shaders" timeout "${HH_TIMEOUT:-600}" \
      "$out/bin/gltest" "$c" 0) > "$log" 2>&1 || rc=$?
-  got="$(grep -o "gl_test: case $c [^:]*: [A-Z]*\( ([^)]*)\)\?" "$log" | tail -1 | sed 's/^[^:]*: case [0-9]* [^:]*: //')"
-  [ -n "$got" ] || got="NOVERDICT(rc=$rc)"
+  got="$(grep -o "gl_test: case $c [^:]*: [A-Z]*\( ([^)]*)\)\?" "$log" | tail -1 | sed 's/^[^:]*: case [0-9]* [^:]*: //' || true)"
+  # a case may print no verdict line (a meta case, a "no case" vendor case, a
+  # case skipped by name): report it, count it failed unless the row says
+  # NOVERDICT, and go on
+  if [ -z "$got" ]; then
+    if [ "$verdict" = NOVERDICT ]; then echo "case $c: no verdict line (rc=$rc), as expected"
+    else echo "case $c: no verdict line (rc=$rc)"; fail=1; fi
+    continue
+  fi
   if [ "$verdict" = REFUSED ]; then
     if [ "$got" = FAIL ] && grep -qF -- "$why" "$log"; then
       echo "case $c: REFUSED ($why)"
