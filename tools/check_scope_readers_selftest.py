@@ -134,6 +134,9 @@ def run_case(name, case, tmp):
             with open(os.path.join(rows, "%d.json" % i), "w") as f:
                 json.dump({label: r}, f)
         env["YAKOGL_CHECK_READS_PRELOADED"] = os.path.dirname(rows)
+        # a row of a recording run inherits tools/check.sh's owner too;
+        # check_reads.merge refuses the rows without it (run_complete)
+        env["YAKOGL_CHECK_READS_OWNER"] = "1"
     out = subprocess.run([sys.executable, "-I", CHECKER] + args, cwd=repo, env=env, capture_output=True, text=True)
     lines = out.stdout.split("\n")
     got = sorted(line for line in lines if line.startswith("unreached: "))
