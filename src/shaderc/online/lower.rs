@@ -584,14 +584,30 @@ pub(crate) fn compile_to_ir_ordered<'a>(
 }
 
 /// [`compile_to_ir_ordered`], and with `origins` the origin table
-/// ([`ir::Module::origin`]) recorded: what the Mali shader NIR reads. No
-/// other instruction or table changes with it.
+/// ([`ir::Module::origin`]) recorded: what the Mali shader NIR reads. With
+/// it come Mesa's forms of the calls the table-off lowering has no form
+/// for ([`ir::CallForm`]); nothing else changes with it.
 pub(crate) fn compile_to_ir_with<'a>(
     a: &Arena<'a>,
     stage: Stage,
     src: &'a str,
     mat_order: ir::MatOrder,
     origins: bool,
+) -> R<'a, Lowered<'a>> {
+    compile_to_ir_forms(a, stage, src, mat_order, origins, origins)
+}
+
+/// [`compile_to_ir_with`] with Mesa's call forms ([`ir::CallForm`]) asked
+/// for apart from the origin table: `forms` is meaningful only with
+/// `origins`, and only the origin-table test asks for the table without
+/// them (docs/notes/mali-shader-nir.md section 4.4).
+pub(crate) fn compile_to_ir_forms<'a>(
+    a: &Arena<'a>,
+    stage: Stage,
+    src: &'a str,
+    mat_order: ir::MatOrder,
+    origins: bool,
+    forms: bool,
 ) -> R<'a, Lowered<'a>> {
     let pre = pp::preprocess(a, src)?;
     let ast = parser::resolve_io(a, parser::parse(a, pre.tokens)?, stage)?;
@@ -607,7 +623,7 @@ pub(crate) fn compile_to_ir_with<'a>(
         reflection.blocks = t.blocks;
         reflection.block_members = t.members;
     }
-    let mut module = lower_ordered(a, &ast, stage, &reflection, types, mat_order, origins)?;
+    let mut module = lower_ordered(a, &ast, stage, &reflection, types, mat_order, origins, origins && forms)?;
     if pre.all_invariant {
         /* Section 4.6.1: "To force all output variables to be invariant,
          * use the pragma `#pragma STDGL invariant(all)`". Every output,
@@ -1075,10 +1091,11 @@ pub fn lower<'a>(
     reflection: &reflect::Reflection<'a>,
     types: ExprTypes<'a>,
 ) -> R<'a, ir::Module<'a>> {
-    lower_ordered(a, ast, stage, reflection, types, super::MAT_TIMES_VEC_ORDER, false)
+    lower_ordered(a, ast, stage, reflection, types, super::MAT_TIMES_VEC_ORDER, false, false)
 }
 
 /// [`lower`] with the matrix-product order given.
+#[allow(clippy::too_many_arguments)]
 fn lower_ordered<'a>(
     a: &Arena<'a>,
     ast: &Ast<'a>,
@@ -1087,6 +1104,7 @@ fn lower_ordered<'a>(
     types: ExprTypes<'a>,
     mat_order: ir::MatOrder,
     origins: bool,
+    call_forms: bool,
 ) -> R<'a, ir::Module<'a>> {
     let precs = precision::classify(a, ast, &types, stage)?;
     /* what GLSL IR keeps of the varyings, from the tree (the lowering
@@ -1112,6 +1130,7 @@ fn lower_ordered<'a>(
         wide_outer: None,
         mesa_wide: false,
         origins,
+        call_forms,
         aggregates: AVec::new(),
         origin: AVec::new(),
         origin_args: AVec::new(),
@@ -1144,6 +1163,8 @@ fn lower_ordered<'a>(
         call_reads: AVec::new(),
         call_early: AVec::new(),
         fn_last: None,
+        void_fn: false,
+        struct_dsts: AVec::new(),
         global_locals: 0,
         returns_early: false,
         main_ids: &[],
@@ -1313,6 +1334,9 @@ struct Lower<'x, 'a> {
     mesa_wide: bool,
     /// The caller asked for the origin table ([`ir::Module::origin`]).
     origins: bool,
+    /// With [`Lower::origins`]: the calls the table-off lowering has no
+    /// form for take Mesa's ([`ir::CallForm`]), named in their records.
+    call_forms: bool,
     /// The types of the locals of several slots when [`Lower::origins`],
     /// else empty. See [`ir::Module::aggregates`].
     aggregates: AVec<'a, ir::Aggregate<'a>>,
@@ -1419,6 +1443,15 @@ struct Lower<'x, 'a> {
     /// The last statement of the function body being inlined with a
     /// result slot: its final return.
     fn_last: Option<StmtId>,
+    /// The body being inlined is a `void` function's: with the origin
+    /// table, its returns before the end take the flag form
+    /// ([`Lower::void_flag_form`]).
+    void_fn: bool,
+    /// The caller's destinations of the structure results of the calls
+    /// open ([`Lower::open_struct_result`]), each with its call's record:
+    /// kept here rather than in [`Lower::inline`]'s frame, which every
+    /// depth of the recursion pays for (tests/stack_survey.rs).
+    struct_dsts: AVec<'a, StructDst<'a>>,
     /// [`ir::Module::global_locals`]: the locals `declare_globals` made.
     global_locals: u16,
     /// `main` returns before its end ([`ir::Module::returns_early`]).
@@ -1507,6 +1540,17 @@ struct RetCtx<'a> {
     name: &'a str,
     /// How many loops of THIS function enclose the statement being lowered.
     loops: u32,
+}
+
+/// A structure result of a call being inlined ([`Lower::struct_dsts`]):
+/// the call's record, the caller's destination, and the body's
+/// `return_tmp` of the structure `sname`.
+#[derive(Clone, Copy)]
+struct StructDst<'a> {
+    call: u32,
+    dst: Local<'a>,
+    rt: Local<'a>,
+    sname: &'a str,
 }
 
 /// One local variable in scope.
@@ -5220,6 +5264,17 @@ impl<'a> Lower<'_, 'a> {
         /* the call's record ([`ir::UserCall`]), its place taken now: the
          * calls are recorded in the order they start */
         let rec = if self.origins { Some(self.open_call_record(decl)?) } else { None };
+        /* A structure result with the origin table: glsl_to_nir's
+         * `return_tmp`, which the body's `return e` copies `e` to
+         * (glsl_to_nir.cpp:870-891), and ast_to_hir's `<name>_retval`
+         * (ast_function.cpp:672-693), copied from it after the copy back
+         * (glsl_to_nir.cpp:1885-1890), which the caller's assignment copies
+         * to its destination: whole copies of the structure, each a run of
+         * its own, that nir_lower_vars_to_ssa leaves movs of. */
+        let want = match rec {
+            Some(k) if self.call_forms => self.open_struct_result(k, want)?,
+            _ => want,
+        };
 
         /* Bind the arguments BEFORE the parameters come into scope, so that
          * `f(x)` where the parameter is also called `x` passes the caller's
@@ -5554,7 +5609,9 @@ impl<'a> Lower<'_, 'a> {
         self.inlined_calls = true;
         /* the body's own record of its return, apart from a nested call's */
         let outer_rec = (self.last_ret.take(), self.call_refusal.take());
+        let outer_void = self.enter_void_fn(decl);
         let r = self.inline_body(name, body, want, ret, out);
+        self.void_fn = outer_void;
         let body_rec = (
             core::mem::replace(&mut self.last_ret, outer_rec.0),
             core::mem::replace(&mut self.call_refusal, outer_rec.1),
@@ -5582,12 +5639,97 @@ impl<'a> Lower<'_, 'a> {
         let outer = (self.cur, self.cur_class);
         (self.cur, self.cur_class) = (Prec::High, Prec::None);
         let r = self.copy_back(bound, out).map(|()| r);
+        /* `<name>_retval = return_tmp`, the call's last copy */
+        let r = match (r, rec) {
+            (Ok(x), Some(k)) => self.struct_result(k, false, out).map(|()| x),
+            (r, _) => r,
+        };
         (self.cur, self.cur_class) = outer;
         let end_seq = self.call_step();
         if let Some(k) = rec {
             self.close_call_record(k, decl, tail, [tail_seq, end_seq], body_rec);
         }
-        r
+        /* the caller's destination `= <name>_retval` */
+        match (r, rec) {
+            (Ok(x), Some(k)) => self.struct_result(k, true, out).map(|()| x),
+            (r, _) => r,
+        }
+    }
+
+    /// Enters the body of a call to `decl` ([`Lower::void_fn`]); the
+    /// caller's flag, put back after the body.
+    #[inline(never)]
+    fn enter_void_fn(&mut self, decl: DeclId) -> bool {
+        let void = matches!(*self.ast.decl(decl), Decl::Function { ret, .. } if ret.base == BaseType::Void);
+        core::mem::replace(&mut self.void_fn, void)
+    }
+
+    /// The runs of a structure result of the call `k` ([`Lower::inline`],
+    /// [`ir::UserCall::result`]): `return_tmp`, the body's destination,
+    /// given back in `want`'s place, and `<name>_retval`; the caller's
+    /// destination waits in [`Lower::struct_dsts`]. Any other `want` is
+    /// given back as it is.
+    #[inline(never)]
+    fn open_struct_result(&mut self, k: usize, want: Want<'a>) -> R<'a, Want<'a>> {
+        let Want::Struct { dst, sname } = want else { return Ok(want) };
+        let line = self.line;
+        let rt = self.alloc_var("return_tmp", BaseType::Struct(sname), 0, line)?;
+        let rv = self.alloc_var("retval", BaseType::Struct(sname), 0, line)?;
+        if let Some(c) = self.user_calls.as_mut_slice().get_mut(k) {
+            c.result = Some((rt.id, rv.id));
+            c.form = Some(ir::CallForm::StructResult);
+        }
+        self.struct_dsts.push(self.a, StructDst { call: k as u32, dst, rt, sname })?;
+        Ok(Want::Struct { dst: rt, sname })
+    }
+
+    /// A copy of the structure result of the call `k`, if it has one
+    /// ([`Lower::open_struct_result`]): `<name>_retval = return_tmp`, or
+    /// with `last` the caller's destination `= <name>_retval`, which ends
+    /// the result's wait in [`Lower::struct_dsts`].
+    #[inline(never)]
+    fn struct_result(&mut self, k: usize, last: bool, out: &mut AVec<'a, Node>) -> R<'a, ()> {
+        let Some(&StructDst { call, dst, rt, sname }) = self.struct_dsts.as_slice().last() else { return Ok(()) };
+        if call as usize != k {
+            return Ok(());
+        }
+        let Some((_, rv)) = self.user_calls.as_slice().get(k).and_then(|c| c.result) else {
+            return Err(self.err("return", "this function does not return that struct"));
+        };
+        let rv = Local { id: rv, ..rt };
+        if last {
+            self.struct_dsts.pop();
+            self.copy_whole_struct(sname, dst, rv, out)
+        } else {
+            self.copy_whole_struct(sname, rv, rt, out)
+        }
+    }
+
+    /// `dst = src` of two structure runs of type `sname`, an assignment of
+    /// the whole structure from a variable ([`ir::Origin::Whole`]).
+    fn copy_whole_struct(
+        &mut self,
+        sname: &'a str,
+        dst: Local<'a>,
+        src: Local<'a>,
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, ()> {
+        let start = self.instrs.len();
+        self.copy_struct_slots(sname, dst.id.0, src.id.0, "", 0, out)?;
+        let mut k = 0u8;
+        let run = dst.id.0..dst.id.0 + u32::from(dst.run.slots());
+        for i in start..self.instrs.len() {
+            if let Some(&Op::StoreLocal { local, .. }) = self.instrs.as_slice().get(i) {
+                if run.contains(&local.0) {
+                    self.set_origin(
+                        ValueId(i as u32),
+                        ir::Origin::Whole { slot: k, rhs: ir::MatRhs::Variable, konst: false },
+                    );
+                    k = k.saturating_add(1);
+                }
+            }
+        }
+        Ok(())
     }
 
     /* The call records are kept out of line: `inline` is on the recursion
@@ -5623,6 +5765,8 @@ impl<'a> Lower<'_, 'a> {
                 slot: None,
                 early: &[],
                 ret_flag: None,
+                result: None,
+                form: None,
             },
         )?;
         Ok(self.user_calls.len() - 1)
@@ -5672,7 +5816,8 @@ impl<'a> Lower<'_, 'a> {
             c.end = end;
             c.ret = body_rec.0;
             c.refused = c.refused.or(body_rec.1);
-            if !void && !matrix && c.ret.is_none() {
+            /* a structure's value is its `<name>_retval` ([`Lower::inline`]) */
+            if !void && !matrix && c.result.is_none() && c.ret.is_none() {
                 c.refused = c.refused.or(Some("a function that ends without returning a value (not built)"));
             }
         }
@@ -5828,7 +5973,9 @@ impl<'a> Lower<'_, 'a> {
         }
         for &id in ids {
             if let Stmt::Return(Some(e)) = *self.ast.stmt(id) {
-                if matches!(want, Want::Struct { .. } | Want::Array { .. }) {
+                /* a structure's with the origin table: its `return_tmp`
+                 * and `<name>_retval` are made ([`Lower::inline`]) */
+                if matches!(want, Want::Array { .. }) || (matches!(want, Want::Struct { .. }) && !self.call_forms) {
                     self.call_refusal = Some("a function that returns a matrix, a structure or an array (not built)");
                 }
                 /* `return e` of a matrix: lower_jumps' return value, then
@@ -5983,9 +6130,26 @@ impl<'a> Lower<'_, 'a> {
                     c.ret_flag = Some(ctx.flag.id);
                 }
             }
+            /* the forms the table-off lowering has none of ([`ir::CallForm`]) */
+            let form = match want {
+                Want::Nothing if self.void_flag_form(want) => Some(ir::CallForm::VoidReturns),
+                Want::Value(_) if !always && self.call_forms => Some(ir::CallForm::MissingReturn),
+                _ => None,
+            };
+            if let (Some(f), Some(&k)) = (form, self.open_calls.as_slice().last()) {
+                if let Some(c) = self.user_calls.as_mut_slice().get_mut(k as usize) {
+                    c.form = c.form.or(Some(f));
+                }
+            }
             self.call_refusal = self.call_refusal.or(match want {
-                Want::Value(_) if !always => Some("a function that ends without returning a value (not built)"),
+                /* with the origin table the slot is left undefined there,
+                 * as glsl_to_nir's `return_tmp` is (below) */
+                Want::Value(_) if !always && !self.call_forms => {
+                    Some("a function that ends without returning a value (not built)")
+                }
                 Want::Value(_) => None,
+                /* a void function's: the flag form ([`Lower::void_flag_form`]) */
+                Want::Nothing if self.void_flag_form(want) => None,
                 Want::Nothing => Some("a return before the end of a void function (not built)"),
                 _ => Some("a function that returns a matrix, a structure or an array (not built)"),
             });
@@ -5994,7 +6158,12 @@ impl<'a> Lower<'_, 'a> {
             out.extend_from_slice(self.a, run.as_slice())?;
             return Ok(Ret::Value(Src::id(ValueId(0))));
         }
-        if !always {
+        /* With the origin table, a path that reaches the end without
+         * returning leaves the slot undefined: it is glsl_to_nir's
+         * `return_tmp`, which nothing stores on that path, so the call's
+         * value is undefined there (Mesa's phi of an undef after
+         * nir_lower_vars_to_ssa; dEQP functions.misc.missing_returns). */
+        if !always && !(self.call_forms && matches!(want, Want::Value(_))) {
             /* A path that reaches the end without returning. Section 6.1
              * makes the result undefined, not the shader illegal, so the
              * slot is given a zero FIRST -- before the body, so a path that
@@ -6065,6 +6234,16 @@ impl<'a> Lower<'_, 'a> {
         }
     }
 
+    /// A `void` function's return before its end, with the origin table:
+    /// no value is stored where it stands, so it takes the flag form (the
+    /// arm of a statement that holds a return), whose stores of the flag
+    /// the shader NIR translation reads as GLSL's `ir_return`s
+    /// (nir/from_ir/cf.rs `call_returns`), lowered there as
+    /// `nir_lower_returns` does.
+    fn void_flag_form(&self, want: Want<'a>) -> bool {
+        self.call_forms && self.void_fn && matches!(want, Want::Nothing)
+    }
+
     /// Lower one run of statements from such a body. `true` means the run
     /// always reaches a `return`, so nothing after it in the enclosing run
     /// can run.
@@ -6094,7 +6273,7 @@ impl<'a> Lower<'_, 'a> {
                     }
                     /* a return before the function's last statement: the
                      * record's early store ([`ir::UserCall::early`]) */
-                    if self.origins && self.fn_last != Some(id) {
+                    if self.origins && self.fn_last != Some(id) && !self.void_flag_form(want) {
                         if let (Some(&k), Some(st)) =
                             (self.open_calls.as_slice().last(), self.instrs.len().checked_sub(1))
                         {
@@ -6108,7 +6287,8 @@ impl<'a> Lower<'_, 'a> {
                 }
                 Stmt::If { cond, then_s, else_s }
                     if !returns_sometimes(self.ast, then_s)
-                        && !else_s.is_some_and(|e| returns_sometimes(self.ast, e)) =>
+                        && !else_s.is_some_and(|e| returns_sometimes(self.ast, e))
+                        && !self.void_flag_form(want) =>
                 {
                     let c = self.value(cond, 1, out)?;
                     let mut then_items: AVec<Node> = AVec::new();
@@ -10397,6 +10577,11 @@ impl<'a> Lower<'_, 'a> {
                     || self.struct_members(BaseType::Struct(name)).is_some() =>
             {
                 ir::MatRhs::Constructor
+            }
+            /* a call of the shader's own function: its `<name>_retval`
+             * ([`Lower::inline`]), a variable */
+            Expr::Call { name, args } if self.call_forms && self.user_function(name, args).is_some() => {
+                ir::MatRhs::Variable
             }
             _ => ir::MatRhs::Expression,
         };
@@ -18840,6 +19025,8 @@ mod origin_tests {
     /// on every stage of every committed Mali reference pair; and
     /// `relocate` moves the table with the module. The record of the
     /// varyings' use (`varying_use.rs`) is made with it and kept alike.
+    /// Mesa's call forms ([`ir::CallForm`]), which come with the table,
+    /// move the module of a stage only where a call's record names one.
     #[test]
     fn the_table_moves_nothing_else_on_the_reference_pairs() {
         let dir = concat!(repo_root!(), "/tools/mali/testdata");
@@ -18848,17 +19035,19 @@ mod origin_tests {
             .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".expect.json").map(String::from))
             .collect();
         names.sort();
-        let (mut stages, mut marked_values) = (0usize, 0usize);
+        let (mut stages, mut marked_values, mut forms_moved) = (0usize, 0usize, 0usize);
         let mut buf = std::vec![0u8; 4 << 20];
         for n in &names {
             for (ext, stage) in [("vert", Stage::Vertex), ("frag", Stage::Fragment)] {
                 let Ok(src) = std::fs::read_to_string(format!("{dir}/{n}.{ext}")) else { continue };
-                let lower = |buf: &mut [u8], origins: bool| -> Result<(String, Vec<ir::Origin>, usize), String> {
+                type Lowering = (String, Vec<ir::Origin>, usize, bool);
+                let lower = |buf: &mut [u8], origins: bool, forms: bool| -> Result<Lowering, String> {
                     let a = Arena::new(buf);
                     let text = a.alloc_str(&src).map_err(|_| String::from("scratch"))?;
                     let mark = a.used();
-                    let l = compile_to_ir_with(&a, stage, text, ir::MatOrder::MesaGlsl, origins)
+                    let l = compile_to_ir_forms(&a, stage, text, ir::MatOrder::MesaGlsl, origins, forms)
                         .map_err(|e| format!("{}: {}", e.tok, e.msg))?;
+                    let formed = l.module.user_calls.iter().any(|c| c.form.is_some());
                     let before: Vec<ir::Origin> = l.module.origin.to_vec();
                     let splat: Vec<ir::Splat> = l.module.splat.to_vec();
                     let uses: Vec<ir::VaryingUse> = l.module.varying_use.to_vec();
@@ -18890,13 +19079,22 @@ mod origin_tests {
                         body: IrRange::EMPTY,
                         ..l.module
                     };
-                    Ok((format!("{rest:?} {}", node_tree(&l.module, l.module.body, true)), before, args))
+                    Ok((format!("{rest:?} {}", node_tree(&l.module, l.module.body, true)), before, args, formed))
                 };
-                let without = lower(&mut buf, false);
-                let with = lower(&mut buf, true);
+                let without = lower(&mut buf, false, false);
+                let with = lower(&mut buf, true, false);
+                let formed = lower(&mut buf, true, true);
                 match (without, with) {
-                    (Ok((a, none, _)), Ok((b, table, _))) => {
+                    (Ok((a, none, _, _)), Ok((b, table, _, no_form))) => {
                         assert!(none.is_empty(), "{n}.{ext}: a table nobody asked for");
+                        assert!(!no_form, "{n}.{ext}: a call form nobody asked for");
+                        /* the forms ([`ir::CallForm`]): the module moves
+                         * only where a call's record names one */
+                        match formed {
+                            Ok((c, _, _, true)) if c != b => forms_moved += 1,
+                            Ok((c, ..)) => assert_eq!(b, c, "{n}.{ext}: the module moved with no call form"),
+                            Err(e) => panic!("{n}.{ext}: refused with the call forms: {e}"),
+                        }
                         assert_eq!(a, b, "{n}.{ext}: the module moved with the table");
                         stages += 1;
                         marked_values += table.iter().filter(|o| **o != ir::Origin::Plain).count();
@@ -18906,7 +19104,10 @@ mod origin_tests {
                 }
             }
         }
-        std::println!("{stages} stages lowered alike with and without the table; {marked_values} values not Plain");
+        std::println!(
+            "{stages} stages lowered alike with and without the table; {marked_values} values not Plain; \
+             {forms_moved} moved by a call form"
+        );
         assert!(stages > 2000, "the reference pairs are read");
     }
 }
