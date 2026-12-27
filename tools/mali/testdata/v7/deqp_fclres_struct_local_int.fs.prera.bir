@@ -1,0 +1,14 @@
+block0 {
+32      %23 = MOV.i32 r0
+32      %24 = MOV.i32 r1
+32      %14 = MOV.i32 r60
+32      %3 = IADD.s32 u2, u2[1]
+32      %4 = S32_TO_F32 %3^
+32      %5 = V2F32_TO_V2F16 %4^, %4
+32      %7 = ATEST %14^, %5.h00, atest-param
+32      %20 = MOV.i32 %23^
+32      %21 = MKVEC.v2i16 %24^.h00, %5^.h00
+32x2    %19 = COLLECT.i32 %20^, %21^ 
+32      %22 = BLEND.f16 %19^, %7^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

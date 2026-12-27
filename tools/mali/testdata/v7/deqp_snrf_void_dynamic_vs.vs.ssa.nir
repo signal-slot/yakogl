@@ -1,0 +1,81 @@
+shader: MESA_SHADER_VERTEX
+source_blake3: {0x136318e6, 0x19545edb, 0xd62c3502, 0x45908481, 0x48e0eac2, 0x5cef1d96, 0x3d964a59, 0xd6db3653}
+next_stage: MESA_SHADER_FRAGMENT
+inputs_read: 15
+outputs_written: 0
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x20
+bit_sizes_int: 0x21
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrix (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_coords (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_position (VERT_ATTRIB_GENERIC1.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v_color (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x4   %0 = undefined
+    32x4   %1 = undefined
+    32     %2 = deref_var &gl_Position (shader_out highp vec4)
+    32     %3 = deref_var &a_position (shader_in highp vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+                @store_deref (%2, %4) (wrmask=xyzw, access=none)
+    1      %5 = load_const (false)
+    32     %6 = load_const (0x3f800000 = 1.000000)
+    32     %7 = load_const (0x00000000 = 0.000000)
+    32     %8 = load_const (0x3f800000 = 1.000000)
+    32     %9 = mov %6 (0x3f800000)
+    32x4  %10 = mov %9.xxxx
+    32x4  %11 = vec4 %1.x, %1.y, %1.z, %10.w
+    32    %12 = deref_var &a_coords (shader_in highp vec4)
+    32x4  %13 = @load_deref (%12) (access=none)
+    32x3  %14 = mov %13.xyz
+    32x4  %15 = mov %14.xyzx
+    32x4  %16 = vec4 %15.x, %15.y, %15.z, %11.w
+    32    %17 = deref_var &v_color (shader_out mediump vec4)
+    32x4  %18 = mov %16
+                @store_deref (%17, %18) (wrmask=xyzw, access=none)
+    32    %19 = deref_var &a_coords (shader_in highp vec4)
+    32x4  %20 = @load_deref (%19) (access=none)
+    32    %21 = mov %20.x
+    32    %22 = deref_var &a_coords (shader_in highp vec4)
+    32x4  %23 = @load_deref (%22) (access=none)
+    32    %24 = mov %23.y
+    32    %25 = fadd %21, %24
+    32    %26 = mov %7 (0x0)
+    1     %27 = fge %25, %26 // preserve:inf
+                // succs: b1 b2
+    if %27 {
+        block b1:   // preds: b0
+        1     %28 = load_const (true)
+                    // succs: b3
+    } else {
+        block b2:   // preds: b0
+        32    %29 = mov %8 (0x3f800000)
+        32x4  %30 = mov %29.xxxx
+        32x4  %31 = vec4 %0.x, %0.y, %0.z, %30.w
+        32    %32 = deref_var &a_coords (shader_in highp vec4)
+        32x4  %33 = @load_deref (%32) (access=none)
+        32x3  %34 = mov %33.wzy
+        32x4  %35 = mov %34.xyzx
+        32x4  %36 = vec4 %35.x, %35.y, %35.z, %31.w
+        32    %37 = deref_var &v_color (shader_out mediump vec4)
+        32x4  %38 = mov %36
+                    @store_deref (%37, %38) (wrmask=xyzw, access=none)
+                    // succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+
