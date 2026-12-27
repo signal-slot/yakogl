@@ -33,7 +33,7 @@ pub mod stage {
     pub const PLL: u32 = 2;
     pub const CLOCKS: u32 = 3;
     pub const SRAM: u32 = 4;
-    /// Mixer 0 running black, no layer.
+    /// Mixer 0 running its background, no layer.
     pub const DE: u32 = 5;
     pub const TCON_TOP: u32 = 6;
     pub const TCON: u32 = 7;
@@ -79,6 +79,23 @@ pub enum Show {
     /// A framebuffer of the mode's size, XRGB8888, lines `hactive` x 4 bytes
     /// apart, at this physical address.
     Layer(u32),
+    /// A surface of its own size and place, on a background of one colour
+    /// (0xRRGGBB).
+    Window(de::Surface, u32),
+}
+
+impl Show {
+    /// What the display engine reads for `mode`, and the colour around it.
+    fn surface(&self, mode: &VideoMode) -> Option<(de::Surface, u32)> {
+        let (w, h) = (mode.hactive, mode.vactive);
+        match *self {
+            Show::Link | Show::Pattern(_) => None,
+            Show::Layer(pa) => {
+                Some((de::Surface { pa, pitch: 4 * w, w, h, x: 0, y: 0, format: de::Format::Xrgb8888 }, 0))
+            }
+            Show::Window(s, background) => Some((s, background)),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -205,7 +222,11 @@ pub fn bring_up(m: &Guard<impl Mmio>, cfg: &Config, h: &mut impl Host) -> Result
     if mode.check().is_err() || hdmi::phy_regs(mode.pixel_clock_hz).is_none() {
         return Err(at(stage::CENSUS)(-EINVAL));
     }
-    let with_de = matches!(cfg.show, Show::Layer(_));
+    let surface = cfg.show.surface(mode);
+    if surface.is_some_and(|(s, bg)| !s.fits(mode.hactive, mode.vactive) || bg >> 24 != 0) {
+        return Err(at(stage::CENSUS)(-EINVAL));
+    }
+    let with_de = surface.is_some();
     m.refused();
     // the end of a stage: was it refused anything, and is it the last one
     let done = |stage: u32, h: &mut dyn FnMut(&str)| {
@@ -251,7 +272,7 @@ pub fn bring_up(m: &Guard<impl Mmio>, cfg: &Config, h: &mut impl Host) -> Result
     }
     end!(stage::CLOCKS);
 
-    if with_de {
+    if let Some((_, background)) = surface {
         begin(h, stage::SRAM);
         let before = soc::sram_to_de(m);
         say!(h, "SRAM C word {before:#010x} -> {:#010x}", m.read32(SRAM_C));
@@ -260,7 +281,8 @@ pub fn bring_up(m: &Guard<impl Mmio>, cfg: &Config, h: &mut impl Host) -> Result
         begin(h, stage::DE);
         de::clocks_on(m, DE_CLK);
         h.delay_us(soc::GATE_SETTLE_US);
-        de::mixer(m, DE_CLK, DE_TOP, DE_BLEND, &[DE_VI0, DE_UI6, DE_UI7], mode.hactive, mode.vactive);
+        let layers = [DE_VI0, DE_UI6, DE_UI7];
+        de::mixer(m, DE_CLK, DE_TOP, DE_BLEND, &layers, (mode.hactive, mode.vactive), background);
         end!(stage::DE);
     }
 
@@ -302,9 +324,20 @@ pub fn bring_up(m: &Guard<impl Mmio>, cfg: &Config, h: &mut impl Host) -> Result
     hdmi::video(m, HDMI, mode);
     end!(stage::VIDEO);
 
-    if let Show::Layer(fb) = cfg.show {
+    if let Some((s, background)) = surface {
         begin(h, stage::LAYER);
-        de::layer_on(m, DE_BLEND, &PRIMARY, fb, 4 * mode.hactive, (mode.hactive, mode.vactive));
+        say!(
+            h,
+            "layer: {}x{} at {},{} from {:#010x}, {} bytes a line, format {}, around it {background:#08x}",
+            s.w,
+            s.h,
+            s.x,
+            s.y,
+            s.pa,
+            s.pitch,
+            s.format as u32
+        );
+        de::layer_on(m, DE_BLEND, &PRIMARY, &s);
         end!(stage::LAYER);
     }
 
