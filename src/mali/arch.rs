@@ -368,8 +368,20 @@ pub struct JmOpen {
 pub struct JmProgramCache {
     entries: [Option<super::arena::Block>; frame::PROGRAM_CACHE_ENTRIES],
     next: usize,
+    /// The binaries of the programs drawn last, by [`JmBinary`].
+    named: [Option<(JmBinary, super::arena::Block)>; frame::PROGRAM_CACHE_ENTRIES],
+    next_named: usize,
     /// Uploads a lookup saved.
     pub hits: u32,
+}
+
+/// A program's binary by name: the program's serial
+/// (`KeptProgram::serial`) and whether it is the vertex stage's. The same
+/// name is the same bytes, which need no look.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct JmBinary {
+    pub serial: core::num::NonZeroU32,
+    pub vertex: bool,
 }
 
 impl JmProgramCache {
@@ -381,6 +393,62 @@ impl JmProgramCache {
                 *e = None;
             }
         }
+        for e in &mut self.named {
+            if e.is_some_and(|(_, b)| b.offset + b.len > top) {
+                *e = None;
+            }
+        }
+    }
+}
+
+impl Jm {
+    /// [`Arch::upload_program_cached`] of the binary `name`: found by its
+    /// name when the frame has drawn it, else by its bytes (two programs may
+    /// share a stage's) or uploaded, and then found by its name.
+    pub fn upload_named<'a>(
+        open: &mut JmOpen,
+        code: &mut Arena,
+        name: JmBinary,
+        binary: &[u8],
+        meta: jm::program::ProgramInfo<'a>,
+    ) -> Result<jm::program::Program<'a>, FrameError> {
+        let cache = &mut open.programs;
+        if let Some((_, b)) = cache.named.iter().flatten().find(|(n, _)| *n == name) {
+            cache.hits += 1;
+            return Ok(jm::program::Program { binary: b.gpu, info: meta });
+        }
+        let (block, program) = Self::upload_binary(open, code, binary, meta)?;
+        let cache = &mut open.programs;
+        cache.named[cache.next_named] = Some((name, block));
+        cache.next_named = (cache.next_named + 1) % cache.named.len();
+        Ok(program)
+    }
+
+    /// [`Arch::upload_program_cached`], with the binary's block.
+    fn upload_binary<'a>(
+        open: &mut JmOpen,
+        code: &mut Arena,
+        binary: &[u8],
+        meta: jm::program::ProgramInfo<'a>,
+    ) -> Result<(super::arena::Block, jm::program::Program<'a>), FrameError> {
+        let len = binary.len().next_multiple_of(128).max(128);
+        let cache = &mut open.programs;
+        for e in cache.entries.iter().flatten() {
+            if e.len == len && code.bytes(*e)?[..binary.len()] == *binary {
+                cache.hits += 1;
+                return Ok((*e, jm::program::Program { binary: e.gpu, info: meta }));
+            }
+        }
+        let b = code.alloc(len, 128)?;
+        code.write(b, 0, binary)?;
+        const ZEROS: [u8; 128] = [0; 128];
+        let tail = len - binary.len();
+        if tail > 0 {
+            code.write(b, binary.len(), &ZEROS[..tail.min(128)])?;
+        }
+        cache.entries[cache.next] = Some(b);
+        cache.next = (cache.next + 1) % cache.entries.len();
+        Ok((b, jm::program::Program { binary: b.gpu, info: meta }))
     }
 }
 
@@ -501,24 +569,7 @@ impl Arch for Jm {
         binary: &[u8],
         meta: Self::Meta<'a>,
     ) -> Result<Self::Program<'a>, FrameError> {
-        let len = binary.len().next_multiple_of(128).max(128);
-        let cache = &mut open.programs;
-        for e in cache.entries.iter().flatten() {
-            if e.len == len && code.bytes(*e)?[..binary.len()] == *binary {
-                cache.hits += 1;
-                return Ok(jm::program::Program { binary: e.gpu, info: meta });
-            }
-        }
-        let b = code.alloc(len, 128)?;
-        code.write(b, 0, binary)?;
-        const ZEROS: [u8; 128] = [0; 128];
-        let tail = len - binary.len();
-        if tail > 0 {
-            code.write(b, binary.len(), &ZEROS[..tail.min(128)])?;
-        }
-        cache.entries[cache.next] = Some(b);
-        cache.next = (cache.next + 1) % cache.entries.len();
-        Ok(jm::program::Program { binary: b.gpu, info: meta })
+        Ok(Self::upload_binary(open, code, binary, meta)?.1)
     }
 
     /// The clear colour and the depth/stencil attachment as the frame ends
