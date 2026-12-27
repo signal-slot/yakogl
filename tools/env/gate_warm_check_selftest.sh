@@ -249,5 +249,31 @@ print(re.search(r"^on:\n(?:.*\n){0,12}", s, re.M).group(0))
 PY
 )"
 
+# 10. cold machine: the job-built entries (ALPHA BETA GAMMA named) all missing
+# are refused at once, each named with the generation; one missing is allowed
+layout none3
+rm -f "$tmp/none3/alpha/ready" "$tmp/none3/beta/bin/beta" "$tmp/none3/gamma/ready"
+run "$tmp/none3" "$fix/deps.toml" ALPHA BETA GAMMA
+[ "$rc" = 1 ] && ok "cold machine, all missing: exit 1" || bad "cold machine, all missing: exit $rc, wanted 1" "$out"
+for e in ALPHA BETA GAMMA; do
+  has "cold machine: names $e" "::error title=cold gate machine::$e is missing" "$out"
+done
+has "cold machine: generation unknown" "generation unknown" "$out"
+hasnt "cold machine: nothing is left to build" "::warning" "$out"
+has "cold machine: summary lists ALPHA" "- \`ALPHA\`" "$sum"
+layout stamped3
+rm -f "$tmp/stamped3/alpha/ready" "$tmp/stamped3/beta/bin/beta" "$tmp/stamped3/gamma/ready"
+echo "abc123 deps.toml=x" > "$tmp/stamped3/.gate-generation"
+run "$tmp/stamped3" "$fix/deps.toml" ALPHA BETA GAMMA
+has "cold machine: generation of the stamp named" "generation abc123" "$out"
+layout one3
+rm "$tmp/one3/gamma/ready"
+run "$tmp/one3" "$fix/deps.toml" ALPHA BETA GAMMA
+[ "$rc" = 0 ] && ok "one of three missing: allowed" || bad "one of three missing: exit $rc, wanted 0" "$out"
+has "one of three missing: a warning" "::warning title=gate image older than its entries::GAMMA" "$out"
+layout all3
+run "$tmp/all3" "$fix/deps.toml" ALPHA BETA GAMMA
+[ "$rc" = 0 ] && ok "none missing: allowed" || bad "none missing: exit $rc, wanted 0" "$out"
+
 if [ "$fail" = 0 ]; then echo "gate_warm_check_selftest: PASS"; else echo "gate_warm_check_selftest: FAIL"; fi
 exit "$fail"
