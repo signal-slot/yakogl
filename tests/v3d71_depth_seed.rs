@@ -29,7 +29,11 @@
 //! ```
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
-#![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
+//!
+//! ES 3.0 only: the depth texture is GL_DEPTH_COMPONENT32F, a sized float
+//! depth format ES 2.0 does not have; under report-es2 the framebuffer is
+//! not complete, so the file is out of an ES 2.0 build.
+#![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online", not(feature = "report-es2")))]
 
 #[path = "v3d71_table_cases.rs"]
 mod cases;

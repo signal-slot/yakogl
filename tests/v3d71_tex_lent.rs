@@ -52,6 +52,7 @@
 //! (the existing tests are not edited).
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 
 /// The C builders `ffi71` declares (only its `#[no_mangle]` forwards are
