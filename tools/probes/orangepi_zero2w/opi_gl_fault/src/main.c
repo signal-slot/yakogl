@@ -13,7 +13,9 @@
  *   - that frame is shown for a second: opi_gl_spin's frame 0.
  *
  * The library sees what an application would: the glFinish() after the loss
- * counts it (yakogl_gpu_work_lost) and the next frame is drawn.
+ * counts it (yakogl_gpu_work_lost), the first glReadPixels() after it writes
+ * nothing (src/gl/framebuffer.rs, read_pixels_sync), and the next frame is
+ * drawn. That read is made here, apart from the frames' own.
  *
  *   step 121-134  the display on, black
  *   step 1        EGL, the GPU, the programs; an ordinary frame
@@ -21,6 +23,8 @@
  *   step 10*n+2   case n: the frame behind it, read back
  *   step 10*n+3   case n: an ordinary frame, read back and shown
  */
+#include <string.h>
+
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 
@@ -84,6 +88,29 @@ static void osal_state(struct yd_h618_osal_counts *c, struct yd_h618_osal_fault 
 	irq_unlock(key);
 }
 
+/* The frame's points that are wrong. If any is, all are read again: a point
+ * that is right then was a read that failed, not a pixel. */
+static uint32_t points_wrong(void)
+{
+	const uint32_t wrong = spin_scene_check();
+
+	if (wrong != 0u) {
+		printk(NAME ":   the same frame read again: %u points wrong\n", spin_scene_check());
+	}
+	return wrong;
+}
+
+/* The first read after a loss: does it leave the memory as it was? */
+static bool read_withheld(void)
+{
+	static const GLubyte mark[4] = {0xa5, 0x5a, 0xc3, 0x3c};
+	GLubyte p[4];
+
+	memcpy(p, mark, sizeof(p));
+	glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, p);
+	return memcmp(p, mark, sizeof(p)) == 0;
+}
+
 /* An ordinary frame, read back, and shown for a second. The points wrong, or
  * -1: a swap failed. */
 static int ordinary(void)
@@ -91,7 +118,7 @@ static int ordinary(void)
 	uint32_t wrong;
 
 	spin_scene_draw(0);
-	wrong = spin_scene_check();
+	wrong = points_wrong();
 	/* a swap shows the frame before it: the second one shows this frame */
 	if (spin_scene_swap() != 0) {
 		return -1;
@@ -192,10 +219,14 @@ static bool run_case(uint32_t n)
 		printk(NAME ": case %u: the GL library was not told of the loss\n", n);
 		ok = false;
 	}
+	if (!read_withheld()) {
+		printk(NAME ": case %u: the first read after the loss gave out a pixel\n", n);
+		ok = false;
+	}
 
 	board_progress(YK_RECORD_WHERE_STAGE | (10u * (n + 1u) + 2u));
 	if (cases[n].behind) {
-		behind = (int)spin_scene_check();
+		behind = (int)points_wrong();
 	}
 	board_progress(YK_RECORD_WHERE_STAGE | (10u * (n + 1u) + 3u));
 	after = ordinary();
@@ -248,6 +279,7 @@ static int run(void)
 		printk(NAME ": the first ordinary frame: %d\n", rc);
 		return rc;
 	}
+	printk(NAME ": an ordinary frame before any failure: 0 points wrong\n");
 	for (uint32_t n = 0; n < ARRAY_SIZE(cases); n++) {
 		failed += run_case(n) ? 0u : 1u;
 	}

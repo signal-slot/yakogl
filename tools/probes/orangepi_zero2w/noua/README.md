@@ -441,7 +441,7 @@ cases is the frame that failed.
 | 6 | a fragment fault while an ordinary frame waits behind it | as case 0; `the frame behind it: 0 points wrong` |
 | 7 | a hang while an ordinary frame waits behind it | as case 5; `the frame behind it: 0 points wrong` |
 
-Each case prints `osal(mali-jm): kick N LOST` with the registers, `the GPU was
+The log first says `an ordinary frame before any failure: 0 points wrong`. Each case prints `osal(mali-jm): kick N LOST` with the registers, `the GPU was
 restarted (restart n+1)`, and ends with `case n: PASS: ... the next frame: 0
 points wrong`. The run ends with `0 of 8 cases failed`, `lost 8, restarts 8` and
 `VERDICT: the image reports PASS`. After that the usual end: `display off rc 0`,
@@ -450,7 +450,9 @@ points wrong`. The run ends with `0 of 8 cases failed`, `lost 8, restarts 8` and
 | In the log | What it points to |
 |---|---|
 | `NOT restarted: every later kick is -EIO` | The GPU did not come back from its reset, or its address space did not take the tables. The case is the one to look at. |
-| `the next frame: N points wrong`, nothing more lost | The restart left something behind: a quirk, a power block, stale translations. |
+| `the first read after the loss gave out a pixel` | The GL library no longer withholds it (`read_pixels_sync`): an application would take the lost frame's memory for a picture. |
+| `the same frame read again: 0 points wrong` | The picture is right, a read of it failed. |
+| `the next frame: N points wrong`, and as many read again, nothing more lost | The restart left something behind: a quirk, a power block, stale translations. |
 | case 3: `0 lost and 0 restarts` | The GPU did not stop at the heap's end: look at what it wrote. |
 | case 3: slot 0 instead of 1 | The tiler dropped the triangles without an error, or one page was enough. |
 | case 6: `the second kick was submitted after the first had ended` | The slow frame was too short (`the slow frame: ... rounds in ... us`): the overlap was not tested. |
