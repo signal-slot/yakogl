@@ -105,10 +105,16 @@ struct Node {
     has_wildcard: bool,
     /// Its phi builder value (`pb_value`), once it is lowered.
     value: u32,
+    /// Its first child and its parent's next one, [`NO_NODE`] none
+    /// (`children`, `wildcard` and `indirect`).
+    first_child: u32,
+    sibling: u32,
 }
 
 struct State<'a> {
     nodes: AVec<'a, Node>,
+    /// The root node of each variable (`deref_var_nodes`), [`NO_NODE`] none.
+    roots: &'a mut [u32],
     /// `direct_deref_nodes` in the order they were added.
     direct: AVec<'a, u32>,
     add_to_direct_deref_nodes: bool,
@@ -117,6 +123,16 @@ struct State<'a> {
 }
 
 impl<'a> State<'a> {
+    fn new(sh: &Shader<'_, 'a>) -> R<Self> {
+        Ok(State {
+            nodes: AVec::new(),
+            roots: sh.arena.alloc_filled(sh.num_vars() as usize, NO_NODE).map_err(oos)?,
+            direct: AVec::new(),
+            add_to_direct_deref_nodes: true,
+            copies: AVec::new(),
+        })
+    }
+
     fn push(&mut self, sh: &Shader<'_, 'a>, n: Node) -> R<u32> {
         self.nodes.push(sh.arena, n).map_err(oos)?;
         Ok(self.nodes.len() as u32 - 1)
@@ -139,20 +155,29 @@ impl<'a> State<'a> {
                 has_indirect: false,
                 has_wildcard: false,
                 value: 0,
+                first_child: NO_NODE,
+                sibling: if parent == NO_NODE { NO_NODE } else { self.nodes[parent as usize].first_child },
             },
         )
     }
 
     /// `get_deref_node_for_var` (:117-135).
     fn node_for_var(&mut self, sh: &Shader<'_, 'a>, var: VarId) -> R<u32> {
-        if let Some(k) = self.nodes.as_slice().iter().position(|n| n.parent == NO_NODE && n.var == var) {
-            return Ok(k as u32);
+        let root = self.roots[var.0 as usize];
+        if root != NO_NODE {
+            return Ok(root);
         }
-        self.create(sh, var, NO_NODE, 0, sh.var(var).ty, true)
+        let root = self.create(sh, var, NO_NODE, 0, sh.var(var).ty, true)?;
+        self.roots[var.0 as usize] = root;
+        Ok(root)
     }
 
     fn child(&self, parent: u32, key: u32) -> u32 {
-        self.nodes.as_slice().iter().position(|n| n.parent == parent && n.key == key).map_or(NO_NODE, |k| k as u32)
+        let mut c = self.nodes[parent as usize].first_child;
+        while c != NO_NODE && self.nodes[c as usize].key != key {
+            c = self.nodes[c as usize].sibling;
+        }
+        c
     }
 
     fn child_or_create(&mut self, sh: &Shader<'_, 'a>, parent: u32, key: u32, ty: Type, is_direct: bool) -> R<u32> {
@@ -161,7 +186,9 @@ impl<'a> State<'a> {
             return Ok(c);
         }
         let var = self.nodes[parent as usize].var;
-        self.create(sh, var, parent, key, ty, is_direct)
+        let c = self.create(sh, var, parent, key, ty, is_direct)?;
+        self.nodes[parent as usize].first_child = c;
+        Ok(c)
     }
 
     /// `get_deref_node_recur` (:137-215).
@@ -268,21 +295,22 @@ pub fn lower_vars_to_ssa(sh: &mut Shader) -> R<bool> {
     if !(0..sh.num_vars()).any(|v| sh.var(VarId(v)).mode == mode::FUNCTION_TEMP) {
         return Ok(sh.progress(false, metadata::NONE));
     }
-    let new_state =
-        || State { nodes: AVec::new(), direct: AVec::new(), add_to_direct_deref_nodes: true, copies: AVec::new() };
-
     /* Checked first, so that a refusal leaves the shader as it was. The
      * check meets the nodes register_variable_uses meets, and its own go
      * back before that pass builds the ones it lowers in tables of that
      * size (tables that doubled their way there left each smaller one
      * behind). */
-    let mut st = new_state();
-    st.add_to_direct_deref_nodes = false;
-    let checked = check_variable_uses(sh, &mut st);
-    let met = st.nodes.len();
-    st.nodes.release(sh.arena);
-    checked?;
-    let mut st = new_state();
+    let mark = sh.arena.used();
+    let met = {
+        let mut st = State::new(sh)?;
+        st.add_to_direct_deref_nodes = false;
+        check_variable_uses(sh, &mut st)?;
+        st.nodes.len()
+    };
+    // SAFETY: the check reads the shader alone; what it allocated is its
+    // state's, which is gone.
+    unsafe { sh.arena.reset_to(mark) };
+    let mut st = State::new(sh)?;
     st.nodes.reserve(sh.arena, met).map_err(oos)?;
     st.direct.reserve(sh.arena, met).map_err(oos)?;
     let mut progress = register_variable_uses(sh, &mut st)?;
