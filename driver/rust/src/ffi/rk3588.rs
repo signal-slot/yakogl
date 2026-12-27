@@ -10,7 +10,7 @@
 //! its mappings and logs from what comes back. Declarations:
 //! include/yakogl_drivers.h ("RK3588 board glue").
 
-#[cfg(any(feature = "mali", test))]
+#[cfg(feature = "mali")]
 use super::OsalGpuMem;
 use crate::errno::{EINVAL, EIO};
 use crate::ip::dw_wdt::{self, Armed, Refused};
