@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# The dEQP-GLES3 shaders.derivate multisample-framebuffer groups (dfdx, dfdy and fwidth; fbo_msaa2, fbo_msaa4, fastest.fbo_msaa4, nicest.fbo_msaa4) of the multisample cause RC8 (docs/es3-cts-failures.md, plan #339), for the Raspberry Pi 4's V3D 4.2 measured on the reTerminal (a Compute Module 4: the same BCM2711 / V3D 4.2 and the Pi 4's rpi_4b image path, not the Pi 4 itself; say so in every slice). A development table, not a conformance table. Build every image with MSAA_FBO=1 (the crate's msaa-fbo feature): without it GL_MAX_SAMPLES is 1 and the framebuffer is incomplete. The slices are named <date>-reterminal-gles3-<sha8>-msaa<LABEL>.
+# These cases are in the dEQP-GLES3 tree the Pi 4 whole-tree run walks (tools/cts/log/2026-11-pi4-gles3-b/cases.tsv), not in tools/cts/gles3-mustpass.txt. The texture.msaa4 cases are in tools/cts/reterminal-msaa-tree.txt (image MS3).
+# To build: MSAA_FBO=1 tools/cts/pi4-deqp-images.sh tools/cts/reterminal-derivate-msaa-tree.txt <img-dir> [LABEL...]   (--dry-run lists the images)
+# image DM1: 96 (dfdx, dfdy and fwidth: fbo_msaa2 8 each, fbo_msaa4 8 each, fastest.fbo_msaa4 8 each, nicest.fbo_msaa4 8 each)
+dEQP-GLES3.functional.shaders.derivate.*.fbo_msaa2.*,dEQP-GLES3.functional.shaders.derivate.*.fbo_msaa4.*,dEQP-GLES3.functional.shaders.derivate.*.fastest.fbo_msaa4.*,dEQP-GLES3.functional.shaders.derivate.*.nicest.fbo_msaa4.*
