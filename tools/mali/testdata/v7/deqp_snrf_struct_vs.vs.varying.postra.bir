@@ -1,0 +1,11 @@
+block0 {
+        r0:r1:r2 = LD_ATTR_IMM.f32.v3 r61, r62, attribute_index:1
+        r0 = V2F32_TO_V2F16 r0, r1
+        r1 = V2F32_TO_V2F16 r2, r2
+        r0 = FADD.v2f16 r0.neg.h00, r0.neg.h11
+        r0 = FADD.v2f16 r0.h00, r1.neg.h00
+        r0 = F16_TO_F32 r0.h00
+        r1:r2:r3 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:1
+        ST_CVT.f32 r0, r1, r2, r3
+}
+

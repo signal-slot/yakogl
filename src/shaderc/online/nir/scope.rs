@@ -29,10 +29,8 @@
 //!   records an array or structure of (`Module::aggregates`) and an array
 //!   output it holds in locals (from_ir/aggregates.rs), a structure or
 //!   array parameter of a call among them (from_ir/local_arrays.rs), and
-//!   so is an `in` matrix parameter the body only reads, its argument
-//!   copied to it whole (from_ir/matrix_params.rs). What is left is a
-//!   matrix read or written by column, a matrix parameter the body writes
-//!   too.
+//!   so is an `in` matrix parameter, its argument copied to it whole
+//!   (from_ir/matrix_params.rs), which the body may write by column.
 //! - A `return` is allowed as the last node of `main` and of a branch:
 //!   the front end ends every `main` with one, and keeps one of `main` in
 //!   a branch where it stood (lower.rs, with the origin table), which

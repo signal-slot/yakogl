@@ -4,16 +4,11 @@
 //! Mesa's words) on the Mali's shader NIR path (feature `mali-shader-nir`,
 //! src/shaderc/online/nir/, issue #11251, docs/notes/mali-shader-nir.md).
 //!
-//! They are the programs refused at the user-function site: the front end
-//! (src/shaderc/online/lower.rs, `call_refusal`, `UserCall::refused`) does
-//! not inline a user function that returns an aggregate or ends without a
-//! return value, and the path passes that refusal on. A void function's
-//! early return in an `if` that always returns is built (the
-//! `ret_outwrite_*` pairs).
-//!
-//! - [`LOWERED`]: the path compiles the program to Mesa's words.
-//! - [`REFUSED`]: the path refuses the program with the exact refusal text
-//!   given here; the product is marked Equal or Differs.
+//! They are programs of user functions that return a structure or end
+//! without a return value (src/shaderc/online/nir/from_ir/user_calls.rs),
+//! and a void function's early return in an `if` that always returns (the
+//! `ret_outwrite_*` pairs). The path compiles each of [`LOWERED`] to
+//! Mesa's words, and so does the product.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -26,38 +21,18 @@ mod mali_ref;
 
 use yakogl::shaderc::online::mali::snir::{product, PassError};
 
-const AGG: &str = "glsl_to_nir: a function that returns a matrix, a structure or an array (not built)";
-const NORET: &str = "glsl_to_nir: a function that ends without returning a value (not built)";
-
 /// The programs the path compiles to Mesa's words, in the product too.
-const LOWERED: &[&str] =
-    &["deqp_snfr_ret_outwrite_always_fs", "deqp_snfr_ret_outwrite_dynamic_vs", "deqp_snfr_ret_outwrite_never_fs"];
-
-/// What the product (the GL core's compile and link) gives for a pair.
-enum Product {
-    /// Mesa's words, byte for byte.
-    Equal,
-    /// It compiles the pair, but not to Mesa's words.
-    Differs,
-}
-
-/// A program the path still refuses: its name, the path's refusal text
-/// now, and what the product gives.
-struct Refused {
-    name: &'static str,
-    path: &'static str,
-    product: Product,
-}
-
-/// The programs the path still refuses.
-const REFUSED: &[Refused] = &[
-    Refused { name: "deqp_snfr_fn_struct_nested_fs", path: AGG, product: Product::Equal },
-    Refused { name: "deqp_snfr_fn_struct_struct_vs", path: AGG, product: Product::Differs },
-    Refused { name: "deqp_snfr_missing_returns_fs", path: NORET, product: Product::Differs },
-    Refused { name: "deqp_snfr_missing_returns_vs", path: NORET, product: Product::Differs },
-    Refused { name: "deqp_snfr_struct_return_fs", path: AGG, product: Product::Equal },
-    Refused { name: "deqp_snfr_struct_return_nested_fs", path: AGG, product: Product::Equal },
-    Refused { name: "deqp_snfr_struct_return_vs", path: AGG, product: Product::Equal },
+const LOWERED: &[&str] = &[
+    "deqp_snfr_fn_struct_nested_fs",
+    "deqp_snfr_fn_struct_struct_vs",
+    "deqp_snfr_missing_returns_fs",
+    "deqp_snfr_missing_returns_vs",
+    "deqp_snfr_ret_outwrite_always_fs",
+    "deqp_snfr_ret_outwrite_dynamic_vs",
+    "deqp_snfr_ret_outwrite_never_fs",
+    "deqp_snfr_struct_return_fs",
+    "deqp_snfr_struct_return_nested_fs",
+    "deqp_snfr_struct_return_vs",
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
@@ -98,11 +73,6 @@ fn serial() -> std::sync::MutexGuard<'static, ()> {
     ONE.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// Every reference of the file, the lowered and the refused.
-fn every_name() -> impl Iterator<Item = &'static str> {
-    LOWERED.iter().copied().chain(REFUSED.iter().map(|r| r.name))
-}
-
 #[test]
 fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     let _one = serial();
@@ -122,33 +92,9 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// The table names every `deqp_snfr_*` reference on disk, once.
 #[test]
-fn each_refused_pair_stops_at_its_refusal_text() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for r in REFUSED {
-        let name = r.name;
-        match (&r.product, mali_ref::outcome(name)) {
-            (Product::Equal, Ok(d)) if d.is_empty() => {}
-            (Product::Equal, Ok(d)) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
-            (Product::Equal, Err(e)) => bad.push(format!("{name}: the product refuses: {e}")),
-            (Product::Differs, Ok(d)) if !d.is_empty() => {}
-            (Product::Differs, Ok(_)) => bad.push(format!("{name}: the product gives Mesa's words now; mark it Equal")),
-            (Product::Differs, Err(e)) => bad.push(format!("{name}: the product refuses: {e}")),
-        }
-        match path_differences(name) {
-            Err(e) if e == r.path => {}
-            Err(e) => bad.push(format!("{name}: the path refuses with another text than {:?}: {e}", r.path)),
-            Ok(d) if d.is_empty() => println!("{name}: the path gives Mesa's words now; move it to LOWERED"),
-            Ok(d) => bad.push(format!("{name}: the path compiles it, not to Mesa's words:\n  {}", d.join("\n  "))),
-        }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-/// The tables name every `deqp_snfr_*` reference on disk, once.
-#[test]
-fn the_tables_name_every_reference_once() {
+fn the_table_names_every_reference_once() {
     let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
     let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
         .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
@@ -157,7 +103,7 @@ fn the_tables_name_every_reference_once() {
         .filter(|n| n.starts_with("deqp_snfr_"))
         .collect();
     on_disk.sort();
-    let mut named: Vec<String> = every_name().map(str::to_string).collect();
+    let mut named: Vec<String> = LOWERED.iter().map(|n| n.to_string()).collect();
     named.sort();
-    assert_eq!(named, on_disk, "LOWERED and REFUSED name each deqp_snfr_* reference once");
+    assert_eq!(named, on_disk, "LOWERED names each deqp_snfr_* reference once");
 }
