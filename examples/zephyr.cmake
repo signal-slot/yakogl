@@ -17,6 +17,7 @@
 #   west build -b armadillo_x2/mimx8ml8/a53 examples/triangle
 #   west build -b rpi_4b examples/triangle
 #   west build -b nanopc_t6 examples/triangle
+#   west build -b orangepi_zero2w examples/triangle
 #   west build -b verdin_imx95/mimx9596/a55 examples/triangle   (builds, with
 #     the GPU's bring-up, the X4 DSI display and WDOG3:
 #     driver/zephyr/lib/board/verdin_imx95)
@@ -36,12 +37,13 @@ set(_yk_layer_rpi_4b rpi4)
 set(_yk_layer_stm32mp257f_dk stm32mp2)
 set(_yk_layer_nanopc_t6 nanopc_t6)
 set(_yk_layer_verdin_imx95 verdin_imx95)
+set(_yk_layer_orangepi_zero2w orangepi_zero2w)
 set(_yk_layer_armadillo_x2 imx8mp)
 # A board that shares its layer with another board: the suffix of its own
 # files in the layer (app_armadillo_x2.conf, not the Verdin's app.conf).
 set(_yk_files_armadillo_x2 _armadillo_x2)
 if(NOT DEFINED _yk_layer_${_yk_board_name})
-  message(FATAL_ERROR "examples: ${BOARD} is not a board of the board layer (verdin_am62p, verdin_imx8mp, armadillo_x2, rpi_4b, stm32mp257f_dk, nanopc_t6, verdin_imx95)")
+  message(FATAL_ERROR "examples: ${BOARD} is not a board of the board layer (verdin_am62p, verdin_imx8mp, armadillo_x2, rpi_4b, stm32mp257f_dk, nanopc_t6, verdin_imx95, orangepi_zero2w)")
 endif()
 set(_yk_board_dir "${PVR_REPO}/zephyr/lib/board/${_yk_layer_${_yk_board_name}}")
 set(_yk_files "${_yk_files_${_yk_board_name}}")

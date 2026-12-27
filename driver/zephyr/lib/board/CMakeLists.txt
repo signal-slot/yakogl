@@ -163,6 +163,23 @@ if(CONFIG_YAKOGL_ORANGEPI_ZERO2W)
     orangepi_zero2w/noua.c orangepi_zero2w/ramlog.c)
   add_dependencies(yakogl_board_orangepi_zero2w yakogl_drivers_rust)
   zephyr_include_directories(orangepi_zero2w)
+  if(CONFIG_YAKOGL_GPU_MALI)
+    # A GL image: the OSAL's board half. The shader compiler runs on the main
+    # thread, whose stack must hold the image's deepest direct call path
+    # (common/check_main_stack.py, its own cases first).
+    get_filename_component(_opi_repo "${CMAKE_CURRENT_SOURCE_DIR}/../../../.." ABSOLUTE)
+    zephyr_library_sources(orangepi_zero2w/orangepi_zero2w_mali.c)
+    zephyr_library_sources_ifdef(CONFIG_YAKOGL_BOARD_ORANGEPI_ZERO2W
+      orangepi_zero2w/board_orangepi_zero2w.c)
+    zephyr_library_include_directories("${_opi_repo}/src/osal")
+    set_property(GLOBAL APPEND PROPERTY extra_post_build_commands
+      COMMAND ${PYTHON_EXECUTABLE}
+              ${CMAKE_CURRENT_SOURCE_DIR}/common/check_main_stack.py --selftest
+      COMMAND ${PYTHON_EXECUTABLE}
+              ${CMAKE_CURRENT_SOURCE_DIR}/common/check_main_stack.py
+              ${CMAKE_NM} ${CMAKE_OBJDUMP}
+              ${ZEPHYR_BINARY_DIR}/${KERNEL_ELF_NAME})
+  endif()
   if(YAKOGL_WERROR)
     zephyr_library_compile_options(-Werror)
   endif()
