@@ -23317,11 +23317,11 @@ static int case_rsflip(void)
 	glViewport(0, 0, TW, TH);
 	return ok ? 0 : -1;
 #elif defined(GL_TEST_VIVANTE)
-	pr_info("gl_test: rsflip: the flip study is a test knob (CONFIG_YAKOGL_TEST_KNOBS)\n");
-	return -2;
+	pr_info("gl_test: case 88 rsflip: SKIP (the flip study is a test knob, CONFIG_YAKOGL_TEST_KNOBS)\n");
+	return -3;
 #else
-	pr_info("gl_test: rsflip: the resolve engine is the GC7000's\n");
-	return -2;
+	pr_info("gl_test: case 88 rsflip: SKIP (the resolve engine is the GC7000's)\n");
+	return -3;
 #endif
 }
 
@@ -25901,7 +25901,11 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 	case 85: rc = case_cubetail(); break;
 	case 86: rc = case_anyall(); break;
 	case 87: rc = case_databreak(); break;
-	case 88: rc = case_rsflip(); break;
+	case 88:
+		rc = case_rsflip();
+		if (rc == -3)
+			return -3; /* skipped by name: not a GC7000, or no test knobs */
+		break;
 	case 89: rc = case_flatlast(); break;
 	case 91: rc = case_hdrblend(); break;
 	case 97:
@@ -25958,9 +25962,8 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 	case 137: rc = case_psizmin(); break;
 #ifdef CONFIG_YAKOGL_GPU_V3D71
 	case 140:
-		pr_err("gl_test: case 140: tfuprobe needs the 4.2 TFU path\n");
-		rc = -3;
-		break;
+		pr_info("gl_test: case 140 tfuprobe: SKIP (needs the 4.2 TFU path)\n");
+		return -3; /* skipped by name: V3D 7.1 */
 #else
 	case 140: rc = case_tfuprobe(); break;
 #endif
@@ -26041,8 +26044,16 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 			return -3; /* skipped by name: no 4x config */
 		break;
 	case 199: rc = case_es3trunc(); break;
-	case 200: rc = case_intrt(); break;
-	case 201: rc = case_usamp(); break;
+	case 200:
+		rc = case_intrt();
+		if (rc == -3)
+			return -3; /* skipped by name: not a PowerVR */
+		break;
+	case 201:
+		rc = case_usamp();
+		if (rc == -3)
+			return -3; /* skipped by name: not a PowerVR */
+		break;
 	case 202:
 		rc = case_blitconv();
 		if (rc == -3)
