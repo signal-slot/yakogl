@@ -144,8 +144,99 @@ echo "== 3. runs against the fake console (the recorded transcript, YMODEM recei
 # autoboot line, the login of NXP's image, the prompt "u-boot=> "). It logs
 # every line typed at U-Boot's prompt and at the shell (typed.log) and keeps
 # the bytes loady received (received.bin).
+#
+# The fake board owns the time. The driver runs as shipped with time.time,
+# time.sleep and select.select replaced (fakeclock.py) by ones that ask the
+# board: a wait is posted on a second connection as "deadline, bytes read,
+# bytes written" (-1 read for a sleep, which reads nothing), and the clock
+# moves, at once, to the earlier of the two sides' deadlines only when both
+# wait and no byte is on its way. So a bound runs out when the scenario never
+# answers and at no other time, however slow the host is, and no wait takes
+# real time.
+cat > "$S/fakeclock.py" <<'EOF'
+import select as _select, socket as _socket, time as _time
+
+
+class _Con:
+    """The console connection, its bytes counted, and the clock's beside it."""
+    cur = None
+
+    def __init__(self, s, k):
+        self.s, self.k, self.rx, self.tx, self.now, self.part = s, k, 0, 0, _real(), b""
+        _Con.cur = self
+
+    def fileno(self):
+        return self.s.fileno()
+
+    def recv(self, n):
+        d = self.s.recv(n)
+        self.rx += len(d)
+        return d
+
+    def sendall(self, b):
+        self.tx += len(b)
+        self.s.sendall(b)
+
+    def close(self):
+        self.s.close()
+        self.k.close()
+
+    def ticks(self):
+        """The times the board has sent; False when it has gone."""
+        while _sel([self.k], [], [], 0)[0]:
+            try:
+                d = self.k.recv(4096)
+            except OSError:
+                d = b""
+            if not d:
+                return False
+            *lines, self.part = (self.part + d).split(b"\n")
+            if lines:
+                self.now = float(lines[-1])
+        return True
+
+
+_real, _sel, _conn = _time.time, _select.select, _socket.create_connection
+
+
+def _connect(addr, timeout=None):
+    import os
+    s = _conn(addr)
+    return _Con(s, _conn((addr[0], int(os.environ["FAKE_CLOCK"]))))
+
+
+def _now():
+    return _Con.cur.now if _Con.cur else _real()
+
+
+def _wait(r, w, x, t):
+    c = _Con.cur
+    end = c.now + t
+    while True:
+        up = c.ticks()
+        if r and _sel([c], [], [], 0)[0]:
+            c.ticks()
+            return r, [], []
+        if c.now >= end:
+            return [], [], []
+        if up:
+            try:
+                c.k.sendall(b"%r %d %d\n" % (end, c.rx if r else -1, c.tx))
+            except OSError:
+                pass    # the board has gone: ticks() says so next
+            _sel(([c] if r else []) + [c.k], [], [])
+        elif r:
+            # the board is gone: its close is what the console reads next
+            _sel([c], [], [])
+        else:
+            return [], [], []
+
+
+_socket.create_connection, _time.time, _select.select = _connect, _now, _wait
+_time.sleep = lambda t: _wait([], [], [], t) and None
+EOF
 cat > "$S/fakeboard.py" <<'EOF'
-import binascii, socket, subprocess, sys, time, zlib
+import binascii, select, socket, subprocess, sys, time, zlib
 scen, portfile, outdir = sys.argv[1], sys.argv[2], sys.argv[3]
 SPL = (b"\r\nU-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026)\r\nDRAM rate 3200MTS\r\n"
        b"Trying to boot from BOOTROM\r\nBoot Stage: Primary boot\r\nimage offset 0x0, pagesize 0x200, ivt offset 0x0\r\n"
@@ -171,49 +262,103 @@ ANS = {
     "mmc part": b"\r\nPartition Map for mmc device 2  --   Partition Type: DOS\r\n\r\nPart\tStart Sector\tNum Sectors\tUUID\t\tType\r\n  1\t16384     \t524288    \t076c4a2a-01\t0c Boot\r\n  2\t540672    \t19369292  \t076c4a2a-02\t83",
     "dcache off": b"", "icache off": b"",
 }
-srv = socket.socket()
-srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-srv.bind(("127.0.0.1", 0))
-srv.listen(1)
-open(portfile + ".tmp", "w").write(str(srv.getsockname()[1]))
 import os
+def listen():
+    k = socket.socket()
+    k.bind(("127.0.0.1", 0))
+    k.listen(1)
+    return k
+srv, clksrv = listen(), listen()
+open(portfile + ".tmp", "w").write("%d %d\n" % (srv.getsockname()[1], clksrv.getsockname()[1]))
 os.rename(portfile + ".tmp", portfile)
-srv.settimeout(60)
-c, _ = srv.accept()
+PARENT = os.getppid()
+def ready(socks):
+    """Blocks for one of socks; ends with the self-test that started this."""
+    while True:
+        r = select.select(socks, [], [], 5)[0]
+        if r:
+            return r
+        if os.getppid() != PARENT:
+            raise SystemExit(0)
+class Board:
+    """The console, and the clock the driver waits on (fakeclock.py)."""
+    now = 0.0
+    def accept(self):
+        ready([srv])
+        self.con = srv.accept()[0]
+        self.clk = clksrv.accept()[0]
+        self.rx = self.tx = 0
+        self.want, self.part = None, b""
+        self.now = max(self.now, time.time())
+        self.tick()
+    def tick(self):
+        try:
+            self.clk.sendall(b"%r\n" % self.now)
+        except OSError:
+            pass    # the driver has left: the console's end says so
+    def sendall(self, b):
+        self.tx += len(b)
+        self.con.sendall(b)
+    def close(self):
+        self.con.close()
+        self.clk.close()
+    def wait(self, end, take):
+        """Until the driver's bytes are in pend (take) or the clock is at end:
+        True for bytes, False for the end, None when the driver closed."""
+        socks = [self.con, self.clk]
+        while True:
+            if take and pend:
+                return True
+            if self.want and self.want[1] in (self.tx, -1) and self.want[2] == self.rx:
+                # both sides wait and nothing is on its way: to the earlier deadline
+                self.now = max(self.now, min(end, self.want[0]))
+                if self.want[0] <= self.now:
+                    self.want = None
+                self.tick()
+            if self.now >= end:
+                return False
+            for s in ready(socks):
+                try:
+                    d = s.recv(4096)
+                except OSError:
+                    d = b""
+                if s is self.con:
+                    if not d:
+                        return None
+                    self.rx += len(d)
+                    pend.extend(d)
+                elif not d:
+                    socks.remove(s)
+                else:
+                    *lines, self.part = (self.part + d).split(b"\n")
+                    if lines:
+                        t, rx, tx = lines[-1].split()
+                        self.want = (float(t), int(rx), int(tx))
+pend = bytearray()
+c = Board()
+c.accept()
 log = open(os.path.join(outdir, "typed.log"), "a")
 if scen == "busy":
     c.sendall(b"busy\r\n")
     c.close()
     sys.exit(0)
-pend = bytearray()
 # the tree scenarios keep the board across clients: stage, arm, the console
 # of the boots and disarm are one client each, in turn
 MULTI = scen.startswith("tree")
 def get(t):
-    global c
-    end = time.time() + t
-    while not pend:
-        left = end - time.time()
-        if left <= 0:
+    while True:
+        r = c.wait(c.now + t, True)
+        if r:
+            return pend.pop(0)
+        if r is False:
             return None
-        c.settimeout(left)
-        try:
-            d = c.recv(4096)
-        except socket.timeout:
-            return None
-        except OSError:
-            d = b""
-        if not d:
-            if not MULTI:
-                raise SystemExit(0)
-            c.close()
-            try:
-                c, _ = srv.accept()
-            except OSError:
-                raise SystemExit(0)
-            continue
-        pend.extend(d)
-    return pend.pop(0)
+        if not MULTI:
+            raise SystemExit(0)
+        c.close()
+        c.accept()
+def pause(t):
+    """The board busy for t: what the driver types meanwhile stays in pend."""
+    c.wait(c.now + t, False)
 def getn(n, t=10):
     out = bytearray()
     for _ in range(n):
@@ -338,7 +483,10 @@ while True:
         # the staging lines: run for real on a directory standing for the FAT partition
         mnt = os.environ.get("FAKE_MNT") or os.path.join(outdir, "mnt")
         sh = cmd.replace("/run/media/boot-mmcblk2p1", mnt)
-        if sh.startswith("stty ") or sh.startswith("echo 3 >"):
+        # not the host's to do: its terminal, its page cache, and its sync (which
+        # writes back every file system's dirty pages, those of the jobs beside
+        # this one too: longer than the driver's 60 s for a line on a busy host)
+        if sh.startswith(("stty ", "echo 3 >", "sync; ")):
             sh = "true; " + sh.split("; ", 1)[1]
         if scen == "nogz" and sh.startswith("command -v gunzip"):
             sh = "false; " + sh.split("; ", 1)[1]
@@ -374,8 +522,8 @@ while True:
             mode = "silent"
             continue
         if scen == "late":
-            time.sleep(5)
-        time.sleep(0.3)
+            pause(5)
+        pause(0.3)
         after_reset()
     elif cmd == "boot":
         boot_linux()
@@ -389,15 +537,30 @@ fake() {
     mkdir -p "$FB"
     python3 -I "$S/fakeboard.py" "$1" "$FB/port" "$FB" 2> "$FB/err" &
     FBPID=$!
-    i=0
-    while [ ! -s "$FB/port" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
-    FBADDR=127.0.0.1:$(cat "$FB/port")
+    while [ ! -s "$FB/port" ] && kill -0 "$FBPID" 2> /dev/null; do sleep 0.05; done
+    read -r FBPORT FAKE_CLOCK < "$FB/port"
+    export FAKE_CLOCK
+    FBADDR=127.0.0.1:$FBPORT
 }
 fake_end() { kill "$FBPID" 2> /dev/null; wait "$FBPID" 2> /dev/null; }
 # real: board.sh imx8mn against the fake board, its lock in the scratch
 # directory (board_lock.sh's flock is the host's own: only the stubs of what
-# reaches a board's Linux are in front, ssh, scp, sudo, kexec, curl, ping)
+# reaches a board's Linux are in front, ssh, scp, sudo, kexec, curl, ping, and
+# a python3 that puts fakeclock.py before the console driver's text). The bounds
+# are seconds of the fake board's clock.
 mkdir -p "$S/stub-real"
+cat > "$S/stub-real/python3" <<EOF
+#!/bin/sh
+case \$3 in
+*'prog="imx8mn console driver"'*)
+    src=\$3
+    shift 3
+    exec "$(command -v python3)" -I -c "\$(cat "$S/fakeclock.py")
+\$src" "\$@" ;;
+esac
+exec "$(command -v python3)" "\$@"
+EOF
+chmod +x "$S/stub-real/python3"
 for c in ssh scp sudo kexec curl ping; do cp "$S/stub/$c" "$S/stub-real/$c"; done
 real() { BOARD_UART=$FBADDR BOARD_LOCK=$S/lock LOCK_WAIT=5 IMX8MN_WAIT=20 RUN_BOUND=20 RESET_GRACE=20 RETURN_BOUND=20 PATH="$S/stub-real:$PATH" "$B" imx8mn "$@"; }
 
@@ -591,7 +754,8 @@ mkdir -p "$FB/mnt"; echo tee > "$FB/mnt/tee.bin"
 out=$(real stage "$S/img/imx8mn.bin" 1 2>&1)
 rc=$?
 fake_end
-check "fake stage with the console at U-Boot: rc 3, nothing written (no Linux shell)" eval '[ "$rc" = 3 ] && [ ! -e "$FB/mnt/yakogl" ]'
+check "fake stage with the console at U-Boot: rc 3, nothing written (no Linux shell), nothing typed at the prompt" \
+    eval '[ "$rc" = 3 ] && [ ! -e "$FB/mnt/yakogl" ] && [ ! -s "$FB/typed.log" ]'
 check "the staging runs: no ssh, scp or other stub ran" untouched
 
 # gzip framing: an image that compresses goes over the console as gzip, the

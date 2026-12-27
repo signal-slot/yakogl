@@ -1461,7 +1461,7 @@ def files(a):
         ev("console_failed", str(e))
         return 4
     ev("console_open")
-    changed = False
+    changed = quiet = False
     try:
         st = state(con)
         ev("state", st)
@@ -1475,6 +1475,7 @@ def files(a):
         elif st != "shell":
             ev("stopped", "the console is at %s, not at NXP's Linux: nothing changed (run probe first)" % st)
             return 3
+        quiet = True
         lrun(con, "stty -echo")
         # the lock's hold (--hold, from bound()) was set for the gzip's bytes:
         # a board without gunzip would get the raw image, so check before any write
@@ -1518,10 +1519,13 @@ def files(a):
         ev("console_lost", str(e))
         return 6 if changed else 3
     finally:
-        try:
-            lrun(con, "stty echo")
-        except BaseException:
-            pass
+        # only at the shell whose echo went off: at U-Boot or a silent console
+        # it is a line typed at the wrong prompt, and a minute's wait for its rc
+        if quiet:
+            try:
+                lrun(con, "stty echo")
+            except BaseException:
+                pass
         con.close()
 
 
