@@ -875,6 +875,46 @@ pub struct JobDone {
     pub waited_us: u32,
 }
 
+/// What one look at a started chain found ([`look`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Look {
+    Running,
+    /// Its done bit, now cleared; the slot's `JS_STATUS`.
+    Done(u32),
+    /// Its error bit or a fault of its address space: nothing was cleared,
+    /// [`wait`] reads and clears it.
+    Stopped,
+}
+
+/// One look at the chain on `slot`, with no wait: what the job interrupt and
+/// a poll between other work do. `Done` under the condition [`wait`] has.
+pub fn look(m: &impl Mmio, base: usize, slot: u32, as_nr: u32) -> Look {
+    let fault = m.read32(base + MMU_INT_RAWSTAT) & (1 << as_nr | 1 << (16 + as_nr)) != 0;
+    let raw = m.read32(base + JOB_INT_RAWSTAT);
+    if fault || raw & job_int_err(slot) != 0 {
+        return Look::Stopped;
+    }
+    if raw & job_int_done(slot) == 0 {
+        return Look::Running;
+    }
+    m.write32(base + JOB_INT_CLEAR, job_int_done(slot));
+    Look::Done(m.read32(base + js(slot) + JS_STATUS))
+}
+
+/// The job interrupt on for the ends, good or bad, of the chains of the two
+/// slots a frame uses, or off (`panfrost_job_enable_interrupts`,
+/// panfrost_job.c, takes the bits of every slot).
+pub fn job_irqs(m: &impl Mmio, base: usize, on: bool) {
+    let bits = |s| job_int_done(s) | job_int_err(s);
+    m.write32(base + JOB_INT_MASK, if on { bits(SLOT_VERTEX_TILER) | bits(SLOT_FRAGMENT) } else { 0 });
+}
+
+/// The job interrupt's bits no running chain owns, cleared so that they do
+/// not hold the line up: all but `running`'s, whose end may come now.
+pub fn job_irqs_clear(m: &impl Mmio, base: usize, running: Option<u32>) {
+    m.write32(base + JOB_INT_CLEAR, !running.map_or(0, |s| job_int_done(s) | job_int_err(s)));
+}
+
 /// Wait for the chain on `slot` (address space `as_nr`) by polling
 /// `JOB_INT_RAWSTAT` and `MMU_INT_RAWSTAT` every [`JOB_POLL_US`] for at most
 /// `budget_us`:

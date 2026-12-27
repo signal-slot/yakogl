@@ -261,7 +261,7 @@ unsafe fn gpu_up_c(
 }
 
 #[cfg(any(feature = "mali", test))]
-mod mali {
+pub(super) mod mali {
     use super::*;
     use crate::board::orangepi_zero2w_enlarged as enlarged;
     use crate::board::orangepi_zero2w_frame as frame;
@@ -375,7 +375,7 @@ mod mali {
     pub const YD_H618_PROBE_STOP_RESET: u32 = 2;
     pub const YD_H618_PROBE_STOP_POWER: u32 = 3;
 
-    pub(super) fn probe_record(p: &JmProbe, r: Result<JmModel, JmStop>) -> YdH618GpuProbe {
+    pub(in crate::ffi) fn probe_record(p: &JmProbe, r: Result<JmModel, JmStop>) -> YdH618GpuProbe {
         let (stop, refusal, detail) = match r {
             Ok(_) => (YD_H618_PROBE_STOP_NONE, 0, 0),
             Err(JmStop::Unsupported(_)) => (YD_H618_PROBE_STOP_UNSUPPORTED, 0, 0),
@@ -487,7 +487,7 @@ mod mali {
     /// CPU, and then this names it. Four words: the accesses begun, the last
     /// one's register offset (bit 31: a write), its value (a read: 0), the
     /// accesses completed.
-    pub(super) struct Traced<M> {
+    pub(in crate::ffi) struct Traced<M> {
         hw: M,
         gpu: usize,
         at: *mut u32,
@@ -496,7 +496,7 @@ mod mali {
     impl<M: Mmio> Traced<M> {
         /// # Safety
         /// `at` is null or four aligned words, uncached on the board.
-        pub(super) unsafe fn new(hw: M, gpu: usize, at: *mut u32) -> Traced<M> {
+        pub(in crate::ffi) unsafe fn new(hw: M, gpu: usize, at: *mut u32) -> Traced<M> {
             Traced { hw, gpu, at }
         }
         fn put(&self, word: usize, v: u32) {
@@ -535,7 +535,7 @@ mod mali {
     }
 
     /// Completes the stores before it.
-    fn barrier() {
+    pub(in crate::ffi) fn barrier() {
         #[cfg(target_arch = "aarch64")]
         // SAFETY: a barrier.
         unsafe {
