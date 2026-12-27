@@ -19,7 +19,8 @@
 //! once more by `compile_pair` itself, whose error names the pass too.
 //!
 //! * `inline_programs` always runs: an ES 1.00-shaped 3.00 pair, which
-//!   is built or refused by name, and a stage the front end refuses.
+//!   is built, and a stage the front end refuses;
+//!   `a_colour_output_is_frag_data_0` what a named fragment output is.
 //! * `corpus` runs with `DEQP_GLES3_TEST_DIR` (a VK-GL-CTS checkout's
 //!   `data/gles3/shaders`), else says that it skipped. It asserts no count.
 //!   `MALI_ARCH7_REPORT=<file>` gets one line per program, tab separated:
@@ -206,8 +207,47 @@ const FS_BAD: &str = "#version 300 es\nout mediump vec4 o_color;\nvoid main() { 
 fn inline_programs() {
     let _g = arch7();
     let step = build(VS, FS);
-    assert!(matches!(step, Step::Built | Step::Compile(..)), "{step:?}");
+    assert_eq!(step, Step::Built);
     assert!(matches!(build(VS, FS_BAD), Step::Front(m) if m.starts_with("fragment: ")));
+}
+
+/// An ES 3.00 `out vec4` at location 0 is `gl_FragData[0]` (Mesa's
+/// `FRAG_RESULT_DATA0` for both): the same program in the two versions
+/// compiles to the same code. An output at another location, or a narrower
+/// one, is refused by name.
+#[test]
+fn a_colour_output_is_frag_data_0() {
+    let _g = arch7();
+    let es1 = |s: &str| {
+        s.replace("#version 300 es\n", "")
+            .replace("layout(location = 0) out mediump vec4 o_color;\n", "")
+            .replace("o_color", "gl_FragData[0]")
+    };
+    let vs1 = es1(VS).replace("in ", "attribute ").replace("out ", "varying ");
+    let fs1 = es1(FS).replace("in ", "varying ");
+    let code = |vs: &str, fs: &str| {
+        let src = Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None };
+        store::with_scratch(|a| {
+            compile_pair(src, G31, a).map(|p| (p.vs.stage.code, p.fs.stage.code, p.fs.outputs_written))
+        })
+        .expect("no compile holds the scratch")
+        .unwrap_or_else(|e| panic!("{e:?}\n{vs}{fs}"))
+    };
+    let es3 = code(VS, FS);
+    assert!(!es3.1.is_empty());
+    assert_eq!(es3, code(&vs1, &fs1), "{vs1}{fs1}");
+    let refused = |fs: &str| match build(VS, fs) {
+        Step::Compile(_, why) => why,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        refused(&FS.replace("location = 0", "location = 1")),
+        "a fragment output at a location above 0 (ES 3.00)"
+    );
+    assert_eq!(
+        refused(&FS.replace("mediump vec4 o_color", "mediump vec2 o_color").replace("= v_color", "= v_color.xy")),
+        "a fragment output of fewer than four components (ES 3.00)"
+    );
 }
 
 /// One line of a text: no tab, no newline.
