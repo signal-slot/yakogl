@@ -462,14 +462,8 @@ fn check(c: &Class, looks: &[Look]) {
     for (l, g) in looks.iter().zip(&got) {
         let (k, lv, x, y) = l.want;
         let want = texel(c.id, k, lv, x, y).map(|b| f32::from(b) / 255.0);
-        for i in 0..4 {
-            assert!(
-                (g[i] - want[i]).abs() < 1.0 / 512.0,
-                "{} {}: got {g:?}, texel {:?} is {want:?}",
-                c.glsl,
-                l.coord,
-                l.want
-            );
+        for (gv, wv) in g.iter().zip(&want) {
+            assert!((gv - wv).abs() < 1.0 / 512.0, "{} {}: got {g:?}, texel {:?} is {want:?}", c.glsl, l.coord, l.want);
         }
     }
 }
