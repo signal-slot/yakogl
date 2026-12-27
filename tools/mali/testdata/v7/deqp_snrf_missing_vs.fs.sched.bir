@@ -1,0 +1,28 @@
+
+block0 {
+id(0) wait(6 ) nbb td
+	*         _.h00 = FADD.v2f16 fau.x.abs.h00, t.neg
+	+ NOP
+	*         r1 = FMA.v2f16 fau.x.h00, t0.h00, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = FADD.v2f16 r0.h00, fau.x.neg.h00
+	*         r0 = FCMP.v2f16.ge.f1 r1.h00, t1.abs.h00
+	+         _.h00 = MOV.i32 fau.y.h00
+	* NOP
+	+         r60 = ATEST r60, t1.h00, fau.x
+3c0000002a66 
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	*         _.h00 = MKVEC.v2i16 r0.h00, fau.y.h00
+	+         _.h00 = SWZ.v2i16 r0.h00
+	*         r0 = MOV.i32 t1
+	+         r1 = MOV.i32 t0
+	* NOP
+	+         r48 = BLEND.f16 r0:r1, r60, fau.x, fau.y, _.h00, sr_count:2, sr_count_2:2
+3c0000000000 
+
+}
+slot 0 reads: r0 r1
+
+

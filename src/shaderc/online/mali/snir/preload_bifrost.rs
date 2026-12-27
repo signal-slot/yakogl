@@ -231,7 +231,8 @@ fn compile_in(a: &Arena<'_>, kept: Kept, gpu_id: u32) -> R<BifrostPreload> {
     let mut sh = Shader::new(a, Stage::Fragment).map_err(oom)?;
     build_nir(&mut sh, kept)?;
     let written = outputs_written(kept);
-    let mut opts = Options { gpu_id, idvs: Idvs::None, outputs_written: written, fau: FauLayout::default() };
+    let mut opts =
+        Options { gpu_id, idvs: Idvs::None, outputs_written: written, fau: FauLayout::default(), is_blend: false };
     let c = compile_bifrost(&mut sh, &mut opts, None)
         .map_err(|_| PassError::Refused { pass: PASS, shape: "the Bifrost compile refused a frame shader" })?;
     let textures = match kept {
