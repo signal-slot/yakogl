@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# Build dEQP-GLES2's libraries for pf_deqp (README.md, "pf_deqp"): the
+# Build a dEQP module's libraries for pf_deqp (README.md, "pf_deqp"): the
 # objects that tools/mali/panfrost links, beside YakoGL, into one program.
 #
-#   tools/mali/panfrost/deqp-build.sh [--host] [--dry-run]
+#   tools/mali/panfrost/deqp-build.sh [--module gles2|gles3] [--host] [--dry-run]
+#
+# --module is dEQP-GLES2 (the default) or dEQP-GLES3; MODULE below is its name.
 #
 # dEQP is VK-GL-CTS at the commit tools/cts/mali-deqp-build.sh builds for the
 # NanoPC-T6 (its CTS_COMMIT), with the same platform port
@@ -19,7 +21,7 @@
 # What it writes, under BUILD:
 #   BUILD/cts/          a --shared clone of the CTS with both patches
 #   BUILD/build/        the CMake build (Ninja)
-#   BUILD/lib/          what pf_deqp links (PF_DEQP_LIB=BUILD/lib), from deqp-gles2's
+#   BUILD/lib/          what pf_deqp links (PF_DEQP_LIB=BUILD/lib), from deqp-MODULE's
 #                       own link command (Ninja's), so nothing is listed twice:
 #     libpf_deqp_main.a   its two objects, tcuMain.o (compiled with
 #                         -Dmain=pf_deqp_main)
@@ -32,11 +34,13 @@
 #                         path (a host build may find the system's libpng
 #                         and zlib), one a line
 #     target              the Rust target triple the objects are for
-#   BUILD/data/gles2/   the data directory dEQP-GLES2 reads (--deqp-archive-dir=BUILD/data)
+#     module              MODULE
+#   BUILD/data/MODULE/  the data directory the module reads (--deqp-archive-dir=BUILD/data)
 #
 # Then:
-#   PF_DEQP_LIB=BUILD/lib cargo build -p yakogl-mali-panfrost --features report-es2 --bin pf_deqp ...
-# (README.md gives the board's command line.)
+#   PF_DEQP_LIB=BUILD/lib cargo build -p yakogl-mali-panfrost --bin pf_deqp ...
+# with --features report-es2 for gles2 and without it for gles3 (README.md
+# gives the board's command line).
 #
 # --dry-run prints every step and runs none.
 #
@@ -48,7 +52,7 @@
 #              (default <deps>/VK-GL-CTS)
 #   TOOLCHAIN  MALI_DEQP_TOOLCHAIN (default <deps>/debian-trixie-arm64-cross)
 #   BUILD      build tree (default <repo>/build/cts/pf-aarch64, --host
-#              <repo>/build/cts/pf-host)
+#              <repo>/build/cts/pf-host; for gles3 with -gles3 after it)
 #   JOBS       parallel compile jobs (default 4)
 # <deps> is the dependency layout, tools/cts/deps-env.sh --layout.
 set -euo pipefail
@@ -61,24 +65,35 @@ CTS_COMMIT=$(sed -n 's/^CTS_COMMIT=\([0-9a-f]\{40\}\)$/\1/p' "$REPO/tools/cts/ma
 [ -n "$CTS_COMMIT" ] || { echo "$me: no CTS_COMMIT= line in tools/cts/mali-deqp-build.sh" >&2; exit 1; }
 PATCHES=("$REPO/tools/cts/cts-yakogl-target.patch" "$HERE/deqp/cts-yakogl-static.patch")
 
-host=0 dry=0
+host=0 dry=0 module=gles2
 while [ $# -gt 0 ]; do
 	case $1 in
 	--host) host=1; shift ;;
+	--module)
+		case ${2:-} in
+		gles2 | gles3) module=$2; shift 2 ;;
+		*) echo "$me: --module takes gles2 or gles3" >&2; exit 2 ;;
+		esac
+		;;
 	--dry-run) dry=1; shift ;;
-	-h | --help) sed -n '5,51p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	-h | --help) sed -n '5,57p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) echo "$me: unknown argument '$1'" >&2; sed -n '8p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 	esac
 done
+
+# the module's package entry (modules/gles2/tes2TestPackageEntry.cpp) and the
+# default build tree's suffix
+entry=tes${module#gles}TestPackageEntry suffix=
+[ "$module" = gles2 ] || suffix=-$module
 
 deps=$("$REPO/tools/cts/deps-env.sh" --layout)
 CTS=${CTS:-$deps/VK-GL-CTS}
 TOOLCHAIN=${TOOLCHAIN:-$deps/debian-trixie-arm64-cross}
 if [ "$host" = 1 ]; then
-	BUILD=${BUILD:-$REPO/build/cts/pf-host}
+	BUILD=${BUILD:-$REPO/build/cts/pf-host$suffix}
 	triple=$(rustc -vV | sed -n 's/^host: //p')
 else
-	BUILD=${BUILD:-$REPO/build/cts/pf-aarch64}
+	BUILD=${BUILD:-$REPO/build/cts/pf-aarch64$suffix}
 	triple=aarch64-unknown-linux-gnu
 fi
 JOBS=${JOBS:-4}
@@ -92,7 +107,7 @@ run() {
 step() { printf '== %s\n' "$*"; }
 
 [ "$dry" = 0 ] || echo "$me: --dry-run: the steps below are printed, none is run"
-echo "$me: cts=$CTS_COMMIT CTS=$CTS BUILD=$BUILD target=$triple"
+echo "$me: cts=$CTS_COMMIT CTS=$CTS BUILD=$BUILD target=$triple module=$module"
 
 # --- 1. the compilers -----------------------------------------------------------
 step "1. the compilers"
@@ -140,7 +155,7 @@ if [ "$(cat "$BUILD/cts/.yakogl-patch" 2>/dev/null)" != "$sum" ]; then
 fi
 
 # --- 3. configure and build the libraries ---------------------------------------
-step "3. configure and build deqp-gles2's libraries and objects in $BUILD/build"
+step "3. configure and build deqp-$module's libraries and objects in $BUILD/build"
 tc=()
 if [ "$host" = 0 ]; then
 	tcfile=$BUILD/toolchain-trixie-aarch64.cmake
@@ -176,24 +191,25 @@ run cmake -S "$BUILD/cts" -B "$BUILD/build" -G Ninja "${tc[@]}" \
 	-DGLES_ALLOW_DIRECT_LINK=ON \
 	-DYAKOGL_INCLUDE_DIR="$REPO/include" \
 	-DDEQP_DISABLE_VK_VIDEO_TESTS=ON \
-	-DSELECTED_BUILD_TARGETS=deqp-gles2
+	-DYAKOGL_DEQP_GLES3="$([ "$module" = gles3 ] && echo ON || echo OFF)" \
+	-DSELECTED_BUILD_TARGETS=deqp-$module
 # The program's own link would fail (YakoGL is not here): what it links is
 # built, and its command line is read back from Ninja.
-objs=(modules/gles2/CMakeFiles/deqp-gles2.dir/__/__/framework/platform/tcuMain.cpp.o
-	modules/gles2/CMakeFiles/deqp-gles2.dir/tes2TestPackageEntry.cpp.o)
-run ninja -C "$BUILD/build" -j"$JOBS" deqp-gles2-package deqp-gles2-data tcutil-platform "${objs[@]}"
+objs=(modules/$module/CMakeFiles/deqp-$module.dir/__/__/framework/platform/tcuMain.cpp.o
+	modules/$module/CMakeFiles/deqp-$module.dir/$entry.cpp.o)
+run ninja -C "$BUILD/build" -j"$JOBS" deqp-$module-package deqp-$module-data tcutil-platform "${objs[@]}"
 
 # --- 4. the libraries pf_deqp links ---------------------------------------------
-step "4. $BUILD/lib from deqp-gles2's link command"
+step "4. $BUILD/lib from deqp-$module's link command"
 lib=$BUILD/lib
 if [ "$dry" = 1 ]; then
-	echo "+ ninja -C $BUILD/build -t commands deqp-gles2 | tail -1  -> objects, archives, -l flags"
+	echo "+ ninja -C $BUILD/build -t commands deqp-$module | tail -1  -> objects, archives, -l flags"
 	echo "+ tcuMain.cpp compiled again by its own command with -Dmain=pf_deqp_main; $ar: libpf_deqp_main.a, libpf_deqp.a (MRI script)"
-	echo "+ write $lib/libs, $lib/target ($triple)"
+	echo "+ write $lib/libs, $lib/target ($triple), $lib/module ($module)"
 else
-	cmd=$(ninja -C "$BUILD/build" -t commands deqp-gles2 | tail -1)
-	case $cmd in *" -o modules/gles2/deqp-gles2 "*) ;;
-	*) echo "$me: the last command for deqp-gles2 is not its link: $cmd" >&2; exit 1 ;;
+	cmd=$(ninja -C "$BUILD/build" -t commands deqp-$module | tail -1)
+	case $cmd in *" -o modules/$module/deqp-$module "*) ;;
+	*) echo "$me: the last command for deqp-$module is not its link: $cmd" >&2; exit 1 ;;
 	esac
 	rm -rf "$lib.part"
 	mkdir -p "$lib.part"
@@ -203,16 +219,16 @@ else
 	main_cmd=${main_cmd//"${objs[0]}"/$lib.part/tcuMain.o}
 	(cd "$BUILD/build" && eval "$main_cmd -Dmain=pf_deqp_main")
 	rm -f "$lib.part/tcuMain.o.d"
-	cp "$BUILD/build/${objs[1]}" "$lib.part/tes2TestPackageEntry.o"
-	"$ar" crs "$lib.part/libpf_deqp_main.a" "$lib.part/tcuMain.o" "$lib.part/tes2TestPackageEntry.o"
-	rm "$lib.part/tcuMain.o" "$lib.part/tes2TestPackageEntry.o"
+	cp "$BUILD/build/${objs[1]}" "$lib.part/$entry.o"
+	"$ar" crs "$lib.part/libpf_deqp_main.a" "$lib.part/tcuMain.o" "$lib.part/$entry.o"
+	rm "$lib.part/tcuMain.o" "$lib.part/$entry.o"
 	mri="CREATE $lib.part/libpf_deqp.a"
 	: > "$lib.part/libs"
 	# shellcheck disable=SC2086  # the link command's words
 	for w in ${cmd#*&& }; do
 		case $w in /*) f=$w ;; *) f=$BUILD/build/$w ;; esac
 		case $w in
-		*/tcuMain.cpp.o | */tes2TestPackageEntry.cpp.o) ;;
+		*/tcuMain.cpp.o | */$entry.cpp.o) ;;
 		*.o) mri="$mri"$'\n'"ADDMOD $f" ;;
 		*.a) mri="$mri"$'\n'"ADDLIB $f" ;;
 		-l* | /*.so | /*.so.*) echo "$w" >> "$lib.part/libs" ;; # a system library (the host's libpng, zlib)
@@ -221,16 +237,17 @@ else
 	printf '%s\nSAVE\nEND\n' "$mri" | "$ar" -M
 	"$ar" s "$lib.part/libpf_deqp.a"
 	echo "$triple" > "$lib.part/target"
+	echo "$module" > "$lib.part/module"
 	rm -rf "$lib"
 	mv "$lib.part" "$lib"
 	echo "$me: $lib: libpf_deqp.a $(stat -c %s "$lib/libpf_deqp.a") bytes, -l flags: $(paste -sd' ' "$lib/libs")"
 fi
 
 # --- 5. the data directory ------------------------------------------------------
-step "5. the data directory $BUILD/data/gles2"
+step "5. the data directory $BUILD/data/$module"
 run rm -rf "$BUILD/data"
 run mkdir -p "$BUILD/data"
-run cp -r "$BUILD/build/modules/gles2/gles2" "$BUILD/data/gles2"
+run cp -r "$BUILD/build/modules/$module/$module" "$BUILD/data/$module"
 if [ "$dry" = 0 ]; then
-	echo "$me: PF_DEQP_LIB=$lib; data $BUILD/data/gles2 ($(du -sk "$BUILD/data/gles2" | cut -f1) KiB)"
+	echo "$me: PF_DEQP_LIB=$lib; data $BUILD/data/$module ($(du -sk "$BUILD/data/$module" | cut -f1) KiB)"
 fi

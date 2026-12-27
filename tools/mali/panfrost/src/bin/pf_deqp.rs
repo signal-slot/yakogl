@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! pf_deqp: dEQP-GLES2 on the Mali-G31 of the Orange Pi Zero 2W under Linux,
+//! pf_deqp: dEQP-GLES2 or dEQP-GLES3 on the Mali-G31 of the Orange Pi Zero 2W under Linux,
 //! through YakoGL's `gpu-mali` backend on the arch-7 path and the panfrost
 //! development OSAL ([`yakogl_mali_panfrost::osal`]), as the NanoPC-T6 runs
 //! it over panthor (tools/cts/mali-deqp-run.sh with tools/mali/panthor-gles's
@@ -10,10 +10,16 @@
 //! T6 results' words. One static program for a board with no tool chain:
 //! dEQP is linked in (deqp-build.sh, build.rs), not loaded.
 //!
+//! A program holds one dEQP module (deqp-build.sh `--module`): `gles2` with a
+//! library that reports ES 2.0 (`--features report-es2`), `gles3` with one
+//! that reports ES 3.0 (without it). The module gives the data directory
+//! (`gles2/` or `gles3/` under `--data`) and the default case list
+//! (`gles2-mustpass.txt` or `gles3-mustpass.txt` beside the program).
+//!
 //! Usage (README.md, "pf_deqp"):
 //!
 //! ```text
-//! pf_deqp [--mock] --results FILE [--cases FILE] [--filter PATTERN]... [--data DIR]
+//! pf_deqp [--mock] [--module gles2|gles3] --results FILE [--cases FILE] [--filter PATTERN]... [--data DIR]
 //!         [--timeout S] [--batch N] [--max-wedged N] [--surface N] [--rerun-lost] [--keep-qpa]
 //! pf_deqp --summary FILE [--list STATUS]
 //! pf_deqp [--mock] --deqp <dEQP arguments>      (the child)
@@ -80,7 +86,9 @@
 //! ([`yakogl_mali_panfrost::mock_g31`]): no GPU runs the kicks, so dEQP's
 //! verdicts on pixels mean nothing; what such a run tells is which cases the
 //! GL path builds and why the others are refused, and it runs on any host.
-//! The hook `PF_DEQP_CHILD` names a stand-in for the `--deqp` child (tests).
+//! The hook `PF_DEQP_CHILD` names a stand-in for the `--deqp` child: Mesa's
+//! own dEQP on the board (mesa-deqp-child.sh) or a test's; `FILE.run` then
+//! says `child=<its name>`.
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs::{File, OpenOptions};
@@ -97,7 +105,53 @@ const END: &str = "pf_deqp: case-end\t";
 const IDENTITY: &str = "yakogl-mali-panfrost: ";
 /// The results file's first line.
 const HEADER: &str = "case\tstatus\tdetail\tdraws_refused\tshaders_refused\twork_lost\tjob_faults\trefusal\tseconds";
+/// dEQP's last word when it gave up on its list after a case whose clean-up
+/// failed (tcuTestSessionExecutor.cpp: a GL error left in a deinit): the
+/// cases after it were not begun, and it may know every one.
+const ABORTED: &str = "Test run was ABORTED!";
 const CHILD_EXE_ENV: &str = "PF_DEQP_CHILD";
+
+/// A dEQP module: what differs between dEQP-GLES2 and dEQP-GLES3 here.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Module {
+    /// Its data directory, and the start of its case list's file name.
+    name: &'static str,
+    /// dEQP's own name of it.
+    title: &'static str,
+    /// Whether the library it runs on reports ES 2.0 (`report-es2`): a
+    /// context of dEQP-GLES3 needs 3.0, and dEQP-GLES2's results are of a
+    /// library that reports 2.0.
+    es2: bool,
+}
+
+const MODULES: [Module; 2] = [
+    Module { name: "gles2", title: "dEQP-GLES2", es2: true },
+    Module { name: "gles3", title: "dEQP-GLES3", es2: false },
+];
+
+fn module(name: &str) -> Option<Module> {
+    MODULES.into_iter().find(|m| m.name == name)
+}
+
+/// The module linked in (deqp-build.sh's `module` file, build.rs).
+fn linked_module() -> Option<Module> {
+    option_env!("PF_DEQP_MODULE").and_then(module)
+}
+
+/// Why this build cannot run `m`, when it cannot.
+fn module_refusal(m: Module, linked: Option<Module>, report_es2: bool) -> Option<String> {
+    if let Some(l) = linked.filter(|l| *l != m) {
+        return Some(format!("{} is linked in, not {} (deqp-build.sh --module {})", l.title, m.title, m.name));
+    }
+    if m.es2 != report_es2 {
+        let (is, how) = if report_es2 { ("2.0", "without") } else { ("3.0", "with") };
+        return Some(format!(
+            "this build's library reports ES {is}: build {how} --features report-es2 for {}",
+            m.title
+        ));
+    }
+    None
+}
 
 /// A field of a tab-separated line: one line, no tab, `-` when empty.
 fn tsv(s: &str) -> String {
@@ -115,7 +169,7 @@ fn tsv(s: &str) -> String {
 
 #[cfg(pf_deqp_linked)]
 mod child {
-    use super::{tsv, END, START};
+    use super::{linked_module, module_refusal, tsv, END, START};
     use std::ffi::{c_char, c_int, CStr, CString};
     use std::process::ExitCode;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -296,8 +350,12 @@ mod child {
         // so dEQP's lines and ours reach the pipe in the order they are made.
         unsafe { libc::setvbuf(stdout, core::ptr::null_mut(), libc::_IOLBF, 0) };
         println!("pf_deqp: build {}", yakogl_mali_panfrost::BUILD);
-        if !yakogl::REPORT_ES2 {
-            println!("pf_deqp: this build's library reports ES 3.0: build with --features report-es2 for dEQP-GLES2");
+        let Some(module) = linked_module() else {
+            println!("pf_deqp: no module name in PF_DEQP_LIB (tools/mali/panfrost/deqp-build.sh writes it)");
+            return ExitCode::from(2);
+        };
+        if let Some(why) = module_refusal(module, Some(module), yakogl::REPORT_ES2) {
+            println!("pf_deqp: {why}");
             return ExitCode::from(2);
         }
         MOCK.store(mock, Ordering::Relaxed);
@@ -314,7 +372,7 @@ mod child {
             instrument::install_backend();
             instrument::install_shaderc();
         }
-        let argv: Vec<CString> = std::iter::once("deqp-gles2".to_string())
+        let argv: Vec<CString> = std::iter::once(format!("deqp-{}", module.name))
             .chain(args.iter().cloned())
             .map(|a| CString::new(a).unwrap_or_default())
             .collect();
@@ -744,6 +802,7 @@ impl Run<'_> {
         let (mut cur, mut begun, mut all_pass) = (None::<(String, Instant)>, 0usize, true);
         let (mut status, mut gone_at, mut eof) = (None, None::<Instant>, false);
         let (mut hung, mut killed, mut unreaped, mut stop) = (false, false, false, None);
+        let mut aborted = false;
         let mut last = Instant::now();
         loop {
             let mut quiet = false;
@@ -754,6 +813,7 @@ impl Run<'_> {
                         self.gpu_recorded = true;
                         record(&self.record, &[format!("gpu={g}")]);
                     }
+                    aborted |= l == ABORTED;
                     if let Some(p) = l.strip_prefix(START) {
                         self.set_inflight(p);
                         cur = Some((p.to_string(), Instant::now()));
@@ -841,14 +901,17 @@ impl Run<'_> {
                 None if begun == 0 => {
                     lost.push((batch[0].clone(), format!("chunk-crash: the child began no case ({st})")))
                 }
-                None if ok => lost.extend(
+                None if ok && !aborted => lost.extend(
                     batch
                         .iter()
                         .filter(|c| !done.contains(*c))
                         .map(|c| (c.clone(), "not-run: dEQP ended without beginning it".into())),
                 ),
                 None if done.len() < batch.len() => {
-                    println!("pf_deqp: child p{seq}: ended between cases ({st}); the rest goes to the next child")
+                    println!(
+                        "pf_deqp: child p{seq}: ended between cases ({st}{}); the rest goes to the next child",
+                        if aborted { ", dEQP aborted its list" } else { "" }
+                    )
                 }
                 None => {}
             }
@@ -925,8 +988,8 @@ fn summary(path: &Path, list: Option<&str>) -> ExitCode {
 /* main                                                                     */
 /* ======================================================================== */
 
-const USAGE: &str = "usage: pf_deqp [--mock] --results FILE [--cases FILE] [--filter PATTERN]... [--data DIR]
-               [--timeout S] [--batch N] [--max-wedged N] [--surface N] [--rerun-lost] [--keep-qpa]
+const USAGE: &str = "usage: pf_deqp [--mock] [--module gles2|gles3] --results FILE [--cases FILE] [--filter PATTERN]...
+               [--data DIR] [--timeout S] [--batch N] [--max-wedged N] [--surface N] [--rerun-lost] [--keep-qpa]
        pf_deqp --summary FILE [--list STATUS]
        pf_deqp [--mock] --deqp <dEQP arguments>   (the child)";
 
@@ -958,10 +1021,25 @@ fn main() -> ExitCode {
     }
 
     let exe_dir = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)).unwrap_or_default();
+    /* the module first: the defaults below are its own */
+    let mut m = linked_module().unwrap_or(MODULES[0]);
+    if args.first().map(String::as_str) == Some("--module") {
+        match args.get(1).and_then(|n| module(n)) {
+            Some(x) => m = x,
+            None => return usage("--module takes gles2 or gles3"),
+        }
+        args.drain(..2);
+    }
+    /* the child is this program: its module and library decide */
+    if cfg!(pf_deqp_linked) && std::env::var_os(CHILD_EXE_ENV).is_none() {
+        if let Some(why) = module_refusal(m, linked_module(), yakogl::REPORT_ES2) {
+            return usage(&why);
+        }
+    }
     let mut o = Opts {
         mock,
         results: PathBuf::new(),
-        cases: exe_dir.join("gles2-mustpass.txt"),
+        cases: exe_dir.join(format!("{}-mustpass.txt", m.name)),
         filters: Vec::new(),
         data: exe_dir.join("data"),
         timeout: Duration::from_secs(120),
@@ -1004,8 +1082,13 @@ fn main() -> ExitCode {
     if o.results.as_os_str().is_empty() {
         return usage("--results is required");
     }
-    if !o.data.join("gles2").is_dir() {
-        return usage(&format!("{} has no gles2/ (dEQP-GLES2's data directory; --data names it)", o.data.display()));
+    if !o.data.join(m.name).is_dir() {
+        return usage(&format!(
+            "{} has no {}/ ({}'s data directory; --data names it)",
+            o.data.display(),
+            m.name,
+            m.title
+        ));
     }
     let cases = match read_cases(&o.cases, &o.filters) {
         Ok(c) if c.is_empty() => return usage(&format!("no case of {} matches the filters", o.cases.display())),
@@ -1044,11 +1127,16 @@ fn main() -> ExitCode {
     let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
     let mut lines = vec![
         format!("build={}", yakogl_mali_panfrost::BUILD),
+        format!("module={}", m.name),
         format!("boot_id={boot}"),
         format!("kernel={}", kernel.trim()),
     ];
     if o.mock {
         lines.push("mock=1".into());
+    }
+    if std::env::var_os(CHILD_EXE_ENV).is_some() {
+        /* not this program's dEQP and library: Mesa's, or a test's */
+        lines.push(format!("child={}", exe.file_name().unwrap_or_default().to_string_lossy()));
     }
     record(&rec, &lines);
     let mut run = Run {
@@ -1122,6 +1210,17 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_module_runs_on_the_library_and_the_deqp_it_needs() {
+        let [es2, es3] = MODULES;
+        assert_eq!((module("gles2"), module("gles3"), module("gles31")), (Some(es2), Some(es3), None));
+        assert_eq!(module_refusal(es2, Some(es2), true), None);
+        assert_eq!(module_refusal(es3, Some(es3), false), None);
+        assert!(module_refusal(es2, Some(es2), false).unwrap().contains("reports ES 3.0: build with --features"));
+        assert!(module_refusal(es3, Some(es3), true).unwrap().contains("reports ES 2.0: build without --features"));
+        assert!(module_refusal(es3, Some(es2), true).unwrap().starts_with("dEQP-GLES2 is linked in, not dEQP-GLES3"));
+    }
 
     #[test]
     fn a_pattern_matches_a_subtree_and_nothing_else() {

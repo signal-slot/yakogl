@@ -142,9 +142,9 @@ fn opi_gl(compiler: &str, native: bool) {
     println!("cargo:rustc-link-lib=static=yakogl_opi_gl");
 }
 
-/// dEQP-GLES2 for `pf_deqp`: `PF_DEQP_LIB` names the directory
+/// dEQP (dEQP-GLES2 or dEQP-GLES3) for `pf_deqp`: `PF_DEQP_LIB` names the directory
 /// deqp-build.sh writes (`libpf_deqp_main.a`, `libpf_deqp.a`, `libs`,
-/// `target`). The two archives and the C++ library are `pf_deqp`'s own
+/// `target`, `module`). The two archives and the C++ library are `pf_deqp`'s own
 /// `#[link]`s (in the binary, so they come before the Rust libraries that
 /// define the GL and EGL entry points they call, and before the C
 /// library); their search path, dEQP's `-l` flags and the `--wrap`s of the
@@ -154,6 +154,7 @@ fn opi_gl(compiler: &str, native: bool) {
 /// tests only.
 fn deqp() {
     println!("cargo::rustc-check-cfg=cfg(pf_deqp_linked)");
+    println!("cargo::rustc-check-cfg=cfg(pf_deqp_gles3)");
     println!("cargo:rerun-if-env-changed=PF_DEQP_LIB");
     let Some(dir) = std::env::var_os("PF_DEQP_LIB").filter(|v| !v.is_empty()) else {
         return;
@@ -174,6 +175,11 @@ fn deqp() {
             dir.display(),
             built_for.trim()
         );
+    }
+    let module = read("module");
+    println!("cargo:rustc-env=PF_DEQP_MODULE={}", module.trim());
+    if module.trim() == "gles3" {
+        println!("cargo:rustc-cfg=pf_deqp_gles3");
     }
     for a in ["libpf_deqp_main.a", "libpf_deqp.a"] {
         println!("cargo:rerun-if-changed={}", dir.join(a).display());
