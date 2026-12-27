@@ -761,6 +761,10 @@ pub fn rt_format_drawable(format: u8) -> bool {
     }
     #[allow(unused_mut)]
     let mut mask = INTEGER_RT_FORMATS;
+    #[cfg(feature = "gpu-mali")]
+    if !crate::gpu::mali::renders_integers() {
+        mask = 0;
+    }
     #[cfg(feature = "host-test")]
     {
         mask |= HOST_INTEGER_RT_FORMATS.load(core::sync::atomic::Ordering::Relaxed);
@@ -996,8 +1000,8 @@ pub const GLES_MAX_TARGETS: usize = 4;
 ///   BCM2711 / V3D 4.2; docs/notes/mrt4-v3d-pvr.md section 6.2, the
 ///   -mrt4knob slices under tools/cts/log/). Three in the ES 2.0 report
 ///   (`report-es2`), as on the PowerVR.
-/// - Mali-G610: one (`mali::backend::DRAW_TARGETS`): the skeleton draws
-///   nothing.
+/// - Mali-G610: four (`gpu::mali::DRAW_TARGETS`); one on an arch-7 GPU,
+///   which only the bring-up knows ([`draw_targets`]).
 pub const DRAW_TARGETS: usize = {
     #[cfg(feature = "gpu-vivante")]
     {
@@ -1044,8 +1048,9 @@ pub static HOST_DRAW_TARGETS: core::sync::atomic::AtomicU8 = core::sync::atomic:
 pub static KNOB_DRAW_TARGETS: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
 
 /// The colour targets one draw of this build's back end writes:
-/// [`DRAW_TARGETS`], a host test's [`HOST_DRAW_TARGETS`], or a `test-knobs`
-/// build's [`KNOB_DRAW_TARGETS`] (the host stand-in wins).
+/// [`DRAW_TARGETS`] (on a Mali, what the GPU at hand draws,
+/// `gpu::mali::draw_targets`), a host test's [`HOST_DRAW_TARGETS`], or a
+/// `test-knobs` build's [`KNOB_DRAW_TARGETS`] (the host stand-in wins).
 pub fn draw_targets() -> usize {
     #[cfg(feature = "host-test")]
     {
@@ -1061,7 +1066,11 @@ pub fn draw_targets() -> usize {
             return n.min(GLES_MAX_TARGETS);
         }
     }
-    DRAW_TARGETS
+    #[cfg(feature = "gpu-mali")]
+    let n = crate::gpu::mali::draw_targets();
+    #[cfg(not(feature = "gpu-mali"))]
+    let n = DRAW_TARGETS;
+    n
 }
 
 /// Occlusion query handles are 1 .. this ([`GlesDraw::occlusion_query`],
