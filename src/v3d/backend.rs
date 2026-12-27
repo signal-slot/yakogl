@@ -7646,7 +7646,9 @@ pub unsafe extern "C" fn v3d_texture_counters(tilings: *mut u32, bytes: *mut u64
 /// Draws recorded since init whose VS writes the point size into its VPM
 /// output, so their record says so. For a board case that must show the path
 /// ran: 0 means no such draw reached the job, not that one drew right. Wraps
-/// at 2^32; read it as a difference.
+/// at 2^32; read it as a difference. A `gpu-v3d71` build never records a
+/// draw here: its table counts its own (`table71::v3d_psiz_draws`).
+#[cfg(not(feature = "gpu-v3d71"))]
 #[no_mangle]
 pub extern "C" fn v3d_psiz_draws() -> u32 {
     g().psiz_draws
