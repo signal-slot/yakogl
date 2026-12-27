@@ -52,7 +52,7 @@ const MAX_CHILDREN: usize = MAX_SRCS + 4;
 /// pointers); a program's table grows past [`MAX_INSTRS`] in the arena
 /// (bir.rs `Prog::new_in`), so a longer block is refused by name
 /// ([`MaliError::InstrTableFull`]), not cut.
-const MAX_BLOCK_INSTRS: usize = (u16::MAX as usize + 1) / 2;
+const MAX_BLOCK_INSTRS: usize = (u16::MAX as usize).div_ceil(2);
 
 /// The values one [`Cap`] holds: each walk names at most three per kept
 /// loop (its `cap_nodes`, `snir/loop_cap.rs` `Caps`), and
