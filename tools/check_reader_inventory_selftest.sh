@@ -17,6 +17,11 @@
 # is unresolved; the same read reached, a row the selection has no record
 # of, a fixture read and a row that is no self-test or test are not.
 set -u
+# As a row of a recording run (tools/check.sh) this script inherits the run's
+# YAKOGL_CHECK_READS_PRELOADED, and the checker would read the live run's rows
+# in place of the fixtures' (no record, then a record given by --record or
+# by the one case below that sets the variable itself).
+unset YAKOGL_CHECK_READS_PRELOADED YAKOGL_CHECK_READS_OWNER
 cd "$(dirname "$0")/.." || exit 2
 top=$PWD
 # shellcheck source=tools/selftest_checks.sh
