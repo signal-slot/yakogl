@@ -808,10 +808,20 @@ Answered since the first draft of this section:
 Still open:
 
 - The transfer-queue mip chain (candidate 8, path A) is a default-off
-  driver knob. It has not been confirmed on the board: a glmark2 run
-  against the am62p column of `tools/cts/glmark2-pictures.txt`, and a rerun
-  of dEQP-GLES2 `texture.mipmap.2d.generate.*`, are needed before the knob
-  can be considered for a default. Its slice does not exist yet.
+  driver knob, and the board has run it against arm A (knob off) at one
+  commit: glmark2 in
+  `tools/cts/log/2026-12-27-am62p-glmark2-ec2da300-tqmip-a`, `-tqmip-a2`,
+  `-tqmip-tq` and `-tqmip-tq2`, and dEQP-GLES2
+  `texture.mipmap.2d.generate.*` in
+  `tools/cts/log/2026-12-27-am62p-gles2-ec2da300-tqmip-a` and `-tqmip-tq`.
+  The dEQP generate cases read the same in both arms. The picture split
+  against the am62p column of `tools/cts/glmark2-pictures.txt` is equal to
+  arm A's in the second pair (`-a2` against `-tq2`, every scene equal), and
+  the first pair differs only in two probes that animate between runs of
+  one image (the texture-filter=mipmap and the terrain probe), which the
+  second pair settles. So the knob changes no picture and no generate
+  case. The glmark2 score is the same in all four runs, so the knob shows
+  no gain on the board; it stays default off.
 - Which pass is the heavy kick (the noise pass or the normal pass) and how
   much of it is TA and how much 3D: the drain names the fence, a draw-level
   label on the kick would name the pass.
