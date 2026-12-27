@@ -45,10 +45,20 @@ impl<const WORDS: usize> PageRuns<WORDS> {
     /// [`Self::CAPACITY`]): marked in use, its first page a head; the first
     /// page's index. `None` when no run is long enough (nothing changes).
     pub fn alloc(&mut self, pages: usize, n: usize) -> Option<usize> {
+        self.alloc_within(pages, n, usize::MAX)
+    }
+
+    /// [`Self::alloc`] of a run that lies between two multiples of `span`
+    /// pages: programs, on a GPU whose program counter does not carry past
+    /// one.
+    pub fn alloc_within(&mut self, pages: usize, n: usize, span: usize) -> Option<usize> {
         let pages = pages.min(Self::CAPACITY);
         let mut run = 0;
         let mut i = self.hint;
         while i < pages {
+            if i.is_multiple_of(span) {
+                run = 0;
+            }
             if bit(&self.used, i) {
                 run = 0;
             } else {
@@ -118,6 +128,21 @@ mod tests {
         assert_eq!(r.alloc(100, 40), None);
         assert_eq!(r.alloc(200, 40), Some(69), "the count is capped at the maps' 128");
         assert_eq!(r.alloc(200, 40), None);
+    }
+
+    #[test]
+    fn a_run_within_a_span_does_not_cross_its_multiples() {
+        let mut r = PageRuns::<1>::EMPTY;
+        assert_eq!(r.alloc(64, 13), Some(0));
+        r.release(5, 2);
+        // the hole at 5 is too short, 13 to 15 end at the boundary
+        assert_eq!(r.alloc_within(64, 4, 16), Some(16));
+        assert_eq!(r.alloc_within(64, 3, 16), Some(13));
+        assert_eq!(r.alloc_within(64, 16, 16), Some(32));
+        assert_eq!(r.alloc_within(64, 17, 16), None, "longer than a span");
+        assert_eq!(r.alloc_within(64, 2, 16), Some(5));
+        assert_eq!(r.alloc(64, 28), None);
+        assert_eq!(r.alloc(64, 12), Some(20), "without a span, across nothing");
     }
 
     #[test]
