@@ -37,9 +37,11 @@
 //!   `mat2` parameter;
 //! - `shape_sampler`: a structure holding a sampler between two values;
 //! - `shape_resize`: an array of structures `update_array_sizes` shortens
-//!   to its last read element, then a uniform after it.
+//!   to its last read element, then a uniform after it;
+//! - `shape_depthrange`: the built-in structure `gl_DepthRange`, each
+//!   member read.
 //!
-//! Three checks:
+//! Two checks:
 //!
 //! - [`MESA_IN_THE_PRODUCT`]: the program through the shader NIR path's
 //!   product (`compile_program_stage` of each stage, the record's words,
@@ -51,8 +53,6 @@
 //!   and `.8` showed it as the vertex link's "the fragment shader is not
 //!   known" and the product's own front end run, until the path's runs
 //!   were given the whole scratch (item route-gap).
-//! - [`STILL_REFUSED`]: the group-E programs the path still refuses, with
-//!   the place each stops now.
 //!
 //! And dEQP-GLES2's `shaders.struct.uniform.struct_array_dynamic_index_fragment`
 //! and `array_member_dynamic_index_fragment` ([`DEQP_BLOCK_LOADS`],
@@ -78,6 +78,7 @@ const MESA_IN_THE_PRODUCT: &[&str] = &[
     "deqp_snir_suni_shape_matparam",
     "deqp_snir_suni_shape_sampler",
     "deqp_snir_suni_shape_resize",
+    "deqp_snir_suni_shape_depthrange",
     "deqp_snir_suni_rnd62",
     "deqp_snir_suni_rnd89",
     "deqp_snir_suni_rnd4",
@@ -111,24 +112,23 @@ const MESA_ON_THE_PATH: &[(&str, &str)] = &[
     /* more uniform words than the FAU holds: the rest load from the UBO
      * as Mesa's (tests/mali_snir_uapi_random.rs) */
     ("deqp_snir_suni_rnd21", OUT_OF_SCRATCH),
+    /* a sampler array inside an array of structures, linked */
+    ("deqp_snir_suni_rnd3", OUT_OF_SCRATCH),
+    ("deqp_snir_suni_rnd79", OUT_OF_SCRATCH),
 ];
 
-/// The stops of the programs the path still refuses, since their samplers
-/// in nested arrays of structures are linked (tests/mali_snir_sampler_aoa.rs)
-/// and the vectorizer keeps a block's accesses with no fixed limit: the
-/// back end's instruction table and the uniform block's table of loads
-/// (both a fixed size).
-const LONG_PROGRAM: &str = "a program longer than the back end's 1536-instruction table";
-const BLOCK_LOADS: &str = "more than 128 loads of the uniform block";
+/// The stop of the program the path still refuses, since its samplers in
+/// nested arrays of structures are linked (tests/mali_snir_sampler_aoa.rs)
+/// and its loads of the uniform block have no fixed count: it reads past
+/// the 512 words of the block arch 10's push takes (mali/fau.rs
+/// `UBO_WORDS`; Mesa's `MAX_UBO_WORDS` is 4096).
+const BLOCK_WORDS: &str = "a uniform block of more than 256 rows (uniforms and array elements) or 512 words";
 
 /// Each group-E program the path still refuses, and where it stops.
 const STILL_REFUSED: &[(&str, &str)] = &[
-    /* a sampler array inside an array of structures, linked */
-    ("deqp_snir_suni_rnd3", LONG_PROGRAM),
     /* a sampler in an array of structures inside an array of structures,
      * linked */
-    ("deqp_snir_suni_rnd23", BLOCK_LOADS),
-    ("deqp_snir_suni_rnd79", LONG_PROGRAM),
+    ("deqp_snir_suni_rnd23", BLOCK_WORDS),
     /* rnd24 and rnd41 (a structure's sampler the stage does not look
      * up) are Mesa's words: tests/mali_snir_struct_sampler.rs */
 ];
