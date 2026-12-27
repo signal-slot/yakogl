@@ -17,7 +17,9 @@
 # app.overlay and this sample's verdin_imx95.conf after them (below). The
 # Forlinx OK3572-C (Mali-G310) adds the same file over its board glue
 # (driver/zephyr/lib/board/ok3572_c: WDT0, the CSF firmware, the GPU's
-# power-on, the PSCI reset), with boards/ok3572_c.conf.
+# power-on, the PSCI reset), with boards/ok3572_c.conf. The Orange Pi Zero 2W
+# (Mali-G31) adds src/zero2w_board.c over its board glue
+# (driver/zephyr/lib/board/orangepi_zero2w), with boards/orangepi_zero2w.conf.
 #   -DDEQP_SRC=<CTS copy with cts-yakogl-zephyr.patch applied>
 #   -DDEQP_BUILD=<its stage-1 build (static libraries)>
 # tools/cts/cts-build-zephyr.sh makes both.
@@ -228,20 +230,25 @@ endif()
 # docs/notes/pre-study-ok3572-c.md. Through YakoGL's GL core, its
 # in-process compiler and its Mali backend on the OSAL src/osal/zephyr_mali.c
 # (our own kernel side, board::nanopc_t6_osal). The build string's define is
-# the board's (T6_DEQP_BUILD, VI95_DEQP_BUILD, OK3572_DEQP_BUILD):
+# the board's (T6_DEQP_BUILD, VI95_DEQP_BUILD, OK3572_DEQP_BUILD, ZERO2W_DEQP_BUILD):
 # tools/board.sh and tools/cts/deqp-tree-images.sh read it from build.ninja
 # by that name.
 if(CONFIG_YAKOGL_GPU_MALI)
+  set(_mali_src src/mali_board.c)
   if(CONFIG_YAKOGL_NANOPC_T6)
     set(_mali_build T6_DEQP_BUILD)
   elseif(CONFIG_YAKOGL_BOARD_VERDIN_IMX95)
     set(_mali_build VI95_DEQP_BUILD)
   elseif(CONFIG_YAKOGL_OK3572_C)
     set(_mali_build OK3572_DEQP_BUILD)
+  elseif(CONFIG_YAKOGL_ORANGEPI_ZERO2W)
+    set(_mali_build ZERO2W_DEQP_BUILD)
+    set(_mali_src src/zero2w_board.c)
   else()
     message(FATAL_ERROR "deqp: CONFIG_YAKOGL_GPU_MALI needs the nanopc_t6 board (CONFIG_YAKOGL_NANOPC_T6), "
-                        "the verdin_imx95 board with the board layer (CONFIG_YAKOGL_BOARD_VERDIN_IMX95) "
-                        "or the ok3572_c board (CONFIG_YAKOGL_OK3572_C)")
+                        "the verdin_imx95 board with the board layer (CONFIG_YAKOGL_BOARD_VERDIN_IMX95), "
+                        "the ok3572_c board (CONFIG_YAKOGL_OK3572_C) or the orangepi_zero2w board "
+                        "(CONFIG_YAKOGL_ORANGEPI_ZERO2W)")
   endif()
   execute_process(COMMAND git -C "${PVR_REPO}" describe --always --dirty
                   OUTPUT_VARIABLE ${_mali_build} OUTPUT_STRIP_TRAILING_WHITESPACE
@@ -250,7 +257,7 @@ if(CONFIG_YAKOGL_GPU_MALI)
     set(${_mali_build} "unknown")
   endif()
   message(STATUS "deqp (${BOARD}) build: ${${_mali_build}}")
-  target_sources(app PRIVATE src/mali_board.c)
+  target_sources(app PRIVATE ${_mali_src})
   target_compile_definitions(app PRIVATE ${_mali_build}="${${_mali_build}}")
   target_include_directories(app PRIVATE "${YAKOGL_DIR}/src/osal")   # osal_mali_diag_print, zephyr_mali_board.h
 endif()

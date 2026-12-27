@@ -279,3 +279,11 @@ bytes, the same for every row (the whole package is linked; only the filter
 string differs). The layout as configured holds it; nothing was moved.
 
 **Multisample overlay (`msaa-fbo.conf`).** `deqp/msaa-fbo.conf` sets `CONFIG_YAKOGL_MSAA_FBO=y`, which turns on the yakogl `msaa-fbo` cargo feature (ES 3.0 multisample renderbuffers, `docs/notes/es3-msaa-renderbuffers.md`) in this image. It is opt-in and host-tested only, so no board file selects it. Build with `west build ... -- -DEXTRA_CONF_FILE=msaa-fbo.conf` (several files: `-DEXTRA_CONF_FILE="a.conf;msaa-fbo.conf"`). A back end reports `GL_MAX_SAMPLES` 4 only when its capability is gated on under `msaa-fbo`; without the option every back end reports no multisample FBOs. On the Pi 4 (V3D 4.2) the option works as on the other back ends: the V3D back end (`src/v3d/backend.rs`) reports `GL_MAX_SAMPLES` 4 and draws 4x FBOs, host-tested (`tests/es3_msaa_v3d.rs`) and not yet checked on a board; the V3D 7.1 table of the Pi 5 reports 0 either way. The Verdin i.MX8MP is away, so i.MX8MP / GC7000UL board runs are done on the Armadillo-X2 (same SoC and GPU); a record of such a run must say it was measured on the X2.
+
+## Orange Pi Zero 2W (Mali-G31)
+
+The board has no UART. `boards/orangepi_zero2w.conf` has the image print two
+short lines a case (`DEQP_ROW_RECORD`, `src/deqp_log.c`) into a console that
+Linux reads from RAM after the reset; `src/zero2w_board.c` feeds the watchdog,
+bounds each case and ends the row. `tools/probes/orangepi_zero2w/deqp` has the
+build, the driver that runs the tree in rows, and how each end of a row is read.

@@ -91,6 +91,26 @@ config DEQP_ECHO_QPA
 	  (random.texture.vertex.41, 2026-09-25). The V3D image has its own
 	  raw tee (CONFIG_V3D_DEQP_QPA_UART, the Pi 4).
 
+config DEQP_ROW_RECORD
+	bool "Two short console lines per case, the name as a hash"
+	depends on YAKOGL_ORANGEPI_ZERO2W
+	help
+	  For the Orange Pi Zero 2W, whose console is 50 KiB of RAM that Linux
+	  reads after the reset: a case's start and its result, which names it
+	  by the hash of its name (src/deqp_log.c has the form). A case that
+	  hangs or faults is the one with a start and no result.
+	  tools/probes/orangepi_zero2w/deqp/opi_deqp.py turns them into the
+	  "deqp: <status> <case>" lines of every other board.
+
+config DEQP_ZERO2W_CASE_S
+	int "Orange Pi Zero 2W: seconds one case may take"
+	depends on YAKOGL_ORANGEPI_ZERO2W
+	range 16 1800
+	default 120
+	help
+	  Then the image ends the run with the case on record
+	  (src/zero2w_board.c).
+
 config DEQP_QUIET_STAMPS
 	bool "Quiet console: uptime progress stamps instead of per-case result lines"
 	depends on YAKOGL_BOARD_STM32MP2

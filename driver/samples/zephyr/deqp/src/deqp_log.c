@@ -16,14 +16,15 @@
 #include <stdio.h>
 #include <string.h>
 #include <zephyr/sys/printk.h>
-#ifdef CONFIG_DEQP_QUIET_STAMPS
+#if defined(CONFIG_DEQP_QUIET_STAMPS) || defined(CONFIG_DEQP_ROW_RECORD)
 #include <zephyr/kernel.h>
 #endif
 #ifdef CONFIG_YAKOGL_GPU_MALI
 /* A Mali board's watchdog (the NanoPC-T6's WDT0, the Verdin iMX95's WDOG3)
  * is fed only while the run says it makes progress: a case that begins or
  * ends does (src/mali_board.c). osal_zephyr_mali_board_feed() is the board
- * glue's feed, the one the OSAL calls in its waits. */
+ * glue's feed, the one the OSAL calls in its waits; on the Orange Pi Zero 2W
+ * it is src/zero2w_board.c's. */
 #include "zephyr_mali_board.h"
 #endif
 
@@ -47,6 +48,36 @@ static void print_stamp(void)
 	       (unsigned long long)k_uptime_get(), n_begun ? n_begun - 1 : 0, n_result, n_pass,
 	       n_fail, n_other);
 	last_stamp_done = n_result;
+}
+#endif
+
+#ifdef CONFIG_DEQP_ROW_RECORD
+/* Two short lines a case instead of one with its name, for a console of finite
+ * size that is read after a reset: "@<n> <hash>" when the n-th case of the run
+ * begins, "=<status> <ms>[ <message>]" when it has its result; the message is
+ * for a case that did not pass. The hash is FNV-1a 64 of the case's name: the
+ * reader (tools/probes/orangepi_zero2w/deqp/opi_deqp.py) has the row's names,
+ * and no count of lines ever stands for a name. */
+static int64_t begun_ms;
+
+static void record_begin(void)
+{
+	uint64_t h = 0xcbf29ce484222325u;
+
+	for (const char *c = cur_case; *c; c++)
+		h = (h ^ (uint8_t)*c) * 0x100000001b3u;
+	printk("@%u %016llx\n", n_begun, (unsigned long long)h);
+	begun_ms = k_uptime_get();
+}
+
+static void record_result(const char *status, const char *after)
+{
+	const char *t = strcmp(status, "Pass") != 0 ? strchr(after, '>') : NULL;
+
+	printk("=%s %u", status, (unsigned int)(k_uptime_get() - begun_ms));
+	if (t)
+		printk(" %.*s", (int)MIN(strcspn(t + 1, "<"), (size_t)48), t + 1);
+	printk("\n");
 }
 #endif
 
@@ -75,6 +106,9 @@ static void take_line(void)
 		strncpy(cur_case, line + sizeof(begin) - 1, sizeof(cur_case) - 1);
 		cur_case[sizeof(cur_case) - 1] = 0;
 		n_begun++;
+#ifdef CONFIG_DEQP_ROW_RECORD
+		record_begin();
+#endif
 #ifdef CONFIG_GC_COMMON_RESULT_SNVS
 		deqp_snvs_progress(NULL, cur_case);
 #endif
@@ -117,7 +151,11 @@ static void take_line(void)
 		if (n_result % CONFIG_DEQP_STAMP_EVERY == 0)
 			print_stamp();
 #else
+#ifdef CONFIG_DEQP_ROW_RECORD
+		record_result(status, r + i);
+#else
 		printk("deqp: %s %s\n", status, cur_case);
+#endif
 		n_result++;
 #endif
 #ifdef CONFIG_GC_COMMON_RESULT_SNVS

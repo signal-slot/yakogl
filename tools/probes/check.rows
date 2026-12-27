@@ -85,6 +85,11 @@ needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 row: test    orangepi_zero2w noua: the RAM log, its reader and the board script
 run: python3 -I tools/probes/orangepi_zero2w/noua/noua_selftest.py
 
+# dEQP on the same route (orangepi_zero2w/deqp): the driver of a whole tree
+# against a made board that hangs, faults and loses its power.
+row: test    orangepi_zero2w deqp: a tree in rows, its records and its ends
+run: python3 -I tools/probes/orangepi_zero2w/deqp/opi_deqp_selftest.py
+
 row: zephyr  orangepi_zero2w opi_gpu_id image (the G31's power-on, identity and job-manager bring-up), built not run
 run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_gpu_id orangepi_zero2w-opi_gpu_id
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
