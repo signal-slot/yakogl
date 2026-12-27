@@ -194,7 +194,12 @@ pub(super) fn dropped(
             });
             /* a `const` structure GLSL reads nowhere: its stores are dead
              * already (aggregates.rs `const_structures`) */
-            if read || stores_dead(m, chain, l) {
+            /* nor one no instruction writes either (a `const` matrix whose
+             * reads and stores glsl_const.rs folded away): nothing of it
+             * is built */
+            let written =
+                m.instrs.iter().any(|op| matches!(*op, Op::StoreLocal { local, .. } if local.0 as usize == l));
+            if read || !written || stores_dead(m, chain, l) {
                 continue;
             }
             return Err(shape("a local of several slots nothing reads (GLSL's dead code removes it)"));

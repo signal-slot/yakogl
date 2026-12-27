@@ -7,7 +7,8 @@
 //! They are the programs only the shader NIR path refused at refusal site 2,
 //! src/shaderc/online/nir/glsl_const.rs ("a constant expression of an
 //! operation the IR does not keep (a matrix product, ++ or --)"): matrix
-//! products in `matrix.mul.*` and the `mathmat` pair.
+//! products in `matrix.mul.*` and the `mathmat` pair, whose `const`
+//! matrices initialized by a product GLSL folds whole.
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product is byte-equal to the reference in every region.
@@ -31,6 +32,12 @@ const SITE: &str =
 
 /// The programs the path compiles to Mesa's words, in the product too.
 const LOWERED: &[&str] = &[
+    /* a `const` matrix initialized by a product of constructors, folded
+     * whole (glsl_const.rs `const_matrix`); the fragment reference is the
+     * shim's (deqp_ref.sh --instrument shim): pan_shc's SPIR-V path
+     * schedules its first two instructions the other way round */
+    "deqp_sncm_mathmat_fs",
+    "deqp_sncm_mathmat_vs",
     "deqp_sncm_mul_highp_m2_fs",
     "deqp_sncm_mul_highp_m2_vs",
     "deqp_sncm_mul_highp_m3_vs",
@@ -42,6 +49,8 @@ const LOWERED: &[&str] = &[
 ];
 
 /// What the product (the GL core's compile and link) gives for a pair.
+/// No refused pair now; kept for a pair the path refuses again.
+#[allow(dead_code)]
 enum Product {
     /// Mesa's words, byte for byte.
     Equal,
@@ -57,19 +66,8 @@ struct Refused {
     product: Product,
 }
 
-/// The programs the path still refuses.
-const REFUSED: &[Refused] = &[
-    Refused {
-        name: "deqp_sncm_mathmat_fs",
-        path: "glsl_to_nir: a matrix product whose operands are not two matrix variables (not built yet)",
-        product: Product::Differs,
-    },
-    Refused {
-        name: "deqp_sncm_mathmat_vs",
-        path: "glsl_to_nir: a matrix product whose operands are not two matrix variables (not built yet)",
-        product: Product::Equal,
-    },
-];
+/// The programs the path still refuses: none.
+const REFUSED: &[Refused] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
