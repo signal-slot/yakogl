@@ -443,12 +443,12 @@ _Static_assert(offsetof(struct gles_draw, num_vs_ubos) == 4224, "struct gles_dra
 _Static_assert(offsetof(struct gles_draw, num_fs_ubos) == 4225, "struct gles_draw.num_fs_ubos");
 _Static_assert(offsetof(struct gles_draw, target_alpha_bits_rt) == 4226, "struct gles_draw.target_alpha_bits_rt");
 _Static_assert(offsetof(struct gles_draw, target_tiled) == 4230, "struct gles_draw.target_tiled");
+_Static_assert(offsetof(struct gles_draw, index_bounds_valid) == 4231, "struct gles_draw.index_bounds_valid");
 _Static_assert(offsetof(struct gles_draw, target_cpus) == 4232, "struct gles_draw.target_cpus");
 _Static_assert(offsetof(struct gles_draw, target_pitches) == 4264, "struct gles_draw.target_pitches");
 _Static_assert(offsetof(struct gles_draw, target_layers) == 4280, "struct gles_draw.target_layers");
 _Static_assert(offsetof(struct gles_draw, depth_owned_gpu) == 4296, "struct gles_draw.depth_owned_gpu");
 _Static_assert(offsetof(struct gles_draw, depth_owned_pitch) == 4304, "struct gles_draw.depth_owned_pitch");
-_Static_assert(offsetof(struct gles_draw, index_bounds_valid) == 4231, "struct gles_draw.index_bounds_valid");
 _Static_assert(offsetof(struct gles_draw, index_min) == 4308, "struct gles_draw.index_min");
 _Static_assert(offsetof(struct gles_draw, index_max) == 4312, "struct gles_draw.index_max");
 _Static_assert(sizeof(struct yakogl_backend) == 240, "struct yakogl_backend");
