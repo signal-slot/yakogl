@@ -116,6 +116,19 @@ int stm32_ltdc_wait_frame(const struct device *dev, uint32_t *isr);
  * fb_phys 0 goes back to the driver's buffer. -ENODEV while down. */
 int stm32_ltdc_set_fb(const struct device *dev, uint64_t fb_phys);
 
+/* The layer window the next stm32_ltdc_set_fb() is scanned through: a
+ * buffer of width x height pixels at the screen's top left, rows pitch
+ * bytes apart (0 = width x bpp), in the chain's format; outside it the
+ * LTDC's background colour. 0 x 0 is the chain's own layer (the mode at its
+ * pitch), which the chain comes up with. Only shadow registers are written
+ * and no reload is requested, so the window and the next set_fb()'s address
+ * are taken at the same vertical blanking. The pitch and the buffer's
+ * address must be multiples of the bus width (8 bytes on the MP25). 0,
+ * -ENODEV while down, -EINVAL (nothing written) for a size past the mode or
+ * a pitch the LTDC cannot take. */
+int stm32_ltdc_set_window(const struct device *dev, uint32_t width, uint32_t height,
+			  uint32_t pitch);
+
 /* Frame CRC (GCR.CRCEN; layer 3 is non-secure on the DK). on switches the
  * CRC unit on or off. -ENODEV while the chain is down or the LTDC has no CRC,
  * else the FFI's negative errno. A diagnostic: it decides no result. */

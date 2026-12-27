@@ -40,7 +40,8 @@
  *                                  the clock lane in HS (ip::adv7535)
  *
  * Stop in reverse: yd_mp25_adv7535_stop, yd_mp25_dsi_disable,
- * yd_mp25_ltdc_disable. Flips: yd_mp25_ltdc_set_fb while enabled.
+ * yd_mp25_ltdc_disable. Flips: yd_mp25_ltdc_set_fb while enabled (after
+ * yd_mp25_ltdc_set_window for a window smaller than the mode).
  */
 #ifndef YAKOGL_MP25_DISPLAY_H
 #define YAKOGL_MP25_DISPLAY_H
@@ -141,6 +142,19 @@ int yd_mp25_ltdc_disable(const struct yd_mp25_ltdc_config *cfg, struct yd_mp25_l
  * -EIO when the layer does not read back as fb_phys and on after the reload. */
 int yd_mp25_ltdc_set_fb(const struct yd_mp25_ltdc_config *cfg, struct yd_mp25_ltdc_data *data,
 			const struct yd_env *env, uint64_t fb_phys);
+
+/* Layer 1's window for the next reload: width x height pixels at the
+ * screen's top left (WHPCR/WVPCR), rows pitch bytes apart (CFBLR; 0 = width
+ * x bpp), height lines (CFBLNR), in the configured format; the background
+ * (BCCR) outside it. 0 x 0 is the configured layer (the mode at
+ * data->pitch). No reload is requested: the next yd_mp25_ltdc_set_fb takes
+ * the window with its address. -ENODEV while disabled, -EINVAL (nothing
+ * written) for a size past the mode, a pitch under the line or not a
+ * multiple of bus_bytes. data is not changed (width, height, pitch stay the
+ * configured layer's). */
+int yd_mp25_ltdc_set_window(const struct yd_mp25_ltdc_config *cfg,
+			    const struct yd_mp25_ltdc_data *data, uint32_t width, uint32_t height,
+			    uint32_t pitch);
 
 /* One frame event (docs/notes/stm32mp257f-dk-display-bringup.md, "CRC and
  * frame wait", steps 4-7): IER.LIE set for the wait, LIF cleared, then ISR

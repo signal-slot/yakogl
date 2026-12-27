@@ -8,11 +8,14 @@
  * The fake implements yakogl_drv/stm32_ltdc.h the way the driver behaves
  * (display_yakogl_stm32_ltdc.c over driver/rust/src/ip/stm32_ltdc.rs):
  * the display period is T and every vertical blanking is at a multiple of
- * T. stm32_ltdc_set_fb() writes the address and waits for the reload,
- * which the LTDC takes at the next vertical blanking: it returns there,
- * with that address scanned from then on. stm32_ltdc_wait_frame() waits for
- * the next frame event, a whole frame after the reload. The fake counts
- * both.
+ * T. stm32_ltdc_set_window() writes the layer window's shadow registers
+ * (refused, as ip/stm32_ltdc.rs set_window, past the mode or for a pitch
+ * not a multiple of the 8-byte bus) and stm32_ltdc_set_fb() the address,
+ * then waits for the reload, which the LTDC takes at the next vertical
+ * blanking: it returns there, with that window and address scanned from
+ * then on. stm32_ltdc_wait_frame() waits for the next frame event, a whole
+ * frame after the reload. stm32_ltdc_board_fb_check() refuses one range.
+ * The fake counts all of them.
  *
  * Checked, per show:
  *   - in place (a window of the mode's width at the chain's pitch, split
@@ -20,9 +23,15 @@
  *     wait, no frame wait; on return the LTDC scans the part shown and no
  *     longer the part shown before (the GPU may render into it), and the
  *     return is at the first vertical blanking after the call;
- *   - the copy path (a window of another width): the same, with the
- *     window's rows in the driver's buffer before the reload and the copy
- *     counted (board_show_copied);
+ *   - in place through a layer window (a buffer smaller than the mode, as
+ *     the 800x600 glmark2 window on the 1080p mode, in EGL's ring of three
+ *     colour buffers outside board_window()'s window): the same, the layer
+ *     window set once to the buffer's size and stride, the LTDC check
+ *     asked once per buffer, no copy;
+ *   - the copy path (a pitch the LTDC cannot take, or a buffer it is not
+ *     allowed to fetch): the same, with the layer window back at the mode,
+ *     the window's rows in the driver's buffer before the reload and the
+ *     copy counted (board_show_copied);
  * and the pace: a frame that renders in D takes ceil(D / T) periods (one
  * frame boundary per show), so D = 0.3 T is 1 period and D = 1.5 T is 2 (a
  * second, full-frame wait made them 2 and 3: glmark2's 50 ms at 60 Hz).
@@ -131,10 +140,27 @@ void gc_render_free(struct gc_bo *bo)
 #define T_US    16667 /* the display period (60 Hz) */
 
 static int64_t now_us;
+
+uint64_t k_cycle_get_64(void)
+{
+	return (uint64_t)now_us;
+}
+
+uint64_t k_cyc_to_us_floor64(uint64_t cyc)
+{
+	return cyc;
+}
 static struct stm32_ltdc_status st;
 static uint8_t drv_fb[PITCH * MODE_H];
 static uint64_t scanning; /* the address the LTDC fetches, 0 before the chain is up */
-static unsigned int set_fb_calls, reload_waits, frame_waits;
+static unsigned int set_fb_calls, reload_waits, frame_waits, set_window_calls, fb_checks;
+/* the layer window the LTDC scans through, and the one waiting for the reload */
+static uint32_t layer_w, layer_h, layer_pitch;
+static uint32_t pend_w, pend_h, pend_pitch;
+static bool pend;
+/* what stm32_ltdc_board_fb_check() refuses */
+#define REFUSED_PHYS 0x9f000000ull
+#define REFUSED_END  0xa0000000ull
 static int64_t set_fb_at; /* the clock when set_fb was called last */
 /* the copy path's check, made in set_fb: the driver's buffer at the reload */
 static const struct board_window *copy_win;
@@ -189,7 +215,11 @@ int display_blanking_off(const struct device *dev)
 	st.on = 1;
 	st.pixel_clock_hz = 74250000u;
 	st.fb_phys = FB_PHYS;
+	st.ltdc.bus_bytes = 8u;
 	scanning = FB_PHYS;
+	layer_w = MODE_W;
+	layer_h = MODE_H;
+	layer_pitch = PITCH;
 	now_us = next_vblank(now_us);
 	return 0;
 }
@@ -202,6 +232,9 @@ int stm32_ltdc_set_fb(const struct device *dev, uint64_t fb_phys)
 	if (fb_phys == 0u) {
 		fb_phys = FB_PHYS;
 	}
+	if (fb_phys % 8u != 0u || fb_phys >> 32 != 0u) {
+		return -EINVAL;
+	}
 	set_fb_calls++;
 	set_fb_at = now_us;
 	if (copy_win != NULL) {
@@ -212,6 +245,39 @@ int stm32_ltdc_set_fb(const struct device *dev, uint64_t fb_phys)
 	now_us = next_vblank(now_us);
 	scanning = fb_phys;
 	st.fb_phys = fb_phys;
+	if (pend) {
+		layer_w = pend_w;
+		layer_h = pend_h;
+		layer_pitch = pend_pitch;
+		pend = false;
+	}
+	return 0;
+}
+
+int stm32_ltdc_set_window(const struct device *dev, uint32_t width, uint32_t height,
+			  uint32_t pitch)
+{
+	if (dev != &model_dev_yakogl_stm32_ltdc || !st.on) {
+		return -ENODEV;
+	}
+	if (width == 0u && height == 0u) {
+		width = MODE_W;
+		height = MODE_H;
+		pitch = PITCH;
+	}
+	if (pitch == 0u) {
+		pitch = width * 4u;
+	}
+	if (width == 0u || height == 0u || width > MODE_W || height > MODE_H ||
+	    pitch < width * 4u || pitch % 8u != 0u || pitch > 0xffffu) {
+		return -EINVAL;
+	}
+	/* shadow registers: taken with the next set_fb's reload */
+	set_window_calls++;
+	pend_w = width;
+	pend_h = height;
+	pend_pitch = pitch;
+	pend = true;
 	return 0;
 }
 
@@ -231,9 +297,8 @@ int stm32_ltdc_wait_frame(const struct device *dev, uint32_t *isr)
 
 int stm32_ltdc_board_fb_check(uint64_t phys, uint64_t size)
 {
-	(void)phys;
-	(void)size;
-	return 0;
+	fb_checks++;
+	return phys < REFUSED_END && phys + size > REFUSED_PHYS ? -ERANGE : 0;
 }
 
 /* ---- the cases -------------------------------------------------------------- */
@@ -256,6 +321,16 @@ static void one_show(const char *what, const struct board_window *w, uint64_t wa
 	      what, (long long)now_us, (long long)next_vblank(set_fb_at));
 	CHECK(scanning == want_scan, "%s: the LTDC scans 0x%llx, want 0x%llx", what,
 	      (unsigned long long)scanning, (unsigned long long)want_scan);
+	CHECK(!pend, "%s: a layer window still waits for a reload", what);
+	if (want_scan == FB_PHYS) {
+		CHECK(layer_w == MODE_W && layer_h == MODE_H && layer_pitch == PITCH,
+		      "%s: the driver's buffer through a %ux%u window at %u, want the mode", what,
+		      layer_w, layer_h, layer_pitch);
+	} else {
+		CHECK(layer_w == w->w && layer_h == w->h && layer_pitch == w->stride,
+		      "%s: the layer window is %ux%u at %u, want %ux%u at %u", what, layer_w,
+		      layer_h, layer_pitch, w->w, w->h, w->stride);
+	}
 	if (prev != want_scan) {
 		CHECK(scanning != prev, "%s: the buffer shown before is still scanned", what);
 	}
@@ -285,6 +360,8 @@ static void case_in_place(void)
 		part[i].cpu = (uint8_t *)win.cpu + (size_t)i * MODE_H * win.stride;
 	}
 	/* the first show brings the chain up (on the driver's buffer) */
+	unsigned int windows = set_window_calls;
+
 	one_show("in place, part 0", &part[0], part[0].phys, FB_PHYS);
 	for (int f = 1; f < 6; f++) {
 		const struct board_window *p = &part[f & 1];
@@ -294,36 +371,87 @@ static void case_in_place(void)
 	/* the same part again (a single-buffered window): still one boundary */
 	one_show("in place, same part", &part[1], part[1].phys, part[1].phys);
 	CHECK(copies == 0u, "in place: %u copies", copies);
+	CHECK(set_window_calls == windows, "in place: %u layer windows set for the mode's size",
+	      set_window_calls - windows);
+}
+
+/* EGL's ring of three colour buffers of a window smaller than the mode
+ * (src/gl/egl.rs next_window_buffer; the 800x600 glmark2 window on the
+ * 1080p mode, here 32x24 on 64x48), outside board_window()'s window */
+static void case_small_ring(void)
+{
+	struct board_window ring[3];
+	unsigned int windows = set_window_calls, checked = fb_checks, before = copies;
+	uint64_t prev = scanning;
+
+	cases_run++;
+	for (int k = 0; k < 3; k++) {
+		ring[k] = (struct board_window){
+			.phys = 0x91000000u + (uintptr_t)k * 0x10000u,
+			.cpu = NULL, /* never read on this path */
+			.w = 32,
+			.h = 24,
+			.stride = 32 * 4,
+			.format = GLES_NATIVE_FORMAT_XRGB8888,
+		};
+	}
+	for (int f = 0; f < 9; f++) {
+		const struct board_window *b = &ring[f % 3];
+
+		one_show("small, in place", b, b->phys, prev);
+		prev = b->phys;
+	}
+	CHECK(copies == before, "small: %u copies", copies - before);
+	CHECK(set_window_calls - windows == 1u, "small: %u layer windows set, want 1",
+	      set_window_calls - windows);
+	CHECK(fb_checks - checked == 3u, "small: the LTDC check asked %u times, want once a buffer",
+	      fb_checks - checked);
 }
 
 static void case_copy(void)
 {
-	static uint32_t pix[24][32];
-	struct board_window w = {
-		.phys = 0x98000000u,
-		.cpu = pix,
-		.w = 32,
-		.h = 24,
-		.stride = sizeof(pix[0]),
-		.format = GLES_NATIVE_FORMAT_XRGB8888,
+	/* a 132-byte pitch (not a multiple of the 8-byte bus), then a buffer
+	 * the LTDC is not allowed to fetch */
+	static uint32_t pix[24][33];
+	struct board_window ws[2] = {
+		{
+			.phys = 0x98000000u,
+			.cpu = pix,
+			.w = 32,
+			.h = 24,
+			.stride = sizeof(pix[0]),
+			.format = GLES_NATIVE_FORMAT_XRGB8888,
+		},
+		{
+			.phys = REFUSED_PHYS,
+			.cpu = pix,
+			.w = 32,
+			.h = 24,
+			.stride = 32 * 4,
+			.format = GLES_NATIVE_FORMAT_XRGB8888,
+		},
 	};
-	unsigned int before = copies;
+	unsigned int before = copies, checked = fb_checks;
 
 	cases_run++;
-	for (int f = 0; f < 4; f++) {
+	for (int f = 0; f < 8; f++) {
+		const struct board_window *w = &ws[f / 4];
+
 		for (int y = 0; y < 24; y++) {
 			for (int x = 0; x < 32; x++) {
 				pix[y][x] = 0xff000000u | (uint32_t)(f << 16 | y << 8 | x);
 			}
 		}
-		copy_win = &w;
+		copy_win = w;
 		copy_seen_at_reload = false;
-		one_show("copy", &w, FB_PHYS, scanning);
+		one_show("copy", w, FB_PHYS, scanning);
 		copy_win = NULL;
 		CHECK(copy_seen_at_reload, "copy %d: the driver's buffer at the reload is not the window",
 		      f);
 	}
-	CHECK(copies - before == 4u, "copy: %u copies counted, want 4", copies - before);
+	CHECK(copies - before == 8u, "copy: %u copies counted, want 8", copies - before);
+	CHECK(fb_checks - checked == 1u, "copy: the LTDC check asked %u times, want once (the refused buffer)",
+	      fb_checks - checked);
 }
 
 /* periods per frame of a loop whose frame renders in d_us, then shows */
@@ -342,7 +470,7 @@ static double pace(const struct board_window *w, int64_t d_us, int frames)
 
 static void case_pace(void)
 {
-	static uint32_t pix[24][32];
+	static uint32_t pix[24][33];
 	struct board_window copy = {
 		.phys = 0x98000000u,
 		.cpu = pix,
@@ -371,7 +499,8 @@ static void case_pace(void)
 
 int main(void)
 {
-	static void (*const cases[])(void) = { case_in_place, case_copy, case_pace };
+	static void (*const cases[])(void) = { case_in_place, case_small_ring, case_copy,
+						case_pace };
 
 	for (size_t i = 0; i < ARRAY_SIZE(cases); i++) {
 		cases[i]();

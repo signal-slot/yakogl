@@ -20,7 +20,10 @@
  *    step), the scan-out check a probe's PASS rests on
  *    (stm32_ltdc_scanout_check), the frame CRC as a diagnostic only
  *    (stm32_ltdc_crc_enable / _frame_crc / _frame_crc_event), a flip to a
- *    foreign buffer (stm32_ltdc_set_fb), and the board hooks with their weak defaults here.
+ *    foreign buffer (stm32_ltdc_set_fb) and the layer window it is scanned
+ *    through (stm32_ltdc_set_window: a buffer smaller than the mode at the
+ *    screen's top left, taken with the next set_fb), and the board hooks
+ *    with their weak defaults here.
  *
  * The mode is chosen once, at the first call that needs it: ADV7535 init,
  * HPD (polled up to 2 s: the HDMI 5 V has just come on), EDID
@@ -504,6 +507,27 @@ int stm32_ltdc_set_fb(const struct device *dev, uint64_t fb_phys)
 	if (rc == 0) {
 		d->st.fb_phys = fb_phys;
 	}
+	k_mutex_unlock(&d->lock);
+	return rc;
+}
+
+int stm32_ltdc_set_window(const struct device *dev, uint32_t width, uint32_t height,
+			  uint32_t pitch)
+{
+	struct ltdc_data *d;
+	int rc;
+
+	if (!is_ltdc(dev)) {
+		return -ENODEV;
+	}
+	d = dev->data;
+	k_mutex_lock(&d->lock, K_FOREVER);
+	if (!d->st.on) {
+		k_mutex_unlock(&d->lock);
+		return -ENODEV;
+	}
+	/* shadow registers only: the next set_fb's reload takes them */
+	rc = yd_mp25_ltdc_set_window(&d->yd_cfg, &d->st.ltdc, width, height, pitch);
 	k_mutex_unlock(&d->lock);
 	return rc;
 }
