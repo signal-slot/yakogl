@@ -51,11 +51,13 @@ impl Key for Sampler {}
 pub struct Last<T, const L: usize, const N: usize> {
     kept: [Option<(T, [u8; L])>; N],
     next: usize,
+    /// The one given last, looked at first.
+    last: usize,
 }
 
 impl<T: Copy, const L: usize, const N: usize> Default for Last<T, L, N> {
     fn default() -> Self {
-        Last { kept: [None; N], next: 0 }
+        Last { kept: [None; N], next: 0, last: 0 }
     }
 }
 
@@ -63,11 +65,17 @@ impl<T: Key, const L: usize, const N: usize> Last<T, L, N> {
     /// `v`'s bytes: the ones kept, or `pack`'s, which are then kept in place
     /// of the oldest. A descriptor that does not pack is not kept.
     pub fn get(&mut self, v: &T, pack: fn(&T) -> Result<[u8; L], PackError>) -> Result<[u8; L], FrameError> {
-        if let Some((_, b)) = self.kept.iter().flatten().find(|(k, _)| k == v && k.signs() == v.signs()) {
-            return Ok(*b);
+        for i in (0..N).map(|i| (self.last + i) % N) {
+            if let Some((k, b)) = &self.kept[i] {
+                if k == v && k.signs() == v.signs() {
+                    self.last = i;
+                    return Ok(*b);
+                }
+            }
         }
         let b = pack(v)?;
         self.kept[self.next] = Some((*v, b));
+        self.last = self.next;
         self.next = (self.next + 1) % N;
         Ok(b)
     }

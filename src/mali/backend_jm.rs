@@ -286,7 +286,7 @@ unsafe fn jm_arenas<'m>(
     let a = Arenas {
         /* a draw's descriptors are composed in cached memory and go out in
          * one copy (`Arenas::tops`) */
-        desc: mk(0, tops.desc)?.with_stage(&mut copies.stage),
+        desc: mk(0, tops.desc)?.with_stage(&mut copies.stage.0),
         data: Pool::resume(REGIONS[1].0, chunks, tops.data)?,
         // SAFETY: the caller's contract.
         code: unsafe { copied_arena(slot, 2, tops.code, reserve(2), &mut copies.code) }?,
@@ -563,7 +563,8 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw, quad: bool) -> Result<(), Fail> {
      * is waited for, a depth texture reads its buffer's view */
     texture_ready(g, d)?;
     let key = open_of(g).ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?.key;
-    let views = depth_views(g, d, &key)?;
+    let mut room = core::mem::MaybeUninit::uninit();
+    let views = depth_views(g, d, &key, &mut room)?;
     /* the query counts the application's draws, not a clear */
     let counter = if quad { None } else { query_counter(g, d.occlusion_query) };
     let MaliState { jm, slots, .. } = &mut *g;
@@ -580,7 +581,7 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw, quad: bool) -> Result<(), Fail> {
         // SAFETY: the open frame's slot: the GPU does not read it until it
         // is submitted.
         let (mut a, mut vary) = unsafe { jm_arenas(slot, o.tops, o.vary, ArenasOf::Draws) }?;
-        let drawn = programs::draw(d, counter, j.gpu_id, &j.ctx, &views, o, &mut a, &mut vary);
+        let drawn = programs::draw(d, counter, j.gpu_id, &j.ctx, views, o, &mut a, &mut vary);
         (drawn, (a.tops(), vary.top()))
     };
     if drawn.is_err() {
@@ -752,6 +753,7 @@ mod programs {
     use alloc::vec::Vec;
 
     use super::*;
+    use crate::mali::arch::JmBinary;
     use crate::mali::draw::{DrawCall, PushWord, StageInfo, Sysval, UboRow};
     use crate::mali::genxml::v7::{Format, RegisterFileFormat, RgbComponentOrder};
     use crate::mali::jm::program::{
@@ -794,24 +796,40 @@ mod programs {
     /// A draw's tables: both stages', (GL location, attribute record) of
     /// each record, and the scalar type of each record's variable.
     struct DrawTables {
+        /// The program they are of ([`KeptProgram::serial`]); None while they
+        /// are being filled, and when that was refused.
+        of: Option<core::num::NonZeroU32>,
         vs: Tables,
         fs: Tables,
         attributes: Vec<(u8, u8)>,
         attribute_types: Vec<AttributeBase>,
     }
 
-    /// The room of the draw being built: filled again for each, so that a
-    /// draw asks the allocator for nothing once the largest program has been
-    /// drawn.
-    static DRAW_TABLES: Global<DrawTables> = Global::new(DrawTables {
-        vs: Tables::EMPTY,
-        fs: Tables::EMPTY,
-        attributes: Vec::new(),
-        attribute_types: Vec::new(),
+    /// The tables of the programs drawn last. A program's follow from its
+    /// record alone, so they are made at its first draw and again only after
+    /// this many others; the room of the ones they replace is used again, so
+    /// a draw asks the allocator for nothing once each place has held the
+    /// largest program.
+    struct KeptTables {
+        kept: [DrawTables; 4],
+        next: usize,
+    }
+
+    static DRAW_TABLES: Global<KeptTables> = Global::new(KeptTables {
+        kept: [const {
+            DrawTables {
+                of: None,
+                vs: Tables::EMPTY,
+                fs: Tables::EMPTY,
+                attributes: Vec::new(),
+                attribute_types: Vec::new(),
+            }
+        }; 4],
+        next: 0,
     });
 
     /// A program as the frame builder reads it: the record's program, and
-    /// its tables in the frame builder's types (made at each draw from the
+    /// its tables in the frame builder's types ([`KeptTables`]; made from the
     /// record, which the link compiled; nothing is compiled here).
     pub(super) struct Compiled<'k> {
         program: &'k KeptProgram<'k>,
@@ -918,7 +936,14 @@ mod programs {
         }
     }
 
-    fn tables<'k>(p: &'k KeptProgram<'k>, t: &'k mut DrawTables) -> Result<Compiled<'k>, FrameError> {
+    fn tables<'k>(p: &'k KeptProgram<'k>, all: &'k mut KeptTables) -> Result<Compiled<'k>, FrameError> {
+        if let Some(i) = all.kept.iter().position(|t| t.of == Some(p.serial)) {
+            return Ok(Compiled { program: p, tables: &all.kept[i] });
+        }
+        let i = all.next;
+        all.next = (i + 1) % all.kept.len();
+        let t = &mut all.kept[i];
+        t.of = None;
         stage_tables(&p.vs.stage, &mut t.vs)?;
         stage_tables(&p.fs.stage, &mut t.fs)?;
         for v in p.vs.varyings {
@@ -960,6 +985,7 @@ mod programs {
                 product_bifrost::AttributeBase::Uint => AttributeBase::Uint,
             });
         }
+        t.of = Some(p.serial);
         Ok(Compiled { program: p, tables: t })
     }
 
@@ -1297,8 +1323,9 @@ mod programs {
             info.info.samples_texture = n != 0;
         }
         clock.lap(Step::BackRest);
-        let vs = Jm::upload_program_cached(&mut o.frame, &mut a.code, &mut a.spds, c.program.vs.stage.code, vi)?;
-        let fs = Jm::upload_program_cached(&mut o.frame, &mut a.code, &mut a.spds, c.program.fs.stage.code, fi)?;
+        let name = |vertex| JmBinary { serial: c.program.serial, vertex };
+        let vs = Jm::upload_named(&mut o.frame, &mut a.code, name(true), c.program.vs.stage.code, vi)?;
+        let fs = Jm::upload_named(&mut o.frame, &mut a.code, name(false), c.program.fs.stage.code, fi)?;
         let target = o.target;
         let blend_shader = draw_blend_shader(d, gpu_id, &target, c.program.fs.blend_types[0], a)?;
         clock.lap(Step::BackFrame);

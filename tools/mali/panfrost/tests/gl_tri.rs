@@ -165,3 +165,36 @@ fn pf_gl_draws_jm_tri_s_frame_through_gl() {
     assert_eq!((r.lost, r.refused), (0, 0), "red: work lost, draws refused");
     assert_eq!(with(|m| m.kicks.len()), 2, "red: one more kick");
 }
+
+/// A binary the frame holds under a program's name is found without a look at
+/// its bytes; another program's same bytes share the block; what a refused
+/// draw uploaded is forgotten under its name too.
+#[test]
+fn a_program_is_found_by_its_name() {
+    use yakogl::mali::arch::JmBinary;
+    let name = |n: u32, vertex| JmBinary { serial: core::num::NonZeroU32::new(n).unwrap(), vertex };
+    let (mut desc_mem, mut code_mem, mut vary_mem) = (vec![0u8; 4096], vec![0u8; 4096], vec![0u8; 4096]);
+    let mut desc = Arena::new("desc", 0x1_0000, &mut desc_mem).unwrap();
+    let mut code = Arena::new("code", 0x2_0000, &mut code_mem).unwrap();
+    let mut vary = Pool::new("varyings", 0x3_0000, &mut vary_mem).unwrap();
+    let target =
+        Target { gpu: 0x4_0000, width: 16, height: 16, row_stride: 64, format: TargetFormat::Rgba8888, samples: 1 };
+    let mut open = Jm::begin_frame_slots(&mut desc, &mut vary, &target, Some([0.0; 4]), &[], 0).unwrap();
+    let info = jm_programs::pf_tri(0).0.info;
+    let up =
+        |open: &mut _, code: &mut Arena, n, bytes: &[u8]| Jm::upload_named(open, code, n, bytes, info).unwrap().binary;
+    let a = up(&mut open, &mut code, name(1, true), &[1; 40]);
+    let top = code.top();
+    /* the name decides, so the bytes given here are not looked at */
+    assert_eq!(up(&mut open, &mut code, name(1, true), &[2; 40]), a);
+    assert_eq!(up(&mut open, &mut code, name(2, true), &[1; 40]), a, "the same bytes");
+    assert_eq!((code.top(), open.programs.hits), (top, 2));
+    let b = up(&mut open, &mut code, name(1, false), &[3; 40]);
+    assert_ne!(b, a, "the other stage");
+    /* the draw is refused: its binary goes, the ones before it stay */
+    code.rewind(top);
+    open.programs.forget_from(top);
+    assert_eq!(up(&mut open, &mut code, name(1, true), &[2; 40]), a);
+    assert_eq!(up(&mut open, &mut code, name(1, false), &[4; 40]), b, "uploaded again, in the same place");
+    assert_eq!(code.used()[top..top + 40], [4; 40]);
+}

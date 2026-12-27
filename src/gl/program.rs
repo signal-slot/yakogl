@@ -3366,6 +3366,14 @@ impl Values {
         }
     }
 
+    /// The values' bytes.
+    fn bytes(self) -> *const u8 {
+        match self {
+            Values::Floats(p) => p.cast(),
+            Values::Ints(p) => p.cast(),
+        }
+    }
+
     /// Value `i` bit for bit.
     ///
     /// # Safety
@@ -3470,6 +3478,25 @@ unsafe fn set_uniform(location: GLint, count: GLsizei, setter: Setter, values: V
 
     let k = e.class;
     let per = k.comps as usize;
+    /* elements that are stored as they come and lie one after the other (an
+     * array of vec4, a scalar): one copy a stage */
+    if k.mat == 0 && k.base != Base::Bool && (n == 1 || e.stride as usize == per) {
+        let words = n * per;
+        let (vb, fb) = p.blocks_mut();
+        let fits = |b: &[f32], off: i32| off < 0 || off as usize + words <= b.len();
+        if fits(vb, e.vs_off) && fits(fb, e.fs_off) {
+            for (b, off) in [(vb, e.vs_off), (fb, e.fs_off)] {
+                if off >= 0 {
+                    let to = b[off as usize..][..words].as_mut_ptr().cast::<u8>();
+                    // SAFETY: `words` words of the block, just sliced; the
+                    // caller's `count` elements are at least the `n` read, and
+                    // the program's block is not the application's memory.
+                    core::ptr::copy_nonoverlapping(values.bytes(), to, 4 * words);
+                }
+            }
+            return;
+        }
+    }
     for i in 0..n {
         let mut tmp = [0u32; 16];
         let first = i * per;
