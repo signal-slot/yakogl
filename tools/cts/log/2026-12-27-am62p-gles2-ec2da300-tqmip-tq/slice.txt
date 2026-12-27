@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-27-am62p-gles2-ec2da300-tqmip-tq: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gles2
+commit=ec2da30055e37e33b87508d61843209cb696b537
+date=2026-12-27
+result=cases
+listed=all
+variant=pvr-tq-mipmap
+scope=one image, CONFIG_DEQP_CASE="dEQP-GLES2.functional.texture.mipmap.2d.generate.*" (TQ mip-chain arm (knob on))
