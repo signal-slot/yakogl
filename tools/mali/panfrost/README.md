@@ -455,10 +455,24 @@ A faulted job also shows in `dmesg`.
 ## pf_deqp
 
 ```
-pf_deqp [--mock] --results FILE [--cases FILE] [--filter PATTERN]... [--data DIR]
+pf_deqp [--mock] [--module gles2|gles3] --results FILE [--cases FILE] [--filter PATTERN]... [--data DIR]
         [--timeout S] [--batch N] [--max-wedged N] [--surface N] [--rerun-lost] [--keep-qpa]
 pf_deqp --summary FILE [--list STATUS]
 ```
+
+A `pf_deqp` holds one dEQP module, the one `deqp-build.sh --module` built:
+
+| module | the library | data directory | default case list |
+| --- | --- | --- | --- |
+| `gles2` | reports ES 2.0 (`--features report-es2`) | `data/gles2/` | `gles2-mustpass.txt` |
+| `gles3` | reports ES 3.0 (without that feature) | `data/gles3/` | `gles3-mustpass.txt` |
+
+It refuses a library that reports the other version, and `--module` with the
+name of a module it does not hold (neither matters to a `PF_DEQP_CHILD`);
+`FILE.run` records `module=`. The rest of
+this section is written for `gles2`; `gles3` differs in the names above and
+in the build ("Build" below). `tools/cts/pf-deqp-slice.py` takes `gles2` runs
+only.
 
 dEQP-GLES2 on the G31 through the library and this crate's OSAL, as the
 NanoPC-T6 runs it over panthor. What is the T6's, used as it is:
@@ -528,7 +542,7 @@ case  status  detail  draws_refused  shaders_refused  work_lost  job_faults  ref
 | `JobTimeout` | the case ended, and its only bad jobs did not end and hold no fault (the kernel's job timeout); `detail` is their count, whether the GPU finished later work of the case, dEQP's status and text, and the first such job |
 | `Lost` `chunk-crash` | the child died inside the case (a signal or an exit); the next child goes on after it |
 | `Lost` `chunk-hang` | no end within `--timeout` (120 s) of its start: the child is killed with its group; the next child goes on after it. A child that begins no case within the timeout loses its first case so |
-| `Lost` `not-run` | a child that ended normally never began it (dEQP does not know the name) |
+| `Lost` `not-run` | a child that ended normally never began it (dEQP does not know the name). Not so when dEQP aborted its list after a case whose clean-up failed (`Test run was ABORTED!`): the next child goes on with the rest |
 | `Lost` `board-lost` | it was running when the board went down: found on the next start (below) |
 
 `refusal` is the case's first refusal, whole: `draw: ...` (the backend's
@@ -608,7 +622,9 @@ every buffer (its memory only grows), so keep its batches small.
    ```
    The aarch64 build uses `MALI_DEQP_TOOLCHAIN` (`TOOLCHAIN=` its
    directory), the T6's cross gcc. Each writes `lib/` (what `pf_deqp`
-   links) and `data/gles2/` under its build directory.
+   links) and `data/gles2/` under its build directory. For dEQP-GLES3 add
+   `--module gles3`: `build/cts/pf-aarch64-gles3` or `pf-host-gles3`, with
+   `data/gles3/`.
 3. `pf_deqp`, static, with the same cross gcc as the linker (as
    `pf_gltest`):
    ```
@@ -622,7 +638,9 @@ every buffer (its memory only grows), so keep its batches small.
    For the host: `PF_DEQP_LIB=build/cts/pf-host/lib cargo build -p
    yakogl-mali-panfrost --features report-es2 --bin pf_deqp`. Without
    `PF_DEQP_LIB` the binary has the runner only (its child says so, exit 2);
-   without `report-es2` its child refuses to run dEQP.
+   with a library of the other version it refuses to run dEQP. For
+   dEQP-GLES3: `PF_DEQP_LIB=build/cts/pf-aarch64-gles3/lib` and no
+   `--features report-es2`.
 
 ### Run on the board
 
@@ -651,6 +669,43 @@ The same command started again goes on after the last line (after a
 reboot too); append to the stdout file then (`>> full.out`). Beside the
 results file the run keeps `full.tsv.run`: the build, the boot id, the kernel
 release and the GPU the children reported.
+
+For dEQP-GLES3 the program, the list and the data are the `gles3` build's,
+in a directory of their own (`/root/deqp3`), and the commands are the same
+with `dEQP-GLES3.*` filters.
+
+### Mesa's own result
+
+The same cases through the board's Mesa, to tell what our library loses from
+what the GPU, the kernel or dEQP do not give. `mesa-deqp-child.sh` stands in
+for `pf_deqp`'s child (`PF_DEQP_CHILD`): it runs a stock dEQP program over the
+system's `libEGL.so.1` and `libGLESv2.so.2` and turns dEQP's two console lines
+a case (`Test case '<name>'..` and `  <status> (<text>)`) into the runner's, so
+the results file has the same form, by case name, and `FILE.run` says
+`child=mesa-deqp-child.sh`. The dEQP is the same commit, platform port and
+arguments (pbuffers of 256x256); only the library differs, and the EGL display
+is Mesa's surfaceless one (`EGL_PLATFORM=surfaceless`), so no display server
+is needed.
+
+1. Mesa on the board: `apt install libegl1 libgles2 libegl-mesa0
+   libgl1-mesa-dri` (`apt policy libgl1-mesa-dri` says which version; Debian
+   trixie's is older than the tree's `third_party/mesa-26.2.1`, and
+   trixie-backports has a newer one: `apt install -t trixie-backports ...`).
+   They come beside `pf_deqp`, which is static and opens no library.
+2. The program, on the host:
+   `CTS=<clone> tools/cts/mali-deqp-build.sh --module gles3 --out <dir>`.
+3. On the board, with `<dir>/deqp-gles3`, `<dir>/data`, `gles3-mustpass.txt`,
+   the gles3 `pf_deqp` and `mesa-deqp-child.sh` in one directory:
+
+```
+cd /root/deqp3
+PF_DEQP_CHILD=$PWD/mesa-deqp-child.sh ./pf_deqp --results mesa-smoke.tsv --keep-qpa --filter 'dEQP-GLES3.info.*'
+PF_DEQP_CHILD=$PWD/mesa-deqp-child.sh setsid nohup ./pf_deqp --results mesa.tsv > mesa.out 2>&1 < /dev/null &
+```
+
+The version Mesa reports is in the log of the info case
+(`mesa-smoke.tsv.d/p0.qpa`). A case's difference is
+the join of the two results files by their first column.
 
 ### The record slice
 

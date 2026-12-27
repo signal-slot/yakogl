@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..4a14ab2
 --- /dev/null
 +++ b/targets/yakogl-static/yakogl-static.cmake
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,46 @@
 +#-------------------------------------------------------------------------
 +# dEQP target for YakoGL linked into one static Linux program
 +#
@@ -11,8 +11,11 @@ index 0000000..4a14ab2
 +# EGL default display) with EGL and GLES2 linked directly, as the
 +# yakogl-zephyr target does: the entry points come from YakoGL at the final
 +# link, through dEQP's direct-link tables, and nothing is opened at run time.
-+# The libraries and the two objects of deqp-gles2 are built here; the program
-+# itself is linked by tools/mali/panfrost (pf_deqp), which brings YakoGL.
++# The libraries and the two objects of the module (deqp-gles2 or deqp-gles3)
++# are built here; the program itself is linked by tools/mali/panfrost
++# (pf_deqp), which brings YakoGL.
++# YAKOGL_DEQP_GLES3=ON links the ES 3.0 entry points too, for deqp-gles3: a
++# library that reports ES 2.0 need not have them.
 +# YAKOGL_INCLUDE_DIR names YakoGL's include/ (EGL/egl.h, GLES2/gl2.h), which
 +# the direct-link tables include.
 +#-------------------------------------------------------------------------
@@ -27,6 +30,11 @@ index 0000000..4a14ab2
 +set(GLES_ALLOW_DIRECT_LINK	ON)
 +set(DEQP_GLES2_LIBRARIES	"")
 +set(DEQP_EGL_LIBRARIES		"")
++if (YAKOGL_DEQP_GLES3)
++	set(DEQP_SUPPORT_GLES3	ON)
++	set(DEQP_GLES3_LIBRARIES	"")
++	add_definitions(-DDEQP_GLES3_LIBRARY_PATH=nullptr)
++endif ()
 +
 +if (NOT YAKOGL_INCLUDE_DIR)
 +	message(FATAL_ERROR "yakogl-static: set YAKOGL_INCLUDE_DIR to YakoGL's include/")
