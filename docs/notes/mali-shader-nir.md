@@ -474,6 +474,15 @@ Origin = Plain
 
 - Other back ends do not read it, so their words cannot move. Their gate rows
   prove it (the rule of #11251).
+- Recording the table changes nothing else of the module
+  (`lower.rs` `origin_tests::the_table_moves_nothing_else_on_the_reference_pairs`),
+  with two written exceptions, both made only when the table is recorded:
+  a `return` of `main` kept in its branch, and a call of the shader's own
+  function in a form of `ir::TableForm`: a structure result through
+  `return_tmp` and `<name>_retval`, a value function's path that ends
+  without a return leaving the result undefined (no zero stored first),
+  and a `void` function's return before its end in the flag form. Each
+  such call records its form, and a stage that holds one is not compared.
 - #11254 found that precision needs no such table (the classes are already
   recorded, `docs/notes/mali-precision-frontend.md` section 0), so the
   origin table serves only the operator and built-in identity. Its rows
