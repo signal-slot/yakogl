@@ -98,23 +98,11 @@ fn chains_of_up_to_2048_nodes_fit_the_walk() {
     }
 }
 
-/// `MaliError::InstrTableFull`'s text: the back end's instruction table
-/// full.
-#[cfg(mali_snir)]
-const INSTR_TABLE: &str = "a program longer than the back end's 1536-instruction table";
-
-/// A walk past the table's 2048 nodes is still the clean refusal. The
-/// shader NIR path (`cfg(mali_snir)`, the default) has no node table: it
-/// takes the shape and meets the back end's instruction table, whose
-/// refusal the link reports (backend.rs `awaiting_refusal`).
+/// A walk past the table's 2048 nodes is still the clean refusal.
 #[test]
 fn a_walk_past_2048_nodes_is_still_refused_as_too_many_values() {
     let _one = one_at_a_time();
-    #[cfg(not(mali_snir))]
-    let text = TOO_MANY;
-    #[cfg(mali_snir)]
-    let text = INSTR_TABLE;
-    mali_ref::assert_refused(VS, &chain(200, |k| format!("floor(v * {k}) - v * x")), text);
+    mali_ref::assert_refused(VS, &chain(200, |k| format!("floor(v * {k}) - v * x")), TOO_MANY);
 }
 
 /// terrain fs `1637` of the corpus walks to its end inside the table and,
