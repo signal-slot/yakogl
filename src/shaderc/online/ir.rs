@@ -1319,6 +1319,41 @@ pub struct UserCall<'a> {
     /// follows the statement (`if (flag) {} else { ... }`). It is
     /// `nir_lower_returns`' `return` variable (nir_lower_returns.c).
     pub ret_flag: Option<LocalId>,
+    /// A function that returns a structure: the first locals of the runs
+    /// of glsl_to_nir's `return_tmp`, which the body's `return` copies its
+    /// value to, and of ast_to_hir's `<name>_retval`, copied whole from it
+    /// at the call's end and whole to the caller's destination after it
+    /// (lower.rs `inline`). Neither is a GLSL variable an assignment
+    /// writes.
+    pub result: Option<(LocalId, LocalId)>,
+    /// The call is lowered in another form with the origin table than
+    /// without it ([`TableForm`]); `None` for the same form.
+    pub table_form: Option<TableForm>,
+}
+
+/// A form of a call of the shader's own function that the front end makes
+/// only when it records the origin table, for the Mali shader NIR path
+/// (docs/notes/mali-shader-nir.md section 4.4, the exceptions to "the table
+/// moves nothing else"). Without the table the call is lowered as before,
+/// so no other back end sees it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TableForm {
+    /// A function that returns a structure: the body fills glsl_to_nir's
+    /// `return_tmp`, copied whole to `<name>_retval` and from there to the
+    /// caller's destination ([`UserCall::result`]); without the table the
+    /// body fills the destination itself.
+    StructResult,
+    /// A value function with a path that reaches its end without
+    /// returning: the result slot is left undefined on that path, as
+    /// glsl_to_nir's `return_tmp` is; without the table it is given a zero
+    /// first.
+    UndefinedEnd,
+    /// A `void` function with a `return` before its end: every such return
+    /// takes the flag form (lower.rs `lower_run`), whose flag the
+    /// translation reads as `nir_lower_returns`' `return` variable; without
+    /// the table what follows an `if` whose arm always returns is moved
+    /// into its other arm.
+    VoidReturn,
 }
 
 /// One read of a [`CallParam::Value`] parameter by the source: the front
