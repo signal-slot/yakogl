@@ -9,6 +9,9 @@
 /// The ADV7535 HDMI transmitter on I2C, fed by MIPI DSI.
 #[cfg(any(feature = "stm32mp2", feature = "imx8mn", test))]
 pub mod adv7535;
+/// The AXP313A PMIC's registers (read only), on any I2C host.
+#[cfg(any(feature = "h618", test))]
+pub mod axp313a;
 #[cfg(any(feature = "am62p", test))]
 pub mod cdns_dphy;
 #[cfg(any(feature = "am62p", test))]
@@ -84,6 +87,9 @@ pub mod stm32_i2c;
 /// ST's LCD-TFT display controller (LTDC).
 #[cfg(any(feature = "stm32mp2", test))]
 pub mod stm32_ltdc;
+/// Allwinner's two-wire interface as a polled master that reads registers.
+#[cfg(any(feature = "h618", test))]
+pub mod sunxi_twi;
 #[cfg(any(feature = "am62p", test))]
 pub mod ti_dss7;
 #[cfg(any(feature = "imx95", test))]

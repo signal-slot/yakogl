@@ -17,6 +17,7 @@
 //!
 //! What ran on the board is in issue #33058.
 
+use crate::ip::{axp313a, sunxi_twi};
 use crate::mmio::Mmio;
 
 /// The GPU (`gpu@1800000`, sun50i-h616.dtsi:153-166): 256 KiB, interrupts
@@ -86,12 +87,17 @@ pub const OSC_HZ: u64 = 24_000_000;
 /// `gpu0` from it divided by 2: 216 MHz. 432 MHz is what the unit's
 /// panfrost reported as the GPU's clock under Armbian (the pre-study note's
 /// section 6), so N = 18 with both PLL dividers 1 is a setting the PLL
-/// runs; half of it at the GPU because the GPU's supply rail is whatever
-/// the boot left (the PMIC is not touched here), and Linux's OPP for
-/// 432 MHz may have raised it. A rate is chosen after the board reads the
-/// rail (open in issue #33058).
+/// runs; half of it at the GPU because the GPU's supply is whatever the boot
+/// left (the PMIC is only read, [`gpu_rail`]). [`GPU0_DIV_FULL`] is the other
+/// choice.
 pub const PLL_GPU_N: u32 = 18;
 pub const GPU0_DIV: u32 = 2;
+/// `gpu0` at PLL_GPU's own 432 MHz, for an image that asks for it and whose
+/// supply is at [`FULL_RATE_MV`] ([`gpu_up_at`], [`GpuRail::takes_full_rate`]).
+/// Linux runs the unit's GPU at it, with the supply (the PMIC's DCDC1) at
+/// 0.90 V. Neither the SPL nor TF-A sets that supply, so here it is at the
+/// PMIC's own start value, which no source read gives.
+pub const GPU0_DIV_FULL: u32 = 1;
 pub const GPU_HZ: u64 = OSC_HZ * PLL_GPU_N as u64 / GPU0_DIV as u64;
 
 /// The PLL lock wait (`ccu_helper_wait_for_lock`, ccu_common.c:25-39):
@@ -154,6 +160,11 @@ pub enum GpuUpRefusal {
     PllNoLock(u32),
 }
 
+/// [`gpu_up_at`] at [`GPU_HZ`].
+pub fn gpu_up(m: &impl Mmio, b: Bases, delay_us: &mut impl FnMut(u32)) -> Result<GpuUp, (GpuUpRefusal, GpuUp)> {
+    gpu_up_at(m, b, GPU0_DIV, delay_us)
+}
+
 /// The GPU from whatever the boot left to clocked, powered and out of reset,
 /// in the order Linux gets there (the power domain before the device's
 /// runtime resume; the resume deasserts the reset, then enables the core
@@ -163,11 +174,23 @@ pub enum GpuUpRefusal {
 /// 1. the GPU domain on (`PPU_GPU` bit 0 cleared);
 /// 2. `gpu0`'s gate closed when it is open, then PLL_GPU written
 ///    ([`PLL_GPU_VALUE`]) and polled for lock: the PLL is never changed
-///    under a running GPU clock (Linux moves `gpu0` to `gpu1` instead);
-/// 3. the reset deasserted;
-/// 4. `gpu0` from PLL_GPU divided by [`GPU0_DIV`], its gate opened;
+///    under a running GPU clock (Linux moves `gpu0` to `gpu1` instead, waits
+///    1 us, and has the lock detected anew after the change:
+///    ccu-sun50i-h616.c:1154-1165, :1245-1250). A PLL that detects its lock
+///    already has that turned off first, so that the lock read is this one's;
+/// 3. `gpu0`'s parent PLL_GPU and its divider `div` ([`GPU0_DIV`] or
+///    [`GPU0_DIV_FULL`]) with the gate still closed, 1 us;
+/// 4. the reset deasserted, the gate opened;
 /// 5. the bus gate opened.
-pub fn gpu_up(m: &impl Mmio, b: Bases, delay_us: &mut impl FnMut(u32)) -> Result<GpuUp, (GpuUpRefusal, GpuUp)> {
+///
+/// The rate is only ever chosen here, before the GPU's first register access:
+/// no clock is switched with the GPU running.
+pub fn gpu_up_at(
+    m: &impl Mmio,
+    b: Bases,
+    div: u32,
+    delay_us: &mut impl FnMut(u32),
+) -> Result<GpuUp, (GpuUpRefusal, GpuUp)> {
     let (ccu, prcm) = (b.ccu, b.prcm);
     let mut o = GpuUp {
         ppu_before: m.read32(prcm + PPU_GPU),
@@ -179,6 +202,9 @@ pub fn gpu_up(m: &impl Mmio, b: Bases, delay_us: &mut impl FnMut(u32)) -> Result
     m.write32(prcm + PPU_GPU, o.ppu_before & !PPU_GPU_GATE);
     if o.gpu0_before & GPU0_GATE != 0 {
         m.write32(ccu + GPU0_CLK, o.gpu0_before & !GPU0_GATE);
+    }
+    if o.pll_before & PLL_LOCK_ENABLE != 0 {
+        m.write32(ccu + PLL_GPU, PLL_GPU_VALUE & !PLL_LOCK_ENABLE);
     }
     m.write32(ccu + PLL_GPU, PLL_GPU_VALUE);
     let mut t = 0;
@@ -194,9 +220,11 @@ pub fn gpu_up(m: &impl Mmio, b: Bases, delay_us: &mut impl FnMut(u32)) -> Result
         t += PLL_LOCK_POLL_US;
     }
     o.lock_us = t;
+    o.gpu0 = GPU0_GATE | (div.wrapping_sub(1) & GPU0_M_MASK);
+    m.write32(ccu + GPU0_CLK, o.gpu0 & !GPU0_GATE);
+    delay_us(1);
     o.bgr = o.bgr_before | GPU_RST;
     m.write32(ccu + GPU_BGR, o.bgr);
-    o.gpu0 = GPU0_VALUE;
     m.write32(ccu + GPU0_CLK, o.gpu0);
     o.bgr |= GPU_BUS_GATE;
     m.write32(ccu + GPU_BGR, o.bgr);
@@ -213,6 +241,113 @@ pub fn gpu_down(m: &impl Mmio, b: Bases) {
     m.write32(b.ccu + GPU_BGR, bgr & !(GPU_BUS_GATE | GPU_RST));
     let ppu = m.read32(b.prcm + PPU_GPU);
     m.write32(b.prcm + PPU_GPU, ppu | PPU_GPU_GATE);
+}
+
+// ---- the GPU's supply ----
+
+/// `r_i2c` (`i2c@7081400`, sun50i-h616.dtsi:942-957), the bus of the PMIC,
+/// and `r_pio` (`pinctrl@7022000`, :907-926), whose PL0 and PL1 are its two
+/// lines.
+pub const R_TWI_BASE: usize = 0x0708_1400;
+pub const R_PIO_BASE: usize = 0x0702_2000;
+/// The PMIC's address on it, an AXP313A
+/// (sun50i-h618-orangepi-zero2w.dts:96-105); its DCDC1 is `vdd-gpu-sys`
+/// (:128-133), the GPU's `mali-supply` (:72-75), 810 to 990 mV, always on.
+pub const PMIC_ADDR: u8 = 0x36;
+
+/// `r-apb2`, the bus's input clock (ccu-sun50i-h6-r.c:57-76): the parent in
+/// bits 25:24, 0 the 24 MHz oscillator (:26-27). No boot stage changes it.
+pub const R_APB2_CLK: usize = 0x010;
+pub const R_APB2_MUX: u32 = 0x3 << 24;
+/// The bus's gate bit 0 and its reset (deasserted when set) bit 16, in
+/// `r_ccu`, which starts the PRCM's block (ccu-sun50i-h6-r.c:93,
+/// tfa:plat/allwinner/common/sunxi_common.c:122-127, :151-158).
+pub const R_TWI_BGR: usize = 0x19c;
+pub const R_TWI_GATE: u32 = 1 << 0;
+pub const R_TWI_RST: u32 = 1 << 16;
+/// PL0 and PL1's function, four bits each: 3 is `s_i2c`
+/// (pinctrl-sun50i-h616-r.c:17-28); their pull, two bits each: 1 is up
+/// (sunxi_common.c:142-148).
+pub const PL_CFG0: usize = 0x00;
+pub const PL_PULL0: usize = 0x1c;
+pub const PL01_S_I2C: u32 = 0x33;
+pub const PL01_PULL_UP: u32 = 0x5;
+
+/// The supply Linux gives the GPU for 432 MHz on this unit (read there,
+/// issue #33058).
+pub const FULL_RATE_MV: u32 = 900;
+
+/// The blocks of [`gpu_rail`], where the image mapped them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RailBases {
+    pub prcm: usize,
+    pub r_pio: usize,
+    pub r_twi: usize,
+}
+
+/// The GPU's supply as the PMIC's registers say it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GpuRail {
+    /// The PMIC's version, the on bits, DCDC1's setting.
+    pub version: u8,
+    pub output: u8,
+    pub control: u8,
+    /// The setting in millivolts; 0 for one that is no setting.
+    pub mv: u32,
+}
+
+impl GpuRail {
+    /// Is the supply on, and high enough for [`GPU0_DIV_FULL`]?
+    pub fn takes_full_rate(&self) -> bool {
+        self.output & axp313a::DCDC1_ON != 0 && self.mv >= FULL_RATE_MV
+    }
+}
+
+/// Why [`gpu_rail`] does not know the supply.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RailRefusal {
+    /// The bus's input is not the 24 MHz oscillator: `r-apb2`'s register.
+    Clock(u32),
+    /// The bus did not do a step.
+    Bus(sunxi_twi::Refusal),
+    /// The device at the address is not an AXP313: its version.
+    Pmic(u8),
+}
+
+/// The GPU's supply, read from the PMIC. No register of the PMIC is written,
+/// and nothing else is on this bus. The pins, the clock and the reset are set
+/// as TF-A sets them (sunxi_common.c:109-161: U-Boot's SPL and TF-A have used
+/// this bus before this image); the controller is off afterwards. At most
+/// three register reads of six bounded steps.
+pub fn gpu_rail(m: &impl Mmio, b: RailBases, delay_us: &mut impl FnMut(u32)) -> Result<GpuRail, RailRefusal> {
+    let apb2 = m.read32(b.prcm + R_APB2_CLK);
+    if apb2 & R_APB2_MUX != 0 {
+        return Err(RailRefusal::Clock(apb2));
+    }
+    let set = |a: usize, mask: u32, v: u32| {
+        let old = m.read32(a);
+        if old & mask != v {
+            m.write32(a, old & !mask | v);
+        }
+    };
+    set(b.r_pio + PL_PULL0, 0xf, PL01_PULL_UP);
+    set(b.r_pio + PL_CFG0, 0xff, PL01_S_I2C);
+    set(b.prcm + R_TWI_BGR, R_TWI_GATE, R_TWI_GATE);
+    set(b.prcm + R_TWI_BGR, R_TWI_RST, 0);
+    set(b.prcm + R_TWI_BGR, R_TWI_RST, R_TWI_RST);
+    sunxi_twi::init(m, b.r_twi);
+    let mut read = |reg| sunxi_twi::read_reg(m, b.r_twi, PMIC_ADDR, reg, delay_us).map_err(RailRefusal::Bus);
+    let mut run = || {
+        let version = read(axp313a::VERSION)?;
+        if !axp313a::is_axp313(version) {
+            return Err(RailRefusal::Pmic(version));
+        }
+        let (output, control) = (read(axp313a::OUTPUT_CONTROL)?, read(axp313a::DCDC1_CONTROL)?);
+        Ok(GpuRail { version, output, control, mv: axp313a::dcdc1_mv(control).unwrap_or(0) })
+    };
+    let r = run();
+    sunxi_twi::off(m, b.r_twi);
+    r
 }
 
 // ---- the watchdog ----
@@ -386,13 +521,14 @@ mod tests {
         let mut slept = 0;
         let o = gpu_up(&m, Bases::PHYS, &mut |us| slept += us).unwrap();
         assert_eq!(o.lock_us, 300);
-        assert_eq!(slept, 300);
+        assert_eq!(slept, 301);
         assert_eq!(
             *m.writes.borrow(),
             [
                 (PRCM_BASE + PPU_GPU, 0),
                 (CCU_BASE + GPU0_CLK, GPU0_MUX | 2),
                 (CCU_BASE + PLL_GPU, PLL_GPU_VALUE),
+                (CCU_BASE + GPU0_CLK, GPU0_VALUE & !GPU0_GATE),
                 (CCU_BASE + GPU_BGR, GPU_RST),
                 (CCU_BASE + GPU0_CLK, GPU0_VALUE),
                 (CCU_BASE + GPU_BGR, GPU_RST | GPU_BUS_GATE),
@@ -402,6 +538,121 @@ mod tests {
         assert_eq!(m.r.borrow()[&(CCU_BASE + GPU_BGR)], 0);
         assert_eq!(m.r.borrow()[&(CCU_BASE + GPU0_CLK)], GPU0_VALUE & !GPU0_GATE);
         assert_eq!(m.r.borrow()[&(PRCM_BASE + PPU_GPU)], 1);
+    }
+
+    #[test]
+    fn the_full_rate_changes_the_divider_and_nothing_else() {
+        let run = |div| {
+            let m = Regs::new(&[], Some(0));
+            let o = gpu_up_at(&m, Bases::PHYS, div, &mut |_| {}).unwrap();
+            (gpu_hz(o.pll, o.gpu0), m.writes.into_inner())
+        };
+        let ((half, a), (full, b)) = (run(GPU0_DIV), run(GPU0_DIV_FULL));
+        assert_eq!((half, full), (Some(216_000_000), Some(432_000_000)));
+        let differ: Vec<_> = a.iter().zip(&b).filter(|(x, y)| x != y).collect();
+        let gpu0 = |v| (CCU_BASE + GPU0_CLK, v);
+        assert_eq!(differ, [(&gpu0(GPU0_VALUE & !GPU0_GATE), &gpu0(0)), (&gpu0(GPU0_VALUE), &gpu0(GPU0_GATE))]);
+        assert_eq!(a.len(), b.len());
+    }
+
+    /// Whatever the boot left in `gpu0` and the PLL: no write changes the
+    /// PLL, the parent or the divider while the gate is open.
+    #[test]
+    fn nothing_changes_under_an_open_gate() {
+        for (pll, gpu0) in
+            [(0, 0), (PLL_GPU_VALUE, GPU0_GATE), (PLL_ENABLE | PLL_LOCK_ENABLE, GPU0_GATE | GPU0_MUX | 3)]
+        {
+            let m = Regs::new(&[(CCU_BASE + PLL_GPU, pll), (CCU_BASE + GPU0_CLK, gpu0)], Some(2));
+            gpu_up_at(&m, Bases::PHYS, GPU0_DIV_FULL, &mut |_| {}).unwrap();
+            let mut at = gpu0;
+            for &(a, v) in m.writes.borrow().iter() {
+                assert!(a != CCU_BASE + PLL_GPU || at & GPU0_GATE == 0);
+                if a == CCU_BASE + GPU0_CLK {
+                    assert!((at | v) & GPU0_GATE == 0 || (at ^ v) & !GPU0_GATE == 0, "{at:#x} to {v:#x}");
+                    at = v;
+                }
+            }
+            /* a lock seen by a detector that ran before is not taken */
+            let detects = m.writes.borrow().iter().filter(|w| w.0 == CCU_BASE + PLL_GPU).count();
+            assert_eq!(detects, 1 + usize::from(pll & PLL_LOCK_ENABLE != 0));
+        }
+    }
+
+    /// The PMIC behind the bus, and the SoC's registers around it.
+    struct Rail {
+        soc: Regs,
+        twi: sunxi_twi::model::Twi,
+    }
+
+    impl Mmio for Rail {
+        fn read32(&self, a: usize) -> u32 {
+            if self.twi.holds(a) {
+                self.twi.read32(a)
+            } else {
+                self.soc.read32(a)
+            }
+        }
+        fn write32(&self, a: usize, v: u32) {
+            if self.twi.holds(a) {
+                let ready = self.soc.r.borrow()[&(PRCM_BASE + R_TWI_BGR)];
+                assert_eq!(ready, R_TWI_GATE | R_TWI_RST, "the bus is clocked and out of reset");
+                self.twi.write32(a, v);
+            } else {
+                self.soc.write32(a, v);
+            }
+        }
+        fn read8(&self, _: usize) -> u8 {
+            unreachable!()
+        }
+        fn write8(&self, _: usize, _: u8) {
+            unreachable!()
+        }
+    }
+
+    const RAIL: RailBases = RailBases { prcm: PRCM_BASE, r_pio: R_PIO_BASE, r_twi: R_TWI_BASE };
+
+    fn rail(soc: &[(usize, u32)], pmic: &[(u8, u8)]) -> Rail {
+        Rail { soc: Regs::new(soc, None), twi: sunxi_twi::model::Twi::new(R_TWI_BASE, PMIC_ADDR, pmic) }
+    }
+
+    #[test]
+    fn the_supply_is_read_and_the_pmic_not_written() {
+        /* the other pins of the bank and the other bits stay */
+        let r = rail(&[(R_PIO_BASE, 0xff77), (R_PIO_BASE + PL_PULL0, 0xf0)], &[(3, 0x4b), (0x10, 0x1f), (0x13, 40)]);
+        let mut us = 0;
+        let g = gpu_rail(&r, RAIL, &mut |d| us += d).unwrap();
+        assert_eq!(g, GpuRail { version: 0x4b, output: 0x1f, control: 40, mv: 900 });
+        assert!(g.takes_full_rate());
+        assert_eq!(r.twi.written(), [0x03, 0x10, 0x13], "register addresses, no values");
+        assert!(r.twi.released());
+        let soc = r.soc.r.borrow();
+        assert_eq!((soc[&R_PIO_BASE], soc[&(R_PIO_BASE + PL_PULL0)]), (0xff33, 0xf5));
+    }
+
+    #[test]
+    fn the_full_rate_asks_for_900_mv_and_a_supply_that_is_on() {
+        let at = |output, control| {
+            gpu_rail(&rail(&[], &[(3, 0x4b), (0x10, output), (0x13, control)]), RAIL, &mut |_| {}).unwrap()
+        };
+        assert!(!at(1, 39).takes_full_rate());
+        assert!(at(1, 40).takes_full_rate());
+        assert!(!at(0x1e, 40).takes_full_rate(), "off");
+        assert!(!at(1, 0x7f).takes_full_rate(), "no setting");
+        assert!(!GpuRail::default().takes_full_rate());
+    }
+
+    #[test]
+    fn a_supply_that_cannot_be_read_says_why() {
+        let r = rail(&[(PRCM_BASE + R_APB2_CLK, 1 << 24)], &[]);
+        assert_eq!(gpu_rail(&r, RAIL, &mut |_| {}), Err(RailRefusal::Clock(1 << 24)));
+        assert!(r.soc.writes.borrow().is_empty());
+        let r = rail(&[], &[(3, 0x40)]);
+        assert_eq!(gpu_rail(&r, RAIL, &mut |_| {}), Err(RailRefusal::Pmic(0x40)));
+        let mut r = rail(&[], &[]);
+        r.twi.stuck = true;
+        let why = sunxi_twi::Refusal::Timeout(sunxi_twi::Step::Start);
+        assert_eq!(gpu_rail(&r, RAIL, &mut |_| {}), Err(RailRefusal::Bus(why)));
+        assert!(r.twi.released());
     }
 
     #[test]
