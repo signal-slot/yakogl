@@ -24,6 +24,7 @@
 //! refusals (a pool or slots too small) are named and leave nothing built.
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2
 #![cfg(all(feature = "gpu-v3d", feature = "host-test"))]
 #![allow(dead_code)]
 

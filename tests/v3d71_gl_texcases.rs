@@ -44,6 +44,8 @@
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
+// The ES 3.0-only tests are out of an ES 2.0 build, and their helpers with them.
+#![cfg_attr(feature = "report-es2", allow(dead_code, unused_imports))]
 
 #[path = "v3d71_table_cases.rs"]
 mod cases;
@@ -653,6 +655,8 @@ unsafe fn case_texcube() -> Vec<Seen> {
     out
 }
 
+// Out of an ES 2.0 build: the cube draw is seamless, an ES 3.0 behaviour.
+#[cfg(not(feature = "report-es2"))]
 #[test]
 fn case_115_texcube_draws_mesas_gl_cube_records_job_by_job() {
     let _g = Gl::new();
@@ -807,6 +811,8 @@ fn case_118_texmip_draws_mesas_gl_mipgen_records_and_tfu_job() {
 /// 2, 115 and 118 one after the other on one context, gl_test's
 /// `reset_state` before each, as a gl_test image with the list 2,115,118
 /// runs them: each makes its jobs with no refusal.
+// Out of an ES 2.0 build: the cube draw is seamless, an ES 3.0 behaviour.
+#[cfg(not(feature = "report-es2"))]
 #[test]
 fn cases_2_115_118_run_in_a_row_on_one_context() {
     let _g = Gl::new();
