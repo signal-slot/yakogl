@@ -27,6 +27,10 @@ struct Fake {
     stuck_reset: bool,
     /// Setting `SFTRST` resets nothing and sets no `CLKGATE`.
     no_soft_reset: bool,
+    /// A running block drops `RUN` at the frame end only once `RUN` was
+    /// cleared by software (NXP's stop sequence); `DOTCLK_MODE` alone keeps it.
+    run_needs_clear: bool,
+    run_clear_asked: std::cell::Cell<bool>,
 }
 
 impl Fake {
@@ -37,6 +41,8 @@ impl Fake {
             stuck_run: false,
             stuck_reset: false,
             no_soft_reset: false,
+            run_needs_clear: false,
+            run_clear_asked: std::cell::Cell::new(false),
         };
         f.regs.borrow_mut().insert(CTRL, 0xc000_0000);
         f
@@ -85,7 +91,15 @@ impl Mmio for Fake {
                     self.regs.borrow_mut().clear();
                     v = 0xc000_0000;
                 }
-                if v & 0x0002_0000 == 0 && !self.stuck_run {
+                if off & 0xf == 8 && val & 1 != 0 {
+                    self.run_clear_asked.set(true);
+                }
+                if self.stuck_run && off & 0xf == 8 {
+                    v |= self.reg(base) & 1;
+                }
+                if self.run_needs_clear && !self.run_clear_asked.get() {
+                    v |= self.reg(base) & 1;
+                } else if v & 0x0002_0000 == 0 && !self.stuck_run {
                     v &= !1;
                 }
             }
@@ -179,8 +193,23 @@ fn reset_stops_a_block_that_runs() {
     let mut d = Elcdif::new(&m, &e, BASE);
     d.reset().unwrap();
     assert_eq!(m.reg(CTRL) & 0x0002_0001, 0, "DOTCLK_MODE and RUN clear");
-    assert_eq!(m.writes()[4..], [(0x08, 1 << 17), (0xb0, 800), (0x14, 0x0020_0000), (0x18, 0x0020_0000)]);
+    assert_eq!(m.writes()[4..], [(0x08, 1), (0x08, 1 << 17), (0xb0, 800), (0x14, 0x0020_0000), (0x18, 0x0020_0000)]);
     assert_eq!(*e.waited_us.borrow(), 0, "no soft reset, no timeout");
+    d.configure(&M800, Format::Xrgb8888).unwrap();
+}
+
+/// A block Linux left running drops `RUN` only after software cleared it:
+/// the stop path is taken, the soft reset is not (no `SFTRST` write, no wait).
+#[test]
+fn a_running_block_is_stopped_cleanly_without_the_fallback() {
+    let (mut m, e) = (left_running(), TestEnv::default());
+    m.run_needs_clear = true;
+    let mut d = Elcdif::new(&m, &e, BASE);
+    d.reset().unwrap();
+    assert!(!m.writes().contains(&(0x04, 0x8000_0000)), "no soft reset");
+    assert_eq!(*e.waited_us.borrow(), 0);
+    assert_eq!(m.reg(CTRL) & 0x0002_0001, 0);
+    assert_eq!(m.reg(0xb0) & (1 << 18), 0, "sync signals off");
     d.configure(&M800, Format::Xrgb8888).unwrap();
 }
 
@@ -324,7 +353,7 @@ fn disable_stops_the_dma_then_the_sync() {
     d.enable().unwrap();
     m.clear_log();
     d.disable().unwrap();
-    assert_eq!(m.writes(), vec![(0x08, 1 << 17), (0xb0, 800)]);
+    assert_eq!(m.writes(), vec![(0x08, 1), (0x08, 1 << 17), (0xb0, 800)]);
     assert!(!d.status().running);
 }
 

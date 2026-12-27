@@ -61,6 +61,10 @@
 //!    signals first, then the DMA engine), `CTRL1.RECOVERY_ON_UNDERFLOW`,
 //!    then `CTRL` set `RUN`. Disable (N step 6): clear `DOTCLK_MODE`, wait
 //!    for the block to clear `RUN` by itself, then clear `SYNC_SIGNALS_ON`.
+//!    Disable clears `RUN` first, then `DOTCLK_MODE` (N, RM p.2861; NXP's
+//!    `lcdif-common.c` stop): a running block that Linux left behind drops
+//!    `RUN` at the frame end only after it was asked to, so a warm start needs
+//!    no soft reset.
 
 use crate::env::Env;
 use crate::errno;
@@ -401,6 +405,12 @@ impl<'a, M: Mmio, E: Env> Elcdif<'a, M, E> {
     /// Stop the scanout (rule 5). The sync signals are switched off even
     /// when `RUN` does not clear in time (then `-ETIMEDOUT`).
     pub fn disable(&mut self) -> Result<(), i32> {
+        // N step 6 (and NXP's lcdif-common.c): ask the block to stop by
+        // clearing `RUN` first, then `DOTCLK_MODE`. A block Linux left
+        // scanning out keeps `RUN` after `DOTCLK_MODE` alone and the soft
+        // reset fallback fired on every warm start. L's `mxsfb_disable_controller`
+        // clears only `DOTCLK_MODE`, but it also ignores a `RUN` that stays.
+        self.wr(r::CTRL + r::CLR, r::ctrl::RUN);
         self.wr(r::CTRL + r::CLR, r::ctrl::DOTCLK_MODE);
         let res = self.poll(r::ctrl::RUN, 0, STOP_US);
         let v4 = self.rd(r::VDCTRL4);
