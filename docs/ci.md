@@ -355,7 +355,16 @@ script headers (`YAKOGL_CHECK_ROWS_AT`), the pull request's script with its
 own, and a row whose label, command, marks, `uses`, `rowkey`, `needs` or
 environment differs is run; a `check.rows` file the collector refuses, on
 either side, is every row. An engine change in the same diff wins: every
-row.
+row. Another path of the same diff keeps its own reach (the rows the reads
+record says read it). The log names why: `changed the definition of N
+row(s) (only row definitions changed in: <paths>; ...)`. Such a run needs a
+reads record: without one every row runs, as for any change. The rows a
+definition-only change leaves out (neither changed nor reading what it
+changed) run in the nightly gate on main, which runs every row.
+`tools/gate/change_selftest.sh` checks it on this tree's own rows: one
+row's feature list (#23638's shape) runs that row and the gate's
+self-tests and nothing else, a set-up statement runs every row, and a diff
+that also changes `docs/ci.md` still runs the row that read it.
 
 A block's `row:` line is the row's label: a kind padded to eight columns
 and a text, or, with `kind: none`, the whole line (`cargo fmt --check`, the

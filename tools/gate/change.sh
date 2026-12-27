@@ -310,7 +310,9 @@ if [ -n "$CHANGED_BASE" ]; then
   [ -n "$ORDER_TARGETS" ] && echo "check.sh: order runs (cargo_test, order_runs) for the targets of tests/ the change edits: ${ORDER_TARGETS% }"
   [ -n "$TEST_TARGETS" ] && echo "check.sh: tests/ targets the change reaches: ${TEST_TARGETS% }"
   if [ -n "$SCRIPT_ROWS" ]; then
-    echo "check.sh: tools/check.sh and the check.rows files changed the definition of $(grep -c . "$SCRIPT_ROWS") row(s); they run, with the rows whose program reads tools/check.sh:"
+    # why: the change's paths of the gate, none of them outside the rows'
+    # definitions; the rows it leaves out run in the nightly (docs/ci.md)
+    echo "check.sh: tools/check.sh and the check.rows files changed the definition of $(grep -c . "$SCRIPT_ROWS") row(s) (only row definitions changed in: $(grep -xE "$defs_re" <<<"$changed_paths" | tr '\n' ' ' | sed 's/ $//'); a row it neither changed nor reaches runs in the nightly); they run, with the rows whose program reads tools/check.sh:"
     sed 's/^/      changed: /' "$SCRIPT_ROWS"
   fi
   if [ "$defs_every" -eq 1 ]; then
