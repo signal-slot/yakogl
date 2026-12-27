@@ -266,6 +266,26 @@ fn a_chain_that_hangs_is_stopped_and_restarts_end() {
     assert_eq!(r.osal.counts().kicks, kicks);
 }
 
+/// A GPU that comes back every time is never given up, however often it
+/// failed: only the restarts with no kick complete in between count.
+#[test]
+fn losses_with_good_kicks_between_them_never_end_the_restarts() {
+    let mut r = rig();
+    let (job, cell) = r.job(7);
+    let mut lost = 0;
+    for in_a_row in core::iter::repeat_n(1, 3 * MAX_RESTARTS as usize).chain([MAX_RESTARTS; 3]) {
+        r.g.hang = true;
+        for _ in 0..in_a_row {
+            assert_eq!(r.run(job, 0), -i64::from(EIO));
+            lost += 1;
+        }
+        r.g.hang = false;
+        r.g.load(cell.phys + 0x100, &[0; 8]);
+        assert!(r.run(job, 0) > 0, "after {lost} losses");
+        assert_eq!((r.cell(&cell), r.osal.counts().restarts, r.osal.is_dead()), (7, lost, false));
+    }
+}
+
 #[test]
 fn a_shutdown_leaves_the_memory_and_the_next_up_draws() {
     let mut r = rig();
@@ -383,7 +403,7 @@ fn a_hang_is_found_by_the_clock_and_a_dead_gpu_ends_every_wait() {
     let mut r = rig();
     let (job, _) = r.job(7);
     r.g.hang = true;
-    r.osal.counts.restarts = MAX_RESTARTS;
+    r.osal.restarts_in_a_row = MAX_RESTARTS;
     assert_eq!((r.submit(job, 0), r.submit(job, 0)), (1, 2));
     r.clock.0 += u64::from(jm::JOB_WAIT_US) - 1;
     assert_eq!((r.poll(1), r.osal.is_dead()), (1, false));

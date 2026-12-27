@@ -443,8 +443,13 @@ cases is the frame that failed.
 
 The log first says `an ordinary frame before any failure: 0 points wrong`. Each case prints `osal(mali-jm): kick N LOST` with the registers, `the GPU was
 restarted (restart n+1)`, and ends with `case n: PASS: ... the next frame: 0
-points wrong`. The run ends with `0 of 8 cases failed`, `lost 8, restarts 8` and
-`VERDICT: the image reports PASS`. After that the usual end: `display off rc 0`,
+points wrong`. Then `0 of 8 cases failed`.
+
+Two lines follow for failures one after the other (steps 101 and 102): `24 times 1
+failures and an ordinary frame: PASS` is more losses than the OSAL's 16 in a row,
+each with a good frame after it, and `1 times 15 failures and an ordinary frame:
+PASS` as many in a row as it takes without giving the GPU up, less one. The run ends
+with `lost 47, restarts 47` and `VERDICT: the image reports PASS`. After that the usual end: `display off rc 0`,
 `GPU off rc 0`, `halted`.
 
 | In the log | What it points to |

@@ -22,6 +22,9 @@
  *   step 10*n+1   case n: the frame that fails, submitted and waited for
  *   step 10*n+2   case n: the frame behind it, read back
  *   step 10*n+3   case n: an ordinary frame, read back and shown
+ *   step 101      frames that fail, one after each ordinary one: more than the
+ *                 OSAL allows in a row, which is no limit on their number
+ *   step 102      as many in a row as it allows, less one; an ordinary frame
  */
 #include <string.h>
 
@@ -45,6 +48,10 @@ uint32_t yakogl_gpu_work_lost(void); /* src/core/backend.rs */
 #define VERTEX   1u
 
 #define SLOW_US 60000u
+
+/* board::orangepi_zero2w_osal::MAX_RESTARTS is 16 */
+#define ALTERNATE 24u
+#define IN_A_ROW  15u
 
 /* How the loss must have been reported. */
 enum how {
@@ -246,6 +253,46 @@ static bool run_case(uint32_t n)
 	return ok;
 }
 
+/* One frame that fails, waited for. */
+static void lose_one(void)
+{
+	unsigned int key = irq_lock();
+
+	(void)yd_h618_osal_inject(YD_H618_INJECT_FRAGMENT);
+	irq_unlock(key);
+	fault_scene_draw(FAULT_ORDINARY);
+	glFinish();
+	board_watchdog_feed();
+}
+
+/* `rounds` times: `losses` frames that fail, then an ordinary one, read back.
+ * Every failure must be one kick lost and one restart. */
+static bool repeated(uint32_t rounds, uint32_t losses)
+{
+	struct yd_h618_osal_counts was, c;
+	struct yd_h618_osal_fault f;
+	uint32_t wrong = 0;
+	bool ok;
+
+	osal_state(&was, &f);
+	for (uint32_t i = 0; i < rounds; i++) {
+		for (uint32_t k = 0; k < losses; k++) {
+			lose_one();
+		}
+		(void)read_withheld();
+		spin_scene_draw(0);
+		wrong += points_wrong();
+	}
+	osal_state(&c, &f);
+	ok = wrong == 0u && c.dead == 0u && c.lost - was.lost == rounds * losses &&
+	     c.restarts - was.restarts == rounds * losses;
+	printk(NAME ": %u times %u failures and an ordinary frame: %s: %u lost, %u restarts, "
+	       "%u points wrong%s\n", rounds, losses, ok ? "PASS" : "FAIL",
+	       (uint32_t)(c.lost - was.lost), c.restarts - was.restarts, wrong,
+	       c.dead != 0u ? "; the GPU is DEAD" : "");
+	return ok;
+}
+
 static int run(void)
 {
 	struct gles_native_window win;
@@ -284,12 +331,19 @@ static int run(void)
 		failed += run_case(n) ? 0u : 1u;
 	}
 	printk(NAME ": %u of %u cases failed\n", failed, (uint32_t)ARRAY_SIZE(cases));
+	board_progress(YK_RECORD_WHERE_STAGE | 101u);
+	failed += repeated(ALTERNATE, 1) ? 0u : 1u;
+	board_progress(YK_RECORD_WHERE_STAGE | 102u);
+	failed += repeated(1, IN_A_ROW) ? 0u : 1u;
+	if (ordinary() != 0) {
+		failed++;
+	}
 	return (int)failed;
 }
 
 int main(void)
 {
 	printk(NAME ": build %s\n", OPI_GL_FAULT_BUILD);
-	board_expect_gpu_resets(ARRAY_SIZE(cases));
+	board_expect_gpu_resets(ARRAY_SIZE(cases) + ALTERNATE + IN_A_ROW);
 	board_finish(NAME, run());
 }

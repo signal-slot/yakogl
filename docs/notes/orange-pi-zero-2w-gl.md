@@ -46,9 +46,10 @@ file or the other.
   of them has ended. An allocation that finds no room waits for the oldest kick
   and tries again.
 - **A lost kick restarts the GPU.** The job manager is reset and brought up
-  again over the same tables, at most 16 times in an image. After that every
-  kick is refused; the console says so once. The kick waiting behind the lost
-  one starts after the restart.
+  again over the same tables, any number of times over an image's life. After 16
+  in a row with no kick complete in between, every later kick is refused; the
+  console says so once. The kick waiting behind the lost one starts after the
+  restart.
 - **The CPU's side is non-cacheable**, so the cache ops do nothing. The jobs'
   start and end flags do the GPU's caches.
 - **The compile allocates.** The Bifrost compiler uses Rust's `alloc`. Its

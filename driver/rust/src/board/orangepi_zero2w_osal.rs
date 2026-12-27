@@ -23,9 +23,9 @@
 //!   submitted. So each kick outstanding has its own set of held pages.
 //! - A kick that fails is lost: its fence completes and [`Osal::poll`] gives
 //!   `-EIO` for it, its [`Fault`] is kept. The interrupt only takes note; the
-//!   next call brings the GPU up again from its reset over the same tables, at
-//!   most [`MAX_RESTARTS`] times, and the kick behind it then runs. After
-//!   that, or when a bring-up fails, every kick is lost.
+//!   next call brings the GPU up again from its reset over the same tables, and
+//!   the kick behind it then runs. After [`MAX_RESTARTS`] of them with no kick
+//!   complete in between, or when a bring-up fails, every kick is lost.
 //! - Nothing here is re-entrant: the caller keeps the interrupt out of every
 //!   other call.
 //! - The heap does not grow: Linux maps it on the tiler's translation faults
@@ -59,7 +59,13 @@ const _: () = assert!(HEAP_VA + HEAP_MAX <= CARVE_VA && CARVE_VA + CARVE_MAX <= 
 pub const EXEC_SPAN: u64 = 16 << 20;
 const _: () = assert!(CARVE_VA.is_multiple_of(EXEC_SPAN));
 
-/// The GPU's restarts in one image.
+/// The GPU's restarts in a row, no kick complete in between: one more and the
+/// GPU is given up. Any number is allowed over an image's life, as on Linux,
+/// which counts no resets (panfrost_job.c:636-745, `panfrost_reset`, sets no
+/// limit and each loss costs its job alone: `:666`, `:838-846` no
+/// `hang_limit`, `:929-931` no `guilty` flag for an entity). Linux never gives
+/// up; here an application whose every frame is lost learns that the GPU does
+/// not come back, after 8 s when each takes its [`jm::JOB_WAIT_US`].
 pub const MAX_RESTARTS: u32 = 16;
 
 /// The interrupts in a row that found nothing to do before the interrupt is
@@ -67,9 +73,9 @@ pub const MAX_RESTARTS: u32 = 16;
 pub const MAX_SPURIOUS: u32 = 64;
 
 const AS0: u32 = 0;
-/// The losses one image can have: a restart each, the one that ends in
-/// [`Osal::is_dead`], and the kick behind it.
-const LOSSES: usize = MAX_RESTARTS as usize + 2;
+/// The last losses, which [`Osal::poll`] knows: the caller asks for a fence
+/// at the latest two kicks after it (at most two are outstanding).
+const LOSSES: usize = 32;
 /// The held sets: a kick's is its number's low bit (at most two consecutive
 /// kicks are outstanding), and the frame being recorded has the third.
 const RECORDING: usize = 2;
@@ -212,7 +218,7 @@ pub struct Osal {
     halt: Option<Halt>,
     /// The last kick complete, run or lost.
     done: u64,
-    /// The kicks lost, `0` for none, in order round the array.
+    /// The last kicks lost, `0` for none, in order round the array.
     losses: [u64; LOSSES],
     /// When the GPU ran out of kicks.
     idle_since_us: Option<u64>,
@@ -221,6 +227,8 @@ pub struct Osal {
     spurious_in_a_row: u32,
     gpu: Option<Gpu>,
     dead: bool,
+    /// The restarts since the last kick that ran to its end.
+    restarts_in_a_row: u32,
     fault: Fault,
     counts: Counts,
 }
@@ -259,6 +267,7 @@ impl Osal {
             spurious_in_a_row: 0,
             gpu: None,
             dead: false,
+            restarts_in_a_row: 0,
             fault: Fault {
                 kick: 0,
                 job: JobFault {
@@ -338,7 +347,7 @@ impl Osal {
         barrier();
         self.space(m, base, delay_us)?;
         self.gpu = Some(Gpu { base, model, ident });
-        self.dead = false;
+        (self.dead, self.restarts_in_a_row) = (false, 0);
         Ok(())
     }
 
@@ -560,6 +569,7 @@ impl Osal {
         if run.slot == SLOT_VERTEX_TILER && run.job.chains.fragment != 0 {
             self.start(m, run.job, SLOT_FRAGMENT, now_us);
         } else {
+            self.restarts_in_a_row = 0;
             self.complete(run.job.kick, now_us);
         }
     }
@@ -686,10 +696,11 @@ impl Osal {
     /// After a fault: the reset stops whatever runs, then the power, the
     /// quirks and AS0 again, over the tables as they are.
     fn restart(&mut self, m: &impl Mmio, base: usize, delay_us: &mut impl FnMut(u32)) {
-        self.dead = self.counts.restarts >= MAX_RESTARTS
+        self.dead = self.restarts_in_a_row >= MAX_RESTARTS
             || jm::probe(m, base, delay_us, &mut JmProbe::default()).is_err()
             || self.space(m, base, delay_us).is_err();
         if !self.dead {
+            self.restarts_in_a_row += 1;
             self.counts.restarts += 1;
         }
     }
