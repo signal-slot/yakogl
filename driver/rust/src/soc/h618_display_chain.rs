@@ -13,7 +13,7 @@
 //! The order, the waits and how the values were checked are in
 //! docs/notes/orange-pi-zero-2w-hdmi.md.
 
-use crate::errno::{ECANCELED, EINVAL, EIO, ENODEV};
+use crate::errno::{EAGAIN, ECANCELED, EINVAL, EIO, ENODEV};
 use crate::ip::sun_tcon_tv::{Scan, Source};
 use crate::ip::{dw_hdmi_gen2 as hdmi, dw_hdmi_tx as dw, sun_de33 as de, sun_tcon_tv as tcon};
 use crate::mmio::Mmio;
@@ -82,6 +82,9 @@ pub enum Show {
     /// A surface of its own size and place, on a background of one colour
     /// (0xRRGGBB).
     Window(de::Surface, u32),
+    /// The display engine's background of one colour and no layer yet: the
+    /// first [`flip`] adds it, so no memory is read before a picture is in it.
+    Background(u32),
 }
 
 impl Show {
@@ -89,11 +92,20 @@ impl Show {
     fn surface(&self, mode: &VideoMode) -> Option<(de::Surface, u32)> {
         let (w, h) = (mode.hactive, mode.vactive);
         match *self {
-            Show::Link | Show::Pattern(_) => None,
+            Show::Link | Show::Pattern(_) | Show::Background(_) => None,
             Show::Layer(pa) => {
                 Some((de::Surface { pa, pitch: 4 * w, w, h, x: 0, y: 0, format: de::Format::Xrgb8888 }, 0))
             }
             Show::Window(s, background) => Some((s, background)),
+        }
+    }
+
+    /// The display engine's colour; `None`: it stays closed.
+    fn background(&self) -> Option<u32> {
+        match *self {
+            Show::Link | Show::Pattern(_) => None,
+            Show::Layer(_) => Some(0),
+            Show::Window(_, background) | Show::Background(background) => Some(background),
         }
     }
 }
@@ -222,11 +234,11 @@ pub fn bring_up(m: &Guard<impl Mmio>, cfg: &Config, h: &mut impl Host) -> Result
     if mode.check().is_err() || hdmi::phy_regs(mode.pixel_clock_hz).is_none() {
         return Err(at(stage::CENSUS)(-EINVAL));
     }
-    let surface = cfg.show.surface(mode);
-    if surface.is_some_and(|(s, bg)| !s.fits(mode.hactive, mode.vactive) || bg >> 24 != 0) {
+    let (surface, background) = (cfg.show.surface(mode), cfg.show.background());
+    if surface.is_some_and(|(s, _)| !s.fits(mode.hactive, mode.vactive)) || background.is_some_and(|bg| bg >> 24 != 0) {
         return Err(at(stage::CENSUS)(-EINVAL));
     }
-    let with_de = surface.is_some();
+    let with_de = background.is_some();
     m.refused();
     // the end of a stage: was it refused anything, and is it the last one
     let done = |stage: u32, h: &mut dyn FnMut(&str)| {
@@ -272,7 +284,7 @@ pub fn bring_up(m: &Guard<impl Mmio>, cfg: &Config, h: &mut impl Host) -> Result
     }
     end!(stage::CLOCKS);
 
-    if let Some((_, background)) = surface {
+    if let Some(background) = background {
         begin(h, stage::SRAM);
         let before = soc::sram_to_de(m);
         say!(h, "SRAM C word {before:#010x} -> {:#010x}", m.read32(SRAM_C));
@@ -384,6 +396,60 @@ pub fn watch(m: &Guard<impl Mmio>, mut r: Report, samples: u32, h: &mut impl Hos
         s.rx_sense
     );
     r
+}
+
+/// The longest time between two looks at the blanking's flag, in us, after
+/// which a set flag still says that the blanking has just begun. The display
+/// engine starts `TV_CTL_REG`'s start delay after the blanking does: 28 lines
+/// of 22 us at 720p, 30 of 15 us at 1080p.
+pub const LOOK_US: u64 = 100;
+
+/// The wait for the vertical blanking a layer is replaced in ([`flip`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Blanking {
+    /// The time of the last look.
+    pub looked_us: u64,
+    /// The TCON's line at the write.
+    pub line: u32,
+    /// Blankings let go by because the look came too late.
+    pub late: u32,
+}
+
+/// The wait for the next vertical blanking begins, at `now_us`.
+pub fn flip_wait(m: &Guard<impl Mmio>, now_us: u64) -> Blanking {
+    m.refused();
+    tcon::vblank_clear(m, TCON_TV0);
+    Blanking { looked_us: now_us, ..Blanking::default() }
+}
+
+/// One look, at `now_us`, and when the vertical blanking has just begun, `s`
+/// put on the screen: the layer whole (`whole`: the first one, or another
+/// place or shape than the last), or its address alone. `-EAGAIN`: look again;
+/// `-EIO`: the TCON or the display engine is closed.
+///
+/// The caller looks again and again with the interrupts locked around each
+/// look, so that nothing comes between the flag and the write. A flag found
+/// set more than [`LOOK_US`] after the look before may be a blanking's that is
+/// over: it is cleared and the next one waited for. So the write is made
+/// within `LOOK_US` of the blanking's start or not at all.
+pub fn flip(m: &Guard<impl Mmio>, b: &mut Blanking, now_us: u64, s: &de::Surface, whole: bool) -> Result<(), i32> {
+    let since = now_us.saturating_sub(b.looked_us);
+    b.looked_us = now_us;
+    if tcon::vblank_begun(m, TCON_TV0) {
+        if since > LOOK_US {
+            b.late += 1;
+            tcon::vblank_clear(m, TCON_TV0);
+        } else {
+            if whole {
+                de::layer_on(m, DE_BLEND, &PRIMARY, s);
+            } else {
+                de::layer_flip(m, &PRIMARY, s.pa);
+            }
+            b.line = tcon::line(m, TCON_TV0);
+            return if m.refused().is_some() { Err(-EIO) } else { Ok(()) };
+        }
+    }
+    Err(if m.refused().is_some() { -EIO } else { -EAGAIN })
 }
 
 /// Longer than a frame at 60 Hz: after it the display engine has finished the
