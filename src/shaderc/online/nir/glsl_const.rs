@@ -61,7 +61,7 @@
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::builtin_call;
 use crate::shaderc::online::fmath;
-use crate::shaderc::online::ir::{AluOp, Module, Op, Origin, Prec, Splat, Src, ValueId};
+use crate::shaderc::online::ir::{AluOp, MatRhs, Module, Op, Origin, Prec, Splat, Src, ValueId};
 
 use super::super::MaliError;
 use super::fold_libm;
@@ -847,18 +847,43 @@ pub(super) fn fold<'a>(
                     .ok_or(shape("a const variable whose initializer is no constant expression here"))?;
                 to[src.val.0 as usize] = Some(initializer_lanes(m, src, b)?);
             }
+            /* a column of a `const` matrix local's initializer that is an
+             * expression (`const mat3 a = mat3(3.0) * mat3(4.0);`): the
+             * whole right-hand side is the folded constant too
+             * (ast_to_hir.cpp:4841-4873), each column its own
+             * ([`const_matrix`]) */
+            (Op::StoreLocal { src, .. }, _) if const_matrix(m, i) && !is_literal(src.val) => {
+                let b = k[src.val.0 as usize]
+                    .needed()?
+                    .ok_or(shape("a const matrix whose initializer is no constant expression here"))?;
+                to[src.val.0 as usize] = Some(initializer_lanes(m, src, b)?);
+            }
             _ => {}
         }
     }
     let instrs = arena.alloc_copy(m.instrs).map_err(oom)?;
     let origin = arena.alloc_copy(m.origin).map_err(oom)?;
     /* a const initializer's store reads its folded value in order */
+    let mut matrices = false;
     for (i, op) in instrs.iter_mut().enumerate() {
         if let (Op::StoreLocal { src, .. }, Some(Origin::Init { konst: true } | Origin::GlobalInit { .. })) =
-            (op, m.origin_of(ValueId(i as u32)))
+            (&mut *op, m.origin_of(ValueId(i as u32)))
         {
             if !is_literal(src.val) {
                 src.swizzle = [0, 1, 2, 3];
+            }
+        }
+        /* and a const matrix's column store, of a constructor of
+         * constants now (from_ir/locals.rs `local_constant`) */
+        if let Op::StoreLocal { src, .. } = op {
+            if const_matrix(m, i) {
+                if !is_literal(src.val) {
+                    src.swizzle = [0, 1, 2, 3];
+                }
+                if let Some(Origin::Column { rhs, .. }) = origin.get_mut(i) {
+                    *rhs = MatRhs::Constructor;
+                    matrices = true;
+                }
             }
         }
     }
@@ -866,7 +891,7 @@ pub(super) fn fold<'a>(
     let gone = folded_away(m, to, arena)?;
     let vectors = product_vectors(m, to, gone, instrs, arena)?;
     swizzled_reads(m, to, gone, vectors, instrs)?;
-    let mut changed = false;
+    let mut changed = matrices;
     /* a folded value is read as its constant, not through the swizzles
      * the source wrote (from_ir/statements.rs `chains`), and so is a
      * literal a `const` or a global is initialized with */
@@ -894,11 +919,70 @@ pub(super) fn fold<'a>(
         }
     }
     changed |= constructors(m, instrs, origin, splat);
+    unread_const_matrices(m, instrs, origin);
     if !changed {
         return Ok(None);
     }
     dead(m, instrs, origin, arena)?;
     Ok(Some(Module { instrs, origin, splat, ..*m }))
+}
+
+/// The store `i` stores a column of a `const` matrix local of `main` whose
+/// initializer is an expression (`Origin::Column { konst: true, rhs:
+/// MatRhs::Expression }`): GLSL folds the whole right-hand side to one
+/// `ir_constant` (ast_to_hir.cpp:4841-4873), the matrix product
+/// (`ir_binop_mul` of two matrices, ir_expression_operation.py's mul
+/// template, [`mat_term`]) and the other operations included, so the
+/// assignment is the one of a constructor of constants (from_ir/locals.rs
+/// `local_constant`). A global's stays as the front end made it.
+fn const_matrix(m: &Module<'_>, i: usize) -> bool {
+    matches!(
+        (m.instrs.get(i), m.origin_of(ValueId(i as u32))),
+        (
+            Some(&Op::StoreLocal { local, index: None, .. }),
+            Some(Origin::Column { konst: true, rhs: MatRhs::Expression, .. }),
+        ) if local.0 >= u32::from(m.global_locals)
+    )
+}
+
+/// A `const` matrix local of [`const_matrix`] whose every read the fold
+/// made a constant (`mat4(a[1][1])` of a `const mat3 a`, a constructor
+/// GLSL evaluates) is read by nothing: GLSL's dead code removes the
+/// assignment of a variable no one reads (opt_dead_code.cpp:167), so its
+/// column stores are made by nobody ([`kill_stores`]) and are no matrix
+/// assignment any more. One read left keeps every column.
+fn unread_const_matrices(m: &Module<'_>, instrs: &mut [Op], origin: &mut [Origin]) {
+    let read =
+        |instrs: &[Op], l: u32| instrs.iter().any(|op| matches!(*op, Op::LoadLocal { local, .. } if local.0 == l));
+    for i in 0..m.instrs.len() {
+        if !const_matrix(m, i) || !matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Column { col: 0, .. })) {
+            continue;
+        }
+        /* the assignment's column stores, in order from column 0 */
+        let mut locals = [0u32; 4];
+        let mut n = 0;
+        for j in i..m.instrs.len().min(i + 4) {
+            match (m.instrs[j], m.origin_of(ValueId(j as u32))) {
+                (Op::StoreLocal { local, .. }, Some(Origin::Column { col, konst: true, .. }))
+                    if usize::from(col) == n && const_matrix(m, j) =>
+                {
+                    locals[n] = local.0;
+                    n += 1;
+                }
+                _ => break,
+            }
+        }
+        let locals = &locals[..n];
+        if !locals.iter().any(|&l| read(m.instrs, l)) || locals.iter().any(|&l| read(instrs, l)) {
+            continue;
+        }
+        for &l in locals {
+            kill_stores(instrs, l as usize);
+        }
+        for o in origin.iter_mut().skip(i).take(n) {
+            *o = Origin::Plain;
+        }
+    }
 }
 
 /// The constant a `const` variable's initializer is, of the value `b` the

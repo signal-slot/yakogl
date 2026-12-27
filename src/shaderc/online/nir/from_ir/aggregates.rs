@@ -1348,7 +1348,13 @@ pub(super) fn holders(m: &Module<'_>) -> Result<(), PassError> {
         if unread_const_structure(m, Holder::Local { first: first.0, ty }) {
             continue;
         }
-        if !m.instrs.iter().any(|op| matches!(*op, Op::LoadLocal { local, .. } if of(local))) {
+        /* no assignment either (a `const` matrix whose reads and stores
+         * glsl_const.rs folded away): nothing of it is built, as nothing
+         * of it is left in GLSL */
+        let touched = |op: &Op| matches!(*op, Op::StoreLocal { local, .. } if of(local));
+        if !m.instrs.iter().any(|op| matches!(*op, Op::LoadLocal { local, .. } if of(local)))
+            && m.instrs.iter().any(touched)
+        {
             return Err(shape("an array or structure local never read (GLSL's dead code removes its assignments)"));
         }
     }
