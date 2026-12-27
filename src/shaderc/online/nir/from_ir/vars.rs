@@ -431,8 +431,21 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     array = if frag_data::is_array(m) { frag_data::ELEMENTS } else { 0 };
                     FRAG_RESULT_DATA0
                 }
+                /* an ES 3.00 fragment `out` at location 0:
+                 * `FRAG_RESULT_DATA0` plus the location (ast_to_hir.cpp:3516;
+                 * without a qualifier, gl_nir_link_varyings.c:1117-1118
+                 * `generic_base`), as `gl_FragData[0]`'s above. The same
+                 * program with `gl_FragData[0]` compiles to the same code
+                 * (tests/es3_mali_arch7_corpus.rs) */
+                IoKind::Colour if d.location == 0 && comps == 4 => FRAG_RESULT_DATA0,
+                IoKind::Colour if d.location == 0 => {
+                    return Err(shape("a fragment output of fewer than four components (ES 3.00)"))
+                }
+                IoKind::Colour => return Err(shape("a fragment output at a location above 0 (ES 3.00)")),
                 IoKind::Varying => self.varying_location(k)?,
-                _ => return Err(shape("an output other than gl_Position, gl_PointSize, gl_FragColor or a varying")),
+                _ => {
+                    return Err(shape("an output other than gl_Position, gl_PointSize, a fragment colour or a varying"))
+                }
             };
             self.outputs[k] =
                 self.var(mode::SHADER_OUT, comps, 1, array, super::io_precision::of(&d)?, location, d.name)?;
