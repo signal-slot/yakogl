@@ -482,7 +482,8 @@ unsafe extern "C" fn o_query(what: u32, out: *mut c_void, sz: usize) -> i32 {
         OSAL_QUERY_MALI_THREADS if sz == core::mem::size_of::<OsalMaliThreads>() => {
             let t = OsalMaliThreads {
                 max_threads: s.dev.gpu.max_threads,
-                reserved: 0,
+                /* arch 10 has no THREAD_TLS_ALLOC */
+                tls_alloc: 0,
                 shader_present: s.dev.gpu.shader_present,
             };
             // SAFETY: as above.

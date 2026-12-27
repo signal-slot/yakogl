@@ -1,0 +1,81 @@
+shader: MESA_SHADER_FRAGMENT
+source_blake3: {0x676d0b8c, 0x832829a4, 0xb2a23798, 0xecbe44ff, 0x94bc7ffb, 0xcd31ef46, 0xc052280b, 0x09c31c3f}
+prev_stage: MESA_SHADER_VERTEX
+outputs_written: 2
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x30
+bit_sizes_int: 0x30
+known_interpolation_qualifiers: true
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrix (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mediump int ui_one (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump vec4 v_coords (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x4   %0 = undefined
+    32x3   %1 = load_const (0x00000000, 0x00000000, 0x00000000) = (0.000000, 0.000000, 0.000000)
+    32     %2 = deref_var &v_coords (shader_in mediump vec4)
+    32x4   %3 = @load_deref (%2) (access=none)
+    16x4   %4 = f2fmp %3
+    16     %5 = mov %4.x
+    32     %6 = f2f32 %5
+    32x3   %7 = mov %1 (0x0, 0x0, 0x0)
+    32     %8 = deref_var &ui_one (uniform mediump int)
+    32     %9 = @load_deref (%8) (access=none)
+    32    %10 = mov %6
+    32x3  %11 = mov %7
+    32    %12 = mov %9
+    32    %13 = deref_var &v_coords (shader_in mediump vec4)
+    32x4  %14 = @load_deref (%13) (access=none)
+    16x4  %15 = f2fmp %14
+    16x3  %16 = mov %15.yzw
+    32x3  %17 = f2f32 %16
+    32    %18 = mov %10
+    32x3  %19 = mov %17
+    32    %20 = mov %12
+    32    %21 = mov %18
+    32x3  %22 = mov %19
+    32    %23 = mov %20
+    32    %24 = mov %21
+    32x3  %25 = mov %22
+    32    %26 = mov %23
+    32    %27 = mov %24
+    16    %28 = f2fmp %27
+    32    %29 = f2f32 %28
+    32x4  %30 = mov %29.xxxx
+    32x4  %31 = vec4 %30.x, %0.y, %0.z, %0.w
+    32x3  %32 = mov %25
+    16x3  %33 = f2fmp %32
+    16    %34 = mov %33.x
+    32    %35 = f2f32 %34
+    32x4  %36 = mov %35.xxxx
+    32x4  %37 = vec4 %31.x, %36.y, %31.z, %31.w
+    32x3  %38 = mov %25
+    16x3  %39 = f2fmp %38
+    16    %40 = mov %39.y
+    32    %41 = f2f32 %40
+    32x4  %42 = mov %41.xxxx
+    32x4  %43 = vec4 %37.x, %37.y, %42.z, %37.w
+    32    %44 = mov %26
+    32    %45 = i2f32 %44
+    32x4  %46 = mov %45.xxxx
+    32x4  %47 = vec4 %43.x, %43.y, %43.z, %46.w
+    32    %48 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32x4  %49 = mov %47
+                @store_deref (%48, %49) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+

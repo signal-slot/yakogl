@@ -209,6 +209,30 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         const PMAT: u32 = 1 << 29;
         let n = self.b.sh.num_vars() as usize;
         let oom = |_| PassError::Mali(MaliError::OutOfScratch);
+        /* every block, in program order (cf.rs), of a call's body those
+         * from its top on, where the builder is: what `region` made is
+         * after it, and a walk of the whole shader for each call made the
+         * translation's time their product */
+        let mut b = match self.b.cursor {
+            _ if region == 0 => self.start,
+            Cursor::BeforeBlock(b) | Cursor::AfterBlock(b) => b,
+            Cursor::BeforeInstr(i) | Cursor::AfterInstr(i) => self.b.sh.instr(i).block,
+        };
+        /* the locals by where they are declared, those of one place in the
+         * order of `inits` */
+        let mut places = AVec::<'a, (u32, u32, u32, u32)>::new();
+        for (k, &(l, _)) in self.inits.iter().enumerate() {
+            let (b, after, of) = self
+                .decls
+                .as_slice()
+                .iter()
+                .find(|d| d.0 == l)
+                .map_or((self.start, InstrId::NONE, 0), |d| (d.1, d.2, d.3));
+            if of == region {
+                places.push(self.arena, (b.0, after.0, k as u32, l)).map_err(oom)?;
+            }
+        }
+        places.as_mut_slice().sort_unstable();
         /* the work tables are the walk's own, made again in place for each
          * function (`Tx::init_slots`): one table of every variable per
          * call's body held 3.9 MB of the walk on dEQP's
@@ -236,20 +260,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
         let mut order = core::mem::take(&mut self.init_order);
         order.truncate(0);
-        /* every block, in program order (cf.rs) */
-        let mut b = self.start;
         /* the locals declared at block `b` after the instruction `after` */
         let declared = |order: &mut AVec<'a, u32>, b: BlockId, after: InstrId| -> Result<(), PassError> {
-            for &(l, _) in self.inits {
-                let at = self
-                    .decls
-                    .as_slice()
-                    .iter()
-                    .find(|d| d.0 == l)
-                    .map_or((self.start, InstrId::NONE, 0), |d| (d.1, d.2, d.3));
-                if at == (b, after, region) {
-                    order.push(self.arena, LOCAL | l).map_err(oom)?;
-                }
+            let places = places.as_slice();
+            let first = places.partition_point(|p| (p.0, p.1) < (b.0, after.0));
+            for p in places[first..].iter().take_while(|p| (p.0, p.1) == (b.0, after.0)) {
+                order.push(self.arena, LOCAL | p.3).map_err(oom)?;
             }
             Ok(())
         };
@@ -514,6 +530,25 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let x = self.b.sh.deref_array_create(d, i)?;
         self.b.insert(x)?;
         let deref = self.b.sh.instr(x).def;
+        let want = self.var_bits(var);
+        self.store_to(None, deref, want, comps, src, (1 << comps) - 1, false)
+    }
+
+    /// The store of `src` to element 0 of `var`, the array gl_FragData of a
+    /// program that also stores at a run-time index: the constant index and
+    /// the element's deref at the statement's start (glsl_to_nir.cpp:1918-1919
+    /// visits the left-hand side first), then the value. The front end has
+    /// one draw buffer, so a constant index is 0.
+    pub(super) fn frag_data_first(&mut self, var: VarId, src: Src) -> Result<(), PassError> {
+        let comps = self.b.sh.var(var).ty.vec;
+        let start = self.statement_start();
+        let (deref, _) = self.at(start, |t| {
+            let index = t.index(0)?;
+            let array = t.b.deref_var(var)?;
+            let element = t.b.sh.deref_array_create(array, index)?;
+            t.b.insert(element)?;
+            Ok(t.b.sh.instr(element).def)
+        })?;
         let want = self.var_bits(var);
         self.store_to(None, deref, want, comps, src, (1 << comps) - 1, false)
     }

@@ -291,21 +291,27 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             .position(|d| d.dword_off != SHC_UNIFORM_NO_BLOCK && under(d.name, root))
             .ok_or(shape("a structure uniform's row name"))?;
         if self.uniforms[first].is_none() {
-            let ty = self.member_type(root, 0)?;
-            /* a structure has no precision (ast_to_hir.cpp
-             * `select_gles_precision`) */
-            self.uniforms[first] = self.b.sh.var_create(Var {
-                mode: mode::UNIFORM,
-                ty,
-                precision: 0,
-                location: -1,
-                location_frac: 0,
-                interpolation: 0,
-                driver_location: 0,
-                name: root,
-            })?;
+            self.uniforms[first] = self.whole_struct_var(root)?;
         }
         Ok(self.uniforms[first])
+    }
+
+    /// The variable of the whole structure uniform `root` (a structure or
+    /// an array of them), of the type its rows give.
+    pub(super) fn whole_struct_var(&mut self, root: &'a str) -> Result<VarId, PassError> {
+        let ty = self.member_type(root, 0)?;
+        /* a structure has no precision (ast_to_hir.cpp
+         * `select_gles_precision`) */
+        Ok(self.b.sh.var_create(Var {
+            mode: mode::UNIFORM,
+            ty,
+            precision: 0,
+            location: -1,
+            location_frac: 0,
+            interpolation: 0,
+            driver_location: 0,
+            name: root,
+        })?)
     }
 
     /// The dereference of the row `u`'s member, at element `elem` of the
