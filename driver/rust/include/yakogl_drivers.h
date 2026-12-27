@@ -2386,6 +2386,32 @@ int yd_pvr_hwperf_drain_join(struct yd_pvr_km *km, const struct yd_pvr_render *r
 			     uint64_t cpu_count, uint32_t cpu_hz, uint64_t cr_timer,
 			     uint32_t core_clock_hz);
 
+/* One task of a joined drain (gpu::pvr::hwperf::YdPvrHwperfKick): the numbers
+ * of a "pvr-hwperf kick" line. lane: 0 TA, 1 3D, 2 partial-render 3D, 3 3D
+ * transfer, 4 compute, 5 TLA, 6 transfer. ctx: the GL context that submitted
+ * the kick, 0 for none named, 0xffffffff when the post ring has no entry.
+ * flags: 1 when k2s_ns runs from the kick's own post, 2 when from the
+ * firmware's background stamp. start_ns and end_ns count from the drain's
+ * first packet. */
+struct yd_pvr_hwperf_kick {
+	uint32_t seq;
+	uint32_t lane;
+	uint32_t ctx;
+	uint32_t flags;
+	uint64_t k2s_ns;
+	uint64_t start_ns;
+	uint64_t end_ns;
+};
+/* yd_pvr_hwperf_drain_join for a caller that reads the tasks itself: the
+ * first `cap` tasks (at most 80) go to `out`, their count to `*n`, and no
+ * line is logged unless the stretch is not whole (packets lost, a reader
+ * error, unpaired tasks, more tasks than `cap`: then the totals line, as a
+ * warning). Returns the write index reached or -ENODEV. */
+int yd_pvr_hwperf_drain_kicks(struct yd_pvr_km *km, const struct yd_pvr_render *r, uint32_t from,
+			      uint64_t cpu_count, uint32_t cpu_hz, uint64_t cr_timer,
+			      uint32_t core_clock_hz, struct yd_pvr_hwperf_kick *out, uint32_t cap,
+			      uint32_t *n);
+
 /* ---- the render service's firmware side (gpu::pvr::render) ------------- *
  * The render context, the render-target datasets, the client CCBs, the
  * submit and the fence wait; owned by driver/src/pvr_render.c (the static
