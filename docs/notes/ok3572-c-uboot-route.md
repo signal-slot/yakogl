@@ -116,8 +116,8 @@ things that need the console, through the server's tools:
   and `serial_write` with their text). The agent issues the whole list in
   one message, in order, and reads nothing in between: the wait for the
   banner and the keys are then one request, with no agent round trip
-  between U-Boot's line and the first key (the runs that failed at 02d37ba7
-  and in S1b-02d37ba7 sent the keys in a second message). The step is
+  between U-Boot's line and the first key (earlier runs that sent the keys
+  in a second message missed the autoboot window). The step is
   `tools/ok3572_stopkey_selftest.py`'s subject: it replays a recorded
   console with a slow feeder and fails when the keys come after the
   autoboot line. What the step holds: `serial_expect` for U-Boot proper's banner
