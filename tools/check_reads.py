@@ -7,7 +7,7 @@
 
 usage: tools/check_reads.py reduce <trace dir> <rows file> <commit> <out.json>
        tools/check_reads.py reduce-row <row trace dir> <row file> <out.json> [<fns file>]
-       tools/check_reads.py merge <rows dir> <commit> <out.json>
+       tools/check_reads.py merge <rows dir> <commit> <out.json>   (refused unless the recording run ended every row)
        tools/check_reads.py plan <record.json> <stale file> <base> <path>...
        tools/check_reads.py fns <record.json>
        tools/check_reads.py check [<record.json> [<selection.json>]]
@@ -614,10 +614,49 @@ def fns(record_file):
     return 0
 
 
+def run_name():
+    """The run a merge belongs to, for its messages: the CI run (the
+    workflow's name and number) or, outside CI, the host's own."""
+    env = os.environ.get
+    if env("GITHUB_RUN_ID"):
+        return "run %s of %s (%s)" % (env("GITHUB_RUN_ID"), env("GITHUB_WORKFLOW", "?"), env("GITHUB_EVENT_NAME", "?"))
+    return "a run outside CI"
+
+
+def run_complete(rows_dir):
+    """True when <rows dir> is the one of the recording run this process
+    belongs to and that run got to its end. tools/check.sh merges the rows'
+    records in its summary, which every row has ended before (a row is run
+    or left, none is still running), and there only: the shell that
+    summarises has the run's own YAKOGL_CHECK_READS_PRELOADED and
+    YAKOGL_CHECK_READS_OWNER. A run cut short (the job's time limit, a lost
+    runner, a failed step) never gets to its summary, and the workflow
+    merges what ended from a shell of its own, without them: the record of
+    such a run is partial and has dropped readers."""
+    top = os.environ.get("YAKOGL_CHECK_READS_PRELOADED", "")
+    if not top or not os.environ.get("YAKOGL_CHECK_READS_OWNER"):
+        return False
+    return os.path.realpath(rows_dir) == os.path.realpath(os.path.join(top, "rows"))
+
+
 def merge(rows_dir, commit, out):
     """The record of <commit> from the rows' records reduce-row wrote
-    (<rows dir>/*.json): the rows that ended, so a run cut short (a
-    timeout, a lost runner) still leaves the record of what it ran."""
+    (<rows dir>/*.json), of a run that ended every row only: a record
+    folded from a run cut short (a cancelled nightly) has lost the readers
+    of the rows that never ended, and a pull request that used it would not
+    reach their rows. Such a run is refused, its message names it, and no
+    <out.json> is left (a stale one is removed): a --changed run then finds
+    no record from this run, and uses the last complete one or, with none,
+    what tools/gate/change.sh does without a record (every row)."""
+    if not run_complete(rows_dir):
+        try:
+            os.remove(out)
+        except FileNotFoundError:
+            pass
+        print("check_reads.py: merge refused: %s did not run every row to its end (%s is not the rows "
+              "directory of a finished recording run): no record of %s is kept"
+              % (run_name(), rows_dir, commit[:10]))
+        return 1
     rows_out = {}
     for name in sorted(os.listdir(rows_dir)):
         if name.endswith(".json"):

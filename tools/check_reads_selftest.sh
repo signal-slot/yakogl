@@ -576,8 +576,28 @@ printf 'S\tfail\t%s\t-\tbash\n' "$shell" > "$tmp/row.fail"
 (cd "$tree" && python3 -I "$top/tools/check_reads.py" reduce-row "$tmp/row" "$tmp/row.fail" "$tmp/rows.d.S.json")
 mkdir "$tmp/rows.d" && mv "$tmp/rows.d.R.json" "$tmp/rows.d/R.json" && mv "$tmp/rows.d.S.json" "$tmp/rows.d/S.json" || exit 1
 printf '{"T": {"files": ["docs/a.md"], "dirs": [], "probes": [], "git": [], "ls_names": [], "ls_contents": []}}' > "$tmp/rows.d/T.json"
-(cd "$tree" && python3 -I "$top/tools/check_reads.py" merge "$tmp/rows.d" "$commit" "$tmp/merged.json" > /dev/null)
-check "merge: the record is made from the rows' records" $?
+# a run that ended every row merges in check.sh's own summary: the shell has
+# the run's YAKOGL_CHECK_READS_PRELOADED and _OWNER, and the rows directory is
+# the run's. A cancelled nightly is merged by the workflow's own step, with
+# neither.
+mkdir -p "$tmp/run" && ln -s "$tmp/rows.d" "$tmp/run/rows" || exit 1
+(cd "$tree" && YAKOGL_CHECK_READS_PRELOADED="$tmp/run" YAKOGL_CHECK_READS_OWNER=1 \
+  python3 -I "$top/tools/check_reads.py" merge "$tmp/rows.d" "$commit" "$tmp/merged.json" > /dev/null)
+check "merge: the record is made from the rows' records of a run that ended every row" $?
+printf '{"commit": "stale", "rows": {}}' > "$tmp/cancelled.json"
+out=$(cd "$tree" && env -u YAKOGL_CHECK_READS_PRELOADED -u YAKOGL_CHECK_READS_OWNER GITHUB_RUN_ID=4242 GITHUB_WORKFLOW=gate \
+  GITHUB_EVENT_NAME=schedule python3 -I "$top/tools/check_reads.py" merge "$tmp/rows.d" "$commit" "$tmp/cancelled.json" 2>&1)
+rc=$?
+check "merge: a cancelled nightly's rows (the workflow's own merge, no run of check.sh) are refused: exit $rc" $((rc == 0))
+grep -q 'merge refused: run 4242 of gate (schedule)' <<<"$out"
+check "merge: the refusal names the run" $?
+[ ! -e "$tmp/cancelled.json" ]
+check "merge: a refused run leaves no record (a stale one is removed)" $?
+(cd "$tree" && YAKOGL_CHECK_READS_PRELOADED="$tmp/other" YAKOGL_CHECK_READS_OWNER=1 \
+  python3 -I "$top/tools/check_reads.py" merge "$tmp/rows.d" "$commit" "$tmp/other.json" > /dev/null 2>&1)
+check "merge: rows that are not the run's own (another recording directory) are refused" $((! $? ))
+[ ! -e "$tmp/other.json" ]
+check "merge: and leave no record" $?
 rec=$(python3 -I -c '
 import json, sys
 r = json.load(open(sys.argv[1]))
