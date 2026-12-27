@@ -86,7 +86,7 @@
 //! `backend71`, the builder's `v3d_job71`.
 
 use super::admit71::reason;
-use super::{admit71, attr71, clearplan71, ffi71, fill71, ident71, record71, rt71, uniform71, zskeep71};
+use super::{admit71, attr71, clearplan71, ffi71, fill71, ident71, limits71, record71, rt71, uniform71, zskeep71};
 
 pub use admit71::Refusal;
 
@@ -1240,6 +1240,14 @@ pub fn draw_of(fd: &fill71::FilledDraw) -> Result<Draw71<'_>, Refusal> {
 /// The framebuffer's admission as fill71 asks it (formats, size, target
 /// count; limits71's tile size). fill71 has already admitted the same
 /// framebuffer: this is the tile size the builder must choose.
+///
+/// The tile size counts the colour slots that have a buffer only: a
+/// `GL_NONE` slot (address 0) keeps its place in the target count but takes
+/// no tile-buffer bytes, as Mesa 26.2.1's `v3d_get_tile_buffer_size`
+/// (v3d_context.c) sums `cbufs[i].texture` slots only and `v3d_job71_begin`
+/// sums the render targets with an address. Draw buffers {NONE, ATT1} of two
+/// RGBA8 attachments are 4 bytes a pixel: 64x64, not the 64x32 of two
+/// targets (gl_test 163 drawbuf0).
 pub fn admit_framebuffer(fb: &fill71::Framebuffer<'_>) -> Result<admit71::FrameAdmitted, Refusal> {
     let unused =
         admit71::ColorTarget { gl_format: 0, uses: admit71::BufferUse::default(), clear_color: None, sampled: false };
@@ -1267,7 +1275,16 @@ pub fn admit_framebuffer(fb: &fill71::Framebuffer<'_>) -> Result<admit71::FrameA
         depth_stencil: ds,
         msaa: false,
         double_buffer: false,
-    })
+    })?;
+    let mut color_bytes = 0;
+    for b in fb.colors.iter().filter(|b| b.address != 0) {
+        // admit_frame has accepted every slot's format
+        let rt = rt71::rt_format71(b.gl_format).map_err(|e| refuse("rt71", e.as_str()))?;
+        color_bytes += 4 * rt71::bpp_words(rt.bpp);
+    }
+    let tile = limits71::choose_tile_size71_total(color_bytes, false, false)
+        .ok_or_else(|| refuse("limits71", format_args!("no tile size fits {color_bytes} colour bytes per pixel")))?;
+    Ok(admit71::FrameAdmitted { tile, color_bytes })
 }
 
 fn target_is(t: &ffi71::V3dJob71Target, fb: &fill71::Framebuffer<'_>) -> Result<(), Refusal> {
