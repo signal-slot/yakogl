@@ -1068,7 +1068,7 @@ pub fn assert_unlowered(name: &str, got: &Outcome, product: Product, was: &str) 
 /// shape (`PassError::Refused`, never another result, nir/mod.rs) is a gap,
 /// `<pass>: <shape> is not lowered yet`; a core error is its `MaliError`'s
 /// text, which [`is_gap`] reads as any other.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 pub fn path_refusal(e: yakogl::shaderc::online::mali::snir::PassError) -> String {
     use yakogl::shaderc::online::mali::snir::PassError;
     match e {
