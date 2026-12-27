@@ -49,10 +49,10 @@ listed, paths looked for, git pathspecs) are check_reads.py check's
 With no file (its gate row, declared above): in a recording run
 (tools/check.sh with YAKOGL_CHECK_READS_RECORD; its rows see
 YAKOGL_CHECK_READS_PRELOADED), the records of the rows that have ended so far
-(<dir>/rows/*.json, reduce-row's), folded at HEAD as check_reads.py check
-folds them, are both the reads and the selection (check_reads.merge is not
-used: it refuses a run that has not ended every row, which this row's run
-has not). Outside a recording run (a pull request's
+(<dir>/rows/*.json, reduce-row's), folded by check_reads.fold at HEAD as
+check_reads.py check folds them, are both the reads and the selection
+(check_reads.merge is not used: it refuses a run that has not ended every
+row, which this row's run has not). Outside a recording run (a pull request's
 run, a run by hand) there is no reads record: it says so and exits 0, as
 check_reads.py check does. tools/check.sh unsets YAKOGL_CHECK_READS before
 the rows, so a row never sees the record its run selected by; the
@@ -145,17 +145,11 @@ def main(argv):
                 print("check_scope_readers.py: not a recording run (no YAKOGL_CHECK_READS_PRELOADED/rows): "
                       "no reads record to check")
                 return 0
+            # check_reads.merge keeps a record of a run that ended every row
+            # only; this row runs inside the run, before its end
             reads_file = sel_file = os.path.join(tmp, "record.json")
             head = check_reads.git_lines("rev-parse", "HEAD")[0]
-            # the rows that have ended so far, folded here as check_reads.py
-            # check does: check_reads.merge keeps the record of a run that
-            # ended every row only, and this row runs before the run's end
-            rows = {}
-            for name in sorted(os.listdir(rdir)):
-                if name.endswith(".json"):
-                    with open(os.path.join(rdir, name)) as f:
-                        rows.update(json.load(f))
-            check_reads.write_record(head, rows, reads_file)
+            check_reads.write_record(head, check_reads.fold(rdir), reads_file)
             stale_file = None
             what = "the rows of this recording run that ended"
         reads = load(reads_file)["rows"]
