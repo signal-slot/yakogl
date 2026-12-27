@@ -5664,6 +5664,10 @@ impl<'a> Lower<'_, 'a> {
          * refuses the shapes where they would convert */
         let matrix =
             matches!(*self.ast.decl(decl), Decl::Function { ret, .. } if matches!(ret.base, BaseType::Mat(..)));
+        /* a structure or an array function's value is the caller's run,
+         * filled in place by `return e` ([`Ret::Struct`]): no value of the
+         * record either (deqp_snfr_struct_return_*, Mesa's words) */
+        let aggregate = matches!(*self.ast.decl(decl), Decl::Function { ret, .. } if ret.is_array() || matches!(ret.base, BaseType::Struct(..)));
         if let Some(c) = self.user_calls.as_mut_slice().get_mut(k) {
             c.locals[1] = locals_end;
             c.seq[1] = seq[0];
@@ -5672,7 +5676,7 @@ impl<'a> Lower<'_, 'a> {
             c.end = end;
             c.ret = body_rec.0;
             c.refused = c.refused.or(body_rec.1);
-            if !void && !matrix && c.ret.is_none() {
+            if !void && !matrix && !aggregate && c.ret.is_none() {
                 c.refused = c.refused.or(Some("a function that ends without returning a value (not built)"));
             }
         }
@@ -5828,9 +5832,6 @@ impl<'a> Lower<'_, 'a> {
         }
         for &id in ids {
             if let Stmt::Return(Some(e)) = *self.ast.stmt(id) {
-                if matches!(want, Want::Struct { .. } | Want::Array { .. }) {
-                    self.call_refusal = Some("a function that returns a matrix, a structure or an array (not built)");
-                }
                 /* `return e` of a matrix: lower_jumps' return value, then
                  * `return_tmp` and `<name>_retval`, each a copy of the
                  * matrix of the function's class. Built where `e` is
@@ -10407,6 +10408,12 @@ impl<'a> Lower<'_, 'a> {
             {
                 ir::MatRhs::Constructor
             }
+            /* a user function's call: its `return e` filled the run in
+             * place and marked its stores as that assignment (a copy of
+             * the callee's variable, a constructor); GLSL's `<name>_retval`
+             * copies between them leave no trace (nir_lower_vars_to_ssa,
+             * deqp_snfr_struct_return_*, Mesa's words) */
+            Expr::Call { .. } => return,
             _ => ir::MatRhs::Expression,
         };
         let run = dst.id.0..dst.id.0 + u32::from(dst.run.slots());
