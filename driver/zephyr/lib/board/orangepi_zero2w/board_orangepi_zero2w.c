@@ -64,11 +64,11 @@ static struct yd_h618_disp s_disp;
 static enum { DISP_OFF, DISP_UP, DISP_FAILED } s_state;
 static size_t s_given; /* of the window memory */
 
-/* What the last second's shows were like, and the run's. */
+/* What the shows were like since the last line, and in the whole run. */
 static struct {
-	uint64_t since_us;                /* the start of the second */
+	uint64_t since_us;                /* the last line */
 	uint64_t shown_us;                /* the last show's return; 0: none yet */
-	uint32_t frames, late;            /* this second */
+	uint32_t frames, late;            /* since it */
 	uint32_t worst_us, worst_work_us; /* from show to show; without the wait */
 	uint32_t first_line, last_line;   /* the TCON's lines at the writes */
 	uint32_t total, total_late, total_worst_us;
@@ -200,7 +200,8 @@ static int flip(bool whole, struct yd_h618_disp_blanking *b)
 	return rc;
 }
 
-/* One line a second, never one a frame: the log's zone is finite (noua). */
+/* One line in CONFIG_YAKOGL_BOARD_ORANGEPI_ZERO2W_PACE_S, never one a frame: the
+ * log's zone is finite (noua). */
 static void pace(uint64_t enter, const struct yd_h618_disp_blanking *b)
 {
 	const uint64_t t = now_us();
@@ -220,12 +221,12 @@ static void pace(uint64_t enter, const struct yd_h618_disp_blanking *b)
 	s_pace.late += b->late;
 	s_pace.frames++;
 	s_pace.shown_us = t;
-	if (t - s_pace.since_us < USEC_PER_SEC) {
+	s_pace.total++;
+	s_pace.total_late += b->late;
+	s_pace.total_worst_us = MAX(s_pace.total_worst_us, s_pace.worst_us);
+	if (t - s_pace.since_us < CONFIG_YAKOGL_BOARD_ORANGEPI_ZERO2W_PACE_S * (uint64_t)USEC_PER_SEC) {
 		return;
 	}
-	s_pace.total += s_pace.frames;
-	s_pace.total_late += s_pace.late;
-	s_pace.total_worst_us = MAX(s_pace.total_worst_us, s_pace.worst_us);
 	printk("board: %lld s: %u frames, worst %u us, work %u us, lines %u-%u, late %u\n",
 	       (long long)(k_uptime_get() / MSEC_PER_SEC), s_pace.frames, s_pace.worst_us,
 	       s_pace.worst_work_us, s_pace.first_line, s_pace.last_line, s_pace.late);
@@ -305,7 +306,7 @@ void board_finish_record(bool pass)
 	const bool screen = s_state == DISP_UP && s_pace.shown_us != 0u;
 
 	osal_mali_diag_print();
-	printk("board: %u frames in the full seconds, the worst %u us, %u blankings missed by a "
+	printk("board: %u frames after the first, the worst %u us, %u blankings missed by a "
 	       "late look%s\n",
 	       s_pace.total, s_pace.total_worst_us, s_pace.total_late,
 	       screen ? "" : "; NOTHING ON THE SCREEN");

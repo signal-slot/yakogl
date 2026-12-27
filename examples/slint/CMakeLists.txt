@@ -23,6 +23,10 @@ project(slint)
 
 target_sources(app PRIVATE src/main.c)
 target_sources_ifdef(CONFIG_SLINT_FRAME_PROFILE app PRIVATE src/frame_profile.c)
+if(CONFIG_SLINT_SOAK)
+  target_sources(app PRIVATE src/soak.c)
+  target_include_directories(app PRIVATE "${YAKOGL_DIR}/src/osal") # zephyr_mali_jm_board.h
+endif()
 
 # ---------------------------------------------------------------------------
 # The no_std Slint workspace and the femtovg/glow forks.

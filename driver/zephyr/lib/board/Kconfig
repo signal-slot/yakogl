@@ -277,6 +277,7 @@ config YAKOGL_BOARD_SCANOUT_VIEW
 config YAKOGL_BOARD_LIFETIME_S
 	int "Seconds after boot the watchdog is fed at most"
 	default 300
+	range 30 14400 if YAKOGL_ORANGEPI_ZERO2W
 	range 30 3600
 	help
 	  The bound of every image: after it nothing feeds the watchdog and
@@ -332,6 +333,7 @@ config YAKOGL_BOARD_RECORD_SCREEN_S
 config YAKOGL_BOARD_ANIMATE_S
 	int "Seconds a sample animates after its checked frames"
 	default 10
+	range 0 14340 if YAKOGL_ORANGEPI_ZERO2W
 	range 0 600
 	help
 	  Read by the samples (the Slint demo), not by the board layer.

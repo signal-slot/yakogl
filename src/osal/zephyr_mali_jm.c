@@ -90,6 +90,17 @@ static int mem_uncache(void)
 	return rc;
 }
 
+size_t osal_zephyr_mali_jm_heap_high(void)
+{
+	const volatile uint64_t *heap = (const volatile uint64_t *)(jm_mem + OFF_HEAP);
+	size_t n = s.uncached ? JM_HEAP / sizeof(*heap) : 0u;
+
+	while (n != 0u && heap[n - 1u] == 0u) {
+		n--;
+	}
+	return n * sizeof(*heap);
+}
+
 int osal_zephyr_mali_window_mem(uintptr_t *phys, void **cpu, size_t *bytes)
 {
 	uint8_t *at = jm_mem + OFF_CARVE + JM_CARVE - JM_WINDOW;

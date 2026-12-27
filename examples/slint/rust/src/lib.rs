@@ -289,7 +289,8 @@ fn demo_vehicle(t_ms: i64, frame: u32) -> Vehicle {
         let u = t - 22000;
         ((1200 - 1200 * u / 8000) as i32, 2500 - (1700 * u / 8000) as i32)
     };
-    let fuel_ml = 27500 - (t_ms / 1000) as i32 * 20;
+    // empty after 1375 s, then full again
+    let fuel_ml = 27500 - (t_ms / 1000 % 1376) as i32 * 20;
     Vehicle {
         speed_x10: kmh_x10,
         rpm,

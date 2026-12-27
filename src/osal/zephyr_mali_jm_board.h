@@ -33,4 +33,11 @@ bool osal_zephyr_mali_jm_isr(void);
  * is 0. */
 int osal_zephyr_mali_window_mem(uintptr_t *phys, void **cpu, size_t *bytes);
 
+/* The end of what the GPU has written of the tiler heap
+ * (CONFIG_YAKOGL_MALI_JM_HEAP_BYTES), in bytes from its start: the most a
+ * frame has needed. The GPU does not report it; the heap was zeroed once, so
+ * this looks for the last word that is not 0. Uncached: some tenths of a
+ * second. */
+size_t osal_zephyr_mali_jm_heap_high(void);
+
 #endif /* YAKOGL_ZEPHYR_MALI_JM_BOARD_H */

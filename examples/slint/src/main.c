@@ -81,6 +81,9 @@ BUILD_ASSERT(CONFIG_SLINT_WINDOW_BUFFERS == 4, "recorded, on the GPU, on the scr
 #ifdef CONFIG_SLINT_FRAME_PROFILE
 #include "frame_profile.h"
 #endif
+#ifdef CONFIG_SLINT_SOAK
+#include "soak.h"
+#endif
 #ifdef CONFIG_YAKOGL_BOARD_IMX8MP_ROUTE3
 /* Route 3 on the Verdin iMX8MP direct image: the M7 shows the frames
  * and publishes the vehicle state (docs/notes/imx8mp-direct-boot.md) */
@@ -694,6 +697,9 @@ static int animate(void)
 #ifdef CONFIG_SLINT_FRAME_PROFILE
 	frame_profile_start(s_win.cpu);
 #endif
+#ifdef CONFIG_SLINT_SOAK
+	soak_start(&s_ui_heap);
+#endif
 	while ((now = k_uptime_get() - t0) < bound_ms || IS_ENABLED(CONFIG_SLINT_ANIMATE_FOREVER)) {
 		ret = next_window();
 		uint32_t c0 = k_cycle_get_32();
@@ -780,11 +786,16 @@ static int animate(void)
 #endif
 #endif
 		board_watchdog_feed();
+#ifdef CONFIG_SLINT_SOAK
+		soak_frame(frame);
+#endif
 		frame++;
 		if (++win_frames == FPS_WINDOW) {
 			int64_t t = k_uptime_get();
 
-			fps_line(win_frames, t - win_t0);
+			if (!IS_ENABLED(CONFIG_SLINT_SOAK)) {
+				fps_line(win_frames, t - win_t0);
+			}
 #if PHASE_REPORT
 			phase_line(win_frames, t - win_t0);
 #endif
@@ -798,6 +809,9 @@ static int animate(void)
 	show_sent(&cw);
 #endif
 	fps_line(win_frames, k_uptime_get() - win_t0);
+#ifdef CONFIG_SLINT_SOAK
+	soak_end(frame - 1u);
+#endif
 	now = k_uptime_get() - t0;
 	printk("slint: animation: %u frames in %lld ms%s\n", frame - 1, (long long)now,
 	       ret ? " (stopped by a failure)" : "");

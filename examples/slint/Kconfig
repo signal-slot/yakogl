@@ -76,6 +76,17 @@ config SLINT_FRAME_PROFILE
 	  screen (src/frame_profile.c). It reads the clock some thousand
 	  times a frame, so the frame is a little longer than without it.
 
+config SLINT_SOAK
+	bool "Orange Pi Zero 2W: a long run's state on the console, a line a minute"
+	depends on YAKOGL_BOARD_ORANGEPI_ZERO2W
+	select SYS_HEAP_RUNTIME_STATS
+	help
+	  Frames, lost kicks, the GPU memory's pages and both heaps every
+	  minute, and at both ends the uptime, the GPU's supply and the tiler
+	  heap's use (src/soak.c), instead of the frame time's line every two
+	  seconds. driver/zephyr/lib/board/orangepi_zero2w/slint_soak.conf
+	  makes a run of two hours with it.
+
 config SLINT_RUST_SPEED
 	bool "Build every Rust crate of the sample for speed"
 	default y if YAKOGL_BOARD_ORANGEPI_ZERO2W

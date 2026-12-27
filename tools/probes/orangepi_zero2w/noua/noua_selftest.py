@@ -97,6 +97,16 @@ class Noua(unittest.TestCase):
             self.assertEqual(tail.encode(), text[-(slots - nl.HEAD) * nl.TEXT :])
             self.assertTrue(any("records %d-%d were overwritten" % (nl.HEAD + 1, records - (slots - nl.HEAD)) in n for n in notes))
 
+    def test_two_hours_of_the_soak_fit(self):
+        """Two lines a minute, each as long as it can be, after a long start."""
+        soak = ("soak: 118 min: 9999999 frames, lost 9999 restarts 99 gl-lost 9999 refused 9999999; KiB: gl 99999/99999 "
+                "held 99999, keep 9999/9999, c 9999/9999 free 9999, ui 99999/99999 free 99999\n")
+        board = "board: 7199 s: 3601 frames, worst 9999999 us, work 9999999 us, lines 100-749, late 3601\n"
+        text = ("x" * 99 + "\n") * 180 + (soak + board) * 118
+        got, notes, _ = nl.read_log(self.region(text.encode()), RUN)
+        self.assertEqual(got, text)
+        self.assertFalse(any("overwritten" in n for n in notes))
+
     def test_a_record_damaged_in_one_zone_comes_from_the_other(self):
         text = bytes(33 + i % 90 for i in range(520))
         r = self.region(text)

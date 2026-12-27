@@ -65,9 +65,7 @@ static void delay_us(uint32_t us)
 	k_busy_wait(us);
 }
 
-/* The GPU's supply, read from the PMIC and told: is it high enough for the
- * full rate? One that cannot be read is not. */
-static bool rail_takes_full_rate(void)
+bool orangepi_zero2w_gpu_rail(void)
 {
 	struct yd_h618_gpu_rail r = {0};
 	int rc = map(YD_H618_R_PIO_PHYS, 0x1000);
@@ -106,7 +104,7 @@ int osal_zephyr_mali_jm_board_up(uintptr_t *gpu, uint32_t **trace)
 		return rc;
 	}
 	/* the rate is chosen once, here, before the GPU's clock runs */
-	full = rail_takes_full_rate();
+	full = orangepi_zero2w_gpu_rail();
 	if (IS_ENABLED(CONFIG_YAKOGL_ORANGEPI_ZERO2W_GPU_432MHZ) && !full) {
 		printk("orangepi_zero2w: 432 MHz asked for, but the supply is not known to be 900 mV or "
 		       "more: the GPU stays at 216 MHz\n");

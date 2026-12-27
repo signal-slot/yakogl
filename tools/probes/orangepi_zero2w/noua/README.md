@@ -104,7 +104,9 @@ records stay as they are; the later ones go round in the other half, so a long
 run's log has its beginning and its end, and the reader prints which records
 in between were overwritten. An application's lines are therefore one a second
 at most, never one a frame: at two records a second the log is whole for more
-than eight minutes.
+than eight minutes. A run of hours takes two lines a minute
+(`CONFIG_YAKOGL_BOARD_ORANGEPI_ZERO2W_PACE_S`, `CONFIG_SLINT_SOAK`): two hours
+of them are whole (`noua_selftest.py`).
 
 ### Where the log is
 
@@ -166,15 +168,15 @@ images are built for the board as usual, not with the QEMU overlay.
 
 ```sh
 N=tools/probes/orangepi_zero2w/noua
-again() { # reboot, wait for a new boot, at most 5 minutes
+again() { # [<seconds>]: reboot, wait for a new boot, at most 5 minutes
 	old=$(ssh "$BOARD" cat /proc/sys/kernel/random/boot_id) || return 1
 	ssh "$BOARD" reboot
-	for _ in $(seq 60); do
+	for _ in $(seq $((${1:-300} / 5))); do
 		sleep 5
 		new=$(ssh -o ConnectTimeout=4 -o BatchMode=yes "$BOARD" cat /proc/sys/kernel/random/boot_id 2>/dev/null) || continue
 		[ "$new" != "$old" ] && { echo "back"; return 0; }
 	done
-	echo "NOT BACK after 5 minutes"; return 1
+	echo "NOT BACK after ${1:-300} s"; return 1
 }
 judge() { # <name> <run|reset|wdt>: collect, read
 	mkdir -p "records/opi/$1" && ssh "$BOARD" "sh /root/noua/noua.sh collect /root/noua/$1" &&
@@ -259,11 +261,14 @@ Do the steps in order; each one's failure says what not to do next.
    minutes. "Reading `opi_slint`" below has what to expect.
 16. **GPU jobs that fail**, after step 14: `opi_gl_fault`, `judge fault run`,
    half a minute. "Reading `opi_gl_fault`" below has what to expect.
-17. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
+17. **Two hours of the Slint sample**, after steps 15 and 16: `opi_slint_soak`,
+   `again 7800`, `judge soak run`. "Reading `opi_slint_soak`" below has what to
+   expect.
+18. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
    installed: without a token it only reads the RTC. `noua.sh clear` drops the
    last run's words and its reserved memory.
 
-`again` that does not come back in steps 4 to 16: wait one more minute (16 s of
+`again` that does not come back in steps 4 to 17: wait one more minute (16 s of
 watchdog, two boots; and the image's lifetime, when it has one), note what the LEDs and the HDMI output show, then a power cycle by hand. It clears the token and the
 run's words, and Linux boots.
 
@@ -510,3 +515,35 @@ the animation starts, then five every ten seconds, in microseconds a frame.
 | `draw`: `render` less `in GL` | Slint and FemtoVG themselves. |
 | `gl`: time/calls by kind | The GL core and the back end. |
 | `steps` | The draws again, before the bar the GL core, after it the back end. `code` is the program lookup and the blend shader; `zs` the checks, the arenas and the copy of the draw's descriptors to the GPU's memory. |
+
+### Reading `opi_slint_soak`
+
+The Slint sample built with `slint.conf` and then `slint_soak.conf`: the same
+picture for 118 minutes, the fuel gauge empty and full again every 23. It ends
+by itself, two hours after its start; the board is back in Linux a minute later.
+
+Two lines a minute, both for the whole minute:
+
+```
+board: S s: F frames, worst W us, work K us, lines A-B, late L
+soak: M min: F frames, lost 0 restarts 0 gl-lost 0 refused 0; KiB: gl N/H held D, keep N/H, c N/H free R, ui N/H free R
+```
+
+| In the log | What it proves |
+|---|---|
+| `soak: starts at`, `soak: ends at`, a `vdd-gpu-sys` line after the one and before the other | The run went from end to end, and the GPU's supply is what it was. |
+| `soak:` 1 min to 118 min, none missing | The log held the whole run. A `[noua: records A-B were overwritten` says that it did not. |
+| `lost 0 restarts 0 gl-lost 0 refused 0` in every line | No kick failed, and the library gave up no frame and no draw. |
+| `gl`, `keep`, `c`, `ui`: now/the most so far | The GPU memory's pages, the compiler's results, the C heap, Slint's heap. After the first minutes the second number stands still and the first goes up and down below it. |
+| `soak: since the first minute, in bytes:` | What each holds more than after the first minute. Near 0 but for what the moment of the frame explains. |
+| `board:` lines: `F` 3600, `worst`, `late` alike in the first and the last ten | No drift in the frame rate or the blanking. |
+| `the tiler heap: at most A of B KiB used by a frame` | How far the GPU ever wrote into it. |
+| `slint: PASS` | The first frame's check and every swap. It does not judge the numbers above. |
+
+| In the log | What it points to |
+|---|---|
+| A first number of `gl`, `c` or `ui` that rises by the same amount every few minutes | A leak in the GL library, in the compiler or C code, or in the sample. |
+| `keep` rising after the first minutes | Programs linked again and again. |
+| `held` rising | Freed GPU memory that no finished kick gives back. |
+| `F` falling, or `worst` rising, over the run | A list that grows, or a CPU that is slowed down: compare the `work` times. |
+| Nothing for the last minutes and `halted` missing | A hang: the watchdog reset the board. The last lines and the step say where. |

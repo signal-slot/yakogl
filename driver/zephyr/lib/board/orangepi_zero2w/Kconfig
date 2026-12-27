@@ -17,7 +17,7 @@ config YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S
 	int "Seconds of uptime after which a run ends"
 	default YAKOGL_BOARD_LIFETIME_S if YAKOGL_BOARD
 	default 0
-	range 0 3600
+	range 0 14400
 	help
 	  0: the watchdog is never fed. The SoC resets 16 s after the arming
 	  at boot, whatever the image does, and a run has that long. An image
@@ -41,6 +41,17 @@ config YAKOGL_BOARD_ORANGEPI_ZERO2W
 	  up to YAKOGL_BOARD_LIFETIME_S (YAKOGL_BOARD_ALIVE_S is not used: a
 	  loop silent for 16 s is reset); end: a halt the watchdog's reset
 	  ends.
+
+config YAKOGL_BOARD_ORANGEPI_ZERO2W_PACE_S
+	int "Seconds between two of board_show()'s console lines"
+	depends on YAKOGL_BOARD_ORANGEPI_ZERO2W
+	default 1
+	range 1 3600
+	help
+	  Each says how many frames were shown since the last one, the worst
+	  time from show to show and the blankings a late look missed. The
+	  console's zone in RAM holds some 50 KiB (noua): a run of hours takes
+	  one line a minute.
 
 config YAKOGL_ORANGEPI_ZERO2W_GPU_PROBE
 	bool "The GPU's probe entries"

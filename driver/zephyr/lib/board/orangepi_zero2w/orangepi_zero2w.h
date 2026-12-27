@@ -7,6 +7,7 @@
 #ifndef YAKOGL_ORANGEPI_ZERO2W_H
 #define YAKOGL_ORANGEPI_ZERO2W_H
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <zephyr/toolchain.h>
 
@@ -38,6 +39,12 @@ void orangepi_zero2w_at_end(orangepi_zero2w_end_hook_t fn);
  * first (yd_h618_gpu_off), and prints what it saw. Call it once
  * yd_h618_gpu_up has returned 0. */
 void orangepi_zero2w_gpu_guard(const struct yd_h618_bases *b, uintptr_t gpu);
+#endif
+
+#ifdef CONFIG_YAKOGL_GPU_MALI
+/* The GPU's supply, read from the PMIC and told on the console: is it high
+ * enough for the full rate? One that cannot be read is not. From one thread. */
+bool orangepi_zero2w_gpu_rail(void);
 #endif
 
 #ifdef CONFIG_YAKOGL_ORANGEPI_ZERO2W_DISPLAY_PROBE
