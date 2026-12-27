@@ -41,6 +41,7 @@
 //!   `st_atom_blend.c:258-260`).
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2
 #![allow(dead_code)]
 #![cfg(feature = "gpu-v3d")]
 

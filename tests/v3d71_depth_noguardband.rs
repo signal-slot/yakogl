@@ -35,6 +35,7 @@
 //!   that is not finite is refused by the C job.
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2
 #![allow(dead_code)]
 
 /// The GL core's back-end types: glue71 reads `crate::backend`.

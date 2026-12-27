@@ -29,6 +29,7 @@
 //! * `copy_bytes` is whole pages and never under the layout's size.
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 
 mod v3d71_table_rig;
