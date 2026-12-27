@@ -230,6 +230,7 @@ run cmake -S "$BUILD/cts" -B "$BUILD/build" -G Ninja \
 	-DCMAKE_TOOLCHAIN_FILE="$tcfile" \
 	-DCMAKE_BUILD_TYPE=Release \
 	-DDEQP_TARGET=yakogl \
+	-DDEQP_DISABLE_VK_VIDEO_TESTS=ON \
 	-DSELECTED_BUILD_TARGETS=deqp-$module
 t0=$(date +%s)
 run cmake --build "$BUILD/build" --target deqp-$module -- -j"$JOBS"
