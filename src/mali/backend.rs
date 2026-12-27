@@ -1609,7 +1609,9 @@ fn release(g: &mut MaliState) {
     }
     g.open = None;
     g.ctx = None;
-    g.jm = None;
+    if let Some(j) = g.jm.take() {
+        jm_path::leave(&j);
+    }
     g.next = 0;
     g.model = None;
     g.threads = None;
@@ -5134,8 +5136,72 @@ pub unsafe extern "C" fn mali_query_result(handle: u32, samples: *mut u64) -> i3
     0
 }
 
-/// The backend table of a `gpu-mali` build.
-pub static yakogl_backend_mali: YakoglBackend = YakoglBackend {
+/// The backend table of a `gpu-mali` build: arch 10's, which an arch-7
+/// GPU's bring-up replaces with its own ([`jm_table`]).
+pub static yakogl_backend_mali: YakoglBackend = V10_TABLE;
+
+/// The table on an arch-7 GPU (the job manager's path, src/mali/jm/): `base`
+/// (this back end's, or a copy a test's instrument wrapped) less what jm/
+/// refuses at the draw, so that the GL core reports it as absent:
+///
+/// - no divisor above 1 in one draw: the core draws such a draw instance by
+///   instance, each divisor array a constant. An instanced draw without one
+///   still reaches jm/, which refuses it by name
+///   (`jm::draw::NOT_BUILT_INSTANCED`): the contract has no word for a back
+///   end that draws none;
+/// - no occlusion counter (`jm_path::NOT_BUILT_JM_QUERY`): glBeginQuery
+///   refuses the two occlusion targets;
+/// - no multisampled renderbuffer (`jm::frame::NOT_BUILT_TARGET`), in an
+///   `msaa-fbo` build too.
+///
+/// What is no entry of a table goes with it: one colour target a draw and no
+/// integer one (`gpu::mali::set_job_manager`), no 4x window config
+/// (hooks.rs `window_msaa`).
+fn jm_table(base: YakoglBackend) -> YakoglBackend {
+    YakoglBackend {
+        name: c"Arm Mali Bifrost (arch 7)".as_ptr(),
+        max_instance_divisor: 1,
+        query_begin: None,
+        query_end: None,
+        query_result: None,
+        max_samples: 0,
+        ..base
+    }
+}
+
+/// [`jm_table`] of the table the bring-up found installed.
+static JM_TABLE: Global<YakoglBackend> = Global::new(V10_TABLE);
+
+/// Installs arch 7's table and its facts outside the table, at the bring-up;
+/// the table it stands in for, for [`leave_jm_table`].
+fn enter_jm_table() -> *const YakoglBackend {
+    yakogl_core::gpu::mali::set_job_manager(true);
+    // SAFETY: the backend entry points run one at a time (`mali_init`), and
+    // no reference into JM_TABLE lives across a bring-up: `g_backend` names
+    // it only until the shutdown before.
+    unsafe {
+        let base = backend::g_backend;
+        if !base.is_null() {
+            let t = JM_TABLE.as_ptr();
+            t.write(jm_table(base.read()));
+            backend::g_backend = t;
+        }
+        base
+    }
+}
+
+/// Puts the table [`enter_jm_table`] replaced back, at the shutdown.
+fn leave_jm_table(base: *const YakoglBackend) {
+    yakogl_core::gpu::mali::set_job_manager(false);
+    // SAFETY: as in `enter_jm_table`; `base` is the static it found.
+    unsafe {
+        if core::ptr::eq(backend::g_backend, JM_TABLE.as_ptr()) {
+            backend::g_backend = base;
+        }
+    }
+}
+
+const V10_TABLE: YakoglBackend = YakoglBackend {
     /* no board and no model: the table serves every model of
      * `super::model::MODELS`, and the one at hand is GL_RENDERER's
      * ([`renderer`]) */

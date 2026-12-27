@@ -131,6 +131,13 @@ pub(super) struct JmState {
     ctx: jm::frame::Context,
     threads: Option<frame::GpuThreads>,
     open: Option<JmFrame>,
+    /// The table arch 7's stands in for ([`enter_jm_table`]).
+    base: *const YakoglBackend,
+}
+
+/// The shutdown of an arch-7 GPU: its table goes.
+pub(super) fn leave(j: &JmState) {
+    leave_jm_table(j.base);
 }
 
 /// The frame being recorded.
@@ -202,7 +209,9 @@ pub(super) fn bring_up(g: &mut MaliState, gpu: &OsalMaliGpu) -> Result<(), i32> 
     note_high_water(&mut g.high_water[5], "context", ctx_arena.high_water(), ctx_arena.capacity());
     // SAFETY: the context buffer, written above.
     unsafe { osal::cache_flush(g.context.cpu, g.context.size) };
-    g.jm = Some(JmState { gpu_id: gpu.gpu_id, ctx, threads, open: None });
+    /* before the clear program below: its compile reads the limits */
+    let base = enter_jm_table();
+    g.jm = Some(JmState { gpu_id: gpu.gpu_id, ctx, threads, open: None, base });
     /* every compile from now on is for this GPU: a stage's record is its
      * reflection and glLinkProgram compiles the program with the Bifrost
      * compile; no Valhall code is generated (src/shaderc/online/

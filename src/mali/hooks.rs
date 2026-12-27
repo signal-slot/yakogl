@@ -50,9 +50,10 @@ fn hook_defers_depth_storage() -> bool {
 /// `storage_current`: the Mali keeps no image of its own to write back.
 fn hook_storage_current(_: &GlesTextureBind) {}
 
-/// `window_msaa`: the Mali multisamples a 4x window surface in every build.
+/// `window_msaa`: the Mali multisamples a 4x window surface in every build,
+/// but not on an arch-7 GPU (src/mali/jm/frame.rs `NOT_BUILT_TARGET`).
 fn hook_window_msaa() -> bool {
-    true
+    !yakogl_core::gpu::mali::job_manager()
 }
 
 /// `index_bounds`: the arch-7 path's vertex job needs an in-place indexed
