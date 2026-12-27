@@ -24,6 +24,8 @@
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
+// Out of an ES 2.0 build: a seamless cube map is ES 3.0 behaviour (an ES 2.0 context samples cube faces unseamed).
+#![cfg(not(feature = "report-es2"))]
 
 mod v3d71_clif;
 mod v3d71_table_rig;

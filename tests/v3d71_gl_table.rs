@@ -37,6 +37,8 @@
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
+// The ES 3.0-only tests are out of an ES 2.0 build, and their helpers with them.
+#![cfg_attr(feature = "report-es2", allow(dead_code, unused_imports))]
 
 #[path = "v3d71_table_cases.rs"]
 mod cases;
@@ -151,6 +153,8 @@ unsafe fn texture_array() {
     glDrawArrays(GL_TRIANGLES, 0, 6);
 }
 
+// Out of an ES 2.0 build: its shaders are `#version 300 es`.
+#[cfg(not(feature = "report-es2"))]
 #[test]
 fn unsupported_shapes_name_a_listed_refusal() {
     let shapes: [(&str, Shape, &str); 2] = [
