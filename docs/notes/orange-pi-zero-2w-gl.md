@@ -209,9 +209,10 @@ know is refused by name and the link fails: there is no second path on arch 7.
   Nothing in the image changes it. Linux's faster rates, up to 1512 MHz, go with
   a higher core voltage (`sun50i-h616-cpu-opp.dtsi`), which means writing to
   the PMIC.
-- **The GPU runs at 216 MHz, half of what Linux uses.**
-  `YAKOGL_ORANGEPI_ZERO2W_GPU_432MHZ` gives it the full rate if the supply is
-  high enough; the next section says how the image knows.
+- **The GPU runs at 432 MHz, as under Linux, if its supply reads high
+  enough, and at 216 MHz if it does not.** That is
+  `YAKOGL_ORANGEPI_ZERO2W_GPU_432MHZ`, on by default (owner, 2026-12-27);
+  the next section says how the image knows the supply.
 
 ### How the Rust code is built
 
