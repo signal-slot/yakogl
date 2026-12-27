@@ -82,6 +82,9 @@ pub(super) const HIGHP: u8 = 1;
 /// `gl_vert_attrib` and `gl_varying_slot` / `gl_frag_result` numbers
 /// (shader_enums.h) the variables carry; nothing here prints them.
 pub(super) const VERT_ATTRIB_GENERIC0: i32 = 15;
+/// The location of an attribute variable the link did not place
+/// (`attrib_location`): glsl_to_nir's of a variable that has none.
+pub const UNPLACED_ATTRIB: i32 = -1;
 const VARYING_SLOT_POS: i32 = 0;
 const VARYING_SLOT_PSIZ: i32 = 12;
 const FRAG_RESULT_COLOR: i32 = 2;
@@ -626,15 +629,19 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// The `VERT_ATTRIB_GENERIC` location of the attribute of `cols`
     /// columns the module declares at `l`: the link's when the program
-    /// bound it ([`super::shader_of_bound`]), else the source's.
+    /// bound it ([`super::shader_of_bound`]), else the source's. An
+    /// attribute the link did not place (inactive: its loads stand in dead
+    /// code alone, such as a dead alias's in an `if (0 != 0)`) is at
+    /// [`UNPLACED_ATTRIB`]: Mesa's compile drops its variable before the
+    /// link places anything, and the vertex link refuses one that outlives
+    /// its dead inputs' removal (snir pipeline/vs.rs `vs_link_head`).
     pub(super) fn attrib_location(&self, l: u8, cols: u8) -> Result<i32, PassError> {
         let at = match self.bound {
             None => l,
-            Some(b) => b
-                .get(usize::from(l))
-                .copied()
-                .flatten()
-                .ok_or(shape("an attribute the link did not place (no load of it was seen)"))?,
+            Some(b) => match b.get(usize::from(l)).copied().flatten() {
+                Some(at) => at,
+                None => return Ok(UNPLACED_ATTRIB),
+            },
         };
         /* VERT_ATTRIB_GENERIC0..15 (shader_enums.h): more attributes
          * alias by glBindAttribLocation, which the source does not say */

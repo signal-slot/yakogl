@@ -2226,10 +2226,14 @@ pub fn compile_program_stage<'s>(
     let (l, at_front_end) = match src.map.filter(|_| stage == SHC_STAGE_VERTEX) {
         None => (l, decls.es3()),
         Some(map) => {
-            let module = scratch
-                .alloc_copy(core::slice::from_ref(&l.module))
-                .map_err(|_| snir::PassError::Mali(MaliError::OutOfScratch))?;
-            let (m, rows) = super::powervr::abi::with_attrib_map(scratch, &module[0], l.reflection.attribs, map)
+            /* an inactive attribute the map does not name is dropped
+             * (snir/product.rs `with_inactive`), and its loads in dead
+             * code with it ([`without_dead_loads_of`]) */
+            let map = snir::product::with_inactive(map, l.reflection.attribs)
+                .ok_or(snir::PassError::Refused { pass: "the product's record", shape: "the attribute map" })?;
+            let module =
+                without_dead_loads_of(&l, &map, scratch).map_err(|_| snir::PassError::Mali(MaliError::OutOfScratch))?;
+            let (m, rows) = super::powervr::abi::with_attrib_map(scratch, &module[0], l.reflection.attribs, &map)
                 .map_err(|_| snir::PassError::Refused { pass: "the product's record", shape: "the attribute map" })?;
             let reflection = super::reflect::Reflection { attribs: rows, ..l.reflection };
             (super::lower::Lowered { module: *m, reflection }, true)
@@ -2248,6 +2252,44 @@ pub fn compile_program_stage<'s>(
     let (sh, names) = record(stage, &l, at_front_end, &sc, scratch, keep).map_err(rec)?;
     let blocks = Blocks::of(&l.reflection).named(names).declared_as(declared);
     Ok((sh, blocks))
+}
+
+/// The module of `l` for its record at the locations of `map`, a copy
+/// whose loads, in a branch the front end's constant condition never takes
+/// ([`dead_sides`]), of an attribute `map` leaves at no location are
+/// constants: `with_attrib_map` refuses any load of an attribute it drops,
+/// and the record reads the module for the attributes statically read
+/// alone ([`statically_read`], which skips the dead branches). dEQP's
+/// `bind_inactive_aliasing` reads its dead alias `a_{i+16}` only in an
+/// `if (0 != 0)` (tests/mali_snir_snat.rs). A live load stays, and the map
+/// does not apply.
+#[cfg(any(feature = "host-test", mali_snir))]
+fn without_dead_loads_of<'s>(
+    l: &super::lower::Lowered<'s>,
+    map: &crate::shaderc::ShcAttribMap,
+    scratch: &'s Arena<'s>,
+) -> Result<&'s [ir_mod::Module<'s>], CompileError> {
+    let oom = |_| CompileError::OutOfMemory { which: Which::Scratch, left: 0 };
+    let m = &l.module;
+    let entries = &map.b[..usize::from(map.count).min(map.b.len())];
+    let dropped = |at: u8| {
+        l.reflection.attribs.iter().enumerate().any(|(i, r)| {
+            (r.location..r.location.saturating_add(glsl::columns(r.gl_type))).contains(&at)
+                && super::powervr::abi::map_entry(entries, i, r.name)
+                    .is_some_and(|e| e.location == crate::shaderc::SHC_ATTRIB_NO_LOCATION)
+        })
+    };
+    let dead = dead_sides(m, scratch)?;
+    let instrs = scratch.alloc_copy(m.instrs).map_err(oom)?;
+    for (op, dead) in instrs.iter_mut().zip(dead) {
+        if let ir_mod::Op::LoadInput { slot: ir_mod::IoSlot::Attrib(at), .. } = *op {
+            if *dead && dropped(at) {
+                *op = ir_mod::Op::ConstF32([0; 4]);
+            }
+        }
+    }
+    let module = ir_mod::Module { instrs: &*instrs, ..*m };
+    Ok(&*scratch.alloc_copy(core::slice::from_ref(&module)).map_err(oom)?)
 }
 
 /// [`compile_linked_blocks`] as the old path alone makes it.

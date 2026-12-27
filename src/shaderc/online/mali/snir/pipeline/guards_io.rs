@@ -57,6 +57,20 @@ pub(super) fn no_builtin_input(sh: &Shader, pass: &'static str) -> R<()> {
     })
 }
 
+/// No vertex input the link did not place: the translation's variable of
+/// an inactive attribute (`from_ir::UNPLACED_ATTRIB`, a dead alias whose
+/// loads stand in dead code alone) is gone after the dead inputs'
+/// removal, as Mesa's compile drops it before its link places anything.
+pub(super) fn no_unplaced_attrib(sh: &Shader, pass: &'static str) -> R<()> {
+    for v in (0..sh.num_vars()).map(VarId) {
+        let var = sh.var(v);
+        if var.mode == mode::SHADER_IN && var.location == super::super::from_ir::UNPLACED_ATTRIB {
+            return refuse(pass, "a live load of an attribute the link did not place (inactive)");
+        }
+    }
+    Ok(())
+}
+
 /// No store to `FRAG_RESULT_SAMPLE_MASK` (`lower_sample_mask_writes`,
 /// pan_shader.c:66-91).
 pub(super) fn no_sample_mask_store(sh: &Shader, pass: &'static str) -> R<()> {
