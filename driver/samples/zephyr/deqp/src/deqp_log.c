@@ -55,14 +55,21 @@ static void print_stamp(void)
 /* Two short lines a case instead of one with its name, for a console of finite
  * size that is read after a reset: "@<n> <hash>" when the n-th case of the run
  * begins, "=<status> <ms>[ <message>]" when it has its result; the message is
- * for a case that did not pass. The hash is FNV-1a 64 of the case's name: the
+ * for a case that did not pass. " lost=<n>" comes before the message when n
+ * pieces of the case's GPU work were lost. The hash is FNV-1a 64 of the case's name: the
  * reader (tools/probes/orangepi_zero2w/deqp/opi_deqp.py) has the row's names,
  * and no count of lines ever stands for a name. */
 static int64_t begun_ms;
 
+uint32_t zero2w_deqp_lost(void); /* zero2w_board.c */
+
 static void record_begin(void)
 {
 	uint64_t h = 0xcbf29ce484222325u;
+	const uint32_t lost = zero2w_deqp_lost();
+
+	if (lost != 0u)
+		printk("deqp: %u pieces of GPU work lost before the next case\n", lost);
 
 	for (const char *c = cur_case; *c; c++)
 		h = (h ^ (uint8_t)*c) * 0x100000001b3u;
@@ -74,7 +81,12 @@ static void record_result(const char *status, const char *after)
 {
 	const char *t = strcmp(status, "Pass") != 0 ? strchr(after, '>') : NULL;
 
-	printk("=%s %u", status, (unsigned int)(k_uptime_get() - begun_ms));
+	const unsigned int ms = (unsigned int)(k_uptime_get() - begun_ms);
+	const uint32_t lost = zero2w_deqp_lost();
+
+	printk("=%s %u", status, ms);
+	if (lost != 0u)
+		printk(" lost=%u", lost);
 	if (t)
 		printk(" %.*s", (int)MIN(strcspn(t + 1, "<"), (size_t)48), t + 1);
 	printk("\n");

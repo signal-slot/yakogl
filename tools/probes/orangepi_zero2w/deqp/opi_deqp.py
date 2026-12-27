@@ -49,11 +49,12 @@ slot = load("deqp_slot", os.path.join(REPO, "tools/cts/mp2-deqp-slot.py"))
 
 # driver/samples/zephyr/deqp/src/deqp_log.c, DEQP_ROW_RECORD
 BEGIN = re.compile(r"@(\d+) ([0-9a-f]{16})")
-RESULT = re.compile(r"=([A-Za-z]+) (\d+)(?: (.*))?")
+RESULT = re.compile(r"=([A-Za-z]+) (\d+)(?: lost=(\d+))?(?: (.*))?")
 # src/zero2w_board.c and orangepi_zero2w.c
 TOO_LONG = "deqp: the case took more than "
 LIFETIME = "orangepi_zero2w: lifetime over"
 DONE = "deqp: done: "
+MARKS = "deqp: marks: "
 
 
 class Hand(Exception):
@@ -103,8 +104,10 @@ def decode(text, names, ended):
             if running is None:
                 out.append("[opi_deqp: case %s of the run is not in the row: hash %s]" % (b[1], b[2]))
         elif r and running:
-            detail = (r[3] or "").replace("\t", " ").strip()
-            got[running] = (r[1], r[2], "" if r[1] == "Pass" else detail)
+            detail = [] if r[1] == "Pass" else [(r[4] or "").replace("\t", " ").strip()]
+            if r[3]:
+                detail.insert(0, "GPU work lost during this case: " + r[3])
+            got[running] = (r[1], r[2], "; ".join(d for d in detail if d))
             out.append("deqp: %s %s" % (r[1], running))
             running = None
         else:
@@ -258,6 +261,9 @@ def settle(s, board, booted=False):
         got, verdict = s.finish(row, region, rtc)
         asked = len(read(s.path(row, "names.txt")).split())
         print("%s: %d of %d cases have a result; %s" % (row, len(got), asked, verdict), flush=True)
+        for line in read(s.path(row, "console.txt")).split("\n"):
+            if line.startswith(MARKS):
+                print("%s: %s" % (row, line[len(MARKS):]), flush=True)
 
 
 def run(a):
@@ -313,7 +319,7 @@ def status(a):
     for n in names:
         st = got.get(n, ("no result yet",))[0]
         count[st] = count.get(st, 0) + 1
-        if st not in ("Pass", "no result yet"):
+        if n in got and (st != "Pass" or got[n][2]):
             print("%s\t%s\t%s" % (st, n, got[n][2]))
     print("opi_deqp: " + ", ".join("%d %s" % (count[k], k) for k in sorted(count)))
     return 1 if "no result yet" in count else 0

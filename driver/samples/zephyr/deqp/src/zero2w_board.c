@@ -13,13 +13,20 @@
  * then the run is ended with that case on record. A hang with the interrupts
  * off, or a bus that stops, stops the thread, too.
  *
+ * A case ends when the GPU has: what it submitted is waited for, and what of it
+ * was lost stands in its own record (zero2w_deqp_lost()). The GL library
+ * withholds the first read after a loss (yakogl_gpu_work_lost()); that read is
+ * made here, so that it is not the next case's.
+ *
  * A GPU that no restart brought back ends the row at the end of the case: every
  * case after it would fail for nothing.
  */
 #include <zephyr/init.h>
 #include <zephyr/kernel.h>
+#include <zephyr/sys/mem_stats.h>
 #include <zephyr/sys/printk.h>
 
+#include <GLES2/gl2.h>
 #include <yakogl_drivers.h>
 
 #include "noua.h"
@@ -27,27 +34,69 @@
 #include "osal_internal.h"     /* osal_mali_diag_print */
 #include "sample_glue.h"       /* pvr_sample_finish */
 #include "zephyr_mali_board.h" /* osal_zephyr_mali_board_feed */
+#include "zephyr_mali_jm_board.h"
+
+int malloc_runtime_stats_get(struct sys_memory_stats *stats); /* zephyr/lib/libc/common */
+uint32_t yakogl_gpu_work_lost(void);                          /* src/core/backend.rs */
 
 #ifndef ZERO2W_DEQP_BUILD
 #define ZERO2W_DEQP_BUILD "unknown"
 #endif
 
 static atomic_t s_since_s; /* the uptime of the last case's start or end */
+static size_t s_c_high;    /* the C heap's high-water mark at the last case's end */
 
-/* deqp_log.c: a case begins or has ended */
-void osal_zephyr_mali_board_feed(void)
+static struct yd_h618_osal_counts counts(void)
 {
-	static uint64_t lost;
 	struct yd_h618_osal_counts c = {0};
 	unsigned int key = irq_lock();
 
 	(void)yd_h618_osal_counts(&c);
 	irq_unlock(key);
-	if (c.lost != lost) {
-		printk("deqp: %u of the GPU's kicks lost up to here\n", (uint32_t)c.lost);
-		lost = c.lost;
+	return c;
+}
+
+/* deqp_log.c, before a case's first record and before its result: how much of
+ * the GPU's work was lost since the last call. Afterwards no work is under way
+ * and the next read is not withheld. */
+uint32_t zero2w_deqp_lost(void)
+{
+	static uint32_t told;
+	struct sys_memory_stats m;
+	uint32_t lost;
+
+	glFinish();
+	lost = yakogl_gpu_work_lost() - told;
+	if (lost != 0u) {
+		uint8_t px[4];
+
+		glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
+		/* the read's own error is no error of the next case */
+		for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; i++) {
+		}
+		told += lost;
 	}
-	if (c.dead != 0u) {
+	if (malloc_runtime_stats_get(&m) == 0) {
+		s_c_high = m.max_allocated_bytes;
+	}
+	return lost;
+}
+
+/* However the row ends: how much memory it needed. No lock is taken here: the
+ * end may have come while the main thread held the C heap's. */
+static void marks(void)
+{
+	printk("deqp: marks: GPU memory %u of %u KiB, C heap %u of %u KiB, tiler heap %u of %u KiB\n",
+	       counts().live_pages_high * 4u, CONFIG_YAKOGL_MALI_CARVEOUT_BYTES / 1024,
+	       (uint32_t)(s_c_high / 1024u), CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE / 1024,
+	       (uint32_t)(osal_zephyr_mali_jm_heap_high() / 1024u),
+	       CONFIG_YAKOGL_MALI_JM_HEAP_BYTES / 1024);
+}
+
+/* deqp_log.c: a case begins or has ended */
+void osal_zephyr_mali_board_feed(void)
+{
+	if (counts().dead != 0u) {
 		orangepi_zero2w_end("the GPU is dead, the row is over");
 	}
 	atomic_set(&s_since_s, (atomic_val_t)(k_uptime_get() / MSEC_PER_SEC));
@@ -75,6 +124,7 @@ K_THREAD_DEFINE(deqp_watch, 4096, watch, NULL, NULL, NULL, K_PRIO_COOP(2), 0, 0)
 static int zero2w_deqp_report(void)
 {
 	printk("zero2w_deqp: build %s\n", ZERO2W_DEQP_BUILD);
+	orangepi_zero2w_at_end(marks);
 	return 0;
 }
 SYS_INIT(zero2w_deqp_report, APPLICATION, 1);

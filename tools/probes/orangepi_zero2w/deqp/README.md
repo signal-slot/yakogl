@@ -21,6 +21,14 @@ the image left in RAM.
   of the case's name. The host finds the name by it, so a lost line never moves
   a result to another case. 400 cases that all fail fit into the 50 KiB with the
   library's own lines.
+- **A loss of GPU work** stands in the record of the case that had it
+  (`lost=<n>`; `GPU work lost during this case` in the result, also of a case that
+  passed). At a case's end the image waits for the GPU and makes the one read the
+  GL library withholds after a loss, so the next case begins clean.
+- **The memory a row needed.** At its end the image prints the high-water marks
+  of the GPU memory and the C heap and how far the GPU wrote into the tiler heap;
+  `run` shows the line after each row. The C heap's is as of the last case that
+  ended.
 - **The end of a row.** In order of how the host reads it:
 
   | What happened | The case that ran | The others |
@@ -65,7 +73,7 @@ python3 $D/opi_deqp.py run $S --image build/z/opi_deqp/zephyr/zephyr.bin
 python3 $D/opi_deqp.py status $S   # the cases that did not pass, and the count of each status
 ```
 
-`run` can be stopped and started again at any time: it collects the row that was
+`status` lists a case that passed with a loss, too. `run` can be stopped and started again at any time: it collects the row that was
 on the board and goes on with the cases that are left. It ends with exit status 0
 when every case has a result and with 3 when the board needs a hand; the message
 says what. After a power cycle the same command goes on.

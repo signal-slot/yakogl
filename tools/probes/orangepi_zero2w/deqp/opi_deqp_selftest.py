@@ -52,8 +52,9 @@ class FakeBoard:
             if i + 1 == self.per_row:
                 return "\n".join(out + [od.LIFETIME + ", at 1800000 ms"]) + "\n", 7, 0
             out.append("yakogl: a line of the library")
-            out.append("=Pass 12" if what == "Pass" else "=%s 7 Image\tcomparison failed" % what)
-        out.append(od.DONE + "some")
+            out.append({"Pass": "=Pass 12", "lossy": "=Pass 12 lost=2"}.get(
+                what, "=%s 7 Image\tcomparison failed" % what))
+        out += [od.DONE + "some", od.MARKS + "GPU memory 5 of 9 KiB"]
         return "\n".join(out) + "\n", stage, verdict
 
     def boot(self):
@@ -107,6 +108,24 @@ class Deqp(noua_selftest.Noua):
         self.assertIn("fatal error", got[n[6]][2])
         console = od.read(os.path.join(self.top, "row-0001", "console.txt"))
         self.assertIn("deqp: Fail %s\n" % n[2], console)
+        self.assertIn(": GPU memory 5 of 9 KiB\n", out)
+
+    def test_a_loss_stands_with_the_case_that_had_it(self):
+        n = self.names[:4]
+        text = "\n".join(s % od.fnv(c) for c, s in zip(n, (
+            "@1 %016x\n=Fail 3 lost=1 Image comparison failed", "@2 %016x\n=Pass 4",
+            "@3 %016x\n=Pass 5 lost=2", "@4 %016x\n=Fail 6 lost in space")))
+        self.assertEqual(od.decode(text, n, None)[0], {
+            n[0]: ("Fail", "3", "GPU work lost during this case: 1; Image comparison failed"),
+            n[1]: ("Pass", "4", ""),
+            n[2]: ("Pass", "5", "GPU work lost during this case: 2"),
+            n[3]: ("Fail", "6", "lost in space")})
+        # status names it, although it passed
+        self.assertEqual(self.drive(FakeBoard(self.region, {n[1]: "lossy"}))[0], 0)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            od.main(["status", self.top, "--only", GROUP])
+        self.assertIn("Pass\t%s\tGPU work lost during this case: 2\n" % n[1], out.getvalue())
 
     def test_the_end_of_the_lifetime_is_no_case_s_fault(self):
         board = FakeBoard(self.region, {}, per_row=5)
@@ -156,11 +175,11 @@ class Deqp(noua_selftest.Noua):
 
     def test_a_row_fits_the_console(self):
         """400 cases, each failing with the longest message, and 5 KiB more."""
-        line = len("@400 0123456789abcdef\n=CompatibilityWarning 120000 \n") + 48
+        line = len("@400 0123456789abcdef\n=CompatibilityWarning 120000 lost=4294967295 \n") + 48
         self.assertLess(400 * line + 5000, (od.nl.ZONE_BYTES // od.nl.SLOT - 1) * od.nl.TEXT)
 
     def test_the_slice_is_the_tree_s(self):
-        self.drive(FakeBoard(self.region, {self.names[1]: "Fail"}))
+        self.drive(FakeBoard(self.region, {self.names[1]: "Fail", self.names[2]: "lossy"}))
         out = os.path.join(self.t.name, "2026-12-28-zero2w-gles2-01234567")
         self.assertEqual(od.main(["slice", self.top, out, "--commit", "01234567" * 5, "--date", "2026-12-28"]), 0)
         import subprocess
@@ -173,9 +192,11 @@ class Deqp(noua_selftest.Noua):
         c = od.read(os.path.join(od.REPO, "driver/samples/zephyr/deqp/src/deqp_log.c"))
         self.assertIn('printk("@%u %016llx\\n"', c)
         self.assertIn('printk("=%s %u", status', c)
+        self.assertIn('printk(" lost=%u", lost)', c)
         self.assertTrue(re.search(r"0xcbf29ce484222325u.*0x100000001b3u", c, re.S))
         b = od.read(os.path.join(od.REPO, "driver/samples/zephyr/deqp/src/zero2w_board.c"))
         self.assertIn(od.TOO_LONG + "%d s", b)
+        self.assertIn(od.MARKS + "GPU", b)
 
 
 def load_tests(loader, _tests, _pattern):
