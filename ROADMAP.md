@@ -258,10 +258,21 @@ to be measured. The runner is `tools/board.sh imx8mn` (serial console only;
 owner's: the final product's picture is 800x800 on Waveshare's round
 3.4-inch HDMI panel, through the board's one MIPI-DSI to ADV7535 HDMI output.
 The criterion above stays as it is for this board; the 800x800 picture is
-added to it. What was found so far (the panel's timing, the path's mode
-limits, what the HDMI path accepted on the board) is in
-`docs/notes/imx8mn-display-800x800.md`. What is in place and what is not is
-read from the records, not written here: `python3 -I tools/cts/slices.py
+added to it. What holds now: the board's facts are recorded and the farm's
+access is complete from the farm; the GPU back end is selected by one Cargo
+feature; a standalone boot from the board's own eMMC has run (its slice);
+our image powers the GPU and the 800x800 offscreen read-back in `gl_test`
+passes against its reference; the display image comes up at 800x800 inside
+the HDMI frame, and the board sends the Waveshare panel's mode (their
+slices). What is open: one whole dEQP-GLES2 tree with 0 Fail, the three
+benchmarks (glmark2 does not run yet, its image does not link), and the
+NanoKVM region compare of the 800x800 picture, since the NanoKVM loses
+capture on our signal while it keeps Linux's; the suspect is a difference
+in the signal, which `docs/notes/imx8mn-display-800x800.md` follows. Its
+findings so far (the panel's timing, the path's mode limits, what the HDMI
+path accepted on the board) are there, the GPU facts in
+`docs/notes/pre-study-imx8mn-evk.md` and `docs/notes/imx8mn-gc-differences.md`.
+The slices are the record, not this text: `python3 -I tools/cts/slices.py
 state --board imx8mn`. Stage 5 is not claimed for this board until its
 standalone boot, one whole dEQP-GLES2 tree with 0 Fail, the three
 benchmarks and the 800x800 picture each have their slice.
