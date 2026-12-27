@@ -6,7 +6,9 @@
 # (tools/board/imx8mn.sh), its console route under --dry-run, its console
 # driver's allow-list and scan, and runs against a fake console that replays
 # the board's recorded transcript (the U-Boot and Linux lines of the survey,
-# docs/notes/pre-study-imx8mn-evk.md) and receives the image by YMODEM.
+# docs/notes/pre-study-imx8mn-evk.md) and receives the image by YMODEM;
+# and the tree verb on a fake 29-entry console (section 8): the table staged
+# once, boot.scr's boots played from the partition, the console split per entry.
 # No input key: what it reads is not traced (it runs board.sh), so it runs
 # every time.
 # gate-row: row: tools   board.sh self-test: imx8mn
@@ -79,12 +81,12 @@ out=$(dry imx8mn status 2>&1)
 rc=$?
 check "imx8mn status --dry-run: rc 0, the console's state read, nothing else" \
     eval '[ "$rc" = 0 ] && hs "$out" | grep -q "status <BOARD_UART>" && untouched'
-for v in install uninstall default nodefault tree gm; do
+for v in install uninstall default nodefault gm; do
     out=$(dry imx8mn $v x y 2>&1)
     rc=$?
     [ "$rc" = 2 ] && hs "$out" | grep -q "'$v' is refused" || { echo "imx8mn $v: rc $rc: $out" >> "$S/why"; echo bad >> "$S/badverb"; }
 done
-check "imx8mn: install, uninstall, default, nodefault, tree, gm refused with rc 2" eval '[ ! -e "$S/badverb" ]'
+check "imx8mn: install, uninstall, default, nodefault, gm refused with rc 2" eval '[ ! -e "$S/badverb" ]'
 out=$(BOARD_BOOT=uboot-mmc dry imx8mn run "$S/img/imx8mn.bin" "$S/logs" 2>&1)
 rc=$?
 check "imx8mn: BOARD_BOOT other than uboot-loady refused (rc 2)" eval '[ "$rc" = 2 ] && hs "$out" | grep -q "not one of: uboot-loady"'
@@ -184,7 +186,11 @@ if scen == "busy":
     c.close()
     sys.exit(0)
 pend = bytearray()
+# the tree scenarios keep the board across clients: stage, arm, the console
+# of the boots and disarm are one client each, in turn
+MULTI = scen.startswith("tree")
 def get(t):
+    global c
     end = time.time() + t
     while not pend:
         left = end - time.time()
@@ -198,7 +204,14 @@ def get(t):
         except OSError:
             d = b""
         if not d:
-            raise SystemExit(0)
+            if not MULTI:
+                raise SystemExit(0)
+            c.close()
+            try:
+                c, _ = srv.accept()
+            except OSError:
+                raise SystemExit(0)
+            continue
         pend.extend(d)
     return pend.pop(0)
 def getn(n, t=10):
@@ -251,6 +264,42 @@ def boot_linux():
     global mode
     c.sendall(LINUX)
     mode = "login"
+def image_out(i):
+    """entry i of the dEQP image: its build line, selector, two cases (entry 0
+    one accepted NotSupported more, FAKE_FAIL's entry a Fail), done, summary"""
+    cs = [("Pass", "dEQP-GLES2.functional.fake.e%02d.a" % i),
+          ("Fail" if os.environ.get("FAKE_FAIL") == str(i) else "Pass", "dEQP-GLES2.functional.fake.e%02d.b" % i)]
+    if i == 0:
+        cs.append(("NotSupported", "dEQP-GLES2.functional.fake.ns"))
+    t = (b"## Starting application at 0x60000000 ...\r\n*** Booting Zephyr OS build selftest ***\r\nboard: watchdog armed\r\n"
+         b"I: sample: build tree=%s table=6c5b8a70\r\nI: deqp: selector %d\r\n" % (os.environ.get("FAKE_COMMIT", "0000000").encode(), i))
+    for st, n in cs:
+        t += b"deqp: %s %s\r\n" % (st.encode(), n.encode())
+    np, nf, nn = sum(x == "Pass" for x, _ in cs), sum(x == "Fail" for x, _ in cs), sum(x == "NotSupported" for x, _ in cs)
+    t += b"deqp: done: %d passed, %d failed, %d not supported, 0 warnings, complete=1\r\n" % (np, nf, nn)
+    t += b"deqp: summary: %d cases begun, %d with a result, 0 without\r\nI: sample done (0): resetting the SoC\r\n" % (len(cs), len(cs))
+    return t
+def table_boots():
+    """boot.scr's counted table (tools/board/imx8mn-boot.cmd) on the partition
+    the staging wrote: a boot per entry, then its own disarm and Linux;
+    treefall: entry 5's selector does not read back and it falls to Linux"""
+    mnt = os.environ.get("FAKE_MNT") or os.path.join(outdir, "mnt")
+    while os.path.exists(mnt + "/boot.scr"):
+        c.sendall(SPL + b"0\r\n** Booting bootflow 'mmc@30b60000.bootdev.part_1' with script\r\n")
+        left = open(mnt + "/yakogl/left").read()
+        ll, nn = int(left[:2]), int(left[3:5])
+        if ll == 0:
+            c.sendall(b"yakogl: no boots left, removing boot.scr, booting Linux\r\n")
+            os.remove(mnt + "/boot.scr")
+            break
+        i = nn - ll
+        if scen == "treefall" and i == 5:
+            c.sendall(b"yakogl: the selector did not read back from SNVS LPGPR1..2\r\nyakogl: default used up or load failed, booting Linux\r\n")
+            break
+        c.sendall(b"yakogl: entry 0x%x selector 0x5345%04x\r\n" % (i, i))
+        open(mnt + "/yakogl/left", "w").write("%02d/%02d\n" % (ll - 1, nn))
+        c.sendall(b"3290928 bytes read in 16 ms (196.2 MiB/s)\r\nyakogl: go 0x60000000\r\n" + image_out(i))
+    boot_linux()
 def after_reset():
     c.sendall(SPL)
     k = get(2.2)
@@ -300,7 +349,10 @@ while True:
             open(mnt + "/yakogl/zephyr.bin", "ab").write(b"x")
         c.sendall(b"\r\n" + (r.stdout + r.stderr).replace(mnt.encode(), b"/run/media/boot-mmcblk2p1").replace(b"\n", b"\r\n") + SHELL)
     elif mode == "shell":
-        if cmd == "reboot":
+        if cmd == "reboot" and MULTI:
+            c.sendall(b"\r\n[  OK  ] Stopped target Graphical Interface.\r\nreboot: Restarting system\r\n")
+            table_boots()
+        elif cmd == "reboot":
             c.sendall(b"\r\n[  OK  ] Stopped target Graphical Interface.\r\nreboot: Restarting system\r\n")
             after_reset()
         else:
@@ -826,5 +878,109 @@ check "boot.cmd, a left that is not LL or LL/NN (one digit, not digits, more lef
 check "boot.cmd: the selector addresses are written in one place, LPGPR1 and LPGPR2 of SNVS_HP at 0x30370000, and LPGPR0 never" \
     eval '[ "$(grep -c "0x3037009[48]" "$HERE/board/imx8mn-boot.cmd")" = 2 ] && ! grep -v "^#" "$HERE/board/imx8mn-boot.cmd" | grep -q "0x30370090" &&
           [ "$(grep -v "^#" "$HERE/board/imx8mn-boot.cmd" | grep -c "^ *mw\.l ")" = 2 ]'
+
+echo "== 8. tree: the whole table, staged once, one console of its boots, split per entry"
+# The dEQP image (both watchdog lines, the dEQP end line) and its ELF beside it
+# (tools/imx8mn-image-preflight.py reads it): one PT_LOAD at 0x60000000; the
+# ELF of the refused case has a segment past 0x70000000.
+TI=$S/tree-img; mkdir -p "$TI/ok" "$TI/far"
+mkimg "$TI/ok/zephyr.bin" 4194304 'board: watchdog armed gc_wdog_arm: armed deqp: summary: '
+cp "$TI/ok/zephyr.bin" "$TI/far/zephyr.bin"
+cp "$S/img/imx8mn-gl_test.bin" "$TI/gl.bin"
+printf ' gc_wdog_arm: armed\0' >> "$TI/gl.bin"
+python3 -I -c '
+import importlib.util, sys
+sp = importlib.util.spec_from_file_location("x2pre", sys.argv[1] + "/x2-image-preflight.py")
+x2 = importlib.util.module_from_spec(sp); sp.loader.exec_module(x2)
+open(sys.argv[2], "wb").write(x2.make_elf([(0x60000000, 0x400000, x2.MARKER)]))
+open(sys.argv[3], "wb").write(x2.make_elf([(0x60000000, 0x400000, x2.MARKER), (0x6fff0000, 0x10001, b"")]))
+' "$HERE" "$TI/ok/zephyr.elf" "$TI/far/zephyr.elf"
+cp "$TI/ok/zephyr.elf" "$TI/gl.elf"
+TT=$HERE/cts/imx8mp-full-tree.txt
+out=$(TREE_IMAGE=$TI/ok/zephyr.bin dry imx8mn tree "$TT" "$S/tree-dry" 2>&1)
+rc=$?
+check "imx8mn tree --dry-run: rc 0; the preflight, stage --table of the image with 29 entries, arm 29, the console of 29 boots, disarm, the split and stage 1, in that order; nothing written" \
+    eval '[ "$rc" = 0 ] && o=$(hs "$out" | grep -o "imx8mn-image-preflight.py\|=== imx8mn tree: stage --table [^ ]*zephyr.bin 29\|=== imx8mn tree: arm 29\|tree <BOARD_UART> .*--entries 29\|=== imx8mn tree: disarm\|imx8mn-console-split.py --count 29\|es2_stage1" | sed "s/ [^ ]*zephyr.bin / IMG /" | tr "\n" "|") &&
+          [ "$o" = "imx8mn-image-preflight.py|=== imx8mn tree: stage --table IMG 29|=== imx8mn tree: arm 29|tree <BOARD_UART> <rundir>/console.raw <rundir>/console.ts --entries 29|=== imx8mn tree: disarm|imx8mn-console-split.py --count 29|es2_stage1|" ] &&
+          [ ! -e "$S/tree-dry" ] && untouched || { echo "$out" > "$S/why"; false; }'
+check "imx8mn tree --dry-run: each entry bounded by the dEQP bound (720 s) plus the reset grace, and the U-Boot boot time to its go" \
+    eval 'hs "$out" | grep -q "per entry <= 120 s to .yakogl: go. (the first 420 s), <= 840 s to U-Boot SPL (deqp 720 s + 120 s)"'
+out=$(dry imx8mn tree "$TT" "$S/tree-dry" 2>&1)
+rc=$?
+check "imx8mn tree without TREE_IMAGE: rc 2, the image named as the lack" eval '[ "$rc" = 2 ] && hs "$out" | grep -q "needs TREE_IMAGE="'
+out=$(TREE_IMAGE=$TI/gl.bin TREE_ELF=$TI/gl.elf dry imx8mn tree "$TT" "$S/tree-dry" 2>&1)
+rc=$?
+check "imx8mn tree of an image that is not the dEQP sample's: rc 2" eval '[ "$rc" = 2 ] && hs "$out" | grep -q "is not a dEQP image"'
+out=$(TREE_IMAGE=$TI/far/zephyr.bin dry imx8mn tree "$TT" "$S/tree-dry" 2>&1)
+rc=$?
+check "imx8mn tree of an image whose ELF ends past 0x70000000: refused by the preflight (rc 3), nothing staged" \
+    eval '[ "$rc" = 3 ] && hs "$out" | grep -q "preflight: window FAIL" && ! hs "$out" | grep -q "stage --table" && [ ! -e "$S/tree-dry" ]'
+awk '!/^#/' "$TT" "$TT" "$TT" "$TT" > "$S/tree-116.txt"
+out=$(TREE_IMAGE=$TI/ok/zephyr.bin dry imx8mn tree "$S/tree-116.txt" "$S/tree-dry" 2>&1)
+rc=$?
+check "imx8mn tree of a table of 116 entries: rc 2 (the counted boot takes 1 to 99)" eval '[ "$rc" = 2 ] && hs "$out" | grep -q "takes 1 to 99"'
+
+# the fake board through the whole tree: stage and arm write the partition,
+# `reboot` plays boot.scr's 29 boots from it (each entry's image lines), then
+# its own disarm and NXP's login; disarm is a fourth client
+printf '%s\n' "dEQP-GLES2.functional.fake.ns  # the fake's one accepted NotSupported" > "$S/tree-accepted.txt"
+{ for i in $(seq 0 28); do printf 'dEQP-GLES2.functional.fake.e%02d.a\ndEQP-GLES2.functional.fake.e%02d.b\n' "$i" "$i"; done
+  echo dEQP-GLES2.functional.fake.ns; } > "$S/tree-mustpass.txt"
+FAKE_COMMIT=$(git -C "$REPO" rev-parse --short=9 HEAD); export FAKE_COMMIT
+treerun() { # treerun SCENARIO OUTDIR: the tree on a fresh partition; TM the partition, TRC the exit status, TOUT the output
+    TM=$S/mnt-$1-$(date +%s%N); mkdir -p "$TM"; echo tee > "$TM/tee.bin"; export FAKE_MNT=$TM
+    fake "$1"
+    TOUT=$(TREE_IMAGE=$TI/ok/zephyr.bin BOARD_ACCEPTED=$S/tree-accepted.txt BOARD_MUSTPASS=$S/tree-mustpass.txt real tree "$TT" "$2" 2>&1)
+    TRC=$?
+    rm -f "$2.typed"; cp "$FB/typed.log" "$2.typed" 2> /dev/null
+    fake_end
+    unset FAKE_MNT
+}
+treerun tree "$S/tree-ok"
+TO=$S/tree-ok
+check "fake tree: rc 0, stage 1 PASS, TREE-EXIT; the board left with none of our files (boot.scr, /yakogl gone), tee.bin there" \
+    eval '[ "$TRC" = 0 ] && hs "$TOUT" | grep -qx "stage1: PASS" && hs "$TOUT" | grep -qx TREE-EXIT &&
+          [ ! -e "$TM/boot.scr" ] && [ ! -e "$TM/yakogl" ] && [ -s "$TM/tee.bin" ] || { echo "$TOUT" > "$S/why"; false; }'
+check "fake tree: the image staged once as the table form (left 29/29), armed once with the count checked, reboot typed once, nothing typed at U-Boot" \
+    eval '[ "$(grep -c "^shell> mv .*/yakogl/zephyr.bin.part " "$TO.typed")" = 1 ] && grep -q "echo MjkvMjkK | base64 -d >> .*/yakogl/left.part" "$TO.typed" &&
+          [ "$(grep -c "^shell> mv .*/boot.scr.part " "$TO.typed")" = 1 ] && grep -q "grep -qx -e 29 -e 29/29 " "$TO.typed" &&
+          [ "$(grep -c "^shell reboot\$" "$TO.typed")" = 1 ] && ! grep -q "^uboot " "$TO.typed" || { cp "$TO.typed" "$S/why"; false; }'
+# entry_file I: e<I>.console.txt of the fake tree is entry I's part only
+entry_file() {
+    f=$(printf "%s/e%02d.console.txt" "$TO" "$1")
+    [ "$(sed -n 1p "$f")" = "# SPDX-License-Identifier: Apache-2.0" ] && sed -n 3p "$f" | grep -q "^# i.MX 8M Nano EVK console (UART2) of entry e" &&
+        [ "$(grep -c "^I: deqp: selector $1\$" "$f")" = 1 ] && [ "$(grep -c "deqp: selector" "$f")" = 1 ] && sed -n 4p "$f" | grep -q "sample: build tree=" &&
+        tail -1 "$f" | grep -q "sample done (0)" && ! grep -q "U-Boot\|yakogl:" "$f"
+}
+check "fake tree: e00..e28.console.txt, each its entry only (its selector, build line to sample done, no U-Boot line), with the three # lines" \
+    eval '[ "$(ls "$TO"/e[0-9][0-9].console.txt | wc -l)" = 29 ] && [ "$(for i in $(seq 0 28); do entry_file "$i" || echo "e$i"; done)" = "" ]'
+check "fake tree: tree.txt has the 29 rows and each entry a run directory <YYYYMMDD-HHMM>-eNN-<sha8>/console.txt for the gate" \
+    eval 's8=$(sha256sum "$TI/ok/zephyr.bin" | cut -c1-8); [ "$(wc -l < "$TO/tree.txt")" = 29 ] && [ "$(cut -f1 "$TO/tree.txt" | sed -n 29p)" = e28 ] &&
+          [ "$(ls -d "$TO"/[0-9]*-e[0-9][0-9]-"$s8" | wc -l)" = 29 ] && cmp -s "$TO/e17.console.txt" "$(ls -d "$TO"/[0-9]*-e17-"$s8")/console.txt"'
+check "fake tree: the capture record (meta.txt, console.raw, console.txt, events.log): 29 entry_go and 29 entry_reset in order, boot.scr removed itself, Linux back, measured on the i.MX 8M Nano EVK" \
+    eval 'c=$(ls -d "$TO"/*-tree-* | sed -n 1p); [ -s "$c/console.raw" ] && [ -s "$c/console.txt" ] &&
+          [ "$(sed -n "s/^imx8mn: [0-9.]* entry_go //p" "$c/events.log" | tr "\n" " ")" = "$(seq -s " " 0 28) " ] &&
+          [ "$(grep -c " entry_reset " "$c/events.log")" = 29 ] && grep -q " disarmed_self " "$c/events.log" && grep -q " linux_back" "$c/events.log" &&
+          ! grep -q " entry_wrong " "$c/events.log" && grep -qx "entries=29" "$c/meta.txt" && grep -qx "disarmed=yes" "$c/meta.txt" &&
+          grep -q "^measured_on=the i.MX 8M Nano EVK" "$c/meta.txt" && ! grep -rq "$FBADDR" "$TO"'
+check "fake tree: slice.txt for tools/cts/log/<date>-imx8mn-gles2-<sha8>/ (board imx8mn, set gles2, listed all, the commit of the build line, the scope on the 8M Nano EVK)" \
+    eval 'h=$(git -C "$REPO" rev-parse HEAD); [ "$(sed -n "4,\$p" "$TO/slice.txt" | tr "\n" "|")" = "board=imx8mn|set=gles2|commit=$h|date=$(date +%F)|result=cases|listed=all|scope=entries 0-28 of tools/cts/imx8mp-full-tree.txt, measured on the i.MX 8M Nano EVK|" ] &&
+          sed -n 3p "$TO/slice.txt" | grep -q "^# $(date +%F)-imx8mn-gles2-$(printf %.8s "$h"): "'
+SL=$S/tree-slice/$(date +%F)-imx8mn-gles2-$(git -C "$REPO" rev-parse --short=8 HEAD); mkdir -p "$SL"; cp "$TO/slice.txt" "$TO"/e*.console.txt "$SL/"
+check "fake tree: a slice made of slice.txt and the eNN consoles reads 59 cases (slices.py cases) and passes slices.py check" \
+    eval 'o=$(python3 -I "$HERE/cts/slices.py" cases "$SL" 2>&1) && hs "$o" | grep -q "cases.tsv: 59 cases from dEQP consoles (29)" &&
+          python3 -I "$HERE/cts/slices.py" check "$SL" > "$S/why" 2>&1'
+check "fake tree into an OUTDIR that has a tree: rc 2, nothing typed" eval 'treerun tree "$S/tree-ok"; [ "$TRC" = 2 ] && hs "$TOUT" | grep -q "never overwritten" && [ ! -s "$S/tree-ok.typed" ]'
+FAKE_FAIL=7; export FAKE_FAIL
+treerun tree "$S/tree-fail"
+unset FAKE_FAIL
+check "fake tree with a Fail in entry 7: every entry split, stage 1 FAIL (Fail 1), rc 1, disarmed" \
+    eval '[ "$TRC" = 1 ] && hs "$TOUT" | grep -qx "Fail 1" && hs "$TOUT" | grep -q "^stage1: FAIL" && [ "$(ls "$S"/tree-fail/e*.console.txt | wc -l)" = 29 ] &&
+          [ ! -e "$TM/boot.scr" ] && [ ! -e "$TM/yakogl" ]'
+treerun treefall "$S/tree-fall"
+check "fake tree whose entry 5 falls through to Linux (selector not read back): rc 6, fell_through named, disarmed (boot.scr still armed there: removed), entries 0..4 split, the rest reported missing" \
+    eval '[ "$TRC" = 6 ] && hs "$TOUT" | grep -q "fell_through before entry 5: yakogl: " && [ ! -e "$TM/boot.scr" ] && [ ! -e "$TM/yakogl" ] &&
+          [ "$(ls "$S"/tree-fall/e*.console.txt | wc -l)" = 5 ] && hs "$TOUT" | grep -q "entry 5 is missing" || { echo "$TOUT" > "$S/why"; false; }'
+check "the tree runs: no ssh, scp or other stub ran" untouched
 
 part_end
