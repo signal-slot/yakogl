@@ -414,10 +414,10 @@ const _: () = assert!(offset_of!(crate::backend::GlesDraw, num_vs_ubos) == 4224)
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, num_fs_ubos) == 4225);
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, target_alpha_bits_rt) == 4226);
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, target_tiled) == 4230);
+const _: () = assert!(offset_of!(crate::backend::GlesDraw, index_bounds_valid) == 4231);
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, target_cpus) == 4232);
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, target_pitches) == 4264);
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, target_layers) == 4280);
-const _: () = assert!(offset_of!(crate::backend::GlesDraw, index_bounds_valid) == 4231);
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, index_min) == 4296);
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, index_max) == 4300);
 const _: () = assert!(size_of::<crate::backend::YakoglBackend>() == 240);
