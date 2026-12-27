@@ -394,3 +394,106 @@ fn the_guard_is_the_model_s_gates() {
     assert_eq!((g.refused(), g.refused()), (Some(TCON_TV0), None));
     assert!(m.writes.borrow().is_empty());
 }
+
+const BLANK: Config = Config { show: Show::Background(0x10_2030), ..LAYER };
+
+/// No layer before the first flip, and then all of it.
+#[test]
+fn a_background_has_no_layer_until_the_first_flip() {
+    let m = DisplayModel::cold();
+    let (r, stages, _) = run(&m, &BLANK);
+    assert!(r.is_ok());
+    assert_eq!(stages, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14]);
+    assert_eq!((m.peek(DE_UI6, 4), m.peek(DE_BLEND, 4), m.peek(DE_BLEND + 0x88, 4)), (0, 1, 0x10_2030));
+    let s = shown(FB);
+    let n = m.writes.borrow().len();
+    assert!(flip_at(&m, &s, true, 3, |_| 0).is_ok());
+    let got: Vec<_> = m.writes.borrow()[n + 1..].iter().map(|w| (w.0, w.1)).collect();
+    let layer = DisplayModel::cold();
+    assert!(run(&layer, &Config { show: Show::Window(s, 0x10_2030), ..LAYER }).0.is_ok());
+    let all: Vec<_> = layer.writes.borrow().iter().map(|w| (w.0, w.1)).collect();
+    assert!(all.windows(got.len()).any(|w| w == got), "the same writes as the chain's own layer stage");
+}
+
+fn shown(pa: u32) -> de::Surface {
+    de::Surface { pa, pitch: 4096, w: 1024, h: 600, x: 128, y: 60, format: de::Format::Xbgr8888 }
+}
+
+/// The caller's loop: a look every `every_us`, `pause(n)` more before look n;
+/// at most 60 ms.
+fn flip_at(
+    m: &DisplayModel,
+    s: &de::Surface,
+    whole: bool,
+    every_us: u64,
+    pause: impl Fn(u32) -> u64,
+) -> Result<Blanking, i32> {
+    let g = Guard::new(m);
+    let mut b = flip_wait(&g, m.now_us.get());
+    let end = m.now_us.get() + 60_000;
+    for n in 0.. {
+        m.now_us.set(m.now_us.get() + every_us + pause(n));
+        match flip(&g, &mut b, m.now_us.get(), s, whole) {
+            Err(e) if e == -EAGAIN && m.now_us.get() < end => (),
+            r => return r.map(|()| b),
+        }
+    }
+    unreachable!()
+}
+
+/// Wherever in the frame the wait begins, the address is written before the
+/// display engine starts to read (28 lines at 720p, `TV_CTL_REG`), once, and
+/// the wait is at most a frame.
+#[test]
+fn a_flip_is_in_the_blanking_from_every_phase() {
+    for mode in [HD720_60, FHD1080_60] {
+        let m = DisplayModel::cold();
+        assert!(run(&m, &Config { mode, ..BLANK }).0.is_ok());
+        for k in 0..400 {
+            m.now_us.set(m.now_us.get() + 1_000 + 41 * k);
+            let (n, t0, frame) = (m.writes.borrow().len(), m.now_us.get(), m.scan().0);
+            let b = flip_at(&m, &shown(FB + 0x1000 * k as u32), false, 5, |_| 0).unwrap();
+            assert!(b.line < 28 && b.late == 0, "{k}: {b:?}");
+            assert_eq!(m.scan(), (frame + 1, b.line), "{k}: the next blanking");
+            assert!(m.now_us.get() - t0 < 16_700, "{k}");
+            let w: Vec<_> = m.writes.borrow()[n..].iter().map(|w| w.0).collect();
+            assert_eq!(w, [TCON_TV0 + 4, DE_UI6 + 0x10], "{k}: the flag and the address alone");
+        }
+    }
+}
+
+/// A look that comes late (an interrupt, a thread) never writes into the
+/// picture: that blanking is let go by.
+#[test]
+fn a_late_look_waits_for_the_next_blanking() {
+    let mut late = 0;
+    for start in 0..60 {
+        let m = DisplayModel::cold();
+        assert!(run(&m, &BLANK).0.is_ok());
+        m.now_us.set(m.now_us.get() + 277 * start);
+        // 3 ms away at one look: over the blanking for some of the starts
+        let b = flip_at(&m, &shown(FB), false, 5, |n| if n == 1000 { 3_000 } else { 0 }).unwrap();
+        assert!(b.line < 28, "{start}: {b:?}");
+        late += b.late;
+    }
+    assert!(late > 0, "no start had the pause over a blanking");
+    // looks always too far apart: no write at all
+    let m = DisplayModel::cold();
+    assert!(run(&m, &BLANK).0.is_ok());
+    let n = m.writes.borrow().len();
+    assert_eq!(flip_at(&m, &shown(FB), false, LOOK_US + 1, |_| 0), Err(-EAGAIN));
+    assert!(m.writes.borrow()[n..].iter().all(|w| w.0 == TCON_TV0 + 4));
+}
+
+#[test]
+fn a_flip_without_a_scan_or_a_display_writes_no_layer() {
+    let m = DisplayModel::cold();
+    assert!(run(&m, &BLANK).0.is_ok());
+    m.fault.set(Fault::ScanStands);
+    assert_eq!(flip_at(&m, &shown(FB), true, 5, |_| 0), Err(-EAGAIN));
+    m.fault.set(Fault::None);
+    off(&Guard::new(&m), &mut TestHost::new(&m));
+    let n = m.writes.borrow().len();
+    assert_eq!(flip_at(&m, &shown(FB), true, 5, |_| 0), Err(-EIO));
+    assert_eq!(m.writes.borrow().len(), n);
+}
