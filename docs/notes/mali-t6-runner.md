@@ -216,6 +216,117 @@ row of its own). It covers the logic with a clock of its own, the bridge
 between a fake console and a reader on its pty, and a two-row tree through
 `--run` with a fake `board.sh`.
 
+## The result region: results kept in DRAM across the reset
+
+The serial console bridge cannot be trusted for a tree run (plan #435's
+item t6-bridge-live-probe), and fixing the adapter needs a person. The
+image therefore also keeps its result lines in a region of DRAM that the
+PSCI SYSTEM_RESET back into Armbian does not clear. After the reset the
+runner reads the region over ssh and decodes it into the row's console
+text. This is design (a) of plan #435's item t6-result-path-read: Linux's
+memory map stays as it is, and the region lies below the image's window,
+outside every range the image or `nanopc-t6.sh` loads. The UART still
+carries every line, so the console stays a second record.
+
+The image side is `driver/zephyr/lib/board/nanopc_t6/t6_result_region.c`
+(`CONFIG_YAKOGL_NANOPC_T6_RESULT_REGION`, on by default, with `_ADDR` and
+`_SIZE`). The region is not in the image's devicetree
+(`driver/boards/friendlyarm/nanopc_t6/nanopc_t6.dts`). The image maps it
+only through this file, as device memory (uncached), and a build assert
+keeps it outside `zephyr,sram`.
+
+### Layout
+
+The region starts at physical `0x110000` and is `0xe0000` bytes long. Every
+word is 32 bits, little endian.
+
+| Offset | Size | What | Written by |
+| --- | --- | --- | --- |
+| `0x000` | `0x20` | header slot A | the image |
+| `0x020` | `0x20` | header slot B | the image |
+| `0x040` | `0x10` | arm block | the runner, before the jump |
+| `0x050` | `0xb0` | unused | nobody |
+| `0x100` | up to the end | data: the kept lines, each with its `\n` | the image |
+
+A header slot:
+
+| Offset in the slot | Field |
+| --- | --- |
+| `+0x00` | magic `0x48523654` (`"T6RH"`) |
+| `+0x04` | `seq`: the header's number, 1 for the first one of a run |
+| `+0x08` | `len`: the bytes of data from `0x100` |
+| `+0x0c` | `data_fnv`: FNV-1a 32 over those `len` bytes |
+| `+0x10` | `lines`: the lines stored |
+| `+0x14` | `lost`: kept lines that were not stored (no room left, or longer than 512 bytes) |
+| `+0x18` | `nonce`: the arm block's nonce this run was armed with |
+| `+0x1c` | `check`: FNV-1a 32 over the 28 bytes `+0x00` to `+0x1b` |
+
+The arm block:
+
+| Offset in the block | Field |
+| --- | --- |
+| `+0x00` | magic `0x41523654` (`"T6RA"`) |
+| `+0x04` | `nonce`, chosen by the runner, new for each jump |
+| `+0x08` | `check`: FNV-1a 32 over the 8 bytes `+0x00` to `+0x07` |
+| `+0x0c` | 0 |
+
+FNV-1a 32 is the hash of the case filter's short line (offset basis
+`0x811c9dc5`, prime `0x01000193`, one byte at a time). A check covers the
+words in their little-endian bytes.
+
+### What the image does
+
+- **Not armed.** If the arm block's magic or check is wrong, the image
+  writes nothing to the region and prints `t6: result region 0x<size>@0x<addr>
+  not armed: left as it is`. This covers an image started without an arm,
+  a runner that predates the region, and a cold boot with whatever the DRAM
+  holds.
+- **Armed** (at PRE_KERNEL_1 97: after the UART console, before the console
+  pace at 98). The image clears slot B's magic and check, then writes slot A
+  with `seq` 1, `len` 0 and the arm's nonce. It then puts a printk and
+  stdout hook in front of the console, and prints `t6: result region ...
+  armed (nonce 0x<nonce>) ...`, a line that is kept like any `t6:` line.
+- **Kept lines.** The hook passes every byte on to the UART and gathers
+  lines. Thread context and interrupt context each have their own buffer,
+  because the feeder's printk can arrive in the middle of a thread's line.
+  `\r` is dropped. A line is kept when it starts with one of `deqp: `,
+  `t6: `, `t6_deqp: `, `T6:`, `*** Booting Zephyr OS`, `board: `, `E: ` or
+  `yakogl-refusal:` (`s_keep[]` in the file). Those are the dEQP result
+  lines `deqp: <Status> <case>`, the case filter, `deqp: done:` and `deqp:
+  OK|FAILED`, the start, end and reset lines that `t6-console-row.py`
+  judges, Zephyr's fatal error lines and the refusal lines that the cause
+  map reads. `T6LIVE` markers and other log lines are not kept.
+- **Each kept line** is appended to the data area with its `\n`. Then the
+  next header (`seq + 1`) is written. The header numbered `n` goes into
+  slot A when `n` is odd and into slot B when `n` is even. The check is
+  written last, after a barrier. A line that has no room left, or is longer
+  than 512 bytes, is not stored. It only raises `lost`, and a header is
+  written for it too.
+
+The data only grows, and the slot that is not being written always holds
+the last good header. A reset in the middle of a write can therefore lose
+at most the line being written.
+
+### What a reader does (the runner's side, not in the image)
+
+1. Before the jump, write the arm block with a new nonce. The image reads
+   it uncached, so the write must reach DRAM before the jump (an uncached
+   mapping of the range, or a clean of the lines written).
+2. After the board is back in Armbian, read the region. A slot is valid
+   when its magic and check are right, its nonce is the arm's, `len` is at
+   most `0xe0000 - 0x100`, and the FNV-1a 32 of `data[0, len)` equals
+   `data_fnv`. Of the valid slots, take the one with the higher `seq`. If
+   no slot is valid, the image did not run armed (`noboot`, or an image
+   without the region). Never read that as an empty pass.
+3. `lost` not 0 means that lines are missing from the record. The row is
+   then not whole, as with a console loss.
+
+The region must still be proven on the board. Two things need proof:
+Armbian lets the runner read and write the range, and no firmware or
+kernel driver writes into the range between the image's reset and the
+read. That is plan #435's item t6-memres-probe. The host decoder and the
+runner change are the items t6-memres-decode and t6-memres-runner.
+
 ### Rerunning the rows whose console was lost
 
 `console-lost` rows are the ones to run again; the runner has no retry of its

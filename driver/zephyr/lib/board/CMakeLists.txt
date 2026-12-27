@@ -28,6 +28,9 @@ endif()
 if(CONFIG_YAKOGL_NANOPC_T6)
   zephyr_library_named(yakogl_board_nanopc_t6)
   zephyr_library_sources(nanopc_t6/nanopc_t6.c nanopc_t6/t6_display_record.c)
+  # The result lines kept in DRAM across the reset, when the runner armed it.
+  zephyr_library_sources_ifdef(CONFIG_YAKOGL_NANOPC_T6_RESULT_REGION
+                               nanopc_t6/t6_result_region.c)
   zephyr_include_directories(nanopc_t6)
   add_dependencies(yakogl_board_nanopc_t6 yakogl_drivers_rust)
   # A GL image (the Mali OSAL in it) embeds the CSF firmware and hands it to
