@@ -97,6 +97,10 @@ enum gles_texfmt { GLES_TEXFMT_RGBA8 = 0, GLES_TEXFMT_ETC2_RGB, GLES_TEXFMT_ETC2
 		   * (four halves), 2 bytes (one half, reads (r,0,0,1)), 4 bytes (one
 		   * float). HDR light probes and Qt Quick 3D's shadow maps. */
 		  GLES_TEXFMT_RGBA16F, GLES_TEXFMT_R16F, GLES_TEXFMT_R32F };
+/* 42: a depth texture's storage as the GC7000 lays it out (24-bit unorm
+ * depth over an 8-bit stencil, SUPER_TILED); only asked of the owned_layout
+ * hook, never a binding's format (src/core/backend.rs GLES_TEXFMT_D24S8). */
+#define GLES_TEXFMT_D24S8 42
 
 /* Bytes per texel of a linear (non-block) texel format. */
 static inline uint32_t gles_texfmt_bytes(uint8_t f)
@@ -173,6 +177,9 @@ enum gles_textype { GLES_TEXTYPE_2D = 0, GLES_TEXTYPE_CUBE, GLES_TEXTYPE_2D_ARRA
  * modes, not a hardware's; each backend maps them. */
 enum gles_wrap { GLES_WRAP_REPEAT = 0, GLES_WRAP_MIRRORED_REPEAT, GLES_WRAP_CLAMP_TO_EDGE };
 
+/* gles_texture_bind.owned */
+enum gles_texbind_owned { GLES_TEXBIND_LINEAR = 0, GLES_TEXBIND_OWNED = 1, GLES_TEXBIND_OWNED_DEPTH = 2 };
+
 struct gles_texture_bind {
 	uint8_t  unit;           /* sampler binding = descriptor slot (sh[20 unit..]) */
 	uint8_t  format;         /* enum gles_texfmt */
@@ -184,7 +191,9 @@ struct gles_texture_bind {
 	uint8_t  lod_set;
 	/* 1: the back end owns the storage's layout (the GL core's owned_layout
 	 * hook answered for the texture): base_gpu is the start of that layout
-	 * and stride_texels says nothing about the texels; 0: the linear chain */
+	 * and stride_texels says nothing about the texels; 2: the same for a
+	 * depth texture, laid out as GLES_TEXFMT_D24S8 while format keeps the
+	 * GL core's depth class (R32F); 0: the linear chain */
 	uint8_t  owned;
 	uint64_t base_gpu;       /* GPU VA of the texels (level 0) */
 	uint32_t width, height, stride_texels;

@@ -527,7 +527,7 @@ fn read_hook(f: &Fmt, w: u32, h: u32, layers: u32, levels: u32) -> Result<(), St
         for z in 0..layers {
             let pitch = lw * bpp;
             let mut got = vec![0xeeu8; (pitch * lh) as usize];
-            let r = TexelRect { level: l as u8, layer: z, x: 0, y: 0, w: lw, h: lh };
+            let r = TexelRect { level: l as u8, layer: z, x: 0, y: 0, w: lw, h: lh, ..Default::default() };
             // SAFETY: `got` holds lh rows of lw texels; `b` names the live storage.
             unsafe { read_texels(&b, &r, got.as_mut_ptr(), pitch) };
             let want: Vec<u8> = (0..lh).flat_map(|y| (0..lw).flat_map(move |x| texel_bytes(f, l, z, x, y))).collect();

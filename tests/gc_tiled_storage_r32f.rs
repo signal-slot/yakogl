@@ -541,7 +541,7 @@ fn check_r32f(t: &Tex) {
         let (lw, lh) = level_size(t, l);
         for layer in 0..t.level_layers() {
             let mut got = vec![f32::NAN; (lw * lh) as usize];
-            let r = TexelRect { level: l as u8, layer, x: 0, y: 0, w: lw, h: lh };
+            let r = TexelRect { level: l as u8, layer, x: 0, y: 0, w: lw, h: lh, ..Default::default() };
             // SAFETY: `got` holds lh rows of lw floats; `b` names the live storage.
             unsafe { read_texels(&b, &r, got.as_mut_ptr().cast(), lw * 4) };
             let want = image(t, l, layer);

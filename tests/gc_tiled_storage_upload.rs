@@ -711,7 +711,7 @@ fn check(t: &Tex) {
         let pitch = (lw * t.bpp + 24) as usize;
         for layer in 0..level_layers(t, l) {
             let mut got = vec![0xeeu8; pitch * lh as usize];
-            let r = TexelRect { level: l as u8, layer, x: 0, y: 0, w: lw, h: lh };
+            let r = TexelRect { level: l as u8, layer, x: 0, y: 0, w: lw, h: lh, ..Default::default() };
             // SAFETY: `got` holds lh rows of `pitch` bytes; `b` names the live storage.
             unsafe { read_texels(&b, &r, got.as_mut_ptr(), pitch as u32) };
             for y in 0..lh {
@@ -727,7 +727,7 @@ fn check(t: &Tex) {
     }
     /* and a rectangle inside a level */
     let mut got = vec![0u8; (2 * t.bpp * 3) as usize];
-    let r = TexelRect { level: 0, layer: 0, x: 3, y: 5, w: 2, h: 3 };
+    let r = TexelRect { level: 0, layer: 0, x: 3, y: 5, w: 2, h: 3, ..Default::default() };
     // SAFETY: `got` holds 3 rows of 2 texels.
     unsafe { read_texels(&b, &r, got.as_mut_ptr(), 2 * t.bpp) };
     let texels: Vec<u8> =

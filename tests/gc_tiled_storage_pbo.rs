@@ -469,7 +469,7 @@ fn check_texels(t: &Tex, storage: (u64, usize), salt_of: &dyn Fn(u32, u32, u32, 
         let (lw, lh) = level_size(t, l);
         for layer in 0..level_layers(t, l) {
             let mut got = vec![0xeeu8; (lw * lh * t.bpp) as usize];
-            let r = TexelRect { level: l as u8, layer, x: 0, y: 0, w: lw, h: lh };
+            let r = TexelRect { level: l as u8, layer, x: 0, y: 0, w: lw, h: lh, ..Default::default() };
             // SAFETY: `got` holds lh rows of lw texels; `b` names the live storage.
             unsafe { read_texels(&b, &r, got.as_mut_ptr(), lw * t.bpp) };
             for y in 0..lh {

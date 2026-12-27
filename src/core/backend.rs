@@ -208,6 +208,25 @@ pub const GLES_TEXFMT_RG16I: u8 = 39;
 pub const GLES_TEXFMT_R8: u8 = 40;
 pub const GLES_TEXFMT_RG8: u8 = 41;
 const _: () = assert!(GLES_TEXFMT_RG8 < 64, "the class masks are u64");
+/// A depth texture's storage as the GC7000 lays it out: 24-bit unsigned
+/// normalised depth over an 8-bit stencil in one 32-bit word (Mesa's
+/// `S8_UINT_Z24_UNORM`, etnaviv's D24X8 sampler and D24S8 PE format),
+/// SUPER_TILED. Never a binding's `format` and in no sampled set: only the
+/// question a back end's `owned_layout` hook is asked for an owned depth
+/// texture's layout (`GlesTextureBind::owned` ==
+/// [`GLES_TEXBIND_OWNED_DEPTH`]); the GL core's texels stay R32F
+/// (`gl::hooks::TexelAspect`).
+pub const GLES_TEXFMT_D24S8: u8 = 42;
+const _: () = assert!(GLES_TEXFMT_D24S8 < 64, "the class masks are u64");
+
+/// `GlesTextureBind::owned`: the GL core's linear chain.
+pub const GLES_TEXBIND_LINEAR: u8 = 0;
+/// `GlesTextureBind::owned`: the back end owns the colour storage's layout.
+pub const GLES_TEXBIND_OWNED: u8 = 1;
+/// `GlesTextureBind::owned`: the back end owns the storage of a depth
+/// texture, laid out as [`GLES_TEXFMT_D24S8`]; its texels move as
+/// `gl::hooks::TexelAspect` says.
+pub const GLES_TEXBIND_OWNED_DEPTH: u8 = 2;
 
 /// Is the texel format stored as four bytes R,G,B,A (RGBA8, or the sRGB
 /// class whose bytes are the same and only sample differently)?
@@ -1131,7 +1150,10 @@ pub struct GlesTextureBind {
     /// the start of that layout, the texels are where the back end's
     /// layout puts them, and `stride_texels` says nothing about them. 0:
     /// the GL core's linear chain, as every texture of a back end that owns
-    /// none. Offset 7, what was padding.
+    /// none. Offset 7, what was padding. [`GLES_TEXBIND_OWNED`] (1) for an
+    /// owned colour texture, [`GLES_TEXBIND_OWNED_DEPTH`] (2) for an owned
+    /// depth texture, whose storage is laid out as [`GLES_TEXFMT_D24S8`]
+    /// while `format` keeps the GL core's depth class (R32F).
     pub owned: u8,
     pub base_gpu: u64,
     pub width: u32,

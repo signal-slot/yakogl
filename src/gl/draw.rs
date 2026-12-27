@@ -4697,7 +4697,7 @@ fn cube_face_mean_owned(t: &GlTexture, lv: u32, face: u32, lw: u32, lh: u32) -> 
 
     for y in (0..lh).step_by(sy as usize) {
         for x in (0..lw).step_by(sx as usize) {
-            let r = super::hooks::TexelRect { level: lv as u8, layer: face, x, y, w: 1, h: 1 };
+            let r = super::hooks::TexelRect { level: lv as u8, layer: face, x, y, w: 1, h: 1, ..Default::default() };
             let mut px = [0u8; 8];
             // SAFETY: `px` holds the one RGBA16F texel of `r`, which lies
             // inside the level and layer.
@@ -4876,7 +4876,7 @@ fn dump_bound_texture(t: &GlTexture, binding: u8, tw: u32, rows: u32) {
             if bpt == 0 || bpt > b.len() || y / lh >= u32::from(t.layers.max(1)) {
                 continue;
             }
-            let r = super::hooks::TexelRect { level: 0, layer: y / lh, x, y: y % lh, w: 1, h: 1 };
+            let r = super::hooks::TexelRect { level: 0, layer: y / lh, x, y: y % lh, w: 1, h: 1, ..Default::default() };
             // SAFETY: `b` holds the one texel of `r` (bpt <= 8), which lies
             // inside level 0 of the layer.
             unsafe { super::hooks::read_texels(&super::texture::owned_bind(t), &r, b.as_mut_ptr(), bpt as u32) };

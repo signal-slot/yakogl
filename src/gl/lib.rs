@@ -69,7 +69,7 @@ pub mod backend {
     pub use crate::gl::hooks::rig_reset;
     pub use crate::gl::hooks::{
         defers_depth_storage, narrow_la_texels, owned_layout, read_texels, samples_rendered_depth, storage_current,
-        window_msaa, write_texels, OwnedLayout, OwnedLevel, TexelRect,
+        window_msaa, write_texels, OwnedLayout, OwnedLevel, TexelAspect, TexelRect,
     };
     pub use yakogl_core::backend::*;
 }

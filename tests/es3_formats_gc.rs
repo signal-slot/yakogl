@@ -47,7 +47,7 @@ fn rnndb(name: &str) -> u32 {
 }
 
 /// Every storage class by name.
-const CLASSES: [(&str, u8); 42] = [
+const CLASSES: [(&str, u8); 43] = [
     ("GLES_TEXFMT_RGBA8", GLES_TEXFMT_RGBA8),
     ("GLES_TEXFMT_ETC2_RGB", GLES_TEXFMT_ETC2_RGB),
     ("GLES_TEXFMT_ETC2_RGBA", GLES_TEXFMT_ETC2_RGBA),
@@ -90,6 +90,7 @@ const CLASSES: [(&str, u8); 42] = [
     ("GLES_TEXFMT_RG16I", GLES_TEXFMT_RG16I),
     ("GLES_TEXFMT_R8", GLES_TEXFMT_R8),
     ("GLES_TEXFMT_RG8", GLES_TEXFMT_RG8),
+    ("GLES_TEXFMT_D24S8", GLES_TEXFMT_D24S8),
 ];
 
 /// One row of [`ROWS`].
@@ -108,7 +109,7 @@ struct Row {
 /// INT_FILTER, whether it is in `GC_SAMPLED_TEXFMTS`, and the Mesa
 /// citation the row comes from (`F:` etnaviv_format.c, `D:`/`X:` as
 /// docs/es3/gc-formats.md section 2 names them).
-const ROWS: [(&str, &str, &str, &str, &str, &str, &str); 42] = [
+const ROWS: [(&str, &str, &str, &str, &str, &str, &str); 43] = [
     ("GLES_TEXFMT_RGBA8", "TEXTURE_FORMAT_A8B8G8R8", "RGBA", "-", "yes", "yes", "`F:155,164`; `X:52`"),
     ("GLES_TEXFMT_ETC2_RGB", "TEXTURE_FORMAT_EXT_NONE", "RGB1", "-", "yes", "no (block)", "`F:237,244`; `X:65-67`"),
     ("GLES_TEXFMT_ETC2_RGBA", "TEXTURE_FORMAT_EXT_RGBA8_ETC2_EAC", "RGBA", "-", "yes", "no (block)", "`F:246`; `X:68`"),
@@ -259,6 +260,8 @@ const ROWS: [(&str, &str, &str, &str, &str, &str, &str); 42] = [
      * -> 0 and EXT_G8R8 */
     ("GLES_TEXFMT_R8", "none", "-", "-", "-", "no", "`F:88`; `X:45`"),
     ("GLES_TEXFMT_RG8", "none", "-", "-", "-", "no", "`F:118`; `X:72`"),
+    /* an owned depth texture's storage, never a binding's format */
+    ("GLES_TEXFMT_D24S8", "none", "-", "-", "-", "no", "`F:180`"),
 ];
 
 fn rows() -> Vec<Row> {

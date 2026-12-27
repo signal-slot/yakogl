@@ -565,7 +565,7 @@ fn check_texels(t: &Tex, b: &GlesTextureBind, want: impl Fn(u32, u32, u32, u32) 
         let (lw, lh) = level_size(t, l);
         for layer in 0..level_layers(t, l) {
             let mut got = vec![0xeeu8; (lw * lh * t.bpp) as usize];
-            let r = TexelRect { level: l as u8, layer, x: 0, y: 0, w: lw, h: lh };
+            let r = TexelRect { level: l as u8, layer, x: 0, y: 0, w: lw, h: lh, ..Default::default() };
             // SAFETY: `got` holds lh rows of lw texels; `b` names the live storage.
             unsafe { read_texels(b, &r, got.as_mut_ptr(), lw * t.bpp) };
             let want = &want;
@@ -665,7 +665,7 @@ fn one_sub_image_over_all_layers_lands_in_every_layer() {
             let (b, _) = bind_of(&t, name);
             for layer in 0..n {
                 let mut got = vec![0u8; (lw * lh * t.bpp) as usize];
-                let r = TexelRect { level: l as u8, layer, x: 0, y: 0, w: lw, h: lh };
+                let r = TexelRect { level: l as u8, layer, x: 0, y: 0, w: lw, h: lh, ..Default::default() };
                 // SAFETY: `got` holds the level's rows.
                 unsafe { read_texels(&b, &r, got.as_mut_ptr(), lw * t.bpp) };
                 assert_eq!(got, image(&t, 2, l, layer, (0, 0, lw, lh)), "texture {} layer {layer}", t.id);
@@ -796,7 +796,7 @@ fn generate_mipmap_on_an_immutable_cube_keeps_the_storage_and_level_0() {
         for face in 0..6 {
             let (w, h) = level_size(&t, 0);
             let mut got = vec![0u8; (w * h * t.bpp) as usize];
-            let r = TexelRect { level: 0, layer: face, x: 0, y: 0, w, h };
+            let r = TexelRect { level: 0, layer: face, x: 0, y: 0, w, h, ..Default::default() };
             // SAFETY: `got` holds the level's rows.
             unsafe { read_texels(&b1, &r, got.as_mut_ptr(), w * t.bpp) };
             assert_eq!(got, image(&t, 0, 0, face, (0, 0, w, h)), "face {face} of level 0");

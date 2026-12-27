@@ -1827,7 +1827,7 @@ unsafe fn owned_level_out(t: &GlTexture, l: u32, rows: usize, row: usize, dst: *
     let b = owned_bind(t);
     let (lw, lh) = level_size(t, l);
     for k in 0..rows / lh.max(1) as usize {
-        let r = TexelRect { level: l as u8, layer: k as u32, x: 0, y: 0, w: lw, h: lh };
+        let r = TexelRect { level: l as u8, layer: k as u32, x: 0, y: 0, w: lw, h: lh, ..Default::default() };
         // SAFETY: the caller's contract: layer k's rows lie inside `dst`.
         unsafe { hooks::read_texels(&b, &r, dst.add(k * lh as usize * row), row as u32) };
     }
@@ -1842,7 +1842,7 @@ unsafe fn owned_level_in(t: &GlTexture, l: u32, rows: usize, row: usize, src: *c
     let b = owned_bind(t);
     let (lw, lh) = level_size(t, l);
     for k in 0..rows / lh.max(1) as usize {
-        let r = TexelRect { level: l as u8, layer: k as u32, x: 0, y: 0, w: lw, h: lh };
+        let r = TexelRect { level: l as u8, layer: k as u32, x: 0, y: 0, w: lw, h: lh, ..Default::default() };
         // SAFETY: the caller's contract: layer k's rows lie inside `src`.
         unsafe { hooks::write_texels(&b, &r, src.add(k * lh as usize * row), row as u32) };
     }
@@ -3236,7 +3236,7 @@ unsafe fn texture_write_rect_owned(
                 true
             };
             if converted {
-                let r = TexelRect { level: level as u8, layer, x: x + x0, y: y + j, w: n, h: 1 };
+                let r = TexelRect { level: level as u8, layer, x: x + x0, y: y + j, w: n, h: 1, ..Default::default() };
                 // SAFETY: `row` holds the n converted texels of the one row of `r`.
                 hooks::write_texels(&b, &r, row.as_ptr(), n * bpp);
             }
