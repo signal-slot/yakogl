@@ -751,7 +751,8 @@ struct yd_h618_osal_fault {
 	uint64_t head, tail, mmu_address;
 	uint32_t slot, js_status; /* 1 vertex/tiler, 0 fragment; JS_STATUS */
 	uint32_t mmu_raw, mmu_status; /* MMU_INT_RAWSTAT, AS_FAULTSTATUS */
-	uint32_t timed_out, busy, waited_us, reserved;
+	uint32_t timed_out, busy, waited_us;
+	uint32_t gpu_status; /* GPU_FAULT_STATUS: a bus error outside every job */
 	uint32_t header[8]; /* the job header at head */
 };
 
@@ -778,6 +779,16 @@ int yd_h618_osal_heap(uint64_t *gpu, uint64_t *bytes);
 int yd_h618_osal_counts(struct yd_h618_osal_counts *out);
 int yd_h618_osal_fault(struct yd_h618_osal_fault *out);
 int yd_h618_osal_shutdown(void);
+
+/* The next kick made to fail on the GPU (board::orangepi_zero2w_osal::inject),
+ * 0 to take it back: a pointer of the frame's own descriptors is changed at its
+ * submit. The feature h618-inject, CONFIG_YAKOGL_ORANGEPI_ZERO2W_FAULT_INJECT:
+ * the image opi_gl_fault only. */
+#define YD_H618_INJECT_FRAGMENT 1 /* the fragment job's framebuffer: unmapped */
+#define YD_H618_INJECT_TILER    2 /* the first tiler job's tiler context: unmapped */
+#define YD_H618_INJECT_VERTEX   3 /* the first vertex job's attribute buffers: unmapped */
+#define YD_H618_INJECT_HEAP     4 /* the tiler heap: one page */
+int yd_h618_osal_inject(uint32_t kind);
 
 /* The HDMI output (ffi::h618_display over soc::h618_display_chain; the probes
  * opi_disp_*). The image first maps every range of YD_H618_DISP_PAGES at its

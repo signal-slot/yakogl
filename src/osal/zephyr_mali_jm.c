@@ -245,8 +245,9 @@ static void fault_print(void)
 	       (unsigned long long)f.kick, f.slot, f.slot == 1u ? "vertex/tiler" : "fragment",
 	       f.timed_out != 0u ? " timed out" : "", f.waited_us, f.js_status,
 	       (unsigned long long)f.head, (unsigned long long)f.tail, f.busy);
-	printk("osal(mali-jm):   MMU_INT_RAWSTAT 0x%x, AS_FAULTSTATUS 0x%08x, address 0x%llx\n",
-	       f.mmu_raw, f.mmu_status, (unsigned long long)f.mmu_address);
+	printk("osal(mali-jm):   MMU_INT_RAWSTAT 0x%x, AS_FAULTSTATUS 0x%08x, address 0x%llx, "
+	       "GPU_FAULT_STATUS 0x%x\n",
+	       f.mmu_raw, f.mmu_status, (unsigned long long)f.mmu_address, f.gpu_status);
 	printk("osal(mali-jm):   header %08x %08x %08x %08x %08x %08x %08x %08x\n", f.header[0],
 	       f.header[1], f.header[2], f.header[3], f.header[4], f.header[5], f.header[6],
 	       f.header[7]);

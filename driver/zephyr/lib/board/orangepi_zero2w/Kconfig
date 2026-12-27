@@ -67,6 +67,15 @@ config YAKOGL_ORANGEPI_ZERO2W_GPU_432MHZ
 	  that too: at too low a voltage the GPU computes wrong pixels or
 	  hangs. Without it the GPU stays at 216 MHz whatever the supply is.
 
+config YAKOGL_ORANGEPI_ZERO2W_FAULT_INJECT
+	bool "GPU jobs made to fail on request (a test's image only)"
+	depends on YAKOGL_GPU_MALI
+	help
+	  yd_h618_osal_inject(): the next frame's kick has one descriptor
+	  pointer changed at its submit, so that the GPU faults. For
+	  tools/probes/orangepi_zero2w/opi_gl_fault, which proves the
+	  recovery. Every other image leaves it out.
+
 config YAKOGL_ORANGEPI_ZERO2W_DISPLAY_PROBE
 	bool "The display's probe guard"
 	help

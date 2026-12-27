@@ -123,6 +123,13 @@ row: zephyr  orangepi_zero2w opi_gl_spin image (an animated GL ES 2.0 program, 7
 run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_gl_spin orangepi_zero2w-opi_gl_spin
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
 
+# GPU jobs made to fail, and the frame after each; its frames and what is
+# changed in them are held on the host in tools/mali/panfrost/tests/
+# opi_gl_fault.rs, the recovery in driver/rust board::orangepi_zero2w_osal.
+row: zephyr  orangepi_zero2w opi_gl_fault image (GPU jobs made to fail, and the frame after each), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_gl_fault orangepi_zero2w-opi_gl_fault
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
 # The HDMI output, one step per image; the chain, its order and its way back
 # to off are tested on the host (driver/rust soc::h618_display_chain).
 row: zephyr  orangepi_zero2w opi_disp_census image (the display's registers, read only), built not run

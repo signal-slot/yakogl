@@ -86,6 +86,17 @@ interrupts locked, so the interrupt and the callers take turns.
 - **A frame's memory is its own while its kick is in flight.** The back end has
   two sets of arenas and waits for a set's fence before it uses it again
   (`src/mali/backend.rs`, `wait_slot`).
+- **A failure costs one kick.** After a fault of the job, a fault of the address
+  space or a chain past its time, the slot is given no next job, a running one is
+  hard-stopped (10 ms), the fault is acknowledged, AS0 is disabled, and the GPU
+  is reset, powered and given its quirks, tables and interrupts again. Linux does
+  the same steps, but the reset only after a timeout: a faulting job alone does
+  not reset this GPU (`linux:drivers/gpu/drm/panfrost/panfrost_job.c`,
+  `panfrost_job_handle_err`, `panfrost_reset`; `panfrost_mmu.c:820-895`;
+  `panfrost_device.c:389-409`). Here every loss does, so there is one way back.
+  The next frame needs nothing of the lost one: the tiler heap's descriptor is
+  written anew for every frame. `tools/probes/orangepi_zero2w/opi_gl_fault`
+  provokes each of these on the board.
 - **The end of the run** turns the GPU off with the interrupts locked, whatever
   is in flight: the running chain is stopped, and a waiting kick is not started.
 

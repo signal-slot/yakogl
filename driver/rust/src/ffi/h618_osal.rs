@@ -9,7 +9,11 @@ use core::mem::size_of;
 
 use super::h618::mali::{barrier, probe_record, Traced, YdH618GpuProbe};
 use super::OsalGpuMem;
+#[cfg(any(feature = "h618-inject", test))]
+use crate::board::orangepi_zero2w_osal::{inject, CARVE_MAX, CARVE_VA};
 use crate::board::orangepi_zero2w_osal::{Alloc, Env, Mem, Osal, UpStop};
+#[cfg(any(feature = "h618-inject", test))]
+use crate::errno::EAGAIN;
 use crate::errno::{EINVAL, EIO};
 use crate::gpu::mali::jm::{JmProbe, Kick};
 use crate::gpu::mali::pgtable::{Table, PAGE};
@@ -97,7 +101,8 @@ pub struct YdH618OsalFault {
     pub timed_out: u32,
     pub busy: u32,
     pub waited_us: u32,
-    pub reserved: u32,
+    /// `GPU_FAULT_STATUS`.
+    pub gpu_status: u32,
     /// The words of the job header at `head`.
     pub header: [u32; 8],
 }
@@ -122,6 +127,9 @@ struct State {
     gpu: usize,
     trace: *mut u32,
     clock: Option<Clock>,
+    /// What [`yd_h618_osal_inject`] asked for the next kick.
+    #[cfg(any(feature = "h618-inject", test))]
+    inject: Option<inject::Inject>,
 }
 
 /// The image's busy wait and its microseconds.
@@ -150,8 +158,14 @@ impl Env for Clock {
 // SAFETY: see [`Cell`]; only the entries below reach it.
 unsafe impl Sync for Cell {}
 
-static STATE: Cell =
-    Cell(core::cell::UnsafeCell::new(State { osal: Osal::new(), gpu: 0, trace: core::ptr::null_mut(), clock: None }));
+static STATE: Cell = Cell(core::cell::UnsafeCell::new(State {
+    osal: Osal::new(),
+    gpu: 0,
+    trace: core::ptr::null_mut(),
+    clock: None,
+    #[cfg(any(feature = "h618-inject", test))]
+    inject: None,
+}));
 
 /// # Safety
 /// One thread, and no other reference alive.
@@ -303,7 +317,56 @@ pub unsafe extern "C" fn yd_h618_osal_submit(vertex_tiler: u64, fragment: u64) -
     let Some(mut clock) = s.clock else { return -i64::from(EINVAL) };
     // SAFETY: `up` stored them.
     let regs = unsafe { s.regs() };
-    s.osal.submit(&regs, Kick { vertex_tiler, fragment }, &mut clock)
+    #[cfg(any(feature = "h618-inject", test))]
+    if let Some(kind) = s.inject {
+        if inject::apply(kind, vertex_tiler, fragment, CARVE_VA + CARVE_MAX, &mut Carve(&s.osal)).is_none() {
+            return -i64::from(EINVAL);
+        }
+    }
+    let fence = s.osal.submit(&regs, Kick { vertex_tiler, fragment }, &mut clock);
+    #[cfg(any(feature = "h618-inject", test))]
+    if fence != -i64::from(EAGAIN) {
+        s.inject = None;
+    }
+    fence
+}
+
+/// The carve-out's words by their GPU address.
+#[cfg(any(feature = "h618-inject", test))]
+struct Carve<'a>(&'a Osal);
+
+#[cfg(any(feature = "h618-inject", test))]
+impl inject::Words for Carve<'_> {
+    fn get(&mut self, va: u64) -> Option<u32> {
+        // SAFETY: a word of the carve-out, which the image keeps mapped.
+        self.0.word_at(va).map(|p| unsafe { (p as *const u32).read_volatile() })
+    }
+    fn set(&mut self, va: u64, v: u32) {
+        if let Some(p) = self.0.word_at(va) {
+            // SAFETY: as in `get`; the GPU does not have the kick yet.
+            unsafe { (p as *mut u32).write_volatile(v) }
+        }
+    }
+}
+
+/// The next kick is to fail on the GPU as `kind` says
+/// (board::orangepi_zero2w_osal::inject::Inject; 0: no longer). 0;
+/// `-EINVAL`: no such kind. A kick that has no such job is refused with
+/// `-EINVAL` by its submit.
+///
+/// # Safety
+/// As [`yd_h618_osal_up`]'s.
+#[cfg(any(feature = "h618-inject", test))]
+#[no_mangle]
+pub unsafe extern "C" fn yd_h618_osal_inject(kind: u32) -> i32 {
+    // SAFETY: the caller's contract.
+    let s = unsafe { state() };
+    s.inject = inject::Inject::from_u32(kind);
+    if kind != 0 && s.inject.is_none() {
+        -EINVAL
+    } else {
+        0
+    }
 }
 
 /// One look at `fence`: 0 complete, 1 not yet, `-EIO`: its kick was lost
@@ -481,7 +544,7 @@ pub unsafe extern "C" fn yd_h618_osal_fault(out: *mut YdH618OsalFault) -> i32 {
         timed_out: u32::from(f.job.timed_out),
         busy: f.job.busy.unwrap_or(0),
         waited_us: f.job.waited_us,
-        reserved: 0,
+        gpu_status: f.gpu_status,
         header: f.header,
     };
     0
@@ -509,7 +572,7 @@ pub unsafe extern "C" fn yd_h618_osal_shutdown() -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::orangepi_zero2w_osal::{table_pages, CARVE_MAX, HEAP_MAX};
+    use crate::board::orangepi_zero2w_osal::{table_pages, HEAP_MAX};
 
     const H: &str = include_str!("../../include/yakogl_drivers.h");
 
@@ -521,6 +584,10 @@ mod tests {
             ("YD_H618_OSAL_STOP_PROBE", YD_H618_OSAL_STOP_PROBE),
             ("YD_H618_OSAL_STOP_TABLES", YD_H618_OSAL_STOP_TABLES),
             ("YD_H618_OSAL_STOP_MMU", YD_H618_OSAL_STOP_MMU),
+            ("YD_H618_INJECT_FRAGMENT", inject::Inject::Fragment as u32),
+            ("YD_H618_INJECT_TILER", inject::Inject::Tiler as u32),
+            ("YD_H618_INJECT_VERTEX", inject::Inject::Vertex as u32),
+            ("YD_H618_INJECT_HEAP", inject::Inject::Heap as u32),
         ] {
             let l = H.lines().find(|l| l.starts_with(&format!("#define {name} "))).expect(name);
             assert_eq!(l.split_whitespace().nth(2).unwrap().parse::<u32>().unwrap(), v, "{name}");
@@ -562,6 +629,7 @@ mod tests {
             assert_eq!(yd_h618_osal_submit(0x1000_0000, 0), -i64::from(EINVAL));
             assert_eq!((yd_h618_osal_poll(1), yd_h618_osal_completed(), yd_h618_osal_oldest()), (-EINVAL, 0, 0));
             assert_eq!(yd_h618_osal_irq(), 0);
+            assert_eq!((yd_h618_osal_inject(5), yd_h618_osal_inject(4), yd_h618_osal_inject(0)), (-EINVAL, 0, 0));
             assert_eq!(yd_h618_osal_gpu(core::ptr::null_mut(), core::ptr::null_mut()), -EINVAL);
             assert_eq!(yd_h618_osal_shutdown(), -EINVAL);
         }

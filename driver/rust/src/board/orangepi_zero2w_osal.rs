@@ -42,6 +42,9 @@ use crate::gpu::mali::pgtable::{Prot, Table, PAGE};
 use crate::gpu::mali::MaliRefusal;
 use crate::mmio::Mmio;
 
+#[cfg(any(feature = "h618-inject", test))]
+pub mod inject;
+
 /// The tiler heap's GPU address, 2 MiB aligned, and the most it may have.
 pub const HEAP_VA: u64 = 0x0800_0000;
 pub const HEAP_MAX: u64 = 0x0800_0000;
@@ -128,6 +131,8 @@ pub struct Fault {
     pub kick: u64,
     pub job: JobFault,
     pub header: [u32; 8],
+    /// `GPU_FAULT_STATUS`: a bus error outside every job; 0 none.
+    pub gpu_status: u32,
 }
 
 /// What the kicks did: chains run and microseconds from a chain's start to
@@ -271,6 +276,7 @@ impl Osal {
                     waited_us: 0,
                 },
                 header: [0; 8],
+                gpu_status: 0,
             },
             counts: Counts {
                 kicks: 0,
@@ -650,7 +656,9 @@ impl Osal {
                 *w = env.read(cpu + 4 * i);
             }
         }
-        self.fault = Fault { kick: run.job.kick, job, header };
+        // the restart's reset clears it
+        let (gpu_status, ..) = jm::gpu_fault(m, base);
+        self.fault = Fault { kick: run.job.kick, job, header, gpu_status };
         self.lose(run.job.kick, now);
         self.restart(m, base, &mut |us| env.delay_us(us));
         if self.dead {
@@ -666,6 +674,13 @@ impl Osal {
     fn header_at(&self, va: u64) -> Option<usize> {
         let off = va.checked_sub(CARVE_VA)?;
         (off.is_multiple_of(4) && off + 32 <= self.mem.carve_bytes).then(|| self.mem.carve_cpu + off as usize)
+    }
+
+    /// The CPU's address of a word of the carve-out at `va`.
+    #[cfg(any(feature = "h618-inject", test))]
+    pub fn word_at(&self, va: u64) -> Option<usize> {
+        let off = va.checked_sub(CARVE_VA)?;
+        (off.is_multiple_of(4) && off < self.mem.carve_bytes).then(|| self.mem.carve_cpu + off as usize)
     }
 
     /// After a fault: the reset stops whatever runs, then the power, the

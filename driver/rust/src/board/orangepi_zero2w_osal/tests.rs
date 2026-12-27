@@ -425,4 +425,64 @@ fn a_shutdown_with_kicks_outstanding_stops_them() {
     assert_eq!(r.run(job, 0), 3);
 }
 
+/// What the image opi_gl_fault does (`inject`), each change through the fault
+/// the model takes from it, the restart and the next frame: a vertex job, a
+/// tiler job and a fragment job that read what they point to.
+#[test]
+fn each_injected_fault_loses_its_kick_and_the_next_one_runs() {
+    use inject::{apply, Inject, Words};
+    struct Mem<'a>(&'a Osal);
+    impl Words for Mem<'_> {
+        fn get(&mut self, va: u64) -> Option<u32> {
+            // SAFETY: the model's memory, which outlives the Osal's use.
+            self.0.word_at(va).map(|p| unsafe { (p as *const u32).read_unaligned() })
+        }
+        fn set(&mut self, va: u64, v: u32) {
+            // SAFETY: as in `get`.
+            unsafe { (self.0.word_at(va).unwrap() as *mut u32).write_unaligned(v) }
+        }
+    }
+    const UNMAPPED: u64 = CARVE_VA + CARVE_MAX;
+    let mut r = rig();
+    r.g.other_job = Some(Box::new(|g, space, va, ty| {
+        let at = va + [(5, 64 + 64), (7, 72), (9, 40)].iter().find(|t| t.0 == ty).unwrap().1;
+        let p = u64::from_le_bytes(g.read_va(space, at, 8)?.try_into().unwrap());
+        g.read_va(space, p & !0x3f, 4).map(|_| ())
+    }));
+    let page = r.osal.alloc(4096, false).unwrap();
+    let (vertex, tiler, fragment, data) = (page.gpu, page.gpu + 0x100, page.gpu + 0x200, page.gpu + 0x400);
+    let header = |g: &JmGpu, at: u64, ty: u32, next: u64, pointer: u64, value: u64| {
+        let pa = page.phys + (at - page.gpu);
+        g.load(pa, &[0; 0x100]);
+        g.load(pa + 16, &(ty << 1).to_le_bytes());
+        g.load(pa + 24, &next.to_le_bytes());
+        g.load(pa + pointer, &value.to_le_bytes());
+    };
+    let mut kick = 0;
+    for (kind, slot, head, at) in [
+        (Inject::Fragment, 0, fragment, fragment + 40),
+        (Inject::Tiler, 1, tiler, tiler + 72),
+        (Inject::Vertex, 1, vertex, vertex + 128),
+    ] {
+        let frame = |r: &Rig| {
+            header(&r.g, vertex, 5, tiler, 128, data);
+            header(&r.g, tiler, 7, 0, 72, data);
+            // the framebuffer's low bits are flags
+            header(&r.g, fragment, 9, 0, 40, data | 5);
+        };
+        frame(&r);
+        assert_eq!(apply(kind, vertex, fragment, UNMAPPED, &mut Mem(&r.osal)), Some(at));
+        assert_eq!(r.run(vertex, fragment), -i64::from(EIO));
+        kick += 1;
+        let (f, c) = (*r.osal.fault(), *r.osal.counts());
+        assert_eq!((f.kick, f.job.slot, f.job.head, f.job.mmu_address), (kick, slot, head, UNMAPPED), "{kind:?}");
+        assert_eq!((f.job.mmu_status & 0xf8, f.job.timed_out, f.gpu_status), (0xc0, false, 0));
+        assert_eq!((c.lost, u64::from(c.restarts)), (kick.div_ceil(2), kick.div_ceil(2)));
+        frame(&r);
+        kick += 1;
+        assert_eq!(r.run(vertex, fragment), kick as i64, "the next frame, after {kind:?}");
+    }
+    assert_eq!(apply(Inject::Vertex, tiler, fragment, UNMAPPED, &mut Mem(&r.osal)), None, "no such job");
+}
+
 mod gl;

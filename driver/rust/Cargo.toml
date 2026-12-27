@@ -75,6 +75,9 @@ imx95 = []
 # clock, reset and bus gate and the SoC watchdog (soc::h618); with mali, the
 # board's GPU probe entries (ffi::h618).
 h618 = []
+# A frame made to fail on the GPU (board::orangepi_zero2w_osal::inject): a
+# Zephyr build passes it with CONFIG_YAKOGL_ORANGEPI_ZERO2W_FAULT_INJECT only.
+h618-inject = ["h618", "mali"]
 # The Mali kernel side (gpu::mali: CSF for the G610/G310, gpu::mali::jm for
 # the G31); the NanoPC-T6 images.
 mali = []

@@ -211,6 +211,13 @@ uint32_t board_gpu_resets(void)
 #endif
 }
 
+static uint32_t s_resets_meant;
+
+void board_expect_gpu_resets(uint32_t n)
+{
+	s_resets_meant = n;
+}
+
 #if defined(CONFIG_YAKOGL) && defined(CONFIG_YAKOGL_GPU_POWERVR)
 /* The PowerVR OSAL's run-end record (src/osal/zephyr.c): the pending-free
  * queue, the render pool's summary and the depth/stencil line. */
@@ -292,7 +299,7 @@ FUNC_NORETURN void board_finish(const char *name, int rc)
 #ifdef CONFIG_YAKOGL
 	printk("yakogl: draws refused %u\n", yakogl_draws_refused());
 #endif
-	bool pass = rc == 0 && resets == 0u;
+	bool pass = rc == 0 && resets == s_resets_meant;
 	int hold = pass ? CONFIG_YAKOGL_BOARD_HOLD_S : CONFIG_YAKOGL_BOARD_HOLD_FAIL_S;
 
 	if (name == NULL) {
@@ -309,7 +316,7 @@ FUNC_NORETURN void board_finish(const char *name, int rc)
 	/* The sample's own result record is its verdict, with the detail; the
 	 * APP record is written when there is none, and over it when the GPU
 	 * was reset (a reset is never a clean pass). */
-	if (!board_record_have_result() || resets != 0u) {
+	if (!board_record_have_result() || resets != s_resets_meant) {
 		board_result(YK_RECORD_KIND_APP,
 			     (pass ? YK_RECORD_STATUS_PASS : YK_RECORD_STATUS_FAIL) |
 				     (s_show_copies != 0u ? YK_RECORD_APP_SHOWN_BY_COPY : 0u),

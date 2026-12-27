@@ -289,6 +289,12 @@ void board_watchdog_feed(void);
 uint32_t board_gpu_resets(void);
 
 /*
+ * For a test that makes the GPU fail on purpose: board_finish() passes with
+ * exactly n resets, no more and no fewer. Without a call n is 0.
+ */
+void board_expect_gpu_resets(uint32_t n);
+
+/*
  * The sample's own last lines for a run that ends without board_finish():
  * optional, a sample that keeps such lines defines it (common/board.c has an
  * empty weak one). A board whose result is read from its record screen calls
@@ -303,7 +309,7 @@ void board_last_lines(void);
  * End the run. Every path of a sample ends here, failures included; main
  * only. The same steps on every board:
  *  1. The verdict: rc == 0 is a pass, unless board_gpu_resets() != 0 (a
- *     recovered hang is never a pass).
+ *     recovered hang is never a pass; board_expect_gpu_resets()).
  *  2. Print "<name>: PASS" or "<name>: FAIL rc=<rc>". Store a kind APP
  *     record (w1 = status: 1 pass, 2 fail, with YK_RECORD_APP_SHOWN_BY_COPY
  *     when board_show_copies() != 0; w2 = 0; w3 = the GPU resets)

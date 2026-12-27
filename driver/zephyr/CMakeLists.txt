@@ -312,6 +312,10 @@ if(CONFIG_YAKOGL_DRV_DISPLAY_RUST OR CONFIG_YAKOGL_DRV_GPU_PVR_RUST OR CONFIG_YA
     # board::orangepi_zero2w_tri's first jobs)
     list(APPEND _yd_features h618 mali)
   endif()
+  if(CONFIG_YAKOGL_ORANGEPI_ZERO2W_FAULT_INJECT)
+    # yd_h618_osal_inject: the image opi_gl_fault's alone
+    list(APPEND _yd_features h618-inject)
+  endif()
   if(CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY)
     # The Verdin iMX95's picture on X4, yd_imx95_display_* (ffi::imx95_display
     # over board::verdin_imx95_display; driver/zephyr/lib/board/verdin_imx95/

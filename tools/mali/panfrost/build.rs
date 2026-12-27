@@ -109,19 +109,22 @@ fn gl_test() {
 
 /// The Orange Pi Zero 2W images' GL programs (tools/probes/orangepi_zero2w/
 /// opi_gl_tri/src/gl_scene.c for `pf_opi_gl` and tests/opi_gl.rs,
-/// opi_gl_spin/src/spin_scene.c for tests/opi_gl_spin.rs), compiled
+/// opi_gl_spin/src/spin_scene.c for tests/opi_gl_spin.rs and, with
+/// opi_gl_fault/src/fault_scene.c, tests/opi_gl_fault.rs), compiled
 /// as gl_test.c is; their GL and EGL symbols are the `yakogl` crate's.
 fn opi_gl(compiler: &str, native: bool) {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let probes = root.join("tools/probes/orangepi_zero2w");
     let out = std::path::PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets OUT_DIR"));
     let mut objs = Vec::new();
-    for src in ["opi_gl_tri/src/gl_scene.c", "opi_gl_spin/src/spin_scene.c"].map(|s| probes.join(s)) {
+    let sources = ["opi_gl_tri/src/gl_scene.c", "opi_gl_spin/src/spin_scene.c", "opi_gl_fault/src/fault_scene.c"];
+    for src in sources.map(|s| probes.join(s)) {
         println!("cargo:rerun-if-changed={}", src.display());
         println!("cargo:rerun-if-changed={}", src.with_extension("h").display());
         let obj = out.join(src.with_extension("o").file_name().expect("a file"));
         let mut cc = Command::new(compiler);
         cc.args(["-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g", "-O2", "-fPIC", "-I"]).arg(root.join("include"));
+        cc.arg("-I").arg(probes.join("opi_gl_spin/src"));
         cc.arg("-c").arg(&src).arg("-o").arg(&obj);
         run(cc, &format!("compile {}", src.display()));
         objs.push(obj);

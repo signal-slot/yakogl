@@ -257,11 +257,13 @@ Do the steps in order; each one's failure says what not to do next.
    run`. "Reading `opi_gl_spin`" below has what to expect.
 15. **The Slint sample**, after step 14: `opi_slint`, `judge slint run`, five
    minutes. "Reading `opi_slint`" below has what to expect.
-16. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
+16. **GPU jobs that fail**, after step 14: `opi_gl_fault`, `judge fault run`,
+   half a minute. "Reading `opi_gl_fault`" below has what to expect.
+17. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
    installed: without a token it only reads the RTC. `noua.sh clear` drops the
    last run's words and its reserved memory.
 
-`again` that does not come back in steps 4 to 15: wait one more minute (16 s of
+`again` that does not come back in steps 4 to 16: wait one more minute (16 s of
 watchdog, two boots; and the image's lifetime, when it has one), note what the LEDs and the HDMI output show, then a power cycle by hand. It clears the token and the
 run's words, and Linux boots.
 
@@ -416,6 +418,44 @@ torn frame, if the capture card itself does not make one of two.
 |---|---|
 | `spin: FAIL` or no first frame, `eglSwapBuffers: FAILED` | The blanking's flag does not come with the interrupts disabled, or the display closed. |
 | Frames above 61 a second | The flag is not taken back by writing 0. |
+
+### Reading `opi_gl_fault`
+
+Every kind of failure of a GPU job, one after the other, and an ordinary frame
+after each. The display's steps are 121 to 134; step 1 is EGL, the GPU and the
+programs. For case *n* (from 0) step 10(*n*+1)+1 is the frame that fails, +2 the
+frame that waited behind it, +3 the ordinary frame.
+
+On the screen: `opi_gl_spin`'s frame 0, standing still (the F upright, the bar at
+the left edge), for about ten seconds. A flash of another picture between two
+cases is the frame that failed.
+
+| Case | What fails | What the log must say of it |
+|---|---|---|
+| 0 | the fragment job's framebuffer pointer is unmapped | slot 0, a translation fault (`AS_FAULTSTATUS` 0x..c0 to 0x..c7) at an address in the page `0x20000000` |
+| 1 | the vertex/tiler job's tiler context is unmapped | slot 1, the same |
+| 2 | its attribute buffers are unmapped | slot 1, the same |
+| 3 | the tiler heap has one page for 4000 triangles | slot 1, a fault (`JS_STATUS` 0x60 is OOM) or `timed out`: which one is not documented |
+| 4 | a fragment shader that does not end | slot 0, `timed out`, after 500 ms |
+| 5 | a vertex shader that does not end | slot 1, `timed out`, after 500 ms |
+| 6 | a fragment fault while an ordinary frame waits behind it | as case 0; `the frame behind it: 0 points wrong` |
+| 7 | a hang while an ordinary frame waits behind it | as case 5; `the frame behind it: 0 points wrong` |
+
+Each case prints `osal(mali-jm): kick N LOST` with the registers, `the GPU was
+restarted (restart n+1)`, and ends with `case n: PASS: ... the next frame: 0
+points wrong`. The run ends with `0 of 8 cases failed`, `lost 8, restarts 8` and
+`VERDICT: the image reports PASS`. After that the usual end: `display off rc 0`,
+`GPU off rc 0`, `halted`.
+
+| In the log | What it points to |
+|---|---|
+| `NOT restarted: every later kick is -EIO` | The GPU did not come back from its reset, or its address space did not take the tables. The case is the one to look at. |
+| `the next frame: N points wrong`, nothing more lost | The restart left something behind: a quirk, a power block, stale translations. |
+| case 3: `0 lost and 0 restarts` | The GPU did not stop at the heap's end: look at what it wrote. |
+| case 3: slot 0 instead of 1 | The tiler dropped the triangles without an error, or one page was enough. |
+| case 6: `the second kick was submitted after the first had ended` | The slow frame was too short (`the slow frame: ... rounds in ... us`): the overlap was not tested. |
+| case 6: slot 1, `timed out` | The slow frame was too long: the same line. |
+| no line after `case n:` | The GPU holds the bus: the step has the case. The watchdog resets the SoC. |
 
 ### Reading `opi_slint`
 

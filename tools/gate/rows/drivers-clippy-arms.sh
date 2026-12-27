@@ -10,7 +10,8 @@
 # the NanoPC-T6's (rk3588, mali: the watchdog glue, the GPU power-on, the
 # firmware), the i.MX 95's GPU power-on over SCMI (imx95), the Verdin
 # iMX95's Mali image (imx95, rk3588, mali), and the Orange Pi Zero 2W's
-# watchdog glue (h618) and GPU probe (h618, mali: gpu::mali::jm). The V3D
+# watchdog glue (h618), GPU probe (h618, mali: gpu::mali::jm) and faults
+# on purpose (h618-inject). The V3D
 # has no feature in this crate (its driver is C, driver/src/v3d). A new
 # feature or knob joins this list.
 # gate-row: row: clippy  yakogl-drivers, each shipped feature arm (-D warnings)
@@ -20,7 +21,7 @@ set -u
 cargo_state row
 for f in "" imx8mp am62p pvr am62p,pvr am62p,pvr,pvr-fine-wait am62p,pvr,pvr-kick-times \
   am62p,pvr,pvr-fine-wait,pvr-kick-times am62p,pvr,pvr-grow-scene imx8mp,vivante rk3588,mali imx95 \
-  imx95,rk3588,mali h618 h618,mali; do
+  imx95,rk3588,mali h618 h618,mali h618-inject; do
   echo "== yakogl-drivers features [$f]"
   cargo clippy -p yakogl-drivers --no-default-features --features "$f" --all-targets -- -D warnings ||
     { echo "clippy refused yakogl-drivers features [$f]"; exit 1; }
