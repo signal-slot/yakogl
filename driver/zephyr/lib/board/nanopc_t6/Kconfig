@@ -143,6 +143,33 @@ config YAKOGL_NANOPC_T6_CONSOLE_BURST
 	  rate, and the wait comes after it. It is also the bucket: after a
 	  quiet time this many bytes go out with no wait at all.
 
+config YAKOGL_NANOPC_T6_RESULT_REGION
+	bool "Keep the result lines in DRAM across the PSCI reset, when armed"
+	default y
+	help
+	  With an arm block written by the runner before the jump, the
+	  image's result lines (dEQP's "deqp: <Status> <case>", its start,
+	  end and reset lines, the yakogl-refusal: lines) are also appended
+	  to a region of DRAM that the PSCI SYSTEM_RESET back into Armbian
+	  keeps, so the runner reads them over ssh and does not depend on
+	  the serial console bridge (t6_result_region.c;
+	  docs/notes/mali-t6-runner.md, "The result region"). Without a
+	  valid arm block the image leaves the region as it is. The UART
+	  carries every line as before.
+
+config YAKOGL_NANOPC_T6_RESULT_REGION_ADDR
+	hex "The result region's physical address"
+	default 0x110000
+	depends on YAKOGL_NANOPC_T6_RESULT_REGION
+	help
+	  Below the image's window (nanopc_t6.dts) and in no node of the
+	  image's devicetree. The runner reads and arms the same address.
+
+config YAKOGL_NANOPC_T6_RESULT_REGION_SIZE
+	hex "The result region's size in bytes"
+	default 0xe0000
+	depends on YAKOGL_NANOPC_T6_RESULT_REGION
+
 config YAKOGL_NANOPC_T6_WDT_PROOF
 	bool "Proof: arm WDT0 and never feed it"
 	help
