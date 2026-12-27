@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+A new dEQP target for VK-GL-CTS 93bca01: YakoGL linked into one static Linux program (NOTICE 5).

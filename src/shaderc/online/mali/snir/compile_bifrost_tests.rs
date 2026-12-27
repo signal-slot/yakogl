@@ -93,6 +93,7 @@ fn fragment(p: &PairLink) -> Got {
                 idvs: Idvs::None,
                 outputs_written: info.outputs_written,
                 fau: FauLayout::default(),
+                is_blend: false,
             };
             compile(&mut fsh, &mut sel)
         }
@@ -118,7 +119,7 @@ fn vertex_variant(p: &PairLink, variant: Variant, idvs: Idvs, fau: &mut FauLayou
     match run() {
         Err(r) => Got::Pipeline(r),
         Ok(mut sh) => {
-            let mut sel = Options { gpu_id: G31, idvs, outputs_written: 0, fau: fau.clone() };
+            let mut sel = Options { gpu_id: G31, idvs, outputs_written: 0, fau: fau.clone(), is_blend: false };
             let got = compile(&mut sh, &mut sel);
             *fau = sel.fau;
             got

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# one-sampler: the depth/stencil frame shader counts two samplers (its
+# Renderer State's Sampler Count, from the compile's texture count) but
+# Mesa allocates one (`pan_preload_emit_sampler`, G/pan_fb_preload.c:
+# 825-841), so its frame's walk reads 32 bytes past it. jm gives the
+# program's count, each the same nearest sampler (jm_ref/preload_zs.allow).
+one-sampler - ^c3/j1/payload/fbd/frame_shader_dcds/1/samplers/1/
+one-sampler + ^c3/j1/payload/fbd/frame_shader_dcds/1/samplers/1/

@@ -114,7 +114,8 @@ LOG = os.path.join(HERE, "log")
 # The boards a slice can name (tools/board.sh's names, and the boards run by
 # ssh or by hand); `host` is the host harness, not a board.
 # imx8mn: the NXP i.MX 8M Nano EVK (issue #7).
-BOARDS = ("am62p", "imx8mp", "x2", "pi4", "reterminal", "pi5", "t6", "imx95", "mp2", "ok3572", "imx8mn", "host")
+# zero2w: the Orange Pi Zero 2W (issue #31625).
+BOARDS = ("am62p", "imx8mp", "x2", "pi4", "reterminal", "pi5", "t6", "imx95", "mp2", "ok3572", "imx8mn", "zero2w", "host")
 STATUSES = ("Pass", "Fail", "NotSupported", "QualityWarning", "CompatibilityWarning",
             "ResourceError", "InternalError", "Crash", "Timeout", "NoResult")
 REQUIRED = ("board", "set", "commit", "date", "result")
@@ -310,15 +311,21 @@ def one_line(s):
     return re.sub(r"\s+", " ", s or "").strip()
 
 
+# The runners' words that are not dEQP's: Lost (no result), and pf_deqp's
+# Fault (a job faulted or work was lost, as a sweep's FAULT) and JobTimeout
+# (the kernel stopped a job at its timeout). The detail keeps what happened.
+MALI_WORD = {"Lost": "NoResult", "Fault": "Crash", "JobTimeout": "Timeout"}
+
+
 def from_mali_results(path):
-    """the Mali runner's results.tsv: case status detail; Lost is NoResult"""
+    """the Mali runners' results.tsv: case status detail (MALI_WORD)"""
     rows = open(path, encoding="utf-8", errors="replace").read().splitlines()
     out = {}
     for l in rows[1:]:
         f = l.split("\t")
         if len(f) < 2 or not f[0]:
             continue
-        st = "NoResult" if f[1] == "Lost" else f[1]
+        st = MALI_WORD.get(f[1], f[1])
         det = one_line(f[2]) if len(f) > 2 else ""
         out[f[0]] = (st, "-", "" if det == st else det)
     return out
