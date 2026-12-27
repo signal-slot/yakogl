@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# Differences of the GL path's frames from Mesa's every scene may show,
+# each named; `<id> <-|+> <regex>`, `-` Mesa's line, `+` the GL path's
+# (tests/gl_ref.rs).
+
+# vbuf: a client array's attribute buffer runs to its upload buffer's end
+# in Mesa (u_vbuf uploads the arrays into one 1 MiB upload buffer,
+# u_vbuf.c:1229-1239, and `panfrost_emit_vertex_data` names the rest of
+# that buffer, pan_cmdstream.c:2400-2440); the GL core stages each array
+# alone (src/mali/backend.rs `vertex_attributes`), so ours runs to the
+# array's end: the six vertices, and the 64-byte rounding of its address.
+vbuf - /attributes/buffers/\d+/size: \d+$
+vbuf + /attributes/buffers/\d+/size: \d+$
+
+# narrow-array: a client array wider than the shader's input (a vec4 array
+# for a float attribute: the bind_aliasing scenes). Mesa fetches the
+# application's array as it is (u_vbuf's upload keeps its stride and
+# format: RGBA32F, stride 16); the GL core stages a client array at the
+# input's width, tightly (src/gl/draw.rs `build_common`, the attributes:
+# R32F, stride 4), so two staged arrays may share one 64-byte
+# rounded base where Mesa's uploads do not. The input reads the same
+# component.
+narrow-array - /attributes/\d+/format: 782336$
+narrow-array + /attributes/\d+/format: 684048$
+narrow-array - /attributes/buffers/\d+/stride: 16$
+narrow-array + /attributes/buffers/\d+/stride: 4$
+narrow-array - /attributes/buffers/\d+/pointer: @c\d+/j\d+/vertex_draw/attributes/buffers/\d+/pointer$
+narrow-array + /attributes/buffers/\d+/pointer: @c\d+/j\d+/vertex_draw/attributes/buffers/\d+/pointer$
+
+# next-slot: a second frame's addresses. Mesa's transient pool hands the
+# second frame the memory the first one had, after its submit
+# (`panfrost_batch_init`, G/pan_job.c); the GL path records each frame in
+# the next of its slots (src/mali/backend_jm.rs `open_frame`, `g.next`),
+# as the first may still be on the GPU: every pointer of the second
+# frame's chains names that frame's own memory.
+next-slot - ^c[23]/[^:]*: @c[01]/
+next-slot + ^c[23]/[^:]*: @c[23]/
+
+# clear-quad: a scissored or masked clear, which st/mesa draws as a quad
+# (`clear_with_quad`, Mesa 26.2.1 src/mesa/state_tracker/st_cb_clear.c:
+# 194-309) and the GL path as the clear program's quad
+# (src/mali/backend.rs `clear_quad_draw`, the program of
+# src/mali/backend_jm.rs `CLEAR_FS_FP32`). Mesa's quad is a strip of
+# four vertices over the scissor box, each of nine floats (position,
+# colour, texture coordinate: `st_util_vertex`, its position read as
+# RGB32F) with the scissor test the whole target; ours is two triangles
+# over the whole target, a vec4 position each, cut by the clear's scissor:
+# the same pixels. Its vertices take the frame's data before the draw's,
+# so the draw's attribute offsets move. Mesa's clear shader reads its
+# colour from a uniform buffer bound for it (a third UBO, empty) and
+# writes an fp32 output (`st_nir_make_clearcolor_shader`); ours writes
+# gl_FragColor, which GLSL ES 1.00 declares mediump (section 7.2), so the
+# blend unit converts an fp16 colour. Mesa's clear rasterizer leaves the
+# point sprite origin at the top (the quad draws no point) and its
+# stencil reference at the context's; ours derive from the quad's
+# GlesDraw (`flip_y` off, reference 0 with the stencil test off).
+clear-quad - ^c2/j1/invocation/invocations: 3$
+clear-quad + ^c2/j1/invocation/invocations: 5$
+clear-quad - ^c2/j1/primitive/draw_mode: DrawMode\(12\)$
+clear-quad + ^c2/j1/primitive/draw_mode: DrawMode\(8\)$
+clear-quad - ^c2/j1/primitive/index_count: 4$
+clear-quad + ^c2/j1/primitive/index_count: 6$
+clear-quad - ^c2/j1/primitive_size/fixed_sized: 0\.0$
+clear-quad + ^c2/j1/primitive_size/fixed_sized: 1\.0$
+clear-quad - ^c2/j1/fragment_draw/state/rsd/properties/uniform_buffer_count: 3$
+clear-quad + ^c2/j1/fragment_draw/state/rsd/properties/uniform_buffer_count: 2$
+clear-quad - ^c2/j1/fragment_draw/uniform_buffers/2/(entries: 1|pointer: 0)$
+clear-quad - ^c2/j1/fragment_draw/state/rsd/properties/point_sprite_coord_origin_max_y: false$
+clear-quad + ^c2/j1/fragment_draw/state/rsd/properties/point_sprite_coord_origin_max_y: true$
+clear-quad - ^c2/j1/fragment_draw/state/blend/0/internal/fixed_function/conversion/register_format: RegisterFileFormat\(1\)$
+clear-quad + ^c2/j1/fragment_draw/state/blend/0/internal/fixed_function/conversion/register_format: RegisterFileFormat\(0\)$
+clear-quad - ^c2/j1/fragment_draw/viewport/desc/scissor_(minimum_[xy]: 0|maximum_[xy]: 63)$
+clear-quad + ^c2/j1/fragment_draw/viewport/desc/scissor_(minimum_x: 8|minimum_y: 4|maximum_x: 47|maximum_y: 33)$
+clear-quad - ^c2/j1/vertex_draw/attributes/0/format: 749584$
+clear-quad + ^c2/j1/vertex_draw/attributes/0/format: 782336$
+clear-quad - ^c2/j1/vertex_draw/attributes/buffers/0/stride: 36$
+clear-quad + ^c2/j1/vertex_draw/attributes/buffers/0/stride: 16$
+clear-quad - ^c2/j1/vertex_draw/varyings/buffers/1/size: 64$
+clear-quad + ^c2/j1/vertex_draw/varyings/buffers/1/size: 96$
+clear-quad - ^c2/j2/vertex_draw/attributes/0/offset: 16$
+clear-quad + ^c2/j2/vertex_draw/attributes/0/offset: 32$
+clear-quad - ^c2/j2/vertex_draw/attributes/1/offset: 48$
+clear-quad + ^c2/j2/vertex_draw/attributes/1/offset: 0$
+clear-quad - ^c2/j1/fragment_draw/state/rsd/stencil_(front|back)/reference_value: 1$
+clear-quad + ^c2/j1/fragment_draw/state/rsd/stencil_(front|back)/reference_value: 0$
+
+# blend-shader-pc: the low 32 bits of a blend shader's address. Mesa
+# uploads each blend shader once into its blend shader pool
+# (`GENX(pan_blend_get_shader_locked)`, G/pan_blend_cso.c:120-130); the
+# GL path uploads it into the frame's code arena with the draw
+# (src/mali/backend_jm.rs `draw_blend_shader`), next to the fragment
+# program, in its 4 GiB window. The program's bytes are held to Mesa's by
+# src/shaderc/online/mali/snir/blend_bifrost_tests.rs.
+blend-shader-pc - ^c0/j\d+/fragment_draw/state/blend/0/internal/shader/pc: \d+$
+blend-shader-pc + ^c0/j\d+/fragment_draw/state/blend/0/internal/shader/pc: \d+$

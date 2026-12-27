@@ -1,0 +1,22 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         r1:r2:r3 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:1
+
+id(0) nbb
+	* NOP
+	+         r4:r5:r6 = LD_ATTR_IMM.f32.v3 r61, r62, attribute_index:1
+
+id(0) wait(0 ) nbb r_uncond
+	* NOP
+	+         _.h00 = S32_TO_F32 fau.x
+	* NOP
+	+         r7 = MOV.i32 t1
+	* NOP
+	+         ST_CVT.f32.v4 r4:r5:r6:r7, r1, r2, r3
+
+}
+slot 0 reads: r4 r5 r6 r7
+
+

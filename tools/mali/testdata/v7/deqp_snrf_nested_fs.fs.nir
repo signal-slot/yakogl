@@ -1,0 +1,33 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32x2 %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32 %1 = load_const (0x00000000)
+16x3 %2 = @load_var_pan (%1 (0x0), %0) (dest_type=float16, io location=32 slots=1 mediump)
+16x2 %3 = fneg %2.xy // preserve:inf
+16 %4 = fneg %2.z // preserve:inf
+16 %5 = fadd %2.x, %2.y
+16 %6 = fadd %5, %2.z
+16 %7 = fadd %3.x, %3.y
+16 %8 = fadd %7, %4
+16 %9 = load_const (0x4000 = 2.000000)
+16 %10 = ffma %9 (2.000000), %8, %6
+16 %11 = @load_ubo (%1 (0x0), %1 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+16 %12 = fabs %11 // preserve:inf
+16 %13 = load_const (0x2a66 = 0.049988)
+16 %14 = ffma %13 (0.049988), %12, %13 (0.049988)
+16 %15 = fneg %11
+16 %16 = fadd %10, %15
+16 %17 = fabs %16 // preserve:inf
+16 %18 = load_const (0x0000)
+16 %19 = fge_pan %14, %17 // preserve:inf
+16 %20 = load_const (0x3c00 = 15360)
+16 %21 = bcsel_pan %19, %20 (0x3c00), %18 (0x0)
+32 %22 = @load_cumulative_coverage_pan
+32 %23 = @atest_pan (%22, %20 (0x3c00))
+64 %24 = @load_blend_descriptor_pan (base=0)
+16x4 %25 = vec4 %21, %21, %21, %20 (0x3c00)
+@blend_pan (%23, %24, %25) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+// succs: b1
+block b1:
+}
