@@ -43,6 +43,7 @@
 //! run in this binary as well.
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 // The ES 3.0-only tests are out of an ES 2.0 build, and their helpers with them.
 #![cfg_attr(feature = "report-es2", allow(dead_code, unused_imports))]
