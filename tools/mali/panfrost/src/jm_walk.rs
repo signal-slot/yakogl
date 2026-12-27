@@ -484,7 +484,9 @@ impl Walk<'_> {
     fn chain(&mut self, c: usize, head: u64) {
         let mut at = head;
         let mut n = 0;
-        while at != 0 && n < 64 {
+        /* the whole chain: a job's index has 16 bits, and a chain that is
+         * longer goes round */
+        while at != 0 && n < u16::MAX {
             n += 1;
             let path = format!("c{c}/j{n}");
             let Some(h) = self.mem.array::<32>(at) else {
