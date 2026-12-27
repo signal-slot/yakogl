@@ -188,6 +188,13 @@ jobs:
           setsid bash -c 'echo $$ > "$1"; shift; exec "$@"' _ "$RUNNER_TEMP/gate.pgid" \
             tools/check.sh --no-clippy --until "$until" --carry build/main-watch/passes.json --changed "$base" 2>&1 | tee build/gate-ci.log
           rc=${PIPESTATUS[0]}
+          # Exit 3 is check.sh's own (tools/check.sh, the --until usage): "Such a
+          # row is not run and not a pass: with no failure and no gap the exit
+          # status is 3, never 0." It is neither red nor green: a notice, the
+          # verdict `incomplete`, no red-main issue. The step still ends non-zero
+          # so the run is not a pass: tools/ci/main_watch.py skips a tip that has
+          # a successful run. Exits 1 and 2 (a row failed or a gap; the gate did
+          # not run) stay `red`.
           case "$rc" in
           0) echo "verdict=green" >> "$GITHUB_OUTPUT" ;;
           3) echo "verdict=incomplete" >> "$GITHUB_OUTPUT"
