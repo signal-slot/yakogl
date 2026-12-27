@@ -1,0 +1,9 @@
+block0 {
+        r2 = IADD.s32 u2, u2[1]
+        r2 = S32_TO_F32 r2
+        r2 = V2F32_TO_V2F16 r2, r2
+        r60 = ATEST r60, r2.h00, atest-param
+        r1 = MKVEC.v2i16 r1.h00, r2.h00
+        r48 = BLEND.f16 r0:r1, r60, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+
