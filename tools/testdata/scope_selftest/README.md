@@ -1,5 +1,5 @@
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 
 Fixtures of tools/check_scope_selftest.sh. tree/ stands for the repository at
 the parent of c35b3702 (the document and the two rows that read it);
