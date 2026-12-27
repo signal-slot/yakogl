@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: 2026 Signal Slot, Inc. */
+/*
+ * i.MX 8M Nano EVK (board definition: driver/boards/nxp/imx8mn_evk), for the
+ * Slint sample: the same carve-out as
+ * driver/samples/zephyr/glmark2/boards/imx8m_nano_evk_mimx8mn6_a53.overlay.
+ *
+ * GPU carve-out: 240 MiB instead of the board's 128 MiB (issue #814: every
+ * GC7000UL allocation comes from this one pool). 0x80000000 + 0x0f000000 =
+ * 0x8f000000, 4 MiB aligned below 4 GiB as the GC's MMU needs; it lies inside
+ * the 2 GiB DDR at 0x40000000 and overlaps neither Zephyr's RAM
+ * (0x60000000..0x70000000) nor OP-TEE (0x56000000..0x58000000).
+ *
+ * Display: none. The board's devicetree has no display0 node, so there is
+ * nothing to override.
+ */
+&gpu_carveout {
+	reg = <0x80000000 0x0f000000>;
+};
