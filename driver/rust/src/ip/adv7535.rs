@@ -25,7 +25,14 @@
 //! adv7533_dsi_power_on, which programs the timing generator FIRST, dsi:70),
 //! with set_config_csc and the AVI infoframe from get_edid (drv:582).
 //!
-//! Deviations, all deliberate:
+//! A second enable, [`Bridge::start_nxp`], is NXP's tree's (nxp-imx/linux-imx
+//! tag lf-6.18.20-2.0.0, the i.MX 8M Nano EVK's kernel): its own
+//! adv7533_dsi_power_on, the timing generator again after mode_set, the GC
+//! packet, SPD and HDMI-or-DVI from the sink's EDID ([`SinkCaps`]). The DK
+//! keeps [`Bridge::start`]. The differences between the two are listed in
+//! docs/notes/imx8mn-display-800x800.md, section 5.
+//!
+//! Deviations of [`Bridge::start`], all deliberate:
 //! - no regcache: Linux replays its cached registers after power-up
 //!   (`regcache_sync`, drv:351: the register patch first, regcache.c:377,
 //!   then the cached values) because the chip loses them on power-down or a
@@ -131,6 +138,20 @@ pub mod reg {
     pub const HDMI_CFG_MODE_MASK: u8 = 0x02;
     pub const HDMI_CFG_MODE_HDMI: u8 = 0x02;
     pub const HDMI_CFG_MODE_DVI: u8 = 0x00;
+    /// ADV7511_REG_AVI_INFOFRAME(0) / (1): PB1, PB2, which NXP's
+    /// adv7533_dsi_power_on writes on its own (NXP adv7533.c:103-107).
+    pub const AVI_PB1: u8 = 0x55;
+    pub const AVI_PB2: u8 = 0x56;
+    /// ADV7511_PACKET_ENABLE_GC / _SPD / _SPARE1, bits of PACKET_ENABLE0
+    /// (NXP adv7511.h:163-170).
+    pub const PACKET_ENABLE0_GC: u8 = 1 << 7;
+    pub const PACKET_ENABLE0_SPD: u8 = 1 << 6;
+    pub const PACKET_ENABLE0_SPARE1: u8 = 1 << 0;
+    /// The GC packet's colour depth and the down-dither output depth (NXP
+    /// adv7533.c:112-116: "04-06 GC Colour Depth - 24 Bit", "04-09 Down
+    /// Dither Output Colour Depth - 8 Bit").
+    pub const GC_COLOR_DEPTH: u8 = 0x4c;
+    pub const DOWN_DITHER: u8 = 0x49;
     /// ADV7511_REG_EDID_SEGMENT.
     pub const EDID_SEGMENT: u8 = 0xc4;
     /// ADV7511_REG_DDC_STATUS (hdr:82): get_edid_block skips the segment
@@ -289,6 +310,124 @@ pub fn avi_infoframe(sink: &Sink) -> [u8; 16] {
                      // The type byte 0x82 is not written; it counts in the checksum.
     let sum = f.iter().fold(0x82u8, |a, &b| a.wrapping_add(b));
     f[2] = 0u8.wrapping_sub(sum);
+    f
+}
+
+/// The packet map's offsets (NXP adv7511.h:197-204: `ADV7511_PACKET(p, x)`
+/// is p x 0x20 + x): the SPD packet at 0x00, SPARE1 (where the HDMI vendor
+/// infoframe goes) at 0xC0.
+pub const PACKET_SPD: u8 = 0x00;
+pub const PACKET_SPARE1: u8 = 0xc0;
+
+/// What NXP's tree knows of the sink from its EDID's CTA-861 extension
+/// (`drm_display_info`, nxp-imx/linux-imx tag lf-6.18.20-2.0.0
+/// drivers/gpu/drm/drm_edid.c:6354-6372,6234).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SinkCaps {
+    /// An HDMI vendor-specific data block (`is_hdmi`): HDMI mode with
+    /// infoframes; without it the part runs DVI and sends none
+    /// (drm_hdmi_state_helper.c:793-794,1005-1006).
+    pub is_hdmi: bool,
+    /// The sink takes the HDMI vendor infoframe (`has_hdmi_infoframe`).
+    pub hdmi_infoframe: bool,
+}
+
+/// `cea_db_is_vendor`'s OUIs (drm_edid.c:5021-5028, 5181-5190): HDMI
+/// 00-0C-03, HDMI Forum C4-5D-D8, as the data block stores them (LSB first).
+const HDMI_OUI: [u8; 3] = [0x03, 0x0c, 0x00];
+const HDMI_FORUM_OUI: [u8; 3] = [0xd8, 0x5d, 0xc4];
+
+/// [`SinkCaps`] from one EDID extension block, as Linux reads it: a CTA-861
+/// extension of revision 3 or later (drm_edid.c:5080-5092), its data block
+/// collection (bytes 4 to d, :5060-5068, a block that runs past it ends the
+/// walk, :5047-5052); an HDMI VSDB with a payload of 5 or more is `is_hdmi`,
+/// and with byte 8's HDMI_Video_present (bit 5) or an HDMI Forum VSDB / SCDB
+/// `hdmi_infoframe` (:6442-6446, 6371-6372, 6234). Anything else is
+/// `SinkCaps::default()`.
+pub fn sink_caps(ext: &[u8]) -> SinkCaps {
+    let mut caps = SinkCaps::default();
+    if ext.len() < 128 || ext[0] != 0x02 || ext[1] < 3 || !(4..=127).contains(&ext[2]) {
+        return caps;
+    }
+    let (mut i, end) = (4usize, usize::from(ext[2]));
+    while i < end {
+        let (tag, len) = (ext[i] >> 5, usize::from(ext[i] & 0x1f));
+        if i + 1 + len > end {
+            break;
+        }
+        let p = &ext[i + 1..i + 1 + len];
+        let vendor = |oui: [u8; 3]| tag == 3 && len >= 3 && p[..3] == oui;
+        if vendor(HDMI_OUI) && len >= 5 {
+            caps.is_hdmi = true;
+            // db[8] is payload byte 7 (db[0] is the header)
+            if len >= 8 && p[7] & (1 << 5) != 0 {
+                caps.hdmi_infoframe = true;
+            }
+        } else if vendor(HDMI_FORUM_OUI) && len >= 7 || tag == 7 && len >= 7 && p[0] == 0x79 {
+            caps.hdmi_infoframe = true;
+        }
+        i += 1 + len;
+    }
+    caps
+}
+
+/// The AVI infoframe NXP's Linux sends, as written from 0x52 (version,
+/// length, checksum, PB1..PB13): `drm_hdmi_avi_infoframe_from_display_mode`
+/// (drm_edid.c:7292-7357) and the state helper's additions
+/// (drm_hdmi_state_helper.c:674-708), packed by `hdmi_avi_infoframe_pack_only`
+/// (drivers/video/hdmi.c:110-181), for an RGB output and a sink that is not
+/// HDMI 2.0:
+/// - PB1: RGB, active format present (A0), underscan (S = 2, :7354);
+/// - PB2: the picture aspect of the VIC's CEA mode, "none" for VIC 0
+///   (:7324-7330; the caller's [`Sink::aspect_16_9`] must be the VIC's
+///   aspect), active format "same as picture" (8, :7353);
+/// - PB3: Q = limited for a CEA mode other than VIC 1, else full: the state
+///   helper's automatic range is `drm_default_rgb_quant_range` (drm_edid.c:
+///   6000-6007), and Q carries it (:7386-7388);
+/// - PB4: the VIC; PB5: YQ limited (not an HDMI 2.0 sink, :7405-7408),
+///   content type graphics with ITC 0, no repetition.
+pub fn avi_infoframe_nxp(sink: &Sink) -> [u8; 16] {
+    let mut f = [0u8; 16];
+    f[0] = 2;
+    f[1] = 13;
+    f[3] = 1 << 4 | 2;
+    let aspect = match (sink.vic, sink.aspect_16_9) {
+        (0, _) => 0,
+        (_, false) => 1,
+        (_, true) => 2,
+    };
+    f[4] = aspect << 4 | 8;
+    let q = if sink.vic > 1 { 1 } else { 2 };
+    f[5] = q << 2;
+    f[6] = sink.vic;
+    let sum = f.iter().fold(0x82u8, |a, &b| a.wrapping_add(b));
+    f[2] = 0u8.wrapping_sub(sum);
+    f
+}
+
+/// The SPD infoframe NXP's Linux sends, the whole packet as written to the
+/// packet map from 0x00: type 0x83, version 1, length 25, checksum, vendor
+/// "Analog" and product "ADV7535" (the bridge's `vendor` and `product`, NXP
+/// adv7511_drv.c:1382-1383), source "PC" (9, drm_hdmi_state_helper.c:
+/// 710-732; hdmi.c:222-238,281-312).
+pub fn spd_infoframe_nxp() -> [u8; 29] {
+    let mut f = [0u8; 29];
+    f[..3].copy_from_slice(&[0x83, 1, 25]);
+    f[4..10].copy_from_slice(b"Analog");
+    f[12..19].copy_from_slice(b"ADV7535");
+    f[28] = 9;
+    let sum = f.iter().fold(0u8, |a, &b| a.wrapping_add(b));
+    f[3] = 0u8.wrapping_sub(sum);
+    f
+}
+
+/// The HDMI vendor infoframe NXP's Linux sends to a sink that takes it, for a
+/// mode with no HDMI VIC and no 3D: type 0x81, version 1, length 4,
+/// checksum, the HDMI OUI, video format 0 (hdmi.c:532-550,552-561,611-650).
+pub fn hdmi_vendor_infoframe_nxp() -> [u8; 8] {
+    let mut f = [0x81, 1, 4, 0, 0x03, 0x0c, 0x00, 0x00];
+    let sum = f.iter().fold(0u8, |a: u8, &b| a.wrapping_add(b));
+    f[3] = 0u8.wrapping_sub(sum);
     f
 }
 
@@ -638,6 +777,141 @@ impl<'a, E: Env> Bridge<'a, E> {
             mode.vactive,
             mode.pixel_clock_hz,
             cfg.lanes
+        );
+        Ok(())
+    }
+
+    /// NXP's adv7533_dsi_config_timing_gen (NXP adv7533.c:27-69): the
+    /// generator enabled (0x27 = 0xCB), the porches, then its reset. 0x16 is
+    /// not part of it there (adv7533_dsi_power_on writes it).
+    fn timing_gen_nxp(&self, mode: &VideoMode, lanes: u8) -> Result<(), i32> {
+        self.write(BUS_DSI_CEC, 0x27, 0xcb)?;
+        self.patch(BUS_DSI_CEC, &timing_gen(mode, lanes)[1..])?;
+        for v in [0xcb, 0x8b, 0xcb] {
+            self.write(BUS_DSI_CEC, 0x27, v)?;
+        }
+        Ok(())
+    }
+
+    /// NXP's adv7511_power_on (NXP adv7511_drv.c:347-359) with its
+    /// adv7533_dsi_power_on (NXP adv7533.c:71-126).
+    fn power_up_nxp(&self, cfg: &Config, mode: &VideoMode) -> Result<(), i32> {
+        self.power_on_core()?;
+        // regcache_sync (drv:354): the register patch, then every cached value
+        // that differs from its default (drv:47-80): probe's packet disable
+        // (drv:1328; 0x44's default is 0x79, every audio packet on), the three
+        // addresses and CEC_CTRL's power down (drv:1373)
+        self.patch(BUS_MAIN, &DSI_FIXED_REGISTERS)?;
+        self.write(BUS_MAIN, reg::PACKET_ENABLE1, 0)?;
+        self.write(BUS_MAIN, reg::EDID_I2C_ADDR, cfg.edid_addr << 1)?;
+        self.write(BUS_MAIN, reg::PACKET_I2C_ADDR, cfg.packet_addr << 1)?;
+        self.write(BUS_MAIN, reg::CEC_I2C_ADDR, cfg.cec_addr << 1)?;
+        self.write(BUS_MAIN, reg::CEC_CTRL, reg::CEC_CTRL_POWER_DOWN)?;
+        // "Gate DSI LP Oscillator" (:78), the fixed registers (:81), lanes,
+        // clock divider, lanes again (:85-92)
+        self.update(BUS_DSI_CEC, 0x03, 0x02, 0)?;
+        self.patch(BUS_DSI_CEC, &DSI_CEC_FIXED_REGISTERS)?;
+        self.write(BUS_DSI_CEC, 0x1c, cfg.lanes << 4)?;
+        self.write(BUS_DSI_CEC, 0x16, CLOCK_DIV_BY_LANES[usize::from(cfg.lanes) - 2] << 3)?;
+        self.write(BUS_DSI_CEC, 0x1c, cfg.lanes << 4)?;
+        if cfg.use_timing_gen {
+            self.timing_gen_nxp(mode, cfg.lanes)?;
+        } else {
+            self.write(BUS_DSI_CEC, 0x27, 0x0b)?;
+        }
+        // "04-01 HDMI Output" (:100), AVI PB1 and PB2 for 16:9 and 4:3 only
+        // (:103-107; FORMAT_RATIO is h * 100 / v, adv7511.h:231-233)
+        self.write(BUS_MAIN, reg::HDMI_CFG, 0x16)?;
+        self.write(BUS_MAIN, reg::AVI_PB1, 0x10)?;
+        match mode.hactive * 100 / mode.vactive.max(1) {
+            177 => self.write(BUS_MAIN, reg::AVI_PB2, 0x28)?,
+            133 => self.write(BUS_MAIN, reg::AVI_PB2, 0x18)?,
+            _ => {}
+        }
+        // the GC packet on, 24-bit, no down dither (:110-116), CEC "always
+        // active" (:119), HDMI output on, test mode off (:122-124)
+        self.write(BUS_MAIN, reg::PACKET_ENABLE0, reg::PACKET_ENABLE0_GC)?;
+        self.write(BUS_MAIN, reg::GC_COLOR_DEPTH, 0x04)?;
+        self.write(BUS_MAIN, reg::DOWN_DITHER, 0x00)?;
+        self.write(BUS_DSI_CEC, 0xbe, 0x3d)?;
+        self.write(BUS_DSI_CEC, 0x03, 0x89)?;
+        self.write(BUS_DSI_CEC, 0x55, 0x00)?;
+        self.powered.set(true);
+        Ok(())
+    }
+
+    /// One packet-map infoframe the way NXP's adv7511_bridge_hdmi_write_infoframe
+    /// does (NXP adv7511_drv.c:969-979): its enable bit cleared, the packet,
+    /// the bit set.
+    fn packet_nxp(&self, at: u8, enable: u8, bytes: &[u8]) -> Result<(), i32> {
+        self.update(BUS_MAIN, reg::PACKET_ENABLE0, enable, 0)?;
+        for (i, &b) in bytes.iter().enumerate() {
+            self.write(BUS_PACKET, at + i as u8, b)?;
+        }
+        self.update(BUS_MAIN, reg::PACKET_ENABLE0, enable, enable)
+    }
+
+    /// The enable of NXP's Linux, the i.MX 8M Nano EVK's kernel (nxp-imx/
+    /// linux-imx tag lf-6.18.20-2.0.0, adv7511_bridge_atomic_enable,
+    /// adv7511_drv.c:795-822), for a sink that is `caps` and the mode `sink`
+    /// describes:
+    /// 1. adv7511_power_on with NXP's adv7533_dsi_power_on
+    ///    ([`Bridge::power_up_nxp`]), which also turns the GC packet on and
+    ///    writes 0xAF = 0x16 and CEC map 0xBE = 0x3D;
+    /// 2. adv7511_set_config_csc for RGB (drv:215-258: no AVI packet
+    ///    disable in this tree), HDMI or DVI from `caps.is_hdmi`;
+    /// 3. adv7511_mode_set (drv:659-768): low refresh rate, the sync
+    ///    polarity (drv:667-672,753-754), then the timing generator again
+    ///    (drv:758-760), so its last reset comes after the polarity;
+    /// 4. the state helper's infoframes, only for an HDMI sink
+    ///    (drm_hdmi_state_helper.c:995-1046): AVI ([`avi_infoframe_nxp`]),
+    ///    SPD ([`spd_infoframe_nxp`]), and the HDMI vendor infoframe
+    ///    ([`hdmi_vendor_infoframe_nxp`]) when `caps.hdmi_infoframe`. No audio
+    ///    infoframe: none is set without audio.
+    ///
+    /// `sink.hdmi` is not used: `caps.is_hdmi` is the EDID's word for it.
+    pub fn start_nxp(&self, cfg: &Config, mode: &VideoMode, sink: &Sink, caps: SinkCaps) -> Result<(), i32> {
+        if !(2..=4).contains(&cfg.lanes) || mode.hactive == 0 || !mode_valid(mode, cfg.lanes) {
+            ylog!(self.env, Err, "adv7535: {} Hz on {} lanes is outside the part", mode.pixel_clock_hz, cfg.lanes);
+            return Err(-EINVAL);
+        }
+        let cfg = &Config { lanes: cfg.link_lanes(mode), ..*cfg };
+        self.power_up_nxp(cfg, mode)?;
+        // adv7511_set_colormap(false) (drv:147-176), the output bits, the mode
+        self.update(BUS_MAIN, reg::CSC_UPPER1, reg::CSC_UPDATE_MODE, reg::CSC_UPDATE_MODE)?;
+        self.update(BUS_MAIN, reg::CSC_UPPER0, reg::CSC_ENABLE, 0)?;
+        self.update(BUS_MAIN, reg::CSC_UPPER1, reg::CSC_UPDATE_MODE, 0)?;
+        self.update(BUS_MAIN, reg::VIDEO_INPUT_CFG1, 0x81, 0)?;
+        let hdmi = if caps.is_hdmi { reg::HDMI_CFG_MODE_HDMI } else { reg::HDMI_CFG_MODE_DVI };
+        self.update(BUS_MAIN, reg::HDMI_CFG, reg::HDMI_CFG_MODE_MASK, hdmi)?;
+        self.mode_set(mode, sink)?;
+        if cfg.use_timing_gen {
+            self.timing_gen_nxp(mode, cfg.lanes)?;
+        }
+        if caps.is_hdmi {
+            // adv7511_bridge_hdmi_write_infoframe, AVI (drv:951-968)
+            self.update(BUS_MAIN, reg::INFOFRAME_UPDATE, reg::INFOFRAME_UPDATE_AVI, reg::INFOFRAME_UPDATE_AVI)?;
+            for (i, b) in avi_infoframe_nxp(sink).into_iter().enumerate() {
+                self.write(BUS_MAIN, reg::AVI_VERSION + i as u8, b)?;
+            }
+            self.write(BUS_MAIN, reg::AUDIO_INFOFRAME_LENGTH, 0x2)?;
+            self.write(BUS_MAIN, reg::AUDIO_INFOFRAME1, 0x1)?;
+            self.update(BUS_MAIN, reg::INFOFRAME_UPDATE, reg::INFOFRAME_UPDATE_AVI, 0)?;
+            self.update(BUS_MAIN, reg::PACKET_ENABLE1, reg::PACKET_ENABLE1_AVI, reg::PACKET_ENABLE1_AVI)?;
+            self.packet_nxp(PACKET_SPD, reg::PACKET_ENABLE0_SPD, &spd_infoframe_nxp())?;
+            if caps.hdmi_infoframe {
+                self.packet_nxp(PACKET_SPARE1, reg::PACKET_ENABLE0_SPARE1, &hdmi_vendor_infoframe_nxp())?;
+            }
+        }
+        ylog!(
+            self.env,
+            Inf,
+            "adv7535: up, {}x{} at {} Hz, {} lanes, {}",
+            mode.hactive,
+            mode.vactive,
+            mode.pixel_clock_hz,
+            cfg.lanes,
+            if caps.is_hdmi { "hdmi" } else { "dvi" }
         );
         Ok(())
     }
@@ -1103,5 +1377,88 @@ mod tests {
             }
         }
         assert_eq!(Bridge::new(&Dead).init(&Config::new(4)).err(), Some(-EIO));
+    }
+
+    /// A CTA-861 extension of revision `rev` whose data block collection is
+    /// `dbs`.
+    fn cta(rev: u8, dbs: &[u8]) -> [u8; 128] {
+        let mut b = [0u8; 128];
+        b[..4].copy_from_slice(&[0x02, rev, 4 + dbs.len() as u8, 0]);
+        b[4..4 + dbs.len()].copy_from_slice(dbs);
+        b
+    }
+
+    /// drm_edid.c's reading of the extension: HDMI from an HDMI VSDB of 5 or
+    /// more payload bytes, the vendor infoframe from its HDMI_Video_present
+    /// or an HDMI Forum block, nothing from a revision under 3 or a block
+    /// that runs past the collection.
+    #[test]
+    fn sink_caps_reads_the_cta_extension_as_linux_does() {
+        let hdmi = SinkCaps { is_hdmi: true, hdmi_infoframe: false };
+        let vsdb5 = [0x65, 0x03, 0x0c, 0x00, 0x10, 0x00];
+        assert_eq!(sink_caps(&cta(3, &vsdb5)), hdmi);
+        // a video data block before it changes nothing
+        assert_eq!(sink_caps(&cta(3, &[0x42, 0x04, 0x10, 0x65, 0x03, 0x0c, 0x00, 0x10, 0x00])), hdmi);
+        // payload 4: not HDMI (cea_db_is_hdmi_vsdb wants 5)
+        assert_eq!(sink_caps(&cta(3, &[0x64, 0x03, 0x0c, 0x00, 0x10])), SinkCaps::default());
+        // revision 2, another tag, a block past the end, a short slice
+        assert_eq!(sink_caps(&cta(2, &vsdb5)), SinkCaps::default());
+        assert_eq!(sink_caps(&cta(3, &[0x45, 0x03, 0x0c, 0x00, 0x10, 0x00])), SinkCaps::default());
+        let mut past = cta(3, &vsdb5);
+        past[2] = 9;
+        assert_eq!(sink_caps(&past), SinkCaps::default());
+        assert_eq!(sink_caps(&cta(3, &vsdb5)[..64]), SinkCaps::default());
+        assert_eq!(sink_caps(&[0u8; 128]), SinkCaps::default());
+        // HDMI_Video_present (db[8] bit 5)
+        let both = SinkCaps { is_hdmi: true, hdmi_infoframe: true };
+        assert_eq!(sink_caps(&cta(3, &[0x68, 0x03, 0x0c, 0x00, 0x10, 0x00, 0x00, 0x00, 0x20])), both);
+        assert_eq!(sink_caps(&cta(3, &[0x68, 0x03, 0x0c, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00])), hdmi);
+        // an HDMI Forum VSDB (payload 7) or SCDB (extended tag 0x79, payload 7)
+        let hf = [0x67, 0xd8, 0x5d, 0xc4, 0x01, 0x78, 0x00, 0x00];
+        assert_eq!(sink_caps(&cta(3, &[&vsdb5[..], &hf[..]].concat())), both);
+        let scdb = [0xe7, 0x79, 0x01, 0x78, 0x00, 0x00, 0x00, 0x00];
+        assert_eq!(sink_caps(&cta(3, &scdb)), SinkCaps { is_hdmi: false, hdmi_infoframe: true });
+    }
+
+    /// The three frames NXP's Linux sends, with their checksums.
+    #[test]
+    fn the_nxp_infoframes() {
+        let sum = |b: &[u8], ty: u8| b.iter().fold(ty, |a, &x| a.wrapping_add(x));
+        let it = Sink { hdmi: true, vic: 0, aspect_16_9: true, refresh_hz: 60 };
+        let avi = avi_infoframe_nxp(&it);
+        assert_eq!(avi, [2, 13, 0x4d, 0x12, 0x08, 0x08, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(sum(&avi, 0x82), 0);
+        // VIC 4 (720p, 16:9): Q limited; VIC 2 (480p, 4:3); VIC 1: Q full
+        assert_eq!(&avi_infoframe_nxp(&SINK)[3..7], &[0x12, 0x28, 0x04, 4]);
+        let vga = Sink { vic: 2, aspect_16_9: false, ..SINK };
+        assert_eq!(&avi_infoframe_nxp(&vga)[3..7], &[0x12, 0x18, 0x04, 2]);
+        assert_eq!(&avi_infoframe_nxp(&Sink { vic: 1, ..vga })[3..7], &[0x12, 0x18, 0x08, 1]);
+        let spd = spd_infoframe_nxp();
+        assert_eq!(&spd[..3], &[0x83, 1, 25]);
+        assert_eq!((&spd[4..12], &spd[12..28], spd[28]), (&b"Analog\0\0"[..], &b"ADV7535\0\0\0\0\0\0\0\0\0"[..], 9));
+        assert_eq!(sum(&spd, 0), 0);
+        let vsi = hdmi_vendor_infoframe_nxp();
+        assert_eq!(sum(&vsi, 0), 0);
+    }
+
+    /// NXP's enable on a DVI sink and its timing-generator-less form: no
+    /// infoframe, HDMI_CFG back to DVI after NXP's 0x16, the generator off.
+    #[test]
+    fn start_nxp_dvi_without_the_timing_generator() {
+        let f = Fake::new();
+        let mut cfg = Config::as_wired(4);
+        cfg.use_timing_gen = false;
+        Bridge::new(&f).start_nxp(&cfg, &mode_720p60(), &SINK, SinkCaps::default()).unwrap();
+        let w = f.writes();
+        assert!(w.contains(&(BUS_MAIN, reg::HDMI_CFG, 0x16)));
+        assert_eq!(f.reg(BUS_MAIN, reg::HDMI_CFG), 0x14);
+        assert!(!w.iter().any(|e| e.0 == BUS_PACKET || (e.0 == BUS_MAIN && e.1 == reg::AVI_VERSION)));
+        assert_eq!((f.reg(BUS_DSI_CEC, 0x27), f.reg(BUS_DSI_CEC, 0x28)), (0x0b, 0));
+        // 1280 x 100 / 720 = 177: NXP's PB2 pre-write for 16:9
+        assert!(w.contains(&(BUS_MAIN, reg::AVI_PB2, 0x28)));
+        assert_eq!(
+            Bridge::new(&f).start_nxp(&Config::as_wired(1), &mode_720p60(), &SINK, SinkCaps::default()),
+            Err(-EINVAL)
+        );
     }
 }
