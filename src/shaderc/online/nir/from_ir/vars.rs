@@ -7,7 +7,7 @@
 
 /* the scope this code had in the one file: the parent's imports and items */
 use super::*;
-use crate::shaderc::online::ir::GlslPrecision as Word;
+use crate::shaderc::online::ir::{self, GlslPrecision as Word};
 
 /// Where a uniform dword is: element, column and lane of its declaration.
 #[derive(Clone, Copy, Debug)]
@@ -500,8 +500,21 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                  * element, or the array if one is stored at a run-time
                  * index (frag_data_index) */
                 IoKind::Colour if d.name == "gl_FragData" => FRAG_RESULT_DATA0,
+                /* an ES 3.00 fragment `out` at location 0:
+                 * `FRAG_RESULT_DATA0` plus the location (ast_to_hir.cpp:3516;
+                 * without a qualifier, gl_nir_link_varyings.c:1117-1118
+                 * `generic_base`), as `gl_FragData[0]`'s above. The same
+                 * program with `gl_FragData[0]` compiles to the same code
+                 * (tests/es3_mali_arch7_corpus.rs) */
+                IoKind::Colour if d.location == 0 && comps == 4 => FRAG_RESULT_DATA0,
+                IoKind::Colour if d.location == 0 => {
+                    return Err(shape("a fragment output of fewer than four components (ES 3.00)"))
+                }
+                IoKind::Colour => return Err(shape("a fragment output at a location above 0 (ES 3.00)")),
                 IoKind::Varying => self.varying_location(k)?,
-                _ => return Err(shape("an output other than gl_Position, gl_PointSize, gl_FragColor or a varying")),
+                _ => {
+                    return Err(shape("an output other than gl_Position, gl_PointSize, a fragment colour or a varying"))
+                }
             };
             /* gl_FragData stored at a run-time index: GLSL's array of
              * gl_MaxDrawBuffers (frag_data_index) */
@@ -555,8 +568,15 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// The location of the stage's varying declaration `k` at this point:
     /// the link's temporary one, -1 for a varying the other stage does not
-    /// use ([`Placement::location`]).
+    /// use ([`Placement::location`]). A flat or a centroid one is refused by
+    /// name: the path would interpolate it as a smooth one.
     pub(super) fn varying_location(&self, k: usize) -> Result<i32, PassError> {
+        let d = if self.m.stage == SHC_STAGE_FRAGMENT { &self.m.inputs[k] } else { &self.m.outputs[k] };
+        match d.interp {
+            ir::INTERP_FLAT => return Err(shape("a flat varying (ES 3.00)")),
+            ir::INTERP_CENTROID => return Err(shape("a centroid varying (ES 3.00)")),
+            _ => {}
+        }
         match self.place {
             Some(p) => Ok(p.location(self.m.stage, k)),
             /* shader_of refused such a stage (link_varyings::alone) */
