@@ -480,6 +480,10 @@ mod rec {
         queued: usize,
         /// The jobs the queue fills into (the last dry run's count).
         jobs: usize,
+        /// The window surface the frame draws into was swapped while the
+        /// queue held draws ([`surface_swapped`]): once the queue is
+        /// flushed, its depth and stencil are undefined (EGL 1.5 3.10.1).
+        swapped: bool,
     }
 
     /// One kept depth/stencil buffer: a D24S8 image (glue71 picks D24S8,
@@ -1133,6 +1137,41 @@ mod rec {
         };
         let place = glue71::DsPlace { gl_format: Some(fill71::GL_DEPTH_COMPONENT24), ..g.zs[zi].place };
         Ok((place, g.zs[si].place.address))
+    }
+
+    /// Object `id`'s planes are undefined from now on: untouched again, its
+    /// kept buffer (if any) left allocated for the next frame. An id the
+    /// history does not name is untouched already.
+    fn forget_planes(g: &mut State, id: u32) {
+        if id != 0 && g.ds[..g.nds].iter().any(|e| e.0 == id) {
+            set_history(g, id, Known71::Untouched, Known71::Untouched);
+        }
+    }
+
+    /// `eglSwapBuffers` is posting the window surface at `surface_gpu`,
+    /// before the swap's flush (`YakoglBackend::surface_swapped`). EGL 1.5
+    /// 3.10.1: "The contents of ancillary buffers are always undefined after
+    /// calling eglSwapBuffers", and the V3D drops them, as the 4.2 table
+    /// does (src/v3d/backend.rs `v3d_surface_swapped`) and Mesa's
+    /// `v3d_invalidate_resource` lets a driver: the window's own
+    /// depth/stencil (`GlesDraw::ds_id` `0x8000_0000 | surface_gpu >> 12`,
+    /// src/gl/draw.rs `resolve_ds_storage`) starts the next frame
+    /// untouched, so a depth test with no depth clear tests against the
+    /// undefined start value 1.0 (zskeep71 `UNDEFINED_Z_BITS`), never
+    /// against the frame before (gl_test 172 swapzs). Draws of that surface
+    /// still queued are flushed first ([`flush_queue`] forgets the planes
+    /// after their jobs); with none queued the planes are forgotten now.
+    pub fn surface_swapped(surface_gpu: u64) {
+        let g = g();
+        if !g.inited {
+            return;
+        }
+        let id = 0x8000_0000 | (surface_gpu >> 12) as u32;
+        if let Some(o) = g.open.as_mut().filter(|o| o.queued != 0 && (o.keys.z == id || o.keys.s == id)) {
+            o.swapped = true;
+        } else {
+            forget_planes(g, id);
+        }
     }
 
     /// The GL core says object `id`'s depth/stencil contents are gone (the
@@ -2389,12 +2428,23 @@ mod rec {
         };
         let n = core::mem::take(&mut open.queued);
         open.jobs = 0;
+        let swapped = core::mem::take(&mut open.swapped);
         let (frame, keys) = (open.frame, open.keys);
-        if n == 0 {
-            return 0;
+        let rc = if n == 0 {
+            0
+        } else {
+            job_open_to_osal(false);
+            flush_lent(g, s, &frame, keys, n)
+        };
+        /* the swap's frame is in its jobs (or lost with them): the next
+         * frame starts from undefined depth and stencil, whatever the last
+         * job stored */
+        if swapped {
+            for key in [keys.z, keys.s] {
+                forget_planes(g, key);
+            }
         }
-        job_open_to_osal(false);
-        flush_lent(g, s, &frame, keys, n)
+        rc
     }
 
     /* ---- draw --------------------------------------------------------------------------- */
@@ -2540,7 +2590,7 @@ mod rec {
                 rc if rc == -ENOMEM => return Err(refused("out of GPU memory for the binner's buffers", -ENOMEM)),
                 rc => return Err(Fail::Lost(rc)),
             }
-            g.open = Some(Open { frame, keys, queued: 0, jobs: 0 });
+            g.open = Some(Open { frame, keys, queued: 0, jobs: 0, swapped: false });
         }
         if queued(g) >= g.draws_per_job {
             flush_for_draw(g, s)?;
@@ -3205,6 +3255,12 @@ pub extern "C" fn v3d71_attachment_gone(id: u32) {
     rec::attachment_gone(id);
 }
 
+/// `eglSwapBuffers` is posting the window surface at `surface_gpu`: its
+/// depth and stencil are undefined in the next frame (`rec::surface_swapped`).
+pub extern "C" fn v3d71_surface_swapped(surface_gpu: u64) {
+    rec::surface_swapped(surface_gpu);
+}
+
 /// Write the depth object `id`'s jobs stored into the GL core's R32F
 /// texels: 0, or 1 when the table keeps nothing for it (`rec::depth_resolve`).
 ///
@@ -3298,7 +3354,7 @@ pub static yakogl_backend_v3d71: YakoglBackend = YakoglBackend {
     heap_base: Some(v3d71_heap_base),
     counters: Some(v3d71_counters),
     texture_released: Some(v3d71_texture_released),
-    surface_swapped: None,
+    surface_swapped: Some(v3d71_surface_swapped),
     texture_uploaded: None,
     /* backend71 draws instanced arrays in one draw (Mesa's
      * VERTEX_ARRAY_INSTANCED_PRIMS); a divisor is the attribute record's
