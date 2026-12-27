@@ -927,9 +927,9 @@ fn setup(prog: GLuint) {
 }
 
 fn clear_each() {
-    for n in 0..4 {
+    for (n, clear) in CLEAR.iter().enumerate() {
         // SAFETY: a four-element array.
-        unsafe { glClearBufferfv(GL_COLOR, n as GLint, CLEAR[n].as_ptr()) };
+        unsafe { glClearBufferfv(GL_COLOR, n as GLint, clear.as_ptr()) };
     }
 }
 
@@ -1070,13 +1070,13 @@ fn part1_clearbuffer_of_each_draw_buffer() {
     let last = hj.last().unwrap();
     let c = last.clear.as_ref().unwrap();
     assert_eq!(last.target.rts, 4, "four targets");
-    for n in 0..4 {
-        assert_eq!(clear_word(&last.target, c, n), word(CLEAR_WANT[n]), "RT {n}'s clear colour: {c:?}");
+    for (n, want) in CLEAR_WANT.iter().enumerate() {
+        assert_eq!(clear_word(&last.target, c, n), word(*want), "RT {n}'s clear colour: {c:?}");
     }
     assert!(!c.load_rt0 && c.load_rt == [false; 3], "the clears replace the load: {c:?}");
-    for n in 0..4 {
+    for (n, want) in CLEAR_WANT.iter().enumerate() {
         let got = px(n, TS / 2, TS / 2);
-        assert!(within(got, CLEAR_WANT[n]), "clear attachment {n} = {got:?} want {:?}", CLEAR_WANT[n]);
+        assert!(within(got, *want), "clear attachment {n} = {got:?} want {:?}", want);
     }
     let j = since(m);
     assert!(j.iter().all(|j| j.draws == 0 && j.target.rts == 4), "TLB clears over four targets, no quad: {:?}", logs());
@@ -1112,9 +1112,9 @@ fn part2_four_output_quad_draws_into_four_targets() {
     assert!(!st.scissor && !st.blend_enabled, "no scissor, no blend");
     let c = d.clear.as_ref().expect("an ended job");
     assert!(c.load_rt0 && c.load_rt.iter().all(|l| *l), "the part-1 clears are loaded, not cleared again: {c:?}");
-    for n in 0..4 {
+    for (n, want) in CLEAR_WANT.iter().enumerate() {
         let got = px(n, TS / 2, TS / 2);
-        assert!(within(got, CLEAR_WANT[n]), "attachment {n}: the stand-in's draw leaves memory alone: {got:?}");
+        assert!(within(got, *want), "attachment {n}: the stand-in's draw leaves memory alone: {got:?}");
     }
 }
 
