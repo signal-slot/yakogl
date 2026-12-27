@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+// A literal naming a directory above a keyed path: a file under it that is
+// not keyed does not change the key (the scanner's leniency is not taken).
+fn root() -> std::path::PathBuf {
+    std::path::Path::new("tools/").join("v3d/table.tsv")
+}
