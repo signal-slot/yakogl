@@ -483,3 +483,34 @@ kernel) as "NXP", mainline v6.12.
 
 The ADV7535's own test pattern (DSI map 0x55 = 0x80) shows on the panel
 whatever the DSIM sends: it tells the HDMI side from the DSI side.
+
+### 4.8 The panel's mode sent from its own EDID, 2026-12-27 [observe]
+
+Board session of plan #598's item panel-mode-session, record
+`tools/cts/log/2026-12-27-imx8mn-panelmode-a1dc8b63/`. Nothing was written to
+the board's storage.
+
+- **Which EDID.** The panel's own EDID, read from the panel on the EVK's HDMI
+  output (section 1), not one built from Waveshare's published timing. The
+  item meant to put that EDID on the NanoKVM and read the mode on the KVM's
+  input. That was not done: the EVK's HDMI output had the panel itself on it,
+  not the KVM, and the KVM's tools cannot set an EDID (4.4). The KVM's EDID
+  was not changed.
+- **Why the earlier offers were refused.** No driver refused 800x800 on this
+  path. With NXP's Linux the KVM on its 1080P EDID could not capture the
+  800x800 the board sent (4.4, 4.5 item 3). Our chain left the panel dark
+  until the four points of 4.7 were right.
+- **What changed.** The sink is now the panel, and its EDID gives one
+  preferred detailed timing, 800x800 at 59.4 MHz, -hsync -vsync, 1100 x 900
+  (section 1). Our chain carries the 4.7 fixes. The display image reads that
+  EDID through the ADV7535 and fits the mode. It then drives the mode on four
+  lanes: `display: mode 800x800@59400000 from edid, fit ok`, then `adv7535:
+  up, 800x800 at 59400000 Hz, 4 lanes`. NXP's Linux, booted with the panel
+  attached, runs the same mode (`800x800 60.00`, 59400 kHz, `nhsync nvsync`).
+  Its video PLL and pixel clock are at exactly 59.4 MHz.
+- **What is not shown.** These are the board's own reports. No capture
+  device read the HDMI signal, and nobody looked at the panel in this session.
+- **The test data differs from the bytes read here** in one byte.
+  `driver/rust/src/ip/edid/wsd034.rs` has CTA-861 byte 3 at `0x40`, and the
+  board read `0x70`. The checksum differs to match. The detailed timings are
+  the same.
