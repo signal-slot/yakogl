@@ -25,8 +25,8 @@
 //!   for the cache flush;
 //! - the owned colour layouts did not move.
 //!
-//! The GL core does not lay a depth texture out so yet (item
-//! depth-owned-gl): the bindings here are made by hand over host memory.
+//! The bindings here are made by hand over host memory; the GL core's
+//! paths into the layout are tests/gc_tiled_storage_depth_gl.rs's.
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
 //!

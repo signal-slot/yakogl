@@ -1074,7 +1074,7 @@ pub fn texture_bind_2d(t: &GlTexture) -> GlesTextureBind {
         depth_luminance: texture_depth_luminance(t) as u8,
         swizzle: bind_swizzle(t),
         base_level: bind_base_level(t),
-        owned: super::texture::owned_layout_of(t).is_some() as u8,
+        owned: super::texture::owned_kind(t),
         ..GlesTextureBind::ZERO
     }
 }
@@ -5802,8 +5802,9 @@ fn build_common(
             tb.stride_texels = t.level_pitch(tw);
             tb.bgra = (t.bgra || t.pe_order) as u8;
             /* the back end's own layout (hooks::owned_layout): `base_gpu`
-             * is its start, and the rows above say nothing about it */
-            tb.owned = super::texture::owned_layout_of(t).is_some() as u8;
+             * is its start, and the rows above say nothing about it; a
+             * depth texture's is its D24S8 layout (GLES_TEXBIND_OWNED_DEPTH) */
+            tb.owned = super::texture::owned_kind(t);
             tb.no_alpha = texture_has_no_alpha(t) as u8;
             tb.depth_luminance = texture_depth_luminance(t) as u8;
             /* The PowerVR's native cube (gl::native_cube, pvr_native_cube):

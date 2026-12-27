@@ -39,8 +39,8 @@ fn hook_defers_depth_storage() -> bool {
 
 /// `owned_layout`: the textures [`owned::layout_of`] names (steps A and B
 /// of docs/notes/gc-tiled-storage.md: every texture of an uncompressed
-/// format, GL_R32F included; the GL core asks about no depth texture,
-/// whose texels share R32F) are one TILED resource laid out by
+/// format, GL_R32F included; the GL core asks about a depth texture,
+/// whose texels share R32F, as `GLES_TEXFMT_D24S8`) are one TILED resource laid out by
 /// [`owned::owned_layout`], while [`owned::enabled`]; every other texture,
 /// and every texture while it is off, is the GL core's linear chain, with
 /// the tiled twin of `tiled_copy` where the texture unit needs one.
@@ -50,8 +50,8 @@ fn hook_defers_depth_storage() -> bool {
 /// plane's layers ([`owned::Layout::second_plane_offset`]).
 ///
 /// Asked with `GLES_TEXFMT_D24S8`, the answer is a depth texture's
-/// SUPER_TILED D24S8 layout ([`owned::depth_layout`]); the GL core does not
-/// ask so yet (item depth-owned-gl).
+/// SUPER_TILED D24S8 layout ([`owned::depth_layout`]), which the GL core
+/// asks for every depth 2D texture, cube and 2D array.
 fn hook_owned_layout(type_: GlesTexType, texfmt: u8, w: u32, h: u32, layers: u32, levels: u8) -> Option<OwnedLayout> {
     if !owned::enabled() || usize::from(levels) > CAP_MIP_LEVELS {
         return None;
