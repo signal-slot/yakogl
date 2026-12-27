@@ -151,7 +151,7 @@ fn the_order_of_the_word_writes() {
     assert_eq!(w.len(), want.len());
 }
 
-/// An image that shows what the GPU drew: the GPU's target, where the arena has it.
+/// opi_gpu_tri_hdmi's: the GPU's target, where the arena has it.
 fn window(x: u32, y: u32) -> Show {
     Show::Window(
         de::Surface { pa: 0x6201_7000, pitch: 256, w: 64, h: 64, x, y, format: de::Format::Xbgr8888 },

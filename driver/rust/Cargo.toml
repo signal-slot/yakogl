@@ -145,11 +145,12 @@ vivante = ["imx8mp"]
 # The host tests only: the Zephyr Mali OSAL's test (board::nanopc_t6_osal)
 # draws the L2 triangle through the GL stack and its `gpu-mali` backend (the
 # crate's Mali frame builder, backend and Valhall code generator,
-# src/mali/) over the OSAL's logic and the Z4 MCU model. The image
+# src/mali/) over the OSAL's logic and the Z4 MCU model, and the Orange Pi Zero
+# 2W's (board::orangepi_zero2w_osal) its image's GL program (`mali-bifrost`). The image
 # configuration of the Mali build, as tools/mali/panthor takes it: no OSAL
 # feature (the test installs its ops), the in-process compiler, no table.
 [dev-dependencies]
-yakogl = { path = "../..", default-features = false, features = ["gpu-mali", "shaderc-online", "no-shader-table"] }
+yakogl = { path = "../..", default-features = false, features = ["gpu-mali", "shaderc-online", "no-shader-table", "mali-bifrost"] }
 # board::orangepi_zero2w_tri's test decodes the triangle's job chains with
 # tools/mali/panfrost's walker (src/jm_walk.rs, included by path), which reads
 # them through these unpackers.

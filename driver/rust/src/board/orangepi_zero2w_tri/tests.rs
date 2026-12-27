@@ -18,7 +18,7 @@ use std::rc::Rc;
 /// tools/mali/panfrost's decoder of an arch-7 frame.
 #[allow(dead_code)]
 #[path = "../../../../../tools/mali/panfrost/src/jm_walk.rs"]
-mod jm_walk;
+pub(in crate::board) mod jm_walk;
 
 const PA: u64 = 0x4100_0000;
 const LPAE: Plan = Plan { format: PtFormat::MaliLpae, last_stage: 5 };
