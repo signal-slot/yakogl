@@ -59,8 +59,9 @@
 //! 5. Enable (N step 5, L `mxsfb_enable_controller`): `CTRL2.OUTSTANDING_REQS`
 //!    16, `CTRL` set `DOTCLK_MODE`, `VDCTRL4.SYNC_SIGNALS_ON` (the sync
 //!    signals first, then the DMA engine), `CTRL1.RECOVERY_ON_UNDERFLOW`,
-//!    then `CTRL` set `RUN`. Disable (N step 6): clear `DOTCLK_MODE`, wait
-//!    for the block to clear `RUN` by itself, then clear `SYNC_SIGNALS_ON`.
+//!    then `CTRL` set `RUN`. Disable (N step 6): clear `RUN`, clear
+//!    `DOTCLK_MODE`, wait for `RUN` to read clear (the frame end), then clear
+//!    `SYNC_SIGNALS_ON`.
 
 use crate::env::Env;
 use crate::errno;
@@ -398,9 +399,14 @@ impl<'a, M: Mmio, E: Env> Elcdif<'a, M, E> {
         Ok(())
     }
 
-    /// Stop the scanout (rule 5). The sync signals are switched off even
-    /// when `RUN` does not clear in time (then `-ETIMEDOUT`).
+    /// Stop the scanout (rule 5): clear `RUN` (the block stops at the end of
+    /// the frame it scans out), then `DOTCLK_MODE`, as NXP's driver does (N
+    /// step 6). A block Linux left running keeps `RUN` set with `DOTCLK_MODE`
+    /// cleared alone; it takes the stop request from `RUN`. The sync signals
+    /// are switched off even when `RUN` does not clear in time (then
+    /// `-ETIMEDOUT`).
     pub fn disable(&mut self) -> Result<(), i32> {
+        self.wr(r::CTRL + r::CLR, r::ctrl::RUN);
         self.wr(r::CTRL + r::CLR, r::ctrl::DOTCLK_MODE);
         let res = self.poll(r::ctrl::RUN, 0, STOP_US);
         let v4 = self.rd(r::VDCTRL4);
