@@ -36,3 +36,14 @@ run: zephyr_werror_image rpi_zero_2w ws:zephyr/samples/hello_world rpi_zero_2w
 row: zephyr  imx8m_nano_evk gl_test image (Vivante, UART2 console), built not run
 run: zephyr_werror_image imx8m_nano_evk/mimx8mn6/a53 gl_test imx8m_nano_evk-gl_test -DEXTRA_CONF_FILE=boards/imx8mp.conf -DCONFIG_YAKOGL_DRV_DISPLAY_IMX8MP=n -DCONFIG_GC_COMMON_PANEL_CONSOLE=n -DCONFIG_UART_CONSOLE=y
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+# The same board's glmark2 image (driver/samples/zephyr/glmark2 with its
+# boards/imx8m_nano_evk_mimx8mn6_a53.conf and overlay): the Vivante driver
+# without the display, the console on UART2, the WDOG1 self-arm that prints
+# "gc_wdog_arm: armed" (tools/board.sh imx8mn refuses an image without it).
+# Built, not run. Without ZEPHYR_WS or GLMARK2_SRC it is a gap.
+row: zephyr  imx8m_nano_evk glmark2 image (Vivante, UART2 console), built not run
+run: zephyr_werror_image imx8m_nano_evk/mimx8mn6/a53 glmark2 imx8m_nano_evk-glmark2 -DGLMARK2_SRC=$GLMARK2_SRC -DCONFIG_YAKOGL_VIVANTE_IMX8MN=y -DCONFIG_YAKOGL_DRV_DISPLAY_IMX8MP=n -DCONFIG_GC_COMMON_PANEL_CONSOLE=n -DCONFIG_UART_CONSOLE=y
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+needs: $GLMARK2_SRC/src/default-benchmarks.h
+  no glmark2 checkout at GLMARK2_SRC='$GLMARK2_SRC' (set GLMARK2_SRC; tools/cts/deps-env.sh --build GLMARK2_SRC)
