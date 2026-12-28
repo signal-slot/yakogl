@@ -90,14 +90,10 @@
 //! made; `e`'s literal negation is from_ir/locals.rs's `mat_op_to_vec`
 //! temporary.
 //!
-//! A return in a loop or in a branch that returns on some paths only: the
-//! front end's flag form ([`UserCall::ret_flag`]), whose flag is named
-//! `return` here ([`expand`]) and which cf.rs `call_returns` gives GLSL's
-//! passes as returns and `lower_returns` lowers as `nir_lower_returns`
-//! does, after `do_lower_jumps`. A void function's `return` before its end
-//! is recorded in that form always: it stores no value whose store could
-//! stand for it. (A function some paths of which return nothing is
-//! the `NoReturn` store's, above.)
+//! A return before the end of a function is a node where it stands, which
+//! cf.rs gives GLSL's passes and `lower_returns` lowers as
+//! `nir_lower_returns` does, after `do_lower_jumps`; a value's is its store
+//! into the result slot right before.
 //!
 //! A function that returns a structure (ES 1.00) by one final `return e`:
 //! `e` fills the front end's run for `return_tmp`, copied whole to the run
@@ -184,14 +180,6 @@ impl Role {
 pub(in super::super) struct Body {
     pub body: u32,
     pub tail: u32,
-    /// `nir_lower_returns`' `return` flag: the function returns before
-    /// its end ([`Calls::flags`]).
-    pub flag: bool,
-    /// The front end's flag of a return in a loop or in an `if` that
-    /// returns on some paths ([`UserCall::ret_flag`]): cf.rs
-    /// `call_returns` takes its stores and reads as GLSL's returns, and
-    /// `lower_returns` lowers them as `nir_lower_returns` does.
-    pub ret_flag: Option<LocalId>,
 }
 
 /// The calls of an expanded module, for the translation.
@@ -201,14 +189,10 @@ pub(super) struct Calls<'a> {
     pub bodies: &'a [Body],
     /// Each local's [`Role`], by [`LocalId`].
     pub roles: &'a [Role],
-    /// The stores of the returns before a function's end, after each of
-    /// which `nir_lower_returns` sets its flag (nir_lower_returns.c
-    /// :225-232).
-    pub flags: &'a [u32],
 }
 
 impl Calls<'_> {
-    pub(super) const NONE: Calls<'static> = Calls { bodies: &[], roles: &[], flags: &[] };
+    pub(super) const NONE: Calls<'static> = Calls { bodies: &[], roles: &[] };
 }
 
 /// The locals the front end gave a call's parameters, which its record
@@ -458,14 +442,6 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         /* the front end's result slot is the call's `return_tmp`; its
          * read at the body's end is no instruction of Mesa's (the call
          * reads it at its end) */
-        /* the front end's return flag is nir_lower_returns' `return`
-         * variable, no GLSL one: named, it is no constructor's temporary
-         * a GLSL constant expression reads (glsl_const.rs), and cf.rs
-         * `call_returns` takes its stores and reads */
-        if let Some(l) = c.ret_flag {
-            let d = locals.as_mut_slice().get_mut(l.0 as usize).ok_or(shape("a return flag of no local"))?;
-            d.name = arena.alloc_str("return").map_err(oom)?;
-        }
         /* a structure's value: two variables of the call's own, the
          * front end's copies whole ones (aggregates.rs) */
         if let Some(r) = c.ret_run {
@@ -760,7 +736,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         nodes: AVec::new(),
         open: AVec::new(),
         closed: arena.alloc_filled(calls.len(), u32::MAX).map_err(oom)?,
-        bodies: arena.alloc_filled(calls.len(), Body { body: 0, tail: 0, flag: false, ret_flag: None }).map_err(oom)?,
+        bodies: arena.alloc_filled(calls.len(), Body { body: 0, tail: 0 }).map_err(oom)?,
         reads: reads.as_slice(),
         next_read: 0,
         ready: AVec::new(),
@@ -768,7 +744,6 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         group_end: u32::MAX,
         args: arena.alloc_copy(m.origin_args).map_err(oom)?,
         args_set: arena.alloc_filled(m.origin_args.len(), false).map_err(oom)?,
-        flags: AVec::new(),
         ctors,
         lowps,
         shared: None,
@@ -796,10 +771,6 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         if !e.args_set[k] {
             a.val = ValueId(e.map[a.val.0 as usize]);
         }
-    }
-    for (b, c) in e.bodies.iter_mut().zip(calls) {
-        b.flag = !c.early.is_empty();
-        b.ret_flag = c.ret_flag;
     }
     /* a structure or array parameter's copies are copies of a whole
      * variable (local_arrays.rs) */
@@ -903,7 +874,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             }
         }
     }
-    let Emit { instrs, comps, lanes, prec, origin, splat, nodes, bodies, args, flags, .. } = e;
+    let Emit { instrs, comps, lanes, prec, origin, splat, nodes, bodies, args, .. } = e;
     let module = Module {
         instrs: instrs.into_slice(),
         comps: comps.into_slice(),
@@ -921,7 +892,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         user_calls: &[],
         ..*m
     };
-    Ok(Some((module, Calls { bodies, roles, flags: flags.into_slice() })))
+    Ok(Some((module, Calls { bodies, roles })))
 }
 
 /// A new local of one slot.
@@ -1280,8 +1251,6 @@ struct Emit<'m, 'a> {
     /// The origin table's arguments, the new reads among them set.
     args: &'a mut [Src],
     args_set: &'m mut [bool],
-    /// The new values of the early returns' stores ([`Calls::flags`]).
-    flags: AVec<'a, u32>,
     /// The locals of the returns' `vec_ctor`s, the next and the end
     /// ([`Emit::ctor_of_return`]).
     ctors: (u32, u32),
@@ -1608,9 +1577,6 @@ impl<'a> Emit<'_, 'a> {
         self.splat.push(self.arena, m.splat_of(v).unwrap_or(Splat::None)).map_err(oom)?;
         out.push(self.arena, Node::Instr(crate::shaderc::online::ir::InstrId(x))).map_err(oom)?;
         self.map[i as usize] = x;
-        if self.calls.iter().any(|c| c.early.contains(&i)) {
-            self.flags.push(self.arena, x).map_err(oom)?;
-        }
         Ok(())
     }
 
@@ -2238,9 +2204,6 @@ impl<'a> Emit<'_, 'a> {
         self.splat.push(self.arena, m.splat_of(v).unwrap_or(Splat::None)).map_err(oom)?;
         out.push(self.arena, Node::Instr(crate::shaderc::online::ir::InstrId(x))).map_err(oom)?;
         self.map[i as usize] = x;
-        if self.calls.iter().any(|c| c.early.contains(&i)) {
-            self.flags.push(self.arena, x).map_err(oom)?;
-        }
         Ok(())
     }
 }
@@ -2371,49 +2334,34 @@ fn map_srcs(op: &mut Op, f: &mut dyn FnMut(&mut Src)) {
     }
 }
 
-/// The early returns' stores of `list` (a nested call's body apart) that
-/// are still before the function's end: one in a branch. GLSL's
-/// do_if_simplification may have removed its `if` (cf.rs `structure`),
-/// which makes a return the last statement, and `nir_lower_returns`
-/// sets no flag for the return of the function's last block
-/// (nir_lower_returns.c:212-214).
-fn flag_stores<'a>(
-    list: &[super::cf::L<'_>],
-    stores: &[u32],
-    depth: u32,
-    out: &mut AVec<'a, u32>,
-    arena: &Arena<'a>,
-) -> Result<(), PassError> {
-    use super::cf::L;
-    if depth > 64 {
-        return Err(shape("control flow nested deeper than 64"));
-    }
-    for l in list {
-        match *l {
-            L::Instr(i) if depth > 0 && stores.contains(&i) => out.push(arena, i).map_err(oom)?,
-            L::If { then_, else_, .. } | L::Select { then_, else_, .. } => {
-                flag_stores(then_, stores, depth + 1, out, arena)?;
-                flag_stores(else_, stores, depth + 1, out, arena)?;
-            }
-            L::Loop { body, cont, .. } => {
-                flag_stores(body, stores, depth + 1, out, arena)?;
-                flag_stores(cont, stores, depth + 1, out, arena)?;
-            }
-            L::Instr(_)
-            | L::Call { .. }
-            | L::Break
-            | L::Continue
-            | L::Return
-            | L::SetFlag(_)
-            | L::CallReturn
-            | L::RetSet
-            | L::JumpFlag => {}
-        }
-    }
-    Ok(())
-}
-
 impl<'a> Tx<'_, '_, '_, 'a> {
+    /// `main`'s body, with `nir_lower_returns`' variable of it when a
+    /// return before its end needs one ([`Tx::main_return_flag`] stores
+    /// its false).
+    pub(super) fn main_body(&mut self, list: &[super::cf::L<'a>]) -> Result<(), PassError> {
+        if super::cf::sets_return(list) {
+            self.open_return_flag()?;
+        }
+        self.walk(list)
+    }
+
+    /// `return = false` at the top of the impl (nir_lower_returns.c
+    /// :220-224), ahead of the initializers, which are there already.
+    pub(super) fn main_return_flag(&mut self) -> Result<(), PassError> {
+        if self.ret_flags.as_slice().is_empty() {
+            return Ok(());
+        }
+        self.b.cursor = Cursor::BeforeBlock(self.start);
+        self.return_flag(false)
+    }
+
+    /// A body's `return` variable.
+    fn open_return_flag(&mut self) -> Result<(), PassError> {
+        let var = self.temp("return", 1, 0)?;
+        self.b.sh.var_mut(var).ty.base = BaseType::Bool;
+        self.ret_flags.push(self.arena, var).map_err(oom)
+    }
+
     /// The body `body` of a call (cf.rs [`super::cf::L::Call`]): the
     /// callee's statements, then its constant initializers at its top,
     /// right after the parameters' stores (`nir_lower_variable_initializers`
@@ -2423,19 +2371,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         /* `nir_lower_returns`' flag, false at the callee's top, before its
          * initializers (nir_lower_returns.c:220-224, `nir_before_impl`
          * after nir_lower_variable_initializers) */
-        let mut early = AVec::new();
-        let flag_form = self.bodies.get(body as usize).is_some_and(|b| b.ret_flag.is_some());
-        if !flag_form && self.bodies.get(body as usize).is_some_and(|b| b.flag) {
-            flag_stores(list, self.flag_stores, 0, &mut early, self.arena)?;
-        }
-        /* the front end's flag form: cf.rs `lower_returns` made the
-         * stores of the flag and its reads */
-        let flag = !early.is_empty() || (flag_form && super::cf::sets_return(list));
-        let outer_early = core::mem::replace(&mut self.early, early.into_slice());
+        let flag = super::cf::sets_return(list);
         if flag {
-            let var = self.temp("return", 1, 0)?;
-            self.b.sh.var_mut(var).ty.base = BaseType::Bool;
-            self.ret_flags.push(self.arena, var).map_err(oom)?;
+            self.open_return_flag()?;
             self.return_flag(false)?;
             /* the first statement's left-hand side after it */
             self.end_statement()?;
@@ -2448,7 +2386,6 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if flag {
             self.ret_flags.pop();
         }
-        self.early = outer_early;
         r?;
         let after = self.b.cursor;
         self.b.cursor = top;

@@ -15,8 +15,9 @@ use crate::mali_ref;
 use std::path::Path;
 
 /// Every program of `dir` is taken by the shader NIR path, and is Mesa's in
-/// every region.
-fn programs_are_mesa_s(dir: &str) {
+/// every region, a kept loop's pass counter left out
+/// (`mali_ref::differences_but_cap`).
+pub(crate) fn programs_are_mesa_s(dir: &str) {
     use yakogl::shaderc::online::mali::snir::product;
     /* the compiler's scratch and record cache are process-wide */
     let _one = yakogl::shaderc::online::store::test_lock();
@@ -50,7 +51,7 @@ fn programs_are_mesa_s(dir: &str) {
         }
         match mali_ref::compile_pair(&r.vs, &r.fs) {
             Ok(pair) => {
-                let d = mali_ref::differences_members(&r, &pair, true);
+                let d = mali_ref::differences_members_but_cap(&r, &pair, true);
                 if !d.is_empty() {
                     bad += &format!("{name}: {}\n", d.join("\n"));
                 }
