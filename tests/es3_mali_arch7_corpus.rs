@@ -213,9 +213,9 @@ fn inline_programs() {
 
 /// An ES 3.00 `out vec4` at location 0 is `gl_FragData[0]` (Mesa's
 /// `FRAG_RESULT_DATA0` for both): the same program in the two versions
-/// compiles to the same code. A narrower output builds too (its words are
-/// product_bifrost_tests.rs `es3_fragment_outputs_are_mesa_s`'); one at
-/// another location is refused by name.
+/// compiles to the same code. One at location n is `gl_FragData[n]`. A
+/// narrower output builds too (its words are product_bifrost_tests.rs
+/// `es3_fragment_outputs_are_mesa_s`').
 #[test]
 fn a_colour_output_is_frag_data_0() {
     let _g = arch7();
@@ -237,14 +237,8 @@ fn a_colour_output_is_frag_data_0() {
     let es3 = code(VS, FS);
     assert!(!es3.1.is_empty());
     assert_eq!(es3, code(&vs1, &fs1), "{vs1}{fs1}");
-    let refused = |fs: &str| match build(VS, fs) {
-        Step::Compile(_, why) => why,
-        other => panic!("{other:?}"),
-    };
-    assert_eq!(
-        refused(&FS.replace("location = 0", "location = 1")),
-        "a fragment output at a location above 0 (ES 3.00)"
-    );
+    let second = code(VS, &FS.replace("location = 0", "location = 1"));
+    assert_eq!((es3.2, second.2), (1 << 4, 1 << 5), "FRAG_RESULT_DATA0 plus the location");
     let narrow = FS.replace("mediump vec4 o_color", "mediump vec2 o_color").replace("= v_color", "= v_color.xy");
     assert_eq!(build(VS, &narrow), Step::Built);
 }
