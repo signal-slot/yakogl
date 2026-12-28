@@ -1210,8 +1210,10 @@ pub(super) fn check_status(c: &GlContext, fb: &GlFramebuffer) -> GLenum {
      * the same image" (GL_EXT_separate_depth_stencil, which would lift it,
      * is not claimed), else GL_FRAMEBUFFER_UNSUPPORTED, whatever colour
      * attachments there are (dEQP attachment_combinations). ES 2.0 allows
-     * separate images. */
-    if !crate::REPORT_ES2
+     * separate images where the GPU renders them
+     * (`backend::SEPARATE_DEPTH_STENCIL`); one that cannot (the GC7000,
+     * as Mesa's etnaviv) answers UNSUPPORTED there too. */
+    if (!crate::REPORT_ES2 || !crate::backend::SEPARATE_DEPTH_STENCIL)
         && fb.depth.type_ != GL_NONE
         && fb.stencil.type_ != GL_NONE
         && (fb.depth.type_, fb.depth.name, fb.depth.level, fb.depth.layer)

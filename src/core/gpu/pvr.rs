@@ -26,6 +26,14 @@ pub mod target_keys;
 /// for any frame.
 pub const DRAWS_WITHOUT_COLOUR: bool = true;
 
+/// Whether this GPU can render with the depth and the stencil attachment
+/// being different images. The GC7000 has one depth/stencil buffer (one
+/// D24S8 image), so it cannot: a framebuffer with separate depth and stencil
+/// images is GL_FRAMEBUFFER_UNSUPPORTED there, in ES 2.0 as in ES 3.0
+/// (Mesa's etnaviv does the same). The other back ends keep their behaviour:
+/// ES 3.0 refuses separate images anyway (4.4.4.2), ES 2.0 allows them.
+pub const SEPARATE_DEPTH_STENCIL: bool = true;
+
 /// GL_RGBA32F's pixel as the PowerVR draws it: four 32-bit lanes moved as
 /// bits, RGBA32UI's layout (`ShcIntRt` 4 x 32, one output register a
 /// channel). The online compiler's integer pack copies a 32-bit channel as

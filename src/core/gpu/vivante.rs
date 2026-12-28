@@ -71,6 +71,14 @@ pub const GC_INT_RT_PLANES: u32 = int_rt_bit(GLES_SURF_RGBA32I) | int_rt_bit(GLE
 /// `ensure_no_colour_surface`'s surface, which is never written.
 pub const DRAWS_WITHOUT_COLOUR: bool = true;
 
+/// Whether this GPU can render with the depth and the stencil attachment
+/// being different images. The GC7000 has one depth/stencil buffer (one
+/// D24S8 image), so it cannot: a framebuffer with separate depth and stencil
+/// images is GL_FRAMEBUFFER_UNSUPPORTED there, in ES 2.0 as in ES 3.0
+/// (Mesa's etnaviv does the same). The other back ends keep their behaviour:
+/// ES 3.0 refuses separate images anyway (4.4.4.2), ES 2.0 allows them.
+pub const SEPARATE_DEPTH_STENCIL: bool = false;
+
 /// The part's NPOT support: the GC7000UL's NON_POWER_OF_TWO feature bit
 /// (galcore's `gcFEATURE_BIT_REG_NonPowerOfTwo`, the NPOT bit of
 /// chipMinorFeatures1) is set, so the texture unit samples a

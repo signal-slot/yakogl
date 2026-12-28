@@ -959,6 +959,28 @@ pub const DEPTH_ONLY_TARGETS: bool = {
     }
 };
 
+/// Whether this build's GPU renders with separate depth and stencil images
+/// (`SEPARATE_DEPTH_STENCIL` in its own module); false makes such a
+/// framebuffer GL_FRAMEBUFFER_UNSUPPORTED in every ES version.
+pub const SEPARATE_DEPTH_STENCIL: bool = {
+    #[cfg(feature = "gpu-vivante")]
+    {
+        crate::gpu::vivante::SEPARATE_DEPTH_STENCIL
+    }
+    #[cfg(feature = "gpu-v3d")]
+    {
+        crate::gpu::v3d::SEPARATE_DEPTH_STENCIL
+    }
+    #[cfg(feature = "gpu-powervr")]
+    {
+        crate::gpu::pvr::SEPARATE_DEPTH_STENCIL
+    }
+    #[cfg(feature = "gpu-mali")]
+    {
+        crate::gpu::mali::SEPARATE_DEPTH_STENCIL
+    }
+};
+
 /// Whether the fragment stage has highp floats (GLSL ES 1.00 section 4.5.4).
 /// Every GPU here computes every float as IEEE binary32 in every stage, which
 /// is what glGetShaderPrecisionFormat reports for GL_HIGH_FLOAT
