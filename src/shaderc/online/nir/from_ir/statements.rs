@@ -174,6 +174,7 @@ pub(super) fn dropped(
      * assignment_tmp;` (ast_to_hir.cpp:1083-1092): the first stays
      * ([`Chain::InitTmp`]). A global's instructions are not in a
      * function: kept. */
+    unread_matrices(m, reads, roles, chain);
     for (l, d) in m.locals.iter().enumerate().skip(usize::from(m.global_locals)) {
         /* a matrix's column is no variable of its own (locals.rs); a
          * call's variable is NIR's or one the call writes, no GLSL
@@ -242,6 +243,34 @@ pub(super) fn dropped(
         }
     }
     Ok(())
+}
+
+/// The matrix locals of `main` nothing reads (`reads`, by local) whose one
+/// assignment is a declaration's initializer of constants: dead code
+/// removes the local and `a = assignment_tmp`, and `assignment_tmp =
+/// constant` stays, as a vector's does ([`Chain::InitTmp`], [`dropped`];
+/// [`Tx::unread_matrix_init`]). `const mat3 a = mat3(3.0) * mat3(4.0);`
+/// whose reads GLSL folded
+/// (constant_expressions.operators.math_mat_*). Any other such local
+/// stays for locals.rs `matrices` to refuse.
+fn unread_matrices(m: &Module<'_>, reads: &[u32], roles: &[super::user_calls::Role], chain: &mut [Chain]) {
+    for i in 0..m.instrs.len() {
+        let Some(x) = super::mat_ctor::declaration(m, i) else { continue };
+        let columns = x.base..x.base + usize::from(x.cols);
+        let unread = columns.clone().all(|l| {
+            reads.get(l) == Some(&0)
+                && roles.get(l).is_none_or(|r| *r == super::user_calls::Role::None)
+                && super::locals::shadowed_output(m, l).is_none()
+        });
+        let stores = m
+            .instrs
+            .iter()
+            .filter(|op| matches!(**op, Op::StoreLocal { local, .. } if columns.contains(&(local.0 as usize))))
+            .count();
+        if unread && stores == usize::from(x.cols) && super::locals::local_constant(m, i, x.cols).is_some() {
+            chain[i..i + usize::from(x.cols)].fill(Chain::InitTmp);
+        }
+    }
 }
 
 /// Whether local `l` is stored and every store to it is [`Chain::Dead`].
@@ -743,6 +772,14 @@ fn medium_read(m: &Module<'_>, v: ValueId) -> bool {
             .find(|d| d.slot() == slot)
             .filter(|d| vars::float_type(d.gl_type).is_some())
             .map(|d| d.precision),
+        /* a float member of a structure has its own qualifier
+         * (`ir_dereference_record::precision`), its variable 32-bit
+         * storage (lower_precision.cpp:1018-1060 takes no structure) */
+        Some(&Op::LoadLocal { local, index: None, .. }) if super::aggregates::in_structure(m, local) => m
+            .locals
+            .get(local.0 as usize)
+            .filter(|d| d.ty.scalar == ScalarType::F32)
+            .and_then(|_| super::aggregates::member_word(m, local)),
         /* a mediump local or uniform is stored at 16 bits, and its read
          * at 32 bits is the `f2f32` (precision.rs `narrow_read`) */
         Some(&Op::LoadLocal { local, .. }) => m
