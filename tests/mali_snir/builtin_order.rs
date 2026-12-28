@@ -67,3 +67,10 @@ fn programs_are_mesa_s(dir: &str) {
 fn a_statement_goes_on_after_the_if_of_its_built_in() {
     programs_are_mesa_s("builtin_if");
 }
+
+/// `step(x, x + y)` compares the sum: for `x = 1.0` and `y = -1e-9` the sum
+/// is 1.0 and the step 1.0, which `y >= 0.0` is not.
+#[test]
+fn a_comparison_of_a_built_in_preserves_infinities() {
+    programs_are_mesa_s("builtin_cmp");
+}

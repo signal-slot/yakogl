@@ -266,9 +266,23 @@ pub(super) trait Site {
     fn nir_imm_sign(&mut self, like: Val, rest: bool) -> Result<Val, PassError>;
 }
 
-/// An operation of glsl_to_nir: its width the widest operand's, a float
-/// operand of a vector operation broadcast.
+/// An operation of glsl_to_nir: [`nir_op`], where a negation, an absolute
+/// value, a `<` and a `>=` preserve infinities whatever they are in
+/// (glsl_to_nir.cpp:2152-2160, 2478-2496): without it `step(x, x + y)`
+/// folds to `y >= 0.0`.
 fn op<S: Site>(s: &mut S, op: NirOp, ctrl: u8, srcs: &[Val]) -> Result<Val, PassError> {
+    let ctrl = match op {
+        NirOp::Fneg | NirOp::Fabs | NirOp::Flt | NirOp::Fge => ctrl | fp::PRESERVE_INF,
+        _ => ctrl,
+    };
+    nir_op(s, op, ctrl, srcs)
+}
+
+/// An operation of a body that NIR's own builder makes (`nir_asin`,
+/// `nir_atan`: nir_builtin_builder.c), with the flags `ctrl` alone: its
+/// width the widest operand's, a float operand of a vector operation
+/// broadcast.
+fn nir_op<S: Site>(s: &mut S, op: NirOp, ctrl: u8, srcs: &[Val]) -> Result<Val, PassError> {
     let width = srcs.iter().map(|v| v.width).max().unwrap_or(1);
     let mut a = [AluSrc::from(DefId::NONE); 3];
     for (x, v) in a.iter_mut().zip(srcs) {
