@@ -630,6 +630,20 @@ fn translate<'r, 'a>(
     inits.as_mut_slice().sort_unstable_by_key(|x: &(u32, [u32; 4])| core::cmp::Reverse(x.0));
     let inits: &'a [(u32, [u32; 4])] = inits.into_slice();
     let globals = statements::global_initializers(m, arena)?;
+    /* the analyses the walk does not read go back before it starts, and
+     * the walk's tables take their room (the arena's free blocks): GLSL's
+     * constant values `k`, read up to the initializers above, and the
+     * blocks' steps and the selects, read by the grafting and the
+     * deferrals above. On dEQP's uniform_api.random.3 vertex shader that
+     * is 310 KB of the 1.8 MB the analyses held under the walk */
+    // SAFETY: nothing reads `k`, `steps` or `selects` from here on: the
+    // walk's state (`Tx`) holds none of them, and no table made above
+    // refers into them (each is a slice of plain values).
+    unsafe {
+        arena.give_back(&*k);
+        arena.give_back(steps);
+        arena.give_back(selects);
+    }
     let at = sh.after_impl();
     {
         let start = sh.start_block();
@@ -678,6 +692,8 @@ fn translate<'r, 'a>(
             flag_stores: user.flags,
             ret_flags: AVec::new(),
             early: &[],
+            init_slots: AVec::new(),
+            init_order: AVec::new(),
         };
         t.declare_uniforms()?;
         /* the body, its control flow as cf.rs says; the return that ends
@@ -941,6 +957,14 @@ struct Tx<'m, 's, 'r, 'a> {
     ret_flags: AVec<'a, VarId>,
     /// The early returns' stores of the innermost body that set it.
     early: &'a [u32],
+    /// [`Tx::initializers_of`]'s work tables, one for every function it
+    /// declares (`main` and each call's body): the `const_temp` of each
+    /// variable, and the order of the declarations. Kept here and made
+    /// again in place, not allocated per call: a shader that inlines
+    /// hundreds of calls held one table of all its variables per call
+    /// (vars.rs).
+    init_slots: AVec<'a, u32>,
+    init_order: AVec<'a, u32>,
 }
 
 /// A `const_temp` and the constant it is initialised with, and the
