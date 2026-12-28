@@ -472,6 +472,7 @@ fn packed_varying_deref(st: &mut State, b: &mut Builder, location: i32, v: VarId
             location_frac: 0,
             driver_location: 0,
             interpolation: if flat { INTERP_MODE_FLAT } else { unpacked.interpolation },
+            centroid: unpacked.centroid,
             name: b.sh.arena.alloc_str(full.as_str()).map_err(|_| MaliError::OutOfScratch)?,
         };
         st.packed[slot] = b.sh.var_create(packed)?;

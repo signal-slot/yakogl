@@ -91,7 +91,7 @@ const INTERP_MODE_NOPERSPECTIVE: i32 = 3;
 /// 216-262) finds no load with a `noperspective` barycentric.
 pub(super) fn no_noperspective_load(sh: &Shader, pass: &'static str) -> R<()> {
     each(sh, &mut |i| match sh.instr(i).kind {
-        Kind::Intrinsic { op: NirIntrinsic::LoadBarycentricPixel, .. }
+        Kind::Intrinsic { op: NirIntrinsic::LoadBarycentricPixel | NirIntrinsic::LoadBarycentricCentroid, .. }
             if sh.index(i, NirIndex::InterpMode) == Some(INTERP_MODE_NOPERSPECTIVE) =>
         {
             refuse(pass, "a noperspective input")

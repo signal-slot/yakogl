@@ -331,8 +331,9 @@ const MAX_VARYING: u32 = 32;
 impl<'a> Placement<'a> {
     /// The final places of the pairs, in the order of [`Placement::matches`],
     /// as `assign_final_varying_locations` (gl_nir_link_varyings.c:
-    /// 3769-3915) makes them, `fs` the fragment shader [`Placement::of`]
-    /// took (the vertex shader declares the same types), with the
+    /// 3769-3915) makes them, `vs` the vertex shader [`Placement::of`]
+    /// took (the class is the producer's, :3802-3803, though the two
+    /// stages may differ in `centroid`), with the
     /// options Mesa has on panfrost: varying packing on (the state
     /// tracker turns it off only without transform feedback and with at
     /// most 8 texture indirections, src/mesa/state_tracker/
@@ -364,14 +365,14 @@ impl<'a> Placement<'a> {
     /// Refused: more varyings than `MAX_VARYING` slots hold (a link
     /// error), and an interpolation the front end does not record
     /// (`noperspective`, or `flat` and `centroid` together: it keeps one).
-    pub fn finals(&self, fs: &Module<'_>, arena: &Arena<'a>) -> Result<&'a [Final], PassError> {
+    pub fn finals(&self, vs: &Module<'_>, arena: &Arena<'a>) -> Result<&'a [Final], PassError> {
         let oom = |_| PassError::Mali(MaliError::OutOfScratch);
         let n = self.matches.len();
         /* each pair's base type and components, and its sort key (packing
          * class, packing order, the pair's index) */
         let sorted = arena.alloc_filled(n, (0u8, 0u8, 0usize)).map_err(oom)?;
         for (i, m) in self.matches.iter().enumerate() {
-            let d = fs.inputs.get(usize::from(m.input));
+            let d = vs.outputs.get(usize::from(m.output));
             /* INTERP_MODE_NONE 0, FLAT 2 (shader_enums.h:992-994); the
              * centroid bit << 3 */
             let class = match (m.ty.base, d.map(|d| d.interp)) {
@@ -448,9 +449,9 @@ pub struct Place {
 
 impl<'a> Placement<'a> {
     /// Each pair's [`Place`], in the order of [`Placement::matches`]
-    /// ([`Placement::finals`] of `fs`).
-    pub fn places(&self, fs: &Module<'_>, arena: &Arena<'a>) -> Result<&'a [Place], PassError> {
-        let finals = self.finals(fs, arena)?;
+    /// ([`Placement::finals`] of `vs`).
+    pub fn places(&self, vs: &Module<'_>, arena: &Arena<'a>) -> Result<&'a [Place], PassError> {
+        let finals = self.finals(vs, arena)?;
         let first = Place { temp: 0, fin: Final { location: 0, frac: 0, comps: 0, packed: false } };
         let out = arena.alloc_filled(finals.len(), first).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
         for ((o, m), f) in out.iter_mut().zip(self.matches).zip(finals) {

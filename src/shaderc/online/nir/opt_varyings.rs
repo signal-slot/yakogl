@@ -319,13 +319,28 @@ fn direct(sh: &Shader, i: InstrId) -> R<()> {
 /// (:1061-1092) with a 32-bit load and no colour.
 fn interp_qualifier(sh: &Shader, load: InstrId) -> R<usize> {
     let baryc = sh.def_instr(sh.src_def(sh.instr_src(load, 0)));
-    match sh.instr(baryc).kind {
-        Kind::Intrinsic { op: NirIntrinsic::LoadBarycentricPixel, .. } => {}
-        _ => return refuse("an interpolation other than at the pixel centre"),
-    }
+    let location = match sh.instr(baryc).kind {
+        Kind::Intrinsic { op: NirIntrinsic::LoadBarycentricPixel, .. } => 0,
+        Kind::Intrinsic { op: NirIntrinsic::LoadBarycentricCentroid, .. } => 1,
+        _ => return refuse("an interpolation other than at the pixel centre or the centroid"),
+    };
     /* INTERP_MODE_NOPERSPECTIVE is 3 (glsl_interp_mode) */
     let linear = sh.index(baryc, NirIndex::InterpMode) == Some(3);
-    Ok(if linear { 3 } else { 0 })
+    Ok(if linear { 3 } else { 0 } + location)
+}
+
+/// The barycentric of a qualifier index ([`interp_qualifier`]):
+/// `nir_load_barycentric_pixel` or `_centroid`, `INTERP_MODE_SMOOTH` (1) or
+/// `INTERP_MODE_NOPERSPECTIVE` (3) (:4212-4240, :5021-5046).
+fn load_barycentric(b: &mut Builder, qualifier: u8) -> R<DefId> {
+    let (op, mode) = match qualifier {
+        0 => (NirIntrinsic::LoadBarycentricPixel, 1),
+        1 => (NirIntrinsic::LoadBarycentricCentroid, 1),
+        3 => (NirIntrinsic::LoadBarycentricPixel, 3),
+        4 => (NirIntrinsic::LoadBarycentricCentroid, 3),
+        _ => return refuse("an interpolation other than at the pixel centre or the centroid"),
+    };
+    Ok(b.intrinsic(op, 0, 32, &[], &[Ix::Set(NirIndex::InterpMode, mode)])?)
 }
 
 /// `gather_inputs` (:1343-1580) on the fragment shader: the input loads
@@ -410,7 +425,12 @@ fn gather_block_inputs(fs: &Shader, lk: &mut Linkage, b: super::BlockId) -> R<()
             lk.interp_fp32_qual[q].set(slot);
             lk.fs_vec4_type[sem.location as usize] = FS_VEC4_TYPE_INTERP_FP32_PERSP_PIXEL + q as u8;
             /* the centroid flag goes when another qualifier loads the
-             * slot too (:1528-1538): only the pixel centre here */
+             * slot too (:1526-1558) */
+            for p in [0, 3] {
+                if lk.interp_fp32_qual[p + 1].test(slot) && lk.interp_fp32_qual[p].test(slot) {
+                    lk.interp_fp32_qual[p + 1].clear(slot);
+                }
+            }
         }
     }
     Ok(())
@@ -940,13 +960,23 @@ fn propagate_uniform_expressions(vs: &mut Shader, fs: &mut Shader, lk: &mut Link
 // ---- output deduplication (:3008-3443) ----
 
 /// `get_input_qualifier` (:3042-3149) of a generic varying with one
-/// qualifier: `QUAL_VAR_FLAT` (1), `QUAL_VAR_PERSP_PIXEL` (9) or
-/// `QUAL_VAR_LINEAR_PIXEL` (12) (`enum var_qualifier`, :3008-3040).
-fn input_qualifier(fs: &Shader, load: InstrId) -> R<u8> {
-    if intrinsic_op(fs, load) == Some(NirIntrinsic::LoadInput) {
-        return Ok(1);
+/// qualifier: `QUAL_VAR_FLAT` (1), or `QUAL_VAR_PERSP_PIXEL` (9) ..
+/// `QUAL_VAR_LINEAR_SAMPLE` (14) (`enum var_qualifier`, :3008-3040). Of a
+/// slot read at the centroid and elsewhere, the other load's qualifier
+/// counts (:3078-3097).
+fn input_qualifier(fs: &Shader, loads: &[InstrId]) -> R<u8> {
+    let mut qual = 1;
+    for &load in loads {
+        if intrinsic_op(fs, load) == Some(NirIntrinsic::LoadInput) {
+            return Ok(1);
+        }
+        let q = interp_qualifier(fs, load)?;
+        qual = 9 + q as u8;
+        if q != 1 && q != 4 {
+            break;
+        }
     }
-    Ok(if interp_qualifier(fs, load)? == 3 { 12 } else { 9 })
+    Ok(qual)
 }
 
 /// `deduplicate_outputs` (:3253-3443): an output whose stores, with the
@@ -961,10 +991,7 @@ fn deduplicate_outputs(vs: &mut Shader, fs: &mut Shader, lk: &mut Linkage) -> R<
     let mut seen = [(0u8, super::BlockId::NONE, DefId::NONE, 0u8, 0usize); NUM_SCALAR_SLOTS / 2];
     let mut n = 0;
     for i in lk.removable.ones() {
-        let qual = match lk.slot[i].loads.get().first() {
-            None => 1,
-            Some(&l) => input_qualifier(fs, l)?,
-        };
+        let qual = input_qualifier(fs, lk.slot[i].loads.get())?;
         if lk.slot[i].stores.n != 1 {
             return refuse("an output stored more than once");
         }
@@ -1054,7 +1081,9 @@ mod flag {
     pub const INTERP_CONVERGENT: u8 = 0;
     pub const INTERP_FLAT: u8 = 1 << 5;
     pub const INTERP_PERSP_PIXEL: u8 = 2 << 5;
+    pub const INTERP_PERSP_CENTROID: u8 = 3 << 5;
     pub const INTERP_LINEAR_PIXEL: u8 = 5 << 5;
+    pub const INTERP_LINEAR_CENTROID: u8 = 6 << 5;
 }
 
 /// `NEED_UPDATE_MOVABLE_FLAGS` (:3727-3728).
@@ -1588,12 +1617,12 @@ fn try_move_postdominator(
     let mut new_input;
     if alu_interp != flag::INTERP_FLAT {
         let baryc = match alu_interp {
-            flag::INTERP_PERSP_PIXEL | flag::INTERP_LINEAR_PIXEL => {
-                let mode = if alu_interp == flag::INTERP_LINEAR_PIXEL { 3 } else { 1 };
-                b.intrinsic(NirIntrinsic::LoadBarycentricPixel, 0, 32, &[], &[Ix::Set(NirIndex::InterpMode, mode)])?
-            }
+            flag::INTERP_PERSP_PIXEL
+            | flag::INTERP_LINEAR_PIXEL
+            | flag::INTERP_PERSP_CENTROID
+            | flag::INTERP_LINEAR_CENTROID => load_barycentric(&mut b, (alu_interp - flag::INTERP_PERSP_PIXEL) >> 5)?,
             flag::INTERP_CONVERGENT => b.sh.src_def(b.sh.instr_src(first_load, 0)),
-            _ => return refuse("an interpolation other than at the pixel centre"),
+            _ => return refuse("an interpolation other than at the pixel centre or the centroid"),
         };
         let zero = b.imm(32, 0)?;
         new_input = b.intrinsic(
@@ -1738,14 +1767,8 @@ fn backward_inter_shader_code_motion(vs: &mut Shader, fs: &mut Shader, lk: &mut 
                 }
                 if convergent {
                     flag::INTERP_CONVERGENT
-                } else if intrinsic_op(fs, baryc) == Some(NirIntrinsic::LoadBarycentricPixel) {
-                    if fs.index(baryc, NirIndex::InterpMode) == Some(3) {
-                        flag::INTERP_LINEAR_PIXEL
-                    } else {
-                        flag::INTERP_PERSP_PIXEL
-                    }
                 } else {
-                    continue;
+                    flag::INTERP_PERSP_PIXEL + ((interp_qualifier(fs, load)? as u8) << 5)
                 }
             }
             Some(NirIntrinsic::LoadInput) => {
@@ -1915,19 +1938,8 @@ fn relocate_slot(
         if convergent {
             let current = FS_VEC4_TYPE_INTERP_FP32_PERSP_PIXEL + interp_qualifier(fs, load)? as u8;
             if current != fs_vec4_type {
-                let mode = match fs_vec4_type - FS_VEC4_TYPE_INTERP_FP32_PERSP_PIXEL {
-                    0 => 1,
-                    3 => 3,
-                    _ => return refuse("an interpolation other than at the pixel centre"),
-                };
                 let mut b = Builder::at(fs, Cursor::BeforeInstr(load));
-                let baryc = b.intrinsic(
-                    NirIntrinsic::LoadBarycentricPixel,
-                    0,
-                    32,
-                    &[],
-                    &[Ix::Set(NirIndex::InterpMode, mode)],
-                )?;
+                let baryc = load_barycentric(&mut b, fs_vec4_type - FS_VEC4_TYPE_INTERP_FP32_PERSP_PIXEL)?;
                 let s0 = fs.instr_src(load, 0);
                 fs.src_rewrite(s0, baryc);
             }

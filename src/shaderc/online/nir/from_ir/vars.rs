@@ -184,6 +184,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             location_frac: 0,
             driver_location: 0,
             interpolation: 0,
+            centroid: false,
             name: "const_temp",
         })?;
         let mut c = Const { var, values: [0; 4], n, region: self.region };
@@ -725,10 +726,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// [`Tx::var`] of the input or output `d` (`vec` components, `cols`
     /// columns, `array` elements) at `location`: of its declared scalar
-    /// type and precision, and `INTERP_MODE_FLAT` when it is flat, in both
-    /// stages (GLSL ES 3.00's two declarations of a varying say the same).
-    /// Refused: a centroid one, which Mesa reads at another sample position
-    /// (`load_barycentric_centroid`) and packs apart from the smooth ones.
+    /// type and precision, `INTERP_MODE_FLAT` when it is flat and
+    /// `centroid` when it is centroid, each stage as it declares it.
     pub(super) fn io_var(
         &mut self,
         mode: u32,
@@ -739,15 +738,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         location: i32,
     ) -> Result<VarId, PassError> {
         let (.., base) = io_type(d).ok_or(shape("an input or output of a non-square matrix type (ES 3.00)"))?;
-        if d.kind == IoKind::Varying && d.interp == ir::INTERP_CENTROID {
-            return Err(shape("a centroid varying (ES 3.00)"));
-        }
         let id = self.var(mode, vec, cols, array, super::io_precision::of(d)?, location, d.name)?;
         let v = self.b.sh.var_mut(id);
         v.ty.base = base;
         if d.kind == IoKind::Varying && d.interp == ir::INTERP_FLAT {
             v.interpolation = INTERP_MODE_FLAT;
         }
+        v.centroid = d.kind == IoKind::Varying && d.interp == ir::INTERP_CENTROID;
         Ok(id)
     }
 
@@ -776,6 +773,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             location,
             location_frac: 0,
             interpolation: 0,
+            centroid: false,
             driver_location: 0,
             name,
         })?)

@@ -353,6 +353,7 @@ fn create_split_array_vars(sh: &mut Shader, info: &mut Info, name: &str) -> R<()
             location: 0,
             location_frac: 0,
             interpolation: 0,
+            centroid: false,
             driver_location: 0,
             name: stored,
         })?;

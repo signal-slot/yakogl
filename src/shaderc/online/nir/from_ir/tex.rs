@@ -883,6 +883,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             location: -1,
             location_frac: 0,
             interpolation: 0,
+            centroid: false,
             driver_location: 0,
             /* an array's row is named `a[0]` (vars.rs uniform_var) */
             name: d.name.strip_suffix("[0]").unwrap_or(d.name),
@@ -942,6 +943,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 location: -1,
                 location_frac: 0,
                 interpolation: 0,
+                centroid: false,
                 driver_location: 0,
                 name,
             })?;

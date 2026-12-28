@@ -124,6 +124,7 @@ mod preload {
     pub const VERTEX_ID: u32 = 61;
     pub const INSTANCE_ID: u32 = 62;
     pub const CUMULATIVE_COVERAGE: u32 = 60;
+    pub const CENTROID_ID: u32 = 61;
     pub const PRIMITIVE_FLAGS: u32 = 58;
     pub const POSITION_XY: u32 = 59;
     /// `BI_PRELOAD_BLEND_SRC0_C0` (`_C1`.. `_C3` follow), `_SRC1_C0`.
@@ -729,17 +730,22 @@ fn tex_flags(v: u32) -> TexFlags {
 }
 
 /// `bi_interp_for_intrinsic` (:357-372) of the barycentric intrinsics
-/// [`varying_src0`] takes (`load_barycentric_pixel`: the centre).
-fn interp_for_intrinsic(_op: NirIntrinsic) -> &'static str {
-    "center"
+/// [`varying_src0`] takes.
+fn interp_for_intrinsic(op: NirIntrinsic) -> &'static str {
+    match op {
+        NirIntrinsic::LoadBarycentricCentroid => "centroid",
+        _ => "center",
+    }
 }
 
 /// `bi_varying_src0_for_barycentric` (:276-355) of the barycentric
-/// intrinsics the arch-7 pipeline leaves (`load_barycentric_pixel`).
+/// intrinsics the arch-7 pipeline leaves: at the centroid, the preloaded
+/// centroid and sample id (r61).
 fn varying_src0(b: &mut B, bary: NirIntrinsic) -> R<Index> {
     match bary {
         NirIntrinsic::LoadBarycentricPixel => Ok(b.dontcare()),
-        _ => refuse("a barycentric other than load_barycentric_pixel"),
+        NirIntrinsic::LoadBarycentricCentroid => Ok(b.preload(preload::CENTROID_ID)),
+        _ => refuse("a barycentric other than load_barycentric_pixel or _centroid"),
     }
 }
 
@@ -759,7 +765,7 @@ fn emit_intrinsic(b: &mut B, i: InstrId, intr: NirIntrinsic, ncomp: u8) -> R<()>
     let srci = |n: u32| src_index(sh, sh.instr_src(i, n));
     match intr {
         /* handled later via load_fs_input */
-        NirIntrinsic::LoadBarycentricPixel => Ok(()),
+        NirIntrinsic::LoadBarycentricPixel | NirIntrinsic::LoadBarycentricCentroid => Ok(()),
         NirIntrinsic::LoadInput => {
             if sh.stage != Stage::Vertex {
                 return refuse("a load_input outside a vertex shader");

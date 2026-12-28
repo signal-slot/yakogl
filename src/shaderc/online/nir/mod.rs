@@ -1184,6 +1184,8 @@ pub struct Var<'a> {
     pub location_frac: u8,
     /// `glsl_interp_mode`: 0 none, 1 smooth, 2 flat, 3 noperspective.
     pub interpolation: u8,
+    /// `data.centroid`: read at `load_barycentric_centroid`.
+    pub centroid: bool,
     pub driver_location: u32,
     pub name: &'a str,
 }

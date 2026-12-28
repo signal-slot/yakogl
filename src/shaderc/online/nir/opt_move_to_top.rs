@@ -14,7 +14,7 @@
 //! the barycentric loads), in their order, when each can be speculated.
 //!
 //! Of the intrinsics the pass names, the generated table has
-//! `load_barycentric_pixel`, `load_input` and `load_interpolated_input`;
+//! `load_barycentric_pixel`, `load_barycentric_centroid`, `load_input` and `load_interpolated_input`;
 //! the others (the other barycentrics, the per-primitive and per-vertex
 //! inputs, the AMD loads) and the output loads `nir_is_output_load` names
 //! are not in it and cannot occur.
@@ -70,7 +70,10 @@ fn can_move_src_to_top(sh: &mut Shader, i: InstrId) -> R<bool> {
         Kind::Intrinsic { op, .. } => {
             if !matches!(
                 op,
-                NirIntrinsic::LoadBarycentricPixel | NirIntrinsic::LoadInput | NirIntrinsic::LoadInterpolatedInput
+                NirIntrinsic::LoadBarycentricPixel
+                    | NirIntrinsic::LoadBarycentricCentroid
+                    | NirIntrinsic::LoadInput
+                    | NirIntrinsic::LoadInterpolatedInput
             ) {
                 sh.instr_mut(i).pass_flags |= CANT_MOVE;
                 return Ok(false);
@@ -132,7 +135,10 @@ fn handle_load(sh: &mut Shader, i: InstrId, cursor: &mut Option<Cursor>) -> R<bo
         if op == NirIntrinsic::LoadInterpolatedInput {
             let b = sh.def_instr(sh.src_def(sh.instr_src(i, 0)));
             /* pixel, centroid or sample: the simple option */
-            mv |= matches!(sh.instr(b).kind, Kind::Intrinsic { op: NirIntrinsic::LoadBarycentricPixel, .. });
+            mv |= matches!(
+                sh.instr(b).kind,
+                Kind::Intrinsic { op: NirIntrinsic::LoadBarycentricPixel | NirIntrinsic::LoadBarycentricCentroid, .. }
+            );
         } else {
             mv = true;
         }

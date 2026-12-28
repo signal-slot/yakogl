@@ -868,6 +868,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             location_frac: 0,
             driver_location: 0,
             interpolation: 0,
+            centroid: false,
             name,
         })?)
     }
@@ -1135,6 +1136,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             location_frac: 0,
             driver_location: 0,
             interpolation: 0,
+            centroid: false,
             name: "assignment_tmp",
         })?;
         let comps = ty.vec;

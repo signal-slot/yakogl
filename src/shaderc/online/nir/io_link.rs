@@ -316,7 +316,11 @@ pub fn lower_io(sh: &mut Shader, _size: TypeSize) -> R<bool> {
                  * get_interp_mode): NONE is SMOOTH; simplify_offset_src
                  * after it (:474) */
                 let bary = b.intrinsic(
-                    NirIntrinsic::LoadBarycentricPixel,
+                    if var.centroid {
+                        NirIntrinsic::LoadBarycentricCentroid
+                    } else {
+                        NirIntrinsic::LoadBarycentricPixel
+                    },
                     0,
                     32,
                     &[],
@@ -1181,18 +1185,24 @@ pub fn unlower_io_to_vars(sh: &mut Shader, counts: &mut IoCounts) -> R<bool> {
                         masks[k..k + slots].iter().map(|m| 8 - m.leading_zeros() as u8).max().unwrap_or(0)
                     };
                     /* the interpolation (:493-531): the barycentric's mode,
-                     * flat for a fragment shader's load_input, else none */
-                    let interpolation = match intrinsic_op(sh, i) {
+                     * flat for a fragment shader's load_input, else none; and
+                     * whether it is at the centroid (nir_opt_varyings puts
+                     * no centroid input into a slot read elsewhere, so
+                     * interp_deref_at_centroid is not needed; one is
+                     * refused below) */
+                    let (interpolation, centroid) = match intrinsic_op(sh, i) {
                         Some(NirIntrinsic::LoadInterpolatedInput) => {
                             let baryc = sh.def_instr(sh.src_def(sh.instr_src(i, 0)));
-                            idx(sh, baryc, NirIndex::InterpMode) as u8
+                            let centroid = intrinsic_op(sh, baryc) == Some(NirIntrinsic::LoadBarycentricCentroid);
+                            (idx(sh, baryc, NirIndex::InterpMode) as u8, centroid)
                         }
-                        Some(NirIntrinsic::LoadInput) if sh.stage == Stage::Fragment => INTERP_MODE_FLAT,
-                        _ => 0,
+                        Some(NirIntrinsic::LoadInput) if sh.stage == Stage::Fragment => (INTERP_MODE_FLAT, false),
+                        _ => (0, false),
                     };
                     let v = sh.var_create(Var {
                         mode: m,
                         interpolation,
+                        centroid,
                         ty: Type { array: if indirect { slots as u32 } else { 0 }, ..Type::vec(base, comps) },
                         precision: if sem.medium_precision { 2 } else { 1 },
                         location: sem.location as i32,
@@ -1215,6 +1225,12 @@ pub fn unlower_io_to_vars(sh: &mut Shader, counts: &mut IoCounts) -> R<bool> {
         let var = vars[sem.location as usize + if m == mode::SHADER_OUT { 128 } else { 0 }];
         let comp = idx(sh, i, NirIndex::Component) as u32;
         let var_comps = sh.var(var).ty.vec;
+        if intrinsic_op(sh, i) == Some(NirIntrinsic::LoadInterpolatedInput) {
+            let baryc = sh.def_instr(sh.src_def(sh.instr_src(i, 0)));
+            if (intrinsic_op(sh, baryc) == Some(NirIntrinsic::LoadBarycentricCentroid)) != sh.var(var).centroid {
+                return refuse(PASS, "a slot read both at the pixel centre and at the centroid");
+            }
+        }
         let (var_location, array) = (sh.var(var).location, sh.var(var).ty.array);
         let offset = sh.src_def(sh.instr_src(i, offset_src(sh, i, m)));
         let indirect = src_as_const(sh, sh.instr_src(i, offset_src(sh, i, m))).is_none();
