@@ -2673,16 +2673,14 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
      * the channel is not there for GL, so a masked clear leaving the byte as
      * it was would only let an old value survive */
     let clear_alpha = if gl.target_alpha_bits == 0 { 0x8 } else { 0 };
-    let color_mask = if d.is_clear {
-        let m = clear_components(gl, d.clear_color);
-        if m != 0 {
-            m | clear_alpha
-        } else {
-            0
-        }
-    } else {
-        gl.color_mask as u32 & no_alpha
-    };
+    /* Both describe the frame target alone (`target_alpha_bits` is draw slot
+     * 0's), so `rt_mask` applies them to slot 0 only: the other draw buffers
+     * keep the application's alpha. Applied to every target, an R/RG/RGB
+     * attachment 0 left every other target's alpha unwritten (an RGBA32I/UI
+     * B,A plane's A too): dEQP-GLES3 fragment_out.random.0/11/17/27/31/33/
+     * 41/43/64/71/72 on the X2 (issue #24, tests/gc_fragout_random.rs). */
+    let (slot0_and, slot0_or) = if d.is_clear { (0xf, clear_alpha) } else { (no_alpha, 0) };
+    let color_mask = if d.is_clear { clear_components(gl, d.clear_color) } else { gl.color_mask as u32 };
     /* A clear writes only the draw buffers `clear_target_mask` names
      * (glClearBuffer(GL_COLOR, n)): RT n's channels are its mask or none. */
     /* ...and an R8 or RG8 texture held as RGBA8888 keeps the green and blue
@@ -2694,7 +2692,8 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
         if d.is_clear && !clear_takes(gl, rt) {
             0
         } else {
-            super::narrow_rt::components(color_mask, super::narrow_rt::slot_lacks(gl, rt as u8), d.is_clear, targets)
+            let m = if rt == 0 && color_mask != 0 { (color_mask & slot0_and) | slot0_or } else { color_mask };
+            super::narrow_rt::components(m, super::narrow_rt::slot_lacks(gl, rt as u8), d.is_clear, targets)
         }
     };
     let (format, ext_format) = pe_color_format(gl.target_format);
