@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# slint: the one Slint sample for the Raspberry Pi 4, the Verdin AM62P and
-# the Verdin iMX8M Plus (driver/docs/one-method.md, section 5, step 1). The
+# slint: the one Slint sample for the Raspberry Pi 4, the Verdin AM62P, the
+# Verdin iMX8M Plus and the i.MX 8M Nano EVK (driver/docs/one-method.md, section 5, step 1). The
 # board is chosen by the Zephyr board (-b) only; there is no per-board option
 # here. What differs per board is the board layer's
 # (driver/zephyr/lib/board, CONFIG_YAKOGL_BOARD, and its app.conf and
@@ -53,13 +53,20 @@ set(SLINT_BASE_REV 1007c032ca1573e60dce2113e802e0ccb91c2641)
 # the AM62P's 1024x600 by default, which the other panels also fit, and
 # 1280x800 where a board renders at its own panel's size (the Verdin
 # iMX8MP's direct image). The layout's unit scales the 1024x600 design to
-# that panel.
+# that panel. Both are the cluster's (driver/samples/zephyr/cluster/ui),
+# shared with the safety core. 800x800 is the round panel of the i.MX 8M
+# Nano EVK (boards/imx8m_nano_evk_mimx8mn6_a53.conf), which only this sample
+# draws: its layout is this sample's, cluster/ui/800x800 (the same design
+# placed inside the panel's circle, gen_round_layout.py there).
 include("${PVR_REPO}/samples/zephyr/cluster_dir.cmake")
 set(SLINT_LAYOUT "${CONFIG_SLINT_WINDOW_WIDTH}x${CONFIG_SLINT_WINDOW_HEIGHT}")
-if(NOT SLINT_LAYOUT MATCHES "^(1024x600|1280x800)$")
-  message(FATAL_ERROR "slint: no layout is generated for a ${SLINT_LAYOUT} window (cluster/ui has 1024x600 and 1280x800)")
+if(SLINT_LAYOUT STREQUAL "800x800")
+  set(CLUSTER_LAYOUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/cluster/ui/800x800")
+elseif(SLINT_LAYOUT MATCHES "^(1024x600|1280x800)$")
+  yakogl_drv_layout_dir(CLUSTER_LAYOUT_DIR YAKOGL_DRV_ROOT_DIR ${SLINT_LAYOUT})
+else()
+  message(FATAL_ERROR "slint: no layout for a ${SLINT_LAYOUT} window (1024x600 and 1280x800 in the cluster's ui/, 800x800 in cluster/ui here)")
 endif()
-yakogl_drv_layout_dir(CLUSTER_LAYOUT_DIR YAKOGL_DRV_ROOT_DIR ${SLINT_LAYOUT})
 
 # ---------------------------------------------------------------------------
 # The Rust staticlib (rust/): built for aarch64-unknown-none (release) with
