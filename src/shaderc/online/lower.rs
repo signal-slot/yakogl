@@ -1111,6 +1111,7 @@ fn lower_ordered<'a>(
         mesa_prec: AVec::new(),
         wide_outer: None,
         mesa_wide: false,
+        held: None,
         origins,
         aggregates: AVec::new(),
         origin: AVec::new(),
@@ -1311,6 +1312,9 @@ struct Lower<'x, 'a> {
     /// computed at 32 bits in Mesa's GLSL IR ([`Precs::mesa_instr`]): its
     /// Medium values record High in [`ir::Module::mesa_prec`].
     mesa_wide: bool,
+    /// The destination of a compound assignment and its value, read before
+    /// its right side is evaluated ([`Lower::value`]).
+    held: Option<(ExprId, Src)>,
     /// The caller asked for the origin table ([`ir::Module::origin`]).
     origins: bool,
     /// The types of the locals of several slots when [`Lower::origins`],
@@ -3312,6 +3316,16 @@ impl<'a> Lower<'_, 'a> {
             None => l.value(rhs, want, out),
             Some(op) => l.binary(e, op, lhs, rhs, out),
         };
+        /* `v[f()] += x`: the destination resolved once, read, and written */
+        if let (Some(op), true) = (op, self.has_side_effects(lhs, 0)) {
+            if let Some(r) = self.resolve_lref(lhs, out)? {
+                let old = self.load_lref(r, out)?;
+                let outer = self.held.replace((lhs, old));
+                let v = self.binary(e, op, lhs, rhs, out);
+                self.held = outer;
+                return self.store_lref(r, v?, out);
+            }
+        }
         /* `gl_FragData[n] = ...`: the other spelling of the fragment colour
          * output, and the single largest gap in the front end -- 94 of the
          * 153 PowerVR sources that refuse stop here first.
@@ -3755,6 +3769,9 @@ impl<'a> Lower<'_, 'a> {
          * carries the line it was built at, and the next node sets it again,
          * so the innermost construct that failed is the one reported. */
         self.line = self.ast.expr_line(e);
+        if let Some((_, v)) = self.held.filter(|h| h.0 == e) {
+            return Ok(v);
+        }
         match *self.ast.expr(e) {
             /* A section 7.4 built-in constant: the integer itself. */
             Expr::Ident(name) if reflect::builtin_constant(name, self.ast.es3).is_some() => {
@@ -12503,7 +12520,7 @@ mod tests {
             /* A gap on line 6, by a token: `v * m` stood here until it was
              * lowered (2026-09-23). */
             (
-                "precision mediump float;\nuniform int i;\nvarying vec4 v;\nvoid main() {\n\n  float a[2]; int j = i; a[j++] += 1.0; gl_FragColor = v;\n}",
+                "precision mediump float;\nuniform int i;\nvarying vec4 v;\nvoid main() {\n\n  mat2 a[2]; int j = i; a[j++] += 1.0; gl_FragColor = v;\n}",
                 Stage::Fragment,
             ),
         ] {
@@ -13205,15 +13222,16 @@ mod frag_data_tests {
 
     /// An index assignment that is NOT gl_FragData still says what it is,
     /// rather than being swallowed by the branch above. `v[0] = 1.0` lowers
-    /// since 2026-09-23, and so does a lane chosen at run time; the case is
-    /// the gap that remains: a compound assignment through an index with a
-    /// side effect, which the read-then-store would evaluate twice.
+    /// and so does a lane or an element chosen at run time; the case is the
+    /// gap that remains: a compound assignment to a member of an array's
+    /// structure through an index with a side effect, which the
+    /// read-then-store would evaluate twice.
     #[test]
     fn another_indexed_destination_still_reports_itself() {
         let mut buf = [0u8; 1 << 18];
         let msg = err(
             &mut buf,
-            "precision mediump float;\nuniform int i;\nvoid main() { float a[2]; int j = i; a[j++] += 1.0; gl_FragColor = vec4(a[0]); }",
+            "precision mediump float;\nuniform int i;\nstruct S { float f; };\nvoid main() { S a[2]; int j = i; a[j++].f += 1.0; gl_FragColor = vec4(a[0].f); }",
             Stage::Fragment,
         );
         assert_eq!(msg, "a compound assignment through an index with side effects is not lowered yet");
@@ -14378,9 +14396,9 @@ mod local_array_tests {
 
     /// A variable index into a local is a select over its elements since
     /// 2026-09-23 (dynamic_index_tests run it). What remains a gap is a
-    /// compound assignment whose index has a side effect: reading the
-    /// element and storing it would evaluate the index twice. It says so --
-    /// as a gap, since the shader is legal.
+    /// compound assignment to a member of an indexed structure whose index
+    /// has a side effect: reading the member and storing it would evaluate
+    /// the index twice. It says so -- as a gap, since the shader is legal.
     #[test]
     fn a_side_effecting_index_in_a_compound_assignment_is_named_as_a_gap() {
         let mut buf = [0u8; 1 << 19];
@@ -14390,7 +14408,8 @@ mod local_array_tests {
             "attribute vec4 p;\n\
              attribute float in0;\n\
              varying float out0;\n\
-             void main() { float a[2]; a[0]=1.0; a[1]=2.0; int i=int(in0); a[i++] += 1.0; out0=a[0]; gl_Position=p; }",
+             struct S { float f; };\n\
+             void main() { S a[2]; a[0].f=1.0; a[1].f=2.0; int i=int(in0); a[i++].f += 1.0; out0=a[0].f; gl_Position=p; }",
         );
         assert!(msg.contains("not lowered yet"), "a legal shader, so a gap: {msg}");
         assert!(msg.contains("side effects"), "and it names the construct: {msg}");
@@ -16394,6 +16413,28 @@ mod lvalue_ref_tests {
                     mat2 m = mat2(0.0); m[u + 1][u] = 7.0;\n\
                     o = vec4(v.z, f, float(n), m[1][0] + m[0][0]); }";
         assert_eq!(frag(body, 0), [4.0, 3.0, 2.0, 7.0]);
+    }
+
+    /// A compound assignment whose left side has a side effect in its index:
+    /// a lane, an element, a swizzle of an element, a matrix's column and its
+    /// element. The function runs once each.
+    ///
+    /// Revert check: take the `held` arm out of `expr_statement_at` and the
+    /// lane counts 2 (the others are refused).
+    #[test]
+    fn a_compound_assignment_evaluates_its_index_once() {
+        let head = "int n = 0;\nint pick() { n++; return u; }\n";
+        for (decl, stmt, read) in [
+            ("vec4 x = vec4(1.0, 2.0, 3.0, 4.0);", "x[pick()] += 5.0;", "x.y"),
+            ("float x[2]; x[0] = 1.0; x[1] = 2.0;", "x[pick()] += 5.0;", "x[1]"),
+            ("vec4 x[2]; x[0] = vec4(1.0); x[1] = vec4(2.0);", "x[pick()].zy += vec2(1.0, 5.0);", "x[1].y"),
+            ("mat2 x = mat2(1.0, 0.0, 2.0, 1.0);", "x[pick()] += vec2(5.0, 1.0);", "x[1].x"),
+            ("mat2 x = mat2(1.0, 0.0, 0.0, 2.0);", "x[pick()][u] += 5.0;", "x[1][1]"),
+            ("vec4 x = vec4(1.0, 2.0, 3.0, 4.0);", "x[pick()] = x.y + 5.0;", "x.y"),
+        ] {
+            let body = std::format!("{head}void main() {{ {decl} {stmt} o = vec4({read}, float(n), 0.0, 0.0); }}");
+            assert_eq!(frag(&body, 1), [7.0, 1.0, 0.0, 0.0], "{stmt}");
+        }
     }
 
     /// A swizzle and a structure member as `out` / `inout` arguments, and a
