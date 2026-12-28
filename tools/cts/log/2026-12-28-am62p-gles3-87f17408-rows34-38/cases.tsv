@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-28-am62p-gles3-87f17408-rows34-38: one line per case, read from dEQP consoles (5) by tools/cts/slices.py cases --mustpass tools/cts/gles3-mustpass.txt
+case	status	value	detail
+dEQP-GLES3.functional.texture.filtering.3d.sizes.128x32x64_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.128x32x64_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.128x32x64_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.128x32x64_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.128x32x64_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.128x32x64_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.32x64x16_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.32x64x16_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.32x64x16_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.32x64x16_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.32x64x16_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.32x64x16_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.3x7x5_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.3x7x5_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.3x7x5_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.3x7x5_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.3x7x5_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.3x7x5_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.4x8x8_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.4x8x8_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.4x8x8_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.4x8x8_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.4x8x8_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.4x8x8_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.63x63x63_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.63x63x63_nearest	Pass	-	
