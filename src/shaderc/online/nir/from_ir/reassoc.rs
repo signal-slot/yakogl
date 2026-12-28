@@ -131,6 +131,11 @@ impl Walk<'_, '_> {
                     if width(m, s.val) != 1 {
                         return Ok(None);
                     }
+                    /* of another operation (`c * (1.0 + k)`): the walk ends
+                     * there (:179-180) */
+                    if tree_op(self.instrs, m, s.val) != Some(op) {
+                        return Ok(None);
+                    }
                     return Err(shape(
                         "a constant GLSL's reassociate_constant moves across a change of width beside a grafted \
                          local (not built)",
