@@ -52,11 +52,11 @@ class Verdicts(unittest.TestCase):
         v, cls, _ = s.stage_reasons(stage(xlate=alias))
         self.assertEqual((v, cls), ("harness", [s.HARNESS_REASON]))
         other = stage(nir="refused|t (the other stage does not translate)")
-        corpus = mock.Mock(paths={"k": ("v", "f")})
+        corpus = corpus_of({"c": ["k"]})
         raw = {"k": ["compiles"] + list(stage(xlate=alias)) + list(other)}
         row = s.program_rows(corpus, raw, None)["k"]
         self.assertEqual(row["new"], "harness")
-        self.assertEqual(s.case_rows(mock.Mock(cases={"c": ["k"]}), {"k": dict(row, old="refused")}, ["c"])["c"],
+        self.assertEqual(s.case_rows(corpus, {"k": dict(row, old="refused")}, ["c"])["c"],
                          ("iii", [s.HARNESS_REASON]))
         self.assertNotIn(s.HARNESS_REASON, "\n".join(s.blocker_table([("iii", [s.HARNESS_REASON])])).split("Left out")[0])
 
@@ -92,6 +92,33 @@ def corpus_of(cases):
     return c
 
 
+NEG_TEST = """
+case good
+    values { output float out0 = 1.0; }
+    vertex ""
+        ${VERTEX_DECLARATIONS}
+        void main() { ${VERTEX_OUTPUT} }
+    ""
+    fragment ""
+        ${FRAGMENT_DECLARATIONS}
+        void main() { ${FRAGMENT_OUTPUT} }
+    ""
+end
+case bad_link
+    expect link_fail
+    values { output float out0 = 1.0; }
+    vertex ""
+        ${VERTEX_DECLARATIONS}
+        void main() { ${VERTEX_OUTPUT} }
+    ""
+    fragment ""
+        ${FRAGMENT_DECLARATIONS}
+        void main() { ${FRAGMENT_OUTPUT} }
+    ""
+end
+"""
+
+
 class Classes(unittest.TestCase):
     def classes(self, spec, cases):
         res = {k: [o] + vs + fs for k, (o, vs, fs) in spec.items()}
@@ -121,6 +148,34 @@ class Classes(unittest.TestCase):
         self.assertEqual(got["cnomesa"], ("iii", ["no Mesa words"]))
         self.assertEqual(got["cdup"], ("iii", ["IntValue"]))
         self.assertEqual(got["nodata"], ("iv", []))
+
+    def test_expected_failures_are_not_refusal_sites(self):
+        spec = {
+            "n": (REFUSED, stage(owns="refused|x", blockers="IntValue"), EQ),
+            "m": (REFUSED, stage(owns="refused|x", blockers="IntValue"), EQ),
+            "p": (REFUSED, EQ, EQ),
+        }
+        cases = {"neg": ["n", "m"], "pos": ["m"], "neg2": ["p"]}
+        corpus = corpus_of(cases)
+        corpus.negative = {"neg", "neg2"}
+        res = {k: [o] + vs + fs for k, (o, vs, fs) in spec.items()}
+        rows = s.program_rows(corpus, res, None)
+        self.assertEqual(rows["n"]["new"], "negative")
+        self.assertEqual(rows["m"]["new"], "refused")  # a positive case uses it too
+        self.assertEqual(rows["p"]["new"], "negative")
+        got = s.case_rows(corpus, rows, list(cases))
+        self.assertEqual(got["neg"], ("n", []))
+        self.assertEqual(got["neg2"], ("n", []))
+        self.assertEqual(got["pos"], ("iii", ["IntValue"]))
+
+    def test_negative_cases_from_a_test_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "linkage.test"), "w") as f:
+                f.write(NEG_TEST)
+            got = s.negative_cases(d)
+            self.assertEqual(os.path.normpath(s.find_tests_dir(d)), d)
+        self.assertIn("dEQP-GLES2.functional.shaders.linkage.bad_link", got)
+        self.assertNotIn("dEQP-GLES2.functional.shaders.linkage.good", got)
 
     def test_a_builtin_limit_program_is_not_a_difference(self):
         with tempfile.TemporaryDirectory() as d:
