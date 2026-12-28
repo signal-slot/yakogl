@@ -1390,14 +1390,6 @@ fn call_shapes_outside_the_rules_are_refused_by_name() {
             ),
             "a parameter's read no operation takes",
         ),
-        /* the sampler parameter is the uniform's deref (user_calls.rs,
-         * tests/mali_snir_params.rs); the look-up grafted into the result
-         * reads the coordinate parameter's local (tex.rs) */
-        (
-            fs("vec4 look(sampler2D t, vec2 p) { return texture2D(t, p); }", "gl_FragColor = look(s, v.xy);")
-                .replace("uniform vec4 u;", "uniform vec4 u; uniform sampler2D s;"),
-            "a grafted right-hand side whose look-up reads a local",
-        ),
         /* GLSL's inout_tmp */
         (
             fs("void split(float k, out float a) { a = k * 0.5; }", "vec4 c = u; split(u.x, c.y); gl_FragColor = c;"),

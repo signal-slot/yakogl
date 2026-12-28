@@ -42,6 +42,8 @@ const LOWERED: &[&str] = &[
      * product (glsl_ir.rs `arg_product`) */
     "deqp_glsv_build",
     "deqp_glsv_gouraud",
+    /* a look-up that reads a local, grafted (glsl_ir.rs `grafts`) */
+    "deqp_glsv_jellyfish",
     "deqp_glsv_shadow",
 ];
 
@@ -56,9 +58,6 @@ const OPEN: &[&str] = &[
     /* the path: a mediump matrix product; the product: the fragment
      * program two words longer */
     "deqp_glsv_bump_normals",
-    /* the path: a grafted right-hand side whose look-up reads a local;
-     * the product: both programs differ */
-    "deqp_glsv_jellyfish",
     /* the path: a call to distance, faceforward or refract with a
      * constant argument; the product: the fragment program one word
      * longer */
