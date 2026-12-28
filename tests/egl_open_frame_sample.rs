@@ -40,8 +40,10 @@ use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
 
 /// B samples the page in a window frame, A draws the rest. Every kick's
-/// shape, in submission order.
-fn sampled_mid_frame(setup: Setup) -> Vec<Shape> {
+/// shape, in submission order, and the parked counters, read while the rig
+/// (and so the tests' serialising lock) is still held: once it is dropped,
+/// a test on another thread may start and reset them.
+fn sampled_mid_frame(setup: Setup) -> (Vec<Shape>, (u32, u32, u32)) {
     let p = parked_page(setup);
     // SAFETY: plain GL calls.
     unsafe {
@@ -52,24 +54,24 @@ fn sampled_mid_frame(setup: Setup) -> Vec<Shape> {
     draw(15, WINDOW);
     p.r.swap_b();
     p.rest_of_page();
-    kicks().iter().map(Kick::shape).collect()
+    (kicks().iter().map(Kick::shape).collect(), parked_counters())
 }
 
 #[test]
 fn a_draw_that_samples_the_parked_page_submits_it_first() {
-    let shapes = sampled_mid_frame(Setup::PARKS);
+    let (shapes, counters) = sampled_mid_frame(Setup::PARKS);
     let order: Vec<(u32, &[u32])> = shapes.iter().map(|s| (s.size.0, s.draws.as_slice())).collect();
     assert_eq!(order.len(), 3, "{order:?}");
     assert_eq!(order[0], (PAGE, &[3u32][..]), "the page's first half, before the kick that samples it");
     assert_eq!(order[1].0, WINDOW);
     assert!(order[1].1.ends_with(&[15]));
     assert_eq!(order[2], (PAGE, &[QUAD, 9][..]), "the rest is a second kick that loads the first");
-    assert_eq!(parked_counters(), (1, 0, 1), "parked once, submitted for the sampler, never resumed");
+    assert_eq!(counters, (1, 0, 1), "parked once, submitted for the sampler, never resumed");
 }
 
 #[test]
 fn the_kicks_are_those_of_the_option_off() {
-    assert_eq!(sampled_mid_frame(Setup::PARKS), sampled_mid_frame(Setup::TODAY));
+    assert_eq!(sampled_mid_frame(Setup::PARKS).0, sampled_mid_frame(Setup::TODAY).0);
 }
 
 #[test]
