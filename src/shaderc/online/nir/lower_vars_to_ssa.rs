@@ -270,11 +270,21 @@ pub fn lower_vars_to_ssa(sh: &mut Shader) -> R<bool> {
     }
     let new_state =
         || State { nodes: AVec::new(), direct: AVec::new(), add_to_direct_deref_nodes: true, copies: AVec::new() };
-    let mut st = new_state();
 
-    /* Checked first, so that a refusal leaves the shader as it was. */
-    check_variable_uses(sh, &mut st)?;
+    /* Checked first, so that a refusal leaves the shader as it was. The
+     * check meets the nodes register_variable_uses meets, and its own go
+     * back before that pass builds the ones it lowers in tables of that
+     * size (tables that doubled their way there left each smaller one
+     * behind). */
     let mut st = new_state();
+    st.add_to_direct_deref_nodes = false;
+    let checked = check_variable_uses(sh, &mut st);
+    let met = st.nodes.len();
+    st.nodes.release(sh.arena);
+    checked?;
+    let mut st = new_state();
+    st.nodes.reserve(sh.arena, met).map_err(oos)?;
+    st.direct.reserve(sh.arena, met).map_err(oos)?;
     let mut progress = register_variable_uses(sh, &mut st)?;
     st.add_to_direct_deref_nodes = false;
 
@@ -300,6 +310,7 @@ pub fn lower_vars_to_ssa(sh: &mut Shader) -> R<bool> {
     let mut pb = PhiBuilder::new(sh)?;
     let values = st.direct.as_slice().iter().filter(|&&node| st.nodes[node as usize].lower_to_ssa).count();
     pb.reserve_values(sh, values)?;
+    let stores = lowered_stores(sh, &mut st)?;
     /* one list of blocks for every node in turn (the phi builder reads it
      * in add_value and keeps nothing of it) */
     let blocks = sh.arena.alloc_filled(pb.num_blocks(), false).map_err(oos)?;
@@ -308,32 +319,69 @@ pub fn lower_vars_to_ssa(sh: &mut Shader) -> R<bool> {
         if !st.nodes[node as usize].lower_to_ssa {
             continue;
         }
-        blocks.fill(false);
-        store_blocks(sh, &mut st, node, blocks)?;
+        let from = stores.partition_point(|&(n, _)| n < node);
+        let to = stores.partition_point(|&(n, _)| n <= node);
+        for &(_, b) in &stores[from..to] {
+            blocks[b as usize] = true;
+        }
         let (comps, bits) = value_shape(st.nodes[node as usize].ty);
         st.nodes[node as usize].value = pb.add_value(sh, comps, bits, blocks)?;
+        for &(_, b) in &stores[from..to] {
+            blocks[b as usize] = false;
+        }
     }
+    /* The blocks that will define a value: each block that stores it, and
+     * the block its undef goes to (a phi takes the entry add_value made
+     * for its block). Undefs for reads in unreachable blocks grow the
+     * table past this. */
+    pb.reserve_entries(sh, stores.len() + values)?;
     rename_variables(sh, &mut st, &mut pb)?;
     pb.finish(sh)?;
     Ok(sh.progress(true, metadata::CONTROL_FLOW))
 }
 
-/// The blocks that store `node` (`node->stores`, register_store_instr
-/// :450-468): a `store_deref` whose deref is the node's.
-fn store_blocks<'a>(sh: &Shader<'_, 'a>, st: &mut State<'a>, node: u32, blocks: &mut [bool]) -> R<()> {
+/// The `stores` sets of the lowered nodes (`node->stores`,
+/// register_store_instr :450-468) as one list of (node, block index), one
+/// entry per lowered node and block that stores it, sorted: the rescan
+/// of :864-870, which also finds the stores of the copies lowered since
+/// [`register_variable_uses`]. One walk over the shader for all the nodes,
+/// and a list as long as the stores, where a walk per node had read every
+/// instruction once per lowered node.
+fn lowered_stores<'a>(sh: &Shader<'_, 'a>, st: &mut State<'a>) -> R<&'a [(u32, u32)]> {
+    let mut count = 0;
     let mut b = sh.start_block();
     while !b.is_none() {
         for i in sh.block_instrs(b) {
             if let Kind::Intrinsic { op: NirIntrinsic::StoreDeref, .. } = sh.instr(i).kind {
-                let d = intrinsic_deref(sh, i)?;
-                if st.node(sh, d)? == node {
-                    blocks[sh.block(b).index as usize] = true;
+                count += 1;
+            }
+        }
+        b = sh.block_cf_tree_next(b);
+    }
+    let mut stores = AVec::with_capacity(sh.arena, count).map_err(oos)?;
+    let mut b = sh.start_block();
+    while !b.is_none() {
+        for i in sh.block_instrs(b) {
+            if let Kind::Intrinsic { op: NirIntrinsic::StoreDeref, .. } = sh.instr(i).kind {
+                let node = st.node(sh, intrinsic_deref(sh, i)?)?;
+                if node != NO_NODE && node != UNDEF_NODE && st.nodes[node as usize].lower_to_ssa {
+                    stores.push(sh.arena, (node, sh.block(b).index)).map_err(oos)?;
                 }
             }
         }
         b = sh.block_cf_tree_next(b);
     }
-    Ok(())
+    let list = stores.as_mut_slice();
+    list.sort_unstable();
+    let mut kept = 0;
+    for k in 0..list.len() {
+        if kept == 0 || list[k] != list[kept - 1] {
+            list[kept] = list[k];
+            kept += 1;
+        }
+    }
+    stores.truncate(kept);
+    Ok(stores.into_slice())
 }
 
 /// The deref a load or store reads (`nir_src_as_deref(src[0])`).
@@ -343,11 +391,26 @@ fn intrinsic_deref(sh: &Shader, intrin: InstrId) -> R<InstrId> {
 
 /// What this port does not take, checked on the whole shader before any
 /// change: a masked store of other than 2 to 4 lanes, a vector component
-/// at a run-time index.
+/// at a run-time index. It meets the nodes [`register_variable_uses`]
+/// meets (a complex use's variable and a copy's derefs too), so that
+/// their count sizes that pass's tables.
 fn check_variable_uses<'a>(sh: &Shader<'_, 'a>, st: &mut State<'a>) -> R<()> {
     let mut block = sh.start_block();
     while !block.is_none() {
         for i in sh.block_instrs(block) {
+            match sh.instr(i).kind {
+                Kind::Deref(dr) if dr.deref_type == DerefType::Var && deref_instr_has_complex_use(sh, i) => {
+                    st.node_for_var(sh, dr.var)?;
+                    continue;
+                }
+                Kind::Intrinsic { op: NirIntrinsic::CopyDeref, .. } => {
+                    for s in 0..2 {
+                        st.node(sh, deref::deref_of(sh, PASS, sh.src_def(sh.instr_src(i, s)))?)?;
+                    }
+                    continue;
+                }
+                _ => {}
+            }
             let Kind::Intrinsic { op, num_components, .. } = sh.instr(i).kind else { continue };
             if op != NirIntrinsic::LoadDeref && op != NirIntrinsic::StoreDeref {
                 continue;
