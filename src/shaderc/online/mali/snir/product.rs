@@ -622,7 +622,7 @@ pub(super) fn at_ssa<'r, 'a>(
 
 /// [`at_ssa`] with the ES 2.0 magnification switch of the sampler bindings
 /// `mag_switch` ([`super::from_ir::shader_of_keyed`]): a sampler-state
-/// variant of the arch-7 program (snir/product_bifrost.rs `with_pair`).
+/// variant of the arch-7 program (snir/linked.rs `link`).
 pub(super) fn at_ssa_keyed<'r, 'a>(
     m: &ir::Module<'a>,
     partner: &ir::Module<'_>,
@@ -665,8 +665,8 @@ pub(super) fn at_ssa_keyed<'r, 'a>(
 ///
 /// The loop's refusal is the inner result: the link met it after the
 /// run's own stage's steps, so [`run`] reports it where the link did.
-fn ahead_of_link(sh: &mut Shader) -> R<R<()>> {
-    let r = pipeline::link_opts_ahead(sh, ARCH);
+pub(super) fn ahead_of_link(sh: &mut Shader, arch: u32) -> R<R<()>> {
+    let r = pipeline::link_opts_ahead(sh, arch);
     sh.instrs_from_far_end()?;
     Ok(r)
 }
@@ -728,7 +728,7 @@ fn run<'a>(
         Which::Vertex(_) => {
             let mut fsh = at_ssa(&fm, &vm, &fp16f, None, a)?;
             let fs_prec3 = precisions(&fsh, mode::SHADER_IN, fs_room, a)?;
-            let ahead = ahead_of_link(&mut fsh)?;
+            let ahead = ahead_of_link(&mut fsh, ARCH)?;
             let vsh = at_ssa(&vm, &fm, &fp16v, bound, a)?;
             let vs_prec = precisions(&vsh, mode::SHADER_OUT, vs_room, a)?;
             (vsh, fsh, vs_prec, fs_prec3, ahead)
@@ -736,7 +736,7 @@ fn run<'a>(
         Which::Fragment => {
             let mut vsh = at_ssa(&vm, &fm, &fp16v, bound, a)?;
             let vs_prec = precisions(&vsh, mode::SHADER_OUT, vs_room, a)?;
-            let ahead = ahead_of_link(&mut vsh)?;
+            let ahead = ahead_of_link(&mut vsh, ARCH)?;
             let fsh = at_ssa(&fm, &vm, &fp16f, None, a)?;
             let fs_prec3 = precisions(&fsh, mode::SHADER_IN, fs_room, a)?;
             (vsh, fsh, vs_prec, fs_prec3, ahead)

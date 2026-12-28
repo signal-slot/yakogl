@@ -549,7 +549,7 @@ fn the_scratch_running_out_names_the_arch_7_run() {
     let e = compile_pair(Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None }, G31, &arena)
         .map_err(|e| format!("{e:?}"))
         .expect_err("refused");
-    assert!(e.contains(super::product_bifrost::RAN_OUT_POSITION), "{e}");
+    assert!(e.contains(super::product_bifrost::RAN_OUT_LINK), "{e}");
 }
 
 /// The link's map of dEQP-GLES2 attribute_location.bind_aliasing.max_*'s
