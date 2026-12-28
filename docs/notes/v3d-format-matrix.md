@@ -134,7 +134,7 @@ clear of several colour attachments"` (`backend.rs:6063`), for every row.
 **Blend.** The TLB blends in the tile buffer's type
 (`state.rs:681-696`, `v3d_job.c:691-708`). Integer surfaces take no blend:
 no blend enable (ES 3.0 4.1.8): `d.blend = c.blend && draw_blends_a_target(d)`
-(`src/gl/draw.rs:4451`; with `PER_TARGET_BLEND_ENABLE` `:2772`, gpu-v3d
+(`src/gl/draw.rs:4451`; with `per_target_blend_enable` `:2772`, gpu-v3d
 without gpu-v3d71, "some written target is not integer", `:2781`).
 BLEND_ENABLES names the RTs that blend (`blend_enables`, `v3d_job.c:690`),
 one BLEND_CFG serves them, configured from RT 0 (G3).
@@ -338,7 +338,7 @@ same samples through `XYZW`.
     builder, "v3d: a colour write mask per render target, so a wide r/rg
     integer texture draws beside other targets"; the same change is
     `48f6017c` on this branch). `per_target_masks`
-    (`src/gl/draw.rs:2814`, called at `:5362` where `PER_TARGET_MASK`
+    (`src/gl/draw.rs:2814`, called at `:5362` where `per_target_mask`
     `:2758` holds for `gpu-v3d` only) gives each written target
     glColorMask limited to its own channels and, where they differ, sets
     `GlesDraw::per_target_mask` and `target_color_mask`; `job_state`
@@ -351,7 +351,7 @@ same samples through `XYZW`.
     is the one from before. Uneven masks under glEnable(GL_BLEND) with
     both integer and non-integer targets are drawn too since plan #383
     item `v3d-per-rt-blend-enable` (`760055af3`): BLEND_ENABLES leaves the
-    integer RTs out (`PER_TARGET_BLEND_ENABLE`, `src/gl/draw.rs:2772`); the
+    integer RTs out (`per_target_blend_enable`, `src/gl/draw.rs:2772`); the
     V3D 7.1 build keeps the refusal (G3).
   - *Clears keep the absent channels at 0, 0, 1.* Since `ab0222cf`
     (plan #383 item `v3d-int-clear-narrow`) the GL core narrows a colour
@@ -359,7 +359,7 @@ same samples through `XYZW`.
     (`apply_clear_plan` `src/gl/draw.rs:3060`), and the TLB clear words and
     the clear quad alike write 0 (G, B) and 1 (A) into the store's other
     channels (`docs/notes/v3d-int-clear.md`). The channels answer is
-    `clear_channel_groups` (`:3026`, gated by `NARROW_INT_CLEAR` `:2993`,
+    `clear_channel_groups` (`:3026`, gated by `narrow_int_clear` `:2993`,
     `gpu-v3d` only), which `57bf5a2a` "a multi-target glClear with a wide
     R/RG integer target on the V3D is split per channel group" made from
     `ab0222cf`'s `int_clear_channels`: the cleared targets are grouped by
@@ -450,7 +450,7 @@ same samples through `XYZW`.
     is gone).
   - *Blend enable per RT* by `v3d-per-rt-blend-enable` (`760055af3`, "v3d:
     blend enable per RT reaches the GL core; uneven masks under GL_BLEND
-    are drawn"). With `PER_TARGET_BLEND_ENABLE` (`src/gl/draw.rs:2772`,
+    are drawn"). With `per_target_blend_enable` (`src/gl/draw.rs:2772`,
     gpu-v3d without gpu-v3d71) `GlesDraw::blend` means "glEnable(GL_BLEND)
     and some written target is not integer" (`draw_blends_a_target` `:2781`,
     `:4451`), not target 0's answer alone: an integer attachment 0 beside an

@@ -2264,18 +2264,21 @@ pub fn fb_target_format_n(c: &GlContext, n: u8) -> u8 {
 /// clear_channel_groups`), the way the R and RG integer textures' do
 /// ([`WIDE_INT_RT`]). A renderbuffer of these formats is the same store, but
 /// nothing samples it and glReadPixels fills what it lacks (`absent_bits`):
-/// it is drawn and cleared as before. The PowerVR keeps the channels in its
+/// it is drawn and cleared as before. A job manager's Mali does
+/// as the V3D ([`backend::state_per_target`]). The PowerVR keeps the channels in its
 /// PBE (f764ee206) and the other back ends are as they were.
-const NARROW_COLOR_RT: bool = cfg!(feature = "gpu-v3d");
+fn narrow_color_rt() -> bool {
+    cfg!(feature = "gpu-v3d") || backend::state_per_target()
+}
 
 /// The channels of a non-integer texture attachment that has red but lacks
-/// green or blue in a four-channel surface ([`NARROW_COLOR_RT`]): bit 0 R,
+/// green or blue in a four-channel surface ([`narrow_color_rt`]): bit 0 R,
 /// bit 1 G and bit 2 B as the format has them, and bit 3 always. Alpha is
 /// not narrowed here: a format without alpha is `fb_target_alpha_bits_n`'s
 /// 0, which every back end already takes out of the write mask and clears
 /// to 1. `None`: every other attachment.
 fn narrow_color_channels(c: &GlContext, a: &GlAttachment, surf: u8) -> Option<u8> {
-    if !NARROW_COLOR_RT || a.type_ != GL_TEXTURE || !matches!(surf, GLES_SURF_RGBA8888 | GLES_SURF_RGBA16F) {
+    if !narrow_color_rt() || a.type_ != GL_TEXTURE || !matches!(surf, GLES_SURF_RGBA8888 | GLES_SURF_RGBA16F) {
         return None;
     }
     let [r, g, b, _] = texture_bits(c.texture_ref(a.name)?).rgba.map(|n| n != 0);

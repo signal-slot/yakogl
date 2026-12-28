@@ -3794,9 +3794,12 @@ fn refuse_undrawable_targets(d: &GlesDraw, mask: u8) -> Result<(), DrawError> {
 /// carries four disable bits per RT (Mesa's v3d_packet.xml "Color Write
 /// Masks", field "Mask"; v3dx_emit.c:571-585 packs one per RT with
 /// independent blend), which driver/src/v3d/v3d_job.c fills from
-/// `V3dJobState::rt_colormask`. The other back ends key a shader variant per
-/// target and read neither field.
-const PER_TARGET_MASK: bool = cfg!(feature = "gpu-v3d");
+/// `V3dJobState::rt_colormask`. A job manager's Mali does: one Blend
+/// descriptor a target ([`backend::state_per_target`]). The other back ends
+/// key a shader variant per target and read neither field.
+fn per_target_mask() -> bool {
+    cfg!(feature = "gpu-v3d") || backend::state_per_target()
+}
 
 /// Does the back end take a blend enable per render target? The V3D 4.2
 /// does: its BLEND_ENABLES packet is a mask of the RTs that blend (Mesa's
@@ -3807,20 +3810,23 @@ const PER_TARGET_MASK: bool = cfg!(feature = "gpu-v3d");
 /// of `V3dJobState::rt_blend_mask` (driver/src/v3d/v3d_job.c emit_blend).
 /// BLEND_CFG stays one blend state for the RTs that blend. The V3D 7.1
 /// build (`gpu-v3d71`, which implies `gpu-v3d`) gives every target the same
-/// enable (src/v3d/glue71.rs `draw_state`) and is not one. The other back
+/// enable (src/v3d/glue71.rs `draw_state`) and is not one. A job manager's
+/// Mali does ([`backend::state_per_target`]). The other back
 /// ends blend through a shader variant or one pixel-engine state and read
 /// neither field.
-const PER_TARGET_BLEND_ENABLE: bool = cfg!(all(feature = "gpu-v3d", not(feature = "gpu-v3d71")));
+fn per_target_blend_enable() -> bool {
+    cfg!(all(feature = "gpu-v3d", not(feature = "gpu-v3d71"))) || backend::state_per_target()
+}
 
 /// Does the draw blend any target while glEnable(GL_BLEND) is on? An
 /// integer target never blends (ES 3.0 4.1.8). With one blend enable for
 /// every target the frame target (target 0) answers for all, as before;
-/// with one per target ([`PER_TARGET_BLEND_ENABLE`]) any written non-integer
+/// with one per target ([`per_target_blend_enable`]) any written non-integer
 /// target does, so an integer target 0 beside an RGBA8 target 1 leaves
 /// target 1 blended (the back end drops target 0's enable). Target 0 counts
 /// by its format alone, as before, so a one-target draw answers what it did.
 fn draw_blends_a_target(d: &GlesDraw) -> bool {
-    if !PER_TARGET_BLEND_ENABLE {
+    if !per_target_blend_enable() {
         return !gles_surf_is_integer(d.target_format);
     }
     let n = (d.num_targets.max(1) as usize).min(GLES_MAX_TARGETS);
@@ -3833,7 +3839,7 @@ fn draw_blends_a_target(d: &GlesDraw) -> bool {
 static REFUSED_UNEVEN_BLEND: Global<bool> = Global::new(false);
 
 /// A draw into several colour targets whose masks differ, on a back end with
-/// a mask per target ([`PER_TARGET_MASK`]). Each target writes the
+/// a mask per target ([`per_target_mask`]). Each target writes the
 /// application's mask `app` limited to its own channels: an R or RG integer
 /// texture drawn as the four-channel surface of its store has only the
 /// format's ([`framebuffer::fb_target_channel_mask_n`]), every other target
@@ -3844,7 +3850,7 @@ static REFUSED_UNEVEN_BLEND: Global<bool> = Global::new(false);
 /// and every target takes `color_mask`, as before.
 ///
 /// ES 3.0 4.1.8 ignores blending for an integer target only. The V3D 4.2
-/// has a blend enable per RT ([`PER_TARGET_BLEND_ENABLE`]): a draw with
+/// has a blend enable per RT ([`per_target_blend_enable`]): a draw with
 /// uneven masks, glEnable(GL_BLEND) on and both integer and non-integer
 /// targets is taken, the integer RTs left out of BLEND_ENABLES and the
 /// others blended with the one BLEND_CFG. A back end with one blend enable
@@ -3876,7 +3882,7 @@ fn per_target_masks(c: &GlContext, d: &mut GlesDraw, app: u8) -> Result<(), Draw
     if !uneven {
         return Ok(());
     }
-    if c.blend && int && other && !PER_TARGET_BLEND_ENABLE {
+    if c.blend && int && other && !per_target_blend_enable() {
         // SAFETY: single-threaded by contract; no other reference is live.
         let reported = unsafe { REFUSED_UNEVEN_BLEND.get() };
         if !*reported {
@@ -4272,9 +4278,12 @@ fn plan_bound_clear(
 /// TLB clear from `GlesDraw::clear_rgba`'s four words (`v3d::state::
 /// clear_words`) and the clear quad from the same four, so the GL core hands
 /// it the format's channels and 0 (G, B) and 1 (A) in the others
-/// ([`clear_channel_groups`]). The PowerVR and the GC7000 get the values as
-/// before.
-const NARROW_INT_CLEAR: bool = cfg!(feature = "gpu-v3d");
+/// ([`clear_channel_groups`]), and a job manager's Mali clears a target
+/// whole alike ([`backend::state_per_target`]). The PowerVR and the GC7000
+/// get the values as before.
+fn narrow_int_clear() -> bool {
+    cfg!(feature = "gpu-v3d") || backend::state_per_target()
+}
 
 /// A clear fused into a draw has found targets in several channel groups
 /// ([`clear_channel_groups`]) and logged its refusal (one line, not one per
@@ -4313,7 +4322,7 @@ type ClearGroups = ([ClearGroup; GLES_MAX_TARGETS], usize);
 /// clear's is. An integer target's value is raw integer bits and is not
 /// rounded.
 ///
-/// The channels, on a back end that narrows ([`NARROW_INT_CLEAR`]):
+/// The channels, on a back end that narrows ([`narrow_int_clear`]):
 /// Every cleared integer target takes the format's channels of its
 /// attachment ([`framebuffer::fb_target_channel_mask_n`]), every other target
 /// all four; the channels outside them are given 0 (G, B) and 1 (A)
@@ -4329,7 +4338,7 @@ type ClearGroups = ([ClearGroup; GLES_MAX_TARGETS], usize);
 /// [`GLES_MAX_TARGETS`].
 fn clear_channel_groups(c: &GlContext, d: &GlesDraw, cp: &ClearPlan, rgba: [f32; 4], mask: u8) -> ClearGroups {
     let mut g = [ClearGroup { channels: 0xf, targets: mask, alpha: None }; GLES_MAX_TARGETS];
-    if !cp.color || (!NARROW_INT_CLEAR && d.num_targets <= 1) {
+    if !cp.color || (!narrow_int_clear() && d.num_targets <= 1) {
         return (g, 1);
     }
     let lead = d.targets[0].out_shift;
@@ -4346,7 +4355,7 @@ fn clear_channel_groups(c: &GlContext, d: &GlesDraw, cp: &ClearPlan, rgba: [f32;
          * integer below: it is left as it was.) */
         let narrows = gles_surf_is_integer(t.format) || matches!(t.format, GLES_SURF_RGBA8888 | GLES_SURF_RGBA16F);
         let channels =
-            if NARROW_INT_CLEAR && narrows { framebuffer::fb_target_channel_mask_n(c, lead + i as u8) } else { 0xf };
+            if narrow_int_clear() && narrows { framebuffer::fb_target_channel_mask_n(c, lead + i as u8) } else { 0xf };
         let alpha = if cp.color_mask & 0x8 == 0 {
             None /* no target's alpha is cleared */
         } else if gles_surf_is_integer(t.format) {
@@ -4667,12 +4676,12 @@ fn emit_pending_clear(c: &mut GlContext, d: &mut GlesDraw, reported: &mut u32, w
 /// background object cannot carry out; the draw then has no clear to fuse.
 /// A clear of one group is left for the draw as before. With no attachment
 /// past the first there is one group, unless the back end narrows
-/// ([`NARROW_INT_CLEAR`]).
+/// ([`narrow_int_clear`]).
 fn settle_split_clear(c: &mut GlContext, d: &mut GlesDraw, reported: &mut u32) {
     if !pending_clear_of(c).color {
         return;
     }
-    if !NARROW_INT_CLEAR && !(1..GLES_MAX_TARGETS as u8).any(|n| framebuffer::fb_target_n(c, n).is_some()) {
+    if !narrow_int_clear() && !(1..GLES_MAX_TARGETS as u8).any(|n| framebuffer::fb_target_n(c, n).is_some()) {
         return;
     }
     d.reset();
@@ -5891,7 +5900,7 @@ fn build_common(
     /* blending: swap in the FS variant compiled for this blend state, and
      * pass the state on as well for a backend that blends in hardware */
     /* blending is ignored for an integer buffer (ES 3.0 4.1.8); on a back
-     * end with a blend enable per target ([`PER_TARGET_BLEND_ENABLE`]) an
+     * end with a blend enable per target ([`per_target_blend_enable`]) an
      * integer target 0 does not keep the others from blending */
     d.blend = c.blend && draw_blends_a_target(d);
     d.blend_src_rgb = map_blend_factor(c.blend_src) as u8;
@@ -6876,7 +6885,7 @@ fn build_common(
     let app_mask = d.color_mask;
     d.color_mask &= framebuffer::fb_target_channel_mask_n(c, framebuffer::frame_attachment(c));
     (d.per_target_mask, d.target_color_mask) = (false, [0; GLES_MAX_TARGETS]);
-    if PER_TARGET_MASK && d.target_gpu != 0 {
+    if per_target_mask() && d.target_gpu != 0 {
         per_target_masks(c, d, app_mask)?;
     }
     /* no colour target (a depth/stencil-only framebuffer): nothing of colour

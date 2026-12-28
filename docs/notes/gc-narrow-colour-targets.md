@@ -39,8 +39,9 @@ while the `rbo_rg16f` ones, which nothing samples, and the `RGB16F` ones,
 which lack no blue, passed.
 
 The V3D had the same defect (docs/notes/v3d-fbo-render.md, cause F2) and
-the GL core fixed it for that build only (`framebuffer::NARROW_COLOR_RT`,
-the draw's mask and the clear value). The PowerVR writes 0 and 1 into the
+the GL core fixed it for the V3D (`framebuffer::narrow_color_rt`, the
+draw's mask and the clear value). A Mali with the job manager takes the
+same way. The PowerVR writes 0 and 1 into the
 absent lanes with its PBE swizzle.
 
 ## 2. What the back end does

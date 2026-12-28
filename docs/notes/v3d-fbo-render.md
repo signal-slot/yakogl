@@ -203,7 +203,7 @@ of it) and none run on a board yet:
    `channels` argument and writes 0 (G, B) and 1 (A) as raw integer bits
    where the mask leaves a channel out. `emit_pending_clear` (clear-only
    kick, TLB or quad) and the clear fused into a draw in `build_common` both
-   call it. `NARROW_INT_CLEAR` (`gpu-v3d`) gates it. `ab0222cf` named that
+   call it. `narrow_int_clear` (`gpu-v3d`) gates it. `ab0222cf` named that
    answer `int_clear_channels` and refused by name (`GL_INVALID_OPERATION`)
    a `glClear` whose targets disagree on the channels; neither holds at the
    tip. `57bf5a2a` "a multi-target glClear with a wide R/RG integer target
@@ -227,14 +227,14 @@ of it) and none run on a board yet:
    sets them where the targets' masks differ; `state.rs` `job_state` puts
    them in `V3dJobState::rt_colormask_own` / `rt_colormask` (RT 1..3). Pinned by
    `tests/es3_v3d_int_rg_mrt_mask.rs`. The colour write mask is per RT now
-   (`PER_TARGET_MASK`, `src/gl/draw.rs:2723`; `rt_colormask_own` /
+   (`per_target_mask`, `src/gl/draw.rs:2723`; `rt_colormask_own` /
    `rt_colormask`, `src/v3d/ffi.rs:391-394`, `driver/src/v3d/v3d_job.c:787-792`),
    so an R8I texture beside an RGBA8 renderbuffer draws. What stays one for
    all RTs is one `BLEND_CFG`. `9cccb4ae` made `BLEND_ENABLES` per RT in
    the job builder (integer targets left out), and plan #383 item
    `v3d-per-rt-blend-enable` lifted the GL core's refusal of uneven masks
    under `glEnable(GL_BLEND)` with both integer and non-integer targets
-   (`PER_TARGET_BLEND_ENABLE`, `src/gl/draw.rs`; the V3D 7.1 build keeps
+   (`per_target_blend_enable`, `src/gl/draw.rs`; the V3D 7.1 build keeps
    it; the G3 entry of [v3d-format-matrix.md](v3d-format-matrix.md)).
 
 The steps this section once listed (`V3D_SAMPLED_TEXFMTS` bits 26-39,
