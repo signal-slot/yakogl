@@ -5985,7 +5985,8 @@ impl<'a> Lower<'_, 'a> {
                 }
             }
             self.call_refusal = self.call_refusal.or(match want {
-                Want::Value(_) if !always => Some("a function that ends without returning a value (not built)"),
+                /* a path that ends without a `return` leaves glsl_to_nir's
+                 * `return_tmp` unwritten ([`ir::Origin::NoReturn`], below) */
                 Want::Value(_) => None,
                 /* a void function's early return in an `if` that always
                  * returns: what follows is in its other branch, no slot,
@@ -6014,10 +6015,27 @@ impl<'a> Lower<'_, 'a> {
              *
              * The body is built into `run` rather than straight into `out`
              * so the initialiser can be placed ahead of it without the cost
-             * falling on every inlined function. */
-            let zero = self.const_value([0.0; 4], out)?;
+             * falling on every inlined function.
+             *
+             * GLSL makes no such assignment (glsl_to_nir's `return_tmp`
+             * stays unwritten on that path): the store is marked
+             * [`ir::Origin::NoReturn`]. Its zero is made at the slot's
+             * width as the read below is: an `int` or a `bool` function's
+             * call has no class, and the slot is F32 at full width (High,
+             * not the no-context Unknown). */
+            let outer = self.cur;
+            if self.cur == Prec::None {
+                self.cur = Prec::High;
+            }
+            let zero = self.const_value([0.0; 4], out);
+            self.cur = outer;
+            let zero = zero?;
             for j in 0..columns {
                 self.store_local(slot.column(j), zero, out)?;
+                let at = self.instrs.len().saturating_sub(1);
+                if matches!(self.instrs.as_slice().get(at), Some(Op::StoreLocal { .. })) {
+                    self.set_origin(ValueId(at as u32), ir::Origin::NoReturn);
+                }
             }
             out.extend_from_slice(self.a, run.as_slice())?;
         } else {
