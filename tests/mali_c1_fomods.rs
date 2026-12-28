@@ -41,6 +41,7 @@
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -70,7 +71,7 @@ macro_rules! refused {
             $(#[$doc])*
             #[test]
             fn $test() {
-                if cfg!(feature = "mali-shader-nir") {
+                if cfg!(mali_snir) {
                     let _ = $text;
                     mali_ref::assert_matches($name);
                     return;

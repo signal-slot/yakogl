@@ -22,7 +22,7 @@
 //! Left out: the max_* programs other than max_vertex_attribs differ from Mesa (word counts, see the item report).
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
-#![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
+#![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
 mod mali_ref;
 
 use std::path::PathBuf;

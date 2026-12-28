@@ -21,7 +21,8 @@
 #                       (tools/mali/panthor-gles/build.sh makes them; not here)
 #   DIR/build.txt       commit=<HEAD, 40 hex>, dirty=, cts=<CTS_COMMIT>,
 #                       [lib_features=<the library's features.txt, which
-#                       build.sh writes: report-es2, mali-shader-nir, ...>],
+#                       build.sh writes: report-es2 or es3, then
+#                       mali-shader-nir (the default) or mali-old-walks>],
 #                       toolchain=, glibc_max=, glibcxx_max=, cxxabi_max=,
 #                       build_seconds=
 #

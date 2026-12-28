@@ -119,9 +119,10 @@ option(YAKOGL_COLOR_BUFFER_FLOAT "claim GL_EXT_color_buffer_float where the back
 # and a shift) instead of the GL core drawing instance by instance
 # (docs/notes/instanceid-per-draw.md, row "P3 (full path)"). OFF by default.
 option(YAKOGL_PVR_INSTANCE_DIVISOR "let the PowerVR back end take instance divisors above 1 in hardware (the crate's pvr-instance-divisor feature)" OFF)
-# The Mali's shader NIR compile path (the crate's `mali-shader-nir` feature,
-# implies gpu-mali; docs/notes/mali-shader-nir.md section 7.4). OFF by default.
-option(YAKOGL_MALI_SHADER_NIR "compile a Mali program through the shader NIR path when it takes both stages (the crate's mali-shader-nir feature)" OFF)
+# The Mali's shader NIR compile path (docs/notes/mali-shader-nir.md section
+# 7.4), read by a Mali archive only. ON by default: the crate's
+# `mali-shader-nir` feature; OFF: its `mali-old-walks`, the old walks alone.
+option(YAKOGL_MALI_SHADER_NIR "compile a Mali program through the shader NIR path when it takes both stages (ON: the crate's mali-shader-nir feature; OFF: mali-old-walks, the old walks alone)" ON)
 # The STM32MP257F's GCNANOULTRA31_VIP2 as the Vivante back end's active profile
 # (the crate's `vivante-st` feature, implies gpu-vivante). OFF = the i.MX8MP's.
 option(YAKOGL_VIVANTE_ST "build the Vivante back end with the STM32MP257F's profile (the crate's vivante-st feature)" OFF)

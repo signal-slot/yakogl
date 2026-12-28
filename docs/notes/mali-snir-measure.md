@@ -2,15 +2,19 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # How to measure the shader NIR path (issue #11251) from outside snir/
 
-The shader NIR line (`src/shaderc/online/mali/snir/`, Cargo feature
-`mali-shader-nir`) is a second compile path of the Mali back end. This note
+The shader NIR line (`src/shaderc/online/mali/snir/`, `cfg(mali_snir)`) is
+the Mali back end's compile path by default: a `gpu-mali` build takes it
+unless it names the cargo feature `mali-old-walks`, which builds the old
+walks (`nir/`, `nir_fs/`) alone (src/shaderc/mali_snir_cfg.rs,
+docs/notes/mali-shader-nir.md 7.4). This note
 lists the tools that measure it, each with its inputs, its outputs and its
 command, as the scripts are in main. It holds no counts, scores or commits:
 every figure is made by running the tool at the sha you care about.
 
 All commands run from the repository root. The Mali family row's feature set
-is `host-test,gpu-mali,shaderc-online,no-shader-table`; the scripts below use
-it by default. Run the long ones in the background: each builds the tests
+is `host-test,gpu-mali,shaderc-online,no-shader-table` (the path); the
+scripts below use it by default. Append `mali-old-walks` to measure the old
+walks alone, as section 4 does. Run the long ones in the background: each builds the tests
 first and then runs for minutes.
 
 ## 1. `tools/mali/snir_deqp.py`: the dEQP-GLES2 programs, program by program and case by case
@@ -164,14 +168,16 @@ different on the tip; rule 2, a program main refuses compiles on the tip with
 words that are not Mesa's; plus "needs a reference" (a moved program without
 one). Exit 0 when none is broken, 1 otherwise, 2 for a malformed file.
 
-To measure the shader NIR path, set `YAKOGL_MALI_ROUTE_FEATURES` (default
-`host-test,gpu-mali,shaderc-online,no-shader-table`) with and without
-`mali-shader-nir` appended, measure the same directory twice, and compare:
+To measure the shader NIR path against the old walks, set
+`YAKOGL_MALI_ROUTE_FEATURES` (default
+`host-test,gpu-mali,shaderc-online,no-shader-table`, the path) with and
+without `mali-old-walks` appended, measure the same directory twice, and
+compare:
 
-    tools/mali/route.sh measure <dir> > off.tsv
-    YAKOGL_MALI_ROUTE_FEATURES=host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir \
-        tools/mali/route.sh measure <dir> > on.tsv
-    tools/mali/route.sh compare off.tsv on.tsv
+    YAKOGL_MALI_ROUTE_FEATURES=host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks \
+        tools/mali/route.sh measure <dir> > old.tsv
+    tools/mali/route.sh measure <dir> > new.tsv
+    tools/mali/route.sh compare old.tsv new.tsv
 
 The two files must measure the same directory; the script of each tree is
 the one that measures that tree. (If both are run from one tree, only the
@@ -192,33 +198,39 @@ Stages: `gather` (programs into `<out>/pairs/` and `<out>/corpus.tsv`), `ref`
 processes, into `<out>/measure.tsv`) and `table` (`<out>/table.tsv`, one row
 per corpus and program, and `<out>/summary.md`). Verdicts per program: equal,
 differ, refused, noref, invalid, error. The measure runs with the cargo
-features of the environment it is started in, so it is the old path's table
-unless the shader NIR feature is on; use `route.sh` (section 4) for an on/off
-comparison and `snir_deqp.py` for the new path's stage-by-stage reasons.
+features of the environment it is started in, so it is the shader NIR
+path's table unless `mali-old-walks` is named; use `route.sh` (section 4)
+for a comparison of the two and `snir_deqp.py` for the new path's stage-by-stage reasons.
 
 ## 6. The board switch in `tools/cts/t6-deqp-images.sh`
 
-Opt-in, never the default: the NanoPC-T6 dEQP images are built on the old
-path unless the shader NIR path is asked for.
+The NanoPC-T6 dEQP images take the shader NIR path by default
+(`CONFIG_YAKOGL_MALI_SHADER_NIR=y`, the Kconfig default); unset or
+`MALI_SHADER_NIR=1` builds them. The old walks alone are the opt-in variant:
 
-    MALI_SHADER_NIR=1 tools/cts/t6-deqp-images.sh <table> <fresh img-dir>
+    MALI_SHADER_NIR=0 tools/cts/t6-deqp-images.sh <table> <fresh img-dir>
 
-builds the images with `CONFIG_YAKOGL_MALI_SHADER_NIR=y` (the crate's
-`mali-shader-nir` feature). Use a fresh `<img-dir>`: a resume into a directory
-of the other variant is refused. `--run` (with the same `MALI_SHADER_NIR=1`)
-reads the image's `.config` and writes `image-variant.txt` with `variant=snir`
-into the records directory (`variant=` for the default image).
-`tools/cts/t6-tree-slice.py` reads that file and gives the slice `variant=snir`
-(records of two variants are refused together). Such a slice is named
-`<date>-t6-gles2-<part>-<sha8>-snir`, so it is never mixed into the default
-state. The iMX95 images have the same switch.
+builds the images with the overlay `driver/samples/zephyr/deqp/old-walks.conf`
+(`CONFIG_YAKOGL_MALI_SHADER_NIR=n`, the crate's `mali-old-walks` feature).
+Use a fresh `<img-dir>`: a resume into a directory of the other variant is
+refused. `--run` reads the image's `.config` and writes `image-variant.txt`
+into the records directory: `variant=oldwalks` for an old-walks image,
+`variant=` for the default one. `tools/cts/t6-tree-slice.py` gives the slice
+the record's variant (records of two variants are refused together); an
+old-walks slice is named `<date>-t6-gles2-<part>-<sha8>-oldwalks`, so it is
+never mixed into the default state. Slices named `-snir` were measured with
+the path when it was still opt-in; they keep their name. The OK3572-C and
+iMX95 image scripts, `tools/cts/deqp-tree-images.sh`,
+`tools/cts/mali-glmark2-build.sh` and `tools/mali/deqp-host-measure.sh` take
+the same `MALI_SHADER_NIR=0`; `tools/mali/panthor-gles/build.sh` takes
+`--old-walks`.
 
 ## Which to use
 
 - What blocks a dEQP case on the new path, and why: `snir_deqp.py`.
 - Does the translation hold on Mesa's NIR of the committed pairs:
   `snir_pairs.sh`.
-- Does turning the feature on move any program's words or verdict:
-  `route.sh measure` twice and `compare`.
+- Does the path move any program's words or verdict against the old walks:
+  `route.sh measure` with and without `mali-old-walks`, and `compare`.
 - A whole-corpus table of ours against Mesa, and the cache maker:
   `corpus_diff.py`.

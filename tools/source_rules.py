@@ -5,7 +5,8 @@
 # The rules about the text of src/, capi/, tests/ and the shell scripts that
 # no compiler checks (no ES 3.1 multisample entry point, scratch paths named
 # by process id, the global guard, one test per compiler-resetting binary, no
-# printf or echo piped into a reader that may stop early), as a row of their
+# printf or echo piped into a reader that may stop early, no cfg of the
+# feature mali-shader-nir), as a row of their
 # own rather than inside the whole-suite test rows, which every change under
 # src/ and tests/ would then reach. Its self-test,
 # tools/source_rules_selftest.py, is a row of its own.
@@ -55,6 +56,17 @@ then what the rule protects), 2 when the tree cannot be read.
   here-document bodies blanked (shell_skeleton): a pipe written inside a
   single-quoted string (sh -c '...') or a here-document is not read.
 
+- mali-snir-cfg: no Rust file under src/ or tests/ names the feature
+  `mali-shader-nir` in a cfg (cfg, cfg_attr, cfg!). The Mali's shader NIR
+  path is the default of a `gpu-mali` build (issue #11251): a build that
+  does not name the feature takes the path too, and only `cfg(mali_snir)`
+  (src/shaderc/mali_snir_cfg.rs) says whether the path is in the build. A
+  cfg of the feature silently reads "off" in the default build, so a test
+  of the path drops out of it and a pin of the old walks runs on the path.
+  Write `mali_snir` (`not(mali_snir)` for the old walks alone). Lexical,
+  on the code with comments blanked; the feature names in Cargo.toml and
+  in gate-row lists are not code.
+
 The two #[test] rules read code with comments and string literals blanked
 (blank_noise), so a mention in a comment or a brace in a string is not
 code.
@@ -99,6 +111,11 @@ RESETTERS = ("forget_compiled(",)
 # takes a process-wide mutex for one compile and the reads of its result
 # (its Compiled guard holds the lock), which is the shape to copy.
 SERIALISERS = ("COMPILING.lock", "Compiled {", "one_at_a_time()")
+
+# mali-snir-cfg: the feature that no cfg of src/ or tests/ may name (a
+# Mali build takes the shader NIR path without it; cfg(mali_snir) says
+# whether the path is in the build)
+SNIR_FEATURE_CFG = re.compile(r'\bfeature\s*=\s*"mali-shader-nir"')
 
 # pipe-early-reader: the directories that hold the shell scripts, and the
 # directories of a walk that are build output, not scripts
@@ -437,6 +454,16 @@ def findings(root):
             if mutates(body) and not takes_guard(body):
                 found.append(("global-guard", "%s: %s" % (rel, name)))
 
+    # mali-snir-cfg: code (not a comment) of every Rust file of src/ and tests/
+    for rel in src_rs + tests_rs:
+        s = text(root, rel)
+        if s is None or "mali-shader-nir" not in s:
+            continue
+        blanked = blank_noise(s)
+        for m in SNIR_FEATURE_CFG.finditer(s):
+            if blanked[m.start():m.start() + len("feature")] == "feature":
+                found.append(("mali-snir-cfg", "%s:%d" % (rel, s.count("\n", 0, m.start()) + 1)))
+
     # scratch-path (raw text) and compiler-reset (blanked) over tests/
     resetting = 0
     for rel in tests_rs:
@@ -467,6 +494,9 @@ WHY = {
                     "runs beside the tests that own that state",
     "compiler-reset": "resets the compiler's keep arena and holds more than one #[test] with no serialiser, "
                       "so its tests race over each other's results",
+    "mali-snir-cfg": "names the feature mali-shader-nir in a cfg, which reads \"off\" in a gpu-mali build "
+                     "that takes the shader NIR path by default: use mali_snir (not(mali_snir) for the old "
+                     "walks alone, src/shaderc/mali_snir_cfg.rs)",
     "pipe-early-reader": "pipes printf or echo into a reader that may stop early (grep -q/-m/-l/-L, head), "
                          "which leaves the writer on a closed pipe (\"write error: Broken pipe\" on stderr, "
                          "a false status under pipefail): give the text as a here-string (bash) or a "

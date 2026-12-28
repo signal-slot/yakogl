@@ -29,14 +29,17 @@
 # 2048 and 0x50005 for the g610, 1024 and 0x1 for the g310v2), which a program
 # that uses thread-local storage needs.
 #
-# Shader NIR compiler path (environment, opt-in)
-# ----------------------------------------------
-#   MALI_SHADER_NIR=1      builds the library with the cargo feature
-#                          mali-shader-nir (issue #11251, docs/notes/mali-shader-nir.md),
-#                          the name the image scripts use, into build/host-deqp-mali/lib-snir
-#                          (the default library in lib stays as it is), and writes
-#                          'shader_nir=1' to OUT/commit after the gpu= line.
-# Unset (or any other value) builds and records exactly as before.
+# Shader NIR compiler path (environment)
+# --------------------------------------
+# A gpu-mali library takes the shader NIR path by default (issue #11251,
+# docs/notes/mali-shader-nir.md 7.4); unset or MALI_SHADER_NIR=1 builds that
+# library into build/host-deqp-mali/lib.
+#   MALI_SHADER_NIR=0      builds the old walks alone instead (the cargo
+#                          feature mali-old-walks; the name the image
+#                          scripts use) into build/host-deqp-mali/lib-oldwalks
+#                          (the default library in lib stays as it is), and
+#                          writes 'shader_nir=0' to OUT/commit after the gpu= line.
+# Any other value stops with exit 2.
 #
 # What it measures, and what it cannot
 # ------------------------------------
@@ -181,13 +184,18 @@ g310v2) gpu_name=g310v2 MALI_HOST_GPU_ID=0xacb41000 MALI_HOST_GPU_CORE_FEATURES=
 esac
 export MALI_HOST_GPU_ID MALI_HOST_GPU_CORE_FEATURES MALI_HOST_GPU_MAX_THREADS MALI_HOST_GPU_SHADER_PRESENT
 
-# the library's cargo features; MALI_SHADER_NIR=1 adds mali-shader-nir
+# the library's cargo features (the shader NIR path); MALI_SHADER_NIR=0 adds
+# mali-old-walks, the old walks alone
 LIB_FEATURES="osal-linux gpu-mali shaderc-online no-shader-table report-es2"
-shader_nir=
-if [ "${MALI_SHADER_NIR:-}" = 1 ]; then
-	shader_nir=1
-	LIB_FEATURES="$LIB_FEATURES mali-shader-nir"
-fi
+old_walks=
+case ${MALI_SHADER_NIR:-1} in
+1) ;;
+0)
+	old_walks=1
+	LIB_FEATURES="$LIB_FEATURES mali-old-walks"
+	;;
+*) echo "$me: MALI_SHADER_NIR must be 1 (the default, the shader NIR path) or 0 (the old walks alone), not '$MALI_SHADER_NIR'" >&2; exit 2 ;;
+esac
 
 case $stage in all | build | deqp | lib | run | extract) ;;
 *) echo "$me: --stage must be all|build|deqp|lib|run|extract" >&2; exit 2 ;; esac
@@ -201,7 +209,7 @@ COMMIT=$(git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown)
 BASE=$REPO/build/host-deqp-mali
 DEQP_DIR=$BASE/deqp
 LIB=$BASE/lib
-[ "${MALI_SHADER_NIR:-}" != 1 ] || LIB=$BASE/lib-snir
+[ -z "$old_walks" ] || LIB=$BASE/lib-oldwalks
 out=${out:-${TMPDIR:-/tmp}/$me-$COMMIT}
 MUSTPASS=$REPO/tools/cts/gles2-mustpass.txt
 # 256x256 as tools/cts/mali-deqp-run.sh runs the board (DEQP_SURFACE): at
@@ -497,7 +505,7 @@ EOF
 
 build_lib() {
 	local src=$BASE/lib-src
-	[ -z "$shader_nir" ] || src=$BASE/lib-snir-src
+	[ -z "$old_walks" ] || src=$BASE/lib-oldwalks-src
 	mkdir -p "$BASE"
 	write_lib_project "$src"
 	cmake -S "$src" -B "$LIB" > "$LIB-build.log" 2>&1 || { tail -20 "$LIB-build.log"; exit 1; }
@@ -617,7 +625,7 @@ run_cases() {
 		echo "slices=${slices[*]}"
 		echo "library=$LIB ($LIB_FEATURES)"
 		echo "gpu=$gpu_name gpu_id=$MALI_HOST_GPU_ID core_features=$MALI_HOST_GPU_CORE_FEATURES"
-		[ -z "$shader_nir" ] || echo "shader_nir=1"
+		[ -z "$old_walks" ] || echo "shader_nir=0"
 	} > "$out/commit"
 	echo "$me: shim GPU identity $gpu_name (gpu_id $MALI_HOST_GPU_ID, core_features $MALI_HOST_GPU_CORE_FEATURES)"
 	ls "$out"/c_??? | xargs -P "$jobs" -I{} bash -c 'run_chunk "$(realpath {})"' 2>/dev/null || true

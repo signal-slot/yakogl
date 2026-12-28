@@ -37,10 +37,12 @@
 #                    shim.c), to read a scene's pass order in logs/powervr/
 #   GM2_ENTRIES=RE   run only the list entries matching the extended regex RE
 #                    (e.g. '^(terrain|shadow|refract)$'); needs GM2_WRITE=0
-#   GM2_MALI_SHADER_NIR=1  the Mali's archive with the crate feature
-#                    mali-shader-nir (the shader NIR compile path,
-#                    docs/notes/mali-shader-nir.md section 7.4); mali only,
-#                    in a work directory of its own (the feature set differs)
+#   GM2_MALI_SHADER_NIR=0  the Mali's archive with the crate feature
+#                    mali-old-walks (the old walks alone, without the shader
+#                    NIR compile path, docs/notes/mali-shader-nir.md section
+#                    7.4); mali only, in a work directory of its own (the
+#                    feature set differs). Unset or 1: mali-shader-nir, the
+#                    default of every Mali build
 #   GM2_REATTACH=1   turn on the gl re-attach guard (gl_set_reattach_same_keeps,
 #                    shim.c) before the first GL call; "gm2: reattach guard on"
 #                    in each log. Default off, as the library's.
@@ -96,6 +98,10 @@ case "${GM2_OFFSCREEN:-0}" in
   0) OFFSCREEN="" ;;
   1) OFFSCREEN="--off-screen" ;;
   *) die "GM2_OFFSCREEN must be 0 or 1, not '${GM2_OFFSCREEN}'" ;;
+esac
+case "${GM2_MALI_SHADER_NIR:-1}" in
+  0 | 1) ;;
+  *) die "GM2_MALI_SHADER_NIR must be 0 (the old walks alone) or 1 (the default), not '${GM2_MALI_SHADER_NIR}'" ;;
 esac
 [ "${GM2_PERF:-0}" = 1 ] && GM2_PROFILE=1
 PROFILE="${GM2_PROFILE:-0}"
@@ -329,7 +335,7 @@ build_lib() {
   [ "$g" = mali ] && src="$HERE/mali" shim="$GMO/shim-mali.o"
   cmake -S "$src" -B "$B" -DYAKOGL_OSAL=linux -DYAKOGL_GPU="$g" -DYAKOGL_SHADERC=online \
     -DYAKOGL_REPORT_ES2=ON -DYAKOGL_TEST_KNOBS="$TEST_KNOBS" -DYAKOGL_CARGO_PROFILE=release -DYAKOGL_CARGO="$CARGO_BIN" \
-    -DYAKOGL_MALI_SHADER_NIR="$([ "${GM2_MALI_SHADER_NIR:-0}" = 1 ] && echo ON || echo OFF)" > "$B.cmake.log" 2>&1 ||
+    -DYAKOGL_MALI_SHADER_NIR="$([ "${GM2_MALI_SHADER_NIR:-1}" = 0 ] && echo OFF || echo ON)" > "$B.cmake.log" 2>&1 ||
     { tail -20 "$B.cmake.log"; die "cmake ($g) failed"; }
   cmake --build "$B" --target yakogl_archive -j "$(nproc)" >> "$B.cmake.log" 2>&1 ||
     { tail -30 "$B.cmake.log"; die "building libyakogl.a ($g) failed"; }

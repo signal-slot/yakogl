@@ -13,6 +13,6 @@ run: cargo clippy -p yakogl-shaderc-nir --no-default-features
   --features host-test,gpu-mali,shaderc-online,no-shader-table --all-targets
 scope: local
 
-row: clippy  yakogl-shaderc-nir host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+row: clippy  yakogl-shaderc-nir host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 run: cargo clippy -p yakogl-shaderc-nir --no-default-features
-  --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --all-targets
+  --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks --all-targets

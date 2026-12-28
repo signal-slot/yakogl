@@ -41,20 +41,22 @@ mali-old-walks = ["yakogl-shaderc/mali-old-walks", "yakogl-shaderc-nir?/mali-old
 # shader NIR's translation and passes, the Bifrost selection and BIR.
 mali-bifrost = ["mali-shader-nir", "dep:yakogl-mali-bi-ir"]
 # What yakogl-shaderc needs of a Mali build, so that a build of this
-# package alone names its features as the library's does (`cargo test -p
+# package alone names its features as the library's does. `gpu-mali` also
+# takes the shader NIR, which a Mali build runs by default (`cargo test -p
 # yakogl-shaderc-mali --no-default-features --features
 # host-test,gpu-mali,shaderc-online,no-shader-table`). The code generator
-# reads none of the three; the front end's tests that are compiled into this
+# reads none of the three but its build script reads `gpu-mali`; the front end's tests that are compiled into this
 # crate's test binary (lib.rs) read `gpu-mali` and `no-shader-table`.
-gpu-mali = ["yakogl-shaderc/gpu-mali", "yakogl-shaderc-nir?/gpu-mali"]
+gpu-mali = ["yakogl-shaderc/gpu-mali", "dep:yakogl-shaderc-nir", "yakogl-shaderc-nir/gpu-mali"]
 shaderc-online = ["yakogl-shaderc/shaderc-online", "yakogl-shaderc-nir?/shaderc-online"]
 no-shader-table = ["yakogl-shaderc/no-shader-table", "yakogl-shaderc-nir?/no-shader-table"]
 
 [dependencies]
 yakogl-shaderc = { path = "../.." }
 # The shader NIR, `shaderc::online::nir`, which the shader NIR path
-# (snir/) runs: taken where that path is built, with host-test or
-# mali-shader-nir (mod.rs).
+# (snir/) runs: taken with gpu-mali, host-test or mali-shader-nir (mod.rs).
+# A gpu-mali build takes the path by default (src/shaderc/mali_snir_cfg.rs);
+# with mali-old-walks the crate is built but nothing of it is linked.
 yakogl-shaderc-nir = { path = "../nir", optional = true }
 # The instruction set, `shaderc::online::mali::isa`.
 yakogl-mali-isa = { path = "isa" }
