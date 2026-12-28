@@ -16,6 +16,9 @@ varyorder varyorder.vert varyorder.frag
 # gl_FragDepth (ES 3.00) against a depth buffer: the varying records and
 # the renderer state of a shader that writes the depth
 flat_depth flat_depth.vert flat_depth.frag --depth-stencil
+# centroid varyings beside a smooth one (ES 3.00): the varying records and
+# the renderer state that asks for the centroid's sample position (r61)
+centroid centroid.vert centroid.frag
 # the frame shaders and the clear quad: a second frame that keeps the
 # target, or one plane of the depth/stencil buffer, and a scissored or
 # masked clear drawn into it

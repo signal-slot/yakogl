@@ -159,6 +159,7 @@ fn the_sweep_keeps_the_removed_variables_something_reads() {
             location: 0,
             location_frac: 0,
             interpolation: 0,
+            centroid: false,
             driver_location: 0,
             name,
         };

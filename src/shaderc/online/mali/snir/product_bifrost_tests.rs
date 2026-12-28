@@ -659,15 +659,29 @@ fn es3_fragment_outputs_are_mesa_s() {
 
 /// tools/mali/testdata/v7/es3flat: flat varyings of GLSL ES 3.00, floats,
 /// ints and uints, alone and packed beside smooth ones (drawn by
-/// tools/mali/texc_refs.py --dir es3flat). A centroid one is refused.
+/// tools/mali/texc_refs.py --dir es3flat).
 #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 #[test]
 fn es3_flat_varyings_are_mesa_s() {
     programs_are_mesa_s("es3flat");
-    let vs = "#version 300 es\nin vec4 a_pos; centroid out vec4 v; void main() { gl_Position = a_pos; v = a_pos; }";
-    let fs = "#version 300 es\nprecision highp float; centroid in vec4 v; out vec4 o; void main() { o = v; }";
-    let e = compile(vs, fs).err().map(|e| e.to_string()).unwrap_or_default();
-    assert!(e.contains("a centroid varying (ES 3.00)"), "{e}");
+}
+
+/// tools/mali/testdata/v7/es3centroid: centroid varyings, alone and beside
+/// smooth and flat ones, declared so in one stage only, and what the link
+/// moves or merges of them (drawn by tools/mali/texc_refs.py --dir
+/// es3centroid). The sample position they read is the preloaded r61, which
+/// the renderer state has to ask for.
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn es3_centroid_varyings_are_mesa_s() {
+    programs_are_mesa_s("es3centroid");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata/v7/es3centroid");
+    let read = |n: &str| std::fs::read_to_string(dir.join(n)).unwrap();
+    for (n, want) in [("mediump", true), ("fragment_only", true), ("vertex_only", false)] {
+        let p =
+            compile(&read(&format!("{n}.vert")), &read(&format!("{n}.frag"))).unwrap_or_else(|e| panic!("{n}: {e}"));
+        assert_eq!(p.fs.stage.preload >> 61 & 1 == 1, want, "{n}");
+    }
 }
 
 /// tools/mali/testdata/v7/es3deriv: dFdx, dFdy and fwidth (drawn by

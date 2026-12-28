@@ -370,6 +370,7 @@ fn fbload(sh: &mut Shader) {
             location_frac: 0,
             driver_location: 0,
             interpolation: 0,
+            centroid: false,
             name: "a_pos",
         })
         .unwrap();
@@ -382,6 +383,7 @@ fn fbload(sh: &mut Shader) {
         location_frac: 0,
         driver_location: 0,
         interpolation: 0,
+        centroid: false,
         name: "gl_Position",
     })
     .unwrap();
@@ -668,6 +670,7 @@ fn store_var_masks_as_the_generated_builder() {
             location_frac: 0,
             driver_location: 0,
             interpolation: 0,
+            centroid: false,
             name: "t",
         })
         .unwrap();
@@ -728,6 +731,7 @@ pub fn var<'a>(sh: &mut Shader<'_, 'a>, mode: u32, vec: u8, precision: u8, name:
         location_frac: 0,
         driver_location: 0,
         interpolation: 0,
+        centroid: false,
         name,
     })
     .unwrap()
@@ -985,6 +989,7 @@ pub(super) fn c4_before(sh: &mut Shader) {
             location_frac: 0,
             driver_location: 0,
             interpolation: 0,
+            centroid: false,
             name,
         })
         .unwrap()
@@ -1072,6 +1077,7 @@ fn the_printer_writes_function_temporaries_and_a_matrix_column() {
         location_frac: 0,
         driver_location: 0,
         interpolation: 0,
+        centroid: false,
         name,
     };
     let t = sh.var_create(var(mode::FUNCTION_TEMP, BaseType::Float, 4, 1, 1, "t")).unwrap();

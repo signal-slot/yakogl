@@ -38,7 +38,7 @@ use super::*;
 use crate::shaderc::online::arena::Arena;
 
 /// Every intrinsic of the generated table, to find one by Mesa's name.
-pub const INTRINSICS: [NirIntrinsic; 60] = [
+pub const INTRINSICS: [NirIntrinsic; 61] = [
     NirIntrinsic::AtestPan,
     NirIntrinsic::BlendPan,
     NirIntrinsic::BlendReturnPan,
@@ -54,6 +54,7 @@ pub const INTRINSICS: [NirIntrinsic; 60] = [
     NirIntrinsic::LeaAttrPan,
     NirIntrinsic::LeaBufPan,
     NirIntrinsic::LoadAttributePan,
+    NirIntrinsic::LoadBarycentricCentroid,
     NirIntrinsic::LoadBarycentricPixel,
     NirIntrinsic::LoadBlendDescriptorPan,
     NirIntrinsic::LoadBlendInputPan,
@@ -788,15 +789,17 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
     /// a function temporary in it.
     fn decl_var(&mut self, rest: &'static str, in_impl: bool) -> Rd<()> {
         let (qualifiers, rest) = decl_qualifiers(rest);
+        let mut centroid = false;
         for q in qualifiers.split_whitespace() {
             /* `invariant` is read and dropped ([`Var`] has none): no pass
              * of the pipeline reads `data.invariant` (nir_propagate_invariant
              * is not run; nir_unlower_io_to_vars.c:450 only carries it to the
              * variables it makes). The others would change what a pass
-             * does (a `centroid` input's barycentrics), so they stop the
-             * reader. */
-            if q != "invariant" {
-                return Err(format!("the variable qualifier `{q}`"));
+             * does, so they stop the reader. */
+            match q {
+                "centroid" => centroid = true,
+                "invariant" => {}
+                _ => return Err(format!("the variable qualifier `{q}`")),
             }
         }
         let (mode_name, rest) = match rest.strip_prefix(' ') {
@@ -876,6 +879,7 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
                 location: loc,
                 location_frac: frac,
                 interpolation,
+                centroid,
                 driver_location,
                 name,
             })
@@ -1205,6 +1209,7 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
                     location: -1,
                     location_frac: 0,
                     interpolation: 0,
+                    centroid: false,
                     driver_location: 0,
                     name: c,
                 };
@@ -1876,7 +1881,13 @@ impl main {
         std::boxed::Box::leak(TEXT.replacen("invariant shader_in", "centroid shader_in", 1).into_boxed_str());
     let mut buf = std::vec![0u8; 1 << 16];
     let arena = Arena::new(&mut buf);
-    assert_eq!(try_shader(&arena, Stage::Vertex, centroid).err().as_deref(), Some("the variable qualifier `centroid`"));
+    let sh = shader(&arena, Stage::Vertex, centroid);
+    assert_eq!((sh.var(VarId(0)).centroid, sh.var(VarId(1)).centroid), (true, false));
+    let sample: &'static str =
+        std::boxed::Box::leak(TEXT.replacen("invariant shader_in", "sample shader_in", 1).into_boxed_str());
+    let mut buf = std::vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    assert_eq!(try_shader(&arena, Stage::Vertex, sample).err().as_deref(), Some("the variable qualifier `sample`"));
 }
 
 /// A matrix input reads with its components as `print_var_decl` names

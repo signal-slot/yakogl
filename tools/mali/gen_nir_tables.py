@@ -58,7 +58,7 @@ OPS_FILE = os.path.join(HERE, 'snir_ops.txt')
 INTRINSICS = [
     # the translation (section 4.5)
     'load_deref', 'store_deref', 'load_input', 'load_interpolated_input',
-    'load_barycentric_pixel', 'load_ubo', 'store_output',
+    'load_barycentric_pixel', 'load_barycentric_centroid', 'load_ubo', 'store_output',
     # vertex passes: nir_lower_viewport_transform, pan_nir_lower_vs_outputs,
     # the IDVS variants (sections 5.3, 5.5) and the vertex selection (6.2)
     'load_viewport_scale', 'load_viewport_offset', 'load_attribute_pan',

@@ -680,7 +680,7 @@ fn finals(vs: &str, fs: &str) -> Result<Places4, &'static str> {
             PassError::Mali(_) => "the placement's own error",
         };
         let p = Placement::of(&v.module, &f.module, s).map_err(shape)?;
-        let finals = p.finals(&f.module, s).map_err(shape)?;
+        let finals = p.finals(&v.module, s).map_err(shape)?;
         let mut out: Places4 = p
             .matches()
             .iter()

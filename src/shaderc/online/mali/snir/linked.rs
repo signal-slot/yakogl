@@ -228,7 +228,7 @@ pub fn link<'a>(
     }
     let (vm, fm) = (&vi.m, &fi.m);
     let placement = Placement::of(vm, fm, a)?;
-    let places: &[Place] = placement.places(fm, a)?;
+    let places: &[Place] = placement.places(vm, a)?;
     /* the uniform rows and the room of the precision lists come before the
      * shaders */
     let mut vs_rows = Rows::new();

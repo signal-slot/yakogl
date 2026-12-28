@@ -72,7 +72,7 @@ pub(super) fn link_places(vs: &str, fs: &str) -> Result<(Named, Loops, Loops), S
         let v = front(SHC_STAGE_VERTEX, vs)?;
         let f = front(SHC_STAGE_FRAGMENT, fs)?;
         let p = Placement::of(&v.module, &f.module, s).map_err(refusal)?;
-        let places = p.places(&f.module, s).map_err(refusal)?;
+        let places = p.places(&v.module, s).map_err(refusal)?;
         let named = p
             .matches()
             .iter()

@@ -247,6 +247,7 @@ fn get_transform(sh: &mut Shader, transform: &mut Option<DefId>) -> R<DefId> {
         location: 0,
         location_frac: 0,
         interpolation: 0,
+        centroid: false,
         driver_location: 0,
         name: WPOS_TRANSFORM_NAME,
     })?;

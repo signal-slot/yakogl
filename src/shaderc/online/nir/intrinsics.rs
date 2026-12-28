@@ -248,6 +248,7 @@ pub enum NirIntrinsic {
     LeaAttrPan,
     LeaBufPan,
     LoadAttributePan,
+    LoadBarycentricCentroid,
     LoadBarycentricPixel,
     LoadBlendDescriptorPan,
     LoadBlendInputPan,
@@ -315,7 +316,7 @@ pub struct NirIntrinsicInfo {
     pub sysval: bool,
 }
 
-pub static NIR_INTRINSIC_INFOS: [NirIntrinsicInfo; 60] = [
+pub static NIR_INTRINSIC_INFOS: [NirIntrinsicInfo; 61] = [
     NirIntrinsicInfo { name: "atest_pan", src_components: &[1, 1], has_dest: true, dest_components: 1, dest_bit_sizes: 32, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 0, sysval: false },
     NirIntrinsicInfo { name: "blend_pan", src_components: &[1, 1, 4], has_dest: false, dest_components: 0, dest_bit_sizes: 0, bit_size_src: -1, indices: &[(NirIndex::IoSemantics, 0), (NirIndex::SrcType, 2)], num_index_slots: 3, flags: 0, sysval: false },
     NirIntrinsicInfo { name: "blend_return_pan", src_components: &[], has_dest: false, dest_components: 0, dest_bit_sizes: 0, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 0, sysval: false },
@@ -331,6 +332,7 @@ pub static NIR_INTRINSIC_INFOS: [NirIntrinsicInfo; 60] = [
     NirIntrinsicInfo { name: "lea_attr_pan", src_components: &[1, 1, 1], has_dest: true, dest_components: 3, dest_bit_sizes: 32, bit_size_src: -1, indices: &[(NirIndex::SrcType, 0), (NirIndex::DescSet, 1)], num_index_slots: 2, flags: 3, sysval: false },
     NirIntrinsicInfo { name: "lea_buf_pan", src_components: &[1, 1], has_dest: true, dest_components: 2, dest_bit_sizes: 32, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 3, sysval: false },
     NirIntrinsicInfo { name: "load_attribute_pan", src_components: &[1, 1, 1], has_dest: true, dest_components: 0, dest_bit_sizes: 0, bit_size_src: -1, indices: &[(NirIndex::Base, 0), (NirIndex::Component, 1), (NirIndex::DestType, 2), (NirIndex::IoSemantics, 3)], num_index_slots: 5, flags: 3, sysval: false },
+    NirIntrinsicInfo { name: "load_barycentric_centroid", src_components: &[], has_dest: true, dest_components: 2, dest_bit_sizes: 0, bit_size_src: -1, indices: &[(NirIndex::InterpMode, 0)], num_index_slots: 1, flags: 3, sysval: false },
     NirIntrinsicInfo { name: "load_barycentric_pixel", src_components: &[], has_dest: true, dest_components: 2, dest_bit_sizes: 0, bit_size_src: -1, indices: &[(NirIndex::InterpMode, 0)], num_index_slots: 1, flags: 3, sysval: false },
     NirIntrinsicInfo { name: "load_blend_descriptor_pan", src_components: &[], has_dest: true, dest_components: 1, dest_bit_sizes: 64, bit_size_src: -1, indices: &[(NirIndex::Base, 0)], num_index_slots: 1, flags: 3, sysval: true },
     NirIntrinsicInfo { name: "load_blend_input_pan", src_components: &[], has_dest: true, dest_components: 0, dest_bit_sizes: 0, bit_size_src: -1, indices: &[(NirIndex::IoSemantics, 0), (NirIndex::DestType, 2)], num_index_slots: 3, flags: 3, sysval: false },
