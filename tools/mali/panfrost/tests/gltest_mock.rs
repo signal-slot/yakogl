@@ -84,18 +84,20 @@ fn a_frame_s_varyings_grow_past_the_first_chunk() {
     assert_eq!((word.as_str(), why.as_str()), ("PASS", ""));
 }
 
-/// An occlusion query (196, `occl`): arch 7's table has no counter
-/// (`mali::backend::jm_table`), so glBeginQuery is GL_INVALID_OPERATION
-/// before any back end is asked (src/gl/es3.rs), as in a `report-es2` build,
-/// whose ES 2.0 context has no query. The case reads GL's error and fails at
-/// its first check with no draw refused.
+/// An occlusion query (196, `occl`): the queries begin, count and end
+/// without a GL error and no draw is refused; the mock runs no draw, so the
+/// first result that should be GL_TRUE reads the 0 its counter began with
+/// (check 1). A `report-es2` build's ES 2.0 context has no query: the case
+/// fails at GL's error, before the first result.
 #[test]
-fn an_occlusion_query_is_gl_s_error() {
+fn an_occlusion_query_counts_from_zero() {
     let v = verdicts(&[196]);
     assert_eq!(v.len(), 1);
     let (_, word, why) = &v[0];
     assert_eq!(word, "FAIL", "{why}");
-    assert!(why.starts_with("rc -1, first bad check -1 "), "{why}");
+    let check =
+        if yakogl::REPORT_ES2 { "rc -1, first bad check -1 " } else { "rc -1, first bad check 1 got 0x00000000 " };
+    assert!(why.starts_with(check), "{why}");
 }
 
 /// 90 (`churn`): 1000 programs created, compiled, linked, drawn once and

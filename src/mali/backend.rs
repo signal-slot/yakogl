@@ -5092,9 +5092,6 @@ pub extern "C" fn mali_query_begin(handle: u32) -> i32 {
     if !g.up {
         return -ENODEV;
     }
-    if g.jm.is_some() {
-        return refuse(jm_path::NOT_BUILT_JM_QUERY);
-    }
     if query_counter(g, handle).is_none() {
         return -EINVAL;
     }
@@ -5120,9 +5117,6 @@ pub unsafe extern "C" fn mali_query_result(handle: u32, samples: *mut u64) -> i3
     if !g.up {
         return -ENODEV;
     }
-    if g.jm.is_some() {
-        return refuse(jm_path::NOT_BUILT_JM_QUERY);
-    }
     if query_counter(g, handle).is_none() {
         return -EINVAL;
     }
@@ -5147,8 +5141,6 @@ pub static yakogl_backend_mali: YakoglBackend = V10_TABLE;
 /// (this back end's, or a copy a test's instrument wrapped) less what jm/
 /// refuses at the draw, so that the GL core reports it as absent:
 ///
-/// - no occlusion counter (`jm_path::NOT_BUILT_JM_QUERY`): glBeginQuery
-///   refuses the two occlusion targets;
 /// - no multisampled renderbuffer (`jm::frame::NOT_BUILT_TARGET`), in an
 ///   `msaa-fbo` build too.
 ///
@@ -5156,14 +5148,7 @@ pub static yakogl_backend_mali: YakoglBackend = V10_TABLE;
 /// integer one (`gpu::mali::set_job_manager`), no 4x window config
 /// (hooks.rs `window_msaa`).
 fn jm_table(base: YakoglBackend) -> YakoglBackend {
-    YakoglBackend {
-        name: c"Arm Mali Bifrost (arch 7)".as_ptr(),
-        query_begin: None,
-        query_end: None,
-        query_result: None,
-        max_samples: 0,
-        ..base
-    }
+    YakoglBackend { name: c"Arm Mali Bifrost (arch 7)".as_ptr(), max_samples: 0, ..base }
 }
 
 /// [`jm_table`] of the table the bring-up found installed.

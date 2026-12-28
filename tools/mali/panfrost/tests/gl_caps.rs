@@ -4,9 +4,10 @@
 //! src/mali/jm/ draws (issue #34284): the bring-up installs arch 7's table
 //! (`mali::backend::jm_table`) and the facts beside it, over the installed
 //! one (pf_deqp's instrument has wrapped it by then), so an ES 3.0 context
-//! is told of one draw buffer, no samples, no occlusion counter, no integer
-//! colour target and no 4x config, where arch 10's table reports each. An
-//! instanced draw is one draw of jm/, whatever its divisors. When jm/ gains one of
+//! is told of one draw buffer, no samples, no integer colour target and no 4x
+//! config, where arch 10's table reports each. An instanced draw is one draw
+//! of jm/, whatever its divisors, and an occlusion query counts it. When jm/
+//! gains one of
 //! these, its table and this test change together.
 //!
 //! `cargo test -p yakogl-mali-panfrost --test gl_caps`
@@ -21,7 +22,7 @@ use yakogl::gl::consts::*;
 use yakogl::gl::draw::glDrawArraysInstanced;
 use yakogl::gl::egl::{eglChooseConfig, eglGetDisplay, eglTerminate};
 use yakogl::gl::egl_consts::*;
-use yakogl::gl::es3::{glBeginQuery, glGenQueries};
+use yakogl::gl::es3::{glBeginQuery, glEndQuery, glGenQueries, glGetQueryObjectuiv};
 use yakogl::gl::program::glUseProgram;
 use yakogl::gl::state::{glGetError, glGetIntegerv, glGetString};
 use yakogl::gl::types::*;
@@ -67,13 +68,6 @@ fn a_g31_reports_what_the_job_manager_path_draws() {
         assert!(rt_format_drawable(GLES_SURF_SRGB8_A8), "which arch 10 does not render");
         assert!(!rt_format_drawable(GLES_SURF_RGBA32UI));
 
-        for target in [GL_ANY_SAMPLES_PASSED, GL_ANY_SAMPLES_PASSED_CONSERVATIVE] {
-            let mut q = 0;
-            glGenQueries(1, &mut q);
-            glBeginQuery(target, q);
-            assert_eq!(glGetError(), GL_INVALID_OPERATION, "no counter behind {target:#x}");
-        }
-
         let dpy = eglGetDisplay(core::ptr::null_mut());
         let (mut cfg, mut n) = (core::ptr::null_mut(), -1);
         assert_ne!(eglChooseConfig(dpy, [EGL_SAMPLES, 4, EGL_NONE].as_ptr(), &mut cfg, 1, &mut n), 0);
@@ -92,6 +86,16 @@ fn a_g31_reports_what_the_job_manager_path_draws() {
             glVertexAttribDivisor(1, divisor);
             glDrawArraysInstanced(GL_TRIANGLES, 0, 3, 2 * divisor as GLsizei);
             assert_eq!((glGetError(), yakogl_draws_refused() - refused), (GL_NO_ERROR, 0), "divisor {divisor}");
+        }
+        /* the mock runs no draw, so the counter keeps the 0 of its begin */
+        for target in [GL_ANY_SAMPLES_PASSED, GL_ANY_SAMPLES_PASSED_CONSERVATIVE] {
+            let (mut q, mut passed) = (0, 7);
+            glGenQueries(1, &mut q);
+            glBeginQuery(target, q);
+            glDrawArraysInstanced(GL_TRIANGLES, 0, 3, 2);
+            glEndQuery(target);
+            glGetQueryObjectuiv(q, GL_QUERY_RESULT, &mut passed);
+            assert_eq!((glGetError(), yakogl_draws_refused() - refused, passed), (GL_NO_ERROR, 0, 0), "{target:#x}");
         }
 
         glUseProgram(0);
