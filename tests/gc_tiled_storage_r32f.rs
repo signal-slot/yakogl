@@ -24,8 +24,9 @@
 //! - a DEPTH_COMPONENT24 cube and 2D array are laid out as the depth layout
 //!   (`owned::layout_of` asked with `GLES_TEXFMT_D24S8`), not as the R32F
 //!   colour one, and `read_texels` of the binding `GLES_TEXBIND_OWNED_DEPTH`
-//!   gives every image's depth back as its Z24; and a face's or layer's
-//!   depth plane resolves into its own owned image, the others untouched.
+//!   gives every image's depth back as its Z24; and a face or layer
+//!   attached as the depth buffer is drawn in place: no plane is kept for
+//!   it and nothing is resolved over the images.
 //!   How they are sampled is item depth-owned-sample's
 //!   (tests/gc_tiled_storage_depth_gl.rs has the GL core's other paths).
 //!
@@ -787,24 +788,28 @@ fn depth_target(tex: GLuint, kind: Layered, k: u32) -> (GLuint, GLuint) {
     (fb, rb)
 }
 
-/// The depth plane the GC back end keeps for depth texture `tex`.
-fn plane(tex: GLuint) -> Vec<f32> {
+/// Does the GC back end keep a depth plane of its own for depth texture
+/// `tex` (`gc_depth_resolve` answers 0, else 1)?
+fn backend_plane(tex: GLuint) -> bool {
     let c = context::current().expect("a current context");
     let slot = names::slot_of(c, names::Kind::Texture, tex).expect("a texture name");
     let id = context::ds_object_id(c.texture_object(slot).expect("a texture object").serial, true);
     let mut v = vec![-1.0f32; (SIDE * SIDE) as usize];
     // SAFETY: `SIDE` rows of `SIDE` floats.
     let r = unsafe { gc_depth_resolve(id, v.as_mut_ptr(), SIDE, SIDE, SIDE) };
-    assert_eq!(r, 0, "the back end holds a depth plane of the texture");
-    v
+    assert!(r == 0 || r == 1, "gc_depth_resolve: {r}");
+    r == 0
 }
 
 /// Image 0 (a face, a layer) of a depth cube and of a depth 2D array drawn
-/// into, then a CPU write of another image (which settles the texture):
-/// the plane resolves into image 0 of the owned storage (through
-/// `write_texels`), and the other images are untouched.
+/// into (a depth clear), then a CPU write of another image (which settles
+/// the texture): the attached image is the depth surface itself (item
+/// depth-owned-attach, tests/gc_tiled_storage_depth_rt.rs), so the back
+/// end keeps no plane of the texture and nothing is resolved over its
+/// images: image 0 keeps what the CPU wrote (the host's stand-in GPU
+/// executes no clear) and the other images are untouched.
 #[test]
-fn a_depth_face_and_layer_resolve_into_their_owned_images() {
+fn a_depth_face_and_layer_are_drawn_in_place() {
     const CLEAR: f32 = 0.125;
     for kind in [Layered::Cube, Layered::Array] {
         on_gc7000(|| {
@@ -818,7 +823,7 @@ fn a_depth_face_and_layer_resolve_into_their_owned_images() {
                 glFinish();
             }
             no_error("the clear");
-            assert_eq!(plane(tex), depth_rows(|_, _| CLEAR), "{kind:?}: the plane");
+            assert!(!backend_plane(tex), "{kind:?}: the back end keeps no plane of the texture");
             /* settle: a one-texel write of the last image with its value */
             let last = kind.images() - 1;
             let v = [image_depth(last, 0, 0)];
@@ -853,12 +858,7 @@ fn a_depth_face_and_layer_resolve_into_their_owned_images() {
                 }
             }
             no_error("the settling write");
-            let got = owned_image(kind, tex, 0);
-            for (i, g) in got.iter().enumerate() {
-                /* the plane's CLEAR, stored as its Z24 */
-                assert_eq!(g.to_bits(), z24_back(CLEAR).to_bits(), "{kind:?}: image 0 texel {i}: {g}, want {CLEAR}");
-            }
-            for k in 1..kind.images() {
+            for k in 0..kind.images() {
                 assert_eq!(
                     owned_image(kind, tex, k),
                     depth_rows(|x, y| z24_back(image_depth(k, x, y))),

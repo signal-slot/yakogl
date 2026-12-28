@@ -41,6 +41,12 @@
 //! surface is addressed without a guard (a build without
 //! `vivante-depth-guard`).
 //!
+//! The runs are the twin's: owned storage is off (`gc_scenes::twin_storage`),
+//! as it is by default. With it on the depth texture is an owned D24S8
+//! resource the depth pass writes in place (`GlesDraw::depth_owned_gpu`,
+//! tests/gc_tiled_storage_depth_rt.rs): there is no plane of ds_cache's for
+//! mode 3 to copy.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_depth_copy_knob
 //! ```
@@ -433,6 +439,7 @@ fn reset() {
 /// The hook that sets mode 3 and installs the recording table and OSAL.
 fn install() -> Box<dyn FnOnce()> {
     Box::new(|| {
+        twin_storage();
         *PREV_KNOB.lock().unwrap() = Some(gc_debug_set_depth_tpu(DEPTH_TPU_RSCOPY));
         // SAFETY: SERIAL is held by the harness; the table is leaked, the OSAL copy too.
         unsafe {

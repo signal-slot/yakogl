@@ -28,12 +28,14 @@
 //! - glGenerateMipmap and glCopyTexSubImage2D into a depth texture are
 //!   refused without touching the storage;
 //! - a 2D depth texture written by the CPU and then attached as the depth
-//!   buffer seeds the back end's plane from its owned texels, and the plane
-//!   a draw leaves resolves into the owned texels.
+//!   buffer is its own depth surface: the back end keeps no plane of it,
+//!   nothing is seeded into one and nothing resolved back over the texels
+//!   (item depth-owned-attach; tests/gc_tiled_storage_depth_rt.rs checks
+//!   the depth address).
 //!
 //! The host OSAL runs no GPU; what the texture unit and the pixel engine
-//! make of the resource is the board's to say (items depth-owned-sample and
-//! depth-owned-attach).
+//! make of the resource is the board's to say (item depth-owned-sample and
+//! the plan's X2 slices).
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
 //!
@@ -864,7 +866,7 @@ fn mipmap_is_refused_and_a_colour_copy_reaches_owned_depth_only_through_the_hook
     }
 }
 
-/* ---- the depth plane: seed and resolve through the hooks ----------------- */
+/* ---- the depth attachment: the texture is its own plane ------------------ */
 
 fn shader(ty: GLenum, text: &str) -> GLuint {
     let text = CString::new(text).unwrap();
@@ -902,28 +904,30 @@ fn quad(z: f32) {
     no_error("the quad");
 }
 
-/// The depth plane the GC back end keeps for depth texture `tex`, `w` x `h`.
-fn plane(tex: GLuint, (w, h): (u32, u32)) -> Vec<f32> {
+/// Does the GC back end keep a depth plane of its own for depth texture
+/// `tex` (`gc_depth_resolve` answers 0, else 1)?
+fn backend_plane(tex: GLuint, (w, h): (u32, u32)) -> bool {
     let c = context::current().expect("a current context");
     let slot = names::slot_of(c, names::Kind::Texture, tex).expect("a texture name");
     let id = context::ds_object_id(c.texture_object(slot).expect("a texture object").serial, true);
     let mut v = vec![-1.0f32; (w * h) as usize];
     // SAFETY: `h` rows of `w` floats.
     let r = unsafe { gc_depth_resolve(id, v.as_mut_ptr(), w, h, w) };
-    assert_eq!(r, 0, "the back end holds a depth plane of the texture");
-    v
+    assert!(r == 0 || r == 1, "gc_depth_resolve: {r}");
+    r == 0
 }
 
 /// A 2D depth texture the CPU wrote, then attached as the depth buffer of a
-/// draw that tests against it without writing (GL_LESS, mask off): the
-/// back end's plane is seeded from the owned texels (`texture::depth_seed`
-/// through `read_texels`). A depth clear to 0.25 then fills the plane (the
-/// host's back end rasterises nothing, so a clear is what changes it), and
-/// a CPU write of one texel (which settles the texture) resolves
-/// the plane into the owned texels (`texture::resolve_depth` through
-/// `write_texels`), the texel written apart.
+/// draw that tests against it without writing (GL_LESS, mask off), and of a
+/// depth clear: the attached level is the depth surface itself (item
+/// depth-owned-attach, `GlesDraw::depth_owned_gpu`,
+/// tests/gc_tiled_storage_depth_rt.rs), so the back end keeps no plane of
+/// the texture, nothing is seeded into one and nothing is resolved back: a
+/// CPU write of one texel afterwards (which settles the texture) leaves
+/// every other texel as the CPU wrote it (the host's stand-in GPU executes
+/// neither the draw nor the clear), and level 1 untouched.
 #[test]
-fn an_owned_depth_texture_seeds_the_plane_and_takes_its_resolve() {
+fn an_owned_depth_texture_is_its_own_plane() {
     let t = Target::Tex2D;
     let f = &FORMATS[1];
     let size = t.size();
@@ -949,10 +953,7 @@ fn an_owned_depth_texture_seeds_the_plane_and_takes_its_resolve() {
         }
         no_error("the depth target");
         quad(0.9);
-        let seeded = plane(tex, size);
-        for (i, (&g, &w)) in seeded.iter().zip(&want[0][0]).enumerate() {
-            assert!((g - z24_back(w)).abs() <= 1.0 / 16_777_215.0, "texel {i}: the plane holds {g}, the texels {w}");
-        }
+        assert!(!backend_plane(tex, size), "no plane is seeded for the texture");
 
         // SAFETY: plain GL calls.
         unsafe {
@@ -962,7 +963,7 @@ fn an_owned_depth_texture_seeds_the_plane_and_takes_its_resolve() {
             glFinish();
         }
         no_error("the depth clear");
-        assert!(plane(tex, size).iter().all(|&v| v == 0.25), "the plane holds the clear");
+        assert!(!backend_plane(tex, size), "the clear keeps no plane of the texture");
         let v = [0.75f32];
         // SAFETY: one float of pixels, a 1x1 sub-image inside level 0.
         unsafe {
@@ -975,10 +976,9 @@ fn an_owned_depth_texture_seeds_the_plane_and_takes_its_resolve() {
         let d = read_image(&b, 0, 0, size, TexelAspect::Depth);
         let d: Vec<f32> = d.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect();
         assert!((d[0] - 0.75).abs() <= 1.0 / 16_777_215.0, "the texel written: {}", d[0]);
-        for (i, &g) in d.iter().enumerate().skip(1) {
-            assert!((g - 0.25).abs() <= 1.0 / 16_777_215.0, "texel {i}: {g}, the resolved 0.25");
+        for (i, (&g, &w)) in d.iter().zip(&want[0][0]).enumerate().skip(1) {
+            assert_eq!(g.to_bits(), z24_back(w).to_bits(), "texel {i}: {g}, the CPU's {w}: nothing resolved over it");
         }
-        /* level 1 untouched by the resolve of level 0 */
         let lsz = level_size(t, 1);
         let d1 = read_image(&b, 1, 0, lsz, TexelAspect::Depth);
         let d1: Vec<u32> = d1.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect();
