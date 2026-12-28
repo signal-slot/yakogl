@@ -1631,13 +1631,14 @@ fn mark_in_cond(m: &Module<'_>, v: ValueId, marks: &mut [u8], depth: u32, calls:
 /// condition reads the variable ([`Tx::cond_retval`]). Its body is the
 /// statement's tree: a built-in inside it is grafted there as in any
 /// assignment, so only the outermost one is [`RETVAL`]: an operation's value
-/// of any type (`!any(lessThan(a, b))`) or a look-up's (`if (texture2D(s,
-/// c).x < 0.7) discard;`). The pairs of calls [`one_retval`] names are
-/// refused.
+/// of any type (`!any(lessThan(a, b))`), a look-up's (`if (texture2D(s,
+/// c).x < 0.7) discard;`) or a texture size's (`if (textureSize(s, l) ==
+/// size)`, dEQP-GLES3 `texture_functions.texturesize`). The pairs of calls
+/// [`one_retval`] names are refused.
 pub(super) fn calls_in_conds(m: &Module<'_>, marks: &[u8]) -> Result<(), PassError> {
     for (i, &k) in marks.iter().enumerate() {
         let v = ValueId(i as u32);
-        if k == RETVAL && !matches!(m.def(v), Some(Op::Alu(..) | Op::Tex { .. })) {
+        if k == RETVAL && !matches!(m.def(v), Some(Op::Alu(..) | Op::Tex { .. } | Op::TexSize { .. })) {
             return Err(shape("a built-in's call inside an if's condition that is no operation of the IR"));
         }
     }
