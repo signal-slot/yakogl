@@ -7,6 +7,7 @@
 
 /* the scope this code had in the one file: the parent's imports and items */
 use super::super::nir_builder::{channel, vec};
+use super::int_bool::{self, is_konst};
 use super::*;
 
 /// The built-ins whose front-end expansion is one opcode, the opcode of
@@ -332,7 +333,7 @@ fn mark_arg(
             call = w.0;
         }
         for (o, x) in s[..a.arity()].iter().enumerate() {
-            if matches!(m.def(x.val), Some(Op::ConstF32(_))) {
+            if is_konst(m, x.val) {
                 continue;
             }
             if uses[x.val.0 as usize] != 1 {
@@ -531,7 +532,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let (base, precision) = if bits == 16 {
             (BaseType::Float16, 2)
         } else {
-            (super::int_bool::base_of(self.m, ValueId(x)), super::vars::HIGHP)
+            (int_bool::base_of(self.m, ValueId(x)), super::vars::HIGHP)
         };
         let var = self.b.sh.var_create(Var {
             mode: mode::FUNCTION_TEMP,
