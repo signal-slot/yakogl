@@ -385,8 +385,10 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
                     } else {
                         &[]
                     };
-                    for &(load, store) in copy_in {
-                        moved[load as usize] = true;
+                    for &(v, _) in super::local_arrays::copy_values(m, arena, c, copy_in)?.as_slice() {
+                        moved[v as usize] = true;
+                    }
+                    for &(_, store) in copy_in {
                         moved[store as usize] = true;
                     }
                     let back: &[(u32, u32)] =
@@ -1722,6 +1724,7 @@ impl<'a> Emit<'_, 'a> {
                             let pairs =
                                 super::local_arrays::copy_in(self.m, self.arena, &c, p.list, p.at_body, first, slots)?;
                             let low = self.lows.iter().find(|r| r.call == k && r.first == first).copied();
+                            let values = super::local_arrays::copy_values(self.m, self.arena, &c, pairs)?;
                             for (j, &(load, store)) in pairs.iter().enumerate() {
                                 match low {
                                     /* the argument is `lowerp` */
@@ -1733,7 +1736,9 @@ impl<'a> Emit<'_, 'a> {
                                         self.push_store_of(store, l, Src::id(ValueId(x)), out)?;
                                     }
                                     None => {
-                                        self.instr(load, out)?;
+                                        for &(v, _) in values.as_slice().iter().filter(|v| v.1 == j as u32) {
+                                            self.instr(v, out)?;
+                                        }
                                         self.instr(store, out)?;
                                     }
                                 }
