@@ -147,6 +147,19 @@ while IFS='=' read -r name value; do
   [ -n "${!name+x}" ] || export "$name=$value"
 done < <(grep -E '^CONFIG_YAKOGL_V3D_[A-Z0-9_]+=' "$DRV/samples/zephyr/gl_test/boards/rpi_5.conf")
 
+# A case's detail lines that a pixel check would have failed: this build
+# neutralises gl_test_check, so they print but cannot change the verdict.
+# Listed after the case's own line, verdict and exit status untouched.
+note_unchecked() {
+  local c="$1" got="$2" lines
+  lines="$(grep -E 'FAIL|differ' "$log" | grep -vE "gl_test: case $c [^:]*: [A-Z]+( \\([^)]*\\))?\\s*$" || true)"
+  [ -n "$lines" ] || return 0
+  echo "case $c: ${got:-no verdict} on host; pixel-check lines unchecked on host (gl_test_check is neutralised):"
+  head -8 <<< "$lines" | sed 's/^/    /'
+  local n; n="$(wc -l <<< "$lines")"
+  [ "$n" -le 8 ] || echo "    ... and $((n - 8)) more in $log"
+}
+
 fail=0
 while read -r c verdict why; do
   [ -n "$c" ] || continue
@@ -161,6 +174,7 @@ while read -r c verdict why; do
   if [ -z "$got" ]; then
     if [ "$verdict" = NOVERDICT ]; then echo "case $c: no verdict line (rc=$rc), as expected"
     else echo "case $c: no verdict line (rc=$rc)"; fail=1; fi
+    note_unchecked "$c" ""
     continue
   fi
   if [ "$verdict" = REFUSED ]; then
@@ -174,6 +188,7 @@ while read -r c verdict why; do
   else
     echo "case $c: expected $verdict, got $got"; fail=1
   fi
+  note_unchecked "$c" "$got"
 done <<< "$CASES"
 [ $fail = 0 ] && echo "gltest71: every case gave its expected verdict" || echo "gltest71: FAILED (logs in $out/logs)" >&2
 exit $fail
