@@ -41,6 +41,16 @@ pointcoord ../psiz.vert pointcoord.frag --prim points
 pointcoord_16 pointsize16.vert pointcoord.frag --prim points
 blend_shader_min ../../tri/pf_tri.vert ../../tri/pf_tri.frag --blend-func SRC_ALPHA,ONE_MINUS_SRC_ALPHA --blend-equation MIN,FUNC_ADD
 blend_shader_inv_dst_alpha ../../tri/pf_tri.vert ../../tri/pf_tri.frag --blend-func ONE_MINUS_DST_ALPHA,ONE_MINUS_SRC_ALPHA,ONE,ZERO
+# an sRGB target (GL_SRGB8_ALPHA8, ES 3.0): the clear encoded, the blend
+# unit's sRGB conversion under a replace, a fixed-function equation, a
+# constant and a blend shader, and the frame that starts from its image
+srgb ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target srgb8_alpha8 --clear-color 0.2,0.5,0.75,0.5
+srgb_blend ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target srgb8_alpha8 --blend-func SRC_ALPHA,ONE_MINUS_SRC_ALPHA
+srgb_blend_const ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target srgb8_alpha8 --blend-func CONSTANT_ALPHA,ONE_MINUS_CONSTANT_ALPHA --blend-color 0,0,0,0.5
+srgb_blend_shader ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target srgb8_alpha8 --blend-func CONSTANT_COLOR,ONE_MINUS_CONSTANT_COLOR --blend-color 0.25,0.5,0.75,1
+srgb_mask ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target srgb8_alpha8 --color-mask 1,0,1,0
+srgb_preload ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target srgb8_alpha8 --second-frame
+srgb_clear_scissor ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target srgb8_alpha8 --second-frame --second-clear colour --second-clear-scissor 8,4,40,30
 # indices in an element buffer, read in place: the vertex job's bounds
 # from the per-buffer min/max cache (smallest index above 0, an offset
 # into the buffer); u8 indices too, which Mesa reads in place and the GL

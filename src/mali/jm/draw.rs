@@ -37,8 +37,9 @@ use super::super::genxml::v7::{
     PointSizeArrayFormat, Preload, Primitive, PrimitiveSize, RendererState, RgbComponentOrder,
     ShaderRegisterAllocation, Stencil, TilerJob, TilerPointer, UniformBuffer, VarTexPreload, Viewport,
 };
-use super::frame::{local_storage_block, tiler_context, Context, OpenFrame};
+use super::frame::{local_storage_block, tile, tiler_context, Context, OpenFrame};
 use super::program::{AttributeBase, MessagePreload as Msg, Program, ProgramInfo, Stage, VaryingSlot};
+use super::target::TileFormat;
 use super::texture;
 
 /// A draw the builder does not build yet.
@@ -374,26 +375,6 @@ fn fragment_rsd(d: &DrawCall<'_, Program<'_>>, required: bool, bi: &BlendInfo) -
     r
 }
 
-/// The blend unit's view of the tile buffer: the dithered blendable format
-/// (`pan_dithered_format_from_pipe_format`, L/pan_format.h:355-363, from
-/// `pan_blendable_formats`, L/pan_format.c:15-123: `MALI_BLEND_AU_R8G8B8A8`
-/// for the 8-bit layouts, `MALI_BLEND_AU_R5G6B5A0` in RGB1 order for
-/// RGB565). [`super::frame::begin_frame`] refuses the other layouts.
-fn blend_memory_format(f: TargetFormat) -> u32 {
-    blend_memory_format_with(f, true)
-}
-
-/// The same, dithered or not (`GENX(pan_dithered_format_from_pipe_format)`'s
-/// `dithered`: RGB565's AU and PU words; RGBA8's tile buffer format has
-/// one).
-pub(super) fn blend_memory_format_with(f: TargetFormat, dithered: bool) -> u32 {
-    match (f, dithered) {
-        (TargetFormat::Rgb565, true) => Format::R5G6B5_AU.0 << 12 | RgbComponentOrder::RGB1.0,
-        (TargetFormat::Rgb565, false) => Format::R5G6B5_PU.0 << 12 | RgbComponentOrder::RGB1.0,
-        _ => Format::RGBA8_TB.0 << 12 | RgbComponentOrder::RGBA.0,
-    }
-}
-
 /// A Blend descriptor that writes nothing: "Disable blending", enable off,
 /// mode Off, the rest zero (`panfrost_emit_blend`, G/pan_cmdstream.c:300-312;
 /// `pan_preload_emit_blend` without a view, G/pan_fb_preload.c:108-114).
@@ -419,19 +400,20 @@ pub(super) fn blend_off() -> Result<[u8; 16], FrameError> {
 /// written; a blend shader's when the blend needs one; else opaque or fixed
 /// function with the tile buffer's dithered format and the shader's
 /// register format.
-fn blend_descriptor(d: &DrawCall<'_, Program<'_>>, bi: &BlendInfo, format: u32) -> Result<[u8; 16], FrameError> {
+fn blend_descriptor(d: &DrawCall<'_, Program<'_>>, bi: &BlendInfo, t: TargetFormat) -> Result<[u8; 16], FrameError> {
     let replace =
         BlendFunction { a: BlendOperandA::SRC, b: BlendOperandB::SRC, c: BlendOperandC::ZERO, ..Default::default() };
     if !bi.enabled {
         return blend_off();
     }
+    let f = tile(t)?;
     /* an equation fixed function cannot do, or a constant whose channels
      * it reads differ (`panfrost_get_blend`, G/pan_context.c:170-200), is
      * a blend shader's, which the caller names; an opaque blend never is
      * (:186-187) */
     let needs_shader = !bi.opaque && d.blend.as_ref().is_some_and(|b| blend::needs_shader(b, &d.blend_color));
     match (needs_shader, d.blend_shader) {
-        (true, Some(pc)) => return blend_shader_descriptor(d, bi, pc),
+        (true, Some(pc)) => return blend_shader_descriptor(d, bi, &f, pc),
         (true, None) => return Err(FrameError::NotBuilt(NOT_BUILT_BLEND_SHADER)),
         (false, Some(_)) => return Err(FrameError::Invalid(INVALID_BLEND_SHADER)),
         (false, None) => {}
@@ -443,13 +425,12 @@ fn blend_descriptor(d: &DrawCall<'_, Program<'_>>, bi: &BlendInfo, format: u32) 
     };
     let constant_mask = d.blend.as_ref().map_or(0, blend::constant_mask);
     let blend_constant = if constant_mask != 0 {
-        let chan = if format >> 12 == Format::R5G6B5_AU.0 { 5 } else { 8 };
-        blend::constant(constant_mask, &d.blend_color).map_or(0, |c| blend::pack_constant(c, chan))
+        blend::constant(constant_mask, &d.blend_color).map_or(0, |c| blend::pack_constant(c, t.chan_size()))
     } else {
         0
     };
     let mode = if bi.opaque { BlendMode::OPAQUE } else { BlendMode::FIXED_FUNCTION };
-    let mut memory_format = format;
+    let mut memory_format = f.blend[1];
     if mode == BlendMode::FIXED_FUNCTION && memory_format & 0xff == RgbComponentOrder::RGB1.0 {
         memory_format = memory_format & !0xff | RgbComponentOrder::RGBA.0;
     }
@@ -457,6 +438,7 @@ fn blend_descriptor(d: &DrawCall<'_, Program<'_>>, bi: &BlendInfo, format: u32) 
     let b = Blend {
         load_destination: bi.load_dest,
         enable: true,
+        srgb: f.srgb,
         /* GL_DITHER is on by default and the GL core does not turn it off */
         round_to_fb_precision: false,
         blend_constant,
@@ -485,7 +467,12 @@ fn blend_descriptor(d: &DrawCall<'_, Program<'_>>, bi: &BlendInfo, format: u32) 
 /// (`binary + bifrost.blend[0].return_offset`, 0 when the program ends with
 /// its `BLEND`). The two programs share the upper 32 bits (Mesa asserts
 /// it, :366-372).
-fn blend_shader_descriptor(d: &DrawCall<'_, Program<'_>>, bi: &BlendInfo, pc: u64) -> Result<[u8; 16], FrameError> {
+fn blend_shader_descriptor(
+    d: &DrawCall<'_, Program<'_>>,
+    bi: &BlendInfo,
+    f: &TileFormat,
+    pc: u64,
+) -> Result<[u8; 16], FrameError> {
     let fs = d.fs;
     if pc >> 32 != fs.binary >> 32 || pc & 0xf != 0 {
         return Err(FrameError::Invalid(INVALID_BLEND_SHADER));
@@ -497,6 +484,7 @@ fn blend_shader_descriptor(d: &DrawCall<'_, Program<'_>>, bi: &BlendInfo, pc: u6
     let b = Blend {
         load_destination: bi.load_dest,
         enable: true,
+        srgb: f.srgb,
         /* GL_DITHER is on by default and the GL core does not turn it off */
         round_to_fb_precision: false,
         equation: BlendEquation { rgb: replace, alpha: replace, color_mask: 0 },
@@ -850,7 +838,7 @@ pub fn add_draw(
     let blends = (u32::BITS - d.fs.info.info.colour_outputs.leading_zeros()).max(1) as usize;
     let fs_rsd = desc.alloc(RendererState::LENGTH + Blend::LENGTH * blends, 64)?;
     desc.write(fs_rsd, 0, &fragment_rsd(d, required, &bi).pack()?)?;
-    desc.write(fs_rsd, RendererState::LENGTH, &blend_descriptor(d, &bi, blend_memory_format(t.format))?)?;
+    desc.write(fs_rsd, RendererState::LENGTH, &blend_descriptor(d, &bi, t.format)?)?;
     for k in 1..blends {
         desc.write(fs_rsd, RendererState::LENGTH + Blend::LENGTH * k, &blend_off()?)?;
     }

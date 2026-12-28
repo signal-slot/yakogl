@@ -57,7 +57,8 @@ pub const DRAW_TARGETS: usize = 4;
 /// says so when its bring-up finds one (src/mali/backend_jm.rs) and takes it
 /// back at its shutdown. The constants above are arch 10's; what differs on
 /// arch 7 and is no entry of the back end's table (`mali::backend::jm_table`)
-/// is asked through [`draw_targets`] and [`renders_integers`].
+/// is asked through [`draw_targets`], [`renders_srgb`] and
+/// [`renders_integers`].
 static JOB_MANAGER: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// [`JOB_MANAGER`], from the back end's bring-up and shutdown.
@@ -81,9 +82,17 @@ pub fn draw_targets() -> usize {
     }
 }
 
+/// Whether the GPU at hand renders into the sRGB surface
+/// (`backend::GLES_SURF_SRGB8_A8`), encoding what it writes and blending in
+/// linear space: a job manager's does (src/mali/jm/target.rs, the blend
+/// unit's sRGB conversion); arch 10's frame builder has no sRGB target.
+pub fn renders_srgb() -> bool {
+    job_manager()
+}
+
 /// Whether the GPU at hand can render into the integer surfaces of
 /// [`INTEGER_RT_FORMATS`]: not a job manager's, whose frame builder takes
-/// RGBA8, XRGB8888 and RGB565 targets (src/mali/jm/frame.rs
+/// RGBA8, XRGB8888, RGB565 and SRGB8_ALPHA8 targets (src/mali/jm/frame.rs
 /// `NOT_BUILT_TARGET`).
 pub fn renders_integers() -> bool {
     !job_manager()

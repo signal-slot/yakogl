@@ -130,6 +130,14 @@ PROGRAMS = {
         ),
         ["--target", "xrgb8888", "--blend-func", CC, "--blend-color", RGBA],
     ),
+    "blend_const_srgb": (
+        pan_blend(
+            "R8G8B8A8_SRGB",
+            "RGB(func=add,src_factor=const_color,dst_factor=-const_color);"
+            "A(func=add,src_factor=const_color,dst_factor=-const_color)",
+        ),
+        ["--target", "srgb8_alpha8", "--blend-func", CC, "--blend-color", RGBA],
+    ),
     "blend_sub_alpha": (
         pan_blend(
             "R8G8B8A8_UNORM",

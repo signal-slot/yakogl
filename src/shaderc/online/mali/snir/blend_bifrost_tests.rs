@@ -34,7 +34,7 @@ const G31: u32 = 0x7093_0000;
 
 /// Each program of internal_ref.py's and its key, in the words of
 /// `tests::blend_key` (colour, alpha, mask, samples), the target apart.
-const PROGRAMS: [(&str, &str, Target); 14] = [
+const PROGRAMS: [(&str, &str, Target); 15] = [
     ("blend_const", "add const_color inv_const_color add const_color inv_const_color 15 1", Target::Rgba8),
     ("blend_const_alpha_mix", "add const_alpha inv_const_color add const_alpha inv_const_color 15 1", Target::Rgba8),
     ("blend_saturate", "add src_alpha_saturate one add src_alpha_saturate one 15 1", Target::Rgba8),
@@ -42,6 +42,7 @@ const PROGRAMS: [(&str, &str, Target); 14] = [
     ("blend_const_mask", "add const_color inv_const_color add const_color inv_const_color 13 1", Target::Rgba8),
     ("blend_const_565", "add const_color inv_const_color add const_color inv_const_color 15 1", Target::Rgb565),
     ("blend_const_xrgb", "add const_color inv_const_color add const_color inv_const_color 15 1", Target::Xrgb8888),
+    ("blend_const_srgb", "add const_color inv_const_color add const_color inv_const_color 15 1", Target::Srgb8A8),
     ("blend_sub_alpha", "subtract src_alpha dst_alpha subtract src_alpha dst_alpha 15 1", Target::Rgba8),
     (
         "blend_rsub_const",

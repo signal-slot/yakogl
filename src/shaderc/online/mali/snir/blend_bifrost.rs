@@ -23,7 +23,7 @@
 //! fragment shader's return address (src/mali/jm/draw.rs).
 //!
 //! What is built: a single-sampled fp16 or fp32 colour into the targets of
-//! [`Target`] (RGBA8, RGB565, XRGB8888 UNORM). A 4x key, whose NIR reads
+//! [`Target`] (RGBA8, RGB565, XRGB8888 UNORM, sRGB RGBA8). A 4x key, whose NIR reads
 //! the sample, is refused by name: no Mesa reference of it on arch 7 is
 //! held. The tests (blend_bifrost_tests.rs) hold each key's NIR, the
 //! compile's three prints and its bytes to Mesa's

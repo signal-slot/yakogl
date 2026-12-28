@@ -132,7 +132,8 @@ in the tree, so section numbers are from memory.)
 * `SRGB_RT` (true on the PowerVR, the GC7000UL and the V3D; host tests
   stand in with `HOST_SRGB_RT`): whether the back end encodes.
   `rt_format_drawable` answers it for the sRGB surface, so on a back end
-  without it (the Mali) a draw or clear into one is refused by name with
+  without it (arch 10's Mali; the job manager's Malis encode,
+  `gpu::mali::renders_srgb`) a draw or clear into one is refused by name with
   GL_INVALID_OPERATION
   (`draw.rs` `refuse_undrawable_targets`, the integer formats' path)
   rather than storing linear values as if they were encoded.

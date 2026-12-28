@@ -18,16 +18,17 @@ use super::super::arena::{Arena, Block};
 use super::super::draw::{clear_colour, GpuThreads, Target, TargetFormat, ThreadStorage, ZsAttachment};
 use super::super::frame::{FrameError, TileBudget};
 use super::super::genxml::v7::{
-    BlockFormat, ColorBufferInternalFormat, ColorFormat, FragmentJob, FragmentJobPayload, FramebufferParameters,
-    FramebufferPointer, JobType, LocalStorage, Msaa, PrePostFrameShaderMode, RgbRenderTarget, RtBuffer, SFormat,
-    STarget, SamplePattern, TieBreakRule, TilerContext, TilerHeap, ZInternalFormat, ZsCrcExtension, ZsFormat, ZsTarget,
+    BlockFormat, ColorBufferInternalFormat, FragmentJob, FragmentJobPayload, FramebufferParameters, FramebufferPointer,
+    JobType, LocalStorage, Msaa, PrePostFrameShaderMode, RgbRenderTarget, RtBuffer, SFormat, STarget, SamplePattern,
+    TieBreakRule, TilerContext, TilerHeap, ZInternalFormat, ZsCrcExtension, ZsFormat, ZsTarget,
 };
 use super::job::Chain;
 use super::preload::{self, Preload, INVALID_PRELOAD};
+use super::target::{tile_format, TileFormat};
 
 /// A frame the builder does not build yet.
 pub const NOT_BUILT_TARGET: &str =
-    "mali jm frame: only a single-sampled RGBA8, XRGB8888 or RGB565 colour target is built";
+    "mali jm frame: only a single-sampled RGBA8, XRGB8888, RGB565 or SRGB8_ALPHA8 colour target is built";
 /// The target's or the depth/stencil buffer's rows are not a multiple of 64
 /// bytes. Mesa lays out every linear surface so from arch 7 on
 /// (`pan_linear_or_tiled_row_align_req`, Mesa 26.2.1
@@ -222,10 +223,7 @@ pub struct FrameEnd {
 
 /// A frame of one colour target, with `zs` its depth/stencil attachment.
 pub fn begin_frame(target: Target, zs: Option<ZsAttachment>, clear: Clear) -> Result<OpenFrame, FrameError> {
-    let ok = target.samples == 1
-        && matches!(target.format, TargetFormat::Rgba8888 | TargetFormat::Xrgb8888 | TargetFormat::Rgb565)
-        && target.width > 0
-        && target.height > 0;
+    let ok = target.samples == 1 && tile_format(target.format).is_some() && target.width > 0 && target.height > 0;
     if !ok {
         return Err(FrameError::NotBuilt(NOT_BUILT_TARGET));
     }
@@ -295,20 +293,9 @@ pub(super) fn tiler_context(arena: &mut Arena, ctx: &Context, open: &mut OpenFra
     Ok(b.gpu)
 }
 
-/// The v7 tile-buffer and writeback formats of a target layout, and its
-/// writeback swizzle (`get_rt_formats`, L/pan_desc.c:678-713, from the
-/// `BFMT_SRGB` and `BFMT2` rows of L/pan_format.c:85-101; the swizzle
-/// `pan_translate_swizzle_4` of the format's, three bits a channel).
-fn rt_formats(f: TargetFormat) -> (ColorBufferInternalFormat, ColorFormat, u32) {
-    let s = |x: u32, y: u32, z: u32, w: u32| x | y << 3 | z << 6 | w << 9;
-    match f {
-        TargetFormat::Rgba8888 => (ColorBufferInternalFormat::R8G8B8A8, ColorFormat::R8G8B8A8, s(0, 1, 2, 3)),
-        /* B, G, R, X: the swizzle stores B, G, R and a constant 0 */
-        TargetFormat::Xrgb8888 => (ColorBufferInternalFormat::R8G8B8A8, ColorFormat::R8G8B8A8, s(2, 1, 0, 4)),
-        TargetFormat::Rgb565 => (ColorBufferInternalFormat::R5G6B5A0, ColorFormat::R5G6B5, s(2, 1, 0, 4)),
-        /* refused by `begin_frame` */
-        _ => (ColorBufferInternalFormat::R8G8B8A8, ColorFormat::R8G8B8A8, s(0, 1, 2, 3)),
-    }
+/// The words of a target's layout, which [`begin_frame`] checked.
+pub(super) fn tile(f: TargetFormat) -> Result<TileFormat, FrameError> {
+    tile_format(f).ok_or(FrameError::NotBuilt(NOT_BUILT_TARGET))
 }
 
 /// Ends the frame: the local storage's contents (`GENX(pan_emit_tls)`,
@@ -407,7 +394,7 @@ pub fn end_frame_preloaded(
         };
         arena.write(ls, 0, &tls.pack()?)?;
     }
-    let (rt_internal, rt_writeback, swizzle) = rt_formats(t.format);
+    let f = tile(t.format)?;
     let (tile, cbuf) = tile_size(ctx.tile_budget, t.format.tib_bytes(), 1);
     let zs = open.zs;
     /* the depth/stencil tiles are written clean when the frame clears a
@@ -462,12 +449,13 @@ pub fn end_frame_preloaded(
             internal_buffer_offset: 0,
             clean_tile_write_enable: !keep_colour,
             dithering_enable: true,
-            internal_format: rt_internal,
+            internal_format: f.internal,
             write_enable: true,
-            writeback_format: rt_writeback,
+            writeback_format: f.writeback,
             writeback_block_format: BlockFormat::LINEAR,
             writeback_msaa: Msaa::SINGLE,
-            swizzle,
+            swizzle: f.swizzle,
+            srgb: f.srgb,
             writeback_buffer: RtBuffer {
                 base: t.gpu,
                 row_stride: t.row_stride,

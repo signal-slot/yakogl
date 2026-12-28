@@ -12,6 +12,7 @@
 //! | [`frame`] | the frame: tiler heap and context, local storage, framebuffer, fragment job, the kick's data |
 //! | [`draw`] | one draw: its descriptors and its jobs |
 //! | [`texture`] | a stage's texture and sampler tables |
+//! | [`target`] | a colour target's layout in the words of the descriptors |
 //! | [`preload`] | the frame shaders that load a kept target and depth/stencil buffer |
 
 pub mod draw;
@@ -19,6 +20,7 @@ pub mod frame;
 pub mod job;
 pub mod preload;
 pub mod program;
+pub mod target;
 pub mod texture;
 
 pub use frame::gpu_threads;

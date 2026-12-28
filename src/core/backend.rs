@@ -729,8 +729,9 @@ pub static HOST_FLOAT_RT_FORMATS: core::sync::atomic::AtomicU32 = core::sync::at
 /// what it writes and blending in linear space? The PowerVR does (the PBE's
 /// gamma over the F16 accumulation, the fragment shader's sRGB class), the
 /// GC7000 (the PE's sRGB bit) and the V3D (the TLB's SRGB8_ALPHA8 output
-/// format over a 16F tile buffer) do (docs/es3/srgb.md). A back end that
-/// cannot (the Mali) has the GL core accept the renderbuffer or texture
+/// format over a 16F tile buffer) do (docs/es3/srgb.md), and of the Malis the
+/// job manager's (`gpu::mali::renders_srgb`, asked by
+/// [`rt_format_drawable`]). A back end that cannot (arch 10's Mali) has the GL core accept the renderbuffer or texture
 /// level (ES 3.0 requires the format) and refuse a draw or clear into it by
 /// name rather than storing linear values as if they were encoded.
 pub const SRGB_RT: bool = cfg!(any(feature = "gpu-powervr", feature = "gpu-vivante", feature = "gpu-v3d"));
@@ -750,6 +751,10 @@ pub fn rt_format_drawable(format: u8) -> bool {
     if gles_surf_is_srgb(format) {
         #[cfg(feature = "host-test")]
         if HOST_SRGB_RT.load(core::sync::atomic::Ordering::Relaxed) {
+            return true;
+        }
+        #[cfg(feature = "gpu-mali")]
+        if crate::gpu::mali::renders_srgb() {
             return true;
         }
         return SRGB_RT;
