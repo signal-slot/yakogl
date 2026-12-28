@@ -10,12 +10,14 @@
 //! early return in an `if` that always returns is built (the
 //! `ret_outwrite_*` pairs), so is a function that returns a structure (the
 //! `struct_return_*` pairs): its `return e` fills the caller's variable in
-//! place, and so is a function with a path that ends without a return (the
+//! place, a structure constructor whose last argument is a structure or
+//! which takes a structure variable (`fn_struct_nested_fs`) included, and so
+//! is a function with a path that ends without a return (the
 //! `missing_returns_*` pairs, tests/mali_snir_missing_returns.rs).
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words.
 //! - [`REFUSED`]: the path refuses the program with the exact refusal text
-//!   given here; the product is marked Equal.
+//!   given here; the product gives Mesa's words.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -28,10 +30,9 @@ mod mali_ref;
 
 use yakogl::shaderc::online::mali::snir::{product, PassError};
 
-const LASTSTRUCT: &str = "glsl_to_nir: a structure constructor whose last argument is a structure (not built)";
-
 /// The programs the path compiles to Mesa's words, in the product too.
 const LOWERED: &[&str] = &[
+    "deqp_snfr_fn_struct_nested_fs",
     "deqp_snfr_fn_struct_struct_vs",
     "deqp_snfr_missing_returns_fs",
     "deqp_snfr_missing_returns_vs",
@@ -43,23 +44,16 @@ const LOWERED: &[&str] = &[
     "deqp_snfr_struct_return_vs",
 ];
 
-/// What the product (the GL core's compile and link) gives for a pair.
-enum Product {
-    /// Mesa's words, byte for byte.
-    Equal,
-}
-
-/// A program the path still refuses: its name, the path's refusal text
-/// now, and what the product gives.
+/// A program the path still refuses: its name and the path's refusal
+/// text now. The product (the GL core's compile and link) gives Mesa's
+/// words for it.
 struct Refused {
     name: &'static str,
     path: &'static str,
-    product: Product,
 }
 
 /// The programs the path still refuses.
-const REFUSED: &[Refused] =
-    &[Refused { name: "deqp_snfr_fn_struct_nested_fs", path: LASTSTRUCT, product: Product::Equal }];
+const REFUSED: &[Refused] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
@@ -129,10 +123,10 @@ fn each_refused_pair_stops_at_its_refusal_text() {
     let mut bad = Vec::new();
     for r in REFUSED {
         let name = r.name;
-        match (&r.product, mali_ref::outcome(name)) {
-            (Product::Equal, Ok(d)) if d.is_empty() => {}
-            (Product::Equal, Ok(d)) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
-            (Product::Equal, Err(e)) => bad.push(format!("{name}: the product refuses: {e}")),
+        match mali_ref::outcome(name) {
+            Ok(d) if d.is_empty() => {}
+            Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
+            Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
         }
         match path_differences(name) {
             Err(e) if e == r.path => {}

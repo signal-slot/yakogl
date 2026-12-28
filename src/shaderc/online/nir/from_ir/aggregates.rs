@@ -52,14 +52,15 @@
 //! - A constructor of a structure ([`Tx::record_ctor_store`]) assigns its
 //!   `record_ctor` field by field after every argument is made
 //!   ([`record_ctor_fields`]); an argument that is a structure's
-//!   constructor fills a `record_ctor` of its own, copied into the field
+//!   constructor fills a `record_ctor` of its own, copied into the field,
+//!   and a structure variable as the argument is copied into the field
 //!   ([`ctor_fields`]).
 //!
 //! What the IR does not say, or what is not built, is refused by name: an
 //! index that is no variable's read, a select among values that are not
 //! the elements of one array at one place of the chain, an array assigned
 //! whole (ES 3.00), a constructor of constants, of a structure nested
-//! deeper than one field or whose last argument is a structure, a
+//! deeper than one field by constructors, a
 //! structure GLSL grafts other than a constructor's (aggregate_select.rs),
 //! a 16-bit local other than an array of floats (a mediump matrix is the
 //! precision work's).
@@ -1375,22 +1376,60 @@ pub(super) fn holders(m: &Module<'_>) -> Result<(), PassError> {
 /// The key bit of an argument's own `record_ctor` ([`Tx::record_ctor_var`]).
 const INNER_CTOR: u32 = 1 << 31;
 
+/// What fills a field of a structure constructor.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FieldKind {
+    /// A leaf of one slot: the argument's value assigned to it.
+    Leaf,
+    /// A structure of leaves that an argument's own constructor fills
+    /// (`S(x, T(p, q))`), copied into the field.
+    Ctor,
+    /// A structure variable as the argument (`S(x, t)`): GLSL copies it
+    /// whole into the field (the structure at `src`'s first `len` steps).
+    Copy { src: Slot, len: usize },
+}
+
 /// A field of a structure constructor: its stores (`start`, `len` of the
-/// constructor's, in order), its type entry, and whether it is a
-/// structure, which an argument's constructor of its own fills.
+/// constructor's, in order), its type entry, and what fills it.
 #[derive(Clone, Copy)]
 struct CtorField {
     start: usize,
     len: usize,
     ty: u16,
-    nested: bool,
+    kind: FieldKind,
+}
+
+impl CtorField {
+    /// A structure argument: copied into the field whole.
+    fn nested(&self) -> bool {
+        self.kind != FieldKind::Leaf
+    }
+}
+
+/// The structure variable the stores `run` copy whole, of the type `ty`:
+/// the first slot of it and the length of its chain. `None` when a store
+/// is no whole read of a slot of a structure local, or the slots are not
+/// one structure of that type.
+fn copied_structure(m: &Module<'_>, run: &[ValueId], ty: u16) -> Option<(Slot, usize)> {
+    let mut src = [Slot { holder: Holder::Local { first: 0, ty: 0 }, k: 0 }; MAX_ELEMENTS];
+    for (k, s) in run.iter().enumerate() {
+        let &Op::StoreLocal { src: x, .. } = m.def(*s)? else { return None };
+        let op @ Op::LoadLocal { local, comps, index: None } = *m.def(x.val)? else { return None };
+        let whole = (0..usize::from(comps)).all(|c| usize::from(x.swizzle[c]) == c);
+        if !whole || !in_structure(m, local) {
+            return None;
+        }
+        *src.get_mut(k)? = load_slot(m, op)?;
+    }
+    let (s0, len, sty) = structure_of(m, &src[..run.len()]).ok()?;
+    same_type(m, ty, sty).then_some((s0, len))
 }
 
 /// The fields of the constructor `w` of the structure type `dty`: each a
-/// leaf of one slot, or a structure of such leaves that an argument's own
-/// constructor fills (`S(x, T(p, q), c)`). The last field a structure, a
-/// structure argument that is no constructor (a variable's copy), a
-/// deeper nesting, an array or a matrix member: refused.
+/// leaf of one slot, a structure of such leaves that an argument's own
+/// constructor fills (`S(x, T(p, q), c)`), or a structure variable copied
+/// whole (`S(x, t)`). A deeper nesting by constructor, an array or a
+/// matrix member: refused.
 fn ctor_fields(m: &Module<'_>, w: &Whole, dty: u16) -> Result<([CtorField; 64], usize), PassError> {
     let nested_refusal = || {
         shape("a constructor of a structure with a structure, array or matrix member (nested record_ctor: not built)")
@@ -1399,7 +1438,7 @@ fn ctor_fields(m: &Module<'_>, w: &Whole, dty: u16) -> Result<([CtorField; 64], 
         return Err(shape("a structure constructor"));
     };
     let leaf = |t: u16| matches!(m.aggregates.get(usize::from(t)), Some(Aggregate::Leaf { cols: 1, .. }));
-    let mut out = [CtorField { start: 0, len: 0, ty: 0, nested: false }; 64];
+    let mut out = [CtorField { start: 0, len: 0, ty: 0, kind: FieldKind::Leaf }; 64];
     let n = usize::from(fields);
     if n > out.len() {
         return Err(nested_refusal());
@@ -1410,38 +1449,47 @@ fn ctor_fields(m: &Module<'_>, w: &Whole, dty: u16) -> Result<([CtorField; 64], 
             return Err(shape("a structure constructor"));
         };
         *x = if leaf(ty) {
-            CtorField { start: at, len: 1, ty, nested: false }
+            CtorField { start: at, len: 1, ty, kind: FieldKind::Leaf }
         } else {
             let Some(&Aggregate::Struct { fields: g, .. }) = m.aggregates.get(usize::from(ty)) else {
                 return Err(nested_refusal());
             };
-            if !(0..usize::from(g)).all(|j| {
+            let len = slots(m, ty, 0).ok_or_else(nested_refusal)? as usize;
+            let run = w.stores[..w.n].get(at..at + len).ok_or_else(nested_refusal)?;
+            /* a structure variable as the argument: GLSL copies it whole
+             * into the field (a constructor of the variable's leaves read
+             * in order gives the same values) */
+            if let Some((src, l)) = copied_structure(m, run, ty) {
+                CtorField { start: at, len, ty, kind: FieldKind::Copy { src, len: l } }
+            } else if (0..usize::from(g)).all(|j| {
                 matches!(m.aggregates.get(usize::from(ty) + 1 + j), Some(&Aggregate::Field { ty: t, .. }) if leaf(t))
             }) {
+                CtorField { start: at, len, ty, kind: FieldKind::Ctor }
+            } else {
                 return Err(nested_refusal());
             }
-            CtorField { start: at, len: usize::from(g), ty, nested: true }
         };
         at += x.len;
     }
     if at != w.n {
         return Err(nested_refusal());
     }
-    if out[..n].last().is_some_and(|x| x.nested) {
-        return Err(shape("a structure constructor whose last argument is a structure (not built)"));
-    }
-    for x in out[..n].iter().filter(|x| x.nested) {
-        /* a structure variable as the argument: GLSL copies it whole into
-         * the field */
-        let copy = w.stores[x.start..x.start + x.len].iter().all(|s| {
-            matches!(m.def(*s), Some(&Op::StoreLocal { src, .. })
-                if matches!(m.def(src.val), Some(&Op::LoadLocal { local, index: None, .. }) if in_structure(m, local)))
-        });
-        if copy {
-            return Err(shape("a structure constructor with a structure variable as an argument (not built)"));
-        }
-    }
     Ok((out, n))
+}
+
+/// Whether the value `v` is read by the one instruction `by` alone.
+fn read_by_alone(m: &Module<'_>, v: ValueId, by: ValueId) -> bool {
+    let mut readers = 0;
+    let mut other = false;
+    for (i, x) in m.instrs.iter().enumerate() {
+        x.for_each_src(|s| {
+            if s.val == v {
+                readers += 1;
+                other |= i != by.0 as usize;
+            }
+        });
+    }
+    readers == 1 && !other
 }
 
 /// The field stores of a structure constructor that GLSL makes after the
@@ -1454,7 +1502,12 @@ fn ctor_fields(m: &Module<'_>, w: &Whole, dty: u16) -> Result<([CtorField; 64], 
 /// first field's store and the last, each field's store before the last
 /// is [`Chain::CtorLater`] of the last, as glsl_ir.rs `later_lanes` makes
 /// a vector constructor's lanes: [`defer_rhs`] makes its right-hand side
-/// there, where GLSL's tree grafting leaves it.
+/// there, where GLSL's tree grafting leaves it. When the last field is a
+/// structure, the last store is an argument's own, and
+/// [`Tx::record_ctor_store`] makes every field's assignment after it: the
+/// plain fields' stores are [`Chain::CtorTail`] of the last. The reads of a structure
+/// variable copied whole into a field are [`Chain::Inner`]: the copy reads
+/// the variable ([`Tx::record_ctor_store`]).
 pub(super) fn record_ctor_fields(m: &Module<'_>, chain: &mut [Chain]) {
     for i in 0..m.instrs.len() {
         let v = ValueId(i as u32);
@@ -1466,6 +1519,16 @@ pub(super) fn record_ctor_fields(m: &Module<'_>, chain: &mut [Chain]) {
         let Ok((_, _, dty)) = structure_of(m, &dst[..w.n]) else { continue };
         let Ok((groups, n)) = ctor_fields(m, &w, dty) else { continue };
         let stores = &w.stores[..w.n];
+        /* a structure variable's reads, copied by the field's copy */
+        for x in groups[..n].iter().filter(|x| matches!(x.kind, FieldKind::Copy { .. })) {
+            for &s in &stores[x.start..x.start + x.len] {
+                let Some(&Op::StoreLocal { src, .. }) = m.def(s) else { continue };
+                let r = src.val.0 as usize;
+                if chain[r] == Chain::No && read_by_alone(m, src.val, s) {
+                    chain[r] = Chain::Inner;
+                }
+            }
+        }
         /* another variable's store between the stores `a` and `b` */
         let other = |a: ValueId, b: ValueId| {
             (a.0 + 1..b.0).any(|k| {
@@ -1481,7 +1544,7 @@ pub(super) fn record_ctor_fields(m: &Module<'_>, chain: &mut [Chain]) {
             }
         };
         /* an argument's constructor: its fields after its arguments */
-        for x in groups[..n].iter().filter(|x| x.nested) {
+        for x in groups[..n].iter().filter(|x| x.kind == FieldKind::Ctor) {
             let run = &stores[x.start..x.start + x.len];
             if let (Some(&a), Some(&b)) = (run.first(), run.last()) {
                 if other(a, b) {
@@ -1490,13 +1553,23 @@ pub(super) fn record_ctor_fields(m: &Module<'_>, chain: &mut [Chain]) {
             }
         }
         /* the plain fields after every argument (a structure argument's
-         * stores among them) */
+         * stores among them); after the last when it is an argument's own
+         * ([`Tx::record_ctor_store`]) */
         let (Some(&first), Some(&last)) = (stores.first(), stores.last()) else { continue };
-        let nested = groups[..n].iter().any(|x| x.nested);
+        if groups[..n].last().is_some_and(|x| x.nested()) {
+            for x in groups[..n].iter().filter(|x| !x.nested()) {
+                let s = stores[x.start];
+                if chain[s.0 as usize] == Chain::No {
+                    chain[s.0 as usize] = Chain::CtorTail(last.0);
+                }
+            }
+            continue;
+        }
+        let nested = groups[..n].iter().any(|x| x.nested());
         if !nested && !other(first, last) {
             continue;
         }
-        for x in groups[..n].iter().filter(|x| !x.nested) {
+        for x in groups[..n].iter().filter(|x| !x.nested()) {
             let s = stores[x.start];
             if s != last && chain[s.0 as usize] == Chain::No {
                 chain[s.0 as usize] = Chain::CtorLater { last: last.0, first: false };
@@ -1851,7 +1924,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// a `record_ctor` of its own, each of its fields at its store; the
     /// outer `record_ctor`'s field is then a copy of it, made in the
     /// field's turn: before the next plain field's assignment
-    /// ([`record_ctor_fields`] makes those at the last store).
+    /// ([`record_ctor_fields`] makes those at the last store). A structure
+    /// variable as the argument is so copied too, from its own chain. When
+    /// the last field is a structure, the last store is an argument's, and
+    /// every field of the outer `record_ctor` is assigned after it, in
+    /// order ([`Chain::CtorTail`]).
     fn record_ctor_store(&mut self, w: &Whole, k: usize, d0: Slot, dlen: usize, dty: u16) -> Result<(), PassError> {
         let m = self.m;
         let mut constant = true;
@@ -1885,30 +1962,67 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let Some(&Op::StoreLocal { src, write_mask, .. }) = m.def(w.stores[k]) else {
             return Err(shape("a structure constructor"));
         };
-        if field.nested {
+        let last = k + 1 == w.n;
+        /* the last field a structure: every field's assignment after the
+         * last argument's statements, at the last store
+         * ([`record_ctor_fields`]) */
+        let tail = groups[..n].last().is_some_and(|x| x.nested());
+        match field.kind {
             /* the argument's own record_ctor, its field `k - start` */
-            let key = w.stores[field.start].0 | INNER_CTOR;
-            let rc = self.record_ctor_var(key, field.ty)?;
-            return self.ctor_field_store(rc, (k - field.start) as u32, src, write_mask);
+            FieldKind::Ctor => {
+                let key = w.stores[field.start].0 | INNER_CTOR;
+                let rc = self.record_ctor_var(key, field.ty)?;
+                self.ctor_field_store(rc, (k - field.start) as u32, src, write_mask)?;
+                if !last {
+                    return Ok(());
+                }
+            }
+            /* read by the field's copy */
+            FieldKind::Copy { .. } => {
+                if self.chain[src.val.0 as usize] != Chain::Inner {
+                    return Err(shape(
+                        "a structure constructor with a structure variable as an argument read again (not built)",
+                    ));
+                }
+                if !last {
+                    return Ok(());
+                }
+            }
+            /* made by the last store ([`Chain::CtorTail`], below) */
+            FieldKind::Leaf if tail => {
+                let rc = self.record_ctor_var(w.stores[0].0, dty)?;
+                return self.ctor_field_store(rc, g as u32, src, write_mask);
+            }
+            FieldKind::Leaf => {}
         }
         let rc = self.record_ctor_var(w.stores[0].0, dty)?;
-        /* the copies of the structure arguments since the last plain field */
-        let mut f0 = g;
-        while f0 > 0 && groups[f0 - 1].nested {
-            f0 -= 1;
+        if tail {
+            for (f, x) in groups[..n].iter().enumerate() {
+                if x.nested() {
+                    self.ctor_field_copy(rc, f, x, w)?;
+                    continue;
+                }
+                /* the plain field's store, its right-hand side with it */
+                let s = w.stores[x.start];
+                if self.chain[s.0 as usize] != Chain::CtorTail(w.stores[w.n - 1].0) {
+                    return Err(shape("a structure constructor whose field is stored out of its order"));
+                }
+                self.chain[s.0 as usize] = Chain::No;
+                self.instr(s)?;
+            }
+        } else {
+            /* the copies of the structure arguments since the last plain
+             * field */
+            let mut f0 = g;
+            while f0 > 0 && groups[f0 - 1].nested() {
+                f0 -= 1;
+            }
+            for (f, x) in groups.iter().enumerate().take(g).skip(f0) {
+                self.ctor_field_copy(rc, f, x, w)?;
+            }
+            self.ctor_field_store(rc, g as u32, src, write_mask)?;
         }
-        for (f, x) in groups.iter().enumerate().take(g).skip(f0) {
-            let inner = self.record_ctor_var(w.stores[x.start].0 | INNER_CTOR, x.ty)?;
-            let dd = self.b.deref_var(rc)?;
-            let dd = self.b.sh.deref_struct_create(dd, f as u32)?;
-            self.b.insert(dd)?;
-            let dd = self.b.sh.instr(dd).def;
-            let sd = self.b.deref_var(inner)?;
-            self.split_copy(dd, sd, x.ty, 1)?;
-            self.end_statement()?;
-        }
-        self.ctor_field_store(rc, g as u32, src, write_mask)?;
-        if k + 1 < w.n {
+        if !last {
             return Ok(());
         }
         /* grafted into the structure's one copy (aggregate_select.rs) */
@@ -1918,6 +2032,26 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let dd = self.chain_deref(d0, dlen, None)?;
         let sd = self.b.deref_var(rc)?;
         self.split_copy(dd, sd, dty, 0)?;
+        self.end_statement()
+    }
+
+    /// The assignment of the structure argument `x` to field `f` of the
+    /// `record_ctor` `rc` of the constructor `w`: `nir_copy_deref` of the
+    /// field's chain and of the argument's (its own `record_ctor`, or the
+    /// structure variable's chain), split and lowered ([`Tx::split_copy`]).
+    fn ctor_field_copy(&mut self, rc: VarId, f: usize, x: &CtorField, w: &Whole) -> Result<(), PassError> {
+        let dd = self.b.deref_var(rc)?;
+        let dd = self.b.sh.deref_struct_create(dd, f as u32)?;
+        self.b.insert(dd)?;
+        let dd = self.b.sh.instr(dd).def;
+        let sd = match x.kind {
+            FieldKind::Copy { src, len } => self.chain_deref(src, len, None)?,
+            _ => {
+                let inner = self.record_ctor_var(w.stores[x.start].0 | INNER_CTOR, x.ty)?;
+                self.b.deref_var(inner)?
+            }
+        };
+        self.split_copy(dd, sd, x.ty, 1)?;
         self.end_statement()
     }
 

@@ -50,6 +50,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             | Chain::Arg { .. }
             | Chain::Index(_)
             | Chain::CtorLater { .. }
+            | Chain::CtorTail(_)
             | Chain::Dead
             | Chain::VecMatPart => return Ok(()),
             /* a vector times a matrix (vec_mat.rs) */

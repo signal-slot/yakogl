@@ -1033,9 +1033,14 @@ pub(super) fn defer_rhs(
         /* a constructor's lane made with its last store ([`ctors`]): its
          * right-hand side goes with it, past the statements in between */
         let (later, upto) = match chain[id.0 as usize] {
-            Chain::CtorLater { last, .. } => (true, at(last)),
+            Chain::CtorLater { last, .. } | Chain::CtorTail(last) => (true, at(last)),
             /* the last lane, which the earlier ones are made ahead of */
-            _ => (chain.iter().any(|c| matches!(*c, Chain::CtorLater { last, .. } if last == id.0)), p),
+            _ => (
+                chain
+                    .iter()
+                    .any(|c| matches!(*c, Chain::CtorLater { last, .. } | Chain::CtorTail(last) if last == id.0)),
+                p,
+            ),
         };
         if ahead || later || roots > 0 {
             /* a local the moved tree reads (a grafted right-hand side's
