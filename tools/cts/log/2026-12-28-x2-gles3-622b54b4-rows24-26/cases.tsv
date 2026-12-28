@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-28-x2-gles3-622b54b4-rows24-26: one line per case, read from the i.MX8MP count table results.tsv by tools/cts/slices.py cases --mustpass tools/cts/gles3-mustpass.txt
+case	status	value	detail
+dEQP-GLES3.functional.multisample.fbo_max_samples.proportionality_alpha_to_coverage	Fail	-	
+dEQP-GLES3.functional.multisample.fbo_max_samples.proportionality_sample_coverage	Fail	-	
+dEQP-GLES3.functional.multisample.fbo_max_samples.proportionality_sample_coverage_inverted	Fail	-	
+dEQP-GLES3.functional.multisample.fbo_max_samples.sample_coverage_invert	Fail	-	
+dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer_multisample	Fail	-	
+dEQP-GLES3.functional.negative_api.buffer.read_pixels_fbo_format_mismatch	Fail	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.interpolation.lines_wide	Fail	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.primitives.lines_wide	Fail	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_singlesample.interpolation.lines	Fail	-	
+dEQP-GLES3.functional.rasterization.fbo.texture_2d.interpolation.lines	Fail	-	
+dEQP-GLES3.functional.rasterization.interpolation.basic.line_strip	Fail	-	
+dEQP-GLES3.functional.rasterization.interpolation.basic.lines	Fail	-	
+dEQP-GLES3.functional.rasterization.interpolation.projected.lines	Fail	-	
