@@ -2058,8 +2058,11 @@ impl<'a> Lower<'_, 'a> {
                 _ if is_array || count > 1 => Run::Array(count),
                 _ => Run::Single,
             };
+            /* of the output's own type: an ES 3.00 int or uint output is no
+             * float slot */
+            let scalar = declared.map_or(ir::ScalarType::F32, |t| self.scalar_of_type(t.base));
             for _ in 0..run.slots() {
-                self.push_local(ir::VarDecl { name, ty: ir::Type::new(ir::ScalarType::F32, comps), array_len: 1 })?;
+                self.push_local(ir::VarDecl { name, ty: ir::Type::new(scalar, comps), array_len: 1 })?;
             }
             let mut l = Local::scalar(name, id, comps);
             l.run = run;
