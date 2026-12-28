@@ -5115,7 +5115,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
     let ds_layout = if in_place.is_some()
         || (shadow_want.is_some() || depth_only || owned_ds)
             && super::ds_cache::layout_free(key, Layout::SuperTiled)
-            && (!owned_ds || super::ds_cache::shadow_depth_tiled_ok(gl, 1))
+            && (!owned_ds || super::ds_cache::owned_ds_tiled_ok(gl, 1))
     {
         Layout::SuperTiled
     } else {

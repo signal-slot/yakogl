@@ -307,6 +307,22 @@ pub fn shadow_depth_tiled_ok(gl: &GlesDraw, scale: u32) -> bool {
     pe_private(gl, scale) || depth_texture_tiled_ok(gl, scale)
 }
 
+/// May the depth/stencil surface beside an owned TILED colour level be laid
+/// out `SuperTiled`? What [`shadow_depth_tiled_ok`] allows, and a stencil-only
+/// plane (no depth attachment, an ES 2.0 GL_STENCIL_INDEX8 renderbuffer) that
+/// only the pixel engine reads: scale 1, neither the window's (bit 31) nor a
+/// texture's (bit 30). Mesa's etnaviv has no S8 surface: such a plane is a
+/// Z24S8 resource, tiled like every depth/stencil resource beside a TILED
+/// colour target (etnaviv_resource.c, `etna_resource_create`); the surface
+/// here is D24S8 with its depth never tested or written. Asked only for an
+/// owned target (`backend::draw_one`).
+pub fn owned_ds_tiled_ok(gl: &GlesDraw, scale: u32) -> bool {
+    const TEXTURE: u32 = 1 << 30;
+    const WINDOW: u32 = 1 << 31;
+    shadow_depth_tiled_ok(gl, scale)
+        || (scale == 1 && gl.depth_id == 0 && gl.stencil_id != 0 && gl.stencil_id & (TEXTURE | WINDOW) == 0)
+}
+
 /// The rule W12a's two arms share ([`depth_only_tiled_ok`],
 /// [`shadow_depth_tiled_ok`]): scale 1, a depth plane, neither plane the
 /// window's (bit 31), and no stencil plane but the depth object's own. A
