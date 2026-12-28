@@ -19,7 +19,7 @@ use std::vec;
 use std::vec::Vec;
 
 use super::super::fau::FauWord;
-use super::product_bifrost::{compile_pair, BiPush, BifrostProgram, VsVarying, VERT_ATTRIB_GENERIC0};
+use super::product_bifrost::{compile_pair, AttributeBase, BiPush, BifrostProgram, VsVarying, VERT_ATTRIB_GENERIC0};
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::mali_codegen::Sources;
 use crate::shaderc::online::store;
@@ -406,6 +406,23 @@ fn es3_integer_operations_are_mesa_s() {
     programs_are_mesa_s("es3int");
 }
 
+/// tools/mali/testdata/v7/es3uint: uint locals, uint uniforms and int and
+/// uint vertex inputs of GLSL ES 3.00 (drawn by tools/mali/texc_refs.py
+/// --dir es3uint); the type of each attribute record, which the draw's
+/// attribute descriptors take their format from
+/// (tools/mali/panfrost/jm_ref/gl's int_attribs).
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn es3_uints_and_integer_inputs_are_mesa_s() {
+    programs_are_mesa_s("es3uint");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata/v7/es3uint");
+    let read = |n: &str| std::fs::read_to_string(dir.join(n)).unwrap();
+    let p = compile(&read("inputs.vert"), &read("inputs.frag")).unwrap_or_else(|e| panic!("{e}"));
+    let types: Vec<AttributeBase> = p.vs.attributes.iter().map(|a| a.1).collect();
+    use AttributeBase::{Float, Int, Uint};
+    assert_eq!(types, [Float, Int, Uint, Int, Uint]);
+}
+
 /// Trees of int `min` and `max` GLSL's own passes change
 /// (opt_minmax.cpp, opt_rebalance_tree.cpp), which are not modelled, are
 /// refused by name, and the constants C leaves undefined.
@@ -423,7 +440,7 @@ fn es3_integer_shapes_not_modelled_are_refused_by_name() {
             "#version 300 es\nprecision highp float; precision highp int; in vec4 v; uniform int u; \
              layout(location = 0) out vec4 o; void main() {{ int i = int(v.x); o = vec4({e}); }}"
         );
-        let got = compile(vs, &fs).map(|_| ()).map_err(|e| format!("{e}"));
+        let got = compile(vs, &fs).map(|_| ()).map_err(|e| e.to_string());
         assert!(matches!(&got, Err(g) if g.contains(want)), "{e}: {got:?}");
     }
 }
@@ -618,7 +635,7 @@ fn a_keyed_vertex_look_up_switches_to_magnification_at_one_half() {
 #[test]
 fn a_location_whose_last_load_the_back_end_folds_keeps_its_record() {
     let p = compile(&jm_ref("gl/attr_latefold.vert"), &jm_ref("gl/attr_latefold.frag")).expect("compiles");
-    assert_eq!(p.vs.attributes, [15, 16, 17], "p, d, b at records 0, 1, 2");
+    assert_eq!(p.vs.attributes, [15, 16, 17].map(|s| (s, AttributeBase::Float)), "p, d, b at records 0, 1, 2");
 }
 
 /// The scratch running out is the refusal of the run it ran out in, not
@@ -695,7 +712,7 @@ fn is_bytes(code: &[u8], want: &[u8]) -> bool {
 fn bind_aliasing_max_cond_is_mesa_s_program() {
     let map = bind_aliasing_map(|_| false);
     let p = compile_mapped(&jm_ref("gl/alias_max_cond.vert"), &jm_ref("gl/alias.frag"), &map).expect("compiles");
-    let at: Vec<u8> = p.vs.attributes.iter().map(|s| s - VERT_ATTRIB_GENERIC0).collect();
+    let at: Vec<u8> = p.vs.attributes.iter().map(|(s, _)| s - VERT_ATTRIB_GENERIC0).collect();
     assert_eq!(at, (0..16).collect::<Vec<u8>>(), "one record a location, in location order");
     let (offset, _, _) = p.vs.secondary.expect("an IDVS varying program");
     let code = &p.vs.stage.code;
@@ -719,6 +736,6 @@ fn bind_aliasing_max_cond_is_mesa_s_program() {
 fn bind_aliasing_max_inactive_compiles_at_the_bound_locations() {
     let map = bind_aliasing_map(|i| i >= 16);
     let p = compile_mapped(&jm_ref("gl/alias_max_inactive.vert"), &jm_ref("gl/alias.frag"), &map).expect("compiles");
-    let at: Vec<u8> = p.vs.attributes.iter().map(|s| s - VERT_ATTRIB_GENERIC0).collect();
+    let at: Vec<u8> = p.vs.attributes.iter().map(|(s, _)| s - VERT_ATTRIB_GENERIC0).collect();
     assert_eq!(at, (0..16).collect::<Vec<u8>>(), "one record a location, in location order");
 }

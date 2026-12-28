@@ -167,6 +167,16 @@ pub enum VsVarying {
     PointSize,
 }
 
+/// The scalar type of an attribute's variable. An int's or a uint's load
+/// takes the record's own format (`bi_emit_load_attr`: the `auto` register
+/// format), so the draw gives it an integer one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum AttributeBase {
+    Float,
+    Int,
+    Uint,
+}
+
 /// The vertex shader: the position program with the varying program
 /// after it in one binary, or (gl_PointSize below arch 9, `bi_should_idvs`,
 /// bifrost_nir.c:1170-1187) its one program without IDVS.
@@ -180,8 +190,9 @@ pub struct BifrostVertex {
     /// The varying program: (offset in `stage.code`, `work_reg_count`,
     /// `preload`), when it has bytes (`vs.secondary_enable`).
     pub secondary: Option<(u32, u32, u64)>,
-    /// Attribute record r's `VERT_ATTRIB_*` slot, records from 0.
-    pub attributes: Vec<u8>,
+    /// Attribute record r's `VERT_ATTRIB_*` slot and the scalar type of
+    /// its variable, records from 0.
+    pub attributes: Vec<(u8, AttributeBase)>,
     /// The varying layout, slot by slot.
     pub varyings: Vec<VsVarying>,
     /// `generic_size_B`: the general buffer's bytes a vertex.
@@ -402,7 +413,7 @@ struct VsRun {
     loads: Vec<(u32, u8)>,
     /// (record, `VERT_ATTRIB_*` slot) of each input variable the link
     /// numbered ([`numbered_inputs`]).
-    inputs: Vec<(u32, u8)>,
+    inputs: Vec<(u32, u8, AttributeBase)>,
     /// The sampler bindings by descriptor index, and the cube ones.
     samplers: (Vec<u8>, u64),
 }
@@ -753,7 +764,7 @@ fn compile_linked(mut p: Linked<'_>, gpu_id: u32) -> R<BifrostProgram> {
 /// (`bifrost_preprocess_nir`'s `bi_optimize_loop`) removed the location's
 /// last load, which keeps its record (snir/select.rs `numbered_attributes`,
 /// the same rule on arch 10).
-fn numbered_inputs(sh: &Shader) -> R<Vec<(u32, u8)>> {
+fn numbered_inputs(sh: &Shader) -> R<Vec<(u32, u8, AttributeBase)>> {
     let mut out = Vec::new();
     for k in 0..sh.num_vars() {
         let v = sh.var(super::VarId(k));
@@ -761,7 +772,12 @@ fn numbered_inputs(sh: &Shader) -> R<Vec<(u32, u8)>> {
             continue;
         }
         let Ok(slot) = u8::try_from(v.location) else { return refuse("an input variable without a slot") };
-        out.push((v.driver_location, slot));
+        let base = match v.ty.base {
+            super::BaseType::Int => AttributeBase::Int,
+            super::BaseType::Uint => AttributeBase::Uint,
+            _ => AttributeBase::Float,
+        };
+        out.push((v.driver_location, slot, base));
     }
     Ok(out)
 }
@@ -774,21 +790,21 @@ fn numbered_inputs(sh: &Shader) -> R<Vec<(u32, u8)>> {
 /// the runs of the vertex shader's variants. A load whose base no input
 /// variable numbers, a record of two slots or a hole in the records is
 /// refused.
-fn attribute_records(runs: &[&VsRun]) -> R<Vec<u8>> {
-    let mut records: Vec<(u32, u8)> = runs.iter().flat_map(|r| r.inputs.iter().copied()).collect();
+fn attribute_records(runs: &[&VsRun]) -> R<Vec<(u8, AttributeBase)>> {
+    let mut records: Vec<(u32, u8, AttributeBase)> = runs.iter().flat_map(|r| r.inputs.iter().copied()).collect();
     records.sort_unstable();
     records.dedup();
     for r in runs {
-        if r.loads.iter().any(|l| !records.contains(l)) {
+        if r.loads.iter().any(|l| !records.iter().any(|&(n, slot, _)| (n, slot) == *l)) {
             return refuse("an attribute load whose base no input variable numbers");
         }
     }
     let mut attributes = Vec::new();
-    for (k, &(record, slot)) in records.iter().enumerate() {
+    for (k, &(record, slot, base)) in records.iter().enumerate() {
         if record as usize != k {
             return refuse("attribute records that are not one a location from 0");
         }
-        attributes.push(slot);
+        attributes.push((slot, base));
     }
     Ok(attributes)
 }
@@ -906,7 +922,7 @@ fn fed(p: &BifrostProgram) -> R<()> {
             }
         }
     }
-    if p.vs.attributes.iter().any(|&slot| slot < VERT_ATTRIB_GENERIC0) {
+    if p.vs.attributes.iter().any(|&(slot, _)| slot < VERT_ATTRIB_GENERIC0) {
         return refuse(NOT_FED_ATTRIBUTE);
     }
     Ok(())
@@ -935,7 +951,7 @@ pub struct KeptVertex<'k> {
     pub stage: KeptStage<'k>,
     pub idvs: bool,
     pub secondary: Option<(u32, u32, u64)>,
-    pub attributes: &'k [u8],
+    pub attributes: &'k [(u8, AttributeBase)],
     pub varyings: &'k [VsVarying],
     pub generic_size: u32,
     pub moved: &'k [MovedRow],
@@ -989,7 +1005,7 @@ impl<'k> KeptProgram<'k> {
     /// The GL location attribute record `r` reads (its `VERT_ATTRIB_*`
     /// slot less [`VERT_ATTRIB_GENERIC0`]; [`fed`] refuses any other).
     pub fn attribute_location(&self, r: usize) -> Option<u8> {
-        self.vs.attributes.get(r).and_then(|s| s.checked_sub(VERT_ATTRIB_GENERIC0))
+        self.vs.attributes.get(r).and_then(|(s, _)| s.checked_sub(VERT_ATTRIB_GENERIC0))
     }
 }
 

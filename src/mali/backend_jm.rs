@@ -701,7 +701,8 @@ mod programs {
     use crate::mali::draw::{DrawCall, PushWord, StageInfo, Sysval, UboRow};
     use crate::mali::genxml::v7::{Format, RegisterFileFormat, RgbComponentOrder};
     use crate::mali::jm::program::{
-        MessagePreload, Program as JmProgram, ProgramInfo, Secondary, Stage, Varying, VaryingSlot, MAX_BLEND_TYPES,
+        AttributeBase, MessagePreload, Program as JmProgram, ProgramInfo, Secondary, Stage, Varying, VaryingSlot,
+        MAX_BLEND_TYPES,
     };
     use crate::shaderc::online::mali::blend::Key as BlendKey;
     use crate::shaderc::online::mali::fau::FauWord;
@@ -734,6 +735,8 @@ mod programs {
         fs: Tables,
         /// (GL location, attribute record) of each record.
         attributes: Vec<(u8, u8)>,
+        /// The scalar type of each record's variable.
+        attribute_types: Vec<AttributeBase>,
     }
 
     /// The draw's program: the one its link compiled for GPU `gpu_id`,
@@ -872,15 +875,22 @@ mod programs {
             });
         }
         let mut attributes = Vec::new();
-        for (r, &slot) in p.vs.attributes.iter().enumerate() {
+        let mut attribute_types = Vec::new();
+        for (r, &(slot, base)) in p.vs.attributes.iter().enumerate() {
             let loc = slot.checked_sub(VERT_ATTRIB_GENERIC0).ok_or(FrameError::NotBuilt(NOT_BUILT_JM_ATTRIBUTE))?;
             attributes.push((loc, r as u8));
+            attribute_types.push(match base {
+                product_bifrost::AttributeBase::Float => AttributeBase::Float,
+                product_bifrost::AttributeBase::Int => AttributeBase::Int,
+                product_bifrost::AttributeBase::Uint => AttributeBase::Uint,
+            });
         }
         Ok(Compiled {
             program: p,
             vs: Tables { sysvals: vs_sysvals, push: vs_push, ubo: vs_ubo, varyings: vs_varyings },
             fs: Tables { sysvals: fs_sysvals, push: fs_push, ubo: fs_ubo, varyings: fs_varyings },
             attributes,
+            attribute_types,
         })
     }
 
@@ -914,6 +924,7 @@ mod programs {
             work_reg_count: v.stage.work_reg_count,
             preload: v.stage.preload,
             attribute_count: c.attributes.len() as u32,
+            attribute_types: &c.attribute_types,
             varyings: &c.vs.varyings,
             ubo_count: v.stage.ubo_count,
             texture_count: 0,
@@ -962,6 +973,7 @@ mod programs {
             work_reg_count: f.stage.work_reg_count,
             preload: f.stage.preload,
             attribute_count: 0,
+            attribute_types: &[],
             varyings: &c.fs.varyings,
             ubo_count: f.stage.ubo_count,
             texture_count: 0,
@@ -1125,6 +1137,7 @@ mod programs {
             work_reg_count: p.work_reg_count,
             preload: p.preload,
             attribute_count: 0,
+            attribute_types: &[],
             varyings: &FRAME_SHADER_VARYINGS,
             ubo_count: 0,
             texture_count: p.textures,

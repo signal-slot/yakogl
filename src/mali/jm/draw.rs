@@ -38,7 +38,7 @@ use super::super::genxml::v7::{
     ShaderRegisterAllocation, Stencil, TilerJob, TilerPointer, UniformBuffer, VarTexPreload, Viewport,
 };
 use super::frame::{local_storage_block, tiler_context, Context, OpenFrame};
-use super::program::{MessagePreload as Msg, Program, ProgramInfo, Stage, VaryingSlot};
+use super::program::{AttributeBase, MessagePreload as Msg, Program, ProgramInfo, Stage, VaryingSlot};
 use super::texture;
 
 /// A draw the builder does not build yet.
@@ -685,12 +685,25 @@ pub fn add_draw(
             AttributeBuffer { type_: AttributeType::_1D, pointer: addr, stride: a.stride, size, ..Default::default() };
         desc.write(attr_bufs, i * AttributeBuffer::LENGTH, &buf.pack()?)?;
         /* the format of `components` 32-bit floats (pan_format.c:451-454:
-         * R32F, RG32F, RGB32F, RGBA32F; the component order RGB1 below four) */
-        let (f, order) = match a.components {
-            1 => (Format::R32F, RgbComponentOrder::RGB1),
-            2 => (Format::RG32F, RgbComponentOrder::RGB1),
-            3 => (Format::RGB32F, RgbComponentOrder::RGB1),
-            _ => (Format::RGBA32F, RgbComponentOrder::RGBA),
+         * R32F, RG32F, RGB32F, RGBA32F; the component order RGB1 below four),
+         * or of 32-bit integers for an int or uint input, whose load
+         * converts nothing (:435-443, :537-547: the same orders), which the
+         * GL core widened glVertexAttribIPointer's array to */
+        let order = if a.components < 4 { RgbComponentOrder::RGB1 } else { RgbComponentOrder::RGBA };
+        let base = vs.attribute_types.get(i).copied().unwrap_or(AttributeBase::Float);
+        let f = match (base, a.components) {
+            (AttributeBase::Float, 1) => Format::R32F,
+            (AttributeBase::Float, 2) => Format::RG32F,
+            (AttributeBase::Float, 3) => Format::RGB32F,
+            (AttributeBase::Float, _) => Format::RGBA32F,
+            (AttributeBase::Int, 1) => Format::R32I,
+            (AttributeBase::Int, 2) => Format::RG32I,
+            (AttributeBase::Int, 3) => Format::RGB32I,
+            (AttributeBase::Int, _) => Format::RGBA32I,
+            (AttributeBase::Uint, 1) => Format::R32UI,
+            (AttributeBase::Uint, 2) => Format::RG32UI,
+            (AttributeBase::Uint, 3) => Format::RGB32UI,
+            (AttributeBase::Uint, _) => Format::RGBA32UI,
         };
         let rec = Attribute {
             buffer_index: i as u32,

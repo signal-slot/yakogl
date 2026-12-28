@@ -115,14 +115,18 @@ pub(super) fn bits_of(base: BaseType) -> u8 {
     }
 }
 
-/// (components, rows, columns, base) of an int or bool GL type (a uniform's
-/// `gl_type`).
+/// (components, rows, columns, base) of an int, uint or bool GL type (a
+/// uniform's or an attribute's `gl_type`).
 pub(super) fn int_bool_type(gl_type: u16) -> Option<(u8, u8, u8, BaseType)> {
     Some(match gl_type {
         0x1404 => (1, 1, 1, BaseType::Int),
         0x8B53 => (2, 2, 1, BaseType::Int),
         0x8B54 => (3, 3, 1, BaseType::Int),
         0x8B55 => (4, 4, 1, BaseType::Int),
+        0x1405 => (1, 1, 1, BaseType::Uint),
+        0x8DC6 => (2, 2, 1, BaseType::Uint),
+        0x8DC7 => (3, 3, 1, BaseType::Uint),
+        0x8DC8 => (4, 4, 1, BaseType::Uint),
         0x8B56 => (1, 1, 1, BaseType::Bool),
         0x8B57 => (2, 2, 1, BaseType::Bool),
         0x8B58 => (3, 3, 1, BaseType::Bool),

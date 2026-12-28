@@ -124,8 +124,7 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
     for (l, d) in m.locals.iter().enumerate() {
         let int_bool = match d.ty.scalar {
             ScalarType::F32 => false,
-            ScalarType::I32 | ScalarType::Bool => true,
-            ScalarType::U32 => return out("a uint local (ES 3.00)"),
+            ScalarType::I32 | ScalarType::U32 | ScalarType::Bool => true,
         };
         if d.array_len > 1 {
             return out("a local array");
@@ -181,6 +180,11 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
     Ok(())
 }
 
+/// An int, uint or bool scalar or vector uniform's GL type.
+fn int_uniform(gl_type: u16) -> bool {
+    matches!(gl_type, 0x1404 | 0x1405 | 0x8B53..=0x8B59 | 0x8DC6..=0x8DC8)
+}
+
 /// The conditions of section 1 on one instruction.
 fn owns_op(m: &Module<'_>, op: &Op) -> Result<(), PassError> {
     let out = |what| Err(PassError::Refused { pass: PASS, shape: what });
@@ -193,9 +197,9 @@ fn owns_op(m: &Module<'_>, op: &Op) -> Result<(), PassError> {
             };
             match m.uniforms.iter().find(at) {
                 Some(u) if ValueKind::of_block_gl_type(u.gl_type) == ValueKind::Float => {}
-                /* int, ivecN, bool, bvecN (from_ir/int_bool.rs) */
-                Some(u) if matches!(u.gl_type, 0x1404 | 0x8B53..=0x8B59) => {}
-                _ => return out("a uint uniform (ES 3.00)"),
+                /* int, ivecN, bool, bvecN, uint, uvecN (from_ir/int_bool.rs) */
+                Some(u) if int_uniform(u.gl_type) => {}
+                _ => return out("a uniform with no declaration"),
             }
         }
         Op::ConstI32(_) | Op::ConstBool(_) => {}
@@ -203,7 +207,7 @@ fn owns_op(m: &Module<'_>, op: &Op) -> Result<(), PassError> {
          * (from_ir/uniform_index.rs) */
         Op::LoadUniformIdx { base_dw, .. } => match m.uniforms.iter().find(|u| u.dword_off == base_dw) {
             Some(u)
-                if matches!(u.gl_type, 0x1406 | 0x8B50..=0x8B52 | 0x1404 | 0x8B53..=0x8B59)
+                if (matches!(u.gl_type, 0x1406 | 0x8B50..=0x8B52) || int_uniform(u.gl_type))
                     && (!u.name.contains('.') || !u.name.starts_with("gl_")) => {}
             _ => return out("a uniform read at a run-time index"),
         },
@@ -212,10 +216,10 @@ fn owns_op(m: &Module<'_>, op: &Op) -> Result<(), PassError> {
         }
         Op::LoadLocal { .. } | Op::StoreLocal { .. } => {}
         Op::LoadInput { slot, .. } => match slot {
-            IoSlot::Attrib(_) | IoSlot::Varying(_)
+            IoSlot::Varying(_)
                 if ValueKind::of_input(slot, m.inputs.iter().find(|d| d.slot() == slot)) != ValueKind::Float =>
             {
-                return out("an int input")
+                return out("an int input varying (flat)")
             }
             IoSlot::Attrib(_) if m.stage == SHC_STAGE_VERTEX => {}
             IoSlot::Varying(_) if m.stage == SHC_STAGE_FRAGMENT => {}

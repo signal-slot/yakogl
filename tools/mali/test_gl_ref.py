@@ -87,9 +87,15 @@ class UniformValues(unittest.TestCase):
     def test_values_by_type(self):
         self.assertEqual(gl_ref.uniform_components(0, "vec2"), (True, [16.0, 17.0]))
         self.assertEqual(gl_ref.uniform_components(1, "ivec3"), (False, [32, 33, 34]))
+        self.assertEqual(gl_ref.uniform_components(1, "uvec2"), (False, [32, 33]))
+        self.assertEqual(gl_ref.uniform_components(0, "mat2x3"), (True, [16.0, 17.0, 18.0, 19.0, 20.0, 21.0]))
         # a bool is true where its component is even: both values in a bvecN
         self.assertEqual(gl_ref.uniform_components(2, "bool"), (False, [1]))
         self.assertEqual(gl_ref.uniform_components(2, "bvec4"), (False, [1, 0, 1, 0]))
+
+    def test_integer_attributes(self):
+        text = "#version 300 es\nin vec4 p; in highp ivec2 i, j;\nlayout(location = 3) in uint u;\nvoid main() {}\n"
+        self.assertEqual(gl_ref.attribute_integers_es3(text), {"i": 0x1404, "j": 0x1404, "u": 0x1405})
 
     def test_a_type_without_values_is_named(self):
         self.assertIsNone(gl_ref.uniform_components(0, "Light"))
