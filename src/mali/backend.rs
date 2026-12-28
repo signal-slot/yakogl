@@ -4283,7 +4283,15 @@ fn add_to_open(g: &mut MaliState, d: &GlesDraw, ctx: &frame::Context) -> Result<
 /// (its line is logged by [`alloc`]).
 fn grow_data(g: &mut MaliState, need: usize, align: u64) -> bool {
     let Some(o) = g.open else { return false };
-    grow_chunks(&mut g.slots[o.slot].data_chunks, o.tops.data.chunk, "data", DATA_BYTES, need, align)
+    grow_chunks(
+        &mut g.slots[o.slot].data_chunks,
+        o.tops.data.chunk,
+        "data",
+        DATA_BYTES,
+        need,
+        align,
+        o.frame.draws == 0,
+    )
 }
 
 /// Grow a pool whose first chunk is its slot's region and whose later ones
@@ -4292,7 +4300,12 @@ fn grow_data(g: &mut MaliState, need: usize, align: u64) -> bool {
 /// `cur`: `ALIGN_POT(MAX2(slab, sz), 4096)` bytes ([`grow_data`]'s rule,
 /// the pool's own slab), in the first place after `cur` that has no chunk
 /// or one smaller than that. False when every place holds one at least
-/// that big or the OSAL gave no memory.
+/// that big or the OSAL gave no memory. A frame with earlier draws is then
+/// submitted and the draw goes on in the next; for the `first` draw of a
+/// frame there is no such way out, and Mesa's pool has no most chunks, so
+/// its slab is twice as big in each place as in the one before: what one
+/// draw copies is not limited by [`POOL_CHUNKS`] (eight 3D textures of
+/// 32x32x32 float texels, dEQP-GLES3 texture.units.8_units.only_3d).
 fn grow_chunks(
     chunks: &mut [OsalGpuMem; POOL_CHUNKS - 1],
     cur: usize,
@@ -4300,15 +4313,17 @@ fn grow_chunks(
     slab: usize,
     need: usize,
     align: u64,
+    first: bool,
 ) -> bool {
     let len = usize::try_from(align)
         .ok()
         .and_then(|a| need.checked_add(a - 1))
         .and_then(|n| n.max(slab).checked_next_multiple_of(4096));
     let Some(len) = len else { return false };
-    let Some(m) = chunks.iter_mut().skip(cur).find(|m| m.cpu.is_null() || m.size < len) else {
-        return false;
-    };
+    let len_at = |k: usize| if first { len.max(slab << k) } else { len };
+    let place = chunks.iter_mut().enumerate().skip(cur).find(|(k, m)| m.cpu.is_null() || m.size < len_at(*k));
+    let Some((k, m)) = place else { return false };
+    let len = len_at(k);
     osal::gpu_free(m);
     if alloc(len, OSAL_MEM_DATA, m).is_err() {
         osal::gpu_free(m);
