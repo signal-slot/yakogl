@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-28-imx8mn-display-b5b51ed7: read-only reads on NXP's Linux (booted by hand with `run linux_bootcmd` from U-Boot's prompt) on 2026-12-28 after the two runs, measured on the i.MX 8M Nano EVK
+
+cat /proc/cmdline
+console=ttymxc1,115200 root=/dev/mmcblk2p2 rootwait rw
+uname -r
+6.18.20-2.0.0-gb096ce610e95
+cat /sys/class/drm/card*-HDMI-A-1/status
+connected
+cat /sys/class/drm/card*-HDMI-A-1/modes
+800x800
+1280x720
+1280x720
+720x480
+720x480
+640x480
+od -An -tx1 -v /sys/class/drm/card*-HDMI-A-1/edid
+ 00 ff ff ff ff ff ff 00 5e 64 88 88 00 88 88 88
+ 1c 15 01 03 80 00 00 78 0a 0d c9 a0 57 47 98 27
+ 12 48 4c 00 00 00 01 01 01 01 01 01 01 01 01 01
+ 01 01 01 01 01 01 34 17 20 2c 31 20 64 30 44 20
+ 04 04 00 00 00 00 00 18 00 00 00 10 00 00 00 00
+ 00 00 00 00 00 00 00 00 00 00 00 00 00 fc 00 57
+ 53 44 30 33 34 0a 20 20 20 20 20 20 00 00 00 fd
+ 00 14 78 01 ff 1d 00 0a 20 20 20 20 20 20 01 10
+ 02 03 1a 40 47 04 13 03 02 07 06 01 23 09 07 01
+ 83 01 00 00 65 03 0c 00 10 00 34 17 20 2c 31 20
+ 64 30 44 20 04 04 00 00 00 00 00 18 34 17 20 2c
+ 31 20 64 30 44 20 04 04 00 00 00 00 00 18 34 17
+ 20 2c 31 20 64 30 44 20 04 04 00 00 00 00 00 18
+ 34 17 20 2c 31 20 64 30 44 20 04 04 00 00 00 00
+ 00 18 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+ 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 f4
