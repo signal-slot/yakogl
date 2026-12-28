@@ -464,14 +464,14 @@ enum Want<'a> {
 }
 
 /// One leaf of a struct in slot order: its kind and width, and how a
-/// uniform of that struct names it (`path` below the struct, and the
-/// element of a leaf that is an array, which GL keeps in one row).
+/// uniform of that struct names it (`path` below the struct, and which
+/// element or matrix column of the row GL keeps at that path).
 #[derive(Clone, Copy)]
 struct Leaf<'a> {
     scalar: ir::ScalarType,
     comps: u8,
     path: &'a str,
-    element: Option<u32>,
+    load: LeafLoad,
 }
 
 /// What to read from a uniform leaf row once its name is known.
@@ -1638,6 +1638,16 @@ impl<'a> Local<'a> {
             _ => return None,
         };
         Some(Local { name: self.name, id: ir::LocalId(self.id.0 + off), comps: self.comps, run, value: None })
+    }
+
+    /// The slot of column `col` of a matrix, or the one slot of anything
+    /// else (`None`).
+    fn slot_of(&self, col: Option<u8>) -> Option<Local<'a>> {
+        match (col, self.run) {
+            (None, _) => Some(*self),
+            (Some(j), Run::Matrix(n)) if j < n => Some(self.column(j)),
+            _ => None,
+        }
     }
 
     /// The slot holding column `j`.
@@ -3516,6 +3526,16 @@ impl<'a> Lower<'_, 'a> {
                         let v = value_of(self, l.comps, out)?;
                         return self.store_local(l, v, out);
                     }
+                    /* `s.m = a`, `s.m *= a`: as for a matrix variable */
+                    Run::Matrix(n) => {
+                        let cols = match op {
+                            None => self.matrix_value(rhs, n, out)?,
+                            Some(bop) => self.matrix_binary(bop, lhs, rhs, n, out)?,
+                        };
+                        self.store_columns(l, &cols, out)?;
+                        self.mark_columns(n, op.is_none().then_some(rhs));
+                        return Ok(());
+                    }
                     _ => {}
                 }
             } else {
@@ -3524,6 +3544,17 @@ impl<'a> Lower<'_, 'a> {
                     if op.is_some() && !self.lvalue_rereads_cleanly(lhs) {
                         return Err(self
                             .err("[]", "a compound assignment through an index with side effects is not lowered yet"));
+                    }
+                    let lt = self.types.of(lhs);
+                    if let (BaseType::Mat(n, _), false) = (lt.base, lt.is_array()) {
+                        let cols = match op {
+                            None => self.matrix_value(rhs, n, out)?,
+                            Some(bop) => self.matrix_binary(bop, lhs, rhs, n, out)?,
+                        };
+                        if self.chain_write_slots(lhs, Some(0), &cols[..usize::from(n)], out)? {
+                            return Ok(());
+                        }
+                        return Err(self.err("=", "this matrix assignment is not lowered yet"));
                     }
                     let w = self.width(lhs)?;
                     let v = value_of(self, w, out)?;
@@ -4195,12 +4226,28 @@ impl<'a> Lower<'_, 'a> {
     /// select per index (as many as the elements they name together fit
     /// the slot bound).
     fn chain_read(&mut self, e: ExprId, w: u8, out: &mut AVec<'a, Node>) -> R<'a, Option<Src>> {
+        let mut v = [Src::id(ValueId(0))];
+        Ok(self.chain_read_slots(e, w, None, &mut v, out)?.then_some(v[0]))
+    }
+
+    /// [`Lower::chain_read`] of the slots `first..` of what the chain
+    /// denotes, one for each of `vals`: the columns of a matrix member from
+    /// column `first` on, or its one slot (`None`). The run-time indices
+    /// are evaluated once for all of them. `false`: not such a chain.
+    fn chain_read_slots(
+        &mut self,
+        e: ExprId,
+        w: u8,
+        first: Option<u8>,
+        vals: &mut [Src],
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, bool> {
         if !self.chain_has_struct(e) {
-            return Ok(None);
+            return Ok(false);
         }
         let mut dyns: AVec<(ExprId, u8)> = AVec::new();
         if !self.chain_dyn_indices(e, &mut dyns)? {
-            return Ok(None);
+            return Ok(false);
         }
         /* The selects touch every slot the indices can name together, so
          * the bound is that product, not how many indices there are. */
@@ -4214,13 +4261,22 @@ impl<'a> Lower<'_, 'a> {
             idx_vals.push(self.a, v)?;
         }
         let mut forced: AVec<(ExprId, u8)> = AVec::new();
-        self.chain_read_at(e, w, dyns.as_slice(), idx_vals.as_slice(), &mut forced, out)
+        for (k, val) in vals.iter_mut().enumerate() {
+            let col = first.map(|j| j + k as u8);
+            match self.chain_read_at(e, w, col, dyns.as_slice(), idx_vals.as_slice(), &mut forced, out)? {
+                Some(v) => *val = v,
+                None => return Ok(false),
+            }
+        }
+        Ok(true)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn chain_read_at(
         &mut self,
         e: ExprId,
         w: u8,
+        col: Option<u8>,
         dyns: &[(ExprId, u8)],
         idx_vals: &[Src],
         forced: &mut AVec<'a, (ExprId, u8)>,
@@ -4228,7 +4284,8 @@ impl<'a> Lower<'_, 'a> {
     ) -> R<'a, Option<Src>> {
         let d = forced.len();
         if d == dyns.len() {
-            let Some(l) = self.local_chain(e, forced.as_slice())? else { return Ok(None) };
+            let l = self.local_chain(e, forced.as_slice())?;
+            let Some(l) = l.and_then(|l| l.slot_of(col)) else { return Ok(None) };
             if l.run != Run::Single || l.value.is_some() {
                 return Ok(None);
             }
@@ -4240,7 +4297,7 @@ impl<'a> Lower<'_, 'a> {
         let mut els: AVec<Src> = AVec::new();
         for k in 0..len {
             forced.push(self.a, (idx, k))?;
-            let v = self.chain_read_at(e, w, dyns, idx_vals, forced, out)?;
+            let v = self.chain_read_at(e, w, col, dyns, idx_vals, forced, out)?;
             forced.pop();
             let Some(v) = v else { return Ok(None) };
             els.push(self.a, v)?;
@@ -4253,6 +4310,18 @@ impl<'a> Lower<'_, 'a> {
     /// takes `v` where every index equals its element, and keeps its value
     /// elsewhere. `false`: not such a chain.
     fn chain_write(&mut self, lhs: ExprId, v: Src, out: &mut AVec<'a, Node>) -> R<'a, bool> {
+        self.chain_write_slots(lhs, None, &[v], out)
+    }
+
+    /// [`Lower::chain_write`] of `vals` to the slots `first..` of what the
+    /// chain denotes, as [`Lower::chain_read_slots`] reads them.
+    fn chain_write_slots(
+        &mut self,
+        lhs: ExprId,
+        first: Option<u8>,
+        vals: &[Src],
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, bool> {
         let mut dyns: AVec<(ExprId, u8)> = AVec::new();
         if !self.chain_dyn_indices(lhs, &mut dyns)? || dyns.is_empty() {
             return Ok(false);
@@ -4269,7 +4338,13 @@ impl<'a> Lower<'_, 'a> {
             idx_vals.push(self.a, x)?;
         }
         let mut forced: AVec<(ExprId, u8)> = AVec::new();
-        self.chain_write_at(lhs, v, dyns.as_slice(), idx_vals.as_slice(), &mut forced, None, out)
+        for (k, &v) in vals.iter().enumerate() {
+            let col = first.map(|j| j + k as u8);
+            if !self.chain_write_at(lhs, v, col, dyns.as_slice(), idx_vals.as_slice(), &mut forced, None, out)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -4277,6 +4352,7 @@ impl<'a> Lower<'_, 'a> {
         &mut self,
         lhs: ExprId,
         v: Src,
+        col: Option<u8>,
         dyns: &[(ExprId, u8)],
         idx_vals: &[Src],
         forced: &mut AVec<'a, (ExprId, u8)>,
@@ -4285,7 +4361,8 @@ impl<'a> Lower<'_, 'a> {
     ) -> R<'a, bool> {
         let d = forced.len();
         if d == dyns.len() {
-            let Some(l) = self.local_chain(lhs, forced.as_slice())? else { return Ok(false) };
+            let l = self.local_chain(lhs, forced.as_slice())?;
+            let Some(l) = l.and_then(|l| l.slot_of(col)) else { return Ok(false) };
             if l.run != Run::Single || l.value.is_some() {
                 return Ok(false);
             }
@@ -4310,7 +4387,7 @@ impl<'a> Lower<'_, 'a> {
             let eq = Src { val: eq.val, swizzle: [eq.swizzle[0]; 4] };
             let c = self.and_bools(cond, eq, out)?;
             forced.push(self.a, (idx, k))?;
-            let ok = self.chain_write_at(lhs, v, dyns, idx_vals, forced, Some(c), out)?;
+            let ok = self.chain_write_at(lhs, v, col, dyns, idx_vals, forced, Some(c), out)?;
             forced.pop();
             if !ok {
                 return Ok(false);
@@ -5364,6 +5441,9 @@ impl<'a> Lower<'_, 'a> {
             } else {
                 let whole = match *self.ast.expr(arg) {
                     Expr::Ident(aname) => self.shadow_of(aname).or_else(|| self.lookup(aname)).filter(|t| t.run == run),
+                    /* a matrix or a structure that is a member, or an
+                     * element at a constant index */
+                    _ if run != Run::Single => self.local_chain(arg, &[])?.filter(|t| t.run == run),
                     _ => None,
                 };
                 match whole {
@@ -5499,8 +5579,9 @@ impl<'a> Lower<'_, 'a> {
                                         .copy_struct_from_uniform(sname, param.id.0, arg, "", pname, 0, out)?
                                         .is_none()
                                     {
-                                        return Err(self
-                                            .err(name, "a struct argument that is not a variable is not lowered yet"));
+                                        /* A value: `f(S(a, b))`, `f(g(x))`,
+                                         * `f(c ? s : t)`. */
+                                        self.struct_fill(arg, param, p.ty.base, pname, out)?;
                                     }
                                 }
                             }
@@ -6498,14 +6579,22 @@ impl<'a> Lower<'_, 'a> {
 
     #[inline(never)]
     fn step_by_one(&mut self, op: UnOp, target: ExprId, out: &mut AVec<'a, Node>) -> R<'a, ()> {
-        let Expr::Ident(name) = *self.ast.expr(target) else {
-            if let Some(r) = self.resolve_lref(target, out)? {
-                return self.step_lref(op, target, r, out).map(|_| ());
-            }
-            let k = self.ast.expr(target).kind_name();
-            return Err(self.err(k, "assignment to this is not lowered yet"));
+        let member = match *self.ast.expr(target) {
+            Expr::Ident(_) => None,
+            _ => self.local_chain(target, &[])?.filter(|l| l.run.columns().is_some()),
         };
-        let Some(l) = self.shadow_of(name).or_else(|| self.lookup(name)) else {
+        let name = match *self.ast.expr(target) {
+            Expr::Ident(name) => name,
+            _ if member.is_some() => "",
+            _ => {
+                if let Some(r) = self.resolve_lref(target, out)? {
+                    return self.step_lref(op, target, r, out).map(|_| ());
+                }
+                let k = self.ast.expr(target).kind_name();
+                return Err(self.err(k, "assignment to this is not lowered yet"));
+            }
+        };
+        let Some(l) = member.or_else(|| self.shadow_of(name)).or_else(|| self.lookup(name)) else {
             return Err(self.err(name, "assignment to this is not lowered yet"));
         };
         if let Some(n) = l.run.columns() {
@@ -8025,6 +8114,10 @@ impl<'a> Lower<'_, 'a> {
             _ => {}
         }
         let mut cols = [Src::id(ValueId(0)); 4];
+        /* `s.m`, `s[i].m`: a member of a local structure */
+        if self.chain_read_slots(m, r, Some(0), &mut cols[..usize::from(n)], out)? {
+            return Ok(cols);
+        }
         for (j, c) in cols.iter_mut().enumerate().take(n as usize) {
             *c = self.matrix_column(m, j as u8, n, out)?;
         }
@@ -8596,6 +8689,10 @@ impl<'a> Lower<'_, 'a> {
                 out.push(self.a, Node::Instr(ir::InstrId(v.0)))?;
                 return Ok(Src::id(v));
             }
+        }
+        let mut col = [Src::id(ValueId(0))];
+        if self.chain_read_slots(m, r, Some(j), &mut col, out)? {
+            return Ok(col[0]);
         }
         let name = match *self.ast.expr(m) {
             Expr::Ident(name) => name,
@@ -9597,9 +9694,8 @@ impl<'a> Lower<'_, 'a> {
     /// The LEAF slots one member occupies.
     ///
     /// A member that is itself a struct is its own run, so it contributes
-    /// that run's leaves rather than one slot. Everything else is one slot,
-    /// and the shapes that cannot be (an array, a matrix) are refused by
-    /// `member_shape` with their own names.
+    /// that run's leaves rather than one slot, and a matrix its columns.
+    /// Everything else is one slot.
     fn member_slots(&self, m: &Member<'a>, name: &'a str, line: u32, depth: u32) -> R<'a, u8> {
         /* An array member is its elements in a row: a struct element
          * contributes its leaves per element, anything else one slot. */
@@ -9614,7 +9710,10 @@ impl<'a> Lower<'_, 'a> {
             u32::from(self.struct_leaves(inner, name, line, depth + 1)?)
         } else {
             self.element_shape(&m.ty, name, line)?;
-            1
+            match m.ty.base {
+                BaseType::Mat(cols, _) => u32::from(cols),
+                _ => 1,
+            }
         };
         let n = len * per;
         if n > u32::from(MAX_ARRAY_SLOTS) {
@@ -9623,22 +9722,19 @@ impl<'a> Lower<'_, 'a> {
         Ok(n as u8)
     }
 
-    /// The kind and width of ONE element of `ty` -- its array length, if
-    /// any, set aside. A matrix, a sampler and a struct have no one-slot
-    /// shape and refuse by name.
+    /// The kind and width of ONE slot of `ty` -- its array length, if any,
+    /// set aside; a matrix's slot is a column. A sampler and a struct have
+    /// no such shape and refuse by name.
     fn element_shape(
         &self,
         ty: &crate::shaderc::online::ast::TypeSpec<'a>,
         name: &'a str,
         line: u32,
     ) -> R<'a, (ir::ScalarType, u8)> {
-        if matches!(ty.base, BaseType::Mat(..)) {
-            return Err(Error::new(line, name, "a struct member that is a matrix is not lowered yet"));
-        }
         if matches!(ty.base, BaseType::Struct(_)) {
             return Err(Error::new(line, name, "a struct member that is a struct is not lowered yet"));
         }
-        let comps = ty.base.components();
+        let comps = ty.base.slot_width();
         match scalar_of(ty.base) {
             Some(sc) if comps > 0 => Ok((sc, comps)),
             _ => Err(Error::new(line, name, "a struct member of this type is not lowered yet")),
@@ -9647,7 +9743,7 @@ impl<'a> Lower<'_, 'a> {
 
     /// Every leaf of `sname` in slot order -- the order `member_slots`
     /// counts and `struct_member` offsets by -- with an array member
-    /// expanded element by element. Every walk over a struct's slots
+    /// expanded element by element and a matrix column by column. Every walk over a struct's slots
     /// (allocation, copy, comparison, a uniform's copy) takes this list, so
     /// they cannot disagree about where a leaf lives.
     fn struct_leaf_list(&self, sname: &'a str, prefix: &'a str, depth: u32, acc: &mut AVec<'a, Leaf<'a>>) -> R<'a, ()> {
@@ -9674,14 +9770,22 @@ impl<'a> Lower<'_, 'a> {
                         self.struct_leaf_list(inner, el, depth + 1, acc)?;
                     }
                 }
-                (_, None) => {
+                (base, len) => {
                     let (scalar, comps) = self.element_shape(&m.ty, m.name, line)?;
-                    acc.push(self.a, Leaf { scalar, comps, path, element: None })?;
-                }
-                (_, Some(n)) => {
-                    let (scalar, comps) = self.element_shape(&m.ty, m.name, line)?;
-                    for k in 0..n {
-                        acc.push(self.a, Leaf { scalar, comps, path, element: Some(k) })?;
+                    let cols = match base {
+                        BaseType::Mat(n, _) => Some(n),
+                        _ => None,
+                    };
+                    for k in 0..len.unwrap_or(1) {
+                        for j in 0..cols.unwrap_or(1) {
+                            let load = match (len, cols) {
+                                (None, None) => LeafLoad::Value,
+                                (Some(_), None) => LeafLoad::Element(k),
+                                (None, Some(n)) => LeafLoad::Column { j, n },
+                                (Some(_), Some(n)) => LeafLoad::ElementColumn { k, j, n },
+                            };
+                            acc.push(self.a, Leaf { scalar, comps, path, load })?;
+                        }
                     }
                 }
             }
@@ -9832,11 +9936,18 @@ impl<'a> Lower<'_, 'a> {
             let dst = Local {
                 name: m.name,
                 id: ir::LocalId(l.id.0 + off),
-                comps: m.ty.base.components(),
+                comps: m.ty.base.slot_width(),
                 run: Run::Single,
                 value: None,
             };
-            if let BaseType::Struct(_) = m.ty.base {
+            if let (BaseType::Mat(cols, _), None) = (m.ty.base, m.ty.array_len) {
+                let dst = Local { run: Run::Matrix(cols), ..dst };
+                let v = self.matrix_value(ids[j], cols, out)?;
+                self.store_columns(dst, &v, out)?;
+                if self.origins {
+                    self.mark_columns(cols, Some(ids[j]));
+                }
+            } else if let BaseType::Struct(_) = m.ty.base {
                 /* `T(s, false, 3)`: section 5.4.3 asks only that the
                  * argument already have the member's type, so a member that
                  * is a struct takes its own constructor OR a value of that
@@ -9898,11 +10009,7 @@ impl<'a> Lower<'_, 'a> {
         let mut leaves: AVec<Leaf<'a>> = AVec::new();
         self.struct_leaf_list(sname, suffix, 0, &mut leaves)?;
         for (k, lf) in leaves.as_slice().iter().enumerate() {
-            let load = match lf.element {
-                Some(e) => LeafLoad::Element(e),
-                None => LeafLoad::Value,
-            };
-            let Some(v) = self.uniform_leaf(src, lf.path, load, lf.comps, out)? else {
+            let Some(v) = self.uniform_leaf(src, lf.path, lf.load, lf.comps, out)? else {
                 return Ok(None);
             };
             let d = Local { name: "", id: ir::LocalId(dst + k as u32), comps: lf.comps, run: Run::Single, value: None };
@@ -9956,13 +10063,15 @@ impl<'a> Lower<'_, 'a> {
             (BaseType::Struct(inner), Some(n)) => {
                 Run::StructArray { len: n, per: self.struct_leaves(inner, field, 0, 0).ok()? }
             }
+            (BaseType::Mat(cols, _), Some(n)) => Run::MatrixArray { len: n, cols },
+            (BaseType::Mat(cols, _), None) => Run::Matrix(cols),
             (_, Some(n)) => Run::Array(n),
             _ => Run::Single,
         };
         Some(Local {
             name: ms[j].name,
             id: ir::LocalId(l.id.0 + off),
-            comps: ms[j].ty.base.components(),
+            comps: ms[j].ty.base.slot_width(),
             run,
             value: None,
         })
@@ -10099,9 +10208,13 @@ impl<'a> Lower<'_, 'a> {
                     return Ok(Some(LRef { lane, ..inner }));
                 }
                 /* a slot of a local array of scalars or vectors, or a
-                 * column of a local matrix */
-                let Expr::Ident(name) = *self.ast.expr(b) else { return Ok(None) };
-                let Some(l) = self.lookup(name).or_else(|| self.shadow_of(name)) else { return Ok(None) };
+                 * column of a local matrix; either may be a member of a
+                 * local structure, at constant indices */
+                let l = match *self.ast.expr(b) {
+                    Expr::Ident(name) => self.lookup(name).or_else(|| self.shadow_of(name)),
+                    _ => self.local_chain(b, &[])?,
+                };
+                let Some(l) = l else { return Ok(None) };
                 let (Run::Array(n) | Run::Matrix(n)) = l.run else { return Ok(None) };
                 if l.value.is_some() {
                     return Ok(None);
@@ -11267,16 +11380,14 @@ mod tests {
     #[test]
     fn what_is_not_lowered_yet_says_so_instead_of_emitting_nothing() {
         let cases: [(&str, Stage, &str); 1] = [
-            /* A local of a shape that is not one slot. `float x = 1.0;` was
-             * the example here, then `mat2 m;`, then `float f[2];`, then a
-             * struct whose member is itself a struct: all of them are
-             * lowered now, a run of slots each. A struct member that is a
-             * MATRIX is the shape that remains -- a run whose slots are not
-             * leaves of the enclosing run. */
+            /* A local of a shape that is not one slot was the example here
+             * for as long as one was refused, a struct member that is a
+             * matrix the last of them. A run longer than the slots there
+             * are is what remains. */
             (
-                "struct S { mat2 m; float b; };\nvoid main() { S s; s.b = 1.0; }",
+                "precision mediump float;\nvoid main() { float a[300]; a[0] = 1.0; }",
                 Stage::Fragment,
-                "a struct member that is a matrix is not lowered yet",
+                "this array is too large to give every element a slot",
             ),
             /* `gl_FragCoord` was a row here and is now a `LoadInput`. */
             /* A row here walked outward seven times: `if`, the comparison
@@ -14572,23 +14683,16 @@ mod local_struct_tests {
         assert!(wrote_slot_2, "s.c writes the leaf after the inner struct's two, at four lanes");
     }
 
-    /// A member that is a matrix is still a run inside a run with no
-    /// layout -- refused BY NAME at the declaration, where the name and the
-    /// line are, rather than at whichever member is touched first. (An ARRAY
-    /// member has a layout since 2026-09-23: its elements in a row;
-    /// struct_array_tests run it.)
-    ///
-    /// The matrix arm is a defect this test once found: `member_shape`'s own
-    /// comment said a run inside a run was refused, and a `mat2` member was
-    /// nonetheless given ONE slot -- column 0, and a plausible wrong
-    /// picture for the other columns.
+    /// A member that is a matrix is its columns, in place, each at the
+    /// matrix's row count: `struct S { mat2 m; float b; }` is three slots.
+    /// (It once had ONE slot, column 0, and a plausible wrong picture for
+    /// the others; then it was refused. `struct_matrix_member_tests` runs
+    /// it.)
     #[test]
-    fn a_matrix_member_is_refused_where_it_is_declared() {
+    fn a_matrix_member_is_its_columns() {
         let mut b3 = [0u8; 1 << 19];
-        assert_eq!(
-            err(&mut b3, "attribute vec4 p;\nvarying float out0;\nstruct S { mat2 m; float b; };\nvoid main(){ S s; s.b=1.0; out0=s.b; gl_Position=p; }"),
-            "a struct member that is a matrix is not lowered yet"
-        );
+        let l = ir(&mut b3, "attribute vec4 p;\nvarying float out0;\nstruct S { mat2 m; float b; };\nvoid main(){ S s; s.b=1.0; out0=s.b; gl_Position=p; }");
+        assert_eq!(&widths(&l.module)[..3], &[2, 2, 1]);
     }
 
     /// dEQP `constant_expressions.complex_types.nested_struct`: a nested
@@ -17129,6 +17233,86 @@ mod struct_array_tests {
     fn a_whole_element_is_a_struct() {
         let simple = "T t[2]; t[1].a = 5.0; t[1].b[1] = vec2(6.0, 7.0); T u = t[1]; out0 = u.a * 100.0 + u.b[1].x * 10.0 + u.b[1].y;";
         assert_eq!(run(simple, 0.0), 567.0);
+    }
+}
+
+/// A structure member that is a matrix (section 4.1.8 allows any type
+/// already declared), and a structure value as an argument.
+#[cfg(test)]
+mod struct_matrix_member_tests {
+    use super::return_rule_tests::out0_of;
+
+    const V: &str = "attribute vec4 p;\nattribute float in0;\nvarying float out0;\n\
+        struct S { float a; mat2 m; float b; };\nstruct N { S s; mat3 k; vec2 e; };\nstruct T { float a; vec2 b[2]; };\n\
+        S g(float x) { return S(x, mat2(1.0, 2.0, 3.0, 4.0), x + 1.0); }\n\
+        float f(S s) { vec2 v = s.m * vec2(1.0, 10.0); return s.a * 10000.0 + s.b * 1000.0 + v.x + v.y; }\n\
+        float w(S s) { s.m[1].x = 7.0; s.m *= 2.0; return s.m[1].x + s.a; }\n\
+        void o(out mat2 m, inout float b) { m = mat2(5.0, 6.0, 7.0, 8.0); b += 1.0; }\n\
+        void q(inout S s) { s.m = s.m * 2.0; s.a = 3.0; }\n";
+
+    fn run(body: &str, x: f32) -> f32 {
+        out0_of(&format!("{V}void main(){{ int i = int(in0); {body} gl_Position = p; }}"), x)
+    }
+
+    /// `m * (1, 10)` of columns (1, 2) and (3, 4) is (31, 42).
+    const F: f32 = 31.0 + 42.0;
+
+    #[test]
+    fn a_structure_value_is_an_argument() {
+        assert_eq!(run("out0 = f(S(2.0, mat2(1.0, 2.0, 3.0, 4.0), 3.0));", 0.0), 23000.0 + F);
+        assert_eq!(run("out0 = f(g(in0));", 4.0), 45000.0 + F);
+        assert_eq!(run("S s = g(1.0); S t = g(2.0); out0 = f(in0 > 0.5 ? s : t);", 1.0), 12000.0 + F);
+        assert_eq!(run("S s = g(1.0); S t = g(2.0); out0 = f(in0 > 0.5 ? s : t);", 0.0), 23000.0 + F);
+    }
+
+    #[test]
+    fn a_structure_with_a_matrix_is_an_argument_by_value() {
+        assert_eq!(run("S s = g(1.0); out0 = w(s) * 100.0 + s.m[1].x;", 0.0), 1503.0);
+        assert_eq!(run("N n; n.s = g(1.0); n.k = mat3(1.0); out0 = f(n.s) + n.k[2][2];", 0.0), 12001.0 + F);
+    }
+
+    /// Every use of the member: the operators, a column, an element, at
+    /// constant and at run-time indices, each beside its neighbours.
+    #[test]
+    fn a_matrix_member_is_read_and_written_as_a_matrix() {
+        let s = "S s = g(8.0);";
+        let sum =
+            "out0 = s.a * 10000.0 + s.b * 1000.0 + s.m[0][0] * 1.0 + s.m[0][1] * 10.0 + s.m[1].x * 100.0 + s.m[1].y;";
+        let at = |edit: &str, x: f32| run(&format!("{s} {edit} {sum}"), x);
+        assert_eq!(at("", 0.0), 89000.0 + 325.0);
+        assert_eq!(at("s.m = mat2(5.0, 6.0, 7.0, 8.0);", 0.0), 89000.0 + 773.0);
+        assert_eq!(at("s.m *= 2.0;", 0.0), 89000.0 + 650.0);
+        assert_eq!(at("s.m += s.m;", 0.0), 89000.0 + 650.0);
+        assert_eq!(at("s.m *= mat2(0.0, 1.0, 1.0, 0.0);", 0.0), 89000.0 + 100.0 + 3.0 + 40.0 + 2.0);
+        assert_eq!(at("s.m++;", 0.0), 89000.0 + 2.0 + 30.0 + 400.0 + 5.0);
+        assert_eq!(at("s.m[0] = vec2(9.0, 8.0);", 0.0), 89000.0 + 389.0 + 4.0 - 4.0 + 4.0);
+        assert_eq!(at("s.m[i] = vec2(9.0, 8.0);", 1.0), 89000.0 + 21.0 + 908.0);
+        assert_eq!(at("s.m[i][1] = 9.0;", 1.0), 89000.0 + 21.0 + 309.0);
+        assert_eq!(run("T t; t.b[0] = vec2(1.0, 2.0); t.b[1] = vec2(3.0, 4.0); t.b[i].y = 9.0; out0 = t.b[0].y * 10.0 + t.b[1].y;", 1.0), 29.0);
+        assert_eq!(at("o(s.m, s.b);", 0.0), 90000.0 + 773.0);
+        assert_eq!(at("q(s);", 0.0), 39000.0 + 650.0);
+        assert_eq!(run(&format!("{s} out0 = s.m[i].y;"), 1.0), 4.0);
+        assert_eq!(run(&format!("{s} out0 = (vec2(1.0, 10.0) * s.m).y;"), 0.0), 43.0);
+        assert_eq!(run(&format!("{s} mat2 t = s.m; out0 = (-t)[1][0] + mat2(s.m)[0][1];"), 0.0), -1.0);
+        assert_eq!(
+            run(
+                &format!("{s} S t = s; t.m[1][1] = 5.0; out0 = (s == t ? 1.0 : 2.0) + (s.m == t.m ? 10.0 : 20.0);"),
+                0.0
+            ),
+            22.0
+        );
+        assert_eq!(run(&format!("{s} S t = s; out0 = (s == t ? 1.0 : 2.0) + (s.m == t.m ? 10.0 : 20.0);"), 0.0), 11.0);
+    }
+
+    #[test]
+    fn a_matrix_member_of_an_element_chosen_at_run_time() {
+        let a = "S s[2]; s[0] = g(1.0); s[1] = g(2.0); s[1].m = mat2(5.0, 6.0, 7.0, 8.0);";
+        assert_eq!(run(&format!("{a} out0 = (s[i].m * vec2(1.0, 10.0)).x;"), 1.0), 75.0);
+        assert_eq!(run(&format!("{a} out0 = (s[i].m * vec2(1.0, 10.0)).x;"), 0.0), 31.0);
+        assert_eq!(run(&format!("{a} s[i].m = mat2(9.0); out0 = s[0].m[1].y * 10.0 + s[1].m[1].y;"), 1.0), 49.0);
+        assert_eq!(run(&format!("{a} s[i].m *= 2.0; out0 = s[0].m[1].y * 10.0 + s[1].m[1].y;"), 0.0), 88.0);
+        assert_eq!(run(&format!("{a} int j = 1; out0 = s[i].m[j].x;"), 1.0), 7.0);
+        assert_eq!(run(&format!("{a} out0 = (s[i++].m * vec2(1.0, 10.0)).x + float(i) * 1000.0;"), 0.0), 1031.0);
     }
 }
 
