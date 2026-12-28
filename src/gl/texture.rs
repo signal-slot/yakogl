@@ -2597,8 +2597,14 @@ fn owned_or(
 /// a 3D grid. A depth or depth-stencil texture is asked about as one
 /// ([`owned_question`]). A texture with an owned layout has its texels
 /// moved through [`hooks::write_texels`] and [`hooks::read_texels`] only.
+/// An EGLImage's storage is linear unless it is an owned texture's
+/// resource shared through the image (`GlTexture::external_tiled`): then
+/// the source and its siblings have the same owned layout.
 pub(crate) fn owned_layout_of(t: &GlTexture) -> Option<OwnedLayout> {
-    if t.external || t.grid_cols != 0 || (t.target == GL_TEXTURE_3D && !backend::native_layered_textures()) {
+    if (t.external && !t.external_tiled)
+        || t.grid_cols != 0
+        || (t.target == GL_TEXTURE_3D && !backend::native_layered_textures())
+    {
         return None;
     }
     let question = owned_question(t.format, t.texfmt);
@@ -6502,6 +6508,26 @@ pub fn texture_attach_external_pitched(
     surf_format: u8,
     pitch: u32,
 ) -> i32 {
+    texture_attach_external_laid_out(c, mem, w, h, surf_format, pitch, false)
+}
+
+/// [`texture_attach_external_pitched`], or with `tiled` the storage of an
+/// EGLImage made from a texture whose layout the back end owns
+/// ([`owned_layout_of`]): the texture takes the same owned layout for its
+/// one level (`GlTexture::external_tiled`), so it samples and renders the
+/// source's TILED resource in place. -1 (texture unchanged) when the back
+/// end owns no layout for a 2D texture of that size and format now, the
+/// layout's row is not `pitch` pixels (the image's record of it), or `mem`
+/// is smaller than the layout.
+pub(crate) fn texture_attach_external_laid_out(
+    c: &mut GlContext,
+    mem: &OsalGpuMem,
+    w: u32,
+    h: u32,
+    surf_format: u8,
+    pitch: u32,
+    tiled: bool,
+) -> i32 {
     let Some(ti) = active_2d_texture(c) else { return -1 };
     let bpp = if surf_format == GLES_SURF_RGB565 { 2 } else { 4 };
     let rows = if pitch == 0 { tex_pitch(w) } else { pitch };
@@ -6510,17 +6536,32 @@ pub fn texture_attach_external_pitched(
         || w > context::MAX_SURFACE_SIDE
         || h > context::MAX_SURFACE_SIDE
         || mem.impl_.is_null()
-        || rows < tex_pitch(w)
-        || (mem.size as u64) < rows as u64 * h as u64 * bpp
+        || (!tiled && (rows < tex_pitch(w) || (mem.size as u64) < rows as u64 * h as u64 * bpp))
         || c.objs().textures[ti].immutable
     {
         return -1;
     }
+    let texfmt = if surf_format == GLES_SURF_RGB565 { GLES_TEXFMT_RGB565 } else { GLES_TEXFMT_RGBA8 };
+    /* the owned layout of a one-level 2D texture of the image's size and
+     * format: what owned_layout_of asks again for the texture below */
+    let level0_off = if tiled {
+        let Some(o) = hooks::owned_layout(backend::GLES_TEXTYPE_2D, texfmt, w, h, 1, 1) else {
+            return -1;
+        };
+        let l0 = o.level[0];
+        if o.levels != 1 || l0.pitch as u64 != u64::from(pitch) * bpp || (mem.size as u64) < u64::from(o.bytes) {
+            return -1;
+        }
+        l0.off
+    } else {
+        0
+    };
     let t = &mut c.objs().textures[ti];
 
     context::release_storage(&mut t.mem, &mut t.external);
     t.mem = *mem;
     t.external = true;
+    t.external_tiled = tiled;
     t.storage_deferred = false;
     stamp_texels(t); /* 0: an EGLImage's storage is never cached */
     t.storage_gen = context::respecified(t.serial, true);
@@ -6529,7 +6570,7 @@ pub fn texture_attach_external_pitched(
     /* the image's own order says whether a render wrote it (the caller sets
      * it from the image, egl.rs); a native buffer's is the CPU's */
     t.pe_order = false;
-    t.texfmt = if surf_format == GLES_SURF_RGB565 { GLES_TEXFMT_RGB565 } else { GLES_TEXFMT_RGBA8 };
+    t.texfmt = texfmt;
     t.decoded_from = 0;
     t.es3_fmt = 0;
     t.rgba32f = false;
@@ -6541,10 +6582,10 @@ pub fn texture_attach_external_pitched(
     t.height = h;
     t.format = if surf_format == GLES_SURF_RGB565 { GL_RGB } else { GL_RGBA };
     t.type_ = if surf_format == GLES_SURF_RGB565 { GL_UNSIGNED_SHORT_5_6_5 } else { GL_UNSIGNED_BYTE };
-    t.level_off[0] = 0;
+    t.level_off[0] = level0_off;
     /* one level, at the pitch its source laid it out (0: the pair-padded
-     * one) */
-    t.chain_pitch = if rows == tex_pitch(w) { 0 } else { rows };
+     * one; an owned layout's pitch is its own, no chain pitch) */
+    t.chain_pitch = if tiled || rows == tex_pitch(w) { 0 } else { rows };
     t.pot_chain = false;
     t.layers = 1;
     t.bpp = gles_texfmt_bytes(t.texfmt) as u8;

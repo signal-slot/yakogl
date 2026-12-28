@@ -153,7 +153,16 @@ struct EglImage {
     /// texture's level pitch, a renderbuffer's); 0 for the pair-padded
     /// `tex_pitch(width)` (a native buffer's, which `native_buffer_format`
     /// holds it to). What the image is attached to reads it at this pitch.
+    /// For a `tiled` image, the owned layout's row in pixels.
     pitch: u32,
+    /// The storage is a texture's resource in the layout the back end owns
+    /// (`texture::owned_layout_of`: the GC7000's 4x4-tiled RGBA8 / RGB565
+    /// level), shared as it is, with no linear copy (issue #24; Mesa
+    /// etnaviv's EGLImage of a texture is its one TILED resource with the
+    /// resource's layout). A texture attached to the image takes that
+    /// layout (`GlTexture::external_tiled`); a renderbuffer, which is
+    /// linear here, cannot.
+    tiled: bool,
 }
 
 impl EglImage {
@@ -169,6 +178,7 @@ impl EglImage {
         refs: 0,
         pe_order: false,
         pitch: 0,
+        tiled: false,
     };
 
     /// The slot is taken: a live handle or storage still in use.
@@ -2813,16 +2823,20 @@ fn image_of_texture(name: GLuint, face: Option<u32>) -> Option<EglImage> {
         return None;
     }
     /* a texture whose layout the back end owns (hooks::owned_layout) is
-     * tiled; the image's siblings read rows at a pitch, so it is no image
-     * source until the image carries the layout
-     * (docs/notes/gc-tiled-storage.md section 2 row 16, step A). The
-     * refusal is eglCreateImage's error for a texture it cannot make an
-     * image of (EGL_KHR_gl_texture_2D_image / EGL_KHR_gl_image, "Errors":
-     * EGL_BAD_PARAMETER for a <buffer> that is no usable texture; the
-     * implementation reports every such source this way, an owned one
-     * too). Nothing of the texture's storage is touched. */
-    if super::texture::owned_layout_of(t).is_some() {
-        glog_once!("yakogl: an EGLImage of a texture with a back-end-owned tiled layout: refused");
+     * one tiled resource. A 2D texture's image shares it as it is and
+     * records the layout (`EglImage::tiled`, the level-0 row in `pitch`),
+     * as Mesa etnaviv's image of a resource does: no linear copy is made
+     * or kept, the source and its siblings read and render the same
+     * tiles. Level 0 starts where the layout puts it for any chain length
+     * (`vivante::owned::bind_layout`), so a one-level sibling finds it at
+     * the same place. A face of an owned cube is still refused (a sibling
+     * would need the face's layer offset and the cube's padding): the
+     * error eglCreateImage gives for a texture it cannot make an image of
+     * (EGL_KHR_gl_image "Errors": EGL_BAD_PARAMETER). Nothing of the
+     * texture's storage is touched there. */
+    let owned = super::texture::owned_layout_of(t);
+    if owned.is_some() && face.is_some() {
+        glog_once!("yakogl: an EGLImage of a cube face with a back-end-owned tiled layout: refused");
         return None;
     }
     let mut mem = t.mem;
@@ -2869,9 +2883,14 @@ fn image_of_texture(name: GLuint, face: Option<u32>) -> Option<EglImage> {
         /* the source texture keeps using the storage */
         refs: (!t.external) as u32,
         pe_order: t.pe_order,
-        pitch: t.level_pitch(t.width),
+        pitch: match owned {
+            Some(o) => o.level[0].pitch / gles_texfmt_bytes(t.texfmt) as u32,
+            None => t.level_pitch(t.width),
+        },
+        tiled: owned.is_some(),
     };
     t.external = true;
+    t.external_tiled = owned.is_some();
     Some(img)
 }
 
@@ -2900,6 +2919,7 @@ fn image_of_renderbuffer(name: GLuint) -> Option<EglImage> {
         /* only the pixel engine writes a renderbuffer */
         pe_order: crate::backend::rt_rgba8888_is_bgra(),
         pitch: rb.pitch,
+        tiled: false,
     };
     rb.external = true;
     Some(img)
@@ -3142,7 +3162,9 @@ pub unsafe extern "C" fn glEGLImageTargetTexture2DOES(target: GLenum, image: GLe
     };
     /* the attach releases what the texture held through the EGL state
      * (`e` is not used again; the state is fetched anew below) */
-    if texture::texture_attach_external_pitched(c, &img.mem, img.width, img.height, img.format, img.pitch) != 0 {
+    if texture::texture_attach_external_laid_out(c, &img.mem, img.width, img.height, img.format, img.pitch, img.tiled)
+        != 0
+    {
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     }
@@ -3176,6 +3198,14 @@ pub unsafe extern "C" fn glEGLImageTargetRenderbufferStorageOES(target: GLenum, 
         c.set_error(GL_INVALID_VALUE, FUNC);
         return;
     };
+    /* a renderbuffer's storage is linear rows here: the tiled resource of
+     * an owned texture's image cannot be one (GL_OES_EGL_image: "If the GL
+     * is unable to specify a renderbuffer using the supplied eglImageOES,
+     * the error INVALID_OPERATION is generated") */
+    if img.tiled {
+        c.set_error(GL_INVALID_OPERATION, FUNC);
+        return;
+    }
     if framebuffer::renderbuffer_attach_external_pitched(c, &img.mem, img.width, img.height, img.pitch) != 0 {
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;

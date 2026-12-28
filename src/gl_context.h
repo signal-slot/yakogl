@@ -142,6 +142,7 @@ struct gl_texture {
 	bool     depth_texels_newer; /* the CPU wrote a depth texture's texels since the backend's depth plane matched them (gles_draw.depth_texels) */
 	uint16_t decoded_from;       /* the ETC2/EAC GL name this texture's texels were decoded from at upload (0: none) */
 	bool     render_wide;        /* a render target once: GL_R8 / GL_RG8 held in RGBA8 from then on */
+	bool     external_tiled;     /* while external: the image's storage is the back end's owned (tiled) layout */
 };
 
 struct gl_shader {
