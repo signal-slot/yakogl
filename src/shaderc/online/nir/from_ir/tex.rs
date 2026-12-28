@@ -465,7 +465,7 @@ fn mark(
         }
         let Some(&Op::Alu(a, s)) = m.def(w) else { continue };
         for x in &s[..a.arity()] {
-            if matches!(m.def(x.val), Some(Op::ConstF32(_))) {
+            if super::int_bool::is_konst(m, x.val) {
                 continue;
             }
             if uses[x.val.0 as usize] != 1 {
