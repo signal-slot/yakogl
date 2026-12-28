@@ -869,6 +869,11 @@ pub const MATRIX_OPERAND: &str = "mat_ctor@";
 /// temporary with no precision qualifier. No source variable can have it.
 pub const MATRIX_ARG: &str = "mat_ctor_vec@";
 
+/// The name of the local that holds the computed scalar of a matrix
+/// operation (lower.rs `matrix_scalar`): GLSL's `mat_op_to_vec`, as
+/// [`MATRIX_OPERAND`] a temporary of no source name.
+pub const MATRIX_SCALAR: &str = "mat_op_to_vec@";
+
 /// A slot values cross control flow through, instead of a phi node.
 #[derive(Clone, Copy, Debug)]
 pub struct VarDecl<'a> {

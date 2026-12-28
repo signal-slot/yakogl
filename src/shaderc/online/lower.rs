@@ -8109,7 +8109,13 @@ impl<'a> Lower<'_, 'a> {
         /* a product of constant expressions is one, which GLSL folds: its
          * matrix is no temporary */
         let folds = self.precs.folds(m) && self.precs.folds(v);
-        let temporary = if folds { None } else { self.constructed_operand(m, n, out)? };
+        let temporary = if folds {
+            None
+        } else if self.matrix_operation(m) {
+            Some(self.operand_local(m, n, out)?)
+        } else {
+            self.constructed_operand(m, n, out)?
+        };
         if let Some(l) = temporary {
             let vec = self.value(v, n, out)?;
             let mut cols = [Src::id(ValueId(0)); 4];
@@ -8122,6 +8128,32 @@ impl<'a> Lower<'_, 'a> {
         }
         let vec = self.value(v, n, out)?;
         self.mat_times_lowered(m, vec, n, out)
+    }
+
+    /// `m` is a component-wise operation on matrices (`a * m0 + b * m1`)
+    /// that a product with a vector reads: GLSL's `flattening_tmp`, for the
+    /// reader of the origin table. A product of two matrices is not one
+    /// ([`Lower::mat_times_lowered`]).
+    fn matrix_operation(&self, m: ExprId) -> bool {
+        let matrix = |x: ExprId| matches!(self.types.of(x).base, BaseType::Mat(..));
+        self.origins
+            && !self.precs.folds(m)
+            && match *self.ast.expr(m) {
+                Expr::Binary(BinOp::Mul, a, b) => !(matrix(a) && matrix(b)),
+                Expr::Binary(..) | Expr::Unary(UnOp::Minus, _) => true,
+                _ => false,
+            }
+    }
+
+    /// A local assigned the matrix `m` whole.
+    fn operand_local(&mut self, m: ExprId, n: u8, out: &mut AVec<'a, Node>) -> R<'a, Local<'a>> {
+        let base = self.types.of(m).base;
+        let cols = self.matrix_value(m, n, out)?;
+        let line = self.line;
+        let l = self.at(m, |s| s.alloc_temp(ir::MATRIX_OPERAND, base, line))?;
+        self.store_columns(l, &cols, out)?;
+        self.mark_columns(n, Some(m));
+        Ok(l)
     }
 
     /// The matrix constructor or the call of a function `m` that a vector
@@ -8140,12 +8172,7 @@ impl<'a> Lower<'_, 'a> {
         {
             return Ok(None);
         }
-        let cols = self.matrix_value(m, n, out)?;
-        let line = self.line;
-        let l = self.at(m, |s| s.alloc_temp(ir::MATRIX_OPERAND, base, line))?;
-        self.store_columns(l, &cols, out)?;
-        self.mark_columns(n, Some(m));
-        Ok(Some(l))
+        Ok(Some(self.operand_local(m, n, out)?))
     }
 
     /// [`Lower::mat_times_column`] of the `n`-column matrix `m`, except
@@ -8773,14 +8800,14 @@ impl<'a> Lower<'_, 'a> {
             }
             (BaseType::Mat(_, r), _) => {
                 let a = self.matrix_value(lhs, n, out)?;
-                let k = self.value(rhs, 1, out)?;
+                let k = self.matrix_scalar(rhs, out)?;
                 let k = Src { val: k.val, swizzle: [k.swizzle[0]; 4] };
                 for (j, c) in cols.iter_mut().enumerate().take(n as usize) {
                     *c = self.columnwise(op, a[j], k, r, out)?;
                 }
             }
             (_, BaseType::Mat(_, r)) => {
-                let k = self.value(lhs, 1, out)?;
+                let k = self.matrix_scalar(lhs, out)?;
                 let k = Src { val: k.val, swizzle: [k.swizzle[0]; 4] };
                 let b = self.matrix_value(rhs, n, out)?;
                 for (j, c) in cols.iter_mut().enumerate().take(n as usize) {
@@ -8797,6 +8824,35 @@ impl<'a> Lower<'_, 'a> {
             _ => return Err(self.err(op.text(), "this matrix expression is not lowered yet")),
         }
         Ok(cols)
+    }
+
+    /// The scalar operand `e` of a matrix operation. For the reader of the
+    /// origin table one that is no variable's name and no constant is
+    /// assigned to a local first, as GLSL's `do_mat_op_to_vec` assigns an
+    /// operand that is no dereference to its `mat_op_to_vec` temporary
+    /// (lower_mat_op_to_vec.cpp:329-354).
+    fn matrix_scalar(&mut self, e: ExprId, out: &mut AVec<'a, Node>) -> R<'a, Src> {
+        let v = self.value(e, 1, out)?;
+        let def = |s: Src| self.instrs.as_slice().get(s.val.0 as usize);
+        let plain = match def(v) {
+            Some(Op::ConstF32(_)) => true,
+            Some(Op::Alu(ir::AluOp::Fneg, [x, ..])) => matches!(def(*x), Some(Op::ConstF32(_))),
+            Some(
+                Op::LoadUniform { comps: 1, .. }
+                | Op::LoadInput { comps: 1, .. }
+                | Op::LoadLocal { index: None, comps: 1, .. },
+            ) => matches!(self.ast.expr(e), Expr::Ident(_)),
+            _ => false,
+        };
+        if !self.origins || plain || self.precs.folds(e) {
+            return Ok(v);
+        }
+        let line = self.line;
+        let l = self.at(e, |s| s.alloc_temp(ir::MATRIX_SCALAR, BaseType::Float, line))?;
+        self.store_local(l, v, out)?;
+        let v = self.push_instr(Op::LoadLocal { local: l.id, index: None, comps: 1 })?;
+        out.push(self.a, Node::Instr(ir::InstrId(v.0)))?;
+        Ok(Src::id(v))
     }
 
     /// One column of a component-wise matrix operation: `a op b`, `n` lanes.
@@ -19443,6 +19499,8 @@ mod origin_tests {
             ("a constructed matrix's local", m.locals.iter().any(|l| l.name == ir::MATRIX_OPERAND)),
             /* `Lower::matrix_of_computed` */
             ("a computed matrix argument's local", m.locals.iter().any(|l| l.name == ir::MATRIX_ARG)),
+            /* `Lower::matrix_scalar` */
+            ("a matrix operation's computed scalar", m.locals.iter().any(|l| l.name == ir::MATRIX_SCALAR)),
             /* `ir::RetRun` */
             ("a returned structure's variables", m.user_calls.iter().any(|c| c.ret_run.is_some())),
             /* `Lower::own_constant` */
@@ -19855,7 +19913,9 @@ mod origin_tests {
                         assert!(a.origin.is_empty(), "{n}.{ext}: a table nobody asked for");
                         assert!(!keeps_a_return(a), "{n}.{ext}: a return nobody asked for");
                         assert!(
-                            !a.locals.iter().any(|l| l.name == ir::MATRIX_OPERAND || l.name == ir::MATRIX_ARG),
+                            !a.locals
+                                .iter()
+                                .any(|l| { [ir::MATRIX_OPERAND, ir::MATRIX_ARG, ir::MATRIX_SCALAR].contains(&l.name) }),
                             "{n}.{ext}: a local nobody asked for"
                         );
                         assert_eq!(rows(&a_r), rows(&b_r), "{n}.{ext}: the reflection");

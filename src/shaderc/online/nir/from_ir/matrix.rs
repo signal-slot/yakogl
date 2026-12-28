@@ -254,40 +254,64 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(t)
     }
 
-    /// The 16-bit matrix array's element at a run-time index read by a
-    /// 32-bit product (`u_arr[i] * v`, `u_arr` mediump): lower_precision's
-    /// `lowerp = f162f(u_arr[i])` ahead of the product
-    /// (`lower_variables_visitor::handle_rvalue`, lower_precision.cpp
-    /// :1256-1279), split per column as [`Tx::convert_matrix`] splits a
-    /// whole matrix's: column `j` of the 32-bit temporary, then the
-    /// element's column at the index read again ([`Tx::index_read`]),
-    /// `f2f32` of it. `cols` are the product's columns, each the IR's
-    /// select of the array's column `j` (aggregates.rs `UniColumn`).
-    ///
-    /// Also the element of an array of matrices among the inputs
-    /// ([`ColumnOf::Element`]), its columns' reads, to `want` bits: `f2fmp`
-    /// of it in a tree `lower_precision` lowers.
-    fn convert_element(&mut self, cols: &[ValueId], rows: u8, want: u8) -> Result<VarId, PassError> {
+    /// A matrix array's element of the other width than the `bits` of the
+    /// expression that reads it: a 16-bit one read by a 32-bit product
+    /// (`u_arr[i] * v`, `u_arr` mediump) or a 32-bit one in a 16-bit
+    /// expression. lower_precision's `lowerp = f162f(u_arr[i])` ahead of the
+    /// product (`lower_variables_visitor::handle_rvalue`,
+    /// lower_precision.cpp:1256-1279), split per column as
+    /// [`Tx::convert_matrix`] splits a whole matrix's: column `j` of the
+    /// temporary, then the element's column at the index read again
+    /// ([`Tx::index_read`]) and its conversion. `cols` are the columns' IR
+    /// values: each the select of the array's column `j` (aggregates.rs
+    /// `UniColumn`) or a load of it. Also the element of an array of
+    /// matrices among the inputs ([`ColumnOf::Element`]), in a tree
+    /// `lower_precision` lowers.
+    pub(super) fn convert_element(&mut self, cols: &[ValueId], rows: u8, bits: u8) -> Result<VarId, PassError> {
         let t = self.var(mode::FUNCTION_TEMP, rows, cols.len() as u8, 0, 0, -1, "flattening_tmp")?;
-        if want == 16 {
+        if bits == 16 {
             self.b.sh.var_mut(t).ty.base = BaseType::Float16;
         }
-        let conv = if want == 16 { NirOp::F2fmp } else { NirOp::F2f32 };
         for (j, &c) in cols.iter().enumerate() {
             let index = self.index(j as u32)?;
             let d = self.b.deref_var(t)?;
             let lhs = self.b.sh.deref_array_create(d, index)?;
             self.b.insert(lhs)?;
             let lhs = self.b.sh.instr(lhs).def;
-            let v = match (self.m.origin_of(c), self.m.def(c)) {
-                (Some(Origin::Index), _) | (_, None) => self.index_read(c)?,
-                (_, Some(&op)) => self.load(op)?,
-            };
-            let v = if self.b.sh.def(v.def).bits != want { self.b.alu(conv, &[AluSrc::from(v.def)])? } else { v.def };
+            let v = self.element_column(c)?;
+            let op = if bits == 16 { NirOp::F2fmp } else { NirOp::F2f32 };
+            let v = if self.b.sh.def(v).bits == bits { v } else { self.b.alu(op, &[AluSrc::from(v)])? };
             self.store_deref(lhs, v, rows, (1 << rows) - 1)?;
             self.end_statement()?;
         }
         Ok(t)
+    }
+
+    /// The column `c` of a matrix array's element, a uniform's
+    /// ([`column_of`]) or an input's ([`ColumnOf::Element`]): its
+    /// dereference and load, the index of the element evaluated again.
+    pub(super) fn element_column(&mut self, c: ValueId) -> Result<DefId, PassError> {
+        let m = self.m;
+        let v = if m.origin_of(c) == Some(Origin::Index) || column_of(m, c).is_some_and(|x| x.1 == AT_INDEX) {
+            self.index_read(c)?
+        } else {
+            self.load(*m.def(c).ok_or(shape("a matrix's column"))?)?
+        };
+        let comps = usize::from(self.b.sh.def(v.def).comps);
+        if v.swz[..comps] != [0, 1, 2, 3][..comps] {
+            return Err(shape("a matrix's column read through a swizzle"));
+        }
+        Ok(v.def)
+    }
+
+    /// Whether the uniform matrix (or an array of them) with the column `c` is
+    /// 16-bit.
+    pub(super) fn reads_half(&mut self, c: ValueId) -> Result<bool, PassError> {
+        let m = self.m;
+        let (u, _, _) = column_of(m, c).ok_or(shape("a matrix's column"))?;
+        let (_, rows, cols) = float_type(m.uniforms[u].gl_type).ok_or(shape("a matrix's column"))?;
+        let v = self.uniform_var(u, rows, cols, BaseType::Float)?;
+        Ok(self.var_bits(v) == 16)
     }
 
     /// `m * v` as GLSL IR has it when glsl_to_nir runs: flattened into

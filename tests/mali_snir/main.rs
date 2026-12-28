@@ -87,6 +87,7 @@ mod m4forms;
 mod mali_deqp_matched_b2;
 mod mali_deqp_opform2;
 mod mali_deqp_snir_bodies;
+mod matrix_element;
 mod mat4_out;
 mod matched;
 mod matcompmult;

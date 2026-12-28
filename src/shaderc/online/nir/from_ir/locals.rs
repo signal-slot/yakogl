@@ -421,6 +421,9 @@ enum Operand {
     /// A matrix expression, its columns' values: flattened into a
     /// `flattening_tmp` of its own first, whose column `j` is read.
     Expr([ValueId; 4]),
+    /// An element of a uniform array of matrices, its columns' reads: an
+    /// `ir_dereference_array`, read in place for each column.
+    Element([ValueId; 4]),
 }
 
 /// A matrix expression: one operation on the operands' columns, the
@@ -603,6 +606,16 @@ fn expression(m: &Module<'_>, uses: &[u16], roots: &[ValueId]) -> Result<MatExpr
                 }
             }
             Operand::Matrix(x)
+        } else if let Some((u, e, _)) = super::matrix::column_of(m, s0.val) {
+            let mut sub = [ValueId(0); 4];
+            for (j, c) in srcs[..n].iter().enumerate() {
+                let s = c[k];
+                if super::matrix::column_of(m, s.val) != Some((u, e, j as u8)) || s.swizzle != [0, 1, 2, 3] {
+                    return Err(shape("a matrix operand read at another column or through a swizzle"));
+                }
+                sub[j] = s.val;
+            }
+            Operand::Element(sub)
         } else {
             let mut sub = [ValueId(0); 4];
             for (j, c) in srcs[..n].iter().enumerate() {
@@ -630,7 +643,7 @@ fn expression(m: &Module<'_>, uses: &[u16], roots: &[ValueId]) -> Result<MatExpr
         let other = match *o {
             Operand::Matrix(_) => false,
             Operand::Expr(sub) => compmult || comp_mult(m, sub[0]),
-            Operand::Scalar(_) | Operand::Literal(_) => compmult,
+            Operand::Scalar(_) | Operand::Literal(_) | Operand::Element(_) => compmult,
         };
         if other {
             return Err(shape(
@@ -676,6 +689,15 @@ fn mark_expression(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], roots: &[V
                 }
             }
             Operand::Scalar(v) => chain[v.0 as usize] = Chain::Inner,
+            Operand::Element(sub) => {
+                for v in &sub[..roots.len()] {
+                    let i = v.0 as usize;
+                    if uses.get(i) != Some(&1) || chain[i] != Chain::No {
+                        return Err(shape("a matrix's column read for something else too"));
+                    }
+                    chain[i] = Chain::Inner;
+                }
+            }
             /* a negated literal is made in its temporary's store
              * ([`Tx::flatten`]), not at its place */
             Operand::Literal(v) if matches!(m.def(v), Some(Op::Alu(AluOp::Fneg, _))) => {
@@ -1641,6 +1663,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                         _ => {}
                     }
                 }
+                Operand::Element(sub) if self.reads_half(sub[0])? != half => {
+                    temps[k] = self.convert_element(&sub[..roots.len()], rows, bits)?;
+                }
                 _ => {}
             }
         }
@@ -1668,7 +1693,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     r?;
                     temps[k] = t;
                 }
-                Operand::Scalar(s) if half => temps[k] = self.half_scalar_operand(s)?,
+                Operand::Scalar(s) => {
+                    /* its `mat_op_to_vec`'s assignment (glsl_ir.rs
+                     * `matrix_scalar`) */
+                    self.deferred(s)?;
+                    if half {
+                        temps[k] = self.half_scalar_operand(s)?;
+                    }
+                }
                 _ => {}
             }
         }
@@ -1712,7 +1744,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                             AluSrc::from(self.b.alu(op, &[AluSrc::from(col)])?)
                         }
                     }
-                    Operand::Matrix(_) | Operand::Expr(_) => AluSrc::from(self.column(temps[k], j)?),
+                    Operand::Element(sub) if temps[k].is_none() => {
+                        AluSrc::from(self.element_column(sub[usize::from(j)])?)
+                    }
+                    Operand::Matrix(_) | Operand::Expr(_) | Operand::Element(_) => {
+                        AluSrc::from(self.column(temps[k], j)?)
+                    }
                     Operand::Scalar(_) if !temps[k].is_none() => {
                         let d = self.b.deref_var(temps[k])?;
                         let x = self.load_deref(d, 1)?;
