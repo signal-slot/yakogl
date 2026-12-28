@@ -10,7 +10,9 @@
 //! path passes that refusal on. A void function's early return in an `if`
 //! that always returns is built (the `ret_outwrite_*` pairs), and so is a
 //! function that returns a structure (the `struct_return_*` pairs): its
-//! `return e` fills the caller's variable in place.
+//! `return e` fills the caller's variable in place, a structure
+//! constructor whose last argument is a structure or which takes a
+//! structure variable (`fn_struct_nested_fs`) included.
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words.
 //! - [`REFUSED`]: the path refuses the program with the exact refusal text
@@ -27,11 +29,11 @@ mod mali_ref;
 
 use yakogl::shaderc::online::mali::snir::{product, PassError};
 
-const LASTSTRUCT: &str = "glsl_to_nir: a structure constructor whose last argument is a structure (not built)";
 const NORET: &str = "glsl_to_nir: a function that ends without returning a value (not built)";
 
 /// The programs the path compiles to Mesa's words, in the product too.
 const LOWERED: &[&str] = &[
+    "deqp_snfr_fn_struct_nested_fs",
     "deqp_snfr_fn_struct_struct_vs",
     "deqp_snfr_ret_outwrite_always_fs",
     "deqp_snfr_ret_outwrite_dynamic_vs",
@@ -59,7 +61,6 @@ struct Refused {
 
 /// The programs the path still refuses.
 const REFUSED: &[Refused] = &[
-    Refused { name: "deqp_snfr_fn_struct_nested_fs", path: LASTSTRUCT, product: Product::Equal },
     Refused { name: "deqp_snfr_missing_returns_fs", path: NORET, product: Product::Differs },
     Refused { name: "deqp_snfr_missing_returns_vs", path: NORET, product: Product::Differs },
 ];

@@ -745,6 +745,12 @@ enum Chain {
         last: u32,
         first: bool,
     },
+    /// A plain field's store of a structure constructor whose last field
+    /// is a structure: GLSL assigns it after the last argument's
+    /// statements, so it is made by the constructor's last store `last`
+    /// (aggregates.rs [`aggregates::record_ctor_fields`]), its right-hand
+    /// side with it.
+    CtorTail(u32),
     /// A value of an assignment's right-hand side that the IR computes
     /// ahead of an earlier assignment, or of one that holds a matrix
     /// product: made at its own store (the value id of that store),
