@@ -788,7 +788,7 @@ fn dup_mem_intrinsic(
     size: (u32, u32),
 ) -> R<InstrId> {
     let ((align_mul, align_offset), (num_components, bit_size)) = (align, size);
-    let Kind::Intrinsic { op, const_index, .. } = b.sh.instr(intrin).kind else {
+    let Kind::Intrinsic { op, .. } = b.sh.instr(intrin).kind else {
         return Err(PassError::Refused {
             pass: "nir_lower_mem_access_bit_sizes",
             shape: "a memory access that is no intrinsic",
@@ -810,8 +810,10 @@ fn dup_mem_intrinsic(
     }
     let dest = if info.has_dest { Some((num_components as u8, bit_size as u8)) } else { None };
     let dup = b.sh.intrinsic_create(op, num_components as u8, &srcs[..num_srcs], dest)?;
-    if let Kind::Intrinsic { const_index: ref mut ci, .. } = b.sh.instr_mut(dup).kind {
-        *ci = const_index;
+    /* the same opcode: slot for slot */
+    for k in 0..info.num_index_slots as usize {
+        let v = b.sh.const_indices(intrin)[k];
+        b.sh.const_indices_mut(dup)[k] = v;
     }
     b.sh.set_index(dup, NirIndex::AlignMul, align_mul as i32);
     b.sh.set_index(dup, NirIndex::AlignOffset, align_offset as i32);

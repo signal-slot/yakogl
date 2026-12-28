@@ -123,7 +123,7 @@ fn const_negative_equal(c1: u64, c2: u64, base: u8, bits: u8) -> bool {
 /// of one instruction, with the source's own input type.
 pub fn alu_srcs_negative_equal(sh: &Shader, i: InstrId, op: NirOp, s1: usize, s2: usize) -> bool {
     let base = AluType(op.info().input_types[s1]).base().0;
-    let (a, b) = (*sh.src(sh.instr_src(i, s1 as u32)), *sh.src(sh.instr_src(i, s2 as u32)));
+    let (a, b) = (sh.src(sh.instr_src(i, s1 as u32)), sh.src(sh.instr_src(i, s2 as u32)));
     let (da, db) = (sh.src_def(sh.instr_src(i, s1 as u32)), sh.src_def(sh.instr_src(i, s2 as u32)));
     let n = alu_src_components(sh, i, op, s1);
     if is_const(sh, da) {

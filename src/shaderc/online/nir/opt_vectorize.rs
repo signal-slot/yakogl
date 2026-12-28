@@ -326,9 +326,11 @@ fn rewrite_uses(
                 sh.src_rewrite(s, new_def);
                 let n = sh.instr_srcs(user).position(|x| x == s).unwrap_or(0) as u32;
                 let components = sh.ssa_alu_instr_src_components(user, n);
-                for c in sh.src_mut(s).swizzle.iter_mut().take(components as usize) {
+                let mut swizzle = sh.src(s).swizzle;
+                for c in swizzle.iter_mut().take(components as usize) {
                     *c += n1;
                 }
+                sh.set_src_swizzle(s, swizzle)?;
             }
         }
         s = next;

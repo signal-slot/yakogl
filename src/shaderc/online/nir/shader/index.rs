@@ -65,7 +65,7 @@ impl<'r, 'a> Shader<'r, 'a> {
                         let is_phi = matches!(self.instr(i).kind, Kind::Phi);
                         let mut s = self.instr(i).first_src;
                         while !s.is_none() {
-                            if self.srcs[s.ix()].linked {
+                            if self.srcs[s.ix()].linked() {
                                 if is_phi {
                                     /* an arena push fails only out of scratch; the
                                      * phi source then keeps its place */

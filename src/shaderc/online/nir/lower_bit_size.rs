@@ -64,7 +64,7 @@ fn lower_alu_instr(sh: &mut Shader, alu: InstrId, bit_size: u8) -> R<()> {
     b.fp_math_ctrl = fp_math_ctrl;
     let mut srcs = [DefId::NONE; 4];
     for (k, s) in srcs.iter_mut().enumerate().take(n) {
-        let src = *b.sh.src(b.sh.instr_src(alu, k as u32));
+        let src = b.sh.src(b.sh.instr_src(alu, k as u32));
         let def = b.sh.src_def(b.sh.instr_src(alu, k as u32));
         let comps = b.sh.ssa_alu_instr_src_components(alu, k as u32) as u8;
         let d = mov_alu(&mut b, AluSrc { def, swizzle: src.swizzle }, comps)?;

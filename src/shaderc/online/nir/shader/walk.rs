@@ -26,18 +26,18 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// The source after `s` of the same instruction (`nir_foreach_src`
     /// order), for a walk that edits the sources it passes.
     pub fn instr_srcs_after(&self, s: SrcId) -> Option<SrcId> {
-        let n = self.src(s).next_src;
+        let n = self.srcs[s.ix()].next_src;
         (!n.is_none()).then_some(n)
     }
 
     pub fn instr_num_srcs(&self, i: InstrId) -> u32 {
-        self.instr(i).num_srcs
+        self.instr(i).num_srcs as u32
     }
 
     /// Source `n` of an ALU, intrinsic, deref or texture instruction (their
     /// sources are made together, so they are consecutive).
     pub fn instr_src(&self, i: InstrId, n: u32) -> SrcId {
-        debug_assert!(n < self.instr(i).num_srcs && !matches!(self.instr(i).kind, Kind::Phi));
+        debug_assert!(n < self.instr(i).num_srcs as u32 && !matches!(self.instr(i).kind, Kind::Phi));
         SrcId(self.instr(i).first_src.0 + n)
     }
 

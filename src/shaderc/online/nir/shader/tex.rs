@@ -28,7 +28,7 @@ impl<'r, 'a> Shader<'r, 'a> {
         let i = self.instr_create(Kind::Tex(n))?;
         for &(t, d) in srcs {
             let s = self.src_append(i, d, IDENTITY)?;
-            self.srcs[s.ix()].tex_src_type = t;
+            self.set_src_tex_type(s, t)?;
         }
         let d = self.def_create(i, comps, bits)?;
         self.instrs[i.ix()].def = d;
@@ -54,8 +54,10 @@ impl<'r, 'a> Shader<'r, 'a> {
         let f = self.srcs[from.ix()];
         let t = &mut self.srcs[to.ix()];
         t.def = f.def;
-        t.tex_src_type = f.tex_src_type;
-        t.parent = Parent::Instr(i);
+        /* a texture's sources have the identity swizzle, and `i` is the
+         * parent both have already: neither can fail */
+        let moved = t.set_tex_src_type(f.tex_src_type()) && t.set_parent(Parent::Instr(i));
+        debug_assert!(moved);
         if self.instr(i).linked {
             self.use_link(to);
         }
@@ -65,7 +67,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// use list and the later sources move down one place, each to the
     /// tail of its def's list.
     pub fn tex_remove_src(&mut self, i: InstrId, n: u32) {
-        let count = self.instr(i).num_srcs;
+        let count = self.instr(i).num_srcs as u32;
         debug_assert!(n < count && matches!(self.instr(i).kind, Kind::Tex(_)));
         let first = self.instr(i).first_src.0;
         let gone = SrcId(first + n);
@@ -79,10 +81,8 @@ impl<'r, 'a> Shader<'r, 'a> {
         ins.num_srcs -= 1;
         if ins.num_srcs == 0 {
             ins.first_src = SrcId::NONE;
-            ins.last_src = SrcId::NONE;
         } else {
-            let last = SrcId(first + ins.num_srcs - 1);
-            ins.last_src = last;
+            let last = SrcId(first + ins.num_srcs as u32 - 1);
             self.srcs[last.ix()].next_src = SrcId::NONE;
         }
     }
@@ -102,10 +102,9 @@ impl<'r, 'a> Shader<'r, 'a> {
     pub fn tex_add_src(&mut self, i: InstrId, t: TexSrcType, d: DefId) -> Result<(), MaliError> {
         debug_assert!(matches!(self.instr(i).kind, Kind::Tex(_)));
         /* the old sources are consecutive (`instr_src`) */
-        let (first, count) = (self.instr(i).first_src.0, self.instr(i).num_srcs);
+        let (first, count) = (self.instr(i).first_src.0, self.instr(i).num_srcs as u32);
         let ins = &mut self.instrs[i.ix()];
         ins.first_src = SrcId::NONE;
-        ins.last_src = SrcId::NONE;
         ins.num_srcs = 0;
         for k in 0..count {
             let s = SrcId(first + k);
@@ -113,7 +112,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             self.tex_move_src(i, new, s);
         }
         let s = self.src_append(i, d, IDENTITY)?;
-        self.srcs[s.ix()].tex_src_type = t;
+        self.set_src_tex_type(s, t)?;
         if self.instr(i).linked {
             self.use_link(s);
         }
@@ -139,7 +138,6 @@ impl<'r, 'a> Shader<'r, 'a> {
         }
         let ins = &mut self.instrs[i.ix()];
         ins.first_src = SrcId::NONE;
-        ins.last_src = SrcId::NONE;
         ins.num_srcs = 0;
         Ok(n)
     }

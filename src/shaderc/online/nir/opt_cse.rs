@@ -94,7 +94,10 @@ impl Hash {
 /// bit of their second slot, `IoSemantics::pack`), since a match takes
 /// those from both instructions.
 fn normalized_indices(sh: &Shader, i: InstrId) -> [i32; super::MAX_CONST_INDEX] {
-    let Kind::Intrinsic { op, mut const_index, .. } = sh.instr(i).kind else { return [0; super::MAX_CONST_INDEX] };
+    let mut const_index = [0; super::MAX_CONST_INDEX];
+    let Kind::Intrinsic { op, .. } = sh.instr(i).kind else { return const_index };
+    let own = sh.const_indices(i);
+    const_index[..own.len()].copy_from_slice(own);
     if let Some(slot) = op.slot(NirIndex::FpMathCtrl) {
         const_index[slot] = 0;
     } else if let Some(slot) = op.slot(NirIndex::IoSemantics) {

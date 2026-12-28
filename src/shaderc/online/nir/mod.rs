@@ -210,6 +210,8 @@ pub mod rules_opt;
 pub mod scope;
 pub mod search;
 mod shader;
+#[cfg(test)]
+mod size_tests;
 pub mod split_vars;
 #[cfg(test)]
 mod split_vars_tests;
@@ -406,15 +408,16 @@ pub enum Parent {
     If(CfId),
 }
 
-/// A `nir_src`, with the fields of the structures that wrap it: an ALU
-/// source's swizzle (`nir_alu_src`), a phi source's predecessor
-/// (`nir_phi_src`), a texture source's type (`nir_tex_src`).
+/// A `nir_src` as a pass reads it ([`Shader::src`]), with the fields of
+/// the structures that wrap it: an ALU source's swizzle (`nir_alu_src`), a
+/// phi source's predecessor (`nir_phi_src`), a texture source's type
+/// (`nir_tex_src`). The shader keeps it packed ([`SrcCell`]); a pass
+/// changes the three fields through [`Shader::set_src_swizzle`] and
+/// [`Shader::set_src_pred`].
 #[derive(Clone, Copy, Debug)]
 pub struct Src {
     def: DefId,
     parent: Parent,
-    prev_use: SrcId,
-    next_use: SrcId,
     /// Whether the source is in its def's use list.
     linked: bool,
     /// The next source of the same parent, in `nir_foreach_src` order.
@@ -422,6 +425,179 @@ pub struct Src {
     pub swizzle: [u8; 16],
     pub pred: BlockId,
     pub tex_src_type: TexSrcType,
+}
+
+/// A `nir_src` as the shader keeps it, 28 bytes where the unpacked
+/// [`Src`] took 48 (docs/notes/mali-shader-nir.md, "The scratch arena":
+/// the source table is the largest of a translated shader).
+///
+/// `parent` holds the parent's index in its low 28 bits and three marks
+/// above them: the parent is an `if` ([`SrcCell::IF`]), the source is in
+/// its def's use list ([`SrcCell::LINKED`]), and what `extra` holds. Mesa
+/// keeps a swizzle on an ALU's source only, a predecessor on a phi's and a
+/// type on a texture's (`nir_alu_src`, `nir_phi_src`, `nir_tex_src` each
+/// wrap a `nir_src`), so `extra` is one of: nothing (the identity swizzle,
+/// no predecessor, no type), the swizzle's 16 channels of 4 bits each, or
+/// the predecessor and the type. A source that would need a swizzle other
+/// than the identity beside a predecessor or a type does not exist in
+/// NIR, and the setters refuse it.
+#[derive(Clone, Copy, Debug)]
+struct SrcCell {
+    def: DefId,
+    parent: u32,
+    prev_use: SrcId,
+    next_use: SrcId,
+    next_src: SrcId,
+    extra: [u32; 2],
+}
+
+impl SrcCell {
+    /// The most parents (instructions, or `if`s) a source can name.
+    const PARENTS: u32 = 1 << 28;
+    const PARENT_MASK: u32 = Self::PARENTS - 1;
+    const IF: u32 = 1 << 28;
+    const LINKED: u32 = 1 << 29;
+    const EXTRA_MASK: u32 = 3 << 30;
+    /// `extra` is unused: the identity swizzle, no predecessor, no type.
+    const PLAIN: u32 = 0;
+    /// `extra` is the swizzle, channel `c` in bits `4 * c` of the 64.
+    const SWIZZLE: u32 = 1 << 30;
+    /// `extra[0]` is the predecessor block, `extra[1]` the texture
+    /// source's type ([`TEX_SRC_TYPES`]' index).
+    const PHI_TEX: u32 = 2 << 30;
+
+    /// A source of `parent` reading `def`, in no list: `None` for a parent
+    /// whose index does not fit.
+    fn new(def: DefId, parent: Parent) -> Option<SrcCell> {
+        let mut c = SrcCell {
+            def,
+            parent: 0,
+            prev_use: SrcId::NONE,
+            next_use: SrcId::NONE,
+            next_src: SrcId::NONE,
+            extra: [0; 2],
+        };
+        c.set_parent(parent).then_some(c)
+    }
+
+    fn parent(&self) -> Parent {
+        let at = self.parent & Self::PARENT_MASK;
+        /* Mesa's NULL is all ones at either width */
+        let at = if at == Self::PARENT_MASK { u32::MAX } else { at };
+        if self.parent & Self::IF != 0 {
+            Parent::If(CfId(at))
+        } else {
+            Parent::Instr(InstrId(at))
+        }
+    }
+
+    /// `false`, and nothing changes, when the parent's index does not fit.
+    fn set_parent(&mut self, p: Parent) -> bool {
+        let (at, is_if) = match p {
+            Parent::Instr(i) => (i.0, 0),
+            Parent::If(c) => (c.0, Self::IF),
+        };
+        let at = match at {
+            u32::MAX => Self::PARENT_MASK,
+            at if at < Self::PARENT_MASK => at,
+            _ => return false,
+        };
+        self.parent = (self.parent & (Self::LINKED | Self::EXTRA_MASK)) | is_if | at;
+        true
+    }
+
+    fn is_if(&self) -> bool {
+        self.parent & Self::IF != 0
+    }
+
+    fn linked(&self) -> bool {
+        self.parent & Self::LINKED != 0
+    }
+
+    fn set_linked(&mut self, linked: bool) {
+        self.parent = (self.parent & !Self::LINKED) | if linked { Self::LINKED } else { 0 };
+    }
+
+    fn holds(&self) -> u32 {
+        self.parent & Self::EXTRA_MASK
+    }
+
+    fn hold(&mut self, what: u32, extra: [u32; 2]) {
+        self.parent = (self.parent & !Self::EXTRA_MASK) | what;
+        self.extra = extra;
+    }
+
+    fn swizzle(&self) -> [u8; 16] {
+        if self.holds() != Self::SWIZZLE {
+            return IDENTITY;
+        }
+        let bits = self.extra[0] as u64 | (self.extra[1] as u64) << 32;
+        let mut swz = [0u8; 16];
+        for (c, s) in swz.iter_mut().enumerate() {
+            *s = (bits >> (4 * c)) as u8 & 0xf;
+        }
+        swz
+    }
+
+    fn pred(&self) -> BlockId {
+        if self.holds() == Self::PHI_TEX {
+            BlockId(self.extra[0])
+        } else {
+            BlockId::NONE
+        }
+    }
+
+    fn tex_src_type(&self) -> TexSrcType {
+        if self.holds() == Self::PHI_TEX {
+            TEX_SRC_TYPES[self.extra[1] as usize]
+        } else {
+            TexSrcType::None
+        }
+    }
+
+    /// `false`, and nothing changes, for a channel NIR has no component
+    /// for (16 and up), or a swizzle other than the identity on a source
+    /// with a predecessor or a type.
+    fn set_swizzle(&mut self, swz: [u8; 16]) -> bool {
+        if swz == IDENTITY {
+            if self.holds() == Self::SWIZZLE {
+                self.hold(Self::PLAIN, [0; 2]);
+            }
+            return true;
+        }
+        if swz.iter().any(|&c| c > 0xf) {
+            return false;
+        }
+        if self.holds() == Self::PHI_TEX && (self.extra[0] != u32::MAX || self.extra[1] != 0) {
+            return false;
+        }
+        let bits = swz.iter().enumerate().fold(0u64, |b, (c, &s)| b | (s as u64) << (4 * c));
+        self.hold(Self::SWIZZLE, [bits as u32, (bits >> 32) as u32]);
+        true
+    }
+
+    /// The predecessor and the type together, as [`SrcCell::set_swizzle`].
+    fn set_pred_tex(&mut self, pred: BlockId, t: TexSrcType) -> bool {
+        if pred.is_none() && t == TexSrcType::None {
+            if self.holds() == Self::PHI_TEX {
+                self.hold(Self::PLAIN, [0; 2]);
+            }
+            return true;
+        }
+        if self.holds() == Self::SWIZZLE {
+            return false;
+        }
+        self.hold(Self::PHI_TEX, [pred.0, t as u32]);
+        true
+    }
+
+    fn set_pred(&mut self, pred: BlockId) -> bool {
+        self.set_pred_tex(pred, self.tex_src_type())
+    }
+
+    fn set_tex_src_type(&mut self, t: TexSrcType) -> bool {
+        self.set_pred_tex(self.pred(), t)
+    }
 }
 
 /// The jump kinds of `nir_jump_type`.
@@ -677,6 +853,39 @@ pub enum TexSrcType {
     Backend2,
 }
 
+/// Every [`TexSrcType`] at its own number, to read one back from the
+/// number a packed source keeps ([`SrcCell`]).
+const TEX_SRC_TYPES: [TexSrcType; 20] = [
+    TexSrcType::None,
+    TexSrcType::Coord,
+    TexSrcType::Projector,
+    TexSrcType::Comparator,
+    TexSrcType::Offset,
+    TexSrcType::Bias,
+    TexSrcType::Lod,
+    TexSrcType::MinLod,
+    TexSrcType::MsIndex,
+    TexSrcType::Ddx,
+    TexSrcType::Ddy,
+    TexSrcType::TextureDeref,
+    TexSrcType::SamplerDeref,
+    TexSrcType::TextureOffset,
+    TexSrcType::SamplerOffset,
+    TexSrcType::TextureHandle,
+    TexSrcType::SamplerHandle,
+    TexSrcType::Plane,
+    TexSrcType::Backend1,
+    TexSrcType::Backend2,
+];
+
+const _: () = {
+    let mut k = 0;
+    while k < TEX_SRC_TYPES.len() {
+        assert!(TEX_SRC_TYPES[k] as usize == k);
+        k += 1;
+    }
+};
+
 /// `glsl_sampler_dim`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SamplerDim {
@@ -750,6 +959,18 @@ impl Tex {
     }
 }
 
+/// An intrinsic's `const_index` slots: where they start in the shader's
+/// pool of them ([`Shader::const_indices`]). An intrinsic has the slots its
+/// opcode names (`NirIntrinsicInfo::num_index_slots`), not Mesa's nine
+/// (`NIR_INTRINSIC_MAX_CONST_INDEX`) in every instruction: 36 bytes that
+/// an ALU, a constant or a deref instruction carried too.
+///
+/// The slots are one instruction's: [`Shader::intrinsic_create`] makes
+/// them and the clone makes its own. A pass does not make an intrinsic's
+/// [`Kind`] from another's.
+#[derive(Clone, Copy, Debug)]
+pub struct ConstIx(u32);
+
 /// What an instruction is, with the fields of its `nir_*_instr`.
 #[derive(Clone, Copy, Debug)]
 pub enum Kind {
@@ -765,7 +986,8 @@ pub enum Kind {
         first: u32,
     },
     Undef,
-    /// `const_index` slots in `nir_intrinsic_infos[op].index_map` order.
+    /// `const_index` names the intrinsic's own slots of the shader's pool
+    /// ([`ConstIx`]), in `nir_intrinsic_infos[op].index_map` order.
     /// `name` is `nir_intrinsic_instr::name` (nir.h:2078): the variable
     /// whose name `nir_lower_io` gave the access (nir_lower_io.c:421,
     /// :583), which the printer writes after an IO intrinsic in place of
@@ -773,7 +995,7 @@ pub enum Kind {
     Intrinsic {
         op: NirIntrinsic,
         num_components: u8,
-        const_index: [i32; MAX_CONST_INDEX],
+        const_index: ConstIx,
         name: VarId,
     },
     /// Its fields are `Shader::texs[n]`.
@@ -790,6 +1012,10 @@ pub enum Kind {
 
 /// A `nir_instr`. `block` stays set after a removal, as in Mesa; `linked`
 /// says whether the instruction is in its block's list.
+///
+/// Its sources are a list from `first_src` ([`SrcCell`]'s `next_src`);
+/// the list's end is found by walking it (an instruction has a few
+/// sources, a phi one per predecessor).
 #[derive(Clone, Copy, Debug)]
 pub struct Instr {
     pub block: BlockId,
@@ -797,13 +1023,12 @@ pub struct Instr {
     next: InstrId,
     linked: bool,
     pub pass_flags: u8,
+    num_srcs: u16,
     /// `nir_instr::index` (nir.h:1004-1022): a number a pass gives
     /// (`nir_index_instrs`, or `nir_opt_move`'s own walk); 0 when made.
     pub index: u32,
     pub kind: Kind,
     first_src: SrcId,
-    last_src: SrcId,
-    num_srcs: u32,
     pub def: DefId,
 }
 
@@ -1031,11 +1256,13 @@ pub struct Shader<'r, 'a> {
     pub sysvals: Option<io_vs::Sysvals>,
     defs: AVec<'a, Def>,
     instrs: AVec<'a, Instr>,
-    srcs: AVec<'a, Src>,
+    srcs: AVec<'a, SrcCell>,
     blocks: AVec<'a, Block>,
     cfs: AVec<'a, Cf>,
     preds: AVec<'a, BlockId>,
     consts: AVec<'a, u64>,
+    /// The intrinsics' `const_index` slots ([`ConstIx`]).
+    ixs: AVec<'a, i32>,
     texs: AVec<'a, Tex>,
     /// Shader variables and the impl's function-temp locals, in the order
     /// they were added (Mesa keeps two lists; each is in this order).
@@ -1072,7 +1299,7 @@ impl Iterator for SrcIter<'_, '_, '_> {
             return None;
         }
         let s = self.next;
-        self.next = self.sh.src(s).next_src;
+        self.next = self.sh.srcs[s.ix()].next_src;
         Some(s)
     }
 }

@@ -40,7 +40,7 @@ pub fn mov_alu(b: &mut Builder, src: AluSrc, num_components: u8) -> Result<DefId
      * and should_fold_bcsel refuses a mov). */
     let d = b.alu_comps(NirOp::Mov, num_components, &[src])?;
     let s = b.sh.instr_src(b.sh.def_instr(d), 0);
-    b.sh.src_mut(s).swizzle = src.swizzle;
+    b.sh.set_src_swizzle(s, src.swizzle)?;
     Ok(d)
 }
 
@@ -93,11 +93,12 @@ pub fn def_rewrite_uses_with_alu_src(b: &mut Builder, def: DefId, src: AluSrc) -
             Parent::If(_) => false,
         };
         if alu_use {
-            let swizzle = &mut b.sh.src_mut(s).swizzle;
-            let old = *swizzle;
+            let old = b.sh.src(s).swizzle;
+            let mut swizzle = old;
             for (c, &o) in swizzle.iter_mut().zip(old.iter()) {
                 *c = src.swizzle[o as usize];
             }
+            b.sh.set_src_swizzle(s, swizzle)?;
             b.sh.src_rewrite(s, src.def);
         } else {
             let m = match mov {

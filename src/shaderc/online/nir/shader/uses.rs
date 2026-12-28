@@ -25,7 +25,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             let src = &mut self.srcs[s.ix()];
             src.prev_use = last;
             src.next_use = SrcId::NONE;
-            src.linked = true;
+            src.set_linked(true);
         }
         if last.is_none() {
             self.defs[d.ix()].first_use = s;
@@ -37,7 +37,7 @@ impl<'r, 'a> Shader<'r, 'a> {
 
     /// `list_del(&src->use_link)`.
     pub(super) fn use_unlink(&mut self, s: SrcId) {
-        let Src { def, prev_use, next_use, .. } = self.srcs[s.ix()];
+        let SrcCell { def, prev_use, next_use, .. } = self.srcs[s.ix()];
         if prev_use.is_none() {
             self.defs[def.ix()].first_use = next_use;
         } else {
@@ -51,7 +51,7 @@ impl<'r, 'a> Shader<'r, 'a> {
         let src = &mut self.srcs[s.ix()];
         src.prev_use = SrcId::NONE;
         src.next_use = SrcId::NONE;
-        src.linked = false;
+        src.set_linked(false);
     }
 
     /// The first use in `d`'s list, `NONE` when it has none; with
@@ -62,7 +62,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     }
 
     pub fn next_use(&self, s: SrcId) -> SrcId {
-        self.src(s).next_use
+        self.srcs[s.ix()].next_use
     }
 
     /// `nir_foreach_use_including_if`: every use, in list order.
@@ -90,7 +90,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// in no list and only changes its def (Mesa's passes assign
     /// `nir_src_for_ssa` there).
     pub fn src_rewrite(&mut self, s: SrcId, new: DefId) {
-        if !self.src(s).linked {
+        if !self.srcs[s.ix()].linked() {
             self.srcs[s.ix()].def = new;
             return;
         }
