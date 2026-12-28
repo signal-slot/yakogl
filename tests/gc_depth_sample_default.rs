@@ -46,6 +46,12 @@
 //! run panics. The surface is addressed without a guard (a build without
 //! `vivante-depth-guard`).
 //!
+//! The runs are the twin's: owned storage is off (`gc_scenes::twin_storage`),
+//! as it is by default, and `default_frames` never switches it on. With it on
+//! the depth texture is an owned D24S8 resource the depth pass writes in place
+//! (`GlesDraw::depth_owned_gpu`, tests/gc_tiled_storage_depth_rt.rs): there is
+//! no plane of ds_cache's for a dtpu mode to view.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_depth_sample_default -- --nocapture
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_depth_sample_default -- --nocapture
@@ -424,6 +430,7 @@ fn run_mode(m: i32, gpu: Gpu) -> Vec<Counts> {
     let before = mode();
     let hooks = Hooks {
         after_init: Some(Box::new(move || {
+            twin_storage();
             #[cfg(feature = "test-knobs")]
             {
                 *PREV_KNOB.lock().unwrap() = Some(yakogl::vivante::depth_sample::gc_debug_set_depth_tpu(m));

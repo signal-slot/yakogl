@@ -21,7 +21,11 @@
 //!    refract       3    2     (the 11-level chain joins the 1600x1200 pass)
 //!    ```
 //!
-//!    Measured here the same. The waits outside the swap in the `Lag` model
+//!    Measured here the same then. Since an owned depth texture is drawn in
+//!    place (`GlesDraw::depth_owned_gpu`, tests/gc_tiled_storage_depth_rt.rs),
+//!    the draw that samples it submits no kick first (`texture::depth_for_draw`
+//!    asks the back end for no plane of it): shadow is one kick either way and
+//!    refract's frame with the knob on is the swap's one kick. The waits outside the swap in the `Lag` model
 //!    go from terrain 11 and refract 2 to none. The draws and the
 //!    resolve-engine jobs of a frame are the same with the knob on and off:
 //!    the knob moves kick boundaries, not work.
@@ -114,18 +118,21 @@ fn terrain_chains_stay_in_the_open_kick() {
     check("terrain", gc_scenes::terrain, 11, 1, (11, 0));
 }
 
-/// shadow makes no chain: 2 kicks either way.
+/// shadow makes no chain: 1 kick either way (its depth pass and the draw
+/// sampling the depth texture drawn in place share the swap's kick).
 #[test]
 fn shadow_is_unchanged_by_the_knob() {
-    check("shadow", gc_scenes::shadow, 2, 2, (0, 0));
+    check("shadow", gc_scenes::shadow, 1, 1, (0, 0));
 }
 
 /// refract: its 11-level chain is a stream of its own with the knob off
 /// (3 kicks, 2 waits outside the swap in `Lag`); with it on the chain stays
-/// in the 1600x1200 pass's kick (2 kicks, no wait before the swap).
+/// in the 1600x1200 pass's kick, and the frame is the swap's one kick (its
+/// depth texture drawn in place, no submit before the draw sampling it), no
+/// wait before the swap.
 #[test]
 fn refract_chain_joins_the_pass_before_it() {
-    check("refract", gc_scenes::refract, 3, 2, (2, 0));
+    check("refract", gc_scenes::refract, 3, 1, (2, 0));
 }
 
 /* ---- part 2: the chain's texels, knob off and on ---------------------------------------- */

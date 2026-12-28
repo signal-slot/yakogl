@@ -567,6 +567,18 @@ struct gles_draw {
 	 * level follows the level's layers of the first). 0 for every other
 	 * slot. After target_pitches. */
 	uint32_t target_layers[GLES_MAX_TARGETS];
+	/* The depth attachment is a level, face or layer of a depth texture
+	 * whose storage layout the back end owns (the owned_layout hook, asked
+	 * as GLES_TEXFMT_D24S8): the GPU address of that image in the layout,
+	 * which IS the depth/stencil surface the draw tests and writes, in the
+	 * back end's own (D24S8, tiled) layout, at depth_owned_pitch. The back
+	 * end keeps no plane of its own for depth_id then: the GL core sends no
+	 * depth_texels and asks no depth_resolve for it, and a back end that
+	 * cannot draw such a surface in place refuses the draw. 0 for every
+	 * other depth attachment. After target_layers. */
+	uint64_t depth_owned_gpu;
+	/* The row pitch in bytes of depth_owned_gpu's image; 0 with it. */
+	uint32_t depth_owned_pitch;
 };
 
 /* One-time backend init (after OSAL init: allocates persistent GPU objects,

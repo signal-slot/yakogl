@@ -802,6 +802,10 @@ fn stamp_texels(t: &mut GlTexture) {
 /// [`DEPTH_LAYER`] recorded for the level drawn, and the resolve writes that
 /// image's rows ([`image_off`]). A draw into another image resolves first
 /// ([`depth_image_switch`]).
+///
+/// A depth texture whose layout the back end owns has no plane: the draw
+/// tests and writes the attached image in place (`GlesDraw::depth_owned_gpu`),
+/// so this only waits for the kick and moves the texels' stamp.
 pub(crate) fn resolve_depth(c: &mut GlContext, ti: usize) {
     let kick = framebuffer::texture_target_use(c, ti);
     let target = framebuffer::depth_target(c, ti);
@@ -829,14 +833,13 @@ pub(crate) fn resolve_depth(c: &mut GlContext, ti: usize) {
         return;
     }
     let (w, h) = ((t.width >> level).max(1), (t.height >> level).max(1));
+    /* an owned depth texture is the depth surface itself (draw.rs
+     * `resolve_ds_storage`, `GlesDraw::depth_owned_gpu`): the kick waited
+     * for above wrote its texels in place, and the back end keeps no plane
+     * of it to resolve */
     if owned_layout_of(t).is_some() {
-        let rc = resolve_depth_owned(t, level as u32, layer);
-        if rc == 0 {
-            stamp_texels(t);
-            t.levels_written = t.levels_written.max(level as u8);
-        } else if rc < 0 {
-            glog!("texture {}: the backend did not resolve its depth ({})", ti, rc);
-        }
+        stamp_texels(t);
+        t.levels_written = t.levels_written.max(level as u8);
         framebuffer::set_depth_resolved(c, ti, kick);
         return;
     }
@@ -857,105 +860,6 @@ pub(crate) fn resolve_depth(c: &mut GlContext, ti: usize) {
         glog!("texture {}: the backend did not resolve its depth ({})", ti, rc);
     }
     framebuffer::set_depth_resolved(c, ti, kick);
-}
-
-/// The R32F depth rectangle of image `layer` of level `level` of owned depth
-/// texture `t`, whole ([`hooks::TexelAspect::Depth`]): what [`resolve_depth`]
-/// and [`depth_seed`] move through the texel hooks instead of the rows of a
-/// linear chain.
-fn owned_depth_image(t: &GlTexture, level: u32, layer: u32) -> TexelRect {
-    let (w, h) = level_size(t, level);
-    TexelRect { level: level as u8, layer, x: 0, y: 0, w, h, aspect: hooks::TexelAspect::Depth }
-}
-
-/// What [`resolve_depth_owned`]'s scratch holds where the backend wrote
-/// nothing: a NaN no resolved depth is (a backend writes depths in [0, 1]).
-const UNRESOLVED: u32 = 0x7fc0_d0d0;
-
-/// [`resolve_depth`] of a texture whose layout the back end owns: the
-/// backend's plane resolved into a scratch (`backend::depth_resolve`) and
-/// tiled into the image ([`hooks::write_texels`], which flushes what it
-/// wrote). A backend leaves the texels past its plane as they are: the
-/// scratch starts as [`UNRESOLVED`], and only the runs of each row it wrote
-/// are tiled in (the whole image at once when it wrote every texel), so the
-/// image is not read first. The backend's answer (0 written, 1 nothing
-/// kept), or -1 when no scratch could be had.
-fn resolve_depth_owned(t: &GlTexture, level: u32, layer: u32) -> i32 {
-    if layer >= u32::from(t.layers.max(1)) {
-        return 1;
-    }
-    let r = owned_depth_image(t, level, layer);
-    let b = owned_bind(t);
-    let n = r.w as usize * r.h as usize;
-    // SAFETY: freed below.
-    let buf = unsafe { util::malloc(n * 4) } as *mut u32;
-    if buf.is_null() {
-        return -1;
-    }
-    // SAFETY: `buf` holds `n` words, no other reference to them.
-    let words = unsafe { core::slice::from_raw_parts_mut(buf, n) };
-    words.fill(UNRESOLVED);
-    // SAFETY: `buf` holds `r.h` rows of `r.w` floats.
-    let rc = unsafe { backend::depth_resolve(context::ds_object_id(t.serial, true), buf as *mut f32, r.w, r.h, r.w) };
-    if rc == 0 {
-        let unresolved = |w: &u32| *w == UNRESOLVED;
-        if !words.iter().any(unresolved) {
-            // SAFETY: `buf` holds the image's `r.h` rows of `r.w` floats.
-            unsafe { hooks::write_texels(&b, &r, buf as *const u8, r.w * 4) };
-        } else {
-            for (y, row) in words.chunks(r.w as usize).enumerate() {
-                let mut x = 0;
-                while x < row.len() {
-                    let run = row[x..].iter().take_while(|w| !unresolved(w)).count();
-                    if run > 0 {
-                        let (rx, ry) = (r.x + x as u32, r.y + y as u32);
-                        let one = TexelRect { x: rx, y: ry, w: run as u32, h: 1, ..r };
-                        // SAFETY: `run` floats of row `y` of the scratch from `x`.
-                        unsafe { hooks::write_texels(&b, &one, row[x..].as_ptr() as *const u8, run as u32 * 4) };
-                    }
-                    x += run + row[x + run..].iter().take_while(|w| unresolved(w)).count();
-                }
-            }
-        }
-    }
-    // SAFETY: from util::malloc above.
-    unsafe { util::free(buf as *mut c_void) };
-    rc
-}
-
-/// The rows [`depth_seed`] hands a draw for a texture whose layout the back
-/// end owns: a heap scratch (floats and their count) kept from one seed to
-/// the next. The backend copies a draw's `GlesDraw::depth_texels` into its
-/// plane while it records the draw, before any later seed writes the
-/// scratch again.
-static OWNED_SEED: Global<(*mut f32, usize)> = Global::zeroed();
-
-/// [`depth_seed`] of image `layer` of level `level` of owned depth texture
-/// `t`: the image untiled into [`OWNED_SEED`] ([`hooks::read_texels`]),
-/// `w` floats a row; (null, 0) when no scratch could be had.
-fn owned_depth_seed(t: &GlTexture, level: u32, layer: u32) -> (*const f32, u32) {
-    if layer >= u32::from(t.layers.max(1)) {
-        return (core::ptr::null(), 0);
-    }
-    let r = owned_depth_image(t, level, layer);
-    let floats = r.w as usize * r.h as usize;
-    // SAFETY: single-threaded by contract; no other reference is live.
-    let seed = unsafe { OWNED_SEED.get() };
-    if seed.1 < floats {
-        // SAFETY: the scratch from util::malloc (or null), replaced at once.
-        unsafe {
-            util::free(seed.0 as *mut c_void);
-            *seed = (util::malloc(floats * 4) as *mut f32, floats);
-        }
-        if seed.0.is_null() {
-            *seed = (core::ptr::null_mut(), 0);
-            glog!("texture {}x{}: no room for the depth seed of an owned depth texture", r.w, r.h);
-            return (core::ptr::null(), 0);
-        }
-    }
-    // SAFETY: the scratch holds `r.h` rows of `r.w` floats; `r` is the image.
-    unsafe { hooks::read_texels(&owned_bind(t), &r, seed.0 as *mut u8, r.w * 4) };
-    (seed.0 as *const f32, r.w)
 }
 
 /// A live depth texture whose rendered depth lives in the backend's buffer
@@ -1064,6 +968,14 @@ pub(crate) fn depth_for_draw(c: &mut GlContext, ti: usize) -> u32 {
         return 0;
     }
     if let Some(t) = c.objs_ref().textures.get(ti) {
+        /* an owned depth texture was drawn in place (draw.rs
+         * `resolve_ds_storage`, `GlesDraw::depth_owned_gpu`): the draw
+         * samples the very storage the kick writes, after it in the GPU's
+         * order, so it needs no resolve and no wait. It is not marked
+         * resolved: a CPU reader still waits for the kick ([`resolve_depth`]) */
+        if depth_texture_rendered(t) && t.mem.gpu != 0 && owned_kind(t) == backend::GLES_TEXBIND_OWNED_DEPTH {
+            return 0;
+        }
         if depth_texture_rendered(t) && t.target == GL_TEXTURE_2D && target.level == 0 && t.levels <= 1 {
             let id = context::ds_object_id(t.serial, true);
             let (w, h) = (t.width, t.height);
@@ -1253,8 +1165,9 @@ pub(crate) fn depth_seed(c: &GlContext, a: &GlAttachment) -> (*const f32, u32) {
     if t.mem.cpu.is_null() || level >= u32::from(t.chain_levels) || level as usize >= CAP_MIP_LEVELS {
         return NONE;
     }
+    /* an owned depth texture is its own depth surface: nothing to seed */
     if owned_layout_of(t).is_some() {
-        return owned_depth_seed(t, level, a.layer.max(0) as u32);
+        return NONE;
     }
     let Some(off) = image_off(t, level, a.layer.max(0) as u32) else { return NONE };
     let pitch = t.level_pitch_at(level);
@@ -1378,7 +1291,8 @@ pub(crate) fn depth_image_switch(c: &mut GlContext, a: &GlAttachment, whole_clea
     if a.type_ != GL_TEXTURE || framebuffer::texture_target_use(c, ti) == 0 {
         return;
     }
-    if !c.objs_ref().textures.get(ti).is_some_and(depth_texture_rendered) {
+    /* an owned depth texture has no plane: each image is drawn in place */
+    if !c.objs_ref().textures.get(ti).is_some_and(|t| depth_texture_rendered(t) && owned_layout_of(t).is_none()) {
         return;
     }
     let held = (u32::from(framebuffer::depth_target(c, ti).level), depth_layer(c, ti));
@@ -1396,14 +1310,6 @@ pub(crate) fn depth_image_switch(c: &mut GlContext, a: &GlAttachment, whole_clea
 /// framebuffer's depth texture ([`depth_seed`]): its plane holds them, and
 /// later draws carry nothing until the CPU writes the texels again.
 pub(crate) fn depth_seeded(c: &mut GlContext) {
-    /* the backend copied the rows: an owned texture's scratch goes */
-    // SAFETY: single-threaded by contract; the scratch from util::malloc
-    // (or null), which no draw refers to any more.
-    unsafe {
-        let seed = OWNED_SEED.get();
-        util::free(seed.0 as *mut c_void);
-        *seed = (core::ptr::null_mut(), 0);
-    }
     let Some(a) = c.framebuffer_ref(c.bound_framebuffer).filter(|_| c.bound_framebuffer != 0).map(|fb| fb.depth) else {
         return;
     };

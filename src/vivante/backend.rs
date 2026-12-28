@@ -1247,6 +1247,72 @@ pub fn hw_target_bank_surface(
     }
 }
 
+/// The depth/stencil surface of a draw whose depth attachment is an image
+/// of an owned depth texture (`GlesDraw::depth_owned_gpu`): that image of
+/// the SUPER_TILED D24S8 resource (`owned::depth_layout`, Mesa's
+/// `etna_resource` with `paddingX = paddingY = 64`), tested and written in
+/// place, as etnaviv's `etna_update_zsa` / `etna_set_framebuffer_state`
+/// point PE_DEPTH_ADDR at the `etna_surface` of the resource level and
+/// layer, with no copy before or after.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct OwnedDepth {
+    /// The image's GPU address (a 64-byte boundary in the layout).
+    pub gpu: u64,
+    /// The level's row pitch in bytes (`align(w, 64) * 4`).
+    pub stride: u32,
+    /// The rows the image covers: `align(ds_h, 64)`, one super-tile row.
+    pub rows: u32,
+}
+
+impl OwnedDepth {
+    /// The backend's depth fields (`depth`, `depth_stride`, ...) name this
+    /// surface for the draw about to be recorded, as `ds_cache::select_in`
+    /// names one of its own; no CPU view (the canary and the dumps leave
+    /// it), no guard.
+    fn make_current(self) {
+        let g = g();
+        g.depth =
+            OsalGpuMem { cpu: core::ptr::null_mut(), gpu: self.gpu, phys: 0, size: 0, impl_: core::ptr::null_mut() };
+        g.depth_stride = self.stride;
+        g.depth_layout = Layout::SuperTiled;
+        g.depth_w = self.stride / 4;
+        g.depth_h = self.rows;
+        g.depth_surface_off = 0;
+    }
+}
+
+/// The draw's depth/stencil surface in place ([`OwnedDepth`]), when its
+/// depth attachment is an owned depth texture's image. `None` when it is
+/// not, and when the shape cannot be drawn in place, named once in the log
+/// (the draw is refused then, `draw_one`): the PE has one D24S8 surface, so
+/// a stencil attachment other than the texture itself has nowhere to go; a
+/// 4x draw would want a surface twice the size; a colour target larger than
+/// the image's padded size would make the PE write past it, into the next
+/// layer or level; a pitch or address the PE cannot take.
+pub(super) fn owned_depth(gl: &GlesDraw) -> Option<OwnedDepth> {
+    if gl.depth_owned_gpu == 0 {
+        return None;
+    }
+    let rows = gl.ds_h.div_ceil(super::owned::SUPER_PAD) * super::owned::SUPER_PAD;
+    let why = if gl.stencil_id != 0 && gl.stencil_id != gl.depth_id {
+        "its stencil attachment is another object"
+    } else if ms_scale(gl) != 1 {
+        "the draw is multisampled"
+    } else if gl.target_w > gl.depth_owned_pitch / 4 || gl.target_h > rows {
+        "the colour target is larger than the depth image"
+    } else if gl.depth_owned_pitch == 0
+        || !gl.depth_owned_pitch.is_multiple_of(4 * super::owned::SUPER_PAD)
+        || !gl.depth_owned_gpu.is_multiple_of(super::owned::LEVEL_ALIGN)
+        || gl.depth_owned_gpu > u64::from(u32::MAX)
+    {
+        "its place is not a super-tiled surface the PE can address"
+    } else {
+        return Some(OwnedDepth { gpu: gl.depth_owned_gpu, stride: gl.depth_owned_pitch, rows });
+    };
+    glog_once!("yakogl/vivante: draw refused: an owned depth texture image as the depth attachment, but {}", why);
+    None
+}
+
 /// The shadow spec of this draw's colour target when it renders into a TILED
 /// shadow (`tiled_rt.rs`, W4): the knob is on, one 4-byte colour target the
 /// resolve engine addresses, drawn straight (not through the 4x scratch, not
@@ -2634,8 +2700,8 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
      * every depth surface (`ds_cache::select_in`) */
     if g().depth_layout == Layout::SuperTiled {
         debug_assert!(
-            trt.is_some() || depth_only_arm(gl),
-            "a super-tiled depth surface is for the draws into a shadow and depth-only passes"
+            trt.is_some() || depth_only_arm(gl) || gl.depth_owned_gpu != 0 || owned_any(gl),
+            "a super-tiled depth surface is for the draws into a shadow, depth-only passes, owned targets and owned depth"
         );
         pe_depth |= GC_PE_DEPTH_SUPER_TILED;
     }
@@ -5039,9 +5105,17 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
      * A draw of several targets keeps the depth of the shadows' path
      * ([`owned_mrt`], as `wide_targets`) */
     let owned_ds = owned_one(gl) && (gl.depth_id != 0 || gl.stencil_id != 0);
-    let ds_layout = if (shadow_want.is_some() || depth_only || owned_ds)
-        && super::ds_cache::layout_free(key, Layout::SuperTiled)
-        && (!owned_ds || super::ds_cache::shadow_depth_tiled_ok(gl, 1))
+    /* an owned depth texture's image is the surface itself, super-tiled
+     * ([`owned_depth`]): no surface of ds_cache's is selected for it */
+    let in_place = owned_depth(gl);
+    if gl.depth_owned_gpu != 0 && in_place.is_none() {
+        g().owned_rt = 0;
+        return -crate::util::ENOTSUP; /* `owned_depth` named the shape */
+    }
+    let ds_layout = if in_place.is_some()
+        || (shadow_want.is_some() || depth_only || owned_ds)
+            && super::ds_cache::layout_free(key, Layout::SuperTiled)
+            && (!owned_ds || super::ds_cache::shadow_depth_tiled_ok(gl, 1))
     {
         Layout::SuperTiled
     } else {
@@ -5063,24 +5137,30 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
      * them differ, and the pixel engine addresses it in target pixels */
     let (ds_w, ds_h) = (gl.ds_w.max(gl.target_w), gl.ds_h.max(gl.target_h));
     clock.lap(Step::BackRest);
-    ds_ts_before_select(key, ds_layout);
-    let selected = match super::ds_cache::select_in(
-        ds_layout,
-        key,
-        ds_w * ms,
-        ds_h * ms,
-        GC_DEPTH_GUARD_BYTES,
-        gc_kick_id(),
-        /* depth texels the CPU wrote become the surface's depth first */
-        // SAFETY: the GL core's contract for the draw it hands over.
-        unsafe { ds_retention::DepthTexels::of(gl) },
-        kick_pending_retired,
-        finish,
-    ) {
-        Ok(s) => s,
-        Err(rc) => return rc,
+    let selected = if let Some(surface) = in_place {
+        surface.make_current();
+        super::ds_cache::Selected { fresh: false, restore: [None, None] }
+    } else {
+        ds_ts_before_select(key, ds_layout);
+        let selected = match super::ds_cache::select_in(
+            ds_layout,
+            key,
+            ds_w * ms,
+            ds_h * ms,
+            GC_DEPTH_GUARD_BYTES,
+            gc_kick_id(),
+            /* depth texels the CPU wrote become the surface's depth first */
+            // SAFETY: the GL core's contract for the draw it hands over.
+            unsafe { ds_retention::DepthTexels::of(gl) },
+            kick_pending_retired,
+            finish,
+        ) {
+            Ok(s) => s,
+            Err(rc) => return rc,
+        };
+        ds_ts_selected(key, selected.fresh);
+        selected
     };
-    ds_ts_selected(key, selected.fresh);
     clock.lap(Step::BackDs);
     if gl.target_gpu == 0 && ensure_no_colour_surface() != 0 {
         return -ENOMEM;

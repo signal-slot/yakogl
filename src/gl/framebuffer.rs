@@ -826,6 +826,25 @@ fn owned_attachment_storage(
     Some(Storage { mem: Some(MemLoc::Texture(a.name as usize)), w: lw, h: lh, internalformat, offset })
 }
 
+/// The depth attachment `a` as the depth/stencil surface itself
+/// (`GlesDraw::depth_owned_gpu` / `depth_owned_pitch`): when `a` is an image
+/// (level, cube face or array layer) of a depth texture whose layout the back
+/// end owns (`texture::owned_kind` 2, `GLES_TEXBIND_OWNED_DEPTH`), the GPU
+/// address of that image in the layout and the level's row pitch in bytes;
+/// `None` for every other attachment, and for one the storage does not hold.
+pub(super) fn depth_owned_place(c: &GlContext, a: &GlAttachment) -> Option<(u64, u32)> {
+    if a.type_ != GL_TEXTURE || a.level < 0 || a.layer < 0 {
+        return None;
+    }
+    let t = c.texture_ref(a.name)?;
+    if texture::owned_kind(t) != backend::GLES_TEXBIND_OWNED_DEPTH || t.mem.gpu == 0 {
+        return None;
+    }
+    let o = texture::owned_layout_of(t)?;
+    let s = owned_attachment_storage(t, a, &o, GL_DEPTH_COMPONENT)?;
+    Some((t.mem.gpu + u64::from(s.offset), o.level[a.level as usize].pitch))
+}
+
 /// The layers of level `level` of owned texture `t`: a 3D level's slices,
 /// else the texture's layers (6 for a cube).
 fn owned_level_layers(t: &super::context::GlTexture, level: u32) -> u32 {
