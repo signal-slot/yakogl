@@ -119,7 +119,10 @@ const MESA_ON_THE_PATH: &[(&str, &str)] = &[
 /// back end's instruction table and the uniform block's table of loads
 /// (both a fixed size).
 const LONG_PROGRAM: &str = "a program longer than the back end's 1536-instruction table";
-const BLOCK_LOADS: &str = "more than 128 loads of the uniform block";
+/// rnd23 stopped at "more than 128 loads of the uniform block" until
+/// UboLayout::from_loads took any number of loads (ac5444053, reverted by
+/// 6ca37a73e only because of this pin); it now stops at the next site.
+const BLOCK_ROWS: &str = "a uniform block of more than 256 rows";
 
 /// Each group-E program the path still refuses, and where it stops.
 const STILL_REFUSED: &[(&str, &str)] = &[
@@ -127,7 +130,7 @@ const STILL_REFUSED: &[(&str, &str)] = &[
     ("deqp_snir_suni_rnd3", LONG_PROGRAM),
     /* a sampler in an array of structures inside an array of structures,
      * linked */
-    ("deqp_snir_suni_rnd23", BLOCK_LOADS),
+    ("deqp_snir_suni_rnd23", BLOCK_ROWS),
     ("deqp_snir_suni_rnd79", LONG_PROGRAM),
     /* rnd24 and rnd41 (a structure's sampler the stage does not look
      * up) are Mesa's words: tests/mali_snir_struct_sampler.rs */
