@@ -13,6 +13,7 @@ tools/mali/drm_shim_ref.sh).
         [--blend-func SRC,DST[,SRC_A,DST_A]] [--blend-equation MODE[,MODE_A]]
         [--blend-color R,G,B,A] [--mrt N] [--levels N]
         [--samples 4] [--interleaved] [--instances N] [--divisors D0,D1,...]
+        [--vertices N] [--first F] [--occlusion-across]
         [--attrib-bindings NAME=LOC,NAME=LOC,...] [--struct-samplers]
         [--depth-func F] [--depth-mask 0|1] [--stencil S] [--stencil-back S]
         [--cull front|back] [--front-face cw|ccw] [--polygon-offset F,U]
@@ -114,7 +115,7 @@ for the draw, after the clear. `--line-width W` sets glLineWidth.
 `--indices u8|u16|u32:I,I,...` draws with glDrawElements from a client array
 of those indices (GL_UNSIGNED_BYTE, GL_UNSIGNED_SHORT or GL_UNSIGNED_INT,
 OES_element_index_uint) instead of glDrawArrays(…, 0, 6); the attribute
-arrays still hold six vertices, so no index may exceed 5. `--element-buffer
+arrays hold six vertices, so no index may exceed 5 (`--vertices` makes them longer). `--element-buffer
 OFFSET` puts them in a GL_ELEMENT_ARRAY_BUFFER instead, from byte OFFSET on
 (the bytes before it 0xff; OFFSET a multiple of the index size, ES 2.0
 2.8), and draws from that offset: the driver reads them in place (Mesa's
@@ -249,6 +250,16 @@ for the smallest D, and glVertexAttribDivisor(location, D) set on each. For
 case 141 (`--instances 4 --divisors 0,2,2`) that is `pos` stride 16 in a
 96-byte buffer and `offs`, `icol` stride 24 at offsets 0 and 8 in a 48-byte
 buffer, the case's first draw. Without either option the draw is unchanged.
+With `--indices` the draw is glDrawElementsInstanced of those indices.
+
+`--vertices N` draws N vertices instead of six (without `--indices`), and
+`--first F` starts glDrawArrays or glDrawArraysInstanced at vertex F; every
+per-vertex array then holds F + N vertices (at least six), so an index may
+go up to that.
+
+`--occlusion-across` (with `--second-frame`) is `--occlusion` with one query
+around both frames' draws: begun before the first draw and ended after the
+second one, the flush and the second frame's clear between them.
 
 `--attrib-bindings NAME=LOC,...` binds the named attributes to the given
 locations with glBindAttribLocation before the link, as an application that
@@ -425,7 +436,7 @@ def attribute_integers_es3(text):
 
 def instance_layout(sizes, divisors, instances):
     """The arrays of a `--divisors` draw: (vertex stride, instance stride,
-    instance records, [(buffer, offset) per attribute]), buffer 0 the six
+    instance records, [(buffer, offset) per attribute]), buffer 0 the
     vertices' and 1 the instances', offsets in bytes; sizes and divisors are
     per attribute in location order."""
     places, off = [], [0, 0]
@@ -683,7 +694,7 @@ def parse_indices(text):
     ty, _, items = text.partition(":")
     size = {"u8": 1, "u16": 2, "u32": 4}[ty]
     idx = [int(x) for x in items.split(",")]
-    if not idx or any(not 0 <= i <= 5 for i in idx):
+    if not idx or any(i < 0 for i in idx):
         raise ValueError(text)
     return {1: GL_UNSIGNED_BYTE, 2: GL_UNSIGNED_SHORT, 4: GL_UNSIGNED_INT}[size], size, idx
 
@@ -719,6 +730,8 @@ def main():
         samples = option(args, "--samples", 1, int)
         instances = option(args, "--instances", None, int)
         divisors = option(args, "--divisors", None, lambda v: [int(x) for x in v.split(",")])
+        vertices = option(args, "--vertices", 6, int)
+        first = option(args, "--first", 0, int)
         bindings = option(args, "--attrib-bindings", None, parse_attrib_bindings)
         blend_color = option(args, "--blend-color", (0.0, 0.0, 0.0, 0.0),
                              lambda v: tuple(float(x) for x in v.split(",")))
@@ -770,6 +783,9 @@ def main():
     occlusion = "--occlusion" in args
     if occlusion:
         args.remove("--occlusion")
+    across = "--occlusion-across" in args
+    if across:
+        args.remove("--occlusion-across")
     etc1 = "--etc1" in args
     if etc1:
         args.remove("--etc1")
@@ -787,7 +803,7 @@ def main():
     if ((polygon_offset is not None and len(polygon_offset) != 2) or (scissor is not None and len(scissor) != 4)
             or (color_mask is not None and len(color_mask) != 4)
             or (not zs and (stencil or stencil_back or depth_func != GL_LESS or depth_mask != 1))
-            or (indices is not None and (instances is not None or divisors is not None))
+            or vertices < 1 or first < 0 or (indices is not None and (first or max(indices[2]) >= max(6, vertices))) or (across and not second)
             or (colour_target != "rgba8" and targets is None and (mrt or samples > 1))
             or (colour_target == "xrgb8888" and zs)
             or (constant is not None and (interleaved or divisors is not None))):
@@ -1144,7 +1160,8 @@ def main():
             else:
                 getattr(gl, "glUniform%dfv" % n)(loc, 1, vals)
             print("gl_ref: uniform %s %s at %d = %s" % (ty, name, loc, " ".join("%g" % v for v in vals)))
-    zeros = (C.c_float * (6 * 16))()
+    held = max(6, first + vertices)
+    zeros = (C.c_float * (held * 16))()
     if element_offset is not None:
         _, isize, idx = indices
         data = bytes([0xff] * element_offset) + b"".join(i.to_bytes(isize, sys.byteorder) for i in idx)
@@ -1161,7 +1178,7 @@ def main():
         vbo = C.c_uint()
         gl.glGenBuffers(1, C.byref(vbo))
         gl.glBindBuffer(0x8892, vbo)
-        gl.glBufferData(C.c_int(0x8892), C.c_long(6 * stride), (C.c_ubyte * (6 * stride))(), 0x88E4)
+        gl.glBufferData(C.c_int(0x8892), C.c_long(held * stride), (C.c_ubyte * (held * stride))(), 0x88E4)
         off = 0
         for i, (c, r) in zip(locs, sizes):
             for k in range(c):
@@ -1176,7 +1193,7 @@ def main():
         vstride, istride, records, places = instance_layout([sizes[n] for n in names], divisors, n_inst)
         vbos = (C.c_uint * 2)()
         gl.glGenBuffers(2, vbos)
-        for b, size in ((0, 6 * vstride), (1, records * istride)):
+        for b, size in ((0, held * vstride), (1, records * istride)):
             if size:
                 gl.glBindBuffer(0x8892, vbos[b])
                 gl.glBufferData(C.c_int(0x8892), C.c_long(size), (C.c_ubyte * size)(), 0x88E4)
@@ -1188,7 +1205,7 @@ def main():
             gl.glVertexAttribDivisor(i, d)
         gl.glBindBuffer(0x8892, 0)
         print("gl_ref: %d instances, divisors %s; vertex buffer %d bytes stride %d, instance buffer %d bytes"
-              " stride %d" % (n_inst, ",".join(map(str, divisors)), 6 * vstride, vstride, records * istride,
+              " stride %d" % (n_inst, ",".join(map(str, divisors)), held * vstride, vstride, records * istride,
                               istride))
     else:
         const_loc = None
@@ -1258,7 +1275,7 @@ def main():
     if line_width is not None:
         gl.glLineWidth(C.c_float(line_width))
     query = None
-    if occlusion:
+    if occlusion or across:
         proc = egl.eglGetProcAddress
         gen = C.CFUNCTYPE(None, C.c_int, C.c_void_p)(proc(b"glGenQueriesEXT"))
         begin = C.CFUNCTYPE(None, C.c_uint, C.c_uint)(proc(b"glBeginQueryEXT"))
@@ -1266,22 +1283,30 @@ def main():
         query = C.c_uint()
         gen(1, C.byref(query))
 
+    def elements(*a):
+        if instances is None:
+            gl.glDrawElements(*a)
+        else:
+            gl.glDrawElementsInstanced(*a, instances)
+
     def draw():
-        if query is not None:
+        if occlusion:
             begin(GL_ANY_SAMPLES_PASSED_EXT, query)
         if indices is not None and element_offset is not None:
             ty, size, idx = indices
-            gl.glDrawElements(PRIMS[prim], len(idx), ty, C.c_void_p(element_offset))
+            elements(PRIMS[prim], len(idx), ty, C.c_void_p(element_offset))
         elif indices is not None:
             ty, size, idx = indices
             arr = {1: C.c_uint8, 2: C.c_uint16, 4: C.c_uint32}[size] * len(idx)
-            gl.glDrawElements(PRIMS[prim], len(idx), ty, arr(*idx))
+            elements(PRIMS[prim], len(idx), ty, arr(*idx))
         elif instances is None and divisors is None:
-            gl.glDrawArrays(PRIMS[prim], 0, 6)
+            gl.glDrawArrays(PRIMS[prim], first, vertices)
         else:
-            gl.glDrawArraysInstanced(PRIMS[prim], 0, 6, instances or 1)
-        if query is not None:
+            gl.glDrawArraysInstanced(PRIMS[prim], first, vertices, instances or 1)
+        if occlusion:
             end(GL_ANY_SAMPLES_PASSED_EXT)
+    if across:
+        begin(GL_ANY_SAMPLES_PASSED_EXT, query)
     if not clear_only:
         draw()
     gl.glFlush()
@@ -1305,6 +1330,8 @@ def main():
         if second_clear_buffer is not None:
             clear_buffer(second_clear_buffer)
         draw()
+        if across:
+            end(GL_ANY_SAMPLES_PASSED_EXT)
         gl.glFlush()
     err = gl.glGetError()
     print("gl_ref: attributes %s, framebuffer %dx%d, viewport %s, depth range %g,%g, glGetError 0x%x"
