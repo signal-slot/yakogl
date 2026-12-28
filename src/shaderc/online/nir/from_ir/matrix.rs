@@ -186,6 +186,62 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(())
     }
 
+    /// The values deferred to the assignment `key` of a product's vector or
+    /// a constructor's argument ([`defer_rhs`], mat_ctor.rs `defer_scalars`),
+    /// in their order: an operation's own, a grafted local's right-hand
+    /// side, a held product's read from its `flattening_tmp`.
+    pub(super) fn deferred(&mut self, key: ValueId) -> Result<(), PassError> {
+        for k in 0..=key.0 as usize {
+            match self.chain[k] {
+                Chain::DeferVec(r) | Chain::Defer(r) if r == key.0 => self.chain[k] = Chain::No,
+                Chain::DeferGraft { graft, store } if store == key.0 => self.chain[k] = Chain::GraftRead(graft),
+                Chain::Root(_) if self.holder[k].0 == key.0 => {
+                    let var = self.flat[k];
+                    let comps = self.b.sh.var(var).ty.vec;
+                    let at = self.mark(self.b.cursor);
+                    let d = self.b.deref_var(var)?;
+                    self.vals[k] = Val { def: self.load_deref(d, comps)?, swz: [0, 1, 2, 3] };
+                    self.first[k] = self.made_since(at);
+                    continue;
+                }
+                _ => continue,
+            }
+            self.instr(ValueId(k as u32))?;
+        }
+        Ok(())
+    }
+
+    /// The temporary of `bits` bits the terms of the product `root` read
+    /// its vector `vec` from, one that is no variable's read: the products
+    /// inside it are flattened first (ir_expression_flattening.cpp:62-79),
+    /// and a vector that is one of them whole, a grafted local's, is its
+    /// `flattening_tmp`, a variable; any other is stored in a
+    /// `mat_op_to_vec` (lower_mat_op_to_vec.cpp:329-354).
+    fn expression_vector(&mut self, root: ValueId, vec: ValueId, bits: u8) -> Result<VarId, PassError> {
+        let m = self.m;
+        self.held_products(root)?;
+        let comps = self::width(m, vec);
+        if let Chain::DeferGraft { graft, .. } = self.chain[vec.0 as usize] {
+            if let Some(&Op::StoreLocal { src, .. }) = m.instr(IrInstr(graft)) {
+                let i = src.val.0 as usize;
+                if matches!(self.chain[i], Chain::Root(_)) && (0..comps).all(|c| src.swizzle[usize::from(c)] == c) {
+                    let var = self.flat[i];
+                    if self.b.sh.var(var).ty.vec == comps && self.var_bits(var) == bits {
+                        return Ok(var);
+                    }
+                }
+            }
+        }
+        self.deferred(root)?;
+        let t = if bits == 16 {
+            self.plain_half_temp("mat_op_to_vec", comps)?
+        } else {
+            self.temp("mat_op_to_vec", comps, 0)?
+        };
+        self.store(t, comps, Src::id(vec), (1 << comps) - 1, false)?;
+        Ok(t)
+    }
+
     /// The 16-bit matrix array's element at a run-time index read by a
     /// 32-bit product (`u_arr[i] * v`, `u_arr` mediump): lower_precision's
     /// `lowerp = f162f(u_arr[i])` ahead of the product
@@ -280,16 +336,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         } else {
             /* the vector's own values, made in its mat_op_to_vec
              * assignment ([`Chain::DeferVec`]) */
-            for k in 0..root.0 as usize {
-                if self.chain[k] == Chain::DeferVec(root.0) {
-                    self.chain[k] = Chain::No;
-                    self.instr(ValueId(k as u32))?;
-                }
-            }
-            let t = self.temp("mat_op_to_vec", self::width(m, vec), 0)?;
-            let comps = self.b.sh.var(t).ty.vec;
-            self.store(t, comps, Src::id(vec), (1 << comps) - 1, false)?;
-            t
+            self.expression_vector(root, vec, 32)?
         };
         /* a 16-bit matrix read by the 32-bit product: `f162f` of it, an
          * expression flattened first (precision.rs `convert_matrix`) */
@@ -411,9 +458,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             Chain::Root(k) => Some(k),
             _ => None,
         };
-        if self.chain[vec.0 as usize] != Chain::Inner && !konst && inner.is_none() {
-            return Err(shape("a matrix product of a vector other than a variable's read (not built)"));
-        }
+        /* any other vector: an expression's ([`Tx::expression_vector`]) */
+        let expression = self.chain[vec.0 as usize] != Chain::Inner && !konst && inner.is_none();
         let vec_op = super::locals::grafted_vector(m, self.chain, vec)?;
         let half_vec = !konst && inner.is_none() && self.half_vector(&vec_op);
         let mvar = match x {
@@ -431,6 +477,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let mat = if self.var_bits(mvar) == bits { mvar } else { self.convert_matrix(mvar, mcols, bits)? };
         let tmp = if let Some(k) = inner {
             self.mat_vec(vec, k)?
+        } else if expression {
+            self.expression_vector(root, vec, bits)?
         } else if konst {
             let comps = self::width(m, vec);
             let t = if bits == 16 {
