@@ -94,7 +94,8 @@ pub const INVALID_MOVED: &str = "mali jm: a fragment uniform the link moved into
 #[cfg(not(feature = "mali-bifrost"))]
 pub const NOT_BUILT_JM_COMPILE: &str = "mali jm: this build has no arch-7 compile (feature mali-bifrost)";
 /// A compiled stage that reads a sysval the job manager's draw does not
-/// fill (it fills the viewport's and the blend constants).
+/// fill (it fills the viewport's, the blend constants and the textures'
+/// sizes).
 #[cfg(feature = "mali-bifrost")]
 pub const NOT_BUILT_JM_SYSVAL: &str = product_bifrost::NOT_FED_SYSVAL;
 /// A compiled stage's pushed word of a kind the draw does not fill.
@@ -849,7 +850,11 @@ mod programs {
             io_vs::PAN_SYSVAL_VIEWPORT_SCALE => Ok(Sysval::ViewportScale),
             io_vs::PAN_SYSVAL_VIEWPORT_OFFSET => Ok(Sysval::ViewportOffset),
             io_vs::PAN_SYSVAL_BLEND_CONSTANTS => Ok(Sysval::BlendConstants),
-            _ => Err(FrameError::NotBuilt(NOT_BUILT_JM_SYSVAL)),
+            _ => {
+                let (texture, dims, array) =
+                    io_vs::texture_size_sysval(s).ok_or(FrameError::NotBuilt(NOT_BUILT_JM_SYSVAL))?;
+                Ok(Sysval::TextureSize { texture: texture as usize, dims: dims as usize, array })
+            }
         }
     }
 
