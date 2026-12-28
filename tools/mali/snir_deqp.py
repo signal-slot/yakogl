@@ -397,6 +397,9 @@ def stage_reasons(fields):
     for the case table), with the first refusing text."""
     s = dict(zip(STEPS, fields))
     owns, blockers = s["owns"], s["blockers"]
+    for step in ("owns", "xlate"):
+        if s[step].startswith("refused|") and ALIAS_TEXT in s[step]:
+            return "harness", [HARNESS_REASON], s[step].split("|", 1)[1]
     if owns.startswith("error|"):
         return "error", ["the measure's process died"], owns.split("|", 1)[1]
     if owns.startswith("refused|"):
@@ -425,6 +428,15 @@ def stage_reasons(fields):
     text = w.split("|", 1)[-1]
     return "refused", ["Mesa's words: " + text], text
 
+
+# The lib test translates without attribute bindings (NO_BINDS), so two
+# attributes the program leaves to the linker's order read as bound to one
+# location and the translation refuses them. dEQP binds them (glBindAttribLocation
+# or the linker's own order); the refusal is the measure's, not a missing
+# lowering. Such a stage is `harness`, listed apart and never ranked.
+ALIAS_TEXT = "an attribute aliased with another"
+HARNESS_REASON = "harness: attributes unbound (NO_BINDS), not a refusal site"
+OTHER_NOT_TRANSLATED = "other stage not translated"
 
 # dEQP-GLES2's builtin_variable.max_* programs: dEQP writes the limit it
 # reads with glGetIntegerv into the source (`gl_MaxDrawBuffers == (<limit> +
@@ -457,6 +469,11 @@ def program_rows(corpus, results, cache):
         old, old_text = old_verdict(r[0])
         st = [stage_reasons(r[1:1 + n]), stage_reasons(r[1 + n:1 + 2 * n])]
         verdicts = [v for v, _, _ in st]
+        if "harness" in verdicts:
+            # the other stage, stopped only because this one did not translate
+            st = [(v, cs, t) if not (v == "refused" and cs == ["pass pipeline, " + OTHER_NOT_TRANSLATED])
+                  else ("harness", [HARNESS_REASON], t) for v, cs, t in st]
+            verdicts = [v for v, _, _ in st]
         if verdicts == ["equal", "equal"]:
             new = "equal"
         elif "differ" in verdicts:
@@ -465,6 +482,8 @@ def program_rows(corpus, results, cache):
             new = "error"
         elif "refused" in verdicts:
             new = "refused"
+        elif "harness" in verdicts:
+            new = "harness"
         else:
             new = "nomesa"
         if new == "differ" and limit_program(corpus.paths[key]):
@@ -505,12 +524,17 @@ def blocker_table(cases):
         if cls != "iii":
             continue
         for r in reasons:
+            if r == HARNESS_REASON:
+                continue
             among[r] += 1
-        if len(reasons) == 1:
+        if len(reasons) == 1 and reasons[0] != HARNESS_REASON:
             alone[reasons[0]] += 1
     lines = ["| Class | only reason | one of the reasons |", "|---|--:|--:|"]
     for r, n in sorted(among.items(), key=lambda x: (-x[1], x[0])):
         lines.append("| %s | %d | %d |" % (r, alone[r], n))
+    nh = sum(1 for cls, reasons in cases if cls == "iii" and HARNESS_REASON in reasons)
+    if nh:
+        lines += ["", "Left out of the ranking: %d cases with a stage the measure could not translate (%s)." % (nh, HARNESS_REASON)]
     return lines
 
 
@@ -551,7 +575,7 @@ def summarise(corpus, rows, cases, status, cache, out, seconds, no_mesa=False):
     steps = collections.Counter()
     texts = collections.Counter()
     for r in rows.values():
-        if r["old"] == "rejected":
+        if r["old"] == "rejected" or r["new"] == "harness":
             continue
         for k in range(2):
             raw = r["raw"][1 + k * len(STEPS):1 + (k + 1) * len(STEPS)]
@@ -564,7 +588,7 @@ def summarise(corpus, rows, cases, status, cache, out, seconds, no_mesa=False):
             steps[(at, k)] += 1
     for at in sorted(set(a for a, _ in steps)):
         md.append("| %s | %d | %d |" % (at, steps[(at, 0)], steps[(at, 1)]))
-    md += ["", "(programs the front end rejects as invalid GLSL left out)", "",
+    md += ["", "(programs the front end rejects as invalid GLSL, and the harness ones listed apart below, left out)", "",
            "The refusal texts of the steps after owns, and owns' first texts (stages):", "",
            "| step | stage | stages | text |", "|---|---|--:|---|"]
     for at in ("xlate", "nir", "select", "owns"):
@@ -607,6 +631,10 @@ def summarise(corpus, rows, cases, status, cache, out, seconds, no_mesa=False):
             if v == "differ":
                 md.append("| %s | %s | %s | %s | %d | %s |" % (k, r["old"], s, text, uses[k], first.get(k, "-")))
     limit = sorted(k for k, r in rows.items() if r["new"] == "limit")
+    harness = sorted(k for k, r in rows.items() if r["new"] == "harness")
+    md += ["", "## Programs the measure could not translate: attributes unbound (%d)" % len(harness), "",
+           "Not refusal sites: " + HARNESS_REASON + ".", ""]
+    md += ["- %s %s" % (k, first.get(k, "-")) for k in harness]
     md += ["", "## Programs of a built-in limit, words not Mesa's (%d)" % len(limit), "",
            "Not counted as differing: " + LIMIT_REASON + ".", ""]
     md += ["- %s %s" % (k, first.get(k, "-")) for k in limit]
