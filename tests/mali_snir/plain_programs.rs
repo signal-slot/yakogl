@@ -140,6 +140,13 @@ fn a_matrix_local_of_constants_is_mesa_s() {
     programs_are_mesa_s("matconst");
 }
 
+/// A matrix constructor with a constant among its arguments: the matrix is
+/// highp whatever the others are.
+#[test]
+fn constants_among_a_matrix_constructor_s_arguments_are_mesa_s() {
+    programs_are_mesa_s("matzero");
+}
+
 /// A matrix product inside a built-in's argument that the body reads twice or
 /// in an `if`, written there or through a local (`t = m * v; length(max(t, 0.0))`,
 /// `dot(faceforward(m * v, e, i), e)`): each copy reads the product where the
