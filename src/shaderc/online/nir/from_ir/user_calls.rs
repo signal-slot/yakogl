@@ -1018,6 +1018,27 @@ fn unreturned_zero(m: &Module<'_>, node: &Node) -> bool {
     }
 }
 
+/// Whether `v` is a constant that only the front end's zeros of result
+/// slots read ([`Origin::NoReturn`]): with their stores
+/// ([`unreturned`]) it is no value of the translation, so it has no class
+/// to be in (scope.rs). An `int` or a `bool` function's zero is made in no
+/// precision context, Unknown in the front end's table.
+pub fn unreturned_constant(m: &Module<'_>, v: ValueId) -> bool {
+    if !matches!(m.def(v), Some(Op::ConstF32(_))) {
+        return false;
+    }
+    let mut read = false;
+    for (k, op) in m.instrs.iter().enumerate() {
+        let mut here = false;
+        op.for_each_src(|s| here |= s.val == v);
+        if here && !(matches!(op, Op::StoreLocal { .. }) && m.origin_of(ValueId(k as u32)) == Some(Origin::NoReturn)) {
+            return false;
+        }
+        read |= here;
+    }
+    read
+}
+
 /// The front end's zeros of result slots ([`Origin::NoReturn`]): GLSL has
 /// no assignment there, so the store is [`Chain::Dead`] and its constant
 /// loses the read; `return_tmp` is undefined on a path without a `return`.
@@ -1386,6 +1407,11 @@ impl<'a> Emit<'_, 'a> {
              * order: a read before the next value (an `if` or a loop:
              * before its first one, which is in a branch) */
             let (first, instr) = match nodes.get(k).map(|n| (span(self.m, n), n)) {
+                /* a result slot's zero ([`unreturned_zero`]): made after
+                 * the body and put before it, so the reads of the body
+                 * have lower values than it; they go before their own
+                 * readers, not all here ahead of the zero */
+                Some((_, n)) if unreturned_zero(self.m, n) => (0, false),
                 /* a node of no value (an `if` of jumps alone): none */
                 Some(((lo, hi), n)) if lo <= hi => (lo, matches!(n, Node::Instr(_))),
                 _ => (0, false),

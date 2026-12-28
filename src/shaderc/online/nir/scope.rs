@@ -111,8 +111,12 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
          * end records that tree's class on the bool (lower.rs
          * `instr_prec`) */
         let of_floats = matches!(op, Op::Alu(AluOp::F2b | AluOp::Flt | AluOp::Fle | AluOp::Feq | AluOp::Fne, _));
+        /* the zero of a result slot that a path leaves unwritten, read by
+         * that store alone, is not made (from_ir/user_calls.rs
+         * `unreturned`) */
         if !matches!(op, Op::StoreOutput { .. } | Op::StoreLocal { .. } | Op::Discard)
             && (of_floats || !int_or_bool(m, ValueId(i as u32)))
+            && !super::from_ir::unreturned_constant(m, ValueId(i as u32))
         {
             match classes.prec_of(ValueId(i as u32)) {
                 Prec::High => {}
