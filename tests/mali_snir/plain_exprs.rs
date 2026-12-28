@@ -34,6 +34,19 @@ const LOOK_UPS: &[&str] = &[
     "plain_look_mix",
 ];
 
+/// A call whose value a function returns bare (from_ir/user_calls.rs
+/// `bare_retval`, `returned_call`): a built-in's, a look-up's or another
+/// function's, as the function's one `return` and as one of several.
+const RETURNED_CALLS: &[&str] = &[
+    "plain_ret_exp",
+    "plain_ret_two",
+    "plain_ret_vec",
+    "plain_ret_tex",
+    "plain_ret_call",
+    "plain_ret_call_early",
+    "plain_ret_call_exp_early",
+];
+
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
     let _keep = yakogl::shaderc::online::store::begin_keep().expect("no compile holds the keep arena");
@@ -78,4 +91,9 @@ fn are_mesa_s_words(names: &[&str]) {
 #[test]
 fn look_ups_that_read_a_local_in_a_grafted_right_hand_side() {
     are_mesa_s_words(LOOK_UPS);
+}
+
+#[test]
+fn calls_a_function_returns_bare() {
+    are_mesa_s_words(RETURNED_CALLS);
 }
