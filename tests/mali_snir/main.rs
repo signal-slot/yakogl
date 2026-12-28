@@ -117,6 +117,7 @@ mod snir206b;
 mod snloc;
 mod snmo;
 mod snmp;
+mod snrf;
 mod snsa;
 mod snsb;
 mod snsc;
