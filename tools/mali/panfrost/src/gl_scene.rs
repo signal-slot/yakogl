@@ -10,7 +10,8 @@
 //!
 //! gl_ref.py's defaults and rules, read from tools/mali/gl_ref.py: a 64x64
 //! RGBA8 texture as the FBO's colour attachment (`--target rgb565`: an
-//! RGB565 renderbuffer), `--depth-stencil` a D24S8 renderbuffer on both
+//! RGB565 renderbuffer; ES 3.0 formats: one texture an attachment, in an ES
+//! 3 context, an integer one cleared with glClearBuffer*), `--depth-stencil` a D24S8 renderbuffer on both
 //! attachments; the attributes bound to 0, 1, ... in declaration order,
 //! each a client array of six zero vec4s (`--constant-attrib` gives one
 //! its current value instead, `--interleaved` one zeroed array buffer);
@@ -20,12 +21,12 @@
 //! RGBA8; `--etc1` makes each of them GL_ETC1_RGB8_OES blocks, an
 //! ascending byte count a block); `--uniform-values` sets uniform k's component c to 16(k + 1) +
 //! c (an int its integer, a bool true where c is even); the viewport and
-//! depth range, a clear to opaque blue (with depth and stencil, under
+//! depth range, a clear to opaque blue or `--clear-color` (with depth and stencil, under
 //! `--depth-stencil`'s state), the scene's state, six vertices (or
 //! `--indices`, from a client array or `--element-buffer`'s element buffer;
 //! `--no-colour` leaves the colour attachment out), glFlush; `--second-frame` draws again into the kept
 //! target and flushes, after `--second-clear`'s clear (scissored by
-//! `--second-clear-scissor`, masked by `--second-clear-mask`). `--occlusion` and `--target xrgb8888` (a pbuffer)
+//! `--second-clear-scissor`, masked by `--second-clear-mask`) or `--second-clear-buffer`'s. `--occlusion` and `--target xrgb8888` (a pbuffer)
 //! are not driven here: such a scene is reported as not run.
 
 use std::ffi::CString;
@@ -39,9 +40,10 @@ use yakogl::gl::egl::{
     eglInitialize, eglMakeCurrent,
 };
 use yakogl::gl::egl_consts::*;
+use yakogl::gl::es3::{glClearBufferfv, glClearBufferiv, glClearBufferuiv};
 use yakogl::gl::framebuffer::{
-    glBindFramebuffer, glBindRenderbuffer, glCheckFramebufferStatus, glFramebufferRenderbuffer, glFramebufferTexture2D,
-    glGenFramebuffers, glGenRenderbuffers, glRenderbufferStorage,
+    glBindFramebuffer, glBindRenderbuffer, glCheckFramebufferStatus, glDrawBuffers, glFramebufferRenderbuffer,
+    glFramebufferTexture2D, glGenFramebuffers, glGenRenderbuffers, glRenderbufferStorage,
 };
 use yakogl::gl::program::{
     glAttachShader, glBindAttribLocation, glCreateProgram, glGetProgramInfoLog, glGetProgramiv, glGetUniformLocation,
@@ -68,6 +70,15 @@ pub struct Scene {
     pub vs: String,
     pub fs: String,
     pub args: Vec<String>,
+}
+
+impl Scene {
+    /// The scene draws into an ES 3.0 format, in an ES 3 context, which a
+    /// `report-es2` build does not make.
+    pub fn es3_target(&self) -> bool {
+        let t = self.args.iter().position(|a| a == "--target").and_then(|i| self.args.get(i + 1));
+        t.is_some_and(|t| t != "rgb565" && t != "xrgb8888")
+    }
 }
 
 /// The scenes of a scenes.txt.
@@ -168,6 +179,77 @@ fn stencil(v: &str) -> Result<StencilArgs, String> {
     Ok((gl_enum(w[0])?, n(w[1])? as GLint, n(w[2])?, gl_enum(w[3])?, gl_enum(w[4])?, gl_enum(w[5])?, n(w[6])?))
 }
 
+/// gl_ref.py's `ES3_TARGETS`: an ES 3.0 colour format's name, internal
+/// format, format and type.
+#[rustfmt::skip]
+const ES3_TARGETS: &[(&str, GLenum, GLenum, GLenum)] = &[
+    ("rgba8", GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE),
+    ("srgb8_alpha8", GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE),
+    ("rgb10_a2", GL_RGB10_A2, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV),
+    ("r8", GL_R8, GL_RED, GL_UNSIGNED_BYTE),
+    ("rg8", GL_RG8, GL_RG, GL_UNSIGNED_BYTE),
+    ("r16f", GL_R16F, GL_RED, GL_HALF_FLOAT),
+    ("rg16f", GL_RG16F, GL_RG, GL_HALF_FLOAT),
+    ("rgba16f", GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT),
+    ("r8i", GL_R8I, GL_RED_INTEGER, GL_BYTE),
+    ("r8ui", GL_R8UI, GL_RED_INTEGER, GL_UNSIGNED_BYTE),
+    ("r16i", GL_R16I, GL_RED_INTEGER, GL_SHORT),
+    ("r16ui", GL_R16UI, GL_RED_INTEGER, GL_UNSIGNED_SHORT),
+    ("r32i", GL_R32I, GL_RED_INTEGER, GL_INT),
+    ("r32ui", GL_R32UI, GL_RED_INTEGER, GL_UNSIGNED_INT),
+    ("rg8i", GL_RG8I, GL_RG_INTEGER, GL_BYTE),
+    ("rg8ui", GL_RG8UI, GL_RG_INTEGER, GL_UNSIGNED_BYTE),
+    ("rg16i", GL_RG16I, GL_RG_INTEGER, GL_SHORT),
+    ("rg16ui", GL_RG16UI, GL_RG_INTEGER, GL_UNSIGNED_SHORT),
+    ("rg32i", GL_RG32I, GL_RG_INTEGER, GL_INT),
+    ("rg32ui", GL_RG32UI, GL_RG_INTEGER, GL_UNSIGNED_INT),
+    ("rgba8i", GL_RGBA8I, GL_RGBA_INTEGER, GL_BYTE),
+    ("rgba8ui", GL_RGBA8UI, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE),
+    ("rgba16i", GL_RGBA16I, GL_RGBA_INTEGER, GL_SHORT),
+    ("rgba16ui", GL_RGBA16UI, GL_RGBA_INTEGER, GL_UNSIGNED_SHORT),
+    ("rgba32i", GL_RGBA32I, GL_RGBA_INTEGER, GL_INT),
+    ("rgba32ui", GL_RGBA32UI, GL_RGBA_INTEGER, GL_UNSIGNED_INT),
+    ("rgb10_a2ui", GL_RGB10_A2UI, GL_RGBA_INTEGER, GL_UNSIGNED_INT_2_10_10_10_REV),
+];
+
+/// gl_ref.py's `INT_CLEAR` and `UINT_CLEAR`.
+const INT_CLEAR: [GLint; 4] = [0x11, -0x22, 0x33, -0x44];
+const UINT_CLEAR: [GLuint; 4] = [0x11, 0x22, 0x33, 1];
+
+/// gl_ref.py's `clear_buffer`: draw buffer `i` alone, by its target's type.
+///
+/// # Safety
+/// A context is current.
+unsafe fn clear_buffer(targets: &[String], i: usize) {
+    // SAFETY: four values each.
+    unsafe {
+        match targets.get(i).map_or("rgba8", String::as_str) {
+            "none" => {}
+            n if n.ends_with("ui") => glClearBufferuiv(GL_COLOR, i as GLint, UINT_CLEAR.as_ptr()),
+            n if n.ends_with('i') => glClearBufferiv(GL_COLOR, i as GLint, INT_CLEAR.as_ptr()),
+            _ => glClearBufferfv(GL_COLOR, i as GLint, [0.25f32, 0.5, 0.75, 1.0].as_ptr()),
+        }
+    }
+}
+
+/// gl_ref.py's `clear`: glClear, an integer target's colour with
+/// glClearBuffer*.
+///
+/// # Safety
+/// A context is current.
+unsafe fn clear(targets: &[String], mut bits: GLbitfield) {
+    // SAFETY: plain GL calls.
+    unsafe {
+        if bits & GL_COLOR_BUFFER_BIT != 0 && targets.iter().any(|n| n.ends_with('i')) {
+            (0..targets.len()).for_each(|i| clear_buffer(targets, i));
+            bits &= !GL_COLOR_BUFFER_BIT;
+        }
+        if bits != 0 {
+            glClear(bits);
+        }
+    }
+}
+
 /// The GL state a scene's arguments set (gl_ref.py's options).
 #[derive(Default)]
 struct Args {
@@ -199,6 +281,12 @@ struct Args {
     no_colour: bool,
     uniform_values: bool,
     rgb565: bool,
+    /// `--target` with ES 3.0 formats: one texture an attachment, `none`
+    /// for one left out; empty for the other targets.
+    targets: Vec<String>,
+    clear_color: [f32; 4],
+    /// `--second-clear-buffer N`.
+    second_clear_buffer: Option<usize>,
     constant: Option<(String, [f32; 4])>,
     clear_only: bool,
     second: bool,
@@ -234,6 +322,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         depth_range: (0.0, 1.0),
         depth_func: GL_LESS,
         depth_mask: true,
+        clear_color: [0.0, 0.0, 1.0, 1.0],
         ..Args::default()
     };
     let mut i = 0;
@@ -330,8 +419,22 @@ fn parse(args: &[String]) -> Result<Args, String> {
             }
             "--target" => match v {
                 "rgb565" => g.rgb565 = true,
-                _ => return Err(format!("{NOT_DRIVEN}: --target {v}")),
+                "xrgb8888" => return Err(format!("{NOT_DRIVEN}: --target {v}")),
+                _ => {
+                    g.targets = v.split(',').map(String::from).collect();
+                    let known = |n: &String| n == "none" || ES3_TARGETS.iter().any(|t| t.0 == n);
+                    if g.targets[0] == "none" || !g.targets.iter().all(known) {
+                        return Err(format!("gl_scene: --target {v}"));
+                    }
+                }
             },
+            "--clear-color" => {
+                let x = floats(v)?;
+                g.clear_color = [x[0], x[1], x[2], x[3]];
+            }
+            "--second-clear-buffer" => {
+                g.second_clear_buffer = Some(v.parse().map_err(|_| "gl_scene: --second-clear-buffer N")?)
+            }
             "--constant-attrib" => {
                 let (n, x) = v.split_once('=').ok_or("gl_scene: --constant-attrib NAME=X,Y,Z,W")?;
                 let x = floats(x)?;
@@ -402,7 +505,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
     if g.element_offset.is_some_and(|o| g.indices.as_ref().is_none_or(|(size, _)| o % *size as usize != 0)) {
         return Err("gl_scene: --element-buffer needs --indices, at a multiple of the index size".into());
     }
-    if g.no_colour && (!g.zs || g.rgb565) {
+    if g.no_colour && (!g.zs || g.rgb565 || !g.targets.is_empty()) {
         return Err("gl_scene: --no-colour needs --depth-stencil and no --target".into());
     }
     if g.bindings.is_some() && (g.interleaved || g.constant.is_some()) {
@@ -500,9 +603,10 @@ fn sampler_leaves(texts: &[&str]) -> Vec<(String, String)> {
     out
 }
 
-/// A GLSL ES 3.00 source: gl_ref.py's ES 3 mode.
+/// `#version 300 es` on the first line that is not blank (gl_ref.py
+/// `is_es3`).
 fn is_es3(text: &str) -> bool {
-    text.starts_with("#version 300 es")
+    text.lines().find(|l| !l.trim().is_empty()).is_some_and(|l| l.trim().starts_with("#version 300 es"))
 }
 
 /// The integer array type of each attribute, `None` for a float's (gl_ref.py
@@ -611,7 +715,7 @@ fn gl_error(at: &str) -> Result<(), String> {
 /// The previous scene's surface and context.
 static CURRENT: std::sync::Mutex<Option<(usize, usize)>> = std::sync::Mutex::new(None);
 
-/// EGL up, and a fresh ES 2 context on a 64x64 pbuffer current: each
+/// EGL up, and a fresh context of ES `version` on a 64x64 pbuffer current: each
 /// scene starts from GL's initial state, as each gl_ref.py run does. The
 /// previous scene's context and surface are destroyed first (an OSAL that
 /// keeps freed memory, as the host test's mock, keeps their frames).
@@ -657,7 +761,8 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
     let g = parse(&scene.args)?;
     let read = |p: &str| std::fs::read_to_string(dir.join(p)).map_err(|e| format!("{p}: {e}"));
     let (vs_text, fs_text) = (read(&scene.vs)?, read(&scene.fs)?);
-    egl(if is_es3(&vs_text) { 3 } else { 2 })?;
+    let es3 = is_es3(&vs_text) || is_es3(&fs_text);
+    egl(if es3 || !g.targets.is_empty() { 3 } else { 2 })?;
     let lost0 = yakogl::backend::yakogl_gpu_work_lost();
     let refused0 = yakogl::backend::yakogl_draws_refused();
     let (w, h) = g.size;
@@ -676,6 +781,24 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
             glBindRenderbuffer(GL_RENDERBUFFER, rb);
             glRenderbufferStorage(GL_RENDERBUFFER, GL_RGB565, w, h);
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
+        } else if !g.targets.is_empty() {
+            for (i, name) in g.targets.iter().enumerate() {
+                let Some(&(_, ifmt, fmt, ty)) = ES3_TARGETS.iter().find(|t| t.0 == name) else { continue };
+                let mut tex = 0;
+                glGenTextures(1, &mut tex);
+                glBindTexture(GL_TEXTURE_2D, tex);
+                glTexImage2D(GL_TEXTURE_2D, 0, ifmt as GLint, w, h, 0, fmt, ty, core::ptr::null());
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST as GLint);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST as GLint);
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i as GLenum, GL_TEXTURE_2D, tex, 0);
+            }
+            if g.targets.len() > 1 {
+                let bufs: Vec<GLenum> = (g.targets.iter().enumerate())
+                    .map(|(i, n)| if n == "none" { GL_NONE } else { GL_COLOR_ATTACHMENT0 + i as GLenum })
+                    .collect();
+                glDrawBuffers(bufs.len() as GLsizei, bufs.as_ptr());
+            }
+            gl_error("targets")?;
         } else {
             let mut tex = 0;
             glGenTextures(1, &mut tex);
@@ -899,7 +1022,8 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
         let [vx, vy, vw, vh] = g.viewport.unwrap_or([0, 0, w, h]);
         glViewport(vx, vy, vw, vh);
         glDepthRangef(g.depth_range.0, g.depth_range.1);
-        glClearColor(0.0, 0.0, 1.0, 1.0);
+        let c = g.clear_color;
+        glClearColor(c[0], c[1], c[2], c[3]);
         if g.zs {
             glEnable(GL_DEPTH_TEST);
             glDepthFunc(GL_LESS);
@@ -907,7 +1031,8 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
             glStencilFunc(GL_ALWAYS, 1, 0xff);
             glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
         }
-        glClear(GL_COLOR_BUFFER_BIT | if g.zs { GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT } else { 0 });
+        let zs_bits = if g.zs { GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT } else { 0 };
+        clear(&g.targets, GL_COLOR_BUFFER_BIT | zs_bits);
         if g.zs {
             glDepthFunc(g.depth_func);
             glDepthMask(u8::from(g.depth_mask));
@@ -993,7 +1118,7 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
                 if let Some(m) = g.second_clear_mask {
                     glColorMask(m[0], m[1], m[2], m[3]);
                 }
-                glClear(g.second_clear);
+                clear(&g.targets, g.second_clear);
                 /* the draw's own scissor and colour mask again */
                 if g.second_clear_scissor.is_some() {
                     match g.scissor {
@@ -1005,6 +1130,10 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
                     let m = g.color_mask.unwrap_or([1; 4]);
                     glColorMask(m[0], m[1], m[2], m[3]);
                 }
+                gl_error("second clear")?;
+            }
+            if let Some(i) = g.second_clear_buffer {
+                clear_buffer(&g.targets, i);
                 gl_error("second clear")?;
             }
             draw();
