@@ -18983,24 +18983,19 @@ mod origin_tests {
         /* The stages lowered in a form of their own with the table, which
          * only the Mali shader NIR asks for: a structure result's
          * `return_tmp` and `retval` runs ([`ir::RetRun`]), a void
-         * function's early return in the flag form, a result slot no store
-         * of zero fills where a path returns nothing, and a uniform array
+         * function's early return in the flag form, and a uniform array
          * of one structure read through a select ([`Lower::uniform_leaf`]).
          * Every one of these moves, and no other. */
         const OWN_FORMS: &[&str] = &[
             "deqp_fclres_struct_local_int.frag",
             "deqp_snfr_fn_struct_nested_fs.frag",
             "deqp_snfr_fn_struct_struct_vs.vert",
-            "deqp_snfr_missing_returns_fs.frag",
-            "deqp_snfr_missing_returns_vs.vert",
             "deqp_snfr_ret_outwrite_always_fs.frag",
             "deqp_snfr_ret_outwrite_dynamic_vs.vert",
             "deqp_snfr_ret_outwrite_never_fs.frag",
             "deqp_snfr_struct_return_fs.frag",
             "deqp_snfr_struct_return_nested_fs.frag",
             "deqp_snfr_struct_return_vs.vert",
-            "deqp_snrf_missing_fs.frag",
-            "deqp_snrf_missing_vs.vert",
             "deqp_snrf_nested_fs.frag",
             "deqp_snrf_nested_vs.vert",
             "deqp_snrf_return_fs.frag",
