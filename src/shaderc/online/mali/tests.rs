@@ -4486,7 +4486,10 @@ fn a_highp_fragment_cube_look_up_is_byte_equal_to_mesa_26_2_1() {
     /* v_dir's two computed lanes, compacted at offset 0 */
     let generic = |s: &Stage| s.info.varyings.iter().filter(|x| x.section == Section::Generic).count();
     assert_eq!((generic(&v), generic(&f)), (1, 1));
-    assert!(f.info.varyings.iter().any(|x| x.offset == 0 && x.mask == 0b110), "{:?}", f.info.varyings);
+    /* the shader NIR path names the words Mesa's link leaves, the old one
+     * the lanes of v_dir they came from */
+    let lanes = if cfg!(mali_snir) { 0b11 } else { 0b110 };
+    assert!(f.info.varyings.iter().any(|x| x.offset == 0 && x.mask == lanes), "{:?}", f.info.varyings);
     let texts: Vec<String> = trim(&f.code).iter().map(|w| text(*w)).collect();
     assert!(texts.iter().any(|t| t.starts_with("TEX_SINGLE") && t.contains(".32.cube.explicit")), "{texts:?}");
     /* the shader alone: the vertex shader is built without its constant
