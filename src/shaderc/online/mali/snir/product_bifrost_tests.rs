@@ -703,6 +703,26 @@ fn a_16bit_variable_into_lanes_is_mesa_s() {
     programs_are_mesa_s("lanes16");
 }
 
+/// tools/mali/testdata/v7/es3mrt: fragment shaders of GLSL ES 3.00 with
+/// outputs past location 0, each a BLEND of its render target (drawn by
+/// tools/mali/texc_refs.py --dir es3mrt), and the type each blends as.
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn es3_several_outputs_are_mesa_s() {
+    programs_are_mesa_s("es3mrt");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata/v7/es3mrt");
+    let read = |n: &str| std::fs::read_to_string(dir.join(n)).unwrap();
+    use super::alu_type::FLOAT;
+    let (half, full) = (FLOAT | 16, FLOAT | 32);
+    for (n, want) in
+        [("two", [half, half, 0, 0]), ("four", [half, full, half, full]), ("last_first", [half, 0, 0, half])]
+    {
+        let p =
+            compile(&read(&format!("{n}.vert")), &read(&format!("{n}.frag"))).unwrap_or_else(|e| panic!("{n}: {e}"));
+        assert_eq!(p.fs.blend_types[..4], want, "{n}");
+    }
+}
+
 /// Trees of int `min` and `max` GLSL's own passes change
 /// (opt_minmax.cpp, opt_rebalance_tree.cpp), which are not modelled, are
 /// refused by name, and the constants C leaves undefined.
