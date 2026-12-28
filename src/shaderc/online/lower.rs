@@ -7950,42 +7950,29 @@ impl<'a> Lower<'_, 'a> {
         self.mat_times_lowered(m, vec, n, out)
     }
 
-    /// The matrix constructor `m` of variables' values that a vector is
-    /// multiplied by (`mat3(u[0].xyz, u[1].xyz, u[2].xyz) * n`), as GLSL IR
-    /// has it: the constructor fills a temporary (ast_function.cpp
-    /// `emit_inline_matrix_constructor`) and the product reads that
-    /// variable. A local here, assigned the constructor whole, for the one
-    /// reader of the origin table. None for another operand, for a
-    /// constructor with a constant or a computed argument, or without the
-    /// table.
+    /// The matrix constructor or the call of a function `m` that a vector
+    /// is multiplied by (`mat3(u[0].xyz, u[1].xyz, u[2].xyz) * n`,
+    /// `frame(n) * t`), as GLSL IR has it: the constructor fills a temporary
+    /// (ast_function.cpp `emit_inline_matrix_constructor`), the call its
+    /// `<name>_retval`, and the product reads that variable. A local here,
+    /// assigned the operand whole, for the one reader of the origin table.
+    /// None for another operand or without the table.
     fn constructed_operand(&mut self, m: ExprId, n: u8, out: &mut AVec<'a, Node>) -> R<'a, Option<Local<'a>>> {
         let Expr::Call { name, args } = *self.ast.expr(m) else { return Ok(None) };
         let base = self.types.of(m).base;
         if !self.origins
+            || self.const_init
             || !matches!(base, BaseType::Mat(..))
-            || super::sema::constructor_type(name, self.ast.es3).is_none()
-            || !self.ast.expr_ids[args.indices()].iter().all(|&x| self.variable_part(x))
+            || (super::sema::constructor_type(name, self.ast.es3).is_none() && self.user_function(name, args).is_none())
         {
             return Ok(None);
         }
         let cols = self.matrix_value(m, n, out)?;
         let line = self.line;
-        /* a name of its own: the slots of one variable share their name's
-         * address, those of two do not */
-        let name = self.a.alloc_str(ir::MATRIX_OPERAND)?;
-        let l = self.at(m, |s| s.alloc_var(name, base, 0, line))?;
+        let l = self.at(m, |s| s.alloc_temp(ir::MATRIX_OPERAND, base, line))?;
         self.store_columns(l, &cols, out)?;
         self.mark_columns(n, Some(m));
         Ok(Some(l))
-    }
-
-    /// `e` is a variable, or a part of one by fields, swizzles and indices.
-    fn variable_part(&self, e: ExprId) -> bool {
-        match *self.ast.expr(e) {
-            Expr::Ident(_) => true,
-            Expr::Field(b, _) | Expr::Index(b, _) => self.variable_part(b),
-            _ => false,
-        }
     }
 
     /// [`Lower::mat_times_column`] of the `n`-column matrix `m`, except
