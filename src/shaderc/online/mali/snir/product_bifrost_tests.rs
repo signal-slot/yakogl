@@ -657,6 +657,15 @@ fn es3_fragment_outputs_are_mesa_s() {
     }
 }
 
+/// tools/mali/testdata/v7/lanes16: a 16-bit variable read alone into some
+/// lanes of a 32-bit one, which GLSL converts above the swizzles of the
+/// assignment's left-hand side (drawn by tools/mali/texc_refs.py --dir
+/// lanes16).
+#[test]
+fn a_16bit_variable_into_lanes_is_mesa_s() {
+    programs_are_mesa_s("lanes16");
+}
+
 /// Trees of int `min` and `max` GLSL's own passes change
 /// (opt_minmax.cpp, opt_rebalance_tree.cpp), which are not modelled, are
 /// refused by name, and the constants C leaves undefined.

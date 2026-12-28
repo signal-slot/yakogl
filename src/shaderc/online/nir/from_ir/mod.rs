@@ -752,7 +752,6 @@ fn translate_into<'r, 'a>(
     statements::dropped(m, k, user.roles, uses, chain, arena)?;
     statements::chains(m, uses, chain)?;
     statements::post_copies(m, chain)?;
-    statements::narrow_swizzled_stores(m)?;
     vars::aliased_attributes(m)?;
     let mut call_list = AVec::new();
     calls(m, uses, chain, arena, &mut call_list)?;
