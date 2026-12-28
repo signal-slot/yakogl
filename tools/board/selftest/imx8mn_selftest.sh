@@ -643,17 +643,13 @@ check "fake run on a busy bridge: rc 3, nothing typed, the record a refusal (tal
 check "the fake runs: no ssh, scp or other stub ran" untouched
 
 echo "== 4. stage, arm, disarm: the standalone files (dry runs and the fake console)"
-mkdir -p "$S/mkstub"
-printf '#!/bin/sh\n# stand-in for u-boot-tools mkimage: -d SRC OUT\nwhile [ $# -gt 1 ]; do [ "$1" = -d ] && src=$2; shift; done\n(printf UIMG; cat "$src") > "$1"\n' > "$S/mkstub/mkimage"
-chmod +x "$S/mkstub/mkimage"
-export IMX8MN_MKIMAGE=$S/mkstub/mkimage
 out=$(dry imx8mn stage "$S/img/imx8mn.bin" 2 2>&1)
 rc=$?
 check "imx8mn stage --dry-run: rc 0, zephyr.bin then left, an UNDO: line before each write, boot.scr not in stage" \
     eval '[ "$rc" = 0 ] && [ "$(hs "$out" | grep -E "^ +(UNDO|write)" | sed "s/^ *//; s/ (.*//" | tr "\n" "|")" = "UNDO: rmdir /run/media/boot-mmcblk2p1/yakogl; sync|UNDO: rm -f /run/media/boot-mmcblk2p1/yakogl/zephyr.bin; sync|write /run/media/boot-mmcblk2p1/yakogl/zephyr.bin|UNDO: rm -f /run/media/boot-mmcblk2p1/yakogl/left; sync|write /run/media/boot-mmcblk2p1/yakogl/left|" ] && ! hs "$out" | grep -q "write .*boot.scr" && untouched'
 out=$(dry imx8mn arm 2>&1)
-check "imx8mn arm --dry-run: boot.scr only, with its UNDO: line, mkimage named" \
-    eval 'hs "$out" | grep -q "^    UNDO: rm -f /run/media/boot-mmcblk2p1/boot.scr; sync" && hs "$out" | grep -q "mkimage -A arm64 -O linux -T script"'
+check "imx8mn arm --dry-run: boot.scr only, with its UNDO: line, uimage.py named" \
+    eval 'hs "$out" | grep -q "^    UNDO: rm -f /run/media/boot-mmcblk2p1/boot.scr; sync" && hs "$out" | grep -q "uimage.py -A arm64 -O linux -T script"'
 out=$(dry imx8mn disarm 2>&1)
 check "imx8mn disarm --dry-run: boot.scr removed first, then left, then zephyr.bin; no saveenv or fw_setenv" \
     eval '[ "$(hs "$out" | sed -n "s/^    run: rm -f .*\/\(boot.scr\|left\|zephyr.bin\)\$/\1/p" | tr "\n" "|")" = "boot.scr|left|zephyr.bin|" ] && ! hs "$out" | grep -qE "^ +(run|typed).*(saveenv|fw_setenv)"'
@@ -662,10 +658,6 @@ out=$(IMX8MN_RECORD_NOTE=$S/empty-note.md dry imx8mn stage "$S/img/imx8mn.bin" 2
 rc=$?
 check "imx8mn stage with no record of the present storage: refused (rc 3), nothing written" \
     eval '[ "$rc" = 3 ] && hs "$out" | grep -q "REFUSED: the board.s present storage contents are not recorded"'
-out=$(IMX8MN_MKIMAGE=$S/none/mkimage BOARD_UART=bridge.invalid:1 PATH="$S/stub:$PATH" "$B" imx8mn arm 2>&1)
-rc=$?
-check "imx8mn arm without mkimage: rc 3 and mkimage (u-boot-tools) named as the lack" \
-    eval '[ "$rc" = 3 ] && hs "$out" | grep -q "image lack: mkimage (Debian/Ubuntu: u-boot-tools)"'
 for c in 100 0 07 x; do
     out=$(dry imx8mn stage "$S/img/imx8mn.bin" $c 2>&1)
     rc=$?
@@ -707,7 +699,7 @@ cat "$FB/typed.log" >> "$S/seq.log"
 fake_end
 check "fake stage then arm: rc 0, the files there, zephyr.bin and left and boot.scr as the host has them" \
     eval '[ "$rc" = 0 ] && [ "$rc2" = 0 ] && cmp -s "$S/img/imx8mn.bin" "$M/yakogl/zephyr.bin" && [ "$(cat "$M/yakogl/left")" = 03 ] &&
-          [ "$(head -c 4 "$M/boot.scr")" = UIMG ] && [ ! -e "$M/boot.scr.part" ] && [ ! -e "$M/yakogl/zephyr.bin.part" ]'
+          [ "$(head -c 4 "$M/boot.scr" | od -An -tx1 | tr -d " ")" = 27051956 ] && [ ! -e "$M/boot.scr.part" ] && [ ! -e "$M/yakogl/zephyr.bin.part" ]'
 check "fake stage: the sha256 of each file read back and printed, an UNDO: before each write" \
     eval 'sha=$(sha256sum "$S/img/imx8mn.bin" | cut -d" " -f1); sz=$(wc -c < "$S/img/imx8mn.bin");
           hs "$out" | grep -q "imx8mn-files: /run/media/boot-mmcblk2p1/yakogl/zephyr.bin $sz bytes sha256 $sha read back" &&
@@ -830,7 +822,7 @@ rc3=$?
 fake_end
 check "fake stage --table 3: left is '03/03'; arm 4 refused (rc 3, no boot.scr), arm 3 writes boot.scr" \
     eval '[ "$rc" = 0 ] && [ "$(cat "$M/yakogl/left")" = 03/03 ] && [ "$rc2" = 3 ] && hs "$out2" | grep -q "the staged boots are not 4" &&
-          [ "$rc3" = 0 ] && [ "$(head -c 4 "$M/boot.scr")" = UIMG ]'
+          [ "$rc3" = 0 ] && [ "$(head -c 4 "$M/boot.scr" | od -An -tx1 | tr -d " ")" = 27051956 ]'
 fake shell
 out=$(real disarm 2>&1)
 rc=$?
