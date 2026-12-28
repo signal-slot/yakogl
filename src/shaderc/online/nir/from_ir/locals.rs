@@ -1567,18 +1567,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// [`Tx::initializers_of`]).
     fn local_constant_store(&mut self, dst: VarId, first: usize, n: u8) -> Result<(), PassError> {
         let values = local_constant(self.m, first, n).ok_or(shape("a matrix constructor of constants"))?;
-        if self.var_bits(dst) != 32 {
-            return Err(shape(
-                "a 16-bit matrix local assigned a constructor of constants (lower_precision's fp16 constant, not \
-                 built)",
-            ));
-        }
         let rows = self.b.sh.var(dst).ty.vec;
         let ct = self.var(mode::FUNCTION_TEMP, rows, n, 0, 0, -1, "const_temp")?;
         self.param_mat_consts
             .push(self.arena, (ct, values, self.region))
             .map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
-        self.copy(dst, ct, n)
+        /* into a 16-bit local, `p = f2fmp(c)` (lower_precision.cpp
+         * :1160-1191), flattened column by column as a global's is
+         * (mat_ctor.rs `Tx::global_matrix_instruction`) */
+        let src = if self.var_bits(dst) == 16 { self.convert_matrix(ct, n, 16)? } else { ct };
+        self.copy(dst, src, n)
     }
 
     /// The initializer of constants of a matrix local nothing reads
