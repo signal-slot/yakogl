@@ -1172,6 +1172,7 @@ fn lower_ordered<'a>(
         keeps_returns: false,
         returns_to: ("main", Want::Nothing, None),
         reads_builtin_constant: false,
+        const_init: false,
         builtin_reads: AVec::new(),
         folds_an_index: false,
         folds_planned: 0,
@@ -1443,6 +1444,10 @@ struct Lower<'x, 'a> {
     /// What such a `return` does with its value: the function, what its
     /// caller wants, and the slot ([`Lower::return_value`]).
     returns_to: (&'a str, Want<'a>, Option<Local<'a>>),
+    /// The initializer of a `const` matrix is being lowered: GLSL folds it
+    /// whole, so its operands are no temporaries
+    /// ([`Lower::matrix_of_computed`]).
+    const_init: bool,
     /// A built-in constant was read ([`ir::Module::reads_builtin_constant`]).
     reads_builtin_constant: bool,
     /// The values made by a read of a built-in constant, each its own
@@ -8728,6 +8733,9 @@ impl<'a> Lower<'_, 'a> {
              * form below. Taking the scalar arm for it gave `v.x` on the
              * diagonal and zero off it. */
         }
+        if self.origins && !self.const_init && ids.iter().any(|&e| !self.plain_argument(e)) {
+            return self.matrix_of_computed(name, n, r, ids, out);
+        }
         /* One argument per column, each already a vector of the right
          * width: the fast path, and the only one that emits no local at
          * all. Every width is checked BEFORE any value is taken, because
@@ -8755,6 +8763,65 @@ impl<'a> Lower<'_, 'a> {
             return Ok(cols);
         }
         self.matrix_from_components(name, n, r, ids, out)
+    }
+
+    /// The argument `e` of a constructor is a variable's value or a
+    /// literal, whole or through a swizzle, negated, converted or in a
+    /// constructor of such: what the reader of the origin table finds in
+    /// the columns' lanes.
+    fn plain_argument(&self, e: ExprId) -> bool {
+        match *self.ast.expr(e) {
+            Expr::Ident(_) | Expr::IntLit(_) | Expr::UintLit(_) | Expr::FloatLit(_) | Expr::BoolLit(_) => true,
+            Expr::Field(b, _) | Expr::Index(b, _) | Expr::Unary(UnOp::Minus | UnOp::Plus, b) => self.plain_argument(b),
+            Expr::Call { name, args } if super::sema::constructor_type(name, self.ast.es3).is_some() => {
+                self.ast.expr_ids[args.indices()].iter().all(|&x| self.plain_argument(x))
+            }
+            _ => false,
+        }
+    }
+
+    /// [`Self::matrix_from_components`] of arguments of which one is
+    /// computed, for the reader of the origin table: each computed one is
+    /// first assigned to a local, as GLSL assigns every argument to its
+    /// `mat_ctor_vec` (ast_function.cpp:1853-1960).
+    fn matrix_of_computed(
+        &mut self,
+        name: &'a str,
+        n: u8,
+        r: u8,
+        ids: &[ExprId],
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, [Src; 4]> {
+        let need = usize::from(n) * usize::from(r);
+        let mut flat: AVec<(Src, u8)> = AVec::new();
+        for &e in ids {
+            let w = self.width(e)?;
+            let mut v = self.convert(e, BaseType::Float, w, out)?;
+            let konst = matches!(self.instrs.as_slice().get(v.val.0 as usize), Some(Op::ConstF32(_)));
+            if !konst && !self.plain_argument(e) {
+                let line = self.line;
+                let base = if w == 1 { BaseType::Float } else { BaseType::Vec(w) };
+                let l = self.at(e, |s| s.alloc_temp(ir::MATRIX_ARG, base, line))?;
+                self.store_local(l, v, out)?;
+                let x = self.push_instr(Op::LoadLocal { local: l.id, index: None, comps: w })?;
+                out.push(self.a, Node::Instr(ir::InstrId(x.0)))?;
+                v = Src::id(x);
+            }
+            for k in 0..w {
+                if flat.len() < need {
+                    flat.push(self.a, (v, k))?;
+                }
+            }
+        }
+        if flat.len() < need {
+            return Err(self.err(name, "not enough arguments for this constructor"));
+        }
+        let mut cols = [Src::id(ValueId(0)); 4];
+        for (j, c) in cols.iter_mut().enumerate().take(usize::from(n)) {
+            let run = &flat.as_slice()[j * usize::from(r)..(j + 1) * usize::from(r)];
+            *c = self.column_from_components(run, r, out)?;
+        }
+        Ok(cols)
     }
 
     /// Section 5.4.2's general form:
@@ -9467,7 +9534,10 @@ impl<'a> Lower<'_, 'a> {
                 return Ok(());
             }
             if let Some(n) = run.columns() {
-                let cols = self.matrix_value(e, n, out)?;
+                let outer = core::mem::replace(&mut self.const_init, storage == StorageQualifier::Const);
+                let cols = self.matrix_value(e, n, out);
+                self.const_init = outer;
+                let cols = cols?;
                 self.bind(l, global)?;
                 self.store_columns(l, &cols, out)?;
                 self.mark_columns(n, Some(e));
@@ -9490,6 +9560,14 @@ impl<'a> Lower<'_, 'a> {
         }
         self.bind(l, global)?;
         Ok(())
+    }
+
+    /// A local for a temporary of GLSL's named `name` (a constant of
+    /// ir.rs). Its name is a copy of its own: the slots of one variable
+    /// share their name's address, those of two do not.
+    fn alloc_temp(&mut self, name: &str, base: BaseType<'a>, line: u32) -> R<'a, Local<'a>> {
+        let name = self.a.alloc_str(name)?;
+        self.alloc_var(name, base, 0, line)
     }
 
     /// Slots for a variable of `base`, `len` elements of it (0: not an
@@ -10826,6 +10904,31 @@ impl<'a> Lower<'_, 'a> {
         }
     }
 
+    /// The expression a matrix assignment's right side `e` has its form
+    /// from: of a call of a function whose one `return` ends it, the
+    /// returned expression. The return value, the call's `<name>_retval`
+    /// and the assignment are copies of the whole matrix, which leave no
+    /// instruction ([`Lower::inline_body`]).
+    fn returned_matrix(&self, e: ExprId) -> ExprId {
+        let mut e = e;
+        /* a chain of calls is as long as the inlining's depth */
+        for _ in 0..MAX_INLINE_DEPTH {
+            let Expr::Call { name, args } = *self.ast.expr(e) else { break };
+            if super::sema::constructor_type(name, self.ast.es3).is_some() {
+                break;
+            }
+            let Some((_, body, ..)) = self.user_function(name, args) else { break };
+            let Stmt::Block(r) = *self.ast.stmt(body) else { break };
+            let ids: &[StmtId] = &self.ast.stmt_ids[r.indices()];
+            let Some(Stmt::Return(Some(x))) = ids.last().map(|&id| *self.ast.stmt(id)) else { break };
+            if returns_early(self.ast, ids) {
+                break;
+            }
+            e = x;
+        }
+        e
+    }
+
     fn mark_columns(&mut self, n: u8, rhs: Option<ExprId>) {
         /* `+x` is `x` in GLSL IR (ast_to_hir.cpp `ast_plus`: `result =
          * op[0]`), so `m = +a` is the copy `m = a` */
@@ -10833,6 +10936,7 @@ impl<'a> Lower<'_, 'a> {
         while let Some(Expr::Unary(UnOp::Plus, x)) = rhs.map(|e| *self.ast.expr(e)) {
             rhs = Some(x);
         }
+        rhs = rhs.map(|e| self.returned_matrix(e));
         let kind = match rhs.map(|e| *self.ast.expr(e)) {
             Some(Expr::Ident(_)) => ir::MatRhs::Variable,
             Some(Expr::Call { name, .. }) if super::sema::constructor_type(name, self.ast.es3).is_some() => {
@@ -19142,6 +19246,8 @@ mod origin_tests {
             ("the place of the return that ends main", !keeps_a_return(m) && m.origin.contains(&ir::Origin::Return)),
             /* `Lower::constructed_operand` */
             ("a constructed matrix's local", m.locals.iter().any(|l| l.name == ir::MATRIX_OPERAND)),
+            /* `Lower::matrix_of_computed` */
+            ("a computed matrix argument's local", m.locals.iter().any(|l| l.name == ir::MATRIX_ARG)),
             /* `ir::RetRun` */
             ("a returned structure's variables", m.user_calls.iter().any(|c| c.ret_run.is_some())),
             /* `Lower::uniform_leaf` */
@@ -19552,7 +19658,7 @@ mod origin_tests {
                         assert!(a.origin.is_empty(), "{n}.{ext}: a table nobody asked for");
                         assert!(!keeps_a_return(a), "{n}.{ext}: a return nobody asked for");
                         assert!(
-                            !a.locals.iter().any(|l| l.name == ir::MATRIX_OPERAND),
+                            !a.locals.iter().any(|l| l.name == ir::MATRIX_OPERAND || l.name == ir::MATRIX_ARG),
                             "{n}.{ext}: a local nobody asked for"
                         );
                         assert_eq!(rows(&a_r), rows(&b_r), "{n}.{ext}: the reflection");

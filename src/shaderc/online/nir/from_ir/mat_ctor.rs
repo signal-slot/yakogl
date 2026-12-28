@@ -60,9 +60,11 @@
 //! identity's lanes past them. `matN(m)` of a matrix of the same size
 //! gives the IR `matN(m[0], ..)` gives; it is read as `matN(m)`, GLSL's
 //! `mat_ctor_mat` copy, which gives Mesa's words for the dEQP-GLES2
-//! programs of both (`conversions.matrix_to_matrix`). A constant
-//! lane is a constant scalar's argument. Refused: an argument computed otherwise
-//! and one value read for two arguments.
+//! programs of both (`conversions.matrix_to_matrix`). An argument computed
+//! otherwise is a local's read too: the front end assigns it to its own
+//! `mat_ctor_vec` first (lower.rs `matrix_of_computed`). A constant lane is
+//! a constant scalar's argument. Refused: one value read for two
+//! arguments.
 
 use super::locals::{matrix_local, store_src, MatLocal};
 use super::vars::HIGHP;
@@ -564,6 +566,31 @@ fn defer(chain: &mut [Chain], x: ValueId, key: u32) -> Result<(), PassError> {
     Ok(())
 }
 
+/// The values that are plain arguments of a matrix constructor ([`form`]),
+/// marked: a read, neither converted nor negated, that the constructor makes again
+/// ([`mark`]).
+pub(super) fn arguments<'a>(m: &Module<'_>, uses: &[u16], arena: &Arena<'a>) -> Result<&'a [bool], PassError> {
+    let to = arena.alloc_filled(m.instrs.len(), false).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+    for i in 0..m.instrs.len() {
+        let Some(Origin::Column { col: 0, rhs: crate::shaderc::online::ir::MatRhs::Constructor, .. }) =
+            m.origin_of(ValueId(i as u32))
+        else {
+            continue;
+        };
+        let Some(c) = super::locals::assignment_of(m, i).and_then(|(_, n)| form(m, uses, i, n)) else { continue };
+        match c.form {
+            Form::Scalar(d) => to[d.0 as usize] = true,
+            Form::Args { n } => {
+                for a in c.args[..usize::from(n)].iter().filter(|a| a.konst.is_none()) {
+                    to[a.v.0 as usize] = true;
+                }
+            }
+            Form::Matrix { .. } => {}
+        }
+    }
+    Ok(to)
+}
+
 /// Whether the constructor's stores read `v`.
 fn read_here_of(m: &Module<'_>, first: usize, n: u8, temps: &[u32], v: ValueId) -> bool {
     (0..usize::from(n)).any(|j| store_src(m, first + j).is_ok_and(|s| s.val == v))
@@ -708,6 +735,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     /* this argument's `mat_ctor_vec` is mediump */
                     let ah = half || (mixed && a.konst.is_none() && self.lowerable_arg(a.v));
                     let widen = ah && !half;
+                    /* the products in its right-hand side come ahead of its
+                     * assignment */
+                    if a.konst.is_none() {
+                        self.held_products(a.v)?;
+                    }
                     /* read by more than one column: its own temporary */
                     let tmp = if row + w > r {
                         let tv = self.ctor_temp("mat_ctor_vec", w, 1, ah)?;
@@ -758,6 +790,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let zero = self.ctor_constant(&[0; 4], half)?;
                 self.store_deref(dv, zero, 4, 0xf)?;
                 self.end_statement()?;
+                self.held_products(d)?;
                 let dv = self.b.deref_var(tv)?;
                 let v = match converted(m, self.uses, d) {
                     None => self.ctor_read(d, half)?,
@@ -818,19 +851,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// ([`operand`]): what it is of, deferred to `key`
     /// ([`defer_scalars`]), then the operation, `f2fmp` into a mediump temporary.
     fn ctor_converted(&mut self, d: ValueId, key: u32, half: bool) -> Result<DefId, PassError> {
-        for k in 0..d.0 as usize {
-            match self.chain[k] {
-                Chain::Defer(s) if s == key => {
-                    self.chain[k] = Chain::No;
-                    self.instr(ValueId(k as u32))?;
-                }
-                Chain::DeferGraft { graft, store } if store == key => {
-                    self.chain[k] = Chain::GraftRead(graft);
-                    self.instr(ValueId(k as u32))?;
-                }
-                _ => {}
-            }
-        }
+        self.deferred(ValueId(key))?;
         self.chain[d.0 as usize] = Chain::No;
         self.instr(d)?;
         let x = self.vals[d.0 as usize];
@@ -890,8 +911,19 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// The read of an argument `a`, `f2fmp` into a mediump temporary.
     fn ctor_read(&mut self, a: ValueId, half: bool) -> Result<DefId, PassError> {
-        let op = *self.m.def(a).ok_or(shape("a matrix constructor"))?;
-        let v = self.load(op)?.def;
+        let v = match self.chain[a.0 as usize] {
+            /* a grafted local's: its right-hand side, made here */
+            Chain::DeferGraft { store, .. } if store == a.0 => {
+                self.deferred(a)?;
+                let x = self.vals[a.0 as usize];
+                let w = width(self.m, a);
+                self.swizzle(AluSrc::swz(x.def, &x.swz[..usize::from(w)]), w)?
+            }
+            _ => {
+                let op = *self.m.def(a).ok_or(shape("a matrix constructor"))?;
+                self.load(op)?.def
+            }
+        };
         if half && self.b.sh.def(v).bits == 32 {
             return Ok(self.b.alu(NirOp::F2fmp, &[AluSrc::from(v)])?);
         }
