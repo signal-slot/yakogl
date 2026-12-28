@@ -371,12 +371,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let mark = self.mark(self.b.cursor);
         /* a lowered call's clamp reads its bounds through `f2fmp`, which
          * GLSL's saturate rule does not see (precision.rs) */
-        let body = match c.body {
-            Body::Clamp(builtins::clamp::Kind::Sat) if self.medium(ValueId(c.r)) => {
-                Body::Clamp(builtins::clamp::Kind::MinMax)
-            }
-            b => b,
-        };
+        let body =
+            match c.body {
+                Body::Clamp(
+                    builtins::clamp::Kind::Sat | builtins::clamp::Kind::SatMin | builtins::clamp::Kind::SatMax,
+                ) if self.medium(ValueId(c.r)) => Body::Clamp(builtins::clamp::Kind::MinMax),
+                b => b,
+            };
         let mut site = CallSite { t: self, c, mark };
         let v = builtins::build(&mut site, body, c.width)?;
         let mark = site.mark;
