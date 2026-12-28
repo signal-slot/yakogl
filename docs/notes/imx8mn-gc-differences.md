@@ -2,7 +2,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # The i.MX 8M Nano's GC7000UL against the i.MX8MP's, as the Vivante back end sees it
 
-Every difference between the i.MX 8M Nano's GPU (revision 0x6203, NXP's hwdb row `gc7000ULN_v122`) and the i.MX8MP's GC7000UL (revision 0x6204, `gc7000ULN_v123`) that reaches the `vivante` back end, each with its evidence, and the field-by-field equality of the rest. That equality is why the part is the profile `GC7000UL_IMX8MN` behind the `vivante-imx8mn` feature (`src/core/gpu/vivante/profile.rs`) and not a new back end. Stage 5 of `ROADMAP.md`, issue #7. Clocks, power and reset are not covered here; they belong to the SoC code (`driver/rust/src/soc/`).
+Every difference between the i.MX 8M Nano's GPU (revision 0x6203, NXP's hwdb row `gc7000ULN_v122`) and the i.MX8MP's GC7000UL (revision 0x6204, `gc7000ULN_v123`) that reaches the `vivante` back end, each with its evidence, and the field-by-field equality of the rest. That equality is why the part is the profile `GC7000UL_IMX8MN` behind the `vivante-imx8mn` feature (`src/core/gpu/vivante/profile.rs`) and not a new back end. Stage 5 of `ROADMAP.md`, issue #7. Clocks, power and reset belong to the SoC code (`driver/rust/src/soc/`); only the core clock the image states, which the back end's idle loop uses, is section 6.
 
 ## Sources
 
@@ -88,8 +88,29 @@ The row gives 16 [M:17981], the value the GL core reports as `MAX_VERTEX_ATTRIBS
 
 - Linux's etnaviv applies a clock-gating workaround to revisions 0x6202 and 0x6203 and not to 0x6204 [sources section 7 row 22, `drivers/gpu/drm/etnaviv/etnaviv_gpu.c:645-653` of Linux v6.12]. That is the kernel driver's power code, not the command stream. It is for the SoC power item to compare with the board's behaviour.
 - The workaround is in `hw::init_with`: on model 0x7000 revision 0x6203 it ORs PM_MODULE_CONTROLS bit 7 (`DISABLE_MODULE_CLOCK_GATING_TX`, 0x80) into the value it writes; revision 0x6202 gets bits 5, 6 and 7 (SE, RA, TX); revision 0x6204 gets none. PM_POWER_CONTROLS bit 0 stays on, as in etnaviv (`drivers/gpu/drm/etnaviv/etnaviv_gpu.c` v6.12 :645-655, `state_hi.xml.h` for the bit names). The caller gives the part's model and revision through `HwOptions::clock_gate_part` (`yd_gc_hw_init` reads them), so the recorded register traces gain no read. Pinned by `tests_clockgate.rs`.
-- The GPU's base (0x38000000, window 0x8000), interrupt (GIC SPI 3) and clocks (core and shader at 600 MHz under galcore) are in [board] section 1.3. Power domain, clocks and reset belong to the SoC code.
+- The GPU's base (0x38000000, window 0x8000), interrupt (GIC SPI 3) and clocks (core and shader at 600 MHz under galcore) are in [board] section 1.3; our image runs them at 400 MHz (section 6). Power domain, clocks and reset belong to the SoC code.
 
 ## 5. What the feature changes
 
 With `vivante-imx8mn`, `profile::ACTIVE` is `GC7000UL_IMX8MN`. The backend's name is "Vivante GC7000UL (i.MX8MN)". `GL_RENDERER` and every limit, placement and stream are the i.MX8MP's, because every field the stream reads equals the i.MX8MP's (section 2) and no code tests `vivante-imx8mn` beyond the choice of `ACTIVE`. Without the feature, `ACTIVE` is what it was: `GC7000UL_IMX8MP` by default, `GCNANOULTRA31_VIP2_ST` with `vivante-st`. `GC7000UL_IMX8MP`'s and `GCNANOULTRA31_VIP2_ST`'s values are unchanged. `tests/vivante_imx8mn_profile.rs` pins all of this under the feature, and under `gpu-vivante` and `vivante-st`.
+
+## 6. The core clock: 400 MHz in our image, 600 MHz in NXP's BSP
+
+Our image runs the GC7000UL's core and shader clocks at **400 MHz**, and the board device tree now says so (`clock-frequency = <400000000>` on `gpu@38000000`, `T:driver/boards/nxp/imx8mn_evk/imx8m_nano_evk_mimx8mn6_a53.dts`). Until 2026-12-28 it said 600 MHz, which the image never set: the bring-up line of the first-light run reads "core clock 600000000 Hz" and "WAIT 18310 cycles" (`T:tools/cts/log/2026-12-26-imx8mn-gltest-6fcd71dc/sweep.console.txt:249,272`), both taken from the device tree, not from the CCM.
+
+Sources added for this section: `N6:<line>` is NXP's `linux-imx` branch `lf-6.6.y` at commit `5a0a5e71d2bd130577c7330cbb3764c68ebcb3dc`, `arch/arm64/boot/dts/freescale/imx8mn.dtsi` (sha256 `de0b2d56b52ec2fac5f593276909cc82df5877667423f09153641acb789eaf6d`) and `drivers/clk/imx/clk-imx8mn.c` (sha256 `4f876cddb2e0b2bd4f5c94fb6847941ad1c216ceec8d9acd6795b7e45653d0c6`), read on 2026-12-28.
+
+### 6.1 How our image's rate follows
+
+1. Nothing in the image reads `clock-frequency` to set a clock. The GPU's clocks are set by `soc::imx8mn::gpu_power` (`T:driver/rust/src/soc/imx8mn/gpu_power.rs`, `ROOTS`), which `gc_board_power_on` calls before the driver reads the GPU. The property is only stated: the bring-up log prints it (`T:driver/drivers/gpu/gpu_vivante_gc_rust.c`, "core clock %u Hz") and the front end's idle-loop WAIT is `clock_hz >> 15` cycles (`wait_cycles`, `T:driver/rust/src/gpu/vivante/cmdbuf.rs`).
+2. `gpu_core` (CCM root slice 3, 0x30388180) and `gpu_shader` (slice 4, 0x30388200) are written `RootSetting::on(mux 2, pre 1, post 2)`, i.e. the word **0x12000001**: enable bit 28, mux bits 26:24 = 010, pre divider /1, post divider field 1 = /2 (`T:driver/rust/src/soc/imx8mp/ccm.rs` `encode`, `T:driver/rust/src/soc/imx8mp/regs.rs` `target_root`). The run's power line "roots 0xf" says all four roots were written (`sweep.console.txt:241`).
+3. Mux 010 of both roots is `sys_pll1_800m` [N6:clk-imx8mn.c:48-53; RM:305], which is SYSTEM_PLL1 undivided [N6:clk-imx8mn.c:432], and SYSTEM_PLL1 is a fixed 800 MHz PLL [N6:clk-imx8mn.c:398].
+4. So core = shader = 800 MHz / 1 / 2 = **400 MHz**, the constant `CORE_HZ` beside `ROOTS`, under the RM's and data sheet's 600 MHz maximum [RM:305; DS:3]. AXI (800 MHz) and AHB (400 MHz) are unchanged and as Linux assigns them.
+
+The rate is derived from the register words the image writes and the PLL's fixed rate; no session has read the CCM root back or measured the clock (`CCM_CLKO` or a timed GPU load). A board session that wants a measured rate reads 0x30388180 and 0x30388200 after power-up (expected 0x12000001).
+
+### 6.2 What NXP's BSP does, and why our image does not
+
+NXP's GPU node assigns `IMX8MN_CLK_GPU_CORE_SRC` and `IMX8MN_CLK_GPU_SHADER_SRC` the parent `IMX8MN_GPU_PLL_OUT`, `IMX8MN_GPU_PLL` 1200 MHz, and `IMX8MN_CLK_GPU_CORE_DIV` and `IMX8MN_CLK_GPU_SHADER_DIV` 600 MHz [N6:imx8mn.dtsi:1351-1363]; `_SRC` and `_DIV` are the same composite clock as the root (`gpu_core` at 0x8180, `gpu_shader` at 0x8200) [N6:clk-imx8mn.c:467-475], so the BSP's word is mux 001 (`gpu_pll_out`, [N6:clk-imx8mn.c:48]) with post /2 from a 1200 MHz GPU PLL: 600 MHz, what galcore reported on the board ("mc clock 600 MHz, sh clock 600 MHz", [board] 1.2). The GPU PLL is a PLL1416x at Anatop 0x64 [N6:clk-imx8mn.c:386,395,407,417] that the boot firmware is not known to start and that our image does not program.
+
+Of the roots' other parents [N6:clk-imx8mn.c:48-50], none our image sets up gives 600 MHz within the limit: `sys_pll1_800m` gives 800 (over the limit) or 400; `sys_pll2_1000m` gives 1000 or 500; `sys_pll3_out` is 600 MHz only once Linux's `clk` node assigns it [N6:imx8mn.dtsi:765-782], and its rate under U-Boot was not read. So, of the two ways this item allowed, the device tree states the real rate; making the image run 600 MHz is a change of `soc::imx8mn::gpu_power` (program the GPU PLL to 1200 MHz and select mux 001, as the BSP does), outside this section's change. Every frame rate measured with this image is at 400 MHz, two thirds of the BSP's GPU clock.
