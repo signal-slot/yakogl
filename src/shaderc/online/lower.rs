@@ -8716,15 +8716,32 @@ impl<'a> Lower<'_, 'a> {
     }
 
     /// The argument `e` of a constructor is a variable's value or a
-    /// literal, whole or through a swizzle, negated, converted or in a
-    /// constructor of such: what the reader of the origin table finds in
-    /// the columns' lanes.
+    /// literal, whole or through a swizzle, negated or converted, or a
+    /// constructor of literals: what the reader of the origin table finds in
+    /// the columns' lanes. A vector constructor of several arguments is one
+    /// argument, whose constant component is none of the matrix's
+    /// (`mat3(vec3(u.xy, 0.0), ..)`): computed.
     fn plain_argument(&self, e: ExprId) -> bool {
         match *self.ast.expr(e) {
             Expr::Ident(_) | Expr::IntLit(_) | Expr::UintLit(_) | Expr::FloatLit(_) | Expr::BoolLit(_) => true,
             Expr::Field(b, _) | Expr::Index(b, _) | Expr::Unary(UnOp::Minus | UnOp::Plus, b) => self.plain_argument(b),
             Expr::Call { name, args } if super::sema::constructor_type(name, self.ast.es3).is_some() => {
-                self.ast.expr_ids[args.indices()].iter().all(|&x| self.plain_argument(x))
+                match &self.ast.expr_ids[args.indices()] {
+                    &[x] => self.plain_argument(x),
+                    several => several.iter().all(|&x| self.literal(x)),
+                }
+            }
+            _ => false,
+        }
+    }
+
+    /// `e` is a literal, negated, converted or in a constructor of such.
+    fn literal(&self, e: ExprId) -> bool {
+        match *self.ast.expr(e) {
+            Expr::IntLit(_) | Expr::UintLit(_) | Expr::FloatLit(_) | Expr::BoolLit(_) => true,
+            Expr::Unary(UnOp::Minus | UnOp::Plus, b) => self.literal(b),
+            Expr::Call { name, args } if super::sema::constructor_type(name, self.ast.es3).is_some() => {
+                self.ast.expr_ids[args.indices()].iter().all(|&x| self.literal(x))
             }
             _ => false,
         }
