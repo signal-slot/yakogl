@@ -47,6 +47,19 @@ EQ = stage()
 
 
 class Verdicts(unittest.TestCase):
+    def test_unbound_attribute_alias_is_a_harness_artefact(self):
+        alias = "refused|an attribute aliased with another (bound to one location)"
+        v, cls, _ = s.stage_reasons(stage(xlate=alias))
+        self.assertEqual((v, cls), ("harness", [s.HARNESS_REASON]))
+        other = stage(nir="refused|t (the other stage does not translate)")
+        corpus = mock.Mock(paths={"k": ("v", "f")})
+        raw = {"k": ["compiles"] + list(stage(xlate=alias)) + list(other)}
+        row = s.program_rows(corpus, raw, None)["k"]
+        self.assertEqual(row["new"], "harness")
+        self.assertEqual(s.case_rows(mock.Mock(cases={"c": ["k"]}), {"k": dict(row, old="refused")}, ["c"])["c"],
+                         ("iii", [s.HARNESS_REASON]))
+        self.assertNotIn(s.HARNESS_REASON, "\n".join(s.blocker_table([("iii", [s.HARNESS_REASON])])).split("Left out")[0])
+
     def test_old(self):
         self.assertEqual(s.old_verdict("compiles"), ("compiles", ""))
         self.assertEqual(s.old_verdict(REFUSED), ("refused", "fs: an integer or boolean value"))
