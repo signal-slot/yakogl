@@ -91,3 +91,23 @@ fn fragdata_valid_uniform_index() {
 fn fragdata_valid_dynamic_index() {
     gives_mesas_words("fragdata_valid_dynamic_index");
 }
+
+/// A store to element 0 beside one at a uniform's index: one variable, the
+/// array.
+#[test]
+fn fragdata_static_and_uniform() {
+    gives_mesas_words("fragdata_static_and_uniform");
+}
+
+/// An index expression, stored under an `if`.
+#[test]
+fn fragdata_index_expr() {
+    gives_mesas_words("fragdata_index_expr");
+}
+
+/// The index is a constant call of a built-in: a constant element, no
+/// array.
+#[test]
+fn fragdata_const_call() {
+    gives_mesas_words("fragdata_const_call");
+}

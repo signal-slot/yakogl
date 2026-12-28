@@ -427,6 +427,7 @@ pub fn shader_of_bound<'r, 'a>(
     }
     /* before the GLSL passes, which read the table too */
     origins(&m)?;
+    int_bool::conversions_folded(&m)?;
     /* a constant expression reassociate_constant moves, its value */
     if let Some(x) = glsl_const::reassociated(&m, glsl_const::evaluate_grafted(&m, arena)?, arena)? {
         m = x;

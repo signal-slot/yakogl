@@ -253,6 +253,16 @@ pub(super) fn in_structure(m: &Module<'_>, l: LocalId) -> bool {
     matches!(local_slot(m, l.0 as usize), Some(Slot { holder: Holder::Local { ty, .. }, .. }) if holds_struct(m, ty))
 }
 
+/// The precision qualifier of the member (or the element) that slot `l` of
+/// a local structure or array holds.
+pub(super) fn member_word(m: &Module<'_>, l: LocalId) -> Option<ir::GlslPrecision> {
+    let Slot { holder: Holder::Local { ty, .. }, k } = local_slot(m, l.0 as usize)? else { return None };
+    match m.aggregates.get(usize::from(path(m, ty, k)?.1)) {
+        Some(&Aggregate::Leaf { word, .. }) => Some(word),
+        _ => None,
+    }
+}
+
 /// Whether the type `ty` holds a structure.
 pub(super) fn holds_struct(m: &Module<'_>, ty: u16) -> bool {
     match m.aggregates.get(usize::from(ty)) {

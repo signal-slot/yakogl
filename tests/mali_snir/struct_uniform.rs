@@ -37,7 +37,9 @@
 //!   `mat2` parameter;
 //! - `shape_sampler`: a structure holding a sampler between two values;
 //! - `shape_resize`: an array of structures `update_array_sizes` shortens
-//!   to its last read element, then a uniform after it.
+//!   to its last read element, then a uniform after it;
+//! - `shape_depthrange`: the built-in structure `gl_DepthRange`, each
+//!   member read.
 //!
 //! Three checks:
 //!
@@ -78,6 +80,7 @@ const MESA_IN_THE_PRODUCT: &[&str] = &[
     "deqp_snir_suni_shape_matparam",
     "deqp_snir_suni_shape_sampler",
     "deqp_snir_suni_shape_resize",
+    "deqp_snir_suni_shape_depthrange",
     "deqp_snir_suni_rnd62",
     "deqp_snir_suni_rnd89",
     "deqp_snir_suni_rnd4",
