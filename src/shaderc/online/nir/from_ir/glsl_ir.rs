@@ -198,6 +198,7 @@ pub(super) fn grafts(
     let places = places(m, steps, arena)?;
     let at = |id: usize| places.get(id).filter(|p| **p != u32::MAX).map(|p| *p as usize);
     let locals = Locals::of(m, arena)?;
+    let arguments = super::mat_ctor::arguments(m, uses, arena)?;
     /* in the order of the locals' first stores: a local read in a later
      * local's right-hand side is stored before that local, so its graft
      * is marked first and the later one nests it (`nested`), whatever
@@ -355,13 +356,10 @@ pub(super) fn grafts(
          * evaluates after the statements of every call and assignment in
          * that statement (`vec4(m * n, (g = w).x)`; ast_to_hir emits them
          * first); the IR reads it as the parts come. Its place is the
-         * statement's. The front end's own temporary of a computed argument
-         * is no variable of GLSL's */
-        let pr = if in_arg || d.name.is_empty() {
-            pr
-        } else {
-            at(statement_of(m, chain, selects, r)).map_or(pr, |p| p.max(pr))
-        };
+         * statement's. The front end's own temporary, a computed argument's
+         * too, is no variable of GLSL's */
+        let own = d.name.is_empty() || d.name == crate::shaderc::online::ir::MATRIX_ARG;
+        let pr = if in_arg || own { pr } else { at(statement_of(m, chain, selects, r)).map_or(pr, |p| p.max(pr)) };
         let Op::StoreLocal { src, .. } = m.instrs[s] else { continue };
         /* a right-hand side that is a matrix product read by the store
          * alone (`highp vec3 res = a_mat3 * a_coords;` read once): GLSL
@@ -385,7 +383,7 @@ pub(super) fn grafts(
                 continue;
             }
             /* a built-in's argument that is a matrix product: a leaf
-             * ([`arg_product`]) */
+             * ([`held_product`]) */
             if held_product(m, uses, chain, calls, v) || (whole && v == src.val) {
                 continue;
             }
@@ -428,7 +426,7 @@ pub(super) fn grafts(
             tree[..n].iter().any(|&v| {
                 reads_local(m, chain, nested, selects, v, local, 0)
                     || ((held_product(m, uses, chain, calls, v) || (whole && v == src.val))
-                        && product_reads_local(m, v, local))
+                        && product_reads_local(m, chain, &locals, v, local))
             }) || indexed[..ni].iter().any(|&v| reads_local(m, chain, nested, selects, v, local, 0))
         });
         if killed {
@@ -442,11 +440,11 @@ pub(super) fn grafts(
          * read: GLSL grafts the dereference, which get_element reads
          * again (lower_mat_op_to_vec.cpp:104-122); the product reads that
          * variable (locals.rs `grafted_vector`) */
-        let vector = (0..chain.len()).any(|k| {
+        let vector = (0..chain.len()).find(|&k| {
             matches!(chain[k], Chain::Root(_))
                 && matches!(m.def(ValueId(k as u32)), Some(&Op::Alu(_, [_, v, _])) if v.val.0 as usize == r)
         });
-        if vector
+        if vector.is_some()
             && chain[r] == Chain::Inner
             && n == 1
             && (super::locals::is_variable_read(m, uses, chain, src)
@@ -497,6 +495,19 @@ pub(super) fn grafts(
             chain[r] = Chain::DeadLowerpGraft(s as u32);
             continue;
         }
+        /* the vector of a matrix product, whose `mat_op_to_vec` assignment
+         * the right-hand side goes to (lower_mat_op_to_vec.cpp:329-354),
+         * or a matrix constructor's argument, whose `mat_ctor_vec`'s it
+         * goes to (mat_ctor.rs): made there, not at the read */
+        let key = match vector {
+            Some(root) => Some(root as u32),
+            None => arguments[r].then_some(r as u32),
+        };
+        if let (Chain::Inner, Some(key)) = (chain[r], key) {
+            chain[s] = Chain::GraftStore;
+            chain[r] = Chain::DeferGraft { graft: s as u32, store: key };
+            continue;
+        }
         if chain[r] != Chain::No {
             return Err(shape("a grafted local read by a matrix product"));
         }
@@ -537,12 +548,14 @@ fn statement_of(m: &Module<'_>, chain: &[Chain], selects: &[u32], r: usize) -> u
             }
         };
         let l = local.0 as usize;
-        if m.locals.get(l).is_none_or(|d| !d.name.is_empty()) || stored_in_two_lists(m, l) {
+        let name = m.locals.get(l).map_or("", |d| d.name);
+        let argument = name == crate::shaderc::online::ir::MATRIX_ARG;
+        if !(name.is_empty() || argument) || stored_in_two_lists(m, l) {
             return y;
         }
         let load = |i: &usize| matches!(m.instrs[*i], Op::LoadLocal { local: x, .. } if x == local);
         let Some(i) = (y..m.instrs.len()).find(load) else { return y };
-        if chain[y] == Chain::Dead || matches!(chain[i], Chain::Inner) {
+        if argument || chain[y] == Chain::Dead || chain[i] == Chain::Inner {
             x = i;
             continue;
         }
@@ -647,12 +660,18 @@ fn whole_product(uses: &[u16], chain: &[Chain], v: ValueId) -> bool {
     uses.get(v.0 as usize) == Some(&1) && matches!(chain.get(v.0 as usize), Some(Chain::Root(_)))
 }
 
-/// The matrix product `v` ([`arg_product`], [`whole_product`]) reads
+/// The matrix product `v` ([`held_product`]) reads
 /// the local `local` in its vector (a constructor's temporary,
 /// `vec4(normal, 1.0)`) or in its columns (a matrix local): an assignment
 /// to it between the grafted store and its read keeps GLSL from grafting.
 /// Read as true past 64 values.
-fn product_reads_local(m: &Module<'_>, v: ValueId, local: crate::shaderc::online::ir::LocalId) -> bool {
+fn product_reads_local(
+    m: &Module<'_>,
+    chain: &[Chain],
+    locals: &Locals<'_>,
+    v: ValueId,
+    local: crate::shaderc::online::ir::LocalId,
+) -> bool {
     if !matches!(m.def(v), Some(&Op::Alu(..))) {
         return true;
     }
@@ -663,6 +682,20 @@ fn product_reads_local(m: &Module<'_>, v: ValueId, local: crate::shaderc::online
         sp -= 1;
         match m.def(stack[sp]) {
             Some(&Op::LoadLocal { local: x, .. }) if x == local => return true,
+            /* a grafted local's read: its right-hand side's */
+            Some(&Op::LoadLocal { local: x, .. }) => {
+                let rhs = locals.stores(x.0).find_map(|k| match m.instrs[k] {
+                    Op::StoreLocal { src, .. } if chain[k] == Chain::GraftStore => Some(src.val),
+                    _ => None,
+                });
+                if let Some(v) = rhs {
+                    if sp == stack.len() {
+                        return true;
+                    }
+                    stack[sp] = v;
+                    sp += 1;
+                }
+            }
             Some(&Op::Alu(a, s)) => {
                 for x in &s[..a.arity()] {
                     if sp == stack.len() {
@@ -987,7 +1020,7 @@ fn graft_held_products(
         /* the product that is the grafted store's whole right-hand side
          * ([`whole_product`]): in the tree where the read is */
         let st = match chain.get(g as usize) {
-            Some(&Chain::GraftRead(st)) => Some(st),
+            Some(&Chain::GraftRead(st) | &Chain::DeferGraft { graft: st, .. }) => Some(st),
             _ => arg_graft_store(m, chain, ValueId(g)),
         };
         if let Some(st) = st {
@@ -1084,6 +1117,14 @@ pub(super) fn defer_rhs(
     let root = |chain: &[Chain], v: ValueId| {
         uses.get(v.0 as usize) == Some(&1) && matches!(chain[v.0 as usize], Chain::Root(_))
     };
+    /* the products in the right-hand sides grafted into a product's vector
+     * or a constructor's argument ([`grafts`]): flattened ahead of the
+     * assignment that takes the right-hand side */
+    for r in 0..chain.len() {
+        if let Chain::DeferGraft { store, .. } = chain[r] {
+            graft_held_products(m, uses, chain, holder, store, &[ValueId(r as u32)])?;
+        }
+    }
     let mut prev = None;
     for (p, node) in nodes.iter().enumerate() {
         let Step::Instr(id) = *node else {
@@ -1237,18 +1278,11 @@ pub(super) fn defer_rhs(
         }
         prev = Some(p);
     }
-    /* each product's vector, when it is not read again per term */
+    /* each product's vector, when it is not read again per term: its
+     * values, and the products and the grafted locals' reads in it */
     for r in 0..chain.len() {
         if !matches!(chain[r], Chain::Root(_)) {
             continue;
-        }
-        /* the vector of another product: built by it ([`Tx::mat_vec`]) */
-        let inner = (0..chain.len()).any(|k| {
-            matches!(chain[k], Chain::Root(_))
-                && matches!(m.def(ValueId(k as u32)), Some(&Op::Alu(_, [_, v, _])) if v.val.0 as usize == r)
-        });
-        if holder[r].0 == NO_HOLDER && !inner {
-            return Err(shape("a matrix product outside an assignment's tree (a shared or grafted value)"));
         }
         let Some(&Op::Alu(_, [_, v, _])) = m.def(ValueId(r as u32)) else { continue };
         /* read by the product's terms alone (mat_vec_chains) */
@@ -1261,8 +1295,14 @@ pub(super) fn defer_rhs(
         let mut k = 0;
         while k < n {
             if let Some(&Op::Alu(a, srcs)) = m.def(tree[k]) {
-                for x in &srcs[..a.arity()] {
-                    if own(chain, x.val) && !tree[..n].contains(&x.val) {
+                for (o, x) in srcs[..a.arity()].iter().enumerate() {
+                    let i = x.val.0 as usize;
+                    if root(chain, x.val) && holder[i].0 == NO_HOLDER {
+                        holder[i] = (r as u32, tree[k].0 << 2 | o as u32);
+                    } else if let Chain::GraftRead(graft) = chain[i] {
+                        chain[i] = Chain::DeferGraft { graft, store: r as u32 };
+                        graft_held_products(m, uses, chain, holder, r as u32, &[x.val])?;
+                    } else if own(chain, x.val) && !tree[..n].contains(&x.val) {
                         if n == tree.len() {
                             return Err(shape("a right-hand side of more than 64 values"));
                         }
@@ -1275,6 +1315,19 @@ pub(super) fn defer_rhs(
         }
         for v in &tree[..n] {
             chain[v.0 as usize] = Chain::DeferVec(r as u32);
+        }
+    }
+    for r in 0..chain.len() {
+        if !matches!(chain[r], Chain::Root(_)) {
+            continue;
+        }
+        /* the vector of another product: built by it ([`Tx::mat_vec`]) */
+        let inner = (0..chain.len()).any(|k| {
+            matches!(chain[k], Chain::Root(_))
+                && matches!(m.def(ValueId(k as u32)), Some(&Op::Alu(_, [_, v, _])) if v.val.0 as usize == r)
+        });
+        if holder[r].0 == NO_HOLDER && !inner {
+            return Err(shape("a matrix product outside an assignment's tree (a shared or grafted value)"));
         }
     }
     Ok(())
