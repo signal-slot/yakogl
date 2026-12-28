@@ -801,6 +801,9 @@ run(){ echo "board-stage.sh\$ $*"; "$@"; }
 imx8mn_glmark2() {
     local gm
     gm=$IMX8MP_OUT/imx8mn/glmark2-$H8
+    # the log goes beside the build directory: on a fresh IMX8MP_OUT the 'glmark2' stage is
+    # the first to write there (in 'common' the gl_test build made it), as in 'display'
+    mkdir -p "$IMX8MP_OUT/imx8mn" || die "cannot create $IMX8MP_OUT/imx8mn" 1
     echo "board-stage.sh\$ west build -p always -b imx8m_nano_evk/mimx8mn6/a53 -d $gm driver/samples/zephyr/glmark2   (log: $gm.log)"
     ( . tools/cts/imx8mp-env.sh && imx8mp_zephyr_env &&
       west build -p always -b "$BOARD" -d "$gm" "$YAKOGL_DIR/driver/samples/zephyr/glmark2" -- \
