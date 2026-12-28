@@ -159,11 +159,16 @@ config YAKOGL_NANOPC_T6_RESULT_REGION
 
 config YAKOGL_NANOPC_T6_RESULT_REGION_ADDR
 	hex "The result region's physical address"
-	default 0x110000
+	default 0x118000
 	depends on YAKOGL_NANOPC_T6_RESULT_REGION
 	help
 	  Below the image's window (nanopc_t6.dts) and in no node of the
 	  image's devicetree. The runner reads and arms the same address.
+	  It is not 0x110000: BL31's 32 KiB log ring lives at
+	  0x110000-0x117fff and SCMI shmem at 0x10f000, so the region starts
+	  right above the ring. It ends at 0x1f7fff, below the ATAGs at
+	  0x1fe000. 0x118000-0x1fdfff was read back unchanged across two
+	  PSCI resets from Linux (t6-memres-region-read).
 
 config YAKOGL_NANOPC_T6_RESULT_REGION_SIZE
 	hex "The result region's size in bytes"
