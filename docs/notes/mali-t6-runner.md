@@ -321,6 +321,28 @@ at most the line being written.
 3. `lost` not 0 means that lines are missing from the record. The row is
    then not whole, as with a console loss.
 
+### The runner's option: T6_RESULT_PATH=memres
+
+`t6-deqp-images.sh --run` takes the rows from the region with
+`T6_RESULT_PATH=memres`; `console` (or unset) keeps the console path above,
+and any other value is exit 2. With memres the script wraps `board.sh`'s
+runner (`T6_RUNNER`, default `nanopc-t6.sh`). It uses the same `BOARD_HOST`
+or lease as the run, and `mmio_rd` (an `O_SYNC` mapping of `/dev/mem`, copied
+to a fresh directory on the board for each step). Before each jump it zeroes
+both header slots, so a slot left by an earlier row never passes for this
+one. It then writes the arm block with a new nonce, magic last, and reads
+the 20 words back. A failed arm is a refusal before the jump: exit 3, and the
+tree stops there. Once the runner's record says the board is back in Armbian,
+the script reads the whole region into `memres-region.bin` and runs
+`t6-memres-decode.py`, which writes `image-console.txt`. `memres.txt` records
+the nonce and what the arm, the read and the decode did. The run directory's
+`console.txt` is then the decoded text (the UART capture stays `uart.log`).
+The verdict, `console-rows.tsv` and `t6-tree-slice.py` read it, and the
+bridge's liveness is not asked, so a dead or flaky bridge does not fail the
+row. A row with no decoded text (no valid header, or a failed read) is judged
+from its console as before, never as an empty pass. `nanopc-t6.sh` still
+proves the UART path before each jump when a console is given.
+
 The region must still be proven on the board. Two things need proof:
 Armbian lets the runner read and write the range, and no firmware or
 kernel driver writes into the range between the image's reset and the
