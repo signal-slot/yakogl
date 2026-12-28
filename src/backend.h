@@ -108,6 +108,9 @@ enum gles_texfmt { GLES_TEXFMT_RGBA8 = 0, GLES_TEXFMT_ETC2_RGB, GLES_TEXFMT_ETC2
  * depth over an 8-bit stencil, SUPER_TILED); only asked of the owned_layout
  * hook, never a binding's format (src/core/backend.rs GLES_TEXFMT_D24S8). */
 #define GLES_TEXFMT_D24S8 42
+/* 43: a fixed-point depth texture's texels as 32-bit words, 24-bit unorm
+ * depth in the low bits (src/core/backend.rs GLES_TEXFMT_Z24X8). */
+#define GLES_TEXFMT_Z24X8 43
 
 /* Bytes per texel of a linear (non-block) texel format. */
 static inline uint32_t gles_texfmt_bytes(uint8_t f)
@@ -476,6 +479,9 @@ struct gles_draw {
 	uint8_t  sample_mask;
 	/* GL_SAMPLE_ALPHA_TO_COVERAGE is on and the target is multisampled. */
 	bool     alpha_to_coverage;
+	/* depth_texels points at GLES_TEXFMT_Z24X8 words instead of floats,
+	 * one a texel on the same pitch. In what was padding. */
+	bool     depth_texels_unorm24;
 	/* Attachment 0's row pitch in pixels when it is not tex_pitch(target_w):
 	 * the default surface of a window that is a view into a wider scan-out
 	 * buffer. 0: the packed pitch (every FBO and pbuffer). Sits in what was
@@ -507,7 +513,8 @@ struct gles_draw {
 	 * only. Every kick that used the plane has completed. Sent with each
 	 * draw at that attachment until the backend records one, then not
 	 * until the CPU writes the texels again; a draw that clears the whole
-	 * depth plane carries none. */
+	 * depth plane carries none. 24-bit words, not floats, with
+	 * depth_texels_unorm24. */
 	const float *depth_texels;
 	/* Floats a row of depth_texels (at least ds_w). */
 	uint32_t depth_texels_pitch;

@@ -150,14 +150,16 @@ pub fn depth_unorm24(depth: f32) -> u32 {
 }
 
 /// The depth texels a draw hands its backend for its depth plane
-/// ([`GlesDraw::depth_texels`]): `h` rows of `pitch` floats, `w` of them
-/// read.
+/// ([`GlesDraw::depth_texels`]): `h` rows of `pitch` floats (or, `words`,
+/// 24-bit words), `w` of them read.
 #[derive(Clone, Copy, Debug)]
 pub struct DepthTexels {
     src: *const f32,
     pub w: u32,
     pub h: u32,
     pitch: u32,
+    /// [`GlesDraw::depth_texels_unorm24`].
+    words: bool,
 }
 
 impl DepthTexels {
@@ -175,6 +177,7 @@ impl DepthTexels {
             w: d.ds_w,
             h: d.ds_h,
             pitch: d.depth_texels_pitch,
+            words: d.depth_texels_unorm24,
         })
     }
 
@@ -182,8 +185,14 @@ impl DepthTexels {
     /// normalised value ([`depth_unorm24`]).
     pub fn unorm24(&self, x: u32, y: u32) -> u32 {
         assert!(x < self.w && y < self.h, "texel ({x}, {y}) outside {}x{}", self.w, self.h);
-        // SAFETY: inside the rows `of`'s contract makes readable.
-        depth_unorm24(unsafe { self.src.add(y as usize * self.pitch as usize + x as usize).read() })
+        // SAFETY: inside the rows `of`'s contract makes readable, four bytes
+        // a texel in either form.
+        let texel = unsafe { self.src.add(y as usize * self.pitch as usize + x as usize).read() };
+        if self.words {
+            texel.to_bits() & 0xff_ffff
+        } else {
+            depth_unorm24(texel)
+        }
     }
 }
 

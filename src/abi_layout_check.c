@@ -428,6 +428,7 @@ _Static_assert(offsetof(struct gles_draw, clear_stencil_write_mask) == 3563, "st
 _Static_assert(offsetof(struct gles_draw, instance_id) == 3564, "struct gles_draw.instance_id");
 _Static_assert(offsetof(struct gles_draw, sample_mask) == 3568, "struct gles_draw.sample_mask");
 _Static_assert(offsetof(struct gles_draw, alpha_to_coverage) == 3569, "struct gles_draw.alpha_to_coverage");
+_Static_assert(offsetof(struct gles_draw, depth_texels_unorm24) == 3570, "struct gles_draw.depth_texels_unorm24");
 _Static_assert(offsetof(struct gles_draw, target_pitch) == 3572, "struct gles_draw.target_pitch");
 _Static_assert(offsetof(struct gles_draw, occlusion_query) == 3576, "struct gles_draw.occlusion_query");
 _Static_assert(offsetof(struct gles_draw, target_cpu) == 3584, "struct gles_draw.target_cpu");

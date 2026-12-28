@@ -87,10 +87,11 @@ use crate::backend::{
     self, gles_surf_bytes_per_pixel, gles_surf_int_layout, GLES_SURF_R16F, GLES_SURF_R32F, GLES_SURF_RGB10_A2,
     GLES_SURF_RGB565, GLES_SURF_RGBA16F, GLES_SURF_RGBA32F, GLES_SURF_RGBA8888, GLES_SURF_SRGB8_A8, GLES_SURF_XRGB8888,
     GLES_TEXFMT_R16F, GLES_TEXFMT_R32F, GLES_TEXFMT_RGB10A2, GLES_TEXFMT_RGBA16F, GLES_TEXFMT_RGBA32F,
-    GLES_TEXFMT_RGBA8, GLES_TEXFMT_SRGB8_A8,
+    GLES_TEXFMT_RGBA8, GLES_TEXFMT_SRGB8_A8, GLES_TEXFMT_Z24X8,
 };
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
 use crate::util::Global;
+use yakogl_core::ds_retention;
 
 const FN: &str = "glBlitFramebuffer";
 
@@ -450,8 +451,9 @@ fn ds_format(c: &GlContext, fb: GLuint, stencil: bool) -> Option<DsImage> {
     })
 }
 
-/// The R32F texels of the image (level, and cube face or array layer) of a
-/// depth texture attached at `a`: the depth plane the GL core holds itself
+/// The texels, R32F or Z24X8 (`texture::is_depth_store`), of the image
+/// (level, and cube face or array layer) of a depth texture attached at
+/// `a`: the depth plane the GL core holds itself
 /// (`texture::resolve_depth`, which writes the back end's plane into the
 /// image that plane holds, docs/notes/blit-depth-layers.md (b)). None for
 /// anything else.
@@ -464,8 +466,10 @@ struct DepthTexels {
     off: usize,
     w: u32,
     h: u32,
-    /// Row pitch in floats.
+    /// Row pitch in texels.
     pitch: usize,
+    /// The texels are 24-bit words (`GLES_TEXFMT_Z24X8`), not floats.
+    unorm24: bool,
 }
 
 fn depth_texels(c: &GlContext, a: &GlAttachment) -> Option<DepthTexels> {
@@ -479,7 +483,7 @@ fn depth_texels(c: &GlContext, a: &GlAttachment) -> Option<DepthTexels> {
     let layer = if t.target == GL_TEXTURE_2D { 0 } else { u32::try_from(a.layer).ok()? };
     if !matches!(t.format, GL_DEPTH_COMPONENT | GL_DEPTH_STENCIL)
         || !matches!(t.target, GL_TEXTURE_2D | GL_TEXTURE_CUBE_MAP | GL_TEXTURE_2D_ARRAY)
-        || t.texfmt != GLES_TEXFMT_R32F
+        || !super::texture::is_depth_store(t.texfmt)
         || t.mem.cpu.is_null()
         || level >= t.chain_levels as usize
         || level >= CAP_MIP_LEVELS
@@ -492,7 +496,7 @@ fn depth_texels(c: &GlContext, a: &GlAttachment) -> Option<DepthTexels> {
         return None;
     }
     let off = super::texture::image_off(t, level as u32, layer)?;
-    Some(DepthTexels { ti: a.name as usize, level: a.level, off, w, h, pitch })
+    Some(DepthTexels { ti: a.name as usize, level: a.level, off, w, h, pitch, unorm24: t.texfmt == GLES_TEXFMT_Z24X8 })
 }
 
 /// An image (level, and cube face or array layer) of a depth texture whose
@@ -1311,7 +1315,7 @@ fn refuse_ds(c: &mut GlContext, cause: u8) {
 }
 
 /// `bytes` of zeroed scratch memory, or None.
-fn scratch_zeroed(bytes: usize) -> Option<OsalGpuMem> {
+pub(super) fn scratch_zeroed(bytes: usize) -> Option<OsalGpuMem> {
     let mut m = OsalGpuMem::default();
     if osal::gpu_alloc(heap_data(), bytes.max(1), OSAL_MEM_DATA, &mut m) != 0 || m.cpu.is_null() {
         osal::gpu_free(&mut m);
@@ -1535,6 +1539,13 @@ fn copy_depth(
             (dst_mem.cpu as *mut u8, w as usize)
         }
     };
+    /* a depth plane is floats, but for a fixed-point depth texture's words
+     * (`GLES_TEXFMT_Z24X8`): between the two each value is converted,
+     * exactly either way (`ds_retention::unorm24_depth`) */
+    let words = (
+        matches!(job.src, DepthSource::Texels(DepthTexels { unorm24: true, .. })),
+        matches!(job.dst, PlaneDst::Texels(DepthTexels { unorm24: true, .. })),
+    );
     let ax = Axis::new(k.src[0], k.src[2], k.dst[0], k.dst[2], src_cut.x, dst_cut.x);
     let ay = Axis::new(k.src[1], k.src[3], k.dst[1], k.dst[3], src_cut.y, dst_cut.y);
     for yo in 0..dst_cut.h {
@@ -1554,11 +1565,16 @@ fn copy_depth(
             // a source and destination in one texture are different images
             // (level, face or layer): disjoint row ranges.
             unsafe {
-                core::ptr::copy_nonoverlapping(
-                    from.add((row_in * pitch + col_in) * esz),
-                    to.add((row_out * to_pitch + col_out) * esz),
-                    esz,
-                )
+                let (s, d) = (from.add((row_in * pitch + col_in) * esz), to.add((row_out * to_pitch + col_out) * esz));
+                match words {
+                    (true, false) => {
+                        (d as *mut f32).write(ds_retention::unorm24_depth((s as *const u32).read()));
+                    }
+                    (false, true) => {
+                        (d as *mut u32).write(ds_retention::depth_unorm24((s as *const f32).read()));
+                    }
+                    _ => core::ptr::copy_nonoverlapping(s, d, esz),
+                }
             };
         }
     }

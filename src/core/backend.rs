@@ -228,6 +228,16 @@ const _: () = assert!(GLES_TEXFMT_RG8 < 64, "the class masks are u64");
 /// (`gl::hooks::TexelAspect`).
 pub const GLES_TEXFMT_D24S8: u8 = 42;
 const _: () = assert!(GLES_TEXFMT_D24S8 < 64, "the class masks are u64");
+/// A fixed-point depth texture's texel as a 32-bit word: 24-bit unsigned
+/// normalised depth in the low bits, the high byte 0 and never read (Mesa's
+/// `Z24X8_UNORM`), sampled as (d, 0, 0, 1). The GL core stores
+/// DEPTH_COMPONENT16 / 24 and DEPTH24_STENCIL8 textures so where the back
+/// end's sampled set has the class ([`fixed_depth_texfmt`]): a compare of
+/// a UNORM format clamps its reference to [0, 1], as ES 3.0.6 3.8.15.1 has
+/// it for a fixed-point depth, where one of a float format does not.
+/// Elsewhere, and for a float depth, the texels are [`GLES_TEXFMT_R32F`].
+pub const GLES_TEXFMT_Z24X8: u8 = 43;
+const _: () = assert!(GLES_TEXFMT_Z24X8 < 64, "the class masks are u64");
 
 /// `GlesTextureBind::owned`: the GL core's linear chain.
 pub const GLES_TEXBIND_LINEAR: u8 = 0;
@@ -442,6 +452,17 @@ pub fn sampled_texfmts() -> u64 {
     let m = (m & !TEST_HIDDEN_SAMPLED.load(core::sync::atomic::Ordering::Relaxed))
         | TEST_EXTRA_SAMPLED.load(core::sync::atomic::Ordering::Relaxed);
     m
+}
+
+/// The texel format the GL core stores a fixed-point depth texture in:
+/// [`GLES_TEXFMT_Z24X8`] where the back end samples the class, else
+/// [`GLES_TEXFMT_R32F`], as a float depth always is.
+pub fn fixed_depth_texfmt() -> u8 {
+    if sampled_texfmts() & gles_texfmt_bit(GLES_TEXFMT_Z24X8) != 0 {
+        GLES_TEXFMT_Z24X8
+    } else {
+        GLES_TEXFMT_R32F
+    }
 }
 
 /// Bytes per texel of a linear (non-block) texel format.
@@ -1663,6 +1684,10 @@ pub struct GlesDraw {
     /// GL_SAMPLE_ALPHA_TO_COVERAGE is on, the target has more than one
     /// sample and draw buffer 0 is not of an integer format.
     pub alpha_to_coverage: bool,
+    /// [`GlesDraw::depth_texels`] points at [`GLES_TEXFMT_Z24X8`] words
+    /// instead of floats, one a texel on the same pitch. In what was
+    /// padding.
+    pub depth_texels_unorm24: bool,
     /// Attachment 0's row pitch in pixels when it is not
     /// `tex_pitch(target_w)`: the default surface of a window that is a view
     /// into a wider scan-out buffer (`GlContext::default_pitch`). 0: the
@@ -1699,7 +1724,9 @@ pub struct GlesDraw {
     /// The GL core sends it with each draw at that attachment until the
     /// backend records one (a refused draw sends it again with the next),
     /// then not until the CPU writes the texels again; a draw that clears
-    /// the whole depth plane carries none. Sits after the old tail.
+    /// the whole depth plane carries none. The texels are 24-bit words, not
+    /// floats, with [`GlesDraw::depth_texels_unorm24`]. Sits after the old
+    /// tail.
     pub depth_texels: *const f32,
     /// Floats a row of [`GlesDraw::depth_texels`] (at least `ds_w`).
     pub depth_texels_pitch: u32,
@@ -1925,6 +1952,7 @@ impl GlesDraw {
         instance_id: 0,
         sample_mask: 0xf,
         alpha_to_coverage: false,
+        depth_texels_unorm24: false,
         target_pitch: 0,
         occlusion_query: 0,
         target_cpu: core::ptr::null_mut(),

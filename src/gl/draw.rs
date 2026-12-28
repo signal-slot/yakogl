@@ -3869,7 +3869,7 @@ fn resolve_ds_storage(c: &mut GlContext, d: &mut GlesDraw) {
     d.ds_persist = false;
     d.ds_id = 0;
     (d.depth_id, d.depth_gen, d.stencil_id, d.stencil_gen, d.ds_w, d.ds_h) = (0, 0, 0, 0, 0, 0);
-    (d.depth_texels, d.depth_texels_pitch) = (core::ptr::null(), 0);
+    (d.depth_texels, d.depth_texels_pitch, d.depth_texels_unorm24) = (core::ptr::null(), 0, false);
     (d.depth_owned_gpu, d.depth_owned_pitch) = (0, 0);
     if c.bound_framebuffer == 0 {
         d.ds_persist = true;
@@ -3925,7 +3925,7 @@ fn resolve_ds_storage(c: &mut GlContext, d: &mut GlesDraw) {
              * matched it goes into the plane before this draw, unless the
              * draw clears the whole plane first (`submit_draw`) */
             if !whole_depth_clear(d) {
-                (d.depth_texels, d.depth_texels_pitch) = super::texture::depth_seed(c, &depth);
+                (d.depth_texels, d.depth_texels_pitch, d.depth_texels_unorm24) = super::texture::depth_seed(c, &depth);
             }
         }
     }

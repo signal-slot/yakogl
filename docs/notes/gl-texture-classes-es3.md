@@ -163,6 +163,7 @@ sign extension and the integer surface a texture attachment maps to
 | 39 | `GLES_TEXFMT_RG16I` | 4 | R, G as s16 | GL_RG16I | `GLES_TEXFMT_RGBA16I` | narrow-classes |
 | 40 | `GLES_TEXFMT_R8` | 1 | R as u8 | GL_R8, GL_RED | `GLES_TEXFMT_RGBA8` | issue #29198 (3.3) |
 | 41 | `GLES_TEXFMT_RG8` | 2 | R, G as u8 | GL_RG8, GL_RG | `GLES_TEXFMT_RGBA8` | issue #29198 (3.3) |
+| 43 | `GLES_TEXFMT_Z24X8` | 4 | depth as u24, high byte 0 | GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT24, GL_DEPTH24_STENCIL8 and the unsized depths | `GLES_TEXFMT_R32F` | issue #34284 (stage 5) |
 
 Notes on the table:
 
