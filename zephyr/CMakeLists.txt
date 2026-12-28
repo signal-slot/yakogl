@@ -218,7 +218,9 @@ if(CONFIG_YAKOGL)
     set(YAKOGL_PVR_TQ_MIPMAP OFF)
   endif()
   # The Mali's shader NIR compile path (the crate's `mali-shader-nir`
-  # feature), off unless the image selects it.
+  # feature), on unless the image turns it off (the old walks alone, the
+  # crate's `mali-old-walks`; yakogl_add_capi_archive() reads it for a Mali
+  # archive only).
   if(CONFIG_YAKOGL_MALI_SHADER_NIR)
     set(YAKOGL_MALI_SHADER_NIR ON)
   else()

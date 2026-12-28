@@ -40,7 +40,7 @@
 //! and `dynamic`'s opcodes are Mesa's once the cap's are left out.
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -176,7 +176,7 @@ fn vertex_matches() {
 #[test]
 fn discard_in_loop() {
     for (name, discards) in CASES {
-        if cfg!(feature = "mali-shader-nir") && *name == "never" {
+        if cfg!(mali_snir) && *name == "never" {
             /* no loop, as Mesa's: the whole pair is its reference's words */
             let d = mali_ref::differences(&reference(name), &compile(name));
             assert!(d.is_empty(), "{name}: {d:#?}");
@@ -211,7 +211,7 @@ fn cap_equal_pinned() {
         let theirs = text(&reference_fragment(name));
         let a: Vec<&str> = without_cap(&ours).into_iter().map(opcode).collect();
         let b: Vec<&str> = theirs.iter().map(|t| opcode(t)).filter(|&o| o != "NOP").collect();
-        let equal = *equal || (cfg!(feature = "mali-shader-nir") && *name == "dynamic");
+        let equal = *equal || (cfg!(mali_snir) && *name == "dynamic");
         if equal {
             assert_eq!(a, b, "{name}: ours, then Mesa's");
         } else if a == b {

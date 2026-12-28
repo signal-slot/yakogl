@@ -48,30 +48,34 @@ run: cargo_test --no-fail-fast -p yakogl-gl -p yakogl-shaderc -p yakogl-shaderc-
   --lib -- --skip mali:: --skip the_triangle_sample_shaders_build_on_the_mali
 scope: local
 
-# The Mali's shader NIR compile path in the product (the crate feature
-# mali-shader-nir, docs/notes/mali-shader-nir.md section 7.4): clippy of
-# that feature set. Its test rows, the hook's rules and the path's stack
-# bound (tests/mali_shader_nir.rs) and the stack bound of a whole compile and
-# link with the path in it (tests/mali_locals.rs), are declared in those
-# files. The back end's mali:: tests stay the feature-off row's: they pin the
-# old path's verdicts on a stage alone, which a stage in the path's class no
-# longer gives at its compile.
-row: clippy  host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
-run: cargo clippy --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+# The Mali's shader NIR compile path is the default of a Mali build (issue
+# #11251, docs/notes/mali-shader-nir.md section 7.4), so the rows above have
+# it. The old walks alone (the crate feature mali-old-walks, until they are
+# removed): clippy of that feature set, and the unit tests of the crates
+# whose tests have an old-walks arm (`cfg!(mali_snir)`, `not(mali_snir)`:
+# yakogl-shaderc's and yakogl-shaderc-mali's). The tests/ files with such an
+# arm declare their old-walks row in their own header.
+row: clippy  host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
+run: cargo clippy --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
   --all-targets
 scope: local
 
+row: test    host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks (--lib, the old walks alone)
+run: cargo_test --no-fail-fast -p yakogl-shaderc -p yakogl-shaderc-mali --no-default-features
+  --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks --lib
+
 # The library as an image takes it (no `host-test`, the bare-metal target),
-# without and with the shader NIR path: see the GC7000's row in
-# src/vivante/check.rows. The shader NIR's crate (yakogl-shaderc-nir) is
-# built with the path only, so the second row names it.
+# with the shader NIR path (the default) and with the old walks alone: see
+# the GC7000's row in src/vivante/check.rows. The shader NIR's crate
+# (yakogl-shaderc-nir) is the path's, so the first row names it.
 row: clippy  osal-zephyr,gpu-mali,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)
-run: cargo clippy -p yakogl -p yakogl-mali -p yakogl-gl -p yakogl-shaderc -p yakogl-shaderc-mali --no-default-features --features osal-zephyr,gpu-mali,shaderc-online,no-shader-table
+run: cargo clippy -p yakogl -p yakogl-mali -p yakogl-gl -p yakogl-shaderc -p yakogl-shaderc-mali -p yakogl-shaderc-nir
+  --no-default-features --features osal-zephyr,gpu-mali,shaderc-online,no-shader-table
   --target aarch64-unknown-none --lib
 
-row: clippy  osal-zephyr,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir (aarch64-unknown-none, no host-test)
-run: cargo clippy -p yakogl -p yakogl-mali -p yakogl-gl -p yakogl-shaderc -p yakogl-shaderc-mali -p yakogl-shaderc-nir
-  --no-default-features --features osal-zephyr,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+row: clippy  osal-zephyr,gpu-mali,shaderc-online,no-shader-table,mali-old-walks (aarch64-unknown-none, no host-test)
+run: cargo clippy -p yakogl -p yakogl-mali -p yakogl-gl -p yakogl-shaderc -p yakogl-shaderc-mali
+  --no-default-features --features osal-zephyr,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
   --target aarch64-unknown-none --lib
 
 # yakogl-mali is a package of its own, so its unit tests (the back end's,
@@ -88,6 +92,6 @@ row: clippy  yakogl-mali host-test,gpu-mali,shaderc-online,no-shader-table,repor
 run: cargo clippy -p yakogl-mali --no-default-features
   --features host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 --all-targets
 
-row: clippy  yakogl-mali host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+row: clippy  yakogl-mali host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 run: cargo clippy -p yakogl-mali --no-default-features
-  --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --all-targets
+  --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks --all-targets

@@ -27,7 +27,7 @@
 //! feature the test pins that it compiles).
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -148,7 +148,7 @@ fn a_different_return_value_stays_refused() {
     let vs = mali_ref::Reference::load("deqp_loops2_fs_ret_dyn").vs;
     for cond in ["v_coords.x+v_coords.y >= 0.0", "true"] {
         let fs = get_coords(cond, "coords.yxzw");
-        if cfg!(feature = "mali-shader-nir") {
+        if cfg!(mali_snir) {
             if let Err(e) = mali_ref::compile_pair(&vs, &fs) {
                 panic!("{cond}: refused with the shader NIR path: {e}");
             }

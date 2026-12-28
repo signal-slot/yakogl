@@ -39,12 +39,12 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
 /// The old path's refusal of all four (`MaliError::FsUniform`).
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(mali_snir))]
 const GAP: &str = "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int";
 
 /// The references the shader NIR path compiles to Mesa's words.
@@ -57,7 +57,7 @@ const COMPMULT: &str = "deqp_s3b_fu3_compmult_mat4_mat4_dyn_mp";
 
 /// Without the feature: each reference stays refused as the old path's
 /// gap (a lowering that reaches one prints its verdict).
-#[cfg(not(feature = "mali-shader-nir"))]
+#[cfg(not(mali_snir))]
 #[test]
 fn old_path_pinned() {
     let broke: Vec<String> =
@@ -65,25 +65,25 @@ fn old_path_pinned() {
     assert!(broke.is_empty(), "{}", broke.join("\n"));
 }
 
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 #[test]
 fn mul_uni_mat4_float_mp() {
     mali_ref::assert_matches(SNIR[0]);
 }
 
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 #[test]
 fn mul_mat2_mat2_dyn_lp() {
     mali_ref::assert_matches(SNIR[1]);
 }
 
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 #[test]
 fn div_uni_mat4_float_lp() {
     mali_ref::assert_matches(SNIR[2]);
 }
 
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 #[test]
 fn compmult_mat4_mat4_dyn_mp() {
     mali_ref::assert_matches(COMPMULT);

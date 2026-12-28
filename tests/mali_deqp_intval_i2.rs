@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 //!
 //! INTVAL I2, step B (plan #435, item intval-i2-nir): the vertex statement
 //! chains of `dEQP-GLES2.functional.uniform_api.random.3` (144 compare
@@ -127,6 +128,10 @@ fn refusals_pinned() {
             }
             match mali_ref::compile_pair(vs, fs) {
                 Err(e) if e == TOO_LARGE => {}
+                /* the shader NIR path (cfg(mali_snir), the default) takes
+                 * the pair and runs out of the product's scratch; the link
+                 * reports that refusal (backend.rs `awaiting_refusal`) */
+                Err(e) if mali_ref::is_snir_out_of_scratch(&e) => {}
                 Err(e) if e.contains(INT_VALUE) || !mali_ref::is_gap(&e) => {
                     changed.push(format!("random.{n}'s {stage} shader: refused with {e}"))
                 }

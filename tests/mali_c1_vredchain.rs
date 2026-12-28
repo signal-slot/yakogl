@@ -34,7 +34,7 @@
 //! (`a_self_compare_stays_refused`).
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -124,7 +124,7 @@ fn a_self_compare_stays_refused() {
               mediump vec4 color = vec4(0.0, 0.0, 0.0, 1.0);\n    color.x = float(res);\n    v_color = color;\n}\n";
     let fs = "varying mediump vec4 v_color;\nvoid main()\n{\n    gl_FragColor = v_color;\n}\n";
     let pair = mali_ref::compile_pair(vs, fs);
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         let pair = pair.unwrap_or_else(|e| panic!("refused: {e}"));
         let fcmp = pair
             .vs

@@ -19,7 +19,7 @@
 //! `forget_compiled`.
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
-#![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
+#![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
 
 #[path = "../mali_ref/mod.rs"]
 mod mali_ref;
