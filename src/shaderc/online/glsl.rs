@@ -2315,6 +2315,26 @@ impl Tree<'_, '_, '_> {
          * ([`Tree::reduction`]), and a leaf keeps its own */
         let root_class = self.class(root);
         let w = self.width(root);
+        let olds: [Splat; 2 * MAX_TREE + 2] = core::array::from_fn(|j| {
+            self.splat.get(order[j] as usize).copied().filter(|_| j < nord).unwrap_or(Splat::None)
+        });
+        /* `update_types` (:283-299), operands first: an operation is as
+         * wide as the wider of its operands, so two scalars paired in a
+         * vector's tree (`v * a * b * c` is `(v * a) * (b * c)`) are a
+         * scalar, which its reader reads in each lane. A scalar leaf is one
+         * the splat table says is read so; without the table (`passes`)
+         * and for a constant, which it does not record, the root's width */
+        let mut scalar = [false; MAX_TREE + 1];
+        let table = !self.splat.is_empty() && w > 1;
+        let one = |c: Child, scalar: &[bool; MAX_TREE + 1]| match c {
+            Child::E(e) => scalar[e],
+            Child::L(s) => self.splat.get(s.val.0 as usize) == Some(&Splat::Scalar),
+        };
+        for c in seq[..nseq].iter().filter(|_| table) {
+            if let Child::E(k) = *c {
+                scalar[k] = one(rec[k].1[0], &scalar) && one(rec[k].1[1], &scalar);
+            }
+        }
         for j in 0..nord {
             let to = ids[j] as usize;
             let k = rec[1..nrec].iter().position(|r| r.0 == order[j]).map(|k| k + 1);
@@ -2322,6 +2342,7 @@ impl Tree<'_, '_, '_> {
                 Some(k) => {
                     let IrOp::Alu(a, _) = old[j] else { return Err(MaliError::Defect(Defect::IrIndex)) };
                     let src = |c: Child| match c {
+                        Child::E(e) if scalar[e] => Src { val: ValueId(map(rec[e].0)), swizzle: [0; 4] },
                         Child::E(e) => Src::id(ValueId(map(rec[e].0))),
                         Child::L(s) => Src { val: ValueId(map(s.val.0)), swizzle: s.swizzle },
                     };
@@ -2334,7 +2355,19 @@ impl Tree<'_, '_, '_> {
                     o
                 }
             };
-            self.comps[to] = if k.is_some() { w } else { oldc[j] };
+            self.comps[to] = match k {
+                Some(k) if scalar[k] => 1,
+                Some(_) => w,
+                None => oldc[j],
+            };
+            /* the root keeps its place and its reader */
+            if let Some(sp) = self.splat.get_mut(to).filter(|_| ids[j] != root.0) {
+                *sp = match k {
+                    Some(k) if scalar[k] => Splat::Scalar,
+                    Some(_) => Splat::None,
+                    None => olds[j],
+                };
+            }
             if let Some(p) = self.prec.get_mut(to) {
                 *p = if k.is_some() { root_class } else { oldp[j] };
             }
