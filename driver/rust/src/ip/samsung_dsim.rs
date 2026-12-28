@@ -9,7 +9,8 @@
 //! 13.7 "MIPI D-PHY" (the PLL, 13.7.2.4 and Table 13-27; the initialisation,
 //! Figure 13-69). Register names and bits from hal_nxp `PERI_MIPI_DSI.h`
 //! ([`crate::soc::imx8mp::regs::mipi_dsi`]). The D-PHY timings are
-//! [`crate::ip::dphy_timing`]'s.
+//! [`crate::ip::dphy_timing`]'s, but for the rates a [`Variant`] takes from
+//! its board's kernel ([`Variant::dphy_rows`]).
 //!
 //! What the RM states and the code relies on:
 //!
@@ -345,15 +346,74 @@ pub struct Variant {
     /// (`samsung,esc-clock-frequency`, v6.12 imx8mn-evk.dtsi:358) is not
     /// what the board runs (docs/notes/imx8mn-display-800x800.md, section 5).
     pub esc_default_hz: u32,
+    /// D-PHY timings the variant takes as the board's own kernel writes them,
+    /// for the lane rates listed ([`dphy_timing_for`]); every other rate gets
+    /// [`dphy_timing::compute`]'s. Empty for the 8MP.
+    pub dphy_rows: &'static [DphyRow],
 }
+
+/// The `PHYTIMING*` words of one lane rate, as a kernel writes them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DphyRow {
+    /// The rate the words are for, Mbit/s.
+    pub mbps: u32,
+    pub timing: Timing,
+}
+
+/// The 360 Mbit/s words NXP's Linux writes on the i.MX 8M Nano (nxp-imx/
+/// linux-imx tag lf-6.18.20-2.0.0, the board's kernel):
+/// `sec_mipi_dsim_config_dphy` (drivers/gpu/drm/bridge/sec-dsim.c:1006-1054)
+/// looks the rate up in `dphy_timing_ln14lpp_v1p2`
+/// (drivers/gpu/drm/imx/sec_mipi_dsim-imx.c:291-293), keyed by the lane rate
+/// in MHz rounded to nearest, any row within 5 MHz
+/// (include/drm/bridge/sec_mipi_dsim.h `dphy_timing_default_cmp`). The
+/// panel's 59.4 MHz on four lanes is 356.4 Mbit/s, key 356: the 360 row,
+/// `DSIM_DPHY_TIMING(360, 2, 15, 9, 3, 3, 4, 6, 2, 4)`
+/// (drivers/gpu/drm/imx/sec_mipi_dphy_ln14lpp.h:196), the only row within 5.
+/// The D-PHY minimums rounded up give 3/5 for LPX/HS_EXIT, 2/12/10/3 for the
+/// clock lane and 3/5/4 for HS there; mainline's samsung-dsim.c
+/// (`phy_mipi_dphy_get_default_config_for_hsclk` rounded to nearest byte
+/// clocks) 2/4, 2/12/9/3, 2/5/5. NXP's table follows neither rule, so the
+/// row is taken as it stands, for the one rate the panel needs.
+pub const NXP_LN14LPP_360: DphyRow = DphyRow {
+    mbps: 360,
+    timing: Timing {
+        lpx: 2,
+        hs_exit: 4,
+        clk_prepare: 2,
+        clk_zero: 15,
+        clk_post: 9,
+        clk_trail: 3,
+        hs_prepare: 3,
+        hs_zero: 4,
+        hs_trail: 6,
+    },
+};
 
 /// The i.MX 8M Plus's DSIM (the behaviour before the variants).
 pub const IMX8MP: Variant =
-    Variant { base: 0x32E6_0000, margin_permille: LINK_MARGIN_PERMILLE, esc_default_hz: ESC_MAX };
+    Variant { base: 0x32E6_0000, margin_permille: LINK_MARGIN_PERMILLE, esc_default_hz: ESC_MAX, dphy_rows: &[] };
 
 /// The i.MX 8M Nano's DSIM; the PLL reference is the caller's
 /// (`mode_fit::IMX8MN_DSIM_REF_HZ`, 12 MHz, for NXP's clock plan).
-pub const IMX8MN: Variant = Variant { base: 0x32E1_0000, margin_permille: 0, esc_default_hz: 20_000_000 };
+pub const IMX8MN: Variant =
+    Variant { base: 0x32E1_0000, margin_permille: 0, esc_default_hz: 20_000_000, dphy_rows: &[NXP_LN14LPP_360] };
+
+/// The D-PHY timings `v` runs at a lane rate of `rate` bit/s: a row of
+/// [`Variant::dphy_rows`] chosen the way NXP's sec-dsim.c chooses (the rate
+/// in kHz rounded up, as its `bit_clk`; then in MHz rounded to nearest; the
+/// first row within 5 MHz), else [`dphy_timing::compute`]. A row is taken
+/// only for a rate inside the PHY's range.
+pub fn dphy_timing_for(v: &Variant, rate: u32) -> Result<Timing, i32> {
+    if !(dphy_timing::RATE_MIN..=dphy_timing::RATE_MAX).contains(&rate) {
+        return Err(-EINVAL);
+    }
+    let mhz = (rate.div_ceil(1000) + 500) / 1000;
+    match v.dphy_rows.iter().find(|r| r.mbps.abs_diff(mhz) <= 5) {
+        Some(r) => Ok(r.timing),
+        None => dphy_timing::compute(rate),
+    }
+}
 
 fn blank_wc(pixels: u32, byte_hz: u32, pixel_hz: u32) -> u32 {
     let bytes = u64::from(pixels) * u64::from(byte_hz) / u64::from(pixel_hz);
@@ -389,7 +449,7 @@ pub fn plan_for(v: &Variant, l: &Link) -> Result<Plan, i32> {
     } else {
         pll_pms_at_least(l.pll_ref_hz, u32::try_from(need).map_err(|_| -EINVAL)?)?
     };
-    let timing = dphy_timing::compute(pms.fout_hz)?;
+    let timing = dphy_timing_for(v, pms.fout_hz)?;
     let byte_hz = pms.fout_hz / 8;
     let esc_max = if l.esc_max_hz == 0 { v.esc_default_hz } else { l.esc_max_hz }.min(ESC_MAX);
     let esc_div = byte_hz.div_ceil(esc_max);

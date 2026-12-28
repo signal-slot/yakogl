@@ -5,8 +5,8 @@
 //! PLL settings mode_fit.rs computes. Cross-check: Linux v6.12
 //! drivers/gpu/drm/bridge/samsung-dsim.c, `imx8mm_dsi_driver_data` (shared by
 //! the 8MM, 8MN and 8MP: `plltmr_reg` 0xa0, `pll_p_offset` 14, M 64-1023,
-//! VCO 1050-2100 MHz), which is why only base, headroom and escape clock are
-//! variant fields.
+//! VCO 1050-2100 MHz), which is why only base, headroom, escape clock and the
+//! D-PHY rows NXP's Linux writes are variant fields.
 
 use super::mode_fit::{fit, IMX8MN_DSIM_REF_HZ};
 use super::*;
@@ -146,6 +146,52 @@ fn fhd_1080p60_registers() {
     assert_eq!(d.reg(r::DSI_MVPORCH), 4 << 16 | 36);
     assert_eq!(d.reg(r::DSI_MHPORCH), 60 << 16 | 105);
     assert_eq!(d.reg(r::DSI_MSYNC), 5 << 22 | 27);
+}
+
+/// The panel's mode, 356.4 Mbit/s a lane on four lanes: the D-PHY words and
+/// the escape clock NXP's Linux writes (nxp-imx/linux-imx lf-6.18.20-2.0.0;
+/// rows of [`NXP_LN14LPP_360`]'s comment): sec-dsim.c:1016 keys the table with
+/// DIV_ROUND_CLOSEST(356400 kHz, 1000) = 356, which `dphy_timing_default_cmp`
+/// matches with the 360 row of sec_mipi_dphy_ln14lpp.h:196 (2, 15, 9, 3, 3,
+/// 4, 6, 2, 4); sec-dsim.c:1041-1054 packs them as below; the escape
+/// prescaler is DIV_ROUND_UP(44550 kHz, 20000 kHz) = 3 (sec-dsim.c:1106-1108).
+#[test]
+fn wsd034_dphy_timings_and_escape_clock_are_nxp_linuxs() {
+    let (l, _) = link(wsd034::MODE);
+    let d = Dsim::default();
+    let env = TestEnv::default();
+    let p = attach_for(&IMX8MN, &d, BASE, &env, &l).unwrap();
+    let t = p.timing;
+    assert_eq!((t.lpx, t.hs_exit), (2, 4));
+    assert_eq!((t.clk_prepare, t.clk_zero, t.clk_post, t.clk_trail), (2, 15, 9, 3));
+    assert_eq!((t.hs_prepare, t.hs_zero, t.hs_trail), (3, 4, 6));
+    // TLPX 15:8, THSEXIT 7:0; TCLKPRPR 31:24, TCLKZERO 23:16, TCLKPOST 15:8,
+    // TCLKTRAIL 7:0; THSPRPR 23:16, THSZERO 15:8, THSTRAIL 7:0 (sec-dsim.c:217-227)
+    assert_eq!(d.reg(r::DSI_PHYTIMING), 0x0000_0204);
+    assert_eq!(d.reg(r::DSI_PHYTIMING1), 0x020f_0903);
+    assert_eq!(d.reg(r::DSI_PHYTIMING2), 0x0003_0406);
+    assert_eq!((p.byte_hz, p.esc_div, p.esc_hz), (44_550_000, 3, 14_850_000));
+    assert_eq!(d.reg(r::DSI_CLKCTRL) & r::dsi_clkctrl::ESCPRESCALER_MASK, 3);
+
+    // the 8MP keeps the D-PHY minimums rounded up at the same rate
+    let mp = Variant { margin_permille: 0, ..IMX8MP };
+    assert_eq!(plan_for(&mp, &l).unwrap().timing, dphy_timing::compute(356_400_000).unwrap());
+    assert_ne!(plan_for(&mp, &l).unwrap().timing, t);
+}
+
+/// NXP's key: kHz rounded up, then MHz to nearest, a row within 5 MHz; any
+/// rate the Nano has no row for (1080p's 891 Mbit/s) keeps the minimums.
+#[test]
+fn the_nanos_row_covers_355_to_365_mhz_only() {
+    let row = Ok(NXP_LN14LPP_360.timing);
+    for rate in [354_500_000, 356_400_000, 360_000_000, 365_499_000] {
+        assert_eq!(dphy_timing_for(&IMX8MN, rate), row, "{rate}");
+    }
+    for rate in [354_499_000, 365_500_000, 426_600_000, 891_000_000] {
+        assert_eq!(dphy_timing_for(&IMX8MN, rate), dphy_timing::compute(rate), "{rate}");
+    }
+    assert_eq!(dphy_timing_for(&IMX8MP, 356_400_000), dphy_timing::compute(356_400_000));
+    assert_eq!(dphy_timing_for(&IMX8MN, dphy_timing::RATE_MAX + 1), Err(-EINVAL));
 }
 
 #[test]
