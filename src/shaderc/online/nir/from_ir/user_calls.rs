@@ -96,9 +96,8 @@
 //! passes as returns and `lower_returns` lowers as `nir_lower_returns`
 //! does, after `do_lower_jumps`. A void function's `return` before its end
 //! is recorded in that form always: it stores no value whose store could
-//! stand for it. A function some paths of which return nothing leaves
-//! `return_tmp` undefined there (no store), which nir_lower_vars_to_ssa
-//! reads as an undef.
+//! stand for it. (A function some paths of which return nothing is
+//! the `NoReturn` store's, above.)
 //!
 //! A function that returns a structure (ES 1.00) by one final `return e`:
 //! `e` fills the front end's run for `return_tmp`, copied whole to the run
