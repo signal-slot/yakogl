@@ -6,9 +6,9 @@
 //!
 //! They are the programs of user functions the path refused
 //! (src/shaderc/online/nir/from_ir/user_calls.rs): a function whose value
-//! is a structure (`struct`, `nested`, `return`, `return_nested`), one
-//! that ends without a `return` on some path (`missing`), and a void
-//! function that returns before its end (`void_*`).
+//! is a structure (`struct`, `nested`, `return`, `return_nested`) and a void
+//! function that returns before its end (`void_*`). A function that ends
+//! without a `return` on some path is tests/mali_snir_missing_returns.rs's.
 //!
 //! The path compiles each of [`LOWERED`] to Mesa's words, and the product is
 //! byte-equal to the reference in every region.
@@ -24,8 +24,6 @@ use yakogl::shaderc::online::mali::snir::{product, PassError};
 
 /// The programs the path compiles to Mesa's words, in the product too.
 const LOWERED: &[&str] = &[
-    "deqp_snrf_missing_fs",
-    "deqp_snrf_missing_vs",
     "deqp_snrf_nested_fs",
     "deqp_snrf_nested_vs",
     "deqp_snrf_return_fs",
