@@ -384,11 +384,13 @@ impl<'a, M: Mmio> ImxI2c<'a, M> {
     }
 }
 
-/// The I2C addresses of `ip::adv7535`'s bus indexes, the same as
-/// model_mp25_i2c.rs uses: main map 0x3d (the EVK's `adv7535@3d`), DSI/CEC
-/// map, EDID map and packet map at the bridge's defaults.
+/// The I2C addresses of `ip::adv7535`'s bus indexes on the i.MX 8M Nano EVK:
+/// main map 0x3d (the EVK's `adv7535@3d`), the DSI/CEC map where NXP's
+/// devicetree puts it (`adi,addr-cec = <0x3b>`, the address
+/// `adv7535::Config::as_wired` programs), EDID map and packet map at the
+/// bridge's defaults.
 pub const ADV7535_ADDRS: [u8; 4] =
-    [0x3d, adv7535::CEC_ADDR_DEFAULT, adv7535::EDID_ADDR_DEFAULT, adv7535::PACKET_ADDR_DEFAULT];
+    [0x3d, adv7535::CEC_ADDR_IMX8MN_EVK, adv7535::EDID_ADDR_DEFAULT, adv7535::PACKET_ADDR_DEFAULT];
 
 /// The I2C address of an `ip::adv7535` bus index, or `-EINVAL` for an
 /// index that does not exist.

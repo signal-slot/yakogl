@@ -585,6 +585,8 @@ a porch, and the function is shared with the i.MX 8M Plus.
 | Order of the DSI receiver's writes | timing image with 0x16 first, 0x1C, generator reset, 0x03, 0x55, the CEC fixed registers last | 0x03 bit 1, the CEC fixed registers, 0x1C, 0x16, 0x1C, 0x27 = 0xCB, porches, 0x27 = 0xCB 0x8B 0xCB, ..., 0xBE, 0x03 = 0x89, 0x55 = 0 | dsi:71-126 (mainline v6.12 dsi:66-93 is our old order) |
 | Timing generator after the polarity | the sync polarity (0x17) written after the generator's last reset | `adv7511_mode_set` writes 0x4A and 0x17, then programs and resets the generator again, so its last reset follows the polarity | drv:795-822,753-760 |
 | AVI packet disable before the colour setup | yes (r3.1) | no: this tree's `adv7511_set_config_csc` does not | drv:215-258 |
+| CEC map I2C address | the part's 0x3C (0xE1 = 0x78) | 0x3B (`adi,addr-cec = <0x3b>`, 0xE1 = 0x76): `adv7535::Config::as_wired`, `ip::imx_i2c::ADV7535_ADDRS`; the map's contents are the same | dts:284; drv:1278-1279,1357-1358,1122-1123 |
+| Power-up register replay | the EDID and packet addresses rewritten, POWER and POWER2 not | `regcache_sync`'s list: POWER, PACKET_ENABLE1, POWER2, 0xE1, CEC_CTRL; 0x43 and 0x45 only when not the defaults | drv:47-80,354; regcache.c:316-324,403-418; `the_nxp_sequence_for_the_panels_800x800_is_linuxs` |
 | DSIM escape clock | prescaler 5 (mainline's 10 MHz, v6.12 imx8mn-evk.dtsi:358) | prescaler 3: DIV_ROUND_UP(byte clock, 20 MHz); CLKCTRL 0x91F80003 for 800x800 (6 for 1080p) | sec:238,1082-1111 |
 
 1080p (VIC 16) takes the same enable: its frame is 02 0D 21 12 28 04 10, with
@@ -592,12 +594,6 @@ NXP's PB2 pre-write of 0x28 (`the_1080p_avi_frame_is_nxp_linuxs`).
 
 ### 5.3 Different, left as they are
 
-- **The CEC map's I2C address.** NXP's devicetree moves it to 0x3B
-  (`adi,addr-cec = <0x3b>`, dts:284; drv:1278-1281,1357-1358), ours stays at
-  the part's 0x3C (`ip::imx_i2c::ADV7535_ADDRS`). I2C2 has nothing else at
-  0x3C (the OV5640 at 0x3C is on I2C3, dts:389), and the address only names
-  where the map answers; the map's contents are the same. Outside the
-  display files of this change.
 - **The D-PHY timings.** NXP looks them up in `dphy_timing_ln14lpp_v1p2`
   (`sec_mipi_dsim-imx.c:291-292`, the "v1p2" table), by the lane rate in
   Mbit/s within 5 (`sec_mipi_dsim.h` `dphy_timing_default_cmp`,

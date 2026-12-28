@@ -591,9 +591,10 @@ impl Env for Os {
 }
 
 #[test]
-fn adv7535_addresses_match_the_dk_mapping() {
+fn adv7535_addresses_match_the_evk_devicetree() {
     assert_eq!(adv7535_addr(adv7535::BUS_MAIN), Ok(0x3d));
-    assert_eq!(adv7535_addr(adv7535::BUS_DSI_CEC), Ok(0x3c));
+    // adi,addr-cec = <0x3b> (NXP imx8mn-evk.dtsi:284)
+    assert_eq!(adv7535_addr(adv7535::BUS_DSI_CEC), Ok(0x3b));
     assert_eq!(adv7535_addr(adv7535::BUS_EDID), Ok(0x3f));
     assert_eq!(adv7535_addr(adv7535::BUS_PACKET), Ok(0x38));
     assert_eq!(adv7535_addr(4), Err(-errno::EINVAL));
@@ -604,7 +605,7 @@ fn adv7535_bridge_init_over_imx_i2c() {
     let adv = Adv7535Handle::new(Adv7535Config::default());
     let m = Model::with(Box::new(adv.clone()));
     let bus = Adv7535Bus { i2c: up(&m), os: &Os };
-    let found = Bridge::new(&bus).init(&adv7535::Config::new(4)).unwrap();
+    let found = Bridge::new(&bus).init(&adv7535::Config::as_wired(4)).unwrap();
     assert_eq!(found.revision, 0x14);
     let ev = m.events();
     // The revision first: pointer 0x00 written, a repeated START, one byte
@@ -621,10 +622,11 @@ fn adv7535_bridge_init_over_imx_i2c() {
         ]
     );
     // The secondary addresses reached the chip, and the CEC-map patch went
-    // to 0x3c.
-    assert_eq!((adv.reg(0x43), adv.reg(0x45), adv.reg(0xe1)), (0x7e, 0x70, 0x78));
+    // to 0x3b, where 0xe1 = 0x76 moved the map.
+    assert_eq!((adv.reg(0x43), adv.reg(0x45), adv.reg(0xe1)), (0x7e, 0x70, 0x76));
     assert_eq!(adv.cec(0x15), 0xd0);
-    assert!(ev.contains(&Ev::Start { addr: 0x3c, read: false, restart: false }));
+    assert!(ev.contains(&Ev::Start { addr: 0x3b, read: false, restart: false }));
+    assert!(!ev.contains(&Ev::Start { addr: 0x3c, read: false, restart: false }));
     // Nothing was left NACKed and the bus ended idle.
     assert!(!ev.iter().any(|e| matches!(e, Ev::Nack(_) | Ev::ArbLost)));
     assert_eq!(m.i2cr(), CR_IEN);

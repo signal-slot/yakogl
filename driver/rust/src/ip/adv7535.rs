@@ -224,6 +224,19 @@ pub enum LaneRule {
 pub const EDID_ADDR_DEFAULT: u8 = 0x3f;
 pub const PACKET_ADDR_DEFAULT: u8 = 0x38;
 pub const CEC_ADDR_DEFAULT: u8 = 0x3c;
+/// The i.MX 8M Nano EVK's DSI/CEC map: NXP's devicetree moves it to 0x3b
+/// (`adi,addr-cec = <0x3b>`, nxp-imx/linux-imx tag lf-6.18.20-2.0.0
+/// arch/arm64/boot/dts/freescale/imx8mn-evk.dtsi:284; probe takes it,
+/// adv7511_drv.c:1278-1279, and writes 0xE1 = 0x76, :1357-1358,1122-1123).
+pub const CEC_ADDR_IMX8MN_EVK: u8 = 0x3b;
+/// Main-map defaults of the three address registers in NXP's
+/// `adv7511_register_defaults` (adv7511_drv.c:56,76: 0x43 0x7e, 0x45 0x70,
+/// 0xE1 0x75): regcache_sync does not rewrite a cached value equal to its
+/// default (regcache.c:316-324), so 0x43 and 0x45 are not replayed for the
+/// default addresses, and 0xE1 always is (0x75 is neither 0x78 nor 0x76).
+const EDID_I2C_ADDR_CACHE_DEFAULT: u8 = 0x7e;
+const PACKET_I2C_ADDR_CACHE_DEFAULT: u8 = 0x70;
+const CEC_I2C_ADDR_CACHE_DEFAULT: u8 = 0x75;
 
 /// adv7511_wait_for_edid's polling branch (drv:494-514): up to 200 ms in
 /// steps of 25.
@@ -263,9 +276,12 @@ impl Config {
         }
     }
 
-    /// [`Config::new`] with every mode on `lanes` ([`LaneRule::AsWired`]).
+    /// NXP's tree on the i.MX 8M Nano EVK, its only user: every mode on
+    /// `lanes` ([`LaneRule::AsWired`]) and the DSI/CEC map at the EVK
+    /// devicetree's [`CEC_ADDR_IMX8MN_EVK`] (the shim's address for
+    /// [`BUS_DSI_CEC`], `ip::imx_i2c::ADV7535_ADDRS`, is the same).
     pub const fn as_wired(lanes: u8) -> Self {
-        Config { lane_rule: LaneRule::AsWired, ..Config::new(lanes) }
+        Config { lane_rule: LaneRule::AsWired, cec_addr: CEC_ADDR_IMX8MN_EVK, ..Config::new(lanes) }
     }
 
     /// The lanes the link runs for `mode`.
@@ -512,8 +528,14 @@ impl<'a, E: Env> Bridge<'a, E> {
 
     /// regmap_update_bits: read-modify-write of the bits this driver owns.
     fn update(&self, bus: u32, reg: u8, mask: u8, val: u8) -> Result<(), i32> {
-        let old = self.read(bus, reg)?;
-        self.write(bus, reg, (old & !mask) | (val & mask))
+        self.update_val(bus, reg, mask, val).map(|_| ())
+    }
+
+    /// [`Bridge::update`], giving the value written.
+    fn update_val(&self, bus: u32, reg: u8, mask: u8, val: u8) -> Result<u8, i32> {
+        let new = (self.read(bus, reg)? & !mask) | (val & mask);
+        self.write(bus, reg, new)?;
+        Ok(new)
     }
 
     fn patch(&self, bus: u32, regs: &[(u8, u8)]) -> Result<(), i32> {
@@ -585,10 +607,11 @@ impl<'a, E: Env> Bridge<'a, E> {
 
     /// __adv7511_power_on (drv:306, polled: no interrupt enables): segment
     /// forgotten, POWER_DOWN cleared, HPD override set (drv:336).
-    fn power_on_core(&self) -> Result<(), i32> {
+    fn power_on_core(&self) -> Result<(u8, u8), i32> {
         self.segment.set(-1);
-        self.update(BUS_MAIN, reg::POWER, reg::POWER_DOWN, 0)?;
-        self.update(BUS_MAIN, reg::POWER2, reg::POWER2_HPD_OVERRIDE, reg::POWER2_HPD_OVERRIDE)
+        let power = self.update_val(BUS_MAIN, reg::POWER, reg::POWER_DOWN, 0)?;
+        let power2 = self.update_val(BUS_MAIN, reg::POWER2, reg::POWER2_HPD_OVERRIDE, reg::POWER2_HPD_OVERRIDE)?;
+        Ok((power, power2))
     }
 
     /// adv7511_power_on (drv:345): the core, the register replay, then
@@ -796,16 +819,29 @@ impl<'a, E: Env> Bridge<'a, E> {
     /// NXP's adv7511_power_on (NXP adv7511_drv.c:347-359) with its
     /// adv7533_dsi_power_on (NXP adv7533.c:71-126).
     fn power_up_nxp(&self, cfg: &Config, mode: &VideoMode) -> Result<(), i32> {
-        self.power_on_core()?;
-        // regcache_sync (drv:354): the register patch, then every cached value
-        // that differs from its default (drv:47-80): probe's packet disable
-        // (drv:1328; 0x44's default is 0x79, every audio packet on), the three
-        // addresses and CEC_CTRL's power down (drv:1373)
+        let (power, power2) = self.power_on_core()?;
+        // regcache_sync (drv:354; regcache.c:403-418): the register patch
+        // first, then, in register order, every cached value that differs
+        // from its default (drv:47-80; regcache.c:316-324, the defaults are
+        // skipped after regcache_mark_dirty, drv:374). After probe, an EDID
+        // read and detect that is: POWER as __adv7511_power_on left it (0x50
+        // default), probe's packet disable (drv:1328; 0x44's default is 0x79,
+        // every audio packet on), POWER2's HPD override (default 0), the CEC
+        // address and CEC_CTRL's power down (drv:1373, default 0). The EDID
+        // and packet addresses only when they are not the defaults.
         self.patch(BUS_MAIN, &DSI_FIXED_REGISTERS)?;
+        self.write(BUS_MAIN, reg::POWER, power)?;
+        if cfg.edid_addr << 1 != EDID_I2C_ADDR_CACHE_DEFAULT {
+            self.write(BUS_MAIN, reg::EDID_I2C_ADDR, cfg.edid_addr << 1)?;
+        }
         self.write(BUS_MAIN, reg::PACKET_ENABLE1, 0)?;
-        self.write(BUS_MAIN, reg::EDID_I2C_ADDR, cfg.edid_addr << 1)?;
-        self.write(BUS_MAIN, reg::PACKET_I2C_ADDR, cfg.packet_addr << 1)?;
-        self.write(BUS_MAIN, reg::CEC_I2C_ADDR, cfg.cec_addr << 1)?;
+        if cfg.packet_addr << 1 != PACKET_I2C_ADDR_CACHE_DEFAULT {
+            self.write(BUS_MAIN, reg::PACKET_I2C_ADDR, cfg.packet_addr << 1)?;
+        }
+        self.write(BUS_MAIN, reg::POWER2, power2)?;
+        if cfg.cec_addr << 1 != CEC_I2C_ADDR_CACHE_DEFAULT {
+            self.write(BUS_MAIN, reg::CEC_I2C_ADDR, cfg.cec_addr << 1)?;
+        }
         self.write(BUS_MAIN, reg::CEC_CTRL, reg::CEC_CTRL_POWER_DOWN)?;
         // "Gate DSI LP Oscillator" (:78), the fixed registers (:81), lanes,
         // clock divider, lanes again (:85-92)
@@ -1439,6 +1475,161 @@ mod tests {
         assert_eq!(sum(&spd, 0), 0);
         let vsi = hdmi_vendor_infoframe_nxp();
         assert_eq!(sum(&vsi, 0), 0);
+    }
+
+    /// NXP's `adv7511_register_defaults` (nxp-imx/linux-imx tag
+    /// lf-6.18.20-2.0.0, adv7511_drv.c:47-80), the main map's values after a
+    /// reset as Linux's regmap cache takes them.
+    const LINUX_MAIN_DEFAULTS: [u8; 256] = [
+        0x12, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x0e, 0xbc, 0x18, 0x01, 0x13, // 00
+        0x25, 0x37, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46, 0x62, 0x04, 0xa8, 0x00, 0x00, 0x1c, 0x84, // 10
+        0x1c, 0xbf, 0x04, 0xa8, 0x1e, 0x70, 0x02, 0x1e, 0x00, 0x00, 0x04, 0xa8, 0x08, 0x12, 0x1b, 0xac, // 20
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0xb0, // 30
+        0x00, 0x50, 0x90, 0x7e, 0x79, 0x70, 0x00, 0x00, 0x00, 0xa8, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, // 40
+        0x00, 0x00, 0x02, 0x0d, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // 50
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // 60
+        0x01, 0x0a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // 70
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // 80
+        0x00, 0x00, 0x00, 0x00, 0xc0, 0x00, 0x00, 0x00, 0x0b, 0x02, 0x00, 0x18, 0x5a, 0x60, 0x00, 0x00, // 90
+        0x00, 0x00, 0x80, 0x80, 0x08, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x40, 0x14, // a0
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // b0
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x02, 0x00, 0x01, 0x04, // c0
+        0x30, 0xff, 0x80, 0x80, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x01, // d0
+        0x80, 0x75, 0x00, 0x00, 0x60, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // e0
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x75, 0x11, 0x00, 0x00, 0x7c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // f0
+    ];
+
+    /// The whole register sequence NXP's Linux (nxp-imx/linux-imx tag
+    /// lf-6.18.20-2.0.0, the i.MX 8M Nano EVK's kernel) gives the ADV7535 for
+    /// the Waveshare panel's 800x800 mode, pinned write by write: probe
+    /// ([`Bridge::init`], adv7511_drv.c "drv" :1314-1374) and the first
+    /// enable ([`Bridge::start_nxp`], drv:795-822 with adv7533.c "dsi"
+    /// :71-126), with the EVK devicetree's configuration ([`Config::as_wired`]:
+    /// 4 lanes, the CEC map at 0x3b, imx8mn-evk.dtsi:281-285). The chip
+    /// starts at Linux's register defaults ([`LINUX_MAIN_DEFAULTS`]).
+    ///
+    /// Where the bus traffic is not Linux's, the register contents still are:
+    /// - a `regmap_update_bits` whose result equals the cached value writes
+    ///   nothing in Linux (no regcache here, the module text); here the same
+    ///   value is written back: probe's 0x40 and power-off's 0xD6, 0x41,
+    ///   0x95; the enable's 0x18, 0x16, 0xAF (HDMI), 0x4A (mode_set) and the
+    ///   SPD's 0x40 disable;
+    /// - Linux writes 0xE1 twice in probe (drv:1357 and adv7511_init_cec_
+    ///   regmap's :1122, the same value) and syncs 0xE1/0xE2 as one two-byte
+    ///   write (regcache_sync_block); here once, and each register alone;
+    /// - Linux's adv7511_cec_init (adv7511_cec.c:349-382), at connector init
+    ///   between probe and the enable, finds no "cec" clock in the EVK's
+    ///   devicetree and writes CEC_CTRL = 0x01 again (:380), which probe
+    ///   already wrote; the detect and EDID read between them are the
+    ///   display path's, not this test's.
+    #[test]
+    fn the_nxp_sequence_for_the_panels_800x800_is_linuxs() {
+        let f = Fake::new();
+        f.regs.borrow_mut()[0] = LINUX_MAIN_DEFAULTS;
+        let cfg = Config::as_wired(4);
+        assert_eq!((cfg.cec_addr, cfg.lanes, cfg.use_timing_gen), (0x3b, 4, true));
+        let b = Bridge::new(&f);
+        b.init(&cfg).unwrap();
+        let mode = crate::ip::edid::wsd034::MODE;
+        let sink = Sink { hdmi: true, vic: 0, aspect_16_9: false, refresh_hz: 60 };
+        // the panel's EDID: an HDMI VSDB, no HDMI vendor infoframe
+        b.start_nxp(&cfg, &mode, &sink, SinkCaps { is_hdmi: true, hdmi_infoframe: false }).unwrap();
+
+        const M: u32 = BUS_MAIN;
+        const C: u32 = BUS_DSI_CEC;
+        const P: u32 = BUS_PACKET;
+        let main_patch: Vec<(u32, u8, u8)> = DSI_FIXED_REGISTERS.iter().map(|&(r, v)| (M, r, v)).collect();
+        let cec_patch: Vec<(u32, u8, u8)> = DSI_CEC_FIXED_REGISTERS.iter().map(|&(r, v)| (C, r, v)).collect();
+        // adv7533_dsi_config_timing_gen (dsi:27-69): enable, the porches of
+        // htotal 1100, hsw 32, hfp 68, hbp 200, vtotal 900, vsw 4, vfp 16,
+        // vbp 80, reset
+        let mut tg = vec![(C, 0x27, 0xcb)];
+        tg.extend(
+            [
+                (0x28, 0x44),
+                (0x29, 0xc0),
+                (0x2a, 0x02),
+                (0x2b, 0x00),
+                (0x2c, 0x04),
+                (0x2d, 0x40),
+                (0x2e, 0x0c),
+                (0x2f, 0x80),
+                (0x30, 0x38),
+                (0x31, 0x40),
+                (0x32, 0x00),
+                (0x33, 0x40),
+                (0x34, 0x01),
+                (0x35, 0x00),
+                (0x36, 0x05),
+                (0x37, 0x00),
+            ]
+            .map(|(r, v)| (C, r, v)),
+        );
+        tg.extend([(C, 0x27, 0xcb), (C, 0x27, 0x8b), (C, 0x27, 0xcb)]);
+
+        let mut want: Vec<(u32, u8, u8)> = vec![];
+        // --- probe ---
+        // adv7533_patch_registers (drv:1324, dsi:149-154): adv7533_fixed_
+        // registers (dsi:10-17), not the ADV7511 list (drv:1319-1322)
+        want.extend(&main_patch);
+        // adv7511_packet_disable(0xffff) (drv:1328, :193-206)
+        want.extend([(M, 0x40, 0x00), (M, 0x44, 0x00)]);
+        // EDID (drv:1330), packet (:1340), CEC (:1357) addresses << 1: the
+        // EVK's 0x3b gives 0x76
+        want.extend([(M, 0x43, 0x7e), (M, 0x45, 0x70), (M, 0xe1, 0x76)]);
+        // adv7533_patch_cec_registers (drv:1134-1135, dsi:156-161):
+        // adv7533_cec_fixed_registers (dsi:19-25), in the map at 0x3b
+        want.extend(&cec_patch);
+        // adv7511_power_off (drv:1366): __adv7511_power_off (:361-375), then
+        // adv7533_dsi_power_off (dsi:128-134)
+        want.extend([(M, 0xd6, 0x00), (M, 0x41, 0x50), (M, 0x95, 0x00), (C, 0x03, 0x0b), (C, 0x27, 0x0b)]);
+        // CEC_CTRL power down (drv:1373-1374)
+        want.push((M, 0xe2, 0x01));
+        // --- enable: adv7511_power_on (drv:347-359) ---
+        // __adv7511_power_on (:306-345): POWER_DOWN off, the ADV7535's HPD
+        // override (no interrupt line on the EVK, no INT_ENABLE writes)
+        want.extend([(M, 0x41, 0x10), (M, 0xd6, 0x40)]);
+        // regcache_sync (:354; regcache.c:403-418): the patch, then the
+        // cached values that are not the defaults, in register order
+        want.extend(&main_patch);
+        want.extend([(M, 0x41, 0x10), (M, 0x44, 0x00), (M, 0xd6, 0x40), (M, 0xe1, 0x76), (M, 0xe2, 0x01)]);
+        // adv7533_dsi_power_on (dsi:71-126): the LP oscillator gated (:78,
+        // 0x0B -> 0x09), the CEC fixed registers (:81), lanes, the divider
+        // 3 << 3 for 4 lanes, lanes (:85-92), the timing generator (:94-95)
+        want.push((C, 0x03, 0x09));
+        want.extend(&cec_patch);
+        want.extend([(C, 0x1c, 0x40), (C, 0x16, 0x18), (C, 0x1c, 0x40)]);
+        want.extend(&tg);
+        // HDMI output 0xAF (:100), AVI PB1 (:103), no PB2 for 1:1 (:104-107),
+        // GC on, 24 bit, no down dither (:110-116), CEC always active, HDMI
+        // output on, test mode off (:119-124)
+        want.extend([(M, 0xaf, 0x16), (M, 0x55, 0x10), (M, 0x40, 0x80), (M, 0x4c, 0x04), (M, 0x49, 0x00)]);
+        want.extend([(C, 0xbe, 0x3d), (C, 0x03, 0x89), (C, 0x55, 0x00)]);
+        // --- adv7511_set_config_csc, RGB (drv:215-258) ---
+        // adv7511_set_colormap(false) (:147-176), 4:2:2 / YCbCr off, HDMI
+        want.extend([(M, 0x1a, 0x24), (M, 0x18, 0x46), (M, 0x1a, 0x04), (M, 0x16, 0x20), (M, 0xaf, 0x16)]);
+        // --- adv7511_mode_set (drv:659-768) ---
+        // low refresh none (:750-751), -h -v (:667-672,753-754), the timing
+        // generator again (:759-760)
+        want.extend([(M, 0x4a, 0x80), (M, 0x17, 0x60)]);
+        want.extend(&tg);
+        // --- the infoframes (drm_hdmi_state_helper.c:995-1046) ---
+        // AVI (drv:951-967): update held, the frame from 0x52, the audio
+        // length / payload, update released, the packet on
+        want.push((M, 0x4a, 0xc0));
+        want.extend(avi_infoframe_nxp(&sink).iter().enumerate().map(|(i, &v)| (M, 0x52 + i as u8, v)));
+        want.extend([(M, 0x71, 0x02), (M, 0x74, 0x01), (M, 0x4a, 0x80), (M, 0x44, 0x10)]);
+        // SPD (drv:969-974) in the packet map; no HDMI vendor infoframe
+        // (has_hdmi_infoframe false, helper:1035)
+        want.push((M, 0x40, 0x80));
+        want.extend(spd_infoframe_nxp().iter().enumerate().map(|(i, &v)| (P, i as u8, v)));
+        want.push((M, 0x40, 0xc0));
+
+        let got = f.writes();
+        for (i, (g, w)) in got.iter().zip(&want).enumerate() {
+            assert_eq!(g, w, "write {i}");
+        }
+        assert_eq!(got.len(), want.len());
     }
 
     /// NXP's enable on a DVI sink and its timing-generator-less form: no
