@@ -19,7 +19,13 @@ pub(super) const NAME: &str = "clamp";
 pub(in super::super) enum Kind {
     /// `clamp(x, 0.0, 1.0)`: a saturate after `do_algebraic`.
     Sat,
-    /// Bounds that are no constants: `min(max(x, minVal), maxVal)`.
+    /// `clamp(x, 0.0, b)`, `b` a constant below 1.0 in every lane:
+    /// `sat(min(x, b))` (opt_algebraic.cpp:331-335).
+    SatMin,
+    /// `clamp(x, b, 1.0)`, `b` a constant above 0.0 in every lane:
+    /// `sat(max(x, b))` (:349-353).
+    SatMax,
+    /// Other bounds, constants or not: `min(max(x, minVal), maxVal)`.
     MinMax,
 }
 
@@ -31,13 +37,23 @@ pub(super) fn plan(width: u8, args: &[Arg], _scaled: bool) -> Result<Kind, &'sta
                 return Err("a call to clamp of a min or max (GLSL's do_minmax_prune and do_rebalance_tree)");
             }
             let all = |a: &Arg, v: f32| a.konst.is_some_and(|k| k[..a.width as usize].iter().all(|&c| c == v));
-            match (lo.konst, hi.konst) {
-                /* is_zero and is_one compare as floats: -0.0 is zero */
-                _ if all(lo, 0.0) && all(hi, 1.0) => Ok(Kind::Sat),
-                (None, None) => Ok(Kind::MinMax),
-                _ => Err("a call to clamp with constant bounds other than 0.0 and 1.0 (GLSL's \
-                          do_minmax_prune and saturate rules)"),
+            let n = usize::from(lo.width);
+            if let (Some(l), Some(h)) = (lo.konst, hi.konst) {
+                /* do_minmax_prune drops the `max` where the low bound is
+                 * below the high one in no lane (opt_minmax.cpp:341-346) */
+                if !l[..n].iter().zip(&h[..n]).any(|(l, h)| l < h) {
+                    return Err("a call to clamp whose constant bounds are not in order (GLSL's do_minmax_prune \
+                                drops an operand)");
+                }
             }
+            let every = |a: &Arg, f: fn(f32) -> bool| a.konst.is_some_and(|k| k[..n].iter().all(|&c| f(c)));
+            /* is_zero and is_one compare as floats: -0.0 is zero */
+            Ok(match (all(lo, 0.0), all(hi, 1.0)) {
+                (true, true) => Kind::Sat,
+                (true, false) if every(hi, |c| c < 1.0) => Kind::SatMin,
+                (false, true) if every(lo, |c| c > 0.0) => Kind::SatMax,
+                _ => Kind::MinMax,
+            })
         }
         _ => Err(NO_OVERLOAD),
     }
@@ -46,7 +62,7 @@ pub(super) fn plan(width: u8, args: &[Arg], _scaled: bool) -> Result<Kind, &'sta
 /// How many times the body reads parameter `k`.
 pub(super) fn reads(kind: Kind, k: usize) -> u8 {
     match (kind, k) {
-        (Kind::Sat, 1 | 2) => 0,
+        (Kind::Sat, 1 | 2) | (Kind::SatMin, 1) | (Kind::SatMax, 2) => 0,
         _ => 1,
     }
 }
@@ -58,6 +74,12 @@ pub(super) fn build<S: Site>(s: &mut S, kind: Kind, _width: u8) -> Result<Val, P
         Kind::Sat => {
             let x = s.param(0)?;
             op(s, NirOp::Fsat, MINMAX, &[x])
+        }
+        Kind::SatMin | Kind::SatMax => {
+            let (o, k) = if kind == Kind::SatMin { (NirOp::Fmin, 2) } else { (NirOp::Fmax, 1) };
+            let (x, bound) = (s.param(0)?, s.param(k)?);
+            let m = op(s, o, MINMAX, &[x, bound])?;
+            op(s, NirOp::Fsat, MINMAX, &[m])
         }
         Kind::MinMax => {
             let (x, lo) = (s.param(0)?, s.param(1)?);
@@ -76,16 +98,11 @@ mod tests {
     /// The overloads and arguments refused by name.
     #[test]
     fn shapes_outside_the_rules_are_refused_by_name() {
-        refused(
-            SHC_STAGE_VERTEX,
-            &vs("gl_Position = clamp(a, 0.0, u.x);"),
-            "a call to clamp with constant bounds other",
-        );
         refused(SHC_STAGE_VERTEX, &vs("gl_Position = clamp(max(a, u), 0.0, 1.0);"), "a call to clamp of a min or max");
         refused(
             SHC_STAGE_VERTEX,
-            &vs("gl_Position = clamp(a, 0.0, 2.0);"),
-            "a call to clamp with constant bounds other",
+            &vs("gl_Position = clamp(a, 2.0, 0.0);"),
+            "a call to clamp whose constant bounds are not in order",
         );
     }
 }
