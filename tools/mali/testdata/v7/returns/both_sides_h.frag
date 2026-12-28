@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+precision highp float;
+varying highp vec4 v_h;
+uniform vec4 u[4];
+uniform highp int i;
+
+void main() { gl_FragColor=u[0]; if(v_h.x>0.0){ if(v_h.y>0.0) return; else return; } gl_FragColor=v_h; }
