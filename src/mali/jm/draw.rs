@@ -311,7 +311,7 @@ fn invocation(count: u32, n: &Instances) -> Result<Invocation, FrameError> {
     if shift + bits(n.count) > 32 {
         return Err(FrameError::NotBuilt(NOT_BUILT_INSTANCES));
     }
-    Ok(Invocation { invocations: count - 1 | (n.count - 1) << shift, workgroups_z_shift: shift, ..i })
+    Ok(Invocation { invocations: (count - 1) | ((n.count - 1) << shift), workgroups_z_shift: shift, ..i })
 }
 
 /// The Attribute Buffer of one attribute (`panfrost_emit_vertex_data`,
