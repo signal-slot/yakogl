@@ -400,6 +400,15 @@ fn a_matrix_local_of_constants_is_mesa_s() {
     programs_are_mesa_s("matconst");
 }
 
+/// tools/mali/testdata/v7/matzero:
+/// a matrix constructor with a constant among its arguments: the matrix is
+/// highp whatever the others are
+/// (on arch 10, tests/mali_snir/plain_programs.rs).
+#[test]
+fn constants_among_a_matrix_constructor_s_arguments_are_mesa_s() {
+    programs_are_mesa_s("matzero");
+}
+
 /// tools/mali/testdata/v7/productread: a matrix product inside a built-in's argument that the body reads twice or
 /// in an `if`, written there or through a local (`t = m * v; length(max(t, 0.0))`,
 /// `dot(faceforward(m * v, e, i), e)`): each copy reads the product where the
