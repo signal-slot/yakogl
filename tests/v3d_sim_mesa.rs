@@ -1081,10 +1081,10 @@ fn stream(st: &Stage, stage: &str, u: &Uniforms, ours: bool, texs: &[sim::Textur
 }
 
 /// Where a fixture path's source is: under tools/shaders, or, for a path
-/// that starts with `tools/` (the pin fixture's, tools/v3d/pin-shaders),
-/// under the repository root.
+/// of the pin fixture (under tools/v3d/pin-shaders), under the repository
+/// root.
 fn source_path(path: &str) -> String {
-    if path.starts_with("tools/") {
+    if path.starts_with("tools/v3d/pin-shaders/") {
         format!("{}/{path}", env!("CARGO_MANIFEST_DIR"))
     } else {
         format!("{}/tools/shaders/{path}", env!("CARGO_MANIFEST_DIR"))
