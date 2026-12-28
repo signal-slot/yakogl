@@ -78,6 +78,18 @@ instanced_points instanced_psiz.vert instanced.frag --prim points --instances 7 
 # draws back the depth and stencil the first wrote
 depth_only ../../tri/pf_tri.vert ../../tri/pf_tri.frag --depth-stencil --no-colour
 depth_only_preload ../../tri/pf_tri.vert ../../tri/pf_tri.frag --depth-stencil --no-colour --second-frame
+# an occlusion query (glBeginQuery): the counter in the draw's descriptor;
+# around the draws of two frames, whose second starts from its old image, a
+# whole clear or a scissored one, which is no draw of the query; with a
+# shader that discards, whose depth update is then late; with no colour
+# written, where the fragment shader goes
+occlusion_across ../../tri/pf_tri.vert ../../tri/pf_tri.frag --occlusion-across --second-frame
+occlusion_clear ../../tri/pf_tri.vert ../../tri/pf_tri.frag --occlusion-across --second-frame --second-clear colour
+occlusion_scissor ../../tri/pf_tri.vert ../../tri/pf_tri.frag --occlusion-across --second-frame --second-clear colour --second-clear-scissor 8,4,40,30
+occlusion_discard ../../tri/pf_tri.vert discard.frag --occlusion --depth-stencil
+occlusion_discard_colour ../../tri/pf_tri.vert discard.frag --occlusion
+occlusion_no_colour ../../tri/pf_tri.vert ../../tri/pf_tri.frag --occlusion --depth-stencil --color-mask 0,0,0,0
+occlusion_depth_only ../../tri/pf_tri.vert ../../tri/pf_tri.frag --occlusion --depth-stencil --no-colour
 # vertex attribute records: a location the link numbered whose last load the
 # back end folds keeps its record and descriptor (dEQP-GLES2's
 # shaders.random.all_features.vertex.0 and .78 have such attributes)

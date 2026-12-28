@@ -86,11 +86,6 @@ pub const INVALID_INDEX_BOUNDS: &str = "mali jm: an in-place indexed draw's inde
 /// the arch-7 compile, which says what this path fills.
 #[cfg(feature = "mali-bifrost")]
 pub const NOT_BUILT_JM_UNIFORMS: &str = product_bifrost::NOT_FED_UNIFORMS;
-/// An occlusion query (ES 3.0's, and EXT_occlusion_query_boolean's): the
-/// arch-7 counters (Mesa's `panfrost_begin_query` buffer, named by the
-/// draw's DCD, pan_context.c:753-758) are not built; the arch-10 path's
-/// counter block is not allocated on the job manager.
-pub const NOT_BUILT_JM_QUERY: &str = "mali jm: an occlusion query is not built yet";
 /// A fragment uniform the link moved into the vertex shader whose words
 /// are not in the fragment stage's block or do not fit the vertex stage's.
 #[cfg(feature = "mali-bifrost")]
@@ -202,6 +197,7 @@ pub(super) fn bring_up(g: &mut MaliState, gpu: &OsalMaliGpu) -> Result<(), i32> 
             alloc(size, flags, &mut g.slots[s].mem[r])?;
         }
     }
+    alloc(QUERY_BYTES, OSAL_MEM_DATA, &mut g.queries)?;
     // SAFETY: just allocated; nothing has been submitted.
     let mut ctx_arena = Arena::new("context", g.context.gpu, unsafe { bytes_of(&g.context) }).map_err(|e| {
         glog!("{}", e);
@@ -348,9 +344,6 @@ pub(super) fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
         glog_once!("{}", NO_MALI_OSAL);
         return Err(Fail::Errno(-ENODEV));
     }
-    if d.occlusion_query != 0 {
-        return Err(FrameError::NotBuilt(NOT_BUILT_JM_QUERY).into());
-    }
     let gpu_id = g.jm.as_ref().map_or(0, |j| j.gpu_id);
     /* a draw's programs are found (or refused) before the frame is
      * touched, as on arch 10 */
@@ -455,10 +448,10 @@ pub(super) fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
         let p = g.clear_program;
         let q = clear_quad_draw(d, quad, &p, &vertices, &colour);
         programs::check(&q, gpu_id)?;
-        add_draw(g, &q)?;
+        add_draw(g, &q, true)?;
     }
     if d.index_count != 0 {
-        add_draw(g, d)?;
+        add_draw(g, d, false)?;
     }
     Ok(())
 }
@@ -522,8 +515,9 @@ fn open_frame(
     Ok(())
 }
 
-/// One GL draw into the open frame; a refusal leaves the frame as it was.
-fn add_draw(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
+/// One GL draw into the open frame, or with `quad` the clear quad's; a
+/// refusal leaves the frame as it was.
+fn add_draw(g: &mut MaliState, d: &GlesDraw, quad: bool) -> Result<(), Fail> {
     /* the depth/stencil attachment the draw uses: its pair's buffer, made
      * at the frame's first use. A plane a past frame of this pair drew is
      * preloaded at the frame's end (`Start::Unloaded`); one another pair's
@@ -564,6 +558,8 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
     let j = g.jm.as_ref().ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?;
     let (ctx, gpu_id, mut o) = (j.ctx, j.gpu_id, j.open.ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?);
     let slot = g.slots[o.slot];
+    /* the query counts the application's draws, not a clear */
+    let counter = if quad { None } else { query_counter(g, d.occlusion_query) };
     /* the arenas live in this block only: they are done with the slot's
      * memory before a retry makes its own; a refused draw leaves the open
      * frame's tops as they were */
@@ -571,7 +567,7 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
         // SAFETY: the open frame's slot: the GPU does not read it until it
         // is submitted.
         let (mut a, mut vary) = unsafe { jm_arenas(&slot, o.tops, o.vary, ArenasOf::Draws) }?;
-        let drawn = programs::draw(d, gpu_id, &ctx, &views, &mut o, &mut a, &mut vary);
+        let drawn = programs::draw(d, counter, gpu_id, &ctx, &views, &mut o, &mut a, &mut vary);
         (drawn, (a.tops(), vary.top()))
     };
     match drawn {
@@ -593,7 +589,7 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
          * pool grows by a chunk that holds it and the draw is made again
          * (every block of the frame stays where it is) */
         Err(FrameError::Arena(ArenaError::Full { label, need, align, .. })) if grow_pool(g, label, need, align) => {
-            add_draw(g, d)
+            add_draw(g, d, quad)
         }
         /* the frame's room is spent by its earlier draws (its descriptor
          * arena, which does not grow): submit it and go on in a fresh frame
@@ -612,7 +608,7 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
                 return Err(Fail::Errno(rc));
             }
             open_frame(g, o.key, o.target, None, o.no_colour)?;
-            add_draw(g, d)
+            add_draw(g, d, quad)
         }
         Err(e) => Err(e.into()),
     }
@@ -1247,6 +1243,7 @@ mod programs {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn draw(
         d: &GlesDraw,
+        occlusion_query: Option<u64>,
         gpu_id: u32,
         ctx: &jm::frame::Context,
         views: &DepthViews,
@@ -1326,7 +1323,7 @@ mod programs {
             cull: cull(d.cull)?,
             textures: fs_tex.as_ref().map_or(&[], |(t, n)| &t[..*n]),
             vs_textures: vs_tex.as_ref().map_or(&[], |(t, n)| &t[..*n]),
-            occlusion_query: None,
+            occlusion_query,
             blend_shader,
             alpha_to_coverage: d.alpha_to_coverage,
         };
@@ -1403,6 +1400,7 @@ mod programs {
 
     pub(super) fn draw(
         _d: &GlesDraw,
+        _occlusion_query: Option<u64>,
         _gpu_id: u32,
         _ctx: &jm::frame::Context,
         _views: &DepthViews,

@@ -62,7 +62,6 @@ const NOT_DRIVEN_ES2: &[(&str, &str)] = &[
 
 /// The scenes src/gl_scene.rs does not draw, and why.
 const NOT_DRIVEN: &[(&str, &str)] = &[
-    ("occlusion", "EXT_occlusion_query_boolean, which gl_scene.rs does not call"),
     ("xrgb8888", "a pbuffer target (the default framebuffer), which gl_scene.rs does not draw into"),
     ("preload_xrgb8888", "a pbuffer target (the default framebuffer), which gl_scene.rs does not draw into"),
 ];
@@ -76,10 +75,10 @@ fn not_driven_es2() -> &'static [(&'static str, &'static str)] {
     }
 }
 
-/// A scene of an instanced draw (ES 3.0), which a `report-es2` build has no
-/// calls for.
+/// A scene of an instanced draw or of an occlusion query (ES 3.0), which a
+/// `report-es2` build has no calls for.
 fn es3_only(scene: &gl_scene::Scene) -> bool {
-    yakogl::REPORT_ES2 && scene.args.iter().any(|a| a == "--instances")
+    yakogl::REPORT_ES2 && scene.args.iter().any(|a| a == "--instances" || a.starts_with("--occlusion"))
 }
 
 #[test]
