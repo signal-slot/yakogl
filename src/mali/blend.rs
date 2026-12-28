@@ -394,17 +394,18 @@ pub fn shader_key(
         (F::Xrgb8888, 1) => sb::Target::Xrgb8888,
         _ => return None,
     };
-    shader_key_of(b, color_mask, samples, target, colour_f16)
+    shader_key_of(b, color_mask, samples, target, colour_f16, 0)
 }
 
 /// [`shader_key`] for the blend shader's own name of the target
-/// (`jm::target::blend_target` for arch 7).
+/// (`jm::target::blend_target` for arch 7), render target `rt`.
 pub fn shader_key_of(
     b: &Blending,
     color_mask: u32,
     samples: u32,
     target: crate::shaderc::online::mali::blend::Target,
     colour_f16: bool,
+    rt: u8,
 ) -> Option<crate::shaderc::online::mali::blend::Key> {
     use crate::shaderc::online::mali::blend as sb;
     if color_mask & 0xf == 0 {
@@ -444,6 +445,7 @@ pub fn shader_key_of(
         samples: samples as u8,
         colour_f32: !colour_f16,
         target,
+        rt,
     })
 }
 

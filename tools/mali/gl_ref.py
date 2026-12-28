@@ -96,6 +96,8 @@ buffer N alone first in the second frame, glClearBufferfv(GL_COLOR, N,
 the others from their old images, so Mesa's preload draws back only those
 (`fb->rts[N].preload` off, its blend descriptor off, its render target
 cleared to that colour; gl_test case 106's targets starting apart).
+The scissor and the mask above hold for this clear too: st/mesa then draws
+it, the other targets' writes off.
 
 `--depth-func F` (a GL compare function without `GL_`, e.g. GEQUAL) and
 `--depth-mask 0|1` replace the depth test's LESS and its writes, and
@@ -369,11 +371,11 @@ INT_CLEAR, UINT_CLEAR = (0x11, -0x22, 0x33, -0x44), (0x11, 0x22, 0x33, 1)
 
 def parse_target(text):
     """`rgb565`, `xrgb8888`, or the list of ES 3.0 formats (`none` for an
-    attachment left out, not the first)."""
+    attachment left out)."""
     if text in ("rgb565", "xrgb8888"):
         return text
     names = text.split(",")
-    if len(names) > 8 or names[0] == "none" or any(n != "none" and n not in ES3_TARGETS for n in names):
+    if len(names) > 8 or all(n == "none" for n in names) or any(n != "none" and n not in ES3_TARGETS for n in names):
         raise ValueError(text)
     return names
 
@@ -912,7 +914,7 @@ def main():
     if (second_clear not in (None, "colour", "depth", "stencil")
             or (second_clear in ("depth", "stencil") and not (second and zs))
             or (second_clear == "colour" and not second)
-            or ((second_clear_scissor or second_clear_mask) and not second_clear)
+            or ((second_clear_scissor or second_clear_mask) and not second_clear and second_clear_buffer is None)
             or (second_clear_scissor is not None and len(second_clear_scissor) != 4)
             or (second_clear_mask is not None and len(second_clear_mask) != 4)):
         print(__doc__, file=sys.stderr)
@@ -1421,14 +1423,17 @@ def main():
         draw()
     gl.glFlush()
     if second:
-        if second_clear:
+        if second_clear or second_clear_buffer is not None:
             if second_clear_scissor is not None:
                 gl.glEnable(GL_SCISSOR_TEST)
                 gl.glScissor(*second_clear_scissor)
             if second_clear_mask is not None:
                 gl.glColorMask(*second_clear_mask)
-            clear({"colour": GL_COLOR_BUFFER_BIT, "depth": GL_DEPTH_BUFFER_BIT,
-                   "stencil": GL_STENCIL_BUFFER_BIT}[second_clear])
+            if second_clear:
+                clear({"colour": GL_COLOR_BUFFER_BIT, "depth": GL_DEPTH_BUFFER_BIT,
+                       "stencil": GL_STENCIL_BUFFER_BIT}[second_clear])
+            if second_clear_buffer is not None:
+                clear_buffer(second_clear_buffer)
             # the draw's own scissor and colour mask again
             if second_clear_scissor is not None:
                 if scissor is None:
@@ -1437,8 +1442,6 @@ def main():
                     gl.glScissor(*scissor)
             if second_clear_mask is not None:
                 gl.glColorMask(*(color_mask or (1, 1, 1, 1)))
-        if second_clear_buffer is not None:
-            clear_buffer(second_clear_buffer)
         draw()
         if across:
             end(GL_ANY_SAMPLES_PASSED_EXT)

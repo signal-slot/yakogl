@@ -87,7 +87,8 @@ impl<T: Key, const L: usize, const N: usize> Last<T, L, N> {
 pub struct Packed {
     pub vertex: Last<RendererState, { RendererState::LENGTH }, 4>,
     pub fragment: Last<RendererState, { RendererState::LENGTH }, 4>,
-    pub blend: Last<Blend, { Blend::LENGTH }, 2>,
+    /// A draw has one a target.
+    pub blend: Last<Blend, { Blend::LENGTH }, 4>,
     pub viewport: Last<Viewport, { Viewport::LENGTH }, 2>,
     pub sampler: Last<Sampler, { Sampler::LENGTH }, 4>,
 }

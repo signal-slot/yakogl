@@ -534,6 +534,10 @@ pub struct Key {
     /// `out vec4`), read from r0-r3 and converted (pan_blend.c:847-851).
     pub colour_f32: bool,
     pub target: Target,
+    /// The render target the shader blends into (`rt`): Mesa caches one
+    /// program a target, which names it in its look-up of the tile buffer
+    /// and its BLEND. Arch 10's builder takes target 0 alone.
+    pub rt: u8,
 }
 
 /// The target's pipe format (`rt_state->format`), the UNORM ones a blend
@@ -604,7 +608,8 @@ impl Target {
     }
 
     /// The internal descriptor's low word: mode OPAQUE (1), `num_comps`
-    /// (the format's `nr_channels`) less one in bits 3-4, RT 0.
+    /// (the format's `nr_channels`) less one in bits 3-4. The target
+    /// goes in bits 16-19.
     const fn desc_low(self) -> u64 {
         match self {
             Target::Rgba8 | Target::Xrgb8888 | Target::Srgb8A8 => 0x19,
@@ -688,7 +693,7 @@ const ONE16: u64 = 0x3c00;
 /// Mesa's, in its order; where a C call takes several built values, they
 /// are built right to left, as Mesa's compiler evaluates the arguments.
 pub fn build(n: &mut Nir<'_>, key: Key) -> R<()> {
-    if matches!(key.target, Target::Rgb10A2 | Target::Raw(_)) {
+    if matches!(key.target, Target::Rgb10A2 | Target::Raw(_)) || key.rt != 0 {
         return Err(MaliError::BlendVariantNotLowered);
     }
     let undef = n.new_instr(Kind::Undef, 4, 16)?;
@@ -933,7 +938,7 @@ pub fn build_snir(sh: &mut snir::Shader, key: Key) -> Result<(), snir::PassError
     use snir::{Builder, IoSemantics, Ix, NirIndex, NirIntrinsic as I, NirOp as O};
     let at = sh.before_impl();
     let mut b = Builder::at(sh, at);
-    let io = IoSemantics { location: snir::io_fs::FRAG_RESULT_DATA0, num_slots: 1, ..Default::default() };
+    let io = IoSemantics { location: snir::io_fs::FRAG_RESULT_DATA0 + key.rt, num_slots: 1, ..Default::default() };
     let src0_type = if key.colour_f32 { FLOAT32 } else { FLOAT16 };
     let src0 = b.intrinsic(
         I::LoadBlendInputPan,
@@ -969,7 +974,7 @@ pub fn build_snir(sh: &mut snir::Shader, key: Key) -> Result<(), snir::PassError
     let coverage = b.intrinsic(I::LoadCumulativeCoveragePan, 0, 32, &[], &[])?;
     let coverage = iand_imm(&mut b, coverage, 0x1f)?;
     /* pan_nir_tile_rt_sample (pan_nir.h:18-26), its arguments right to left */
-    let rt = b.imm(32, 0)?;
+    let rt = b.imm(32, u64::from(key.rt))?;
     let y = b.imm(8, 255)?;
     let z = b.imm(8, 0)?;
     let rt8 = b.alu(O::U2u8, &[rt.into()])?;
@@ -1077,7 +1082,7 @@ pub fn build_snir(sh: &mut snir::Shader, key: Key) -> Result<(), snir::PassError
     }
     /* blend_pan's arguments right to left; the colour differs from dest
      * (the mask is not 0) */
-    let desc = b.imm(64, u64::from(key.target.conversion()) << 32 | key.target.desc_low())?;
+    let desc = b.imm(64, u64::from(key.target.conversion()) << 32 | u64::from(key.rt) << 16 | key.target.desc_low())?;
     let coverage = b.intrinsic(I::LoadCumulativeCoveragePan, 0, 32, &[], &[])?;
     b.intrinsic(I::BlendPan, 0, 0, &[coverage, desc, color], &[Ix::Io(io), Ix::Set(NirIndex::SrcType, dest_type)])?;
     b.intrinsic(I::BlendReturnPan, 0, 0, &[], &[])?;
@@ -3314,6 +3319,7 @@ mod tests {
             samples: 1,
             colour_f32: false,
             target: Target::Rgba8,
+            rt: 0,
         };
         let mesa = "16x4 %0 = @load_blend_input_pan
 32 %1 = @load_cumulative_coverage_pan
@@ -3360,7 +3366,7 @@ mod tests {
         let zero = Factor { base: Base::One, invert: true };
         let cc = Factor { base: Base::ConstColor, invert: false };
         let c = Channel { func: Func::Add, src: zero, dst: cc };
-        let key = Key { rgb: c, alpha: c, mask: 0xf, samples: 1, colour_f32: false, target: Target::Rgb565 };
+        let key = Key { rgb: c, alpha: c, mask: 0xf, samples: 1, colour_f32: false, target: Target::Rgb565, rt: 0 };
         let mesa = "32 %0 = @load_cumulative_coverage_pan
 32 %1 = load_const (0x0000001f)
 32 %2 = iand %0, %1

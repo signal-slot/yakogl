@@ -28,7 +28,7 @@ use super::super::draw::{
     draw_box, push_word, sysval, ubo_block_bytes, ComponentType, Cull, DrawCall, PushWord, StencilFace, Sysval,
     TargetFormat, Topology, VertexAttribute,
 };
-use super::super::frame::{npot_divisor, FrameError, FIXED_POINT_SIZE};
+use super::super::frame::{npot_divisor, FrameError, FIXED_POINT_SIZE, MAX_COLOUR_TARGETS};
 use super::super::genxml::v7::{
     Attribute, AttributeBuffer, AttributeBufferContinuationNpot, AttributeType, Blend, BlendEquation,
     BlendFixedFunction, BlendFunction, BlendMode, BlendOperandA, BlendOperandB, BlendOperandC, BlendShader, ComputeJob,
@@ -355,9 +355,25 @@ fn attribute_buffer(
     )
 }
 
+/// What a draw does with one render target.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Output {
+    /// The channels it writes (bit 0 R .. 3 A).
+    pub mask: u8,
+    /// Its blend; None for off.
+    pub blend: Option<blend::Blending>,
+    /// The address of the target's blend shader, when it needs one
+    /// ([`needs_shader`]).
+    pub shader: Option<u64>,
+}
+
+/// A frame's outputs, by slot; those of an empty slot are not read.
+pub type Outputs = [Output; MAX_COLOUR_TARGETS];
+
 /// The per-target blend facts of `panfrost_create_blend_state`
-/// (G/pan_cmdstream.c:4364-4410) for target 0: enabled (a channel written),
+/// (G/pan_cmdstream.c:4364-4410) of one target: enabled (a channel written),
 /// opaque, the destination loaded, `alpha_zero_nop`, `alpha_one_store`.
+#[derive(Clone, Copy, Default)]
 struct BlendInfo {
     enabled: bool,
     opaque: bool,
@@ -366,9 +382,9 @@ struct BlendInfo {
     alpha_one_store: bool,
 }
 
-fn blend_info(d: &DrawCall<'_, Program<'_>>) -> BlendInfo {
-    let mask = u32::from(d.colour_mask & 0xf);
-    let b = d.blend.as_ref();
+fn blend_info(o: &Output) -> BlendInfo {
+    let mask = u32::from(o.mask & 0xf);
+    let b = o.blend.as_ref();
     BlendInfo {
         enabled: mask != 0,
         /* `pan_blend_is_opaque` (L/pan_blend.c:430-458): every channel
@@ -382,17 +398,17 @@ fn blend_info(d: &DrawCall<'_, Program<'_>>) -> BlendInfo {
     }
 }
 
-/// `panfrost_fs_required` (G/pan_cmdstream.h:199-233) for one colour
-/// target: side effects, alpha to coverage, a channel written, or a depth
-/// or stencil the shader writes.
-fn fs_required(d: &DrawCall<'_, Program<'_>>) -> bool {
+/// The slots of the frame's targets (`backed`) whose facts `f` holds of.
+fn slots(bi: &[BlendInfo; MAX_COLOUR_TARGETS], backed: u32, f: impl Fn(&BlendInfo) -> bool) -> u32 {
+    backed & bi.iter().enumerate().fold(0, |m, (i, b)| m | u32::from(f(b)) << i)
+}
+
+/// `panfrost_fs_required` (G/pan_cmdstream.h:199-233): side effects, alpha
+/// to coverage, a channel of a target written (`enabled`, by slot), or a
+/// depth or stencil the shader writes.
+fn fs_required(d: &DrawCall<'_, Program<'_>>, enabled: u32) -> bool {
     let i = &d.fs.info.info;
-    i.can_discard
-        || i.writes_global
-        || d.alpha_to_coverage
-        || d.colour_mask & 0xf != 0
-        || i.writes_depth
-        || i.writes_stencil
+    i.can_discard || i.writes_global || d.alpha_to_coverage || enabled != 0 || i.writes_depth || i.writes_stencil
 }
 
 /// The fragment Renderer State: `panfrost_emit_frag_shader`
@@ -402,7 +418,12 @@ fn fs_required(d: &DrawCall<'_, Program<'_>>) -> bool {
 /// (:463-482), and the rasterizer's and depth/stencil state's words ORed
 /// in (`panfrost_create_rasterizer_state`, :4050-4076;
 /// `panfrost_create_depth_stencil_state`, :4222-4297).
-fn fragment_rsd(d: &DrawCall<'_, Program<'_>>, required: bool, bi: &BlendInfo) -> RendererState {
+fn fragment_rsd(
+    d: &DrawCall<'_, Program<'_>>,
+    required: bool,
+    bi: &[BlendInfo; MAX_COLOUR_TARGETS],
+    backed: u32,
+) -> RendererState {
     let fs = d.fs;
     let mut r = if required { shader_rsd(fs) } else { RendererState::default() };
     let p = &mut r.properties;
@@ -431,9 +452,13 @@ fn fragment_rsd(d: &DrawCall<'_, Program<'_>>, required: bool, bi: &BlendInfo) -
         p.zs_update_operation = if late_update { PixelKill::FORCE_LATE } else { best(eft) };
         p.pixel_kill_operation = if late_kill { PixelKill::FORCE_LATE } else { best(eft) };
         /* `pan_allow_forward_pixel_to_kill` (G/pan_cmdstream.h:98-111):
-         * one target, written unless masked off or not an output */
-        let rt_written = fs.info.info.colour_outputs & u32::from(bi.enabled) & 1;
-        p.allow_forward_pixel_to_kill = fs.info.can_fpk && rt_written == 1 && !d.alpha_to_coverage && !bi.load_dest;
+         * every target written (not masked off, an output of the program)
+         * and none read */
+        let rt_written = fs.info.info.colour_outputs & slots(bi, backed, |b| b.enabled);
+        p.allow_forward_pixel_to_kill = fs.info.can_fpk
+            && backed & !rt_written == 0
+            && !d.alpha_to_coverage
+            && slots(bi, backed, |b| b.load_dest) == 0;
     } else {
         /* `pan_merge_empty_fs` */
         p.shader_modifies_coverage = true;
@@ -449,10 +474,12 @@ fn fragment_rsd(d: &DrawCall<'_, Program<'_>>, required: bool, bi: &BlendInfo) -
      * FBO, kept for a window (st_atom_rasterizer.c) */
     r.properties.point_sprite_coord_origin_max_y = !d.flip_y;
     /* `panfrost_overdraw_alpha` (G/pan_cmdstream.h:124-139): only a backed
-     * target whose blend is off counts, by its flags */
-    let overdraw = |flag: bool| bi.enabled || flag;
-    r.multisample_misc.overdraw_alpha0 |= overdraw(bi.alpha_zero_nop);
-    r.multisample_misc.overdraw_alpha1 |= overdraw(bi.alpha_one_store);
+     * target whose blend is off counts, by its flags. Its argument is
+     * `zero` and its callers give 0 for alpha0 and 1 for alpha1
+     * (G/pan_cmdstream.c:598-599), so alpha0 takes `alpha_one_store` and
+     * alpha1 `alpha_zero_nop`: these are the words the GPU gets */
+    r.multisample_misc.overdraw_alpha0 |= slots(bi, backed, |b| !b.enabled && !b.alpha_one_store) == 0;
+    r.multisample_misc.overdraw_alpha1 |= slots(bi, backed, |b| !b.enabled && !b.alpha_zero_nop) == 0;
     r.stencil_mask_misc.alpha_to_coverage = d.alpha_to_coverage;
     if let Some([factor, units]) = d.polygon_offset {
         /* `panfrost_z_depth_offset` (:443-453): a fixed-point depth
@@ -511,23 +538,27 @@ pub(super) fn blend_off() -> Result<[u8; 16], FrameError> {
     Ok(b)
 }
 
-/// Whether blend `b` (None: off) into layout `t`, with a channel written and
-/// not opaque, is a blend shader's (`panfrost_get_blend`,
+/// Whether blend `b` (None: off) into layout `t` in slot `rt`, with a
+/// channel written and not opaque, is a blend shader's (`panfrost_get_blend`,
 /// G/pan_context.c:170-200): any into a layout the fixed-function unit does
-/// not blend, a colour mask alone too.
-pub fn needs_shader(b: Option<&blend::Blending>, colour: &[f32; 4], t: TargetFormat) -> bool {
-    t.raw().is_some() || b.is_some_and(|b| blend::needs_shader(b, colour))
+/// not blend, a colour mask alone too; and on arch 7 any that reads the
+/// blend constant past target 0 (`pan_blend_supports_constant`,
+/// L/pan_blend.h:93-97).
+pub fn needs_shader(b: Option<&blend::Blending>, colour: &[f32; 4], t: TargetFormat, rt: usize) -> bool {
+    t.raw().is_some() || b.is_some_and(|b| blend::needs_shader(b, colour) || (rt > 0 && blend::constant_mask(b) != 0))
 }
 
-/// Render target 0's Blend descriptor (`panfrost_emit_blend`,
-/// G/pan_cmdstream.c:285-427): off for a target no channel of which is
+/// The Blend descriptor of render target `rt`, whose output is `o`
+/// (`panfrost_emit_blend`, G/pan_cmdstream.c:285-427): off for a target no channel of which is
 /// written; a blend shader's when the blend needs one; else opaque or fixed
 /// function with the tile buffer's dithered format and the shader's
 /// register format.
 fn blend_descriptor(
     d: &DrawCall<'_, Program<'_>>,
+    o: &Output,
     bi: &BlendInfo,
     t: TargetFormat,
+    rt: usize,
     packed: &mut Packed,
 ) -> Result<[u8; 16], FrameError> {
     let replace =
@@ -540,19 +571,19 @@ fn blend_descriptor(
      * it reads differ (`panfrost_get_blend`, G/pan_context.c:170-200), is
      * a blend shader's, which the caller names; an opaque blend never is
      * (:186-187) */
-    let needs_shader = !bi.opaque && needs_shader(d.blend.as_ref(), &d.blend_color, t);
-    match (needs_shader, d.blend_shader) {
-        (true, Some(pc)) => return blend_shader_descriptor(d, bi, &f, pc),
+    let needs_shader = !bi.opaque && needs_shader(o.blend.as_ref(), &d.blend_color, t, rt);
+    match (needs_shader, o.shader) {
+        (true, Some(pc)) => return blend_shader_descriptor(d, bi, &f, pc, rt),
         (true, None) => return Err(FrameError::NotBuilt(NOT_BUILT_BLEND_SHADER)),
         (false, Some(_)) => return Err(FrameError::Invalid(INVALID_BLEND_SHADER)),
         (false, None) => {}
     }
-    let mask = u32::from(d.colour_mask & 0xf);
-    let equation = match &d.blend {
+    let mask = u32::from(o.mask & 0xf);
+    let equation = match &o.blend {
         Some(b) => blend::equation(b, mask),
         None => BlendEquation { rgb: replace, alpha: replace, color_mask: mask },
     };
-    let constant_mask = d.blend.as_ref().map_or(0, blend::constant_mask);
+    let constant_mask = o.blend.as_ref().map_or(0, blend::constant_mask);
     let blend_constant = if constant_mask != 0 {
         blend::constant(constant_mask, &d.blend_color).map_or(0, |c| blend::pack_constant(c, t.chan_size()))
     } else {
@@ -563,7 +594,7 @@ fn blend_descriptor(
     if mode == BlendMode::FIXED_FUNCTION && memory_format & 0xff == RgbComponentOrder::RGB1.0 {
         memory_format = memory_format & !0xff | RgbComponentOrder::RGBA.0;
     }
-    let mut register = d.fs.info.blend_types[0];
+    let mut register = d.fs.info.blend_types[rt];
     if d.fs.info.untyped_colour_outputs {
         register = register_format(register, t);
     }
@@ -579,7 +610,7 @@ fn blend_descriptor(
             mode,
             fixed_function: BlendFixedFunction {
                 num_comps: 4,
-                rt: 0,
+                rt: rt as u32,
                 alpha_zero_nop: !bi.opaque && bi.alpha_zero_nop,
                 alpha_one_store: !bi.opaque && bi.alpha_one_store,
                 conversion: InternalConversion {
@@ -595,12 +626,12 @@ fn blend_descriptor(
     packed.blend.get(&b, Blend::pack)
 }
 
-/// Render target 0's Blend descriptor with the blend shader at `pc`
+/// The Blend descriptor of target `rt` with the blend shader at `pc`
 /// (`panfrost_emit_blend`, G/pan_cmdstream.c:330-385 on v7): word 0's
 /// flags without a constant (the shader reads the constants from the
 /// sysvals), no equation (word 1 zero), mode Shader with the low 32 bits
 /// of the shader's address and the fragment program's return address
-/// (`binary + bifrost.blend[0].return_offset`, 0 when the program ends with
+/// (`binary + bifrost.blend[rt].return_offset`, 0 when the program ends with
 /// its `BLEND`). The two programs share the upper 32 bits (Mesa asserts
 /// it, :366-372).
 fn blend_shader_descriptor(
@@ -608,12 +639,13 @@ fn blend_shader_descriptor(
     bi: &BlendInfo,
     f: &TileFormat,
     pc: u64,
+    rt: usize,
 ) -> Result<[u8; 16], FrameError> {
     let fs = d.fs;
     if pc >> 32 != fs.binary >> 32 || pc & 0xf != 0 {
         return Err(FrameError::Invalid(INVALID_BLEND_SHADER));
     }
-    let ret = fs.info.blend_returns[0];
+    let ret = fs.info.blend_returns[rt];
     let return_value = if ret != 0 { (fs.binary + u64::from(ret)) as u32 } else { 0 };
     let replace =
         BlendFunction { a: BlendOperandA::SRC, b: BlendOperandB::SRC, c: BlendOperandC::ZERO, ..Default::default() };
@@ -807,29 +839,34 @@ fn attribute_tables(
     Ok((attr_bufs, attributes))
 }
 
-/// The fragment Renderer State with its Blend descriptors behind it.
+/// The fragment Renderer State with a Blend descriptor a target behind it.
 /// [`FragmentState`] has all it reads of the draw but the program and the
-/// frame's target.
+/// frame's targets.
 fn fragment_states(
     desc: &mut Arena,
-    packed: &mut Packed,
+    open: &mut OpenFrame,
     d: &DrawCall<'_, Program<'_>>,
-    format: TargetFormat,
+    outputs: &Outputs,
 ) -> Result<Block, FrameError> {
-    let required = fs_required(d);
-    let bi = blend_info(d);
-    /* one descriptor for the one target, and one for each output past it
+    let backed = open.backed();
+    let bi = outputs.each_ref().map(blend_info);
+    let required = fs_required(d, slots(&bi, backed, |b| b.enabled));
+    /* one descriptor a target, and one for each output past them
      * (dEQP fragdata.valid_dynamic_index stores all of gl_FragData's 8):
      * off, so that every BLEND the program runs reads one that writes
      * nothing, as arch 10's frame has them (src/mali/frame.rs). Mesa packs
      * the targets' alone (`MAX2(nr_cbufs, 1)`, G/pan_cmdstream.c:684-701),
      * and the other BLENDs read what its pool holds after them */
-    let blends = (u32::BITS - d.fs.info.info.colour_outputs.leading_zeros()).max(1) as usize;
+    let outputs_written = (u32::BITS - d.fs.info.info.colour_outputs.leading_zeros()) as usize;
+    let blends = outputs_written.max(open.rt_count).max(1);
     let fs_rsd = desc.alloc(RendererState::LENGTH + Blend::LENGTH * blends, 64)?;
-    desc.put(fs_rsd, 0, &packed.fragment.get(&fragment_rsd(d, required, &bi), RendererState::pack)?)?;
-    desc.put(fs_rsd, RendererState::LENGTH, &blend_descriptor(d, &bi, format, packed)?)?;
-    for k in 1..blends {
-        desc.put(fs_rsd, RendererState::LENGTH + Blend::LENGTH * k, &blend_off()?)?;
+    desc.put(fs_rsd, 0, &open.packed.fragment.get(&fragment_rsd(d, required, &bi, backed), RendererState::pack)?)?;
+    for k in 0..blends {
+        let b = match open.rts.get(k).copied().flatten() {
+            Some(rt) => blend_descriptor(d, &outputs[k], &bi[k], rt.target.format, k, &mut open.packed)?,
+            None => blend_off()?,
+        };
+        desc.put(fs_rsd, RendererState::LENGTH + Blend::LENGTH * k, &b)?;
     }
     Ok(fs_rsd)
 }
@@ -841,12 +878,31 @@ fn fragment_states(
 /// bounds of an indexed draw. A draw whose box is empty (the viewport and
 /// scissor leave no pixel) is not drawn (`scissor_culls_everything`,
 /// G/pan_cmdstream.c:819-820): `Ok(None)`.
+///
+/// Every target takes the draw's one mask and blend, and target 0 its blend
+/// shader; [`add_draw_outputs`] takes them a target.
 pub fn add_draw(
     desc: &mut Arena,
     varyings: &mut Pool,
     ctx: &Context,
     open: &mut OpenFrame,
     d: &DrawCall<'_, Program<'_>>,
+    bounds: Option<IndexBounds>,
+) -> Result<Option<DrawBlocks>, FrameError> {
+    let mut outputs = [Output { mask: d.colour_mask, blend: d.blend, shader: None }; MAX_COLOUR_TARGETS];
+    outputs[0].shader = d.blend_shader;
+    add_draw_outputs(desc, varyings, ctx, open, d, &outputs, bounds)
+}
+
+/// [`add_draw`] with what the draw does with each target; `d`'s own mask,
+/// blend and blend shader are not read.
+pub fn add_draw_outputs(
+    desc: &mut Arena,
+    varyings: &mut Pool,
+    ctx: &Context,
+    open: &mut OpenFrame,
+    d: &DrawCall<'_, Program<'_>>,
+    outputs: &Outputs,
     bounds: Option<IndexBounds>,
 ) -> Result<Option<DrawBlocks>, FrameError> {
     /* the last draw is this one from here on, however it ends: only the job
@@ -1100,11 +1156,11 @@ pub fn add_draw(
         }
     };
     out.vertex_renderer_state = Some(vs_rsd);
-    let state = FragmentState::of(d);
+    let state = FragmentState::of(d, outputs);
     let fs_rsd = match open.repeat.fragment.filter(|k| k.0 == state) {
         Some((_, b)) => b,
         None => {
-            let b = fragment_states(desc, &mut open.packed, d, t.format)?;
+            let b = fragment_states(desc, open, d, outputs)?;
             open.repeat.fragment = open.repeat.keeps().then_some((state, b));
             b
         }

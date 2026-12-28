@@ -43,10 +43,10 @@ OUT = os.path.join(ROOT, "tools", "mali", "testdata", "v7", "internal")
 TRI = [os.path.join(HERE, "tri", "pf_tri.vert"), os.path.join(HERE, "tri", "pf_tri.frag")]
 
 
-def pan_blend(fmt, equation):
-    """The name Mesa gives the blend shader of render target 0 in
+def pan_blend(fmt, equation, rt=0):
+    """The name Mesa gives the blend shader of render target `rt` in
     PIPE_FORMAT_<fmt> (`GENX(pan_blend_create_shader)`, pan_blend.c:807-814)."""
-    return "pan_blend(rt=0,fmt=PIPE_FORMAT_%s,nr_samples=0,equation=%s)" % (fmt, equation)
+    return "pan_blend(rt=%d,fmt=PIPE_FORMAT_%s,nr_samples=0,equation=%s)" % (rt, fmt, equation)
 
 
 # the constant colour against its inverse, and the constant of gl_test case 8
@@ -283,6 +283,22 @@ PROGRAMS = {
         ),
         ["--blend-func", "ONE_MINUS_DST_ALPHA,ONE_MINUS_SRC_ALPHA,ONE,ZERO"],
     ),
+    # targets past the first: v7's fixed function has no blend constant there
+    # (`pan_blend_supports_constant`), and the program names its target
+    "blend_const_alpha_rt1": (
+        pan_blend(
+            "R8G8B8A8_UNORM",
+            "RGB(func=add,src_factor=const_alpha,dst_factor=-const_alpha);"
+            "A(func=add,src_factor=const_alpha,dst_factor=-const_alpha)",
+            1,
+        ),
+        ["--target", "rgba8,rgba8", "--blend-func", "CONSTANT_ALPHA,ONE_MINUS_CONSTANT_ALPHA", "--blend-color",
+         "0,0,0,0.5"],
+    ),
+    "blend_mask_rgba8ui_rt3": (
+        pan_blend("R8G8B8A8_UINT", "replace(RB)", 3),
+        ["--target", "rgba8,rgba8,rgba8,rgba8ui", "--color-mask", "1,0,1,0"],
+    ),
     "blend_max": (
         pan_blend(
             "R8G8B8A8_UNORM",
@@ -347,19 +363,24 @@ def chunk_of(lines, program):
     return found[0]
 
 
-def files_of(chunk, trace):
+def files_of(chunk, trace, program):
+    """The files of a program's prints. The code comes from the trace, where
+    pandecode disassembles the blend shader of render target 0 alone (its
+    `rt_count` is 1 for a tiler job, decode_jm.c): one of another target has
+    its NIR and its three BIR prints, no `.fs.code`."""
     dumps = nir_refs.cut_dumps(chunk)
     if len(dumps) != 1:
         raise RefError("%d NIR prints in the program's chunk" % len(dumps))
     prera, postra, sched, disasm = bir_refs.cut_prints(chunk)
-    code = bir_refs.program_bytes(trace, disasm)
-    return {
+    files = {
         "fs.nir": nir_refs.normalise(dumps[0][1]),
         "fs.prera.bir": prera,
         "fs.postra.bir": postra,
         "fs.sched.bir": sched,
-        "fs.code": code.hex() + "\n",
     }
+    if not program.startswith("pan_blend(") or program.startswith("pan_blend(rt=0,"):
+        files["fs.code"] = bir_refs.program_bytes(trace, disasm).hex() + "\n"
+    return files
 
 
 def main(argv):
@@ -394,7 +415,7 @@ def main(argv):
                     os.makedirs(d)
                     scenes[key] = draw(inst, args, d)
                 lines, trace = scenes[key]
-                files = files_of(chunk_of(lines, program), trace)
+                files = files_of(chunk_of(lines, program), trace, program)
             except (RefError, bir_refs.BirError, nir_refs.DumpError, OSError) as e:
                 print("ERROR %s %s" % (name, e))
                 fail = 1

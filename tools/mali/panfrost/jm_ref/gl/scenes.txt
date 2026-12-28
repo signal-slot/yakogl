@@ -96,6 +96,33 @@ rgba8ui_mask ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rgba8ui --colo
 rgba32i_mask ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rgba32i --color-mask 0,1,0,1
 rgba8ui_clear_scissor ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rgba8ui --second-frame --second-clear colour --second-clear-scissor 8,4,40,30
 rg32i_clear_scissor ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rg32i --second-frame --second-clear colour --second-clear-scissor 8,4,40,30
+# several render targets (ES 3.0's four draw buffers): their part of the tile
+# buffer and its tile size, a Blend and a Render Target descriptor each, the
+# blend shader of a target its own (v7's fixed function has no constant past
+# target 0), one preload program for the targets the frame keeps
+mrt2 mrt.vert mrt2.frag --target rgba8,rgba8
+mrt4 mrt.vert mrt4.frag --target rgba8,rgba8,rgba8,rgba8
+mrt_formats mrt.vert mrt4.frag --target rgba8,rgba16f,rgb10_a2,srgb8_alpha8
+mrt_wide mrt.vert mrt4.frag --target rgba32ui,rgba32i,rgba32ui,rgba32i
+mrt_one_output mrt.vert mrt1.frag --target rgba8,none,rgba8
+mrt_zs mrt.vert mrt2.frag --target rgba8,rgba8 --depth-stencil
+mrt_mask mrt.vert mrt2.frag --target rgba8,rgba8 --color-mask 1,0,1,0
+mrt_mask_formats mrt.vert mrt4.frag --target rgba8,rgba16f,rgba8ui,rgb10_a2 --color-mask 1,0,1,0
+mrt_blend mrt.vert mrt2.frag --target rgba8,rgba16f --blend-func SRC_ALPHA,ONE_MINUS_SRC_ALPHA
+mrt_blend_int mrt.vert mrt2.frag --target rgba8ui,rgba8 --blend-func SRC_ALPHA,ONE_MINUS_SRC_ALPHA
+mrt_blend_const mrt.vert mrt2.frag --target rgba8,rgba8 --blend-func CONSTANT_ALPHA,ONE_MINUS_CONSTANT_ALPHA --blend-color 0,0,0,0.5
+mrt_preload mrt.vert mrt4.frag --target rgba8,rgba8,rgba8,rgba8 --second-frame
+mrt_preload_formats mrt.vert mrt4.frag --target rgba8ui,rgba8,rgba8i,rgba8ui --second-frame
+mrt_clear_scissor mrt.vert mrt2.frag --target rgba8,rgba8 --second-frame --second-clear colour --second-clear-scissor 8,4,40,30
+mrt_clear_mask mrt.vert mrt2.frag --target rgba8,rgba8 --second-frame --second-clear colour --second-clear-mask 1,0,1,0
+mrt_clear_buffer mrt.vert mrt2.frag --target rgba8,rgba8 --second-frame --second-clear-buffer 1
+mrt_clear_buffer_scissor mrt.vert mrt4.frag --target rgba8,none,rgba8ui,rgba8 --second-frame --second-clear-buffer 2 --second-clear-scissor 8,4,40,30
+# a GL_NONE draw buffer before a target and between two: Mesa's dummy render
+# target in its slot
+mrt_lead mrt.vert mrt2.frag --target none,rgba8
+mrt_gap mrt.vert mrt4.frag --target rgba8,none,rgba8
+mrt_gap_preload mrt.vert mrt4.frag --target rgba8,none,rgba8 --second-frame
+mrt_gap_clear_scissor mrt.vert mrt4.frag --target rgba8,none,rgba8 --second-frame --second-clear colour --second-clear-scissor 8,4,40,30
 # indices in an element buffer, read in place: the vertex job's bounds
 # from the per-buffer min/max cache (smallest index above 0, an offset
 # into the buffer); u8 indices too, which Mesa reads in place and the GL

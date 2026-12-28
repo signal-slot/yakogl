@@ -17,9 +17,9 @@
 //! kept here ([`super::frame::OpenFrame::undo`]).
 
 use super::super::arena::Block;
-use super::super::blend::Blending;
 use super::super::draw::{DepthStencilState, DrawCall, PushWord, SampledTexture, VertexAttribute};
 use super::super::genxml::v7::{AttributeBuffer, IndexedVertexJob};
+use super::draw::Outputs;
 use super::program::Program;
 
 /// The attributes and the textures a stage has are kept up to these many: a
@@ -109,31 +109,27 @@ impl TextureBlocks {
 }
 
 /// What the fragment Renderer State and its Blend descriptors are made of
-/// beside the programs and the frame's target. The floats are their bits:
+/// beside the programs and the frame's targets. The floats are their bits:
 /// a zero's sign is in the descriptor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FragmentState {
     zs: DepthStencilState,
     polygon_offset: Option<[u32; 2]>,
     flip_y: bool,
-    colour_mask: u8,
-    blend: Option<Blending>,
+    outputs: Outputs,
     blend_color: [u32; 4],
-    blend_shader: Option<u64>,
     counts_samples: bool,
     alpha_to_coverage: bool,
 }
 
 impl FragmentState {
-    pub fn of(d: &DrawCall<'_, Program<'_>>) -> Self {
+    pub fn of(d: &DrawCall<'_, Program<'_>>, outputs: &Outputs) -> Self {
         FragmentState {
             zs: d.zs,
             polygon_offset: d.polygon_offset.map(|o| o.map(f32::to_bits)),
             flip_y: d.flip_y,
-            colour_mask: d.colour_mask,
-            blend: d.blend,
+            outputs: *outputs,
             blend_color: d.blend_color.map(f32::to_bits),
-            blend_shader: d.blend_shader,
             counts_samples: d.occlusion_query.is_some(),
             alpha_to_coverage: d.alpha_to_coverage,
         }

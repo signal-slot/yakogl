@@ -126,7 +126,7 @@ pub const DRAW_TARGETS: usize = 4;
 /// says so when its bring-up finds one (src/mali/backend_jm.rs) and takes it
 /// back at its shutdown. The constants above are arch 10's; what differs on
 /// arch 7 and is no entry of the back end's table (`mali::backend::jm_table`)
-/// is asked through [`draw_targets`], [`renders_srgb`],
+/// is asked through [`state_per_target`], [`renders_srgb`],
 /// [`renders_rgb10a2`] and [`integer_rt_formats`].
 static JOB_MANAGER: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
@@ -138,17 +138,6 @@ pub fn set_job_manager(on: bool) {
 /// Whether the GPU at hand is a job manager's ([`set_job_manager`]).
 pub fn job_manager() -> bool {
     JOB_MANAGER.load(core::sync::atomic::Ordering::Relaxed)
-}
-
-/// The colour targets one draw writes on the GPU at hand: [`DRAW_TARGETS`],
-/// and one on a job manager's, whose frame builder refuses a second one
-/// (src/mali/arch.rs `NOT_BUILT_JM_TARGETS`).
-pub fn draw_targets() -> usize {
-    if job_manager() {
-        1
-    } else {
-        DRAW_TARGETS
-    }
 }
 
 /// Whether the GPU at hand renders into the sRGB surface

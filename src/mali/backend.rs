@@ -908,7 +908,7 @@ const NO_BLEND_SHADER: BlendShaderProgram = BlendShaderProgram {
         use crate::shaderc::online::mali::blend::{Base, Channel, Factor, Func, Key, Target};
         let zero = Factor { base: Base::One, invert: true };
         let c = Channel { func: Func::Add, src: zero, dst: zero };
-        Key { rgb: c, alpha: c, mask: 0, samples: 0, colour_f32: false, target: Target::Rgba8 }
+        Key { rgb: c, alpha: c, mask: 0, samples: 0, colour_f32: false, target: Target::Rgba8, rt: 0 }
     },
     n: 0,
     words: [0; BLEND_SHADER_WORDS],
