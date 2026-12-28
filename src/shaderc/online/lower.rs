@@ -14546,14 +14546,6 @@ mod local_struct_tests {
         }
     }
 
-    fn err<'a>(buf: &'a mut [u8], src: &'a str) -> &'a str {
-        let a = Arena::new(buf);
-        match compile_to_ir(&a, Stage::Vertex, src) {
-            Ok(_) => panic!("expected an error"),
-            Err(e) => e.msg,
-        }
-    }
-
     fn widths(m: &ir::Module) -> [u8; 8] {
         let mut w = [0u8; 8];
         for (i, d) in m.locals.iter().enumerate().take(8) {
