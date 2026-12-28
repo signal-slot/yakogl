@@ -569,7 +569,10 @@ struct Opts {
 
 /// How long a killed child may take to be reaped (a child stuck in the
 /// kernel cannot die: past this no other child may start), and how long the
-/// output pipe may stay open after the child is gone (pf_gltest's graces).
+/// output pipe may stay open with nothing in it after the child is gone.
+/// Lines still in it are read however long that takes: each case's start
+/// syncs the in-flight file, so on a slow disk the child can end many cases
+/// ahead of the reader.
 const REAP_GRACE: Duration = Duration::from_secs(5);
 const PIPE_GRACE: Duration = Duration::from_secs(4);
 
@@ -743,6 +746,7 @@ impl Run<'_> {
         let (mut hung, mut killed, mut unreaped, mut stop) = (false, false, false, None);
         let mut last = Instant::now();
         loop {
+            let mut quiet = false;
             match rx.recv_timeout(Duration::from_millis(100)) {
                 Ok(Some(l)) => {
                     let _ = writeln!(log, "{l}");
@@ -779,7 +783,7 @@ impl Run<'_> {
                     }
                 }
                 Ok(None) | Err(mpsc::RecvTimeoutError::Disconnected) => eof = true,
-                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Timeout) => quiet = true,
             }
             if status.is_none() {
                 if let Ok(Some(st)) = ch.try_wait() {
@@ -799,7 +803,7 @@ impl Run<'_> {
                     break;
                 }
             }
-            if gone_at.is_some_and(|t| t.elapsed() >= PIPE_GRACE) {
+            if quiet && gone_at.is_some_and(|t| t.max(last).elapsed() >= PIPE_GRACE) {
                 println!(
                     "pf_deqp: child p{seq}: its output stayed open past it (a straggler left its group); abandoned"
                 );
