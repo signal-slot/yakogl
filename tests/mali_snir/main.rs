@@ -28,6 +28,7 @@ mod aggsel;
 mod atanmp;
 mod barecall;
 mod boolvec;
+mod builtin_order;
 mod builtinconst;
 mod bvec_allany;
 mod cfold3_vec3;

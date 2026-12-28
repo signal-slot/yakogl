@@ -475,6 +475,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         /* after the previous statement, as `Site::temp` places one */
         let at = self.statement_start();
         let was = self.b.cursor;
+        let unmade = self.same_place(was, at);
         self.b.cursor = at;
         let chain = self.chain[i];
         self.chain[i] = Chain::No;
@@ -508,7 +509,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         };
         self.store_deref(deref, made, comps, (1 << comps) - 1)?;
         self.end_statement()?;
-        if was != at {
+        if !unmade {
             self.b.cursor = was;
         }
         match self.retvals.as_mut_slice().iter_mut().find(|e| e.0 == x) {
@@ -670,6 +671,7 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
          * Tx::lhs places a left-hand side */
         let at = self.t.statement_start();
         let was = self.t.b.cursor;
+        let unmade = self.t.same_place(was, at);
         self.t.b.cursor = at;
         let var = if self.t.medium(ValueId(self.c.r)) {
             self.t.half_temp("compiler_temp", comps)?
@@ -685,7 +687,7 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         let value = t.swizzle(v.src, comps)?;
         t.store_deref(deref, value, comps, (1 << comps) - 1)?;
         t.end_statement()?;
-        if was != at {
+        if !unmade {
             t.b.cursor = was;
         }
         Ok(var)
@@ -699,6 +701,7 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         /* before the caller's statement, as [`Site::temp`] */
         let at = self.t.statement_start();
         let was = self.t.b.cursor;
+        let unmade = self.t.same_place(was, at);
         self.t.b.cursor = at;
         let var = if self.t.medium(ValueId(self.c.r)) {
             self.t.half_temp("compiler_temp", comps)?
@@ -718,7 +721,7 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
             t.store_deref(deref, value, comps, 1 << i)?;
             t.end_statement()?;
         }
-        if was != at {
+        if !unmade {
             self.t.b.cursor = was;
         }
         Ok(var)
@@ -735,6 +738,7 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         /* before the caller's statement, as `temp` */
         let at = self.t.statement_start();
         let was = self.t.b.cursor;
+        let unmade = self.t.same_place(was, at);
         self.t.b.cursor = at;
         let var = if self.t.medium(ValueId(self.c.r)) {
             self.t.half_temp(name, comps)?
@@ -763,7 +767,7 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         let t = &mut *self.t;
         t.b.pop_if(nif);
         t.enter();
-        if was != at {
+        if !unmade {
             t.b.cursor = was;
         }
         Ok(var)

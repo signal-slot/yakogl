@@ -1186,6 +1186,18 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
     }
 
+    /// Nothing is made between the start `at` of the statement and `was`,
+    /// where the walk is: the walk then goes on where the statements made
+    /// at `at` end, in another block when an `if` is among them. The end of
+    /// a block is the place after its last instruction by another name.
+    fn same_place(&self, was: Cursor, at: Cursor) -> bool {
+        let before = |c: Cursor| match c {
+            Cursor::AfterBlock(b) => self.b.sh.block_last_instr(b),
+            c => self.mark(c),
+        };
+        before(was) == before(at)
+    }
+
     fn made_since(&self, mark: InstrId) -> InstrId {
         if mark.is_none() {
             self.b.sh.block_first_instr(self.block)
