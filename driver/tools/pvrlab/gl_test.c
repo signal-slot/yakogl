@@ -12037,6 +12037,11 @@ static void zsa_judge(const char *what, bool pass_below, uint32_t top, uint32_t 
 		       first / TW, s_px[first]);
 }
 
+/* the last framebuffer status the two scenes got: ES 3.0 4.4.4.2 lets an
+ * implementation refuse separate depth and stencil images with
+ * GL_FRAMEBUFFER_UNSUPPORTED, and then the case is a SKIP by name */
+static GLenum zsa_status = GL_FRAMEBUFFER_COMPLETE;
+
 /* SharedDepthbufferTest: fbo B shares fbo A's depth, each has its stencil */
 static bool zsa_shared(GLuint prog, uint32_t *right, uint32_t *wrong, uint32_t *judged, const char *what)
 {
@@ -12050,8 +12055,9 @@ static bool zsa_shared(GLuint prog, uint32_t *right, uint32_t *wrong, uint32_t *
 		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, col[i], 0);
 		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth);
 		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, st[i]);
-		if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-			pr_err("gl_test: zsapart: fbo %d incomplete\n", i);
+		zsa_status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+		if (zsa_status != GL_FRAMEBUFFER_COMPLETE) {
+			pr_err("gl_test: zsapart: fbo %d incomplete, status 0x%04x\n", i, (unsigned)zsa_status);
 			return false;
 		}
 	}
@@ -12092,8 +12098,9 @@ static bool zsa_recreate(GLuint prog, uint32_t *right, uint32_t *wrong, uint32_t
 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, col, 0);
 	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth);
 	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, st);
-	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-		pr_err("gl_test: zsapart: the recreate fbo is incomplete\n");
+	zsa_status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+	if (zsa_status != GL_FRAMEBUFFER_COMPLETE) {
+		pr_err("gl_test: zsapart: the recreate fbo is incomplete, status 0x%04x\n", (unsigned)zsa_status);
 		return false;
 	}
 	glViewport(0, 0, TW, TH);
@@ -12147,6 +12154,15 @@ static int case_zsapart(void)
 			snprintf(what, sizeof(what), "%s, %s", scene ? "recreate_stencilbuffer" : "shared_depthbuffer",
 				 split ? "apart" : "one buffer");
 			if (!(scene ? zsa_recreate : zsa_shared)(prog, &right, &wrong, &judged, what)) {
+				if (zsa_status == GL_FRAMEBUFFER_UNSUPPORTED && ok) {
+					pr_info("gl_test: case 123 zsapart: SKIP (GL_FRAMEBUFFER_UNSUPPORTED: this "
+						"ES 3.0 library refuses separate depth and stencil images)\n");
+					zsa_split(was);
+					glBindFramebuffer(GL_FRAMEBUFFER, 0);
+					glUseProgram(0);
+					glDeleteProgram(prog);
+					return -3;
+				}
 				ok = false;
 				continue;
 			}
@@ -25994,7 +26010,11 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 	/* every GPU; not in the default set (a probe, see case_fshprobe) */
 	case 166: rc = case_fshprobe(); break;
 #if defined(GL_TEST_V3D) || (defined(GL_TEST_PVR) && defined(GL_TEST_KNOBS))
-	case 123: rc = case_zsapart(); break;
+	case 123:
+		rc = case_zsapart();
+		if (rc == -3)
+			return -3; /* skipped by name: ES 3.0 refuses separate depth and stencil */
+		break;
 #endif
 	case 112: rc = case_affectand(); break;
 	case 113: rc = case_cubemap(); break;
