@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-28-imx8mn-display-b5b51ed7: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the i.MX 8M Nano EVK
+board=imx8mn
+set=display
+commit=b5b51ed7862b2864ce2bb144ea5d0e128896f84f
+date=2026-12-28
+result=cases
+scope=imx8mn_display800 (CPU-drawn 800x800 picture over LCDIF -> DSIM -> ADV7535 to HDMI), two U-Boot one-shots over the serial console (uboot-loady) from a cold start, measured on the i.MX 8M Nano EVK; the NanoKVM kvm-imx8m-nano region compare (c11) and the mode the KVM reads under the Waveshare panel's EDID (c12)
