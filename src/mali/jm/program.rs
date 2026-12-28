@@ -26,6 +26,15 @@ pub enum Stage {
     Fragment,
 }
 
+/// The scalar type of a vertex input
+/// ([`ProgramInfo::attribute_types`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AttributeBase {
+    Float,
+    Int,
+    Uint,
+}
+
 /// Where a varying record points (`panfrost_bi_emit_varying`,
 /// pan_cmdstream.c:2705-2738): gl_Position and gl_PointSize go to their
 /// own buffers, every other varying to the general buffer.
@@ -107,6 +116,9 @@ pub struct ProgramInfo<'a> {
     pub preload: u64,
     /// `attribute_count`: a vertex shader's attribute records.
     pub attribute_count: u32,
+    /// The scalar type each record's variable has: the type of the record's
+    /// format (`draw.rs`); a record past the slice is a float's.
+    pub attribute_types: &'a [AttributeBase],
     /// The varying records ([`Varying`]): a vertex shader's written, a
     /// fragment shader's read. Their count is the Renderer State's
     /// `Varying count` (`varyings.formats.count`).

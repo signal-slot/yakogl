@@ -41,7 +41,8 @@ already declared, `uniforms()`) gets component c (column-major for a matrix)
 = 16 * (k + 1) + c, an integer fp16 holds exactly. Without it every uniform
 is 0 and a uniform word cannot be told from a zero pad. An `int` / `ivecN`
 uniform gets the same values as integers, a `bool` / `bvecN` one true where
-c is even and false where it is odd (`uniform_components()`).
+c is even and false where it is odd (`uniform_components()`), a `uint` /
+`uvecN` one the integers with glUniform*uiv.
 
 A uniform of a named struct type (`struct S { ... }; uniform S u;`, or an
 array of them, `uniform S u[3];`) is set member by member through the
@@ -219,7 +220,9 @@ program without that first line takes the ES 2.0 path above unchanged.
 GL_COMPARE_REF_TO_TEXTURE, as the case sets it: the first such sampler
 GL_LESS and GL_NEAREST, the next ones GL_GEQUAL and GL_LINEAR, and
 `--uniform-values` sets `int` / `ivecN` and `bool` / `bvecN` uniforms with
-glUniform*iv.
+glUniform*iv. An `int` / `ivecN` or `uint` / `uvecN` attribute gets an
+integer array (glVertexAttribIPointer of GL_INT or GL_UNSIGNED_INT,
+`attribute_integers_es3()`), its trace record an integer format.
 
 `--instances N` draws with glDrawArraysInstanced(…, 0, 6, N) instead of
 glDrawArrays. `--divisors D0,D1,...` (ES 3 path, one value per `in` of the
@@ -282,7 +285,7 @@ GL_STENCIL_OPS = {"KEEP": 0x1E00, "ZERO": 0, "REPLACE": 0x1E01, "INCR": 0x1E02, 
                   "INVERT": 0x150A, "INCR_WRAP": 0x8507, "DECR_WRAP": 0x8508}
 GL_CULL_FACE, GL_FRONT, GL_BACK, GL_CW, GL_CCW = 0x0B44, 0x0404, 0x0405, 0x0900, 0x0901
 GL_POLYGON_OFFSET_FILL, GL_SCISSOR_TEST = 0x8037, 0x0C11
-GL_UNSIGNED_SHORT, GL_UNSIGNED_INT = 0x1403, 0x1405
+GL_UNSIGNED_SHORT, GL_INT, GL_UNSIGNED_INT = 0x1403, 0x1404, 0x1405
 GL_ELEMENT_ARRAY_BUFFER = 0x8893
 GL_ANY_SAMPLES_PASSED_EXT = 0x8C2F
 BLEND_FACTORS = {
@@ -357,6 +360,19 @@ def attribute_sizes_es3(text):
     return sizes
 
 
+def attribute_integers_es3(text):
+    """Name -> GL_INT or GL_UNSIGNED_INT of the integer `in` declarations of
+    a GLSL ES 3.00 vertex shader."""
+    types = {}
+    decl = re.compile(r"^\s*(?:layout\s*\([^)]*\)\s*)?in\s+(?:(?:highp|mediump|lowp)\s+)?(\w+)\s+(.*?)\s*;\s*$", re.S)
+    for top, kind, chunk in u.es100_statements(u.strip_comments(text)):
+        m = decl.match(chunk) if (top and kind == "stmt") else None
+        if m and re.match(r"(u?int|[iu]vec[234])$", m.group(1)):
+            for d in m.group(2).split(","):
+                types[d.strip()] = GL_UNSIGNED_INT if m.group(1)[0] == "u" else GL_INT
+    return types
+
+
 def instance_layout(sizes, divisors, instances):
     """The arrays of a `--divisors` draw: (vertex stride, instance stride,
     instance records, [(buffer, offset) per attribute]), buffer 0 the six
@@ -388,9 +404,12 @@ def attribute_columns(text):
     return cols
 
 
-INT_UNIFORM_COMPONENTS = {"int": 1, "ivec2": 2, "ivec3": 3, "ivec4": 4}
+INT_UNIFORM_COMPONENTS = {"int": 1, "ivec2": 2, "ivec3": 3, "ivec4": 4,
+                          "uint": 1, "uvec2": 2, "uvec3": 3, "uvec4": 4}
 BOOL_UNIFORM_COMPONENTS = {"bool": 1, "bvec2": 2, "bvec3": 3, "bvec4": 4}
 UNIFORM_COMPONENTS = {"float": 1, "vec2": 2, "vec3": 3, "vec4": 4, "mat2": 4, "mat3": 9, "mat4": 16}
+# the matrices of GLSL ES 3.00: matCxR, C columns of R components
+UNIFORM_COMPONENTS.update({"mat%dx%d" % (c, r): c * r for c in (2, 3, 4) for r in (2, 3, 4)})
 
 
 def uniforms(*texts):
@@ -415,8 +434,8 @@ def uniform_value(k, c):
 
 def uniform_components(k, ty):
     """What --uniform-values gives uniform k of type ty: (True, floats) for
-    a float, vector or matrix, (False, integers) for an int, ivecN, bool or
-    bvecN (a bool is true where its component is even, so a bvecN has both
+    a float, vector or matrix, (False, integers) for an int, ivecN, uint,
+    uvecN, bool or bvecN (a bool is true where its component is even, so a bvecN has both
     values), None for a type it does not set."""
     if ty in UNIFORM_COMPONENTS:
         return True, [uniform_value(k, c) for c in range(UNIFORM_COMPONENTS[ty])]
@@ -1014,12 +1033,14 @@ def main():
             loc = gl.glGetUniformLocation(prog, name.encode())
             if not floats:
                 vals = (C.c_int * n)(*values)
-                getattr(gl, "glUniform%div" % n)(loc, 1, vals)
+                getattr(gl, ("glUniform%duiv" if ty in ("uint", "uvec2", "uvec3", "uvec4") else "glUniform%div")
+                        % n)(loc, 1, vals)
                 print("gl_ref: uniform %s %s at %d = %s" % (ty, name, loc, " ".join("%d" % v for v in vals)))
                 continue
             vals = (C.c_float * n)(*values)
             if ty.startswith("mat"):
-                getattr(gl, "glUniformMatrix%dfv" % {4: 2, 9: 3, 16: 4}[n])(loc, 1, 0, vals)
+                size = ty[3:] if ty[3] != ty[-1] else ty[3]
+                getattr(gl, "glUniformMatrix%sfv" % size)(loc, 1, 0, vals)
             else:
                 getattr(gl, "glUniform%dfv" % n)(loc, 1, vals)
             print("gl_ref: uniform %s %s at %d = %s" % (ty, name, loc, " ".join("%g" % v for v in vals)))
@@ -1077,13 +1098,18 @@ def main():
                       file=sys.stderr)
                 return 2
             const_loc = locs[names.index(constant[0])]
+        integers = attribute_integers_es3(open(vs_path).read()) if es3 else {}
+        integers = {locs[names.index(n)]: t for n, t in integers.items() if n in names}
         for i in range(nloc):
             if i == const_loc:
                 gl.glVertexAttrib4f(i, *(C.c_float(v) for v in constant[1]))
                 print("gl_ref: attribute %s at %d constant %s" % (
                     constant[0], i, " ".join("%g" % v for v in constant[1])))
                 continue
-            gl.glVertexAttribPointer(i, 4, GL_FLOAT, 0, 0, zeros)
+            if i in integers:
+                gl.glVertexAttribIPointer(i, 4, integers[i], 0, zeros)
+            else:
+                gl.glVertexAttribPointer(i, 4, GL_FLOAT, 0, 0, zeros)
             gl.glEnableVertexAttribArray(i)
     gl.glViewport(*viewport)
     gl.glDepthRangef(C.c_float(near), C.c_float(far))

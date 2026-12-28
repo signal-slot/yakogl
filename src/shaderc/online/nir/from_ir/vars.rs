@@ -441,7 +441,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             Op::LoadInput { slot, .. } => {
                 let k = m.inputs.iter().position(|d| d.slot() == slot).ok_or(shape("an input with no declaration"))?;
                 let d = m.inputs[k];
-                let (comps, _, cols) = float_type(d.gl_type).ok_or(shape("an input of a type other than float"))?;
+                /* an int or uint attribute of ES 3.00 too (int_bool.rs) */
+                let (comps, _, cols, base) = match slot {
+                    IoSlot::Attrib(_) => uniform_type(d.gl_type),
+                    _ => float_type(d.gl_type).map(|(c, r, k)| (c, r, k, BaseType::Float)),
+                }
+                .ok_or(shape("an input of a type other than float"))?;
                 if cols > 1 {
                     return Err(shape(match slot {
                         IoSlot::Attrib(_) => "a matrix attribute",
@@ -458,6 +463,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     };
                     self.inputs[k] =
                         self.var(mode::SHADER_IN, comps, 1, 0, super::io_precision::of(&d)?, location, d.name)?;
+                    self.b.sh.var_mut(self.inputs[k]).ty.base = base;
                 }
                 let deref = self.b.deref_var(self.inputs[k])?;
                 let def = self.load_deref(deref, comps)?;

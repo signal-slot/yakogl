@@ -59,7 +59,7 @@ use yakogl::gl::texture::{
     glActiveTexture, glBindTexture, glCompressedTexImage2D, glGenTextures, glTexImage2D, glTexParameteri,
 };
 use yakogl::gl::types::*;
-use yakogl::gl::vertex::{glEnableVertexAttribArray, glVertexAttrib4f, glVertexAttribPointer};
+use yakogl::gl::vertex::{glEnableVertexAttribArray, glVertexAttrib4f, glVertexAttribIPointer, glVertexAttribPointer};
 
 /// One line of jm_ref/scenes.txt.
 #[derive(Clone, Debug)]
@@ -500,15 +500,38 @@ fn sampler_leaves(texts: &[&str]) -> Vec<(String, String)> {
     out
 }
 
-/// The attributes of a GLSL ES 1.00 vertex shader in declaration order.
+/// A GLSL ES 3.00 source: gl_ref.py's ES 3 mode.
+fn is_es3(text: &str) -> bool {
+    text.starts_with("#version 300 es")
+}
+
+/// The integer array type of each attribute, `None` for a float's (gl_ref.py
+/// `attribute_integers_es3`).
+fn attribute_integers(vs: &str) -> Vec<Option<GLenum>> {
+    attribute_lines(vs)
+        .map(|l| match l.trim_end_matches(';').split_whitespace().rev().nth(1) {
+            Some("int" | "ivec2" | "ivec3" | "ivec4") => Some(GL_INT),
+            Some("uint" | "uvec2" | "uvec3" | "uvec4") => Some(GL_UNSIGNED_INT),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The attribute declarations of a vertex shader without their storage
+/// qualifier, one a line: `attribute`, or `in` in GLSL ES 3.00.
+fn attribute_lines(vs: &str) -> impl Iterator<Item = &str> {
+    let q = if is_es3(vs) { "in " } else { "attribute " };
+    vs.lines().filter_map(move |l| l.trim().strip_prefix(q))
+}
+
+/// The attributes of a vertex shader in declaration order.
 fn attributes(vs: &str) -> Vec<String> {
     attribute_widths(vs).into_iter().map(|(n, _)| n).collect()
 }
 
 /// [`attributes`] with the locations each covers (a matN N, any other 1).
 fn attribute_widths(vs: &str) -> Vec<(String, u32)> {
-    vs.lines()
-        .filter_map(|l| l.trim().strip_prefix("attribute "))
+    attribute_lines(vs)
         .filter_map(|l| {
             let w: Vec<&str> = l.trim_end_matches(';').split_whitespace().collect();
             let width = match w.iter().rev().nth(1).copied() {
@@ -592,7 +615,7 @@ static CURRENT: std::sync::Mutex<Option<(usize, usize)>> = std::sync::Mutex::new
 /// scene starts from GL's initial state, as each gl_ref.py run does. The
 /// previous scene's context and surface are destroyed first (an OSAL that
 /// keeps freed memory, as the host test's mock, keeps their frames).
-fn egl() -> Result<(), String> {
+fn egl(version: EGLint) -> Result<(), String> {
     // SAFETY: plain EGL calls on this thread.
     unsafe {
         let dpy = eglGetDisplay(core::ptr::null_mut());
@@ -613,7 +636,8 @@ fn egl() -> Result<(), String> {
             return Err("eglChooseConfig: no pbuffer ES 2 config".into());
         }
         let surf = eglCreatePbufferSurface(dpy, cfg, [EGL_WIDTH, 64, EGL_HEIGHT, 64, EGL_NONE].as_ptr());
-        let ctx = eglCreateContext(dpy, cfg, core::ptr::null_mut(), [EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE].as_ptr());
+        let ctx =
+            eglCreateContext(dpy, cfg, core::ptr::null_mut(), [EGL_CONTEXT_CLIENT_VERSION, version, EGL_NONE].as_ptr());
         if surf.is_null() || ctx.is_null() || eglMakeCurrent(dpy, surf, surf, ctx) == 0 {
             return Err("pbuffer, context or eglMakeCurrent failed".into());
         }
@@ -633,7 +657,7 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
     let g = parse(&scene.args)?;
     let read = |p: &str| std::fs::read_to_string(dir.join(p)).map_err(|e| format!("{p}: {e}"));
     let (vs_text, fs_text) = (read(&scene.vs)?, read(&scene.fs)?);
-    egl()?;
+    egl(if is_es3(&vs_text) { 3 } else { 2 })?;
     let lost0 = yakogl::backend::yakogl_gpu_work_lost();
     let refused0 = yakogl::backend::yakogl_draws_refused();
     let (w, h) = g.size;
@@ -676,6 +700,7 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
         glAttachShader(p, shader(GL_FRAGMENT_SHADER, &fs_text)?);
         let names = attributes(&vs_text);
         let widths = attribute_widths(&vs_text);
+        let integers = attribute_integers(&vs_text);
         let locs = match &g.bindings {
             /* the declaration order, one location a name (as before) */
             None => (0..names.len() as u32).collect(),
@@ -861,7 +886,10 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
                 match &g.constant {
                     Some((c, v)) if c == n => glVertexAttrib4f(k as GLuint, v[0], v[1], v[2], v[3]),
                     _ => {
-                        glVertexAttribPointer(k as GLuint, 4, GL_FLOAT, 0, 0, zeros.as_ptr().cast());
+                        match integers.get(k).copied().flatten() {
+                            Some(t) => glVertexAttribIPointer(k as GLuint, 4, t, 0, zeros.as_ptr().cast()),
+                            None => glVertexAttribPointer(k as GLuint, 4, GL_FLOAT, 0, 0, zeros.as_ptr().cast()),
+                        }
                         glEnableVertexAttribArray(k as GLuint);
                     }
                 }
