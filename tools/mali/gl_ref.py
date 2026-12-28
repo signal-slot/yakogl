@@ -18,8 +18,8 @@ tools/mali/drm_shim_ref.sh).
         [--cull front|back] [--front-face cw|ccw] [--polygon-offset F,U]
         [--scissor X,Y,W,H] [--color-mask R,G,B,A] [--line-width W]
         [--indices u8|u16|u32:I,I,...] [--element-buffer OFFSET] [--occlusion]
-        [--target rgb565|xrgb8888] [--no-colour]
-        [--constant-attrib NAME=X,Y,Z,W] [--clear-only]
+        [--target rgb565|xrgb8888|FORMAT[,FORMAT...]] [--no-colour]
+        [--constant-attrib NAME=X,Y,Z,W] [--clear-only] [--clear-color R,G,B,A]
         [--tex2d WxH,LEVELS,MIN,MAG,WRAP_S,WRAP_T] [--etc1]
         [--cube-filter MIN,MAG,WRAP_S,WRAP_T]
 
@@ -135,6 +135,20 @@ xrgb8888` into a WxH pbuffer of a one-sample R8G8B8 config with no alpha
 which Mesa draws upside down, as a window system surface), the default
 framebuffer. Neither with `--mrt`, `--samples 4`; xrgb8888 not with
 `--depth-stencil`.
+
+`--target FORMAT` with an ES 3.0 sized format's name in lower case
+(`ES3_TARGETS`: srgb8_alpha8, rgb10_a2, r8, rg8, the half floats and the
+integer formats) draws into a texture of that format, in an ES 3 context;
+the shaders may still be GLSL ES 1.00. `--target F0,F1,...` attaches one
+texture a format (rgba8 is one of them) and draws into them all, as
+`--mrt` does into RGBA8 ones; `none` in the list leaves that attachment
+out and its draw buffer GL_NONE. An integer target is cleared with
+glClearBufferiv / glClearBufferuiv, to `INT_CLEAR` / `UINT_CLEAR`, where
+glClear is undefined; so is it by `--second-clear colour`, and by
+`--second-clear-buffer N`, which clears it alone.
+
+`--clear-color R,G,B,A` replaces glClearColor's 0,0,1,1 (whose sRGB
+encoding is itself).
 
 `--constant-attrib NAME=X,Y,Z,W` leaves attribute NAME's array disabled
 and sets its current value with glVertexAttrib4f (ES 2.0 path, not with
@@ -307,6 +321,42 @@ GL_TEXTURE_COMPARE_MODE, GL_TEXTURE_COMPARE_FUNC, GL_COMPARE_REF_TO_TEXTURE = 0x
 SAMPLERS = ("sampler2D", "samplerCube", "sampler3D", "sampler2DArray", "usampler2D", "isampler2D",
             "sampler2DShadow")
 # integer samplers: (internal format, format, type) of a 2x2 texture
+# the ES 3.0 colour-renderable formats of `--target` (and the half floats of
+# EXT_color_buffer_half_float): name -> (internal format, format, type)
+GL_RED, GL_RG, GL_RED_INTEGER, GL_RG_INTEGER, GL_RGBA_INTEGER = 0x1903, 0x8227, 0x8D94, 0x8228, 0x8D99
+GL_BYTE, GL_SHORT, GL_INT, GL_HALF_FLOAT, GL_UNSIGNED_INT_2_10_10_10_REV = 0x1400, 0x1402, 0x1404, 0x140B, 0x8368
+ES3_TARGETS = {
+    "rgba8": (0x8058, GL_RGBA, GL_UNSIGNED_BYTE), "srgb8_alpha8": (0x8C43, GL_RGBA, GL_UNSIGNED_BYTE),
+    "rgb10_a2": (0x8059, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV),
+    "r8": (0x8229, GL_RED, GL_UNSIGNED_BYTE), "rg8": (0x822B, GL_RG, GL_UNSIGNED_BYTE),
+    "r16f": (0x822D, GL_RED, GL_HALF_FLOAT), "rg16f": (0x822F, GL_RG, GL_HALF_FLOAT),
+    "rgba16f": (0x881A, GL_RGBA, GL_HALF_FLOAT),
+    "r8i": (0x8231, GL_RED_INTEGER, GL_BYTE), "r8ui": (0x8232, GL_RED_INTEGER, GL_UNSIGNED_BYTE),
+    "r16i": (0x8233, GL_RED_INTEGER, GL_SHORT), "r16ui": (0x8234, GL_RED_INTEGER, GL_UNSIGNED_SHORT),
+    "r32i": (0x8235, GL_RED_INTEGER, GL_INT), "r32ui": (0x8236, GL_RED_INTEGER, GL_UNSIGNED_INT),
+    "rg8i": (0x8237, GL_RG_INTEGER, GL_BYTE), "rg8ui": (0x8238, GL_RG_INTEGER, GL_UNSIGNED_BYTE),
+    "rg16i": (0x8239, GL_RG_INTEGER, GL_SHORT), "rg16ui": (0x823A, GL_RG_INTEGER, GL_UNSIGNED_SHORT),
+    "rg32i": (0x823B, GL_RG_INTEGER, GL_INT), "rg32ui": (0x823C, GL_RG_INTEGER, GL_UNSIGNED_INT),
+    "rgba8i": (0x8D8E, GL_RGBA_INTEGER, GL_BYTE), "rgba8ui": (0x8D7C, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE),
+    "rgba16i": (0x8D88, GL_RGBA_INTEGER, GL_SHORT), "rgba16ui": (0x8D76, GL_RGBA_INTEGER, GL_UNSIGNED_SHORT),
+    "rgba32i": (0x8D82, GL_RGBA_INTEGER, GL_INT), "rgba32ui": (0x8D70, GL_RGBA_INTEGER, GL_UNSIGNED_INT),
+    "rgb10_a2ui": (0x906F, GL_RGBA_INTEGER, GL_UNSIGNED_INT_2_10_10_10_REV),
+}
+# what an integer target is cleared to
+INT_CLEAR, UINT_CLEAR = (0x11, -0x22, 0x33, -0x44), (0x11, 0x22, 0x33, 1)
+
+
+def parse_target(text):
+    """`rgb565`, `xrgb8888`, or the list of ES 3.0 formats (`none` for an
+    attachment left out, not the first)."""
+    if text in ("rgb565", "xrgb8888"):
+        return text
+    names = text.split(",")
+    if len(names) > 8 or names[0] == "none" or any(n != "none" and n not in ES3_TARGETS for n in names):
+        raise ValueError(text)
+    return names
+
+
 INT_SAMPLERS = {"usampler2D": (0x8D7C, 0x8D99, 0x1401), "isampler2D": (0x8D8E, 0x8D99, 0x1400)}
 PRIMS = {"triangles": 0x0004, "lines": 0x0001, "points": 0x0000}
 
@@ -686,11 +736,22 @@ def main():
         element_offset = option(args, "--element-buffer", None, int)
         tex2d = option(args, "--tex2d", None, parse_tex2d)
         cube_filter = option(args, "--cube-filter", None, parse_cube_filter)
-        colour_target = option(args, "--target", "rgba8", lambda v: {"rgb565": v, "xrgb8888": v}[v])
+        clear_color = option(args, "--clear-color", (0.0, 0.0, 1.0, 1.0),
+                             lambda v: tuple(float(x) for x in v.split(",")))
+        colour_target = option(args, "--target", "rgba8", parse_target)
         constant = option(args, "--constant-attrib", None, parse_constant_attrib)
     except (ValueError, IndexError, KeyError):
         print(__doc__, file=sys.stderr)
         return 2
+    # the ES 3.0 targets, one an attachment; `mrt` counts them as it does
+    # its own RGBA8 ones
+    targets = colour_target if isinstance(colour_target, list) else None
+    if targets is not None:
+        if mrt or samples > 1:
+            print(__doc__, file=sys.stderr)
+            return 2
+        colour_target = "es3"
+        mrt = len(targets) if len(targets) > 1 else 0
     struct_samplers = True
     if "--struct-samplers" in args:
         args.remove("--struct-samplers")
@@ -727,7 +788,7 @@ def main():
             or (color_mask is not None and len(color_mask) != 4)
             or (not zs and (stencil or stencil_back or depth_func != GL_LESS or depth_mask != 1))
             or (indices is not None and (instances is not None or divisors is not None))
-            or (colour_target != "rgba8" and (mrt or samples > 1))
+            or (colour_target != "rgba8" and targets is None and (mrt or samples > 1))
             or (colour_target == "xrgb8888" and zs)
             or (constant is not None and (interleaved or divisors is not None))):
         print(__doc__, file=sys.stderr)
@@ -740,17 +801,17 @@ def main():
             or (second_clear_mask is not None and len(second_clear_mask) != 4)):
         print(__doc__, file=sys.stderr)
         return 2
-    if second_clear_buffer is not None and not (second and 0 <= second_clear_buffer < mrt):
+    if second_clear_buffer is not None and not (second and 0 <= second_clear_buffer < max(mrt, 1)):
         print(__doc__, file=sys.stderr)
         return 2
-    if (len(args) != 3 or prim not in PRIMS or len(viewport) != 4
+    if (len(args) != 3 or prim not in PRIMS or len(viewport) != 4 or len(clear_color) != 4
             or (blend_func is not None and len(blend_func) not in (2, 4)) or len(blend_color) != 4
             or (blend_equation is not None and (blend_func is None or len(blend_equation) not in (1, 2)))
             or not 0 <= mrt <= 8 or samples not in (1, 4) or (samples > 1 and (mrt or zs))):
         print(__doc__, file=sys.stderr)
         return 2
     libdir, vs_path, fs_path = args
-    es3 = bool(mrt) or is_es3(open(vs_path).read(), open(fs_path).read())
+    es3 = (bool(mrt) and targets is None) or is_es3(open(vs_path).read(), open(fs_path).read())
     if levels < 1 or (levels > 1 and not es3) or (interleaved and (es3 or divisors is not None)):
         print(__doc__, file=sys.stderr)
         return 2
@@ -779,7 +840,7 @@ def main():
         print("gl_ref: eglInitialize failed", file=sys.stderr)
         return 1
     egl.eglBindAPI(EGL_OPENGL_ES_API)
-    attrs = (C.c_int * 3)(EGL_CONTEXT_CLIENT_VERSION, 3 if es3 else 2, EGL_NONE)
+    attrs = (C.c_int * 3)(EGL_CONTEXT_CLIENT_VERSION, 3 if es3 or targets else 2, EGL_NONE)
     cfg, surface = C.c_void_p(), None
     pbuffer = samples > 1 or colour_target == "xrgb8888"
     if pbuffer:
@@ -844,6 +905,24 @@ def main():
         gl.glBindFramebuffer(GL_FRAMEBUFFER, fbo)
         gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, crb)
         print("gl_ref: a %dx%d RGB565 renderbuffer" % (width, height))
+    elif targets is not None:
+        gl.glGenFramebuffers(1, C.byref(fbo))
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, fbo)
+        for i, name in enumerate(targets):
+            if name == "none":
+                continue
+            ti = C.c_uint()
+            ifmt, fmt, gty = ES3_TARGETS[name]
+            gl.glGenTextures(1, C.byref(ti))
+            gl.glBindTexture(GL_TEXTURE_2D, ti)
+            gl.glTexImage2D(GL_TEXTURE_2D, 0, ifmt, width, height, 0, fmt, gty, None)
+            gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST)
+            gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST)
+            gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i, GL_TEXTURE_2D, ti, 0)
+        if len(targets) > 1:
+            gl.glDrawBuffers(len(targets), (C.c_uint * len(targets))(
+                *[0 if n == "none" else GL_COLOR_ATTACHMENT0 + i for i, n in enumerate(targets)]))
+        print("gl_ref: %dx%d textures of %s" % (width, height, ", ".join(targets)))
     elif no_colour:
         # the depth/stencil renderbuffer below alone
         gl.glGenFramebuffers(1, C.byref(fbo))
@@ -857,7 +936,7 @@ def main():
         gl.glGenFramebuffers(1, C.byref(fbo))
         gl.glBindFramebuffer(GL_FRAMEBUFFER, fbo)
         gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0)
-    if mrt:
+    if mrt and targets is None:
         # attachment 0 is the texture above; the others are alike
         for i in range(1, mrt):
             ti = C.c_uint()
@@ -874,6 +953,27 @@ def main():
         gl.glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8_OES, width, height)
         gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb)
         gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rb)
+    integer = [n for n in targets or [] if n.endswith("i")]
+
+    def clear_buffer(i):
+        """glClearBuffer* of draw buffer i alone, by its target's type."""
+        name = targets[i] if targets else "rgba8"
+        if name.endswith("ui"):
+            gl.glClearBufferuiv(GL_COLOR, i, (C.c_uint * 4)(*UINT_CLEAR))
+        elif name.endswith("i"):
+            gl.glClearBufferiv(GL_COLOR, i, (C.c_int * 4)(*INT_CLEAR))
+        elif name != "none":
+            gl.glClearBufferfv(GL_COLOR, i, (C.c_float * 4)(0.25, 0.5, 0.75, 1.0))
+
+    def clear(bits):
+        """glClear, an integer target's colour with glClearBuffer*."""
+        if bits & GL_COLOR_BUFFER_BIT and integer:
+            for i in range(len(targets)):
+                clear_buffer(i)
+            bits &= ~GL_COLOR_BUFFER_BIT
+        if bits:
+            gl.glClear(bits)
+
     if gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE:
         print("gl_ref: framebuffer incomplete", file=sys.stderr)
         return 1
@@ -1113,14 +1213,14 @@ def main():
             gl.glEnableVertexAttribArray(i)
     gl.glViewport(*viewport)
     gl.glDepthRangef(C.c_float(near), C.c_float(far))
-    gl.glClearColor(C.c_float(0), C.c_float(0), C.c_float(1), C.c_float(1))
+    gl.glClearColor(*(C.c_float(c) for c in clear_color))
     if zs:
         gl.glEnable(GL_DEPTH_TEST)
         gl.glDepthFunc(GL_LESS)
         gl.glEnable(GL_STENCIL_TEST)
         gl.glStencilFunc(GL_ALWAYS, 1, 0xFF)
         gl.glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE)
-    gl.glClear(GL_COLOR_BUFFER_BIT | (GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT if zs else 0))
+    clear(GL_COLOR_BUFFER_BIT | (GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT if zs else 0))
     if zs:
         # after the clear, which the depth and stencil write masks would cut
         gl.glDepthFunc(depth_func)
@@ -1192,8 +1292,8 @@ def main():
                 gl.glScissor(*second_clear_scissor)
             if second_clear_mask is not None:
                 gl.glColorMask(*second_clear_mask)
-            gl.glClear({"colour": GL_COLOR_BUFFER_BIT, "depth": GL_DEPTH_BUFFER_BIT,
-                        "stencil": GL_STENCIL_BUFFER_BIT}[second_clear])
+            clear({"colour": GL_COLOR_BUFFER_BIT, "depth": GL_DEPTH_BUFFER_BIT,
+                   "stencil": GL_STENCIL_BUFFER_BIT}[second_clear])
             # the draw's own scissor and colour mask again
             if second_clear_scissor is not None:
                 if scissor is None:
@@ -1203,8 +1303,7 @@ def main():
             if second_clear_mask is not None:
                 gl.glColorMask(*(color_mask or (1, 1, 1, 1)))
         if second_clear_buffer is not None:
-            colour = (C.c_float * 4)(0.25, 0.5, 0.75, 1.0)
-            gl.glClearBufferfv(GL_COLOR, second_clear_buffer, colour)
+            clear_buffer(second_clear_buffer)
         draw()
         gl.glFlush()
     err = gl.glGetError()
