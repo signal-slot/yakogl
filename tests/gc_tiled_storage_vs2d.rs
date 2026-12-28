@@ -25,8 +25,9 @@
 //! - a render into a map (what terrain does every frame) lands in the
 //!   storage in place and the vertex stage samples it there, in the same
 //!   kick, with no copy;
-//! - an EGLImage of such a texture is refused (its siblings would read the
-//!   tiles as rows) until the image carries the layout.
+//! - an EGLImage of such a texture shares its tiles as they are: the image
+//!   carries the layout, no copy is made (tests/gc_tiled_storage_eglimage.rs
+//!   checks its siblings).
 //!
 //! The host OSAL runs no GPU, so what the texture unit reads there is the
 //! board's to show (the X2 session of plan #583).
@@ -742,12 +743,11 @@ fn a_render_into_a_vertex_map_lands_in_place_and_is_sampled_there() {
     });
 }
 
-/// A 2D texture whose storage is tiled is no EGLImage source until the
-/// image carries the layout (docs/notes/gc-tiled-storage.md section 2 row
-/// 16): the image's siblings read rows at a pitch. eglCreateImageKHR of it
-/// is refused with EGL_BAD_PARAMETER instead of handing them tiles.
+/// A 2D texture whose storage is tiled is an EGLImage source: the image
+/// carries the layout and shares the tiles (docs/notes/gc-tiled-storage.md
+/// section 6 row 16), allocating nothing and touching no byte of them.
 #[test]
-fn an_eglimage_of_a_tiled_2d_texture_is_refused() {
+fn an_eglimage_of_a_tiled_2d_texture_shares_its_tiles() {
     use yakogl::gl::egl::*;
     use yakogl::gl::egl_consts::*;
     on_gc7000(|| {
@@ -770,6 +770,7 @@ fn an_eglimage_of_a_tiled_2d_texture_is_refused() {
             assert_eq!(eglMakeCurrent(dpy, s, s, c), 1, "eglMakeCurrent");
 
             let m = make_map(0, 3);
+            let allocs0 = allocations();
             let img = eglCreateImageKHR(
                 dpy,
                 c,
@@ -777,9 +778,10 @@ fn an_eglimage_of_a_tiled_2d_texture_is_refused() {
                 m.name as usize as EGLClientBuffer,
                 core::ptr::null(),
             );
-            assert!(img.is_null(), "an EGLImage of the tiled texture");
-            assert_eq!(eglGetError(), EGL_BAD_PARAMETER);
+            assert!(!img.is_null(), "an EGLImage of the tiled texture: 0x{:x}", eglGetError());
+            assert_eq!(allocations(), allocs0, "the image allocated nothing (no linear copy)");
             assert!(read_gpu(m.gpu, layout().bytes as usize) == tiled_image(|x, y| texel(x, y, 3)), "untouched");
+            assert_eq!(eglDestroyImageKHR(dpy, img), 1);
 
             assert_eq!(eglMakeCurrent(dpy, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut()), 1);
             eglDestroyContext(dpy, c);
