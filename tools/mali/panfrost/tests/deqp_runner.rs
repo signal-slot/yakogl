@@ -15,7 +15,7 @@ use std::process::Command;
 /// The stand-in: for each case of `--deqp-caselist-file`, its start line
 /// and, by its name, an end line (Pass; `fault`: a faulted job; `refuse`: a
 /// refused compile), nothing (`unknown`: dEQP does not know it), a crash
-/// (`crash`: SIGSEGV inside the case) or a hang (`hang`); `timeout`: jobs
+/// (`crash`: SIGKILL inside the case, a signal with no core dump, so how fast the host ends a crash cannot race `--timeout`) or a hang (`hang`); `timeout`: jobs
 /// the kernel stopped at its job timeout, the GPU working after them;
 /// `stuck`: one stopped job and no kick finished after it, nor in the case.
 const STAND_IN: &str = r#"#!/bin/sh
@@ -29,7 +29,7 @@ while read -r c; do
   echo "pf_deqp: case-start $c"
   echo "Test case '$c'.."
   case $c in
-    *crash*) kill -SEGV $$ ;;
+    *crash*) kill -KILL $$ ;;
     *hang*) sleep 60 ;;
     *fault*) printf 'pf_deqp: case-end\t%s\tPass\tPass\t0\t0\t0\t1\t-\tkick 1: job at 0x1000 exception status 0x58, fault pointer 0x0\n' "$c" ;;
     *timeout*) printf 'pf_deqp: case-end\t%s\tCompatibilityWarning\tSuspicious performance behavior\t0\t0\t0\t2\t-\tkick 3: job at 0x2000 exception status 0x0\t2\t1\t1\n' "$c" ;;
