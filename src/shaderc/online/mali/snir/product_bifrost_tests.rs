@@ -364,6 +364,34 @@ fn swizzles_and_constants_in_a_matrix_constructor_are_mesa_s() {
     programs_are_mesa_s("matlane");
 }
 
+/// tools/mali/testdata/v7/matarg:
+/// a matrix constructor of computed arguments, and a function that returns
+/// one
+/// (on arch 10, tests/mali_snir/plain_programs.rs).
+#[test]
+fn computed_arguments_of_a_matrix_constructor_are_mesa_s() {
+    programs_are_mesa_s("matarg");
+}
+
+/// tools/mali/testdata/v7/matgraft:
+/// a local GLSL grafts into a matrix product's vector or a matrix
+/// constructor's argument (normal mapping's `normalize(tbn * n)`)
+/// (on arch 10, tests/mali_snir/plain_programs.rs).
+#[test]
+fn grafts_into_matrix_products_are_mesa_s() {
+    programs_are_mesa_s("matgraft");
+}
+
+/// tools/mali/testdata/v7/graftkill:
+/// a local that goes into a matrix product's vector or a constructor's
+/// argument, beside a part of the same statement that writes what its value
+/// is made of, writes something else or ends the block
+/// (on arch 10, tests/mali_snir/plain_programs.rs).
+#[test]
+fn a_graft_into_a_matrix_waits_for_its_statement() {
+    programs_are_mesa_s("graftkill");
+}
+
 /// tools/mali/testdata/v7/productread: a matrix product inside a built-in's argument that the body reads twice or
 /// in an `if`, written there or through a local (`t = m * v; length(max(t, 0.0))`,
 /// `dot(faceforward(m * v, e, i), e)`): each copy reads the product where the
