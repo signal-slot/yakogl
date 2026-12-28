@@ -22,9 +22,11 @@
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
 //!   byte-equal to the reference in every region, the FAU words included.
 //! - [`REFUSED`]: the product and the path each refuse the program as a
-//!   gap or give Mesa's words, the product other words too (marked
-//!   Differs) (`mali_ref::unlowered_change`: the refusal
-//!   text is printed, never compared; the gap named is the product's when
+//!   gap or give Mesa's words; a product that compiles is Mesa's words
+//!   when the struct members are compared by value
+//!   (`differences_members(.., true)`), so it is not marked Differs
+//!   (`mali_ref::unlowered_change` for the path: the refusal text is
+//!   printed, never compared; the gap named is the product's when
 //!   written).
 //! - [`PATH_REFUSED`]: the product compiles the program; the path refuses
 //!   it as a gap, or gives Mesa's words.
@@ -80,6 +82,14 @@ const PATH_REFUSED: &[&str] = &[
     "deqp_sndyn_vs_nested_calc",
     "deqp_sndyn_vs_struct_uni",
 ];
+
+/// The product's outcome for `name` with gl_ref.py's struct members set
+/// (`differences_members(.., true)`, member order not part of the
+/// comparison): the reference was drawn with `--uniform-values`.
+fn product_by_members(name: &str) -> mali_ref::Outcome {
+    let r = mali_ref::Reference::load(name);
+    mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members_but_cap(&r, &pair, true))
+}
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
@@ -163,9 +173,9 @@ fn each_refused_pair_stays_at_a_gap_or_gives_mesa_s_words() {
     let _one = serial();
     let mut bad = Vec::new();
     for &(name, gap) in REFUSED {
-        /* the product compiles deqp_sndyn_fs_struct_uni now, its FAU words
-         * not Mesa's */
-        bad.extend(mali_ref::unlowered_change(name, &mali_ref::outcome(name), mali_ref::Product::Differs, gap));
+        /* the product compiles deqp_sndyn_fs_struct_uni now, and gives
+         * Mesa's words when the struct members are compared by value */
+        bad.extend(mali_ref::unlowered_change(name, &product_by_members(name), mali_ref::Product::Equal, gap));
         path_stays_or_matches(name, &mut bad);
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
