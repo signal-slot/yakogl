@@ -70,6 +70,10 @@ pub struct Arena<'a> {
     /// interleave with its growth; the bump pointer never passes the
     /// region's start.
     far: Cell<usize>,
+    /// The bytes `[len - parked, len)` that hold parked results
+    /// ([`Arena::park`]), for as long as the arena; the far-end region ends
+    /// below them.
+    parked: Cell<usize>,
     /// The arena owns the exclusive borrow of the caller's buffer.
     _buf: PhantomData<&'a mut [u8]>,
 }
@@ -86,6 +90,7 @@ impl<'a> Arena<'a> {
             peak: Cell::new(0),
             top_down: false,
             far: Cell::new(0),
+            parked: Cell::new(0),
             _buf: PhantomData,
         }
     }
@@ -115,14 +120,14 @@ impl<'a> Arena<'a> {
     /// Bytes still available (an upper bound: an aligned allocation may need
     /// padding first).
     pub fn left(&self) -> usize {
-        self.len - self.head.get() - self.far.get()
+        self.far_start() - self.head.get()
     }
 
     /// The most the arena has held at once: what its buffer must be sized
     /// for, when a reset has moved `used` back since. The far-end vector's
     /// region counts ([`AVec::to_far_end`]).
     pub fn peak(&self) -> usize {
-        self.peak.get().max(self.head.get() + self.far.get())
+        self.peak.get().max(self.head.get() + self.far.get() + self.parked.get())
     }
 
     /// Start [`Arena::peak`] again from what the arena holds now, so that
@@ -135,7 +140,41 @@ impl<'a> Arena<'a> {
     /// Where the far-end region starts (the buffer's length when no vector
     /// holds one).
     fn far_start(&self) -> usize {
-        self.len - self.far.get()
+        self.end() - self.far.get()
+    }
+
+    /// Where the parked results start: the buffer's length when there are
+    /// none.
+    fn end(&self) -> usize {
+        self.len - self.parked.get()
+    }
+
+    /// Copy `s` to the buffer's end, below what was parked before, where it
+    /// stays when [`Arena::reset_to`] or [`Arena::pack_above`] takes back
+    /// all that was allocated: a step's result that outlives what the arena
+    /// holds under it. Not while a vector holds the far end
+    /// ([`AVec::to_far_end`]), and not in a top-down arena: both are
+    /// [`ArenaError::OutOfScratch`], as no room is.
+    pub fn park<T: Copy>(&self, s: &[T]) -> Result<&'a [T], ArenaError> {
+        if s.is_empty() {
+            return Ok(&[]);
+        }
+        if self.top_down || self.far.get() != 0 {
+            return Err(ArenaError::OutOfScratch);
+        }
+        let bytes = core::mem::size_of_val(s);
+        let start = self.far_place(self.end(), bytes, align_of::<T>()).ok_or(ArenaError::OutOfScratch)?;
+        let p = self.base.wrapping_add(start) as *mut T;
+        // SAFETY: `[start, start + bytes)` lies in the buffer above
+        // everything handed out and below what is parked (far_place),
+        // aligned for `T`; the elements of `s` are copied into all of it.
+        let to = unsafe {
+            core::ptr::copy_nonoverlapping(s.as_ptr(), p, s.len());
+            slice::from_raw_parts(p, s.len())
+        };
+        self.parked.set(self.len - start);
+        self.peak.set(self.peak());
+        Ok(to)
     }
 
     /// Forget every remembered free block, so the next allocations come
@@ -207,7 +246,7 @@ impl<'a> Arena<'a> {
         unsafe {
             core::ptr::write_bytes(s.as_ptr() as *mut u8, 0xa5, s.len());
         }
-        self.peak.set(self.peak.get().max(start + used.min(s.len()) + self.far.get()));
+        self.peak.set(self.peak.get().max(start + used.min(s.len()) + self.far.get() + self.parked.get()));
         self.head.set(start);
     }
 
@@ -682,7 +721,7 @@ impl<'a, T: Copy> AVec<'a, T> {
             return Ok(false);
         }
         let cap = self.cap.max(8);
-        let Some(start) = a.far_place(a.len, cap * size_of::<T>(), align_of::<T>()) else {
+        let Some(start) = a.far_place(a.end(), cap * size_of::<T>(), align_of::<T>()) else {
             return Err(ArenaError::OutOfScratch);
         };
         let p = a.base.wrapping_add(start) as *mut T;
@@ -690,7 +729,7 @@ impl<'a, T: Copy> AVec<'a, T> {
         // everything handed out from `head` (far_place), aligned for `T`,
         // and is no one else's; the vector's own `[0, len)` is copied in.
         unsafe { core::ptr::copy_nonoverlapping(self.ptr, p, self.len) };
-        a.far.set(a.len - start);
+        a.far.set(a.end() - start);
         if self.cap > 0 {
             a.recycle(self.ptr as *mut u8, self.cap * size_of::<T>());
         }
@@ -741,7 +780,7 @@ impl<'a, T: Copy> AVec<'a, T> {
         if cap >= self.cap {
             return;
         }
-        let Some(start) = a.far_place(a.len, cap * size_of::<T>(), align_of::<T>()) else { return };
+        let Some(start) = a.far_place(a.end(), cap * size_of::<T>(), align_of::<T>()) else { return };
         if start <= a.far_start() {
             return;
         }
@@ -752,7 +791,7 @@ impl<'a, T: Copy> AVec<'a, T> {
         // (`copy` allows the overlap).
         unsafe { core::ptr::copy(self.ptr, p, self.len) };
         a.peak.set(a.peak());
-        a.far.set(a.len - start);
+        a.far.set(a.end() - start);
         self.ptr = p;
         self.cap = cap;
     }
@@ -1002,6 +1041,30 @@ mod tests {
         assert_eq!(a.used(), top, "taken from the vector's slack, not from the top");
         assert_eq!(reused.as_ptr() as usize, s.as_ptr() as usize + 8);
         assert_eq!(s, [4, 5]);
+    }
+
+    /// A parked result stays whole while everything else goes and comes
+    /// again, the far-end region ends below it, and it counts in `left` and
+    /// `peak`.
+    #[test]
+    fn a_parked_result_outlives_a_reset() {
+        let mut buf = std::vec![0u8; 4096];
+        let a = Arena::new(&mut buf[1..]);
+        let one = a.alloc_copy::<u64>(&[1, 2, 3]).expect("room");
+        let one = a.park(one).expect("room at the end");
+        let two = a.park(a.alloc_copy::<u32>(&[4, 5, 6]).expect("room")).expect("room at the end");
+        assert_eq!(one.as_ptr() as usize % align_of::<u64>(), 0, "aligned");
+        // SAFETY: only the parked slices are read again.
+        unsafe { a.reset_to(0) };
+        let left = a.left();
+        assert!(left <= a.len - 36, "the parked bytes are not handed out");
+        let mut v: AVec<u64> = AVec::new();
+        assert!(v.to_far_end(&a).expect("room"));
+        assert!(a.park(&[9u8]).is_err(), "not under a far-end vector");
+        while v.push(&a, 7).is_ok() {}
+        assert!(a.alloc_filled::<u8>(a.left(), 7).is_ok());
+        assert_eq!((one, two), (&[1u64, 2, 3][..], &[4u32, 5, 6][..]));
+        assert_eq!(a.peak(), a.len, "the parked bytes count");
     }
 
     /// `keep_only` leaves the kept slice, moved down to the mark, and gives

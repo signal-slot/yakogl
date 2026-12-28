@@ -98,6 +98,15 @@ impl<'a> Linked<'a> {
 /// A compile asked for a shader after its last one.
 const GONE: PassError = PassError::Refused { pass: "a linked program", shape: "a shader its last compile took" };
 
+/// What [`link`] shows its caller before the front end's modules go.
+pub struct Facts<'l, 'a> {
+    pub vm: &'l Module<'a>,
+    pub fm: &'l Module<'a>,
+    pub placement: &'l Placement<'a>,
+    pub places: &'l [Place],
+    pub pair: &'l LinkedPair,
+}
+
 /// Program `src` through the front end, the translation and the link in the
 /// arena `a`, for `arch`: of what it allocates, the [`Linked`] alone stays,
 /// at the arena's top. `mag_switch` is the vertex shader's
@@ -105,8 +114,15 @@ const GONE: PassError = PassError::Refused { pass: "a linked program", shape: "a
 ///
 /// The vertex shader comes first and runs its passes ahead of the link
 /// ([`ahead_of_link`]), so that the fragment shader's translation, the
-/// deepest step, works above a small shader.
-pub fn link<'a>(a: &'a Arena<'a>, src: Sources<'_>, arch: u32, mag_switch: u32) -> R<Linked<'a>> {
+/// deepest step, works above a small shader. `facts` reads what the record
+/// takes of the modules, and holds no reference to it after.
+pub fn link<'a>(
+    a: &'a Arena<'a>,
+    src: Sources<'_>,
+    arch: u32,
+    mag_switch: u32,
+    facts: &mut dyn FnMut(Facts<'_, 'a>) -> R<()>,
+) -> R<Linked<'a>> {
     let mark = a.used();
     let (vm, bound) = front(SHC_STAGE_VERTEX, src.vs, src.map, a)?;
     let (fm, _) = front(SHC_STAGE_FRAGMENT, src.fs, None, a)?;
@@ -126,7 +142,7 @@ pub fn link<'a>(a: &'a Arena<'a>, src: Sources<'_>, arch: u32, mag_switch: u32) 
     let shaders = a.used();
     let mut vs = at_ssa_keyed(&vm, &fm, &fp16v, bound, mag_switch, a)?;
     let vs_prec = precisions(&vs, mode::SHADER_OUT, vs_room, a)?;
-    ahead_of_link(&mut vs, arch)??;
+    ahead_of_link(&mut vs, arch)?;
     let mut fs = at_ssa(&fm, &vm, &fp16f, None, a)?;
     let fs_prec3 = precisions(&fs, mode::SHADER_IN, fs_room, a)?;
     let fs_prec = &mut fs_prec[..fs_prec3.len()];
@@ -137,6 +153,7 @@ pub fn link<'a>(a: &'a Arena<'a>, src: Sources<'_>, arch: u32, mag_switch: u32) 
     // SAFETY: the modules, the places and the precisions lie below
     // `shaders`; above it only the two shaders are read again.
     let pair = unsafe { pipeline::link_pair(&mut vs, &mut fs, arch, &link, shaders) }?;
+    facts(Facts { vm: &vm, fm: &fm, placement: &placement, places, pair: &pair })?;
     /* the compiles hold the vertex shader, or copy it: without the entries
      * the link's passes left dead */
     vs.sweep_dead();

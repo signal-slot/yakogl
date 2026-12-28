@@ -153,7 +153,7 @@ pub fn vertex_and_samplers(
 /// The driver at compile time on `sh`, a copy of the vertex shader of the
 /// program `pair` ([`super::link_pair`]), to `variant`: what [`vertex`]
 /// does after the link and the driver's create.
-#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
+#[cfg(any(feature = "host-test", mali_snir))]
 pub fn vertex_of(sh: &mut Shader, pair: &super::LinkedPair, variant: Variant) -> R<()> {
     let mut none: Trace = None;
     let mut run = Run::new(&mut none, pair.arch);
