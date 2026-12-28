@@ -42,6 +42,8 @@ const LOWERED: &[&str] = &[
     "deqp_glsv_jellyfish",
     "deqp_glsv_shadow",
     "deqp_glsv_bump_normals",
+    /* a grafted local as the vector of a matrix product (matrix.rs) */
+    "deqp_glsv_terrain",
 ];
 
 /// The programs whose product was measured to be other words than Mesa's

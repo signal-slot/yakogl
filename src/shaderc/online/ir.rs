@@ -857,6 +857,11 @@ pub struct UniformDecl<'a> {
 /// precision qualifier. No source variable can have it.
 pub const MATRIX_OPERAND: &str = "mat_ctor@";
 
+/// The name of the local that holds a matrix constructor's computed
+/// argument (lower.rs `matrix_of_computed`): GLSL's `mat_ctor_vec`, a
+/// temporary with no precision qualifier. No source variable can have it.
+pub const MATRIX_ARG: &str = "mat_ctor_vec@";
+
 /// A slot values cross control flow through, instead of a phi node.
 #[derive(Clone, Copy, Debug)]
 pub struct VarDecl<'a> {

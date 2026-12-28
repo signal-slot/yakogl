@@ -56,7 +56,7 @@
 //! mediump parameter ([`Tx::proj_lanes`]).
 
 use super::*;
-use crate::shaderc::online::ir::{GlslPrecision, LocalId, ScalarType, MATRIX_OPERAND};
+use crate::shaderc::online::ir::{GlslPrecision, LocalId, ScalarType, MATRIX_ARG, MATRIX_OPERAND};
 
 /// `m` with Mesa's own classes as its precision table
 /// (`Module::mesa_prec`): the old Mali walk's table records a lowered
@@ -604,7 +604,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             return Ok(None);
         }
         let precision = match word {
-            GlslPrecision::None if d.name.is_empty() || d.name == MATRIX_OPERAND => MEDIUMP,
+            GlslPrecision::None if d.name.is_empty() || d.name == MATRIX_OPERAND || d.name == MATRIX_ARG => MEDIUMP,
             GlslPrecision::Medium | GlslPrecision::Low => word as u8,
             _ => return Err(shape("a 16-bit local of no mediump or lowp qualifier")),
         };
