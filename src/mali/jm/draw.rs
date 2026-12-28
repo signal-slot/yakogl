@@ -864,14 +864,14 @@ pub fn add_draw(
      * :1503-1651): the sysval blocks, the UBO tables, the uniform blocks,
      * the push blocks (`fau.count` words, as Mesa uploads them) */
     let flip = d.flip_y.then_some(t.height);
-    let stages = [(vs, d.vs_uniforms), (fs, d.fs_uniforms)];
+    let stages = [(vs, d.vs_uniforms, d.vs_textures), (fs, d.fs_uniforms, d.textures)];
     let mut sys = [None, None];
-    for (k, (p, _)) in stages.iter().enumerate() {
+    for (k, (p, _, textures)) in stages.iter().enumerate() {
         if !p.info.sysvals.is_empty() {
             let b = desc.alloc_words(4 * p.info.sysvals.len(), 16, |out| {
                 for (four, s) in out.as_chunks_mut::<4>().0.iter_mut().zip(p.info.sysvals) {
                     for (c, w) in four.iter_mut().enumerate() {
-                        *w = sysval(*s, c, &d.viewport, flip, &d.blend_color).to_le_bytes();
+                        *w = sysval(*s, c, &d.viewport, flip, &d.blend_color, textures).to_le_bytes();
                     }
                 }
             })?;
@@ -885,13 +885,13 @@ pub fn add_draw(
      * the tables name them, so their places are taken first */
     let mut table_blocks = [None, None];
     let mut tables = [None, None];
-    for (k, (p, _)) in stages.iter().enumerate() {
+    for (k, (p, ..)) in stages.iter().enumerate() {
         let n = p.ubo_count.checked_sub(u32::from(sys[k].is_some())).ok_or(FrameError::Invalid(INVALID_UBO_COUNT))?
             as usize
             + 1;
         tables[k] = Some(desc.alloc(UniformBuffer::LENGTH * n, 16)?);
     }
-    for (k, (p, uniforms)) in stages.iter().enumerate() {
+    for (k, (p, uniforms, _)) in stages.iter().enumerate() {
         let bytes = ubo_block_bytes(p.info.ubo);
         if bytes > 0 {
             let b = desc.alloc_words(bytes / 4, 16, |out| {
@@ -913,7 +913,7 @@ pub fn add_draw(
     out.vertex_uniform_block = table_blocks[0].map(|b| b.0);
     out.fragment_uniform_block = table_blocks[1].map(|b| b.0);
     let mut push = [None, None];
-    for (k, (p, uniforms)) in stages.iter().enumerate() {
+    for (k, (p, uniforms, textures)) in stages.iter().enumerate() {
         if !p.info.push.is_empty() {
             /* the Renderer State's uniform_count counts 64-bit slots, so
              * an odd count's last slot reads one word past the program's:
@@ -922,7 +922,7 @@ pub fn add_draw(
             let n = p.info.push.len();
             let b = desc.alloc_words(n.next_multiple_of(2), 16, |out| {
                 for (o, w) in out.iter_mut().zip(p.info.push) {
-                    *o = push_word(*w, p.info.sysvals, d, t.height, uniforms).to_le_bytes();
+                    *o = push_word(*w, p.info.sysvals, d, t.height, uniforms, textures).to_le_bytes();
                 }
             })?;
             push[k] = Some(b);

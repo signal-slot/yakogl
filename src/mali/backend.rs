@@ -2720,11 +2720,45 @@ fn needs_copy(t: &backend::GlesTextureBind) -> bool {
     if t.depth_id != 0 {
         return false;
     }
+    if compared_depth(t) == Some(ComparedDepth::Fixed) {
+        return true;
+    }
     let Some(f) = texel_format(t.format) else { return false };
     if is_volume(t) {
         return is_volume_texel(&f);
     }
     (0..levels_of(t)).any(|l| level_at(t, &f, l).is_none_or(|a| a.pitch % TEXTURE_ROW_ALIGN as usize != 0))
+}
+
+/// The depth a job manager's compare reads ([`compared_depth`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ComparedDepth {
+    /// DEPTH_COMPONENT32F's: the GL core's R32F words, read in place as Z32
+    /// (Mesa 26.2.1 pan_format.c:588).
+    Float,
+    /// A fixed-point depth's: the GL core keeps it in R32F words too, whose
+    /// compare leaves the reference as it is, and GL clamps it to [0, 1]
+    /// (ES 3.0.6 3.8.15.1). A UNORM format's compare does that, so the
+    /// words are copied to Z24X8 UNORM ([`z24x8`]).
+    Fixed,
+}
+
+/// The depth format `t`'s compare needs on a job manager's GPU, or None
+/// without a compare, for a format that is no depth, and on a command
+/// stream frontend's GPU, whose R32F descriptors the board's traces pin
+/// (gl_test case 218).
+fn compared_depth(t: &backend::GlesTextureBind) -> Option<ComparedDepth> {
+    let compared = yakogl_core::gpu::mali::job_manager()
+        && t.depth_id == 0
+        && t.format == backend::GLES_TEXFMT_R32F
+        && compare_of(t).is_some();
+    compared.then_some(if t.compare_op & 8 != 0 { ComparedDepth::Fixed } else { ComparedDepth::Float })
+}
+
+/// A depth of [0, 1] as a Z24X8 UNORM word, rounded to the nearest
+/// (`util_format_z24x8_unorm_pack_z_float`'s value).
+fn z24x8(z: f32) -> u32 {
+    (f64::from(z.clamp(0.0, 1.0)) * f64::from(0xff_ffff) + 0.5) as u32
 }
 
 /// The end of the storage a copy reads: the last level's (every face's).
@@ -2976,7 +3010,12 @@ pub(super) fn texture_of(
     if t.height % layers as u32 != 0 {
         return Err(FrameError::Invalid(INVALID_TEXTURE_STORAGE));
     }
-    let f = f.ok_or(FrameError::NotBuilt(NOT_BUILT_TEXTURE_FORMAT))?;
+    let mut f = f.ok_or(FrameError::NotBuilt(NOT_BUILT_TEXTURE_FORMAT))?;
+    let compared = compared_depth(t);
+    if let Some(depth) = compared {
+        let format = if depth == ComparedDepth::Fixed { Format::Z24X8_UNORM } else { Format::Z32 };
+        f.format = format.0 << 12 | RgbComponentOrder::RGBA.0;
+    }
     let too_big = FrameError::NotBuilt(frame::NOT_BUILT_TEXTURE_SIZE);
     let mut level = [frame::TextureLevel::default(); frame::MAX_TEXTURE_LEVELS];
     if !needs_copy(t) {
@@ -3005,7 +3044,14 @@ pub(super) fn texture_of(
             let b = data.alloc(dst * rows, u64::from(TEXTURE_ROW_ALIGN))?;
             for y in 0..rows {
                 let at = a.off + y * a.pitch;
-                data.write(b, y * dst, &texels[at..at + a.row_bytes])?;
+                let row = &texels[at..at + a.row_bytes];
+                if compared != Some(ComparedDepth::Fixed) {
+                    data.write(b, y * dst, row)?;
+                    continue;
+                }
+                for (x, z) in row.as_chunks::<4>().0.iter().enumerate() {
+                    data.write(b, y * dst + 4 * x, &z24x8(f32::from_le_bytes(*z)).to_le_bytes())?;
+                }
             }
             *lv = frame::TextureLevel { gpu: b.gpu, row_stride: dst as u32 };
         }
@@ -3097,8 +3143,9 @@ fn sampled(
 /// ([`frame::SampledTexture::compare`]): `compare_op`'s bits 0-2 are GL's
 /// code less GL_NEVER, which is the `Func` value; bit 4 is GL_NONE, no
 /// compare (src/gl/draw.rs `compare_op`). Bit 3, a fixed-point depth whose
-/// reference GL clamps to [0, 1], is not read: the GL core keeps every depth
-/// texture as R32F texels, and no reference pins that clamp yet.
+/// reference GL clamps to [0, 1], is a job manager's to read
+/// ([`compared_depth`]); a command stream frontend's GPU compares every
+/// depth texture's R32F texels, and no reference pins that clamp there yet.
 fn compare_of(t: &backend::GlesTextureBind) -> Option<Func> {
     (t.compare_op & 16 == 0).then_some(Func(u32::from(t.compare_op & 7)))
 }
