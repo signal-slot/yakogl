@@ -19,8 +19,8 @@
 # and the memory pandecode dumps after each chain. jm_ref_cut walks that
 # memory (src/jm_walk.rs) and keeps the 16-byte rows the walk read:
 # jm_ref/<scene>.mem, byte for byte the same on every run (no host
-# pointer, no shader disassembly is kept; a byte that differs between
-# three runs is kept as not defined).
+# pointer, no shader disassembly is kept; a 32-bit word that differs
+# between three runs is kept as not defined).
 #
 # Without --check the excerpts are written; with --check each is compared
 # with the committed one and the script fails on any difference in a byte
@@ -91,11 +91,9 @@ for name in "${names[@]}"; do
   "$cut" "$name" "$t.1.trace" "$t.2.trace" "$t.3.trace" > "$t.mem"
   if [ -n "$check" ]; then
     # the same chains and rows, every byte equal where both excerpts define
-    # it: whether three runs happen to leave an undefined byte (a stack
+    # it: whether three runs happen to leave an undefined word (a stack
     # slot) the same differs from one set of runs to the next, so a byte
-    # `..` in either is not compared. The committed excerpts keep as `..`
-    # both bytes of a sysval slot's unwritten half the runs were seen to
-    # disagree on (the w component's low half, 55 or 56 by run)
+    # `..` in either is not compared
     if python3 -I - "$t.mem" "$jdir/$name.mem" <<'PY'
 import sys
 def read(path):
