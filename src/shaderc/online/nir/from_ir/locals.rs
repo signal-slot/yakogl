@@ -1201,7 +1201,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             IoKind::Attribute => self.attrib_location(d.location, cols)?,
             _ => self.varying_location(k)?,
         };
-        self.inputs[k] = self.var(mode::SHADER_IN, rows, cols, 0, super::io_precision::of(&d)?, location, d.name)?;
+        self.inputs[k] = self.io_var(mode::SHADER_IN, &d, rows, cols, 0, location)?;
         Ok(self.inputs[k])
     }
 
@@ -1217,7 +1217,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             return Err(shape("a matrix output other than a varying"));
         }
         let location = self.varying_location(k)?;
-        self.outputs[k] = self.var(mode::SHADER_OUT, rows, cols, 0, super::io_precision::of(&d)?, location, d.name)?;
+        self.outputs[k] = self.io_var(mode::SHADER_OUT, &d, rows, cols, 0, location)?;
         Ok(self.outputs[k])
     }
 

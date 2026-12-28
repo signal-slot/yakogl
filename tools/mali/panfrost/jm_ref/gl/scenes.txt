@@ -12,6 +12,10 @@ uniform_array uniform_array.vert uniform_array.frag --uniform-values
 uniform_varying uniform_varying.vert uniform_varying.frag --uniform-values
 highp_varying highp_varying.vert highp_varying.frag --uniform-values
 varyorder varyorder.vert varyorder.frag
+# flat varyings of three types beside a smooth one, a derivative and
+# gl_FragDepth (ES 3.00) against a depth buffer: the varying records and
+# the renderer state of a shader that writes the depth
+flat_depth flat_depth.vert flat_depth.frag --depth-stencil
 # the frame shaders and the clear quad: a second frame that keeps the
 # target, or one plane of the depth/stencil buffer, and a scissored or
 # masked clear drawn into it

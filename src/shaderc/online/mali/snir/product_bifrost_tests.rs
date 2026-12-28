@@ -657,6 +657,43 @@ fn es3_fragment_outputs_are_mesa_s() {
     }
 }
 
+/// tools/mali/testdata/v7/es3flat: flat varyings of GLSL ES 3.00, floats,
+/// ints and uints, alone and packed beside smooth ones (drawn by
+/// tools/mali/texc_refs.py --dir es3flat). A centroid one is refused.
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn es3_flat_varyings_are_mesa_s() {
+    programs_are_mesa_s("es3flat");
+    let vs = "#version 300 es\nin vec4 a_pos; centroid out vec4 v; void main() { gl_Position = a_pos; v = a_pos; }";
+    let fs = "#version 300 es\nprecision highp float; centroid in vec4 v; out vec4 o; void main() { o = v; }";
+    let e = compile(vs, fs).err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(e.contains("a centroid varying (ES 3.00)"), "{e}");
+}
+
+/// tools/mali/testdata/v7/es3deriv: dFdx, dFdy and fwidth (drawn by
+/// tools/mali/texc_refs.py --dir es3deriv).
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn es3_derivatives_are_mesa_s() {
+    programs_are_mesa_s("es3deriv");
+}
+
+/// tools/mali/testdata/v7/es3depth: gl_FragDepth, with and without a
+/// colour (drawn by tools/mali/texc_refs.py --dir es3depth), whose
+/// programs say they write the depth.
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn es3_frag_depth_is_mesa_s() {
+    programs_are_mesa_s("es3depth");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata/v7/es3depth");
+    let read = |n: &str| std::fs::read_to_string(dir.join(n)).unwrap();
+    for n in ["only", "cond"] {
+        let p =
+            compile(&read(&format!("{n}.vert")), &read(&format!("{n}.frag"))).unwrap_or_else(|e| panic!("{n}: {e}"));
+        assert!(p.fs.writes_depth, "{n}");
+    }
+}
+
 /// tools/mali/testdata/v7/lanes16: a 16-bit variable read alone into some
 /// lanes of a 32-bit one, which GLSL converts above the swizzles of the
 /// assignment's left-hand side (drawn by tools/mali/texc_refs.py --dir

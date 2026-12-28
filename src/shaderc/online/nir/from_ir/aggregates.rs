@@ -65,7 +65,7 @@
 //! a 16-bit local other than an array of floats (a mediump matrix is the
 //! precision work's).
 
-use super::vars::float_type;
+use super::vars::{float_type, io_type};
 /* the parent's imports and items, as the other files of the translation */
 use super::*;
 use crate::shaderc::online::ir::{self, Aggregate, IoDecl, LocalId};
@@ -1727,10 +1727,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     return Ok(self.inputs[k]);
                 }
                 let d = m.inputs[k];
-                let (comps, _, _) = float_type(d.gl_type).ok_or(shape("an input of a type other than float"))?;
+                let (comps, ..) = io_type(&d).ok_or(shape("an input of a non-square matrix type (ES 3.00)"))?;
                 let location = self.varying_location(k)?;
-                let precision = super::io_precision::of(&d)?;
-                self.inputs[k] = self.var(mode::SHADER_IN, comps, 1, u32::from(len), precision, location, d.name)?;
+                self.inputs[k] = self.io_var(mode::SHADER_IN, &d, comps, 1, u32::from(len), location)?;
                 Ok(self.inputs[k])
             }
             Holder::Output { k, len } => {
@@ -1739,13 +1738,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     return Ok(self.outputs[k]);
                 }
                 let d = m.outputs[k];
-                let (comps, _, cols) = float_type(d.gl_type).ok_or(shape("an output of a type other than float"))?;
-                if cols > 1 {
+                if float_type(d.gl_type).is_some_and(|(_, _, cols)| cols > 1) {
                     return self.matrix_output_var(k);
                 }
+                let (comps, ..) = io_type(&d).ok_or(shape("an output of a non-square matrix type (ES 3.00)"))?;
                 let location = self.varying_location(k)?;
-                let precision = super::io_precision::of(&d)?;
-                self.outputs[k] = self.var(mode::SHADER_OUT, comps, 1, u32::from(len), precision, location, d.name)?;
+                self.outputs[k] = self.io_var(mode::SHADER_OUT, &d, comps, 1, u32::from(len), location)?;
                 Ok(self.outputs[k])
             }
         }
