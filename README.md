@@ -34,7 +34,10 @@ describes. Software rendering is out of scope: every result here comes from the 
 A fourth back end, `gpu-mali`, is in progress for the Arm Mali-G610 of the
 FriendlyElec NanoPC-T6 (Rockchip RK3588) and the Verdin iMX95 (Mali-G310).
 They are not among the boards above: their runs are development results
-(`driver/docs/nanopc-t6-mali.md`, issue #7).
+(`driver/docs/nanopc-t6-mali.md`, issue #7). The same back end draws on the
+Mali-G31 of the Orange Pi Zero 2W, under Linux so far. Its supported level is
+OpenGL ES 2.0, in a build with `report-es2`; OpenGL ES 3.0 is not complete
+there (`tools/mali/panfrost/README.md`, issue #34284).
 
 ## Status
 
