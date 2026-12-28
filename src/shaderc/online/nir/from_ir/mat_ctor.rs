@@ -707,9 +707,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let r = c.rows;
         let (medium, all) = match &c.form {
             Form::Args { n } => {
-                /* a constant leaves the temporary's precision as it is */
-                let args = c.args[..usize::from(*n)].iter().filter(|a| a.konst.is_none());
-                (args.clone().filter(|a| self.lowerable_arg(a.v)).count(), args.count())
+                /* a constant's `mat_ctor_vec` has no precision, so its read
+                 * makes `mat_ctor` highp as a highp argument's does */
+                let args = &c.args[..usize::from(*n)];
+                (args.iter().filter(|a| a.konst.is_none() && self.lowerable_arg(a.v)).count(), args.len())
             }
             Form::Scalar(d) => (usize::from(self.lowerable_arg(*d)), 1),
             Form::Matrix { col0, .. } => (usize::from(self.lowerable_arg(*col0)), 1),
