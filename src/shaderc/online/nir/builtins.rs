@@ -67,10 +67,13 @@ pub(super) mod atan;
 pub(super) mod clamp;
 pub(super) mod cross;
 pub(super) mod degrees;
+pub(super) mod dfdx;
+pub(super) mod dfdy;
 pub(super) mod distance;
 pub(super) mod exp;
 pub(super) mod faceforward;
 pub(super) mod fmod;
+pub(super) mod fwidth;
 pub(super) mod length;
 pub(super) mod log;
 pub(super) mod mix;
@@ -128,10 +131,13 @@ bodies! {
     clamp => Clamp,
     cross => Cross,
     degrees => Degrees,
+    dfdx => Dfdx,
+    dfdy => Dfdy,
     distance => Distance,
     exp => Exp,
     faceforward => Faceforward,
     fmod => Fmod,
+    fwidth => Fwidth,
     length => Length,
     log => Log,
     mix => Mix,
@@ -216,6 +222,10 @@ pub(super) trait Site {
     fn nir_imm(&mut self, x: f64, like: Val) -> Result<Val, PassError>;
     /// The operation `op` of `comps` lanes over `srcs`, read as given.
     fn alu(&mut self, op: NirOp, ctrl: u8, comps: u8, srcs: &[AluSrc]) -> Result<DefId, PassError>;
+    /// `nir_ddx` of `v`, or `nir_ddy` (`y`): panfrost's `scalarize_ddx`
+    /// makes one intrinsic a lane and a vector of them (`nir_build_deriv`,
+    /// nir_builder.h:2202-2222).
+    fn derivative(&mut self, y: bool, v: Val) -> Result<Val, PassError>;
     /// `nir_swizzle` of `v` (an `ir_swizzle`, a `mov`).
     fn swizzle(&mut self, v: Val, lanes: &[u8]) -> Result<Val, PassError>;
     /// A `compiler_temp` of `comps` lanes, assigned `rhs` in a statement of
