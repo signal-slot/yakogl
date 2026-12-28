@@ -167,6 +167,16 @@ fn point_programs_are_mesa_s() {
     }
 }
 
+/// tools/mali/testdata/v7/returns: a `return` before the end of `main` or of
+/// the shader's own function: in a loop, in a loop of a loop, in a branch
+/// that returns on some paths only or on all, beside calls and other
+/// returns, in either stage, and of a function whose value the caller drops
+/// (from_ir/cf.rs `lower_returns`).
+#[test]
+fn returns_before_the_end_are_mesa_s() {
+    programs_are_mesa_s("returns");
+}
+
 /// tools/mali/testdata/v7/texc: dEQP-GLES2 pairs whose look-ups
 /// `bi_lower_tex` makes a TEXC with staging words (an explicit LOD in a
 /// vertex shader, 2D, projective and cube; a bias), which the product's

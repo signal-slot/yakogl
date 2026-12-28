@@ -66,7 +66,7 @@
 //! - the returns in loops (return.return_in_static_loop_dynamic_{fragment,
 //!   vertex}, in [`EQUAL`]; return_in_dynamic_loop_dynamic_vertex and
 //!   functions.control_flow.mixed_return_break_continue_vertex, in
-//!   [`CAPPED`]) are tests/mali_snir_retloop.rs's (cf.rs `call_returns` and
+//!   [`CAPPED`]) are tests/mali_snir_retloop.rs's (cf.rs
 //!   `lower_returns`). The programs of [`CAPPED`] keep a loop the back end
 //!   counts: Mesa's words but for that pass counter, the back end's one
 //!   deliberate deviation (src/shaderc/online/mali/snir/loop_cap.rs), left
