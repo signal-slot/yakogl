@@ -17,6 +17,9 @@
 #   ordinary   neither: a later parsed line replaces an earlier one, a parsed line
 #              replaces an unparseable one, absent and unreadable stay, and a
 #              "board: record screen, " line does not stop reading (as before the fix)
+#   animated   a scene the table lists "animated": probes that moved are not judged (a
+#              match), all black still is (black); a scene not listed with the same
+#              moved probe is a mismatch (judged against animated-table.txt)
 #   crc-equal  three matches: two whose crc16 equals the reference, one within the
 #              tolerance with another crc16; each has its scene line
 # Each console runs through --gm-pictures and --gm-picture-lines; the exit code and
@@ -68,10 +71,12 @@ for c in post-hold marker ordinary crc-equal; do
     check "$c-pictures" --gm-pictures "$R/$c.txt" pi4 --table "$R/table.txt"
     check "$c-lines" --gm-picture-lines "$R/$c.txt" pi4
 done
+check animated-pictures --gm-pictures "$R/animated.txt" pi4 --table "$R/animated-table.txt"
 [ "$update" = 1 ] && exit 0
 for c in post-hold marker ordinary crc-equal; do
     count "$c-pictures"
 done
+count animated-pictures
 if [ "$fail" = 0 ]; then
     echo "common-tally-pictures-selftest: ok"
     exit 0
