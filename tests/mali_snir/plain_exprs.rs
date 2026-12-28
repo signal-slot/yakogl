@@ -47,6 +47,26 @@ const RETURNED_CALLS: &[&str] = &[
     "plain_ret_call_exp_early",
 ];
 
+/// `any` and `all` in an `if`'s condition (from_ir/cf.rs
+/// `calls_in_conds`): the whole condition, negated, with `&&` and `||`, of
+/// two calls, before a `discard`, a `return` and a `break`, and of a
+/// vector constructor of a wider vector.
+const CONDITIONS: &[&str] = &[
+    "plain_cond_any",
+    "plain_cond_not_any",
+    "plain_cond_or",
+    "plain_cond_and",
+    "plain_cond_all",
+    "plain_cond_discard",
+    "plain_cond_in_fn",
+    "plain_cond_narrow",
+    "plain_cond_narrow_all",
+    "plain_cond_narrow_not",
+    "plain_cond_narrow_or",
+    "plain_cond_narrow_less",
+    "plain_cond_while",
+];
+
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
     let _keep = yakogl::shaderc::online::store::begin_keep().expect("no compile holds the keep arena");
@@ -96,4 +116,9 @@ fn look_ups_that_read_a_local_in_a_grafted_right_hand_side() {
 #[test]
 fn calls_a_function_returns_bare() {
     are_mesa_s_words(RETURNED_CALLS);
+}
+
+#[test]
+fn bool_built_ins_in_a_condition() {
+    are_mesa_s_words(CONDITIONS);
 }

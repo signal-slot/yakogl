@@ -1407,11 +1407,6 @@ fn call_shapes_outside_the_rules_are_refused_by_name() {
             fs("float f(float x) { gl_FragColor = vec4(x); }", "f(u.x);"),
             "a function that ends without returning a value",
         ),
-        /* a vec_ctor in a condition stays a variable */
-        (
-            fs("", "if (any(bvec2(v))) gl_FragColor = u; else gl_FragColor = v;"),
-            "a vector constructor of a converted wider vector in a condition",
-        ),
     ];
     for (src, want) in cases {
         let other = hand_partner(SHC_STAGE_FRAGMENT, src);
