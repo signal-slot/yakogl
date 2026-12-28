@@ -162,6 +162,13 @@ struct JmFrame {
     uses_zs: bool,
 }
 
+/// What the bring-up says in a build that reports ES 3.0, of which this path
+/// draws a part so far (tools/mali/panfrost/README.md, "What the G31
+/// supports").
+#[cfg(not(feature = "report-es2"))]
+pub(super) const ES3_NOT_COMPLETE: &str =
+    "mali: warning: GL ES 3.0 on this GPU (arch 7) is not complete; build with report-es2 for GL ES 2.0";
+
 /// The bring-up on an arch-7 GPU whose `OSAL_QUERY_MALI_GPU` answer is
 /// `gpu` ([`bring_up`] for arch 10).
 pub(super) fn bring_up(g: &mut MaliState, gpu: &OsalMaliGpu) -> Result<(), i32> {
@@ -187,6 +194,8 @@ pub(super) fn bring_up(g: &mut MaliState, gpu: &OsalMaliGpu) -> Result<(), i32> 
         heap.gpu,
         heap.size
     );
+    #[cfg(not(feature = "report-es2"))]
+    glog_once!("{}", ES3_NOT_COMPLETE);
     alloc(CONTEXT_BYTES, OSAL_MEM_DATA, &mut g.context)?;
     for s in 0..SLOTS {
         for (r, &(_, size, flags)) in REGIONS.iter().enumerate() {

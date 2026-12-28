@@ -10,6 +10,15 @@ the CSF Malis over panthor. Item 10 of section 7 of
 either in what this tree builds or in the kernel side, and the runner tells
 the two apart. It never ships in an image.
 
+## What the G31 supports
+
+OpenGL ES 2.0, in a build with `report-es2` (this crate's feature of that
+name). A configuration for the G31, here and in a Zephyr image
+(`CONFIG_YAKOGL_REPORT_ES2=y`), sets it. A build without it reports OpenGL ES
+3.0, which is not complete on this GPU: it starts, and its bring-up logs one
+warning line that says so. It is for the work on ES 3.0 itself, `pf_deqp`'s
+`gles3` module and `pf_gltest`'s ES 3.0 cases (issue #34284).
+
 ## Licence and sources
 
 panfrost is GPL-2.0 only. Its sources are read for facts and cited by file
@@ -185,8 +194,8 @@ links with the Rust tool chain's own `rust-lld`; no cross gcc is needed:
 ```
 rustup target add aarch64-unknown-linux-musl
 CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
-  cargo build -p yakogl-mali-panfrost --release --target aarch64-unknown-linux-musl \
-  --bin pf_probe --bin pf_tri --bin pf_gl
+  cargo build -p yakogl-mali-panfrost --features report-es2 --release \
+  --target aarch64-unknown-linux-musl --bin pf_probe --bin pf_tri --bin pf_gl
 ```
 
 (`pf_gltest` links gl_test.c and is built with the cross gcc, below.)
