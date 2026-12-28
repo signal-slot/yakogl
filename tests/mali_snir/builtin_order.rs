@@ -4,11 +4,12 @@
 //! whose body is several statements, held to Mesa 26.2.1's words for the
 //! Mali-G310.
 //!
-//! The programs and their references are in tools/mali/testdata/v7/, beside
-//! Mesa's words for the G31 of the same programs, which
-//! src/shaderc/online/mali/snir/builtin_order_tests.rs reads. Each
-//! `expect.json` is drawn with `tools/mali/deqp_ref.sh <vert> <frag>
-//! <dir>/<name> --instrument shim`.
+//! The programs are in tools/mali/testdata/v7/, beside Mesa's words for the
+//! G31 of them, which src/shaderc/online/mali/snir/builtin_order_tests.rs
+//! reads. Their references for the G310 are in tools/mali/testdata/g310/, as
+//! a directory of v7/ holds what texc_refs.py draws and no more
+//! (tools/gate/rows/mali-texc-refs-v7.sh). Each `expect.json` is drawn with
+//! `tools/mali/deqp_ref.sh <vert> <frag> <dir>/<name> --instrument shim`.
 use crate::mali_ref;
 
 use std::path::Path;
@@ -19,7 +20,8 @@ fn programs_are_mesa_s(dir: &str) {
     use yakogl::shaderc::online::mali::snir::product;
     /* the compiler's scratch and record cache are process-wide */
     let _one = yakogl::shaderc::online::store::test_lock();
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata/v7").join(dir);
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let (g310, dir) = (data.join("g310").join(dir), data.join("v7").join(dir));
     let mut names: Vec<String> = std::fs::read_dir(&dir)
         .unwrap()
         .filter_map(|e| e.unwrap().file_name().into_string().unwrap().strip_suffix(".vert").map(String::from))
@@ -33,7 +35,7 @@ fn programs_are_mesa_s(dir: &str) {
             name: name.clone(),
             vs: read("vert"),
             fs: read("frag"),
-            json: read("expect.json"),
+            json: std::fs::read_to_string(g310.join(format!("{name}.expect.json"))).unwrap(),
             uniform_values: true,
         };
         {
