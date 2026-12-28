@@ -144,6 +144,7 @@ pub(super) fn mat_vec_chains(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) 
         {
             chain[vec.0 as usize] = Chain::Inner;
         }
+        super::uniform_index::reread(m, uses, chain, vec);
     }
 }
 

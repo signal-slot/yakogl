@@ -123,3 +123,10 @@ fn what_follows_a_call_that_starts_with_a_loop_stays_after_it() {
 fn a_call_that_starts_with_a_loop_keeps_its_place() {
     programs_are_mesa_s("call_loop");
 }
+
+/// `m * u[i]`: the element is read for each term of the product, its index with
+/// it where the index is a variable.
+#[test]
+fn a_product_reads_an_element_at_an_index_for_each_term() {
+    programs_are_mesa_s("matrix_index");
+}
