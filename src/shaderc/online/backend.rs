@@ -4402,6 +4402,21 @@ pub fn uniform_variant(
         return -EINVAL;
     }
     let facts = Facts { lod_key: lod, vtx_key: vtx, uni_key: uni, ..Facts::of(&base) };
+    /* The attribute registers are `sh`'s: the draw fetches by the program's
+     * table (`gl::draw` `vertex_inputs(&p.rvs)`), and folding the keyed
+     * branch can leave an attribute only its dropped arm read, which would
+     * rank every later one four registers early (dEQP-GLES3
+     * shaders.random.all_features.vertex.28). Every location `sh` places is
+     * placed in the variant too (`abi::set_compile_placed_floor`). The
+     * floor follows from the source and the map, which the cache key
+     * already holds. */
+    struct Floor(u32);
+    impl Drop for Floor {
+        fn drop(&mut self) {
+            super::powervr::abi::set_compile_placed_floor(self.0);
+        }
+    }
+    let _floor = Floor(super::powervr::abi::set_compile_placed_floor(placed_locations(sh)));
     match variant_of(SHC_STAGE_VERTEX, &base, 0, base.attrib_map, facts, &mut log) {
         Ok(v) => {
             *out = v;
@@ -4409,6 +4424,14 @@ pub fn uniform_variant(
         }
         Err(rc) => rc,
     }
+}
+
+/// The attribute locations `sh`'s record gives registers: one bit per row
+/// of its attribute table (a matrix has a row per column), the table the
+/// draw fetches by.
+fn placed_locations(sh: &ShcShader) -> u32 {
+    let rows = &sh.attribs[..(sh.num_attribs as usize).min(sh.attribs.len())];
+    rows.iter().filter(|r| r.location < 32).fold(0u32, |m, r| m | 1 << r.location)
 }
 
 /// The uniform key `sh` was compiled for ([`uniform_variant`]):
