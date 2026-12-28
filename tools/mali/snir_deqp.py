@@ -87,6 +87,13 @@ so the harvest's program is the harvesting driver's, and neither Mesa's nor
 ours (tests/mali_snir_builtinconst.rs compares those). summary.md lists
 them apart.
 
+--deqp-tests DIR  the dEQP-GLES2 data/gles2/shaders directory (default
+$DEQP_GLES2_TEST_DIR, else $CONNECTED_DEPS_DIR/VK-GL-CTS-gles2-data): the
+cases whose .test file says `expect compile_fail` or `link_fail` (negative
+cases: dEQP wants the program refused) are class (n), and a program only such
+cases use is `negative`: listed apart in summary.md, never ranked as a
+refusal site.
+
 Output, in <out> (nothing is written in the tree): programs.tsv (one row per
 program), cases.tsv (one row per case), summary.md (the tables; also
 printed). Standard library only (and cargo). It pins no count.
@@ -109,7 +116,8 @@ FEATURES = "host-test,gpu-mali,shaderc-online,no-shader-table"
 TEST = "shaderc::online::mali::snir::deqp_measure_tests::the_new_path_on_the_deqp_programs"
 EINVAL = -22
 STEPS = ("owns", "blockers", "xlate", "nir", "select", "words")
-CLASSES = ("i", "ii", "iii", "iv")
+CLASSES = ("i", "ii", "iii", "iv", "n")
+NEGATIVE_REASON = "dEQP expects this program to fail to compile or link: a refusal is the right answer"
 
 
 def nl(text):
@@ -137,6 +145,7 @@ class Corpus:
         self.cases = collections.OrderedDict()
         self.complete_map = False
         self.notes = []
+        self.negative = set()  # cases whose dEQP .test says compile_fail / link_fail
 
     def add(self, base):
         vs, fs = read(base + ".vert"), read(base + ".frag")
@@ -178,6 +187,52 @@ class Corpus:
                 if keys[pid] not in self.cases.setdefault(case, []):
                     self.cases[case].append(keys[pid])
         self.notes.append("deqp-host-measure run %s: %d programs, %d cases" % (run, len(keys), len(self.cases)))
+
+
+def negative_cases(shaders):
+    """The dEQP-GLES2 cases (full names) whose .test file expects the
+    program to fail: `expect compile_fail`, `link_fail`, `compile_link_fail`.
+    SHADERS is the data/gles2/shaders directory of VK-GL-CTS (tools/cts/deps.toml,
+    VK-GL-CTS-gles2-data). A case with one body for both stages (dEQP's
+    `both`) is two cases, _vertex and _fragment."""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import es100_oracle as o
+    out = set()
+    for fn in sorted(os.listdir(shaders)):
+        if not fn.endswith(".test"):
+            continue
+        with open(os.path.join(shaders, fn), encoding="utf-8") as f:
+            text = f.read()
+        for c in o.Parser(o.tokenize(text), fn).parse():
+            if c.expect in ("pass", "build_successful", "validation_fail"):
+                continue
+            base = "dEQP-GLES2.functional.shaders.%s.%s" % (fn[:-len(".test")], c.name)
+            out.add(base)
+            if c.both is not None:
+                out.update((base + "_vertex", base + "_fragment"))
+    return out
+
+
+def find_tests_dir(arg):
+    """The shaders directory with the dEQP .test files: --deqp-tests, then
+    $DEQP_GLES2_TEST_DIR, then $CONNECTED_DEPS_DIR/VK-GL-CTS-gles2-data."""
+    cands = [arg, os.environ.get("DEQP_GLES2_TEST_DIR")]
+    if os.environ.get("CONNECTED_DEPS_DIR"):
+        cands.append(os.path.join(os.environ["CONNECTED_DEPS_DIR"], "VK-GL-CTS-gles2-data"))
+    for c in cands:
+        for sub in ("", "data/gles2/shaders"):
+            if c and os.path.isfile(os.path.join(c, sub, "linkage.test")):
+                return os.path.join(c, sub)
+    return None
+
+
+def negative_programs(corpus):
+    """Keys of the programs only negative cases use."""
+    users = collections.defaultdict(list)
+    for case, keys in corpus.cases.items():
+        for k in keys:
+            users[k].append(case)
+    return set(k for k, cs in users.items() if all(c in corpus.negative for c in cs))
 
 
 def _slices_module():
@@ -464,6 +519,7 @@ def limit_program(paths):
 def program_rows(corpus, results, cache):
     rows = {}
     n = len(STEPS)
+    negative = negative_programs(corpus)
     for key in sorted(corpus.paths):
         r = results[key]
         old, old_text = old_verdict(r[0])
@@ -486,6 +542,11 @@ def program_rows(corpus, results, cache):
             new = "harness"
         else:
             new = "nomesa"
+        if key in negative:
+            # dEQP expects the program to fail: its refusal is the right answer
+            new = "negative"
+            st = [(v, cs, t) if v in ("equal", "nomesa") else ("negative", [NEGATIVE_REASON], t)
+                  for v, cs, t in st]
         if new == "differ" and limit_program(corpus.paths[key]):
             new = "limit"
             st = [(v, cs, t) if v != "differ" else ("limit", [LIMIT_REASON], t) for v, cs, t in st]
@@ -501,6 +562,9 @@ def case_rows(corpus, rows, mustpass):
     out = collections.OrderedDict()
     for case in mustpass:
         keys = corpus.cases.get(case)
+        if case in corpus.negative:
+            out[case] = ("n", [])
+            continue
         if not keys:
             out[case] = ("iv", [])
             continue
@@ -541,7 +605,8 @@ def blocker_table(cases):
 def split_table(title, cases):
     c = collections.Counter(cls for cls, _ in cases)
     names = {"i": "(i) compiles on the old path (no refusal; a negative case's front-end rejection is none)", "ii": "(ii) refused today, every refused program Mesa's words on the new path",
-             "iii": "(iii) refused today, still refused or not Mesa's on the new path", "iv": "(iv) no program data"}
+             "iii": "(iii) refused today, still refused or not Mesa's on the new path", "iv": "(iv) no program data",
+             "n": "(n) dEQP expects a compile or link failure (negative case), listed apart, not ranked"}
     lines = ["%s: %d cases" % (title, len(cases)), "", "| | cases |", "|---|--:|"]
     lines += ["| %s | %d |" % (names[k], c[k]) for k in CLASSES]
     return lines
@@ -575,7 +640,7 @@ def summarise(corpus, rows, cases, status, cache, out, seconds, no_mesa=False):
     steps = collections.Counter()
     texts = collections.Counter()
     for r in rows.values():
-        if r["old"] == "rejected" or r["new"] == "harness":
+        if r["old"] == "rejected" or r["new"] in ("harness", "negative"):
             continue
         for k in range(2):
             raw = r["raw"][1 + k * len(STEPS):1 + (k + 1) * len(STEPS)]
@@ -588,7 +653,7 @@ def summarise(corpus, rows, cases, status, cache, out, seconds, no_mesa=False):
             steps[(at, k)] += 1
     for at in sorted(set(a for a, _ in steps)):
         md.append("| %s | %d | %d |" % (at, steps[(at, 0)], steps[(at, 1)]))
-    md += ["", "(programs the front end rejects as invalid GLSL, and the harness ones listed apart below, left out)", "",
+    md += ["", "(programs the front end rejects as invalid GLSL, and the harness and negative ones listed apart below, left out)", "",
            "The refusal texts of the steps after owns, and owns' first texts (stages):", "",
            "| step | stage | stages | text |", "|---|---|--:|---|"]
     for at in ("xlate", "nir", "select", "owns"):
@@ -631,6 +696,10 @@ def summarise(corpus, rows, cases, status, cache, out, seconds, no_mesa=False):
             if v == "differ":
                 md.append("| %s | %s | %s | %s | %d | %s |" % (k, r["old"], s, text, uses[k], first.get(k, "-")))
     limit = sorted(k for k, r in rows.items() if r["new"] == "limit")
+    negative = sorted(k for k, r in rows.items() if r["new"] == "negative")
+    md += ["", "## Programs dEQP expects to fail compiling or linking (%d)" % len(negative), "",
+           "Not refusal sites: " + NEGATIVE_REASON + ".", ""]
+    md += ["- %s %s" % (k, first.get(k, "-")) for k in negative]
     harness = sorted(k for k, r in rows.items() if r["new"] == "harness")
     md += ["", "## Programs the measure could not translate: attributes unbound (%d)" % len(harness), "",
            "Not refusal sites: " + HARNESS_REASON + ".", ""]
@@ -701,6 +770,8 @@ def main(argv=None):
                     help="case list from a board slice directory or cases.tsv (not-pass rows only)")
     ap.add_argument("--all-rows", action="store_true", help="with --cases-tsv: every row, passes too")
     ap.add_argument("--list", action="store_true", help="with --cases-tsv: print the case names and exit")
+    ap.add_argument("--deqp-tests", metavar="DIR",
+                    help="the dEQP-GLES2 data/gles2/shaders directory (*.test), for the cases that expect a compile or link failure")
     ap.add_argument("--dump-words", metavar="DIR",
                     help="for each program whose words differ from Mesa's: both words and disassemblies, and the first differing instruction")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
@@ -744,6 +815,12 @@ def main(argv=None):
     else:
         with open(a.mustpass, encoding="utf-8") as f:
             mustpass = [l.strip() for l in f if l.strip()]
+    tests = find_tests_dir(a.deqp_tests)
+    if tests:
+        corpus.negative = negative_cases(tests)
+        corpus.notes.append("negative cases (expect compile_fail/link_fail) from %s: %d" % (tests, len(corpus.negative)))
+    else:
+        corpus.notes.append("NO dEQP .test files (--deqp-tests, DEQP_GLES2_TEST_DIR): negative cases are not told apart")
     status = board_status(a.slice)
     if given is None:
         # a slice with cases.tsv only: its not-pass cases are the case list, as --cases-tsv does
