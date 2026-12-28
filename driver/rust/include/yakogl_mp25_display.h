@@ -142,6 +142,17 @@ int yd_mp25_ltdc_disable(const struct yd_mp25_ltdc_config *cfg, struct yd_mp25_l
 int yd_mp25_ltdc_set_fb(const struct yd_mp25_ltdc_config *cfg, struct yd_mp25_ltdc_data *data,
 			const struct yd_env *env, uint64_t fb_phys);
 
+/* The layer's window: width x height pixels of the configured format at the
+ * active area's top left, pitch bytes between line starts, the background
+ * colour outside it (LxWHPCR, LxWVPCR, LxCFBLR, LxCFBLNR). No reload: the
+ * next yd_mp25_ltdc_set_fb() takes the window with its address. The mode's
+ * size at the configured pitch is the full-screen layer again. -EINVAL
+ * before a configure, for a window past the mode or a pitch the block cannot
+ * take; nothing is written then. */
+int yd_mp25_ltdc_set_window(const struct yd_mp25_ltdc_config *cfg,
+			    const struct yd_mp25_ltdc_data *data, uint32_t width, uint32_t height,
+			    uint32_t pitch);
+
 /* One frame event (docs/notes/stm32mp257f-dk-display-bringup.md, "CRC and
  * frame wait", steps 4-7): IER.LIE set for the wait, LIF cleared, then ISR
  * and CPSR polled every 50 us; ISR.LIF or a CPSR.CYPOS wrap, whichever comes

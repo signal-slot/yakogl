@@ -9,7 +9,7 @@
  * driver's own frame buffer, blanking_off() brings the chain up and
  * blanking_on() takes it down. This header adds what the API has no call
  * for: the bring-up's record, the frame check, a flip to a foreign buffer
- * (a GPU-rendered frame) and the board hooks.
+ * (a GPU-rendered frame), the layer's window and the board hooks.
  *
  * The mode (chosen once, at the first API call): the EDID's preferred timing
  * when it is 1920x1080@60 (VIC 16, 148.5 MHz) and fits the node's hactive x
@@ -115,6 +115,16 @@ int stm32_ltdc_wait_frame(const struct device *dev, uint32_t *isr);
  * 4 GiB, bus-aligned, allowed for the LTDC (stm32_ltdc_board_fb_check()).
  * fb_phys 0 goes back to the driver's buffer. -ENODEV while down. */
 int stm32_ltdc_set_fb(const struct device *dev, uint64_t fb_phys);
+
+/* The layer's window: width x height pixels at the screen's top left,
+ * pitch bytes between line starts (a multiple of the bus width), the
+ * background outside it. Taken with the next stm32_ltdc_set_fb()'s reload,
+ * so the window and the buffer it scans change in the same frame. The
+ * mode's size at struct stm32_ltdc_fb's pitch is the full-screen layer
+ * again (what stm32_ltdc_set_fb(dev, 0) scans). -ENODEV while the chain is
+ * down, -EINVAL a window past the mode or a bad pitch (nothing changed). */
+int stm32_ltdc_set_window(const struct device *dev, uint32_t width, uint32_t height,
+			  uint32_t pitch);
 
 /* Frame CRC (GCR.CRCEN; layer 3 is non-secure on the DK). on switches the
  * CRC unit on or off. -ENODEV while the chain is down or the LTDC has no CRC,

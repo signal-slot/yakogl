@@ -597,6 +597,47 @@ impl Ltdc {
         Ok(())
     }
 
+    /// The layer's window: `width` x `height` pixels of `format` at the
+    /// active area's top left, `pitch` bytes between line starts, the
+    /// background colour (`BCCR`, [`Output::background`]) outside it. The
+    /// mode's own size at its pitch is the window [`Ltdc::configure`] set.
+    ///
+    /// Writes `LxWHPCR` / `LxWVPCR` (the window's first and last pixel and
+    /// line past the accumulated back porch, as `configure`: x0 + 1 + ahbp,
+    /// x1 + ahbp), `LxCFBLR` (pitch in [31:16], line length cpp * width +
+    /// bus - 1 in [12:0]) and `LxCFBLNR` (the line count, [10:0]). The back
+    /// porch and the active size are read back from `BPCR` and `AWCR`, so the
+    /// mode in force is the bound. Requests no reload: the layer registers
+    /// are shadowed, and the window is taken with the next vertical-blanking
+    /// reload, the one [`Ltdc::set_fb`] requests and waits for (the address
+    /// and the window change in the same frame). Nothing is written on
+    /// `Err(-EINVAL)`: an empty window, one past the active area, a pitch
+    /// shorter than a line, wider than the field or not a multiple of the bus
+    /// width, or a line length past its field.
+    pub fn set_window(&self, m: &impl Mmio, width: u32, height: u32, pitch: u32, format: Format) -> Result<(), i32> {
+        let b = self.base;
+        let tm = timing_mask(self.hwver);
+        let bpcr = rd(m, b, BPCR) & tm;
+        let awcr = rd(m, b, AWCR) & tm;
+        let (acc_hbp, acc_vbp) = (bpcr >> 16, bpcr & 0xffff);
+        let hactive = (awcr >> 16).wrapping_sub(acc_hbp);
+        let vactive = (awcr & 0xffff).wrapping_sub(acc_vbp);
+        let cpp = format.bytes_pp();
+        if width == 0 || height == 0 || width > hactive || height > vactive || height > 0x7ff {
+            return Err(-EINVAL);
+        }
+        let line_length = cpp * width + self.bus_bytes - 1;
+        if pitch < cpp * width || pitch > 0xffff || !pitch.is_multiple_of(self.bus_bytes) || line_length > 0x1fff {
+            return Err(-EINVAL);
+        }
+        let r = &self.regs;
+        upd(m, b, r.whpcr, 0x0fff_0fff, ((width + acc_hbp) << 16) | (1 + acc_hbp));
+        upd(m, b, r.wvpcr, 0x07ff_07ff, ((height + acc_vbp) << 16) | (1 + acc_vbp));
+        wr(m, b, r.cfblr, field(0xffff_0000, pitch) | line_length);
+        upd(m, b, r.cfblnr, 0x7ff, height);
+        Ok(())
+    }
+
     /// Whether this version has the frame CRC (`caps.crc`, :2566).
     pub const fn has_crc(&self) -> bool {
         matches!(self.hwver, HWVER_40100 | HWVER_40101)
@@ -1342,6 +1383,66 @@ mod tests {
             assert_eq!(*e.waited_us.borrow(), 0);
             assert_eq!(l.layer_readback(&f).cfbar, phys as u32);
         }
+    }
+
+    #[test]
+    fn set_window_programs_an_800x600_window_at_the_top_left() {
+        // board_window (board_stm32mp2.c) on 1280x720: the layer window is
+        // 800x600 from the active area's first pixel and line, pitch 800 * 4.
+        // RM0457 LTDC layer registers, the layout configure writes:
+        // WHPCR [27:16] last pixel = ahbp + w, [11:0] first = ahbp + 1;
+        // WVPCR [26:16] last line = avbp + h, [10:0] first = avbp + 1;
+        // CFBLR [31:16] pitch, [12:0] cpp * w + bus - 1; CFBLNR [10:0] lines.
+        // (ahbp 259, avbp 24 for VIC 4, mp25_1280x720_xrgb8888_register_sequence)
+        let f = Fake::mp25();
+        let e = TestEnv::default();
+        let l = running(&f, &e);
+        l.set_window(&f, 800, 600, 3200, Format::Xrgb8888).unwrap();
+        let want = [(0x110, (1059 << 16) | 260), (0x114, (624 << 16) | 25), (0x138, (3200 << 16) | 3207), (0x13c, 600)];
+        assert_eq!(f.writes(), want, "the window registers alone, no reload requested");
+        let reads: Vec<u32> = f.log.borrow().iter().filter(|x| !x.0).map(|x| x.1).collect();
+        assert_eq!(&reads[..2], [BPCR, AWCR], "the bound is the mode in force");
+        // the window is taken with set_fb's one reload, nothing more
+        f.clear_log();
+        l.set_fb(&f, &e, FB + 0x40_0000).unwrap();
+        assert_eq!(f.writes(), [(0x134, 0x9040_0000), (0x108, RCR_VBR)]);
+        // the mode's own size at its pitch is configure's window again
+        f.clear_log();
+        l.set_window(&f, 1280, 720, 5120, Format::Xrgb8888).unwrap();
+        let full = [(0x110, (1539 << 16) | 260), (0x114, (744 << 16) | 25), (0x138, (5120 << 16) | 5127), (0x13c, 720)];
+        assert_eq!(f.writes(), full);
+    }
+
+    #[test]
+    fn set_window_follows_the_layer_table_of_the_version() {
+        // ltdc_layer_regs_a1 (0x020101): WHPCR 0x8c, WVPCR 0x90, CFBLR 0xb0,
+        // CFBLNR 0xb4; a 4-byte bus (GC2R BW 2): line length cpp * w + 3
+        let f = Fake::new(HWVER_20101, 2);
+        let l = Ltdc::probe(&f, B).unwrap();
+        l.configure(&f, &M720, &Output::default(), &LAYER).unwrap();
+        f.clear_log();
+        l.set_window(&f, 640, 480, 2560, Format::Rgb565).unwrap();
+        let want = [(0x8c, (899 << 16) | 260), (0x90, (504 << 16) | 25), (0xb0, (2560 << 16) | 1283), (0xb4, 480)];
+        assert_eq!(f.writes(), want);
+    }
+
+    #[test]
+    fn set_window_refuses_a_window_past_the_mode_or_a_bad_pitch_before_any_write() {
+        let f = Fake::mp25();
+        let e = TestEnv::default();
+        let l = running(&f, &e);
+        for (w, h, pitch) in [
+            (0, 600, 3200),       // empty
+            (800, 0, 3200),       // empty
+            (1281, 600, 5128),    // wider than the mode
+            (800, 721, 3200),     // taller than the mode
+            (800, 600, 3192),     // pitch shorter than a line
+            (800, 600, 3204),     // pitch not a multiple of the 8-byte bus
+            (800, 600, 0x1_0000), // pitch past CFBLR[31:16]
+        ] {
+            assert_eq!(l.set_window(&f, w, h, pitch, Format::Xrgb8888), Err(-EINVAL), "{w}x{h} pitch {pitch}");
+        }
+        assert!(f.writes().is_empty());
     }
 
     #[test]

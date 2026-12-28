@@ -3,7 +3,7 @@
 /*
  * The few Zephyr names board_stm32mp2.c uses, so that the show model
  * (../show_model.c) compiles the board file unchanged. The devices, the
- * display call and printk are the model's.
+ * display call, the cycle counter and printk are the model's.
  */
 #ifndef MP2_SHOW_MODEL_ZEPHYR_KERNEL_H
 #define MP2_SHOW_MODEL_ZEPHYR_KERNEL_H
@@ -18,6 +18,7 @@
 #define ARG_UNUSED(x) ((void)(x))
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 #define ROUND_UP(x, align) ((((x) + ((align) - 1)) / (align)) * (align))
+#define MAX(a, b) (((a) > (b)) ? (a) : (b))
 #define BUILD_ASSERT(cond, msg) _Static_assert(cond, msg)
 /* IS_ENABLED as Zephyr spells it: 1 for a macro defined as 1, else 0 */
 #define Z_IS_ENABLED_1(x) Z_IS_ENABLED_2(_XXXX##x)
@@ -38,6 +39,10 @@ extern const struct device model_dev_vivante_gc;
 #define DT_HAS_COMPAT_STATUS_OKAY(compat) 1
 #define DEVICE_DT_GET_ONE(compat) (&model_dev_##compat)
 bool device_is_ready(const struct device *d);
+
+/* zephyr/kernel.h, zephyr/sys_clock.h: the model's simulated clock */
+uint64_t k_cycle_get_64(void);
+uint32_t sys_clock_hw_cycles_per_sec(void);
 
 /* zephyr/drivers/display.h */
 int display_blanking_off(const struct device *dev);
