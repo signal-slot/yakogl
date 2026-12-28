@@ -573,6 +573,71 @@ fn struct_types(texts: &[&str]) -> Vec<Struct> {
     out
 }
 
+/// The statements of a text outside every `{ }`: what stands before its
+/// `;` or its body, and the body with what follows it up to the `;`
+/// (`uniform B { vec4 m; } b;` is `uniform B` and (`vec4 m;`, `b`)). A
+/// function's body ends its statement.
+fn top_statements(text: &str) -> Vec<(String, Option<(String, String)>)> {
+    /* a directive (`#version 100`) is no part of the next statement */
+    let t = strip_comments(text);
+    let t: String = t.lines().filter(|l| !l.trim_start().starts_with('#')).collect::<Vec<_>>().join("\n");
+    let mut out = Vec::new();
+    let mut rest = t.as_str();
+    while let Some(i) = rest.find([';', '{']) {
+        let head = rest[..i].trim().to_string();
+        if rest[i..].starts_with(';') {
+            out.push((head, None));
+            rest = &rest[i + 1..];
+            continue;
+        }
+        let mut depth = 0;
+        let close = rest[i..].find(|c| {
+            depth += i32::from(c == '{') - i32::from(c == '}');
+            depth == 0
+        });
+        let Some(close) = close else { break };
+        let body = rest[i + 1..i + close].to_string();
+        rest = &rest[i + close + 1..];
+        let function = head.ends_with(')');
+        let end = if function { None } else { rest.find(';') };
+        out.push((head, Some((body, end.map_or(String::new(), |e| rest[..e].trim().to_string())))));
+        rest = end.map_or(rest, |e| &rest[e + 1..]);
+    }
+    out
+}
+
+/// What the uniform rows of the texts' uniform blocks are named from: a
+/// block's instance name (`b` of `b.m`, `b[1].m`), or each member's name
+/// when it has none. gl_ref.py binds no buffer and sets no member.
+pub fn block_names(vs: &str, fs: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for text in [vs, fs] {
+        for (head, body) in top_statements(text) {
+            let Some((members, instance)) = body else { continue };
+            if !head.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).any(|w| w == "uniform") {
+                continue;
+            }
+            if !instance.is_empty() {
+                out.push(declarator(&instance).0.to_string());
+                continue;
+            }
+            for m in members.split(';').map(str::trim).filter(|m| !m.is_empty()) {
+                /* `layout(row_major) highp mat4 a, b[2]`: the last word before
+                 * each comma or size */
+                let m = m.rsplit_once(')').map_or(m, |(_, m)| m);
+                out.extend(m.split(',').filter_map(|d| declarator(d).0.split_whitespace().last().map(str::to_string)));
+            }
+        }
+    }
+    out
+}
+
+/// Whether the uniform row `name` is a member of a block of `blocks`
+/// ([`block_names`]).
+fn in_block(blocks: &[String], name: &str) -> bool {
+    blocks.iter().any(|b| name.split(['.', '[']).next() == Some(b.as_str()))
+}
+
 const SAMPLERS: &[&str] = &["sampler2D", "samplerCube", "sampler3D", "sampler2DShadow", "samplerExternalOES"];
 
 /// The uniforms gl_ref.py's `--uniform-values` numbers, in its
@@ -584,16 +649,17 @@ const SAMPLERS: &[&str] = &["sampler2D", "samplerCube", "sampler3D", "sampler2DS
 /// array member element by element `u.m2[0]`, an array of structs element
 /// by element `u[0].m0`, a nested struct `u.m1.ms0`. Any other array
 /// declarator stays one entry, `u[3]` (its location lookup is -1, so it is
-/// never set).
+/// never set). Only the statements at the top level are read, as gl_ref.py
+/// does: a uniform block and what it holds is none ([`block_names`]).
 pub fn uniform_leaves(vs: &str, fs: &str) -> Vec<(String, String)> {
     let structs = struct_types(&[vs, fs]);
     let defs = defines(&(strip_comments(vs) + "\n" + &strip_comments(fs)));
     let mut decls: Vec<(String, String)> = Vec::new();
     for text in [vs, fs] {
-        /* a directive (`#version 100`) is no part of the next statement */
-        let t = strip_comments(text);
-        let t: String = t.lines().filter(|l| !l.trim_start().starts_with('#')).collect::<Vec<_>>().join("\n");
-        for stmt in t.split([';', '{', '}']) {
+        for (stmt, body) in top_statements(text) {
+            if body.is_some() {
+                continue;
+            }
             let w: Vec<&str> = stmt.split_whitespace().collect();
             if w.first() != Some(&"uniform") {
                 continue;
@@ -699,10 +765,12 @@ pub const STRUCT_VALUES: &[&str] = &[
 fn element_dwords(ty: u32) -> u16 {
     use yakogl::gl::consts as gl;
     match ty {
-        gl::GL_FLOAT | gl::GL_INT | gl::GL_BOOL => 1,
-        gl::GL_FLOAT_VEC2 | gl::GL_INT_VEC2 | gl::GL_BOOL_VEC2 => 2,
-        gl::GL_FLOAT_MAT3 => 12,
-        gl::GL_FLOAT_MAT4 => 16,
+        gl::GL_FLOAT | gl::GL_INT | gl::GL_UNSIGNED_INT | gl::GL_BOOL => 1,
+        gl::GL_FLOAT_VEC2 | gl::GL_INT_VEC2 | gl::GL_UNSIGNED_INT_VEC2 | gl::GL_BOOL_VEC2 => 2,
+        gl::GL_FLOAT_MAT3x2 => 6,
+        gl::GL_FLOAT_MAT2x3 | gl::GL_FLOAT_MAT2x4 | gl::GL_FLOAT_MAT4x2 => 8,
+        gl::GL_FLOAT_MAT3 | gl::GL_FLOAT_MAT3x4 => 12,
+        gl::GL_FLOAT_MAT4 | gl::GL_FLOAT_MAT4x3 => 16,
         _ => 4,
     }
 }
@@ -711,20 +779,23 @@ fn element_dwords(ty: u32) -> u16 {
 /// (`uniform_components()`: component c of value index k is 16 (k + 1) +
 /// c, k the place of the uniform's entry in `names`, [`uniform_leaves`]),
 /// as the word Mesa uploads: fp32 bits (a mediump struct member too), the
-/// integer of an `int` / `ivecN`, and of a `bool` / `bvecN` (true where c
+/// integer of an `int` / `ivecN` / `uint` / `uvecN`, and of a `bool` / `bvecN` (true where c
 /// is even) Mesa's true, all ones, or 0. A row named as an entry is that
 /// entry; a struct member's array row (`u.m2`) is its elements' entries
 /// (`u.m2[0]`, `u.m2[1]`, ...). Any other array declarator gets none (its
-/// location lookup is -1), so 0.
-pub fn uniform_value(names: &[String], rows: &[(String, u16, u16, u16)], d: u16) -> u32 {
+/// location lookup is -1), so 0; so does a member of a uniform block
+/// (`blocks`, [`block_names`]), which is no uniform gl_ref.py sets.
+pub fn uniform_value(names: &[String], blocks: &[String], rows: &[(String, u16, u16, u16)], d: u16) -> u32 {
     use yakogl::gl::consts as gl;
-    let (name, first, count, ty) =
-        rows.iter().find(|r| d >= r.1 && d < r.1 + r.2).expect("a uniform row holds the dword");
+    let (name, first, _, ty) = rows.iter().find(|r| d >= r.1 && d < r.1 + r.2).expect("a uniform row holds the dword");
     /* the built-in's state, glDepthRangef(0, 1) by default: near, far, diff */
     match name.as_str() {
         "gl_DepthRange.near" => return 0f32.to_bits(),
         "gl_DepthRange.far" | "gl_DepthRange.diff" => return 1f32.to_bits(),
         _ => {}
+    }
+    if in_block(blocks, name) {
+        return 0;
     }
     let member = name.contains('.');
     let stride = element_dwords(u32::from(*ty));
@@ -738,12 +809,13 @@ pub fn uniform_value(names: &[String], rows: &[(String, u16, u16, u16)], d: u16)
         panic!("{name}: the uniform is declared ({names:?})");
     };
     /* gl_ref.py counts a matrix's components packed; the front end strides
-     * a mat3's columns to 4 dwords (its 12 dwords) */
-    let mat3 = u32::from(*ty) == gl::GL_FLOAT_MAT3 || *count == 12 && !member;
-    let c = if mat3 { at / 4 * 3 + at % 4 } else { at };
+     * the columns of a matrix of three rows to 4 dwords */
+    let three_rows = matches!(u32::from(*ty), gl::GL_FLOAT_MAT3 | gl::GL_FLOAT_MAT2x3 | gl::GL_FLOAT_MAT4x3);
+    let c = if three_rows { at / 4 * 3 + at % 4 } else { at };
     let value = 16 * (k as u32 + 1) + u32::from(c);
     match u32::from(*ty) {
         gl::GL_INT | gl::GL_INT_VEC2 | gl::GL_INT_VEC3 | gl::GL_INT_VEC4 => value,
+        gl::GL_UNSIGNED_INT | gl::GL_UNSIGNED_INT_VEC2 | gl::GL_UNSIGNED_INT_VEC3 | gl::GL_UNSIGNED_INT_VEC4 => value,
         gl::GL_BOOL | gl::GL_BOOL_VEC2 | gl::GL_BOOL_VEC3 | gl::GL_BOOL_VEC4 => {
             if c % 2 == 0 {
                 u32::MAX
@@ -835,11 +907,12 @@ pub fn differences_members(r: &Reference, pair: &Pair, members_set: bool) -> Vec
      * against every uniform 0 (drawn before gl_ref.py set members:
      * deqp_unitype_vsstruct_*); so is one loaded with
      * [`Reference::load_unset`] (`uniform_values` false) */
-    let member = |r: &(String, u16, u16, u16)| r.0.contains('.') && !r.0.starts_with("gl_");
+    let blocks = block_names(&r.vs, &r.fs);
+    let member = |r: &(String, u16, u16, u16)| r.0.contains('.') && !r.0.starts_with("gl_") && !in_block(&blocks, &r.0);
     let values =
         r.uniform_values && (members_set || !pair.vs.uniforms.iter().chain(pair.fs.uniforms.iter()).any(member));
-    let uv_v = |x: u16| if values { uniform_value(&names, &pair.vs.uniforms, x) } else { 0 };
-    let uv_f = |x: u16| if values { uniform_value(&names, &pair.fs.uniforms, x) } else { 0 };
+    let uv_v = |x: u16| if values { uniform_value(&names, &blocks, &pair.vs.uniforms, x) } else { 0 };
+    let uv_f = |x: u16| if values { uniform_value(&names, &blocks, &pair.fs.uniforms, x) } else { 0 };
 
     /* the vertex stage: position, then varying (empty when none). A
      * shader that writes gl_PointSize has two position programs, with the

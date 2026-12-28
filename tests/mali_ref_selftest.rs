@@ -98,8 +98,87 @@ fn a_uniform_word_follows_its_gl_type() {
         ("u_i".to_string(), 2, 3, ty(gl::GL_INT_VEC3)),
         ("u_b".to_string(), 5, 3, ty(gl::GL_BOOL_VEC3)),
     ];
-    let words: Vec<u32> = (0..8).map(|d| mali_ref::uniform_value(&names, &rows, d)).collect();
+    let words: Vec<u32> = (0..8).map(|d| mali_ref::uniform_value(&names, &[], &rows, d)).collect();
     assert_eq!(words, [16f32.to_bits(), 17f32.to_bits(), 32, 33, 34, u32::MAX, 0, u32::MAX]);
+}
+
+/// The uniforms of GLSL ES 3.00: a `uint` or `uvecN` is its integer, and a
+/// matrix of three rows is counted packed over its 4-dword columns, a
+/// mat3x4 (12 dwords as a mat3) without a gap. The words are gl_ref.py's
+/// (`uniform_settings()`; `GAP` without python3), and a member of a uniform
+/// block, which it does not set, is 0 and takes no uniform's place.
+#[test]
+fn an_es3_uniform_word_is_gl_refs() {
+    let vs = "#version 300 es\nin vec4 p; void main() { gl_Position = p; }";
+    let fs = "#version 300 es\nprecision highp float; precision highp int;\n\
+              layout(std140) uniform B { uniform vec4 bv; mat4 bm; } b;\n\
+              uniform uvec3 uv; uniform N { layout(row_major) mat2 n0, n1[2]; };\n\
+              uniform uint us; uniform mat2x3 m23; uniform mat3x4 m34; uniform mat4x3 m43;\n\
+              uniform mat3x2 m32; uniform mat3 m33;\n\
+              layout(location = 0) out vec4 o;\n\
+              void main() { o = b.bv + b.bm[1] + vec4(n0[0], n1[1][0]) + vec4(uv, us)\n\
+              + vec4(m23[1], m43[3].x) + m34[2] + vec4(m32[2], m33[2].yz); }";
+    let names: Vec<String> = mali_ref::uniform_leaves(vs, fs).into_iter().map(|l| l.0).collect();
+    assert_eq!(names, ["uv", "us", "m23", "m34", "m43", "m32", "m33"]);
+    let blocks = mali_ref::block_names(vs, fs);
+    assert_eq!(blocks, ["b", "n0", "n1"]);
+    let rows = fragment_rows(fs);
+    /* the words of a row without the padding after a column of three */
+    let words = |name: &str, column: u16, rows_of: u16| -> Vec<u32> {
+        let row = rows.iter().find(|r| r.0 == name).unwrap_or_else(|| panic!("{name}: no row in {rows:?}"));
+        (0..row.2)
+            .filter(|d| d % column < rows_of)
+            .map(|d| mali_ref::uniform_value(&names, &blocks, &rows, row.1 + d))
+            .collect()
+    };
+    for block in ["b.bv", "b.bm", "n0", "n1"] {
+        assert!(words(block, 1, 1).iter().all(|w| *w == 0), "{block}: a block's member is not set");
+    }
+    let float = |k: u32, n: u32| (0..n).map(|c| ((16 * (k + 1) + c) as f32).to_bits()).collect::<Vec<_>>();
+    let ours = [
+        words("uv", 4, 3),
+        words("us", 1, 1),
+        words("m23", 4, 3),
+        words("m34", 4, 4),
+        words("m43", 4, 3),
+        words("m32", 2, 2),
+        words("m33", 4, 3),
+    ];
+    assert_eq!(ours, [vec![16, 17, 18], vec![32], float(2, 6), float(3, 12), float(4, 12), float(5, 6), float(6, 9)]);
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"));
+    let id = std::process::id();
+    let (v, f) = (dir.join(format!("mali_ref_es3.{id}.vert")), dir.join(format!("mali_ref_es3.{id}.frag")));
+    std::fs::write(&v, vs).and_then(|()| std::fs::write(&f, fs)).expect("the test's directory takes the texts");
+    let tools = format!("{}/tools/mali", env!("CARGO_MANIFEST_DIR"));
+    let run = std::process::Command::new("python3").args(["-I", "-c", GL_REF_SETTINGS, &tools]).args([&v, &f]).output();
+    for text in [v, f] {
+        std::fs::remove_file(text).expect("the text is removed");
+    }
+    let out = match run {
+        Ok(o) => o,
+        Err(e) => {
+            println!("GAP an_es3_uniform_word_is_gl_refs: python3 does not run ({e})");
+            return;
+        }
+    };
+    assert!(out.status.success(), "gl_ref.py: {}", String::from_utf8_lossy(&out.stderr));
+    let theirs: Vec<Vec<u32>> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| {
+            let w: Vec<&str> = l.split_whitespace().collect();
+            let float = !w[1].starts_with('u');
+            let word = |v: &&str| {
+                let v: f64 = v.parse().expect("a value");
+                if float {
+                    (v as f32).to_bits()
+                } else {
+                    v as u32
+                }
+            };
+            w[2..].iter().map(word).collect()
+        })
+        .collect();
+    assert_eq!(ours.to_vec(), theirs, "gl_ref.py's values");
 }
 
 /// The `deqp_fclane2_*` references, drawn with their struct members set
@@ -136,7 +215,7 @@ fn member_words(r: &mali_ref::Reference) -> Vec<u32> {
     let names: Vec<String> = mali_ref::uniform_leaves(&r.vs, &r.fs).into_iter().map(|l| l.0).collect();
     let rows = fragment_rows(&r.fs);
     assert!(rows.iter().all(|r| r.0.contains('.')), "{}: struct-member rows only: {rows:?}", r.name);
-    rows.iter().flat_map(|row| row.1..row.1 + row.2).map(|d| mali_ref::uniform_value(&names, &rows, d)).collect()
+    rows.iter().flat_map(|row| row.1..row.1 + row.2).map(|d| mali_ref::uniform_value(&names, &[], &rows, d)).collect()
 }
 
 /// The fragment program's FAU words of a reference's expect.json.
