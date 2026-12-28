@@ -3727,6 +3727,7 @@ fn resolve_ds_storage(c: &mut GlContext, d: &mut GlesDraw) {
     d.ds_id = 0;
     (d.depth_id, d.depth_gen, d.stencil_id, d.stencil_gen, d.ds_w, d.ds_h) = (0, 0, 0, 0, 0, 0);
     (d.depth_texels, d.depth_texels_pitch) = (core::ptr::null(), 0);
+    (d.depth_owned_gpu, d.depth_owned_pitch) = (0, 0);
     if c.bound_framebuffer == 0 {
         d.ds_persist = true;
         d.ds_id = 0x8000_0000 | (d.target_gpu >> 12) as u32;
@@ -3751,7 +3752,17 @@ fn resolve_ds_storage(c: &mut GlContext, d: &mut GlesDraw) {
         }
         /* a depth texture's depth reaches its texels only when it is next
          * read (texture::resolve_depth), from this stamp */
-        if has_depth {
+        /* an image of a depth texture whose layout the back end owns is
+         * the depth/stencil surface itself: the PE tests and writes it in
+         * place, so there is no plane to switch, seed or resolve
+         * (`GlesDraw::depth_owned_gpu`); the stamp still says which kick
+         * rendered it, so a CPU read waits for that kick */
+        let owned = if has_depth { framebuffer::depth_owned_place(c, &depth) } else { None };
+        if let Some((gpu, pitch)) = owned {
+            (d.depth_owned_gpu, d.depth_owned_pitch) = (gpu, pitch);
+            framebuffer::stamp_depth_target(c, &depth);
+            super::texture::stamp_depth_layer(c, &depth);
+        } else if has_depth {
             /* the plane holds one image of the texture: another face, layer
              * or level drawn before goes into its own rows first, and this
              * one is seeded from its rows (docs/notes/blit-depth-layers.md (b)) */

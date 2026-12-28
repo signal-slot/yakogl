@@ -20,7 +20,8 @@
 //! DEPTH_COMPONENT texture, depth tested, then sampled) draws its depth
 //! SUPER_TILED under SINGLE_BUFFER(2), and the sampling draw's descriptor is
 //! the TILED, HALIGN SUPER_TILED D24X8 view of exactly that surface
-//! ([`a_sampled_depth_texture_under_a_shadow_is_super_tiled_and_mode_1_views_it_in_place`]);
+//! ([`a_sampled_owned_depth_texture_is_drawn_in_place_and_sampled_there`], now with owned
+//! storage: the depth texture is its own super-tiled surface);
 //! knob off it is the LINEAR view of a LINEAR surface
 //! ([`the_tiled_knob_off_keeps_a_sampled_depth_linear`]). The control
 //! ([`a_depth_renderbuffer_goes_super_tiled_in_the_same_rig`]) shows the
@@ -475,34 +476,36 @@ fn single_buffer(r: &Regs) -> u32 {
 /* ---- the cases ---------------------------------------------------------------------- */
 
 /// MOVED to owned storage (issue #24): owned on, the `gc_tiled_rt` knob off;
-/// the colour texture is owned (tiled) itself, so the depth pass is the same.
+/// the colour texture is owned (tiled) itself, and the depth texture is an
+/// owned SUPER_TILED D24S8 resource whose level is the depth attachment in
+/// place (item depth-owned-attach, `GlesDraw::depth_owned_gpu`).
 ///
-/// Both knobs on, glmark2 shadow's shape: the depth texture is drawn into
-/// a super-tiled surface under the tiled colour shadow (SINGLE_BUFFER(2);
-/// W12a's shadow arm, `ds_cache::shadow_depth_tiled_ok`, lets a depth
-/// texture leave `Linear`), and mode 1 samples it in place: the D24X8 view
-/// with TILED addressing and HALIGN SUPER_TILED at that very surface, its
-/// row stride the PE's (`depth_sample::tiled_view_binding`), never a LINEAR
-/// view of a super-tiled surface.
-/// Deliberate break: put `pe_private` back for `shadow_depth_tiled_ok` in
-/// `backend::tiled_rt_spec` and the depth pass stays linear, which the first
-/// assertion names.
+/// glmark2 shadow's shape: the depth pass draws super-tiled under
+/// SINGLE_BUFFER(2) straight into the depth texture's storage, and the
+/// sampling draw's descriptor points at that very surface: LOD 0 is the
+/// depth pass's PE_PIPE_DEPTH_ADDR, LINEAR_STRIDE its row stride, TILED
+/// addressing. With the surface being the texture no `ds_cache` plane is
+/// kept, so mode 1 has no D24X8 view of one to take: the descriptor is the
+/// owned binding's. Its FORMAT and HALIGN (the D24X8 view over the D24S8
+/// words, HALIGN SUPER_TILED) are item depth-owned-sample's, which puts
+/// those two assertions back here.
+/// Deliberate break: drop `depth_owned_place` from draw.rs
+/// `resolve_ds_storage` and the depth pass goes to a `ds_cache` surface,
+/// which the LOD 0 assertion names.
 #[test]
-fn a_sampled_depth_texture_under_a_shadow_is_super_tiled_and_mode_1_views_it_in_place() {
+fn a_sampled_owned_depth_texture_is_drawn_in_place_and_sampled_there() {
     let _g = serial();
     let r = run(Depth::Texture, false, true);
     assert!(!r.depth_pass.is_empty(), "the depth pass drew");
     let quad = r.depth_pass.last().unwrap();
-    assert!(super_tiled(quad), "the quad's depth texture is super-tiled under the shadow");
-    assert_eq!(single_buffer(quad), 2, "the quad renders into the tiled shadow");
+    assert!(super_tiled(quad), "the quad's depth texture is super-tiled");
+    assert_eq!(single_buffer(quad), 2, "the quad renders into the owned (tiled) colour texture");
     let (depth_addr, depth_stride) = (reg(quad, pe_pipe_depth_addr(0)), reg(quad, GC_PE_DEPTH_STRIDE));
     assert!(r.rb_ids_answered.is_empty(), "no renderbuffer-class id is a live depth plane: {:?}", r.rb_ids_answered);
     assert!(!r.sample_pass.is_empty(), "the sampling pass drew");
-    let (c0, c1, stride, lod0) = r.desc.expect("slot 0 has a descriptor at the sampling draw");
-    assert_eq!((c0 >> 13) & 0x1f, GC_TEX_FORMAT_D24X8, "mode 1 took the view: FORMAT D24X8, not the R32F texels");
-    assert_eq!((c0 >> 20) & 3, GC_TEX_ADDRESSING_TILED, "the view is TILED, as the surface");
-    assert_eq!((c1 >> 26) & 7, GC_TEXTURE_HALIGN_SUPER_TILED, "HALIGN SUPER_TILED");
-    assert_eq!(lod0, depth_addr, "LOD 0 is the depth pass's PE_PIPE_DEPTH_ADDR");
+    let (c0, _c1, stride, lod0) = r.desc.expect("slot 0 has a descriptor at the sampling draw");
+    assert_eq!((c0 >> 20) & 3, GC_TEX_ADDRESSING_TILED, "the texture is TILED, as the surface");
+    assert_eq!(lod0, depth_addr, "LOD 0 is the depth pass's PE_PIPE_DEPTH_ADDR: the texture is the surface");
     assert_eq!(stride, depth_stride, "LINEAR_STRIDE is the PE's depth row stride");
 }
 

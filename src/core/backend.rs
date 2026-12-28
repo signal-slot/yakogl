@@ -1735,6 +1735,21 @@ pub struct GlesDraw {
     /// `vivante::owned::Layout::second_plane_offset`). 0 for every other
     /// slot. After `target_pitches`.
     pub target_layers: [u32; GLES_MAX_TARGETS],
+    /// The depth attachment is a level, face or layer of a depth texture
+    /// whose storage layout the back end owns (`gl::hooks::owned_layout`,
+    /// asked as `GLES_TEXFMT_D24S8`): the GPU address of that image in the
+    /// layout, which IS the depth/stencil surface the draw tests and writes,
+    /// in the back end's own (D24S8, tiled) layout, at
+    /// [`GlesDraw::depth_owned_pitch`]. The back end keeps no plane of its
+    /// own for `depth_id` then: the GL core sends no `depth_texels` and asks
+    /// no `depth_resolve` for it (the texels are the surface), and a back end
+    /// that cannot draw such a surface in place refuses the draw. 0 for
+    /// every other depth attachment, and on a back end that owns no layout.
+    /// After `target_layers`.
+    pub depth_owned_gpu: u64,
+    /// The row pitch in bytes of [`GlesDraw::depth_owned_gpu`]'s image (the
+    /// owned layout's for that level); 0 with it.
+    pub depth_owned_pitch: u32,
 }
 
 /// Attachment 0's row pitch in pixels: [`GlesDraw::target_pitch`], else the
@@ -1863,6 +1878,8 @@ impl GlesDraw {
         target_pitches: [0; GLES_MAX_TARGETS],
         target_tiled: 0,
         target_layers: [0; GLES_MAX_TARGETS],
+        depth_owned_gpu: 0,
+        depth_owned_pitch: 0,
     };
 }
 
