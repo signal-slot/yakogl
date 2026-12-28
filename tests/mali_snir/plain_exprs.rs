@@ -67,6 +67,12 @@ const CONDITIONS: &[&str] = &[
     "plain_cond_while",
 ];
 
+/// A matrix constructor of variables' values that a vector is multiplied by
+/// (lower.rs `constructed_operand`): of a uniform's columns, two of them,
+/// the same one twice, of a constant variable, and in a loop.
+const CONSTRUCTED_MATRICES: &[&str] =
+    &["plain_ctor_cols", "plain_ctor_two", "plain_ctor_same", "plain_ctor_constname", "plain_ctor_loop"];
+
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
     let _keep = yakogl::shaderc::online::store::begin_keep().expect("no compile holds the keep arena");
@@ -121,4 +127,9 @@ fn calls_a_function_returns_bare() {
 #[test]
 fn bool_built_ins_in_a_condition() {
     are_mesa_s_words(CONDITIONS);
+}
+
+#[test]
+fn matrix_constructors_a_product_reads() {
+    are_mesa_s_words(CONSTRUCTED_MATRICES);
 }
