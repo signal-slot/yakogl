@@ -338,6 +338,15 @@ fn a_call_in_an_argument_read_twice_is_made_once() {
     programs_are_mesa_s("argcall");
 }
 
+/// tools/mali/testdata/v7/argint:
+/// an integer or bool constant several operations of a look-up's or a
+/// built-in's argument read: `float(k - 4)` in an unrolled loop, `on == true`
+/// (on arch 10, tests/mali_snir/plain_programs.rs).
+#[test]
+fn integer_constants_in_an_argument_are_mesa_s() {
+    programs_are_mesa_s("argint");
+}
+
 /// tools/mali/testdata/v7/productread: a matrix product inside a built-in's argument that the body reads twice or
 /// in an `if`, written there or through a local (`t = m * v; length(max(t, 0.0))`,
 /// `dot(faceforward(m * v, e, i), e)`): each copy reads the product where the
