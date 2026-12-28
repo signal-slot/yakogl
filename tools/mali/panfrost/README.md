@@ -474,8 +474,7 @@ It refuses a library that reports the other version, and `--module` with the
 name of a module it does not hold (neither matters to a `PF_DEQP_CHILD`);
 `FILE.run` records `module=`. The rest of
 this section is written for `gles2`; `gles3` differs in the names above and
-in the build ("Build" below). `tools/cts/pf-deqp-slice.py` takes `gles2` runs
-only.
+in the build ("Build" below) and in the slice's name.
 
 dEQP-GLES2 on the G31 through the library and this crate's OSAL, as the
 NanoPC-T6 runs it over panthor. What is the T6's, used as it is:
@@ -722,8 +721,8 @@ tools/cts/pf-deqp-slice.py slice build/opi_zero2w/deqp-<sha8>
 `fetch` copies `full.tsv`, `full.tsv.run`, `full.tsv.d/`, `full.out` and the
 board's `dmesg` (`--dir`, default `/root/deqp`; `--name`, default `full`) and
 notes the laptop's clock, which is the slice's date. `slice` writes the
-redacted `tools/cts/log/<date>-zero2w-gles2-<sha8>/`
-(`tools/cts/log/README.md`, "zero2w-gles2 slices"); it refuses a build that
+redacted `tools/cts/log/<date>-zero2w-gles2-<sha8>/`, `-gles3-` for a run of
+that module (`tools/cts/log/README.md`, "zero2w-gles2 and zero2w-gles3 slices"); it refuses a build that
 is not on `origin/main`. `pf_deqp --summary full.tsv` on the host (any build
 of it reads the file) prints the counts of a fetched run.
 

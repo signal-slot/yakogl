@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""The record slice of a pf_deqp run (dEQP-GLES2 on the Orange Pi Zero 2W,
+"""The record slice of a pf_deqp run (dEQP-GLES2 or -GLES3, Orange Pi Zero 2W,
 tools/mali/panfrost/README.md, "pf_deqp").
 
   BOARD_HOST=<board> tools/cts/pf-deqp-slice.py fetch --out RAW [--dir /root/deqp] [--name full]
@@ -16,13 +16,16 @@ records/ (gitignored). BOARD_HOST comes from the environment alone; SSH
 names another ssh.
 
 slice writes the slice directory (default
-tools/cts/log/<date>-zero2w-gles2-[<session>-]<sha8>[-<suffix>]) in the form
+tools/cts/log/<date>-zero2w-<module>-[<session>-]<sha8>[-<suffix>]) in the form
 of the Mali runner's (tools/cts/mali-deqp-run.sh; tools/cts/log/README.md):
 slice.txt, cases.tsv (slices.py cases), results.tsv (case status detail;
 Fault and JobTimeout are kept, slices.py reads them as Crash and Timeout),
 refusals.tsv, meta.txt, chunks.tsv (one row a dEQP child of pf_deqp), kmsg/
 (the kernel lines between a child's markers), README.md
 (mali-slice-readme.py) and the .license sidecars.
+
+The module (gles2 or gles3) is the one the results' case names start with, and
+pf_deqp's own module= line (<name>.tsv.run) must agree; a slice is one module.
 
 The date is the laptop's clock at the fetch (fetch.txt), or --date for a raw
 directory fetched by hand. The board has no RTC and its clock can be weeks
@@ -58,7 +61,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 BOARD = "zero2w"                     # slice.txt's board and the directory name
 META_BOARD = "orangepi-zero2w"       # meta.txt's board= (mali-deqp-tally.py)
-TREE = "tools/cts/gles2-mustpass.txt"
+# pf_deqp's modules: the cases' first word, and what the library was built with
+# (tools/mali/panfrost/deqp-build.sh; pf_deqp.rs refuses the other library).
+MODULES = {"gles2": ("dEQP-GLES2", "features=report-es2"),
+           "gles3": ("dEQP-GLES3", "features=none")}
 LABEL = "Orange Pi Zero 2W"
 # pf_deqp.rs's HEADER; later columns may be appended to it.
 COLUMNS = ("case", "status", "detail", "draws_refused", "shaders_refused",
@@ -68,7 +74,7 @@ STATUSES = ("Pass", "Fail", "NotSupported", "QualityWarning", "CompatibilityWarn
             "Fault", "JobTimeout", "Lost")
 LICENSE = ("SPDX-License-Identifier: Apache-2.0\n"
            "SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n"
-           "Results of our " + LABEL + " dEQP-GLES2 run, written by tools/cts/pf-deqp-slice.py.\n")
+           "Results of our " + LABEL + " %s run, written by tools/cts/pf-deqp-slice.py.\n")
 SPDX = ("# SPDX-License-Identifier: Apache-2.0\n"
         "# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n")
 
@@ -170,6 +176,21 @@ def read_results(path):
     if not out:
         raise Refused("%s: no case" % path)
     return out
+
+
+def module_of(rows, rec):
+    """The module of MODULES every case is of; the run's module= lines, which
+    a run from before pf_deqp had modules lacks, must name it."""
+    of = {t: m for m, (t, _) in MODULES.items()}
+    found = {c.split(".", 1)[0] for c in rows}
+    if len(found) != 1 or not found <= set(of):
+        raise Refused("the cases are of %s: a slice is of one of %s"
+                      % (", ".join(sorted(found)), ", ".join(sorted(of))))
+    mod = of[found.pop()]
+    said = set(rec.get("module", [])) - {mod}
+    if said:
+        raise Refused("the cases are %s's, but the run says module=%s" % (MODULES[mod][0], ", ".join(sorted(said))))
+    return mod
 
 
 def run_record(raw, name):
@@ -323,6 +344,9 @@ def make(a):
     rec = run_record(raw, name)
     if rec.get("mock") or re.search(r"on the G31 mock OSAL", stdout):
         raise Refused("a --mock run is not a board result")
+    mod = module_of(rows, rec)
+    title_of, features = MODULES[mod]
+    tree = "tools/cts/%s-mustpass.txt" % mod
     logs = child_logs(raw, name)
     fetched = dict(l.split("=", 1) for l in (read(os.path.join(raw, "fetch.txt")) or "").splitlines()
                    if l.startswith("fetched=")).get("fetched", "")
@@ -364,7 +388,7 @@ def make(a):
     red = module("slice_redact.py").redactor()
 
     sha8 = commit[:8]
-    stem = "-".join(filter(None, [date, BOARD, "gles2", a.session, sha8, a.suffix]))
+    stem = "-".join(filter(None, [date, BOARD, mod, a.session, sha8, a.suffix]))
     out = a.out or os.path.join(HERE, "log", stem)
     if os.path.exists(out):
         raise Refused("%s exists: a slice is never edited" % out)
@@ -418,8 +442,8 @@ def make(a):
 
         boots = rec.get("boot_id") or ["unknown"]
         meta = [("commit", commit), ("session", a.session or "adhoc"), ("rows", "1-%d" % (len(table) - 1)),
-                ("tree", TREE), ("boot_id_before", boots[0]), ("boot_id_after", boots[-1]),
-                ("kernel", kernel), ("lib", "pf_deqp %s,features=report-es2" % build),
+                ("tree", tree), ("boot_id_before", boots[0]), ("boot_id_after", boots[-1]),
+                ("kernel", kernel), ("lib", "pf_deqp %s,%s" % (build, features)),
                 # the board's clock is not the record's
                 ("started", "unknown"), ("ended", "unknown"),
                 ("board", META_BOARD), ("gpu", gpu), ("driver", driver), ("cts", cts),
@@ -428,12 +452,12 @@ def make(a):
 
         for rel in files:
             with open(os.path.join(d, rel + ".license"), "w", encoding="utf-8") as f:
-                f.write(LICENSE)
+                f.write(LICENSE % title_of)
 
         title = os.path.basename(d)
         scope = ("pf_deqp on the board (%s, Mali-G31 over panfrost): %d cases of %s%s"
-                 % (LABEL, len(rows), TREE, "" if on_main else "; the commit was not on main when sliced"))
-        keys = [("board", BOARD), ("set", "gles2"), ("commit", commit), ("date", date),
+                 % (LABEL, len(rows), tree, "" if on_main else "; the commit was not on main when sliced"))
+        keys = [("board", BOARD), ("set", mod), ("commit", commit), ("date", date),
                 ("result", "cases"), ("scope", scope)]
         with open(os.path.join(d, "slice.txt"), "w", encoding="utf-8") as f:
             f.write(SPDX + '# %s: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")\n'
