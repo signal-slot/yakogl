@@ -109,13 +109,22 @@
 //! the new reads get their own form ([`Emit::set_read_form`]), the
 //! argument's read the constructor's of a one-lane value or none.
 //!
+//! A function with a path that ends without a `return` (`float f(float
+//! x) { if (x > 0.0) return -x; }`): `return_tmp` is not written on that
+//! path, which `nir_lower_vars_to_ssa` reads as an undefined value. The
+//! front end gives its result slot a zero ahead of the body (lower.rs
+//! `inline_with_slot`, [`Origin::NoReturn`]): a store and its constant
+//! that stand before the body with later value ids ([`unreturned_zero`],
+//! which [`place`] lets be) and that the translation does not make
+//! ([`unreturned`]).
+//!
 //! Refused by name: what the record names (a
 //! void function's return in a loop or on some paths only, an `out` or `inout` matrix parameter
 //! (an `in` one is matrix_params.rs's, a structure or an array one
 //! local_arrays.rs's: one `param` copied whole), an
 //! argument of `out` that is no whole variable, a result of a structure
 //! or array, a matrix result computed in another class than the
-//! function's, a function that ends without a `return`), a read
+//! function's, a function with no `return` of its value at all), a read
 //! of a parameter the front end folded (a constant argument), and the
 //! shapes where the IR shares one value between two of these places (but
 //! nested calls of bodies of no instruction).
@@ -981,6 +990,41 @@ fn is_constant(m: &Module<'_>, v: ValueId) -> bool {
     matches!(m.def(v), Some(Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_)))
 }
 
+/// Whether `node` is the front end's zero of a result slot a path leaves
+/// unwritten ([`Origin::NoReturn`]) or the constant made for it (a later
+/// statement of the list may read that constant too): made after the body
+/// and put before it (lower.rs `inline_with_slot`).
+fn unreturned_zero(m: &Module<'_>, node: &Node) -> bool {
+    let Node::Instr(i) = *node else { return false };
+    let v = ValueId(i.0);
+    let zero_store = |k: usize| m.origin_of(ValueId(k as u32)) == Some(Origin::NoReturn);
+    match m.def(v) {
+        Some(Op::StoreLocal { .. }) => zero_store(i.0 as usize),
+        Some(Op::ConstF32(_)) => m.instrs.iter().enumerate().any(|(k, op)| {
+            let mut here = false;
+            op.for_each_src(|s| here |= s.val == v);
+            here && zero_store(k)
+        }),
+        _ => false,
+    }
+}
+
+/// The front end's zeros of result slots ([`Origin::NoReturn`]): GLSL has
+/// no assignment there, so the store is [`Chain::Dead`] and its constant
+/// loses the read; `return_tmp` is undefined on a path without a `return`.
+pub(super) fn unreturned(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain]) {
+    for i in 0..m.instrs.len() {
+        let Op::StoreLocal { src, .. } = m.instrs[i] else { continue };
+        if m.origin_of(ValueId(i as u32)) != Some(Origin::NoReturn) {
+            continue;
+        }
+        chain[i] = Chain::Dead;
+        if let Some(u) = uses.get_mut(src.val.0 as usize) {
+            *u = u.saturating_sub(1);
+        }
+    }
+}
+
 /// The place of the call `c`'s nodes: the list that holds them and, in
 /// it, the first node of the body, of the copy back and one past the last.
 fn place(m: &Module<'_>, c: &UserCall<'_>) -> Result<(Range, usize, usize, usize), PassError> {
@@ -1024,7 +1068,9 @@ fn place(m: &Module<'_>, c: &UserCall<'_>) -> Result<(Range, usize, usize, usize
             if lo > hi {
                 continue;
             }
-            if lo < c.start || hi >= c.end || lo < last {
+            /* a result slot's zero: before the body, of later values */
+            let zero = unreturned_zero(m, node);
+            if lo < c.start || hi >= c.end || (lo < last && !zero) {
                 return Err(shape("a call whose instructions the IR mixes with others"));
             }
             for (bound, at) in [(c.body, &mut at_body), (c.tail, &mut at_tail)] {
@@ -1034,7 +1080,9 @@ fn place(m: &Module<'_>, c: &UserCall<'_>) -> Result<(Range, usize, usize, usize
                     return Err(shape("a call whose arguments, body and copy back the IR mixes"));
                 }
             }
-            last = hi;
+            if !zero {
+                last = hi;
+            }
             count += instrs_under(m, node);
         }
         if count != (c.end - c.start) as usize {
@@ -1329,6 +1377,11 @@ impl<'a> Emit<'_, 'a> {
              * order: a read before the next value (an `if` or a loop:
              * before its first one, which is in a branch) */
             let (first, instr) = match nodes.get(k).map(|n| (span(self.m, n), n)) {
+                /* a result slot's zero ([`unreturned_zero`]): made after
+                 * the body and put before it, so the reads of the body
+                 * have lower values than it; they go before their own
+                 * readers, not all here ahead of the zero */
+                Some((_, n)) if unreturned_zero(self.m, n) => (0, false),
                 /* a node of no value (an `if` of jumps alone): none */
                 Some(((lo, hi), n)) if lo <= hi => (lo, matches!(n, Node::Instr(_))),
                 _ => (0, false),

@@ -1008,6 +1008,13 @@ pub enum Origin {
     /// `nir_vector_insert` (glsl_to_nir.cpp:2564-2565),
     /// `nir_bcsel(nir_ieq(i, (0, 1, ..)), x, v)` (nir_builder.h:1010-1038).
     LaneStore,
+    /// This `StoreLocal` is the front end's zero of the result slot of an
+    /// inlined function with a path that ends without a `return` (lower.rs
+    /// `inline_with_slot`; GLSL ES 1.00 section 6.1 leaves the value
+    /// undefined). GLSL makes no assignment: glsl_to_nir's `return_tmp`
+    /// stays unwritten on that path, which `nir_lower_vars_to_ssa` reads
+    /// as an undefined value.
+    NoReturn,
     /// This `StoreLocal` writes slot `slot` (counted from 0 in the order
     /// stored) of an assignment to a whole structure (`s = t`, `s =
     /// S(a, b)`, the initializer of `S s = ...`, `t.s = ...`). GLSL keeps

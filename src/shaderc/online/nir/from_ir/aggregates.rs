@@ -957,6 +957,7 @@ fn copied_member(m: &Module<'_>, v: ValueId) -> bool {
 /// not take, an index of another form or that something else reads too.
 pub(super) fn index_reads(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain]) -> Result<(), PassError> {
     const_structures(m, uses, chain);
+    super::user_calls::unreturned(m, uses, chain);
     index_writes(m, uses, chain)?;
     whole_copies(m, uses, chain)?;
     /* the spare element reads ([`spare_element_read`]): not made */
