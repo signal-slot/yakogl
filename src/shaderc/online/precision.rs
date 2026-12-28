@@ -1137,7 +1137,14 @@ impl<'x, 'a> Scan<'x, 'a> {
             }
             /* `vec_ctor` / `mat_ctor`: an assignment per argument that is
              * not a constant */
-            let c = self.temp_rule(ids, |s, x| s.folds(x));
+            let mut c = self.temp_rule(ids, |s, x| s.folds(x));
+            /* `matN(a, b, ..)`: a constant argument too is assigned to its
+             * own `mat_ctor_vec` first (ast_function.cpp:1913-1927), whose
+             * read is neither lowerable nor a constant, so `mat_ctor` is
+             * High (lower_precision.cpp:593-606) */
+            if matches!(t, BaseType::Mat(..)) && ids.len() > 1 && ids.iter().any(|&x| self.folds(x)) {
+                c = Prec::High;
+            }
             self.set(e, Kind::Temp, typed(c), EMITS);
             return Ok(());
         }
