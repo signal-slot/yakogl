@@ -22,11 +22,15 @@ set -uo pipefail
 shift
 exe=${MESA_DEQP:-$(cd "$(dirname "$0")" && pwd)/deqp-gles3}
 export EGL_PLATFORM=${EGL_PLATFORM:-surfaceless}
+# Our library has the one config, RGBA8888 with D24S8. Mesa has many, and dEQP
+# left to choose takes one of another colour format: every case that compares
+# alpha then fails on the config, not on the driver.
+config=${MESA_DEQP_CONFIG:-rgba8888d24s8ms0}
 start="^Test case '(.*)'\.\.$"
 result='^  ([A-Za-z]+) \((.*)\)$'
 # bash's own read, not awk: Debian's mawk holds a pipe's lines until its
 # buffer is full, and pf_deqp times each case by its line
-stdbuf -oL -eL "$exe" "$@" 2>&1 | {
+stdbuf -oL -eL "$exe" "$@" --deqp-gl-config-name="$config" 2>&1 | {
 	c=
 	while IFS= read -r l; do
 		printf '%s\n' "$l"
