@@ -10,11 +10,12 @@
 # children's markers and private-looking values in it. The slice it writes must
 # read in every reader of slices (slices.py check and state,
 # mali-deqp-tally.py, mali-slice-readme.py, mali-rerun-tree.py,
-# mali-family-tree.py, mali-fail-triage.py) and hold none of those values.
+# mali-family-tree.py, mali-fail-triage.py) and hold none of those values. The
+# same run of dEQP-GLES3 makes a slice of that set.
 # Wrong inputs (no results, another header, an unknown status, a dirty or mock
 # build, a commit not on main, no date, an existing slice) write nothing. fetch
 # runs over a fake ssh. Exit 0 when every check line ran and held.
-# gate-row: row: tools   pf-deqp-slice-selftest.sh (the Orange Pi Zero 2W dEQP-GLES2 slice, synthetic run)
+# gate-row: row: tools   pf-deqp-slice-selftest.sh (the Orange Pi Zero 2W dEQP slice, synthetic runs)
 # gate-row: run: selftest_row tools/cts/pf-deqp-slice-selftest.sh
 set -u
 
@@ -132,6 +133,29 @@ ok "mali-family-tree.py" python3 -I "$HERE/mali-family-tree.py" --mustpass "$wor
 ok "mali-fail-triage.py" bash -c 'python3 -I "$1/mali-fail-triage.py" "$2" | grep -q "DLod is not lowered"' _ "$HERE" "$s"
 ok "the .license sidecars" test -f "$s/meta.txt.license" -a -f "$s/kmsg/p0.txt.license"
 
+# --- the other module ---------------------------------------------------------
+g3=${g/GLES2/GLES3}
+raw3=$work/raw3
+cp -r "$raw" "$raw3"
+sed -i "s/$g/$g3/" "$raw3/full.tsv" "$raw3/full.out" "$raw3/dmesg.txt" "$raw3/full.tsv.d/p1.log"
+echo module=gles3 >> "$raw3/full.tsv.run"
+log3=$work/log3
+s3=$log3/2026-12-26-zero2w-gles3-$sha8
+ok "gles3: slice writes" python3 -I "$TOOL" slice "$raw3" --out "$s3"
+same "gles3: set" "set=gles3" "$(grep '^set=' "$s3/slice.txt")"
+same "gles3: tree and library" "tree=tools/cts/gles3-mustpass.txt lib=pf_deqp $build,features=none" \
+	"$(grep -E '^(tree|lib)=' "$s3/meta.txt" | paste -sd' ')"
+same "gles2: tree and library" "tree=tools/cts/gles2-mustpass.txt lib=pf_deqp $build,features=report-es2" \
+	"$(grep -E '^(tree|lib)=' "$s/meta.txt" | paste -sd' ')"
+same "gles3: every case is there" 7 "$(tail -n +2 "$s3/results.tsv" | grep -c "^$g3\.")"
+ok "gles3: README and sidecars name the suite" bash -c 'grep -q "^# .* dEQP-GLES3 " "$1/README.md" && grep -q "dEQP-GLES3 run" "$1/meta.txt.license" && ! grep -rq GLES2 "$1"' _ "$s3"
+ok "gles3: slices.py check" python3 -I "$HERE/slices.py" check "$s3"
+ok "gles3: slices.py state" bash -c 'python3 -I "$1/slices.py" state --log "$2" --board zero2w | grep -q "zero2w gles3: 7 cases"' _ "$HERE" "$log3"
+tail -n +2 "$s3/results.tsv" | cut -f1 > "$work/mustpass3.txt"
+ok "gles3: mali-deqp-tally.py covers it" python3 -I "$HERE/mali-deqp-tally.py" --check-cover --no-git "$work/mustpass3.txt" "$s3"
+ok "gles3: mali-slice-readme.py" python3 -I "$HERE/mali-slice-readme.py" --check "$s3"
+ok "gles3: mali-rerun-tree.py: the Lost cases" bash -c 'python3 -I "$1/mali-rerun-tree.py" --mustpass "$2" --prefix Z2RR "$3" | grep -q e_crash' _ "$HERE" "$work/mustpass3.txt" "$s3"
+
 # the header is pf_deqp.rs's: one place says it
 same "COLUMNS is pf_deqp.rs's HEADER" \
 	"$(sed -n 's/^const HEADER: &str = "\(.*\)";$/\1/p' "$HERE/../mali/panfrost/src/bin/pf_deqp.rs" | sed 's/\\t/ /g')" \
@@ -149,6 +173,12 @@ again; printf '%s.h\tPa\n' $g >> "$work/w/full.tsv"
 refused "a torn line" "not a result line" "$work/w"
 again; sed -i "s/^build=.*/build=$build-dirty/" "$work/w/full.tsv.run"
 refused "a dirty build" "not a commit" "$work/w"
+again; echo module=gles3 >> "$work/w/full.tsv.run"
+refused "another module in the run's record" "module=gles3" "$work/w"
+again; sed -i "s/^$g\.b/$g3.b/" "$work/w/full.tsv"
+refused "cases of two modules" "a slice is of one of" "$work/w"
+again; sed -i "s/^dEQP-GLES2/dEQP-GLES31/" "$work/w/full.tsv"
+refused "a module pf_deqp has not" "a slice is of one of" "$work/w"
 again; echo mock=1 >> "$work/w/full.tsv.run"
 refused "a mock run" "--mock" "$work/w"
 again; rm "$work/w/fetch.txt"

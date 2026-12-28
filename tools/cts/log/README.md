@@ -262,13 +262,17 @@ redaction rules below by the runner itself; read it again before committing.
 (`docs/es2/board-recipe-mali.md` section 7); this section describes the
 slice, not them.
 
-## zero2w-gles2 slices: the Orange Pi Zero 2W dEQP-GLES2 runs
+## zero2w-gles2 and zero2w-gles3 slices: the Orange Pi Zero 2W dEQP runs
 
-`<YYYY-MM-DD>-zero2w-gles2-[<session>-]<sha8>` is what
+`<YYYY-MM-DD>-zero2w-<gles2 or gles3>-[<session>-]<sha8>` is what
 `tools/cts/pf-deqp-slice.py slice` writes from a `pf_deqp` run on the board
 (`tools/mali/panfrost/README.md`, "pf_deqp"). It has the files of a t6-gles2
 slice above (no `shaders.tsv`, no `refusals/`), with these differences:
 
+- the set is the dEQP module of the run's cases, one a slice; `meta.txt`
+  `tree=` is that module's mustpass list and `lib=` ends in what the library
+  was built with, `features=report-es2` for `gles2`, `features=none` for
+  `gles3`;
 - the date is the laptop's clock at the fetch (`meta.txt` `fetched=`): the
   board has no RTC, so `started` and `ended` are `unknown`;
 - `meta.txt` adds `board=orangepi-zero2w`, `gpu`, `driver` (panfrost's), `cts`

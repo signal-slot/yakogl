@@ -81,7 +81,7 @@ one of chunk-crash, chunk-hang, board-lost, not-run in an iMX95 slice:
             started (not-run); the rows after a lost board are not-run
 No new reason is needed. Reruns= and replaces= work as for the T6.
 
-An Orange Pi Zero 2W slice (tools/cts/log/<date>-zero2w-gles2-...,
+An Orange Pi Zero 2W slice (tools/cts/log/<date>-zero2w-gles2-... or -gles3-...,
 board=orangepi-zero2w) is what tools/cts/pf-deqp-slice.py writes from a
 pf_deqp run on the board: a chunk is one dEQP child, ssh_after and boot_same
 are '-' (the runner is on the board), kmsg and resets are '-' without the
@@ -285,7 +285,7 @@ def is_ancestor(commit, ref, cwd):
 def slice_board(s):
     """(board, error) of a slice: meta board=, else the directory name's
     tag (-t6-, -imx95-, -zero2w-), else nanopc-t6."""
-    tag = re.search(r"-(t6|imx95|zero2w)-gles2-", s["name"])
+    tag = re.search(r"-(t6|imx95|zero2w)-gles[23]-", s["name"])
     tagged = BOARD_TAG[tag.group(1)] if tag else None
     key = s["meta"].get("board")
     if key:
