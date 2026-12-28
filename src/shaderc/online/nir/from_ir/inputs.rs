@@ -53,20 +53,26 @@ impl Tx<'_, '_, '_, '_> {
         Ok(())
     }
 
-    /// Each ES 3.00 `out` the body writes, in the order of the
-    /// declarations. One that nothing writes has no variable, and one of a
-    /// type the translation does not take is refused where it is written.
+    /// Each ES 3.00 `out` the body writes, an array's as one, in the order
+    /// of the declarations. One that nothing writes has no variable, and one
+    /// of a type the translation does not take is refused where it is
+    /// written.
     pub(super) fn declare_outputs(&mut self) -> Result<(), PassError> {
         let m = self.m;
         if m.stage != SHC_STAGE_FRAGMENT {
             return Ok(());
         }
-        for d in m.outputs {
+        for (k, d) in m.outputs.iter().enumerate() {
             let written = m.instrs.iter().any(|op| matches!(*op, Op::StoreOutput { slot, .. } if slot == d.slot()));
             let vector = matches!(io_type(d), Some((_, _, 1, _)));
-            if d.kind == IoKind::Colour && !d.name.starts_with("gl_") && written && vector {
-                self.output_var(d.slot())?;
+            if d.kind != IoKind::Colour || d.name.starts_with("gl_") || !written || !vector {
+                continue;
             }
+            match super::aggregates::output_array(m, k) {
+                /* one variable of all its elements */
+                Some(h) => self.holder_var(h)?,
+                None => self.output_var(d.slot())?,
+            };
         }
         Ok(())
     }

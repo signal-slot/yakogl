@@ -8,9 +8,9 @@
 //! The front end gives each element, leaf and column of a local array,
 //! structure or matrix a local of its own under the declaration's name
 //! (lower.rs `alloc_var`), and records the declaration's type
-//! ([`ir::Module::aggregates`]). An array varying is one declaration per
-//! element (`v`, `v[1]`, ...), which a vertex shader writes through such
-//! locals too (lower.rs `shadow_outputs`). GLSL keeps one variable of the
+//! ([`ir::Module::aggregates`]). An array varying or fragment output is one
+//! declaration per element (`v`, `v[1]`, ...), written through such locals
+//! too (lower.rs `shadow_outputs`). GLSL keeps one variable of the
 //! array, structure or matrix type, and so does glsl_to_nir: an element or
 //! a column is `deref_array` of it, a member `deref_struct` ([`Holder`],
 //! [`Slot`]). A matrix written whole only is locals.rs's.
@@ -65,7 +65,7 @@
 //! a 16-bit local other than an array of floats (a mediump matrix is the
 //! precision work's).
 
-use super::vars::{float_type, io_type};
+use super::vars::io_type;
 /* the parent's imports and items, as the other files of the translation */
 use super::*;
 use crate::shaderc::online::ir::{self, Aggregate, IoDecl, LocalId};
@@ -274,26 +274,26 @@ pub(super) fn holds_struct(m: &Module<'_>, ty: u16) -> bool {
     }
 }
 
-/// Where the varying declaration `decls[k]` (a stage's inputs or outputs)
-/// stands in its variable: the declaration of the variable's first slot, the
+/// Where the varying or fragment output `decls[k]` (a stage's inputs or
+/// outputs) stands in its variable: the declaration of the variable's first slot, the
 /// slot (each element's columns in turn), and the variable's type: the
 /// array's length (0 for no array) and the columns of its matrices (1 for a
 /// scalar or vector). The front end declares slot `j > 0` as `name[j]` at
 /// location + `j` (lower.rs `declare_io`).
 ///
-/// Taken: an array varying and a matrix varying; a plain matrix's reads and
+/// Taken: an array varying or fragment output and a matrix varying; a plain matrix's reads and
 /// whole stores are locals.rs's (`matrix_io`).
 fn io_slot(decls: &[IoDecl<'_>], k: usize) -> Option<(usize, u16, u16, u8)> {
     let d = decls.get(k)?;
-    let (_, _, cols) = float_type(d.gl_type)?;
-    if d.kind != IoKind::Varying || !(d.array || cols > 1) {
+    let (_, _, cols, _) = io_type(d)?;
+    if !matches!(d.kind, IoKind::Varying | IoKind::Colour) || !(d.array || cols > 1) {
         return None;
     }
     let base = d.name.split('[').next()?;
     let of = |e: &IoDecl<'_>| {
-        e.kind == IoKind::Varying && (e.name == base || e.name.strip_prefix(base).is_some_and(|r| r.starts_with('[')))
+        e.kind == d.kind && (e.name == base || e.name.strip_prefix(base).is_some_and(|r| r.starts_with('[')))
     };
-    let first = decls.iter().position(|e| e.kind == IoKind::Varying && e.name == base)?;
+    let first = decls.iter().position(|e| e.kind == d.kind && e.name == base)?;
     let n = decls.iter().filter(|e| of(e)).count();
     let j = d.location.checked_sub(decls[first].location)?;
     let len = if d.array { n / usize::from(cols) } else { 0 };
@@ -400,13 +400,19 @@ pub(super) fn input_array(m: &Module<'_>, k: usize) -> Option<Holder> {
     Some(Holder::Input { k: first as u16, len, cols })
 }
 
+/// The array output the declaration `k` is a slot of (inputs.rs).
+pub(super) fn output_array(m: &Module<'_>, k: usize) -> Option<Holder> {
+    let (first, _, len, cols) = io_slot(m.outputs, k).filter(|x| x.2 != 0)?;
+    Some(Holder::Output { k: first as u16, len, cols })
+}
+
 /// The output declaration of the element, or the column, `s` of an array
 /// or matrix output.
 pub(super) fn output_element(m: &Module<'_>, s: Slot) -> Option<IoSlot> {
     let Holder::Output { k, .. } = s.holder else { return None };
     let d = m.outputs.get(usize::from(k))?;
     let at = d.location.checked_add(s.k as u8)?;
-    m.outputs.iter().find(|o| o.kind == IoKind::Varying && o.location == at).map(|o| o.slot())
+    m.outputs.iter().find(|o| o.kind == d.kind && o.location == at).map(|o| o.slot())
 }
 
 /// The slot the load `op` reads: of a local ([`local_slot`]) or of an
@@ -1812,7 +1818,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     return self.matrix_output_var(k);
                 }
                 let (_, rows, ..) = io_type(&d).ok_or(shape("an output of a non-square matrix type (ES 3.00)"))?;
-                let location = self.varying_location(k)?;
+                /* a fragment output's as `Tx::output_var`'s: GLSL places the
+                 * array at its first element's location */
+                let location = match d.kind {
+                    IoKind::Colour => super::vars::FRAG_RESULT_DATA0 + i32::from(d.location),
+                    _ => self.varying_location(k)?,
+                };
                 self.outputs[k] = self.io_var(mode::SHADER_OUT, &d, rows, cols, u32::from(len), location)?;
                 Ok(self.outputs[k])
             }

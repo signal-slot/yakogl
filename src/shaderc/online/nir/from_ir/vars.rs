@@ -98,7 +98,7 @@ pub const UNPLACED_ATTRIB: i32 = -1;
 const VARYING_SLOT_POS: i32 = 0;
 const VARYING_SLOT_PSIZ: i32 = 12;
 const FRAG_RESULT_COLOR: i32 = 2;
-const FRAG_RESULT_DATA0: i32 = 4;
+pub(super) const FRAG_RESULT_DATA0: i32 = 4;
 /// `gl_MaxDrawBuffers` on Panfrost (8): the elements of gl_FragData.
 const FRAG_DATA_ELEMENTS: u32 = 8;
 

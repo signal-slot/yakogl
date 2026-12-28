@@ -1088,6 +1088,16 @@ fn es3_several_outputs_are_mesa_s() {
     }
 }
 
+/// tools/mali/testdata/v7/es3outarr: arrays of fragment outputs of GLSL ES
+/// 3.00 of every type, written whole and by element, in part, read back,
+/// on some paths, at a run-time index, and beside another output (drawn by
+/// tools/mali/texc_refs.py --dir es3outarr).
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn es3_output_arrays_are_mesa_s() {
+    programs_are_mesa_s("es3outarr");
+}
+
 /// A tree of int `min` GLSL's `do_rebalance_tree` turns round is refused by
 /// name, and the constants C leaves undefined.
 #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
@@ -1195,13 +1205,27 @@ fn programs_are_mesa_s(dir: &str) {
         .collect();
     names.sort();
     assert!(!names.is_empty());
+    let mut bad = String::new();
     for n in &names {
-        let p = compile(&read(n, "vert").unwrap(), &read(n, "frag").unwrap()).unwrap_or_else(|e| panic!("{n}: {e}"));
+        let p = match compile(&read(n, "vert").unwrap(), &read(n, "frag").unwrap()) {
+            Ok(p) => p,
+            Err(e) => {
+                bad += &format!("{n}: {e}\n");
+                continue;
+            }
+        };
+        let mut same = |ours: &[u8], mesa: &str, what: &str| {
+            if !is_mesa_s(ours, &[mesa]) {
+                bad += &format!("{n}: {what} bytes\n");
+            }
+        };
         let code = |v: &str| read(n, &format!("{v}.code")).unwrap_or_else(|e| panic!("{n}.{v}.code: {e}"));
-        let mesa_s = is_mesa_s(&p.fs.stage.code, &[code("fs").trim()]);
         match read(n, "fs.ours") {
-            Ok(ours) => assert!(!mesa_s && is_mesa_s(&p.fs.stage.code, &[ours.trim()]), "{n}: our fragment bytes"),
-            Err(_) => assert!(mesa_s, "{n}: fragment bytes"),
+            Ok(ours) => {
+                assert!(!is_mesa_s(&p.fs.stage.code, &[code("fs").trim()]), "{n}: the fragment bytes are Mesa's");
+                same(&p.fs.stage.code, ours.trim(), "our fragment");
+            }
+            Err(_) => same(&p.fs.stage.code, code("fs").trim(), "fragment"),
         }
         let pos = code("vs.position");
         let pos = pos.trim();
@@ -1209,21 +1233,22 @@ fn programs_are_mesa_s(dir: &str) {
         match (p.vs.secondary, read(n, "vs.varying.code")) {
             (Some((off, _, _)), Ok(var)) => {
                 let off = off as usize;
-                assert!(is_mesa_s(&vs[..off], &[pos]), "{n}: position bytes");
-                assert!(is_mesa_s(&vs[off..], &[var.trim()]), "{n}: varying bytes");
+                same(&vs[..off], pos, "position");
+                same(&vs[off..], var.trim(), "varying");
             }
             /* no varying program: of a vertex shader that writes
              * gl_PointSize, the one program without IDVS */
-            (None, var) if var.as_deref().map_or(true, |v| v.trim().is_empty()) => {
-                assert!(is_mesa_s(vs, &[pos]), "{n}: position bytes")
-            }
+            (None, var) if var.as_deref().map_or(true, |v| v.trim().is_empty()) => same(vs, pos, "position"),
             (s, v) => panic!("{n}: varying program {s:?} against Mesa's {v:?}"),
         }
         let count = |t: u64| u64::BITS - t.leading_zeros();
         let want = read(n, "textures").unwrap();
         let got = std::format!("vs {}\nfs {}\n", count(p.vs.stage.textures), count(p.fs.stage.textures));
-        assert_eq!(got, want, "{n}: texture counts");
+        if got != want {
+            bad += &format!("{n}: texture counts {got:?} against {want:?}\n");
+        }
     }
+    assert!(bad.is_empty(), "{bad}");
 }
 
 /// tools/mali/testdata/v7/const_int: an integer constant as an argument of
