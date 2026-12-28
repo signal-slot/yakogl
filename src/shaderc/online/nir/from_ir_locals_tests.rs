@@ -1159,10 +1159,6 @@ fn matrix_shapes_outside_the_rules_are_refused_by_name() {
     let cases: &[(&str, &str)] = &[
         ("mat2 r = mat2(s * 2.0 + v_m[0].x); gl_FragColor = vec4(r[0], r[1]);", "a matrix constructor"),
         ("mat2 r = (v_m + u) * u; gl_FragColor = vec4(r[0], r[1]);", "a matrix product whose operands are not"),
-        (
-            "mat2 r = v_m * (s + 1.0); gl_FragColor = vec4(r[0], r[1]);",
-            "a matrix operation of a scalar that is no variable",
-        ),
         ("mat2 r = v_m + u; gl_FragColor = vec4(r[0], 0.0, 0.0);", "a matrix local written once and read once"),
         ("mat2 r = v_m + u; gl_FragColor = vec4(1.0);", "a matrix local never read"),
     ];

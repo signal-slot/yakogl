@@ -232,6 +232,11 @@ pub(super) fn grafts<'a>(
         {
             continue;
         }
+        /* the computed scalar of a matrix operation, GLSL's
+         * `mat_op_to_vec`, which is made after the grafts */
+        if d.name == crate::shaderc::online::ir::MATRIX_SCALAR {
+            continue;
+        }
         /* an output the source reads back is the output variable itself
          * in GLSL (locals.rs `shadowed_output`), which the graft skips
          * (opt_tree_grafting.cpp:367-372, ir_var_shader_out): the local's
@@ -369,7 +374,8 @@ pub(super) fn grafts<'a>(
          * first); the IR reads it as the parts come. Its place is the
          * statement's. The front end's own temporary, a computed argument's
          * too, is no variable of GLSL's */
-        let own = d.name.is_empty() || d.name == crate::shaderc::online::ir::MATRIX_ARG;
+        let own = d.name.is_empty()
+            || [crate::shaderc::online::ir::MATRIX_ARG, crate::shaderc::online::ir::MATRIX_SCALAR].contains(&d.name);
         let pr = if in_arg || own { pr } else { at(statement_of(m, chain, selects, r)).map_or(pr, |p| p.max(pr)) };
         let Op::StoreLocal { src, .. } = m.instrs[s] else { continue };
         /* a right-hand side that is a matrix product read by the store
@@ -1094,6 +1100,20 @@ fn graft_held_products<'a>(
     Ok(roots)
 }
 
+/// The read of the `mat_op_to_vec` temporary the store `s` assigns: the
+/// computed scalar of a matrix operation (lower.rs `matrix_scalar`), which
+/// the operation's columns read (lower_mat_op_to_vec.cpp:329-354 assigns
+/// the operands' temporaries in operand order).
+fn matrix_scalar(m: &Module<'_>, chain: &[Chain], s: u32) -> Option<u32> {
+    let Some(&Op::StoreLocal { local, .. }) = m.instr(IrInstr(s)) else { return None };
+    if m.locals.get(local.0 as usize)?.name != crate::shaderc::online::ir::MATRIX_SCALAR {
+        return None;
+    }
+    let reads =
+        |i: &usize| chain[*i] == Chain::Inner && matches!(m.instrs[*i], Op::LoadLocal { local: l, .. } if l == local);
+    (s as usize + 1..m.instrs.len()).find(reads).map(|i| i as u32)
+}
+
 /// GLSL IR evaluates an assignment's right-hand side, a tree, inside the
 /// assignment; the front end computes a constructor's arguments first and
 /// stores them after (lower.rs `constructor`), so an argument can
@@ -1252,9 +1272,10 @@ pub(super) fn defer_rhs<'a>(
             Chain::CtorLater { last, .. } | Chain::CtorTail(last) => (true, at(last)),
             /* the last lane, which the earlier ones are made ahead of */
             _ => (
-                chain
-                    .iter()
-                    .any(|c| matches!(*c, Chain::CtorLater { last, .. } | Chain::CtorTail(last) if last == id.0)),
+                matrix_scalar(m, chain, id.0).is_some()
+                    || chain
+                        .iter()
+                        .any(|c| matches!(*c, Chain::CtorLater { last, .. } | Chain::CtorTail(last) if last == id.0)),
                 p,
             ),
         };
@@ -1332,6 +1353,13 @@ pub(super) fn defer_rhs<'a>(
             }
         }
         prev = Some(p);
+    }
+    /* the scalar of a matrix operation is assigned after the temporaries of
+     * the operands before it: by the operation (locals.rs `flatten`) */
+    for s in 0..chain.len() {
+        if let Some(read) = matrix_scalar(m, chain, s as u32) {
+            chain[s] = Chain::Defer(read);
+        }
     }
     /* each product's vector, when it is not read again per term: its
      * values, and the products and the grafted locals' reads in it */

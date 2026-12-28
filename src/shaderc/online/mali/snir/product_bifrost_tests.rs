@@ -1013,6 +1013,15 @@ fn programs_are_mesa_s(dir: &str) {
     }
 }
 
+/// tools/mali/testdata/v7/matrix_element: an element of a uniform array of
+/// matrices in a matrix expression (`v.x * b[0] + v.y * b[i]`, a skinned
+/// vertex), assigned or multiplied by a vector in place
+/// (from_ir/matrix.rs).
+#[test]
+fn matrix_elements_in_expressions_are_mesa_s() {
+    programs_are_mesa_s("matrix_element");
+}
+
 /// The dEQP-GLES2 programs of a user function whose value is a structure,
 /// that returns before its end or on some paths only, or whose parameter
 /// indexes a uniform array of one structure (from_ir/user_calls.rs,
