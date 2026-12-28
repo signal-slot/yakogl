@@ -72,3 +72,10 @@ fn pairs_are_mesa_s(dir: &str) {
 fn a_statement_goes_on_after_the_if_of_its_built_in() {
     pairs_are_mesa_s("builtin_if");
 }
+
+/// The comparison in the body of `step` preserves infinities, so
+/// `step(x, x + y)` stays a comparison of the sum.
+#[test]
+fn a_comparison_of_a_built_in_preserves_infinities() {
+    pairs_are_mesa_s("builtin_cmp");
+}
