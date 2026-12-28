@@ -7,6 +7,7 @@
 
 /* the scope this code had in the one file: the parent's imports and items */
 use super::super::nir_builder::{channel, vec};
+use super::int_bool::{self, is_konst};
 use super::*;
 
 /// The built-ins whose front-end expansion is one opcode, the opcode of
@@ -47,6 +48,14 @@ pub(in super::super) const ONE_OPCODE: &[&str] = &[
     "matrixCompMult",
 ];
 
+/// The call to `name` whose result is `v` is one opcode of the front end's
+/// too ([`ONE_OPCODE`]): `abs` and `sign` of an int are not (the IR has no
+/// such operation: `max(x, -x)` and `clamp(x, -1, 1)`, builtin_call.rs
+/// `integer_common`), so they are bodies of builtins.rs.
+pub(super) fn one_opcode(m: &Module<'_>, v: ValueId, name: &str) -> bool {
+    ONE_OPCODE.contains(&name) && !(matches!(name, "abs" | "sign") && int_bool::int_or_bool(m, v))
+}
+
 /// The built-ins whose Mesa body builtins.rs builds ([`builtins::plan`]
 /// takes the overloads): the ones with a file under builtins/.
 const BODIES: &[&str] = builtins::NAMES;
@@ -58,12 +67,12 @@ pub(super) fn origins(m: &Module<'_>) -> Result<(), PassError> {
     if m.origin.len() != m.instrs.len() || m.splat.len() != m.instrs.len() {
         return Err(shape("no origin table (the front end did not record it, or a pass rebuilt the module)"));
     }
-    for o in m.origin {
+    for (i, o) in m.origin.iter().enumerate() {
         let Origin::Builtin { id, args, .. } = *o else { continue };
         let name = builtin_call::builtin_name(id).unwrap_or("");
         /* a look-up's sampler is an argument too: GLSL does not evaluate
          * it (tex.rs) */
-        if ONE_OPCODE.contains(&name) || tex::LOOK_UPS.contains(&name) {
+        if one_opcode(m, ValueId(i as u32), name) || tex::LOOK_UPS.contains(&name) {
             continue;
         }
         /* ast_function.cpp:656-665: GLSL evaluates the call, whatever its
@@ -101,7 +110,7 @@ pub(super) struct Call {
 /// The value `v` and what it is made of is constants alone.
 pub(super) fn constant_expr(m: &Module<'_>, v: ValueId, depth: u32) -> bool {
     match m.def(v) {
-        Some(Op::ConstF32(_)) => true,
+        Some(Op::ConstF32(_) | Op::ConstI32(_)) => true,
         Some(&Op::Alu(a, s)) if depth < 16 => s[..a.arity()].iter().all(|x| constant_expr(m, x.val, depth + 1)),
         _ => false,
     }
@@ -120,12 +129,12 @@ pub(super) fn calls<'a>(
     arena: &Arena<'a>,
     out: &mut AVec<'a, Call>,
 ) -> Result<(), PassError> {
-    let is_const = |v: ValueId| matches!(m.def(v), Some(Op::ConstF32(_)));
+    let is_const = |v: ValueId| is_konst(m, v);
     for i in 0..m.instrs.len() {
         let Some(Origin::Builtin { id, args, swizzled, .. }) = m.origin_of(ValueId(i as u32)) else { continue };
         let name = builtin_call::builtin_name(id).unwrap_or("");
         /* a call nothing reads is dropped (statements.rs) */
-        if ONE_OPCODE.contains(&name) || tex::LOOK_UPS.contains(&name) || chain[i] == Chain::Dead {
+        if one_opcode(m, ValueId(i as u32), name) || tex::LOOK_UPS.contains(&name) || chain[i] == Chain::Dead {
             continue;
         }
         let srcs = m.origin_args_of(args);
@@ -186,13 +195,22 @@ pub(super) fn calls<'a>(
          * into every lane, a scalar operand in the splat table (a constant:
          * by its swizzle) */
         let gw = if builtins::DOT_WIDE.contains(&name) { dot } else { width };
-        let mut plan_args = [builtins::Arg { width: 0, konst: None, product: false, minmax: false }; 4];
+        let of = match (int_bool::base_of(m, srcs[0].val), ra) {
+            (BaseType::Float, _) => builtins::Of::Float,
+            (_, AluOp::Umin | AluOp::Umax) => builtins::Of::Uint,
+            _ => builtins::Of::Int,
+        };
+        let mut plan_args = [builtins::Arg { width: 0, of, konst: None, bits: None, product: false, minmax: false }; 4];
         let mut widths = [0u8; 4];
         for (k, a) in srcs.iter().enumerate() {
             let lanes = &a.swizzle[..usize::from(gw.clamp(1, 4))];
             let one = lanes.iter().all(|&c| c == lanes[0]);
             let scalar = gw == 1 || (one && (is_const(a.val) || m.splat_of(a.val) == Some(Splat::Scalar)));
             let w = if scalar { 1 } else { gw };
+            let bits = match m.def(a.val) {
+                Some(&Op::ConstI32(b)) => Some(a.swizzle.map(|c| b[c as usize & 3] as u32)),
+                _ => None,
+            };
             let konst = match m.def(a.val) {
                 Some(&Op::ConstF32(bits)) => {
                     let mut f = [0f32; 4];
@@ -206,9 +224,10 @@ pub(super) fn calls<'a>(
             let (product, minmax) = match m.def(a.val) {
                 Some(&Op::Alu(AluOp::Fmul, _)) => (m.origin_of(a.val) == Some(Origin::Plain), false),
                 Some(&Op::Alu(AluOp::Fmin | AluOp::Fmax, _)) => (false, true),
+                Some(&Op::Alu(a, _)) if int_bool::int_minmax(a) => (false, true),
                 _ => (false, false),
             };
-            plan_args[k] = builtins::Arg { width: w, konst, product, minmax };
+            plan_args[k] = builtins::Arg { width: w, of, konst, bits, product, minmax };
             widths[k] = w;
         }
         /* read by a GLSL product of a constant (`c * normalize(x)`) */
@@ -332,7 +351,7 @@ fn mark_arg(
             call = w.0;
         }
         for (o, x) in s[..a.arity()].iter().enumerate() {
-            if matches!(m.def(x.val), Some(Op::ConstF32(_))) {
+            if is_konst(m, x.val) {
                 continue;
             }
             if uses[x.val.0 as usize] != 1 {
@@ -531,7 +550,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let (base, precision) = if bits == 16 {
             (BaseType::Float16, 2)
         } else {
-            (super::int_bool::base_of(self.m, ValueId(x)), super::vars::HIGHP)
+            (int_bool::base_of(self.m, ValueId(x)), super::vars::HIGHP)
         };
         let var = self.b.sh.var_create(Var {
             mode: mode::FUNCTION_TEMP,
@@ -749,7 +768,7 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         let t = &mut *self.t;
         let a = *t.m.origin_args_of(self.c.args).get(k).ok_or(shape("a built-in's argument"))?;
         let width = self.c.widths[k];
-        if !matches!(t.m.def(a.val), Some(Op::ConstF32(_))) {
+        if !is_konst(t.m, a.val) {
             t.remake(a.val)?;
         }
         let src = t.src(a, width)?;

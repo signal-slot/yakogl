@@ -406,7 +406,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         };
         /* GLSL's operands of a compare can be the source's in the other
          * order (`a > b` is `less(b, a)`, int_bool.rs) */
-        let swapped = matches!(a, AluOp::Flt | AluOp::Fle | AluOp::Ilt | AluOp::Ile);
+        let swapped = matches!(a, AluOp::Flt | AluOp::Fle | AluOp::Ilt | AluOp::Ile | AluOp::Ult | AluOp::Ule);
         let mut srcs = [AluSrc::from(DefId::NONE); 3];
         /* the nir_op's sources: a reduction of a compare reads its two
          * operands (int_bool.rs) */

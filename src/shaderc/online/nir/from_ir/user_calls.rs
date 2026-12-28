@@ -1336,8 +1336,7 @@ fn half_read(m: &Module<'_>, v: Src, comps: u8) -> bool {
 /// value or of a conversion's operand).
 fn needs_ctor(m: &Module<'_>, v: Src, comps: u8) -> bool {
     let narrow = |v: ValueId| m.splat_of(v) == Some(Splat::Narrow);
-    let converted = matches!(m.def(v.val), Some(&Op::Alu(
-        AluOp::I2f | AluOp::F2i | AluOp::B2f | AluOp::B2i | AluOp::F2b | AluOp::I2b, s)) if narrow(s[0].val));
+    let converted = matches!(m.def(v.val), Some(&Op::Alu(a, s)) if super::int_bool::conversion(a) && narrow(s[0].val));
     comps > 1 && (narrow(v.val) || converted)
 }
 

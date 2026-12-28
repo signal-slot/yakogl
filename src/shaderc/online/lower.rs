@@ -7065,7 +7065,10 @@ impl<'a> Lower<'_, 'a> {
             /* ES 3.00 section 5.4.1: between `int` and `uint` "the bit
              * pattern ... is preserved" -- the same value, no instruction
              * (ir.md: the front end reuses the ValueId). */
-            (ir::ScalarType::I32, ir::ScalarType::U32) | (ir::ScalarType::U32, ir::ScalarType::I32) => Ok(v),
+            (ir::ScalarType::I32, ir::ScalarType::U32) | (ir::ScalarType::U32, ir::ScalarType::I32) => {
+                self.mark_ctor_arg(e, v.val);
+                Ok(v)
+            }
             (ir::ScalarType::U32, ir::ScalarType::F32) => self.alu_l(ir::AluOp::U2f, [v, v, v], want, out),
             (ir::ScalarType::F32, ir::ScalarType::U32) => self.alu_l(ir::AluOp::F2u, [v, v, v], want, out),
             /* A bool is 0 or all ones; `B2i` gives 0 or 1 and `I2b` tests

@@ -74,6 +74,8 @@ pub(super) mod exp;
 pub(super) mod faceforward;
 pub(super) mod fmod;
 pub(super) mod fwidth;
+pub(super) mod iabs;
+pub(super) mod isign;
 pub(super) mod length;
 pub(super) mod log;
 pub(super) mod mix;
@@ -143,6 +145,8 @@ bodies! {
     faceforward => Faceforward,
     fmod => Fmod,
     fwidth => Fwidth,
+    iabs => Iabs,
+    isign => Isign,
     length => Length,
     log => Log,
     mix => Mix,
@@ -197,13 +201,26 @@ fn gen(a: &Arg, width: u8) -> bool {
     a.width == width || a.width == 1
 }
 
+/// The scalar type of a call's first argument: which overload it is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Of {
+    Float,
+    Int,
+    Uint,
+}
+
 /// What [`plan`] reads of one argument.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Arg {
     /// Its GLSL width: 1 for a float.
     pub width: u8,
+    /// The call's overload.
+    pub of: Of,
     /// Its value, lane by lane over `width`, when it is a constant.
     pub konst: Option<[f32; 4]>,
+    /// The bits of its value, lane by lane over `width`, when it is an int
+    /// or uint constant.
+    pub bits: Option<[u32; 4]>,
     /// Its expression is a GLSL multiplication (`a * b`).
     pub product: bool,
     /// Its expression is a GLSL `min` or `max`.

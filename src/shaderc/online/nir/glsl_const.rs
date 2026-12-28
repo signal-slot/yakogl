@@ -415,6 +415,17 @@ fn value(m: &Module<'_>, locals: &Locals<'_>, k: &[K], v: ValueId, base: Option<
                             None => K::Refused(constant_call("matrixCompMult")),
                         };
                     }
+                    let name = builtin_call::builtin_name(id).unwrap_or("");
+                    if int_or_bool(m, v) {
+                        let mut x = [[0u32; 4]; 4];
+                        for (j, a) in srcs.iter().enumerate().take(4) {
+                            match raw(k, *a) {
+                                Ok(r) => x[j] = r,
+                                Err(other) => return other,
+                            }
+                        }
+                        return int_call(a, name, &x[..srcs.len().min(4)], w);
+                    }
                     let mut x = [[0f32; 4]; 4];
                     for (j, a) in srcs.iter().enumerate().take(4) {
                         match lanes(k, *a) {
@@ -422,7 +433,6 @@ fn value(m: &Module<'_>, locals: &Locals<'_>, k: &[K], v: ValueId, base: Option<
                             Err(other) => return other,
                         }
                     }
-                    let name = builtin_call::builtin_name(id).unwrap_or("");
                     return match call(m, v, name, &x[..srcs.len().min(4)], w) {
                         Ok(r) => done(r),
                         Err(what) => K::Refused(what),
@@ -639,6 +649,29 @@ fn operation(op: Glsl, x: &[[f32; 4]; 3], w: usize) -> Result<[f32; 4], &'static
         _ => return Err("a constant expression of an operation not evaluated here (a front-end fusion or reciprocal)"),
     }
     Ok(r)
+}
+
+/// A call to the built-in `name` of ints or uints on constants (`x`, each
+/// argument's bits over the result's `w` lanes), `a` the front end's
+/// operation of the result, which tells an int's from a uint's: the C
+/// expressions of ir_expression_operation.py (`ir_unop_abs`, `sign`,
+/// `ir_binop_min`, `max`).
+fn int_call(a: AluOp, name: &str, x: &[[u32; 4]], w: usize) -> K {
+    let uint = matches!(a, AluOp::Umin | AluOp::Umax);
+    let min = |p: u32, q: u32| if uint { p.min(q) } else { (p as i32).min(q as i32) as u32 };
+    let max = |p: u32, q: u32| if uint { p.max(q) } else { (p as i32).max(q as i32) as u32 };
+    let mut r = [0u32; 4];
+    for (c, r) in r.iter_mut().enumerate().take(w) {
+        *r = match (name, x) {
+            ("abs", [x]) => (x[c] as i32).wrapping_abs() as u32,
+            ("sign", [x]) => (x[c] as i32).signum() as u32,
+            ("min", [x, y]) => min(x[c], y[c]),
+            ("max", [x, y]) => max(x[c], y[c]),
+            ("clamp", [x, lo, hi]) => min(max(x[c], lo[c]), hi[c]),
+            _ => return K::Refused(constant_call(name)),
+        };
+    }
+    K::Yes(r)
 }
 
 /// A call to the built-in `name` on constants (`x`, each argument's lanes
@@ -907,10 +940,7 @@ pub(super) fn fold<'a>(
             /* a constructor of one value of another type, a conversion
              * (ast_function.cpp:2421-2445): evaluated when its operand is
              * a constant expression (from_ir/int_bool.rs) */
-            (
-                Op::Alu(AluOp::I2f | AluOp::F2i | AluOp::B2f | AluOp::B2i | AluOp::F2b | AluOp::I2b, _),
-                Some(Origin::Plain),
-            ) if k[i].is_const() => {
+            (Op::Alu(a, _), Some(Origin::Plain)) if super::from_ir::conversion(a) && k[i].is_const() => {
                 to[i] = k[i].needed()?;
             }
             /* a `const` variable's initializer (ast_to_hir.cpp:4841-4873):
