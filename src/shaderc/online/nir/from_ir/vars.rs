@@ -209,7 +209,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         const PMAT: u32 = 1 << 29;
         let n = self.b.sh.num_vars() as usize;
         let oom = |_| PassError::Mali(MaliError::OutOfScratch);
-        let slot = self.arena.alloc_filled(n, u32::MAX).map_err(oom)?;
+        /* the work tables are the walk's own, made again in place for each
+         * function (`Tx::init_slots`): one table of every variable per
+         * call's body held 3.9 MB of the walk on dEQP's
+         * uniform_api.random.3 vertex shader */
+        let mut slot = core::mem::take(&mut self.init_slots);
+        slot.truncate(0);
+        slot.reserve(self.arena, n).map_err(oom)?;
+        for _ in 0..n {
+            slot.push(self.arena, u32::MAX).map_err(oom)?;
+        }
         for (k, c) in self.consts.as_slice().iter().enumerate() {
             if c.region == region {
                 slot[c.var.0 as usize] = k as u32;
@@ -225,7 +234,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 slot[c.0 .0 as usize] = PMAT | k as u32;
             }
         }
-        let mut order = AVec::<'a, u32>::new();
+        let mut order = core::mem::take(&mut self.init_order);
+        order.truncate(0);
         /* every block, in program order (cf.rs) */
         let mut b = self.start;
         /* the locals declared at block `b` after the instruction `after` */
@@ -259,6 +269,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             b = self.b.sh.block_cf_tree_next(b);
         }
+        self.init_slots = slot;
         let mut consts = 0;
         for &e in order.as_slice() {
             if e & LOCAL != 0 {
@@ -303,6 +314,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             return Err(PassError::Mali(MaliError::Defect(super::super::super::Defect::IrIndex)));
         }
         if region != 0 {
+            self.init_order = order;
             return Ok(());
         }
         /* the built-in constants' first (builtin_consts.rs) */
@@ -339,6 +351,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 self.const_initializer(e)?;
             }
         }
+        self.init_order = order;
         Ok(())
     }
 
