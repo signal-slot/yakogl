@@ -357,9 +357,11 @@ pub fn format_words(t: &GlesTextureBind, tiled: bool) -> [u32; 3] {
 }
 
 /// [`format_words`], with `depth24` naming `TEXTURE_FORMAT_D24X8` in place
-/// of `t`'s class: a depth texture sampled with a compare from its D24X8
-/// copy (tiled_copy.rs [`super::tiled_copy::depth24`]).
-fn format_words_as(t: &GlesTextureBind, tiled: bool, depth24: bool) -> [u32; 3] {
+/// of `t`'s class: an owned depth texture's D24S8 storage
+/// (`GLES_TEXBIND_OWNED_DEPTH`, owned_desc.rs), or a linear depth texture
+/// sampled with a compare from its D24X8 copy (tiled_copy.rs
+/// [`super::tiled_copy::depth24`]).
+pub(super) fn format_words_as(t: &GlesTextureBind, tiled: bool, depth24: bool) -> [u32; 3] {
     let mut fmt = if depth24 {
         gc_texfmt(super::depth_sample::GC_TEXFMT_DEPTH_VIEW)
     } else {
@@ -931,6 +933,11 @@ fn emit_slot(f: &mut GcFrame, out: &mut DrawSlots, slot: u32, t: &GlesTextureBin
 /// COMPARE_REF_TO_TEXTURE.
 fn samp_ctrl0_word(t: &GlesTextureBind, uwrap: u32, vwrap: u32, wwrap: u32) -> u32 {
     let compare = compares_depth(t);
+    /* an owned depth texture is sampled as D24X8 (owned_desc.rs), a format
+     * the engine compares on: where the shader compares a float depth
+     * (`float_depth_compare`, keyed per draw by the GL core) the engine must
+     * not compare first, or the shader would compare the engine's 0/1 */
+    let engine_compare = compare && !shader_compares_owned_depth(t);
     let mip = match t.mip_filter {
         2 if compare => GC_TEX_FILTER_NEAREST,
         2 => GC_TEX_FILTER_LINEAR,
@@ -945,7 +952,7 @@ fn samp_ctrl0_word(t: &GlesTextureBind, uwrap: u32, vwrap: u32, wwrap: u32) -> u
         | samp_mag(if t.linear_filter != 0 { GC_TEX_FILTER_LINEAR } else { GC_TEX_FILTER_NEAREST })
         | GC_SAMP_CTRL0_UNK21
         | if int_filter_wanted(t) { GC_SAMP_INT_FILTER } else { 0 }
-        | if compare {
+        | if engine_compare {
             GC_SAMP_COMPARE_ENABLE | samp_compare_func(GC_COMPARE_FUNC[(t.compare_op & 7) as usize])
         } else {
             0
@@ -955,15 +962,26 @@ fn samp_ctrl0_word(t: &GlesTextureBind, uwrap: u32, vwrap: u32, wwrap: u32) -> u
 /// Does the texture engine compare for `t`: GL_COMPARE_REF_TO_TEXTURE
 /// (`compare_op` bit 4 clear) on a depth binding? A depth texture is the R32F
 /// class here (src/gl/texture.rs stores every DEPTH_COMPONENT* and
-/// DEPTH*_STENCIL8 texture as `GLES_TEXFMT_R32F`), sampled under a compare
-/// from its D24X8 tiled copy (tiled_copy.rs `depth24`), or depth_sample.rs's
-/// D24X8 view or copy of the depth surface.
+/// DEPTH*_STENCIL8 texture as `GLES_TEXFMT_R32F`), sampled from its owned
+/// D24S8 storage as D24X8 (owned_desc.rs, `GLES_TEXBIND_OWNED_DEPTH`), or,
+/// not owned, under a compare from its D24X8 tiled copy (tiled_copy.rs
+/// `depth24`), or depth_sample.rs's D24X8 view or copy of the depth surface.
 fn compares_depth(t: &GlesTextureBind) -> bool {
     t.compare_op & 16 == 0
         && matches!(
             t.format,
             GLES_TEXFMT_R32F | super::depth_sample::GC_TEXFMT_DEPTH_VIEW | super::depth_sample::GC_TEXFMT_DEPTH_COPY
         )
+}
+
+/// Does the shader, not the texture engine, compare the shadow look-ups of
+/// an owned depth texture (`GLES_TEXBIND_OWNED_DEPTH`)? A float depth under
+/// a compare ([`float_depth_compare`]) in a build with the in-process
+/// compiler, which alone keys the shader compare (gl/draw.rs
+/// `shadow_compares`). Its plain D24X8 look-up hands the shader the depth;
+/// the reference stays unclamped (ES 3.0.6 3.8.15.1).
+fn shader_compares_owned_depth(t: &GlesTextureBind) -> bool {
+    t.owned == crate::backend::GLES_TEXBIND_OWNED_DEPTH && cfg!(feature = "shaderc-online") && float_depth_compare(t)
 }
 
 /// SAMP_LOD_MINMAX for `t`: GL_TEXTURE_MIN_LOD and GL_TEXTURE_MAX_LOD
