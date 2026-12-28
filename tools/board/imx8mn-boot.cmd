@@ -3,9 +3,9 @@
 #
 # imx8mn-boot.cmd - the U-Boot script of the i.MX 8M Nano EVK's standalone
 # boot (docs/standalone-boot.md, "NXP i.MX 8M Nano EVK", the counted form).
-# tools/board/imx8mn.sh compiles it with mkimage (u-boot-tools) at stage time
+# tools/board/imx8mn.sh writes its image header with tools/board/uimage.py at stage time
 # into /boot.scr of the eMMC's FAT partition (U-Boot's mmc 2:1):
-#   mkimage -A arm64 -O linux -T script -C none -n yakogl -d imx8mn-boot.cmd boot.scr
+#   python3 -I tools/board/uimage.py -A arm64 -O linux -T script -C none -n yakogl -d imx8mn-boot.cmd boot.scr
 #
 # /yakogl/left, written by `imx8mn.sh stage`, holds the boots left as two
 # decimal digits, in one of two forms:

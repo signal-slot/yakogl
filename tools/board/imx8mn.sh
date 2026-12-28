@@ -225,13 +225,11 @@ imx8mn_record_check() {
         die "REFUSED: the board's present storage contents are not recorded (section 3 with the boot partition's file list and sha256, and section 5, the restore section, of docs/notes/pre-study-imx8mn-evk.md): nothing was written" 3
 }
 
-# imx8mn_boot_scr SRC OUT: tools/board/imx8mn-boot.cmd compiled with mkimage
+# imx8mn_boot_scr SRC OUT: tools/board/imx8mn-boot.cmd as a U-Boot script
+# image, written by tools/board/uimage.py (no u-boot-tools)
 imx8mn_boot_scr() {
-    local mk=${IMX8MN_MKIMAGE:-mkimage}
-    command -v "$mk" > /dev/null 2>&1 ||
-        die "image lack: mkimage (Debian/Ubuntu: u-boot-tools) is not installed; it compiles tools/board/imx8mn-boot.cmd into boot.scr: nothing was written" 3
-    "$mk" -A arm64 -O linux -T script -C none -n yakogl -d "$1" "$2" > /dev/null || die "mkimage failed on $1" 3
-    [ -s "$2" ] || die "mkimage made no boot.scr" 3
+    python3 -I "$REPO/tools/board/uimage.py" -A arm64 -O linux -T script -C none -n yakogl -d "$1" "$2" > /dev/null || die "uimage.py failed on $1" 3
+    [ -s "$2" ] || die "uimage.py made no boot.scr" 3
 }
 
 # imx8mn_files stage [--table] <zephyr.bin> [N] | arm [N] | disarm: the
@@ -284,7 +282,7 @@ imx8mn_files() {
         [ -z "$zbin" ] || echo "DRY host\$ HOLD_MAX=$HOLD_MAX   # the lock's hold: ${hold#* } bytes sent at the measured stage rate, with the margin"
         echo "DRY host\$ python3 -I -c \"\$IMX8MN_PY\" files $VERB $IMX8MN_UART_SHOWN ${opt[*]}   # Ctrl-C, then the root shell of NXP's Linux (never U-Boot)"
         if [ "$VERB" != disarm ]; then
-            echo "DRY host\$ mkimage -A arm64 -O linux -T script -C none -n yakogl -d tools/board/imx8mn-boot.cmd <boot.scr>"
+            echo "DRY host\$ python3 -I tools/board/uimage.py -A arm64 -O linux -T script -C none -n yakogl -d tools/board/imx8mn-boot.cmd <boot.scr>"
         fi
         imx8mn_py files "$VERB" "$IMX8MN_UART_SHOWN" --plan ${opt[@]+"${opt[@]}"} | sed 's/^/    /'
         echo "    nothing else is typed: no saveenv, no fw_setenv, nothing outside /yakogl and /boot.scr"
