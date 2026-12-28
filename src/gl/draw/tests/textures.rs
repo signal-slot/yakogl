@@ -396,6 +396,134 @@ fn rendered_depth_reaches_the_texels_when_the_texture_is_next_read() {
     assert_eq!((depth_texel(&gl, depth, 0, 0), depth_texel(&gl, depth, 1, 0)), (1.0, 0.75));
 }
 
+/// `TEST_EXTRA_SAMPLED` holding the fixed-point depth words' class while it
+/// lives (made after the rig, whose lock keeps other tests out).
+#[cfg(not(feature = "report-es2"))]
+struct DepthWords;
+#[cfg(not(feature = "report-es2"))]
+impl DepthWords {
+    fn sampled() -> DepthWords {
+        use crate::backend::{gles_texfmt_bit, GLES_TEXFMT_Z24X8, TEST_EXTRA_SAMPLED};
+        TEST_EXTRA_SAMPLED.store(gles_texfmt_bit(GLES_TEXFMT_Z24X8), core::sync::atomic::Ordering::Relaxed);
+        DepthWords
+    }
+}
+#[cfg(not(feature = "report-es2"))]
+impl Drop for DepthWords {
+    fn drop(&mut self) {
+        crate::backend::TEST_EXTRA_SAMPLED.store(0, core::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// On a back end that samples `GLES_TEXFMT_Z24X8` a fixed-point depth
+/// texture is 24-bit words from its upload on, a float one R32F as
+/// elsewhere, and every way depth takes keeps the value: an upload; the
+/// texels a draw hands the back end's plane (`GlesDraw::depth_texels`, told
+/// apart by `depth_texels_unorm24`); the rendered depth resolved into them,
+/// around which a sub-image leaves the rest, and which stays as it was
+/// when the back end holds nothing; a depth blit between two of them (to
+/// and from a renderbuffer's plane: tests/es3_blit_ds.rs).
+#[test]
+#[cfg(not(feature = "report-es2"))] /* a blit, the sized depth formats */
+fn a_fixed_point_depth_texture_is_words_where_the_back_end_samples_them() {
+    use crate::backend::{GLES_TEXFMT_R32F, GLES_TEXFMT_Z24X8};
+    use crate::gl::framebuffer::glBlitFramebuffer;
+    const TOP: u32 = 0xff_ffff;
+    let gl = Gl::new(16, 16);
+    let _words = DepthWords::sampled();
+    textured(&gl);
+    let word = |t: GLuint, x: usize, y: usize| depth_texel(&gl, t, x, y).to_bits();
+    let texfmt = |t: GLuint| gl.ctx().objs().textures[t as usize].texfmt;
+    let depth_tex = |ifmt: GLenum, format: GLenum, type_: GLenum, texel: &[u8]| {
+        let mut t: GLuint = 0;
+        let px = texel.repeat(64);
+        // SAFETY: room for one name; `px` holds an 8x8 image of (format, type_).
+        unsafe {
+            glGenTextures(1, &mut t);
+            glBindTexture(GL_TEXTURE_2D, t);
+            glTexImage2D(GL_TEXTURE_2D, 0, ifmt as GLint, 8, 8, 0, format, type_, px.as_ptr() as *const c_void);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST as GLint);
+        }
+        assert_eq!(gl.error(), GL_NO_ERROR, "0x{ifmt:x}");
+        t
+    };
+    /* uploads: the depth of each transfer type to 24 bits */
+    let d16 = depth_tex(GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT, &0x4000u16.to_ne_bytes());
+    let d24 = depth_tex(GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, &u32::MAX.to_ne_bytes());
+    let word_24_8 = 0x1234_5677u32.to_ne_bytes();
+    let d24s8 = depth_tex(GL_DEPTH24_STENCIL8, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, &word_24_8);
+    let d32f = depth_tex(GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT, &0.25f32.to_ne_bytes());
+    for t in [d16, d24, d24s8] {
+        assert_eq!(texfmt(t), GLES_TEXFMT_Z24X8);
+    }
+    assert_eq!(texfmt(d32f), GLES_TEXFMT_R32F);
+    let sixteen = (f64::from(0x4000) / 65535.0 * f64::from(TOP)).round() as u32;
+    assert_eq!((word(d16, 0, 0), word(d24, 7, 7), word(d24s8, 3, 2)), (sixteen, TOP, 0x12_3456));
+    assert_eq!(depth_texel(&gl, d32f, 7, 7), 0.25);
+
+    /* a render: the first draw hands the uploaded words over */
+    let colour = texture_rgba(8, 8);
+    let mut fbo = [0 as GLuint; 2];
+    // SAFETY: room for two names, plain GL calls.
+    unsafe {
+        glGenFramebuffers(2, fbo.as_mut_ptr());
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo[0]);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colour, 0);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, d16, 0);
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+        glEnable(GL_DEPTH_TEST);
+        glBindTexture(GL_TEXTURE_2D, d32f);
+    }
+    let d = draw_tri(&gl).draw;
+    assert!(d.depth_texels_unorm24 && !d.depth_texels.is_null());
+    // SAFETY: a texel of the live texture's rows.
+    assert_eq!(unsafe { d.depth_texels.read() }.to_bits(), sixteen);
+    assert!(draw_tri(&gl).draw.depth_texels.is_null(), "handed over once");
+    let sample = |t: GLuint| {
+        // SAFETY: plain GL calls.
+        unsafe {
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glBindTexture(GL_TEXTURE_2D, t);
+        }
+        draw_tri(&gl)
+    };
+    /* the back end holds nothing for it: the words stay */
+    gl.set_resolve_depth(None);
+    sample(d16);
+    assert_eq!((gl.depth_resolves().len(), word(d16, 5, 5)), (1, sixteen));
+    /* the rendered depth, then a sub-image over a texel of it */
+    // SAFETY: plain GL calls.
+    unsafe {
+        glBindTexture(GL_TEXTURE_2D, d32f);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo[0]);
+    }
+    draw_tri(&gl);
+    gl.set_resolve_depth(Some(0.5));
+    assert_eq!(sample(d16).draw.textures[0].format, GLES_TEXFMT_Z24X8);
+    let one = [0xffffu16];
+    // SAFETY: `one` holds a 1x1 GL_UNSIGNED_SHORT image.
+    unsafe {
+        let px = one.as_ptr() as *const c_void;
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT, px);
+    }
+    assert_eq!(gl.error(), GL_NO_ERROR);
+    assert_eq!((word(d16, 0, 0), word(d16, 1, 0), word(d16, 7, 7)), (TOP, 0x80_0000, 0x80_0000));
+
+    /* a depth blit of the whole image */
+    // SAFETY: plain GL calls.
+    unsafe {
+        for (target, f, t) in [(GL_READ_FRAMEBUFFER, fbo[0], d16), (GL_DRAW_FRAMEBUFFER, fbo[1], d24)] {
+            glBindFramebuffer(target, f);
+            glFramebufferTexture2D(target, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+            glFramebufferTexture2D(target, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, t, 0);
+        }
+        glBlitFramebuffer(0, 0, 8, 8, 0, 0, 8, 8, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    }
+    assert_eq!(gl.error(), GL_NO_ERROR);
+    assert_eq!((word(d24, 0, 0), word(d24, 1, 0)), (TOP, 0x80_0000));
+}
+
 /// A colour texture and a depth texture (8x8) attached to a new
 /// framebuffer object, left bound; the depth texture's name second.
 fn colour_depth_fbo() -> (GLuint, GLuint, GLuint) {
