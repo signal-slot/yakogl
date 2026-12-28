@@ -265,7 +265,7 @@ our image powers the GPU and the 800x800 offscreen read-back in `gl_test`
 passes against its reference; the display image comes up at 800x800 inside
 the HDMI frame, and the board sends the Waveshare panel's mode (their
 slices). What is open: one whole dEQP-GLES2 tree with 0 Fail, the three
-benchmarks (a glmark2 board run waits for a session, and the image's GPU clock and picture read-back are being settled), and the
+benchmarks (a glmark2 board run waits for a session), and the
 NanoKVM region compare of the 800x800 picture, since the NanoKVM loses
 capture on our signal while it keeps Linux's; the suspect is a difference
 in the signal, which `docs/notes/imx8mn-display-800x800.md` follows. Its
