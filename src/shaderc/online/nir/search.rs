@@ -974,10 +974,11 @@ impl<'p, 'a> Search<'p, 'a> {
                 };
                 if alu_user {
                     let old = sh.src(s).swizzle;
-                    let sw = &mut sh.src_mut(s).swizzle;
+                    let mut sw = old;
                     for c in 0..16 {
                         sw[c] = vswz[old[c] as usize];
                     }
+                    sh.set_src_swizzle(s, sw)?;
                     sh.src_rewrite(s, vd);
                 } else {
                     if mov.is_none() {
@@ -1011,7 +1012,7 @@ impl<'p, 'a> Search<'p, 'a> {
     ) -> R<DefId> {
         let i = sh.alu_create(NirOp::Mov, &[AluSrc { def: d, swizzle: *swz }], comps, sh.def(d).bits)?;
         let s = sh.instr_src(i, 0);
-        sh.src_mut(s).swizzle = *swz;
+        sh.set_src_swizzle(s, *swz)?;
         insert(sh, cursor, i)?;
         Ok(sh.instr(i).def)
     }
@@ -1080,7 +1081,7 @@ impl<'p, 'a> Search<'p, 'a> {
                         /* the sources as construct_value made them, every channel */
                         for (k, &(_, sw)) in srcs.iter().enumerate() {
                             let s = sh.instr_src(i, k as u32);
-                            sh.src_mut(s).swizzle = sw;
+                            sh.set_src_swizzle(s, sw)?;
                         }
                         if let Kind::Alu { ref mut fp_math_ctrl, .. } = sh.instr_mut(i).kind {
                             *fp_math_ctrl = ctrl;

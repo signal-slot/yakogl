@@ -113,7 +113,7 @@ fn copy_propagate_alu(
             *s = alu_src(sh, copy, *s as u32).swizzle[0];
         }
     }
-    sh.src_mut(use_of_copy).swizzle = swizzle;
+    sh.set_src_swizzle(use_of_copy, swizzle)?;
     sh.src_rewrite(use_of_copy, new_use_src);
     Ok(true)
 }

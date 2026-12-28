@@ -109,18 +109,24 @@ impl<'a> Shader<'_, 'a> {
                 Kind::Tex(m)
             }
             Kind::Jump { kind, .. } => Kind::Jump { kind, target: BlockId::NONE, else_target: BlockId::NONE },
+            /* the clone's own slots, with the values */
+            Kind::Intrinsic { op, num_components, name, .. } => {
+                let vals = self.arena.alloc_copy(self.const_indices(i)).map_err(oos)?;
+                let const_index = self.const_indices_create(op, vals)?;
+                Kind::Intrinsic { op, num_components, const_index, name }
+            }
             k => k,
         };
         let n = self.instr_create(kind)?;
         let mut s = self.instr(i).first_src;
         while !s.is_none() {
-            let src = *self.src(s);
+            let src = self.src(s);
             let def = match &remap {
                 Some(r) => r.def(src.def),
                 None => src.def,
             };
             let ns = self.src_append(n, def, src.swizzle)?;
-            self.srcs[ns.ix()].tex_src_type = src.tex_src_type;
+            self.set_src_tex_type(ns, src.tex_src_type)?;
             s = src.next_src;
         }
         let d = self.instr(i).def;
@@ -160,7 +166,7 @@ impl<'a> Shader<'_, 'a> {
         /* fixup_phi_srcs (:659-673): the stashed sources newest first */
         while let Some(s) = phi_srcs.pop() {
             let (pred, def) = (self.src(s).pred, self.src(s).def);
-            self.srcs[s.ix()].pred = remap.block(pred);
+            self.set_src_pred(s, remap.block(pred))?;
             self.srcs[s.ix()].def = remap.def(def);
             self.use_link(s);
         }
@@ -252,9 +258,9 @@ impl<'a> Shader<'_, 'a> {
                 remap.add_def(self, nd, d)?;
                 let mut s = self.instr(i).first_src;
                 while !s.is_none() {
-                    let src = *self.src(s);
+                    let src = self.src(s);
                     let ns = self.src_append(nphi, src.def, src.swizzle)?;
-                    self.srcs[ns.ix()].pred = src.pred;
+                    self.set_src_pred(ns, src.pred)?;
                     phi_srcs.push(self.arena, ns).map_err(oos)?;
                     s = src.next_src;
                 }

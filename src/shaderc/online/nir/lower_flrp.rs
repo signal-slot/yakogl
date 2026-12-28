@@ -229,7 +229,7 @@ fn choose(sh: &Shader, alu: InstrId) -> Form {
 /// of it (with the builder's `constant_fold_alu`, a constant's swizzled
 /// values).
 fn ssa_for_alu_src(b: &mut Builder, alu: InstrId, n: u32) -> R<DefId> {
-    let s = *b.sh.src(b.sh.instr_src(alu, n));
+    let s = b.sh.src(b.sh.instr_src(alu, n));
     let d = b.sh.src_def(b.sh.instr_src(alu, n));
     let comps = b.sh.ssa_alu_instr_src_components(alu, n) as usize;
     let trivial = b.sh.def(d).comps as usize == comps && (0..comps).all(|k| s.swizzle[k] as usize == k);

@@ -1298,7 +1298,8 @@ fn print_location(st: &mut State, loc: u32, stage: Stage, m: u32) -> R {
 
 /// `print_intrinsic_instr` (nir_print.c:1310-1920).
 fn print_intrinsic(sh: &Shader, st: &mut State, i: InstrId) -> R {
-    let Kind::Intrinsic { op, num_components, const_index, .. } = sh.instr(i).kind else { return Ok(()) };
+    let Kind::Intrinsic { op, num_components, .. } = sh.instr(i).kind else { return Ok(()) };
+    let const_index = sh.const_indices(i);
     let info = op.info();
     if info.has_dest {
         print_def(sh, st, sh.instr(i).def)?;

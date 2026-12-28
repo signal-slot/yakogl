@@ -44,17 +44,20 @@ fn is_only_used_by_alu(sh: &Shader, d: DefId) -> bool {
 }
 
 /// `reswizzle_alu_uses` (:49-60).
-fn reswizzle_alu_uses(sh: &mut Shader, d: DefId, reswizzle: &[u8; 16]) {
+fn reswizzle_alu_uses(sh: &mut Shader, d: DefId, reswizzle: &[u8; 16]) -> Result<(), MaliError> {
     let mut s = sh.first_use(d);
     while !s.is_none() {
         let next = sh.next_use(s);
         if !sh.src_is_if(s) {
-            for c in sh.src_mut(s).swizzle.iter_mut() {
+            let mut swizzle = sh.src(s).swizzle;
+            for c in swizzle.iter_mut() {
                 *c = reswizzle[*c as usize];
             }
+            sh.set_src_swizzle(s, swizzle)?;
         }
         s = next;
     }
+    Ok(())
 }
 
 /// `nir_round_up_components` (nir.h:130-133).
@@ -174,7 +177,7 @@ fn create_smaller_vec(b: &mut Builder, vec: InstrId, mask: u32) -> Result<bool, 
         }
         s = next;
     }
-    reswizzle_alu_uses(b.sh, new_vec, &reswizzle);
+    reswizzle_alu_uses(b.sh, new_vec, &reswizzle)?;
     Ok(true)
 }
 
@@ -263,8 +266,9 @@ fn opt_shrink_vectors_alu(b: &mut Builder, i: InstrId) -> Result<bool, MaliError
         if j == num_components {
             for k in 0..num_inputs {
                 let s = b.sh.instr_src(i, k);
-                let v = b.sh.src(s).swizzle[i_lane];
-                b.sh.src_mut(s).swizzle[num_components] = v;
+                let mut swizzle = b.sh.src(s).swizzle;
+                swizzle[num_components] = swizzle[i_lane];
+                b.sh.set_src_swizzle(s, swizzle)?;
             }
             if i_lane != num_components {
                 progress = true;
@@ -274,7 +278,7 @@ fn opt_shrink_vectors_alu(b: &mut Builder, i: InstrId) -> Result<bool, MaliError
         }
     }
     if progress {
-        reswizzle_alu_uses(b.sh, def, &reswizzle);
+        reswizzle_alu_uses(b.sh, def, &reswizzle)?;
     }
     let rounded = round_up_components(num_components as u32);
     if (rounded as usize) < n {
@@ -285,15 +289,15 @@ fn opt_shrink_vectors_alu(b: &mut Builder, i: InstrId) -> Result<bool, MaliError
 }
 
 /// `opt_shrink_vectors_load_const` (:420-466).
-fn opt_shrink_vectors_load_const(sh: &mut Shader, i: InstrId) -> bool {
+fn opt_shrink_vectors_load_const(sh: &mut Shader, i: InstrId) -> Result<bool, MaliError> {
     let def = sh.instr(i).def;
     let n = sh.def(def).comps as usize;
     if n == 1 || !is_only_used_by_alu(sh, def) {
-        return false;
+        return Ok(false);
     }
     let mask = sh.def_components_read(def);
     if mask == 0 {
-        return false;
+        return Ok(false);
     }
     let mut reswizzle = [0u8; 16];
     let mut num_components = 0;
@@ -320,14 +324,14 @@ fn opt_shrink_vectors_load_const(sh: &mut Shader, i: InstrId) -> bool {
         }
     }
     if progress {
-        reswizzle_alu_uses(sh, def, &reswizzle);
+        reswizzle_alu_uses(sh, def, &reswizzle)?;
     }
     let rounded = round_up_components(num_components as u32);
     if (rounded as usize) < n {
         progress = true;
     }
     sh.def_mut(def).comps = rounded as u8;
-    progress
+    Ok(progress)
 }
 
 /// `opt_shrink_vectors_intrinsic` (:362-401) for the intrinsics of the
@@ -423,7 +427,7 @@ fn opt_shrink_vectors_phi(sh: &mut Shader, i: InstrId) -> Result<bool, MaliError
         let mov = mov_alu(&mut b, alu_src, num_components)?;
         sh.src_rewrite(src, mov);
     }
-    reswizzle_alu_uses(sh, def, &reswizzle);
+    reswizzle_alu_uses(sh, def, &reswizzle)?;
     Ok(true)
 }
 
@@ -441,7 +445,7 @@ fn opt_shrink_vectors_instr(sh: &mut Shader, i: InstrId) -> Result<bool, PassErr
             Ok(false)
         }
         Kind::Intrinsic { .. } => Ok(opt_shrink_vectors_intrinsic(sh, i)),
-        Kind::LoadConst { .. } => Ok(opt_shrink_vectors_load_const(sh, i)),
+        Kind::LoadConst { .. } => Ok(opt_shrink_vectors_load_const(sh, i)?),
         Kind::Undef => {
             let d = sh.instr(i).def;
             Ok(shrink_dest_to_read_mask(sh, d))

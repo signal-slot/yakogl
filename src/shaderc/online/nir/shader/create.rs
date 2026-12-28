@@ -117,11 +117,10 @@ impl<'r, 'a> Shader<'r, 'a> {
                     next: InstrId::NONE,
                     linked: false,
                     pass_flags: 0,
+                    num_srcs: 0,
                     index: 0,
                     kind,
                     first_src: SrcId::NONE,
-                    last_src: SrcId::NONE,
-                    num_srcs: 0,
                     def: DefId::NONE,
                 },
             )
@@ -129,7 +128,8 @@ impl<'r, 'a> Shader<'r, 'a> {
         Ok(i)
     }
 
-    /// Append a source to `parent`'s source list (not to a use list).
+    /// Append a source to `parent`'s source list (not to a use list). A
+    /// defect for a swizzle channel of 16 or more.
     pub(in super::super) fn src_append(
         &mut self,
         parent: InstrId,
@@ -137,32 +137,24 @@ impl<'r, 'a> Shader<'r, 'a> {
         swizzle: [u8; 16],
     ) -> Result<SrcId, MaliError> {
         let s = SrcId(self.srcs.len() as u32);
-        self.srcs
-            .push(
-                self.arena,
-                Src {
-                    def,
-                    parent: Parent::Instr(parent),
-                    prev_use: SrcId::NONE,
-                    next_use: SrcId::NONE,
-                    linked: false,
-                    next_src: SrcId::NONE,
-                    swizzle,
-                    pred: BlockId::NONE,
-                    tex_src_type: TexSrcType::None,
-                },
-            )
-            .map_err(oos)?;
-        let p = &mut self.instrs[parent.ix()];
-        if p.last_src.is_none() {
-            p.first_src = s;
+        /* more parents or sources than the packed forms count is more than
+         * the arena holds */
+        let mut cell = SrcCell::new(def, Parent::Instr(parent)).ok_or(MaliError::OutOfScratch)?;
+        if !cell.set_swizzle(swizzle) {
+            return Err(MaliError::Defect(super::Defect::IrIndex));
+        }
+        let count = self.instrs[parent.ix()].num_srcs.checked_add(1).ok_or(MaliError::OutOfScratch)?;
+        self.srcs.push(self.arena, cell).map_err(oos)?;
+        let mut last = self.instrs[parent.ix()].first_src;
+        if last.is_none() {
+            self.instrs[parent.ix()].first_src = s;
         } else {
-            let last = p.last_src;
+            while !self.srcs[last.ix()].next_src.is_none() {
+                last = self.srcs[last.ix()].next_src;
+            }
             self.srcs[last.ix()].next_src = s;
         }
-        let p = &mut self.instrs[parent.ix()];
-        p.last_src = s;
-        p.num_srcs += 1;
+        self.instrs[parent.ix()].num_srcs = count;
         Ok(s)
     }
 
@@ -227,12 +219,8 @@ impl<'r, 'a> Shader<'r, 'a> {
         srcs: &[DefId],
         dest: Option<(u8, u8)>,
     ) -> Result<InstrId, MaliError> {
-        let i = self.instr_create(Kind::Intrinsic {
-            op,
-            num_components,
-            const_index: [0; MAX_CONST_INDEX],
-            name: VarId::NONE,
-        })?;
+        let const_index = self.const_indices_create(op, &[])?;
+        let i = self.instr_create(Kind::Intrinsic { op, num_components, const_index, name: VarId::NONE })?;
         for &s in srcs {
             self.src_append(i, s, IDENTITY)?;
         }
@@ -243,12 +231,27 @@ impl<'r, 'a> Shader<'r, 'a> {
         Ok(i)
     }
 
+    /// The `const_index` slots of a new intrinsic `op` at the end of the
+    /// pool ([`ConstIx`]): `from`'s values (another intrinsic's of the
+    /// same opcode), zero where it has none.
+    pub(in super::super) fn const_indices_create(
+        &mut self,
+        op: NirIntrinsic,
+        from: &[i32],
+    ) -> Result<ConstIx, MaliError> {
+        let at = u32::try_from(self.ixs.len()).map_err(|_| MaliError::OutOfScratch)?;
+        for k in 0..op.info().num_index_slots as usize {
+            self.ixs.push(self.arena, from.get(k).copied().unwrap_or(0)).map_err(oos)?;
+        }
+        Ok(ConstIx(at))
+    }
+
     /// `nir_intrinsic_set_<idx>`; false when the intrinsic has no such
     /// index.
     pub fn set_index(&mut self, i: InstrId, idx: NirIndex, v: i32) -> bool {
-        if let Kind::Intrinsic { op, ref mut const_index, .. } = self.instrs[i.ix()].kind {
+        if let Kind::Intrinsic { op, .. } = self.instrs[i.ix()].kind {
             if let Some(slot) = op.slot(idx) {
-                const_index[slot] = v;
+                self.const_indices_mut(i)[slot] = v;
                 return true;
             }
         }
@@ -264,9 +267,9 @@ impl<'r, 'a> Shader<'r, 'a> {
 
     /// `nir_intrinsic_set_io_semantics`.
     pub fn set_io_semantics(&mut self, i: InstrId, io: IoSemantics) -> bool {
-        if let Kind::Intrinsic { op, ref mut const_index, .. } = self.instrs[i.ix()].kind {
+        if let Kind::Intrinsic { op, .. } = self.instrs[i.ix()].kind {
             if let Some(slot) = op.slot(NirIndex::IoSemantics) {
-                const_index[slot..slot + 2].copy_from_slice(&io.pack());
+                self.const_indices_mut(i)[slot..slot + 2].copy_from_slice(&io.pack());
                 return true;
             }
         }
@@ -276,15 +279,16 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// The value of `idx` on an intrinsic, `None` when it has none.
     pub fn index(&self, i: InstrId, idx: NirIndex) -> Option<i32> {
         match self.instr(i).kind {
-            Kind::Intrinsic { op, const_index, .. } => op.slot(idx).map(|s| const_index[s]),
+            Kind::Intrinsic { op, .. } => op.slot(idx).map(|s| self.const_indices(i)[s]),
             _ => None,
         }
     }
 
     pub fn io_semantics(&self, i: InstrId) -> Option<IoSemantics> {
         match self.instr(i).kind {
-            Kind::Intrinsic { op, const_index, .. } => {
-                op.slot(NirIndex::IoSemantics).map(|s| IoSemantics::unpack([const_index[s], const_index[s + 1]]))
+            Kind::Intrinsic { op, .. } => {
+                let ci = self.const_indices(i);
+                op.slot(NirIndex::IoSemantics).map(|s| IoSemantics::unpack([ci[s], ci[s + 1]]))
             }
             _ => None,
         }
@@ -303,7 +307,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// callers do next (nir_control_flow.c:222-223).
     pub fn phi_add_src(&mut self, phi: InstrId, pred: BlockId, def: DefId) -> Result<SrcId, MaliError> {
         let s = self.src_append(phi, def, IDENTITY)?;
-        self.srcs[s.ix()].pred = pred;
+        self.set_src_pred(s, pred)?;
         if self.instr(phi).linked {
             self.use_link(s);
         }

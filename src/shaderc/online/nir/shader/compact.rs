@@ -14,8 +14,8 @@
 use super::super::*;
 use crate::shaderc::online::arena::Kept;
 
-/// The shader's tables, ids 0 to 9 of the blocks; the names follow.
-const TABLES: u32 = 10;
+/// The shader's tables, ids 0 to 10 of the blocks; the names follow.
+const TABLES: u32 = 11;
 
 impl<'r, 'a> Shader<'r, 'a> {
     /// Keep only the shader above `mark` (an earlier `arena.used()` or
@@ -55,6 +55,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             put(self.texs.block(a, 7));
             put(self.vars.block(a, 8));
             put(self.structs.block(a, 9));
+            put(self.ixs.block(a, 10));
             let name = |s: &str, id: usize| {
                 let at = a.offset_above(mark, s.as_ptr()).filter(|_| !s.is_empty())?;
                 Some(Kept { at, bytes: s.len(), reserved: s.len(), room: s.len(), to: at, id: id as u32 })
@@ -89,6 +90,7 @@ impl<'r, 'a> Shader<'r, 'a> {
                     7 => self.texs.relocated(a, mark, k),
                     8 => self.vars.relocated(a, mark, k),
                     9 => self.structs.relocated(a, mark, k),
+                    10 => self.ixs.relocated(a, mark, k),
                     _ => {}
                 }
             }
@@ -134,7 +136,8 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// uniform_api.random.21), and every pass sizes its own tables from
     /// the tables' lengths.
     ///
-    /// Alive: an instruction in a block's list, its def, its sources, and a
+    /// Alive: an instruction in a block's list, its def, its sources, its
+    /// const-index slots when it is an intrinsic, and a
     /// source in a def's use list (an `if`'s condition). The entries keep
     /// their order, so whatever a pass reads in table order it reads as
     /// before; `nir_def::index` and `nir_instr::index` are not touched.
@@ -212,7 +215,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             }
         }
         for (s, src) in self.srcs.as_slice().iter().enumerate() {
-            if src.linked {
+            if src.linked() {
                 smap[s] = 0;
             }
         }
@@ -225,7 +228,7 @@ impl<'r, 'a> Shader<'r, 'a> {
                 continue;
             }
             let own_def = ins.def.is_none() || self.defs[ins.def.ix()].instr.ix() == i;
-            if !(ok_i(ins.prev) && ok_i(ins.next) && ok_s(ins.first_src) && ok_s(ins.last_src) && own_def) {
+            if !(ok_i(ins.prev) && ok_i(ins.next) && ok_s(ins.first_src) && own_def) {
                 return false;
             }
         }
@@ -238,7 +241,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             if smap[s] == DEAD {
                 continue;
             }
-            let parent = match src.parent {
+            let parent = match src.parent() {
                 Parent::Instr(i) => ok_i(i) && !i.is_none(),
                 Parent::If(_) => true,
             };
@@ -249,6 +252,21 @@ impl<'r, 'a> Shader<'r, 'a> {
         if !self.blocks.as_slice().iter().all(|b| ok_i(b.first) && ok_i(b.last)) {
             return false;
         }
+        /* the intrinsics' const-index slots move down with their
+         * instructions when they lie in the pool in the instructions'
+         * order, as `intrinsic_create` and the clone leave them; else the
+         * pool stays as it is */
+        let mut end = 0usize;
+        let mut pack_ixs = true;
+        for (i, ins) in self.instrs.as_slice().iter().enumerate() {
+            if let (true, Kind::Intrinsic { op, const_index, .. }) = (imap[i] != DEAD, ins.kind) {
+                let at = const_index.0 as usize;
+                pack_ixs &= at >= end;
+                end = at + op.info().num_index_slots as usize;
+            }
+        }
+        pack_ixs &= end <= self.ixs.len();
+        let mut ixs_kept = 0usize;
         /* the new numbers, in the tables' order */
         fn number(map: &mut [u32]) -> usize {
             let mut n = 0u32;
@@ -277,8 +295,13 @@ impl<'r, 'a> Shader<'r, 'a> {
             ins.prev = to_i(ins.prev);
             ins.next = to_i(ins.next);
             ins.first_src = to_s(ins.first_src);
-            ins.last_src = to_s(ins.last_src);
             ins.def = to_d(ins.def);
+            if let (true, Kind::Intrinsic { op, const_index, .. }) = (pack_ixs, &mut ins.kind) {
+                let (at, n) = (const_index.0 as usize, op.info().num_index_slots as usize);
+                self.ixs.as_mut_slice().copy_within(at..at + n, ixs_kept);
+                *const_index = ConstIx(ixs_kept as u32);
+                ixs_kept += n;
+            }
             self.instrs[imap[i] as usize] = ins;
         }
         for d in 0..dmap.len() {
@@ -300,8 +323,10 @@ impl<'r, 'a> Shader<'r, 'a> {
             src.prev_use = to_s(src.prev_use);
             src.next_use = to_s(src.next_use);
             src.next_src = to_s(src.next_src);
-            if let Parent::Instr(i) = src.parent {
-                src.parent = Parent::Instr(to_i(i));
+            if let Parent::Instr(i) = src.parent() {
+                /* an index below the old one: it fits as that did */
+                let set = src.set_parent(Parent::Instr(to_i(i)));
+                debug_assert!(set);
             }
             self.srcs[smap[s] as usize] = src;
         }
@@ -317,6 +342,9 @@ impl<'r, 'a> Shader<'r, 'a> {
         self.instrs.truncate(ni);
         self.defs.truncate(nd);
         self.srcs.truncate(ns);
+        if pack_ixs {
+            self.ixs.truncate(ixs_kept);
+        }
         true
     }
 
@@ -343,7 +371,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// ([`AVec::to_far_end`]) until [`Shader::instrs_from_far_end`]: there
     /// it grows in place, while the translation and the passes allocate
     /// after it, instead of leaving each old buffer behind when it doubles
-    /// (it is the translation's largest table, 80 bytes an instruction).
+    /// (it is the translation's largest table, 56 bytes an instruction).
     /// `false` when another vector of the arena
     /// holds the far end. [`Shader::compact`] packs the other tables and
     /// leaves this one where it is.
@@ -384,6 +412,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             self.texs.raw(),
             self.vars.raw(),
             self.structs.raw(),
+            self.ixs.raw(),
         ];
         raw.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &(p, c)| {
             let h = (h ^ p as u64).wrapping_mul(0x0000_0100_0000_01b3);

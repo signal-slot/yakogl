@@ -41,6 +41,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             cfs: AVec::new(),
             preds: AVec::new(),
             consts: AVec::new(),
+            ixs: AVec::new(),
             texs: AVec::new(),
             vars: AVec::new(),
             structs: AVec::new(),
@@ -80,14 +81,53 @@ impl<'r, 'a> Shader<'r, 'a> {
         self.instrs.len()
     }
 
-    pub fn src(&self, s: SrcId) -> &Src {
-        &self.srcs[s.ix()]
+    /// The source `s`, unpacked ([`Src`]).
+    #[inline]
+    pub fn src(&self, s: SrcId) -> Src {
+        let c = &self.srcs[s.ix()];
+        Src {
+            def: c.def,
+            parent: c.parent(),
+            linked: c.linked(),
+            next_src: c.next_src,
+            swizzle: c.swizzle(),
+            pred: c.pred(),
+            tex_src_type: c.tex_src_type(),
+        }
     }
 
-    /// The swizzle and the other per-source fields; the def and the use
-    /// links change only through [`Shader::src_rewrite`].
-    pub fn src_mut(&mut self, s: SrcId) -> &mut Src {
-        &mut self.srcs[s.ix()]
+    /// Give an ALU's source `s` the swizzle `swizzle` (`nir_alu_src::
+    /// swizzle`). The def and the use links change only through
+    /// [`Shader::src_rewrite`]. A defect, and nothing changes, for a
+    /// channel of 16 or more, or for a swizzle other than the identity on a
+    /// phi's or a texture's source, which have none in NIR.
+    pub fn set_src_swizzle(&mut self, s: SrcId, swizzle: [u8; 16]) -> Result<(), MaliError> {
+        if self.srcs[s.ix()].set_swizzle(swizzle) {
+            Ok(())
+        } else {
+            Err(MaliError::Defect(super::Defect::IrIndex))
+        }
+    }
+
+    /// Give a phi's source `s` the predecessor `pred` (`nir_phi_src::
+    /// pred`). A defect, and nothing changes, on a source with a swizzle
+    /// other than the identity.
+    pub fn set_src_pred(&mut self, s: SrcId, pred: BlockId) -> Result<(), MaliError> {
+        if self.srcs[s.ix()].set_pred(pred) {
+            Ok(())
+        } else {
+            Err(MaliError::Defect(super::Defect::IrIndex))
+        }
+    }
+
+    /// `nir_tex_src::src_type` of a texture's source, as
+    /// [`Shader::set_src_pred`].
+    pub(in super::super) fn set_src_tex_type(&mut self, s: SrcId, t: TexSrcType) -> Result<(), MaliError> {
+        if self.srcs[s.ix()].set_tex_src_type(t) {
+            Ok(())
+        } else {
+            Err(MaliError::Defect(super::Defect::IrIndex))
+        }
     }
 
     /// The def a source reads (`src->ssa`).
@@ -96,12 +136,12 @@ impl<'r, 'a> Shader<'r, 'a> {
     }
 
     pub fn src_parent(&self, s: SrcId) -> Parent {
-        self.srcs[s.ix()].parent
+        self.srcs[s.ix()].parent()
     }
 
     /// `nir_src_is_if`.
     pub fn src_is_if(&self, s: SrcId) -> bool {
-        matches!(self.srcs[s.ix()].parent, Parent::If(_))
+        self.srcs[s.ix()].is_if()
     }
 
     pub fn block(&self, b: BlockId) -> &Block {
@@ -240,6 +280,30 @@ impl<'r, 'a> Shader<'r, 'a> {
             Kind::LoadConst { first } => {
                 let n = self.def(self.instr(i).def).comps as usize;
                 &mut self.consts.as_mut_slice()[first as usize..first as usize + n]
+            }
+            _ => &mut [],
+        }
+    }
+
+    /// An intrinsic's `const_index` slots, as many as its opcode names
+    /// (`NirIntrinsicInfo::num_index_slots`); none for another
+    /// instruction.
+    pub fn const_indices(&self, i: InstrId) -> &[i32] {
+        match self.instr(i).kind {
+            Kind::Intrinsic { op, const_index, .. } => {
+                let at = const_index.0 as usize;
+                &self.ixs.as_slice()[at..at + op.info().num_index_slots as usize]
+            }
+            _ => &[],
+        }
+    }
+
+    /// [`Shader::const_indices`], to change in place.
+    pub fn const_indices_mut(&mut self, i: InstrId) -> &mut [i32] {
+        match self.instr(i).kind {
+            Kind::Intrinsic { op, const_index, .. } => {
+                let at = const_index.0 as usize;
+                &mut self.ixs.as_mut_slice()[at..at + op.info().num_index_slots as usize]
             }
             _ => &mut [],
         }
