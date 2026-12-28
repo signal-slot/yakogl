@@ -590,9 +590,6 @@ fn look_ups_outside_the_rules_are_refused_by_name() {
              void main() {{ {body} }}"
         )
     };
-    #[cfg(not(feature = "report-es2"))] // GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
-    let es3 = "#version 300 es\nprecision highp float; uniform highp sampler2DShadow s; in vec2 v; out vec4 o; \
-               void main() { o = vec4(texture(s, vec3(v, 0.5))); }";
     /* samplers looked up first in another order than their declarations'
      * are built (from_ir/tex.rs `declare_samplers`,
      * tests/mali_snir_tex_sorder.rs); a projective `P.xyz` whose width the
@@ -613,19 +610,12 @@ fn look_ups_outside_the_rules_are_refused_by_name() {
             fs("", "vec2 p = v.xy * 2.0; if (v.z > 0.0) discard; gl_FragColor = texture2D(s, p);"),
             "a local read once, inside a built-in's argument",
         ),
-        #[cfg(not(feature = "report-es2"))] // GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
-        (SHC_STAGE_FRAGMENT, es3.into(), "a shadow look-up"),
     ];
     for (stage, src, want) in cases {
         let partner = if *stage == SHC_STAGE_FRAGMENT {
             "attribute vec4 a; varying vec4 v; void main() { gl_Position = a; v = a; }"
         } else {
             "precision highp float; varying vec4 v; void main() { gl_FragColor = v; }"
-        };
-        let partner = if src.starts_with("#version") {
-            "#version 300 es\nin vec4 a; out vec2 v; void main() { gl_Position = a; v = a.xy; }"
-        } else {
-            partner
         };
         match nir_text(*stage, src, Some(partner)) {
             Err(e) => assert!(format!("{e:?}").contains(want), "{src}: {e:?}, want {want}"),

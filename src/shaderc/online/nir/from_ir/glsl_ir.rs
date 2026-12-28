@@ -258,6 +258,11 @@ pub(super) fn grafts<'a>(
         if chain[s] == Chain::Dead {
             continue;
         }
+        /* the front end's own copy of a swizzled gradient, no variable of
+         * GLSL's (tex.rs `look_ups`) */
+        if chain[s] == Chain::Step {
+            continue;
+        }
         /* a function's `return t`: a bare return value is no place the
          * graft visits (opt_tree_grafting.cpp has no ir_return), the
          * call's `return_tmp` store reads `t` (user_calls.rs) */
@@ -287,7 +292,8 @@ pub(super) fn grafts<'a>(
         let mut proj_coord = false;
         let in_look_up = match chain[r] {
             /* a projective form's coordinate is read twice, for the
-             * coordinate and the projector (tex.rs) */
+             * coordinate and the projector, and a shadow look-up's for
+             * its comparator (tex.rs) */
             Chain::Arg { call, k } if !calls.iter().any(|c| c.r == call) => {
                 let proj = match m.origin_of(ValueId(call)) {
                     Some(Origin::Builtin { id, .. }) => {
@@ -295,13 +301,14 @@ pub(super) fn grafts<'a>(
                     }
                     _ => true,
                 };
-                let tex = matches!(m.instrs.get(call as usize), Some(Op::Tex { .. }));
+                let tex = matches!(m.instrs.get(call as usize), Some(Op::Tex { .. } | Op::TexSize { .. }));
+                let proj = proj || matches!(m.instrs.get(call as usize), Some(Op::Tex { shadow: true, .. }));
                 proj_coord = tex && proj && k == 0;
                 tex && !(proj && k == 0)
             }
             _ => false,
         };
-        /* a read inside a projective look-up's coordinate: GLSL's inlining
+        /* a read inside a projective or shadow look-up's coordinate: GLSL's inlining
          * puts the argument's expression at each of the body's two reads of
          * `P` (the coordinate `P.xy` and the projector `P.z`,
          * builtin_functions.cpp `_texture` with TEX_PROJECT;
@@ -651,6 +658,14 @@ fn arg_graft_store(m: &Module<'_>, chain: &[Chain], v: ValueId) -> Option<u32> {
             chain[s] == Chain::GraftStore && matches!(m.instrs[s], Op::StoreLocal { local: l, .. } if l == local)
         })
         .map(|s| s as u32)
+}
+
+/// The arguments of the look-up `v` as GLSL has them.
+fn look_up_args<'m>(m: &Module<'m>, v: ValueId) -> &'m [Src] {
+    match m.origin_of(v) {
+        Some(Origin::Builtin { args, .. }) => m.origin_args_of(args),
+        _ => &[],
+    }
 }
 
 /// The value `v` stored by a grafted store is a matrix product
@@ -1126,6 +1141,7 @@ pub(super) fn defer_rhs<'a>(
                         | Op::LoadInput { .. }
                         | Op::LoadLocal { index: None, .. }
                         | Op::Tex { .. }
+                        | Op::TexSize { .. }
                 )
             )
     };
@@ -1202,6 +1218,26 @@ pub(super) fn defer_rhs<'a>(
                     }
                 }
             }
+            /* the products inside a look-up's arguments, flattened when the
+             * visitor leaves the look-up */
+            if matches!(m.def(tree[k]), Some(Op::Tex { .. } | Op::TexSize { .. })) {
+                for r in 0..tree[k].0 as usize {
+                    let read_by = |c: &Chain| matches!(*c, Chain::Arg { call, .. } if call == tree[k].0);
+                    let v = ValueId(r as u32);
+                    if holder.get(r).is_some() || !root(chain, v) {
+                        continue;
+                    }
+                    let whole = look_up_args(m, tree[k]).iter().any(|a| a.val == v);
+                    let inside = m.instrs[..tree[k].0 as usize].iter().enumerate().any(|(i, op)| {
+                        read_by(&chain[i])
+                            && matches!(op, Op::Alu(a, srcs) if srcs[..a.arity()].iter().any(|x| x.val == v))
+                    });
+                    if whole || inside {
+                        hold(holder, r, (id.0, tree[k].0 << 2), arena)?;
+                        roots += 1;
+                    }
+                }
+            }
             k += 1;
         }
         roots += graft_held_products(m, uses, chain, holder, id.0, &reads[..nr], arena)?;
@@ -1270,7 +1306,7 @@ pub(super) fn defer_rhs<'a>(
             };
             let mut j = 0;
             while j < n {
-                if matches!(m.def(tree[j]), Some(Op::Tex { .. })) && tex_stored(tree[j]) {
+                if matches!(m.def(tree[j]), Some(Op::Tex { .. } | Op::TexSize { .. })) && tex_stored(tree[j]) {
                     n -= 1;
                     tree[j] = tree[n];
                 } else {

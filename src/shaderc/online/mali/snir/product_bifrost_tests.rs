@@ -307,6 +307,17 @@ fn a_callee_s_return_ends_the_callee_only() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// tools/mali/testdata/v7/es3tex: the look-ups of GLSL ES 3.00 (2D array,
+/// 3D, integer and shadow samplers; the offset, gradient, projective and
+/// `texelFetch` forms; `textureSize`) in both stages, of highp samplers and
+/// of lower words (from_ir/tex.rs; drawn by tools/mali/texc_refs.py --dir
+/// es3tex).
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn es3_look_ups_are_mesa_s() {
+    programs_are_mesa_s("es3tex");
+}
+
 /// tools/mali/testdata/v7/texc: dEQP-GLES2 pairs whose look-ups
 /// `bi_lower_tex` makes a TEXC with staging words (an explicit LOD in a
 /// vertex shader, 2D, projective and cube; a bias), which the product's

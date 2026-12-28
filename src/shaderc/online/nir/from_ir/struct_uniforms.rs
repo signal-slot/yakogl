@@ -47,7 +47,6 @@
 //! aggregate_uniform.rs's.
 
 /* the scope this code had in the one file: the parent's imports and items */
-use super::super::{SampledType, SamplerDim, SamplerType};
 use super::vars::{uniform_type, At};
 use super::*;
 use crate::shaderc::SHC_UNIFORM_NO_BLOCK;
@@ -217,12 +216,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             /* a sampler field, as Mesa's type has it: no word
              * (`glsl_count_dword_slots`), its indices `get_next_index`'s
              * (lower_samplers.rs `opaque_indices`) */
-            let dim = match first.gl_type {
-                super::tex::GL_SAMPLER_2D => SamplerDim::D2,
-                super::tex::GL_SAMPLER_CUBE => SamplerDim::Cube,
-                _ => return Err(shape("a structure uniform's sampler of a type other than sampler2D or samplerCube")),
-            };
-            let ty = BaseType::Sampler(SamplerType { dim, array: false, shadow: false, sampled: SampledType::Float });
+            let ty = super::tex::sampler_type(first.gl_type)
+                .ok_or(shape("a structure uniform's sampler of a type that is no sampler of GLSL ES"))?;
+            let ty = BaseType::Sampler(ty);
             let array = if first.array_len > 1 { u32::from(first.array_len) } else { 0 };
             return Ok(Type { array, ..Type::vec(ty, 1) });
         }

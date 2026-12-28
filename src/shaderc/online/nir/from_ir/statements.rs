@@ -367,7 +367,7 @@ fn builtin_tree(m: &Module<'_>, v: ValueId, depth: u32, seen: &mut [u8]) -> bool
         && match m.def(v) {
             Some(&Op::Alu(a, s)) => s[..a.arity()].iter().all(|x| builtin_tree(m, x.val, depth + 1, seen)),
             /* a look-up is an r-value, `ir_texture`: no effect */
-            Some(op @ Op::Tex { .. }) => {
+            Some(op @ (Op::Tex { .. } | Op::TexSize { .. })) => {
                 let mut ok = true;
                 op.for_each_src(|x| ok &= builtin_tree(m, x.val, depth + 1, seen));
                 ok
@@ -418,7 +418,7 @@ fn drop_tree(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain], cond: &[bool
                 drop_tree(m, uses, chain, cond, x.val);
             }
         }
-        Some(op @ Op::Tex { .. }) => op.for_each_src(|x| drop_tree(m, uses, chain, cond, x.val)),
+        Some(op @ (Op::Tex { .. } | Op::TexSize { .. })) => op.for_each_src(|x| drop_tree(m, uses, chain, cond, x.val)),
         _ => {}
     }
 }

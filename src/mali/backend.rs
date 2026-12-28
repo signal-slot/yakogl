@@ -2830,14 +2830,24 @@ fn stage_texture(
     }
     let sh = if vertex { d.vs } else { d.fs };
     // SAFETY: as in `sampler_bindings`.
-    let (cubes, layered) = match arch7_program(d) {
+    let (cubes, layered, volumes) = match arch7_program(d) {
         /* an arch-7 look-up reads a cube as a cube */
-        Some(p) => (p.samplers(vertex).1, 0),
-        None => unsafe { sh.as_ref() }.and_then(MaliShader::of).map_or((0, 0), |r| (r.cube_samplers, r.cube_layers)),
+        Some(p) => {
+            let (_, cubes, volumes) = p.samplers(vertex);
+            (cubes, 0, volumes)
+        }
+        None => {
+            unsafe { sh.as_ref() }.and_then(MaliShader::of).map_or((0, 0, 0), |r| (r.cube_samplers, r.cube_layers, 0))
+        }
     };
     let bit = |m: u64| m.checked_shr(index as u32).is_some_and(|c| c & 1 != 0);
-    let tex = if bit(cubes) && bind.is_none_or(|t| t.incomplete != 0) {
+    let no_texels = bind.is_none_or(|t| t.incomplete != 0);
+    let tex = if bit(cubes) && no_texels {
         black_texture(bind, true, data)?
+    } else if bit(volumes) && no_texels {
+        /* the black texel as a 3D texture of one slice: a Bifrost look-up
+         * names its dimension, which the descriptor's must be */
+        frame::SampledTexture { volume: true, ..black_texture(bind, false, data)? }
     } else {
         texture_of(bind, data)?
     };

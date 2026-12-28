@@ -143,6 +143,9 @@ pub struct BifrostStage {
     /// uniform), whose fallback for an incomplete texture is a cube
     /// (`MaliShader::cube_samplers`).
     pub cube_samplers: u64,
+    /// Bit i set for a descriptor index a 3D texture's look-up reads: what
+    /// the draw binds there without a texture is a 3D one too.
+    pub volume_samplers: u64,
 }
 
 /// One pushed word (`info.fau`): a word of the sysval buffer (UBO 1,
@@ -292,7 +295,9 @@ const TEXC_DESCRIPTOR_SRC: u32 = 2;
 /// bits 24-31), a TEXC's descriptor word (the index in bits 4-10 when the
 /// indices are immediate or the mode names an immediate texture,
 /// bifrost_compile.c `bi_emit_texc`'s `bifrost_texture_operation`). A
-/// look-up of a texture index in a register is refused.
+/// look-up of a texture index in a register is refused. A texture whose
+/// size alone is read is used too (`record_textures_used` takes every
+/// texture instruction): its `TEXTURE_SIZE` sysval names its index.
 fn textures_used(sh: &Shader, b: &super::lower_samplers::Bindings) -> R<u64> {
     let mut used = 0u64;
     for i in instrs(sh) {
@@ -319,6 +324,12 @@ fn textures_used(sh: &Shader, b: &super::lower_samplers::Bindings) -> R<u64> {
             }
             _ => continue,
         };
+        if index >= 64 {
+            return refuse("a texture index past 63");
+        }
+        used |= 1 << index;
+    }
+    for (index, ..) in sysvals(sh).into_iter().filter_map(io_vs::texture_size_sysval) {
         if index >= 64 {
             return refuse("a texture index past 63");
         }
@@ -416,8 +427,9 @@ struct VsRun {
     /// (record, `VERT_ATTRIB_*` slot) of each input variable the link
     /// numbered ([`numbered_inputs`]).
     inputs: Vec<(u32, u8, AttributeBase)>,
-    /// The sampler bindings by descriptor index, and the cube ones.
-    samplers: (Vec<u8>, u64),
+    /// The sampler bindings by descriptor index, the cube ones and the 3D
+    /// ones.
+    samplers: (Vec<u8>, u64, u64),
 }
 
 fn run_vertex<'a>(
@@ -473,7 +485,7 @@ fn run_fragment(p: &Linked<'_>, fsh: &mut Shader, gpu_id: u32) -> R<(BifrostFrag
     let textures = textures_used(fsh, &p.pair.fs_samplers)?;
     let m = p.fs_module();
     let ubo = select::ubo_layout(&m, fsh)?;
-    let (samplers, cube_samplers) = stage_samplers(fsh, &p.pair.fs_samplers, &m, textures)?;
+    let (samplers, cube_samplers, volume_samplers) = stage_samplers(fsh, &p.pair.fs_samplers, &m, textures)?;
     let layout = &p.pair.layout;
     let count = layout.iter().rposition(Option::is_some).map_or(0, |k| k + 1);
     /* `pan_varying_collect_formats` of the fragment shader: one slot a
@@ -494,6 +506,7 @@ fn run_fragment(p: &Linked<'_>, fsh: &mut Shader, gpu_id: u32) -> R<(BifrostFrag
             textures,
             samplers: Vec::new(),
             cube_samplers: 0,
+            volume_samplers: 0,
         },
         varyings: Vec::new(),
         messages: [MessagePreload::default(); 2],
@@ -574,6 +587,7 @@ fn run_fragment(p: &Linked<'_>, fsh: &mut Shader, gpu_id: u32) -> R<(BifrostFrag
         textures,
         samplers,
         cube_samplers,
+        volume_samplers,
     };
     fs.varyings = varyings.into_iter().flatten().collect();
     fs.messages = c.messages;
@@ -725,7 +739,7 @@ fn compile_linked(mut p: Linked<'_>, gpu_id: u32) -> R<BifrostProgram> {
     if long.0[..short.0.len()] != short.0[..] {
         return refuse("the vertex variants' look-ups at one index of two bindings");
     }
-    let vs_samplers = (long.0.clone(), pos.samplers.1 | var.samplers.1);
+    let vs_samplers = (long.0.clone(), pos.samplers.1 | var.samplers.1, pos.samplers.2 | var.samplers.2);
     let attributes = attribute_records(&[&pos, var])?;
     let mut code = pos.compiled.code.clone();
     let secondary = (idvs && var.compiled.secondary_enable).then_some((
@@ -754,6 +768,7 @@ fn compile_linked(mut p: Linked<'_>, gpu_id: u32) -> R<BifrostProgram> {
             textures: pos.textures | var.textures,
             samplers: vs_samplers.0,
             cube_samplers: vs_samplers.1,
+            volume_samplers: vs_samplers.2,
         },
         idvs,
         secondary,
@@ -823,36 +838,40 @@ fn attribute_records(runs: &[&VsRun]) -> R<Vec<(u8, AttributeBase)>> {
 
 /// The sampler bindings of a stage's look-ups by descriptor index
 /// (product.rs `sampler_bindings`), and bit i set for an index whose
-/// binding is a cube map's sampler uniform (or an element of one).
+/// binding is a cube map's sampler uniform (or an element of one), then the
+/// same of the 3D textures' ones.
 fn stage_samplers(
     sh: &Shader,
     b: &super::lower_samplers::Bindings,
     m: &crate::shaderc::online::ir::Module<'_>,
     textures: u64,
-) -> R<(Vec<u8>, u64)> {
+) -> R<(Vec<u8>, u64, u64)> {
     let (binding, n) = super::product::sampler_bindings(sh, b, m, textures)?;
-    let mut cube = 0u64;
-    for (i, &at) in binding[..n].iter().enumerate() {
-        let is_cube = m.uniforms.iter().any(|u| {
-            u.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK
-                && CUBE_SAMPLERS.contains(&u.gl_type)
-                && (u16::from(u.binding)..u16::from(u.binding) + u.array_len.max(1)).contains(&u16::from(at))
-        });
-        if is_cube {
-            cube |= 1 << i;
-        }
-    }
-    Ok((binding[..n].to_vec(), cube))
+    let of_types = |types: &[u16]| {
+        binding[..n].iter().enumerate().fold(0u64, |mask, (i, &at)| {
+            let is = m.uniforms.iter().any(|u| {
+                u.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK
+                    && types.contains(&u.gl_type)
+                    && (u16::from(u.binding)..u16::from(u.binding) + u.array_len.max(1)).contains(&u16::from(at))
+            });
+            mask | u64::from(is) << i
+        })
+    };
+    Ok((binding[..n].to_vec(), of_types(&CUBE_SAMPLERS), of_types(&VOLUME_SAMPLERS)))
 }
 
 /// The cube map sampler types' GL tokens (ES 3.0 table 2.10:
 /// `samplerCube`, `samplerCubeShadow`, `isamplerCube`, `usamplerCube`).
 const CUBE_SAMPLERS: [u16; 4] = [0x8B60, 0x8DC5, 0x8DCC, 0x8DD4];
 
-/// A sysval the job manager's draw does not fill (it fills the viewport's
-/// and the blend constants).
+/// The 3D sampler types' (`sampler3D`, `isampler3D`, `usampler3D`).
+const VOLUME_SAMPLERS: [u16; 3] = [0x8B5F, 0x8DCB, 0x8DD3];
+
+/// A sysval the job manager's draw does not fill (it fills the viewport's,
+/// the blend constants and the textures' sizes).
 pub const NOT_FED_SYSVAL: &str =
-    "mali jm: a program reading a sysval other than the viewport's and the blend constants is not built";
+    "mali jm: a program reading a sysval other than the viewport's, the blend constants and a texture's size is not \
+     built";
 /// A pushed word of a kind the job manager's draw does not fill.
 pub const NOT_FED_PUSH: &str = "mali jm: a program pushing a word other than a uniform's or a sysval's is not built";
 /// A uniform buffer past UBO 0 (the uniforms) and the sysvals': ES 2.0
@@ -892,7 +911,7 @@ fn fed(p: &BifrostProgram) -> R<()> {
                 io_vs::PAN_SYSVAL_VIEWPORT_SCALE
                     | io_vs::PAN_SYSVAL_VIEWPORT_OFFSET
                     | io_vs::PAN_SYSVAL_BLEND_CONSTANTS
-            )
+            ) || io_vs::texture_size_sysval(*v).is_some()
         };
         if !st.sysvals.iter().all(sysval_fed) {
             return refuse(NOT_FED_SYSVAL);
@@ -955,6 +974,8 @@ pub struct KeptStage<'k> {
     pub textures: u64,
     pub samplers: &'k [u8],
     pub cube_samplers: u64,
+    /// [`BifrostStage::volume_samplers`].
+    pub volume_samplers: u64,
 }
 
 /// [`BifrostVertex`] in the record's memory.
@@ -1017,11 +1038,11 @@ fn next_serial() -> core::num::NonZeroU32 {
 
 impl<'k> KeptProgram<'k> {
     /// Stage `vertex` (else the fragment stage)'s sampler bindings by
-    /// descriptor index and its cube ones (`MaliShader::samplers`,
-    /// `cube_samplers`).
-    pub fn samplers(&self, vertex: bool) -> (&'k [u8], u64) {
+    /// descriptor index, its cube ones (`MaliShader::samplers`,
+    /// `cube_samplers`) and its 3D ones.
+    pub fn samplers(&self, vertex: bool) -> (&'k [u8], u64, u64) {
         let s = if vertex { &self.vs.stage } else { &self.fs.stage };
-        (s.samplers, s.cube_samplers)
+        (s.samplers, s.cube_samplers, s.volume_samplers)
     }
 
     /// The attribute records ([`BifrostVertex::attributes`]).
@@ -1055,6 +1076,7 @@ impl BifrostProgram {
                 textures: s.textures,
                 samplers: keep.alloc_copy(&s.samplers)?,
                 cube_samplers: s.cube_samplers,
+                volume_samplers: s.volume_samplers,
             })
         };
         let (v, f) = (&self.vs, &self.fs);

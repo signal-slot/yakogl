@@ -916,7 +916,7 @@ pub(super) fn fold<'a>(
             }
             /* a look-up's argument too (from_ir/tex.rs; the sampler is
              * no value of the table) */
-            (Op::Tex { .. }, Some(Origin::Builtin { args, .. })) => {
+            (Op::Tex { .. } | Op::TexSize { .. }, Some(Origin::Builtin { args, .. })) => {
                 for a in m.origin_args_of(args) {
                     if !is_literal(a.val) {
                         if let Some(b) = k[a.val.0 as usize].needed()? {
