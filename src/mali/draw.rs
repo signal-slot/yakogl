@@ -412,22 +412,67 @@ pub enum TargetFormat {
     /// shader's BLEND names the register format (`.s32`, or `.s16` for a
     /// mediump or lowp output: the compiler's `bir::RegFmt`); v10's blend
     /// descriptor has none. Never blended, never preloaded (the colour
-    /// preload's program is a float one: `backend::NOT_BUILT_INT_LOAD`).
+    /// preload's program is a float one: `backend::NOT_BUILT_INT_LOAD`, arch 10).
     Rgba32i,
     /// R, G, B, A unsigned 32-bit integers (`PIPE_FORMAT_R32G32B32A32_UINT`,
     /// GL_RGBA32UI), as [`TargetFormat::Rgba32i`] (RGBA32UI RGBA,
     /// pan_format.c:443; BLEND `.u32` or `.u16`).
     Rgba32ui,
+    /// R, G, B 10 bits and A 2, red lowest (`PIPE_FORMAT_R10G10B10A2_UNORM`,
+    /// GL_RGB10_A2). Arch 7 only, as [`TargetFormat::Srgb8A8`].
+    Rgb10A2,
+    /// Any other half float or integer format, which the tile buffer holds
+    /// raw (GL_R16F, GL_R8I .. GL_RGBA16UI, GL_RGB10_A2UI). Arch 7 only, as
+    /// [`TargetFormat::Srgb8A8`].
+    Raw(RawFormat),
+}
+
+/// A format the tile buffer holds raw: its channels, red lowest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RawFormat {
+    /// 1, 2 or 4.
+    pub channels: u8,
+    /// Bits a channel: 8, 16 or 32; 10 for RGB10_A2UI, whose alpha has 2.
+    pub bits: u8,
+    pub ty: RawType,
+}
+
+/// What a raw format's channels are. `Float` is a half float.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RawType {
+    Float,
+    Int,
+    Uint,
+}
+
+impl RawFormat {
+    /// Bytes a pixel.
+    pub const fn bytes(self) -> u32 {
+        if self.bits == 10 {
+            4
+        } else {
+            self.channels as u32 * self.bits as u32 / 8
+        }
+    }
 }
 
 impl TargetFormat {
+    /// The raw format this layout is, if it is one.
+    pub const fn raw(self) -> Option<RawFormat> {
+        match self {
+            TargetFormat::Rgba16f => Some(RawFormat { channels: 4, bits: 16, ty: RawType::Float }),
+            TargetFormat::Rgba32i => Some(RawFormat { channels: 4, bits: 32, ty: RawType::Int }),
+            TargetFormat::Rgba32ui => Some(RawFormat { channels: 4, bits: 32, ty: RawType::Uint }),
+            TargetFormat::Raw(r) => Some(r),
+            _ => None,
+        }
+    }
+
     /// Bytes a pixel.
     pub fn bytes(self) -> u32 {
         match self {
-            TargetFormat::Rgba8888 | TargetFormat::Xrgb8888 | TargetFormat::Srgb8A8 => 4,
             TargetFormat::Rgb565 => 2,
-            TargetFormat::Rgba16f => 8,
-            TargetFormat::Rgba32i | TargetFormat::Rgba32ui => 16,
+            _ => self.raw().map_or(4, RawFormat::bytes),
         }
     }
 
@@ -435,35 +480,33 @@ impl TargetFormat {
     /// never blended, and a clear's four values are their bit patterns
     /// (`GlesDraw::clear_rgba`).
     pub fn is_integer(self) -> bool {
-        matches!(self, TargetFormat::Rgba32i | TargetFormat::Rgba32ui)
+        self.raw().is_some_and(|r| r.ty != RawType::Float)
     }
 
     /// Bytes a sample in the tile buffer (`pan_format_tib_size`,
-    /// pan_format.h:127-139): 4 for the 8-bit and 565 layouts, the raw 8
-    /// bytes of four halves (the board's 16F frames: `Color Buffer
-    /// Allocation` 8192 where RGBA8 has 4096), the 16 bytes of RAW128.
+    /// pan_format.h:127-139): 4 for the blendable layouts, a raw one's own
+    /// bytes, a power of two (the board's 16F frames: `Color Buffer
+    /// Allocation` 8192 where RGBA8 has 4096).
     pub(super) fn tib_bytes(self) -> u32 {
-        match self {
-            TargetFormat::Rgba8888 | TargetFormat::Xrgb8888 | TargetFormat::Rgb565 | TargetFormat::Srgb8A8 => 4,
-            TargetFormat::Rgba16f => 8,
-            TargetFormat::Rgba32i | TargetFormat::Rgba32ui => 16,
-        }
+        self.raw().map_or(4, RawFormat::bytes)
     }
 
     /// Channel 0's bits, the size Mesa packs the blend constant at
     /// (`format_desc->channel[0].size`: B of B8G8R8X8 and of B5G6R5).
     pub(super) fn chan_size(self) -> u32 {
         match self {
-            TargetFormat::Rgba8888 | TargetFormat::Xrgb8888 | TargetFormat::Srgb8A8 => 8,
             TargetFormat::Rgb565 => 5,
-            TargetFormat::Rgba16f => 16,
-            TargetFormat::Rgba32i | TargetFormat::Rgba32ui => 32,
+            TargetFormat::Rgb10A2 => 10,
+            _ => self.raw().map_or(8, |r| u32::from(r.bits)),
         }
     }
 
     /// The layout has an alpha channel (`util_format_has_alpha`).
     pub(super) fn has_alpha(self) -> bool {
-        !matches!(self, TargetFormat::Xrgb8888 | TargetFormat::Rgb565)
+        match self {
+            TargetFormat::Xrgb8888 | TargetFormat::Rgb565 => false,
+            _ => self.raw().is_none_or(|r| r.channels == 4),
+        }
     }
 
     /// The channels a draw writes into this layout: GL's mask (bit 0 R ..
@@ -1191,25 +1234,19 @@ pub fn unorm(f: f32, bits: u32) -> u32 {
 /// (`tib_layouts`, pan_clear.c:68-75: R8G8B8A8 8.0 bits a channel,
 /// R5G6B5A0 R 5.5, G 6.4, B 5.5, A 0.2), R lowest, the integer bits above
 /// the fraction, alpha 1.0 for a layout without it, the 32-bit pattern in
-/// all four words (pan_clear.c:49-54, 104-160). A float layout is raw
-/// (`pan_pack_raw`, pan_clear.c:61-113): the four halves, R lowest, in 8
-/// bytes, written twice (the board's 16F blue: 0, 0x3C003C00, 0,
-/// 0x3C003C00). An integer layout is raw too: its four 32-bit values, the
-/// bit patterns of `rgba` (`GlesDraw::clear_rgba`), R in word 0
-/// (`pan_pack_raw`'s 16-byte copy, pan_clear.c:96-98; `util_pack_color`
-/// packs a pure integer format from the union's integers). An sRGB layout's
+/// all four words (pan_clear.c:49-54, 104-160). A raw layout's
+/// pixel (`pan_pack_raw`, pan_clear.c:61-113; [`raw_clear`]) fills the 16
+/// bytes by repetition (the board's 16F blue: 0, 0x3C003C00, 0,
+/// 0x3C003C00). An sRGB layout's
 /// red, green and blue are encoded first (pan_clear.c:134-138,
-/// `util_format_linear_to_srgb_float`; the byte here is the nearest on the
-/// curve, src/gl/srgb.rs).
+/// `util_format_linear_to_srgb_float`). The byte here comes from
+/// src/gl/srgb.rs, whose curve has the exponent 1/2.4; ES 3.0 (4.1.8, eq.
+/// 4.1) prints 0.41666, and Mesa uses that. The two give the same byte but
+/// for inputs next to a rounding edge, where they are one step apart.
 pub fn clear_colour(rgba: [f32; 4], format: TargetFormat) -> RtClear {
-    if format.is_integer() {
-        let w = rgba.map(f32::to_bits);
+    if let Some(r) = format.raw() {
+        let w = raw_clear(rgba, r);
         return RtClear { color_0: w[0], color_1: w[1], color_2: w[2], color_3: w[3] };
-    }
-    if format == TargetFormat::Rgba16f {
-        let h = |c: usize| u32::from(f32_to_f16(rgba[c].to_bits()));
-        let (lo, hi) = (h(0) | h(1) << 16, h(2) | h(3) << 16);
-        return RtClear { color_0: lo, color_1: hi, color_2: lo, color_3: hi };
     }
     let alpha = if format.has_alpha() { rgba[3] } else { 1.0 };
     let v = match format {
@@ -1218,6 +1255,10 @@ pub fn clear_colour(rgba: [f32; 4], format: TargetFormat) -> RtClear {
              * fraction; alpha has no integer bit (0.2), so it is 0 */
             unorm(rgba[0], 5) << 5 | unorm(rgba[1], 6) << 4 << 10 | unorm(rgba[2], 5) << 5 << 20
         }
+        /* tib_layouts' 10.0, 10.0, 10.0, 2.0 */
+        TargetFormat::Rgb10A2 => {
+            unorm(rgba[0], 10) | unorm(rgba[1], 10) << 10 | unorm(rgba[2], 10) << 20 | unorm(alpha, 2) << 30
+        }
         TargetFormat::Srgb8A8 => {
             let e = |c: usize| u32::from(crate::gl::srgb::encode(rgba[c]));
             e(0) | e(1) << 8 | e(2) << 16 | unorm8(alpha) << 24
@@ -1225,6 +1266,31 @@ pub fn clear_colour(rgba: [f32; 4], format: TargetFormat) -> RtClear {
         _ => unorm8(rgba[0]) | unorm8(rgba[1]) << 8 | unorm8(rgba[2]) << 16 | unorm8(alpha) << 24,
     };
     RtClear { color_0: v, color_1: v, color_2: v, color_3: v }
+}
+
+/// A raw format's pixel of `rgba`, repeated to 16 bytes: halves, or the
+/// integers whose bit patterns `rgba` holds (`GlesDraw::clear_rgba`), each
+/// clamped to its channel (`util_pack_color` of a pure integer format).
+fn raw_clear(rgba: [f32; 4], r: RawFormat) -> [u32; 4] {
+    let mut pixel = 0u128;
+    let mut at = 0;
+    for (c, v) in rgba.iter().enumerate().take(r.channels as usize) {
+        let bits = if r.bits == 10 && c == 3 { 2 } else { u32::from(r.bits) };
+        let v = v.to_bits();
+        let mask = u32::MAX >> (32 - bits);
+        let v = match r.ty {
+            RawType::Float => u32::from(f32_to_f16(v)),
+            RawType::Uint => v.min(mask),
+            RawType::Int => (v as i32).clamp(i32::MIN >> (32 - bits), i32::MAX >> (32 - bits)) as u32 & mask,
+        };
+        pixel |= u128::from(v) << at;
+        at += bits;
+    }
+    while at < 128 {
+        pixel |= pixel << at;
+        at *= 2;
+    }
+    [0, 32, 64, 96].map(|s| (pixel >> s) as u32)
 }
 
 /// The scissor of one draw as Mesa derives it (`panfrost_emit_viewport`,

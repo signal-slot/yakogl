@@ -1,0 +1,33 @@
+block0 {
+        r2 = LSHIFT_AND.i32 r60, #0x1f, #0x0.b0
+        r2:r3:r4:r5 = LD_TILE.v4.f32 #0xff000000, r2, #0x10ee000
+        r6 = FADD.f32.clamp_0_1 u1[1], #0x0.neg
+        r7 = FADD.f32 r6.neg, #0x3f800000
+        r5 = FMA.f32 r5, r7, #0x0.neg
+        r7 = F16_TO_F32 r1.h11
+        r7 = FADD.f32.clamp_0_1 r7, #0x0.neg
+        r5 = FMA.f32 r7, r6, r5
+        r6 = FADD.f32.clamp_0_1 u1, #0x0.neg
+        r7 = FADD.f32 r6.neg, #0x3f800000
+        r4 = FMA.f32 r4, r7, #0x0.neg
+        r1 = F16_TO_F32 r1.h00
+        r1 = FADD.f32.clamp_0_1 r1, #0x0.neg
+        r1 = FMA.f32 r1, r6, r4
+        r4 = FADD.f32.clamp_0_1 u0[1], #0x0.neg
+        r6 = FADD.f32 r4.neg, #0x3f800000
+        r3 = FMA.f32 r3, r6, #0x0.neg
+        r6 = F16_TO_F32 r0.h11
+        r6 = FADD.f32.clamp_0_1 r6, #0x0.neg
+        r3 = FMA.f32 r6, r4, r3
+        r4 = FADD.f32.clamp_0_1 u0, #0x0.neg
+        r6 = FADD.f32 r4.neg, #0x3f800000
+        r2 = FMA.f32 r2, r6, #0x0.neg
+        r0 = F16_TO_F32 r0.h00
+        r0 = FADD.f32.clamp_0_1 r0, #0x0.neg
+        r0 = FMA.f32 r0, r4, r2
+        r2 = MOV.i32 r0
+        r4 = MOV.i32 r1
+        r0 = BLEND.f32 r2:r3:r4:r5, r60, #0x19, #0x10ee000, _.h00, sr_count:4, sr_count_2:2
+        JUMP r48
+}
+

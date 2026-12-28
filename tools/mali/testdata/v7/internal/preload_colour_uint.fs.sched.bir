@@ -1,0 +1,15 @@
+
+block0 {
+id(0) nbb td
+	* NOP
+	+         r0:r1:r2:r3 = TEXC.skip.lod_mode _.h00, r0, r1, fau.y, sr_count:0, sr_count_2:0
+fe68780000000000 
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	* NOP
+	+         r48 = BLEND.u32 r0:r1:r2:r3, r60, fau.x, fau.y, _.h00, sr_count:4, sr_count_2:2
+
+}
+slot 0 reads: r0 r1 r2 r3
+
+

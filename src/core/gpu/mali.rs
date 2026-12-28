@@ -126,8 +126,8 @@ pub const DRAW_TARGETS: usize = 4;
 /// says so when its bring-up finds one (src/mali/backend_jm.rs) and takes it
 /// back at its shutdown. The constants above are arch 10's; what differs on
 /// arch 7 and is no entry of the back end's table (`mali::backend::jm_table`)
-/// is asked through [`draw_targets`], [`renders_srgb`] and
-/// [`renders_integers`].
+/// is asked through [`draw_targets`], [`renders_srgb`],
+/// [`renders_rgb10a2`] and [`integer_rt_formats`].
 static JOB_MANAGER: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// [`JOB_MANAGER`], from the back end's bring-up and shutdown.
@@ -159,12 +159,31 @@ pub fn renders_srgb() -> bool {
     job_manager()
 }
 
-/// Whether the GPU at hand can render into the integer surfaces of
-/// [`INTEGER_RT_FORMATS`]: not a job manager's, whose frame builder takes
-/// RGBA8, XRGB8888, RGB565 and SRGB8_ALPHA8 targets (src/mali/jm/frame.rs
-/// `NOT_BUILT_TARGET`).
-pub fn renders_integers() -> bool {
-    !job_manager()
+/// The integer colour surfaces the GPU at hand renders, as
+/// [`INTEGER_RT_FORMATS`], arch 10's: every one on a job manager's, each raw
+/// in the tile buffer (src/mali/jm/target.rs).
+pub fn integer_rt_formats() -> u32 {
+    use crate::backend::{GLES_SURF_INT_FIRST, GLES_SURF_INT_LAST};
+    if job_manager() {
+        (1 << (GLES_SURF_INT_LAST - GLES_SURF_INT_FIRST + 1)) - 1
+    } else {
+        INTEGER_RT_FORMATS
+    }
+}
+
+/// Whether the GPU at hand takes a colour mask and a blend per target from
+/// the GL core (`backend::state_per_target`): a job manager's does, in a
+/// Blend descriptor a target (src/mali/jm/draw.rs). arch 10 could, by its own
+/// Blend descriptors; its path reads the masks of the clear quad alone.
+pub fn state_per_target() -> bool {
+    job_manager()
+}
+
+/// Whether the GPU at hand renders the RGB10_A2 surface
+/// (`backend::GLES_SURF_RGB10_A2`) whether or not it samples the class: a
+/// job manager's does (src/mali/jm/target.rs).
+pub fn renders_rgb10a2() -> bool {
+    job_manager()
 }
 
 /// Vertex-stage texture units (`backend::GLES_VS_TEX_UNITS`): 16, the most

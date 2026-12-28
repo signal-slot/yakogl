@@ -1,0 +1,5 @@
+block0 {
+        r0:r1:r2:r3 = TEXC.skip.lod_mode _.h00, r0, r1, #0xff687800, sr_count:0, sr_count_2:0
+        r48 = BLEND.s32 r0:r1:r2:r3, r60, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:4, sr_count_2:2
+}
+

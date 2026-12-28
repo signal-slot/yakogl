@@ -26,7 +26,7 @@ use yakogl_mali_bi_ir::early::FauLayout;
 use super::compile_bifrost::compile_bifrost;
 use super::from_ir_tests::normalise;
 use super::parse;
-use super::preload_bifrost::{build_nir, compile, outputs_written, Kept};
+use super::preload_bifrost::{build_nir, compile, outputs_written, ColourType as T, Kept};
 use super::select_bifrost::{Idvs, Options};
 use super::{Shader, Stage};
 use crate::shaderc::online::arena::Arena;
@@ -34,8 +34,16 @@ use crate::shaderc::online::arena::Arena;
 /// The Mali-G31's GPU_ID (tools/mali/drm_shim_ref.sh --gpu g31).
 const G31: u32 = 0x7093_0000;
 
-const PROGRAMS: [(&str, Kept); 4] = [
-    ("preload_colour", Kept::Colour),
+const FLOAT: Kept = Kept::Colour([Some(T::Float), None, None, None]);
+
+const PROGRAMS: [(&str, Kept); 10] = [
+    ("preload_colour", FLOAT),
+    ("preload_colour_uint", Kept::Colour([Some(T::Uint), None, None, None])),
+    ("preload_colour_int", Kept::Colour([Some(T::Int), None, None, None])),
+    ("preload_mrt2", Kept::Colour([Some(T::Float), Some(T::Float), None, None])),
+    ("preload_mrt4", Kept::Colour([Some(T::Float); 4])),
+    ("preload_mrt_gap", Kept::Colour([Some(T::Float), None, Some(T::Float), None])),
+    ("preload_mrt_types", Kept::Colour([Some(T::Uint), Some(T::Float), Some(T::Int), Some(T::Uint)])),
     ("preload_depth", Kept::DepthStencil { z: true, s: false }),
     ("preload_stencil", Kept::DepthStencil { z: false, s: true }),
     ("preload_zs", Kept::DepthStencil { z: true, s: true }),
@@ -120,12 +128,13 @@ fn the_frame_shaders_facts() {
         assert!(m.enabled && !m.texture && !m.fp16 && m.varying_index == 0 && m.num_components == 2, "{name}");
         assert!(!p.messages[1].enabled, "{name}");
         let textures = match kept {
-            Kept::Colour => 1,
+            Kept::Colour(t) => t.iter().flatten().count() as u32,
             Kept::DepthStencil { z, s } => u32::from(z) + u32::from(s),
         };
         assert_eq!(p.textures, textures, "{name}");
         assert!(p.work_reg_count <= 32, "{name}");
     }
     assert!(compile(Kept::DepthStencil { z: false, s: false }, G31, &scratch).is_err());
-    assert!(compile(Kept::Colour, 0xa867_0000, &scratch).is_err());
+    assert!(compile(Kept::Colour([None; 4]), G31, &scratch).is_err());
+    assert!(compile(FLOAT, 0xa867_0000, &scratch).is_err());
 }

@@ -1,0 +1,13 @@
+block0 {
+32      %26 = MOV.i32 r48
+32      %14 = MOV.i32 r60
+32      %10 = MOV.i32 r0
+32      %3 = LSHIFT_AND.i32 %14, #0x1f, #0x0.b0
+32x2    %6 = LD_TILE.v4.s16 #0xff000000, %3^, #0x40cb010
+32      %18, %19 = SPLIT.i32 %6^
+32      %21 = MKVEC.v2i16 %10^.h00, %18^.h11
+32x2    %8 = COLLECT.i32 %21^, #0x0 
+32      %25 = BLEND.s16 %8^, %14^, #0x9, #0x40cb010, _.h00, sr_count:2, sr_count_2:2
+        JUMP %26^
+}
+

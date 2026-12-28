@@ -1,0 +1,13 @@
+block0 {
+        r49 = MOV.i32 r0
+        r50 = MOV.i32 r1
+        r0:r1:r2:r3 = TEXC.skip.lod_mode _.h00, r49, r50, #0xfe687800, sr_count:0, sr_count_2:0
+        r48 = BLEND.u32 r0:r1:r2:r3, r60, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:4, sr_count_2:2
+        r0:r1:r2:r3 = TEXS_2D.f32.skip.lod_mode r49, r50, sampler_index:0, texture_index:1
+        r48 = BLEND.f32 r0:r1:r2:r3, r60, blend_descriptor_1, blend_descriptor_1[1], _.h00, sr_count:4, sr_count_2:2
+        r0:r1:r2:r3 = TEXC.skip.lod_mode _.h00, r49, r50, #0xff687820, sr_count:0, sr_count_2:0
+        r48 = BLEND.s32 r0:r1:r2:r3, r60, blend_descriptor_2, blend_descriptor_2[1], _.h00, sr_count:4, sr_count_2:2
+        r0:r1:r2:r3 = TEXC.skip.lod_mode _.h00, r49, r50, #0xfe687830, sr_count:0, sr_count_2:0
+        r48 = BLEND.u32 r0:r1:r2:r3, r60, blend_descriptor_3, blend_descriptor_3[1], _.h00, sr_count:4, sr_count_2:2
+}
+

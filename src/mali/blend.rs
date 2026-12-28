@@ -40,6 +40,14 @@ pub enum Base {
     ConstAlpha,
 }
 
+impl Blending {
+    /// Blending off: the source as it is.
+    pub const REPLACE: Blending = {
+        let c = Channel { func: Func::Add, src: Factor::ONE, dst: Factor::ZERO };
+        Blending { rgb: c, alpha: c }
+    };
+}
+
 impl Factor {
     pub const ZERO: Factor = Factor { base: Base::One, invert: true };
     pub const ONE: Factor = Factor { base: Base::One, invert: false };
@@ -365,7 +373,7 @@ pub fn needs_shader(b: &Blending, colour: &[f32; 4]) -> bool {
 /// `colour_f16`, else fp32 (Mesa's cache key without the constants,
 /// G/pan_blend_cso.c:59-98, `src0_type` the program's `blend[0].type`,
 /// G/pan_context.c:210-216), for the targets src/shaderc/online/mali/
-/// blend.rs builds: RGBA8 at 1x or 4x, sRGB RGBA8 at 1x, RGB565 and XRGB8888 at 1x (their
+/// blend.rs builds: RGBA8 at 1x or 4x, RGB565 and XRGB8888 at 1x (their
 /// equation already [`without_dst_alpha`]'s). None for any other target,
 /// which stays refused; a key the compiler does not build as Mesa does is
 /// refused by its compile. A MIN or MAX channel's factors are not read
@@ -384,9 +392,21 @@ pub fn shader_key(
         (F::Rgba8888, 1 | 4) => sb::Target::Rgba8,
         (F::Rgb565, 1) => sb::Target::Rgb565,
         (F::Xrgb8888, 1) => sb::Target::Xrgb8888,
-        (F::Srgb8A8, 1) => sb::Target::Srgb8A8,
         _ => return None,
     };
+    shader_key_of(b, color_mask, samples, target, colour_f16)
+}
+
+/// [`shader_key`] for the blend shader's own name of the target
+/// (`jm::target::blend_target` for arch 7).
+pub fn shader_key_of(
+    b: &Blending,
+    color_mask: u32,
+    samples: u32,
+    target: crate::shaderc::online::mali::blend::Target,
+    colour_f16: bool,
+) -> Option<crate::shaderc::online::mali::blend::Key> {
+    use crate::shaderc::online::mali::blend as sb;
     if color_mask & 0xf == 0 {
         return None;
     }

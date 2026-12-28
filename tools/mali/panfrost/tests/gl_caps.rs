@@ -19,8 +19,9 @@
 use std::ffi::CStr;
 
 use yakogl::backend::{
-    rt_format_drawable, yakogl_draws_refused, GlesTextureBind, GLES_SURF_RGBA32UI, GLES_SURF_RGBA8888,
-    GLES_SURF_SRGB8_A8, GLES_TEXFMT_RGBA8, GLES_TEXTYPE_2D, GLES_WRAP_CLAMP_TO_EDGE,
+    rt_format_drawable, yakogl_draws_refused, GlesTextureBind, GLES_SURF_INT_FIRST, GLES_SURF_INT_LAST,
+    GLES_SURF_RGB10_A2, GLES_SURF_RGBA8888, GLES_SURF_SRGB8_A8, GLES_TEXFMT_RGBA8, GLES_TEXTYPE_2D,
+    GLES_WRAP_CLAMP_TO_EDGE,
 };
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::glDrawArraysInstanced;
@@ -139,7 +140,8 @@ fn a_g31_reports_what_the_job_manager_path_draws() {
 
         assert!(rt_format_drawable(GLES_SURF_RGBA8888));
         assert!(rt_format_drawable(GLES_SURF_SRGB8_A8), "which arch 10 does not render");
-        assert!(!rt_format_drawable(GLES_SURF_RGBA32UI));
+        assert!((GLES_SURF_INT_FIRST..=GLES_SURF_INT_LAST).all(rt_format_drawable), "every integer surface");
+        assert!(rt_format_drawable(GLES_SURF_RGB10_A2));
 
         /* every sized format ES 3.0 requires has a storage class jm/ samples
          * (`gpu::mali::SAMPLED_TEXFMTS_JM`), whatever the target */

@@ -555,6 +555,37 @@ pub enum Target {
     /// `BFMT_SRGB`, pan_format.c:65-67); the blend is that of RGBA8, on
     /// linear values.
     Srgb8A8,
+    /// `PIPE_FORMAT_R10G10B10A2_UNORM`: blended in fp32, the type its ten
+    /// bits unpack to (`pan_unpacked_type_for_format`). Arch 7 only
+    /// ([`build_snir`]).
+    Rgb10A2,
+    /// A format the fixed-function unit does not blend on arch 7, which the
+    /// tile buffer holds raw. Arch 7 only ([`build_snir`]).
+    Raw(RawTarget),
+}
+
+/// A half float or pure integer target of a blend shader. Of an integer one
+/// Mesa's shader applies the colour mask alone (GL blends no integer
+/// buffer, ES 3.0 4.1.7).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct RawTarget {
+    /// 1, 2 or 4.
+    pub channels: u8,
+    pub ty: RawType,
+    /// The format's own word (`GENX(pan_pipe_format)`, pan_format.c), the
+    /// memory format of the conversion for a format that is not blendable.
+    pub memory_format: u32,
+}
+
+/// What a raw target's channels unpack to in the shader
+/// (`pan_unpacked_type_for_format`, 8 bits taken as 16, pan_blend.c:823-825).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RawType {
+    Float16,
+    Int16,
+    Int32,
+    Uint16,
+    Uint32,
 }
 
 impl Target {
@@ -567,6 +598,8 @@ impl Target {
             Target::Rgba8 | Target::Xrgb8888 => 0xed000,
             Target::Srgb8A8 => 1 << 20 | 0xed000,
             Target::Rgb565 => 0xe3010,
+            Target::Rgb10A2 => REGISTER_F32 | 0xee000,
+            Target::Raw(t) => t.memory_format | t.register_format(),
         }
     }
 
@@ -576,15 +609,76 @@ impl Target {
         match self {
             Target::Rgba8 | Target::Xrgb8888 | Target::Srgb8A8 => 0x19,
             Target::Rgb565 => 0x11,
+            Target::Rgb10A2 => 0x19,
+            Target::Raw(t) => 1 | (t.channels as u64 - 1) << 3,
         }
     }
 
     /// Whether the format has an alpha channel (`channel_exists(desc, 3)`,
     /// nir_lower_blend.c:331-336; bit 3 of `util_format_colormask`).
     pub const fn has_alpha(self) -> bool {
-        matches!(self, Target::Rgba8 | Target::Srgb8A8)
+        self.has_channel(3)
+    }
+
+    /// Whether the format has channel `c` (`channel_exists`).
+    const fn has_channel(self, c: usize) -> bool {
+        match self {
+            Target::Rgba8 | Target::Srgb8A8 | Target::Rgb10A2 => true,
+            Target::Rgb565 | Target::Xrgb8888 => c < 3,
+            Target::Raw(t) => c < t.channels as usize,
+        }
+    }
+
+    /// The type the shader blends in (`dest_type`): `nir_alu_type`'s base
+    /// (float, int or uint) and its bits.
+    #[cfg(any(test, feature = "host-test", feature = "mali-bifrost"))]
+    const fn dest_type(self) -> (i32, u8) {
+        match self {
+            Target::Rgba8 | Target::Srgb8A8 | Target::Rgb565 | Target::Xrgb8888 => (TYPE_FLOAT, 16),
+            Target::Rgb10A2 => (TYPE_FLOAT, 32),
+            Target::Raw(t) => match t.ty {
+                RawType::Float16 => (TYPE_FLOAT, 16),
+                RawType::Int16 => (TYPE_INT, 16),
+                RawType::Int32 => (TYPE_INT, 32),
+                RawType::Uint16 => (TYPE_UINT, 16),
+                RawType::Uint32 => (TYPE_UINT, 32),
+            },
+        }
+    }
+
+    /// A UNORM format, whose blend inputs are clamped
+    /// (`nir_fsat_to_format`).
+    #[cfg(any(test, feature = "host-test", feature = "mali-bifrost"))]
+    const fn is_unorm(self) -> bool {
+        !matches!(self, Target::Raw(_))
     }
 }
+
+impl RawTarget {
+    /// The conversion's register format, bits 24-26 (`get_register_format`,
+    /// pan_blend.c:950-973).
+    const fn register_format(self) -> u32 {
+        (match self.ty {
+            RawType::Float16 => 0,
+            RawType::Int32 => 2,
+            RawType::Uint32 => 3,
+            RawType::Int16 => 4,
+            RawType::Uint16 => 5,
+        }) << 24
+    }
+}
+
+/// `MALI_REGISTER_FILE_FORMAT_F32` in the conversion word.
+const REGISTER_F32: u32 = 1 << 24;
+
+/// `nir_type_int`, `nir_type_uint`, `nir_type_float` (nir.h), the size ORed
+/// in.
+#[cfg(any(test, feature = "host-test", feature = "mali-bifrost"))]
+const TYPE_INT: i32 = 2;
+#[cfg(any(test, feature = "host-test", feature = "mali-bifrost"))]
+const TYPE_UINT: i32 = 4;
+#[cfg(any(test, feature = "host-test", feature = "mali-bifrost"))]
+const TYPE_FLOAT: i32 = 128;
 
 const ONE16: u64 = 0x3c00;
 
@@ -594,6 +688,9 @@ const ONE16: u64 = 0x3c00;
 /// Mesa's, in its order; where a C call takes several built values, they
 /// are built right to left, as Mesa's compiler evaluates the arguments.
 pub fn build(n: &mut Nir<'_>, key: Key) -> R<()> {
+    if matches!(key.target, Target::Rgb10A2 | Target::Raw(_)) {
+        return Err(MaliError::BlendVariantNotLowered);
+    }
     let undef = n.new_instr(Kind::Undef, 4, 16)?;
     n.push(undef)?;
     let src0 = n.intr(Intr::BlendInput, 4, if key.colour_f32 { 32 } else { 16 }, &[])?;
@@ -791,6 +888,16 @@ fn blend_factor(n: &mut Nir<'_>, v: &Vals, raw: u16, ch: u8, f: Factor) -> R<u16
 // ---------------------------------------------------------------- building on snir
 // (built with the shader NIR: tests, host-test, and the arch-7 product)
 
+/// 1.0 as a float of `bits` bits.
+#[cfg(any(test, feature = "host-test", feature = "mali-bifrost"))]
+fn one_of(bits: u8) -> u64 {
+    if bits == 16 {
+        ONE16
+    } else {
+        u64::from(1f32.to_bits())
+    }
+}
+
 /// `nir_type_float16`, `nir_type_float32`.
 #[cfg(any(test, feature = "host-test", feature = "mali-bifrost"))]
 const FLOAT16: i32 = 144;
@@ -838,12 +945,22 @@ pub fn build_snir(sh: &mut snir::Shader, key: Key) -> Result<(), snir::PassError
     /* no dual source: src1_type is nir_type_invalid, taken as float32 */
     let io1 = IoSemantics { dual_source_blend_index: true, ..io };
     let src1 = b.intrinsic(I::LoadBlendInputPan, 4, 32, &[], &[Ix::Io(io1), Ix::Set(NirIndex::DestType, FLOAT32)])?;
-    /* nir_convert_with_rounding to float16 (pan_blend.c:837-851): an f2f16
-     * of a 32-bit value, nothing for a 16-bit one (the generated nir_f2f16
-     * returns its source) */
-    let f2f16 = |b: &mut Builder, x| if b.sh.def(x).bits == 16 { Ok(x) } else { b.alu(O::F2f16, &[x.into()]) };
-    let src0 = f2f16(&mut b, src0)?;
-    let src1 = f2f16(&mut b, src1)?;
+    /* nir_convert_with_rounding to the destination's type
+     * (pan_blend.c:837-851), the source taken as of its base type: nothing
+     * for a value of its size (the generated nir_f2f16 returns its source) */
+    let (base, bits) = key.target.dest_type();
+    let dest_type = base | i32::from(bits);
+    let op = match (base, bits) {
+        (TYPE_INT, 16) => O::I2i16,
+        (TYPE_INT, _) => O::I2i32,
+        (TYPE_UINT, 16) => O::U2u16,
+        (TYPE_UINT, _) => O::U2u32,
+        (_, 16) => O::F2f16,
+        (_, _) => O::F2f32,
+    };
+    let convert = |b: &mut Builder, x| if b.sh.def(x).bits == bits { Ok(x) } else { b.alu(op, &[x.into()]) };
+    let src0 = convert(&mut b, src0)?;
+    let src1 = convert(&mut b, src1)?;
     /* pan_blend.c:878-889: the sample, then load_tile_pan's arguments right
      * to left */
     let sample = if key.samples > 1 { b.intrinsic(I::LoadSampleId, 0, 32, &[], &[])? } else { b.imm(32, 0)? };
@@ -861,9 +978,9 @@ pub fn build_snir(sh: &mut snir::Shader, key: Key) -> Result<(), snir::PassError
     let dest = b.intrinsic(
         I::LoadTilePan,
         4,
-        16,
+        bits,
         &[word, coverage, conversion],
-        &[Ix::Set(NirIndex::Access, 0), Ix::Set(NirIndex::DestType, FLOAT16), Ix::Io(io)],
+        &[Ix::Set(NirIndex::Access, 0), Ix::Set(NirIndex::DestType, dest_type), Ix::Io(io)],
     )?;
     /* nir_color_blend (nir_lower_blend.c:910-989); a replace equation
      * returns the source */
@@ -891,23 +1008,27 @@ pub fn build_snir(sh: &mut snir::Shader, key: Key) -> Result<(), snir::PassError
                 Ix::Set(NirIndex::Range, 4),
             ],
         )?;
-        /* src is 16-bit */
-        let bconst = f2f16(&mut b, bconst)?;
-        let src1 = f2f16(&mut b, src1)?;
-        /* nir_fsat_to_format: UNORM */
-        let src = b.alu(O::Fsat, &[src0.into()])?;
-        let bconst = b.alu(O::Fsat, &[bconst.into()])?;
-        /* the dual source, clamped and not read */
-        b.alu(O::Fsat, &[src1.into()])?;
-        /* zero and one, for the channels the format lacks: every target
-         * has red, green and blue; a format without alpha reads 1
-         * (nir_lower_blend.c:950-961) */
-        b.load_const(16, &[0])?;
-        let one = b.load_const(16, &[ONE16])?;
+        /* the constant in src's size (src1 has it already) */
+        let bconst = convert(&mut b, bconst)?;
+        /* nir_fsat_to_format: a UNORM format's; the dual source, clamped
+         * and not read */
+        let sat =
+            |b: &mut Builder, x: snir::DefId| if key.target.is_unorm() { b.alu(O::Fsat, &[x.into()]) } else { Ok(x) };
+        let src = sat(&mut b, src0)?;
+        let bconst = sat(&mut b, bconst)?;
+        sat(&mut b, src1)?;
+        /* zero and one, for the channels the format lacks: a colour one
+         * reads 0, alpha 1 (nir_lower_blend.c:950-961) */
+        let zero = b.load_const(bits, &[0])?;
+        let one = b.load_const(bits, &[one_of(bits)])?;
         /* dst = vec4(dst.x .. dst.w), its arguments right to left */
         let mut d = [dest; 4];
         for c in (0..4).rev() {
-            d[c] = if c == 3 && !key.target.has_alpha() { one } else { channel(&mut b, dest, c as u8)? };
+            d[c] = match key.target.has_channel(c) {
+                true => channel(&mut b, dest, c as u8)?,
+                false if c == 3 => one,
+                false => zero,
+            };
         }
         let dst = vec(&mut b, &d)?;
         let v = SnirVals { src, dst, bconst };
@@ -944,13 +1065,13 @@ pub fn build_snir(sh: &mut snir::Shader, key: Key) -> Result<(), snir::PassError
     }
     /* nir_color_mask with the format's mask (`util_format_colormask`,
      * pan_blend.c:919-921): its undef argument is made (at the top of the
-     * impl); all four keep the colour, a format without alpha takes the
-     * undef's alpha, the arguments right to left */
-    let undef = b.undef(4, 16)?;
+     * impl); all four keep the colour, a format without one of them takes the
+     * undef's, the arguments right to left */
+    let undef = b.undef(4, bits)?;
     if !key.target.has_alpha() {
         let mut m = [dest; 4];
         for c in (0..4).rev() {
-            m[c] = channel(&mut b, if c < 3 { color } else { undef }, c as u8)?;
+            m[c] = channel(&mut b, if key.target.has_channel(c) { color } else { undef }, c as u8)?;
         }
         color = vec(&mut b, &m)?;
     }
@@ -958,7 +1079,7 @@ pub fn build_snir(sh: &mut snir::Shader, key: Key) -> Result<(), snir::PassError
      * (the mask is not 0) */
     let desc = b.imm(64, u64::from(key.target.conversion()) << 32 | key.target.desc_low())?;
     let coverage = b.intrinsic(I::LoadCumulativeCoveragePan, 0, 32, &[], &[])?;
-    b.intrinsic(I::BlendPan, 0, 0, &[coverage, desc, color], &[Ix::Io(io), Ix::Set(NirIndex::SrcType, FLOAT16)])?;
+    b.intrinsic(I::BlendPan, 0, 0, &[coverage, desc, color], &[Ix::Io(io), Ix::Set(NirIndex::SrcType, dest_type)])?;
     b.intrinsic(I::BlendReturnPan, 0, 0, &[], &[])?;
     Ok(())
 }
@@ -984,8 +1105,9 @@ fn snir_blend_factor(
 ) -> Result<snir::DefId, snir::PassError> {
     use snir::nir_builder::channel;
     use snir::NirOp as O;
+    let bits = b.sh.def(v.src).bits;
     let mut x = match f.base {
-        Base::One => b.load_const(16, &[ONE16])?,
+        Base::One => b.load_const(bits, &[one_of(bits)])?,
         Base::SrcColor => channel(b, v.src, c)?,
         Base::DstColor => channel(b, v.dst, c)?,
         Base::SrcAlpha => channel(b, v.src, 3)?,
@@ -995,7 +1117,7 @@ fn snir_blend_factor(
         Base::SrcAlphaSaturate => {
             let asrc = channel(b, v.src, 3)?;
             let adst = channel(b, v.dst, 3)?;
-            let one = b.load_const(16, &[ONE16])?;
+            let one = b.load_const(bits, &[one_of(bits)])?;
             let adsti = b.alu(O::Fsub, &[one.into(), adst.into()])?;
             if c < 3 {
                 b.alu(O::Fmin, &[asrc.into(), adsti.into()])?
@@ -1006,7 +1128,7 @@ fn snir_blend_factor(
     };
     if f.invert {
         let neg = b.alu(O::Fneg, &[x.into()])?;
-        let one = b.load_const(16, &[ONE16])?;
+        let one = b.load_const(bits, &[one_of(bits)])?;
         x = b.alu(O::Fadd, &[neg.into(), one.into()])?;
     }
     Ok(b.alu(O::Fmul, &[raw.into(), x.into()])?)

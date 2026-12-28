@@ -58,6 +58,44 @@ srgb_blend_shader ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target srgb8_alp
 srgb_mask ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target srgb8_alpha8 --color-mask 1,0,1,0
 srgb_preload ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target srgb8_alpha8 --second-frame
 srgb_clear_scissor ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target srgb8_alpha8 --second-frame --second-clear colour --second-clear-scissor 8,4,40,30
+# the other ES 3.0 colour formats: RGB10_A2 is blendable, a half float and
+# an integer one raw in the tile buffer, so that their blend and their
+# colour mask are a blend shader's. gl_FragColor into an integer target is
+# stored in the target's base type (Mesa's pan_fixup_blend_type)
+rgb10a2 ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rgb10_a2 --clear-color 0.2,0.5,0.75,0.4
+rgb10a2_blend ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rgb10_a2 --blend-func SRC_ALPHA,ONE_MINUS_SRC_ALPHA
+rgb10a2_blend_shader ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rgb10_a2 --blend-func CONSTANT_COLOR,ONE_MINUS_CONSTANT_COLOR --blend-color 0.25,0.5,0.75,1
+rgb10a2_preload ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rgb10_a2 --second-frame
+r16f ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target r16f --clear-color 0.2,0.5,0.75,0.4
+r16f_blend ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target r16f --blend-func SRC_ALPHA,ONE_MINUS_SRC_ALPHA
+r16f_preload ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target r16f --second-frame
+rgba16f ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rgba16f --clear-color 0.2,0.5,0.75,0.4
+rgba16f_blend ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rgba16f --blend-func SRC_ALPHA,ONE_MINUS_SRC_ALPHA
+rgba16f_mask ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rgba16f --color-mask 1,0,1,0
+rgba16f_preload ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rgba16f --second-frame
+r8i ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target r8i --second-frame
+r8ui ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target r8ui --second-frame
+r16i ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target r16i --second-frame
+r16ui ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target r16ui --second-frame
+r32i ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target r32i --second-frame
+r32ui ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target r32ui --second-frame
+rg8i ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rg8i --second-frame
+rg8ui ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rg8ui --second-frame
+rg16i ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rg16i --second-frame
+rg16ui ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rg16ui --second-frame
+rg32i ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rg32i --second-frame
+rg32ui ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rg32ui --second-frame
+rgba8i ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rgba8i --second-frame
+rgba8ui ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rgba8ui --second-frame
+rgba16i ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rgba16i --second-frame
+rgba16ui ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rgba16ui --second-frame
+rgba32i ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rgba32i --second-frame
+rgba32ui ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rgba32ui --second-frame
+rgb10a2ui ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rgb10_a2ui --second-frame
+rgba8ui_mask ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rgba8ui --color-mask 1,0,1,0
+rgba32i_mask ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rgba32i --color-mask 0,1,0,1
+rgba8ui_clear_scissor ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rgba8ui --second-frame --second-clear colour --second-clear-scissor 8,4,40,30
+rg32i_clear_scissor ../../tri/pf_tri.vert ../../tri/pf_tri.frag --target rg32i --second-frame --second-clear colour --second-clear-scissor 8,4,40,30
 # indices in an element buffer, read in place: the vertex job's bounds
 # from the per-buffer min/max cache (smallest index above 0, an offset
 # into the buffer); u8 indices too, which Mesa reads in place and the GL
