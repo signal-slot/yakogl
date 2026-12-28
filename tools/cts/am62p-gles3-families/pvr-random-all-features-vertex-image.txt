@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-random-all-features-vertex-image: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail, 'Image comparison failed' on one generated vertex shader of
+# shaders.random.all_features (es3fRandomShaderTests, one of the 136
+# all_features programs; docs/es3/shader-failure-map.md:173, :276). Seen in the
+# rows 16-21 slice at 71b4dafc; no rerun of its row since. Cause NOT yet found:
+# the online PowerVR compiler's codegen (src/shaderc/online/powervr/) or
+# precision of a generated expression; the host renders these black, so only the
+# board shows it. Issue #313 (no family issue yet); no fix.
+dEQP-GLES3.functional.shaders.random.all_features.vertex.28	^Image comparison failed$
