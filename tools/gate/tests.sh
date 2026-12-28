@@ -155,6 +155,13 @@ TEST_TREE_PATHS=(
   tools/v3d/tri-shaders71/ours_passthrough_interp_color.json  # tests/v3d71_tri_shaders.rs
   tools/v3d/tri-shaders71/ours_passthrough_interp_color.h
   tools/vivante                                  # tests/v3d71_ref/mod.rs runs glsl2vivante.py from it
+  # the sites the scanner reads since it follows concat!/format!/join forms
+  # to the directory (tree-key-scanner-b2): a crate's ../docs, a directory
+  # listing, an include path of a cc run, a committed pair (tools/precompile)
+  driver/docs                                    # driver/rust golden tests: the T6 and MP25 display dumps
+  driver/src driver/compat                       # cc -I directories of the PowerVR PDS tests
+  tools/v3d                                      # tests/shaderc71_ref_tables.rs lists the directory
+  tools/precompile/describe                      # tools/precompile's describe test
 )
 # tree_key_scan: the row that checks the list above against the test code
 # (tools/check_tree_key_scan.py over TREE_KEY_SCAN_DIRS). The row is

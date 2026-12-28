@@ -165,22 +165,22 @@ def record_entries(reads, got):
 
 
 def tree_key_entries(scan, keyed, dirs):
-    for f in scan.scanned_files(dirs):
+    for f in scan.scanned_files(dirs, scan.ROOT):
         with open(os.path.join(scan.ROOT, f), errors="replace") as src:
-            for n, line in enumerate(src, 1):
-                if line.strip().startswith(("//", "*", "/*")):
-                    continue
-                for m in scan.LITERAL.finditer(line):
-                    if scan.COMPILER_READS.search(line[: m.start()]):
-                        continue
-                    p = re.sub(r"^(\.\./)+", "", m.group(1)).split("{")[0].rstrip("/")
-                    if under(p, FIXTURE_DIRS):
-                        cls = "fixture"
-                    elif under(p, keyed):
-                        cls = "reached"
-                    else:
-                        cls = "unresolved"
-                    yield cls, "tree-key", "%s:%d" % (f, n), p, m.group(1)
+            text = scan.blank_comments(src.read())
+        for off, lit, manifest in scan.sites(text):
+            p, open_end = scan.resolve(f, lit, manifest, scan.ROOT)
+            if p is None:
+                if not re.fullmatch(r"(\.\./)*" + scan.TOP + "/", lit):
+                    continue  # another tree's file: no path of ours
+                p, open_end = lit.rstrip("/"), False  # a whole directory: listed, as before
+            if under(p, FIXTURE_DIRS):
+                cls = "fixture"
+            elif scan.under(p, keyed, open_end):
+                cls = "reached"
+            else:
+                cls = "unresolved"
+            yield cls, "tree-key", "%s:%d" % (f, text.count("\n", 0, off) + 1), p, lit
 
 
 def main():
