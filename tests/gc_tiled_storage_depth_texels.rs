@@ -18,7 +18,7 @@
 //!   in, measured on the Armadillo-X2);
 //! - round trips through `write_texels` / `read_texels` of every level and
 //!   layer in the three aspects (depth, stencil, both), the depth rounded
-//!   as Mesa's util_format packs Z24 (truncated, `z * 0xffffff`);
+//!   as Mesa's util_format packs Z24 (rounded to nearest, `z * 0xffffff + 0.5`);
 //! - a depth-only write keeps the stencil bytes and a stencil-only write
 //!   keeps the depth;
 //! - the bytes a write changes lie inside the range `owned::touched` gives
@@ -122,10 +122,11 @@ fn stencil_of(l: u32, layer: u32, x: u32, y: u32) -> u8 {
     (x * 3 + y * 5 + layer * 11 + l * 13 + 1) as u8
 }
 
-/// Mesa's Z24 round trip of a depth: `(uint32_t)(z * 0xffffff)` packed,
-/// `z24 * (1.0 / 0xffffff)` unpacked, in doubles (u_format_zs.c:85-96).
+/// The Z24 round trip of a depth: packed rounded to nearest as GLES 3.0
+/// converts a float to a fixed-point format (`z * 0xffffff + 0.5`, truncated),
+/// `z24 * (1.0 / 0xffffff)` unpacked, in doubles (u_format_zs.c:91-96).
 fn mesa_z24(z: f32) -> u32 {
-    (z as f64 * 16_777_215.0) as u32 & 0xff_ffff
+    ((z as f64 * 16_777_215.0 + 0.5) as u32).min(0xff_ffff)
 }
 
 fn mesa_z32(z24: u32) -> f32 {
@@ -240,13 +241,14 @@ fn chosen_texels_sit_where_the_super_tiled_formula_says() {
             let picks = [(0, 0), (w - 1, h - 1), (w / 2, h / 3), (w.min(64) - 1, 0), (0, h.min(65) - 1), (w - 1, 0)];
             for layer in [0, t.layers - 1] {
                 for (x, y) in picks {
-                    /* depth 0.25 (0x3fffff), stencil 0xa5, all into one word */
+                    /* depth 0.25 (0x400000), stencil 0xa5, all into one word */
                     let texel = [&0.25f32.to_le_bytes()[..], &0xa5u32.to_le_bytes()[..]].concat();
                     write(&b, &rect(l, layer, x, y, 1, 1, TexelAspect::Both), &texel);
                     let at = (lv.off + layer * lv.layer_stride) as usize + super_tiled_byte(x, y, lv.pitch);
                     let want = mesa_z24(0.25) << 8 | 0xa5;
                     assert_eq!(word_at(&mem, at), want, "{t:?} level {l} layer {layer} texel ({x}, {y})");
-                    assert_eq!(mem.iter().filter(|v| **v != 0).count(), 4, "{t:?}: one word written");
+                    let nonzero = want.to_le_bytes().iter().filter(|v| **v != 0).count();
+                    assert_eq!(mem.iter().filter(|v| **v != 0).count(), nonzero, "{t:?}: one word written");
                     mem[at..at + 4].fill(0);
                 }
             }
@@ -357,9 +359,9 @@ fn depth_is_packed_as_mesa_packs_z24() {
     for (z, want) in [
         (0.0f32, 0u32),
         (1.0, 0xff_ffff),
-        (0.5, 0x7f_ffff),  /* 8388607.5, truncated */
-        (0.25, 0x3f_ffff), /* 4194303.75, truncated */
-        (1.0e-7, 1),       /* 1.677..., truncated */
+        (0.5, 0x80_0000),  /* 8388607.5, rounded */
+        (0.25, 0x40_0000), /* 4194303.75, rounded */
+        (1.0e-7, 2),       /* 1.677..., rounded */
         (-0.5, 0),         /* clamped */
         (2.0, 0xff_ffff),  /* clamped */
         (f32::NAN, 0),     /* GL's NaN depth reads 0 here */
