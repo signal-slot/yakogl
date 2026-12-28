@@ -85,7 +85,7 @@
 //! scratch memory, and the forms of the listed ones that need a register
 //! handle, a run-time offset, a component offset, a 16-bit varying, a
 //! special varying other than gl_FragCoord.z, a derivative other than of
-//! one 16-bit lane or with no sign fix, a colour type the BIR's `BLEND` has
+//! one 16-bit or 32-bit lane, a colour type the BIR's `BLEND` has
 //! no register format for, or a texture look-up in a form [`emit_tex`]
 //! names.
 
@@ -923,7 +923,7 @@ fn emit_fs_intrinsic(
             p.push(Ins::new(Op::DiscardF32 { cmpf: Cmpf::Eq }, &[], &[zero, zero])).map_err(full)?;
             Ok(())
         }
-        NirIntrinsic::Ddx | NirIntrinsic::Ddy => emit_derivative(p, cx, sh, i, op),
+        NirIntrinsic::Ddx | NirIntrinsic::Ddy => emit_derivative(p, sh, i, op),
         NirIntrinsic::CubefacePan | NirIntrinsic::CubeSselPan | NirIntrinsic::CubeTselPan => {
             emit_cube(p, cx, sh, i, op)
         }
@@ -1066,27 +1066,46 @@ fn emit_load_var_special(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: Ins
 }
 
 /// `bi_emit_derivative` (:1506-1550) of `ddx` (axis 1) or `ddy` (axis 2),
-/// the fine form ("plain ddx/ddy", :2140-2152) of one 16-bit lane: the
-/// row of emit.rs the walks select for `dFdx` / `dFdy` (`CLPER.i32.xor`,
-/// `FADD.v2f16`, the sign fix by `LSHIFT_XOR.v2i16`). Mesa leaves the
-/// sign fix out when every use ignores the sign
-/// (`nir_def_all_uses_ignore_sign_bit`): no reference has that form, so it
-/// is refused. That the shader then needs its helper invocations is the
-/// shader info's ([`FsInfo`]), not the selection's.
-fn emit_derivative(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, op: NirIntrinsic) -> R<()> {
+/// the fine form ("plain ddx/ddy", :2140-2152) of one 16-bit or 32-bit
+/// lane: `CLPER.i32.xor` of the neighbour, `FADD` of it and the negated
+/// lane, then the sign fix, `LSHIFT_XOR` by the lane id's axis bit, unless
+/// every use ignores the sign (`nir_def_all_uses_ignore_sign_bit`). That
+/// the shader then needs its helper invocations is the shader info's
+/// ([`FsInfo`]), not the selection's.
+fn emit_derivative(p: &mut Prog<'_>, sh: &Shader, i: InstrId, op: NirIntrinsic) -> R<()> {
     let d = sh.instr(i).def;
-    if sh.def(d).bits != 16 || sh.def(d).comps != 1 {
-        return refuse("a derivative of other than one 16-bit lane");
+    let sz = sh.def(d).bits;
+    if !matches!(sz, 16 | 32) || sh.def(d).comps != 1 {
+        return refuse("a derivative of other than one 16-bit or 32-bit lane");
     }
-    if all_uses_ignore_sign_bit(sh, d) {
-        return refuse("a derivative whose every use ignores its sign (Mesa leaves out the sign fix)");
-    }
-    let alu = if op == NirIntrinsic::Ddx { emit::Alu::Fddx } else { emit::Alu::Fddy };
-    let row = emit::Row { op: alu, bits: 16, width: 1 };
+    let (fadd, lshift_xor) =
+        if sz == 16 { (Op::FaddV2f16, Op::LshiftXorV2i16) } else { (Op::FaddF32, Op::LshiftXorI32) };
+    let axis: u8 = if op == NirIntrinsic::Ddx { 1 } else { 2 };
+    let imm = |v: u8| Src::of(Idx::Const(u32::from(v)));
     let dst = def_index(sh, d)?;
-    let t = emit::emit_row(p, row, &[src_index(sh, sh.instr_src(i, 0))?])?;
-    rename(p, t, dst)?;
-    cx.rec.rows |= emit::bit(row);
+    let left = src_index(sh, sh.instr_src(i, 0))?;
+    let right = p.temp().map_err(full)?;
+    p.push(Ins::new(Op::Clper, &[Dest::ssa(right)], &[left, imm(axis)])).map_err(full)?;
+    let difference = [Src::ssa(right), Src { neg: !left.neg, ..left }];
+    if all_uses_ignore_sign_bit(sh, d) {
+        p.push(Ins::new(fadd, &[Dest::ssa(dst)], &difference)).map_err(full)?;
+        return Ok(());
+    }
+    let res = p.temp().map_err(full)?;
+    p.push(Ins::new(fadd, &[Dest::ssa(res)], &difference)).map_err(full)?;
+    let mut lane = Src::of(Idx::Special(Special::LaneId, false));
+    if axis == 2 {
+        let t = p.temp().map_err(full)?;
+        let mask = Src::of(Idx::Const(2));
+        p.push(Ins::new(Op::LshiftAndI32, &[Dest::ssa(t)], &[lane, mask, imm(0)])).map_err(full)?;
+        lane = Src::ssa(t);
+    }
+    if sz == 16 {
+        lane = half(lane, false);
+    }
+    /* sz - ffs(axis) */
+    let shift = imm(sz - axis);
+    p.push(Ins::new(lshift_xor, &[Dest::ssa(dst)], &[lane, Src::ssa(res), shift])).map_err(full)?;
     Ok(())
 }
 
