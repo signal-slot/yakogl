@@ -32,7 +32,8 @@
 //! before `u_var3`) is no longer refused as "a look-up of a sampler
 //! declared before a structure holding samplers and values" (from_ir/tex.rs
 //! `struct_holder_first`); a plain sampler declared before such a
-//! structure still is (tests/mali_snir_sampler_instruct.rs).
+//! structure is numbered first, as Mesa does, and compiles
+//! (tests/mali_snir/sampler_instruct.rs).
 //!
 //! `sampler_aoa_random_<n>_looks` are the harvest's programs
 //! (DEQP_ES2_PROGRAMS f1cdeb76143e77ff, 1865261da876bdc5, 65f8449680efb41d)

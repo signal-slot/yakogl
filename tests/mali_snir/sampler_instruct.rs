@@ -297,3 +297,25 @@ fn the_records_publish_mesa_s_descriptor_order() {
     release(&v);
     release(&f);
 }
+
+/// A sampler declared before a structure of samplers and values, both read:
+/// Mesa numbers the sampler first (the source's order); the path's `live`
+/// ordering in `Tx::declare_samplers` does the same, so the shape compiles
+/// (it was refused before, as "a look-up of a sampler declared before a
+/// structure holding samplers and values"). The numbers are the texture
+/// descriptors' (the FAU words), not the instruction words, so this holds
+/// that both orders compile.
+#[test]
+fn a_sampler_before_a_structure_of_samplers_and_values_compiles() {
+    let vs = "attribute highp vec4 a_position;\nvoid main (void) { gl_Position = a_position; }\n";
+    let body =
+        "void main (void) { gl_FragColor = texture2D(u_first, vec2(0.0)) + texture2D(u_s.t, vec2(0.0)) * u_s.a; }\n";
+    let head = "precision mediump float;\nstruct S { float a; sampler2D t; };\n";
+    let before = format!("{head}uniform sampler2D u_first;\nuniform S u_s;\n{body}");
+    let after = format!("{head}uniform S u_s;\nuniform sampler2D u_first;\n{body}");
+    for (what, fs) in [("sampler first", &before), ("structure first", &after)] {
+        if let Err(e) = compiled(vs, fs) {
+            panic!("{what}: refused: {e}");
+        }
+    }
+}

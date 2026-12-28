@@ -328,3 +328,20 @@ fn a_split_variable_s_elements_are_its_rows_in_order() {
     assert!(lower_samplers::same_member("u[0].a", "u[1].a") && !lower_samplers::same_member("u[0].a", "u[0].b"));
     assert!(lower_samplers::member_path_eq("s.t[1].m", "s.t.m"));
 }
+
+/// A structure array whose element 0 no look-up reads, with `u[1].a` read:
+/// no longer refused ("a structure some of whose samplers no look-up of the
+/// stage reads"); the shape compiles. Other structure shapes that the split
+/// numbers differently from Mesa are still refused by name, if any: the
+/// groups above (`group_a_passes_the_struct_sampler_site`) cover the rest.
+#[test]
+fn a_structure_array_with_its_first_element_unread_compiles() {
+    let _one = serial();
+    let vs = "attribute highp vec4 a_position;\nvarying mediump vec4 v_coords;\n\
+              void main() { gl_Position = a_position; v_coords = a_position; }\n";
+    let fs = "precision mediump float;\nstruct S { sampler2D a; };\nuniform S u[2];\n\
+              varying mediump vec4 v_coords;\nvoid main() { gl_FragColor = texture2D(u[1].a, v_coords.xy); }\n";
+    if let Err(e) = program(vs, fs) {
+        panic!("refused: {e}");
+    }
+}

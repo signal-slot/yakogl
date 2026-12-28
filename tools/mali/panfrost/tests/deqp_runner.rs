@@ -29,7 +29,7 @@ while read -r c; do
   echo "pf_deqp: case-start $c"
   echo "Test case '$c'.."
   case $c in
-    *crash*) kill -SEGV $$ ;;
+    *crash*) ulimit -c 0; kill -SEGV $$ ;;
     *hang*) sleep 60 ;;
     *fault*) printf 'pf_deqp: case-end\t%s\tPass\tPass\t0\t0\t0\t1\t-\tkick 1: job at 0x1000 exception status 0x58, fault pointer 0x0\n' "$c" ;;
     *timeout*) printf 'pf_deqp: case-end\t%s\tCompatibilityWarning\tSuspicious performance behavior\t0\t0\t0\t2\t-\tkick 3: job at 0x2000 exception status 0x0\t2\t1\t1\n' "$c" ;;
