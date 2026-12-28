@@ -194,6 +194,7 @@ vertex_cube_mag_linear ../../../testdata/v7/texc/vertex_cube_lod.vert ../../../t
 tex_float ../../tri/pf_tri.vert tex4.frag --texture 2d,R16F,8x8,4,min=LINEAR_MIPMAP_LINEAR --texture 2d,RGBA16F,6x5,1,min=LINEAR --texture 2d,R11F_G11F_B10F,16x4,5,mag=NEAREST --texture 2d,RGB9_E5,8x8,1,min=LINEAR
 tex_float32 ../../tri/pf_tri.vert tex4.frag --texture 2d,R32F,8x8,1,min=NEAREST,mag=NEAREST --texture 2d,RGBA32F,4x4,3,min=NEAREST_MIPMAP_NEAREST,mag=NEAREST --texture 2d,RGBA32F,3x5,1,min=NEAREST,mag=NEAREST --texture 2d,R32F,4x8,4,min=NEAREST_MIPMAP_NEAREST,mag=NEAREST
 tex_snorm ../../tri/pf_tri.vert tex4.frag --texture 2d,R8_SNORM,8x8,4 --texture 2d,RG8_SNORM,6x5,1,min=LINEAR --texture 2d,RGBA8_SNORM,8x8,4 --texture 2d,SRGB8_ALPHA8,8x8,4
+tex_rgb10a2 ../../tri/pf_tri.vert tex4.frag --texture 2d,RGB10_A2,8x8,4 --texture 2d,RGB10_A2,6x5,1,min=LINEAR --texture 2d,RGB10_A2,14x11,4,base=1 --texture 2d,RGB10_A2,8x8,4,swizzle=1RA0
 tex_etc2 ../../tri/pf_tri.vert tex4.frag --texture 2d,RGB8_ETC2,16x16,5 --texture 2d,SRGB8_ETC2,16x16,5 --texture 2d,RGBA8_ETC2_EAC,16x16,1,min=LINEAR --texture 2d,SRGB8_ALPHA8_ETC2_EAC,16x16,5
 # the view of a chain: base and maximum level, the LOD clamps, the texture
 # swizzle over a format's own, and a non-power-of-two chain

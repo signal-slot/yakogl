@@ -4,10 +4,11 @@
 //! src/mali/jm/ draws (issue #34284): the bring-up installs arch 7's table
 //! (`mali::backend::jm_table`) and the facts beside it, over the installed
 //! one (pf_deqp's instrument has wrapped it by then), so an ES 3.0 context
-//! is told of four draw buffers, no samples, no integer colour target and no 4x
-//! config, where arch 10's table reports each. An instanced draw is one draw
-//! of jm/, whatever its divisors, and an occlusion query counts it. Every
-//! sized texture format of ES 3.0 is stored. No mipmap chain is drawn by the
+//! is told of four draw buffers, no samples and no 4x config, where arch 10's
+//! table reports each. An instanced draw is one draw of jm/, whatever its
+//! divisors, and an occlusion query counts it. Every sized texture format of
+//! ES 3.0 is stored, and a texture of each colour-renderable one is an
+//! attachment. No mipmap chain is drawn by the
 //! GPU: the table has no `generate_mipmap` entry, so glGenerateMipmap is the
 //! GL core's CPU filter, and arch 10's entry called all the same answers 0
 //! under `mipmap::NOT_ARCH10` (src/mali/mipmap.rs). When jm/ gains one of
@@ -28,6 +29,9 @@ use yakogl::gl::draw::glDrawArraysInstanced;
 use yakogl::gl::egl::{eglChooseConfig, eglGetDisplay, eglTerminate};
 use yakogl::gl::egl_consts::*;
 use yakogl::gl::es3::{glBeginQuery, glEndQuery, glGenQueries, glGetQueryObjectuiv};
+use yakogl::gl::framebuffer::{
+    glBindFramebuffer, glCheckFramebufferStatus, glDeleteFramebuffers, glFramebufferTextureLayer, glGenFramebuffers,
+};
 use yakogl::gl::program::glUseProgram;
 use yakogl::gl::state::{glGetError, glGetIntegerv, glGetString};
 use yakogl::gl::texture::{
@@ -102,6 +106,29 @@ const FORMATS: [GLenum; 54] = [
     GL_DEPTH32F_STENCIL8,
 ];
 
+/// Those of [`FORMATS`] that are texture formats only (ES 3.0.6 table 3.13);
+/// R16F, RG16F, RGB16F and RGBA16F are colour-renderable by
+/// GL_EXT_color_buffer_half_float.
+const NOT_RENDERABLE: [GLenum; 17] = [
+    GL_R8_SNORM,
+    GL_RG8_SNORM,
+    GL_RGB8_SNORM,
+    GL_RGBA8_SNORM,
+    GL_SRGB8,
+    GL_R32F,
+    GL_RG32F,
+    GL_RGB32F,
+    GL_RGBA32F,
+    GL_R11F_G11F_B10F,
+    GL_RGB9_E5,
+    GL_RGB8I,
+    GL_RGB8UI,
+    GL_RGB16I,
+    GL_RGB16UI,
+    GL_RGB32I,
+    GL_RGB32UI,
+];
+
 fn geti(p: GLenum) -> GLint {
     let mut v = -1;
     // SAFETY: a plain GL query of one integer.
@@ -159,6 +186,27 @@ fn a_g31_reports_what_the_job_manager_path_draws() {
                 assert_eq!(glGetError(), GL_NO_ERROR, "format {f:#x}, target {target:#x}");
                 glDeleteTextures(1, &t);
             }
+        }
+        /* a texture of every colour-renderable format of ES 3.0.6 table 3.13
+         * is an attachment, at any level and layer, and no other format's */
+        for f in FORMATS {
+            if DEPTH.contains(&f) {
+                continue;
+            }
+            let (mut t, mut fb) = (0, 0);
+            glGenTextures(1, &mut t);
+            glBindTexture(GL_TEXTURE_2D_ARRAY, t);
+            glTexStorage3D(GL_TEXTURE_2D_ARRAY, 3, f, 12, 12, 5);
+            glGenFramebuffers(1, &mut fb);
+            glBindFramebuffer(GL_FRAMEBUFFER, fb);
+            for (level, layer) in [(0, 0), (2, 3)] {
+                glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, t, level, layer);
+                let complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+                assert_eq!(complete, !NOT_RENDERABLE.contains(&f), "format {f:#x}, level {level}, layer {layer}");
+            }
+            glDeleteFramebuffers(1, &fb);
+            glDeleteTextures(1, &t);
+            assert_eq!(glGetError(), GL_NO_ERROR, "format {f:#x}");
         }
         for f in [
             GL_COMPRESSED_R11_EAC,

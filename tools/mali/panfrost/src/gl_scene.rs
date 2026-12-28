@@ -363,6 +363,7 @@ fn texture_format(name: &str) -> Result<TexelsOf, String> {
         "RGBA32F" => Texels(GL_RGBA32F, GL_RGBA, GL_FLOAT),
         "R11F_G11F_B10F" => Texels(GL_R11F_G11F_B10F, GL_RGB, GL_UNSIGNED_INT_10F_11F_11F_REV),
         "RGB9_E5" => Texels(GL_RGB9_E5, GL_RGB, GL_UNSIGNED_INT_5_9_9_9_REV),
+        "RGB10_A2" => Texels(GL_RGB10_A2, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV),
         "RGB10_A2UI" => Texels(GL_RGB10_A2UI, GL_RGBA_INTEGER, GL_UNSIGNED_INT_2_10_10_10_REV),
         "R8_SNORM" => Texels(GL_R8_SNORM, GL_RED, GL_BYTE),
         "RG8_SNORM" => Texels(GL_RG8_SNORM, GL_RG, GL_BYTE),
