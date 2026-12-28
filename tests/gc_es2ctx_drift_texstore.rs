@@ -25,6 +25,11 @@
 //!   probe's and depth dump's hooks (behind `test-knobs`, which this build
 //!   does not have) leave no trace in the stream.
 //!
+//! Every case runs twice, with owned tiled storage (issue #24) on and off
+//! (`yakogl::vivante::owned::set_enabled`): the texel readers go through
+//! `owned::layout_of` / `owned::read_rect` when the texture is owned and
+//! read the linear chain when it is not.
+//!
 //! The gate runs it in its `host-test,gpu-vivante,shaderc-online,report-es2`
 //! row (the i.MX8MP dEQP-GLES2 image).
 //!
@@ -39,9 +44,11 @@
 use core::ffi::{c_char, c_void};
 use std::collections::BTreeMap;
 use std::ffi::CString;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use yakogl::backend::{
     gles_texfmt_bytes, GLES_TEXFMT_A8, GLES_TEXFMT_L8, GLES_TEXFMT_LA8, GLES_TEXFMT_RGBA16F, GLES_TEXFMT_RGBA8,
+    GLES_TEXTYPE_2D, GLES_TEXTYPE_CUBE,
 };
 use yakogl::gl::buffer::{glBindBuffer, glBufferData, glGenBuffers};
 use yakogl::gl::consts::*;
@@ -80,6 +87,21 @@ static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
 /// Serialises the tests: the OSAL pointer, the back end and `g_backend` are
 /// process-global.
 static SERIAL: Mutex<()> = Mutex::new(());
+/// The arm [`both_arms`] is running: owned tiled storage on or off.
+static OWNED_ARM: AtomicBool = AtomicBool::new(false);
+
+/// Run `body` with owned storage off, then on.
+fn both_arms(body: impl Fn()) {
+    for owned in [false, true] {
+        OWNED_ARM.store(owned, Ordering::Relaxed);
+        body();
+    }
+    OWNED_ARM.store(false, Ordering::Relaxed);
+}
+
+fn owned_arm() -> bool {
+    OWNED_ARM.load(Ordering::Relaxed)
+}
 
 fn with_platform<R>(f: impl FnOnce(&mut Platform) -> R) -> R {
     let mut g = PLATFORM.lock().unwrap_or_else(|e| e.into_inner());
@@ -209,6 +231,8 @@ fn with_backend<R>(case: impl FnOnce() -> R) -> R {
         yakogl::backend::g_backend = &yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(gc_init(), 0, "gc_init");
+        /* before any texture has storage */
+        yakogl::vivante::owned::set_enabled(owned_arm());
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -217,6 +241,7 @@ fn with_backend<R>(case: impl FnOnce() -> R) -> R {
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
+        yakogl::vivante::owned::set_enabled(false);
         gc_shutdown();
     }
     let faults = with_platform(|p| core::mem::take(&mut p.faults));
@@ -298,12 +323,14 @@ fn extensions() -> Vec<String> {
 
 #[test]
 fn half_float_is_listed_and_single_float_is_not() {
-    with_backend(|| {
-        let e = extensions();
-        assert!(e.iter().any(|x| x == "GL_OES_texture_half_float"), "{e:?}");
-        assert!(!e.iter().any(|x| x == "GL_OES_texture_float"), "single precision is not claimed: {e:?}");
-        assert!(!e.iter().any(|x| x == "GL_OES_texture_float_linear"), "{e:?}");
-        assert!(!e.iter().any(|x| x == "GL_EXT_color_buffer_float"), "{e:?}");
+    both_arms(|| {
+        with_backend(|| {
+            let e = extensions();
+            assert!(e.iter().any(|x| x == "GL_OES_texture_half_float"), "{e:?}");
+            assert!(!e.iter().any(|x| x == "GL_OES_texture_float"), "single precision is not claimed: {e:?}");
+            assert!(!e.iter().any(|x| x == "GL_OES_texture_float_linear"), "{e:?}");
+            assert!(!e.iter().any(|x| x == "GL_EXT_color_buffer_float"), "{e:?}");
+        });
     });
 }
 
@@ -334,12 +361,24 @@ fn texture(target: GLenum) -> &'static GlTexture {
     c.objs_ref().textures.iter().find(|t| t.used && t.target == target).expect("the texture")
 }
 
+/// Level 0 of face `face`, `w * bpp` bytes a row, texel for texel: through the
+/// owned tiled layout when the back end owns the texture, else the linear chain.
 fn level0(t: &GlTexture, face: u32) -> Vec<u8> {
     let (w, h) = (t.width as usize, t.height as usize);
     let bpp = gles_texfmt_bytes(t.texfmt) as usize;
-    let pitch = t.level_pitch_at(0) as usize * bpp;
     // SAFETY: the texture's live storage, mem.size bytes.
     let mem = unsafe { core::slice::from_raw_parts(t.mem.cpu as *const u8, t.mem.size) };
+    let cube = t.target == GL_TEXTURE_CUBE_MAP;
+    let (ty, layers) = if cube { (GLES_TEXTYPE_CUBE, 6) } else { (GLES_TEXTYPE_2D, 1) };
+    let lay = yakogl::vivante::owned::layout_of(ty, t.texfmt, t.width, t.height, layers, t.chain_levels);
+    /* layout_of is pure (it ignores the switch): the arm decides which storage the texture has */
+    if owned_arm() {
+        let lay = lay.expect("an owned layout for this class");
+        let mut out = vec![0u8; w * h * bpp];
+        yakogl::vivante::owned::read_rect(&lay, mem, 0, face, 0, 0, w as u32, h as u32, &mut out, w * bpp);
+        return out;
+    }
+    let pitch = t.level_pitch_at(0) as usize * bpp;
     let base = t.level_off[0] as usize + face as usize * h * pitch;
     (0..h).flat_map(|y| mem[base + y * pitch..base + y * pitch + w * bpp].iter().copied()).collect()
 }
@@ -414,91 +453,97 @@ const FORMATS: [(GLenum, &str, usize); 4] =
 
 #[test]
 fn gl_float_uploads_are_invalid_enum() {
-    for (format, name, comps) in FORMATS {
-        for (cube, w, h) in SHAPES {
-            let what = format!("{name}/FLOAT {}{w}x{h}", if cube { "cube " } else { "" });
-            with_backend(|| {
-                let data = vec![0u8; (w * h) as usize * comps * 4];
-                let e = upload(cube, w, h, format, GL_FLOAT, format as GLint, &data);
-                assert_eq!(e, GL_INVALID_ENUM, "{what}");
-                /* nothing was defined: sampling the incomplete texture is no fault */
-                setup(if cube { FS_CUBE } else { FS });
-                // SAFETY: plain GL calls.
-                unsafe {
-                    glDrawArrays(GL_TRIANGLES, 0, 3);
-                    glFinish();
-                }
-                no_error(&format!("{what}: a draw with the undefined texture"));
-            });
+    both_arms(|| {
+        for (format, name, comps) in FORMATS {
+            for (cube, w, h) in SHAPES {
+                let what = format!("{name}/FLOAT {}{w}x{h}", if cube { "cube " } else { "" });
+                with_backend(|| {
+                    let data = vec![0u8; (w * h) as usize * comps * 4];
+                    let e = upload(cube, w, h, format, GL_FLOAT, format as GLint, &data);
+                    assert_eq!(e, GL_INVALID_ENUM, "{what}");
+                    /* nothing was defined: sampling the incomplete texture is no fault */
+                    setup(if cube { FS_CUBE } else { FS });
+                    // SAFETY: plain GL calls.
+                    unsafe {
+                        glDrawArrays(GL_TRIANGLES, 0, 3);
+                        glFinish();
+                    }
+                    no_error(&format!("{what}: a draw with the undefined texture"));
+                });
+            }
         }
-    }
+    });
 }
 
 #[test]
 fn sized_rgba32f_is_refused() {
-    /* ES 2.0 3.7.1: internalformat is one of the unsized formats and equals
-     * `format`; GL_RGBA32F is ES 3.0's, and the 128-bit class of 681b728b is
-     * not reachable from an ES 2.0 context. */
-    for ty in [GL_FLOAT, GL_UNSIGNED_BYTE] {
-        with_backend(|| {
-            let data = vec![0u8; 4 * 4 * 16];
-            let e = upload(false, 4, 4, GL_RGBA, ty, GL_RGBA32F as GLint, &data);
-            assert!(
-                e == GL_INVALID_ENUM || e == GL_INVALID_VALUE || e == GL_INVALID_OPERATION,
-                "type 0x{ty:x}: 0x{e:x}"
-            );
-        });
-    }
+    both_arms(|| {
+        /* ES 2.0 3.7.1: internalformat is one of the unsized formats and equals
+         * `format`; GL_RGBA32F is ES 3.0's, and the 128-bit class of 681b728b is
+         * not reachable from an ES 2.0 context. */
+        for ty in [GL_FLOAT, GL_UNSIGNED_BYTE] {
+            with_backend(|| {
+                let data = vec![0u8; 4 * 4 * 16];
+                let e = upload(false, 4, 4, GL_RGBA, ty, GL_RGBA32F as GLint, &data);
+                assert!(
+                    e == GL_INVALID_ENUM || e == GL_INVALID_VALUE || e == GL_INVALID_OPERATION,
+                    "type 0x{ty:x}: 0x{e:x}"
+                );
+            });
+        }
+    });
 }
 
 #[test]
 fn half_float_uploads_are_accepted_converted_and_sampled() {
-    /* The GL core keeps an ES 2.0 half-float texture in its unorm8 store
-     * (src/gl/texture.rs `half_float_oes_is_unpacked_like_half_float`): a
-     * texel is the half clamped to [0, 1] and rounded to a byte. The halves
-     * here are all in [0.125, 1), so the rounding is the whole story. */
-    for (format, name, comps) in FORMATS {
-        for (cube, w, h) in SHAPES {
-            let what = format!("{name}/HALF_FLOAT_OES {}{w}x{h}", if cube { "cube " } else { "" });
-            with_backend(|| {
-                let src = halves((w * h) as usize * comps, (w * 31 + h) as u16);
-                let e = upload(cube, w, h, format, GL_HALF_FLOAT_OES, format as GLint, &le16(&src));
-                assert_eq!(e, GL_NO_ERROR, "{what}: the upload");
-                let t = texture(target_of(cube));
-                assert!(
-                    matches!(t.texfmt, GLES_TEXFMT_RGBA8 | GLES_TEXFMT_RGBA16F | GLES_TEXFMT_L8 | GLES_TEXFMT_A8),
-                    "{what}: class {}",
-                    t.texfmt
-                );
-                let q = |v: u16| (half_to_f32(v).clamp(0.0, 1.0) * 255.0).round() as i32;
-                let mut want = Vec::new();
-                for i in 0..(w * h) as usize {
-                    let s = &src[i * comps..(i + 1) * comps];
-                    /* the narrow classes keep the one channel they have */
-                    match (format, t.texfmt) {
-                        (GL_LUMINANCE, GLES_TEXFMT_L8) | (GL_ALPHA, GLES_TEXFMT_A8) => want.push(q(s[0])),
-                        (GL_RGBA, _) => want.extend([q(s[0]), q(s[1]), q(s[2]), q(s[3])]),
-                        (GL_RGB, _) => want.extend([q(s[0]), q(s[1]), q(s[2]), 255]),
-                        (GL_LUMINANCE, _) => want.extend([q(s[0]), q(s[0]), q(s[0]), 255]),
-                        _ => want.extend([0, 0, 0, q(s[0])]),
-                    }
-                }
-                for face in 0..if cube { 6 } else { 1 } {
-                    let got = level0(t, face);
-                    if t.texfmt != GLES_TEXFMT_RGBA16F {
-                        assert_eq!(got.len(), want.len(), "{what}: size");
-                        for (i, (g, w)) in got.iter().zip(&want).enumerate() {
-                            assert!((*g as i32 - w).abs() <= 1, "{what}: face {face} byte {i}: {g} vs {w}");
+    both_arms(|| {
+        /* The GL core keeps an ES 2.0 half-float texture in its unorm8 store
+         * (src/gl/texture.rs `half_float_oes_is_unpacked_like_half_float`): a
+         * texel is the half clamped to [0, 1] and rounded to a byte. The halves
+         * here are all in [0.125, 1), so the rounding is the whole story. */
+        for (format, name, comps) in FORMATS {
+            for (cube, w, h) in SHAPES {
+                let what = format!("{name}/HALF_FLOAT_OES {}{w}x{h}", if cube { "cube " } else { "" });
+                with_backend(|| {
+                    let src = halves((w * h) as usize * comps, (w * 31 + h) as u16);
+                    let e = upload(cube, w, h, format, GL_HALF_FLOAT_OES, format as GLint, &le16(&src));
+                    assert_eq!(e, GL_NO_ERROR, "{what}: the upload");
+                    let t = texture(target_of(cube));
+                    assert!(
+                        matches!(t.texfmt, GLES_TEXFMT_RGBA8 | GLES_TEXFMT_RGBA16F | GLES_TEXFMT_L8 | GLES_TEXFMT_A8),
+                        "{what}: class {}",
+                        t.texfmt
+                    );
+                    let q = |v: u16| (half_to_f32(v).clamp(0.0, 1.0) * 255.0).round() as i32;
+                    let mut want = Vec::new();
+                    for i in 0..(w * h) as usize {
+                        let s = &src[i * comps..(i + 1) * comps];
+                        /* the narrow classes keep the one channel they have */
+                        match (format, t.texfmt) {
+                            (GL_LUMINANCE, GLES_TEXFMT_L8) | (GL_ALPHA, GLES_TEXFMT_A8) => want.push(q(s[0])),
+                            (GL_RGBA, _) => want.extend([q(s[0]), q(s[1]), q(s[2]), q(s[3])]),
+                            (GL_RGB, _) => want.extend([q(s[0]), q(s[1]), q(s[2]), 255]),
+                            (GL_LUMINANCE, _) => want.extend([q(s[0]), q(s[0]), q(s[0]), 255]),
+                            _ => want.extend([0, 0, 0, q(s[0])]),
                         }
-                    } else {
-                        let g16: Vec<i32> = got.chunks(2).map(|c| q(u16::from_le_bytes([c[0], c[1]]))).collect();
-                        assert_eq!(g16, want, "{what}: face {face} halves");
                     }
-                }
-                sampled_draw(cube, &what);
-            });
+                    for face in 0..if cube { 6 } else { 1 } {
+                        let got = level0(t, face);
+                        if t.texfmt != GLES_TEXFMT_RGBA16F {
+                            assert_eq!(got.len(), want.len(), "{what}: size");
+                            for (i, (g, w)) in got.iter().zip(&want).enumerate() {
+                                assert!((*g as i32 - w).abs() <= 1, "{what}: face {face} byte {i}: {g} vs {w}");
+                            }
+                        } else {
+                            let g16: Vec<i32> = got.chunks(2).map(|c| q(u16::from_le_bytes([c[0], c[1]]))).collect();
+                            assert_eq!(g16, want, "{what}: face {face} halves");
+                        }
+                    }
+                    sampled_draw(cube, &what);
+                });
+            }
         }
-    }
+    });
 }
 
 /// A byte or packed upload, the class it is stored in and its first texel.
@@ -584,33 +629,35 @@ const NARROW: [Narrow; 8] = [
 
 #[test]
 fn byte_and_packed_uploads_are_unchanged() {
-    for n in &NARROW {
-        for (cube, w, h) in [(false, 1, 1), (false, 5, 3), (true, 1, 1), (true, 5, 5)] {
-            let what = format!("{} {}{w}x{h}", n.name, if cube { "cube " } else { "" });
-            with_backend(|| {
-                let bpt = n.data.len();
-                let data: Vec<u8> = n.data.iter().copied().cycle().take((w * h) as usize * bpt).collect();
-                let e = upload(cube, w, h, n.format, n.ty, n.format as GLint, &data);
-                assert_eq!(e, GL_NO_ERROR, "{what}: the upload");
-                let t = texture(target_of(cube));
-                assert_eq!(t.texfmt, n.stored, "{what}: the stored class");
-                let bytes = level0(t, 0);
-                let bpp = gles_texfmt_bytes(t.texfmt) as usize;
-                for texel in bytes.chunks(bpp) {
-                    if n.stored == GLES_TEXFMT_RGBA8 {
-                        let mut got = [texel[0], texel[1], texel[2], texel[3]];
-                        if t.bgra {
-                            got.swap(0, 2);
+    both_arms(|| {
+        for n in &NARROW {
+            for (cube, w, h) in [(false, 1, 1), (false, 5, 3), (true, 1, 1), (true, 5, 5)] {
+                let what = format!("{} {}{w}x{h}", n.name, if cube { "cube " } else { "" });
+                with_backend(|| {
+                    let bpt = n.data.len();
+                    let data: Vec<u8> = n.data.iter().copied().cycle().take((w * h) as usize * bpt).collect();
+                    let e = upload(cube, w, h, n.format, n.ty, n.format as GLint, &data);
+                    assert_eq!(e, GL_NO_ERROR, "{what}: the upload");
+                    let t = texture(target_of(cube));
+                    assert_eq!(t.texfmt, n.stored, "{what}: the stored class");
+                    let bytes = level0(t, 0);
+                    let bpp = gles_texfmt_bytes(t.texfmt) as usize;
+                    for texel in bytes.chunks(bpp) {
+                        if n.stored == GLES_TEXFMT_RGBA8 {
+                            let mut got = [texel[0], texel[1], texel[2], texel[3]];
+                            if t.bgra {
+                                got.swap(0, 2);
+                            }
+                            assert_eq!(got, n.rgba, "{what}: texel");
+                        } else {
+                            assert_eq!(texel, n.data, "{what}: texel");
                         }
-                        assert_eq!(got, n.rgba, "{what}: texel");
-                    } else {
-                        assert_eq!(texel, n.data, "{what}: texel");
                     }
-                }
-                sampled_draw(cube, &what);
-            });
+                    sampled_draw(cube, &what);
+                });
+            }
         }
-    }
+    });
 }
 
 /* ---- the probe and the dump leave the stream alone --------------------------------- */
@@ -708,21 +755,28 @@ fn frame(fbo: bool) -> Vec<Vec<u32>> {
 
 #[test]
 fn depth_and_colour_frames_carry_no_probe_or_dump() {
-    let regs = ts_registers();
-    for fbo in [false, true] {
-        let what = if fbo { "FBO" } else { "default framebuffer" };
-        let kicks = frame(fbo);
-        assert_eq!(kicks.len(), 1, "{what}: one kick for a clear and a draw, no probe or dump submit");
-        for (reg, val) in writes(&kicks[0]) {
-            if let Some((n, _)) = regs.iter().find(|(_, r)| *r == reg) {
-                panic!("{what}: {n} (0x{reg:x}) written with 0x{val:x}");
-            }
-            if reg == GC_PE_DEPTH_CONFIG {
-                assert_eq!(val & GC_PE_DEPTH_EARLY_Z, 0, "{what}: PE early depth on");
-            }
-            if reg == GC_RA_EARLY_DEPTH {
-                assert_eq!(val & GC_RA_EARLY_DEPTH_TEST_ENABLE, 0, "{what}: RA early depth on");
+    both_arms(|| {
+        let regs = ts_registers();
+        for fbo in [false, true] {
+            let what = if fbo { "FBO" } else { "default framebuffer" };
+            let kicks = frame(fbo);
+            assert_eq!(kicks.len(), 1, "{what}: one kick for a clear and a draw, no probe or dump submit");
+            for (reg, val) in writes(&kicks[0]) {
+                if let Some((n, _)) = regs.iter().find(|(_, r)| *r == reg) {
+                    panic!("{what}: {n} (0x{reg:x}) written with 0x{val:x}");
+                }
+                if reg == GC_PE_DEPTH_CONFIG {
+                    assert_eq!(val & GC_PE_DEPTH_EARLY_Z, 0, "{what}: PE early depth on");
+                }
+                if reg == GC_RA_EARLY_DEPTH {
+                    /* early-depth-study (plan #583): an owned TILED colour target
+                     * is drawn with RA early depth on, as Mesa's etnaviv does, so
+                     * the FBO frame of the owned arm sets the bit; the linear
+                     * FBO and the window frames leave it off. */
+                    let on = val & GC_RA_EARLY_DEPTH_TEST_ENABLE != 0;
+                    assert_eq!(on, owned_arm() && fbo, "{what}: RA early depth (owned arm {})", owned_arm());
+                }
             }
         }
-    }
+    });
 }
