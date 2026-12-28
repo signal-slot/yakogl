@@ -234,7 +234,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// The width every reader of `v` reads it at: a 16-bit operation (a
     /// lowered call's, which reads a 16-bit variable as it is,
     /// [`Tx::param_src`]) 16, any other operation 32, a store its
-    /// variable's. Readers of both widths are refused.
+    /// variable's, or 16 when it converts above its left-hand side's
+    /// swizzles (statements.rs `narrow_swizzled_store`). Readers of both
+    /// widths are refused.
     fn read_bits(&self, v: ValueId) -> Result<u8, PassError> {
         let m = self.m;
         let mut want = 0u8;
@@ -246,6 +248,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             let w = match *op {
                 Op::Alu(..) if self.medium(ValueId(r as u32)) => 16,
+                /* converted above the store's swizzles */
+                _ if super::statements::narrow_swizzled_store(m, op) => 16,
                 Op::StoreLocal { local, index: None, .. } => self.local_bits(local),
                 _ => 32,
             };

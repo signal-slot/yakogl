@@ -785,11 +785,6 @@ fn statement_shapes_outside_the_rules_are_refused_by_name() {
             "a constant expression that is no literal in a sum or product with a constant",
         ),
         (
-            "precision mediump float; varying mediump float b; void main() { mediump float t = b * 2.0; \
-             gl_FragColor = vec4(1.0); gl_FragColor.x = t; }",
-            "a 16-bit variable read alone into some lanes of a 32-bit variable",
-        ),
-        (
             "precision highp float; varying vec4 v; uniform vec4 u[4]; uniform int i; void main() { float h = 1.0; \
              h = u[i].x; gl_FragColor = v; }",
             "an assignment to a variable nothing reads, of a call",

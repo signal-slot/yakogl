@@ -478,30 +478,22 @@ pub(super) fn assign_values(m: &Module<'_>, chain: &mut [Chain]) -> Result<(), P
     Ok(())
 }
 
-/// A read of a 16-bit variable alone as the right-hand side of a store to
-/// some lanes of a 32-bit variable of the source is refused by name:
+/// A read of a 16-bit variable alone as the right-hand side of the store
+/// `op` to some lanes of a 32-bit variable of the source:
 /// `ir_assignment::set_lhs` (ir.cpp:68-120) wraps the read in swizzles,
 /// which make it no lone dereference, so `lower_precision` converts the
-/// root above them (the swizzles at 16 bits, then `f2f32`); the
-/// translation converts the read (precision.rs `narrow_read`,
-/// `graft_read`).
-pub(super) fn narrow_swizzled_stores(m: &Module<'_>) -> Result<(), PassError> {
+/// root above them. The read stays at 16 bits (precision.rs `read_bits`),
+/// then come the swizzles, `f2f32` of them and the spread over the
+/// written lanes ([`Tx::store_to`]).
+pub(super) fn narrow_swizzled_store(m: &Module<'_>, op: &Op) -> bool {
     let half = |l: LocalId| m.local_prec_of(l) == Prec::Medium || half_const(m, l);
-    for op in m.instrs {
-        let Op::StoreLocal { local, index: None, src, write_mask } = *op else { continue };
-        let Some(d) = m.locals.get(local.0 as usize) else { continue };
-        let full = (1u8 << d.ty.comps.clamp(1, 4)) - 1;
-        if d.name.is_empty() || write_mask & full == full || half(local) {
-            continue;
-        }
-        if matches!(m.def(src.val), Some(&Op::LoadLocal { local: l, .. }) if half(l)) {
-            return Err(shape(
-                "a 16-bit variable read alone into some lanes of a 32-bit variable (lower_precision converts it \
-                 above set_lhs's swizzles; not built)",
-            ));
-        }
-    }
-    Ok(())
+    let Op::StoreLocal { local, index: None, src, write_mask } = *op else { return false };
+    let Some(d) = m.locals.get(local.0 as usize) else { return false };
+    let full = (1u8 << d.ty.comps.clamp(1, 4)) - 1;
+    !d.name.is_empty()
+        && write_mask & full != full
+        && !half(local)
+        && matches!(m.def(src.val), Some(&Op::LoadLocal { local: l, .. }) if half(l))
 }
 
 /// A value read through a swizzle of a swizzle (`Splat::Chain`): GLSL's
