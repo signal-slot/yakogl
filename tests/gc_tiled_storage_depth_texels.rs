@@ -168,6 +168,21 @@ fn word_at(mem: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(mem[at..at + 4].try_into().unwrap())
 }
 
+/// Run `f` with Vivante's back-end table installed and owned storage on
+/// (the hook answers only then), and put both back as they were.
+fn with_vivante_table<R>(f: impl FnOnce() -> R) -> R {
+    // SAFETY: the tests of this file only read `g_backend` through the hook,
+    // and the table is a static; the old pointer is restored below.
+    let old = unsafe { yakogl::backend::g_backend };
+    let was = owned::enabled();
+    unsafe { yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante };
+    owned::set_enabled(true);
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
+    owned::set_enabled(was);
+    unsafe { yakogl::backend::g_backend = old };
+    r.unwrap_or_else(|e| std::panic::resume_unwind(e))
+}
+
 #[test]
 fn the_depth_layout_is_mesa_s_super_tiled_d24s8_miptree() {
     for t in &CASES {
@@ -193,9 +208,8 @@ fn the_depth_layout_is_mesa_s_super_tiled_d24s8_miptree() {
         }
         assert_eq!(lay.bytes, at, "{t:?}");
         /* the hook gives the same places (asked only while owned storage
-         * is on; no other test of this file reads the switch) */
-        owned::set_enabled(true);
-        let hook = hook_layout(t.type_, GLES_TEXFMT_D24S8, t.w, t.h, t.layers, t.levels)
+         * is on and the Vivante table is installed) */
+        let hook = with_vivante_table(|| hook_layout(t.type_, GLES_TEXFMT_D24S8, t.w, t.h, t.layers, t.levels))
             .expect("the hook lays a depth texture out");
         assert_eq!((hook.bytes, hook.align, hook.levels), (lay.bytes, 64, t.levels), "{t:?}");
         for l in 0..usize::from(t.levels) {
