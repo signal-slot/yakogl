@@ -347,6 +347,15 @@ fn integer_constants_in_an_argument_are_mesa_s() {
     programs_are_mesa_s("argint");
 }
 
+/// tools/mali/testdata/v7/matvec:
+/// the vector of a matrix product: a swizzled variable, a constant, a
+/// variable of the other precision, another product
+/// (on arch 10, tests/mali_snir/plain_programs.rs).
+#[test]
+fn vectors_of_matrix_products_are_mesa_s() {
+    programs_are_mesa_s("matvec");
+}
+
 /// tools/mali/testdata/v7/productread: a matrix product inside a built-in's argument that the body reads twice or
 /// in an `if`, written there or through a local (`t = m * v; length(max(t, 0.0))`,
 /// `dot(faceforward(m * v, e, i), e)`): each copy reads the product where the
