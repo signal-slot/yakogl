@@ -574,7 +574,10 @@ pub enum Node {
     Break,
     Continue,
     /// `return` from `main`: its last node; with [`Module::origin`] also
-    /// the last node of a branch ([`Module::returns_early`]).
+    /// where the source has one, last in its branch, its block or its
+    /// loop's body, which the Mali shader NIR lowers as Mesa does (nir/
+    /// from_ir/cf.rs `lower_returns`). Without it the front end writes such
+    /// a return as branches and a flag of its own (lower.rs `lower_run`).
     Return,
 }
 
@@ -1320,21 +1323,9 @@ pub struct UserCall<'a> {
     pub locals: [u32; 2],
     /// A function with a `return` before its end: the local each `return`
     /// stores its value in (the front end's result slot), whose read at
-    /// the body's end is [`UserCall::ret`]. The front end has moved what
-    /// followed an `if` whose branch returns into its other branch, as
-    /// `nir_lower_returns` does (nir_lower_returns.c:151-174).
+    /// the body's end is [`UserCall::ret`]. Each `return` but the last is a
+    /// [`Node::Return`] in the body.
     pub slot: Option<LocalId>,
-    /// The stores of the returns before the end: `nir_lower_returns` sets
-    /// its `return` flag after each (nir_lower_returns.c:225-232).
-    pub early: &'a [u32],
-    /// A function with a `return` inside a loop or in an `if` that returns
-    /// on some paths only: the one-lane bool local of the front end's flag
-    /// form (lower.rs `lower_run`), false before each such statement, true
-    /// after each such return (and a `break` after it in a loop), read
-    /// after a loop of another loop (`if (flag) break`) and before what
-    /// follows the statement (`if (flag) {} else { ... }`). It is
-    /// `nir_lower_returns`' `return` variable (nir_lower_returns.c).
-    pub ret_flag: Option<LocalId>,
     /// A function that returns a structure (ES 1.00) by one final
     /// `return`: the value's variables.
     pub ret_run: Option<RetRun>,
@@ -1466,15 +1457,6 @@ pub struct Module<'a> {
     /// pass that renumbers them gives its module the rule of
     /// [`Module::prec`].
     pub user_calls: &'a [UserCall<'a>],
-    /// `main` has a `return` before its end that the front end rewrote
-    /// with a flag of its own (a return in a loop, or in a branch that
-    /// returns on some paths only); Mesa keeps the `return` until
-    /// `nir_lower_returns`, which makes its own flag. Only the Mali shader
-    /// NIR reads it, to refuse such a stage. A return of the other form
-    /// (the code after its `if` moved into the other branch) stays a
-    /// [`Node::Return`] where it stood, last in its branch, with
-    /// [`Module::origin`], which the Mali shader NIR takes.
-    pub returns_early: bool,
     /// The body reads a built-in constant (`gl_MaxTextureImageUnits`),
     /// which the IR has as the front end's integer. Mesa reads a `const`
     /// variable of its own driver's limit (builtin_variables.cpp
@@ -1625,7 +1607,6 @@ impl<'a> Module<'a> {
             uses_front_facing: false,
             inlined_calls: false,
             user_calls: &[],
-            returns_early: false,
             reads_builtin_constant: false,
             folds_an_index: false,
             prec: &[],
