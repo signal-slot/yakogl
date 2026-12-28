@@ -8158,7 +8158,12 @@ fn intuni_ishr_is_byte_equal_to_mesa_26_2_1() {
 #[test]
 #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn intuni_intrt_is_byte_equal_to_mesa_26_2_1() {
-    check_intbool("intrt");
+    let (_, vs, fs, json) = INTBOOL_POPULATION.iter().find(|c| c.0 == "intrt").expect("a member");
+    let (v, f) = compile_linked(vs, fs);
+    check_vs_stage(&v, vs, fs, json, VIEWPORT_64X64);
+    /* its one uniform, a uvec4, as gl_ref.py's `--uniform-values` sets it:
+     * the integers 16, 17, 18, 19 */
+    check_fs_stage_with(&f, json, VIEWPORT_64X64, &[], &|d| 16 + u32::from(d));
 }
 
 /// The integer colour outputs that still have no Mesa reference are
