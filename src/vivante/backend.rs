@@ -1412,8 +1412,9 @@ fn tiled_ez(d: &GcDraw) -> Option<EarlyZ> {
     if d.is_clear || gl.stencil || !gl.depth_test {
         return None;
     }
-    /* a tiled shadow, or no colour target at all (W12a's no-colour arm) */
-    let color = if trt_takes(gl.target_gpu).is_some() {
+    /* a tiled shadow, an owned MRT draw ([`owned_mrt_ez`]), or no colour
+     * target at all (W12a's no-colour arm) */
+    let color = if trt_takes(gl.target_gpu).is_some() || owned_mrt_ez(gl) {
         ColorLayout::Tiled
     } else if depth_only_arm(gl) {
         ColorLayout::Absent
@@ -1426,8 +1427,31 @@ fn tiled_ez(d: &GcDraw) -> Option<EarlyZ> {
         depth_write: gl.depth_write,
         writes_z: d.fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG,
         uses_discard: fs_discards(d.fs),
+        /* Mesa's "the first colour target has more than one sample"
+         * (etnaviv_state.c:1067-1070): only a draw through the 4x scratch */
+        msaa: ms_via_scratch(gl),
         ..EarlyZInput::gc7000(color)
     }))
+}
+
+/// Does an owned MRT draw ([`owned_mrt`]) take Mesa's early-depth rule as a
+/// single owned target does? Mesa reads the layout of the first bound
+/// colour target only (`etnaviv_state.c:1010-1023`, "Stop after the first
+/// render target"); here that is the first hardware target, and it must be
+/// an owned level, TILED in place. A linear attachment first in the list
+/// (rendered in a tiled shadow of its own) is left at "never" until a board
+/// measurement says otherwise (early-depth-study).
+///
+/// The depth surface must be super-tiled as well, as every depth surface
+/// is beside a TILED colour target in Mesa and as a single owned target's
+/// always is (`owned_ds` in [`draw_one`]): an owned depth texture's image in
+/// place. An owned MRT draw beside a depth surface of `ds_cache` keeps it
+/// row-linear (`draw_one`), a state Mesa never has and no board has run with
+/// early depth, so that draw stays at "never".
+fn owned_mrt_ez(gl: &GlesDraw) -> bool {
+    g().depth_layout == Layout::SuperTiled
+        && owned_mrt(gl).is_some()
+        && hw_target_list(gl).list().first().is_some_and(|t| t.plane == 0 && slot_owned(gl, t.slot))
 }
 
 /// The early-depth decision of this draw: [`tiled_ez`], else "never".
@@ -3089,7 +3113,7 @@ fn emit_ra_state(c: &mut GcCmd, d: &GcDraw) {
      */
     ra |= GC_RA_EARLY_DEPTH_WRITE_DISABLE;
     let ez = draw_ez(d);
-    if trt_takes(d.gl.target_gpu).is_none() && !depth_only_arm(d.gl) {
+    if trt_takes(d.gl.target_gpu).is_none() && !depth_only_arm(d.gl) && !owned_mrt_ez(d.gl) {
         debug_assert_eq!(ez.ra_word, ra);
     }
     c.state(GC_RA_EARLY_DEPTH, ez.ra_word);
