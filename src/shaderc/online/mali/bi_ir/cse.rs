@@ -25,7 +25,8 @@
 //! there are two classes (`same_class`); every other hashed field is one
 //! `instrs_equal` compares too. A hash collision between instructions that
 //! differ in a destination swizzle would merge them in Mesa; that is not
-//! reproduced.
+//! reproduced. The set here chains the instructions by a hash of the op and
+//! the sources ([`hash`]) and compares with `same_class` alone.
 //!
 //! The fields compared, by `bi_instr`'s layout (compiler.h:580-776): the
 //! op, the sources (every field but `kill_ssa`), `dest_mod`, the first
@@ -87,12 +88,28 @@ fn same_class(a: &Instr, b: &Instr) -> bool {
     a.table == b.table
 }
 
+/// FNV-1a of the op and the sources' values and words: equal for two
+/// instructions of one class.
+fn hash(i: &Instr) -> usize {
+    let add = |h: u32, v: u32| (h ^ v).wrapping_mul(0x0100_0193);
+    let h = i.src.iter().fold(add(0x811c_9dc5, i.op.into()), |h, s| add(add(h, s.value), s.offset.into()));
+    (h ^ h >> 15) as usize
+}
+
+/// The end of a chain.
+const END: u32 = u32::MAX;
+
 /// :143-178.
 pub fn opt_cse(s: &mut Shader) {
     let mut replacement = vec![Index::NULL; s.ssa_alloc as usize];
+    // the set: the first position in the block of each chain, a power of
+    // two of them, and for each position of the block the next one
+    let (mut heads, mut next): (Vec<u32>, Vec<u32>) = (Vec::new(), Vec::new());
     for b in &mut s.blocks {
-        // the set: positions in the block of its entries
-        let mut set: Vec<usize> = Vec::new();
+        heads.clear();
+        heads.resize((b.instrs.len() / 2).next_power_of_two(), END);
+        next.clear();
+        next.resize(b.instrs.len(), END);
         for n in 0..b.instrs.len() {
             let ins = &mut b.instrs[n];
             for s in 0..ins.src.len() {
@@ -107,7 +124,10 @@ pub fn opt_cse(s: &mut Shader) {
             if !can_cse(&b.instrs[n]) {
                 continue;
             }
-            let found = set.iter().copied().find(|&p| same_class(&b.instrs[p], &b.instrs[n]));
+            let head = hash(&b.instrs[n]) & (heads.len() - 1);
+            let at = |p: u32| (p != END).then_some(p as usize);
+            let found = core::iter::successors(at(heads[head]), |&p| at(next[p]))
+                .find(|&p| same_class(&b.instrs[p], &b.instrs[n]));
             match found {
                 Some(p) => {
                     for d in 0..b.instrs[n].dest.len() {
@@ -118,7 +138,7 @@ pub fn opt_cse(s: &mut Shader) {
                         replacement[v] = b.instrs[p].dest[d];
                     }
                 }
-                None => set.push(n),
+                None => next[n] = core::mem::replace(&mut heads[head], n as u32),
             }
         }
     }
