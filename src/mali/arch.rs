@@ -30,9 +30,8 @@
 //!
 //! [`V10`] is each call of src/mali/frame.rs as it is, so the CSF back end
 //! writes the same bytes through it. [`Jm`] builds what src/mali/jm/
-//! builds, a frame of one single-sampled colour target or of none, and refuses the
-//! rest by name ([`NOT_BUILT_JM_QUEUE`], [`NOT_BUILT_JM_TARGETS`],
-//! [`NOT_BUILT_JM_RESOLVE`]).
+//! builds, a frame of single-sampled colour targets or of none, and refuses
+//! the rest by name ([`NOT_BUILT_JM_QUEUE`], [`NOT_BUILT_JM_RESOLVE`]).
 
 use super::arena::{Arena, Pool};
 use super::cs::Stream;
@@ -43,8 +42,6 @@ use super::jm;
 /// The job manager has no command-stream queue: nothing to initialise
 /// (Mesa's `GENX(jm_init_context)` makes none, G/pan_jm.c).
 pub const NOT_BUILT_JM_QUEUE: &str = "mali jm: the job manager has no command-stream queue to initialise";
-/// A frame of several render-target slots, or a draw with a mask a target.
-pub const NOT_BUILT_JM_TARGETS: &str = "mali jm: a frame of several render targets is not built yet";
 /// A multisampled frame's resolve.
 pub const NOT_BUILT_JM_RESOLVE: &str = "mali jm: a multisampled frame's resolve is not built yet";
 /// A GPU of an arch this back end draws for on neither path.
@@ -323,23 +320,38 @@ pub struct Jm;
 impl Jm {
     /// [`Arch::end_frame`] of a frame that keeps its target or its
     /// depth/stencil buffer, loaded by the frame shaders of `preload`
-    /// (`jm::frame::end_frame_preloaded`): the clear colour and the
-    /// attachment as the frame ends with them, then jm's end with the
+    /// (`jm::frame::end_frame_preloaded`): the attachment as the frame
+    /// ends with it, then jm's end with the
     /// storage [`Arch::alloc_thread_storage`] gave. The job manager's
     /// frame shaders have no place in the CSF trait.
     pub fn end_frame_preloaded(
         open: &mut JmOpen,
         desc: &mut Arena,
         ctx: &jm::frame::Context,
-        clear: [f32; 4],
         zs: Option<ZsAttachment>,
         preload: &jm::preload::Preload,
     ) -> Result<jm::frame::FrameEnd, FrameError> {
-        if open.frame.clear.colour.is_some() {
-            open.frame.clear.colour = Some(clear);
-        }
         open.frame.zs = zs;
         jm::frame::end_frame_preloaded(desc, ctx, &mut open.frame, open.storage, preload)
+    }
+}
+
+impl Jm {
+    /// jm's draw with what it does with each target of the frame, by slot
+    /// (`jm::draw::add_draw_outputs`).
+    pub fn add_draw_outputs<'a>(
+        open: &mut JmOpen,
+        desc: &mut Arena,
+        rec: &mut Pool<'_>,
+        ctx: &jm::frame::Context,
+        d: &DrawCall<'a, jm::program::Program<'a>>,
+        outputs: &jm::draw::Outputs,
+        bounds: Option<[u32; 2]>,
+    ) -> Result<(), FrameError> {
+        if jm::draw::add_draw_outputs(desc, rec, ctx, &mut open.frame, d, outputs, bounds)?.is_some() {
+            open.draws += 1;
+        }
+        Ok(())
     }
 }
 
@@ -501,12 +513,19 @@ impl Arch for Jm {
         more: &[Target],
         empty: u8,
     ) -> Result<JmOpen, FrameError> {
-        if !more.is_empty() || empty != 0 {
-            return Err(FrameError::NotBuilt(NOT_BUILT_JM_TARGETS));
-        }
-        /* no clear: the frame keeps the target, which its end loads with
+        /* no clear: the frame keeps the targets, which its end loads with
          * the colour preload program ([`Jm::end_frame_preloaded`]) */
-        let frame = jm::frame::begin_frame(*target, None, jm::frame::Clear { colour: clear })?;
+        let mut rts = [None; MAX_COLOUR_TARGETS];
+        let mut n = 0;
+        for t in core::iter::once(target).chain(more) {
+            while empty >> n & 1 != 0 {
+                n += 1;
+            }
+            let rt = rts.get_mut(n).ok_or(FrameError::Invalid(jm::frame::INVALID_SLOTS))?;
+            *rt = Some(jm::frame::Rt { target: *t, clear });
+            n += 1;
+        }
+        let frame = jm::frame::begin_frame_slots(&rts[..n], None)?;
         Ok(JmOpen { frame, storage: None, draws: 0, programs: JmProgramCache::default() })
     }
 
@@ -532,7 +551,7 @@ impl Arch for Jm {
     ) -> Result<(), FrameError> {
         /* a frame of no colour target takes no colour write (the back end
          * masks every channel off, as arch 10's does) */
-        if open.frame.no_colour && d.colour_mask & 0xf != 0 {
+        if open.frame.no_colour() && d.colour_mask & 0xf != 0 {
             return Err(FrameError::Invalid(jm::frame::INVALID_DEPTH_ONLY_COLOUR));
         }
         if jm::draw::add_draw(desc, rec, ctx, &mut open.frame, d, bounds)?.is_some() {
@@ -541,17 +560,25 @@ impl Arch for Jm {
         Ok(())
     }
 
+    /// The draw's one blend with a mask a target, `masks[k]` the k-th
+    /// target with memory's ([`Jm::add_draw_outputs`] with more a target).
     fn add_draw_to_targets<'a>(
-        _open: &mut JmOpen,
-        _desc: &mut Arena,
-        _rec: &mut Pool<'_>,
-        _ctx: &jm::frame::Context,
+        open: &mut JmOpen,
+        desc: &mut Arena,
+        rec: &mut Pool<'_>,
+        ctx: &jm::frame::Context,
         _t: &Target,
         _has_zs: bool,
-        _d: &DrawCall<'a, jm::program::Program<'a>>,
-        _masks: &[u8; MAX_COLOUR_TARGETS],
+        d: &DrawCall<'a, jm::program::Program<'a>>,
+        masks: &[u8; MAX_COLOUR_TARGETS],
     ) -> Result<(), FrameError> {
-        Err(FrameError::NotBuilt(NOT_BUILT_JM_TARGETS))
+        let mut outputs = jm::draw::Outputs::default();
+        let backed = (0..MAX_COLOUR_TARGETS).filter(|i| open.frame.backed() >> i & 1 != 0);
+        for (i, &mask) in backed.zip(masks) {
+            let shader = if i == 0 { d.blend_shader } else { None };
+            outputs[i] = jm::draw::Output { mask, blend: d.blend, shader };
+        }
+        Jm::add_draw_outputs(open, desc, rec, ctx, d, &outputs, None)
     }
 
     /// The binary into `code` at a 128-byte boundary, as the compile gave
@@ -572,8 +599,8 @@ impl Arch for Jm {
         Ok(Self::upload_binary(open, code, binary, meta)?.1)
     }
 
-    /// The clear colour and the depth/stencil attachment as the frame ends
-    /// with them, then jm's end with the storage
+    /// The clear colour of every target the frame clears and the
+    /// depth/stencil attachment as the frame ends with them, then jm's end with the storage
     /// [`Arch::alloc_thread_storage`] gave.
     fn end_frame(
         open: &mut JmOpen,
@@ -584,7 +611,10 @@ impl Arch for Jm {
         clear: [f32; 4],
         zs: Option<ZsAttachment>,
     ) -> Result<jm::frame::FrameEnd, FrameError> {
-        Jm::end_frame_preloaded(open, desc, ctx, clear, zs, &jm::preload::Preload::default())
+        for rt in open.frame.rts.iter_mut().flatten() {
+            rt.clear = rt.clear.map(|_| clear);
+        }
+        Jm::end_frame_preloaded(open, desc, ctx, zs, &jm::preload::Preload::default())
     }
 
     fn resolve_frame(
@@ -653,24 +683,34 @@ mod tests {
             Err(FrameError::NotBuilt(w)) => w,
             other => panic!("not refused: {other:?}"),
         };
-        assert_eq!(refused(Jm::begin_frame_slots(&mut a, &mut v, &t, None, &[t], 0)), NOT_BUILT_JM_TARGETS);
-        assert_eq!(refused(Jm::begin_frame_slots(&mut a, &mut v, &t, None, &[], 1)), NOT_BUILT_JM_TARGETS);
+        let four = Target { samples: 4, ..t };
+        assert_eq!(refused(Jm::begin_frame_slots(&mut a, &mut v, &t, None, &[four], 0)), jm::frame::NOT_BUILT_TARGET);
         assert!(matches!(Jm::queue_init(&mut v, 0), Err(FrameError::NotBuilt(NOT_BUILT_JM_QUEUE))));
         assert_eq!(Jm::user_regs(96, 4), None);
         assert_eq!(a.top(), 0);
         let open = Jm::begin_frame_slots(&mut a, &mut v, &t, Some([0.0; 4]), &[], 0).unwrap();
         assert_eq!(open.draws, 0);
         let open = Jm::begin_frame_slots(&mut a, &mut v, &t, None, &[], 0).unwrap();
-        assert_eq!(open.frame.clear.colour, None);
-        assert!(!open.frame.no_colour);
+        assert_eq!((open.frame.backed(), open.frame.kept()), (1, 1));
+        assert!(!open.frame.no_colour());
+        /* the slots: a GL_NONE draw buffer before a target, and between two */
+        let open = Jm::begin_frame_slots(&mut a, &mut v, &t, None, &[], 0b1).unwrap();
+        assert_eq!((open.frame.rt_count, open.frame.backed()), (2, 0b10));
+        let open = Jm::begin_frame_slots(&mut a, &mut v, &t, Some([0.0; 4]), &[t], 0b10).unwrap();
+        assert_eq!((open.frame.rt_count, open.frame.backed(), open.frame.kept()), (3, 0b101, 0));
+        let small = Target { width: 8, ..t };
+        assert!(matches!(
+            Jm::begin_frame_slots(&mut a, &mut v, &t, None, &[small], 0),
+            Err(FrameError::Invalid(jm::frame::INVALID_SLOTS))
+        ));
         /* a frame of no colour target: the extent's size, the dummy
          * target's layout, nothing kept */
         let extent = Target { gpu: 0x5_0000, row_stride: 128, ..t };
         let open = Jm::begin_frame_depth_only(&mut a, &mut v, &extent).unwrap();
-        assert!(open.frame.no_colour);
+        assert!(open.frame.no_colour());
         assert_eq!((open.frame.target.width, open.frame.target.height), (16, 16));
         assert_eq!((open.frame.target.gpu, open.frame.target.row_stride), (0, 0));
-        assert_eq!(open.frame.clear.colour, None);
+        assert_eq!((open.frame.rt_count, open.frame.kept()), (0, 0));
         let empty = Target { width: 0, ..t };
         assert_eq!(refused(Jm::begin_frame_depth_only(&mut a, &mut v, &empty)), jm::frame::NOT_BUILT_TARGET);
         let msaa = Target { samples: 4, ..t };

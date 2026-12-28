@@ -16,7 +16,7 @@
 
 use super::super::arena::{Arena, Block};
 use super::super::draw::{clear_colour, GpuThreads, Target, TargetFormat, ThreadStorage, ZsAttachment};
-use super::super::frame::{FrameError, TileBudget};
+use super::super::frame::{FrameError, TileBudget, MAX_COLOUR_TARGETS};
 use super::super::genxml::v7::{
     BlockFormat, ColorBufferInternalFormat, FragmentJob, FragmentJobPayload, FramebufferParameters, FramebufferPointer,
     JobType, LocalStorage, Msaa, PrePostFrameShaderMode, RgbRenderTarget, RtBuffer, SFormat, STarget, SamplePattern,
@@ -30,7 +30,7 @@ use super::target::{tile_format, TileFormat};
 
 /// A frame the builder does not build yet.
 pub const NOT_BUILT_TARGET: &str =
-    "mali jm frame: only a single-sampled RGBA8, XRGB8888, RGB565 or SRGB8_ALPHA8 colour target is built";
+    "mali jm frame: a multisampled colour target, or one of a format without a tile buffer row, is not built";
 /// The target's or the depth/stencil buffer's rows are not a multiple of 64
 /// bytes. Mesa lays out every linear surface so from arch 7 on
 /// (`pan_linear_or_tiled_row_align_req`, Mesa 26.2.1
@@ -41,6 +41,9 @@ pub const NOT_BUILT_TARGET: &str =
 /// only difference from Mesa's frame.
 pub const INVALID_ROW_STRIDE: &str =
     "mali jm frame: a target or depth/stencil buffer whose rows are not a multiple of 64 bytes";
+/// The slots of a frame of several targets: more than a framebuffer has, an
+/// empty last one, or two of different sizes.
+pub const INVALID_SLOTS: &str = "mali jm frame: render target slots that are no frame's";
 /// A draw that writes colour into a frame of no colour target
 /// ([`begin_frame_depth_only`]).
 pub const INVALID_DEPTH_ONLY_COLOUR: &str = "mali jm frame: a draw writes colour into a frame of no colour target";
@@ -178,16 +181,28 @@ pub struct Clear {
     pub colour: Option<[f32; 4]>,
 }
 
+/// One render target of a frame: a slot of its framebuffer that has memory.
+#[derive(Clone, Copy, Debug)]
+pub struct Rt {
+    pub target: Target,
+    /// The colour its tiles start at, as GL gives it; `None` keeps the
+    /// target's contents (the colour preload of [`end_frame_preloaded`]).
+    pub clear: Option<[f32; 4]>,
+}
+
 /// A frame being built.
 #[derive(Clone, Copy, Debug)]
 pub struct OpenFrame {
-    /// The colour target; with [`OpenFrame::no_colour`] only its extent
-    /// (the depth/stencil buffer's) and the dummy target's layout.
+    /// The frame's size, as its first colour target; of a frame of none
+    /// ([`begin_frame_depth_only`]) the depth/stencil buffer's.
     pub target: Target,
-    /// The frame has no colour target ([`begin_frame_depth_only`]).
-    pub no_colour: bool,
+    /// The render targets, by slot: slot i takes fragment output i. An empty
+    /// one below [`OpenFrame::rt_count`] is a GL_NONE draw buffer (Mesa's
+    /// `cbufs[i]` without a texture): a dummy target nothing is written to.
+    pub rts: [Option<Rt>; MAX_COLOUR_TARGETS],
+    /// The slots (`nr_cbufs`): 0 is a frame of no colour target.
+    pub rt_count: usize,
     pub zs: Option<ZsAttachment>,
-    pub clear: Clear,
     /// The vertex/tiler chain.
     pub vtc: Chain,
     /// The tiler heap and context descriptors, made at the first tiling
@@ -254,17 +269,57 @@ pub struct FrameEnd {
     pub fragment_job: Block,
 }
 
+impl OpenFrame {
+    /// The frame has no colour target ([`begin_frame_depth_only`]).
+    pub fn no_colour(&self) -> bool {
+        self.rt_count == 0
+    }
+
+    /// The slots `f` holds of, as a mask (bit i: slot i); an empty one never.
+    fn slots(&self, f: impl Fn(&Rt) -> bool) -> u32 {
+        self.rts.iter().enumerate().fold(0, |m, (i, rt)| m | u32::from(rt.as_ref().is_some_and(&f)) << i)
+    }
+
+    /// The slots with memory (`ctx->fb_rt_mask`).
+    pub fn backed(&self) -> u32 {
+        self.slots(|_| true)
+    }
+
+    /// The slots that keep what their target holds, which the colour
+    /// preload draws back.
+    pub fn kept(&self) -> u32 {
+        self.slots(|rt| rt.clear.is_none())
+    }
+}
+
 /// A frame of one colour target, with `zs` its depth/stencil attachment.
 pub fn begin_frame(target: Target, zs: Option<ZsAttachment>, clear: Clear) -> Result<OpenFrame, FrameError> {
-    let ok = target.samples == 1 && tile_format(target.format).is_some() && target.width > 0 && target.height > 0;
-    if !ok {
-        return Err(FrameError::NotBuilt(NOT_BUILT_TARGET));
+    begin_frame_slots(&[Some(Rt { target, clear: clear.colour })], zs)
+}
+
+/// A frame of the render targets `rts`, by slot (Mesa's `cbufs`; the last
+/// has memory), each of the first one's size.
+pub fn begin_frame_slots(rts: &[Option<Rt>], zs: Option<ZsAttachment>) -> Result<OpenFrame, FrameError> {
+    let not_built = FrameError::NotBuilt(NOT_BUILT_TARGET);
+    let first = rts.iter().flatten().next().ok_or(not_built)?.target;
+    if rts.len() > MAX_COLOUR_TARGETS || rts.last().is_none_or(|r| r.is_none()) {
+        return Err(FrameError::Invalid(INVALID_SLOTS));
     }
+    for t in rts.iter().flatten().map(|r| r.target) {
+        if t.samples != 1 || tile_format(t.format).is_none() || t.width == 0 || t.height == 0 {
+            return Err(FrameError::NotBuilt(NOT_BUILT_TARGET));
+        }
+        if (t.width, t.height) != (first.width, first.height) {
+            return Err(FrameError::Invalid(INVALID_SLOTS));
+        }
+    }
+    let mut slots = [None; MAX_COLOUR_TARGETS];
+    slots[..rts.len()].copy_from_slice(rts);
     Ok(OpenFrame {
-        target,
-        no_colour: false,
+        target: first,
+        rts: slots,
+        rt_count: rts.len(),
         zs,
-        clear,
         vtc: Chain::default(),
         tiler_context: None,
         local_storage: None,
@@ -289,7 +344,7 @@ pub fn begin_frame_depth_only(extent: Target, zs: Option<ZsAttachment>) -> Resul
     }
     let target = Target { gpu: 0, row_stride: 0, format: TargetFormat::Rgba8888, ..extent };
     let open = begin_frame(target, zs, Clear { colour: None })?;
-    Ok(OpenFrame { no_colour: true, ..open })
+    Ok(OpenFrame { rts: [None; MAX_COLOUR_TARGETS], rt_count: 0, ..open })
 }
 
 /// The frame's local storage descriptor, allocated once (`batch->tls`,
@@ -333,6 +388,42 @@ pub(super) fn tile(f: TargetFormat) -> Result<TileFormat, FrameError> {
     tile_format(f).ok_or(FrameError::NotBuilt(NOT_BUILT_TARGET))
 }
 
+/// One Render Target descriptor (`pan_emit_rt`, L/pan_desc.c:993-1059, and
+/// `GENX(pan_emit_linear_color_attachment)`, :821-843) at `offset` bytes of
+/// the tile buffer: clean tiles written when the frame clears it, dithering
+/// on, single sampled, linear, the clear colour packed as the tile buffer
+/// holds it (`pan_pack_color`, draw.rs `clear_colour`). Without a target
+/// Mesa's dummy (the `!rt` branch, :997-1015): nothing cleared or written
+/// back (write enable clear), an RGBA8 tile buffer in the interleaved block
+/// format.
+fn render_target(rt: Option<&Rt>, offset: u32) -> Result<RgbRenderTarget, FrameError> {
+    let Some(Rt { target: t, clear }) = rt else {
+        return Ok(RgbRenderTarget {
+            internal_buffer_offset: offset,
+            dithering_enable: true,
+            internal_format: ColorBufferInternalFormat::R8G8B8A8,
+            writeback_block_format: BlockFormat::TILED_U_INTERLEAVED,
+            ..RgbRenderTarget::default()
+        });
+    };
+    let f = tile(t.format)?;
+    Ok(RgbRenderTarget {
+        internal_buffer_offset: offset,
+        clean_tile_write_enable: clear.is_some(),
+        dithering_enable: true,
+        internal_format: f.internal,
+        write_enable: true,
+        writeback_format: f.writeback,
+        writeback_block_format: BlockFormat::LINEAR,
+        writeback_msaa: Msaa::SINGLE,
+        swizzle: f.swizzle,
+        srgb: f.srgb,
+        writeback_buffer: RtBuffer { base: t.gpu, row_stride: t.row_stride, surface_stride: t.row_stride * t.height },
+        clear: clear.map_or_else(Default::default, |c| clear_colour(c, t.format)),
+        ..RgbRenderTarget::default()
+    })
+}
+
 /// Ends the frame: the local storage's contents (`GENX(pan_emit_tls)`,
 /// L/pan_desc.c:903-938: a frame whose programs use none is the default,
 /// else `storage` with Mesa's stack shift and its address as it is, no
@@ -343,18 +434,14 @@ pub(super) fn tile(f: TargetFormat) -> Result<TileFormat, FrameError> {
 /// single sampled positions, no pre- or post-frame shader, the tiler
 /// context, the whole target as the bounding box, Mesa's tile size and
 /// allocation ([`tile_size`]), the tie-break rule of fewer than 16
-/// samples, one render target, D24 when there is no depth buffer, the
+/// samples, a render target a slot, D24 when there is no depth buffer, the
 /// depth and stencil clear values, Z written back when there is a depth
 /// buffer (`fb->zs.discard.z` is clear for a buffer the frame keeps); a
 /// combined D24S8 buffer has no separate stencil view, so `S Write Enable`
 /// stays clear (G/pan_job.c:555-611). The ZS/CRC extension
 /// (`pan_emit_zs_crc_ext`, :502-560, `GENX(pan_emit_linear_zs_attachment)`,
 /// :357-374) when there is a depth/stencil buffer: no CRC, linear D24S8.
-/// The render target (`pan_emit_rt`, :993-1059, and
-/// `GENX(pan_emit_linear_color_attachment)`, :821-843): offset 0, clean
-/// tiles written (the clear reaches tiles no primitive covers), dithering
-/// on, single sampled, linear, the clear colour packed as the tile buffer
-/// holds it (`pan_pack_color`, draw.rs `clear_colour`).
+/// The render targets are [`render_target`]'s.
 ///
 /// The fragment job (`jm_emit_fragment_job`, G/pan_jm.c:280-297, and
 /// `GENX(pan_emit_fragment_job_payload)`, L/pan_desc.c:1681-1701): every
@@ -368,14 +455,15 @@ pub fn end_frame(
     end_frame_preloaded(arena, ctx, open, storage, &Preload::default())
 }
 
-/// [`end_frame`] of a frame that keeps its target (`Clear::colour` `None`)
+/// [`end_frame`] of a frame that keeps a target (`Rt::clear` `None`)
 /// or its depth/stencil buffer (`preload.zs`), each loaded into the tile
 /// buffers by its pre-frame shader ([`preload`]): the target's clean tiles
 /// are then not written (`GENX(pan_get_clean_tile_info)`,
 /// L/pan_desc.c:1262-1300: only a cleared buffer's are, and the
 /// depth/stencil buffer's when either plane is cleared) and a kept plane's
 /// clear value is 0 (`fb->zs.clear_value`, set only for a cleared plane,
-/// G/pan_job.c:616-624). A kept target without the colour program, a
+/// G/pan_job.c:616-624). The colour program is that of the kept targets
+/// ([`OpenFrame::kept`]). A kept target without the colour program, a
 /// depth/stencil program without a buffer, or one that draws back no
 /// plane, is refused.
 pub fn end_frame_preloaded(
@@ -386,12 +474,14 @@ pub fn end_frame_preloaded(
     preload: &Preload,
 ) -> Result<FrameEnd, FrameError> {
     let rows_ok = |stride: u32| stride.is_multiple_of(ROW_ALIGN);
-    if !rows_ok(open.target.row_stride) || open.zs.is_some_and(|z| !rows_ok(z.row_stride)) {
+    if open.rts.iter().flatten().any(|r| !rows_ok(r.target.row_stride))
+        || open.zs.is_some_and(|z| !rows_ok(z.row_stride))
+    {
         return Err(FrameError::Invalid(INVALID_ROW_STRIDE));
     }
     /* a frame of no colour target keeps none (and its colour preload is
      * refused below) */
-    let keep_colour = !open.no_colour && open.clear.colour.is_none();
+    let keep_colour = open.kept() != 0;
     let keep_zs = preload.zs.is_some();
     let kept = preload::zs_planes(preload);
     if keep_colour != preload.colour.is_some() || (keep_zs && (open.zs.is_none() || kept == [false; 2])) {
@@ -429,13 +519,20 @@ pub fn end_frame_preloaded(
         };
         arena.write(ls, 0, &tls.pack()?)?;
     }
-    let f = tile(t.format)?;
-    let (tile, cbuf) = tile_size(ctx.tile_budget, t.format.tib_bytes(), 1);
+    /* `pan_cbuf_bytes_per_pixel` (L/pan_desc.c:569-594): every target's
+     * bytes; with an empty slot (or none at all) at least the dummy's 4 */
+    let slots = &open.rts[..open.rt_count];
+    let rt_count = slots.len().max(1) as u32;
+    let mut bytes_per_pixel = slots.iter().flatten().map(|r| r.target.format.tib_bytes()).sum::<u32>();
+    if slots.iter().flatten().count() < rt_count as usize {
+        bytes_per_pixel = bytes_per_pixel.max(4);
+    }
+    let (tile_px, cbuf) = tile_size(ctx.tile_budget, bytes_per_pixel, 1);
     let zs = open.zs;
     /* the depth/stencil tiles are written clean when the frame clears a
      * plane (both without a preload) */
     let zs_clean = zs.is_some() && kept != [true; 2];
-    let (pre_frame_0, pre_frame_1) = preload::modes(preload, !keep_colour || zs_clean);
+    let (pre_frame_0, pre_frame_1) = preload::modes(preload, open.kept() != open.backed() || zs_clean);
     let params = FramebufferParameters {
         sample_locations: ctx.sample_positions,
         pre_frame_0,
@@ -449,9 +546,9 @@ pub fn end_frame_preloaded(
         bound_min_y: 0,
         bound_max_x: t.width - 1,
         bound_max_y: t.height - 1,
-        effective_tile_size: tile,
+        effective_tile_size: tile_px,
         tie_break_rule: TieBreakRule::MINUS_180_IN_0_OUT,
-        render_target_count: 1,
+        render_target_count: rt_count,
         /* `pan_get_z_internal_format` of Z24_UNORM_S8_UINT is D24, as the
          * default without a buffer */
         z_internal_format: ZInternalFormat::D24,
@@ -464,44 +561,9 @@ pub fn end_frame_preloaded(
         has_zs_crc_extension: zs.is_some(),
         ..FramebufferParameters::default()
     };
-    let clear = open.clear.colour.map_or_else(Default::default, |c| clear_colour(c, t.format));
-    /* Mesa's dummy render target of a frame of none (`pan_emit_rt`'s `!rt`
-     * branch, L/pan_desc.c:997-1015): clean tiles not written (no colour
-     * target to clear, `pan_clean_tile_write_rt_enabled`), offset 0, a 0
-     * clear, dithering on, an RGBA8 tile buffer, nothing written back
-     * (write enable clear) in the interleaved block format */
-    let dummy = RgbRenderTarget {
-        internal_buffer_offset: 0,
-        dithering_enable: true,
-        internal_format: ColorBufferInternalFormat::R8G8B8A8,
-        writeback_block_format: BlockFormat::TILED_U_INTERLEAVED,
-        ..RgbRenderTarget::default()
-    };
-    let rt = if open.no_colour {
-        dummy
-    } else {
-        RgbRenderTarget {
-            internal_buffer_offset: 0,
-            clean_tile_write_enable: !keep_colour,
-            dithering_enable: true,
-            internal_format: f.internal,
-            write_enable: true,
-            writeback_format: f.writeback,
-            writeback_block_format: BlockFormat::LINEAR,
-            writeback_msaa: Msaa::SINGLE,
-            swizzle: f.swizzle,
-            srgb: f.srgb,
-            writeback_buffer: RtBuffer {
-                base: t.gpu,
-                row_stride: t.row_stride,
-                surface_stride: t.row_stride * t.height,
-            },
-            clear,
-            ..RgbRenderTarget::default()
-        }
-    };
     let ext_len = if zs.is_some() { ZsCrcExtension::LENGTH } else { 0 };
-    let fbd = arena.alloc(FramebufferParameters::LENGTH + 64 + ext_len + RgbRenderTarget::LENGTH, 64)?;
+    let rts_at = FramebufferParameters::LENGTH + 64 + ext_len;
+    let fbd = arena.alloc(rts_at + RgbRenderTarget::LENGTH * rt_count as usize, 64)?;
     arena.write(fbd, 0, &params.pack()?)?;
     /* the Framebuffer's Padding section stays zero */
     if let Some(z) = zs {
@@ -528,10 +590,17 @@ pub fn end_frame_preloaded(
         bytes[14] &= !0xf;
         arena.write(fbd, FramebufferParameters::LENGTH + 64, &bytes)?;
     }
-    arena.write(fbd, FramebufferParameters::LENGTH + 64 + ext_len, &rt.pack()?)?;
+    /* `pan_emit_rts` (L/pan_desc.c:1323-1341): each target's part of the
+     * tile buffer after the ones before it; an empty slot takes none */
+    let mut offset = 0;
+    for i in 0..rt_count as usize {
+        let rt = open.rts[i];
+        arena.write(fbd, rts_at + RgbRenderTarget::LENGTH * i, &render_target(rt.as_ref(), offset)?.pack()?)?;
+        offset += rt.map_or(0, |r| r.target.format.tib_bytes() * tile_px);
+    }
     let tag = FramebufferPointer {
         zs_crc_extension_present: zs.is_some(),
-        render_target_count: 1,
+        render_target_count: rt_count,
         pointer: 0,
         ..FramebufferPointer::default()
     }

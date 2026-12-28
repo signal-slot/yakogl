@@ -616,7 +616,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
                 _ => {
                     g.targets = v.split(',').map(String::from).collect();
                     let known = |n: &String| n == "none" || ES3_TARGETS.iter().any(|t| t.0 == n);
-                    if g.targets[0] == "none" || !g.targets.iter().all(known) {
+                    if g.targets.iter().all(|n| n == "none") || !g.targets.iter().all(known) {
                         return Err(format!("gl_scene: --target {v}"));
                     }
                 }
@@ -1413,7 +1413,7 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
         }
         glFlush();
         if g.second {
-            if g.second_clear != 0 {
+            if g.second_clear != 0 || g.second_clear_buffer.is_some() {
                 if let Some([x, y, sw, sh]) = g.second_clear_scissor {
                     glEnable(GL_SCISSOR_TEST);
                     glScissor(x, y, sw, sh);
@@ -1422,6 +1422,9 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
                     glColorMask(m[0], m[1], m[2], m[3]);
                 }
                 clear(&g.targets, g.second_clear);
+                if let Some(i) = g.second_clear_buffer {
+                    clear_buffer(&g.targets, i);
+                }
                 /* the draw's own scissor and colour mask again */
                 if g.second_clear_scissor.is_some() {
                     match g.scissor {
@@ -1433,10 +1436,6 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
                     let m = g.color_mask.unwrap_or([1; 4]);
                     glColorMask(m[0], m[1], m[2], m[3]);
                 }
-                gl_error("second clear")?;
-            }
-            if let Some(i) = g.second_clear_buffer {
-                clear_buffer(&g.targets, i);
                 gl_error("second clear")?;
             }
             draw();

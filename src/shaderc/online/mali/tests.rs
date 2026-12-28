@@ -5808,6 +5808,7 @@ pub(super) fn blend_key(text: &str) -> super::blend::Key {
          * record's colour_f16 is false for both (FsPrecision::colour_f16) */
         colour_f32: w.len() == 9,
         target: super::blend::Target::Rgba8,
+        rt: 0,
     }
 }
 

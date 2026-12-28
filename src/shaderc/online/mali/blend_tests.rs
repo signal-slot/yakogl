@@ -110,6 +110,7 @@ fn key_of(line: &str, target: Target) -> (usize, Key) {
         samples: 1,
         colour_f32: false,
         target,
+        rt: 0,
     };
     (f[0].parse().expect("an id"), key)
 }

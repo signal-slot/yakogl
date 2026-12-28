@@ -33,7 +33,8 @@ use crate::shaderc::online::arena::Arena;
 const G31: u32 = 0x7093_0000;
 
 /// Each program of internal_ref.py's and its key, in the words of
-/// `tests::blend_key` (colour, alpha, mask, samples), the target apart.
+/// `tests::blend_key` (colour, alpha, mask, samples), the target apart; into
+/// render target 0.
 const PROGRAMS: [(&str, &str, Target); 31] = [
     ("blend_const", "add const_color inv_const_color add const_color inv_const_color 15 1", Target::Rgba8),
     ("blend_const_alpha_mix", "add const_alpha inv_const_color add const_alpha inv_const_color 15 1", Target::Rgba8),
@@ -84,6 +85,14 @@ const PROGRAMS: [(&str, &str, Target); 31] = [
     ("blend_max", "max one one max one one 15 1", Target::Rgba8),
 ];
 
+/// Those into another target (the last word): pandecode does not
+/// disassemble them, so their bytes are not held, only the prints of what
+/// they are packed from.
+const OTHER_TARGETS: [(&str, &str, Target, u8); 2] = [
+    ("blend_const_alpha_rt1", "add const_alpha inv_const_alpha add const_alpha inv_const_alpha 15 1", Target::Rgba8, 1),
+    ("blend_mask_rgba8ui_rt3", "add one zero add one zero 5 1", raw(4, RawType::Uint16, 0x9b000), 3),
+];
+
 const fn raw(channels: u8, ty: RawType, memory_format: u32) -> Target {
     Target::Raw(RawTarget { channels, ty, memory_format })
 }
@@ -110,8 +119,8 @@ fn same_code(got: &[u8], want: &[u8]) -> bool {
 #[test]
 fn the_blend_shaders_are_mesa_s() {
     let mut failures = Vec::new();
-    for (name, words, target) in PROGRAMS {
-        let key = key(words, target);
+    for (name, words, target, rt) in PROGRAMS.map(|(n, w, t)| (n, w, t, 0)).into_iter().chain(OTHER_TARGETS) {
+        let key = Key { rt, ..key(words, target) };
         let mut buf = std::vec![0u8; 4 << 20];
         let arena = Arena::new(&mut buf);
         let mut sh = Shader::new(&arena, Stage::Fragment).unwrap();
@@ -139,8 +148,7 @@ fn the_blend_shaders_are_mesa_s() {
                 failures.push(format!("{name}: the {point} print is not Mesa's:\n{}", prints.get(k).unwrap()));
             }
         }
-        let want = unhex(&read(name, "fs.code"));
-        if !same_code(&c.code, &want) {
+        if rt == 0 && !same_code(&c.code, &unhex(&read(name, "fs.code"))) {
             failures.push(format!("{name}: the bytes are not Mesa's"));
         }
         /* the product's compile, in a scratch of its own */

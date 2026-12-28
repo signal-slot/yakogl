@@ -4,7 +4,7 @@
 //! src/mali/jm/ draws (issue #34284): the bring-up installs arch 7's table
 //! (`mali::backend::jm_table`) and the facts beside it, over the installed
 //! one (pf_deqp's instrument has wrapped it by then), so an ES 3.0 context
-//! is told of one draw buffer, no samples, no integer colour target and no 4x
+//! is told of four draw buffers, no samples, no integer colour target and no 4x
 //! config, where arch 10's table reports each. An instanced draw is one draw
 //! of jm/, whatever its divisors, and an occlusion query counts it. Every
 //! sized texture format of ES 3.0 is stored. No mipmap chain is drawn by the
@@ -133,8 +133,8 @@ fn a_g31_reports_what_the_job_manager_path_draws() {
     unsafe {
         let version = CStr::from_ptr(glGetString(GL_VERSION).cast()).to_string_lossy();
         assert!(version.starts_with("OpenGL ES 3.0"), "{version}");
-        assert_eq!(geti(GL_MAX_DRAW_BUFFERS), 1);
-        assert_eq!(geti(GL_MAX_COLOR_ATTACHMENTS), 1);
+        assert_eq!(geti(GL_MAX_DRAW_BUFFERS), 4);
+        assert_eq!(geti(GL_MAX_COLOR_ATTACHMENTS), 4);
         assert_eq!(geti(GL_MAX_SAMPLES), 1);
         assert_eq!(glGetError(), GL_NO_ERROR);
 

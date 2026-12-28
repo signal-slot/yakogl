@@ -22,14 +22,14 @@
 //! `is_blit` (no ATEST when the program writes neither depth nor stencil,
 //! src/panfrost/compiler/bifrost/bifrost_nir.c:929-939). The colour one
 //! loads its coordinate with an LD_VAR message of two fp32 components,
-//! samples texture 0 at LOD 0 (`txl`) and stores it through the blend
-//! descriptor of target 0; the depth/stencil one samples texture 0's red
+//! samples a texture a kept target at LOD 0 (`txl`) and stores each through
+//! the blend descriptor of its slot; the depth/stencil one samples texture 0's red
 //! (depth, Z24X8 replicated) and texture 1's (stencil, X24S8 as uint) and
 //! writes depth and stencil from the shader.
 
 use super::super::arena::{Arena, Block};
 use super::super::draw::{SampledTexture, TexelLayout, TextureLevel, DEFAULT_LOD_RANGE, MAX_TEXTURE_LEVELS};
-use super::super::frame::FrameError;
+use super::super::frame::{FrameError, MAX_COLOUR_TARGETS};
 use super::super::genxml::shared::{
     BlendMode, BlendOperandA, BlendOperandB, BlendOperandC, Func, MipmapMode, RgbComponentOrder, StencilOp, WrapMode,
 };
@@ -51,8 +51,9 @@ pub const INVALID_PRELOAD: &str =
 /// depth/stencil buffer hold.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Preload<'a> {
-    /// The colour preload program, for a frame whose `Clear::colour` is
-    /// `None`.
+    /// The colour preload program of the targets the frame keeps
+    /// ([`OpenFrame::kept`]): its texture i the i-th of them, its output the
+    /// target's slot.
     pub colour: Option<&'a Program<'a>>,
     /// The depth/stencil preload program: the frame keeps its depth/stencil
     /// buffer, the planes [`Preload::zs_cleared`] does not name.
@@ -175,9 +176,14 @@ pub fn frame_shader_dcds(
         arena.write(dcds, Draw::LENGTH, &d)?;
     }
     if let Some(prog) = p.colour {
-        let (format, swizzle) = tile(t.format)?.texture;
-        let images = [image(t.gpu, t.row_stride, t.width, t.height, format, swizzle)];
-        let d = dcd(arena, open, prog, &images, None, coords.gpu, thread_storage)?;
+        let mut images = [image(0, 0, 0, 0, 0, 0); MAX_COLOUR_TARGETS];
+        let mut n = 0;
+        for t in open.rts.iter().flatten().filter(|r| r.clear.is_none()).map(|r| r.target) {
+            let (format, swizzle) = tile(t.format)?.texture;
+            images[n] = image(t.gpu, t.row_stride, t.width, t.height, format, swizzle);
+            n += 1;
+        }
+        let d = dcd(arena, open, prog, &images[..n], None, coords.gpu, thread_storage)?;
         arena.write(dcds, 0, &d)?;
     }
     Ok(Some(dcds))
@@ -240,9 +246,20 @@ fn dcd(
         ..Viewport::default()
     };
     let viewport = arena.upload(&vp.pack()?, Viewport::ALIGN as u64)?;
-    let state = arena.alloc(RendererState::LENGTH + Blend::LENGTH, 64)?;
+    /* a Blend a slot; the depth/stencil program's views name no colour
+     * target, and one that is off is there all the same
+     * (`pan_preload_emit_blends`, `MAX2(views->rt_count, 1)`) */
+    let slots = if zs.is_some() { 1 } else { open.rt_count.max(1) };
+    let state = arena.alloc(RendererState::LENGTH + Blend::LENGTH * slots, 64)?;
     arena.write(state, 0, &rsd(prog, zs).pack()?)?;
-    arena.write(state, RendererState::LENGTH, &blend(prog, zs.is_some(), &tile(t.format)?)?)?;
+    for (i, rt) in open.rts[..slots].iter().enumerate() {
+        let kept = rt.filter(|r| zs.is_none() && r.clear.is_none());
+        let b = match kept {
+            Some(r) => blend(prog, i, &tile(r.target.format)?)?,
+            None => blend_off()?,
+        };
+        arena.write(state, RendererState::LENGTH + Blend::LENGTH * i, &b)?;
+    }
     let d = Draw {
         four_components_per_vertex: true,
         draw_descriptor_is_64b: true,
@@ -291,14 +308,11 @@ fn rsd(prog: &Program, planes: Option<[bool; 2]>) -> RendererState {
     r
 }
 
-/// Target 0's Blend descriptor (`pan_preload_emit_blend`, P:99-160): off
-/// for the depth/stencil program (no colour view), else opaque, the source
-/// as it is, every channel, the target's tile buffer format undithered and
-/// the program's register format.
-fn blend(prog: &Program, zs: bool, f: &TileFormat) -> Result<[u8; 16], FrameError> {
-    if zs {
-        return blend_off();
-    }
+/// The Blend descriptor of the kept target of slot `rt`
+/// (`pan_preload_emit_blend`, P:99-160; one the program does not draw back
+/// is off): opaque, the source as it is, every channel, the target's tile
+/// buffer format undithered and the program's register format.
+fn blend(prog: &Program, rt: usize, f: &TileFormat) -> Result<[u8; 16], FrameError> {
     let mut b = Blend { enable: true, srgb: f.srgb, round_to_fb_precision: true, ..Blend::default() };
     b.internal.mode = BlendMode::OPAQUE;
     b.equation.rgb.a = BlendOperandA::SRC;
@@ -307,8 +321,8 @@ fn blend(prog: &Program, zs: bool, f: &TileFormat) -> Result<[u8; 16], FrameErro
     b.equation.alpha = b.equation.rgb;
     b.equation.color_mask = 0xf;
     b.internal.fixed_function.num_comps = 4;
-    b.internal.fixed_function.rt = 0;
+    b.internal.fixed_function.rt = rt as u32;
     b.internal.fixed_function.conversion.memory_format = f.blend[0];
-    b.internal.fixed_function.conversion.register_format = prog.info.blend_types[0];
+    b.internal.fixed_function.conversion.register_format = prog.info.blend_types[rt];
     Ok(b.pack()?)
 }

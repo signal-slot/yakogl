@@ -1145,8 +1145,7 @@ pub static HOST_DRAW_TARGETS: core::sync::atomic::AtomicU8 = core::sync::atomic:
 pub static KNOB_DRAW_TARGETS: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
 
 /// The colour targets one draw of this build's back end writes:
-/// [`DRAW_TARGETS`] (on a Mali, what the GPU at hand draws,
-/// `gpu::mali::draw_targets`), a host test's [`HOST_DRAW_TARGETS`], or a
+/// [`DRAW_TARGETS`], a host test's [`HOST_DRAW_TARGETS`], or a
 /// `test-knobs` build's [`KNOB_DRAW_TARGETS`] (the host stand-in wins).
 pub fn draw_targets() -> usize {
     #[cfg(feature = "host-test")]
@@ -1163,11 +1162,7 @@ pub fn draw_targets() -> usize {
             return n.min(GLES_MAX_TARGETS);
         }
     }
-    #[cfg(feature = "gpu-mali")]
-    let n = crate::gpu::mali::draw_targets();
-    #[cfg(not(feature = "gpu-mali"))]
-    let n = DRAW_TARGETS;
-    n
+    DRAW_TARGETS
 }
 
 /// Occlusion query handles are 1 .. this ([`GlesDraw::occlusion_query`],
