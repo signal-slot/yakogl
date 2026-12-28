@@ -109,6 +109,15 @@ pub(super) fn matrix_local(m: &Module<'_>, l: usize) -> Option<MatLocal> {
     if d.name.is_empty() {
         return None;
     }
+    /* a matrix has two columns or more: the next column's local, or the
+     * one before, is of the same declaration. Asked before the walk of the
+     * module below, which most locals would take for nothing */
+    let beside = |k: Option<usize>| {
+        k.and_then(|k| m.locals.get(k)).is_some_and(|e| core::ptr::eq(e.name, d.name) && e.ty == d.ty)
+    };
+    if !beside(l.checked_add(1)) && !beside(l.checked_sub(1)) {
+        return None;
+    }
     let mut found = None;
     for (i, op) in m.instrs.iter().enumerate() {
         let Op::StoreLocal { local, .. } = *op else { continue };

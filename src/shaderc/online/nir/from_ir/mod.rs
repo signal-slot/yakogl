@@ -583,7 +583,7 @@ fn translate<'r, 'a>(
     mat_vec_chains(m, uses, chain);
     /* a vector times a matrix (vec_mat.rs) */
     vec_mat::chains(m, uses, chain);
-    grafts(m, uses, chain, nested, call_list, steps, conds, selects, user.roles)?;
+    grafts(m, uses, chain, nested, call_list, steps, conds, selects, user.roles, arena)?;
     /* a matrix constructor's converted scalar (mat_ctor.rs) */
     mat_ctor::defer_scalars(m, uses, chain)?;
     reassoc::integer_trees(m, uses, chain, k)?;
@@ -603,7 +603,7 @@ fn translate<'r, 'a>(
     tex::grafted(m, chain, looks)?;
     ctors(m, chain);
     aggregates::record_ctor_fields(m, chain);
-    defer_rhs(m, uses, chain, holder, steps, selects)?;
+    defer_rhs(m, uses, chain, holder, steps, selects, arena)?;
     cf::defer_conds(m, uses, chain, steps, tree, selects)?;
     let tree = cf::lower_jumps(tree, arena)?;
     saturates(m, uses, chain, call_list, sat)?;
