@@ -485,7 +485,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let m = self.m;
         let k = m.outputs.iter().position(|d| d.slot() == slot).ok_or(shape("an output with no declaration"))?;
         let d = m.outputs[k];
-        let (comps, _, cols) = float_type(d.gl_type).ok_or(shape("an output of a type other than float"))?;
+        /* a fragment `out` of ES 3.00 is an int's or a uint's too
+         * (int_bool.rs) */
+        let (comps, _, cols, base) = match d.kind {
+            IoKind::Colour => uniform_type(d.gl_type),
+            _ => float_type(d.gl_type).map(|(c, r, k)| (c, r, k, BaseType::Float)),
+        }
+        .ok_or(shape("an output of a type other than float"))?;
         if cols > 1 {
             return Err(shape("a matrix output"));
         }
@@ -506,16 +512,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                  * element, or the array if one is stored at a run-time
                  * index (frag_data_index) */
                 IoKind::Colour if d.name == "gl_FragData" => FRAG_RESULT_DATA0,
-                /* an ES 3.00 fragment `out` at location 0:
+                /* an ES 3.00 fragment `out` at location 0, of any type:
                  * `FRAG_RESULT_DATA0` plus the location (ast_to_hir.cpp:3516;
                  * without a qualifier, gl_nir_link_varyings.c:1117-1118
                  * `generic_base`), as `gl_FragData[0]`'s above. The same
                  * program with `gl_FragData[0]` compiles to the same code
                  * (tests/es3_mali_arch7_corpus.rs) */
-                IoKind::Colour if d.location == 0 && comps == 4 => FRAG_RESULT_DATA0,
-                IoKind::Colour if d.location == 0 => {
-                    return Err(shape("a fragment output of fewer than four components (ES 3.00)"))
-                }
+                IoKind::Colour if d.location == 0 => FRAG_RESULT_DATA0,
                 IoKind::Colour => return Err(shape("a fragment output at a location above 0 (ES 3.00)")),
                 IoKind::Varying => self.varying_location(k)?,
                 _ => {
@@ -528,6 +531,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 if d.kind == IoKind::Colour && frag_data_stored_indexed(m, slot) { FRAG_DATA_ELEMENTS } else { 0 };
             self.outputs[k] =
                 self.var(mode::SHADER_OUT, comps, 1, array, super::io_precision::of(&d)?, location, d.name)?;
+            self.b.sh.var_mut(self.outputs[k]).ty.base = base;
         }
         Ok(self.outputs[k])
     }

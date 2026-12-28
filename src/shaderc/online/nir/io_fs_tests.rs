@@ -1423,8 +1423,8 @@ fn fs_outputs_refusals() {
         "FRAG_RESULT_COLOR (nir_lower_fragcolor has not run)"
     );
     assert_eq!(
-        outputs_refusal(one_store("FRAG_RESULT_DATA0", "int16", 4), false),
-        "a colour output that is not a 16- or 32-bit float or a 32-bit integer"
+        outputs_refusal(one_store("FRAG_RESULT_DATA0", "int8", 4), false),
+        "a colour output that is not a 16- or 32-bit float or integer"
     );
     const NOTHING: &str = r"impl main {
     block b0:  // preds:

@@ -632,6 +632,31 @@ fn es3_uints_and_integer_inputs_are_mesa_s() {
     assert_eq!(types, [Float, Int, Uint, Int, Uint]);
 }
 
+/// tools/mali/testdata/v7/es3out: fragment outputs of GLSL ES 3.00 other
+/// than a vec4, floats of fewer components, ints and uints, at location 0
+/// (drawn by tools/mali/texc_refs.py --dir es3out), and the type each
+/// blends as (`bifrost.blend[0].type`; a mediump or lowp one is 16-bit).
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn es3_fragment_outputs_are_mesa_s() {
+    programs_are_mesa_s("es3out");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata/v7/es3out");
+    let read = |n: &str| std::fs::read_to_string(dir.join(n)).unwrap();
+    use super::alu_type::{FLOAT, INT, UINT};
+    for (n, want) in [
+        ("float1", FLOAT | 32),
+        ("float2", FLOAT | 16),
+        ("int2", INT | 16),
+        ("int4", INT | 32),
+        ("uint1", UINT | 16),
+        ("uint3", UINT | 32),
+    ] {
+        let p =
+            compile(&read(&format!("{n}.vert")), &read(&format!("{n}.frag"))).unwrap_or_else(|e| panic!("{n}: {e}"));
+        assert_eq!(p.fs.blend_types, [want, 0, 0, 0, 0, 0, 0, 0], "{n}");
+    }
+}
+
 /// Trees of int `min` and `max` GLSL's own passes change
 /// (opt_minmax.cpp, opt_rebalance_tree.cpp), which are not modelled, are
 /// refused by name, and the constants C leaves undefined.

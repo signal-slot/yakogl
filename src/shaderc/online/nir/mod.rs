@@ -692,6 +692,10 @@ pub enum BaseType {
     Float16,
     Int,
     Uint,
+    /// The 16-bit integers: a mediump integer colour's local
+    /// (`pan_nir_lower_fs_outputs`).
+    Int16,
+    Uint16,
     Bool,
     Sampler(SamplerType),
     /// `GLSL_TYPE_STRUCT`: its name and fields are in the shader's table
@@ -832,6 +836,8 @@ impl Type {
             BaseType::Float16 => AluType::FLOAT16,
             BaseType::Int => AluType::INT32,
             BaseType::Uint => AluType::UINT32,
+            BaseType::Int16 => AluType(AluType::INT.0 | 16),
+            BaseType::Uint16 => AluType(AluType::UINT.0 | 16),
             BaseType::Bool => AluType::BOOL1,
             BaseType::Sampler(_) | BaseType::Struct(_) => AluType::INVALID,
         }

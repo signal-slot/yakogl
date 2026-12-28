@@ -438,7 +438,7 @@ fn lower_fs_input_load(sh: &mut Shader, load: InstrId, layout: &[Option<VaryingS
 ///
 /// Refused: depth, stencil and sample-mask outputs (gl_FragDepth); a
 /// dual-source colour; `FRAG_RESULT_COLOR` (a shader `nir_lower_fragcolor`
-/// has not run on); a colour other than a 16- or 32-bit float or a 32-bit
+/// has not run on); a colour other than a 16- or 32-bit float or
 /// integer; a store past the fourth component; an indirect store; a shader
 /// without a colour store and without the Panfrost output intrinsics; one
 /// with both; `skip_atest` (a blit shader) with a colour store. A shader
@@ -498,7 +498,7 @@ pub fn pan_nir_lower_fs_outputs(sh: &mut Shader, skip_atest: bool) -> R<bool> {
             return refuse("a dual-source colour output");
         }
         if data_base_type(src_type).is_none() {
-            return refuse("a colour output that is not a 16- or 32-bit float or a 32-bit integer");
+            return refuse("a colour output that is not a 16- or 32-bit float or integer");
         }
         if index(sh, i, NirIndex::Component) as u32 + u32::from(sh.def(value).comps) > 4 {
             return refuse("a colour store past its fourth component");
@@ -566,13 +566,15 @@ pub fn pan_nir_lower_fs_outputs(sh: &mut Shader, skip_atest: bool) -> R<bool> {
 
 /// The base type of the local `gather_output_intrin` stores a colour of
 /// `src_type` in (`nir_get_glsl_base_type_for_nir_type`): a 16- or 32-bit
-/// float or a 32-bit integer; `None` for another.
+/// float or integer; `None` for another.
 fn data_base_type(src_type: AluType) -> Option<BaseType> {
     match (src_type.base(), src_type.size()) {
         (AluType::FLOAT, 32) => Some(BaseType::Float),
         (AluType::FLOAT, 16) => Some(BaseType::Float16),
         (AluType::INT, 32) => Some(BaseType::Int),
         (AluType::UINT, 32) => Some(BaseType::Uint),
+        (AluType::INT, 16) => Some(BaseType::Int16),
+        (AluType::UINT, 16) => Some(BaseType::Uint16),
         _ => None,
     }
 }

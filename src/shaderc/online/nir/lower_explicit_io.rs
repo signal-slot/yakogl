@@ -54,7 +54,7 @@ const NOT_VAR_OR_ELEMENT: PassError = PassError::Refused {
 fn element_bytes(pass: &'static str, t: Type) -> R<(u32, u32)> {
     let bytes = match t.base {
         BaseType::Float | BaseType::Int | BaseType::Uint => 4,
-        BaseType::Float16 => 2,
+        BaseType::Float16 | BaseType::Int16 | BaseType::Uint16 => 2,
         BaseType::Bool => return Err(PassError::Refused { pass, shape: "a boolean local in scratch memory" }),
         BaseType::Struct(_) => unreachable!("a structure is laid out by struct_layout"),
         BaseType::Sampler(_) => return Err(PassError::Refused { pass, shape: "a sampler local in scratch memory" }),
