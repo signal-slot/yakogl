@@ -401,6 +401,14 @@ fn a_graft_into_a_matrix_waits_for_its_statement() {
     programs_are_mesa_s("graftkill");
 }
 
+/// tools/mali/testdata/v7/matconst:
+/// a matrix local assigned a constructor of constants, highp and mediump
+/// (on arch 10, tests/mali_snir/plain_programs.rs).
+#[test]
+fn a_matrix_local_of_constants_is_mesa_s() {
+    programs_are_mesa_s("matconst");
+}
+
 /// tools/mali/testdata/v7/productread: a matrix product inside a built-in's argument that the body reads twice or
 /// in an `if`, written there or through a local (`t = m * v; length(max(t, 0.0))`,
 /// `dot(faceforward(m * v, e, i), e)`): each copy reads the product where the
