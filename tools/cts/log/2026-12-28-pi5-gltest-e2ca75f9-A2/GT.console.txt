@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of the gl_test image GT (list A2) at e2ca75f9 built with common-images.sh --cases 90,26,25 and V3D_GL_TEST_RECORD_AT_S=180 V3D_GL_TEST_HOLD_S=290 (V3D 7.1; each line carries the UTC time board.sh read it from the console file): the Zephyr part of the record, from the board layer's first line to the record end; the boot loader's lines are left out
+01:19:46 board: watchdog armed
+01:19:46 board: PM watchdog resets the SoC ~300 s after boot (tryboot -> Linux)
+01:19:46 *** Booting Zephyr OS build af17c0c8aa2a ***
+01:19:46 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+01:19:46 v3d_gl_test: build e2ca75f98 (the record at the end or at 180 s)
+01:19:46 board: PM watchdog resets the SoC ~300 s after boot (tryboot -> Linux)
+01:19:46 V3D clock 500000000 -> 960000000 Hz (0)
+01:19:46 v3d_gl_test: the list 90,26,25 (3 cases) on one context
+01:19:46 gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+01:19:46 osal(v3d71): PM watchdog armed (8047 ms left of its period)
+01:19:46 I: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes
+01:19:46 I: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664
+01:19:46 osal(v3d71): V3D 7.1, 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes (identify 0)
+01:19:46 osal(v3d71): ready: carve-out 48 MiB at phys 0x1f51000, GPU VA 0x181000..0x3100000
+01:19:46 yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+01:19:46 yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+01:19:46 gl_test: churn: keep before: 0 held, high-water 0
+01:19:46 gl_test:   churn: the last program's colour, centre (32,32) = 0xffbf8040  want 0xffbf8040  ok  [check 1]
+01:19:46 gl_test:   churn: and a corner          ( 1, 1) = 0xffbf8040  want 0xffbf8040  ok  [check 2]
+01:19:46 gl_test: churn: 1000 cycles, 0 refused; keep held 0 -> 0 (after 200: 0), high-water 0 -> 6720 (after 200: 6720)
+01:19:46 gl_test: case 90 churn: PASS
+01:19:56 gl_test: heavy: 0/3000 kicks ok (8192 tris/kick)
+01:19:56 gl_test: heavy: 250/3000 kicks ok (8192 tris/kick)
+01:19:56 gl_test: heavy: 500/3000 kicks ok (8192 tris/kick)
+01:19:56 gl_test: heavy: 750/3000 kicks ok (8192 tris/kick)
+01:19:56 gl_test: heavy: 1000/3000 kicks ok (8192 tris/kick)
+01:19:56 gl_test: heavy: 1250/3000 kicks ok (8192 tris/kick)
+01:19:56 gl_test: heavy: 1500/3000 kicks ok (8192 tris/kick)
+01:19:56 gl_test: heavy: 1750/3000 kicks ok (8192 tris/kick)
+01:19:56 gl_test: heavy: 2000/3000 kicks ok (8192 tris/kick)
+01:19:56 gl_test: heavy: 2250/3000 kicks ok (8192 tris/kick)
+01:19:56 gl_test: heavy: 2500/3000 kicks ok (8192 tris/kick)
+01:19:56 gl_test: heavy: 2750/3000 kicks ok (8192 tris/kick)
+01:19:56 gl_test: heavy: 3000 kicks, no HWR
+01:19:56 gl_test: case 26 heavy: PASS
+01:19:56 gl_test: stress: 0/6000 kicks ok
+01:19:56 gl_test: stress: 500/6000 kicks ok
+01:19:56 gl_test: stress: 1000/6000 kicks ok
+01:19:56 gl_test: stress: 1500/6000 kicks ok
+01:19:56 gl_test: stress: 2000/6000 kicks ok
+01:19:56 gl_test: stress: 2500/6000 kicks ok
+01:19:56 gl_test: stress: 3000/6000 kicks ok
+01:19:56 gl_test: stress: 3500/6000 kicks ok
+01:19:56 gl_test: stress: 4000/6000 kicks ok
+01:19:56 gl_test: stress: 4500/6000 kicks ok
+01:19:56 gl_test: stress: 5000/6000 kicks ok
+01:19:56 gl_test: stress: 5500/6000 kicks ok
+01:19:56 gl_test: stress: 6000 kicks, no HWR
+01:19:56 gl_test: case 25 stress: PASS
+01:19:56 gl_test: all: 0 of 3 cases failed (3 passed; 0 timed out; first failure case -1 at index -1; second failure case -1; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 4005
+01:19:56 gl_test: done
+01:19:56 v3d_gl_test RECORD (the UART), build e2ca75f98, 16 s after boot: DONE
+01:19:56 --- the OSAL ---
+01:19:56 osal(v3d71): jobs 10000 submitted, 10000 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+01:19:56 osal(v3d71): carve-out 2836992 bytes used now, 2836992 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+01:19:56 osal(v3d71): pending frees: high-water 2/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+01:19:56 log: 0 causes logged once, 0 repeats not printed
+01:19:56 --- the verdicts ---
+01:19:56 
+01:19:56 v3d_gl_test: case 90 PASS
+01:19:56 v3d_gl_test: case 26 PASS
+01:19:56 v3d_gl_test: case 25 PASS
+01:19:56 v3d_gl_test: 3 of 3 cases passed (16951 ms)
+01:19:56 v3d_gl_test: build e2ca75f98
+01:19:56 v3d_gl_test RECORD end, build e2ca75f98
