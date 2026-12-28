@@ -2307,9 +2307,12 @@ pub fn fb_target_channel_mask_n(c: &GlContext, n: u8) -> u8 {
     if c.texture_ref(a.name).and_then(ext_float_texture).is_some_and(|(f, _)| f == GL_RG32F) {
         return 0x3;
     }
-    c.texture_ref(a.name)
-        .and_then(integer_texture_internalformat)
+    let Some(t) = c.texture_ref(a.name) else { return 0xf };
+    integer_texture_internalformat(t)
         .and_then(integer_surf_format)
+        /* one stored packed is its own surface, as a renderbuffer of the
+         * format: it has no channel to keep out */
+        .filter(|&own| integer_texture_surface(t.texfmt) != Some(own))
         .and_then(gles_surf_int_layout)
         .map_or(0xf, |l| (1u8 << l.channels.min(4)) - 1)
 }

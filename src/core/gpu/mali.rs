@@ -41,12 +41,10 @@ pub const SAMPLED_TEXFMTS: u32 =
 /// (pan_format.c:231-241, 388-454, 528; `mali::backend::texel_format`), the
 /// packed one- and two-channel ones included; and a fixed-point depth as the
 /// Z24X8 UNORM words its compare needs (pan_format.c's Z24X8_UNORM row,
-/// [`crate::backend::GLES_TEXFMT_Z24X8`]). Left out, with what the GL core
-/// does instead:
+/// [`crate::backend::GLES_TEXFMT_Z24X8`]). RGB10A2 in the set makes its
+/// surface a colour target too (`backend::rt_format_drawable`). Left out, with
+/// what the GL core does instead:
 ///
-/// - RGB10A2: a class in this set is a colour target too
-///   (`backend::rt_format_drawable`), which src/mali/jm/ does not render yet;
-///   GL_RGB10_A2 is held in RGBA8;
 /// - R8 and RG8, L8, A8 and LA8, RGB565: held in RGBA8, in both reports.
 pub const SAMPLED_TEXFMTS_JM: u64 = {
     use crate::backend::*;
@@ -60,6 +58,7 @@ pub const SAMPLED_TEXFMTS_JM: u64 = {
         GLES_TEXFMT_RGBA32F,
         GLES_TEXFMT_R11G11B10F,
         GLES_TEXFMT_RGB9E5,
+        GLES_TEXFMT_RGB10A2,
         GLES_TEXFMT_RGB10A2UI,
         GLES_TEXFMT_R8_SNORM,
         GLES_TEXFMT_RG8_SNORM,
@@ -127,7 +126,7 @@ pub const DRAW_TARGETS: usize = 4;
 /// back at its shutdown. The constants above are arch 10's; what differs on
 /// arch 7 and is no entry of the back end's table (`mali::backend::jm_table`)
 /// is asked through [`state_per_target`], [`renders_srgb`],
-/// [`renders_rgb10a2`] and [`integer_rt_formats`].
+/// [`sampled_texfmts`] and [`integer_rt_formats`].
 static JOB_MANAGER: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// [`JOB_MANAGER`], from the back end's bring-up and shutdown.
@@ -165,13 +164,6 @@ pub fn integer_rt_formats() -> u32 {
 /// Blend descriptor a target (src/mali/jm/draw.rs). arch 10 could, by its own
 /// Blend descriptors; its path reads the masks of the clear quad alone.
 pub fn state_per_target() -> bool {
-    job_manager()
-}
-
-/// Whether the GPU at hand renders the RGB10_A2 surface
-/// (`backend::GLES_SURF_RGB10_A2`) whether or not it samples the class: a
-/// job manager's does (src/mali/jm/target.rs).
-pub fn renders_rgb10a2() -> bool {
     job_manager()
 }
 

@@ -2653,6 +2653,7 @@ fn texel_format(texfmt: u8) -> Option<TexelFormat> {
         GLES_TEXFMT_RGBA32F => texels(Format::RGBA32F, Order::RGBA, TexelLayout::Texel128, ALL),
         GLES_TEXFMT_R11G11B10F => texels(Format::R11F_G11F_B10F, Order::RGB1, TexelLayout::Texel32, ALL),
         GLES_TEXFMT_RGB9E5 => texels(Format::R9F_G9F_B9F_E5F, Order::RGB1, TexelLayout::Texel32, ALL),
+        GLES_TEXFMT_RGB10A2 => texels(Format::RGB10_A2_UNORM, Order::RGBA, TexelLayout::Texel32, ALL),
         GLES_TEXFMT_RGB10A2UI => texels(Format::RGB10_A2UI, Order::RGBA, TexelLayout::Texel32, ALL),
         GLES_TEXFMT_R8_SNORM => texels(Format::R8_SNORM, Order::RGB1, TexelLayout::Texel8, R),
         GLES_TEXFMT_RG8_SNORM => texels(Format::RG8_SNORM, Order::RGB1, TexelLayout::Texel16, RG),

@@ -814,10 +814,6 @@ pub fn rt_format_drawable(format: u8) -> bool {
         return SRGB_RT;
     }
     if format == GLES_SURF_RGB10_A2 {
-        #[cfg(feature = "gpu-mali")]
-        if crate::gpu::mali::renders_rgb10a2() {
-            return true;
-        }
         return sampled_texfmts() & gles_texfmt_bit(GLES_TEXFMT_RGB10A2) != 0;
     }
     if gles_surf_is_ext_float(format) {

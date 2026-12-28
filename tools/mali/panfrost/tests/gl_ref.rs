@@ -102,7 +102,17 @@ fn the_gl_path_builds_mesa_s_frames() {
     let mut all = Vec::new();
     for d in [dir(), gdir.clone()] {
         let text = std::fs::read_to_string(d.join("scenes.txt")).expect("scenes.txt");
-        all.extend(gl_scene::scenes(&text).into_iter().map(|s| (d.clone(), s)));
+        for s in gl_scene::scenes(&text) {
+            /* a scene of ES 3.0 targets is drawn into renderbuffers, then
+             * into textures, whose storage class is the GL core's choice:
+             * Mesa's frame (into textures) is the reference of both */
+            if s.es3_target() {
+                let mut t = s.clone();
+                t.args.push("--texture-targets".into());
+                all.push((d.clone(), t));
+            }
+            all.push((d.clone(), s));
+        }
     }
     for (sdir, scene) in all {
         names.insert(scene.name.clone());
