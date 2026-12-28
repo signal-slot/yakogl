@@ -16,5 +16,7 @@ pub mod display;
 pub mod gpc;
 #[cfg(any(feature = "vivante", test))]
 pub mod gpu_power;
+#[cfg(test)]
+mod gpu_power_tests;
 pub mod regs;
 pub mod video_pll;
