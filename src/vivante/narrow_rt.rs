@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000 (i.MX8MP): an R8 or RG8 texture drawn into and cleared as the
-//! RGBA8888 surface it is held in keeps 0 in the green and blue it lacks
+//! RGBA8888 surface it is held in (and an RG16F one in its RGBA16F store,
+//! below) keeps 0 in the green and blue it lacks
 //! (family `gc-narrow-target`, tools/cts/x2-gles3-families/; issue #24;
 //! docs/notes/gc-narrow-colour-targets.md).
 //!
@@ -39,11 +40,19 @@
 //! bound_target_absent_channels`, as the PowerVR's frame does for its PBE
 //! swizzle): 0 for an image with all four, an integer image, and an address
 //! that is no colour attachment of the bound framebuffer (a mipmap level,
-//! the back end's own surfaces). Only the RGBA8888 surface is narrowed:
-//! the RGBA16F store of RG16F is another family's (`gc-16f-target`), and
-//! alpha is `GlesDraw::target_alpha_bits`'s already.
+//! the back end's own surfaces). Alpha is `GlesDraw::target_alpha_bits`'s
+//! already.
+//!
+//! An RG16F texture is the same case in the RGBA16F store the GL core holds
+//! it in (four halves, `fb_target_format_n`): the texture unit samples the
+//! halves as they are, so a draw or a clear that wrote blue showed it in the
+//! next look-up (dEQP-GLES3 fbo.render.shared_colorbuffer{,_clear}.
+//! tex2d_rg16f on the Armadillo-X2 at 622b54b4, where rbo_rg16f, which
+//! nothing samples, and the RGB16F ones, which lack no blue, pass). Its blue
+//! is kept at 0 the same way. RGB16F lacks alpha only, so nothing changes
+//! for it; R16F has a surface of its own.
 
-use crate::backend::{GlesDraw, GLES_SURF_RGBA8888};
+use crate::backend::{GlesDraw, GLES_SURF_RGBA16F, GLES_SURF_RGBA8888};
 
 use super::backend::{attachment_format, hw_target_list};
 
@@ -61,20 +70,26 @@ fn slot_gpu(gl: &GlesDraw, slot: u8) -> u64 {
 
 /// The green and blue (bit 1, bit 2) the image of draw slot `slot` lacks,
 /// given the channels its GL format lacks (`absent`, bit 0 R .. bit 3 A, as
-/// `fb_absent_channels_at` answers): only for an RGBA8888 surface, 0 for
-/// every other.
+/// `fb_absent_channels_at` answers): only for a four-channel surface that
+/// holds a narrower format (RGBA8888, RGBA16F), 0 for every other.
 pub fn lacking_green_blue(format: u8, absent: u8) -> u8 {
-    if format != GLES_SURF_RGBA8888 {
+    if !narrowed(format) {
         return 0;
     }
     absent & GREEN_BLUE
+}
+
+/// Is `format` a surface whose green and blue are kept at 0 for a format
+/// that lacks them: RGBA8888 (R8, RG8) and RGBA16F (RG16F)?
+fn narrowed(format: u8) -> bool {
+    matches!(format, GLES_SURF_RGBA8888 | GLES_SURF_RGBA16F)
 }
 
 /// [`lacking_green_blue`] of draw slot `slot`, asking the GL core.
 pub fn slot_lacks(gl: &GlesDraw, slot: u8) -> u8 {
     let gpu = slot_gpu(gl, slot);
     let format = attachment_format(gl, slot);
-    if gpu == 0 || format != GLES_SURF_RGBA8888 {
+    if gpu == 0 || !narrowed(format) {
         return 0;
     }
     lacking_green_blue(format, crate::gl::framebuffer::bound_target_absent_channels(gpu))
@@ -122,16 +137,19 @@ pub fn clear_value(gl: &GlesDraw) -> Option<GlesDraw> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::backend::{GLES_SURF_R8UI, GLES_SURF_RGBA16F, GLES_SURF_XRGB8888};
+    use crate::backend::{GLES_SURF_R8UI, GLES_SURF_XRGB8888};
 
     #[test]
-    fn only_green_and_blue_of_an_rgba8888_surface() {
+    fn only_green_and_blue_of_a_four_channel_surface() {
         /* R8: G, B, A absent; RG8: B, A; RGB8: A */
         assert_eq!(lacking_green_blue(GLES_SURF_RGBA8888, 0xe), 0x6);
         assert_eq!(lacking_green_blue(GLES_SURF_RGBA8888, 0xc), 0x4);
         assert_eq!(lacking_green_blue(GLES_SURF_RGBA8888, 0x8), 0);
         assert_eq!(lacking_green_blue(GLES_SURF_RGBA8888, 0), 0);
-        for other in [GLES_SURF_RGBA16F, GLES_SURF_XRGB8888, GLES_SURF_R8UI] {
+        /* RG16F in four halves: B, A absent; RGB16F: A */
+        assert_eq!(lacking_green_blue(GLES_SURF_RGBA16F, 0xc), 0x4);
+        assert_eq!(lacking_green_blue(GLES_SURF_RGBA16F, 0x8), 0);
+        for other in [GLES_SURF_XRGB8888, GLES_SURF_R8UI] {
             assert_eq!(lacking_green_blue(other, 0xe), 0, "surface {other}");
         }
     }
