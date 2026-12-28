@@ -184,9 +184,13 @@ impl Memory {
 pub struct Excerpt;
 
 impl Excerpt {
-    /// The rows of `mem` that cover `touched`, for chain `chain`; a byte
-    /// that another run's memory of the same chain (`others`) has with
-    /// another value, or not at all, is not defined: `..`. Mesa leaves
+    /// The rows of `mem` that cover `touched`, for chain `chain`; an
+    /// aligned 32-bit word in which another run's memory of the same chain
+    /// (`others`) has another byte, or none, is not defined: `..` for all
+    /// four. The word, not the byte: what was on the stack may be half of a
+    /// pointer, whose upper bytes differ between runs only now and then
+    /// (0x55 or 0x56), so three runs that agree on them do not make them
+    /// Mesa's. Mesa leaves
     /// some bytes as they were, for instance the components of a sysval
     /// slot it does not write (its slots are built on the stack,
     /// `alloca`, Mesa 26.2.1 pan_cmdstream.c:1517-1519).
@@ -203,12 +207,14 @@ impl Excerpt {
             .filter_map(|r| {
                 let b = mem.read(r, 16)?;
                 let hex: String = (0..16)
+                    .step_by(4)
                     .map(|k| {
-                        let same = others.iter().all(|o| o.read(r + k as u64, 1) == Some(&b[k..k + 1]));
-                        if same && !mem.is_undefined(r + k as u64, 1) {
-                            format!("{:02x}", b[k])
+                        let (at, word) = (r + k as u64, &b[k..k + 4]);
+                        let same = others.iter().all(|o| o.read(at, 4) == Some(word));
+                        if same && !mem.is_undefined(at, 4) {
+                            word.iter().map(|x| format!("{x:02x}")).collect()
                         } else {
-                            "..".to_string()
+                            "..".repeat(4)
                         }
                     })
                     .collect();
@@ -954,13 +960,15 @@ mod tests {
         other.add(0x1000, b);
         let rows = Excerpt::rows(0, &m, &[&other], &[(0x1004, 4), (0x1020, 20)]);
         assert_eq!(rows.len(), 3);
-        assert_eq!(rows[1], "row 0 1020 2021222324..262728292a2b2c2d2e2f");
+        assert_eq!(rows[1], "row 0 1020 20212223........28292a2b2c2d2e2f");
         let text = format!("# x\nchain 0 1000\n{}\n", rows.join("\n"));
         let back = Excerpt::parse(&text).unwrap();
         assert_eq!(back[0].0, 0x1000);
         assert_eq!(back[0].1.read(0x1020, 32).unwrap()[0], 0x20);
         assert_eq!(back[0].1.read(0x1010, 1), None);
         assert!(back[0].1.is_undefined(0x1025, 1));
-        assert!(!back[0].1.is_undefined(0x1024, 1));
+        assert!(back[0].1.is_undefined(0x1024, 1));
+        assert!(!back[0].1.is_undefined(0x1023, 1));
+        assert!(!back[0].1.is_undefined(0x1028, 1));
     }
 }
