@@ -41,6 +41,11 @@ pub enum Sysval {
     /// pushed as its first four FAU words (`bi_pick_blend_constants`,
     /// bi_opt_push_ubo.c:91-114).
     BlendConstants,
+    /// The size of the stage's texture `texture` at the level its look-ups
+    /// count from, as ints: `dims` of its width, height and depth, then an
+    /// array's layers (`panfrost_upload_txs_sysval`, pan_cmdstream.c:
+    /// 1085-1125): what `textureSize` reads below arch 9.
+    TextureSize { texture: usize, dims: usize, array: bool },
 }
 
 /// One 32-bit word of a shader's push constants (FAU), in FAU order: a
@@ -135,10 +140,28 @@ pub struct StageInfo<'a> {
     pub writes_global: bool,
 }
 
-/// The value of one sysval component for this draw. `flip_height` is the
-/// target's height when it is top-down ([`DrawCall::flip_y`]).
+/// The word of one sysval component for this draw. `flip_height` is the
+/// target's height when it is top-down ([`DrawCall::flip_y`]); `textures`
+/// the stage's.
 #[inline]
-pub fn sysval(s: Sysval, component: usize, v: &Viewport, flip_height: Option<u32>, blend_color: &[f32; 4]) -> f32 {
+pub fn sysval(
+    s: Sysval,
+    component: usize,
+    v: &Viewport,
+    flip_height: Option<u32>,
+    blend_color: &[f32; 4],
+    textures: &[SampledTexture],
+) -> u32 {
+    if let Sysval::TextureSize { texture, dims, array } = s {
+        /* a texture the draw does not bind has no size */
+        let Some(t) = textures.get(texture) else { return 0 };
+        let depth = if t.volume { t.faces } else { 1 };
+        return match component {
+            c if c < dims => [t.width, t.height, depth].get(c).copied().unwrap_or(0),
+            c if c == dims && array => t.faces,
+            _ => 0,
+        };
+    }
     /* _mesa_get_viewport_xform (Mesa 26.2.1, src/mesa/main/viewport.c:535-561): GL's
      * lower-left origin, depth -1..1 */
     let mut half = [0.5 * v.width as f32, 0.5 * v.height as f32, 0.5 * (v.far - v.near)];
@@ -148,27 +171,35 @@ pub fn sysval(s: Sysval, component: usize, v: &Viewport, flip_height: Option<u32
         half[1] = -half[1];
         centre[1] = h as f32 - centre[1];
     }
-    match (s, component) {
+    let value = match (s, component) {
         (Sysval::ViewportScale, c @ 0..=2) => half[c],
         (Sysval::ViewportOffset, c @ 0..=2) => centre[c],
         (Sysval::BlendConstants, c @ 0..=3) => blend_color[c],
         /* the fourth lane, which Mesa leaves as its stack had it */
         _ => 0.0,
-    }
+    };
+    value.to_bits()
 }
 
 /// The value of one push word for draw `d` (the stage's sysval block
-/// `sysvals`, its GL uniform storage `uniforms`, the target `target_height`
-/// rows high): what `panfrost_emit_const_buf` copies into the push block
+/// `sysvals`, its GL uniform storage `uniforms` and its textures, the target
+/// `target_height` rows high): what `panfrost_emit_const_buf` copies into the push block
 /// (Mesa 26.2.1 pan_cmdstream.c:1590-1651) on every arch. The caller has
 /// checked that the word names a slot of `sysvals` and dwords of
 /// `uniforms`.
 #[inline]
-pub fn push_word<P>(w: PushWord, sysvals: &[Sysval], d: &DrawCall<'_, P>, target_height: u32, uniforms: &[u32]) -> u32 {
+pub fn push_word<P>(
+    w: PushWord,
+    sysvals: &[Sysval],
+    d: &DrawCall<'_, P>,
+    target_height: u32,
+    uniforms: &[u32],
+    textures: &[SampledTexture],
+) -> u32 {
     let flip = d.flip_y.then_some(target_height);
     match w {
         PushWord::Sysval { sysval: s, component } => {
-            sysval(sysvals[s], component, &d.viewport, flip, &d.blend_color).to_bits()
+            sysval(sysvals[s], component, &d.viewport, flip, &d.blend_color, textures)
         }
         PushWord::Constant(c) => c,
         PushWord::Uniform { dword } => uniforms[dword],

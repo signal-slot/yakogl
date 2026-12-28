@@ -8,7 +8,7 @@
 //! `panfrost_emit_sampler_descriptors` (:1934-2043), and
 //! `GENX(pan_sampled_texture_emit)` with its payload
 //! (src/panfrost/lib/pan_texture.c:1064-1127, 1272-1325) for linear 2D
-//! images and cube maps.
+//! images, 2D arrays, cube maps and 3D images.
 //!
 //! The texture descriptor's format word and swizzle are the caller's
 //! (`SampledTexture::format`, `swizzle`): the arch-10 back end's words
@@ -23,7 +23,7 @@
 //! RGBA32UI RGBA (:547, :443). A block format's v7 word is the compressed
 //! format itself (`FMTC`'s pre-v9 column, pan_format.c:231-241, e.g.
 //! ETC2_RGB8 RGB1) where v10's is RGBA8_UNORM with the block layout
-//! beside it: those are refused here ([`NOT_BUILT_TEXTURE_KIND`]).
+//! beside it ([`format_word`]).
 
 use super::super::arena::{Arena, Block};
 use super::super::draw::{flip_compare, SampledTexture, TexelLayout, SEAMLESS_CUBE_MAP};
@@ -32,9 +32,10 @@ use super::super::genxml::shared::{Func, WrapMode};
 use super::super::genxml::v7::{Format, Sampler, SurfaceWithStride, Texture, TextureDimension, TextureLayout};
 use super::packed::Packed;
 
-/// A texture the builder does not build yet: 2D arrays and 3D textures
-/// (ES 3.0).
-pub const NOT_BUILT_TEXTURE_KIND: &str = "mali jm texture: 2D array and 3D textures are not built yet";
+/// A texture of no level, or of several faces that are neither a cube
+/// map's six, a 2D array's layers nor a 3D texture's slices, which the
+/// stager never makes.
+pub const INVALID_TEXTURE_KIND: &str = "mali jm texture: a texture of no GL kind";
 
 /// A texture whose storage layout and block size disagree, which the
 /// stager never makes.
@@ -100,23 +101,29 @@ pub fn sampler(t: &SampledTexture) -> Sampler {
 }
 
 /// The texture descriptor (`GENX(pan_sampled_texture_emit)`,
-/// pan_texture.c:1272-1325, the `PAN_ARCH < 9` arms): 2D, or a cube
-/// (`Dimension = Cube`, one face's extent, `Array size` the faces over 6,
-/// `pan_texture_get_array_size`, :1198-1217), linear texel ordering
+/// pan_texture.c:1272-1325, the `PAN_ARCH < 9` arms): 2D, with a 2D
+/// array's layers the `Array size`; a cube (`Dimension = Cube`, one face's
+/// extent, `Array size` the faces over 6, `pan_texture_get_array_size`,
+/// :1198-1217); or 3D, whose `Depth` is level 0's and whose sample count
+/// is not set (:1306-1309); linear texel ordering
 /// (`pan_modifier_to_layout`, :1132-1144), the levels from 0, LOD 0 to the
 /// last level, the surfaces at `surfaces`.
 pub fn texture(t: &SampledTexture, surfaces: u64) -> Texture {
     Texture {
-        dimension: if t.is_cube() { TextureDimension::CUBE } else { TextureDimension::_2D },
+        dimension: match (t.volume, t.is_cube()) {
+            (true, _) => TextureDimension::_3D,
+            (_, true) => TextureDimension::CUBE,
+            _ => TextureDimension::_2D,
+        },
         format: format_word(t),
         width: t.width,
         height: t.height,
-        sample_count: 1,
+        sample_count: if t.volume { Texture::default().sample_count } else { 1 },
         swizzle: t.swizzle,
         texel_ordering: TextureLayout::LINEAR,
         levels: t.levels,
-        array_size: 1,
-        depth: 1,
+        array_size: if t.array { t.faces } else { 1 },
+        depth: if t.volume { t.faces } else { 1 },
         surfaces,
         minimum_lod: 0.0,
         maximum_lod: (t.levels - 1) as f32,
@@ -124,9 +131,10 @@ pub fn texture(t: &SampledTexture, surfaces: u64) -> Texture {
     }
 }
 
-/// Face `face`, level `l`'s surface (`emit_linear_or_u_tiled_surface`,
+/// Face (or layer) `face`, level `l`'s surface, a 3D texture's level its
+/// one surface at slice 0 (`emit_linear_or_u_tiled_surface`,
 /// pan_texture.c:887-905): its address, row stride and the level's bytes
-/// of one face as the surface stride.
+/// of one face, layer or slice as the surface stride.
 pub fn surface(t: &SampledTexture, face: u32, l: u32) -> SurfaceWithStride {
     let stride = t.level[l as usize].row_stride;
     SurfaceWithStride {
@@ -137,8 +145,10 @@ pub fn surface(t: &SampledTexture, face: u32, l: u32) -> SurfaceWithStride {
 }
 
 /// One stage's texture and sampler tables: the texture descriptors, texture
-/// i at index i, with every texture's surfaces (face-major, level-minor:
-/// "V7 and later treats faces as extra layers", pan_texture.c:1083-1095),
+/// i at index i, with every texture's surfaces (face- or layer-major,
+/// level-minor: "V7 and later treats faces as extra layers",
+/// pan_texture.c:1083-1095; a 3D texture's one a level: "A 3D view emits a
+/// single surface entry at its first Z slice", :1074-1079),
 /// and the samplers, sampler i of texture i; with no texture, no texture
 /// table and Mesa's one workaround sampler at its defaults
 /// (`panfrost_upload_wa_sampler`, pan_cmdstream.c:2013-2020).
@@ -155,15 +165,15 @@ pub fn stage_tables(
         if !blocks_agree(t) {
             return Err(FrameError::Invalid(INVALID_TEXTURE_BLOCKS));
         }
-        if t.array || t.volume || !(t.faces == 1 || t.is_cube()) || t.levels == 0 {
-            return Err(FrameError::NotBuilt(NOT_BUILT_TEXTURE_KIND));
+        if t.levels == 0 || t.faces == 0 || t.faces != 1 && !(t.is_cube() || t.array != t.volume) {
+            return Err(FrameError::Invalid(INVALID_TEXTURE_KIND));
         }
     }
     let table = desc.alloc(Texture::LENGTH * textures.len(), Texture::ALIGN as u64)?;
     for (i, t) in textures.iter().enumerate() {
         let surfaces =
             desc.alloc(SurfaceWithStride::LENGTH * t.plane_count() as usize, SurfaceWithStride::ALIGN as u64)?;
-        for f in 0..t.faces {
+        for f in 0..if t.volume { 1 } else { t.faces } {
             for l in 0..t.levels {
                 let k = (f * t.levels + l) as usize;
                 desc.write(surfaces, k * SurfaceWithStride::LENGTH, &surface(t, f, l).pack()?)?;
@@ -186,7 +196,7 @@ mod tests {
     use super::super::super::frame::FrameError;
     use super::super::super::genxml::shared::{MipmapMode, WrapMode};
     use super::super::packed::Packed;
-    use super::{format_word, stage_tables, INVALID_TEXTURE_BLOCKS, NOT_BUILT_TEXTURE_KIND};
+    use super::{format_word, stage_tables, INVALID_TEXTURE_BLOCKS, INVALID_TEXTURE_KIND};
     use crate::mali::arena::Arena;
     use crate::mali::genxml::{v10, v7};
 
@@ -276,6 +286,33 @@ mod tests {
         assert_eq!(s(5).pointer, super::surface(&t, 1, 0).pointer);
     }
 
+    /// A 2D array and a 3D texture of three images: the array has a
+    /// surface a layer and level, layer-major, and its layers in the
+    /// descriptor; the 3D texture one surface a level and its depth.
+    #[test]
+    fn an_array_and_a_volume_have_their_own_surfaces() {
+        let mut mem = vec![0u8; 1 << 14];
+        let mut desc = Arena::new("desc", 0x1000_0000, &mut mem).unwrap();
+        let array = SampledTexture { array: true, ..etc1(3) };
+        let volume = SampledTexture { volume: true, layout: TexelLayout::Texel32, block_bytes: 0, ..etc1(3) };
+        let (table, _) = stage_tables(&mut desc, &mut Packed::default(), &[array, volume]).unwrap();
+        let table = table.expect("a texture table");
+        let at = |i: usize| {
+            let b = &desc.bytes(table).unwrap()[i * v7::Texture::LENGTH..][..v7::Texture::LENGTH];
+            v7::Texture::unpack(b.try_into().unwrap()).unwrap()
+        };
+        let (a, v) = (at(0), at(1));
+        assert_eq!((a.dimension, a.array_size, a.levels), (v7::TextureDimension::_2D, 3, 5));
+        assert_eq!((v.dimension, v.array_size, v.depth, v.levels), (v7::TextureDimension::_3D, 1, 3, 5));
+        /* the array's 15 surfaces, then the volume's 5 */
+        let s = |o: u64, k: usize| {
+            let o = (o - 0x1000_0000) as usize + k * v7::SurfaceWithStride::LENGTH;
+            v7::SurfaceWithStride::unpack(mem[o..o + v7::SurfaceWithStride::LENGTH].try_into().unwrap()).unwrap()
+        };
+        assert_eq!(s(a.surfaces, 11).pointer, array.face_gpu(2, 1));
+        assert_eq!((s(v.surfaces, 1).pointer, s(v.surfaces, 1).surface_stride), (volume.face_gpu(0, 1), 64 * 4));
+    }
+
     /// The Orange Pi Zero 2W's G31 reports the three ETC2 formats the
     /// stager samples: `TEXTURE_FEATURES0` read on the board
     /// (docs/notes/pre-study-orange-pi-zero-2w.md) has the bit of each
@@ -290,7 +327,7 @@ mod tests {
     }
 
     /// A block format whose size is not its layout's is the caller's
-    /// error, a 2D array or 3D texture is not built.
+    /// error, and so is a texture of no GL kind.
     #[test]
     fn what_is_refused_is_named() {
         let mut mem = vec![0u8; 1 << 14];
@@ -305,13 +342,13 @@ mod tests {
             stage_tables(&mut desc, &mut Packed::default(), &[texels_with_bytes]),
             Err(FrameError::Invalid(_))
         ));
-        for t in [SampledTexture { array: true, ..etc1(3) }, SampledTexture { volume: true, ..etc1(3) }] {
+        let both = SampledTexture { array: true, volume: true, ..etc1(3) };
+        for t in [etc1(3), both, SampledTexture { levels: 0, ..etc1(1) }] {
             assert!(matches!(
                 stage_tables(&mut desc, &mut Packed::default(), &[t]),
-                Err(FrameError::NotBuilt(NOT_BUILT_TEXTURE_KIND))
+                Err(FrameError::Invalid(INVALID_TEXTURE_KIND))
             ));
         }
-        assert!(NOT_BUILT_TEXTURE_KIND.contains("2D array and 3D") && !NOT_BUILT_TEXTURE_KIND.contains("block"));
     }
 
     /// The `MALI_*` format numbers of the formats `texel_format` lists are

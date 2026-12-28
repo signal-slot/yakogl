@@ -2870,7 +2870,7 @@ fn emit_stage_uniforms(
     let sysvals = desc.alloc(16 * m.info.sysvals.len(), 16)?;
     for (i, s) in m.info.sysvals.iter().enumerate() {
         for c in 0..4 {
-            desc.write(sysvals, 16 * i + 4 * c, &sysval(*s, c, v, flip, blend).to_le_bytes())?;
+            desc.write(sysvals, 16 * i + 4 * c, &sysval(*s, c, v, flip, blend, textures).to_le_bytes())?;
         }
     }
     /* the uniform block the shader loads (`check_draw` checked its rows) */
@@ -2916,7 +2916,7 @@ fn emit_stage_uniforms(
         }
         for (i, w) in m.info.push.iter().enumerate() {
             /* `check_draw` checked the dwords */
-            let value = push_word(*w, m.info.sysvals, d, target_height, uniforms);
+            let value = push_word(*w, m.info.sysvals, d, target_height, uniforms, textures);
             desc.write(b, 4 * i, &value.to_le_bytes())?;
         }
         Some(b)
