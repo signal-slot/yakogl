@@ -30,7 +30,10 @@
 #            context) instead of the sample's default list: am62p
 #            CONFIG_GL_TEST_CASES=LIST; pi4 CONFIG_V3D_GL_TEST_CASE=N for one
 #            case (a fresh context), else CONFIG_V3D_GL_TEST_CASES=LIST. The
-#            i.MX8MP's gl_test has no list option: refused there. Other
+#            i.MX8MP's gl_test has no list option: refused there. A list of
+#            one number is not a list: it becomes CONFIG_V3D_GL_TEST_CASE=N
+#            (one case on a fresh context). pi4/reterminal/pi5 refuse a list
+#            longer than the image's MAX_CASES (read from its main_*.c). Other
 #            rows (glmark2) are unchanged.
 # --pipe     compile with gcc's -pipe (-DEXTRA_CFLAGS=-pipe) on every row
 # MSAA_FBO=1 (environment): every gl_test row also gets -DEXTRA_CONF_FILE=msaa-fbo.conf
@@ -173,6 +176,17 @@ pi5)
 esac
 [ "${V3D_GL_TEST_MRT4:-}" != 1 ] || case "$BOARD" in pi4 | reterminal | pi5) ;; *) die "V3D_GL_TEST_MRT4=1 is for the V3D boards (pi4, reterminal, pi5), not $BOARD" ;; esac
 [ -z "$CASES" ] || [ "$BOARD" != imx8mp ] || die "--cases: gl_test has no case-list option (the i.MX8MP)"
+# a list longer than the image parses is refused at boot (after about 7 minutes): refuse it here.
+# The limit is MAX_CASES of the board's image source; am62p's main has a literal 64, no macro.
+if [ -n "$CASES" ]; then
+    case "$BOARD" in pi4 | reterminal) CSRC=main_rpi4.c ;; pi5) CSRC=main_rpi5.c ;; *) CSRC= ;; esac
+    if [ -n "$CSRC" ]; then
+        MAXC=$(sed -n 's/^#define MAX_CASES[[:space:]]\{1,\}\([0-9]\{1,\}\).*/\1/p' "$REPO/driver/samples/zephyr/gl_test/src/$CSRC")
+        [[ $MAXC =~ ^[0-9]+$ ]] || die "cannot read MAX_CASES from driver/samples/zephyr/gl_test/src/$CSRC"
+        NCASES=$(tr ',' '\n' <<<"$CASES" | wc -l)
+        [ "$NCASES" -le "$MAXC" ] || die "--cases has $NCASES entries; the $BOARD gl_test image takes at most $MAXC (MAX_CASES in $CSRC): split the list"
+    fi
+fi
 # the record deadline and the watchdog hold of the V3D gl_test image (Kconfig defaults 75 and 200)
 REC_AT=${V3D_GL_TEST_RECORD_AT_S:-} HOLD=${V3D_GL_TEST_HOLD_S:-}
 if [ -n "$REC_AT$HOLD" ]; then
