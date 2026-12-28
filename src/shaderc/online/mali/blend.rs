@@ -48,7 +48,7 @@
 //! blend_case*.words, the shim driver's; tests.rs).
 
 use super::bir::{clamp, Dest, Idx, Ins, Op, Prog, RegFmt, Src, Swz};
-pub use super::blend_nir::{Base, Channel, Factor, Func, Key, Target};
+pub use super::blend_nir::{Base, Channel, Factor, Func, Key, RawTarget, RawType, Target};
 use super::blend_nir::{Intr, Kind, Nir, Op as N};
 use super::select::{alu, split};
 #[cfg(any(test, feature = "host-test"))]

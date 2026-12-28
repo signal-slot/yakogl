@@ -44,7 +44,7 @@ use super::program::{AttributeBase, MessagePreload as Msg, Program, ProgramInfo,
 use super::repeat::{
     AttributeBlocks, FragmentState, LastJob, Programs, StageConstants, SysvalState, TextureBlocks, SYSVALS_KEPT,
 };
-use super::target::TileFormat;
+use super::target::{register_format, TileFormat};
 use super::texture;
 
 /// An instanced draw whose vertex and instance counts do not fit the
@@ -511,6 +511,14 @@ pub(super) fn blend_off() -> Result<[u8; 16], FrameError> {
     Ok(b)
 }
 
+/// Whether blend `b` (None: off) into layout `t`, with a channel written and
+/// not opaque, is a blend shader's (`panfrost_get_blend`,
+/// G/pan_context.c:170-200): any into a layout the fixed-function unit does
+/// not blend, a colour mask alone too.
+pub fn needs_shader(b: Option<&blend::Blending>, colour: &[f32; 4], t: TargetFormat) -> bool {
+    t.raw().is_some() || b.is_some_and(|b| blend::needs_shader(b, colour))
+}
+
 /// Render target 0's Blend descriptor (`panfrost_emit_blend`,
 /// G/pan_cmdstream.c:285-427): off for a target no channel of which is
 /// written; a blend shader's when the blend needs one; else opaque or fixed
@@ -532,7 +540,7 @@ fn blend_descriptor(
      * it reads differ (`panfrost_get_blend`, G/pan_context.c:170-200), is
      * a blend shader's, which the caller names; an opaque blend never is
      * (:186-187) */
-    let needs_shader = !bi.opaque && d.blend.as_ref().is_some_and(|b| blend::needs_shader(b, &d.blend_color));
+    let needs_shader = !bi.opaque && needs_shader(d.blend.as_ref(), &d.blend_color, t);
     match (needs_shader, d.blend_shader) {
         (true, Some(pc)) => return blend_shader_descriptor(d, bi, &f, pc),
         (true, None) => return Err(FrameError::NotBuilt(NOT_BUILT_BLEND_SHADER)),
@@ -555,7 +563,10 @@ fn blend_descriptor(
     if mode == BlendMode::FIXED_FUNCTION && memory_format & 0xff == RgbComponentOrder::RGB1.0 {
         memory_format = memory_format & !0xff | RgbComponentOrder::RGBA.0;
     }
-    let register_format = d.fs.info.blend_types[0];
+    let mut register = d.fs.info.blend_types[0];
+    if d.fs.info.untyped_colour_outputs {
+        register = register_format(register, t);
+    }
     let b = Blend {
         load_destination: bi.load_dest,
         enable: true,
@@ -571,7 +582,11 @@ fn blend_descriptor(
                 rt: 0,
                 alpha_zero_nop: !bi.opaque && bi.alpha_zero_nop,
                 alpha_one_store: !bi.opaque && bi.alpha_one_store,
-                conversion: InternalConversion { memory_format, register_format, ..InternalConversion::default() },
+                conversion: InternalConversion {
+                    memory_format,
+                    register_format: register,
+                    ..InternalConversion::default()
+                },
             },
             ..InternalBlend::default()
         },

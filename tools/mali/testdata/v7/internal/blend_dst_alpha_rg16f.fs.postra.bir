@@ -1,0 +1,9 @@
+block0 {
+        r1 = LSHIFT_AND.i32 r60, #0x1f, #0x0.b0
+        r1:r2 = LD_TILE.v4.f16 #0xff000000, r1, #0xcf010
+        r0 = FADD.v2f16 r0, r1
+        r1 = MOV.i32 #0x0
+        r0 = BLEND.f16 r0:r1, r60, #0x9, #0xcf010, _.h00, sr_count:2, sr_count_2:2
+        JUMP r48
+}
+

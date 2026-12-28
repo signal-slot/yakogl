@@ -11,7 +11,7 @@
 //! The arch-7 (Bifrost, the Mali-G31) frame shaders that load a kept
 //! colour target or depth/stencil buffer into the tile buffers before a
 //! frame's draws (`pan_preload_get_shader`, pan_fb_preload.c:375-575,
-//! for one single-sampled 2D surface each), compiled by our own Bifrost
+//! for single-sampled 2D surfaces), compiled by our own Bifrost
 //! compile ([`compile_bifrost`]) as arch 10's are by the Valhall back end
 //! (super::super::preload).
 //!
@@ -24,9 +24,11 @@
 //! an `LD_VAR` of input 0 (two fp32 components: a message the compile
 //! preloads), then
 //!
-//! - colour (`FRAG_RESULT_DATA0;float`): a `texs_2d_pan` of texture 0 at
-//!   LOD 0, stored through blend descriptor 0 with no ATEST (`is_blit`:
-//!   `skip_atest`, bifrost_nir.c:929-939);
+//! - colour (`FRAG_RESULT_DATA<rt>;float`, `;uint` or `;int`, one a kept
+//!   target): a `texs_2d_pan` (`texc0_pan` of an integer one) of each
+//!   target's texture at LOD 0, each stored through its target's blend
+//!   descriptor with no ATEST (`is_blit`: `skip_atest`,
+//!   bifrost_nir.c:929-939);
 //! - depth (`FRAG_RESULT_DEPTH;float`), stencil (`FRAG_RESULT_STENCIL;uint`)
 //!   or both, in that order from texture 0: the depth view's red through a
 //!   `texs_2d_pan`, the stencil view's green through a `texc0_pan` (a
@@ -68,11 +70,35 @@ const FRAG_RESULT_DEPTH: u8 = 0;
 const FRAG_RESULT_STENCIL: u8 = 1;
 const FRAG_RESULT_DATA0: u8 = 4;
 
+/// The most targets a colour program loads: ES 3.0's four, of the
+/// hardware's eight.
+pub const COLOUR_TARGETS: usize = 4;
+
+/// What a target's channels are loaded and stored as
+/// (`pan_preload_get_key`'s view type, pan_fb_preload.c:700-742: the pure
+/// integer formats' own, float for every other).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColourType {
+    Float,
+    Uint,
+    Int,
+}
+
+impl ColourType {
+    fn alu(self) -> AluType {
+        match self {
+            ColourType::Float => AluType::FLOAT32,
+            ColourType::Uint => AluType::UINT32,
+            ColourType::Int => AluType::INT32,
+        }
+    }
+}
+
 /// Which frame shader.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kept {
-    /// The colour target (a float view).
-    Colour,
+    /// The colour targets kept, each by its type, at its index.
+    Colour([Option<ColourType>; COLOUR_TARGETS]),
     /// The depth/stencil buffer's planes named.
     DepthStencil { z: bool, s: bool },
 }
@@ -123,28 +149,54 @@ fn texs(b: &mut Builder, x: DefId, y: DefId, texture: u32) -> R<DefId> {
     b.intrinsic(NirIntrinsic::Texs2dPan, 0, 32, &[x, y], &ix).map_err(oom)
 }
 
-/// A uint look-up of texture `texture` at LOD 0 whose green is read
-/// (`texc0_pan` of the descriptor `desc` made).
-fn texc_green(b: &mut Builder, x: DefId, y: DefId, desc: DefId) -> R<DefId> {
-    let (_, flags) = texc_txl_zero_2d(AluType::UINT32, 0, 0, 0b10);
-    let ix = [Ix::Set(NirIndex::DestType, AluType::UINT32.0 as i32), Ix::Set(NirIndex::Flags, flags)];
+/// An integer look-up at LOD 0 whose channels `mask` are read (`texc0_pan`
+/// of the descriptor `desc`, which names the texture).
+fn texc(b: &mut Builder, x: DefId, y: DefId, desc: DefId, ty: AluType, mask: u32) -> R<DefId> {
+    let (_, flags) = texc_txl_zero_2d(ty, 0, 0, mask);
+    let ix = [Ix::Set(NirIndex::DestType, ty.0 as i32), Ix::Set(NirIndex::Flags, flags)];
     b.intrinsic(NirIntrinsic::Texc0Pan, 0, 32, &[x, y, desc], &ix).map_err(oom)
 }
 
-/// The colour program's NIR.
-fn colour_nir(sh: &mut Shader) -> R<()> {
+/// The colour program's NIR: the look-up of each kept target in turn, the
+/// textures counted over the kept ones, then a BLEND each through the
+/// target's own descriptor. A `uint` or `int` look-up is no TEXS: its
+/// descriptor (every channel) is a constant, made ahead of the coordinate's
+/// 0 for the first texture, at its look-up for a later one.
+fn colour_nir(sh: &mut Shader, targets: &[Option<ColourType>; COLOUR_TARGETS]) -> R<()> {
     let at = sh.before_impl();
     let mut b = Builder::at(sh, at);
+    let kept = || targets.iter().enumerate().filter_map(|(rt, t)| t.map(|t| (rt as u8, t)));
     let bary = barycentric(&mut b)?;
+    let desc = |b: &mut Builder, ty: AluType, texture: u32| {
+        b.imm(32, u64::from(texc_txl_zero_2d(ty, texture, 0, 0xf).0)).map_err(oom)
+    };
+    let mut early = match kept().next() {
+        Some((_, t)) if t != ColourType::Float => Some(desc(&mut b, t.alu(), 0)?),
+        _ => None,
+    };
     let zero = b.imm(32, 0).map_err(oom)?;
     let (x, y) = coordinate(&mut b, zero, bary)?;
-    let t = texs(&mut b, x, y, 0)?;
+    let mut texels = [zero; COLOUR_TARGETS];
+    for (texture, (_, t)) in kept().enumerate() {
+        texels[texture] = match t {
+            ColourType::Float => texs(&mut b, x, y, texture as u32)?,
+            _ => {
+                let d = match early.take() {
+                    Some(d) => d,
+                    None => desc(&mut b, t.alu(), texture as u32)?,
+                };
+                texc(&mut b, x, y, d, t.alu(), 0xf)?
+            }
+        };
+    }
     let cov = b.intrinsic(NirIntrinsic::LoadCumulativeCoveragePan, 0, 32, &[], &[]).map_err(oom)?;
-    let desc = b.intrinsic(NirIntrinsic::LoadBlendDescriptorPan, 0, 64, &[], &[Ix::Set(NirIndex::Base, 0)]);
-    let desc = desc.map_err(oom)?;
-    let io = IoSemantics { location: FRAG_RESULT_DATA0, num_slots: 1, ..Default::default() };
-    let ix = [Ix::Io(io), Ix::Set(NirIndex::SrcType, AluType::FLOAT32.0 as i32)];
-    b.intrinsic(NirIntrinsic::BlendPan, 0, 0, &[cov, desc, t], &ix).map_err(oom)?;
+    for (texture, (rt, t)) in kept().enumerate() {
+        let base = [Ix::Set(NirIndex::Base, i32::from(rt))];
+        let desc = b.intrinsic(NirIntrinsic::LoadBlendDescriptorPan, 0, 64, &[], &base).map_err(oom)?;
+        let io = IoSemantics { location: FRAG_RESULT_DATA0 + rt, num_slots: 1, ..Default::default() };
+        let ix = [Ix::Io(io), Ix::Set(NirIndex::SrcType, t.alu().0 as i32)];
+        b.intrinsic(NirIntrinsic::BlendPan, 0, 0, &[cov, desc, texels[texture]], &ix).map_err(oom)?;
+    }
     Ok(())
 }
 
@@ -168,7 +220,7 @@ fn zs_nir(sh: &mut Shader, z: bool, s: bool) -> R<()> {
             Some(d) => d,
             None => desc(&mut b, 1)?,
         };
-        Some(texc_green(&mut b, x, y, d)?)
+        Some(texc(&mut b, x, y, d, AluType::UINT32, 0b10)?)
     } else {
         None
     };
@@ -193,7 +245,8 @@ fn zs_nir(sh: &mut Shader, z: bool, s: bool) -> R<()> {
 /// with an empty body).
 pub fn build_nir(sh: &mut Shader, kept: Kept) -> R<()> {
     match kept {
-        Kept::Colour => colour_nir(sh),
+        Kept::Colour(targets) if targets.iter().any(Option::is_some) => colour_nir(sh, &targets),
+        Kept::Colour(_) => Err(PassError::Refused { pass: PASS, shape: "a colour preload of no target" }),
         Kept::DepthStencil { z, s } if z || s => zs_nir(sh, z, s),
         Kept::DepthStencil { .. } => {
             Err(PassError::Refused { pass: PASS, shape: "a depth/stencil preload of no plane" })
@@ -204,7 +257,10 @@ pub fn build_nir(sh: &mut Shader, kept: Kept) -> R<()> {
 /// `info.outputs_written` of `kept`'s program.
 pub fn outputs_written(kept: Kept) -> u64 {
     match kept {
-        Kept::Colour => 1 << FRAG_RESULT_DATA0,
+        Kept::Colour(targets) => (0..COLOUR_TARGETS)
+            .filter(|&rt| targets[rt].is_some())
+            .map(|rt| 1 << (FRAG_RESULT_DATA0 as usize + rt))
+            .sum(),
         Kept::DepthStencil { z, s } => u64::from(z) << FRAG_RESULT_DEPTH | u64::from(s) << FRAG_RESULT_STENCIL,
     }
 }
@@ -235,7 +291,7 @@ fn compile_in(a: &Arena<'_>, kept: Kept, gpu_id: u32) -> R<BifrostPreload> {
     let c = compile_bifrost(&mut sh, &mut opts, None)
         .map_err(|_| PassError::Refused { pass: PASS, shape: "the Bifrost compile refused a frame shader" })?;
     let textures = match kept {
-        Kept::Colour => 1,
+        Kept::Colour(targets) => targets.iter().flatten().count() as u32,
         Kept::DepthStencil { z, s } => u32::from(z) + u32::from(s),
     };
     Ok(BifrostPreload {

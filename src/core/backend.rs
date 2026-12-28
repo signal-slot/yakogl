@@ -772,9 +772,10 @@ pub static HOST_FLOAT_RT_FORMATS: core::sync::atomic::AtomicU32 = core::sync::at
 /// GC7000 (the PE's sRGB bit) and the V3D (the TLB's SRGB8_ALPHA8 output
 /// format over a 16F tile buffer) do (docs/es3/srgb.md), and of the Malis the
 /// job manager's (`gpu::mali::renders_srgb`, asked by
-/// [`rt_format_drawable`]). A back end that cannot (arch 10's Mali) has the GL core accept the renderbuffer or texture
-/// level (ES 3.0 requires the format) and refuse a draw or clear into it by
-/// name rather than storing linear values as if they were encoded.
+/// [`rt_format_drawable`]). A back end that cannot (arch 10's Mali) has the
+/// GL core accept the renderbuffer or texture level (ES 3.0 requires the
+/// format) and refuse a draw or clear into it by name rather than storing
+/// linear values as if they were encoded.
 pub const SRGB_RT: bool = cfg!(any(feature = "gpu-powervr", feature = "gpu-vivante", feature = "gpu-v3d"));
 
 /// Host tests only: a test back end that claims to render the sRGB surface,
@@ -782,12 +783,24 @@ pub const SRGB_RT: bool = cfg!(any(feature = "gpu-powervr", feature = "gpu-vivan
 #[cfg(feature = "host-test")]
 pub static HOST_SRGB_RT: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
+/// Does the GPU at hand take a colour mask and a blend enable per render
+/// target, and are its R, RG and other partial formats narrowed by them
+/// (`gl::draw`, `gl::framebuffer`)? A job manager's Mali answers here
+/// (`gpu::mali::state_per_target`); the V3D's is a constant of the GL core.
+pub fn state_per_target() -> bool {
+    #[cfg(feature = "gpu-mali")]
+    return crate::gpu::mali::state_per_target();
+    #[cfg(not(feature = "gpu-mali"))]
+    false
+}
+
 /// Can this build's back end render into the surface? Everything but the
 /// integer, sRGB and RGB10_A2 surfaces is a yes (those were always in); an
 /// integer one needs its bit in [`INTEGER_RT_FORMATS`], the sRGB one
 /// [`SRGB_RT`], and [`GLES_SURF_RGB10_A2`] the class's bit in the sampled
 /// set ([`sampled_texfmts`]): a back end that samples the class renders it,
-/// and one that cannot render it keeps the class out of its set.
+/// and one that cannot render it keeps the class out of its set. On a Mali
+/// the GPU at hand answers for each of the three (`gpu::mali`).
 pub fn rt_format_drawable(format: u8) -> bool {
     if gles_surf_is_srgb(format) {
         #[cfg(feature = "host-test")]
@@ -801,6 +814,10 @@ pub fn rt_format_drawable(format: u8) -> bool {
         return SRGB_RT;
     }
     if format == GLES_SURF_RGB10_A2 {
+        #[cfg(feature = "gpu-mali")]
+        if crate::gpu::mali::renders_rgb10a2() {
+            return true;
+        }
         return sampled_texfmts() & gles_texfmt_bit(GLES_TEXFMT_RGB10A2) != 0;
     }
     if gles_surf_is_ext_float(format) {
@@ -815,12 +832,12 @@ pub fn rt_format_drawable(format: u8) -> bool {
     if !gles_surf_is_integer(format) {
         return true;
     }
+    #[cfg(not(feature = "gpu-mali"))]
     #[allow(unused_mut)]
     let mut mask = INTEGER_RT_FORMATS;
     #[cfg(feature = "gpu-mali")]
-    if !crate::gpu::mali::renders_integers() {
-        mask = 0;
-    }
+    #[allow(unused_mut)]
+    let mut mask = crate::gpu::mali::integer_rt_formats();
     #[cfg(feature = "host-test")]
     {
         mask |= HOST_INTEGER_RT_FORMATS.load(core::sync::atomic::Ordering::Relaxed);

@@ -15,11 +15,15 @@
 //! is its UNORM one with the conversion's sRGB bit (`BFMT_SRGB`, :65-67)
 //! and the `sRGB` bits of the render target and the blend descriptor
 //! (`GENX(pan_emit_linear_color_attachment)`, L/pan_desc.c:821-843;
-//! `panfrost_emit_blend`, src/gallium/drivers/panfrost/pan_cmdstream.c:330).
+//! `panfrost_emit_blend`, src/gallium/drivers/panfrost/pan_cmdstream.c:330). A half float or
+//! integer layout is not in that table below arch 9: it is held raw in its
+//! own bytes and converted by its own format word (:691-709), and every
+//! blend and colour mask of it is a blend shader's ([`blend_target`]).
 
-use super::super::draw::TargetFormat;
+use super::super::draw::{RawFormat, RawType, TargetFormat};
 use super::super::genxml::shared::RgbComponentOrder;
-use super::super::genxml::v7::{ColorBufferInternalFormat as Internal, ColorFormat, Format};
+use super::super::genxml::v7::{ColorBufferInternalFormat as Internal, ColorFormat, Format, RegisterFileFormat};
+use crate::shaderc::online::mali::blend as sb;
 
 /// One layout's words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,6 +85,103 @@ pub fn tile_format(f: TargetFormat) -> Option<TileFormat> {
             texture: (rgba8.texture.0 | SRGB, rgba8.texture.1),
             ..rgba8
         },
-        TargetFormat::Rgba16f | TargetFormat::Rgba32i | TargetFormat::Rgba32ui => return None,
+        TargetFormat::Rgb10A2 => TileFormat {
+            internal: Internal::R10G10B10A2,
+            writeback: ColorFormat::R10G10B10A2,
+            blend: [Format::RGB10_A2_TB.0 << 12 | RGBA; 2],
+            texture: (Format::RGB10_A2_UNORM.0 << 12 | RGBA, s(0, 1, 2, 3)),
+            ..rgba8
+        },
+        TargetFormat::Rgba16f | TargetFormat::Rgba32i | TargetFormat::Rgba32ui | TargetFormat::Raw(_) => {
+            let r = f.raw()?;
+            let word = raw_word(r)?;
+            let (internal, writeback) = match r.bytes() {
+                1 => (Internal::RAW8, ColorFormat::RAW8),
+                2 => (Internal::RAW16, ColorFormat::RAW16),
+                4 => (Internal::RAW32, ColorFormat::RAW32),
+                8 => (Internal::RAW64, ColorFormat::RAW64),
+                16 => (Internal::RAW128, ColorFormat::RAW128),
+                _ => return None,
+            };
+            TileFormat {
+                internal,
+                writeback,
+                swizzle: s(0, 1, 2, 3),
+                blend: [word; 2],
+                srgb: false,
+                texture: (word, s(0, 1, 2, 3)),
+            }
+        }
     })
+}
+
+/// The format's own word (`GENX(pan_pipe_format)`, L/pan_format.c): the
+/// missing channels in RGB1 order below four (R001 and RG01 on v7).
+fn raw_word(r: RawFormat) -> Option<u32> {
+    use RawType::{Float, Int, Uint};
+    let format = match (r.ty, r.channels, r.bits) {
+        (Float, 1, 16) => Format::R16F,
+        (Float, 2, 16) => Format::RG16F,
+        (Float, 4, 16) => Format::RGBA16F,
+        (Int, 1, 8) => Format::R8I,
+        (Int, 1, 16) => Format::R16I,
+        (Int, 1, 32) => Format::R32I,
+        (Int, 2, 8) => Format::RG8I,
+        (Int, 2, 16) => Format::RG16I,
+        (Int, 2, 32) => Format::RG32I,
+        (Int, 4, 8) => Format::RGBA8I,
+        (Int, 4, 16) => Format::RGBA16I,
+        (Int, 4, 32) => Format::RGBA32I,
+        (Uint, 1, 8) => Format::R8UI,
+        (Uint, 1, 16) => Format::R16UI,
+        (Uint, 1, 32) => Format::R32UI,
+        (Uint, 2, 8) => Format::RG8UI,
+        (Uint, 2, 16) => Format::RG16UI,
+        (Uint, 2, 32) => Format::RG32UI,
+        (Uint, 4, 8) => Format::RGBA8UI,
+        (Uint, 4, 16) => Format::RGBA16UI,
+        (Uint, 4, 32) => Format::RGBA32UI,
+        (Uint, 4, 10) => Format::RGB10_A2UI,
+        _ => return None,
+    };
+    let order = if r.channels == 4 { RgbComponentOrder::RGBA } else { RgbComponentOrder::RGB1 };
+    Some(format.0 << 12 | order.0)
+}
+
+/// The target of a blend shader (Mesa's `rt_state->format`) for layout `f`;
+/// None for one the frame does not draw into.
+pub fn blend_target(f: TargetFormat) -> Option<sb::Target> {
+    Some(match f {
+        TargetFormat::Rgba8888 => sb::Target::Rgba8,
+        TargetFormat::Xrgb8888 => sb::Target::Xrgb8888,
+        TargetFormat::Rgb565 => sb::Target::Rgb565,
+        TargetFormat::Srgb8A8 => sb::Target::Srgb8A8,
+        TargetFormat::Rgb10A2 => sb::Target::Rgb10A2,
+        _ => {
+            let r = f.raw()?;
+            let ty = match (r.ty, r.bits) {
+                (RawType::Float, _) => sb::RawType::Float16,
+                (RawType::Int, 32) => sb::RawType::Int32,
+                (RawType::Int, _) => sb::RawType::Int16,
+                (RawType::Uint, 32) => sb::RawType::Uint32,
+                (RawType::Uint, _) => sb::RawType::Uint16,
+            };
+            sb::Target::Raw(sb::RawTarget { channels: r.channels, ty, memory_format: raw_word(r)? })
+        }
+    })
+}
+
+/// The register format of an untyped colour the fragment program writes as
+/// `r` into layout `f` (`GENX(pan_fixup_blend_type)`,
+/// `ProgramInfo::untyped_colour_outputs`): an integer layout stores the
+/// words as its own base type, the bits as they are.
+pub fn register_format(r: RegisterFileFormat, f: TargetFormat) -> RegisterFileFormat {
+    use RegisterFileFormat as R;
+    match (f.raw().map(|f| f.ty), r) {
+        (Some(RawType::Int), R::F16) => R::I16,
+        (Some(RawType::Int), R::F32) => R::I32,
+        (Some(RawType::Uint), R::F16) => R::U16,
+        (Some(RawType::Uint), R::F32) => R::U32,
+        _ => r,
+    }
 }

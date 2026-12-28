@@ -1,0 +1,14 @@
+block0 {
+32      %26 = MOV.i32 r0
+32      %27 = MOV.i32 r1
+32      %21 = MOV.i32 r60
+32x4    %5 = TEXS_2D.f32.lod_mode %26, %27, sampler_index:0, texture_index:0
+32      %13, %14, %15, %16 = SPLIT.i32 %5^
+32x4    %6 = TEXS_2D.f32.lod_mode %26^, %27^, sampler_index:0, texture_index:1
+32      %17, %18, %19, %20 = SPLIT.i32 %6^
+32x4    %22 = COLLECT.i32 %13^, %14^, %15^, %16^ 
+32      %23 = BLEND.f32 %22^, %21, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:4, sr_count_2:2
+32x4    %24 = COLLECT.i32 %17^, %18^, %19^, %20^ 
+32      %25 = BLEND.f32 %24^, %21^, blend_descriptor_2, blend_descriptor_2[1], _.h00, sr_count:4, sr_count_2:2
+}
+

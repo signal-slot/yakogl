@@ -56,6 +56,29 @@ RGBA = "0.25,0.5,0.75,1"
 # name: (Mesa's program name, the scene's gl_ref.py arguments)
 PROGRAMS = {
     "preload_colour": ("pan_preload([FRAG_RESULT_DATA0;float;2D;samples=1])", ["--second-frame"]),
+    "preload_colour_uint": (
+        "pan_preload([FRAG_RESULT_DATA0;uint;2D;samples=1])", ["--second-frame", "--target", "rgba8ui"]
+    ),
+    "preload_colour_int": (
+        "pan_preload([FRAG_RESULT_DATA0;int;2D;samples=1])", ["--second-frame", "--target", "rgba8i"]
+    ),
+    # several targets: one look-up and one BLEND a kept one
+    "preload_mrt2": (
+        "pan_preload([FRAG_RESULT_DATA0;float;2D;samples=1],[FRAG_RESULT_DATA1;float;2D;samples=1])",
+        ["--second-frame", "--target", "rgba8,rgba8"],
+    ),
+    "preload_mrt4": (
+        "pan_preload([FRAG_RESULT_DATA0;float;2D;samples=1],[FRAG_RESULT_DATA1;float;2D;samples=1],[FRAG_RESULT_DATA2;float;2D;samples=1],[FRAG_RESULT_DATA3;float;2D;samples=1])",
+        ["--second-frame", "--target", "rgba8,rgba8,rgba8,rgba8"],
+    ),
+    "preload_mrt_gap": (
+        "pan_preload([FRAG_RESULT_DATA0;float;2D;samples=1],[FRAG_RESULT_DATA2;float;2D;samples=1])",
+        ["--second-frame", "--target", "rgba8,none,rgba8"],
+    ),
+    "preload_mrt_types": (
+        "pan_preload([FRAG_RESULT_DATA0;uint;2D;samples=1],[FRAG_RESULT_DATA1;float;2D;samples=1],[FRAG_RESULT_DATA2;int;2D;samples=1],[FRAG_RESULT_DATA3;uint;2D;samples=1])",
+        ["--second-frame", "--target", "rgba8ui,rgba8,rgba8i,rgba8ui"],
+    ),
     # the second frame clears one plane, so Mesa preloads (and the trace
     # holds) only the other one's program
     "preload_depth": (
@@ -137,6 +160,76 @@ PROGRAMS = {
             "A(func=add,src_factor=const_color,dst_factor=-const_color)",
         ),
         ["--target", "srgb8_alpha8", "--blend-func", CC, "--blend-color", RGBA],
+    ),
+    # a target no fixed-function unit blends (raw in the tile buffer): every
+    # blend and every colour mask is a shader's
+    "blend_alpha_rgba16f": (
+        pan_blend("R16G16B16A16_FLOAT", "RGB(func=add,src_factor=src_alpha,dst_factor=-src_alpha);"
+            "A(func=add,src_factor=src_alpha,dst_factor=-src_alpha)"),
+        ["--target", "rgba16f", "--blend-func", "SRC_ALPHA,ONE_MINUS_SRC_ALPHA"],
+    ),
+    "blend_alpha_r16f": (
+        pan_blend("R16_FLOAT", "RGB(func=add,src_factor=src_alpha,dst_factor=-src_alpha);"
+            "A(func=add,src_factor=src_alpha,dst_factor=-src_alpha)"),
+        ["--target", "r16f", "--blend-func", "SRC_ALPHA,ONE_MINUS_SRC_ALPHA"],
+    ),
+    "blend_dst_alpha_rg16f": (
+        pan_blend("R16G16_FLOAT", "RGB(func=add,src_factor=dst_alpha,dst_factor=one);"
+            "A(func=add,src_factor=dst_alpha,dst_factor=one)"),
+        ["--target", "rg16f", "--blend-func", "DST_ALPHA,ONE"],
+    ),
+    "blend_mask_rgba16f": (
+        pan_blend("R16G16B16A16_FLOAT", "replace(RB)"),
+        ["--target", "rgba16f", "--color-mask", "1,0,1,0"],
+    ),
+    "blend_const_rgb10a2": (
+        pan_blend("R10G10B10A2_UNORM", "RGB(func=add,src_factor=const_color,dst_factor=-const_color);"
+            "A(func=add,src_factor=const_color,dst_factor=-const_color)"),
+        ["--target", "rgb10_a2", "--blend-func", CC, "--blend-color", RGBA],
+    ),
+    "blend_mask_r8ui": (
+        pan_blend("R8_UINT", "replace(GBA)"),
+        ["--target", "r8ui", "--color-mask", "0,1,1,1"],
+    ),
+    "blend_mask_rg8i": (
+        pan_blend("R8G8_SINT", "replace(RBA)"),
+        ["--target", "rg8i", "--color-mask", "1,0,1,1"],
+    ),
+    "blend_mask_rgba8ui": (
+        pan_blend("R8G8B8A8_UINT", "replace(RB)"),
+        ["--target", "rgba8ui", "--color-mask", "1,0,1,0"],
+    ),
+    "blend_mask_rgba8i": (
+        pan_blend("R8G8B8A8_SINT", "replace(GA)"),
+        ["--target", "rgba8i", "--color-mask", "0,1,0,1"],
+    ),
+    "blend_mask_rg16ui": (
+        pan_blend("R16G16_UINT", "replace(GBA)"),
+        ["--target", "rg16ui", "--color-mask", "0,1,1,1"],
+    ),
+    "blend_mask_rgba16i": (
+        pan_blend("R16G16B16A16_SINT", "replace(RB)"),
+        ["--target", "rgba16i", "--color-mask", "1,0,1,0"],
+    ),
+    "blend_mask_r32ui": (
+        pan_blend("R32_UINT", "replace(GBA)"),
+        ["--target", "r32ui", "--color-mask", "0,1,1,1"],
+    ),
+    "blend_mask_rg32i": (
+        pan_blend("R32G32_SINT", "replace(RBA)"),
+        ["--target", "rg32i", "--color-mask", "1,0,1,1"],
+    ),
+    "blend_mask_rgba32ui": (
+        pan_blend("R32G32B32A32_UINT", "replace(RB)"),
+        ["--target", "rgba32ui", "--color-mask", "1,0,1,0"],
+    ),
+    "blend_mask_rgba32i": (
+        pan_blend("R32G32B32A32_SINT", "replace(GA)"),
+        ["--target", "rgba32i", "--color-mask", "0,1,0,1"],
+    ),
+    "blend_mask_rgb10a2ui": (
+        pan_blend("R10G10B10A2_UINT", "replace(RB)"),
+        ["--target", "rgb10_a2ui", "--color-mask", "1,0,1,0"],
     ),
     "blend_sub_alpha": (
         pan_blend(
@@ -239,8 +332,10 @@ def draw(inst, args, tmp):
 def chunk_of(lines, program):
     """The lines of the print of `program` (its `shader:` line to the next),
     without Mesa's own `MESA: ` log lines (the trace file's name, printed
-    when a program compiled at a draw is followed by the draw's dump)."""
-    lines = [l for l in lines if not l.startswith("MESA: ")]
+    when a program compiled at a draw is followed by the draw's dump) and
+    pandecode's `XXX: ` ones (a preload of several textures counts as many
+    samplers where Mesa allocates one)."""
+    lines = [l for l in lines if not l.startswith(("MESA: ", "XXX: "))]
     starts = [i for i, l in enumerate(lines) if l.startswith("shader: MESA_SHADER_")]
     found = []
     for k, s in enumerate(starts):

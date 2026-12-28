@@ -1,0 +1,18 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+16x4 %0 = @load_blend_input_pan (io location=FRAG_RESULT_DATA0 slots=1, dest_type=float16)
+32 %1 = @load_cumulative_coverage_pan
+32 %2 = load_const (0x0000001f = 31)
+32 %3 = iand %1, %2 (0x1f)
+32 %4 = load_const (0x040cb010 = 0.000000 = 67940368)
+32 %5 = load_const (0xff000000 = -1.701412e+38 = -16777216 = 4278190080)
+16x4 %6 = @load_tile_pan (%5 (0xff000000), %3, %4 (0x40cb010)) (access=none, dest_type=int16, io location=FRAG_RESULT_DATA0 slots=1)
+16 %7 = load_const (0x0000 = 0.000000)
+16x4 %8 = vec4 %0.x, %6.y, %7 (0x0), %7 (0x0)
+64 %9 = load_const (0x040cb01000000009 = 0.000000 = 291801658638204937)
+@blend_pan (%1, %9 (0x40cb01000000009), %8) (io location=FRAG_RESULT_DATA0 slots=1, src_type=int16)
+@blend_return_pan
+// succs: b1
+block b1:
+}

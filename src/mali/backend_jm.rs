@@ -48,9 +48,9 @@
 //! frame of no colour target, as on arch 10: Mesa's dummy render target
 //! (`jm::frame::begin_frame_depth_only`), every draw's colour writes off.
 //!
-//! What this path does not build is refused by name: an integer target's
-//! preload ([`NOT_BUILT_INT_LOAD`]), an indexed draw read in place whose
-//! bounds the GL core could not read ([`NOT_BUILT_JM_INDEXED`]), a program naming a uniform buffer past the
+//! What this path does not build is refused by name: an indexed draw read
+//! in place whose bounds the GL core could not read
+//! ([`NOT_BUILT_JM_INDEXED`]), a program naming a uniform buffer past the
 //! uniforms' and the sysvals' ([`NOT_BUILT_JM_UNIFORMS`]), and, from
 //! src/mali/jm/ and [`Jm`], several targets, multisampling, textures and
 //! the rest. The user uniforms are the stage's pushed words and its block
@@ -116,7 +116,8 @@ pub const NOT_BUILT_JM_ATTRIBUTE: &str = product_bifrost::NOT_FED_ATTRIBUTE;
 /// FRAG_RESULT_COLOR), so its four words are pushed as Mesa's are, and an
 /// fp32 output. An fp16 one rounds the colour before the blend unit makes
 /// it 8 bits: 0.1 is 25 there and 26 as the clear value of a frame's
-/// start, an edge between two clears of one colour. Arch 10 keeps
+/// start, an edge between two clears of one colour. The words of an
+/// integer target's clear reach its BLEND whole too. Arch 10 keeps
 /// [`CLEAR_FS`].
 #[cfg(not(feature = "report-es2"))]
 const CLEAR_FS_FP32: &[u8] = b"#version 300 es\nprecision highp float;\nuniform vec4 u_color;\n\
@@ -561,9 +562,9 @@ fn open_mut(g: &mut MaliState) -> Option<&mut JmFrame> {
 }
 
 /// Open a frame of `target` in the next slot, from a whole clear to
-/// `clear`, or from the target's old image (`None`: the colour preload,
-/// which an integer target has none of here); with `no_colour` a frame of
-/// no colour target over `target`'s size (Mesa's dummy render target).
+/// `clear`, or from the target's old image (`None`: the colour preload);
+/// with `no_colour` a frame of no colour target over `target`'s size
+/// (Mesa's dummy render target).
 fn open_frame(
     g: &mut MaliState,
     key: TargetKey,
@@ -571,9 +572,6 @@ fn open_frame(
     clear: Option<[f32; 4]>,
     no_colour: bool,
 ) -> Result<(), Fail> {
-    if clear.is_none() && target.format.is_integer() {
-        return Err(FrameError::NotBuilt(NOT_BUILT_INT_LOAD).into());
-    }
     let i = g.next;
     if let Err((rc, why)) = wait_slot(g, i) {
         backend::note_work_lost(why, rc);
@@ -662,7 +660,7 @@ fn add_draw(g: &mut MaliState, d: &GlesDraw, quad: bool) -> Result<(), Fail> {
     /* the frame is drawn into where it is, not in a copy of it (2 KiB, each
      * way, a draw); a refused draw puts back what it changed */
     let before = o.mark();
-    let drawn = programs::draw(d, counter, j.gpu_id, &j.ctx, views, o);
+    let drawn = programs::draw(d, quad, counter, j.gpu_id, &j.ctx, views, o);
     match drawn {
         Err(_) => o.undo(before),
         Ok(job) => o.last = job.filter(|_| !quad).map(|moved| LastDraw { record: d, moved }),
@@ -868,7 +866,7 @@ mod programs {
     use crate::shaderc::online::mali::fau::FauWord;
     use crate::shaderc::online::mali::snir::blend_bifrost::{self, BifrostBlend};
     use crate::shaderc::online::mali::snir::io_vs;
-    use crate::shaderc::online::mali::snir::preload_bifrost::{self, BifrostPreload, Kept};
+    use crate::shaderc::online::mali::snir::preload_bifrost::{self, BifrostPreload, ColourType, Kept};
     use crate::shaderc::online::mali::snir::product_bifrost::{
         BiMessagePreload, BiPush, KeptProgram, KeptStage, VsVarying, VERT_ATTRIB_GENERIC0,
     };
@@ -1143,6 +1141,7 @@ mod programs {
             wait_7: false,
             blend_types: [RegisterFileFormat::F32; MAX_BLEND_TYPES],
             blend_returns: [0; MAX_BLEND_TYPES],
+            untyped_colour_outputs: false,
             can_fpk: false,
             early_fragment_tests: false,
             tls_size: v.stage.tls_size,
@@ -1188,6 +1187,7 @@ mod programs {
             wait_7: f.wait_7,
             blend_types: f.blend_types.map(blend_format),
             blend_returns: f.blend_returns,
+            untyped_colour_outputs: false,
             /* `info.fs.can_fpk` (pan_compiler.c:269-271) */
             can_fpk: !f.writes_depth
                 && !f.writes_stencil
@@ -1240,6 +1240,17 @@ mod programs {
     /// `blend[0].type`, G/pan_context.c:210-216).
     const FLOAT16: u8 = 144;
     const FLOAT32: u8 = 160;
+    /// `nir_type_int16`, `_int32`, `_uint16`, `_uint32`: an integer output's.
+    const INT16: u8 = 18;
+    const INT32: u8 = 34;
+    const UINT16: u8 = 20;
+    const UINT32: u8 = 36;
+
+    /// The draw's blend into a target of `format`; None when it is off, as
+    /// it is into an integer target (ES 3.0 4.1.7).
+    fn draw_blending(d: &GlesDraw, format: frame::TargetFormat) -> Result<Option<blend::Blending>, FrameError> {
+        (d.blend && !format.is_integer()).then(|| blending(d)).transpose()
+    }
 
     /// The blend shader of `key` (src/shaderc/online/mali/snir/
     /// blend_bifrost.rs), from [`JM_BLEND_SHADERS`] or compiled now; None when
@@ -1284,19 +1295,25 @@ mod programs {
     ) -> Result<Option<u64>, FrameError> {
         /* the mask the draw gives the frame */
         let mask = if d.color_write { target.format.draw_mask(d.color_mask, d.target_alpha_bits) } else { 0 };
-        if !d.blend || mask == 0 || depth_only(d) {
+        if mask == 0 || depth_only(d) {
             return Ok(None);
         }
-        let b = blending(d)?;
-        if !blend::needs_shader(&b, &d.blend_color) || blend::is_opaque(&b) && mask & 0xf == 0xf {
+        let b = draw_blending(d, target.format)?;
+        let opaque = b.as_ref().is_none_or(blend::is_opaque) && mask & 0xf == 0xf;
+        if opaque || !jm::draw::needs_shader(b.as_ref(), &d.blend_color, target.format) {
             return Ok(None);
         }
+        /* the colour's size: its base type is the target's
+         * (`nir_convert_with_rounding`, pan_blend.c:847-851), and a program
+         * that writes none counts as fp32 (`src0_type ?: nir_type_float32`) */
         let colour_f16 = match colour_type {
-            FLOAT16 => true,
-            FLOAT32 => false,
+            FLOAT16 | INT16 | UINT16 => true,
+            0 | FLOAT32 | INT32 | UINT32 => false,
             _ => return Ok(None),
         };
-        let Some(key) = blend::shader_key(&b, u32::from(mask), target.samples, target.format, colour_f16) else {
+        let Some(t) = jm::target::blend_target(target.format) else { return Ok(None) };
+        let b = b.unwrap_or(blend::Blending::REPLACE);
+        let Some(key) = blend::shader_key_of(&b, u32::from(mask), target.samples, t, colour_f16) else {
             return Ok(None);
         };
         if let Some((_, gpu)) = last.filter(|(k, _)| *k == key) {
@@ -1323,7 +1340,7 @@ mod programs {
     /// message preloads from the compile (tools/mali/panfrost/tests/
     /// jm_programs.rs gives Mesa's).
     fn frame_shader_info(kept: Kept, p: &BifrostPreload) -> ProgramInfo<'static> {
-        let colour = matches!(kept, Kept::Colour);
+        let colour = matches!(kept, Kept::Colour(_));
         let mut info = stage_info(&NO_TABLES, 0, u32::from(colour));
         info.varyings = 1;
         info.samples_texture = true;
@@ -1358,11 +1375,21 @@ mod programs {
             wait_7: p.wait_7,
             blend_types: p.blend_types.map(blend_format),
             blend_returns: [0; MAX_BLEND_TYPES],
+            untyped_colour_outputs: false,
             /* `info.fs.can_fpk`: a frame shader is built with
              * `is_blit` and reads its target (pan_compiler.c:269-271) */
             can_fpk: false,
             early_fragment_tests: false,
             tls_size: 0,
+        }
+    }
+
+    /// What the colour preload loads a target of `f` as.
+    fn colour_type(f: frame::TargetFormat) -> ColourType {
+        match f.raw().map(|r| r.ty) {
+            Some(frame::RawType::Int) => ColourType::Int,
+            Some(frame::RawType::Uint) => ColourType::Uint,
+            _ => ColourType::Float,
         }
     }
 
@@ -1391,7 +1418,11 @@ mod programs {
             let info = frame_shader_info(kept, p);
             Jm::upload_program_cached(&mut o.frame, &mut a.code, &mut a.spds, &p.code, info)
         };
-        let colour = if keep_colour { Some(upload(Kept::Colour)?) } else { None };
+        let colour = if keep_colour {
+            Some(upload(Kept::Colour([Some(colour_type(o.target.format)), None, None, None]))?)
+        } else {
+            None
+        };
         let [z, s] = zs_kept;
         let zs_program = match zs {
             Some(_) if z || s => Some(upload(Kept::DepthStencil { z, s })?),
@@ -1416,6 +1447,7 @@ mod programs {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn draw(
         d: &GlesDraw,
+        quad: bool,
         occlusion_query: Option<u64>,
         gpu_id: u32,
         ctx: &jm::frame::Context,
@@ -1429,6 +1461,9 @@ mod programs {
         // read until this draw is built, and no other draw is meanwhile.
         let c = tables(of(d, gpu_id)?, unsafe { DRAW_TABLES.get() })?;
         let (mut vi, mut fi) = infos(&c);
+        /* the clear's gl_FragColor holds the bits of an integer target's
+         * clear values */
+        fi.untyped_colour_outputs = quad;
         /* each stage's texture and sampler tables: index i holds the
          * texture of the sampler binding the compile named for index i
          * (`KeptStage::samplers`, which `stage_textures` binds), as Mesa
@@ -1482,7 +1517,7 @@ mod programs {
             line_width: d.line_width,
             flip_y: d.flip_y,
             blend_color: d.blend_color,
-            blend: d.blend.then(|| blending(d)).transpose()?,
+            blend: draw_blending(d, target.format)?,
             polygon_offset: d.polygon_offset.then_some([d.polygon_offset_factor, d.polygon_offset_units]),
             sample_mask: d.sample_mask,
             vs_uniforms,
@@ -1632,6 +1667,7 @@ mod programs {
 
     pub(super) fn draw(
         _d: &GlesDraw,
+        _quad: bool,
         _occlusion_query: Option<u64>,
         _gpu_id: u32,
         _ctx: &jm::frame::Context,

@@ -1,0 +1,8 @@
+block0 {
+32      %19 = MOV.i32 r0
+32      %20 = MOV.i32 r1
+32      %17 = MOV.i32 r60
+32x4    %6 = TEXC.lod_mode _.h00, %19^, %20^, #0xfe687800, sr_count:0, sr_count_2:0
+32      %18 = BLEND.u32 %6^, %17^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:4, sr_count_2:2
+}
+

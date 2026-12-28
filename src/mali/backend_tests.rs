@@ -980,6 +980,8 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
         two_sizes.targets[1].w = 32;
         let mut two_r16f = two_draw;
         two_r16f.targets[1].format = backend::GLES_SURF_R16F;
+        let mut two_r32f = two_draw;
+        two_r32f.targets[1].format = backend::GLES_SURF_R32F;
         let mut two_rgba16f = two_draw;
         two_rgba16f.targets[1].format = backend::GLES_SURF_RGBA16F;
         let mut two_level = two_draw;
@@ -1006,6 +1008,7 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
         let msaa_depth = state(|d| (d.samples, d.depth_test, d.depth_func) = (4, true, backend::GLES_CMP_LESS));
         let rgba16f = state(|d| d.target_format = backend::GLES_SURF_RGBA16F);
         let r16f = state(|d| d.target_format = backend::GLES_SURF_R16F);
+        let r32f = state(|d| d.target_format = backend::GLES_SURF_R32F);
         let xrgb = state(|d| d.target_format = backend::GLES_SURF_XRGB8888);
         let rgb565 = state(|d| d.target_format = backend::GLES_SURF_RGB565);
         let huge_pitch = state(|d| d.target_pitch = u32::MAX / 2);
@@ -1146,7 +1149,8 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
             ("glClearBuffer of a GL_NONE draw buffer between targets is built", why(&gap_buffer_1), built),
             ("more targets than the backend reports", why(&five), invalid(INVALID_TARGET_COUNT)),
             ("two targets of different sizes", why(&two_sizes), not_built(NOT_BUILT_TARGET_SIZES)),
-            ("an R16F second target", why(&two_r16f), not_built(NOT_BUILT_TARGET_FORMAT)),
+            ("an R16F second target", why(&two_r16f), not_built(frame::NOT_BUILT_JM_FORMAT)),
+            ("an R32F second target", why(&two_r32f), not_built(NOT_BUILT_TARGET_FORMAT)),
             ("two targets, the first at another pitch", why(&two_level), not_built(NOT_BUILT_TARGETS_PITCH)),
             ("two targets at 4x are built", why(&two_4x), built),
             ("two targets and no clear are built", why(&two_no_clear), built),
@@ -1170,7 +1174,8 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
             ("a blended draw into RGBA16F is built", why(&rgba16f_blend), built),
             ("a colour-masked draw into RGBA16F is built", why(&rgba16f_masked), built),
             ("a min blend into RGBA16F", why(&rgba16f_min), not_built(frame::NOT_BUILT_FLOAT_BLEND)),
-            ("R16F", why(&r16f), not_built(NOT_BUILT_TARGET_FORMAT)),
+            ("R16F", why(&r16f), not_built(frame::NOT_BUILT_JM_FORMAT)),
+            ("R32F", why(&r32f), not_built(NOT_BUILT_TARGET_FORMAT)),
             ("an XRGB8888 target is built", why(&xrgb), built),
             ("an RGB565 target is built", why(&rgb565), built),
             ("row stride", why(&huge_pitch), invalid(INVALID_ROW_STRIDE)),
@@ -1523,6 +1528,7 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
         NOT_BUILT_SHIFTED_CLEAR,
         frame::NOT_BUILT_SAMPLES,
         NOT_BUILT_TARGET_FORMAT,
+        frame::NOT_BUILT_JM_FORMAT,
         frame::NOT_BUILT_FLOAT_BLEND,
         INVALID_ROW_STRIDE,
         NOT_BUILT_ZS_SIZE,

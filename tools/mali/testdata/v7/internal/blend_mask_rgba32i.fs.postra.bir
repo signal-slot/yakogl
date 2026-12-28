@@ -1,0 +1,11 @@
+block0 {
+        r2 = LSHIFT_AND.i32 r60, #0x1f, #0x0.b0
+        r2:r3:r4:r5 = LD_TILE.v4.s32 #0xff000000, r2, #0x20dd000
+        r1 = S16_TO_S32 r1.h11
+        r0 = S16_TO_S32 r0.h11
+        r3 = MOV.i32 r0
+        r5 = MOV.i32 r1
+        r0 = BLEND.s32 r2:r3:r4:r5, r60, #0x19, #0x20dd000, _.h00, sr_count:4, sr_count_2:2
+        JUMP r48
+}
+

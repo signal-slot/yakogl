@@ -1,0 +1,9 @@
+block0 {
+        r2 = LSHIFT_AND.i32 r60, #0x1f, #0x0.b0
+        r2:r3 = LD_TILE.v4.f16 #0xff000000, r2, #0xdf000
+        r1 = MKVEC.v2i16 r1.h00, r3.h11
+        r0 = MKVEC.v2i16 r0.h00, r2.h11
+        r0 = BLEND.f16 r0:r1, r60, #0x19, #0xdf000, _.h00, sr_count:2, sr_count_2:2
+        JUMP r48
+}
+

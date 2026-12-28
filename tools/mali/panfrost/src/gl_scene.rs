@@ -10,8 +10,8 @@
 //!
 //! gl_ref.py's defaults and rules, read from tools/mali/gl_ref.py: a 64x64
 //! RGBA8 texture as the FBO's colour attachment (`--target rgb565`: an
-//! RGB565 renderbuffer; ES 3.0 formats: one texture an attachment, in an ES
-//! 3 context, an integer one cleared with glClearBuffer*), `--depth-stencil` a D24S8 renderbuffer on both
+//! RGB565 renderbuffer; ES 3.0 formats: one renderbuffer an attachment, where gl_ref.py
+//! has a texture, so that no format waits for its sampling; in an ES 3 context, an integer one cleared with glClearBuffer*), `--depth-stencil` a D24S8 renderbuffer on both
 //! attachments; the attributes bound to 0, 1, ... in declaration order,
 //! each a client array of six zero vec4s (`--constant-attrib` gives one
 //! its current value instead, `--interleaved` one zeroed array buffer);
@@ -62,7 +62,7 @@ use yakogl::gl::state::{
 };
 use yakogl::gl::texture::{
     glActiveTexture, glBindTexture, glCompressedTexImage2D, glCompressedTexImage3D, glGenTextures, glTexImage2D,
-    glTexImage3D, glTexParameterf, glTexParameteri,
+    glTexImage3D, glTexParameterf, glTexParameteri, glTexStorage2D,
 };
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::{
@@ -185,37 +185,37 @@ fn stencil(v: &str) -> Result<StencilArgs, String> {
     Ok((gl_enum(w[0])?, n(w[1])? as GLint, n(w[2])?, gl_enum(w[3])?, gl_enum(w[4])?, gl_enum(w[5])?, n(w[6])?))
 }
 
-/// gl_ref.py's `ES3_TARGETS`: an ES 3.0 colour format's name, internal
-/// format, format and type.
+/// gl_ref.py's `ES3_TARGETS`: an ES 3.0 colour format's name and
+/// internal format.
 #[rustfmt::skip]
-const ES3_TARGETS: &[(&str, GLenum, GLenum, GLenum)] = &[
-    ("rgba8", GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE),
-    ("srgb8_alpha8", GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE),
-    ("rgb10_a2", GL_RGB10_A2, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV),
-    ("r8", GL_R8, GL_RED, GL_UNSIGNED_BYTE),
-    ("rg8", GL_RG8, GL_RG, GL_UNSIGNED_BYTE),
-    ("r16f", GL_R16F, GL_RED, GL_HALF_FLOAT),
-    ("rg16f", GL_RG16F, GL_RG, GL_HALF_FLOAT),
-    ("rgba16f", GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT),
-    ("r8i", GL_R8I, GL_RED_INTEGER, GL_BYTE),
-    ("r8ui", GL_R8UI, GL_RED_INTEGER, GL_UNSIGNED_BYTE),
-    ("r16i", GL_R16I, GL_RED_INTEGER, GL_SHORT),
-    ("r16ui", GL_R16UI, GL_RED_INTEGER, GL_UNSIGNED_SHORT),
-    ("r32i", GL_R32I, GL_RED_INTEGER, GL_INT),
-    ("r32ui", GL_R32UI, GL_RED_INTEGER, GL_UNSIGNED_INT),
-    ("rg8i", GL_RG8I, GL_RG_INTEGER, GL_BYTE),
-    ("rg8ui", GL_RG8UI, GL_RG_INTEGER, GL_UNSIGNED_BYTE),
-    ("rg16i", GL_RG16I, GL_RG_INTEGER, GL_SHORT),
-    ("rg16ui", GL_RG16UI, GL_RG_INTEGER, GL_UNSIGNED_SHORT),
-    ("rg32i", GL_RG32I, GL_RG_INTEGER, GL_INT),
-    ("rg32ui", GL_RG32UI, GL_RG_INTEGER, GL_UNSIGNED_INT),
-    ("rgba8i", GL_RGBA8I, GL_RGBA_INTEGER, GL_BYTE),
-    ("rgba8ui", GL_RGBA8UI, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE),
-    ("rgba16i", GL_RGBA16I, GL_RGBA_INTEGER, GL_SHORT),
-    ("rgba16ui", GL_RGBA16UI, GL_RGBA_INTEGER, GL_UNSIGNED_SHORT),
-    ("rgba32i", GL_RGBA32I, GL_RGBA_INTEGER, GL_INT),
-    ("rgba32ui", GL_RGBA32UI, GL_RGBA_INTEGER, GL_UNSIGNED_INT),
-    ("rgb10_a2ui", GL_RGB10_A2UI, GL_RGBA_INTEGER, GL_UNSIGNED_INT_2_10_10_10_REV),
+const ES3_TARGETS: &[(&str, GLenum)] = &[
+    ("rgba8", GL_RGBA8),
+    ("srgb8_alpha8", GL_SRGB8_ALPHA8),
+    ("rgb10_a2", GL_RGB10_A2),
+    ("r8", GL_R8),
+    ("rg8", GL_RG8),
+    ("r16f", GL_R16F),
+    ("rg16f", GL_RG16F),
+    ("rgba16f", GL_RGBA16F),
+    ("r8i", GL_R8I),
+    ("r8ui", GL_R8UI),
+    ("r16i", GL_R16I),
+    ("r16ui", GL_R16UI),
+    ("r32i", GL_R32I),
+    ("r32ui", GL_R32UI),
+    ("rg8i", GL_RG8I),
+    ("rg8ui", GL_RG8UI),
+    ("rg16i", GL_RG16I),
+    ("rg16ui", GL_RG16UI),
+    ("rg32i", GL_RG32I),
+    ("rg32ui", GL_RG32UI),
+    ("rgba8i", GL_RGBA8I),
+    ("rgba8ui", GL_RGBA8UI),
+    ("rgba16i", GL_RGBA16I),
+    ("rgba16ui", GL_RGBA16UI),
+    ("rgba32i", GL_RGBA32I),
+    ("rgba32ui", GL_RGBA32UI),
+    ("rgb10_a2ui", GL_RGB10_A2UI),
 ];
 
 /// gl_ref.py's `INT_CLEAR` and `UINT_CLEAR`.
@@ -291,6 +291,7 @@ struct Args {
     /// for one left out; empty for the other targets.
     targets: Vec<String>,
     clear_color: [f32; 4],
+    texture_targets: bool,
     /// `--second-clear-buffer N`.
     second_clear_buffer: Option<usize>,
     constant: Option<(String, [f32; 4])>,
@@ -513,6 +514,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         depth_func: GL_LESS,
         depth_mask: true,
         clear_color: [0.0, 0.0, 1.0, 1.0],
+        texture_targets: false,
         ..Args::default()
     };
     let mut i = 0;
@@ -648,6 +650,11 @@ fn parse(args: &[String]) -> Result<Args, String> {
                 i -= 1;
             }
             "--draws" => g.draws = Some(v.parse().map_err(|_| "gl_scene: --draws N")?),
+            /* no option of gl_ref.py: textures behind --target's formats */
+            "--texture-targets" => {
+                g.texture_targets = true;
+                i -= 1;
+            }
             "--second-frame" => {
                 g.second = true;
                 i -= 1;
@@ -1005,14 +1012,21 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
         } else if !g.targets.is_empty() {
             for (i, name) in g.targets.iter().enumerate() {
-                let Some(&(_, ifmt, fmt, ty)) = ES3_TARGETS.iter().find(|t| t.0 == name) else { continue };
-                let mut tex = 0;
-                glGenTextures(1, &mut tex);
-                glBindTexture(GL_TEXTURE_2D, tex);
-                glTexImage2D(GL_TEXTURE_2D, 0, ifmt as GLint, w, h, 0, fmt, ty, core::ptr::null());
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST as GLint);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST as GLint);
-                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i as GLenum, GL_TEXTURE_2D, tex, 0);
+                let Some(&(_, ifmt)) = ES3_TARGETS.iter().find(|t| t.0 == name) else { continue };
+                let mut rb = 0;
+                glGenRenderbuffers(1, &mut rb);
+                glBindRenderbuffer(GL_RENDERBUFFER, rb);
+                glRenderbufferStorage(GL_RENDERBUFFER, ifmt, w, h);
+                let at = GL_COLOR_ATTACHMENT0 + i as GLenum;
+                if g.texture_targets {
+                    let mut tex = 0;
+                    glGenTextures(1, &mut tex);
+                    glBindTexture(GL_TEXTURE_2D, tex);
+                    glTexStorage2D(GL_TEXTURE_2D, 1, ifmt, w, h);
+                    glFramebufferTexture2D(GL_FRAMEBUFFER, at, GL_TEXTURE_2D, tex, 0);
+                    continue;
+                }
+                glFramebufferRenderbuffer(GL_FRAMEBUFFER, at, GL_RENDERBUFFER, rb);
             }
             if g.targets.len() > 1 {
                 let bufs: Vec<GLenum> = (g.targets.iter().enumerate())

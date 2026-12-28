@@ -149,6 +149,10 @@ pub struct ProgramInfo<'a> {
     /// which ends the thread; `panfrost_emit_blend`, Mesa 26.2.1
     /// src/gallium/drivers/panfrost/pan_cmdstream.c:378-382).
     pub blend_returns: [u32; MAX_BLEND_TYPES],
+    /// `fs.untyped_color_outputs`: the colours are words of the target's
+    /// own base type, whatever the program calls them
+    /// ([`super::target::register_format`]).
+    pub untyped_colour_outputs: bool,
     /// `fs.can_fpk`: forward pixel kill allowed by the shader.
     pub can_fpk: bool,
     /// `fs.early_fragment_tests`.

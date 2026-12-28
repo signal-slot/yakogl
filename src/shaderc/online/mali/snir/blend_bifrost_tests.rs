@@ -21,7 +21,7 @@ use std::format;
 use std::string::String;
 use std::vec::Vec;
 
-use super::super::blend::{Key, Target};
+use super::super::blend::{Key, RawTarget, RawType, Target};
 use super::blend_bifrost::{build_nir, compile, options};
 use super::compile_bifrost::compile_bifrost;
 use super::from_ir_tests::normalise;
@@ -34,7 +34,7 @@ const G31: u32 = 0x7093_0000;
 
 /// Each program of internal_ref.py's and its key, in the words of
 /// `tests::blend_key` (colour, alpha, mask, samples), the target apart.
-const PROGRAMS: [(&str, &str, Target); 15] = [
+const PROGRAMS: [(&str, &str, Target); 31] = [
     ("blend_const", "add const_color inv_const_color add const_color inv_const_color 15 1", Target::Rgba8),
     ("blend_const_alpha_mix", "add const_alpha inv_const_color add const_alpha inv_const_color 15 1", Target::Rgba8),
     ("blend_saturate", "add src_alpha_saturate one add src_alpha_saturate one 15 1", Target::Rgba8),
@@ -43,6 +43,30 @@ const PROGRAMS: [(&str, &str, Target); 15] = [
     ("blend_const_565", "add const_color inv_const_color add const_color inv_const_color 15 1", Target::Rgb565),
     ("blend_const_xrgb", "add const_color inv_const_color add const_color inv_const_color 15 1", Target::Xrgb8888),
     ("blend_const_srgb", "add const_color inv_const_color add const_color inv_const_color 15 1", Target::Srgb8A8),
+    (
+        "blend_alpha_rgba16f",
+        "add src_alpha inv_src_alpha add src_alpha inv_src_alpha 15 1",
+        raw(4, RawType::Float16, 0xdf000),
+    ),
+    (
+        "blend_alpha_r16f",
+        "add src_alpha inv_src_alpha add src_alpha inv_src_alpha 15 1",
+        raw(1, RawType::Float16, 0xc7010),
+    ),
+    ("blend_dst_alpha_rg16f", "add dst_alpha one add dst_alpha one 15 1", raw(2, RawType::Float16, 0xcf010)),
+    ("blend_mask_rgba16f", "add one zero add one zero 5 1", raw(4, RawType::Float16, 0xdf000)),
+    ("blend_const_rgb10a2", "add const_color inv_const_color add const_color inv_const_color 15 1", Target::Rgb10A2),
+    ("blend_mask_r8ui", "add one zero add one zero 14 1", raw(1, RawType::Uint16, 0x83010)),
+    ("blend_mask_rg8i", "add one zero add one zero 13 1", raw(2, RawType::Int16, 0xcb010)),
+    ("blend_mask_rgba8ui", "add one zero add one zero 5 1", raw(4, RawType::Uint16, 0x9b000)),
+    ("blend_mask_rgba8i", "add one zero add one zero 10 1", raw(4, RawType::Int16, 0xdb000)),
+    ("blend_mask_rg16ui", "add one zero add one zero 14 1", raw(2, RawType::Uint16, 0x8c010)),
+    ("blend_mask_rgba16i", "add one zero add one zero 5 1", raw(4, RawType::Int16, 0xdc000)),
+    ("blend_mask_r32ui", "add one zero add one zero 14 1", raw(1, RawType::Uint32, 0x85010)),
+    ("blend_mask_rg32i", "add one zero add one zero 13 1", raw(2, RawType::Int32, 0xcd010)),
+    ("blend_mask_rgba32ui", "add one zero add one zero 5 1", raw(4, RawType::Uint32, 0x9d000)),
+    ("blend_mask_rgba32i", "add one zero add one zero 10 1", raw(4, RawType::Int32, 0xdd000)),
+    ("blend_mask_rgb10a2ui", "add one zero add one zero 5 1", raw(4, RawType::Uint16, 0x47000)),
     ("blend_sub_alpha", "subtract src_alpha dst_alpha subtract src_alpha dst_alpha 15 1", Target::Rgba8),
     (
         "blend_rsub_const",
@@ -59,6 +83,10 @@ const PROGRAMS: [(&str, &str, Target); 15] = [
     ("blend_inv_dst_alpha", "add inv_dst_alpha inv_src_alpha add one zero 15 1", Target::Rgba8),
     ("blend_max", "max one one max one one 15 1", Target::Rgba8),
 ];
+
+const fn raw(channels: u8, ty: RawType, memory_format: u32) -> Target {
+    Target::Raw(RawTarget { channels, ty, memory_format })
+}
 
 fn key(words: &str, target: Target) -> Key {
     Key { target, ..crate::shaderc::online::mali::tests::blend_key(words) }
