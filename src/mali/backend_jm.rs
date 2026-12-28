@@ -336,11 +336,12 @@ const VARY_SLAB: usize = 65536;
 /// pool takes another BO. False when the pool cannot grow.
 fn grow_pool(g: &mut MaliState, label: &str, need: usize, align: u64) -> bool {
     let Some(o) = open_of(g).copied() else { return false };
+    let first = o.frame.draws == 0;
     let slot = &mut g.slots[o.slot];
     if label == VARYINGS {
-        grow_chunks(&mut slot.vary_chunks, o.vary.chunk, VARYINGS, VARY_SLAB, need, align)
+        grow_chunks(&mut slot.vary_chunks, o.vary.chunk, VARYINGS, VARY_SLAB, need, align, first)
     } else if label == REGIONS[1].0 {
-        grow_chunks(&mut slot.data_chunks, o.tops.data.chunk, REGIONS[1].0, DATA_BYTES, need, align)
+        grow_chunks(&mut slot.data_chunks, o.tops.data.chunk, REGIONS[1].0, DATA_BYTES, need, align, first)
     } else {
         false
     }
