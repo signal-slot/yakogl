@@ -649,6 +649,8 @@ impl Topology {
 /// compressed (ETC2, with ETC1 as its RGB8 subset).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TexelLayout {
+    /// Texels of 1 byte (R8 SNORM and the 8-bit integers).
+    Texel8,
     /// Texels of 2 bytes (R16F, RGB565).
     Texel16,
     /// Texels of 4 bytes (RGBA8, R32F, Z24X8).
@@ -669,6 +671,7 @@ impl TexelLayout {
     /// The bytes of a texel; 0 for a block format.
     pub const fn texel_bytes(self) -> u32 {
         match self {
+            TexelLayout::Texel8 => 1,
             TexelLayout::Texel16 => 2,
             TexelLayout::Texel32 => 4,
             TexelLayout::Texel64 => 8,
@@ -764,11 +767,24 @@ pub struct SampledTexture {
     /// GL_TEXTURE_WRAP_R, which st/mesa passes for every target (REPEAT,
     /// GL's default, unless set); a cube map's is clamped whatever it is.
     pub wrap_r: WrapMode,
+    /// GL_TEXTURE_MIN_LOD and GL_TEXTURE_MAX_LOD, counted from the first
+    /// level of [`SampledTexture::level`]: [`DEFAULT_LOD_RANGE`] unless set.
+    pub lod_range: (f32, f32),
     /// GL_TEXTURE_COMPARE_FUNC under GL_COMPARE_REF_TO_TEXTURE, in GL's
     /// order (GL's codes less GL_NEVER are the `Func` values); `None` when
     /// the compare mode is GL_NONE. [`SampledTexture::sampler`] flips it.
     pub compare: Option<Func>,
 }
+
+/// GL's defaults of GL_TEXTURE_MIN_LOD and GL_TEXTURE_MAX_LOD.
+pub const DEFAULT_LOD_RANGE: (f32, f32) = (-1000.0, 1000.0);
+
+/// The largest LOD the sampler's unsigned 5.8 fields hold: Mesa clamps the
+/// two there (`util_bitpack_ufixed_clamp`, the `ulod` type, Mesa 26.2.1
+/// src/panfrost/genxml/gen_pack.py:354-357; the board's dump reads "Maximum
+/// LOD: 31.996094" for GL's default 1000), our packer refuses a value it
+/// cannot hold, so the clamp is [`SampledTexture::sampler_lods`].
+const SAMPLER_MAX_LOD: f32 = 8191.0 / 256.0;
 
 /// The sampler's compare function for GL's `f`: the Mali compares the
 /// texel with the reference, GL the reference with the texel, so the
@@ -800,6 +816,20 @@ pub const SEAMLESS_CUBE_MAP: bool = !crate::REPORT_ES2;
 /// 0..3, the constant 0 is 4 and 1 is 5.
 pub const fn swizzle4(r: u32, g: u32, b: u32, a: u32) -> u32 {
     r | g << 3 | b << 6 | a << 9
+}
+
+/// The swizzle of a view, `view` its own (what each GL component of the
+/// texture's base format reads of the storage), under GL's texture swizzle
+/// `gl` ([`crate::backend::GlesTextureBind::swizzle`]): Mesa's
+/// `util_format_compose_swizzles`. The identity `gl` leaves `view`.
+pub fn compose_swizzle(view: u32, gl: [crate::backend::GlesSwizzle; 4]) -> u32 {
+    let of = |k: usize| match crate::backend::swizzle_source(k, gl[k]) {
+        /* a channel of the base format: what the view reads for it */
+        c @ 0..=3 => view >> (3 * c) & 7,
+        /* the constants 0 (4) and 1 (5) are the descriptor's own codes */
+        c => c as u32,
+    };
+    swizzle4(of(0), of(1), of(2), of(3))
 }
 
 /// The identity (R, G, B, A).
@@ -837,8 +867,35 @@ impl SampledTexture {
         wrap_s: WrapMode::REPEAT,
         wrap_t: WrapMode::REPEAT,
         wrap_r: WrapMode::REPEAT,
+        lod_range: (0.0, 0.0),
         compare: None,
     };
+
+    /// The texture as from its level `base` (GL_TEXTURE_BASE_LEVEL): Mesa's
+    /// view of `first_level` = `base`, whose level 0 is that level, its
+    /// extent and (a 3D texture's) depth halved `base` times
+    /// (`pan_texture_get_extent`, pan_texture.c:1218-1228), so the LOD, its
+    /// clamps and `textureSize` count from it (ES 3.0.6 3.8.10). `base` is
+    /// one of the levels.
+    pub fn from_level(mut self, base: u32) -> SampledTexture {
+        let base = base.min(self.levels.saturating_sub(1));
+        if base == 0 {
+            return self;
+        }
+        (self.width, self.height) = self.extent(base);
+        self.faces = self.slices(base);
+        self.levels -= base;
+        self.level.copy_within(base as usize.., 0);
+        self
+    }
+
+    /// The sampler's `Minimum LOD` and `Maximum LOD`
+    /// (`panfrost_create_sampler_state`: st/mesa's `min_lod` and `max_lod`,
+    /// each clamped to what the field holds).
+    pub fn sampler_lods(&self) -> (f32, f32) {
+        let clamp = |v: f32| v.clamp(0.0, SAMPLER_MAX_LOD);
+        (clamp(self.lod_range.0), clamp(self.lod_range.1))
+    }
 
     /// A cube map: six faces that are not a 2D array's layers.
     pub fn is_cube(&self) -> bool {

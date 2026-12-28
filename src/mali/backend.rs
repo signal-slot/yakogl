@@ -272,16 +272,9 @@ pub const INVALID_ATTRIBUTE_RECORDS: &str =
 pub const INITIAL_CURRENT_VALUE: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
 pub const NOT_BUILT_TEXTURE_FORMAT: &str =
-    "mali: a texture stored other than RGBA8, sRGB8_A8, R32F or ETC2 (RGB8, RGBA8, RGB8A1) is not built yet";
+    "mali: a texture stored in a class this back end does not sample (backend.rs texel_format) is not built yet";
 pub const NOT_BUILT_TEXTURE_TYPE: &str =
-    "mali: a texture other than one 2D image, a cube map of six faces, a 2D array of at most 256 layers or a 3D texture of at most 256 4-byte slices is not built yet";
-/// A mip chain of a non-power-of-two cube map or 2D array: the GL core lays
-/// none out for this backend (`npot_mip_chains` is false for stacked
-/// layers), so one would not be where [`level_at`] looks. A single 2D
-/// image holds its chain and is described in place
-/// (docs/notes/mali-npot-mip.md).
-pub const NOT_BUILT_TEXTURE_NPOT_CHAIN: &str =
-    "mali: a mip chain of a non-power-of-two cube map or 2D array is not built yet";
+    "mali: a texture other than one 2D image, a cube map of six faces, a 2D array of at most 256 layers or a 3D texture of at most 256 slices of texels is not built yet";
 /// An imported image's texture is copied (its rows are not
 /// [`TEXTURE_ROW_ALIGN`] bytes) and the GL core gave no CPU view of it, or
 /// one shorter than its rows.
@@ -2483,93 +2476,88 @@ struct TexelFormat {
     block_bytes: u32,
 }
 
-/// The formats this backend samples (Mesa 26.2.1 pan_format.c:231-241, 443,
-/// 508, 528, 538, 547, 548); None for any other.
+/// The formats this backend samples, each in the format Mesa 26.2.1 gives
+/// the pipe format of the same bytes (pan_format.c, one table for v7 and v10,
+/// whose format numbers agree: jm/texture.rs `tests`); None for any other.
+/// What a GPU's build of this back end is handed is the narrower
+/// `gpu::mali::sampled_texfmts`.
 fn texel_format(texfmt: u8) -> Option<TexelFormat> {
-    use backend::{GLES_TEXFMT_ETC2_RGB, GLES_TEXFMT_ETC2_RGBA, GLES_TEXFMT_ETC2_RGB_PT, GLES_TEXFMT_RGBA8};
+    use backend::*;
+    use RgbComponentOrder as Order;
     const SRGB: u32 = 1 << 20;
-    let rgba8 = |order: RgbComponentOrder| Format::RGBA8_UNORM.0 << 12 | order.0;
-    let raw = |srgb: u32| TexelFormat {
-        format: rgba8(RgbComponentOrder::RGBA) | srgb,
-        layout: TexelLayout::Texel32,
-        swizzle: frame::SWIZZLE_RGBA,
+    /* st/mesa's view of a texture whose GL base format is GL_RED or GL_RG
+     * (main/teximage.c `compute_texture_format_swizzle`): the channels it
+     * lacks read 0, 0, 1. Of one of four channels, or of GL_RGB, the
+     * binding says what alpha reads ([`sampled`]) */
+    const R: u32 = frame::swizzle4(0, 4, 4, 5);
+    const RG: u32 = frame::swizzle4(0, 1, 4, 5);
+    const ALL: u32 = frame::SWIZZLE_RGBA;
+    let texels = |format: Format, order: Order, layout: TexelLayout, swizzle: u32| TexelFormat {
+        format: format.0 << 12 | order.0,
+        layout,
+        swizzle,
         block_bytes: 0,
     };
+    /* a block format's interchange format (RGBA8_UNORM for the ETC2 color
+     * formats, :231-241); v7 writes the compressed format itself
+     * (`jm::texture::format_word`) */
+    let blocks = |order: Order, srgb: u32, layout: TexelLayout, swizzle: u32, block_bytes: u32| TexelFormat {
+        format: Format::RGBA8_UNORM.0 << 12 | order.0 | srgb,
+        layout,
+        swizzle,
+        block_bytes,
+    };
+    let srgb = |f: TexelFormat| TexelFormat { format: f.format | SRGB, ..f };
+    /* the component orders R001 and RG01 are RGB1 from v7 on
+     * (pan_format.h:306-307) */
     Some(match texfmt {
-        GLES_TEXFMT_RGBA8 => raw(0),
-        backend::GLES_TEXFMT_SRGB8_A8 => raw(SRGB),
+        GLES_TEXFMT_RGBA8 => texels(Format::RGBA8_UNORM, Order::RGBA, TexelLayout::Texel32, ALL),
+        GLES_TEXFMT_SRGB8_A8 => srgb(texels(Format::RGBA8_UNORM, Order::RGBA, TexelLayout::Texel32, ALL)),
         /* the GL core's storage of every depth texture (texture.rs: R32F
          * texels the CPU resolve writes, `mali_depth_resolve`), and ES
-         * 3.0's GL_R32F: Mesa's R32_FLOAT, `R32F` in the R001 order, which
-         * v9+ spells RGB1 (pan_format.c:451, pan_format.h:306-307); the
-         * sampler's view then reads (r, 0, 0, 1) through the identity
-         * swizzle, or (d, d, d, 1) through [`frame::SWIZZLE_RRR1`] */
-        backend::GLES_TEXFMT_R32F => TexelFormat {
-            format: Format::R32F.0 << 12 | RgbComponentOrder::RGB1.0,
-            layout: TexelLayout::Texel32,
-            swizzle: frame::SWIZZLE_RGBA,
-            block_bytes: 0,
-        },
-        /* ES 3.0's GL_RGBA16F (and GL_RGB16F, GL_RG16F, GL_RGBA32F, which
-         * the GL core stores as RGBA16F with the missing channels filled,
-         * src/gl/texture.rs): Mesa's R16G16B16A16_FLOAT, `RGBA16F RGBA`,
-         * its 8-byte texels RAW64 (pan_format.c:548, pan_texture.c:303-316;
-         * docs/notes/mali-float-textures.md section 2) */
-        backend::GLES_TEXFMT_RGBA16F => TexelFormat {
-            format: Format::RGBA16F.0 << 12 | RgbComponentOrder::RGBA.0,
-            layout: TexelLayout::Texel64,
-            swizzle: frame::SWIZZLE_RGBA,
-            block_bytes: 0,
-        },
-        /* ES 3.0's GL_RGBA32I / GL_RGBA32UI (and GL_R32I, GL_RG32I,
-         * GL_R32UI, GL_RG32UI, which the GL core stores in them with the
-         * missing channels (0, 0, 1), src/gl/es3_formats.rs): Mesa's
-         * R32G32B32A32_SINT / _UINT, `RGBA32I RGBA` / `RGBA32UI RGBA`
-         * (pan_format.c:547, 443), 16-byte texels RAW128 (`pan_clump_format`
-         * by block size, pan_texture.c:303-323); read unfiltered (an
-         * integer texture is complete with NEAREST filters only, ES 3.0.6
-         * 3.8.13) by an `isampler2D` / `usampler2D` */
-        backend::GLES_TEXFMT_RGBA32I => TexelFormat {
-            format: Format::RGBA32I.0 << 12 | RgbComponentOrder::RGBA.0,
-            layout: TexelLayout::Texel128,
-            swizzle: frame::SWIZZLE_RGBA,
-            block_bytes: 0,
-        },
-        backend::GLES_TEXFMT_RGBA32UI => TexelFormat {
-            format: Format::RGBA32UI.0 << 12 | RgbComponentOrder::RGBA.0,
-            layout: TexelLayout::Texel128,
-            swizzle: frame::SWIZZLE_RGBA,
-            block_bytes: 0,
-        },
-        /* GL_R16F: Mesa's R16_FLOAT, `R16F` in the R001 order (RGB1 on
-         * v9+), RAW16, read through Mesa's R001 swizzle (0xB20,
-         * pan_format.c:538; the note's section 2) */
-        backend::GLES_TEXFMT_R16F => TexelFormat {
-            format: Format::R16F.0 << 12 | RgbComponentOrder::RGB1.0,
-            layout: TexelLayout::Texel16,
-            swizzle: frame::swizzle4(0, 4, 4, 5),
-            block_bytes: 0,
-        },
+         * 3.0's GL_R32F; a depth texture of the ES 2.0 surface reads (d, d,
+         * d, 1) through [`frame::SWIZZLE_RRR1`] */
+        GLES_TEXFMT_R32F => texels(Format::R32F, Order::RGB1, TexelLayout::Texel32, R),
+        GLES_TEXFMT_R16F => texels(Format::R16F, Order::RGB1, TexelLayout::Texel16, R),
+        /* GL_RGB16F and GL_RG16F too, stored with the missing channels
+         * filled (docs/notes/mali-float-textures.md section 2) */
+        GLES_TEXFMT_RGBA16F => texels(Format::RGBA16F, Order::RGBA, TexelLayout::Texel64, ALL),
+        GLES_TEXFMT_RGBA32F => texels(Format::RGBA32F, Order::RGBA, TexelLayout::Texel128, ALL),
+        GLES_TEXFMT_R11G11B10F => texels(Format::R11F_G11F_B10F, Order::RGB1, TexelLayout::Texel32, ALL),
+        GLES_TEXFMT_RGB9E5 => texels(Format::R9F_G9F_B9F_E5F, Order::RGB1, TexelLayout::Texel32, ALL),
+        GLES_TEXFMT_RGB10A2UI => texels(Format::RGB10_A2UI, Order::RGBA, TexelLayout::Texel32, ALL),
+        GLES_TEXFMT_R8_SNORM => texels(Format::R8_SNORM, Order::RGB1, TexelLayout::Texel8, R),
+        GLES_TEXFMT_RG8_SNORM => texels(Format::RG8_SNORM, Order::RGB1, TexelLayout::Texel16, RG),
+        GLES_TEXFMT_RGBA8_SNORM => texels(Format::RGBA8_SNORM, Order::RGBA, TexelLayout::Texel32, ALL),
+        /* the integer classes, read unfiltered (an integer texture is
+         * complete with NEAREST filters only, ES 3.0.6 3.8.13) by an
+         * `isampler` / `usampler`; the three-channel formats are stored
+         * with alpha 1 (src/gl/es3_formats.rs) */
+        GLES_TEXFMT_R8UI => texels(Format::R8UI, Order::RGB1, TexelLayout::Texel8, R),
+        GLES_TEXFMT_R8I => texels(Format::R8I, Order::RGB1, TexelLayout::Texel8, R),
+        GLES_TEXFMT_RG8UI => texels(Format::RG8UI, Order::RGB1, TexelLayout::Texel16, RG),
+        GLES_TEXFMT_RG8I => texels(Format::RG8I, Order::RGB1, TexelLayout::Texel16, RG),
+        GLES_TEXFMT_RGBA8UI => texels(Format::RGBA8UI, Order::RGBA, TexelLayout::Texel32, ALL),
+        GLES_TEXFMT_RGBA8I => texels(Format::RGBA8I, Order::RGBA, TexelLayout::Texel32, ALL),
+        GLES_TEXFMT_R16UI => texels(Format::R16UI, Order::RGB1, TexelLayout::Texel16, R),
+        GLES_TEXFMT_R16I => texels(Format::R16I, Order::RGB1, TexelLayout::Texel16, R),
+        GLES_TEXFMT_RG16UI => texels(Format::RG16UI, Order::RGB1, TexelLayout::Texel32, RG),
+        GLES_TEXFMT_RG16I => texels(Format::RG16I, Order::RGB1, TexelLayout::Texel32, RG),
+        GLES_TEXFMT_RGBA16UI => texels(Format::RGBA16UI, Order::RGBA, TexelLayout::Texel64, ALL),
+        GLES_TEXFMT_RGBA16I => texels(Format::RGBA16I, Order::RGBA, TexelLayout::Texel64, ALL),
+        GLES_TEXFMT_R32UI => texels(Format::R32UI, Order::RGB1, TexelLayout::Texel32, R),
+        GLES_TEXFMT_R32I => texels(Format::R32I, Order::RGB1, TexelLayout::Texel32, R),
+        GLES_TEXFMT_RG32UI => texels(Format::RG32UI, Order::RGB1, TexelLayout::Texel64, RG),
+        GLES_TEXFMT_RG32I => texels(Format::RG32I, Order::RGB1, TexelLayout::Texel64, RG),
+        GLES_TEXFMT_RGBA32UI => texels(Format::RGBA32UI, Order::RGBA, TexelLayout::Texel128, ALL),
+        GLES_TEXFMT_RGBA32I => texels(Format::RGBA32I, Order::RGBA, TexelLayout::Texel128, ALL),
         /* ETC1 is ETC2 RGB8's subset: the GL core keeps its blocks
          * (`etc1_decoded_at_upload` false) */
-        GLES_TEXFMT_ETC2_RGB => TexelFormat {
-            format: rgba8(RgbComponentOrder::RGB1),
-            layout: TexelLayout::Etc2Rgb8,
-            swizzle: frame::SWIZZLE_RGB1,
-            block_bytes: 8,
-        },
-        GLES_TEXFMT_ETC2_RGBA => TexelFormat {
-            format: rgba8(RgbComponentOrder::RGBA),
-            layout: TexelLayout::Etc2Rgba8,
-            swizzle: frame::SWIZZLE_RGBA,
-            block_bytes: 16,
-        },
-        GLES_TEXFMT_ETC2_RGB_PT => TexelFormat {
-            format: rgba8(RgbComponentOrder::RGBA),
-            layout: TexelLayout::Etc2Rgb8A1,
-            swizzle: frame::SWIZZLE_RGBA,
-            block_bytes: 8,
-        },
+        GLES_TEXFMT_ETC2_RGB => blocks(Order::RGB1, 0, TexelLayout::Etc2Rgb8, frame::SWIZZLE_RGB1, 8),
+        GLES_TEXFMT_ETC2_SRGB_RGB => blocks(Order::RGB1, SRGB, TexelLayout::Etc2Rgb8, frame::SWIZZLE_RGB1, 8),
+        GLES_TEXFMT_ETC2_RGBA => blocks(Order::RGBA, 0, TexelLayout::Etc2Rgba8, ALL, 16),
+        GLES_TEXFMT_ETC2_SRGB_RGBA => blocks(Order::RGBA, SRGB, TexelLayout::Etc2Rgba8, ALL, 16),
+        GLES_TEXFMT_ETC2_RGB_PT => blocks(Order::RGBA, 0, TexelLayout::Etc2Rgb8A1, ALL, 8),
         _ => return None,
     })
 }
@@ -2665,17 +2653,25 @@ fn is_volume(t: &backend::GlesTextureBind) -> bool {
     t.type_ == backend::GLES_TEXTYPE_3D
 }
 
-/// A format whose 3D textures this backend builds: 4-byte texels, the
-/// only ones [`grid_level_at`] and [`volume_of`] lay out (a 3D texture of
-/// another format is refused as a type, [`NOT_BUILT_TEXTURE_TYPE`];
-/// docs/notes/mali-float-textures.md section 3 step 3).
+/// A format whose 3D textures this backend builds: texels, of any size, the
+/// only ones [`grid_level_at`] and [`volume_of`] lay out. GL has no 3D
+/// texture of ETC2 blocks (ES 3.0.6 3.8.6); one is refused as a type,
+/// [`NOT_BUILT_TEXTURE_TYPE`].
 fn is_volume_texel(f: &TexelFormat) -> bool {
-    f.block_bytes == 0 && f.layout.texel_bytes() == 4
+    f.block_bytes == 0
 }
 
-/// The levels a binding's descriptor names.
+/// The bytes of one texel of the binding's storage, None for blocks and for
+/// a format this backend does not sample.
+fn texel_bytes_of(t: &backend::GlesTextureBind) -> Option<usize> {
+    texel_format(t.format).filter(is_volume_texel).map(|f| f.layout.texel_bytes() as usize)
+}
+
+/// The levels of a binding's chain up to the last one the draw may sample:
+/// the base level's at least (a 3D texture without a mipmap filter comes
+/// with one level, `native_vol::sampled_levels`).
 fn levels_of(t: &backend::GlesTextureBind) -> u32 {
-    u32::from(t.mip_levels.max(1))
+    u32::from(t.mip_levels.max(1)).max(u32::from(t.base_level) + 1)
 }
 
 /// Level `l` of a 3D binding's grid ([`SliceGrid`]) where the GL core keeps
@@ -2694,7 +2690,7 @@ struct GridLevel {
 }
 
 fn grid_level_at(t: &backend::GlesTextureBind, g: SliceGrid, l: u32) -> Option<GridLevel> {
-    let pitch = (t.stride_texels as usize).checked_mul(4)?;
+    let pitch = (t.stride_texels as usize).checked_mul(texel_bytes_of(t)?)?;
     let depth = u32::from(t.layers.max(1));
     let mut off = 0usize;
     for k in 0..=l {
@@ -2738,7 +2734,7 @@ fn storage_end(t: &backend::GlesTextureBind) -> Option<usize> {
         let g = slice_grid(t)?;
         let a = grid_level_at(t, g, levels_of(t) - 1)?;
         let rows = (a.h as usize).checked_mul(a.depth.div_ceil(g.cols) as usize)?;
-        return a.off.checked_add((t.stride_texels as usize).checked_mul(4)?.checked_mul(rows)?);
+        return a.off.checked_add((t.stride_texels as usize).checked_mul(texel_bytes_of(t)?)?.checked_mul(rows)?);
     }
     let f = texel_format(t.format)?;
     let a = level_at(t, &f, levels_of(t) - 1)?;
@@ -2915,6 +2911,7 @@ fn black_texture(
         wrap_s: bind.map_or(WrapMode::REPEAT, |t| wrap_of(t.wrap_s)),
         wrap_t: bind.map_or(WrapMode::REPEAT, |t| wrap_of(t.wrap_t)),
         wrap_r: bind.map_or(WrapMode::REPEAT, |t| wrap_of(t.wrap_r)),
+        lod_range: frame::DEFAULT_LOD_RANGE,
         compare: bind.and_then(compare_of),
     })
 }
@@ -2956,14 +2953,11 @@ pub(super) fn texture_of(
         let f = f.ok_or(FrameError::NotBuilt(NOT_BUILT_TEXTURE_FORMAT))?;
         return volume_of(t, f, data);
     }
-    let face_h = t.height / layers as u32;
-    let pot = t.width.is_power_of_two() && face_h.is_power_of_two();
     let checks = [
         (!(t.type_ == backend::GLES_TEXTYPE_2D && layers == 1 || cube || array), NOT_BUILT_TEXTURE_TYPE),
         (f.is_none(), NOT_BUILT_TEXTURE_FORMAT),
-        /* a single NPOT image's chain is read in place by the floor rule
-         * (`level_at`, docs/notes/mali-npot-mip.md); stacked layers are not */
-        (levels > 1 && !pot && layers > 1 && f.is_some_and(|f| f.block_bytes == 0), NOT_BUILT_TEXTURE_NPOT_CHAIN),
+        /* an NPOT chain is read in place by the floor rule, stacked faces
+         * and layers too (`level_at`, docs/notes/mali-npot-mip.md) */
         (levels as usize > frame::MAX_TEXTURE_LEVELS, frame::NOT_BUILT_TEXTURE_SIZE),
     ];
     if let Some(&(_, why)) = checks.iter().find(|(on, _)| *on) {
@@ -3006,7 +3000,13 @@ pub(super) fn texture_of(
             *lv = frame::TextureLevel { gpu: b.gpu, row_stride: dst as u32 };
         }
     }
-    Ok(sampled(t, &f, level))
+    Ok(from_base_level(t, sampled(t, &f, level)))
+}
+
+/// `tex`, every level of `t`'s chain, as the draw samples it: from
+/// GL_TEXTURE_BASE_LEVEL ([`frame::SampledTexture::from_level`]).
+fn from_base_level(t: &backend::GlesTextureBind, tex: frame::SampledTexture) -> frame::SampledTexture {
+    tex.from_level(u32::from(t.base_level))
 }
 
 /// [`texture_of`] for a host test of `tests/`: on the host `mali_draw`
@@ -3028,7 +3028,8 @@ fn wrap_of(w: backend::GlesWrap) -> WrapMode {
 
 /// The texture [`texture_of`] describes for `t`, a 2D image, cube map or 2D
 /// array whose levels are `level`: its extent, levels and stack, and the
-/// sampler state and swizzle the binding names.
+/// sampler state and swizzle the binding names. The levels are all of the
+/// chain's; the caller's view starts at the base level ([`from_base_level`]).
 fn sampled(
     t: &backend::GlesTextureBind,
     f: &TexelFormat,
@@ -3043,8 +3044,8 @@ fn sampled(
      * for case 169, tools/mali/board-dump/dstex-2026-10-20.txt); a block
      * format, or a format whose own swizzle is not the identity (R16F's
      * R001), reads through its own */
-    let own = f.block_bytes != 0 || f.swizzle != frame::SWIZZLE_RGBA;
-    let swizzle = match (own, t.depth_luminance != 0, t.bgra != 0, t.no_alpha != 0) {
+    let own = t.depth_luminance == 0 && f.swizzle != frame::SWIZZLE_RGBA || f.block_bytes != 0;
+    let view = match (own, t.depth_luminance != 0, t.bgra != 0, t.no_alpha != 0) {
         (true, _, _, _) => f.swizzle,
         (false, true, _, _) => frame::SWIZZLE_RRR1,
         (false, false, false, false) => frame::SWIZZLE_RGBA,
@@ -3052,6 +3053,8 @@ fn sampled(
         (false, false, true, false) => frame::SWIZZLE_BGRA,
         (false, false, true, true) => frame::SWIZZLE_BGR1,
     };
+    /* GL_TEXTURE_SWIZZLE_*, in terms of what the view above reads */
+    let swizzle = frame::compose_swizzle(view, t.swizzle);
     let mipmap = match t.mip_filter {
         0 => MipmapMode::NONE,
         1 => MipmapMode::NEAREST,
@@ -3075,6 +3078,7 @@ fn sampled(
         wrap_s: wrap_of(t.wrap_s),
         wrap_t: wrap_of(t.wrap_t),
         wrap_r: wrap_of(t.wrap_r),
+        lod_range: t.lod_range(),
         compare: compare_of(t),
     }
 }
@@ -3111,12 +3115,13 @@ fn volume_of(
     if levels > volume_chain_levels(g, depth) || levels as usize > frame::MAX_TEXTURE_LEVELS {
         return Err(invalid);
     }
-    let pitch = (t.stride_texels as usize).checked_mul(4).ok_or(too_big)?;
+    let texel = f.layout.texel_bytes() as usize;
+    let pitch = (t.stride_texels as usize).checked_mul(texel).ok_or(too_big)?;
     let end = storage_end(t).ok_or(too_big)?;
     /* level 0 is what `bytes` names; the levels after it are the chain the
      * GL core allocated with it (`grid_level_at`), as a 2D chain's are */
     let end0 = pitch.checked_mul(t.height as usize).ok_or(too_big)?;
-    if t.cpu.is_null() || (t.bytes as usize) < end0 || (t.width as usize) * 4 > pitch {
+    if t.cpu.is_null() || (t.bytes as usize) < end0 || (t.width as usize) * texel > pitch {
         return Err(invalid);
     }
     // SAFETY: the GL core's CPU view of the grid: level 0's `bytes`, which
@@ -3127,7 +3132,7 @@ fn volume_of(
     let mut level = [frame::TextureLevel::default(); frame::MAX_TEXTURE_LEVELS];
     for (l, lv) in level.iter_mut().enumerate().take(levels as usize) {
         let a = grid_level_at(t, g, l as u32).ok_or(too_big)?;
-        let row = a.w as usize * 4;
+        let row = a.w as usize * texel;
         let dst = row.next_multiple_of(TEXTURE_ROW_ALIGN as usize);
         let h = a.h as usize;
         let b = data.alloc(dst.checked_mul(h * a.depth as usize).ok_or(too_big)?, u64::from(TEXTURE_ROW_ALIGN))?;
@@ -3140,7 +3145,9 @@ fn volume_of(
         }
         *lv = frame::TextureLevel { gpu: b.gpu, row_stride: dst as u32 };
     }
-    Ok(frame::SampledTexture { width: g.w, height: g.h, levels, faces: depth, volume: true, ..sampled(t, &f, level) })
+    let all =
+        frame::SampledTexture { width: g.w, height: g.h, levels, faces: depth, volume: true, ..sampled(t, &f, level) };
+    Ok(from_base_level(t, all))
 }
 
 /// An indexed draw's u16 or u32 indices where the frame reads them: the GL core's
@@ -5094,7 +5101,8 @@ fn depth_texture(t: &backend::GlesTextureBind, v: &DepthView) -> frame::SampledT
     };
     let mut level = [frame::TextureLevel::default(); frame::MAX_TEXTURE_LEVELS];
     level[0] = frame::TextureLevel { gpu: v.gpu, row_stride: v.row_stride };
-    let swizzle = if t.depth_luminance != 0 { frame::SWIZZLE_RRR1 } else { frame::swizzle4(0, 4, 4, 5) };
+    let view = if t.depth_luminance != 0 { frame::SWIZZLE_RRR1 } else { frame::swizzle4(0, 4, 4, 5) };
+    let swizzle = frame::compose_swizzle(view, t.swizzle);
     frame::SampledTexture {
         width: v.w,
         height: v.h,

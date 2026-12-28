@@ -34,6 +34,72 @@ pub const SEPARATE_DEPTH_STENCIL: bool = true;
 pub const SAMPLED_TEXFMTS: u32 =
     (1 << crate::backend::GLES_TEXFMT_RGBA32I) | (1 << crate::backend::GLES_TEXFMT_RGBA32UI);
 
+/// The texel classes an arch-7 GPU samples (`backend::sampled_texfmts`, bit
+/// [`crate::backend::gles_texfmt_bit`]): the GL core's own (RGBA8, the float
+/// trio), which the formats that fall back to them ask for, and every ES 3.0
+/// class in the format Mesa 26.2.1's v7 table gives its pipe format
+/// (pan_format.c:231-241, 388-454, 528; `mali::backend::texel_format`), the
+/// packed one- and two-channel ones included. Left out, with what the GL core does
+/// instead:
+///
+/// - RGB10A2: a class in this set is a colour target too
+///   (`backend::rt_format_drawable`), which src/mali/jm/ does not render yet;
+///   GL_RGB10_A2 is held in RGBA8;
+/// - R8 and RG8, L8, A8 and LA8, RGB565: held in RGBA8, in both reports.
+pub const SAMPLED_TEXFMTS_JM: u64 = {
+    use crate::backend::*;
+    let classes = [
+        GLES_TEXFMT_RGBA8,
+        GLES_TEXFMT_SRGB8_A8,
+        GLES_TEXFMT_RGBA16F,
+        GLES_TEXFMT_R16F,
+        GLES_TEXFMT_R32F,
+        GLES_TEXFMT_RGBA32F,
+        GLES_TEXFMT_R11G11B10F,
+        GLES_TEXFMT_RGB9E5,
+        GLES_TEXFMT_RGB10A2UI,
+        GLES_TEXFMT_R8_SNORM,
+        GLES_TEXFMT_RG8_SNORM,
+        GLES_TEXFMT_RGBA8_SNORM,
+        GLES_TEXFMT_R8UI,
+        GLES_TEXFMT_R8I,
+        GLES_TEXFMT_RG8UI,
+        GLES_TEXFMT_RG8I,
+        GLES_TEXFMT_RGBA8UI,
+        GLES_TEXFMT_RGBA8I,
+        GLES_TEXFMT_R16UI,
+        GLES_TEXFMT_R16I,
+        GLES_TEXFMT_RG16UI,
+        GLES_TEXFMT_RG16I,
+        GLES_TEXFMT_RGBA16UI,
+        GLES_TEXFMT_RGBA16I,
+        GLES_TEXFMT_R32UI,
+        GLES_TEXFMT_R32I,
+        GLES_TEXFMT_RG32UI,
+        GLES_TEXFMT_RG32I,
+        GLES_TEXFMT_RGBA32UI,
+        GLES_TEXFMT_RGBA32I,
+        GLES_TEXFMT_ETC2_SRGB_RGB,
+        GLES_TEXFMT_ETC2_SRGB_RGBA,
+    ];
+    let (mut m, mut i) = (0u64, 0);
+    while i < classes.len() {
+        m |= gles_texfmt_bit(classes[i]);
+        i += 1;
+    }
+    m
+};
+
+/// The texel classes the GPU at hand samples: [`SAMPLED_TEXFMTS`], and
+/// [`SAMPLED_TEXFMTS_JM`] on a job manager's.
+pub fn sampled_texfmts() -> u64 {
+    if job_manager() {
+        SAMPLED_TEXFMTS_JM
+    } else {
+        SAMPLED_TEXFMTS as u64
+    }
+}
+
 /// The integer colour surfaces it renders (`backend::INTEGER_RT_FORMATS`,
 /// bit `format - GLES_SURF_INT_FIRST`): RGBA32I and RGBA32UI, each a RAW128
 /// render target whose words the fragment shader's BLEND stores in its

@@ -19,7 +19,8 @@
 //! 113's 16x16 RGBA8 cube of five levels, with `--cube-filter`'s filters
 //! and wraps when given, a sampler2D `--tex2d`'s or a 2x2
 //! RGBA8; `--etc1` makes each of them GL_ETC1_RGB8_OES blocks, an
-//! ascending byte count a block); `--uniform-values` sets uniform k's component c to 16(k + 1) +
+//! ascending byte count a block; `--texture` gives the n-th sampler a texture
+//! of its own target, format, levels and state, zero texels); `--uniform-values` sets uniform k's component c to 16(k + 1) +
 //! c (an int its integer, a bool true where c is even); the viewport and
 //! depth range, a clear to opaque blue or `--clear-color` (with depth and stencil, under
 //! `--depth-stencil`'s state), the scene's state, six vertices (or
@@ -60,7 +61,8 @@ use yakogl::gl::state::{
     glStencilOp, glStencilOpSeparate, glViewport,
 };
 use yakogl::gl::texture::{
-    glActiveTexture, glBindTexture, glCompressedTexImage2D, glGenTextures, glTexImage2D, glTexParameteri,
+    glActiveTexture, glBindTexture, glCompressedTexImage2D, glCompressedTexImage3D, glGenTextures, glTexImage2D,
+    glTexImage3D, glTexParameterf, glTexParameteri,
 };
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::{
@@ -305,6 +307,8 @@ struct Args {
     cube_filter: Option<(GLenum, GLenum, GLenum, GLenum)>,
     /// `--etc1`: the textures are GL_ETC1_RGB8_OES blocks.
     etc1: bool,
+    /// `--texture`, one a sampler in unit order.
+    textures: Vec<TextureSpec>,
     /// `--attrib-bindings`: glBindAttribLocation's (name, location) pairs.
     bindings: Option<Vec<(String, u32)>>,
     /// `--instances N`: the instanced draw calls.
@@ -326,6 +330,176 @@ struct Args {
 
 /// `--tex2d`: size, levels, min and mag filters, S and T wraps.
 type Tex2d = ((i32, i32), u32, GLenum, GLenum, GLenum, GLenum);
+
+/// One `--texture TARGET,FORMAT,WxH[xD],LEVELS[,KEY=VALUE...]`.
+struct TextureSpec {
+    target: GLenum,
+    format: TexelsOf,
+    size: Vec<i32>,
+    levels: i32,
+    ints: Vec<(GLenum, GLint)>,
+    floats: Vec<(GLenum, f32)>,
+}
+
+/// An internal format and what an upload of it is made of.
+#[derive(Clone, Copy)]
+enum TexelsOf {
+    /// (internal format, format, type)
+    Texels(GLenum, GLenum, GLenum),
+    /// (internal format, bytes a 4x4 block)
+    Blocks(GLenum, i32),
+}
+
+/// gl_ref.py's TEXTURE_FORMATS.
+fn texture_format(name: &str) -> Result<TexelsOf, String> {
+    use TexelsOf::{Blocks, Texels};
+    Ok(match name {
+        "RGBA8" => Texels(GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE),
+        "SRGB8_ALPHA8" => Texels(GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE),
+        "R16F" => Texels(GL_R16F, GL_RED, GL_HALF_FLOAT),
+        "RGBA16F" => Texels(GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT),
+        "R32F" => Texels(GL_R32F, GL_RED, GL_FLOAT),
+        "RGBA32F" => Texels(GL_RGBA32F, GL_RGBA, GL_FLOAT),
+        "R11F_G11F_B10F" => Texels(GL_R11F_G11F_B10F, GL_RGB, GL_UNSIGNED_INT_10F_11F_11F_REV),
+        "RGB9_E5" => Texels(GL_RGB9_E5, GL_RGB, GL_UNSIGNED_INT_5_9_9_9_REV),
+        "RGB10_A2UI" => Texels(GL_RGB10_A2UI, GL_RGBA_INTEGER, GL_UNSIGNED_INT_2_10_10_10_REV),
+        "R8_SNORM" => Texels(GL_R8_SNORM, GL_RED, GL_BYTE),
+        "RG8_SNORM" => Texels(GL_RG8_SNORM, GL_RG, GL_BYTE),
+        "RGBA8_SNORM" => Texels(GL_RGBA8_SNORM, GL_RGBA, GL_BYTE),
+        "R8UI" => Texels(GL_R8UI, GL_RED_INTEGER, GL_UNSIGNED_BYTE),
+        "R8I" => Texels(GL_R8I, GL_RED_INTEGER, GL_BYTE),
+        "RG8UI" => Texels(GL_RG8UI, GL_RG_INTEGER, GL_UNSIGNED_BYTE),
+        "RG8I" => Texels(GL_RG8I, GL_RG_INTEGER, GL_BYTE),
+        "RGBA8UI" => Texels(GL_RGBA8UI, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE),
+        "RGBA8I" => Texels(GL_RGBA8I, GL_RGBA_INTEGER, GL_BYTE),
+        "R16UI" => Texels(GL_R16UI, GL_RED_INTEGER, GL_UNSIGNED_SHORT),
+        "R16I" => Texels(GL_R16I, GL_RED_INTEGER, GL_SHORT),
+        "RG16UI" => Texels(GL_RG16UI, GL_RG_INTEGER, GL_UNSIGNED_SHORT),
+        "RG16I" => Texels(GL_RG16I, GL_RG_INTEGER, GL_SHORT),
+        "RGBA16UI" => Texels(GL_RGBA16UI, GL_RGBA_INTEGER, GL_UNSIGNED_SHORT),
+        "RGBA16I" => Texels(GL_RGBA16I, GL_RGBA_INTEGER, GL_SHORT),
+        "R32UI" => Texels(GL_R32UI, GL_RED_INTEGER, GL_UNSIGNED_INT),
+        "R32I" => Texels(GL_R32I, GL_RED_INTEGER, GL_INT),
+        "RG32UI" => Texels(GL_RG32UI, GL_RG_INTEGER, GL_UNSIGNED_INT),
+        "RG32I" => Texels(GL_RG32I, GL_RG_INTEGER, GL_INT),
+        "RGBA32UI" => Texels(GL_RGBA32UI, GL_RGBA_INTEGER, GL_UNSIGNED_INT),
+        "RGBA32I" => Texels(GL_RGBA32I, GL_RGBA_INTEGER, GL_INT),
+        "DEPTH_COMPONENT32F" => Texels(GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT),
+        "RGB8_ETC2" => Blocks(GL_COMPRESSED_RGB8_ETC2, 8),
+        "SRGB8_ETC2" => Blocks(GL_COMPRESSED_SRGB8_ETC2, 8),
+        "RGB8_A1_ETC2" => Blocks(GL_COMPRESSED_RGB8_PUNCHTHROUGH_ALPHA1_ETC2, 8),
+        "RGBA8_ETC2_EAC" => Blocks(GL_COMPRESSED_RGBA8_ETC2_EAC, 16),
+        "SRGB8_ALPHA8_ETC2_EAC" => Blocks(GL_COMPRESSED_SRGB8_ALPHA8_ETC2_EAC, 16),
+        _ => return Err(format!("gl_scene: --texture of {name}")),
+    })
+}
+
+/// gl_ref.py's `parse_texture`.
+fn texture_spec(text: &str) -> Result<TextureSpec, String> {
+    let bad = || format!("gl_scene: --texture {text}");
+    let mut w = text.split(',');
+    let mut next = || w.next().ok_or_else(bad);
+    let target = match next()? {
+        "2d" => GL_TEXTURE_2D,
+        "cube" => GL_TEXTURE_CUBE_MAP,
+        "3d" => GL_TEXTURE_3D,
+        "array" => GL_TEXTURE_2D_ARRAY,
+        _ => return Err(bad()),
+    };
+    let format = texture_format(next()?)?;
+    let size: Vec<i32> = next()?.split('x').map(|x| x.parse().map_err(|_| bad())).collect::<Result<_, _>>()?;
+    let levels = next()?.parse().map_err(|_| bad())?;
+    let (mut ints, mut floats) = (Vec::new(), Vec::new());
+    for item in w {
+        let (k, v) = item.split_once('=').ok_or_else(bad)?;
+        let int = || v.parse::<GLint>().map_err(|_| bad());
+        let float = || v.parse::<f32>().map_err(|_| bad());
+        match k {
+            "min" => ints.push((GL_TEXTURE_MIN_FILTER, gl_enum(v)? as GLint)),
+            "mag" => ints.push((GL_TEXTURE_MAG_FILTER, gl_enum(v)? as GLint)),
+            "s" => ints.push((GL_TEXTURE_WRAP_S, gl_enum(v)? as GLint)),
+            "t" => ints.push((GL_TEXTURE_WRAP_T, gl_enum(v)? as GLint)),
+            "r" => ints.push((GL_TEXTURE_WRAP_R, gl_enum(v)? as GLint)),
+            "base" => ints.push((GL_TEXTURE_BASE_LEVEL, int()?)),
+            "max" => ints.push((GL_TEXTURE_MAX_LEVEL, int()?)),
+            "minlod" => floats.push((GL_TEXTURE_MIN_LOD, float()?)),
+            "maxlod" => floats.push((GL_TEXTURE_MAX_LOD, float()?)),
+            "swizzle" => {
+                for (pname, c) in
+                    [GL_TEXTURE_SWIZZLE_R, GL_TEXTURE_SWIZZLE_G, GL_TEXTURE_SWIZZLE_B, GL_TEXTURE_SWIZZLE_A]
+                        .into_iter()
+                        .zip(v.chars())
+                {
+                    let source = match c {
+                        'R' => GL_RED,
+                        'G' => GL_GREEN,
+                        'B' => GL_BLUE,
+                        'A' => GL_ALPHA,
+                        '0' => GL_ZERO,
+                        '1' => GL_ONE,
+                        _ => return Err(bad()),
+                    };
+                    ints.push((pname, source as GLint));
+                }
+            }
+            "func" => {
+                ints.push((GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE as GLint));
+                ints.push((GL_TEXTURE_COMPARE_FUNC, gl_enum(v)? as GLint));
+            }
+            _ => return Err(bad()),
+        }
+    }
+    let layered = matches!(target, GL_TEXTURE_3D | GL_TEXTURE_2D_ARRAY);
+    if size.len() != if layered { 3 } else { 2 } {
+        return Err(bad());
+    }
+    Ok(TextureSpec { target, format, size, levels, ints, floats })
+}
+
+/// gl_ref.py's `give_texture`: the texture `spec` as `name`, bound to the
+/// active unit, its texels zero.
+fn give_texture(name: GLuint, spec: &TextureSpec) {
+    let target = spec.target;
+    let faces: Vec<GLenum> = if target == GL_TEXTURE_CUBE_MAP {
+        (0..6).map(|f| GL_TEXTURE_CUBE_MAP_POSITIVE_X + f).collect()
+    } else {
+        vec![target]
+    };
+    // SAFETY: plain GL calls; `zeros` covers 16 bytes a texel of the level,
+    // its rows padded.
+    unsafe {
+        glBindTexture(target, name);
+        for level in 0..spec.levels {
+            let (w, h) = ((spec.size[0] >> level).max(1), (spec.size[1] >> level).max(1));
+            let depth = spec.size.get(2).map(|&d| if target == GL_TEXTURE_3D { (d >> level).max(1) } else { d });
+            let zeros = vec![0u8; (16 * (w + 4) * (h + 4) * depth.unwrap_or(1)) as usize];
+            let p = zeros.as_ptr().cast();
+            for &face in &faces {
+                match (spec.format, depth) {
+                    (TexelsOf::Blocks(ifmt, bytes), None) => {
+                        glCompressedTexImage2D(face, level, ifmt, w, h, 0, ((w + 3) / 4) * ((h + 3) / 4) * bytes, p)
+                    }
+                    (TexelsOf::Blocks(ifmt, bytes), Some(d)) => {
+                        let n = ((w + 3) / 4) * ((h + 3) / 4) * d * bytes;
+                        glCompressedTexImage3D(face, level, ifmt, w, h, d, 0, n, p)
+                    }
+                    (TexelsOf::Texels(ifmt, fmt, ty), None) => {
+                        glTexImage2D(face, level, ifmt as GLint, w, h, 0, fmt, ty, p)
+                    }
+                    (TexelsOf::Texels(ifmt, fmt, ty), Some(d)) => {
+                        glTexImage3D(face, level, ifmt as GLint, w, h, d, 0, fmt, ty, p)
+                    }
+                }
+            }
+        }
+        for &(pname, value) in &spec.ints {
+            glTexParameteri(target, pname, value);
+        }
+        for &(pname, value) in &spec.floats {
+            glTexParameterf(target, pname, value);
+        }
+    }
+}
 
 /// A scene this driver does not draw: the reason.
 pub const NOT_DRIVEN: &str = "gl_scene: not driven here";
@@ -428,6 +602,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
                 g.no_colour = true;
                 i -= 1;
             }
+            "--texture" => g.textures.push(texture_spec(v)?),
             "--uniform-values" => {
                 g.uniform_values = true;
                 i -= 1;
@@ -596,6 +771,10 @@ fn struct_types(texts: &[&str]) -> Structs {
     out
 }
 
+fn is_sampler(ty: &str) -> bool {
+    ty.trim_start_matches(['i', 'u']).starts_with("sampler")
+}
+
 /// The samplers to bind, in unit order (gl_ref.py `sampler_leaves`): the
 /// plain sampler uniforms and the sampler leaves of the struct uniforms,
 /// element by element and depth first, each at its declaration's place.
@@ -626,7 +805,7 @@ fn sampler_leaves(texts: &[&str]) -> Vec<(String, String)> {
             out.push((name, ty));
         }
     }
-    out.retain(|(_, ty)| ty == "sampler2D" || ty == "samplerCube");
+    out.retain(|(_, ty)| is_sampler(ty));
     out
 }
 
@@ -893,6 +1072,12 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
             let mut t = 0;
             glActiveTexture(GL_TEXTURE0 + unit);
             glGenTextures(1, &mut t);
+            if let Some(spec) = g.textures.get(unit as usize) {
+                give_texture(t, spec);
+                glUniform1i(loc(name)?, unit as GLint);
+                unit += 1;
+                continue;
+            }
             let red = |n: i32| -> Vec<u8> { (0..n).flat_map(|_| [255u8, 0, 0, 255]).collect() };
             /* a level of ETC1 blocks (8 bytes a 4x4 block), glCompressedTexImage2D */
             let etc1 = |target: GLenum, level: i32, w: i32, h: i32| {
@@ -992,7 +1177,7 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
                 let i = |n: usize| -> Vec<GLint> { (0..n).map(|c| uniform_value(k, c) as GLint).collect() };
                 let b = |n: usize| -> Vec<GLint> { (0..n).map(|c| 1 - (c % 2) as GLint).collect() };
                 match ty.as_str() {
-                    "sampler2D" | "samplerCube" => {}
+                    _ if is_sampler(ty) => {}
                     "float" => glUniform1fv(l, 1, f(1).as_ptr()),
                     "vec2" => glUniform2fv(l, 1, f(2).as_ptr()),
                     "vec3" => glUniform3fv(l, 1, f(3).as_ptr()),

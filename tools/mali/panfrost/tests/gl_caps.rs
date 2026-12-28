@@ -6,8 +6,8 @@
 //! one (pf_deqp's instrument has wrapped it by then), so an ES 3.0 context
 //! is told of one draw buffer, no samples, no integer colour target and no 4x
 //! config, where arch 10's table reports each. An instanced draw is one draw
-//! of jm/, whatever its divisors, and an occlusion query counts it. When jm/
-//! gains one of
+//! of jm/, whatever its divisors, and an occlusion query counts it. Every
+//! sized texture format of ES 3.0 is stored. When jm/ gains one of
 //! these, its table and this test change together.
 //!
 //! `cargo test -p yakogl-mali-panfrost --test gl_caps`
@@ -25,10 +25,75 @@ use yakogl::gl::egl_consts::*;
 use yakogl::gl::es3::{glBeginQuery, glEndQuery, glGenQueries, glGetQueryObjectuiv};
 use yakogl::gl::program::glUseProgram;
 use yakogl::gl::state::{glGetError, glGetIntegerv, glGetString};
+use yakogl::gl::texture::{
+    glBindTexture, glCompressedTexImage2D, glDeleteTextures, glGenTextures, glTexStorage2D, glTexStorage3D,
+};
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::{glEnableVertexAttribArray, glVertexAttribDivisor, glVertexAttribPointer};
 use yakogl_mali_panfrost::gl_tri::{self, GlScene};
 use yakogl_mali_panfrost::{instrument, mock_g31};
+
+/// The depth formats of [`FORMATS`].
+const DEPTH: [GLenum; 5] =
+    [GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT32F, GL_DEPTH24_STENCIL8, GL_DEPTH32F_STENCIL8];
+
+/// The sized internal formats of ES 3.0.6 tables 3.13 and 3.14.
+const FORMATS: [GLenum; 54] = [
+    GL_R8,
+    GL_R8_SNORM,
+    GL_RG8,
+    GL_RG8_SNORM,
+    GL_RGB8,
+    GL_RGB8_SNORM,
+    GL_RGB565,
+    GL_RGBA4,
+    GL_RGB5_A1,
+    GL_RGBA8,
+    GL_RGBA8_SNORM,
+    GL_RGB10_A2,
+    GL_RGB10_A2UI,
+    GL_SRGB8,
+    GL_SRGB8_ALPHA8,
+    GL_R16F,
+    GL_RG16F,
+    GL_RGB16F,
+    GL_RGBA16F,
+    GL_R32F,
+    GL_RG32F,
+    GL_RGB32F,
+    GL_RGBA32F,
+    GL_R11F_G11F_B10F,
+    GL_RGB9_E5,
+    GL_R8I,
+    GL_R8UI,
+    GL_R16I,
+    GL_R16UI,
+    GL_R32I,
+    GL_R32UI,
+    GL_RG8I,
+    GL_RG8UI,
+    GL_RG16I,
+    GL_RG16UI,
+    GL_RG32I,
+    GL_RG32UI,
+    GL_RGB8I,
+    GL_RGB8UI,
+    GL_RGB16I,
+    GL_RGB16UI,
+    GL_RGB32I,
+    GL_RGB32UI,
+    GL_RGBA8I,
+    GL_RGBA8UI,
+    GL_RGBA16I,
+    GL_RGBA16UI,
+    GL_RGBA32I,
+    GL_RGBA32UI,
+    GL_DEPTH_COMPONENT16,
+    GL_DEPTH_COMPONENT24,
+    GL_DEPTH_COMPONENT32F,
+    GL_DEPTH24_STENCIL8,
+    GL_DEPTH32F_STENCIL8,
+];
 
 fn geti(p: GLenum) -> GLint {
     let mut v = -1;
@@ -67,6 +132,52 @@ fn a_g31_reports_what_the_job_manager_path_draws() {
         assert!(rt_format_drawable(GLES_SURF_RGBA8888));
         assert!(rt_format_drawable(GLES_SURF_SRGB8_A8), "which arch 10 does not render");
         assert!(!rt_format_drawable(GLES_SURF_RGBA32UI));
+
+        /* every sized format ES 3.0 requires has a storage class jm/ samples
+         * (`gpu::mali::SAMPLED_TEXFMTS_JM`), whatever the target */
+        for f in FORMATS {
+            for target in [GL_TEXTURE_2D, GL_TEXTURE_CUBE_MAP, GL_TEXTURE_2D_ARRAY, GL_TEXTURE_3D] {
+                let mut t = 0;
+                glGenTextures(1, &mut t);
+                glBindTexture(target, t);
+                match target {
+                    GL_TEXTURE_2D | GL_TEXTURE_CUBE_MAP => glTexStorage2D(target, 3, f, 12, 12),
+                    /* a depth format has no 3D texture (ES 3.0.6 3.8.4) */
+                    GL_TEXTURE_3D if DEPTH.contains(&f) => {}
+                    _ => glTexStorage3D(target, 3, f, 12, 12, 5),
+                }
+                assert_eq!(glGetError(), GL_NO_ERROR, "format {f:#x}, target {target:#x}");
+                glDeleteTextures(1, &t);
+            }
+        }
+        for f in [
+            GL_COMPRESSED_R11_EAC,
+            GL_COMPRESSED_SIGNED_R11_EAC,
+            GL_COMPRESSED_RG11_EAC,
+            GL_COMPRESSED_SIGNED_RG11_EAC,
+            GL_COMPRESSED_RGB8_ETC2,
+            GL_COMPRESSED_SRGB8_ETC2,
+            GL_COMPRESSED_RGB8_PUNCHTHROUGH_ALPHA1_ETC2,
+            GL_COMPRESSED_SRGB8_PUNCHTHROUGH_ALPHA1_ETC2,
+            GL_COMPRESSED_RGBA8_ETC2_EAC,
+            GL_COMPRESSED_SRGB8_ALPHA8_ETC2_EAC,
+        ] {
+            let mut t = 0;
+            glGenTextures(1, &mut t);
+            glBindTexture(GL_TEXTURE_2D, t);
+            /* one image of 3 x 3 blocks, 16 bytes a block at the most */
+            let bytes = match f {
+                GL_COMPRESSED_RG11_EAC
+                | GL_COMPRESSED_SIGNED_RG11_EAC
+                | GL_COMPRESSED_RGBA8_ETC2_EAC
+                | GL_COMPRESSED_SRGB8_ALPHA8_ETC2_EAC => 144,
+                _ => 72,
+            };
+            let blocks = [0u8; 144];
+            glCompressedTexImage2D(GL_TEXTURE_2D, 0, f, 12, 12, 0, bytes, blocks.as_ptr().cast());
+            assert_eq!(glGetError(), GL_NO_ERROR, "blocks {f:#x}");
+            glDeleteTextures(1, &t);
+        }
 
         let dpy = eglGetDisplay(core::ptr::null_mut());
         let (mut cfg, mut n) = (core::ptr::null_mut(), -1);

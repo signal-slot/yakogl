@@ -1391,7 +1391,7 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
                     (t.type_, t.layers, t.width, t.height, t.stride_texels, t.mip_levels) =
                         (backend::GLES_TEXTYPE_2D_ARRAY, 2, 12, 32, 16, 2)
                 })),
-                not_built(NOT_BUILT_TEXTURE_NPOT_CHAIN),
+                built,
             ),
             ("mirrored repeat", why(&tex(|t| t.wrap_t = backend::GLES_WRAP_MIRRORED_REPEAT)), built),
             ("texels off 64 bytes", why(&tex(|t| t.base_gpu += 16)), invalid(frame::INVALID_TEXTURE_ALIGN)),
@@ -1502,7 +1502,6 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
         frame::INVALID_NO_ZS,
         NOT_BUILT_TEXTURE_FORMAT,
         NOT_BUILT_TEXTURE_TYPE,
-        NOT_BUILT_TEXTURE_NPOT_CHAIN,
         INVALID_TEXTURE_STORAGE,
         NOT_BUILT_TEXTURE_FEEDBACK,
         frame::INVALID_TEXTURE_ALIGN,

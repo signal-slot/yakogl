@@ -66,14 +66,9 @@ fn blocks_agree(t: &SampledTexture) -> bool {
     }
 }
 
-/// GL's default GL_TEXTURE_MAX_LOD, 1000, as the sampler's 5.8 field holds
-/// it: Mesa clamps it there (`util_bitpack_ufixed_clamp`, the `ulod` type,
-/// src/panfrost/genxml/gen_pack.py:354-357; the trace reads 31.996094).
-const SAMPLER_MAX_LOD: f32 = 8191.0 / 256.0;
-
 /// The sampler (`panfrost_create_sampler_state`, :195-260, from st/mesa's
-/// state for a GLES texture: LOD bias 0, minimum LOD 0, GL's maximum LOD
-/// clamped, a zero border, `Seamless Cube Map` as the context's,
+/// state for a GLES texture: LOD bias 0, GL's LOD range
+/// ([`SampledTexture::sampler_lods`]), a zero border, `Seamless Cube Map` as the context's,
 /// [`SEAMLESS_CUBE_MAP`]; the compare function NEVER under GL_NONE, else
 /// GL's flipped; nearest minification and magnification clear
 /// round-to-nearest-even, :243-245). A seamless cube map's three wrap modes
@@ -84,14 +79,15 @@ const SAMPLER_MAX_LOD: f32 = 8191.0 / 256.0;
 pub fn sampler(t: &SampledTexture) -> Sampler {
     let seamless = SEAMLESS_CUBE_MAP || !t.is_cube();
     let cube = t.is_cube() && seamless;
+    let (minimum_lod, maximum_lod) = t.sampler_lods();
     let wrap = |w: WrapMode| if cube { WrapMode::CLAMP_TO_EDGE } else { w };
     Sampler {
         magnify_nearest: t.mag_nearest,
         minify_nearest: t.min_nearest,
         normalized_coordinates: true,
         lod_bias: 0.0,
-        minimum_lod: 0.0,
-        maximum_lod: SAMPLER_MAX_LOD,
+        minimum_lod,
+        maximum_lod,
         wrap_mode_s: wrap(t.wrap_s),
         wrap_mode_t: wrap(t.wrap_t),
         wrap_mode_r: wrap(t.wrap_r),
@@ -185,7 +181,7 @@ pub fn stage_tables(
 #[cfg(test)]
 mod tests {
     use super::super::super::draw::{
-        SampledTexture, TexelLayout, TextureLevel, MAX_TEXTURE_LEVELS, SWIZZLE_RGB1, SWIZZLE_RGBA,
+        SampledTexture, TexelLayout, TextureLevel, DEFAULT_LOD_RANGE, MAX_TEXTURE_LEVELS, SWIZZLE_RGB1, SWIZZLE_RGBA,
     };
     use super::super::super::frame::FrameError;
     use super::super::super::genxml::shared::{MipmapMode, WrapMode};
@@ -223,6 +219,7 @@ mod tests {
             wrap_s: WrapMode::REPEAT,
             wrap_t: WrapMode::REPEAT,
             wrap_r: WrapMode::REPEAT,
+            lod_range: DEFAULT_LOD_RANGE,
             compare: None,
         }
     }

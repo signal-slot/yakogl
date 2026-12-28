@@ -330,6 +330,11 @@ against the steps below:
 - Step 6: `NOT_BUILT_TEXTURE_FORMAT` is unchanged, text included (the item's
   instruction was to keep the refused formats' existing message); RGBA32F,
   L8/A8/LA8, RGB565, the integers, R11G11B10F/RGB9E5 storage stay refused.
+  (Since 2026-12-28, issue #34284: `texel_format` has a row for every ES 3.0
+  class, RGBA32F, the integers and R11G11B10F/RGB9E5 included, a 3D texture
+  is laid out by its format's texel size, and R32F reads through R001 as
+  Mesa's does. What the GL core hands an arch-7 GPU is
+  `gpu::mali::SAMPLED_TEXFMTS_JM`; arch 10's set is unchanged.)
   `texture_of` is `pub(super)` so `frame_tex_tests.rs` can build a binding's
   descriptors through it.
 
