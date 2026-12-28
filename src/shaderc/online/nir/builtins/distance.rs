@@ -19,7 +19,8 @@ pub(in super::super) struct Kind;
 
 /// The body of a call of `width` lanes with `args`, or the refusal's text.
 pub(super) fn plan(width: u8, args: &[Arg], _scaled: bool) -> Result<Kind, &'static str> {
-    if args.iter().any(|a| a.konst.is_some()) {
+    /* a difference of two constants is one */
+    if args.iter().all(|a| a.konst.is_some()) {
         return Err(KONST_ARG);
     }
     match args {
@@ -52,20 +53,4 @@ pub(super) fn build<S: Site>(s: &mut S, _: Kind, _width: u8) -> Result<Val, Pass
     let (a, b) = (s.read(p)?, s.read(p)?);
     let d = dot(s, a, b)?;
     op(s, NirOp::Fsqrt, 0, &[d])
-}
-
-#[cfg(test)]
-mod tests {
-    use super::super::super::from_ir_tests::{refused, vs};
-    use crate::shaderc::SHC_STAGE_VERTEX;
-
-    /// The overloads and arguments refused by name.
-    #[test]
-    fn shapes_outside_the_rules_are_refused_by_name() {
-        refused(
-            SHC_STAGE_VERTEX,
-            &vs("gl_Position = vec4(distance(a.xy, vec2(0.5)));"),
-            "a call to distance, faceforward",
-        );
-    }
 }

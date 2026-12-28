@@ -15,17 +15,27 @@ use super::{dot, op, Arg, NirOp, PassError, Site, Val, KONST_ARG, NO_OVERLOAD};
 
 pub(super) const NAME: &str = "refract";
 
-/// The one body.
+/// The body, by whether eta is a constant: `eta * (eta * d)` is then
+/// `d * (eta * eta)` (opt_algebraic.cpp `reassociate_constant`), whose
+/// product of two constants stays as it is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(in super::super) struct Kind;
+pub(in super::super) struct Kind {
+    konst: bool,
+}
 
 /// The body of a call of `width` lanes with `args`, or the refusal's text.
 pub(super) fn plan(width: u8, args: &[Arg], _scaled: bool) -> Result<Kind, &'static str> {
-    if args.iter().any(|a| a.konst.is_some()) {
-        return Err(KONST_ARG);
-    }
     match args {
-        [i, n, eta] if i.width == width && n.width == width && eta.width == 1 => Ok(Kind),
+        /* `dot(N, I)` of constants is one, and so is `eta * I`; a constant
+         * eta goes into a product I */
+        [i, n, eta]
+            if i.konst.is_some() && (n.konst.is_some() || eta.konst.is_some()) || eta.konst.is_some() && i.product =>
+        {
+            Err(KONST_ARG)
+        }
+        [i, n, eta] if i.width == width && n.width == width && eta.width == 1 => {
+            Ok(Kind { konst: eta.konst.is_some() })
+        }
         _ => Err(NO_OVERLOAD),
     }
 }
@@ -42,21 +52,31 @@ pub(super) fn reads(_: Kind, k: usize) -> u8 {
 
 /// Build the body at `s`: its two temporaries and its `if`, then the
 /// return variable's read.
-pub(super) fn build<S: Site>(s: &mut S, _: Kind, width: u8) -> Result<Val, PassError> {
+pub(super) fn build<S: Site>(s: &mut S, kind: Kind, width: u8) -> Result<Val, PassError> {
     let n_dot_i = s.temp(1, |s| {
         let (n, i) = (s.param(1)?, s.param(0)?);
         dot(s, n, i)
     })?;
     let k = s.temp(1, |s| {
+        /* 1 - dot(N, I)^2 */
+        let rest = |s: &mut S| {
+            let one = s.imm(1.0)?;
+            let (a, b) = (s.read(n_dot_i)?, s.read(n_dot_i)?);
+            let sq = op(s, NirOp::Fmul, 0, &[a, b])?;
+            op(s, NirOp::Fsub, 0, &[one, sq])
+        };
         let one = s.imm(1.0)?;
-        let eta = s.param(2)?;
-        let eta2 = s.param(2)?;
-        let one2 = s.imm(1.0)?;
-        let (a, b) = (s.read(n_dot_i)?, s.read(n_dot_i)?);
-        let sq = op(s, NirOp::Fmul, 0, &[a, b])?;
-        let d = op(s, NirOp::Fsub, 0, &[one2, sq])?;
-        let m = op(s, NirOp::Fmul, 0, &[eta2, d])?;
-        let m = op(s, NirOp::Fmul, 0, &[eta, m])?;
+        let m = if kind.konst {
+            let d = rest(s)?;
+            let (eta, eta2) = (s.param(2)?, s.param(2)?);
+            let sq = op(s, NirOp::Fmul, 0, &[eta, eta2])?;
+            op(s, NirOp::Fmul, 0, &[d, sq])?
+        } else {
+            let (eta, eta2) = (s.param(2)?, s.param(2)?);
+            let d = rest(s)?;
+            let m = op(s, NirOp::Fmul, 0, &[eta2, d])?;
+            op(s, NirOp::Fmul, 0, &[eta, m])?
+        };
         op(s, NirOp::Fsub, 0, &[one, m])
     })?;
     let r = s.branch(

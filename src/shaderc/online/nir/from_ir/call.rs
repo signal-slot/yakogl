@@ -161,7 +161,8 @@ pub(super) fn calls<'a>(
             stack[sp] = x.val;
             sp += 1;
         }
-        let mut dot = 0u8;
+        /* the float overload of a `DOT_WIDE` one has no dot product */
+        let mut dot = 1u8;
         while sp > 0 {
             sp -= 1;
             let v = stack[sp];
