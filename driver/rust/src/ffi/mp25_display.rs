@@ -358,6 +358,24 @@ pub(crate) fn ltdc_set_fb_with(
     rc(r)
 }
 
+pub(crate) fn ltdc_set_window_with(
+    m: &impl Mmio,
+    c: &YdMp25LtdcConfig,
+    d: &YdMp25LtdcData,
+    width: u32,
+    height: u32,
+    pitch: u32,
+) -> i32 {
+    if d.configured == 0 {
+        return -EINVAL;
+    }
+    let fmt = match ltdc_format(d.format) {
+        Ok(f) => f,
+        Err(e) => return e,
+    };
+    rc(ltdc_of(m, c).and_then(|l| l.set_window(m, width, height, pitch, fmt)))
+}
+
 /// Read the LTDC's version, bus width and layer count (`ltdc_get_caps`).
 /// 0, or `-ENODEV` when `IDR` holds no version ltdc.c knows (unclocked, in
 /// reset, or refused by the RIF).
@@ -458,6 +476,31 @@ pub unsafe extern "C" fn yd_mp25_ltdc_set_fb(
     }
     // SAFETY: the caller's contract.
     unsafe { ltdc_set_fb_with(&port(), &*env, &*cfg, &mut *data, fb_phys) }
+}
+
+/// The layer's window ([`ltdc::Ltdc::set_window`]): `width` x `height`
+/// pixels of the configured format at the active area's top left, `pitch`
+/// bytes between line starts, the background colour outside it. No reload:
+/// the next [`yd_mp25_ltdc_set_fb`] takes the window with its address. The
+/// mode's size at the configured pitch restores the full-screen layer.
+/// `-EINVAL` before a configure, for a window past the mode or a pitch the
+/// block cannot take (nothing written then).
+///
+/// # Safety
+/// As [`yd_mp25_ltdc_probe`].
+#[no_mangle]
+pub unsafe extern "C" fn yd_mp25_ltdc_set_window(
+    cfg: *const YdMp25LtdcConfig,
+    data: *const YdMp25LtdcData,
+    width: u32,
+    height: u32,
+    pitch: u32,
+) -> i32 {
+    if cfg.is_null() || data.is_null() {
+        return -EINVAL;
+    }
+    // SAFETY: the caller's contract.
+    unsafe { ltdc_set_window_with(&port(), &*cfg, &*data, width, height, pitch) }
 }
 
 /// `via` of [`YdMp25LtdcFrame`] ([`ltdc::FrameVia`]).
@@ -1811,6 +1854,16 @@ mod tests {
         // a flip and a frame
         assert_eq!(ltdc_set_fb_with(&soc, &e, &LTDC_CFG, &mut ld, FB + 0x40_0000), 0);
         assert_eq!(soc.peek(LTDC + 0x134), (FB + 0x40_0000) as u32);
+        // an 800x600 window at pitch 3200 (board_window), taken with the next
+        // flip, and the mode's own window again
+        assert_eq!(ltdc_set_window_with(&soc, &LTDC_CFG, &ld, 800, 600, 3200), 0);
+        assert_eq!(ltdc_set_fb_with(&soc, &e, &LTDC_CFG, &mut ld, FB), 0);
+        assert_eq!(soc.peek(LTDC + 0x138), (3200 << 16) | 3207); // L1CFBLR
+        assert_eq!(soc.peek(LTDC + 0x13c), 600); // L1CFBLNR
+        assert_eq!(ltdc_set_window_with(&soc, &LTDC_CFG, &ld, 1281, 600, 5128), -EINVAL);
+        assert_eq!(ltdc_set_window_with(&soc, &LTDC_CFG, &ld, 1280, 720, ld.pitch), 0);
+        assert_eq!(soc.peek(LTDC + 0x138), (5120 << 16) | 5127);
+        assert_eq!(soc.peek(LTDC + 0x13c), 720);
 
         // and down again, the bridge first
         // SAFETY: as above.
@@ -2056,6 +2109,8 @@ mod tests {
             assert_eq!(yd_mp25_ltdc_enable(&LTDC_CFG, &mut ld, core::ptr::null()), -EINVAL);
             assert_eq!(yd_mp25_ltdc_disable(core::ptr::null(), &mut ld, &e), -EINVAL);
             assert_eq!(yd_mp25_ltdc_set_fb(&LTDC_CFG, core::ptr::null_mut(), &e, FB), -EINVAL);
+            assert_eq!(yd_mp25_ltdc_set_window(core::ptr::null(), &ld, 800, 600, 3200), -EINVAL);
+            assert_eq!(yd_mp25_ltdc_set_window(&LTDC_CFG, core::ptr::null(), 800, 600, 3200), -EINVAL);
             assert_eq!(yd_mp25_ltdc_wait_frame(core::ptr::null(), &e), -EINVAL);
             assert_eq!(yd_mp25_ltdc_isr(core::ptr::null(), &mut ld), 0);
             assert_eq!(yd_mp25_fill_color_bars(core::ptr::null_mut(), 16, 4, 4, 4), -EINVAL);
@@ -2084,6 +2139,8 @@ mod tests {
         // enable before configure, flip before enable
         assert_eq!(ltdc_enable_with(&soc, &e, &LTDC_CFG, &mut ld), -EINVAL);
         assert_eq!(ltdc_set_fb_with(&soc, &e, &LTDC_CFG, &mut ld, FB), -ENODEV);
+        // a window before configure
+        assert_eq!(ltdc_set_window_with(&soc, &LTDC_CFG, &ld, 800, 600, 3200), -EINVAL);
         // RGB888 has no LTDC format; a misaligned pitch is the block's -EINVAL
         assert_eq!(ltdc_configure_with(&soc, &LTDC_CFG, &mut ld, &m, FB, 0, 7), -ENOTSUP);
         assert_eq!(ltdc_configure_with(&soc, &LTDC_CFG, &mut ld, &m, FB, 5124, YD_MP25_LTDC_FMT_XRGB8888), -EINVAL);
