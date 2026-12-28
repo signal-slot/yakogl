@@ -447,13 +447,17 @@ pub(super) struct PhiBuilder<'a> {
     frontier: AVec<'a, (u32, BlockId)>,
     values: AVec<'a, Value>,
     /// The blocks each value has an entry for, as Mesa's values keep a
-    /// hash table of the blocks they were asked for (nir_phi_builder.c:
-    /// 62-64), one table for all the values here: open addressing over a
-    /// power of two of entries, at most half of them taken. A slot per
-    /// value per block instead was the pass's whole cost on a shader of
-    /// many variables and many blocks, most of them read in the block
-    /// that stores them (dEQP's uniform_api.random.21: the inlined
-    /// compare functions' parameters).
+    /// hash table of their blocks (nir_phi_builder.c:62-64), one table for
+    /// all the values here: open addressing over a power of two of
+    /// entries, at most half of them taken. A slot per value per block
+    /// instead was the pass's whole cost on a shader of many variables and
+    /// many blocks, most of them read in the block that stores them
+    /// (dEQP's uniform_api.random.21: the inlined compare functions'
+    /// parameters). An entry is a block that defines the value (a def
+    /// set, a phi needed or made, an undef), not a block a read walked
+    /// through ([`PhiBuilder::get_block_def`]), and a caller that knows
+    /// how many there will be sizes it once
+    /// ([`PhiBuilder::reserve_entries`]).
     slots: &'a mut [Entry],
     taken: usize,
     /// The work lists of [`PhiBuilder::add_value`], one flag per block.
@@ -579,21 +583,38 @@ impl<'a> PhiBuilder<'a> {
         }
     }
 
+    /// The entries moved to a table of `len` entries (a power of two that
+    /// holds them), the old table given back.
+    fn rehash(&mut self, sh: &Shader<'_, 'a>, len: usize) -> R<()> {
+        let old = core::mem::replace(&mut self.slots, sh.arena.alloc_filled(len, Entry::FREE).map_err(oos)?);
+        for e in old.iter().filter(|e| e.value != u32::MAX) {
+            let mut at = Self::home(e.value, e.block, len);
+            while self.slots[at].value != u32::MAX {
+                at = (at + 1) & (len - 1);
+            }
+            self.slots[at] = *e;
+        }
+        // SAFETY: the old table's entries were copied and nothing refers to
+        // it any more.
+        unsafe { sh.arena.give_back(old) };
+        Ok(())
+    }
+
+    /// Room for `n` more entries without the table growing, so that a
+    /// caller that knows how many blocks will define its values sizes the
+    /// table once instead of leaving each doubling's old table behind.
+    pub(super) fn reserve_entries(&mut self, sh: &Shader<'_, 'a>, n: usize) -> R<()> {
+        let want = (self.taken + n) * 2;
+        if want > self.slots.len() {
+            self.rehash(sh, want.next_power_of_two().max(64))?;
+        }
+        Ok(())
+    }
+
     /// Value `v` holds `s` for the block of index `b`.
     fn set_entry(&mut self, sh: &Shader<'_, 'a>, v: u32, b: u32, s: Packed) -> R<()> {
         if (self.taken + 1) * 2 > self.slots.len() {
-            let len = (self.slots.len() * 2).max(64);
-            let old = core::mem::replace(&mut self.slots, sh.arena.alloc_filled(len, Entry::FREE).map_err(oos)?);
-            for e in old.iter().filter(|e| e.value != u32::MAX) {
-                let mut at = Self::home(e.value, e.block, len);
-                while self.slots[at].value != u32::MAX {
-                    at = (at + 1) & (len - 1);
-                }
-                self.slots[at] = *e;
-            }
-            // SAFETY: the old table's entries were copied and nothing
-            // refers to it any more.
-            unsafe { sh.arena.give_back(old) };
+            self.rehash(sh, (self.slots.len() * 2).max(64))?;
         }
         let mask = self.slots.len() - 1;
         let mut at = Self::home(v, b, self.slots.len());
@@ -623,19 +644,34 @@ impl<'a> PhiBuilder<'a> {
 
     /// `nir_phi_builder_value_get_block_def` (:190-262): the closest
     /// dominator's def; a phi made (not placed yet) where one is needed,
-    /// an undef at the top of the impl where none dominates. Every block of
-    /// the walk keeps the answer.
+    /// an undef at the top of the impl where none dominates.
+    ///
+    /// Mesa's walk also writes the answer into every block it passed
+    /// (:252-258), a memo only: the callers set a block's defs while they
+    /// visit it and visit a block's dominators before it, so no block the
+    /// walk passed gets a def of its own afterwards, and a later walk finds
+    /// the same def at the block where this one found it. Only what the
+    /// memo also decides is kept: a phi made becomes its block's def, and
+    /// an undef is the def of the topmost block walked, so that every later
+    /// walk through it reads the same undef. The table then holds the
+    /// blocks that define a value instead of every block between a read and
+    /// its def (106,022 entries for 4,887 values on dEQP-GLES2
+    /// uniform_api.random.3's vertex shader).
     pub(super) fn get_block_def(&mut self, sh: &mut Shader<'_, 'a>, v: u32, block: BlockId) -> R<DefId> {
         let mut dom = block;
+        let mut top = block;
         while !dom.is_none() && self.slot(sh, v, dom) == Slot::Absent {
+            top = dom;
             dom = sh.block(dom).idom;
         }
         let Value { comps, bits, .. } = self.values[v as usize];
         let def = if dom.is_none() {
             let u = sh.undef_create(comps, bits)?;
-            let top = sh.before_impl();
-            sh.instr_insert(top, u)?;
-            sh.instr(u).def
+            let at = sh.before_impl();
+            sh.instr_insert(at, u)?;
+            let d = sh.instr(u).def;
+            self.set(sh, v, top, Slot::Def(d))?;
+            d
         } else {
             match self.slot(sh, v, dom) {
                 Slot::NeedsPhi => {
@@ -650,14 +686,6 @@ impl<'a> PhiBuilder<'a> {
                 Slot::Absent => unreachable!("the walk stops at an entry"),
             }
         };
-        let mut b = block;
-        while !b.is_none() {
-            if self.slot(sh, v, b) != Slot::Absent {
-                break;
-            }
-            self.set(sh, v, b, Slot::Def(def))?;
-            b = sh.block(b).idom;
-        }
         Ok(def)
     }
 
