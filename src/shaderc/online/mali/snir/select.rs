@@ -1877,8 +1877,13 @@ impl Moved {
 /// Uniform row `d` is the variable `name`'s: the variable itself, or a
 /// leaf of a structure variable (`name.m`, `name[1].m`).
 fn row_of(d: &crate::shaderc::online::ir::UniformDecl<'_>, name: &str) -> bool {
-    d.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK
-        && (d.name == name || d.name.strip_prefix(name).is_some_and(|r| r.starts_with(['.', '['])))
+    d.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK && names(d, name)
+}
+
+/// [`row_of`], a sampler's row too: an array of structures of samplers
+/// only is a variable no row of the block is of.
+fn names(d: &crate::shaderc::online::ir::UniformDecl<'_>, name: &str) -> bool {
+    d.name == name || d.name.strip_prefix(name).is_some_and(|r| r.starts_with(['.', '[']))
 }
 
 /// The uniforms of vertex shader `sh` its module `vs` does not declare,
@@ -1897,7 +1902,7 @@ pub fn moved_uniforms(vs: &Module<'_>, fs: &Module<'_>, sh: &Shader) -> R<Moved>
         if v.mode != super::mode::UNIFORM || matches!(v.ty.base, BaseType::Sampler(_)) {
             continue;
         }
-        if v.name == select::FB_WPOS_Y_TRANSFORM_NAME || vs.uniforms.iter().any(|d| row_of(d, v.name)) {
+        if v.name == select::FB_WPOS_Y_TRANSFORM_NAME || vs.uniforms.iter().any(|d| names(d, v.name)) {
             continue;
         }
         let mut found = false;
