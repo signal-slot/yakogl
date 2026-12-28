@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-28-pi5-gltest-e2ca75f9-C: one line per case, read from gl_test consoles by tools/cts/slices.py cases
+case	status	value	detail
+gl_test.209.varyorder	Pass	-	
+gl_test.210.occlacc	Fail	-	
+gl_test.211.msaablend	NotSupported	-	no 4x EGL config offered
+gl_test.212.ifsel	Pass	-	
+gl_test.213.discloop	Pass	-	
+gl_test.214.splitkick	NotSupported	-	no 4x EGL config offered
+gl_test.216.mipchains	Pass	-	
+gl_test.217	NoResult	-	no such case
+gl_test.218.shadowcmp	Fail	-	
+gl_test.219	NoResult	-	no such case
+gl_test.221.instmix	Pass	-	
+gl_test.222.dtpu	NotSupported	-	the GC7000's depth surface and texture unit
+gl_test.223.msaarbo	NotSupported	-	GL_MAX_SAMPLES 1 < 4: 4x FBOs are off in this build, cargo feature msaa-fbo
+gl_test.224.negapi_texsubimage2d	Pass	-	
+gl_test.225.negapi_texsubimage3d	Pass	-	
+gl_test.226.negapi_uniformui	Pass	-	
+gl_test.227.negapi_uniformuiv	Pass	-	
+gl_test.228	NotSupported	-	
+gl_test.229.tf_deleted_output	Pass	-	
+gl_test.230.flat_lines	Pass	-	
+gl_test.231.flat_lines_wide	Pass	-	
+gl_test.232.flat_line_strip	Pass	-	
+gl_test.233.flat_line_strip_wide	Pass	-	
+gl_test.234.flat_line_loop	Pass	-	
+gl_test.235.flat_line_loop_wide	Pass	-	
+gl_test.236.flat_tri_strip	Pass	-	
+gl_test.237.flat_tri_fan	Pass	-	
+gl_test.238.drawrandom_packed	Pass	-	
+gl_test.239.drawrandom_intfloat	Pass	-	
+gl_test.240.drawrandom_intw	Pass	-	
+gl_test.241.es3_precision_int	Fail	-	
+gl_test.242.es3_precision_uint	Fail	-	
+gl_test.243.divmix	Pass	-	
+gl_test.244.w128tex	NotSupported	-	the two-plane RGBA32 path is the GC7000's
+gl_test.245.mrt4	Fail	-	
+gl_test.246.tsprobe	NotSupported	-	the GC7000's tile status
+gl_test.247.dlayout	NotSupported	-	the GC7000's depth surface
+gl_test.249.linewidth	Pass	-	
+gl_test.250.miplevels	Fail	-	
+gl_test.251.spillprobe	NotSupported	-	the PowerVR's tile-buffer spill
+gl_test.252.tqprobe	NotSupported	-	no transfer knob: CONFIG_GL_TEST_PVR_TQ on a PowerVR image with the test knobs
+gl_test.253	NoResult	-	no such case
+gl_test.254	NoResult	-	no such case
+gl_test.255.rt128probe	NotSupported	-	the two-plane RGBA32 target is the GC7000's
+gl_test.256.tar_elem30	Pass	-	
+gl_test.257.tar_arr30	Pass	-	
+gl_test.258.tar_elem4	Pass	-	
+gl_test.259.tar_arr4	Pass	-	
+gl_test.260.midclear	Pass	-	
+gl_test.261	NotSupported	-	
+gl_test.262	NotSupported	-	
+gl_test.263.voutedge	Pass	-	
+gl_test.264.dual16zw	Pass	-	
+gl_test.265.ptcost	Pass	-	
+gl_test.266.offscreen800	Pass	-	
+gl_test.267.ta3d	Pass	-	
