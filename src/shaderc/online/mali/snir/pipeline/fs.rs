@@ -28,7 +28,7 @@
 //! The fragment shader: its link, the state tracker, and the driver at
 //! create and compile time, to the NIR at selection.
 
-#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
+#[cfg(any(feature = "host-test", mali_snir))]
 use super::super::compact_linked;
 use super::super::io_fs;
 use super::super::io_link::{self, TypeSize, VaryingLink};
@@ -221,7 +221,7 @@ fn fs_create(run: &mut Run, sh: &mut Shader) -> R<(io_fs::FsInfo, bool)> {
 }
 
 /// What [`link_pair`] gives of a program besides its two shaders.
-#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
+#[cfg(any(feature = "host-test", mali_snir))]
 pub struct LinkedPair {
     /// The arch the program was linked for.
     pub arch: u32,
@@ -242,7 +242,7 @@ pub struct LinkedPair {
 /// stage, which each compile clones (`panfrost_shader_compile`,
 /// pan_shader.c:105). [`super::vertex_of`] and [`fragment_of`] are those
 /// compiles.
-#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
+#[cfg(any(feature = "host-test", mali_snir))]
 ///
 /// The vertex shader's half works below the fragment shader's tables, so
 /// what its tables leave behind goes in one step after it: both shaders are
@@ -285,7 +285,7 @@ pub unsafe fn link_pair<'r, 'a>(
 /// The driver at compile time on `sh`, a copy of the fragment shader of the
 /// program `pair`, for a framebuffer of `nr_cbufs` colour buffers
 /// ([`FragmentOptions::nr_cbufs_for_fragcolor`]).
-#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
+#[cfg(any(feature = "host-test", mali_snir))]
 pub fn fragment_of(sh: &mut Shader, pair: &LinkedPair, nr_cbufs: u32) -> R<()> {
     let mut none: Trace = None;
     let mut run = Run::new(&mut none, pair.arch);

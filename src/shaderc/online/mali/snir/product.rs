@@ -18,14 +18,13 @@
 //!
 //! The steps are the ones the measures run (`pipeline_tests.rs`
 //! `translated_at_ssa`, `deqp_measure_tests.rs` `new_path`,
-//! `select_tests.rs` `variant_of` and `fs_program_of`): per run, both
+//! `select_tests.rs` `variant_of` and `fs_program_of`): both
 //! stages through the front end with the origin table, the classifier, the
 //! translation to the `ssa` point, then the pipeline and the selection of
-//! one program. The pipeline changes both shaders, so each of the three
-//! programs (the vertex shader's position and varying variants, the
-//! fragment shader) is made from fresh translations, as the measures make
-//! them: three runs, each in an arena of its own over the same part of the
-//! scratch, which only the words and the records leave.
+//! one program. The program is translated and linked once
+//! ([`super::linked`]); each of its three programs (the vertex shader's
+//! position and varying variants, the fragment shader) is a run on a copy
+//! of its linked shader, which only the words and the records leave.
 //!
 //! A look-up reads descriptor `texture_index` of its stage's texture and
 //! sampler tables, Mesa's index of the sampler uniform in the stage
@@ -48,12 +47,13 @@ use super::super::{
     fau, finish_passes_nir, no_psiz_copy, prog, select as old_select, MaliError, MaliShader, Marks, Secondary, Section,
     StageCode, VaryingSlot,
 };
-use super::io_link::{VaryingLink, VARYING_SLOT_VAR0};
+use super::io_link::VARYING_SLOT_VAR0;
 use super::io_vs::{self, VaryingSection};
 use super::link_varyings::{Place, Placement};
+use super::linked::{self, Linked};
 use super::lower_samplers::{self, Bindings};
 use super::opt_varyings;
-use super::pipeline::{self, FragmentOptions, Options, Variant};
+use super::pipeline::{self, Variant};
 use super::select::{self, FsRecord, VsRecord};
 use super::{mode, PassError, Shader, VarId};
 use crate::shaderc::online::arena::{AVec, Arena};
@@ -110,50 +110,83 @@ pub fn compile_program<'s>(src: Sources<'_>, scratch: &Arena<'s>) -> R<Program<'
      * the record, and its stage that waited for the program took the old
      * path's refusal at the link (backend.rs `awaiting_refusal`;
      * tests/mali_snir_routegap.rs). The code is as long as the programs
-     * are: each run packs into its own arena (mod.rs `pack_into`), and
-     * its words move down to the front of `buf` ([`Codes::keep`]), under
-     * the arenas of the runs after it */
+     * are: each run packs into the arena (mod.rs `pack_into`), and
+     * its words move down to the front of `buf` ([`Codes::keep`]) */
     let room = scratch.rest().map_err(oom)?;
     if room.is_empty() {
         return Err(PassError::Mali(MaliError::OutOfScratch));
     }
     let mut codes = Codes::new(room);
-    let mut vs_layout = fau::Layout::EMPTY;
-    let mut fs_layout = fau::Layout::EMPTY;
-    let mut marks = Marks::default();
-    let mut peak = 0usize;
-    let mut one = |codes: &mut Codes<'s>, which: Which, layout: &mut fau::Layout| -> R<Run> {
-        let held = codes.held();
-        let a = Arena::new(codes.room());
-        let mut out = AVec::new();
-        let r = run(&a, src, which, layout, &mut out, &mut marks);
-        peak = peak.max(held + a.peak());
-        let r = r?;
-        let (at, n) = (out.raw().0, out.len());
-        codes.keep(at, n)?;
-        Ok(r)
-    };
-    let pos = one(&mut codes, Which::Vertex(Variant::Position), &mut vs_layout)?;
-    let var = one(&mut codes, Which::Vertex(Variant::Varying), &mut vs_layout)?;
-    let vs_words = codes.words;
-    let frag = one(&mut codes, Which::Fragment, &mut fs_layout)?;
-    /* the route's own refusal after the runs, so a program the path does
-     * not lower is refused at its own step first */
-    {
-        let a = Arena::new(codes.room());
-        look_ups_without_variants(&a, src)?;
+    let mut peak = 0;
+    let runs = compile_in(codes.room(), src, &mut peak)?;
+    let peak = peak + codes.held();
+    for r in [&runs.pos, &runs.var, &runs.frag] {
+        codes.keep(r.at, r.words + r.no_psiz)?;
     }
+    let Runs { pos, var, frag, generic, vs_layout, fs_layout } = runs;
+    let vs_words = pos.words + pos.no_psiz + var.words;
     let code = codes.finish(scratch)?;
     let (vs_code, fs_code) = code.split_at(vs_words);
-    debug_assert_eq!((vs_words, fs_code.len()), (pos.words + pos.no_psiz + var.words, frag.words));
-    let vs = vertex_code(vs_code, &pos, &var, &frag.generic, vs_layout)?;
-    let fs = fragment_code(fs_code, &frag, fs_layout)?;
+    debug_assert_eq!(fs_code.len(), frag.words);
+    let vs = vertex_code(vs_code, &pos, &var, &generic, vs_layout)?;
+    let fs = fragment_code(fs_code, &frag, &generic, fs_layout)?;
     Ok(Program { vs, fs, scratch_peak: peak, vs_moved: pos.moved.union(&var.moved) })
 }
 
-/// The scratch [`compile_program`]'s runs share: the words the runs before
-/// packed, one after another at its front (aligned for `u64`), and the room
-/// above them, which the next run's arena takes whole.
+/// The three runs of a program ([`compile_in`]).
+struct Runs {
+    pos: Run,
+    var: Run,
+    frag: Run,
+    /// The generic slots of the vertex varying layout.
+    generic: Generic,
+    vs_layout: fau::Layout,
+    fs_layout: fau::Layout,
+}
+
+/// Program `src` linked once in an arena over `buf` ([`super::linked`]),
+/// and its three programs made of it: the position and the varying variant
+/// and the fragment shader. The words of each stay where [`Run::at`] says,
+/// at the end of `buf`, a later run's below an earlier one's; `peak` is the most the arena held.
+fn compile_in(buf: &mut [u8], src: Sources<'_>, peak: &mut usize) -> R<Runs> {
+    let a = Arena::new(buf);
+    let r = compile_linked(&a, src);
+    *peak = a.peak();
+    r
+}
+
+fn compile_linked<'a>(a: &'a Arena<'a>, src: Sources<'_>) -> R<Runs> {
+    let mut generic = Generic::NONE;
+    let mut remapped = false;
+    let mut p = linked::link(a, src, ARCH, 0, &mut |f| {
+        generic = generic_slots(&f.pair.layout[..], |location| {
+            slot_varying(location, &f.pair.origins, f.placement, f.places, f.vm, f.fm)
+        })?;
+        remapped = look_ups_with_variants(f.vm, f.fm);
+        Ok(())
+    })?;
+    let mut vs_layout = fau::Layout::EMPTY;
+    let mut fs_layout = fau::Layout::EMPTY;
+    let mut marks = Marks::default();
+    let fsh = p.take_fragment()?;
+    let frag = run(&p, fsh, Which::Fragment, &mut fs_layout, &mut marks)?;
+    // SAFETY: of the fragment shader's run its parked words alone are read.
+    unsafe { p.fragment_done() }?;
+    let vsh = p.vertex()?;
+    let pos = run(&p, vsh, Which::Vertex(Variant::Position), &mut vs_layout, &mut marks)?;
+    let vsh = p.take_vertex()?;
+    let var = run(&p, vsh, Which::Vertex(Variant::Varying), &mut vs_layout, &mut marks)?;
+    /* the route's own refusal after the runs, so a program the path does
+     * not lower is refused at its own step first */
+    if remapped {
+        return refuse("a look-up whose level a sampler-state variant remaps (the ES 2.0 magnification switch)");
+    }
+    Ok(Runs { pos, var, frag, generic, vs_layout, fs_layout })
+}
+
+/// The scratch [`compile_program`] works in: the room the compile's arena
+/// takes whole, and after it the runs' words, moved one after another to
+/// its front (aligned for `u64`).
 struct Codes<'s> {
     buf: &'s mut [u8],
     /// Where the words start in `buf`: the first byte aligned for `u64`.
@@ -173,14 +206,14 @@ impl<'s> Codes<'s> {
         self.start + self.words * 8
     }
 
-    /// The room above the kept words, for one arena at a time.
+    /// The room above the kept words, for the compile's arena.
     fn room(&mut self) -> &mut [u8] {
         let held = self.held();
         &mut self.buf[held..]
     }
 
-    /// Keep the `n` words at address `at`, which a run packed in the
-    /// arena [`Codes::room`] gave it (that arena is gone): they move down
+    /// Keep the `n` words at address `at`, which a run left in the
+    /// arena over [`Codes::room`] (that arena is gone): they move down
     /// to follow the words kept before. No words, nothing to move.
     fn keep(&mut self, at: usize, n: usize) -> R<()> {
         if n == 0 {
@@ -189,7 +222,8 @@ impl<'s> Codes<'s> {
         let held = self.held();
         let from = at.wrapping_sub(self.buf.as_ptr() as usize);
         let bytes = n * 8;
-        /* the words lie in the room, at or above where they go */
+        /* the words lie in the room, above where they go: at its end, and
+         * what the runs held besides them is more than they are long */
         if from < held || from.checked_add(bytes).is_none_or(|e| e > self.buf.len()) {
             return Err(PassError::Mali(MaliError::Defect(super::super::Defect::CodeBuffer)));
         }
@@ -228,6 +262,8 @@ enum Which {
 
 /// What a run gives back besides the words it wrote.
 struct Run {
+    /// The address of the words in the run's arena.
+    at: usize,
     /// The words written (padding included).
     words: usize,
     /// The words of the copy without the point size store (position
@@ -244,9 +280,6 @@ struct Run {
     /// The fragment shader's record ([`FsRecord::NONE`] for a vertex
     /// variant's run).
     fs: FsRecord,
-    /// The generic slots of the vertex varying layout, which the fragment
-    /// shader's run finds (none in a vertex variant's run).
-    generic: Generic,
     /// The stage's sampler bindings by descriptor index.
     samplers: Samplers,
     /// A vertex variant's uniforms the link moved from the fragment shader.
@@ -654,20 +687,17 @@ pub(super) fn at_ssa_keyed<'r, 'a>(
     Ok(sh)
 }
 
-/// The other stage of a run, just translated ([`at_ssa`]), through the
-/// link's first `gl_nir_opts` before the run's own stage is translated
+/// The first stage translated ([`at_ssa`]) through the
+/// link's first `gl_nir_opts` before the other stage is translated
 /// (`pipeline::link_opts_ahead`): the loop removes most of a translated
 /// shader, and while the shader is the arena's top each pass packs it
-/// (`Shader::compact_mark`), so the second translation, a run's deepest
+/// (`Shader::compact_mark`), so the second translation, the link's deepest
 /// step, works above a shader of a few hundred instructions instead of
 /// one of thousands. The far end then goes back for that translation.
-///
-/// The loop's refusal is the inner result: the link met it after the
-/// run's own stage's steps, so [`run`] reports it where the link did.
-pub(super) fn ahead_of_link(sh: &mut Shader, arch: u32) -> R<R<()>> {
-    let r = pipeline::link_opts_ahead(sh, arch);
+pub(super) fn ahead_of_link(sh: &mut Shader, arch: u32) -> R<()> {
+    pipeline::link_opts_ahead(sh, arch)?;
     sh.instrs_from_far_end()?;
-    Ok(r)
+    Ok(())
 }
 
 /// `pan_arch` of the product's GPUs (Valhall, the Mali-G310 and G610).
@@ -696,85 +726,34 @@ pub(super) fn precisions<'a>(
     Ok(out)
 }
 
-/// One run: both stages translated, the pipeline and the selection of the
-/// program `which`, its words appended to `out`, which grows in `a`.
+/// One run: the pipeline and the selection of the program `which` on `sh`,
+/// its linked shader or a copy, and the back end, whose words alone stay in
+/// the arena, parked at its end ([`Run::at`], [`Arena::park`]). Above
+/// `mark` the arena holds the shader alone: the back end keeps only the
+/// program, which `keep_prog` moves down to there
+/// (docs/notes/mali-shader-nir.md 7.5, "The back end after the selection").
 fn run<'a>(
-    a: &'a Arena<'a>,
-    src: Sources<'_>,
+    l: &Linked<'a>,
+    (sh, mark): (Shader<'a, 'a>, usize),
     which: Which,
     layout: &mut fau::Layout,
-    out: &mut AVec<'a, u64>,
     marks: &mut Marks,
 ) -> R<Run> {
-    /* where the run starts: the back end keeps only the program, which
-     * `keep_prog` moves down to here (docs/notes/mali-shader-nir.md 7.5,
-     * "The back end after the selection") */
-    let mark = a.used();
-    let (vm, bound) = front(SHC_STAGE_VERTEX, src.vs, src.map, a)?;
-    let (fm, _) = front(SHC_STAGE_FRAGMENT, src.fs, None, a)?;
-    let fp16v = Fp16::of(SHC_STAGE_VERTEX, src.vs, a).ok_or(PassError::Mali(MaliError::OutOfScratch))?;
-    let fp16f = Fp16::of(SHC_STAGE_FRAGMENT, src.fs, a).ok_or(PassError::Mali(MaliError::OutOfScratch))?;
-    let placement = Placement::of(&vm, &fm, a)?;
-    let places: &[Place] = placement.places(&fm, a)?;
-    /* the precision lists' room, before the shaders */
-    let vs_room = a.alloc_filled(vm.outputs.len(), (0u8, 0u8, 0u8)).map_err(oom)?;
-    let fs_room = a.alloc_filled(fm.inputs.len(), (0u8, 0u8, 0u8)).map_err(oom)?;
-    let fs_prec = a.alloc_filled(fm.inputs.len(), (0u8, 0u8)).map_err(oom)?;
-    /* the other stage first, through its passes ahead of the link; the
-     * run's own stage last: it keeps the far end for its passes until the
-     * back end. The precisions are the `ssa` point's */
-    let (mut vsh, mut fsh, vs_prec, fs_prec3, ahead) = match which {
-        Which::Vertex(_) => {
-            let mut fsh = at_ssa(&fm, &vm, &fp16f, None, a)?;
-            let fs_prec3 = precisions(&fsh, mode::SHADER_IN, fs_room, a)?;
-            let ahead = ahead_of_link(&mut fsh, ARCH)?;
-            let vsh = at_ssa(&vm, &fm, &fp16v, bound, a)?;
-            let vs_prec = precisions(&vsh, mode::SHADER_OUT, vs_room, a)?;
-            (vsh, fsh, vs_prec, fs_prec3, ahead)
-        }
-        Which::Fragment => {
-            let mut vsh = at_ssa(&vm, &fm, &fp16v, bound, a)?;
-            let vs_prec = precisions(&vsh, mode::SHADER_OUT, vs_room, a)?;
-            let ahead = ahead_of_link(&mut vsh, ARCH)?;
-            let fsh = at_ssa(&fm, &vm, &fp16f, None, a)?;
-            let fs_prec3 = precisions(&fsh, mode::SHADER_IN, fs_room, a)?;
-            (vsh, fsh, vs_prec, fs_prec3, ahead)
-        }
-    };
-    /* a list of its own (`precisions`) may be longer than the room */
-    let fs_prec = match fs_prec.get_mut(..fs_prec3.len()) {
-        Some(room) => room,
-        None => a.alloc_filled(fs_prec3.len(), (0u8, 0u8)).map_err(oom)?,
-    };
-    for (o, x) in fs_prec.iter_mut().zip(fs_prec3) {
-        *o = (x.0, x.2);
-    }
-    let link = VaryingLink { fs_precision: Some(fs_prec), vs_precision: Some(vs_prec), places: Some(places) };
-    match which {
+    let a = l.a;
+    let mut out = AVec::new();
+    let run = match which {
         Which::Vertex(variant) => {
-            /* a fragment shader refused ahead of the link is one refused
-             * before the link (vs.rs `vertex_and_samplers`): the vertex
-             * shader links alone, and where that needs the fragment
-             * shader the program's refusal is the fragment shader's */
-            let fs = if ahead.is_ok() { Some(&mut fsh) } else { None };
-            let linked = pipeline::vertex_and_samplers(&mut vsh, fs, variant, &Options { arch: ARCH, link }, None);
-            let bindings = match (linked, ahead) {
-                (Err(PassError::Refused { pass: "nir_opt_varyings", .. }), Err(e)) => return Err(e),
-                (r, _) => r?,
-            };
-            /* the uniform block's words by the old front end's module, as
-             * the measures map them (select_tests.rs `variant_of`) */
-            let m = super::super::lower_source(SHC_STAGE_VERTEX, src.vs, &[], a)
-                .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses the vertex shader" })?;
-            let fl = super::super::lower_source(SHC_STAGE_FRAGMENT, src.fs, &[], a)
-                .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses the fragment shader" })?;
-            let moved = select::moved_uniforms(&m.module, &fl.module, &vsh)?;
-            let ubo = select::ubo_layout(&select::with_moved(&m.module, &fl.module, &moved, a)?, &vsh)?;
+            let mut vsh = sh;
+            pipeline::vertex_of(&mut vsh, &l.pair, variant)?;
+            let (m, fl) = (l.vs_module(), l.fs_module());
+            let moved = select::moved_uniforms(&m, &fl, &vsh)?;
+            let ubo = select::ubo_layout(&select::with_moved(&m, &fl, &moved, a)?, &vsh)?;
             let mut p = prog(a)?;
             let caps = super::loop_cap::lower_loop_cap(&mut vsh)?;
             let rec = select::vs_variant(&mut p, &mut vsh, a)?;
             cap_values(&mut p, &vsh, &caps)?;
-            let samplers = stage_samplers(&vsh, &bindings, &vm, rec.textures, rec.samplers, rec.cube_textures)?;
+            let samplers =
+                stage_samplers(&vsh, &l.pair.vs_samplers, &m, rec.textures, rec.samplers, rec.cube_textures)?;
             /* a build that reports ES 2.0 reads a vertex shader's cube as
              * the 2D array of its faces, as the old path does (mod.rs
              * `vertex_cubes_as_layers`, pan_lower_tex.rs `cube_as_layers`) */
@@ -786,17 +765,17 @@ fn run<'a>(
             /* the far end goes back with the shader, which is not read again */
             vsh.drop_instrs();
             // SAFETY: from here on the run reads `p` and Copy values on the
-            // stack (`rec`, `samplers`, `ubo`, `tls_size`) alone; the
-            // shaders, the modules and every table above `mark` are not
-            // read again.
+            // stack (`rec`, `samplers`, `ubo`, `tls_size`) alone; the copy
+            // and every table above `mark` are not read again.
             unsafe { keep_prog(a, mark, &mut p) };
-            let c = finish_passes_nir(&mut p, layout, false, &ubo, a, out, marks)?;
+            let c = finish_passes_nir(&mut p, layout, false, &ubo, a, &mut out, marks)?;
             let ubo = memory_loads(&p).then_some(ubo);
             let no_psiz = match variant {
-                Variant::Position => no_psiz_copy(&mut p, out, a)?,
+                Variant::Position => no_psiz_copy(&mut p, &mut out, a)?,
                 Variant::Varying | Variant::None => 0,
             };
-            Ok(Run {
+            Run {
+                at: 0,
                 words: c.words,
                 no_psiz,
                 preload: c.preload,
@@ -804,40 +783,31 @@ fn run<'a>(
                 tls_size,
                 vs: rec,
                 fs: FsRecord::NONE,
-                generic: Generic::NONE,
                 samplers,
                 moved,
                 ubo,
-            })
+            }
         }
         Which::Fragment => {
-            /* a vertex shader refused ahead of the link: the link met its
-             * refusal after the fragment shader's own steps up to the link,
-             * whose refusal comes first */
-            if let Err(e) = ahead {
-                pipeline::fragment_at_link(&mut fsh, &link)?;
-                return Err(e);
-            }
-            let opts = FragmentOptions { arch: ARCH, link, nr_cbufs_for_fragcolor: 1 };
-            let linked = pipeline::fragment_and_layout(&mut fsh, Some(&mut vsh), &opts, None)?;
-            let generic = generic_slots(linked.layout.as_ref().map(|l| &l[..]).unwrap_or(&[]), |location| {
-                slot_varying(location, &linked.origins, &placement, places, &vm, &fm)
-            })?;
-            let m = super::super::lower_source(SHC_STAGE_FRAGMENT, src.fs, &[], a)
-                .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses the fragment shader" })?;
-            let ubo = select::ubo_layout(&m.module, &fsh)?;
+            let mut fsh = sh;
+            /* for one colour buffer, as Mesa's default key */
+            pipeline::fragment_of(&mut fsh, &l.pair, 1)?;
+            let m = l.fs_module();
+            let ubo = select::ubo_layout(&m, &fsh)?;
             let mut p = prog(a)?;
             let caps = super::loop_cap::lower_loop_cap(&mut fsh)?;
-            let rec = select::fs_variant(&mut p, &mut fsh, &linked.info, a)?;
+            let rec = select::fs_variant(&mut p, &mut fsh, &l.pair.info, a)?;
             cap_values(&mut p, &fsh, &caps)?;
-            let samplers = stage_samplers(&fsh, &linked.samplers, &fm, rec.textures, rec.samplers, rec.cube_textures)?;
+            let samplers =
+                stage_samplers(&fsh, &l.pair.fs_samplers, &m, rec.textures, rec.samplers, rec.cube_textures)?;
             let tls_size = fsh.scratch_size;
             fsh.drop_instrs();
-            // SAFETY: as in the vertex arm (`generic` is Copy too).
+            // SAFETY: as in the vertex arm.
             unsafe { keep_prog(a, mark, &mut p) };
-            let c = finish_passes_nir(&mut p, layout, true, &ubo, a, out, marks)?;
+            let c = finish_passes_nir(&mut p, layout, true, &ubo, a, &mut out, marks)?;
             let ubo = memory_loads(&p).then_some(ubo);
-            Ok(Run {
+            Run {
+                at: 0,
                 words: c.words,
                 no_psiz: 0,
                 preload: c.preload,
@@ -845,13 +815,17 @@ fn run<'a>(
                 tls_size,
                 vs: VsRecord::NONE,
                 fs: rec,
-                generic,
                 samplers,
                 moved: select::Moved::NONE,
                 ubo,
-            })
+            }
         }
-    }
+    };
+    let words = a.park(out.as_slice()).map_err(oom)?;
+    // SAFETY: the run is Copy values; of what it allocated, the parked
+    // words alone are read again.
+    unsafe { a.reset_to(mark) };
+    Ok(Run { at: words.as_ptr() as usize, ..run })
 }
 
 /// Give back everything the run allocated at or above `mark` but the
@@ -999,16 +973,10 @@ fn loaded_block(runs: &[&Run]) -> R<old_select::UboLayout> {
 /// fails: [`compile_program`] asks it after the runs, so a program the
 /// path refuses anyway names that step (the measures and the pins read
 /// the first step the path does not lower, tests/mali_snir_tex_sorder.rs).
-fn look_ups_without_variants<'a>(a: &'a Arena<'a>, src: Sources<'_>) -> R<()> {
-    if !(crate::REPORT_ES2 && crate::shaderc::lod_variants_enabled().1) {
-        return Ok(());
-    }
-    let (vm, _) = front(SHC_STAGE_VERTEX, src.vs, src.map, a)?;
-    let (fm, _) = front(SHC_STAGE_FRAGMENT, src.fs, None, a)?;
-    if [&vm, &fm].iter().any(|m| crate::shaderc::online::lodkey::mag_switch_sensitivity(m) != 0) {
-        return refuse("a look-up whose level a sampler-state variant remaps (the ES 2.0 magnification switch)");
-    }
-    Ok(())
+fn look_ups_with_variants(vm: &ir::Module<'_>, fm: &ir::Module<'_>) -> bool {
+    crate::REPORT_ES2
+        && crate::shaderc::lod_variants_enabled().1
+        && [vm, fm].iter().any(|m| crate::shaderc::online::lodkey::mag_switch_sensitivity(m) != 0)
 }
 
 /// The sampler bindings of a stage's look-ups ([`Samplers::of`]): the
@@ -1187,8 +1155,8 @@ fn vertex_code<'s>(code: &'s [u64], pos: &Run, var: &Run, generic: &Generic, fau
 }
 
 /// The fragment shader's stage code.
-fn fragment_code<'s>(code: &'s [u64], frag: &Run, fau: fau::Layout) -> R<StageCode<'s>> {
-    let (fr, generic) = (&frag.fs, &frag.generic);
+fn fragment_code<'s>(code: &'s [u64], frag: &Run, generic: &Generic, fau: fau::Layout) -> R<StageCode<'s>> {
+    let fr = &frag.fs;
     let mut sc = stage_code(SHC_STAGE_FRAGMENT, code, fau);
     /* a flat load: Mesa then allows no rotating primitives
      * (pan_cmdstream.h:311-317), as the frame does for a record with the
