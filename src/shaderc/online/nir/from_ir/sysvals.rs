@@ -51,14 +51,14 @@ fn sysval(slot: IoSlot) -> Option<(i32, &'static str, u8, bool, bool)> {
     })
 }
 
-/// Whether `slot` is a system value GLSL ES 1.00 declares mediump
-/// (gl_FragCoord, gl_PointCoord): a read of it is a lowerable rvalue
-/// (precision.rs).
-pub(super) fn is_mediump_sysval(slot: IoSlot) -> bool {
-    sysval(slot).is_some_and(|s| s.4)
-}
-
 impl<'a> Tx<'_, '_, '_, 'a> {
+    /// Whether `slot` is a system value declared mediump (gl_PointCoord,
+    /// and GLSL ES 1.00's gl_FragCoord): a read of it is a lowerable rvalue
+    /// (precision.rs).
+    pub(super) fn is_mediump_sysval(&self, slot: IoSlot) -> bool {
+        sysval(slot).is_some_and(|s| s.4) && !(slot == IoSlot::FragCoord && self.highp_frag_coord())
+    }
+
     /// A read of a system value input: `deref_var` of its variable (made at
     /// the first read; glsl_to_nir makes one per `ir_variable`, and the
     /// shader's variables are searched for it) and `load_deref` of it
@@ -66,9 +66,6 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     pub(super) fn sysval_load(&mut self, op: Op) -> Result<Option<Val>, PassError> {
         let Op::LoadInput { slot, .. } = op else { return Ok(None) };
         let Some((location, name, comps, is_bool, medium)) = sysval(slot) else { return Ok(None) };
-        if slot == IoSlot::FragCoord && self.highp_frag_coord() {
-            return Err(shape("a highp gl_FragCoord (GLSL ES 3.00)"));
-        }
         let found = (0..self.b.sh.num_vars()).map(VarId).find(|&v| {
             let d = self.b.sh.var(v);
             d.mode == mode::SYSTEM_VALUE && d.location == location
@@ -84,7 +81,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     unsized_array: false,
                     array: 0,
                 },
-                precision: if medium { GlslPrecision::Medium as u8 } else { GlslPrecision::None as u8 },
+                precision: match medium {
+                    true if slot == IoSlot::FragCoord && self.highp_frag_coord() => GlslPrecision::High as u8,
+                    true => GlslPrecision::Medium as u8,
+                    false => GlslPrecision::None as u8,
+                },
                 location,
                 location_frac: 0,
                 interpolation: if is_bool { INTERP_MODE_FLAT } else { 0 },
@@ -99,7 +100,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     }
 
     /// Whether the front end's table classes a read of gl_FragCoord highp,
-    /// which only GLSL ES 3.00 declares it (precision.rs `builtin_var`).
+    /// which only GLSL ES 3.00 declares it (builtin_variables.cpp:1332-1334;
+    /// precision.rs `builtin_var`).
     fn highp_frag_coord(&self) -> bool {
         let m = self.m;
         m.instrs.iter().enumerate().any(|(i, op)| {

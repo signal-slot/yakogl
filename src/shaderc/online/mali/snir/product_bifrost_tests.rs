@@ -684,6 +684,15 @@ fn es3_centroid_varyings_are_mesa_s() {
     }
 }
 
+/// tools/mali/testdata/v7/es3fragcoord: GLSL ES 3.00's gl_FragCoord,
+/// highp (1.00 declares it mediump), whole, by component, and beside
+/// 16-bit values (drawn by tools/mali/texc_refs.py --dir es3fragcoord).
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn es3_highp_frag_coord_is_mesa_s() {
+    programs_are_mesa_s("es3fragcoord");
+}
+
 /// tools/mali/testdata/v7/es3deriv: dFdx, dFdy and fwidth (drawn by
 /// tools/mali/texc_refs.py --dir es3deriv).
 #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
