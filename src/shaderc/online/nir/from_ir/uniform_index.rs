@@ -40,6 +40,24 @@
 use super::vars::{uniform_at, uniform_type};
 use super::*;
 
+/// The vector `vec` of a matrix product that is such an element (`m * u[i]`):
+/// a dereference, which lower_mat_op_to_vec reads again for each term,
+/// its index with it (`get_element`'s clone, lower_mat_op_to_vec.cpp
+/// :104-122). An index that is a variable is read there too; the value of
+/// an expression, the same at each term, is made once.
+pub(super) fn reread(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], vec: ValueId) {
+    let Some(&Op::LoadUniformIdx { index, .. }) = m.def(vec) else { return };
+    chain[vec.0 as usize] = Chain::Inner;
+    let i = index.val.0 as usize;
+    let variable = matches!(
+        m.def(index.val),
+        Some(Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. })
+    );
+    if variable && uses[i] == 1 && chain[i] == Chain::No {
+        chain[i] = Chain::Inner;
+    }
+}
+
 impl Tx<'_, '_, '_, '_> {
     /// The read `op` when it is a [`Op::LoadUniformIdx`]: the element of
     /// the array's variable at the index's value; `None` for any other.
@@ -63,7 +81,14 @@ impl Tx<'_, '_, '_, '_> {
             return Err(shape("a uniform read at a run-time index other than a whole element of an array"));
         }
         /* the index first (glsl_to_nir.cpp:2916-2929), one lane of it */
-        let s = self.src(Src { val: index.val, swizzle: [index.swizzle[0]; 4] }, 1)?;
+        let index = Src { val: index.val, swizzle: [index.swizzle[0]; 4] };
+        let s = if self.chain[index.val.0 as usize] == Chain::Inner {
+            /* read again for each term of a product ([`reread`]) */
+            let v = self.load(*m.def(index.val).ok_or(shape("a run-time index"))?)?;
+            AluSrc::swz(v.def, &[v.swz[usize::from(index.swizzle[0] & 3)]])
+        } else {
+            self.src(index, 1)?
+        };
         let i = if self.b.sh.def(s.def).comps == 1 { s.def } else { self.swizzle(s, 1)? };
         let deref = if member {
             self.member_deref(u, Some(super::struct_uniforms::ElemIndex::Def(i)), None)?
