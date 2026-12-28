@@ -261,7 +261,7 @@ T6_NOBODY="nobody (T6_UNATTENDED=1: an unattended run; a row that does not come 
 # The result path (docs/notes/mali-t6-runner.md, "The result region"):
 # T6_RESULT_PATH=console (or unset, the default) judges each row from its
 # serial console, as above. T6_RESULT_PATH=memres takes the row's lines from
-# the image's result region in DRAM (0xe0000 bytes at physical 0x110000)
+# the image's result region in DRAM (0xe0000 bytes at physical 0x118000)
 # instead: board.sh's runner (T6_RUNNER, default nanopc-t6.sh) is wrapped by
 # this script (t6_memres_wrap, below). Before each jump the wrapper clears the
 # two header slots and writes the arm block with a new nonce over ssh
@@ -357,7 +357,7 @@ t6_helpers() {
 # ---- T6_RESULT_PATH=memres: the result region, armed and read over ssh -------
 # The layout is docs/notes/mali-t6-runner.md's "The result region" (the image
 # side: driver/zephyr/lib/board/nanopc_t6/t6_result_region.c).
-T6_MR_BASE=0x110000 T6_MR_SIZE=0xe0000 T6_MR_ARM=0x110040 T6_MR_MAGIC=0x41523654
+T6_MR_BASE=0x118000 T6_MR_SIZE=0xe0000 T6_MR_ARM=0x118040 T6_MR_MAGIC=0x41523654
 
 # t6_memres_mode: console or memres, from T6_RESULT_PATH (unset: console)
 t6_memres_mode() {

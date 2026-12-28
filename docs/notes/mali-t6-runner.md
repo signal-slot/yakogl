@@ -237,8 +237,20 @@ keeps it outside `zephyr,sram`.
 
 ### Layout
 
-The region starts at physical `0x110000` and is `0xe0000` bytes long. Every
-word is 32 bits, little endian.
+The region starts at physical `0x118000` and is `0xe0000` bytes long
+(`0x118000`-`0x1f7fff`). Every word is 32 bits, little endian.
+
+Why not `0x110000`, where the region first lay: BL31 keeps its 32 KiB log ring
+at `0x110000`-`0x117fff` and SCMI shmem sits at `0x10f000`, so the first
+region overlapped firmware that writes across the reset. The new base was
+proven by t6-memres-region-read on the board's Armbian: the range was filled
+with a nonce pattern through `/dev/mem`, read back with no mismatch, the board
+reset through PSCI SYSTEM_RESET (`systemctl reboot`), and the range compared
+after boot, twice with different nonces. `0x118000`-`0x1fdfff` came back
+unchanged; the only page that changed was `0x1fe000` (the ATAGs), so the region
+ends below it. Nothing above `0x200000` in low DRAM is free (Linux System RAM
+or reservations). The proof used Linux's reset, not a Zephyr image;
+t6-memres-probe2 is the first check over kexec, Zephyr and PSCI.
 
 | Offset | Size | What | Written by |
 | --- | --- | --- | --- |
