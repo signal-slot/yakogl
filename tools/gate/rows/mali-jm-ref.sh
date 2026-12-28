@@ -19,4 +19,8 @@ if [ "${1-}" = --probe ]; then
   echo "mali jm_ref excerpts against Mesa: no MESA_SHIM_WORK (tools/mali/drm_shim_ref.sh build makes one)"
   exit 1
 fi
-exec tools/mali/panfrost/jm_ref.sh "$MESA_SHIM_WORK" --check
+rc=0
+tools/mali/panfrost/jm_ref.sh "$MESA_SHIM_WORK" --check || rc=1
+# the GL path's own scenes (tests/gl_ref.rs)
+JM_REF_DIR=$PWD/tools/mali/panfrost/jm_ref/gl tools/mali/panfrost/jm_ref.sh "$MESA_SHIM_WORK" --check || rc=1
+exit $rc
