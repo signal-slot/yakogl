@@ -76,8 +76,8 @@
 use super::mali_codegen::{Defect, MaliError};
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::ir::{
-    AluOp, IoKind, IoSlot, LocalId, Module, Node as IrNode, Op as IrOp, Origin, Prec, Range, Splat, Src, ValueId,
-    VarDecl, SWIZZLE_IDENTITY,
+    AluOp, IoKind, IoSlot, LocalId, Module, Node as IrNode, Op as IrOp, Origin, Prec, Range, ScalarType, Splat, Src,
+    ValueId, ValueKind, VarDecl, SWIZZLE_IDENTITY,
 };
 use crate::shaderc::online::mesa_fold;
 use core::cell::Cell;
@@ -1518,12 +1518,40 @@ impl Tree<'_, '_, '_> {
         }
     }
 
-    /// The value `v` is a `Plain` integer sum or product (GLSL's
-    /// `ir_binop_add` or `ir_binop_mul` of ints), a node of an integer
-    /// reduction ([`Tree::int_reduction`]).
+    /// The operation of `v` where it is one of an integer reduction's: a
+    /// sum or a product (GLSL's `ir_binop_add` or `ir_binop_mul` of ints)
+    /// or, of ints and no bools, `&`, `|` or `^` (ES 3.00;
+    /// `ir_binop_bit_and`, `bit_or`, `bit_xor`).
+    fn int_op(&self, v: ValueId) -> Option<AluOp> {
+        match self.op(v) {
+            Some(IrOp::Alu(a @ (AluOp::Iadd | AluOp::Imul), _)) => Some(a),
+            Some(IrOp::Alu(a @ (AluOp::Iand | AluOp::Ior | AluOp::Ixor), _)) if !self.is_bool(v) => Some(a),
+            _ => None,
+        }
+    }
+
+    /// The value `v` is a bool.
+    fn is_bool(&self, mut v: ValueId) -> bool {
+        for _ in 0..=self.instrs.len() {
+            v = match self.op(v) {
+                Some(IrOp::ConstBool(_)) => return true,
+                Some(IrOp::Alu(AluOp::Iand | AluOp::Ior | AluOp::Ixor, s)) => s[0].val,
+                Some(IrOp::Alu(AluOp::Bcsel, s)) => s[1].val,
+                Some(IrOp::Alu(a, _)) => return a.result_kind([ValueKind::Int; 3]) == ValueKind::Bool,
+                Some(IrOp::LoadLocal { local, .. }) => {
+                    return self.m.locals.get(local.0 as usize).is_some_and(|d| d.ty.scalar == ScalarType::Bool)
+                }
+                Some(IrOp::LoadInput { slot, .. }) => return slot == IoSlot::FrontFacing,
+                _ => return false,
+            };
+        }
+        false
+    }
+
+    /// The value `v` is a `Plain` operation of an integer reduction
+    /// ([`Tree::int_op`], [`Tree::int_reduction`]).
     fn int_tree_op(&self, v: ValueId) -> bool {
-        self.m.origin_of(v) == Some(Origin::Plain)
-            && matches!(self.op(v), Some(IrOp::Alu(AluOp::Iadd | AluOp::Imul, _)))
+        self.m.origin_of(v) == Some(Origin::Plain) && self.int_op(v).is_some()
     }
 
     /// The operation of a node `reassociate_constant` walks: [`Tree::tree_op`]'s,
@@ -1996,7 +2024,7 @@ impl Tree<'_, '_, '_> {
     /// the IR does not tell (an operand of another origin, a swizzle of an
     /// expression of the tree's width) is `Unknown`.
     fn int_reduction(&self, root: ValueId) -> Reduction {
-        let Some(IrOp::Alu(op @ (AluOp::Iadd | AluOp::Imul), _)) = self.op(root) else { return Reduction::Not };
+        let Some(op) = self.int_op(root) else { return Reduction::Not };
         let w = self.width(root);
         let mut n = 0usize;
         let mut konst = false;
@@ -2112,7 +2140,7 @@ impl Tree<'_, '_, '_> {
         if !self.fold {
             for i in 0..n {
                 let v = ValueId(i as u32);
-                if let Some(IrOp::Alu(op @ (AluOp::Iadd | AluOp::Imul), _)) = self.op(v) {
+                if let Some(op) = self.int_op(v) {
                     if self.int_chain(v, op, 0) >= 3
                         && !self.unread_tree(v)
                         && self.int_reduction(v) == Reduction::Unknown

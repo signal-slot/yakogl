@@ -292,7 +292,7 @@ use call::{calls, origins, Call};
 pub use cf::HELD as CONTROL_FLOW_HELD;
 use glsl_ir::{ctors, defer_rhs, grafts, named_locals, operators, saturates};
 pub use int_bool::int_or_bool;
-pub(super) use int_bool::{const_op, constant_value, is_konst};
+pub(super) use int_bool::{const_op, constant_value, conversion, is_konst};
 #[cfg(any(test, feature = "host-test"))]
 pub use invariant::any as has_invariant_output;
 pub use locals::is_matrix_local;
@@ -627,6 +627,7 @@ fn translate<'r, 'a>(
     cf::defer_conds(m, uses, chain, steps, tree, selects)?;
     let tree = cf::lower_jumps(tree, arena)?;
     saturates(m, uses, chain, call_list, sat)?;
+    int_bool::minmax_trees(m, chain)?;
     statements::assign_values(m, chain)?;
     /* the constant initializers of the source's locals, last declared
      * first ([`Tx::initializers`]), of the source's values: a swap of

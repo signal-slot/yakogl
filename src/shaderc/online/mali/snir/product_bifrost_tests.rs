@@ -413,6 +413,39 @@ fn constant_expressions_are_mesa_s() {
     programs_are_mesa_s("consts");
 }
 
+/// tools/mali/testdata/v7/es3int: the integer operations of GLSL ES 3.00
+/// (`%`, shifts, the bitwise operators, unsigned division and compares;
+/// `min`, `max`, `clamp`, `abs` and `sign` of ints and uints; the
+/// conversions of uints), in both stages, over variables and constants
+/// (from_ir/int_bool.rs; drawn by tools/mali/texc_refs.py --dir es3int).
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn es3_integer_operations_are_mesa_s() {
+    programs_are_mesa_s("es3int");
+}
+
+/// Trees of int `min` and `max` GLSL's own passes change
+/// (opt_minmax.cpp, opt_rebalance_tree.cpp), which are not modelled, are
+/// refused by name, and the constants C leaves undefined.
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn es3_integer_shapes_not_modelled_are_refused_by_name() {
+    let vs = "#version 300 es\nin vec4 a; out vec4 v; void main() { gl_Position = a; v = a; }";
+    for (e, want) in [
+        ("max(min(max(i, 1), u), 3)", "a tree of int mins and maxes"),
+        ("min(min(min(i, u), i >> 1), u + 1)", "a tree of int mins and maxes"),
+        ("clamp(i, 5, 2)", "a max's constant at or above a min's it reaches"),
+        ("i + int(1u << 33)", "a constant shift by 32 bits or more"),
+    ] {
+        let fs = format!(
+            "#version 300 es\nprecision highp float; precision highp int; in vec4 v; uniform int u; \
+             layout(location = 0) out vec4 o; void main() {{ int i = int(v.x); o = vec4({e}); }}"
+        );
+        let got = compile(vs, &fs).map(|_| ()).map_err(|e| format!("{e}"));
+        assert!(matches!(&got, Err(g) if g.contains(want)), "{e}: {got:?}");
+    }
+}
+
 /// tools/mali/testdata/v7/samplers: samplers as parameters and in arrays
 /// of structures (dEQP-GLES2's `shaders.struct.uniform.sampler_in_*` and
 /// `uniform_api.random.3`, `.23`, `.79`, and small shapes: a structure
@@ -425,6 +458,57 @@ fn constant_expressions_are_mesa_s() {
 #[test]
 fn samplers_in_parameters_and_nested_arrays_are_mesa_s() {
     programs_are_mesa_s("samplers");
+}
+
+/// A directory of pairs outside the tree (`YAKOGL_V7_SWEEP`) with Mesa's
+/// programs in the form of `tools/mali/testdata/v7/<dir>` (dEQP's own
+/// shaders, say, drawn with tools/mali/texc_refs.py): one line per pair to
+/// `<dir>/sweep.tsv` (`same`, `refused` and why, `differs` and which
+/// program), and no pair that compiles may differ from Mesa.
+#[test]
+#[ignore = "YAKOGL_V7_SWEEP names the directory"]
+fn a_directory_of_pairs_is_mesa_s() {
+    let dir = std::path::PathBuf::from(std::env::var("YAKOGL_V7_SWEEP").expect("YAKOGL_V7_SWEEP"));
+    let read = |n: &str, ext: &str| std::fs::read_to_string(dir.join(format!("{n}.{ext}")));
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".fs.code").map(String::from))
+        .collect();
+    names.sort();
+    let line = |n: &String| match compile(&read(n, "vert").unwrap(), &read(n, "frag").unwrap()) {
+        Err(e) => format!("{n}\trefused\t{e}\n"),
+        Ok(p) => {
+            let code = |v: &str| read(n, &format!("{v}.code")).unwrap_or_default();
+            let vs = &p.vs.stage.code;
+            let off = p.vs.secondary.map_or(vs.len(), |(off, _, _)| off as usize);
+            let bad: Vec<&str> =
+                [(&p.fs.stage.code[..], "fs"), (&vs[..off], "vs.position"), (&vs[off..], "vs.varying")]
+                    .into_iter()
+                    .filter(|(c, v)| !is_mesa_s(c, &[code(v).trim()]))
+                    .map(|(_, v)| v)
+                    .collect();
+            format!("{n}\t{}\t{}\n", if bad.is_empty() { "same" } else { "differs" }, bad.join(" "))
+        }
+    };
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let lines = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|s| {
+        for _ in 0..8 {
+            let worker = || {
+                while let Some(n) = names.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                    let l = line(n);
+                    lines.lock().unwrap().push(l);
+                }
+            };
+            std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, worker).unwrap();
+        }
+    });
+    let mut lines = lines.into_inner().unwrap();
+    lines.sort();
+    let out = lines.concat();
+    let differ = lines.iter().filter(|l| l.contains("\tdiffers\t")).count();
+    std::fs::write(dir.join("sweep.tsv"), out).unwrap();
+    assert_eq!(differ, 0, "{}/sweep.tsv", dir.display());
 }
 
 /// Every pair of `tools/mali/testdata/v7/<dir>` compiles to Mesa's bytes

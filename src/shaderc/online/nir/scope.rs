@@ -241,7 +241,8 @@ fn owns_op(m: &Module<'_>, op: &Op) -> Result<(), PassError> {
                  * (from_ir/int_bool.rs) */
                 Flt | Fle | Feq | Fne | Iadd | Imul | Idiv | Ineg | Ilt | Ile | Ieq | Ine | B2f | B2i | F2i | I2f
                 | F2b | I2b | Bnot | Bany | Ball | Bcsel | Iand | Ior | Ixor => {}
-                _ => return out("an ES 3.00 integer operation"),
+                /* and those of ES 3.00 */
+                Imod | Udiv | Umod | Ishl | Ishr | Ushr | Ult | Ule | Imin | Imax | Umin | Umax | Inot | U2f | F2u => {}
             }
         }
     }

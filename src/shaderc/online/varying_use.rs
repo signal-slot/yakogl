@@ -1327,7 +1327,9 @@ impl<'x, 'a> Scan<'x, 'a> {
                         (UnOp::Minus, L::I(x)) => L::I(x.wrapping_neg()),
                         (UnOp::Minus, L::U(x)) => L::U(x.wrapping_neg()),
                         (UnOp::Not, L::B(b)) => L::B(!b),
-                        (UnOp::Minus | UnOp::Not, L::X) => L::X,
+                        (UnOp::BitNot, L::I(x)) => L::I(!x),
+                        (UnOp::BitNot, L::U(x)) => L::U(!x),
+                        (UnOp::Minus | UnOp::Not | UnOp::BitNot, L::X) => L::X,
                         _ => return refuse(NO),
                     };
                 }
@@ -1476,6 +1478,19 @@ impl<'x, 'a> Scan<'x, 'a> {
                     (L::F(a), L::F(b)) => {
                         fold_float(op, a.to_bits(), b.to_bits(), 0).map_or(L::X, |r| L::F(f32::from_bits(r)))
                     }
+                    /* the same of ints and uints (ES 3.00) */
+                    (L::I(a), L::I(b)) => match op {
+                        AluOp::Fabs => L::I(a.wrapping_abs()),
+                        AluOp::Fsign => L::I(a.signum()),
+                        AluOp::Fmin => L::I(a.min(b)),
+                        AluOp::Fmax => L::I(a.max(b)),
+                        _ => L::X,
+                    },
+                    (L::U(a), L::U(b)) => match op {
+                        AluOp::Fmin => L::U(a.min(b)),
+                        AluOp::Fmax => L::U(a.max(b)),
+                        _ => L::X,
+                    },
                     _ => L::X,
                 };
             }
@@ -1703,7 +1718,7 @@ fn binary(op: BinOp, x: Val, y: Val) -> S<Val> {
             return Ok(scalar(L::B(r)));
         }
         BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div => {}
-        _ => return refuse(NO),
+        BinOp::Mod | BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr => {}
     }
     if x.n != y.n && x.n != 1 && y.n != 1 {
         return refuse(NO);
@@ -1711,7 +1726,29 @@ fn binary(op: BinOp, x: Val, y: Val) -> S<Val> {
     let n = x.n.max(y.n);
     let mut out = Val { n, l: [L::X; 4] };
     for (k, o) in out.l[..usize::from(n)].iter_mut().enumerate() {
+        /* a shift's count is an int or a uint whatever its operand; one of
+         * 32 or more is undefined in C, unknown here */
+        if let BinOp::Shl | BinOp::Shr = op {
+            let count = match y.lane(k) {
+                L::I(c) => u32::try_from(c).unwrap_or(32),
+                L::U(c) => c,
+                L::X => 32,
+                _ => return refuse(NO),
+            };
+            *o = match x.lane(k) {
+                L::X => L::X,
+                L::I(a) if op == BinOp::Shl => a.checked_shl(count).map_or(L::X, L::I),
+                L::I(a) => a.checked_shr(count).map_or(L::X, L::I),
+                L::U(a) if op == BinOp::Shl => a.checked_shl(count).map_or(L::X, L::U),
+                L::U(a) => a.checked_shr(count).map_or(L::X, L::U),
+                _ => return refuse(NO),
+            };
+            continue;
+        }
         *o = match (x.lane(k), y.lane(k)) {
+            (L::F(_), L::F(_)) if !matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div) => {
+                return refuse(NO)
+            }
             (L::F(a), L::F(b)) => L::F(match op {
                 BinOp::Add => a + b,
                 BinOp::Sub => a - b,
@@ -1722,12 +1759,20 @@ fn binary(op: BinOp, x: Val, y: Val) -> S<Val> {
                 BinOp::Add => L::I(a.wrapping_add(b)),
                 BinOp::Sub => L::I(a.wrapping_sub(b)),
                 BinOp::Mul => L::I(a.wrapping_mul(b)),
+                BinOp::BitAnd => L::I(a & b),
+                BinOp::BitOr => L::I(a | b),
+                BinOp::BitXor => L::I(a ^ b),
+                BinOp::Mod => a.checked_rem(b).map_or(L::X, L::I),
                 _ => a.checked_div(b).map_or(L::X, L::I),
             },
             (L::U(a), L::U(b)) => match op {
                 BinOp::Add => L::U(a.wrapping_add(b)),
                 BinOp::Sub => L::U(a.wrapping_sub(b)),
                 BinOp::Mul => L::U(a.wrapping_mul(b)),
+                BinOp::BitAnd => L::U(a & b),
+                BinOp::BitOr => L::U(a | b),
+                BinOp::BitXor => L::U(a ^ b),
+                BinOp::Mod => a.checked_rem(b).map_or(L::X, L::U),
                 _ => a.checked_div(b).map_or(L::X, L::U),
             },
             (L::X, _) | (_, L::X) => L::X,

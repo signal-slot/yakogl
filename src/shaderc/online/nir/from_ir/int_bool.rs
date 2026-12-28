@@ -39,6 +39,13 @@
 //!   (ast_to_hir.cpp:1664-1730), which cf.rs builds.
 //! - `ir_binop_add`, `sub`, `mul`, `div` on ints: `iadd`, `isub`, `imul`,
 //!   `idiv` (:2375-2421); `ir_unop_neg`: `ineg` (:2155-2158).
+//! - The integer operations of ES 3.00: `%` of ints and uints `umod`,
+//!   `/` of uints `udiv`, `<<` `ishl`, `>>` `ishr` or, of a uint, `ushr`
+//!   (the count's own `u2u32` no instruction), `~` `inot`, `&`, `|`, `^`
+//!   `iand`, `ior`, `ixor`, the compares of uints `ult` and `uge`
+//!   (:2160-2164, :2431-2450, :2520-2540), `min` and `max` `imin`,
+//!   `imax`, `umin`, `umax` (:2496-2516); `abs`, `sign` and `clamp` of
+//!   ints are bodies of builtins.rs.
 //! - The built-ins (builtin_functions.cpp:7664-7733): `lessThan`,
 //!   `lessThanEqual`, `greaterThan`, `greaterThanEqual`, `equal`,
 //!   `notEqual` are one compare of their parameters each, swapped for
@@ -76,8 +83,8 @@
 //!   declaration's mark (an assignment): GLSL folds a `const`'s where it
 //!   is read, and the IR does not say the variable is no `const`. A
 //!   global's initializer is marked (statements.rs).
-//! - The ES 3.00 integer operations (`%`, shifts, the bitwise operators
-//!   on ints, `uint`): not built.
+//! - A tree of int `min` and `max` GLSL's `do_minmax_prune` or
+//!   `do_rebalance_tree` may change ([`minmax_trees`]).
 
 use super::super::glsl_const::K;
 use super::*;
@@ -124,15 +131,25 @@ pub(super) fn int_bool_type(gl_type: u16) -> Option<(u8, u8, u8, BaseType)> {
     })
 }
 
+/// A conversion a constructor of one value makes (`convert_component`): of
+/// the scalar types the IR tells apart. Between `int` and `uint` there is
+/// none: the front end keeps the value, and so does `nir_type_convert`
+/// (nir_builder.c, equal bit sizes: the source itself).
+pub(in super::super) fn conversion(a: AluOp) -> bool {
+    use AluOp::*;
+    matches!(a, I2f | F2i | U2f | F2u | B2f | B2i | F2b | I2b)
+}
+
 /// A vector constructor of fewer lanes than the value it converts
 /// ([`Tx::convert`]) inside an `if`'s condition: GLSL's `vec_ctor` is not
 /// grafted there (cf.rs `cond_marks`), and the translation makes no such
 /// variable.
 pub(super) fn narrow_in_conds(m: &Module<'_>, conds: &[u8]) -> Result<(), PassError> {
     for (i, op) in m.instrs.iter().enumerate() {
-        let Op::Alu(AluOp::I2f | AluOp::F2i | AluOp::B2f | AluOp::B2i | AluOp::F2b | AluOp::I2b, s) = *op else {
+        let Op::Alu(a, s) = *op else { continue };
+        if !conversion(a) {
             continue;
-        };
+        }
         if m.splat_of(s[0].val) == Some(Splat::Narrow)
             && width(m, ValueId(i as u32)) > 1
             && conds.get(i) == Some(&super::cf::IN_COND)
@@ -250,10 +267,6 @@ pub(super) fn int_bool(
                      logic_and)",
                 ))
             }
-            Op::Alu(
-                Imod | Ishl | Ishr | Udiv | Umod | Ushr | Ult | Ule | Imin | Imax | Umin | Umax | Inot | U2f | F2u,
-                _,
-            ) => return Err(shape("an ES 3.00 integer operation (not built)")),
             Op::Alu(Ball | Bany, _) if chain.get(i) == Some(&super::Chain::Dead) => {}
             /* an expression statement of a vector == or != (`e != f;`):
              * GLSL's dead code removes it, so [`super::statements::dropped`]
@@ -292,7 +305,6 @@ pub(super) fn int_bool(
 /// make later (a grafted local's constant) stand in conversions ast_to_hir
 /// had no constant for, and NIR folds those.
 pub(super) fn conversions_folded(m: &Module<'_>) -> Result<(), PassError> {
-    use AluOp::*;
     for (i, op) in m.instrs.iter().enumerate() {
         /* no conversions of the source's ([`int_bool`]) */
         if matches!(
@@ -301,11 +313,76 @@ pub(super) fn conversions_folded(m: &Module<'_>) -> Result<(), PassError> {
         ) {
             continue;
         }
-        if matches!(*op, Op::Alu(I2f | F2i | B2f | B2i | F2b | I2b, s) if constant_tree(m, s[0].val, 0)) {
+        if matches!(*op, Op::Alu(a, s) if conversion(a) && constant_tree(m, s[0].val, 0)) {
             return Err(shape("a conversion of a constant that glsl_const did not fold"));
         }
     }
     Ok(())
+}
+
+/// The int `min`s and `max`s GLSL's passes would change: a tree of three or
+/// more of one operation is `do_rebalance_tree`'s (opt_rebalance_tree.cpp
+/// :170-188), and one with two constants or more `do_minmax_prune`'s, which
+/// compares the ranges they give the operands (opt_minmax.cpp:356-487; with
+/// one constant no two limits meet). Neither is modelled: such a tree is
+/// refused. A `clamp` in it is its two operations; one alone is
+/// builtins/clamp.rs's.
+pub(super) fn minmax_trees(m: &Module<'_>, chain: &[super::Chain]) -> Result<(), PassError> {
+    /* operations and constants of the tree at `v`; a grafted local's read
+     * is its right-hand side */
+    fn walk(m: &Module<'_>, chain: &[super::Chain], v: ValueId, n: &mut (usize, usize), depth: u32) {
+        if depth > 32 {
+            n.0 += 3;
+            return;
+        }
+        if let Some(super::Chain::GraftRead(st)) = chain.get(v.0 as usize) {
+            if let Some(&Op::StoreLocal { src, .. }) = m.instr(IrInstr(*st)) {
+                return walk(m, chain, src.val, n, depth + 1);
+            }
+        }
+        match m.def(v) {
+            Some(&Op::Alu(a, s)) if int_minmax(a) => {
+                n.0 += 1;
+                walk(m, chain, s[0].val, n, depth + 1);
+                walk(m, chain, s[1].val, n, depth + 1);
+            }
+            Some(Op::ConstI32(_)) => n.1 += 1,
+            _ => {}
+        }
+    }
+    for (i, op) in m.instrs.iter().enumerate() {
+        let Op::Alu(a, s) = *op else { continue };
+        let v = ValueId(i as u32);
+        if !int_minmax(a) || chain.get(i) == Some(&super::Chain::Step) {
+            continue;
+        }
+        /* `abs` and `sign` are no min or max to GLSL; a `clamp`'s own two
+         * operations and bounds are its body's */
+        let name = match m.origin_of(v) {
+            Some(Origin::Builtin { id, .. }) => crate::shaderc::online::builtin_call::builtin_name(id).unwrap_or(""),
+            _ => "",
+        };
+        let args: &[Src] = match (name, m.origin_of(v)) {
+            ("abs" | "sign", _) => continue,
+            ("clamp", Some(Origin::Builtin { args, .. })) => m.origin_args_of(args),
+            _ => &s[..2],
+        };
+        let mut n = (1, 0);
+        for x in args {
+            walk(m, chain, x.val, &mut n, 0);
+        }
+        if n.0 >= 3 || (n.0 == 2 && n.1 >= 2) {
+            return Err(shape(
+                "a tree of int mins and maxes (GLSL's do_minmax_prune or do_rebalance_tree may change it; not modelled)",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// An int or uint `min` or `max`.
+pub(super) fn int_minmax(a: AluOp) -> bool {
+    matches!(a, AluOp::Imin | AluOp::Imax | AluOp::Umin | AluOp::Umax)
 }
 
 /// The value `v` is the `&&` the front end folds a structure's `==` with
@@ -469,6 +546,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 *s = [s[1], s[0], s[0]];
                 (NirOp::Ige, inf, comps)
             }
+            Ult => (NirOp::Ult, inf, comps),
+            Ule => {
+                *s = [s[1], s[0], s[0]];
+                (NirOp::Uge, inf, comps)
+            }
             Ieq => (NirOp::Ieq, 0, comps),
             Ine => (NirOp::Ine, 0, comps),
             Ball | Bany => {
@@ -526,6 +608,17 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             Iadd => (NirOp::Iadd, 0, comps),
             Imul => (NirOp::Imul, 0, comps),
             Idiv => (NirOp::Idiv, 0, comps),
+            Udiv => (NirOp::Udiv, 0, comps),
+            /* `%` of ints is umod too (glsl_to_nir.cpp:2431-2434) */
+            Imod | Umod => (NirOp::Umod, 0, comps),
+            Ishl => (NirOp::Ishl, 0, comps),
+            Ishr => (NirOp::Ishr, 0, comps),
+            Ushr => (NirOp::Ushr, 0, comps),
+            Inot => (NirOp::Inot, 0, comps),
+            Imin => (NirOp::Imin, 0, comps),
+            Imax => (NirOp::Imax, 0, comps),
+            Umin => (NirOp::Umin, 0, comps),
+            Umax => (NirOp::Umax, 0, comps),
             Ineg => (NirOp::Ineg, inf, comps),
             /* `v[i] = x`: nir_vector_insert's select (ir.rs `LaneStore`) */
             Bcsel if m.origin_of(v) == Some(Origin::LaneStore) => (NirOp::Bcsel, 0, comps),
@@ -676,7 +769,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         out.map_err(PassError::from)
     }
 
-    /// A conversion (`I2f`, `F2i`, `B2f`, `B2i`, `F2b`, `I2b`; the module
+    /// A conversion ([`conversion`]; the module
     /// doc), made here; None for another operation. ast_function converts
     /// each argument of a constructor at the argument's own width
     /// (ast_function.cpp:2421-2425), and a vector of one scalar is then the
@@ -691,6 +784,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let op = match a {
             I2f => NirOp::I2f32,
             F2i => NirOp::F2i32,
+            U2f => NirOp::U2f32,
+            F2u => NirOp::F2u32,
             /* `b2f16` in a lowered tree (lower_precision.cpp:801-803) */
             B2f if self.medium(v) => NirOp::B2f16,
             B2f => NirOp::B2f32,
@@ -860,6 +955,38 @@ pub(in super::super) fn constant_value(
             (p, q) => Ok((p / q) as u32),
         }),
         Ineg => un(&|p| Ok(i(p).wrapping_neg() as u32)),
+        /* a zero divisor gives 0, as the division above */
+        Udiv => bin(&|p, q| Ok(p.checked_div(q).unwrap_or(0))),
+        Umod => bin(&|p, q| Ok(p.checked_rem(q).unwrap_or(0))),
+        Imod => bin(&|p, q| match (i(p), i(q)) {
+            (_, 0) => Ok(0),
+            (i32::MIN, -1) => Err("a constant int remainder that overflows (the host traps)"),
+            (p, q) => Ok((p % q) as u32),
+        }),
+        /* C's shift by the width or more is undefined */
+        Ishl | Ishr | Ushr => bin(&|p, q| match (q < 32, a) {
+            (false, _) => Err("a constant shift by 32 bits or more"),
+            (_, Ishl) => Ok(p << q),
+            (_, Ishr) => Ok((i(p) >> q) as u32),
+            _ => Ok(p >> q),
+        }),
+        Inot => un(&|p| Ok(!p)),
+        Imin => bin(&|p, q| Ok(i(p).min(i(q)) as u32)),
+        Imax => bin(&|p, q| Ok(i(p).max(i(q)) as u32)),
+        Umin => bin(&|p, q| Ok(p.min(q))),
+        Umax => bin(&|p, q| Ok(p.max(q))),
+        Ult => bin(&|p, q| b(p < q)),
+        Ule => bin(&|p, q| b(p <= q)),
+        U2f => un(&|p| Ok((p as f32).to_bits())),
+        F2u => un(&|p| {
+            let f = float(p);
+            /* C's (unsigned) of a float out of range is undefined */
+            if f.is_nan() || f >= 4_294_967_296.0 || f <= -1.0 {
+                Err("a constant float-to-uint conversion out of the uint range")
+            } else {
+                Ok(f as u32)
+            }
+        }),
         I2f => un(&|p| Ok((i(p) as f32).to_bits())),
         F2i => un(&|p| {
             let f = float(p);

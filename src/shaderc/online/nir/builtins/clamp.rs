@@ -10,7 +10,7 @@
 //! `clamp(x, minVal, maxVal)`: `min(max(x, minVal), maxVal)`
 //! (builtin_functions.cpp:6709-6720, ir_builder.cpp:211-214).
 
-use super::{gen, op, Arg, NirOp, PassError, Site, Val, MINMAX, NO_OVERLOAD};
+use super::{gen, op, Arg, NirOp, Of, PassError, Site, Val, MINMAX, NO_OVERLOAD};
 
 pub(super) const NAME: &str = "clamp";
 
@@ -27,6 +27,8 @@ pub(in super::super) enum Kind {
     SatMax,
     /// Other bounds, constants or not: `min(max(x, minVal), maxVal)`.
     MinMax,
+    /// The same of ints or uints (ES 3.00); no saturate.
+    Ints { signed: bool },
 }
 
 /// The body of a call of `width` lanes with `args`, or the refusal's text.
@@ -35,6 +37,21 @@ pub(super) fn plan(width: u8, args: &[Arg], _scaled: bool) -> Result<Kind, &'sta
         [x, lo, hi] if x.width == width && gen(lo, width) && hi.width == lo.width => {
             if x.minmax {
                 return Err("a call to clamp of a min or max (GLSL's do_minmax_prune and do_rebalance_tree)");
+            }
+            if x.of != Of::Float {
+                let signed = x.of == Of::Int;
+                /* two constants meet in do_minmax_prune, which keeps the
+                 * tree where the low one is below the high one in every
+                 * lane (opt_minmax.cpp:401-426) */
+                if let (Some(l), Some(h)) = (lo.bits, hi.bits) {
+                    let n = usize::from(lo.width);
+                    let below = |(&l, &h): (&u32, &u32)| if signed { (l as i32) < h as i32 } else { l < h };
+                    if !l[..n].iter().zip(&h[..n]).all(below) {
+                        return Err("a call to clamp of ints whose constant bounds are not in order \
+                                    (GLSL's do_minmax_prune drops an operand)");
+                    }
+                }
+                return Ok(Kind::Ints { signed });
             }
             let all = |a: &Arg, v: f32| a.konst.is_some_and(|k| k[..a.width as usize].iter().all(|&c| c == v));
             let n = usize::from(lo.width);
@@ -86,6 +103,13 @@ pub(super) fn build<S: Site>(s: &mut S, kind: Kind, _width: u8) -> Result<Val, P
             let m = op(s, NirOp::Fmax, MINMAX, &[x, lo])?;
             let hi = s.param(2)?;
             op(s, NirOp::Fmin, MINMAX, &[m, hi])
+        }
+        Kind::Ints { signed } => {
+            let (max, min) = if signed { (NirOp::Imax, NirOp::Imin) } else { (NirOp::Umax, NirOp::Umin) };
+            let (x, lo) = (s.param(0)?, s.param(1)?);
+            let m = op(s, max, 0, &[x, lo])?;
+            let hi = s.param(2)?;
+            op(s, min, 0, &[m, hi])
         }
     }
 }
