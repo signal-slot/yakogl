@@ -216,11 +216,6 @@ fn owns_op(m: &Module<'_>, op: &Op) -> Result<(), PassError> {
         }
         Op::LoadLocal { .. } | Op::StoreLocal { .. } => {}
         Op::LoadInput { slot, .. } => match slot {
-            IoSlot::Varying(_)
-                if ValueKind::of_input(slot, m.inputs.iter().find(|d| d.slot() == slot)) != ValueKind::Float =>
-            {
-                return out("an int input varying (flat)")
-            }
             IoSlot::Attrib(_) if m.stage == SHC_STAGE_VERTEX => {}
             IoSlot::Varying(_) if m.stage == SHC_STAGE_FRAGMENT => {}
             /* the system values (from_ir/sysvals.rs) */

@@ -1416,8 +1416,9 @@ fn fs_outputs_refusals() {
     assert_eq!(outputs_refusal(ok, true), "skip_atest (a blit shader)");
     assert_eq!(
         outputs_refusal(one_store("FRAG_RESULT_DEPTH", "float32", 4), false),
-        "a depth, stencil or sample mask output"
+        "a depth output that is not a 32-bit float"
     );
+    assert_eq!(outputs_refusal(one_store("FRAG_RESULT_STENCIL", "int32", 4), false), "a stencil or sample mask output");
     assert_eq!(
         outputs_refusal(one_store("FRAG_RESULT_COLOR", "float32", 4), false),
         "FRAG_RESULT_COLOR (nir_lower_fragcolor has not run)"
@@ -1433,7 +1434,7 @@ fn fs_outputs_refusals() {
     block b1:
 }
 ";
-    assert_eq!(outputs_refusal(NOTHING, false), "a fragment shader without a colour store");
+    assert_eq!(outputs_refusal(NOTHING, false), "a fragment shader without a colour or depth store");
 }
 
 /// gl_FragData[1] alone and an integer colour are lowered

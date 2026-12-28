@@ -57,6 +57,7 @@ const REFUSED: &[(&str, &str)] = &[];
 const NOT_DRIVEN_ES2: &[(&str, &str)] = &[
     ("indexed32", "GL_UNSIGNED_INT indices: GL_OES_element_index_uint, which report-es2 does not report"),
     ("int_attribs", "an ES 3.00 shader pair and glVertexAttribIPointer"),
+    ("flat_depth", "an ES 3.00 shader pair"),
     ("blend_shader_min", "GL_MIN: GL_EXT_blend_minmax, which report-es2 does not report"),
 ];
 

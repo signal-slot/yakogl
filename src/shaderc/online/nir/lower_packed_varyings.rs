@@ -43,17 +43,17 @@
 //!
 //! Refused by name (the link of an ES 2 program on panfrost reaches none
 //! of them once [`super::link_varyings::Placement::finals`] accepts its
-//! varyings): a varying that is not a 32-bit float scalar, vector or
-//! matrix or an array of those (the struct members, the 64-bit and
-//! integer casts of `bitwise_assign_pack`), and a varying whose place or
+//! varyings): a varying that is not a 32-bit scalar, vector or matrix or
+//! an array of those (the struct members, the 64-bit casts of
+//! `bitwise_assign_pack`), and a varying whose place or
 //! slots the places do not give.
 
 use super::super::MaliError;
 use super::link_varyings::{Final, Place};
 use super::nir_builder::{swizzle, vec};
 use super::{
-    mode, BaseType, Builder, Cursor, DefId, Ix, JumpKind, Kind, NirIndex, NirIntrinsic, PassError, Shader, Stage, Type,
-    Var, VarId,
+    mode, AluSrc, BaseType, Builder, Cursor, DefId, Ix, JumpKind, Kind, NirIndex, NirIntrinsic, NirOp, PassError,
+    Shader, Stage, Type, Var, VarId,
 };
 
 const PASS: &str = "gl_nir_lower_packed_varyings";
@@ -186,13 +186,15 @@ fn needs_lowering(st: &State, var: &Var) -> R<Option<Final>> {
     if !p.fin.packed {
         return Ok(None);
     }
-    /* the casts of bitwise_assign_pack and the structures of lower_varying
-     * are not ported */
+    /* the structures of lower_varying are not ported */
     let t = var.ty;
-    if t.base != BaseType::Float || t.vec == 0 || t.vec > 4 || t.cols == 0 || t.cols > 4 {
-        return refuse(
-            "a varying other than a 32-bit float scalar, vector or matrix or an array of those (structures, integer casts)",
-        );
+    if !matches!(t.base, BaseType::Float | BaseType::Int | BaseType::Uint)
+        || t.vec == 0
+        || t.vec > 4
+        || t.cols == 0
+        || t.cols > 4
+    {
+        return refuse("a varying other than a 32-bit scalar, vector or matrix or an array of those (structures)");
     }
     if u32::from(t.vec) * u32::from(t.cols) * t.array.max(1) != u32::from(p.fin.comps) {
         return refuse("a varying whose place has another component count than its type");
@@ -418,7 +420,9 @@ fn lower_varying(
                 Some(d) => d,
                 None => load_deref(b, unpacked.deref)?,
             };
-            /* bitwise_assign_pack (:351-444): a float into a float vector */
+            /* bitwise_assign_pack (:374-444): a float or a uint into an int
+             * vector is a `mov` of it */
+            let value = bitwise(b, packed, ty, value)?;
             create_store_deref(b, packed, value, mask)?;
         }
         Part::In(writemask) => {
@@ -428,37 +432,46 @@ fn lower_varying(
             }
             let whole = load_deref(b, packed)?;
             let value = swizzle(b, whole, &swz[..comps as usize])?;
-            /* bitwise_assign_unpack (:449-525): a float out of a float
-             * vector */
+            /* bitwise_assign_unpack (:449-525): the same out of it */
+            let value = bitwise(b, packed, ty, value)?;
             create_store_deref(b, unpacked.deref, value, writemask)?;
         }
     }
     Ok(fine + comps)
 }
 
+/// The conversion of `bitwise_assign_pack` and `bitwise_assign_unpack` of
+/// `value`, a part of type `ty`, into or out of the vector `packed`:
+/// a `mov` when their base types differ.
+fn bitwise(b: &mut Builder, packed: DefId, ty: Type, value: DefId) -> R<DefId> {
+    if deref_type(b.sh, packed)?.base == ty.base {
+        return Ok(value);
+    }
+    Ok(b.alu(NirOp::Mov, &[AluSrc::from(value)])?)
+}
+
 /// `get_packed_varying_deref` (:333-361) without the geometry shader's
 /// vertex index, with `create_or_update_packed_varying` (:260-326): the
-/// slot's `packed:` variable is made the first time (a float vector of
-/// the slot's components, the varying's precision, at the slot), its name
+/// slot's `packed:` variable is made the first time (a float vector, for a
+/// flat varying an int one of interpolation flat, of the slot's components, the varying's precision, at the slot), its name
 /// extended by `,name` after; then a deref of it.
 fn packed_varying_deref(st: &mut State, b: &mut Builder, location: i32, v: VarId, name: &str) -> R<DefId> {
     let slot = (location - VAR0) as usize;
     let unpacked = *b.sh.var(v);
-    /* a flat varying packs into an integer vector of interpolation flat
-     * (:277-299), which this port does not make */
-    if unpacked.interpolation == INTERP_MODE_FLAT {
-        return refuse("a flat varying (its packed variable is an integer vector)");
-    }
+    /* a flat varying, or one of integers, packs into an integer vector of
+     * interpolation flat (:277-299) */
+    let flat = unpacked.interpolation == INTERP_MODE_FLAT || unpacked.ty.base != BaseType::Float;
+    let base = if flat { BaseType::Int } else { BaseType::Float };
     if st.packed[slot].is_none() {
         let full = Name::of(&["packed:", name])?;
         let packed = Var {
             mode: st.mode,
-            ty: Type::vec(BaseType::Float, st.components[slot]),
+            ty: Type::vec(base, st.components[slot]),
             precision: unpacked.precision,
             location,
             location_frac: 0,
             driver_location: 0,
-            interpolation: 0,
+            interpolation: if flat { INTERP_MODE_FLAT } else { unpacked.interpolation },
             name: b.sh.arena.alloc_str(full.as_str()).map_err(|_| MaliError::OutOfScratch)?,
         };
         st.packed[slot] = b.sh.var_create(packed)?;

@@ -53,6 +53,16 @@ pub(super) fn aliased_attributes(m: &Module<'_>) -> Result<(), PassError> {
     Ok(())
 }
 
+/// `INTERP_MODE_FLAT` (shader_enums.h).
+const INTERP_MODE_FLAT: u8 = 2;
+
+/// (components, rows, columns, base) of an input's or output's type: a
+/// float's, or in ES 3.00 an int's or a uint's (int_bool.rs), an
+/// attribute's, a flat varying's or a fragment output's.
+pub(super) fn io_type(d: &ir::IoDecl<'_>) -> Option<(u8, u8, u8, BaseType)> {
+    uniform_type(d.gl_type).filter(|t| t.3 != BaseType::Bool)
+}
+
 /// (components, rows, columns) of a float GL type.
 pub(super) fn float_type(gl_type: u16) -> Option<(u8, u8, u8)> {
     Some(match gl_type {
@@ -441,12 +451,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             Op::LoadInput { slot, .. } => {
                 let k = m.inputs.iter().position(|d| d.slot() == slot).ok_or(shape("an input with no declaration"))?;
                 let d = m.inputs[k];
-                /* an int or uint attribute of ES 3.00 too (int_bool.rs) */
-                let (comps, _, cols, base) = match slot {
-                    IoSlot::Attrib(_) => uniform_type(d.gl_type),
-                    _ => float_type(d.gl_type).map(|(c, r, k)| (c, r, k, BaseType::Float)),
-                }
-                .ok_or(shape("an input of a type other than float"))?;
+                let (comps, _, cols, _) = io_type(&d).ok_or(shape("an input of a non-square matrix type (ES 3.00)"))?;
                 if cols > 1 {
                     return Err(shape(match slot {
                         IoSlot::Attrib(_) => "a matrix attribute",
@@ -461,9 +466,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                         IoSlot::Attrib(l) => self.attrib_location(l, 1)?,
                         _ => self.varying_location(k)?,
                     };
-                    self.inputs[k] =
-                        self.var(mode::SHADER_IN, comps, 1, 0, super::io_precision::of(&d)?, location, d.name)?;
-                    self.b.sh.var_mut(self.inputs[k]).ty.base = base;
+                    self.inputs[k] = self.io_var(mode::SHADER_IN, &d, comps, 1, 0, location)?;
                 }
                 let deref = self.b.deref_var(self.inputs[k])?;
                 let def = self.load_deref(deref, comps)?;
@@ -485,13 +488,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let m = self.m;
         let k = m.outputs.iter().position(|d| d.slot() == slot).ok_or(shape("an output with no declaration"))?;
         let d = m.outputs[k];
-        /* a fragment `out` of ES 3.00 is an int's or a uint's too
-         * (int_bool.rs) */
-        let (comps, _, cols, base) = match d.kind {
-            IoKind::Colour => uniform_type(d.gl_type),
-            _ => float_type(d.gl_type).map(|(c, r, k)| (c, r, k, BaseType::Float)),
-        }
-        .ok_or(shape("an output of a type other than float"))?;
+        let (comps, _, cols, _) = io_type(&d).ok_or(shape("an output of a non-square matrix type (ES 3.00)"))?;
         if cols > 1 {
             return Err(shape("a matrix output"));
         }
@@ -502,6 +499,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             let location = match d.kind {
                 IoKind::Position => VARYING_SLOT_POS,
                 IoKind::PointSize => VARYING_SLOT_PSIZ,
+                /* gl_FragDepth of ES 3.00 */
+                IoKind::Depth => i32::from(super::super::io_fs::FRAG_RESULT_DEPTH),
                 IoKind::Colour if d.name == "gl_FragColor" => FRAG_RESULT_COLOR,
                 /* GLSL declares gl_FragData as an array of
                  * gl_MaxDrawBuffers vec4s at FRAG_RESULT_DATA0
@@ -529,9 +528,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
              * gl_MaxDrawBuffers (frag_data_index) */
             let array =
                 if d.kind == IoKind::Colour && frag_data_stored_indexed(m, slot) { FRAG_DATA_ELEMENTS } else { 0 };
-            self.outputs[k] =
-                self.var(mode::SHADER_OUT, comps, 1, array, super::io_precision::of(&d)?, location, d.name)?;
-            self.b.sh.var_mut(self.outputs[k]).ty.base = base;
+            self.outputs[k] = self.io_var(mode::SHADER_OUT, &d, comps, 1, array, location)?;
         }
         Ok(self.outputs[k])
     }
@@ -578,15 +575,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// The location of the stage's varying declaration `k` at this point:
     /// the link's temporary one, -1 for a varying the other stage does not
-    /// use ([`Placement::location`]). A flat or a centroid one is refused by
-    /// name: the path would interpolate it as a smooth one.
+    /// use ([`Placement::location`]).
     pub(super) fn varying_location(&self, k: usize) -> Result<i32, PassError> {
-        let d = if self.m.stage == SHC_STAGE_FRAGMENT { &self.m.inputs[k] } else { &self.m.outputs[k] };
-        match d.interp {
-            ir::INTERP_FLAT => return Err(shape("a flat varying (ES 3.00)")),
-            ir::INTERP_CENTROID => return Err(shape("a centroid varying (ES 3.00)")),
-            _ => {}
-        }
         match self.place {
             Some(p) => Ok(p.location(self.m.stage, k)),
             /* shader_of refused such a stage (link_varyings::alone) */
@@ -732,6 +722,34 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             return Err(shape("an attribute past the 16 generic slots (aliased by its binding)"));
         }
         Ok(VERT_ATTRIB_GENERIC0 + i32::from(at))
+    }
+
+    /// [`Tx::var`] of the input or output `d` (`vec` components, `cols`
+    /// columns, `array` elements) at `location`: of its declared scalar
+    /// type and precision, and `INTERP_MODE_FLAT` when it is flat, in both
+    /// stages (GLSL ES 3.00's two declarations of a varying say the same).
+    /// Refused: a centroid one, which Mesa reads at another sample position
+    /// (`load_barycentric_centroid`) and packs apart from the smooth ones.
+    pub(super) fn io_var(
+        &mut self,
+        mode: u32,
+        d: &ir::IoDecl<'a>,
+        vec: u8,
+        cols: u8,
+        array: u32,
+        location: i32,
+    ) -> Result<VarId, PassError> {
+        let (.., base) = io_type(d).ok_or(shape("an input or output of a non-square matrix type (ES 3.00)"))?;
+        if d.kind == IoKind::Varying && d.interp == ir::INTERP_CENTROID {
+            return Err(shape("a centroid varying (ES 3.00)"));
+        }
+        let id = self.var(mode, vec, cols, array, super::io_precision::of(d)?, location, d.name)?;
+        let v = self.b.sh.var_mut(id);
+        v.ty.base = base;
+        if d.kind == IoKind::Varying && d.interp == ir::INTERP_FLAT {
+            v.interpolation = INTERP_MODE_FLAT;
+        }
+        Ok(id)
     }
 
     #[allow(clippy::too_many_arguments)]
