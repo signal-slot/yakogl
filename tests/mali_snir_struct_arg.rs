@@ -78,14 +78,15 @@ pins! {
 
 /// The shapes the shader NIR path leaves to the old one, with the path's
 /// refusal: an index the call's next argument writes, a structure with an
-/// array member, two calls with equal arguments. The old path gives Mesa's
-/// words at highp.
+/// array member, an element at the parameter of a function that returns the
+/// call's value (`return f(l[k], n)`). The old path gives Mesa's words at
+/// highp.
 #[test]
 fn what_the_path_refuses() {
     for (name, why) in [
         ("inc", "a parameter's argument at an index a later argument writes"),
         ("arr", "a copy of a whole structure that is no local's"),
-        ("parm", "two calls whose values the IR has as one"),
+        ("parm", "a copy of a whole structure that is no local's, or whose reads are read again"),
     ] {
         let r = mali_ref::Reference::load(&format!("snir_arg/{name}_h"));
         let got = path_verdict(&r.vs, &r.fs);
