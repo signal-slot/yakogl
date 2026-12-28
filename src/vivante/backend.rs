@@ -623,8 +623,8 @@ fn owned_one(gl: &GlesDraw) -> bool {
 
 /// Why a draw into an owned target cannot render it in place, or `None`
 /// when it can: one colour attachment, or several that all render tiled
-/// ([`owned_mrt`]: each owned level in place, each linear one in a tiled
-/// shadow of its own; not a 128-bit attachment among several), not drawn
+/// ([`owned_mrt`]: each owned level in place, a 128-bit one as its two
+/// planes, each linear one in a tiled shadow of its own), not drawn
 /// bottom-up. A single 128-bit attachment is its two planes, two hardware
 /// targets, each rendered in place in the owned layout
 /// ([`owned_plane1_offset`]).
@@ -651,7 +651,9 @@ fn owned_target_refusal(gl: &GlesDraw) -> Option<&'static str> {
         return None;
     }
     if hw_target_list(gl).n != 1 && !owned_one(gl) && owned_mrt(gl).is_none() {
-        return Some("an owned texture level beside a colour target with no tiled place (no CPU view, 128-bit, or one storage twice)");
+        return Some(
+            "an owned texture level beside a colour target with no tiled place (no CPU view, or one storage twice)",
+        );
     }
     if negative_stride(gl.flip_y) {
         return Some("an owned texture level drawn bottom-up (a negative stride does not flip a TILED surface)");
@@ -1110,14 +1112,29 @@ impl OwnedMrt {
 /// CPU tiles in and untiles back when the kick retires (`wide_target.rs`,
 /// the path of a draw with a 64-bit target among several).
 ///
-/// `None` (the draw is refused) for a 128-bit attachment (two planes; the
-/// owned 128-bit target is its own work), a linear attachment without a CPU
+/// A 128-bit attachment (RGBA32I/UI) is two 64-bit `G32R32F` hardware
+/// targets, as Mesa's etnaviv draws one (`etna_fb_expand_128bit`): its R,G
+/// plane at the attachment's place in the list, its B,A plane after every
+/// ordinary target ([`hw_target_list`]). Both planes share their
+/// attachment's entry ([`hw_target_bound`], as on the shadow path of
+/// [`wide_targets`]): an owned level renders both in place, plane 0 at the
+/// layer's address and plane 1 at the same layer of the level's second
+/// plane ([`owned_plane1_offset`], Mesa's
+/// `etna_resource_level_second_plane_offset`), each with the 16-padded row
+/// of one 8-byte plane, as the owned single-target case
+/// ([`owned_stride`]); a linear one renders into a two-plane shadow
+/// (`wide_target.rs`).
+///
+/// `None` (the draw is refused) for a linear attachment without a CPU
 /// view, two targets that are one storage, and a draw through the 4x
 /// scratch or bottom-up.
 fn owned_mrt(gl: &GlesDraw) -> Option<OwnedMrt> {
     use super::wide_target::{Bound, Target, MAX_TARGETS};
     let hw = hw_target_list(gl);
-    if hw.n < 2 || hw.n > MAX_TARGETS || ms_via_scratch(gl) || negative_stride(gl.flip_y) {
+    /* one entry per attachment: the B,A planes, listed last, share their
+     * attachment's entry ([`hw_target_bound`]) */
+    let attachments = hw.list().iter().filter(|t| t.plane == 0).count();
+    if hw.n < 2 || attachments > MAX_TARGETS || ms_via_scratch(gl) || negative_stride(gl.flip_y) {
         return None;
     }
     if !hw.list().iter().any(|t| slot_owned(gl, t.slot)) {
@@ -1126,34 +1143,38 @@ fn owned_mrt(gl: &GlesDraw) -> Option<OwnedMrt> {
     let mut out = OwnedMrt {
         own: [None; MAX_TARGETS],
         shadows: WideTargets { t: [super::wide_target::target_of(gl); MAX_TARGETS], n: 0 },
-        n: hw.n,
+        n: attachments,
         single: 2,
     };
     let mut seen = [0u64; MAX_TARGETS];
-    for (i, ht) in hw.list().iter().enumerate() {
-        if ht.plane != 0 {
-            return None;
-        }
+    for (i, ht) in hw.list()[..attachments].iter().enumerate() {
         let (gpu, w, h, format) = if ht.slot == 0 {
             (gl.target_gpu, gl.target_w, gl.target_h, gl.target_format)
         } else {
             let a = gl.targets[ht.slot as usize];
             (a.gpu, a.w, a.h, a.format)
         };
-        if gpu == 0 || is_128bpp_target(format) || seen[..i].contains(&gpu) {
+        if gpu == 0 || seen[..i].contains(&gpu) {
             return None;
         }
         seen[i] = gpu;
         let bpp = gles_surf_bytes_per_pixel(format);
-        if !matches!(bpp, 1 | 2 | 4 | 8) {
+        let wide = is_128bpp_target(format);
+        if !matches!(bpp, 1 | 2 | 4 | 8) && !wide {
             return None;
         }
         if bpp <= 2 {
             out.single = 3;
         }
         if slot_owned(gl, ht.slot) {
-            let stride = super::layout::stride(Layout::Tiled, w, bpp, true);
-            out.own[i] = Some(Bound { gpu, plane1: 0, stride });
+            if wide {
+                let stride = super::layout::stride(Layout::Tiled, w, 8, true);
+                let plane1 = gpu + owned_plane1_offset(gl, ht.slot)?;
+                out.own[i] = Some(Bound { gpu, plane1, stride });
+            } else {
+                let stride = super::layout::stride(Layout::Tiled, w, bpp, true);
+                out.own[i] = Some(Bound { gpu, plane1: 0, stride });
+            }
         } else {
             let (cpu, pitch) = attachment_view(gl, ht.slot)?;
             let k = out.shadows.n;
