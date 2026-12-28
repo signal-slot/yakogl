@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The Mesa 26.2.1 reference of dEQP-GLES2.functional.shaders.builtin_variable.max_vertex_uniform_vectors_vertex: drawn with tools/mali/deqp_ref.sh --instrument shim from the harvest's program with its limit literal set to Mesa's limit (tests/fixtures/mali_snir_builtinconst/vs_max_vertex_uniform_vectors).
