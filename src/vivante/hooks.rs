@@ -14,13 +14,16 @@ use crate::gl::hooks::BackendHooks;
 use crate::vivante::owned;
 pub use yakogl_gl::backend::*;
 
+/// `storage_current`: an owned texture has no shadow to write back.
+fn hook_storage_current(_: &crate::backend::GlesTextureBind) {}
+
 /// The GC7000's answers (src/gl/hooks.rs says what each entry is asked).
 #[no_mangle]
 pub static yakogl_gl_backend_hooks: BackendHooks = BackendHooks {
     narrow_la_texels: crate::vivante::backend::narrow_la_on,
     samples_rendered_depth: crate::vivante::depth_sample::gc_depth_sampled,
     defers_depth_storage: hook_defers_depth_storage,
-    storage_current: crate::vivante::storage::gc_storage_current,
+    storage_current: hook_storage_current,
     window_msaa: crate::vivante::backend::msaa_on,
     owned_layout: hook_owned_layout,
     write_texels: hook_write_texels,
