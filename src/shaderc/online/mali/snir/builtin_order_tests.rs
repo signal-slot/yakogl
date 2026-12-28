@@ -98,6 +98,13 @@ fn a_matrix_product_is_made_ahead_of_the_if_of_its_built_in() {
     pairs_are_mesa_s("product_if");
 }
 
+/// A constant argument with one value in every lane is a vector where the
+/// built-in has no overload with a float there (`pow(v, vec3(2.2))`).
+#[test]
+fn a_vector_constant_of_one_value_is_read_as_a_vector() {
+    pairs_are_mesa_s("builtin_konst");
+}
+
 /// A loop inside one whose iterations are copied out, with an empty block
 /// before it: after a `discard`, or first in a branch.
 ///

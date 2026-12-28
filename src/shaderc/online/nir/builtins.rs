@@ -186,6 +186,17 @@ pub(super) fn holds_calls(body: Body, k: usize) -> bool {
 /// not as their float result (length's and distance's).
 pub(super) const DOT_WIDE: &[&str] = &[distance::NAME, length::NAME];
 
+/// The built-ins of the files here with an overload that takes a float
+/// beside vectors (`_mix_lrp` with a float `a`, `refract`'s `eta`, ..).
+const FLOAT_ARGS: &[&str] = &[clamp::NAME, fmod::NAME, mix::NAME, refract::NAME, smoothstep::NAME, step::NAME];
+
+/// Whether a call to `name` may take a float for a vector: a constant of
+/// one value in every lane is then read as one (`clamp(v, 0.0, 1.0)`);
+/// every other overload has the vector `pow(v, vec3(2.0))` writes.
+pub(super) fn takes_float(name: &str) -> bool {
+    FLOAT_ARGS.contains(&name)
+}
+
 /// The refusal of an overload no file here takes.
 const NO_OVERLOAD: &str = "a call to a built-in of an overload whose Mesa body is not translated";
 
