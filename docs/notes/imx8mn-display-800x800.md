@@ -601,11 +601,17 @@ NXP's PB2 pre-write of 0x28 (`the_1080p_avi_frame_is_nxp_linuxs`).
   (`sec_mipi_dphy_ln14lpp.h:196`), in byte clocks clk prepare/zero/post/trail
   2/15/9/3, hs prepare/zero/trail 3/4/6, lpx 2, hs exit 4. Ours
   (`ip::dphy_timing::compute`, the D-PHY minimums rounded up) are 2/12/10/3,
-  3/5/4, 3, 5. Both meet the D-PHY minimums at that rate. Left as they are:
-  they shape only the DSI link, which the ADV7535 decodes (the panel shows
-  our picture on it, 4.7; the HDMI side is made by the ADV7535 from its own
-  timing generator), and the table is NXP's GPL-2.0-or-later code, not data
-  to copy into the Apache-2.0 `samsung_dsim.rs`.
+  3/5/4, 3, 5. Both meet the D-PHY minimums at that rate.
+
+  Since then the i.MX 8M Nano takes NXP's words for this one rate:
+  `samsung_dsim::IMX8MN.dphy_rows` holds the 360 row's nine values
+  (`NXP_LN14LPP_360`), picked by NXP's key (kHz rounded up, MHz to nearest,
+  a row within 5 MHz); every other rate, and the i.MX 8M Plus, keeps the
+  minimums rounded up. The table itself is not copied. Mainline's
+  samsung-dsim.c (`phy_mipi_dphy_get_default_config_for_hsclk`, byte clocks
+  to nearest) would give 2/12/9/3, 2/5/5, 2, 4. NXP's table follows neither
+  rule, so the row is taken as it stands. Host test:
+  `wsd034_dphy_timings_and_escape_clock_are_nxp_linuxs`.
 - **The DSIM's other words.** PLLTMR: NXP 0x8000 (sec:842), ours 250000
   (3000 PFD periods at the fastest APB clock); it only times the PLL's
   stable flag. TIMEOUT: NXP 0x00FF00FF (sec:1056-1058), ours the reset value
