@@ -550,6 +550,11 @@ pub enum Target {
     /// `PIPE_FORMAT_B8G8R8X8_UNORM` (DRM XRGB8888; `R8G8B8X8` builds the
     /// same words): four channels, the fourth X.
     Xrgb8888,
+    /// `PIPE_FORMAT_R8G8B8A8_SRGB`: RGBA8 whose colour the tile buffer
+    /// access decodes and encodes (the conversion's sRGB bit, 20,
+    /// `BFMT_SRGB`, pan_format.c:65-67); the blend is that of RGBA8, on
+    /// linear values.
+    Srgb8A8,
 }
 
 impl Target {
@@ -560,6 +565,7 @@ impl Target {
     pub const fn conversion(self) -> u32 {
         match self {
             Target::Rgba8 | Target::Xrgb8888 => 0xed000,
+            Target::Srgb8A8 => 1 << 20 | 0xed000,
             Target::Rgb565 => 0xe3010,
         }
     }
@@ -568,7 +574,7 @@ impl Target {
     /// (the format's `nr_channels`) less one in bits 3-4, RT 0.
     const fn desc_low(self) -> u64 {
         match self {
-            Target::Rgba8 | Target::Xrgb8888 => 0x19,
+            Target::Rgba8 | Target::Xrgb8888 | Target::Srgb8A8 => 0x19,
             Target::Rgb565 => 0x11,
         }
     }
@@ -576,7 +582,7 @@ impl Target {
     /// Whether the format has an alpha channel (`channel_exists(desc, 3)`,
     /// nir_lower_blend.c:331-336; bit 3 of `util_format_colormask`).
     pub const fn has_alpha(self) -> bool {
-        matches!(self, Target::Rgba8)
+        matches!(self, Target::Rgba8 | Target::Srgb8A8)
     }
 }
 

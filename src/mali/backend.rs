@@ -205,7 +205,7 @@ pub const NOT_BUILT_TARGETS_CLEAR: &str =
 pub const NOT_BUILT_SHIFTED_CLEAR: &str =
     "mali: a colour clear other than one whole clear before any draw, while draw buffer 0 is GL_NONE, in a build without the clear programs of several targets, is not built yet";
 pub const NOT_BUILT_TARGET_FORMAT: &str =
-    "mali: a colour target other than RGBA8888, XRGB8888, RGB565, RGBA16F, RGBA32I or RGBA32UI is not built yet";
+    "mali: a colour target other than RGBA8888, XRGB8888, RGB565, SRGB8_A8, RGBA16F, RGBA32I or RGBA32UI is not built yet";
 /// An integer colour target (`frame::TargetFormat::is_integer`) whose old
 /// image a frame would draw back, or that a colour clear would draw as a
 /// quad: the colour preload's and the clear quad's programs store fp32
@@ -1995,6 +1995,7 @@ fn surface_format(format: u8) -> Result<frame::TargetFormat, FrameError> {
         backend::GLES_SURF_RGBA8888 => Ok(F::Rgba8888),
         backend::GLES_SURF_XRGB8888 => Ok(F::Xrgb8888),
         backend::GLES_SURF_RGB565 => Ok(F::Rgb565),
+        backend::GLES_SURF_SRGB8_A8 => Ok(F::Srgb8A8),
         backend::GLES_SURF_RGBA16F => Ok(F::Rgba16f),
         backend::GLES_SURF_RGBA32I => Ok(F::Rgba32i),
         backend::GLES_SURF_RGBA32UI => Ok(F::Rgba32ui),

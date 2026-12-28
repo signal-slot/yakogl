@@ -15,7 +15,9 @@
 
 use std::ffi::CStr;
 
-use yakogl::backend::{rt_format_drawable, yakogl_draws_refused, GLES_SURF_RGBA32UI, GLES_SURF_RGBA8888};
+use yakogl::backend::{
+    rt_format_drawable, yakogl_draws_refused, GLES_SURF_RGBA32UI, GLES_SURF_RGBA8888, GLES_SURF_SRGB8_A8,
+};
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::glDrawArraysInstanced;
 use yakogl::gl::egl::{eglChooseConfig, eglGetDisplay, eglTerminate};
@@ -63,6 +65,7 @@ fn a_g31_reports_what_the_job_manager_path_draws() {
         assert_eq!(glGetError(), GL_NO_ERROR);
 
         assert!(rt_format_drawable(GLES_SURF_RGBA8888));
+        assert!(rt_format_drawable(GLES_SURF_SRGB8_A8), "which arch 10 does not render");
         assert!(!rt_format_drawable(GLES_SURF_RGBA32UI));
 
         for target in [GL_ANY_SAMPLES_PASSED, GL_ANY_SAMPLES_PASSED_CONSERVATIVE] {

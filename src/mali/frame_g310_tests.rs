@@ -43,7 +43,7 @@ fn g310v2() -> TileBudget {
 
 fn bytes_of(f: TargetFormat) -> u32 {
     match f {
-        TargetFormat::Rgba8888 | TargetFormat::Xrgb8888 | TargetFormat::Rgb565 => 4,
+        TargetFormat::Rgba8888 | TargetFormat::Xrgb8888 | TargetFormat::Rgb565 | TargetFormat::Srgb8A8 => 4,
         TargetFormat::Rgba16f => 8,
         TargetFormat::Rgba32i | TargetFormat::Rgba32ui => 16,
     }

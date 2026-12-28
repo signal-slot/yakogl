@@ -262,6 +262,10 @@ pub const NOT_BUILT_SAMPLES: &str = "mali frame: a target of other than 1 or 4 s
 /// the frame's tile buffer in RGBA16F ([`OpenFrame::float_blend`]).
 pub const NOT_BUILT_FLOAT_BLEND: &str =
     "mali frame: a blend into an RGBA16F target that needs a blend shader (a factor other than ZERO, ONE, SRC_ALPHA or ONE_MINUS_SRC_ALPHA, min or max) is not built yet";
+/// A layout the arch-7 builder alone draws into (src/mali/jm/target.rs).
+/// The GL core refuses such a draw on arch 10 before it comes here
+/// (`backend::rt_format_drawable`).
+pub const NOT_BUILT_JM_FORMAT: &str = "mali frame: an sRGB target is built on arch 7 only";
 pub const NOT_BUILT_EMPTY_TARGET: &str = "mali frame: a target with no pixels";
 /// The most colour targets a frame has (`PIPE_MAX_COLOR_BUFS`, the
 /// framebuffer descriptor's 3-bit `Render Target Count` minus one).
@@ -860,13 +864,15 @@ pub fn upload_program_cached<'a>(
     })
 }
 
-/// The arch-10 descriptor values of a target format.
+/// The arch-10 descriptor values of a target format. One this builder does
+/// not draw ([`NOT_BUILT_JM_FORMAT`], [`check_target`]) has the words of the
+/// layout its bytes are, which no frame writes.
 impl TargetFormat {
     /// The tile buffer's format and the writeback format (BFMT_SRGB and
     /// BFMT2 rows of pan_format.c:85-101).
     fn formats(self) -> (ColorBufferInternalFormat, ColorFormat) {
         match self {
-            TargetFormat::Rgba8888 | TargetFormat::Xrgb8888 => {
+            TargetFormat::Rgba8888 | TargetFormat::Xrgb8888 | TargetFormat::Srgb8A8 => {
                 (ColorBufferInternalFormat::R8G8B8A8, ColorFormat::R8G8B8A8)
             }
             TargetFormat::Rgb565 => (ColorBufferInternalFormat::R5G6B5A0, ColorFormat::R5G6B5),
@@ -888,10 +894,8 @@ impl TargetFormat {
         let s = |x: u32, y: u32, z: u32, w: u32| x | y << 3 | z << 6 | w << 9;
         match self {
             /* a raw format keeps the identity (pan_desc.c:684-689, 712) */
-            TargetFormat::Rgba8888 | TargetFormat::Rgba16f | TargetFormat::Rgba32i | TargetFormat::Rgba32ui => {
-                s(0, 1, 2, 3)
-            }
             TargetFormat::Xrgb8888 | TargetFormat::Rgb565 => s(2, 1, 0, 4),
+            _ => s(0, 1, 2, 3),
         }
     }
 
@@ -902,7 +906,9 @@ impl TargetFormat {
     /// v10: pan_format.c:18-19).
     fn blend_memory_format(self) -> u32 {
         match self {
-            TargetFormat::Rgba8888 | TargetFormat::Xrgb8888 => Format::RGBA8_TB.0 << 12 | RgbComponentOrder::RGBA.0,
+            TargetFormat::Rgba8888 | TargetFormat::Xrgb8888 | TargetFormat::Srgb8A8 => {
+                Format::RGBA8_TB.0 << 12 | RgbComponentOrder::RGBA.0
+            }
             TargetFormat::Rgb565 => Format::R5G6B5_AU.0 << 12 | RgbComponentOrder::RGB1.0,
             /* MALI_BLEND_RGBA16F (BFMT_FLOAT, pan_format.c:34-37, 117-121);
              * the board's blend `Format (v7): RGBA16F RGBA` */
@@ -922,7 +928,9 @@ impl TargetFormat {
     /// 2026-10-19-preload-formats).
     fn preload_blend_format(self) -> u32 {
         match self {
-            TargetFormat::Rgba8888 | TargetFormat::Xrgb8888 => Format::RGBA8_TB.0 << 12 | RgbComponentOrder::RGBA.0,
+            TargetFormat::Rgba8888 | TargetFormat::Xrgb8888 | TargetFormat::Srgb8A8 => {
+                Format::RGBA8_TB.0 << 12 | RgbComponentOrder::RGBA.0
+            }
             TargetFormat::Rgb565 => Format::R5G6B5_PU.0 << 12 | RgbComponentOrder::RGB1.0,
             /* BFMT_FLOAT has the one format dithered or not */
             TargetFormat::Rgba16f => Format::RGBA16F.0 << 12 | RgbComponentOrder::RGBA.0,
@@ -937,7 +945,9 @@ impl TargetFormat {
     /// plane's clump format.
     fn preload_view(self) -> (u32, ClumpFormat) {
         match self {
-            TargetFormat::Rgba8888 => (Format::RGBA8_UNORM.0 << 12 | RgbComponentOrder::RGBA.0, ClumpFormat::RAW32),
+            TargetFormat::Rgba8888 | TargetFormat::Srgb8A8 => {
+                (Format::RGBA8_UNORM.0 << 12 | RgbComponentOrder::RGBA.0, ClumpFormat::RAW32)
+            }
             /* B, G, R, X bytes: PIPE_FORMAT_B8G8R8X8_UNORM */
             TargetFormat::Xrgb8888 => (Format::RGBA8_UNORM.0 << 12 | RgbComponentOrder::BGR1.0, ClumpFormat::RAW32),
             /* PIPE_FORMAT_B5G6R5_UNORM */
@@ -1522,6 +1532,7 @@ fn log2_ceil(v: u32) -> u32 {
 /// samples on chip too (the ZS target's MSAA, [`end_frame`]).
 fn check_target(t: &Target) -> Result<(), FrameError> {
     require(t.width > 0 && t.height > 0, NOT_BUILT_EMPTY_TARGET)?;
+    require(t.format != TargetFormat::Srgb8A8, NOT_BUILT_JM_FORMAT)?;
     require(t.samples == 1 || t.samples == 4, NOT_BUILT_SAMPLES)
 }
 

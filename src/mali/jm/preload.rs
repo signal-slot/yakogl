@@ -28,7 +28,7 @@
 //! writes depth and stencil from the shader.
 
 use super::super::arena::{Arena, Block};
-use super::super::draw::{SampledTexture, TargetFormat, TexelLayout, TextureLevel, MAX_TEXTURE_LEVELS};
+use super::super::draw::{SampledTexture, TexelLayout, TextureLevel, MAX_TEXTURE_LEVELS};
 use super::super::frame::FrameError;
 use super::super::genxml::shared::{
     BlendMode, BlendOperandA, BlendOperandB, BlendOperandC, Func, MipmapMode, RgbComponentOrder, StencilOp, WrapMode,
@@ -37,9 +37,10 @@ use super::super::genxml::v7::{
     Attribute, AttributeBuffer, Blend, Draw, Format, PixelKill, PrePostFrameShaderMode, RendererState, Sampler,
     Texture, Viewport,
 };
-use super::draw::{blend_memory_format_with, blend_off, shader_rsd};
-use super::frame::OpenFrame;
+use super::draw::{blend_off, shader_rsd};
+use super::frame::{tile, OpenFrame};
 use super::program::Program;
+use super::target::TileFormat;
 use super::texture;
 
 /// A frame keeps its colour target but no colour preload program was given.
@@ -65,21 +66,6 @@ pub struct Preload<'a> {
     /// The GPU is arch 7.2 or later, which has the EARLY_ZS_ALWAYS mode
     /// (P:1225-1236: Mesa takes the minor from the GPU ID).
     pub early_zs_always: bool,
-}
-
-/// The v7 texture format word and swizzle the colour target is read as
-/// (`GENX(pan_format_from_pipe_format)`, src/panfrost/lib/pan_format.c's
-/// `PAN_ARCH <= 8` table, with v7's reswizzle of a format AFBC can hold,
-/// `GENX(pan_texture_afbc_reswizzle)`, P:900-913): Mesa's words, from its
-/// G31 frames (tools/mali/panfrost/jm_ref/preload*.mem).
-fn target_texture_format(f: TargetFormat) -> (u32, u32) {
-    let s = |x: u32, y: u32, z: u32, w: u32| x | y << 3 | z << 6 | w << 9;
-    match f {
-        /* B8G8R8X8 as RGB1 RGBA8, its channels swizzled back */
-        TargetFormat::Xrgb8888 => (Format::RGBA8_UNORM.0 << 12 | RgbComponentOrder::RGB1.0, s(2, 1, 0, 3)),
-        TargetFormat::Rgb565 => (Format::RGB565.0 << 12 | RgbComponentOrder::RGB1.0, s(2, 1, 0, 3)),
-        _ => (Format::RGBA8_UNORM.0 << 12 | RgbComponentOrder::RGBA.0, s(0, 1, 2, 3)),
-    }
 }
 
 /// The depth/stencil buffer's two textures: Z24X8 and X24S8 with v7's
@@ -188,7 +174,7 @@ pub fn frame_shader_dcds(
         arena.write(dcds, Draw::LENGTH, &d)?;
     }
     if let Some(prog) = p.colour {
-        let (format, swizzle) = target_texture_format(t.format);
+        let (format, swizzle) = tile(t.format)?.texture;
         let images = [image(t.gpu, t.row_stride, t.width, t.height, format, swizzle)];
         let d = dcd(arena, open, prog, &images, None, coords.gpu, thread_storage)?;
         arena.write(dcds, 0, &d)?;
@@ -255,7 +241,7 @@ fn dcd(
     let viewport = arena.upload(&vp.pack()?, Viewport::ALIGN as u64)?;
     let state = arena.alloc(RendererState::LENGTH + Blend::LENGTH, 64)?;
     arena.write(state, 0, &rsd(prog, zs).pack()?)?;
-    arena.write(state, RendererState::LENGTH, &blend(prog, zs.is_some(), t.format)?)?;
+    arena.write(state, RendererState::LENGTH, &blend(prog, zs.is_some(), &tile(t.format)?)?)?;
     let d = Draw {
         four_components_per_vertex: true,
         draw_descriptor_is_64b: true,
@@ -308,11 +294,11 @@ fn rsd(prog: &Program, planes: Option<[bool; 2]>) -> RendererState {
 /// for the depth/stencil program (no colour view), else opaque, the source
 /// as it is, every channel, the target's tile buffer format undithered and
 /// the program's register format.
-fn blend(prog: &Program, zs: bool, f: TargetFormat) -> Result<[u8; 16], FrameError> {
+fn blend(prog: &Program, zs: bool, f: &TileFormat) -> Result<[u8; 16], FrameError> {
     if zs {
         return blend_off();
     }
-    let mut b = Blend { enable: true, round_to_fb_precision: true, ..Blend::default() };
+    let mut b = Blend { enable: true, srgb: f.srgb, round_to_fb_precision: true, ..Blend::default() };
     b.internal.mode = BlendMode::OPAQUE;
     b.equation.rgb.a = BlendOperandA::SRC;
     b.equation.rgb.b = BlendOperandB::SRC;
@@ -321,7 +307,7 @@ fn blend(prog: &Program, zs: bool, f: TargetFormat) -> Result<[u8; 16], FrameErr
     b.equation.color_mask = 0xf;
     b.internal.fixed_function.num_comps = 4;
     b.internal.fixed_function.rt = 0;
-    b.internal.fixed_function.conversion.memory_format = blend_memory_format_with(f, false);
+    b.internal.fixed_function.conversion.memory_format = f.blend[0];
     b.internal.fixed_function.conversion.register_format = prog.info.blend_types[0];
     Ok(b.pack()?)
 }

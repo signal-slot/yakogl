@@ -354,6 +354,11 @@ pub enum TargetFormat {
     Xrgb8888,
     /// 16 bits, red in the high 5, DRM RGB565 (`PIPE_FORMAT_B5G6R5_UNORM`).
     Rgb565,
+    /// R, G, B, A bytes, the colour sRGB-encoded
+    /// (`PIPE_FORMAT_R8G8B8A8_SRGB`, GL_SRGB8_ALPHA8): blended in linear
+    /// space and encoded by the blend unit. Drawn on arch 7 only
+    /// (src/mali/jm/target.rs); arch 10's builder refuses it.
+    Srgb8A8,
     /// R, G, B, A halves (`PIPE_FORMAT_R16G16B16A16_FLOAT`), as the board's
     /// Mesa 25.0.7 draws a `GL_RGBA16F` face (tools/mali/board-dump/
     /// f16rt-2026-10-24.txt; docs/notes/mali-frame-formats.md sections 4, 6):
@@ -385,7 +390,7 @@ impl TargetFormat {
     /// Bytes a pixel.
     pub fn bytes(self) -> u32 {
         match self {
-            TargetFormat::Rgba8888 | TargetFormat::Xrgb8888 => 4,
+            TargetFormat::Rgba8888 | TargetFormat::Xrgb8888 | TargetFormat::Srgb8A8 => 4,
             TargetFormat::Rgb565 => 2,
             TargetFormat::Rgba16f => 8,
             TargetFormat::Rgba32i | TargetFormat::Rgba32ui => 16,
@@ -405,7 +410,7 @@ impl TargetFormat {
     /// Allocation` 8192 where RGBA8 has 4096), the 16 bytes of RAW128.
     pub(super) fn tib_bytes(self) -> u32 {
         match self {
-            TargetFormat::Rgba8888 | TargetFormat::Xrgb8888 | TargetFormat::Rgb565 => 4,
+            TargetFormat::Rgba8888 | TargetFormat::Xrgb8888 | TargetFormat::Rgb565 | TargetFormat::Srgb8A8 => 4,
             TargetFormat::Rgba16f => 8,
             TargetFormat::Rgba32i | TargetFormat::Rgba32ui => 16,
         }
@@ -415,7 +420,7 @@ impl TargetFormat {
     /// (`format_desc->channel[0].size`: B of B8G8R8X8 and of B5G6R5).
     pub(super) fn chan_size(self) -> u32 {
         match self {
-            TargetFormat::Rgba8888 | TargetFormat::Xrgb8888 => 8,
+            TargetFormat::Rgba8888 | TargetFormat::Xrgb8888 | TargetFormat::Srgb8A8 => 8,
             TargetFormat::Rgb565 => 5,
             TargetFormat::Rgba16f => 16,
             TargetFormat::Rgba32i | TargetFormat::Rgba32ui => 32,
@@ -424,7 +429,7 @@ impl TargetFormat {
 
     /// The layout has an alpha channel (`util_format_has_alpha`).
     pub(super) fn has_alpha(self) -> bool {
-        matches!(self, TargetFormat::Rgba8888 | TargetFormat::Rgba16f | TargetFormat::Rgba32i | TargetFormat::Rgba32ui)
+        !matches!(self, TargetFormat::Xrgb8888 | TargetFormat::Rgb565)
     }
 
     /// The channels a draw writes into this layout: GL's mask (bit 0 R ..
@@ -1032,7 +1037,10 @@ pub fn unorm(f: f32, bits: u32) -> u32 {
 /// 0x3C003C00). An integer layout is raw too: its four 32-bit values, the
 /// bit patterns of `rgba` (`GlesDraw::clear_rgba`), R in word 0
 /// (`pan_pack_raw`'s 16-byte copy, pan_clear.c:96-98; `util_pack_color`
-/// packs a pure integer format from the union's integers).
+/// packs a pure integer format from the union's integers). An sRGB layout's
+/// red, green and blue are encoded first (pan_clear.c:134-138,
+/// `util_format_linear_to_srgb_float`; the byte here is the nearest on the
+/// curve, src/gl/srgb.rs).
 pub fn clear_colour(rgba: [f32; 4], format: TargetFormat) -> RtClear {
     if format.is_integer() {
         let w = rgba.map(f32::to_bits);
@@ -1049,6 +1057,10 @@ pub fn clear_colour(rgba: [f32; 4], format: TargetFormat) -> RtClear {
             /* float_to_fixed undithered: the integer bits above the
              * fraction; alpha has no integer bit (0.2), so it is 0 */
             unorm(rgba[0], 5) << 5 | unorm(rgba[1], 6) << 4 << 10 | unorm(rgba[2], 5) << 5 << 20
+        }
+        TargetFormat::Srgb8A8 => {
+            let e = |c: usize| u32::from(crate::gl::srgb::encode(rgba[c]));
+            e(0) | e(1) << 8 | e(2) << 16 | unorm8(alpha) << 24
         }
         _ => unorm8(rgba[0]) | unorm8(rgba[1]) << 8 | unorm8(rgba[2]) << 16 | unorm8(alpha) << 24,
     };

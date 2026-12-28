@@ -52,7 +52,8 @@ const REFUSED: &[(&str, &str)] = &[];
 /// context, where Mesa's context of gl_ref.py's EGL_CONTEXT_CLIENT_VERSION
 /// 2 is the highest ES version the driver has, an ES 3 one (jm_ref/gl/
 /// es2.allow), so a scene that uses an ES 3.0 enum, or an ES 2.0 extension
-/// this build does not report, has no such call here.
+/// this build does not report, has no such call here. A scene of an ES 3.0
+/// target (`Scene::es3_target`) is not drawn in that build either, unlisted.
 const NOT_DRIVEN_ES2: &[(&str, &str)] = &[
     ("indexed32", "GL_UNSIGNED_INT indices: GL_OES_element_index_uint, which report-es2 does not report"),
     ("int_attribs", "an ES 3.00 shader pair and glVertexAttribIPointer"),
@@ -97,6 +98,9 @@ fn the_gl_path_builds_mesa_s_frames() {
     for (sdir, scene) in all {
         names.insert(scene.name.clone());
         if NOT_DRIVEN.iter().chain(not_driven_es2()).any(|(n, _)| *n == scene.name) {
+            continue;
+        }
+        if yakogl::REPORT_ES2 && scene.es3_target() {
             continue;
         }
         let k0 = mock_g31::with(|m| m.kicks.len());

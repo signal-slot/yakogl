@@ -365,7 +365,7 @@ pub fn needs_shader(b: &Blending, colour: &[f32; 4]) -> bool {
 /// `colour_f16`, else fp32 (Mesa's cache key without the constants,
 /// G/pan_blend_cso.c:59-98, `src0_type` the program's `blend[0].type`,
 /// G/pan_context.c:210-216), for the targets src/shaderc/online/mali/
-/// blend.rs builds: RGBA8 at 1x or 4x, RGB565 and XRGB8888 at 1x (their
+/// blend.rs builds: RGBA8 at 1x or 4x, sRGB RGBA8 at 1x, RGB565 and XRGB8888 at 1x (their
 /// equation already [`without_dst_alpha`]'s). None for any other target,
 /// which stays refused; a key the compiler does not build as Mesa does is
 /// refused by its compile. A MIN or MAX channel's factors are not read
@@ -384,6 +384,7 @@ pub fn shader_key(
         (F::Rgba8888, 1 | 4) => sb::Target::Rgba8,
         (F::Rgb565, 1) => sb::Target::Rgb565,
         (F::Xrgb8888, 1) => sb::Target::Xrgb8888,
+        (F::Srgb8A8, 1) => sb::Target::Srgb8A8,
         _ => return None,
     };
     if color_mask & 0xf == 0 {
