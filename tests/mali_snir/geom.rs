@@ -139,13 +139,13 @@ fn fs(precision: &str, body: &str) -> String {
 #[test]
 fn a_body_another_glsl_pass_changes_is_refused_by_name() {
     let _one = serial();
-    /* GLSL's constant folding runs into the body with the constant */
-    const KONST: &str = "glsl_to_nir: a call to distance, faceforward or refract with a constant argument (GLSL's \
-                         constant folding runs into the body)";
+    /* GLSL's constant folding and reassociate_constant run into the body */
+    const KONST: &str = "glsl_to_nir: a call to distance, faceforward or refract whose body GLSL's constant folding \
+                         changes (its constant arguments)";
     for call in [
-        "gl_FragColor.xy = faceforward(v_in0.xy, vec2(1.0, -1.0), v_in1.zw);",
-        "gl_FragColor.xy = refract(v_in0.xy, v_in1.zy, 0.5);",
-        "gl_FragColor.x = distance(v_in0.xy, vec2(0.5));",
+        "gl_FragColor.xy = faceforward(vec2(1.0, -1.0), v_in0.xy, v_in1.zw);",
+        "gl_FragColor.xy = refract(v_in0.xy * 2.0, v_in1.zy, 0.5);",
+        "gl_FragColor.xy = refract(vec2(0.6, 0.8), v_in1.zy, 0.5);",
     ] {
         assert_eq!(program(VS, &fs("highp", call)).err().as_deref(), Some(KONST), "{call}");
     }

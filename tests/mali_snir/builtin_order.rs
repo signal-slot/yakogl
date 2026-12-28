@@ -130,3 +130,10 @@ fn a_call_that_starts_with_a_loop_keeps_its_place() {
 fn a_product_reads_an_element_at_an_index_for_each_term() {
     programs_are_mesa_s("matrix_index");
 }
+
+/// `distance`, `refract` and `faceforward` with a constant argument; a constant
+/// `eta` goes through reassociate_constant.
+#[test]
+fn constant_arguments_of_the_geometric_built_ins() {
+    programs_are_mesa_s("builtin_konst_arg");
+}

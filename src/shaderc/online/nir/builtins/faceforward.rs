@@ -20,10 +20,9 @@ pub(in super::super) struct Kind;
 
 /// The body of a call of `width` lanes with `args`, or the refusal's text.
 pub(super) fn plan(width: u8, args: &[Arg], _scaled: bool) -> Result<Kind, &'static str> {
-    if args.iter().any(|a| a.konst.is_some()) {
-        return Err(KONST_ARG);
-    }
     match args {
+        /* `-N` and `dot(Nref, I)` of constants are constants */
+        [n, i, nref] if n.konst.is_some() || (i.konst.is_some() && nref.konst.is_some()) => Err(KONST_ARG),
         [n, i, nref] if n.width == width && i.width == width && nref.width == width => Ok(Kind),
         _ => Err(NO_OVERLOAD),
     }

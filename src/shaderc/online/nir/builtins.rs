@@ -367,8 +367,8 @@ fn refused(what: &'static str) -> PassError {
     PassError::Refused { pass: super::from_ir::PASS, shape: what }
 }
 
-/// The refusal of a call to distance, faceforward or refract with a
-/// constant argument: GLSL's constant folding and reassociate_constant run
-/// into the body with it, which the bodies here do not model.
+/// The refusal of a call to distance, faceforward or refract whose constant
+/// arguments GLSL folds in the body: two that meet in one operation, or
+/// one that the body negates.
 const KONST_ARG: &str =
-    "a call to distance, faceforward or refract with a constant argument (GLSL's constant folding runs into the body)";
+    "a call to distance, faceforward or refract whose body GLSL's constant folding changes (its constant arguments)";
