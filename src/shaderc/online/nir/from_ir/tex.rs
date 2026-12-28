@@ -4,9 +4,10 @@
 //! `texture2D`, `texture2DProj` (vec3 and vec4), `texture2DLod`,
 //! `texture2DProjLod`, `textureCube`, `textureCubeLod` and the bias forms,
 //! and ES 3.00's `texture`, `textureProj`, `textureLod` and
-//! `textureProjLod`, of a float `sampler2D` or `samplerCube`, as Mesa
-//! 26.2.1 has them at the translation's point (paths under
-//! `src/compiler/glsl/`):
+//! `textureProjLod`, their `Offset`, `Grad` and `GradOffset` forms,
+//! `texelFetch`, `texelFetchOffset` and `textureSize`, of every sampler
+//! type of the two languages, as Mesa 26.2.1 has them at the translation's
+//! point (paths under `src/compiler/glsl/`):
 //!
 //! - The built-in's body is one `ir_texture` of its parameters
 //!   (builtin_functions.cpp `_texture`, :7820-7930): the coordinate is `P`
@@ -14,15 +15,24 @@
 //!   and the projector `P`'s last lane (:7849-7850); the level (`ir_txl`,
 //!   :7868-7871) or the bias (`ir_txb`, :7926-7929) is a parameter of its
 //!   own. A vertex shader's `texture2D` is `ir_tex` too (no level).
+//! - A coordinate wider than the sampler's (`glsl_get_sampler_coordinate_
+//!   components`: a layer counts) is read through a swizzle, and a shadow
+//!   sampler's comparator is `P`'s lane 2, or 3 behind a coordinate of
+//!   three (:7852-7866); the gradients, the offset and, after the offset,
+//!   the bias are parameters of their own (:7872-7889, :7926). `texelFetch`
+//!   reads its int `P` and level whole (`_texelFetch`, :8001-8055);
+//!   `textureSize` has a level alone (`_textureSize`, :7756-7780).
 //! - A built-in's parameter is replaced by a copy of the argument's
 //!   expression at each read (opt_function_inlining.cpp:102-125, :229-247):
 //!   a projective form makes `P`'s expression twice, once for the
 //!   coordinate and once for the projector ([`Tx::remake`]).
 //! - glsl_to_nir's `visit(ir_texture *)` (glsl_to_nir.cpp:2631-2810): the
 //!   sampler's deref first (`evaluate_deref`, :2731), then the coordinate,
-//!   the projector, the bias or level, each `evaluate_rvalue` in that
-//!   order; a `nir_tex_instr` of op `tex`, `txb` or `txl`, the sampler's
-//!   dimension, `dest_type` float32 (a `vec4`, :2723-2724) and
+//!   the projector, the comparator, the offset, then the bias, level or
+//!   gradients, each `evaluate_rvalue` in that order; a `nir_tex_instr` of
+//!   op `tex`, `txb`, `txl`, `txd`, `txf` or `txs`, the sampler's dimension,
+//!   layers and comparison, `dest_type` the result's type (a `vec4`, a
+//!   shadow look-up's `float`: `is_new_style_shadow`, :2718-2724) and
 //!   `coord_components` the coordinate's lanes (:2740).
 //! - `gl_nir_inline_functions` (gl_nir_linker.c:160-198) removes the
 //!   `deref_texture_src` intrinsic glsl_to_nir puts between the deref and
@@ -34,7 +44,9 @@
 //! sampler is a 16-bit one (lower_precision.cpp:384-394, `float16` its
 //! `dest_type`), whose value the front end's precision table calls
 //! mediump; each argument is a tree of its own, read at 32 bits (a
-//! lowered root through `f2f32`, from_ir/precision.rs). An
+//! lowered root through `f2f32`, from_ir/precision.rs). An integer
+//! sampler's look-up is 32-bit whatever the sampler's word: panfrost has
+//! no `int16` (`can_lower_type`). An
 //! element of an array of samplers is a `deref_array` whose index, an int
 //! `const_temp`, is read before the array's deref (glsl_to_nir.cpp
 //! :2916-2929; [`Tx::index`]).
@@ -84,7 +96,9 @@
 //!
 //! Refused by name: an argument of constants that was not folded (a
 //! module glsl_const::fold did not see), a look-up inside a look-up's
-//! argument, and a matrix product inside an argument.
+//! argument. A matrix product inside an argument is flattened ahead of the
+//! statement (`ir_rvalue_visitor` leaves an `ir_texture`'s operands as an
+//! expression's), as one inside a built-in's is.
 
 /* the parent's imports and items, as the other files of the translation */
 use super::*;
@@ -92,6 +106,7 @@ use super::*;
 use super::super::lower_samplers;
 use super::super::{AluType, SampledType, SamplerDim, SamplerType, Tex, TexOp, TexSrcType};
 use super::call::constant_expr;
+use super::int_bool::{int_or_bool, is_konst};
 use crate::shaderc::online::ir::{ScalarType, TexDim, TexLod};
 use crate::shaderc::online::lodkey::{MAGNIFY_LOD, MAG_SWITCH_C};
 use crate::shaderc::SHC_UNIFORM_NO_BLOCK;
@@ -108,11 +123,57 @@ pub(super) const LOOK_UPS: &[&str] = &[
     "textureProj",
     "textureLod",
     "textureProjLod",
+    "textureOffset",
+    "textureProjOffset",
+    "textureLodOffset",
+    "textureProjLodOffset",
+    "textureGrad",
+    "textureGradOffset",
+    "textureProjGrad",
+    "textureProjGradOffset",
+    "texelFetch",
+    "texelFetchOffset",
+    "textureSize",
 ];
 
-/// `GL_SAMPLER_2D`, `GL_SAMPLER_CUBE`.
-pub(super) const GL_SAMPLER_2D: u16 = 0x8B5E;
-pub(super) const GL_SAMPLER_CUBE: u16 = 0x8B60;
+/// The NIR sampler type of the uniform type `gl_type` (`GL_SAMPLER_2D`,
+/// ..., GLES3/gl3.h), or None for a type that is no sampler of GLSL ES
+/// 1.00 or 3.00.
+pub(super) fn sampler_type(gl_type: u16) -> Option<SamplerType> {
+    use SampledType::{Float, Int, Uint};
+    use SamplerDim::{Cube, D2, D3};
+    let (dim, array, shadow, sampled) = match gl_type {
+        0x8B5E => (D2, false, false, Float),
+        0x8B5F => (D3, false, false, Float),
+        0x8B60 => (Cube, false, false, Float),
+        0x8B62 => (D2, false, true, Float),
+        0x8DC1 => (D2, true, false, Float),
+        0x8DC4 => (D2, true, true, Float),
+        0x8DC5 => (Cube, false, true, Float),
+        0x8DCA => (D2, false, false, Int),
+        0x8DCB => (D3, false, false, Int),
+        0x8DCC => (Cube, false, false, Int),
+        0x8DCF => (D2, true, false, Int),
+        0x8DD2 => (D2, false, false, Uint),
+        0x8DD3 => (D3, false, false, Uint),
+        0x8DD4 => (Cube, false, false, Uint),
+        0x8DD7 => (D2, true, false, Uint),
+        _ => return None,
+    };
+    Some(SamplerType { dim, array, shadow, sampled })
+}
+
+/// [`sampler_type`] of a declaration in a sampler's row.
+fn declared_type(gl_type: u16) -> Result<SamplerType, PassError> {
+    sampler_type(gl_type).ok_or(shape("a sampler's row of a type that is no sampler of GLSL ES"))
+}
+
+/// `glsl_get_sampler_coordinate_components` (glsl_types.c): the lanes of a
+/// look-up's coordinate, a layer among them.
+fn coord_size(ty: SamplerType) -> u8 {
+    let dim = if ty.dim == SamplerDim::D2 { 2 } else { 3 };
+    dim + u8::from(ty.array)
+}
 
 /// One look-up the translation builds ([`look_ups`]).
 #[derive(Clone, Copy, Debug)]
@@ -120,17 +181,62 @@ pub(super) struct LookUp {
     /// The `Op::Tex` value.
     pub(super) r: u32,
     op: TexOp,
-    dim: SamplerDim,
+    /// The sampler's type.
+    ty: SamplerType,
     /// The sampler's declaration in `Module::uniforms`, and the element of
     /// an array of samplers.
     uniform: u16,
     elem: Option<u8>,
-    /// The value arguments in `Module::origin_args`: the coordinate, then
-    /// the bias or the level.
+    /// The value arguments in `Module::origin_args`: the coordinate (but
+    /// for a `txs`), the level or the two gradients, the offset, the bias.
     args: (u32, u8),
-    /// The coordinate's GLSL width (`P`'s, of a projective form).
+    /// `P`'s GLSL width (0 for a `txs`, which has none).
     width: u8,
     proj: bool,
+    offset: bool,
+}
+
+impl LookUp {
+    /// The argument that is the offset, when the form has one: after the
+    /// level or the gradients, before the bias (builtin_functions.cpp
+    /// :7881-7889, :7923-7930).
+    fn offset_arg(&self) -> Option<usize> {
+        self.offset.then_some(match self.op {
+            TexOp::Txl | TexOp::Txf => 2,
+            TexOp::Txd => 3,
+            _ => 1,
+        })
+    }
+
+    /// The first argument that is the level, the bias or the gradients.
+    fn level_arg(&self) -> usize {
+        match self.op {
+            TexOp::Txs => 0,
+            TexOp::Txb => 1 + usize::from(self.offset),
+            _ => 1,
+        }
+    }
+}
+
+/// The form a built-in's name and its `n` value arguments have: the op, and
+/// whether it projects and has an offset (builtin_functions.cpp's `_texture`,
+/// `_texelFetch` and `_textureSize` of each name).
+fn form(name: &str, n: usize) -> Option<(TexOp, bool, bool)> {
+    let proj = name.contains("Proj");
+    let offset = name.ends_with("Offset");
+    let after = n.checked_sub(1 + usize::from(offset));
+    let op = match name {
+        "textureSize" if n == 1 => TexOp::Txs,
+        _ if name.starts_with("texelFetch") => (after? == 1).then_some(TexOp::Txf)?,
+        _ if name.contains("Grad") => (after? == 2).then_some(TexOp::Txd)?,
+        _ if name.contains("Lod") => (after? == 1).then_some(TexOp::Txl)?,
+        _ => match after? {
+            0 => TexOp::Tex,
+            1 => TexOp::Txb,
+            _ => return None,
+        },
+    };
+    Some((op, proj, offset))
 }
 
 /// The look-ups of `m`, planned: each one's form from its built-in and
@@ -147,46 +253,49 @@ pub(super) fn look_ups<'a>(
     arena: &Arena<'a>,
     out: &mut AVec<'a, LookUp>,
 ) -> Result<(), PassError> {
-    let is_const = |v: ValueId| matches!(m.def(v), Some(Op::ConstF32(_)));
+    let is_const = |v: ValueId| is_konst(m, v);
     for i in 0..m.instrs.len() {
         let v = ValueId(i as u32);
-        let Op::Tex { dim, shadow, proj: op_proj, ret, sampler, coord, lod, offset } = m.instrs[i] else {
-            continue;
+        /* (the unit, the IR's dimension, comparison and result, whether the
+         * op itself projects, its level) */
+        let (sampler, want, op_proj, lod, op_offset) = match m.instrs[i] {
+            Op::Tex { dim, shadow, proj, ret, sampler, lod, offset, .. } => {
+                (sampler, (dim, Some((shadow, ret))), proj, lod, offset.is_some())
+            }
+            Op::TexSize { sampler, dim, lod } => (sampler, (dim, None), false, TexLod::Fetch(lod), false),
+            _ => continue,
         };
         /* a look-up nothing reads is dropped (statements.rs) */
         if chain[i] == Chain::Dead {
             continue;
-        }
-        if shadow || ret != ScalarType::F32 || offset.is_some() || !matches!(dim, TexDim::D2 | TexDim::Cube) {
-            return Err(shape("a look-up of another form than a float sampler2D's or samplerCube's"));
         }
         let Some(Origin::Builtin { id, args, width: p_width, .. }) = m.origin_of(v) else {
             return Err(shape("a look-up the origin table does not name"));
         };
         let name = builtin_call::builtin_name(id).unwrap_or("");
         let srcs = m.origin_args_of(args);
-        /* builtin_functions.cpp: `_texture(ir_tex | ir_txb | ir_txl, ...,
-         * TEX_PROJECT)` of each name */
-        let (op, proj) = match (name, srcs.len()) {
-            ("texture2D" | "textureCube" | "texture", 1) => (TexOp::Tex, false),
-            ("texture2D" | "textureCube" | "texture", 2) => (TexOp::Txb, false),
-            ("texture2DProj" | "textureProj", 1) => (TexOp::Tex, true),
-            ("texture2DProj" | "textureProj", 2) => (TexOp::Txb, true),
-            ("texture2DLod" | "textureCubeLod" | "textureLod", 2) => (TexOp::Txl, false),
-            ("texture2DProjLod" | "textureProjLod", 2) => (TexOp::Txl, true),
-            _ => return Err(shape("a look-up whose built-in and arguments the translation does not build")),
+        let built = LOOK_UPS.contains(&name) && matches!(m.instrs[i], Op::TexSize { .. }) == (name == "textureSize");
+        let Some((op, proj, offset)) = form(name, srcs.len()).filter(|_| built) else {
+            return Err(shape("a look-up whose built-in and arguments the translation does not build"));
         };
+        let (uniform, elem, ty) = sampler_of(m, sampler, want)?;
+        let mut l = LookUp { r: i as u32, op, ty, uniform, elem, args, width: 0, proj, offset };
         /* the IR's form of it (builtin_call.rs `texture`, `texture_es3`):
-         * the bias or level is the second argument; a vertex shader's
-         * look-up with no level reads level 0.0, which GLSL does not have */
-        let extra = match (op, lod) {
-            (TexOp::Tex, TexLod::Implicit) if m.stage == SHC_STAGE_FRAGMENT => None,
-            (TexOp::Tex, TexLod::Lod(z)) if m.stage != SHC_STAGE_FRAGMENT && is_const(z.val) => None,
-            (TexOp::Txb, TexLod::Bias(x)) | (TexOp::Txl, TexLod::Lod(x)) => Some(x),
-            _ => return Err(shape("a look-up whose level in the IR is not its built-in's")),
+         * a vertex shader's look-up with no level reads level 0.0, which
+         * GLSL does not have; an offset is in the op itself */
+        let level = srcs.get(l.level_arg()).map(|a| a.val);
+        let same = match (op, lod) {
+            (TexOp::Tex, TexLod::Implicit) => m.stage == SHC_STAGE_FRAGMENT,
+            (TexOp::Tex, TexLod::Lod(z)) => m.stage != SHC_STAGE_FRAGMENT && is_const(z.val),
+            (TexOp::Txb, TexLod::Bias(x)) | (TexOp::Txl, TexLod::Lod(x)) => level == Some(x.val),
+            (TexOp::Txf | TexOp::Txs, TexLod::Fetch(x)) => level == Some(x.val),
+            /* the front end's copy of a swizzled gradient is a step of the
+             * expansion, walked below */
+            (TexOp::Txd, TexLod::Grad { .. }) => true,
+            _ => false,
         };
-        if extra.is_some_and(|x| x.val != srcs[1].val) {
-            return Err(shape("a look-up whose level in the IR is not its built-in's"));
+        if !same || op_offset != offset {
+            return Err(shape("a look-up whose level or offset in the IR is not its built-in's"));
         }
         /* the front end's expansion between the arguments and the look-up
          * (the projective divide of builtin_call.rs `texture`): its
@@ -208,6 +317,29 @@ pub(super) fn look_ups<'a>(
             sp -= 1;
             let w = stack[sp];
             if srcs.iter().any(|a| a.val == w) || is_const(w) || steps[..n].contains(&w.0) {
+                continue;
+            }
+            /* a swizzled gradient's copy: a slot stored once and loaded
+             * back (lower.rs `identity`), both steps */
+            if let (Some(Origin::Step), Some(&Op::LoadLocal { local, index: None, .. })) = (m.origin_of(w), m.def(w)) {
+                let st = (0..m.instrs.len()).find(|&k| {
+                    m.origin_of(ValueId(k as u32)) == Some(Origin::Step)
+                        && matches!(m.instrs[k], Op::StoreLocal { local: l, index: None, .. } if l == local)
+                });
+                let Some((st, &Op::StoreLocal { src, .. })) = st.map(|k| (k, &m.instrs[k])) else {
+                    return Err(shape("a gradient's copy without its store"));
+                };
+                if n + 2 > steps.len() || sp == stack.len() {
+                    return Err(shape("a look-up's expansion of more than 8 values"));
+                }
+                steps[n] = w.0;
+                n += 1;
+                if let Some(u) = uses.get_mut(src.val.0 as usize) {
+                    *u = u.saturating_sub(1);
+                }
+                chain[st] = Chain::Step;
+                stack[sp] = src.val;
+                sp += 1;
                 continue;
             }
             let (Some(Origin::Step), Some(&Op::Alu(a, s))) = (m.origin_of(w), m.def(w)) else {
@@ -232,12 +364,12 @@ pub(super) fn look_ups<'a>(
             }
             chain[w as usize] = Chain::Step;
         }
-        let width = match (proj, dim) {
-            (true, _) => projective_width(m, &m.instrs[i], op_proj, coord, srcs[0], p_width)?,
-            (false, TexDim::Cube) => 3,
-            (false, _) => 2,
+        l.width = match m.instrs[i] {
+            Op::Tex { coord, .. } if proj => projective_width(m, &m.instrs[i], op_proj, coord, srcs[0], p_width)?,
+            Op::Tex { .. } if ty.shadow => coord_size(ty).max(2) + 1,
+            Op::Tex { .. } => coord_size(ty),
+            _ => 0,
         };
-        let (uniform, elem) = sampler_of(m, sampler, dim)?;
         match uses[i] {
             0 => return Err(shape("a look-up nothing reads (GLSL's dead code removal drops it)")),
             1 => {}
@@ -261,19 +393,9 @@ pub(super) fn look_ups<'a>(
             uses[a.val.0 as usize] = 1;
             mark(m, uses, chain, calls, a.val, i as u32, k as u8)?;
         }
-        let op = LookUp { r: i as u32, op, dim: sampler_dim(dim), uniform, elem, args, width, proj };
-        out.push(arena, op).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+        out.push(arena, l).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
     }
     Ok(())
-}
-
-/// `glsl_sampler_dim` of the IR's dimension (D2 or Cube, [`look_ups`]).
-fn sampler_dim(dim: TexDim) -> SamplerDim {
-    if dim == TexDim::Cube {
-        SamplerDim::Cube
-    } else {
-        SamplerDim::D2
-    }
 }
 
 /// The GLSL width of a projective look-up's `P`, 3 or 4: `width`, the
@@ -312,8 +434,14 @@ fn projective_width(m: &Module<'_>, op: &Op, op_proj: bool, coord: Src, p: Src, 
 }
 
 /// The declaration of the sampler at unit `unit` (lower.rs `operand`: an
-/// array's element k at its binding + k), and the element.
-fn sampler_of(m: &Module<'_>, unit: u8, dim: TexDim) -> Result<(u16, Option<u8>), PassError> {
+/// array's element k at its binding + k), the element, and its type, which
+/// is the look-up's: `want`, the IR's dimension and (but for a size query)
+/// comparison and result.
+fn sampler_of(
+    m: &Module<'_>,
+    unit: u8,
+    want: (TexDim, Option<(bool, ScalarType)>),
+) -> Result<(u16, Option<u8>, SamplerType), PassError> {
     let at = |u: &&crate::shaderc::online::ir::UniformDecl<'_>| {
         u.dword_off == SHC_UNIFORM_NO_BLOCK
             && (u32::from(u.binding)..u32::from(u.binding) + u32::from(u.array_len.max(1))).contains(&u32::from(unit))
@@ -323,16 +451,27 @@ fn sampler_of(m: &Module<'_>, unit: u8, dim: TexDim) -> Result<(u16, Option<u8>)
     if d.inner > 1 {
         return Err(shape("a sampler in a structure"));
     }
-    let want = if dim == TexDim::Cube { GL_SAMPLER_CUBE } else { GL_SAMPLER_2D };
-    if d.gl_type != want {
+    let ty = sampler_type(d.gl_type).ok_or(shape("a look-up of a uniform that is no sampler of GLSL ES"))?;
+    let dim = match (ty.dim, ty.array) {
+        (SamplerDim::D2, true) => TexDim::D2Array,
+        (SamplerDim::D3, _) => TexDim::D3,
+        (SamplerDim::Cube, _) => TexDim::Cube,
+        _ => TexDim::D2,
+    };
+    let ret = match ty.sampled {
+        SampledType::Float => ScalarType::F32,
+        SampledType::Int => ScalarType::I32,
+        SampledType::Uint => ScalarType::U32,
+    };
+    if want.0 != dim || want.1.is_some_and(|w| w != (ty.shadow, ret)) {
         return Err(shape("a look-up whose sampler's type is not its form's"));
     }
     if d.name.contains('.') {
         let s = member_of(m, k, unit)?;
-        return Ok((s.rep, s.elem));
+        return Ok((s.rep, s.elem, ty));
     }
     let elem = (d.array_len > 1).then(|| unit - d.binding);
-    Ok((k as u16, elem))
+    Ok((k as u16, elem, ty))
 }
 
 /// The structure uniform a member row `name` is of: `u` of `u.m`, `u[1].m`.
@@ -455,8 +594,16 @@ fn mark(
             return Err(shape("a look-up's argument inside another construct (a call or a look-up)"));
         }
         match (m.def(w), m.origin_of(w)) {
-            (Some(Op::Tex { .. }), _) => return Err(shape("a look-up inside a look-up's argument")),
-            (_, Some(Origin::MatVec)) => return Err(shape("a matrix product inside a look-up's argument")),
+            (Some(Op::Tex { .. } | Op::TexSize { .. }), _) => {
+                return Err(shape("a look-up inside a look-up's argument"))
+            }
+            /* a matrix product: flattened ahead of the look-up's
+             * statement, its flattening_tmp read here (matrix.rs
+             * `mat_vec_chains`, glsl_ir.rs `defer_rhs`) */
+            (_, Some(Origin::MatVec)) => {
+                chain[i] = Chain::Arg { call: r, k };
+                continue;
+            }
             _ => {}
         }
         chain[i] = Chain::Arg { call: r, k };
@@ -465,7 +612,7 @@ fn mark(
         }
         let Some(&Op::Alu(a, s)) = m.def(w) else { continue };
         for x in &s[..a.arity()] {
-            if super::int_bool::is_konst(m, x.val) {
+            if is_konst(m, x.val) {
                 continue;
             }
             if uses[x.val.0 as usize] != 1 {
@@ -483,8 +630,9 @@ fn mark(
 
 impl<'a> Tx<'_, '_, '_, 'a> {
     /// The look-up at `v` ([`look_ups`]), built: the sampler's deref, the
-    /// coordinate, the projector, the bias or level, then the `tex`, `txb`
-    /// or `txl` (glsl_to_nir.cpp:2731-2810, gl_nir_linker.c:186-192).
+    /// coordinate, the projector, the comparator, the offset, then the
+    /// bias, level or gradients, and the `nir_tex_instr`
+    /// (glsl_to_nir.cpp:2731-2810, gl_nir_linker.c:186-192).
     pub(super) fn look_up(&mut self, v: ValueId) -> Result<DefId, PassError> {
         let l = *self.looks.iter().find(|l| l.r == v.0).ok_or(shape("a look-up that was not planned"))?;
         let args = self.m.origin_args_of(l.args);
@@ -495,44 +643,83 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
         let mark = self.mark(self.b.cursor);
         let deref = self.sampler(l)?;
-        let mut srcs = [(TexSrcType::None, DefId::NONE); 5];
+        let arg = |k: usize| args.get(k).copied().ok_or(shape("a look-up's argument"));
+        let mut srcs = [(TexSrcType::None, DefId::NONE); 8];
         srcs[0] = (TexSrcType::TextureDeref, deref);
         srcs[1] = (TexSrcType::SamplerDeref, deref);
         let mut n = 2;
+        let mut add = |t: TexSrcType, d: DefId| {
+            srcs[n] = (t, d);
+            n += 1;
+        };
+        /* a look-up of a mediump or lowp float sampler is 16-bit
+         * (precision.rs) */
+        let float = l.op != TexOp::Txs && l.ty.sampled == SampledType::Float;
+        let half = float && self.medium(v);
         /* a lowered look-up's body reads P's lanes in a tree of its own
          * (precision.rs `proj_lanes`) */
-        let lowered = if l.proj && self.medium(v) { Some(v) } else { None };
-        let p = self.argument(args[0], l.width, lowered)?;
-        /* swizzle_for_size(P, 2) (builtin_functions.cpp:7845) */
-        let coord = if l.proj { self.proj_lanes(p, &[0, 1])? } else { p };
-        srcs[n] = (TexSrcType::Coord, coord);
-        n += 1;
-        if l.proj {
-            /* swizzle(P, last, 1) (:7849-7850), of a copy of P */
-            let p = self.argument(args[0], l.width, lowered)?;
-            srcs[n] = (TexSrcType::Projector, self.proj_lanes(p, &[l.width - 1])?);
-            n += 1;
+        let size = coord_size(l.ty);
+        let lowered = if l.width > size && half { Some(v) } else { None };
+        let mut comps = 0;
+        if l.op != TexOp::Txs {
+            comps = size;
+            let p = self.argument(arg(0)?, l.width, lowered)?;
+            /* swizzle_for_size(P, size) (builtin_functions.cpp:7845) */
+            let coord = if l.width > size { self.proj_lanes(p, &[0, 1, 2, 3][..usize::from(size)])? } else { p };
+            add(TexSrcType::Coord, coord);
         }
-        let lod = match l.op {
-            TexOp::Txb => Some(TexSrcType::Bias),
-            TexOp::Txl => Some(TexSrcType::Lod),
-            _ => None,
-        };
-        if let Some(t) = lod {
-            let a = *args.get(1).ok_or(shape("a look-up's level"))?;
-            let mut x = self.argument(a, 1, None)?;
-            if t == TexSrcType::Lod && self.switches_at_half(v) {
-                x = self.mag_switched(x)?;
+        /* swizzle(P, last, 1) (:7849-7850) and the comparator's
+         * swizzle(P, MAX2(size, SWIZZLE_Z), 1) (:7864), each of a copy of P */
+        for (on, t, lane) in [
+            (l.proj, TexSrcType::Projector, l.width.saturating_sub(1)),
+            (l.op != TexOp::Txs && l.ty.shadow, TexSrcType::Comparator, size.max(2)),
+        ] {
+            if on {
+                let p = self.argument(arg(0)?, l.width, lowered)?;
+                add(t, self.proj_lanes(p, &[lane])?);
             }
-            srcs[n] = (t, x);
-            n += 1;
         }
-        /* a look-up of a mediump or lowp sampler is 16-bit (precision.rs) */
-        let (ty, bits) = if self.medium(v) { (AluType::FLOAT16, 16) } else { (AluType::FLOAT32, 32) };
-        let mut tex = Tex::new(l.op, l.dim, ty);
-        tex.coord_components = self.b.sh.def(coord).comps;
+        /* the lanes of a gradient or an offset: the coordinate's less the
+         * layer (:7873, :7882) */
+        let texel = size - u8::from(l.ty.array);
+        if let Some(k) = l.offset_arg() {
+            add(TexSrcType::Offset, self.argument(arg(k)?, texel, None)?);
+        }
+        let k = l.level_arg();
+        match l.op {
+            TexOp::Txb => add(TexSrcType::Bias, self.argument(arg(k)?, 1, None)?),
+            TexOp::Txl | TexOp::Txf | TexOp::Txs => {
+                let mut x = self.argument(arg(k)?, 1, None)?;
+                if l.op == TexOp::Txl && self.switches_at_half(v) {
+                    x = self.mag_switched(x)?;
+                }
+                add(TexSrcType::Lod, x);
+            }
+            TexOp::Txd => {
+                add(TexSrcType::Ddx, self.argument(arg(k)?, texel, None)?);
+                add(TexSrcType::Ddy, self.argument(arg(k + 1)?, texel, None)?);
+            }
+            _ => {}
+        }
+        let ty = match (l.op, l.ty.sampled) {
+            (TexOp::Txs, _) | (_, SampledType::Int) => AluType::INT32,
+            (_, SampledType::Uint) => AluType::UINT32,
+            _ if half => AluType::FLOAT16,
+            _ => AluType::FLOAT32,
+        };
+        let mut tex = Tex::new(l.op, l.ty.dim, ty);
+        tex.coord_components = comps;
+        tex.is_array = l.ty.array;
+        tex.is_shadow = l.ty.shadow;
+        tex.is_new_style_shadow = l.ty.shadow && l.op != TexOp::Txs;
         tex.can_speculate = true;
-        let i = self.b.sh.tex_create(tex, &srcs[..n], 4, bits)?;
+        /* nir_tex_instr_dest_size (nir.c) */
+        let dest = match l.op {
+            TexOp::Txs => (if l.ty.dim == SamplerDim::D3 { 3 } else { 2 }) + u8::from(l.ty.array),
+            _ if l.ty.shadow => 1,
+            _ => 4,
+        };
+        let i = self.b.sh.tex_create(tex, &srcs[..n], dest, if half { 16 } else { 32 })?;
         self.b.insert(i)?;
         self.first[v.0 as usize] = self.made_since(mark);
         Ok(self.b.sh.instr(i).def)
@@ -566,7 +753,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// look-up there, read through its parameter in the body's tree
     /// ([`Tx::param_src`], precision.rs).
     fn argument(&mut self, a: Src, width: u8, lowered: Option<ValueId>) -> Result<DefId, PassError> {
-        if !matches!(self.m.def(a.val), Some(Op::ConstF32(_))) {
+        if !is_konst(self.m, a.val) {
             self.remake(a.val)?;
         }
         let mut s = self.src(a, width)?;
@@ -577,6 +764,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             && s.swizzle[..usize::from(width)].iter().enumerate().all(|(i, &l)| l as usize == i);
         let def = if whole { s.def } else { self.swizzle(s, width)? };
         if lowered.is_some() {
+            return Ok(def);
+        }
+        /* an int argument (a texelFetch's) has no other width */
+        if int_or_bool(self.m, a.val) {
             return Ok(def);
         }
         self.convert_rhs(def, 32)
@@ -627,10 +818,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// gl_nir_linker.c:4146-4152) before `opaque_indices` numbers them.
     fn declare_samplers(&mut self) -> Result<(), PassError> {
         let m = self.m;
-        /* (first unit, the row of the look-up, its dimension) */
-        let mut order = [(0u8, 0usize, SamplerDim::D2); lower_samplers::MAX_SAMPLERS];
+        /* (first unit, the row of the look-up) */
+        let mut order = [(0u8, 0usize); lower_samplers::MAX_SAMPLERS];
         let mut n = 0;
-        let looks = self.looks.iter().map(|l| (usize::from(l.uniform), l.dim));
+        let looks = self.looks.iter().map(|l| usize::from(l.uniform));
         /* a structure whose values the stage reads is live, and its
          * samplers take their indices whether or not a look-up reads one:
          * `opaque_indices` numbers it where they are declared, here in the
@@ -642,31 +833,31 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 && holds_values(m, root_of(u.name))
                 && reads_values(m, root_of(u.name))
         });
-        for (u, dim) in looks.chain(live.map(|(u, _)| (u, SamplerDim::D2))) {
+        for u in looks.chain(live.map(|(u, _)| u)) {
             let d = m.uniforms[u];
             let first = if d.name.contains('.') {
                 struct_rows(m, root_of(d.name)).map(|(_, r)| r.binding).min().unwrap_or(d.binding)
             } else {
                 d.binding
             };
-            if order[..n].iter().any(|&(f, ..)| f == first) {
+            if order[..n].iter().any(|&(f, _)| f == first) {
                 continue;
             }
             if n == order.len() {
                 return Err(shape("a stage looking up more than 32 samplers"));
             }
-            order[n] = (first, u, dim);
+            order[n] = (first, u);
             n += 1;
         }
-        order[..n].sort_unstable_by_key(|&(f, ..)| f);
-        for &(_, u, dim) in &order[..n] {
+        order[..n].sort_unstable_by_key(|&(f, _)| f);
+        for &(_, u) in &order[..n] {
             if !self.uniforms[u].is_none() {
                 continue;
             }
             if m.uniforms[u].name.contains('.') {
                 self.struct_samplers(u)?;
             } else {
-                self.plain_sampler(u, dim)?;
+                self.plain_sampler(u)?;
             }
         }
         Ok(())
@@ -674,12 +865,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// The variable of the sampler uniform `u`, not in a structure: of its
     /// sampler type, an array of its elements, its declared word.
-    fn plain_sampler(&mut self, u: usize, dim: SamplerDim) -> Result<(), PassError> {
+    fn plain_sampler(&mut self, u: usize) -> Result<(), PassError> {
         let d = self.m.uniforms[u];
-        let mut ty = Type::vec(
-            BaseType::Sampler(SamplerType { dim, array: false, shadow: false, sampled: SampledType::Float }),
-            1,
-        );
+        let mut ty = Type::vec(BaseType::Sampler(declared_type(d.gl_type)?), 1);
         ty.array = if d.array_len > 1 { u32::from(d.array_len) } else { 0 };
         self.uniforms[u] = self.b.sh.var_create(Var {
             mode: mode::UNIFORM,
@@ -739,11 +927,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             let name = lower_samplers::member_name(self.arena, lower_samplers::SPLIT_PREFIX, m.uniforms[rep].name)
                 .map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
-            let dim = if m.uniforms[rep].gl_type == GL_SAMPLER_CUBE { SamplerDim::Cube } else { SamplerDim::D2 };
-            let mut ty = Type::vec(
-                BaseType::Sampler(SamplerType { dim, array: false, shadow: false, sampled: SampledType::Float }),
-                1,
-            );
+            let mut ty = Type::vec(BaseType::Sampler(declared_type(m.uniforms[rep].gl_type)?), 1);
             ty.array = if s.total > 1 { u32::from(s.total) } else { 0 };
             self.uniforms[rep] = self.b.sh.var_create(Var {
                 mode: mode::UNIFORM,

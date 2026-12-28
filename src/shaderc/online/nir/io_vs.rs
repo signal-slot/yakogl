@@ -229,6 +229,13 @@ pub const PAN_SYSVAL_VIEWPORT_SCALE: u32 = 1;
 pub const PAN_SYSVAL_VIEWPORT_OFFSET: u32 = 2;
 /// `PAN_SYSVAL_TEXTURE_SIZE` (pan_context.h:293).
 pub const PAN_SYSVAL_TEXTURE_SIZE: u32 = 3;
+
+/// A `TEXTURE_SIZE` sysval's (texture index, dimensions, is an array)
+/// (`PAN_SYSVAL_ID_TO_TXS_*`, pan_context.h), or None for another sysval.
+pub fn texture_size_sysval(sysval: u32) -> Option<(u32, u32, bool)> {
+    let id = sysval >> 16;
+    (sysval & 0xffff == PAN_SYSVAL_TEXTURE_SIZE).then_some((id & 0x7f, id >> 7 & 3, id >> 9 & 1 != 0))
+}
 /// `PAN_SYSVAL_BLEND_CONSTANTS` (pan_context.h:305).
 pub const PAN_SYSVAL_BLEND_CONSTANTS: u32 = 16;
 /// `PAN_SYSVAL_VERTEX_INSTANCE_OFFSETS` (pan_context.h:303).

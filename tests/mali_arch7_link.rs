@@ -136,8 +136,8 @@ fn the_fragment_record_carries_the_program_and_its_sampler_bindings() {
     let m = MaliShader::of(&fs).expect("a Mali record");
     let p = m.arch7.expect("the program is in the fragment record");
     assert_eq!(p.gpu_id, G31);
-    let (bound, cubes) = p.samplers(false);
-    assert_eq!((bound.len(), cubes), (1, 0), "tex2d.frag samples one 2D texture");
+    let (bound, cubes, volumes) = p.samplers(false);
+    assert_eq!((bound.len(), cubes, volumes), (1, 0, 0), "tex2d.frag samples one 2D texture");
     assert_eq!(m.samplers, bound, "the record's bindings are the program's");
     assert_eq!(m.sampler, bound.first().copied());
     release(&vs);

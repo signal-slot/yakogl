@@ -5,7 +5,7 @@
 // SPDX-FileCopyrightText: 2014 Intel Corporation
 // Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_tex.c (nir_lower_tex with the options of
 //    st_finalize_nir and pan_preprocess_nir: project_src, the zero LOD, lower_zero_lod,
-//    nir_lower_txs_lod)
+//    lower_gradient_cube_map, nir_lower_txs_lod)
 // Upstream: Mesa 26.2.1 src/compiler/nir/nir.c (the texture instruction's predicates:
 //    nir_tex_instr_is_query, nir_tex_instr_need_sampler, nir_tex_instr_has_implicit_derivative,
 //    nir_shader_supports_implicit_lod, nir_tex_instr_has_explicit_tg4_offsets)
@@ -36,13 +36,14 @@
 //!   0 (:1782-1793);
 //! - in a stage without implicit derivatives (a vertex shader), a `tex`
 //!   or `txb` becomes a `txl` of LOD 0 (`lower_zero_lod`, :296-307);
+//! - a `txd` of a cube map becomes a `txl` of the LOD its gradients give
+//!   (`lower_gradient_cube_map`, :681-824);
 //! - a `txs` of a LOD other than the constant 0 reads LOD 0 and is
 //!   minified (`nir_lower_txs_lod`, :1236-1278).
 //!
 //! Refused by name, before the shader changes, are the forms these
 //! options lower and this port does not have: a `tg4` (the broadcom
-//! swizzle, explicit offsets), a `txd` of a cube map (`lower_gradient`),
-//! a `lod` query in a stage without implicit derivatives, and a bias or
+//! swizzle, explicit offsets), a `lod` query in a stage without implicit derivatives, and a bias or
 //! minimum LOD on a look-up `lower_zero_lod` changes (GLSL ES has neither
 //! in a vertex shader). The other options are off at both call sites.
 //!
@@ -50,9 +51,10 @@
 //! `nir_lower_tex_impl` keeps only the control-flow metadata (:1878,
 //! `nir_progress(true, ...)`).
 
-use super::nir_builder::{channel, src_as_const, vec};
+use super::nir_builder::{channel, src_as_const, swizzle, trim_vector, vec};
 use super::{
-    metadata, Builder, Cursor, DefId, InstrId, Kind, NirOp, PassError, SamplerDim, Shader, Stage, TexOp, TexSrcType,
+    metadata, AluType, Builder, Cursor, DefId, InstrId, Kind, NirOp, PassError, SamplerDim, Shader, Stage, Tex, TexOp,
+    TexSrcType,
 };
 
 const PASS: &str = "nir_lower_tex";
@@ -168,9 +170,6 @@ fn not_ported(sh: &Shader, i: InstrId, n: u32, o: &Options) -> Option<&'static s
     {
         return Some("a tg4 (the broadcom swizzle or explicit offsets)");
     }
-    if t.op == TexOp::Txd && o.lower_txd_cube_map && t.dim == SamplerDim::Cube {
-        return Some("a txd of a cube map (lower_gradient)");
-    }
     if o.lower_invalid_implicit_lod
         && has_implicit_derivative(sh, n)
         && t.dim != SamplerDim::Rect
@@ -258,12 +257,120 @@ fn lower_txs_lod(sh: &mut Shader, i: InstrId, n: u32) -> R<bool> {
     Ok(true)
 }
 
+/// `nir_get_texture_size` (nir_builtin_builder.c:456-464): a size query of
+/// the look-up `i`'s texture (`n`) at LOD 0, before it.
+fn texture_size(b: &mut Builder, i: InstrId, n: u32) -> R<DefId> {
+    let t = *b.sh.tex(n);
+    let mut srcs = [(TexSrcType::None, DefId::NONE); 7];
+    let mut count = 0;
+    for s in b.sh.instr_srcs(i) {
+        let ty = b.sh.src(s).tex_src_type;
+        if matches!(
+            ty,
+            TexSrcType::TextureDeref
+                | TexSrcType::SamplerDeref
+                | TexSrcType::TextureOffset
+                | TexSrcType::SamplerOffset
+                | TexSrcType::TextureHandle
+                | TexSrcType::SamplerHandle
+        ) {
+            srcs[count] = (ty, b.sh.src_def(s));
+            count += 1;
+        }
+    }
+    let mut q = Tex::new(TexOp::Txs, t.dim, AluType::INT32);
+    q.is_array = t.is_array;
+    q.is_shadow = t.is_shadow;
+    q.is_new_style_shadow = t.is_new_style_shadow;
+    q.texture_index = t.texture_index;
+    q.sampler_index = t.sampler_index;
+    q.can_speculate = t.can_speculate;
+    srcs[count] = (TexSrcType::Lod, b.imm(32, 0)?);
+    /* nir_tex_instr_dest_size of the query */
+    let comps = if t.dim == SamplerDim::D3 { 3 } else { 2 } + t.is_array as u8;
+    let i = b.sh.tex_create(q, &srcs[..count + 1], comps, 32)?;
+    b.insert(i)?;
+    Ok(b.sh.instr(i).def)
+}
+
+/// `lower_gradient_cube_map` (:681-824) and `replace_gradient_with_lod`
+/// (:664-678) with no minimum LOD: the gradients on the face the coordinate
+/// selects, by the quotient rule, and the LOD
+/// `-1 + 0.5 * log2(L * L * max(dot(dx, dx), dot(dy, dy)))` of a face of L
+/// texels; the look-up becomes a `txl` at it. A call's arguments are
+/// evaluated right to left (GCC).
+fn lower_gradient_cube_map(sh: &mut Shader, i: InstrId, n: u32) -> R<()> {
+    let src = |sh: &Shader, t: TexSrcType| {
+        let k = sh.tex_src_index(i, t).ok_or(PassError::Refused { pass: PASS, shape: "a txd without a source" })?;
+        Ok::<_, PassError>(sh.src_def(sh.instr_src(i, k)))
+    };
+    let p = src(sh, TexSrcType::Coord)?;
+    let (ddx, ddy) = (src(sh, TexSrcType::Ddx)?, src(sh, TexSrcType::Ddy)?);
+    let mut b = Builder::at(sh, Cursor::BeforeInstr(i));
+    let b = &mut b;
+    let size = texture_size(b, i, n)?;
+    let size = b.alu(NirOp::I2f32, &[size.into()])?;
+    let abs_p = b.alu(NirOp::Fabs, &[p.into()])?;
+    let x = channel(b, abs_p, 0)?;
+    let y = channel(b, abs_p, 1)?;
+    let z = channel(b, abs_p, 2)?;
+    /* 1. the face */
+    let m = b.alu(NirOp::Fmax, &[x.into(), y.into()])?;
+    let cond_z = b.alu(NirOp::Fge, &[z.into(), m.into()])?;
+    let m = b.alu(NirOp::Fmax, &[x.into(), z.into()])?;
+    let cond_y = b.alu(NirOp::Fge, &[y.into(), m.into()])?;
+    let on_face = |b: &mut Builder, v: DefId| -> R<DefId> {
+        let yzx = swizzle(b, v, &[1, 2, 0])?;
+        let xzy = swizzle(b, v, &[0, 2, 1])?;
+        let other = b.alu(NirOp::Bcsel, &[cond_y.into(), xzy.into(), yzx.into()])?;
+        Ok(b.alu(NirOp::Bcsel, &[cond_z.into(), v.into(), other.into()])?)
+    };
+    let q = on_face(b, p)?;
+    let dqdx = on_face(b, ddx)?;
+    let dqdy = on_face(b, ddy)?;
+    /* 2. the quotient rule: d = recip * (dQ.xy - Q.xy * recip * dQ.z) */
+    let qz = channel(b, q, 2)?;
+    let recip = b.alu(NirOp::Frcp, &[qz.into()])?;
+    let q_xy = trim_vector(b, q, 2)?;
+    let tmp = b.alu(NirOp::Fmul, &[q_xy.into(), recip.into()])?;
+    let quotient = |b: &mut Builder, dq: DefId| -> R<DefId> {
+        let xy = trim_vector(b, dq, 2)?;
+        let z = channel(b, dq, 2)?;
+        let t = b.alu(NirOp::Fmul, &[tmp.into(), z.into()])?;
+        let d = b.alu(NirOp::Fsub, &[xy.into(), t.into()])?;
+        Ok(b.alu(NirOp::Fmul, &[recip.into(), d.into()])?)
+    };
+    let dx = quotient(b, dqdx)?;
+    let dy = quotient(b, dqdy)?;
+    let dot_y = b.alu(NirOp::Fdot2, &[dy.into(), dy.into()])?;
+    let dot_x = b.alu(NirOp::Fdot2, &[dx.into(), dx.into()])?;
+    let m = b.alu(NirOp::Fmax, &[dot_x.into(), dot_y.into()])?;
+    let l = channel(b, size, 0)?;
+    let lm = b.alu(NirOp::Fmul, &[l.into(), m.into()])?;
+    let llm = b.alu(NirOp::Fmul, &[l.into(), lm.into()])?;
+    let log = b.alu(NirOp::Flog2, &[llm.into()])?;
+    let half = b.imm_f32(0.5)?;
+    let half_log = b.alu(NirOp::Fmul, &[half.into(), log.into()])?;
+    let minus_one = b.imm_f32(-1.0)?;
+    let lod = b.alu(NirOp::Fadd, &[minus_one.into(), half_log.into()])?;
+    /* 3. the LOD in the gradients' place */
+    sh.tex_steal_src(i, TexSrcType::Ddx);
+    sh.tex_steal_src(i, TexSrcType::Ddy);
+    sh.tex_add_src(i, TexSrcType::Lod, lod)?;
+    sh.tex_mut(n).op = TexOp::Txl;
+    Ok(())
+}
+
 /// `nir_lower_tex_block` (:1560-1862) on one texture instruction.
 fn lower_tex_instr(sh: &mut Shader, i: InstrId, n: u32, o: &Options) -> R<bool> {
     let mut progress = false;
     let op = sh.tex(n).op;
     if o.lower_txp & (1 << sh.tex(n).dim as u32) != 0 {
         progress |= project_src(sh, i, n)?;
+    }
+    if op == TexOp::Txd && o.lower_txd_cube_map && sh.tex(n).dim == SamplerDim::Cube {
+        lower_gradient_cube_map(sh, i, n)?;
+        return Ok(true);
     }
     /* TXF, TXS and TXL require a LOD (:1782-1793) */
     if sh.tex_src_index(i, TexSrcType::Lod).is_none()

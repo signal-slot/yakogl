@@ -214,6 +214,8 @@ fn kind(m: &Module<'_>, v: ValueId, depth: u32) -> Option<ValueKind> {
         Op::Alu(Iand | Ior | Ixor, s) if depth < 32 => kind(m, s[0].val, depth + 1)?,
         Op::Alu(Bcsel, s) if depth < 32 => kind(m, s[1].val, depth + 1)?,
         Op::Alu(a, _) => a.result_kind([ValueKind::Int; 3]),
+        /* an integer sampler's texel, a texture's size */
+        Op::Tex { ret: ScalarType::I32 | ScalarType::U32, .. } | Op::TexSize { .. } => ValueKind::Int,
         _ => ValueKind::Void,
     })
 }

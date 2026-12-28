@@ -222,6 +222,10 @@ pub fn link<'a>(
 ) -> R<Linked<'a>> {
     let mark = a.used();
     let (vi, fi) = interfaces(a, src, read)?;
+    let look_up = vi.es3_look_up.or(fi.es3_look_up);
+    if let Some(shape) = look_up.filter(|_| arch != 7) {
+        return Err(PassError::Refused { pass: super::scope::PASS, shape });
+    }
     let (vm, fm) = (&vi.m, &fi.m);
     let placement = Placement::of(vm, fm, a)?;
     let places: &[Place] = placement.places(fm, a)?;

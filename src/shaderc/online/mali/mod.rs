@@ -2626,7 +2626,7 @@ pub fn compile_arch7_program(
         let mut sh = rows.ok_or("the arch-7 link read no source")?;
         let kept = p.keep(keep).map_err(|_| "the arch-7 program does not fit the compiler's keep region")?;
         sc.info.arch7 = Some(kept);
-        let (samplers, cubes) = kept.samplers(false);
+        let (samplers, cubes, _) = kept.samplers(false);
         if samplers.len() > sc.samplers.len() {
             return Err("a descriptor index past the record's sampler bindings");
         }

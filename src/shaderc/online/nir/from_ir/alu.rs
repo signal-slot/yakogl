@@ -310,7 +310,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let swizzled = !m.locals[local.0 as usize].name.is_empty();
                 self.store_of(Some(v), var, comps, src, write_mask & ((1 << comps) - 1), swizzled)?;
             }
-            Op::Tex { .. } => {
+            Op::Tex { .. } | Op::TexSize { .. } => {
                 let made = self.look_up(v)?;
                 let made = self.cond_retval(v, made)?;
                 self.vals[i] = Val { def: made, swz: [0, 1, 2, 3] };

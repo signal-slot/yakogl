@@ -97,7 +97,15 @@ pub struct Program<'s> {
 pub fn owns_alone(stage: u32, glsl: &[u8], scratch: &Arena<'_>) -> bool {
     let Ok(l) = codegen::lower_source_nir(stage, glsl, &[], scratch) else { return false };
     let fp16 = Fp16::of(&l.reflection);
-    super::scope::owns(&l.module, &|n: &str| fp16.has(n)).is_ok()
+    es3_look_ups(&l.module).is_none() && super::scope::owns(&l.module, &|n: &str| fp16.has(n)).is_ok()
+}
+
+/// The first look-up of `m` in a form only GLSL ES 3.00 has, by its name.
+/// Arch 9 and up lower those on the old path, whose words the board has
+/// run, and pan_lower_tex.rs has no gradient, offset or size query for
+/// them: a stage with one stays the old path's. Arch 7 has this path alone.
+pub(super) fn es3_look_ups(m: &ir::Module<'_>) -> Option<&'static str> {
+    m.instrs.iter().find_map(super::scope::look_up_shape)
 }
 
 /// The program `src` through the path, both stages, or the first refusal.
@@ -623,6 +631,9 @@ pub(super) struct Interface<'a> {
     /// The sampler bindings whose look-ups a sampler-state variant would
     /// remap (`lodkey::mag_switch_sensitivity`), read of the body.
     pub mag_sensitivity: u32,
+    /// The first look-up form of GLSL ES 3.00 in the body
+    /// ([`es3_look_ups`]).
+    pub es3_look_up: Option<&'static str>,
 }
 
 /// A stage through the front end ([`front`]) for its [`Interface`], which
@@ -656,6 +667,7 @@ pub(super) unsafe fn interface_of<'a>(
     use crate::shaderc::online::lower::{relocate_with, Carried};
     let m = l.module;
     let mag_sensitivity = crate::shaderc::online::lodkey::mag_switch_sensitivity(&m);
+    let es3_look_up = es3_look_ups(&m);
     let module = ir::Module {
         inputs: m.inputs,
         outputs: m.outputs,
@@ -682,7 +694,7 @@ pub(super) unsafe fn interface_of<'a>(
     // SAFETY: the table is where `relocate_with` says it is now, whole and
     // unchanged, in the arena's buffer.
     let bound = bound.map(|b| unsafe { core::slice::from_raw_parts(carried[0].ptr as *const Option<u8>, b.len()) });
-    Ok(Interface { m: l.module, fp16: Fp16::of(&l.reflection), bound, mag_sensitivity })
+    Ok(Interface { m: l.module, fp16: Fp16::of(&l.reflection), bound, mag_sensitivity, es3_look_up })
 }
 
 /// What the arena held, in bytes from its start, at the last program's
