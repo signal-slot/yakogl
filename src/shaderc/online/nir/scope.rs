@@ -5,8 +5,8 @@
 //!
 //! A stage is in the class when its values are floats, and the int and
 //! bool values of GLSL ES 1.00 (from_ir/int_bool.rs: an int or a bool has
-//! no 16-bit form on panfrost), with no look-up other than the ones the
-//! translation builds ([`look_up_shape`]), in `if`s, loops with `break`
+//! no 16-bit form on panfrost), with look-ups
+//! (from_ir/tex.rs), in `if`s, loops with `break`
 //! and `continue`, and `discard` (from_ir/cf.rs), with no system value but
 //! gl_FragCoord, gl_FrontFacing and gl_PointCoord (from_ir/sysvals.rs).
 //! An invariant output is in the class (from_ir/invariant.rs: Mesa's
@@ -227,11 +227,8 @@ fn owns_op(m: &Module<'_>, op: &Op) -> Result<(), PassError> {
             IoSlot::FragCoord | IoSlot::FrontFacing | IoSlot::PointCoord if m.stage == SHC_STAGE_FRAGMENT => {}
             _ => return out("a system value input"),
         },
-        Op::Tex { .. } | Op::TexSize { .. } => {
-            if let Some(what) = look_up_shape(op) {
-                return out(what);
-            }
-        }
+        /* from_ir/tex.rs */
+        Op::Tex { .. } | Op::TexSize { .. } => {}
         /* demote (from_ir/cf.rs) */
         Op::Discard => {}
         Op::Alu(a, _) => {
@@ -253,10 +250,11 @@ fn owns_op(m: &Module<'_>, op: &Op) -> Result<(), PassError> {
     Ok(())
 }
 
-/// Why the look-up `op` is out of the class, or `None` for one the
-/// translation builds (from_ir/tex.rs): a float `sampler2D` or
-/// `samplerCube` look-up, implicit, biased or at a level, projective or
-/// not, with no offset.
+/// The form of a look-up only GLSL ES 3.00 has, or `None` for one of ES
+/// 1.00's (a float `sampler2D` or `samplerCube`, implicit, biased or at a
+/// level, projective or not, with no offset). The translation builds both
+/// (from_ir/tex.rs); arch 10's product leaves a stage with one of these to
+/// its other path (snir/product.rs `es3_look_ups`).
 pub fn look_up_shape(op: &Op) -> Option<&'static str> {
     match *op {
         Op::TexSize { .. } => Some("textureSize"),
