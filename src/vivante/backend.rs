@@ -1319,8 +1319,8 @@ pub(super) fn owned_depth(gl: &GlesDraw) -> Option<OwnedDepth> {
         "its stencil attachment is another object"
     } else if ms_scale(gl) != 1 {
         "the draw is multisampled"
-    } else if gl.target_w > gl.depth_owned_pitch / 4 || gl.target_h > rows {
-        "the colour target is larger than the depth image"
+    } else if gl.target_w.min(gl.ds_w) > gl.depth_owned_pitch / 4 || gl.target_h.min(gl.ds_h) > rows {
+        "the depth image is smaller than its own padded size"
     } else if gl.depth_owned_pitch == 0
         || !gl.depth_owned_pitch.is_multiple_of(4 * super::owned::SUPER_PAD)
         || !gl.depth_owned_gpu.is_multiple_of(super::owned::LEVEL_ALIGN)
@@ -2577,7 +2577,14 @@ fn emit_raster_state(c: &mut GcCmd, d: &GcDraw) {
     c.state(GC_PA_WIDE_LINE_WIDTH0, half_width.to_bits());
     c.state(GC_PA_WIDE_LINE_WIDTH1, half_width.to_bits());
 
-    let clip = if d.is_clear { clear_clip_rect(gl) } else { clip_rect(gl) };
+    let mut clip = if d.is_clear { clear_clip_rect(gl) } else { clip_rect(gl) };
+    /* a depth image smaller than the colour target: the render area is
+     * their intersection (Mesa's st_atom_framebuffer.c:61-69, :196-198), so
+     * the PE never addresses depth past the image's rows and columns */
+    if gl.depth_owned_gpu != 0 && gl.ds_w != 0 && gl.ds_h != 0 {
+        clip[2] = clip[2].min(gl.ds_w as i32).max(clip[0]);
+        clip[3] = clip[3].min(gl.ds_h as i32).max(clip[1]);
+    }
     let clip = clip_scaled(gl, clip);
     c.state_fixp(GC_SE_SCISSOR_LEFT, (clip[0] as u32) << 16);
     c.state_fixp(GC_SE_SCISSOR_TOP, (clip[1] as u32) << 16);
