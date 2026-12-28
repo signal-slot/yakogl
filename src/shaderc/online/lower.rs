@@ -791,14 +791,10 @@ pub fn relocate_with<'a>(
         blk!(s.as_bytes());
     }
     let bl = blocks.as_mut_slice();
-    /* Ascending by address, duplicates (one name used by two rows) once. */
-    for i in 1..bl.len() {
-        let mut j = i;
-        while j > 0 && bl[j - 1].src > bl[j].src {
-            bl.swap(j - 1, j);
-            j -= 1;
-        }
-    }
+    /* Ascending by address, duplicates (one name used by two rows) once:
+     * of the blocks at one address the longest first, which holds the
+     * others. */
+    bl.sort_unstable_by_key(|b| (b.src, core::cmp::Reverse(b.len)));
     let mut n = 0;
     for i in 0..bl.len() {
         if n > 0 && bl[i].src < bl[n - 1].src + bl[n - 1].len {
