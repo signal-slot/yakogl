@@ -472,14 +472,18 @@ pub(super) fn select(m: &Module<'_>, root: ValueId) -> Result<Select, PassError>
     }
 }
 
-/// A select whose elements are one column `col` of every element of a
-/// matrix uniform array's variable: the uniform, the column, its rows and
-/// the base type. glsl_to_nir reads it as `deref_array(deref_array(var,
-/// index), col)`, and `nir_lower_io` gives that one `load_uniform` at
-/// `index * cols + col` columns (uniform_index.rs).
+/// A select whose elements are one column of every element of a matrix
+/// uniform array's variable (`u[i][1]`), or every column of one matrix
+/// (`u[i]`, `a[2][i]`): the uniform, the element and the column, `None`
+/// for the one at the run-time index, its rows and the base type.
+/// glsl_to_nir reads it as `deref_array(deref_array(var, elem), col)`, a
+/// matrix that is no array's without the first, and `nir_lower_io` gives
+/// that one `load_uniform` at `elem * cols + col` columns
+/// (uniform_index.rs).
 pub(super) struct UniColumn {
     pub(super) u: usize,
-    pub(super) col: u8,
+    pub(super) elem: Option<u16>,
+    pub(super) col: Option<u8>,
     pub(super) rows: u8,
     pub(super) cols: u8,
     pub(super) base: BaseType,
@@ -488,15 +492,26 @@ pub(super) struct UniColumn {
 /// [`UniColumn`] of the select `s`, `None` when its elements are not that.
 fn uniform_select(m: &Module<'_>, s: &Select) -> Option<UniColumn> {
     let mut found: Option<UniColumn> = None;
+    /* which index is the select's: the one that element 1 differs in */
+    let place = |e: &Src| match m.def(e.val) {
+        Some(&Op::LoadUniform { dword_off, .. }) => super::vars::uniform_at(m, dword_off),
+        _ => None,
+    };
+    let columns = s.n > 1 && place(&s.els[0])?.1.elem == place(&s.els[1])?.1.elem;
     for (k, e) in s.els[..s.n].iter().enumerate() {
         let Some(&Op::LoadUniform { dword_off, comps }) = m.def(e.val) else { return None };
         let (u, at) = super::vars::uniform_at(m, dword_off)?;
         let d = m.uniforms[u];
         let (_, rows, cols, base) = super::vars::uniform_type(d.gl_type)?;
+        let (n, j) = if columns {
+            (usize::from(cols), usize::from(at.col))
+        } else {
+            (usize::from(d.array_len), usize::from(at.elem))
+        };
         if cols < 2
             || comps != rows
-            || usize::from(d.array_len) != s.n
-            || usize::from(at.elem) != k
+            || n != s.n
+            || j != k
             || at.lane != 0
             || d.name.contains('.')
             || d.name.starts_with("gl_")
@@ -505,9 +520,10 @@ fn uniform_select(m: &Module<'_>, s: &Select) -> Option<UniColumn> {
         {
             return None;
         }
+        let (elem, col) = if columns { (Some(at.elem), None) } else { (None, Some(at.col)) };
         match &found {
-            None => found = Some(UniColumn { u, col: at.col, rows, cols, base }),
-            Some(f) if f.u != u || f.col != at.col => return None,
+            None => found = Some(UniColumn { u, elem, col, rows, cols, base }),
+            Some(f) if f.u != u || f.elem != elem || f.col != col => return None,
             _ => {}
         }
     }
@@ -2181,19 +2197,28 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.store_deref(dst, v, comps, (1 << comps) - 1)
     }
 
-    /// A matrix uniform array's column at a run-time index ([`UniColumn`]):
-    /// the column's constant index first, then the run-time index's read
-    /// (glsl_to_nir evaluates the last index first), `deref_var`, the
-    /// element's `deref_array`, the column's, and `load_deref`.
+    /// A matrix uniform's column at a run-time index ([`UniColumn`]): the
+    /// column's index first, then the element's (glsl_to_nir evaluates the
+    /// last index first), `deref_var`, the element's `deref_array`, the
+    /// column's, and `load_deref`.
     fn uniform_column_read(&mut self, root: ValueId, s: &Select, c: &UniColumn) -> Result<Val, PassError> {
         let mark = self.mark(self.b.cursor);
-        let col = self.index(u32::from(c.col))?;
-        let i = self.dynamic_index(root, s.index)?;
+        let col = match c.col {
+            Some(j) => self.index(u32::from(j))?,
+            None => self.dynamic_index(root, s.index)?,
+        };
+        let i = match c.elem {
+            None => Some(self.dynamic_index(root, s.index)?),
+            Some(k) if self.m.uniforms[c.u].array_len > 1 => Some(self.index(u32::from(k))?),
+            Some(_) => None,
+        };
         let var = self.uniform_var(c.u, c.rows, c.cols, c.base)?;
-        let d = self.b.deref_var(var)?;
-        let e = self.b.sh.deref_array_create(d, i)?;
-        self.b.insert(e)?;
-        let e = self.b.sh.instr(e).def;
+        let mut e = self.b.deref_var(var)?;
+        if let Some(i) = i {
+            let x = self.b.sh.deref_array_create(e, i)?;
+            self.b.insert(x)?;
+            e = self.b.sh.instr(x).def;
+        }
         let x = self.b.sh.deref_array_create(e, col)?;
         self.b.insert(x)?;
         let x = self.b.sh.instr(x).def;

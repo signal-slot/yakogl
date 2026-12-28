@@ -157,8 +157,19 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// variable by a 32-bit reader is a 32-bit temporary `lowerp` of
     /// `f162f` of it (:1225-1252), which GLSL's tree grafting moves to the
     /// read: `f2f32` of the whole load, before the reader's swizzle. `v`
-    /// is the read, `def` its `load_deref`.
+    /// is the read, `def` its `load_deref`. The vector of a lane chosen at
+    /// run time stays as it is: `v[i]` is one dereference here, and the
+    /// lane is what is converted ([`Tx::lane_read`]).
     pub(super) fn narrow_read(&mut self, v: ValueId, def: DefId) -> Result<DefId, PassError> {
+        if super::lanes::lane_vector(self.m, v) {
+            return Ok(def);
+        }
+        self.narrow_deref(v, def)
+    }
+
+    /// [`Tx::narrow_read`] of the dereference `def`, which is the read `v`
+    /// or a lane of it.
+    pub(super) fn narrow_deref(&mut self, v: ValueId, def: DefId) -> Result<DefId, PassError> {
         match (self.medium(v) || self.swizzled_rhs_read(v), bits(self, def)) {
             (true, 32) => Ok(self.b.alu(NirOp::F2fmp, &[AluSrc::from(def)])?),
             (false, 16) if self.read_bits(v)? == 32 => Ok(self.b.alu(NirOp::F2f32, &[AluSrc::from(def)])?),
