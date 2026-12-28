@@ -108,6 +108,7 @@ fn texture_of(mode: &str) -> SampledTexture {
         wrap_s: wrap,
         wrap_t: wrap,
         wrap_r: WrapMode::REPEAT,
+        lod_range: DEFAULT_LOD_RANGE,
         compare: None,
     }
 }
@@ -511,6 +512,7 @@ fn check_mip(mode: &'static str) {
         wrap_s: WrapMode::REPEAT,
         wrap_t: WrapMode::REPEAT,
         wrap_r: WrapMode::REPEAT,
+        lod_range: DEFAULT_LOD_RANGE,
         compare: None,
     };
     let b = build(tex);
@@ -629,6 +631,7 @@ fn check_format(mode: &'static str) {
         wrap_s: WrapMode::CLAMP_TO_EDGE,
         wrap_t: WrapMode::CLAMP_TO_EDGE,
         wrap_r: WrapMode::REPEAT,
+        lod_range: DEFAULT_LOD_RANGE,
         compare: None,
     };
     let b = build(tex);
@@ -745,6 +748,7 @@ fn a_vertex_shader_s_texture_is_the_board_s() {
         wrap_s: WrapMode::CLAMP_TO_EDGE,
         wrap_t: WrapMode::CLAMP_TO_EDGE,
         wrap_r: WrapMode::REPEAT,
+        lod_range: DEFAULT_LOD_RANGE,
         compare: None,
     };
     let b = build_draw(None, Some(tex), false);
@@ -882,6 +886,7 @@ fn a_cube_map_s_texture_is_the_board_s() {
         wrap_s: WrapMode::CLAMP_TO_EDGE,
         wrap_t: WrapMode::CLAMP_TO_EDGE,
         wrap_r: WrapMode::REPEAT,
+        lod_range: DEFAULT_LOD_RANGE,
         compare: None,
     };
     let b = build_draw(None, Some(tex), false);
@@ -1223,6 +1228,7 @@ fn depth_texture_of(source: &str, luminance: bool) -> SampledTexture {
         wrap_s: wrap,
         wrap_t: wrap,
         wrap_r: WrapMode::REPEAT,
+        lod_range: DEFAULT_LOD_RANGE,
         compare: None,
     }
 }
@@ -1755,7 +1761,6 @@ fn check_shim_tables(name: &'static str, trace: &str, textures: &[SampledTexture
             });
         }
         if m_tex.format == Format::Z32.0 << 12 | RgbComponentOrder::RGBA.0 {
-            /* after the texel interleave's difference: byte 9 holds both */
             let word = u32::from_le_bytes(m_t[..4].try_into().unwrap());
             let ours_fmt = word & 0x3ff | (Format::R32F.0 << 12 | RgbComponentOrder::RGB1.0) << 10;
             diffs.push(Difference {
@@ -1766,16 +1771,6 @@ fn check_shim_tables(name: &'static str, trace: &str, textures: &[SampledTexture
                 cause: "Format: Mesa views a DEPTH_COMPONENT32F texture as Z32 (pan_format.c:588, v7 and \
                         later), the GL core keeps every depth texture as R32F texels, read as R32F RGB1 \
                         (backend.rs `texel_format`); both are one 32-bit float a texel",
-            });
-            let half = u16::from_le_bytes(m_t[8..10].try_into().unwrap());
-            let ours_swz = half & !0xfff & !0x1000 | SWIZZLE_RGBA as u16;
-            diffs.push(Difference {
-                block: "Texture",
-                at: 0x08,
-                dump: m_t[8..10].to_vec(),
-                ours: ours_swz.to_le_bytes().to_vec(),
-                cause: "Swizzle: Mesa's R001 over Z32, ours the identity over R32F RGB1; both read \
-                        (d, 0, 0, 1), and a compare reads the red channel",
             });
         }
         /* the planes, layer-major: plane `layer * levels + level`; a 3D
@@ -1939,9 +1934,9 @@ fn shadow_samplers_are_case_218_s() {
     /* GL_NONE (bit 4) is Mesa's NEVER whatever the function bits say */
     let off = super::backend::texture_of(Some(&bind(pointer(0), lt | 16, 0)), &mut data).unwrap();
     assert_eq!(off.sampler().compare_function, Func::NEVER);
-    /* per texture: the planes' address, texel interleave, format, swizzle,
-     * clump ordering, row stride and size */
-    assert_eq!(check_shim_tables("shadowcmp_218", SHADOWCMP_218, &textures), 2 * 7);
+    /* per texture: the planes' address, texel interleave, format, clump
+     * ordering, row stride and size */
+    assert_eq!(check_shim_tables("shadowcmp_218", SHADOWCMP_218, &textures), 2 * 6);
 }
 
 /// An 8x8 RGBA8 array of three layers (tex2darray_3layer, Mesa's words):
@@ -2317,30 +2312,36 @@ fn an_r16f_texture_is_the_shim_s() {
     );
 }
 
-/// What the reference does not draw stays refused: RGBA32F storage with the
-/// format's message, a 3D texture of 8-byte texels as a type (its slices
-/// are laid out for 4-byte texels only; the note's section 3 step 3).
+/// A 3D texture of 8-byte texels: its two 8x8 slices, side by side in the
+/// GL core's grid on a 128-byte pitch, are copied one under the other, each
+/// row on 64 bytes, and the plane's slice stride is one slice.
 #[test]
-fn float_storage_the_shim_does_not_draw_is_refused() {
+fn an_rgba16f_volume_is_copied_slice_by_slice() {
     use crate::backend;
-    let texels = vec![0u8; 16 * 8 * 8];
-    let bind = float_bind(backend::GLES_TEXFMT_RGBA32F, 8, 8, &texels);
-    assert_eq!(
-        float_texture(&bind).0,
-        Err(FrameError::NotBuilt(super::backend::NOT_BUILT_TEXTURE_FORMAT)),
-        "RGBA32F storage"
-    );
+    let texels: Vec<u8> = (0..16 * 8 * 8).map(|k| (k / 8) as u8).collect();
     let volume = backend::GlesTextureBind {
         type_: backend::GLES_TEXTYPE_3D,
         layers: 2,
         width: 16,
+        height: 8,
         ..float_bind(backend::GLES_TEXFMT_RGBA16F, 8, 16, &texels)
     };
-    assert_eq!(
-        float_texture(&volume).0,
-        Err(FrameError::NotBuilt(super::backend::NOT_BUILT_TEXTURE_TYPE)),
-        "a 3D RGBA16F texture"
-    );
+    let (t, data) = float_texture(&volume);
+    let t = t.expect("RGBA16F slices");
+    assert_eq!((t.width, t.height, t.faces, t.volume, t.level[0].row_stride), (8, 8, 2, true, 64));
+    for (z, y) in (0..2).flat_map(|z| (0..8).map(move |y| (z, y))) {
+        let at = (z * 8 + y) * 64;
+        let from = y * 128 + z * 64;
+        assert_eq!(data[at..at + 64], texels[from..from + 64], "slice {z}, row {y}");
+    }
+}
+
+/// A class with no row in `texel_format` is refused with the format's name.
+#[test]
+fn a_storage_this_back_end_does_not_sample_is_refused() {
+    let texels = vec![0u8; 64 * 8];
+    let bind = float_bind(crate::backend::GLES_TEXFMT_LA8, 8, 8, &texels);
+    assert_eq!(float_texture(&bind).0, Err(FrameError::NotBuilt(super::backend::NOT_BUILT_TEXTURE_FORMAT)));
 }
 
 /// tex-refs' vertex cube cases (tools/mali/pan_tex_ref.sh): each case's

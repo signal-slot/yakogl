@@ -34,7 +34,9 @@ use yakogl::mali::draw::{
     Cull, DepthStencilState, DrawCall, Indices, StencilFace, Target, TargetFormat, ThreadStorage, Topology,
     VertexAttribute, VertexBuffer, Viewport, ZsAttachment,
 };
-use yakogl::mali::draw::{SampledTexture, TexelLayout, TextureLevel, MAX_TEXTURE_LEVELS, SWIZZLE_RGB1, SWIZZLE_RGBA};
+use yakogl::mali::draw::{
+    SampledTexture, TexelLayout, TextureLevel, DEFAULT_LOD_RANGE, MAX_TEXTURE_LEVELS, SWIZZLE_RGB1, SWIZZLE_RGBA,
+};
 use yakogl::mali::frame::FrameError;
 use yakogl::mali::genxml::shared::{Func, MipmapMode, StencilOp, WrapMode};
 use yakogl::mali::genxml::v7::{Format, RgbComponentOrder};
@@ -543,6 +545,7 @@ fn texture_of(cube: bool, g: &Gl, at: u64) -> SampledTexture {
         wrap_s: wrap(&ws),
         wrap_t: wrap(&wt),
         wrap_r: WrapMode::REPEAT,
+        lod_range: DEFAULT_LOD_RANGE,
         compare: None,
     }
 }

@@ -1500,11 +1500,13 @@ pub(crate) const NPOT_RESTRICTED: bool = crate::REPORT_ES2 && !super::state::NPO
 /// samples level l as one tall image of (6h) >> l rows, which is not six
 /// faces of h >> l rows once h is not a power of two. Such a cube holds its
 /// chain packed for the native cube's copy instead ([`packed_npot_cube`]).
-/// The Mali names every level's address too, but only of a single image
-/// (level l in place on level 0's pitch, docs/notes/mali-npot-mip.md): its
-/// stacked NPOT faces or layers keep one level.
+/// The Mali names every level's address too (each level in place on level
+/// 0's pitch, its faces or layers stacked: [`chain_layout_npot`] with
+/// `lvl_align` set, docs/notes/mali-npot-mip.md), so it holds the chain of a
+/// NPOT cube map or 2D array as well: a report-es2 build keeps the one
+/// level it had for them.
 fn npot_mip_chains(layers: u32) -> bool {
-    backend::native_layered_textures() || layers <= 1
+    backend::native_layered_textures() || layers <= 1 || (backend::mip_level_align() != 0 && !crate::REPORT_ES2)
 }
 
 /// A non-power-of-two 2D array of `w x h` layers on a back end that does
@@ -2353,8 +2355,7 @@ pub fn chain_layout(
 /// whole chain ([`npot_mip_chains`]): level i is then max(w >> i, 1) x
 /// max(h >> i, 1) (ES 2.0 3.7.7 with GL_OES_texture_npot, floor at every
 /// step). A backend that is not `pot_stack`, or one that names every level's
-/// address from one pitch (`lvl_align` != 0: the Mali, for a single image),
-/// lays it out by the same rules as a power-of-two chain. The PowerVR
+/// address from one pitch (`lvl_align` != 0: the Mali), lays it out by the same rules as a power-of-two chain. The PowerVR
 /// (`pot_stack`, `lvl_align` 0, one layer) lays it out as the chain of the
 /// power-of-two extent, which is how Mesa 26.2.1's pvr driver lays out every
 /// image with more than one level and what its TPU walks from level 0's
@@ -7766,15 +7767,21 @@ static TEST_RGBA32F_OWN_CLASS: core::sync::atomic::AtomicBool = core::sync::atom
 /// making GL_RGBA32F colour-renderable (`framebuffer::ext_float_color_renderable`)
 /// opts in too: a render target of the name holds 32-bit floats, so the
 /// texture is stored as the RGBA32F surface it is drawn as. The Mali samples
-/// no class of its own yet. Never under `report-es2`, which keeps its answers.
+/// the class on arch 7 (`gpu::mali::SAMPLED_TEXFMTS_JM`), which dEQP-GLES3
+/// texture.format.sized and texture.specification need as the V3D's do; arch
+/// 10's mask does not hold it. Never under `report-es2`, which keeps its
+/// answers.
 fn rgba32f_own_class() -> bool {
     let renderable = framebuffer::ext_float_color_renderable(GL_RGBA32F);
     #[cfg(not(test))]
-    let opted_in = cfg!(any(feature = "gpu-vivante", feature = "gpu-powervr", feature = "gpu-v3d")) || renderable;
+    let opted_in =
+        cfg!(any(feature = "gpu-vivante", feature = "gpu-powervr", feature = "gpu-v3d", feature = "gpu-mali"))
+            || renderable;
     #[cfg(test)]
-    let opted_in = cfg!(any(feature = "gpu-vivante", feature = "gpu-powervr", feature = "gpu-v3d"))
-        || renderable
-        || TEST_RGBA32F_OWN_CLASS.load(core::sync::atomic::Ordering::Relaxed);
+    let opted_in =
+        cfg!(any(feature = "gpu-vivante", feature = "gpu-powervr", feature = "gpu-v3d", feature = "gpu-mali"))
+            || renderable
+            || TEST_RGBA32F_OWN_CLASS.load(core::sync::atomic::Ordering::Relaxed);
     !crate::REPORT_ES2 && opted_in && backend::sampled_texfmts() & backend::gles_texfmt_bit(GLES_TEXFMT_RGBA32F) != 0
 }
 

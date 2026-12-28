@@ -114,6 +114,7 @@ fn texture() -> SampledTexture {
         wrap_s: WrapMode::REPEAT,
         wrap_t: WrapMode::REPEAT,
         wrap_r: WrapMode::REPEAT,
+        lod_range: DEFAULT_LOD_RANGE,
         compare: None,
     }
 }

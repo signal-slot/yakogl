@@ -975,22 +975,16 @@ impl Topology {
     }
 }
 
-/// GL's default GL_TEXTURE_MAX_LOD, 1000, as the sampler's 5.8 field holds
-/// it: Mesa clamps it there (`util_bitpack_ufixed_clamp`, the `ulod` type,
-/// Mesa 26.2.1 src/panfrost/genxml/gen_pack.py:354-357; the board's dump
-/// reads "Maximum LOD: 31.996094"), our packer refuses a value it cannot
-/// hold, so the clamp is made here.
-const SAMPLER_MAX_LOD: f32 = 8191.0 / 256.0;
-
 /// The arch-10 sampler, texture and plane descriptors of a texture.
 impl SampledTexture {
-    /// The planes' clump format: RAW16, RAW32, RAW64 or RAW128 for texels
-    /// of 2, 4, 8 or 16 bytes (`pan_clump_format` by block size, Mesa
+    /// The planes' clump format: RAW8 to RAW128 for texels
+    /// of 1, 2, 4, 8 or 16 bytes (`pan_clump_format` by block size, Mesa
     /// 26.2.1 pan_texture.c:303-323), a block format's own (ETC2: on
     /// Valhall the texture descriptor names the interchange format and the
     /// plane the compression, pan_format.c:162-180, pan_texture.c:191-245).
     pub fn clump_format(&self) -> ClumpFormat {
         match self.layout {
+            TexelLayout::Texel8 => ClumpFormat::RAW8,
             TexelLayout::Texel16 => ClumpFormat::RAW16,
             TexelLayout::Texel32 => ClumpFormat::RAW32,
             TexelLayout::Texel64 => ClumpFormat::RAW64,
@@ -1009,7 +1003,8 @@ impl SampledTexture {
 
     /// The sampler (`panfrost_create_sampler_state`, Mesa 26.2.1
     /// pan_cmdstream.c:200-260, from st/mesa's state for a GLES 2 texture:
-    /// GL_TEXTURE_WRAP_R repeat, LOD bias 0, minimum LOD 0, a zero border,
+    /// GL_TEXTURE_WRAP_R repeat, LOD bias 0, GL's LOD range
+    /// ([`SampledTexture::sampler_lods`]), a zero border,
     /// a cube map's `Seamless Cube Map` as the context's `seamless`; the
     /// compare function NEVER under GL_NONE, else GL's flipped
     /// ([`flip_compare`]); nearest minification and magnification clear
@@ -1025,13 +1020,14 @@ impl SampledTexture {
     pub fn sampler_with(&self, seamless: bool) -> Sampler {
         let seamless = seamless || !self.is_cube();
         let cube = self.is_cube() && seamless;
+        let (minimum_lod, maximum_lod) = self.sampler_lods();
         Sampler {
             magnify_nearest: self.mag_nearest,
             minify_nearest: self.min_nearest,
             normalized_coordinates: true,
             lod_bias: 0.0,
-            minimum_lod: 0.0,
-            maximum_lod: SAMPLER_MAX_LOD,
+            minimum_lod,
+            maximum_lod,
             wrap_mode_s: if cube { WrapMode::CLAMP_TO_EDGE } else { self.wrap_s },
             wrap_mode_t: if cube { WrapMode::CLAMP_TO_EDGE } else { self.wrap_t },
             wrap_mode_r: if cube { WrapMode::CLAMP_TO_EDGE } else { self.wrap_r },

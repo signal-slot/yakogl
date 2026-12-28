@@ -22,6 +22,7 @@ tools/mali/drm_shim_ref.sh).
         [--target rgb565|xrgb8888|FORMAT[,FORMAT...]] [--no-colour]
         [--constant-attrib NAME=X,Y,Z,W] [--clear-only] [--clear-color R,G,B,A]
         [--tex2d WxH,LEVELS,MIN,MAG,WRAP_S,WRAP_T] [--etc1]
+        [--texture TARGET,FORMAT,WxH[xD],LEVELS[,KEY=VALUE...] ...]
         [--cube-filter MIN,MAG,WRAP_S,WRAP_T]
 
 <libdir> holds the libEGL.so.1 and libGLESv2.so.2 to use. The program runs on
@@ -160,6 +161,14 @@ plain sampler2D's 2x2 texture: a WxH RGBA8 texture of LEVELS levels, each
 given with glTexImage2D (level l `max(W >> l, 1)` x `max(H >> l, 1)`),
 the GL filter and wrap names without `GL_` (e.g.
 `8x8,4,LINEAR_MIPMAP_NEAREST,LINEAR,REPEAT,MIRRORED_REPEAT`).
+
+`--texture TARGET,FORMAT,WxH[xD],LEVELS[,KEY=VALUE...]`, once a sampler,
+gives the n-th sampler (of any type) this texture in place of its own: TARGET
+2d, cube, 3d or array, FORMAT a name of TEXTURE_FORMATS (ES 3.0 internal
+formats), LEVELS levels of zero texels given one by one, then the state its
+keys name (GL's defaults otherwise): min, mag, s, t, r (filters and wraps),
+base, max, minlod, maxlod, swizzle=BGR1 (what R, G, B, A read), func=LESS (a
+depth texture compared by that function).
 
 `--etc1` (ES 2.0 path, with GL_OES_compressed_ETC1_RGB8_texture) makes the
 textures GL_ETC1_RGB8_OES ones, each level given with glCompressedTexImage2D
@@ -330,7 +339,8 @@ GL_ETC1_RGB8_OES = 0x8D64
 GL_DEPTH_COMPONENT, GL_DEPTH_COMPONENT32F = 0x1902, 0x8CAC
 GL_TEXTURE_COMPARE_MODE, GL_TEXTURE_COMPARE_FUNC, GL_COMPARE_REF_TO_TEXTURE = 0x884C, 0x884D, 0x884E
 SAMPLERS = ("sampler2D", "samplerCube", "sampler3D", "sampler2DArray", "usampler2D", "isampler2D",
-            "sampler2DShadow")
+            "sampler2DShadow", "samplerCubeShadow", "sampler2DArrayShadow", "usampler3D", "isampler3D",
+            "usamplerCube", "isamplerCube", "usampler2DArray", "isampler2DArray")
 # integer samplers: (internal format, format, type) of a 2x2 texture
 # the ES 3.0 colour-renderable formats of `--target` (and the half floats of
 # EXT_color_buffer_half_float): name -> (internal format, format, type)
@@ -369,6 +379,34 @@ def parse_target(text):
 
 
 INT_SAMPLERS = {"usampler2D": (0x8D7C, 0x8D99, 0x1401), "isampler2D": (0x8D8E, 0x8D99, 0x1400)}
+GL_TEXTURE_BASE_LEVEL, GL_TEXTURE_MIN_LOD, GL_TEXTURE_MAX_LOD = 0x813C, 0x813A, 0x813B
+GL_TEXTURE_SWIZZLE_R = 0x8E42
+GL_SWIZZLES = {"R": 0x1903, "G": 0x1904, "B": 0x1905, "A": 0x1906, "0": 0, "1": 1}
+GL_TARGETS = {"2d": GL_TEXTURE_2D, "cube": GL_TEXTURE_CUBE_MAP, "3d": GL_TEXTURE_3D, "array": GL_TEXTURE_2D_ARRAY}
+# --texture's formats: (internal format, format, type), a block format
+# (internal format, bytes a block, None)
+_RED, _RG, _RGB = 0x1903, 0x8227, 0x1907
+_REDI, _RGI, _RGBAI = 0x8D94, 0x8228, 0x8D99
+_B, _UB, _S, _US, _I, _UI, _HF = 0x1400, 0x1401, 0x1402, 0x1403, 0x1404, 0x1405, 0x140B
+TEXTURE_FORMATS = {
+    "RGBA8": (0x8058, GL_RGBA, _UB), "SRGB8_ALPHA8": (0x8C43, GL_RGBA, _UB),
+    "R16F": (0x822D, _RED, _HF), "RGBA16F": (0x881A, GL_RGBA, _HF),
+    "R32F": (0x822E, _RED, GL_FLOAT), "RGBA32F": (0x8814, GL_RGBA, GL_FLOAT),
+    "R11F_G11F_B10F": (0x8C3A, _RGB, 0x8C3B), "RGB9_E5": (0x8C3D, _RGB, 0x8C3E),
+    "RGB10_A2UI": (0x906F, _RGBAI, 0x8368),
+    "R8_SNORM": (0x8F94, _RED, _B), "RG8_SNORM": (0x8F95, _RG, _B), "RGBA8_SNORM": (0x8F97, GL_RGBA, _B),
+    "R8UI": (0x8232, _REDI, _UB), "R8I": (0x8231, _REDI, _B), "RG8UI": (0x8238, _RGI, _UB), "RG8I": (0x8237, _RGI, _B),
+    "RGBA8UI": (0x8D7C, _RGBAI, _UB), "RGBA8I": (0x8D8E, _RGBAI, _B),
+    "R16UI": (0x8234, _REDI, _US), "R16I": (0x8233, _REDI, _S),
+    "RG16UI": (0x823A, _RGI, _US), "RG16I": (0x8239, _RGI, _S),
+    "RGBA16UI": (0x8D76, _RGBAI, _US), "RGBA16I": (0x8D88, _RGBAI, _S),
+    "R32UI": (0x8236, _REDI, _UI), "R32I": (0x8235, _REDI, _I),
+    "RG32UI": (0x823C, _RGI, _UI), "RG32I": (0x823B, _RGI, _I),
+    "RGBA32UI": (0x8D70, _RGBAI, _UI), "RGBA32I": (0x8D82, _RGBAI, _I),
+    "DEPTH_COMPONENT32F": (0x8CAC, 0x1902, GL_FLOAT),
+    "RGB8_ETC2": (0x9274, 8, None), "SRGB8_ETC2": (0x9275, 8, None),
+    "RGB8_A1_ETC2": (0x9276, 8, None), "RGBA8_ETC2_EAC": (0x9278, 16, None), "SRGB8_ALPHA8_ETC2_EAC": (0x9279, 16, None),
+}
 PRIMS = {"triangles": 0x0004, "lines": 0x0001, "points": 0x0000}
 
 
@@ -621,6 +659,65 @@ def parse_tex2d(text):
     return (w, h), levels, GL_FILTERS[mn], GL_FILTERS[mg], (GL_WRAPS[ws], GL_WRAPS[wt])
 
 
+def parse_texture(text):
+    """`TARGET,FORMAT,WxH[xD],LEVELS[,KEY=VALUE...]` -> what one --texture says:
+    (target, (internal format, format, type or None for blocks), size,
+    levels, [(pname, value), ...], [(pname, float), ...])."""
+    target, fmt, size, levels, *state = text.split(",")
+    size = tuple(int(x) for x in size.split("x"))
+    layered = target in ("3d", "array")
+    if len(size) != (3 if layered else 2):
+        raise ValueError(text)
+    ints, floats = {}, []
+    for item in state:
+        k, _, v = item.partition("=")
+        if k in ("min", "mag"):
+            ints[{"min": GL_TEXTURE_MIN_FILTER, "mag": GL_TEXTURE_MAG_FILTER}[k]] = GL_FILTERS[v]
+        elif k in ("s", "t", "r"):
+            ints[{"s": GL_TEXTURE_WRAP_S, "t": GL_TEXTURE_WRAP_T, "r": GL_TEXTURE_WRAP_R}[k]] = GL_WRAPS[v]
+        elif k in ("base", "max"):
+            ints[{"base": GL_TEXTURE_BASE_LEVEL, "max": GL_TEXTURE_MAX_LEVEL}[k]] = int(v)
+        elif k in ("minlod", "maxlod"):
+            floats.append(({"minlod": GL_TEXTURE_MIN_LOD, "maxlod": GL_TEXTURE_MAX_LOD}[k], float(v)))
+        elif k == "swizzle" and len(v) == 4:
+            for n, c in enumerate(v):
+                ints[GL_TEXTURE_SWIZZLE_R + n] = GL_SWIZZLES[c]
+        elif k == "func":
+            ints[GL_TEXTURE_COMPARE_MODE] = GL_COMPARE_REF_TO_TEXTURE
+            ints[GL_TEXTURE_COMPARE_FUNC] = GL_FUNCS[v]
+        else:
+            raise ValueError(text)
+    return GL_TARGETS[target], TEXTURE_FORMATS[fmt], size, int(levels), sorted(ints.items()), floats
+
+
+def give_texture(gl, spec, text):
+    """The texture of one --texture, bound to the active unit: every level
+    given with glTexImage2D/3D (glCompressedTexImage2D for blocks), all its
+    texels zero, then its state. Returns what it is, in words."""
+    target, (ifmt, fmt, ty), size, levels, ints, floats = spec
+    faces = [GL_TEXTURE_CUBE_MAP_POSITIVE_X + f for f in range(6)] if target == GL_TEXTURE_CUBE_MAP else [target]
+    for level in range(levels):
+        w, h = (max(x >> level, 1) for x in size[:2])
+        d = 1 if len(size) == 2 else size[2] if target == GL_TEXTURE_2D_ARRAY else max(size[2] >> level, 1)
+        zeros = (C.c_ubyte * (16 * (w + 4) * (h + 4) * d))()
+        for face in faces:
+            if ty is None:
+                blocks = ((w + 3) // 4) * ((h + 3) // 4) * d * fmt
+                if len(size) == 2:
+                    gl.glCompressedTexImage2D(face, level, ifmt, w, h, 0, blocks, zeros)
+                else:
+                    gl.glCompressedTexImage3D(face, level, ifmt, w, h, d, 0, blocks, zeros)
+            elif len(size) == 2:
+                gl.glTexImage2D(face, level, ifmt, w, h, 0, fmt, ty, zeros)
+            else:
+                gl.glTexImage3D(face, level, ifmt, w, h, d, 0, fmt, ty, zeros)
+    for pname, value in ints:
+        gl.glTexParameteri(target, pname, value)
+    for pname, value in floats:
+        gl.glTexParameterf(target, pname, C.c_float(value))
+    return "the texture " + text
+
+
 def parse_cube_filter(text):
     """`MIN,MAG,WRAP_S,WRAP_T` -> (min, mag, (wrap s, wrap t))."""
     mn, mg, ws, wt = text.split(",")
@@ -752,6 +849,9 @@ def main():
         clear_color = option(args, "--clear-color", (0.0, 0.0, 1.0, 1.0),
                              lambda v: tuple(float(x) for x in v.split(",")))
         colour_target = option(args, "--target", "rgba8", parse_target)
+        textures = []
+        while "--texture" in args:
+            textures.append(option(args, "--texture", None, lambda v: (parse_texture(v), v)))
         constant = option(args, "--constant-attrib", None, parse_constant_attrib)
     except (ValueError, IndexError, KeyError):
         print(__doc__, file=sys.stderr)
@@ -1036,6 +1136,16 @@ def main():
         t = C.c_uint()
         gl.glActiveTexture(GL_TEXTURE0 + unit)
         gl.glGenTextures(1, C.byref(t))
+        if unit < len(textures):
+            spec, text = textures[unit]
+            gl.glBindTexture(spec[0], t)
+            what = give_texture(gl, spec, text)
+            gl.glUniform1i(gl.glGetUniformLocation(prog, name.encode()), unit)
+            err = gl.glGetError()
+            if err:
+                raise SystemExit("gl_ref: --texture %s: GL error 0x%x" % (text, err))
+            print("gl_ref: %s %s at unit %d: %s" % (ty, name, unit, what))
+            continue
         if ty == "samplerCube":
             # gl_test case 113's cube: 16x16 RGBA8, five levels, every face
             # (the trace's texture descriptor and planes are the cube's)
