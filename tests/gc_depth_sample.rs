@@ -40,6 +40,7 @@ const SW_R: u32 = 0;
 const SW_G: u32 = 1;
 const SW_B: u32 = 2;
 const SW_A: u32 = 3;
+const SW_0: u32 = 4;
 const SW_1: u32 = 5;
 
 /// The words of the descriptor `build_descriptor` writes for `b`, by field.
@@ -103,12 +104,15 @@ fn surface(w: u32, h: u32) -> DepthView {
 }
 
 /// Mode 1, route 2 of the note: D24X8 (0x11) in CONFIG0 and FORMAT_EXT 0,
-/// LINEAR, (R, R, R, 1), no INT_FILTER, LINEAR_STRIDE the surface's stride,
-/// SIZE the texture's, LOD 0 the surface past the guard, one level. The same
-/// whatever the GL surface (ES 2.0's luminance flag or ES 3.0's RED).
+/// LINEAR, no INT_FILTER, LINEAR_STRIDE the surface's stride, SIZE the
+/// texture's, LOD 0 the surface past the guard, one level. The swizzle is the
+/// texture's own base: (R, R, R, 1) for ES 2.0's luminance flag, (R, 0, 0, 1)
+/// for ES 3.0's RED (it was (R, R, R, 1) for both until 2026-12-28:
+/// dEQP-GLES3 fbo.invalidate.*.unbind_read_* on the X2).
 #[test]
 fn mode_1_describes_the_surface_as_d24x8() {
     for lum in [0, 1] {
+        let swizzle = if lum == 1 { (SW_R, SW_R, SW_R, SW_1) } else { (SW_R, SW_0, SW_0, SW_1) };
         let v = surface(64, 64);
         let b = view_binding(&depth_texture(64, 64, lum), DEPTH_TPU_D24X8, Some(v)).expect("it fits");
         assert_eq!(
@@ -118,7 +122,7 @@ fn mode_1_describes_the_surface_as_d24x8() {
                 format: FORMAT_D24X8,
                 addressing: ADDRESSING_LINEAR,
                 format_ext: 0,
-                swizzle: (SW_R, SW_R, SW_R, SW_1),
+                swizzle,
                 linear_stride: 256,
                 size: (64, 64),
                 lod0: v.gpu,
