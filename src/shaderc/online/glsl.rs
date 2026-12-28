@@ -103,6 +103,9 @@ struct Tree<'m, 'a, 'f> {
     uses: &'a mut [Use],
     /// Per local: stores, whole stores, loads.
     locals: &'a mut [(u16, u16, u16)],
+    /// Per local: its last store and its last load, `u32::MAX` none: of a
+    /// local stored once and read once ([`Tree::graftable`]) the two.
+    sites: &'a mut [(u32, u32)],
     /// The position of each value's instruction in `m.nodes`.
     pos: &'a mut [u32],
     changed: bool,
@@ -361,6 +364,7 @@ fn run<'s>(
     }
     let uses = scratch.alloc_filled(n, Use::None).map_err(oom)?;
     let locals = scratch.alloc_filled(m.locals.len(), (0u16, 0u16, 0u16)).map_err(oom)?;
+    let sites = scratch.alloc_filled(m.locals.len(), (u32::MAX, u32::MAX)).map_err(oom)?;
     let pos = scratch.alloc_filled(n, u32::MAX).map_err(oom)?;
     /* the folds of the -0.0 compare rules ([`Tree::neg_zero_compares`]),
      * for a stage with a compare */
@@ -380,6 +384,7 @@ fn run<'s>(
         comps,
         uses,
         locals,
+        sites,
         pos,
         changed: false,
         highp_fragment,
@@ -1311,6 +1316,7 @@ impl Tree<'_, '_, '_> {
     fn count(&mut self) {
         self.uses.fill(Use::None);
         self.locals.fill((0, 0, 0));
+        self.sites.fill((u32::MAX, u32::MAX));
         let n = self.instrs.len();
         let uses = &mut *self.uses;
         let mut note = |v: ValueId, by: Use| {
@@ -1337,10 +1343,16 @@ impl Tree<'_, '_, '_> {
                         l.0 = l.0.saturating_add(1);
                         l.1 = l.1.saturating_add(whole as u16);
                     }
+                    if let Some(s) = self.sites.get_mut(local.0 as usize) {
+                        s.0 = i as u32;
+                    }
                 }
                 IrOp::LoadLocal { local, .. } => {
                     if let Some(l) = self.locals.get_mut(local.0 as usize) {
                         l.2 = l.2.saturating_add(1);
+                    }
+                    if let Some(s) = self.sites.get_mut(local.0 as usize) {
+                        s.1 = i as u32;
                     }
                 }
                 _ => {}
@@ -1590,9 +1602,12 @@ impl Tree<'_, '_, '_> {
         if !matches!(self.uses(load.val), Use::Alu(_) | Use::Store(_)) {
             return None;
         }
-        let store = (0..self.instrs.len())
-            .find(|&i| matches!(self.instrs[i], IrOp::StoreLocal { local: x, index: None, .. } if x == local))?;
-        let IrOp::StoreLocal { src, .. } = self.instrs[store] else { return None };
+        /* its one store */
+        let store = self.sites.get(l)?.0 as usize;
+        let IrOp::StoreLocal { local: x, index: None, src, .. } = *self.instrs.get(store)? else { return None };
+        if x != local {
+            return None;
+        }
         let (ps, pr) = (*self.pos.get(store)?, *self.pos.get(load.val.0 as usize)?);
         if ps == u32::MAX || pr == u32::MAX || ps >= pr {
             return None;
@@ -1663,9 +1678,11 @@ impl Tree<'_, '_, '_> {
         if !self.graftable(local.0 as usize) {
             return None;
         }
-        let load = (u as usize + 1..self.instrs.len())
-            .find(|&i| matches!(self.instrs[i], IrOp::LoadLocal { local: x, .. } if x == local))?;
-        let load = ValueId(load as u32);
+        /* its one read, after the store */
+        let load = ValueId(self.sites.get(local.0 as usize)?.1);
+        if load.0 <= u || !matches!(self.op(load), Some(IrOp::LoadLocal { local: x, .. }) if x == local) {
+            return None;
+        }
         self.graft(Src::id(load)).is_some_and(|(_, s)| s == u).then_some(load)
     }
 
