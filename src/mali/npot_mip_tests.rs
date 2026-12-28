@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! D-NPOTMIP, the Mali half (plan #367, issues #32 and #20;
 //! docs/notes/mali-npot-mip.md): the descriptor [`texture_of`] builds for
-//! the mip chain of a single non-power-of-two 2D image, and what it still
-//! refuses.
+//! the mip chain of a non-power-of-two image, a single 2D one and stacked
+//! faces or layers, and the view of it (GL_TEXTURE_BASE_LEVEL, the LOD
+//! clamps, GL_TEXTURE_SWIZZLE_*).
 //!
 //! The binding is the one the GL core hands this backend, which lays such
 //! a chain out (`npot_mip_chains` in src/gl/texture.rs;
@@ -89,25 +90,68 @@ fn a_pot_chain_describes_the_same_way() {
     check_in_place(&chain(1024, 512, 11));
 }
 
-/// Stacked layers are not walked by the floor rule here (the GL core keeps
-/// one level for them on this backend): an NPOT 2D array's or cube map's
-/// chain is refused by name, a power-of-two array's is not.
+/// The chain of an NPOT 2D array and cube map: each level's layers stacked on
+/// level 0's pitch, a level's side its floor (ES 3.0.6 3.8.10.4), the next
+/// level on the next 64 bytes.
 #[test]
-fn an_npot_stack_s_chain_is_refused_by_name() {
-    let refused = |t: &backend::GlesTextureBind| match describe(t) {
-        Err(FrameError::NotBuilt(why)) => why,
-        Err(e) => panic!("another refusal: {e:?}"),
-        Ok(_) => panic!("described"),
-    };
-    let mut array = chain(24, 80, 2);
-    (array.type_, array.layers) = (backend::GLES_TEXTYPE_2D_ARRAY, 2);
-    assert_eq!(refused(&array), NOT_BUILT_TEXTURE_NPOT_CHAIN);
-    let mut cube = chain(24, 6 * 24, 2);
-    (cube.type_, cube.layers) = (backend::GLES_TEXTYPE_CUBE, 6);
-    assert_eq!(refused(&cube), NOT_BUILT_TEXTURE_NPOT_CHAIN);
-    let mut pot = chain(16, 32, 2);
-    (pot.type_, pot.layers) = (backend::GLES_TEXTYPE_2D_ARRAY, 2);
-    assert!(describe(&pot).is_ok(), "a power-of-two array chain");
+fn an_npot_stack_s_chain_is_described_in_place() {
+    for (type_, layers, w, h, levels) in [
+        (backend::GLES_TEXTYPE_2D_ARRAY, 5u32, 57u32, 44u32, 6u8),
+        (backend::GLES_TEXTYPE_2D_ARRAY, 2, 24, 40, 6),
+        (backend::GLES_TEXTYPE_CUBE, 6, 57, 57, 6),
+        (backend::GLES_TEXTYPE_2D_ARRAY, 2, 16, 16, 5),
+    ] {
+        let mut t = chain(w, layers * h, levels);
+        (t.type_, t.layers) = (type_, layers as u16);
+        let tex = describe(&t).unwrap_or_else(|e| panic!("{w}x{h}x{layers}: {e:?}"));
+        assert_eq!((tex.width, tex.height, tex.levels, tex.faces), (w, h, u32::from(levels), layers));
+        let pitch = t.stride_texels * 4;
+        let mut at = 0u64;
+        for l in 0..levels as usize {
+            let rows = u64::from((h >> l).max(1));
+            for face in 0..layers {
+                let want = BASE + at + u64::from(face) * rows * u64::from(pitch);
+                assert_eq!(tex.face_gpu(face, l as u32), want, "{w}x{h} level {l} layer {face}");
+            }
+            assert_eq!(tex.level[l].row_stride, pitch);
+            at = (at + u64::from(layers) * rows * u64::from(pitch)).next_multiple_of(64);
+        }
+    }
+}
+
+/// GL_TEXTURE_BASE_LEVEL: the texture described is the chain from that level
+/// on, its size level 0's halved that often, and the LOD clamps go to the
+/// sampler as the state has them, clamped to its 5.8 fields.
+#[test]
+fn the_base_level_is_the_described_texture_s_first() {
+    let whole = describe(&chain(57, 44, 6)).unwrap();
+    let mut t = chain(57, 44, 6);
+    t.base_level = 2;
+    t.set_lod_range(0.5, 1.25);
+    let tex = describe(&t).unwrap();
+    assert_eq!((tex.width, tex.height, tex.levels), (14, 11, 4));
+    for l in 0..4 {
+        assert_eq!(tex.level[l], whole.level[l + 2]);
+    }
+    assert_eq!(tex.sampler_lods(), (0.5, 1.25));
+    assert_eq!(whole.sampler_lods(), (0.0, 8191.0 / 256.0), "GL's default range, -1000 to 1000");
+}
+
+/// GL_TEXTURE_SWIZZLE_* over the view's own: a texture without alpha
+/// (RGB1) read as (A, B, 0, R) is (1, B, 0, R).
+#[test]
+fn the_gl_swizzle_composes_with_the_view_s() {
+    let mut t = chain(16, 16, 1);
+    t.no_alpha = 1;
+    t.swizzle = [
+        backend::GLES_SWIZZLE_ALPHA,
+        backend::GLES_SWIZZLE_BLUE,
+        backend::GLES_SWIZZLE_ZERO,
+        backend::GLES_SWIZZLE_RED,
+    ];
+    assert_eq!(describe(&t).unwrap().swizzle, frame::swizzle4(5, 2, 4, 0));
+    t.swizzle = backend::GlesTextureBind::ZERO.swizzle;
+    assert_eq!(describe(&t).unwrap().swizzle, frame::SWIZZLE_RGB1);
 }
 
 /// One level of an NPOT image was built before and still is.

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! D-NPOTMIP (plan #367, issues #32 and #20): the descriptor the Mali back end
-//! builds for refract's non-power-of-two mipmapped texture, and what it still
-//! refuses (docs/notes/mali-npot-mip.md).
+//! builds for a non-power-of-two mipmapped texture (docs/notes/mali-npot-mip.md).
 //!
 //! The GL core is driven through the API into the stand-in back end of
 //! `tests/mali_npot_mip_gl.rs`, which keeps the draw's texture binding;
@@ -16,8 +15,8 @@
 //!   levels (floor rule, 1600 .. 1), trilinear, every level in place at
 //!   level 0's pitch on a 64-byte boundary, each level `max(w >> l, 1)` wide;
 //! - a power-of-two chain describes the same way (the control);
-//! - the NPOT chain of a 2D array is still refused by name
-//!   (`NOT_BUILT_TEXTURE_NPOT_CHAIN`), a cube map's stays one level.
+//! - the NPOT chain of a 2D array and of a cube map is laid out the same way,
+//!   each level's layers stacked.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_npot_mip
@@ -33,7 +32,9 @@ use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend, *};
 use yakogl::gl::buffer::glBindBuffer;
 use yakogl::gl::consts::*;
+use yakogl::gl::context;
 use yakogl::gl::draw::*;
+use yakogl::gl::names::{self, Kind};
 use yakogl::gl::program::*;
 use yakogl::gl::shader::*;
 use yakogl::gl::state::*;
@@ -350,22 +351,37 @@ fn a_pot_chain_describes_the_same_way() {
     unsafe { glDeleteTextures(1, &tex) };
 }
 
-/// A stack of layers is not walked: a Mali binding of an NPOT array with a
-/// chain is refused by name.
+/// The GL core lays the chain of a stack of faces or layers out by the same
+/// rule, which the back end's `level_at` follows (src/mali/npot_mip_tests.rs):
+/// a level's layers stacked on level 0's pitch, the next level on the next 64
+/// bytes.
 #[test]
-fn an_npot_array_chain_is_refused_by_name() {
+fn an_npot_array_s_and_cube_s_chain_is_laid_out() {
     let _g = context();
-    program();
-    let tex = mipmapped(1600, 1200);
-    let mut s = draw();
-    s.bind.type_ = GLES_TEXTYPE_2D_ARRAY;
-    s.bind.layers = 2;
-    s.bind.height = 2400;
-    match describe(&s) {
-        Err(FrameError::NotBuilt(why)) => assert_eq!(why, yakogl::mali::backend::NOT_BUILT_TEXTURE_NPOT_CHAIN),
-        Err(e) => panic!("another refusal: {e:?}"),
-        Ok(_) => panic!("an NPOT array chain was described"),
+    for (target, h, layers) in [(GL_TEXTURE_2D_ARRAY, 44, 5u32), (GL_TEXTURE_CUBE_MAP, 57, 6)] {
+        let mut tex = 0;
+        // SAFETY: room for one name; the storage is the GL core's.
+        unsafe {
+            glGenTextures(1, &mut tex);
+            glBindTexture(target, tex);
+            if layers == 6 {
+                glTexStorage2D(target, 6, GL_RGBA8, 57, h);
+            } else {
+                glTexStorage3D(target, 6, GL_RGBA8, 57, h, layers as GLsizei);
+            }
+        }
+        assert_eq!(err(), GL_NO_ERROR, "the storage");
+        let c = context::current().expect("a current context");
+        let slot = names::slot_of(c, Kind::Texture, tex).expect("a texture name");
+        let t = c.texture_object(slot).expect("a texture object");
+        assert_eq!(t.levels, 6, "{layers} layers: 57, 28, 14, 7, 3, 1");
+        let mut at = 0u32;
+        for l in 0..6 {
+            assert_eq!(t.level_off[l as usize], at, "{layers} layers, level {l}");
+            assert_eq!(t.level_pitch_at(l), 64, "level 0's pitch");
+            at = (at + layers * (h as u32 >> l).max(1) * 64 * 4).next_multiple_of(64);
+        }
+        // SAFETY: a name this test made.
+        unsafe { glDeleteTextures(1, &tex) };
     }
-    // SAFETY: a name this test made.
-    unsafe { glDeleteTextures(1, &tex) };
 }

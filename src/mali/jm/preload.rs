@@ -28,7 +28,7 @@
 //! writes depth and stencil from the shader.
 
 use super::super::arena::{Arena, Block};
-use super::super::draw::{SampledTexture, TexelLayout, TextureLevel, MAX_TEXTURE_LEVELS};
+use super::super::draw::{SampledTexture, TexelLayout, TextureLevel, DEFAULT_LOD_RANGE, MAX_TEXTURE_LEVELS};
 use super::super::frame::FrameError;
 use super::super::genxml::shared::{
     BlendMode, BlendOperandA, BlendOperandB, BlendOperandC, Func, MipmapMode, RgbComponentOrder, StencilOp, WrapMode,
@@ -96,6 +96,7 @@ fn image(gpu: u64, row_stride: u32, width: u32, height: u32, format: u32, swizzl
         wrap_s: WrapMode::CLAMP_TO_EDGE,
         wrap_t: WrapMode::CLAMP_TO_EDGE,
         wrap_r: WrapMode::CLAMP_TO_EDGE,
+        lod_range: DEFAULT_LOD_RANGE,
         compare: None,
     }
 }

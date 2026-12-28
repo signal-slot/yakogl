@@ -14,11 +14,12 @@ only: no GL error, no refusal. The fix has two halves, both in.
 
 ### The GL core (`src/gl/texture.rs`)
 
-- `npot_mip_chains(layers)` is `native_layered_textures() || layers <= 1`:
-  true for a single image on every back end, and for stacked layers only where
-  the back end walks them. The V3D and GC7000 (layered) and the PowerVR
-  (`mip_level_align` 0) answer as before; only the Mali (`mip_level_align` 64,
-  not layered) changes.
+- `npot_mip_chains(layers)` is true for a single image on every back end, and
+  for stacked layers where the back end walks them (the V3D and GC7000) or
+  names every level's address (`mip_level_align` not 0: the Mali). A
+  `report-es2` build keeps one level for the Mali's stacks, as it had; an ES
+  3.0 one needs their chains (dEQP-GLES3 texture.specification's 57x44x5
+  arrays, texture.filtering's NPOT cube maps; issue #34284).
 - `chain_layout_npot`: `multi` also holds for `npot_chain && pot_stack &&
   lvl_align != 0`, so such a chain is laid out as a power-of-two chain is:
   level l is `max(w >> l, 1)` x `max(h >> l, 1)`, every level on level 0's
@@ -27,27 +28,25 @@ only: no GL error, no refusal. The fix has two halves, both in.
 
 ### The back end (`src/mali/backend.rs`)
 
-- `level_at` finds level l of a single image by the same floor rule: every
+- `level_at` finds level l by the same floor rule, a stack's faces or layers
+  one after the other within the level: every
   level on level 0's row pitch (`stride_texels`), each starting on the next
   `MIP_LEVEL_ALIGN` (64) bytes after the rows of the one before. Nothing in it
   needs a power of two.
-- `texture_of` therefore refuses an NPOT chain only for stacked layers (a cube
-  map or a 2D array): `NOT_BUILT_TEXTURE_NPOT_CHAIN`, "a mip chain of a
-  non-power-of-two cube map or 2D array". Their stacked faces would need the
-  core to lay each level's `layers` faces out by the floor rule too, and the
-  core keeps one level for them on this back end.
+- `texture_of` refuses no NPOT chain. (It refused a stack's by name until
+  2026-12-28, when the core laid none out for it.)
 - The halves depend on each other: the core's chain without the back end's
   would have made the Mali refuse refract's texture.
-- No Mesa 26.2.1 / drm-shim reference descriptor of an NPOT chain is recorded
-  yet; the descriptor's per-level planes are built as for a power-of-two chain,
-  which `frame_tex_tests.rs` compares with the board's trilinear trace.
+- Mesa 26.2.1's own descriptor of an NPOT chain is the arch-7 scene `tex_view`
+  (14x11 from level 1; `tools/mali/panfrost/jm_ref/gl`), which `gl_ref.rs`
+  compares word by word.
 
 ## Tests
 
 - `src/mali/npot_mip_tests.rs` describes bindings made by hand: refract's
   1600x1200 with 11 levels, chains that reach 1 on one side first (24x40,
-  40x24, 3x5), the power-of-two control, and the refusal of an NPOT array's
-  and cube's chain. The expected offsets come from the rule above, not from
+  40x24, 3x5), the power-of-two control, and an NPOT array's and cube's
+  chain. The expected offsets come from the rule above, not from
   `level_at`.
 - `tests/mali_npot_mip.rs` drives the GL API and describes the draw's binding
   with `yakogl::mali::backend::host_texture_of` (host-test only; `mali_draw`

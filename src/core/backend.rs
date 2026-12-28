@@ -437,7 +437,7 @@ pub fn sampled_texfmts() -> u64 {
     #[cfg(feature = "gpu-v3d")]
     let m = V3D_SAMPLED_TEXFMTS;
     #[cfg(feature = "gpu-mali")]
-    let m = crate::gpu::mali::SAMPLED_TEXFMTS as u64;
+    let m = crate::gpu::mali::sampled_texfmts();
     #[cfg(any(test, feature = "host-test"))]
     let m = (m & !TEST_HIDDEN_SAMPLED.load(core::sync::atomic::Ordering::Relaxed))
         | TEST_EXTRA_SAMPLED.load(core::sync::atomic::Ordering::Relaxed);

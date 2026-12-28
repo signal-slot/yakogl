@@ -75,10 +75,12 @@ fn not_driven_es2() -> &'static [(&'static str, &'static str)] {
     }
 }
 
-/// A scene of an instanced draw or of an occlusion query (ES 3.0), which a
+/// A scene of ES 3.0 textures (`--texture`: sized formats, base level, LOD
+/// clamps, swizzle), of an instanced draw or of an occlusion query, which a
 /// `report-es2` build has no calls for.
 fn es3_only(scene: &gl_scene::Scene) -> bool {
-    yakogl::REPORT_ES2 && scene.args.iter().any(|a| a == "--instances" || a.starts_with("--occlusion"))
+    yakogl::REPORT_ES2
+        && scene.args.iter().any(|a| a == "--texture" || a == "--instances" || a.starts_with("--occlusion"))
 }
 
 #[test]
