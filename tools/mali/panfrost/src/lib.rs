@@ -14,7 +14,8 @@
 //! (the `OsalOps` table a GL program installs); [`gl_tri`] is the GL
 //! program the binary `pf_gl` runs over it. [`instrument`] is the refusal
 //! instrument of a dEQP run, tools/mali/panthor-gles's own file, which the
-//! binary `pf_deqp` installs.
+//! binary `pf_deqp` installs. [`pictures`] is the scenes `pf_app` and
+//! `mesa_app` draw with ordinary application shaders.
 
 pub mod bundle;
 pub mod dev;
@@ -28,6 +29,7 @@ pub mod job;
 pub mod kick_dump;
 pub mod mock_g31;
 pub mod osal;
+pub mod pictures;
 pub mod tri;
 pub mod tri_shaders;
 pub mod uapi;
