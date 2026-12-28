@@ -6,6 +6,7 @@
 //! [`CallSite`]).
 
 /* the scope this code had in the one file: the parent's imports and items */
+use super::super::nir_builder::{channel, vec};
 use super::*;
 
 /// The built-ins whose front-end expansion is one opcode, the opcode of
@@ -649,6 +650,24 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         let out = b.alu_comps(op, comps, srcs);
         b.fp_math_ctrl = fp::FAST_MATH;
         Ok(out?)
+    }
+
+    fn derivative(&mut self, y: bool, v: builtins::Val) -> Result<builtins::Val, PassError> {
+        let t = &mut *self.t;
+        let n = usize::from(v.width);
+        let whole = t.b.sh.def(v.src.def).comps == v.width
+            && v.src.swizzle[..n].iter().enumerate().all(|(i, &c)| usize::from(c) == i);
+        let x = if whole { v.src.def } else { t.swizzle(v.src, v.width)? };
+        let bits = t.b.sh.def(x).bits;
+        let op = if y { NirIntrinsic::Ddy } else { NirIntrinsic::Ddx };
+        let ix = [Ix::Set(NirIndex::FpMathCtrl, i32::from(fp::FAST_MATH))];
+        let mut lanes = [DefId::NONE; 4];
+        for (c, l) in lanes.iter_mut().enumerate().take(n) {
+            let x = channel(&mut t.b, x, c as u8)?;
+            *l = t.b.intrinsic(op, 1, bits, &[x], &ix)?;
+        }
+        let def = if n == 1 { lanes[0] } else { vec(&mut t.b, &lanes[..n])? };
+        Ok(builtins::Val { src: AluSrc::from(def), width: v.width })
     }
 
     fn swizzle(&mut self, v: builtins::Val, lanes: &[u8]) -> Result<builtins::Val, PassError> {

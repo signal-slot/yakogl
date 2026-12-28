@@ -757,6 +757,8 @@ fn call(m: &Module<'_>, v: ValueId, name: &str, x: &[[f32; 4]], w: usize) -> Res
         ("pow", 2) => Ok(each(&|a| fold_libm::powf(a[0], a[1]))),
         ("sin", 1) => Ok(each(&|a| fold_libm::sinf(a[0]))),
         ("cos", 1) => Ok(each(&|a| fold_libm::cosf(a[0]))),
+        /* ir_expression_operation.py:575, :578; fwidth the sum of two */
+        ("dFdx" | "dFdy" | "fwidth", 1) => Ok(each(&|_| 0.0)),
         /* `sin(theta) / cos(theta)` (builtin_functions.cpp:6512-6519), a
          * float division of the two */
         ("tan", 1) => Ok(each(&|a| fold_libm::sinf(a[0]) / fold_libm::cosf(a[0]))),
