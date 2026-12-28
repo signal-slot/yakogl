@@ -27,34 +27,37 @@ use super::super::blend;
 use super::super::draw::{
     draw_box, push_word, sysval, ubo_block_bytes, Cull, DrawCall, PushWord, StencilFace, TargetFormat, Topology,
 };
-use super::super::frame::FrameError;
-use super::super::frame::FIXED_POINT_SIZE;
+use super::super::frame::{npot_divisor, FrameError, FIXED_POINT_SIZE};
 use super::super::genxml::v7::{
-    Attribute, AttributeBuffer, AttributeType, Blend, BlendEquation, BlendFixedFunction, BlendFunction, BlendMode,
-    BlendOperandA, BlendOperandB, BlendOperandC, BlendShader, ComputeJob, ComputeJobParameters, DepthSource, Draw,
-    DrawMode, Format, IndexType, IndexedVertexJob, InternalBlend, InternalConversion, Invocation, JobType,
-    LdVarPreload, MessagePreload, MessagePreloadRegisterFormat, MessageType, OcclusionMode, PixelKill,
-    PointSizeArrayFormat, Preload, Primitive, PrimitiveSize, RendererState, RgbComponentOrder,
-    ShaderRegisterAllocation, Stencil, TilerJob, TilerPointer, UniformBuffer, VarTexPreload, Viewport,
+    Attribute, AttributeBuffer, AttributeBufferContinuationNpot, AttributeType, Blend, BlendEquation,
+    BlendFixedFunction, BlendFunction, BlendMode, BlendOperandA, BlendOperandB, BlendOperandC, BlendShader, ComputeJob,
+    ComputeJobParameters, DepthSource, Draw, DrawMode, Format, IndexType, IndexedVertexJob, InternalBlend,
+    InternalConversion, Invocation, JobType, LdVarPreload, MessagePreload, MessagePreloadRegisterFormat, MessageType,
+    OcclusionMode, PixelKill, PointSizeArrayFormat, Preload, Primitive, PrimitiveSize, RendererState,
+    RgbComponentOrder, ShaderRegisterAllocation, Stencil, TilerJob, TilerPointer, UniformBuffer, VarTexPreload,
+    Viewport,
 };
 use super::frame::{local_storage_block, tile, tiler_context, Context, OpenFrame};
 use super::program::{AttributeBase, MessagePreload as Msg, Program, ProgramInfo, Stage, VaryingSlot};
 use super::target::TileFormat;
 use super::texture;
 
-/// A draw the builder does not build yet.
-pub const NOT_BUILT_INSTANCED: &str = "mali jm draw: instanced draws are not built yet";
+/// An instanced draw whose vertex and instance counts do not fit the
+/// Invocation's 32 bits together, or whose varying buffers do not fit 32
+/// bits.
+pub const NOT_BUILT_INSTANCES: &str = "mali jm draw: an instanced draw of more vertices than one job runs is not built";
 /// A blend Mesa runs in a blend shader, which the caller did not give
 /// (`DrawCall::blend_shader`: the arch-7 compile refused its key, or the
 /// key is not one it builds).
 pub const NOT_BUILT_BLEND_SHADER: &str = "mali jm draw: this blend's blend shader is not built";
 pub const NOT_BUILT_ALPHA_TO_COVERAGE: &str =
     "mali jm draw: alpha to coverage is not built (single-sampled targets only)";
-pub const NOT_BUILT_ATTRIBUTE_DIVISOR: &str = "mali jm draw: instance divisors are not built yet";
 /// A caller's input that breaks the contract.
 pub const INVALID_STAGE: &str = "mali jm draw: the vertex or fragment program is of the other stage";
 pub const INVALID_INDEX_BOUNDS: &str =
     "mali jm draw: an indexed draw needs its index bounds (min <= max), and a non-zero first vertex has no meaning there";
+pub const INVALID_ATTRIBUTE_OFFSET: &str =
+    "mali jm draw: a per-instance attribute's offset less the vertices before the draw's first does not fit 32 bits";
 pub const INVALID_UBO_COUNT: &str =
     "mali jm draw: a program's ubo_count leaves no room for its sysval or uniform block";
 pub const INVALID_PUSH: &str = "mali jm draw: a push word names a sysval slot or a uniform outside the stage's";
@@ -230,13 +233,121 @@ pub struct DrawBlocks {
 }
 
 /// The first and count of the vertices a draw shades, and Mesa's
-/// `offset_start` (G/pan_cmdstream.c:3387-3431, non-instanced).
+/// `offset_start` (G/pan_cmdstream.c:3387-3414).
 fn vertex_range(d: &DrawCall<'_, Program<'_>>, bounds: Option<IndexBounds>) -> Result<(u32, i32), FrameError> {
     match (d.indices, bounds) {
         (None, _) => Ok((d.vertex_count, d.first_vertex as i32)),
         (Some(_), Some([lo, hi])) if lo <= hi && d.first_vertex == 0 => Ok((hi - lo + 1, lo as i32)),
         (Some(_), _) => Err(FrameError::Invalid(INVALID_INDEX_BOUNDS)),
     }
+}
+
+/// `pan_padded_vertex_count` (L/pan_encoder.h:53-95): the vertices one
+/// instance of an instanced draw takes in the linear vertex number the
+/// hardware counts, rounded up to the (2p + 1) << r with p below 8 that
+/// the `Instance Size` and the modulus fields hold. 2^32 for a count whose
+/// round-up is that.
+fn padded_vertex_count(count: u32) -> u64 {
+    if count < 10 {
+        return u64::from(count);
+    }
+    if count < 20 {
+        return u64::from(count).next_multiple_of(2);
+    }
+    let n = 28 - count.leading_zeros();
+    let nibble = count >> n & 0xf;
+    match nibble >> 1 & 3 {
+        0 if nibble & 1 == 0 => 9 << n,
+        0 => 5 << (n + 1),
+        1 => 3 << (n + 2),
+        2 => 7 << (n + 1),
+        _ => 1u64 << (n + 4),
+    }
+}
+
+/// How a draw's vertices are numbered (`panfrost_draw_get_vertex_count`,
+/// G/pan_cmdstream.c:3416-3430).
+#[derive(Clone, Copy)]
+struct Instances {
+    count: u32,
+    /// Mesa's `padded_count`: the vertex count itself without instancing.
+    padded: u32,
+    /// The vertices of every instance together, padded: what the varying
+    /// buffers hold.
+    total: u32,
+}
+
+/// The [`Instances`] of a draw of `count` vertices an instance. With
+/// index-driven vertex shading the count is rounded up to 4 first, so that
+/// two instances' 16-byte positions share no cache line (:3419-3426).
+fn instances(count: u32, instance_count: u32, idvs: bool) -> Result<Instances, FrameError> {
+    if instance_count <= 1 {
+        return Ok(Instances { count: 1, padded: count, total: count });
+    }
+    let too_many = FrameError::NotBuilt(NOT_BUILT_INSTANCES);
+    let aligned = if idvs { count.checked_next_multiple_of(4).ok_or(too_many)? } else { count };
+    let padded = u32::try_from(padded_vertex_count(aligned)).map_err(|_| too_many)?;
+    let total = padded.checked_mul(instance_count).ok_or(too_many)?;
+    Ok(Instances { count: instance_count, padded, total })
+}
+
+/// The Invocation of a draw (`GENX(jm_launch_draw)`, G/pan_jm.c:964-980):
+/// the vertices less one, then for an instanced draw the instances less
+/// one above them (`pan_pack_work_groups_compute` of 1 by `count` by the
+/// instances, L/pan_encoder.h:183-247).
+fn invocation(count: u32, n: &Instances) -> Result<Invocation, FrameError> {
+    let i = Invocation {
+        invocations: count - 1,
+        workgroups_z_shift: 32,
+        thread_group_split: SPLIT_MIN_EFFICIENT,
+        ..Invocation::default()
+    };
+    if n.count <= 1 {
+        return Ok(i);
+    }
+    /* `util_logbase2_ceil` */
+    let bits = |v: u32| u32::BITS - (v - 1).leading_zeros();
+    let shift = bits(count);
+    if shift + bits(n.count) > 32 {
+        return Err(FrameError::NotBuilt(NOT_BUILT_INSTANCES));
+    }
+    Ok(Invocation { invocations: count - 1 | (n.count - 1) << shift, workgroups_z_shift: shift, ..i })
+}
+
+/// The Attribute Buffer of one attribute (`panfrost_emit_vertex_data`,
+/// G/pan_cmdstream.c:2393-2460), `base` its type, address, stride and size
+/// without instancing, and the continuation record an `1D NPOT Divisor`
+/// one has after it.
+///
+/// - One instance: a per-instance array is its first element for every
+///   vertex, stride 0.
+/// - Several: a per-vertex array repeats every `padded` vertices (`1D
+///   Modulus`), and a per-instance one moves on every `padded` times its
+///   divisor of them (`1D POT Divisor`, `1D NPOT Divisor`). A product past
+///   32 bits is past every vertex number a draw has, so such an array too
+///   is its first element (Mesa's product wraps there).
+fn attribute_buffer(
+    base: AttributeBuffer,
+    divisor: u32,
+    n: &Instances,
+) -> (AttributeBuffer, Option<AttributeBufferContinuationNpot>) {
+    let first_element = AttributeBuffer { stride: 0, ..base };
+    if n.count <= 1 {
+        return (if divisor != 0 { first_element } else { base }, None);
+    }
+    if divisor == 0 {
+        return (AttributeBuffer { type_: AttributeType::_1D_MODULUS, divisor: n.padded, ..base }, None);
+    }
+    let Some(hw) = n.padded.checked_mul(divisor) else { return (first_element, None) };
+    if hw.is_power_of_two() {
+        let divisor_r = hw.trailing_zeros();
+        return (AttributeBuffer { type_: AttributeType::_1D_POT_DIVISOR, divisor_r, ..base }, None);
+    }
+    let (divisor_r, divisor_e, divisor_numerator) = npot_divisor(hw);
+    (
+        AttributeBuffer { type_: AttributeType::_1D_NPOT_DIVISOR, divisor_r, divisor_e, ..base },
+        Some(AttributeBufferContinuationNpot { divisor_numerator, divisor, ..Default::default() }),
+    )
 }
 
 /// The per-target blend facts of `panfrost_create_blend_state`
@@ -601,13 +712,12 @@ pub fn add_draw(
         return Err(FrameError::Invalid(INVALID_STAGE));
     }
     let not_built = |c: bool, why| if c { Err(FrameError::NotBuilt(why)) } else { Ok(()) };
-    not_built(d.instance_count > 1, NOT_BUILT_INSTANCED)?;
     not_built(d.alpha_to_coverage, NOT_BUILT_ALPHA_TO_COVERAGE)?;
-    not_built(d.attributes.iter().any(|a| a.instance_divisor != 0), NOT_BUILT_ATTRIBUTE_DIVISOR)?;
     let (count, offset_start) = vertex_range(d, bounds)?;
     if count == 0 || d.instance_count == 0 {
         return Ok(None);
     }
+    let inst = instances(count, d.instance_count, vs.idvs)?;
     let t = open.target;
     let Some([minx, miny, maxx, maxy]) = draw_box(d, &t) else {
         return Ok(None);
@@ -629,11 +739,12 @@ pub fn add_draw(
     /* the varying buffers (`panfrost_bi_emit_varying_descriptor`,
      * G/pan_cmdstream.c:2840-2936): general (stride `generic_size_B`) and
      * position always, point size when written, one record a buffer and a
-     * zeroed one ("Suppress prefetch on Bifrost") */
+     * zeroed one ("Suppress prefetch on Bifrost"); every instance has its
+     * own vertices in them (:3484-3486) */
     let present = 1 << VARY_GENERAL | 1 << VARY_POSITION | u32::from(writes_psiz) << VARY_PSIZ;
     let stride = vs.info.varying_bytes;
     let vary_buf = |a: &mut Pool, stride: u32| -> Result<(Block, AttributeBuffer), FrameError> {
-        let size = stride * count;
+        let size = stride.checked_mul(inst.total).ok_or(FrameError::NotBuilt(NOT_BUILT_INSTANCES))?;
         let b = a.alloc(size as usize, 64)?;
         Ok((b, AttributeBuffer { type_: AttributeType::_1D, pointer: b.gpu, stride, size, ..Default::default() }))
     };
@@ -656,22 +767,47 @@ pub fn add_draw(
 
     /* the attributes (`panfrost_emit_vertex_data`, :2305-2555): one buffer
      * an attribute, its address rounded down to 64 bytes and the record's
-     * offset carrying the rest, the count rounded up to even, then an empty
-     * buffer that stops the Bifrost prefetch; unbound attributes the
-     * shader reads are constants */
+     * offset carrying the rest, the count rounded up to even (twice the
+     * count for an instanced draw: a divisor that is no power of two takes
+     * two records, the first at an even index), then an empty buffer that
+     * stops the Bifrost prefetch; unbound attributes the shader reads are
+     * constants */
     let nbufs = d.attributes.len();
     let records = (vs.attribute_count as usize).max(nbufs);
-    let attr_bufs = desc.alloc(AttributeBuffer::LENGTH * (nbufs.next_multiple_of(2) + 1), 64)?;
+    let instanced = inst.count > 1;
+    let room = if instanced { nbufs * 2 } else { nbufs.next_multiple_of(2) } + 1;
+    let attr_bufs = desc.alloc(AttributeBuffer::LENGTH * room, 64)?;
     out.attribute_buffers = Some(attr_bufs);
     let attributes = if records == 0 { None } else { Some(desc.alloc(Attribute::LENGTH * records, 64)?) };
     out.attributes = attributes;
+    /* the next record of the buffer array (Mesa's `k`) */
+    let mut at_buf = 0;
     for (i, a) in d.attributes.iter().enumerate() {
         let raw = a.buffer.gpu + u64::from(a.offset);
         let addr = raw & !63;
         let size = (u64::from(a.buffer.size) + (raw - addr)).saturating_sub(u64::from(a.offset)) as u32;
         let buf =
             AttributeBuffer { type_: AttributeType::_1D, pointer: addr, stride: a.stride, size, ..Default::default() };
-        desc.write(attr_bufs, i * AttributeBuffer::LENGTH, &buf.pack()?)?;
+        let (buf, continuation) = attribute_buffer(buf, a.instance_divisor, &inst);
+        if continuation.is_some() {
+            /* "Records with continuations must be aligned" (:2435) */
+            at_buf = usize::next_multiple_of(at_buf, 2);
+        }
+        let buffer_index = at_buf as u32;
+        desc.write(attr_bufs, at_buf * AttributeBuffer::LENGTH, &buf.pack()?)?;
+        at_buf += 1;
+        if let Some(c) = continuation {
+            desc.write(attr_bufs, at_buf * AttributeBuffer::LENGTH, &c.pack()?)?;
+            at_buf += 1;
+        }
+        /* the hardware adds `offset_start` to the element's number, which
+         * for a per-instance array counts instances: taken off again
+         * ("per-instance data needs to be offset in response to a delayed
+         * start in an indexed draw", :2538-2542) */
+        let delay =
+            if instanced && a.instance_divisor != 0 { i64::from(buf.stride) * i64::from(offset_start) } else { 0 };
+        let offset =
+            i32::try_from((raw - addr) as i64 - delay).map_err(|_| FrameError::Invalid(INVALID_ATTRIBUTE_OFFSET))?;
         /* the format of `components` 32-bit floats (pan_format.c:451-454:
          * R32F, RG32F, RGB32F, RGBA32F; the component order RGB1 below four),
          * or of 32-bit integers for an int or uint input, whose load
@@ -693,12 +829,7 @@ pub fn add_draw(
             (AttributeBase::Uint, 3) => Format::RGB32UI,
             (AttributeBase::Uint, _) => Format::RGBA32UI,
         };
-        let rec = Attribute {
-            buffer_index: i as u32,
-            offset_enable: true,
-            format: f.0 << 12 | order.0,
-            offset: (raw - addr) as i32,
-        };
+        let rec = Attribute { buffer_index, offset_enable: true, format: f.0 << 12 | order.0, offset };
         if let Some(at) = attributes {
             desc.write(at, i * Attribute::LENGTH, &rec.pack()?)?;
         }
@@ -707,7 +838,7 @@ pub fn add_draw(
      * packed with its defaults (a 1D buffer at 0) right after the last
      * buffer, the even-rounding's spare slot after it left zero
      * (:2498-2500) */
-    desc.write(attr_bufs, nbufs * AttributeBuffer::LENGTH, &AttributeBuffer::default().pack()?)?;
+    desc.write(attr_bufs, at_buf * AttributeBuffer::LENGTH, &AttributeBuffer::default().pack()?)?;
     if let Some(at) = attributes {
         for i in nbufs..records {
             /* MALI_PACK_FMT(CONSTANT, 0000, L) */
@@ -850,13 +981,9 @@ pub fn add_draw(
     let tiler = tiler_context(desc, ctx, open)?;
 
     /* the job (`GENX(jm_launch_draw)`, G/pan_jm.c:951-1027) */
-    let invocation = Invocation {
-        invocations: count - 1,
-        workgroups_z_shift: 32,
-        thread_group_split: SPLIT_MIN_EFFICIENT,
-        ..Invocation::default()
-    }
-    .pack()?;
+    let invocation = invocation(count, &inst)?.pack()?;
+    /* `jm_emit_draw_descs` (:461-473) */
+    let instance_size = if instanced { inst.padded } else { 1 };
     let points = d.primitive == Topology::Points;
     let lines = d.primitive.lines();
     let psiz_array = writes_psiz && points;
@@ -907,6 +1034,7 @@ pub fn add_draw(
         varyings: varyings_or_0(out.fragment_varyings),
         varying_buffers: if out.fragment_varyings.is_some() { vary_bufs.gpu } else { 0 },
         thread_storage: tls,
+        instance_size,
         offset_start,
         uniform_buffers: tables[1].map_or(0, |b| b.gpu),
         push_uniforms: varyings_or_0(push[1]),
@@ -923,6 +1051,7 @@ pub fn add_draw(
         varyings: varyings_or_0(out.vertex_varyings),
         varying_buffers: if out.vertex_varyings.is_some() { vary_bufs.gpu } else { 0 },
         thread_storage: tls,
+        instance_size,
         offset_start,
         uniform_buffers: tables[0].map_or(0, |b| b.gpu),
         push_uniforms: varyings_or_0(push[0]),

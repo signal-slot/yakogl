@@ -5147,11 +5147,6 @@ pub static yakogl_backend_mali: YakoglBackend = V10_TABLE;
 /// (this back end's, or a copy a test's instrument wrapped) less what jm/
 /// refuses at the draw, so that the GL core reports it as absent:
 ///
-/// - no divisor above 1 in one draw: the core draws such a draw instance by
-///   instance, each divisor array a constant. An instanced draw without one
-///   still reaches jm/, which refuses it by name
-///   (`jm::draw::NOT_BUILT_INSTANCED`): the contract has no word for a back
-///   end that draws none;
 /// - no occlusion counter (`jm_path::NOT_BUILT_JM_QUERY`): glBeginQuery
 ///   refuses the two occlusion targets;
 /// - no multisampled renderbuffer (`jm::frame::NOT_BUILT_TARGET`), in an
@@ -5163,7 +5158,6 @@ pub static yakogl_backend_mali: YakoglBackend = V10_TABLE;
 fn jm_table(base: YakoglBackend) -> YakoglBackend {
     YakoglBackend {
         name: c"Arm Mali Bifrost (arch 7)".as_ptr(),
-        max_instance_divisor: 1,
         query_begin: None,
         query_end: None,
         query_result: None,

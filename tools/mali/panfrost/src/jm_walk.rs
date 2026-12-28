@@ -784,6 +784,7 @@ impl Walk<'_> {
             };
             let ty = AttributeType(u32::from(b[0]) & 0x3f);
             let arm: &[&str] = match ty {
+                AttributeType::_1D_MODULUS => &["Divisor"],
                 AttributeType::_1D_POT_DIVISOR => &["Divisor R"],
                 AttributeType::_1D_NPOT_DIVISOR => &["Divisor P", "Divisor R"],
                 _ => &[],

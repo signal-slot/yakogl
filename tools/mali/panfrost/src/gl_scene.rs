@@ -26,21 +26,23 @@
 //! `--indices`, from a client array or `--element-buffer`'s element buffer;
 //! `--no-colour` leaves the colour attachment out), glFlush; `--second-frame` draws again into the kept
 //! target and flushes, after `--second-clear`'s clear (scissored by
-//! `--second-clear-scissor`, masked by `--second-clear-mask`) or `--second-clear-buffer`'s. `--occlusion` and `--target xrgb8888` (a pbuffer)
-//! are not driven here: such a scene is reported as not run.
+//! `--second-clear-scissor`, masked by `--second-clear-mask`) or `--second-clear-buffer`'s. `--instances`, `--divisors`, `--vertices` and `--first` are
+//! gl_ref.py's instanced draws, `--occlusion` and `--occlusion-across` its queries around one draw and around both frames'
+//! (of an ES 3.00 shader pair: the ES 2.0 extension's calls are not driven here). `--target xrgb8888` (a pbuffer)
+//! is not driven here: such a scene is reported as not run.
 
 use std::ffi::CString;
 use std::path::Path;
 
 use yakogl::gl::buffer::{glBindBuffer, glBufferData, glGenBuffers};
 use yakogl::gl::consts::*;
-use yakogl::gl::draw::{glDrawArrays, glDrawElements};
+use yakogl::gl::draw::{glDrawArrays, glDrawArraysInstanced, glDrawElements, glDrawElementsInstanced};
 use yakogl::gl::egl::{
     eglChooseConfig, eglCreateContext, eglCreatePbufferSurface, eglDestroyContext, eglDestroySurface, eglGetDisplay,
     eglInitialize, eglMakeCurrent,
 };
 use yakogl::gl::egl_consts::*;
-use yakogl::gl::es3::{glClearBufferfv, glClearBufferiv, glClearBufferuiv};
+use yakogl::gl::es3::{glBeginQuery, glClearBufferfv, glClearBufferiv, glClearBufferuiv, glEndQuery, glGenQueries};
 use yakogl::gl::framebuffer::{
     glBindFramebuffer, glBindRenderbuffer, glCheckFramebufferStatus, glDrawBuffers, glFramebufferRenderbuffer,
     glFramebufferTexture2D, glGenFramebuffers, glGenRenderbuffers, glRenderbufferStorage,
@@ -61,7 +63,9 @@ use yakogl::gl::texture::{
     glActiveTexture, glBindTexture, glCompressedTexImage2D, glGenTextures, glTexImage2D, glTexParameteri,
 };
 use yakogl::gl::types::*;
-use yakogl::gl::vertex::{glEnableVertexAttribArray, glVertexAttrib4f, glVertexAttribIPointer, glVertexAttribPointer};
+use yakogl::gl::vertex::{
+    glEnableVertexAttribArray, glVertexAttrib4f, glVertexAttribDivisor, glVertexAttribIPointer, glVertexAttribPointer,
+};
 
 /// One line of jm_ref/scenes.txt.
 #[derive(Clone, Debug)]
@@ -303,6 +307,17 @@ struct Args {
     etc1: bool,
     /// `--attrib-bindings`: glBindAttribLocation's (name, location) pairs.
     bindings: Option<Vec<(String, u32)>>,
+    /// `--instances N`: the instanced draw calls.
+    instances: Option<GLsizei>,
+    /// `--divisors`: one an attribute.
+    divisors: Option<Vec<u32>>,
+    /// `--vertices N` and `--first F`.
+    vertices: Option<GLsizei>,
+    first: GLint,
+    /// `--occlusion`: a query around each draw; `--occlusion-across`: one
+    /// around both frames'.
+    occlusion: bool,
+    across: bool,
     /// `--draws N`: the draw made N times into the frame (1 when absent).
     /// This driver's own, for a frame no excerpt holds (gl_ref.py has no
     /// such option): tests/jm_split.rs.
@@ -442,6 +457,18 @@ fn parse(args: &[String]) -> Result<Args, String> {
             }
             "--clear-only" => {
                 g.clear_only = true;
+                i -= 1;
+            }
+            "--instances" => g.instances = Some(v.parse().map_err(|_| "gl_scene: --instances N")?),
+            "--divisors" => g.divisors = Some(ints(v)?.iter().map(|&d| d as u32).collect()),
+            "--vertices" => g.vertices = Some(v.parse().map_err(|_| "gl_scene: --vertices N")?),
+            "--first" => g.first = v.parse().map_err(|_| "gl_scene: --first F")?,
+            "--occlusion" => {
+                g.occlusion = true;
+                i -= 1;
+            }
+            "--occlusion-across" => {
+                g.across = true;
                 i -= 1;
             }
             "--draws" => g.draws = Some(v.parse().map_err(|_| "gl_scene: --draws N")?),
@@ -621,6 +648,19 @@ fn attribute_integers(vs: &str) -> Vec<Option<GLenum>> {
         .collect()
 }
 
+/// The components of each attribute, float to vec4 (gl_ref.py
+/// `attribute_sizes_es3`).
+fn attribute_sizes(vs: &str) -> Result<Vec<GLint>, String> {
+    let size = |l: &str| match l.trim_end_matches(';').split_whitespace().rev().nth(1) {
+        Some("float") => Ok(1),
+        Some("vec2") => Ok(2),
+        Some("vec3") => Ok(3),
+        Some("vec4") => Ok(4),
+        _ => Err(format!("{NOT_DRIVEN}: --divisors with {l}")),
+    };
+    attribute_lines(vs).map(size).collect()
+}
+
 /// The attribute declarations of a vertex shader without their storage
 /// qualifier, one a line: `attribute`, or `in` in GLSL ES 3.00.
 fn attribute_lines(vs: &str) -> impl Iterator<Item = &str> {
@@ -766,7 +806,9 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
     let lost0 = yakogl::backend::yakogl_gpu_work_lost();
     let refused0 = yakogl::backend::yakogl_draws_refused();
     let (w, h) = g.size;
-    let zeros = [0f32; 6 * 16];
+    let vertices = g.vertices.unwrap_or(6);
+    let held = (g.first + vertices).max(6) as usize;
+    let zeros = vec![0f32; held * 16];
     // SAFETY: plain GL calls on this thread, in order; every client array
     // lives until the flush that builds the frame reading it.
     unsafe {
@@ -983,17 +1025,58 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
             glBufferData(GL_ELEMENT_ARRAY_BUFFER, data.len() as GLsizeiptr, data.as_ptr().cast(), GL_STATIC_DRAW);
             gl_error("element buffer")?;
         }
-        /* the attributes: six zero vec4s each, or one zeroed buffer */
-        let vbo_bytes = vec![0u8; 6 * 16 * names.len().max(1)];
+        /* the attributes: `held` zero vec4s each, or one zeroed buffer */
+        let vbo_bytes = vec![0u8; held * 16 * names.len().max(1)];
         if g.interleaved {
             let stride = 16 * names.len() as GLsizei;
             let mut vbo = 0;
             glGenBuffers(1, &mut vbo);
             glBindBuffer(GL_ARRAY_BUFFER, vbo);
-            glBufferData(GL_ARRAY_BUFFER, (6 * stride) as GLsizeiptr, vbo_bytes.as_ptr().cast(), GL_STATIC_DRAW);
+            glBufferData(
+                GL_ARRAY_BUFFER,
+                (held as GLsizei * stride) as GLsizeiptr,
+                vbo_bytes.as_ptr().cast(),
+                GL_STATIC_DRAW,
+            );
             for k in 0..names.len() {
                 glVertexAttribPointer(k as GLuint, 4, GL_FLOAT, 0, stride, (16 * k) as *const core::ffi::c_void);
                 glEnableVertexAttribArray(k as GLuint);
+            }
+            glBindBuffer(GL_ARRAY_BUFFER, 0);
+        } else if let Some(divisors) = &g.divisors {
+            /* gl_ref.py `instance_layout`: a buffer of the vertices' floats
+             * and one of the instances' */
+            let sizes = attribute_sizes(&vs_text)?;
+            if sizes.len() != divisors.len() {
+                return Err("gl_scene: --divisors: one an attribute".into());
+            }
+            let mut stride = [0usize; 2];
+            let places: Vec<(usize, usize)> = sizes
+                .iter()
+                .zip(divisors)
+                .map(|(&n, &d)| {
+                    let b = usize::from(d != 0);
+                    stride[b] += 4 * n as usize;
+                    (b, stride[b] - 4 * n as usize)
+                })
+                .collect();
+            let least = divisors.iter().filter(|&&d| d != 0).min();
+            let records = least.map_or(0, |&d| (g.instances.unwrap_or(1) as u32).div_ceil(d) as usize);
+            let mut vbos = [0; 2];
+            glGenBuffers(2, vbos.as_mut_ptr());
+            for (b, bytes) in [held * stride[0], records * stride[1]].into_iter().enumerate() {
+                if bytes != 0 {
+                    let data = vec![0u8; bytes];
+                    glBindBuffer(GL_ARRAY_BUFFER, vbos[b]);
+                    glBufferData(GL_ARRAY_BUFFER, bytes as GLsizeiptr, data.as_ptr().cast(), GL_STATIC_DRAW);
+                }
+            }
+            for (k, ((&n, &d), (b, off))) in sizes.iter().zip(divisors).zip(places).enumerate() {
+                let (k, at) = (k as GLuint, core::ptr::without_provenance(off));
+                glBindBuffer(GL_ARRAY_BUFFER, vbos[b]);
+                glVertexAttribPointer(k, n, GL_FLOAT, 0, stride[b] as GLsizei, at);
+                glEnableVertexAttribArray(k);
+                glVertexAttribDivisor(k, d);
             }
             glBindBuffer(GL_ARRAY_BUFFER, 0);
         } else if g.bindings.is_some() {
@@ -1086,23 +1169,43 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
             4 => GL_UNSIGNED_INT,
             _ => GL_UNSIGNED_SHORT,
         };
-        let draw = || match (&g.indices, g.element_offset) {
-            (Some((size, idx)), Some(off)) => {
-                glDrawElements(g.prim, idx.len() as GLsizei, ty(*size), core::ptr::without_provenance(off))
-            }
-            (Some((4, idx)), None) => {
-                glDrawElements(g.prim, idx.len() as GLsizei, GL_UNSIGNED_INT, idx.as_ptr().cast())
-            }
-            (Some((1, idx)), None) => {
-                let idx8: Vec<u8> = idx.iter().map(|&x| x as u8).collect();
-                glDrawElements(g.prim, idx8.len() as GLsizei, GL_UNSIGNED_BYTE, idx8.as_ptr().cast())
-            }
-            (Some((_, idx)), None) => {
-                let idx16: Vec<u16> = idx.iter().map(|&x| x as u16).collect();
-                glDrawElements(g.prim, idx16.len() as GLsizei, GL_UNSIGNED_SHORT, idx16.as_ptr().cast())
-            }
-            (None, _) => glDrawArrays(g.prim, 0, 6),
+        let elements = |n: usize, ty: GLenum, at: *const core::ffi::c_void| match g.instances {
+            Some(i) => glDrawElementsInstanced(g.prim, n as GLsizei, ty, at, i),
+            None => glDrawElements(g.prim, n as GLsizei, ty, at),
         };
+        let mut query = 0;
+        if g.occlusion || g.across {
+            glGenQueries(1, &mut query);
+        }
+        let draw = || {
+            if g.occlusion {
+                glBeginQuery(GL_ANY_SAMPLES_PASSED, query);
+            }
+            match (&g.indices, g.element_offset) {
+                (Some((size, idx)), Some(off)) => {
+                    elements(idx.len(), ty(*size), core::ptr::without_provenance(off));
+                }
+                (Some((4, idx)), None) => elements(idx.len(), GL_UNSIGNED_INT, idx.as_ptr().cast()),
+                (Some((1, idx)), None) => {
+                    let idx8: Vec<u8> = idx.iter().map(|&x| x as u8).collect();
+                    elements(idx8.len(), GL_UNSIGNED_BYTE, idx8.as_ptr().cast());
+                }
+                (Some((_, idx)), None) => {
+                    let idx16: Vec<u16> = idx.iter().map(|&x| x as u16).collect();
+                    elements(idx16.len(), GL_UNSIGNED_SHORT, idx16.as_ptr().cast());
+                }
+                (None, _) if g.instances.is_some() || g.divisors.is_some() => {
+                    glDrawArraysInstanced(g.prim, g.first, vertices, g.instances.unwrap_or(1));
+                }
+                (None, _) => glDrawArrays(g.prim, g.first, vertices),
+            }
+            if g.occlusion {
+                glEndQuery(GL_ANY_SAMPLES_PASSED);
+            }
+        };
+        if g.across {
+            glBeginQuery(GL_ANY_SAMPLES_PASSED, query);
+        }
         if !g.clear_only {
             for _ in 0..g.draws.unwrap_or(1) {
                 draw();
@@ -1137,6 +1240,9 @@ pub fn run(dir: &Path, scene: &Scene) -> Result<SceneRun, String> {
                 gl_error("second clear")?;
             }
             draw();
+            if g.across {
+                glEndQuery(GL_ANY_SAMPLES_PASSED);
+            }
             glFlush();
         }
     }

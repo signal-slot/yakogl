@@ -76,6 +76,12 @@ fn not_driven_es2() -> &'static [(&'static str, &'static str)] {
     }
 }
 
+/// A scene of an instanced draw (ES 3.0), which a `report-es2` build has no
+/// calls for.
+fn es3_only(scene: &gl_scene::Scene) -> bool {
+    yakogl::REPORT_ES2 && scene.args.iter().any(|a| a == "--instances")
+}
+
 #[test]
 fn the_gl_path_builds_mesa_s_frames() {
     mock_g31::install();
@@ -97,7 +103,7 @@ fn the_gl_path_builds_mesa_s_frames() {
     }
     for (sdir, scene) in all {
         names.insert(scene.name.clone());
-        if NOT_DRIVEN.iter().chain(not_driven_es2()).any(|(n, _)| *n == scene.name) {
+        if NOT_DRIVEN.iter().chain(not_driven_es2()).any(|(n, _)| *n == scene.name) || es3_only(&scene) {
             continue;
         }
         if yakogl::REPORT_ES2 && scene.es3_target() {

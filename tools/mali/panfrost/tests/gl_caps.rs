@@ -5,9 +5,8 @@
 //! (`mali::backend::jm_table`) and the facts beside it, over the installed
 //! one (pf_deqp's instrument has wrapped it by then), so an ES 3.0 context
 //! is told of one draw buffer, no samples, no occlusion counter, no integer
-//! colour target and no 4x config, where arch 10's table reports each. A
-//! divisor above 1 goes to jm/ instance by instance, which it draws; a
-//! draw it does not build is still refused by name. When jm/ gains one of
+//! colour target and no 4x config, where arch 10's table reports each. An
+//! instanced draw is one draw of jm/, whatever its divisors. When jm/ gains one of
 //! these, its table and this test change together.
 //!
 //! `cargo test -p yakogl-mali-panfrost --test gl_caps`
@@ -89,13 +88,11 @@ fn a_g31_reports_what_the_job_manager_path_draws() {
         glEnableVertexAttribArray(1);
         glVertexAttribPointer(1, 4, GL_FLOAT, 0, 0, col.as_ptr().cast());
         let refused = yakogl_draws_refused();
-        glVertexAttribDivisor(1, 2);
-        glDrawArraysInstanced(GL_TRIANGLES, 0, 3, 4);
-        assert_eq!((glGetError(), yakogl_draws_refused() - refused), (GL_NO_ERROR, 0), "divisor 2 by instance");
-        glVertexAttribDivisor(1, 1);
-        glDrawArraysInstanced(GL_TRIANGLES, 0, 3, 2);
-        assert_eq!(glGetError(), GL_INVALID_OPERATION, "divisor 1 is one instanced draw, which jm/ refuses");
-        assert_eq!(yakogl_draws_refused() - refused, 1);
+        for divisor in [1, 2, 3] {
+            glVertexAttribDivisor(1, divisor);
+            glDrawArraysInstanced(GL_TRIANGLES, 0, 3, 2 * divisor as GLsizei);
+            assert_eq!((glGetError(), yakogl_draws_refused() - refused), (GL_NO_ERROR, 0), "divisor {divisor}");
+        }
 
         glUseProgram(0);
         assert_ne!(eglTerminate(dpy), 0);
