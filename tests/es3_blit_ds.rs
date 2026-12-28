@@ -666,6 +666,45 @@ fn a_depth_renderbuffer_is_written_through_the_back_end() {
     release(&[sfb, dfb], &[src], &[rb]);
 }
 
+/// Between a renderbuffer's plane, floats, and a depth texture the GL core
+/// stores as 24-bit words (`backend::GLES_TEXFMT_Z24X8`, on a back end that
+/// samples the class), both ways: each depth to its nearest word, each word
+/// to its depth.
+#[test]
+fn depth_between_a_renderbuffer_and_a_texture_of_words_is_converted() {
+    use backend::{gles_texfmt_bit, GLES_TEXFMT_Z24X8, TEST_EXTRA_SAMPLED};
+    use std::sync::atomic::Ordering::Relaxed;
+    let _g = context_rw();
+    TEST_EXTRA_SAMPLED.store(gles_texfmt_bit(GLES_TEXFMT_Z24X8), Relaxed);
+    let word = |v: f32| (f64::from(v) * 16_777_215.0).round() as u32;
+    let (rfb, rb) = renderbuffer_fbo(GL_DEPTH_COMPONENT24, GL_DEPTH_ATTACHMENT, 6, 6);
+    let id = renderbuffer_ds_id(rb);
+    let tex = depth_texture(D24, 6, 6, |_, _| 0.0);
+    TEST_EXTRA_SAMPLED.store(0, Relaxed);
+    let tfb = texture_fbo(tex, false);
+    let r = [0, 0, 6, 6];
+    let all = || (0..6).flat_map(|y| (0..6).map(move |x| (x, y)));
+
+    keep_plane(id, backend::DS_PLANE_DEPTH, 6, 6, bits(src_depth));
+    bind(rfb, tfb);
+    blit(r, r, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    assert_eq!(err(), GL_NO_ERROR);
+    for (x, y) in all() {
+        assert_eq!(texel(tex, x, y).to_bits(), word(src_depth(x, y)), "({x}, {y}) of the texture");
+        set_texel(tex, x, y, f32::from_bits(word(dst_depth(x, y))));
+    }
+
+    bind(tfb, rfb);
+    blit(r, r, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    assert_eq!(err(), GL_NO_ERROR);
+    let plane = floats(kept_plane(id, backend::DS_PLANE_DEPTH));
+    for ((x, y), got) in all().zip(plane) {
+        let want = (f64::from(word(dst_depth(x, y))) / 16_777_215.0) as f32;
+        assert_eq!(got, want, "({x}, {y}) of the plane");
+    }
+    release(&[rfb, tfb], &[tex], &[rb]);
+}
+
 /// Depth between renderbuffers under a scissor, from a plane the back end
 /// keeps for the source.
 #[test]

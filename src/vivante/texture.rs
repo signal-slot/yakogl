@@ -174,6 +174,9 @@ pub fn gc_texfmt(format: u8) -> GcTexfmt {
          * D24X8 with no INT_FILTER (etnaviv_format.c:180, :320); a stray
          * binding of the class samples the black texel, by name. */
         crate::backend::GLES_TEXFMT_D24S8 => f.decoded = false,
+        /* a fixed-point depth's words, in no set but the Mali's arch-7 one:
+         * the GL core keeps such a texture R32F here */
+        crate::backend::GLES_TEXFMT_Z24X8 => f.decoded = false,
         /* the compressed sRGB blocks: the block row of the linear twin
          * (etnaviv looks a format up by its linear twin, etnaviv_format.c:278,
          * so SRGB8_ETC2 is EXT_NONE as ETC2_RGB8 is, :244, and

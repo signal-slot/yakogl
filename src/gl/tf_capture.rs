@@ -67,6 +67,7 @@ use crate::backend::{
     GLES_TEXFMT_RGB10A2, GLES_TEXFMT_RGB10A2UI, GLES_TEXFMT_RGB565, GLES_TEXFMT_RGB9E5, GLES_TEXFMT_RGBA16F,
     GLES_TEXFMT_RGBA16I, GLES_TEXFMT_RGBA16UI, GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA32I, GLES_TEXFMT_RGBA32UI,
     GLES_TEXFMT_RGBA8, GLES_TEXFMT_RGBA8I, GLES_TEXFMT_RGBA8UI, GLES_TEXFMT_RGBA8_SNORM, GLES_TEXFMT_SRGB8_A8,
+    GLES_TEXFMT_Z24X8,
 };
 use crate::shaderc::online::arena::{AVec, Arena};
 use crate::shaderc::online::eval::{self, Fault, Frame, Inputs, Sink, TexLevel, TexLookup, TexelSource};
@@ -74,6 +75,7 @@ use crate::shaderc::online::fmath;
 use crate::shaderc::online::ir::{IoSlot, Module, Op, ScalarType, TexDim};
 use crate::shaderc::online::{lower, sema::Stage, store};
 use crate::shaderc::SHC_UNIFORM_NO_BLOCK;
+use yakogl_core::ds_retention;
 
 /// One buffer a captured draw writes: its slot, the byte where this draw's
 /// first vertex goes (the binding's offset plus what was written since
@@ -1142,6 +1144,7 @@ pub(super) fn decode(p: &[u8], texfmt: u8, bgra: bool) -> Option<Texel> {
         GLES_TEXFMT_RGBA16F => Texel::F([h(0), h(2), h(4), h(6)]),
         GLES_TEXFMT_R16F => Texel::F([h(0), 0.0, 0.0, 1.0]),
         GLES_TEXFMT_R32F => Texel::F([f(0), 0.0, 0.0, 1.0]),
+        GLES_TEXFMT_Z24X8 => Texel::F([ds_retention::unorm24_depth(u32_at(0)), 0.0, 0.0, 1.0]),
         GLES_TEXFMT_RGBA32F => Texel::F([f(0), f(4), f(8), f(12)]),
         GLES_TEXFMT_R11G11B10F => {
             let [r, g, b] = unpack_r11g11b10f(u32_at(0));

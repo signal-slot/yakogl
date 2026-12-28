@@ -2513,11 +2513,14 @@ fn texel_format(texfmt: u8) -> Option<TexelFormat> {
     Some(match texfmt {
         GLES_TEXFMT_RGBA8 => texels(Format::RGBA8_UNORM, Order::RGBA, TexelLayout::Texel32, ALL),
         GLES_TEXFMT_SRGB8_A8 => srgb(texels(Format::RGBA8_UNORM, Order::RGBA, TexelLayout::Texel32, ALL)),
-        /* the GL core's storage of every depth texture (texture.rs: R32F
-         * texels the CPU resolve writes, `mali_depth_resolve`), and ES
-         * 3.0's GL_R32F; a depth texture of the ES 2.0 surface reads (d, d,
+        /* the GL core's storage of a depth texture (texture.rs: R32F
+         * texels the CPU resolve writes, `mali_depth_resolve`; a float
+         * depth's alone on arch 7), and ES 3.0's GL_R32F; a depth texture of the ES 2.0 surface reads (d, d,
          * d, 1) through [`frame::SWIZZLE_RRR1`] */
         GLES_TEXFMT_R32F => texels(Format::R32F, Order::RGB1, TexelLayout::Texel32, R),
+        /* a fixed-point depth's words (`gpu::mali::SAMPLED_TEXFMTS_JM`), the
+         * descriptor of a depth buffer sampled in place (`depth_texture`) */
+        GLES_TEXFMT_Z24X8 => texels(Format::Z24X8_UNORM, Order::RGBA, TexelLayout::Texel32, R),
         GLES_TEXFMT_R16F => texels(Format::R16F, Order::RGB1, TexelLayout::Texel16, R),
         /* GL_RGB16F and GL_RG16F too, stored with the missing channels
          * filled (docs/notes/mali-float-textures.md section 2) */
@@ -2720,9 +2723,6 @@ fn needs_copy(t: &backend::GlesTextureBind) -> bool {
     if t.depth_id != 0 {
         return false;
     }
-    if compared_depth(t) == Some(ComparedDepth::Fixed) {
-        return true;
-    }
     let Some(f) = texel_format(t.format) else { return false };
     if is_volume(t) {
         return is_volume_texel(&f);
@@ -2730,35 +2730,15 @@ fn needs_copy(t: &backend::GlesTextureBind) -> bool {
     (0..levels_of(t)).any(|l| level_at(t, &f, l).is_none_or(|a| a.pitch % TEXTURE_ROW_ALIGN as usize != 0))
 }
 
-/// The depth a job manager's compare reads ([`compared_depth`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ComparedDepth {
-    /// DEPTH_COMPONENT32F's: the GL core's R32F words, read in place as Z32
-    /// (Mesa 26.2.1 pan_format.c:588).
-    Float,
-    /// A fixed-point depth's: the GL core keeps it in R32F words too, whose
-    /// compare leaves the reference as it is, and GL clamps it to [0, 1]
-    /// (ES 3.0.6 3.8.15.1). A UNORM format's compare does that, so the
-    /// words are copied to Z24X8 UNORM ([`z24x8`]).
-    Fixed,
-}
-
-/// The depth format `t`'s compare needs on a job manager's GPU, or None
-/// without a compare, for a format that is no depth, and on a command
-/// stream frontend's GPU, whose R32F descriptors the board's traces pin
-/// (gl_test case 218).
-fn compared_depth(t: &backend::GlesTextureBind) -> Option<ComparedDepth> {
-    let compared = yakogl_core::gpu::mali::job_manager()
-        && t.depth_id == 0
-        && t.format == backend::GLES_TEXFMT_R32F
-        && compare_of(t).is_some();
-    compared.then_some(if t.compare_op & 8 != 0 { ComparedDepth::Fixed } else { ComparedDepth::Float })
-}
-
-/// A depth of [0, 1] as a Z24X8 UNORM word, rounded to the nearest
-/// (`util_format_z24x8_unorm_pack_z_float`'s value).
-fn z24x8(z: f32) -> u32 {
-    (f64::from(z.clamp(0.0, 1.0)) * f64::from(0xff_ffff) + 0.5) as u32
+/// Whether a job manager's GPU reads `t` through a compare as a float depth:
+/// the GL core's R32F words of a DEPTH_COMPONENT32F texture, described in
+/// place as Z32 (Mesa 26.2.1 pan_format.c:588), whose compare leaves the
+/// reference as it is. A fixed-point depth, whose reference GL clamps to
+/// [0, 1] (ES 3.0.6 3.8.15.1), is Z24X8 words from its upload or its render
+/// on ([`backend::GLES_TEXFMT_Z24X8`]). Never on a command stream frontend's
+/// GPU, whose R32F descriptors the board's traces pin (gl_test case 218).
+fn compared_float_depth(t: &backend::GlesTextureBind) -> bool {
+    yakogl_core::gpu::mali::job_manager() && t.format == backend::GLES_TEXFMT_R32F && compare_of(t).is_some()
 }
 
 /// The end of the storage a copy reads: the last level's (every face's).
@@ -3011,10 +2991,8 @@ pub(super) fn texture_of(
         return Err(FrameError::Invalid(INVALID_TEXTURE_STORAGE));
     }
     let mut f = f.ok_or(FrameError::NotBuilt(NOT_BUILT_TEXTURE_FORMAT))?;
-    let compared = compared_depth(t);
-    if let Some(depth) = compared {
-        let format = if depth == ComparedDepth::Fixed { Format::Z24X8_UNORM } else { Format::Z32 };
-        f.format = format.0 << 12 | RgbComponentOrder::RGBA.0;
+    if compared_float_depth(t) {
+        f.format = Format::Z32.0 << 12 | RgbComponentOrder::RGBA.0;
     }
     let too_big = FrameError::NotBuilt(frame::NOT_BUILT_TEXTURE_SIZE);
     let mut level = [frame::TextureLevel::default(); frame::MAX_TEXTURE_LEVELS];
@@ -3044,14 +3022,7 @@ pub(super) fn texture_of(
             let b = data.alloc(dst * rows, u64::from(TEXTURE_ROW_ALIGN))?;
             for y in 0..rows {
                 let at = a.off + y * a.pitch;
-                let row = &texels[at..at + a.row_bytes];
-                if compared != Some(ComparedDepth::Fixed) {
-                    data.write(b, y * dst, row)?;
-                    continue;
-                }
-                for (x, z) in row.as_chunks::<4>().0.iter().enumerate() {
-                    data.write(b, y * dst + 4 * x, &z24x8(f32::from_le_bytes(*z)).to_le_bytes())?;
-                }
+                data.write(b, y * dst, &texels[at..at + a.row_bytes])?;
             }
             *lv = frame::TextureLevel { gpu: b.gpu, row_stride: dst as u32 };
         }
@@ -3143,9 +3114,11 @@ fn sampled(
 /// ([`frame::SampledTexture::compare`]): `compare_op`'s bits 0-2 are GL's
 /// code less GL_NEVER, which is the `Func` value; bit 4 is GL_NONE, no
 /// compare (src/gl/draw.rs `compare_op`). Bit 3, a fixed-point depth whose
-/// reference GL clamps to [0, 1], is a job manager's to read
-/// ([`compared_depth`]); a command stream frontend's GPU compares every
-/// depth texture's R32F texels, and no reference pins that clamp there yet.
+/// reference GL clamps to [0, 1], needs no reading: on a job manager's GPU
+/// such a texture is Z24X8 UNORM words, whose compare clamps
+/// ([`compared_float_depth`]); a command stream frontend's GPU compares
+/// every depth texture's R32F texels, and no reference pins that clamp there
+/// yet.
 fn compare_of(t: &backend::GlesTextureBind) -> Option<Func> {
     (t.compare_op & 16 == 0).then_some(Func(u32::from(t.compare_op & 7)))
 }

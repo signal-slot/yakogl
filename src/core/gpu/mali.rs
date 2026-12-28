@@ -39,8 +39,10 @@ pub const SAMPLED_TEXFMTS: u32 =
 /// trio), which the formats that fall back to them ask for, and every ES 3.0
 /// class in the format Mesa 26.2.1's v7 table gives its pipe format
 /// (pan_format.c:231-241, 388-454, 528; `mali::backend::texel_format`), the
-/// packed one- and two-channel ones included. Left out, with what the GL core does
-/// instead:
+/// packed one- and two-channel ones included; and a fixed-point depth as the
+/// Z24X8 UNORM words its compare needs (pan_format.c's Z24X8_UNORM row,
+/// [`crate::backend::GLES_TEXFMT_Z24X8`]). Left out, with what the GL core
+/// does instead:
 ///
 /// - RGB10A2: a class in this set is a colour target too
 ///   (`backend::rt_format_drawable`), which src/mali/jm/ does not render yet;
@@ -54,6 +56,7 @@ pub const SAMPLED_TEXFMTS_JM: u64 = {
         GLES_TEXFMT_RGBA16F,
         GLES_TEXFMT_R16F,
         GLES_TEXFMT_R32F,
+        GLES_TEXFMT_Z24X8,
         GLES_TEXFMT_RGBA32F,
         GLES_TEXFMT_R11G11B10F,
         GLES_TEXFMT_RGB9E5,

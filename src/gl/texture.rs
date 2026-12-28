@@ -30,9 +30,11 @@ use crate::backend::{
     GLES_TEXFMT_ETC2_RGB, GLES_TEXFMT_ETC2_RGBA, GLES_TEXFMT_ETC2_SRGB_RGB, GLES_TEXFMT_ETC2_SRGB_RGBA, GLES_TEXFMT_L8,
     GLES_TEXFMT_LA8, GLES_TEXFMT_R16F, GLES_TEXFMT_R32F, GLES_TEXFMT_R8, GLES_TEXFMT_RG8, GLES_TEXFMT_RGB10A2,
     GLES_TEXFMT_RGB565, GLES_TEXFMT_RGBA16F, GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA8, GLES_TEXFMT_SRGB8_A8,
+    GLES_TEXFMT_Z24X8,
 };
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
 use crate::util::{self, Global};
+use yakogl_core::ds_retention;
 
 /// The texture targets ES 3.0 adds to the two of ES 2.0: a `report-es2` build
 /// refuses them with GL_INVALID_ENUM in every call that takes a texture target
@@ -223,7 +225,8 @@ fn depth_texel(src: &[u8], type_: GLenum) -> f32 {
     }
 }
 
-/// Expand one source row into a float texel format (RGBA16F / R16F / R32F).
+/// Expand one source row into a float texel format (RGBA16F / R16F / R32F)
+/// or a fixed-point depth's words (Z24X8).
 /// `src` holds `w` texels of `src_bpp(format, type)` bytes, `dst` room for
 /// `w` texels of the texel format.
 fn convert_row_float(dst: &mut [u8], src: &[u8], w: u32, format: GLenum, type_: GLenum, texfmt: u8) {
@@ -238,6 +241,8 @@ fn convert_row_float(dst: &mut [u8], src: &[u8], w: u32, format: GLenum, type_: 
             }
         } else if texfmt == GLES_TEXFMT_R16F {
             dst[x * 2..x * 2 + 2].copy_from_slice(&float_to_half(v[0]).to_ne_bytes());
+        } else if texfmt == GLES_TEXFMT_Z24X8 {
+            dst[x * 4..x * 4 + 4].copy_from_slice(&ds_retention::depth_unorm24(v[0]).to_ne_bytes());
         } else {
             dst[x * 4..x * 4 + 4].copy_from_slice(&v[0].to_ne_bytes());
         }
@@ -840,10 +845,17 @@ pub(crate) fn resolve_depth(c: &mut GlContext, ti: usize) {
     let bytes = image_bytes(t, level as u32);
     let Some(off) = image_off(t, level as u32, layer) else { return };
     let dst = (t.mem.cpu as *mut u8).wrapping_add(off);
-    // SAFETY: `dst` is the image's storage, `h` rows of `pitch` floats
+    let id = context::ds_object_id(t.serial, true);
+    // SAFETY: `dst` is the image's storage, `h` rows of `pitch` texels
     // (`image_off` checked them against the allocation); the kicks using it
     // completed.
-    let rc = unsafe { backend::depth_resolve(context::ds_object_id(t.serial, true), dst as *mut f32, w, h, pitch) };
+    let rc = unsafe {
+        if t.texfmt == GLES_TEXFMT_Z24X8 {
+            resolve_depth_words(id, dst as *mut u32, w, h, pitch)
+        } else {
+            backend::depth_resolve(id, dst as *mut f32, w, h, pitch)
+        }
+    };
     if rc == 0 {
         // SAFETY: the bytes just written, inside the allocation.
         unsafe { osal::cache_flush(dst as *mut c_void, bytes) };
@@ -855,14 +867,53 @@ pub(crate) fn resolve_depth(c: &mut GlContext, ti: usize) {
     framebuffer::set_depth_resolved(c, ti, kick);
 }
 
+/// `backend::depth_resolve` into a texture's Z24X8 words at `dst`: the
+/// back end answers floats, which go through scratch memory of the words'
+/// own depths (the texels it does not write keep theirs) and back, exactly
+/// (`ds_retention::depth_unorm24`). The entry's return code, or -1 when
+/// there is no scratch memory.
+///
+/// # Safety
+/// `dst` holds `h` rows of `pitch` words, `w <= pitch`, that no kick uses.
+unsafe fn resolve_depth_words(id: u32, dst: *mut u32, w: u32, h: u32, pitch: u32) -> i32 {
+    let (cols, rows) = (w as usize, h as usize);
+    let Some(mut m) = super::blit::scratch_zeroed(cols * rows * 4) else { return -1 };
+    let floats = m.cpu as *mut f32;
+    let each = |f: &dyn Fn(*mut u32, *mut f32)| {
+        for y in 0..rows {
+            for x in 0..cols {
+                f(dst.wrapping_add(y * pitch as usize + x), floats.wrapping_add(y * cols + x));
+            }
+        }
+    };
+    // SAFETY: `each` hands over texels of the caller's rows and of the
+    // scratch memory, `w` x `h` floats at a pitch of `w`.
+    each(&|word, z| unsafe { z.write(ds_retention::unorm24_depth(word.read())) });
+    // SAFETY: as above.
+    let rc = unsafe { backend::depth_resolve(id, floats, w, h, w) };
+    if rc == 0 {
+        // SAFETY: as above.
+        each(&|word, z| unsafe { word.write(ds_retention::depth_unorm24(z.read())) });
+    }
+    osal::gpu_free(&mut m);
+    rc
+}
+
+/// Is `texfmt` a store of a depth texture's texels, one float or one 24-bit
+/// word (`backend::fixed_depth_texfmt`), four bytes either way?
+pub(crate) fn is_depth_store(texfmt: u8) -> bool {
+    matches!(texfmt, GLES_TEXFMT_R32F | GLES_TEXFMT_Z24X8)
+}
+
 /// A live depth texture whose rendered depth lives in the backend's buffer
 /// until it is resolved ([`resolve_depth`]): GL_DEPTH_COMPONENT or
-/// GL_DEPTH_STENCIL kept as R32F texels the CPU can reach, or will reach
-/// once its deferred storage is allocated ([`ensure_storage`]).
+/// GL_DEPTH_STENCIL kept as R32F texels or Z24X8 words
+/// ([`is_depth_store`]) the CPU can reach, or will reach once its deferred
+/// storage is allocated ([`ensure_storage`]).
 fn depth_texture_rendered(t: &GlTexture) -> bool {
     t.used
         && matches!(t.format, GL_DEPTH_COMPONENT | GL_DEPTH_STENCIL)
-        && t.texfmt == GLES_TEXFMT_R32F
+        && is_depth_store(t.texfmt)
         && (!t.mem.cpu.is_null() || t.storage_deferred)
 }
 
@@ -877,7 +928,7 @@ fn depth_texture_rendered(t: &GlTexture) -> bool {
 fn defers_storage(target: GLenum, format: GLenum, texfmt: u8, w: u32, h: u32, pixels: *const c_void) -> bool {
     target == GL_TEXTURE_2D
         && matches!(format, GL_DEPTH_COMPONENT | GL_DEPTH_STENCIL)
-        && texfmt == GLES_TEXFMT_R32F
+        && is_depth_store(texfmt)
         && pixels.is_null()
         && w != 0
         && h != 0
@@ -1140,14 +1191,15 @@ fn note_depth_texels_written(t: &mut GlTexture) {
 }
 
 /// What a draw whose depth attachment is `a` hands its backend as
-/// `GlesDraw::depth_texels` / `depth_texels_pitch`: the attached level's
-/// texels of a depth texture the CPU wrote since the backend's plane
-/// matched them ([`note_depth_texels_written`]), or (null, 0). The rows are
-/// those of the attached face or layer of the level (`a.layer`, image 0 of a
-/// 2D texture), `ds_w` x `ds_h` (draw.rs `ds_identity` sizes the draw by the
+/// `GlesDraw::depth_texels` / `depth_texels_pitch` /
+/// `depth_texels_unorm24`: the attached level's texels of a depth texture
+/// the CPU wrote since the backend's plane matched them
+/// ([`note_depth_texels_written`]), or (null, 0, false). The rows are those
+/// of the attached face or layer of the level (`a.layer`, image 0 of a 2D
+/// texture), `ds_w` x `ds_h` (draw.rs `ds_identity` sizes the draw by the
 /// same level).
-pub(crate) fn depth_seed(c: &GlContext, a: &GlAttachment) -> (*const f32, u32) {
-    const NONE: (*const f32, u32) = (core::ptr::null(), 0);
+pub(crate) fn depth_seed(c: &GlContext, a: &GlAttachment) -> (*const f32, u32, bool) {
+    const NONE: (*const f32, u32, bool) = (core::ptr::null(), 0, false);
     if a.type_ != GL_TEXTURE {
         return NONE;
     }
@@ -1167,7 +1219,7 @@ pub(crate) fn depth_seed(c: &GlContext, a: &GlAttachment) -> (*const f32, u32) {
     if pitch < (t.width >> level).max(1) {
         return NONE;
     }
-    ((t.mem.cpu as *const u8).wrapping_add(off) as *const f32, pitch)
+    ((t.mem.cpu as *const u8).wrapping_add(off) as *const f32, pitch, t.texfmt == GLES_TEXFMT_Z24X8)
 }
 
 /// The bytes one image (a face or layer, or the whole level of a 2D texture)
@@ -1405,7 +1457,12 @@ fn texels_writable(t: &GlTexture) -> bool {
         && t.block_bytes == 0
         && (matches!(
             t.texfmt,
-            GLES_TEXFMT_RGBA8 | GLES_TEXFMT_SRGB8_A8 | GLES_TEXFMT_RGBA16F | GLES_TEXFMT_R16F | GLES_TEXFMT_R32F
+            GLES_TEXFMT_RGBA8
+                | GLES_TEXFMT_SRGB8_A8
+                | GLES_TEXFMT_RGBA16F
+                | GLES_TEXFMT_R16F
+                | GLES_TEXFMT_R32F
+                | GLES_TEXFMT_Z24X8
         ) || is_narrow(t.texfmt)
             || es3_formats::by_index(t.es3_fmt).is_some())
 }
@@ -3127,7 +3184,7 @@ unsafe fn texture_write_rect(
         }
         return ok;
     }
-    if matches!(t.texfmt, GLES_TEXFMT_RGBA16F | GLES_TEXFMT_R16F | GLES_TEXFMT_R32F) {
+    if matches!(t.texfmt, GLES_TEXFMT_RGBA16F | GLES_TEXFMT_R16F | GLES_TEXFMT_R32F | GLES_TEXFMT_Z24X8) {
         /* float texels: converted a row at a time through the CPU view (or
          * a stack row when there is none) */
         const FROW_MAX: u32 = 64;
@@ -3313,7 +3370,8 @@ unsafe fn texture_write_rect_owned(
                 // SAFETY: n texels of the application's row j from texel x0.
                 let s = core::slice::from_raw_parts(at, n as usize * sbpp);
                 es3_formats::convert_row(e, t.texfmt, s, format, type_, n as usize, &mut row)
-            } else if matches!(t.texfmt, GLES_TEXFMT_RGBA16F | GLES_TEXFMT_R16F | GLES_TEXFMT_R32F) {
+            } else if matches!(t.texfmt, GLES_TEXFMT_RGBA16F | GLES_TEXFMT_R16F | GLES_TEXFMT_R32F | GLES_TEXFMT_Z24X8)
+            {
                 // SAFETY: as above.
                 let s = core::slice::from_raw_parts(at, n as usize * sbpp);
                 convert_row_float(&mut row, s, n, format, type_, t.texfmt);
@@ -7622,7 +7680,9 @@ fn sized_format(internalformat: GLenum) -> Option<(GLenum, GLenum, u8)> {
          * GL_INVALID_VALUE where a complete framebuffer was required. */
         GL_BGRA_EXT | GL_BGRA8_EXT => (GL_BGRA_EXT, u8_, rgba8),
         /* Depth textures: one float per texel, the depth in [0, 1] (R32F
-         * storage, which every backend samples as (d, 0, 0, 1): "Depth
+         * storage), or a fixed-point depth's 24-bit word where the back end
+         * samples that (`backend::fixed_depth_texfmt`). Every backend
+         * samples either as (d, 0, 0, 1): "Depth
          * textures ... can be treated as RED textures during texture
          * filtering and application", ES 3.0.6 3.8.8), so a shadow look-up compares
          * the value that was uploaded. The type is the format's own transfer
@@ -7631,10 +7691,14 @@ fn sized_format(internalformat: GLenum) -> Option<(GLenum, GLenum, u8)> {
          * one a depth attachment is the format recorded here (a render writes
          * depth through the ISP's own buffer, keyed by the texture). Until
          * 2026-09-26 the texels were not stored at all and read as 0. */
-        GL_DEPTH_COMPONENT16 => (GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT, GLES_TEXFMT_R32F),
-        GL_DEPTH_COMPONENT24 | GL_DEPTH_COMPONENT => (GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, GLES_TEXFMT_R32F),
+        GL_DEPTH_COMPONENT16 => (GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT, backend::fixed_depth_texfmt()),
+        GL_DEPTH_COMPONENT24 | GL_DEPTH_COMPONENT => {
+            (GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, backend::fixed_depth_texfmt())
+        }
         GL_DEPTH_COMPONENT32F => (GL_DEPTH_COMPONENT, GL_FLOAT, GLES_TEXFMT_R32F),
-        GL_DEPTH24_STENCIL8 | GL_DEPTH_STENCIL => (GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, GLES_TEXFMT_R32F),
+        GL_DEPTH24_STENCIL8 | GL_DEPTH_STENCIL => {
+            (GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, backend::fixed_depth_texfmt())
+        }
         GL_DEPTH32F_STENCIL8 => (GL_DEPTH_STENCIL, GL_FLOAT_32_UNSIGNED_INT_24_8_REV, GLES_TEXFMT_R32F),
         /* the ES 3.0 formats of es3_formats: None here also when the back
          * end samples none of the format's storage classes
@@ -7802,11 +7866,12 @@ fn es3_sub_image_check(c: &mut GlContext, ti: usize, format: GLenum, type_: GLen
             (!es3_formats::only_for_new_formats(format, type_) || is_rgb5_a1_word(format, type_))
                 /* GL_FLOAT pairs only with the sized float formats (table
                  * 3.2: R16F, R32F, RGBA16F, RGBA32F here, the rest are in
-                 * es3_formats) and depth, all stored as a float texel
-                 * format; GL_OES_texture_float is not claimed, so an
+                 * es3_formats) and depth, stored as a float texel format or
+                 * Z24X8; GL_OES_texture_float is not claimed, so an
                  * unsized or 8-bit colour texture refuses it (dEQP-GLES3
                  * negative_api.texture.texsubimage2d/3d) */
-                && (type_ != GL_FLOAT || matches!(texfmt, GLES_TEXFMT_RGBA16F | GLES_TEXFMT_R16F | GLES_TEXFMT_R32F))
+                && (type_ != GL_FLOAT
+                    || matches!(texfmt, GLES_TEXFMT_RGBA16F | GLES_TEXFMT_R16F | GLES_TEXFMT_R32F | GLES_TEXFMT_Z24X8))
         }
     };
     if !ok {

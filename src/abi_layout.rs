@@ -399,6 +399,7 @@ const _: () = assert!(offset_of!(crate::backend::GlesDraw, clear_stencil_write_m
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, instance_id) == 3564);
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, sample_mask) == 3568);
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, alpha_to_coverage) == 3569);
+const _: () = assert!(offset_of!(crate::backend::GlesDraw, depth_texels_unorm24) == 3570);
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, target_pitch) == 3572);
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, occlusion_query) == 3576);
 const _: () = assert!(offset_of!(crate::backend::GlesDraw, target_cpu) == 3584);
