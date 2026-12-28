@@ -104,6 +104,7 @@ mod rows16;
 mod s1_bcd;
 mod sampler_after_struct;
 mod sampler_instruct;
+mod sampler_params;
 mod sampler_struct;
 mod sdyn_local;
 mod sel_misc;

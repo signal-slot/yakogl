@@ -111,27 +111,23 @@ const MESA_ON_THE_PATH: &[(&str, &str)] = &[
     /* more uniform words than the FAU holds: the rest load from the UBO
      * as Mesa's (tests/mali_snir_uapi_random.rs) */
     ("deqp_snir_suni_rnd21", OUT_OF_SCRATCH),
+    /* a sampler array inside an array of structures, linked */
+    ("deqp_snir_suni_rnd3", OUT_OF_SCRATCH),
+    ("deqp_snir_suni_rnd79", OUT_OF_SCRATCH),
 ];
 
-/// The stops of the programs the path still refuses, since their samplers
-/// in nested arrays of structures are linked (tests/mali_snir_sampler_aoa.rs)
-/// and the vectorizer keeps a block's accesses with no fixed limit: the
-/// back end's instruction table and the uniform block's table of loads
-/// (both a fixed size).
-const LONG_PROGRAM: &str = "a program longer than the back end's 1536-instruction table";
-/// rnd23 stopped at "more than 128 loads of the uniform block" until
-/// UboLayout::from_loads took any number of loads (ac5444053, reverted by
-/// 6ca37a73e only because of this pin); it now stops at the next site.
+/// The stop of the program the path still refuses, since its samplers in
+/// nested arrays of structures are linked (tests/mali_snir_sampler_aoa.rs)
+/// and its loads of the uniform block have no fixed count: it reads past
+/// the 512 words of the block (mali/fau.rs `UBO_WORDS`; Mesa's
+/// `MAX_UBO_WORDS` is 4096).
 const BLOCK_ROWS: &str = "a uniform block of more than 256 rows";
 
 /// Each group-E program the path still refuses, and where it stops.
 const STILL_REFUSED: &[(&str, &str)] = &[
-    /* a sampler array inside an array of structures, linked */
-    ("deqp_snir_suni_rnd3", LONG_PROGRAM),
     /* a sampler in an array of structures inside an array of structures,
      * linked */
     ("deqp_snir_suni_rnd23", BLOCK_ROWS),
-    ("deqp_snir_suni_rnd79", LONG_PROGRAM),
     /* rnd24 and rnd41 (a structure's sampler the stage does not look
      * up) are Mesa's words: tests/mali_snir_struct_sampler.rs */
 ];
