@@ -1450,22 +1450,27 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                  #11251 J2)",
             ));
         }
-        /* a constant of a lowered tree is its fp16 value (precision.rs) */
-        let base = if self.half && base == BaseType::Float {
-            Self::half_constant(&mut values[..n as usize]);
-            BaseType::Float16
-        } else {
-            base
-        };
-        let var = self.const_temp(base, &values[..n as usize])?;
-        let deref = self.b.deref_var(var)?;
-        let def = self.load_deref(deref, n)?;
+        let def = self.constant_read(base, &mut values[..n as usize])?;
         /* read through two swizzles of it: the inner `mov` (statements.rs
          * `inner_swizzle`) */
         if whole.is_some() {
             return self.inner_swizzle(v, Val { def, swz: [0, 1, 2, 3] });
         }
         Ok(Val { def, swz: [0, 1, 2, 3] })
+    }
+
+    /// A read of a `const_temp` of `values`, a float's its fp16 value in a
+    /// lowered tree (precision.rs).
+    fn constant_read(&mut self, base: BaseType, values: &mut [u64]) -> Result<DefId, PassError> {
+        let base = if self.half && base == BaseType::Float {
+            Self::half_constant(values);
+            BaseType::Float16
+        } else {
+            base
+        };
+        let var = self.const_temp(base, values)?;
+        let deref = self.b.deref_var(var)?;
+        self.load_deref(deref, values.len() as u8)
     }
 
     /// Build with `f` at `at`, then go on where the builder was (after what

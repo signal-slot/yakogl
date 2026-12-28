@@ -193,7 +193,7 @@ pub(super) fn calls<'a>(
         /* the GLSL width of each argument: a vector one is the call's
          * (length's, its dot product's); a float one is read in one lane
          * into every lane, a scalar operand in the splat table (a constant:
-         * by its swizzle) */
+         * by its swizzle, when the built-in has such an overload) */
         let gw = if builtins::DOT_WIDE.contains(&name) { dot } else { width };
         let of = |v: ValueId| match (int_bool::base_of(m, v), ra) {
             (BaseType::Float, _) => builtins::Of::Float,
@@ -208,7 +208,9 @@ pub(super) fn calls<'a>(
         for (k, a) in srcs.iter().enumerate() {
             let lanes = &a.swizzle[..usize::from(gw.clamp(1, 4))];
             let one = lanes.iter().all(|&c| c == lanes[0]);
-            let scalar = gw == 1 || (one && (is_const(a.val) || m.splat_of(a.val) == Some(Splat::Scalar)));
+            let scalar = gw == 1
+                || (one
+                    && ((is_const(a.val) && builtins::takes_float(name)) || m.splat_of(a.val) == Some(Splat::Scalar)));
             let w = if scalar { 1 } else { gw };
             let bits = match m.def(a.val) {
                 Some(&Op::ConstI32(b)) => Some(a.swizzle.map(|c| b[c as usize & 3] as u32)),
@@ -778,10 +780,21 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         let t = &mut *self.t;
         let a = *t.m.origin_args_of(self.c.args).get(k).ok_or(shape("a built-in's argument"))?;
         let width = self.c.widths[k];
-        if !is_konst(t.m, a.val) {
-            t.remake(a.val)?;
-        }
-        let src = t.src(a, width)?;
+        let lanes = &a.swizzle[..usize::from(width.clamp(1, 4))];
+        let src = match t.m.def(a.val) {
+            /* `vec3(2.2)`, a vector constant that the front end reads in
+             * one lane: every overload with a float here takes it as one
+             * ([`builtins::takes_float`]) */
+            Some(Op::ConstF32(b)) if width > 1 && lanes.iter().all(|&c| c == lanes[0]) => {
+                let mut values = [u64::from(b[usize::from(lanes[0] & 3)]); 4];
+                AluSrc::from(t.constant_read(BaseType::Float, &mut values[..lanes.len()])?)
+            }
+            _ if is_konst(t.m, a.val) => t.src(a, width)?,
+            _ => {
+                t.remake(a.val)?;
+                t.src(a, width)?
+            }
+        };
         let swizzled = self.c.swizzled >> k & 1 != 0;
         let src = t.param_src_of(ValueId(self.c.r), a, width, src, swizzled)?;
         Ok(builtins::Val { src, width })
