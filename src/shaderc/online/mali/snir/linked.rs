@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! A program's two shaders translated and linked once, for all its
+//! compiles. Mesa has one shader a stage from the link and the driver's
+//! create, and each compile clones it (`panfrost_shader_compile`,
+//! pan_shader.c:105): the position and the varying program differ only
+//! after that, and the fragment shader's compile takes the vertex shader's
+//! varying layout alone. [`link`] is the steps up to there,
+//! [`Linked::vertex`] a compile's clone; a shader's last compile takes the
+//! shader itself.
+//!
+//! The front end's modules and the tables of the translation and the link
+//! go before the compiles, which hold the two linked shaders and their own
+//! copy: less than the link held.
+
+use super::io_link::VaryingLink;
+use super::link_varyings::{Place, Placement};
+use super::pipeline::{self, LinkedPair};
+use super::product::{ahead_of_link, at_ssa, at_ssa_keyed, front, precisions, Fp16, Sources};
+use super::{compact_linked, mode, PassError, Rows, Shader};
+use crate::shaderc::online::arena::Arena;
+use crate::shaderc::online::ir::Module;
+use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
+
+type R<T> = Result<T, PassError>;
+
+fn oom<E>(_: E) -> PassError {
+    PassError::Mali(super::super::MaliError::OutOfScratch)
+}
+
+/// A program linked once ([`link`]): its two shaders, which each compile
+/// copies or, a shader's last one, takes, and what the compiles read
+/// besides. The fragment shader has one compile and is the larger one of
+/// most programs, so it goes first: its compile then holds the linked
+/// vertex shader, and the vertex shader's hold nothing of it.
+pub struct Linked<'a> {
+    pub a: &'a Arena<'a>,
+    /// Where the program starts in the arena, and where its fragment
+    /// shader does, above all else.
+    mark: usize,
+    fs_mark: usize,
+    /// None once their last compiles took them.
+    vs: Option<Shader<'a, 'a>>,
+    fs: Option<Shader<'a, 'a>>,
+    pub pair: LinkedPair,
+    /// The stages' uniform rows: all the compiles read of the front end's
+    /// modules, which are gone.
+    vs_rows: Rows<'a>,
+    fs_rows: Rows<'a>,
+}
+
+impl<'a> Linked<'a> {
+    /// The fragment shader, for its compile, and the place in the arena
+    /// above which that compile holds it and its own tables alone. Before
+    /// the vertex shader's compiles.
+    pub fn take_fragment(&mut self) -> R<(Shader<'a, 'a>, usize)> {
+        Ok((self.fs.take().ok_or(GONE)?, self.fs_mark))
+    }
+
+    /// The fragment shader's compile is over: all it held goes.
+    ///
+    /// # Safety
+    /// Nothing allocated in the arena since [`link`] is read again, nor the
+    /// fragment shader.
+    pub unsafe fn fragment_done(&mut self) -> R<()> {
+        let vs = self.vs.as_mut().ok_or(GONE)?;
+        // SAFETY: the caller's contract; the vertex shader and the rows are
+        // all that is read of the program from here on.
+        unsafe { compact_linked(self.a, &mut [vs], &mut [&mut self.vs_rows, &mut self.fs_rows], self.mark) }?;
+        Ok(())
+    }
+
+    /// A copy of the vertex shader, for a compile that is not its last, and
+    /// the place in the arena as [`Linked::take_fragment`] gives it.
+    pub fn vertex(&self) -> R<(Shader<'a, 'a>, usize)> {
+        let at = self.a.used();
+        Ok((self.vs.as_ref().ok_or(GONE)?.duplicate()?, at))
+    }
+
+    /// The vertex shader, for the program's last compile, and the place in
+    /// the arena as [`Linked::take_fragment`] gives it once the compile has
+    /// read the rows ([`Linked::vs_module`]).
+    pub fn take_vertex(&mut self) -> R<(Shader<'a, 'a>, usize)> {
+        let mut vs = self.vs.take().ok_or(GONE)?;
+        vs.instrs_to_far_end()?;
+        Ok((vs, self.mark))
+    }
+
+    pub fn vs_module(&self) -> Module<'_> {
+        Module { uniforms: self.vs_rows.as_slice(), ..Module::empty(SHC_STAGE_VERTEX) }
+    }
+
+    pub fn fs_module(&self) -> Module<'_> {
+        Module { uniforms: self.fs_rows.as_slice(), ..Module::empty(SHC_STAGE_FRAGMENT) }
+    }
+}
+
+/// A compile asked for a shader after its last one.
+const GONE: PassError = PassError::Refused { pass: "a linked program", shape: "a shader its last compile took" };
+
+/// Program `src` through the front end, the translation and the link in the
+/// arena `a`, for `arch`: of what it allocates, the [`Linked`] alone stays,
+/// at the arena's top. `mag_switch` is the vertex shader's
+/// ([`at_ssa_keyed`]).
+///
+/// The vertex shader comes first and runs its passes ahead of the link
+/// ([`ahead_of_link`]), so that the fragment shader's translation, the
+/// deepest step, works above a small shader.
+pub fn link<'a>(a: &'a Arena<'a>, src: Sources<'_>, arch: u32, mag_switch: u32) -> R<Linked<'a>> {
+    let mark = a.used();
+    let (vm, bound) = front(SHC_STAGE_VERTEX, src.vs, src.map, a)?;
+    let (fm, _) = front(SHC_STAGE_FRAGMENT, src.fs, None, a)?;
+    let fp16v = Fp16::of(SHC_STAGE_VERTEX, src.vs, a).ok_or_else(|| oom(()))?;
+    let fp16f = Fp16::of(SHC_STAGE_FRAGMENT, src.fs, a).ok_or_else(|| oom(()))?;
+    let placement = Placement::of(&vm, &fm, a)?;
+    let places: &[Place] = placement.places(&fm, a)?;
+    /* the uniform rows and the room of the precision lists come before the
+     * shaders */
+    let mut vs_rows = Rows::new();
+    vs_rows.extend_from_slice(a, vm.uniforms).map_err(oom)?;
+    let mut fs_rows = Rows::new();
+    fs_rows.extend_from_slice(a, fm.uniforms).map_err(oom)?;
+    let vs_room = a.alloc_filled(vm.outputs.len(), (0u8, 0u8, 0u8)).map_err(oom)?;
+    let fs_room = a.alloc_filled(fm.inputs.len(), (0u8, 0u8, 0u8)).map_err(oom)?;
+    let fs_prec = a.alloc_filled(fm.inputs.len(), (0u8, 0u8)).map_err(oom)?;
+    let shaders = a.used();
+    let mut vs = at_ssa_keyed(&vm, &fm, &fp16v, bound, mag_switch, a)?;
+    let vs_prec = precisions(&vs, mode::SHADER_OUT, vs_room, a)?;
+    ahead_of_link(&mut vs, arch)??;
+    let mut fs = at_ssa(&fm, &vm, &fp16f, None, a)?;
+    let fs_prec3 = precisions(&fs, mode::SHADER_IN, fs_room, a)?;
+    let fs_prec = &mut fs_prec[..fs_prec3.len()];
+    for (o, x) in fs_prec.iter_mut().zip(fs_prec3) {
+        *o = (x.0, x.2);
+    }
+    let link = VaryingLink { fs_precision: Some(fs_prec), vs_precision: Some(vs_prec), places: Some(places) };
+    // SAFETY: the modules, the places and the precisions lie below
+    // `shaders`; above it only the two shaders are read again.
+    let pair = unsafe { pipeline::link_pair(&mut vs, &mut fs, arch, &link, shaders) }?;
+    /* the compiles hold the vertex shader, or copy it: without the entries
+     * the link's passes left dead */
+    vs.sweep_dead();
+    fs.sweep_dead();
+    // SAFETY: what this function allocated above `mark` is not read again
+    // but for the two shaders, the rows and the rows' names: `pair` holds
+    // no reference, and nothing else is returned.
+    let mut pack =
+        |vs: &mut _, fs: &mut _| unsafe { compact_linked(a, &mut [vs, fs], &mut [&mut vs_rows, &mut fs_rows], mark) };
+    let fs_mark = match pack(&mut vs, &mut fs)? {
+        Some(at) => at,
+        /* a table of the vertex shader that grew in the link lies above one
+         * of the fragment shader's: this one moves up whole */
+        None => {
+            fs.instrs_from_far_end()?;
+            fs = fs.duplicate()?;
+            pack(&mut vs, &mut fs)?.ok_or_else(|| oom(()))?
+        }
+    };
+    Ok(Linked { a, mark, fs_mark, vs: Some(vs), fs: Some(fs), pair, vs_rows, fs_rows })
+}

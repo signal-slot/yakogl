@@ -30,6 +30,8 @@ mod compile_bifrost_tests;
 mod deqp_measure_tests;
 #[cfg(test)]
 mod from_ir_call_tests;
+#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
+mod linked;
 pub mod loop_cap;
 pub mod pan_lower_tex;
 pub mod pipeline;
