@@ -1059,10 +1059,12 @@ mod programs {
     }
 
     /// `pan_blend_type_from_nir` (src/panfrost/lib/pan_blend.c:646-667); a
-    /// target not written reads F32, as the frame builder's tests leave it.
+    /// target the program does not write has type 0, whose format is 0, F16
+    /// (:649-650).
     fn blend_format(t: u8) -> RegisterFileFormat {
         let t = AluType(t);
         match (t.base(), t.size()) {
+            _ if t.0 == 0 => RegisterFileFormat::F16,
             (AluType::FLOAT, 16) => RegisterFileFormat::F16,
             (AluType::INT, 32) => RegisterFileFormat::I32,
             (AluType::UINT, 32) => RegisterFileFormat::U32,

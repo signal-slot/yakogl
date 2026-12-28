@@ -729,13 +729,15 @@ impl Walk<'_> {
         self.fields(&format!("{path}/rsd"), &rsd);
         if stage == Stage::Fragment {
             for rt in 0..self.rt_count {
-                self.blend(&format!("{path}/blend/{rt}"), gpu + 64 + 16 * u64::from(rt));
+                self.blend(&format!("{path}/blend/{rt}"), gpu + 64 + 16 * u64::from(rt), rsd.shader.shader);
             }
         }
         Some(rsd)
     }
 
-    fn blend(&mut self, path: &str, gpu: u64) {
+    /// `program`: the fragment program's address. A blend shader's return
+    /// address lies in the program, so its line is the offset there.
+    fn blend(&mut self, path: &str, gpu: u64, program: u64) {
         let Some(b) = self.mem.array::<16>(gpu) else {
             self.raw(path, gpu, 16, "missing");
             return;
@@ -755,7 +757,13 @@ impl Walk<'_> {
             ],
         };
         match Blend::unpack_as(&b, arms) {
-            Ok(bl) => self.fields(path, &bl),
+            Ok(mut bl) => {
+                let ret = &mut bl.internal.shader.return_value;
+                if *ret != 0 {
+                    *ret = ret.wrapping_sub(program as u32);
+                }
+                self.fields(path, &bl);
+            }
             Err(e) => self.raw(path, gpu, 16, &e.to_string()),
         }
     }
@@ -909,6 +917,15 @@ impl Walk<'_> {
     }
 }
 
+/// The render targets of the fragment job at `head`, if it is one.
+fn fragment_targets(head: u64, mem: &Memory) -> Option<u32> {
+    let h = JobHeader::unpack(&mem.array::<32>(head)?).ok()?;
+    let f = FragmentJobPayload::unpack(&mem.array::<32>(head + FragmentJob::PAYLOAD_OFFSET as u64)?).ok();
+    let f = f.filter(|_| h.type_ == JobType::FRAGMENT)?;
+    let p = FramebufferParameters::unpack(&mem.array::<64>(f.framebuffer & !63)?).ok()?;
+    Some(p.render_target_count)
+}
+
 /// The lines of a frame: chain `i` of `chains` walked in its own memory
 /// (the memory pandecode printed after it, or the builder's arenas).
 pub fn walk(chains: &[(u64, &Memory)]) -> Vec<String> {
@@ -922,7 +939,10 @@ pub fn walk_addresses(chains: &[(u64, &Memory)]) -> (Vec<String>, BTreeMap<u64, 
     let mut lines = Vec::new();
     let mut labels = BTreeMap::new();
     for (c, (head, mem)) in chains.iter().enumerate() {
-        let mut w = Walk { mem, lines: Vec::new(), labels: std::mem::take(&mut labels), rt_count: 1 };
+        /* a draw has a Blend a target of its frame, whose framebuffer the
+         * next fragment job names */
+        let rt_count = chains[c..].iter().find_map(|(h, m)| fragment_targets(*h, m)).unwrap_or(1);
+        let mut w = Walk { mem, lines: Vec::new(), labels: std::mem::take(&mut labels), rt_count };
         w.chain(c, *head);
         lines.append(&mut w.lines);
         labels = w.labels;

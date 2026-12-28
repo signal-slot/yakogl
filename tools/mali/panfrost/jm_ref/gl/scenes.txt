@@ -117,6 +117,9 @@ mrt_clear_scissor mrt.vert mrt2.frag --target rgba8,rgba8 --second-frame --secon
 mrt_clear_mask mrt.vert mrt2.frag --target rgba8,rgba8 --second-frame --second-clear colour --second-clear-mask 1,0,1,0
 mrt_clear_buffer mrt.vert mrt2.frag --target rgba8,rgba8 --second-frame --second-clear-buffer 1
 mrt_clear_buffer_scissor mrt.vert mrt4.frag --target rgba8,none,rgba8ui,rgba8 --second-frame --second-clear-buffer 2 --second-clear-scissor 8,4,40,30
+# outputs of each type and width, into targets of it
+mrt_typed mrt.vert mrt_typed.frag --target rgba8i,rg32ui,rgba8,r32i
+mrt_typed_mask mrt.vert mrt_typed.frag --target rgba8i,rg32ui,rgba16f,r32i --color-mask 1,0,1,0 --second-frame
 # a GL_NONE draw buffer before a target and between two: Mesa's dummy render
 # target in its slot
 mrt_lead mrt.vert mrt2.frag --target none,rgba8
