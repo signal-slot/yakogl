@@ -409,6 +409,15 @@ fn constants_among_a_matrix_constructor_s_arguments_are_mesa_s() {
     programs_are_mesa_s("matzero");
 }
 
+/// tools/mali/testdata/v7/scalarop:
+/// a vector and a scalar that is another operation, `c * (1.0 + k)`, then a
+/// constant: reassociate_constant's walk ends at the scalar
+/// (on arch 10, tests/mali_snir/plain_programs.rs).
+#[test]
+fn a_scalar_of_another_operation_ends_the_walk_of_constants() {
+    programs_are_mesa_s("scalarop");
+}
+
 /// tools/mali/testdata/v7/productread: a matrix product inside a built-in's argument that the body reads twice or
 /// in an `if`, written there or through a local (`t = m * v; length(max(t, 0.0))`,
 /// `dot(faceforward(m * v, e, i), e)`): each copy reads the product where the
