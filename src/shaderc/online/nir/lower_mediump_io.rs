@@ -43,17 +43,18 @@ fn io_intrinsic(sh: &Shader, i: InstrId, modes: u32) -> Option<bool> {
 /// `nir_lower_mediump_io(nir, modes, varying_mask, false)`: a store of a
 /// 32-bit float (`src_type` float32) that is mediump, or for a fragment
 /// output a store of an `f2f32` result, stores an `f2fmp` made before it
-/// and becomes float16; a mediump 32-bit float load becomes a 16-bit load
+/// and becomes float16; one of an int32 (`i2i32`) or a uint32 (`u2u32`)
+/// stores an `i2imp` and becomes int16 or uint16; a mediump 32-bit float load becomes a 16-bit load
 /// followed by an `f2f32` that its later uses read. A varying (an input
 /// of a fragment shader) at a location up to `VARYING_SLOT_VAR31` whose
 /// bit is not in `varying_mask` is left alone. `gl_FragDepth` is lowered
 /// only when its store is mediump.
 ///
 /// A 32-bit integer output store that is neither mediump nor an `i2i32`
-/// (`u2u32`) result is left alone, as Mesa's. Refused: an integer value
-/// the pass would convert (`nir_i2imp`, `i2i32`, `u2u32` are not
-/// reachable opcodes), a stage other than a fragment shader (the only
-/// stage panfrost calls it on).
+/// (`u2u32`) result is left alone, as Mesa's. Refused: a mediump integer
+/// load (Mesa's `i2i32` or `u2u32` of a 16-bit one), which no reference
+/// has shown, a stage other than a fragment shader (the only stage
+/// panfrost calls it on).
 pub fn lower_mediump_io(sh: &mut Shader, modes: u32, varying_mask: u64) -> R<bool> {
     if sh.stage != Stage::Fragment {
         return Err(PassError::Refused { pass: PASS, shape: "a vertex shader" });
@@ -80,11 +81,9 @@ pub fn lower_mediump_io(sh: &mut Shader, modes: u32, varying_mask: u64) -> R<boo
             if !sem.medium_precision && (is_varying || is_fragdepth || !upconverted) {
                 return Ok(false);
             }
-            if upconvert_op != NirOp::F2f32 {
-                return Err(PassError::Refused { pass: PASS, shape: "an integer output" });
-            }
+            let convert = if upconvert_op == NirOp::F2f32 { NirOp::F2fmp } else { NirOp::I2imp };
             let mut b = Builder::at(sh, Cursor::BeforeInstr(i));
-            let narrow = b.alu(NirOp::F2fmp, &[val.into()])?;
+            let narrow = b.alu(convert, &[val.into()])?;
             let s = sh.instr_src(i, 0);
             sh.src_rewrite(s, narrow);
             sh.set_index(i, NirIndex::SrcType, (ty & !32) | 16);

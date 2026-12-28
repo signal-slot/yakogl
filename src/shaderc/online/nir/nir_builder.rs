@@ -475,7 +475,7 @@ pub fn store_var(b: &mut Builder, var: VarId, value: DefId, writemask: u32) -> R
 /// The bit size of a scalar or vector type's components.
 pub fn ty_bits(ty: Type) -> u8 {
     match ty.base {
-        BaseType::Float16 => 16,
+        BaseType::Float16 | BaseType::Int16 | BaseType::Uint16 => 16,
         BaseType::Bool => 1,
         _ => 32,
     }

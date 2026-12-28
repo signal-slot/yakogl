@@ -1550,6 +1550,8 @@ fn print_element_type_name(sh: &Shader, st: &mut State, t: Type) -> R {
     let (scalar, prefix) = match t.base {
         BaseType::Float => ("float", ""),
         BaseType::Float16 => ("float16_t", "f16"),
+        BaseType::Int16 => ("int16_t", "i16"),
+        BaseType::Uint16 => ("uint16_t", "u16"),
         BaseType::Int => ("int", "i"),
         BaseType::Uint => ("uint", "u"),
         BaseType::Bool => ("bool", "b"),

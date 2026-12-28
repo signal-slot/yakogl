@@ -638,6 +638,8 @@ fn builtin_type(s: &str) -> Rd<Option<Type>> {
     Ok(match s {
         "float" => scalar(BaseType::Float),
         "float16_t" => scalar(BaseType::Float16),
+        "int16_t" => scalar(BaseType::Int16),
+        "uint16_t" => scalar(BaseType::Uint16),
         "int" => scalar(BaseType::Int),
         "uint" => scalar(BaseType::Uint),
         "bool" => scalar(BaseType::Bool),
@@ -648,6 +650,8 @@ fn builtin_type(s: &str) -> Rd<Option<Type>> {
             let tail_is_size = |r: &str| r.bytes().next().is_some_and(|c| c.is_ascii_digit());
             let vector = [
                 ("f16vec", BaseType::Float16),
+                ("i16vec", BaseType::Int16),
+                ("u16vec", BaseType::Uint16),
                 ("ivec", BaseType::Int),
                 ("uvec", BaseType::Uint),
                 ("bvec", BaseType::Bool),

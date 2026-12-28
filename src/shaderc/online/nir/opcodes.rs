@@ -1098,7 +1098,7 @@ pub static NIR_OP_INFOS: [NirOpInfo; 446] = [
     NirOpInfo { name: "f2i64", num_inputs: 1, output_size: 0, output_type: 66, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 56, reachable: true },
     NirOpInfo { name: "f2i8", num_inputs: 1, output_size: 0, output_type: 10, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 56, reachable: true },
     NirOpInfo { name: "f2i8_sat", num_inputs: 1, output_size: 0, output_type: 10, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 62, reachable: false },
-    NirOpInfo { name: "f2imp", num_inputs: 1, output_size: 0, output_type: 18, input_sizes: &[0], input_types: &[160], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 56, reachable: false },
+    NirOpInfo { name: "f2imp", num_inputs: 1, output_size: 0, output_type: 18, input_sizes: &[0], input_types: &[160], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 56, reachable: true },
     NirOpInfo { name: "f2snorm_16_v3d", num_inputs: 1, output_size: 0, output_type: 36, input_sizes: &[0], input_types: &[36], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
     NirOpInfo { name: "f2u1", num_inputs: 1, output_size: 0, output_type: 5, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 56, reachable: false },
     NirOpInfo { name: "f2u16", num_inputs: 1, output_size: 0, output_type: 20, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 56, reachable: true },
@@ -1109,7 +1109,7 @@ pub static NIR_OP_INFOS: [NirOpInfo; 446] = [
     NirOpInfo { name: "f2u64", num_inputs: 1, output_size: 0, output_type: 68, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 56, reachable: true },
     NirOpInfo { name: "f2u8", num_inputs: 1, output_size: 0, output_type: 12, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 56, reachable: true },
     NirOpInfo { name: "f2u8_sat", num_inputs: 1, output_size: 0, output_type: 12, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 62, reachable: false },
-    NirOpInfo { name: "f2ump", num_inputs: 1, output_size: 0, output_type: 20, input_sizes: &[0], input_types: &[160], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 56, reachable: false },
+    NirOpInfo { name: "f2ump", num_inputs: 1, output_size: 0, output_type: 20, input_sizes: &[0], input_types: &[160], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 56, reachable: true },
     NirOpInfo { name: "f2unorm_16_v3d", num_inputs: 1, output_size: 0, output_type: 36, input_sizes: &[0], input_types: &[36], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
     NirOpInfo { name: "fabs", num_inputs: 1, output_size: 0, output_type: 128, input_sizes: &[0], input_types: &[128], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 63, reachable: true },
     NirOpInfo { name: "fadd", num_inputs: 2, output_size: 0, output_type: 128, input_sizes: &[0, 0], input_types: &[128, 128], is_conversion: false, algebraic_properties: 9, valid_fp_math_ctrl: 63, reachable: true },
@@ -1221,7 +1221,7 @@ pub static NIR_OP_INFOS: [NirOpInfo; 446] = [
     NirOpInfo { name: "i2i32", num_inputs: 1, output_size: 0, output_type: 34, input_sizes: &[0], input_types: &[2], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: true },
     NirOpInfo { name: "i2i64", num_inputs: 1, output_size: 0, output_type: 66, input_sizes: &[0], input_types: &[2], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
     NirOpInfo { name: "i2i8", num_inputs: 1, output_size: 0, output_type: 10, input_sizes: &[0], input_types: &[2], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: true },
-    NirOpInfo { name: "i2imp", num_inputs: 1, output_size: 0, output_type: 18, input_sizes: &[0], input_types: &[34], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
+    NirOpInfo { name: "i2imp", num_inputs: 1, output_size: 0, output_type: 18, input_sizes: &[0], input_types: &[34], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: true },
     NirOpInfo { name: "i32csel_ge", num_inputs: 3, output_size: 0, output_type: 34, input_sizes: &[0, 0, 0], input_types: &[34, 34, 34], is_conversion: false, algebraic_properties: 4, valid_fp_math_ctrl: 0, reachable: false },
     NirOpInfo { name: "i32csel_gt", num_inputs: 3, output_size: 0, output_type: 34, input_sizes: &[0, 0, 0], input_types: &[34, 34, 34], is_conversion: false, algebraic_properties: 4, valid_fp_math_ctrl: 0, reachable: false },
     NirOpInfo { name: "iabs", num_inputs: 1, output_size: 0, output_type: 2, input_sizes: &[0], input_types: &[2], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: true },
@@ -1422,7 +1422,7 @@ pub static NIR_OP_INFOS: [NirOpInfo; 446] = [
 /// tools/mali/snir_ops.txt closed under the replacements of the algebraic
 /// transforms that can fire on the Mali-G610 (gen_nir_tables.py `_reachable`):
 /// the opcodes snir builds; any other one is a refusal.
-pub static REACHABLE: [NirOp; 147] = [
+pub static REACHABLE: [NirOp; 150] = [
     NirOp::B2b1,
     NirOp::B2f16,
     NirOp::B2f32,
@@ -1458,11 +1458,13 @@ pub static REACHABLE: [NirOp; 147] = [
     NirOp::F2i32,
     NirOp::F2i64,
     NirOp::F2i8,
+    NirOp::F2imp,
     NirOp::F2u16,
     NirOp::F2u32,
     NirOp::F2u32Rtne,
     NirOp::F2u64,
     NirOp::F2u8,
+    NirOp::F2ump,
     NirOp::Fabs,
     NirOp::Fadd,
     NirOp::Fcanonicalize,
@@ -1510,6 +1512,7 @@ pub static REACHABLE: [NirOp; 147] = [
     NirOp::I2i16,
     NirOp::I2i32,
     NirOp::I2i8,
+    NirOp::I2imp,
     NirOp::Iabs,
     NirOp::Iadd,
     NirOp::Iand,

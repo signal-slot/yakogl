@@ -213,8 +213,9 @@ fn inline_programs() {
 
 /// An ES 3.00 `out vec4` at location 0 is `gl_FragData[0]` (Mesa's
 /// `FRAG_RESULT_DATA0` for both): the same program in the two versions
-/// compiles to the same code. An output at another location, or a narrower
-/// one, is refused by name.
+/// compiles to the same code. A narrower output builds too (its words are
+/// product_bifrost_tests.rs `es3_fragment_outputs_are_mesa_s`'); one at
+/// another location is refused by name.
 #[test]
 fn a_colour_output_is_frag_data_0() {
     let _g = arch7();
@@ -244,10 +245,8 @@ fn a_colour_output_is_frag_data_0() {
         refused(&FS.replace("location = 0", "location = 1")),
         "a fragment output at a location above 0 (ES 3.00)"
     );
-    assert_eq!(
-        refused(&FS.replace("mediump vec4 o_color", "mediump vec2 o_color").replace("= v_color", "= v_color.xy")),
-        "a fragment output of fewer than four components (ES 3.00)"
-    );
+    let narrow = FS.replace("mediump vec4 o_color", "mediump vec2 o_color").replace("= v_color", "= v_color.xy");
+    assert_eq!(build(VS, &narrow), Step::Built);
 }
 
 /// One line of a text: no tab, no newline.

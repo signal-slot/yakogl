@@ -106,7 +106,7 @@ pub fn type_size_vec4(ty: Type) -> u32 {
 pub fn type_size_dwords(ty: Type) -> u32 {
     let elem = match ty.base {
         BaseType::Sampler(_) => 0,
-        BaseType::Float16 => (ty.vec as u32).div_ceil(2) * ty.cols as u32,
+        BaseType::Float16 | BaseType::Int16 | BaseType::Uint16 => (ty.vec as u32).div_ceil(2) * ty.cols as u32,
         _ => ty.vec as u32 * ty.cols as u32,
     };
     elem * ty.array.max(1)

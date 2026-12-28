@@ -60,8 +60,10 @@ pack_32_4x8_split
 
 # A mediump shader (milestone M3): the GLSL compiler's precision lowering
 # converts with f2fmp and f2f32 (lower_precision.cpp), nir_lower_mediump_io
-# narrows a mediump output with f2fmp (the fragment pipeline, step S7b).
+# narrows a mediump output with f2fmp, and an int or uint one with i2imp
+# (the fragment pipeline, step S7b).
 f2fmp
+i2imp
 f2f32
 
 # The operations of the reference shaders at the `ssa` point that the
