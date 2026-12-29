@@ -16,10 +16,9 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
 //!   byte-equal to the reference in every region, the FAU words included.
-//! - [`REFUSED`]: the product and the path each refuse the program as a
-//!   gap or give Mesa's words (`mali_ref::unlowered_change`: the refusal
-//!   text is printed, never compared; the gap named is the product's when
-//!   written).
+//! - every other `deqp_fspair_*` reference: Mesa's words or a refusal as a
+//!   gap, on the path and in the product (`mali_ref::unlisted_changes`,
+//!   which prints it).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -44,17 +43,7 @@ const LOWERED: &[&str] = &[
     "deqp_fspair_f2f16_2",
     "deqp_fspair_fexp2_2",
     "deqp_fspair_flog2_1",
-];
-
-/// The product's gap of each program still refused.
-const LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
-
-/// The programs still refused, each with the product's gap; the path's
-/// own step, when the test was written, in the comment.
-const REFUSED: &[(&str, &str)] = &[
-    /* the path: glsl_const, a constant expression that is no literal in
-     * a sum or product with a constant (reassociate_constant) */
-    ("deqp_fspair_fexp2_1", LANE),
+    "deqp_fspair_fexp2_1",
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
@@ -112,13 +101,11 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// A `deqp_fspair_*` reference that [`LOWERED`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
 #[test]
-fn each_refused_pair_stays_at_a_gap_or_gives_mesa_s_words() {
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
     let _one = serial();
-    let mut bad = Vec::new();
-    for &(name, gap) in REFUSED {
-        bad.extend(mali_ref::unlowered_change(name, &mali_ref::outcome(name), mali_ref::Product::Equal, gap));
-        bad.extend(mali_ref::unlowered_change(name, &path_differences(name), mali_ref::Product::Equal, gap));
-    }
+    let bad = mali_ref::unlisted_changes("deqp_fspair_", LOWERED, &[], path_differences, mali_ref::outcome);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

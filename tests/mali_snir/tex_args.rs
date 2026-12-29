@@ -63,18 +63,6 @@ const EQUAL: &[&str] = &[
     "rnd_texture_fragment_62",
 ];
 
-/// The programs the path compiled to other words than Mesa's when
-/// written, each with the region that differed first (printed only):
-/// none. all_features.fragment.20 (the halves of one V2F32_TO_V2F16 in
-/// the other order) is Mesa's since
-/// f8e9ebbdc, which makes a condition's built-in call ahead of its later
-/// constructor statements (tests/mali_snir_frag20.rs).
-const DIFFERS: &[(&str, &str)] = &[];
-
-/// The programs the path still refuses, each with its stop when written
-/// (printed only): none.
-const REFUSED: &[(&str, &str)] = &[];
-
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
     let _keep = yakogl::shaderc::online::store::begin_keep().expect("no compile holds the keep arena");
@@ -98,8 +86,10 @@ fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
 }
 
 /// The path's differences from Mesa's words, the FAU words left out.
-fn path_differences(r: &mali_ref::Reference, pair: &mali_ref::Pair) -> Vec<String> {
-    mali_ref::differences(r, pair).into_iter().filter(|d| !d.contains(": FAU words ours")).collect()
+fn path_differences(name: &str) -> mali_ref::Outcome {
+    let r = mali_ref::Reference::load(name);
+    let pair = program(&r.vs, &r.fs)?;
+    Ok(mali_ref::differences(&r, &pair).into_iter().filter(|d| !d.contains(": FAU words ours")).collect())
 }
 
 /// The compiler's scratch and record cache are process-wide; the harness
@@ -108,42 +98,16 @@ fn serial() -> yakogl::shaderc::online::store::Serial {
     yakogl::shaderc::online::store::test_lock()
 }
 
-/// Every `deqp_snir_texarg_*` reference is listed once.
-#[test]
-fn every_reference_is_listed() {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap_or_else(|e| panic!("{dir}: {e}"))
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| Some(n.strip_prefix(PREFIX)?.strip_suffix(".expect.json")?.to_string()))
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> = EQUAL
-        .iter()
-        .copied()
-        .chain(DIFFERS.iter().map(|(n, _)| *n))
-        .chain(REFUSED.iter().map(|(n, _)| *n))
-        .map(str::to_string)
-        .collect();
-    listed.sort();
-    assert_eq!(listed, on_disk, "the lists and the references differ");
-}
-
 #[test]
 fn equal_programs_are_mesa_s_words_on_the_path() {
     let _one = serial();
     let mut bad = Vec::new();
     for n in EQUAL {
         let name = format!("{PREFIX}{n}");
-        let r = mali_ref::Reference::load(&name);
-        match program(&r.vs, &r.fs) {
+        match path_differences(&name) {
+            Ok(d) if d.is_empty() => {}
+            Ok(d) => bad.push(format!("{name}: the path differs:\n  {}", d.join("\n  "))),
             Err(e) => bad.push(format!("{name}: the path refuses: {e}")),
-            Ok(pair) => {
-                let d = path_differences(&r, &pair);
-                if !d.is_empty() {
-                    bad.push(format!("{name}: the path differs:\n  {}", d.join("\n  ")));
-                }
-            }
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
@@ -164,18 +128,11 @@ fn equal_programs_are_mesa_s_words_in_the_product() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// A program of [`DIFFERS`] or [`REFUSED`] gives Mesa's words or a gap on
-/// the path, one of [`DIFFERS`] other words too (`mali_ref::unlowered_change`).
+/// A `deqp_snir_texarg_*` reference that [`EQUAL`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
 #[test]
-fn unlowered_programs_are_mesa_s_words_or_a_gap() {
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
     let _one = serial();
-    let mut bad = Vec::new();
-    let lists = DIFFERS.iter().map(|e| (e, mali_ref::Product::Differs));
-    for (&(n, was), product) in lists.chain(REFUSED.iter().map(|e| (e, mali_ref::Product::Equal))) {
-        let name = format!("{PREFIX}{n}");
-        let r = mali_ref::Reference::load(&name);
-        let got = program(&r.vs, &r.fs).map(|pair| path_differences(&r, &pair));
-        bad.extend(mali_ref::unlowered_change(&name, &got, product, was));
-    }
+    let bad = mali_ref::unlisted_changes(PREFIX, EQUAL, &[], path_differences, mali_ref::outcome);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

@@ -33,18 +33,12 @@
 //!   reference in every region, the FAU words included
 //!   (`mali_ref::outcome`).
 //!
-//! And [`a_fragment_refusal_before_the_link_is_the_program_s`]: a program
-//! whose fragment shader is refused before the link while its vertex
+//! And [`a_hand_fragment_refusal_before_the_link_is_the_program_s`]: a
+//! program whose fragment shader is refused before the link while its vertex
 //! shader stores a generic varying is refused with the fragment shader's
-//! refusal: `alu_texbranch` (gl_test's `texbranch`), whose fragment
-//! shader is refused in `nir_opt_copy_prop_vars`
-//! (`deqp_cfold5_idx_varying_vec4_dloop_dyn`, the program first used, compiles
-//! since 69b037b91, tests/mali_snir_varying_dynread.rs). And
-//! [`a_hand_fragment_refusal_before_the_link_is_the_program_s`]: the same
-//! branch on hand shaders at the `ssa` point, run through
-//! `snir::pipeline::vertex` (as pipeline/link_tests.rs), so it keeps a case
-//! when no committed program is refused there: a fragment shader that
-//! `nir_opt_algebraic` refuses in the link's first `gl_nir_opts`
+//! refusal. It is run on hand shaders at the `ssa` point through
+//! `snir::pipeline::vertex` (as pipeline/link_tests.rs): a fragment shader
+//! that `nir_opt_algebraic` refuses in the link's first `gl_nir_opts`
 //! (`fragment_at_link`), beside a vertex shader that stores the varying it
 //! reads.
 //!
@@ -90,35 +84,6 @@ const PRR2: &[Prr2] = &[
     /* 68f190e76e602526 */
     Prr2 { cases: "{info_query,value.assigned.*}.nested_structs_arrays.sampler2D_samplerCube_fragment", name: "nsa" },
 ];
-
-/// A program whose fragment shader is refused before the link (a matrix
-/// product the translation does not build) and whose vertex shader stores
-/// a generic varying ([`VS_VARYING_GLSL`]).
-/// The programs this was before compile now: the constant call to
-/// `degrees` (`deqp_sncc_degrees_float_fs`) since 53cc6a5b4 evaluates it, an input load at a run-time
-/// offset (`deqp_cfold5_idx_varying_vec4_dloop_dyn`) since the fragment
-/// stage keeps such an offset through the link (69b037b91), gl_test's
-/// `texbranch` (`alu_texbranch`) since `nir_opt_copy_prop_vars` keeps the
-/// enclosing control flow on its recursion's stack, as Mesa does, and
-/// `deqp_snir_sdyn_dlnsa_fs` since `nir_opt_load_store_vectorize` takes an
-/// address of several terms.
-const FS_REFUSED: &str = "algfold_189_half";
-
-/// The pass [`FS_REFUSED`]'s fragment shader is refused in.
-const FS_REFUSED_PASS: &str = "glsl_to_nir";
-
-/// A vertex shader that stores the generic varying `v` (VAR0).
-const VS_VARYING_GLSL: &str = "#version 100
-precision highp float;
-precision highp int;
-attribute highp vec4 a_pos;
-varying highp vec4 v;
-void main()
-{
-    v = a_pos;
-    gl_Position = a_pos;
-}
-";
 
 /// The vertex shader `v = a_pos; gl_Position = a_pos;` at the `ssa`
 /// point: it stores the generic varying `v` (VAR0).
@@ -352,25 +317,6 @@ fn the_product_takes_both_records_from_the_path() {
         release(&f);
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-/// The fragment shader of [`FS_REFUSED`] is refused before the link and
-/// its vertex shader stores a generic varying: the program is refused with
-/// the fragment shader's refusal, not with [`NOT_KNOWN`].
-#[test]
-fn a_fragment_refusal_before_the_link_is_the_program_s() {
-    let _one = serial();
-    let r = mali_ref::Reference::load(FS_REFUSED);
-    match program(VS_VARYING_GLSL, &r.fs) {
-        Ok(_) => panic!("{FS_REFUSED}: the path compiles it; pick another program refused before the link"),
-        Err(e) => {
-            assert!(!e.contains(NOT_KNOWN), "{FS_REFUSED}: the fragment shader's refusal is hidden: {e}");
-            assert!(
-                e.starts_with(FS_REFUSED_PASS),
-                "{FS_REFUSED}: refused elsewhere than the fragment shader's {FS_REFUSED_PASS}: {e}"
-            );
-        }
-    }
 }
 
 /// [`FS_HAND_REFUSED`] is refused before the link and [`VS_VARYING`]
