@@ -319,9 +319,11 @@ rrdry rpbad --replaces "x/$S1"
 check "a bad --replaces value is a usage error (exit 1)" \
   bash -c "[ \"\$(cat '$tmp/rrd/rpbad.rc')\" = 1 ] && grep -q -- '--replaces wants slice directory names' '$tmp/rrd/rpbad.txt'"
 
-# slice.txt, cases.tsv and README.md of the run, and --shader-nir: a slice named
-# as the format wants passes slices.py check; --shader-nir writes variant=snir
-# and refuses a build whose library lacks the feature.
+# slice.txt, cases.tsv and README.md of the run, and --old-walks: a slice named
+# as the format wants passes slices.py check; --old-walks writes
+# variant=oldwalks and refuses a build whose library is the shader NIR one;
+# the default run refuses a library of the old walks; --shader-nir (from when
+# the path was opt-in) is the default run that wants the path's library.
 SLICES=$HERE/slices.py
 # the date is the one the runner wrote (the day the run started), which the
 # format's name must carry; each slice has its own
@@ -332,28 +334,49 @@ cp -r "$tmp/clean/slice" "$named"
 rm -f "$named/slice.txt" "$named/cases.tsv" "$named/README.md"
 check "a plain run writes slice.txt, cases.tsv and README.md" \
   bash -c "cd '$tmp/clean/slice' && [ -f slice.txt ] && [ -f cases.tsv ] && [ -f README.md ] && grep -qx 'board=t6' slice.txt && grep -qx 'set=gles2' slice.txt && ! grep -q '^variant=' slice.txt"
+RUN_ARGS=(--old-walks)
+BUILD_EXTRA='lib_features=report-es2 mali-old-walks' run oldw clean 1-3
+RUN_ARGS=()
+check "--old-walks with an old walks' build exits 0" rc_is oldw 0
+check "--old-walks writes variant=oldwalks" grep -qx 'variant=oldwalks' "$tmp/oldw/slice/slice.txt"
+check "--old-walks' slice.txt names the old walks in its scope" grep -q '^scope=the old walks alone' "$tmp/oldw/slice/slice.txt"
+check "--old-walks' meta.txt lib names the feature" grep -q '^lib=.*mali-old-walks' "$tmp/oldw/slice/meta.txt"
+RUN_ARGS=(--old-walks)
+BUILD_EXTRA='lib_features=report-es2 mali-shader-nir' run oldwbad clean 1-3
+RUN_ARGS=()
+check "--old-walks with a shader NIR build is refused (exit 1)" \
+  bash -c "[ \"\$(cat '$tmp/oldwbad/rc')\" = 1 ] && grep -q 'is the shader NIR one' '$tmp/oldwbad/out.txt'"
+BUILD_EXTRA='lib_features=report-es2 mali-old-walks' run defow clean 1-3
+check "the default run with an old walks' build is refused (exit 1)" \
+  bash -c "[ \"\$(cat '$tmp/defow/rc')\" = 1 ] && grep -q 'run it with --old-walks' '$tmp/defow/out.txt'"
+BUILD_EXTRA='lib_features=report-es2 mali-shader-nir' run defnir clean 1-3
+check "the default run with a shader NIR build exits 0, no variant" \
+  bash -c "[ \"\$(cat '$tmp/defnir/rc')\" = 0 ] && ! grep -q '^variant=' '$tmp/defnir/slice/slice.txt'"
 RUN_ARGS=(--shader-nir)
 BUILD_EXTRA='lib_features=report-es2 mali-shader-nir' run snir clean 1-3
 RUN_ARGS=()
-check "--shader-nir with a shader NIR build exits 0" rc_is snir 0
-check "--shader-nir writes variant=snir" grep -qx 'variant=snir' "$tmp/snir/slice/slice.txt"
-check "--shader-nir's slice.txt names the path in its scope" grep -q '^scope=shader NIR path' "$tmp/snir/slice/slice.txt"
-check "--shader-nir's meta.txt lib names the feature" grep -q '^lib=.*mali-shader-nir' "$tmp/snir/slice/meta.txt"
+check "--shader-nir with a shader NIR build exits 0 and writes no variant (the default)" \
+  bash -c "[ \"\$(cat '$tmp/snir/rc')\" = 0 ] && ! grep -q '^variant=' '$tmp/snir/slice/slice.txt'"
 RUN_ARGS=(--shader-nir)
 run snirbad clean 1-3
 RUN_ARGS=()
 check "--shader-nir with a build lacking the feature is refused (exit 1)" \
   bash -c "[ \"\$(cat '$tmp/snirbad/rc')\" = 1 ] && grep -q 'not the shader NIR one' '$tmp/snirbad/out.txt'"
+RUN_ARGS=(--shader-nir --old-walks)
+run both clean 1-3
+RUN_ARGS=()
+check "--shader-nir with --old-walks is refused (exit 1)" \
+  bash -c "[ \"\$(cat '$tmp/both/rc')\" = 1 ] && grep -q -- '--shader-nir and --old-walks together' '$tmp/both/out.txt'"
 # the slice as a directory of the format's name: the commit the runner wrote
 # is the repository's c1, the name carries its sha8
-sday=$(sed -n 's/^date=//p' "$tmp/snir/slice/slice.txt")
-mv "$tmp/snir/slice" "$tmp/log/$sday-t6-gles2-${c1:0:8}-snir"
+oday=$(sed -n 's/^date=//p' "$tmp/oldw/slice/slice.txt")
+mv "$tmp/oldw/slice" "$tmp/log/$oday-t6-gles2-${c1:0:8}-oldwalks"
 mv "$named" "$tmp/log/$day-t6-gles2-${c1:0:8}-old"
 cp "$tmp/clean/slice/slice.txt" "$tmp/log/$day-t6-gles2-${c1:0:8}-old/"
 cp "$tmp/clean/slice/cases.tsv" "$tmp/log/$day-t6-gles2-${c1:0:8}-old/"
 cp "$tmp/clean/slice/README.md" "$tmp/log/$day-t6-gles2-${c1:0:8}-old/"
-check "slices.py check passes the --shader-nir slice (named by the format)" \
-  python3 -I "$SLICES" check "$tmp/log/$sday-t6-gles2-${c1:0:8}-snir"
+check "slices.py check passes the --old-walks slice (named by the format)" \
+  python3 -I "$SLICES" check "$tmp/log/$oday-t6-gles2-${c1:0:8}-oldwalks"
 check "slices.py check passes the default slice (named by the format)" \
   python3 -I "$SLICES" check "$tmp/log/$day-t6-gles2-${c1:0:8}-old"
 

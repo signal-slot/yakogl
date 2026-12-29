@@ -317,7 +317,7 @@ pub fn route(vs_src: &str, fs_src: &str) -> Route {
 /// program whose words are Mesa's. No record of it stays in the back end's
 /// cache.
 pub fn route_without_loop_cap(vs_src: &str, fs_src: &str) -> Option<Route> {
-    cfg!(feature = "mali-shader-nir").then(|| route_one(vs_src, fs_src, false))
+    cfg!(mali_snir).then(|| route_one(vs_src, fs_src, false))
 }
 
 fn route_one(vs_src: &str, fs_src: &str, cap: bool) -> Route {
@@ -333,7 +333,7 @@ fn route_one(vs_src: &str, fs_src: &str, cap: bool) -> Route {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|p| p.into_inner());
     yakogl::shaderc::online::backend::forget_compiled();
-    #[cfg(feature = "mali-shader-nir")]
+    #[cfg(mali_snir)]
     if !cap {
         let r = yakogl::shaderc::online::mali::snir::loop_cap::without(|| route_steps(vs_src, fs_src));
         yakogl::shaderc::online::backend::forget_compiled();
@@ -1068,7 +1068,7 @@ pub fn assert_unlowered(name: &str, got: &Outcome, product: Product, was: &str) 
 /// shape (`PassError::Refused`, never another result, nir/mod.rs) is a gap,
 /// `<pass>: <shape> is not lowered yet`; a core error is its `MaliError`'s
 /// text, which [`is_gap`] reads as any other.
-#[cfg(feature = "mali-shader-nir")]
+#[cfg(mali_snir)]
 pub fn path_refusal(e: yakogl::shaderc::online::mali::snir::PassError) -> String {
     use yakogl::shaderc::online::mali::snir::PassError;
     match e {
@@ -1211,7 +1211,7 @@ pub fn assert_contract_with(prefix: &str, lowered: &[&str], differs: &[&str], ou
             }
             // On the shader NIR path an entry may be byte-equal while the
             // default path still differs: it is not stale then.
-            Ok(d) if d.is_empty() && differs.contains(name) && cfg!(feature = "mali-shader-nir") => {
+            Ok(d) if d.is_empty() && differs.contains(name) && cfg!(mali_snir) => {
                 println!("{name}: is in DIFFERS and byte-equal on the shader NIR path")
             }
             Ok(d) if d.is_empty() && differs.contains(name) => {

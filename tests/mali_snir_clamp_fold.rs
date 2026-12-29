@@ -21,7 +21,7 @@
     feature = "gpu-mali",
     feature = "shaderc-online",
     feature = "no-shader-table",
-    feature = "mali-shader-nir"
+    mali_snir
 ))]
 
 #[allow(dead_code)] /* each test target uses part of the module */ mod mali_ref;

@@ -23,7 +23,7 @@
 //! cargo test --no-default-features \
 //!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_inv_varying
 //! ```
-#![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
+#![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
 use crate::mali_ref;
 
 /// `invariance.highp.subexpression_precision_lowp`, as the fmares K7

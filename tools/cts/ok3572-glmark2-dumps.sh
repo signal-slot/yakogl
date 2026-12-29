@@ -28,9 +28,20 @@
 #                   lists them), a range (1-17), a label (gm01-build) or a
 #                   glmark2 -b argument without "-b " (texture:texture-filter=
 #                   mipmap); each must name one scene. All scenes by default.
-#   --snir          the shader NIR image: -DEXTRA_CONF_FILE=driver/samples/
-#                   zephyr/deqp/mali-shader-nir.conf (the shader NIR
-#                   path on); name its slice ...-snir
+#   --old-walks     the old walks' image: -DEXTRA_CONF_FILE=<this checkout>/
+#                   driver/samples/zephyr/deqp/old-walks.conf
+#                   (CONFIG_YAKOGL_MALI_SHADER_NIR=n, the old walks alone; the
+#                   fragment of this checkout, so a --src of any commit takes
+#                   it); name its slice ...-oldwalks. Without it the image
+#                   takes the shader NIR path, the default of every Mali build
+#                   (zephyr/Kconfig); --build checks each image's .config says
+#                   which (a --src from before the path became the default
+#                   builds the old walks: name --snir or --old-walks for it).
+#   --snir          the shader NIR image by name:
+#                   -DCONFIG_YAKOGL_MALI_SHADER_NIR=y, the default's image, and
+#                   a --src from before the path became the default gets it
+#                   too; kept so the command lines of that time still work.
+#                   Its slice is named as the default's (no suffix).
 #   --batch N       --run: rows per chain (default 8). board.sh refuses (rc 2,
 #                   nothing written) a chain whose images and one more copy of
 #                   the largest do not fit /userdata's free space: use a
@@ -65,7 +76,7 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 PICTURES=${PICTURES:-$HERE/glmark2-pictures.txt}
-NIR_CONF=driver/samples/zephyr/deqp/mali-shader-nir.conf
+OLD_WALKS_CONF=driver/samples/zephyr/deqp/old-walks.conf
 die() { echo "ok3572-glmark2-dumps: $*" >&2; exit 2; }
 
 # scene_rows: "<NN>-<label>TAB<info string>TAB-b <argument>" per scene
@@ -139,7 +150,8 @@ build_args() {
         "-DZEPHYR_MODULES=${MODS:-<zephyr-modules>}" "-DYAKOGL_DIR=$SRC" \
         "-DGLMARK2_SRC=${GLMARK2_SRC:-<GLMARK2_SRC>}" -DYAKOGL_WERROR=ON \
         -DCONFIG_GLMARK2_FRAME_DUMP=y "-DCONFIG_GLMARK2_ARGS=\"$esc\""
-    if [ "$SNIR" = 1 ]; then printf '%s\n' "-DEXTRA_CONF_FILE=$SRC/$NIR_CONF"; fi
+    if [ "$OLDWALKS" = 1 ]; then printf '%s\n' "-DEXTRA_CONF_FILE=$REPO/$OLD_WALKS_CONF"; fi
+    if [ "$SNIR" = 1 ]; then printf '%s\n' -DCONFIG_YAKOGL_MALI_SHADER_NIR=y; fi
 }
 
 build_env() {
@@ -158,8 +170,13 @@ build_one() {
     mapfile -t words < <(build_args "$l" "$arg" "$out")
     if (cd "$ZEPHYR_WS" && west "${words[@]}") > "$out/$l.log" 2>&1 < /dev/null &&
         [ -s "$out/$l/zephyr/zephyr.bin" ]; then
-        if [ "$SNIR" = 1 ] && ! grep -qx 'CONFIG_YAKOGL_MALI_SHADER_NIR=y' "$out/$l/zephyr/.config"; then
-            echo "$l rc=wrong_nir (the .config lacks CONFIG_YAKOGL_MALI_SHADER_NIR=y)"; return 1
+        # the image is the one asked for: the old walks' .config without the
+        # shader NIR path, the default's with it
+        if [ "$OLDWALKS" = 1 ] && grep -qx 'CONFIG_YAKOGL_MALI_SHADER_NIR=y' "$out/$l/zephyr/.config"; then
+            echo "$l rc=wrong_nir (--old-walks, but the .config says CONFIG_YAKOGL_MALI_SHADER_NIR=y)"; return 1
+        fi
+        if [ "$OLDWALKS" = 0 ] && ! grep -qx 'CONFIG_YAKOGL_MALI_SHADER_NIR=y' "$out/$l/zephyr/.config"; then
+            echo "$l rc=wrong_nir (the .config lacks CONFIG_YAKOGL_MALI_SHADER_NIR=y, the default; a --src from before the path became the default: name --snir or --old-walks)"; return 1
         fi
         git -C "$SRC" rev-parse HEAD > "$out/$l.commit"
         echo "$l rc=0 sha256=$(sha256sum "$out/$l/zephyr/zephyr.bin" | cut -d' ' -f1) args=$arg"
@@ -252,11 +269,12 @@ cmd_png() {
     return $rc
 }
 
-DRY=0 SRC=$REPO SNIR=0 SCENES= BATCH=8 MODE=
+DRY=0 SRC=$REPO OLDWALKS=0 SNIR=0 SCENES= BATCH=8 MODE=
 while [ $# -gt 0 ]; do
     case "$1" in
     --dry-run) DRY=1; shift ;;
-    --snir) SNIR=1; shift ;;
+    --old-walks) [ "$SNIR" = 0 ] || die "--old-walks and --snir together"; OLDWALKS=1; shift ;;
+    --snir) [ "$OLDWALKS" = 0 ] || die "--old-walks and --snir together"; SNIR=1; shift ;;
     --scenes) [ $# -ge 2 ] || die "--scenes needs a selection"; SCENES=$2; shift 2 ;;
     --batch) [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || die "--batch needs a number of scenes (1 or more)"; BATCH=$2; shift 2 ;;
     --src) [ -d "${2:-}/driver/samples/zephyr/glmark2" ] || die "--src: '${2:-}' is not a yakogl checkout"

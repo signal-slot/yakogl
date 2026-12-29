@@ -183,19 +183,21 @@ libfeat() { # <keepfile> <env assignment...>
 check "unset: the library project is generated" libfeat "$tmp/feat-default.txt" -u MALI_SHADER_NIR
 check "MALI_SHADER_NIR=1: the library project is generated" libfeat "$tmp/feat-snir.txt" MALI_SHADER_NIR=1
 check "MALI_SHADER_NIR=0: the library project is generated" libfeat "$tmp/feat-zero.txt" MALI_SHADER_NIR=0
-check "unset: the library features are the old list, without mali-shader-nir" \
+check "unset: the library features are the Mali list (the shader NIR path), no Mali path feature" \
   grep -qx '  FEATURES osal-linux gpu-mali shaderc-online no-shader-table report-es2' "$tmp/feat-default.txt"
-check "MALI_SHADER_NIR=1: the library features add mali-shader-nir" \
-  grep -qx '  FEATURES osal-linux gpu-mali shaderc-online no-shader-table report-es2 mali-shader-nir' "$tmp/feat-snir.txt"
-check "MALI_SHADER_NIR=0 is not the switch" \
-  bash -c "! grep -q mali-shader-nir '$tmp/feat-zero.txt'"
-check "MALI_SHADER_NIR=1 exits 0 in the run stage" idrun "$tmp/id-snir" MALI_SHADER_NIR=1
-check "MALI_SHADER_NIR=1: the run records shader_nir=1 in commit, after the gpu= line" \
-  bash -c "grep -A1 '^gpu=' '$tmp/id-snir/commit' | tail -1 | grep -qx 'shader_nir=1'"
-check "MALI_SHADER_NIR=1: the library line of commit names the feature" \
-  grep -q '^library=.*mali-shader-nir' "$tmp/id-snir/commit"
-check "unset: commit has no shader_nir line and the library line is the old one" \
-  bash -c "! grep -q 'shader_nir' '$tmp/id-default/commit' && ! grep -q 'mali-shader-nir' '$tmp/id-default/commit'"
+check "MALI_SHADER_NIR=1 is the default: the same features" \
+  grep -qx '  FEATURES osal-linux gpu-mali shaderc-online no-shader-table report-es2' "$tmp/feat-snir.txt"
+check "MALI_SHADER_NIR=0: the library features add mali-old-walks" \
+  grep -qx '  FEATURES osal-linux gpu-mali shaderc-online no-shader-table report-es2 mali-old-walks' "$tmp/feat-zero.txt"
+check "another MALI_SHADER_NIR value stops with exit 2" \
+  bash -c "MALI_SHADER_NIR=yes bash '$MEASURE' --out '$tmp/lib-bad' --stage lib >/dev/null 2>&1; [ \$? = 2 ]"
+check "MALI_SHADER_NIR=0 exits 0 in the run stage" idrun "$tmp/id-old" MALI_SHADER_NIR=0
+check "MALI_SHADER_NIR=0: the run records shader_nir=0 in commit, after the gpu= line" \
+  bash -c "grep -A1 '^gpu=' '$tmp/id-old/commit' | tail -1 | grep -qx 'shader_nir=0'"
+check "MALI_SHADER_NIR=0: the library line of commit names the feature and lib-oldwalks" \
+  grep -q '^library=.*lib-oldwalks .*mali-old-walks' "$tmp/id-old/commit"
+check "unset: commit has no shader_nir line and the library line names no Mali path feature" \
+  bash -c "! grep -q 'shader_nir' '$tmp/id-default/commit' && ! grep -q 'mali-old-walks\|mali-shader-nir' '$tmp/id-default/commit'"
 
 total=$((passed + failed))
 # checks_end names each check line that did not run
