@@ -22,6 +22,17 @@ the whole cycle kept); its redact() and redact_rest() redact the console
 SerialNumber values and UUIDs). Each row's best capture is written as
 SLICEDIR/<label>.console.txt with three '#' lines in front.
 
+refusals.tsv (with refusals.tsv.license), in the form of the T6's slices
+(`case refusal`, tools/cts/log/README.md), is read from those redacted
+consoles by mali-refusal-family.py's reader, so its text is redacted as they
+are: the info log of the case's `yakogl-refusal:` line, whitespace and the
+line's `\\n`/`\\r` folded to one space, cut where the console cut it. A case
+with several refusal lines keeps the last one before its `deqp: <Status>`
+line, the one that made it fail: dEQP ended the case there, and it went past
+the earlier ones. A refusal outside any test case (before the first `Test
+case` line, or between a case's result and the next) and dEQP's probe are no
+case's. No refused case: no file.
+
 SLICEDIR must be tools/cts/log/<date>-ok3572-gles2-<part>-<sha8> (slices.py's
 board name for the OK3572-C is `ok3572`; <sha8> is --commit's first eight). It
 gets slice.txt (board=ok3572, set=gles2, commit, date, result=cases,
@@ -72,11 +83,42 @@ def load(name, file):
 
 T6 = load("t6_tree_slice", "t6-tree-slice.py")
 ROW = load("ok3572_tree_row", "ok3572_tree_row.py").row
+REFUSAL = load("mali_refusal_family", "mali-refusal-family.py")
 
 
 def die(msg, rc=2):
     print("ok3572-tree-slice: " + msg, file=sys.stderr)
     sys.exit(rc)
+
+
+def refusal_text(line, _table):
+    """The info log of a `yakogl-refusal: compile|link ...: <log>` line, on one
+    line; '' when the line was cut before it."""
+    m = re.match(r"yakogl-refusal: (?:compile|link)\b.*?: ", line)
+    return re.sub(r"(?:\\[nr]|\s)+", " ", line[m.end():]).strip() if m else ""
+
+
+def write_refusals(out, labels):
+    """out/refusals.tsv and its licence from the slice's consoles; with no
+    refused case neither file is left."""
+    refused = {}
+    for label in labels:
+        per, _ = REFUSAL.read_console(os.path.join(out, label + ".console.txt"), {}, refusal_text)
+        for case, texts in per.items():
+            texts = [t for t in texts if t]
+            if texts:
+                refused[case] = texts[-1]
+    tsv = os.path.join(out, "refusals.tsv")
+    if not refused:
+        for p in (tsv, tsv + ".license"):
+            if os.path.exists(p):
+                os.remove(p)
+        return
+    with open(tsv, "w", encoding="utf-8") as f:
+        f.write("case\trefusal\n" + "".join("%s\t%s\n" % kv for kv in sorted(refused.items())))
+    with open(tsv + ".license", "w", encoding="utf-8") as f:
+        f.write("\n".join([l[2:] for l in T6.LICENCE]
+                          + ["Results of our OK3572-C dEQP-GLES2 run, written by tools/cts/ok3572-tree-slice.py."]) + "\n")
 
 
 def main(argv):
@@ -154,6 +196,7 @@ def main(argv):
     if not taken:
         print("ok3572-tree-slice: no row has a usable capture: no slice written", file=sys.stderr)
         return 1
+    write_refusals(a.out, taken)
 
     with open(os.path.join(a.out, "slice.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(T6.LICENCE + [
