@@ -27,6 +27,8 @@ names exactly these files.
 | `gl_test-217-bgnd0-on.conf` | gl_test | the placement control: the same probes' settings with `CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=0` (none), so it differs from A and B in the placement only | none yet (`pr-session.sh <name> --leg 217-bgnd0-on`) |
 | `gl_test-217-bgndA-on.conf` | gl_test | the `pds_pr_bgnd` placement probe A (to try first): `gl_test-217-on.conf` plus `FL_PROBE_NO_RESERVE=y` and `CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=1`, the 3D_PR carrying the kick's `frag_pr.pds_pr_bgnd` at dwords 64..69; a resumed render that reloads its stored tiles says the firmware reads them there | none yet (`pr-session.sh <name> --leg 217-bgndA-on`) |
 | `gl_test-217-bgndB-on.conf` | gl_test | the placement probe B: the same with `CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=2`, dwords 62..67 | none yet (as probe A, placement 2) |
+| `gl_test-217-bgndC-on.conf` | gl_test | the placement probe C, a diagnostic only: the same with `CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=3`, the scratch load program in the final 3D's own background slot (dwords 70..75); the 3D_PR keeps the clear there. A kick without a partial render would load stale scratch contents | none yet (`pr-session.sh <name> --leg 217-bgndC-on`) |
+| `gl_test-217-bgndD-on.conf` | gl_test | the placement probe D: the same with `CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=4`, the two background triples swapped in both commands (`pds_bgnd` at 64..69, `pds_pr_bgnd` at 70..75) | none yet (`pr-session.sh <name> --leg 217-bgndD-on`) |
 | `glmark2-d320c8a5-off.conf` | glmark2 | d320c8a5's configuration (one kick in flight), the knob off: the stop of 2026-10-04 | image d320c8a5, docs/notes/pvr-render-pool.md "The one-kick-in-flight run: d320c8a5" (`pr-session.sh <name> --knob off --glmark2 --one-in-flight`) |
 | `glmark2-d320c8a5-on.conf` | glmark2 | d320c8a5's configuration, the knob on: the refused grow must complete, partial renders >= 1, no stop | the note's "first board measurement" step 2 (`pr-session.sh <name> --knob on --glmark2 --one-in-flight`) |
 
@@ -49,12 +51,14 @@ the `--leg` dry run's options and the runC pair against the
 `--knob <off|on> --cap-pages 0 --cases 217` line. In each `-off`/`-on` pair
 the knob is the only difference; `selftest.sh` checks that.
 
-The two `gl_test-217-bgnd{A,B}-on` probes (and the placement-0 control `gl_test-217-bgnd0-on`) are `gl_test-217-on.conf`
+The `gl_test-217-bgnd{A,B,C,D}-on` probes (and the placement-0 control `gl_test-217-bgnd0-on`) are `gl_test-217-on.conf`
 (the 512-page cap, which only a fragment sets: `pr-session.sh --leg` passes no
 `-D` for the cap) plus `FL_PROBE_NO_RESERVE=y` and one line, `CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT` (1 for A, 2
-for B; the option defaults to 0, none, and depends on the partial-render
-knob). It is a board probe: neither placement is measured, and no vendored
-DDK header defines the 3D command's register block that would place the
+for B, 3 for C, 4 for D; the option defaults to 0, none, and depends on the
+partial-render knob). It is a board probe: placements 0, A and B gave the same
+wrong picture in
+`tools/cts/log/2026-12-29-am62p-gltest-951d4314-pr-217/`, C and D are not
+measured, and no vendored DDK header defines the 3D command's register block that would place the
 words (`gpu::pvr::render::pr_bgnd_dw`). `pr-session.sh` has no option for
 it, so `selftest.sh` accepts the placement and no-reserve lines only in the
 probes, and checks that each differs from `gl_test-217-on.conf` in the
