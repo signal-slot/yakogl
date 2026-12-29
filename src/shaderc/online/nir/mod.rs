@@ -240,6 +240,7 @@ impl Shader<'_, '_> {
 
 pub use intrinsics::{NirIndex, NirIndexInfo, NirIntrinsic, NirIntrinsicInfo, MAX_CONST_INDEX};
 pub use opcodes::{alu_type, fp, NirOp, NirOpInfo, REACHABLE};
+pub use shader::{compact_linked, Rows};
 
 use super::MaliError;
 use crate::shaderc::online::arena::{AVec, Arena, ArenaError};

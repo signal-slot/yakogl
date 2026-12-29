@@ -72,7 +72,7 @@ const _: () = assert!(IDLE_STATE < REG_WINDOW);
 pub enum Level {
     /// Set the level LEVEL_GET just read (galcore sets none of its own).
     Current,
-    /// Set this level.
+    /// Set this level, in the firmware's unit (Hz on the DK).
     Fixed(u32),
 }
 
@@ -682,7 +682,7 @@ pub fn fw_state<T: Transport, L: Log>(t: &mut T, log: &mut L, cfg: &Config) -> F
 /// [`FW_MAX_LEVELS`]); the number written. Read-only: PROTOCOL_VERSION (for
 /// the entry size, as [`fw_state`] reads it) and DESCRIBE_LEVELS, nothing
 /// else. A failed query is a `fw ! ...` line and ends the walk with what was
-/// read; the last line is `levels <n>: <kHz> ...`. For the mp2_bootstate
+/// read; the last line is `levels <n>: <level> ...` (Hz on the DK). For the mp2_bootstate
 /// probe's sweep (CONFIG_YAKOGL_STM32MP2_BOOTSTATE_SWEEP), which sets each
 /// level in turn; kept below everything an image without it compiles.
 pub fn describe_levels<T: Transport, L: Log>(t: &mut T, log: &mut L, cfg: &Config, out: &mut [u32]) -> usize {
