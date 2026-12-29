@@ -1462,7 +1462,8 @@ The source tree has no module for the structure compare: it is in
   dropping it; `snir_program_stage` and `awaiting_refusal` in
   `src/shaderc/online/backend.rs` pass it to the report. The code either
   path emits and the text without the feature are unchanged. Test:
-  `tests/mali_snir_refusal_text.rs`.
+  `a_shader_nir_refusal_names_its_pass_and_shape_before_the_old_path_s`
+  (`src/shaderc/online/mali/tests.rs`).
 - **In the slices.** `refusals.tsv` of a `--shader-nir` slice
   (`tools/cts/mali-deqp-run.sh`) records the first refusal line the library
   printed, so it carries that text: the shader NIR stop first, the old

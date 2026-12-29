@@ -21,11 +21,9 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
 //!   byte-equal to the reference in every region, the FAU words included.
-//! - [`REFUSED`]: the product and the path each refuse the program as a
-//!   gap or give Mesa's words (`mali_ref::unlowered_change`; the gap named
-//!   is what refused it when written, printed only).
-//! - [`PATH_REFUSED`]: the product gives Mesa's words (through the old
-//!   walks); the path refuses the program as a gap, or gives Mesa's words.
+//! - every other `deqp_glcel_*` reference: Mesa's words or a refusal as a
+//!   gap, on the path and in the product (`mali_ref::unlisted_changes`,
+//!   which prints it).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -55,19 +53,8 @@ const LOWERED: &[&str] = &[
     "deqp_glcel_cel",
     /* a flat varying (compile_program takes it since flat-vary-b) */
     "deqp_glcel_ideas_text",
+    "deqp_glcel_ideas_lamp_lit",
 ];
-
-/// The programs the product still refuses, each with the product's gap;
-/// the path's own step, when the test was written, in the comment.
-const REFUSED: &[(&str, &str)] = &[
-    /* the path: a call of a mediump result inside a branch (its 16-bit
-     * _retval; not built) */
-    ("deqp_glcel_ideas_lamp_lit", "a fragment colour of more than 255 vectorised operations and operands"),
-];
-
-/// The programs the product compiles to Mesa's words that the path still
-/// refuses; its step, when the test was written, in the comment.
-const PATH_REFUSED: &[&str] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
@@ -105,12 +92,6 @@ fn serial() -> yakogl::shaderc::online::store::Serial {
     yakogl::shaderc::online::store::test_lock()
 }
 
-/// The path refuses `name` as a gap (printed) or gives Mesa's words; a
-/// program it compiles to other words is in `bad`.
-fn path_stays_or_matches(name: &str, bad: &mut Vec<String>) {
-    bad.extend(mali_ref::unlowered_change(name, &path_differences(name), mali_ref::Product::Equal, "the path"));
-}
-
 #[test]
 fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     let _one = serial();
@@ -130,28 +111,11 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// A `deqp_glcel_*` reference that [`LOWERED`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
 #[test]
-fn each_refused_pair_stays_at_a_gap_or_gives_mesa_s_words() {
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
     let _one = serial();
-    let mut bad = Vec::new();
-    for &(name, gap) in REFUSED {
-        bad.extend(mali_ref::unlowered_change(name, &mali_ref::outcome(name), mali_ref::Product::Equal, gap));
-        path_stays_or_matches(name, &mut bad);
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-#[test]
-fn each_path_refused_pair_is_mesa_s_words_in_the_product() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for &name in PATH_REFUSED {
-        match mali_ref::outcome(name) {
-            Ok(d) if d.is_empty() => {}
-            Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
-            Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
-        }
-        path_stays_or_matches(name, &mut bad);
-    }
+    let bad = mali_ref::unlisted_changes("deqp_glcel_", LOWERED, &[], path_differences, mali_ref::outcome);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
