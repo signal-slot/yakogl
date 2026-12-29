@@ -205,6 +205,8 @@ fn a_callee_s_return_ends_the_callee_only() {
         ("void f() { gl_FragColor = v; if (u.x > 0.5) { if (u.y > 0.5) return; } }", call, write),
         /* all of the body */
         ("void f() { if (true) return; }", call, nothing),
+        ("void f() { return; gl_FragColor = v; }", call, nothing),
+        ("void f() { { return; } gl_FragColor = v; }", call, nothing),
         ("void f() { for (;;) { return; } }", call, nothing),
         ("void f() { if (u.x > 0.5) return; }", call, nothing),
         ("void f() { if (true) return; }", "gl_FragColor = u; f(); f(); gl_FragColor.x = 0.25;", nothing),
