@@ -1,42 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The depth plane of a cube or array depth texture when draws switch faces
+//! The depth of a cube, array or 2D depth texture when draws switch faces
 //! or layers, over the GC7000UL (Vivante) host back end (plan item
-//! switch-test-gc; docs/notes/blit-depth-layers.md, "What this means today"
-//! 1 and 2, and design (b)). The scenarios of tests/es3_depth_image_switch.rs
-//! (a stand-in back end) over the real GL core and the real Vivante table.
+//! tests-owned-dsswitch; docs/notes/blit-depth-layers.md; the scenarios of
+//! tests/es3_depth_image_switch.rs over the real GL core and the real
+//! Vivante table).
 //!
-//! The plane is not written through the table's `ds_write` (gc-ds-write's
-//! `gc_ds_write`, a blit destination's path) here. It is set through GL: a
-//! whole-depth `glClear(GL_DEPTH_BUFFER_BIT)` after `glClearDepthf(v)` makes
-//! the plane `v` everywhere (a distinct `v` per draw), and a colour-only draw
-//! leaves it, or seeds it from the texture's rows when the CPU wrote them
-//! (`ds_cache::seed_depth`). The plane is read through the table's
-//! `gc_depth_resolve` on the texture's ds id (`ds_cache::resolve_depth`); an
-//! image's rows are read from the texture's host memory. A CPU read of a
-//! layered texture is a one-texel glTexSubImage of an image other than the
-//! one drawn, with the value already there: it settles (resolves) the texture.
-//! The GPU draws nothing (every kick is kept, none executed), so every draw
-//! is a clear of an FBO with a colour renderbuffer and no shader is needed.
-//! Expected values come from the model in this file (`image_depth` and the
-//! clear values), not from the code.
-//!
-//! Two kinds of test:
-//! - plain tests pin what must not change: a 2D depth texture resolves into
-//!   its rows and seeds the plane from them; image 0 of a layered texture
-//!   resolves into its own rows, seeds from them, and leaves the others alone;
-//! - `#[ignore = "needs gl-ds-layers-core"]` twins hold design (b): the old
-//!   image is resolved into its own rows at the switch, the new image seeds
-//!   the plane from its own rows, and a later read sees each image's own
-//!   depth. Run them with `-- --ignored`; they fail today.
-//!
-//! Left out, because this rig cannot tell the cases apart: "a whole-plane
-//! clear on the switch draw hands no seed" and "a whole-depth clear skips the
-//! seed" of tests/es3_depth_image_switch.rs. A seed lands before the clear in
-//! the same draw and the plane after the clear is the clear value either way;
-//! the Vivante back end keeps no log of what a draw carried. The stand-in
-//! file pins them. The twin here with `clear` covers the other half of that
-//! scenario: the old image still resolves into its own rows.
+//! Owned storage is on (`owned::set_enabled(true)`): a depth texture level
+//! is one SUPER_TILED D24S8 resource the draw attaches in place
+//! (`GlesDraw::depth_owned_gpu`, Vivante `owned_depth`). There is no depth
+//! plane to switch, seed or resolve (`ds_cache` serves depth renderbuffers
+//! only), so each test pins what the old plane tests were for: the images of
+//! a texture keep their own depth when the depth attachment moves between
+//! them, and a CPU texel written through GL lands in the image written and
+//! in no other. The texels are read from the owned resource itself
+//! (`owned::read_depth_rect` on `owned::depth_layout`, D24S8 words), not
+//! from the GL core's linear chain. The GPU draws nothing (every kick is
+//! kept, none executed), so a draw is a clear of an FBO with a colour
+//! renderbuffer and no shader is needed; a depth clear does not show in the
+//! texels here, and each test pins that the draws leave the images as they
+//! were. Expected values come from the model in this file (`image_depth`),
+//! not from the code; a texel is compared after the 24-bit round trip.
 //!
 //! HOST-ONLY: API verdicts on the host back end, never pictures and not a
 //! board result (tools/cts/README.md 2b).
@@ -44,7 +28,6 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_depth_image_switch_gc
 //! ```
-//! (add `-- --ignored` for the design twins).
 
 #![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online", not(feature = "report-es2")))]
 
@@ -54,13 +37,15 @@ use std::sync::Mutex;
 use yakogl::gl::consts::*;
 use yakogl::gl::context;
 use yakogl::gl::framebuffer::*;
+use yakogl::gl::hooks::TexelAspect;
 use yakogl::gl::names::{self, Kind};
 use yakogl::gl::state::*;
 use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
-use yakogl::vivante::backend::{gc_depth_resolve, yakogl_backend_vivante};
+use yakogl::vivante::backend::yakogl_backend_vivante;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
+use yakogl::vivante::owned::{self, Kind as OwnedKind};
 
 /// The online compiler's store is one static for the process: every test
 /// takes this lock.
@@ -178,6 +163,8 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* owned tiled storage, before any texture has storage */
+        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -187,6 +174,7 @@ fn on_gc7000(case: impl FnOnce()) {
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
+        owned::set_enabled(false);
     }
     with_platform(|p| {
         /* leaked, not freed, as tests/es3_mrt4_gc.rs */
@@ -254,41 +242,58 @@ fn seeded_image(k: u32) -> Vec<f32> {
     rows(|x, y| image_depth(k, x, y))
 }
 
-/// A plane or image holding `v` everywhere.
-fn uniform(v: f32) -> Vec<f32> {
-    rows(|_, _| v)
-}
-
-fn texel_ptr(tex: GLuint, layer: u32, x: u32, y: u32) -> *mut f32 {
+/// The texture object behind name `tex` of the current context.
+fn with_texture<R>(tex: GLuint, f: impl FnOnce(&context::GlTexture) -> R) -> R {
     let c = context::current().expect("a current context");
     let slot = names::slot_of(c, Kind::Texture, tex).expect("a texture name");
-    let t = c.texture_object(slot).expect("a texture object");
-    assert!(x < t.width && y < t.height && layer < t.layers.max(1) as u32);
-    let row = layer as usize * t.height as usize + y as usize;
-    let off = t.level_off[0] as usize + (row * t.level_pitch_at(0) as usize + x as usize) * 4;
-    assert!(off + 4 <= t.mem.size);
-    (t.mem.cpu as *mut u8).wrapping_add(off) as *mut f32
+    f(c.texture_object(slot).expect("a texture object"))
 }
 
-/// The R32F texel (x, y) of image `layer` of level 0, as stored: faces or
-/// layers stacked in the level, image k's row y at row k * height + y.
-fn texel(tex: GLuint, layer: u32, x: u32, y: u32) -> f32 {
-    // SAFETY: inside the texture's host allocation (texel_ptr checks).
-    unsafe { texel_ptr(tex, layer, x, y).read() }
+/// The owned D24S8 layout of the depth texture `tex` of `kind` (`None`: 2D).
+fn owned_layout(kind: Option<Layered>) -> owned::Layout {
+    let (k, layers) = match kind {
+        None => (OwnedKind::Tex2D, 1),
+        Some(Layered::Cube) => (OwnedKind::Cube, 6),
+        Some(Layered::Array) => (OwnedKind::Array2D, 3),
+    };
+    owned::depth_layout(k, SIDE, SIDE, layers, 1).expect("an owned depth layout")
 }
 
-/// Image `layer` of `tex` as the CPU holds it.
-fn image(tex: GLuint, layer: u32) -> Vec<f32> {
-    rows(|x, y| texel(tex, layer, x, y))
+/// The owned resource of `tex` as bytes: the texture is stored as the owned
+/// D24S8 layout says, not as the GL core's linear chain.
+fn storage<R>(tex: GLuint, kind: Option<Layered>, f: impl FnOnce(&owned::Layout, &mut [u8]) -> R) -> R {
+    let layout = owned_layout(kind);
+    with_texture(tex, |t| {
+        assert!(t.mem.size >= layout.bytes as usize, "the texture holds the owned layout's bytes");
+        // SAFETY: the texture's host allocation, `mem.size` bytes, read and
+        // written only by this single-threaded test.
+        let bytes = unsafe { core::slice::from_raw_parts_mut(t.mem.cpu as *mut u8, t.mem.size) };
+        f(&layout, bytes)
+    })
 }
 
-fn put_image(tex: GLuint, layer: u32, f: impl Fn(u32, u32) -> f32) {
-    for y in 0..SIDE {
-        for x in 0..SIDE {
-            // SAFETY: as in `texel`.
-            unsafe { texel_ptr(tex, layer, x, y).write(f(x, y)) };
-        }
-    }
+/// The depth of the texel (x, y) of image `layer` of level 0, read from the
+/// owned resource: faces or layers are the layout's layers.
+fn texel(tex: GLuint, kind: Option<Layered>, layer: u32, x: u32, y: u32) -> f32 {
+    storage(tex, kind, |l, bytes| {
+        let mut out = [0u8; 4];
+        owned::read_depth_rect(l, bytes, 0, layer, x, y, 1, 1, TexelAspect::Depth, &mut out, 4);
+        f32::from_le_bytes(out)
+    })
+}
+
+/// Image `layer` of `tex` as the owned resource holds it.
+fn image(tex: GLuint, kind: Option<Layered>, layer: u32) -> Vec<f32> {
+    rows(|x, y| texel(tex, kind, layer, x, y))
+}
+
+/// Put image `layer` of `tex` into the owned resource, as a CPU upload that
+/// is already tiled would.
+fn put_image(tex: GLuint, kind: Option<Layered>, layer: u32, f: impl Fn(u32, u32) -> f32) {
+    let src: Vec<u8> = rows(f).iter().flat_map(|v| v.to_le_bytes()).collect();
+    storage(tex, kind, |l, bytes| {
+        owned::write_depth_rect(l, bytes, 0, layer, 0, 0, SIDE, SIDE, TexelAspect::Depth, &src, SIDE as usize * 4)
+    });
 }
 
 /// A cube map or 3-layer array of 4x4 depth, image k holding `image_depth(k)`.
@@ -314,7 +319,7 @@ fn layered_texture(kind: Layered) -> GLuint {
     }
     assert_eq!(err(), GL_NO_ERROR, "a {kind:?} depth texture");
     for k in 0..kind.images() {
-        put_image(tex, k, |x, y| image_depth(k, x, y));
+        put_image(tex, Some(kind), k, |x, y| image_depth(k, x, y));
     }
     tex
 }
@@ -330,32 +335,15 @@ fn depth_texture_2d() -> GLuint {
         glTexImage2D(GL_TEXTURE_2D, 0, D32F.0 as GLint, s, s, 0, D32F.1, D32F.2, core::ptr::null());
     }
     assert_eq!(err(), GL_NO_ERROR);
-    put_image(tex, 0, |x, y| image_depth(0, x, y));
+    put_image(tex, None, 0, |x, y| image_depth(0, x, y));
     tex
 }
 
-/// The ds id the back ends keep depth texture `tex` under.
-fn ds_id(tex: GLuint) -> u32 {
-    let c = context::current().expect("a current context");
-    let slot = names::slot_of(c, Kind::Texture, tex).expect("a texture name");
-    context::ds_object_id(c.texture_object(slot).expect("a texture object").serial, true)
-}
-
-/// The depth plane the GC back end keeps for `tex`, as `gc_depth_resolve`
-/// answers it.
-fn plane(tex: GLuint) -> Vec<f32> {
-    let mut v = vec![-1.0f32; (SIDE * SIDE) as usize];
-    // SAFETY: `SIDE` rows of `SIDE` floats.
-    let r = unsafe { gc_depth_resolve(ds_id(tex), v.as_mut_ptr(), SIDE, SIDE, SIDE) };
-    assert_eq!(r, 0, "the back end holds a depth plane of the texture");
-    v
-}
-
-/// Equal to within one 24-bit depth step.
+/// Equal to within one 24-bit depth step (the upload truncates to 24 bits).
 fn assert_same(got: &[f32], want: &[f32], what: &str) {
     assert_eq!(got.len(), want.len(), "{what}");
     for (i, (g, w)) in got.iter().zip(want).enumerate() {
-        assert!((g - w).abs() <= 0.5 / 16_777_215.0, "{what}: texel {i}: {g} want {w}\n got  {got:?}\n want {want:?}");
+        assert!((g - w).abs() <= 1.5 / 16_777_215.0, "{what}: texel {i}: {g} want {w}\n got  {got:?}\n want {want:?}");
     }
 }
 
@@ -399,29 +387,6 @@ fn draw(depth: Option<f32>) {
     assert_eq!(err(), GL_NO_ERROR);
 }
 
-/// A CPU read of layered texture `tex`: a one-texel glTexSubImage of image
-/// `last` with the value it holds, which settles the texture first. `last`
-/// must not be the image the plane holds, or the write puts the stale value
-/// back over the resolve (texture.rs `settle_texture`).
-fn settle_at(tex: GLuint, kind: Layered, last: u32) {
-    let v = [texel(tex, last, 0, 0)];
-    // SAFETY: one float of pixels, a 1x1 sub-image inside the level.
-    unsafe {
-        match kind {
-            Layered::Cube => {
-                glBindTexture(GL_TEXTURE_CUBE_MAP, tex);
-                glTexSubImage2D(FACES[last as usize], 0, 0, 0, 1, 1, D32F.1, D32F.2, v.as_ptr() as *const c_void);
-            }
-            Layered::Array => {
-                glBindTexture(GL_TEXTURE_2D_ARRAY, tex);
-                let z = last as GLint;
-                glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, z, 1, 1, 1, D32F.1, D32F.2, v.as_ptr() as *const c_void);
-            }
-        }
-    }
-    assert_eq!(err(), GL_NO_ERROR);
-}
-
 fn release(fbs: &[GLuint], texs: &[GLuint], rbs: &[GLuint]) {
     // SAFETY: names these tests made.
     unsafe {
@@ -432,212 +397,204 @@ fn release(fbs: &[GLuint], texs: &[GLuint], rbs: &[GLuint]) {
     }
 }
 
-/* ---- what must not change: 2D and image 0 ------------------------------- */
+/* ---- 2D and image 0 ------------------------------------------------------ */
 
-/// A 2D depth texture drawn into and then written by the CPU: the rows hold
-/// the plane the back end kept (the whole-depth clear), but for the texel
-/// written.
+/// One texel written by the CPU through GL (`glTexSubImage*`) into image
+/// `layer` of `tex`, 0.25 at (1, 1).
+fn write_one(tex: GLuint, kind: Option<Layered>, layer: u32) {
+    let one = [0.25f32];
+    // SAFETY: one float, a 1x1 sub-image inside the level.
+    unsafe {
+        match kind {
+            None => {
+                glBindTexture(GL_TEXTURE_2D, tex);
+                glTexSubImage2D(GL_TEXTURE_2D, 0, 1, 1, 1, 1, D32F.1, D32F.2, one.as_ptr() as *const c_void);
+            }
+            Some(Layered::Cube) => {
+                glBindTexture(GL_TEXTURE_CUBE_MAP, tex);
+                glTexSubImage2D(FACES[layer as usize], 0, 1, 1, 1, 1, D32F.1, D32F.2, one.as_ptr() as *const c_void);
+            }
+            Some(Layered::Array) => {
+                glBindTexture(GL_TEXTURE_2D_ARRAY, tex);
+                let z = layer as GLint;
+                glTexSubImage3D(
+                    GL_TEXTURE_2D_ARRAY,
+                    0,
+                    1,
+                    1,
+                    z,
+                    1,
+                    1,
+                    1,
+                    D32F.1,
+                    D32F.2,
+                    one.as_ptr() as *const c_void,
+                );
+            }
+        }
+    }
+    assert_eq!(err(), GL_NO_ERROR);
+}
+
+/// `image_depth(k)` with the texel (1, 1) 0.25, as `write_one` leaves it.
+fn written_image(k: u32) -> Vec<f32> {
+    let mut v = seeded_image(k);
+    v[(SIDE + 1) as usize] = 0.25;
+    v
+}
+
+/// A 2D depth texture drawn into (twice, the second with a whole-depth
+/// clear) keeps its texels in the owned resource, and a texel the CPU then
+/// writes lands there at once, with nothing to resolve.
 #[test]
-fn a_2d_depth_texture_resolves_into_its_rows() {
+fn a_2d_depth_texture_keeps_its_texels_in_the_owned_resource() {
     on_gc7000(|| {
         let tex = depth_texture_2d();
         let (fb, rb) = target(tex, None, 0);
+        draw(None);
+        assert_same(&image(tex, None, 0), &seeded_image(0), "the texels after a colour draw");
         draw(Some(CLEAR_A));
-        assert_same(&plane(tex), &uniform(CLEAR_A), "the plane");
-        let one = [0.25f32];
-        // SAFETY: one float, a 1x1 sub-image inside the level.
-        unsafe {
-            glBindTexture(GL_TEXTURE_2D, tex);
-            glTexSubImage2D(GL_TEXTURE_2D, 0, 1, 1, 1, 1, D32F.1, D32F.2, one.as_ptr() as *const c_void);
-        }
-        assert_eq!(err(), GL_NO_ERROR);
-        let mut want = uniform(CLEAR_A);
-        want[(SIDE + 1) as usize] = 0.25;
-        assert_same(&image(tex, 0), &want, "the texture's rows");
+        write_one(tex, None, 0);
+        assert_same(&image(tex, None, 0), &written_image(0), "the texture's texels");
         release(&[fb], &[tex], &[rb]);
     });
 }
 
-/// A texel the CPU wrote reaches the plane with the first draw after it, the
-/// whole level; later draws do not seed again.
+/// A texel the CPU wrote stays in the resource across the draws after it:
+/// no stale plane is seeded over it or resolved over it.
 #[test]
-fn a_2d_depth_texture_seeds_from_its_rows() {
+fn a_cpu_texel_of_a_2d_depth_texture_survives_later_draws() {
     on_gc7000(|| {
         let tex = depth_texture_2d();
         let (fb, rb) = target(tex, None, 0);
         draw(Some(CLEAR_A));
-        let one = [0.25f32];
-        // SAFETY: one float, a 1x1 sub-image inside the level.
-        unsafe {
-            glBindTexture(GL_TEXTURE_2D, tex);
-            glTexSubImage2D(GL_TEXTURE_2D, 0, 1, 1, 1, 1, D32F.1, D32F.2, one.as_ptr() as *const c_void);
-        }
-        assert_eq!(err(), GL_NO_ERROR);
-        let mut want = uniform(CLEAR_A);
-        want[(SIDE + 1) as usize] = 0.25;
+        write_one(tex, None, 0);
         draw(None);
-        assert_same(&plane(tex), &want, "the CPU's texel reached the plane");
+        assert_same(&image(tex, None, 0), &written_image(0), "after the first draw");
         draw(Some(CLEAR_B));
         draw(None);
-        assert_same(&plane(tex), &uniform(CLEAR_B), "no second seed over the clear");
+        assert_same(&image(tex, None, 0), &written_image(0), "after later draws");
         release(&[fb], &[tex], &[rb]);
     });
 }
 
-/// Image 0 of a cube or array is the one image today's plane lands in: a draw
-/// into it, then a CPU read, writes the plane into image 0's rows and leaves
-/// every other image's rows alone.
+/// Image 0 of a cube or array drawn into, then a CPU read and write of
+/// another image: image 0 and every other image keep their own texels.
 #[test]
-fn image_0_of_a_layered_texture_resolves_into_its_own_rows() {
+fn image_0_of_a_layered_texture_keeps_its_own_texels() {
     for kind in [Layered::Cube, Layered::Array] {
         on_gc7000(|| {
             let tex = layered_texture(kind);
-            let (fb, rb) = target(tex, Some(kind), 0);
+            let k = Some(kind);
+            let (fb, rb) = target(tex, k, 0);
             draw(Some(CLEAR_A));
-            assert_same(&plane(tex), &uniform(CLEAR_A), &format!("{kind:?}: the plane"));
-            settle_at(tex, kind, kind.images() - 1);
-            assert_same(&image(tex, 0), &uniform(CLEAR_A), &format!("{kind:?}: image 0"));
-            for k in 1..kind.images() {
-                assert_same(&image(tex, k), &seeded_image(k), &format!("{kind:?}: image {k} untouched"));
+            for i in 0..kind.images() {
+                assert_same(&image(tex, k, i), &seeded_image(i), &format!("{kind:?}: image {i} after the draw"));
             }
+            write_one(tex, k, kind.images() - 1);
+            assert_same(&image(tex, k, 0), &seeded_image(0), &format!("{kind:?}: image 0"));
             release(&[fb], &[tex], &[rb]);
         });
     }
 }
 
-/// A texel the CPU wrote into image 0 of a layered texture reaches the plane
-/// with the first draw after it, as in 2D.
+/// A texel the CPU wrote into image 0 of a layered texture lands in image 0
+/// and survives the draws after it, as in 2D; the others are not touched.
 #[test]
-fn image_0_of_a_layered_texture_seeds_from_its_own_rows() {
+fn a_cpu_texel_of_image_0_of_a_layered_texture_survives_later_draws() {
     for kind in [Layered::Cube, Layered::Array] {
         on_gc7000(|| {
             let tex = layered_texture(kind);
-            let (fb, rb) = target(tex, Some(kind), 0);
+            let k = Some(kind);
+            let (fb, rb) = target(tex, k, 0);
             draw(Some(CLEAR_A));
-            let one = [0.25f32];
-            // SAFETY: one float, a 1x1 sub-image of image 0 inside the level.
-            unsafe {
-                match kind {
-                    Layered::Cube => {
-                        glBindTexture(GL_TEXTURE_CUBE_MAP, tex);
-                        glTexSubImage2D(FACES[0], 0, 1, 1, 1, 1, D32F.1, D32F.2, one.as_ptr() as *const c_void);
-                    }
-                    Layered::Array => {
-                        glBindTexture(GL_TEXTURE_2D_ARRAY, tex);
-                        glTexSubImage3D(
-                            GL_TEXTURE_2D_ARRAY,
-                            0,
-                            1,
-                            1,
-                            0,
-                            1,
-                            1,
-                            1,
-                            D32F.1,
-                            D32F.2,
-                            one.as_ptr() as *const c_void,
-                        );
-                    }
-                }
-            }
-            assert_eq!(err(), GL_NO_ERROR);
-            let mut want = uniform(CLEAR_A);
-            want[(SIDE + 1) as usize] = 0.25;
+            write_one(tex, k, 0);
             draw(None);
-            assert_same(&plane(tex), &want, &format!("{kind:?}: the plane"));
+            assert_same(&image(tex, k, 0), &written_image(0), &format!("{kind:?}: image 0"));
+            for i in 1..kind.images() {
+                assert_same(&image(tex, k, i), &seeded_image(i), &format!("{kind:?}: image {i} untouched"));
+            }
             release(&[fb], &[tex], &[rb]);
         });
     }
 }
 
-/* ---- the design: the plane follows the image drawn ----------------------- */
+/* ---- switching the attachment between images ----------------------------- */
 
-/// Draw image `a` (a whole clear to `CLEAR_A`), then image `b` (`clear`: the
-/// switch draw clears the whole plane to `CLEAR_B`; else it is colour only),
-/// then draw `b` again (`CLEAR_C`) and read the texture, and check design (b):
-/// - the switch resolves the plane into `a`'s rows first: `a` holds
-///   `CLEAR_A` everywhere, `b`'s rows are not touched yet;
-/// - the plane after the switch draw is `b`'s own rows (seeded), or the
-///   clear's value;
-/// - a later read resolves into `b`'s rows and leaves `a`'s as the first
-///   resolve wrote them; the other images' rows stay as they were.
+/// Draw image `a` (a whole clear), then image `b` (`clear`: with a whole
+/// clear; else colour only), then `b` again, with a CPU write into an image
+/// outside {a, b} between: every image keeps its own depth throughout, the
+/// written texel lands in its image only.
 fn switch_case(kind: Layered, a: u32, b: u32, clear: bool) {
     on_gc7000(|| {
         let what = format!("{kind:?} {a} -> {b} (clear {clear})");
+        let k = Some(kind);
         let tex = layered_texture(kind);
-        let (fa, ra) = target(tex, Some(kind), a);
+        let all = |when: &str, other: Option<u32>| {
+            for i in 0..kind.images() {
+                let want = if Some(i) == other { written_image(i) } else { seeded_image(i) };
+                assert_same(&image(tex, k, i), &want, &format!("{what}: image {i} {when}"));
+            }
+        };
+        let (fa, ra) = target(tex, k, a);
         draw(Some(CLEAR_A));
-        assert_same(&plane(tex), &uniform(CLEAR_A), &format!("{what}: the plane of the first draw"));
-        let (fb, rb) = target(tex, Some(kind), b);
+        all("after the first draw", None);
+        let (fb, rb) = target(tex, k, b);
         draw(clear.then_some(CLEAR_B));
-        assert_same(&image(tex, a), &uniform(CLEAR_A), &format!("{what}: image {a} took the plane"));
-        assert_same(&image(tex, b), &seeded_image(b), &format!("{what}: image {b} not yet read"));
-        let want = if clear { uniform(CLEAR_B) } else { seeded_image(b) };
-        assert_same(&plane(tex), &want, &format!("{what}: the plane after the switch draw"));
+        all("after the switch", None);
         draw(Some(CLEAR_C));
-        // Read through an image outside {a, b}: a write into b would put the
-        // stale texels back over the plane the read resolved into b.
-        let other = (0..kind.images()).rev().find(|k| *k != a && *k != b).unwrap();
-        settle_at(tex, kind, other);
-        assert_same(&image(tex, a), &uniform(CLEAR_A), &format!("{what}: image {a} keeps its depth"));
-        assert_same(&image(tex, b), &uniform(CLEAR_C), &format!("{what}: image {b} took the plane"));
-        for k in (0..kind.images()).filter(|k| *k != a && *k != b) {
-            assert_same(&image(tex, k), &seeded_image(k), &format!("{what}: image {k} untouched"));
-        }
+        let other = (0..kind.images()).rev().find(|i| *i != a && *i != b).unwrap();
+        write_one(tex, k, other);
+        draw(None);
+        all("after a CPU write elsewhere", Some(other));
         release(&[fa, fb], &[tex], &[ra, rb]);
     });
 }
 
-/// Cube face +X drawn, then -X: +X's rows get the back end's depth, -X's
-/// seed comes from -X's rows, and later each face reads its own depth.
+/// Cube face +X drawn, then -X: each face keeps its depth.
 #[test]
-#[ignore = "needs gl-ds-layers-core"]
-fn drawing_face_1_after_face_0_resolves_face_0_and_seeds_face_1() {
+fn drawing_face_1_after_face_0_keeps_both_faces() {
     switch_case(Layered::Cube, 0, 1, false);
 }
 
 /// The same for array layers 0 and 2 (layer 1 between them is not touched).
 #[test]
-#[ignore = "needs gl-ds-layers-core"]
-fn drawing_layer_2_after_layer_0_resolves_layer_0_and_seeds_layer_2() {
+fn drawing_layer_2_after_layer_0_keeps_all_layers() {
     switch_case(Layered::Array, 0, 2, false);
 }
 
-/// A switch draw that clears the whole plane still resolves the old image
-/// first (the seed itself is not observable here, see the header).
+/// A switch draw that clears the whole depth leaves every image as it was
+/// (the clear itself is not executed on the host rig).
 #[test]
-#[ignore = "needs gl-ds-layers-core"]
-fn a_whole_plane_clear_on_the_switch_draw_resolves_the_old_image() {
+fn a_whole_depth_clear_on_the_switch_draw_keeps_the_images() {
     switch_case(Layered::Cube, 0, 1, true);
     switch_case(Layered::Array, 0, 2, true);
 }
 
-/// Switching between faces other than 0 (+Y, then -Z): the plane goes to the
-/// face drawn, never to face 0.
+/// Switching between faces other than 0 (+Y, then -Z).
 #[test]
-#[ignore = "needs gl-ds-layers-core"]
 fn a_switch_between_faces_other_than_0_leaves_face_0_alone() {
     switch_case(Layered::Cube, 2, 5, false);
 }
 
-/// Switching back: face 0, face 1, face 0 again. The second switch resolves
-/// the plane into face 1's rows and seeds face 0 from face 0's rows, which
-/// hold the first resolve.
+/// Switching back: face 0, face 1, face 0 again; the three draws leave all
+/// faces as they were.
 #[test]
-#[ignore = "needs gl-ds-layers-core"]
-fn switching_back_seeds_from_the_rows_the_first_resolve_wrote() {
+fn switching_back_keeps_every_face() {
     on_gc7000(|| {
         let kind = Layered::Cube;
+        let k = Some(kind);
         let tex = layered_texture(kind);
-        let (f0, r0) = target(tex, Some(kind), 0);
+        let (f0, r0) = target(tex, k, 0);
         draw(Some(CLEAR_A));
-        let (f1, r1) = target(tex, Some(kind), 1);
+        let (f1, r1) = target(tex, k, 1);
         draw(Some(CLEAR_B));
         // SAFETY: plain GL call.
         unsafe { glBindFramebuffer(GL_FRAMEBUFFER, f0) };
         draw(None);
-        assert_same(&image(tex, 1), &uniform(CLEAR_B), "face 1 took the plane at the second switch");
-        assert_same(&plane(tex), &uniform(CLEAR_A), "face 0 is seeded from the rows the first resolve wrote");
+        for i in 0..kind.images() {
+            assert_same(&image(tex, k, i), &seeded_image(i), &format!("face {i} after switching back"));
+        }
         release(&[f0, f1], &[tex], &[r0, r1]);
     });
 }

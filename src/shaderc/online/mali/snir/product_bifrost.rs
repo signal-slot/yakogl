@@ -40,10 +40,11 @@
 //! holds it; nothing of it is compiled at a draw. A vertex shader that
 //! writes gl_PointSize is compiled as its one program without IDVS
 //! (`bi_should_idvs`, bifrost_nir.c:1170-1187), as Mesa does below arch
-//! 9. Mesa's other draw-time keys of a Bifrost program are not built here:
-//! a blend shader, and a fragment shader for another number of colour
-//! buffers (it is compiled for one, as Mesa's default key,
-//! `nr_cbufs_for_fragcolor` 1), so the record holds no variant.
+//! 9. A blend shader is compiled at the draw by the back end
+//! (snir/blend_bifrost.rs, src/mali/backend_jm.rs `draw_blend_shader`);
+//! the fragment shader is compiled for one colour buffer, as Mesa's
+//! default key (`nr_cbufs_for_fragcolor` 1), so the record holds no
+//! variant.
 //!
 //! The link can move an expression of the fragment shader's into the vertex
 //! shader (`nir_opt_varyings`), with the uniforms it reads: the vertex
@@ -211,6 +212,10 @@ pub struct BifrostFragment {
     /// `bifrost.blend[rt].type` (`nir_alu_type`, 0 for a target not
     /// written).
     pub blend_types: [u8; 8],
+    /// `bifrost.blend[rt].return_offset`: where a blend shader of target
+    /// rt returns to in [`BifrostStage::code`], 0 for none (the blend
+    /// shader ends the thread).
+    pub blend_returns: [u32; 8],
     /// NIR's `fs.needs_coarse_quad_helper_invocations` (an implicit-LOD
     /// look-up, a derivative), which makes Mesa's `contains_barrier`
     /// (pan_compiler.c:276).
@@ -493,7 +498,7 @@ fn run_vertex<'a>(
                 _ => {}
             }
         }
-        let mut sel = select_bifrost::Options { gpu_id, idvs, outputs_written: 0, fau: fau.clone() };
+        let mut sel = select_bifrost::Options { gpu_id, idvs, outputs_written: 0, fau: fau.clone(), is_blend: false };
         let r = compile_bifrost(vsh, &mut sel, None).map_err(compile_error);
         *fau = sel.fau;
         Ok(VsRun { compiled: r?, textures, sysvals: sysvals(vsh), ubo, moved, loads, inputs, samplers })
@@ -544,6 +549,7 @@ fn run_fragment<'a>(a: &'a Arena<'a>, src: Sources<'_>, gpu_id: u32) -> R<(Bifro
             sample_shading: false,
             outputs_read: 0,
             blend_types: [0; 8],
+            blend_returns: [0; 8],
             helper_threads: lf.info.needs_coarse_quad_helper_invocations,
         };
         for i in instrs(fsh) {
@@ -586,8 +592,13 @@ fn run_fragment<'a>(a: &'a Arena<'a>, src: Sources<'_>, gpu_id: u32) -> R<(Bifro
         if varyings.iter().any(Option::is_none) {
             return refuse("a hole in the fragment shader's varying indices");
         }
-        let mut sel =
-            select_bifrost::Options { gpu_id, idvs: Idvs::None, outputs_written: written, fau: FauLayout::default() };
+        let mut sel = select_bifrost::Options {
+            gpu_id,
+            idvs: Idvs::None,
+            outputs_written: written,
+            fau: FauLayout::default(),
+            is_blend: false,
+        };
         let c = compile_bifrost(fsh, &mut sel, None).map_err(compile_error)?;
         let sv = sysvals(fsh);
         let fau = sel.fau.words[..sel.fau.count as usize].to_vec();
@@ -610,6 +621,7 @@ fn run_fragment<'a>(a: &'a Arena<'a>, src: Sources<'_>, gpu_id: u32) -> R<(Bifro
         fs.wait_6 = c.wait_6;
         fs.wait_7 = c.wait_7;
         fs.blend_types = c.blend_types;
+        fs.blend_returns = c.blend_returns;
         /* the vertex layout `pan_build_varying_layout_compact` made, slots
          * packed in order: the last one's end is `generic_size_B`
          * (pan_nir_collect_varyings.c:419-445) */
@@ -644,8 +656,7 @@ pub fn compile_pair(src: Sources<'_>, gpu_id: u32, scratch: &Arena<'_>) -> R<Bif
     if gpu_id >> 28 != 7 {
         return refuse("a GPU that is not arch 7");
     }
-    let room = scratch.left() & !7;
-    let buf = scratch.alloc_filled(room, 0u8).map_err(oom)?;
+    let buf = scratch.rest().map_err(oom)?;
     let mut peak = 0;
     let r = compile_in(&mut buf[..], src, gpu_id, &mut peak);
     // SAFETY: `buf` is the scratch's latest allocation, and no run's arena
@@ -662,7 +673,8 @@ pub fn compile_pair(src: Sources<'_>, gpu_id: u32, scratch: &Arena<'_>) -> R<Bif
 /// which the link's varying passes read), and the run's peak is the
 /// translation of its second stage to NIR (`product::at_ssa`) or the
 /// pipeline after it; the Bifrost compile of the stage (BIR, register
-/// allocation, scheduling, packing) takes none of it.
+/// allocation, scheduling, packing) takes none of it
+/// (docs/notes/mali-arch7-backend.md section 5, "The scratch").
 pub const RAN_OUT_POSITION: &str =
     "the scratch arena ran out in the arch-7 compile's vertex run (both stages' NIR at once, as Mesa's link holds them)";
 pub const RAN_OUT_VARYING: &str =
@@ -988,6 +1000,7 @@ pub struct KeptFragment<'k> {
     pub sample_shading: bool,
     pub outputs_read: u32,
     pub blend_types: [u8; 8],
+    pub blend_returns: [u32; 8],
     pub helper_threads: bool,
 }
 
@@ -1070,6 +1083,7 @@ impl BifrostProgram {
                 sample_shading: f.sample_shading,
                 outputs_read: f.outputs_read,
                 blend_types: f.blend_types,
+                blend_returns: f.blend_returns,
                 helper_threads: f.helper_threads,
             },
         };

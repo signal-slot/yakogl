@@ -179,6 +179,26 @@ fn texc_look_ups_are_mesa_s() {
     programs_are_mesa_s("texc");
 }
 
+/// tools/mali/testdata/v7/graftplace:
+/// a local read once, in a statement with an assignment to the variable its
+/// value is made of (`n + (h = w)`), with one to another block, or with none;
+/// and one read in a `?:`'s condition, in its operand or beside it
+/// (on arch 10, tests/mali_snir/plain_programs.rs).
+#[test]
+fn a_local_is_grafted_unless_its_statement_assigns_what_it_reads() {
+    programs_are_mesa_s("graftplace");
+}
+
+/// tools/mali/testdata/v7/argcall:
+/// a built-in's call or a look-up inside an argument that a built-in's body
+/// reads twice (`length(max(d, 0.0))`, a rounded rectangle's distance): made
+/// once, ahead of the statement
+/// (on arch 10, tests/mali_snir/plain_programs.rs).
+#[test]
+fn a_call_in_an_argument_read_twice_is_made_once() {
+    programs_are_mesa_s("argcall");
+}
+
 /// tools/mali/testdata/v7/pairs: programs the arch-7 path does something
 /// for past the compile, each Mesa's bytes from its sources
 /// (tools/mali/texc_refs.py --dir pairs): gl_FragCoord's z and w
@@ -229,6 +249,29 @@ fn moved_uniforms_name_both_blocks() {
     assert_eq!(at("fragcoord_xyz"), []);
 }
 
+/// tools/mali/testdata/v7/consts: dEQP-GLES2 pairs whose constant
+/// expressions GLSL folds or reorders before NIR (drawn by
+/// tools/mali/texc_refs.py --dir consts): a `const` matrix whose
+/// initializer is an expression, and `reassociate_constant` in a sum of
+/// ints with a grafted local.
+#[test]
+fn constant_expressions_are_mesa_s() {
+    programs_are_mesa_s("consts");
+}
+
+/// tools/mali/testdata/v7/samplers: samplers as parameters and in arrays
+/// of structures (dEQP-GLES2's `shaders.struct.uniform.sampler_in_*` and
+/// `uniform_api.random.3`, `.23`, `.79`, and small shapes: a structure
+/// array of samplers read in part, by both stages, nested arrays, values
+/// the stage does not read), whose descriptor indices are in the look-ups'
+/// words (tools/mali/texc_refs.py --dir). The three large programs hold
+/// more than 256 memory accesses in a block and more than 128 loads of the
+/// uniform block.
+#[test]
+fn samplers_in_parameters_and_nested_arrays_are_mesa_s() {
+    programs_are_mesa_s("samplers");
+}
+
 /// Every pair of `tools/mali/testdata/v7/<dir>` compiles to Mesa's bytes
 /// and texture counts.
 fn programs_are_mesa_s(dir: &str) {
@@ -261,6 +304,54 @@ fn programs_are_mesa_s(dir: &str) {
         let got = std::format!("vs {}\nfs {}\n", count(p.vs.stage.textures), count(p.fs.stage.textures));
         assert_eq!(got, want, "{n}: texture counts");
     }
+}
+
+/// The dEQP-GLES2 programs of a user function whose value is a structure,
+/// that returns before its end or on some paths only, or whose parameter
+/// indexes a uniform array of one structure (from_ir/user_calls.rs,
+/// aggregate_uniform.rs): each program is Mesa's bytes on the G31
+/// (tools/mali/testdata/v7/<name>.*.code, tools/mali/bir_refs.py).
+#[test]
+fn user_functions_are_mesa_s() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata");
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .expect("tools/mali/testdata")
+        .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".vert").map(String::from))
+        .filter(|n| n.starts_with("deqp_snrf_"))
+        .collect();
+    assert!(!names.is_empty());
+    names.extend(
+        [
+            "deqp_fclres_struct_local_int",
+            "deqp_snfr_missing_returns_fs",
+            "deqp_snfr_missing_returns_vs",
+            "deqp_snsy_light1omni",
+            "deqp_unitype_vsmat3_light",
+        ]
+        .map(String::from),
+    );
+    names.sort();
+    let source = |n: &str, ext: &str| std::fs::read_to_string(dir.join(format!("{n}.{ext}"))).unwrap();
+    let mut bad = Vec::new();
+    for n in &names {
+        let p = match compile(&source(n, "vert"), &source(n, "frag")) {
+            Ok(p) => p,
+            Err(e) => {
+                bad.push(format!("{n}: {e}"));
+                continue;
+            }
+        };
+        let vs = &p.vs.stage.code;
+        let (off, _, _) = p.vs.secondary.unwrap_or_else(|| panic!("{n}: no varying program"));
+        for (code, variant) in
+            [(&p.fs.stage.code[..], "fs"), (&vs[..off as usize], "vs.position"), (&vs[off as usize..], "vs.varying")]
+        {
+            if !is_bytes(code, &testdata_v7(&format!("{n}.{variant}.code"))) {
+                bad.push(format!("{n}: {variant} bytes"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 /// The ES 2.0 magnification switch (3.7.8, c = 0.5 with mag LINEAR and min

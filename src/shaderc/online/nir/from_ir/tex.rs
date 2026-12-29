@@ -84,8 +84,7 @@
 //!
 //! Refused by name: an argument of constants that was not folded (a
 //! module glsl_const::fold did not see), a look-up inside a look-up's
-//! argument, a matrix product inside an argument, and a grafted
-//! right-hand side whose look-up reads a local.
+//! argument, and a matrix product inside an argument.
 
 /* the parent's imports and items, as the other files of the translation */
 use super::*;
@@ -477,43 +476,6 @@ fn mark(
             }
             stack[sp] = x.val;
             sp += 1;
-        }
-    }
-    Ok(())
-}
-
-/// After [`grafts`]: a look-up in a grafted right-hand side (or in an
-/// argument of a call in one) whose arguments read a local. [`grafts`]
-/// checks that no store between the graft's store and its read writes a
-/// local the right-hand side reads, over the values it walks; it does not
-/// walk into a look-up's arguments, so such a look-up is refused.
-pub(super) fn grafted(m: &Module<'_>, chain: &[Chain], looks: &[LookUp]) -> Result<(), PassError> {
-    /* the value `i` is an argument of `r`'s, or of a call or look-up
-     * inside one */
-    let inside = |mut i: usize, r: u32| {
-        while let Chain::Arg { call, .. } = chain[i] {
-            if call == r {
-                return true;
-            }
-            i = call as usize;
-        }
-        false
-    };
-    for l in looks {
-        let mut x = l.r as usize;
-        let grafted = loop {
-            match chain[x] {
-                Chain::Graft(_) => break true,
-                Chain::Arg { call, .. } => x = call as usize,
-                _ => break false,
-            }
-        };
-        if !grafted {
-            continue;
-        }
-        let reads_local = (0..m.instrs.len()).any(|i| matches!(m.instrs[i], Op::LoadLocal { .. }) && inside(i, l.r));
-        if reads_local {
-            return Err(shape("a grafted right-hand side whose look-up reads a local"));
         }
     }
     Ok(())

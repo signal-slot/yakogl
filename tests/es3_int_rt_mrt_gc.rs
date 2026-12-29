@@ -752,11 +752,11 @@ fn assert_each_reads_back(what: &str, atts: &[&Att], w: u32, h: u32) {
 /// Tile-aligned or not, a one-target draw's surface words: the shadow's page
 /// address, its padded stride, SINGLE_BUFFER(2), and the copy-back size.
 fn assert_shadow(name: &str, w: &[(u32, u32)], width: u32, height: u32, copied_back: u64) {
-    let (pw, _) = yakogl::vivante::wide_target::padded(width, height);
+    let (pw, _) = yakogl::vivante::pe_target::padded(width, height);
     assert_eq!(pw % 16, 0, "{name}");
     let stride = last(w, rnndb("VIVS_PE_COLOR_STRIDE")).expect("PE_COLOR_STRIDE");
     assert_eq!(stride, pw * 8, "{name} {width}x{height}: the padded stride");
-    assert_eq!(stride, yakogl::vivante::wide_target::stride(width), "{name}");
+    assert_eq!(stride, yakogl::vivante::pe_target::stride(width), "{name}");
     let addr = last(w, pe_pipe_color_addr(0)).expect("PE_PIPE_COLOR_ADDR(0)");
     assert_eq!(last(w, pe_pipe_color_addr(1)), Some(addr), "{name}: both pipes, one surface");
     assert_eq!(addr & 0xfff, 0, "{name}: the shadow starts on a page");

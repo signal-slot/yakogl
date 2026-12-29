@@ -1,0 +1,18 @@
+block0 {
+32      %21 = MOV.i32 r62
+32      %20 = MOV.i32 r61
+32x3    %1 = LD_ATTR_IMM.f32.v3 %20, %21, attribute_index:1
+32      %22, %23, %24 = SPLIT.i32 %1^
+32      %2 = V2F32_TO_V2F16 %22^, %23^
+32      %3 = V2F32_TO_V2F16 %24^, %24
+32      %6 = FADD.v2f16 %2.h00, %2.h11
+32      %7 = FADD.v2f16 %6^.h00, %3.h00
+32      %8 = FADD.v2f16 %2^.neg.h00, %2.neg.h11
+32      %9 = FADD.v2f16 %8^.h00, %3^.neg.h00
+32      %11 = FMA.v2f16 #0x4000.h00, %9^.h00, %7^.h00
+32      %12 = F16_TO_F32 %11^.h00
+32x3    %16 = LEA_ATTR_IMM.f32 %20^, %21^, attribute_index:1
+32      %27, %28, %29 = SPLIT.i32 %16^
+        ST_CVT.f32 %12^, %27^, %28^, %29^
+}
+

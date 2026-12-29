@@ -80,26 +80,27 @@ const VS_PUSH: [PushWord; 5] = [
 fn meta(stage: ShaderStage, preload: u32) -> ShaderMeta<'static> {
     let vertex = stage == ShaderStage::VERTEX;
     ShaderMeta {
-        stage,
-        /* "Register allocation: 32 Per Thread" (lines 327, 362) */
+        stage, /* "Register allocation: 32 Per Thread" (lines 327, 362) */
         register_allocation: ShaderRegisterAllocation::_32_PER_THREAD,
         preload,
-        sysvals: if vertex { &VS_SYSVALS } else { &[] },
-        push: if vertex { &VS_PUSH } else { &[] },
-        varyings: 0,
-        varying_bytes: 0,
         secondary: None,
-        no_psiz_offset: None,
-        colour_outputs: if vertex { 0 } else { 1 },
-        samples_texture: false,
-        requires_helper_threads: false,
-        can_discard: false,
-        writes_depth: false,
-        writes_stencil: false,
-        writes_coverage: false,
-        writes_global: false,
-        uses_flat_shading: false,
-        ubo: &[],
+        info: StageInfo {
+            sysvals: if vertex { &VS_SYSVALS } else { &[] },
+            push: if vertex { &VS_PUSH } else { &[] },
+            varyings: 0,
+            varying_bytes: 0,
+            no_psiz_offset: None,
+            colour_outputs: if vertex { 0 } else { 1 },
+            samples_texture: false,
+            requires_helper_threads: false,
+            can_discard: false,
+            writes_depth: false,
+            writes_stencil: false,
+            writes_coverage: false,
+            writes_global: false,
+            uses_flat_shading: false,
+            ubo: &[],
+        },
     }
 }
 
@@ -592,29 +593,29 @@ fn each_draw_not_built_is_refused_by_name() {
     /* a discarding shader is built (frame_discard_tests.rs); one that
      * writes depth is not */
     let mut fs_discard = fs;
-    fs_discard.meta.writes_depth = true;
+    fs_discard.meta.info.writes_depth = true;
     let mut fs_two = fs;
     /* output 1 without output 0 (one past the target is built: it goes
      * nowhere, frame_mrt_tests.rs) */
-    fs_two.meta.colour_outputs = 2;
+    fs_two.meta.info.colour_outputs = 2;
     let mut vs_vary = vs;
-    vs_vary.meta.varyings = 1;
+    vs_vary.meta.info.varyings = 1;
     let bad_push = [PushWord::Sysval { sysval: 2, component: 0 }];
     let mut vs_push = vs;
-    vs_push.meta.push = &bad_push;
+    vs_push.meta.info.push = &bad_push;
     let past_uniforms = [PushWord::Uniform { dword: 0 }];
     let mut vs_uniform = vs;
-    vs_uniform.meta.push = &past_uniforms;
+    vs_uniform.meta.info.push = &past_uniforms;
     let past_halves = [PushWord::UniformHalves { lo: 0, hi: Some(4) }];
     let mut fs_halves = fs;
-    fs_halves.meta.push = &past_halves;
+    fs_halves.meta.info.push = &past_halves;
     let four = [0u32; 4];
     let many = [PushWord::Sysval { sysval: 0, component: 0 }; 4 * 32 * 2 + 1];
     let mut vs_many = vs;
-    vs_many.meta.push = &many;
+    vs_many.meta.info.push = &many;
     let many_sysvals = vec![Sysval::ViewportScale; 1025];
     let mut vs_sysvals = vs;
-    vs_sysvals.meta.sysvals = &many_sysvals;
+    vs_sysvals.meta.info.sysvals = &many_sysvals;
     let attributes = [VertexAttribute {
         buffer: VertexBuffer { gpu: VERTICES, size: 48 },
         offset: 0,
@@ -1076,7 +1077,7 @@ fn a_frame_uploads_each_program_once() {
     assert_eq!(cache.hits, 1);
     let other = upload_program_cached(&mut cache, &mut code, &mut spds, &bin(2), fs).unwrap();
     assert_ne!(other.binary, a.binary, "another binary");
-    let helpers = ShaderMeta { requires_helper_threads: true, ..fs };
+    let helpers = ShaderMeta { info: StageInfo { requires_helper_threads: true, ..fs.info }, ..fs };
     let h = upload_program_cached(&mut cache, &mut code, &mut spds, &bin(1), helpers).unwrap();
     assert_ne!(h.spd, a.spd, "the same binary with another descriptor");
     /* push program 1 out of the table */

@@ -29,7 +29,7 @@
 //! | [`depth_format`] | the depth surface format, size and clear word per GL depth attachment (not yet used) |
 //! | [`early_z`] | the early-depth rule: whether a draw may use it and the PE_DEPTH_CONFIG and RA_EARLY_DEPTH words for it (a draw into a tiled shadow, `gc_tiled_rt`; every other draw keeps "never") |
 //! | [`shader`] | the register wiring of the two stages, the instruction cache, the uniforms |
-//! | [`storage`] | the Vivante arm of `backend::storage_current`: a lazy TILED shadow written back by the RS before a CPU reader (W10 groundwork; nothing marks one yet) |
+//! | [`storage`] | the Vivante arms of `backend::storage_current` (a GPU-generated tiled mip chain untiled before a CPU reader) and `read_texels` (an owned texture read back from its TILED resource) |
 //! | [`texture`] | texture descriptors and sampler state |
 //! | [`owned_desc`] | the texture descriptor words of a binding whose storage is an [`owned`] TILED resource: HALIGN from its padding, the layout's stride, slice and level addresses, the companion of a 128-bit one (issue #24; nothing calls it yet) |
 //! | [`kick`] | the descriptor the OSAL's `submit()` takes |
@@ -41,6 +41,7 @@
 //! | [`tiled_texels`] | pure CPU tiling and untiling of a sub-rectangle of a 4x4-tiled level (1 to 16-byte texels, the 128-bit two-plane split), and the layout formulas of a tiled chain ([`tiled_copy`] calls them) |
 //! | [`owned`] | the layout of a texture this back end owns as one TILED resource (Mesa's setup_miptree, 16x4 or 4x4 padding, the 128-bit two planes) and the CPU write and read of a rectangle of one layer of one level in it (issue #24; nothing calls it yet) |
 //! | [`tiled_copy`] | the tiled copies the texture unit samples instead of some linear textures |
+//! | [`pe_target`] | the pure helpers of a tiled colour target (padded size, stride, the 128-bit planes, `Target`, `Bound`) |
 //! | [`wide_target`] | the tiled shadow a 64-bit colour target is rendered into |
 //! | [`tiled_rt`] | the tiled shadow of a 32-bit colour target, resolved back by the resolve engine in the same stream (`gc_tiled_rt`, off by default) |
 //! | `gc_tiled_sample` | knob (`gc_debug_set_tiled_sample`, `test-knobs`, off by default; needs `gc_tiled_rt`): W10, a single-level RGBA8 texture sampled straight from its [`tiled_rt`] shadow in the open stream, its copy back moved to the end of the stream or before the next draw that reads the storage |
@@ -83,6 +84,7 @@ pub mod pe_overwrite;
 pub mod pe_zs;
 pub use yakogl_core::gpu::vivante::profile;
 pub mod owned;
+pub mod pe_target;
 pub mod regs;
 pub mod rs_clear;
 /// A model of the resolve engine over captured streams: host tests only.

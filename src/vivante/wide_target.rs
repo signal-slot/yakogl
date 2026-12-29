@@ -82,13 +82,16 @@ use crate::backend::{gles_surf_bytes_per_pixel, GlesDraw};
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
 use crate::util::Global;
 
+#[cfg(test)]
 use super::layout::{self, Layout};
+#[cfg(test)]
+use super::pe_target::tiled_offset;
+pub use super::pe_target::{
+    join_planes, padded, plane_clears, plane_masks, plane_offset, planes_bytes, single_buffer_of, split_planes, stride,
+    stride_bpp, target_stride, Bound, Target, MAX_TARGETS,
+};
+use super::pe_target::{tiled_offset_bpp, BPP, WIDE_BPP};
 
-/// Bytes a pixel of a target the one-target path ([`wanted`]) takes.
-const BPP: u32 = 8;
-/// Bytes a 32-bit pixel takes: only a shadow of it can be left to the RS
-/// ([`mark_rs_newer`]).
-const BPP32: u32 = 4;
 /// Where the shadow starts: a page.
 const BASE_ALIGN: usize = 4096;
 /// Shadows kept at once.
@@ -117,12 +120,6 @@ pub enum State {
     ShadowNewer(u32),
     /// The linear storage is the newer copy.
     StorageNewer,
-    /// A 32-bit shadow is the newer copy and no stream holds its RS write-back
-    /// (W10's lazy entry, last rendered by the kick named): only the RS tiled
-    /// to linear copy of [`super::storage::gc_storage_current`] makes the
-    /// storage current. [`retire`] leaves it alone, and no slot is taken from
-    /// it. No path marks one yet ([`mark_rs_newer`]).
-    RsNewer(u32),
 }
 
 struct Entry {
@@ -157,12 +154,6 @@ fn shadows() -> &'static mut Shadows {
     unsafe { SHADOWS.get() }
 }
 
-/// The shadow's size in pixels: Mesa's TILED render-target padding on a core
-/// without the BLT engine (`etna_layout_multiple`: paddingX 16, paddingY 4).
-pub const fn padded(w: u32, h: u32) -> (u32, u32) {
-    (layout::aligned_width(Layout::Tiled, w, true), layout::aligned_height(Layout::Tiled, h, true))
-}
-
 /// Bytes of the TS buffer of a `w` x `h` shadow of `bpp` bytes a pixel, W7:
 /// [`super::ts::ts_size`] of the TILED surface (the padded size through
 /// `etna_screen_resource_alloc_ts`'s `align(.., 0x100)`). The note's
@@ -192,99 +183,6 @@ pub fn ts_words(base: u64, ts_base: u64, bpp64: bool) -> [(u32, u32); 5] {
     ]
 }
 
-/// PE_COLOR_STRIDE for a shadow of a `w`-pixel-wide target: one row of
-/// pixels of the padded width (Mesa's `level->stride`; only the RS takes a
-/// tiled stride times 4).
-pub const fn stride(w: u32) -> u32 {
-    stride_bpp(w, BPP)
-}
-
-/// [`stride`] for pixels of `bpp` bytes (`layout::stride`).
-pub const fn stride_bpp(w: u32, bpp: u32) -> u32 {
-    layout::stride(Layout::Tiled, w, bpp, true)
-}
-
-/// Byte offset of pixel (x, y) in a tiled surface `tw` pixels wide (a
-/// multiple of 4): 4x4 tiles row-major, pixels row-major inside a tile.
-const fn tiled_offset(x: u32, y: u32, tw: u32) -> usize {
-    tiled_offset_bpp(x, y, tw, BPP)
-}
-
-/// [`tiled_offset`] for pixels of `bpp` bytes.
-const fn tiled_offset_bpp(x: u32, y: u32, tw: u32, bpp: u32) -> usize {
-    let tile = (y / 4) * (tw / 4) + x / 4;
-    ((tile * 16 + (y % 4) * 4 + x % 4) * bpp) as usize
-}
-
-/// Bytes a texel of a 128-bit target takes in the linear storage.
-const WIDE_BPP: usize = 16;
-
-/// Where the second (B,A) plane of a 128-bit target starts in its two-plane
-/// image, `tw` pixels wide (a multiple of 4) and `h` tall: half-way, Mesa's
-/// `etna_resource_level_second_plane_offset`. Asked of
-/// [`super::tiled_copy::second_plane_offset`], the texture side's rule.
-pub fn plane_offset(tw: u32, h: u32) -> usize {
-    let t =
-        crate::backend::GlesTextureBind { width: tw, height: h, layers: 1, ..crate::backend::GlesTextureBind::ZERO };
-    super::tiled_copy::second_plane_offset(&t, 0)
-}
-
-/// Bytes of the two-plane image of a `tw` x `h` 128-bit target.
-pub fn planes_bytes(tw: u32, h: u32) -> usize {
-    2 * plane_offset(tw, h)
-}
-
-/// A linear image of 16-byte pixels (R,G,B,A as four 32-bit words, rows
-/// `pitch` bytes apart) into the two 4x4-tiled 8-byte planes Mesa renders a
-/// 128-bit target into: bytes 0-7 of each pixel (R,G) tiled into the first
-/// plane, bytes 8-15 (B,A) into the second at [`plane_offset`]. Mesa's
-/// `etna_texture_tile_rgba32f` (etnaviv_tiling.c:137-158). `tw` is the tiled
-/// width, at least `w` and a multiple of 4; the padding stays as `dst` had
-/// it.
-pub fn split_planes(src: &[u8], pitch: usize, (w, h): (u32, u32), tw: u32, dst: &mut [u8]) {
-    let second = plane_offset(tw, h.next_multiple_of(4));
-    for y in 0..h {
-        for x in 0..w {
-            let from = y as usize * pitch + x as usize * WIDE_BPP;
-            let to = tiled_offset(x, y, tw);
-            dst[to..to + 8].copy_from_slice(&src[from..from + 8]);
-            dst[second + to..second + to + 8].copy_from_slice(&src[from + 8..from + 16]);
-        }
-    }
-}
-
-/// The inverse of [`split_planes`]: the two tiled planes joined back into
-/// interleaved 16-byte pixels (`etna_texture_untile_rgba32f`). Bytes of `dst`
-/// outside the `w` x `h` pixels are left alone.
-pub fn join_planes(src: &[u8], tw: u32, (w, h): (u32, u32), pitch: usize, dst: &mut [u8]) {
-    let second = plane_offset(tw, h.next_multiple_of(4));
-    for y in 0..h {
-        for x in 0..w {
-            let to = y as usize * pitch + x as usize * WIDE_BPP;
-            let from = tiled_offset(x, y, tw);
-            dst[to..to + 8].copy_from_slice(&src[from..from + 8]);
-            dst[to + 8..to + 16].copy_from_slice(&src[second + from..second + from + 8]);
-        }
-    }
-}
-
-/// The two planes' colour write masks of a 128-bit target from the GL
-/// 4-bit RGBA mask (bit 0 R, 1 G, 2 B, 3 A): plane 0 holds (R,G) and takes
-/// the low two bits, plane 1 holds (B,A) and takes the high two
-/// (`backend::hw_target_mask`).
-pub const fn plane_masks(mask: u8) -> (u8, u8) {
-    (mask & 3, (mask >> 2) & 3)
-}
-
-/// The two planes' 64-bit clear words of a 128-bit clear value, `rgba` the
-/// raw bits of R,G,B,A (an integer's two's complement, a float's IEEE bits):
-/// plane 0 is `g << 32 | r`, plane 1 is `a << 32 | b`, so the planes hold the
-/// pixel's own bytes. Not called: the back end clears the planes with two
-/// passes of the clear quad (`backend::emit_clear`).
-pub const fn plane_clears(rgba: [u32; 4]) -> (u64, u64) {
-    ((rgba[1] as u64) << 32 | rgba[0] as u64, (rgba[3] as u64) << 32 | rgba[2] as u64)
-}
-
 /// Does this draw render into a shadow? One colour target (`single`: the
 /// caller's count of hardware targets is 1), with 64-bit pixels, a CPU view
 /// of its storage, and drawn with a positive stride straight into it (not
@@ -312,26 +210,6 @@ fn shadow_bytes(key: &Key) -> usize {
     }
 }
 
-/// GL attachments one draw describes at most ([`Target`]). A 128-bit one
-/// takes two hardware targets, so up to twice as many PE slots.
-pub const MAX_TARGETS: usize = crate::backend::GLES_MAX_TARGETS;
-
-/// One colour target of a draw, for the multi-target shadow. The caller
-/// fills it: `GlesDrawTarget` carries no CPU view or pitch of the
-/// attachments after the first, so only `target_of` builds one from a draw.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Target {
-    /// The linear storage: GPU address and CPU view.
-    pub gpu: u64,
-    pub cpu: *mut u8,
-    pub w: u32,
-    pub h: u32,
-    /// The linear storage's row pitch in bytes.
-    pub pitch: u32,
-    /// Bytes a pixel (`gles_surf_bytes_per_pixel`): 1, 2, 4, 8 or 16.
-    pub bpp: u32,
-}
-
 /// The draw's own target (`target_*`, attachment 0) as a [`Target`].
 pub fn target_of(gl: &GlesDraw) -> Target {
     let bpp = gles_surf_bytes_per_pixel(gl.target_format);
@@ -349,14 +227,6 @@ const fn target_key(t: &Target) -> Key {
     Key { gpu: t.gpu, w: t.w, h: t.h, pitch: t.pitch, bpp: t.bpp }
 }
 
-/// PE_COLOR_STRIDE / PE_RT_CONFIG stride of a shadow of `t`: the padded
-/// width in pixels of its size, for a 128-bit target of one 8-byte plane
-/// (Mesa's 64-bit twin's `level->stride`).
-pub const fn target_stride(t: &Target) -> u32 {
-    let bpp = if t.bpp as usize == WIDE_BPP { BPP } else { t.bpp };
-    stride_bpp(t.w, bpp)
-}
-
 /// Does a draw into `targets` render into shadows, one a target? Every
 /// target with a CPU view and a pixel size the shadow copies, at least one
 /// of them 64 or 128 bits (SINGLE_BUFFER then tiles all of them, an 8-, 16-
@@ -372,19 +242,6 @@ pub fn wanted_targets(targets: &[Target], straight: bool) -> bool {
         && targets.iter().all(|t| t.gpu != 0 && !t.cpu.is_null() && matches!(t.bpp, 1 | 2 | 4 | 8 | 16))
         && targets.iter().any(|t| t.bpp >= BPP)
         && targets.iter().enumerate().all(|(i, t)| targets[..i].iter().all(|o| o.gpu != t.gpu))
-}
-
-/// PE_LOGIC_OP's SINGLE_BUFFER field for a draw into the shadows of
-/// `targets`: 3 when one of them has pixels of 16 bits or fewer, else 2.
-/// Mesa's rule for the one switch every target of a draw shares
-/// (etnaviv_state.c:266-267 `util_format_get_blocksize(..) <= 2` sets
-/// `target_16bpp` for any colour buffer, :538-539 `target_16bpp ? 3 : 2`).
-pub fn single_buffer_of(targets: &[Target]) -> u32 {
-    if targets.iter().any(|t| t.bpp <= 2) {
-        3
-    } else {
-        2
-    }
 }
 
 /// Is a shadow of a target narrower than 64 bits the newer copy of it, other
@@ -429,19 +286,6 @@ pub fn prepare_targets(targets: &[Target], finish: impl Fn() -> i32) -> i32 {
         }
     }
     0
-}
-
-/// Where a target of a draw renders: its shadow's GPU address, the second
-/// (B,A) plane's for a 128-bit target (0 otherwise), and the stride.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Bound {
-    pub gpu: u64,
-    pub plane1: u64,
-    pub stride: u32,
-}
-
-impl Bound {
-    pub const ZERO: Bound = Bound { gpu: 0, plane1: 0, stride: 0 };
 }
 
 /// The shadows `targets` render into, all marked as written by `kick` (the
@@ -633,27 +477,6 @@ pub fn mark_in_step(gpu: u64) -> bool {
     entry_at(gpu).map(|e| e.state = State::InStep).is_some()
 }
 
-/// The 32-bit shadow at `gpu` is the newer copy, last rendered by `kick`,
-/// and the stream left out its RS write-back (W10's lazy entry, [`State::RsNewer`]).
-/// False, and nothing marked, when it has no shadow, or one that is not
-/// 4 bytes a pixel or not RS-sized (width a multiple of 16, height of 4).
-pub fn mark_rs_newer(gpu: u64, kick: u32) -> bool {
-    entry_at(gpu)
-        .filter(|e| e.bpp == BPP32 && e.key.w % 16 == 0 && e.key.h % 4 == 0)
-        .map(|e| e.state = State::RsNewer(kick))
-        .is_some()
-}
-
-/// The shadow [`super::storage`] resolves for the storage at `gpu`: its
-/// target as a [`super::tiled_rt::Spec`] and its GPU address, when it is in
-/// [`State::RsNewer`].
-pub fn rs_newer(gpu: u64) -> Option<(super::tiled_rt::Spec, u64)> {
-    let e = entry_at(gpu)?;
-    let State::RsNewer(_) = e.state else { return None };
-    let Key { gpu, w, h, pitch, .. } = e.key;
-    Some((super::tiled_rt::Spec { gpu, w, h, pitch }, e.gpu))
-}
-
 /// Does the target at `gpu` have a shadow that is in-step?
 pub fn in_step(gpu: u64) -> bool {
     entry_at(gpu).is_some_and(|e| e.state == State::InStep)
@@ -668,8 +491,7 @@ pub fn state_of(gpu: u64) -> Option<State> {
 /// has not) goes back into its linear storage, which is the newer copy from
 /// then on, whatever its pixel size. A 128-bit target's two planes join into
 /// its 16-byte pixels. A shadow the RS writes back is not in
-/// [`State::ShadowNewer`] ([`mark_in_step`], [`mark_rs_newer`]) and is left
-/// alone.
+/// [`State::ShadowNewer`] ([`mark_in_step`]) and is left alone.
 pub fn retire(pending: impl Fn(u32) -> bool) {
     let s = shadows();
     let mut untiled = 0u64;
@@ -1540,46 +1362,5 @@ mod tests {
         gl.target_pitch = 4;
         gl.target_format = GLES_SURF_RGBA8888;
         assert!(!wanted(&gl, true, true));
-    }
-
-    #[test]
-    fn a_4_byte_entry_marked_rs_newer_is_resolved_by_one_untile_and_kept_by_retire() {
-        /* W10 groundwork: nothing marks an entry RsNewer outside this test */
-        let _rig = Rig::new();
-        let mut buf = std::vec![0x22u8; 16 * 4 * 4];
-        let t = target(&mut buf, 0x4500_0000, (16, 4), 64, 4);
-        assert!(!mark_rs_newer(t.gpu, 3), "no shadow yet");
-        assert_eq!(rs_newer(t.gpu), None);
-        assert_eq!(prepare_targets(&[t], || panic!("no finish")), 0);
-        let b = bind_targets(&[t], 3).expect("bound")[0];
-        assert_eq!(rs_newer(t.gpu), None, "ShadowNewer is not a lazy entry");
-        assert!(mark_rs_newer(t.gpu, 3));
-        assert_eq!(state_of(t.gpu), Some(State::RsNewer(3)));
-        let (spec, shadow) = rs_newer(t.gpu).expect("lazy");
-        assert_eq!(spec, super::super::tiled_rt::Spec { gpu: t.gpu, w: 16, h: 4, pitch: 64 });
-        assert_eq!(shadow, b.gpu);
-        /* its kick completing hands nothing back: the RS copy is still due */
-        let untiled = counts().1;
-        retire(|_| false);
-        assert_eq!(state_of(t.gpu), Some(State::RsNewer(3)));
-        assert_eq!(counts().1, untiled);
-        assert!(buf.iter().all(|&x| x == 0x22));
-        assert!(mark_storage_newer(t.gpu));
-        assert_eq!(rs_newer(t.gpu), None);
-    }
-
-    #[test]
-    fn only_rs_sized_4_byte_entries_are_marked_rs_newer() {
-        let _rig = Rig::new();
-        let mut wide = std::vec![0u8; 16 * 4 * 8];
-        let t8 = target(&mut wide, 0x4600_0000, (16, 4), 128, 8);
-        let mut odd = std::vec![0u8; 8 * 4 * 4];
-        let t4 = target(&mut odd, 0x4700_0000, (8, 4), 32, 4);
-        assert_eq!(prepare_targets(&[t8], || panic!("no finish")), 0);
-        assert_eq!(prepare_targets(&[t4], || panic!("no finish")), 0);
-        assert!(!mark_rs_newer(t8.gpu, 1), "a 64-bit shadow retires by untiling on the CPU");
-        assert!(!mark_rs_newer(t4.gpu, 1), "8 wide is not an RS width");
-        assert_eq!(state_of(t8.gpu), Some(State::StorageNewer));
-        assert_eq!(state_of(t4.gpu), Some(State::StorageNewer));
     }
 }

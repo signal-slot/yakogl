@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""README.md of a committed NanoPC-T6 dEQP-GLES2 slice.
+"""README.md of a committed NanoPC-T6, Verdin iMX95 or Orange Pi Zero 2W
+dEQP-GLES2 slice.
 
 Usage:
   tools/cts/mali-slice-readme.py SLICEDIR            print the README
@@ -38,6 +39,9 @@ BOARDS = {
     "verdin-imx95-zephyr": ("Verdin iMX95", "Mali-G310 under Zephyr, started from U-Boot"),
 }
 ZEPHYR = "verdin-imx95-zephyr"
+# pf_deqp's runs (tools/cts/pf-deqp-slice.py writes the slice).
+BOARDS["orangepi-zero2w"] = ("Orange Pi Zero 2W", "Mali-G31 over panfrost, the board's own Armbian")
+ZERO2W = "orangepi-zero2w"
 ROW_COLS = "seconds lifetime_s bbm".split()
 
 
@@ -131,6 +135,7 @@ def build(d):
         for n in sorted(os.listdir(kdir)):
             read(os.path.join(kdir, n))
     name = os.path.basename(os.path.normpath(d))
+    pf = meta.get("board") == ZERO2W
 
     def g(k):
         return meta.get(k) or "-"
@@ -156,6 +161,7 @@ def build(d):
         "",
         "Slice `%s` of the %s (%s), written by %s." % (name, board[0], board[1],
             "`tools/cts/imx95-uart-slice.py` from the console capture" if zephyr
+            else "`tools/cts/pf-deqp-slice.py` from a fetched `pf_deqp` run" if pf
             else "`tools/cts/mali-deqp-run.sh`"),
         "",
         "| | |", "|---|---|",
@@ -168,7 +174,12 @@ def build(d):
     ] if zephyr else [
         "| kernel | %s |" % g("kernel"),
         "| library | %s |" % g("lib"),
-    ]) + [
+    ] + ([
+        "| GPU | %s |" % g("gpu"),
+        "| driver | %s |" % g("driver"),
+        "| VK-GL-CTS | `%s` |" % g("cts"),
+        "| fetched (laptop clock) | %s |" % g("fetched"),
+    ] if pf else [])) + [
         "| started | %s |" % g("started"),
         "| ended | %s |" % g("ended"),
     ] + ([] if zephyr else ["| boot_id | %s |" % boot]) + [
@@ -232,6 +243,22 @@ def build(d):
             "the boot command were not written (`tools/cts/README.md` section 5). "
             "The slice holds no host name, address, user name, MAC address or serial; "
             "the raw console captures stay out of git." % (commit[:8], g("tree")),
+        ]
+    elif pf:
+        out += [
+            "",
+            "## How the slice was produced",
+            "",
+            "From `pf_deqp` of commit `%s`, run on the board and sliced on the laptop "
+            "(`tools/mali/panfrost/README.md`, \"pf_deqp\"):" % commit[:8],
+            "",
+            "```",
+            "BOARD_HOST=<board> tools/cts/pf-deqp-slice.py fetch --out <raw-dir>",
+            "tools/cts/pf-deqp-slice.py slice <raw-dir>",
+            "```",
+            "",
+            "A chunk is one dEQP child of `pf_deqp`. The slice holds no host name, "
+            "address, user name, MAC address or serial; the raw logs stay out of git.",
         ]
     else:
         out += [
