@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-29-mp2-glmark2-b1f028f3-slow-chainkickab: one line per scene and arm, ms a frame (the glmark2-frame line, frame us / 1000), read from console.txt; the PERF page 3 words decoded in the detail
+case	status	value	detail
+glmark2 refract chain_open_kick=off	Pass	66.173	arm=off; 152 frames; gl 9597 us, swap 56575 us; page 3: idle 408 kcycles (0.5 ms), total 52971 kcycles, core 800 MHz, read saturated KiB, written 43343 KiB; crc16 94e5, mean 24 20 32
+glmark2 refract chain_open_kick=on	Pass	63.072	arm=on; 159 frames; gl 1230 us, swap 61841 us; page 3: idle 395 kcycles (0.5 ms), total 50677 kcycles, core 800 MHz, read saturated KiB, written 43400 KiB; crc16 6fa1, mean 24 20 32
+glmark2 terrain chain_open_kick=off	Pass	254.400	arm=off; 40 frames; gl 228689 us, swap 25705 us; page 3: idle 14068 kcycles (17.6 ms), total saturated kcycles, core 800 MHz, read saturated KiB, written 24807 KiB; crc16 5df0, mean 120 130 45
+glmark2 terrain chain_open_kick=on	Pass	241.546	arm=on; 42 frames; gl 14368 us, swap 227176 us; page 3: idle 10032 kcycles (12.5 ms), total saturated kcycles, core 800 MHz, read saturated KiB, written 24513 KiB; crc16 7df3, mean 119 129 45
