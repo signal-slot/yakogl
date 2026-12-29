@@ -85,3 +85,10 @@ fn a_loop_copied_with_its_outer_loop_keeps_its_phis() {
 fn a_comparison_of_a_built_in_preserves_infinities() {
     programs_are_mesa_s("builtin_cmp");
 }
+
+/// A function whose body starts with a loop, called where the block has no
+/// instruction yet: an operand of `&&` or `||`, a side of `?:`.
+#[test]
+fn a_call_that_starts_with_a_loop_keeps_its_place() {
+    programs_are_mesa_s("call_loop");
+}
