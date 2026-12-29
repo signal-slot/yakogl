@@ -19,9 +19,11 @@ fn git(args: &[&str]) -> Option<String> {
 /// the Mali arm, the GLSL ES 1.00 shader set, every warning an error):
 /// `pf_gltest` links it; its GL and OSAL symbols are the `yakogl` crate's.
 ///
-/// The compiler is run here rather than through the `cc` crate: a new
-/// dependency changes Cargo.lock, and a Cargo.lock change selects every
-/// row of tools/check.sh for what is a Mali tool.
+/// The compiler is run here rather than through the `cc` crate: that would
+/// add one more package (`cc`, and its build-time use of `$CC`) to
+/// Cargo.lock for a single compiler call, which `std::process::Command`
+/// does as well. (This crate's other Cargo.lock changes are its `regex`
+/// dev-dependency and its path dependencies.)
 ///
 /// The compiler: for the host, `$CC` or `cc`. For another target, the one
 /// named by `CC_<target>`, `TARGET_CC` or `CARGO_TARGET_<TARGET>_LINKER`

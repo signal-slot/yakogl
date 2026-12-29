@@ -55,6 +55,7 @@ bifrost_tri_tests.rs` writes them).
 | `src/bin/pf_gltest.rs`, `tests/gltest_mock.rs` | gl_test on the G31 (below), and its host run on the mock |
 | `src/bin/pf_deqp.rs`, `tests/deqp_runner.rs` | dEQP-GLES2 on the G31, resumable on the board (below), and its runner's host tests |
 | `deqp-build.sh`, `deqp/cts-yakogl-static.patch` | dEQP-GLES2's libraries for `pf_deqp`, for aarch64 or the host |
+| `src/pictures/`, `src/bin/pf_app.rs`, `src/bin/mesa_app.rs`, `pictures.py`, `tests/pictures_mock.rs` | the application shaders of `tools/mali/testdata/app` and `app30` as pictures, by YakoGL and by Mesa, compared and shown on the screen (below) |
 | `src/lib.rs` `instrument` | tools/mali/panthor-gles/src/instrument.rs, included: the refusal instrument the T6's dEQP library has |
 | `tests/jm_tri.rs`, `tests/jm_ref.rs`, `tests/jm_programs.rs` | `pf_tri`'s frame rebuilt through `jm/` to its bytes; every scene built through `jm/` and compared field by field with Mesa's; the program records the scenes draw |
 | `internal_ref.py` | Mesa's frame shaders for the G31 (the colour, depth, stencil and depth/stencil preloads) drawn on the shim, cut into `tools/mali/testdata/v7/internal/` (NIR, the three BIR prints, the code), which the product's own build of them is held to (`src/shaderc/online/mali/snir/preload_bifrost_tests.rs`) |
@@ -670,6 +671,62 @@ redacted `tools/cts/log/<date>-zero2w-gles2-<sha8>/`
 (`tools/cts/log/README.md`, "zero2w-gles2 slices"); it refuses a build that
 is not on `origin/main`. `pf_deqp --summary full.tsv` on the host (any build
 of it reads the file) prints the counts of a fetched run.
+
+## Pictures
+
+Ordinary application shaders (`tools/mali/testdata/app` and `app30`, each
+effect at highp and at mediump) drawn as 512x512 scenes with geometry,
+textures and uniforms that show the effect (`src/pictures/scenes.rs` and
+`scenes30.rs`; everything is made from formulas). `pf_app` draws them with
+YakoGL over panfrost's render node, `mesa_app` with the system's libEGL and
+libGLESv2, from the same description: `results.tsv` carries a hash of every
+byte given to GL (`inputs`), equal in both.
+
+Each picture is drawn in a child process, so a refused shader, a crash or a
+hang costs that picture only; its line in `results.tsv` says which it was
+and why (`src/pictures/run.rs` has the columns and the statuses), and
+`log/<picture>.log` holds all that was said. `kernel` counts panfrost's
+lines in the kernel log during the picture and needs root; Mesa has no other
+way to show a job fault. `run.txt` names the renderer: `llvmpipe` there
+means that Mesa drew on the CPU.
+
+Build `pf_app` static, as `pf_deqp` (`--bin pf_app`, without `PF_DEQP_LIB`
+and without `report-es2`), and `mesa_app` with the same linker but without
+`+crt-static`: it loads Mesa at run time.
+
+On the board, as root, with no display server for the last step:
+
+```
+./pf_app run --out ours
+./mesa_app run --out mesa            # or: --device /dev/dri/renderD128 (through GBM)
+./pf_app screen ours mesa --seconds 5
+```
+
+`screen` pages through ours, Mesa's and 16 times their difference side by
+side (one directory: that run alone, larger), at 1920x1080 when the screen
+offers it, and gives the console back at the end, on SIGTERM and on Ctrl-C.
+`modes` prints the connector and the mode without setting anything. `run
+--only pbr,fog_h` draws some of them; the other lines of the results stay.
+
+On the host:
+
+```
+python3 -I tools/mali/panfrost/pictures.py ours mesa --sheet sheet.png --tsv compare.tsv
+python3 -I tools/mali/panfrost/pictures.py --one ours --sheet ours.png
+```
+
+`PICTURES_HIGHP_VARYINGS=1` before `run` (of both programs) declares every
+fragment varying highp: a mediump picture that differs from Mesa's without
+it and not with it differs by the width of its varyings. Mesa after 26.2.1
+(b2c14af89276) keeps a mediump texture coordinate in 16 bits, 26.2.1 and
+YakoGL in 32. Two compilers may also fuse different products with a sum,
+which moves a 16-bit result by a step; the switch does not change that.
+
+A look at the scenes without a board is `LIBGL_ALWAYS_SOFTWARE=1 mesa_app
+run` (llvmpipe of Mesa 26.3.2 with LLVM 22 crashes in its generated 16-bit
+`exp`, `pow` and `cos`; `GALLIUM_OVERRIDE_CPU_CAPS=sse4.1` avoids it), and
+`pf_app run --mock` says which shaders and draws the library refuses: it
+draws nothing, its pictures mean nothing.
 
 ## Host checks
 
