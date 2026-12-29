@@ -10,7 +10,7 @@
 #
 #   tools/cts/pr-session.sh <name> --knob off|on [--cap-pages N] [--one-in-flight]
 #                           [--cases 'list'] [--glmark2] [--allow-local] [--dry-run]
-#   tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on [--allow-local] [--dry-run]
+#   tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on|217-bgndC-on|217-bgndD-on [--allow-local] [--dry-run]
 #
 # <name>         names the session: results go to the slice
 #                tools/cts/log/<YYYY-MM-DD>-am62p-gltest-<sha8>-pr-<name>/
@@ -46,7 +46,10 @@
 #                217-control (= 217-on), 217-bgnd0-on (placement 0, none: the probes'
 #                control, fragment gl_test-217-bgnd0-on.conf), 217-bgndA-on (fragment
 #                gl_test-217-bgndA-on.conf, PR_BGND_PLACEMENT=1) and
-#                217-bgndB-on (placement B = 2). The probes' fragments carry
+#                217-bgndB-on (placement B = 2), 217-bgndC-on (C = 3, the
+#                scratch load in the final 3D's own background slot, a
+#                diagnostic) and 217-bgndD-on (D = 4, the two background
+#                triples swapped in both commands). The probes' fragments carry
 #                case 217's settings (cap 512, no reserve); a leg's cap and
 #                no-reserve come from its fragment alone (the script passes
 #                no -D for them), and the image's .config is checked for the
@@ -78,7 +81,7 @@ REPO=$(cd "$HERE/../.." && pwd)
 die() { echo "pr-session.sh: $1" >&2; exit "${2:-2}"; }
 usage() {
     echo "usage: tools/cts/pr-session.sh <name> --knob off|on [--cap-pages N] [--one-in-flight] [--cases 'list'] [--glmark2] [--allow-local] [--dry-run]
-       tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on [--allow-local] [--dry-run]" >&2
+       tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on|217-bgndC-on|217-bgndD-on [--allow-local] [--dry-run]" >&2
     exit 2
 }
 
@@ -156,7 +159,9 @@ if [ -n "$LEG" ]; then
     217-bgnd0-on) LKNOB=on PLACE=0 ;;
     217-bgndA-on) LKNOB=on PLACE=1 ;;
     217-bgndB-on) LKNOB=on PLACE=2 ;;
-    *) die "--leg takes 217-off, 217-on, 217-control, 217-bgnd0-on, 217-bgndA-on or 217-bgndB-on, not '$LEG'" ;;
+    217-bgndC-on) LKNOB=on PLACE=3 ;;
+    217-bgndD-on) LKNOB=on PLACE=4 ;;
+    *) die "--leg takes 217-off, 217-on, 217-control, 217-bgnd0-on, 217-bgndA-on, 217-bgndB-on, 217-bgndC-on or 217-bgndD-on, not '$LEG'" ;;
     esac
     FLEG=$LEG
     [ "$LEG" != 217-control ] || FLEG=217-on
