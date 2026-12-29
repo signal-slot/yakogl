@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# rgb565-as-rgba8: as rgb565.allow; the draw blends, so its blend
+# descriptor loads the destination either way, and with no alpha channel
+# written the alpha-one store shortcut is off.
+rgb565-as-rgba8 - ^c0/j1/fragment_draw/state/blend/0/equation/color_mask: 15$
+rgb565-as-rgba8 + ^c0/j1/fragment_draw/state/blend/0/equation/color_mask: 7$
+rgb565-as-rgba8 - ^c0/j1/fragment_draw/state/blend/0/internal/fixed_function/alpha_one_store: true$
+rgb565-as-rgba8 + ^c0/j1/fragment_draw/state/blend/0/internal/fixed_function/alpha_one_store: false$
+rgb565-as-rgba8 - ^c0/j1/fragment_draw/state/blend/0/internal/fixed_function/conversion/memory_format: 925696$
+rgb565-as-rgba8 + ^c0/j1/fragment_draw/state/blend/0/internal/fixed_function/conversion/memory_format: 970752$
+rgb565-as-rgba8 - ^c1/j1/payload/fbd/rt/0/(internal_format: ColorBufferInternalFormat\(5\)|writeback_format: ColorFormat\(21\)|swizzle: 2058|writeback_buffer/row_stride: 128|writeback_buffer/surface_stride: 8192|clear/color_[0-3]: 1040187392)$
+rgb565-as-rgba8 + ^c1/j1/payload/fbd/rt/0/(internal_format: ColorBufferInternalFormat\(1\)|writeback_format: ColorFormat\(19\)|swizzle: 1672|writeback_buffer/row_stride: 256|writeback_buffer/surface_stride: 16384|clear/color_[0-3]: 4294901760)$

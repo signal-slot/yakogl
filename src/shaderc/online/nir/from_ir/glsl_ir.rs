@@ -351,29 +351,16 @@ pub(super) fn grafts(
             }
             continue;
         }
-        /* a call's lowered `<name>_retval` (user_calls.rs names it
-         * `retval`): GLSL reads it inside the tree of its statement, which
-         * it evaluates after every call of the statement (ast_to_hir makes
-         * each call a statement of its own first); the IR reads it at the
-         * call's end and computes the tree as the calls come. Its place is
-         * the root's, up the readers of one reader */
-        let pr = if !in_arg && d.name == "retval" && roles.get(l) == Some(&super::user_calls::Role::None) {
-            let mut x = r;
-            for _ in 0..m.instrs.len() {
-                let up = (x + 1..m.instrs.len()).find(|&y| {
-                    let mut reads = false;
-                    m.instrs[y].for_each_src(|v| reads |= v.val.0 as usize == x);
-                    reads
-                });
-                let Some(y) = up else { break };
-                x = y;
-                if !matches!(m.instrs[y], Op::Alu(..)) || uses.get(y) != Some(&1) {
-                    break;
-                }
-            }
-            at(x).map_or(pr, |p| p.max(pr))
-        } else {
+        /* GLSL reads the local inside the tree of its statement, which it
+         * evaluates after the statements of every call and assignment in
+         * that statement (`vec4(m * n, (g = w).x)`; ast_to_hir emits them
+         * first); the IR reads it as the parts come. Its place is the
+         * statement's. The front end's own temporary of a computed argument
+         * is no variable of GLSL's */
+        let pr = if in_arg || d.name.is_empty() {
             pr
+        } else {
+            at(statement_of(m, chain, selects, r)).map_or(pr, |p| p.max(pr))
         };
         let Op::StoreLocal { src, .. } = m.instrs[s] else { continue };
         /* a right-hand side that is a matrix product read by the store
@@ -517,6 +504,51 @@ pub(super) fn grafts(
         chain[r] = Chain::GraftRead(s as u32);
     }
     Ok(())
+}
+
+/// The store of the statement the value `r` is read in, up its readers: a
+/// matrix constructor's for its temporary, and the last lane's of a vector
+/// constructor, whose lanes are assigned after all its arguments
+/// ([`later_lanes`]). The last value itself when no store reads it (a
+/// condition), or when a `?:` does: that is an `if` (cf.rs), which reads its
+/// condition ahead of its branches, and each operand in its branch.
+fn statement_of(m: &Module<'_>, chain: &[Chain], selects: &[u32], r: usize) -> usize {
+    let mut x = r;
+    for _ in 0..m.instrs.len() {
+        if let Chain::Arg { call, .. } = chain[x] {
+            x = call as usize;
+            continue;
+        }
+        let reader = (x + 1..m.instrs.len()).rfind(|&y| {
+            let mut reads = false;
+            m.instrs[y].for_each_src(|v| reads |= v.val.0 as usize == x);
+            reads
+        });
+        let Some(y) = reader else { return x };
+        if selects.contains(&(y as u32)) {
+            return x;
+        }
+        let local = match m.instrs[y] {
+            Op::StoreLocal { local, .. } => local,
+            Op::StoreOutput { .. } => return y,
+            _ => {
+                x = y;
+                continue;
+            }
+        };
+        let l = local.0 as usize;
+        if m.locals.get(l).is_none_or(|d| !d.name.is_empty()) || stored_in_two_lists(m, l) {
+            return y;
+        }
+        let load = |i: &usize| matches!(m.instrs[*i], Op::LoadLocal { local: x, .. } if x == local);
+        let Some(i) = (y..m.instrs.len()).find(load) else { return y };
+        if chain[y] == Chain::Dead || matches!(chain[i], Chain::Inner) {
+            x = i;
+            continue;
+        }
+        return (y..i).rfind(|&k| matches!(m.instrs[k], Op::StoreLocal { local: x, .. } if x == local)).unwrap_or(y);
+    }
+    x
 }
 
 /// How deep [`grafts`] nests grafted right-hand sides in one another: a

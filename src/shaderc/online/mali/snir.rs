@@ -15,6 +15,12 @@
 pub use crate::shaderc::online::nir::*;
 
 #[cfg(all(test, feature = "host-test"))]
+mod bifrost_tri_tests;
+#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
+pub mod blend_bifrost;
+#[cfg(all(test, feature = "host-test"))]
+mod blend_bifrost_tests;
+#[cfg(all(test, feature = "host-test"))]
 mod builtin_order_tests;
 #[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
 pub mod compile_bifrost;

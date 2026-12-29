@@ -19,7 +19,7 @@ No document holds a copy of a slice's numbers (#25294).
   was not kept carry `YYYY-MM` alone;
 - `board`: `am62p`, `imx8mp`, `x2`, `pi4`, `reterminal` (`tools/board.sh`'s
   names; `cm4` is its alias, never a slice board), or
-  `t6`, `imx95`, `mp2`, `pi5`, `ok3572` (the Forlinx OK3572-C, RK3572), `imx8mn` (the NXP i.MX 8M Nano EVK, issue #7) for the boards the slice was run on by ssh or
+  `t6`, `imx95`, `mp2`, `pi5`, `zero2w` (the Orange Pi Zero 2W), `ok3572` (the Forlinx OK3572-C, RK3572), `imx8mn` (the NXP i.MX 8M Nano EVK, issue #7) for the boards the slice was run on by ssh or
   by hand; `host` for the host harness;
 - `set`: what ran, the tree file's stem (`gles3` for
   `tools/cts/am62p-gles3-tree.txt`), `gles2`, `es2`, `gltest`, `glmark2`,
@@ -62,7 +62,8 @@ line:
 - `board` (required): `am62p`, `imx8mp`, `x2` (the Armadillo-X2, an i.MX 8M
   Plus board), `pi4`, `reterminal` (the reTerminal, a Compute Module 4 running
   the Pi 4's V3D 4.2 work; its slices are measured on the reTerminal, not the
-  Pi 4), `pi5`, `t6`, `imx95`, `mp2`, `ok3572` (the Forlinx OK3572-C, RK3572), `imx8mn` (the NXP i.MX 8M Nano EVK, issue #7), or `host` (the host
+  Pi 4), `pi5`, `t6`, `imx95`, `mp2`, `ok3572` (the Forlinx OK3572-C, RK3572), `imx8mn` (the NXP i.MX 8M Nano EVK, issue #7), `zero2w` (the Orange Pi Zero 2W,
+  issue #31625), or `host` (the host
   harness, not a board).
 - `set` (required): what ran, one word: `gles2`, `gles3`, `es2` (the dEQP-GLES2
   regression rows of a GLES3 session), `gltest`, `glmark2`, `sweep`
@@ -260,6 +261,23 @@ redaction rules below by the runner itself; read it again before committing.
 `tools/cts/mali-deqp-tally.py` the cover check and tally over slices
 (`docs/es2/board-recipe-mali.md` section 7); this section describes the
 slice, not them.
+
+## zero2w-gles2 slices: the Orange Pi Zero 2W dEQP-GLES2 runs
+
+`<YYYY-MM-DD>-zero2w-gles2-[<session>-]<sha8>` is what
+`tools/cts/pf-deqp-slice.py slice` writes from a `pf_deqp` run on the board
+(`tools/mali/panfrost/README.md`, "pf_deqp"). It has the files of a t6-gles2
+slice above (no `shaders.tsv`, no `refusals/`), with these differences:
+
+- the date is the laptop's clock at the fetch (`meta.txt` `fetched=`): the
+  board has no RTC, so `started` and `ended` are `unknown`;
+- `meta.txt` adds `board=orangepi-zero2w`, `gpu`, `driver` (panfrost's), `cts`
+  (the VK-GL-CTS commit) and `fetched`;
+- a chunk is one dEQP child (`p<N>`); `ssh_after`, `boot_same` and `exit_line`
+  are `-`, and `kmsg` and `resets` are `-` when the board's dmesg lacks the
+  child's markers; only a chunk with kernel lines has `kmsg/p<N>.txt`;
+- `results.tsv` can say `Fault` or `JobTimeout` (pf_deqp's words), which
+  `cases.tsv` reads as `Crash` and `Timeout`.
 
 ## Superseded slices
 
