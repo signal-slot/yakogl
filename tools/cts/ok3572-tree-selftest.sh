@@ -44,6 +44,10 @@
 # reuse, a filter longer than the slot's room refused before building, the
 # refusals, an image without a slot, a build string that is not the commit's,
 # and the dry run over the repository's tree for both kinds of image.
+# The multisample image (DEQP_MS4=1, tools/cts/ok3572-ms4-tree.txt): the
+# dry run over the repository's tables names ms4.conf for the base image
+# only with the switch, the switch's other values and a base of the other
+# kind are refused.
 # Every check line must run (tools/selftest_checks.sh). No network, no board.
 #
 # The OK3572-C dEQP tree tooling without a board: ok3572-deqp-images.sh
@@ -54,6 +58,10 @@
 # gate-row: row: tools   ok3572-tree-selftest.sh (the OK3572-C tree runner on a fake board.sh, and its slice writer)
 # gate-row: run: selftest_row tools/cts/ok3572-tree-selftest.sh
 set -u
+# The test compares exact text: it must not depend on the host's locale (a
+# LC_ALL that is not installed makes every bash print a setlocale warning).
+export LC_ALL=C
+unset LANGUAGE
 HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=tools/selftest_checks.sh
 . "$HERE/../selftest_checks.sh"
@@ -242,6 +250,18 @@ sd2=$W/log2/2026-12-13-ok3572-gles2-S1y-${C:0:8}
 python3 -I "$SL" --part S1y --commit "$C" --date 2026-12-13 --out "$sd2" --rows R1,R2 "$out" > /dev/null 2> "$W/s2.err"; rc=$?
 chk "without the rerun R2 has no result line: named, exit 1, no file" \
 	'[ $rc = 1 ] && grep -q "R2: no usable capture" "$W/s2.err" && [ ! -e "$sd2/R2.console.txt" ] && [ -f "$sd2/R1.console.txt" ]'
+
+# 8b. the rows file named in the scope line (not only the default table)
+sd3=$W/log3/2026-12-13-ok3572-gles2-S1z-${C:0:8}
+python3 -I "$SL" --part S1z --commit "$C" --date 2026-12-13 --out "$sd3" --rows-file tools/cts/ok3572-ms4-tree.txt --rows R1 "$out" > /dev/null 2>&1; rc=$?
+chk "--rows-file: the scope line names that file" '[ $rc = 0 ] && grep -q "^scope=rows R1 of tools/cts/ok3572-ms4-tree.txt," "$sd3/slice.txt"'
+mkdir -p "$W/rf"; cp -r "$out" "$W/rf/rec"; echo tools/cts/ok3572-ms4-tree.txt > "$W/rf/rec/rows-file.txt"
+sd4=$W/log4/2026-12-13-ok3572-gles2-S1w-${C:0:8}
+python3 -I "$SL" --part S1w --commit "$C" --date 2026-12-13 --out "$sd4" --rows R1 "$W/rf/rec" > /dev/null 2>&1; rc=$?
+chk "the record directory's rows-file.txt names the file" '[ $rc = 0 ] && grep -q "^scope=rows R1 of tools/cts/ok3572-ms4-tree.txt," "$sd4/slice.txt"'
+chk "no rows-file.txt, no argument: the default table" 'grep -q "^scope=rows R1 R2 R3 R4 R5 of tools/cts/mali-gles2-tree.txt," "$sd/slice.txt"'
+e=$(python3 -I "$SL" --part S1v --commit "$C" --date 2026-12-13 --out "$W/log5/2026-12-13-ok3572-gles2-S1v-${C:0:8}" --rows-file /etc/passwd "$out" 2>&1); rc=$?
+chk "a rows file outside tools/cts: exit 2" '[ $rc = 2 ] && grep -q "must be tools/cts" <<<"$e"'
 
 # 9. --run --chain: the rows left in one chain at a time (the fake's chain verb)
 rm -rf "$W/img/R5"
@@ -495,6 +515,24 @@ chk "--dry-run with MALI_SHADER_NIR=1: the base image gets mali-shader-nir.conf"
 printf '# image A1: x\ndEQP-GLES2.a.*\n# image T5: y (with texture-2048.conf)\ndEQP-GLES2.t.*\n' > "$W/treemark.txt"
 e=$(env -u OK3572_DEQP_BUILDER bash "$S" --dry-run "$W/treemark.txt" "$W/imgM" 2>&1); rc=$?
 chk "a row with cmake arguments of its own: exit 2 (one image serves every row)" '[ $rc = 2 ] && grep -q "row T5 has cmake arguments of its own" <<<"$e"'
+
+# the multisample image: ms4.conf on the base image with DEQP_MS4=1 only
+MS=$HERE/ok3572-ms4-tree.txt
+d=$(env -u OK3572_DEQP_BUILDER -u ZEPHYR_WS -u DEQP_WORK DEQP_MS4=1 bash "$S" --dry-run "$MS" "$W/imgms1" 2>&1); rc=$?
+chk "--dry-run of ok3572-ms4-tree.txt with DEQP_MS4=1: the base image gets ms4.conf, one slot write for the MS4 row, nothing written" \
+	'[ $rc = 0 ] && grep -q "^base dEQP-GLES2.info.\* \[-DEXTRA_CONF_FILE=ms4.conf\]" <<<"$d" && grep -q "^MS4 dEQP-GLES2.functional.multisample.\*$" <<<"$d" && [ ! -e "$W/imgms1" ]'
+d=$(env -u OK3572_DEQP_BUILDER -u ZEPHYR_WS -u DEQP_WORK -u DEQP_MS4 bash "$S" --dry-run "$MS" "$W/imgms0" 2>&1); rc=$?
+chk "--dry-run without DEQP_MS4: the base image has no ms4.conf" '[ $rc = 0 ] && ! grep -q "ms4.conf" <<<"$d"'
+d=$(env -u OK3572_DEQP_BUILDER -u ZEPHYR_WS -u DEQP_WORK DEQP_MS4=1 MALI_SHADER_NIR=1 bash "$S" --dry-run "$MS" "$W/imgms2" 2>&1); rc=$?
+chk "--dry-run with DEQP_MS4=1 and MALI_SHADER_NIR=1: both confs on the base image" '[ $rc = 0 ] && grep -q "^base dEQP-GLES2.info.\* \[-DEXTRA_CONF_FILE=ms4.conf;mali-shader-nir.conf\]" <<<"$d"'
+e=$(DEQP_MS4=2 bash "$S" --dry-run "$MS" "$W/imgms3" 2>&1); rc=$?
+chk "DEQP_MS4=2: exit 2" '[ $rc = 2 ] && grep -q "DEQP_MS4=" <<<"$e"'
+mkdir -p "$W/imgms4/base/zephyr" && echo CONFIG_FOO=y > "$W/imgms4/base/zephyr/.config"
+e=$(DEQP_MS4=1 bash "$S" --dry-run "$MS" "$W/imgms4" 2>&1); rc=$?
+chk "DEQP_MS4=1 into a directory whose base is a default image: exit 2, fresh directory" '[ $rc = 2 ] && grep -q "fresh directory" <<<"$e"'
+mkdir -p "$W/imgms5/base/zephyr" && echo 'CONFIG_DEQP_GL_CONFIG_NAME="rgba8888d24s8ms4"' > "$W/imgms5/base/zephyr/.config"
+e=$(bash "$S" --dry-run "$MS" "$W/imgms5" 2>&1); rc=$?
+chk "no switch into a directory whose base is the multisample image: exit 2, fresh directory" '[ $rc = 2 ] && grep -q "fresh directory" <<<"$e"'
 
 checks_end || fail=1
 echo "ok3572-tree-selftest: $n checks, $([ $fail = 0 ] && echo "all ok" || echo "FAILED")"

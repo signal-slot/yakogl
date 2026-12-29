@@ -1,0 +1,17 @@
+# glBindAttribLocation of the draw, as dEQP's BindHoleAttributeTest binds: a_0 at 0, a_1 (vec4) unbound,
+# a_2 on from 2 to 15 (glsAttributeLocationTests.cpp:932-958; GL_MAX_VERTEX_ATTRIBS 16)
+a_0 0
+a_2 2
+a_3 3
+a_4 4
+a_5 5
+a_6 6
+a_7 7
+a_8 8
+a_9 9
+a_10 10
+a_11 11
+a_12 12
+a_13 13
+a_14 14
+a_15 15

@@ -1,0 +1,185 @@
+shader: MESA_SHADER_FRAGMENT
+source_blake3: {0xe907cf58, 0xcdf5a1f3, 0x8f98f71c, 0x047d9ef4, 0xd765ddaf, 0x666da05b, 0xba25a6d7, 0xda3849bd}
+prev_stage: MESA_SHADER_VERTEX
+outputs_written: 4
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x20
+bit_sizes_int: 0x21
+known_interpolation_qualifiers: true
+decl_var uniform INTERP_MODE_NONE none highp uvec2 u (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp ivec2 i (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp float f (~0, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 colour (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:    // preds:
+    32x4    %0 = undefined
+    1       %1 = load_const (false)
+    32      %2 = load_const (0x00000008)
+    32      %3 = load_const (0x00000003)
+    32      %4 = load_const (0x00000010 = 16)
+    32      %5 = load_const (0x00000005)
+    32      %6 = load_const (0x00000003)
+    32      %7 = load_const (0x0000000b = 11)
+    32      %8 = load_const (0x3e800000 = 0.250000)
+    32      %9 = load_const (0x00000000 = 0.000000)
+    32     %10 = load_const (0x3f000000 = 0.500000)
+    32     %11 = load_const (0x00000000 = 0.000000)
+    32     %12 = load_const (0x000000ff = 255)
+    32     %13 = load_const (0x437f0000 = 255.000000)
+    32     %14 = load_const (0x00000008)
+    32     %15 = load_const (0x000000ff = 255)
+    32     %16 = load_const (0x437f0000 = 255.000000)
+    32     %17 = load_const (0x47800000 = 65536.000000)
+    32     %18 = deref_var &u (uniform highp uvec2)
+    32x2   %19 = @load_deref (%18) (access=none)
+    32     %20 = mov %19.x
+    32     %21 = deref_var &u (uniform highp uvec2)
+    32x2   %22 = @load_deref (%21) (access=none)
+    32     %23 = mov %22.y
+    32     %24 = udiv %20, %23
+    32     %25 = deref_var &u (uniform highp uvec2)
+    32x2   %26 = @load_deref (%25) (access=none)
+    32     %27 = mov %26.x
+    32     %28 = deref_var &u (uniform highp uvec2)
+    32x2   %29 = @load_deref (%28) (access=none)
+    32     %30 = mov %29.y
+    32     %31 = umod %27, %30
+    32     %32 = mov %2 (0x8)
+    32     %33 = ishl %31, %32
+    32     %34 = ixor %24, %33
+    32     %35 = deref_var &u (uniform highp uvec2)
+    32x2   %36 = @load_deref (%35) (access=none)
+    32     %37 = mov %36.x
+    32     %38 = mov %3 (0x3)
+    32     %39 = ushr %37, %38
+    32     %40 = mov %4 (0x10)
+    32     %41 = ishl %39, %40
+    32     %42 = ixor %34, %41
+    32     %43 = deref_var &u (uniform highp uvec2)
+    32x2   %44 = @load_deref (%43) (access=none)
+    32     %45 = mov %44.x
+    32     %46 = deref_var &u (uniform highp uvec2)
+    32x2   %47 = @load_deref (%46) (access=none)
+    32     %48 = mov %47.y
+    32     %49 = umin %45, %48
+    32     %50 = ixor %42, %49
+    32     %51 = deref_var &u (uniform highp uvec2)
+    32x2   %52 = @load_deref (%51) (access=none)
+    32     %53 = mov %52.x
+    32     %54 = deref_var &u (uniform highp uvec2)
+    32x2   %55 = @load_deref (%54) (access=none)
+    32     %56 = mov %55.y
+    32     %57 = umax %53, %56
+    32     %58 = mov %5 (0x5)
+    32     %59 = ishl %57, %58
+    32     %60 = ixor %50, %59
+    32     %61 = deref_var &u (uniform highp uvec2)
+    32x2   %62 = @load_deref (%61) (access=none)
+    32     %63 = mov %62.x
+    32     %64 = inot %63
+    32     %65 = ixor %60, %64
+    32     %66 = deref_var &f (uniform highp float)
+    32     %67 = @load_deref (%66) (access=none)
+    32     %68 = f2u32 %67
+    32     %69 = mov %6 (0x3)
+    32     %70 = ishl %68, %69
+    32     %71 = ixor %65, %70
+    32     %72 = deref_var &i (uniform highp ivec2)
+    32x2   %73 = @load_deref (%72) (access=none)
+    32     %74 = mov %73.x
+    32     %75 = deref_var &i (uniform highp ivec2)
+    32x2   %76 = @load_deref (%75) (access=none)
+    32     %77 = mov %76.y
+    32     %78 = imin %74, %77
+    32     %79 = ixor %71, %78
+    32     %80 = deref_var &i (uniform highp ivec2)
+    32x2   %81 = @load_deref (%80) (access=none)
+    32     %82 = mov %81.x
+    32     %83 = deref_var &i (uniform highp ivec2)
+    32x2   %84 = @load_deref (%83) (access=none)
+    32     %85 = mov %84.y
+    32     %86 = imax %82, %85
+    32     %87 = mov %7 (0xb)
+    32     %88 = ishl %86, %87
+    32     %89 = ixor %79, %88
+    32     %90 = deref_var &u (uniform highp uvec2)
+    32x2   %91 = @load_deref (%90) (access=none)
+    32     %92 = mov %91.x
+    32     %93 = deref_var &u (uniform highp uvec2)
+    32x2   %94 = @load_deref (%93) (access=none)
+    32     %95 = mov %94.y
+    1      %96 = ult %92, %95
+                 // succs: b1 b2
+    if %96 {
+        block b1:    // preds: b0
+        32     %97 = mov %8 (0x3e800000)
+                     // succs: b3
+    } else {
+        block b2:    // preds: b0
+        32     %98 = mov %9 (0x0)
+                     // succs: b3
+    }
+    block b3:    // preds: b1 b2
+    32     %99 = phi b1: %97, b2: %98
+    32    %100 = deref_var &u (uniform highp uvec2)
+    32x2  %101 = @load_deref (%100) (access=none)
+    32    %102 = mov %101.y
+    32    %103 = deref_var &u (uniform highp uvec2)
+    32x2  %104 = @load_deref (%103) (access=none)
+    32    %105 = mov %104.x
+    1     %106 = uge %102, %105
+                 // succs: b4 b5
+    if %106 {
+        block b4:    // preds: b3
+        32    %107 = mov %10 (0x3f000000)
+                     // succs: b6
+    } else {
+        block b5:    // preds: b3
+        32    %108 = mov %11 (0x0)
+                     // succs: b6
+    }
+    block b6:    // preds: b4 b5
+    32    %109 = phi b4: %107, b5: %108
+    32    %110 = mov %89
+    32    %111 = mov %12 (0xff)
+    32    %112 = iand %110, %111
+    32    %113 = u2f32 %112
+    32    %114 = mov %13 (0x437f0000)
+    32    %115 = fdiv %113, %114
+    32x4  %116 = mov %115.xxxx
+    32x4  %117 = vec4 %116.x, %0.y, %0.z, %0.w
+    32    %118 = mov %89
+    32    %119 = mov %14 (0x8)
+    32    %120 = ushr %118, %119
+    32    %121 = mov %15 (0xff)
+    32    %122 = iand %120, %121
+    32    %123 = u2f32 %122
+    32    %124 = mov %16 (0x437f0000)
+    32    %125 = fdiv %123, %124
+    32x4  %126 = mov %125.xxxx
+    32x4  %127 = vec4 %117.x, %126.y, %117.z, %117.w
+    32    %128 = mov %99
+    32    %129 = mov %109
+    32    %130 = fadd %128, %129
+    32x4  %131 = mov %130.xxxx
+    32x4  %132 = vec4 %127.x, %127.y, %131.z, %127.w
+    32    %133 = deref_var &u (uniform highp uvec2)
+    32x2  %134 = @load_deref (%133) (access=none)
+    32    %135 = mov %134.x
+    32    %136 = u2f32 %135
+    32    %137 = mov %17 (0x47800000)
+    32    %138 = fdiv %136, %137
+    32    %139 = ffract %138
+    32x4  %140 = mov %139.xxxx
+    32x4  %141 = vec4 %132.x, %132.y, %132.z, %140.w
+    32    %142 = deref_var &colour (shader_out highp vec4)
+    32x4  %143 = mov %141
+                 @store_deref (%142, %143) (wrmask=xyzw, access=none)
+                 // succs: b7
+    block b7:
+}
+

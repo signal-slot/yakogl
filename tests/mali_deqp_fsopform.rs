@@ -26,6 +26,10 @@
 //! the gate refuses ([`TWINS`]), and those twins (the same set, drawn the
 //! same way).
 //!
+//! Plan #494 (item reg-opf) adds the `reg_rnd_*` references: the two
+//! programs e23d15bcc started to refuse, drawn the same way from the
+//! `.qpa` of a `MALI_HOST_GPU=g310v2` host measure at aab6e4b96.
+//!
 //! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
 //! `deqp_fsopform_*` reference on disk (`mali_ref::assert_contract`): each of
 //! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] (compiles with other words
@@ -186,6 +190,11 @@ const SNIR_LOWERED: &[&str] = &[
      * read through the IR's composed swizzle (from_ir statements.rs
      * `chains`) */
     "mafma_rnd_exp9",
+    /* Plan #494 reg-opf: Mesa's `fneg(vec2(lane, k))` subtracted from a
+     * constant pair (`FADD.v2f16 r1, u3.w0, r1^.neg`) and as an `FMA`'s
+     * negated addend; the old walks negate each lane alone ([`DIFFERS`]) */
+    "reg_rnd_exp60",
+    "reg_rnd_sconv24",
 ];
 
 /// The `fragment` and `combined` twins of `shaders.random` whose shared
@@ -227,7 +236,18 @@ fn old_walks_only(list: &[&'static str]) -> Vec<&'static str> {
 const OPERAND_FORM: &str = "a fragment shader operand of a form or in a place no reference draws";
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &[];
+const DIFFERS: &[&str] = &[
+    /* Plan #494 reg-opf: a varying's lane beside a constant under a vector
+     * `fneg`, subtracted from a constant (`b - vec4(e, c, d, 6.5)`) or from
+     * a computed value (`x * f - vec4(e, 5.5, d, c)`). Mesa keeps the
+     * negated `vec2`; the old walks negate each lane alone and pack it
+     * beside the negated constant, as they did before e23d15bcc, which
+     * refused both as an operand form (nir_fs/vectorise.rs
+     * `negated_lane_const` takes the negated `vec2` only where the gate
+     * admits its sum). Byte-equal on the shader NIR path ([`SNIR_LOWERED`]) */
+    "reg_rnd_exp60",
+    "reg_rnd_sconv24",
+];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -615,6 +635,44 @@ fn sa_add_float_vec4() {
 #[test]
 fn two_rnd_tex112() {
     assert_matches("two_rnd_tex112");
+}
+
+/// `shaders.random.exponential.fragment.60`: `b - vec4(e, c, d, 6.5) -
+/// vec4(0.5, a, -3.75, 4)`, `e` and `d` float varyings beside constants
+/// under the vector negation, subtracted from a constant. Mesa makes
+/// `vec2(e, 8.0)` and subtracts it from the folded constant pair
+/// (`MKVEC.v2i16 r1, r0.h0, u2.w0.h0`, `FADD.v2f16 r1, u3.w0, r1^.neg`).
+/// The old walks compile it with each lane negated alone ([`DIFFERS`]; plan
+/// #494 reg-opf: e23d15bcc refused it as `FsOperandForm`), the shader NIR
+/// path byte-equal.
+#[test]
+fn reg_rnd_exp60() {
+    assert_compiles("reg_rnd_exp60");
+}
+
+/// `shaders.random.scalar_conversion.fragment.24`: `gl_FragColor * f -
+/// vec4(e, 5.5, d, c)` then a product with a constant, `d` a float varying
+/// and `e` a float uniform. Mesa keeps `vec2(d, 2.0)` under the negation
+/// as the `FMA`'s addend (`FMA.v2f16 r0, r1^, u5.w0, r0^.neg`) and
+/// `vec2(e, 5.5)` subtracted from a constant pair. The old walks compile it
+/// with each lane negated alone ([`DIFFERS`]; plan #494 reg-opf: e23d15bcc
+/// refused it as `FsOperandForm`), the shader NIR path byte-equal.
+#[test]
+fn reg_rnd_sconv24() {
+    assert_compiles("reg_rnd_sconv24");
+}
+
+/// One of [`DIFFERS`]: the old walks compile the pair; with the shader NIR
+/// path, when it is one of [`SNIR_LOWERED`], byte-equal.
+fn assert_compiles(name: &str) {
+    if cfg!(feature = "mali-shader-nir") && SNIR_LOWERED.contains(&name) {
+        return assert_matches(name);
+    }
+    let full = format!("deqp_fsopform_{name}");
+    let r = mali_ref::Reference::load(&full);
+    if let Err(e) = mali_ref::compile_pair(&r.vs, &r.fs) {
+        panic!("{full}: the pair is refused: {e}");
+    }
 }
 
 /// `shaders.operator.exponential.exp2.mediump_vec4_fragment`:

@@ -1,0 +1,3 @@
+# glBindAttribLocation of the draw after dEQP's BindRelinkAttributeTest relinks: a_0 bound at 3, then 5 before the
+# first link, at 6 after it, then the program linked again (glsAttributeLocationTests.cpp:1256-1275); a_1 unbound
+a_0 6

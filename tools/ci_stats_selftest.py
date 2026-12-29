@@ -219,6 +219,21 @@ check("main-watch: timeout is the workflow's own", mm["timeout"]["limit_min"], 9
 check("main-watch: scope of a skipped run is n/a, not unknown",
       (mm["full_scope"]["n_a_skipped"], mm["full_scope"]["unknown"], mm["full_scope"]["known"]),
       (1, 0, 1))
+# a hand-started run (workflow_dispatch) on main is not the nightly; main-watch's
+# schedule runs are labelled by their workflow
+dr = json.loads(load("runs-dispatch-main.json"))["workflow_runs"]
+dj = {1007: [dict(j, run_id=1007) for j in json.loads(load("jobs-1004.json"))["jobs"]]}
+drep = cs.analyze(dr, dj, [], {}, SINCE, UNTIL)
+dv = drep["measures"]["vms_at_once"]
+check("dispatch on main: not nightly", dv["nightly"]["max"], 0)
+check("dispatch on main: counted by hand", dv["by_hand"]["max"], 1)
+check("run kinds", [cs.run_kind(e, w) for e, w in (
+    ("schedule", "gate.yml"), ("workflow_dispatch", "gate.yml"),
+    ("pull_request", "gate.yml"), ("schedule", "main-watch.yml"),
+    ("workflow_dispatch", "main-watch.yml"))],
+    ["nightly", "by_hand", "pr", "main_watch", "by_hand"])
+check("main-watch schedule runs are main_watch, not nightly",
+      (mm["vms_at_once"]["main_watch"]["max"], mm["vms_at_once"]["nightly"]["max"]), (1, 0))
 check("main-watch: 90-min step counts as the timeout", cs.hit_timeout(
     {"conclusion": "cancelled", "steps": []}, 90 * 60, nolog, 90), True)
 check("main-watch: 90 min is no timeout of the gate", cs.hit_timeout(
@@ -264,6 +279,12 @@ check("notices: other annotations are not ours",
       cs.parse_notices([{"title": "warning", "message": "x"}]), None)
 check("notices: a malformed slow entry is dropped, not guessed",
       cs.parse_notices([{"title": "gate-slow-rows", "message": "a=1, b=x, c"}])["slow"], {"a": 1})
+_ann = lambda n: json.load(open(os.path.join(FIX, n)))
+check("notices: a failed row name with spaces stays whole",
+      cs.parse_notices(_ann("annotations-failed-spaces.json"))["failed"],
+      ["test es3_msaa_pvr gpu-powervr", "host-test,gpu-powervr shaderc-online"])
+check("notices: the older space-joined failed rows still split on spaces",
+      cs.parse_notices([{"title": "gate-failed-rows", "message": "a,b c"}])["failed"], ["a,b", "c"])
 nrep = cs.analyze(runs, jobs, pulls, {}, SINCE, UNTIL, notices=nt)
 nfs = nrep["measures"]["full_scope"]
 check("notices: full-scope share from gate-scope",
@@ -465,7 +486,7 @@ with tempfile.TemporaryDirectory() as td:
     try:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             rc = cs.main(["--since", "2026-12-01T00:00:00Z", "--until", "2026-12-02T00:00:00Z",
-                          "--cache", td])
+                          "--cache", td, "--source", "api"])
         check("no token: exit 0", rc, 0)
         o = out.getvalue()
         check("no token: names what it left out",
@@ -478,7 +499,7 @@ with tempfile.TemporaryDirectory() as td:
         with contextlib.redirect_stdout(out):
             rc = cs.main(["--before", "2026-12-01T00:00:00Z..2026-12-02T00:00:00Z",
                           "--after", "2026-12-01T00:00:00Z..2026-12-01T12:00:00Z",
-                          "--cache", td])
+                          "--cache", td, "--source", "api"])
         o = out.getvalue()
         check("before/after: exit 0", rc, 0)
         check("before/after: both windows", "before: 2026-12-01T00:00:00Z .. 2026-12-02" in o
@@ -496,6 +517,60 @@ with tempfile.TemporaryDirectory() as td:
         for k, v in zip(("GH_TOKEN", "GITHUB_TOKEN"), saved[1:]):
             if v is not None:
                 os.environ[k] = v
+    # --on-limit's default depends on the token; an explicit value wins; a cut
+    # or empty fetch exits 3 and says so
+    seen = {}
+
+    class Cut(NoToken):
+        def get_json(self, path, params=None):
+            if "/jobs" in path and "1003" in path:
+                raise cs.RateLimited(path + ": core rate limit")
+            return super().get_json(path, params)
+
+    class Empty(NoToken):
+        def get_json(self, path, params=None):
+            if path.endswith("/runs"):
+                return {"workflow_runs": []}
+            return super().get_json(path, params)
+
+    def run_main(extra, token, cls=NoToken):
+        for k in ("GH_TOKEN", "GITHUB_TOKEN"):
+            os.environ.pop(k, None)
+        if token:
+            os.environ["GH_TOKEN"] = "t"
+
+        def mk(cache, tok, repo, **kw):
+            seen.update(kw)
+            return cls()
+        cs.Api = mk
+        o, e = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e):
+            rc = cs.main(["--since", "2026-12-01T00:00:00Z", "--until",
+                          "2026-12-02T00:00:00Z", "--cache", td, "--source", "api"] + extra)
+        os.environ.pop("GH_TOKEN", None)
+        return rc, e.getvalue()
+    try:
+        rc, e = run_main([], False)
+        check("on-limit: no token, none given: wait, said on stderr",
+              (seen["on_limit"], "default wait" in e and "no GH_TOKEN" in e), ("wait", True))
+        rc, e = run_main([], True)
+        check("on-limit: token, none given: stop, said on stderr",
+              (seen["on_limit"], "default stop" in e), ("stop", True))
+        rc, e = run_main(["--on-limit", "stop"], False)
+        check("on-limit: explicit stop kept without a token",
+              (seen["on_limit"], "default" in e.split("ci_stats: no GH_TOKEN")[0]), ("stop", False))
+        rc, e = run_main(["--on-limit", "wait"], True)
+        check("on-limit: explicit wait kept with a token", seen["on_limit"], "wait")
+        rc, e = run_main([], False, Cut)
+        check("cut fetch: exit 3 and the message",
+              (rc, "INCOMPLETE" in e and "the jobs of the runs" in e), (3, True))
+        rc, e = run_main([], False, Empty)
+        check("0 runs while pull requests merged: exit 3 and the message",
+              (rc, "INCOMPLETE" in e and "0 runs fetched" in e), (3, True))
+        rc, e = run_main([], False)
+        check("complete fetch: exit 0, no incomplete line", (rc, "INCOMPLETE" in e), (0, False))
+    finally:
+        cs.Api = saved[0]
     try:
         cs.window("2026-12-02T00:00:00Z..2026-12-01T00:00:00Z")
         check("window: reversed refused", False, True)

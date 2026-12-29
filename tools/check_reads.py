@@ -7,7 +7,7 @@
 
 usage: tools/check_reads.py reduce <trace dir> <rows file> <commit> <out.json>
        tools/check_reads.py reduce-row <row trace dir> <row file> <out.json> [<fns file>]
-       tools/check_reads.py merge <rows dir> <commit> <out.json>
+       tools/check_reads.py merge <rows dir> <commit> <out.json>   (refused unless the recording run ended every row)
        tools/check_reads.py plan <record.json> <stale file> <base> <path>...
        tools/check_reads.py fns <record.json>
        tools/check_reads.py check [<record.json> [<selection.json>]]
@@ -111,9 +111,10 @@ path new since then as an added path. The change from the record's commit
 to <base> (the drift) reaches no row by itself: `drift <paths> <added>`
 counts it. When the change has a path new since the record, a file the
 drift modified may name it: the rows that read such a file are reached
-too (a whole word of the path or its basename; for a Rust or Python file
-also its stem, as cargo names a target and `import` a module, and for Rust
-`mod <stem>`; at <base>): `drift-new <new paths> <naming files> <rows>`. A row that started to read an existing
+too (a whole word of the path or its basename; for a Python file or a
+Rust file cargo takes as a target also its stem, as `import` and `--test`
+name it; for any Rust file its module name, in a Rust file of its own
+directory or of one above it; at <base>): `drift-new <new paths> <naming files> <rows>`. A row that started to read an existing
 file through the drift is not seen until the next record. A row is
 reached by:
 
@@ -614,15 +615,64 @@ def fns(record_file):
     return 0
 
 
-def merge(rows_dir, commit, out):
-    """The record of <commit> from the rows' records reduce-row wrote
-    (<rows dir>/*.json): the rows that ended, so a run cut short (a
-    timeout, a lost runner) still leaves the record of what it ran."""
+def run_name():
+    """The run a merge belongs to, for its messages: the CI run (the
+    workflow's name and number) or, outside CI, the host's own."""
+    env = os.environ.get
+    if env("GITHUB_RUN_ID"):
+        return "run %s of %s (%s)" % (env("GITHUB_RUN_ID"), env("GITHUB_WORKFLOW", "?"), env("GITHUB_EVENT_NAME", "?"))
+    return "a run outside CI"
+
+
+def run_complete(rows_dir):
+    """True when <rows dir> is the one of the recording run this process
+    belongs to and that run got to its end. tools/check.sh merges the rows'
+    records in its summary, which every row has ended before (a row is run
+    or left, none is still running), and there only: the shell that
+    summarises has the run's own YAKOGL_CHECK_READS_PRELOADED and
+    YAKOGL_CHECK_READS_OWNER. A run cut short (the job's time limit, a lost
+    runner, a failed step) never gets to its summary, and the workflow
+    merges what ended from a shell of its own, without them: the record of
+    such a run is partial and has dropped readers."""
+    top = os.environ.get("YAKOGL_CHECK_READS_PRELOADED", "")
+    if not top or not os.environ.get("YAKOGL_CHECK_READS_OWNER"):
+        return False
+    return os.path.realpath(rows_dir) == os.path.realpath(os.path.join(top, "rows"))
+
+
+def fold(rows_dir):
+    """The rows of the records reduce-row wrote (<rows dir>/*.json), folded
+    into one dict, whether or not their run has ended. merge keeps a record
+    of them only from a finished run; tools/check_scope_readers.py, a row of
+    the run itself, reads the rows that have ended so far and keeps
+    nothing."""
     rows_out = {}
     for name in sorted(os.listdir(rows_dir)):
         if name.endswith(".json"):
             with open(os.path.join(rows_dir, name)) as f:
                 rows_out.update(json.load(f))
+    return rows_out
+
+
+def merge(rows_dir, commit, out):
+    """The record of <commit> from the rows' records reduce-row wrote
+    (<rows dir>/*.json), of a run that ended every row only: a record
+    folded from a run cut short (a cancelled nightly) has lost the readers
+    of the rows that never ended, and a pull request that used it would not
+    reach their rows. Such a run is refused, its message names it, and no
+    <out.json> is left (a stale one is removed): a --changed run then finds
+    no record from this run, and uses the last complete one or, with none,
+    what tools/gate/change.sh does without a record (every row)."""
+    if not run_complete(rows_dir):
+        try:
+            os.remove(out)
+        except FileNotFoundError:
+            pass
+        print("check_reads.py: merge refused: %s did not run every row to its end (%s is not the rows "
+              "directory of a finished recording run): no record of %s is kept"
+              % (run_name(), rows_dir, commit[:10]))
+        return 1
+    rows_out = fold(rows_dir)
     write_record(commit, rows_out, out)
     print("check_reads.py: the record of %s: %d row(s)" % (commit[:10], len(rows_out)))
     return 0
@@ -720,33 +770,40 @@ def builds_all(read, target_dirs):
     return False
 
 
-def name_terms(path):
-    """The words a file names a path by: the path and its basename; for a
-    Rust or Python file also its stem (cargo names a target by it, `import`
-    a module), for a Rust file `mod <stem>`, and for <dir>/mod.rs the
-    directory's name. No other file is named by its stem: the stem of a data
-    file is an ordinary word (`cases` of cases.tsv, `slice` of slice.txt),
-    and the files that have that word do not name the file."""
+def name_terms(path, target=True):
+    """The words a file names a path by, as two sets: those any file may
+    name it by, and those only a Rust file of a directory above it does.
+
+    Everywhere: the path and its basename; for a Python file also its stem
+    (`import` a module) and for a Rust file cargo takes as a target
+    (<target>, cargo_target) its stem (`--test <stem>`). No other file is
+    named by its stem everywhere: the stem of a data file is an ordinary
+    word (`cases` of cases.tsv, `slice` of slice.txt), and so is that of
+    many a module (`tests` of draw/tests.rs, `state`, `draw`), and the files
+    that have that word do not name the file.
+
+    From above: a Rust file's module name, bare and as `mod <name>`: its
+    stem, or for <dir>/mod.rs the directory's name. rustc resolves
+    `mod <name>;` to a file of the declaring file's own directory or of one
+    below it; a module reached by #[path] or include! is named by its
+    basename."""
     base = os.path.basename(path)
     stem, ext = os.path.splitext(base)
-    terms = {path, base}
-    if ext == ".rs" and base == "mod.rs":
-        parent = os.path.basename(os.path.dirname(path))
-        if parent:
-            terms |= {parent, "mod " + parent}
-    elif ext == ".rs":
-        terms |= {stem, "mod " + stem}
+    terms, above = {path, base}, set()
+    if ext == ".rs":
+        name = os.path.basename(os.path.dirname(path)) if base == "mod.rs" else stem
+        if name:
+            above = {name, "mod " + name}
+        if target and base != "mod.rs":
+            terms.add(stem)
     elif ext == ".py":
         terms.add(stem)
-    return {t for t in terms if t}
+    return {t for t in terms if t}, above
 
 
-def naming_files(base, files, new_paths):
-    """The <files> whose text at <base> names one of <new_paths> as a whole
-    word (git grep -w -F)."""
-    terms = set()
-    for p in new_paths:
-        terms |= name_terms(p)
+def grep_files(base, files, terms):
+    """The <files> whose text at <base> has one of <terms> as a whole word
+    (git grep -w -F)."""
     args = ["grep", "-l", "-I", "-w", "-F"]
     for t in sorted(terms):
         args += ["-e", t]
@@ -758,6 +815,22 @@ def naming_files(base, files, new_paths):
         if res.returncode > 1:  # 1: no file names one
             sys.exit("check_reads.py: git grep at %s failed: %s" % (base, res.stderr.strip()))
         out |= {line[len(base) + 1:] for line in res.stdout.split("\n") if line.startswith(base + ":")}
+    return out
+
+
+def naming_files(base, files, new_paths, packages):
+    """The <files> whose text at <base> names one of <new_paths>
+    (name_terms)."""
+    terms, above = set(), {}
+    for p in new_paths:
+        everywhere, module = name_terms(p, cargo_target(p, packages))
+        terms |= everywhere
+        if module:
+            above.setdefault(os.path.dirname(p), set()).update(module)
+    out = grep_files(base, files, terms) if terms else set()
+    for d, module in above.items():
+        over = {f for f in files if f.endswith(".rs") and (d + "/").startswith(f[:f.rfind("/") + 1])}
+        out |= grep_files(base, over, module)
     return out
 
 
@@ -791,17 +864,18 @@ def plan(record_file, stale_file, base, paths):
     # a listing, a lookup or a pathspec (c.reaches) or through a file that
     # names it: the rows that read a file the drift modified and whose text
     # at the base names the new path run too.
-    before, drift = at_record, set()
-    if base and git_lines("rev-parse", base + "^{commit}")[0] != git_lines("rev-parse", commit + "^{commit}")[0]:
-        before = tree_at(base)
+    drifted = bool(base) and \
+        git_lines("rev-parse", base + "^{commit}")[0] != git_lines("rev-parse", commit + "^{commit}")[0]
+    before, drift = tree_at(base) if drifted else at_record, set()
+    packages = {os.path.dirname(p) for p in before[0] | c.after[0] if os.path.basename(p) == "Cargo.toml"}
+    if drifted:
         moved = git_lines("diff", "--no-renames", "--name-only", commit, base)
         d = Change(at_record, moved, before[0])
         print("drift %d %d" % (len(moved), len(d.add)))
         if c.add and d.mod:
-            namers = naming_files(base, d.mod, c.add)
+            namers = naming_files(base, d.mod, c.add, packages)
             drift = {label for label, r in record["rows"].items() if reads_any(r, namers)}
             print("drift-new %d %d %d" % (len(c.add), len(namers), len(drift)))
-    packages = {os.path.dirname(p) for p in before[0] | c.after[0] if os.path.basename(p) == "Cargo.toml"}
     unignored = set(c.add) - ignored(c.add)
     # an added target cargo finds (its discovery is not traced): a target of
     # a directory (tests/, examples/, benches/, src/bin/) reaches the rows

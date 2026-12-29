@@ -16,8 +16,21 @@
 //! shapes below at the 255-node pair graph. The tests hold that the walk is
 //! no longer what refuses them.
 //!
+//! Both compile paths refuse the over-long walk, each with its own message
+//! (`TOO_MANY`, chosen by `cfg(mali_snir)`): the old walks say "more than
+//! 2048 IR values (or 1536 instructions", the shader NIR path, whose BIR
+//! instruction table grows in the scratch arena (bir.rs `Prog::new_in`),
+//! says "the scratch arena ran out". The pin holds that it is refused with
+//! the path's own text.
+//!
+//! In the gate, what this file reads of glmark2 is checked by the corpus row
+//! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
+//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
+//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_gm2_terrain_nodes
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_gm2_terrain_nodes
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks --test mali_gm2_terrain_nodes
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
@@ -34,8 +47,14 @@ fn one_at_a_time() -> MutexGuard<'static, ()> {
     COMPILING.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// `MaliError::TooManyValues`' text: the IR values or the node table full.
+/// The capacity refusal's text. The old walks' `MaliError::TooManyValues`:
+/// the IR values or the node table full.
+#[cfg(not(mali_snir))]
 const TOO_MANY: &str = "more than 2048 IR values (or 1536 instructions";
+/// The shader NIR path's own text for the same capacity refusal: its
+/// instruction table has no fixed length, the compile's scratch arena does.
+#[cfg(mali_snir)]
+const TOO_MANY: &str = "the scratch arena ran out";
 
 const VS: &str = "attribute vec4 a_pos;\nattribute vec4 a_x;\nvarying mediump vec4 x;\n\
                   void main(void)\n{\n    x = a_x;\n    gl_Position = a_pos;\n}\n";

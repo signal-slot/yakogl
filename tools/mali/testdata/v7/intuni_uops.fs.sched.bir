@@ -1,0 +1,169 @@
+
+block0 {
+id(0) nbb td
+	* NOP
+	+         r0 = U32_TO_F32 fau.y
+
+id(0) nbb td
+	* NOP
+	+         _.h00 = FRCP.f32 r0
+	*         _.h00 = FMA.f32 t1, fau.y, t.neg
+	+         r0 = F32_TO_U32.rtz t
+	*         _.h00 = IMUL.i32 fau.y, t1
+	+ NOP
+	* NOP
+	+         r1 = ISUB.s32 fau.x, t0
+	*         r2 = U16_TO_U32 r0.h00
+	+         r3 = U16_TO_U32 t1.h00
+	*         r5 = IMUL.i32 t0, t1
+	+         r1 = U16_TO_U32 r1.h11
+	*         r2 = IMUL.i32 r2, t1
+	+ NOP
+	* NOP
+	+         r4 = U16_TO_U32 r0.h11
+4f7ffffe00000000 
+
+id(0) nbb td
+	*         r3 = IMUL.i32 r4, r3
+	+ NOP
+	*         r1 = IMUL.i32 r4, r1
+	+ NOP
+	*         _.h00 = U16_TO_U32 r5.h11
+	+         r3 = IADD.s32 r3, t
+	* NOP
+	+         _.h00 = U16_TO_U32 t1.h00
+	*         _.h00 = U16_TO_U32 r3.h11
+	+         _.h00 = IADD.s32 r2, t1
+	*         _.h00 = U16_TO_U32 t1.h11
+	+         _.h00 = IADD.s32 t, t0
+	* NOP
+	+         _.h00 = IADD.s32 r1, t1
+	* NOP
+	+         r0 = IADD.s32 r0, t1
+
+id(0) nbb td
+	*         r1 = U16_TO_U32 fau.x.h00
+	+         r2 = U16_TO_U32 r0.h00
+	*         r4 = IMUL.i32 t0, t1
+	+         r0 = U16_TO_U32 r0.h11
+	*         r1 = IMUL.i32 r1, t1
+	+         r3 = U16_TO_U32 fau.x.h11
+	*         r2 = IMUL.i32 t1, r2
+	+ NOP
+	*         r0 = IMUL.i32 r3, r0
+	+ NOP
+	*         _.h00 = U16_TO_U32 r4.h11
+	+         _.h00 = IADD.s32 r2, t
+	*         _.h00 = U16_TO_U32 t1.h00
+	+         r2 = U16_TO_U32 t1.h11
+	* NOP
+	+         r1 = IADD.s32 r1, t0
+
+id(0) nbb td
+	*         _.h00 = U16_TO_U32 r1.h11
+	+         _.h00 = IADD.s32 t, r2
+	* NOP
+	+         r0 = IADD.s32 r0, t1
+	*         _.h00 = IMUL.i32 t1, fau.y
+	+         r1 = ISUB.s32 fau.x, t
+	* NOP
+	+         r2 = ICMP.u32.m1.ge t1, fau.y
+	*         _.h00 = CSEL.i32.eq t1, t, t, fau.y
+	+         r0 = IADD.s32 r0, t
+	* NOP
+	+         _.h00 = ISUB.s32 r1, fau.y
+	* NOP
+	+         r1 = MUX.i32.int_zero r1, t1, r2
+	* NOP
+	+         r2 = ICMP.u32.m1.ge t1, fau.y
+100000000 
+
+id(0) nbb td
+	*         _.h00 = CSEL.i32.eq r2, t, t, fau.x
+	+         r0 = IADD.s32 r0, t
+	* NOP
+	+         _.h00 = ISUB.s32 r1, fau.y
+	* NOP
+	+         _.h00 = MUX.i32.int_zero r1, t1, r2
+	*         _.h00 = LSHIFT_OR.i32 t1, t, fau.y.b0
+	+ NOP
+	*         r0 = LSHIFT_XOR.i32 r0, t0, t.b0
+	+         _.h00 = MOV.i32 fau.y.b0
+	*         _.h00 = RSHIFT_OR.i32 fau.x, t, t1.b0
+	+ NOP
+	* NOP
+	+         _.h00 = MKVEC.v2i16 fau.x.h00, t0.h00
+	*         r0 = LSHIFT_XOR.i32 r0, t1, t.b0
+	+ NOP
+800000001 300000000 
+
+id(0) nbb td
+	*         _.h00 = CSEL.u32.lt fau.x, fau.y, fau.x, fau.y
+	+ NOP
+	*         r0 = LSHIFT_XOR.i32 r0, t0, t.b0
+	+ NOP
+	*         _.h00 = CSEL.u32.gt fau.x, fau.y, fau.x, fau.y
+	+ NOP
+	*         _.h00 = LSHIFT_OR.i32 t0, t, fau.y.b0
+	+ NOP
+	*         r0 = LSHIFT_XOR.i32 r0, t0, t.b0
+	+ NOP
+	*         _.h00 = LSHIFT_OR.i32 t, fau.x.neg, t.b0
+	+ NOP
+	*         r0 = LSHIFT_XOR.i32 r0, t0, t.b0
+	+         _.h00 = F32_TO_U32.rtz fau.x
+	*         r1 = LSHIFT_OR.i32 t1, t, fau.x.b0
+	+ NOP
+500000003 
+
+id(0) nbb td
+	*         r0 = LSHIFT_XOR.i32 r0, r1, t.b0
+	+ NOP
+	*         _.h00 = CSEL.s32.lt fau.x, fau.y, fau.x, fau.y
+	+ NOP
+	*         r0 = LSHIFT_XOR.i32 r0, t0, t.b0
+	+ NOP
+	*         _.h00 = CSEL.s32.gt fau.x, fau.y, fau.x, fau.y
+	+ NOP
+	*         _.h00 = LSHIFT_OR.i32 t0, t, fau.x.b0
+	+ NOP
+	*         _.h00 = LSHIFT_XOR.i32 r0, t0, t.b0
+	+         r3 = U8_TO_F32 t.b0
+	* NOP
+	+         _.h00 = U8_TO_F32 t0.b1
+	*         r4 = FMA.f32 t1, fau.y, t.neg
+	+ NOP
+3b8080810000000b 
+
+id(0) wait(6 ) nbb td
+	* NOP
+	+         _.h00 = ICMP.u32.m1.lt fau.x, fau.y
+	* NOP
+	+         r1 = MUX.i32.int_zero fau.x, fau.y, t1
+	* NOP
+	+         _.h00 = ICMP.u32.m1.ge fau.y, fau.x
+	* NOP
+	+         r2 = MUX.i32.int_zero fau.x, fau.y, t1
+	* NOP
+	+         _.h00 = U32_TO_F32 fau.x
+	*         _.h00 = FMA.f32 t1, fau.y, t.neg
+	+         r2 = FADD.f32 r1, r2
+	*         _.h00 = FROUND.f32.rtn t0
+	+         r5 = FADD.f32 t0, t.neg
+	* NOP
+	+         r60 = ATEST r60, t1, fau.x
+3e80000000000000 3f00000000000000 3780000000000000 
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	*         _.h00 = FMA.f32 r3, fau.y, t.neg
+	+         r0 = MOV.i32 t
+	*         r1 = MOV.i32 r4
+	+         r3 = MOV.i32 r5
+	* NOP
+	+         r48 = BLEND.f32 r0:r1:r2:r3, r60, fau.x, fau.y, _.h00, sr_count:4, sr_count_2:2
+3b80808100000000 
+
+}
+slot 0 reads: r0 r1 r2 r3
+
+

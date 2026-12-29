@@ -774,22 +774,11 @@ fn the_statement_forms_are_mesa_s_nir_before_lower_vars_to_ssa() {
 fn statement_shapes_outside_the_rules_are_refused_by_name() {
     let vs = "attribute vec4 a_pos; varying mediump float b; varying mediump vec3 d; varying vec4 v; void main() { \
               gl_Position = a_pos; b = a_pos.x; d = a_pos.xyz; v = a_pos; }";
+    /* a lone mediump read as a look-up's bias (`textureCube(a, d,
+     * float(b))`) is a 32-bit read now (tests/mali_snir_tex_args.rs) */
+    /* an assignment of some lanes used as a value (`(t.x = v.y) * 2.0`)
+     * is taken (tests/mali_snir_aggconst.rs) */
     let cases: &[(&str, &str)] = &[
-        (
-            "precision mediump float; varying mediump float b; varying mediump vec3 d; uniform samplerCube a; void \
-             main() { gl_FragColor = textureCube(a, d, float(b)); }",
-            "a mediump variable of one lane read alone at 32 bits",
-        ),
-        (
-            "precision mediump float; varying mediump float b; const vec4 p = vec4(0.5, 1.5, 2.0, 3.0); void main() \
-             { vec4 f = vec4(4.0, -3.0, 1.0, 2.0) * p * vec4(0.5, -1.5, 2.0, 1.0); gl_FragColor = f + vec4(b); }",
-            "a literal times or plus a constant expression of the same operation",
-        ),
-        (
-            "precision highp float; varying vec4 v; void main() { vec4 t = v; float r = (t.x = v.y) * 2.0; gl_FragColor \
-             = t * r; }",
-            "an assignment used as a value, of some lanes",
-        ),
         (
             "precision highp float; varying vec4 v; void main() { vec4 c; c = vec4(1.0, 2.0, 3.0, 4.0); float x; x = 2.0 \
              * 3.0; gl_FragColor = v + c * x + 1.5; }",

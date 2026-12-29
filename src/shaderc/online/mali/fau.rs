@@ -58,6 +58,15 @@ pub const FAU_MAX_WORDS: usize = 128;
 /// [`select_fau_page`]); the layout's 128 words are pages 0 and 1.
 pub const FAU_PAGE_WORDS: usize = 64;
 
+/// The words of the uniform block [`push_ubo`] reads: Mesa's
+/// `MAX_UBO_WORDS` (bi_opt_push_ubo.c:37, `65536 / 16`), the words
+/// `bi_analyze_ranges` keeps a range for (:79-80). A word read past them
+/// is [`MaliError::UboRowsFull`]; Mesa skips its load, which then stays an
+/// `LD_PKA`, but the block of a GLES2 program ends within them. The
+/// block's loads share no word, so they are at most this many (select.rs
+/// `UboLayout::from_loads`).
+pub const UBO_WORDS: usize = 65536 / 16;
+
 /// `pan_fau_layout` (panfrost/compiler/pan_compiler.h).
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
@@ -118,12 +127,15 @@ impl Layout {
 /// stays what selection made it, `LD_PKA` from uniform buffer 0 at its byte
 /// offset (`bi_opt_push_ubo`'s `ubo_mask |= BITSET_BIT(ubo)`, :183-186):
 /// [`keep_loads`]. Returns whether a load stayed: the frame then uploads
-/// the block (`MaliShader::ubo`).
+/// the block (`MaliShader::ubo`). `fp16_loads`: a load of the fp16 block's
+/// words may stay too (the shader NIR path's, mod.rs `early_passes_nir`;
+/// the walks refuse it).
 pub fn push_ubo(
     p: &mut Prog<'_>,
     fau: &mut Layout,
     fragment: bool,
     ubo: &super::select::UboLayout,
+    fp16_loads: bool,
 ) -> Result<bool, MaliError> {
     if fragment {
         if fau.count != 0 {
@@ -164,7 +176,7 @@ pub fn push_ubo(
      * each from its first word up to its last word read, in ascending
      * word order (`range[word]`, then `bi_pick_ubo`); a source names its
      * word as the base of its lanes and the lane (`base + comp`) */
-    const WORDS: usize = 512;
+    const WORDS: usize = UBO_WORDS;
     let mut read = [false; WORDS];
     for i in p.as_slice() {
         for s in i.srcs() {
@@ -270,7 +282,7 @@ pub fn push_ubo(
         let last = (first..WORDS as u16).take_while(|&x| ubo_at[usize::from(x)] == KEPT | first).last()?;
         Some((first, last))
     };
-    keep_loads(p, ubo, &left)?;
+    keep_loads(p, ubo, &left, fp16_loads)?;
     Ok(true)
 }
 
@@ -304,10 +316,21 @@ pub fn push_ubo(
 /// that is not a plain fp32 or int32 one (an fp16 uniform's halves, Mesa's
 /// `LD_PKA.i16` / `.i48`; gl_FragCoord's y transform) and a load of more
 /// than four words.
+///
+/// With `fp16_loads` (the shader NIR path), a load of the fp16 block's
+/// words is kept as Mesa keeps it: the NIR's `load_ubo` of 16-bit
+/// components is `bi_load_ubo_to`'s `LD_PKA` of `num_components *
+/// bit_size` bits (bifrost_compile.c:869-884), so an odd count, the last
+/// word one half ([`FauWord::UniformHalves`] with no high half), is
+/// `LD_PKA.i16` or `.i48` and an even one `.i32` to `.i128` (measured,
+/// Mesa 26.2.1 on dEQP-GLES2 uniform_api.random.21: the vertex varying
+/// program's `LD_PKA.i16` of `u_var3` at 0x1F8, the fragment program's
+/// `LD_PKA.i16` after its `LD_PKA.i64`; tests/mali_snir_uapi_random.rs).
 fn keep_loads(
     p: &mut Prog<'_>,
     ubo: &super::select::UboLayout,
     left: &dyn Fn(u16) -> Option<(u16, u16)>,
+    fp16_loads: bool,
 ) -> Result<(), MaliError> {
     let word_of = |s: &Src| match s.idx {
         Idx::Ubo { base, comp } => Some(base + u16::from(comp)),
@@ -323,10 +346,13 @@ fn keep_loads(
         let (first, last) = left(w).ok_or(MaliError::Defect(super::Defect::FauOverflow))?;
         let words = usize::from(last + 1 - first);
         let plain = (first..=last).all(|x| matches!(ubo.fau(x), Some(FauWord::Uniform { .. })));
+        let halves = fp16_loads && (first..=last).all(|x| matches!(ubo.fau(x), Some(FauWord::UniformHalves { .. })));
+        /* an odd count of 16-bit components: `.i16` or `.i48` */
+        let half = halves && matches!(ubo.fau(last), Some(FauWord::UniformHalves { hi: None, .. }));
         let block = p.ins[at].block;
         let reads = |i: &Ins| i.srcs().iter().filter_map(word_of).any(|x| x >= first && x <= last);
         let apart = p.as_slice().iter().any(|i| reads(i) && (i.block != block || i.op == Op::Phi));
-        if !plain || words > 4 || apart {
+        if !(plain || halves) || words > 4 || (half && words > 2) || apart {
             return Err(MaliError::UboFallback);
         }
         /* above the attribute loads that stand directly before its first
@@ -344,7 +370,7 @@ fn keep_loads(
         }
         let ld = p.temp()?;
         let srcs = [Src::of(Idx::Const(4 * u32::from(first))), Src::of(Idx::Const(0))];
-        p.insert(at, Ins::new(Op::LdPka { words: words as u8, half: false }, &[Dest::ssa(ld)], &srcs))?;
+        p.insert(at, Ins::new(Op::LdPka { words: words as u8, half }, &[Dest::ssa(ld)], &srcs))?;
         at += 1;
         let mut lanes = [ld; 4];
         if words > 1 {

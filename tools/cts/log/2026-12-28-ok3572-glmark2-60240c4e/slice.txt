@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-28-ok3572-glmark2-60240c4e: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=ok3572
+set=glmark2
+commit=60240c4ead33edd98cc23eb3825e6821745e67ea
+date=2026-12-28
+result=cases
+value=ms
+scope=glmark2-es2 default list (driver/samples/zephyr/glmark2, boards/ok3572_c.conf), Zephyr image (U-Boot's go, tools/board.sh ok3572-c run), the old compile walks (CONFIG_YAKOGL_MALI_SHADER_NIR not set)

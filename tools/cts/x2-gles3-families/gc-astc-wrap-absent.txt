@@ -3,4 +3,5 @@
 # gc-astc-wrap-absent: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the 5b091df8 campaign slice rows103-115 (Armadillo-X2).
 # Cause: texture.wrap.astc_* cases end NotSupported 'ASTC not supported' for the same reason as gc-astc-ext-absent: the board GL advertises neither GL_KHR_texture_compression_astc_ldr nor _hdr (no ASTC decoder on the GC7000UL). 1008 cases. Whether stage 4 counts them as accepted is for the cause table.
 # issue: none (an optional extension the hardware cannot sample; not a defect)
+@commit 5b091df8
 dEQP-GLES3.functional.texture.wrap.astc_*	ASTC not supported

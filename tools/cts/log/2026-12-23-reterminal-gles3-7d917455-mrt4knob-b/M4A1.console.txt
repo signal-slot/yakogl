@@ -1,0 +1,851 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES3 image M4A1 at 7d917455: the console of the run (README.md)
+ 27.94 [sdcard] pieeprom.upd not found
+ 27.96 [sdcard] recover4.elf not found
+ 27.99 [sdcard] recovery.elf not found
+ 27.44 Read start4.elf bytes  2299008 hnd 0x64fb
+ 27.47 Read fixup4.dat bytes     5496 hnd 0x257
+ 27.50 0x00c03140 0x00000000 0x00001fff
+ 27.53 MEM GPU: 76 ARM: 948 TOTAL: 1024
+ 27.08 Starting start4.elf @ 0xfec00200 partition 0
+ 27.32 PCI0 reset
+ 27.82 +
+
+MESS:00:00:28.082527:0: arasan: arasan_emmc_open
+MESS:00:00:28.084189:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+MESS:00:00:28.204433:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+MESS:00:00:28.217305:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+MESS:00:00:28.268131:0: boot-part: 0 fs-type: 0
+MESS:00:00:28.269543:0: boot-part: 0 fs-type: 3
+MESS:00:00:28.273922:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+MESS:00:00:28.440337:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:28.443178:0: brfs: File read: 166 bytes
+MESS:00:00:28.528050:0: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:28.532558:0: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:28.538515:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:28.543264:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+MESS:00:00:28.550226:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+MESS:00:00:29.019800:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+MESS:00:00:29.025440:0: *** Restart logging
+MESS:00:00:29.028085:0: brfs: File read: 166 bytes
+MESS:00:00:29.098430:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:29.103454:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:29.118149:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:29.125619:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:29.129431:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+MESS:00:00:29.138189:0: HDMI0: hdmi_pixel_encoding: 300000000
+MESS:00:00:29.143680:0: HDMI1: hdmi_pixel_encoding: 300000000
+MESS:00:00:29.160695:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+MESS:00:00:29.175981:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+MESS:00:00:29.179278:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+MESS:00:00:29.220339:0: brfs: File read: 56810 bytes
+MESS:00:00:29.238197:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+MESS:00:00:29.303605:0: brfs: File read: 5887 bytes
+MESS:00:00:29.306183:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:29.355830:0: brfs: File read: 166 bytes
+MESS:00:00:29.359562:0: brfs: File read: /mfs/sd/cmdline.txt
+MESS:00:00:29.363005:0: Read command line from file 'cmdline.txt':
+MESS:00:00:29.368840:0: 'console=serial0,115200 console=tty1 root=PARTUUID=<partuuid> rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+MESS:00:00:29.518481:0: brfs: File read: 195 bytes
+MESS:00:00:32.349801:0: brfs: File read: /mfs/sd/yakogl-M4A1.bin
+MESS:00:00:32.352701:0: Loaded 'yakogl-M4A1.bin' to 0x200000 size 0x103b3f0
+MESS:00:00:32.359400:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+MESS:00:00:32.368177:0: uart: Set PL011 baud rate to 103448.300000 Hz
+MESS:00:00:32.374703:0: uart: Baud rate change done...
+MESS:00:00:32.376726:0:board: watchdog armed
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build 7d9174550
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+V3D clock 250000000 -> 500000000 Hz (0)
+deqp: case filter 'dEQP-GLES3.functional.implementation_limits.*,dEQP-GLES3.functional.color_clear.*,dEQP-GLES3.functional.draw_buffers_indexed.*'
+deqp: v3d_debug_set_draw_targets(4) -> 3 (CONFIG_V3D_DEQP_MRT4=y)
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-<192.0.2-1>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+osal(v3d): UIFCFG 0x00000045
+osal(v3d): ready: carve-out 48 MiB at phys 0x27e5000, GPU VA 0x181000..0x3100000
+yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+yakogl/v3d: clear program built: 400 bytes of code
+
+Test case 'dEQP-GLES3.functional.color_clear.complex_rgb'..
+osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201165 ca 0x201165 ra 0x0 qba 0x201000 qea 0x201165 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+deqp: Pass dEQP-GLES3.functional.color_clear.complex_rgb
+v3d_deqp: case #0 P 218ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.color_clear.complex_rgb
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.color_clear.complex_rgba'..
+deqp: Pass dEQP-GLES3.functional.color_clear.complex_rgba
+v3d_deqp: case #1 P 72ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.color_clear.complex_rgba
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.color_clear.long_masked_rgb'..
+deqp: Pass dEQP-GLES3.functional.color_clear.long_masked_rgb
+v3d_deqp: case #2 P 36ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.color_clear.long_masked_rgb
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.color_clear.long_masked_rgba'..
+deqp: Pass dEQP-GLES3.functional.color_clear.long_masked_rgba
+v3d_deqp: case #3 P 36ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.color_clear.long_masked_rgba
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.color_clear.long_rgb'..
+deqp: Pass dEQP-GLES3.functional.color_clear.long_rgb
+v3d_deqp: case #4 P 30ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.color_clear.long_rgb
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.color_clear.long_rgba'..
+deqp: Pass dEQP-GLES3.functional.color_clear.long_rgba
+v3d_deqp: case #5 P 29ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.color_clear.long_rgba
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.color_clear.masked_rgb'..
+deqp: Pass dEQP-GLES3.functional.color_clear.masked_rgb
+v3d_deqp: case #6 P 84ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.color_clear.masked_rgb
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.color_clear.masked_rgba'..
+deqp: Pass dEQP-GLES3.functional.color_clear.masked_rgba
+v3d_deqp: case #7 P 82ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.color_clear.masked_rgba
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.color_clear.masked_scissored_rgb'..
+deqp: Pass dEQP-GLES3.functional.color_clear.masked_scissored_rgb
+v3d_deqp: case #8 P 75ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.color_clear.masked_scissored_rgb
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.color_clear.masked_scissored_rgba'..
+deqp: Pass dEQP-GLES3.functional.color_clear.masked_scissored_rgba
+v3d_deqp: case #9 P 77ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.color_clear.masked_scissored_rgba
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.color_clear.multiple_rgb'..
+deqp: Pass dEQP-GLES3.functional.color_clear.multiple_rgb
+v3d_deqp: case #10 P 74ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.color_clear.multiple_rgb
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.color_clear.multiple_rgba'..
+deqp: Pass dEQP-GLES3.functional.color_clear.multiple_rgba
+v3d_deqp: case #11 P 74ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.color_clear.multiple_rgba
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.color_clear.scissored_rgb'..
+deqp: Pass dEQP-GLES3.functional.color_clear.scissored_rgb
+v3d_deqp: case #12 P 74ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.color_clear.scissored_rgb
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.color_clear.scissored_rgba'..
+deqp: Pass dEQP-GLES3.functional.color_clear.scissored_rgba
+v3d_deqp: case #13 P 74ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.color_clear.scissored_rgba
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.color_clear.short_scissored_rgb'..
+deqp: Pass dEQP-GLES3.functional.color_clear.short_scissored_rgb
+v3d_deqp: case #14 P 115ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.color_clear.short_scissored_rgb
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.color_clear.single_rgb'..
+deqp: Pass dEQP-GLES3.functional.color_clear.single_rgb
+v3d_deqp: case #15 P 114ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.color_clear.single_rgb
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.color_clear.single_rgba'..
+deqp: Pass dEQP-GLES3.functional.color_clear.single_rgba
+v3d_deqp: case #16 P 113ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.color_clear.single_rgba
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.color_clear.subclears_rgb'..
+deqp: Pass dEQP-GLES3.functional.color_clear.subclears_rgb
+v3d_deqp: case #17 P 74ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.color_clear.subclears_rgb
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.color_clear.subclears_rgba'..
+deqp: Pass dEQP-GLES3.functional.color_clear.subclears_rgba
+v3d_deqp: case #18 P 74ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.color_clear.subclears_rgba
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_advanced_blend_eq_buffer_advanced_blend_eq'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_advanced_blend_eq_buffer_advanced_blend_eq
+v3d_deqp: case #19 N 33ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_advanced_blend_eq_buffer_advanced_blend_eq
+  NotSupported (Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_advanced_blend_eq_buffer_blend_eq'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_advanced_blend_eq_buffer_blend_eq
+v3d_deqp: case #20 N 45ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_advanced_blend_eq_buffer_blend_eq
+  NotSupported (Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_advanced_blend_eq_buffer_separate_blend_eq'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_advanced_blend_eq_buffer_separate_blend_eq
+v3d_deqp: case #21 N 45ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_advanced_blend_eq_buffer_separate_blend_eq
+  NotSupported (Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_eq_buffer_advanced_blend_eq'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_eq_buffer_advanced_blend_eq
+v3d_deqp: case #22 N 45ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_eq_buffer_advanced_blend_eq
+  NotSupported (Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_eq_buffer_blend_eq'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_eq_buffer_blend_eq
+v3d_deqp: case #23 N 42ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_eq_buffer_blend_eq
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_eq_buffer_separate_blend_eq'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_eq_buffer_separate_blend_eq
+v3d_deqp: case #24 N 43ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_eq_buffer_separate_blend_eq
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_func_buffer_blend_func'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_func_buffer_blend_func
+v3d_deqp: case #25 N 43ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_func_buffer_blend_func
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_func_buffer_separate_blend_func'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_func_buffer_separate_blend_func
+v3d_deqp: case #26 N 44ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_func_buffer_separate_blend_func
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_color_mask_buffer_color_mask'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_color_mask_buffer_color_mask
+v3d_deqp: case #27 N 43ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_color_mask_buffer_color_mask
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_disable_buffer_disable'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_disable_buffer_disable
+v3d_deqp: case #28 N 42ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_disable_buffer_disable
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_disable_buffer_enable'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_disable_buffer_enable
+v3d_deqp: case #29 N 40ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_disable_buffer_enable
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_enable_buffer_disable'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_enable_buffer_disable
+v3d_deqp: case #30 N 41ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_enable_buffer_disable
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_enable_buffer_enable'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_enable_buffer_enable
+v3d_deqp: case #31 N 40ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_enable_buffer_enable
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_eq_buffer_advanced_blend_eq'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_eq_buffer_advanced_blend_eq
+v3d_deqp: case #32 N 44ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_eq_buffer_advanced_blend_eq
+  NotSupported (Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_eq_buffer_blend_eq'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_eq_buffer_blend_eq
+v3d_deqp: case #33 N 45ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_eq_buffer_blend_eq
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_eq_buffer_separate_blend_eq'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_eq_buffer_separate_blend_eq
+v3d_deqp: case #34 N 46ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_eq_buffer_separate_blend_eq
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_func_buffer_blend_func'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_func_buffer_blend_func
+v3d_deqp: case #35 N 45ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_func_buffer_blend_func
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_func_buffer_separate_blend_func'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_func_buffer_separate_blend_func
+v3d_deqp: case #36 N 46ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_func_buffer_separate_blend_func
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_advanced_blend_eq_buffer_advanced_blend_eq'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_advanced_blend_eq_buffer_advanced_blend_eq
+v3d_deqp: case #37 N 47ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_advanced_blend_eq_buffer_advanced_blend_eq
+  NotSupported (Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_advanced_blend_eq_buffer_blend_eq'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_advanced_blend_eq_buffer_blend_eq
+v3d_deqp: case #38 N 45ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_advanced_blend_eq_buffer_blend_eq
+  NotSupported (Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_advanced_blend_eq_buffer_separate_blend_eq'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_advanced_blend_eq_buffer_separate_blend_eq
+v3d_deqp: case #39 N 46ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_advanced_blend_eq_buffer_separate_blend_eq
+  NotSupported (Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_eq_buffer_advanced_blend_eq'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_eq_buffer_advanced_blend_eq
+v3d_deqp: case #40 N 45ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_eq_buffer_advanced_blend_eq
+  NotSupported (Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_eq_buffer_blend_eq'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_eq_buffer_blend_eq
+v3d_deqp: case #41 N 42ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_eq_buffer_blend_eq
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_eq_buffer_separate_blend_eq'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_eq_buffer_separate_blend_eq
+v3d_deqp: case #42 N 44ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_eq_buffer_separate_blend_eq
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_func_buffer_blend_func'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_func_buffer_blend_func
+v3d_deqp: case #43 N 43ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_func_buffer_blend_func
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_func_buffer_separate_blend_func'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_func_buffer_separate_blend_func
+v3d_deqp: case #44 N 44ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_func_buffer_separate_blend_func
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_color_mask_buffer_color_mask'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_color_mask_buffer_color_mask
+v3d_deqp: case #45 N 43ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_color_mask_buffer_color_mask
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_disable_buffer_disable'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_disable_buffer_disable
+v3d_deqp: case #46 N 42ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_disable_buffer_disable
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_disable_buffer_enable'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_disable_buffer_enable
+v3d_deqp: case #47 N 41ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_disable_buffer_enable
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_enable_buffer_disable'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_enable_buffer_disable
+v3d_deqp: case #48 N 41ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_enable_buffer_disable
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_enable_buffer_enable'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_enable_buffer_enable
+v3d_deqp: case #49 N 40ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_enable_buffer_enable
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_eq_buffer_advanced_blend_eq'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_eq_buffer_advanced_blend_eq
+v3d_deqp: case #50 N 45ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_eq_buffer_advanced_blend_eq
+  NotSupported (Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_eq_buffer_blend_eq'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_eq_buffer_blend_eq
+v3d_deqp: case #51 N 45ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_eq_buffer_blend_eq
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_eq_buffer_separate_blend_eq'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_eq_buffer_separate_blend_eq
+v3d_deqp: case #52 N 45ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_eq_buffer_separate_blend_eq
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_func_buffer_blend_func'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_func_buffer_blend_func
+v3d_deqp: case #53 N 46ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_func_buffer_blend_func
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_func_buffer_separate_blend_func'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_func_buffer_separate_blend_func
+v3d_deqp: case #54 N 47ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_func_buffer_separate_blend_func
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.0'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.0
+v3d_deqp: case #55 N 42ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.0
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.1'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.1
+v3d_deqp: case #56 N 39ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.1
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.10'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.10
+v3d_deqp: case #57 N 39ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.10
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.11'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.11
+v3d_deqp: case #58 N 40ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.11
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.12'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.12
+v3d_deqp: case #59 N 39ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.12
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.13'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.13
+v3d_deqp: case #60 N 40ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.13
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.14'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.14
+v3d_deqp: case #61 N 39ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.14
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.15'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.15
+v3d_deqp: case #62 N 40ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.15
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.16'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.16
+v3d_deqp: case #63 N 39ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.16
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.17'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.17
+v3d_deqp: case #64 N 40ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.17
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.18'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.18
+v3d_deqp: case #65 N 39ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.18
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.19'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.19
+v3d_deqp: case #66 N 40ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.19
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.2'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.2
+v3d_deqp: case #67 N 39ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.2
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.3'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.3
+v3d_deqp: case #68 N 39ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.3
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.4'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.4
+v3d_deqp: case #69 N 40ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.4
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.5'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.5
+v3d_deqp: case #70 N 39ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.5
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.6'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.6
+v3d_deqp: case #71 N 39ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.6
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.7'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.7
+v3d_deqp: case #72 N 39ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.7
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.8'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.8
+v3d_deqp: case #73 N 40ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.8
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.9'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.9
+v3d_deqp: case #74 N 39ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.9
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.0'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.0
+v3d_deqp: case #75 N 38ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.0
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.1'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.1
+v3d_deqp: case #76 N 38ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.1
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.10'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.10
+v3d_deqp: case #77 N 38ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.10
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.11'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.11
+v3d_deqp: case #78 N 37ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.11
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.12'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.12
+v3d_deqp: case #79 N 38ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.12
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.13'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.13
+v3d_deqp: case #80 N 38ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.13
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.14'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.14
+v3d_deqp: case #81 N 38ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.14
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.15'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.15
+v3d_deqp: case #82 N 38ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.15
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.16'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.16
+v3d_deqp: case #83 N 38ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.16
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.17'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.17
+v3d_deqp: case #84 N 38ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.17
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.18'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.18
+v3d_deqp: case #85 N 38ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.18
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.19'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.19
+v3d_deqp: case #86 N 38ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.19
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.2'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.2
+v3d_deqp: case #87 N 38ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.2
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.3'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.3
+v3d_deqp: case #88 N 37ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.3
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.4'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.4
+v3d_deqp: case #89 N 38ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.4
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.5'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.5
+v3d_deqp: case #90 N 38ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.5
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.6'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.6
+v3d_deqp: case #91 N 37ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.6
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.7'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.7
+v3d_deqp: case #92 N 38ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.7
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.8'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.8
+v3d_deqp: case #93 N 38ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.8
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426)
+
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.9'..
+deqp: NotSupported dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.9
+v3d_deqp: case #94 N 37ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.9
+  NotSupported (Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.aliased_line_width_range'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.aliased_line_width_range
+v3d_deqp: case #95 P 36ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.aliased_line_width_range
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.aliased_point_size_range'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.aliased_point_size_range
+v3d_deqp: case #96 P 26ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.aliased_point_size_range
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.compressed_texture_formats'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.compressed_texture_formats
+v3d_deqp: case #97 P 27ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.compressed_texture_formats
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.extensions'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.extensions
+v3d_deqp: case #98 P 24ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.extensions
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.major_version'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.major_version
+v3d_deqp: case #99 P 23ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.major_version
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_3d_texture_size'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_3d_texture_size
+v3d_deqp: case #100 P 24ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_3d_texture_size
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_array_texture_layers'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_array_texture_layers
+v3d_deqp: case #101 P 26ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_array_texture_layers
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_color_attachments'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_color_attachments
+v3d_deqp: case #102 P 26ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_color_attachments
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_combined_fragment_uniform_components'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_combined_fragment_uniform_components
+v3d_deqp: case #103 P 29ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_combined_fragment_uniform_components
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_combined_texture_image_units'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_combined_texture_image_units
+v3d_deqp: case #104 P 29ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_combined_texture_image_units
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_combined_uniform_blocks'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_combined_uniform_blocks
+v3d_deqp: case #105 P 27ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_combined_uniform_blocks
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_combined_vertex_uniform_components'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_combined_vertex_uniform_components
+v3d_deqp: case #106 P 29ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_combined_vertex_uniform_components
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_cube_map_texture_size'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_cube_map_texture_size
+v3d_deqp: case #107 P 28ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_cube_map_texture_size
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_draw_buffers'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_draw_buffers
+v3d_deqp: case #108 P 25ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_draw_buffers
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_element_index'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_element_index
+v3d_deqp: case #109 P 25ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_element_index
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_elements_indices'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_elements_indices
+v3d_deqp: case #110 P 25ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_elements_indices
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_elements_vertices'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_elements_vertices
+v3d_deqp: case #111 P 25ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_elements_vertices
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_fragment_input_components'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_fragment_input_components
+v3d_deqp: case #112 P 27ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_fragment_input_components
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_fragment_uniform_blocks'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_fragment_uniform_blocks
+v3d_deqp: case #113 P 27ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_fragment_uniform_blocks
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_fragment_uniform_components'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_fragment_uniform_components
+v3d_deqp: case #114 P 28ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_fragment_uniform_components
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_fragment_uniform_vectors'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_fragment_uniform_vectors
+v3d_deqp: case #115 P 28ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_fragment_uniform_vectors
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_program_texel_offset'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_program_texel_offset
+v3d_deqp: case #116 P 27ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_program_texel_offset
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_renderbuffer_size'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_renderbuffer_size
+v3d_deqp: case #117 P 25ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_renderbuffer_size
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_server_wait_timeout'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_server_wait_timeout
+v3d_deqp: case #118 P 26ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_server_wait_timeout
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_texture_image_units'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_texture_image_units
+v3d_deqp: case #119 P 26ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_texture_image_units
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_texture_lod_bias'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_texture_lod_bias
+v3d_deqp: case #120 P 26ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_texture_lod_bias
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_texture_size'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_texture_size
+v3d_deqp: case #121 P 25ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_texture_size
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_transform_feedback_interleaved_components'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_transform_feedback_interleaved_components
+v3d_deqp: case #122 P 29ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_transform_feedback_interleaved_components
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_transform_feedback_separate_attribs'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_transform_feedback_separate_attribs
+v3d_deqp: case #123 P 31ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_transform_feedback_separate_attribs
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_transform_feedback_separate_components'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_transform_feedback_separate_components
+v3d_deqp: case #124 P 30ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_transform_feedback_separate_components
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_uniform_block_size'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_uniform_block_size
+v3d_deqp: case #125 P 28ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_uniform_block_size
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_uniform_buffer_bindings'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_uniform_buffer_bindings
+v3d_deqp: case #126 P 27ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_uniform_buffer_bindings
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_varying_components'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_varying_components
+v3d_deqp: case #127 P 26ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_varying_components
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_varying_vectors'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_varying_vectors
+v3d_deqp: case #128 P 25ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_varying_vectors
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_vertex_attribs'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_vertex_attribs
+v3d_deqp: case #129 P 25ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_vertex_attribs
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_vertex_output_components'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_vertex_output_components
+v3d_deqp: case #130 P 27ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_vertex_output_components
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_vertex_texture_image_units'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_vertex_texture_image_units
+v3d_deqp: case #131 P 27ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_vertex_texture_image_units
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_vertex_uniform_blocks'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_vertex_uniform_blocks
+v3d_deqp: case #132 P 27ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_vertex_uniform_blocks
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_vertex_uniform_components'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_vertex_uniform_components
+v3d_deqp: case #133 P 28ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_vertex_uniform_components
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.max_vertex_uniform_vectors'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.max_vertex_uniform_vectors
+v3d_deqp: case #134 P 27ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.max_vertex_uniform_vectors
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.min_program_texel_offset'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.min_program_texel_offset
+v3d_deqp: case #135 P 26ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.min_program_texel_offset
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.minor_version'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.minor_version
+v3d_deqp: case #136 P 25ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.minor_version
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.num_compressed_texture_formats'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.num_compressed_texture_formats
+v3d_deqp: case #137 P 26ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.num_compressed_texture_formats
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.num_extensions'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.num_extensions
+v3d_deqp: case #138 P 25ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.num_extensions
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.num_program_binary_formats'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.num_program_binary_formats
+v3d_deqp: case #139 P 26ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.num_program_binary_formats
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.num_shader_binary_formats'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.num_shader_binary_formats
+v3d_deqp: case #140 P 27ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.num_shader_binary_formats
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.shader_compiler'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.shader_compiler
+v3d_deqp: case #141 P 25ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.shader_compiler
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.subpixel_bits'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.subpixel_bits
+v3d_deqp: case #142 P 23ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.subpixel_bits
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.implementation_limits.uniform_buffer_offset_alignment'..
+deqp: Pass dEQP-GLES3.functional.implementation_limits.uniform_buffer_offset_alignment
+v3d_deqp: case #143 P 27ms k2/6 c20140/20140 r0 dEQP-GLES3.functional.implementation_limits.uniform_buffer_offset_alignment
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        68/144 (47.2%)
+  Failed:        0/144 (0.0%)
+  Not supported: 76/144 (52.8%)
+  Warnings:      0/144 (0.0%)
+  Waived:        0/144 (0.0%)
+deqp: done: 68 passed, 0 failed, 76 not supported, 0 warnings, complete=1
+deqp: summary: 144 cases begun, 144 with a result, 0 without
+v3d_deqp DONE, none failed: build 7d9174550, filter 'dEQP-GLES3.functional.implementation_limits.*,dEQP-GLES3.functional.color_clear.*,dEQP-GLES3.functional...
+  144 cases in 5940 ms, record at 6 s after boot, reset at ~250 s
+  totals: P 68 N 76  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 68 passed, 0 failed, 76 not supported, 0 warnings, complete=1
+  summary: 144 cases begun, 144 with a result, 0 without
+  keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 6, before #19 (first not passed) 2; slowest #0 218 ms
+  carve-out (KiB, of 48636): after #0 20140, last 20140, high-water 20140
+  jobs: slow in 0 cases; no job hung or timed out
+BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201165 ca 0x201165 ra 0x0 qba 0x201000 qea 0x201165 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+FIRST FAILURE: none (no timeout)
+slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+binning by interrupt (IRQ 106): 460 interrupts, 0 overflow blocks fed by the ISR
+carve-out: 20095488 bytes used now, 20623872 at most, of 49803264; 0 frees held
+osal(v3d): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+carve-out find: 18 calls, 5031 map reads (279 a call, at most 1153 in one); free runs 1, longest 29707776 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 460 jobs ended; emitted 22663, skipped 44537; groups compared 27675, mismatches 4663
+allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+UIFCFG 0x00000045 (read at init)
+log: 0 causes logged once, 0 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 PPPPPPPPPPPPPPPPPPPNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+  128 PPPPPPPPPPPPPPPP
+driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+driver: osal(v3d): UIFCFG 0x00000045
+driver: osal(v3d): ready: carve-out 48 MiB at phys 0x27e5000, GPU VA 0x181000..0x3100000
+driver: ... 6 more lines (UART)
+not passed, by group (count, letters; reasons by count, F/R before N):
+  draw_buffers_indexed.overwrite_common                      18 N18                    13x ~ffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+                                                                                        5x ~tion_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245
+  draw_buffers_indexed.overwrite_indexed                     18 N18                    13x ~ffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+                                                                                        5x ~tion_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245
+  draw_buffers_indexed.random.max_implementation_draw_buff   20 N20                    20x ~ffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470
+  draw_buffers_indexed.random.max_required_draw_buffers      20 N20                    20x ~ffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426
+   19 N ~mmon_advanced_blend_eq_buffer_advanced_blend_eq 33ms k2/6 c20140/20140          ~uation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245
+   20 N ~common.common_advanced_blend_eq_buffer_blend_eq 45ms k2/6 c20140/20140          ~uation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245
+   21 N ~mmon_advanced_blend_eq_buffer_separate_blend_eq 45ms k2/6 c20140/20140          ~uation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245
+   22 N ~common.common_blend_eq_buffer_advanced_blend_eq 45ms k2/6 c20140/20140          ~uation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245
+   23 N ~verwrite_common.common_blend_eq_buffer_blend_eq 42ms k2/6 c20140/20140          ~buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+   24 N ~common.common_blend_eq_buffer_separate_blend_eq 43ms k2/6 c20140/20140          ~buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248
+  ... 70 more not passed (the UART has every line)
+v3d_deqp: build 7d9174550 DONE, none failed: 144 cases, P 68 F 0 R 0 N 76 other 0

@@ -18,9 +18,16 @@
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_loopret
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_deqp_loopret
 //! ```
 //!
+//! A return side that is not the rest of the function after the loop
+//! (`coords.yxzw`) is refused by the old walks; the shader NIR path
+//! compiles it (no committed Mesa reference of that program, so with the
+//! feature the test pins that it compiles).
+//!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -134,11 +141,19 @@ fn the_generated_text_is_the_reference() {
 
 /// A return inside the loop whose value is not the one returned after it
 /// (`coords.yxzw` there, `coords` here): the flag decides the result, no
-/// reference; the loop stays refused, run-time or constant condition.
+/// reference; the old walks keep the loop refused, run-time or constant
+/// condition; the shader NIR path compiles it.
 #[test]
 fn a_different_return_value_stays_refused() {
     let vs = mali_ref::Reference::load("deqp_loops2_fs_ret_dyn").vs;
     for cond in ["v_coords.x+v_coords.y >= 0.0", "true"] {
-        mali_ref::assert_refused(&vs, &get_coords(cond, "coords.yxzw"), "loop");
+        let fs = get_coords(cond, "coords.yxzw");
+        if cfg!(feature = "mali-shader-nir") {
+            if let Err(e) = mali_ref::compile_pair(&vs, &fs) {
+                panic!("{cond}: refused with the shader NIR path: {e}");
+            }
+        } else {
+            mali_ref::assert_refused(&vs, &fs, "loop");
+        }
     }
 }

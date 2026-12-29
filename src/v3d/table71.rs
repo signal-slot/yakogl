@@ -261,6 +261,21 @@ pub fn refused_draws() -> u32 {
     REFUSED.load(Ordering::Relaxed)
 }
 
+/// The draws queued since init whose vertex program writes gl_PointSize, so
+/// their shader-state record carries `Point size in shaded vertex data`
+/// (`record71::DrawDesc::point_size`, v3d_job71.c's `vs_writes_psiz`).
+static PSIZ_DRAWS: AtomicU32 = AtomicU32::new(0);
+
+/// The 4.2 table's `v3d_psiz_draws` (src/v3d/backend.rs) for a `gpu-v3d71`
+/// build: the draws recorded since init whose record says the VS writes the
+/// point size. gl_test cases 110 (psizvpm) and 111 (points) read it to show
+/// the path ran; 0 means no such draw reached a job, not that one drew
+/// right. Wraps at 2^32; read it as a difference.
+#[no_mangle]
+pub extern "C" fn v3d_psiz_draws() -> u32 {
+    PSIZ_DRAWS.load(Ordering::Relaxed)
+}
+
 /// Whether [`v3d71_init`] ran and no [`v3d71_shutdown`] since.
 pub fn inited() -> bool {
     INITED.load(Ordering::Relaxed)
@@ -281,8 +296,8 @@ mod rec {
     use super::backend71tex::{self, CTexBuilder71, TexLent71, TmuSpan71};
     use super::{
         BCL_BYTES_PER_DRAW, BCL_FIXED, DATA_BYTES, DEFAULT_DRAWS_PER_JOB, DRAW_SPILLS, IND_BYTES_PER_DRAW, IND_FIXED,
-        INITED, LIST_POOL, QUAD_BYTES, QUEUE_CAP, RCL_BYTES, RECS_BYTES, RECS_BYTES_PER_BINDING, REFUSAL_PREFIX,
-        REFUSED, REF_CLEAR_PROGRAM, REF_POOLS, STREAM_POOL, TEX_BINDS, WORD_POOL, ZS_BUFS,
+        INITED, LIST_POOL, PSIZ_DRAWS, QUAD_BYTES, QUEUE_CAP, RCL_BYTES, RECS_BYTES, RECS_BYTES_PER_BINDING,
+        REFUSAL_PREFIX, REFUSED, REF_CLEAR_PROGRAM, REF_POOLS, STREAM_POOL, TEX_BINDS, WORD_POOL, ZS_BUFS,
     };
     use crate::backend::GlesDraw;
     use crate::osal::{
@@ -402,6 +417,35 @@ mod rec {
         code: OsalGpuMem,
     }
 
+    /// How many programs built again without the outputs of render targets
+    /// that have no buffer ([`DropProgram`]) the table keeps; when they are
+    /// all in use the oldest is given up, as the 4.2 table's
+    /// `F32_RT_PROGRAMS`.
+    const DROP_PROGRAMS: usize = 8;
+
+    /// A program built again for a frame with GL_NONE draw buffers among its
+    /// render targets (`shaderc::online::backend::v3d_rt_variant` with the
+    /// `rt_drop` key, [`glue71::rt_drop`]): the GL core's program it was
+    /// built from (`base`, one reference), the RTs whose outputs it leaves
+    /// out (`drop`), the variant's record (one reference) and its code where
+    /// the V3D fetches it. The 4.2 table's `F32RtProgram`, without the f32
+    /// and a2c keys (refused at 7.1 before a variant is asked for). While
+    /// the slot holds `base`, the plain program's code address names it and
+    /// no other, so a draw finds its variant by that address.
+    #[derive(Clone, Copy)]
+    struct DropProgram {
+        built: bool,
+        base: ShcShader,
+        drop: u8,
+        fs: ShcShader,
+        code: OsalGpuMem,
+    }
+
+    impl DropProgram {
+        const NOT_BUILT: DropProgram =
+            DropProgram { built: false, base: ShcShader::ZERO, drop: 0, fs: ShcShader::ZERO, code: OsalGpuMem::ZERO };
+    }
+
     /// One GlesDraw of the open frame, owned: plain data, its lists and
     /// uniform blocks in the pools.
     #[derive(Clone, Copy)]
@@ -465,6 +509,10 @@ mod rec {
         queued: usize,
         /// The jobs the queue fills into (the last dry run's count).
         jobs: usize,
+        /// The window surface the frame draws into was swapped while the
+        /// queue held draws ([`surface_swapped`]): once the queue is
+        /// flushed, its depth and stencil are undefined (EGL 1.5 3.10.1).
+        swapped: bool,
     }
 
     /// One kept depth/stencil buffer: a D24S8 image (glue71 picks D24S8,
@@ -533,6 +581,10 @@ mod rec {
         /// The texture path's state (P10).
         tex: tex::TexState,
         clear_program: ClearProgram,
+        /// The programs without the outputs of RTs that have no buffer, and
+        /// the slot given up next when every one is built.
+        drop_programs: [DropProgram; DROP_PROGRAMS],
+        drop_programs_next: usize,
         open: Option<Open>,
         open_alias: u32,
         in_flight: Option<InFlight>,
@@ -573,6 +625,8 @@ mod rec {
             recs: OsalGpuMem::ZERO,
             tex: tex::TexState::NEW,
             clear_program: ClearProgram::NotBuilt,
+            drop_programs: [DropProgram::NOT_BUILT; DROP_PROGRAMS],
+            drop_programs_next: 0,
             open: None,
             open_alias: 0,
             in_flight: None,
@@ -760,6 +814,9 @@ mod rec {
             crate::shaderc::release_shader(&b.fs);
             osal::gpu_free(&mut b.code);
         }
+        for p in g.drop_programs.iter_mut() {
+            release_drop_program(p);
+        }
         g.tex.free_all();
         free_spills(g, 0);
         for b in g.zs.iter_mut().filter(|b| b.live()) {
@@ -783,6 +840,7 @@ mod rec {
         }
         *g = State::ZERO;
         REFUSED.store(0, Ordering::Relaxed);
+        PSIZ_DRAWS.store(0, Ordering::Relaxed);
 
         /* the online compiler links every program for V3D_VPM_BYTES (the
          * 4.2 table's check) */
@@ -1119,6 +1177,41 @@ mod rec {
         Ok((place, g.zs[si].place.address))
     }
 
+    /// Object `id`'s planes are undefined from now on: untouched again, its
+    /// kept buffer (if any) left allocated for the next frame. An id the
+    /// history does not name is untouched already.
+    fn forget_planes(g: &mut State, id: u32) {
+        if id != 0 && g.ds[..g.nds].iter().any(|e| e.0 == id) {
+            set_history(g, id, Known71::Untouched, Known71::Untouched);
+        }
+    }
+
+    /// `eglSwapBuffers` is posting the window surface at `surface_gpu`,
+    /// before the swap's flush (`YakoglBackend::surface_swapped`). EGL 1.5
+    /// 3.10.1: "The contents of ancillary buffers are always undefined after
+    /// calling eglSwapBuffers", and the V3D drops them, as the 4.2 table
+    /// does (src/v3d/backend.rs `v3d_surface_swapped`) and Mesa's
+    /// `v3d_invalidate_resource` lets a driver: the window's own
+    /// depth/stencil (`GlesDraw::ds_id` `0x8000_0000 | surface_gpu >> 12`,
+    /// src/gl/draw.rs `resolve_ds_storage`) starts the next frame
+    /// untouched, so a depth test with no depth clear tests against the
+    /// undefined start value 1.0 (zskeep71 `UNDEFINED_Z_BITS`), never
+    /// against the frame before (gl_test 172 swapzs). Draws of that surface
+    /// still queued are flushed first ([`flush_queue`] forgets the planes
+    /// after their jobs); with none queued the planes are forgotten now.
+    pub fn surface_swapped(surface_gpu: u64) {
+        let g = g();
+        if !g.inited {
+            return;
+        }
+        let id = 0x8000_0000 | (surface_gpu >> 12) as u32;
+        if let Some(o) = g.open.as_mut().filter(|o| o.queued != 0 && (o.keys.z == id || o.keys.s == id)) {
+            o.swapped = true;
+        } else {
+            forget_planes(g, id);
+        }
+    }
+
     /// The GL core says object `id`'s depth/stencil contents are gone (the
     /// renderbuffer or texture was deleted or respecified, a surface was
     /// destroyed): its kept buffer is freed and its slot is free again, and
@@ -1288,6 +1381,111 @@ mod rec {
         unsafe { osal::cache_flush(image, bytes) };
         set_history(g, id, Known71::Stored, st);
         Ok(true)
+    }
+
+    /* ---- depth the jobs stored, into the texels (the 4.2 table's `v3d_depth_resolve`) ---- */
+
+    /// Write the depth object `id` holds (a depth texture's
+    /// `GlesDraw::depth_id`, [`ds_keys`]'s `z`) into `w` x `h` floats at
+    /// `dst`, `pitch` floats a row: `YakoglBackend::depth_resolve`, which the
+    /// GL core calls before a draw samples a depth texture a job rendered
+    /// (src/gl/texture.rs `resolve_depth`). Without it the GL core is
+    /// answered "nothing kept" and the draw samples the texels as they were
+    /// before the depth pass (glmark2 shadow and refract: zeros).
+    ///
+    /// The depth plane of a depth texture at the depth attachment is stored
+    /// into its kept image (zskeep71: a written plane of a `Combined` or
+    /// `Split` target), D24S8 UIF without XOR, depth in bits 31..8 whatever
+    /// the texture's format (glue71 moves a depth object through
+    /// `GL_DEPTH_COMPONENT24`). The texture is sampled as its R32F texels,
+    /// so the image goes back into them: read by Mesa's
+    /// `v3d_load_tiled_image` into the rows, each word's bits 31..8 then
+    /// the float [`crate::ds_retention::unorm24_depth`] gives, row 0 at GL's
+    /// y 0 (the reverse of [`seed_depth`]).
+    ///
+    /// * history `Cleared(v)` (TLB-cleared, not stored): `v` at every texel;
+    /// * `Stored`: the image;
+    /// * anything else (never written, discarded, no kept image): 1, the
+    ///   texels stay as they are.
+    ///
+    /// A queued draw on the object goes first and the job in flight is
+    /// waited for (the GL core waited for the kick it knows of already).
+    ///
+    /// # Safety
+    /// `dst` holds `h` rows of `pitch` floats, `w <= pitch`.
+    pub unsafe fn depth_resolve(id: u32, dst: *mut f32, w: u32, h: u32, pitch: u32) -> i32 {
+        let g = g();
+        if !g.inited || id == 0 || dst.is_null() || w > pitch {
+            return 1;
+        }
+        if !g.zs.iter().any(|b| b.live() && b.id == id) {
+            return 1;
+        }
+        if g.open.as_ref().is_some_and(|o| o.keys.z == id && o.queued != 0) {
+            let rc = flush_queue(g, store());
+            if rc != 0 {
+                return rc;
+            }
+        }
+        if g.in_flight.is_some_and(|f| !fence_done(f.fence)) {
+            let rc = wait_in_flight(g);
+            if rc < 0 {
+                return rc;
+            }
+        }
+        /* the flush may have moved it: found again */
+        let Some(b) = g.zs.iter().find(|b| b.live() && b.id == id).copied() else {
+            return 1;
+        };
+        match known(g, id).0 {
+            Known71::Cleared(v) => {
+                let v = f32::from_bits(v);
+                // SAFETY: the caller's contract.
+                unsafe { crate::ds_retention::write_depth_texels(dst, w, h, pitch, |_, _| Some(v)) };
+                return 0;
+            }
+            Known71::Stored => {}
+            _ => return 1,
+        }
+        let Some((bytes, height_in_ub)) = zs_layout(b.w, b.h) else {
+            return -EINVAL;
+        };
+        let off = u64::from(b.place.address).wrapping_sub(b.mem.gpu) as usize;
+        if b.mem.cpu.is_null() || off.checked_add(bytes).is_none_or(|e| e > b.mem.size) {
+            return -EINVAL;
+        }
+        let image = (b.mem.cpu as *mut u8).wrapping_add(off) as *mut c_void;
+        let (rw, rh) = (w.min(b.w), h.min(b.h));
+        // SAFETY: the image's `bytes` lie in the live mapping (checked
+        // above); no job uses it (the queue went, the job in flight
+        // completed).
+        unsafe { osal::cache_invd(image, bytes) };
+        let r = SeedBox { x: 0, width: rw as i32, y: 0, height: rh as i32, z: 0, depth: 1 };
+        // SAFETY: the box lies in the image (`zs_layout`'s padded size);
+        // `dst` holds `rh` rows of `pitch` floats, each at least `rw` words
+        // (rw <= w <= pitch).
+        unsafe {
+            v3d_load_tiled_image(
+                dst as *mut c_void,
+                pitch * 4,
+                image,
+                b.w.next_multiple_of(32) * 4,
+                SEED_TILING,
+                4,
+                height_in_ub * 8,
+                &r,
+            )
+        };
+        for y in 0..rh as usize {
+            for x in 0..rw as usize {
+                // SAFETY: inside the rows just written.
+                unsafe {
+                    let p = dst.add(y * pitch as usize + x);
+                    p.write(crate::ds_retention::unorm24_depth(p.read().to_bits() >> 8));
+                }
+            }
+        }
+        0
     }
 
     /* ---- GlesDraw to a queue entry ------------------------------------------------------ */
@@ -1519,16 +1717,32 @@ mod rec {
     ///
     /// # Safety
     /// `d`'s pointers are live (the draw hook's contract).
-    unsafe fn stage_entry(g: &mut State, s: &mut Store, at: usize, d: &GlesDraw) -> Result<(), Fail> {
+    unsafe fn stage_entry(
+        g: &mut State,
+        s: &mut Store,
+        at: usize,
+        d: &GlesDraw,
+        frame: &glue71::Frame71,
+    ) -> Result<(), Fail> {
         let q = s.queue[at].write(Queued::of(d));
         if d.index_count == 0 {
             return Ok(()); /* a clear alone */
         }
         // SAFETY: the contract: null or a live linked shader.
-        let Some(fs) = (unsafe { d.fs.as_ref() }) else {
+        let Some(plain) = (unsafe { d.fs.as_ref() }) else {
             return Ok(()); /* glue71 names it: a draw with no linked program */
         };
-        let (info, raw) = program(d.fs_usc_gpu, fs)?;
+        /* the outputs of the RTs with no buffer (GL_NONE draw buffers) are
+         * left out: the program's variant without them */
+        let variant;
+        let (fs, code_gpu) = match glue71::rt_drop(frame, plain.v3d.fs.rt_mask) {
+            0 => (plain, d.fs_usc_gpu),
+            drop => {
+                variant = drop_program(g, d, plain, drop)?;
+                (&variant.0, variant.1)
+            }
+        };
+        let (info, raw) = program(code_gpu, fs)?;
         let lists = [
             copy_list(g, &mut s.lists, raw[0])?,
             copy_list(g, &mut s.lists, raw[1])?,
@@ -1901,6 +2115,79 @@ mod rec {
         })?
     }
 
+    /* ---- the programs without the outputs of RTs with no buffer ------------------ */
+
+    /// Give a slot's records and code back; the slot is `NOT_BUILT`.
+    fn release_drop_program(p: &mut DropProgram) {
+        if p.built {
+            crate::shaderc::release_shader(&p.fs);
+            crate::shaderc::release_shader(&p.base);
+            osal::gpu_free(&mut p.code);
+        }
+        *p = DropProgram::NOT_BUILT;
+    }
+
+    /// The draw's program `fs` built without the outputs of the RTs in
+    /// `drop` ([`glue71::rt_drop`]), and the address of its code: the 4.2
+    /// table's `f32_rt_program` with the drop key alone. The first draw of a
+    /// (program, drop) key asks the compiler and uploads the code; the draws
+    /// after it find the slot by the plain program's code address. A slot
+    /// given up frees its code through the OSAL, which holds the free until
+    /// every job that may fetch it has completed (as the 4.2 table's). `Err`
+    /// refuses the draw by name; the compiler's reason is logged once.
+    fn drop_program(g: &mut State, d: &GlesDraw, fs: &ShcShader, drop: u8) -> Result<(ShcShader, u64), Fail> {
+        const NO_VARIANT: &str = "a variant of the program for the draw's colour targets could not be built";
+        let held = |e: &DropProgram| e.built && e.drop == drop && e.base.usc == fs.usc && e.base.usc_dw == fs.usc_dw;
+        if let Some(e) = g.drop_programs.iter().find(|e| held(e)) {
+            return Ok((e.fs, e.code.gpu));
+        }
+        // SAFETY: the GL core's vertex shader of the draw's program, live for the draw, or null.
+        let vs = unsafe { d.vs.as_ref() }.ok_or_else(|| refused(NO_VARIANT, -ENOTSUP))?;
+        let mut log = [0 as core::ffi::c_char; 192];
+        let mut v = ShcShader::ZERO;
+        let rc = crate::shaderc::online::backend::v3d_rt_variant(vs, fs, 0, drop, false, &mut v, &mut log);
+        if rc != 0 {
+            glog_once!(
+                "yakogl/v3d71: no program without the outputs of render targets {:#x} ({}): {}; its draws are refused",
+                drop,
+                rc,
+                log_text(&log)
+            );
+            return Err(refused(NO_VARIANT, -ENOTSUP));
+        }
+        let bytes = v.usc_dw as usize * 4;
+        let mut code = OsalGpuMem::ZERO;
+        if bytes == 0 || v.usc.is_null() || !alloc(&mut code, bytes) {
+            if !code.impl_.is_null() || code.gpu != 0 {
+                osal::gpu_free(&mut code);
+            }
+            crate::shaderc::release_shader(&v);
+            glog_once!("yakogl/v3d71: no GPU memory for the code of a program without some render targets");
+            return Err(refused(NO_VARIANT, -ENOMEM));
+        }
+        // SAFETY: the allocation is `bytes` long, and the program's code is
+        // `usc_dw` dwords.
+        unsafe {
+            core::ptr::copy_nonoverlapping(v.usc as *const u8, code.cpu as *mut u8, bytes);
+            osal::cache_flush(code.cpu, bytes);
+        }
+        let i = match g.drop_programs.iter().position(|e| !e.built) {
+            Some(i) => i,
+            None => {
+                /* the oldest slot */
+                let i = g.drop_programs_next;
+                g.drop_programs_next = (i + 1) % DROP_PROGRAMS;
+                release_drop_program(&mut g.drop_programs[i]);
+                i
+            }
+        };
+        /* the slot's reference to the plain program: its code address stays
+         * its own while the slot names it */
+        crate::shaderc::retain_shader(fs);
+        g.drop_programs[i] = DropProgram { built: true, base: *fs, drop, fs: v, code };
+        Ok((v, code.gpu))
+    }
+
     /* ---- the clear program ---------------------------------------------------------- */
 
     /// The text of a compiler log (NUL-terminated in `log`).
@@ -2268,12 +2555,23 @@ mod rec {
         };
         let n = core::mem::take(&mut open.queued);
         open.jobs = 0;
+        let swapped = core::mem::take(&mut open.swapped);
         let (frame, keys) = (open.frame, open.keys);
-        if n == 0 {
-            return 0;
+        let rc = if n == 0 {
+            0
+        } else {
+            job_open_to_osal(false);
+            flush_lent(g, s, &frame, keys, n)
+        };
+        /* the swap's frame is in its jobs (or lost with them): the next
+         * frame starts from undefined depth and stencil, whatever the last
+         * job stored */
+        if swapped {
+            for key in [keys.z, keys.s] {
+                forget_planes(g, key);
+            }
         }
-        job_open_to_osal(false);
-        flush_lent(g, s, &frame, keys, n)
+        rc
     }
 
     /* ---- draw --------------------------------------------------------------------------- */
@@ -2366,6 +2664,13 @@ mod rec {
         if let Some(why) = state::unsupported(d) {
             return Err(refused(why, -ENOTSUP));
         }
+        /* alpha to coverage: the 4.2 table draws it with a fragment-shader
+         * variant (backend.rs `a2c_key`); chain71 has no such key yet
+         * (link71.rs `A2C_NOT_YET`), so the 7.1 table keeps the refusal the
+         * two tables shared, under the same string */
+        if d.alpha_to_coverage {
+            return Err(refused("alpha-to-coverage is not implemented", -ENOTSUP));
+        }
         /* glue71's checks but its "textures" one: the table samples them
          * (P10), glue71::ops_textured runs the rest again with the units */
         let mut probe = *d;
@@ -2412,7 +2717,7 @@ mod rec {
                 rc if rc == -ENOMEM => return Err(refused("out of GPU memory for the binner's buffers", -ENOMEM)),
                 rc => return Err(Fail::Lost(rc)),
             }
-            g.open = Some(Open { frame, keys, queued: 0, jobs: 0 });
+            g.open = Some(Open { frame, keys, queued: 0, jobs: 0, swapped: false });
         }
         if queued(g) >= g.draws_per_job {
             flush_for_draw(g, s)?;
@@ -2431,7 +2736,7 @@ mod rec {
         let mark = Marks::of(g);
         let mut at = queued(g);
         // SAFETY: the caller's contract.
-        let staged = match unsafe { stage_entry(g, s, at, d) } {
+        let staged = match unsafe { stage_entry(g, s, at, d, &frame) } {
             Err(Fail::Full | Fail::Pools) if at != 0 => {
                 /* the open frame's arrays or uniforms fill the arena or the
                  * pools: submit it and stage this draw into empty ones */
@@ -2440,7 +2745,7 @@ mod rec {
                 start_queue(g)?;
                 at = 0;
                 // SAFETY: as above.
-                unsafe { stage_entry(g, s, 0, d) }
+                unsafe { stage_entry(g, s, 0, d, &frame) }
             }
             r => r,
         };
@@ -2505,6 +2810,12 @@ mod rec {
         }
         if at == 0 {
             job_open_to_osal(true);
+        }
+        /* the draw is in the queue: a VS that writes gl_PointSize is counted,
+         * as the 4.2 table counts the draw its builder took */
+        // SAFETY: `stage_entry` wrote the entry at `at`.
+        if unsafe { s.queue[at].assume_init_ref() }.prog.is_some_and(|p| p.info.desc.point_size) {
+            PSIZ_DRAWS.fetch_add(1, Ordering::Relaxed);
         }
         let open = g.open.as_mut().expect("opened above");
         open.queued = at + 1;
@@ -3071,6 +3382,22 @@ pub extern "C" fn v3d71_attachment_gone(id: u32) {
     rec::attachment_gone(id);
 }
 
+/// `eglSwapBuffers` is posting the window surface at `surface_gpu`: its
+/// depth and stencil are undefined in the next frame (`rec::surface_swapped`).
+pub extern "C" fn v3d71_surface_swapped(surface_gpu: u64) {
+    rec::surface_swapped(surface_gpu);
+}
+
+/// Write the depth object `id`'s jobs stored into the GL core's R32F
+/// texels: 0, or 1 when the table keeps nothing for it (`rec::depth_resolve`).
+///
+/// # Safety
+/// `dst` holds `h` rows of `pitch` floats, `w <= pitch`.
+pub unsafe extern "C" fn v3d71_depth_resolve(id: u32, dst: *mut f32, w: u32, h: u32, pitch: u32) -> i32 {
+    // SAFETY: the caller's contract, passed on.
+    unsafe { rec::depth_resolve(id, dst, w, h, pitch) }
+}
+
 /// The kept depth/stencil buffers live (a host test's view).
 #[cfg(feature = "host-test")]
 pub fn kept_zs() -> usize {
@@ -3154,7 +3481,7 @@ pub static yakogl_backend_v3d71: YakoglBackend = YakoglBackend {
     heap_base: Some(v3d71_heap_base),
     counters: Some(v3d71_counters),
     texture_released: Some(v3d71_texture_released),
-    surface_swapped: None,
+    surface_swapped: Some(v3d71_surface_swapped),
     texture_uploaded: None,
     /* backend71 draws instanced arrays in one draw (Mesa's
      * VERTEX_ARRAY_INSTANCED_PRIMS); a divisor is the attribute record's
@@ -3164,7 +3491,9 @@ pub static yakogl_backend_v3d71: YakoglBackend = YakoglBackend {
     /* a draw samples a copy made when it was recorded (table71tex) */
     samples_texel_copies: true,
     attachment_gone: Some(v3d71_attachment_gone),
-    depth_resolve: None,
+    /* the depth a job stored into a depth texture's kept image goes back
+     * into its texels before a draw samples them */
+    depth_resolve: Some(v3d71_depth_resolve),
     query_begin: None,
     query_end: None,
     query_result: None,

@@ -313,11 +313,13 @@ int board_window(uint32_t w, uint32_t h, struct board_window *out)
 	 * it in place. The buffer has h + ph rows: the LCDIF scans ph rows from
 	 * whichever row a part of the window starts at (a second half at row
 	 * H scans rows H .. H + ph - 1). */
-	uint32_t pw = 0, ph = 0, stride = w * 4u;
+	uint32_t pw = 0, stride = w * 4u;
 	size_t rows = h;
 
 #ifdef CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP
 	if (IS_ENABLED(CONFIG_YAKOGL_BOARD_SCANOUT_VIEW)) {
+		uint32_t ph = 0;
+
 		imx8mp_display_geometry(&pw, &ph);
 		if (pw != 0u && w <= pw && (w < pw || h < ph) && (pw * 4u) % 64u == 0u) {
 			stride = pw * 4u;

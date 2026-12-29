@@ -236,6 +236,8 @@ fn on_gc7000(closed: bool, case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* owned tiled storage, before any texture has storage (issue #24) */
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -244,6 +246,7 @@ fn on_gc7000(closed: bool, case: impl FnOnce()) {
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
+        yakogl::vivante::owned::set_enabled(false);
         yakogl::vivante::backend::gc_shutdown();
     }
     TEST_HIDDEN_SAMPLED.store(0, Ordering::Relaxed);
@@ -608,7 +611,11 @@ fn check(what: &str, seen: &Seen, regs: &BTreeMap<u32, u32>, slots: u8, bound: &
         assert_eq!(ext_format(&d0), ext, "{what}: the R,G plane is the class's G32R32");
         assert_eq!(ext_format(&d1), ext, "{what}: the companion is the class's G32R32");
         let lod0 = texdesc_lod_addr(0) as usize / 4;
-        assert_eq!(d1[lod0], d0[lod0] + 4 * 4 * 8, "{what}: plane 1 half-way into the level");
+        assert_eq!(
+            d1[lod0],
+            d0[lod0] + 16 * 8 * 4,
+            "{what}: plane 1 half-way into the level (owned: align16(4) texels of 8 bytes, 4 rows)"
+        );
         if let Some(seed) = seed {
             let want = first_texel(c, seed);
             assert_eq!(words_at(u64::from(d0[lod0]), 2), want[..2], "{what}: R,G of (0, 0)");

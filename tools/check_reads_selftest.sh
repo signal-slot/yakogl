@@ -389,14 +389,16 @@ git -C "$tree" reset -q --hard || exit 1
 # The change from the record's commit to the base (the drift) reaches no
 # row by itself; a path of the change that is new since the record reaches
 # the readers of a file the drift modified whose text names it (a whole
-# word: the path or its basename; for a Rust or Python file its stem too,
-# for Rust `mod <stem>`, or for mod.rs its directory). A data file's stem
-# is an ordinary word and names nothing.
+# word: the path or its basename; for a Python file or a cargo target its
+# stem too). A Rust file's module name, its stem or for mod.rs its
+# directory, names it only in a Rust file of its own directory or of one
+# above it. Any other stem is an ordinary word and names nothing.
 echo edited >> "$tree/tools/c.py"
-printf 'see tools/d.py\nmod zz;\nmod qq;\nthe cases of a slice\nimport pp\ncargo test --test tt\nread run/meta.txt\n' >> "$tree/docs/a.md"
+printf 'see tools/d.py\nmod zz;\nmod qq;\nthe cases of a slice\nimport pp\ncargo test --test tt\nread run/meta.txt\nthe tests\n' >> "$tree/docs/a.md"
+printf 'mod zz;\nmod qq;\nmod tests;\n' >> "$tree/tests/t.rs"
 git -C "$tree" -c user.name=t -c user.email=t@t commit -qam edit || exit 1
 out=$(plan "" HEAD tools/b.sh)
-has "plan: the change since the record is counted, its added paths apart" "drift 2 0" "$out"
+has "plan: the change since the record is counted, its added paths apart" "drift 3 0" "$out"
 has "plan: a row that read a file changed since the record still answers" "valid F" "$out"
 hasnt "plan: the change since the record reaches no row by itself" "want A" "$out"
 has "plan: a path that existed at the record reaches the rows that read it" "want E" "$out"
@@ -408,10 +410,13 @@ has "plan: the readers of that file run (A read docs/a.md, which names tools/d.p
 out=$(plan "" HEAD tools/e.py)
 has "plan: a new path no modified file names reaches no reader of the drift" "drift-new 1 0 0" "$out"
 hasnt "plan: so A does not run for it" "want A" "$out"
-out=$(plan "" HEAD src/zz.rs)
-has "plan: a new Rust file is named by its stem (mod zz in docs/a.md, which A read)" "want A" "$out"
+out=$(plan "" HEAD tests/zz/deep/zz.rs)
+has "plan: a new module is named by a Rust file above it (mod zz in tests/t.rs, which K read)" "want K" "$out"
+hasnt "plan: and not by another file that has the word (docs/a.md, which A read)" "want A" "$out"
+out=$(plan "" HEAD src/draw/tests.rs)
+has "plan: a new module is not named by a Rust file elsewhere (mod tests in tests/t.rs) nor by the word" "drift-new 1 0 0" "$out"
 out=$(plan "" HEAD tests/tt.rs)
-has "plan: a new Rust file is named by its bare stem (cargo test --test tt)" "want A" "$out"
+has "plan: a new cargo target is named by its bare stem (cargo test --test tt)" "want A" "$out"
 out=$(plan "" HEAD tools/pp.py)
 has "plan: a new Python file is named by its stem (import pp)" "want A" "$out"
 out=$(plan "" HEAD log/new/cases.tsv log/new/slice.txt)
@@ -419,10 +424,10 @@ has "plan: a new data file is not named by its stem (the words cases and slice i
 hasnt "plan: so A does not run for the words" "want A" "$out"
 out=$(plan "" HEAD log/new/meta.txt)
 has "plan: a new data file is named by its basename (run/meta.txt in docs/a.md)" "want A" "$out"
-out=$(plan "" HEAD src/qq/mod.rs)
-has "plan: a new mod.rs is named by its directory (mod qq)" "want A" "$out"
-out=$(plan "" HEAD src/ww/mod.rs)
-hasnt "plan: the stem of mod.rs names nothing (docs/a.md says mod, not ww)" "want A" "$out"
+out=$(plan "" HEAD tests/qq/mod.rs)
+has "plan: a new mod.rs is named by its directory (mod qq in tests/t.rs)" "want K" "$out"
+out=$(plan "" HEAD tests/ww/mod.rs)
+has "plan: the stem of mod.rs names nothing (tests/t.rs says mod, not ww)" "drift-new 1 0 0" "$out"
 echo new > "$tree/data/late.txt" && git -C "$tree" add data/late.txt &&
   git -C "$tree" -c user.name=t -c user.email=t@t commit -qm late || exit 1
 out=$(plan "" HEAD data/late.txt)
@@ -482,6 +487,57 @@ has "shim: a child's read is seen" "o ROOT/tools/c.py" "$events"
 has "shim: a git command's words are written" "$(printf 'g ROOT\x1frev-parse\x1fHEAD')" "$events"
 hasnt "shim: a path outside the tree is not written" "o /etc/hostname" "$events"
 
+# A process with threads (git refreshes its index on up to 20): 32 threads
+# look at 2200 paths each, more lines together than the shim's table of
+# written lines holds. The shim's state is under one lock, so the process
+# ends and its file holds every path once. Without the lock the table's
+# count lost increments, the table filled past its limit and the search for
+# a free slot never ended: about one such process in 30 hung on a 64-core
+# host (and eight rows of the nightly of 2026-12-24, in `git describe
+# --dirty`). 30 processes here, so the old shim fails this most of the time
+# and the locked one never.
+cat > "$tmp/threads.c" <<'EOF'
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/stat.h>
+static int per;
+static void *run(void *a) {
+    long t = (long)a;
+    char p[256];
+    struct stat st;
+    for (int i = 0; i < per; i++) {
+        snprintf(p, sizeof p, "/nonexistent/a-long-directory-name-to-hash/and-another-one-below-it/t%ld/f%d", t, i);
+        lstat(p, &st);
+    }
+    return 0;
+}
+int main(int c, char **v) {
+    if (c != 3) return 2;
+    int n = atoi(v[1]);
+    pthread_t th[64];
+    per = atoi(v[2]);
+    if (n < 1 || n > 64) return 2;
+    for (long i = 0; i < n; i++) pthread_create(&th[i], 0, run, (void *)i);
+    for (int i = 0; i < n; i++) pthread_join(th[i], 0);
+    return 0;
+}
+EOF
+cc -O2 -o "$tmp/threads" "$tmp/threads.c" -lpthread
+check "shim, threads: the threaded program builds" $?
+# ROWTRACE_ROOT is set here, not inherited: when this self-test is a row of
+# a recording run (the nightly) the outer run's root (the checkout and the
+# cargo target directory) would leave /nonexistent unwritten.
+hung=0
+for i in $(seq 1 30); do
+  rm -rf "$tmp/thr" && mkdir "$tmp/thr" || exit 1
+  ROWTRACE_DIR="$tmp/thr" ROWTRACE_ROOT=/nonexistent LD_PRELOAD="$tmp/rowtrace.so" timeout 60 "$tmp/threads" 32 2200 || hung=$((hung + 1))
+done
+[ "$hung" = 0 ]
+check "shim, threads: a process whose 32 threads look at more paths than the table holds ends, 30 times of 30 ($hung did not)" $?
+has "shim, threads: its file holds each path once" "70400 70400" \
+  "$(cat "$tmp/thr"/* | grep '^s /nonexistent/' | sort | uniq -c | awk '{ n++; t += $1 } END { print n + 0, t + 0 }')"
+
 # A row's own trace directory (check.sh's run_row exports ROWTRACE_DIR in
 # the row's shell): that shell's reads from then on, its subshells' and its
 # children's land there, each line once per process; nothing is written
@@ -525,8 +581,28 @@ printf 'S\tfail\t%s\t-\tbash\n' "$shell" > "$tmp/row.fail"
 (cd "$tree" && python3 -I "$top/tools/check_reads.py" reduce-row "$tmp/row" "$tmp/row.fail" "$tmp/rows.d.S.json")
 mkdir "$tmp/rows.d" && mv "$tmp/rows.d.R.json" "$tmp/rows.d/R.json" && mv "$tmp/rows.d.S.json" "$tmp/rows.d/S.json" || exit 1
 printf '{"T": {"files": ["docs/a.md"], "dirs": [], "probes": [], "git": [], "ls_names": [], "ls_contents": []}}' > "$tmp/rows.d/T.json"
-(cd "$tree" && python3 -I "$top/tools/check_reads.py" merge "$tmp/rows.d" "$commit" "$tmp/merged.json" > /dev/null)
-check "merge: the record is made from the rows' records" $?
+# a run that ended every row merges in check.sh's own summary: the shell has
+# the run's YAKOGL_CHECK_READS_PRELOADED and _OWNER, and the rows directory is
+# the run's. A cancelled nightly is merged by the workflow's own step, with
+# neither.
+mkdir -p "$tmp/run" && ln -s "$tmp/rows.d" "$tmp/run/rows" || exit 1
+(cd "$tree" && YAKOGL_CHECK_READS_PRELOADED="$tmp/run" YAKOGL_CHECK_READS_OWNER=1 \
+  python3 -I "$top/tools/check_reads.py" merge "$tmp/rows.d" "$commit" "$tmp/merged.json" > /dev/null)
+check "merge: the record is made from the rows' records of a run that ended every row" $?
+printf '{"commit": "stale", "rows": {}}' > "$tmp/cancelled.json"
+out=$(cd "$tree" && env -u YAKOGL_CHECK_READS_PRELOADED -u YAKOGL_CHECK_READS_OWNER GITHUB_RUN_ID=4242 GITHUB_WORKFLOW=gate \
+  GITHUB_EVENT_NAME=schedule python3 -I "$top/tools/check_reads.py" merge "$tmp/rows.d" "$commit" "$tmp/cancelled.json" 2>&1)
+rc=$?
+check "merge: a cancelled nightly's rows (the workflow's own merge, no run of check.sh) are refused: exit $rc" $((rc == 0))
+grep -q 'merge refused: run 4242 of gate (schedule)' <<<"$out"
+check "merge: the refusal names the run" $?
+[ ! -e "$tmp/cancelled.json" ]
+check "merge: a refused run leaves no record (a stale one is removed)" $?
+(cd "$tree" && YAKOGL_CHECK_READS_PRELOADED="$tmp/other" YAKOGL_CHECK_READS_OWNER=1 \
+  python3 -I "$top/tools/check_reads.py" merge "$tmp/rows.d" "$commit" "$tmp/other.json" > /dev/null 2>&1)
+check "merge: rows that are not the run's own (another recording directory) are refused" $((! $? ))
+[ ! -e "$tmp/other.json" ]
+check "merge: and leave no record" $?
 rec=$(python3 -I -c '
 import json, sys
 r = json.load(open(sys.argv[1]))

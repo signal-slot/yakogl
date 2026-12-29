@@ -134,20 +134,12 @@ const fn mods(op: Op) -> (u8, u8) {
 
 /// `bi_opcode_props[op].clamp` (the ops here whose entry has a clamp
 /// modifier): what `bi_takes_clamp` reads for them. `V2F32_TO_V2F16`'s
-/// entry has one (bi_opcodes.c: a blend shader's `fsat(f2f16(c))`).
+/// entry has one (bi_opcodes.c: a blend shader's `fsat(f2f16(c))`);
+/// `FMAX.v2f16`'s and `FMIN.v2f16`'s have none, so the clamp after one
+/// stays (tools/mali/testdata/snir_clampfold/local_m: `FMAX.v2f16`, then
+/// `FADD.v2f16.clamp_0_1`).
 const fn takes_clamp(op: Op) -> bool {
-    matches!(
-        op,
-        Op::FaddF32
-            | Op::FmaF32
-            | Op::FminF32
-            | Op::FmaxF32
-            | Op::FaddV2f16
-            | Op::FmaV2f16
-            | Op::FmaxV2f16
-            | Op::FminV2f16
-            | Op::V2f32ToV2f16
-    )
+    matches!(op, Op::FaddF32 | Op::FmaF32 | Op::FminF32 | Op::FmaxF32 | Op::FaddV2f16 | Op::FmaV2f16 | Op::V2f32ToV2f16)
 }
 
 /// `bi_takes_fabs` (bi_opt_mod_props.c:22-46) on Valhall
@@ -446,12 +438,12 @@ pub fn lower_mkvec_swz(p: &mut Prog<'_>) -> Result<(), MaliError> {
     let mut k = 0;
     while k < p.n {
         if matches!(p.ins[k].op, Op::MkvecV4i8 | Op::SwzV4i8 | Op::SwzV2i16) {
-            #[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
+            #[cfg(any(test, feature = "host-test", mali_snir))]
             {
                 k = early::lower_byte_vector(p, k)?;
                 continue;
             }
-            #[cfg(not(any(test, feature = "host-test", feature = "mali-shader-nir")))]
+            #[cfg(not(any(test, feature = "host-test", mali_snir)))]
             return Err(MaliError::Defect(super::Defect::PseudoOp));
         }
         let i = &mut p.ins[k];
@@ -945,7 +937,7 @@ pub fn dce(p: &mut Prog<'_>) {
     }
 }
 
-#[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(test, feature = "host-test", mali_snir))]
 pub use early::{constant_fold, copy_prop, fold_constant, lower_swizzle};
 
 /// The BIR passes Mesa runs right after selection, before the modifier
@@ -960,7 +952,7 @@ pub use early::{constant_fold, copy_prop, fold_constant, lower_swizzle};
 /// (bi_opt_copy_prop.c: the word and the byte propagation) and
 /// `bi_opt_constant_fold` (bi_opt_constant_fold.c), with the swizzle helpers
 /// of compiler.h they read.
-#[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(test, feature = "host-test", mali_snir))]
 mod early {
     use super::super::MaliError;
     use super::bir::{self, Dest, Idx, Ins, Msg, Op, Prog, Src, Swz};
@@ -2684,17 +2676,17 @@ mod early {
                         let held = walk_forms(p.as_slice());
                         let mut layout = m::fau::Layout::EMPTY;
                         let mut marks = m::Marks([0; m::Table::ALL.len()]);
-                        let out = s.alloc_filled(m::MAX_CODE_WORDS, 0u64).ok()?;
+                        let mut out = crate::shaderc::online::arena::AVec::new();
                         /* the shader NIR path's early passes, then the
                          * tail both paths share (mod.rs `finish_tail`):
                          * only the early passes compared */
                         let c = if nir {
                             m::early_passes_nir(&mut p, &mut layout, false, &ubo, s)
-                                .and_then(|_| m::finish_tail(&mut p, &mut layout, false, s, out, &mut marks))
+                                .and_then(|_| m::finish_tail(&mut p, &mut layout, false, s, &mut out, &mut marks))
                         } else {
-                            m::finish_passes(&mut p, &mut layout, false, &ubo, s, out, &mut marks)
+                            m::finish_passes(&mut p, &mut layout, false, &ubo, s, &mut out, &mut marks)
                         };
-                        Some((c.map(|c| (out[..c.words].to_vec(), c.work_reg_count, layout.count)), held))
+                        Some((c.map(|c| (out.as_slice()[..c.words].to_vec(), c.work_reg_count, layout.count)), held))
                     })
                     .expect("the scratch arena is free")
                 };

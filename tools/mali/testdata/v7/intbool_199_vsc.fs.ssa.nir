@@ -1,0 +1,23 @@
+shader: MESA_SHADER_FRAGMENT
+source_blake3: {0x69002b59, 0x06ca643f, 0xc8f9d4a2, 0x2584265a, 0xffea22fb, 0x9fa55504, 0x39cdceea, 0x2d305cc3}
+prev_stage: MESA_SHADER_VERTEX
+outputs_written: 4
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+known_interpolation_qualifiers: true
+decl_var shader_in INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 o_color (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:  // preds:
+    1     %0 = load_const (false)
+    32    %1 = deref_var &o_color (shader_out highp vec4)
+    32    %2 = deref_var &v (shader_in highp vec4)
+    32x4  %3 = @load_deref (%2) (access=none)
+               @store_deref (%1, %3) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+

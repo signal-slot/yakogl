@@ -41,6 +41,9 @@
 #                    mali-shader-nir (the shader NIR compile path,
 #                    docs/notes/mali-shader-nir.md section 7.4); mali only,
 #                    in a work directory of its own (the feature set differs)
+#   GM2_REATTACH=1   turn on the gl re-attach guard (gl_set_reattach_same_keeps,
+#                    shim.c) before the first GL call; "gm2: reattach guard on"
+#                    in each log. Default off, as the library's.
 #   GM2_PROFILE=1    time every GL and EGL call per entry point and phase
 #                    (shim.c "gm2: gl-time" lines) and write
 #                    <out>/profile-<gpu>.md (report.py --profile)
@@ -78,7 +81,7 @@ VERSION=2023.01 # meson.build's project version at that commit
 
 die() { echo "glmark2/run.sh: $*" >&2; exit 1; }
 
-[ $# -ge 1 ] || { sed -n '3,72p' "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n '3,75p' "$0"; exit 2; }
 # The physical path: the tree is often reached through a symlink (the
 # dependency layout's glmark2-src, tools/cts/deps-env.sh --layout, is one), and git reports its top level resolved, so the comparison below
 # must see the same spelling on both sides.

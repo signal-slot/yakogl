@@ -69,6 +69,19 @@ pub struct Planes {
     /// for the units in `mask`; [`IDENTITY`] is the join as it always was.
     /// Where it names lane 3 on a unit in `no_alpha`, the lane reads [`ONE`].
     pub swizzle: [[u8; 4]; UNITS],
+    /// Bit `u` set: unit `u` holds a float depth texture (DEPTH_COMPONENT32F,
+    /// DEPTH32F_STENCIL8) under GL_COMPARE_REF_TO_TEXTURE, so the shadow
+    /// look-ups on `u` compare in the shader, unclamped
+    /// ([`super::shadow_cmp`]; docs/notes/gc-shadow-compare.md section 10).
+    /// Not a 128-bit fact: it rides in this key because it is the same kind
+    /// of per-draw fact about the bound texture, with the same variant
+    /// slots. Disjoint from [`Planes::mask`] (a depth texture is never
+    /// 128-bit).
+    pub cmp_mask: u32,
+    /// `cmp_func[u]`: the compare function of unit `u` in `compare_op`
+    /// order (GL function less GL_NEVER: 0 NEVER .. 7 ALWAYS). Read only for
+    /// the units in [`Planes::cmp_mask`].
+    pub cmp_func: [u8; UNITS],
 }
 
 /// The lane sources of a look-up that returns (R,G,B,A) as stored.
@@ -80,10 +93,39 @@ pub const ONE: u8 = 5;
 
 impl Planes {
     /// No 128-bit sampler: the pass does nothing.
-    pub const NONE: Planes = Planes { mask: 0, companion: [0; UNITS], no_alpha: 0, swizzle: [IDENTITY; UNITS] };
+    pub const NONE: Planes = Planes {
+        mask: 0,
+        companion: [0; UNITS],
+        no_alpha: 0,
+        swizzle: [IDENTITY; UNITS],
+        cmp_mask: 0,
+        cmp_func: [0; UNITS],
+    };
 
+    /// No unit keyed: neither a 128-bit sampler nor a shader compare.
     pub const fn is_empty(&self) -> bool {
-        self.mask == 0
+        self.mask == 0 && self.cmp_mask == 0
+    }
+
+    /// `self` with the shadow look-ups on `unit` comparing in the shader by
+    /// `func` (`compare_op & 7`, see [`Planes::cmp_func`]).
+    pub const fn with_compare(mut self, unit: u8, func: u8) -> Planes {
+        if (unit as usize) < UNITS {
+            self.cmp_mask |= 1 << unit;
+            self.cmp_func[unit as usize] = func & 7;
+        }
+        self
+    }
+
+    /// The compare function the shadow look-ups on `unit` compare by in the
+    /// shader, `None` when the texture engine compares (the unit is not in
+    /// [`Planes::cmp_mask`]).
+    pub const fn compare_of(&self, unit: u8) -> Option<u8> {
+        if (unit as usize) < UNITS && self.cmp_mask & (1 << unit) != 0 {
+            Some(self.cmp_func[unit as usize])
+        } else {
+            None
+        }
     }
 
     /// `self` with unit `unit` a 128-bit sampler whose B,A plane is on
@@ -171,6 +213,8 @@ mod key {
     /// Each unit's lane sources, a byte per lane (`u32::from_le_bytes`).
     pub static SWIZZLE: [AtomicU32; super::UNITS] =
         [const { AtomicU32::new(u32::from_le_bytes(super::IDENTITY)) }; super::UNITS];
+    pub static CMP_MASK: AtomicU32 = AtomicU32::new(0);
+    pub static CMP_FUNC: [AtomicU8; super::UNITS] = [const { AtomicU8::new(0) }; super::UNITS];
 }
 
 /// Set the [`Planes`] the next GC7000 compiles split by, and return the
@@ -184,9 +228,14 @@ pub fn set_compile_planes(p: Planes) -> Planes {
         companion: [0; UNITS],
         no_alpha: key::NO_ALPHA.swap(p.no_alpha, Relaxed),
         swizzle: [IDENTITY; UNITS],
+        cmp_mask: key::CMP_MASK.swap(p.cmp_mask, Relaxed),
+        cmp_func: [0; UNITS],
     };
     for (u, c) in key::COMPANION.iter().enumerate() {
         old.companion[u] = c.swap(p.companion[u], Relaxed);
+    }
+    for (u, f) in key::CMP_FUNC.iter().enumerate() {
+        old.cmp_func[u] = f.swap(p.cmp_func[u], Relaxed);
     }
     for (u, s) in key::SWIZZLE.iter().enumerate() {
         old.swizzle[u] = s.swap(u32::from_le_bytes(p.swizzle[u]), Relaxed).to_le_bytes();
@@ -205,6 +254,12 @@ pub fn compile_planes() -> Planes {
         }
         for (u, s) in key::SWIZZLE.iter().enumerate() {
             p.swizzle[u] = s.load(Relaxed).to_le_bytes();
+        }
+    }
+    p.cmp_mask = key::CMP_MASK.load(Relaxed);
+    if p.cmp_mask != 0 {
+        for (u, f) in key::CMP_FUNC.iter().enumerate() {
+            p.cmp_func[u] = f.load(Relaxed);
         }
     }
     p

@@ -1,0 +1,46 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x00000000)
+32x3 %1 = @load_input (%0 (0x0)) (base=1, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1 mediump)
+32 %2 = mov %1.z
+32 %3 = mov %1.x
+32 %4 = mov %1.y
+32x2 %5 = @cubeface_pan (%3, %4, %2)
+32 %6 = mov %5.y
+32 %7 = @cube_ssel_pan (%2, %3, %6)
+32 %8 = @cube_tsel_pan (%4, %2, %6)
+32 %9 = frcp %5.x
+32 %10 = load_const (0x3f000000 = 0.500000)
+32 %11 = fmul %10 (0.500000), %9
+32 %12 = ffma %7, %11, %10 (0.500000)
+32 %13 = fsat %12
+32 %14 = ffma %8, %11, %10 (0.500000)
+32 %15 = fsat %14
+32 %16 = load_const (0x1fffffff = 536870911)
+32 %17 = bitfield_select %16 (0x1fffffff), %13, %5.y
+32 %18 = load_const (0x3d800000 = 0.062500)
+32 %19 = @load_input (%0 (0x0)) (base=2, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC2 slots=1 mediump)
+32 %20 = fmul %19, %18 (0.062500)
+32 %21 = fsat_signed %20
+32 %22 = load_const (0x45800000 = 4096.000000)
+32 %23 = fmul %21, %22 (4096.000000)
+16 %24 = f2i16 %23
+32 %25 = u2u32 %24
+32 %26 = load_const (0xf0407800 = -2.382648e+29 = -264210432 = 4030756864)
+16x4 %27 = @texc1_pan (%17, %15, %26 (0xf0407800), %25) (dest_type=float16, flags=2)
+32 %28 = f2f32 %27.x
+32 %29 = f2f32 %27.y
+32 %30 = f2f32 %27.z
+32 %31 = f2f32 %27.w
+32 %32 = load_const (0x00000001 = 0.000000)
+32 %33 = @load_raw_vertex_id_pan
+32 %34 = @load_instance_id
+32x3 %35 = @lea_attr_pan (%32 (0x1), %33, %34) (src_type=float32, desc_set=0)
+64 %36 = pack_64_2x32 %35.xy
+32 %37 = mov %35.z
+32x4 %38 = vec4 %28, %29, %30, %31
+@store_global_cvt_pan (%38, %36, %37) (src_type=float32, access=none)
+// succs: b1
+block b1:
+}

@@ -380,7 +380,7 @@ pub fn forget_compiled() {
 
 /// The runtime switches the PowerVR instruction selection reads
 /// (`pvr_native_3d` bit 0, `pvr_native_array` bit 1, `pvr_native_cube` bit
-/// 2); 0 without the PowerVR. With the Vivante, bits 3-5 are the lane-z
+/// 2); 0 without the PowerVR. With the Vivante, bits 3-6 are the lane-z
 /// literal knob's mode (`vivante::knobs_lane_z::mode`, 0 unless a test set
 /// it, so the key is what it was without the knob).
 fn switches_now() -> u8 {
@@ -399,9 +399,11 @@ fn switches_now() -> u8 {
     pvr
 }
 
-/// The lane-z literal knob as a cache-key field: 0 (the profile's), 1, 2, 3,
-/// 4, or 5 for mode 10 (`fs-dp-split`); any other mode compiles as the
-/// profile's and keys as 0.
+/// The lane-z literal knob as a cache-key field of four bits (bits 3-6 of
+/// the switches; bit 7 is the colour-output knob's): 0 (the profile's), 1,
+/// 2, 3, 4, 5 for mode 10 (`fs-dp-split`), 6 for mode 11 (`vs-zw-split`), 7
+/// for mode 12 (`dp-mul-mad`) or 8 for mode 13 (`vs-out-split`); any other
+/// mode compiles as the profile's and keys as 0.
 #[cfg(feature = "gpu-vivante")]
 fn lane_z_switch() -> u8 {
     use crate::vivante::knobs_lane_z as k;
@@ -413,6 +415,10 @@ fn lane_z_switch() -> u8 {
         k::LANE_Z_LITERALS_CONSTANT_FILE_INT => 3,
         k::LANE_Z_FS_ZW_SPLIT => 4,
         k::LANE_Z_FS_DP_SPLIT => 5,
+        /* mode 12 (`dp-mul-mad`) */
+        k::LANE_Z_DP_MUL_MAD => 7,
+        /* mode 13 (`vs-out-split`): the field's fourth bit, bit 6 */
+        k::LANE_Z_VS_OUT_SPLIT => 8,
         _ => 0,
     }
 }
@@ -592,19 +598,19 @@ fn viv_rows_unshared(stage: u32, plan: &VivRows, sh: &ShcShader) -> bool {
 /// shader ([`snir_program_stage`]). Chained into the record key, so such
 /// a record is never an old path's; a record compiled again from it (a
 /// variant) is not made. None for every other compile.
-#[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+#[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct SnirPartner(Option<[u8; 32]>);
 
 /// Without the shader NIR path: nothing, in no bytes.
-#[cfg(not(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir"))))]
+#[cfg(not(all(feature = "gpu-mali", any(feature = "host-test", mali_snir))))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct SnirPartner;
 
 impl SnirPartner {
-    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
     const NONE: SnirPartner = SnirPartner(None);
-    #[cfg(not(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir"))))]
+    #[cfg(not(all(feature = "gpu-mali", any(feature = "host-test", mali_snir))))]
     const NONE: SnirPartner = SnirPartner;
 }
 
@@ -1213,6 +1219,14 @@ pub struct Base {
 }
 
 impl Base {
+    /// The attribute map the record was compiled with (the link's
+    /// glBindAttribLocation map, `compile_vs_mapped_blocks`), if any: what
+    /// another compile of the same program (the arch-7 one,
+    /// src/mali/backend_jm.rs) places the attributes by.
+    pub fn attrib_map(&self) -> Option<&'static crate::shaderc::ShcAttribMap> {
+        self.attrib_map
+    }
+
     /// A precompiled row, read as a record.
     fn of_row(r: crate::shaderc::precompiled::RowView) -> Base {
         Base {
@@ -1419,14 +1433,18 @@ pub struct RecordView {
 /// precompiled table has no row for one (its key depends on the arrays a
 /// draw binds, not on the program), and a precompiled image's draws convert
 /// such arrays in the GL core. Nor is a uniform-value variant
-/// ([`uniform_variant`]): its key is the values a draw has.
+/// ([`uniform_variant`]): its key is the values a draw has. Nor is a
+/// fragment shader compiled without its discards ([`LodKey::no_kill`]) or
+/// a blend variant of one: a draw asks for it from the shader's plan
+/// ([`kill_guards`]), which needs the source and which the table does not
+/// record.
 pub fn each_record(mut f: impl FnMut(&RecordView)) {
     // SAFETY: single-threaded by contract.
     let c = unsafe { CACHE.get() };
     for &p in c.slots[..c.used].iter().filter(|p| !p.is_null()) {
         // SAFETY: an indexed record is live (release takes it out first).
         let r = unsafe { &*p };
-        if !r.vtx_key.is_none() || !r.uni_key.is_none() {
+        if !r.vtx_key.is_none() || !r.uni_key.is_none() || r.lod_key.no_kill() {
             continue;
         }
         f(&RecordView {
@@ -1603,8 +1621,33 @@ fn cached_or_precompiled(sha: &[u8; 32], stage: u32, blend_key: u32) -> Option<S
 /// else the compile reads (the zeroed varyings, the attribute map, the
 /// constant W, the sampler-state key, an `if` lowering other than the
 /// default, the fragment shader's reads and moved expressions). The blend
-/// key and the stage are the cache's other two keys.
+/// key and the stage are the cache's other two keys. A record for an
+/// arch-7 Mali (`mali_codegen::arch7_gpu`) is chained with that GPU too,
+/// so it is never a Valhall record's (and every Valhall record keeps the
+/// key it had).
 fn record_key(
+    glsl: Glsl<'_>,
+    zero: &ZeroList,
+    map: Option<&crate::shaderc::ShcAttribMap>,
+    facts: Facts<'_>,
+) -> [u8; 32] {
+    let sha = record_key_of_facts(glsl, zero, map, facts);
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
+    if let Some(gpu) = super::mali_codegen::arch7_gpu() {
+        let mut sha = sha;
+        for extra in [&b"mali-arch7"[..], &gpu.to_le_bytes()[..]] {
+            let mut both = [0u8; 64];
+            both[..32].copy_from_slice(&sha);
+            both[32..].copy_from_slice(&sha256(extra));
+            sha = sha256(&both);
+        }
+        return sha;
+    }
+    sha
+}
+
+/// [`record_key`] of every build's facts.
+fn record_key_of_facts(
     glsl: Glsl<'_>,
     zero: &ZeroList,
     map: Option<&crate::shaderc::ShcAttribMap>,
@@ -1688,7 +1731,7 @@ fn record_key(
     }
     /* a stage of the shader NIR path's program: chained with its partner's
      * key, so it is never the record of the old path or of another program */
-    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
     if let SnirPartner(Some(k)) = facts.snir {
         let mut sha = sha;
         for extra in [&b"snir-program"[..], &k[..]] {
@@ -1754,7 +1797,7 @@ fn compile_and_publish_keyed(
         text_kept = compact_into_keep(scratch, source);
         /* a stage of a shader NIR program is made only with its program
          * ([`snir_program_stage`]); the old path does not compile it again */
-        #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+        #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
         if facts.snir != SnirPartner::NONE {
             return Err(CompileError::BackEnd(codegen::BackEndError::Mali(
                 super::mali_codegen::MaliError::ProgramVariant,
@@ -2540,6 +2583,15 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
         let _ = (affine, consts);
         link_program(vr, fr, &zero, fs, log)
     }
+    /* an arch-7 Mali: the program compiled for the GPU here, from the two
+     * sources (Mesa's link runs nir_opt_varyings on them, which the
+     * Bifrost compile's pipeline does); the zero list's varyings are its
+     * undefs there */
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
+    if let Some(gpu) = super::mali_codegen::arch7_gpu() {
+        let _ = (zero, affine, consts);
+        return arch7_program(vs, vr, fr, gpu, fs, log);
+    }
     #[cfg(not(feature = "gpu-v3d"))]
     {
         /* The Mali's link (Mesa's nir_opt_varyings): the vertex shader's
@@ -2553,10 +2605,11 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
         /* a program whose vertex shader the shader NIR path built for this
          * fragment shader ([`vs_for_fragment`]): its fragment shader is the
          * same program's */
-        #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+        #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
         if super::mali_codegen::shader_nir_route() && vr.snir == SnirPartner(Some(fr.sha)) {
             let src = super::mali_codegen::Sources { vs: vsrc, fs: fsrc, map: vr.attrib_map };
-            return match snir_program_stage(SHC_STAGE_FRAGMENT, src, fr.glsl(), vr.sha, fr.sha, log) {
+            let mut why = None;
+            return match snir_program_stage(SHC_STAGE_FRAGMENT, src, fr.glsl(), vr.sha, fr.sha, &mut why, log) {
                 Some(Ok(sh)) => {
                     let old = *fs;
                     *fs = sh;
@@ -2567,7 +2620,9 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
                 None => report(
                     log,
                     SHC_STAGE_FRAGMENT,
-                    CompileError::BackEnd(codegen::BackEndError::Mali(super::mali_codegen::MaliError::ProgramMixed)),
+                    CompileError::BackEnd(codegen::BackEndError::Mali(
+                        why.unwrap_or(super::mali_codegen::MaliError::ProgramMixed),
+                    )),
                 ),
             };
         }
@@ -2802,6 +2857,14 @@ fn link_program(vr: &Base, fr: &Base, zero: &ZeroList, fs: &mut ShcShader, log: 
         both[32..].copy_from_slice(&sha256(&[b'd', b'r', b'o', b'p', b'-', b'r', b't', rt_drop]));
         sha = sha256(&both);
     }
+    /* and with alpha to coverage on a 4x target (`v3d_rt_variant`), under
+     * its own tag */
+    if crate::shaderc::compile_a2c() {
+        let mut both = [0u8; 64];
+        both[..32].copy_from_slice(&sha);
+        both[32..].copy_from_slice(&sha256(b"a2c-rt0"));
+        sha = sha256(&both);
+    }
 
     let rec = if let Some(hit) = cache_find(&sha, SHC_STAGE_FRAGMENT, V3D_PROGRAM_KEY) {
         retain(&hit.shader);
@@ -2884,6 +2947,13 @@ fn link_program(vr: &Base, fr: &Base, zero: &ZeroList, fs: &mut ShcShader, log: 
 /// `fs_key->cbufs`, v3d_program.c:635-644, nir_to_vir.c
 /// `vir_emit_tlb_color_write`).
 ///
+/// `a2c`: the draw is into a 4x target with GL_SAMPLE_ALPHA_TO_COVERAGE on.
+/// The fragment shader ends with `SETMSF(MSF & FTOC(alpha))`, render target
+/// 0's alpha turned into a coverage mask and ANDed into the multisample
+/// flags, and runs with late Z/stencil tests (Mesa's
+/// `fs_key->sample_alpha_to_coverage`, nir_to_vir.c emit_frag_end:
+/// 2054-2063, 2067-2078). The V3D 4.2 has no control-list bit for it.
+///
 /// Everything else is as `prog` was linked: the two sources, the vertex
 /// shader's attribute map and key, the fragment stage's sampler-state key
 /// (kept in the record), the varyings read as 0.
@@ -2899,6 +2969,7 @@ pub fn v3d_rt_variant(
     prog: &ShcShader,
     rt_f32: u8,
     rt_drop: u8,
+    a2c: bool,
     out: &mut ShcShader,
     log: &mut [c_char],
 ) -> i32 {
@@ -2940,14 +3011,19 @@ pub fn v3d_rt_variant(
     /* The link's source-level rules again (the varyings read as 0), then the
      * program with the key set: `link_program` chains it into the record's
      * key and `codegen::compile_program` hands it to the chain. */
-    struct Restore(u8, u8);
+    struct Restore(u8, u8, bool);
     impl Drop for Restore {
         fn drop(&mut self) {
             crate::shaderc::set_compile_rt_f32(self.0);
             crate::shaderc::set_compile_rt_drop(self.1);
+            crate::shaderc::set_compile_a2c(self.2);
         }
     }
-    let _restore = Restore(crate::shaderc::set_compile_rt_f32(rt_f32), crate::shaderc::set_compile_rt_drop(rt_drop));
+    let _restore = Restore(
+        crate::shaderc::set_compile_rt_f32(rt_f32),
+        crate::shaderc::set_compile_rt_drop(rt_drop),
+        crate::shaderc::set_compile_a2c(a2c),
+    );
     let rc = link_by_sources(vs, &vr, &fr, &mut fs, &mut log);
     if rc != 0 || fs.v3d.linked != 1 {
         release(&fs);
@@ -3079,7 +3155,7 @@ pub unsafe extern "C" fn online_compile_vs_linked(
 /// kept (the log written).
 /// Never inlined: its frame is not on the stack while the old path that
 /// follows it compiles (tests/mali_locals.rs bounds that stack).
-#[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+#[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
 #[inline(never)]
 fn snir_program_stage(
     stage: u32,
@@ -3087,6 +3163,7 @@ fn snir_program_stage(
     stage_glsl: Glsl<'_>,
     partner: [u8; 32],
     fs_object: [u8; 32],
+    why: &mut Option<super::mali_codegen::MaliError>,
     log: &mut CStrWriter,
 ) -> Option<Result<ShcShader, i32>> {
     /* `stage_glsl`: this stage's text of `src`, with its source's hash */
@@ -3110,19 +3187,93 @@ fn snir_program_stage(
     let mut text_kept = None;
     let built = store::with_scratch(|scratch| {
         text_kept = compact_into_keep(scratch, glsl);
-        (super::mali_codegen::codegen().compile_program_stage)(stage, src, program, scratch, store::keep()).and_then(
-            |(sh, b)| {
+        match (super::mali_codegen::codegen().compile_program_stage)(stage, src, program, scratch, store::keep()) {
+            Ok((sh, b)) => {
                 /* copied out of the scratch while it is still lent; a
                  * record that cannot be kept is not taken, as before */
                 keep_blocks(&sh, b, store::keep()).ok().map(|kept| (sh, kept))
-            },
-        )
+            }
+            Err(e) => {
+                *why = e;
+                None
+            }
+        }
     });
     let (shader, kept) = built.flatten()?;
     match publish_as(txn, sha, stage, 0, glsl, text_kept, map, facts, shader, kept) {
         Ok(rec) => Some(Ok(rec.shader)),
         Err(left) => Some(Err(report(log, stage, CompileError::OutOfMemory { which: Which::Keep, left }))),
     }
+}
+
+/// The program of `vs` and `fs` for the arch-7 GPU `gpu`, compiled at
+/// glLinkProgram by the Bifrost compile (`MaliCodegen::compile_arch7_program`)
+/// as the record of the program's fragment shader, which replaces `*fs`
+/// (the old copy released): the front end's reflection of the fragment
+/// source and the program for the GPU beside it (`MaliShader::arch7`).
+/// Kept in the record cache under the fragment source's key chained with
+/// the vertex record's ([`SnirPartner`], as the shader NIR path keys its
+/// program's fragment shader), so a link of the same pair finds it again,
+/// and freed with the last program that holds it. A refusal of the compile
+/// is the link's, by its name (-ENOTSUP), as a refusal of the Valhall code
+/// generator is on arch 10.
+///
+/// The program of a vertex record of a sampler-state variant
+/// (`Compiled::lod_key`: a draw's, gl/draw.rs `lod_variant_for`) is
+/// compiled with that key, as the V3D's is ([`link_program`]); the vertex
+/// record's key, in this one's, tells the two programs apart.
+#[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
+#[inline(never)]
+fn arch7_program(vs: &ShcShader, vr: &Base, fr: &Base, gpu: u32, fs: &mut ShcShader, log: &mut CStrWriter) -> i32 {
+    let glsl = fr.glsl();
+    let facts = Facts { snir: SnirPartner(Some(vr.sha)), ..Facts::plain() };
+    let sha = record_key(glsl, &ZeroList::EMPTY, None, facts);
+    let rec = match cached_or_precompiled(&sha, SHC_STAGE_FRAGMENT, 0) {
+        Some(hit) => hit,
+        None => {
+            let txn = match open_keep(store::KeepEnd::Low, SHC_STAGE_FRAGMENT, log) {
+                Ok(t) => t,
+                Err(rc) => return rc,
+            };
+            let src = super::mali_codegen::Sources { vs: vr.source, fs: fr.source, map: vr.attrib_map };
+            let mut text_kept = None;
+            struct Restore(LodKey);
+            impl Drop for Restore {
+                fn drop(&mut self) {
+                    crate::shaderc::set_compile_lod_key(self.0);
+                }
+            }
+            let _restore = Restore(crate::shaderc::set_compile_lod_key(vr.lod_key));
+            let built = store::with_scratch(|scratch| {
+                text_kept = compact_into_keep(scratch, glsl);
+                match (super::mali_codegen::codegen().compile_arch7_program)(src, gpu, scratch, store::keep()) {
+                    /* copied out of the scratch while it is still lent */
+                    Ok((sh, b)) => keep_blocks(&sh, b, store::keep()).map(|kept| (sh, kept)).map_err(Err),
+                    Err(why) => Err(Ok(why)),
+                }
+            });
+            let (shader, kept) = match built {
+                Some(Ok(sk)) => sk,
+                Some(Err(Ok(why))) => {
+                    let _ = write!(log, "online shaderc: the arch-7 compile refused the program: {why}");
+                    /* a valid program this back end cannot build */
+                    return -ENOTSUP;
+                }
+                Some(Err(Err(e))) => return report(log, SHC_STAGE_FRAGMENT, e),
+                None => return report(log, SHC_STAGE_FRAGMENT, CompileError::Reentered),
+            };
+            match publish_as(txn, sha, SHC_STAGE_FRAGMENT, 0, glsl, text_kept, None, facts, shader, kept) {
+                Ok(rec) => rec.shader,
+                Err(left) => {
+                    return report(log, SHC_STAGE_FRAGMENT, CompileError::OutOfMemory { which: Which::Keep, left })
+                }
+            }
+        }
+    };
+    let old = *fs;
+    *fs = rec;
+    release(&old);
+    link_checked(vs, fs, &ZeroList::EMPTY, log)
 }
 
 /// The refusal of a stage that waits for its program
@@ -3132,19 +3283,25 @@ fn snir_program_stage(
 /// program's `fs`; the vertex shader's is its object's record, the one
 /// glCompileShader published (a cache hit; compiled again as the object
 /// was when the cache no longer holds it). None when neither waits.
-#[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+#[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
 #[inline(never)]
-fn awaiting_refusal(vs_text: &[u8], fs: &ShcShader, log: &mut CStrWriter) -> Option<i32> {
+fn awaiting_refusal(
+    vs_text: &[u8],
+    fs: &ShcShader,
+    why: Option<super::mali_codegen::MaliError>,
+    log: &mut CStrWriter,
+) -> Option<i32> {
     let mali = |e| CompileError::BackEnd(codegen::BackEndError::Mali(e));
     if let Ok(vs) = compile_and_publish(SHC_STAGE_VERTEX, Glsl::of(vs_text), 0, store::KeepEnd::High, log) {
         let waits = (super::mali_codegen::codegen().awaits_program)(&vs);
         release(&vs);
         if let Some(e) = waits {
-            return Some(report(log, SHC_STAGE_VERTEX, mali(e)));
+            /* with `mali-shader-nir`, the shader NIR path's own refusal */
+            return Some(report(log, SHC_STAGE_VERTEX, mali(why.map_or(e, |w| w.after(e)))));
         }
     }
     let e = (super::mali_codegen::codegen().awaits_program)(fs)?;
-    Some(report(log, SHC_STAGE_FRAGMENT, mali(e)))
+    Some(report(log, SHC_STAGE_FRAGMENT, mali(why.map_or(e, |w| w.after(e)))))
 }
 
 /// [`online_compile_vs_linked`]'s vertex shader for the program's fragment
@@ -3179,15 +3336,24 @@ fn vs_for_fragment(
 ) -> i32 {
     #[cfg(feature = "gpu-powervr")]
     return pvr_vs_for_fragment(text, map, fs, out, log);
+    /* an arch-7 Mali: the shader's own record (the front end's reflection,
+     * at the map's locations when the link decided them) is the program's;
+     * the link compiles the program for the GPU ([`arch7_program`]) */
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
+    if super::mali_codegen::arch7_gpu().is_some() {
+        let _ = (text, map, fs, out, log);
+        return 1;
+    }
     /* the shader NIR path first: the program through it when it takes
      * both stages; else a stage that waits for the program has the old
      * path's refusal, and the old path builds the vertex shader below */
-    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
     let snir_fs = base_of(fs).filter(|fr| fr.stage == SHC_STAGE_FRAGMENT);
-    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
     if let Some(fr) = snir_fs.filter(|_| super::mali_codegen::shader_nir_route()) {
         let src = super::mali_codegen::Sources { vs: text, fs: fr.source, map };
-        match snir_program_stage(SHC_STAGE_VERTEX, src, Glsl::of(text), fr.sha, fr.sha, log) {
+        let mut why = None;
+        match snir_program_stage(SHC_STAGE_VERTEX, src, Glsl::of(text), fr.sha, fr.sha, &mut why, log) {
             Some(Ok(sh)) => {
                 // SAFETY: out is non-null and points at the caller's shc_shader.
                 unsafe { out.write(sh) };
@@ -3196,7 +3362,7 @@ fn vs_for_fragment(
             Some(Err(rc)) => return rc,
             None => {}
         }
-        if let Some(rc) = awaiting_refusal(text, fs, log) {
+        if let Some(rc) = awaiting_refusal(text, fs, why, log) {
             return rc;
         }
     }
@@ -3698,6 +3864,63 @@ pub fn wide128_planes_swizzled(
     p
 }
 
+/// `sha` chained with `extra` as [`record_key`] chains its facts.
+#[cfg(feature = "gpu-vivante")]
+fn chain_key(sha: [u8; 32], extra: &[u8]) -> [u8; 32] {
+    let mut both = [0u8; 64];
+    both[..32].copy_from_slice(&sha);
+    both[32..].copy_from_slice(&sha256(extra));
+    sha256(&both)
+}
+
+/// [`wide128_variant`]'s record key: `sha` chained with `"wide128-planes"`
+/// and the plane key (only the units in the mask and their companions), then,
+/// when a keyed unit is not the identity, `"wide128-swizzle"` and the lane
+/// sources of the keyed units; then, when a unit compares its shadow
+/// look-ups in the shader ([`wide128::Planes::cmp_mask`]), `"shadow-cmp"`
+/// and the mask with each unit's function. A key with every unit the
+/// identity and no compare unit is the one it always was.
+#[cfg(feature = "gpu-vivante")]
+fn planes_record_key(sha: [u8; 32], planes: wide128::Planes) -> [u8; 32] {
+    let mut key = [0u8; 8 + wide128::UNITS];
+    key[..4].copy_from_slice(&planes.mask.to_le_bytes());
+    key[4..8].copy_from_slice(&(planes.mask & planes.no_alpha).to_le_bytes());
+    for (u, k) in key[8..].iter_mut().enumerate() {
+        *k = planes.companion_of(u as u8).unwrap_or(0);
+    }
+    let mut sha = chain_key(chain_key(sha, b"wide128-planes"), &key);
+    let mut sw = [0u8; 4 * wide128::UNITS];
+    let mut swizzled = false;
+    for u in 0..wide128::UNITS {
+        if planes.mask & 1 << u != 0 && planes.swizzle_of(u as u8) != wide128::IDENTITY {
+            sw[4 * u..4 * u + 4].copy_from_slice(&planes.swizzle_of(u as u8));
+            swizzled = true;
+        }
+    }
+    if swizzled {
+        sha = chain_key(chain_key(sha, b"wide128-swizzle"), &sw);
+    }
+    /* the units whose shadow look-ups compare in the shader, and each one's
+     * function: only when there is one, so a 128-bit key is the one it
+     * always was */
+    if planes.cmp_mask != 0 {
+        let mut cmp = [0u8; 4 + wide128::UNITS];
+        cmp[..4].copy_from_slice(&planes.cmp_mask.to_le_bytes());
+        for (u, k) in cmp[4..].iter_mut().enumerate() {
+            *k = planes.compare_of(u as u8).unwrap_or(0xff);
+        }
+        sha = chain_key(chain_key(sha, b"shadow-cmp"), &cmp);
+    }
+    sha
+}
+
+/// [`rt_planes_variant`]'s record key: `sha` chained with `"wide128-rt"` and
+/// the target mask.
+#[cfg(feature = "gpu-vivante")]
+fn rt_record_key(sha: [u8; 32], rt: super::vivante::wide128_rt::RtPlanes) -> [u8; 32] {
+    chain_key(chain_key(sha, b"wide128-rt"), &[rt.mask])
+}
+
 /// Step 4 of [`wide128_sensitivity`]'s call contract: `sh` compiled again
 /// with its look-ups on the units of `planes` split into their two plane
 /// look-ups (`wide128::split_planes`) and for the sampler-state key `lod`
@@ -3741,39 +3964,7 @@ pub fn wide128_variant(
         return -EINVAL; /* a variant of the plain shader only; blending comes after */
     }
     let facts = Facts { lod_key: lod, ..Facts::of(&base) };
-    /* the plane key, chained into the record key as `record_key` chains
-     * its facts: only the units in the mask and their companions */
-    let mut key = [0u8; 8 + wide128::UNITS];
-    key[..4].copy_from_slice(&planes.mask.to_le_bytes());
-    key[4..8].copy_from_slice(&(planes.mask & planes.no_alpha).to_le_bytes());
-    for (u, k) in key[8..].iter_mut().enumerate() {
-        *k = planes.companion_of(u as u8).unwrap_or(0);
-    }
-    let mut sha = record_key(base.glsl(), &ZeroList::EMPTY, base.attrib_map, facts);
-    for extra in [&b"wide128-planes"[..], &key[..]] {
-        let mut both = [0u8; 64];
-        both[..32].copy_from_slice(&sha);
-        both[32..].copy_from_slice(&sha256(extra));
-        sha = sha256(&both);
-    }
-    /* the lane sources, only for keyed units that are not the identity: a
-     * key with every unit the identity is the one it always was */
-    let mut sw = [0u8; 4 * wide128::UNITS];
-    let mut swizzled = false;
-    for u in 0..wide128::UNITS {
-        if planes.mask & 1 << u != 0 && planes.swizzle_of(u as u8) != wide128::IDENTITY {
-            sw[4 * u..4 * u + 4].copy_from_slice(&planes.swizzle_of(u as u8));
-            swizzled = true;
-        }
-    }
-    if swizzled {
-        for extra in [&b"wide128-swizzle"[..], &sw[..]] {
-            let mut both = [0u8; 64];
-            both[..32].copy_from_slice(&sha);
-            both[32..].copy_from_slice(&sha256(extra));
-            sha = sha256(&both);
-        }
-    }
+    let sha = planes_record_key(record_key(base.glsl(), &ZeroList::EMPTY, base.attrib_map, facts), planes);
     struct Restore(wide128::Planes);
     impl Drop for Restore {
         fn drop(&mut self) {
@@ -3801,7 +3992,8 @@ pub fn wide128_variant(
 /// or not. The record key is [`record_key`] chained with `"wide128-rt"` and
 /// the mask, so a plain compile of the same source never finds the keyed
 /// record, nor this one the plain, and two masks keep two records. A fragment
-/// variant of the plain shader only. Nothing in the GL core calls it yet. The
+/// variant of the plain shader only. The GL core reaches it through
+/// [`wide128_rt_variant`]. The
 /// code generator reads the key (`wide128_rt::split_outputs`): a keyed output
 /// that the shader stores is refused (-ENOTSUP) until its second plane has a
 /// register.
@@ -3832,13 +4024,7 @@ pub fn rt_planes_variant(
         return -EINVAL;
     }
     let facts = Facts { lod_key: lod, ..Facts::of(&base) };
-    let mut sha = record_key(base.glsl(), &ZeroList::EMPTY, base.attrib_map, facts);
-    for extra in [&b"wide128-rt"[..], &[rt.mask][..]] {
-        let mut both = [0u8; 64];
-        both[..32].copy_from_slice(&sha);
-        both[32..].copy_from_slice(&sha256(extra));
-        sha = sha256(&both);
-    }
+    let sha = rt_record_key(record_key(base.glsl(), &ZeroList::EMPTY, base.attrib_map, facts), rt);
     struct Restore(rtp::RtPlanes);
     impl Drop for Restore {
         fn drop(&mut self) {
@@ -3846,6 +4032,67 @@ pub fn rt_planes_variant(
         }
     }
     let _restore = Restore(rtp::set_compile_rt_planes(rt));
+    match variant_keyed(sha, base.stage, &base, 0, base.attrib_map, facts, &mut log) {
+        Ok(v) => {
+            *out = v;
+            0
+        }
+        Err(rc) => rc,
+    }
+}
+
+/// A fragment shader keyed by both a sampler plane key `planes` (its look-ups
+/// on 128-bit textures split, as [`wide128_variant`]) and a render-target key
+/// `rt` (its colour outputs on 128-bit targets split, as
+/// [`rt_planes_variant`]), compiled with both keys set around one compile
+/// (docs/notes/gc-128bit-render-targets.md, "One variant for both keys").
+/// Results as [`wide128_variant`]. An empty `rt` is `wide128_variant(sh,
+/// planes, lod)` exactly and an empty `planes` is `rt_planes_variant(sh, rt,
+/// lod)` exactly, record keys and bytes, so no existing entry moves. With both
+/// keys the record key is [`record_key`] chained with the plane key (as
+/// [`wide128_variant`] chains it, swizzle included), then with `"wide128-rt"`
+/// and the mask: a record of neither single entry. A fragment variant of the
+/// plain shader only.
+#[cfg(feature = "gpu-vivante")]
+pub fn wide128_rt_variant(
+    sh: &ShcShader,
+    planes: wide128::Planes,
+    rt: super::vivante::wide128_rt::RtPlanes,
+    lod: LodKey,
+    out: &mut ShcShader,
+    log: &mut [c_char],
+) -> i32 {
+    use super::vivante::wide128_rt as rtp;
+    if rt.is_empty() {
+        return wide128_variant(sh, planes, lod, out, log);
+    }
+    if planes.is_empty() {
+        return rt_planes_variant(sh, rt, lod, out, log);
+    }
+    // SAFETY: a log valid for its length.
+    let mut log = unsafe { CStrWriter::new(log.as_mut_ptr(), log.len()) };
+    #[cfg(feature = "host-test")]
+    let _serial = store::test_lock();
+    let Some(base) = base_of(sh) else {
+        let _ = log
+            .write_str("online shaderc: a 128-bit plane and target variant of a shader this back end did not compile");
+        return -EINVAL;
+    };
+    if base.blend_key != 0 || base.stage != SHC_STAGE_FRAGMENT {
+        let _ = log.write_str("online shaderc: a 128-bit plane and target variant of a non-fragment or blend variant");
+        return -EINVAL;
+    }
+    let facts = Facts { lod_key: lod, ..Facts::of(&base) };
+    let sha =
+        rt_record_key(planes_record_key(record_key(base.glsl(), &ZeroList::EMPTY, base.attrib_map, facts), planes), rt);
+    struct Restore(wide128::Planes, rtp::RtPlanes);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            wide128::set_compile_planes(self.0);
+            rtp::set_compile_rt_planes(self.1);
+        }
+    }
+    let _restore = Restore(wide128::set_compile_planes(planes), rtp::set_compile_rt_planes(rt));
     match variant_keyed(sha, base.stage, &base, 0, base.attrib_map, facts, &mut log) {
         Ok(v) => {
             *out = v;
@@ -4167,6 +4414,21 @@ pub fn uniform_variant(
         return -EINVAL;
     }
     let facts = Facts { lod_key: lod, vtx_key: vtx, uni_key: uni, ..Facts::of(&base) };
+    /* The attribute registers are `sh`'s: the draw fetches by the program's
+     * table (`gl::draw` `vertex_inputs(&p.rvs)`), and folding the keyed
+     * branch can leave an attribute only its dropped arm read, which would
+     * rank every later one four registers early (dEQP-GLES3
+     * shaders.random.all_features.vertex.28). Every location `sh` places is
+     * placed in the variant too (`abi::set_compile_placed_floor`). The
+     * floor follows from the source and the map, which the cache key
+     * already holds. */
+    struct Floor(u32);
+    impl Drop for Floor {
+        fn drop(&mut self) {
+            super::powervr::abi::set_compile_placed_floor(self.0);
+        }
+    }
+    let _floor = Floor(super::powervr::abi::set_compile_placed_floor(placed_locations(sh)));
     match variant_of(SHC_STAGE_VERTEX, &base, 0, base.attrib_map, facts, &mut log) {
         Ok(v) => {
             *out = v;
@@ -4176,12 +4438,72 @@ pub fn uniform_variant(
     }
 }
 
+/// The attribute locations `sh`'s record gives registers: one bit per row
+/// of its attribute table (a matrix has a row per column), the table the
+/// draw fetches by.
+fn placed_locations(sh: &ShcShader) -> u32 {
+    let rows = &sh.attribs[..(sh.num_attribs as usize).min(sh.attribs.len())];
+    rows.iter().filter(|r| r.location < 32).fold(0u32, |m, r| m | 1 << r.location)
+}
+
 /// The uniform key `sh` was compiled for ([`uniform_variant`]):
 /// [`UniKey::NONE`] for every other shader. For the GL core's host tests.
 pub fn uni_key_of(sh: &ShcShader) -> UniKey {
     // SAFETY: a live record is valid until its last holder releases it, and
     // the caller holds `sh`.
     record_of(sh).map_or(UniKey::NONE, |p| unsafe { (*p).uni_key })
+}
+
+/* ---- discards that only uniforms decide (kill_guard, issue #31633) -------- */
+
+/// The plan of fragment shader `sh`'s discards
+/// ([`super::kill_guard::KillGuards`]): the conditions around them that
+/// only uniforms decide, for a draw to ask with the values it has. The
+/// words it names are dwords of `sh`'s flat uniform array. `None` for a
+/// shader this back end did not compile (a precompiled row's too), a
+/// vertex shader, a variant, a shader with no discard, one whose discards no draw can know about (the
+/// module's rules), and a source the front end cannot run again.
+///
+/// A draw whose plan says [`super::kill_guard::Fate::NoKill`] takes the
+/// shader compiled without its discards: the sampler-state variant
+/// ([`online_sampler_variant`]) of a key with [`LodKey::no_kill`].
+///
+/// One front-end run; asked once per program, at its first draw. The plan
+/// is of the source alone, as [`uniform_sensitivity`]'s answer is: what the
+/// link folds into the stage (a varying its vertex shader writes a
+/// constant to) can only make a condition the plan left out decidable,
+/// never one it took wrong.
+pub fn kill_guards(sh: &ShcShader) -> Option<super::kill_guard::KillGuards> {
+    #[cfg(feature = "host-test")]
+    let _serial = store::test_lock();
+    if sh.uses_discard == 0 {
+        return None;
+    }
+    /* a record of this back end's own: the precompiled table has no row
+     * for the variant a plan asks for, so its shaders get no plan */
+    // SAFETY: a live record is valid until its last holder releases it, and
+    // the caller holds `sh`.
+    let rec = record_of(sh).map(|p| Base::of_record(unsafe { &*p }))?;
+    if rec.stage != SHC_STAGE_FRAGMENT || rec.blend_key != 0 || !rec.lod_key.is_none() {
+        return None;
+    }
+    struct Restore(LodKey, UniKey);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            crate::shaderc::set_compile_lod_key(self.0);
+            crate::shaderc::set_compile_uni_key(self.1);
+        }
+    }
+    let _restore =
+        Restore(crate::shaderc::set_compile_lod_key(LodKey::NONE), crate::shaderc::set_compile_uni_key(UniKey::NONE));
+    store::with_scratch(|a| {
+        let text = core::str::from_utf8(rec.source).ok().and_then(|s| a.alloc_str(s).ok())?;
+        let l = super::lower::compile_to_ir(a, super::sema::Stage::Fragment, text).ok()?;
+        /* constant conditions first, as every compile folds them */
+        let m = super::dead_branch::fold_module(a, &l.module).ok()?;
+        super::kill_guard::KillGuards::of(a, &m).ok()?
+    })
+    .flatten()
 }
 
 /* ---- registration -------------------------------------------------------- */
@@ -4481,5 +4803,60 @@ mod wide128_tests {
         let slots: Vec<_> = rows.iter().map(|o| o.slot).collect();
         assert!(slots.contains(&(4 + 4)), "the B,A plane's row: slots {slots:?}");
         assert_eq!(compile_rt_planes(), RtPlanes::NONE, "key put back");
+    }
+
+    /// The entry of both keys: either key empty is the single entry's record,
+    /// both keys chain the plane key and then the target key into a record
+    /// of neither single entry, and the code generator reads both.
+    #[test]
+    fn wide128_rt_variant_chains_both_keys_and_an_empty_key_is_the_single_entry() {
+        use super::super::vivante::wide128_rt::{compile_rt_planes, RtPlanes};
+        let _serial = store::test_lock();
+        let src = fs("uniform highp sampler2D s;", "o = texture(s, v_uv);");
+        let sh = compiled(SHC_STAGE_FRAGMENT, &src);
+        let mut log = [0 as c_char; 256];
+        let planes = wide128::Planes::NONE.with(0, 1);
+        let rt = RtPlanes::NONE.with(0);
+        let mut run = |f: &mut dyn FnMut(&mut ShcShader, &mut [c_char]) -> i32| {
+            let mut out = ShcShader::ZERO;
+            let rc = f(&mut out, &mut log);
+            // SAFETY: the entry point ends the log it wrote with a NUL.
+            let text = String::from_utf8_lossy(unsafe { cstr_bytes(log.as_ptr()) }).into_owned();
+            assert_eq!(rc, 0, "{text}");
+            out
+        };
+        let lod = LodKey::NONE;
+        let w = run(&mut |o, l| wide128_variant(&sh, planes, lod, o, l));
+        let r = run(&mut |o, l| rt_planes_variant(&sh, rt, lod, o, l));
+        let wn = run(&mut |o, l| wide128_rt_variant(&sh, planes, RtPlanes::NONE, lod, o, l));
+        let rn = run(&mut |o, l| wide128_rt_variant(&sh, wide128::Planes::NONE, rt, lod, o, l));
+        let plain = run(&mut |o, l| wide128_rt_variant(&sh, wide128::Planes::NONE, RtPlanes::NONE, lod, o, l));
+        assert_eq!(wn.priv_, w.priv_, "an empty target key is wide128_variant's record");
+        assert_eq!(rn.priv_, r.priv_, "an empty plane key is rt_planes_variant's record");
+        assert_eq!(plain.priv_, sh.priv_, "both empty: the plain record");
+        let both = run(&mut |o, l| wide128_rt_variant(&sh, planes, rt, lod, o, l));
+        let bs = base_of(&sh).unwrap();
+        let facts = Facts { lod_key: lod, ..Facts::of(&bs) };
+        let chained =
+            rt_record_key(planes_record_key(record_key(bs.glsl(), &ZeroList::EMPTY, bs.attrib_map, facts), planes), rt);
+        let bb = base_of(&both).unwrap();
+        assert_eq!(bb.sha, chained, "the plane key, then the target key");
+        for (single, what) in [(&w, "wide128_variant"), (&r, "rt_planes_variant"), (&sh, "the plain")] {
+            assert_ne!(bb.sha, base_of(single).unwrap().sha, "not {what}'s record key");
+            assert_ne!(both.priv_, single.priv_, "not {what}'s record");
+        }
+        let other = run(&mut |o, l| wide128_rt_variant(&sh, planes, RtPlanes::NONE.with(1), lod, o, l));
+        assert_ne!(other.priv_, both.priv_, "two target masks, two records");
+        assert_eq!(run(&mut |o, l| wide128_rt_variant(&sh, planes, rt, lod, o, l)).priv_, both.priv_, "found again");
+        /* both splits are in the code: the target's B,A store on output 4, and
+         * the companion unit sampled beside unit 0 */
+        let rows = &both.viv.out[..both.viv.num_out as usize];
+        let slots: Vec<_> = rows.iter().map(|o| o.slot).collect();
+        assert!(slots.contains(&(4 + 4)), "the B,A plane's row: slots {slots:?}");
+        let w_rows = &w.viv.out[..w.viv.num_out as usize];
+        assert!(!w_rows.iter().any(|o| o.slot == 4 + 4), "the plane key alone stores no B,A plane");
+        assert_ne!(both.usc_words(), r.usc_words(), "the look-up is split too");
+        assert_eq!(compile_rt_planes(), RtPlanes::NONE, "target key put back");
+        assert_eq!(wide128::compile_planes(), wide128::Planes::NONE, "plane key put back");
     }
 }

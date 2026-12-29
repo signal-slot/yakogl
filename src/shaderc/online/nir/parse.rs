@@ -38,7 +38,7 @@ use super::*;
 use crate::shaderc::online::arena::Arena;
 
 /// Every intrinsic of the generated table, to find one by Mesa's name.
-pub const INTRINSICS: [NirIntrinsic; 49] = [
+pub const INTRINSICS: [NirIntrinsic; 60] = [
     NirIntrinsic::AtestPan,
     NirIntrinsic::BlendPan,
     NirIntrinsic::BlendReturnPan,
@@ -51,6 +51,7 @@ pub const INTRINSICS: [NirIntrinsic; 49] = [
     NirIntrinsic::DeclReg,
     NirIntrinsic::Demote,
     NirIntrinsic::DemoteIf,
+    NirIntrinsic::LeaAttrPan,
     NirIntrinsic::LeaBufPan,
     NirIntrinsic::LoadAttributePan,
     NirIntrinsic::LoadBarycentricPixel,
@@ -69,6 +70,8 @@ pub const INTRINSICS: [NirIntrinsic; 49] = [
     NirIntrinsic::LoadNoperspectiveVaryingsPan,
     NirIntrinsic::LoadPixelCoord,
     NirIntrinsic::LoadPointCoord,
+    NirIntrinsic::LoadRawVertexIdPan,
+    NirIntrinsic::LoadRawVertexOffsetPan,
     NirIntrinsic::LoadReg,
     NirIntrinsic::LoadSampleId,
     NirIntrinsic::LoadScratch,
@@ -77,6 +80,7 @@ pub const INTRINSICS: [NirIntrinsic; 49] = [
     NirIntrinsic::LoadUbo,
     NirIntrinsic::LoadVarBufFlatPan,
     NirIntrinsic::LoadVarBufPan,
+    NirIntrinsic::LoadVarFlatPan,
     NirIntrinsic::LoadVarPan,
     NirIntrinsic::LoadVarSpecialPan,
     NirIntrinsic::LoadVertexId,
@@ -84,10 +88,17 @@ pub const INTRINSICS: [NirIntrinsic; 49] = [
     NirIntrinsic::LoadViewportScale,
     NirIntrinsic::StoreDeref,
     NirIntrinsic::StoreGlobal,
+    NirIntrinsic::StoreGlobalCvtPan,
     NirIntrinsic::StoreGlobalPsizPan,
     NirIntrinsic::StoreOutput,
     NirIntrinsic::StoreReg,
     NirIntrinsic::StoreScratch,
+    NirIntrinsic::Texc0Pan,
+    NirIntrinsic::Texc1Pan,
+    NirIntrinsic::Texc2Pan,
+    NirIntrinsic::Texs2dPan,
+    NirIntrinsic::TexsCubePan,
+    NirIntrinsic::ZsEmitPan,
 ];
 
 /// `gl_system_value` in its order (shader_enums.h:613-977), the names

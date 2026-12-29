@@ -4,4 +4,5 @@
 # Cause: glBlitFramebuffer from the default framebuffer (the sRGB8_ALPHA8 blits to it are gc-srgb-target) (RC8, board) (cause id gc-blit-default-fb of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
 # issue: none yet
 # Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+@commit 5b091df8
 dEQP-GLES3.functional.fbo.blit.default_framebuffer.*_blit_from_default	Image comparison failed

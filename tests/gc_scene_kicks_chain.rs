@@ -16,6 +16,12 @@
 //! takes a tiled shadow over its depth texture, W12a's shadow arm). Shadow
 //! does not move.
 //!
+//! Every scene runs on linear storage (`gc_scenes::twin_storage`, owned
+//! tiled storage off, the back end's default): the knobs measured here act
+//! on the GL core's linear textures only, and with owned storage every 2D
+//! colour texture these scenes render into is TILED and rendered in place
+//! (issue #24, f27479ed9), which leaves them nothing to act on.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_scene_kicks_chain -- --nocapture
 //! ```
@@ -49,7 +55,7 @@ fn set(chain: bool, c5: bool, on: bool) {
 fn frame(chain: bool, c5: bool, gpu: Gpu, scene: fn() -> Box<dyn FnMut()>) -> (Counts, StreamCounts) {
     let _k = KNOB.lock().unwrap_or_else(|e| e.into_inner());
     set(chain, c5, true);
-    let r = std::panic::catch_unwind(|| run_full(gpu, scene, Hooks::default()));
+    let r = std::panic::catch_unwind(|| run_full(gpu, scene, twin_hooks()));
     set(false, false, false);
     let (frames, _, streams) = r.unwrap_or_else(|e| std::panic::resume_unwind(e));
     assert!(frames.windows(2).all(|w| w[0] == w[1]), "the counted frames differ: {frames:?}");

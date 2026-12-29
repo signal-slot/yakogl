@@ -22,8 +22,11 @@
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_tf_sampler
 //! ```
 
-#![cfg(feature = "host-test")]
-#![cfg_attr(any(feature = "report-es2", not(feature = "shaderc-online")), allow(dead_code, unused_imports))]
+/* every test needs the ES 2.0 report or the in-process compiler: in a
+ * feature set with neither the crate holds no test, and a row naming it
+ * would run an empty binary (tools/check_live_tests.py reads this line) */
+#![cfg(all(feature = "host-test", any(feature = "report-es2", feature = "shaderc-online")))]
+#![cfg_attr(feature = "report-es2", allow(dead_code, unused_imports))]
 
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;

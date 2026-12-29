@@ -1,0 +1,45 @@
+shader: MESA_SHADER_VERTEX
+source_blake3: {0x01938452, 0x975318fe, 0xadc18254, 0xd75e2230, 0x3734daed, 0x89511e16, 0x34ca0dfd, 0x8bf1d2a2}
+next_stage: MESA_SHADER_FRAGMENT
+num_textures: 1
+inputs_read: 15
+outputs_written: 0
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x30
+bit_sizes_int: 0x20
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D u_s0 (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 v_c (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x2   %0 = undefined
+    32     %1 = load_const (0x3f000000 = 0.500000)
+    32     %2 = load_const (0x00000000 = 0.000000)
+    32     %3 = mov %1 (0x3f000000)
+    32x2   %4 = mov %3.xx
+    32x2   %5 = vec2 %0.x, %4.y
+    32     %6 = deref_var &a_pos (shader_in highp vec4)
+    32x4   %7 = @load_deref (%6) (access=none)
+    32     %8 = mov %7.x
+    32x2   %9 = mov %8.xx
+    32x2  %10 = vec2 %9.x, %5.y
+    32    %11 = deref_var &v_c (shader_out highp vec4)
+    32    %12 = deref_var &u_s0 (uniform lowp sampler2D)
+    32x2  %13 = mov %10
+    32    %14 = mov %2 (0x0)
+    16x4  %15 = (float16)txl %12 (texture_deref), %12 (sampler_deref), %13 (coord), %14 (lod), 2D
+    32x4  %16 = f2f32 %15
+                @store_deref (%11, %16) (wrmask=xyzw, access=none)
+    32    %17 = deref_var &gl_Position (shader_out highp vec4)
+    32    %18 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %19 = @load_deref (%18) (access=none)
+                @store_deref (%17, %19) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+

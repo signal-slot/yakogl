@@ -383,8 +383,8 @@ mod es3 {
     use yakogl::backend::{GLES_SURF_R32I, GLES_SURF_RGBA8888, GLES_SURF_RGBA8UI};
 
     /// The limits are the back end's: 4 with a four-target back end, the
-    /// build's own count without one (4 on the PowerVR and the GC7000, 3 on
-    /// the V3D), and 3 with a three-target one.
+    /// build's own count without one (4 on the PowerVR, the GC7000 and the
+    /// V3D), and 3 with a three-target one.
     #[test]
     #[cfg_attr(
         feature = "gpu-mali",
@@ -398,7 +398,10 @@ mod es3 {
         assert_eq!(geti(GL_DRAW_BUFFER0 + 4), Err(GL_INVALID_ENUM), "past GL_MAX_DRAW_BUFFERS");
         backend::HOST_DRAW_TARGETS.store(0, Ordering::Relaxed);
         let own = backend::DRAW_TARGETS as GLint;
-        assert_eq!(own, if cfg!(any(feature = "gpu-powervr", feature = "gpu-vivante")) { 4 } else { 3 });
+        assert_eq!(
+            own,
+            if cfg!(any(feature = "gpu-powervr", feature = "gpu-vivante", feature = "gpu-v3d")) { 4 } else { 3 }
+        );
         assert_eq!(geti(GL_MAX_DRAW_BUFFERS), Ok(own));
         assert_eq!(geti(GL_MAX_COLOR_ATTACHMENTS), Ok(own));
         assert_eq!(geti(GL_DRAW_BUFFER0 + own as GLenum), Err(GL_INVALID_ENUM));

@@ -104,8 +104,8 @@ fn rig_up_hz(chunks: u64, initial: u32, reserved: u64, timer_hz: u32) -> (Rig, R
 
 fn no_delay(_: u32) {}
 
-/// The group comes up as Z4's does, over the four regions, and the two
-/// queries answer the device and the heap.
+/// The group comes up as Z4's does, over the four regions, and the
+/// queries answer the device, the heap and the thread counts.
 #[test]
 fn the_osal_comes_up_and_answers_the_two_queries() {
     let r = rig();
@@ -124,7 +124,19 @@ fn the_osal_comes_up_and_answers_the_two_queries() {
     assert_eq!(g.core_features & 0xff, 0);
     let h = r.osal.heap().unwrap();
     assert_eq!((h.ctx_gpu, h.first_chunk_gpu, h.chunk_size), (HEAP_POOL_VA, HEAP_CHUNK_VA, HEAP_CHUNK_SIZE));
+    // OSAL_QUERY_MALI_THREADS: THREAD_MAX_THREADS and SHADER_PRESENT as
+    // read, the backend's T6 answers (src/core/osal/mali.rs)
+    let t = r.osal.threads().unwrap();
+    assert_eq!((t.max_threads, t.reserved, t.shader_present), (2048, 0, 0x50005));
     assert_eq!(r.osal.fences(), (0, 0));
+}
+
+/// No thread counts before the group is up: the query is then refused
+/// (`yd_t6_osal_threads`' `-EINVAL`) and the backend refuses only a
+/// program that uses thread-local storage.
+#[test]
+fn the_thread_counts_wait_for_the_group() {
+    assert_eq!(Osal::EMPTY.threads(), None);
 }
 
 /// Pages come first fit from the carve-out's start; a free is held until

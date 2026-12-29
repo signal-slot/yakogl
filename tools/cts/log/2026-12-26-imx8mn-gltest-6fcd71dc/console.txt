@@ -1,0 +1,1074 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# first-light2 on the i.MX 8M Nano EVK at 6fcd71dc (uboot-loady, gl_test case 266 alone): the whole UART2 console of the run, from NXP's login through U-Boot, loady, the image and its reset to NXP's login again; host timestamps (UTC); escape sequences, YMODEM reply bytes, session ids, the shell prompt's host and one e-mail address removed
+22:08:57 
+22:08:57 imx8mnevk login: root
+22:09:00 <root shell>:~# reboot
+22:09:00 <root shell>:~#          Stopping [0;1;3         Stopping Session c2 of User root...
+22:09:00 [  OK  ] Removed slice Slice /system/modprobe.
+22:09:00 [  OK  ] Stopped target Graphical Interface.
+22:09:00 [  OK  ] Stopped target Multi-User System.
+22:09:00 [  OK  ] Stopped target Login Prompts.
+22:09:00 [  OK  ] Stopped target Host and Network Name Lookups.
+22:09:00 [  OK  ] Stopped target RPC Port Mapper.
+22:09:00 [  OK  ] Stopped target Sound Card.
+22:09:00 [  OK  ] Stopped target Timer Units.
+22:09:00 [  OK  ] Stopped Daily rotation of log files.
+22:09:01 [  OK  ] Stopped Daily Cleanup of Temporary Directories.
+22:09:01 [  OK  ] Stopped target System Time Set.
+22:09:01 [  OK  ] Stopped target Hardware activated USB gadget.
+22:09:01          Stopping Save/Restore Sound Card State...
+22:09:01          Stopping Job spooling tools...
+22:09:01          Stopping Avahi mDNS/DNS-SD Stack...
+22:09:01          Stopping containerd container runtime...
+22:09:01          Stopping Periodic Command Scheduler...
+22:09:01          Stopping Linux Firmware Loader Daemon...
+22:09:01          Stopping Getty on tty1...
+22:09:01          Stopping Network Time Service...
+22:09:01          Stopping Telephony service...
+22:09:01          Stopping Parsec Service...
+22:09:01          Stopping PipeWire Multimedia Service...
+22:09:01 [  OK  ] Stopped Start psplash-systemd progress communication helper.
+22:09:01 [  OK  ] Stopped Start psplash boot splash screen.
+22:09:01 [  OK  ] Removed slice Slice /system/psplash-start.
+22:09:01          Stopping Seat management daemon...
+22:09:01          Stopping Serial Getty on ttymxc1...
+22:09:01          Stopping System Logging Service...
+22:09:01          Stopping Hostname Service...
+22:09:01          Stopping Enable Persistent Storage in systemd-networkd...
+22:09:01          Stopping Load/Save OS Random Seed...
+22:09:01 [  OK  ] Stopped Load udev Rules from Credentials.
+22:09:01          Stopping Weston, a Wayland compositor, as a system service...
+22:09:01 [  OK  ] Stopped OpenSSH Key Generation.
+22:09:01 [  OK  ] Stopped Job spooling tools.
+22:09:01 [  OK  ] Stopped Periodic Command Scheduler.
+22:09:01 [  OK  ] Stopped Linux Firmware Loader Daemon.
+22:09:01 [  OK  ] Stopped Telephony service.
+22:09:01 [  OK  ] Stopped Parsec Service.
+22:09:01 [  OK  ] Stopped PipeWire Multimedia Service.
+22:09:01 [  OK  ] Stopped Seat management daemon.
+22:09:01 [  OK  ] Stopped System Logging Service.
+22:09:02 [  OK  ] Stopped Avahi mDNS/DNS-SD Stack.
+22:09:02 [  OK  ] Stopped Network Time Service.
+22:09:02 [  OK  ] Stopped containerd container runtime.
+22:09:02 [  OK  ] Stopped Getty on tty1.
+22:09:02 [  OK  ] Stopped Serial Getty on ttymxc1.
+22:09:02 [!p]3008;end=ba2d7773c1664a728eee98[  OK  ] Stopped Hostname Service.
+22:09:02 [  OK  ] Stopped Weston, a Wayland compositor, as a system service.
+22:09:02 [  OK  ] Stopped Save/Restore Sound Card State.
+22:09:02 [  OK  ] Stopped Load/Save OS Random Seed.
+22:09:02 [  OK  ] Stopped Session c2 of User root.
+22:09:02 [  OK  ] Stopped Session c1 of User root.
+22:09:02 [  OK  ] Removed slice Slice /system/getty.
+22:09:02 [  OK  ] Removed slice Slice /system/serial-getty.
+22:09:02          Stopping Permit User Sessions...
+22:09:02          Stopping User Manager for UID 0...
+22:09:02 [  OK  ] Stopped Enable Persistent Storage in systemd-networkd.
+22:09:02 [  OK  ] Stopped Permit User Sessions.
+22:09:02 [  OK  ] Stopped target Network.
+22:09:02 [  OK  ] Stopped target Remote File Systems.
+22:09:02          Stopping Connection service...
+22:09:02          Stopping Network Management...
+22:09:02 [  OK  ] Stopped Load JSON user/group Records from Credentials.
+22:09:02 [  OK  ] Stopped User Manager for UID 0.
+22:09:02 [  OK  ] Stopped Network Management.
+22:09:02 [  OK  ] Stopped Connection service.
+22:09:02 [  OK  ] Stopped target Preparation for Network.
+22:09:02 [  OK  ] Stopped IPv6 Packet Filtering Framework.
+22:09:02 [  OK  ] Stopped IPv4 Packet Filtering Framework.
+22:09:02 [  OK  ] Stopped Generate Network Units from Kernel Command Line.
+22:09:02          Stopping User Runtime Directory /run/user/0...
+22:09:03 [  OK  ] Unmounted /run/user/0.
+22:09:03 [  OK  ] Stopped User Runtime Directory /run/user/0.
+22:09:03 [  OK  ] Removed slice User Slice of UID 0.
+22:09:03          Stopping D-Bus System Message Bus...
+22:09:03          Stopping User Login Management...
+22:09:03 [  OK  ] Stopped D-Bus System Message Bus.
+22:09:03 [  OK  ] Stopped User Login Management.
+22:09:03 [  OK  ] Stopped target Basic System.
+22:09:03 [  OK  ] Stopped target Path Units.
+22:09:03 [  OK  ] Stopped Dispatch Password Requests to Console Directory Watch.
+22:09:03 [  OK  ] Stopped Forward Password Requests to Wall Directory Watch.
+22:09:03 [  OK  ] Stopped target Slice Units.
+22:09:03 [  OK  ] Removed slice User and Session Slice.
+22:09:03 [  OK  ] Stopped target Socket Units.
+22:09:03 [  OK  ] Closed Avahi mDNS/DNS-SD Stack Activation Socket.
+22:09:03 [  OK  ] Closed D-Bus System Message Bus Socket.
+22:09:03 [  OK  ] Closed Docker Socket for the API.
+22:09:03 [  OK  ] Closed PC/SC Smart Card Daemon Activation Socket.
+22:09:03 [  OK  ] Closed PipeWire Multimedia System Manager Socket.
+22:09:03 [  OK  ] Closed PipeWire Multimedia System Socket.
+22:09:03 [  OK  ] Closed OpenSSH Server Socket (systemd-ssh-generator, AF_UNIX Local).
+22:09:03 [  OK  ] Closed sshd.socket.
+22:09:03 [  OK  ] Closed Syslog Socket.
+22:09:03 [  OK  ] Closed Hostname Service Socket.
+22:09:03 [  OK  ] Closed User Login Management Varlink Socket.
+22:09:03 [  OK  ] Closed Console Output Muting Service Socket.
+22:09:03 [  OK  ] Closed Network Management Resolve Hook Socket.
+22:09:03 [  OK  ] Closed Network Management Varlink Socket.
+22:09:03 [  OK  ] Closed Network Management Netlink Socket.
+22:09:03 [  OK  ] Closed Weston socket.
+22:09:03 [  OK  ] Stopped target System Initialization.
+22:09:03          Stopping Network Name Resolution...
+22:09:03          Stopping Network Time Synchronization...
+22:09:03          Stopping Record System Boot/Shutdown in UTMP...
+22:09:03          Stopping TEE Supplicant on teepriv0...
+22:09:03 [  OK  ] Stopped Network Time Synchronization.
+22:09:03 [  OK  ] Stopped Network Name Resolution.
+22:09:03 [  OK  ] Stopped Record System Boot/Shutdown in UTMP.
+22:09:03 [  OK  ] Closed Resolve Monitor Varlink Socket.
+22:09:03 [  OK  ] Closed Resolve Service Varlink Socket.
+22:09:03 [  OK  ] Stopped Apply Kernel Variables.
+22:09:03 [  OK  ] Stopped Load Kernel Modules.
+22:09:03 [  OK  ] Stopped Create System Files and Directories.
+22:09:03 [  OK  ] Stopped target Local File Systems.
+22:09:03          Unmounting /run/media/boot-mmcblk2p1...
+22:09:03          Unmounting Temporary Directory /tmp...
+22:09:03          Unmounting /var/volatile...
+22:09:03 [  OK  ] Stopped TEE Supplicant on teepriv0.
+22:09:03 [  OK  ] Unmounted /run/media/boot-mmcblk2p1.
+22:09:03 [  OK  ] Unmounted Temporary Directory /tmp.
+22:09:03 [  OK  ] Unmounted /var/volatile.
+22:09:03 [  OK  ] Removed slice Slice /system/tee-supplicant.
+22:09:03 [  OK  ] Stopped target Swaps.
+22:09:03 [  OK  ] Reached target Unmount All Filesystems.
+22:09:03 [  OK  ] Stopped File System Check on /dev/mmcblk2p1.
+22:09:03 [  OK  ] Removed slice Slice /system/systemd-fsck.
+22:09:03 [  OK  ] Stopped target Preparation for Local File Systems.
+22:09:03 [  OK  ] Stopped Remount Root and Kernel File Systems.
+22:09:03 [  OK  ] Stopped Create Static Device Nodes in /dev.
+22:09:03 [  OK  ] Stopped Create Static Device Nodes in /dev gracefully.
+22:09:03 [  OK  ] Reached target System Shutdown.
+22:09:03 [  OK  ] Reached target Late Shutdown Services.
+22:09:03 [  OK  ] Finished System Reboot.
+22:09:03 [  OK  ] Reached target System Reboot.
+22:09:03 [   38.911080] watchdog: watchdog0: watchdog did not stop!
+22:09:04 [   38.943867] systemd-shutdown[1]: Using hardware watchdog /dev/watchdog0: 'imx2+ watchdog', version 0.
+22:09:04 [   38.953185] systemd-shutdown[1]: Watchdog running with a hardware timeout of 1min.
+22:09:04 [   38.975566] systemd-shutdown[1]: Syncing filesystems and block devices.
+22:09:04 [   38.987881] systemd-shutdown[1]: Sending SIGTERM to remaining processes...
+22:09:04 [   39.017358] systemd-journald[149]: Received SIGTERM from PID 1 (systemd-shutdow).
+22:09:04 [   39.053722] systemd-shutdown[1]: Sending SIGKILL to remaining processes...
+22:09:04 [   39.074201] systemd-shutdown[1]: Unmounting file systems.
+22:09:04 [   39.083501] (sd-umount)[713]: Unmounting '/run/credentials/systemd-journald.service'.
+22:09:04 [   39.093612] (sd-remount)[714]: Remounting '/' read-only with options ''.
+22:09:04 [   39.137671] EXT4-fs (mmcblk2p2): re-mounted d6c7e1ce-82cf-451b-8650-21b84f48f2b3 ro.
+22:09:04 [   39.153969] systemd-shutdown[1]: All filesystems unmounted.
+22:09:04 [   39.159616] systemd-shutdown[1]: Deactivating swaps.
+22:09:04 [   39.164667] systemd-shutdown[1]: All swaps deactivated.
+22:09:04 [   39.169981] systemd-shutdown[1]: Detaching loop devices.
+22:09:04 [   39.181715] systemd-shutdown[1]: All loop devices detached.
+22:09:04 [   39.187329] systemd-shutdown[1]: Stopping MD devices.
+22:09:04 [   39.192838] systemd-shutdown[1]: All MD devices stopped.
+22:09:04 [   39.198184] systemd-shutdown[1]: Detaching DM devices.
+22:09:04 [   39.203594] systemd-shutdown[1]: All DM devices detached.
+22:09:04 [   39.209011] systemd-shutdown[1]: All filesystems, swaps, loop devices, MD devices and DM devices detached.
+22:09:04 [   39.218695] watchdog: watchdog0: watchdog did not stop!
+22:09:04 [   39.228611] systemd-shutdown[1]: Syncing filesystems and block devices.
+22:09:04 [   39.235450] systemd-shutdown[1]: Rebooting.
+22:09:04 [   39.269404] caam_keygen unregistered
+22:09:04 [   39.285460] failed to disconnect on suspend
+22:09:04 [   39.292524] ci_hdrc ci_hdrc.0: remove, state 4
+22:09:04 [   39.297004] usb usb1: USB disconnect, device number 1
+22:09:04 [   39.302880] ci_hdrc ci_hdrc.0: USB bus 1 deregistered
+22:09:04 [   39.336402] imx2-wdt 30280000.watchdog: Device shutdown.
+22:09:04 [   39.344515] kvm: exiting hardware virtualization
+22:09:04 [   39.349488] reboot: Restarting system
+22:09:04 
+22:09:04 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+22:09:04 DDRINFO: start DRAM init
+22:09:04 DDRINFO: DRAM rate 3200MTS
+22:09:05 DDRINFO:ddrphy calibration done
+22:09:05 DDRINFO: ddrmix config done
+22:09:05 SEC0:  RNG instantiated
+22:09:05 Normal Boot
+22:09:05 Trying to boot from BOOTROM
+22:09:05 Boot Stage: Primary boot
+22:09:05 image offset 0x0, pagesize 0x200, ivt offset 0x0
+22:09:05 NOTICE:  Do not release JR0 to NS as it can be used by HAB
+22:09:05 NOTICE:  BL31: v2.14.1(release):lf-6.18.20-2.0.0-rc1-5-g0779f89a5
+22:09:05 NOTICE:  BL31: Built : 12:42:19, Jun  8 2026
+22:09:05 
+22:09:05 
+22:09:05 U-Boot 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+22:09:05 
+22:09:05 CPU:   NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz
+22:09:05 CPU:   Consumer temperature grade (0C to 95C) at 46C
+22:09:05 Model: NXP i.MX8MNano EVK board
+22:09:05 DRAM:  2 GiB
+22:09:05 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x52]
+22:09:05 Power supply on USB2
+22:09:05 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x50]
+22:09:05 Core:  224 devices, 36 uclasses, devicetree: separate
+22:09:05 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+22:09:05 Loading Environment from MMC... Reading from MMC(2)... *** Warning - bad CRC, using default environment
+22:09:05 
+22:09:05 [*]-Video Link 0 (1920 x 1080)
+22:09:05 	[0] lcdif@32e00000, video
+22:09:05 	[1] dsi@32e10000, video_bridge
+22:09:05 	[2] adv7535@3d, panel
+22:09:05 In:    serial
+22:09:05 Out:   serial
+22:09:05 Err:   serial
+22:09:05 SEC0:  RNG instantiated
+22:09:05 switch to partitions #0, OK
+22:09:05 mmc2(part 0) is current device
+22:09:05 flash target is MMC:2
+22:09:06 Net:   eth0: ethernet@30be0000
+22:09:06 Fastboot: Normal
+22:09:06 
+22:09:06 Normal Boot
+22:09:06 Hit any key to stop autoboot: 2Hit any key to stop autoboot: 0
+22:09:06 u-boot=> <INTERRUPT>
+22:09:06 u-boot=> loady 0x60000000
+22:09:06 ## Ready for binary (ymodem) download to 0x60000000 at 115200 bps...
+22:17:54 CCC## Total Size      = 0x00327730 = 3307312 Bytes
+22:17:54 ## Start Addr      = 0x60000000
+22:17:54 u-boot=> crc32 0x60000000 0x327730
+22:17:54 crc32 for 60000000 ... 6032772f ==> d1af4a10
+22:17:54 u-boot=> dcache off
+22:17:55 u-boot=> icache off
+22:17:55 u-boot=> go 0x60000000
+22:17:55 ## Starting application at 0x60000000 ...
+22:17:55 gc_power: imx8mn gpu at 0x38000000, ccm 0x30380000, gpc 0x303a0000, src pulsed
+22:17:55 gc_power: step 1 roots
+22:17:55 gc_power: step 2 gates
+22:17:55 gc_power: step 3 gpumix
+22:17:55 gc_power: step 4 src reset
+22:17:55 gc_power: step 5 handshake
+22:17:55 gc_power: GPC: gpumix on
+22:17:55 gc_power: step 6 settle
+22:17:55 gc_power: imx8mn gpu power: roots 0xf gates 0x3 was_down 0x0 adb_no_ack false reset true
+22:17:55 gc_power: imx8mn power-up rc=0
+22:17:55 I: identity 0x14010000: GC7000 rev 0x6203 product 0x70003 customer 0x4 eco 0 (built 20180816 09364500)
+22:17:55 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+22:17:55 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+22:17:55 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+22:17:55 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+22:17:55 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+22:17:55 I: GC7000 bring-up milestone 1 complete (Rust; core clock 600000000 Hz, carveout 0x80000000+128M)
+22:17:55 *** Booting Zephyr OS build af17c0c8aa2a ***
+22:17:55 yk-record: 594b0502 000000a1 00000054 00000002
+22:17:55 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+22:17:55 Secondary CPU core 1 (MPID:0x1) is up
+22:17:55 Secondary CPU core 2 (MPID:0x2) is up
+22:17:55 Secondary CPU core 3 (MPID:0x3) is up
+22:17:55 I: gc_gl_test: case 266 on the GC7000UL
+22:17:55 yk-record: 594b0503 00000101 0000006b 00000003
+22:17:55 yk-record: 594b0504 00000101 0000006f 00000004
+22:17:55 yk-record: 594b0505 00000102 00000074 00000005
+22:17:55 I: carveout: 0x80000000 (128 MiB) at 0x68000000
+22:17:55 yk-record: 594b0506 00000103 0000007c 00000006
+22:17:55 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+22:17:55 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+22:17:55 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+22:17:55 yk-record: 594b0507 00000104 0000009d 00000007
+22:17:55 I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+22:17:55 yk-record: 594b0508 00000105 000000ad 00000008
+22:17:55 I: irq 35 connected
+22:17:55 yk-record: 594b0509 00000106 000000b3 00000009
+22:17:55 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+22:17:55 yk-record: 594b050a 00000107 000000be 0000000a
+22:17:55 I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+22:17:55 yk-record: 594b050b 00000108 000000c8 0000000b
+22:17:55 I: render service up: 30 events, pool 130688 KiB free
+22:17:55 gl_test: start (case=266 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+22:17:55 yk-record: 594b050c 00000101 000000d7 0000000c
+22:17:55 yk-record: 594b050d 00000101 000000db 0000000d
+22:17:55 I: osal(gc): ready
+22:17:55 gl_test:   offscreen800: program linked = 0x00000001  want 0x00000001  ok  [check 1]
+22:17:55 gl_test:   offscreen800: framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 2]
+22:17:55 gl_test:   offscreen800: error after the draws = 0x00000000  want 0x00000000  ok  [check 3]
+22:17:56 gl_test: offscreen800: compared clear 387925, texture 39137, colour 41737, mask 153736 px, not compared 17465 px, worst channel difference 1
+22:17:56 gl_test:   offscreen800: pixels off     = 0x00000000  want 0x00000000  ok  [check 4]
+22:17:56 gl_test:   offscreen800: reference compares nearly all = 0x00000001  want 0x00000001  ok  [check 5]
+22:17:56 gl_test:   offscreen800: all four regions compared = 0x00000001  want 0x00000001  ok  [check 6]
+22:17:56 gl_test: case 266 offscreen800: PASS
+22:17:56 gl_test: done
+22:17:56 I: gc_gl_test: the suite took 0 s
+22:17:56 osal(gc): pending frees: high-water 0/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept), held peak 0 KiB
+22:17:56 osal(gc): ds surfaces peak 1/32, ds bytes peak 2768896, ds given up 0, ds refused 0 (all live 0, no surface 0)
+22:17:56 osal(gc): log: 0 causes logged once, 0 repeats not printed
+22:17:56 yk-record: 594b010e 010aff01 00000006 00000000
+22:17:56 I: gc_gl_test: PASS
+22:17:56 I: resetting the SoC
+22:17:56 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+22:17:56 DDRINFO: start DRAM init
+22:17:56 DDRINFO: DRAM rate 3200MTS
+22:17:57 DDRINFO:ddrphy calibration done
+22:17:57 DDRINFO: ddrmix config done
+22:17:57 SEC0:  RNG instantiated
+22:17:57 Normal Boot
+22:17:57 Trying to boot from BOOTROM
+22:17:57 Boot Stage: Primary boot
+22:17:57 image offset 0x0, pagesize 0x200, ivt offset 0x0
+22:17:57 NOTICE:  Do not release JR0 to NS as it can be used by HAB
+22:17:57 NOTICE:  BL31: v2.14.1(release):lf-6.18.20-2.0.0-rc1-5-g0779f89a5
+22:17:57 NOTICE:  BL31: Built : 12:42:19, Jun  8 2026
+22:17:57 
+22:17:57 
+22:17:57 U-Boot 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+22:17:57 
+22:17:57 CPU:   NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz
+22:17:57 CPU:   Consumer temperature grade (0C to 95C) at 46C
+22:17:57 Model: NXP i.MX8MNano EVK board
+22:17:57 DRAM:  2 GiB
+22:17:57 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x52]
+22:17:57 Power supply on USB2
+22:17:57 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x50]
+22:17:57 Core:  224 devices, 36 uclasses, devicetree: separate
+22:17:57 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+22:17:57 Loading Environment from MMC... Reading from MMC(2)... *** Warning - bad CRC, using default environment
+22:17:57 
+22:17:57 [*]-Video Link 0 (1920 x 1080)
+22:17:57 	[0] lcdif@32e00000, video
+22:17:57 	[1] dsi@32e10000, video_bridge
+22:17:57 	[2] adv7535@3d, panel
+22:17:57 In:    serial
+22:17:57 Out:   serial
+22:17:57 Err:   serial
+22:17:57 SEC0:  RNG instantiated
+22:17:57 switch to partitions #0, OK
+22:17:57 mmc2(part 0) is current device
+22:17:57 flash target is MMC:2
+22:17:58 Net:   eth0: ethernet@30be0000
+22:17:58 Fastboot: Normal
+22:17:58 
+22:17:58 Normal Boot
+22:18:00 Hit any key to stop autoboot: 2Hit any key to stop autoboot: 1Hit any key to stop autoboot: 0
+22:18:00 Working FDT set to 43000000
+22:18:00 Scanning for bootflows in all bootdevs
+22:18:00 Seq  Method       State   Uclass    Part  Name                      Filename
+22:18:00 ---  -----------  ------  --------  ----  ------------------------  ----------------
+22:18:00 Scanning global bootmeth 'efi_mgr':
+22:18:00 MMC: no card present
+22:18:00 Unable to open OP-TEE session (err=-5)
+22:18:00 mm_communicate failed!
+22:18:01 USB EHCI 1.00
+22:18:02 Bus usb@32e40000: 1 USB Device(s) found
+22:18:02 No bootdevs for 'usb0'
+22:18:02 Scanning bootdev 'mmc@30b50000.bootdev':
+22:18:02 MMC: no card present
+22:18:02 MMC: no card present
+22:18:02 MMC: no card present
+22:18:02 MMC: no card present
+22:18:02 Scanning bootdev 'mmc@30b60000.bootdev':
+22:18:02 Unknown uclass 'dhcp' in label
+22:18:02 No more bootdevs
+22:18:02 ---  -----------  ------  --------  ----  ------------------------  ----------------
+22:18:02 (0 bootflows, 0 valid)
+22:18:02 Running BSP bootcmd ...
+22:18:02 switch to partitions #0, OK
+22:18:02 mmc2(part 0) is current device
+22:18:02 35678720 bytes read in 138 ms (246.6 MiB/s)
+22:18:02 Booting from mmc ...
+22:18:02 41767 bytes read in 13 ms (3.1 MiB/s)
+22:18:02 ## Flattened Device Tree blob at 43000000
+22:18:02    Booting using the fdt blob at 0x43000000
+22:18:02 Working FDT set to 43000000
+22:18:02    Loading Device Tree to 000000004fff2000, end 000000004ffff326 ... OK
+22:18:02 Working FDT set to 4fff2000
+22:18:02 
+22:18:02 Starting kernel ...
+22:18:02 
+22:18:02 [    0.000000] Booting Linux on physical CPU 0x0000000000 [0x410fd034]
+22:18:03 [    0.000000] Linux version 6.18.20-2.0.0-gb096ce610e95 (oe-user@oe-host) (aarch64-poky-linux-gcc (GCC) 15.2.0, GNU ld (GNU Binutils) 2.46) #1 SMP PREEMPT Tue Jun  9 02:25:20 UTC 2026
+22:18:03 [    0.000000] KASLR enabled
+22:18:03 [    0.000000] Machine model: NXP i.MX8MNano EVK board
+22:18:03 [    0.000000] efi: UEFI not found.
+22:18:03 [    0.000000] Reserved memory: created CMA memory pool at 0x0000000058000000, size 640 MiB
+22:18:03 [    0.000000] OF: reserved mem: initialized node linux,cma, compatible id shared-dma-pool
+22:18:03 [    0.000000] OF: reserved mem: 0x0000000058000000..0x000000007fffffff (655360 KiB) map reusable linux,cma
+22:18:03 [    0.000000] OF: reserved mem: 0x0000000057e00000..0x0000000057ffffff (2048 KiB) nomap non-reusable optee_shm@57e00000
+22:18:03 [    0.000000] OF: reserved mem: 0x0000000056000000..0x0000000057dfffff (30720 KiB) nomap non-reusable optee_core@56000000
+22:18:03 [    0.000000] NUMA: Faking a node at [mem 0x0000000040000000-0x00000000bfffffff]
+22:18:03 [    0.000000] NODE_DATA(0) allocated [mem 0xbfbe0040-0xbfbe2bbf]
+22:18:03 [    0.000000] Zone ranges:
+22:18:03 [    0.000000]   DMA      [mem 0x0000000040000000-0x00000000bfffffff]
+22:18:03 [    0.000000]   DMA32    empty
+22:18:03 [    0.000000]   Normal   empty
+22:18:03 [    0.000000] Movable zone start for each node
+22:18:03 [    0.000000] Early memory node ranges
+22:18:03 [    0.000000]   node   0: [mem 0x0000000040000000-0x0000000055ffffff]
+22:18:03 [    0.000000]   node   0: [mem 0x0000000058000000-0x00000000bfffffff]
+22:18:03 [    0.000000] Initmem setup node 0 [mem 0x0000000040000000-0x00000000bfffffff]
+22:18:03 [    0.000000] On node 0, zone DMA: 8192 pages in unavailable ranges
+22:18:03 [    0.000000] psci: probing for conduit method from DT.
+22:18:03 [    0.000000] psci: PSCIv1.1 detected in firmware.
+22:18:03 [    0.000000] psci: Using standard PSCI v0.2 function IDs
+22:18:03 [    0.000000] psci: Trusted OS migration not required
+22:18:03 [    0.000000] psci: SMC Calling Convention v1.5
+22:18:03 [    0.000000] percpu: Embedded 25 pages/cpu s61976 r8192 d32232 u102400
+22:18:03 [    0.000000] Detected VIPT I-cache on CPU0
+22:18:03 [    0.000000] CPU features: detected: GICv3 CPU interface
+22:18:03 [    0.000000] CPU features: kernel page table isolation forced ON by KASLR
+22:18:03 [    0.000000] CPU features: detected: Kernel page table isolation (KPTI)
+22:18:03 [    0.000000] CPU features: detected: ARM erratum 845719
+22:18:03 [    0.000000] alternatives: applying boot alternatives
+22:18:03 [    0.000000] Kernel command line: console=ttymxc1,115200 root=/dev/mmcblk2p2 rootwait rw
+22:18:03 [    0.000000] printk: log buffer data + meta data: 131072 + 458752 = 589824 bytes
+22:18:03 [    0.000000] Dentry cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+22:18:03 [    0.000000] Inode-cache hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+22:18:03 [    0.000000] software IO TLB: SWIOTLB bounce buffer size adjusted to 1MB
+22:18:03 [    0.000000] software IO TLB: area num 4.
+22:18:03 [    0.000000] software IO TLB: mapped [mem 0x00000000bd600000-0x00000000bd800000] (2MB)
+22:18:03 [    0.000000] Fallback order for Node 0: 0 
+22:18:03 [    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 516096
+22:18:03 [    0.000000] Policy zone: DMA
+22:18:03 [    0.000000] mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+22:18:03 [    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=4, Nodes=1
+22:18:03 [    0.000000] rcu: Preemptible hierarchical RCU implementation.
+22:18:03 [    0.000000] rcu: 	RCU event tracing is enabled.
+22:18:03 [    0.000000] rcu: 	RCU restricting CPUs from NR_CPUS=512 to nr_cpu_ids=4.
+22:18:03 [    0.000000] 	Trampoline variant of Tasks RCU enabled.
+22:18:03 [    0.000000] 	Tracing variant of Tasks RCU enabled.
+22:18:03 [    0.000000] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+22:18:03 [    0.000000] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=4
+22:18:03 [    0.000000] RCU Tasks: Setting shift to 2 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=4.
+22:18:03 [    0.000000] RCU Tasks Trace: Setting shift to 2 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=4.
+22:18:03 [    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+22:18:03 [    0.000000] GICv3: GIC: Using split EOI/Deactivate mode
+22:18:03 [    0.000000] GICv3: 128 SPIs implemented
+22:18:03 [    0.000000] GICv3: 0 Extended SPIs implemented
+22:18:03 [    0.000000] Root IRQ handler: gic_handle_irq
+22:18:03 [    0.000000] GICv3: GICv3 features: 16 PPIs
+22:18:03 [    0.000000] GICv3: GICD_CTLR.DS=0, SCR_EL3.FIQ=1
+22:18:03 [    0.000000] GICv3: CPU0: found redistributor 0 region 0:0x0000000038880000
+22:18:03 [    0.000000] ITS: No ITS available, not enabling LPIs
+22:18:03 [    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+22:18:03 [    0.000000] arch_timer: cp15 timer running at 8.00MHz (phys).
+22:18:03 [    0.000000] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x1d854df40, max_idle_ns: 440795202120 ns
+22:18:03 [    0.000000] sched_clock: 56 bits at 8MHz, resolution 125ns, wraps every 2199023255500ns
+22:18:03 [    0.000432] Console: colour dummy device 80x25
+22:18:03 [    0.000509] Calibrating delay loop (skipped), value calculated using timer frequency.. 16.00 BogoMIPS (lpj=32000)
+22:18:03 [    0.000520] pid_max: default: 32768 minimum: 301
+22:18:03 [    0.000605] LSM: initializing lsm=capability
+22:18:03 [    0.000723] Mount-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+22:18:03 [    0.000740] Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+22:18:03 [    0.002811] rcu: Hierarchical SRCU implementation.
+22:18:03 [    0.002821] rcu: 	Max phase no-delay instances is 1000.
+22:18:03 [    0.003037] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+22:18:03 [    0.003427] EFI services will not be available.
+22:18:03 [    0.003647] smp: Bringing up secondary CPUs ...
+22:18:03 [    0.004186] Detected VIPT I-cache on CPU1
+22:18:03 [    0.004302] GICv3: CPU1: found redistributor 1 region 0:0x00000000388a0000
+22:18:03 [    0.004342] CPU1: Booted secondary processor 0x0000000001 [0x410fd034]
+22:18:03 [    0.004951] Detected VIPT I-cache on CPU2
+22:18:03 [    0.005052] GICv3: CPU2: found redistributor 2 region 0:0x00000000388c0000
+22:18:03 [    0.005077] CPU2: Booted secondary processor 0x0000000002 [0x410fd034]
+22:18:03 [    0.005630] Detected VIPT I-cache on CPU3
+22:18:03 [    0.005721] GICv3: CPU3: found redistributor 3 region 0:0x00000000388e0000
+22:18:03 [    0.005743] CPU3: Booted secondary processor 0x0000000003 [0x410fd034]
+22:18:03 [    0.005850] smp: Brought up 1 node, 4 CPUs
+22:18:03 [    0.005856] SMP: Total of 4 processors activated.
+22:18:03 [    0.005859] CPU: All CPU(s) started at EL2
+22:18:03 [    0.005887] CPU features: detected: 32-bit EL0 Support
+22:18:03 [    0.005889] CPU features: detected: 32-bit EL1 Support
+22:18:03 [    0.005894] CPU features: detected: CRC32 instructions
+22:18:03 [    0.005903] CPU features: detected: PMUv3
+22:18:03 [    0.005940] alternatives: applying system-wide alternatives
+22:18:03 [    0.007355] Memory: 1326328K/2064384K available (22592K kernel code, 1690K rwdata, 8312K rodata, 2112K init, 686K bss, 78248K reserved, 655360K cma-reserved)
+22:18:03 [    0.008269] devtmpfs: initialized
+22:18:03 [    0.016087] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+22:18:03 [    0.016120] posixtimers hash table entries: 2048 (order: 3, 32768 bytes, linear)
+22:18:03 [    0.016198] futex hash table entries: 1024 (65536 bytes on 1 NUMA nodes, total 64 KiB, linear).
+22:18:03 [    0.027048] 2G module region forced by RANDOMIZE_MODULE_REGION_FULL
+22:18:03 [    0.027082] 0 pages in range for non-PLT usage
+22:18:03 [    0.027087] 515392 pages in range for PLT usage
+22:18:03 [    0.027403] pinctrl core: initialized pinctrl subsystem
+22:18:03 [    0.029654] DMI not present or invalid.
+22:18:03 [    0.032143] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+22:18:03 [    0.033570] DMA: preallocated 256 KiB GFP_KERNEL pool for atomic allocations
+22:18:03 [    0.034317] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+22:18:03 [    0.035298] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+22:18:03 [    0.035346] audit: initializing netlink subsys (disabled)
+22:18:03 [    0.035558] audit: type=2000 audit(0.032:1): state=initialized audit_enabled=0 res=1
+22:18:03 [    0.036030] thermal_sys: Registered thermal governor 'step_wise'
+22:18:03 [    0.036033] thermal_sys: Registered thermal governor 'power_allocator'
+22:18:03 [    0.036072] cpuidle: using governor menu
+22:18:03 [    0.036310] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+22:18:03 [    0.036404] ASID allocator initialised with 32768 entries
+22:18:03 [    0.036909] Serial: AMBA PL011 UART driver
+22:18:03 [    0.037005] imx mu driver is registered.
+22:18:03 [    0.037032] imx rpmsg driver is registered.
+22:18:03 [    0.043409] /soc@0: Fixed dependency cycle(s) with /soc@0/bus@30000000/efuse@30350000/unique-id@4
+22:18:03 [    0.043869] /soc@0/bus@30800000/i2c@30a30000/adv7535@3d: Fixed dependency cycle(s) with /soc@0/bus@32c00000/dsi_controller@32e10000
+22:18:03 [    0.043921] /soc@0/bus@30800000/i2c@30a30000/tcpc@50/connector: Fixed dependency cycle(s) with /soc@0/bus@32c00000/usb@32e40000
+22:18:03 [    0.044027] /soc@0/bus@30800000/i2c@30a40000/camera@3c: Fixed dependency cycle(s) with /soc@0/bus@32c00000/mipi-csi@32e30000
+22:18:03 [    0.044255] /soc@0/bus@32c00000/isi@32e20000: Fixed dependency cycle(s) with /soc@0/bus@32c00000/mipi-csi@32e30000
+22:18:03 [    0.044356] /soc@0/bus@32c00000/mipi-csi@32e30000: Fixed dependency cycle(s) with /soc@0/bus@32c00000/isi@32e20000
+22:18:03 [    0.044392] /soc@0/bus@32c00000/mipi-csi@32e30000: Fixed dependency cycle(s) with /soc@0/bus@30800000/i2c@30a40000/camera@3c
+22:18:03 [    0.044446] /soc@0/bus@32c00000/usb@32e40000: Fixed dependency cycle(s) with /soc@0/bus@30800000/i2c@30a30000/tcpc@50/connector
+22:18:03 [    0.044516] /soc@0/bus@32c00000/lcd-controller@32e00000: Fixed dependency cycle(s) with /soc@0/bus@32c00000/dsi_controller@32e10000
+22:18:03 [    0.044565] /soc@0/bus@32c00000/dsi_controller@32e10000: Fixed dependency cycle(s) with /soc@0/bus@30800000/i2c@30a30000/adv7535@3d
+22:18:03 [    0.044615] /soc@0/bus@32c00000/dsi_controller@32e10000: Fixed dependency cycle(s) with /soc@0/bus@32c00000/lcd-controller@32e00000
+22:18:03 [    0.044694] /soc@0/interrupt-controller@38800000: Fixed dependency cycle(s) with /soc@0/interrupt-controller@38800000
+22:18:03 [    0.048081] imx8mn-pinctrl 30330000.pinctrl: initialized IMX pinctrl driver
+22:18:03 [    0.048729] /soc@0/bus@30000000/efuse@30350000: Fixed dependency cycle(s) with /soc@0/bus@30000000/clock-controller@30380000
+22:18:03 [    0.049868] /soc@0/bus@30000000/efuse@30350000: Fixed dependency cycle(s) with /soc@0/bus@30000000/clock-controller@30380000
+22:18:03 [    0.050826] /soc@0/bus@30000000/clock-controller@30380000: Fixed dependency cycle(s) with /soc@0/interrupt-controller@38800000
+22:18:03 [    0.051936] /soc@0/bus@30800000/i2c@30a30000/adv7535@3d: Fixed dependency cycle(s) with /soc@0/bus@32c00000/dsi_controller@32e10000
+22:18:03 [    0.052030] /soc@0/bus@30800000/i2c@30a30000/tcpc@50/connector: Fixed dependency cycle(s) with /soc@0/bus@32c00000/usb@32e40000
+22:18:03 [    0.052108] /soc@0/bus@30800000/i2c@30a40000/camera@3c: Fixed dependency cycle(s) with /soc@0/bus@32c00000/mipi-csi@32e30000
+22:18:03 [    0.054144] /soc@0/bus@30800000/i2c@30a30000/adv7535@3d: Fixed dependency cycle(s) with /soc@0/bus@32c00000/dsi_controller@32e10000
+22:18:03 [    0.054247] /soc@0/bus@30800000/i2c@30a30000/tcpc@50/connector: Fixed dependency cycle(s) with /soc@0/bus@32c00000/usb@32e40000
+22:18:03 [    0.054636] /soc@0/bus@30800000/i2c@30a40000/camera@3c: Fixed dependency cycle(s) with /soc@0/bus@32c00000/mipi-csi@32e30000
+22:18:03 [    0.056797] /soc@0/bus@32c00000/isi@32e20000: Fixed dependency cycle(s) with /soc@0/bus@32c00000/mipi-csi@32e30000
+22:18:03 [    0.056915] /soc@0/bus@32c00000/mipi-csi@32e30000: Fixed dependency cycle(s) with /soc@0/bus@32c00000/isi@32e20000
+22:18:04 [    0.056949] /soc@0/bus@32c00000/mipi-csi@32e30000: Fixed dependency cycle(s) with /soc@0/bus@30800000/i2c@30a40000/camera@3c
+22:18:04 [    0.056995] /soc@0/bus@32c00000/usb@32e40000: Fixed dependency cycle(s) with /soc@0/bus@30800000/i2c@30a30000/tcpc@50/connector
+22:18:04 [    0.057054] /soc@0/bus@32c00000/lcd-controller@32e00000: Fixed dependency cycle(s) with /soc@0/bus@32c00000/dsi_controller@32e10000
+22:18:04 [    0.057100] /soc@0/bus@32c00000/dsi_controller@32e10000: Fixed dependency cycle(s) with /soc@0/bus@30800000/i2c@30a30000/adv7535@3d
+22:18:04 [    0.057137] /soc@0/bus@32c00000/dsi_controller@32e10000: Fixed dependency cycle(s) with /soc@0/bus@32c00000/lcd-controller@32e00000
+22:18:04 [    0.057335] /soc@0/bus@32c00000/isi@32e20000: Fixed dependency cycle(s) with /soc@0/bus@32c00000/mipi-csi@32e30000
+22:18:04 [    0.057879] /soc@0/bus@32c00000/isi@32e20000: Fixed dependency cycle(s) with /soc@0/bus@32c00000/mipi-csi@32e30000
+22:18:04 [    0.057973] /soc@0/bus@30800000/i2c@30a40000/camera@3c: Fixed dependency cycle(s) with /soc@0/bus@32c00000/mipi-csi@32e30000
+22:18:04 [    0.058063] /soc@0/bus@32c00000/mipi-csi@32e30000: Fixed dependency cycle(s) with /soc@0/bus@32c00000/isi@32e20000
+22:18:04 [    0.058149] /soc@0/bus@32c00000/mipi-csi@32e30000: Fixed dependency cycle(s) with /soc@0/bus@30800000/i2c@30a40000/camera@3c
+22:18:04 [    0.058440] /soc@0/bus@30800000/i2c@30a30000/tcpc@50/connector: Fixed dependency cycle(s) with /soc@0/bus@32c00000/usb@32e40000
+22:18:04 [    0.058522] /soc@0/bus@32c00000/usb@32e40000: Fixed dependency cycle(s) with /soc@0/bus@30800000/i2c@30a30000/tcpc@50/connector
+22:18:04 [    0.058927] /soc@0/bus@32c00000/lcd-controller@32e00000: Fixed dependency cycle(s) with /soc@0/bus@32c00000/dsi_controller@32e10000
+22:18:04 [    0.059224] /soc@0/bus@32c00000/lcd-controller@32e00000: Fixed dependency cycle(s) with /soc@0/bus@32c00000/dsi_controller@32e10000
+22:18:04 [    0.059327] /soc@0/bus@30800000/i2c@30a30000/adv7535@3d: Fixed dependency cycle(s) with /soc@0/bus@32c00000/dsi_controller@32e10000
+22:18:04 [    0.059410] /soc@0/bus@32c00000/dsi_controller@32e10000: Fixed dependency cycle(s) with /soc@0/bus@30800000/i2c@30a30000/adv7535@3d
+22:18:04 [    0.059448] /soc@0/bus@32c00000/dsi_controller@32e10000: Fixed dependency cycle(s) with /soc@0/bus@32c00000/lcd-controller@32e00000
+22:18:04 [    0.064230] HugeTLB: registered 1.00 GiB page size, pre-allocated 0 pages
+22:18:04 [    0.064240] HugeTLB: 0 KiB vmemmap can be freed for a 1.00 GiB page
+22:18:04 [    0.064245] HugeTLB: registered 32.0 MiB page size, pre-allocated 0 pages
+22:18:04 [    0.064248] HugeTLB: 0 KiB vmemmap can be freed for a 32.0 MiB page
+22:18:04 [    0.064255] HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
+22:18:04 [    0.064260] HugeTLB: 0 KiB vmemmap can be freed for a 2.00 MiB page
+22:18:04 [    0.064265] HugeTLB: registered 64.0 KiB page size, pre-allocated 0 pages
+22:18:04 [    0.064268] HugeTLB: 0 KiB vmemmap can be freed for a 64.0 KiB page
+22:18:04 [    0.066551] ACPI: Interpreter disabled.
+22:18:04 [    0.067692] iommu: Default domain type: Translated
+22:18:04 [    0.067705] iommu: DMA domain TLB invalidation policy: strict mode
+22:18:04 [    0.068295] SCSI subsystem initialized
+22:18:04 [    0.068723] usbcore: registered new interface driver usbfs
+22:18:04 [    0.068758] usbcore: registered new interface driver hub
+22:18:04 [    0.068786] usbcore: registered new device driver usb
+22:18:04 [    0.069814] mc: Linux media interface: v0.10
+22:18:04 [    0.069852] videodev: Linux video capture interface: v2.00
+22:18:04 [    0.069919] pps_core: LinuxPPS API ver. 1 registered
+22:18:04 [    0.069923] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <<email>>
+22:18:04 [    0.069940] PTP clock support registered
+22:18:04 [    0.069972] EDAC MC: Ver: 3.0.0
+22:18:04 [    0.070298] scmi_core: SCMI protocol bus registered
+22:18:04 [    0.070656] FPGA manager framework
+22:18:04 [    0.070754] Advanced Linux Sound Architecture Driver Initialized.
+22:18:04 [    0.071549] Bluetooth: Core ver 2.22
+22:18:04 [    0.071575] NET: Registered PF_BLUETOOTH protocol family
+22:18:04 [    0.071578] Bluetooth: HCI device and connection manager initialized
+22:18:04 [    0.071586] Bluetooth: HCI socket layer initialized
+22:18:04 [    0.071591] Bluetooth: L2CAP socket layer initialized
+22:18:04 [    0.071601] Bluetooth: SCO socket layer initialized
+22:18:04 [    0.071963] vgaarb: loaded
+22:18:04 [    0.072586] clocksource: Switched to clocksource arch_sys_counter
+22:18:04 [    0.072843] VFS: Disk quotas dquot_6.6.0
+22:18:04 [    0.072862] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+22:18:04 [    0.073239] pnp: PnP ACPI: disabled
+22:18:04 [    0.080846] NET: Registered PF_INET protocol family
+22:18:04 [    0.081039] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
+22:18:04 [    0.082622] tcp_listen_portaddr_hash hash table entries: 1024 (order: 2, 16384 bytes, linear)
+22:18:04 [    0.082655] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+22:18:04 [    0.082666] TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
+22:18:04 [    0.082813] TCP bind hash table entries: 16384 (order: 7, 524288 bytes, linear)
+22:18:04 [    0.083327] TCP: Hash tables configured (established 16384 bind 16384)
+22:18:04 [    0.083443] UDP hash table entries: 1024 (order: 4, 65536 bytes, linear)
+22:18:04 [    0.083520] UDP-Lite hash table entries: 1024 (order: 4, 65536 bytes, linear)
+22:18:04 [    0.083737] NET: Registered PF_UNIX/PF_LOCAL protocol family
+22:18:04 [    0.084200] RPC: Registered named UNIX socket transport module.
+22:18:04 [    0.084205] RPC: Registered udp transport module.
+22:18:04 [    0.084208] RPC: Registered tcp transport module.
+22:18:04 [    0.084210] RPC: Registered tcp-with-tls transport module.
+22:18:04 [    0.084213] RPC: Registered tcp NFSv4.1 backchannel transport module.
+22:18:05 [    0.085372] NET: Registered PF_XDP protocol family
+22:18:05 [    0.085390] PCI: CLS 0 bytes, default 64
+22:18:05 [    0.089904] kvm [1]: nv: 568 coarse grained trap handlers
+22:18:05 [    0.090432] kvm [1]: IPA Size Limit: 40 bits
+22:18:05 [    0.093041] kvm [1]: GICv3: no GICV resource entry
+22:18:05 [    0.093047] kvm [1]: disabling GICv2 emulation
+22:18:05 [    0.093075] kvm [1]: GIC system register CPU interface enabled
+22:18:05 [    0.093107] kvm [1]: vgic interrupt IRQ9
+22:18:05 [    0.093130] kvm [1]: Hyp nVHE mode initialized successfully
+22:18:05 [    0.094415] Initialise system trusted keyrings
+22:18:05 [    0.094636] workingset: timestamp_bits=42 max_order=19 bucket_order=0
+22:18:05 [    0.094939] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+22:18:05 [    0.095171] NFS: Registering the id_resolver key type
+22:18:05 [    0.095195] Key type id_resolver registered
+22:18:05 [    0.095199] Key type id_legacy registered
+22:18:05 [    0.095223] nfs4filelayout_init: NFSv4 File Layout Driver Registering...
+22:18:05 [    0.095228] nfs4flexfilelayout_init: NFSv4 Flexfile Layout Driver Registering...
+22:18:05 [    0.095386] jffs2: version 2.2. (NAND)  2001-2006 Red Hat, Inc.
+22:18:05 [    0.095611] 9p: Installing v9fs 9p2000 file system support
+22:18:05 [    0.150567] Key type asymmetric registered
+22:18:05 [    0.150572] Asymmetric key parser 'x509' registered
+22:18:05 [    0.150635] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 242)
+22:18:05 [    0.150640] io scheduler mq-deadline registered
+22:18:05 [    0.150644] io scheduler kyber registered
+22:18:05 [    0.150677] io scheduler bfq registered
+22:18:05 [    0.154775] ledtrig-cpu: registered to indicate activity on CPUs
+22:18:05 [    0.174581] mxs-dma 33000000.dma-controller: initialized
+22:18:05 [    0.175362] SoC: i.MX8MN revision 1.0
+22:18:05 [    0.175767] Bus freq driver module loaded
+22:18:05 [    0.232810] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+22:18:05 [    0.236369] 30860000.serial: ttymxc0 at MMIO 0x30860000 (irq = 18, base_baud = 5000000) is a IMX
+22:18:05 [    0.236508] serial serial0: tty port ttymxc0 registered
+22:18:05 [    0.237157] 30880000.serial: ttymxc2 at MMIO 0x30880000 (irq = 19, base_baud = 5000000) is a IMX
+22:18:05 [    0.237927] 30890000.serial: ttymxc1 at MMIO 0x30890000 (irq = 20, base_baud = 1500000) is a IMX
+22:18:05 [    0.237966] printk: legacy console [ttymxc1] enabled
+22:18:05 [    1.900912] imx-drm display-subsystem: bound imx-lcdif-crtc.0 (ops lcdif_crtc_ops)
+22:18:05 [    1.908679] imx_sec_dsim_drv 32e10000.dsi_controller: version number is 0x1060200
+22:18:05 [    1.916281] imx_sec_dsim_drv 32e10000.dsi_controller: Failed to attach bridge: 32e10000.dsi_controller
+22:18:05 [    1.925606] imx_sec_dsim_drv 32e10000.dsi_controller: failed to bind sec dsim bridge: -517
+22:18:05 [    1.941391] loop: module loaded
+22:18:05 [    1.946437] megasas: 07.734.00.00-rc1
+22:18:05 [    1.954751] spi-nor spi3.0: supply vcc not found, using dummy regulator
+22:18:05 [    1.965762] MACsec IEEE 802.1AE
+22:18:05 [    1.972724] tun: Universal TUN/TAP device driver, 1.6
+22:18:05 [    1.978674] thunder_xcv, ver 1.0
+22:18:05 [    1.981969] thunder_bgx, ver 1.0
+22:18:05 [    1.985259] nicpf, ver 1.0
+22:18:05 [    1.989587] e1000: Intel(R) PRO/1000 Network Driver
+22:18:05 [    1.994482] e1000: Copyright (c) 1999-2006 Intel Corporation.
+22:18:05 [    2.000274] e1000e: Intel(R) PRO/1000 Network Driver
+22:18:05 [    2.005248] e1000e: Copyright(c) 1999 - 2015 Intel Corporation.
+22:18:05 [    2.011223] igb: Intel(R) Gigabit Ethernet Network Driver
+22:18:05 [    2.016631] igb: Copyright (c) 2007-2014 Intel Corporation.
+22:18:05 [    2.022255] igbvf: Intel(R) Gigabit Virtual Function Network Driver
+22:18:05 [    2.028538] igbvf: Copyright (c) 2009 - 2012 Intel Corporation.
+22:18:05 [    2.034633] sky2: driver version 1.30
+22:18:05 [    2.038836] usbcore: registered new device driver r8152-cfgselector
+22:18:05 [    2.045160] usbcore: registered new interface driver r8152
+22:18:05 [    2.051300] VFIO - User Level meta-driver version: 0.3
+22:18:05 [    2.059322] usbcore: registered new interface driver uas
+22:18:05 [    2.064703] usbcore: registered new interface driver usb-storage
+22:18:05 [    2.070807] usbcore: registered new interface driver usbserial_generic
+22:18:05 [    2.077373] usbserial: USB Serial support registered for generic
+22:18:05 [    2.083418] usbcore: registered new interface driver ftdi_sio
+22:18:05 [    2.089200] usbserial: USB Serial support registered for FTDI USB Serial Device
+22:18:05 [    2.096556] usbcore: registered new interface driver usb_serial_simple
+22:18:05 [    2.103115] usbserial: USB Serial support registered for carelink
+22:18:05 [    2.109240] usbserial: USB Serial support registered for flashloader
+22:18:05 [    2.115621] usbserial: USB Serial support registered for funsoft
+22:18:05 [    2.121671] usbserial: USB Serial support registered for google
+22:18:05 [    2.127620] usbserial: USB Serial support registered for hp4x
+22:18:05 [    2.133397] usbserial: USB Serial support registered for kaufmann
+22:18:05 [    2.139522] usbserial: USB Serial support registered for libtransistor
+22:18:05 [    2.146082] usbserial: USB Serial support registered for moto_modem
+22:18:05 [    2.152390] usbserial: USB Serial support registered for motorola_tetra
+22:18:05 [    2.159035] usbserial: USB Serial support registered for nokia
+22:18:05 [    2.164898] usbserial: USB Serial support registered for novatel_gps
+22:18:05 [    2.171281] usbserial: USB Serial support registered for owon
+22:18:05 [    2.177058] usbserial: USB Serial support registered for siemens_mpi
+22:18:05 [    2.183445] usbserial: USB Serial support registered for suunto
+22:18:05 [    2.189396] usbserial: USB Serial support registered for vivopay
+22:18:05 [    2.195436] usbserial: USB Serial support registered for zio
+22:18:05 [    2.201151] usbcore: registered new interface driver usb_ehset_test
+22:18:05 [    2.210847] input: 30370000.snvs:snvs-powerkey as /devices/platform/soc@0/30000000.bus/30370000.snvs/30370000.snvs:snvs-powerkey/input/input0
+22:18:05 [    2.225788] snvs_rtc 30370000.snvs:snvs-rtc-lp: registered as rtc0
+22:18:05 [    2.232024] snvs_rtc 30370000.snvs:snvs-rtc-lp: setting system clock to 2026-12-26T22:18:04 UTC (1798323484)
+22:18:05 [    2.242020] i2c_dev: i2c /dev entries driver
+22:18:05 [    2.253679] Bluetooth: HCI UART driver ver 2.3
+22:18:05 [    2.258159] Bluetooth: HCI UART protocol H4 registered
+22:18:05 [    2.263319] Bluetooth: HCI UART protocol BCSP registered
+22:18:05 [    2.268676] Bluetooth: HCI UART protocol LL registered
+22:18:05 [    2.273832] Bluetooth: HCI UART protocol ATH3K registered
+22:18:05 [    2.279259] Bluetooth: HCI UART protocol Three-wire (H5) registered
+22:18:05 [    2.285650] Bluetooth: HCI UART protocol Broadcom registered
+22:18:05 [    2.291345] Bluetooth: HCI UART protocol QCA registered
+22:18:05 [    2.297794] sdhci: Secure Digital Host Controller Interface driver
+22:18:05 [    2.303998] sdhci: Copyright(c) Pierre Ossman
+22:18:05 [    2.308905] Synopsys Designware Multimedia Card Interface Driver
+22:18:05 [    2.315544] sdhci-pltfm: SDHCI platform and OF driver helper
+22:18:05 [    2.323800] SMCCC: SOC_ID: ARCH_SOC_ID not implemented, skipping ....
+22:18:05 [    2.331272] usbcore: registered new interface driver usbhid
+22:18:05 [    2.336882] usbhid: USB HID core driver
+22:18:05 [    2.346171] hw perfevents: enabled with armv8_cortex_a53 PMU driver, 7 (0,8000003f) counters available
+22:18:05 [    2.358183] mmc2: SDHCI controller on 30b60000.mmc [30b60000.mmc] using ADMA
+22:18:05 [    2.358639]  cs_system_cfg: CoreSight Configuration manager initialised
+22:18:05 [    2.372860] nvmem imx-ocotp0: cell mac-address raw len 6 unaligned to nvmem word size 4
+22:18:05 [    2.381141] /soc@0: Fixed dependency cycle(s) with /soc@0/bus@30000000/efuse@30350000
+22:18:05 [    2.390128] optee: probing for conduit method.
+22:18:05 [    2.394663] optee: revision 4.10 (37c7fbf84c40eb9e)
+22:18:05 [    2.395344] optee: dynamic shared memory is enabled
+22:18:05 [    2.405557] optee: initialized driver
+22:18:05 [    2.411589] Galcore version 6.4.11.p4.1190909
+22:18:05 [    2.434903] mmc2: new HS400 Enhanced strobe MMC card at address 0001
+22:18:05 [    2.445325] mmcblk2: mmc2:0001 DG4032 29.1 GiB
+22:18:05 [    2.454053]  mmcblk2: p1 p2
+22:18:05 [    2.459274] mmcblk2boot0: mmc2:0001 DG4032 4.00 MiB
+22:18:05 [    2.468268] mmcblk2boot1: mmc2:0001 DG4032 4.00 MiB
+22:18:05 [    2.476936] mmcblk2rpmb: mmc2:0001 DG4032 4.00 MiB, chardev (511:0)
+22:18:05 [    2.482446] [drm] Initialized vivante 1.0.0 for 40000000.imx8_gpu_ss on minor 0
+22:18:05 [    2.493460] NET: Registered PF_LLC protocol family
+22:18:05 [    2.498301] GACT probability NOT on
+22:18:05 [    2.501864] Mirror/redirect action on
+22:18:05 [    2.505599] u32 classifier
+22:18:05 [    2.508308]     input device check on
+22:18:05 [    2.511976]     Actions configured
+22:18:05 [    2.516419] NET: Registered PF_INET6 protocol family
+22:18:05 [    2.523078] Segment Routing with IPv6
+22:18:05 [    2.526823] In-situ OAM (IOAM) with IPv6
+22:18:05 [    2.530815] NET: Registered PF_PACKET protocol family
+22:18:05 [    2.535909] bridge: filtering via arp/ip/ip6tables is no longer available by default. Update your scripts to load br_netfilter if you need this.
+22:18:05 [    2.551013] Bluetooth: RFCOMM TTY layer initialized
+22:18:05 [    2.555919] Bluetooth: RFCOMM socket layer initialized
+22:18:05 [    2.561089] Bluetooth: RFCOMM ver 1.11
+22:18:05 [    2.564856] Bluetooth: BNEP (Ethernet Emulation) ver 1.3
+22:18:05 [    2.570181] Bluetooth: BNEP filters: protocol multicast
+22:18:05 [    2.575419] Bluetooth: BNEP socket layer initialized
+22:18:05 [    2.580392] Bluetooth: HIDP (Human Interface Emulation) ver 1.2
+22:18:05 [    2.586348] Bluetooth: HIDP socket layer initialized
+22:18:05 [    2.592448] 8021q: 802.1Q VLAN Support v1.8
+22:18:05 [    2.596714] 9pnet: Installing 9P2000 support
+22:18:05 [    2.601158] Key type dns_resolver registered
+22:18:05 [    2.605956] NET: Registered PF_VSOCK protocol family
+22:18:05 [    2.638458] registered taskstats version 1
+22:18:05 [    2.642817] Loading compiled-in X.509 certificates
+22:18:05 [    2.659562] Demotion targets for Node 0: null
+22:18:05 [    2.688770] usb_phy_generic usbphynop1: dummy supplies not allowed for exclusive requests (id=vbus)
+22:18:05 [    2.699140] i2c i2c-0: IMX I2C adapter registered
+22:18:05 [    2.704254] debugfs: 'VDD_1V8' already exists in 'regulator'
+22:18:05 [    2.704898] i2c i2c-1: using pinctrl states for GPIO recovery
+22:18:05 [    2.715764] i2c i2c-1: using generic GPIOs for recovery
+22:18:05 [    2.720360] nxp-pca9450 0-0025: pca9450bc probed.
+22:18:05 [    2.721397] adv7511 1-003d: supply avdd not found, using dummy regulator
+22:18:05 [    2.732550] adv7511 1-003d: supply dvdd not found, using dummy regulator
+22:18:05 [    2.739315] adv7511 1-003d: supply pvdd not found, using dummy regulator
+22:18:05 [    2.746069] adv7511 1-003d: supply a2vdd not found, using dummy regulator
+22:18:05 [    2.752897] adv7511 1-003d: supply v3p3 not found, using dummy regulator
+22:18:05 [    2.759642] adv7511 1-003d: supply v1p2 not found, using dummy regulator
+22:18:05 [    2.772871] /soc@0/bus@30800000/i2c@30a30000/tcpc@50/connector: Fixed dependency cycle(s) with /soc@0/bus@32c00000/usb@32e40000
+22:18:05 [    2.786543] i2c i2c-1: IMX I2C adapter registered
+22:18:05 [    2.792739] i2c i2c-2: using pinctrl states for GPIO recovery
+22:18:05 [    2.798664] gpio-658 (scl): enforced open drain please flag it properly in DT/ACPI DSDT/board file
+22:18:05 [    2.807649] i2c i2c-2: using generic GPIOs for recovery
+22:18:05 [    2.813292] pca953x 2-0020: using no AI
+22:18:05 [    2.821674] /soc@0/bus@32c00000/mipi-csi@32e30000: Fixed dependency cycle(s) with /soc@0/bus@30800000/i2c@30a40000/camera@3c
+22:18:05 [    2.833112] /soc@0/bus@30800000/i2c@30a40000/camera@3c: Fixed dependency cycle(s) with /soc@0/bus@32c00000/mipi-csi@32e30000
+22:18:05 [    2.844836] i2c i2c-2: IMX I2C adapter registered
+22:18:05 [    2.855159] imx-drm display-subsystem: bound imx-lcdif-crtc.0 (ops lcdif_crtc_ops)
+22:18:05 [    2.862927] imx_sec_dsim_drv 32e10000.dsi_controller: version number is 0x1060200
+22:18:05 [    2.873430] imx-drm display-subsystem: bound 32e10000.dsi_controller (ops imx_sec_dsim_ops)
+22:18:05 [    2.882656] [drm] Initialized imx-drm 1.0.0 for display-subsystem on minor 1
+22:18:06 [    3.422723] Console: switching to colour frame buffer device 100x50
+22:18:06 [    3.445772] imx-drm display-subsystem: [drm] fb0: imx-drmdrmfb frame buffer device
+22:18:06 [    3.561368] /soc@0/bus@30800000/ethernet@30be0000/mdio/ethernet-phy@0: Fixed dependency cycle(s) with /soc@0/bus@30800000/ethernet@30be0000/mdio/ethernet-phy@0/vddio-regulator
+22:18:06 [    3.578676] fec 30be0000.ethernet eth0: registered PHC device 0
+22:18:06 [    3.591328] Hot alarm is canceled. GPU3D clock will return to 64/64
+22:18:06 [    3.598667] imx-cpufreq-dt imx-cpufreq-dt: cpu speed grade 8 mkt segment 0 supported-hw 0x100 0x1
+22:18:06 [    3.613935] sdhci-esdhc-imx 30b50000.mmc: Got CD GPIO
+22:18:06 [    3.630352] cfg80211: Loading compiled-in X.509 certificates for regulatory database
+22:18:06 [    3.640249] Loaded X.509 cert 'sforshee: 00b28ddf47aef9cea7'
+22:18:06 [    3.646504] Loaded X.509 cert 'wens: 61c038651aabdcf94bd0ac7ff06c7248db18c600'
+22:18:06 [    3.648662] mmc0: SDHCI controller on 30b40000.mmc [30b40000.mmc] using ADMA
+22:18:06 [    3.649100] mmc1: SDHCI controller on 30b50000.mmc [30b50000.mmc] using ADMA
+22:18:06 [    3.653803] clk: Disabling unused clocks
+22:18:06 [    3.671917] faux_driver regulatory: Direct firmware load for regulatory.db failed with error -2
+22:18:06 [    3.673901] PM: genpd: Disabling unused power domains
+22:18:06 [    3.680639] faux_driver regulatory: Falling back to sysfs fallback for: regulatory.db
+22:18:06 [    3.685759] ALSA device list:
+22:18:06 [    3.696517]   No soundcards found.
+22:18:06 [    3.700119] check access for rdinit=/init failed: -2, ignoring
+22:18:06 [    3.736662] mmc0: new UHS-I speed SDR104 SDIO card at address 0001
+22:18:06 [    3.954003] EXT4-fs (mmcblk2p2): mounted filesystem d6c7e1ce-82cf-451b-8650-21b84f48f2b3 r/w with ordered data mode. Quota mode: none.
+22:18:06 [    3.966218] VFS: Mounted root (ext4 filesystem) on device 179:2.
+22:18:06 [    3.972799] devtmpfs: mounted
+22:18:06 [    3.976679] Freeing unused kernel memory: 2112K
+22:18:06 [    3.981296] Run /sbin/init as init process
+22:18:06 P+q6E616D65\[    4.218928] ci_hdrc ci_hdrc.0: EHCI Host Controller
+22:18:06 [    4.223854] ci_hdrc ci_hdrc.0: new USB bus registered, assigned bus number 1
+22:18:07 [    4.240907] ci_hdrc ci_hdrc.0: USB 2.0 started, EHCI 1.00
+22:18:07 [    4.247394] hub 1-0:1.0: USB hub found
+22:18:07 [    4.251221] hub 1-0:1.0: 1 port detected
+22:18:07 [!p[    4.825056] systemd[1]: systemd 259.5 running in system mode (+PAM -AUDIT -SELINUX -APPARMOR +IMA +IPE -SMACK +SECCOMP -GCRYPT -GNUTLS +OPENSSL +ACL +BLKID -CURL -ELFUTILS -FIDO2 -IDN2 -IDN +KMOD -LIBCRYPTSETUP -LIBCRYPTSETUP_PLUGINS +LIBFDISK -PCRE2 -PWQUALITY -P11KIT -QRENCODE -TPM2 -BZIP2 -LZ4 -XZ -ZLIB +ZSTD -BPF_FRAMEWORK -BTF +XKBCOMMON +UTMP -SYSVINIT -LIBARCHIVE)
+22:18:07 [    4.858064] systemd[1]: Detected architecture arm64.
+22:18:07 
+22:18:07 Welcome to NXP i.MX Distro with Wayland and XWayland 6.18-wrynose (wrynose)!
+22:18:07 
+22:18:07 [    4.886632] systemd[1]: Hostname set to <imx8mnevk>.
+22:18:08 [    5.353949] systemd[1]: Queued start job for default target Graphical Interface.
+22:18:08 [    5.393035] systemd[1]: Created slice Slice /system/getty.
+22:18:08 [  OK  ] Created slice Slice /system/getty.
+22:18:08 [    5.411206] systemd[1]: Created slice Slice /system/modprobe.
+22:18:08 [  OK  ] Created slice Slice /system/modprobe.
+22:18:08 [    5.435007] systemd[1]: Created slice Slice /system/serial-getty.
+22:18:08 [  OK  ] Created slice Slice /system/serial-getty.
+22:18:08 [    5.458435] systemd[1]: Created slice User and Session Slice.
+22:18:08 [  OK  ] Created slice User and Session Slice.
+22:18:08 [    5.477023] systemd[1]: Started Dispatch Password Requests to Console Directory Watch.
+22:18:08 [  OK  ] Started Dispatch Password Requests to Console Directory Watch.
+22:18:08 [    5.496945] systemd[1]: Started Forward Password Requests to Wall Directory Watch.
+22:18:08 [  OK  ] Started Forward Password Requests to Wall Directory Watch.
+22:18:08 [    5.516804] systemd[1]: Expecting device /dev/ttymxc1...
+22:18:08          Expecting device /dev/ttymxc1...
+22:18:08 [    5.532884] systemd[1]: Reached target Path Units.
+22:18:08 [  OK  ] Reached target Path Units.
+22:18:08 [    5.548879] systemd[1]: Reached target Remote File Systems.
+22:18:08 [  OK  ] Reached target Remote File Systems.
+22:18:08 [    5.564825] systemd[1]: Reached target Slice Units.
+22:18:08 [  OK  ] Reached target Slice Units.
+22:18:08 [    5.580793] systemd[1]: Reached target Swaps.
+22:18:08 [  OK  ] Reached target Swaps.
+22:18:08 [    5.641230] systemd[1]: Listening on RPCbind Server Activation Socket.
+22:18:08 [  OK  ] Listening on RPCbind Server Activation Socket.
+22:18:08 [    5.660914] systemd[1]: Reached target RPC Port Mapper.
+22:18:08 [  OK  ] Reached target RPC Port Mapper.
+22:18:08 [    5.681363] systemd[1]: Listening on Syslog Socket.
+22:18:08 [  OK  ] Listening on Syslog Socket.
+22:18:08 [    5.705137] systemd[1]: Listening on Query the User Interactively for a Password.
+22:18:08 [  OK  ] Listening on Query the User Interactively for a Password.
+22:18:08 [    5.729908] systemd[1]: Listening on Credential Encryption/Decryption.
+22:18:08 [  OK  ] Listening on Credential Encryption/Decryption.
+22:18:08 [    5.755941] systemd[1]: Listening on Factory Reset Management.
+22:18:08 [  OK  ] Listening on Factory Reset Management.
+22:18:08 [    5.773176] systemd[1]: Journal Audit Socket skipped, unmet condition check ConditionSecurity=audit
+22:18:08 [    5.782968] systemd[1]: Listening on Journal Socket (/dev/log).
+22:18:08 [  OK  ] Listening on Journal Socket (/dev/log).
+22:18:08 [    5.801248] systemd[1]: Listening on Journal Sockets.
+22:18:08 [  OK  ] Listening on Journal Sockets.
+22:18:08 [    5.827333] systemd[1]: Listening on Console Output Muting Service Socket.
+22:18:08 [  OK  ] Listening on Console Output Muting Service Socket.
+22:18:08 [    5.845544] systemd[1]: Listening on Network Management Resolve Hook Socket.
+22:18:08 [  OK  ] Listening on Network Management Resolve Hook Socket.
+22:18:08 [    5.865606] systemd[1]: Listening on Network Management Varlink Socket.
+22:18:08 [  OK  ] Listening on Network Management Varlink Socket.
+22:18:08 [    5.885539] systemd[1]: Listening on Network Management Netlink Socket.
+22:18:08 [  OK  ] Listening on Network Management Netlink Socket.
+22:18:08 [    5.905797] systemd[1]: Listening on Resolve Monitor Varlink Socket.
+22:18:08 [  OK  ] Listening on Resolve Monitor Varlink Socket.
+22:18:08 [    5.925348] systemd[1]: Listening on Resolve Service Varlink Socket.
+22:18:08 [  OK  ] Listening on Resolve Service Varlink Socket.
+22:18:08 [    5.945528] systemd[1]: Listening on udev Control Socket.
+22:18:08 [  OK  ] Listening on udev Control Socket.
+22:18:08 [    5.961130] systemd[1]: Listening on udev Kernel Socket.
+22:18:08 [  OK  ] Listening on udev Kernel Socket.
+22:18:08 [    5.977142] systemd[1]: Listening on udev Varlink Socket.
+22:18:08 [  OK  ] Listening on udev Varlink Socket.
+22:18:08 [    5.993559] systemd[1]: Listening on User Database Manager Socket.
+22:18:08 [  OK  ] Listening on User Database Manager Socket.
+22:18:08 [    6.019003] systemd[1]: Mounting Huge Pages File System...
+22:18:08          Mounting Huge Pages File System...
+22:18:08 [    6.066276] systemd[1]: Mounting POSIX Message Queue File System...
+22:18:08          Mounting POSIX Message Queue File System...
+22:18:08 [    6.088555] systemd[1]: Mounting Kernel Debug File System...
+22:18:08          Mounting Kernel Debug File System...
+22:18:08 [    6.105205] systemd[1]: Kernel Trace File System skipped, unmet condition check ConditionPathExists=/sys/kernel/tracing
+22:18:08 [    6.117304] systemd[1]: tmp.mount: x-systemd.graceful-option=usrquota specified, but option is not available, suppressing.
+22:18:08 [    6.132009] systemd[1]: Mounting Temporary Directory /tmp...
+22:18:08          Mounting Temporary Directory /tmp...
+22:18:08 [    6.174332] systemd[1]: Starting Create List of Static Device Nodes...
+22:18:08          Starting Create List of Static Device Nodes...
+22:18:08 [    6.192914] systemd[1]: Load Kernel Module configfs skipped, unmet condition check ConditionKernelModuleLoaded=!configfs
+22:18:08 [    6.222274] systemd[1]: Mounting Kernel Configuration File System...
+22:18:08          Mounting Kernel Configuration File System...
+22:18:08 [    6.240876] systemd[1]: Load Kernel Module drm skipped, unmet condition check ConditionKernelModuleLoaded=!drm
+22:18:08 [    6.266701] systemd[1]: Starting Load Kernel Module fuse...
+22:18:08          Starting Load Kernel Module fuse...
+22:18:09 [    6.285019] systemd[1]: File System Check on Root Device skipped, unmet condition check ConditionPathIsReadWrite=!/
+22:18:09 [    6.324406] systemd[1]: Starting Journal Service...
+22:18:09          Starting Journal Service...
+22:18:09 [    6.332708] fuse: init (API version 7.45)
+22:18:09 [    6.345963] systemd[1]: Starting Load Kernel Modules...
+22:18:09          Starting Load Kernel Modules...
+22:18:09 [    6.371753] systemd[1]: Starting Generate Network Units from Kernel Command Line...
+22:18:09          Starting Generate Network Units from Kernel Command Line...
+22:18:09 [    6.397525] mlan: loading out-of-tree module taints kernel.
+22:18:09 [    6.397733] systemd[1]: Starting Remount Root and Kernel File Systems...
+22:18:09          Starting Remount Root and Kernel File Systems...
+22:18:09 [    6.425300] systemd[1]: Starting Load udev Rules from Credentials...
+22:18:09          Starting Load udev Rules from Credentials...
+22:18:09 [    6.438919] wlan: Loading MWLAN driver
+22:18:09 [    6.444861] wlan: Register to Bus Driver...
+22:18:09 [    6.449599] systemd-journald[150]: Collecting audit messages is disabled.
+22:18:09 [    6.449735] vendor=0x02DF device=0x9149 class=0 function=1
+22:18:09 [    6.462133] Attach moal handle ops, card interface type: 0x105
+22:18:09 [    6.468014] rps set to f from module param
+22:18:09 [    6.468064] EXT4-fs (mmcblk2p2): re-mounted d6c7e1ce-82cf-451b-8650-21b84f48f2b3.
+22:18:09 [    6.472302] SD8987: init module param from usr cfg
+22:18:09 [    6.484561] card_type: SD8987, config block: 0
+22:18:09 [    6.488674] systemd[1]: Starting Coldplug All udev Devices...
+22:18:09 [    6.489059] cal_data_cfg=none
+22:18:09 [    6.497980] SDIO: sdio_blk_size=256 max_blk_count=65535 max_segs=128 max_seg_size=65535
+22:18:09 [    6.506053] rx_work=1 cpu_num=4
+22:18:09 [    6.506067] Enable moal_recv_amsdu_packet
+22:18:09 [    6.506100] Attach mlan adapter operations.card_type is 0x105.
+22:18:09          Starting Coldpl[    6.520017] wlan: Enable TX SG mode
+22:18:09 ug All udev Devices...
+22:18:09 [    6.525844] wlan: mpa_tx.buf_size=65280
+22:18:09 [    6.532170] wlan: Enable RX SG mode
+22:18:09 [    6.535709] wlan: mpa_rx.buf_size=65280
+22:18:09 [    6.540756] Request firmware: nxp/sduart8987_combo.bin
+22:18:09 [    6.547318] systemd[1]: Started Journal Service.
+22:18:09 [  OK  ] Started Journal Service.
+22:18:09 [  OK  ] Mounted Huge Pages File System.
+22:18:09 [  OK  ] Mounted POSIX Message Queue File System.
+22:18:09 [  OK  ] Mounted Kernel Debug File System.
+22:18:09 [  OK  ] Mounted Temporary Directory /tmp.
+22:18:09 [  OK  ] Finished Create List of Static Device Nodes.
+22:18:09 [  OK  ] Mounted Kernel Configuration File System.
+22:18:09 [  OK  ] Finished Load Kernel Module fuse.
+22:18:09 [  OK  ] Finished Generate Network Units from Kernel Command Line.
+22:18:09 [  OK  ] Finished Remount Root and Kernel File Systems.
+22:18:09 [  OK  ] Finished Load udev Rules from Credentials.
+22:18:09          Mounting FUSE Control File System...
+22:18:09          Starting Flush Journal to Persistent Storage...
+22:18:09          Starting Create Static Device Nodes in /dev gracefully...
+22:18:09 [  OK  ] Mounted FUSE Control File Sys[    6.787732] systemd-journald[150]: Received client request to flush runtime journal.
+22:18:09 tem.
+22:18:09 [  OK  ] Finished Flush Journal to Persistent Storage.
+22:18:09 [  OK  ] Finished Create Static Device Nodes in /dev gracefully.
+22:18:09          Starting Network Time Synchronization...
+22:18:09 [    6.874908] Wlan: FW download over, firmwarelen=644352 downloaded 635356
+22:18:09          Starting Create Static Device Nodes in /dev...
+22:18:09          Starting User Database Manager...
+22:18:09 [  OK  ] Finished Create Static Device Nodes in /dev.
+22:18:09 [  OK  ] Reached target Preparation for Local File Systems.
+22:18:09          Starting Rule-based Manager for Device Events and Files...
+22:18:09 [  OK  ] Started User Database Manager.
+22:18:09 [  OK  ] Started Network Time Synchronization.
+22:18:09 [  OK  ] Started Rule-based Manager for Device Events and Files.
+22:18:10 [  OK  ] Reached target System Time Set.
+22:18:10          Mounting /var/volatile...
+22:18:10 [  OK  ] Mounted /var/volatile.
+22:18:10          Starting Load/Save OS Random Seed...
+22:18:10 [  OK  ] Reached target Local File Systems.
+22:18:10          Starting Create System Files and Directories...
+22:18:10          Starting Load JSON user/group Records from Credentials...
+22:18:10 [  OK  ] Finished Load JSON user/group Records from Credentials.
+22:18:10 [    7.748788] WLAN FW is active
+22:18:10 [    7.751780] on_time is 7747206250
+22:18:10 [  OK  ] Finished Create System Files and Directories.
+22:18:10          Starting RPC Bind...
+22:18:10          Starting Record System Boot/Shutdown in UTMP...
+22:18:10 [    7.818915] VDLL image: len=8996
+22:18:10 [    7.824756] fw_cap_info=0x187d2f03, dev_cap_mask=0xffffffff
+22:18:10 [    7.830460] max_p2p_conn = 8, max_sta_conn = 8
+22:18:10 [    7.835374] SDIO rx aggr: 1 block_size=512
+22:18:10 [    7.839999] wlan: Enable RX SG mode
+22:18:10 [    7.843781] realloc: mpa_rx_buf_size=65280
+22:18:10 [    7.854217] FW country code WW does not match with US
+22:18:10 [    7.872655] random: crng init done
+22:18:10 [  OK  ] Finished [0;[    7.886403] Register NXP 802.11 Adapter mlan0
+22:18:10 1;39mLoad/Save OS Random Seed.
+22:18:10 [    7.908333] Register NXP 802.11 Adapter uap0
+22:18:10 [    7.926955] Register NXP 802.11 Adapter wfd0
+22:18:10 [    7.931358] wlan: version = SD8987----16.92.21.p156.2--MM6X16543.p18-GPL-(FP92) 
+22:18:10 [    7.940274] usbcore: registered new interface driver usbxxx
+22:18:10 [  OK  ] Finished [0;[    7.946072] wlan: Register to Bus Driver Done
+22:18:10 1;39mRecord System Boot/Shutdown [    7.953200] wlan: Driver loaded successfully
+22:18:10 in UTMP.
+22:18:10 [  OK  ] Finished Load Kernel Modules.
+22:18:10          Starting Apply Kernel Variables...
+22:18:10 [  OK  ] Started RPC Bind.
+22:18:10 [  OK  ] Finished Coldplug All udev Devices.
+22:18:10 [  OK  ] Finished Apply Kernel Variables.
+22:18:10          Starting Network Name Resolution...
+22:18:11 [  OK  ] Started Network Name Resolution.
+22:18:11 [  OK  ] Reached target Host and Network Name Lookups.
+22:18:11 [  OK  ] Reached target System Initialization.
+22:18:11 [  OK  ] Started Daily rotation of log files.
+22:18:11 [  OK  ] Started Daily Cleanup of Temporary Directories.
+22:18:11 [  OK  ] Reached target Timer Units.
+22:18:11 [  OK  ] Listening on Avahi mDNS/DNS-SD Stack Activation Socket.
+22:18:11 [  OK  ] Listening on D-Bus System Message Bus Socket.
+22:18:11          Starting Docker Socket for the API...
+22:18:11 [  OK  ] Listening on PC/SC Smart Card Daemon Activation Socket.
+22:18:11          Starting PipeWire Multimedia System Manager Socket...
+22:18:11          Starting PipeWire Multimedia System Socket...
+22:18:11 [  OK  ] Listening on OpenSSH Server Sockettemd-ssh-generator, AF_UNIX Local).
+22:18:11          Starting sshd.socket...
+22:18:11 [  OK  ] Listening on Hostname Service Socket.
+22:18:11 [  OK  ] Listening on User Login Management Varlink Socket.
+22:18:11          Starting Weston socket...
+22:18:11 [  OK  ] Listening on Docker Socket for the API.
+22:18:11 [  OK  ] Listening on PipeWire Multimedia System Manager Socket.
+22:18:11 [  OK  ] Listening on PipeWire Multimedia System Socket.
+22:18:11 [  OK  ] Listening on sshd.socket.
+22:18:11 [  OK  ] Listening on Weston socket.
+22:18:11 [  OK  ] Found device /dev/ttymxc1.
+22:18:11 [  OK  ] Reached target Socket Units.
+22:18:11 [  OK  ] Reached target Basic System.
+22:18:11 [  OK  ] Started Job spooling tools.
+22:18:11 [  OK  ] Started Periodic Command Scheduler.
+22:18:11          Starting D-Bus System Message Bus...
+22:18:11 [  OK  ] Started Linux Firmware Loader Daemon.
+22:18:11 [  OK  ] Started Configuration for i.MX GPU (Former rc_gpu.S).
+22:18:11          Starting IPv6 Packet Filtering Framework...
+22:18:11          Starting IPv4 Packet Filtering Framework...
+22:18:11          Starting Telephony service...
+22:18:11 [    9.083832] imx-sdma 302c0000.dma-controller: firmware found.
+22:18:11 [    9.089837] imx-sdma 30bd0000.dma-controller: firmware found.
+22:18:11 [  OK  ] Started [0;1[    9.095961] imx-sdma 302b0000.dma-controller: firmware found.
+22:18:11 ;39mParsec Service.
+22:18:11 [    9.104727] imx-sdma 302c0000.dma-controller: loaded firmware 4.6
+22:18:11 [  OK  ] Started PipeWire Multimedia Service.
+22:18:11 [  OK  ] Started Seat management daemon.
+22:18:11 [  OK  ] Started System Logging Service.
+22:18:11          Starting User Login Management...
+22:18:11          Starting OpenSSH Key Generation...
+22:18:12 [  OK  ] Finished IPv6 Packet Filtering Framework.
+22:18:12 [  OK  ] Finished IPv4 Packet Filtering Framework.
+22:18:12 [  OK  ] Reached target Preparation for Network.
+22:18:12          Starting Network Management...
+22:18:12 [  OK  ] Finished OpenSSH Key Generation.
+22:18:12 [  OK  ] Started D-Bus System Message Bus.
+22:18:12 [  OK  ] Started Telephony service.
+22:18:12 [  OK  ] Created slice Slice /system/systemd-fsck.
+22:18:12          Expecting device /dev/mmcblk2p1...
+22:18:12          Starting Connection service...
+22:18:12 [  OK  ] Found device /dev/mmcblk2p1.
+22:18:12          Starting File System Check on /dev/mmcblk2p1...
+22:18:12 [  OK  ] Started User Login Management.
+22:18:12 [  OK  ] Started Network Management.
+22:18:12          Starting Enable Persistent Storage in systemd-networkd...
+22:18:12 [  OK  ] Finished File System Check on /dev/mmcblk2p1.
+22:18:12          Mounting /run/media/boot-mmcblk2p1...
+22:18:12 [  OK  ] Started Connection service.
+22:18:12 [  OK  ] Reached target Network.
+22:18:12          Starting Avahi mDNS/DNS-SD Stack...
+22:18:12          Starting containerd container runtime...
+22:18:12 [  OK  ] Started Network Time Service.
+22:18:12          Starting Permit User Sessions...
+22:18:12 [  OK  ] Finished Enable Persistent Storage in systemd-networkd.
+22:18:12 [  OK  ] Mounted /run/media/boot-mmcblk2p1.
+22:18:12          Starting Hostname Service...
+22:18:12          Starting WPA supplicant...
+22:18:12 [  OK  ] Finished Permit User Sessions.
+22:18:12 [  OK  ] Started Avahi mDNS/DNS-SD Stack.
+22:18:12 [  OK  ] Started Getty on tty1.
+22:18:12 [  OK  ] Started Serial Getty on ttymxc1.
+22:18:12 [  OK  ] Reached target Login Prompts.
+22:18:12          Starting Weston, a Wayland compositor, as a system service...
+22:18:13 [  OK  ] Started WPA supplicant.
+22:18:13 [  OK  ] Created slice Slice /system/psplash-start.
+22:18:13          Starting Start psplash boot splash screen...
+22:18:13 [  OK  ] Started Start psplash boot splash screen.
+22:18:13 [  OK  ] Started Start psplash-systemd progress communication helper.
+22:18:13 [  OK  ] Created slice User Slice of UID 0.
+22:18:13          Starting User Runtime Directory /run/user/0...
+22:18:13 [  OK  ] Started Hostname Service.
+22:18:13 [  OK  ] Finished User Runtime Directory /run/user/0.
+22:18:13          Starting User Manager for UID 0...
+22:18:13 [  OK  ] Reached target Hardware activated USB gadget.
+22:18:14 [  OK  ] Created slice Slice /system/tee-supplicant.
+22:18:14          Starting TEE Supplicant on teepriv0...
+22:18:14          Starting Virtual Console Setup...
+22:18:14 [  OK  ] Started TEE Supplicant on teepriv0.
+22:18:14 [  OK  ] Started containerd container runtime.
+22:18:14 [  OK  ] Reached target Multi-User System.
+22:18:14 [  OK  ] Finished Virtual Console Setup.
+22:18:14          Starting Save/Restore Sound Card State...
+22:18:14 [  OK  ] Started User Manager for UID 0.
+22:18:14 [  OK  ] Finished Save/Restore Sound Card State.
+22:18:14 [  OK  ] Started Session c1 of User root.
+22:18:14 [  OK  ] Reached target Sound Card.
+22:18:15 [  OK  ] Started Weston, a Wayland compositor, as a system service.
+22:18:15 [  OK  ] Reached target Graphical Interface.
+22:18:17 [!p[!pP+q6E616D65\
+22:18:17 NXP i.MX Distro with Wayland and XWayland 6.18-wrynose imx8mnevk ttymxc1
+22:18:17 
+22:18:17 Type 'root' to login with superuser privileges (no password will be asked).
+22:18:17 
+22:18:17 imx8mnevk login: 

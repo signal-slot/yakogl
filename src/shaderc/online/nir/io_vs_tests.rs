@@ -270,7 +270,7 @@ fn vs_outputs_refusals() {
         lower_vs_outputs(&mut sh, 10, &[POS_SLOT], false),
         Err(PassError::Refused {
             pass: "pan_nir_lower_vs_outputs",
-            shape: "a vertex shader without IDVS (build_attr_desc_write)"
+            shape: "a vertex shader without IDVS on arch 9 or later (build_attr_desc_write)"
         })
     );
 }
@@ -280,7 +280,7 @@ fn vs_outputs_refusals() {
 /// store_global four 32-bit stores (uniload_vs_mat4col).
 #[test]
 fn mem_access_mat4_uniform() {
-    check(MAT4COL_MEM_IN, MAT4COL_MEM, &mut lower_mem_access_bit_sizes);
+    check(MAT4COL_MEM_IN, MAT4COL_MEM, &mut |sh| lower_mem_access_bit_sizes(sh, 10));
 }
 
 /// The stores in three ifs; the 16-bit point size store is no
@@ -288,21 +288,21 @@ fn mem_access_mat4_uniform() {
 /// pan_nir_lower_vs_outputs cases: the noperspective lines go.
 #[test]
 fn mem_access_with_point_size() {
-    check(PSIZ_MEM_IN, PSIZ_MEM, &mut lower_mem_access_bit_sizes);
+    check(PSIZ_MEM_IN, PSIZ_MEM, &mut |sh| lower_mem_access_bit_sizes(sh, 10));
 }
 
 /// A vec2 uniform load (two 32-bit loads) and a uint32 varying store
 /// (fvg_fill_color).
 #[test]
 fn mem_access_vec2_uniform_packed_varying() {
-    check(FVG_MEM_IN, FVG_MEM, &mut lower_mem_access_bit_sizes);
+    check(FVG_MEM_IN, FVG_MEM, &mut |sh| lower_mem_access_bit_sizes(sh, 10));
 }
 
 /// Three varying stores at offsets 0, 16, 32, no uniform
 /// (sel_v_sum_times).
 #[test]
 fn mem_access_three_varyings() {
-    check(SUM3_MEM_IN, SUM3_MEM, &mut lower_mem_access_bit_sizes);
+    check(SUM3_MEM_IN, SUM3_MEM, &mut |sh| lower_mem_access_bit_sizes(sh, 10));
 }
 
 /// A 32-bit store on a 2-byte alignment splits into 16-bit halves, which
@@ -325,7 +325,7 @@ fn mem_access_refuses_a_split_across_bit_sizes() {
     let arena = Arena::new(&mut buf);
     let mut sh = parse::shader(&arena, Stage::Vertex, BEFORE);
     assert_eq!(
-        lower_mem_access_bit_sizes(&mut sh),
+        lower_mem_access_bit_sizes(&mut sh, 10),
         Err(PassError::Refused {
             pass: "nir_lower_mem_access_bit_sizes",
             shape:

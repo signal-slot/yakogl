@@ -11,8 +11,9 @@ The nightly run on main records the files each gate row read
 its artifact `gate-reads`. A pull request's run reads it
 (YAKOGL_CHECK_READS) to reach the rows that read what it changed. This
 writes the newest such record found among the last runs of gate.yml on
-main (a scheduled or dispatched run, finished, red or green: a row that
-failed has no record in it). With --workflow, --artifact and --member it
+main (a scheduled or dispatched run whose conclusion is success or
+failure: a row that failed has no record in it, so it runs in full; a
+cancelled, timed-out or unfinished run is skipped for the next older one). With --workflow, --artifact and --member it
 writes that member of the newest such artifact of that workflow instead
 (main-watch.yml: the rows' passes it carries, `main-watch-passes`,
 passes.json; tools/check.sh --carry). Reads GITHUB_API_URL,
@@ -70,6 +71,12 @@ def main(argv):
     for run in runs:
         if run["event"] not in ("schedule", "workflow_dispatch"):
             continue
+        # Only a conclusive run counts: success, or failure (a failed run
+        # recorded every row it ran; the rows that failed have no record, so
+        # they run in full). A cancelled or timed-out run, or one still going,
+        # is cut short and its record has lost the readers of rows never run.
+        if run.get("status", "completed") != "completed" or run.get("conclusion") not in ("success", "failure"):
+            continue
         arts = get("%s/repos/%s/actions/runs/%d/artifacts" % (api, repo, run["id"]), token)["artifacts"]
         art = next((x for x in arts if x["name"] == a.artifact and not x["expired"]), None)
         if art is None:
@@ -79,7 +86,7 @@ def main(argv):
             f.write(z.read(a.member))
         print("%s: the %s of run %d (%s, commit %s)" % (me, a.artifact, run["id"], run["event"], run["head_sha"][:10]))
         return 0
-    print("%s: no run of the last %d of %s on main kept a %s artifact" % (me, len(runs), a.workflow, a.artifact))
+    print("%s: no finished run (success or failure) of the last %d of %s on main kept a %s artifact" % (me, len(runs), a.workflow, a.artifact))
     return 1
 
 if __name__ == "__main__":

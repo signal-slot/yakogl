@@ -28,22 +28,8 @@ impl<'r, 'a> Shader<'r, 'a> {
     pub fn if_create(&mut self, condition: DefId) -> Result<CfId, MaliError> {
         let nif = CfId(self.cfs.len() as u32);
         let s = SrcId(self.srcs.len() as u32);
-        self.srcs
-            .push(
-                self.arena,
-                Src {
-                    def: condition,
-                    parent: Parent::If(nif),
-                    prev_use: SrcId::NONE,
-                    next_use: SrcId::NONE,
-                    linked: false,
-                    next_src: SrcId::NONE,
-                    swizzle: IDENTITY,
-                    pred: BlockId::NONE,
-                    tex_src_type: TexSrcType::None,
-                },
-            )
-            .map_err(oos)?;
+        let cell = SrcCell::new(condition, Parent::If(nif)).ok_or(MaliError::OutOfScratch)?;
+        self.srcs.push(self.arena, cell).map_err(oos)?;
         let empty = CfList { first: CfId::NONE, last: CfId::NONE };
         self.cfs
             .push(
@@ -173,7 +159,10 @@ impl<'r, 'a> Shader<'r, 'a> {
             let mut s = self.instr(phi).first_src;
             while !s.is_none() {
                 if self.src(s).pred == old_pred {
-                    self.srcs[s.ix()].pred = new_pred;
+                    /* a phi's source has the identity swizzle: the
+                     * predecessor has its place */
+                    let set = self.srcs[s.ix()].set_pred(new_pred);
+                    debug_assert!(set);
                     break;
                 }
                 s = self.src(s).next_src;
@@ -202,9 +191,6 @@ impl<'r, 'a> Shader<'r, 'a> {
                     self.instrs[phi.ix()].first_src = next;
                 } else {
                     self.srcs[prev.ix()].next_src = next;
-                }
-                if next.is_none() {
-                    self.instrs[phi.ix()].last_src = prev;
                 }
                 self.instrs[phi.ix()].num_srcs -= 1;
                 s = next;

@@ -64,6 +64,7 @@ driver/src/v3d/generated/util/format/u_format_gen.h | MIT | output of Mesa u_for
 driver/src/v3d/generated/v3d_packet_v42_pack.h | MIT | output of Mesa gen_pack_header.py from v3d_packet.xml (UPSTREAM generated:, NOTICE 1b); check.sh regenerates it
 include/KHR/khrplatform.h | MIT | Khronos header; the licence text in the file is the MIT text (NOTICE 6)
 driver/rust/src/soc/imx8mp/regs.rs | generated-ok | NXP register data (BSD-3-Clause, NOTICE 9) through our Apache-2.0 generator
+driver/rust/src/ip/dw_hdmi_tx/regs.rs | generated-ok | NXP register data (BSD-3-Clause, NOTICE 9) through our Apache-2.0 generator
 driver/rust/src/soc/imx95/regs.rs | generated-ok | NXP register data (BSD-3-Clause, NOTICE 9) through our Apache-2.0 generator
 src/pvr/csbgen.rs | generated-ok | bindgen over Mesa csbgen output (MIT, NOTICE 1a) via yakogl-tools
 driver/src/pvr/generated/csbgen_wrap.c | generated-ok | bindgen over Mesa csbgen output (MIT, NOTICE 1a) via yakogl-tools
@@ -80,6 +81,8 @@ tools/pvr/km/fwinit-step7.diff | Apache-2.0 | diff -u of two of our km records (
 tools/pvr/rgxstart/rgxstart.diff | Apache-2.0 | diff -u of two register-access traces our harnesses recorded; check.sh compares it byte for byte
 tools/pvr/rgxstart/*.trace | Apache-2.0 | register offsets and values our recording sys_io logged (record_main.sh, rgxlayer_check.c): measurements, no DDK text
 tools/mali/isa-ref/board-2026-10-18.mesa-26.2.1.txt | Apache-2.0 AND MIT | Mesa 26.2.1 va_disasm (mnemonics from its ISA.xml, MIT, NOTICE 1e3) over the words of our board run; written by tools/mali/va_disasm_ref.sh
+tools/mali/isa-ref/bifrost-cases.mesa-26.2.1.txt | Apache-2.0 AND MIT | Mesa 26.2.1 bi_disasm_fma/add (mnemonics from its Bifrost ISA.xml, MIT, NOTICE 1e3) over the words our Bifrost encoder packs; written by tools/mali/bi_disasm_ref.sh
+tools/mali/isa-ref/bifrost-clauses.mesa-26.2.1.txt | Apache-2.0 AND MIT | Mesa 26.2.1 disassemble_bifrost (mnemonics from its Bifrost ISA.xml, MIT, NOTICE 1e3) over the programs our Bifrost clause packer packs; written by tools/mali/bi_disasm_ref.sh --clauses
 driver/src/display/golden-linux-2026-09-21.txt | Apache-2.0 | register values read on our board with mmio_rd while Linux drove the panel (2026-09-21): hardware state, no driver text
 website/og-image.png | Apache-2.0 | written by tools/website-og-image.py (byte for byte; its tEXt chunks carry the SPDX lines)
 #
@@ -168,6 +171,8 @@ tools/mali/testdata/deqp_*.bind | Apache-2.0 | uniform values of a dEQP-GLES2 ca
 tools/mali/testdata/*.trace | Apache-2.0 AND MIT | pandecode dump of Mesa 26.2.1 panfrost on its drm-shim (shim-25.0.7/: Mesa 25.0.7) for our shaders, written by tools/mali/drm_shim_ref.sh (genxml field names, Valhall mnemonics: MIT, NOTICE 1e2, 1e3)
 tools/mali/testdata/* | Apache-2.0 | probe shaders written for this project and their disassembly / traces; compared byte for byte
 tools/mali/panthor/uapi_pins.expected | Apache-2.0 | expected output of the panthor UAPI pin check
+tools/mali/panfrost/uapi_pins.expected | Apache-2.0 | expected output of the panfrost UAPI pin check
+tools/mali/panfrost/job_ref.expected | Apache-2.0 | expected output of the panfrost job descriptor check (packed bytes of our test cases)
 tools/probes/stm32mp257f_dk/ramlog/crosscheck/expected/* | Apache-2.0 | decoded console text of the ramlog host cross-check; compared byte for byte, no header edit
 tools/mali/isa-ref/board-2026-10-18.txt | Apache-2.0 | disassembly of our board run
 tools/mali/board-dump/*.txt | Apache-2.0 | records of our board runs
@@ -183,6 +188,9 @@ driver/rust/tests/gm-record/* | Apache-2.0 | recorded page lists and SNVS captur
 src/mali/genxml/mesa_tests.rs | generated-ok | our test over Mesa's generated packers (NOTICE 1b)
 tools/mali/gen_isa_rs.py | generated-ok | our generator over Mesa's ISA XML (MIT, NOTICE 1b)
 tools/mali/gen_pack_rs.py | generated-ok | our generator over Mesa's genxml (MIT, NOTICE 1b)
+tools/mali/gen_bifrost_isa_rs.py | generated-ok | our generator over Mesa's Bifrost ISA.xml (MIT, NOTICE 1e3)
+tools/mali/gen_bi_ir_ops_rs.py | generated-ok | our generator over Mesa's IR_pseudo.xml and Bifrost/Valhall ISA.xml (MIT, NOTICE 1e4)
+tools/mali/gen_bi_swizzles_rs.py | generated-ok | our generator over Mesa's IR_pseudo.xml and Bifrost ISA.xml (MIT, NOTICE 1e4)
 driver/boards/raspberrypi/rpi_zero_2w/board.yml | Apache-2.0 | upstream Zephyr file carried unchanged, no header upstream; Zephyr is Apache-2.0 (driver/UPSTREAM.zephyr-rpi_zero_2w, NOTICE 13)
 driver/boards/raspberrypi/rpi_zero_2w/rpi_zero_2w.yaml | Apache-2.0 | upstream Zephyr file carried unchanged, no header upstream; Zephyr is Apache-2.0 (driver/UPSTREAM.zephyr-rpi_zero_2w, NOTICE 13)
 driver/soc/brcm/bcm2710/soc.yml | Apache-2.0 | upstream Zephyr file carried unchanged, no header upstream; Zephyr is Apache-2.0 (driver/UPSTREAM.zephyr-rpi_zero_2w, NOTICE 13)

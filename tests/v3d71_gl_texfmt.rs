@@ -24,7 +24,9 @@
 //! B-first channel order is carried by the type and swizzle.
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
-#![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
+// Needs ES 3.0: the cases upload sized internal formats (R8, RGBA8, SRGB8_ALPHA8, ...),
+// which an ES 2.0 build (report-es2) refuses with a GL error. Out of that build.
+#![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online", not(feature = "report-es2")))]
 
 mod v3d71_clif;
 mod v3d71_table_rig;

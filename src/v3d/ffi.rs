@@ -248,6 +248,8 @@ pub struct V3dJobTarget {
     /// buffer, and its samples kept in its sample buffer (RT 0 `ms_address`,
     /// RT n `rt[n - 1].ms_address`; UIF at 2w x 2h, RGBA8 or with `typed`
     /// the RT's format; 0: not kept), loaded and stored with all samples.
+    /// With `address` 0 (a depth/stencil-only 4x framebuffer) RT 0 is
+    /// configured, never loaded or stored, and keeps no samples.
     pub msaa: bool,
     pub ms_address: u32,
     pub ms_memory_format: u32,

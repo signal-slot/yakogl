@@ -125,6 +125,10 @@ option(YAKOGL_MALI_SHADER_NIR "compile a Mali program through the shader NIR pat
 # The STM32MP257F's GCNANOULTRA31_VIP2 as the Vivante back end's active profile
 # (the crate's `vivante-st` feature, implies gpu-vivante). OFF = the i.MX8MP's.
 option(YAKOGL_VIVANTE_ST "build the Vivante back end with the STM32MP257F's profile (the crate's vivante-st feature)" OFF)
+# The i.MX 8M Nano's GC7000UL (revision 0x6203) as the Vivante back end's active
+# profile (the crate's `vivante-imx8mn` feature, implies gpu-vivante; not with
+# YAKOGL_VIVANTE_ST). OFF = the i.MX8MP's.
+option(YAKOGL_VIVANTE_IMX8MN "build the Vivante back end with the i.MX 8M Nano's profile (the crate's vivante-imx8mn feature)" OFF)
 # The gl_test runner (the crate's `gl-test-runner` feature): the walker of
 # driver/tools/pvrlab/gl_test.c, which a build that links that file needs
 # (gl_test_run calls it). OFF in a product build.

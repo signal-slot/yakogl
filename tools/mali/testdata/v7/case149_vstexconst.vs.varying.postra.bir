@@ -1,0 +1,15 @@
+block0 {
+        r0:r1:r2:r3 = LD_ATTR_IMM.f32.v4 r61, r62, attribute_index:0
+        r0:r1 = TEXS_2D.f16.lod_mode r0, #0x3f000000, sampler_index:0, texture_index:0
+        r2 = F16_TO_F32 r0.h00
+        r0 = F16_TO_F32 r0.h11
+        r3 = F16_TO_F32 r1.h00
+        r1 = F16_TO_F32 r1.h11
+        r4:r5:r6 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:1
+        r7 = MOV.i32 r2
+        r8 = MOV.i32 r0
+        r9 = MOV.i32 r3
+        r10 = MOV.i32 r1
+        ST_CVT.f32.v4 r7:r8:r9:r10, r4, r5, r6
+}
+

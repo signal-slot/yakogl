@@ -49,6 +49,8 @@ pub mod listing;
 #[cfg(feature = "gpu-vivante")]
 pub(crate) mod peephole;
 #[cfg(feature = "gpu-vivante")]
+pub mod shadow_cmp;
+#[cfg(feature = "gpu-vivante")]
 pub mod vs_split;
 #[cfg(feature = "gpu-vivante")]
 pub mod wide128;

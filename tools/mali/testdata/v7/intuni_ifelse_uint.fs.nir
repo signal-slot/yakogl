@@ -1,0 +1,69 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x00000000)
+32x4 %1 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=24)
+32 %2 = load_const (0x00000001)
+32 %3 = uadd_sat %1.x, %2 (0x1)
+32 %4 = extract_u16 %3, %0 (0x0)
+32 %5 = extract_u16 %3, %2 (0x1)
+32 %6 = load_const (0x00009249 = 37449)
+32 %7 = imul %4, %6 (0x9249)
+32 %8 = load_const (0x00004924 = 18724)
+32 %9 = imul %4, %8 (0x4924)
+32 %10 = imul %5, %6 (0x9249)
+32 %11 = imul %5, %8 (0x4924)
+32 %12 = extract_u16 %7, %2 (0x1)
+32 %13 = iadd %10, %12
+32 %14 = extract_u16 %13, %0 (0x0)
+32 %15 = extract_u16 %13, %2 (0x1)
+32 %16 = iadd %9, %14
+32 %17 = extract_u16 %16, %2 (0x1)
+32 %18 = iadd %17, %15
+32 %19 = iadd %11, %18
+32 %20 = ushr %19, %2 (0x1)
+32 %21 = load_const (0x00000007)
+32 %22 = imul %20, %21 (0x7)
+32 %23 = isub %1.x, %22
+32 %24 = u2f32 %23
+32 %25 = fmul %1.z, %24
+32 %26 = fmul %1.w, %24
+32 %27 = load_const (0x00000010 = 16)
+32x2 %28 = @load_ubo (%0 (0x0), %27 (0x10)) (access=none, align_mul=1073741824, align_offset=16, range_base=8, range=16)
+32 %29 = fmul %28.x, %24
+32 %30 = fmul %28.y, %24
+32 %31 = extract_u16 %1.y, %0 (0x0)
+32 %32 = extract_u16 %1.y, %2 (0x1)
+32 %33 = load_const (0x0000aaab = 43691)
+32 %34 = imul %31, %33 (0xaaab)
+32 %35 = load_const (0x0000aaaa = 43690)
+32 %36 = imul %31, %35 (0xaaaa)
+32 %37 = imul %32, %33 (0xaaab)
+32 %38 = imul %32, %35 (0xaaaa)
+32 %39 = extract_u16 %34, %2 (0x1)
+32 %40 = iadd %37, %39
+32 %41 = extract_u16 %40, %0 (0x0)
+32 %42 = extract_u16 %40, %2 (0x1)
+32 %43 = iadd %36, %41
+32 %44 = extract_u16 %43, %2 (0x1)
+32 %45 = iadd %44, %42
+32 %46 = iadd %38, %45
+32 %47 = ushr %46, %2 (0x1)
+32 %48 = u2f32 %47
+32 %49 = fadd %28.y, %48
+32 %50 = fadd %28.x, %48
+32 %51 = fadd %1.w, %48
+32 %52 = fadd %1.z, %48
+32 %53 = ult_pan %1.x, %1.y
+32 %54 = bcsel_pan %53, %25, %49
+32 %55 = bcsel_pan %53, %26, %50
+32 %56 = bcsel_pan %53, %29, %51
+32 %57 = bcsel_pan %53, %30, %52
+32 %58 = @load_cumulative_coverage_pan
+32 %59 = @atest_pan (%58, %57)
+64 %60 = @load_blend_descriptor_pan (base=0)
+32x4 %61 = vec4 %54, %55, %56, %57
+@blend_pan (%59, %60, %61) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float32)
+// succs: b1
+block b1:
+}

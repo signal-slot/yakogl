@@ -35,7 +35,7 @@ const PASS: &str = "nir_lower_alu";
 /// `nir_ssa_for_alu_src` (nir_builder.c:461-470): the source's def when
 /// its swizzle is trivial, else `nir_mov_alu` of it.
 fn ssa_for_alu_src(b: &mut Builder, alu: InstrId, n: u32) -> Result<DefId, MaliError> {
-    let s = *b.sh.src(b.sh.instr_src(alu, n));
+    let s = b.sh.src(b.sh.instr_src(alu, n));
     let d = b.sh.src_def(b.sh.instr_src(alu, n));
     let comps = b.sh.ssa_alu_instr_src_components(alu, n) as u8;
     mov_alu(b, AluSrc { def: d, swizzle: s.swizzle }, comps)

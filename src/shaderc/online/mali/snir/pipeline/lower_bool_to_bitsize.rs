@@ -39,7 +39,7 @@ fn resize_bool_alu_source(sh: &mut Shader, alu: InstrId, k: u32, bits: u8) -> R<
     for (j, c) in identity.iter_mut().enumerate() {
         *c = j as u8;
     }
-    sh.src_mut(s).swizzle = identity;
+    sh.set_src_swizzle(s, identity)?;
     Ok(())
 }
 

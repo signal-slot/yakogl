@@ -300,6 +300,8 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* owned tiled storage, before any texture has storage (issue #24) */
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -308,6 +310,7 @@ fn on_gc7000(case: impl FnOnce()) {
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
+        yakogl::vivante::owned::set_enabled(false);
         yakogl::vivante::backend::gc_shutdown();
     }
     let faults = with_platform(|p| {
@@ -635,7 +638,8 @@ fn check_bound(
     }
     assert_eq!(but_levels(d0), but_levels(d1), "{what}: the companion is a copy but for the level addresses");
     let (a0, a1) = (lod0(d0), lod0(d1));
-    assert_eq!(a1, a0 + align4(W) * align4(H) * 8, "{what}: plane 1 half-way into the level");
+    /* owned layout: a row is align16(w) texels of 8 bytes, a plane is a row times align4(h) rows */
+    assert_eq!(a1, a0 + ((W + 15) & !15) * 8 * align4(H), "{what}: plane 1 half-way into the level (owned layout)");
     assert_eq!(words_at(u64::from(a0), 2), value[..2], "{what}: R,G in plane 0");
     assert_eq!(words_at(u64::from(a1), 2), value[2..], "{what}: B,A in plane 1");
 }
@@ -710,19 +714,17 @@ fn a_delete_between_two_draws_of_one_frame_keeps_the_first_draws_descriptors() {
                 None
             };
             check_bound(&format!("{} first draw", class.0), class, &key1, (&d0, d1.as_deref()), (0, 1), value);
-            /* nothing the first draw reads went back to the OSAL before its kick */
-            let mut read = vec![("slot 0's descriptor", first), ("plane 0's level", lod0(&d0))];
-            if let Some(d1) = &d1 {
-                read.push(("plane 1's level", lod0(d1)));
-            }
-            for (name, a) in read {
-                if let Some(at) = freed_at(u64::from(a)) {
-                    assert!(
-                        at > kick1,
-                        "{}: {name} at 0x{a:x} was freed after {at} kicks, before kick {kick1} that reads it",
-                        class.0
-                    );
-                }
+            /* nothing the first draw reads went back to the OSAL before its kick: the
+             * slot's descriptor. The planes' levels are the texture's own storage now
+             * (owned tiled storage, no twin held by the back end); its free goes through
+             * the OSAL, which defers it past the kicks that sample it (gc_frees.h), and
+             * this stand-in frees at once, so the levels' free is not pinned here. */
+            if let Some(at) = freed_at(u64::from(first)) {
+                assert!(
+                    at > kick1,
+                    "{}: slot 0's descriptor at 0x{first:x} was freed after {at} kicks, before kick {kick1} that reads it",
+                    class.0
+                );
             }
 
             /* the second draw: texture 0, no key, no companion of its own */

@@ -7,17 +7,17 @@
 //! The level offsets, pitches and layer strides are checked against numbers
 //! worked out by hand from Mesa 26.2.1's `setup_miptree`
 //! (etnaviv_resource.c:311-345) for NPOT cubes, arrays and volumes; the 4x4
-//! padding against today's tiled twin's layout (`tiled_copy::copy_layout`,
-//! `tiled_copy::second_plane_offset`), which is the same formula with
-//! `paddingX` 4; and the 128-bit planes against the twin's `tile_planes`
-//! (tiled_copy.rs:320, a private function: its loop is restated below).
+//! padding against the 4x4 geometry helpers (`tex_geom::copy_layout`,
+//! `tex_geom::second_plane_offset`), which is the same formula with
+//! `paddingX` 4; and the 128-bit planes against the old twin's `tile_planes`
+//! (a private function, since deleted: its loop is restated below).
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
 #![cfg(all(feature = "host-test", feature = "gpu-vivante"))]
 
 use yakogl::backend::{GlesTextureBind, GLES_TEXTYPE_2D, GLES_TEXTYPE_2D_ARRAY, GLES_TEXTYPE_3D, GLES_TEXTYPE_CUBE};
 use yakogl::vivante::owned::{owned_layout, read_rect, write_rect, Kind, Layout, BASE_ALIGN, WIDE_BASE_ALIGN};
-use yakogl::vivante::tiled_copy;
+use yakogl::vivante::tex_geom;
 
 const BPPS: [u32; 5] = [1, 2, 4, 8, 16];
 
@@ -179,14 +179,14 @@ fn four_by_four_padding_is_the_twins_layout() {
             let ctx = format!("{kind:?} {w}x{h}x{n} bpp {bpp}");
             let l = layout(kind, bpp, w, h, n, levels, 4);
             let t = bind(kind, w, h, n, levels);
-            let (off, total) = tiled_copy::copy_layout(&t, bpp);
+            let (off, total) = tex_geom::copy_layout(&t, bpp);
             for i in 0..levels {
                 assert_eq!(l.level[i as usize].off as usize, off[i as usize], "{ctx}: level {i}");
-                assert_eq!(l.level[i as usize].layers, tiled_copy::copy_layers(&t, i as u32), "{ctx}: level {i}");
+                assert_eq!(l.level[i as usize].layers, tex_geom::copy_layers(&t, i as u32), "{ctx}: level {i}");
                 if bpp == 16 {
                     assert_eq!(
                         l.second_plane_offset(i).unwrap() as usize,
-                        tiled_copy::second_plane_offset(&t, i as u32),
+                        tex_geom::second_plane_offset(&t, i as u32),
                         "{ctx}: level {i} plane 1"
                     );
                 }
@@ -290,7 +290,7 @@ fn a_sub_rectangle_touches_only_its_texels() {
     }
 }
 
-/// tiled_copy.rs's `tile_planes` (tiled_copy.rs:320), restated without
+/// The old twin's `tile_planes`, restated without
 /// `unsafe`: one layer of 128-bit texels at `pitch` bytes a row into the two
 /// G32R32 planes, each `tw` texels wide, 4x4-tiled at 8 bytes a texel.
 fn tile_planes(src: &[u8], dst0: &mut [u8], dst1: &mut [u8], (lw, lh): (u32, u32), tw: u32, pitch: u32) {

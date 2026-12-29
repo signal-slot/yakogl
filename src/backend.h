@@ -97,6 +97,10 @@ enum gles_texfmt { GLES_TEXFMT_RGBA8 = 0, GLES_TEXFMT_ETC2_RGB, GLES_TEXFMT_ETC2
 		   * (four halves), 2 bytes (one half, reads (r,0,0,1)), 4 bytes (one
 		   * float). HDR light probes and Qt Quick 3D's shadow maps. */
 		  GLES_TEXFMT_RGBA16F, GLES_TEXFMT_R16F, GLES_TEXFMT_R32F };
+/* 42: a depth texture's storage as the GC7000 lays it out (24-bit unorm
+ * depth over an 8-bit stencil, SUPER_TILED); only asked of the owned_layout
+ * hook, never a binding's format (src/core/backend.rs GLES_TEXFMT_D24S8). */
+#define GLES_TEXFMT_D24S8 42
 
 /* Bytes per texel of a linear (non-block) texel format. */
 static inline uint32_t gles_texfmt_bytes(uint8_t f)
@@ -173,6 +177,9 @@ enum gles_textype { GLES_TEXTYPE_2D = 0, GLES_TEXTYPE_CUBE, GLES_TEXTYPE_2D_ARRA
  * modes, not a hardware's; each backend maps them. */
 enum gles_wrap { GLES_WRAP_REPEAT = 0, GLES_WRAP_MIRRORED_REPEAT, GLES_WRAP_CLAMP_TO_EDGE };
 
+/* gles_texture_bind.owned */
+enum gles_texbind_owned { GLES_TEXBIND_LINEAR = 0, GLES_TEXBIND_OWNED = 1, GLES_TEXBIND_OWNED_DEPTH = 2 };
+
 struct gles_texture_bind {
 	uint8_t  unit;           /* sampler binding = descriptor slot (sh[20 unit..]) */
 	uint8_t  format;         /* enum gles_texfmt */
@@ -182,6 +189,12 @@ struct gles_texture_bind {
 	/* 1: min_lod and max_lod hold GL_TEXTURE_MIN_LOD and _MAX_LOD; 0: GL's
 	 * defaults (-1000, 1000), which a zeroed bind keeps */
 	uint8_t  lod_set;
+	/* 1: the back end owns the storage's layout (the GL core's owned_layout
+	 * hook answered for the texture): base_gpu is the start of that layout
+	 * and stride_texels says nothing about the texels; 2: the same for a
+	 * depth texture, laid out as GLES_TEXFMT_D24S8 while format keeps the
+	 * GL core's depth class (R32F); 0: the linear chain */
+	uint8_t  owned;
 	uint64_t base_gpu;       /* GPU VA of the texels (level 0) */
 	uint32_t width, height, stride_texels;
 	uint32_t bytes;          /* size of the level-0 storage (compressed: the block grid) */
@@ -526,6 +539,20 @@ struct gles_draw {
 	 * target as four channels and must make an alpha-less target 1..3 read
 	 * 1 (the V3D with four draw targets). In what was tail padding. */
 	uint8_t  target_alpha_bits_rt[GLES_MAX_TARGETS];
+	/* Bit k: targets[k] (bit 0 the frame's own target) is a level, face,
+	 * layer or slice of a texture whose storage layout the back end owns
+	 * (the owned_layout hook): gpu is that layer's place in the layout,
+	 * its row pitch the layout's, rendered in the back end's own (tiled)
+	 * layout; its CPU view is NULL. 0 for every target of a back end that
+	 * owns no layout. In what was tail padding. */
+	uint8_t  target_tiled;
+	/* index_min and index_max hold the smallest and the largest index of
+	 * this indexed draw, whose indices the back end reads in place at
+	 * index_buf_gpu (index_cpu NULL): set for a back end that asks (the
+	 * index_bounds hook, the Mali's arch-7 path), from the GL core's
+	 * per-buffer cache of them. False for every other draw. In what was
+	 * padding. */
+	bool     index_bounds_valid;
 	/* The CPU view of each targets[k]'s storage (the attached level, face
 	 * or layer, as target_cpu is for the frame's own target; [0] is
 	 * target_cpu), NULL for a slot with no memory or no CPU view and past
@@ -540,6 +567,29 @@ struct gles_draw {
 	 * that reads a target through target_cpus (the GC7000's tiled
 	 * shadows). After target_cpus. */
 	uint32_t target_pitches[GLES_MAX_TARGETS];
+	/* For each targets[k] that target_tiled names: the layers of the
+	 * attached level of its texture (1 for a 2D texture, 6 for a cube, the
+	 * array's layers, a 3D level's slices), so the back end can find the
+	 * rest of the level from gpu (the GC7000's second plane of a 128-bit
+	 * level follows the level's layers of the first). 0 for every other
+	 * slot. After target_pitches. */
+	uint32_t target_layers[GLES_MAX_TARGETS];
+	/* The depth attachment is a level, face or layer of a depth texture
+	 * whose storage layout the back end owns (the owned_layout hook, asked
+	 * as GLES_TEXFMT_D24S8): the GPU address of that image in the layout,
+	 * which IS the depth/stencil surface the draw tests and writes, in the
+	 * back end's own (D24S8, tiled) layout, at depth_owned_pitch. The back
+	 * end keeps no plane of its own for depth_id then: the GL core sends no
+	 * depth_texels and asks no depth_resolve for it, and a back end that
+	 * cannot draw such a surface in place refuses the draw. 0 for every
+	 * other depth attachment. After target_layers. */
+	uint64_t depth_owned_gpu;
+	/* The row pitch in bytes of depth_owned_gpu's image; 0 with it. */
+	uint32_t depth_owned_pitch;
+	/* The smallest and the largest index of an in-place indexed draw, with
+	 * index_bounds_valid. After depth_owned_pitch. */
+	uint32_t index_min;
+	uint32_t index_max;
 };
 
 /* One-time backend init (after OSAL init: allocates persistent GPU objects,
@@ -717,6 +767,10 @@ struct yakogl_backend {
 	 * window's previous frame: the kick ids of every context are one
 	 * sequence run in order, and the wait takes no kick that
 	 * kick_pending(kick_id) does not need, so a later kick keeps running.
+	 * The kick being recorded is submitted first, then waited for. So the
+	 * wait is for that kick and every kick before it, never one after it,
+	 * whichever context recorded that one. The GL core also waits this way
+	 * for one texture's kicks before the CPU writes its texels.
 	 * Optional: NULL keeps finish() for the syncs, which also submits the
 	 * open frame, and finish_previous() for the swap. */
 	int (*wait_kick)(uint32_t kick_id);

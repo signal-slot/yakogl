@@ -7,3 +7,4 @@ commit=8316b958570587de15a2890a737cca610a886443
 date=2026-12-22
 result=cases
 value=ms
+scope=glmark2-es2 800x600, the sample's 33 default scenes, standalone boot from the board's SD card (tryboot route)

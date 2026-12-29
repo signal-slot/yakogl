@@ -1,0 +1,44 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         _.h00 = FROUND.f32.rtz fau.x
+	* NOP
+	+         _.h00 = FADD.f32 t1, fau.y
+	*         r1 = FMA.f32 t1, fau.x, t.neg
+	+ NOP
+	*         _.h00 = FROUND.f32.rtz fau.x.neg
+	+         r0 = F32_TO_S32.rtz fau.y
+	*         _.h00 = ARSHIFT.i32 t1, _.h00, fau.x.b0
+	+         r2 = FADD.f32 t0, fau.y
+	*         _.h00 = LSHIFT_OR.i32 r0, t, fau.x.b0
+	+         _.h00 = ISUB.s32 t0, t
+	*         r2 = FMA.f32 r2, fau.x, t.neg
+	+         _.h00 = S32_TO_F32 t1
+	*         r0 = FMA.f32 t1, fau.y, t.neg
+	+         r4:r5:r6 = LEA_ATTR_IMM.u32 r61, r62, attribute_index:1
+4080000000000001 3c80000000000003 400000003e000000 
+
+id(0) wait(0 ) nbb r_uncond
+	* NOP
+	+         _.h00 = F32_TO_U32.rtz fau.x
+	*         _.h00 = RSHIFT_OR.i32 t1, t, fau.x.b0
+	+         _.h00 = U32_TO_F32 t
+	*         r3 = FMA.f32 t1, fau.y, t.neg
+	+ NOP
+	*         _.h00 = FMA.f32 r1, t, r1
+	+         r7 = MOV.i32 t
+	*         _.h00 = FMA.f32 r2, t, r2
+	+         r8 = MOV.i32 t
+	*         _.h00 = FMA.f32 r0, t, r0
+	+         r9 = MOV.i32 t
+	*         _.h00 = FMA.f32 r3, t, r3
+	+         r10 = MOV.i32 t
+	* NOP
+	+         ST_CVT.u32.v4 r7:r8:r9:r10, r4, r5, r6
+3c80000000000002 
+
+}
+slot 0 reads: r7 r8 r9 r10
+
+

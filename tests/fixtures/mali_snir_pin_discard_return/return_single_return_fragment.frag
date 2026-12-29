@@ -1,0 +1,10 @@
+varying mediump vec4 v_coords;
+mediump vec4 getColor (void)
+{
+    return vec4(v_coords.xyz, 1.0);
+}
+
+void main (void)
+{
+    gl_FragColor = getColor();
+}

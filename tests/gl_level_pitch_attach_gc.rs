@@ -11,18 +11,22 @@
 //! pair-padded one as no attachment unless the chain was a PowerVR NPOT one
 //! or the back end lays linear rows out at its own pitch, so
 //! glCheckFramebufferStatus said INCOMPLETE_ATTACHMENT where ES 3.0 4.4.4.2
-//! says COMPLETE. What this file pins:
+//! says COMPLETE. (With owned storage on, issue #24, the Vivante chain is one
+//! TILED resource and each level has its own padded pitch; the file runs
+//! that way and the levels stay complete attachments.) What this file pins:
 //!
 //! - levels 1 and 2 of a pitched 2D RGBA8 chain are GL_FRAMEBUFFER_COMPLETE;
-//! - a clear and a draw into level 1 reach the pixel engine at the chain's
-//!   pitch (PE_COLOR_STRIDE, the level's offset in PE_PIPE_COLOR_ADDR), and
-//!   glReadPixels reads the level back at that pitch, with level 0 untouched;
+//! - a clear and a draw into level 1 reach the pixel engine at the level's
+//!   own pitch in the owned resource (PE_COLOR_STRIDE, the level's offset in
+//!   PE_PIPE_COLOR_ADDR), and glReadPixels reads the level back, with level 0
+//!   untouched;
 //! - a level past the chain (glTexStorage2D's last level + 1) is still
 //!   GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT.
 //!
 //! The GPU is modelled as in tests/es3_int32_rt_gc.rs: the stand-in OSAL's
-//! submit stores a colour into the colour surface the stream names, linear at
-//! the stream's stride.
+//! submit stores a colour into the colour surface the stream names: a level
+//! of the owned TILED resource (`owned::write_rect`; issue #24: the chain is
+//! no longer one linear pitch, each level has its own).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gl_level_pitch_attach_gc
@@ -45,19 +49,25 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
+use yakogl::vivante::owned::{self, Layout};
 use yakogl::vivante::regs::*;
 
 /// The online compiler's store is one static for the process: every test
 /// takes this one lock (as tests/es3_int32_rt_gc.rs).
 static STORE: Mutex<()> = Mutex::new(());
 
-/// Level 0's side, the chain's levels, and its pitch in bytes (32 RGBA8
-/// texels, 128 bytes: on `mip_level_align`'s boundary already). Level 1,
-/// 16x16, is cleared by the resolve engine (`rs_clear`: a whole target of
-/// 16 by 4 pixels); level 2, 8x8, by the clear quad through the PE.
+/// Level 0's side and the chain's levels. Level 1, 16x16, is cleared by the
+/// resolve engine (`rs_clear`: a whole target of 16 by 4 pixels); level 2,
+/// 8x8, by the clear quad through the PE.
 const SIDE: u32 = 32;
 const LEVELS: u32 = 3;
-const PITCH: u32 = SIDE * 4;
+
+/// The chain's owned layout (`owned::layout_of`): one TILED resource, each
+/// level at its own 16-padded pitch on a 64-byte boundary.
+fn layout() -> Layout {
+    owned::layout_of(yakogl::backend::GLES_TEXTYPE_2D, yakogl::backend::GLES_TEXFMT_RGBA8, SIDE, SIDE, 1, LEVELS as u8)
+        .expect("an owned 2D texture")
+}
 
 /* ---- the stand-in OSAL: host memory, every stream, a model of the PE ------ */
 
@@ -68,7 +78,7 @@ struct Platform {
     fence: i64,
     kicks: Vec<Vec<u32>>,
     /// While set, every kick that names a colour surface gets `(w, h,
-    /// pixel)` stored into it, linear at the stream's PE_COLOR_STRIDE; an RS
+    /// pixel)` stored into it, tiled at the level's own pitch (`owned::write_rect`); an RS
     /// fill is modelled whenever it is in the stream (its window at
     /// RS_DEST_STRIDE, its fill value).
     model: Option<(u32, u32, [u8; 4])>,
@@ -175,12 +185,16 @@ unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
                 // SAFETY: the allocation is `mem.len() * 8` bytes; the writes
                 // below are bounds-checked by the slice.
                 let bytes = unsafe { core::slice::from_raw_parts_mut(mem.as_mut_ptr() as *mut u8, mem.len() * 8) };
-                for y in 0..h {
-                    for x in 0..w {
-                        let at = off + (y * stride + x * 4) as usize;
-                        bytes[at..at + 4].copy_from_slice(&pixel);
-                    }
-                }
+                /* the surface is a level of the owned TILED resource the
+                 * allocation holds: the colour goes in through the layout,
+                 * at the level's own pitch */
+                let lay = layout();
+                let l = (0..LEVELS as usize)
+                    .find(|&l| lay.level[l].off as usize == off)
+                    .unwrap_or_else(|| panic!("a surface at +{off:#x} is no level of the chain"));
+                assert_eq!(stride, lay.level[l].pitch, "level {l}: the stream's stride is the level's pitch");
+                let rows: Vec<u8> = (0..w * h).flat_map(|_| pixel).collect();
+                owned::write_rect(&lay, bytes, l as u8, 0, 0, 0, w, h, &rows, (w * 4) as usize);
             }
         }
         p.kicks.push(stream);
@@ -242,6 +256,7 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -250,6 +265,7 @@ fn on_gc7000(case: impl FnOnce()) {
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
+        yakogl::vivante::owned::set_enabled(false);
         yakogl::vivante::backend::gc_shutdown();
     }
     with_platform(|p| {
@@ -384,10 +400,14 @@ fn assert_level(tex: GLuint, l: u32, want: [u8; 4], what: &str) {
     }
 }
 
-/// The byte offset of level `l` in the chain: every level `PITCH` bytes a
-/// row, each starting on `mip_level_align`'s 64 bytes.
+/// The byte offset of level `l` in the resource, from the layout.
 fn level_offset(l: u32) -> u32 {
-    (0..l).fold(0, |off, k| (off + PITCH * side(k)).div_ceil(64) * 64)
+    layout().level[l as usize].off
+}
+
+/// The pitch in bytes of level `l`'s rows in the resource, from the layout.
+fn level_pitch(l: u32) -> u32 {
+    layout().level[l as usize].pitch
 }
 
 /// `rgba` in the order the PE stores an RGBA8 target (A8R8G8B8: B, G, R, A
@@ -466,17 +486,17 @@ fn a_level_past_the_chain_stays_incomplete() {
 }
 
 /// A clear of level 1 (an RS fill) and of level 2 (the clear quad) reaches
-/// the GPU at the chain's pitch and the level's offset; each reads back as
-/// its clear colour while level 0 keeps what was uploaded.
+/// the GPU at the level's own pitch and offset in the owned resource; each
+/// reads back as its clear colour while level 0 keeps what was uploaded.
 #[test]
-fn a_clear_of_a_level_writes_it_at_the_chain_pitch() {
+fn a_clear_of_a_level_writes_it_at_its_own_pitch() {
     on_gc7000(|| {
         let tex = pitched_chain();
         /* level 0's own clear (an RS fill too) names the chain's base */
         assert_eq!(attach(tex, 0), GL_FRAMEBUFFER_COMPLETE);
         let ws = clear(SIDE, SIDE, [0, 0, 0, 0xff]);
         let base = last(&ws, rs_pipe_dest_addr(0)).expect("level 0's clear is an RS fill");
-        assert_eq!(last(&ws, GC_RS_DEST_STRIDE), Some(PITCH), "level 0");
+        assert_eq!(last(&ws, GC_RS_DEST_STRIDE), Some(level_pitch(0)), "level 0");
         // SAFETY: a plain GL call.
         unsafe { glBindTexture(GL_TEXTURE_2D, tex) };
         refill(0);
@@ -484,13 +504,13 @@ fn a_clear_of_a_level_writes_it_at_the_chain_pitch() {
         let red = [0xff, 0x00, 0x00, 0xff];
         assert_eq!(attach(tex, 1), GL_FRAMEBUFFER_COMPLETE);
         let ws = clear(side(1), side(1), red);
-        assert_eq!(last(&ws, GC_RS_DEST_STRIDE), Some(PITCH), "level 1 at the chain's pitch, not its own");
+        assert_eq!(last(&ws, GC_RS_DEST_STRIDE), Some(level_pitch(1)), "level 1 at its own pitch");
         assert_eq!(last(&ws, rs_pipe_dest_addr(0)), Some(base + level_offset(1)), "level 1's offset");
 
         let blue = [0x00, 0x00, 0xff, 0xff];
         assert_eq!(attach(tex, 2), GL_FRAMEBUFFER_COMPLETE);
         let ws = clear(side(2), side(2), blue);
-        assert_eq!(last(&ws, GC_PE_COLOR_STRIDE), Some(PITCH), "level 2 at the chain's pitch, not its own");
+        assert_eq!(last(&ws, GC_PE_COLOR_STRIDE), Some(level_pitch(2)), "level 2 at its own pitch");
         assert_eq!(last(&ws, pe_pipe_color_addr(0)), Some(base + level_offset(2)), "level 2's offset");
 
         assert_level(tex, 1, red, "after the clears");
@@ -499,10 +519,10 @@ fn a_clear_of_a_level_writes_it_at_the_chain_pitch() {
     });
 }
 
-/// A draw into level 1 likewise: the PE at the chain's pitch, the level read
-/// back as drawn, levels 0 and 2 as uploaded.
+/// A draw into level 1 likewise: the PE at the level's own pitch, the level
+/// read back as drawn, levels 0 and 2 as uploaded.
 #[test]
-fn a_draw_into_level_1_writes_it_at_the_chain_pitch() {
+fn a_draw_into_level_1_writes_it_at_its_own_pitch() {
     static QUAD: [f32; 16] = [-1.0, -1.0, 0.5, 1.0, 1.0, -1.0, 0.5, 1.0, -1.0, 1.0, 0.5, 1.0, 1.0, 1.0, 0.5, 1.0];
     on_gc7000(|| {
         let tex = pitched_chain();
@@ -522,7 +542,7 @@ fn a_draw_into_level_1_writes_it_at_the_chain_pitch() {
         });
         with_platform(|p| p.model = None);
         assert_eq!(err(), GL_NO_ERROR, "the draw");
-        assert_eq!(last(&ws, GC_PE_COLOR_STRIDE), Some(PITCH), "level 1 at the chain's pitch, not its own");
+        assert_eq!(last(&ws, GC_PE_COLOR_STRIDE), Some(level_pitch(1)), "level 1 at its own pitch");
         assert_level(tex, 1, green, "after the draw");
         assert_level(tex, 0, fill(0), "after the draw");
         assert_level(tex, 2, fill(2), "after the draw");

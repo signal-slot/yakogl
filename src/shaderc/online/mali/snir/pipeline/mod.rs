@@ -95,24 +95,37 @@ pub use blend_shader::blend;
 pub use fs::{fragment, fragment_and_layout, FragmentOptions, LinkedFragment};
 #[cfg(test)]
 pub use link::link_opts;
-pub use link::{fragment_at_link, vertex_at_link};
+pub use link::{fragment_at_link, link_opts_ahead, vertex_at_link};
 pub use vs::{vertex, vertex_and_samplers};
 
 type R<T> = Result<T, PassError>;
 
-/// The IDVS variant of a vertex shader (`BI_IDVS_POSITION`,
-/// `BI_IDVS_VARYING`, bifrost_compile.c): each is compiled from its own
-/// copy of the shader.
+/// The variant of a vertex shader: with IDVS, its position and varying
+/// programs (`BI_IDVS_POSITION`, `BI_IDVS_VARYING`, bifrost_compile.c),
+/// each compiled from its own copy of the shader; without
+/// (`bi_should_idvs`, bifrost_nir.c:1170-1187: gl_PointSize written below
+/// arch 9), its one program (`BI_IDVS_NONE`). A shader refuses the
+/// variants of the other kind with [`NO_IDVS`] or [`IDVS`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Variant {
     Position,
     Varying,
+    None,
 }
+
+/// The refusal (pass `bi_should_idvs`) of an IDVS variant of a vertex
+/// shader without IDVS: its one program is [`Variant::None`].
+pub const NO_IDVS: &str = "an IDVS variant of a vertex shader without IDVS (gl_PointSize below arch 9: Variant::None)";
+
+/// The refusal (pass `bi_should_idvs`) of [`Variant::None`] of a vertex
+/// shader with IDVS.
+pub const IDVS: &str = "the program without IDVS of a vertex shader with IDVS";
 
 /// What the caller knows of the program and the GPU.
 #[derive(Clone, Copy, Debug)]
 pub struct Options<'o> {
-    /// `pan_arch(gpu_id)`: 10 for the Mali-G610.
+    /// `pan_arch(gpu_id)`: 10 for the Mali-G610, 7 for the Mali-G31
+    /// (Bifrost: the forks of docs/notes/mali-shader-nir.md, 5.6).
     pub arch: u32,
     /// What the link does to the vertex shader's varyings.
     pub link: VaryingLink<'o>,
@@ -126,14 +139,26 @@ pub type Trace<'t> = Option<&'t mut dyn FnMut(&[&'static str], &mut Shader)>;
 
 struct Run<'t, 'u> {
     trace: &'t mut Trace<'u>,
+    /// `pan_arch(gpu_id)`: what the passes that fork on it take (10 for
+    /// the Mali-G610, 7 for the Mali-G31).
+    arch: u32,
     /// `nir_shader::num_inputs`, `num_outputs`.
     counts: io_link::IoCounts,
     /// The sampler uniforms' indices the link gave
     /// ([`lower_samplers::opaque_indices`]).
     samplers: Bindings,
+    /// A pass above this run's passes holds instructions, defs or sources
+    /// of the shader by their ids (`nir_opt_varyings` around its clean-up
+    /// loop, link.rs `link_stages`): no pass's end may number them again
+    /// ([`Shader::sweep`]).
+    ids_held: bool,
 }
 
-impl Run<'_, '_> {
+impl<'t, 'u> Run<'t, 'u> {
+    fn new(trace: &'t mut Trace<'u>, arch: u32) -> Self {
+        Run { trace, arch, counts: io_link::IoCounts::default(), samplers: Bindings::NONE, ids_held: false }
+    }
+
     /// `NIR_PASS` of one ported pass.
     fn pass(&mut self, sh: &mut Shader, name: &'static str, f: impl FnOnce(&mut Shader) -> R<bool>) -> R<bool> {
         self.passes(sh, &[name], f)
@@ -141,7 +166,7 @@ impl Run<'_, '_> {
 
     /// Several Mesa passes made in one step (each a `NIR_PASS`).
     fn passes(&mut self, sh: &mut Shader, names: &[&'static str], f: impl FnOnce(&mut Shader) -> R<bool>) -> R<bool> {
-        let progress = kept(sh, f)?;
+        let progress = kept(sh, !self.ids_held, f)?;
         if progress {
             sh.index_ssa_defs();
             if let Some(t) = self.trace.as_mut() {
@@ -154,13 +179,13 @@ impl Run<'_, '_> {
     /// A pass Mesa calls without `NIR_PASS`: no print, so no renumbering;
     /// its change shows in the next print.
     fn silent(&mut self, sh: &mut Shader, f: impl FnOnce(&mut Shader) -> R<bool>) -> R<bool> {
-        kept(sh, f)
+        kept(sh, !self.ids_held, f)
     }
 
     /// A pass of the order that is not ported: `check` proves it does
     /// nothing on `sh` or refuses with its name.
     fn guard(&mut self, sh: &mut Shader, name: &'static str, check: fn(&Shader, &'static str) -> R<()>) -> R<bool> {
-        kept(sh, |sh| check(sh, name).map(|()| false))
+        kept(sh, !self.ids_held, |sh| check(sh, name).map(|()| false))
     }
 }
 
@@ -172,9 +197,14 @@ impl Run<'_, '_> {
 /// A pass's result is its progress alone: the closures of this module
 /// capture values or data allocated before the pass, never keep any the
 /// pass allocates, and a pass changes no other shader than `sh`.
-fn kept(sh: &mut Shader, f: impl FnOnce(&mut Shader) -> R<bool>) -> R<bool> {
+fn kept(sh: &mut Shader, sweep: bool, f: impl FnOnce(&mut Shader) -> R<bool>) -> R<bool> {
     let mark = sh.compact_mark();
     let progress = f(sh)?;
+    /* the entries the pass left dead go first, so the tables are packed
+     * at what is alive (`sweep`: nothing outside the pass holds an id) */
+    if sweep {
+        sh.sweep();
+    }
     // SAFETY: above `mark` only `sh` is alive (the paragraph above); the
     // trace sees the shader after this.
     unsafe { sh.compact(mark) }?;

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-24-mp2-gles2-e52a3708-mode4-default: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gles2
+commit=e52a37082a04fbe22371a4a47d235aadffa41970
+date=2026-12-24
+result=cases
+variant=level-unsplit
+scope=dEQP-GLES2 class V A/B run at e52a3708, image A, the default compile (ST row: fragment and vertex mul/mad z/w split on by default; lane-z mode 0) plus the test knob CONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT=y: shards 46, 47, 48, 55, 59, 76, 77, 78, 79 and 80 of the 138-shard plan (mp2-deqp-shards.py --budget-ms 12500 over mp2-deqp-gles2.txt minus mp2-deqp-gles2-exclude.txt, 17,165 cases), the class V shards of the vs-split-session slices (820b658f), 1,250 cases; one boot per shard, alternated with the other image

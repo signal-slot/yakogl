@@ -20,6 +20,9 @@
 #   west build -b verdin_imx95/mimx9596/a55 examples/triangle   (builds, with
 #     the GPU's bring-up, the X4 DSI display and WDOG3:
 #     driver/zephyr/lib/board/verdin_imx95)
+#   west build -b imx8m_nano_evk/mimx8mn6/a53 examples/slint   (the i.MX 8M
+#     Nano EVK, layer imx8mn: the GPU power-up there, the rest of the board
+#     support from imx8mp's sources; no display node)
 
 get_filename_component(YAKOGL_EXAMPLES "${CMAKE_CURRENT_LIST_DIR}" ABSOLUTE)
 get_filename_component(PVR_REPO "${YAKOGL_EXAMPLES}/../driver" ABSOLUTE)
@@ -37,11 +40,12 @@ set(_yk_layer_stm32mp257f_dk stm32mp2)
 set(_yk_layer_nanopc_t6 nanopc_t6)
 set(_yk_layer_verdin_imx95 verdin_imx95)
 set(_yk_layer_armadillo_x2 imx8mp)
+set(_yk_layer_imx8m_nano_evk imx8mn)
 # A board that shares its layer with another board: the suffix of its own
 # files in the layer (app_armadillo_x2.conf, not the Verdin's app.conf).
 set(_yk_files_armadillo_x2 _armadillo_x2)
 if(NOT DEFINED _yk_layer_${_yk_board_name})
-  message(FATAL_ERROR "examples: ${BOARD} is not a board of the board layer (verdin_am62p, verdin_imx8mp, armadillo_x2, rpi_4b, stm32mp257f_dk, nanopc_t6, verdin_imx95)")
+  message(FATAL_ERROR "examples: ${BOARD} is not a board of the board layer (verdin_am62p, verdin_imx8mp, armadillo_x2, rpi_4b, stm32mp257f_dk, nanopc_t6, verdin_imx95, imx8m_nano_evk)")
 endif()
 set(_yk_board_dir "${PVR_REPO}/zephyr/lib/board/${_yk_layer_${_yk_board_name}}")
 set(_yk_files "${_yk_files_${_yk_board_name}}")

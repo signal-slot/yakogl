@@ -88,6 +88,21 @@ config YAKOGL_NANOPC_T6_LIFETIME_S
 	  before it (t6_reset_to_linux()). An image with the board layer
 	  sets YAKOGL_BOARD_LIFETIME_S, not this.
 
+config YAKOGL_NANOPC_T6_LIVE_TICKS
+	int "Feeder ticks (1 s each) between two T6LIVE markers (0: none)"
+	default 5
+	range 0 600
+	help
+	  Every this many ticks of the 1 s feeder the image prints
+	  "T6LIVE <seq> <uptime_ms>", and "T6LIVE <seq> <uptime_ms> end"
+	  just before the PSCI SYSTEM_RESET and before "feeding stopped".
+	  The runner's console bridge (tools/cts/t6-console-pty.py) reads
+	  them to prove the console end to end. The pairing: the runner's
+	  T6_LIVE_S is this value times the feeder's 1 s period, so the
+	  default 5 pairs with T6_LIVE_S=5
+	  (docs/notes/mali-t6-runner.md, "Is the console alive?"). Not
+	  built in the WDT proof image, which has no feeder.
+
 config YAKOGL_NANOPC_T6_ALIVE_S
 	int "Seconds between two t6_watchdog_feed() calls at most"
 	default YAKOGL_BOARD_ALIVE_S if YAKOGL_BOARD
@@ -127,6 +142,38 @@ config YAKOGL_NANOPC_T6_CONSOLE_BURST
 	  line, or this many bytes of a longer one, goes out at the UART's
 	  rate, and the wait comes after it. It is also the bucket: after a
 	  quiet time this many bytes go out with no wait at all.
+
+config YAKOGL_NANOPC_T6_RESULT_REGION
+	bool "Keep the result lines in DRAM across the PSCI reset, when armed"
+	default y
+	help
+	  With an arm block written by the runner before the jump, the
+	  image's result lines (dEQP's "deqp: <Status> <case>", its start,
+	  end and reset lines, the yakogl-refusal: lines) are also appended
+	  to a region of DRAM that the PSCI SYSTEM_RESET back into Armbian
+	  keeps, so the runner reads them over ssh and does not depend on
+	  the serial console bridge (t6_result_region.c;
+	  docs/notes/mali-t6-runner.md, "The result region"). Without a
+	  valid arm block the image leaves the region as it is. The UART
+	  carries every line as before.
+
+config YAKOGL_NANOPC_T6_RESULT_REGION_ADDR
+	hex "The result region's physical address"
+	default 0x118000
+	depends on YAKOGL_NANOPC_T6_RESULT_REGION
+	help
+	  Below the image's window (nanopc_t6.dts) and in no node of the
+	  image's devicetree. The runner reads and arms the same address.
+	  It is not 0x110000: BL31's 32 KiB log ring lives at
+	  0x110000-0x117fff and SCMI shmem at 0x10f000, so the region starts
+	  right above the ring. It ends at 0x1f7fff, below the ATAGs at
+	  0x1fe000. 0x118000-0x1fdfff was read back unchanged across two
+	  PSCI resets from Linux (t6-memres-region-read).
+
+config YAKOGL_NANOPC_T6_RESULT_REGION_SIZE
+	hex "The result region's size in bytes"
+	default 0xe0000
+	depends on YAKOGL_NANOPC_T6_RESULT_REGION
 
 config YAKOGL_NANOPC_T6_WDT_PROOF
 	bool "Proof: arm WDT0 and never feed it"

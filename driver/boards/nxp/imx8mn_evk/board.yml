@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# NXP i.MX 8M Nano EVK (i.MX8MN, Vivante GC7000UL rev 0x6203), Cortex-A53
+# cluster only: yakogl's own board for the EVK (stage 5, issue #7, `imx8mn`
+# in tools/), not a variant of upstream Zephyr's imx8mn_evk, whose console is
+# UART4 (the Cortex-M7's on this EVK) and whose RAM is 1 MiB at 0x93c00000
+# (docs/notes/imx8mn-soc-vs-imx8mp.md, section 5). Zephyr refuses a board
+# name defined twice, so this one is imx8m_nano_evk (the farm's target
+# name), in the directory imx8mn_evk.
+#   imx8m_nano_evk/mimx8mn6/a53   an AArch64 Image started by the board's
+#                                 U-Boot (or kexec'd out of its Linux), four
+#                                 cores through PSCI
+#                                 (imx8m_nano_evk_mimx8mn6_a53.dts)
+board:
+  name: imx8m_nano_evk
+  full_name: NXP i.MX 8M Nano EVK (Cortex-A53, yakogl)
+  vendor: nxp
+  socs:
+  - name: mimx8mn6
+    variants:
+    - name: a53
+      cpucluster: a53

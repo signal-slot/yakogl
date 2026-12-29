@@ -34,7 +34,7 @@ use super::flop_reset::{self, FlopResetBuffers};
 use super::regs::*;
 use super::{dmb_sy, hw, submit, GcCore, GcSubmit, CMDBUF_TAIL, EVENT_COUNT, OFF_FLOP_RESET, OFF_RING, RING_SIZE};
 use crate::env::Env;
-use crate::errno::{EFAULT, EINVAL, ETIMEDOUT};
+use crate::errno::{EBUSY, EFAULT, EINVAL, ETIMEDOUT};
 use crate::mmio::Mmio;
 use crate::ylog;
 
@@ -69,9 +69,34 @@ pub fn fe_start(c: &GcCore, m: &impl Mmio, address: u32, prefetch: u32) {
     }
 }
 
-/// Wait until every module but AXI_LP reports idle, polling every 5 us.
+/// Wait until every module but AXI_LP reports idle, polling every 5 us. Only
+/// for a front end that stops at an END (the MMU's PTA-config stream): one
+/// that spins in the ring's WAIT/LINK loop never reports FE idle (see
+/// [`WAITLINK_IDLE_MASK`]).
 pub fn fe_wait_idle(c: &GcCore, m: &impl Mmio, env: &impl Env, timeout_ms: u32) -> Result<(), i32> {
-    let idle_mask = !VIVS_HI_IDLE_STATE_AXI_LP;
+    wait_idle_mask(c, m, env, timeout_ms, !VIVS_HI_IDLE_STATE_AXI_LP, "fe")
+}
+
+/// The IDLE_STATE bits that must read idle while the front end runs the
+/// ring's WAIT/LINK loop: every module but the front end itself and AXI_LP.
+/// The FE bit stays busy as long as the FE fetches, and in the idle loop it
+/// fetches forever: the DK's console after the flop-reset job read
+/// `IDLE_STATE 0x7ffffffe` (FE alone busy) for the whole 100 ms. galcore
+/// calls the GPU idle in that state when the pipe reads 0x7ffffffe and the FE
+/// address is inside the last WAIT/LINK (gc_hal_kernel_hardware.c
+/// `gckHARDWARE_QueryIdle` :7284-7307, the non-END front end); it waits for
+/// all of 0x7fffffff only after a buffer that ends in END
+/// (`gckHARDWARE_ExecuteFunctions` :10287-10310, `_IsHWIdle`).
+pub const WAITLINK_IDLE_MASK: u32 = !(VIVS_HI_IDLE_STATE_AXI_LP | VIVS_HI_IDLE_STATE_FE);
+
+fn wait_idle_mask(
+    c: &GcCore,
+    m: &impl Mmio,
+    env: &impl Env,
+    timeout_ms: u32,
+    idle_mask: u32,
+    who: &str,
+) -> Result<(), i32> {
     let mut us = 0;
     while us < timeout_ms.saturating_mul(1000) {
         if m.read32(c.regs + VIVS_HI_IDLE_STATE as usize) & idle_mask == idle_mask {
@@ -83,7 +108,8 @@ pub fn fe_wait_idle(c: &GcCore, m: &impl Mmio, env: &impl Env, timeout_ms: u32) 
     ylog!(
         env,
         Err,
-        "fe: not idle after {} ms (IDLE_STATE 0x{:08x})",
+        "{}: not idle after {} ms (IDLE_STATE 0x{:08x})",
+        who,
         timeout_ms,
         m.read32(c.regs + VIVS_HI_IDLE_STATE as usize)
     );
@@ -132,6 +158,15 @@ pub fn ring_init(c: &mut GcCore, m: &impl Mmio, env: &impl Env, clock_hz: u32) {
 /// on the ST part ([`hw::flop_reset_applies`]), the PPU flop-reset job runs
 /// once on the new ring and is waited for ([`flop_reset_run`]) before this
 /// returns, so before any client's submit. Otherwise exactly [`ring_init`].
+///
+/// Refused with -EBUSY, before any register or ring word is written, while
+/// `c.fe_running` says the front end still runs a ring of an earlier init:
+/// only a core reset stops it, and every caller's reset path clears the flag
+/// first (`reset_reinit`, `gc_reinit`, `gc_render_quiesce`, and a bring-up
+/// retried after a partial init in `gc_render_init_dev`). Starting it again
+/// over its own idle loop would rewrite the words it is fetching (the
+/// ring2-defect-study, plan #548). The check reads no register, so a ring
+/// init after a reset reads and writes what it always did.
 pub fn ring_init_with(
     c: &mut GcCore,
     m: &impl Mmio,
@@ -139,6 +174,15 @@ pub fn ring_init_with(
     clock_hz: u32,
     opts: hw::HwOptions,
 ) -> Result<(), i32> {
+    if c.fe_running {
+        ylog!(
+            env,
+            Err,
+            "fe: still running the ring at 0x{:08x} from an earlier init; ring init refused, a core reset must come first",
+            c.ring_gpu
+        );
+        return Err(-EBUSY);
+    }
     ring_init(c, m, env, clock_hz);
     if c.identity().is_some_and(|id| hw::flop_reset_applies(id, opts)) {
         flop_reset_run(c, m, env, clock_hz)?;
@@ -166,10 +210,14 @@ pub fn flop_reset_buffers(c: &GcCore) -> FlopResetBuffers {
 /// is not written, as in galcore), the job's command words appended to the
 /// ring after the idle loop and followed by a fresh idle loop, and the old
 /// WAIT turned into a LINK to them (the commit of [`ring_submit`]). Then the
-/// wait: the front end's DMA address inside the new idle loop and every
-/// module idle, within [`FLOP_RESET_TIMEOUT_MS`]; else the stall dump and
-/// -ETIMEDOUT. No register is written. The job leaves `GL_API_MODE` at
-/// OpenCL; the client's context init sets it first.
+/// wait, galcore's idle test for a WAIT/LINK front end: the front end's DMA
+/// address inside the new idle loop, and every module but the FE idle
+/// ([`WAITLINK_IDLE_MASK`]: the FE in its idle loop reads busy), within
+/// [`FLOP_RESET_TIMEOUT_MS`] each; else the stall dump and -ETIMEDOUT. The
+/// job's last commands are a FE/PE semaphore and stall after its CL kick, so
+/// the FE past them means the job's work has drained. No register is
+/// written. The job leaves `GL_API_MODE` at OpenCL; the client's context
+/// init sets it first.
 pub fn flop_reset_run(c: &mut GcCore, m: &impl Mmio, env: &impl Env, clock_hz: u32) -> Result<(), i32> {
     let buffers = flop_reset_buffers(c);
     let job = flop_reset::flop_reset_job(buffers, flop_reset::PPU_ENCODING_GALCORE);
@@ -192,7 +240,8 @@ pub fn flop_reset_run(c: &mut GcCore, m: &impl Mmio, env: &impl Env, clock_hz: u
     replace_wait(c, c.wait_pos, c.ring_gpu + seg * 4, (new_wait + IDLE_LOOP_WORDS - seg) / 2);
     c.wait_pos = new_wait;
 
-    // Done when the front end is back in its idle loop and nothing is busy.
+    // Done when the front end is back in its idle loop and nothing but the
+    // front end (spinning there) is busy.
     let lo = c.ring_gpu + new_wait * 4;
     let hi = lo + IDLE_LOOP_WORDS * 4;
     let mut us = 0;
@@ -215,7 +264,10 @@ pub fn flop_reset_run(c: &mut GcCore, m: &impl Mmio, env: &impl Env, clock_hz: u
         env.busy_wait_us(5);
         us += 5;
     }
-    fe_wait_idle(c, m, env, FLOP_RESET_TIMEOUT_MS)?;
+    if wait_idle_mask(c, m, env, FLOP_RESET_TIMEOUT_MS, WAITLINK_IDLE_MASK, "flop reset: pipe").is_err() {
+        ring_dump(c, m, env);
+        return Err(-ETIMEDOUT);
+    }
     ylog!(
         env,
         Inf,

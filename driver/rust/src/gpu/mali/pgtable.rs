@@ -107,6 +107,11 @@ pub mod desc {
     pub const VALID: u64 = 1 << 0;
     pub const TABLE: u64 = 0b11;
     pub const PAGE: u64 = 0b11;
+    /// A block, and a page of Mali's LPAE format.
+    pub const BLOCK: u64 = 0b01;
+    /// The permissions of Mali's LPAE format: read bit 6, write bit 7.
+    pub const HAP_READ: u64 = 1 << 6;
+    pub const HAP_WRITE: u64 = 1 << 7;
     /// `AttrIndx[2:0]`, bits 4:2: the byte of `MAIR` (here `AS_MEMATTR`).
     pub const ATTRINDX_SHIFT: u32 = 2;
     /// `AP[1]`, bit 6: unprivileged access too. `AP[2]`, bit 7: read only.
@@ -166,6 +171,57 @@ pub const fn page_desc(pa: u64, prot: Prot) -> u64 {
     d
 }
 
+/// The two formats a last-level descriptor has here. The levels above it are
+/// table descriptors in both ([`table_desc`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Leaf {
+    /// VMSAv8-64 stage 1 ([`page_desc`]).
+    #[default]
+    Aarch64,
+    /// Mali's own LPAE format ([`mali_lpae_desc`]), which a job-manager GPU
+    /// walks in the legacy address mode (`gpu::mali::jm::PtFormat`).
+    MaliLpae,
+}
+
+impl Leaf {
+    /// The last-level descriptor of the page at `pa`.
+    pub const fn desc(self, pa: u64, prot: Prot) -> u64 {
+        match self {
+            Leaf::Aarch64 => page_desc(pa, prot),
+            Leaf::MaliLpae => mali_lpae_desc(pa, prot),
+        }
+    }
+
+    /// Bits 1:0 of a valid last-level descriptor. Mali's LPAE has the block
+    /// type at every level, the last one included (Linux v6.18
+    /// io-pgtable-arm.c:348-351).
+    pub const fn page_type(self) -> u64 {
+        match self {
+            Leaf::Aarch64 => desc::PAGE,
+            Leaf::MaliLpae => desc::BLOCK,
+        }
+    }
+}
+
+/// The last-level descriptor of Mali's LPAE format. It has a stage-1 table's
+/// attribute index and a stage-2 table's permissions, no access flag and no
+/// `nG`; every page is outer shareable, since the GPU's inner domain is its
+/// own cores (facts of Linux v6.18's io-pgtable-arm.c:480-549, GPL only,
+/// nothing transcribed; panfrost asks it for this format on the H616).
+pub const fn mali_lpae_desc(pa: u64, prot: Prot) -> u64 {
+    let mut d = (pa & desc::ADDR) | desc::BLOCK | desc::HAP_READ | desc::SH_OS;
+    if prot.write {
+        d |= desc::HAP_WRITE;
+    }
+    if prot.cached {
+        d |= ATTR_CACHE << desc::ATTRINDX_SHIFT;
+    }
+    if !prot.exec {
+        d |= desc::XN;
+    }
+    d
+}
+
 /// A table descriptor: the next table's address and the table type
 /// (`arm_lpae_install_table`; `NSTable` only with a quirk panthor does not
 /// set).
@@ -204,6 +260,7 @@ pub struct Tables<'a> {
     pub(crate) pa: u64,
     pub(crate) used: usize,
     pub(crate) shape: Shape,
+    pub(crate) leaf: Leaf,
 }
 
 /// What [`Tables::walk`] read: the descriptor at each level from the root,
@@ -227,6 +284,11 @@ impl<'a> Tables<'a> {
 
     /// [`Tables::new`] for the widths `shape` (the GPU's `MMU_FEATURES`).
     pub fn with_shape(pages: &'a mut [Table], pa: u64, shape: Shape) -> Result<Tables<'a>, PtRefusal> {
+        Tables::with_leaf(pages, pa, shape, Leaf::Aarch64)
+    }
+
+    /// [`Tables::with_shape`] with the last level in the format `leaf`.
+    pub fn with_leaf(pages: &'a mut [Table], pa: u64, shape: Shape, leaf: Leaf) -> Result<Tables<'a>, PtRefusal> {
         let end = pa.checked_add(pages.len() as u64 * PAGE);
         if pages.is_empty() || !pa.is_multiple_of(PAGE) || end.is_none_or(|e| e > 1 << shape.pa_bits) {
             return Err(PtRefusal::BadPool);
@@ -234,13 +296,13 @@ impl<'a> Tables<'a> {
         for t in pages.iter_mut() {
             t.fill(0);
         }
-        Ok(Tables { pages, pa, used: 1, shape })
+        Ok(Tables { pages, pa, used: 1, shape, leaf })
     }
 
     /// Tables built before in `pages` at `pa`, `used` of them in use (the
     /// root first), taken up again to map more; nothing is cleared.
     pub fn reopen(pages: &'a mut [Table], pa: u64, used: usize, shape: Shape) -> Tables<'a> {
-        Tables { pages, pa, used, shape }
+        Tables { pages, pa, used, shape, leaf: Leaf::Aarch64 }
     }
 
     /// The widths the tables are built for.
@@ -308,7 +370,7 @@ impl<'a> Tables<'a> {
                     n
                 };
             }
-            self.pages[t][sh.index(v, last)] = page_desc(pa + off, prot);
+            self.pages[t][sh.index(v, last)] = self.leaf.desc(pa + off, prot);
         }
         Ok(())
     }
@@ -328,7 +390,7 @@ impl<'a> Tables<'a> {
                 return w;
             }
             if level == levels - 1 {
-                if d & 0b11 == desc::PAGE {
+                if d & 0b11 == self.leaf.page_type() {
                     w.pa = Some((d & desc::ADDR) | (va & (PAGE - 1)));
                 }
                 return w;
@@ -366,6 +428,22 @@ mod tests {
         assert_eq!(table_desc(0x1040_1000), 0x1040_1003);
         // the low bits of an address never reach the descriptor's attributes
         assert_eq!(page_desc(0x1050_0fff, RW_CACHED), page_desc(0x1050_0000, RW_CACHED));
+    }
+
+    #[test]
+    fn a_mali_lpae_page_has_the_fields_panfrost_s_tables_have() {
+        // block | AttrIndx 1 | read | write | SH_OS, XN
+        assert_eq!(mali_lpae_desc(0x1050_0000, RW_CACHED), 0x0060_0000_1050_02c5);
+        // code: no XN; read only: no write bit; uncached: AttrIndx 0
+        assert_eq!(mali_lpae_desc(0x1050_0000, Prot { write: true, exec: true, cached: true }), 0x1050_02c5);
+        assert_eq!(mali_lpae_desc(0x1050_0000, Prot { write: false, exec: true, cached: false }), 0x1050_0241);
+        let mut p = pool(4);
+        let mut t = Tables::with_leaf(&mut p, POOL_PA, Shape::VA48_PA40, Leaf::MaliLpae).unwrap();
+        t.map(0x0200_0000, 0x1050_0000, PAGE, RW_CACHED).unwrap();
+        assert_eq!(t.walk(0x0200_0123).pa, Some(0x1050_0123));
+        assert_eq!(t.walk(0x0200_1000).pa, None);
+        assert_eq!(t.map(0x0200_0000, 0x1050_0000, PAGE, RW_CACHED), Err(PtRefusal::AlreadyMapped));
+        assert_eq!((p[0][0], p[3][0]), (POOL_PA + 0x1003, 0x0060_0000_1050_02c5));
     }
 
     #[test]

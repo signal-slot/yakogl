@@ -1,0 +1,13 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = @load_cumulative_coverage_pan
+32 %1 = load_const (0x00000000 = 0.000000)
+32x4 %2 = @load_var_flat_pan (%1 (0x0)) (dest_type=uint32, io location=32 slots=1)
+32 %3 = mov %2.w
+32 %4 = @atest_pan (%0, %3)
+64 %5 = @load_blend_descriptor_pan (base=0)
+@blend_pan (%4, %5, %2) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float32)
+// succs: b1
+block b1:
+}

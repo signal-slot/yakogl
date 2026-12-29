@@ -141,15 +141,47 @@ pub fn attribs_read(m: &crate::shaderc::online::ir::Module<'_>) -> Result<u32, U
 pub fn attribs_placed(m: &crate::shaderc::online::ir::Module<'_>) -> Result<u32, UscAbiError> {
     use crate::shaderc::online::ir::IoKind;
     let read = attribs_read(m)?;
+    let floor = compile_placed_floor();
     let mut placed = read;
     for io in m.inputs.iter().filter(|io| io.kind == IoKind::Attribute) {
         let cols = u32::from(matrix_columns(io.gl_type).unwrap_or(1));
         let span = (0..cols).map(|c| u32::from(io.location) + c).filter(|l| *l < 32).fold(0u32, |m, l| m | 1 << l);
-        if span & read != 0 {
+        if span & (read | floor) != 0 {
             placed |= span;
         }
     }
     Ok(placed)
+}
+
+/// The attribute locations a vertex compile must place whether or not its
+/// module still reads them ([`set_compile_placed_floor`]); 0 outside such a
+/// compile.
+static COMPILE_PLACED_FLOOR: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// Set the attribute locations the vertex compile in progress places even
+/// when its module reads none of them: [`attribs_placed`] then counts every
+/// declared attribute with a location in `mask`, so the ranking
+/// [`vtxin_reg`] gives -- in the record (chain.rs), in selection
+/// (select.rs) and for the id registers ([`vs_id_regs`]) -- is the one of
+/// the shader whose table `mask` is. Returns the old floor for the caller
+/// to put back.
+///
+/// A uniform-value variant (`online::backend::uniform_variant`) is the
+/// program's vertex shader with a branch on a uniform folded before the
+/// chain sees it (`dead_branch::fold`): an attribute only the dropped arm
+/// read is no longer read, and every attribute after it would be ranked
+/// four registers early. The draw fetches by the PROGRAM's table
+/// (`gl::draw` `vertex_inputs(&p.rvs)`), so the variant read the wrong
+/// attribute (dEQP-GLES3 shaders.random.all_features.vertex.28 on the
+/// AM62P: `o` at vtxin 8, where the fetch put `b`). The variant is
+/// compiled with the program's placed locations as its floor.
+pub fn set_compile_placed_floor(mask: u32) -> u32 {
+    COMPILE_PLACED_FLOOR.swap(mask, core::sync::atomic::Ordering::Relaxed)
+}
+
+/// The compile's placed-location floor ([`set_compile_placed_floor`]).
+pub fn compile_placed_floor() -> u32 {
+    COMPILE_PLACED_FLOOR.load(core::sync::atomic::Ordering::Relaxed)
 }
 
 /// A vertex module and its attribute rows moved to the locations the link
@@ -173,7 +205,6 @@ pub fn with_attrib_map<'a>(
     use crate::shaderc::online::ir::{IoKind, IoSlot, Op};
     let oom = |_| UscAbiError::OutOfMemory { left: 0 };
     let entries = &map.b[..(map.count as usize).min(map.b.len())];
-    let name_of = |n: &[core::ffi::c_char]| -> usize { n.iter().position(|c| *c == 0).unwrap_or(n.len()) };
     /* old location -> new, for every column of every declared attribute;
      * an attribute the link did not place (inactive: no load reads it) is
      * dropped from the declarations and the rows, and a load of it refused */
@@ -181,22 +212,7 @@ pub fn with_attrib_map<'a>(
     let mut gone = [false; 256];
     let mut rows = AVec::with_capacity(a, attribs.len()).map_err(oom)?;
     for (i, r) in attribs.iter().enumerate() {
-        /* The entry of declaration `i`: by its declaration index when the
-         * map's maker knew it (`ShcAttribBinding::decl`; every entry of a
-         * name its 32-byte field cannot hold has it), else by the whole
-         * name, which the field then holds: a field never matches a longer
-         * name, so a cut name is never bound on its first 31 bytes. */
-        let e = entries
-            .iter()
-            .find(|e| {
-                if e.decl != crate::shaderc::SHC_ATTRIB_NO_DECL {
-                    return usize::from(e.decl) == i;
-                }
-                let n = &e.name[..name_of(&e.name)];
-                n.len() == r.name.len()
-                    && n.iter().zip(r.name.bytes()).all(|(c, b)| u8::from_ne_bytes(c.to_ne_bytes()) == b)
-            })
-            .ok_or(UscAbiError::AttribNotInMap { index: i })?;
+        let e = map_entry(entries, i, r.name).ok_or(UscAbiError::AttribNotInMap { index: i })?;
         if e.location == crate::shaderc::SHC_ATTRIB_NO_LOCATION {
             for c in 0..matrix_columns(r.gl_type).unwrap_or(1) {
                 if let Some(g) = gone.get_mut(usize::from(r.location) + usize::from(c)) {
@@ -239,6 +255,27 @@ pub fn with_attrib_map<'a>(
     inputs.as_mut_slice().sort_unstable_by_key(|d| d.location);
     let module = crate::shaderc::online::ir::Module { instrs: instrs.into_slice(), inputs: inputs.into_slice(), ..*m };
     Ok((&a.alloc_copy(core::slice::from_ref(&module)).map_err(oom)?[0], rows.into_slice()))
+}
+
+/// The entry of `entries` (an attribute map's) for declaration `i` of
+/// name `name`: by its declaration index when the map's maker knew it
+/// (`ShcAttribBinding::decl`; every entry of a name its 32-byte field
+/// cannot hold has it), else by the whole name, which the field then
+/// holds: a field never matches a longer name, so a cut name is never
+/// bound on its first 31 bytes.
+pub fn map_entry<'m>(
+    entries: &'m [crate::shaderc::ShcAttribBinding],
+    i: usize,
+    name: &str,
+) -> Option<&'m crate::shaderc::ShcAttribBinding> {
+    let name_of = |n: &[core::ffi::c_char]| -> usize { n.iter().position(|c| *c == 0).unwrap_or(n.len()) };
+    entries.iter().find(|e| {
+        if e.decl != crate::shaderc::SHC_ATTRIB_NO_DECL {
+            return usize::from(e.decl) == i;
+        }
+        let n = &e.name[..name_of(&e.name)];
+        n.len() == name.len() && n.iter().zip(name.bytes()).all(|(c, b)| u8::from_ne_bytes(c.to_ne_bytes()) == b)
+    })
 }
 
 /// The columns of a matrix attribute type (GL_FLOAT_MAT2..4 and ES 3.00's
@@ -298,6 +335,13 @@ pub fn vs_id_regs(m: &crate::shaderc::online::ir::Module<'_>) -> (Option<u16>, O
                 _ => {}
             }
         }
+    }
+    /* a variant placed to its program's table: the locations of the floor
+     * get their registers whether or not this module still reads them, and
+     * the draw fetches into them, so the ids go past them too */
+    let floor = read & compile_placed_floor();
+    for loc in (0..32u8).filter(|l| floor & (1 << l) != 0) {
+        past = past.max(vtxin_reg(read, loc, 0) + 4);
     }
     let v = vid.then_some(past);
     let i = iid.then_some(past + u16::from(vid));

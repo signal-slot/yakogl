@@ -44,9 +44,11 @@
 //! groups of one mode in the order they first appear (Mesa walks its hash
 //! table, whose order only matters for a combination).
 
+use super::super::arena::AVec;
 use super::super::MaliError;
 use super::nir_builder::extract_bits;
 use super::opt_sink::intrinsic_can_reorder;
+use super::range_analysis::{self, RangeHt};
 use super::{
     metadata, BlockId, Builder, CfId, CfKind, Cursor, DefId, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError,
     Shader,
@@ -66,13 +68,24 @@ type R<T> = Result<T, PassError>;
 const MODE_UBO: usize = 0;
 const MODE_GLOBAL: usize = 1;
 
-/// An offset term `s * mul` (`struct offset_term`, :149-162).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// An offset term `s * mul` (`struct offset_term`, :149-162) with its
+/// `offset_def_num_lsbz` (`fill_in_offset_defs`, :550-565; at most 64,
+/// so a byte in the padding beside `comp`: an `Entry` is kept for every
+/// access of a block, so it stays small).
+#[derive(Clone, Copy, Debug)]
 struct Term {
     def: DefId,
     comp: u8,
+    lsbz: u8,
     mul: u64,
 }
+
+const _: () = assert!(size_of::<Term>() == 16);
+
+/// The most terms of an address here (Mesa's `terms[32]`): an `Entry` is
+/// kept for every access of a block, so its terms stay few; an address of
+/// more is refused by name.
+const MAX_TERMS: usize = 4;
 
 /// `struct entry` (:181-216), the fields used here.
 #[derive(Clone, Copy, Debug)]
@@ -84,7 +97,7 @@ struct Entry {
     is_store: bool,
     mode: usize,
     resource: DefId,
-    terms: [Term; 4],
+    terms: [Term; MAX_TERMS],
     nterms: usize,
     offset: i64,
     align_mul: u32,
@@ -95,8 +108,15 @@ struct Entry {
 }
 
 impl Entry {
+    /// `entry_key_equals` (:268-291): the resource, then each term's
+    /// scalar and multiplier.
     fn same_key(&self, o: &Entry) -> bool {
-        self.resource == o.resource && self.terms[..self.nterms] == o.terms[..o.nterms]
+        self.resource == o.resource
+            && self.nterms == o.nterms
+            && self.terms[..self.nterms]
+                .iter()
+                .zip(&o.terms[..o.nterms])
+                .all(|(a, b)| a.def == b.def && a.comp == b.comp && a.mul == b.mul)
     }
 }
 
@@ -110,107 +130,25 @@ fn info(op: NirIntrinsic) -> Option<(usize, i32, i32, i32)> {
     }
 }
 
-/// `nir_def_num_lsb_zero` (nir_range_analysis.c:2615-2653): a constant's
-/// trailing zeros (its bit size for 0), the ALU ops of `get_alu_num_lsb`
-/// (:2524-2613) from their sources', and 0 for any other def, as Mesa has
-/// it for an op outside that list and an intrinsic outside
-/// `get_intrinsic_num_lsb`'s (none of those is made here). A phi
-/// (`get_phi_num_lsb`, the least of its sources') is refused: not ported.
-fn num_lsb_zero(sh: &Shader, def: DefId, comp: u8) -> R<u32> {
-    num_lsb_zero_at(sh, def, comp, 0)
-}
-
-/// The analysis' query stack in Mesa holds 16 queries before it grows;
-/// an address deeper than this is refused rather than walked.
-const LSB_DEPTH: u32 = 32;
-
-fn num_lsb_zero_at(sh: &Shader, def: DefId, comp: u8, depth: u32) -> R<u32> {
-    if depth > LSB_DEPTH {
-        return Err(PassError::Refused { pass: PASS, shape: "an address deeper than nir_def_num_lsb_zero is walked" });
-    }
-    let i = sh.def_instr(def);
-    let bits = sh.def(def).bits as u32;
-    let op = match sh.instr(i).kind {
-        Kind::LoadConst { .. } => {
-            let v = sh.const_values(i)[comp as usize];
-            return Ok(if v == 0 { bits } else { v.trailing_zeros() });
-        }
-        Kind::Alu { op, .. } => op,
-        Kind::Phi => {
-            return Err(PassError::Refused { pass: PASS, shape: "an address of a phi (get_phi_num_lsb is not ported)" })
-        }
-        _ => return Ok(0),
-    };
-    let src = |n: u32| {
-        let s = sh.instr_src(i, n);
-        (sh.src_def(s), sh.src(s).swizzle[comp as usize])
-    };
-    let of = |n: u32| {
-        let (d, c) = src(n);
-        num_lsb_zero_at(sh, d, c, depth + 1)
-    };
-    Ok(match op {
-        NirOp::Ior | NirOp::Ixor | NirOp::Iadd => of(0)?.min(of(1)?),
-        NirOp::Iand => of(0)?.max(of(1)?),
-        NirOp::Imul => (of(0)? + of(1)?).min(bits),
-        NirOp::Ishl => {
-            let (d, c) = src(1);
-            let amount = scalar_const(sh, d, c).map_or(0, |a| (a & u64::from(bits - 1)) as u32);
-            (of(0)? + amount).min(bits)
-        }
-        NirOp::Ishr | NirOp::Ushr => {
-            let (d, c) = src(1);
-            match scalar_const(sh, d, c) {
-                Some(a) => of(0)?.saturating_sub((a & u64::from(bits - 1)) as u32),
-                None => 0,
-            }
-        }
-        NirOp::Bcsel => of(1)?.min(of(2)?),
-        NirOp::U2u64 => {
-            let s0 = of(0)?;
-            if s0 == sh.def(src(0).0).bits as u32 {
-                64
-            } else {
-                s0
-            }
-        }
-        NirOp::Pack64_2x32Split => {
-            let s0 = of(0)?;
-            if s0 < 32 {
-                s0
-            } else {
-                32 + of(1)?
-            }
-        }
-        _ => 0,
-    })
-}
-
-/// The constant value of a scalar (`nir_scalar_is_const`), if it is one.
+/// The constant value of a scalar (`nir_scalar_is_const`,
+/// `nir_scalar_as_uint`: masked to its bit size), if it is one.
 fn scalar_const(sh: &Shader, def: DefId, comp: u8) -> Option<u64> {
     let i = sh.def_instr(def);
     match sh.instr(i).kind {
-        Kind::LoadConst { .. } => Some(sh.const_values(i)[comp as usize]),
+        Kind::LoadConst { .. } => {
+            let v = sh.const_values(i)[comp as usize];
+            let bits = sh.def(def).bits as u32;
+            Some(if bits >= 64 { v } else { v & ((1u64 << bits) - 1) })
+        }
         _ => None,
     }
 }
 
-/// `parse_alu` (:382-404) for `iadd` (no `nuw` needed): the other source
-/// and the constant.
-fn parse_iadd(sh: &Shader, def: DefId, comp: u8) -> Option<(DefId, u8, u64)> {
-    let i = sh.def_instr(def);
-    let Kind::Alu { op: NirOp::Iadd, .. } = sh.instr(i).kind else { return None };
-    let chase = |n| {
-        let s = sh.instr_src(i, n);
-        (sh.src_def(s), sh.src(s).swizzle[comp as usize])
-    };
-    let (d0, c0) = chase(0);
-    let (d1, c1) = chase(1);
-    if let Some(c) = scalar_const(sh, d0, c0) {
-        Some((d1, c1, c))
-    } else {
-        scalar_const(sh, d1, c1).map(|c| (d0, c0, c))
-    }
+/// `nir_scalar_chase_alu_src` of source `n` of an ALU def's component
+/// (the ops chased here have per-component sources).
+fn chase(sh: &Shader, def: DefId, comp: u8, n: u32) -> (DefId, u8) {
+    let s = sh.instr_src(sh.def_instr(def), n);
+    (sh.src_def(s), sh.src(s).swizzle[comp as usize])
 }
 
 /// `parse_alu` (:382-404) for `op` (`imul`, `ishl` or `iadd`; no `nuw`
@@ -218,43 +156,31 @@ fn parse_iadd(sh: &Shader, def: DefId, comp: u8) -> Option<(DefId, u8, u64)> {
 /// `amul` is `imul` (`get_effective_alu_op`, :368-379); `ishl` takes its
 /// constant from source 1 only.
 fn parse_alu(sh: &Shader, def: DefId, comp: u8, op: NirOp) -> Option<(DefId, u8, u64)> {
-    if op == NirOp::Iadd {
-        return parse_iadd(sh, def, comp);
-    }
     let i = sh.def_instr(def);
     let Kind::Alu { op: a, .. } = sh.instr(i).kind else { return None };
     let a = if a == NirOp::Amul { NirOp::Imul } else { a };
     if a != op {
         return None;
     }
-    let chase = |n| {
-        let s = sh.instr_src(i, n);
-        (sh.src_def(s), sh.src(s).swizzle[comp as usize])
-    };
-    let (d0, c0) = chase(0);
-    let (d1, c1) = chase(1);
+    let (d0, c0) = chase(sh, def, comp, 0);
+    let (d1, c1) = chase(sh, def, comp, 1);
     match (op != NirOp::Ishl).then(|| scalar_const(sh, d0, c0)).flatten() {
         Some(c) => Some((d1, c1, c)),
         None => scalar_const(sh, d1, c1).map(|c| (d0, c0, c)),
     }
 }
 
-/// `parse_entry_offset` (:759-785) with `parse_offset` (:406-502),
-/// `parse_entry_key_from_offset` (:636-662) and
-/// `create_entry_key_from_offset` (:665-688) for the addresses here: a
-/// constant, or one term `s * mul` plus a constant, `mul` and the constant
-/// made of `imul`, `ishl` and `iadd` by constants and `mov`s (a uniform
-/// array's element at a run-time index, io_offset.rs). Refused: a `u2u64`
-/// (its no-wrap analysis is not ported) and an address of several terms.
-fn parse_entry_offset(sh: &Shader, e: &mut Entry, base_src: i32) -> R<()> {
-    e.offset = 0;
-    e.nterms = 0;
-    let s = sh.instr_src(e.instr, base_src as u32);
-    let (mut def, mut comp) = (sh.src_def(s), 0u8);
-    let base_bits = sh.def(def).bits as u32;
+/// What [`parse_offset`] makes of a scalar: the term's scalar and
+/// multiplier (`None` for a constant), and the constant.
+type Parsed = (Option<(DefId, u8, u64)>, u64);
+
+/// `parse_offset` (:406-502): a scalar as `s * mul + offset`, `mul` and
+/// the offset made of `imul`, `ishl` and `iadd` by constants and `mov`s;
+/// `None` for `s` of a constant. Refused: a `u2u64` (its no-wrap analysis
+/// is not ported).
+fn parse_offset(sh: &Shader, mut def: DefId, mut comp: u8) -> R<Parsed> {
     if let Some(c) = scalar_const(sh, def, comp) {
-        e.offset = sign_extend(c, base_bits);
-        return Ok(());
+        return Ok((None, c));
     }
     let (mut mul, mut add) = (1u64, 0u64);
     loop {
@@ -269,11 +195,10 @@ fn parse_entry_offset(sh: &Shader, e: &mut Entry, base_src: i32) -> R<()> {
         if let Some((d, c, k)) = parse_alu(sh, def, comp, NirOp::Iadd) {
             (def, comp, add, progress) = (d, c, add.wrapping_add(k.wrapping_mul(mul)), true);
         }
-        let i = sh.def_instr(def);
-        match sh.instr(i).kind {
+        match sh.instr(sh.def_instr(def)).kind {
             Kind::Alu { op: NirOp::Mov, .. } => {
-                let src = sh.instr_src(i, 0);
-                (def, comp, progress) = (sh.src_def(src), sh.src(src).swizzle[comp as usize], true);
+                (def, comp) = chase(sh, def, comp, 0);
+                progress = true;
             }
             Kind::Alu { op: NirOp::U2u64, .. } => {
                 return Err(PassError::Refused { pass: PASS, shape: "an address made by u2u64" })
@@ -284,12 +209,89 @@ fn parse_entry_offset(sh: &Shader, e: &mut Entry, base_src: i32) -> R<()> {
             break;
         }
     }
-    if matches!(sh.instr(sh.def_instr(def)).kind, Kind::Alu { op: NirOp::Iadd, .. }) {
-        return Err(PassError::Refused { pass: PASS, shape: "an address of several terms" });
+    Ok((Some((def, comp, mul)), add))
+}
+
+/// `cmp_term` (:520-530) without `add32` (always 0 here): whether `a`
+/// goes before `b`, by the def's index from the highest. A [`DefId`]
+/// orders defs as uniquely; the order only places a term in the key,
+/// whose equality and alignment do not depend on it.
+fn term_before(a: &Term, b: &Term) -> bool {
+    if a.def != b.def {
+        return a.def.0 > b.def.0;
     }
-    e.terms[0] = Term { def, comp, mul: sign_extend(mul, base_bits) as u64 };
-    e.nterms = 1;
-    e.offset = sign_extend(add, base_bits);
+    a.comp > b.comp
+}
+
+/// `add_to_entry_key` (:532-548): the term inserted in order, or merged
+/// with the same scalar's (its multiplier added); the number of terms it
+/// added.
+fn add_to_entry_key(terms: &mut [Term; MAX_TERMS], count: usize, term: Term) -> R<usize> {
+    for i in 0..=count {
+        if i == count || term_before(&term, &terms[i]) {
+            if count == MAX_TERMS {
+                return Err(PassError::Refused { pass: PASS, shape: "an address of more than 4 terms" });
+            }
+            terms.copy_within(i..count, i + 1);
+            terms[i] = term;
+            return Ok(1);
+        }
+        if term.def == terms[i].def && term.comp == terms[i].comp {
+            terms[i].mul = terms[i].mul.wrapping_add(term.mul);
+            return Ok(0);
+        }
+    }
+    unreachable!("add_to_entry_key inserts at the end at the latest")
+}
+
+/// `parse_entry_key_from_offset` (:636-662): the terms of `def` times
+/// `base_mul` added to `terms[size..]`, an `iadd` of two terms split
+/// while `left` allows; the constant parts added to `offset`.
+fn parse_entry_key_from_offset(
+    sh: &Shader,
+    terms: &mut [Term; MAX_TERMS],
+    size: usize,
+    left: usize,
+    (def, comp): (DefId, u8),
+    base_mul: u64,
+    offset: &mut u64,
+) -> R<usize> {
+    let (term, new_offset) = parse_offset(sh, def, comp)?;
+    *offset = offset.wrapping_add(new_offset.wrapping_mul(base_mul));
+    let Some((tdef, tcomp, tmul)) = term else { return Ok(0) };
+    let mul = tmul.wrapping_mul(base_mul);
+    let bits = sh.def(def).bits as u32;
+    if left >= 2
+        && bits == sh.def(tdef).bits as u32
+        && matches!(sh.instr(sh.def_instr(tdef)).kind, Kind::Alu { op: NirOp::Iadd, .. })
+    {
+        let src0 = chase(sh, tdef, tcomp, 0);
+        let src1 = chase(sh, tdef, tcomp, 1);
+        let mut amount = parse_entry_key_from_offset(sh, terms, size, left - 1, src0, mul, offset)?;
+        amount += parse_entry_key_from_offset(sh, terms, size + amount, left - amount, src1, mul, offset)?;
+        return Ok(amount);
+    }
+    let t = Term { def: tdef, comp: tcomp, mul: sign_extend(mul, bits) as u64, lsbz: 0 };
+    add_to_entry_key(terms, size, t)
+}
+
+/// `parse_entry_offset` (:759-785) with `create_entry_key_from_offset`
+/// (:665-688) and `fill_in_offset_defs` (:550-565): the address as a sum
+/// of terms and a constant, each term's known low zero bits from the
+/// pass's `numlsb_ht` (a phi's the least of its sources', a loop header's
+/// cycle resolved as Mesa does: range_analysis.rs).
+fn parse_entry_offset<'a>(sh: &Shader<'_, 'a>, ht: &mut RangeHt<'a>, e: &mut Entry, base_src: i32) -> R<()> {
+    e.offset = 0;
+    e.nterms = 0;
+    let s = sh.instr_src(e.instr, base_src as u32);
+    let def = sh.src_def(s);
+    let base_bits = sh.def(def).bits as u32;
+    let mut offset = 0u64;
+    e.nterms = parse_entry_key_from_offset(sh, &mut e.terms, 0, 32, (def, 0), 1, &mut offset)?;
+    e.offset = sign_extend(offset, base_bits);
+    for t in &mut e.terms[..e.nterms] {
+        t.lsbz = range_analysis::num_lsb_zero(sh, ht, (t.def, t.comp))?.min(64) as u8;
+    }
     Ok(())
 }
 
@@ -302,10 +304,10 @@ fn sign_extend(v: u64, bits: u32) -> i64 {
 }
 
 /// `calc_alignment` (:722-757).
-fn calc_alignment(sh: &Shader, e: &mut Entry) -> R<()> {
+fn calc_alignment(sh: &Shader, e: &mut Entry) {
     let mut align_mul = 31u32;
     for t in &e.terms[..e.nterms] {
-        let lsb_zero = num_lsb_zero(sh, t.def, t.comp)?;
+        let lsb_zero = u32::from(t.lsbz);
         if lsb_zero == 64 {
             continue;
         }
@@ -322,11 +324,10 @@ fn calc_alignment(sh: &Shader, e: &mut Entry) -> R<()> {
         e.align_mul = mul;
         e.align_offset = sh.index(e.instr, NirIndex::AlignOffset).unwrap_or(0) as u32;
     }
-    Ok(())
 }
 
 /// `create_entry` (:787-833).
-fn create_entry(sh: &Shader, i: InstrId, index: i32) -> R<Option<Entry>> {
+fn create_entry<'a>(sh: &Shader<'_, 'a>, ht: &mut RangeHt<'a>, i: InstrId, index: i32) -> R<Option<Entry>> {
     let Kind::Intrinsic { op, num_components, .. } = sh.instr(i).kind else { return Ok(None) };
     let Some((mode, resource_src, base_src, value_src)) = info(op) else { return Ok(None) };
     let is_store = value_src >= 0;
@@ -348,7 +349,7 @@ fn create_entry(sh: &Shader, i: InstrId, index: i32) -> R<Option<Entry>> {
         is_store,
         mode,
         resource: if resource_src >= 0 { sh.src_def(sh.instr_src(i, resource_src as u32)) } else { DefId::NONE },
-        terms: [Term { def: DefId::NONE, comp: 0, mul: 0 }; 4],
+        terms: [Term { def: DefId::NONE, comp: 0, mul: 0, lsbz: 0 }; MAX_TERMS],
         nterms: 0,
         offset: 0,
         align_mul: 0,
@@ -357,8 +358,8 @@ fn create_entry(sh: &Shader, i: InstrId, index: i32) -> R<Option<Entry>> {
         bit_size: if bit_size == 1 { 32 } else { bit_size },
         access: sh.index(i, NirIndex::Access).unwrap_or(0),
     };
-    parse_entry_offset(sh, &mut e, base_src)?;
-    calc_alignment(sh, &mut e)?;
+    parse_entry_offset(sh, ht, &mut e, base_src)?;
+    calc_alignment(sh, &mut e);
     Ok(Some(e))
 }
 
@@ -474,21 +475,22 @@ fn new_bit_size(sh: &Shader, low: &Entry, high: &Entry) -> Option<u32> {
 /// by index (`sort_entries`, :300-318), combined while a round combines
 /// (`vectorize_sorted_entries`), then `update_align` of what is left.
 /// Returns (progress, whether a pair was combined).
-fn vectorize_group(sh: &mut Shader, group: &mut [Entry]) -> R<(bool, bool)> {
+fn vectorize_group<'a>(sh: &mut Shader<'_, 'a>, group: &mut [Entry]) -> R<(bool, bool)> {
     /* the index breaks every tie: a total order, which any sort gives
      * alike */
     group.sort_unstable_by(|a, b| a.offset.cmp(&b.offset).then(a.index.cmp(&b.index)));
-    let mut slots = [None::<Entry>; MAX_ENTRIES];
-    for (k, e) in group.iter().enumerate() {
-        slots[k] = Some(*e);
+    /* the sorted util_dynarray (:1747-1751), its combined entries NULL */
+    let arena = sh.arena;
+    let mut slots = AVec::<Option<Entry>>::with_capacity(arena, group.len()).map_err(|_| MaliError::OutOfScratch)?;
+    for e in group.iter() {
+        slots.push(arena, Some(*e)).map_err(|_| MaliError::OutOfScratch)?;
     }
-    let slots = &mut slots[..group.len()];
     let mut combined = false;
-    while vectorize_sorted_entries(sh, slots)? {
+    while vectorize_sorted_entries(sh, slots.as_mut_slice())? {
         combined = true;
     }
     let mut progress = combined;
-    for e in slots.iter().flatten() {
+    for e in slots.as_slice().iter().flatten() {
         let mul = sh.index(e.instr, NirIndex::AlignMul).unwrap_or(0) as u32;
         let off = sh.index(e.instr, NirIndex::AlignOffset).unwrap_or(0) as u32;
         if e.align_mul != mul || e.align_offset != off {
@@ -497,6 +499,7 @@ fn vectorize_group(sh: &mut Shader, group: &mut [Entry]) -> R<(bool, bool)> {
             progress = true;
         }
     }
+    slots.release(arena);
     Ok((progress, combined))
 }
 
@@ -555,7 +558,7 @@ fn try_vectorize(sh: &mut Shader, low: &Entry, high: &Entry, first: &Entry, seco
     let diff = (high.offset - low.offset) as u32;
     /* No robust mode here: only a high entry from the predecessors, which
      * hoists the low load, needs the check (:1523-1527). */
-    if high.index == -1 && check_for_robustness(sh, low, diff as u64)? {
+    if high.index == -1 && check_for_robustness(sh, low, diff as u64) {
         return Ok(None);
     }
     let new_size = (diff * 8 + high.num_components * high.bit_size).max(low.num_components * low.bit_size);
@@ -595,16 +598,16 @@ fn addition_wraps(a: u64, b: u64, bits: u32) -> bool {
 /// `check_for_robustness` (:1414-1452): whether the low access's offset
 /// plus `high_offset` could wrap around, from the alignment, then from
 /// the strides of the offset's terms.
-fn check_for_robustness(sh: &Shader, low: &Entry, high_offset: u64) -> R<bool> {
+fn check_for_robustness(sh: &Shader, low: &Entry, high_offset: u64) -> bool {
     let align_mul = low.align_mul as u64;
     let max_low = (u64::MAX / align_mul * align_mul).wrapping_add(low.align_offset as u64);
     if !addition_wraps(max_low, high_offset, 64) {
-        return Ok(false);
+        return false;
     }
     /* base_src is set for both intrinsics here (:1433-1434) */
     let mut stride = 0u64;
     for t in &low.terms[..low.nterms] {
-        let lsb_zero = num_lsb_zero(sh, t.def, t.comp)?;
+        let lsb_zero = u32::from(t.lsbz);
         if lsb_zero != 64 {
             stride = calc_gcd(t.mul << lsb_zero, stride);
         }
@@ -617,7 +620,7 @@ fn check_for_robustness(sh: &Shader, low: &Entry, high_offset: u64) -> R<bool> {
     if let Some(q) = mask.checked_div(stride) {
         max_low = (q * stride).wrapping_add((low.offset as u64) % stride);
     }
-    Ok(addition_wraps(max_low, high_offset, addition_bits))
+    addition_wraps(max_low, high_offset, addition_bits)
 }
 
 /// The base (offset) source of an access here (`info->base_src`).
@@ -755,13 +758,10 @@ fn intrinsic_ncomps(sh: &Shader, i: InstrId) -> u32 {
     }
 }
 
-/// The most accesses one block holds here.
-const MAX_ENTRIES: usize = 256;
-
 /// `nir_opt_load_store_vectorize` with panfrost's options
 /// (bifrost_nir.c:298-310): the alignment of each access updated; refused
 /// when two accesses would be combined.
-pub fn opt_load_store_vectorize(sh: &mut Shader) -> R<bool> {
+pub fn opt_load_store_vectorize<'a>(sh: &mut Shader<'_, 'a>) -> R<bool> {
     sh.index_blocks();
     let mut nblocks = 0;
     let mut b = sh.start_block();
@@ -771,21 +771,38 @@ pub fn opt_load_store_vectorize(sh: &mut Shader) -> R<bool> {
     }
     /* per block: the last load entry of each mode (`struct block_ctx`) */
     let last = sh.arena.alloc_filled(nblocks + 1, [None::<InstrId>; 2]).map_err(|_| MaliError::OutOfScratch)?;
+    /* the pass's numlsb_ht, kept across its blocks (:2011) */
+    let mut ht = RangeHt::new();
     let mut progress = false;
     let mut block = sh.start_block();
     while !block.is_none() {
-        progress |= process_block(sh, block, last)?;
+        match process_block(sh, &mut ht, block, last) {
+            Ok(p) => progress |= p,
+            Err(e) => {
+                ht.release(sh);
+                return Err(e);
+            }
+        }
         block = sh.block_cf_tree_next(block);
     }
+    ht.release(sh);
     /* nir_progress(true, impl, control_flow | live_defs) */
     sh.metadata_preserve(metadata::CONTROL_FLOW | metadata::LIVE_DEFS);
     Ok(progress)
 }
 
 /// `process_block` (:1922-1993).
-fn process_block(sh: &mut Shader, block: BlockId, last: &mut [[Option<InstrId>; 2]]) -> R<bool> {
-    let mut entries = [None::<Entry>; MAX_ENTRIES];
-    let mut n = 0;
+fn process_block<'a>(
+    sh: &mut Shader<'_, 'a>,
+    ht: &mut RangeHt<'a>,
+    block: BlockId,
+    last: &mut [[Option<InstrId>; 2]],
+) -> R<bool> {
+    let oom = |_| PassError::from(MaliError::OutOfScratch);
+    let arena = sh.arena;
+    /* the block's entries in the order they are made (Mesa's linear
+     * allocator, :1830, and the util_dynarray of each key, :1843-1868) */
+    let mut entries = AVec::<Entry>::new();
     /* add_entries_from_predecessor (:1871-1920) */
     let parent = sh.cf(sh.block(block).cf).parent;
     let lp = if !parent.is_none()
@@ -825,9 +842,8 @@ fn process_block(sh: &mut Shader, block: BlockId, last: &mut [[Option<InstrId>; 
             }
         }
         if let Some(i) = entry {
-            if let Some(e) = create_entry(sh, i, -1)? {
-                entries[n] = Some(e);
-                n += 1;
+            if let Some(e) = create_entry(sh, ht, i, -1)? {
+                entries.push(arena, e).map_err(oom)?;
             }
         }
     }
@@ -843,39 +859,35 @@ fn process_block(sh: &mut Shader, block: BlockId, last: &mut [[Option<InstrId>; 
                 continue;
             }
         }
-        if let Some(e) = create_entry(sh, i, index)? {
-            if n == MAX_ENTRIES {
-                return Err(PassError::Refused { pass: PASS, shape: "more than 256 memory accesses in a block" });
-            }
-            entries[n] = Some(e);
-            n += 1;
+        if let Some(e) = create_entry(sh, ht, i, index)? {
+            entries.push(arena, e).map_err(oom)?;
         }
     }
     let mut progress = false;
     let made_before = sh.num_instrs();
     let mut several_combined = false;
+    let n = entries.len();
+    let done = arena.alloc_filled(n, false).map_err(oom)?;
+    let mut group = AVec::<Entry>::new();
     for mode in [MODE_UBO, MODE_GLOBAL] {
         let mut groups_combined = false;
         for is_store in [false, true] {
             /* the groups by key, in the order they first appear */
-            let mut done = [false; MAX_ENTRIES];
+            done.fill(false);
             for k in 0..n {
-                let Some(e) = entries[k] else { continue };
+                let e = entries[k];
                 if done[k] || e.mode != mode || e.is_store != is_store {
                     continue;
                 }
-                let mut group = [e; MAX_ENTRIES];
-                let mut g = 0;
-                for (j, d) in done.iter_mut().enumerate().take(n).skip(k) {
-                    if let Some(o) = entries[j] {
-                        if o.mode == mode && o.is_store == is_store && o.same_key(&e) {
-                            group[g] = o;
-                            g += 1;
-                            *d = true;
-                        }
+                group.truncate(0);
+                for (j, d) in done.iter_mut().enumerate().skip(k) {
+                    let o = entries[j];
+                    if o.mode == mode && o.is_store == is_store && o.same_key(&e) {
+                        group.push(arena, o).map_err(oom)?;
+                        *d = true;
                     }
                 }
-                let (p, combined) = vectorize_group(sh, &mut group[..g])?;
+                let (p, combined) = vectorize_group(sh, group.as_mut_slice())?;
                 progress |= p;
                 if combined {
                     /* Mesa walks its hash table of groups, whose order
@@ -887,12 +899,16 @@ fn process_block(sh: &mut Shader, block: BlockId, last: &mut [[Option<InstrId>; 
         }
         /* the block's last load entry of the mode, after the loads */
         /* (a load a combination removed has left the list) */
-        if let Some(e) = entries[..n].iter().rev().flatten().find(|e| e.mode == mode && sh.instr(e.instr).linked) {
+        if let Some(e) = entries.as_slice().iter().rev().find(|e| e.mode == mode && sh.instr(e.instr).linked) {
             if !e.is_store {
                 last[sh.block(block).index as usize][mode] = Some(e.instr);
             }
         }
     }
+    group.release(arena);
+    // SAFETY: `done` is not read after this; nothing else refers to it.
+    unsafe { arena.give_back(done) };
+    entries.release(arena);
     if several_combined {
         order_free(sh, made_before)?;
     }
@@ -1476,4 +1492,279 @@ impl main {
     block b6:
 }
 ";
+
+    /// dlnsa (`dynamic_loop_nested_struct_array_*`, deqp_snir_sdyn_dlnsa_*):
+    /// a `load_ubo` whose address is a phi. Its low zero bits come from
+    /// range_analysis.rs `num_lsb_zero`, Mesa's `get_phi_num_lsb`: the
+    /// fewest of the sources' (here `x << 4` and `x << 5`, so 4 bits), and
+    /// the load takes `align_mul` 16.
+    #[test]
+    fn dlnsa_a_phi_address_takes_the_fewest_low_zero_bits_of_its_sources() {
+        check(Stage::Fragment, DLNSA_IF_BEFORE, Some(DLNSA_IF_AFTER), &mut opt_load_store_vectorize);
+    }
+
+    /// dlnsa: the loop counter of a uniform-bound loop scaled by the
+    /// structure's stride (48 bytes). In its cycle a loop header phi has
+    /// Mesa's safe value, no low zero bit, so the alignment is the
+    /// stride's: `align_mul` 16.
+    #[test]
+    fn dlnsa_a_loop_counter_address_takes_the_stride_s_alignment() {
+        check(Stage::Fragment, DLNSA_LOOP_BEFORE, Some(DLNSA_LOOP_AFTER), &mut opt_load_store_vectorize);
+    }
+
+    const DLNSA_IF_BEFORE: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32    %1 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=4, align_offset=0, range_base=0, range=256)
+    32    %2 = load_const (0x00000004)
+    32    %3 = ishl %1, %2 (0x4)
+    32    %4 = load_const (0x00000005)
+    32    %5 = ishl %1, %4 (0x5)
+    1     %6 = ine %1, %0 (0x0)
+               // succs: b1 b2
+    if %6 {
+        block b1:  // preds: b0, succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2
+    32    %7 = phi b1: %3, b2: %5
+    32    %8 = @load_ubo (%0 (0x0), %7) (access=none, align_mul=4, align_offset=0, range_base=0, range=256)
+               // succs: b4
+    block b4:
+}
+";
+
+    const DLNSA_IF_AFTER: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32    %1 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=256)
+    32    %2 = load_const (0x00000004)
+    32    %3 = ishl %1, %2 (0x4)
+    32    %4 = load_const (0x00000005)
+    32    %5 = ishl %1, %4 (0x5)
+    1     %6 = ine %1, %0 (0x0)
+               // succs: b1 b2
+    if %6 {
+        block b1:  // preds: b0, succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2
+    32    %7 = phi b1: %3, b2: %5
+    32    %8 = @load_ubo (%0 (0x0), %7) (access=none, align_mul=16, align_offset=0, range_base=0, range=256)
+               // succs: b4
+    block b4:
+}
+";
+
+    const DLNSA_LOOP_BEFORE: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32    %1 = load_const (0x00000001)
+    32    %2 = load_const (0x00000030 = 48)
+    32    %3 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=4, align_offset=0, range_base=0, range=256)
+               // succs: b1
+    loop {
+        block b1:  // preds: b0 b4
+        32    %4 = phi b0: %0 (0x0), b4: %8
+        32    %5 = ige %4, %3
+                   // succs: b2 b3
+        if %5 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:  // preds: b3
+        32    %6 = imul %4, %2 (0x30)
+        32    %7 = @load_ubo (%0 (0x0), %6) (access=none, align_mul=4, align_offset=0, range_base=0, range=256)
+        32    %8 = iadd %4, %1 (0x1)
+                   // succs: b1
+    }
+    block b5:  // preds: b2, succs: b6
+    block b6:
+}
+";
+
+    const DLNSA_LOOP_AFTER: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32    %1 = load_const (0x00000001)
+    32    %2 = load_const (0x00000030 = 48)
+    32    %3 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=256)
+               // succs: b1
+    loop {
+        block b1:  // preds: b0 b4
+        32    %4 = phi b0: %0 (0x0), b4: %8
+        32    %5 = ige %4, %3
+                   // succs: b2 b3
+        if %5 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:  // preds: b3
+        32    %6 = imul %4, %2 (0x30)
+        32    %7 = @load_ubo (%0 (0x0), %6) (access=none, align_mul=16, align_offset=0, range_base=0, range=256)
+        32    %8 = iadd %4, %1 (0x1)
+                   // succs: b1
+    }
+    block b5:  // preds: b2, succs: b6
+    block b6:
+}
+";
+
+    /// nsadi (`nested_struct_array_dynamic_index_*`,
+    /// deqp_snir_sdyn_nsadi_*): the nested uniform indices make addresses
+    /// of several scaled terms. `a * 48 + (b << 3)` and
+    /// `(b << 3) + a * 48 + 4` are two different `iadd`s; as Mesa's
+    /// `parse_entry_key_from_offset` and `add_to_entry_key` do, each is
+    /// split into the terms `a * 48` and `b * 8`, kept in one order, so the
+    /// two loads have one key at offsets 0 and 4 and join into one `vec2`
+    /// load. Its alignment is the least stride's, `align_mul` 8. Without
+    /// the split each key would be its own `iadd` and nothing would join.
+    #[test]
+    fn nsadi_addresses_of_the_same_terms_in_two_orders_join() {
+        check(Stage::Fragment, NSADI_BEFORE, Some(NSADI_AFTER), &mut opt_load_store_vectorize);
+    }
+
+    const NSADI_BEFORE: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32     %1 = load_const (0x00000008)
+    32     %2 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=4, align_offset=0, range_base=0, range=256)
+    32     %3 = @load_ubo (%0 (0x0), %1 (0x8)) (access=none, align_mul=4, align_offset=0, range_base=0, range=256)
+    32     %4 = load_const (0x00000030 = 48)
+    32     %5 = imul %2, %4 (0x30)
+    32     %6 = load_const (0x00000003)
+    32     %7 = ishl %3, %6 (0x3)
+    32     %8 = iadd %5, %7
+    32     %9 = @load_ubo (%0 (0x0), %8) (access=none, align_mul=4, align_offset=0, range_base=0, range=256)
+    32    %10 = iadd %7, %5
+    32    %11 = load_const (0x00000004)
+    32    %12 = iadd %10, %11 (0x4)
+    32    %13 = @load_ubo (%0 (0x0), %12) (access=none, align_mul=4, align_offset=0, range_base=0, range=256)
+    32    %14 = fadd %9, %13
+                // succs: b1
+    block b1:
+}
+";
+
+    const NSADI_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = undefined
+    32     %1 = undefined
+    32     %2 = load_const (0x00000000)
+    32     %3 = load_const (0x00000008)
+    32     %4 = @load_ubo (%2 (0x0), %2 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=256)
+    32     %5 = @load_ubo (%2 (0x0), %3 (0x8)) (access=none, align_mul=1073741824, align_offset=8, range_base=0, range=256)
+    32     %6 = load_const (0x00000030 = 48)
+    32     %7 = imul %4, %6 (0x30)
+    32     %8 = load_const (0x00000003)
+    32     %9 = ishl %5, %8 (0x3)
+    32    %10 = iadd %7, %9
+    32x2  %11 = @load_ubo (%2 (0x0), %10) (access=none, align_mul=8, align_offset=0, range_base=0, range=256)
+    32    %12 = mov %11.x
+    32    %13 = mov %12
+    32    %14 = mov %11.y
+    32    %15 = mov %14
+    32    %16 = mov %13
+    32    %17 = mov %15
+    32    %18 = iadd %9, %7
+    32    %19 = load_const (0x00000004)
+    32    %20 = iadd %18, %19 (0x4)
+    32    %21 = fadd %16, %17
+                // succs: b1
+    block b1:
+}
+";
+
+    /// A block of `far` scalar `load_ubo`s of UBO 1, 64 bytes apart (too
+    /// far to join), then two of UBO 0 at offsets 0 and 4: before and after
+    /// the pass. Each far load takes `NIR_ALIGN_MUL_MAX` and its offset; the
+    /// pair joins into one vec2 load, its values taken out by `mov`s and
+    /// its padding undefs at the top (as in `scalar_loads_of_a_column_combine`).
+    fn many_loads(far: usize) -> (std::string::String, std::string::String) {
+        use std::fmt::Write;
+        let ubo = "access=none, align_mul=4, align_offset=0, range_base=0, range=4";
+        let mut b = std::string::String::from("impl main {\n    block b0:   // preds:\n");
+        let mut a = b.clone();
+        b += "    32 %0 = load_const (0x00000000)\n    32 %1 = load_const (0x00000001)\n";
+        a += "    32 %0 = undefined\n    32 %1 = undefined\n";
+        a += "    32 %2 = load_const (0x00000000)\n    32 %3 = load_const (0x00000001)\n";
+        for j in 0..far {
+            let (c, o) = (2 + 2 * j, 64 * j);
+            writeln!(b, "    32 %{c} = load_const (0x{o:08x})").unwrap();
+            writeln!(b, "    32 %{} = @load_ubo (%1 (0x1), %{c} (0x{o:x})) ({ubo})", c + 1).unwrap();
+            writeln!(a, "    32 %{} = load_const (0x{o:08x})", c + 2).unwrap();
+            writeln!(
+                a,
+                "    32 %{} = @load_ubo (%3 (0x1), %{} (0x{o:x})) (access=none, align_mul=1073741824, \
+                 align_offset={o}, range_base=0, range=4)",
+                c + 3,
+                c + 2
+            )
+            .unwrap();
+        }
+        let p = 2 + 2 * far;
+        writeln!(b, "    32 %{p} = @load_ubo (%0 (0x0), %0 (0x0)) ({ubo})").unwrap();
+        writeln!(b, "    32 %{} = load_const (0x00000004)", p + 1).unwrap();
+        writeln!(b, "    32 %{} = @load_ubo (%0 (0x0), %{} (0x4)) ({ubo})", p + 2, p + 1).unwrap();
+        writeln!(b, "    32 %{} = fadd %{p}, %{}", p + 3, p + 2).unwrap();
+        let q = p + 2;
+        writeln!(
+            a,
+            "    32x2 %{q} = @load_ubo (%2 (0x0), %2 (0x0)) (access=none, align_mul=1073741824, align_offset=0, \
+             range_base=0, range=4)"
+        )
+        .unwrap();
+        writeln!(a, "    32 %{} = mov %{q}.x", q + 1).unwrap();
+        writeln!(a, "    32 %{} = mov %{}", q + 2, q + 1).unwrap();
+        writeln!(a, "    32 %{} = mov %{q}.y", q + 3).unwrap();
+        writeln!(a, "    32 %{} = mov %{}", q + 4, q + 3).unwrap();
+        writeln!(a, "    32 %{} = mov %{}", q + 5, q + 2).unwrap();
+        writeln!(a, "    32 %{} = mov %{}", q + 6, q + 4).unwrap();
+        writeln!(a, "    32 %{} = load_const (0x00000004)", q + 7).unwrap();
+        writeln!(a, "    32 %{} = fadd %{}, %{}", q + 8, q + 5, q + 6).unwrap();
+        let end = "                // succs: b1\n    block b1:\n}\n";
+        (b + end, a + end)
+    }
+
+    /// The pass on `many_loads(far)`, printed, and the expected text read
+    /// and printed the same way.
+    fn run_many_loads(far: usize) -> (std::string::String, std::string::String) {
+        use super::super::parse::{printed, shader};
+        use crate::shaderc::online::arena::Arena;
+        let (before, after) = many_loads(far);
+        let before: &'static str = std::boxed::Box::leak(before.into_boxed_str());
+        let after: &'static str = std::boxed::Box::leak(after.into_boxed_str());
+        let mut buf = std::vec![0u8; 1 << 22];
+        let arena = Arena::new(&mut buf);
+        let mut sh = shader(&arena, Stage::Vertex, before);
+        assert!(opt_load_store_vectorize(&mut sh).unwrap(), "progress");
+        let got = printed(&mut sh);
+        let mut buf = std::vec![0u8; 1 << 22];
+        let arena = Arena::new(&mut buf);
+        let want = printed(&mut shader(&arena, Stage::Vertex, after));
+        (got, want)
+    }
+
+    /// A block of more than 256 accesses (Mesa keeps a block's entries in
+    /// its linear allocator and a dynarray per key, with no bound): every
+    /// load gets its alignment and the pair after the 256th access joins,
+    /// as in the same block with three far loads.
+    #[test]
+    fn a_block_of_more_than_256_loads_vectorizes_as_a_small_one() {
+        for far in [3, 300] {
+            let (got, want) = run_many_loads(far);
+            for (k, (g, w)) in got.lines().zip(want.lines()).enumerate() {
+                assert_eq!(g, w, "{far} far loads, line {k}:\n{got}");
+            }
+            assert_eq!(got, want, "{far} far loads");
+        }
+    }
 }

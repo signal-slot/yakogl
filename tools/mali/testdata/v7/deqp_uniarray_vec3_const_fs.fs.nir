@@ -1,0 +1,26 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x00000000)
+16x3 %1 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=32)
+32 %2 = load_const (0x00000008)
+16x3 %3 = @load_ubo (%0 (0x0), %2 (0x8)) (access=none, align_mul=1073741824, align_offset=8, range_base=0, range=32)
+16x2 %4 = fadd %1.xy, %3.xy
+16 %5 = fadd %1.z, %3.z
+32 %6 = load_const (0x00000010 = 16)
+16x3 %7 = @load_ubo (%0 (0x0), %6 (0x10)) (access=none, align_mul=1073741824, align_offset=16, range_base=0, range=32)
+16x2 %8 = fadd %4, %7.xy
+16 %9 = fadd %5, %7.z
+32 %10 = load_const (0x00000018 = 24)
+16x3 %11 = @load_ubo (%0 (0x0), %10 (0x18)) (access=none, align_mul=1073741824, align_offset=24, range_base=0, range=32)
+16x2 %12 = fadd %8, %11.xy
+16 %13 = fadd %9, %11.z
+32 %14 = @load_cumulative_coverage_pan
+16 %15 = load_const (0x3c00 = 1.000000)
+32 %16 = @atest_pan (%14, %15 (1.000000))
+64 %17 = @load_blend_descriptor_pan (base=0)
+16x4 %18 = vec4 %12.x, %12.y, %13, %15 (0x3c00)
+@blend_pan (%16, %17, %18) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+// succs: b1
+block b1:
+}

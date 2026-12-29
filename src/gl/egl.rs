@@ -153,7 +153,16 @@ struct EglImage {
     /// texture's level pitch, a renderbuffer's); 0 for the pair-padded
     /// `tex_pitch(width)` (a native buffer's, which `native_buffer_format`
     /// holds it to). What the image is attached to reads it at this pitch.
+    /// For a `tiled` image, the owned layout's row in pixels.
     pitch: u32,
+    /// The storage is a texture's resource in the layout the back end owns
+    /// (`texture::owned_layout_of`: the GC7000's 4x4-tiled RGBA8 / RGB565
+    /// level), shared as it is, with no linear copy (issue #24; Mesa
+    /// etnaviv's EGLImage of a texture is its one TILED resource with the
+    /// resource's layout). A texture attached to the image takes that
+    /// layout (`GlTexture::external_tiled`); a renderbuffer, which is
+    /// linear here, cannot.
+    tiled: bool,
 }
 
 impl EglImage {
@@ -169,6 +178,7 @@ impl EglImage {
         refs: 0,
         pe_order: false,
         pitch: 0,
+        tiled: false,
     };
 
     /// The slot is taken: a live handle or storage still in use.
@@ -1700,6 +1710,8 @@ fn destroy_surface(e: &mut EglState, dpy: EGLDisplay, surface: EGLSurface) -> EG
     if e.cur_draw == Some(i) {
         make_current(e, dpy, NO_SURFACE, NO_SURFACE, NO_CONTEXT);
     }
+    /* no frame stays parked across the end of a surface */
+    crate::gl::hooks::submit_parked();
     /* pbuffer memory: the OSAL frees it when it can; a window mapping is
      * left (the pool VA range is not reclaimable without an unmap) */
     let s = &mut e.surf[i];
@@ -2046,6 +2058,8 @@ fn destroy_context(e: &mut EglState, dpy: EGLDisplay, ctx: EGLContext) -> EGLBoo
     if e.cur_ctx == Some(i) {
         make_current(e, dpy, NO_SURFACE, NO_SURFACE, NO_CONTEXT);
     }
+    /* a frame this context left parked goes before its objects can */
+    crate::gl::hooks::submit_parked();
     let (gl, group) = (e.ctx[i].gl, e.ctx[i].group);
     if !gl.is_null() {
         /* the context's EGLImage siblings drop their hold on the images'
@@ -2066,6 +2080,52 @@ pub unsafe extern "C" fn eglDestroyContext(dpy: EGLDisplay, ctx: EGLContext) -> 
     egl_entry!();
     state().error = EGL_SUCCESS;
     destroy_context(state(), dpy, ctx)
+}
+
+/// The switch of [`egl_set_open_frame_parks`]: off by default, and off is
+/// the path every build took before it.
+static OPEN_FRAME_PARKS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Option, off by default (issue #31691,
+/// docs/notes/egl-open-frame-across-make-current.md): with `on` non-zero,
+/// `eglMakeCurrent` from one context to another does not submit an open
+/// frame that renders into a texture of the outgoing context's share group.
+/// The back end sets it aside and submits it when something depends on it
+/// (a draw that samples the texture, a read, glFlush, glFinish, a sync, a
+/// delete), or takes it up again when a draw into its target arrives: a
+/// page drawn into a texture across a context switch is one kick instead of
+/// two. Only a back end that can park honours it (the PowerVR); on the
+/// others the call changes nothing and returns 0. 0 turns it off again and
+/// submits what is parked. Returns 1 when the option is on afterwards.
+#[no_mangle]
+pub extern "C" fn egl_set_open_frame_parks(on: i32) -> i32 {
+    let parks = crate::gl::hooks::set_parking(on != 0) && on != 0;
+    OPEN_FRAME_PARKS.store(parks, core::sync::atomic::Ordering::Relaxed);
+    parks as i32
+}
+
+/// The switch leaves context `ci`: can the frame being recorded stay open
+/// (docs/notes/egl-open-frame-across-make-current.md, "The rule")? Yes when
+/// its colour target is the storage of a texture of that context's share
+/// group that no EGLImage shares, and the back end sets it aside. No: the
+/// caller submits it, as every switch did before.
+fn park_open_frame(e: &EglState, ci: usize) -> bool {
+    if !OPEN_FRAME_PARKS.load(core::sync::atomic::Ordering::Relaxed) {
+        return false;
+    }
+    let target = crate::gl::hooks::open_frame_target();
+    let group = e.ctx[ci].group;
+    if target == 0 || group == context::GROUP_NONE {
+        return false;
+    }
+    let holds = |t: &context::GlTexture| {
+        let base = t.mem.gpu;
+        t.used
+            && !t.external
+            && !t.mem.impl_.is_null()
+            && (base..base.saturating_add(t.mem.size as u64)).contains(&target)
+    };
+    context::objects(group).textures.iter().any(holds) && crate::gl::hooks::park_frame()
 }
 
 /// eglMakeCurrent (traced here: the destroy paths and eglTerminate enter it).
@@ -2124,7 +2184,18 @@ fn make_current(e: &mut EglState, dpy: EGLDisplay, draw: EGLSurface, read: EGLSu
          * application that draws a page into a texture with one context and
          * shows it with another (5.9 ms a frame on the AM62P). */
         flush_pending_clear();
-        backend::flush();
+        /* A frame that renders into a texture may stay open when another
+         * context comes in (`egl_set_open_frame_parks`): what the flush of
+         * 3.7.3 guarantees, that the commands complete in finite time for
+         * whoever can see their result, is kept by submitting the frame
+         * before anything that depends on it
+         * (docs/notes/egl-open-frame-across-make-current.md, section 4). */
+        let leaves = e.cur_ctx.filter(|&cur| cur != ci);
+        if !leaves.is_some_and(|cur| park_open_frame(e, cur)) {
+            /* the frame being recorded: one another switch left parked
+             * stays until its own dependents or its own context come */
+            crate::gl::hooks::flush_recorded();
+        }
     }
     let s = &mut e.surf[si];
     let (w, h, format, samples) = (s.width, s.height, s.format, s.samples);
@@ -2431,8 +2502,12 @@ pub unsafe extern "C" fn eglSwapBuffers(dpy: EGLDisplay, surface: EGLSurface) ->
      *
      * A pbuffer is never shown: its swap "has no effect" (EGL 1.5 3.10.1)
      * and waits for the frames before it as it always did. eglWaitGL /
-     * glFinish wait for everything. */
-    if backend::flush() != 0 {
+     * glFinish wait for everything.
+     *
+     * The submit is of the frame being recorded. A frame another context
+     * left parked (`egl_set_open_frame_parks`) is not this surface's and
+     * stays: submitted here, a page would be cut at every window frame. */
+    if crate::gl::hooks::flush_recorded() != 0 {
         return e.fail(EGL_CONTEXT_LOST);
     }
     if e.surf[i].back && !window_buffers_ready(&mut e.surf[i]) {
@@ -2447,7 +2522,9 @@ pub unsafe extern "C" fn eglSwapBuffers(dpy: EGLDisplay, surface: EGLSurface) ->
      * the one about to be shown, and "all but the last kick" would show it
      * while the GPU still writes it. Wait for it. A backend with no kick ids
      * (0) keeps the plain wait. */
-    let kick = backend::kick_id();
+    /* (one past the last kick submitted: `backend::kick_id()`, but for the
+     * number a parked frame took out of the sequence) */
+    let kick = crate::gl::hooks::next_kick();
     let idle = e.surf[i].back && e.surf[i].pending != NO_BUFFER && kick != 0 && kick == e.surf[i].frame_kick;
     /* "The frame before" is this window's previous frame: every kick
      * submitted up to its previous swap (`swap_kick`). The GPU runs the
@@ -2484,7 +2561,7 @@ pub unsafe extern "C" fn eglSwapBuffers(dpy: EGLDisplay, surface: EGLSurface) ->
             return e.fail(EGL_BAD_SURFACE);
         };
         shown_at_vblank = waited;
-        e.surf[i].frame_kick = backend::kick_id();
+        e.surf[i].frame_kick = crate::gl::hooks::next_kick();
     }
     /* Debug: the frame's kicks are done here, which is the only point at
      * which reading GPU-written texture storage says anything. */
@@ -2745,6 +2822,23 @@ fn image_of_texture(name: GLuint, face: Option<u32>) -> Option<EglImage> {
     {
         return None;
     }
+    /* a texture whose layout the back end owns (hooks::owned_layout) is
+     * one tiled resource. A 2D texture's image shares it as it is and
+     * records the layout (`EglImage::tiled`, the level-0 row in `pitch`),
+     * as Mesa etnaviv's image of a resource does: no linear copy is made
+     * or kept, the source and its siblings read and render the same
+     * tiles. Level 0 starts where the layout puts it for any chain length
+     * (`vivante::owned::bind_layout`), so a one-level sibling finds it at
+     * the same place. A face of an owned cube is still refused (a sibling
+     * would need the face's layer offset and the cube's padding): the
+     * error eglCreateImage gives for a texture it cannot make an image of
+     * (EGL_KHR_gl_image "Errors": EGL_BAD_PARAMETER). Nothing of the
+     * texture's storage is touched there. */
+    let owned = super::texture::owned_layout_of(t);
+    if owned.is_some() && face.is_some() {
+        glog_once!("yakogl: an EGLImage of a cube face with a back-end-owned tiled layout: refused");
+        return None;
+    }
     let mut mem = t.mem;
     let mut alloc = OsalGpuMem::ZERO;
     if let Some(f) = face {
@@ -2789,9 +2883,14 @@ fn image_of_texture(name: GLuint, face: Option<u32>) -> Option<EglImage> {
         /* the source texture keeps using the storage */
         refs: (!t.external) as u32,
         pe_order: t.pe_order,
-        pitch: t.level_pitch(t.width),
+        pitch: match owned {
+            Some(o) => o.level[0].pitch / gles_texfmt_bytes(t.texfmt) as u32,
+            None => t.level_pitch(t.width),
+        },
+        tiled: owned.is_some(),
     };
     t.external = true;
+    t.external_tiled = owned.is_some();
     Some(img)
 }
 
@@ -2820,6 +2919,7 @@ fn image_of_renderbuffer(name: GLuint) -> Option<EglImage> {
         /* only the pixel engine writes a renderbuffer */
         pe_order: crate::backend::rt_rgba8888_is_bgra(),
         pitch: rb.pitch,
+        tiled: false,
     };
     rb.external = true;
     Some(img)
@@ -2864,6 +2964,11 @@ unsafe fn create_image(dpy: EGLDisplay, ctx: EGLContext, target: EGLenum, buffer
             e.error = EGL_BAD_CONTEXT;
             return NO_IMAGE;
         }
+        /* The image gives the storage users this library cannot follow by
+         * the texture's name (a sibling texture is another name). A frame
+         * into it that a context switch left parked is submitted now; from
+         * here on the storage is `external`, which is never parked. */
+        crate::gl::hooks::submit_parked();
         // SAFETY: a by-value read of the current-context pointer.
         let saved = unsafe { context::gl_ctx };
         // SAFETY: `gl` is a live GL context and no reference to any GL
@@ -3057,7 +3162,9 @@ pub unsafe extern "C" fn glEGLImageTargetTexture2DOES(target: GLenum, image: GLe
     };
     /* the attach releases what the texture held through the EGL state
      * (`e` is not used again; the state is fetched anew below) */
-    if texture::texture_attach_external_pitched(c, &img.mem, img.width, img.height, img.format, img.pitch) != 0 {
+    if texture::texture_attach_external_laid_out(c, &img.mem, img.width, img.height, img.format, img.pitch, img.tiled)
+        != 0
+    {
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;
     }
@@ -3091,6 +3198,14 @@ pub unsafe extern "C" fn glEGLImageTargetRenderbufferStorageOES(target: GLenum, 
         c.set_error(GL_INVALID_VALUE, FUNC);
         return;
     };
+    /* a renderbuffer's storage is linear rows here: the tiled resource of
+     * an owned texture's image cannot be one (GL_OES_EGL_image: "If the GL
+     * is unable to specify a renderbuffer using the supplied eglImageOES,
+     * the error INVALID_OPERATION is generated") */
+    if img.tiled {
+        c.set_error(GL_INVALID_OPERATION, FUNC);
+        return;
+    }
     if framebuffer::renderbuffer_attach_external_pitched(c, &img.mem, img.width, img.height, img.pitch) != 0 {
         c.set_error(GL_INVALID_OPERATION, FUNC);
         return;

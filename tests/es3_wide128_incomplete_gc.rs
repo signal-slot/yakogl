@@ -76,7 +76,7 @@ fn open(format: u8) -> bool {
     (sampled_texfmts() as u64) & (gles_texfmt_bit(format) as u64) != 0
 }
 
-/* ---- the stand-in OSAL (as tests/gc_tiled_copy_reuse.rs) ---------------- */
+/* ---- the stand-in OSAL (as tests/gc_tiled_storage_upload.rs) ---------------- */
 
 struct Alloc {
     mem: Box<[u64]>,
@@ -253,6 +253,7 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         /* an error left by the last context's teardown is not this case's */
@@ -263,6 +264,7 @@ fn on_gc7000(case: impl FnOnce()) {
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
+        yakogl::vivante::owned::set_enabled(false);
         yakogl::vivante::backend::gc_shutdown();
     }
     let faults = with_platform(|p| {
@@ -472,7 +474,13 @@ fn check(what: &str, class: &Class, seen: &Seen, incomplete: bool) {
         let d2 = seen.slots[2].as_ref().unwrap_or_else(|| panic!("{what}: no companion descriptor in slot 2"));
         assert!(is_plane(class, d2), "{what}: the companion is a plane descriptor");
         let (a0, a1) = (d1[texdesc_lod_addr(0) as usize / 4], d2[texdesc_lod_addr(0) as usize / 4]);
-        assert_eq!(a1, a0 + 4 * 4 * 8, "{what}: plane 1 follows plane 0");
+        /* owned storage: plane 1 at the layout's second plane (16-texel padded rows) */
+        let lay = yakogl::vivante::owned::layout_of(GLES_TEXTYPE_2D, class.1, 4, 4, 1, 1).expect("an owned 2D layout");
+        assert_eq!(
+            a1,
+            a0 + lay.second_plane_offset(0).expect("a 128-bit layout has a second plane"),
+            "{what}: plane 1 follows plane 0"
+        );
         assert_eq!(seen.slots[3], None, "{what}: the incomplete unit took a companion slot");
     } else {
         assert_eq!(seen.mask, 0, "{what}: nothing is keyed while the class is not stored as planes");

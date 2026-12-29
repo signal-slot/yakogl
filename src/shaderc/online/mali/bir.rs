@@ -36,11 +36,20 @@
 //! (bir.c:67-84), [`count_write`] `bi_count_write_registers` (bir.c:87-140)
 //! and the staging count `bi_count_staging_registers` (bir.c:46-65).
 
-/// The instructions one program may hold: selection, the constant moves and
-/// the flow NOPs all count. A program that needs more is refused
-/// ([`super::MaliError::InstrTableFull`]), never truncated. The largest
-/// measured, femtovg's filter_image (24 unrolled passes of two look-ups,
-/// Mesa's 949 words), holds 1419; case 194's offarm256 329.
+use crate::shaderc::online::arena::Arena;
+
+/// The instructions a program's table holds when it is made: selection,
+/// the constant moves and the flow NOPs all count. The largest measured,
+/// femtovg's filter_image (24 unrolled passes of two look-ups, Mesa's 949
+/// words), holds 1419; case 194's offarm256 329. A program made in the
+/// scratch arena ([`Prog::new_in`]) is not bounded by it: its table
+/// doubles in the arena when it is full, as Mesa's `bi_instr`s are a list
+/// with no length table (bifrost/compiler.h; Valhall's code has no program
+/// length limit either, va_pack.c `bi_pack_valhall`), so a longer program
+/// stops only where the arena does ([`Full::Scratch`]). A program made
+/// over a fixed slice ([`Prog::new`]: the preload and blend programs, the
+/// passes' unit tests) is refused past its slice
+/// ([`super::MaliError::InstrTableFull`]), never truncated.
 pub const MAX_INSTRS: usize = 1536;
 /// The most SSA values a program may define: what the `u16` of
 /// [`Idx::Ssa`] names ([`Prog::ssa_alloc`] is a `u16` too). No table is
@@ -1521,13 +1530,19 @@ impl Block {
 
 /// A program: its instructions in the scratch arena, in block order.
 pub struct Prog<'s> {
+    /// The instruction table: [`Prog::n`] instructions, then NOPs. It is
+    /// replaced by a larger one when it is full and the program has an
+    /// arena ([`Prog::new_in`]); nothing keeps a reference into it across
+    /// an insertion.
     pub ins: &'s mut [Ins],
     pub n: usize,
+    /// The arena a full table grows in (none: the table is fixed).
+    arena: Option<&'s Arena<'s>>,
     /// The next SSA value (`ctx->ssa_alloc`).
     pub ssa_alloc: u16,
     /// The most instructions the program held at once (its high-water in
-    /// the [`MAX_INSTRS`] table: the constant and FAU moves come and the
-    /// CSE takes some away).
+    /// its table: the constant and FAU moves come and the CSE takes some
+    /// away).
     pub peak: usize,
     /// The blocks, in layout order (`ctx->blocks`); block 0 is the entry.
     pub blocks: [Block; MAX_BLOCKS],
@@ -1549,8 +1564,11 @@ pub struct Prog<'s> {
 /// The program would not fit one of its tables.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Full {
-    /// [`MAX_INSTRS`] instructions.
+    /// The instructions of a fixed table ([`Prog::new`]).
     Instrs,
+    /// The scratch arena has no room for a larger instruction table
+    /// ([`Prog::new_in`]).
+    Scratch,
     /// [`MAX_NODES`] SSA values.
     Values,
     /// [`MAX_BLOCKS`] blocks, or a block's edges.
@@ -1558,10 +1576,13 @@ pub enum Full {
 }
 
 impl<'s> Prog<'s> {
+    /// A program over a fixed table: an instruction past `ins` is refused
+    /// ([`Full::Instrs`]).
     pub fn new(ins: &'s mut [Ins]) -> Prog<'s> {
         Prog {
             ins,
             n: 0,
+            arena: None,
             ssa_alloc: 0,
             peak: 0,
             blocks: [Block::NONE; MAX_BLOCKS],
@@ -1570,6 +1591,28 @@ impl<'s> Prog<'s> {
             cap: super::sched::Cap::EMPTY,
             cap_words: super::sched::Cap::EMPTY,
         }
+    }
+
+    /// A program whose table starts at [`MAX_INSTRS`] instructions in `a`
+    /// and doubles there whenever it is full ([`Prog::grow`]).
+    pub fn new_in(a: &'s Arena<'s>) -> Result<Prog<'s>, Full> {
+        let ins = a.alloc_filled(MAX_INSTRS, Ins::NOP).map_err(|_| Full::Scratch)?;
+        Ok(Prog { arena: Some(a), ..Prog::new(ins) })
+    }
+
+    /// A table of twice the instructions, in the program's arena, holding
+    /// the program's; the rest NOPs, as [`Prog::new_in`] made the first.
+    /// The old table stays in the arena unused (a bump arena takes back
+    /// only its latest allocation): at most as many bytes as the new one,
+    /// all above the mark a run gives back after selection
+    /// (snir/product.rs `keep_prog`).
+    fn grow(&mut self) -> Result<(), Full> {
+        let Some(a) = self.arena else { return Err(Full::Instrs) };
+        let cap = self.ins.len().max(1).checked_mul(2).ok_or(Full::Scratch)?;
+        let fresh = a.alloc_filled(cap, Ins::NOP).map_err(|_| Full::Scratch)?;
+        fresh[..self.n].copy_from_slice(&self.ins[..self.n]);
+        self.ins = fresh;
+        Ok(())
     }
 
     pub fn as_slice(&self) -> &[Ins] {
@@ -1692,7 +1735,7 @@ impl<'s> Prog<'s> {
     /// must be the block the position falls in.
     pub fn insert_in(&mut self, at: usize, mut i: Ins, block: u8) -> Result<(), Full> {
         if self.n >= self.ins.len() {
-            return Err(Full::Instrs);
+            self.grow()?;
         }
         i.block = block;
         self.ins.copy_within(at..self.n, at + 1);
@@ -1711,5 +1754,37 @@ impl<'s> Prog<'s> {
     pub fn last_of(&self, b: u8) -> Option<usize> {
         let end = self.block_end(b);
         (end > self.block_start(b)).then(|| end - 1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A program made in an arena holds more than [`MAX_INSTRS`]
+    /// instructions, in order, its first table's NOPs past [`Prog::n`]
+    /// kept; one over a fixed slice is refused past it.
+    #[test]
+    fn an_arena_program_grows_past_the_first_table() {
+        let mut buf = vec![0u8; 8 << 20];
+        let a = Arena::new(&mut buf);
+        let mut p = Prog::new_in(&a).expect("a table");
+        assert_eq!(p.ins.len(), MAX_INSTRS);
+        let n = 2 * MAX_INSTRS + 7;
+        for k in 0..n {
+            p.push(Ins::nop(k as u8)).expect("the table grows");
+        }
+        assert_eq!((p.n, p.peak), (n, n));
+        assert!(p.ins.len() >= n && p.ins[n..].iter().all(|i| i.flow == Ins::NOP.flow));
+        assert!(p.as_slice().iter().enumerate().all(|(k, i)| i.flow == k as u8));
+        let mut fixed = [Ins::NOP; 4];
+        let mut q = Prog::new(&mut fixed);
+        for _ in 0..4 {
+            q.push(Ins::NOP).expect("room");
+        }
+        assert_eq!(q.push(Ins::NOP), Err(Full::Instrs));
+        let mut small = vec![0u8; 4096];
+        let tight = Arena::new(&mut small);
+        assert!(matches!(Prog::new_in(&tight), Err(Full::Scratch)));
     }
 }

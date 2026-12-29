@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Mesa 26.2.1's words for the pair beside it (dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat4_vec4_fragment), drawn by tools/mali/deqp_ref.sh --instrument shim.

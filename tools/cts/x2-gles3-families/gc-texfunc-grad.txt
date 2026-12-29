@@ -5,6 +5,7 @@
 # Fix candidate: select the explicit-gradient look-up (dsx/dsy operands) for 2D, 2D-array, 3D and cube samplers.
 # Fixed on main for 2D and 2D-array samplers (sampler2D, isampler2D, usampler2D and the array forms) by plan #432 item fix-gc-texgrad-2d: select/tex_grad.rs lowers textureGrad to an explicit-level texldl (docs/notes/gc-texgrad.md, tests/es3_texgrad_gc.rs). Fixed on main for 3D and cube samplers (sampler3D, samplerCube and their isampler/usampler forms) by plan #432 item fix-gc-texgrad-cube: the same explicit-level texldl, the 3D level over three lanes and the cube's gradients projected onto the major-axis face first (Mesa lower_gradient_cube_map). The patterns stay: the board slices still show these failures until an X2 rerun of shaders.texture_functions shows them passing.
 # issue: #24
+@commit 5b091df8
 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler2d_fragment
 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler2d_vertex
 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler2darray_fragment

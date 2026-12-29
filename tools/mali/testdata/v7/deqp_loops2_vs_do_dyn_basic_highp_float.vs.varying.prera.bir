@@ -1,0 +1,45 @@
+block0 {
+32      %27 = MOV.i32 r62
+32      %26 = MOV.i32 r61
+32x4    %1 = LD_ATTR_IMM.f32.v4 %26, %27, attribute_index:1
+32      %28, %29, %30, %31 = SPLIT.i32 %1^
+32      %2 = V2F32_TO_V2F16 %28^, %29^
+32      %3 = V2F32_TO_V2F16 %30^, %31^
+32      %5 = LD_ATTR_IMM.f32 %26, %27, attribute_index:2
+} -> block1 
+
+block1 {
+32      %6 = PHI %2, %14 
+32      %7 = PHI %3, %13 
+32      %8 = PHI #0x3d4ccccd, %10 
+32      %10 = FMA.f32 u3, %5, %8^
+32      %11 = FMA.f32 u3[1], %5, #0x0.neg
+32      %12 = FCMP.f32.ge.m1 %10, %11^
+        BRANCHZ.i16.eq %12^.h00, #0x0 -> block3
+} -> block3 block2  from block0 block4
+
+block2 {
+        JUMP #0x0 -> block5
+} -> block5  from block1
+
+block3 {
+} -> block4  from block1
+
+block4 {
+32      %36 = MKVEC.v2i16 %7.h11, %6.h00
+32      %13 = MOV.i32 %36^
+32      %37 = MKVEC.v2i16 %6^.h11, %7^.h00
+32      %14 = MOV.i32 %37^
+        JUMP #0x0 -> block1
+} -> block1  from block3
+
+block5 {
+32      %15 = F16_TO_F32 %6^.h11
+32      %16 = F16_TO_F32 %7.h00
+32      %17 = F16_TO_F32 %7^.h11
+32x3    %21 = LEA_ATTR_IMM.f32 %26^, %27^, attribute_index:1
+32      %39, %40, %41 = SPLIT.i32 %21^
+32x3    %24 = COLLECT.i32 %15^, %16^, %17^ 
+        ST_CVT.f32.v3 %24^, %39^, %40^, %41^
+} from block2
+

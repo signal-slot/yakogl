@@ -208,6 +208,25 @@ pub const GLES_TEXFMT_RG16I: u8 = 39;
 pub const GLES_TEXFMT_R8: u8 = 40;
 pub const GLES_TEXFMT_RG8: u8 = 41;
 const _: () = assert!(GLES_TEXFMT_RG8 < 64, "the class masks are u64");
+/// A depth texture's storage as the GC7000 lays it out: 24-bit unsigned
+/// normalised depth over an 8-bit stencil in one 32-bit word (Mesa's
+/// `S8_UINT_Z24_UNORM`, etnaviv's D24X8 sampler and D24S8 PE format),
+/// SUPER_TILED. Never a binding's `format` and in no sampled set: only the
+/// question a back end's `owned_layout` hook is asked for an owned depth
+/// texture's layout (`GlesTextureBind::owned` ==
+/// [`GLES_TEXBIND_OWNED_DEPTH`]); the GL core's texels stay R32F
+/// (`gl::hooks::TexelAspect`).
+pub const GLES_TEXFMT_D24S8: u8 = 42;
+const _: () = assert!(GLES_TEXFMT_D24S8 < 64, "the class masks are u64");
+
+/// `GlesTextureBind::owned`: the GL core's linear chain.
+pub const GLES_TEXBIND_LINEAR: u8 = 0;
+/// `GlesTextureBind::owned`: the back end owns the colour storage's layout.
+pub const GLES_TEXBIND_OWNED: u8 = 1;
+/// `GlesTextureBind::owned`: the back end owns the storage of a depth
+/// texture, laid out as [`GLES_TEXFMT_D24S8`]; its texels move as
+/// `gl::hooks::TexelAspect` says.
+pub const GLES_TEXBIND_OWNED_DEPTH: u8 = 2;
 
 /// Is the texel format stored as four bytes R,G,B,A (RGBA8, or the sRGB
 /// class whose bytes are the same and only sample differently)?
@@ -957,7 +976,7 @@ pub const GLES_MAX_TARGETS: usize = 4;
 /// ([`draw_targets`]). The GL core's arrays hold [`GLES_MAX_TARGETS`]; a
 /// back end that writes fewer keeps the points past its count unnamed, so
 /// nothing is advertised that it cannot draw. ES 3.0 asks for 4 (Table
-/// 6.34); the V3D stays at 3 until its own half lands:
+/// 6.34):
 ///
 /// - PowerVR: four in the ES 3.0 report: four end-of-tile pairs and four
 ///   PBE states (`PVR_RENDER_MAX_RT`, driver/src/pvr_render.h;
@@ -972,8 +991,11 @@ pub const GLES_MAX_TARGETS: usize = 4;
 ///   (docs/notes/gc-mrt4-board-check.md; the -mrt4knob slices under
 ///   tools/cts/log/). Three in the ES 2.0 report (`report-es2`), as on the
 ///   PowerVR.
-/// - V3D: the TLB takes targets 0-3 and the compiler writes four
-///   (`MAX_RTS`), but no board has drawn four.
+/// - V3D: four in the ES 3.0 report: the TLB takes targets 0-3 and the
+///   compiler writes four (`MAX_RTS`), drawn on the reTerminal (CM4,
+///   BCM2711 / V3D 4.2; docs/notes/mrt4-v3d-pvr.md section 6.2, the
+///   -mrt4knob slices under tools/cts/log/). Three in the ES 2.0 report
+///   (`report-es2`), as on the PowerVR.
 /// - Mali-G610: one (`mali::backend::DRAW_TARGETS`): the skeleton draws
 ///   nothing.
 pub const DRAW_TARGETS: usize = {
@@ -987,7 +1009,11 @@ pub const DRAW_TARGETS: usize = {
     }
     #[cfg(feature = "gpu-v3d")]
     {
-        3
+        if cfg!(feature = "report-es2") {
+            3
+        } else {
+            4
+        }
     }
     #[cfg(feature = "gpu-powervr")]
     {
@@ -1119,6 +1145,16 @@ pub struct GlesTextureBind {
     /// and written through [`lod_range`](Self::lod_range) and
     /// [`set_lod_range`](Self::set_lod_range).
     pub lod_set: u8,
+    /// 1: the back end owns the storage's layout
+    /// (`gl::hooks::owned_layout` answered for the texture): `base_gpu` is
+    /// the start of that layout, the texels are where the back end's
+    /// layout puts them, and `stride_texels` says nothing about them. 0:
+    /// the GL core's linear chain, as every texture of a back end that owns
+    /// none. Offset 7, what was padding. [`GLES_TEXBIND_OWNED`] (1) for an
+    /// owned colour texture, [`GLES_TEXBIND_OWNED_DEPTH`] (2) for an owned
+    /// depth texture, whose storage is laid out as [`GLES_TEXFMT_D24S8`]
+    /// while `format` keeps the GL core's depth class (R32F).
+    pub owned: u8,
     pub base_gpu: u64,
     pub width: u32,
     pub height: u32,
@@ -1296,6 +1332,7 @@ impl GlesTextureBind {
         cpu: core::ptr::null(),
         swizzle: [GLES_SWIZZLE_SAME; 4],
         lod_set: 0,
+        owned: 0,
         min_lod: 0,
         max_lod: 0,
     };
@@ -1665,6 +1702,24 @@ pub struct GlesDraw {
     /// target 1..3 read 1 (the V3D with four draw targets). In what was tail
     /// padding.
     pub target_alpha_bits_rt: [u8; GLES_MAX_TARGETS],
+    /// Bit `k`: `targets[k]` (bit 0 the frame's own target, `target_*`) is a
+    /// level, face, layer or slice of a texture whose storage layout the
+    /// back end owns (`gl::hooks::owned_layout`): `gpu` is that layer's
+    /// place in the owned layout, its row pitch the layout's (`target_pitch`
+    /// / `target_pitches`, in pixels), and the back end renders it in its
+    /// own (tiled) layout, never as linear rows; its CPU view is null. 0
+    /// for every target of a back end that owns no layout. In what was tail
+    /// padding.
+    pub target_tiled: u8,
+    /// [`GlesDraw::index_min`] and [`GlesDraw::index_max`] hold the
+    /// smallest and the largest index of this indexed draw, whose indices
+    /// the back end reads in place at `index_buf_gpu` (`index_cpu` null):
+    /// set for a back end that asks (`gl::hooks::index_bounds`, the Mali's
+    /// arch-7 path), from the GL core's per-buffer cache of them
+    /// (`gl::index_bounds`, Mesa's `pan_minmax_cache`). False for every
+    /// other draw: a staged one carries its indices in `index_cpu`, and a
+    /// back end that does not ask is never given them. In what was padding.
+    pub index_bounds_valid: bool,
     /// The CPU view of each `targets[k]`'s storage (the attached level,
     /// face or layer, as [`GlesDraw::target_cpu`] is for the frame's own
     /// target; `[0]` is `target_cpu`), null for a slot with no memory or no
@@ -1681,6 +1736,35 @@ pub struct GlesDraw {
     /// through `target_cpus` (the GC7000's tiled shadows). After
     /// `target_cpus`.
     pub target_pitches: [u32; GLES_MAX_TARGETS],
+    /// For each `targets[k]` that [`GlesDraw::target_tiled`] names: the
+    /// layers of the attached level of its texture (1 for a 2D texture, 6
+    /// for a cube, the array's layers, a 3D level's slices), so the back end
+    /// can find the rest of the level from `gpu` (the GC7000's second plane
+    /// of a 128-bit level follows the level's layers of the first,
+    /// `vivante::owned::Layout::second_plane_offset`). 0 for every other
+    /// slot. After `target_pitches`.
+    pub target_layers: [u32; GLES_MAX_TARGETS],
+    /// The depth attachment is a level, face or layer of a depth texture
+    /// whose storage layout the back end owns (`gl::hooks::owned_layout`,
+    /// asked as `GLES_TEXFMT_D24S8`): the GPU address of that image in the
+    /// layout, which IS the depth/stencil surface the draw tests and writes,
+    /// in the back end's own (D24S8, tiled) layout, at
+    /// [`GlesDraw::depth_owned_pitch`]. The back end keeps no plane of its
+    /// own for `depth_id` then: the GL core sends no `depth_texels` and asks
+    /// no `depth_resolve` for it (the texels are the surface), and a back end
+    /// that cannot draw such a surface in place refuses the draw. 0 for
+    /// every other depth attachment, and on a back end that owns no layout.
+    /// After `target_layers`.
+    pub depth_owned_gpu: u64,
+    /// The row pitch in bytes of [`GlesDraw::depth_owned_gpu`]'s image (the
+    /// owned layout's for that level); 0 with it.
+    pub depth_owned_pitch: u32,
+    /// The smallest index of an in-place indexed draw, with
+    /// [`GlesDraw::index_bounds_valid`]. After `depth_owned_pitch`.
+    pub index_min: u32,
+    /// The largest index of an in-place indexed draw, with
+    /// [`GlesDraw::index_bounds_valid`].
+    pub index_max: u32,
 }
 
 /// Attachment 0's row pitch in pixels: [`GlesDraw::target_pitch`], else the
@@ -1807,6 +1891,13 @@ impl GlesDraw {
         target_alpha_bits_rt: [8; GLES_MAX_TARGETS],
         target_cpus: [core::ptr::null_mut(); GLES_MAX_TARGETS],
         target_pitches: [0; GLES_MAX_TARGETS],
+        target_tiled: 0,
+        target_layers: [0; GLES_MAX_TARGETS],
+        depth_owned_gpu: 0,
+        depth_owned_pitch: 0,
+        index_bounds_valid: false,
+        index_min: 0,
+        index_max: 0,
     };
 }
 
@@ -1952,10 +2043,18 @@ pub struct YakoglBackend {
     /// negative errno. The kick ids of every context are one sequence and
     /// the GPU runs the kicks in that order, so the kicks before it are
     /// complete too. It waits for no kick that `kick_pending(kick_id)` does
-    /// not need: a later kick keeps running. The sync waits use it, and so
-    /// does the swap of a pipelined or EGL-double-buffered window, for the
-    /// last kick of the window's previous frame. `None` keeps the sync waits
-    /// on `finish` and the swap on `finish_previous`.
+    /// not need: a later kick keeps running, whichever context recorded it.
+    /// So the wait is for that kick and every kick before it, never for one
+    /// after it; a kick that completed (or 0) returns 0 at once. Every
+    /// backend that has it keeps this: the PowerVR (`pvr_backend_wait_kick`,
+    /// by fence), the GC7000 (`gc_wait_kick`, the kick's own fence), the
+    /// V3D (`v3d_wait_kick`, the outstanding job that answers to it) and the
+    /// Mali (`mali_wait_kick`, the slots holding it and older kicks). The
+    /// sync waits use it, the CPU's waits for one texture's kicks
+    /// (`gl::texture`: a sub-image, a depth resolve), and the swap of a
+    /// pipelined or EGL-double-buffered window, for the last kick of the
+    /// window's previous frame. `None` keeps those waits on `finish` and the
+    /// swap on `finish_previous`.
     pub wait_kick: Option<unsafe extern "C" fn(kick_id: u32) -> i32>,
     /// True when a draw never reads a texture's storage on the GPU (the
     /// backend samples CPU-made copies): a CPU write into a texture a
@@ -2352,8 +2451,10 @@ pub fn max_element_index() -> u32 {
     }
 }
 
-/// Wait for kick `kick_id` alone (`YakoglBackend::wait_kick`): `None` when
-/// the backend has no such wait, and the caller then finishes.
+/// Wait for kick `kick_id` (`YakoglBackend::wait_kick`): that kick, and so
+/// the kicks submitted before it (the GPU runs them in order), never a kick
+/// after it; the kick being recorded is submitted first. `None` when the
+/// backend has no such wait, and the caller then finishes.
 pub fn wait_kick(kick_id: u32) -> Option<i32> {
     // SAFETY: the backend's own entry point.
     table().and_then(|t| t.wait_kick).map(|f| counted("wait_kick", Some(unsafe { f(kick_id) })))

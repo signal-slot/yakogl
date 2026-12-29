@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
  *
- * pack_ref: Mesa's own packers for the Mali-G610's descriptors, as the
- * reference src/mali/genxml/v10.rs is compared with.
+ * pack_ref: Mesa's own packers for one Mali architecture's descriptors, as
+ * the reference src/mali/genxml/vN.rs is compared with.
  *
- * It packs each case of v10_cases.inc (written by
+ * It packs each case of the architecture's cases (written by
  * `tools/mali/gen_pack_rs.py c-cases`, the same values as the Rust side's
- * src/mali/genxml/v10_cases.rs) with Mesa's generated v10_pack.h
- * (third_party/mesa-26.2.1/src/panfrost/genxml/gen_pack.py on v10.xml)
+ * src/mali/genxml/vN_cases.rs) with Mesa's generated vN_pack.h
+ * (third_party/mesa-26.2.1/src/panfrost/genxml/gen_pack.py on vN.xml)
  * and prints one line per case:
  *
  *     case <id> <bytes in hex>
@@ -15,13 +15,14 @@
  * and last `cases <n> (planned <PACK_REF_CASES>)`. Built without NDEBUG,
  * so Mesa's own asserts (a minus(1) of 0, a shr with low bits set, a value
  * wider than its field) stop the run on a case they would refuse.
- * src/mali/genxml/mesa_tests.rs builds and runs it; nothing here is
- * product code.
+ * src/mali/genxml/mesa_tests.rs builds and runs it, once per architecture,
+ * naming the two files: -DPACK_REF_HEADER="vN_pack.h"
+ * -DPACK_REF_CASES_INC="vN_cases.inc"; nothing here is product code.
  */
 
 #include <stdio.h>
 
-#include "v10_pack.h"
+#include PACK_REF_HEADER
 
 static int cases_run;
 
@@ -36,7 +37,7 @@ static void print_case(const char *id, const void *packed, size_t n)
    cases_run++;
 }
 
-#include "v10_cases.inc"
+#include PACK_REF_CASES_INC
 
 int main(void)
 {

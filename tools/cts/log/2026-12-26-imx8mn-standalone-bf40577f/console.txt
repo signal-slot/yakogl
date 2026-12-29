@@ -1,0 +1,255 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# standalone-boot on the i.MX 8M Nano EVK at bf40577f (our image from the eMMC's FAT partition by /boot.scr, counted form, 1 boot): UART2 console, host timestamps (UTC), escape sequences removed; part 1 from U-Boot SPL after the reboot to NXP's login, part 2 the check boot after the undo
+=== part 1: the standalone boot (reboot typed at NXP's root shell at 01:29:52; nothing typed after it) ===
+01:29:59 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+01:29:59 DDRINFO: start DRAM init
+01:29:59 DDRINFO: DRAM rate 3200MTS
+01:29:59 DDRINFO:ddrphy calibration done
+01:29:59 DDRINFO: ddrmix config done
+01:29:59 SEC0:  RNG instantiated
+01:29:59 Normal Boot
+01:29:59 Trying to boot from BOOTROM
+01:29:59 Boot Stage: Primary boot
+01:29:59 image offset 0x0, pagesize 0x200, ivt offset 0x0
+01:29:59 NOTICE:  Do not release JR0 to NS as it can be used by HAB
+01:29:59 NOTICE:  BL31: v2.14.1(release):lf-6.18.20-2.0.0-rc1-5-g0779f89a5
+01:29:59 NOTICE:  BL31: Built : 12:42:19, Jun  8 2026
+01:29:59 
+01:29:59 
+01:29:59 U-Boot 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+01:29:59 
+01:29:59 CPU:   NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz
+01:29:59 CPU:   Consumer temperature grade (0C to 95C) at 47C
+01:29:59 Model: NXP i.MX8MNano EVK board
+01:29:59 DRAM:  2 GiB
+01:29:59 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x52]
+01:29:59 Power supply on USB2
+01:29:59 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x50]
+01:29:59 Core:  224 devices, 36 uclasses, devicetree: separate
+01:29:59 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+01:29:59 Loading Environment from MMC... Reading from MMC(2)... *** Warning - bad CRC, using default environment
+01:29:59 
+01:29:59 [*]-Video Link 0 (1920 x 1080)
+01:29:59 	[0] lcdif@32e00000, video
+01:29:59 	[1] dsi@32e10000, video_bridge
+01:29:59 	[2] adv7535@3d, panel
+01:29:59 In:    serial
+01:29:59 Out:   serial
+01:29:59 Err:   serial
+01:29:59 SEC0:  RNG instantiated
+01:29:59 switch to partitions #0, OK
+01:29:59 mmc2(part 0) is current device
+01:29:59 flash target is MMC:2
+01:29:59 Net:   eth0: ethernet@30be0000
+01:29:59 Fastboot: Normal
+01:29:59 
+01:29:59 Normal Boot
+01:29:59 Hit any key to stop autoboot: 2Hit any key to stop autoboot: 1Hit any key to stop autoboot: 0
+01:29:59 Working FDT set to 43000000
+01:29:59 Scanning for bootflows in all bootdevs
+01:29:59 Seq  Method       State   Uclass    Part  Name                      Filename
+01:29:59 ---  -----------  ------  --------  ----  ------------------------  ----------------
+01:29:59 Scanning global bootmeth 'efi_mgr':
+01:29:59 MMC: no card present
+01:29:59 Unable to open OP-TEE session (err=-5)
+01:29:59 mm_communicate failed!
+01:30:00 USB EHCI 1.00
+01:30:01 Bus usb@32e40000: 1 USB Device(s) found
+01:30:01 No bootdevs for 'usb0'
+01:30:01 Scanning bootdev 'mmc@30b50000.bootdev':
+01:30:01 MMC: no card present
+01:30:01 MMC: no card present
+01:30:01 MMC: no card present
+01:30:01 MMC: no card present
+01:30:01 Scanning bootdev 'mmc@30b60000.bootdev':
+01:30:01   0  script       ready   mmc          1  mmc@30b60000.bootdev.part /boot.scr
+01:30:01 ** Booting bootflow 'mmc@30b60000.bootdev.part_1' with script
+01:30:01 2 bytes read in 11 ms (0 Bytes/s)
+01:30:01 2 bytes written in 7 ms (0 Bytes/s)
+01:30:01 3290928 bytes read in 16 ms (196.2 MiB/s)
+01:30:01 yakogl: go 0x60000000
+01:30:01 ## Starting application at 0x60000000 ...
+01:30:01 *** Booting Zephyr OS build af17c0c8aa2a ***
+01:30:01 yk-record: 594b0502 000000a1 00000004 00000002
+01:30:01 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+01:30:01 Secondary CPU core 1 (MPID:0x1) is up
+01:30:01 Secondary CPU core 2 (MPID:0x2) is up
+01:30:01 Secondary CPU core 3 (MPID:0x3) is up
+01:30:01 I: gc_gl_test: case 266 on the GC7000UL
+01:30:01 E: gc_gl_test: FAIL the GPU device did not initialise
+01:30:01 yk-record: 594b0103 010aff05 00000000 00000000
+01:30:02 I: resetting the SoC
+01:30:02 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+01:30:02 DDRINFO: start DRAM init
+01:30:02 DDRINFO: DRAM rate 3200MTS
+01:30:02 DDRINFO:ddrphy calibration done
+01:30:02 DDRINFO: ddrmix config done
+01:30:02 SEC0:  RNG instantiated
+01:30:02 Normal Boot
+01:30:02 Trying to boot from BOOTROM
+01:30:02 Boot Stage: Primary boot
+01:30:02 image offset 0x0, pagesize 0x200, ivt offset 0x0
+01:30:02 NOTICE:  Do not release JR0 to NS as it can be used by HAB
+01:30:02 NOTICE:  BL31: v2.14.1(release):lf-6.18.20-2.0.0-rc1-5-g0779f89a5
+01:30:02 NOTICE:  BL31: Built : 12:42:19, Jun  8 2026
+01:30:02 
+01:30:02 
+01:30:02 U-Boot 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+01:30:02 
+01:30:02 CPU:   NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz
+01:30:02 CPU:   Consumer temperature grade (0C to 95C) at 46C
+01:30:02 Model: NXP i.MX8MNano EVK board
+01:30:02 DRAM:  2 GiB
+01:30:02 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x52]
+01:30:02 Power supply on USB2
+01:30:02 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x50]
+01:30:02 Core:  224 devices, 36 uclasses, devicetree: separate
+01:30:02 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+01:30:02 Loading Environment from MMC... Reading from MMC(2)... *** Warning - bad CRC, using default environment
+01:30:02 
+01:30:03 [*]-Video Link 0 (1920 x 1080)
+01:30:03 	[0] lcdif@32e00000, video
+01:30:03 	[1] dsi@32e10000, video_bridge
+01:30:03 	[2] adv7535@3d, panel
+01:30:03 In:    serial
+01:30:03 Out:   serial
+01:30:03 Err:   serial
+01:30:03 SEC0:  RNG instantiated
+01:30:03 switch to partitions #0, OK
+01:30:03 mmc2(part 0) is current device
+01:30:03 flash target is MMC:2
+01:30:03 Net:   eth0: ethernet@30be0000
+01:30:03 Fastboot: Normal
+01:30:03 
+01:30:03 Normal Boot
+01:30:05 Hit any key to stop autoboot: 2Hit any key to stop autoboot: 1Hit any key to stop autoboot: 0
+01:30:05 Working FDT set to 43000000
+01:30:05 Scanning for bootflows in all bootdevs
+01:30:05 Seq  Method       State   Uclass    Part  Name                      Filename
+01:30:05 ---  -----------  ------  --------  ----  ------------------------  ----------------
+01:30:05 Scanning global bootmeth 'efi_mgr':
+01:30:05 MMC: no card present
+01:30:05 Unable to open OP-TEE session (err=-5)
+01:30:05 mm_communicate failed!
+01:30:06 USB EHCI 1.00
+01:30:07 Bus usb@32e40000: 1 USB Device(s) found
+01:30:07 No bootdevs for 'usb0'
+01:30:07 Scanning bootdev 'mmc@30b50000.bootdev':
+01:30:07 MMC: no card present
+01:30:07 MMC: no card present
+01:30:07 MMC: no card present
+01:30:07 MMC: no card present
+01:30:07 Scanning bootdev 'mmc@30b60000.bootdev':
+01:30:07   0  script       ready   mmc          1  mmc@30b60000.bootdev.part /boot.scr
+01:30:07 ** Booting bootflow 'mmc@30b60000.bootdev.part_1' with script
+01:30:07 2 bytes read in 11 ms (0 Bytes/s)
+01:30:07 yakogl: no boots left, removing boot.scr, booting Linux
+01:30:07 yakogl: default used up or load failed, booting Linux
+01:30:07 Boot failed (err=-14)
+01:30:07 Unknown uclass 'dhcp' in label
+01:30:07 No more bootdevs
+01:30:07 ---  -----------  ------  --------  ----  ------------------------  ----------------
+01:30:07 (1 bootflow, 1 valid)
+01:30:07 Running BSP bootcmd ...
+01:30:07 switch to partitions #0, OK
+01:30:07 mmc2(part 0) is current device
+01:30:07 35678720 bytes read in 122 ms (278.9 MiB/s)
+01:30:07 Booting from mmc ...
+01:30:07 41767 bytes read in 9 ms (4.4 MiB/s)
+01:30:07 ## Flattened Device Tree blob at 43000000
+01:30:07    Booting using the fdt blob at 0x43000000
+01:30:07 Working FDT set to 43000000
+01:30:07    Loading Device Tree to 000000004fff2000, end 000000004ffff326 ... OK
+01:30:07 Working FDT set to 4fff2000
+01:30:07 
+01:30:07 Starting kernel ...
+         ... 702 lines of NXP's Linux boot (kernel and systemd) left out ...
+01:30:23 NXP i.MX Distro with Wayland and XWayland 6.18-wrynose imx8mnevk ttymxc1
+01:30:23 
+01:30:23 Type 'root' to login with superuser privileges (no password will be asked).
+01:30:24 imx8mnevk login: 
+=== part 2: after the undo (disarm), a clean reboot from NXP's root shell at 01:31:41 ===
+01:31:44 U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+01:31:44 DDRINFO: start DRAM init
+01:31:44 DDRINFO: DRAM rate 3200MTS
+01:31:45 DDRINFO:ddrphy calibration done
+01:31:45 DDRINFO: ddrmix config done
+01:31:45 SEC0:  RNG instantiated
+01:31:45 Normal Boot
+01:31:45 Trying to boot from BOOTROM
+01:31:45 Boot Stage: Primary boot
+01:31:45 image offset 0x0, pagesize 0x200, ivt offset 0x0
+01:31:45 NOTICE:  Do not release JR0 to NS as it can be used by HAB
+01:31:45 NOTICE:  BL31: v2.14.1(release):lf-6.18.20-2.0.0-rc1-5-g0779f89a5
+01:31:45 NOTICE:  BL31: Built : 12:42:19, Jun  8 2026
+01:31:45 
+01:31:45 
+01:31:45 U-Boot 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+01:31:45 
+01:31:45 CPU:   NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz
+01:31:45 CPU:   Consumer temperature grade (0C to 95C) at 46C
+01:31:45 Model: NXP i.MX8MNano EVK board
+01:31:45 DRAM:  2 GiB
+01:31:45 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x52]
+01:31:45 Power supply on USB2
+01:31:45 TCPC:  Vendor ID [0x1fc9], Product ID [0x5110], Addr [I2C1 0x50]
+01:31:45 Core:  224 devices, 36 uclasses, devicetree: separate
+01:31:45 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+01:31:45 Loading Environment from MMC... Reading from MMC(2)... *** Warning - bad CRC, using default environment
+01:31:45 
+01:31:45 [*]-Video Link 0 (1920 x 1080)
+01:31:45 	[0] lcdif@32e00000, video
+01:31:45 	[1] dsi@32e10000, video_bridge
+01:31:45 	[2] adv7535@3d, panel
+01:31:45 In:    serial
+01:31:45 Out:   serial
+01:31:45 Err:   serial
+01:31:45 SEC0:  RNG instantiated
+01:31:45 switch to partitions #0, OK
+01:31:45 mmc2(part 0) is current device
+01:31:45 flash target is MMC:2
+01:31:45 Net:   eth0: ethernet@30be0000
+01:31:45 Fastboot: Normal
+01:31:45 
+01:31:45 Normal Boot
+01:31:47 Hit any key to stop autoboot: 2Hit any key to stop autoboot: 1Hit any key to stop autoboot: 0
+01:31:47 Working FDT set to 43000000
+01:31:47 Scanning for bootflows in all bootdevs
+01:31:47 Seq  Method       State   Uclass    Part  Name                      Filename
+01:31:47 ---  -----------  ------  --------  ----  ------------------------  ----------------
+01:31:47 Scanning global bootmeth 'efi_mgr':
+01:31:48 MMC: no card present
+01:31:48 Unable to open OP-TEE session (err=-5)
+01:31:48 mm_communicate failed!
+01:31:48 USB EHCI 1.00
+01:31:50 Bus usb@32e40000: 1 USB Device(s) found
+01:31:50 No bootdevs for 'usb0'
+01:31:50 Scanning bootdev 'mmc@30b50000.bootdev':
+01:31:50 MMC: no card present
+01:31:50 MMC: no card present
+01:31:50 MMC: no card present
+01:31:50 MMC: no card present
+01:31:50 Scanning bootdev 'mmc@30b60000.bootdev':
+01:31:50 Unknown uclass 'dhcp' in label
+01:31:50 No more bootdevs
+01:31:50 ---  -----------  ------  --------  ----  ------------------------  ----------------
+01:31:50 (0 bootflows, 0 valid)
+01:31:50 Running BSP bootcmd ...
+01:31:50 switch to partitions #0, OK
+01:31:50 mmc2(part 0) is current device
+01:31:50 35678720 bytes read in 150 ms (226.8 MiB/s)
+01:31:50 Booting from mmc ...
+01:31:50 41767 bytes read in 13 ms (3.1 MiB/s)
+01:31:50 ## Flattened Device Tree blob at 43000000
+01:31:50    Booting using the fdt blob at 0x43000000
+01:31:50 Working FDT set to 43000000
+01:31:50    Loading Device Tree to 000000004fff2000, end 000000004ffff326 ... OK
+01:31:50 Working FDT set to 4fff2000
+01:31:50 
+01:31:50 Starting kernel ...
+         ... 700 lines of NXP's Linux boot (kernel and systemd) left out ...
+01:32:05 NXP i.MX Distro with Wayland and XWayland 6.18-wrynose imx8mnevk ttymxc1
+01:32:05 
+01:32:05 Type 'root' to login with superuser privileges (no password will be asked).
+01:32:06 imx8mnevk login: 

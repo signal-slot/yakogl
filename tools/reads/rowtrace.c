@@ -36,11 +36,21 @@
 // removed when the row ends. A line a process already wrote to its file is
 // not written again (a shell loop that tests one file, cargo looking at a
 // source once per unit): the record is a set.
+//
+// A process may have threads (git refreshes its index on up to 20, cargo and
+// the test binaries have their own): the file, its descriptor and the table
+// of written lines are one state under one lock. Without it the count of
+// the table's entries lost increments, the table filled past its limit, and
+// the search for a free slot never ended: on 2026-12-24 eight rows of the
+// nightly hung so in `git describe --dirty`, once the tree and the refs
+// passed the table's 65536 lines.
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <errno.h>
 #include <limits.h>
+#include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -48,6 +58,35 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+
+// The lock of everything below. It is of the error-checking kind: a thread
+// that holds it and comes here again (a signal handler that opens a file
+// while its thread writes a line) is told so and leaves its event out,
+// where a plain lock would wait for itself for ever. A fork takes the lock
+// first, so no other thread is inside while the memory is copied; the
+// parent releases it, and the child makes it anew: the child's one thread
+// has another id than the one that took it, and a lock of this kind
+// refuses a release by another thread (it would stay held for ever).
+static pthread_mutex_t lock;
+static pthread_once_t lock_once = PTHREAD_ONCE_INIT;
+static void lock_take(void) { pthread_mutex_lock(&lock); }
+static void lock_give(void) { pthread_mutex_unlock(&lock); }
+static void lock_init(void) {
+    pthread_mutexattr_t a;
+    pthread_mutexattr_init(&a);
+    pthread_mutexattr_settype(&a, PTHREAD_MUTEX_ERRORCHECK);
+    pthread_mutex_init(&lock, &a);
+    pthread_mutexattr_destroy(&a);
+}
+static void lock_make(void) {
+    lock_init();
+    pthread_atfork(lock_take, lock_give, lock_init);
+}
+// 1 with the lock held, 0 when this thread holds it already
+static int locked(void) {
+    pthread_once(&lock_once, lock_make);
+    return pthread_mutex_lock(&lock) == 0;
+}
 
 static int out = -1;
 static pid_t out_pid;
@@ -58,7 +97,8 @@ static char out_dir[PATH_MAX];
 // the lines this process wrote to its file, by a 64-bit hash: an entry is
 // this file's when its generation is the file's (a new file, after a fork
 // or a change of ROWTRACE_DIR, needs no clearing). Full, it writes every
-// line: a repeated line costs room, never a read left out.
+// line: a repeated line costs room, never a read left out. Called with the
+// lock held.
 #define SEEN_SLOTS (1u << 16)
 static struct { unsigned long long h; unsigned gen; } seen[SEEN_SLOTS];
 static unsigned seen_gen, seen_used;
@@ -73,7 +113,10 @@ static unsigned long long fnv(const char *s, size_t n) {
 static int first_time(const char *s, size_t n) {
     if (seen_used >= SEEN_SLOTS / 4 * 3) return 1;
     unsigned long long h = fnv(s, n);
-    for (unsigned i = (unsigned)h & (SEEN_SLOTS - 1);; i = (i + 1) & (SEEN_SLOTS - 1)) {
+    // at most one pass over the table: the limit above keeps free slots, and
+    // the search ends without one too
+    unsigned i = (unsigned)h & (SEEN_SLOTS - 1);
+    for (unsigned k = 0; k < SEEN_SLOTS; k++, i = (i + 1) & (SEEN_SLOTS - 1)) {
         if (seen[i].gen != seen_gen) {
             seen[i].h = h;
             seen[i].gen = seen_gen;
@@ -82,6 +125,7 @@ static int first_time(const char *s, size_t n) {
         }
         if (seen[i].h == h) return 0;
     }
+    return 1;
 }
 
 // starttime <pid>: field 22 of /proc/<pid>/stat, or 0
@@ -114,7 +158,8 @@ static void put(const char *s, size_t n) {
 // the file of this process, opened (and its parent line written) once per
 // pid. The descriptor is placed high (from 900) and checked before each use:
 // a shell redirects to descriptors it does not know are taken (`exec 7> f`),
-// and the events must never go to the row's own output.
+// and the events must never go to the row's own output. Called with the
+// lock held.
 static int ready(void) {
     pid_t pid = getpid();
     struct stat st;
@@ -155,7 +200,9 @@ static int ready(void) {
 }
 
 static void note(char kind, int dirfd, const char *p) {
-    if (!p || !*p || !ready()) return;
+    if (!p || !*p) return;
+    const char *dir = getenv("ROWTRACE_DIR");
+    if (!dir || !*dir) return;  // not recording: no line to make
     char base[PATH_MAX], line[PATH_MAX * 2 + 8];
     int n;
     if (p[0] == '/') {
@@ -184,7 +231,9 @@ static void note(char kind, int dirfd, const char *p) {
         }
         if (!under) return;
     }
-    if (n > 0 && (size_t)n < sizeof line && first_time(line, (size_t)n)) put(line, (size_t)n);
+    if (n <= 0 || (size_t)n >= sizeof line || !locked()) return;
+    if (ready() && first_time(line, (size_t)n)) put(line, (size_t)n);
+    lock_give();
 }
 
 // at the start of each program: its file (`e`, which ready() writes in each
@@ -195,7 +244,12 @@ static void note(char kind, int dirfd, const char *p) {
 __attribute__((constructor)) static void note_program(void) {
     char exe[PATH_MAX], args[8192], line[8192 + PATH_MAX], cwd[PATH_MAX];
     ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
-    if (n <= 0 || !ready()) return;
+    if (n <= 0 || !locked()) return;
+    if (!ready()) {
+        lock_give();
+        return;
+    }
+    lock_give();
     exe[n] = 0;
     const char *b = strrchr(exe, '/');
     if (strcmp(b ? b + 1 : exe, "git") != 0) return;
@@ -214,7 +268,9 @@ __attribute__((constructor)) static void note_program(void) {
     }
     if (o > sizeof line - 2) o = sizeof line - 2;
     line[o++] = '\n';
-    put(line, o);
+    if (!locked()) return;
+    if (ready()) put(line, o);
+    lock_give();
 }
 
 #define REAL(name) \

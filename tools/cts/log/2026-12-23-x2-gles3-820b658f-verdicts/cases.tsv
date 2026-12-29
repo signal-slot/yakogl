@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-x2-gles3-820b658f-verdicts: one line per case, read from dEQP consoles (7) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.texture.specification.texstorage2d.base_level.rgba8_1023x1023_level_5	Pass	-	
+dEQP-GLES3.functional.texture.specification.texstorage2d.base_level.rgba8_257x257_level_3	Pass	-	
+dEQP-GLES3.functional.texture.specification.texstorage2d.base_level.rgba8_511x511_level_3	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.mixed.1	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_3d.0	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_3d.1	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_3d.2	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_3d.5	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_3d.6	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_3d.9	Pass	-	
+dEQP-GLES3.functional.texture.units.2_units.only_cube.3	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.mixed.1	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.mixed.9	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.1	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.2	Pass	-	
+dEQP-GLES3.functional.texture.units.4_units.only_3d.5	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.mixed.1	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.mixed.9	Pass	-	
+dEQP-GLES3.functional.texture.units.8_units.only_3d.1	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.mixed.3	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.mixed.7	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_cube.0	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_cube.1	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_cube.2	Pass	-	
+dEQP-GLES3.functional.texture.units.all_units.only_cube.3	Pass	-	

@@ -73,7 +73,7 @@ fn rnndb(name: &str) -> u32 {
     u32::from_str_radix(v.trim_start_matches("0x"), 16).expect("hex")
 }
 
-/* ---- the stand-in OSAL (as tests/gc_tiled_copy_reuse.rs) ---------------- */
+/* ---- the stand-in OSAL (as tests/gc_tiled_storage_upload.rs) ---------------- */
 
 struct Alloc {
     mem: Box<[u64]>,
@@ -255,6 +255,8 @@ fn on_gc7000(closed: bool, case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* owned tiled storage, before any texture has storage */
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -264,6 +266,7 @@ fn on_gc7000(closed: bool, case: impl FnOnce()) {
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
+        yakogl::vivante::owned::set_enabled(false);
     }
     TEST_HIDDEN_SAMPLED.store(0, Ordering::Relaxed);
     let faults = with_platform(|p| {
@@ -485,7 +488,7 @@ fn first_texel(c: &Class, seed: u32) -> [u32; 4] {
 /// Slots `own` and `comp` are the two planes of `c`'s texture seeded `seed`:
 /// both the G32R32 word of the class, TILED, the companion a copy of the
 /// first but for the level address, which is half-way into the 4x4 level
-/// (128 bytes a plane), and the texels the planes hold at (0, 0): R,G in
+/// (the owned layout's plane), and the texels the planes hold at (0, 0): R,G in
 /// plane 0, B,A in plane 1.
 fn check_pair(what: &str, stream: &[(u32, u32)], own: u32, comp: u32, c: &Class, seed: u32) {
     let d0 = descriptor(stream, own).unwrap_or_else(|| panic!("{what}: no descriptor in slot {own}"));
@@ -502,7 +505,13 @@ fn check_pair(what: &str, stream: &[(u32, u32)], own: u32, comp: u32, c: &Class,
         assert_eq!(d0[i], d1[i], "{what}: slots {own}/{comp}: descriptor word {i}: the companion is a copy");
     }
     let lod0 = texdesc_lod_addr(0) as usize / 4;
-    assert_eq!(d1[lod0], d0[lod0] + 4 * 4 * 8, "{what}: slots {own}/{comp}: plane 1 half-way into the level");
+    let lay = yakogl::vivante::owned::layout_of(GLES_TEXTYPE_2D, c.gles, 4, 4, 1, 1).expect("an owned 128-bit layout");
+    assert_eq!(
+        Some(d1[lod0] - d0[lod0]),
+        lay.second_plane_offset(0),
+        "{what}: slots {own}/{comp}: plane 1 at Layout::second_plane_offset"
+    );
+    assert_eq!(d0[GC_TEXDESC_LINEAR_STRIDE as usize / 4], lay.level[0].pitch, "{what}: slot {own}: stride");
     let want = first_texel(c, seed);
     assert_eq!(words_at(u64::from(d0[lod0]), 2), want[..2], "{what}: slot {own}: R,G of (0, 0)");
     assert_eq!(words_at(u64::from(d1[lod0]), 2), want[2..], "{what}: slot {comp}: B,A of (0, 0)");

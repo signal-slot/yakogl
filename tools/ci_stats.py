@@ -15,9 +15,21 @@ Run it with `python3 -I tools/ci_stats.py` (standard library only).
 
 Given a window it reads the runs of the workflow, their jobs, the job logs and
 the pull requests merged into main, all read-only through the GitHub REST API
-(token from GH_TOKEN or GITHUB_TOKEN; without one, the unauthenticated API
-for runs, jobs, steps and pulls, and the report names what it left out), and
-prints first the plan's measures, in this order:
+(token from GH_TOKEN or GITHUB_TOKEN), and prints first the plan's measures.
+Without a token (--source auto; --source html forces it) it reads the public
+github.com pages instead, which need neither a token nor the API's 60
+requests an hour: the run list (/actions/workflows/<FILE>?query=created:A..B,
+with branch:/event: for --branch/--event, every page), each run's page (its
+jobs, their verdicts and the check job's notices, titled annotation-message
+elements), the check job's page (<check-step data-started-at
+data-completed-at>: the job's interval and its environment step) and the pull
+request search pages (is:pr is:merged merged:A..B). At most one request a
+--interval seconds; a 429 waits its Retry-After and retries; pages are kept
+under --cache (a finished run's for good, a list or unfinished run's for 30
+minutes). The pages show no step log without a login, so a run's scope comes
+from its gate-scope notice only (unknown for runs before the gate wrote
+notices), and runner names are left out; the report says so. --source api
+keeps the unauthenticated REST API. The measures, in this order:
 
   1. time to verdict: the check job's started_at to its completed_at (not the
      time in the queue), median and p90, split by conclusion;
@@ -50,8 +62,18 @@ environment step's duration and whether it built entries; the runner of each job
 
 Everything fetched is kept under --cache (raw JSON, logs), so a rerun makes no
 request. Requests are paced by the X-RateLimit-Remaining/-Reset headers
-(--on-limit wait sleeps until the reset; stop, the default, ends cleanly and
-says how many runs are unfetched; rerun with the same --cache). Percentiles use linear interpolation between ranks.
+(--on-limit wait sleeps until the reset; stop ends cleanly and says how many
+runs are unfetched; rerun with the same --cache). The default depends on the
+token: without GH_TOKEN/GITHUB_TOKEN (60 core requests an hour) it is wait, or
+a few hundred runs would end at once with nothing; with a token it is stop. An
+explicit --on-limit always wins, and one stderr line names the default used.
+Percentiles use linear interpolation between ranks.
+
+Exit codes: 0 the report is complete as far as the API allows; 2 usage error
+or a request the tool cannot make; 3 the figures are incomplete: a window
+fetched 0 runs while merged pull requests show runs existed, or the limit cut
+the runs, jobs or merged-pull-request fetch (stderr says so, and the report
+is printed all the same): an empty or cut report is never a measurement.
 """
 import argparse
 import datetime as dt
@@ -64,6 +86,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import hashlib
+import html
 
 API = "https://api.github.com"
 TIMEOUT_MIN = 300      # gate.yml's check job timeout-minutes, when the file is not at hand
@@ -296,30 +319,35 @@ class Api:
         return text
 
 
-def fetch_all(api, since, until, slice_h=6, gaps=None, workflow=WORKFLOW):
+def fetch_all(api, since, until, slice_h=6, gaps=None, workflow=WORKFLOW, cut=None):
     """(runs, jobs_by_run, pulls) of the window, from the API object.
 
     A request the API refuses (Unavailable: rate limit without a token) does
     not end the run: what it would have brought is left out and named in
-    `gaps` (a list, appended to), and pulls is None when they are unknown."""
+    `gaps` (a list, appended to), and pulls is None when they are unknown.
+    `cut` (a list, appended to) gets one word per fetch the limit cut."""
     gaps = [] if gaps is None else gaps
+    cut = [] if cut is None else cut
     repo = api.repo
     runs, seen = [], set()
     try:
         _fetch_runs(api, repo, since, until, slice_h, runs, seen, workflow)
     except Unavailable as e:
         gaps.append(f"runs: the listing stopped after {len(runs)} run(s) ({e})")
+        cut.append("the runs listing")
     jobs = {}
     for r in runs:
         try:
             jobs[r["id"]] = _fetch_jobs(api, repo, r["id"])
         except Unavailable as e:
             gaps.append(f"jobs of {len(runs) - len(jobs)} run(s) from run {r['id']} on ({e})")
+            cut.append("the jobs of the runs")
             break
     try:
         pulls = _fetch_pulls(api, repo, since, until)
     except Unavailable as e:
         gaps.append(f"merged pull requests ({e})")
+        cut.append("the merged pull requests")
         pulls = None
     return runs, jobs, pulls
 
@@ -376,6 +404,350 @@ def _fetch_pulls(api, repo, since, until):
     return pulls
 
 
+# ---------------------------------------------------------------- public pages
+
+WEB = "https://github.com"
+
+
+class Site:
+    """Read-only GET of public github.com pages (no token, no API budget),
+    cached under `cache`, paced: at least `interval` seconds between two
+    uncached requests, and a 429/503 answer waits its Retry-After (doubling
+    from 60 s without one) up to `max_wait` seconds in all before raising
+    Unavailable. A page that can still change (a run list, a run or job not
+    finished) is cached for `ttl` seconds only; get's `final` says whether a
+    page may stay for good. `send`, `sleep` and `clock` are injectable for
+    the self-test."""
+
+    public_pages = True     # measure() takes the page path for this source
+
+    def __init__(self, cache, repo="signal-slot/yakogl", interval=1.0, max_wait=3600,
+                 ttl=1800, send=None, sleep=time.sleep, clock=time.time):
+        self.cache, self.repo = cache, repo
+        self.interval, self.max_wait, self.ttl = interval, max_wait, ttl
+        self.sleep, self.clock = sleep, clock
+        self.send = send or self._send
+        self.requests = 0
+        self.waited = 0.0
+        self.last = None
+        self.token = None
+        os.makedirs(cache, exist_ok=True)
+
+    def _path(self, url):
+        return os.path.join(self.cache, "html-" + hashlib.sha1(url.encode()).hexdigest()[:16]
+                            + ".html")
+
+    @staticmethod
+    def _send(url):
+        """(status, headers, text) of a GET."""
+        req = urllib.request.Request(url, headers={"User-Agent": "ci-stats",
+                                                   "Accept": "text/html"})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return r.status, r.headers, r.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers, ""
+
+    def url(self, path, params=None):
+        u = f"{WEB}/{self.repo}{path}"
+        if params:
+            u += "?" + urllib.parse.urlencode(params)
+        return u
+
+    def get(self, path, params=None, final=None):
+        """The page's text, or None for a 404. `final(text)`: True when the
+        page will not change any more (kept for good), else kept `ttl` s."""
+        url = self.url(path, params)
+        f = self._path(url)
+        if os.path.exists(f):
+            keep = f + ".final"
+            if os.path.exists(keep) or self.clock() - os.path.getmtime(f) < self.ttl:
+                with open(f, errors="replace") as fh:
+                    return fh.read()
+        backoff, waited = 60.0, 0.0
+        while True:
+            if self.last is not None:
+                d = self.interval - (self.clock() - self.last)
+                if d > 0:
+                    self.sleep(d)
+            self.requests += 1
+            code, headers, text = self.send(url)
+            self.last = self.clock()
+            if code == 200:
+                break
+            if code == 404:
+                return None
+            if code in (429, 502, 503, 504):
+                try:
+                    d = float((headers or {}).get("Retry-After") or backoff)
+                except ValueError:
+                    d = backoff
+                backoff = min(backoff * 2, 900)
+                if waited + d > self.max_wait:
+                    raise Unavailable(f"{url}: HTTP {code}, still refused after "
+                                      f"{waited:.0f} s of waiting")
+                print(f"ci_stats: {url}: HTTP {code}, waiting {d:.0f} s", file=sys.stderr)
+                self.sleep(d)
+                waited += d
+                self.waited += d
+                continue
+            raise Unavailable(f"{url}: HTTP {code}")
+        with open(f, "w") as fh:
+            fh.write(text)
+        if final and final(text):
+            open(f + ".final", "w").close()
+        elif os.path.exists(f + ".final"):
+            os.remove(f + ".final")
+        return text
+
+
+def embedded_json(text, key):
+    """The React payload of a page (<script data-target="react-app.embeddedData">)
+    whose JSON holds `key`, or None."""
+    for m in re.finditer(r'<script type="application/json"[^>]*react-app\.embeddedData[^>]*>'
+                         r'(.*?)</script>', text, re.S):
+        if key not in m.group(1):
+            continue
+        try:
+            return json.loads(m.group(1))
+        except ValueError:
+            continue
+    return None
+
+
+def _find(obj, key):
+    """The first value of `key` in a nested dict/list."""
+    stack = [obj]
+    while stack:
+        o = stack.pop(0)
+        if isinstance(o, dict):
+            if key in o:
+                return o[key]
+            stack += list(o.values())
+        elif isinstance(o, list):
+            stack += o
+    return None
+
+
+_CONCL = {"WORKFLOW_RUN_CONCLUSION_SUCCESS": "success", "WORKFLOW_RUN_CONCLUSION_FAILURE": "failure",
+          "WORKFLOW_RUN_CONCLUSION_CANCELLED": "cancelled", "WORKFLOW_RUN_CONCLUSION_SKIPPED": "skipped",
+          "WORKFLOW_RUN_CONCLUSION_TIMED_OUT": "timed_out", "WORKFLOW_RUN_CONCLUSION_NEUTRAL": "neutral",
+          "WORKFLOW_RUN_CONCLUSION_STARTUP_FAILURE": "startup_failure",
+          "WORKFLOW_RUN_CONCLUSION_ACTION_REQUIRED": "action_required"}
+
+
+def html_event(text):
+    """The API's event name of a trigger as the pages word it ('Pull request',
+    'Triggered via pull request', 'Scheduled', 'Manually run by ...')."""
+    t = (text or "").strip().lower()
+    if "pull request" in t or "pull_request" in t:
+        return "pull_request"
+    if "schedule" in t:
+        return "schedule"
+    if "manual" in t or "dispatch" in t:
+        return "workflow_dispatch"
+    if "push" in t:
+        return "push"
+    return t.replace(" ", "_") or None
+
+
+def parse_run_list(text):
+    """(runs, total pages) of a workflow's run list page; each run in the
+    API's shape: id, run_number, created_at, head_branch, event, status,
+    conclusion. ([], 0) for a page without the list."""
+    d = embedded_json(text, "workflowRuns")
+    if d is None:
+        return [], 0
+    out = []
+    for r in _find(d, "workflowRuns") or []:
+        st = r.get("state") or {}
+        status = (st.get("status") or "").replace("WORKFLOW_RUN_STATUS_", "").lower()
+        br = (r.get("branch") or {})
+        name = br.get("title") or re.sub(r"^refs/heads/", "", br.get("name") or "")
+        out.append({"id": int(r["id"]), "run_number": r.get("runNumber"),
+                    "created_at": (r.get("createdAt") or {}).get("timestamp"),
+                    "head_branch": name or None,
+                    "event": html_event((r.get("description") or {}).get("primaryText")),
+                    "status": status or None,
+                    "conclusion": _CONCL.get(st.get("conclusion"))})
+    return out, int(_find(d, "totalPages") or 0)
+
+
+def parse_pull_list(text):
+    """(pulls, total pages) of a pull request search page: number, merged_at."""
+    d = embedded_json(text, "mergedAt")
+    if d is None:
+        return [], 0
+    out = [{"number": p.get("number"), "merged_at": p.get("mergedAt")}
+           for p in _find(d, "results") or [] if isinstance(p, dict) and "number" in p]
+    return out, int(_find(d, "totalPages") or 0)
+
+
+def _text(fragment):
+    t = re.sub(r"<br\s*/?>", "\n", fragment)
+    t = html.unescape(re.sub(r"<[^>]+>", "", t))
+    return "\n".join(x.strip() for x in t.strip().splitlines())
+
+
+def parse_annotations(text):
+    """The <annotation-message> elements of a run or job page: job id (from
+    its link), title (the <strong>: the notice's title, or the job's name for
+    an annotation without one) and message."""
+    out = []
+    for m in re.finditer(r"<annotation-message\b(.*?)</annotation-message>", text, re.S):
+        body = m.group(1)
+        job = re.search(r"/job/(\d+)", body)
+        title = re.search(r"<strong>(.*?)</strong>", body, re.S)
+        msg = re.search(r'annotation-message\.annotationContainer"[^>]*>\s*<div>(.*?)</div>\s*</div>',
+                        body, re.S)
+        out.append({"job": int(job.group(1)) if job else None,
+                    "title": _text(title.group(1)) if title else None,
+                    "message": _text(msg.group(1)) if msg else ""})
+    return out
+
+
+_JOB_LABEL = (("completed successfully", "success"), ("failed", "failure"),
+              ("cancelled", "cancelled"), ("timed out", "timed_out"), ("skipped", "skipped"),
+              ("neutral", "neutral"))
+
+
+def parse_run_page(text, run_id):
+    """{"event", "jobs": [{"id", "name", "conclusion"}], "annotations"} of a run
+    page; a job still running has conclusion None."""
+    ev = re.search(r"Triggered via\s+([^<]+?)\s*<", text)
+    jobs, seen = [], set()
+    pat = re.compile(r'id="workflow-job-name-[^"]*"\s+href="[^"]*/actions/runs/%d/job/(\d+)"'
+                     % int(run_id))
+    ms = list(pat.finditer(text))
+    for i, m in enumerate(ms):
+        jid = int(m.group(1))
+        if jid in seen:
+            continue
+        seen.add(jid)
+        seg = text[m.end():ms[i + 1].start() if i + 1 < len(ms) else m.end() + 6000]
+        name = re.search(r'streaming-graph-job\.name">\s*(.*?)\s*</span>', seg, re.S)
+        label = re.search(r'aria-label="([^"]*)"', seg)
+        concl = None
+        if label:
+            lab = label.group(1).lower()
+            concl = next((c for k, c in _JOB_LABEL if lab.startswith(k)), None)
+        jobs.append({"id": jid, "name": _text(name.group(1)) if name else None,
+                     "conclusion": concl})
+    return {"event": html_event(ev.group(1)) if ev else None, "jobs": jobs,
+            "annotations": parse_annotations(text)}
+
+
+def parse_job_page(text):
+    """{"completed", "steps": [{"name", "number", "conclusion", "started_at",
+    "completed_at"}], "annotations"} of a job page (<check-step> elements)."""
+    steps = []
+    for m in re.finditer(r"<check-step\b([^>]*)>", text):
+        a = dict((k, html.unescape(v)) for k, v in re.findall(r'(data-[\w-]+)="([^"]*)"', m.group(1)))
+        steps.append({"name": a.get("data-name"), "number": int(a.get("data-number") or 0),
+                      "conclusion": a.get("data-conclusion") or None,
+                      "started_at": a.get("data-started-at") or None,
+                      "completed_at": a.get("data-completed-at") or None})
+    st = re.search(r'<check-steps\b[^>]*data-job-status="([^"]*)"', text)
+    return {"completed": bool(st and st.group(1) == "completed"), "steps": steps,
+            "annotations": parse_annotations(text)}
+
+
+def job_of(meta, page):
+    """A job in the API's shape from the run page's entry and its job page:
+    started_at / completed_at are its first step's start and last step's end."""
+    starts = [s["started_at"] for s in page["steps"] if s["started_at"]]
+    ends = [s["completed_at"] for s in page["steps"] if s["completed_at"]]
+    done = page["completed"] and bool(ends)
+    return {"id": meta["id"], "name": meta["name"] or "", "conclusion": meta["conclusion"],
+            "started_at": min(starts, key=parse_ts) if starts else None,
+            "completed_at": max(ends, key=parse_ts) if done else None,
+            "steps": page["steps"], "runner_name": None}
+
+
+def html_query(since, until, branch=None, event=None):
+    q = [f"created:{iso(since)}..{iso(until - 1)}"]
+    if branch:
+        q.append(f"branch:{branch}")
+    if event:
+        q.append(f"event:{event}")
+    return " ".join(q)
+
+
+def fetch_html(site, since, until, gaps=None, workflow=WORKFLOW, cut=None,
+               branch=None, event=None):
+    """(runs, jobs_by_run, pulls, notices) of the window from public pages: the
+    run list filtered by created:A..B (and branch:/event:), each run's page
+    (its jobs, their verdicts), the check job's page (steps; its notices are
+    its annotations) and the pull request search pages (is:merged merged:A..B).
+    A page still refused after Site's waiting ends that part; what it would
+    have brought is named in `gaps`, and `cut` gets one word per part cut."""
+    gaps = [] if gaps is None else gaps
+    cut = [] if cut is None else cut
+    old = site.clock() - until > 6 * 3600       # a window well past: its pages settle
+    runs, seen, page, pages = [], set(), 1, 1
+    q = html_query(since, until, branch, event)
+    try:
+        while page <= pages:
+            text = site.get(f"/actions/workflows/{workflow}", {"query": q, "page": page},
+                            final=lambda t: old and all(r["status"] == "completed"
+                                                        for r in parse_run_list(t)[0]))
+            got, pages = parse_run_list(text or "")
+            if not got:
+                break
+            for r in got:
+                t = parse_ts(r["created_at"])
+                if r["id"] not in seen and t is not None and since <= t < until:
+                    seen.add(r["id"])
+                    runs.append(r)
+            page += 1
+    except Unavailable as e:
+        gaps.append(f"runs: the run list stopped after {len(runs)} run(s) ({e})")
+        cut.append("the runs listing")
+    runs.sort(key=lambda r: r["id"])
+    jobs, notices = {}, {}
+    for r in runs:
+        try:
+            text = site.get(f"/actions/runs/{r['id']}",
+                            final=lambda t, rid=r["id"]: all(
+                                j["conclusion"] for j in parse_run_page(t, rid)["jobs"]))
+            rp = parse_run_page(text or "", r["id"])
+            if rp["event"]:
+                r["event"] = rp["event"]
+            js = []
+            for meta in rp["jobs"]:
+                if meta["conclusion"] == "skipped" or (meta["name"] or "").split(" ")[0] != "check":
+                    js.append({"id": meta["id"], "name": meta["name"] or "",
+                               "conclusion": meta["conclusion"], "started_at": None,
+                               "completed_at": None, "steps": []})
+                    continue
+                jt = site.get(f"/actions/runs/{r['id']}/job/{meta['id']}",
+                              final=lambda t: parse_job_page(t)["completed"])
+                jp = parse_job_page(jt or "")
+                js.append(job_of(meta, jp))
+                # the run page names a notice by its title; the job page by its step
+                notices[meta["id"]] = parse_notices(
+                    [a for a in rp["annotations"] if a["job"] == meta["id"]])
+            jobs[r["id"]] = js
+        except Unavailable as e:
+            gaps.append(f"jobs of {len(runs) - len(jobs)} run(s) from run {r['id']} on ({e})")
+            cut.append("the jobs of the runs")
+            break
+    pulls, page, pages = [], 1, 1
+    q = f"is:pr is:merged base:main merged:{iso(since)}..{iso(until)}"
+    try:
+        while page <= pages:
+            text = site.get("/pulls", {"q": q, "page": page}, final=lambda t: old)
+            got, pages = parse_pull_list(text or "")
+            if not got:
+                break
+            pulls += got
+            page += 1
+    except Unavailable as e:
+        gaps.append(f"merged pull requests ({e})")
+        cut.append("the merged pull requests")
+        pulls = None
+    return runs, jobs, pulls, notices
+
 # ---------------------------------------------------------------- log parser
 
 _TS = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ?")
@@ -409,6 +781,19 @@ def is_full_scope(scope):
 def clean_lines(text):
     for ln in text.splitlines():
         yield _ANSI.sub("", _TS.sub("", ln, count=1)).rstrip("\r")
+
+
+def run_kind(event, workflow):
+    """The class of a run, from its event and workflow: pr, nightly (the
+    gate's schedule), by_hand (workflow_dispatch, on any branch),
+    main_watch (main-watch.yml's own runs) or other."""
+    if event == "pull_request":
+        return "pr"
+    if event == "workflow_dispatch":
+        return "by_hand"
+    if event == "schedule":
+        return "main_watch" if workflow == SKIP_WORKFLOW else "nightly"
+    return "other"
 
 
 def parse_log(text):
@@ -473,7 +858,9 @@ def parse_log(text):
 # The check job's notices (gate.yml `::notice title=...`), read as check-run
 # annotations. Titles and message formats are fixed by the gate:
 #   gate-scope       the scope line ('5 path(s), scopes: all'), 'none' for a full run
-#   gate-failed-rows failed row names separated by single spaces, or 'none'
+#   gate-failed-rows 'rows:' and one failed row name per line, or 'none'; the
+#                    older form is the names separated by single spaces
+#                    (a row name with a space is split there, unavoidably)
 #   gate-slow-rows   '<row>=<seconds>' joined by ', ', longest first, or 'none'
 NOTICE_TITLES = ("gate-scope", "gate-failed-rows", "gate-slow-rows")
 # '5 path(s), scopes: all' (older gate), or the line change.sh prints today:
@@ -499,7 +886,12 @@ def parse_notices(annotations):
         out["paths"], out["scope"] = int(m.group(1)), m.group(2)
     f = got.get("gate-failed-rows")
     if f is not None:
-        out["failed"] = [] if f == "none" else f.split()
+        if f == "none":
+            out["failed"] = []
+        elif f.startswith("rows:\n") or f == "rows:":
+            out["failed"] = [x.strip() for x in f.split("\n")[1:] if x.strip()]
+        else:
+            out["failed"] = f.split()  # older runs: single spaces between
     sl = got.get("gate-slow-rows")
     if sl is not None:
         rows = {}
@@ -664,7 +1056,7 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
         evt = r.get("event", "")
         recs.append({
             "run": r["id"], "job": j["id"], "branch": r.get("head_branch"),
-            "event": evt, "kind": "pr" if evt == "pull_request" else "nightly",
+            "event": evt, "kind": run_kind(evt, workflow),
             "created": parse_ts(r.get("created_at")), "start": a, "end": b,
             "secs": dur, "conclusion": concl, "timeout": timeout,
             "runner": j.get("runner_name"), "env_secs": env_step(j),
@@ -710,8 +1102,9 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
             "all": concurrency(ivs, since, until),
             "pull_request": concurrency([(x["start"], x["end"]) for x in recs
                                          if x["kind"] == "pr"], since, until),
-            "nightly": concurrency([(x["start"], x["end"]) for x in recs
-                                    if x["kind"] == "nightly"], since, until)},
+            **{k: concurrency([(x["start"], x["end"]) for x in recs
+                               if x["kind"] == k], since, until)
+               for k in ("nightly", "by_hand", "main_watch")}},
     }
     per_day = {}
     for x in recs:
@@ -1046,8 +1439,15 @@ def window(text):
 def measure(api, since, until, a):
     """Fetch and analyze one window; what could not be fetched is named in
     the report's measures.left_out instead of failing."""
-    gaps = []
-    runs, jobs, pulls = fetch_all(api, since, until, gaps=gaps, workflow=a.workflow)
+    gaps, cut = [], []
+    if getattr(api, "public_pages", False):
+        return measure_html(api, since, until, a)
+    runs, jobs, pulls = fetch_all(api, since, until, gaps=gaps, workflow=a.workflow,
+                                  cut=cut)
+    runs = [r for r in runs if wanted(r, a)]
+    if not runs and pulls:
+        cut.append(f"0 runs fetched while {len(pulls)} pull request(s) merged in the window")
+    getattr(a, "incomplete", []).extend(cut)
     logs, no_log = {}, 0
     notices = {}
     if a.no_logs:
@@ -1081,6 +1481,41 @@ def measure(api, since, until, a):
                    notices=notices)
 
 
+def wanted(run, a):
+    """--branch / --event: the run's branch and event match (when given)."""
+    return ((not getattr(a, "branch", None) or run.get("head_branch") == a.branch)
+            and (not getattr(a, "event", None) or run.get("event") == a.event))
+
+
+HTML_LEFT_OUT = ("job logs: the public pages show no step log without a login, so the "
+                 "scope comes from the check job's gate-scope notice only (a run from "
+                 "before the gate wrote notices has its scope unknown); failing rows, "
+                 "named rows and built entries come from the notices or are left out; "
+                 "runner names are not on the pages")
+
+
+def measure_html(site, since, until, a):
+    """One window from public github.com pages (no token): see fetch_html."""
+    gaps, cut = [], []
+    runs, jobs, pulls, notices = fetch_html(site, since, until, gaps=gaps,
+                                            workflow=a.workflow, cut=cut,
+                                            branch=getattr(a, "branch", None),
+                                            event=getattr(a, "event", None))
+    runs = [r for r in runs if wanted(r, a)]
+    if not runs and pulls:
+        cut.append(f"0 runs fetched while {len(pulls)} pull request(s) merged in the window")
+    getattr(a, "incomplete", []).extend(cut)
+    gaps.append(HTML_LEFT_OUT)
+    if pulls is None:
+        gaps.append("merged pull requests per day and machine-hours per merged pull "
+                    "request: unknown")
+    print(f"ci_stats: public pages: {len(runs)} run(s), {site.requests} request(s), "
+          f"{site.waited:.0f} s waited for refusals", file=sys.stderr)
+    return analyze(runs, jobs, pulls, {}, since, until, a.row, a.same_main_hours,
+                   left_out=gaps, timeout_min=a.timeout_min, workflow=a.workflow,
+                   notices=notices)
+
+
 EPILOG = """measures (each with the run IDs it counted):
   (1) time to verdict, median and p90, split into success and failure
   (2) machine-hours per merged pull request
@@ -1093,13 +1528,43 @@ EPILOG = """measures (each with the run IDs it counted):
   (7) merged per day: pull requests merged into main per day (search API,
       is:pr is:merged merged:A..B)
 
-Token from GH_TOKEN or GITHUB_TOKEN. Without one the unauthenticated REST API
-is used for runs, jobs, steps and pulls; job logs need a token, and the
-report names every measure it had to leave out.
+Token from GH_TOKEN or GITHUB_TOKEN. Without one (--source auto) the public
+github.com pages are read instead of the API: the run list
+(/actions/workflows/<FILE>?query=created:A..B), each run's page, the check
+job's page (its <check-step> times and annotation notices) and the pull
+request search pages (is:merged merged:A..B), at most one request a
+--interval, a refusal (429) waiting its Retry-After; the pages are cached under
+--cache. --source api keeps the unauthenticated REST API (60 requests an hour);
+job logs need a token either way, and the report names every measure it had
+to leave out.
+
+--on-limit defaults to wait without a token (60 requests an hour: stopping
+would end almost at once) and to stop with one; giving it always wins.
+
+exit codes: 0 complete; 2 usage error or a request the tool cannot make;
+3 incomplete (0 runs fetched while pull requests merged, or the rate limit cut
+a fetch): stderr says so, the report is still printed.
 
   --since A --until B          one window
   --before A..B --after C..D   both windows side by side, with their run IDs
   --compare X.json Y.json      the same from two saved --json reports"""
+
+
+INCOMPLETE_EXIT = 3
+
+
+def finish(a, token):
+    """Closing stderr lines and the exit code: 3 when a fetch was cut."""
+    if not token:
+        print("ci_stats: no GH_TOKEN/GITHUB_TOKEN: unauthenticated API; "
+              "see 'left out' above", file=sys.stderr)
+    if a.incomplete:
+        print("ci_stats: INCOMPLETE: the figures above are not a measurement ("
+              + "; ".join(a.incomplete) + "); rerun with the same --cache"
+              + (" and --on-limit wait" if a.on_limit == "stop" else ""),
+              file=sys.stderr)
+        return INCOMPLETE_EXIT
+    return 0
 
 
 def main(argv=None):
@@ -1129,9 +1594,10 @@ def main(argv=None):
     ap.add_argument("--same-main-hours", type=float, default=6.0,
                     help="a failing row is `shared` when another branch's run created within "
                          "this many hours failed it too (default 6)")
-    ap.add_argument("--on-limit", choices=("wait", "stop"), default="stop",
+    ap.add_argument("--on-limit", choices=("wait", "stop"), default=None,
                     help="when the API's remaining budget runs low: wait until the reset, or "
-                         "stop cleanly and keep the cache for a rerun (default stop)")
+                         "stop cleanly and keep the cache for a rerun (default: wait "
+                         "without a token, stop with one)")
     ap.add_argument("--reserve", type=int, default=3, metavar="N",
                     help="requests left unspent in each budget before pacing (default 3)")
     ap.add_argument("--workflow", default=WORKFLOW, metavar="FILE",
@@ -1141,6 +1607,15 @@ def main(argv=None):
                     help="the job's timeout-minutes (default: read from the `check` job of "
                          ".github/workflows/<FILE> in the tree)")
     ap.add_argument("--no-logs", action="store_true", help="do not read job logs")
+    ap.add_argument("--source", choices=("auto", "api", "html"), default="auto",
+                    help="where runs come from: the REST API, or the public github.com "
+                         "pages (no token needed); auto: the API with a token, the pages "
+                         "without one")
+    ap.add_argument("--interval", type=float, default=1.0, metavar="S",
+                    help="public pages: seconds at least between two requests (default 1)")
+    ap.add_argument("--branch", help="only runs of this branch (a branch: filter on the pages)")
+    ap.add_argument("--event", help="only runs of this event, e.g. pull_request "
+                    "(an event: filter on the pages)")
     a = ap.parse_args(argv)
     if a.compare:
         ra, rb = (json.load(open(p)) for p in a.compare)
@@ -1162,22 +1637,48 @@ def main(argv=None):
             ap.error(f"no timeout-minutes for the check job of {a.workflow} in the tree: "
                      "give --timeout-min")
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if a.source == "auto":
+        a.source = "api" if token else "html"
+    if a.source == "html":
+        if a.on_limit is None:
+            a.on_limit = "wait"
+        a.incomplete = []
+        site = Site(a.cache, a.repo, interval=a.interval)
+        print("ci_stats: no GH_TOKEN/GITHUB_TOKEN: reading the public github.com pages"
+              if not token else "ci_stats: --source html: reading the public github.com pages",
+              file=sys.stderr)
+        try:
+            if a.before:
+                ra, rb = (measure(site, s, u, a) for s, u in (a.before, a.after))
+                print(json.dumps({"before": ra, "after": rb}, indent=1, sort_keys=True)
+                      if a.json else compare_text(ra, rb))
+            else:
+                rep = measure(site, parse_ts(a.since), parse_ts(a.until), a)
+                print(json.dumps(rep, indent=1, sort_keys=True) if a.json else report_text(rep))
+        except NoRequest as e:
+            print("ci_stats:", e, file=sys.stderr)
+            return 2
+        return finish(a, True)   # no "unauthenticated API" line: the API was not used
+    if a.on_limit is None:
+        a.on_limit = "stop" if token else "wait"
+        print(f"ci_stats: --on-limit not given: default {a.on_limit} "
+              + ("(a token is set: the budget is 5000 requests an hour)" if token else
+                 "(no GH_TOKEN/GITHUB_TOKEN: 60 requests an hour, stopping would end "
+                 "almost at once with nothing)"), file=sys.stderr)
+    a.incomplete = []
     api = Api(a.cache, token, a.repo, on_limit=a.on_limit, reserve=a.reserve)
     try:
         if a.before:
             ra, rb = (measure(api, s, u, a) for s, u in (a.before, a.after))
             print(json.dumps({"before": ra, "after": rb}, indent=1, sort_keys=True)
                   if a.json else compare_text(ra, rb))
-            return 0
+            return finish(a, token)
         rep = measure(api, parse_ts(a.since), parse_ts(a.until), a)
     except NoRequest as e:
         print("ci_stats:", e, file=sys.stderr)
         return 2
     print(json.dumps(rep, indent=1, sort_keys=True) if a.json else report_text(rep))
-    if not token:
-        print("ci_stats: no GH_TOKEN/GITHUB_TOKEN: unauthenticated API; "
-              "see 'left out' above", file=sys.stderr)
-    return 0
+    return finish(a, token)
 
 
 if __name__ == "__main__":

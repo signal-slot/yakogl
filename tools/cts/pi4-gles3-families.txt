@@ -24,13 +24,27 @@
 # fragment_out RC14 rows (including the four-target fragment_out.random programs). Where a family's fixes are several commits, the latest is named.
 #
 # ---- RC8 / plan #339: multisample, 4-sample renderbuffers ----
-RC8-derivate-msaa	dEQP-GLES3.functional.shaders.derivate.*
+RC8-derivate-msaa	dEQP-GLES3.functional.shaders.derivate.*.fbo_msaa*		f868cbd8f
+# derivate.*.texture.msaa4: the board's line is the one of the fbo_msaa rows above,
+# 'gl.checkFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE' failed: the images at
+# e75391c8 were built without msaa-fbo (on since eb7a9fcdd), and a look-up's derivative needs
+# f868cbd8f (the helper-lane family below); the later commit is named.
+RC8-derivate-msaa	dEQP-GLES3.functional.shaders.derivate.*.texture.msaa4.*	checkFramebufferStatus	f868cbd8f
+# derivate.*.texture.basic / float_*: a bare Fail (image check) while every derivative of a
+# varying in the same image passes; RC8 cause C, the TMU per-pixel mask gave helper lanes no
+# texel data, so dFdx/dFdy/fwidth of a look-up read garbage on a triangle's edge (f868cbd8f).
+RC8-derivate-texture-helper-lanes	dEQP-GLES3.functional.shaders.derivate.*.texture.basic.*,dEQP-GLES3.functional.shaders.derivate.*.texture.float_fastest.*,dEQP-GLES3.functional.shaders.derivate.*.texture.float_nicest.*		f868cbd8f
+RC8-msaa4-invalid-op	dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_*,dEQP-GLES3.functional.multisample.fbo_4_samples.proportionality_*	glDrawArrays\(GL_TRIANGLES, 0, 3\): glGetError\(\) returned GL_INVALID_OPERATION	457f2973f
+# By design (0c1849e5b, design note section 9): V3D 4.2 has no 2x/8x rgba16f tile buffer and
+# max_samples is 4, so fbo.msaa.2_samples.rgba16f and every multisample.fbo_8_samples.* case stay
+# NotSupported. The narrow rule comes first; the rule below keeps the real gaps.
+RC8-ns-by-design-2x-rgba16f-8x	dEQP-GLES3.functional.fbo.msaa.2_samples.rgba16f,dEQP-GLES3.functional.multisample.fbo_8_samples.*	Maximum sample count|Sample count not supported	0c1849e5b
 RC8-ns-gap-max-samples	dEQP-GLES3.functional.multisample.fbo_4_samples.*,dEQP-GLES3.functional.multisample.fbo_8_samples.*,dEQP-GLES3.functional.fbo.completeness.samples.*,dEQP-GLES3.functional.fbo.msaa.2_samples.*,dEQP-GLES3.functional.fbo.msaa.4_samples.*	Maximum sample count|Unsupported number of samples|Sample count not supported
 ns-allowed-samples-above-4	dEQP-GLES3.functional.fbo.msaa.8_samples.*	Sample count not supported
-RC8-ns-gap-rasterization-4x-rbo	dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.*	msaa rbo
+RC8-ns-gap-rasterization-4x-rbo	dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.*	msaa rbo	eb7a9fcdd
 ns-allowed-float-render-target	dEQP-GLES3.functional.fbo.msaa.*	Format not supported
-RC8-msaa-fail	dEQP-GLES3.functional.fbo.msaa.*,dEQP-GLES3.functional.multisample.fbo_max_samples.*,dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.*,dEQP-GLES3.functional.fbo.invalidate.*.unbind_blit_msaa_*,dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer_multisample,dEQP-GLES3.functional.negative_api.buffer.read_pixels_fbo_format_mismatch
-RC8-limit-query-max-samples	dEQP-GLES3.functional.state_query.integers.max_samples_*
+RC8-msaa-fail	dEQP-GLES3.functional.fbo.msaa.*,dEQP-GLES3.functional.multisample.fbo_max_samples.*,dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.*,dEQP-GLES3.functional.fbo.invalidate.*.unbind_blit_msaa_*,dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer_multisample,dEQP-GLES3.functional.negative_api.buffer.read_pixels_fbo_format_mismatch		b25a04c31
+RC8-limit-query-max-samples	dEQP-GLES3.functional.state_query.integers.max_samples_*		eb7a9fcdd
 ns-allowed-default-fb-no-multisample	dEQP-GLES3.functional.multisample.default_framebuffer.*	No multisample buffers
 #
 # ---- RC14 / plan #368: MRT, draw-buffer count ----
@@ -67,6 +81,9 @@ v3d-texfunc-texturesize	dEQP-GLES3.functional.shaders.texture_functions.textures
 v3d-texfunc-compile	dEQP-GLES3.functional.shaders.texture_functions.*		06bd7bc5b
 v3d-compile-small-fragdepth	dEQP-GLES3.functional.shaders.fragdepth.*		8a5da05e4
 v3d-compile-small-samplers-3d	dEQP-GLES3.functional.samplers.*		8ae0a44be
+# 'Image compare failed' (the program compiles and draws; a block member reads a wrong value):
+# ubo.random.nested_structs_instance_arrays.16 at e75391c8 (fixed-b UB2), Pass at b1b5b845; no fix on main.
+v3d-ubo-random-image	dEQP-GLES3.functional.ubo.random.*	Image compare failed
 v3d-compile-small-ubo	dEQP-GLES3.functional.ubo.*		23edacff4
 v3d-compile-small-uniform-block	dEQP-GLES3.functional.shaders.uniform_block.*		068401437
 v3d-compile-small-uniform-api	dEQP-GLES3.functional.uniform_api.*		eba55f88a
@@ -135,3 +152,6 @@ v3d-oom-int-clear-refused	dEQP-GLES3.functional.fragment_ops.scissor.clear_int_b
 # 'Program(NotYet("a flat varying past input 31"))': the link fails and dEQP reports an
 # array capture as NotSupported.
 v3d-ns-gap-tf-flat-varying-past-31	dEQP-GLES3.functional.transform_feedback.random_full_array_capture.*	Capturing arrays is not supported
+# V3D 4.2 ldvary C-term / r5 clash: a uniform load placed in r5 while an ldvary's C term was unread
+# (mat2 widened to mat4, bool_ivec2 combined into a 3-vector); slice 84bc7a3e-rows32-47, tests/es3_v3d_conv_cterm.rs.
+v3d-conv-ldvary-r5-image	dEQP-GLES3.functional.shaders.conversions.matrix_to_matrix.mat2_to_mat4_fragment,dEQP-GLES3.functional.shaders.conversions.vector_combine.bool_ivec2_to_ivec3_fragment,dEQP-GLES3.functional.shaders.conversions.vector_combine.bool_ivec2_to_uvec3_fragment	Image comparison failed	1f389f2a8

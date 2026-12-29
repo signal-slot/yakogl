@@ -53,9 +53,12 @@ members = [
     "examples/triangle-rust",
     "tools/yakogl-tools",
     "tools/precompile",
+    "tools/mali/panfrost",
     "tools/mali/panthor",
     "tools/mali/panthor-gles",
     "src/shaderc/online/mali/isa",
+    "src/shaderc/online/mali/bifrost_isa",
+    "src/shaderc/online/mali/bi_ir",
     "src/mali/genxml",
     "src/core",
     "src/shaderc",
@@ -209,6 +212,13 @@ gpu-mali = [
 # It implies `gpu-mali`. Off by default; Kconfig YAKOGL_MALI_SHADER_NIR
 # (default n) turns it on in a Zephyr image.
 mali-shader-nir = ["gpu-mali", "yakogl-shaderc/mali-shader-nir", "yakogl-shaderc-mali?/mali-shader-nir"]
+# The old walks alone (nir/, nir_fs/) in a Mali build: the shader NIR path
+# is left out of the link (src/shaderc/mali_snir_cfg.rs, `cfg(mali_snir)`).
+# `mali-shader-nir` wins if both are named. It does not imply `gpu-mali`, so
+# a build of another GPU may name it and nothing changes. While the path is
+# off by default it changes nothing; it is the way to build the old walks
+# alone once the path is the default (issue #11251).
+mali-old-walks = ["yakogl-shaderc/mali-old-walks", "yakogl-shaderc-mali?/mali-old-walks"]
 # The Vivante depth canary (the C's CONFIG_YAKOGL_VIVANTE_DEPTH_GUARD): a
 # guard either side of the depth surface, filled with a pattern, so what the
 # pixel engine writes outside the surface can be read back. Bring-up only.
@@ -224,6 +234,16 @@ vivante-depth-guard = ["gpu-vivante", "yakogl-vivante?/vivante-depth-guard"]
 # reads the GPU's identity at run time. Without it the i.MX8MP's streams are
 # what they were (tests/vivante_st_profile.rs pins both).
 vivante-st = ["gpu-vivante", "yakogl-core/vivante-st", "yakogl-shaderc/vivante-st", "yakogl-vivante?/vivante-st"]
+# The i.MX 8M Nano's GPU, a GC7000UL of revision 0x6203 (NXP's hwdb row
+# `gc7000ULN_v122`; the 8M Nano EVK, issue #7), in place of the i.MX8MP's
+# revision 0x6204: the same `vivante/` back end and shader table, built with
+# `vivante::profile::GC7000UL_IMX8MN` as `profile::ACTIVE`. That row's limits
+# and bits equal the i.MX8MP's, so only the ids and the backend's name differ
+# (docs/notes/imx8mn-gc-differences.md). It implies `gpu-vivante`; it and
+# `vivante-st` exclude each other (src/core/gpu/vivante/profile.rs). Without
+# it the i.MX8MP's and the ST's streams are what they were
+# (tests/vivante_imx8mn_profile.rs).
+vivante-imx8mn = ["gpu-vivante", "yakogl-core/vivante-imx8mn", "yakogl-shaderc/vivante-imx8mn", "yakogl-vivante?/vivante-imx8mn"]
 # The test knobs: C entry points the on-silicon suites (gl_test.c, the dEQP
 # sample) set to run an experiment's arms or to probe the backend's state,
 # and the switches behind them. Without it none of them is in the build and
@@ -279,6 +299,14 @@ color-buffer-float = ["yakogl-core/color-buffer-float", "yakogl-v3d?/color-buffe
 # Kconfig YAKOGL_PVR_INSTANCE_DIVISOR (default n), a CMake build with
 # YAKOGL_PVR_INSTANCE_DIVISOR.
 pvr-instance-divisor = ["yakogl-pvr?/pvr-instance-divisor"]
+# The PowerVR back end makes a glGenerateMipmap chain with transfer-queue
+# blits, one TQ_3D job a level, instead of a render kick a level (issue
+# #1199 candidate 8, docs/notes/pvr-tq-mipmap.md; `mip_chain_tq` in
+# src/pvr/backend.rs). Off by default: without it the back end asks the OSAL
+# nothing new and draws every chain as before. A board image turns it on
+# with the driver's Kconfig YAKOGL_DRV_GPU_PVR_TQ_MIPMAP (default n), a CMake
+# build with YAKOGL_PVR_TQ_MIPMAP.
+pvr-tq-mipmap = ["yakogl-pvr?/pvr-tq-mipmap"]
 # Host tests only: links std so the test harness can unwind, and starts with a
 # null `g_backend` (the tests install mocks). Never enable it in a product:
 # it is a compile error on bare-metal targets and in the C archive.

@@ -288,12 +288,12 @@ Pi 4's list of what 4.2 refuses and which dEQP rows it costs is
 |---|---|---|---|
 | SMALL 227 (`info`, `prerequisite`, `color_clear`, `implementation_limits`, `read_pixels`, `depth_range`, `dither`, `default_vertex_attrib`, `shader_api`, `buffer`) | `glClear`, `glReadPixels`, limits answers, default attributes, shader API, buffer objects | clear plan (`clearplan71`), readback (the 4.2 path serves 7.1 unchanged, `readback71` finding), limits (`rt71`, `limits71`), buffers; no default-attribute BO (`attr71.rs:139-142`: `default_vertex_attrib` is a generic-attribute answer, not a BO) | `implementation_limits` expects the **7.1 limits** (8 targets, 7680 px) through the shared limit answers, which the table must report; the ES 2.0 caps stay |
 | FF 5 (`flush_finish`) | `glFlush`/`glFinish` | synchronous submit (a second submit finishes the first, `zephyr_v3d71.c:45-46`) | none expected |
-| T1 181, T2 248, T3 304, T4 67, T5 7, TF 17, RT 200 (`texture.*`, `texture_functions`, `random.texture`) | 2D and cube textures, formats L8/A8/LA/RGB/RGBA 4444/5551/565, wrap, NPOT, filtering, mip chains (`glGenerateMipmap`), 1024 and 2048 sizes, `texture2D`/`textureCube`/`texture2DLod`/projective | `texture71` compose, `texstate71`, `sampler71`, `format71` (per-GL-format answers), `tfuplan71` (mip chain through the TFU with `IOC`, board-proved by `rpi5_tfu`), `texfill71` (C structs). Seamless cube filtering is predicted, not proved (U8, `v3d71-gl-table.md:82`) | **P10 wiring** (`mip71` is merged as a pure module, `src/v3d/mip71.rs`, but not wired); the texture uniform words are merged as a pure module (`texuni71.rs`, `b066d160`) but not wired (no `mod` line in `src/v3d/mod.rs` for it or `mip71`, checked at the tip; only tests use them, through `#[path]`); the textured draw through `glue71`/`fill71` is merged (`57cac44f`: `glue71::ops_textured`, `fill71::fill_textured`; the `gl_tex2d` fill test of `tests/v3d71_glue_tex.rs` no longer ignored), though no 7.1 table calls it yet (`feat71`); **vertex texture fetch** (`texture.vertex`, T1; glmark2 terrain too); the OSAL's 7.1 TFU entry is merged (`osal_v3d71_tfu`, `eeb4e485`; the Kconfig help `zephyr/Kconfig:121-122` still says refused); **compiled shaders with a texture** (`shaders71tex`, not on main); **cube non-seamless** requests are refused by name, which dEQP's `texture.filtering.cube.*` may hit; board proof of the sampled texture (`boardtex71`, not on main) |
+| T1 181, T2 248, T3 304, T4 67, T5 7, TF 17, RT 200 (`texture.*`, `texture_functions`, `random.texture`) | 2D and cube textures, formats L8/A8/LA/RGB/RGBA 4444/5551/565, wrap, NPOT, filtering, mip chains (`glGenerateMipmap`), 1024 and 2048 sizes, `texture2D`/`textureCube`/`texture2DLod`/projective | `texture71` compose, `texstate71`, `sampler71`, `format71` (per-GL-format answers), `tfuplan71` (mip chain through the TFU with `IOC`, board-proved by `rpi5_tfu`), `texfill71` (C structs). Seamless cube filtering is predicted, not proved (U8, `v3d71-gl-table.md:82`) | **P10 wiring** is on main (`355651ffe`, `093b4bc75`): `mip71`, `texuni71` and the texture modules are in every `gpu-v3d71` build (history: until then they were pure modules with no `mod` line, used only by tests through `#[path]`); the textured draw through `glue71`/`fill71` is merged (`57cac44f`: `glue71::ops_textured`, `fill71::fill_textured`; the `gl_tex2d` fill test of `tests/v3d71_glue_tex.rs` no longer ignored), and the product table calls it now; **vertex texture fetch** (`texture.vertex`, T1; glmark2 terrain too); the OSAL's 7.1 TFU entry is merged (`osal_v3d71_tfu`, `eeb4e485`); **compiled shaders with a texture** (`shaders71tex`, not on main); **cube non-seamless** requests are refused by name, which dEQP's `texture.filtering.cube.*` may hit; board proof of the sampled texture (`boardtex71`, not on main) |
 | F1 1923 (`fragment_ops`: blend, depth, stencil, scissor, `depth_stencil`, `stencil` ops, `blend` equations and functions, `interaction`) | blending in all equations, depth and stencil tests and ops, scissor, write masks | `draw71` (cfg bits, blend, write masks, stencil, scissor, viewport) checked against Mesa's 7.1 clif for the six gl_test shapes; `zskeep71` (Z/S kept between jobs); Mesa's 7.1 blend, depth and line references (`refs71b`, merged `9e8c8fc9`); the stencil-op reference (`gl_stencilops`, `4bd1bd2d`) with its `draw71` compare (`tests/v3d71_stencilops.rs`, `bac626fa`); the compose check against the three references refs71b added (`compose71d`, `tests/v3d71_compose5.rs`, `8bc24775`) | the table taking these states (waits for `feat71`), and `draw71`'s gaps that `compose71d` keeps `#[ignore]`d: the Z update under `GL_EQUAL`, and no `PacketSpec` for `LINE_WIDTH`, `POINT_SIZE` and `BLEND_CCOLOR`; case 59's refusal "the draw reads stencil an earlier job wrote, and the target has no depth/stencil buffer to keep it in" is the 4.2 table's (`src/v3d/backend.rs:3823`) and the 7.1 one gives the same string (`src/v3d/zskeep71.rs:485`; `glue71.rs:89-93`; `v3d71-gl-table.md:160`). The builder's own D24S8 Z-only/stencil-only gap is fixed (G1, `v3d71-gl-table.md:191-216`) |
-| FB1 390, FB2 319 (`fbo.api`, `fbo.completeness`, `fbo.render`) | FBO completeness by format, renderbuffers, render to texture, depth/stencil attachments, RGB565/RGB5_A1/RGBA4 targets | `rt71` (render-target config per GL format, 8 targets, 7680 px), `frame71`, `admit71` | formats with fewer than 8 alpha bits (RGBA4, RGB5_A1) are no longer refused: the 4.2 table draws them as their RGBA8 storage (`src/v3d/state.rs:748-757`, test `:1121-1135`) and the 7.1 glue does the same (`src/v3d/glue71.rs:97-101`); `v3d71-gl-table.md:162` still names the old refusal for case 67. Not run on the Pi 5: a board answer is **open**; a sampled render target needs the P10 wiring and the TFU |
+| FB1 390, FB2 319 (`fbo.api`, `fbo.completeness`, `fbo.render`) | FBO completeness by format, renderbuffers, render to texture, depth/stencil attachments, RGB565/RGB5_A1/RGBA4 targets | `rt71` (render-target config per GL format, 8 targets, 7680 px), `frame71`, `admit71` | formats with fewer than 8 alpha bits (RGBA4, RGB5_A1) are no longer refused: the 4.2 table draws them as their RGBA8 storage (`src/v3d/state.rs:748-757`, test `:1121-1135`) and the 7.1 glue does the same (`src/v3d/glue71.rs:97-101`); `v3d71-gl-table.md:162` still names the old refusal for case 67. Not run on the Pi 5: a board answer is **open**; a sampled render target needs the P10 wiring (on main) and the TFU |
 | H 654 (`rasterization`, `clipping`) | points (size, sprite), lines (width, strips/loops), triangle clipping, viewport | `prim71` (draw packet values), compiler Points and Lines variants (`v3d71-backend.md:801-824`), viewport and clip window (`compose2` check); the Mesa **point** reference is in the tree (`gl_prims`, `4bd1bd2d`; points and wide lines in `gl_primswide`, `9e8c8fc9`), its draw packets compared through `glue71`/`fill71` (`tests/v3d71_glue_prims.rs`, `ed36498d`) and through `prim71` (`compose71d`, `tests/v3d71_compose5.rs`, `8bc24775`) | `draw71`'s own packet specs, kept `#[ignore]`d: no `PacketSpec` for `POINT_SIZE`/`LINE_WIDTH` (`compose71d`), and one shared program flags gl_PointSize on every primitive where Mesa compiles a variant without it (`gap_psiz_all_prims`, `tests/v3d71_glue_prims.rs`); line and point rasterization rules at 7.1 are not read in this tree: **open** |
 | VA 571, DR 101 (`vertex_arrays`, `draw`) | indexed and array draws, element types, strides, offsets, `drawRangeElements` | `prim71` (indexed/array, index type, instancing), `attr71` (16 arrays, stride, no default-attribute BO) | the table and the GL core behind them: the indexed and instanced comparisons are on the host (`gl_indexed` through `glue71`/`fill71`, `tests/v3d71_glue_prims.rs`, `ed36498d`; `tests/v3d71_instanced.rs`, `0e13f9fc`), leaving `glue_prims`' three named gaps (`gap_index_widen`, `gap_restart_as_lists`, `gap_psiz_all_prims`); the six gl_test cases use `glDrawArrays` only |
-| AL 57 (`attribute_location`), U1 1267 (`uniform_api`), LA 19 (`light_amount`) | `glBindAttribLocation`, 16 attribute slots, uniform queries and sets, many lights | `attr71`, compiler | the general uniform-stream fill beyond the six programs: `uniform71` names every other contents a refusal (`uniform71.rs:22`). The sampler and texture-size words are `texuni71.rs` (merged, not wired) |
+| AL 57 (`attribute_location`), U1 1267 (`uniform_api`), LA 19 (`light_amount`) | `glBindAttribLocation`, 16 attribute slots, uniform queries and sets, many lights | `attr71`, compiler | the general uniform-stream fill beyond the six programs: `uniform71` names every other contents a refusal (`uniform71.rs:22`). The sampler and texture-size words are `texuni71.rs` (wired with P10) |
 | D 292, E 352, S1 2949, S2 1910, S3 2171, S4 2012, S5f 98, S5v 100 (`shaders.*`: operators, matrices, loops, functions, random, indexing, conversions, linkage) | the shader compiler at 7.1: control flow, loops, derivatives, built-ins, uniform arrays | the 7.1 compiler compiles all of `tools/shaders/es100`, 874 of the 1090 corpus programs, all 1778 programs of the dEQP-GLES2 `.test` library and 9720 of 10599 harvested dEQP-GLES2 programs (`v3d71-backend.md:973-1011`); the GL link entry `link71` is merged (`966a39a5`) | the GL table (`feat71`). Of the harvested set's 879 refusals, 873 are refused at 4.2 as well and 6 `bind_aliasing` programs are 7.1-only ("more than 16 vertex attributes", `v3d71-backend.md:1003-1011`, listed in `tools/shaders/known-uncompilable-v3d71-deqp-gen.txt`). Code size: 164 corpus programs are over twice Mesa's word count, no es100 one (`v3d71-backend.md:1015-1018`), so a program that fits at 4.2 may exceed a 7.1 limit: expected as a named refusal |
 | NS 642 (`negative_api`, `state_query`) | error codes and `glGet*` | shared GL core | none for the table; the Pi 5 values answers (limits, renderer string) must be the 7.1 ones |
 | MISC 70 (`depth_stencil_clear`, `polygon_offset`, `multisample`, `lifetime`) | Z/S clear, polygon offset, multisample (reports no MSAA on the V3D), context lifetime | `clearplan71`, `zskeep71`; offset is a `draw71` field | Z/S clear through `Clear Render Targets` and `ZS Clear Values` (checked in `compose`), polygon-offset reference (**open**) |
@@ -327,13 +327,13 @@ link (69 of 93) link at 7.1 (`docs/notes/v3d71-backend.md:987,992-998`).
 | Scene (entries) | Features | Needs of the 7.1 table (after P9/P10) | Lacks |
 |---|---|---|---|
 | build (2): client arrays and VBOs | attribute arrays, VBO, indexed draw, depth test | `attr71`, `prim71`, `draw71`, `zskeep71` | the general uniform fill (matrices); the indexed comparison is on the host (`gl_indexed`, `tests/v3d71_glue_prims.rs`, `ed36498d`), its u8/u32-widening gap (`gap_index_widen`) named |
-| texture (3): nearest, linear, mipmap | 2D texture, filters, `glGenerateMipmap` of an uploaded texture | `texture71`/`sampler71` and the TFU chain | the wiring of `mip71`, of `texuni71` and of the OSAL's 7.1 TFU entry (both merged as code) |
-| shading (4), bump (3), pulsar (1), jellyfish (1), ideas (1) | per-pixel lighting, normal/height maps, blending, many draws | compiler (matrices, `normalize`, loops of the `shading` scenes), blend, textures | the GL table (`feat71`); textures (the blend compose check is on the host: `compose71d`, `tests/v3d71_compose5.rs`, `8bc24775`, its `BLEND_CCOLOR` packet-spec gap named) |
-| effect2d (2), desktop (2: blur, shadow) | full-window fragment convolution; render-to-texture composition passes | FBO colour render target sampled as a texture | the sampled render target path (P10) |
+| texture (3): nearest, linear, mipmap | 2D texture, filters, `glGenerateMipmap` of an uploaded texture | `texture71`/`sampler71` and the TFU chain | none named: `mip71`, `texuni71` and the OSAL's 7.1 TFU entry are wired in every `gpu-v3d71` build (`0198ce921`, `355651ffe`; history: until then they were merged as code only) |
+| shading (4), bump (3), pulsar (1), jellyfish (1), ideas (1) | per-pixel lighting, normal/height maps, blending, many draws | compiler (matrices, `normalize`, loops of the `shading` scenes), blend, textures | none named (the GL table, `feat71`, and the textures are on main); the blend compose check is on the host: `compose71d`, `tests/v3d71_compose5.rs`, `8bc24775`, its `BLEND_CCOLOR` packet-spec gap named) |
+| effect2d (2), desktop (2: blur, shadow) | full-window fragment convolution; render-to-texture composition passes | FBO colour render target sampled as a texture | none named: the sampled render target path is wired with P10 (`0198ce921`); the `desktop` scene's texture-copy memory cause is fixed by `d44284cc9` (board slice `tools/cts/log/2026-12-25-pi5-glmark2-fa70b037`, section 7 item 5) |
 | buffer (3): map, subdata, interleave | `GL_OES_mapbuffer` (two of three) | shared; buffers as in SMALL | none expected |
-| terrain (1) | **vertex texture fetch**, a multi-pass render-to-texture chain, NPOT mip chains by TFU | `sampler71`, `texture71`, TFU | vertex-stage texture words wired and the textured shaders (`shaders71tex`, not on main); 24 MiB of tiled copies, carve-out over 30.5 MB (`glmark2/boards/rpi_4b.conf:6-11`) |
-| shadow (1), refract (1) | **`GL_OES_depth_texture`**, a depth-only framebuffer, a 1600x1200 RGBA8 target with its mip chain every frame | D24S8 sampled as a depth texture (`format71`'s depth rows: not yet a compared board shape), `Clear Render Targets`, `zskeep71` | shadow's depth-texture answer (on the 4.2 table a compared depth texture is an R32F TMU type, the pin of commit `8b3ee326`; the 7.1 answer is **open**); refract's chain needs the TFU in the render image (`glmark2/boards/rpi_4b.conf:13-31`) |
-| conditionals (3), function (2), loop (3) | branches, calls and loops in the fragment shader | the compiler's branched programs (`branches_are_structured71`, `v3d71-backend.md:324`) | the GL table (`feat71`); a larger loop may still exceed a 7.1 limit and refuse by name |
+| terrain (1) | **vertex texture fetch**, a multi-pass render-to-texture chain, NPOT mip chains by TFU | `sampler71`, `texture71`, TFU | the vertex-stage texture words and `shaders71tex` (no such file on main) are not shown wired by this note; 24 MiB of tiled copies, carve-out over 30.5 MB (`glmark2/boards/rpi_4b.conf:6-11`) |
+| shadow (1), refract (1) | **`GL_OES_depth_texture`**, a depth-only framebuffer, a 1600x1200 RGBA8 target with its mip chain every frame | D24S8 sampled as a depth texture (`format71`'s depth rows: not yet a compared board shape), `Clear Render Targets`, `zskeep71` | shadow's depth-texture answer (on the 4.2 table a compared depth texture is an R32F TMU type, the pin of commit `8b3ee326`; the compare code 0x18 for a `GL_DEPTH_COMPONENT`/`UNSIGNED_INT` texture is accepted since `d109f8cc2`, board slice `tools/cts/log/2026-12-25-pi5-glmark2-fa70b037`, section 7 item 5); refract's chain needs the TFU in the render image (`glmark2/boards/rpi_4b.conf:13-31`) |
+| conditionals (3), function (2), loop (3) | branches, calls and loops in the fragment shader | the compiler's branched programs (`branches_are_structured71`, `v3d71-backend.md:324`) | none named: the table and the `gl_FragCoord` y words (`3fd63d1ef`) are on main; a larger loop may still exceed a 7.1 limit and refuse by name |
 
 Other things glmark2 needs that are not scenes:
 
@@ -409,10 +409,10 @@ each whether it is merged at `30273bfb3` (re-checked with `git log` and the
 files on 2026-12-05). Of the P13 items below, **1, 2, 3, 4, 6 and 7 are
 done** (1 as `35c98f25`, 2 as `7f0258a7b` and `38f29e958`, 3 as `95eb8c3b`,
 4 as `e4001734`, 6 as `6ff559e9a`, 7 as `cf5b732e1`: 6 of 6 gl_test cases
-pass on the board). Item 5's image builds `-Werror` (`c9cd9fdd2`) but its
-run is blocked (below the table). Items 10 to 13 are run on the board as far as
-the table reaches ("Board state" below); item 14 waits for the whole tree from
-one commit.
+pass on the board). Item 5's image builds `-Werror` (`c9cd9fdd2`); its run was
+blocked until the texture wiring (`0198ce921`) and `3fd63d1ef`, and is done now (below the table). Items 10 to 13 are run on the board as far as
+the table reaches ("Board state" below); item 14 is the whole tree from
+one commit (below the table).
 
 At the tip `30273bfb3`, **merged** (the earlier list kept as it was at
 `d2dbaa7e`): `backend71` (`f1df7fe7`, `7f791cde`), `fill71` (`90776db5`),
@@ -444,10 +444,10 @@ the glmark2 board files with the board layer's BCM2712 arm (`a6bb122f`,
   texture; the texture wiring has since landed on main (`0198ce921`).
 - The P10 wiring in the table: `mip71`, `texuni71`, `table71tex` and the
   texture state, `f7cc337bf` (the table samples textures and makes TFU mip
-  chains), with `mod` lines `5f4f51eff`. `mip71`, `table71tex` and
-  `texglue71` are `#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]`
-  in `src/v3d/mod.rs`; `texuni71` is in a product build. So textures are
-  merged on the host, **not in a product image**.
+  chains), with `mod` lines `5f4f51eff`. Until `0198ce921` those modules were
+  `host-test`-gated in `src/v3d/mod.rs`; now `mip71`, `table71tex`,
+  `texglue71` and `texuni71` all carry only `#[cfg(feature = "gpu-v3d71")]`,
+  so a product image has the texture path.
 - The `board.sh pi5` GM dry run (item 6): `6ff559e9a`.
 - glmark2 `rpi_5` image (item 5): `c9cd9fdd2` (builds `-Werror`, run
   blocked).
@@ -458,10 +458,10 @@ the glmark2 board files with the board layer's BCM2712 arm (`a6bb122f`,
 finds no commit by that name), `board71-tex` (no board run of the texture
 path), `texverdict71` (the `v3d_tex` and `v3d_cube` verdict lines;
 `pi5-gltest-verdicts.sh`, `6fc39a31b`, reads the six gl_test lines only),
-`gate71plan` as `check.sh` rows (only the design above is merged), and the
-texture path in a product build (the `host-test` gate above). The
-`--off-screen` depth fix, a `gpu-v3d71` arm of the host harness and a
-`GL_RENDERER` naming V3D 7.1 are not on main either (below the table).
+and `gate71plan` as `check.sh` rows (only the design above is merged). The
+`--off-screen` depth fix, the `gpu-v3d71` arm of the host harness and a
+`GL_RENDERER` naming V3D 7.1 were not on main at `30273bfb3`; they are now
+(below the table).
 
 | # | Item | Size | Depends on | Files (new unless said) | Done when |
 |---|---|---|---|---|---|
@@ -472,7 +472,7 @@ texture path in a product build (the `host-test` gate above). The
 | 5 | **glmark2 image for `rpi_5`**: the board files, the `YAKOGL_BOARD` question (section 3.2), `--off-screen`, the counters line `absent` | M | 2 (done, `7f0258a7b`), `gltest71` (merged, `85afd0cf`), `mip71` (merged `e6f6e56d`), P10's texture path (`0198ce921`, on main) | `glmark2/boards/rpi_5.{conf,overlay}`, a Pi 5 branch of `main.cpp`/`platform.c` or the board layer; `Kconfig` `depends on` if chosen | the image builds `-Werror`; the host harness prints 33 scenes. **Build done (2026-12-04, `77956ef0`); harness done (2026-12-08, `fde89e9ef`): 33 scenes, 12 record every draw, 13 refused by texture, 8 by the gl_FragCoord y transform; was blocked at `77956ef0`**: the image links with `-DYAKOGL_WERROR=ON` unchanged, the `YAKOGL_BOARD` question and the counters line are settled on main; `--off-screen` cannot start on any `report-es2` build, and the host harness has no `gpu-v3d71` arm. Below the table, "Item 5 at `77956ef0`" |
 | 6 | **`board.sh` pi5 windows and end rule for GM/deqp** (done: `LOAD_END` 0x12200000; a pi5 `v3d_deqp: build B DONE|INCOMPLETE|STOPPED` end, only DONE is done; selftest sections 3i2 and the pi5 run checks) | S | 5 (image built, `c9cd9fdd2`); `texverdict71` not on main | `tools/board.sh` | **Done**: `board.sh --dry-run pi5 tree` with a GM row pinned (glmark2 end rule, 288 MiB window, done rule by the GLMARK2 record), `6ff559e9a` with its selftest in `tools/board/selftest/tryboot_selftest.sh` |
 | 7 | **7.1 table: P9 complete** (`backend71`, `cases71`, `gltest71`, `board71`): the six gl_test cases pass, or a non-pass is named (59 expected) | M (running) | `backend71`, `fill71`, `glue71`, `feat71` (`9f286b5e`), `cases71` (as `fa704233`) and the gl_test link (`85afd0cf`) merged | n/a | **Done (2026-12-02, `cf5b732e1`)**: the gl_test image built from origin/main `49dea89a` ran on the Pi 5: **6 of 6 PASS** (5, 58, 59, 66, 67, 102; 59 and 67 are not refused), `jobs 27 submitted, 27 completed`, MMU faults 0, hung none, `back_after=375s`; U11's record layout is confirmed (`docs/notes/v3d71-record-u11.md` section 5), record `20261202-2103-gltest-49dea89a-17dcff80` (gitignored), replayed by `tools/board/selftest/tryboot_selftest.sh` row N8. The first run (2026-11-27, `d2dbaa7e`, image `85afd0cf`) had passed 0 of 6 for one named cause, the product table recording nothing (`table71::REF_NO_RECORDING`). |
-| 8 | **P10 complete** (`mip71`, `texuni71`, `shaders71tex`, `osaltfu71`, `board71-tex`): textures, TFU mip chains, the first cube-map case | M (running) | 7; `texuni71` (`b066d160`), `osaltfu71` (`eeb4e485`) and `mip71` (`e6f6e56d`) merged as modules, `mip71` and `texuni71` still not wired (no `mod` line in `src/v3d/mod.rs`; only `tests/v3d71_mip.rs` and `v3d71_texuni.rs` use them, through `#[path]`); `texglue71` (`e7737914`) and `backend71tex` (`5bde3959`) merged, pure; `glue71`'s textured draw is pinned by `tests/v3d71_glue_tex.rs` (`512f3297`); `shaders71tex`, `board71-tex` not on main | n/a | `boardtex71` verdict |
+| 8 | **P10 complete** (`mip71`, `texuni71`, `shaders71tex`, `osaltfu71`, `board71-tex`): textures, TFU mip chains, the first cube-map case | M (running) | 7; `texuni71` (`b066d160`), `osaltfu71` (`eeb4e485`) and `mip71` (`e6f6e56d`) merged as modules; the texture wiring is on main (`0198ce921`, `355651ffe`) and the slices `2026-12-23-pi5-glmark2-0e958d2a` and `2026-12-23-pi5-gltest-0e958d2a` ran with it; `texglue71` (`e7737914`) and `backend71tex` (`5bde3959`) merged; `glue71`'s textured draw is pinned by `tests/v3d71_glue_tex.rs` (`512f3297`); `shaders71tex`, `board71-tex` not on main | n/a | `boardtex71` verdict |
 | 9 | **7.1 draw state for fragment ops**: `refs71b` then `compose71d`, then the table takes blend, depth/stencil ops, indexed/instanced, points/lines; a gl_test case per group | M | 7, `refs71b` (merged, `9e8c8fc9`), `compose71d` (merged, `tests/v3d71_compose5.rs`, `8bc24775`); Mesa references pinned on the host since: stencil ops (`bac626fa`), instanced draws (`0e13f9fc`), four targets (`050001cc`), indexed draws, points and lines through `glue71` (`ed36498d`); the table taking these states waits for `feat71` | `src/v3d/*71*.rs`, tests | host compare equal; new cases pass |
 | 10 | **Run `SMALL`, `FF`, `MISC` on the board** (the first three images) and record the refusals by name | S (board) | 1-4, 7 | `records/` (ignored), a slice under `tools/cts/log/` | 3 records with `verdict=done`, 0 resets |
 | 11 | **Run the shader images** (D, E, S1-S5, AL, LA, TF, RT, U1) | M (board, 11 images) | 8 for TF/RT, `link71` (merged) | a slice | each row a record; non-passes carry a name or an issue |
@@ -495,18 +495,18 @@ this build (the texture path is host-test only)`**: 2-4 `texture`, 10-11
 `bump:normals|height`, 12-13 `effect2d`, 15-16 `desktop`, 21 `jellyfish`, 22
 `terrain`, 23 `shadow`, 24 `refract` (P10, plan #384). **8 are refused by
 `uniform71: gl_FragCoord/gl_PointCoord y transform (contents 0x10000) is not
-given on 7.1 yet`**: 25-27 `conditionals`, 28-29 `function`, 30-32 `loop`.
+given on 7.1 yet` (until `3fd63d1ef`)**: 25-27 `conditionals`, 28-29 `function`, 30-32 `loop`.
 No other refusal. One finding outside the list, in all 33 entries: canvas
 init's first `glClear` into the off-screen FBO raises `GL error 0x506`
 (`GL_INVALID_FRAMEBUFFER_OPERATION`). That error leaves one GL error line at
 init and does not block the scene draws, which reach complete FBOs, so it is
 not what blocks item 13 and is not tied to the black pictures. Item 13 is
-blocked by two separate causes: P10's texture wiring (the 13 texture-refused
-entries; plan #384) and the 7.1 `gl_FragCoord` y transform (the 8 refused
+blocked, at that tip, by two separate causes: P10's texture wiring (the 13
+texture-refused entries; since on main, `0198ce921`, `355651ffe`) and the 7.1 `gl_FragCoord` y transform (the 8 refused
 entries; a Rust fix in `uniform71.rs`, `fill71.rs` and `backend71.rs`, handed
 to plan #384). The host harness's item 5 bar is met.*
 
-*2026-12-05, tip `30273bfb3`: unchanged. `GL_OES_depth24` is still not listed (`src/gl/framebuffer.rs:3080`), `GL_RENDERER` of a `gpu-v3d71` build still reads V3D 4.2 (`src/gl/state.rs:1113`), `tools/hostharness/glmark2/run.sh` last changed at `98fc970a9`. The table still refused textures at that tip; the wiring landed later.*
+*2026-12-05, tip `30273bfb3`: unchanged. `GL_OES_depth24` is still not listed (`src/gl/framebuffer.rs:3080`), `GL_RENDERER` of a `gpu-v3d71` build still read V3D 4.2 (`src/gl/state.rs:1113`; it names V3D 7.1 now), `tools/hostharness/glmark2/run.sh` last changed at `98fc970a9`. The table still refused textures at that tip; the wiring landed later.*
 
 - **Build.** `west build -b rpi_5 driver/samples/zephyr/glmark2 --
   -DGLMARK2_SRC=<glmark2 22c527cb> -DYAKOGL_WERROR=ON` links from origin/main
@@ -520,7 +520,7 @@ to plan #384). The host harness's item 5 bar is met.*
 - **Counters line**: settled. `main.cpp` prints `glmark2-counters: <scene>:
   absent` under `CONFIG_YAKOGL_GPU_V3D71` (`main.cpp:1462-1471`); the 4.2
   exports are not linked.
-- **`--off-screen`: blocked, every scene.** glmark2's off-screen canvas picks
+- **`--off-screen`: blocked, every scene (until the offscreen-depth fix, below).** glmark2's off-screen canvas picks
   the FBO's depth renderbuffer from the chosen EGL config. Both configs the
   GL core offers have 24-bit depth (`0x1` RGBA8888 and `0x3` RGB565). glmark2
   takes `GL_DEPTH_COMPONENT24` only when `GL_OES_depth24` is listed
@@ -542,7 +542,7 @@ to plan #384). The host harness's item 5 bar is met.*
   `ALL_EXTENSION_NAMES`, says how each does); `tests/gl_offscreen_depth24.rs`
   builds glmark2's canvas. The 7.1 table's texture refusal (P10) is what
   still stops the scenes.*
-- **Host harness: no `gpu-v3d71` arm.** `tools/hostharness/glmark2/run.sh`
+- **Host harness: no `gpu-v3d71` arm (until the harness71 work; the arm exists now).** `tools/hostharness/glmark2/run.sh`
   builds the top-level CMake, which takes `powervr|vivante|v3d` only. A
   `v3d` build with the extra feature `gpu-v3d71` does not link
   (`v3d_job71_begin`, `_draw`, `_end`, `_alloc_sizes` are not in the host
@@ -560,16 +560,18 @@ to plan #384). The host harness's item 5 bar is met.*
   `V3D 7.1: the table samples no texture in this build (the texture path is
   host-test only)`. These are `texture` (3), `bump:normals`, `bump:height`,
   `effect2d` (2), `desktop` (2), `jellyfish`, `terrain`, `shadow` and
-  `refract` (P10's wiring, item 8, plan #384). **8 are refused by a
+  `refract` (P10's wiring, on main since `0198ce921`). **8 are refused by a
   fragment uniform**: `uniform71: gl_FragCoord/gl_PointCoord y transform
-  (contents 0x10000) is not given on 7.1 yet`. These are `conditionals`
+  (contents 0x10000) is not given on 7.1 yet` (history: since `3fd63d1ef` the
+  product path always gives the input, and `uniform71::Refusal::FragCoordY`
+  appears only when a caller passes `Wpos::ABSENT`). These are `conditionals`
   (3), `function` (2) and `loop` (3). Windowed, every entry's first clear and
   draw are refused instead by the host's XRGB8888 window: `glue71: V3D 7.1:
   an XRGB8888 surface (B,G,R in memory) needs the R/B swap fill71 does not
   write yet`. That is a host-window shape; the board's stand-in buffer is
   RGBA8888 (`main.cpp:1671-1690`).
-- `GL_RENDERER` of a `gpu-v3d71` build reads `Broadcom V3D 4.2 (YakoGL)`
-  (`src/gl/state.rs:1113`: `gpu-v3d71` implies `gpu-v3d`).
+- `GL_RENDERER` of a `gpu-v3d71` build read `Broadcom V3D 4.2 (YakoGL)` at
+  that tip; it reads `Broadcom V3D 7.1 (YakoGL)` now (`src/gl/state.rs:864`).
 
 **Board state (items 10-13).** The results are the slices under
 `tools/cts/log/`; read them with `python3 -I tools/cts/slices.py state
@@ -585,7 +587,9 @@ it does not read) names every non-pass as an expected refusal: no new cause.
   `fragcoord-y` (`uniform71` y transform) and `no-texture` (the
   `discard.*_texture` cases), MISC `multisample` (dEQP's own "No multisample
   buffers"), FF a timing CompatibilityWarning (not a refusal). TF and RT are
-  textured images: they wait on the P10 texture path like T1-T5 below.
+  textured images: the P10 texture path is on main (`0198ce921`, `355651ffe`), so
+  their current answer is in the newest `*-pi5-gles2-*` slices that cover
+  them, for instance `tools/cts/log/2026-12-23-pi5-gles2-77089c50-rows17-31`.
 - **Item 12, images the table reaches:** F1, VA, DR and FB1 pass every case
   (no refusal). H fails none; its only non-pass is the three `lines`
   interpolation QualityWarnings (line varyings interpolated in window space,
@@ -593,73 +597,55 @@ it does not read) names every non-pass as an expected refusal: no new cause.
   answers of the platform, not of the table: NS `NoCompressedFormats` (no
   compressed texture format is exposed), XT `NoClipControlExtension` and
   `NoMultisampledRenderToTexture`. PO passes every case.
-- **Item 12, images the 7.1 table cannot reach yet, one cause
-  (at the slice's commit the table sampled no texture in a product build; the
-  refusal symbol `REF_NO_TEXTURES` no longer exists on main)**: FB2 (`fbo.render.*`: every case that
-  draws a textured quad fails; only the renderbuffer clears
-  `color_clear.rbo_*` and `shared_colorbuffer_clear.rbo_*` pass), T1, TV
-  (the T1 split-off), T2, T3, T4 and T5 (every case of `texture.*` fails: the
-  refused draw is not recorded, dEQP then sees `GL_INVALID_OPERATION` or a
-  picture without the texture; T5 is the 2048 configuration). The messages
-  differ with where dEQP checks the error, not with the cause. T3 also prints
-  a link refusal during set-up (a varying not declared in the vertex shader),
+- **Item 12, the textured images (FB2, T1, TV, T2, T3, T4, T5):** the P10
+  texture wiring is on main (`0198ce921`, `355651ffe`) and these images are
+  no longer recorded as one `no-texture` cause. The slice
+  Read the current answer in the newest slices of the tree rows,
+  `tools/cts/log/2026-12-22-pi5-gles2-77089c50-rows01-16` and
+  `tools/cts/log/2026-12-23-pi5-gles2-77089c50-rows17-31`, each non-pass named
+  by the rule files in `tools/cts/pi5-gles2-families/`. T3 prints a link
+  refusal during set-up (a varying not declared in the vertex shader),
   outside every case; the V3D 4.2 reTerminal prints the same line, so it is
-  the shared GL front end, not a 7.1 cause. These images are recorded as
-  `no-texture` until P10's texture wiring is in a product build (plan #384);
-  then they are re-run and the `no-texture` line of
-  `tools/cts/pi5-family-refusals.txt` shrinks, and the checker reports what
-  is missing.
+  the shared GL front end, not a 7.1 cause.
 - **Item 5 (glmark2 `rpi_5` image):** done. It builds with `-Werror`, the
   host harness (`GM2_OFFSCREEN=1 tools/hostharness/glmark2/run.sh ... v3d71`)
   prints all 33 scenes to their end, and the board ran the image: the slice
   `tools/cts/log/2026-12-23-pi5-glmark2-0e958d2a` (GM, built by
   `tools/cts/cts-common.sh pi5 build`). The texture path and the
   `gl_FragCoord` y words are on main and no scene is refused wholesale for
-  either. The scenes that still do not draw are named by cause under item 13.
-  One `GL_INVALID_FRAMEBUFFER_OPERATION` at canvas init appears in every
-  scene and does not block the draws.
+  either. The scenes that did not draw right at that slice, and the commits that
+  fixed their causes, are named under item 13; the board slice
+  `tools/cts/log/2026-12-25-pi5-glmark2-fa70b037` confirms the `desktop`
+  memory and the `shadow`/`refract` compare-code and depth fixes. One
+  `GL_INVALID_FRAMEBUFFER_OPERATION` at canvas init appears in every scene
+  and does not block the draws.
 - **Item 13:** done through `board-stage.sh pi5 common` with off-screen
   glmark2: the slices `tools/cts/log/2026-12-23-pi5-glmark2-0e958d2a` (GM)
   and `tools/cts/log/2026-12-23-pi5-gltest-0e958d2a` (GT). GT passes every
   case. GM runs all 33 scenes to their end; "ran" is not "drew right", so the
   GM slice's README names each scene whose picture is empty or whose draw was
   refused. The `conditionals`, `function` and `loop` scenes draw and are no
-  longer refused for the `gl_FragCoord` y transform. What still does not
-  draw right, by cause:
-  - **Compare code**: the `shadow` scene's depth-compare sampler is refused
-    by `texglue71` (`compare code 0x18 is not one` it takes). Cause: the
-    glue's compare-function table lacks that code.
-  - **Copy memory**: the `desktop` shadow-windows scene is refused by
-    `table71tex` (`out of GPU memory for a texture's tiled copy`) and the
-    draw is not recorded (GL error 0x502). The scene before it (`desktop`
-    blur) leaves most of the carve-out in use, so the next scene starts with
-    too short a free run: texture copies are not released between scenes.
-    Found with the host harness and on the board.
-  - **`refract`**: a black picture with no refusal line and no GL error;
-    no cause is named yet. Issue to file:
-    title `Pi 5 glmark2 [refract] draws black through the 7.1 table with no
-    refusal`; body: `On the Pi 5 (V3D 7.1.10) the off-screen glmark2 scene
-    [refract] runs to its end but every picture probe is 000000ff and the
-    scene prints no draw-refused line and no GL error. Slice:
-    tools/cts/log/2026-12-23-pi5-glmark2-0e958d2a (README, "Scenes that did
-    not pass"). Next: bisect the scene's passes on the host harness
-    (GM2_OFFSCREEN=1 tools/hostharness/glmark2/run.sh ... v3d71), reading
-    back the refraction pass's render target and the sampled texture.`
-  - Not a blocker: the canvas-init clear error, and the `effect2d`
-    Laplacian kernel scene whose picture is mostly black by construction
-    (no refusal; no reference picture to judge it by).
-- **Item 14:** the dEQP tree rows run from one commit are the pi5 gles2
-  slices under `tools/cts/log/` (`python3 -I tools/cts/slices.py state
-  --board pi5` lists them). Their non-passes are named by the rule files in
-  `tools/cts/pi5-gles2-families/` (for instance `fragcoord-y`,
-  `no-texture`, `no-texture-texture-tests`, `no-texture-fbo-render`,
-  `depth-scale`, `multisample`, `msrtt`, `clip-control`,
-  `compressed-formats`, `line-interpolation-window-space`,
-  `flush-finish-timing`). `zs-d16-s8-shared-history` covers the FB2 D16+S8
-  cases and is a suspected regression from `f7b9996b6`, not a settled cause;
-  plan #384 is to confirm or refute it. Not run in a slice yet: the rows of
-  the tree after the slice for rows 1-16 at `04aaf6ba` (they wait on the
-  console feed of the task machine). P10 is no longer a wait.
+  longer refused for the `gl_FragCoord` y transform. What is still open,
+  seen in the board slice `tools/cts/log/2026-12-25-pi5-glmark2-fa70b037/`, by cause:
+  - **Canvas-init clear error** (glmark2's own off-screen set-up quirk): the
+    `GL_INVALID_FRAMEBUFFER_OPERATION` (`0x506` in `glClear`, glmark2's entry
+    255, before the first scene) is the only GL error of the run; no commit
+    removes it and it does not block a draw.
+  - **Not judged, no refusal**: the `effect2d` Laplacian kernel scene, whose
+    picture is mostly black by construction (no reference picture to judge
+    it by).
+  - **Slow**: the `textures` step of `shadow` and `refract` is slow
+    (the CPU depth resolve, `v3d71_depth_resolve`); the scenes draw.
+- **Item 14: met.** The whole dEQP-GLES2 tree ran from one origin/main
+  commit; its slices are the pi5 gles2 slices under `tools/cts/log/`
+  (`python3 -I tools/cts/slices.py state --board pi5` lists them). Every
+  not-pass case of them is named: `python3 -I tools/cts/slices.py families
+  --board pi5 --set gles2 --rules tools/cts/pi5-gles2-families/` classifies
+  each one into a family of that rules directory (for instance
+  `multisample`, `msrtt`, `clip-control`, `compressed-formats`,
+  `line-interpolation-window-space`, `flush-finish-timing`) and leaves none
+  unclassified. A new slice that adds a not-pass case outside these rules
+  makes the command say so; that case is then named or given an issue.
 - P11 (the scanout of a rendered frame) is in `rpi5-gl-scanout.md`.
 
 Sequence: 1 and 2 may start as soon as the cargo feature is in the tree

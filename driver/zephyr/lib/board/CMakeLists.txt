@@ -12,6 +12,11 @@ zephyr_include_directories(include common)
 # for the applications outside this repository that link it.
 add_subdirectory_ifdef(CONFIG_YAKOGL_GC_BOARD imx8mp)
 
+# The i.MX 8M Nano's GPU power-up (imx8mn/gc_power_imx8mn.c: a strong
+# gc_board_power_on over the crate's soc::imx8mn::gpu_power): every image with
+# the Vivante driver for the SoC (imx8mn/Kconfig).
+add_subdirectory_ifdef(CONFIG_YAKOGL_IMX8MN_GPU_POWER imx8mn)
+
 # The AM62P MAIN RTI0 self-arm (am62p/rti_arm.c), for the netboot images.
 if(CONFIG_YAKOGL_AM62P_RTI_SELF_ARM)
   zephyr_library_named(yakogl_board_am62p_rti)
@@ -23,6 +28,9 @@ endif()
 if(CONFIG_YAKOGL_NANOPC_T6)
   zephyr_library_named(yakogl_board_nanopc_t6)
   zephyr_library_sources(nanopc_t6/nanopc_t6.c nanopc_t6/t6_display_record.c)
+  # The result lines kept in DRAM across the reset, when the runner armed it.
+  zephyr_library_sources_ifdef(CONFIG_YAKOGL_NANOPC_T6_RESULT_REGION
+                               nanopc_t6/t6_result_region.c)
   zephyr_include_directories(nanopc_t6)
   add_dependencies(yakogl_board_nanopc_t6 yakogl_drivers_rust)
   # A GL image (the Mali OSAL in it) embeds the CSF firmware and hands it to
@@ -143,6 +151,21 @@ if(CONFIG_YAKOGL_OK3572_C)
     COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DOBJDUMP=${CMAKE_OBJDUMP}
             -DELF=${ZEPHYR_BINARY_DIR}/${KERNEL_ELF_NAME}
             -P ${CMAKE_CURRENT_SOURCE_DIR}/ok3572_c/check_early_hooks.cmake)
+  if(YAKOGL_WERROR)
+    zephyr_library_compile_options(-Werror)
+  endif()
+endif()
+
+# The Orange Pi Zero 2W glue (orangepi_zero2w/orangepi_zero2w.c: the SoC
+# watchdog over soc::h618 of the yakogl-drivers crate, armed at PRE_KERNEL_1,
+# the PSCI end): every image for the board (orangepi_zero2w/Kconfig).
+if(CONFIG_YAKOGL_ORANGEPI_ZERO2W)
+  zephyr_library_named(yakogl_board_orangepi_zero2w)
+  zephyr_library_sources(orangepi_zero2w/orangepi_zero2w.c)
+  zephyr_library_sources_ifdef(CONFIG_YAKOGL_ORANGEPI_ZERO2W_NOUA
+    orangepi_zero2w/noua.c orangepi_zero2w/ramlog.c)
+  add_dependencies(yakogl_board_orangepi_zero2w yakogl_drivers_rust)
+  zephyr_include_directories(orangepi_zero2w)
   if(YAKOGL_WERROR)
     zephyr_library_compile_options(-Werror)
   endif()
@@ -275,7 +298,8 @@ if(CONFIG_YAKOGL_BOARD)
   elseif(CONFIG_YAKOGL_BOARD_OK3572_C)
     zephyr_library_sources(ok3572_c/board_ok3572_c.c)
     zephyr_library_include_directories(ok3572_c "${_yb_repo}/src/osal")
-  elseif(CONFIG_YAKOGL_BOARD_IMX8MP)
+  elseif(CONFIG_YAKOGL_BOARD_IMX8MP OR CONFIG_YAKOGL_BOARD_IMX8MN)
+    # the i.MX 8M Nano: the same file without a screen (no YAKOGL_DRV_DISPLAY_IMX8MP)
     zephyr_library_sources(imx8mp/board_imx8mp.c)
   elseif(CONFIG_YAKOGL_BOARD_RPI4)
     zephyr_library_sources(rpi4/board_rpi4.c rpi4/rpi_mbox.c rpi4/fbcon.c rpi4/rpi_wdog.c)

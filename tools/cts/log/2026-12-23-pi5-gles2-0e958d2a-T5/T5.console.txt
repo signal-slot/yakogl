@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of image T5 at 0e958d2a (V3D 7.1, dEQP-GLES2): the whole Zephyr console of the row, relayed from the leased console, see README.md
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build 0e958d2a8
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+deqp: case filter 'dEQP-GLES2.functional.texture.size.2d.2048x2048_l8,dEQP-GLES2.functional.texture.size.2d.2048x2048_l8_mipmap,dEQP-GLES2.functional.texture.size.2d.2048x2048_rgb888,dEQP-GLES2.functional.texture.size.2d.2048x2048_rgb888_mipmap,dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba4444_mipmap,dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba8888,dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba8888_mipmap'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+osal(v3d71): PM watchdog armed (8009 ms left of its period)
+I: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664
+osal(v3d71): V3D 7.1, 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes (identify 0)
+osal(v3d71): ready: carve-out 112 MiB at phys 0x25d5000, GPU VA 0x181000..0x7100000
+yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.2048x2048_l8'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.2048x2048_l8
+v3d_deqp: case #0 P 238ms k0/7 c7080/12555 r0 dEQP-GLES2.functional.texture.size.2d.2048x2048_l8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.2048x2048_l8_mipmap'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.2048x2048_l8_mipmap
+v3d_deqp: case #1 P 165ms k0/7 c8448/13923 r0 dEQP-GLES2.functional.texture.size.2d.2048x2048_l8_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.2048x2048_rgb888'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.2048x2048_rgb888
+v3d_deqp: case #2 P 214ms k0/7 c19368/41227 r0 dEQP-GLES2.functional.texture.size.2d.2048x2048_rgb888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.2048x2048_rgb888_mipmap'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.2048x2048_rgb888_mipmap
+v3d_deqp: case #3 P 258ms k0/7 c24832/46691 r0 dEQP-GLES2.functional.texture.size.2d.2048x2048_rgb888_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba4444_mipmap'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba4444_mipmap
+v3d_deqp: case #4 P 359ms k0/7 c24832/46691 r0 dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba4444_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba8888
+v3d_deqp: case #5 P 230ms k0/7 c19368/46691 r0 dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba8888_mipmap'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba8888_mipmap
+v3d_deqp: case #6 P 277ms k0/7 c24832/46691 r0 dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba8888_mipmap
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        7/7 (100.0%)
+  Failed:        0/7 (0.0%)
+  Not supported: 0/7 (0.0%)
+  Warnings:      0/7 (0.0%)
+  Waived:        0/7 (0.0%)
+deqp: done: 7 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 7 cases begun, 7 with a result, 0 without
+v3d_deqp DONE, all passed: build 0e958d2a8, filter 'dEQP-GLES2.functional.texture.size.2d.2048x2048_l8,dEQP-GLES2.functional.texture.size.2d.2048x2048_l8_mi...
+  7 cases in 1741 ms, record at 1 s after boot, reset at ~250 s
+  totals: P 7  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 7 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+  summary: 7 cases begun, 7 with a result, 0 without
+  keep region (KiB, of 1024): after #0 0, most 0 at #0, last 0, high-water 7; slowest #4 359 ms
+  carve-out (KiB, of 114172): after #0 7080, last 24832, high-water 46691
+  jobs: slow in 0 cases; no job hung or timed out
+osal(v3d71): jobs 7 submitted, 7 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+osal(v3d71): carve-out 2528000 bytes used now, 47811584 at most, of 116912128; 0 frees held; 0 allocations refused for lack of GPU memory
+osal(v3d71): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+log: 0 causes logged once, 0 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 PPPPPPP
+driver: yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+driver: yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+v3d_deqp: build 0e958d2a8 DONE, all passed: 7 cases, P 7 F 0 R 0 N 0 other 0

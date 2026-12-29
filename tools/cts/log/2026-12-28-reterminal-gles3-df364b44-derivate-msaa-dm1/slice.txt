@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-28-reterminal-gles3-df364b44-derivate-msaa-dm1: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=gles3
+commit=df364b44d47f98c7e6e20800e9d2f6f55ce18e49
+date=2026-12-28
+result=cases
+listed=all
+scope=derivate-msaa-dm1: image DM1 of tools/cts/reterminal-derivate-msaa-tree.txt (shaders.derivate dfdx, dfdy and fwidth: fbo_msaa2, fbo_msaa4, fastest.fbo_msaa4, nicest.fbo_msaa4), built with MSAA_FBO=1 (msaa-fbo=ON, CONFIG_YAKOGL_MSAA_FBO=y), console through the image's RAM ring; measured on the reTerminal (CM4), not on the Raspberry Pi 4

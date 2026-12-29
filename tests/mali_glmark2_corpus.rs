@@ -11,6 +11,11 @@
 //! test prints a SKIP line and returns; a directory `GLMARK2_CORPUS` names
 //! must hold the corpus, or the test fails.
 //!
+//! In the gate, what this file reads of glmark2 is checked by the corpus row
+//! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
+//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
+//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_corpus -- --nocapture
 //! MALI_GLMARK2_WRITE=1 cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_corpus -- --nocapture

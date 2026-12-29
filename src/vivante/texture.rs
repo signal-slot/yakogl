@@ -167,6 +167,13 @@ pub fn gc_texfmt(format: u8) -> GcTexfmt {
          * (:118). A stray binding samples the black texel, by name, rather
          * than its bytes read as A8B8G8R8. */
         GLES_TEXFMT_R8 | GLES_TEXFMT_RG8 => f.decoded = false,
+        /* an owned depth texture's storage (GLES_TEXBIND_OWNED_DEPTH), never
+         * a binding's `format`: the binding keeps the GL core's R32F, and
+         * which descriptor samples the D24S8 words is the binding's `owned`
+         * question, not this class's. Mesa's row for the storage would be
+         * D24X8 with no INT_FILTER (etnaviv_format.c:180, :320); a stray
+         * binding of the class samples the black texel, by name. */
+        crate::backend::GLES_TEXFMT_D24S8 => f.decoded = false,
         /* the compressed sRGB blocks: the block row of the linear twin
          * (etnaviv looks a format up by its linear twin, etnaviv_format.c:278,
          * so SRGB8_ETC2 is EXT_NONE as ETC2_RGB8 is, :244, and
@@ -217,6 +224,8 @@ pub fn wide128_plane_format(format: u8) -> Option<GcTexfmt> {
 }
 
 pub use yakogl_core::gpu::vivante::wide128_sampled;
+
+pub use yakogl_core::gpu::vivante::float_depth_compare;
 
 pub use yakogl_core::gpu::vivante::GC_HW_SAMPLER_SLOTS;
 
@@ -296,10 +305,23 @@ fn unorm_format(format: u8) -> GcTexfmt {
 pub fn descriptor_swizzle(fmt: &GcTexfmt, t: &GlesTextureBind) -> [u32; 4] {
     const _: () = assert!(GC_SWIZZLE_0 == 4 && GC_SWIZZLE_1 == 5);
     let lum = t.depth_luminance != 0;
+    /* D24X8 has one channel, the depth: GL's (d, 0, 0, 1) reads 0 in G and B
+     * (Mesa's state tracker hands etnaviv the view swizzle (X, 0, 0, 1) for
+     * a depth texture); the luminance one (d, d, d, 1) reads R there */
+    let depth = fmt.format == super::depth_sample::GC_TEX_FORMAT_D24X8 && fmt.format_ext == 0;
+    let gb = |c| {
+        if lum {
+            GC_SWIZZLE_R
+        } else if depth {
+            GC_SWIZZLE_0
+        } else {
+            c
+        }
+    };
     let base = [
         GC_SWIZZLE_R,
-        if lum { GC_SWIZZLE_R } else { GC_SWIZZLE_G },
-        if lum { GC_SWIZZLE_R } else { GC_SWIZZLE_B },
+        gb(GC_SWIZZLE_G),
+        gb(GC_SWIZZLE_B),
         if fmt.no_alpha || t.no_alpha != 0 { GC_SWIZZLE_1 } else { GC_SWIZZLE_A },
     ];
     if is_wide128(t.format) {
@@ -331,7 +353,20 @@ pub const SEAMLESS_CUBE_MAP: bool = !crate::REPORT_ES2;
 /// planes ([`wide128_plane_format`]; Mesa copies the descriptor whole,
 /// etnaviv_texture_desc.c:404-410).
 pub fn format_words(t: &GlesTextureBind, tiled: bool) -> [u32; 3] {
-    let mut fmt = wide128_plane_format(t.format).unwrap_or_else(|| gc_texfmt(t.format));
+    format_words_as(t, tiled, false)
+}
+
+/// [`format_words`], with `depth24` naming `TEXTURE_FORMAT_D24X8` in place
+/// of `t`'s class: an owned depth texture's D24S8 storage
+/// (`GLES_TEXBIND_OWNED_DEPTH`, owned_desc.rs), or a linear depth texture
+/// sampled with a compare from its D24X8 copy (tiled_copy.rs
+/// [`super::tiled_copy::depth24`]).
+pub(super) fn format_words_as(t: &GlesTextureBind, tiled: bool, depth24: bool) -> [u32; 3] {
+    let mut fmt = if depth24 {
+        gc_texfmt(super::depth_sample::GC_TEXFMT_DEPTH_VIEW)
+    } else {
+        wide128_plane_format(t.format).unwrap_or_else(|| gc_texfmt(t.format))
+    };
     /* the channel order is the storage's, even when a tiled copy is sampled */
     /* B,G,R,A texels (an XRGB8888 image, or a texture a draw rendered into:
      * the GL core converted it then and says so in `bgra`) take the format
@@ -463,6 +498,23 @@ fn build_descriptor(f: &mut GcFrame, slot: u32, t: &GlesTextureBind, plane: u32)
 
 /// The words of `t`'s descriptor into `desc` (all zero on entry).
 fn fill_descriptor(desc: &mut DescWords, t: &GlesTextureBind, plane: u32) {
+    /* a binding whose storage this back end owns (owned.rs) is that one
+     * TILED resource: Mesa's words for it (owned_desc.rs), plane 1 the
+     * companion's. The levels are the ones the binding hands over, through
+     * BASELOD's base level; each is where the storage's layout has it. */
+    if t.owned != 0 {
+        let levels = t.mip_levels.max(t.base_level.saturating_add(1)).clamp(1, super::owned::MAX_LEVELS as u8);
+        let words = super::owned::bind_layout(t, levels)
+            .and_then(|l| super::owned_desc::owned_descriptor(&l, t, t.base_gpu))
+            .and_then(|d| if plane == 1 { d.companion } else { Some(d.words) });
+        if let Some(w) = words {
+            *desc = w;
+            return;
+        }
+        /* never for a binding the GL core marked: its layout is this
+         * module's own answer */
+        crate::glog_once!("vivante: an owned binding has no owned descriptor (format {})", t.format);
+    }
     let fmt = wide128_plane_format(t.format).unwrap_or_else(|| gc_texfmt(t.format));
     /* a mipmapped layered texture, and one with 64-bit texels, is sampled
      * from its tiled copy (tiled_copy.rs) */
@@ -538,17 +590,22 @@ fn fill_descriptor(desc: &mut DescWords, t: &GlesTextureBind, plane: u32) {
         return;
     }
 
-    /* dtpu mode 3's SUPER_TILED copy of a depth surface (depth_sample.rs
-     * `copy_binding`): TILED addressing with HALIGN SUPER_TILED, the words of
-     * `depth_sample::copy_sampler_words` */
-    let depth_copy = t.format == super::depth_sample::GC_TEXFMT_DEPTH_COPY;
-    let tiled = fmt.compressed || copy.is_some() || depth_copy;
-    let [config0, config1, config2] = format_words(t, tiled);
+    /* a SUPER_TILED depth surface sampled in place (depth_sample.rs
+     * `tiled_view_binding`): TILED addressing with HALIGN SUPER_TILED, the
+     * words of `depth_sample::copy_sampler_words` */
+    let super_tiled_depth = t.format == super::depth_sample::GC_TEXFMT_DEPTH_COPY;
+    let tiled = fmt.compressed || copy.is_some() || super_tiled_depth;
+    /* a depth texture under a compare is sampled from its D24X8 copy, the
+     * only depth format the texture engine compares (tiled_copy.rs
+     * `depth24`, docs/notes/gc-shadow-compare.md section 9); a lookup with
+     * no copy (no CPU view) keeps the R32F words */
+    let depth24 = copy.is_some() && super::tiled_copy::depth24(t);
+    let [config0, config1, config2] = format_words_as(t, tiled, depth24);
     desc[GC_TEXDESC_CONFIG0 as usize / 4] = config0;
     /* a copy the resolve engine made is padded to 16x4 (tiled_copy.rs
      * `rs_fits`), Mesa's TILED layout when the RS may touch it
      * (etnaviv_resource.c:382) */
-    let halign = copy.map_or(if depth_copy { GC_TEXTURE_HALIGN_SUPER_TILED } else { 0 }, |(_, _, _, h)| h);
+    let halign = copy.map_or(if super_tiled_depth { GC_TEXTURE_HALIGN_SUPER_TILED } else { 0 }, |(_, _, _, h)| h);
     desc[GC_TEXDESC_CONFIG1 as usize / 4] = config1 | texdesc_halign(halign);
     desc[GC_TEXDESC_CONFIG2 as usize / 4] = config2;
     /* A block format's rows are rows of blocks, not of texels: the GL core
@@ -580,7 +637,7 @@ fn fill_descriptor(desc: &mut DescWords, t: &GlesTextureBind, plane: u32) {
         /* the copy's level-0 layer, tile-padded */
         Some((_, _, slice, _)) => slice,
         /* a 64x64-padded level's layer (etnaviv_resource.c:331) */
-        None if depth_copy => {
+        None if super_tiled_depth => {
             desc[GC_TEXDESC_LINEAR_STRIDE as usize / 4] * super::layout::align_up(t.height, super::layout::SUPER_TILE)
         }
         None => {
@@ -727,7 +784,11 @@ fn emit_slot(f: &mut GcFrame, out: &mut DrawSlots, slot: u32, t: &GlesTextureBin
      * its companion slot -- or, with no companion slot or no copy, the black
      * texel in both, by name. */
     let wide = wide128_sampled(t);
-    let planes = wide && companion.is_some() && super::tiled_copy::lookup(t, super::backend::gc_kick_id()).is_some();
+    /* the planes are the tiled copy's, or the storage's own when the back
+     * end owns its layout (owned.rs) */
+    let planes = wide
+        && companion.is_some()
+        && (t.owned != 0 || super::tiled_copy::lookup(t, super::backend::gc_kick_id()).is_some());
     let undecoded = t.incomplete == 0 && !gc_texfmt(t.format).decoded && !planes;
     if undecoded && wide {
         crate::glog_once!(
@@ -765,7 +826,13 @@ fn emit_slot(f: &mut GcFrame, out: &mut DrawSlots, slot: u32, t: &GlesTextureBin
     let view;
     let t = if t.depth_id != 0 && t.incomplete == 0 {
         match super::depth_sample::binding(t, super::backend::gc_kick_id()) {
-            Ok(v) => {
+            Ok(mut v) => {
+                /* a view of another surface (the PE's, or its RS copy) is
+                 * not the texture's owned storage the binding's `owned`
+                 * names (an owned depth texture, GLES_TEXBIND_OWNED_DEPTH) */
+                if v.base_gpu != t.base_gpu {
+                    v.owned = crate::backend::GLES_TEXBIND_LINEAR;
+                }
                 view = v;
                 &view
             }
@@ -849,10 +916,14 @@ fn emit_slot(f: &mut GcFrame, out: &mut DrawSlots, slot: u32, t: &GlesTextureBin
 /// filter becomes NEAREST, as Mesa does for a depth view
 /// (etnaviv_texture_desc.c:324-328; only a depth texture has a compare mode
 /// in GL). MIN and MAG stay: the texture engine filters the compare results
-/// (PCF). `compare_op & 8` (fixed-point depth) does not reach the word: the
-/// texture engine compares fixed and float depth alike in this first cut
-/// (the note's 4.1; float depth's unclamped compare is the shader route,
-/// not done). Under GL_NONE (bit 4) the word is what it was before compares.
+/// (PCF). `compare_op & 8` (fixed-point depth) does not reach the word. A
+/// float depth binding the shader compares (`float_depth_compare`, the
+/// note's section 10) keeps the same word on its `EXT_R32F` texels, as
+/// Mesa's sampler state keeps the compare for its emulated `Z32_FLOAT`
+/// (etnaviv_texture_desc.c:112-113 reads the gallium state, not the
+/// format): the engine does not compare on that format (x2-gles3-rerun4),
+/// and the plain look-up the shader makes hands it no reference. Under
+/// GL_NONE (bit 4) the word is what it was before compares.
 ///
 /// Only a depth binding compares ([`compares_depth`]): ES 3.0.6 3.8.15 applies
 /// the compare mode to a DEPTH_COMPONENT or DEPTH_STENCIL texture alone, and
@@ -862,6 +933,11 @@ fn emit_slot(f: &mut GcFrame, out: &mut DrawSlots, slot: u32, t: &GlesTextureBin
 /// COMPARE_REF_TO_TEXTURE.
 fn samp_ctrl0_word(t: &GlesTextureBind, uwrap: u32, vwrap: u32, wwrap: u32) -> u32 {
     let compare = compares_depth(t);
+    /* an owned depth texture is sampled as D24X8 (owned_desc.rs), a format
+     * the engine compares on: where the shader compares a float depth
+     * (`float_depth_compare`, keyed per draw by the GL core) the engine must
+     * not compare first, or the shader would compare the engine's 0/1 */
+    let engine_compare = compare && !shader_compares_owned_depth(t);
     let mip = match t.mip_filter {
         2 if compare => GC_TEX_FILTER_NEAREST,
         2 => GC_TEX_FILTER_LINEAR,
@@ -876,7 +952,7 @@ fn samp_ctrl0_word(t: &GlesTextureBind, uwrap: u32, vwrap: u32, wwrap: u32) -> u
         | samp_mag(if t.linear_filter != 0 { GC_TEX_FILTER_LINEAR } else { GC_TEX_FILTER_NEAREST })
         | GC_SAMP_CTRL0_UNK21
         | if int_filter_wanted(t) { GC_SAMP_INT_FILTER } else { 0 }
-        | if compare {
+        | if engine_compare {
             GC_SAMP_COMPARE_ENABLE | samp_compare_func(GC_COMPARE_FUNC[(t.compare_op & 7) as usize])
         } else {
             0
@@ -886,14 +962,26 @@ fn samp_ctrl0_word(t: &GlesTextureBind, uwrap: u32, vwrap: u32, wwrap: u32) -> u
 /// Does the texture engine compare for `t`: GL_COMPARE_REF_TO_TEXTURE
 /// (`compare_op` bit 4 clear) on a depth binding? A depth texture is the R32F
 /// class here (src/gl/texture.rs stores every DEPTH_COMPONENT* and
-/// DEPTH*_STENCIL8 texture as `GLES_TEXFMT_R32F`), or depth_sample.rs's D24X8
-/// view or copy of the depth surface.
+/// DEPTH*_STENCIL8 texture as `GLES_TEXFMT_R32F`), sampled from its owned
+/// D24S8 storage as D24X8 (owned_desc.rs, `GLES_TEXBIND_OWNED_DEPTH`), or,
+/// not owned, under a compare from its D24X8 tiled copy (tiled_copy.rs
+/// `depth24`), or depth_sample.rs's D24X8 view or copy of the depth surface.
 fn compares_depth(t: &GlesTextureBind) -> bool {
     t.compare_op & 16 == 0
         && matches!(
             t.format,
             GLES_TEXFMT_R32F | super::depth_sample::GC_TEXFMT_DEPTH_VIEW | super::depth_sample::GC_TEXFMT_DEPTH_COPY
         )
+}
+
+/// Does the shader, not the texture engine, compare the shadow look-ups of
+/// an owned depth texture (`GLES_TEXBIND_OWNED_DEPTH`)? A float depth under
+/// a compare ([`float_depth_compare`]) in a build with the in-process
+/// compiler, which alone keys the shader compare (gl/draw.rs
+/// `shadow_compares`). Its plain D24X8 look-up hands the shader the depth;
+/// the reference stays unclamped (ES 3.0.6 3.8.15.1).
+fn shader_compares_owned_depth(t: &GlesTextureBind) -> bool {
+    t.owned == crate::backend::GLES_TEXBIND_OWNED_DEPTH && cfg!(feature = "shaderc-online") && float_depth_compare(t)
 }
 
 /// SAMP_LOD_MINMAX for `t`: GL_TEXTURE_MIN_LOD and GL_TEXTURE_MAX_LOD

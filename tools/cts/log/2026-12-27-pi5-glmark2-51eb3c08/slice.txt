@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-27-pi5-glmark2-51eb3c08: tools/cts/board-stage.sh pi5 common (PI5_COMMON_GM=1), the GM row; what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=pi5
+set=glmark2
+commit=51eb3c0816b2b11f3de31fd1d5ff9efd9e8fcb2c
+date=2026-12-27
+result=cases
+value=ms
+scope=glmark2's 33 default scenes, --off-screen 800x600, through src/v3d's 7.1 table (CONFIG_YAKOGL_GPU_V3D71, gpu-v3d71) with the product texture path

@@ -1,0 +1,13 @@
+block0 {
+        r0 = FADD.v2f16 r4, r0
+        r1 = FADD.v2f16 r5, r1
+        r2:r3 = LD_VAR_IMM.v4.store.f16.center fau.y, index:2
+        r0 = FADD.v2f16 r0, r2
+        r1 = FADD.v2f16 r1, r3
+        r2:r3 = LD_VAR_IMM.v4.store.f16.center fau.y, index:3
+        r0 = FADD.v2f16 r0, r2
+        r1 = FADD.v2f16 r1, r3
+        r60 = ATEST r60, r1.h11, atest-param
+        r48 = BLEND.f16 r0:r1, r60, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

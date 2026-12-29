@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The vertex shader of dEQP-GLES2.functional.shaders.operator.angle_and_trigonometry.atan2.mediump_float_fragment as dEQP-GLES2 writes it: taken verbatim from the DEQP_ES2_PROGRAMS harvest (tools/cts/deqp-es2-programs.sh, program f298e91f60c33553) at VK-GL-CTS 93bca01.

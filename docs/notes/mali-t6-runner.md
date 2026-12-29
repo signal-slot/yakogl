@@ -83,6 +83,7 @@ directory inside a checkout only when git ignores it.
 | `hang` | started, but neither an end nor a reset before the capture closed or the row timeout passed |
 | `console-lost` | the board came back into Armbian after the row (`meta.txt` `back=1`, or `record.txt`'s "back in Armbian" line, and no `rc_cycle=5`), but the capture holds no end marker: it has no start (`noboot` otherwise) or stops before the end. The row finished and its console went silent (#11686). It is neither a pass nor a fail |
 | `noboot` | no line of the image at all |
+| `bridge-loss` | with liveness on (`T6_LIVE_S`): the markers skipped or stopped before the image's `end` marker, or none came. The console did not prove what the row did ("Is the console alive?", below) |
 
 `seconds` is the image's uptime at the end or reset line (or the elapsed
 time for a timeout). `P/F/NS/W` comes from
@@ -137,6 +138,228 @@ rows). A busy adapter now shows as a console that produces no bytes
 (`t6-console-pty.py` retries it and says so in the stream), so the row ends
 `console-lost` or `noboot`, not as a refusal with rc 3. `--dry-run` starts no
 session. The raw capture has no host arrival times yet.
+
+### Is the console alive? End-to-end markers, not the adapter's flag
+
+The adapter can lose bytes now and then while it still reports a
+connection (plan #435's items t6-console-probe and t6-bridge-marker). Its
+`connected` state, and a console command that keeps running, prove nothing
+about the bytes of a row. A tree run would then lose rows and not know it.
+Fixing the adapter is a person's job. The runner checks the link itself
+with markers that only the target can make:
+
+- **The marker.** The target prints `T6LIVE <seq> <ms>` at a fixed cadence:
+  `seq` counts up by one from the start of the image, `ms` is its uptime.
+  The last marker before the image stops on purpose (its PSCI reset back to
+  Linux, or the feeder's stop before WDT0) is `T6LIVE <seq> <ms> end`. The
+  bridge reads the marker anywhere in a line (an ISR's printk can land in
+  the middle of another line) and across two reads. It never asks for a
+  marker, because it writes nothing to the console (the T6's console is a
+  root shell in Armbian).
+- **The check** (`tools/cts/t6-console-pty.py`, on with `T6_LIVE_S=<cadence>`).
+  After a marker that is not an `end` one, the next is due. There are three
+  kinds of loss: the sequence skips (markers lost while the link stayed up,
+  the case the adapter's flag hides); no marker for three cadences (a
+  silent link); or the console command ends. A sequence that starts again
+  lower is a new boot, not a loss. Silence after `end` is the target's own
+  stop. On a loss the bridge writes `#### t6-console-pty: bridge-loss:
+  <why>` into the row's stream. The pty is local, so that line reaches the
+  row's `uart.log` even when the link does not. Each reader session (one row
+  of the runner) ends as `observed`, `bridge-loss` or `no-marker`.
+  `T6_LIVE_LOG` (`<out-dir>/liveness.log` under `--run`) keeps every gap,
+  loss and session verdict with the host's time.
+- **The row's verdict** (`t6-deqp-images.sh --run`, through
+  `t6-console-pty.py --row-liveness`). A row whose console holds a
+  bridge-loss line is `bridge-loss`, even if its end line came through
+  after the gap, because lines may be missing. So is a row with no marker at
+  all while `T6_LIVE_S` is set, unless it is `noboot`. A row counts as seen
+  only when its markers came end to end. `bridge-loss` is neither a pass nor
+  a fail, and neither a hang nor a reset. The `console:` line counts it on
+  its own, and `--rerun-lost-of` takes it, as it takes `console-lost`.
+  Markers that kept coming until the capture stopped, with no end line,
+  leave a `hang` as it is: the link was alive, so the image really did not
+  end.
+- **What it is not.** It is not a retry and widens no limit. A row is not
+  stopped or run again because of a loss. The bridge names the loss and the
+  row runs to its own end. Whether the board came back into Armbian is still
+  judged over ssh, and a board that does not come back still stops the tree.
+  A hard hang that stops the target's interrupts also stops its markers. The
+  console cannot tell that apart from a dead link, so such a row is
+  `bridge-loss` (not seen), and the ssh check gives the hang.
+- **Where it works.** Only on the one console session (`T6_CONSOLE_CMD` or
+  the lease). With `T6_UART` / `BOARD_UART` opened per row, `T6_LIVE_S` is
+  refused. The image prints the marker
+  (see "The image side" below); an image built before that, such as one
+  built at 750dec0b9, prints none, and with `T6_LIVE_S` set every row of it
+  would be `bridge-loss`, which is the right verdict for a run that cannot
+  prove its rows. Leave `T6_LIVE_S` unset for such an image: the runner
+  does not detect the image's age, so "no marker" there means "not proven",
+  never a pass.
+
+### The image side: where the markers come from
+
+`feed_tick` in `driver/zephyr/lib/board/nanopc_t6/nanopc_t6.c` (the 1 s
+feeder timer) prints `T6LIVE <seq> <ms>` every
+`CONFIG_YAKOGL_NANOPC_T6_LIVE_TICKS` ticks (its Kconfig help carries the
+same pairing; 0 prints none). `seq` is one atomic counter, so the markers of
+the feeder and of the end never repeat or skip. The `end` marker is printed
+in two places, each just before the line that stops the image:
+`t6_reset_to_linux` before the PSCI SYSTEM_RESET line, and `feed_tick`
+before "feeding stopped". The pairing is by design: the runner's
+`T6_LIVE_S` is the image's tick count times the feeder's period (1 s), so
+the two numbers are set together. A larger `T6_LIVE_S` than the image's
+cadence only delays the loss verdict; a smaller one makes the bridge call a
+healthy link silent. The WDT proof image has no feeder and prints none.
+
+Self-test, no board: `tools/cts/t6-console-liveness-selftest.sh` (a gate
+row of its own). It covers the logic with a clock of its own, the bridge
+between a fake console and a reader on its pty, and a two-row tree through
+`--run` with a fake `board.sh`.
+
+## The result region: results kept in DRAM across the reset
+
+The serial console bridge cannot be trusted for a tree run (plan #435's
+item t6-bridge-live-probe), and fixing the adapter needs a person. The
+image therefore also keeps its result lines in a region of DRAM that the
+PSCI SYSTEM_RESET back into Armbian does not clear. After the reset the
+runner reads the region over ssh and decodes it into the row's console
+text. This is design (a) of plan #435's item t6-result-path-read: Linux's
+memory map stays as it is, and the region lies below the image's window,
+outside every range the image or `nanopc-t6.sh` loads. The UART still
+carries every line, so the console stays a second record.
+
+The image side is `driver/zephyr/lib/board/nanopc_t6/t6_result_region.c`
+(`CONFIG_YAKOGL_NANOPC_T6_RESULT_REGION`, on by default, with `_ADDR` and
+`_SIZE`). The region is not in the image's devicetree
+(`driver/boards/friendlyarm/nanopc_t6/nanopc_t6.dts`). The image maps it
+only through this file, as device memory (uncached), and a build assert
+keeps it outside `zephyr,sram`.
+
+### Layout
+
+The region starts at physical `0x118000` and is `0xe0000` bytes long
+(`0x118000`-`0x1f7fff`). Every word is 32 bits, little endian.
+
+Why not `0x110000`, where the region first lay: BL31 keeps its 32 KiB log ring
+at `0x110000`-`0x117fff` and SCMI shmem sits at `0x10f000`, so the first
+region overlapped firmware that writes across the reset. The new base was
+proven by t6-memres-region-read on the board's Armbian: the range was filled
+with a nonce pattern through `/dev/mem`, read back with no mismatch, the board
+reset through PSCI SYSTEM_RESET (`systemctl reboot`), and the range compared
+after boot, twice with different nonces. `0x118000`-`0x1fdfff` came back
+unchanged; the only page that changed was `0x1fe000` (the ATAGs), so the region
+ends below it. Nothing above `0x200000` in low DRAM is free (Linux System RAM
+or reservations). The proof used Linux's reset, not a Zephyr image;
+t6-memres-probe2 is the first check over kexec, Zephyr and PSCI.
+
+| Offset | Size | What | Written by |
+| --- | --- | --- | --- |
+| `0x000` | `0x20` | header slot A | the image |
+| `0x020` | `0x20` | header slot B | the image |
+| `0x040` | `0x10` | arm block | the runner, before the jump |
+| `0x050` | `0xb0` | unused | nobody |
+| `0x100` | up to the end | data: the kept lines, each with its `\n` | the image |
+
+A header slot:
+
+| Offset in the slot | Field |
+| --- | --- |
+| `+0x00` | magic `0x48523654` (`"T6RH"`) |
+| `+0x04` | `seq`: the header's number, 1 for the first one of a run |
+| `+0x08` | `len`: the bytes of data from `0x100` |
+| `+0x0c` | `data_fnv`: FNV-1a 32 over those `len` bytes |
+| `+0x10` | `lines`: the lines stored |
+| `+0x14` | `lost`: kept lines that were not stored (no room left, or longer than 512 bytes) |
+| `+0x18` | `nonce`: the arm block's nonce this run was armed with |
+| `+0x1c` | `check`: FNV-1a 32 over the 28 bytes `+0x00` to `+0x1b` |
+
+The arm block:
+
+| Offset in the block | Field |
+| --- | --- |
+| `+0x00` | magic `0x41523654` (`"T6RA"`) |
+| `+0x04` | `nonce`, chosen by the runner, new for each jump |
+| `+0x08` | `check`: FNV-1a 32 over the 8 bytes `+0x00` to `+0x07` |
+| `+0x0c` | 0 |
+
+FNV-1a 32 is the hash of the case filter's short line (offset basis
+`0x811c9dc5`, prime `0x01000193`, one byte at a time). A check covers the
+words in their little-endian bytes.
+
+### What the image does
+
+- **Not armed.** If the arm block's magic or check is wrong, the image
+  writes nothing to the region and prints `t6: result region 0x<size>@0x<addr>
+  not armed: left as it is`. This covers an image started without an arm,
+  a runner that predates the region, and a cold boot with whatever the DRAM
+  holds.
+- **Armed** (at PRE_KERNEL_1 97: after the UART console, before the console
+  pace at 98). The image clears slot B's magic and check, then writes slot A
+  with `seq` 1, `len` 0 and the arm's nonce. It then puts a printk and
+  stdout hook in front of the console, and prints `t6: result region ...
+  armed (nonce 0x<nonce>) ...`, a line that is kept like any `t6:` line.
+- **Kept lines.** The hook passes every byte on to the UART and gathers
+  lines. Thread context and interrupt context each have their own buffer,
+  because the feeder's printk can arrive in the middle of a thread's line.
+  `\r` is dropped. A line is kept when it starts with one of `deqp: `,
+  `t6: `, `t6_deqp: `, `T6:`, `*** Booting Zephyr OS`, `board: `, `E: ` or
+  `yakogl-refusal:` (`s_keep[]` in the file). Those are the dEQP result
+  lines `deqp: <Status> <case>`, the case filter, `deqp: done:` and `deqp:
+  OK|FAILED`, the start, end and reset lines that `t6-console-row.py`
+  judges, Zephyr's fatal error lines and the refusal lines that the cause
+  map reads. `T6LIVE` markers and other log lines are not kept.
+- **Each kept line** is appended to the data area with its `\n`. Then the
+  next header (`seq + 1`) is written. The header numbered `n` goes into
+  slot A when `n` is odd and into slot B when `n` is even. The check is
+  written last, after a barrier. A line that has no room left, or is longer
+  than 512 bytes, is not stored. It only raises `lost`, and a header is
+  written for it too.
+
+The data only grows, and the slot that is not being written always holds
+the last good header. A reset in the middle of a write can therefore lose
+at most the line being written.
+
+### What a reader does (the runner's side, not in the image)
+
+1. Before the jump, write the arm block with a new nonce. The image reads
+   it uncached, so the write must reach DRAM before the jump (an uncached
+   mapping of the range, or a clean of the lines written).
+2. After the board is back in Armbian, read the region. A slot is valid
+   when its magic and check are right, its nonce is the arm's, `len` is at
+   most `0xe0000 - 0x100`, and the FNV-1a 32 of `data[0, len)` equals
+   `data_fnv`. Of the valid slots, take the one with the higher `seq`. If
+   no slot is valid, the image did not run armed (`noboot`, or an image
+   without the region). Never read that as an empty pass.
+3. `lost` not 0 means that lines are missing from the record. The row is
+   then not whole, as with a console loss.
+
+### The runner's option: T6_RESULT_PATH=memres
+
+`t6-deqp-images.sh --run` takes the rows from the region with
+`T6_RESULT_PATH=memres`; `console` (or unset) keeps the console path above,
+and any other value is exit 2. With memres the script wraps `board.sh`'s
+runner (`T6_RUNNER`, default `nanopc-t6.sh`). It uses the same `BOARD_HOST`
+or lease as the run, and `mmio_rd` (an `O_SYNC` mapping of `/dev/mem`, copied
+to a fresh directory on the board for each step). Before each jump it zeroes
+both header slots, so a slot left by an earlier row never passes for this
+one. It then writes the arm block with a new nonce, magic last, and reads
+the 20 words back. A failed arm is a refusal before the jump: exit 3, and the
+tree stops there. Once the runner's record says the board is back in Armbian,
+the script reads the whole region into `memres-region.bin` and runs
+`t6-memres-decode.py`, which writes `image-console.txt`. `memres.txt` records
+the nonce and what the arm, the read and the decode did. The run directory's
+`console.txt` is then the decoded text (the UART capture stays `uart.log`).
+The verdict, `console-rows.tsv` and `t6-tree-slice.py` read it, and the
+bridge's liveness is not asked, so a dead or flaky bridge does not fail the
+row. A row with no decoded text (no valid header, or a failed read) is judged
+from its console as before, never as an empty pass. `nanopc-t6.sh` still
+proves the UART path before each jump when a console is given.
+
+The region must still be proven on the board. Two things need proof:
+Armbian lets the runner read and write the range, and no firmware or
+kernel driver writes into the range between the image's reset and the
+read. That is plan #435's item t6-memres-probe. The host decoder and the
+runner change are the items t6-memres-decode and t6-memres-runner.
 
 ### Rerunning the rows whose console was lost
 
@@ -211,6 +434,8 @@ detail column of such a slice is empty. Self-test: `tools/cts/t6-tree-slice-self
   last row, and the resume is checked. A second tree has a row with a lost
   console (`console-lost`, counted on its own), then the rerun of the listed
   rows (`--rows`, `--rerun-lost-of`, `--dry-run`) and the `--merge`.
+- `tools/cts/t6-console-liveness-selftest.sh` (a gate row of its own): the
+  end-to-end markers and the `bridge-loss` verdict (above).
 - `tools/cts/t6-deqp-run-selftest.sh` (a gate row of its own): the console through
   `t6-console-pty.py`, the lease variables, the hang and busy stops,
   `INCOMPLETE.txt` and the resume. `records/nanopc-t6` is the default.

@@ -158,8 +158,16 @@ const DESIGN: &[&str] = &[
 /// (src/shaderc/online/nir/from_ir/lanes.rs), and the local array read at
 /// a run-time index in scratch memory
 /// (src/shaderc/online/nir/lower_explicit_io.rs).
-const SNIR_EQUAL: &[&str] =
-    &["mat2_dynwrite", "mat2_subscript", "tmp_dynwrite", "tmp_float_const", "vec2_dynwrite", "vec2_subscript"];
+const SNIR_EQUAL: &[&str] = &[
+    "mat2_dynwrite",
+    "mat2_subscript",
+    "tmp_array",
+    "tmp_dynwrite",
+    "tmp_float_const",
+    "vec2_dynwrite",
+    "vec2_subscript",
+    "vec_subscript",
+];
 
 fn reference(name: &str) -> mali_ref::Reference {
     mali_ref::Reference::load(&format!("deqp_vsunif_{name}"))
@@ -406,7 +414,8 @@ fn vec2_subscript() {
 /// (`mali_ref::assert_contract_with`): [`MATCHED`], and with the shader NIR
 /// path [`SNIR_EQUAL`], stay byte-equal; the rest of [`DIFFERS`] keeps
 /// compiling; every other reference compiles or is refused as a gap. A
-/// reference that gets better is printed, not a failure.
+/// reference of [`DIFFERS`] that gets byte-equal fails
+/// the contract: move it to [`MATCHED`] (or [`SNIR_EQUAL`]).
 #[test]
 fn contract() {
     let snir = if cfg!(feature = "mali-shader-nir") { SNIR_EQUAL } else { &[] };

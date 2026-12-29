@@ -8,16 +8,18 @@
  *       drained around the first frames of one named scene
  *       (CONFIG_GLMARK2_HWPERF_DRAIN: the scene is named and the driver has
  *       CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF);
- *   CONFIG_GLMARK2_PVR_WAIT_RERING         pvr_render_wait_rering = true.
+ *   CONFIG_GLMARK2_PVR_WAIT_RERING         pvr_render_wait_rering = true;
+ *   CONFIG_GLMARK2_REATTACH_SAME_KEEPS     only the options line names it (main.cpp sets the guard).
  *
- * With neither, GM_HWPERF_SCENE is not defined, gm_hwperf_scene.c is not
+ * With none of them, GM_HWPERF_SCENE is not defined, gm_hwperf_scene.c is not
  * compiled and main.cpp has none of the calls: the image is the one of before
  * the options.
  */
 #ifndef GM_HWPERF_SCENE_H
 #define GM_HWPERF_SCENE_H
 
-#if defined(CONFIG_GLMARK2_HWPERF_SCENE_ASKED) || defined(CONFIG_GLMARK2_PVR_WAIT_RERING)
+#if defined(CONFIG_GLMARK2_HWPERF_SCENE_ASKED) || defined(CONFIG_GLMARK2_PVR_WAIT_RERING) || \
+    defined(CONFIG_GLMARK2_REATTACH_SAME_KEEPS)
 #define GM_HWPERF_SCENE 1
 
 #ifdef __cplusplus

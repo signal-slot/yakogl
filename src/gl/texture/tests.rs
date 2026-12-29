@@ -28,6 +28,7 @@ mod mip_chain_layout;
 mod names_binding;
 mod negative_api_errors;
 mod no_cpu_view;
+mod own_kicks;
 mod parameters;
 mod round2_regressions;
 mod share_group;

@@ -21,6 +21,11 @@
 //! stand-in hands the draw to `mali_draw`, which ends at `-ENODEV`; no shader
 //! executes and no pixel is written.
 //!
+//! In the gate, what this file reads of glmark2 is checked by the corpus row
+//! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
+//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
+//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_refract_draw
 //! ```
@@ -270,8 +275,12 @@ fn loc(p: GLuint, name: &core::ffi::CStr) -> GLint {
     unsafe { glGetUniformLocation(p, name.as_ptr()) }
 }
 
-/// The corpus file of `stage` (`vert` or `frag`) of the refract scene whose
-/// name carries `hash`; `None` when there is no corpus.
+/// The corpus file of `stage` (`vert` or `frag`) whose name carries `hash`;
+/// `None` when there is no corpus. A file is named after the first scene of
+/// the run that hands the text to the compiler (`<scene>-<hash>`), and the
+/// depth pass's pair is the shadow scene's too: a whole run names it
+/// `shadow-`, a run of the refract entry alone `refract-`. So the hash finds
+/// it, whatever the scene.
 fn corpus_shader(stage: &str, hash: &str) -> Option<String> {
     let named = std::env::var_os("GLMARK2_CORPUS");
     let dir = match &named {
@@ -282,12 +291,12 @@ fn corpus_shader(stage: &str, hash: &str) -> Option<String> {
     let found = std::fs::read_dir(&dir).ok().and_then(|rd| {
         rd.flatten()
             .map(|e| e.file_name().to_string_lossy().into_owned())
-            .find(|n| n.starts_with(&format!("refract-{hash}")) && n.ends_with(&suffix))
+            .find(|n| n.split_once('-').is_some_and(|(_, rest)| rest.starts_with(hash)) && n.ends_with(&suffix))
     });
     match found {
         Some(f) => Some(std::fs::read_to_string(dir.join(f)).expect("a corpus shader")),
         None => {
-            assert!(named.is_none(), "GLMARK2_CORPUS={} has no refract-{hash}*{suffix}", dir.display());
+            assert!(named.is_none(), "GLMARK2_CORPUS={} has no <scene>-{hash}*{suffix}", dir.display());
             None
         }
     }
@@ -345,7 +354,7 @@ fn textures(units: &[GLenum]) -> Vec<GLuint> {
         .iter()
         .enumerate()
         .map(|(i, u)| {
-            let c = (40 * (i as u8 + 1)).min(255);
+            let c = 40 * (u8::try_from(i).unwrap() + 1);
             texture(*u, &[c, c, c, 255, c, 0, 0, 255, 0, c, 0, 255, 0, 0, c, 255])
         })
         .collect()

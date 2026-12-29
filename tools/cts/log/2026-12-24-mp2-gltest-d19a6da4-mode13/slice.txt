@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-24-mp2-gltest-d19a6da4-mode13: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gltest
+commit=d19a6da49be51b5b329e81d18f1a3b102e801774
+date=2026-12-24
+result=cases
+scope=gl_test cases 6, 11, 47, 182 and 189 under the lane-z A/B arms 0,5,6,0,8,0,9,0,10,0,11,0,13,0,7,0 (CONFIG_GL_TEST_MP2_LANE_Z_AB=y), three boots of one image; console_source=sdlog (MP2_SDLOG=1, the printk ring read back from raw SD sectors); console_source=sdlog (MP2_SDLOG=1, the printk ring read back from raw SD sectors)

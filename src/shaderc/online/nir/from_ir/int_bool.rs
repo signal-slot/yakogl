@@ -280,12 +280,29 @@ pub(super) fn int_bool(
             /* `&&` or `||` whose right operand GLSL evaluates in
              * statements: an if (cf.rs) */
             Op::Alu(Iand | Ior, _) if statement_logic(m, v) => {}
-            /* glsl_const::fold makes a conversion of constants its value
-             * (ast_function.cpp:2421-2445) */
-            Op::Alu(I2f | F2i | B2f | B2i | F2b | I2b, s) if constant_tree(m, s[0].val, 0) => {
-                return Err(shape("a conversion of a constant that glsl_const did not fold"))
-            }
             _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// `glsl_const::fold` makes a conversion of constants its value
+/// (ast_function.cpp:2421-2445): one it left is refused. Asked of the module
+/// `fold` made: the literals `glsl_const::reassociated_int` and GLSL's passes
+/// make later (a grafted local's constant) stand in conversions ast_to_hir
+/// had no constant for, and NIR folds those.
+pub(super) fn conversions_folded(m: &Module<'_>) -> Result<(), PassError> {
+    use AluOp::*;
+    for (i, op) in m.instrs.iter().enumerate() {
+        /* no conversions of the source's ([`int_bool`]) */
+        if matches!(
+            m.origin_of(ValueId(i as u32)),
+            Some(Origin::Step | Origin::Builtin { .. } | Origin::Index | Origin::IndexStore)
+        ) {
+            continue;
+        }
+        if matches!(*op, Op::Alu(I2f | F2i | B2f | B2i | F2b | I2b, s) if constant_tree(m, s[0].val, 0)) {
+            return Err(shape("a conversion of a constant that glsl_const did not fold"));
         }
     }
     Ok(())
@@ -744,7 +761,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// (the module doc). Operand `k`, read by this operation alone and
     /// made, whose instructions all come before an earlier operand's
     /// first one, has its instructions moved to the builder's place (as
-    /// [`Tx::reread`] moves a variable's read).
+    /// [`Tx::reread`] moves a variable's read), and its `lowerp` statements
+    /// behind the earlier operands' ([`Tx::order_lowerps`]).
     pub(super) fn reorder(&mut self, s: [Src; 3], k: usize) -> Result<(), PassError> {
         let i = s[k].val.0 as usize;
         let own = matches!(
@@ -765,18 +783,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if !behind {
             return Ok(());
         }
-        let mut at = self.b.cursor;
-        let mut x = self.first[i];
-        loop {
-            let next = self.b.sh.instr_next(x);
-            self.b.sh.instr_move(at, x)?;
-            at = Cursor::AfterInstr(x);
-            if x == last {
-                break;
-            }
-            x = next;
-        }
-        self.b.cursor = at;
+        self.order_lowerps(s, k)?;
+        self.b.cursor = self.move_instrs(self.first[i], last, self.b.cursor)?;
         Ok(())
     }
 }

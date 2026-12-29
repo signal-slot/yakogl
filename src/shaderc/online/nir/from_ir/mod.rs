@@ -272,6 +272,7 @@ mod locals;
 mod loop_jumps;
 mod mat_ctor;
 mod matrix;
+mod matrix_arg;
 mod matrix_params;
 mod precision;
 mod reassoc;
@@ -338,11 +339,13 @@ pub(super) fn uniform_copy_of<'a>(m: &Module<'a>, l: usize) -> Option<&'a str> {
 }
 pub(super) use matrix::column_of;
 use matrix::mat_vec_chains;
-#[cfg(any(test, feature = "host-test"))]
+/* not test-only: the classifier reads Mesa's classes in the product
+ * (scope.rs `owns`, since 40f533d53) */
 pub use precision::mesa_classes;
 use tex::LookUp;
 pub use user_calls::{is_param_slot, same_body};
 pub(super) use user_calls::{Body as CallBody, Role};
+pub use vars::UNPLACED_ATTRIB;
 
 /// The NIR of the stage `m` (the front end's module) at the point before
 /// `nir_lower_vars_to_ssa`: the classifier ([`scope::owns`]), the GLSL
@@ -356,10 +359,50 @@ pub(super) use user_calls::{Body as CallBody, Role};
 /// (mod.rs `reads_at_vertex_locations`); the tests take the committed
 /// pair's other file. Without it a stage that uses a varying is refused
 /// ([`link_varyings::alone`]).
+///
+/// The shader's instruction table is at `arena`'s far end when no other
+/// vector held it ([`Shader::instrs_to_far_end`]); the caller gives it
+/// back with [`Shader::instrs_from_far_end`] once it has packed the
+/// shader, so that the other stage's translation can take it.
 pub fn shader_of<'r, 'a>(
     m: &Module<'a>,
     partner: Option<&Module<'_>>,
     fp16: &dyn Fn(&str) -> bool,
+    arena: &'r Arena<'a>,
+) -> Result<Shader<'r, 'a>, PassError> {
+    shader_of_bound(m, partner, fp16, None, arena)
+}
+
+/// [`shader_of`] of a vertex stage whose attributes the program's link
+/// placed (glBindAttribLocation): `bound` names, by the location the
+/// module's declaration has (the source's own, one per attribute and
+/// column), the location the link gave it, None for one it did not place.
+/// The module stays at the source's locations, where each load names one
+/// declaration, so two attributes bound to one location stay two
+/// variables at that location, as Mesa keeps them until `nir_lower_io`
+/// (gl_assign_attribute_or_color_locations, gl_nir_linker.c:4108, writes
+/// `var->data.location` alone).
+pub fn shader_of_bound<'r, 'a>(
+    m: &Module<'a>,
+    partner: Option<&Module<'_>>,
+    fp16: &dyn Fn(&str) -> bool,
+    bound: Option<&'a [Option<u8>]>,
+    arena: &'r Arena<'a>,
+) -> Result<Shader<'r, 'a>, PassError> {
+    shader_of_keyed(m, partner, fp16, bound, 0, arena)
+}
+
+/// [`shader_of_bound`] with the ES 2.0 magnification switch: a look-up at
+/// an explicit level of a sampler binding in `mag_switch` (bit b: binding
+/// b, [`crate::shaderc::LodKey::mag_switch`]) reads its level through
+/// lodkey.rs' remap, `lod <= 0.5 ? -1.0 : lod` ([`Tx::look_up`]). Mesa has
+/// no such step; with 0 the shader is Mesa's.
+pub fn shader_of_keyed<'r, 'a>(
+    m: &Module<'a>,
+    partner: Option<&Module<'_>>,
+    fp16: &dyn Fn(&str) -> bool,
+    bound: Option<&'a [Option<u8>]>,
+    mag_switch: u32,
     arena: &'r Arena<'a>,
 ) -> Result<Shader<'r, 'a>, PassError> {
     /* the classes as Mesa's lower_precision gives them, which this path
@@ -377,26 +420,43 @@ pub fn shader_of<'r, 'a>(
         Some(p) if m.stage == SHC_STAGE_FRAGMENT => Some(Placement::of(p, m, arena)?),
         Some(p) => Some(Placement::of(m, p, arena)?),
     };
+    /* from here to the translation the module is rewritten step by step,
+     * each step a new copy of its tables beside the last one's. A step
+     * reads the last module and the calls' tables alone, and so does the
+     * translation: after each step that made a module, everything else
+     * the steps allocated is given back ([`keep_module`]) */
+    let mark = arena.used();
+    let mut m = *m;
+    let mut user = user_calls::Calls::NONE;
+    // SAFETY (each `keep_module` below): of what the steps allocated from
+    // `mark` on, only `m`, `user` and the step's result are read after the
+    // step, and the result replaces `m` (and `user`) before the call;
+    // `mesa`, `place`, `fp16` and `bound` were made before `mark`.
     /* the calls' variables, before anything reads the module as GLSL IR
      * (user_calls.rs) */
-    let expanded = user_calls::expand(m, arena)?;
-    let (m, user) = match &expanded {
-        Some((x, c)) => (x, *c),
-        None => (m, user_calls::Calls::NONE),
-    };
+    if let Some((x, c)) = user_calls::expand(&m, arena)? {
+        (m, user) = unsafe { keep_module(x, c, mark, arena) }?;
+    }
     /* what ast_to_hir evaluates, before the GLSL passes as in Mesa */
-    let folded = glsl_const::fold(m, user.roles, user.bodies, arena)?;
-    let m = folded.as_ref().unwrap_or(m);
+    if let Some(x) = glsl_const::fold(&m, user.roles, user.bodies, arena)? {
+        (m, user) = unsafe { keep_module(x, user, mark, arena) }?;
+    }
     /* before the GLSL passes, which read the table too */
-    origins(m)?;
+    origins(&m)?;
+    int_bool::conversions_folded(&m)?;
     /* a constant expression reassociate_constant moves, its value */
-    let moved = glsl_const::reassociated(m, glsl_const::evaluate_grafted(m, arena)?, arena)?;
-    let m = moved.as_ref().unwrap_or(m);
+    if let Some(x) = glsl_const::reassociated(&m, glsl_const::evaluate_grafted(&m, arena)?, arena)? {
+        m = x;
+    }
+    (m, user) = unsafe { keep_module(m, user, mark, arena) }?;
     /* the same for an integer sum or product, whose constant
      * expressions NIR folds exactly */
-    let moved_int = glsl_const::reassociated_int(m, glsl_const::evaluate_grafted(m, arena)?, arena)?;
-    let m = moved_int.as_ref().unwrap_or(m);
-    glsl_const::reassociation(m, glsl_const::evaluate_grafted(m, arena)?)?;
+    if let Some(x) = glsl_const::reassociated_int(&m, glsl_const::evaluate_grafted(&m, arena)?, arena)? {
+        m = x;
+    }
+    (m, user) = unsafe { keep_module(m, user, mark, arena) }?;
+    glsl_const::reassociation(&m, glsl_const::evaluate_grafted(&m, arena)?)?;
+    (m, user) = unsafe { keep_module(m, user, mark, arena) }?;
     /* in the class every float is highp: a fragment shader is a highp one */
     /* a store to a call's `param` or `return_tmp` is the call's argument
      * or the callee's return value, an rvalue of the `ir_call` or the
@@ -404,13 +464,60 @@ pub fn shader_of<'r, 'a>(
     let call_var = |l: crate::shaderc::online::ir::LocalId| {
         matches!(user.roles.get(l.0 as usize), Some(Role::Param | Role::Return))
     };
-    let rw = glsl::passes_nir(m, m.stage == SHC_STAGE_FRAGMENT, fp16, &call_var, arena)?;
+    let rw = glsl::passes_nir(&m, m.stage == SHC_STAGE_FRAGMENT, fp16, &call_var, arena)?;
     /* passes_nir renumbers nothing and keeps each value's width (a
      * rebalanced tree is of one type, a swapped constant moves only
      * within one width) but for the scalar `update_type` makes of two
      * constants, whose exact width its shape gives */
-    let rewritten = rw.map(|(instrs, shape)| shape.module(instrs, m));
-    translate(rewritten.as_ref().unwrap_or(m), place, user, arena)
+    if let Some((instrs, shape)) = rw {
+        m = shape.module(instrs, &m);
+    }
+    let (m, user) = unsafe { keep_module(m, user, mark, arena) }?;
+    translate(&m, place, user, bound, mag_switch, arena)
+}
+
+/// Give back what the module's rewrites allocated from `mark` on but the
+/// module `m` and the calls' tables `user`, which move down to `mark`
+/// (`lower::relocate_with`, the front end's own compaction of a module):
+/// each rewrite left a copy of the instruction tables and its work beside
+/// the last one's, several modules' worth under the translation's own
+/// tables, and on dEQP's uniform_api.random.3 and .23 more than the
+/// product's whole scratch (docs/notes/mali-shader-nir.md, "The scratch
+/// arena").
+///
+/// # Safety
+/// Nothing allocated at or above `mark` but `m`'s tables and names and
+/// `user`'s tables is read or written again.
+unsafe fn keep_module<'a>(
+    m: Module<'a>,
+    user: user_calls::Calls<'a>,
+    mark: usize,
+    arena: &Arena<'a>,
+) -> Result<(Module<'a>, user_calls::Calls<'a>), PassError> {
+    use crate::shaderc::online::lower::{relocate_with, Carried, Lowered};
+    use crate::shaderc::online::reflect::Reflection;
+    let none = Reflection {
+        uniforms: &[],
+        attribs: &[],
+        varyings: &[],
+        outputs: &[],
+        uniform_dwords: 0,
+        blocks: &[],
+        block_members: &[],
+    };
+    let mut carried = [Carried::of(user.bodies), Carried::of(user.roles), Carried::of(user.flags)];
+    let l = relocate_with(arena, Lowered { module: m, reflection: none }, "", mark, &mut carried)
+        .map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+    // SAFETY: each table is where `relocate_with` says it is now, whole and
+    // unchanged, in the arena's buffer.
+    let user = unsafe {
+        user_calls::Calls {
+            bodies: core::slice::from_raw_parts(carried[0].ptr as *const _, user.bodies.len()),
+            roles: core::slice::from_raw_parts(carried[1].ptr as *const _, user.roles.len()),
+            flags: core::slice::from_raw_parts(carried[2].ptr as *const _, user.flags.len()),
+        }
+    };
+    Ok((l.module, user))
 }
 
 /// The translation alone, of a module in the class; `place` the program's
@@ -419,10 +526,16 @@ fn translate<'r, 'a>(
     m: &Module<'a>,
     place: Option<Placement<'a>>,
     user: user_calls::Calls<'a>,
+    bound: Option<&'a [Option<u8>]>,
+    mag_switch: u32,
     arena: &'r Arena<'a>,
 ) -> Result<Shader<'r, 'a>, PassError> {
     let stage = if m.stage == SHC_STAGE_FRAGMENT { Stage::Fragment } else { Stage::Vertex };
     let mut sh = Shader::new(arena, stage)?;
+    /* the instruction table grows all through the walk while the walk
+     * allocates after it: at the arena's far end it grows in place
+     * (the caller gives the far end back, `Shader::instrs_from_far_end`) */
+    sh.instrs_to_far_end()?;
     let n = m.instrs.len();
     let oom = |_| PassError::Mali(MaliError::OutOfScratch);
     let vals = arena.alloc_filled(n, Val::NONE).map_err(oom)?;
@@ -440,10 +553,12 @@ fn translate<'r, 'a>(
     let sat = arena.alloc_filled(n, Sat::No).map_err(oom)?;
     origins(m)?;
     count_uses(m, uses);
+    /* gl_FragData's index at a run-time index (vars.rs) */
+    vars::frag_data_index_uses(m, uses);
     aggregates::index_reads(m, uses, chain)?;
     /* a vector's lane at a run-time index (lanes.rs) */
     lanes::lane_reads(m, uses, chain)?;
-    aggregates::holders(m)?;
+    aggregates::holders(m, user.roles)?;
     /* a lone dereference GLSL reads at 32 bits (statements.rs) */
     let relaxed;
     let m = match statements::lone_medium_reads(m, arena)? {
@@ -486,7 +601,9 @@ fn translate<'r, 'a>(
     mat_vec_chains(m, uses, chain);
     /* a vector times a matrix (vec_mat.rs) */
     vec_mat::chains(m, uses, chain);
-    grafts(m, uses, chain, nested, call_list, steps, conds, selects, user.roles)?;
+    grafts(m, uses, chain, nested, call_list, steps, conds, selects, user.roles, arena)?;
+    /* a matrix constructor's converted scalar (mat_ctor.rs) */
+    mat_ctor::defer_scalars(m, uses, chain)?;
     reassoc::integer_trees(m, uses, chain, k)?;
     /* GLSL's reassociate_constant in a grafted tree (reassoc.rs): the
      * instructions as do_algebraic leaves them */
@@ -504,7 +621,7 @@ fn translate<'r, 'a>(
     tex::grafted(m, chain, looks)?;
     ctors(m, chain);
     aggregates::record_ctor_fields(m, chain);
-    defer_rhs(m, uses, chain, holder, steps, selects)?;
+    defer_rhs(m, uses, chain, holder, steps, selects, arena)?;
     cf::defer_conds(m, uses, chain, steps, tree, selects)?;
     let tree = cf::lower_jumps(tree, arena)?;
     saturates(m, uses, chain, call_list, sat)?;
@@ -531,6 +648,20 @@ fn translate<'r, 'a>(
     inits.as_mut_slice().sort_unstable_by_key(|x: &(u32, [u32; 4])| core::cmp::Reverse(x.0));
     let inits: &'a [(u32, [u32; 4])] = inits.into_slice();
     let globals = statements::global_initializers(m, arena)?;
+    /* the analyses the walk does not read go back before it starts, and
+     * the walk's tables take their room (the arena's free blocks): GLSL's
+     * constant values `k`, read up to the initializers above, and the
+     * blocks' steps and the selects, read by the grafting and the
+     * deferrals above. On dEQP's uniform_api.random.3 vertex shader that
+     * is 310 KB of the 1.8 MB the analyses held under the walk */
+    // SAFETY: nothing reads `k`, `steps` or `selects` from here on: the
+    // walk's state (`Tx`) holds none of them, and no table made above
+    // refers into them (each is a slice of plain values).
+    unsafe {
+        arena.give_back(&*k);
+        arena.give_back(steps);
+        arena.give_back(selects);
+    }
     let at = sh.after_impl();
     {
         let start = sh.start_block();
@@ -551,6 +682,8 @@ fn translate<'r, 'a>(
             locals,
             uniforms,
             inputs,
+            bound,
+            mag_switch,
             outputs,
             consts: AVec::new(),
             record_ctors: AVec::new(),
@@ -567,8 +700,11 @@ fn translate<'r, 'a>(
             block: start,
             decls: AVec::new(),
             selected: AVec::new(),
+            retvals: AVec::new(),
             flags: AVec::new(),
             last_store: InstrId::NONE,
+            stmts: AVec::new(),
+            lowerps: AVec::new(),
             half: false,
             region: 0,
             roles: user.roles,
@@ -576,6 +712,8 @@ fn translate<'r, 'a>(
             flag_stores: user.flags,
             ret_flags: AVec::new(),
             early: &[],
+            init_slots: AVec::new(),
+            init_order: AVec::new(),
         };
         t.declare_uniforms()?;
         /* the body, its control flow as cf.rs says; the return that ends
@@ -643,6 +781,12 @@ enum Chain {
         last: u32,
         first: bool,
     },
+    /// A plain field's store of a structure constructor whose last field
+    /// is a structure: GLSL assigns it after the last argument's
+    /// statements, so it is made by the constructor's last store `last`
+    /// (aggregates.rs [`aggregates::record_ctor_fields`]), its right-hand
+    /// side with it.
+    CtorTail(u32),
     /// A value of an assignment's right-hand side that the IR computes
     /// ahead of an earlier assignment, or of one that holds a matrix
     /// product: made at its own store (the value id of that store),
@@ -703,6 +847,12 @@ enum Chain {
     /// GLSL's dead code removes: its `lowerp` statement alone is made
     /// ([`Tx::dead_lowerp`]).
     DeadLowerp,
+    /// A [`Chain::DeadLowerp`] read that is a grafted local's only read
+    /// (the value id of the local's store): do_dead_code_unlinked leaves
+    /// the `lowerp = f2f32(var)` statement and do_tree_grafting, the next
+    /// pass (glsl_parser_extras.cpp:2601-2602), moves the store's
+    /// right-hand side into it ([`Tx::dead_lowerp_graft`]).
+    DeadLowerpGraft(u32),
     /// The first dot product of a vector times a matrix: the whole
     /// product, made here (vec_mat.rs [`Tx::vec_mat`]).
     VecMat,
@@ -760,6 +910,10 @@ struct Tx<'m, 's, 'r, 'a> {
     locals: &'a mut [VarId],
     uniforms: &'a mut [VarId],
     inputs: &'a mut [VarId],
+    /// The link's attribute locations by the module's ([`shader_of_bound`]).
+    bound: Option<&'a [Option<u8>]>,
+    /// The bindings whose explicit levels are remapped ([`shader_of_keyed`]).
+    mag_switch: u32,
     outputs: &'a mut [VarId],
     /// Each `const_temp` and its value, in the order made: their
     /// initializers are stored at the end ([`Tx::initializers`]).
@@ -802,11 +956,22 @@ struct Tx<'m, 's, 'r, 'a> {
     decls: AVec<'a, (u32, BlockId, InstrId, u32)>,
     /// Each select made (cf.rs `Tx::select_if`) and its temporary.
     selected: AVec<'a, (u32, VarId)>,
+    /// Each built-in call made as a statement of its own before the body
+    /// of the call whose argument it is, and its `<name>_retval`
+    /// (call.rs `Tx::retval_args`).
+    retvals: AVec<'a, (u32, VarId)>,
     /// The `execute_flag` of each loop the walk is in that has one.
     flags: AVec<'a, VarId>,
     /// The last `store_deref` of an assignment: the next assignment's
     /// left-hand side goes after it.
     last_store: InstrId,
+    /// Each statement of the IR made so far (cf.rs `Tx::walk`): its value
+    /// id, its block and its first instruction, where a condition's
+    /// `<name>_retval` statement goes ahead of the condition's statements
+    /// the IR made after the call (cf.rs `Tx::cond_retval`).
+    stmts: AVec<'a, (u32, BlockId, InstrId)>,
+    /// The `lowerp` statements that are read (precision.rs `Tx::hoist`).
+    lowerps: AVec<'a, precision::Lowerp>,
     /// The operands being made are a 16-bit operation's: a constant is
     /// made at 16 bits (precision.rs).
     half: bool,
@@ -822,6 +987,14 @@ struct Tx<'m, 's, 'r, 'a> {
     ret_flags: AVec<'a, VarId>,
     /// The early returns' stores of the innermost body that set it.
     early: &'a [u32],
+    /// [`Tx::initializers_of`]'s work tables, one for every function it
+    /// declares (`main` and each call's body): the `const_temp` of each
+    /// variable, and the order of the declarations. Kept here and made
+    /// again in place, not allocated per call: a shader that inlines
+    /// hundreds of calls held one table of all its variables per call
+    /// (vars.rs).
+    init_slots: AVec<'a, u32>,
+    init_order: AVec<'a, u32>,
 }
 
 /// A `const_temp` and the constant it is initialised with, and the
@@ -1014,6 +1187,18 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             Cursor::BeforeInstr(i) => self.b.sh.instr_prev(i),
             _ => InstrId::NONE,
         }
+    }
+
+    /// Nothing is made between the start `at` of the statement and `was`,
+    /// where the walk is: the walk then goes on where the statements made
+    /// at `at` end, in another block when an `if` is among them. The end of
+    /// a block is the place after its last instruction by another name.
+    fn same_place(&self, was: Cursor, at: Cursor) -> bool {
+        let before = |c: Cursor| match c {
+            Cursor::AfterBlock(b) => self.b.sh.block_last_instr(b),
+            c => self.mark(c),
+        };
+        before(was) == before(at)
     }
 
     fn made_since(&self, mark: InstrId) -> InstrId {

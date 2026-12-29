@@ -45,6 +45,7 @@
 //! and every entry must still occur.
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2
 #![cfg(feature = "gpu-v3d71")]
 
 mod v3d71_table_rig;
@@ -1249,10 +1250,13 @@ fn a_refused_state_is_a_named_refusal() {
         assert_eq!(table71::refused_draws(), refused, "{why}");
     };
 
-    /* the 4.2 table's shared decisions, the same strings (src/v3d/state.rs) */
+    /* alpha to coverage: the 4.2 table draws it with a fragment-shader
+     * variant; chain71 has no such key yet, so the 7.1 table keeps the
+     * refusal under the string the two tables shared (src/v3d/table71.rs) */
     let mut d = c.draw(None);
     d.alpha_to_coverage = true;
     check(&d, ENOTSUP, "alpha-to-coverage is not implemented");
+    /* the 4.2 table's shared decisions, the same strings (src/v3d/state.rs) */
     let mut d = c.draw(None);
     d.target_format = 0xee;
     check(&d, EINVAL, "a colour target of a format the backend does not know");

@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+"""Generate the opcode table of Mesa's BIR (both families) in Rust.
+
+    tools/mali/gen_bi_ir_ops_rs.py <bifrost dir> > src/shaderc/online/mali/bi_ir/ops.rs
+
+<bifrost dir> is Mesa 26.2.1's src/panfrost/compiler/bifrost/, vendored
+unmodified under third_party/mesa-26.2.1/ (MIT). The inputs are the ones
+Mesa's build gives its BIR generators (bifrost/meson.build:65-122:
+bi_opcodes.c.py, bi_opcodes.h.py, bi_printer.c.py, bi_builder.h.py, each run
+on IR_pseudo.xml, bifrost/ISA.xml and valhall/ISA.xml), read through the
+vendored bifrost_isa.py with the same calls (parse_instructions with the
+pseudo instructions, partition_mnemonics, order_modifiers, src_count,
+typesize). Nothing here re-reads the XML.
+
+What it writes, and from which of Mesa's generators:
+
+- MODIFIERS: each modifier's option list, its index being the value of
+  Mesa's `enum bi_<mod>` (bi_opcodes.h.py: `order_modifiers`, sorted by
+  name). A modifier of two options or fewer is a boolean in Mesa's printer.
+- OPS, in `enum bi_opcode` order (bi_opcodes.h.py: the sorted mnemonics):
+  the `bi_op_props` fields (bi_opcodes.c.py, the same expressions), the
+  source count with the staging source (bifrost_isa.py `src_count`), the
+  destinations, and the modifiers and immediates `bi_instr` holds for the op
+  in the order bi_printer.c.py prints them: the op's modifiers (the
+  partitioned instruction's `modifiers`, in their order) but the ones its
+  `bi_index` operands hold (a source's lane, lanes, replicate, swz, widen,
+  swap, abs, neg, sign, not; the destination's lane_dest), and the
+  immediates sorted.
+- `opc`: one constant per opcode, `BI_OPCODE_<NAME>`'s value.
+
+It fails (no output, exit 1) on what the Rust side could not represent: a
+modifier the printer reads that MODIFIERS lacks, two immediates of one op
+with the same name, a staging count or a message it does not know.
+"""
+
+import importlib.util
+import os
+import sys
+
+# bi_printer.c.py print_source_modifiers: per-source modifiers the printer
+# does not print, because the source's bi_index holds them (bi_packer.c.py
+# pack_modifier reads them from the index: swizzle, abs, neg).
+INDEX_SRC_MODS = ["lane", "lanes", "replicate", "swz", "widen", "swap", "abs", "neg", "sign", "not"]
+# bi_printer.c.py print_modifiers: the root modifiers it does not print (the
+# destination's swizzle, bi_packer.c.py pack_modifier: `dest->swizzle`).
+INDEX_ROOT_MODS = ["lane_dest"]
+
+# bi_opcodes.c.py: BIFROST_MESSAGE_<message.upper()>, named as
+# bifrost_isa::clause::MessageType.
+MESSAGES = {
+    'none': 'None', 'varying': 'Varying', 'attribute': 'Attribute', 'tex': 'Tex', 'vartex': 'Vartex',
+    'load': 'Load', 'store': 'Store', 'atomic': 'Atomic', 'barrier': 'Barrier', 'blend': 'Blend',
+    'tile': 'Tile', 'z_stencil': 'ZStencil', 'atest': 'Atest', 'job': 'Job',
+}
+# bi_opcodes.h.py enum bi_sr_count, by BI_SR_COUNT_<staging_count.upper()>
+SR_COUNTS = {
+    '0': 'SrCount::Fixed(0)', '1': 'SrCount::Fixed(1)', '2': 'SrCount::Fixed(2)', '3': 'SrCount::Fixed(3)',
+    '4': 'SrCount::Fixed(4)', 'format': 'SrCount::Format', 'vecsize': 'SrCount::Vecsize',
+    'sr_count': 'SrCount::SrCount',
+}
+# bi_opcodes.h.py enum bi_size, by typesize()
+SIZES = {8: 'S8', 16: 'S16', 24: 'S24', 32: 'S32', 48: 'S48', 64: 'S64', 96: 'S96', 128: 'S128'}
+
+
+class GenError(Exception):
+    pass
+
+
+def check(cond, msg):
+    if not cond:
+        raise GenError(msg)
+
+
+def rust_str(s):
+    return '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+
+def load_bifrost_isa(dirpath):
+    # No __pycache__ under third_party/.
+    sys.dont_write_bytecode = True
+    spec = importlib.util.spec_from_file_location('bifrost_isa', os.path.join(dirpath, 'bifrost_isa.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def const_name(opcode):
+    # BI_OPCODE_${opcode.replace('.', '_').upper()}
+    return opcode.replace('.', '_').upper()
+
+
+def generate(bifrost_dir):
+    bi = load_bifrost_isa(bifrost_dir)
+    inputs = ['IR_pseudo.xml', 'bifrost/ISA.xml', 'valhall/ISA.xml']
+    instructions = {}
+    for x in inputs:
+        path = os.path.join(bifrost_dir, x)
+        check(os.path.isfile(path), f'{path}: missing (IR_pseudo.xml is not vendored yet)')
+        instructions.update(bi.parse_instructions(path, include_pseudo=True))
+    ops = bi.partition_mnemonics(instructions)
+    modifiers = bi.order_modifiers(ops)
+    mnemonics = sorted(set(x[1:] for x in instructions.keys()))
+    mod_names = sorted(modifiers)
+    mod_id = {m: i for i, m in enumerate(mod_names)}
+
+    out = []
+    w = out.append
+    w('// SPDX-License-Identifier: Apache-2.0 AND MIT')
+    # the copyright lines of the three inputs and of bi_opcodes.c.py
+    w('// SPDX-FileCopyrightText: 2020-2024 Collabora, Ltd.')
+    w('// SPDX-FileCopyrightText: 2026 Arm Ltd.')
+    w('//')
+    w("// ops.rs - GENERATED by tools/mali/gen_bi_ir_ops_rs.py from Mesa 26.2.1's")
+    w('// src/panfrost/compiler/bifrost/{IR_pseudo.xml,bifrost/ISA.xml,valhall/ISA.xml}')
+    w('// through bifrost_isa.py (as bi_opcodes.c.py, bi_opcodes.h.py and bi_printer.c.py')
+    w('// read them), third_party/mesa-26.2.1/, unmodified.')
+    w('// DO NOT EDIT: regenerate it.')
+    w('//')
+    w("//! The BIR's opcodes: Mesa's `enum bi_opcode`, `bi_opcode_props` and the")
+    w('//! modifier enums, and what `bi_instr` holds per op in the order Mesa prints')
+    w('//! it. The code that reads it is `super` (bi_ir/lib.rs).')
+    w('// The layout is the generator\'s: regenerated, not formatted.')
+    w('#![cfg_attr(rustfmt, rustfmt_skip)]')
+    w('')
+    w('use super::{MessageType, ModSlot, Modifier, OpInfo, Size, SrCount};')
+    w('')
+    w(f'/// The opcodes (`BI_NUM_OPCODES`).')
+    w(f'pub const NUM_OPCODES: usize = {len(mnemonics)};')
+    w(f'/// The most modifiers one op holds outside its operands.')
+    w(f'pub const MAX_OP_MODS: usize = {max(1, max(len(stored_mods(ops[o])) for o in mnemonics))};')
+    w(f'/// The most immediates one op has.')
+    w(f'pub const MAX_OP_IMMS: usize = {max(1, max(len(ops[o]["immediates"]) for o in mnemonics))};')
+    w('')
+    w('/// The modifier enums (`enum bi_<name>`), sorted by name; an option\'s index')
+    w('/// is its value.')
+    w(f'pub static MODIFIERS: [Modifier; {len(mod_names)}] = [')
+    for m in mod_names:
+        opts = ', '.join(rust_str(o) for o in modifiers[m])
+        w(f'    Modifier {{ name: {rust_str(m)}, opts: &[{opts}] }},')
+    w('];')
+    w('')
+    w('/// The modifier ids (indices into [`MODIFIERS`]).')
+    w('pub mod modifier {')
+    for m in mod_names:
+        w(f'    pub const {m.upper()}: u8 = {mod_id[m]};')
+    w('}')
+    w('')
+    w('/// `BI_OPCODE_<NAME>`.')
+    w('pub mod opc {')
+    for i, o in enumerate(mnemonics):
+        w(f'    pub const {const_name(o)}: u16 = {i};')
+    w('}')
+    w('')
+    w(f'pub static OPS: [OpInfo; {len(mnemonics)}] = [')
+    for opcode in mnemonics:
+        # bi_opcodes.c.py, the same expressions
+        add = instructions['+' + opcode][0][1] if '+' + opcode in instructions else None
+        size = bi.typesize(opcode)
+        message = add['message'] if add else 'none'
+        sr_count = add['staging_count'] if add else '0'
+        sr_read = add['staging'] in ['r', 'rw'] if add else False
+        sr_write = add['staging'] in ['w', 'rw'] if add else False
+        last = bool(add['last']) if add else False
+        table = bool(add['table']) if add else False
+        branch = opcode.startswith('BRANCH')
+        has_fma = '*' + opcode in instructions
+        has_add = '+' + opcode in instructions
+        is_float = opcode.endswith('f32') or opcode.endswith('f16')
+        mods = ops[opcode]['modifiers']
+        clamp = 'clamp' in mods
+        not_result = 'not_result' in mods
+        absm = int('abs0' in mods) | int('abs1' in mods) << 1 | int('abs2' in mods) << 2
+        negm = int('neg0' in mods) | int('neg1' in mods) << 1 | int('neg2' in mods) << 2
+        m_not = 'not1' in mods
+        check(message in MESSAGES, f'{opcode}: message {message}')
+        check(sr_count in SR_COUNTS, f'{opcode}: staging count {sr_count}')
+        check(size in SIZES, f'{opcode}: size {size}')
+        imms = ops[opcode]['immediates']
+        check(len(set(imms)) == len(imms), f'{opcode}: an immediate named twice')
+        slots = []
+        for name, src in stored_mods(ops[opcode]):
+            base = name[:-1] if src is not None else name
+            check(base in mod_id, f'{opcode}: {name}: no modifier list {base}')
+            # DTSEL_IMM's `table` modifier is the instruction's `table`
+            # field (bi_printer.c.py: bi_table_as_str(I->table)), not a
+            # modifier of the union.
+            if src is None and name == 'table':
+                slots.append(f'ModSlot {{ modifier: {mod_id[base]}, src: None, table: true }}')
+            else:
+                s = 'None' if src is None else f'Some({src})'
+                slots.append(f'ModSlot {{ modifier: {mod_id[base]}, src: {s}, table: false }}')
+        w(f'    OpInfo {{ name: {rust_str(opcode)}, message: MessageType::{MESSAGES[message]}, '
+          f'size: Size::{SIZES[size]}, sr_count: {SR_COUNTS[sr_count]}, sr_read: {b(sr_read)}, '
+          f'sr_write: {b(sr_write)}, last: {b(last)}, branch: {b(branch)}, table: {b(table)}, '
+          f'fma: {b(has_fma)}, add: {b(has_add)}, is_float: {b(is_float)}, clamp: {b(clamp)}, '
+          f'not_result: {b(not_result)}, abs: {absm}, neg: {negm}, not_mod: {b(m_not)},')
+        w(f'        srcs: {bi.src_count(ops[opcode])}, dests: {ops[opcode]["dests"]}, '
+          f'variable_srcs: {b(ops[opcode]["variable_srcs"])}, variable_dests: {b(ops[opcode]["variable_dests"])}, '
+          f'rtz: {b(ops[opcode]["rtz"])},')
+        w(f'        mods: &[{", ".join(slots)}],')
+        w(f'        imms: &[{", ".join(rust_str(i) for i in imms)}] }},')
+    w('];')
+    return '\n'.join(out) + '\n'
+
+
+def b(x):
+    return 'true' if x else 'false'
+
+
+def stored_mods(op):
+    """(name, source or None) of the modifiers bi_instr holds for the op
+    outside its operands, in the op's order: bi_printer.c.py prints the root
+    ones (but lane_dest) in this order, then each source's after it."""
+    out = []
+    for name in op['modifiers']:
+        if name[-1] in '0123':
+            if name[:-1] in INDEX_SRC_MODS:
+                continue
+            out.append((name, int(name[-1])))
+        else:
+            if name in INDEX_ROOT_MODS:
+                continue
+            out.append((name, None))
+    return out
+
+
+def main(argv):
+    if len(argv) != 2:
+        print(__doc__, file=sys.stderr)
+        return 2
+    try:
+        sys.stdout.write(generate(argv[1]))
+    except GenError as e:
+        print(f'gen_bi_ir_ops_rs.py: {e}', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

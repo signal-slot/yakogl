@@ -129,13 +129,46 @@ TEST_TREE_PATHS=(
   driver/src/pvr_render_regs.c driver/src/pvr_render_regs.h driver/src/pvr_types.h driver/src/pvr_usc_eot_blob.h
   tests/es3_pvr_divisor_pds.c tests/es3_pvr_divisor_pds_many.c tests/es3_pvr_flatshade_pds.c
   tests/es3_pvr_instanceid_pds.c tests/pvr_render_rt4.c tests/pvr_vertex_pds_patch.c
+  # their cc -I directories: a header there that a keyed file includes
+  # later is read too, so the directories, not only today's -MM list
+  driver/src driver/compat
   # the V3D 7.1 tests (tests/v3d71_*.rs) compare with the Pi 5's dumps and
   # the shader lists, and read the documents and sources they cite
   tools/v3d/pi5 tools/v3d/gltest-shaders71
   driver/docs/rpi5-v3d71-facts.md docs/notes/pre-study-rpi5.md
   src/v3d/zskeep71.rs src/v3d/backend.rs src/v3d/ffi.rs src/shaderc/online/v3d/select.rs
+  # tests/v3d71_nostd_scan.rs reads each file of its FILES list under src/v3d;
+  # tests/shaderc71_ref_tables.rs lists tools/v3d for its *_counts_71.tsv
+  # tables, and tests/v3d_sim_mesa.rs reads the pin sources, tools/v3d/pin-shaders
+  src/v3d tools/v3d
+  # tests/pvr_tq_mipmap.rs reads the symbol's Kconfig, CMake and manifest lines
+  driver/zephyr/CMakeLists.txt zephyr/CMakeLists.txt capi/yakogl_capi.cmake
+  driver/rust/Cargo.toml capi/Cargo.toml src/pvr/Cargo.toml
   # tests/common/board_fact.rs runs tools/board.sh, which sources tools/board/
   tools/board.sh tools/board
+  # the paths the tests name by concat!(env!("CARGO_MANIFEST_DIR"), "/..."),
+  # "{ROOT}/..." in format!, and .join() chains, and read at run time
+  # (include_str! and #[path] ones are in the binary's bytes); the scratch
+  # they write, build/test-tmp, is not a tracked input and is not keyed
+  docs/notes/v3d71-refusals.md                   # tests/v3d71_gl_table.rs
+  driver/samples/zephyr                          # tests/stm32mp2_reserved_memory.rs: the DK overlays (read_dir)
+  driver/zephyr/lib/board/stm32mp2               # tests/stm32mp2_reserved_memory.rs: the overlays of the board lib
+  driver/src/vivante/hw                          # tests/gc_tiled_regs_mesa.rs, es3_*_gc.rs, gc_*.rs: the *.xml.h headers
+  driver/tools/offsetof/ddk-cflags.sh            # driver/rust/src/gpu/pvr/transfer.rs runs it
+  src/backend.h                                  # tests/es3_float_surf_abi.rs
+  src/pvr/backend.rs src/pvr/ffi.rs              # tests/es3_pvr_divisor_pds_many.rs
+  src/v3d/ffi71_layout_check.c                   # tests/v3d71_ffi.rs compiles it with cc
+  tools/v3d/gltest-shaders71-tex                 # tests/v3d71_gltest_tex_shaders.rs
+  tools/v3d/tri-shaders71/ours_passthrough_interp_color.json  # tests/v3d71_tri_shaders.rs
+  tools/v3d/tri-shaders71/ours_passthrough_interp_color.h
+  tools/vivante                                  # tests/v3d71_ref/mod.rs runs glsl2vivante.py from it
+  # the sites the scanner reads since it follows concat!/format!/join forms
+  # to the directory (tree-key-scanner-b2): a crate's ../docs, a directory
+  # listing, an include path of a cc run, a committed pair (tools/precompile)
+  driver/docs                                    # driver/rust golden tests: the T6 and MP25 display dumps
+  driver/src driver/compat                       # cc -I directories of the PowerVR PDS tests
+  tools/v3d                                      # tests/shaderc71_ref_tables.rs lists the directory
+  tools/precompile/describe                      # tools/precompile's describe test
 )
 # tree_key_scan: the row that checks the list above against the test code
 # (tools/check_tree_key_scan.py over TREE_KEY_SCAN_DIRS). The row is

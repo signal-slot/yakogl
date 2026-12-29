@@ -1,0 +1,20 @@
+#version 100
+precision mediump float;
+bool isOk (int a, int b)     { return (a == b); }
+varying float v_in0;
+uniform int ref_out0;
+int out0;
+
+
+struct S { int val; };
+
+void main()
+{
+    int in0 = int(v_in0 * 1.0025);
+
+    S S = S(in0);
+    out0 = S.val;
+    bool RES = isOk(out0, ref_out0);
+gl_FragColor = vec4(RES, RES, RES, 1.0);
+
+}

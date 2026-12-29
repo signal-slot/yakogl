@@ -17,18 +17,16 @@
 //! draws no pixels; ES has no depth read-back, so the planes are read through
 //! the back end's CPU resolves (`v3d_depth_resolve`, `v3d_stencil_resolve`).
 //!
-//! What holds today (pinned by `today_*`): the blit answers GL_NO_ERROR for
-//! every mask, repeated; a depth-only blit leaves the 1x stencil and the 1x
-//! colour as they were, a stencil-only blit the 1x depth and colour; the 1x
-//! tested draw is a 1x job whose depth buffer is its own, loaded not
-//! cleared. What fails today: the 4x depth/stencil is not readable (both CPU
-//! resolves answer 1 for a 4x buffer), so the GL core leaves the destination
-//! plane at its clear (depth 1.0, stencil 0): the drawn values are lost and
-//! the resolved values cannot decide which pixels pass the 1x tests. The
-//! `expected_*` tests (`#[ignore]`d, owner src/v3d: a sample-0 store of the 4x
-//! depth/stencil, note (f1) point 3) want the destination plane equal to the
-//! source's sample 0 and the other plane and the colour untouched. The drawn
-//! values are BOARD-UNVERIFIED (no Pi 4 run).
+//! Pinned by the `expected_*` tests: the blit answers GL_NO_ERROR for every
+//! mask; the destination plane the mask names equals the source's sample 0
+//! (the CPU resolves read it out of the kept 4x samples, src/v3d/backend.rs
+//! `zs_msaa_sample0`; tests/es3_invalidate_blit_msaa_v3d.rs pins which
+//! sample), the other plane and the 1x colour are untouched, and the 1x
+//! tested draw loads the resolved depth/stencil. Until that read existed
+//! both resolves answered 1 for a 4x buffer and the blit left the
+//! destination at its clear; the `today_*` tests that pinned that were
+//! removed with the fix. The drawn values are BOARD-UNVERIFIED (no Pi 4
+//! run).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo --test es3_msaa_v3d_ds_resolve
@@ -790,41 +788,16 @@ fn run(fmt: GLenum, mask: GLbitfield) -> Outcome {
     Outcome { src: src_planes, dst: dst_planes, colour_before, colour_after, test: (d2, s2), src_clear: c }
 }
 
-/// Today: neither plane of the 4x source is readable, so the plane the mask
-/// names stays at the GL core's clear (depth 1.0, stencil 0) and the plane it
-/// does not name is untouched (also its clear); the colour is untouched by
-/// every depth/stencil blit.
-fn today(fmt: GLenum, mask: GLbitfield) {
-    let _g = context();
-    let o = run(fmt, mask);
-    assert_eq!(o.src.depth_rc, 1, "{fmt:#x} {mask:#x}: the 4x depth is not readable today");
-    if let Some((rc, _)) = &o.src.stencil {
-        assert_eq!(*rc, 1, "{fmt:#x} {mask:#x}: the 4x stencil is not readable today");
-    }
-    assert_eq!(o.dst.depth_rc, 0, "the 1x depth reads back");
-    assert!(o.dst.depth.iter().all(|&v| v == 1.0), "{fmt:#x} {mask:#x}: destination depth stays 1.0");
-    if let Some((rc, st)) = &o.dst.stencil {
-        assert_eq!(*rc, 0, "the 1x stencil reads back");
-        assert!(st.iter().all(|&v| v == 0), "{fmt:#x} {mask:#x}: destination stencil stays 0");
-    }
-    assert!(o.colour_before == o.colour_after, "{fmt:#x} {mask:#x}: the colour of the 1x target is untouched");
-    /* the tested draw after the blit: the destination holds only its
-     * clear, so the 1x job clears the depth (to 1.0) and stencil (0) itself
-     * and loads nothing: the resolved values cannot decide which pixels pass */
-    let c2 = o.test.1.clears.last().unwrap();
-    assert!(!c2.zs_load && c2.zs_store && c2.z == 1.0 && c2.stencil == 0, "{fmt:#x} {mask:#x}: {c2:?}");
-    assert_eq!(o.src_clear.z, 1.0);
-}
-
 /// Expected (ES 3.0 4.3.3, note (f1) point 3 and (g)): the plane(s) named by
 /// the mask of the destination equal the source's sample 0, every pixel; the
-/// plane not named, and the colour, are untouched. Owner: src/v3d (a sample-0
-/// store of the 4x depth/stencil for the CPU resolves to read). The job
-/// builder draws no pixels, so the host compares with what the source reads
+/// plane not named, and the colour, are untouched (the CPU resolves read
+/// sample 0 out of the kept 4x samples, `zs_msaa_sample0`). The job builder
+/// draws no pixels, so the host compares with what the source reads
 /// back, not with the drawn 0.5 / 1 (BOARD-UNVERIFIED, no Pi 4 run).
 fn expected(fmt: GLenum, mask: GLbitfield) {
     let _g = context();
     let o = run(fmt, mask);
+    assert_eq!(o.src_clear.z, 1.0, "{fmt:#x} {mask:#x}: the 4x job's clear depth");
     assert!(o.colour_before == o.colour_after, "{fmt:#x} {mask:#x}: the colour of the 1x target is untouched");
     let c2 = o.test.1.clears.last().unwrap();
     assert!(c2.zs_load, "{fmt:#x} {mask:#x}: the 1x tested draw loads the resolved depth/stencil: {c2:?}");
@@ -854,9 +827,6 @@ macro_rules! cases {
         mod $name {
             use super::*;
             #[test]
-            fn today_case() { today($fmt, $mask); }
-            #[test]
-            #[ignore = "owner src/v3d: no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3)"]
             fn expected_case() { expected($fmt, $mask); }
         }
     )*};

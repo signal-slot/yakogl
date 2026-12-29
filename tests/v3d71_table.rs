@@ -23,6 +23,7 @@
 //! here builds a job, so none needs the C compiler.
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2
 #![cfg(feature = "gpu-v3d71")]
 
 mod v3d71_table_rig;
@@ -88,15 +89,17 @@ fn the_tables_answers_are_the_design_notes() {
         ("wait_kick", t.wait_kick.is_some()),
         ("texture_released", t.texture_released.is_some()),
         ("attachment_gone", t.attachment_gone.is_some()),
+        ("depth_resolve", t.depth_resolve.is_some()),
         ("generate_mipmap", t.generate_mipmap.is_some()),
         ("return_mipmap_chain", t.return_mipmap_chain.is_some()),
+        /* the window's depth/stencil is undefined after the swap (gl_test
+         * 172 swapzs, tests/v3d71_case172_swapzs.rs) */
+        ("surface_swapped", t.surface_swapped.is_some()),
     ] {
         assert!(set, "{hook} must be set");
     }
     for (hook, set) in [
-        ("surface_swapped", t.surface_swapped.is_some()),
         ("texture_uploaded", t.texture_uploaded.is_some()),
-        ("depth_resolve", t.depth_resolve.is_some()),
         ("stencil_resolve", t.stencil_resolve.is_some()),
         ("ds_write", t.ds_write.is_some()),
         ("query_begin", t.query_begin.is_some()),

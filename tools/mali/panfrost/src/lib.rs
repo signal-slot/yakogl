@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! A user-space runner over panfrost's uAPI: the job-manager Malis under
+//! Linux (the Mali-G31 of the Orange Pi Zero 2W), beside tools/mali/panthor
+//! for the CSF ones (docs/notes/pre-study-orange-pi-zero-2w.md, section 7,
+//! item 10). It never ships in an image.
+//!
+//! What it gives: [`dev::Device`] (open, GET_PARAM), [`dev::Bo`] (create at
+//! the address the kernel chooses, CPU map, GET_BO_OFFSET, MADVISE,
+//! WAIT_BO), [`dev::Syncobj`] and [`dev::Device::submit`]; [`job`]
+//! hand-packs the job header and the Write Value job; [`uapi`] is the
+//! header's structures and ioctl numbers. The binary `pf_probe` uses all of
+//! them (README.md).
+
+pub mod dev;
+pub mod job;
+pub mod uapi;
+
+/// `git describe --always --dirty` of the tree this was built from
+/// ("unknown" outside a git checkout).
+pub const BUILD: &str = env!("YAKOGL_MALI_PANFROST_BUILD");

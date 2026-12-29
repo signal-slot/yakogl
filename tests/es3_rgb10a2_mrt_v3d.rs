@@ -583,9 +583,9 @@ fn clear_bufferfv_rounds_each_renderbuffer_to_its_own_bits() {
     m.expect_word(a2(205, 409, 614, 1), "the RGB10_A2 renderbuffer word");
 }
 
-/// GL_MAX_DRAW_BUFFERS is 3 on this back end, so drawbuffer 3 is
-/// GL_INVALID_VALUE; an in-range drawbuffer that names GL_NONE is no error
-/// and clears nothing.
+/// GL_MAX_DRAW_BUFFERS is 4 on this back end (`backend::DRAW_TARGETS`), so
+/// drawbuffer 4 is GL_INVALID_VALUE; an in-range drawbuffer that names
+/// GL_NONE (2 and 3) is no error and clears nothing.
 #[test]
 fn clear_bufferfv_drawbuffer_bounds() {
     let _g = context();
@@ -596,11 +596,16 @@ fn clear_bufferfv_drawbuffer_bounds() {
     // SAFETY: `c` holds four floats.
     unsafe { glClearBufferfv(GL_COLOR, 2, c.as_ptr()) };
     assert_eq!(err(), GL_NO_ERROR, "drawbuffer 2 names GL_NONE");
-    m.expect_bytes(Fmt::Rgba8, SENT, "nothing was cleared");
-    m.expect_bytes(Fmt::Rgb10A2, SENT, "nothing was cleared");
     // SAFETY: `c` holds four floats.
     unsafe { glClearBufferfv(GL_COLOR, 3, c.as_ptr()) };
-    assert_eq!(err(), GL_INVALID_VALUE, "drawbuffer 3 >= GL_MAX_DRAW_BUFFERS");
+    assert_eq!(err(), GL_NO_ERROR, "drawbuffer 3 names GL_NONE");
+    m.expect_bytes(Fmt::Rgba8, SENT, "nothing was cleared");
+    m.expect_bytes(Fmt::Rgb10A2, SENT, "nothing was cleared");
+    let max = backend::DRAW_TARGETS as GLint;
+    assert_eq!(max, 4);
+    // SAFETY: `c` holds four floats.
+    unsafe { glClearBufferfv(GL_COLOR, max, c.as_ptr()) };
+    assert_eq!(err(), GL_INVALID_VALUE, "drawbuffer 4 >= GL_MAX_DRAW_BUFFERS");
 }
 
 /* ---- (c) glBlitFramebuffer with the read buffer on either attachment ----- */

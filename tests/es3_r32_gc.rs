@@ -10,12 +10,12 @@
 //!   sign bit for 32-bit channels, `etnaviv_texture_desc.c:187-189`, no
 //!   INT_FILTER, linear or tiled addressing as given) and the copy a texel
 //!   size picks: an RG32 texel is 8 bytes and is taken by `wide_texels`
-//!   (a page-aligned 4x4-tiled copy) as RGBA16F's is; an R32 texel is 4 and
-//!   is sampled as the GL core stores it.
+//!   (a page-aligned 4x4-tiled copy) as RGBA16F's is; an R32 texel is 4.
 //! - The upload tests go through the GL API on the stand-in OSAL: upload,
 //!   draw an `isampler2D` / `usampler2D` look-up, and read the descriptor and
-//!   the texels out of the submitted stream (R32: the linear storage at its
-//!   stride; RG32: the tiled copy, byte-exact against a model).
+//!   the texels out of the submitted stream: with owned storage on, both
+//!   classes are the texture's own TILED storage (issue #24), byte-exact
+//!   against a model.
 //!
 //! The four classes are in `GC_SAMPLED_TEXFMTS` (item gc-r32-flip), so the
 //! upload tests run for real, and `the_gl_core_stores_the_32_bit_integer_formats_here`
@@ -43,9 +43,11 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
+use yakogl::vivante::owned;
 use yakogl::vivante::regs::*;
+use yakogl::vivante::tex_geom::copy_bpp;
 use yakogl::vivante::texture::{format_words, gc_texfmt, is_wide128};
-use yakogl::vivante::tiled_copy::copy_bpp;
+use yakogl::vivante::tiled_texels::tiled_offset;
 
 const COMMON_3D: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/driver/src/vivante/hw/common_3d.xml.h"));
 
@@ -80,10 +82,6 @@ const CLASSES: [Class; 4] = [
 /// Is the class in the back end's sampled mask (so the GL core stores it)?
 fn open(format: u8) -> bool {
     (sampled_texfmts() as u64) & (gles_texfmt_bit(format) as u64) != 0
-}
-
-fn align4(v: u32) -> u32 {
-    (v + 3) & !3
 }
 
 fn bind(format: u8) -> GlesTextureBind {
@@ -131,9 +129,9 @@ fn the_gl_swizzle_composes_with_the_identity() {
     }
 }
 
-/// An RG32 texel is 8 bytes, the size `wide_texels` takes as RGBA16F's
-/// (src/vivante/tiled_copy.rs): the copy's texel is the texel. An R32 texel
-/// is 4 bytes and is not copied for its size.
+/// An RG32 texel is 8 bytes, the size owned storage takes as RGBA16F's
+/// (src/vivante/owned.rs): the stored texel is the texel. An R32 texel is 4
+/// bytes and stays in the GL core's linear storage for its size.
 #[test]
 fn an_rg32_texel_is_an_eight_byte_wide_texel_and_an_r32_one_is_not() {
     for c in &CLASSES {
@@ -143,7 +141,7 @@ fn an_rg32_texel_is_an_eight_byte_wide_texel_and_an_r32_one_is_not() {
     assert_eq!(copy_bpp(&bind(GLES_TEXFMT_RGBA16F)), 8);
 }
 
-/* ---- the stand-in OSAL (as tests/gc_tiled_copy_reuse.rs) ---------------- */
+/* ---- the stand-in OSAL (as tests/gc_tiled_storage_upload.rs) ---------------- */
 
 struct Alloc {
     mem: Box<[u64]>,
@@ -320,6 +318,7 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -328,6 +327,7 @@ fn on_gc7000(case: impl FnOnce()) {
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
+        yakogl::vivante::owned::set_enabled(false);
         yakogl::vivante::backend::gc_shutdown();
     }
     let faults = with_platform(|p| {
@@ -466,27 +466,25 @@ fn an_uploaded_texture_is_described_and_laid_out() {
                 assert_eq!(d[GC_TEXDESC_CONFIG2 as usize / 4], GC_TEXDESC_CONFIG2_BASE, "{what}: no sign bit");
                 assert_eq!(d[GC_TEXDESC_SIZE as usize / 4], texdesc_size_width(w) | texdesc_size_height(h), "{what}");
                 let base = u64::from(d[texdesc_lod_addr(0) as usize / 4]);
+                /* owned TILED storage (issue #24, every colour 2D texture
+                 * while the switch is on), no tiled copy: 8-byte texels on a
+                 * page, 4-byte ones on the layout's alignment */
+                let bpp = c.5 as u32 * 4;
+                let lay = owned::layout_of(GLES_TEXTYPE_2D, c.1, w, h, 1, 1).expect("a colour 2D texture is owned");
+                assert_eq!((c0 >> 20) & 3, GC_TEX_ADDRESSING_TILED, "{what}: tiled");
+                assert_eq!((c1 >> 26) & 3, GC_TEXTURE_HALIGN_SIXTEEN, "{what}: HALIGN SIXTEEN");
+                assert_eq!(base % u64::from(lay.align), 0, "{what}: the storage starts on the layout's alignment");
                 if c.5 == 2 {
-                    /* 8-byte texels: the page-aligned 4x4-tiled copy */
-                    assert_eq!((c0 >> 20) & 3, GC_TEX_ADDRESSING_TILED, "{what}: tiled copy");
-                    assert_eq!(base % 4096, 0, "{what}: the copy starts on a page");
-                    let tiles = words_at(base, (align4(w) * align4(h) * 2) as usize);
-                    for y in 0..h {
-                        for x in 0..w {
-                            let tile = (y / 4) * (align4(w) / 4) + x / 4;
-                            let at = ((tile * 16 + (y % 4) * 4 + x % 4) * 2) as usize;
-                            let i = ((y * w + x) * 2) as usize;
-                            assert_eq!(tiles[at..at + 2], m[i..i + 2], "{what}: texel ({x}, {y})");
-                        }
-                    }
-                } else {
-                    /* 4-byte texels: the GL core's linear storage at its stride */
-                    assert_eq!((c0 >> 20) & 3, GC_TEX_ADDRESSING_LINEAR, "{what}: linear");
-                    let stride = d[GC_TEXDESC_LINEAR_STRIDE as usize / 4];
-                    assert!(stride >= w * 4, "{what}: stride {stride}");
-                    for y in 0..h {
-                        let row = words_at(base + u64::from(y * stride), w as usize);
-                        assert_eq!(row[..], m[(y * w) as usize..((y + 1) * w) as usize], "{what}: row {y}");
+                    assert_eq!(base % 4096, 0, "{what}: the storage starts on a page");
+                }
+                assert_eq!(d[GC_TEXDESC_LINEAR_STRIDE as usize / 4], lay.level[0].pitch, "{what}: the owned pitch");
+                let tw = lay.level[0].padded_width;
+                let tiles = words_at(base, (lay.level[0].layer_stride / 4) as usize);
+                for y in 0..h {
+                    for x in 0..w {
+                        let at = tiled_offset(x, y, tw, bpp) / 4;
+                        let i = ((y * w + x) as usize) * c.5;
+                        assert_eq!(tiles[at..at + c.5], m[i..i + c.5], "{what}: texel ({x}, {y})");
                     }
                 }
             });

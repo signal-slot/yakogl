@@ -54,7 +54,7 @@ void gm_hwperf_scene_startup(void)
 	pvr_render_wait_rering = true;
 #endif
 	printk("glmark2: options: hwperf_scene=\"%s\" hwperf_frames=%d (%s), pvr_render_wait_rering=%d "
-	       "(a measurement, not a score)\n",
+	       "reattach_same_keeps=%d (a measurement, not a score)\n",
 	       CONFIG_GLMARK2_HWPERF_SCENE, CONFIG_GLMARK2_HWPERF_FRAMES,
 #if defined(CONFIG_GLMARK2_HWPERF_DRAIN)
 	       "one HWPerf drain before the scene and one after each of these frames",
@@ -63,7 +63,13 @@ void gm_hwperf_scene_startup(void)
 #else
 	       "no scene named: no drain",
 #endif
-	       (int)pvr_render_wait_rering);
+	       (int)pvr_render_wait_rering,
+#if defined(CONFIG_GLMARK2_REATTACH_SAME_KEEPS)
+	       1 /* main.cpp calls gl_set_reattach_same_keeps(1) */
+#else
+	       0
+#endif
+	       );
 }
 
 void gm_hwperf_scene_begin(const char *scene)

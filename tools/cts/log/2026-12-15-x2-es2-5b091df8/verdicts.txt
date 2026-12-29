@@ -6,6 +6,7 @@
 # record: 20261218-2055-es2-20-24-5b091df8
 # record: 20261222-0138-es2-25-28-5b091df8
 # record: 20261223-0946-es2-10-14-5b091df8
+# record: 20261223-1639-es2-15-19-5b091df8
 board.sh x2 e00 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP_CASES resets=0 record=594b0909,00015555,00000000 back_after=33s (kexec-dev: a development run, never a row)
 board.sh x2 e01 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP_CASES resets=0 record=594b0913,55555555,00000015 back_after=31s (kexec-dev: a development run, never a row)
 board.sh x2 e02 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b0890,000005e8,00000000 back_after=85s (kexec-dev: a development run, never a row)
@@ -21,6 +22,11 @@ board.sh x2 e11 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete resul
 board.sh x2 e12 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b08a0,00000070,00000000 back_after=70s (kexec-dev: a development run, never a row)
 board.sh x2 e13 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b0808,00000024,00000000 back_after=41s (kexec-dev: a development run, never a row)
 board.sh x2 e14 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b08a0,00000062,000e0000 back_after=48s (kexec-dev: a development run, never a row)
+board.sh x2 e15 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b0860,00000050,00000000 back_after=53s (kexec-dev: a development run, never a row)
+board.sh x2 e16 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b0840,000000c0,00000000 back_after=65s (kexec-dev: a development run, never a row)
+board.sh x2 e17 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b0874,0000005a,00000000 back_after=59s (kexec-dev: a development run, never a row)
+board.sh x2 e18 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b0834,0000003a,00000000 back_after=38s (kexec-dev: a development run, never a row)
+board.sh x2 e19 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b0808,00000424,00000000 back_after=73s (kexec-dev: a development run, never a row)
 board.sh x2 e20 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b087e,0000035f,00000000 back_after=131s (kexec-dev: a development run, never a row)
 board.sh x2 e21 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b084e,000002c7,00000000 back_after=66s (kexec-dev: a development run, never a row)
 board.sh x2 e22 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=594b08ac,000000ed,00000009 back_after=39s (kexec-dev: a development run, never a row)

@@ -1121,8 +1121,8 @@ fn the_implementation_pair_is_accepted() {
 
 /* ---- several attachments ----------------------------------------------------- */
 
-/// Three attachments of the three classes (GL_MAX_COLOR_ATTACHMENTS is 3 on
-/// the V3D build), each cleared through its own glClearBuffer: the pair, the
+/// Three attachments of the three classes (one per class; the V3D build's
+/// GL_MAX_COLOR_ATTACHMENTS is 4), each cleared through its own glClearBuffer: the pair, the
 /// values and the implementation pair follow glReadBuffer, each read buffer
 /// refuses the other classes' pairs, and GL_NONE reads nothing.
 #[test]

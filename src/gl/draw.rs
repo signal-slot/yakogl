@@ -311,6 +311,11 @@ struct ProgGpu {
     /// its first draw asks, no heap when its vertex shader keys no word.
     #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
     uni: uvar::Variants,
+    /// The plan of the fragment shader's discards that only uniforms
+    /// decide ([`kill`]): null until the first draw of a program that
+    /// discards asks.
+    #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
+    kill: kill::Plan,
     /// Which sampler bindings a 128-bit plane key would change in each stage
     /// (`shaderc::wide128_sensitivity`; [vertex, fragment]), asked once after
     /// the link ([`wide128_select`]).
@@ -318,6 +323,12 @@ struct ProgGpu {
     w128_sense: [u32; 2],
     #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
     w128_sense_known: bool,
+    /// Which sampler bindings of each stage are shadow samplers
+    /// ([`shadow_units`]; [vertex, fragment]), worked out with `w128_sense`:
+    /// a float depth texture bound to one compares in the shader, keyed in
+    /// the same plane key ([`shadow_compares`]).
+    #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
+    w128_shadow: [u32; 2],
     /// The 128-bit plane-join variants of the program ([`w128_variant_for`]).
     #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
     w128_var: VarSlots<ProgW128Variant, PROG_MAX_W128_VARIANTS>,
@@ -354,8 +365,9 @@ const PROG_MAX_W128_VARIANTS: usize = 2;
 
 /// One 128-bit plane variant: each stage whose plane key is not empty
 /// compiled again under it and the draw's sampler-state key
-/// (`shaderc::wide128_variant`; a fragment stage with a render-target key
-/// `shaderc::rt_planes_variant`), its USC uploaded once; a fragment variant
+/// (the vertex stage `shaderc::wide128_variant`, the fragment stage
+/// `shaderc::wide128_rt_variant` with its sampler and render-target keys
+/// together), its USC uploaded once; a fragment variant
 /// linked to the draw's vertex shader. A stage whose keys are empty is not
 /// held here (the draw keeps the shader it had).
 #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
@@ -427,6 +439,15 @@ pub use vtx::{live_variant_blocks, vertex_keys_computed};
 mod uvar;
 #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online", feature = "host-test"))]
 pub use uvar::uniform_variant_counts;
+
+/// Discards that only uniforms decide (issue #31633): the PowerVR's draws
+/// without the kill where no discard can be reached, and no draw where
+/// every fragment is discarded.
+#[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
+#[path = "draw_kill.rs"]
+mod kill;
+#[cfg(all(feature = "gpu-powervr", feature = "shaderc-online", feature = "host-test"))]
+pub use kill::discard_plan_counts;
 
 /// Room in the keep region for the application's shaders: variants given
 /// back when it is full (issue #29236).
@@ -732,6 +753,22 @@ pub(crate) fn draw_stamp(at: StampAt) -> u32 {
     backend::kick_id()
 }
 
+/// The stamp an object keeps when a draw stamps it with `new`: `new`, unless
+/// its stamp `old` names the frame the back end has parked
+/// ([`hooks::kick_parked`]). A stamp is one number, the newest reader, and
+/// a parked frame is a reader that has not run while later kicks complete:
+/// its number stays, pending until that frame's kick is done, and the back
+/// end makes it cover the frame being recorded too when the parked one is
+/// submitted first (docs/notes/egl-open-frame-across-make-current.md,
+/// "Stamps that are not overwritten").
+pub(crate) fn stamp_over(old: u32, new: u32) -> u32 {
+    if old != new && super::hooks::kick_parked(old) {
+        old
+    } else {
+        new
+    }
+}
+
 /// A draw entry point (or a pending clear's emission) from its start to
 /// its end: the stamps taken meanwhile are the ones [`restamp_draw`] moves.
 /// Nested scopes share the outer one's stamps.
@@ -790,12 +827,12 @@ fn restamp_draw(kicks: Option<&mut StagingKicks<'_>>) {
             (StampAt::Target { group, ti }, _) => framebuffer::set_target_use(group as usize, ti as usize, k),
             (StampAt::Texture { group, ti }, _) => {
                 if let Some(t) = context::objects(group).textures.get_mut(ti as usize) {
-                    t.last_use = k;
+                    t.last_use = stamp_over(t.last_use, k);
                 }
             }
             (StampAt::Buffer { group, bi }, _) => {
                 if let Some(b) = buffer_table::record(group, GLuint::from(bi)) {
-                    b.last_use = k;
+                    b.last_use = stamp_over(b.last_use, k);
                 }
             }
             (StampAt::IndexStaging, Some(sk)) => *sk.index = k,
@@ -1037,6 +1074,7 @@ pub fn texture_bind_2d(t: &GlTexture) -> GlesTextureBind {
         depth_luminance: texture_depth_luminance(t) as u8,
         swizzle: bind_swizzle(t),
         base_level: bind_base_level(t),
+        owned: super::texture::owned_kind(t),
         ..GlesTextureBind::ZERO
     }
 }
@@ -1961,6 +1999,8 @@ pub fn invalidate_program_in(group: u8, program: GLuint) {
     pg.vtx.free();
     #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
     pg.uni.free();
+    #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
+    pg.kill.free();
     #[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
     {
         for v in pg.w128_var.iter_mut() {
@@ -2204,10 +2244,17 @@ fn binding_filters(c: &GlContext, unit: usize, gl_type: u16) -> Option<BindingSt
         None => (t.min_filter, t.mag_filter),
     };
     let (mode, func) = super::es3::sampler_compare(c.index, unit).unwrap_or((t.compare_mode, t.compare_func));
+    /* a 3D texture held as a grid of slices keeps `levels` at 1 (the back
+     * end is told of level 0 alone, `texture_alloc_storage_3d`); its levels
+     * above 0 are in the per-level record, which the PowerVR's native volume
+     * samples (`native_vol::sampled_levels`). Without them here every 3D
+     * binding was keyed `mip_free` and drew with the TPU's per-quad level
+     * (texture.mipmap.3d.projected, family pvr-3d-projected-lod) */
+    let grid_levels = t.grid_cols != 0 && t.level_defined & !1 != 0;
     Some(BindingState {
         min,
         mag,
-        levels: t.levels > 1,
+        levels: t.levels > 1 || grid_levels,
         texfmt: t.texfmt,
         fixed: texture_fixed_depth(t),
         compare: mode == GL_COMPARE_REF_TO_TEXTURE,
@@ -2324,16 +2371,23 @@ fn draw_lod_key(c: &GlContext, pg: &mut ProgGpu, p: &GlProgram, d: &GlesDraw) ->
         }
         pg.kill_sense == 2
     };
+    /* no discard of the fragment shader can be reached with the uniform
+     * values the draw has: the shader without them (`kill`) */
+    #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
+    let no_kill = kill::no_kill(pg, p, d);
+    #[cfg(not(all(feature = "gpu-powervr", feature = "shaderc-online")))]
+    let no_kill = false;
+    let fs_key = |k: shaderc::LodKey| if no_kill { k.with_no_kill() } else { k };
     let none = shaderc::LodKey::NONE;
     if pg.lod_sense == [0, 0] {
-        return [none, shaderc::LodKey { sample_kill: kill, ..none }];
+        return [none, fs_key(shaderc::LodKey { sample_kill: kill, ..none })];
     }
     [
         vs_key,
-        shaderc::LodKey {
+        fs_key(shaderc::LodKey {
             sample_kill: kill,
             ..stage_lod_key(c, shaderc::LodKey::from_bits(pg.lod_sense[1]), &p.rfs, &p.fs_sampler_unit)
-        },
+        }),
     ]
 }
 
@@ -2364,8 +2418,14 @@ fn vertex_lod_key(c: &GlContext, pg: &mut ProgGpu, p: &GlProgram) -> shaderc::Lo
 /// is on, and the shader does not already carry the epilogue that applies
 /// them (a shader that discards does).
 fn needs_sample_kill(d: &GlesDraw, fs: &ShcShader) -> bool {
+    sample_state_kills(d) && fs.uses_discard == 0
+}
+
+/// Does draw `d`'s sample state kill samples: a multisampled target with a
+/// sample mask that leaves a sample out, or alpha to coverage?
+fn sample_state_kills(d: &GlesDraw) -> bool {
     let full = ((1u32 << d.samples.min(8)) - 1) as u8;
-    d.samples > 1 && (d.sample_mask & full != full || d.alpha_to_coverage) && fs.uses_discard == 0
+    d.samples > 1 && (d.sample_mask & full != full || d.alpha_to_coverage)
 }
 
 /// Empty variant slot `i`: its uploads freed, its shaders released, and the
@@ -2401,10 +2461,21 @@ fn free_lod_variant(pg: &mut ProgGpu, i: usize) {
 
 /// Is the variant's fragment shader a program of its own (linked to the
 /// variant's vertex shader, its code uploaded)? When the fragment key is set
-/// it is; on the V3D the program holds both stages' code, so a vertex key
-/// (`cube_noseam`, `mag_switch`) rebuilds it too.
+/// it is; where the program holds both stages' code ([`program_in_fs`]) a
+/// vertex key (`cube_noseam`, `mag_switch`) rebuilds it too.
 fn fs_rebuilt(key: [shaderc::LodKey; 2]) -> bool {
-    !key[1].is_none() || (cfg!(feature = "gpu-v3d") && !key[0].is_none())
+    !key[1].is_none() || (program_in_fs() && !key[0].is_none())
+}
+
+/// Does the record of a program's fragment shader hold the code of both
+/// stages, made at the link? On the V3D, and on an arch-7 Mali, which the
+/// back end finds at its bring-up (`mali_codegen::arch7_gpu`).
+fn program_in_fs() -> bool {
+    #[cfg(all(feature = "gpu-mali", feature = "shaderc-online"))]
+    if shaderc::online::mali_codegen::arch7_gpu().is_some() {
+        return true;
+    }
+    cfg!(feature = "gpu-v3d")
 }
 
 /// The variant slot for `key` (not both `LodKey::NONE`): found, or compiled into a free
@@ -2686,16 +2757,22 @@ fn wide128_select(
         let sense =
             |sh: &ShcShader| if sh.sampler_bindings().next().is_some() { shaderc::wide128_sensitivity(sh) } else { 0 };
         pg.w128_sense = [sense(&p.rvs), sense(&p.rfs)];
+        pg.w128_shadow = [shadow_units(&p.rvs), shadow_units(&p.rfs)];
         pg.w128_sense_known = true;
     }
     /* render targets are fragment outputs: the vertex stage has no key */
     let rt = rt_planes_key(d);
     pg.rt_last = [RtPlanes::NONE, rt];
     pg.rt_known = true;
-    if pg.w128_sense == [0, 0] && rt.is_empty() {
+    if pg.w128_sense == [0, 0] && pg.w128_shadow == [0, 0] && rt.is_empty() {
         return Ok(());
     }
-    let planes = if pg.w128_sense == [0, 0] { [shaderc::Wide128Planes::NONE; 2] } else { wide128_planes_of(pg, p, d)? };
+    let mut planes =
+        if pg.w128_sense == [0, 0] { [shaderc::Wide128Planes::NONE; 2] } else { wide128_planes_of(pg, p, d)? };
+    if pg.w128_shadow != [0, 0] {
+        shadow_compares(pg.w128_shadow, d, &mut planes);
+        pg.w128_last = planes;
+    }
     if planes[0].is_empty() && planes[1].is_empty() && rt.is_empty() {
         return Ok(());
     }
@@ -2719,6 +2796,36 @@ fn wide128_select(
         d.fs_usc_gpu = v.fs_usc.gpu;
     }
     Ok(())
+}
+
+/// The shadow sampler bindings of `sh` (bit `b`: binding `b`, the
+/// `ShcShader::sampler_bindings` numbering the look-ups' units have).
+#[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
+fn shadow_units(sh: &ShcShader) -> u32 {
+    sh.sampler_bindings()
+        .filter(|&(_, gl_type)| is_shadow_type(gl_type))
+        .fold(0, |acc, (b, _)| acc | 1u32.checked_shl(u32::from(b)).unwrap_or(0))
+}
+
+/// Key into `planes` ([vertex, fragment]) each shadow binding of `shadow`
+/// whose bound texture is a float depth under GL_COMPARE_REF_TO_TEXTURE
+/// (`vivante::texture::float_depth_compare`), with its function
+/// (`compare_op & 7`): its shadow look-ups compare in the shader, unclamped
+/// (ES 3.0.6 3.8.15.1; `shaderc::online::vivante::shadow_cmp`), and the back
+/// end samples its R32F texels as they are. A fixed-point depth binding is
+/// not keyed: the texture engine compares it on its D24X8 copy.
+#[cfg(all(feature = "gpu-vivante", feature = "shaderc-online"))]
+fn shadow_compares(shadow: [u32; 2], d: &GlesDraw, planes: &mut [shaderc::Wide128Planes; 2]) {
+    let vs_bound = &d.vs_textures[..(d.num_vs_textures as usize).min(d.vs_textures.len())];
+    let fs_bound = &d.textures[..(d.num_textures as usize).min(d.textures.len())];
+    for (stage, bound) in [(0usize, vs_bound), (1, fs_bound)] {
+        for t in bound {
+            let bit = 1u32.checked_shl(u32::from(t.unit)).unwrap_or(0);
+            if shadow[stage] & bit != 0 && crate::vivante::texture::float_depth_compare(t) {
+                planes[stage] = planes[stage].with_compare(t.unit, t.compare_op & 7);
+            }
+        }
+    }
 }
 
 /// Host tests: how many draws walked their bindings for a 128-bit plane key
@@ -2854,8 +2961,7 @@ pub fn rt_planes_draw_state(program: GLuint) -> Option<RtPlanesDrawState> {
 /// takes (the variant's, or `base_vs`). Err when it cannot be had: a compile
 /// the split refuses (an offset or gradient look-up, a companion the shader
 /// samples itself, a stored output of a 128-bit target while its second
-/// plane has no register), a fragment stage keyed by both a sampler plane
-/// key and a render-target key (no compiler entry joins the two), a link
+/// plane has no register), a link
 /// that compiled the fragment shader again (and so without the split: the
 /// link does not know the key), or an upload that failed. A failure is remembered in the slot, except a compile refused for
 /// want of room ([`VARIANT_NO_ROOM`]) and out of memory, which free it.
@@ -2914,25 +3020,18 @@ fn w128_variant_for(
     };
     /* the fragment stage is keyed by its sampler planes or its targets */
     let keyed = [!planes[0].is_empty(), !planes[1].is_empty() || !rt.is_empty()];
-    if !planes[1].is_empty() && !rt.is_empty() {
-        /* rt_planes_variant compiles the plain shader only */
-        return fail(
-            v,
-            "no compiler entry joins its 128-bit plane key and its 128-bit render-target key",
-            &[0],
-            -util::ENOTSUP,
-        );
-    }
     for stage in 0..2 {
         if !keyed[stage] {
             continue;
         }
         let (src, out) = if stage == 0 { (rvs, &mut v.vs) } else { (rfs, &mut v.fs) };
         let key = lod[stage];
-        let rc = if stage == 1 && !rt.is_empty() {
-            shaderc::rt_planes_variant(src, rt, key, out, &mut log)
+        /* the fragment stage takes both its keys in one compile: either
+         * empty is the single entry's variant exactly */
+        let rc = if stage == 1 {
+            shaderc::wide128_rt_variant(src, planes[1], rt, key, out, &mut log)
         } else {
-            shaderc::wide128_variant(src, planes[stage], key, out, &mut log)
+            shaderc::wide128_variant(src, planes[0], key, out, &mut log)
         };
         if rc != 0 {
             let why =
@@ -3056,7 +3155,9 @@ fn resolve_target(c: &mut GlContext, d: &mut GlesDraw) -> Result<(), DrawError> 
     match framebuffer::fb_target_pitched_n(c, framebuffer::frame_attachment(c)) {
         Some((m, w, h, off, pitch)) if w != 0 && h != 0 => {
             d.target_gpu = m.gpu.wrapping_add(off as u64); /* the attached level/face/layer */
-            d.target_cpu = if m.cpu.is_null() {
+            /* a level of an owned layout has no linear rows to view */
+            let owned = framebuffer::attachment_owned_n(c, framebuffer::frame_attachment(c));
+            d.target_cpu = if m.cpu.is_null() || owned {
                 core::ptr::null_mut()
             } else {
                 (m.cpu as *mut u8).wrapping_add(off as usize) as *mut c_void
@@ -3327,6 +3428,8 @@ fn resolve_targets(c: &GlContext, d: &mut GlesDraw) {
     d.target_cpus[0] = d.target_cpu;
     d.target_pitches = [0; GLES_MAX_TARGETS];
     d.target_pitches[0] = d.target_pitch;
+    d.target_tiled = 0;
+    d.target_layers = [0; GLES_MAX_TARGETS];
     if shift == 0 && framebuffer::draw_buffer0_none(c) && !framebuffer::colour_writes_off(c) {
         d.targets[0].gpu = 0;
         d.target_cpus[0] = core::ptr::null_mut();
@@ -3338,6 +3441,13 @@ fn resolve_targets(c: &GlContext, d: &mut GlesDraw) {
             d.target_cpus[i] = framebuffer::fb_target_cpu_n(c, (i + lead) as u8);
             d.target_pitches[i] = framebuffer::fb_target_pitch_n(c, (i + lead) as u8);
             d.num_targets = i as u8 + 1;
+        }
+    }
+    /* the targets that are levels of an owned layout (hooks::owned_layout) */
+    for i in 0..usize::from(d.num_targets) {
+        if d.targets[i].gpu != 0 && framebuffer::attachment_owned_n(c, (i + lead) as u8) {
+            d.target_tiled |= 1 << i;
+            d.target_layers[i] = framebuffer::attachment_owned_layers_n(c, (i + lead) as u8);
         }
     }
     resolve_target_identity(c, d, lead);
@@ -3628,6 +3738,7 @@ fn resolve_ds_storage(c: &mut GlContext, d: &mut GlesDraw) {
     d.ds_id = 0;
     (d.depth_id, d.depth_gen, d.stencil_id, d.stencil_gen, d.ds_w, d.ds_h) = (0, 0, 0, 0, 0, 0);
     (d.depth_texels, d.depth_texels_pitch) = (core::ptr::null(), 0);
+    (d.depth_owned_gpu, d.depth_owned_pitch) = (0, 0);
     if c.bound_framebuffer == 0 {
         d.ds_persist = true;
         d.ds_id = 0x8000_0000 | (d.target_gpu >> 12) as u32;
@@ -3652,7 +3763,17 @@ fn resolve_ds_storage(c: &mut GlContext, d: &mut GlesDraw) {
         }
         /* a depth texture's depth reaches its texels only when it is next
          * read (texture::resolve_depth), from this stamp */
-        if has_depth {
+        /* an image of a depth texture whose layout the back end owns is
+         * the depth/stencil surface itself: the PE tests and writes it in
+         * place, so there is no plane to switch, seed or resolve
+         * (`GlesDraw::depth_owned_gpu`); the stamp still says which kick
+         * rendered it, so a CPU read waits for that kick */
+        let owned = if has_depth { framebuffer::depth_owned_place(c, &depth) } else { None };
+        if let Some((gpu, pitch)) = owned {
+            (d.depth_owned_gpu, d.depth_owned_pitch) = (gpu, pitch);
+            framebuffer::stamp_depth_target(c, &depth);
+            super::texture::stamp_depth_layer(c, &depth);
+        } else if has_depth {
             /* the plane holds one image of the texture: another face, layer
              * or level drawn before goes into its own rows first, and this
              * one is seeded from its rows (docs/notes/blit-depth-layers.md (b)) */
@@ -4589,6 +4710,33 @@ fn cube_face_mean(texels: &[u8], off: usize, lw: u32, lh: u32, pitch: u32) -> f3
     }
 }
 
+/// [`cube_face_mean`] for an owned (tiled) texture: the same texels, each read
+/// through [`super::hooks::read_texels`] (debug only, so one texel a read).
+fn cube_face_mean_owned(t: &GlTexture, lv: u32, face: u32, lw: u32, lh: u32) -> f32 {
+    let b = super::texture::owned_bind(t);
+    let (sy, sx) = (lh.div_ceil(8).max(1), lw.div_ceil(8).max(1));
+    let (mut sum, mut n) = (0.0f32, 0u32);
+
+    for y in (0..lh).step_by(sy as usize) {
+        for x in (0..lw).step_by(sx as usize) {
+            let r = super::hooks::TexelRect { level: lv as u8, layer: face, x, y, w: 1, h: 1, ..Default::default() };
+            let mut px = [0u8; 8];
+            // SAFETY: `px` holds the one RGBA16F texel of `r`, which lies
+            // inside the level and layer.
+            unsafe { super::hooks::read_texels(&b, &r, px.as_mut_ptr(), 8) };
+            for c in 0..3 {
+                sum += half_to_float(u16::from_le_bytes([px[c * 2], px[c * 2 + 1]]));
+            }
+            n += 3;
+        }
+    }
+    if n != 0 {
+        sum / n as f32
+    } else {
+        0.0
+    }
+}
+
 /// One cube map's faces, level by level. `unit` is the sampler binding it was
 /// sampled through (0 from the swap).
 fn dump_cube_atlas(c: &mut GlContext, ti: usize, unit: u8, when: &str) {
@@ -4660,6 +4808,7 @@ fn dump_cube_atlas(c: &mut GlContext, ti: usize, unit: u8, when: &str) {
         t.levels_written,
         t.max_level
     );
+    let owned = super::texture::owned_layout_of(t).is_some();
     // SAFETY: the texture owns its live allocation and the GPU is idle
     // (drained just above); nothing else refers to the bytes here.
     let Some(texels) = (unsafe { t.mem.bytes_mut() }) else {
@@ -4677,6 +4826,10 @@ fn dump_cube_atlas(c: &mut GlContext, ti: usize, unit: u8, when: &str) {
         for f in 0..t.layers as u32 {
             if line.as_bytes().len() >= 176 - 24 {
                 break;
+            }
+            if owned {
+                let _ = write!(line, " {:.4}", cube_face_mean_owned(t, lv, f, lw, lh));
+                continue;
             }
             let off = t.level_off[lv as usize] as usize + (f * lh * pitch * 8) as usize;
             let _ = write!(line, " {:.4}", cube_face_mean(texels, off, lw, lh, pitch));
@@ -4728,6 +4881,7 @@ fn dump_bound_texture(t: &GlTexture, binding: u8, tw: u32, rows: u32) {
     if !attrib_dump_enabled() || t.mem.cpu.is_null() || !log_enabled() {
         return;
     }
+    let owned = super::texture::owned_layout_of(t).is_some();
     let bpt = gles_texfmt_bytes(t.texfmt) as usize;
     let pitch = tex_pitch(tw) as usize;
     let mut line = FmtBuf::<160>::new();
@@ -4736,17 +4890,30 @@ fn dump_bound_texture(t: &GlTexture, binding: u8, tw: u32, rows: u32) {
         let x = if px < tw { px } else { 0 };
         let y = if py < rows { py } else { 0 };
         let need = if t.texfmt == GLES_TEXFMT_RGB565 || bpt == 0 { 2 } else { 4 };
-        let off = (y as usize)
-            .checked_mul(pitch)
-            .and_then(|r| r.checked_add(x as usize))
-            .and_then(|i| i.checked_mul(bpt.max(1)));
-        let Some(off) = off.filter(|o| o.checked_add(need).is_some_and(|e| e <= t.mem.size)) else {
-            continue;
-        };
-        let mut b = [0u8; 4];
-        // SAFETY: off + need <= mem.size of a live CPU mapping; bytes need
-        // no alignment.
-        unsafe { core::ptr::copy_nonoverlapping((t.mem.cpu as *const u8).add(off), b.as_mut_ptr(), need) };
+        let mut b = [0u8; 8];
+        if owned {
+            /* tiled storage: the texel through the back end, from level 0 of
+             * the layer the stacked row falls in */
+            let lh = t.height.max(1);
+            if bpt == 0 || bpt > b.len() || y / lh >= u32::from(t.layers.max(1)) {
+                continue;
+            }
+            let r = super::hooks::TexelRect { level: 0, layer: y / lh, x, y: y % lh, w: 1, h: 1, ..Default::default() };
+            // SAFETY: `b` holds the one texel of `r` (bpt <= 8), which lies
+            // inside level 0 of the layer.
+            unsafe { super::hooks::read_texels(&super::texture::owned_bind(t), &r, b.as_mut_ptr(), bpt as u32) };
+        } else {
+            let off = (y as usize)
+                .checked_mul(pitch)
+                .and_then(|r| r.checked_add(x as usize))
+                .and_then(|i| i.checked_mul(bpt.max(1)));
+            let Some(off) = off.filter(|o| o.checked_add(need).is_some_and(|e| e <= t.mem.size)) else {
+                continue;
+            };
+            // SAFETY: off + need <= mem.size of a live CPU mapping; bytes
+            // need no alignment.
+            unsafe { core::ptr::copy_nonoverlapping((t.mem.cpu as *const u8).add(off), b.as_mut_ptr(), need) };
+        }
         let _ = match t.texfmt {
             GLES_TEXFMT_RGBA8 => {
                 write!(line, " ({x},{y})={:02x}{:02x}{:02x}{:02x}", b[0], b[1], b[2], b[3])
@@ -4765,7 +4932,7 @@ fn dump_bound_texture(t: &GlTexture, binding: u8, tw: u32, rows: u32) {
      * is either empty (the upload never arrived) or holds its glyphs
      * somewhere other than where the text's texture coordinates look; four
      * texels cannot tell those apart, a bounding box can. */
-    if t.texfmt != GLES_TEXFMT_RGBA8 || ALPHA_SCANS.load(Ordering::Relaxed) <= 0 || tw < 1024 || rows >= 512 {
+    if owned || t.texfmt != GLES_TEXFMT_RGBA8 || ALPHA_SCANS.load(Ordering::Relaxed) <= 0 || tw < 1024 || rows >= 512 {
         return; /* not a glyph atlas's shape */
     }
     /* the last row's last texel must be inside the mapping */
@@ -5008,7 +5175,10 @@ fn build_common(
          * stencil exactly this way, gl_test case 38). Such draws run the
          * ZERO/ONE blend variant instead: the shader executes, its output
          * writes the destination colour back unchanged. */
-        let stencil_only_discard = !fixed_function_blend && channels_off == 0xf && p.rfs.uses_discard != 0;
+        /* The shader without its discards (`LodKey::no_kill`) is not such a
+         * shader: its draw is a tag-write disable like any other. */
+        let stencil_only_discard =
+            !fixed_function_blend && channels_off == 0xf && p.rfs.uses_discard != 0 && !fs_lod_key.no_kill();
 
         if stencil_only_discard {
             /* in the target's class: the colour written back is read and
@@ -5358,7 +5528,8 @@ fn build_common(
                 }
                 pa.buffer_gpu = vb.mem.gpu;
                 pa.buffer_bytes = vb.size as u64;
-                vb.last_use = draw_stamp(StampAt::Buffer { group: c.group, bi: ga.buffer as u16 });
+                vb.last_use =
+                    stamp_over(vb.last_use, draw_stamp(StampAt::Buffer { group: c.group, bi: ga.buffer as u16 }));
                 /* the dwords of the last element, up to three bytes past the
                  * data store: inside the allocation (`raw_attrib_format`) */
                 let (extent, avail) =
@@ -5416,7 +5587,7 @@ fn build_common(
             /* the store's size: the range check above held the draw's
              * vertices to it */
             pa.buffer_bytes = vb.size as u64;
-            vb.last_use = draw_stamp(StampAt::Buffer { group: c.group, bi: ga.buffer as u16 });
+            vb.last_use = stamp_over(vb.last_use, draw_stamp(StampAt::Buffer { group: c.group, bi: ga.buffer as u16 }));
             if attrib_dump_enabled() && src_fmt == GLES_ATTRIBF_FLOAT32 && !vb.mem.cpu.is_null() && log_enabled() {
                 /* debug: the first vertices of an in-place stream */
                 for v in 0..a_count.min(24) {
@@ -5567,6 +5738,14 @@ fn build_common(
             let sampler = super::es3::sampler_state(c.index, unit);
             /* the render-into stamp is kept by texture NAME (its slot) */
             let target_kick = slot.map_or(0, |s| framebuffer::texture_target_use(c, s));
+            /* The frame that renders the texture is parked: it is submitted
+             * before this draw's kick. A plain colour texture has no other
+             * check: its render is found by the target change alone, which a
+             * parked frame does not make
+             * (docs/notes/egl-open-frame-across-make-current.md, rule 1). */
+            if super::hooks::kick_parked(target_kick) {
+                super::hooks::submit_parked();
+            }
             /* the texture is an attachment of the framebuffer this draw
              * renders into (a feedback loop, undefined in GL): asked only
              * for a texture some kick rendered into */
@@ -5639,11 +5818,15 @@ fn build_common(
              * (texture::depth_for_draw): the texels are stale, by agreement */
             tb.depth_id = depth_ids.of(ti);
             tb.cpu = t.mem.cpu as *const core::ffi::c_void;
-            t.last_use = draw_stamp(StampAt::Texture { group: c.group, ti: ti as u16 });
+            t.last_use = stamp_over(t.last_use, draw_stamp(StampAt::Texture { group: c.group, ti: ti as u16 }));
             tb.width = tw;
             tb.height = rows;
             tb.stride_texels = t.level_pitch(tw);
             tb.bgra = (t.bgra || t.pe_order) as u8;
+            /* the back end's own layout (hooks::owned_layout): `base_gpu`
+             * is its start, and the rows above say nothing about it; a
+             * depth texture's is its D24S8 layout (GLES_TEXBIND_OWNED_DEPTH) */
+            tb.owned = super::texture::owned_kind(t);
             tb.no_alpha = texture_has_no_alpha(t) as u8;
             tb.depth_luminance = texture_depth_luminance(t) as u8;
             /* The PowerVR's native cube (gl::native_cube, pvr_native_cube):
@@ -6065,6 +6248,15 @@ fn draw_arrays(c: Option<&mut GlContext>, st: &mut DrawState, mode: GLenum, firs
         }
         return;
     }
+    /* every fragment is discarded, by a condition only uniforms decide
+     * (`kill`): nothing to record either */
+    #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
+    if kill::discards_everything(&mut st.pg[c.group as usize], c.group, handle) {
+        if let Err((e, func)) = resolve_target(c, d) {
+            c.set_error(e, func);
+        }
+        return;
+    }
     let pgs = &mut st.pg[c.group as usize];
     let staging = AttribStaging {
         scratch: &mut st.attrib_scratch,
@@ -6086,6 +6278,7 @@ fn draw_arrays(c: Option<&mut GlContext>, st: &mut DrawState, mode: GLenum, firs
     d.index_size = 0;
     d.index_cpu = core::ptr::null();
     d.index_bytes = 0;
+    d.index_bounds_valid = false;
 
     let mut kicks =
         StagingKicks { index: &mut st.index_kick, attrib: &mut st.attrib_kick, dup: &mut st.dup_kick, pg: &mut st.pg };
@@ -6199,6 +6392,62 @@ impl Drop for HeapCopy {
     }
 }
 
+/// The smallest and the largest of the `count` indices of `isz` bytes at
+/// byte `off` of element buffer `ib` (name `h` of share group `group`),
+/// read in place by the draw: from the buffer's cache of them
+/// (`index_bounds`), else, on a miss, one pass over its CPU view (its cache
+/// lines invalidated first), or over a copy the OSAL reads when it has
+/// none. `None` when neither can be had.
+fn in_place_index_bounds(
+    group: u8,
+    h: GLuint,
+    ib: &mut super::context::GlBuffer,
+    off: usize,
+    isz: u8,
+    count: GLsizei,
+    ops: &osal::OsalOps,
+) -> Option<[u32; 2]> {
+    /// The indices a miss reads: `n` bytes at `at`, the buffer's own or
+    /// those of the heap copy it holds until the pass is done.
+    struct Indices {
+        at: *const u8,
+        n: usize,
+        _copy: HeapCopy,
+    }
+    impl AsRef<[u8]> for Indices {
+        fn as_ref(&self) -> &[u8] {
+            // SAFETY: `n` readable bytes at `at`, in the buffer's mapping
+            // or the heap copy this holds.
+            unsafe { core::slice::from_raw_parts(self.at, self.n) }
+        }
+    }
+    let n = (count as usize).checked_mul(usize::from(isz))?;
+    let read = || -> Option<Indices> {
+        if !ib.mem.cpu.is_null() {
+            // SAFETY: the caller checked off + n against the buffer's size,
+            // inside its CPU mapping.
+            let at = unsafe {
+                let at = (ib.mem.cpu as *mut u8).add(off);
+                invd_cache(at as *mut c_void, n);
+                at
+            };
+            return Some(Indices { at, n, _copy: HeapCopy(core::ptr::null_mut()) });
+        }
+        let read = ops.gpu_read?;
+        let tmp = HeapCopy(
+            // SAFETY: malloc has no preconditions.
+            unsafe { util::malloc(n) } as *mut u8,
+        );
+        // SAFETY: `tmp` has room for n bytes; `ib.mem` is a live allocation
+        // holding off + n.
+        if tmp.0.is_null() || unsafe { read(&mut ib.mem, off, tmp.0 as *mut c_void, n) } != 0 {
+            return None;
+        }
+        Some(Indices { at: tmp.0, n, _copy: tmp })
+    };
+    super::index_bounds::bounds(group, h, off, isz, count as u32, read)
+}
+
 fn draw_elements(
     c: Option<&mut GlContext>,
     st: &mut DrawState,
@@ -6252,6 +6501,8 @@ fn draw_elements(
     let mut index_size: u8 = 2;
     let mut index_gpu = 0u64;
     let mut max_index = 0u32;
+    /* the bounds of indices read in place, for a back end that asks */
+    let mut in_place_bounds: Option<[u32; 2]> = None;
     let mut src: *const u8 = core::ptr::null(); /* index bytes readable by the CPU */
     let mut tmp = HeapCopy(core::ptr::null_mut()); /* VBO copy when it has no CPU mapping */
     let mut esz: usize = match type_ {
@@ -6334,7 +6585,21 @@ fn draw_elements(
         if let Some((isz, _)) = in_place.filter(|&(_, align)| !need_range && aligned(align)) {
             index_size = isz;
             index_gpu = ib.mem.gpu + off as u64;
-            ib.last_use = draw_stamp(StampAt::Buffer { group: c.group, bi: c.bound_element_buffer as u16 });
+            /* a back end that shades the vertices between the smallest and
+             * the largest index (the Mali's arch-7 path) gets them, from
+             * the buffer's cache of them or one CPU pass that fills it
+             * (`index_bounds`, Mesa's `panfrost_get_index_buffer_bounded`);
+             * no other back end pays the pass. Primitive restart (ES 3.0)
+             * never reaches here: it reads the indices on the CPU and
+             * stages them (`need_range`). Without a CPU view or a read the
+             * draw goes without them and the back end refuses it by name. */
+            if !c.primitive_restart && super::hooks::index_bounds() {
+                in_place_bounds = in_place_index_bounds(c.group, c.bound_element_buffer, ib, off, isz, count, ops);
+            }
+            ib.last_use = stamp_over(
+                ib.last_use,
+                draw_stamp(StampAt::Buffer { group: c.group, bi: c.bound_element_buffer as u16 }),
+            );
         } else if !ib.mem.cpu.is_null() {
             // SAFETY: off + src_bytes was checked against the buffer's size.
             unsafe {
@@ -6517,6 +6782,15 @@ fn draw_elements(
         }
         return;
     }
+    /* every fragment is discarded, by a condition only uniforms decide
+     * (`kill`): nothing to record either */
+    #[cfg(all(feature = "gpu-powervr", feature = "shaderc-online"))]
+    if kill::discards_everything(&mut st.pg[c.group as usize], c.group, handle) {
+        if let Err((e, func)) = resolve_target(c, d) {
+            c.set_error(e, func);
+        }
+        return;
+    }
     let pgs = &mut st.pg[c.group as usize];
     let staging = AttribStaging {
         scratch: &mut st.attrib_scratch,
@@ -6541,6 +6815,9 @@ fn draw_elements(
     let staged = staged && !st.index_scratch.cpu.is_null();
     d.index_cpu = if staged { st.index_scratch.cpu } else { core::ptr::null() };
     d.index_bytes = if staged { (count as u32).wrapping_mul(u32::from(index_size)) } else { 0 };
+    let bounds = in_place_bounds.filter(|_| !staged);
+    d.index_bounds_valid = bounds.is_some();
+    [d.index_min, d.index_max] = bounds.unwrap_or([0, 0]);
     if attrib_dump_enabled() && staged && log_enabled() {
         let osz = index_size as usize;
         // SAFETY: the scratch holds the count * osz bytes written above.

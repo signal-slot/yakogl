@@ -32,14 +32,22 @@
 //! A member's array read at a run-time index (`s.m2[i]`) is the chain to
 //! the member and a `deref_array` by the index, made first (uniform_index.rs).
 //!
-//! Refused by name: a structure holding a sampler (tex.rs splits a
-//! structure of samplers only), a built-in structure (`gl_DepthRange`), a
-//! leaf whose row's type is no float, int or bool one. A leaf member of an
+//! A sampler member is a field of the type too, as in Mesa's (its row has
+//! no word, `SHC_UNIFORM_NO_BLOCK`): it takes no dword
+//! (`glsl_count_dword_slots`), lower_samplers.rs `opaque_indices` numbers
+//! it in the structure's place as `get_next_index` does, and its look-ups
+//! read tex.rs's split variable `lower@<path>`, never this one.
+//!
+//! Refused by name: a built-in structure other than `gl_DepthRange`
+//! ([`DEPTH_RANGE`]), a leaf whose
+//! row's type is no float, int or bool one, or no sampler2D or
+//! samplerCube. A leaf member of an
 //! element of an array of structures read at a run-time index (`s[i].a`,
 //! which the front end makes a select among the elements' rows) is
 //! aggregate_uniform.rs's.
 
 /* the scope this code had in the one file: the parent's imports and items */
+use super::super::{SampledType, SamplerDim, SamplerType};
 use super::vars::{uniform_type, At};
 use super::*;
 use crate::shaderc::SHC_UNIFORM_NO_BLOCK;
@@ -66,13 +74,33 @@ pub(super) fn struct_root(name: &str) -> Option<&str> {
     name.find(['.', '[']).map(|i| &name[..i])
 }
 
+/// The built-in structure uniform this file takes: `gl_DepthRange`
+/// (`gl_DepthRangeParameters`, builtin_variables.cpp:1034). Panfrost sets
+/// `PackedDriverUniformStorage`, so the state tracker does not lower the
+/// built-in (`st_nir_lower_builtin` runs only without it,
+/// st_glsl_to_nir.cpp:280-286): glsl_to_nir's variable of the structure
+/// stays, its fields read as any structure uniform's. The front end gives
+/// its three rows `gl_DepthRange.near`, `.far`, `.diff` after the
+/// application's uniforms (reflect.rs `DEPTH_RANGE_MEMBERS`), where the
+/// state tracker adds its state parameter (st_glsl_to_nir.cpp:249-270,
+/// `_mesa_add_sized_state_reference` unpadded); io_link.rs
+/// `lower_uniforms` places it there.
+pub const DEPTH_RANGE: &str = "gl_DepthRange";
+
+/// Whether row `name` is a member of a structure uniform this file takes:
+/// the application's, or [`DEPTH_RANGE`]'s.
+pub(super) fn is_struct_row(name: &str) -> bool {
+    struct_root(name).is_some_and(|r| !r.starts_with("gl_") || r == DEPTH_RANGE)
+}
+
 /// Whether row `u` is the first of a structure uniform of the block (not
-/// a built-in's): where [`Tx::declare_uniforms`] makes its variable.
+/// a built-in's but [`DEPTH_RANGE`]): where [`Tx::declare_uniforms`] makes
+/// its variable.
 pub(super) fn declares(m: &Module<'_>, u: usize) -> bool {
     let d = m.uniforms[u];
     let Some(root) = struct_root(d.name) else { return false };
     d.dword_off != SHC_UNIFORM_NO_BLOCK
-        && !root.starts_with("gl_")
+        && is_struct_row(d.name)
         && m.uniforms.iter().position(|x| x.dword_off != SHC_UNIFORM_NO_BLOCK && under(x.name, root)) == Some(u)
 }
 
@@ -105,6 +133,65 @@ pub(super) fn links<'a>(rest: &'a str, out: &mut [Link<'a>; MAX_LINKS]) -> Optio
     Some(n)
 }
 
+/// The paths (`p.f`, a prefix of a row's name) of the fields of the
+/// structure at path `p`, in the declaration's order as far as the table
+/// tells it: the fields the value rows name, in the order they first name
+/// them, merged with those the sampler rows (`SHC_UNIFORM_NO_BLOCK`) name,
+/// in theirs; a field named by both kinds stands where both orders put it,
+/// and a field of samplers only before the next one of values. Both orders
+/// are the declaration's (reflect.rs lists each kind depth first), so only
+/// the places of the sampler-only fields among the value-only ones are
+/// not known, which neither a word (a sampler takes none) nor an index
+/// (values take none) depends on.
+fn declared_order<'a>(m: &Module<'a>, p: &str, out: &mut [&'a str; 64]) -> Result<usize, PassError> {
+    /* each kind's fields in the order its rows first name them */
+    let names = |values: bool, list: &mut [&'a str; 64]| -> Result<usize, PassError> {
+        let mut n = 0;
+        for u in m.uniforms.iter().filter(|u| under(u.name, p) && (u.dword_off != SHC_UNIFORM_NO_BLOCK) == values) {
+            let mut l = [Link::Elem(0); MAX_LINKS];
+            let k = links(&u.name[p.len()..], &mut l).ok_or(shape("a structure uniform's row name"))?;
+            let (true, Link::Field(f)) = (k > 0, l[0]) else {
+                return Err(shape("a structure uniform's row name"));
+            };
+            let path = &u.name[..p.len() + 1 + f.len()];
+            if list[..n].contains(&path) {
+                continue;
+            }
+            if n == list.len() {
+                return Err(shape("a structure uniform of more than 64 fields"));
+            }
+            list[n] = path;
+            n += 1;
+        }
+        Ok(n)
+    };
+    let (mut v, mut s) = ([""; 64], [""; 64]);
+    let (nv, ns) = (names(true, &mut v)?, names(false, &mut s)?);
+    let (v, s) = (&v[..nv], &s[..ns]);
+    let (mut i, mut j, mut n) = (0, 0, 0);
+    while i < nv || j < ns {
+        let next = if j < ns && !v.contains(&s[j]) {
+            j += 1;
+            s[j - 1]
+        } else if i < nv && !s.contains(&v[i]) {
+            i += 1;
+            v[i - 1]
+        } else if i < nv && j < ns && v[i] == s[j] {
+            i += 1;
+            j += 1;
+            v[i - 1]
+        } else {
+            return Err(shape("a structure uniform whose value and sampler rows name its fields in two orders"));
+        };
+        if n == out.len() {
+            return Err(shape("a structure uniform of more than 64 fields"));
+        }
+        out[n] = next;
+        n += 1;
+    }
+    Ok(n)
+}
+
 /// The deepest type [`Tx::member_type`] follows.
 const MAX_DEPTH: u32 = 18;
 
@@ -126,8 +213,18 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
         let mut rows = m.uniforms.iter().filter(|u| under(u.name, p));
         let first = rows.next().ok_or(shape("a structure uniform's member of no row"))?;
-        if first.dword_off == SHC_UNIFORM_NO_BLOCK {
-            return Err(shape("a structure uniform holding a sampler and a value of the uniform block"));
+        if first.dword_off == SHC_UNIFORM_NO_BLOCK && first.name.len() == p.len() {
+            /* a sampler field, as Mesa's type has it: no word
+             * (`glsl_count_dword_slots`), its indices `get_next_index`'s
+             * (lower_samplers.rs `opaque_indices`) */
+            let dim = match first.gl_type {
+                super::tex::GL_SAMPLER_2D => SamplerDim::D2,
+                super::tex::GL_SAMPLER_CUBE => SamplerDim::Cube,
+                _ => return Err(shape("a structure uniform's sampler of a type other than sampler2D or samplerCube")),
+            };
+            let ty = BaseType::Sampler(SamplerType { dim, array: false, shadow: false, sampled: SampledType::Float });
+            let array = if first.array_len > 1 { u32::from(first.array_len) } else { 0 };
+            return Ok(Type { array, ..Type::vec(ty, 1) });
         }
         if first.name.len() == p.len() {
             let (_, vec, cols, base) = uniform_type(first.gl_type)
@@ -157,24 +254,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             return Ok(Type { array: len, ..e });
         }
-        /* a structure: its fields in the order the rows first name them */
+        /* a structure: its fields in the order the rows first name them.
+         * The table lists a structure's sampler rows after all its value
+         * rows (reflect.rs), each kind in the declaration's order, so the
+         * two orders are merged ([`declared_order`]): the samplers'
+         * indices follow it (lower_samplers.rs `opaque_indices`) */
+        let mut paths = [""; 64];
+        let n = declared_order(m, p, &mut paths)?;
         let mut fields: [(&'a str, Type); 64] = [("", Type::vec(BaseType::Float, 1)); 64];
-        let mut n = 0;
-        for u in m.uniforms.iter().filter(|u| under(u.name, p)) {
-            let mut l = [Link::Elem(0); MAX_LINKS];
-            let k = links(&u.name[p.len()..], &mut l).ok_or(shape("a structure uniform's row name"))?;
-            let (true, Link::Field(f)) = (k > 0, l[0]) else {
-                return Err(shape("a structure uniform's row name"));
-            };
-            if fields[..n].iter().any(|x| x.0 == f) {
-                continue;
-            }
-            if n == fields.len() {
-                return Err(shape("a structure uniform of more than 64 fields"));
-            }
-            let path = &u.name[..p.len() + 1 + f.len()];
-            fields[n] = (f, self.member_type(path, depth + 1)?);
-            n += 1;
+        for (x, &path) in fields.iter_mut().zip(&paths[..n]) {
+            *x = (&path[p.len() + 1..], self.member_type(path, depth + 1)?);
         }
         let id = self.b.sh.struct_create(p)?;
         for &(f, t) in &fields[..n] {
@@ -191,30 +280,38 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let m = self.m;
         let name = m.uniforms[u].name;
         let root = struct_root(name).ok_or(shape("a structure uniform's row name"))?;
-        if root.starts_with("gl_") {
-            return Err(shape("a built-in structure uniform (gl_DepthRange)"));
+        if !is_struct_row(name) {
+            return Err(shape("a built-in structure uniform other than gl_DepthRange"));
         }
-        if m.uniforms.iter().any(|d| d.dword_off == SHC_UNIFORM_NO_BLOCK && under(d.name, root)) {
-            return Err(shape("a structure uniform holding a sampler and a value of the uniform block"));
-        }
-        let first =
-            m.uniforms.iter().position(|d| under(d.name, root)).ok_or(shape("a structure uniform's row name"))?;
+        /* held at its first row of the block ([`declares`]): a sampler
+         * row's place holds its split variable (tex.rs `struct_samplers`) */
+        let first = m
+            .uniforms
+            .iter()
+            .position(|d| d.dword_off != SHC_UNIFORM_NO_BLOCK && under(d.name, root))
+            .ok_or(shape("a structure uniform's row name"))?;
         if self.uniforms[first].is_none() {
-            let ty = self.member_type(root, 0)?;
-            /* a structure has no precision (ast_to_hir.cpp
-             * `select_gles_precision`) */
-            self.uniforms[first] = self.b.sh.var_create(Var {
-                mode: mode::UNIFORM,
-                ty,
-                precision: 0,
-                location: -1,
-                location_frac: 0,
-                interpolation: 0,
-                driver_location: 0,
-                name: root,
-            })?;
+            self.uniforms[first] = self.whole_struct_var(root)?;
         }
         Ok(self.uniforms[first])
+    }
+
+    /// The variable of the whole structure uniform `root` (a structure or
+    /// an array of them), of the type its rows give.
+    pub(super) fn whole_struct_var(&mut self, root: &'a str) -> Result<VarId, PassError> {
+        let ty = self.member_type(root, 0)?;
+        /* a structure has no precision (ast_to_hir.cpp
+         * `select_gles_precision`) */
+        Ok(self.b.sh.var_create(Var {
+            mode: mode::UNIFORM,
+            ty,
+            precision: 0,
+            location: -1,
+            location_frac: 0,
+            interpolation: 0,
+            driver_location: 0,
+            name: root,
+        })?)
     }
 
     /// The dereference of the row `u`'s member, at element `elem` of the

@@ -246,6 +246,40 @@ items 1 to 3 above are a sequence of three small items; if it does not,
 the refusal stays and the cause (UIF32 on an MRT plane, the second
 target's tiling) is the finding.
 
+## One variant for both keys
+
+A fragment shader can need both 128-bit splits at once: it samples an
+RGBA32F/I/UI texture (its look-up split into two `G32R32` plane look-ups,
+the sampler plane key, `wide128::set_compile_planes`;
+docs/notes/gc-128bit-texture-sampling.md) and it writes an RGBA32F/I/UI
+target (its colour output split into two plane stores, the render-target
+key, `wide128_rt::set_compile_rt_planes`; docs/notes/gc-128bit-rt-shader.md).
+dEQP-GLES3's `shaders.derivate.*.texture.float_*.*_highp` cases are such
+shaders: an RGBA32F texture drawn into dEQP's RGBA32UI "float" surface.
+Each key had its own compiler entry (`wide128_variant`, `rt_planes_variant`
+in `src/shaderc/online/backend.rs`), so the GL core refused the draw by
+name, with no GL error, and the case read back its clear.
+
+`wide128_rt_variant` is the entry of both keys. It sets both keys around
+one `variant_keyed` compile and puts both back after it, panic or not. Its
+record key is `record_key` chained first as `wide128_variant` chains it
+(`"wide128-planes"` and the plane key, then `"wide128-swizzle"` and the
+lane sources when a keyed unit is not the identity) and then as
+`rt_planes_variant` chains it (`"wide128-rt"` and the target mask), so a
+record of both keys is never one of either single entry. An empty target
+key is `wide128_variant` exactly and an empty plane key `rt_planes_variant`
+exactly, record keys and bytes: no existing record moves. The two splits
+do not meet in the code generator: one rewrites the look-ups, the other
+the colour-output stores.
+
+The GL core (`w128_variant_for`, `src/gl/draw.rs`) compiles every keyed
+fragment stage through this entry, so a draw keyed by both is one slot of
+the program's plane variant cache holding both keys. The vertex stage has
+no render-target key and still takes `wide128_variant`. A blend variant
+keeps neither key (it is compiled from the source and the facts alone), so
+a draw that needs a front-facing twin and either key is still refused by
+name.
+
 ## Implementation sequence
 
 Can a two-plane or shadow path like RGBA16I/UI and RG32I/UI's 64-bit

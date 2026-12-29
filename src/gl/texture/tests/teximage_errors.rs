@@ -78,9 +78,10 @@ fn tex_image_unknown_format_or_type_is_invalid_enum() {
     assert_eq!(gl.error(), GL_NO_ERROR);
 }
 
-/// A depth upload is stored as one float per texel in [0, 1] (R32F
-/// storage): an unsigned integer over its type's maximum, the top 24
-/// bits of a UNSIGNED_INT_24_8 texel, a float clamped to [0, 1]. A
+/// A depth upload is stored as one float per texel (R32F storage): an
+/// unsigned integer over its type's maximum, the top 24 bits of a
+/// UNSIGNED_INT_24_8 texel, in [0, 1]; a float as it is, outside [0, 1]
+/// too (float depth is not clamped, texture.rs `depth_texel`). A
 /// shadow look-up compares these values; until 2026-09-26 none were
 /// stored and every depth texel read 0.
 /// Revert check: with the depth arm of src_texel_float removed the
@@ -105,7 +106,7 @@ fn a_depth_upload_is_one_float_per_texel() {
             [16384.0 / 65535.0, 1.0],
         ),
         (GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, u32s(&[0x8000_0000, 0]), [0.5, 0.0]),
-        (GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT, fs(&[0.25, 7.0]), [0.25, 1.0]),
+        (GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT, fs(&[0.25, 7.0]), [0.25, 7.0]),
         (
             GL_DEPTH24_STENCIL8,
             GL_DEPTH_STENCIL,
@@ -118,7 +119,7 @@ fn a_depth_upload_is_one_float_per_texel() {
             GL_DEPTH_STENCIL,
             GL_FLOAT_32_UNSIGNED_INT_24_8_REV,
             [fs(&[0.75]), u32s(&[0x55]), fs(&[-1.0]), u32s(&[0x55])].concat(),
-            [0.75, 0.0],
+            [0.75, -1.0],
         ),
     ];
     for (ifmt, fmt, ty, data, want) in cases {

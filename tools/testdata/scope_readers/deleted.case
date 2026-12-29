@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# A path the row read at the record's commit and that the work tree no
+# longer has: a diff of only that path is its removal (check_reads.py plan,
+# run in the checker), and the row that read it is selected.
+file: tools/doc-selftest.sh
+gone: docs/old-notes.md
+reads-at: record
+reads: tools   doc self-test | files | tools/doc-selftest.sh
+reads: tools   doc self-test | files | docs/old-notes.md
+same

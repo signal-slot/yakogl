@@ -61,8 +61,19 @@ type Res<T> = Result<T, ArenaError>;
 /// removed ([`fold_module`]); the words of the compile's uniform key
 /// (`shaderc::compile_uni_key`, a draw-time variant's) read as their
 /// values.
+///
+/// A compile for a draw in which no `discard` can be reached
+/// (`shaderc::LodKey::no_kill`, `kill_guard`) loses its discards first:
+/// what only they kept alive goes with the rest of the dead code.
 pub fn fold<'a>(a: &Arena<'a>, l: super::lower::Lowered<'a>) -> super::R<'a, super::lower::Lowered<'a>> {
-    let module = fold_module_with(a, &l.module, &crate::shaderc::compile_uni_key())?;
+    let bare;
+    let m = if crate::shaderc::compile_lod_key().no_kill() {
+        bare = super::kill_guard::without_discards(a, &l.module)?;
+        &bare
+    } else {
+        &l.module
+    };
+    let module = fold_module_with(a, m, &crate::shaderc::compile_uni_key())?;
     Ok(super::lower::Lowered { module, ..l })
 }
 

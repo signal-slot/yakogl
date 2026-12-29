@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-24-x2-glmark2-bd35a34d-pretiled: one line per case; no console was read, the values come from the runner's record (README.md)
+case	status	value	detail
+glmark2 [terrain] <default>	Pass	119.048	10000 ms / 84 frames (PERF page 0 v0); the scene runs 10 s
+glmark2 score	Pass	8	glmark2 Score

@@ -1,0 +1,67 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         r0:r1:r2:r3 = LD_ATTR_IMM.f32.v4 r61, r62, attribute_index:0
+
+id(0) wait(0 ) nbb
+	* NOP
+	+         _.h00 = FRCP.f32 r3
+	* NOP
+	+         _.h00 = FMAX.f32.nan_suppress t1, fau.y
+	* NOP
+	+         r3 = FMIN.f32.nan_suppress t1, fau.x
+	* NOP
+	+         r5:r6:r7 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:0
+c700000047000000 
+
+id(0) wait(0 ) nbb
+	*         r2 = FMA.f32 r2, r3, t.neg
+	+ NOP
+	*         r1 = FMA.f32 r1, r3, t.neg
+	+ NOP
+	*         _.h00 = FMA.f32 r0, r3, t.neg
+	+ NOP
+	*         _.h00 = FMA.f32 t0, fau.x, fau.y
+	+         r8 = MOV.i32 t
+	*         _.h00 = FMA.f32 r1, fau.x, fau.y
+	+         r9 = MOV.i32 t
+	*         _.h00 = FMA.f32 r2, fau.x, fau.y
+	+         r10 = MOV.i32 t
+	* NOP
+	+         r11 = MOV.i32 r3
+	* NOP
+	+         ST_CVT.f32.v4 r8:r9:r10:r11, r5, r6, r7
+
+id(0) nbb
+	* NOP
+	+         r1:r2:r3:r4 = LD_ATTR_IMM.f32.v4 r61, r62, attribute_index:1
+
+id(0) wait(0 ) nbb
+	*         _.h00 = FMA.f32 fau.y, r2, t.neg
+	+         _.h00 = FADD.f32 fau.x, r1
+	*         _.h00 = FCMP.f32.lt.m1 t, r0
+	+         r0 = MUX.i32.int_zero t0, t1, t
+	* NOP
+	+         r5:r6:r7 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:1
+40a0000040000000 
+
+id(0) wait(0 ) nbb
+	* NOP
+	+         r0 = FMAX.f32.nan_suppress r0, fau.y
+	* NOP
+	+         ST_CVT.f32 r0, r5, r6, r7
+3f80000000000000 
+
+id(0) nbb
+	* NOP
+	+         r5:r6:r7 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:2
+
+id(0) wait(0 ) nbb r_uncond
+	* NOP
+	+         ST_CVT.f32.v4 r1:r2:r3:r4, r5, r6, r7
+
+}
+slot 0 reads: r1 r2 r3 r4
+
+

@@ -753,19 +753,30 @@ fn const_value(d: &GcDraw, contents: u8, data: u32, block: &[u32], fragment: boo
     let Some(t) = binds.iter().find(|t| t.unit as u32 == data) else {
         return 0;
     };
+    /* The size registers are the size of the BASE level: textureSize(s, lod)
+     * is the size of level base + lod (ES 3.0.6 8.9.12), and the shader
+     * (select.rs `tex_size_at_level`) shifts what it reads here by `lod`
+     * only. The bind's width, height and layers stay level 0's, which the
+     * descriptor and the level addresses need, so the shift by the base
+     * level is made here, as Mesa's etnaviv_uniforms.c does
+     * (u_minify(width0, first_level)). A 2D array's layer count is not a
+     * level property and is not shifted. */
+    let base = u32::from(t.base_level);
+    let minify = |v: u32| v.checked_shr(base).unwrap_or(0).max(1);
     let f = match contents {
-        SHC_VIV_CONST_TEXTURE_WIDTH => return t.width,
-        SHC_VIV_CONST_TEXTURE_HEIGHT => return t.height,
+        SHC_VIV_CONST_TEXTURE_WIDTH => return minify(t.width),
+        SHC_VIV_CONST_TEXTURE_HEIGHT => return minify(t.height),
         /* textureSize()'s third component: the layers of an array or the
-         * slices of a volume. It was hard-coded to 1 back when every texture
-         * reached the backend as one flat 2D image and the count was not in
-         * the bind; it is now. A cube reports 1, which is what GL says
-         * textureSize(samplerCube) returns -- it has no third component. */
+         * slices of a volume (the volume's shifted to the base level). It
+         * was hard-coded to 1 back when every texture reached the backend as
+         * one flat 2D image and the count was not in the bind; it is now. A
+         * cube reports 1, which is what GL says textureSize(samplerCube)
+         * returns -- it has no third component. */
         SHC_VIV_CONST_TEXTURE_DEPTH => {
-            return if t.type_ == GLES_TEXTYPE_2D_ARRAY || t.type_ == GLES_TEXTYPE_3D {
-                t.layers.max(1) as u32
-            } else {
-                1
+            return match t.type_ {
+                GLES_TEXTYPE_2D_ARRAY => t.layers.max(1) as u32,
+                GLES_TEXTYPE_3D => minify(t.layers.max(1) as u32),
+                _ => 1,
             }
         }
         SHC_VIV_CONST_TEXRECT_SCALE_X => {

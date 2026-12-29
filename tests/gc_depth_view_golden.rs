@@ -202,7 +202,7 @@ fn ours() -> Ours {
     assert_eq!(v.mip_levels, 1);
 
     /* texture.rs build_descriptor: no tiled copy (one level, 2D, 4-byte:
-     * tiled_copy::lookup finds none) and not a block format, so `tiled` is
+     * no twin exists) and not a block format, so `tiled` is
      * false; one level at base_gpu, LINEAR_STRIDE stride_texels * bytes,
      * SLICE stride * height, one layer */
     let fmt = gc_texfmt(v.format);

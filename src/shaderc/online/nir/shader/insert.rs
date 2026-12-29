@@ -76,9 +76,10 @@ impl<'r, 'a> Shader<'r, 'a> {
     fn add_defs_uses(&mut self, i: InstrId) {
         let mut s = self.instr(i).first_src;
         while !s.is_none() {
-            self.srcs[s.ix()].parent = Parent::Instr(i);
+            /* `i` is the parent already (`src_append`) */
+            debug_assert!(self.srcs[s.ix()].parent() == Parent::Instr(i));
             self.use_link(s);
-            s = self.src(s).next_src;
+            s = self.srcs[s.ix()].next_src;
         }
         let d = self.instr(i).def;
         if !d.is_none() && self.def(d).index == u32::MAX {
@@ -100,10 +101,10 @@ impl<'r, 'a> Shader<'r, 'a> {
         }
         let mut s = self.instr(i).first_src;
         while !s.is_none() {
-            if self.src(s).linked {
+            if self.srcs[s.ix()].linked() {
                 self.use_unlink(s);
             }
-            s = self.src(s).next_src;
+            s = self.srcs[s.ix()].next_src;
         }
         let Instr { block, prev, next, .. } = *self.instr(i);
         if prev.is_none() {

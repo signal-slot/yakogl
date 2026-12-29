@@ -225,6 +225,9 @@ static void echo_case_filter(const char *filter)
  * default n, so a default image compiles out the declaration and the call
  * and never references the setters.
  */
+#if defined(CONFIG_DEQP_REATTACH_SAME_KEEPS)
+extern "C" void gl_set_reattach_same_keeps(int on); /* src/gl/framebuffer.rs, no header */
+#endif
 #if defined(CONFIG_V3D_DEQP_MRT4)
 extern "C" int v3d_debug_set_draw_targets(int n);
 #endif
@@ -320,6 +323,12 @@ extern "C" int main(void)
         pvr_set_native_3d(CONFIG_DEQP_PVR_NATIVE_3D);
     printk("deqp: pvr_native_3d=%d (CONFIG_DEQP_PVR_NATIVE_3D=%d%s)\n", pvr_native_3d,
            CONFIG_DEQP_PVR_NATIVE_3D, CONFIG_DEQP_PVR_NATIVE_3D >= 0 ? "" : ": the library's default");
+#endif
+#if defined(CONFIG_DEQP_REATTACH_SAME_KEEPS)
+    /* A measurement arm: re-attaching the same texture to a framebuffer adds
+     * no clear kick; set before the first test. */
+    gl_set_reattach_same_keeps(1);
+    printk("deqp: gl_set_reattach_same_keeps(1) (CONFIG_DEQP_REATTACH_SAME_KEEPS=y; re-attach guard on)\n");
 #endif
 #if defined(CONFIG_V3D_DEQP_MRT4)
     /* four draw targets before the first context, so GL_MAX_DRAW_BUFFERS and

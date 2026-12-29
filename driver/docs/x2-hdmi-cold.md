@@ -14,7 +14,8 @@ This is a group E addition under docs/source-form.md: original code in Rust in
 the `yakogl-drivers` crate, written from the i.MX 8M Plus Applications
 Processor Reference Manual, IMX8MPRM Rev. 3, 08/2024 ("RM", cited by section,
 no text or figures copied), with register names and bits from NXP's BSD-3
-hal_nxp headers (generated into `soc/imx8mp/regs.rs`). The Linux drivers of
+hal_nxp headers (generated into `soc/imx8mp/regs.rs`, the HDMI
+controller's into `ip/dw_hdmi_tx/regs.rs`). The Linux drivers of
 this path (dw-hdmi, imx8mp-hdmi-tx/-pvi, the Samsung HDMI PHY driver,
 imx8mp-blk-ctrl) are GPL and were not read. A register dump of the running
 Linux is test data only (board plan (a)).

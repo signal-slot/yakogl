@@ -164,6 +164,8 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* owned tiled storage, before any texture has storage (issue #24) */
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -172,6 +174,7 @@ fn on_gc7000(case: impl FnOnce()) {
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
+        yakogl::vivante::owned::set_enabled(false);
         yakogl::vivante::backend::gc_shutdown();
     }
     with_platform(|p| {
@@ -225,10 +228,21 @@ fn stored(tex: GLuint, x: u32, y: u32) -> [f32; 4] {
     let c = context::current().expect("a current context");
     let slot = names::slot_of(c, Kind::Texture, tex).expect("a texture name");
     let t = c.texture_object(slot).expect("a texture object");
-    let off = t.level_off[0] as usize + (y as usize * t.level_pitch_at(0) as usize + x as usize) * 16;
-    assert!(off + 16 <= t.mem.size, "texel ({x}, {y}) inside the storage");
-    // SAFETY: inside the texture's host allocation (checked above).
-    core::array::from_fn(|k| unsafe { ((t.mem.cpu as *const u8).add(off) as *const f32).add(k).read_unaligned() })
+    /* owned tiled storage: the texel through the owned layout, its two planes put together */
+    let lay = yakogl::vivante::owned::layout_of(
+        yakogl::backend::GLES_TEXTYPE_2D,
+        t.texfmt,
+        t.width,
+        t.height,
+        u32::from(t.layers),
+        t.chain_levels,
+    )
+    .expect("an owned 128-bit layout");
+    // SAFETY: the texture's own CPU mapping, `size` bytes.
+    let storage = unsafe { core::slice::from_raw_parts(t.mem.cpu as *const u8, t.mem.size) };
+    let mut b = [0u8; 16];
+    yakogl::vivante::owned::read_rect(&lay, storage, 0, 0, x, y, 1, 1, &mut b, 16);
+    core::array::from_fn(|k| f32::from_ne_bytes([b[4 * k], b[4 * k + 1], b[4 * k + 2], b[4 * k + 3]]))
 }
 
 /// dEQP's highp gradient uploaded as GL_RGBA32F.

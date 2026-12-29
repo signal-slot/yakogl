@@ -1,0 +1,16 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x00000000)
+32x4 %1 = @load_input (%0 (0x0)) (base=0, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)
+32 %2 = load_const (0x00000001 = 0.000000)
+32 %3 = @load_raw_vertex_id_pan
+32 %4 = @load_instance_id
+32x3 %5 = @lea_attr_pan (%2 (0x1), %3, %4) (src_type=float32, desc_set=0)
+64 %6 = pack_64_2x32 %5.xy
+32 %7 = mov %5.z
+32x2 %8 = vec2 %1.x, %1.y
+@store_global_cvt_pan (%8, %6, %7) (src_type=float32, access=none)
+// succs: b1
+block b1:
+}

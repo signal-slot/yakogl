@@ -1,0 +1,323 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x00000002)
+32 %1 = load_const (0x00000000)
+32 %2 = @load_ubo (%1 (0x0), %1 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+32 %3 = ilt_pan %2, %0 (0x2)
+// succs: b1 b5
+if %3 {
+block b1: // preds: b0
+32 %4 = load_const (0x00000001)
+32 %5 = ilt_pan %2, %4 (0x1)
+// succs: b2 b3
+if %5 {
+block b2: // preds: b1
+32x2 %6 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32x4 %7 = @load_var_pan (%1 (0x0), %6) (dest_type=float32, io location=32 slots=1 mediump)
+32 %8 = mov %7.w
+32 %9 = mov %7.x
+32 %10 = mov %7.y
+32 %11 = mov %7.z
+// succs: b4
+} else {
+block b3: // preds: b1
+32x2 %12 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32x4 %13 = @load_var_pan (%4 (0x1), %12) (dest_type=float32, io location=33 slots=1 mediump)
+32 %14 = mov %13.w
+32 %15 = mov %13.x
+32 %16 = mov %13.y
+32 %17 = mov %13.z
+// succs: b4
+}
+block b4: // preds: b2 b3
+32 %18 = phi b2: %9, b3: %15
+32 %19 = phi b2: %10, b3: %16
+32 %20 = phi b2: %11, b3: %17
+32 %21 = phi b2: %8, b3: %14
+// succs: b9
+} else {
+block b5: // preds: b0
+32 %22 = load_const (0x00000003)
+32 %23 = ilt_pan %2, %22 (0x3)
+// succs: b6 b7
+if %23 {
+block b6: // preds: b5
+32x2 %24 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32x4 %25 = @load_var_pan (%0 (0x2), %24) (dest_type=float32, io location=34 slots=1 mediump)
+32 %26 = mov %25.w
+32 %27 = mov %25.x
+32 %28 = mov %25.y
+32 %29 = mov %25.z
+// succs: b8
+} else {
+block b7: // preds: b5
+32x2 %30 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32x4 %31 = @load_var_pan (%22 (0x3), %30) (dest_type=float32, io location=35 slots=1 mediump)
+32 %32 = mov %31.w
+32 %33 = mov %31.x
+32 %34 = mov %31.y
+32 %35 = mov %31.z
+// succs: b8
+}
+block b8: // preds: b6 b7
+32 %36 = phi b6: %27, b7: %33
+32 %37 = phi b6: %28, b7: %34
+32 %38 = phi b6: %29, b7: %35
+32 %39 = phi b6: %26, b7: %32
+// succs: b9
+}
+block b9: // preds: b4 b8
+32 %40 = phi b4: %18, b8: %36
+32 %41 = phi b4: %19, b8: %37
+32 %42 = phi b4: %20, b8: %38
+32 %43 = phi b4: %21, b8: %39
+16 %44 = f2f16 %40
+16 %45 = f2f16 %41
+16 %46 = f2f16 %42
+16 %47 = f2f16 %43
+32 %48 = load_const (0x00000004)
+32 %49 = @load_ubo (%1 (0x0), %48 (0x4)) (access=none, align_mul=1073741824, align_offset=4, range_base=4, range=4)
+32 %50 = ilt_pan %49, %0 (0x2)
+// succs: b10 b14
+if %50 {
+block b10: // preds: b9
+32 %51 = load_const (0x00000001)
+32 %52 = ilt_pan %49, %51 (0x1)
+// succs: b11 b12
+if %52 {
+block b11: // preds: b10
+32x2 %53 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32x4 %54 = @load_var_pan (%1 (0x0), %53) (dest_type=float32, io location=32 slots=1 mediump)
+32 %55 = mov %54.w
+32 %56 = mov %54.x
+32 %57 = mov %54.y
+32 %58 = mov %54.z
+// succs: b13
+} else {
+block b12: // preds: b10
+32x2 %59 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32x4 %60 = @load_var_pan (%51 (0x1), %59) (dest_type=float32, io location=33 slots=1 mediump)
+32 %61 = mov %60.w
+32 %62 = mov %60.x
+32 %63 = mov %60.y
+32 %64 = mov %60.z
+// succs: b13
+}
+block b13: // preds: b11 b12
+32 %65 = phi b11: %56, b12: %62
+32 %66 = phi b11: %57, b12: %63
+32 %67 = phi b11: %58, b12: %64
+32 %68 = phi b11: %55, b12: %61
+// succs: b18
+} else {
+block b14: // preds: b9
+32 %69 = load_const (0x00000003)
+32 %70 = ilt_pan %49, %69 (0x3)
+// succs: b15 b16
+if %70 {
+block b15: // preds: b14
+32x2 %71 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32x4 %72 = @load_var_pan (%0 (0x2), %71) (dest_type=float32, io location=34 slots=1 mediump)
+32 %73 = mov %72.w
+32 %74 = mov %72.x
+32 %75 = mov %72.y
+32 %76 = mov %72.z
+// succs: b17
+} else {
+block b16: // preds: b14
+32x2 %77 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32x4 %78 = @load_var_pan (%69 (0x3), %77) (dest_type=float32, io location=35 slots=1 mediump)
+32 %79 = mov %78.w
+32 %80 = mov %78.x
+32 %81 = mov %78.y
+32 %82 = mov %78.z
+// succs: b17
+}
+block b17: // preds: b15 b16
+32 %83 = phi b15: %74, b16: %80
+32 %84 = phi b15: %75, b16: %81
+32 %85 = phi b15: %76, b16: %82
+32 %86 = phi b15: %73, b16: %79
+// succs: b18
+}
+block b18: // preds: b13 b17
+32 %87 = phi b13: %65, b17: %83
+32 %88 = phi b13: %66, b17: %84
+32 %89 = phi b13: %67, b17: %85
+32 %90 = phi b13: %68, b17: %86
+16 %91 = f2f16 %87
+16 %92 = f2f16 %88
+16 %93 = f2f16 %89
+16 %94 = f2f16 %90
+16x2 %95 = vec2 %44, %45
+16x2 %96 = vec2 %91, %92
+16x2 %97 = fadd %95, %96
+16x2 %98 = vec2 %93, %94
+16x2 %99 = vec2 %46, %47
+16x2 %100 = fadd %99, %98
+32 %101 = load_const (0x00000008)
+32 %102 = @load_ubo (%1 (0x0), %101 (0x8)) (access=none, align_mul=1073741824, align_offset=8, range_base=8, range=4)
+32 %103 = ilt_pan %102, %0 (0x2)
+// succs: b19 b23
+if %103 {
+block b19: // preds: b18
+32 %104 = load_const (0x00000001)
+32 %105 = ilt_pan %102, %104 (0x1)
+// succs: b20 b21
+if %105 {
+block b20: // preds: b19
+32x2 %106 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32x4 %107 = @load_var_pan (%1 (0x0), %106) (dest_type=float32, io location=32 slots=1 mediump)
+32 %108 = mov %107.w
+32 %109 = mov %107.x
+32 %110 = mov %107.y
+32 %111 = mov %107.z
+// succs: b22
+} else {
+block b21: // preds: b19
+32x2 %112 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32x4 %113 = @load_var_pan (%104 (0x1), %112) (dest_type=float32, io location=33 slots=1 mediump)
+32 %114 = mov %113.w
+32 %115 = mov %113.x
+32 %116 = mov %113.y
+32 %117 = mov %113.z
+// succs: b22
+}
+block b22: // preds: b20 b21
+32 %118 = phi b20: %109, b21: %115
+32 %119 = phi b20: %110, b21: %116
+32 %120 = phi b20: %111, b21: %117
+32 %121 = phi b20: %108, b21: %114
+// succs: b27
+} else {
+block b23: // preds: b18
+32 %122 = load_const (0x00000003)
+32 %123 = ilt_pan %102, %122 (0x3)
+// succs: b24 b25
+if %123 {
+block b24: // preds: b23
+32x2 %124 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32x4 %125 = @load_var_pan (%0 (0x2), %124) (dest_type=float32, io location=34 slots=1 mediump)
+32 %126 = mov %125.w
+32 %127 = mov %125.x
+32 %128 = mov %125.y
+32 %129 = mov %125.z
+// succs: b26
+} else {
+block b25: // preds: b23
+32x2 %130 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32x4 %131 = @load_var_pan (%122 (0x3), %130) (dest_type=float32, io location=35 slots=1 mediump)
+32 %132 = mov %131.w
+32 %133 = mov %131.x
+32 %134 = mov %131.y
+32 %135 = mov %131.z
+// succs: b26
+}
+block b26: // preds: b24 b25
+32 %136 = phi b24: %127, b25: %133
+32 %137 = phi b24: %128, b25: %134
+32 %138 = phi b24: %129, b25: %135
+32 %139 = phi b24: %126, b25: %132
+// succs: b27
+}
+block b27: // preds: b22 b26
+32 %140 = phi b22: %118, b26: %136
+32 %141 = phi b22: %119, b26: %137
+32 %142 = phi b22: %120, b26: %138
+32 %143 = phi b22: %121, b26: %139
+16 %144 = f2f16 %140
+16 %145 = f2f16 %141
+16 %146 = f2f16 %142
+16 %147 = f2f16 %143
+16x2 %148 = vec2 %144, %145
+16x2 %149 = fadd %97, %148
+16x2 %150 = vec2 %146, %147
+16x2 %151 = fadd %100, %150
+32 %152 = load_const (0x0000000c = 12)
+32 %153 = @load_ubo (%1 (0x0), %152 (0xc)) (access=none, align_mul=1073741824, align_offset=12, range_base=12, range=4)
+32 %154 = ilt_pan %153, %0 (0x2)
+// succs: b28 b32
+if %154 {
+block b28: // preds: b27
+32 %155 = load_const (0x00000001)
+32 %156 = ilt_pan %153, %155 (0x1)
+// succs: b29 b30
+if %156 {
+block b29: // preds: b28
+32x2 %157 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32x4 %158 = @load_var_pan (%1 (0x0), %157) (dest_type=float32, io location=32 slots=1 mediump)
+32 %159 = mov %158.w
+32 %160 = mov %158.x
+32 %161 = mov %158.y
+32 %162 = mov %158.z
+// succs: b31
+} else {
+block b30: // preds: b28
+32x2 %163 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32x4 %164 = @load_var_pan (%155 (0x1), %163) (dest_type=float32, io location=33 slots=1 mediump)
+32 %165 = mov %164.w
+32 %166 = mov %164.x
+32 %167 = mov %164.y
+32 %168 = mov %164.z
+// succs: b31
+}
+block b31: // preds: b29 b30
+32 %169 = phi b29: %160, b30: %166
+32 %170 = phi b29: %161, b30: %167
+32 %171 = phi b29: %162, b30: %168
+32 %172 = phi b29: %159, b30: %165
+// succs: b36
+} else {
+block b32: // preds: b27
+32 %173 = load_const (0x00000003)
+32 %174 = ilt_pan %153, %173 (0x3)
+// succs: b33 b34
+if %174 {
+block b33: // preds: b32
+32x2 %175 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32x4 %176 = @load_var_pan (%0 (0x2), %175) (dest_type=float32, io location=34 slots=1 mediump)
+32 %177 = mov %176.w
+32 %178 = mov %176.x
+32 %179 = mov %176.y
+32 %180 = mov %176.z
+// succs: b35
+} else {
+block b34: // preds: b32
+32x2 %181 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32x4 %182 = @load_var_pan (%173 (0x3), %181) (dest_type=float32, io location=35 slots=1 mediump)
+32 %183 = mov %182.w
+32 %184 = mov %182.x
+32 %185 = mov %182.y
+32 %186 = mov %182.z
+// succs: b35
+}
+block b35: // preds: b33 b34
+32 %187 = phi b33: %178, b34: %184
+32 %188 = phi b33: %179, b34: %185
+32 %189 = phi b33: %180, b34: %186
+32 %190 = phi b33: %177, b34: %183
+// succs: b36
+}
+block b36: // preds: b31 b35
+32 %191 = phi b31: %169, b35: %187
+32 %192 = phi b31: %170, b35: %188
+32 %193 = phi b31: %171, b35: %189
+32 %194 = phi b31: %172, b35: %190
+16 %195 = f2f16 %191
+16 %196 = f2f16 %192
+16 %197 = f2f16 %193
+16 %198 = f2f16 %194
+16x2 %199 = vec2 %195, %196
+16x2 %200 = fadd %149, %199
+16x2 %201 = vec2 %197, %198
+16x2 %202 = fadd %151, %201
+32 %203 = @load_cumulative_coverage_pan
+16 %204 = mov %202.y
+32 %205 = @atest_pan (%203, %204)
+64 %206 = @load_blend_descriptor_pan (base=0)
+16x4 %207 = vec4 %200.x, %200.y, %202.x, %202.y
+@blend_pan (%205, %206, %207) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+// succs: b37
+block b37:
+}

@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2
 
 //! The V3D 7.1 no_std scan (the 7.1 no_std note, docs/notes/v3d71-nostd.md, item N1, rule
 //! P1). Every file of `FILES` must be core-only: none of the P1 tokens

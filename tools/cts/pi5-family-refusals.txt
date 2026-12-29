@@ -33,8 +33,7 @@
 # origin/main 80351da6 (records 2026-12-05, deqp10). The depth-scale family
 # of the same records (a depth range whose Z scale is under 0.01) left this
 # file when the table took its shape: draw71 and the C job write Mesa's
-# no-guardband Z clipper packet for it. The rest is read from the code at origin/main: uniform71 refuses
-# the gl_FragCoord/gl_PointCoord y transform words. The no-texture family
+# no-guardband Z clipper packet for it. The no-texture family
 # (REF_NO_TEXTURES, every draw that samples a texture in a product build) left
 # this file when the product table took the texture path (src/v3d/table71.rs,
 # item tex71prod); the self-test keeps its line as a synthetic one. The
@@ -47,7 +46,6 @@
 # Not listed on purpose: the flush_finish CompatibilityWarning of image FF (a
 # timing verdict, not a refusal) and every refusal a board run has not yet
 # shown; those are "new" until a record names them and a line lands here.
-fragcoord-y	uniform71::Refusal::FragCoordY	v3d71	gl_FragCoord/gl_PointCoord y transform	D=2:dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_xyz,dEQP-GLES2.functional.shaders.builtin_variable.pointcoord
 multisample	NoMultisampleBuffers	deqp	No multisample buffers	MISC=16:dEQP-GLES2.functional.multisample.*
 msrtt	NoMultisampledRenderToTexture	deqp	EXT_multisampled_render_to_texture is not supported	XT:dEQP-GLES2.functional.multisampled_render_to_texture.*
 clip-control	NoClipControlExtension	deqp	Required extension EXT_clip_control is not supported	XT=8:dEQP-GLES2.functional.clip_control.*

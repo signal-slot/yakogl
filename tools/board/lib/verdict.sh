@@ -171,7 +171,7 @@ single_case() {
 # message, else empty).
 verdict_line() {
     local dir=$1 name boot probe rcc bv="" verdict="" result=none resets=absent rec="" shown="" rec0 line cls kname unsup="" status t6p route cstop
-    local console=$dir/console.txt scan="" lost=0 tftp=none tl up="" ba=? recf=absent sc ring=""
+    local console=$dir/console.txt scan="" lost=0 tftp=none tl up="" ba=? recf=absent sc
     # a capture whose console.txt was never derived (an imported bridge log)
     [ -f "$console" ] || [ ! -f "$dir/console.ts" ] || console=$dir/console.ts
     name=$(mget name "$dir"); boot=$(mget boot "$dir"); probe=$(mget probe "$dir"); rcc=$(mget rc_cycle "$dir")
@@ -197,17 +197,7 @@ verdict_line() {
         else bv=no_end_line; fi
         ;;
     uboot-tftp | uboot-mmc)
-        if [ "$BOARD" = am62p ] && [ "$(mget console_source "$dir")" = ramlog ]; then
-            # the ring console (AM62P_IMAGE_CONSOLE=ramlog): no phase scan, the
-            # boot from a new boot_id and a whole ring, then the image's end
-            ring=$(mget ramlog "$dir")
-            if [ "$rcc" = 5 ]; then
-                if [ "$(mget boot_id_changed "$dir")" = no ]; then bv=same_boot; else bv=no_answer; fi
-            elif [ "$(mget boot_id_changed "$dir")" != yes ]; then bv=same_boot; rcc=${rcc:-5}
-            elif [ "$ring" != ok ]; then bv=ring_${ring%%:*}
-            elif end_seen "$console"; then bv=complete
-            else bv=no_end_line; fi
-        elif [ "$BOARD" = am62p ]; then
+        if [ "$BOARD" = am62p ]; then
             # the AM62P phase scan: tools/am62p_netboot_uart.py stays the one reader
             scan=$(python3 "$HERE/am62p_netboot_uart.py" scan "$dir/console.ts" --token "$(mget token "$dir")" 2>/dev/null)
             bv=$(sed -n 's/.*verdict=\([a-z_]*\).*/\1/p' <<<"$scan")
@@ -418,8 +408,6 @@ verdict_line() {
     [ -n "$shown" ] && recf=${shown// /,}
     V_VERDICT=$verdict
     V_LINE="board.sh $BOARD $name rc=$V_RC verdict=$verdict boot=$boot $ROW boot_verdict=$bv result=$result resets=$resets record=$recf back_after=${ba}s"
-    # the am62p ring console: the line names the console's source
-    if [ -n "$ring" ]; then V_LINE+=" console=ramlog ramlog=${ring// /_}"; fi
     # the reTerminal's line says where it was measured (a CM4, not the Pi 4)
     if [ "$BOARD" = reterminal ]; then V_LINE+=" measured_on=reTerminal(CM4)"; fi
     # what the run could not measure, its own outcome beside the verdict (kind GLMARK2)

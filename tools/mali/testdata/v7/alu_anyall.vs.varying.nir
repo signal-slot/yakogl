@@ -1,0 +1,28 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x00000000 = 0.000000)
+32x2 %1 = @load_input (%0 (0x0)) (base=1, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1)
+32 %2 = fabs %1.y // preserve:inf,nan
+32 %3 = fabs %1.x // preserve:inf,nan
+32 %4 = fadd %2, %3 // preserve:inf,nan
+32 %5 = load_const (0x3f800000 = 1065353216)
+32 %6 = feq_pan %4, %0 (0.000000) // preserve:inf,nan
+32 %7 = bcsel_pan %6, %5 (0x3f800000), %0 (0x0)
+32x3 %8 = @load_input (%0 (0x0)) (base=2, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC2 slots=1)
+32 %9 = fmax %8.z, %8.x // preserve:inf
+32 %10 = fmax %9, %8.y // preserve:inf
+32 %11 = load_const (0x3f000000 = 0.500000)
+32 %12 = flt_pan %11 (0.500000), %10 // preserve:inf
+32 %13 = bcsel_pan %12, %5 (0x3f800000), %0 (0x0)
+32 %14 = load_const (0x00000001 = 0.000000)
+32 %15 = @load_raw_vertex_id_pan
+32 %16 = @load_instance_id
+32x3 %17 = @lea_attr_pan (%14 (0x1), %15, %16) (src_type=float32, desc_set=0)
+64 %18 = pack_64_2x32 %17.xy
+32 %19 = mov %17.z
+32x2 %20 = vec2 %7, %13
+@store_global_cvt_pan (%20, %18, %19) (src_type=float32, access=none)
+// succs: b1
+block b1:
+}

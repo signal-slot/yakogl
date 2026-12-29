@@ -4,6 +4,7 @@
 # Cause: RC8 multisample (predicted, 05769bf2): GL_MAX_SAMPLES reads 1, dEQP wants 4 (es3fIntegerStateQueryTests.cpp:2974): no back end keeps samples, backend_max_samples() is 0 and the query answers max(0, 1) (src/gl/msaa.rs:29-36, src/gl/state.rs:1289 at 05769bf2; host hgc6 state_query.tsv) (cause id rc8-blit-msaa of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
 # issue: none yet
 # Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+@commit 5b091df8
 dEQP-GLES3.functional.fbo.blit.depth_stencil.*
 dEQP-GLES3.functional.fbo.invalidate.sub.*
 dEQP-GLES3.functional.fbo.invalidate.whole.*

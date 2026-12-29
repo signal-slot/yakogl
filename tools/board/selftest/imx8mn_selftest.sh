@@ -1,0 +1,1142 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# imx8mn_selftest.sh - tools/board.sh without a board: the i.MX 8M Nano EVK
+# (tools/board/imx8mn.sh), its console route under --dry-run, its console
+# driver's allow-list and scan, and runs against a fake console that replays
+# the board's recorded transcript (the U-Boot and Linux lines of the survey,
+# docs/notes/pre-study-imx8mn-evk.md) and receives the image by YMODEM;
+# and the tree verb on a fake 29-entry console (section 8): the table staged
+# once, boot.scr's boots played from the partition, the console split per entry.
+# No input key: what it reads is not traced (it runs board.sh), so it runs
+# every time.
+# gate-row: row: tools   board.sh self-test: imx8mn
+# gate-row: run: no_board_env tools/board/selftest/imx8mn_selftest.sh
+#
+#   tools/board/selftest/imx8mn_selftest.sh
+#
+# One part of the self-test of tools/board.sh and the files it sources
+# (tools/board/selftest/lib.sh: the launcher, under sh and bash, and the rule
+# that every check written here runs). Prints "imx8mn_selftest: N checks, F
+# failed, M written but not run"; exit 0 only when F and M are 0.
+. "$(dirname "${YK_SELFTEST_COPY:-$0}")/lib.sh"
+# every check here runs in the POSIX pass (no BO region): under sh the bash
+# pass would only repeat the fake board's runs without counting them
+if [ "$MODE" = bash ]; then part_end; exit 0; fi
+
+mkimg "$S/img/imx8mn.bin" 4194304 'board: watchdog armed'
+mkimg "$S/img/imx8mn-nowd.bin" 4194304 'nothing arms here'
+mkimg "$S/img/imx8mn-huge.bin" $((256 * 1024 * 1024 + 4096)) 'board: watchdog armed'
+# one image per kind: the end line's text is among the image's strings
+for k in 'glmark2: score %s' 'deqp: summary: %s' 'gl_test: all: %s'; do
+    kn=$(printf '%s' "$k" | sed 's/:.*//')
+    cp "$S/img/imx8mn.bin" "$S/img/imx8mn-$kn.bin"
+    printf "$k\\0" x >> "$S/img/imx8mn-$kn.bin"
+done
+# the console driver alone (its check, lines and scan modes open nothing)
+drv() { IMX8MN_TOOLS_DIR=$HERE python3 -I -c "$(sed -n "/^read -r -d '' IMX8MN_PY <<'PY'/,/^PY\$/p" "$HERE/board/imx8mn.sh" | sed '1d;$d')" "$@"; }
+
+echo "== 1. the dry runs: the steps printed, nothing run, nothing written"
+# the end line and its bound belong to the image's kind; IMX8MN_WAIT (the
+# autoboot line's wait) decides none of them, RUN_BOUND overrides explicitly
+for k in glmark2 deqp gl_test; do
+    eval "o_$k=\$(IMX8MN_WAIT=7 dry imx8mn run \"\$S/img/imx8mn-$k.bin\" \"\$S/logs\" 2>&1)"
+done
+o_other=$(IMX8MN_WAIT=7 dry imx8mn run "$S/img/imx8mn.bin" "$S/logs" 2>&1)
+o_ovr=$(RUN_BOUND=33 dry imx8mn run "$S/img/imx8mn-glmark2.bin" "$S/logs" 2>&1)
+check "imx8mn run --dry-run: each image kind waits for its own end line with its own bound, not IMX8MN_WAIT's" \
+    eval 'hs "$o_glmark2" | grep -q "end line (glmark2: score .*<= 800 s (glmark2)" && hs "$o_deqp" | grep -q "end line (deqp: summary: .*<= 720 s (deqp)" &&
+          hs "$o_gl_test" | grep -q "end line (gl_test: .*(gl_test)" && hs "$o_other" | grep -q "none for kind other" &&
+          [ "$(hs "$o_glmark2" | grep -c "<= 7 s (")" = 0 ]'
+# one dEQP boot runs one entry, and the image's watchdog ends it at
+# GC_BOARD_WDOG_SECONDS + 60 s: the bound is that and 60 s of margin
+check "imx8mn run --dry-run: the dEQP bound is the deqp conf's WDOG_SECONDS + 60 s of WDOG1 + 60 s of margin" \
+    eval 'w=$(sed -n "s/^CONFIG_GC_BOARD_WDOG_SECONDS=//p" "$HERE/../driver/samples/zephyr/deqp/boards/armadillo_x2_mimx8ml8_a53.conf");
+          [ -n "$w" ] && hs "$o_deqp" | grep -q "<= $((w + 60 + 60)) s (deqp)"'
+check "imx8mn run --dry-run: RUN_BOUND overrides the kind's bound explicitly" eval 'hs "$o_ovr" | grep -q "<= 33 s (glmark2)"'
+
+out=$(dry imx8mn run "$S/img/imx8mn.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx8mn run --dry-run: rc 0, the uboot-loady backend (a row), the console driver's session, no ssh" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q "boot uboot-loady (row)" && hs "$out" | grep -q "session run <BOARD_UART> <rundir>/console.raw" &&
+          ! hs "$out" | grep -q "^DRY board"'
+check "imx8mn run --dry-run: the typed lines in order: loady, crc32 of the file's size, dcache off, icache off, go at the window" \
+    eval 'l=$(hs "$out" | sed -n "s/^    typed: //p" | tr "\n" "|");
+          [ "$l" = "loady 0x60000000|crc32 0x60000000 0x$(printf %x "$(wc -c < "$S/img/imx8mn.bin")")   (must answer ==> $(python3 -c "import zlib,sys; print(\"%08x\" % (zlib.crc32(open(sys.argv[1],\"rb\").read()) & 0xffffffff))" "$S/img/imx8mn.bin"))|dcache off|icache off|go 0x60000000|boot   (instead of the go, when the size or the CRC-32 is not the host'"'"'s)|" ]'
+check "imx8mn run --dry-run: no saveenv or setenv anywhere, the address never shown, nothing written on the host, no stub ran" \
+    eval '! hs "$out" | grep -qE "^    typed: .*(saveenv|setenv)" && [ ! -e "$S/logs" ] && untouched'
+out=$(BOARD_UART=bridge.invalid:4321 dry imx8mn run "$S/img/imx8mn.bin" "$S/logs" 2>&1)
+check "imx8mn run --dry-run with BOARD_UART set: the address is printed as <BOARD_UART> only" \
+    eval '! hs "$out" | grep -q "bridge.invalid" && hs "$out" | grep -q "<BOARD_UART>"'
+out=$(IMX8MN_FROM=power dry imx8mn run "$S/img/imx8mn.bin" "$S/logs" 2>&1)
+check "imx8mn run --dry-run IMX8MN_FROM=power: nothing sent until the autoboot line of the session's power cycle" \
+    eval 'hs "$out" | grep -q -- "--from power" && hs "$out" | grep -q "sends nothing until U-Boot" && hs "$out" | grep -q "power_cycle"'
+out=$(dry imx8mn probe "$S/logs" 2>&1)
+rc=$?
+check "imx8mn probe --dry-run: rc 0, the read-only reads then boot, nothing written" \
+    eval '[ "$rc" = 0 ] && [ "$(hs "$out" | sed -n "s/^    typed: //p" | tr "\n" "|")" = "version|bdinfo|printenv|mmc list|mmc dev 2|mmc part|boot|" ] &&
+          [ ! -e "$S/logs" ] && untouched'
+out=$(dry imx8mn status 2>&1)
+rc=$?
+check "imx8mn status --dry-run: rc 0, the console's state read, nothing else" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q "status <BOARD_UART>" && untouched'
+for v in install uninstall default nodefault gm; do
+    out=$(dry imx8mn $v x y 2>&1)
+    rc=$?
+    [ "$rc" = 2 ] && hs "$out" | grep -q "'$v' is refused" || { echo "imx8mn $v: rc $rc: $out" >> "$S/why"; echo bad >> "$S/badverb"; }
+done
+check "imx8mn: install, uninstall, default, nodefault, gm refused with rc 2" eval '[ ! -e "$S/badverb" ]'
+out=$(BOARD_BOOT=uboot-mmc dry imx8mn run "$S/img/imx8mn.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx8mn: BOARD_BOOT other than uboot-loady refused (rc 2)" eval '[ "$rc" = 2 ] && hs "$out" | grep -q "not one of: uboot-loady"'
+out=$(dry imx8mn run "$S/img/imx8mn-nowd.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx8mn run: an image without the watchdog marker refused (rc 3)" eval '[ "$rc" = 3 ] && hs "$out" | grep -q "REFUSED: .*board: watchdog armed"'
+out=$(dry imx8mn run "$S/img/imx8mn-huge.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx8mn run: an image beyond the 0x60000000..0x70000000 window refused (rc 3)" eval '[ "$rc" = 3 ] && hs "$out" | grep -q "does not fit 0x60000000..0x70000000"'
+out=$(PATH="$S/stub:$PATH" "$B" imx8mn run "$S/img/imx8mn.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx8mn run without BOARD_UART: rc 2, nothing written" eval '[ "$rc" = 2 ] && hs "$out" | grep -q "no console: set BOARD_UART" && [ ! -e "$S/logs" ]'
+out=$(BOARD_UART=file:$S/con PATH="$S/stub:$PATH" "$B" imx8mn run "$S/img/imx8mn.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx8mn run with BOARD_UART=file: rc 2 (YMODEM needs the line), nothing written" eval '[ "$rc" = 2 ] && hs "$out" | grep -q "file: is not taken" && [ ! -e "$S/logs" ] && [ ! -e "$S/con" ]'
+check "imx8mn facts: the window and the marker" eval '[ "$("$B" imx8mn facts YAKO_ADDR LOAD_END MARKER | tr "\n" " ")" = "YAKO_ADDR=0x60000000 LOAD_END=0x70000000 MARKER=board: watchdog armed " ]'
+
+echo "== 2. the console driver: the allow-list and the scan"
+check "driver check: the reads, loady, crc32, the caches, go and boot may be typed" \
+    drv check "version" "bdinfo" "printenv" "mmc list" "mmc dev 2" "mmc part" "loady 0x60000000" "crc32 0x60000000 0x43a" "dcache off" "icache off" "go 0x60000000" "boot"
+for l in "saveenv" "setenv bootdelay 0" "env save" "env default -a" "mmc write 0x60000000 0 1" "mmc erase 0 1" "go 0x60000000; saveenv" "printenv; saveenv" "run bootcmd" "reset" "mw 0x30390000 0" "fuse prog 0 0 0" "mmc partconf 2 1 1 1" "mmc dev 2 1" "loady \$loadaddr" "ums 0 mmc 2" "fatwrite mmc 2:1 0x60000000 x 1"; do
+    drv check "$l" 2>/dev/null && echo "accepted: $l" >> "$S/accepted"
+done
+check "driver check: storage, environment and chained lines refused" eval '[ ! -e "$S/accepted" ] || { cat "$S/accepted" > "$S/why"; false; }'
+cat > "$S/ev-done" <<'EOF'
+imx8mn: 1766570000.001 console_open
+imx8mn: 1766570000.400 state login
+imx8mn: 1766570000.500 typed root
+imx8mn: 1766570001.000 typed reboot
+imx8mn: 1766570001.001 reboot_typed
+imx8mn: 1766570031.000 autoboot_seen
+imx8mn: 1766570031.600 prompt
+imx8mn: 1766570032.000 typed loady 0x60000000
+imx8mn: 1766570032.100 loady_ready
+imx8mn: 1766570400.000 ymodem_sent bytes=4194304 blocks=4096
+imx8mn: 1766570400.500 size_ok bytes=4194304
+imx8mn: 1766570401.000 typed crc32 0x60000000 0x400000
+imx8mn: 1766570401.200 crc_ok 6a8ec50e
+imx8mn: 1766570402.000 go 0x60000000
+imx8mn: 1766570460.000 reset_seen
+imx8mn: 1766570490.000 linux_back
+EOF
+check "driver scan: a whole run's events are done" eval '[ "$(drv scan "$S/ev-done")" = "imx8mn-scan: verdict=done phases=console_open,state,typed,reboot_typed,autoboot_seen,prompt,loady_ready,ymodem_sent,size_ok,crc_ok,go,reset_seen,linux_back" ]'
+grep -v 'reset_seen\|linux_back' "$S/ev-done" > "$S/ev-hang"
+check "driver scan: a go without the image's reset is no_reset (exit 1)" eval 'o=$(drv scan "$S/ev-hang"); [ $? = 1 ] && [ "${o%% phases=*}" = "imx8mn-scan: verdict=no_reset" ]'
+grep -v 'crc_ok\|go \|reset_seen' "$S/ev-done" > "$S/ev-crc"
+echo 'imx8mn: 1766570401.200 crc_mismatch board=00000000 host=6a8ec50e' >> "$S/ev-crc"
+check "driver scan: a CRC that is not the host's is crc_mismatch" eval 'o=$(drv scan "$S/ev-crc"); [ "${o%% phases=*}" = "imx8mn-scan: verdict=crc_mismatch" ]'
+printf 'imx8mn: 1766570000.001 console_open\nimx8mn: 1766570018.000 state silent\n' > "$S/ev-silent"
+check "driver scan: a silent console is no_answer" eval 'o=$(drv scan "$S/ev-silent"); [ "${o%% phases=*}" = "imx8mn-scan: verdict=no_answer" ]'
+
+echo "== 3. runs against the fake console (the recorded transcript, YMODEM received)"
+# The fake board: one TCP client on 127.0.0.1, a scenario, and the board's
+# lines as the survey recorded them (U-Boot SPL and U-Boot proper, the
+# autoboot line, the login of NXP's image, the prompt "u-boot=> "). It logs
+# every line typed at U-Boot's prompt and at the shell (typed.log) and keeps
+# the bytes loady received (received.bin).
+#
+# The fake board owns the time. The driver runs as shipped with time.time,
+# time.sleep and select.select replaced (fakeclock.py) by ones that ask the
+# board: a wait is posted on a second connection as "deadline, bytes read,
+# bytes written" (-1 read for a sleep, which reads nothing), and the clock
+# moves, at once, to the earlier of the two sides' deadlines only when both
+# wait and no byte is on its way. So a bound runs out when the scenario never
+# answers and at no other time, however slow the host is, and no wait takes
+# real time.
+cat > "$S/fakeclock.py" <<'EOF'
+import select as _select, socket as _socket, time as _time
+
+
+class _Con:
+    """The console connection, its bytes counted, and the clock's beside it."""
+    cur = None
+
+    def __init__(self, s, k):
+        self.s, self.k, self.rx, self.tx, self.now, self.part = s, k, 0, 0, _real(), b""
+        _Con.cur = self
+
+    def fileno(self):
+        return self.s.fileno()
+
+    def recv(self, n):
+        d = self.s.recv(n)
+        self.rx += len(d)
+        return d
+
+    def sendall(self, b):
+        self.tx += len(b)
+        self.s.sendall(b)
+
+    def close(self):
+        self.s.close()
+        self.k.close()
+
+    def ticks(self):
+        """The times the board has sent; False when it has gone."""
+        while _sel([self.k], [], [], 0)[0]:
+            try:
+                d = self.k.recv(4096)
+            except OSError:
+                d = b""
+            if not d:
+                return False
+            *lines, self.part = (self.part + d).split(b"\n")
+            if lines:
+                self.now = float(lines[-1])
+        return True
+
+
+_real, _sel, _conn = _time.time, _select.select, _socket.create_connection
+
+
+def _connect(addr, timeout=None):
+    import os
+    s = _conn(addr)
+    return _Con(s, _conn((addr[0], int(os.environ["FAKE_CLOCK"]))))
+
+
+def _now():
+    return _Con.cur.now if _Con.cur else _real()
+
+
+def _wait(r, w, x, t):
+    c = _Con.cur
+    end = c.now + t
+    while True:
+        up = c.ticks()
+        if r and _sel([c], [], [], 0)[0]:
+            c.ticks()
+            return r, [], []
+        if c.now >= end:
+            return [], [], []
+        if up:
+            try:
+                c.k.sendall(b"%r %d %d\n" % (end, c.rx if r else -1, c.tx))
+            except OSError:
+                pass    # the board has gone: ticks() says so next
+            _sel(([c] if r else []) + [c.k], [], [])
+        elif r:
+            # the board is gone: its close is what the console reads next
+            _sel([c], [], [])
+        else:
+            return [], [], []
+
+
+_socket.create_connection, _time.time, _select.select = _connect, _now, _wait
+_time.sleep = lambda t: _wait([], [], [], t) and None
+EOF
+cat > "$S/fakeboard.py" <<'EOF'
+import binascii, select, socket, subprocess, sys, time, zlib
+scen, portfile, outdir = sys.argv[1], sys.argv[2], sys.argv[3]
+SPL = (b"\r\nU-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026)\r\nDRAM rate 3200MTS\r\n"
+       b"Trying to boot from BOOTROM\r\nBoot Stage: Primary boot\r\nimage offset 0x0, pagesize 0x200, ivt offset 0x0\r\n"
+       b"NOTICE:  BL31: v2.14.1(release):lf-6.18.20-2.0.0-rc1-5-g0779f89a5\r\n\r\n"
+       b"U-Boot 2026.04-lf_v2026.04+g6eeef838dac+p0\r\n\r\nCPU:   i.MX8MNano Quad Rev1.0 A53 at 1200 MHz\r\n"
+       b"Model: NXP i.MX8MNano DDR4 EVK board\r\nDRAM:  2 GiB\r\n"
+       b"Loading Environment from MMC... Reading from MMC(2)... *** Warning - bad CRC, using default environment\r\n\r\n"
+       b"flash target is MMC:2\r\nNet:   eth0: ethernet@30be0000\r\nHit any key to stop autoboot:  2 ")
+LINUX = (b"\r\nRunning BSP bootcmd ...\r\nswitch to partitions #0, OK\r\nmmc2(part 0) is current device\r\n"
+         b"35678720 bytes read in 160 ms (212.7 MiB/s)\r\nBooting from mmc ...\r\n41767 bytes read in 4 ms\r\n"
+         b"Starting kernel ...\r\n\r\n[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x410fd034]\r\n"
+         b"\r\nNXP i.MX Release Distro 6.18-wrynose imx8mnevk ttymxc1\r\n\r\n"
+         b"Type 'root' to login with superuser privileges (no password will be asked).\r\n\r\nimx8mnevk login: ")
+LOGIN = b"\r\nimx8mnevk login: "
+SHELL = b"\r\nroot@imx8mnevk:~# "
+PROMPT = b"\r\nu-boot=> "
+ANS = {
+    "version": b"U-Boot 2026.04-lf_v2026.04+g6eeef838dac+p0\r\n\r\naarch64-poky-linux-gcc (GCC) 15.2.0",
+    "bdinfo": b"boot_params = 0x0000000000000000\r\nDRAM bank   = 0x0000000000000000\r\n-> start    = 0x0000000040000000\r\n-> size     = 0x0000000016000000\r\nrelocaddr   = 0x00000000becea000",
+    "printenv": b"bootdelay=2\r\nboot_targets=usb0 mmc1 mmc2 dhcp\r\nfdtfile=imx8mn-evk.dtb\r\nloadaddr=0x40400000\r\nmmcdev=2\r\n\r\nEnvironment size: 6034/65532 bytes",
+    "mmc list": b"FSL_SDHC: 1\r\nFSL_SDHC: 2 (eMMC)",
+    "mmc dev 2": b"switch to partitions #0, OK\r\nmmc2(part 0) is current device",
+    "mmc part": b"\r\nPartition Map for mmc device 2  --   Partition Type: DOS\r\n\r\nPart\tStart Sector\tNum Sectors\tUUID\t\tType\r\n  1\t16384     \t524288    \t076c4a2a-01\t0c Boot\r\n  2\t540672    \t19369292  \t076c4a2a-02\t83",
+    "dcache off": b"", "icache off": b"",
+}
+import os
+def listen():
+    k = socket.socket()
+    k.bind(("127.0.0.1", 0))
+    k.listen(1)
+    return k
+srv, clksrv = listen(), listen()
+open(portfile + ".tmp", "w").write("%d %d\n" % (srv.getsockname()[1], clksrv.getsockname()[1]))
+os.rename(portfile + ".tmp", portfile)
+PARENT = os.getppid()
+def ready(socks):
+    """Blocks for one of socks; ends with the self-test that started this."""
+    while True:
+        r = select.select(socks, [], [], 5)[0]
+        if r:
+            return r
+        if os.getppid() != PARENT:
+            raise SystemExit(0)
+class Board:
+    """The console, and the clock the driver waits on (fakeclock.py)."""
+    now = 0.0
+    def accept(self):
+        ready([srv])
+        self.con = srv.accept()[0]
+        self.clk = clksrv.accept()[0]
+        self.rx = self.tx = 0
+        self.want, self.part = None, b""
+        self.now = max(self.now, time.time())
+        self.tick()
+    def tick(self):
+        try:
+            self.clk.sendall(b"%r\n" % self.now)
+        except OSError:
+            pass    # the driver has left: the console's end says so
+    def sendall(self, b):
+        self.tx += len(b)
+        self.con.sendall(b)
+    def close(self):
+        self.con.close()
+        self.clk.close()
+    def wait(self, end, take):
+        """Until the driver's bytes are in pend (take) or the clock is at end:
+        True for bytes, False for the end, None when the driver closed."""
+        socks = [self.con, self.clk]
+        while True:
+            if take and pend:
+                return True
+            if self.want and self.want[1] in (self.tx, -1) and self.want[2] == self.rx:
+                # both sides wait and nothing is on its way: to the earlier deadline
+                self.now = max(self.now, min(end, self.want[0]))
+                if self.want[0] <= self.now:
+                    self.want = None
+                self.tick()
+            if self.now >= end:
+                return False
+            for s in ready(socks):
+                try:
+                    d = s.recv(4096)
+                except OSError:
+                    d = b""
+                if s is self.con:
+                    if not d:
+                        return None
+                    self.rx += len(d)
+                    pend.extend(d)
+                elif not d:
+                    socks.remove(s)
+                else:
+                    *lines, self.part = (self.part + d).split(b"\n")
+                    if lines:
+                        t, rx, tx = lines[-1].split()
+                        self.want = (float(t), int(rx), int(tx))
+pend = bytearray()
+c = Board()
+c.accept()
+log = open(os.path.join(outdir, "typed.log"), "a")
+if scen == "busy":
+    c.sendall(b"busy\r\n")
+    c.close()
+    sys.exit(0)
+# the tree scenarios keep the board across clients: stage, arm, the console
+# of the boots and disarm are one client each, in turn
+MULTI = scen.startswith("tree")
+def get(t):
+    while True:
+        r = c.wait(c.now + t, True)
+        if r:
+            return pend.pop(0)
+        if r is False:
+            return None
+        if not MULTI:
+            raise SystemExit(0)
+        c.close()
+        c.accept()
+def pause(t):
+    """The board busy for t: what the driver types meanwhile stays in pend."""
+    c.wait(c.now + t, False)
+def getn(n, t=10):
+    out = bytearray()
+    for _ in range(n):
+        b = get(t)
+        if b is None:
+            return None
+        out.append(b)
+    return bytes(out)
+def ymodem():
+    data, size = bytearray(), None
+    while True:
+        c.sendall(b"C")
+        b = get(1)
+        if b == 1:
+            break
+    blk = getn(132)
+    hdr = blk[2:130]
+    size = int(hdr.split(b"\0")[1].split(b" ")[0])
+    c.sendall(b"\x06C")
+    eots = 0
+    while True:
+        b = get(10)
+        if b == 4:
+            eots += 1
+            if eots == 1:
+                c.sendall(b"\x15")
+                continue
+            c.sendall(b"\x06C")
+            getn(133)
+            c.sendall(b"\x06")
+            break
+        n = 1024 if b == 2 else 128
+        blk = getn(n + 4)
+        pay = blk[2:2 + n]
+        if binascii.crc_hqx(pay, 0).to_bytes(2, "big") != blk[2 + n:]:
+            c.sendall(b"\x15")
+            continue
+        data += pay
+        c.sendall(b"\x06")
+    data = bytes(data[:size])
+    if scen == "badcrc":
+        data = bytes([data[0] ^ 0xff]) + data[1:]
+    return data
+mode = "silent" if scen == "silent" else ("uboot" if scen == "uboot" else ("shell" if scen == "shell" else "login"))
+line = bytearray()
+ram = b""
+def boot_linux():
+    global mode
+    c.sendall(LINUX)
+    mode = "login"
+def image_out(i):
+    """entry i of the dEQP image: its build line, selector, two cases (entry 0
+    one accepted NotSupported more, FAKE_FAIL's entry a Fail), done, summary"""
+    cs = [("Pass", "dEQP-GLES2.functional.fake.e%02d.a" % i),
+          ("Fail" if os.environ.get("FAKE_FAIL") == str(i) else "Pass", "dEQP-GLES2.functional.fake.e%02d.b" % i)]
+    if i == 0:
+        cs.append(("NotSupported", "dEQP-GLES2.functional.fake.ns"))
+    t = (b"## Starting application at 0x60000000 ...\r\n*** Booting Zephyr OS build selftest ***\r\nboard: watchdog armed\r\n"
+         b"I: sample: build tree=%s table=6c5b8a70\r\nI: deqp: selector %d\r\n" % (os.environ.get("FAKE_COMMIT", "0000000").encode(), i))
+    for st, n in cs:
+        t += b"deqp: %s %s\r\n" % (st.encode(), n.encode())
+    np, nf, nn = sum(x == "Pass" for x, _ in cs), sum(x == "Fail" for x, _ in cs), sum(x == "NotSupported" for x, _ in cs)
+    t += b"deqp: done: %d passed, %d failed, %d not supported, 0 warnings, complete=1\r\n" % (np, nf, nn)
+    t += b"deqp: summary: %d cases begun, %d with a result, 0 without\r\nI: sample done (0): resetting the SoC\r\n" % (len(cs), len(cs))
+    return t
+def table_boots():
+    """boot.scr's counted table (tools/board/imx8mn-boot.cmd) on the partition
+    the staging wrote: a boot per entry, then its own disarm and Linux;
+    treefall: entry 5's selector does not read back and it falls to Linux"""
+    mnt = os.environ.get("FAKE_MNT") or os.path.join(outdir, "mnt")
+    while os.path.exists(mnt + "/boot.scr"):
+        c.sendall(SPL + b"0\r\n** Booting bootflow 'mmc@30b60000.bootdev.part_1' with script\r\n")
+        left = open(mnt + "/yakogl/left").read()
+        ll, nn = int(left[:2]), int(left[3:5])
+        if ll == 0:
+            c.sendall(b"yakogl: no boots left, removing boot.scr, booting Linux\r\n")
+            os.remove(mnt + "/boot.scr")
+            break
+        i = nn - ll
+        if scen == "treefall" and i == 5:
+            c.sendall(b"yakogl: the selector did not read back from SNVS LPGPR1..2\r\nyakogl: default used up or load failed, booting Linux\r\n")
+            break
+        c.sendall(b"yakogl: entry 0x%x selector 0x5345%04x\r\n" % (i, i))
+        open(mnt + "/yakogl/left", "w").write("%02d/%02d\n" % (ll - 1, nn))
+        c.sendall(b"3290928 bytes read in 16 ms (196.2 MiB/s)\r\nyakogl: go 0x60000000\r\n" + image_out(i))
+    boot_linux()
+def after_reset():
+    c.sendall(SPL)
+    k = get(2.2)
+    if k is None:
+        boot_linux()
+        return
+    global mode
+    pend.clear()
+    c.sendall(PROMPT)
+    mode = "uboot"
+while True:
+    b = get(120)
+    if b is None:
+        break
+    if mode == "silent":
+        continue
+    if b == 3:
+        line.clear()
+        if mode == "uboot":
+            c.sendall(b"<INTERRUPT>" + PROMPT)
+        elif mode == "shell":
+            c.sendall(b"^C" + SHELL)
+        continue
+    if b != 13:
+        line.append(b)
+        c.sendall(bytes((b,)))
+        continue
+    cmd = line.decode("latin-1").strip()
+    line.clear()
+    log.write("%s %s\n" % (mode, cmd))
+    log.flush()
+    if mode == "login":
+        c.sendall(SHELL if cmd == "root" else LOGIN)
+        mode = "shell" if cmd == "root" else "login"
+    elif mode == "shell" and cmd not in ("reboot", "root", ""):
+        # the staging lines: run for real on a directory standing for the FAT partition
+        mnt = os.environ.get("FAKE_MNT") or os.path.join(outdir, "mnt")
+        sh = cmd.replace("/run/media/boot-mmcblk2p1", mnt)
+        # not the host's to do: its terminal, its page cache, and its sync (which
+        # writes back every file system's dirty pages, those of the jobs beside
+        # this one too: longer than the driver's 60 s for a line on a busy host)
+        if sh.startswith(("stty ", "echo 3 >", "sync; ")):
+            sh = "true; " + sh.split("; ", 1)[1]
+        if scen == "nogz" and sh.startswith("command -v gunzip"):
+            sh = "false; " + sh.split("; ", 1)[1]
+        log.write("shell> %s\n" % cmd[:70])
+        log.flush()
+        r = subprocess.run(["sh", "-c", sh], capture_output=True)
+        if scen == "corrupt" and cmd.startswith("mv ") and cmd.split(";")[0].endswith("zephyr.bin"):
+            open(mnt + "/yakogl/zephyr.bin", "ab").write(b"x")
+        c.sendall(b"\r\n" + (r.stdout + r.stderr).replace(mnt.encode(), b"/run/media/boot-mmcblk2p1").replace(b"\n", b"\r\n") + SHELL)
+    elif mode == "shell":
+        if cmd == "reboot" and MULTI:
+            c.sendall(b"\r\n[  OK  ] Stopped target Graphical Interface.\r\nreboot: Restarting system\r\n")
+            table_boots()
+        elif cmd == "reboot":
+            c.sendall(b"\r\n[  OK  ] Stopped target Graphical Interface.\r\nreboot: Restarting system\r\n")
+            after_reset()
+        else:
+            c.sendall(SHELL)
+    elif cmd in ANS:
+        c.sendall(b"\r\n" + ANS[cmd] + PROMPT)
+    elif cmd.startswith("loady "):
+        c.sendall(b"\r\n## Ready for binary (ymodem) download to 0x60000000 at 115200 bps...\r\n")
+        ram = ymodem()
+        open(os.path.join(outdir, "received.bin"), "wb").write(ram)
+        c.sendall(b"\r\n## Total Size      = 0x%08x = %d Bytes\r\n## Start Addr      = 0x60000000" % (len(ram), len(ram)) + PROMPT)
+    elif cmd.startswith("crc32 "):
+        n = int(cmd.split()[2], 16)
+        c.sendall(b"\r\ncrc32 for 60000000 ... %08x ==> %08x" % (0x60000000 + n - 1, zlib.crc32(ram[:n]) & 0xffffffff) + PROMPT)
+    elif cmd.startswith("go "):
+        c.sendall(b"\r\n## Starting application at 0x60000000 ...\r\n*** Booting Zephyr OS build selftest ***\r\n"
+                  b"board: watchdog armed\r\ngl_test: all: 0 of 50 cases failed (50 passed; 0 timed out)\r\n")
+        if scen == "hang":
+            mode = "silent"
+            continue
+        if scen == "late":
+            pause(5)
+        pause(0.3)
+        after_reset()
+    elif cmd == "boot":
+        boot_linux()
+    else:
+        c.sendall(b"\r\nUnknown command '" + cmd.encode() + b"' - try 'help'" + PROMPT)
+EOF
+# fake SCENARIO: the fake board started on a free port of 127.0.0.1; FB its
+# directory (typed.log, received.bin), FBADDR its host:port
+fake() {
+    FB=$S/fb-$1-$$-$(date +%s%N)
+    mkdir -p "$FB"
+    python3 -I "$S/fakeboard.py" "$1" "$FB/port" "$FB" 2> "$FB/err" &
+    FBPID=$!
+    while [ ! -s "$FB/port" ] && kill -0 "$FBPID" 2> /dev/null; do sleep 0.05; done
+    read -r FBPORT FAKE_CLOCK < "$FB/port"
+    export FAKE_CLOCK
+    FBADDR=127.0.0.1:$FBPORT
+}
+fake_end() { kill "$FBPID" 2> /dev/null; wait "$FBPID" 2> /dev/null; }
+# real: board.sh imx8mn against the fake board, its lock in the scratch
+# directory (board_lock.sh's flock is the host's own: only the stubs of what
+# reaches a board's Linux are in front, ssh, scp, sudo, kexec, curl, ping, and
+# a python3 that puts fakeclock.py before the console driver's text). The bounds
+# are seconds of the fake board's clock.
+mkdir -p "$S/stub-real"
+cat > "$S/stub-real/python3" <<EOF
+#!/bin/sh
+case \$3 in
+*'prog="imx8mn console driver"'*)
+    src=\$3
+    shift 3
+    exec "$(command -v python3)" -I -c "\$(cat "$S/fakeclock.py")
+\$src" "\$@" ;;
+esac
+exec "$(command -v python3)" "\$@"
+EOF
+chmod +x "$S/stub-real/python3"
+for c in ssh scp sudo kexec curl ping; do cp "$S/stub/$c" "$S/stub-real/$c"; done
+real() { BOARD_UART=$FBADDR BOARD_LOCK=$S/lock LOCK_WAIT=5 IMX8MN_WAIT=20 RUN_BOUND=20 RESET_GRACE=20 RETURN_BOUND=20 PATH="$S/stub-real:$PATH" "$B" imx8mn "$@"; }
+
+fake linux
+out=$(real probe "$S/runs" 2>&1)
+rc=$?
+fake_end
+pd=$(ls -d "$S"/runs/*-probe-probe 2> /dev/null | sed -n 1p)
+check "fake probe from Linux: rc 0, verdict=probe_ok boot=uboot-loady, Linux back" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q "^board.sh imx8mn probe rc=0 verdict=probe_ok boot=uboot-loady row boot_verdict=probe_ok "'
+check "fake probe: one CR at the login (Ctrl-C got no answer there), root logged in, reboot typed, then only the read-only reads and boot at U-Boot's prompt" \
+    eval '[ "$(tr "\n" "|" < "$FB/typed.log")" = "login |login root|shell reboot|uboot version|uboot bdinfo|uboot printenv|uboot mmc list|uboot mmc dev 2|uboot mmc part|uboot boot|" ]'
+check "fake probe: each read saved, every one answered, the record's files there and the address in none of them" \
+    eval '[ -n "$pd" ] && grep -q "^bootdelay=2" "$pd/uboot-read-3-printenv.txt" && grep -q "076c4a2a-01" "$pd/uboot-read-6-mmc-part.txt" &&
+          grep -qx "imx8mn-reads: verdict=answered boot=typed linux=back" "$pd/uboot-reads.txt" &&
+          [ -s "$pd/console.txt" ] && [ -s "$pd/events.log" ] && [ -s "$pd/INDEX.txt" ] && ! grep -rq "$FBADDR" "$pd"'
+
+fake linux
+out=$(real run "$S/img/imx8mn.bin" "$S/runs" gl 2>&1)
+rc=$?
+fake_end
+rd=$(ls -d "$S"/runs/*-gl-* 2> /dev/null | sed -n 1p)
+check "fake run from Linux: rc 0, verdict=done, the gl_test line the result" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q "^board.sh imx8mn gl rc=0 verdict=done boot=uboot-loady row boot_verdict=done result=legacy:gl_test_all "'
+check "fake run: the bytes U-Boot received by YMODEM are the image's" cmp -s "$S/img/imx8mn.bin" "$FB/received.bin"
+check "fake run: at U-Boot's prompt loady, crc32, dcache off, icache off, go and nothing else" \
+    eval '[ "$(sed -n "s/^uboot //p" "$FB/typed.log" | tr "\n" "|")" = "loady 0x60000000|crc32 0x60000000 0x$(printf %x "$(wc -c < "$S/img/imx8mn.bin")")|dcache off|icache off|go 0x60000000|" ]'
+check "fake run: the console and the events recorded, the image's reset and Linux after it" \
+    eval '[ -n "$rd" ] && grep -q "gl_test: all: 0 of 50" "$rd/console.txt" && grep -q " reset_seen" "$rd/events.log" && grep -q " linux_back" "$rd/events.log" &&
+          grep -qx "back=1" "$rd/meta.txt"'
+out2=$("$B" imx8mn tally "$rd" 2>&1)
+check "fake run: tally re-reads the same verdict line from the record" \
+    eval '[ "$(hs "$out" | grep "^board.sh imx8mn gl rc=")" = "$(hs "$out2" | grep "^board.sh imx8mn gl rc=")" ]'
+
+fake badcrc
+out=$(real run "$S/img/imx8mn.bin" "$S/runs" badcrc 2>&1)
+rc=$?
+fake_end
+check "fake run, the board's CRC-32 not the host's: rc 4, verdict=crc_mismatch, no go, boot typed instead" \
+    eval '[ "$rc" = 4 ] && hs "$out" | grep -q " verdict=crc_mismatch " && ! grep -q "^uboot go" "$FB/typed.log" && grep -qx "uboot boot" "$FB/typed.log"'
+
+fake uboot
+out=$(real probe "$S/runs-u" 2>&1)
+rc=$?
+fake_end
+check "fake probe with the board already at U-Boot's prompt: used as it is (no reboot), probe_ok" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q " verdict=probe_ok " && ! grep -q "reboot" "$FB/typed.log"'
+
+fake hang
+out=$(RUN_BOUND=3 RESET_GRACE=3 real run "$S/img/imx8mn.bin" "$S/runs" hang 2>&1)
+rc=$?
+fake_end
+check "fake run whose image does not reset: rc 5, verdict=no_reset, the power cycle named" \
+    eval '[ "$rc" = 5 ] && hs "$out" | grep -q " verdict=no_reset " && hs "$out" | grep -q "power_cycle"'
+
+# the end line ends the wait: the reset comes later than RUN_BOUND, still done
+fake late
+out=$(RUN_BOUND=2 RESET_GRACE=15 real run "$S/img/imx8mn-gl_test.bin" "$S/runs" late 2>&1)
+rc=$?
+fake_end
+rl=$(ls -d "$S"/runs/*-late-* 2> /dev/null | sed -n 1p)
+check "fake run with the reset after RUN_BOUND but the end line before it: rc 0, verdict=done, end_line then reset_seen in the events" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q " verdict=done " && [ -n "$rl" ] && grep -q " end_line" "$rl/events.log" &&
+          [ "$(grep -o " end_line\| reset_seen" "$rl/events.log" | tr -d "\n")" = " end_line reset_seen" ]'
+
+fake silent
+out=$(real run "$S/img/imx8mn.bin" "$S/runs" silent 2>&1)
+rc=$?
+fake_end
+check "fake run on a silent console: rc 5, verdict=no_answer, nothing typed but Ctrl-C and CR, the power cycle named" \
+    eval '[ "$rc" = 5 ] && hs "$out" | grep -q " verdict=no_answer " && [ ! -s "$FB/typed.log" ] && hs "$out" | grep -q "IMX8MN_FROM=power"'
+
+fake busy
+out=$(real run "$S/img/imx8mn.bin" "$S/runs" busy 2>&1)
+rc=$?
+fake_end
+bd=$(ls -d "$S"/runs/*-busy-* 2> /dev/null | sed -n 1p)
+check "fake run on a busy bridge: rc 3, nothing typed, the record a refusal (tally: verdict=refused)" \
+    eval '[ "$rc" = 3 ] && hs "$out" | grep -q "the console is busy" && [ ! -s "$FB/typed.log" ] && [ -n "$bd" ] && says imx8mn "$bd" " rc=3 verdict=refused "'
+check "the fake runs: no ssh, scp or other stub ran" untouched
+
+echo "== 4. stage, arm, disarm: the standalone files (dry runs and the fake console)"
+out=$(dry imx8mn stage "$S/img/imx8mn.bin" 2 2>&1)
+rc=$?
+check "imx8mn stage --dry-run: rc 0, zephyr.bin then left, an UNDO: line before each write, boot.scr not in stage" \
+    eval '[ "$rc" = 0 ] && [ "$(hs "$out" | grep -E "^ +(UNDO|write)" | sed "s/^ *//; s/ (.*//" | tr "\n" "|")" = "UNDO: rmdir /run/media/boot-mmcblk2p1/yakogl; sync|UNDO: rm -f /run/media/boot-mmcblk2p1/yakogl/zephyr.bin; sync|write /run/media/boot-mmcblk2p1/yakogl/zephyr.bin|UNDO: rm -f /run/media/boot-mmcblk2p1/yakogl/left; sync|write /run/media/boot-mmcblk2p1/yakogl/left|" ] && ! hs "$out" | grep -q "write .*boot.scr" && untouched'
+out=$(dry imx8mn arm 2>&1)
+check "imx8mn arm --dry-run: boot.scr only, with its UNDO: line, uimage.py named" \
+    eval 'hs "$out" | grep -q "^    UNDO: rm -f /run/media/boot-mmcblk2p1/boot.scr; sync" && hs "$out" | grep -q "uimage.py -A arm64 -O linux -T script"'
+out=$(dry imx8mn disarm 2>&1)
+check "imx8mn disarm --dry-run: boot.scr removed first, then left, then zephyr.bin; no saveenv or fw_setenv" \
+    eval '[ "$(hs "$out" | sed -n "s/^    run: rm -f .*\/\(boot.scr\|left\|zephyr.bin\)\$/\1/p" | tr "\n" "|")" = "boot.scr|left|zephyr.bin|" ] && ! hs "$out" | grep -qE "^ +(run|typed).*(saveenv|fw_setenv)"'
+printf 'no record\n' > "$S/empty-note.md"
+out=$(IMX8MN_RECORD_NOTE=$S/empty-note.md dry imx8mn stage "$S/img/imx8mn.bin" 2>&1)
+rc=$?
+check "imx8mn stage with no record of the present storage: refused (rc 3), nothing written" \
+    eval '[ "$rc" = 3 ] && hs "$out" | grep -q "REFUSED: the board.s present storage contents are not recorded"'
+for c in 100 0 07 x; do
+    out=$(dry imx8mn stage "$S/img/imx8mn.bin" $c 2>&1)
+    rc=$?
+    [ "$rc" = 2 ] && hs "$out" | grep -q "1 to 99, at most two digits" || echo "stage $c: rc $rc" >> "$S/badcount"
+done
+out=$(dry imx8mn stage --table "$S/img/imx8mn.bin" 2>&1)
+[ $? = 2 ] || echo "stage --table without N accepted" >> "$S/badcount"
+out=$(dry imx8mn arm 100 2>&1)
+[ $? = 2 ] || echo "arm 100 accepted" >> "$S/badcount"
+check "imx8mn stage and arm with a count that is not 1 to 99 in at most two digits (or --table without N): rc 2" \
+    eval '[ ! -e "$S/badcount" ] || { cat "$S/badcount" > "$S/why"; false; }'
+out=$(dry imx8mn stage "$S/img/imx8mn.bin" 29 2>&1)
+rc=$?
+out2=$(dry imx8mn stage --table "$S/img/imx8mn.bin" 29 2>&1)
+rc2=$?
+check "imx8mn stage --dry-run with two digits: left is 3 bytes (29 boots), --table makes it 6 (29 of 29 entries)" \
+    eval '[ "$rc" = 0 ] && [ "$rc2" = 0 ] && hs "$out" | grep -q "write /run/media/boot-mmcblk2p1/yakogl/left (3 bytes" &&
+          hs "$out2" | grep -q "write /run/media/boot-mmcblk2p1/yakogl/left (6 bytes" && untouched'
+out=$(dry imx8mn arm 29 2>&1)
+check "imx8mn arm 29 --dry-run: checks that the staged count is 29 and untouched before boot.scr" \
+    eval 'hs "$out" | grep -q "^    check: grep -qx -e 29 -e 29/29 /run/media/boot-mmcblk2p1/yakogl/left"'
+# the cmd source itself
+check "imx8mn-boot.cmd: no saveenv, no setenv; every start after a fatload and a fatwrite; Linux on any failure" \
+    eval '! grep -v "^#" "$HERE/board/imx8mn-boot.cmd" | grep -qE "saveenv|setenv|fw_setenv" && grep -q "fatwrite mmc 2:1" "$HERE/board/imx8mn-boot.cmd" && tail -1 "$HERE/board/imx8mn-boot.cmd" | grep -q "booting Linux"'
+
+# one bridge client at a time: each command its own fake console, all on one
+# directory standing for the FAT partition; seq.log the commands in order
+M=$S/mnt-seq; mkdir -p "$M"; echo tee > "$M/tee.bin"; : > "$S/seq.log"
+export FAKE_MNT=$M
+fake shell
+out=$(real stage "$S/img/imx8mn.bin" 3 2>&1)
+rc=$?
+cat "$FB/typed.log" >> "$S/seq.log"
+fake_end
+fake shell
+out2=$(real arm 2>&1)
+rc2=$?
+cat "$FB/typed.log" >> "$S/seq.log"
+fake_end
+check "fake stage then arm: rc 0, the files there, zephyr.bin and left and boot.scr as the host has them" \
+    eval '[ "$rc" = 0 ] && [ "$rc2" = 0 ] && cmp -s "$S/img/imx8mn.bin" "$M/yakogl/zephyr.bin" && [ "$(cat "$M/yakogl/left")" = 03 ] &&
+          [ "$(head -c 4 "$M/boot.scr" | od -An -tx1 | tr -d " ")" = 27051956 ] && [ ! -e "$M/boot.scr.part" ] && [ ! -e "$M/yakogl/zephyr.bin.part" ]'
+check "fake stage: the sha256 of each file read back and printed, an UNDO: before each write" \
+    eval 'sha=$(sha256sum "$S/img/imx8mn.bin" | cut -d" " -f1); sz=$(wc -c < "$S/img/imx8mn.bin");
+          hs "$out" | grep -q "imx8mn-files: /run/media/boot-mmcblk2p1/yakogl/zephyr.bin $sz bytes sha256 $sha read back" &&
+          hs "$out2" | grep -q "^UNDO: rm -f /run/media/boot-mmcblk2p1/boot.scr; sync" &&
+          [ "$(hs "$out" | grep "^UNDO: \|^imx8mn-files: /" | sed "s/ .*//" | tr "\n" "|")" = "UNDO:|UNDO:|imx8mn-files:|UNDO:|imx8mn-files:|" ] || { echo "$out" > "$S/why"; false; }'
+check "fake stage and arm: the order on the console is zephyr.bin.part, left.part, boot.scr.part; nothing but the allowed lines, no saveenv" \
+    eval 'o=$(grep -o "\(zephyr.bin\|left\|boot.scr\)\.part" "$S/seq.log" | awk "!s[\$0]++" | tr "\n" "|"); [ "$o" = "zephyr.bin.part|left.part|boot.scr.part|" ] &&
+          ! grep -qE "saveenv|fw_setenv| dd | mmc |fatwrite" "$S/seq.log"'
+fake shell
+out=$(real stage "$S/img/imx8mn.bin" 3 2>&1)
+rc=$?
+fake_end
+check "fake stage again: refused (already staged), rc 3, the files untouched" \
+    eval '[ "$rc" = 3 ] && cmp -s "$S/img/imx8mn.bin" "$M/yakogl/zephyr.bin"'
+fake shell
+out=$(real disarm 2>&1)
+rc=$?
+cp "$FB/typed.log" "$S/disarm.log"
+fake_end
+check "fake disarm: rc 0, boot.scr, left, zephyr.bin and the directory gone, tee.bin still there" \
+    eval '[ "$rc" = 0 ] && [ ! -e "$M/boot.scr" ] && [ ! -e "$M/yakogl" ] && [ -s "$M/tee.bin" ]'
+check "fake disarm: boot.scr is removed before left, left before zephyr.bin" \
+    eval 'o=$(grep "^shell> rm -f" "$S/disarm.log" | grep -o "boot.scr\|left\|zephyr.bin" | tr "\n" "|"); [ "$o" = "boot.scr|left|zephyr.bin|" ]'
+unset FAKE_MNT
+
+fake shell
+mkdir -p "$FB/mnt"; echo tee > "$FB/mnt/tee.bin"
+out=$(real arm 2>&1)
+rc=$?
+fake_end
+check "fake arm with nothing staged: rc 3 and boot.scr not written" eval '[ "$rc" = 3 ] && [ ! -e "$FB/mnt/boot.scr" ]'
+
+fake corrupt
+mkdir -p "$FB/mnt"; echo tee > "$FB/mnt/tee.bin"
+printf 'login\n' > /dev/null
+out=$(real stage "$S/img/imx8mn.bin" 1 2>&1)
+rc=$?
+fake_end
+check "fake stage with a wrong read-back: rc 6, FAILED named with the shas, left never written" \
+    eval '[ "$rc" = 6 ] && hs "$out" | grep -q "FAILED: read-back sha256" && [ ! -e "$FB/mnt/yakogl/left" ] && [ ! -e "$FB/mnt/boot.scr" ]'
+
+fake uboot
+mkdir -p "$FB/mnt"; echo tee > "$FB/mnt/tee.bin"
+out=$(real stage "$S/img/imx8mn.bin" 1 2>&1)
+rc=$?
+fake_end
+check "fake stage with the console at U-Boot: rc 3, nothing written (no Linux shell), nothing typed at the prompt" \
+    eval '[ "$rc" = 3 ] && [ ! -e "$FB/mnt/yakogl" ] && [ ! -s "$FB/typed.log" ]'
+check "the staging runs: no ssh, scp or other stub ran" untouched
+
+# gzip framing: an image that compresses goes over the console as gzip, the
+# board unpacks it with gunzip and the sha256 read back is of the unpacked
+# file; one that does not compress, or a small one, goes as before
+cp "$S/img/imx8mn.bin" "$S/img/gz.bin"; head -c 131072 /dev/zero >> "$S/img/gz.bin"
+cp "$S/img/imx8mn.bin" "$S/img/rnd.bin"; head -c 65536 /dev/urandom >> "$S/img/rnd.bin"
+for k in gz rnd; do
+    M=$S/mnt-$k; mkdir -p "$M"; echo tee > "$M/tee.bin"; export FAKE_MNT=$M
+    fake shell
+    out=$(real stage "$S/img/$k.bin" 1 2>&1)
+    eval "rc_$k=\$?"
+    eval "out_$k=\$out"
+    cp "$FB/typed.log" "$S/typed-$k.log"
+    fake_end
+done
+unset FAKE_MNT
+check "fake stage of a compressible image: sent as .gz, unpacked by gunzip on the board, the file equal, no .gz or .part left" \
+    eval '[ "$rc_gz" = 0 ] && cmp -s "$S/img/gz.bin" "$S/mnt-gz/yakogl/zephyr.bin" && grep -q "base64 -d >> .*zephyr.bin.gz" "$S/typed-gz.log" &&
+          grep -q "gunzip -c .*zephyr.bin.gz > .*zephyr.bin.part" "$S/typed-gz.log" && ! grep -q "base64 -d >> .*zephyr.bin.part" "$S/typed-gz.log" &&
+          [ -z "$(ls "$S"/mnt-gz/yakogl | grep -E "\.(gz|part)\$")" ]'
+check "fake stage of a compressible image: the sha256 read back is of the unpacked file, and fewer bytes were typed than the raw framing needs" \
+    eval 'sha=$(sha256sum "$S/img/gz.bin" | cut -d" " -f1); sz=$(wc -c < "$S/img/gz.bin");
+          hs "$out_gz" | grep -q "imx8mn-files: /run/media/boot-mmcblk2p1/yakogl/zephyr.bin $sz bytes sha256 $sha read back" &&
+          grep -q "sha256sum .*zephyr.bin; echo" "$S/typed-gz.log" &&
+          [ "$(wc -c < "$S/typed-gz.log")" -lt $((sz / 600 * 800 / 4)) ]'
+check "fake stage of an incompressible image: no gzip, no gunzip typed, the file equal" \
+    eval '[ "$rc_rnd" = 0 ] && cmp -s "$S/img/rnd.bin" "$S/mnt-rnd/yakogl/zephyr.bin" && ! grep -qE "gunzip|\.gz" "$S/typed-rnd.log" &&
+          grep -q "base64 -d >> .*zephyr.bin.part" "$S/typed-rnd.log"'
+out=$(dry imx8mn stage "$S/img/gz.bin" 1 2>&1)
+check "imx8mn stage --dry-run of a compressible image names the gzip bytes" eval 'hs "$out" | grep -q "sent as [0-9]* gzip bytes"'
+
+echo "== 5. the console-transfer bounds: the measured rates, with a margin, on the bytes sent"
+# The measured runs (the rates' sources, named in the driver): loady carried
+# 3202 blocks (3278848 bytes) in 539 s, stage 3290928 bytes in 1340 s. Each
+# bound must hold that run with its margin; a dEQP image of 11.2 MB must fit
+# at those rates; the old fixed formulas did not (size/9000+120,
+# 600+size/4000).
+bl() { drv bound loady "$1" | cut -d" " -f1; }
+check "driver bound loady: the measured 539 s transfer fits with half again of margin, an 11.2 MB image's 1836 s fits, and the old bound would not have" \
+    eval '[ "$(bl 3278848)" -ge $((539 * 3 / 2)) ] && [ "$(bl 11200000)" -ge $((11200000 / 6100 * 3 / 2)) ] &&
+          [ $((11200000 / 9000 + 120)) -lt $((11200000 / 6100)) ]'
+head -c 3290928 /dev/urandom > "$S/img/rnd-3m.bin"
+cp "$S/img/imx8mn.bin" "$S/img/rnd-11m.bin"; head -c 11200000 /dev/urandom >> "$S/img/rnd-11m.bin"
+cp "$S/img/imx8mn.bin" "$S/img/zero-11m.bin"; head -c 11200000 /dev/zero >> "$S/img/zero-11m.bin"
+check "driver bound stage: the measured 1340 s staging fits with half again of margin, an incompressible 11.2 MB image's 4571 s fits, and the old hold would not have" \
+    eval 'set -- $(drv bound stage "$S/img/rnd-3m.bin"); [ "$2" = 3290928 ] && [ "$1" -ge $((1340 * 3 / 2)) ] &&
+          set -- $(drv bound stage "$S/img/rnd-11m.bin"); [ "$2" = "$(wc -c < "$S/img/rnd-11m.bin")" ] && [ "$1" -ge $((11200000 / 2450 * 3 / 2)) ] &&
+          [ $((600 + 11200000 / 4000)) -lt $((11200000 / 2450)) ]'
+check "driver bound stage: a compressible image's hold is set from its gzip bytes, not the raw size" \
+    eval 'set -- $(drv bound stage "$S/img/zero-11m.bin"); [ "$2" -lt 1000000 ] && [ "$1" -lt "$(drv bound stage "$S/img/rnd-11m.bin" | cut -d" " -f1)" ]'
+out=$(dry imx8mn stage "$S/img/rnd-11m.bin" 2>&1)
+check "imx8mn stage --dry-run: HOLD_MAX is the driver's stage bound for the bytes sent" \
+    eval 'h=$(drv bound stage "$S/img/rnd-11m.bin" | cut -d" " -f1); hs "$out" | grep -q "^DRY host\$ HOLD_MAX=$h " && untouched'
+out=$(dry imx8mn run "$S/img/rnd-11m.bin" "$S/logs" 2>&1)
+check "imx8mn run --dry-run: the loady bound is the driver's for the image's size" \
+    eval 'x=$(bl "$(wc -c < "$S/img/rnd-11m.bin")"); hs "$out" | grep -q "after .loady. (<= $x s)" && [ ! -e "$S/logs" ]'
+
+echo "== 6. the table form: stage --table and arm N on the fake console"
+M=$S/mnt-tab; mkdir -p "$M"; echo tee > "$M/tee.bin"; export FAKE_MNT=$M
+fake shell
+out=$(real stage --table "$S/img/imx8mn.bin" 3 2>&1)
+rc=$?
+fake_end
+fake shell
+out2=$(real arm 4 2>&1)
+rc2=$?
+fake_end
+fake shell
+out3=$(real arm 3 2>&1)
+rc3=$?
+fake_end
+check "fake stage --table 3: left is '03/03'; arm 4 refused (rc 3, no boot.scr), arm 3 writes boot.scr" \
+    eval '[ "$rc" = 0 ] && [ "$(cat "$M/yakogl/left")" = 03/03 ] && [ "$rc2" = 3 ] && hs "$out2" | grep -q "the staged boots are not 4" &&
+          [ "$rc3" = 0 ] && [ "$(head -c 4 "$M/boot.scr" | od -An -tx1 | tr -d " ")" = 27051956 ]'
+fake shell
+out=$(real disarm 2>&1)
+rc=$?
+fake_end
+check "fake disarm after the table form: rc 0, nothing of ours left" eval '[ "$rc" = 0 ] && [ ! -e "$M/boot.scr" ] && [ ! -e "$M/yakogl" ]'
+unset FAKE_MNT
+# no gunzip on the board and a hold set for the gzip: refused before any write
+M=$S/mnt-nogz; mkdir -p "$M"; echo tee > "$M/tee.bin"; export FAKE_MNT=$M
+fake nogz
+out=$(HOLD_MAX=700 real stage "$S/img/zero-11m.bin" 1 2>&1)
+rc=$?
+fake_end
+unset FAKE_MNT
+check "fake stage of a compressible image on a board without gunzip, the hold too short for the raw bytes: rc 3, refused before any write, the hold it needs named" \
+    eval '[ "$rc" = 3 ] && hs "$out" | grep -q "stage REFUSED: no gunzip on the board; the raw image needs HOLD_MAX=[0-9]*; nothing written" && [ ! -e "$M/yakogl" ]'
+
+echo "== 7. imx8mn-boot.cmd itself, boot by boot (a hush subset: fakeuboot.py)"
+# The script run as U-Boot would, on a directory standing for mmc 2:1 and a
+# file standing for SNVS LPGPR0..3, which keeps its words across the resets.
+# After each go the image's record overwrites LPGPR1..3 (as gc_result.c
+# does); when boot.scr is gone, or the script falls through, it is NXP's
+# Linux. The subset is what the script uses (setexpr, mw, fatload, fatwrite,
+# fatrm, test, echo, if/then/else/fi, go); any other line is an error, so a
+# new command in the script needs this stand-in taught first. Its semantics
+# are U-Boot's (cmd/setexpr.c: hex in, %lx out, no masking of a computed
+# value; mw masks to its width; fatload reads at most its byte count).
+cat > "$S/fakeuboot.py" <<'EOF'
+import os, re, sys
+cmd, mnt, boots = sys.argv[1], sys.argv[2], int(sys.argv[3])
+opts = set(sys.argv[4:])
+SNVS = 0x30370090
+lp = [0xdead0002, 0x594b0103, 0x010aff05, 0]
+
+
+def parse(lines):
+    out, stack = [], []
+    cur = out
+    for ln in lines:
+        t = ln.strip()
+        if not t or t.startswith("#"):
+            continue
+        m = re.match(r"^if (.*); then$", t)
+        if m:
+            node = ["if", m.group(1), [], []]
+            cur.append(node)
+            stack.append((cur, node))
+            cur = node[2]
+        elif t == "else":
+            cur = stack[-1][1][3]
+        elif t == "fi":
+            cur = stack.pop()[0]
+        elif ";" in t:
+            raise SystemExit("fakeuboot: a line outside the subset: %s" % t)
+        else:
+            cur.append(["cmd", t])
+    if stack:
+        raise SystemExit("fakeuboot: an if without its fi")
+    return out
+
+
+class Go(Exception):
+    pass
+
+
+def hexv(s):
+    s = s[2:] if s[:2].lower() == "0x" else s
+    m = re.match(r"[0-9a-fA-F]*", s).group(0)
+    return int(m, 16) if m else 0
+
+
+def boot(prog, log):
+    mem, env = {}, {}
+
+    def rd(a, w):
+        if SNVS <= a < SNVS + 16:
+            return lp[(a - SNVS) // 4]
+        return int.from_bytes(bytes(mem.get(a + i, 0) for i in range(w)), "little")
+
+    def wr(a, v, w):
+        v &= (1 << (8 * w)) - 1
+        if SNVS <= a < SNVS + 16:
+            if "snvs-ro" not in opts:
+                lp[(a - SNVS) // 4] = v
+            return
+        for i, b in enumerate(v.to_bytes(w, "little")):
+            mem[a + i] = b
+
+    def path(p):
+        return os.path.join(mnt, p.lstrip("/"))
+
+    def run(t):
+        t = re.sub(r"\$\{(\w+)\}", lambda m: env.get(m.group(1), ""), t)
+        a = t.split()
+        op, w = (a[0].split(".") + [""])[:2]
+        w = {"b": 1, "w": 2, "l": 4, "": 4}[w]
+        if op == "echo":
+            log.append(t[5:])
+            return True
+        if op == "setexpr":
+            arg = lambda s: rd(hexv(s[1:]), w) if s.startswith("*") else hexv(s)
+            if len(a) == 3:
+                v = arg(a[2])
+            elif len(a) == 5:
+                x, y = arg(a[2]), arg(a[4])
+                v = {"+": x + y, "-": x - y, "*": x * y, "/": x // y if y else 0}[a[3]]
+            else:
+                raise SystemExit("fakeuboot: setexpr form: %s" % t)
+            env[a[1]] = "%x" % (v & (1 << 64) - 1)
+            return True
+        if op == "mw":
+            for i in range(hexv(a[3]) if len(a) > 3 else 1):
+                wr(hexv(a[1]) + i * w, hexv(a[2]), w)
+            return True
+        if op == "test":
+            if len(a) != 4 or a[2] not in ("=", "!="):
+                raise SystemExit("fakeuboot: test form: %s" % t)
+            return (a[1] == a[3]) == (a[2] == "=")
+        if op in ("fatload", "fatwrite", "fatrm"):
+            if a[1:3] != ["mmc", "2:1"]:
+                raise SystemExit("fakeuboot: not mmc 2:1: %s" % t)
+            if op == "fatrm":
+                if not os.path.exists(path(a[3])):
+                    return False
+                os.remove(path(a[3]))
+                return True
+            if op == "fatload":
+                if not os.path.isfile(path(a[4])):
+                    log.append("** Unable to read file %s **" % a[4])
+                    return False
+                data = open(path(a[4]), "rb").read()
+                if len(a) > 5:
+                    data = data[:hexv(a[5])]
+                for i, b in enumerate(data):
+                    mem[hexv(a[3]) + i] = b
+                return True
+            if "fat-ro" in opts:
+                return False
+            if "fat-lost" not in opts:
+                open(path(a[4]), "wb").write(bytes(mem.get(hexv(a[3]) + i, 0) for i in range(hexv(a[5]))))
+            return True
+        if t in ("dcache off", "icache off"):
+            return True
+        if op == "go":
+            raise Go(hexv(a[1]))
+        raise SystemExit("fakeuboot: a command outside the subset: %s" % t)
+
+    def block(nodes):
+        for n in nodes:
+            if n[0] == "cmd":
+                run(n[1])
+            else:
+                block(n[2] if run(n[1]) else n[3])
+
+    block(prog)
+
+
+prog = parse(open(cmd).read().splitlines())
+for k in range(1, boots + 1):
+    if not os.path.exists(os.path.join(mnt, "boot.scr")):
+        print("boot %d: linux (no boot.scr)" % k)
+        continue
+    log = []
+    try:
+        boot(prog, log)
+        print("boot %d: linux (%s)" % (k, "; ".join(l for l in log if l.startswith("yakogl:"))))
+    except Go as g:
+        sel = "%08x/%08x" % (lp[1], lp[2])
+        print("boot %d: go 0x%x lpgpr0=%08x sel=%s" % (k, g.args[0], lp[0], sel))
+        # the image's record overwrites the selector
+        lp[1], lp[2], lp[3] = 0x594b0103, 0x010aff05, 0
+EOF
+# ub FORM BOOTS [opts]: a partition with left = FORM, the script as boot.scr,
+# booted BOOTS times; UB its lines, UBM the partition
+ub() {
+    UBM=$S/ub-$(date +%s%N); mkdir -p "$UBM/yakogl"
+    printf "$1" > "$UBM/yakogl/left"; echo image > "$UBM/yakogl/zephyr.bin"; echo scr > "$UBM/boot.scr"
+    ub_n=$2; shift 2
+    UB=$(python3 -I "$S/fakeuboot.py" "$HERE/board/imx8mn-boot.cmd" "$UBM" "$ub_n" "$@" 2>&1)
+}
+ub '03/03\n' 5
+check "boot.cmd, a table of 3: boots 1..3 go with selectors 0x53450000..02 in LPGPR2 and LPGPR1 = 0, LPGPR0 never written; then boot.scr gone, Linux" \
+    eval 'e=$(printf "boot %s: go 0x60000000 lpgpr0=dead0002 sel=00000000/5345000%s\n" 1 0 2 1 3 2;
+          printf "boot 4: linux (yakogl: no boots left, removing boot.scr, booting Linux; yakogl: default used up or load failed, booting Linux)\nboot 5: linux (no boot.scr)");
+          [ "$UB" = "$e" ] && [ "$(cat "$UBM/yakogl/left")" = 00/03 ] && [ ! -e "$UBM/boot.scr" ] || { echo "$UB" > "$S/why"; false; }'
+ub '29/29\n' 31
+check "boot.cmd, a table of 29 (two digits, the tens borrowed at 20 and 10): entries 0..28 in order, one a boot, then disarmed" \
+    eval 'got=$(echo "$UB" | sed -n "s/^boot [0-9]*: go .* sel=00000000\/5345\(00[0-9a-f][0-9a-f]\)$/\1/p" | while read -r h; do printf "%d " "0x$h"; done);
+          [ "$got" = "$(seq -s " " 0 28) " ] && [ "$(echo "$UB" | sed -n 30p)" = "boot 30: linux (yakogl: no boots left, removing boot.scr, booting Linux; yakogl: default used up or load failed, booting Linux)" ] &&
+          [ ! -e "$UBM/boot.scr" ] || { echo "$UB" > "$S/why"; false; }'
+ub '02\n' 3
+check "boot.cmd, the single-image form (02): two goes with LPGPR1..2 left as the image wrote them (no selector), then disarmed" \
+    eval '[ "$(echo "$UB" | grep -c "^boot [12]: go 0x60000000 lpgpr0=dead0002 sel=594b0103/010aff05$")" = 2 ] &&
+          case $(echo "$UB" | sed -n 3p) in *"no boots left, removing boot.scr"*) true ;; *) false ;; esac && [ "$(cat "$UBM/yakogl/left")" = 00 ] || { echo "$UB" > "$S/why"; false; }'
+ub '03/03\n' 1 snvs-ro
+check "boot.cmd, SNVS that does not keep the selector: no go, left not counted down, Linux" \
+    eval '[ "$UB" = "boot 1: linux (yakogl: the selector did not read back from SNVS LPGPR1..2; yakogl: default used up or load failed, booting Linux)" ] &&
+          [ "$(cat "$UBM/yakogl/left")" = 03/03 ] || { echo "$UB" > "$S/why"; false; }'
+for o in fat-ro fat-lost; do
+    ub '03/03\n' 1 $o
+    case $UB in "boot 1: linux ("*"yakogl: /yakogl/left did not read back as written"*) [ "$(cat "$UBM/yakogl/left")" = 03/03 ] ;; *) false ;; esac || echo "$o: $UB" >> "$S/badwrite"
+done
+check "boot.cmd, a fatwrite that fails or does not reach the partition: no go, Linux" eval '[ ! -e "$S/badwrite" ] || { cat "$S/badwrite" > "$S/why"; false; }'
+for f in '1\n' 'x3\n' '03/1x\n' '05/03\n' '03 03\n'; do
+    ub "$f" 1
+    case $UB in "boot 1: linux (yakogl: "*) [ -e "$UBM/boot.scr" ] && [ "$(cat "$UBM/yakogl/left")" = "$(printf "$f")" ] || echo "$f: $UB" >> "$S/badform" ;; *) echo "$f: $UB" >> "$S/badform" ;; esac
+done
+check "boot.cmd, a left that is not LL or LL/NN (one digit, not digits, more left than entries): no go, nothing written, Linux" \
+    eval '[ ! -e "$S/badform" ] || { cat "$S/badform" > "$S/why"; false; }'
+check "boot.cmd: the selector addresses are written in one place, LPGPR1 and LPGPR2 of SNVS_HP at 0x30370000, and LPGPR0 never" \
+    eval '[ "$(grep -c "0x3037009[48]" "$HERE/board/imx8mn-boot.cmd")" = 2 ] && ! grep -v "^#" "$HERE/board/imx8mn-boot.cmd" | grep -q "0x30370090" &&
+          [ "$(grep -v "^#" "$HERE/board/imx8mn-boot.cmd" | grep -c "^ *mw\.l ")" = 2 ]'
+
+echo "== 8. tree: the whole table, staged once, one console of its boots, split per entry"
+# The dEQP image (both watchdog lines, the dEQP end line) and its ELF beside it
+# (tools/imx8mn-image-preflight.py reads it): one PT_LOAD at 0x60000000; the
+# ELF of the refused case has a segment past 0x70000000.
+TI=$S/tree-img; mkdir -p "$TI/ok" "$TI/far"
+mkimg "$TI/ok/zephyr.bin" 4194304 'board: watchdog armed gc_wdog_arm: armed deqp: summary: '
+cp "$TI/ok/zephyr.bin" "$TI/far/zephyr.bin"
+cp "$S/img/imx8mn-gl_test.bin" "$TI/gl.bin"
+printf ' gc_wdog_arm: armed\0' >> "$TI/gl.bin"
+python3 -I -c '
+import importlib.util, sys
+sp = importlib.util.spec_from_file_location("x2pre", sys.argv[1] + "/x2-image-preflight.py")
+x2 = importlib.util.module_from_spec(sp); sp.loader.exec_module(x2)
+open(sys.argv[2], "wb").write(x2.make_elf([(0x60000000, 0x400000, x2.MARKER)]))
+open(sys.argv[3], "wb").write(x2.make_elf([(0x60000000, 0x400000, x2.MARKER), (0x6fff0000, 0x10001, b"")]))
+' "$HERE" "$TI/ok/zephyr.elf" "$TI/far/zephyr.elf"
+cp "$TI/ok/zephyr.elf" "$TI/gl.elf"
+TT=$HERE/cts/imx8mp-full-tree.txt
+out=$(TREE_IMAGE=$TI/ok/zephyr.bin dry imx8mn tree "$TT" "$S/tree-dry" 2>&1)
+rc=$?
+check "imx8mn tree --dry-run: rc 0; the preflight, stage --table of the image with 29 entries, arm 29, the console of 29 boots, disarm, the split and stage 1, in that order; nothing written" \
+    eval '[ "$rc" = 0 ] && o=$(hs "$out" | grep -o "imx8mn-image-preflight.py\|=== imx8mn tree: stage --table [^ ]*zephyr.bin 29\|=== imx8mn tree: arm 29\|tree <BOARD_UART> .*--entries 29\|=== imx8mn tree: disarm\|imx8mn-console-split.py --count 29\|es2_stage1" | sed "s/ [^ ]*zephyr.bin / IMG /" | tr "\n" "|") &&
+          [ "$o" = "imx8mn-image-preflight.py|=== imx8mn tree: stage --table IMG 29|=== imx8mn tree: arm 29|tree <BOARD_UART> <rundir>/console.raw <rundir>/console.ts --entries 29|=== imx8mn tree: disarm|imx8mn-console-split.py --count 29|es2_stage1|" ] &&
+          [ ! -e "$S/tree-dry" ] && untouched || { echo "$out" > "$S/why"; false; }'
+check "imx8mn tree --dry-run: each entry bounded by the dEQP bound (720 s) plus the reset grace, and the U-Boot boot time to its go" \
+    eval 'hs "$out" | grep -q "per entry <= 120 s to .yakogl: go. (the first 420 s), <= 840 s to U-Boot SPL (deqp 720 s + 120 s)"'
+out=$(dry imx8mn tree "$TT" "$S/tree-dry" 2>&1)
+rc=$?
+check "imx8mn tree without TREE_IMAGE: rc 2, the image named as the lack" eval '[ "$rc" = 2 ] && hs "$out" | grep -q "needs TREE_IMAGE="'
+out=$(TREE_IMAGE=$TI/gl.bin TREE_ELF=$TI/gl.elf dry imx8mn tree "$TT" "$S/tree-dry" 2>&1)
+rc=$?
+check "imx8mn tree of an image that is not the dEQP sample's: rc 2" eval '[ "$rc" = 2 ] && hs "$out" | grep -q "is not a dEQP image"'
+out=$(TREE_IMAGE=$TI/far/zephyr.bin dry imx8mn tree "$TT" "$S/tree-dry" 2>&1)
+rc=$?
+check "imx8mn tree of an image whose ELF ends past 0x70000000: refused by the preflight (rc 3), nothing staged" \
+    eval '[ "$rc" = 3 ] && hs "$out" | grep -q "preflight: window FAIL" && ! hs "$out" | grep -q "stage --table" && [ ! -e "$S/tree-dry" ]'
+awk '!/^#/' "$TT" "$TT" "$TT" "$TT" > "$S/tree-116.txt"
+out=$(TREE_IMAGE=$TI/ok/zephyr.bin dry imx8mn tree "$S/tree-116.txt" "$S/tree-dry" 2>&1)
+rc=$?
+check "imx8mn tree of a table of 116 entries: rc 2 (the counted boot takes 1 to 99)" eval '[ "$rc" = 2 ] && hs "$out" | grep -q "takes 1 to 99"'
+
+# the fake board through the whole tree: stage and arm write the partition,
+# `reboot` plays boot.scr's 29 boots from it (each entry's image lines), then
+# its own disarm and NXP's login; disarm is a fourth client
+printf '%s\n' "dEQP-GLES2.functional.fake.ns  # the fake's one accepted NotSupported" > "$S/tree-accepted.txt"
+{ for i in $(seq 0 28); do printf 'dEQP-GLES2.functional.fake.e%02d.a\ndEQP-GLES2.functional.fake.e%02d.b\n' "$i" "$i"; done
+  echo dEQP-GLES2.functional.fake.ns; } > "$S/tree-mustpass.txt"
+FAKE_COMMIT=$(git -C "$REPO" rev-parse --short=9 HEAD); export FAKE_COMMIT
+treerun() { # treerun SCENARIO OUTDIR: the tree on a fresh partition; TM the partition, TRC the exit status, TOUT the output
+    TM=$S/mnt-$1-$(date +%s%N); mkdir -p "$TM"; echo tee > "$TM/tee.bin"; export FAKE_MNT=$TM
+    fake "$1"
+    TOUT=$(TREE_IMAGE=$TI/ok/zephyr.bin BOARD_ACCEPTED=$S/tree-accepted.txt BOARD_MUSTPASS=$S/tree-mustpass.txt real tree "$TT" "$2" 2>&1)
+    TRC=$?
+    rm -f "$2.typed"; cp "$FB/typed.log" "$2.typed" 2> /dev/null
+    fake_end
+    unset FAKE_MNT
+}
+treerun tree "$S/tree-ok"
+TO=$S/tree-ok
+check "fake tree: rc 0, stage 1 PASS, TREE-EXIT; the board left with none of our files (boot.scr, /yakogl gone), tee.bin there" \
+    eval '[ "$TRC" = 0 ] && hs "$TOUT" | grep -qx "stage1: PASS" && hs "$TOUT" | grep -qx TREE-EXIT &&
+          [ ! -e "$TM/boot.scr" ] && [ ! -e "$TM/yakogl" ] && [ -s "$TM/tee.bin" ] || { echo "$TOUT" > "$S/why"; false; }'
+check "fake tree: the image staged once as the table form (left 29/29), armed once with the count checked, reboot typed once, nothing typed at U-Boot" \
+    eval '[ "$(grep -c "^shell> mv .*/yakogl/zephyr.bin.part " "$TO.typed")" = 1 ] && grep -q "echo MjkvMjkK | base64 -d >> .*/yakogl/left.part" "$TO.typed" &&
+          [ "$(grep -c "^shell> mv .*/boot.scr.part " "$TO.typed")" = 1 ] && grep -q "grep -qx -e 29 -e 29/29 " "$TO.typed" &&
+          [ "$(grep -c "^shell reboot\$" "$TO.typed")" = 1 ] && ! grep -q "^uboot " "$TO.typed" || { cp "$TO.typed" "$S/why"; false; }'
+# entry_file I: e<I>.console.txt of the fake tree is entry I's part only
+entry_file() {
+    f=$(printf "%s/e%02d.console.txt" "$TO" "$1")
+    [ "$(sed -n 1p "$f")" = "# SPDX-License-Identifier: Apache-2.0" ] && sed -n 3p "$f" | grep -q "^# i.MX 8M Nano EVK console (UART2) of entry e" &&
+        [ "$(grep -c "^I: deqp: selector $1\$" "$f")" = 1 ] && [ "$(grep -c "deqp: selector" "$f")" = 1 ] && sed -n 4p "$f" | grep -q "sample: build tree=" &&
+        tail -1 "$f" | grep -q "sample done (0)" && ! grep -q "U-Boot\|yakogl:" "$f"
+}
+check "fake tree: e00..e28.console.txt, each its entry only (its selector, build line to sample done, no U-Boot line), with the three # lines" \
+    eval '[ "$(ls "$TO"/e[0-9][0-9].console.txt | wc -l)" = 29 ] && [ "$(for i in $(seq 0 28); do entry_file "$i" || echo "e$i"; done)" = "" ]'
+check "fake tree: tree.txt has the 29 rows and each entry a run directory <YYYYMMDD-HHMM>-eNN-<sha8>/console.txt for the gate" \
+    eval 's8=$(sha256sum "$TI/ok/zephyr.bin" | cut -c1-8); [ "$(wc -l < "$TO/tree.txt")" = 29 ] && [ "$(cut -f1 "$TO/tree.txt" | sed -n 29p)" = e28 ] &&
+          [ "$(ls -d "$TO"/[0-9]*-e[0-9][0-9]-"$s8" | wc -l)" = 29 ] && cmp -s "$TO/e17.console.txt" "$(ls -d "$TO"/[0-9]*-e17-"$s8")/console.txt"'
+check "fake tree: the capture record (meta.txt, console.raw, console.txt, events.log): 29 entry_go and 29 entry_reset in order, boot.scr removed itself, Linux back, measured on the i.MX 8M Nano EVK" \
+    eval 'c=$(ls -d "$TO"/*-tree-* | sed -n 1p); [ -s "$c/console.raw" ] && [ -s "$c/console.txt" ] &&
+          [ "$(sed -n "s/^imx8mn: [0-9.]* entry_go //p" "$c/events.log" | tr "\n" " ")" = "$(seq -s " " 0 28) " ] &&
+          [ "$(grep -c " entry_reset " "$c/events.log")" = 29 ] && grep -q " disarmed_self " "$c/events.log" && grep -q " linux_back" "$c/events.log" &&
+          ! grep -q " entry_wrong " "$c/events.log" && grep -qx "entries=29" "$c/meta.txt" && grep -qx "disarmed=yes" "$c/meta.txt" &&
+          grep -q "^measured_on=the i.MX 8M Nano EVK" "$c/meta.txt" && ! grep -rq "$FBADDR" "$TO"'
+check "fake tree: slice.txt for tools/cts/log/<date>-imx8mn-gles2-<sha8>/ (board imx8mn, set gles2, listed all, the commit of the build line, the scope on the 8M Nano EVK)" \
+    eval 'h=$(git -C "$REPO" rev-parse HEAD); [ "$(sed -n "4,\$p" "$TO/slice.txt" | tr "\n" "|")" = "board=imx8mn|set=gles2|commit=$h|date=$(date +%F)|result=cases|listed=all|scope=entries 0-28 of tools/cts/imx8mp-full-tree.txt, measured on the i.MX 8M Nano EVK|" ] &&
+          sed -n 3p "$TO/slice.txt" | grep -q "^# $(date +%F)-imx8mn-gles2-$(printf %.8s "$h"): "'
+SL=$S/tree-slice/$(date +%F)-imx8mn-gles2-$(git -C "$REPO" rev-parse --short=8 HEAD); mkdir -p "$SL"; cp "$TO/slice.txt" "$TO"/e*.console.txt "$SL/"
+check "fake tree: a slice made of slice.txt and the eNN consoles reads 59 cases (slices.py cases) and passes slices.py check" \
+    eval 'o=$(python3 -I "$HERE/cts/slices.py" cases "$SL" 2>&1) && hs "$o" | grep -q "cases.tsv: 59 cases from dEQP consoles (29)" &&
+          python3 -I "$HERE/cts/slices.py" check "$SL" > "$S/why" 2>&1'
+check "fake tree into an OUTDIR that has a tree: rc 2, nothing typed" eval 'treerun tree "$S/tree-ok"; [ "$TRC" = 2 ] && hs "$TOUT" | grep -q "never overwritten" && [ ! -s "$S/tree-ok.typed" ]'
+FAKE_FAIL=7; export FAKE_FAIL
+treerun tree "$S/tree-fail"
+unset FAKE_FAIL
+check "fake tree with a Fail in entry 7: every entry split, stage 1 FAIL (Fail 1), rc 1, disarmed" \
+    eval '[ "$TRC" = 1 ] && hs "$TOUT" | grep -qx "Fail 1" && hs "$TOUT" | grep -q "^stage1: FAIL" && [ "$(ls "$S"/tree-fail/e*.console.txt | wc -l)" = 29 ] &&
+          [ ! -e "$TM/boot.scr" ] && [ ! -e "$TM/yakogl" ]'
+treerun treefall "$S/tree-fall"
+check "fake tree whose entry 5 falls through to Linux (selector not read back): rc 6, fell_through named, disarmed (boot.scr still armed there: removed), entries 0..4 split, the rest reported missing" \
+    eval '[ "$TRC" = 6 ] && hs "$TOUT" | grep -q "fell_through before entry 5: yakogl: " && [ ! -e "$TM/boot.scr" ] && [ ! -e "$TM/yakogl" ] &&
+          [ "$(ls "$S"/tree-fall/e*.console.txt | wc -l)" = 5 ] && hs "$TOUT" | grep -q "entry 5 is missing" || { echo "$TOUT" > "$S/why"; false; }'
+check "the tree runs: no ssh, scp or other stub ran" untouched
+
+part_end

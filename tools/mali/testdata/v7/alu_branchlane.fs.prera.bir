@@ -1,0 +1,9 @@
+block0 {
+32      %14 = MOV.i32 r60
+        DISCARD.f32.lt #0x3800.h00, u2.h11
+        DISCARD.f32.lt #0x3800.h00, u2[1].h11
+32      %7 = ATEST %14^, #0x3c00.h00, atest-param
+32x2    %18 = COLLECT.i32 #0x3c000000, #0x3c000000 
+32      %21 = BLEND.f16 %18^, %7^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

@@ -196,6 +196,7 @@ impl Info {
             program: self.program,
             awaits_program: self.awaits_program,
             tls_size: self.tls_size,
+            arch7: None,
         }
     }
 }
@@ -642,15 +643,11 @@ fn check_linked_capped(vs: &str, fs: &str, json: &str, edits: &[CapEdit]) -> (St
     let (v, f) = compile_linked(vs, fs);
     check_vs_stage(&v, vs, fs, json, VIEWPORT_64X64);
     check_fs_stage_capped(&f, vs, fs, json, VIEWPORT_64X64, edits);
-    /* a program of the shader NIR path (feature `mali-shader-nir`) numbers
-     * the varyings of both records in its one layout, which the link pairs
-     * as they are (link.rs `pair`) */
-    let one_layout = v.info.program != 0 && v.info.program == f.info.program;
+    /* each record names a varying by its own stage's location, on either
+     * path (the shader NIR path's from its one layout, snir/product.rs
+     * `slot_varying`) */
     for s in &f.info.varyings {
-        let at = match one_layout {
-            true => s.varying,
-            false => s.varying.map(|loc| vertex_location(vs, fs, loc).expect("a vertex output of the read's name")),
-        };
+        let at = s.varying.map(|loc| vertex_location(vs, fs, loc).expect("a vertex output of the read's name"));
         assert!(
             v.info.varyings.iter().any(|x| x.varying == at && x.offset == s.offset && x.mask == s.mask),
             "{s:?} (vertex location {at:?}) in {:?}",
@@ -734,7 +731,7 @@ fn a_pair_in_another_order_is_byte_equal_to_mesa_26_2_1() {
     const JSON: &str = include_str!("../../../../tools/mali/testdata/varyorder_rev.expect.json");
     /* the shader NIR path (feature `mali-shader-nir`) takes both pairs
      * whole, its one varying layout in both stages: Mesa's words */
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         check_program(VS, FWD, JSON);
         check_linked(VS, REV, JSON);
     }
@@ -1208,6 +1205,10 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
              front end refuses gl_FragData[n > 0] (the test pins its verdict), and a vertex shader writes none",
         ),
         E::Interpolation => Some("ES 1.00 has no interpolation qualifier: every varying is smooth"),
+        E::Arch7Variant => Some(
+            "an arch-7 Mali's records (mali_codegen::arch7_gpu, set at a G31's bring-up only): a variant of a \
+             stage its link does not ask for; tools/mali/panfrost's tests reach the arch-7 path",
+        ),
         E::ProgramVariant | E::ProgramMixed => Some(
             "the shader NIR path's program records (feature mali-shader-nir, snir/product.rs): a link's \
              refusals, not a stage's; tests/mali_shader_nir.rs reaches them",
@@ -1235,9 +1236,14 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
         ),
         E::ValueTableFull => Some(
             "the values' index is a u16 (bir.rs MAX_NODES) and no table is sized by it: a program reaches the \
-             instruction table (1536, at most four values each) or the front end's IR values long before 65535",
+             front end's IR values or the scratch arena long before 65535",
         ),
-        E::Spill | E::TooManyConstants | E::InstrTableFull | E::BlockTableFull => None,
+        E::InstrTableFull => Some(
+            "a compile's program grows its instruction table in the scratch arena (bir.rs Prog::new_in) and stops \
+             only at the arena (OutOfScratch); the fixed tables are the preload and blend programs', of a few \
+             instructions",
+        ),
+        E::Spill | E::TooManyConstants | E::BlockTableFull => None,
         E::TooManyUniforms => {
             Some("a stage's uniforms are bounded by MAX_*_UNIFORM_VECTORS, far below the record's 65,535 rows (#7106)")
         }
@@ -1313,7 +1319,7 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
         | E::MovedTooLarge
         | E::AttributeNumbering
         | E::FragCoordMediump => None,
-        E::OutOfScratch | E::Defect(_) => Some("not a gap"),
+        E::OutOfScratch | E::Defect(_) | E::ShaderNir { .. } => Some("not a gap"),
     }
 }
 
@@ -1922,6 +1928,7 @@ fn a_freed_record_gives_no_mali_record_and_a_stale_handle_never_a_newer_one() {
         program: 0,
         awaits_program: None,
         tls_size: 0,
+        arch7: None,
     };
     // SAFETY: an aligned address in the keep region's freed extent (checked
     // above), large enough for a cache record, which is larger than this.
@@ -2053,7 +2060,7 @@ pub(super) fn injected_refusal(stage: u32) -> Option<MaliError> {
 static OLD_PATH_ALONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether a test holds the route to the old path ([`OLD_PATH_ALONE`]).
-#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(feature = "host-test", mali_snir))]
 pub(super) fn old_path_alone() -> bool {
     OLD_PATH_ALONE.load(std::sync::atomic::Ordering::SeqCst)
 }
@@ -4862,7 +4869,7 @@ fn a_uniform_past_128_words_is_mesa_s_ubo_load() {
     assert!(ops.iter().any(|m| m.starts_with("LD_PKA")), "{ops:?}");
     /* the shader NIR path keeps no block and refuses (mod.rs
      * `finish_passes_nir`) */
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         refused_or_compiles(SHC_STAGE_VERTEX, SEL_U_FAU130);
         return;
     }
@@ -4915,19 +4922,10 @@ fn a_chain_of_additions_is_mesa_s_rebalanced_tree() {
 /// The gaps that need a large program, each reached by one.
 fn stress_cases() -> Vec<(u32, String, MaliError)> {
     const VS: u32 = SHC_STAGE_VERTEX;
-    /* 93 matrix products in one block: past the program's 1536
-     * instructions (bir.rs MAX_INSTRS; 60 compile; 80 outgrow the scratch
-     * arena at the register allocator's table first). 94 filled the
-     * values table of 1536 before it; the per-program value tables
-     * (docs/notes/mali-fs-arith.md 5.14) have no such cap to reach
-     * (`unreachable_from_es100`) */
-    let chain = |n: usize| {
-        format!(
-            "attribute vec4 a; uniform mat4 m; void main(){{ vec4 t = a; {} gl_Position = t; }}",
-            "t = m * t; ".repeat(n)
-        )
-    };
-    let instrs = chain(93);
+    /* a program has no instruction table to fill: its table grows in the
+     * scratch arena (bir.rs Prog::new_in), and the per-program value
+     * tables (docs/notes/mali-fs-arith.md 5.14) have no cap to reach
+     * either (`unreachable_from_es100`) */
     /* 516 distinct fused addends, four a statement: past the constant
      * histogram's 512 (fau.rs MAX_CONSTANTS) */
     let mut body = String::new();
@@ -4958,7 +4956,6 @@ fn stress_cases() -> Vec<(u32, String, MaliError)> {
     );
     vec![
         (SHC_STAGE_FRAGMENT, chain, MaliError::FragmentTooLarge),
-        (VS, instrs, MaliError::InstrTableFull),
         (VS, consts, MaliError::TooManyConstants),
         (VS, spill, MaliError::Spill),
     ]
@@ -7361,7 +7358,10 @@ fn case_19_s_program_through_the_entry_points_is_byte_equal_to_mesa_26_2_1() {
     };
     /* Tint at 0, TexCoord's two lanes at 16; Unused (vertex location 2)
      * has no slot */
-    assert_eq!(generic(&vst), [(Some(1), 0, 0xf), (Some(0), 16, 0x3)], "the vertex layout");
+    /* both paths label a vertex slot by the vertex shader's own location
+     * (Tint 1, TexCoord 0); the slots and lanes are Mesa's (check_vs_stage) */
+    let vertex = [(Some(1), 0, 0xf), (Some(0), 16, 0x3)];
+    assert_eq!(generic(&vst), vertex, "the vertex layout");
     assert_eq!(generic(&fst), [(Some(0), 0, 0xf), (Some(1), 16, 0x3)], "the fragment layout");
 }
 
@@ -7513,7 +7513,7 @@ fn the_motion_guard_pair_is_byte_equal_to_mesa_26_2_1() {
     use super::nir::Alu;
     /* the shader NIR path (feature `mali-shader-nir`) takes both programs
      * whole: Mesa's words, no motion record */
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         let (vs, fs, json) = (
             td!("motion_guard_conv_fneg.vert"),
             td!("motion_guard_conv_fneg.frag"),
@@ -8779,7 +8779,7 @@ fn deqp_vsloop3_for_dyn_function_call_inout_is_mesa_26_2_1_with_the_loop_cap() {
 /// moved on, so each path has its own edits.
 #[test]
 fn deqp_vsloop3_do_dyn_function_call_inout_is_mesa_26_2_1_with_the_loop_cap() {
-    let edits: &[CapEdit] = if cfg!(feature = "mali-shader-nir") {
+    let edits: &[CapEdit] = if cfg!(mali_snir) {
         &[
             CapEdit::Add(8, 0x5110c400001000c0),  // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
             CapEdit::Add(12, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
@@ -8837,7 +8837,7 @@ fn deqp_vsloop3_do_dyn_function_call_inout_is_mesa_26_2_1_with_the_loop_cap() {
 /// has its own edits.
 #[test]
 fn deqp_vsloop3_wh_uni_function_call_inout_is_mesa_26_2_1_with_the_loop_cap() {
-    let edits: &[CapEdit] = if cfg!(feature = "mali-shader-nir") {
+    let edits: &[CapEdit] = if cfg!(mali_snir) {
         &[
             CapEdit::Add(5, 0x5110c400001000c0),  // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
             CapEdit::Add(8, 0x0110c4ffffffff44),  // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
@@ -9386,7 +9386,7 @@ fn deqp_loops2_vs_for_dyn_nested_sequence_is_mesa_26_2_1_with_the_loop_cap() {
 /// has its own edits.
 #[test]
 fn deqp_loops2_vs_wh_dyn_function_call_inout_is_mesa_26_2_1_with_the_loop_cap() {
-    let edits: &[CapEdit] = if cfg!(feature = "mali-shader-nir") {
+    let edits: &[CapEdit] = if cfg!(mali_snir) {
         &[
             CapEdit::Add(9, 0x5110c500001000c0),  // IADD_IMM.i32.reconverge r5, 0x0, #0x1000
             CapEdit::Add(13, 0x0110c5ffffffff45), // IADD_IMM.i32 r5, r5^, #0xFFFFFFFF
@@ -9438,7 +9438,7 @@ fn deqp_loops2_vs_wh_dyn_function_call_inout_is_mesa_26_2_1_with_the_loop_cap() 
 /// moved on, so each path has its own edits.
 #[test]
 fn deqp_loops2_vs_do_uni_function_call_inout_is_mesa_26_2_1_with_the_loop_cap() {
-    let edits: &[CapEdit] = if cfg!(feature = "mali-shader-nir") {
+    let edits: &[CapEdit] = if cfg!(mali_snir) {
         &[
             CapEdit::Add(4, 0x5110c300001000c0),  // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
             CapEdit::Add(7, 0x0110c3ffffffff43),  // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
@@ -9931,7 +9931,7 @@ fn deqp_loops_vs_dowhile_uni_is_mesa_26_2_1_with_the_loop_cap() {
 /// Mesa does not, so each path has its own edits.
 #[test]
 fn deqp_loops2_vs_do_dyn_conditional_continue_is_mesa_26_2_1_with_the_loop_cap() {
-    let edits: &[CapEdit] = if cfg!(feature = "mali-shader-nir") {
+    let edits: &[CapEdit] = if cfg!(mali_snir) {
         &[
             CapEdit::Add(8, 0x5110c400001000c0),  // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
             CapEdit::Add(13, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
@@ -9990,7 +9990,7 @@ fn deqp_loops2_vs_do_dyn_conditional_continue_is_mesa_26_2_1_with_the_loop_cap()
 /// Mesa does not, so each path has its own edits.
 #[test]
 fn deqp_loops2_vs_do_uni_conditional_continue_is_mesa_26_2_1_with_the_loop_cap() {
-    let edits: &[CapEdit] = if cfg!(feature = "mali-shader-nir") {
+    let edits: &[CapEdit] = if cfg!(mali_snir) {
         &[
             CapEdit::Add(4, 0x5110c300001000c0),  // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
             CapEdit::Add(11, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
@@ -10314,7 +10314,7 @@ fn deqp_loops2_vs_wh_uni_infinite_with_conditional_break_is_mesa_26_2_1_with_the
 /// Mesa does not, so each path has its own edits.
 #[test]
 fn deqp_vsloop2_do_dyn_double_continue_is_mesa_26_2_1_with_the_loop_cap() {
-    let edits: &[CapEdit] = if cfg!(feature = "mali-shader-nir") {
+    let edits: &[CapEdit] = if cfg!(mali_snir) {
         &[
             CapEdit::Add(8, 0x5110c400001000c0),  // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
             CapEdit::Add(13, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
@@ -10498,7 +10498,7 @@ fn deqp_vsloop_do_dyn_infinite_with_conditional_break_is_mesa_26_2_1_with_the_lo
 /// Mesa does not, so each path has its own edits.
 #[test]
 fn deqp_vsloop_do_uni_double_continue_is_mesa_26_2_1_with_the_loop_cap() {
-    let edits: &[CapEdit] = if cfg!(feature = "mali-shader-nir") {
+    let edits: &[CapEdit] = if cfg!(mali_snir) {
         &[
             CapEdit::Add(4, 0x5110c300001000c0),  // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
             CapEdit::Add(11, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
@@ -10605,7 +10605,7 @@ fn deqp_vsloop_for_uni_infinite_with_conditional_break_is_mesa_26_2_1_with_the_l
 /// Mesa does not, so each path has its own edits.
 #[test]
 fn deqp_loops2_vs_do_dyn_conditional_body_is_mesa_26_2_1_with_the_loop_cap() {
-    let edits: &[CapEdit] = if cfg!(feature = "mali-shader-nir") {
+    let edits: &[CapEdit] = if cfg!(mali_snir) {
         &[
             CapEdit::Add(8, 0x5110c400001000c0),  // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
             CapEdit::Add(11, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
@@ -10663,7 +10663,7 @@ fn deqp_loops2_vs_do_dyn_conditional_body_is_mesa_26_2_1_with_the_loop_cap() {
 /// Mesa does not, so each path has its own edits.
 #[test]
 fn deqp_loops2_vs_do_uni_conditional_body_is_mesa_26_2_1_with_the_loop_cap() {
-    let edits: &[CapEdit] = if cfg!(feature = "mali-shader-nir") {
+    let edits: &[CapEdit] = if cfg!(mali_snir) {
         &[
             CapEdit::Add(4, 0x5110c300001000c0),  // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
             CapEdit::Add(11, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
@@ -12404,7 +12404,7 @@ fn glsl_leaves_the_probe_trees_mesa_s_but_the_walk_differs() {
     let (name, vs, fs, json) = pair!("prec_rebal_local16");
     /* the shader NIR path (feature `mali-shader-nir`) takes the program and
      * builds the sums at 16 bits, as Mesa: byte-equal there */
-    if cfg!(feature = "mali-shader-nir") {
+    if cfg!(mali_snir) {
         check_program(vs, fs, json);
     }
     /* the vertex walk's own words */

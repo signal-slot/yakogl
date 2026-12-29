@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-am62p-glmark2-b593a1dd-hwperf: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=glmark2
+commit=b593a1ddae2915128d38172b1c106d83e309cf59
+date=2026-12-23
+result=cases
+value=ms
+variant=hwperf
+scope=glmark2-es2 800x600, terrain alone (-b terrain), HWPerf drain of terrain's first 8 frames (CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF=y, the sample's GLMARK2_PVR_HWPERF_SCENE=terrain and FRAMES=8 defaults), standalone boot from the board's eMMC (BOARD_BOOT=uboot-mmc); the drains' console time sits between frames: not a score

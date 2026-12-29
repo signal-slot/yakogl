@@ -38,7 +38,18 @@
 //! taylorInvSqrt's `1.79 - 0.85 * r`, noise 440 to 436) and a temporary born
 //! by a write of some of its lanes placed in a register that write reads for
 //! the last time (`alloc.rs` `born_partial`, item gc-temps-fix-2: normalmap 5
-//! temps to 4, noise 13 to 12, terrain.vert 9 to 8).
+//! temps to 4, noise 13 to 12, terrain.vert 9 to 8) and an output born by a
+//! copy of an input read again later sharing the input's register (`alloc.rs`
+//! `shares_input`, item gc-vert-fix: terrain.vert's `vUv = uv`, 40 to 39)
+//! and a constructor's constant lane joined into the `mov` of an earlier
+//! constant lane of the same register, both read from one constant-file
+//! register (`select.rs` `join_constant_lanes`, item gc-noise-fix-6, rank K:
+//! `permute`'s `vec4(0.0, a, b, 1.0)`, noise 436 to 424; v1 3 to 2) and a
+//! copy `mov t, |c * x|` of a product by a positive immediate read as `c * |x|`
+//! (`peephole.rs` `fold_abs_into_products`, item gc-noise-fix-7, A2) and, in a
+//! program without branches, a producer retargeted past an earlier write of
+//! its value (`peephole.rs` `retarget_producers`, the same item, O): noise
+//! 424 to 422.
 //!
 //! One entry per shader, so two compiler changes touch the same line only
 //! when they move the same shader. A change that moves one writes the
@@ -51,6 +62,11 @@
 //! `gen_terrain.py`, the same text). With no `GLMARK2_SRC` the glmark2 half
 //! prints a SKIP line. The micro-shaders are this repository's own and always
 //! run.
+//!
+//! In the gate, what this file reads of glmark2 is checked by the corpus row
+//! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
+//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
+//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
 //!
 //! ```text
 //! GLMARK2_SRC=... cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_terrain_shader_count -- --nocapture
@@ -123,8 +139,11 @@ fn blur(file: &str, radius: i32, sigma: f64, horizontal: bool, step: f64, tilt: 
 /// for the last time by that write (`born_partial`, item gc-temps-fix-2):
 /// normalmap's `vec3(val - valU, val - valV, height)` is built lane by lane
 /// in the register of the `valU` fetch, which dies at its first lane.
+/// terrain.vert was 40 before `alloc.rs` `shares_input` (item gc-vert-fix):
+/// `vUv = uv` was a `mov` of `uv`'s register into a fresh one because `uv` is
+/// fetched twice after it; the output now stays in `uv`'s register.
 const GLMARK2: [(&str, u32, u32, u32); 10] = [
-    ("terrain.vert", SHC_STAGE_VERTEX, 40, 8),     // etna 39, 9
+    ("terrain.vert", SHC_STAGE_VERTEX, 39, 8),     // etna 39, 9
     ("terrain.frag", SHC_STAGE_FRAGMENT, 68, 11),  // etna 72, 11
     ("tilt_h.frag", SHC_STAGE_FRAGMENT, 29, 5),    // etna 46, 5
     ("tilt_v.frag", SHC_STAGE_FRAGMENT, 29, 5),    // etna 46, 5
@@ -146,8 +165,15 @@ const GLMARK2: [(&str, u32, u32, u32); 10] = [
 /// `literals_in_one_register`: taylorInvSqrt's `1.79 - 0.85 * r` was a `mul`
 /// and an `add` in each call, its two literals in two constant registers.
 /// 13 temps before `alloc.rs` `born_partial`, as normalmap's 5 and
-/// terrain.vert's 9.
-const NOISE: (u32, u32) = (436, 12);
+/// terrain.vert's 9. 436 before `join_constant_lanes`: `permute`'s
+/// `vec4(0.0, i1.c, i2.c, 1.0)` wrote its 0.0 and 1.0 lanes with two `mov`s
+/// of immediates in each of its three uses per call; etnaviv's one `mov
+/// t.x__w, u.xxxy`. 424 before item gc-noise-fix-7: the first call's
+/// `1.0 * abs(42.0 * dot(..))` left a `mov t, |p|` (A2, `fold_abs_into_products`)
+/// and the last `mad` of `n` wrote `.x` and a `mov` spread it to `.xyz`, the
+/// slot `n` being written before (O, `retarget_producers`); etnaviv has
+/// neither.
+const NOISE: (u32, u32) = (422, 12);
 /// The ten texts from a glmark2 checkout, in [`GLMARK2`]'s order.
 fn glmark2_texts(root: &Path) -> Vec<String> {
     let rd = |n: &str| {
@@ -178,6 +204,18 @@ const HEAD: &str = "precision mediump float;\nvarying vec4 a;\nvarying vec4 b;\n
 fn micro() -> Vec<(&'static str, u32, String, u32)> {
     let fs = |decl: &str, body: &str| format!("{HEAD}{decl}void main() {{ {body} }}\n");
     vec![
+        // v1, terrain.vert's `vUv = uv`: a varying copied from an attribute read again after the
+        // copy shares the attribute's register (`alloc.rs` `shares_input`, item gc-vert-fix), as
+        // etnaviv keeps `vUv` where `uv` came in: 4 before it, a `mov` into a register of its own;
+        // 3 before `join_constant_lanes` (item gc-noise-fix-6) read the position's 0.0 and 1.0 lanes
+        // as one constant-file register in one `mov`
+        (
+            "v1",
+            SHC_STAGE_VERTEX,
+            "attribute vec2 uv;\nvarying vec2 v;\nvoid main() { v = uv; gl_Position = vec4(uv * 2.0, 0.0, 1.0); }\n"
+                .to_string(),
+            2,
+        ),
         // t1, rank 1: a one-iteration loop over a uniform array; etnaviv unrolls it
         // and reads the constant file, as select.rs `unrolled` does
         (
@@ -246,6 +284,25 @@ fn micro() -> Vec<(&'static str, u32, String, u32)> {
             SHC_STAGE_FRAGMENT,
             fs("", "gl_FragColor = vec4(a.x * 0.11, a.y * 0.13, a.z * 0.17, 1.79 - 0.85 * b.x);"),
             2,
+        ),
+        // a2, noise rank A2: surface3's first `n += 1.0 * abs(42.0 * dot(..))`; the `abs` of the
+        // product by the positive 42.0 moves onto its other factor and the copy of the product
+        // becomes plain, read through (`peephole.rs` `fold_abs_into_products`, item
+        // gc-noise-fix-7): 4 before it
+        (
+            "a2",
+            SHC_STAGE_FRAGMENT,
+            fs("", "float n = 0.0; n += 1.0 * abs(42.0 * dot(a, b)); gl_FragColor = vec4(n, a.yzw);"),
+            3,
+        ),
+        // o, noise rank O: surface3's sum written twice, then spread to `.xyz` of the output; in a
+        // program without branches the last `mad` writes the output's `.xyz` itself, as etnaviv's
+        // `mad t1.xyz_` (`peephole.rs` `retarget_producers`, item gc-noise-fix-7): 4 before it
+        (
+            "o",
+            SHC_STAGE_FRAGMENT,
+            fs("", "float n = 0.0; n += 1.0 * abs(a.x); n += 0.5 * abs(b.x); gl_FragColor = vec4(vec3(n, n, n), 1.0);"),
+            3,
         ),
     ]
 }

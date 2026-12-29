@@ -180,7 +180,7 @@ set(YAKOGL_DRIVERS_CRATE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../rust")
 # The DK's I2C, DSI and ADV7535 shims call ffi::mp25_* and the yd_env helpers.
 if(CONFIG_YAKOGL_DRV_DISPLAY_RUST OR CONFIG_YAKOGL_DRV_GPU_PVR_RUST OR CONFIG_YAKOGL_BOARD_RECORD_RUST OR
    CONFIG_YAKOGL_DRV_I2C_STM32MP2 OR CONFIG_YAKOGL_DRV_DSI_STM32 OR CONFIG_YAKOGL_DRV_ADV7535 OR
-   CONFIG_YAKOGL_VERDIN_IMX95)
+   CONFIG_YAKOGL_VERDIN_IMX95 OR CONFIG_YAKOGL_ORANGEPI_ZERO2W)
   if(NOT CONFIG_ARM64)
     message(FATAL_ERROR "yakogl-drivers: libyakogl_drivers.a is built for aarch64 only")
   endif()
@@ -225,6 +225,11 @@ if(CONFIG_YAKOGL_DRV_DISPLAY_RUST OR CONFIG_YAKOGL_DRV_GPU_PVR_RUST OR CONFIG_YA
   if(CONFIG_YAKOGL_DRV_GPU_PVR_IRQ_WAIT)
     list(APPEND _yd_features pvr-irq-wait)
   endif()
+  # glGenerateMipmap's chain on the transfer queue (driver/src/pvr_tq_mip.c):
+  # gpu::pvr::transfer's chain submit and the yd_pvr_tq_* entries.
+  if(CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP)
+    list(APPEND _yd_features pvr-tq-mipmap)
+  endif()
   if(CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES)
     list(APPEND _yd_features pvr-kick-times)
   endif()
@@ -259,6 +264,11 @@ if(CONFIG_YAKOGL_DRV_DISPLAY_RUST OR CONFIG_YAKOGL_DRV_GPU_PVR_RUST OR CONFIG_YA
   endif()
   if(CONFIG_YAKOGL_DRV_GPU_VIVANTE_1000MHZ)
     list(APPEND _yd_features vivante-1000mhz)
+  endif()
+  if(CONFIG_YAKOGL_IMX8MN_GPU_POWER)
+    # soc::imx8mn::gpu_power (over soc::imx8mp::ccm) behind
+    # lib/board/imx8mn/gc_power_imx8mn.c (ffi::yd_gc_power_on_imx8mn)
+    list(APPEND _yd_features imx8mn imx8mp vivante)
   endif()
   if(CONFIG_GC_COMMON_PANEL_CONSOLE)
     # soc::imx8mp::media::lcdif_unreachable behind lib/board/imx8mp/gc_panel_console.c
@@ -300,6 +310,17 @@ if(CONFIG_YAKOGL_DRV_DISPLAY_RUST OR CONFIG_YAKOGL_DRV_GPU_PVR_RUST OR CONFIG_YA
     # of ffi::rk3588 under the rk3588 feature; no RK3588 power-on is linked
     # (nothing references it).
     list(APPEND _yd_features rk3572 rk3588 mali)
+  endif()
+  if(CONFIG_YAKOGL_ORANGEPI_ZERO2W)
+    # soc::h618's watchdog behind lib/board/orangepi_zero2w/orangepi_zero2w.c,
+    # in every image for the board
+    list(APPEND _yd_features h618)
+  endif()
+  if(CONFIG_YAKOGL_ORANGEPI_ZERO2W_GPU_PROBE)
+    # The Orange Pi Zero 2W's GPU probe entries (ffi::h618: soc::h618's
+    # power-on, gpu::mali::jm's identity and bring-up,
+    # board::orangepi_zero2w_tri's first jobs)
+    list(APPEND _yd_features h618 mali)
   endif()
   if(CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY)
     # The Verdin iMX95's picture on X4, yd_imx95_display_* (ffi::imx95_display

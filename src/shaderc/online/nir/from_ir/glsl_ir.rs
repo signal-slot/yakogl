@@ -7,6 +7,7 @@
 //! store ([`defer_rhs`]) and saturates ([`saturates`]).
 
 /* the scope this code had in the one file: the parent's imports and items */
+use super::super::glsl_const::Locals;
 use super::cf::{self, Step};
 use super::*;
 
@@ -142,6 +143,20 @@ pub(super) fn named_locals(
     Ok(())
 }
 
+/// The place of each instruction in the walk `steps`, its first; `u32::MAX`
+/// one not in it.
+fn places<'a>(m: &Module<'_>, steps: &[Step], arena: &Arena<'a>) -> Result<&'a [u32], PassError> {
+    let to = arena.alloc_filled(m.instrs.len(), u32::MAX).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+    for (p, step) in steps.iter().enumerate() {
+        if let Step::Instr(i) = *step {
+            if let Some(t) = to.get_mut(i as usize).filter(|t| **t == u32::MAX) {
+                *t = p as u32;
+            }
+        }
+    }
+    Ok(to)
+}
+
 /// GLSL's `do_tree_grafting` (opt_tree_grafting.cpp), which runs before
 /// glsl_to_nir: a local (not a global, :394, [`Module::global_locals`])
 /// written whole once and read once (:389-395) has
@@ -177,10 +192,24 @@ pub(super) fn grafts(
     conds: &[u8],
     selects: &[u32],
     roles: &[super::user_calls::Role],
+    arena: &Arena<'_>,
 ) -> Result<(), PassError> {
     let nodes = steps;
-    let at = |id: usize| nodes.iter().position(|n| matches!(*n, Step::Instr(x) if x as usize == id));
-    for (l, d) in m.locals.iter().enumerate().skip(usize::from(m.global_locals)) {
+    let places = places(m, steps, arena)?;
+    let at = |id: usize| places.get(id).filter(|p| **p != u32::MAX).map(|p| *p as usize);
+    let locals = Locals::of(m, arena)?;
+    /* in the order of the locals' first stores: a local read in a later
+     * local's right-hand side is stored before that local, so its graft
+     * is marked first and the later one nests it (`nested`), whatever
+     * the locals' numbers (an inlined call's `retval` is numbered after
+     * the local its call initialises: `float g = func(f);`) */
+    let first_stores = m.instrs.iter().enumerate().filter_map(|(i, op)| match *op {
+        Op::StoreLocal { local, .. } if locals.stores(local.0).next() == Some(i) => Some(local.0 as usize),
+        _ => None,
+    });
+    for (l, d) in
+        first_stores.filter(|&l| l >= usize::from(m.global_locals)).filter_map(|l| Some((l, m.locals.get(l)?)))
+    {
         /* a matrix's column is no variable of its own (locals.rs refuses
          * a matrix GLSL grafts); nor is an array's slot, written in part
          * (`whole_variable_written`, opt_tree_grafting.cpp:348-350); a
@@ -209,23 +238,25 @@ pub(super) fn grafts(
         let mut stores = 0;
         let mut read = None;
         let mut reads = 0;
-        for (i, op) in m.instrs.iter().enumerate() {
-            match *op {
-                Op::StoreLocal { local, write_mask, .. } if local.0 as usize == l => {
-                    stores += 1;
-                    if write_mask & ((1 << d.ty.comps) - 1) == (1 << d.ty.comps) - 1 {
-                        store = Some(i);
-                    }
-                }
-                /* a read GLSL drops (statements.rs) is none */
-                Op::LoadLocal { local, .. } if local.0 as usize == l && chain[i] != Chain::Dead => {
-                    reads += reads_of(chain, calls, i);
-                    read = Some(i);
-                }
-                _ => {}
+        for i in locals.stores(l as u32) {
+            stores += 1;
+            if matches!(m.instrs[i], Op::StoreLocal { write_mask, .. }
+                if write_mask & ((1 << d.ty.comps) - 1) == (1 << d.ty.comps) - 1)
+            {
+                store = Some(i);
             }
         }
+        /* a read GLSL drops (statements.rs) is none */
+        for i in locals.loads(l as u32).filter(|&i| chain[i] != Chain::Dead) {
+            reads += reads_of(chain, calls, i);
+            read = Some(i);
+        }
         let (Some(s), Some(r), 1, 1) = (store, read, stores, reads) else { continue };
+        /* a matrix constructor's temporary of the front end: GLSL has
+         * its own temporaries there (mat_ctor.rs) */
+        if chain[s] == Chain::Dead {
+            continue;
+        }
         /* a function's `return t`: a bare return value is no place the
          * graft visits (opt_tree_grafting.cpp has no ir_return), the
          * call's `return_tmp` store reads `t` (user_calls.rs) */
@@ -252,6 +283,7 @@ pub(super) fn grafts(
          * look-up makes again where it reads it ([`Tx::remake`]); the read
          * stays the argument's ([`Chain::Arg`]). A body's parameter is
          * the next case */
+        let mut proj_coord = false;
         let in_look_up = match chain[r] {
             /* a projective form's coordinate is read twice, for the
              * coordinate and the projector (tex.rs) */
@@ -262,10 +294,22 @@ pub(super) fn grafts(
                     }
                     _ => true,
                 };
-                matches!(m.instrs.get(call as usize), Some(Op::Tex { .. })) && !(proj && k == 0)
+                let tex = matches!(m.instrs.get(call as usize), Some(Op::Tex { .. }));
+                proj_coord = tex && proj && k == 0;
+                tex && !(proj && k == 0)
             }
             _ => false,
         };
+        /* a read inside a projective look-up's coordinate: GLSL's inlining
+         * puts the argument's expression at each of the body's two reads of
+         * `P` (the coordinate `P.xy` and the projector `P.z`,
+         * builtin_functions.cpp `_texture` with TEX_PROJECT;
+         * opt_function_inlining.cpp:124-125), so the local is read twice
+         * and not grafted (opt_tree_grafting.cpp:389-395); it stays a
+         * variable */
+        if proj_coord {
+            continue;
+        }
         /* a read inside a built-in body's argument: GLSL's inlining puts
          * the argument itself where the body reads the parameter
          * (`should_replace_variable` is true for a built-in,
@@ -332,6 +376,11 @@ pub(super) fn grafts(
             pr
         };
         let Op::StoreLocal { src, .. } = m.instrs[s] else { continue };
+        /* a right-hand side that is a matrix product read by the store
+         * alone (`highp vec3 res = a_mat3 * a_coords;` read once): GLSL
+         * grafts the product to the read, then flattens it ahead of the
+         * statement the read is in ([`whole_product`], [`defer_rhs`]) */
+        let whole = whole_product(uses, chain, src.val);
         /* the right-hand side: the stored value and what it is made of,
          * down to the reads; the locals it reads */
         let mut tree = [ValueId(0); 64];
@@ -350,7 +399,7 @@ pub(super) fn grafts(
             }
             /* a built-in's argument that is a matrix product: a leaf
              * ([`arg_product`]) */
-            if arg_product(m, chain, calls, v) {
+            if arg_product(m, chain, calls, v) || (whole && v == src.val) {
                 continue;
             }
             /* a read at run-time indices, made whole where it is read
@@ -387,7 +436,8 @@ pub(super) fn grafts(
             let Some(&Op::StoreLocal { local, .. }) = m.instr(IrInstr(id)) else { return false };
             tree[..n].iter().any(|&v| {
                 reads_local(m, chain, nested, selects, v, local, 0)
-                    || (arg_product(m, chain, calls, v) && product_reads_local(m, v, local))
+                    || ((arg_product(m, chain, calls, v) || (whole && v == src.val))
+                        && product_reads_local(m, v, local))
             }) || indexed[..ni].iter().any(|&v| reads_local(m, chain, nested, selects, v, local, 0))
         });
         if killed {
@@ -420,6 +470,7 @@ pub(super) fn grafts(
             if super::int_bool::is_konst(m, v)
                 || matches!(chain[i], Chain::Step | Chain::Arg { .. } | Chain::PostCopy)
                 || arg_product(m, chain, calls, v)
+                || (whole && v == src.val)
             {
                 continue;
             }
@@ -444,6 +495,15 @@ pub(super) fn grafts(
          * as the graft's read where the look-up or the body reads it */
         if in_arg {
             chain[s] = Chain::GraftStore;
+            continue;
+        }
+        /* read by a 32-bit operation of an assignment GLSL's dead code
+         * removes: its `lowerp` statement stays and takes the graft
+         * (dEQP-GLES2 random.all_features.fragment.22's
+         * `ivec3(-9, af, y).yxz * ab * aj - ...;`) */
+        if chain[r] == Chain::DeadLowerp {
+            chain[s] = Chain::GraftStore;
+            chain[r] = Chain::DeadLowerpGraft(s as u32);
             continue;
         }
         if chain[r] != Chain::No {
@@ -488,14 +548,28 @@ fn arg_product(m: &Module<'_>, chain: &[Chain], calls: &[Call], v: ValueId) -> b
         && calls.iter().any(|c| m.origin_args_of(c.args).iter().any(|a| a.val == v))
 }
 
-/// The vector of the matrix product `v` ([`arg_product`]) reads the local
-/// `local` (a constructor's temporary, `vec4(normal, 1.0)`): an assignment
+/// The value `v` stored by a grafted store is a matrix product
+/// ([`Chain::Root`]) the store alone reads: `res = m * v;` then `res` read
+/// once. do_tree_grafting (do_common_optimization) moves the product to
+/// the read before do_mat_op_to_vec flattens it (glsl_parser_extras.cpp
+/// :2291, :2318), so it is flattened ahead of the statement the read ends
+/// in ([`graft_held_products`] gives it that holder), and the product is
+/// the whole right-hand side, a leaf of it.
+fn whole_product(uses: &[u16], chain: &[Chain], v: ValueId) -> bool {
+    uses.get(v.0 as usize) == Some(&1) && matches!(chain.get(v.0 as usize), Some(Chain::Root(_)))
+}
+
+/// The matrix product `v` ([`arg_product`], [`whole_product`]) reads
+/// the local `local` in its vector (a constructor's temporary,
+/// `vec4(normal, 1.0)`) or in its columns (a matrix local): an assignment
 /// to it between the grafted store and its read keeps GLSL from grafting.
 /// Read as true past 64 values.
 fn product_reads_local(m: &Module<'_>, v: ValueId, local: crate::shaderc::online::ir::LocalId) -> bool {
-    let Some(&Op::Alu(_, [_, vec, _])) = m.def(v) else { return true };
+    if !matches!(m.def(v), Some(&Op::Alu(..))) {
+        return true;
+    }
     let mut stack = [ValueId(0); 64];
-    stack[0] = vec.val;
+    stack[0] = v;
     let mut sp = 1;
     while sp > 0 {
         sp -= 1;
@@ -796,6 +870,17 @@ fn graft_held_products(
     while j < n {
         let g = seen[j].0;
         j += 1;
+        /* the product that is the grafted store's whole right-hand side
+         * ([`whole_product`]): in the tree where the read is */
+        if let Some(Chain::GraftRead(st)) = chain.get(g as usize) {
+            if let Some(&Op::StoreLocal { src, .. }) = m.instr(IrInstr(*st)) {
+                let i = src.val.0 as usize;
+                if whole_product(uses, chain, src.val) && holder[i].0 == NO_HOLDER {
+                    holder[i] = (store, g << 2);
+                    roots += 1;
+                }
+            }
+        }
         for k in 0..chain.len() {
             if chain[k] != Chain::Graft(g) {
                 continue;
@@ -858,15 +943,23 @@ pub(super) fn defer_rhs(
     holder: &mut [(u32, u32)],
     steps: &[Step],
     selects: &[u32],
+    arena: &Arena<'_>,
 ) -> Result<(), PassError> {
     let nodes = steps;
-    let at = |id: u32| nodes.iter().position(|n| matches!(*n, Step::Instr(x) if x == id)).unwrap_or(usize::MAX);
+    let places = places(m, steps, arena)?;
+    let at = |id: u32| places.get(id as usize).filter(|p| **p != u32::MAX).map_or(usize::MAX, |p| *p as usize);
     let own = |chain: &[Chain], v: ValueId| {
         uses.get(v.0 as usize) == Some(&1)
             && chain[v.0 as usize] == Chain::No
             && matches!(
                 m.def(v),
-                Some(Op::Alu(..) | Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. })
+                Some(
+                    Op::Alu(..)
+                        | Op::LoadUniform { .. }
+                        | Op::LoadInput { .. }
+                        | Op::LoadLocal { index: None, .. }
+                        | Op::Tex { .. }
+                )
             )
     };
     let root = |chain: &[Chain], v: ValueId| {
@@ -940,9 +1033,14 @@ pub(super) fn defer_rhs(
         /* a constructor's lane made with its last store ([`ctors`]): its
          * right-hand side goes with it, past the statements in between */
         let (later, upto) = match chain[id.0 as usize] {
-            Chain::CtorLater { last, .. } => (true, at(last)),
+            Chain::CtorLater { last, .. } | Chain::CtorTail(last) => (true, at(last)),
             /* the last lane, which the earlier ones are made ahead of */
-            _ => (chain.iter().any(|c| matches!(*c, Chain::CtorLater { last, .. } if last == id.0)), p),
+            _ => (
+                chain
+                    .iter()
+                    .any(|c| matches!(*c, Chain::CtorLater { last, .. } | Chain::CtorTail(last) if last == id.0)),
+                p,
+            ),
         };
         if ahead || later || roots > 0 {
             /* a local the moved tree reads (a grafted right-hand side's
@@ -952,6 +1050,12 @@ pub(super) fn defer_rhs(
              * across it (`float x = t.x; vec4(x, (t = u).y, ..)`) */
             let stored_between = |v: ValueId| {
                 let Some(&Op::LoadLocal { local, .. }) = m.def(v) else { return false };
+                /* an assignment's value (`f(g = x, --g)`): GLSL reads its
+                 * own `assignment_tmp` (ast_to_hir.cpp `do_assignment`),
+                 * which no later store writes ([`statements::assign_values`]) */
+                if m.origin_of(v) == Some(Origin::AssignValue) {
+                    return false;
+                }
                 let between = nodes.get(at(v.0).saturating_add(1)..upto).unwrap_or(&[]);
                 between.iter().any(|node| match *node {
                     Step::Instr(x) => {
@@ -963,6 +1067,40 @@ pub(super) fn defer_rhs(
             let graft_stored = reads[..nr]
                 .iter()
                 .any(|&r| (0..chain.len()).any(|k| chain[k] == Chain::Graft(r.0) && stored_between(ValueId(k as u32))));
+            /* a look-up is a built-in call: ast_to_hir makes it a
+             * statement of its own, and after the inlining its
+             * `texture_retval` is grafted into this tree
+             * (opt_tree_grafting.cpp) unless a store between writes a
+             * local its arguments read; then it stays at its place, as
+             * the IR has it */
+            let tex_stored = |v: ValueId| {
+                let between = nodes.get(at(v.0).saturating_add(1)..upto).unwrap_or(&[]);
+                (0..m.instrs.len()).any(|i| {
+                    let Op::LoadLocal { local, .. } = m.instrs[i] else { return false };
+                    let mut x = i;
+                    let inside = loop {
+                        match chain[x] {
+                            Chain::Arg { call, .. } if call == v.0 => break true,
+                            Chain::Arg { call, .. } => x = call as usize,
+                            _ => break false,
+                        }
+                    };
+                    inside
+                        && between.iter().any(|node| {
+                            matches!(*node, Step::Instr(y)
+                                if matches!(m.instr(IrInstr(y)), Some(&Op::StoreLocal { local: l, .. }) if l == local))
+                        })
+                })
+            };
+            let mut j = 0;
+            while j < n {
+                if matches!(m.def(tree[j]), Some(Op::Tex { .. })) && tex_stored(tree[j]) {
+                    n -= 1;
+                    tree[j] = tree[n];
+                } else {
+                    j += 1;
+                }
+            }
             if graft_stored || tree[..n].iter().any(|&v| stored_between(v)) {
                 return Err(shape(
                     "a right-hand side the IR computes ahead of a store to a local it reads (GLSL reads the \

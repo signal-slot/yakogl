@@ -25,7 +25,9 @@
 //!   Points go to the chain as they are: chain71 compiles both (ce7e5209,
 //!   Mesa's is_points / is_lines keys), where the 4.2 chain refuses them;
 //!   a program that does not read `gl_PointCoord` is the Triangles program
-//!   at both.
+//!   at both. The dropped render-target key (`shaderc::compile_rt_drop`)
+//!   goes to the chain too ([`chain71::compile_program71_rts`]): the
+//!   outputs of the RTs a draw has no buffer for are left out, as at 4.2.
 //!
 //! # Where 7.1 has no equivalent yet
 //!
@@ -33,9 +35,10 @@
 //!   chain.rs `compile_program_rt`'s `rt_f32`): chain71 has no `rt_f32`
 //!   parameter, so a non-zero key is refused by name ([`RT_F32_NOT_YET`])
 //!   rather than compiled as the plain program.
-//! * The dropped render-target variant (`shaderc::compile_rt_drop`, chain.rs
-//!   `compile_program_rts`'s `rt_drop`): likewise refused by name
-//!   ([`RT_DROP_NOT_YET`]) until chain71 takes the key.
+//! * The alpha-to-coverage variant (`shaderc::compile_a2c`, chain.rs
+//!   `compile_program_rts`'s `a2c`): likewise refused by name
+//!   ([`A2C_NOT_YET`]); the 7.1 back end refuses the draw before it asks
+//!   (glue71.rs `REF_ALPHA_TO_COVERAGE`).
 //! * A refusal of a 7.1-only stage ([`V3d71Error`] other than `Chain`)
 //!   has no [`BackEndError`] variant of its own (codegen.rs is the 4.2
 //!   entry's and stays as it is): [`compile_error71`] carries it as
@@ -57,8 +60,8 @@ use crate::shaderc::ShcShader;
 /// The refusal of a non-zero `compile_rt_f32` key at 7.1.
 pub const RT_F32_NOT_YET: &str = "the 32-bit float render-target variant (rt_f32) at 7.1";
 
-/// The refusal of a non-zero `compile_rt_drop` key at 7.1.
-pub const RT_DROP_NOT_YET: &str = "the dropped render-target variant (rt_drop) at 7.1";
+/// The refusal of the `compile_a2c` key at 7.1.
+pub const A2C_NOT_YET: &str = "the alpha-to-coverage variant (a2c) at 7.1";
 
 /// A [`V3d71Error`] as the link entry's [`CompileError`] (the module
 /// comment says why each 7.1-only refusal is a named `NotYet`).
@@ -119,16 +122,20 @@ pub fn compile_program71_shader<'s>(
     if crate::shaderc::compile_rt_f32() != 0 {
         return Err(V3dError::NotYet(RT_F32_NOT_YET).into());
     }
-    if crate::shaderc::compile_rt_drop() != 0 {
-        return Err(V3dError::NotYet(RT_DROP_NOT_YET).into());
+    if crate::shaderc::compile_a2c() {
+        return Err(V3dError::NotYet(A2C_NOT_YET).into());
     }
-    let prog = chain71::compile_program71_keyed(
+    /* the dropped render-target variant (`shaderc::compile_rt_drop`): the
+     * outputs of the RTs the draw has no buffer for are left out, as
+     * chain.rs `compile_program_rts` does at 4.2 (Mesa's fs_key->cbufs) */
+    let prog = chain71::compile_program71_rts(
         &vs.module,
         &fs.module,
         prim,
         chain71::TARGET71,
         key.vs_lod,
         crate::shaderc::compile_lod_key(),
+        crate::shaderc::compile_rt_drop(),
         scratch,
     )
     .map_err(compile_error71)?;

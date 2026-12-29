@@ -141,6 +141,12 @@ summary() {
   # long log.
   local failed_row
   for failed_row in ${FAILED_ROWS[@]+"${FAILED_ROWS[@]}"}; do red "check.sh: failed: $failed_row"; done
+  # The compilers above their class (step.sh, over_class): named, never a
+  # failure.
+  if [ -s "$ROWS/over" ]; then
+    echo "check.sh: over class: a compiler used more memory than its class books (not a failure; measure the class again, tools/check_rustc_slot.py, CLASSES):"
+    sort -u "$ROWS/over"
+  fi
   [ "$stop_left_n" -eq 0 ] ||
     red "check.sh: $stop_left_n row(s) were not started after the first failed row (--stop-at-failure); one of them may fail too"
   echo "check.sh: $oks ok, $fails failed, $gaps gap(s) (a gap was not run: it is not a pass), $skips skipped ($mode), $clippy_left_n clippy rows left to the nightly$only_n$until_n$carry_n$stop_n, $rows_cached not run (passed on main) in $((SECONDS - gate_t0))s; test binaries: $bins_run run, $bins_cached skipped (passed on main); runner: $runner_name"

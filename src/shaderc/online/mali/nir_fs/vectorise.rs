@@ -1499,10 +1499,26 @@ fn square_sums(f: &Fs<'_>, pr: &Pairs, a: Val, b: Val) -> bool {
 /// instruction, `a` its node, one of two or more
 /// ([`Fs::is_vector_node`]), and `b` a constant the walk folded the
 /// negation into: Mesa's `nir_lower_alu_width` leaves that pair one
-/// `fneg` of a `vec2` ([`vectorise`]).
+/// `fneg` of a `vec2` ([`vectorise`]). Taken only where the negation's
+/// one reader is a sum whose first operand is a varying's lane as loaded
+/// (deqp_fsopform_two_rnd_tex112's `l - vec4(k, 2.0, c, j)`), the one
+/// reader the gate admits the negated `vec2` under (selection.rs
+/// `pair_minus_mk`). Subtracted from a constant
+/// (deqp_fsopform_reg_rnd_exp60's `b - vec4(e, 8.0, d, 6.5)`) or from a
+/// computed value (deqp_fsopform_reg_rnd_sconv24's `x * f - vec4(e, 5.5,
+/// d, 2.0)`) Mesa keeps the `vec2` too, but the gate admits it in no such
+/// sum: each lane is negated alone (the arm after [`vectorise`]'s), the
+/// words before e23d15bcc, other than Mesa's and no refusal (the shader NIR
+/// path draws Mesa's).
 fn negated_lane_const(f: &Fs<'_>, a: Val, b: Val) -> bool {
     let (Val::Lane(n, _), Val::Const(_)) = (a, b) else { return false };
     if !f.is_vector_node(n) {
+        return false;
+    }
+    let mut readers = f.nir.nodes[..f.nir.n].iter().filter(|nd| nd.src.contains(&a));
+    let sum_of_varying =
+        |nd: &NirNode| matches!(nd.kind, Kind::Alu(Alu::Fadd)) && nd.src[1] == a && f.input_lane(nd.src[0]).is_some();
+    if !(readers.next().is_some_and(sum_of_varying) && readers.next().is_none()) {
         return false;
     }
     let o = f.origin[n as usize] as usize;

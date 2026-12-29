@@ -496,14 +496,34 @@
  * 265 ptcost    what punch-through costs a map page's line draws (issue
  *               #31633): about 118,000 tiny triangles (3 fragments each)
  *               into 704x504 with blend, depth LEQUAL no write and stencil
- *               EQUAL; arms A (13-varying shader, never-taken discard,
- *               PUNCH_THROUGH), B (A without the discard, TRANSLUCENT), C
- *               and D (a trivial shader with and without it), E (B with a
+ *               EQUAL; arms A (13-varying shader, a discard its uniforms
+ *               leave unreachable: TRANSLUCENT since that issue's fix,
+ *               PUNCH_THROUGH before), B (A without the discard,
+ *               TRANSLUCENT), C and D (a trivial shader with and without
+ *               it), E (B with a
  *               quarter of the triangles, 4x larger); per arm the TA and 3D
  *               busy time a frame and a kick, and under
  *               CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF the drain's per-kick lines
  *               (gl_test_ptcost.inc). A = B and C = D at three pixels. Not
  *               in the set; by number
+ * 266 offscreen800  an 800x800 RGBA8 offscreen picture read back whole against
+ *               a CPU reference of the same scene (a clear, a textured and a
+ *               coloured triangle, a 128-gon mask the shape of the round
+ *               panel): tolerance 3, edge pixels not compared
+ *               (gl_test_offscreen800.inc; roadmap stage 5, issue #7). Every
+ *               GPU. Not in the set; by number
+ * 267 ta3d      what a 3D job costs a TA job that runs beside it (issue
+ *               #33927): the harness context draws ptcost's small-quad mesh
+ *               (a constant TA job of about 11 ms), a second context blended
+ *               fills of 800x600 whose 3D job is posted first, in variants
+ *               (none, covering, ending inside, ending and starting inside,
+ *               three short ones; a textured and a computed fill), 208 jobs
+ *               each; per job the TA and 3D busy time, and under
+ *               CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF the TA job's queued and
+ *               run time, the time a 3D job covered it and the 3D starts
+ *               and ends inside it (gl_test_ta3d.inc). A measurement: PASS
+ *               on the links, the targets, one kick a frame and no GL
+ *               error. Not in the set; by number
  * 217 forcedpr  a forced partial render read back whole (PowerVR, #3):
  *               overlapping 512x512 rectangles of known colour and scrambled
  *               depth in a 1024x1024 target, one kick in flight, the free
@@ -1071,6 +1091,19 @@ struct pvr_hwperf_clock {
 };
 extern void pvr_fw_hwperf_clock(struct pvr_hwperf_clock *c);
 extern int pvr_fw_hwperf_drain_join(const struct pvr_hwperf_clock *c);
+/* the joined drain's tasks as records instead of log lines (case 267):
+ * struct yd_pvr_hwperf_kick of driver/rust/include/yakogl_drivers.h */
+struct yd_pvr_hwperf_kick {
+	uint32_t seq;
+	uint32_t lane; /* 0 TA, 1 3D */
+	uint32_t ctx;
+	uint32_t flags; /* 1: k2s_ns from the kick's own post */
+	uint64_t k2s_ns;
+	uint64_t start_ns;
+	uint64_t end_ns;
+};
+extern int pvr_fw_hwperf_drain_kicks(const struct pvr_hwperf_clock *c, struct yd_pvr_hwperf_kick *out,
+				     uint32_t cap, uint32_t *n);
 #endif
 #endif
 #include "osal_internal.h"
@@ -8799,7 +8832,7 @@ static const char *const case_names[] = {
 	[63] = "matattr", [65] = "polyunit", [66] = "clearvp", [67] = "fbods", [68] = "armselect", [69] = "ioswap", [70] = "loopcarry", [71] = "deadloop", [72] = "intlit", [73] = "branchlane", [74] = "ifoutput", [75] = "immneg", [76] = "boolany", [77] = "transc", [78] = "matvary", [79] = "idiv", [80] = "matdyn", [81] = "branchquad", [82] = "fragcentre", [83] = "pointcoord", [84] = "fragcoord", [85] = "cubetail", [86] = "anyall", [87] = "databreak", [88] = "rsflip", [89] = "flatlast", [90] = "churn", [91] = "hdrblend", [97] = "varyings15", [98] = "uniloop", [100] = "idxtex", [101] = "cubebias", [102] = "maskclear", [103] = "maskdepth", [104] = "divloop", [105] = "pointcoordvary", [106] = "mrt3", [107] = "clearload", [108] = "uniidx", [109] = "texlinear", [110] = "psizvpm", [111] = "points", [112] = "affectand", [113] = "cubemap", [114] = "cubelod", [115] = "texcube", [116] = "uniidxe", [117] = "uniidxf", [118] = "texmip", [119] = "pbufup", [120] = "uniidxg", [121] = "uniidxh", [122] = "uniidxi", [123] = "zsapart", [124] = "binovf", [125] = "texsubfbo", [126] = "etcmip", [127] = "lines", [128] = "uniidxj", [129] = "vstexlod", [130] = "allfeat3", [131] = "allfeat1", [132] = "narrowla", [133] = "texcubemip", [134] = "texcubethin", [135] = "texnarrow", [136] = "psizmax", [137] = "psizmin", [138] = "deriv", [140] = "tfuprobe", [141] = "es3instdiv", [142] = "unibranch", [145] = "samplecov", [148] = "texbranch", [149] = "vsunits", [150] = "shprobe", [162] = "dskeep", [163] = "drawbuf0", [164] = "bufdel", [165] = "ctxclear", [166] = "fshprobe", [167] = "stcycle", [168] = "stlayers", [169] = "dstex", [171] = "viewwin", [172] = "swapzs", [173] = "splitzs", [174] = "fwccbloss", [175] = "refusehang", [176] = "mapbuf", [177] = "zonly", [178] = "heldfree", [179] = "retile", [180] = "teardown", [181] = "fusemad", [182] = "fsat", [183] = "unipad", [184] = "depchain", [185] = "kindcost", [186] = "fcsplit", [187] = "predarm", [188] = "predif", [189] = "mulone", [190] = "blendonce", [191] = "varyfma", [192] = "predlive", [193] = "offarm", [194] = "offarmn", [195] = "ifbranch", [196] = "occl", [197] = "vtxgrid", [198] = "a2cconst", [199] = "es3trunc", [200] = "intrt", [201] = "usamp", [202] = "blitconv", [203] = "tfcap", [204] = "srgb", [205] = "mappbo", [206] = "es3levels", [207] = "msaazs", [208] = "msaapre", [209] = "varyorder", [210] = "occlacc", [211] = "msaablend", [212] = "ifsel", [213] = "discloop", [214] = "splitkick", [215] = "shadowmap", [216] = "mipchains", [217] = "forcedpr", [218] = "shadowcmp", [219] = "kickpair", [220] = "lodtime", [221] = "instmix", [222] = "dtpu", [223] = "msaarbo", [224] = "negapi_texsubimage2d", [225] = "negapi_texsubimage3d", [226] = "negapi_uniformui", [227] = "negapi_uniformuiv", [228] = "negapi_readpix_fmt", [229] = "tf_deleted_output", [230] = "flat_lines", [231] = "flat_lines_wide", [232] = "flat_line_strip", [233] = "flat_line_strip_wide", [234] = "flat_line_loop", [235] = "flat_line_loop_wide", [236] = "flat_tri_strip", [237] = "flat_tri_fan", [238] = "drawrandom_packed", [239] = "drawrandom_intfloat", [240] = "drawrandom_intw", [241] = "es3_precision_int", [242] = "es3_precision_uint", [243] = "divmix", [244] = "w128tex", [245] = "mrt4", [246] = "tsprobe", [247] = "dlayout", [248] = "tearbars", [249] = "linewidth", [250] = "miplevels", [251] = "spillprobe",
 	[252] = "tqprobe", [253] = "pboom", [254] = "pbrecover", [255] = "rt128probe",
 	[256] = "tar_elem30", [257] = "tar_arr30", [258] = "tar_elem4", [259] = "tar_arr4", [260] = "midclear", [261] = "ferate", [262] = "vsfscost", [263] = "voutedge",
-	[264] = "dual16zw", [265] = "ptcost",
+	[264] = "dual16zw", [265] = "ptcost", [266] = "offscreen800", [267] = "ta3d",
 };
 
 /* ---- case 67: what a framebuffer object does NOT have -----------------------
@@ -12004,6 +12037,11 @@ static void zsa_judge(const char *what, bool pass_below, uint32_t top, uint32_t 
 		       first / TW, s_px[first]);
 }
 
+/* the last framebuffer status the two scenes got: ES 3.0 4.4.4.2 lets an
+ * implementation refuse separate depth and stencil images with
+ * GL_FRAMEBUFFER_UNSUPPORTED, and then the case is a SKIP by name */
+static GLenum zsa_status = GL_FRAMEBUFFER_COMPLETE;
+
 /* SharedDepthbufferTest: fbo B shares fbo A's depth, each has its stencil */
 static bool zsa_shared(GLuint prog, uint32_t *right, uint32_t *wrong, uint32_t *judged, const char *what)
 {
@@ -12017,8 +12055,9 @@ static bool zsa_shared(GLuint prog, uint32_t *right, uint32_t *wrong, uint32_t *
 		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, col[i], 0);
 		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth);
 		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, st[i]);
-		if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-			pr_err("gl_test: zsapart: fbo %d incomplete\n", i);
+		zsa_status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+		if (zsa_status != GL_FRAMEBUFFER_COMPLETE) {
+			pr_err("gl_test: zsapart: fbo %d incomplete, status 0x%04x\n", i, (unsigned)zsa_status);
 			return false;
 		}
 	}
@@ -12059,8 +12098,9 @@ static bool zsa_recreate(GLuint prog, uint32_t *right, uint32_t *wrong, uint32_t
 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, col, 0);
 	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth);
 	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, st);
-	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-		pr_err("gl_test: zsapart: the recreate fbo is incomplete\n");
+	zsa_status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+	if (zsa_status != GL_FRAMEBUFFER_COMPLETE) {
+		pr_err("gl_test: zsapart: the recreate fbo is incomplete, status 0x%04x\n", (unsigned)zsa_status);
 		return false;
 	}
 	glViewport(0, 0, TW, TH);
@@ -12114,6 +12154,15 @@ static int case_zsapart(void)
 			snprintf(what, sizeof(what), "%s, %s", scene ? "recreate_stencilbuffer" : "shared_depthbuffer",
 				 split ? "apart" : "one buffer");
 			if (!(scene ? zsa_recreate : zsa_shared)(prog, &right, &wrong, &judged, what)) {
+				if (zsa_status == GL_FRAMEBUFFER_UNSUPPORTED && ok) {
+					pr_info("gl_test: case 123 zsapart: SKIP (GL_FRAMEBUFFER_UNSUPPORTED: this "
+						"ES 3.0 library refuses separate depth and stencil images)\n");
+					zsa_split(was);
+					glBindFramebuffer(GL_FRAMEBUFFER, 0);
+					glUseProgram(0);
+					glDeleteProgram(prog);
+					return -3;
+				}
 				ok = false;
 				continue;
 			}
@@ -21623,6 +21672,8 @@ static int case_tearbars(void)
 #include "gl_test_vsfscost.inc"
 #include "gl_test_dual16zw.inc"
 #include "gl_test_ptcost.inc"
+#include "gl_test_ta3d.inc"
+#include "gl_test_offscreen800.inc"
 #include "gl_test_es3_rt128probe.inc"
 
 #include "gl_test_dtpu.inc"
@@ -21650,11 +21701,17 @@ static int case_tearbars(void)
  * PASS: the TQ's 128x128 result is the render's read-back within 1 a channel
  * at every pixel (both checksums are logged beside it).
  *
- * The TQ_3D body is a DDK capture's layout, which the tree does not have
- * (transfer.rs, "What is NOT here"). gl_test_pvr_tq_body is a weak symbol
- * whose default writes nothing: until a capture's replay defines it, the case
- * logs the render half, prints tq_us=none and verdict=FAIL, and submits no
- * TQ job (a guessed body can hang the 3D data master).
+ * The TQ_3D body is gl_test_pvr_tq_body's: gl_test_pvr_tq.c, which the
+ * sample builds with the knob, writes it from Mesa's transfer job code and
+ * prints every word ("tq-body: ..." lines). Here it is a weak symbol whose
+ * default writes nothing: a build without that file logs the render half,
+ * prints tq_us=none and verdict=FAIL, and submits no TQ job. No board has
+ * run the body yet, so after the first job the case also checks the
+ * destination against the box average of the source, computed here
+ * ("tq-body: level 1 ..."): that line is about the body alone, the verdict
+ * about the body against the render. With CONFIG_GL_TEST_PVR_TQ_FILL the
+ * body is a fill with one colour instead (no fragment program): the check
+ * is against that colour and the verdict is FAIL by design.
  *
  * The knob: CONFIG_GL_TEST_PVR_TQ (driver/samples/zephyr/gl_test/Kconfig) on
  * a PowerVR image with the test knobs; the library must be built with the
@@ -21714,20 +21771,13 @@ extern int pvr_debug_tq_wait(struct yd_pvr_km *km, const struct pvr_debug_tq *tq
 			     uint32_t timeout_us);
 extern int pvr_debug_tq_destroy(struct yd_pvr_km *km, struct pvr_debug_tq *tq);
 
-/* One blit for gl_test_pvr_tq_body: linear RGBA8 surfaces, pitch w * 4,
- * rows in memory order (row 0 is the texture's t = 0 row, as glTexImage2D
- * takes it). All three are in the transfer context's parameter block. */
-struct gl_test_tq_blit {
-	uint64_t src_gpu, dst_gpu, isp_gpu;
-	uint8_t *src_cpu, *dst_cpu, *isp_cpu;
-	uint32_t src_w, src_h, dst_w, dst_h;
-	uint32_t isp_bytes;
-};
+/* struct gl_test_tq_blit, gl_test_pvr_tq_body and the two helpers below */
+#include "gl_test_pvr_tq.h"
 
 /* Write the TQ_3D command body of `b` (a 2x box-downsample, src to dst) into
  * `cmd` (at most `max_bytes`), and the job's ISP input into b->isp_cpu,
  * cleaned to memory (the case cleans the source and destination). Returns
- * the body's bytes, 0 for none. The default has no layout to write (see the case's header). */
+ * the body's bytes, 0 for none. The default writes nothing (see the case's header). */
 __attribute__((weak)) uint32_t gl_test_pvr_tq_body(const struct gl_test_tq_blit *b, uint32_t *cmd,
 						   uint32_t max_bytes)
 {
@@ -21761,6 +21811,23 @@ static void tqprobe_clean(void *p, size_t n) { (void)sys_cache_data_flush_range(
 static void tqprobe_invalidate(void *p, size_t n) { (void)sys_cache_data_invd_range(p, n); }
 #endif
 
+/* For the body's file (gl_test_pvr_tq.h), which cannot include Zephyr's
+ * headers beside Mesa's. */
+void gl_test_tq_clean(void *p, size_t n)
+{
+	tqprobe_clean(p, n);
+}
+
+void gl_test_tq_words(const char *name, const uint32_t *w, uint32_t n)
+{
+	for (uint32_t i = 0; i < n; i += 8u) {
+		pr_info("tq-body: %s: %u:", name, (unsigned)i);
+		for (uint32_t j = i; j < n && j < i + 8u; j++)
+			pr_info(" %08x", (unsigned)w[j]);
+		pr_info("\n");
+	}
+}
+
 /* the median of `n` samples (sorts them) */
 static uint32_t tqprobe_median(uint32_t *v, int n)
 {
@@ -21791,6 +21858,65 @@ static uint32_t tqprobe_texel(uint32_t x, uint32_t y)
 {
 	return rgba_u32((uint8_t)(x * 7u + y * 3u), (uint8_t)(y * 5u + (x >> 2)), (uint8_t)((x ^ y) * 9u),
 			(uint8_t)(255u - ((x + y) & 0x3fu)));
+}
+
+/* The destination after one TQ job against what the body was asked for,
+ * with no render in between: the box average of the source's four texels
+ * (the colour GL_TEST_TQ_FILL_RGBA in the fill stage), within 1 a channel.
+ * One line, and the four corner pixels as the job left them. */
+static void tqprobe_level1(const struct gl_test_tq_blit *b)
+{
+	uint32_t ok = 0, zero = 0, first = UINT32_MAX, first_want = 0, corner[4];
+	const uint32_t n = b->dst_w * b->dst_h;
+
+	tqprobe_invalidate(b->dst_cpu, (size_t)n * 4u);
+	for (uint32_t i = 0; i < n; i++) {
+		const uint8_t *d = b->dst_cpu + (size_t)i * 4u;
+		uint8_t want[4];
+		uint32_t got, want_px;
+		bool hit = true;
+
+		for (uint32_t c = 0; c < 4u; c++) {
+#ifdef CONFIG_GL_TEST_PVR_TQ_FILL
+			want[c] = (uint8_t)(GL_TEST_TQ_FILL_RGBA >> (8u * c));
+#else
+			/* the texels (2x, 2y), (2x + 1, 2y) and the two a row on */
+			const uint8_t *s0 = b->src_cpu +
+					    ((size_t)(2u * (i / b->dst_w)) * b->src_w + 2u * (i % b->dst_w)) * 4u + c;
+			const uint8_t *s1 = s0 + (size_t)b->src_w * 4u;
+
+			want[c] = (uint8_t)(((uint32_t)s0[0] + s0[4] + s1[0] + s1[4] + 2u) / 4u);
+#endif
+			hit &= (d[c] > want[c] ? d[c] - want[c] : want[c] - d[c]) <= 1;
+		}
+		memcpy(&got, d, 4);
+		memcpy(&want_px, want, 4);
+		ok += hit;
+		zero += got == 0u;
+		if (!hit && first == UINT32_MAX) {
+			first = i;
+			first_want = want_px;
+		}
+	}
+	memcpy(&corner[0], b->dst_cpu, 4);
+	memcpy(&corner[1], b->dst_cpu + (size_t)(b->dst_w - 1u) * 4u, 4);
+	memcpy(&corner[2], b->dst_cpu + (size_t)(n - b->dst_w) * 4u, 4);
+	memcpy(&corner[3], b->dst_cpu + (size_t)(n - 1u) * 4u, 4);
+	if (first == UINT32_MAX) {
+		pr_info("tq-body: level 1 after one job: %u of %u pixels as asked, %u still zero\n", (unsigned)ok,
+			(unsigned)n, (unsigned)zero);
+	} else {
+		uint32_t got;
+
+		memcpy(&got, b->dst_cpu + (size_t)first * 4u, 4);
+		pr_info("tq-body: level 1 after one job: %u of %u pixels as asked, %u still zero; first off at "
+			"(%u, %u): 0x%08x, asked 0x%08x\n",
+			(unsigned)ok, (unsigned)n, (unsigned)zero, (unsigned)(first % b->dst_w),
+			(unsigned)(first / b->dst_w), (unsigned)got, (unsigned)first_want);
+	}
+	pr_info("tq-body: level 1 corners (0,0) 0x%08x (%u,0) 0x%08x (0,%u) 0x%08x (%u,%u) 0x%08x\n",
+		(unsigned)corner[0], (unsigned)(b->dst_w - 1u), (unsigned)corner[1], (unsigned)(b->dst_h - 1u),
+		(unsigned)corner[2], (unsigned)(b->dst_w - 1u), (unsigned)(b->dst_h - 1u), (unsigned)corner[3]);
 }
 #endif /* GL_TEST_TQ */
 
@@ -21891,12 +22017,19 @@ static int case_tqprobe(void)
 	tqprobe_clean(b.src_cpu, TQPROBE_SRC_BYTES + TQPROBE_DST_BYTES);
 	cmd_bytes = gl_test_pvr_tq_body(&b, cmd, TQPROBE_CMD_MAX_BYTES);
 	if (cmd_bytes == 0 || cmd_bytes > TQPROBE_CMD_MAX_BYTES) {
-		pr_info("gl_test: tqprobe: no TQ_3D body (gl_test_pvr_tq_body gave %u bytes; the layout needs a DDK "
-			"capture, docs/notes/pvr-tq-mipmap.md \"Case 252\"); no TQ job submitted\n",
+		pr_info("gl_test: tqprobe: no TQ_3D body (gl_test_pvr_tq_body gave %u bytes: the image has no "
+			"gl_test_pvr_tq.c, or it could not build the body, docs/notes/pvr-tq-mipmap.md \"Case 252\"); "
+			"no TQ job submitted\n",
 			(unsigned)cmd_bytes);
 		ok = false;
 		goto destroy;
 	}
+	/* The body took blocks from the render pool. The render service tells
+	 * the firmware of new mappings before a kick of its own (MMUCACHE,
+	 * gpu::pvr::render) and the transfer context only of its parameter
+	 * block, so one more render kick goes first; it is not timed. */
+	dst_sample(prog, src);
+	glFinish();
 	/* one untimed job, then the timed ones */
 	for (int i = -1; i < TQPROBE_N; i++) {
 		const uint64_t t0 = tqprobe_us();
@@ -21911,8 +22044,13 @@ static int case_tqprobe(void)
 		}
 		if (i >= 0)
 			tq_us[i] = (uint32_t)(tqprobe_us() - t0);
+		else
+			tqprobe_level1(&b);
 	}
 	tq_ran = true;
+	/* the rounds as they were timed (tqprobe_median sorts in place, so print first) */
+	for (int i = 0; i < TQPROBE_N; i++)
+		pr_info("tq-round: %d tq_us=%u render_us=%u\n", i, (unsigned)tq_us[i], (unsigned)render_us[i]);
 	tq_med = tqprobe_median(tq_us, TQPROBE_N);
 	/* the TQ's result against the render's, every channel of every pixel */
 	tqprobe_invalidate(b.dst_cpu, TQPROBE_DST_BYTES);
@@ -23195,11 +23333,11 @@ static int case_rsflip(void)
 	glViewport(0, 0, TW, TH);
 	return ok ? 0 : -1;
 #elif defined(GL_TEST_VIVANTE)
-	pr_info("gl_test: rsflip: the flip study is a test knob (CONFIG_YAKOGL_TEST_KNOBS)\n");
-	return -2;
+	pr_info("gl_test: case 88 rsflip: SKIP (the flip study is a test knob, CONFIG_YAKOGL_TEST_KNOBS)\n");
+	return -3;
 #else
-	pr_info("gl_test: rsflip: the resolve engine is the GC7000's\n");
-	return -2;
+	pr_info("gl_test: case 88 rsflip: SKIP (the resolve engine is the GC7000's)\n");
+	return -3;
 #endif
 }
 
@@ -25779,7 +25917,11 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 	case 85: rc = case_cubetail(); break;
 	case 86: rc = case_anyall(); break;
 	case 87: rc = case_databreak(); break;
-	case 88: rc = case_rsflip(); break;
+	case 88:
+		rc = case_rsflip();
+		if (rc == -3)
+			return -3; /* skipped by name: not a GC7000, or no test knobs */
+		break;
 	case 89: rc = case_flatlast(); break;
 	case 91: rc = case_hdrblend(); break;
 	case 97:
@@ -25836,9 +25978,8 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 	case 137: rc = case_psizmin(); break;
 #ifdef CONFIG_YAKOGL_GPU_V3D71
 	case 140:
-		pr_err("gl_test: case 140: tfuprobe needs the 4.2 TFU path\n");
-		rc = -3;
-		break;
+		pr_info("gl_test: case 140 tfuprobe: SKIP (needs the 4.2 TFU path)\n");
+		return -3; /* skipped by name: V3D 7.1 */
 #else
 	case 140: rc = case_tfuprobe(); break;
 #endif
@@ -25869,7 +26010,11 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 	/* every GPU; not in the default set (a probe, see case_fshprobe) */
 	case 166: rc = case_fshprobe(); break;
 #if defined(GL_TEST_V3D) || (defined(GL_TEST_PVR) && defined(GL_TEST_KNOBS))
-	case 123: rc = case_zsapart(); break;
+	case 123:
+		rc = case_zsapart();
+		if (rc == -3)
+			return -3; /* skipped by name: ES 3.0 refuses separate depth and stencil */
+		break;
 #endif
 	case 112: rc = case_affectand(); break;
 	case 113: rc = case_cubemap(); break;
@@ -25919,8 +26064,16 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 			return -3; /* skipped by name: no 4x config */
 		break;
 	case 199: rc = case_es3trunc(); break;
-	case 200: rc = case_intrt(); break;
-	case 201: rc = case_usamp(); break;
+	case 200:
+		rc = case_intrt();
+		if (rc == -3)
+			return -3; /* skipped by name: not a PowerVR */
+		break;
+	case 201:
+		rc = case_usamp();
+		if (rc == -3)
+			return -3; /* skipped by name: not a PowerVR */
+		break;
 	case 202:
 		rc = case_blitconv();
 		if (rc == -3)
@@ -26061,6 +26214,14 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 		break;
 	case 265:
 		rc = case_ptcost();
+		break;
+	case 266:
+		rc = case_offscreen800();
+		break;
+	case 267:
+		rc = case_ta3d();
+		if (rc == -3)
+			return -3; /* skipped by name: no context slot for the second context */
 		break;
 	case 252:
 		rc = case_tqprobe();
@@ -26532,8 +26693,9 @@ void gl_test_log(const char *line)
  * gl_test_lane_z_ab: when the harness sets it non-zero (the DK image with
  * CONFIG_GL_TEST_MP2_LANE_Z_AB=y, beside CONFIG_GL_TEST_MP2_CASES), the
  * selected cases run ten times on the harness context, once an arm, in the
- * order 0, 5, 6, 0, 8, 0, 9, 0, 10, 0, 11, 0, 7, 0 (10 fs-dp-split and 11
- * vs-zw-split come before the flop reset; 8 and 9, LANE_Z_VS_8B8_INIT and
+ * order 0, 5, 6, 0, 8, 0, 9, 0, 10, 0, 11, 0, 13, 0, 7, 0 (10 fs-dp-split, 11
+ * vs-zw-split and 13 vs-out-split (the VS split also covers lanes z/w of output
+ * registers) come before the flop reset; 8 and 9, LANE_Z_VS_8B8_INIT and
  * LANE_Z_USC_CONTROL_INIT, write one more context-init state each; plan
  * #548's knob-modes-89; the flop-reset arm 7 stays last): the profile's, dual16-sh-config,
  * ps-msaa-config-init, the profile's again (after 5 and 6), flop-reset
@@ -26547,7 +26709,8 @@ void gl_test_log(const char *line)
  * constant-file-int rc R3, fs-zw-split rc R4, dual16-sh-config rc R5,
  * ps-msaa-config-init rc R6, profile-first rc R0a,
  * profile-before-flop-reset rc R0b, flop-reset rc R7, vs-8b8-init rc R8,
- * usc-control-init rc R9, fs-dp-split rc R10, vs-zw-split rc R11" line (the newest
+ * usc-control-init rc R9, fs-dp-split rc R10, vs-zw-split rc R11,
+ * vs-out-split rc R13" line (the newest
  * fields are last, so a reader of the first ones keeps working). A field
  * whose arm does not run (R1-R4) reads "-". "profile rc R0" is the last
  * arm's, the one after the flop reset; R0a is the first arm's, R0b the
@@ -26573,6 +26736,7 @@ static int lane_z_arms(int gl_case, int pretransform, int debug)
 		   { 9, "usc-control-init" }, { 0, "profile" },
 		   { 10, "fs-dp-split" }, { 0, "profile" },
 		   { 11, "vs-zw-split" }, { 0, "profile" },
+		   { 13, "vs-out-split" }, { 0, "profile" },
 		   { 7, "flop-reset" }, { 0, "profile" } };
 	enum { NARMS = sizeof(arms) / sizeof(arms[0]) };
 	int rcs[NARMS];
@@ -26594,9 +26758,9 @@ static int lane_z_arms(int gl_case, int pretransform, int debug)
 		"dual16-sh-config rc %d, ps-msaa-config-init rc %d, "
 		"profile-first rc %d, profile-before-flop-reset rc %d, flop-reset rc %d, "
 		"vs-8b8-init rc %d, usc-control-init rc %d, "
-		"fs-dp-split rc %d, vs-zw-split rc %d\n",
+		"fs-dp-split rc %d, vs-zw-split rc %d, vs-out-split rc %d\n",
 		none, none, rcs[NARMS - 1], none, none, rcs[1], rcs[2], rcs[0], rcs[NARMS - 3],
-		rcs[NARMS - 2], rcs[4], rcs[6], rcs[8], rcs[10]);
+		rcs[NARMS - 2], rcs[4], rcs[6], rcs[8], rcs[10], rcs[12]);
 	return rcs[NARMS - 1];
 }
 #endif

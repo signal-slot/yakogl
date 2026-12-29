@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-26-mp2-gltest-eb71a619: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gltest
+commit=eb71a6193c8c85ffef259b1e4b2f53519efea953
+date=2026-12-26
+result=cases
+scope=the 50-case gl_test regression set (the f9385cb3 shard plan, one shard), three separate boots of one default image: mode-12 dp lowering, FS and VS z/w splits and mode-13 vertex output split all on by default, no knob or A/B Kconfig; console_source=sdlog (MP2_SDLOG=1, the printk ring read back from raw SD sectors)

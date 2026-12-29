@@ -9,7 +9,8 @@
 //! 13.7 "MIPI D-PHY" (the PLL, 13.7.2.4 and Table 13-27; the initialisation,
 //! Figure 13-69). Register names and bits from hal_nxp `PERI_MIPI_DSI.h`
 //! ([`crate::soc::imx8mp::regs::mipi_dsi`]). The D-PHY timings are
-//! [`crate::ip::dphy_timing`]'s.
+//! [`crate::ip::dphy_timing`]'s, but for the rates a [`Variant`] takes from
+//! its board's kernel ([`Variant::dphy_rows`]).
 //!
 //! What the RM states and the code relies on:
 //!
@@ -46,6 +47,13 @@
 //!   `MainPixFormat` 111 = 24-bit RGB, `NumOfDatLane` lanes - 1, `LaneEn[0]`
 //!   clock lane, `[4:1]` data lanes; `Mflush_VS` 0 = the main FIFO is flushed
 //!   by VSYNC ("0 = Enable (default)"), `EoT_r03` 0 = EoT packets sent.
+//!   Which of these a link needs is the device's ([`Link::flags`]), set bit
+//!   for bit as both Linux drivers of this block do: NXP's
+//!   `sec_mipi_dsim_config_dpi` (nxp-imx/linux-imx tag lf-6.18.20-2.0.0,
+//!   drivers/gpu/drm/bridge/sec-dsim.c:947-963) and samsung-dsim.c (v6.12
+//!   :892-920). `HseDisableMode` bit 23 is set to send the HSE packets: its
+//!   name says the opposite of its description, "0 = Disables transfer, 1 =
+//!   Enables transfer" (quoted in samsung-dsim.c:74-89).
 //! - `MDRESOL` (13.6.9.1.10): resolutions 1-2047; "In Video mode, if
 //!   \[MainStandby\] is 0, data is not transferred". `MVPORCH` (13.6.9.1.11):
 //!   `CmdAllow` lines where command packets may go after the stable VFP,
@@ -94,6 +102,7 @@
 use crate::env::Env;
 use crate::errno::{EINVAL, EIO, ETIMEDOUT};
 use crate::ip::dphy_timing::{self, Timing};
+use crate::ip::dsi_flags;
 use crate::mmio::{field, Mmio};
 use crate::soc::imx8mp::regs::mipi_dsi as r;
 use crate::video::VideoMode;
@@ -147,6 +156,42 @@ impl Pms {
     }
 }
 
+/// Every PLL setting [`pll_pms`] weighs for `want` Hz from `fin` Hz: for each
+/// p with fin / p inside Fin_pll and each s, the m nearest want x p x 2^s /
+/// fin and its neighbour, kept when m, the VCO (the NOTE's range) and Fout are
+/// inside their Table 13-27 windows. In the order p, then s, then m. An m that
+/// makes `want` exactly (fin x m == want x p x 2^s) is always among them.
+/// `fin` is the reference (the i.MX 8M Plus's or another SoC's); a `fin`
+/// outside 6-300 MHz is the caller's to refuse.
+pub fn pll_candidates(fin: u32, want: u32) -> impl Iterator<Item = Pms> {
+    let (fin64, want64) = (u64::from(fin), u64::from(want));
+    // FIN_PLL_MIN <= fin / p <= FIN_PLL_MAX, exactly (so fin > 0 below)
+    (1..=P_MAX)
+        .filter(move |&p| {
+            (u64::from(FIN_PLL_MIN) * u64::from(p)..=u64::from(FIN_PLL_MAX) * u64::from(p)).contains(&fin64)
+        })
+        .flat_map(move |p| {
+            (0..=S_MAX).flat_map(move |s| {
+                // the m nearest want x p x 2^s / fin, and its neighbour
+                let lo = ((want64 * u64::from(p)) << s) / fin64;
+                [lo, lo + 1].into_iter().filter_map(move |m| {
+                    if !(u64::from(M_MIN)..=u64::from(M_MAX)).contains(&m) {
+                        return None;
+                    }
+                    let vco = fin64 * m / u64::from(p);
+                    if !(VCO_MIN..=VCO_MAX).contains(&vco) {
+                        return None;
+                    }
+                    let fout = (fin64 * m) / (u64::from(p) << s);
+                    if !(FOUT_MIN..=FOUT_MAX).contains(&fout) {
+                        return None;
+                    }
+                    Some(Pms { p, m: m as u32, s, fout_hz: fout as u32 })
+                })
+            })
+        })
+}
+
 /// The PLL setting nearest `want` Hz from `fin` Hz inside every Table 13-27
 /// window (VCO: the NOTE's). Ties go to the smaller p, then the smaller s.
 pub fn pll_pms(fin: u32, want: u32) -> Result<Pms, i32> {
@@ -154,33 +199,10 @@ pub fn pll_pms(fin: u32, want: u32) -> Result<Pms, i32> {
         return Err(-EINVAL);
     }
     let mut best: Option<(u64, Pms)> = None;
-    for p in 1..=P_MAX {
-        // FIN_PLL_MIN <= fin / p <= FIN_PLL_MAX, exactly
-        let (lo, hi) = (u64::from(FIN_PLL_MIN) * u64::from(p), u64::from(FIN_PLL_MAX) * u64::from(p));
-        if !(lo..=hi).contains(&u64::from(fin)) {
-            continue;
-        }
-        for s in 0..=S_MAX {
-            // the m nearest want x p x 2^s / fin, and its neighbour
-            let num = (u64::from(want) * u64::from(p)) << s;
-            let lo = num / u64::from(fin);
-            for m in [lo, lo + 1] {
-                if !(u64::from(M_MIN)..=u64::from(M_MAX)).contains(&m) {
-                    continue;
-                }
-                let vco = u64::from(fin) * m / u64::from(p);
-                if !(VCO_MIN..=VCO_MAX).contains(&vco) {
-                    continue;
-                }
-                let fout = (u64::from(fin) * m) / (u64::from(p) << s);
-                if !(FOUT_MIN..=FOUT_MAX).contains(&fout) {
-                    continue;
-                }
-                let err = fout.abs_diff(u64::from(want));
-                if best.is_none_or(|(e, _)| err < e) {
-                    best = Some((err, Pms { p, m: m as u32, s, fout_hz: fout as u32 }));
-                }
-            }
+    for pms in pll_candidates(fin, want) {
+        let err = u64::from(pms.fout_hz).abs_diff(u64::from(want));
+        if best.is_none_or(|(e, _)| err < e) {
+            best = Some((err, pms));
         }
     }
     best.map(|(_, pms)| pms).ok_or(-EINVAL)
@@ -240,8 +262,9 @@ pub struct Link {
     pub lane_rate_hz: u32,
     /// The escape clock not to exceed (capped at 20 MHz).
     pub esc_max_hz: u32,
-    /// Burst mode (else non-burst with sync events).
-    pub burst: bool,
+    /// What the device on the link asks for ([`dsi_flags`]): video, and burst,
+    /// sync pulses or (neither) sync events; no EoT packet; HSE packets.
+    pub flags: u32,
 }
 
 /// What [`plan`] computed, and what [`attach`] programmed.
@@ -287,7 +310,340 @@ pub const LINK_MARGIN_PERMILLE: u64 = 25;
 /// [`LINK_MARGIN_PERMILLE`] of headroom: pixel x 24 / lanes x 1.025, rounded
 /// up.
 pub fn min_lane_rate(pixel_clock_hz: u32, lanes: u32) -> u64 {
-    (u64::from(pixel_clock_hz) * 24 * (1000 + LINK_MARGIN_PERMILLE)).div_ceil(u64::from(lanes.max(1)) * 1000)
+    min_lane_rate_for(&IMX8MP, pixel_clock_hz, lanes)
+}
+
+/// [`min_lane_rate`] with `v`'s headroom.
+pub fn min_lane_rate_for(v: &Variant, pixel_clock_hz: u32, lanes: u32) -> u64 {
+    (u64::from(pixel_clock_hz) * 24 * (1000 + v.margin_permille)).div_ceil(u64::from(lanes.max(1)) * 1000)
+}
+
+/// What differs between the SoCs' DSIM blocks, chosen by the caller (no
+/// Cargo feature). The register map, the PMS split (P at 14), the PLL
+/// windows, the D-PHY and the bring-up order are one block's: Linux's
+/// drivers/gpu/drm/bridge/samsung-dsim.c (tag v6.12) serves the i.MX 8M
+/// Mini, Nano and Plus with one `imx8mm_dsi_driver_data` (`reg_ofs`
+/// exynos5433, `plltmr_reg` 0xa0, `pll_p_offset` 14, P 2-30 MHz after
+/// division, M 64-1023, VCO 1050-2100 MHz, `has_clklane_stop`). What is left
+/// is what the board and the sink decide.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Variant {
+    /// The block's base address (RM Table 2-6: 8MP 0x32E6_0000, 8MN
+    /// 0x32E1_0000). [`attach`] takes `base` from its caller; this is the
+    /// address to give it.
+    pub base: usize,
+    /// Headroom over the bare pixel stream, per mille ([`LINK_MARGIN_PERMILLE`]
+    /// for the 8MP: measured on a SN65DSI84 link). The 8MN's is 0: NXP's
+    /// driver runs the lane at exactly 24 x pixel clock / lanes into the
+    /// ADV7535 (sec-dsim.c:1262-1263), and the plan's PLL is mode_fit's exact
+    /// one. Not measured on the 8MN board.
+    pub margin_permille: u64,
+    /// The escape clock to stay under when [`Link::esc_max_hz`] is 0 (always
+    /// capped at [`ESC_MAX`]). 8MN: 20 MHz, as the board's own kernel runs it:
+    /// NXP's sec-dsim.c takes the prescaler from `MAX_ESC_CLK_FREQ` (20000
+    /// kHz) and the byte clock (nxp-imx/linux-imx tag lf-6.18.20-2.0.0,
+    /// drivers/gpu/drm/bridge/sec-dsim.c:238,1103-1108); mainline's 10 MHz
+    /// (`samsung,esc-clock-frequency`, v6.12 imx8mn-evk.dtsi:358) is not
+    /// what the board runs (docs/notes/imx8mn-display-800x800.md, section 5).
+    pub esc_default_hz: u32,
+    /// D-PHY timings the variant takes as the board's own kernel writes them,
+    /// for the rows of the table ([`dphy_timing_for`]); a rate with no row gets
+    /// [`dphy_timing::compute`]'s. Empty for the 8MP.
+    pub dphy_rows: &'static [DphyRow],
+}
+
+/// The `PHYTIMING*` words of one lane rate, as a kernel writes them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DphyRow {
+    /// The rate the words are for, Mbit/s.
+    pub mbps: u32,
+    pub timing: Timing,
+}
+
+/// The 360 Mbit/s words NXP's Linux writes on the i.MX 8M Nano (nxp-imx/
+/// linux-imx tag lf-6.18.20-2.0.0, the board's kernel):
+/// `sec_mipi_dsim_config_dphy` (drivers/gpu/drm/bridge/sec-dsim.c:1006-1054)
+/// looks the rate up in `dphy_timing_ln14lpp_v1p2`
+/// (drivers/gpu/drm/imx/sec_mipi_dsim-imx.c:291-293), keyed by the lane rate
+/// in MHz rounded to nearest, any row within 5 MHz
+/// (include/drm/bridge/sec_mipi_dsim.h `dphy_timing_default_cmp`). The
+/// panel's 59.4 MHz on four lanes is 356.4 Mbit/s, key 356: the 360 row,
+/// `DSIM_DPHY_TIMING(360, 2, 15, 9, 3, 3, 4, 6, 2, 4)`
+/// (drivers/gpu/drm/imx/sec_mipi_dphy_ln14lpp.h:196), the only row within 5.
+/// The D-PHY minimums rounded up give 3/5 for LPX/HS_EXIT, 2/12/10/3 for the
+/// clock lane and 3/5/4 for HS there; mainline's samsung-dsim.c
+/// (`phy_mipi_dphy_get_default_config_for_hsclk` rounded to nearest byte
+/// clocks) 2/4, 2/12/9/3, 2/5/5. NXP's table follows neither rule, so the
+/// row is taken as it stands, for the one rate the panel needs.
+pub const NXP_LN14LPP_360: DphyRow = DphyRow {
+    mbps: 360,
+    timing: Timing {
+        lpx: 2,
+        hs_exit: 4,
+        clk_prepare: 2,
+        clk_zero: 15,
+        clk_post: 9,
+        clk_trail: 3,
+        hs_prepare: 3,
+        hs_zero: 4,
+        hs_trail: 6,
+    },
+};
+
+/// NXP's `dphy_timing_ln14lpp_v1p2` (nxp-imx/linux-imx tag lf-6.18.20-2.0.0,
+/// drivers/gpu/drm/imx/sec_mipi_dphy_ln14lpp.h:20-223, 203 rows, 2100 down to 80
+/// Mbit/s in steps of 10, descending as there). Each row is `DSIM_DPHY_TIMING(bit_clk,
+/// clk_prepare, clk_zero, clk_post, clk_trail, hs_prepare, hs_zero, hs_trail, lpx,
+/// hs_exit)` (sec_mipi_dsim.h:70-82), in byte clocks. Generated from the file, not
+/// edited; [`NXP_LN14LPP_360`] is its 360 row.
+#[rustfmt::skip]
+pub const NXP_LN14LPP_V1P2: [DphyRow; 203] = [
+    DphyRow { mbps: 2100, timing: Timing { lpx: 15, hs_exit: 26, clk_prepare: 19, clk_zero: 91, clk_post: 22, clk_trail: 19, hs_prepare: 20, hs_zero: 35, hs_trail: 22 } },
+    DphyRow { mbps: 2090, timing: Timing { lpx: 15, hs_exit: 26, clk_prepare: 19, clk_zero: 91, clk_post: 22, clk_trail: 19, hs_prepare: 19, hs_zero: 35, hs_trail: 22 } },
+    DphyRow { mbps: 2080, timing: Timing { lpx: 15, hs_exit: 26, clk_prepare: 19, clk_zero: 91, clk_post: 21, clk_trail: 18, hs_prepare: 19, hs_zero: 35, hs_trail: 22 } },
+    DphyRow { mbps: 2070, timing: Timing { lpx: 15, hs_exit: 25, clk_prepare: 18, clk_zero: 90, clk_post: 21, clk_trail: 18, hs_prepare: 19, hs_zero: 35, hs_trail: 22 } },
+    DphyRow { mbps: 2060, timing: Timing { lpx: 15, hs_exit: 25, clk_prepare: 18, clk_zero: 90, clk_post: 21, clk_trail: 18, hs_prepare: 19, hs_zero: 34, hs_trail: 22 } },
+    DphyRow { mbps: 2050, timing: Timing { lpx: 15, hs_exit: 25, clk_prepare: 18, clk_zero: 89, clk_post: 21, clk_trail: 18, hs_prepare: 19, hs_zero: 34, hs_trail: 22 } },
+    DphyRow { mbps: 2040, timing: Timing { lpx: 15, hs_exit: 25, clk_prepare: 18, clk_zero: 89, clk_post: 21, clk_trail: 18, hs_prepare: 19, hs_zero: 34, hs_trail: 21 } },
+    DphyRow { mbps: 2030, timing: Timing { lpx: 15, hs_exit: 25, clk_prepare: 18, clk_zero: 88, clk_post: 21, clk_trail: 18, hs_prepare: 19, hs_zero: 34, hs_trail: 21 } },
+    DphyRow { mbps: 2020, timing: Timing { lpx: 15, hs_exit: 25, clk_prepare: 18, clk_zero: 88, clk_post: 21, clk_trail: 18, hs_prepare: 19, hs_zero: 34, hs_trail: 21 } },
+    DphyRow { mbps: 2010, timing: Timing { lpx: 15, hs_exit: 25, clk_prepare: 18, clk_zero: 87, clk_post: 21, clk_trail: 18, hs_prepare: 19, hs_zero: 34, hs_trail: 21 } },
+    DphyRow { mbps: 2000, timing: Timing { lpx: 15, hs_exit: 25, clk_prepare: 18, clk_zero: 87, clk_post: 21, clk_trail: 18, hs_prepare: 19, hs_zero: 33, hs_trail: 21 } },
+    DphyRow { mbps: 1990, timing: Timing { lpx: 14, hs_exit: 24, clk_prepare: 18, clk_zero: 87, clk_post: 21, clk_trail: 18, hs_prepare: 18, hs_zero: 33, hs_trail: 21 } },
+    DphyRow { mbps: 1980, timing: Timing { lpx: 14, hs_exit: 24, clk_prepare: 18, clk_zero: 86, clk_post: 21, clk_trail: 18, hs_prepare: 18, hs_zero: 33, hs_trail: 21 } },
+    DphyRow { mbps: 1970, timing: Timing { lpx: 14, hs_exit: 24, clk_prepare: 17, clk_zero: 86, clk_post: 21, clk_trail: 17, hs_prepare: 18, hs_zero: 33, hs_trail: 21 } },
+    DphyRow { mbps: 1960, timing: Timing { lpx: 14, hs_exit: 24, clk_prepare: 17, clk_zero: 85, clk_post: 21, clk_trail: 17, hs_prepare: 18, hs_zero: 33, hs_trail: 21 } },
+    DphyRow { mbps: 1950, timing: Timing { lpx: 14, hs_exit: 24, clk_prepare: 17, clk_zero: 85, clk_post: 21, clk_trail: 17, hs_prepare: 18, hs_zero: 32, hs_trail: 21 } },
+    DphyRow { mbps: 1940, timing: Timing { lpx: 14, hs_exit: 24, clk_prepare: 17, clk_zero: 84, clk_post: 20, clk_trail: 17, hs_prepare: 18, hs_zero: 32, hs_trail: 21 } },
+    DphyRow { mbps: 1930, timing: Timing { lpx: 14, hs_exit: 24, clk_prepare: 17, clk_zero: 84, clk_post: 20, clk_trail: 17, hs_prepare: 18, hs_zero: 32, hs_trail: 20 } },
+    DphyRow { mbps: 1920, timing: Timing { lpx: 14, hs_exit: 24, clk_prepare: 17, clk_zero: 84, clk_post: 20, clk_trail: 17, hs_prepare: 18, hs_zero: 32, hs_trail: 20 } },
+    DphyRow { mbps: 1910, timing: Timing { lpx: 14, hs_exit: 23, clk_prepare: 17, clk_zero: 83, clk_post: 20, clk_trail: 17, hs_prepare: 18, hs_zero: 32, hs_trail: 20 } },
+    DphyRow { mbps: 1900, timing: Timing { lpx: 14, hs_exit: 23, clk_prepare: 17, clk_zero: 83, clk_post: 20, clk_trail: 17, hs_prepare: 18, hs_zero: 32, hs_trail: 20 } },
+    DphyRow { mbps: 1890, timing: Timing { lpx: 14, hs_exit: 23, clk_prepare: 17, clk_zero: 82, clk_post: 20, clk_trail: 17, hs_prepare: 18, hs_zero: 31, hs_trail: 20 } },
+    DphyRow { mbps: 1880, timing: Timing { lpx: 14, hs_exit: 23, clk_prepare: 17, clk_zero: 82, clk_post: 20, clk_trail: 17, hs_prepare: 17, hs_zero: 31, hs_trail: 20 } },
+    DphyRow { mbps: 1870, timing: Timing { lpx: 14, hs_exit: 23, clk_prepare: 17, clk_zero: 81, clk_post: 20, clk_trail: 17, hs_prepare: 17, hs_zero: 31, hs_trail: 20 } },
+    DphyRow { mbps: 1860, timing: Timing { lpx: 13, hs_exit: 23, clk_prepare: 16, clk_zero: 81, clk_post: 20, clk_trail: 17, hs_prepare: 17, hs_zero: 31, hs_trail: 20 } },
+    DphyRow { mbps: 1850, timing: Timing { lpx: 13, hs_exit: 23, clk_prepare: 16, clk_zero: 80, clk_post: 20, clk_trail: 16, hs_prepare: 17, hs_zero: 31, hs_trail: 20 } },
+    DphyRow { mbps: 1840, timing: Timing { lpx: 13, hs_exit: 23, clk_prepare: 16, clk_zero: 80, clk_post: 20, clk_trail: 16, hs_prepare: 17, hs_zero: 30, hs_trail: 20 } },
+    DphyRow { mbps: 1830, timing: Timing { lpx: 13, hs_exit: 22, clk_prepare: 16, clk_zero: 80, clk_post: 20, clk_trail: 16, hs_prepare: 17, hs_zero: 30, hs_trail: 20 } },
+    DphyRow { mbps: 1820, timing: Timing { lpx: 13, hs_exit: 22, clk_prepare: 16, clk_zero: 79, clk_post: 20, clk_trail: 16, hs_prepare: 17, hs_zero: 30, hs_trail: 19 } },
+    DphyRow { mbps: 1810, timing: Timing { lpx: 13, hs_exit: 22, clk_prepare: 16, clk_zero: 79, clk_post: 19, clk_trail: 16, hs_prepare: 17, hs_zero: 30, hs_trail: 19 } },
+    DphyRow { mbps: 1800, timing: Timing { lpx: 13, hs_exit: 22, clk_prepare: 16, clk_zero: 78, clk_post: 19, clk_trail: 16, hs_prepare: 17, hs_zero: 30, hs_trail: 19 } },
+    DphyRow { mbps: 1790, timing: Timing { lpx: 13, hs_exit: 22, clk_prepare: 16, clk_zero: 78, clk_post: 19, clk_trail: 16, hs_prepare: 17, hs_zero: 30, hs_trail: 19 } },
+    DphyRow { mbps: 1780, timing: Timing { lpx: 13, hs_exit: 22, clk_prepare: 16, clk_zero: 77, clk_post: 19, clk_trail: 16, hs_prepare: 16, hs_zero: 29, hs_trail: 19 } },
+    DphyRow { mbps: 1770, timing: Timing { lpx: 13, hs_exit: 22, clk_prepare: 16, clk_zero: 77, clk_post: 19, clk_trail: 16, hs_prepare: 16, hs_zero: 29, hs_trail: 19 } },
+    DphyRow { mbps: 1760, timing: Timing { lpx: 13, hs_exit: 22, clk_prepare: 16, clk_zero: 77, clk_post: 19, clk_trail: 16, hs_prepare: 16, hs_zero: 29, hs_trail: 19 } },
+    DphyRow { mbps: 1750, timing: Timing { lpx: 13, hs_exit: 21, clk_prepare: 15, clk_zero: 76, clk_post: 19, clk_trail: 16, hs_prepare: 16, hs_zero: 29, hs_trail: 19 } },
+    DphyRow { mbps: 1740, timing: Timing { lpx: 13, hs_exit: 21, clk_prepare: 15, clk_zero: 76, clk_post: 19, clk_trail: 15, hs_prepare: 16, hs_zero: 29, hs_trail: 19 } },
+    DphyRow { mbps: 1730, timing: Timing { lpx: 12, hs_exit: 21, clk_prepare: 15, clk_zero: 75, clk_post: 19, clk_trail: 15, hs_prepare: 16, hs_zero: 28, hs_trail: 19 } },
+    DphyRow { mbps: 1720, timing: Timing { lpx: 12, hs_exit: 21, clk_prepare: 15, clk_zero: 75, clk_post: 19, clk_trail: 15, hs_prepare: 16, hs_zero: 28, hs_trail: 19 } },
+    DphyRow { mbps: 1710, timing: Timing { lpx: 12, hs_exit: 21, clk_prepare: 15, clk_zero: 74, clk_post: 19, clk_trail: 15, hs_prepare: 16, hs_zero: 28, hs_trail: 18 } },
+    DphyRow { mbps: 1700, timing: Timing { lpx: 12, hs_exit: 21, clk_prepare: 15, clk_zero: 74, clk_post: 19, clk_trail: 15, hs_prepare: 16, hs_zero: 28, hs_trail: 18 } },
+    DphyRow { mbps: 1690, timing: Timing { lpx: 12, hs_exit: 21, clk_prepare: 15, clk_zero: 73, clk_post: 19, clk_trail: 15, hs_prepare: 16, hs_zero: 28, hs_trail: 18 } },
+    DphyRow { mbps: 1680, timing: Timing { lpx: 12, hs_exit: 21, clk_prepare: 15, clk_zero: 73, clk_post: 18, clk_trail: 15, hs_prepare: 16, hs_zero: 28, hs_trail: 18 } },
+    DphyRow { mbps: 1670, timing: Timing { lpx: 12, hs_exit: 20, clk_prepare: 15, clk_zero: 73, clk_post: 18, clk_trail: 15, hs_prepare: 15, hs_zero: 27, hs_trail: 18 } },
+    DphyRow { mbps: 1660, timing: Timing { lpx: 12, hs_exit: 20, clk_prepare: 15, clk_zero: 72, clk_post: 18, clk_trail: 15, hs_prepare: 15, hs_zero: 27, hs_trail: 18 } },
+    DphyRow { mbps: 1650, timing: Timing { lpx: 12, hs_exit: 20, clk_prepare: 14, clk_zero: 72, clk_post: 18, clk_trail: 15, hs_prepare: 15, hs_zero: 27, hs_trail: 18 } },
+    DphyRow { mbps: 1640, timing: Timing { lpx: 12, hs_exit: 20, clk_prepare: 14, clk_zero: 71, clk_post: 18, clk_trail: 15, hs_prepare: 15, hs_zero: 27, hs_trail: 18 } },
+    DphyRow { mbps: 1630, timing: Timing { lpx: 12, hs_exit: 20, clk_prepare: 14, clk_zero: 71, clk_post: 18, clk_trail: 15, hs_prepare: 15, hs_zero: 27, hs_trail: 18 } },
+    DphyRow { mbps: 1620, timing: Timing { lpx: 12, hs_exit: 20, clk_prepare: 14, clk_zero: 70, clk_post: 18, clk_trail: 14, hs_prepare: 15, hs_zero: 26, hs_trail: 18 } },
+    DphyRow { mbps: 1610, timing: Timing { lpx: 12, hs_exit: 20, clk_prepare: 14, clk_zero: 70, clk_post: 18, clk_trail: 14, hs_prepare: 15, hs_zero: 26, hs_trail: 17 } },
+    DphyRow { mbps: 1600, timing: Timing { lpx: 12, hs_exit: 20, clk_prepare: 14, clk_zero: 70, clk_post: 18, clk_trail: 14, hs_prepare: 15, hs_zero: 26, hs_trail: 17 } },
+    DphyRow { mbps: 1590, timing: Timing { lpx: 11, hs_exit: 19, clk_prepare: 14, clk_zero: 69, clk_post: 18, clk_trail: 14, hs_prepare: 15, hs_zero: 26, hs_trail: 17 } },
+    DphyRow { mbps: 1580, timing: Timing { lpx: 11, hs_exit: 19, clk_prepare: 14, clk_zero: 69, clk_post: 18, clk_trail: 14, hs_prepare: 15, hs_zero: 26, hs_trail: 17 } },
+    DphyRow { mbps: 1570, timing: Timing { lpx: 11, hs_exit: 19, clk_prepare: 14, clk_zero: 68, clk_post: 18, clk_trail: 14, hs_prepare: 15, hs_zero: 26, hs_trail: 17 } },
+    DphyRow { mbps: 1560, timing: Timing { lpx: 11, hs_exit: 19, clk_prepare: 14, clk_zero: 68, clk_post: 18, clk_trail: 14, hs_prepare: 14, hs_zero: 25, hs_trail: 17 } },
+    DphyRow { mbps: 1550, timing: Timing { lpx: 11, hs_exit: 19, clk_prepare: 14, clk_zero: 67, clk_post: 18, clk_trail: 14, hs_prepare: 14, hs_zero: 25, hs_trail: 17 } },
+    DphyRow { mbps: 1540, timing: Timing { lpx: 11, hs_exit: 19, clk_prepare: 13, clk_zero: 67, clk_post: 17, clk_trail: 14, hs_prepare: 14, hs_zero: 25, hs_trail: 17 } },
+    DphyRow { mbps: 1530, timing: Timing { lpx: 11, hs_exit: 19, clk_prepare: 13, clk_zero: 66, clk_post: 17, clk_trail: 14, hs_prepare: 14, hs_zero: 25, hs_trail: 17 } },
+    DphyRow { mbps: 1520, timing: Timing { lpx: 11, hs_exit: 19, clk_prepare: 13, clk_zero: 66, clk_post: 17, clk_trail: 14, hs_prepare: 14, hs_zero: 25, hs_trail: 17 } },
+    DphyRow { mbps: 1510, timing: Timing { lpx: 11, hs_exit: 18, clk_prepare: 13, clk_zero: 66, clk_post: 17, clk_trail: 13, hs_prepare: 14, hs_zero: 24, hs_trail: 17 } },
+    DphyRow { mbps: 1500, timing: Timing { lpx: 11, hs_exit: 18, clk_prepare: 13, clk_zero: 65, clk_post: 17, clk_trail: 13, hs_prepare: 14, hs_zero: 24, hs_trail: 16 } },
+    DphyRow { mbps: 1490, timing: Timing { lpx: 11, hs_exit: 18, clk_prepare: 13, clk_zero: 65, clk_post: 17, clk_trail: 13, hs_prepare: 14, hs_zero: 24, hs_trail: 16 } },
+    DphyRow { mbps: 1480, timing: Timing { lpx: 11, hs_exit: 18, clk_prepare: 13, clk_zero: 64, clk_post: 17, clk_trail: 13, hs_prepare: 14, hs_zero: 24, hs_trail: 16 } },
+    DphyRow { mbps: 1470, timing: Timing { lpx: 11, hs_exit: 18, clk_prepare: 13, clk_zero: 64, clk_post: 17, clk_trail: 13, hs_prepare: 14, hs_zero: 24, hs_trail: 16 } },
+    DphyRow { mbps: 1460, timing: Timing { lpx: 10, hs_exit: 18, clk_prepare: 13, clk_zero: 63, clk_post: 17, clk_trail: 13, hs_prepare: 13, hs_zero: 24, hs_trail: 16 } },
+    DphyRow { mbps: 1450, timing: Timing { lpx: 10, hs_exit: 18, clk_prepare: 13, clk_zero: 63, clk_post: 17, clk_trail: 13, hs_prepare: 13, hs_zero: 23, hs_trail: 16 } },
+    DphyRow { mbps: 1440, timing: Timing { lpx: 10, hs_exit: 18, clk_prepare: 13, clk_zero: 63, clk_post: 17, clk_trail: 13, hs_prepare: 13, hs_zero: 23, hs_trail: 16 } },
+    DphyRow { mbps: 1430, timing: Timing { lpx: 10, hs_exit: 17, clk_prepare: 12, clk_zero: 62, clk_post: 17, clk_trail: 13, hs_prepare: 13, hs_zero: 23, hs_trail: 16 } },
+    DphyRow { mbps: 1420, timing: Timing { lpx: 10, hs_exit: 17, clk_prepare: 12, clk_zero: 62, clk_post: 17, clk_trail: 13, hs_prepare: 13, hs_zero: 23, hs_trail: 16 } },
+    DphyRow { mbps: 1410, timing: Timing { lpx: 10, hs_exit: 17, clk_prepare: 12, clk_zero: 61, clk_post: 16, clk_trail: 13, hs_prepare: 13, hs_zero: 23, hs_trail: 16 } },
+    DphyRow { mbps: 1400, timing: Timing { lpx: 10, hs_exit: 17, clk_prepare: 12, clk_zero: 61, clk_post: 16, clk_trail: 13, hs_prepare: 13, hs_zero: 23, hs_trail: 16 } },
+    DphyRow { mbps: 1390, timing: Timing { lpx: 10, hs_exit: 17, clk_prepare: 12, clk_zero: 60, clk_post: 16, clk_trail: 12, hs_prepare: 13, hs_zero: 22, hs_trail: 15 } },
+    DphyRow { mbps: 1380, timing: Timing { lpx: 10, hs_exit: 17, clk_prepare: 12, clk_zero: 60, clk_post: 16, clk_trail: 12, hs_prepare: 13, hs_zero: 22, hs_trail: 15 } },
+    DphyRow { mbps: 1370, timing: Timing { lpx: 10, hs_exit: 17, clk_prepare: 12, clk_zero: 59, clk_post: 16, clk_trail: 12, hs_prepare: 13, hs_zero: 22, hs_trail: 15 } },
+    DphyRow { mbps: 1360, timing: Timing { lpx: 10, hs_exit: 17, clk_prepare: 12, clk_zero: 59, clk_post: 16, clk_trail: 12, hs_prepare: 13, hs_zero: 22, hs_trail: 15 } },
+    DphyRow { mbps: 1350, timing: Timing { lpx: 10, hs_exit: 16, clk_prepare: 12, clk_zero: 59, clk_post: 16, clk_trail: 12, hs_prepare: 12, hs_zero: 22, hs_trail: 15 } },
+    DphyRow { mbps: 1340, timing: Timing { lpx: 10, hs_exit: 16, clk_prepare: 12, clk_zero: 58, clk_post: 16, clk_trail: 12, hs_prepare: 12, hs_zero: 21, hs_trail: 15 } },
+    DphyRow { mbps: 1330, timing: Timing { lpx: 9, hs_exit: 16, clk_prepare: 11, clk_zero: 58, clk_post: 16, clk_trail: 12, hs_prepare: 12, hs_zero: 21, hs_trail: 15 } },
+    DphyRow { mbps: 1320, timing: Timing { lpx: 9, hs_exit: 16, clk_prepare: 11, clk_zero: 57, clk_post: 16, clk_trail: 12, hs_prepare: 12, hs_zero: 21, hs_trail: 15 } },
+    DphyRow { mbps: 1310, timing: Timing { lpx: 9, hs_exit: 16, clk_prepare: 11, clk_zero: 57, clk_post: 16, clk_trail: 12, hs_prepare: 12, hs_zero: 21, hs_trail: 15 } },
+    DphyRow { mbps: 1300, timing: Timing { lpx: 9, hs_exit: 16, clk_prepare: 11, clk_zero: 56, clk_post: 16, clk_trail: 12, hs_prepare: 12, hs_zero: 21, hs_trail: 15 } },
+    DphyRow { mbps: 1290, timing: Timing { lpx: 9, hs_exit: 16, clk_prepare: 11, clk_zero: 56, clk_post: 16, clk_trail: 12, hs_prepare: 12, hs_zero: 21, hs_trail: 15 } },
+    DphyRow { mbps: 1280, timing: Timing { lpx: 9, hs_exit: 16, clk_prepare: 11, clk_zero: 56, clk_post: 15, clk_trail: 11, hs_prepare: 12, hs_zero: 20, hs_trail: 14 } },
+    DphyRow { mbps: 1270, timing: Timing { lpx: 9, hs_exit: 15, clk_prepare: 11, clk_zero: 55, clk_post: 15, clk_trail: 11, hs_prepare: 12, hs_zero: 20, hs_trail: 14 } },
+    DphyRow { mbps: 1260, timing: Timing { lpx: 9, hs_exit: 15, clk_prepare: 11, clk_zero: 55, clk_post: 15, clk_trail: 11, hs_prepare: 12, hs_zero: 20, hs_trail: 14 } },
+    DphyRow { mbps: 1250, timing: Timing { lpx: 9, hs_exit: 15, clk_prepare: 11, clk_zero: 54, clk_post: 15, clk_trail: 11, hs_prepare: 11, hs_zero: 20, hs_trail: 14 } },
+    DphyRow { mbps: 1240, timing: Timing { lpx: 9, hs_exit: 15, clk_prepare: 11, clk_zero: 54, clk_post: 15, clk_trail: 11, hs_prepare: 11, hs_zero: 20, hs_trail: 14 } },
+    DphyRow { mbps: 1230, timing: Timing { lpx: 9, hs_exit: 15, clk_prepare: 11, clk_zero: 53, clk_post: 15, clk_trail: 11, hs_prepare: 11, hs_zero: 19, hs_trail: 14 } },
+    DphyRow { mbps: 1220, timing: Timing { lpx: 9, hs_exit: 15, clk_prepare: 10, clk_zero: 53, clk_post: 15, clk_trail: 11, hs_prepare: 11, hs_zero: 19, hs_trail: 14 } },
+    DphyRow { mbps: 1210, timing: Timing { lpx: 9, hs_exit: 15, clk_prepare: 10, clk_zero: 52, clk_post: 15, clk_trail: 11, hs_prepare: 11, hs_zero: 19, hs_trail: 14 } },
+    DphyRow { mbps: 1200, timing: Timing { lpx: 9, hs_exit: 15, clk_prepare: 10, clk_zero: 52, clk_post: 15, clk_trail: 11, hs_prepare: 11, hs_zero: 19, hs_trail: 14 } },
+    DphyRow { mbps: 1190, timing: Timing { lpx: 8, hs_exit: 14, clk_prepare: 10, clk_zero: 52, clk_post: 15, clk_trail: 11, hs_prepare: 11, hs_zero: 19, hs_trail: 14 } },
+    DphyRow { mbps: 1180, timing: Timing { lpx: 8, hs_exit: 14, clk_prepare: 10, clk_zero: 51, clk_post: 15, clk_trail: 11, hs_prepare: 11, hs_zero: 19, hs_trail: 13 } },
+    DphyRow { mbps: 1170, timing: Timing { lpx: 8, hs_exit: 14, clk_prepare: 10, clk_zero: 51, clk_post: 15, clk_trail: 10, hs_prepare: 11, hs_zero: 18, hs_trail: 13 } },
+    DphyRow { mbps: 1160, timing: Timing { lpx: 8, hs_exit: 14, clk_prepare: 10, clk_zero: 50, clk_post: 15, clk_trail: 10, hs_prepare: 11, hs_zero: 18, hs_trail: 13 } },
+    DphyRow { mbps: 1150, timing: Timing { lpx: 8, hs_exit: 14, clk_prepare: 10, clk_zero: 50, clk_post: 15, clk_trail: 10, hs_prepare: 11, hs_zero: 18, hs_trail: 13 } },
+    DphyRow { mbps: 1140, timing: Timing { lpx: 8, hs_exit: 14, clk_prepare: 10, clk_zero: 49, clk_post: 14, clk_trail: 10, hs_prepare: 10, hs_zero: 18, hs_trail: 13 } },
+    DphyRow { mbps: 1130, timing: Timing { lpx: 8, hs_exit: 14, clk_prepare: 10, clk_zero: 49, clk_post: 14, clk_trail: 10, hs_prepare: 10, hs_zero: 18, hs_trail: 13 } },
+    DphyRow { mbps: 1120, timing: Timing { lpx: 8, hs_exit: 14, clk_prepare: 10, clk_zero: 49, clk_post: 14, clk_trail: 10, hs_prepare: 10, hs_zero: 17, hs_trail: 13 } },
+    DphyRow { mbps: 1110, timing: Timing { lpx: 8, hs_exit: 13, clk_prepare: 9, clk_zero: 48, clk_post: 14, clk_trail: 10, hs_prepare: 10, hs_zero: 17, hs_trail: 13 } },
+    DphyRow { mbps: 1100, timing: Timing { lpx: 8, hs_exit: 13, clk_prepare: 9, clk_zero: 48, clk_post: 14, clk_trail: 10, hs_prepare: 10, hs_zero: 17, hs_trail: 13 } },
+    DphyRow { mbps: 1090, timing: Timing { lpx: 8, hs_exit: 13, clk_prepare: 9, clk_zero: 47, clk_post: 14, clk_trail: 10, hs_prepare: 10, hs_zero: 17, hs_trail: 13 } },
+    DphyRow { mbps: 1080, timing: Timing { lpx: 8, hs_exit: 13, clk_prepare: 9, clk_zero: 47, clk_post: 14, clk_trail: 10, hs_prepare: 10, hs_zero: 17, hs_trail: 13 } },
+    DphyRow { mbps: 1070, timing: Timing { lpx: 8, hs_exit: 13, clk_prepare: 9, clk_zero: 46, clk_post: 14, clk_trail: 10, hs_prepare: 10, hs_zero: 17, hs_trail: 12 } },
+    DphyRow { mbps: 1060, timing: Timing { lpx: 7, hs_exit: 13, clk_prepare: 9, clk_zero: 46, clk_post: 14, clk_trail: 10, hs_prepare: 10, hs_zero: 16, hs_trail: 12 } },
+    DphyRow { mbps: 1050, timing: Timing { lpx: 7, hs_exit: 13, clk_prepare: 9, clk_zero: 45, clk_post: 14, clk_trail: 9, hs_prepare: 10, hs_zero: 16, hs_trail: 12 } },
+    DphyRow { mbps: 1040, timing: Timing { lpx: 7, hs_exit: 13, clk_prepare: 9, clk_zero: 45, clk_post: 14, clk_trail: 9, hs_prepare: 10, hs_zero: 16, hs_trail: 12 } },
+    DphyRow { mbps: 1030, timing: Timing { lpx: 7, hs_exit: 12, clk_prepare: 9, clk_zero: 45, clk_post: 14, clk_trail: 9, hs_prepare: 9, hs_zero: 16, hs_trail: 12 } },
+    DphyRow { mbps: 1020, timing: Timing { lpx: 7, hs_exit: 12, clk_prepare: 9, clk_zero: 44, clk_post: 14, clk_trail: 9, hs_prepare: 9, hs_zero: 16, hs_trail: 12 } },
+    DphyRow { mbps: 1010, timing: Timing { lpx: 7, hs_exit: 12, clk_prepare: 8, clk_zero: 44, clk_post: 13, clk_trail: 9, hs_prepare: 9, hs_zero: 15, hs_trail: 12 } },
+    DphyRow { mbps: 1000, timing: Timing { lpx: 7, hs_exit: 12, clk_prepare: 8, clk_zero: 43, clk_post: 13, clk_trail: 9, hs_prepare: 9, hs_zero: 15, hs_trail: 12 } },
+    DphyRow { mbps: 990, timing: Timing { lpx: 7, hs_exit: 12, clk_prepare: 8, clk_zero: 43, clk_post: 13, clk_trail: 9, hs_prepare: 9, hs_zero: 15, hs_trail: 12 } },
+    DphyRow { mbps: 980, timing: Timing { lpx: 7, hs_exit: 12, clk_prepare: 8, clk_zero: 42, clk_post: 13, clk_trail: 9, hs_prepare: 9, hs_zero: 15, hs_trail: 12 } },
+    DphyRow { mbps: 970, timing: Timing { lpx: 7, hs_exit: 12, clk_prepare: 8, clk_zero: 42, clk_post: 13, clk_trail: 9, hs_prepare: 9, hs_zero: 15, hs_trail: 12 } },
+    DphyRow { mbps: 960, timing: Timing { lpx: 7, hs_exit: 12, clk_prepare: 8, clk_zero: 42, clk_post: 13, clk_trail: 9, hs_prepare: 9, hs_zero: 15, hs_trail: 11 } },
+    DphyRow { mbps: 950, timing: Timing { lpx: 7, hs_exit: 11, clk_prepare: 8, clk_zero: 41, clk_post: 13, clk_trail: 9, hs_prepare: 9, hs_zero: 14, hs_trail: 11 } },
+    DphyRow { mbps: 940, timing: Timing { lpx: 7, hs_exit: 11, clk_prepare: 8, clk_zero: 41, clk_post: 13, clk_trail: 8, hs_prepare: 9, hs_zero: 14, hs_trail: 11 } },
+    DphyRow { mbps: 930, timing: Timing { lpx: 6, hs_exit: 11, clk_prepare: 8, clk_zero: 40, clk_post: 13, clk_trail: 8, hs_prepare: 8, hs_zero: 14, hs_trail: 11 } },
+    DphyRow { mbps: 920, timing: Timing { lpx: 6, hs_exit: 11, clk_prepare: 8, clk_zero: 40, clk_post: 13, clk_trail: 8, hs_prepare: 8, hs_zero: 14, hs_trail: 11 } },
+    DphyRow { mbps: 910, timing: Timing { lpx: 6, hs_exit: 11, clk_prepare: 8, clk_zero: 39, clk_post: 13, clk_trail: 8, hs_prepare: 8, hs_zero: 14, hs_trail: 11 } },
+    DphyRow { mbps: 900, timing: Timing { lpx: 6, hs_exit: 11, clk_prepare: 7, clk_zero: 39, clk_post: 13, clk_trail: 8, hs_prepare: 8, hs_zero: 13, hs_trail: 11 } },
+    DphyRow { mbps: 890, timing: Timing { lpx: 6, hs_exit: 11, clk_prepare: 7, clk_zero: 38, clk_post: 13, clk_trail: 8, hs_prepare: 8, hs_zero: 13, hs_trail: 11 } },
+    DphyRow { mbps: 880, timing: Timing { lpx: 6, hs_exit: 11, clk_prepare: 7, clk_zero: 38, clk_post: 12, clk_trail: 8, hs_prepare: 8, hs_zero: 13, hs_trail: 11 } },
+    DphyRow { mbps: 870, timing: Timing { lpx: 6, hs_exit: 10, clk_prepare: 7, clk_zero: 38, clk_post: 12, clk_trail: 8, hs_prepare: 8, hs_zero: 13, hs_trail: 11 } },
+    DphyRow { mbps: 860, timing: Timing { lpx: 6, hs_exit: 10, clk_prepare: 7, clk_zero: 37, clk_post: 12, clk_trail: 8, hs_prepare: 8, hs_zero: 13, hs_trail: 11 } },
+    DphyRow { mbps: 850, timing: Timing { lpx: 6, hs_exit: 10, clk_prepare: 7, clk_zero: 37, clk_post: 12, clk_trail: 8, hs_prepare: 8, hs_zero: 13, hs_trail: 10 } },
+    DphyRow { mbps: 840, timing: Timing { lpx: 6, hs_exit: 10, clk_prepare: 7, clk_zero: 36, clk_post: 12, clk_trail: 8, hs_prepare: 8, hs_zero: 12, hs_trail: 10 } },
+    DphyRow { mbps: 830, timing: Timing { lpx: 6, hs_exit: 10, clk_prepare: 7, clk_zero: 36, clk_post: 12, clk_trail: 8, hs_prepare: 8, hs_zero: 12, hs_trail: 10 } },
+    DphyRow { mbps: 820, timing: Timing { lpx: 6, hs_exit: 10, clk_prepare: 7, clk_zero: 35, clk_post: 12, clk_trail: 7, hs_prepare: 7, hs_zero: 12, hs_trail: 10 } },
+    DphyRow { mbps: 810, timing: Timing { lpx: 6, hs_exit: 10, clk_prepare: 7, clk_zero: 35, clk_post: 12, clk_trail: 7, hs_prepare: 7, hs_zero: 12, hs_trail: 10 } },
+    DphyRow { mbps: 800, timing: Timing { lpx: 6, hs_exit: 10, clk_prepare: 7, clk_zero: 35, clk_post: 12, clk_trail: 7, hs_prepare: 7, hs_zero: 12, hs_trail: 10 } },
+    DphyRow { mbps: 790, timing: Timing { lpx: 5, hs_exit: 9, clk_prepare: 6, clk_zero: 34, clk_post: 12, clk_trail: 7, hs_prepare: 7, hs_zero: 11, hs_trail: 10 } },
+    DphyRow { mbps: 780, timing: Timing { lpx: 5, hs_exit: 9, clk_prepare: 6, clk_zero: 34, clk_post: 12, clk_trail: 7, hs_prepare: 7, hs_zero: 11, hs_trail: 10 } },
+    DphyRow { mbps: 770, timing: Timing { lpx: 5, hs_exit: 9, clk_prepare: 6, clk_zero: 33, clk_post: 12, clk_trail: 7, hs_prepare: 7, hs_zero: 11, hs_trail: 10 } },
+    DphyRow { mbps: 760, timing: Timing { lpx: 5, hs_exit: 9, clk_prepare: 6, clk_zero: 33, clk_post: 12, clk_trail: 7, hs_prepare: 7, hs_zero: 11, hs_trail: 10 } },
+    DphyRow { mbps: 750, timing: Timing { lpx: 5, hs_exit: 9, clk_prepare: 6, clk_zero: 32, clk_post: 12, clk_trail: 7, hs_prepare: 7, hs_zero: 11, hs_trail: 9 } },
+    DphyRow { mbps: 740, timing: Timing { lpx: 5, hs_exit: 9, clk_prepare: 6, clk_zero: 32, clk_post: 11, clk_trail: 7, hs_prepare: 7, hs_zero: 11, hs_trail: 9 } },
+    DphyRow { mbps: 730, timing: Timing { lpx: 5, hs_exit: 9, clk_prepare: 6, clk_zero: 31, clk_post: 11, clk_trail: 7, hs_prepare: 7, hs_zero: 10, hs_trail: 9 } },
+    DphyRow { mbps: 720, timing: Timing { lpx: 5, hs_exit: 9, clk_prepare: 6, clk_zero: 31, clk_post: 11, clk_trail: 7, hs_prepare: 6, hs_zero: 10, hs_trail: 9 } },
+    DphyRow { mbps: 710, timing: Timing { lpx: 5, hs_exit: 8, clk_prepare: 6, clk_zero: 31, clk_post: 11, clk_trail: 6, hs_prepare: 6, hs_zero: 10, hs_trail: 9 } },
+    DphyRow { mbps: 700, timing: Timing { lpx: 5, hs_exit: 8, clk_prepare: 6, clk_zero: 30, clk_post: 11, clk_trail: 6, hs_prepare: 6, hs_zero: 10, hs_trail: 9 } },
+    DphyRow { mbps: 690, timing: Timing { lpx: 5, hs_exit: 8, clk_prepare: 5, clk_zero: 30, clk_post: 11, clk_trail: 6, hs_prepare: 6, hs_zero: 10, hs_trail: 9 } },
+    DphyRow { mbps: 680, timing: Timing { lpx: 5, hs_exit: 8, clk_prepare: 5, clk_zero: 29, clk_post: 11, clk_trail: 6, hs_prepare: 6, hs_zero: 9, hs_trail: 9 } },
+    DphyRow { mbps: 670, timing: Timing { lpx: 5, hs_exit: 8, clk_prepare: 5, clk_zero: 29, clk_post: 11, clk_trail: 6, hs_prepare: 6, hs_zero: 9, hs_trail: 9 } },
+    DphyRow { mbps: 660, timing: Timing { lpx: 4, hs_exit: 8, clk_prepare: 5, clk_zero: 28, clk_post: 11, clk_trail: 6, hs_prepare: 6, hs_zero: 9, hs_trail: 9 } },
+    DphyRow { mbps: 650, timing: Timing { lpx: 4, hs_exit: 8, clk_prepare: 5, clk_zero: 28, clk_post: 11, clk_trail: 6, hs_prepare: 6, hs_zero: 9, hs_trail: 9 } },
+    DphyRow { mbps: 640, timing: Timing { lpx: 4, hs_exit: 8, clk_prepare: 5, clk_zero: 28, clk_post: 11, clk_trail: 6, hs_prepare: 6, hs_zero: 9, hs_trail: 8 } },
+    DphyRow { mbps: 630, timing: Timing { lpx: 4, hs_exit: 7, clk_prepare: 5, clk_zero: 27, clk_post: 11, clk_trail: 6, hs_prepare: 6, hs_zero: 9, hs_trail: 8 } },
+    DphyRow { mbps: 620, timing: Timing { lpx: 4, hs_exit: 7, clk_prepare: 5, clk_zero: 27, clk_post: 11, clk_trail: 6, hs_prepare: 6, hs_zero: 8, hs_trail: 8 } },
+    DphyRow { mbps: 610, timing: Timing { lpx: 4, hs_exit: 7, clk_prepare: 5, clk_zero: 26, clk_post: 10, clk_trail: 6, hs_prepare: 5, hs_zero: 8, hs_trail: 8 } },
+    DphyRow { mbps: 600, timing: Timing { lpx: 4, hs_exit: 7, clk_prepare: 5, clk_zero: 26, clk_post: 10, clk_trail: 6, hs_prepare: 5, hs_zero: 8, hs_trail: 8 } },
+    DphyRow { mbps: 590, timing: Timing { lpx: 4, hs_exit: 7, clk_prepare: 5, clk_zero: 25, clk_post: 10, clk_trail: 5, hs_prepare: 5, hs_zero: 8, hs_trail: 8 } },
+    DphyRow { mbps: 580, timing: Timing { lpx: 4, hs_exit: 7, clk_prepare: 4, clk_zero: 25, clk_post: 10, clk_trail: 5, hs_prepare: 5, hs_zero: 8, hs_trail: 8 } },
+    DphyRow { mbps: 570, timing: Timing { lpx: 4, hs_exit: 7, clk_prepare: 4, clk_zero: 24, clk_post: 10, clk_trail: 5, hs_prepare: 5, hs_zero: 7, hs_trail: 8 } },
+    DphyRow { mbps: 560, timing: Timing { lpx: 4, hs_exit: 7, clk_prepare: 4, clk_zero: 24, clk_post: 10, clk_trail: 5, hs_prepare: 5, hs_zero: 7, hs_trail: 8 } },
+    DphyRow { mbps: 550, timing: Timing { lpx: 4, hs_exit: 6, clk_prepare: 4, clk_zero: 24, clk_post: 10, clk_trail: 5, hs_prepare: 5, hs_zero: 7, hs_trail: 8 } },
+    DphyRow { mbps: 540, timing: Timing { lpx: 4, hs_exit: 6, clk_prepare: 4, clk_zero: 23, clk_post: 10, clk_trail: 5, hs_prepare: 5, hs_zero: 7, hs_trail: 8 } },
+    DphyRow { mbps: 530, timing: Timing { lpx: 3, hs_exit: 6, clk_prepare: 4, clk_zero: 23, clk_post: 10, clk_trail: 5, hs_prepare: 5, hs_zero: 7, hs_trail: 7 } },
+    DphyRow { mbps: 520, timing: Timing { lpx: 3, hs_exit: 6, clk_prepare: 4, clk_zero: 22, clk_post: 10, clk_trail: 5, hs_prepare: 5, hs_zero: 7, hs_trail: 7 } },
+    DphyRow { mbps: 510, timing: Timing { lpx: 3, hs_exit: 6, clk_prepare: 4, clk_zero: 22, clk_post: 10, clk_trail: 5, hs_prepare: 5, hs_zero: 6, hs_trail: 7 } },
+    DphyRow { mbps: 500, timing: Timing { lpx: 3, hs_exit: 6, clk_prepare: 4, clk_zero: 21, clk_post: 10, clk_trail: 5, hs_prepare: 4, hs_zero: 6, hs_trail: 7 } },
+    DphyRow { mbps: 490, timing: Timing { lpx: 3, hs_exit: 6, clk_prepare: 4, clk_zero: 21, clk_post: 10, clk_trail: 5, hs_prepare: 4, hs_zero: 6, hs_trail: 7 } },
+    DphyRow { mbps: 480, timing: Timing { lpx: 3, hs_exit: 6, clk_prepare: 4, clk_zero: 21, clk_post: 9, clk_trail: 4, hs_prepare: 4, hs_zero: 6, hs_trail: 7 } },
+    DphyRow { mbps: 470, timing: Timing { lpx: 3, hs_exit: 5, clk_prepare: 3, clk_zero: 20, clk_post: 9, clk_trail: 4, hs_prepare: 4, hs_zero: 6, hs_trail: 7 } },
+    DphyRow { mbps: 460, timing: Timing { lpx: 3, hs_exit: 5, clk_prepare: 3, clk_zero: 20, clk_post: 9, clk_trail: 4, hs_prepare: 4, hs_zero: 5, hs_trail: 7 } },
+    DphyRow { mbps: 450, timing: Timing { lpx: 3, hs_exit: 5, clk_prepare: 3, clk_zero: 19, clk_post: 9, clk_trail: 4, hs_prepare: 4, hs_zero: 5, hs_trail: 7 } },
+    DphyRow { mbps: 440, timing: Timing { lpx: 3, hs_exit: 5, clk_prepare: 3, clk_zero: 19, clk_post: 9, clk_trail: 4, hs_prepare: 4, hs_zero: 5, hs_trail: 7 } },
+    DphyRow { mbps: 430, timing: Timing { lpx: 3, hs_exit: 5, clk_prepare: 3, clk_zero: 18, clk_post: 9, clk_trail: 4, hs_prepare: 4, hs_zero: 5, hs_trail: 7 } },
+    DphyRow { mbps: 420, timing: Timing { lpx: 3, hs_exit: 5, clk_prepare: 3, clk_zero: 18, clk_post: 9, clk_trail: 4, hs_prepare: 4, hs_zero: 5, hs_trail: 6 } },
+    DphyRow { mbps: 410, timing: Timing { lpx: 3, hs_exit: 5, clk_prepare: 3, clk_zero: 17, clk_post: 9, clk_trail: 4, hs_prepare: 4, hs_zero: 5, hs_trail: 6 } },
+    DphyRow { mbps: 400, timing: Timing { lpx: 3, hs_exit: 5, clk_prepare: 3, clk_zero: 17, clk_post: 9, clk_trail: 4, hs_prepare: 3, hs_zero: 4, hs_trail: 6 } },
+    DphyRow { mbps: 390, timing: Timing { lpx: 2, hs_exit: 4, clk_prepare: 3, clk_zero: 17, clk_post: 9, clk_trail: 4, hs_prepare: 3, hs_zero: 4, hs_trail: 6 } },
+    DphyRow { mbps: 380, timing: Timing { lpx: 2, hs_exit: 4, clk_prepare: 3, clk_zero: 16, clk_post: 9, clk_trail: 4, hs_prepare: 3, hs_zero: 4, hs_trail: 6 } },
+    DphyRow { mbps: 370, timing: Timing { lpx: 2, hs_exit: 4, clk_prepare: 2, clk_zero: 16, clk_post: 9, clk_trail: 3, hs_prepare: 3, hs_zero: 4, hs_trail: 6 } },
+    DphyRow { mbps: 360, timing: Timing { lpx: 2, hs_exit: 4, clk_prepare: 2, clk_zero: 15, clk_post: 9, clk_trail: 3, hs_prepare: 3, hs_zero: 4, hs_trail: 6 } },
+    DphyRow { mbps: 350, timing: Timing { lpx: 2, hs_exit: 4, clk_prepare: 2, clk_zero: 15, clk_post: 9, clk_trail: 3, hs_prepare: 3, hs_zero: 3, hs_trail: 6 } },
+    DphyRow { mbps: 340, timing: Timing { lpx: 2, hs_exit: 4, clk_prepare: 2, clk_zero: 14, clk_post: 8, clk_trail: 3, hs_prepare: 3, hs_zero: 3, hs_trail: 6 } },
+    DphyRow { mbps: 330, timing: Timing { lpx: 2, hs_exit: 4, clk_prepare: 2, clk_zero: 14, clk_post: 8, clk_trail: 3, hs_prepare: 3, hs_zero: 3, hs_trail: 6 } },
+    DphyRow { mbps: 320, timing: Timing { lpx: 2, hs_exit: 4, clk_prepare: 2, clk_zero: 14, clk_post: 8, clk_trail: 3, hs_prepare: 3, hs_zero: 3, hs_trail: 5 } },
+    DphyRow { mbps: 310, timing: Timing { lpx: 2, hs_exit: 3, clk_prepare: 2, clk_zero: 13, clk_post: 8, clk_trail: 3, hs_prepare: 3, hs_zero: 3, hs_trail: 5 } },
+    DphyRow { mbps: 300, timing: Timing { lpx: 2, hs_exit: 3, clk_prepare: 2, clk_zero: 13, clk_post: 8, clk_trail: 3, hs_prepare: 3, hs_zero: 3, hs_trail: 5 } },
+    DphyRow { mbps: 290, timing: Timing { lpx: 2, hs_exit: 3, clk_prepare: 2, clk_zero: 12, clk_post: 8, clk_trail: 3, hs_prepare: 2, hs_zero: 2, hs_trail: 5 } },
+    DphyRow { mbps: 280, timing: Timing { lpx: 2, hs_exit: 3, clk_prepare: 2, clk_zero: 12, clk_post: 8, clk_trail: 3, hs_prepare: 2, hs_zero: 2, hs_trail: 5 } },
+    DphyRow { mbps: 270, timing: Timing { lpx: 2, hs_exit: 3, clk_prepare: 2, clk_zero: 11, clk_post: 8, clk_trail: 3, hs_prepare: 2, hs_zero: 2, hs_trail: 5 } },
+    DphyRow { mbps: 260, timing: Timing { lpx: 1, hs_exit: 3, clk_prepare: 1, clk_zero: 11, clk_post: 8, clk_trail: 3, hs_prepare: 2, hs_zero: 2, hs_trail: 5 } },
+    DphyRow { mbps: 250, timing: Timing { lpx: 1, hs_exit: 3, clk_prepare: 1, clk_zero: 10, clk_post: 8, clk_trail: 2, hs_prepare: 2, hs_zero: 2, hs_trail: 5 } },
+    DphyRow { mbps: 240, timing: Timing { lpx: 1, hs_exit: 3, clk_prepare: 1, clk_zero: 9, clk_post: 8, clk_trail: 2, hs_prepare: 2, hs_zero: 1, hs_trail: 5 } },
+    DphyRow { mbps: 230, timing: Timing { lpx: 1, hs_exit: 2, clk_prepare: 1, clk_zero: 8, clk_post: 8, clk_trail: 2, hs_prepare: 2, hs_zero: 1, hs_trail: 5 } },
+    DphyRow { mbps: 220, timing: Timing { lpx: 1, hs_exit: 2, clk_prepare: 1, clk_zero: 8, clk_post: 8, clk_trail: 2, hs_prepare: 2, hs_zero: 1, hs_trail: 5 } },
+    DphyRow { mbps: 210, timing: Timing { lpx: 1, hs_exit: 2, clk_prepare: 1, clk_zero: 7, clk_post: 7, clk_trail: 2, hs_prepare: 2, hs_zero: 1, hs_trail: 4 } },
+    DphyRow { mbps: 200, timing: Timing { lpx: 1, hs_exit: 2, clk_prepare: 1, clk_zero: 7, clk_post: 7, clk_trail: 2, hs_prepare: 2, hs_zero: 1, hs_trail: 4 } },
+    DphyRow { mbps: 190, timing: Timing { lpx: 1, hs_exit: 2, clk_prepare: 1, clk_zero: 7, clk_post: 7, clk_trail: 2, hs_prepare: 1, hs_zero: 1, hs_trail: 4 } },
+    DphyRow { mbps: 180, timing: Timing { lpx: 1, hs_exit: 2, clk_prepare: 1, clk_zero: 6, clk_post: 7, clk_trail: 2, hs_prepare: 1, hs_zero: 0, hs_trail: 4 } },
+    DphyRow { mbps: 170, timing: Timing { lpx: 1, hs_exit: 2, clk_prepare: 1, clk_zero: 6, clk_post: 7, clk_trail: 2, hs_prepare: 1, hs_zero: 0, hs_trail: 4 } },
+    DphyRow { mbps: 160, timing: Timing { lpx: 1, hs_exit: 2, clk_prepare: 1, clk_zero: 6, clk_post: 7, clk_trail: 2, hs_prepare: 1, hs_zero: 0, hs_trail: 4 } },
+    DphyRow { mbps: 150, timing: Timing { lpx: 1, hs_exit: 1, clk_prepare: 0, clk_zero: 5, clk_post: 7, clk_trail: 2, hs_prepare: 1, hs_zero: 0, hs_trail: 4 } },
+    DphyRow { mbps: 140, timing: Timing { lpx: 1, hs_exit: 1, clk_prepare: 0, clk_zero: 5, clk_post: 7, clk_trail: 1, hs_prepare: 1, hs_zero: 0, hs_trail: 4 } },
+    DphyRow { mbps: 130, timing: Timing { lpx: 0, hs_exit: 1, clk_prepare: 0, clk_zero: 4, clk_post: 7, clk_trail: 1, hs_prepare: 1, hs_zero: 0, hs_trail: 4 } },
+    DphyRow { mbps: 120, timing: Timing { lpx: 0, hs_exit: 1, clk_prepare: 0, clk_zero: 4, clk_post: 7, clk_trail: 1, hs_prepare: 1, hs_zero: 0, hs_trail: 4 } },
+    DphyRow { mbps: 110, timing: Timing { lpx: 0, hs_exit: 1, clk_prepare: 0, clk_zero: 3, clk_post: 7, clk_trail: 1, hs_prepare: 0, hs_zero: 0, hs_trail: 4 } },
+    DphyRow { mbps: 100, timing: Timing { lpx: 0, hs_exit: 1, clk_prepare: 0, clk_zero: 3, clk_post: 7, clk_trail: 1, hs_prepare: 0, hs_zero: 0, hs_trail: 3 } },
+    DphyRow { mbps: 90, timing: Timing { lpx: 0, hs_exit: 1, clk_prepare: 0, clk_zero: 2, clk_post: 7, clk_trail: 1, hs_prepare: 0, hs_zero: 0, hs_trail: 3 } },
+    DphyRow { mbps: 80, timing: Timing { lpx: 0, hs_exit: 1, clk_prepare: 0, clk_zero: 2, clk_post: 6, clk_trail: 1, hs_prepare: 0, hs_zero: 0, hs_trail: 3 } },
+];
+
+/// The i.MX 8M Plus's DSIM (the behaviour before the variants).
+pub const IMX8MP: Variant =
+    Variant { base: 0x32E6_0000, margin_permille: LINK_MARGIN_PERMILLE, esc_default_hz: ESC_MAX, dphy_rows: &[] };
+
+/// The i.MX 8M Nano's DSIM; the PLL reference is the caller's
+/// (`mode_fit::IMX8MN_DSIM_REF_HZ`, 12 MHz, for NXP's clock plan).
+pub const IMX8MN: Variant =
+    Variant { base: 0x32E1_0000, margin_permille: 0, esc_default_hz: 20_000_000, dphy_rows: &NXP_LN14LPP_V1P2 };
+
+/// The D-PHY timings `v` runs at a lane rate of `rate` bit/s: a row of
+/// [`Variant::dphy_rows`] found the way NXP's `sec_mipi_dsim_config_dphy`
+/// finds it (sec-dsim.c:1006-1035): the key is the rate in kHz rounded up
+/// (`bit_clk`), then in MHz to nearest; the table, descending, is searched
+/// with the kernel's `bsearch` and `dphy_timing_default_cmp` (a row within 5
+/// MHz matches; sec_mipi_dsim.h:83-100), so a key exactly 5 MHz from two rows
+/// gets the one the search probes first, as there. No row (an empty table, or
+/// a rate outside 75-2105 MHz) gets [`dphy_timing::compute`]'s minimums. A
+/// row is taken only for a rate inside the PHY's range.
+///
+/// Not taken over: NXP's halving of the key for 1280x720@60 on two lanes
+/// (sec-dsim.c:1019-1033), a fine tuning for that one mode.
+pub fn dphy_timing_for(v: &Variant, rate: u32) -> Result<Timing, i32> {
+    if !(dphy_timing::RATE_MIN..=dphy_timing::RATE_MAX).contains(&rate) {
+        return Err(-EINVAL);
+    }
+    let key = (rate.div_ceil(1000) + 500) / 1000;
+    // the kernel's bsearch (lib/bsearch.c) over a descending table
+    let (mut base, mut num) = (0usize, v.dphy_rows.len());
+    while num > 0 {
+        let pivot = base + (num >> 1);
+        let row = &v.dphy_rows[pivot];
+        if row.mbps.abs_diff(key) <= 5 {
+            return Ok(row.timing);
+        }
+        if key < row.mbps {
+            base = pivot + 1;
+            num -= 1;
+        }
+        num >>= 1;
+    }
+    dphy_timing::compute(rate)
 }
 
 fn blank_wc(pixels: u32, byte_hz: u32, pixel_hz: u32) -> u32 {
@@ -297,8 +653,19 @@ fn blank_wc(pixels: u32, byte_hz: u32, pixel_hz: u32) -> u32 {
 
 /// Everything [`attach`] writes, computed and range-checked before any write.
 pub fn plan(l: &Link) -> Result<Plan, i32> {
+    plan_for(&IMX8MP, l)
+}
+
+/// [`plan`] for `v`'s DSIM.
+pub fn plan_for(v: &Variant, l: &Link) -> Result<Plan, i32> {
     let m = &l.mode;
     m.check()?;
+    // a video link, and burst or sync pulses, not both (`SyncInform`: "pulse
+    // mode is non-burst only"; sec-dsim.c:458-463 refuses the pair too)
+    let both = dsi_flags::MODE_VIDEO_BURST | dsi_flags::MODE_VIDEO_SYNC_PULSE;
+    if l.flags & dsi_flags::MODE_VIDEO == 0 || l.flags & both == both {
+        return Err(-EINVAL);
+    }
     if !(1..=4).contains(&l.lanes) || m.hactive > 2047 || m.vactive > 2047 {
         return Err(-EINVAL);
     }
@@ -307,15 +674,15 @@ pub fn plan(l: &Link) -> Result<Plan, i32> {
         return Err(-EINVAL);
     }
     // 24 bits a pixel over `lanes` lanes, and the packet overhead's margin
-    let need = min_lane_rate(m.pixel_clock_hz, l.lanes);
+    let need = min_lane_rate_for(v, m.pixel_clock_hz, l.lanes);
     let pms = if l.lane_rate_hz != 0 {
         pll_pms(l.pll_ref_hz, l.lane_rate_hz)?
     } else {
         pll_pms_at_least(l.pll_ref_hz, u32::try_from(need).map_err(|_| -EINVAL)?)?
     };
-    let timing = dphy_timing::compute(pms.fout_hz)?;
+    let timing = dphy_timing_for(v, pms.fout_hz)?;
     let byte_hz = pms.fout_hz / 8;
-    let esc_max = if l.esc_max_hz == 0 { ESC_MAX } else { l.esc_max_hz.min(ESC_MAX) };
+    let esc_max = if l.esc_max_hz == 0 { v.esc_default_hz } else { l.esc_max_hz }.min(ESC_MAX);
     let esc_div = byte_hz.div_ceil(esc_max);
     if esc_div == 0 || esc_div > 0xffff {
         return Err(-EINVAL);
@@ -397,10 +764,15 @@ pub fn clkctrl(p: &Plan, lanes: u32) -> u32 {
         | field(r::dsi_clkctrl::ESCPRESCALER_MASK, p.esc_div)
 }
 
-/// `CONFIG` for a 24-bit RGB video link.
-pub fn config(lanes: u32, burst: bool) -> u32 {
-    r::dsi_config::VIDEOMODE_MASK
-        | if burst { r::dsi_config::BURSTMODE_MASK } else { 0 }
+/// `CONFIG` for a 24-bit RGB link to a device that asks for `flags`
+/// ([`dsi_flags`]).
+pub fn config(lanes: u32, flags: u32) -> u32 {
+    let set = |flag, mask| if flags & flag != 0 { mask } else { 0 };
+    set(dsi_flags::MODE_VIDEO, r::dsi_config::VIDEOMODE_MASK)
+        | set(dsi_flags::MODE_VIDEO_BURST, r::dsi_config::BURSTMODE_MASK)
+        | set(dsi_flags::MODE_VIDEO_SYNC_PULSE, r::dsi_config::SYNCINFORM_MASK)
+        | set(dsi_flags::MODE_NO_EOT_PACKET, r::dsi_config::EOT_R03_MASK)
+        | set(dsi_flags::MODE_VIDEO_HSE, r::dsi_config::HSEDISABLEMODE_MASK)
         | field(r::dsi_config::MAINPIXFORMAT_MASK, 0b111)
         | field(r::dsi_config::NUMOFDATLANE_MASK, lanes - 1)
         | field(r::dsi_config::LANEEN_MASK, (lane_bits(lanes) << 1) | 1)
@@ -414,8 +786,13 @@ pub fn config(lanes: u32, burst: bool) -> u32 {
 /// (soc::imx8mp::media), and the pixel clock must run (RM Table 13-26 case
 /// 16: the software reset is synchronous).
 pub fn attach(m: &impl Mmio, base: usize, env: &impl Env, l: &Link) -> Result<Plan, Failed> {
+    attach_for(&IMX8MP, m, base, env, l)
+}
+
+/// [`attach`] for `v`'s DSIM (`base` is `v.base` or the test model's).
+pub fn attach_for(v: &Variant, m: &impl Mmio, base: usize, env: &impl Env, l: &Link) -> Result<Plan, Failed> {
     let at = |step| move |errno| Failed { step, errno };
-    let p = plan(l).map_err(at(step::PLAN))?;
+    let p = plan_for(v, l).map_err(at(step::PLAN))?;
 
     // Table 13-26 case 16: the PLL with the escape prescaler, then reset.
     wr(m, base, r::DSI_PLLTMR, p.plltmr);
@@ -473,7 +850,7 @@ pub fn attach(m: &impl Mmio, base: usize, env: &impl Env, l: &Link) -> Result<Pl
 
     // the lanes on; every data lane and the clock lane in stop state (or the
     // clock lane already in HS: TxRequestHsClk is set)
-    wr(m, base, r::DSI_CONFIG, config(l.lanes, l.burst));
+    wr(m, base, r::DSI_CONFIG, config(l.lanes, l.flags));
     let dat = field(r::dsi_status::STOPSTATEDAT_MASK, lane_bits(l.lanes));
     if !poll(m, base, env, LANE_WAIT_US, |rd| {
         let s = rd(r::DSI_STATUS);
@@ -566,5 +943,9 @@ pub fn programmed_pms(m: &impl Mmio, base: usize, fin: u32) -> Option<Pms> {
     Some(p)
 }
 
+#[cfg(test)]
+mod imx8mn_tests;
+#[cfg(any(feature = "imx8mn", test))]
+pub mod mode_fit;
 #[cfg(test)]
 mod tests;

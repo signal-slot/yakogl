@@ -68,7 +68,10 @@ class Rules(unittest.TestCase):
 
         old = blend_indices()
         got = {}
-        for (_, _, static), t in zip(gen_nir_tables.RULE_PASSES, gen_nir_tables.rule_tables(mesa())):
+        for (name, _, static), t in zip(gen_nir_tables.RULE_PASSES, gen_nir_tables.rule_tables(mesa())):
+            # a pass Mesa runs on Bifrost only is no blend shader's on the G610
+            if name in gen_nir_tables.BIFROST_ONLY:
+                continue
             got[static] = [pt for pt, x, _, _, stages in t.rules
                            if stages & fs and all(blend(e) for e in mesa()._expr_ops(x.search))]
         self.assertEqual(got, old)
@@ -104,7 +107,8 @@ class Rules(unittest.TestCase):
                 self.same(t, r, x.replace)
 
     def test_the_counts_add_up(self):
-        want = {'nir_opt_algebraic': 506, 'nir_opt_algebraic_late': 232, 'bifrost_nir_lower_algebraic_late': 70}
+        want = {'nir_opt_algebraic': 506, 'nir_opt_algebraic_late': 232, 'bifrost_nir_lower_algebraic_late': 70,
+                'bifrost_nir_opt_boolean_bitwise': 0}
         for t in gen_nir_tables.rule_tables(mesa()):
             p = dict(mesa().passes)[t.name]
             self.assertEqual(t.dropped_cond, want[t.name])

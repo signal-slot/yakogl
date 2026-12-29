@@ -1,0 +1,38 @@
+shader: MESA_SHADER_FRAGMENT
+source_blake3: {0x7e5f5475, 0x9657f554, 0xe72a3210, 0x67f51b8b, 0x2b3c53a6, 0x6df2bfd0, 0x471fa8b5, 0x7e041fce}
+prev_stage: MESA_SHADER_VERTEX
+outputs_written: 4
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+known_interpolation_qualifiers: true
+decl_var system INTERP_MODE_FLAT none bool gl_FrontFacing (SYSTEM_VALUE_FRONT_FACE)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 fragColor (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    1      %0 = load_const (false)
+    32x4   %1 = load_const (0x00000000, 0x3f800000, 0x00000000, 0x3f800000) = (0.000000, 1.000000, 0.000000, 1.000000)
+    32x4   %2 = load_const (0x3f800000, 0x00000000, 0x00000000, 0x3f800000) = (1.000000, 0.000000, 0.000000, 1.000000)
+    32     %3 = deref_var &gl_FrontFacing (system bool)
+    1      %4 = @load_deref (%3) (access=none)
+                // succs: b1 b2
+    if %4 {
+        block b1:   // preds: b0
+        32x4   %5 = mov %1 (0x0, 0x3f800000, 0x0, 0x3f800000)
+                    // succs: b3
+    } else {
+        block b2:   // preds: b0
+        32x4   %6 = mov %2 (0x3f800000, 0x0, 0x0, 0x3f800000)
+                    // succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32x4   %7 = phi b1: %5, b2: %6
+    32     %8 = deref_var &fragColor (shader_out mediump vec4)
+    32x4   %9 = mov %7
+                @store_deref (%8, %9) (wrmask=xyzw, access=none)
+                // succs: b4
+    block b4:
+}
+

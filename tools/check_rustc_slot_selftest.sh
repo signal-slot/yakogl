@@ -75,7 +75,8 @@ for c in m.CLASSES:
 check "table: a class names a crate no package of the workspace has: $(printf '%s' "$names" | tr '\n' ';')" \
   test -z "$names"
 # Each crate of the library takes its own class, the facade and the small
-# crates `other`; a crate's unit-test binary and its library are told apart.
+# crates `other`; a crate's unit-test binary and its library are told apart,
+# and the C archive of the Mali from the other GPUs' (`archive-mali`).
 classes=$(cd tools && python3 -c '
 import check_rustc_slot as m
 for a in (["--crate-name", "yakogl_shaderc_mali", "--test", "src/shaderc/online/mali/lib.rs"],
@@ -92,11 +93,12 @@ for a in (["--crate-name", "yakogl_shaderc_mali", "--test", "src/shaderc/online/
           ["--crate-name", "yakogl", "--test", "src/lib.rs"],
           ["--crate-name", "yakogl_core", "--test", "src/core/lib.rs"],
           ["--crate-name", "yakogl_capi", "capi/src/lib.rs"],
+          ["--crate-name", "yakogl_capi", "--cfg", "feature=\"gpu-mali\"", "capi/src/lib.rs"],
           ["--crate-name", "usc_limits", "--test", "tests/usc_limits.rs"]):
     print(m.units_of(a)[3][0], end=" ")
 ')
 expect "classes: each crate of the library and kind of compile" \
-  '^shaderc-mali-unit-test shaderc-mali shaderc-unit-test shaderc gl-unit-test gl mali-unit-test vivante-unit-test pvr-unit-test v3d-unit-test other other other archive test-crate $' \
+  '^shaderc-mali-unit-test shaderc-mali shaderc-unit-test shaderc gl-unit-test gl mali-unit-test vivante-unit-test pvr-unit-test v3d-unit-test other other other archive archive-mali test-crate $' \
   "$classes"
 
 # A fake compiler classed as a build script (the smallest class) that holds
@@ -154,8 +156,18 @@ if command -v flock > /dev/null; then
     queued &
     pids="$pids $!"
   done
-  sleep 0.8
-  waiting=$(ps -eo args= | grep -F -- "$abs/hold.sh 1 1 --crate-name" | grep -v grep)
+  # Look until the two that wait behind the head of the queue are in
+  # flock(1), not once after a fixed sleep: on a busy runner the wrappers
+  # take longer than any fixed sleep to start and exec flock. The state
+  # lasts while the first compiler runs; the deadline only bounds a broken
+  # wrapper (one that never execs flock).
+  deadline=$((SECONDS + 60))
+  while :; do
+    waiting=$(ps -eo args= | grep -F -- "$abs/hold.sh 1 1 --crate-name" | grep -v grep)
+    [ "$(grep -c '^flock ' <<<"$waiting")" -ge 2 ] && break
+    [ "$SECONDS" -ge "$deadline" ] && break
+    sleep 0.05
+  done
   check "waiting: the compilers that wait for the queue are flock(1): $(grep -c '^flock ' <<<"$waiting") of them" \
     test "$(grep -c '^flock ' <<<"$waiting")" -ge 2
   check "waiting: at most the running compiler's and the head of the queue are this program: $(grep -c 'python.*check_rustc_slot.py' <<<"$(grep -v '^flock ' <<<"$waiting")")" \
@@ -173,21 +185,23 @@ if command -v flock > /dev/null; then
   check "waiting: the compilers ran one at a time ($overlaps runs start inside another)" test "$overlaps" -eq 0
 fi
 
-# check.sh fails the row of a compiler above its class, and says what to do;
-# the control row (inside its class) passes.
+# check.sh names a compiler above its class, in the row's place and in the
+# summary, and says what to do; the row passes all the same (the compile is
+# right). The control row (inside its class) passes with no such line.
 demo() {
   env -u YAKOGL_CHECK_JOBS -u MAKEFLAGS -u CARGO_MAKEFLAGS YAKOGL_CHECK_MEM_BUDGET_MB=999999 \
     YAKOGL_CHECK_TIMES="$abs/times.tsv" YAKOGL_DEMO_ROW="\"\$RUSTC_WRAPPER\" '$abs/hold.sh' $1 $2 --crate-name build_script_probe build.rs" \
     tools/check.sh --jobs 2 --pool-demo "$dir" 2>&1 | sed 's/\x1b\[[0-9;]*m//g'
 }
 out=$(demo "$half" 2)
-expect "row: a compiler above its class fails its row" '^FAIL  demo    extra' "$out"
-expect "row: the row says to measure the class again" 'a compiler used more memory than its class books; measure the class again' "$out"
+expect "row: a compiler above its class does not fail its row" '^ok    demo    extra' "$out"
+expect "row: the summary says to measure the class again" '^check\.sh: over class: a compiler used more memory than its class books \(not a failure; measure the class again' "$out"
 expect "row: the compiler is named" "^  build_script_probe \(build-script, class build-script\) peaked at [0-9]+ MB, above the $BOOKS MB its class books" "$out"
 check "row: every compiler's line is in the run's compilers table, after its row's number" \
   awk -F'\t' '$7 == "build_script_probe" && $1 ~ /^[0-9]+$/ { found = 1 } END { exit !found }' "$abs/times.compilers.tsv"
 out=$(demo $((BOOKS * 3 / 10)) 1)
 expect "control: the row of a compiler inside its class passes" '^ok    demo    extra' "$out"
+check "control: the summary names no compiler above its class" bash -c '! grep -q "over class" <<<"$1"' - "$out"
 
 checks_end || fails=$((fails + 1))
 echo "check_rustc_slot_selftest: $fails failed"

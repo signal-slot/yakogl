@@ -31,6 +31,14 @@
 //! storing R,G twice reads back wrong. What the board's PE stores is the X2
 //! rerun's to show (dEQP-GLES3 fragment_out and fbo images).
 //!
+//! Beyond a 2D level 0 (rc1-int-color-rt's fbo.color.tex2darray, tex3d and
+//! texcube, fbo.render.resize and recreate_color, fbo.invalidate.format):
+//! every layer of a 2D array and a 3D texture and every cube face drawn and
+//! read back on its own; a renderbuffer given new storage at a new size, and
+//! a new renderbuffer in its place, beside DEPTH24_STENCIL8; a draw after
+//! glInvalidateFramebuffer. The blits (fbo.blit.conversion) and the shader
+//! executor's outputs are tests/es3_rgba32_int_draw_blit_gc.rs.
+//!
 //! gate: test host-test,gpu-vivante,shaderc-online
 //!
 //! ```text
@@ -305,8 +313,14 @@ static OSAL: OsalOps = OsalOps {
 };
 
 /// Run `case` with the Vivante back end up on the stand-in OSAL, a fresh
-/// 64x64 context, and draws covering `w` x `h`.
+/// 64x64 context, owned tiled storage on, and draws covering `w` x `h`.
 fn on_gc7000(w: u32, h: u32, case: impl FnOnce()) {
+    on_gc7000_owned(true, w, h, case)
+}
+
+/// [`on_gc7000`] with owned tiled storage (`vivante::owned::set_enabled`)
+/// on or off.
+fn on_gc7000_owned(owned: bool, w: u32, h: u32, case: impl FnOnce()) {
     let _g = STORE.lock().unwrap_or_else(|e| e.into_inner());
     with_platform(|p| {
         p.state.clear();
@@ -320,6 +334,8 @@ fn on_gc7000(w: u32, h: u32, case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* owned tiled storage, before any texture has storage */
+        yakogl::vivante::owned::set_enabled(owned);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -329,6 +345,7 @@ fn on_gc7000(w: u32, h: u32, case: impl FnOnce()) {
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
+        yakogl::vivante::owned::set_enabled(false);
     }
     with_platform(|p| {
         /* leaked, not freed: an address a static still names must stay memory */
@@ -612,16 +629,31 @@ fn rgba32ui_colour_mask_splits_over_the_planes() {
 
 /// RGBA32I, R32UI and RGBA32UI in draw buffers 0, 1, 2: five hardware
 /// targets (the two B,A planes after the three attachments, PS_OUTPUT_REG2
-/// for the fifth), each attachment read back on its own.
+/// for the fifth), each attachment read back on its own. Owned storage off:
+/// the texture is the GL core's linear storage and renders through its
+/// shadow, as the renderbuffers do.
 #[test]
 fn rgba32_beside_a_32_bit_target_in_three_draw_buffers() {
+    rgba32_in_three_draw_buffers(false);
+}
+
+/// [`rgba32_beside_a_32_bit_target_in_three_draw_buffers`] with owned
+/// storage on: the RGBA32UI texture is an owned level, and both its planes
+/// render in place, the B,A plane at the level's second plane, beside the
+/// renderbuffers' shadows (`owned_mrt`, item owned-mrt128 of issue #24).
+#[test]
+fn rgba32_owned_beside_a_32_bit_target_in_three_draw_buffers() {
+    rgba32_in_three_draw_buffers(true);
+}
+
+fn rgba32_in_three_draw_buffers(owned: bool) {
     let i0: [i32; 4] = [-7, i32::MIN + 3, 0x0100_0003, -0x0f0f_0f0f];
     let fs = "#version 300 es\nprecision highp float;\nprecision highp int;\n\
         uniform highp ivec4 u_i;\nuniform highp uvec4 u_u;\nuniform highp uint u_s;\n\
         layout(location = 0) out highp ivec4 o0;\nlayout(location = 1) out highp uvec4 o1;\n\
         layout(location = 2) out highp uvec4 o2;\n\
         void main() { o0 = u_i; o1 = uvec4(u_s, 0u, 0u, 1u); o2 = u_u; }\n";
-    on_gc7000(W, H, || {
+    on_gc7000_owned(owned, W, H, || {
         let _fb = framebuffer(&[
             Att::Rb(renderbuffer(GL_RGBA32I, W, H)),
             Att::Rb(renderbuffer(GL_R32UI, W, H)),
@@ -644,5 +676,192 @@ fn rgba32_beside_a_32_bit_target_in_three_draw_buffers() {
         check("RGBA32I in buffer 0", &read(0, W, H, true), W, |_, _| i0.map(|c| c as u32));
         check("R32UI in buffer 1", &read(1, W, H, false), W, |_, _| [0xc001_d00d, 0, 0, 1]);
         check("RGBA32UI in buffer 2", &read(2, W, H, false), W, |_, _| U);
+    });
+}
+
+/* ---- attachments past a 2D level 0 (fbo.color.tex2darray / tex3d / texcube,
+ * fbo.render.resize / recreate_color, fbo.invalidate.format) ------------- */
+
+/// A `target` texture of `layers` layers (or six faces), RGBA32UI, no
+/// pixels; level 0 only.
+fn layered_texture(target: GLenum, w: u32, h: u32, layers: u32) -> GLuint {
+    let mut t = 0;
+    // SAFETY: plain GL calls; no pixels.
+    unsafe {
+        glGenTextures(1, &mut t);
+        glBindTexture(target, t);
+        let (fw, fh) = (w as GLsizei, h as GLsizei);
+        let f = GL_RGBA32UI as GLint;
+        match target {
+            GL_TEXTURE_CUBE_MAP => {
+                for face in 0..6 {
+                    glTexImage2D(
+                        GL_TEXTURE_CUBE_MAP_POSITIVE_X + face,
+                        0,
+                        f,
+                        fw,
+                        fh,
+                        0,
+                        GL_RGBA_INTEGER,
+                        GL_UNSIGNED_INT,
+                        core::ptr::null(),
+                    );
+                }
+            }
+            _ => glTexImage3D(
+                target,
+                0,
+                f,
+                fw,
+                fh,
+                layers as GLsizei,
+                0,
+                GL_RGBA_INTEGER,
+                GL_UNSIGNED_INT,
+                core::ptr::null(),
+            ),
+        }
+    }
+    assert_eq!(err(), GL_NO_ERROR, "texture 0x{target:x}, {w}x{h}x{layers}");
+    t
+}
+
+/// The bound framebuffer is complete with attachment 0 its only draw buffer.
+fn complete_single() {
+    // SAFETY: plain GL calls.
+    unsafe {
+        let b = GL_COLOR_ATTACHMENT0;
+        glDrawBuffers(1, &b);
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE, "complete");
+    }
+    assert_eq!(err(), GL_NO_ERROR, "framebuffer");
+}
+
+/// Each layer of a 2D array and of a 3D texture, and each cube face, drawn
+/// with its own colour and read back exactly; the layers drawn first keep
+/// their words (a plane written to the wrong layer shows).
+#[test]
+fn rgba32ui_layers_and_faces_read_back_exact() {
+    let colour = |k: u32| [U[0] ^ k, U[1].wrapping_sub(k), U[2].rotate_left(k), U[3] + (k << 24)];
+    for target in [GL_TEXTURE_2D_ARRAY, GL_TEXTURE_3D, GL_TEXTURE_CUBE_MAP] {
+        /* a cube face is square */
+        let (cube, h) = (target == GL_TEXTURE_CUBE_MAP, H);
+        let (w, n) = if cube { (h, 6) } else { (W, 3) };
+        on_gc7000(w, h, || {
+            let t = layered_texture(target, w, h, n);
+            let prog = program(FS_U);
+            let mut fb = 0;
+            // SAFETY: plain GL calls.
+            unsafe {
+                glGenFramebuffers(1, &mut fb);
+                glBindFramebuffer(GL_FRAMEBUFFER, fb);
+            }
+            let attach = |k: u32| {
+                // SAFETY: plain GL calls on the texture made above.
+                unsafe {
+                    if target == GL_TEXTURE_CUBE_MAP {
+                        glFramebufferTexture2D(
+                            GL_FRAMEBUFFER,
+                            GL_COLOR_ATTACHMENT0,
+                            GL_TEXTURE_CUBE_MAP_POSITIVE_X + k,
+                            t,
+                            0,
+                        );
+                    } else {
+                        glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, t, 0, k as GLint);
+                    }
+                }
+                complete_single();
+            };
+            for k in 0..n {
+                attach(k);
+                uniform4ui(prog, "u_c", colour(k));
+                assert_eq!(draw(prog, w, h), GL_NO_ERROR, "the draw into layer {k} is taken");
+            }
+            let _ = runs();
+            for k in 0..n {
+                attach(k);
+                check(&format!("0x{target:x} layer {k}"), &read(0, w, h, false), w, |_, _| colour(k));
+            }
+        });
+    }
+}
+
+/// The stand-in GPU's draws cover `w` x `h` from here on: it runs every
+/// pixel of its area and clips to nothing, so the area is the viewport.
+fn set_area(w: u32, h: u32) {
+    with_platform(|p| p.area = (w, h));
+}
+
+/// glRenderbufferStorage again at a new size (fbo.render.resize): the next
+/// draw covers the new size and reads back exactly; then a new renderbuffer
+/// in the old one's place (recreate_color), beside DEPTH24_STENCIL8.
+#[test]
+fn rgba32_resize_and_recreate_read_back_exact() {
+    let (w2, h2) = (21u32, 11u32);
+    on_gc7000(W, H, || {
+        let rb = renderbuffer(GL_RGBA32UI, W, H);
+        let ds = renderbuffer(GL_DEPTH24_STENCIL8, W, H);
+        let _fb = framebuffer(&[Att::Rb(rb)]);
+        // SAFETY: plain GL calls.
+        unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, ds) };
+        let prog = program(FS_U);
+        uniform4ui(prog, "u_c", U);
+        assert_eq!(draw(prog, W, H), GL_NO_ERROR, "the first draw is taken");
+        check("RGBA32UI before resize", &read(0, W, H, false), W, |_, _| U);
+        // SAFETY: plain GL calls.
+        unsafe {
+            glBindRenderbuffer(GL_RENDERBUFFER, rb);
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA32UI, w2 as GLsizei, h2 as GLsizei);
+            glBindRenderbuffer(GL_RENDERBUFFER, ds);
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, w2 as GLsizei, h2 as GLsizei);
+            assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE, "complete after resize");
+        }
+        uniform4ui(prog, "u_c", U2);
+        set_area(w2, h2);
+        assert_eq!(draw(prog, w2, h2), GL_NO_ERROR, "the draw after resize is taken");
+        check("RGBA32UI after resize", &read(0, w2, h2, false), w2, |_, _| U2);
+        /* recreate: a fresh RGBA32I renderbuffer in attachment 0 */
+        let v: [i32; 4] = [-3, i32::MAX, i32::MIN + 1, 0x0200_0005];
+        let rb2 = renderbuffer(GL_RGBA32I, w2, h2);
+        // SAFETY: plain GL calls.
+        unsafe {
+            glDeleteRenderbuffers(1, &rb);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb2);
+        }
+        complete_single();
+        let pi = program(FS_I);
+        uniform4i(pi, "u_c", v);
+        assert_eq!(draw(pi, w2, h2), GL_NO_ERROR, "the draw into the new renderbuffer is taken");
+        let _ = runs();
+        check("RGBA32I recreated", &read(0, w2, h2, true), w2, |_, _| v.map(|c| c as u32));
+    });
+}
+
+/// glInvalidateFramebuffer of an RGBA32 attachment (fbo.invalidate.format)
+/// is taken, and a draw after it reads back exactly.
+#[test]
+fn rgba32_invalidate_then_draw_reads_back_exact() {
+    on_gc7000(W, H, || {
+        let _fb = framebuffer(&[Att::Rb(renderbuffer(GL_RGBA32UI, W, H))]);
+        let prog = program(FS_U);
+        uniform4ui(prog, "u_c", U);
+        assert_eq!(draw(prog, W, H), GL_NO_ERROR);
+        // SAFETY: plain GL calls.
+        unsafe {
+            let a = GL_COLOR_ATTACHMENT0;
+            glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &a);
+            assert_eq!(glGetError(), GL_NO_ERROR, "glInvalidateFramebuffer is taken");
+            glClearBufferuiv(GL_COLOR, 0, U2.as_ptr());
+            glFinish();
+        }
+        uniform4ui(prog, "u_c", U);
+        // SAFETY: plain GL calls.
+        unsafe { glColorMask(0, 1, 0, 1) };
+        assert_eq!(draw(prog, W, H), GL_NO_ERROR);
+        // SAFETY: plain GL calls.
+        unsafe { glColorMask(1, 1, 1, 1) };
+        let _ = runs();
+        check("RGBA32UI after invalidate", &read(0, W, H, false), W, |_, _| [U2[0], U[1], U2[2], U[3]]);
     });
 }

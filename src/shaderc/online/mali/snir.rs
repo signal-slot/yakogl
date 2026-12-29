@@ -14,6 +14,12 @@
 
 pub use crate::shaderc::online::nir::*;
 
+#[cfg(all(test, feature = "host-test"))]
+mod builtin_order_tests;
+#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
+pub mod compile_bifrost;
+#[cfg(all(test, feature = "host-test"))]
+mod compile_bifrost_tests;
 #[cfg(test)]
 mod deqp_measure_tests;
 #[cfg(test)]
@@ -23,10 +29,19 @@ pub mod pan_lower_tex;
 pub mod pipeline;
 #[cfg(test)]
 mod pipeline_tests;
-#[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
+pub mod preload_bifrost;
+#[cfg(all(test, feature = "host-test"))]
+mod preload_bifrost_tests;
+#[cfg(any(feature = "host-test", mali_snir))]
 pub mod product;
+#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
+pub mod product_bifrost;
+#[cfg(all(test, feature = "host-test"))]
+mod product_bifrost_tests;
 pub mod rows;
 pub mod rules_bifrost;
+pub mod rules_bool_bitwise;
 #[cfg(test)]
 mod rules_tests;
 #[cfg(test)]
@@ -34,6 +49,8 @@ mod search_tests;
 pub mod select;
 #[cfg(test)]
 mod select_alu_tests;
+#[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
+pub mod select_bifrost;
 #[cfg(test)]
 mod select_tests;
 #[cfg(test)]
@@ -43,4 +60,11 @@ mod uniform_index_tests;
 /// algebraic pass driver on the Bifrost table (rules_bifrost.rs).
 pub fn bifrost_nir_lower_algebraic_late(sh: &mut Shader) -> Result<bool, search::SearchError> {
     search::nir_algebraic_impl(sh, &rules_bifrost::BIFROST)
+}
+
+/// `bifrost_nir_opt_boolean_bitwise` (bifrost_nir_algebraic.py
+/// `opt_bool_bitwise`): the pass `bi_optimize_late` runs below arch 9
+/// (bifrost_nir.c:346-348), on its table (rules_bool_bitwise.rs).
+pub fn bifrost_nir_opt_boolean_bitwise(sh: &mut Shader) -> Result<bool, search::SearchError> {
+    search::nir_algebraic_impl(sh, &rules_bool_bitwise::BOOL_BITWISE)
 }

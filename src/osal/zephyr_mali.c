@@ -41,6 +41,9 @@
  *   shutdown    -> yd_t6_osal_shutdown: the last kick waited for, CS 0
  *                  stopped and CSG 0 terminated; then the counts
  *   query       -> OSAL_QUERY_MALI_GPU, OSAL_QUERY_MALI_TILER_HEAP,
+ *                  OSAL_QUERY_MALI_THREADS (yd_t6_osal_threads: the
+ *                  THREAD_MAX_THREADS and SHADER_PRESENT that size a
+ *                  program's thread-local storage),
  *                  OSAL_QUERY_MALI_FRAME_OPEN (yd_t6_osal_frame_open); the
  *                  clock and draw stats of zephyr_timing.c
  *   cache_*     -> nothing: the CPU's mapping of the GPU's memory is
@@ -497,6 +500,10 @@ static int z_query(uint32_t what, void *out, size_t out_sz)
 		if (out_sz != sizeof(struct osal_mali_heap))
 			return -EINVAL;
 		return yd_t6_osal_heap(out);
+	case OSAL_QUERY_MALI_THREADS:
+		if (out_sz != sizeof(struct osal_mali_threads))
+			return -EINVAL;
+		return yd_t6_osal_threads(out);
 	case OSAL_QUERY_MALI_FRAME_OPEN:
 		if (out_sz != sizeof(uint32_t))
 			return -EINVAL;

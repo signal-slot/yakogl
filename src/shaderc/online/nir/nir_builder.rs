@@ -40,7 +40,7 @@ pub fn mov_alu(b: &mut Builder, src: AluSrc, num_components: u8) -> Result<DefId
      * and should_fold_bcsel refuses a mov). */
     let d = b.alu_comps(NirOp::Mov, num_components, &[src])?;
     let s = b.sh.instr_src(b.sh.def_instr(d), 0);
-    b.sh.src_mut(s).swizzle = src.swizzle;
+    b.sh.set_src_swizzle(s, src.swizzle)?;
     Ok(d)
 }
 
@@ -93,11 +93,12 @@ pub fn def_rewrite_uses_with_alu_src(b: &mut Builder, def: DefId, src: AluSrc) -
             Parent::If(_) => false,
         };
         if alu_use {
-            let swizzle = &mut b.sh.src_mut(s).swizzle;
-            let old = *swizzle;
+            let old = b.sh.src(s).swizzle;
+            let mut swizzle = old;
             for (c, &o) in swizzle.iter_mut().zip(old.iter()) {
                 *c = src.swizzle[o as usize];
             }
+            b.sh.set_src_swizzle(s, swizzle)?;
             b.sh.src_rewrite(s, src.def);
         } else {
             let m = match mov {
@@ -139,6 +140,49 @@ pub fn trim_vector(b: &mut Builder, src: DefId, n: u8) -> Result<DefId, MaliErro
         return Ok(src);
     }
     channels(b, src, (1 << n) - 1)
+}
+
+/// `nir_pad_vector` (nir_builder.h:1622-1637): `src` padded to `n`
+/// components with one undef of its size.
+pub fn pad_vector(b: &mut Builder, src: DefId, n: u8) -> Result<DefId, MaliError> {
+    let have = b.sh.def(src).comps;
+    if have == n {
+        return Ok(src);
+    }
+    let bits = b.sh.def(src).bits;
+    let undef = b.undef(1, bits)?;
+    let mut comps = [(undef, 0u8); 16];
+    for (i, c) in comps.iter_mut().enumerate().take(have as usize) {
+        *c = (src, i as u8);
+    }
+    vec_scalars(b, &comps[..n as usize])
+}
+
+/// `nir_resize_vector` (nir_builder.h:1680-1687).
+pub fn resize_vector(b: &mut Builder, src: DefId, n: u8) -> Result<DefId, MaliError> {
+    if b.sh.def(src).comps < n {
+        pad_vector(b, src, n)
+    } else {
+        trim_vector(b, src, n)
+    }
+}
+
+/// `nir_shift_channels` (nir_builder.h:1694-1713): `src`'s channels
+/// moved up by `shift` in a value of `n` components, an undef in each
+/// channel past them.
+pub fn shift_channels(b: &mut Builder, src: DefId, shift: u8, n: u8) -> Result<DefId, MaliError> {
+    if shift == 0 {
+        return resize_vector(b, src, n);
+    }
+    let (have, bits) = (b.sh.def(src).comps, b.sh.def(src).bits);
+    let mut chan = [DefId::NONE; 4];
+    for (i, c) in chan.iter_mut().enumerate().take(n as usize) {
+        *c = match (i as u8).checked_sub(shift) {
+            Some(k) if k < have => channel(b, src, k)?,
+            _ => b.undef(1, bits)?,
+        };
+    }
+    vec(b, &chan[..n as usize])
 }
 
 /// `nir_vec` (nir_builder.h:728-731): `nir_op_vec(n)`, a `mov` for one.

@@ -59,9 +59,10 @@ pub const WPOS_TRANSFORM_NAME: &str = "gl_FbWposYTransform";
 /// Whether a uniform is a state variable (`var->state_slots`): one the
 /// state tracker's passes made, named "gl_..." (nir_lower_wpos_ytransform.c:44-46:
 /// "name must be prefixed w/ gl_ to trigger slot based special handling").
-/// A user uniform cannot have that prefix (GLSL ES 1.00 section 3.8), and
-/// the built-in uniforms (gl_DepthRange) are refused before this point
-/// (`st_nir_lower_builtin`).
+/// A user uniform cannot have that prefix (GLSL ES 1.00 section 3.8); the
+/// built-in structure gl_DepthRange is one too (its `state_slots`), which
+/// Panfrost's state tracker leaves a structure (from_ir/struct_uniforms.rs
+/// `DEPTH_RANGE`).
 pub fn is_state_var(v: &Var) -> bool {
     v.mode == mode::UNIFORM && v.name.starts_with("gl_")
 }

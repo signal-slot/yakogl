@@ -72,11 +72,7 @@ fn open(format: u8) -> bool {
     (sampled_texfmts() as u64) & (gles_texfmt_bit(format) as u64) != 0
 }
 
-fn align4(v: u32) -> u32 {
-    (v + 3) & !3
-}
-
-/* ---- the stand-in OSAL (as tests/gc_tiled_copy_reuse.rs) ---------------- */
+/* ---- the stand-in OSAL (as tests/gc_tiled_storage_upload.rs) ---------------- */
 
 struct Alloc {
     mem: Box<[u64]>,
@@ -253,6 +249,7 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -261,6 +258,7 @@ fn on_gc7000(case: impl FnOnce()) {
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
+        yakogl::vivante::owned::set_enabled(false);
         yakogl::vivante::backend::gc_shutdown();
     }
     let faults = with_platform(|p| {
@@ -561,6 +559,8 @@ fn one_draw_of_float_uint_int_and_rgba8_units() {
             companions += 1;
             let d0 = descriptor(&s, *unit).unwrap_or_else(|| panic!("{what}: no descriptor"));
             let d1 = descriptor(&s, companion).unwrap_or_else(|| panic!("{what}: no companion in slot {companion}"));
+            let lay =
+                yakogl::vivante::owned::layout_of(GLES_TEXTYPE_2D, WIDE[*k].1, W, H, 1, 1).expect("an owned 2D layout");
             for (p, d) in [&d0, &d1].into_iter().enumerate() {
                 assert_eq!(
                     d[GC_TEXDESC_CONFIG1 as usize / 4] & 0x3f,
@@ -573,12 +573,15 @@ fn one_draw_of_float_uint_int_and_rgba8_units() {
                     texdesc_type(GC_TEX_TYPE_2D) | texdesc_addressing_mode(GC_TEX_ADDRESSING_TILED),
                     "{what}: plane {p}: type and tiled addressing"
                 );
-                assert_eq!(d[GC_TEXDESC_LINEAR_STRIDE as usize / 4], align4(W) * 8, "{what}: plane {p}: stride");
+                assert_eq!(d[GC_TEXDESC_LINEAR_STRIDE as usize / 4], lay.level[0].pitch, "{what}: plane {p}: stride");
             }
             assert_eq!(but_levels(&d0), but_levels(&d1), "{what}: the companion is a copy but for the level addresses");
             let (a0, a1) = (d0[texdesc_lod_addr(0) as usize / 4], d1[texdesc_lod_addr(0) as usize / 4]);
-            let plane = align4(W) * align4(H) * 8;
-            assert_eq!(a1, a0 + plane, "{what}: plane 1 half-way into the level");
+            assert_eq!(
+                a1,
+                a0 + lay.second_plane_offset(0).expect("two planes"),
+                "{what}: plane 1 half-way into the level (owned layout)"
+            );
             let want = value_of(*k);
             assert_eq!(words_at(u64::from(a0), 2), want[..2], "{what}: R,G in plane 0");
             assert_eq!(words_at(u64::from(a1), 2), want[2..], "{what}: B,A in plane 1");

@@ -18,8 +18,8 @@
 //! constant, and nowhere else (paths under `src/compiler/glsl/` of Mesa
 //! 26.2.1):
 //!
-//! - each argument of a call or a constructor that is a constant
-//!   expression is that constant (`process_parameters`,
+//! - each argument of a call (a texture look-up's too) or a constructor
+//!   that is a constant expression is that constant (`process_parameters`,
 //!   ast_function.cpp:60-64; a constructor's, :2442-2448);
 //! - a call to a built-in whose arguments are all constant is evaluated,
 //!   its body run on them (ast_function.cpp:656-665,
@@ -61,10 +61,11 @@
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::builtin_call;
 use crate::shaderc::online::fmath;
-use crate::shaderc::online::ir::{AluOp, Module, Op, Origin, Prec, Splat, Src, ValueId};
+use crate::shaderc::online::ir::{AluOp, MatRhs, Module, Op, Origin, Prec, Splat, Src, ValueId};
 
 use super::super::MaliError;
 use super::fold_libm;
+use super::glsl_const_builtins as builtins;
 use super::PassError;
 
 /// The pass name of a refusal here.
@@ -110,20 +111,127 @@ fn width(m: &Module<'_>, v: ValueId) -> usize {
     usize::from(m.lanes_of(v).unwrap_or_else(|| m.comps_of(v)).clamp(1, 4))
 }
 
-/// The local's `const` initializer: the store recorded
-/// `Origin::Init { konst: true }`, a `const` global's
-/// (`Origin::GlobalInit { konst: true }`), or the column's of a `const`
-/// matrix (`Origin::Column { konst: true }`, from_ir/mat_ctor.rs).
-fn const_init(m: &Module<'_>, local: u32) -> Option<Src> {
-    (0..m.instrs.len()).find_map(|i| match (m.instrs[i], m.origin_of(ValueId(i as u32))) {
-        (
-            Op::StoreLocal { local: l, index: None, src, .. },
-            Some(
-                Origin::Init { konst: true } | Origin::GlobalInit { konst: true } | Origin::Column { konst: true, .. },
-            ),
-        ) if l.0 == local => Some(src),
-        _ => None,
-    })
+/// What the module does with each of its locals, found in one walk of the
+/// instructions ([`Locals::of`]): the evaluation below asks it at every
+/// read of a local, and a walk of the module at each made a link's time
+/// the square of the program's length.
+pub(super) struct Locals<'a> {
+    of: &'a [LocalUse],
+    /// By instruction, a store's or a load's: the next one to the same
+    /// local, [`NONE`] none.
+    next: &'a [u32],
+}
+
+/// One local of [`Locals`].
+#[derive(Clone, Copy)]
+struct LocalUse {
+    /// The first store that is its `const` initializer.
+    init: u32,
+    /// The first and the last store.
+    first: u32,
+    last: u32,
+    stores: u32,
+    /// The first and the last load.
+    first_read: u32,
+    last_read: u32,
+    reads: u32,
+}
+
+const NONE: u32 = u32::MAX;
+
+impl<'a> Locals<'a> {
+    pub(super) fn of(m: &Module<'_>, arena: &Arena<'a>) -> Result<Self, PassError> {
+        let oom = |_| PassError::Mali(MaliError::OutOfScratch);
+        let none =
+            LocalUse { init: NONE, first: NONE, last: NONE, stores: 0, first_read: NONE, last_read: NONE, reads: 0 };
+        let of = arena.alloc_filled(m.locals.len(), none).map_err(oom)?;
+        let next = arena.alloc_filled(m.instrs.len(), NONE).map_err(oom)?;
+        for (i, op) in m.instrs.iter().enumerate() {
+            match *op {
+                Op::StoreLocal { local, index, .. } => {
+                    let Some(l) = of.get_mut(local.0 as usize) else { continue };
+                    l.stores += 1;
+                    if l.first == NONE {
+                        l.first = i as u32;
+                    } else {
+                        next[l.last as usize] = i as u32;
+                    }
+                    l.last = i as u32;
+                    let konst = matches!(
+                        m.origin_of(ValueId(i as u32)),
+                        Some(
+                            Origin::Init { konst: true }
+                                | Origin::GlobalInit { konst: true }
+                                | Origin::Column { konst: true, .. }
+                                | Origin::Whole { konst: true, .. },
+                        )
+                    );
+                    if konst && index.is_none() && l.init == NONE {
+                        l.init = i as u32;
+                    }
+                }
+                Op::LoadLocal { local, .. } => {
+                    if let Some(l) = of.get_mut(local.0 as usize) {
+                        l.reads += 1;
+                        if l.first_read == NONE {
+                            l.first_read = i as u32;
+                        } else {
+                            next[l.last_read as usize] = i as u32;
+                        }
+                        l.last_read = i as u32;
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(Locals { of, next })
+    }
+
+    /// The local's `const` initializer: the store recorded
+    /// `Origin::Init { konst: true }`, a `const` global's
+    /// (`Origin::GlobalInit { konst: true }`), the column's of a `const`
+    /// matrix (`Origin::Column { konst: true }`, from_ir/mat_ctor.rs), or the
+    /// slot's of a `const` structure (`Origin::Whole { konst: true }`,
+    /// from_ir/aggregates.rs).
+    fn const_init(&self, m: &Module<'_>, local: u32) -> Option<Src> {
+        match m.instrs.get(self.of.get(local as usize)?.init as usize) {
+            Some(&Op::StoreLocal { src, .. }) => Some(src),
+            _ => None,
+        }
+    }
+
+    /// The store whose right-hand side `do_tree_grafting` moves to the read
+    /// `v` when it is a constant expression (opt_tree_grafting.cpp:389-395): a
+    /// local of `main` (no global) written whole once before `v`, read once.
+    /// A constant reads no variable, so no assignment between them stops it.
+    fn grafted_store(&self, m: &Module<'_>, v: ValueId) -> Option<Src> {
+        let Some(&Op::LoadLocal { local, index: None, .. }) = m.def(v) else { return None };
+        let l = self.of.get(local.0 as usize)?;
+        if local.0 < u32::from(m.global_locals) || l.stores != 1 || l.reads != 1 || l.first >= v.0 {
+            return None;
+        }
+        let Some(&Op::StoreLocal { index: None, src, write_mask, .. }) = m.instrs.get(l.first as usize) else {
+            return None;
+        };
+        let full = (1u8 << m.locals.get(local.0 as usize)?.ty.comps.clamp(1, 4)) - 1;
+        (write_mask & full == full).then_some(src)
+    }
+
+    /// The stores to the local, in order.
+    pub(super) fn stores(&self, local: u32) -> impl Iterator<Item = usize> + '_ {
+        self.from(self.of.get(local as usize).map_or(NONE, |l| l.first))
+    }
+
+    /// The loads of the local, in order.
+    pub(super) fn loads(&self, local: u32) -> impl Iterator<Item = usize> + '_ {
+        self.from(self.of.get(local as usize).map_or(NONE, |l| l.first_read))
+    }
+
+    fn from(&self, first: u32) -> impl Iterator<Item = usize> + '_ {
+        core::iter::successors(Some(first), |&i| self.next.get(i as usize).copied())
+            .take_while(|&i| i != NONE)
+            .map(|i| i as usize)
+    }
 }
 
 /// [`K`] of every value of `m`: in value order, again while a value read
@@ -135,44 +243,25 @@ pub(super) fn evaluate<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Result<&'a mut 
 /// [`evaluate`] as GLSL's passes after `do_tree_grafting` see the values
 /// (`do_common_optimization` grafts before `do_algebraic`,
 /// glsl_parser_extras.cpp:2601-2605): the read of a local GLSL grafts is
-/// its right-hand side ([`grafted_store`]).
+/// its right-hand side ([`Locals::grafted_store`]).
 pub(super) fn evaluate_grafted<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Result<&'a mut [K], PassError> {
     evaluate_with(m, arena, true)
 }
 
-/// The store whose right-hand side `do_tree_grafting` moves to the read
-/// `v` when it is a constant expression (opt_tree_grafting.cpp:389-395): a
-/// local of `main` (no global) written whole once before `v`, read once.
-/// A constant reads no variable, so no assignment between them stops it.
-fn grafted_store(m: &Module<'_>, v: ValueId) -> Option<Src> {
-    let Some(&Op::LoadLocal { local, index: None, .. }) = m.def(v) else { return None };
-    if local.0 < u32::from(m.global_locals) {
-        return None;
-    }
-    let mut store = None;
-    let mut stores = 0;
-    let mut reads = 0;
-    for (i, op) in m.instrs.iter().enumerate() {
-        match *op {
-            Op::StoreLocal { local: l, index, src, write_mask } if l == local => {
-                stores += 1;
-                let full = m.locals.get(l.0 as usize).map_or(0, |d| (1u8 << d.ty.comps.clamp(1, 4)) - 1);
-                if index.is_none() && write_mask & full == full && i < v.0 as usize {
-                    store = Some(src);
-                }
-            }
-            Op::LoadLocal { local: l, .. } if l == local => reads += 1,
-            _ => {}
-        }
-    }
-    if stores == 1 && reads == 1 {
-        store
-    } else {
-        None
-    }
+fn evaluate_with<'a>(m: &Module<'_>, arena: &Arena<'a>, grafted: bool) -> Result<&'a mut [K], PassError> {
+    let locals = Locals::of(m, arena)?;
+    /* the grafts come after ast_to_hir: a constructor is a constant where
+     * its arguments were constants before them ([`value`]) */
+    let base = if grafted { Some(&*fixpoint(m, &locals, None, arena)?) } else { None };
+    fixpoint(m, &locals, base, arena)
 }
 
-fn evaluate_with<'a>(m: &Module<'_>, arena: &Arena<'a>, grafted: bool) -> Result<&'a mut [K], PassError> {
+fn fixpoint<'a>(
+    m: &Module<'_>,
+    locals: &Locals<'_>,
+    base: Option<&[K]>,
+    arena: &Arena<'a>,
+) -> Result<&'a mut [K], PassError> {
     let k = arena.alloc_filled(m.instrs.len(), K::No).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
     /* GLSL's passes (`glsl::passes_nir`'s rebalance and reassociation)
      * can make a value read one made after it: again until nothing
@@ -180,7 +269,7 @@ fn evaluate_with<'a>(m: &Module<'_>, arena: &Arena<'a>, grafted: bool) -> Result
     loop {
         let mut changed = false;
         for i in 0..m.instrs.len() {
-            let x = value(m, k, ValueId(i as u32), grafted);
+            let x = value(m, locals, k, ValueId(i as u32), base);
             changed |= x != k[i];
             k[i] = x;
         }
@@ -215,7 +304,8 @@ fn int_or_bool(m: &Module<'_>, v: ValueId) -> bool {
 }
 
 /// [`K`] of `v`, its operands' known.
-fn value(m: &Module<'_>, k: &[K], v: ValueId, grafted: bool) -> K {
+fn value(m: &Module<'_>, locals: &Locals<'_>, k: &[K], v: ValueId, base: Option<&[K]>) -> K {
+    let grafted = base.is_some();
     let w = width(m, v);
     let done = |r: [f32; 4]| {
         let mut b = [0u32; 4];
@@ -239,12 +329,17 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId, grafted: bool) -> K {
         Some(&Op::LoadLocal { local, index: None, comps })
             if m.locals.get(local.0 as usize).is_some_and(|d| d.name.is_empty()) =>
         {
+            /* after the grafts ([`evaluate_grafted`]): ast_to_hir folded
+             * the constructor where its arguments were constant expressions
+             * (ast_function.cpp:2452-2453); else it is its `vec_ctor`
+             * variable, written lane by lane, whose read is no constant
+             * expression (`vec4(n, ..)` of a local `n` grafted later) */
+            if let Some(b) = base {
+                return b.get(v.0 as usize).copied().unwrap_or(K::No);
+            }
             let mut r = [None::<u32>; 4];
-            for op in &m.instrs[..v.0 as usize] {
-                let Op::StoreLocal { local: l, index, src, write_mask } = *op else { continue };
-                if l != local {
-                    continue;
-                }
+            for i in locals.stores(local.0).take_while(|&i| i < v.0 as usize) {
+                let Op::StoreLocal { index, src, write_mask, .. } = m.instrs[i] else { continue };
                 if index.is_some() {
                     return K::No;
                 }
@@ -265,14 +360,14 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId, grafted: bool) -> K {
         }
         /* a `const` variable's read: its value (ir_constant_expression.cpp
          * :920-944, the variable's constant_value) */
-        Some(&Op::LoadLocal { local, index: None, .. }) => match const_init(m, local.0) {
+        Some(&Op::LoadLocal { local, index: None, .. }) => match locals.const_init(m, local.0) {
             Some(s) if s.val.0 < v.0 => match raw(k, s) {
                 Ok(r) => done_raw(r),
                 Err(other) => other,
             },
             /* a grafted local's read, where GLSL's passes after the
              * grafting see it ([`evaluate_grafted`]) */
-            _ => match grafted_store(m, v).filter(|_| grafted) {
+            _ => match locals.grafted_store(m, v).filter(|_| grafted) {
                 Some(s) => raw(k, s).map_or(K::No, done_raw),
                 None => K::No,
             },
@@ -297,8 +392,29 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId, grafted: bool) -> K {
             match origin {
                 /* a step of a built-in's expansion: no GLSL value */
                 Origin::Step => return K::No,
-                Origin::Builtin { id, args } => {
+                /* a vector relational built-in (lessThan .. notEqual, any,
+                 * all, not; builtin_functions.cpp's bodies of one operation
+                 * of ints or bools) is the compare or the logic the front
+                 * end made of it, its operands in the built-in's order
+                 * (greaterThan's exchanged as its `less` is): evaluated
+                 * below as the operator is (from_ir/int_bool.rs
+                 * `constant_value`) */
+                Origin::Builtin { id, .. } if vector_relational(builtin_call::builtin_name(id).unwrap_or("")) => {}
+                Origin::Builtin { id, args, .. } => {
                     let srcs = m.origin_args_of(args);
+                    /* a column of matrixCompMult, all its columns constant
+                     * (glsl_const_builtins.rs) */
+                    if builtin_call::builtin_name(id) == Some("matrixCompMult") {
+                        if let Some(other) = srcs.iter().map(|a| k[a.val.0 as usize]).find(|x| !matches!(x, K::Yes(_)))
+                        {
+                            return other;
+                        }
+                        return match builtins::matrix_comp_mult(m, v, w, &|s| lanes(k, s)) {
+                            Some(Ok(r)) => done(r),
+                            Some(Err(other)) => other,
+                            None => K::Refused(constant_call("matrixCompMult")),
+                        };
+                    }
                     let mut x = [[0f32; 4]; 4];
                     for (j, a) in srcs.iter().enumerate().take(4) {
                         match lanes(k, *a) {
@@ -323,6 +439,30 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId, grafted: bool) -> K {
             if let Some(r) = super::from_ir::constant_value(a, &si, origin, w, &|x| raw(k, x)) {
                 return r;
             }
+            /* a `?:` of a constant condition and operands of no side
+             * effect: GLSL's value is the operand the condition's first
+             * lane chooses (ast_to_hir.cpp:1973-1978, `result =
+             * cond_val->value.b[0] ? op[1] : op[2]`), bit for bit, an
+             * int's or a bool's as well as a float's */
+            if let (AluOp::Bcsel, Origin::Select { .. }) = (a, origin) {
+                let c = match raw(k, s[0]) {
+                    Ok(c) => c,
+                    Err(other) => return other,
+                };
+                return match raw(k, if c[0] != 0 { s[1] } else { s[2] }) {
+                    Ok(r) => done_raw(r),
+                    Err(other) => other,
+                };
+            }
+            /* a term of a matrix product (from_ir's `mat_times_column`,
+             * Mesa's order: the `fmul` of column 1, the `ffma` of column 0,
+             * then of columns 2 up): GLSL's value of the whole product is
+             * the mul template of ir_expression_operation.py, each lane a
+             * sum from 0.0 of the products in column order, each product
+             * and each sum rounded to `float` (no fusion) */
+            if origin == Origin::MatVec {
+                return mat_term(m, k, a, s, w).map_or_else(|other| other, done);
+            }
             /* the operands GLSL's operation reads: through the front
              * end's negation of a subtraction and reciprocal of a
              * division, or the divisor the table kept */
@@ -343,6 +483,10 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId, grafted: bool) -> K {
                 }
                 /* a `?:`: GLSL's value of it (from_ir/cf.rs builds the if) */
                 (Origin::Plain | Origin::Select { .. }, _) => Glsl::Op(a),
+                /* `++` or `--`: GLSL's `x + 1.0` or `x - 1.0`
+                 * (ast_to_hir.cpp:1358-1373), the IR's `x + 1.0` or
+                 * `x + -1.0`, the same IEEE sum */
+                (Origin::IncDec, AluOp::Fadd) => Glsl::Op(a),
                 _ => Glsl::Lost,
             };
             let mut x = [[0f32; 4]; 3];
@@ -366,6 +510,43 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId, grafted: bool) -> K {
 fn through(m: &Module<'_>, s: Src) -> Src {
     let Some(&Op::Alu(_, [x, ..])) = m.def(s.val) else { return s };
     Src { val: x.val, swizzle: s.swizzle.map(|c| x.swizzle[c as usize & 3]) }
+}
+
+/// The value of the matrix product's term `a(s)` of `w` lanes
+/// (`Origin::MatVec`), as GLSL's sum so far (ir_expression_operation.py's
+/// mul template: `data.f[i+n*j] += op0[i+n*k] * op1[k+m*j]` for k up from
+/// 0, from a zeroed `data`). The IR's `fmul` is column 1's product, a step
+/// of no GLSL value of its own; the `ffma` that reads it adds column 0's:
+/// `(0.0 + p0) + p1`; each later `ffma` adds its column's product to the
+/// sum. A term whose vector is itself a matrix product's (`m1 * m2 * v`,
+/// which the IR builds as `m1 * (m2 * v)`, GLSL as `(m1 * m2) * v`) is
+/// refused.
+fn mat_term(m: &Module<'_>, k: &[K], a: AluOp, s: [Src; 3], w: usize) -> Result<[f32; 4], K> {
+    const LOST: K =
+        K::Refused("a constant expression of an operation the IR does not keep (a matrix product, ++ or --)");
+    let mat_vec = |v: ValueId| m.origin_of(v) == Some(Origin::MatVec);
+    let (p, q) = (lanes(k, s[0])?, lanes(k, s[1])?);
+    if mat_vec(s[1].val) {
+        return Err(LOST);
+    }
+    let mut r = [0f32; 4];
+    match a {
+        AluOp::Fmul => {
+            for c in 0..w {
+                r[c] = p[c] * q[c];
+            }
+        }
+        AluOp::Ffma => {
+            let acc = lanes(k, s[2])?;
+            let first = mat_vec(s[2].val) && matches!(m.def(s[2].val), Some(Op::Alu(AluOp::Fmul, _)));
+            for c in 0..w {
+                let t = p[c] * q[c];
+                r[c] = if first { (0.0 + t) + acc[c] } else { acc[c] + t };
+            }
+        }
+        _ => return Err(LOST),
+    }
+    Ok(r)
 }
 
 /// `MIN2` and `MAX2` (src/util/macros.h:381-384), which the GLSL folder's
@@ -576,6 +757,8 @@ fn call(m: &Module<'_>, v: ValueId, name: &str, x: &[[f32; 4]], w: usize) -> Res
         ("pow", 2) => Ok(each(&|a| fold_libm::powf(a[0], a[1]))),
         ("sin", 1) => Ok(each(&|a| fold_libm::sinf(a[0]))),
         ("cos", 1) => Ok(each(&|a| fold_libm::cosf(a[0]))),
+        /* ir_expression_operation.py:575, :578; fwidth the sum of two */
+        ("dFdx" | "dFdy" | "fwidth", 1) => Ok(each(&|_| 0.0)),
         /* `sin(theta) / cos(theta)` (builtin_functions.cpp:6512-6519), a
          * float division of the two */
         ("tan", 1) => Ok(each(&|a| fold_libm::sinf(a[0]) / fold_libm::cosf(a[0]))),
@@ -585,8 +768,27 @@ fn call(m: &Module<'_>, v: ValueId, name: &str, x: &[[f32; 4]], w: usize) -> Res
         /* `atan(y, x)`: atan2f(y, x) (:6866-6871, binop's operands in
          * order, :6454-6471) */
         ("atan", 2) => Ok(each(&|a| fold_libm::atan2f(a[0], a[1]))),
-        _ => Err(constant_call(name)),
+        /* radians, degrees, step, smoothstep and mix
+         * (glsl_const_builtins.rs) */
+        _ => builtins::call(name, x, w).ok_or_else(|| constant_call(name)),
     }
+}
+
+/// The built-in `name` is one of GLSL ES 1.00's vector relational
+/// functions (section 8.6), each one compare or one logic operation.
+fn vector_relational(name: &str) -> bool {
+    matches!(
+        name,
+        "lessThan"
+            | "lessThanEqual"
+            | "greaterThan"
+            | "greaterThanEqual"
+            | "equal"
+            | "notEqual"
+            | "any"
+            | "all"
+            | "not"
+    )
 }
 
 /// The lanes of a dot product the front end made for `v`: its `fdotN`, or
@@ -662,6 +864,17 @@ pub(super) fn fold<'a>(
                     }
                 }
             }
+            /* a look-up's argument too (from_ir/tex.rs; the sampler is
+             * no value of the table) */
+            (Op::Tex { .. }, Some(Origin::Builtin { args, .. })) => {
+                for a in m.origin_args_of(args) {
+                    if !is_literal(a.val) {
+                        if let Some(b) = k[a.val.0 as usize].needed()? {
+                            to[a.val.0 as usize] = Some(b);
+                        }
+                    }
+                }
+            }
             /* a call's argument that is a constant expression is its
              * constant (`process_parameters`, ast_function.cpp:60-64):
              * the store of glsl_to_nir's `param` ahead of the body, not an
@@ -713,18 +926,43 @@ pub(super) fn fold<'a>(
                     .ok_or(shape("a const variable whose initializer is no constant expression here"))?;
                 to[src.val.0 as usize] = Some(initializer_lanes(m, src, b)?);
             }
+            /* a column of a `const` matrix local's initializer that is an
+             * expression (`const mat3 a = mat3(3.0) * mat3(4.0);`): the
+             * whole right-hand side is the folded constant too
+             * (ast_to_hir.cpp:4841-4873), each column its own
+             * ([`const_matrix`]) */
+            (Op::StoreLocal { src, .. }, _) if const_matrix(m, i) && !is_literal(src.val) => {
+                let b = k[src.val.0 as usize]
+                    .needed()?
+                    .ok_or(shape("a const matrix whose initializer is no constant expression here"))?;
+                to[src.val.0 as usize] = Some(initializer_lanes(m, src, b)?);
+            }
             _ => {}
         }
     }
     let instrs = arena.alloc_copy(m.instrs).map_err(oom)?;
     let origin = arena.alloc_copy(m.origin).map_err(oom)?;
     /* a const initializer's store reads its folded value in order */
+    let mut matrices = false;
     for (i, op) in instrs.iter_mut().enumerate() {
         if let (Op::StoreLocal { src, .. }, Some(Origin::Init { konst: true } | Origin::GlobalInit { .. })) =
-            (op, m.origin_of(ValueId(i as u32)))
+            (&mut *op, m.origin_of(ValueId(i as u32)))
         {
             if !is_literal(src.val) {
                 src.swizzle = [0, 1, 2, 3];
+            }
+        }
+        /* and a const matrix's column store, of a constructor of
+         * constants now (from_ir/locals.rs `local_constant`) */
+        if let Op::StoreLocal { src, .. } = op {
+            if const_matrix(m, i) {
+                if !is_literal(src.val) {
+                    src.swizzle = [0, 1, 2, 3];
+                }
+                if let Some(Origin::Column { rhs, .. }) = origin.get_mut(i) {
+                    *rhs = MatRhs::Constructor;
+                    matrices = true;
+                }
             }
         }
     }
@@ -732,7 +970,7 @@ pub(super) fn fold<'a>(
     let gone = folded_away(m, to, arena)?;
     let vectors = product_vectors(m, to, gone, instrs, arena)?;
     swizzled_reads(m, to, gone, vectors, instrs)?;
-    let mut changed = false;
+    let mut changed = matrices;
     /* a folded value is read as its constant, not through the swizzles
      * the source wrote (from_ir/statements.rs `chains`), and so is a
      * literal a `const` or a global is initialized with */
@@ -760,11 +998,70 @@ pub(super) fn fold<'a>(
         }
     }
     changed |= constructors(m, instrs, origin, splat);
+    unread_const_matrices(m, instrs, origin);
     if !changed {
         return Ok(None);
     }
     dead(m, instrs, origin, arena)?;
     Ok(Some(Module { instrs, origin, splat, ..*m }))
+}
+
+/// The store `i` stores a column of a `const` matrix local of `main` whose
+/// initializer is an expression (`Origin::Column { konst: true, rhs:
+/// MatRhs::Expression }`): GLSL folds the whole right-hand side to one
+/// `ir_constant` (ast_to_hir.cpp:4841-4873), the matrix product
+/// (`ir_binop_mul` of two matrices, ir_expression_operation.py's mul
+/// template, [`mat_term`]) and the other operations included, so the
+/// assignment is the one of a constructor of constants (from_ir/locals.rs
+/// `local_constant`). A global's stays as the front end made it.
+fn const_matrix(m: &Module<'_>, i: usize) -> bool {
+    matches!(
+        (m.instrs.get(i), m.origin_of(ValueId(i as u32))),
+        (
+            Some(&Op::StoreLocal { local, index: None, .. }),
+            Some(Origin::Column { konst: true, rhs: MatRhs::Expression, .. }),
+        ) if local.0 >= u32::from(m.global_locals)
+    )
+}
+
+/// A `const` matrix local of [`const_matrix`] whose every read the fold
+/// made a constant (`mat4(a[1][1])` of a `const mat3 a`, a constructor
+/// GLSL evaluates) is read by nothing: GLSL's dead code removes the
+/// assignment of a variable no one reads (opt_dead_code.cpp:167), so its
+/// column stores are made by nobody ([`kill_stores`]) and are no matrix
+/// assignment any more. One read left keeps every column.
+fn unread_const_matrices(m: &Module<'_>, instrs: &mut [Op], origin: &mut [Origin]) {
+    let read =
+        |instrs: &[Op], l: u32| instrs.iter().any(|op| matches!(*op, Op::LoadLocal { local, .. } if local.0 == l));
+    for i in 0..m.instrs.len() {
+        if !const_matrix(m, i) || !matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Column { col: 0, .. })) {
+            continue;
+        }
+        /* the assignment's column stores, in order from column 0 */
+        let mut locals = [0u32; 4];
+        let mut n = 0;
+        for j in i..m.instrs.len().min(i + 4) {
+            match (m.instrs[j], m.origin_of(ValueId(j as u32))) {
+                (Op::StoreLocal { local, .. }, Some(Origin::Column { col, konst: true, .. }))
+                    if usize::from(col) == n && const_matrix(m, j) =>
+                {
+                    locals[n] = local.0;
+                    n += 1;
+                }
+                _ => break,
+            }
+        }
+        let locals = &locals[..n];
+        if !locals.iter().any(|&l| read(m.instrs, l)) || locals.iter().any(|&l| read(instrs, l)) {
+            continue;
+        }
+        for &l in locals {
+            kill_stores(instrs, l as usize);
+        }
+        for o in origin.iter_mut().skip(i).take(n) {
+            *o = Origin::Plain;
+        }
+    }
 }
 
 /// The constant a `const` variable's initializer is, of the value `b` the
@@ -1278,43 +1575,30 @@ pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
     };
     let konst = |v: ValueId| k.get(v.0 as usize).is_some_and(|x| x.is_const());
     let literal = |v: ValueId| matches!(m.def(v), Some(Op::ConstF32(_) | Op::ConstI32(_)));
-    /* a literal operand in the chain of `a` from `v` down, beside an
-     * operand that is no literal: where both are literals the walk of
-     * `reassociate_constant` (mali/glsl.rs) stops and moves nothing, as
-     * GLSL's (`reassociate_constant`, opt_algebraic.cpp:175-216) */
-    let chain_literal = |a: AluOp, v: ValueId| {
-        let mut stack = [ValueId(0); 64];
-        stack[0] = v;
-        let mut sp = 1;
-        while sp > 0 {
-            sp -= 1;
-            let Some((b, t)) = tree(stack[sp]) else { continue };
-            if b != a || (literal(t[0].val) && literal(t[1].val)) {
-                continue;
-            }
-            for x in &t[..2] {
-                if literal(x.val) {
-                    return true;
-                }
-                if sp < stack.len() {
-                    stack[sp] = x.val;
-                    sp += 1;
-                }
-            }
-        }
-        false
-    };
     for i in 0..m.instrs.len() {
         let Some((a, s)) = tree(ValueId(i as u32)) else { continue };
+        if unread_tree(m, ValueId(i as u32)) {
+            continue;
+        }
         let c = [konst(s[0].val), konst(s[1].val)];
         /* the other way: GLSL sees both operands constant and moves
          * nothing, where glsl::passes_nir sees a literal and a tree of the
          * same operation with a literal in it, which it moves
          * (`(c1 * k) * c2`, `k` a `const` variable's read) */
+        /* an integer sum or product whose value is computed here: every
+         * leaf is a constant (a grafted local's, as the passes after the
+         * grafting see it), and two's complement sums and products give
+         * the same value in any order, so whatever either walk moves, NIR
+         * folds the tree to that one constant (`int(false) + k + j.x` of a
+         * local `int k = l.s;` and `const ivec3 l, j`,
+         * random.all_features.vertex.61) */
+        if matches!(a, AluOp::Iadd | AluOp::Imul) && matches!(k.get(i), Some(K::Yes(_))) {
+            continue;
+        }
         if c == [true, true] {
             for at in 0..2 {
                 let other = s[1 - at].val;
-                if !literal(s[at].val) || literal(other) || !chain_literal(a, other) {
+                if !literal(s[at].val) || literal(other) || !chain_literal(&tree, &literal, a, other) {
                     continue;
                 }
                 return Err(shape(
@@ -1373,6 +1657,36 @@ pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
     Ok(())
 }
 
+/// The tree `v` is in has a root nothing reads: an expression statement
+/// (or a comma's left operand), of which ast_to_hir makes no instruction
+/// (ast_to_hir.cpp:2206-2242, :2357-2358), so no GLSL pass sees it and
+/// nothing of it is made (from_ir/statements.rs `dropped`).
+fn unread_tree(m: &Module<'_>, v: ValueId) -> bool {
+    let mut x = v;
+    for _ in 0..m.instrs.len() {
+        let mut readers = 0u32;
+        let mut alu = None;
+        for (i, op) in m.instrs.iter().enumerate() {
+            let mut here = 0u32;
+            op.for_each_src(|s| here += u32::from(s.val == x));
+            if here > 0 {
+                readers += 1;
+                alu = matches!(op, Op::Alu(..)).then_some(ValueId(i as u32));
+            }
+        }
+        let read_by_node = m.nodes.iter().any(|nd| match *nd {
+            crate::shaderc::online::ir::Node::If { cond, .. } => cond.val == x,
+            _ => false,
+        });
+        match (readers, alu) {
+            (0, _) if !read_by_node => return true,
+            (1, Some(p)) if !read_by_node => x = p,
+            _ => return false,
+        }
+    }
+    false
+}
+
 /// The module with each constant expression that GLSL's
 /// `reassociate_constant` (opt_algebraic.cpp:175-216, :266-283) moves
 /// down a tree as a constant and that is no literal made the literal of
@@ -1403,6 +1717,12 @@ pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
 /// `fneg`, is made the literal of its value, so the walk of
 /// `glsl::passes_nir` meets it and makes GLSL's swap; NIR folds the pair in
 /// fp32 before any narrowing, as it folds GLSL's.
+///
+/// A `const` variable's read, read by one operation, is made its literal
+/// at either precision wherever it is the constant operand of such an
+/// operation or a constant down the other operand's chain: GLSL's value is
+/// the variable's folded one, a single constant as a literal is
+/// (`n * -0.5 * m * m`, `const float m`, random.all_features.fragment.8).
 pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Result<Option<Module<'a>>, PassError> {
     let n = m.instrs.len();
     let oom = |_| PassError::Mali(MaliError::OutOfScratch);
@@ -1437,17 +1757,29 @@ pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Re
     /* a tree of literals, `const` variables' reads (GLSL's folded
      * initializers, literals once GLSL's constant propagation ran),
      * `fadd`, `fmul` and `fneg` of `w` lanes */
-    fn exact(m: &Module<'_>, v: ValueId, w: usize, depth: u32) -> bool {
+    fn exact(m: &Module<'_>, locals: &Locals<'_>, v: ValueId, w: usize, depth: u32) -> bool {
         match m.def(v) {
             Some(Op::ConstF32(_)) => true,
-            Some(&Op::LoadLocal { local, index: None, .. }) => depth > 0 && const_init(m, local.0).is_some(),
+            Some(&Op::LoadLocal { local, index: None, .. }) if depth > 0 && locals.const_init(m, local.0).is_some() => {
+                true
+            }
+            /* a grafted local's read: its right-hand side, read whole
+             * (do_tree_grafting runs before do_algebraic) */
+            Some(&Op::LoadLocal { local, index: None, .. }) => match locals.grafted_store(m, v) {
+                /* of the local's own class: no conversion between them */
+                Some(s) if depth > 0 && depth < 16 && whole(m, s, w) && m.local_prec_of(local) == m.prec_of(s.val) => {
+                    exact(m, locals, s.val, w, depth + 1)
+                }
+                _ => false,
+            },
             Some(&Op::Alu(a @ (AluOp::Fadd | AluOp::Fmul | AluOp::Fneg), s)) if depth < 16 && width(m, v) == w => {
                 let n = if a == AluOp::Fneg { 1 } else { 2 };
-                s[..n].iter().all(|x| exact(m, x.val, w, depth + 1))
+                s[..n].iter().all(|x| exact(m, locals, x.val, w, depth + 1))
             }
             _ => false,
         }
     }
+    let locals = Locals::of(m, arena)?;
     let uses = arena.alloc_filled(n, 0u16).map_err(oom)?;
     for op in m.instrs {
         op.for_each_src(|s| {
@@ -1456,42 +1788,242 @@ pub(super) fn reassociated<'a>(m: &Module<'a>, k: &[K], arena: &Arena<'a>) -> Re
             }
         });
     }
-    let mut to = None::<&mut [Op]>;
+    /* a `const` variable's read, read by one operation */
+    let const_read = |v: ValueId| {
+        uses[v.0 as usize] == 1
+            && matches!(m.def(v), Some(&Op::LoadLocal { local, index: None, .. }) if locals.const_init(m, local.0).is_some())
+    };
+    let mut to = None::<&'a mut [Op]>;
+    let put = |c: ValueId, b: [u32; 4], to: &mut Option<&'a mut [Op]>| -> Result<(), PassError> {
+        if to.is_none() {
+            *to = Some(arena.alloc_copy(m.instrs).map_err(oom)?);
+        }
+        if let Some(instrs) = to.as_deref_mut() {
+            instrs[c.0 as usize] = super::from_ir::const_op(m, c, b);
+        }
+        Ok(())
+    };
+    let make = |c: ValueId, to: &mut Option<&'a mut [Op]>| -> Result<(), PassError> {
+        let Some(b) = k[c.0 as usize].needed()? else { return Ok(()) };
+        put(c, b, to)
+    };
     for i in 0..n {
         let v = ValueId(i as u32);
         let Some((a, s)) = tree(v) else { continue };
+        /* both operands constant: GLSL's `handle_expression` moves nothing
+         * here (it starts a walk only beside an operand that is no
+         * constant, opt_algebraic.cpp:266-283) nor in a node below of two
+         * constants (:197-198), and Mesa 26.2.1's do_common_optimization
+         * folds no constant before do_algebraic, so glsl_to_nir reads the
+         * tree as the source has it and NIR folds it in that order. Where
+         * one operand is a literal and the other a tree of the same
+         * operation with a literal in its chain, `glsl::passes_nir` would
+         * move the literal ([`reassociation`]); the other operand made the
+         * literal of NIR's value of it leaves `passes_nir` a node of two
+         * literals, which it does not walk, and NIR folds the pair as it
+         * folds GLSL's (`(vec4(r, ..) * p) * vec4(0.5, ..)` of `const vec4
+         * p`, random.basic_expression.fragment.24) */
+        if konst(s[0].val) && konst(s[1].val) {
+            for at in 0..2 {
+                let other = s[1 - at].val;
+                if !literal(s[at].val) || literal(other) || !chain_literal(&tree, &literal, a, other) {
+                    continue;
+                }
+                if uses[other.0 as usize] != 1 || !exact(m, &locals, other, width(m, other), 0) {
+                    continue;
+                }
+                if let Some(b) = stepped(m, &locals, k, other, 0) {
+                    put(other, b, &mut to)?;
+                }
+            }
+            continue;
+        }
         let at = match (konst(s[0].val), konst(s[1].val)) {
             (true, false) => 0,
             (false, true) => 1,
             _ => continue,
         };
+        let own = s[at].val;
+        /* a `const` variable's read, as the operand or down the other
+         * operand's chain of `a`: GLSL's constant propagation makes it
+         * the literal of the variable's folded value before
+         * `do_algebraic` (its `constant_expression_value`,
+         * ir_constant_expression.cpp:920-944, is the same value), and
+         * glsl_to_nir's literal is what the translation makes of it, at
+         * either precision (one value, converted once where the tree is
+         * mediump, as a literal's is) */
+        if tree(s[1 - at].val).is_some_and(|(b, _)| b == a) {
+            if const_read(own) {
+                make(own, &mut to)?;
+            }
+            let mut stack = [ValueId(0); 64];
+            stack[0] = s[1 - at].val;
+            let mut sp = 1;
+            while sp > 0 {
+                sp -= 1;
+                let Some((b, t)) = tree(stack[sp]) else { continue };
+                if b != a {
+                    continue;
+                }
+                for x in &t[..2] {
+                    if konst(x.val) {
+                        if const_read(x.val) {
+                            make(x.val, &mut to)?;
+                        }
+                    } else if sp < stack.len() {
+                        stack[sp] = x.val;
+                        sp += 1;
+                    }
+                }
+            }
+        }
         let Some(met) = meets(&tree, &konst, a, s[1 - at].val, 0) else { continue };
-        /* the constant to make a literal: this operation's own (highp), or,
-         * beside a literal of this operation, the one GLSL's walk meets
-         * (any precision: GLSL swaps the literal next to it, and NIR folds
-         * the pair in fp32 as it folds the literal made of it) */
-        let c = if literal(met) && m.prec_of(v) == Prec::High {
+        /* the constant to make a literal: this operation's own (highp, or
+         * at any precision a literal's negation, which no width rounds:
+         * fp16 rounds to nearest even, symmetric about zero, so the half of
+         * `-1.0` is the negated half of `1.0`; `float(-66.875) * float(d) *
+         * -1.0 * af`, deqp_snsq_allf_f82), or, beside a literal of this
+         * operation, the one GLSL's walk meets (any precision: GLSL swaps
+         * the literal next to it, and NIR folds the pair in fp32 as it
+         * folds the literal made of it). A `const` variable's read met
+         * there was made its literal above (`(l * C) * (T * g)` of `const
+         * vec4 l, g`, GLSL's `g * (T * (l * C))`,
+         * random.all_features.vertex.14) */
+        /* both a literal's negation (`(f * -0.25) * -1.25`: the parser
+         * makes each `ir_unop_neg` of a literal, ast_to_hir.cpp:1504-1513):
+         * GLSL swaps the outer one with the inner one's partner, `(-1.25 *
+         * -0.25) * f`, and NIR folds the pair; each made its literal (the
+         * same value at any width, as above), `glsl::passes_nir` makes the
+         * same swap of two literals. The tree then holds two constants, so
+         * it is no reduction for either (`is_reduction`,
+         * opt_rebalance_tree.cpp:207-217; GLSL's, of a negation, is none
+         * either: :248-253) */
+        if negated_literal(m, s[at].val, 0)
+            && negated_literal(m, met, 0)
+            && uses[s[at].val.0 as usize] == 1
+            && uses[met.0 as usize] == 1
+        {
+            make(met, &mut to)?;
+            make(s[at].val, &mut to)?;
+            continue;
+        }
+        let own_exact = m.prec_of(v) == Prec::High || negated_literal(m, s[at].val, 0);
+        let c = if (literal(met) || const_read(met)) && own_exact {
             s[at].val
-        } else if literal(s[at].val) {
+        } else if literal(s[at].val) || const_read(s[at].val) {
+            /* a `const` variable's read was made its literal above */
             met
         } else {
             continue;
         };
-        if literal(c) || uses[c.0 as usize] != 1 || !exact(m, c, width(m, c), 0) {
+        if literal(c) || const_read(c) || uses[c.0 as usize] != 1 || !exact(m, &locals, c, width(m, c), 0) {
             continue;
         }
-        let Some(b) = k[c.0 as usize].needed()? else { continue };
-        if to.is_none() {
-            to = Some(arena.alloc_copy(m.instrs).map_err(oom)?);
-        }
-        if let Some(instrs) = to.as_deref_mut() {
-            instrs[c.0 as usize] = super::from_ir::const_op(m, c, b);
-        }
+        make(c, &mut to)?;
     }
     let Some(instrs) = to else { return Ok(None) };
     let origin = arena.alloc_copy(m.origin).map_err(oom)?;
     dead(m, instrs, origin, arena)?;
     Ok(Some(Module { instrs, origin, ..*m }))
+}
+
+/// The source `s` reads its value whole, its `w` lanes in order.
+fn whole(m: &Module<'_>, s: Src, w: usize) -> bool {
+    width(m, s.val) == w && (0..w).all(|i| usize::from(s.swizzle[i]) == i)
+}
+
+/// Whether `v` is a float literal's negation (`fneg` of a literal, or of
+/// such a negation): its value is the same at any width.
+fn negated_literal(m: &Module<'_>, v: ValueId, depth: u32) -> bool {
+    match m.def(v) {
+        Some(&Op::Alu(AluOp::Fneg, s)) if depth < 16 => {
+            matches!(m.def(s[0].val), Some(Op::ConstF32(_))) || negated_literal(m, s[0].val, depth + 1)
+        }
+        _ => false,
+    }
+}
+
+/// Whether, in the chain of `a` from `v` down, a literal stands beside an
+/// operand that is no literal: where both are literals the walk of
+/// `reassociate_constant` (glsl.rs) stops and moves nothing, as GLSL's
+/// (opt_algebraic.cpp:175-216).
+fn chain_literal(
+    tree: &dyn Fn(ValueId) -> Option<(AluOp, [Src; 3])>,
+    literal: &dyn Fn(ValueId) -> bool,
+    a: AluOp,
+    v: ValueId,
+) -> bool {
+    let mut stack = [ValueId(0); 64];
+    stack[0] = v;
+    let mut sp = 1;
+    while sp > 0 {
+        sp -= 1;
+        let Some((b, t)) = tree(stack[sp]) else { continue };
+        if b != a || (literal(t[0].val) && literal(t[1].val)) {
+            continue;
+        }
+        for x in &t[..2] {
+            if literal(x.val) {
+                return true;
+            }
+            if sp < stack.len() {
+                stack[sp] = x.val;
+                sp += 1;
+            }
+        }
+    }
+    false
+}
+
+/// NIR's value of the constant tree at `v` (literals, `const` variables'
+/// reads, `fadd`, `fmul` and `fneg`; [`reassociated`]'s `exact`), in its
+/// own lanes, as nir_opt_constant_folding makes it: each operation in fp32,
+/// and in a tree lower_precision lowered (`Prec::Medium`,
+/// lower_precision.cpp:725-752) each operand converted to fp16 and each
+/// result rounded to it (`_mesa_float_to_half`, round to nearest even), so
+/// the literal made of it converts to the same half.
+fn stepped(m: &Module<'_>, locals: &Locals<'_>, k: &[K], v: ValueId, depth: u32) -> Option<[u32; 4]> {
+    let half = |x: f32| crate::shaderc::online::mesa_fold::f16_to_f32(crate::shaderc::online::mesa_fold::f32_to_f16(x));
+    /* a grafted local's read is its right-hand side, read whole
+     * ([`reassociated`]'s `exact`) */
+    if let (Some(Op::LoadLocal { local, index: None, .. }), Some(s)) = (m.def(v), locals.grafted_store(m, v)) {
+        if locals.const_init(m, local.0).is_none() && depth < 16 {
+            return stepped(m, locals, k, s.val, depth + 1);
+        }
+    }
+    match m.def(v)? {
+        Op::ConstF32(_) | Op::LoadLocal { .. } => match k.get(v.0 as usize)? {
+            K::Yes(b) => Some(*b),
+            _ => None,
+        },
+        &Op::Alu(a @ (AluOp::Fadd | AluOp::Fmul | AluOp::Fneg), s) if depth < 16 => {
+            let medium = m.prec_of(v) == Prec::Medium;
+            let n = if a == AluOp::Fneg { 1 } else { 2 };
+            let mut x = [[0f32; 4]; 2];
+            for (j, src) in s[..n].iter().enumerate() {
+                let b = stepped(m, locals, k, src.val, depth + 1)?;
+                x[j] = src.swizzle.map(|c| {
+                    let l = f32::from_bits(b[c as usize & 3]);
+                    if medium {
+                        half(l)
+                    } else {
+                        l
+                    }
+                });
+            }
+            let mut out = [0u32; 4];
+            for i in 0..4 {
+                let r = match a {
+                    AluOp::Fadd => x[0][i] + x[1][i],
+                    AluOp::Fmul => x[0][i] * x[1][i],
+                    _ => -x[0][i],
+                };
+                out[i] = if medium { half(r) } else { r }.to_bits();
+            }
+            Some(out)
+        }
+        _ => None,
+    }
 }
 
 /// [`reassociated`] for an integer sum or product (`Origin::Plain` `iadd`
@@ -1522,17 +2054,18 @@ pub(super) fn reassociated_int<'a>(
     let konst = |v: ValueId| k.get(v.0 as usize).is_some_and(|x| x.is_const());
     /* a `const` variable's read, or a tree of integer literals, `iadd`,
      * `imul` and `ineg` */
-    fn exact(m: &Module<'_>, v: ValueId, depth: u32) -> bool {
+    fn exact(m: &Module<'_>, locals: &Locals<'_>, v: ValueId, depth: u32) -> bool {
         match m.def(v) {
             Some(Op::ConstI32(_)) => true,
-            Some(&Op::LoadLocal { local, index: None, .. }) => const_init(m, local.0).is_some(),
+            Some(&Op::LoadLocal { local, index: None, .. }) => locals.const_init(m, local.0).is_some(),
             Some(&Op::Alu(a @ (AluOp::Iadd | AluOp::Imul | AluOp::Ineg), s)) if depth < 16 => {
                 let n = if a == AluOp::Ineg { 1 } else { 2 };
-                s[..n].iter().all(|x| exact(m, x.val, depth + 1))
+                s[..n].iter().all(|x| exact(m, locals, x.val, depth + 1))
             }
             _ => false,
         }
     }
+    let locals = Locals::of(m, arena)?;
     let uses = arena.alloc_filled(n, 0u16).map_err(oom)?;
     for op in m.instrs {
         op.for_each_src(|s| {
@@ -1543,7 +2076,7 @@ pub(super) fn reassociated_int<'a>(
     }
     /* the literal `c` becomes, if it is one to make */
     let value = |c: ValueId| -> Result<Option<[u32; 4]>, PassError> {
-        if matches!(m.def(c), Some(Op::ConstI32(_))) || uses[c.0 as usize] != 1 || !exact(m, c, 0) {
+        if matches!(m.def(c), Some(Op::ConstI32(_))) || uses[c.0 as usize] != 1 || !exact(m, &locals, c, 0) {
             return Ok(None);
         }
         k[c.0 as usize].needed()

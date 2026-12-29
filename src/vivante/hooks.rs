@@ -9,7 +9,9 @@
 //! reads the back end's own state alone, so a build on a mock table (the
 //! host tests) links it without the C job builders.
 
+use crate::gl::context::CAP_MIP_LEVELS;
 use crate::gl::hooks::BackendHooks;
+use crate::vivante::owned;
 pub use yakogl_gl::backend::*;
 
 /// The GC7000's answers (src/gl/hooks.rs says what each entry is asked).
@@ -22,7 +24,10 @@ pub static yakogl_gl_backend_hooks: BackendHooks = BackendHooks {
     window_msaa: crate::vivante::backend::msaa_on,
     owned_layout: hook_owned_layout,
     write_texels: hook_write_texels,
-    read_texels: hook_read_texels,
+    read_texels: crate::vivante::storage::gc_read_texels,
+    /* one open frame, submitted at a context switch as before */
+    open_frame: crate::gl::hooks::OpenFrameHooks::NONE,
+    index_bounds: crate::gl::hooks::no_index_bounds,
     #[cfg(feature = "host-test")]
     rig_reset: hook_rig_reset,
 };
@@ -33,32 +38,132 @@ fn hook_defers_depth_storage() -> bool {
     false
 }
 
-/// `owned_layout`: the GC7000 owns no texture's layout yet; every texture
-/// is the GL core's linear chain, with the tiled twin of `tiled_copy` where
-/// the texture unit needs one. docs/notes/gc-tiled-storage.md item
-/// tiled-alloc-upload answers here for its classes.
-fn hook_owned_layout(
-    _type: GlesTexType,
-    _texfmt: u8,
-    _w: u32,
-    _h: u32,
-    _layers: u32,
-    _levels: u8,
-) -> Option<OwnedLayout> {
-    None
+/// `owned_layout`: the textures [`owned::layout_of`] names (steps A and B
+/// of docs/notes/gc-tiled-storage.md: every texture of an uncompressed
+/// format, GL_R32F included; the GL core asks about a depth texture,
+/// whose texels share R32F, as `GLES_TEXFMT_D24S8`) are one TILED resource laid out by
+/// [`owned::owned_layout`], while [`owned::enabled`]; every other texture,
+/// and every texture while it is off, is the GL core's linear chain, with
+/// the tiled twin of `tiled_copy` where the texture unit needs one.
+///
+/// A level's `pitch` and `layer_stride` are the engines': those of one
+/// 8-byte plane for a 128-bit level, whose second plane follows the first
+/// plane's layers ([`owned::Layout::second_plane_offset`]).
+///
+/// Asked with `GLES_TEXFMT_D24S8`, the answer is a depth texture's
+/// SUPER_TILED D24S8 layout ([`owned::depth_layout`]), which the GL core
+/// asks for every depth 2D texture, cube and 2D array.
+fn hook_owned_layout(type_: GlesTexType, texfmt: u8, w: u32, h: u32, layers: u32, levels: u8) -> Option<OwnedLayout> {
+    if !owned::enabled() || usize::from(levels) > CAP_MIP_LEVELS {
+        return None;
+    }
+    let l = owned::layout_of(type_, texfmt, w, h, layers, levels)?;
+    let mut level = [OwnedLevel::default(); CAP_MIP_LEVELS];
+    for (to, from) in level.iter_mut().zip(&l.level[..usize::from(l.levels)]) {
+        *to = OwnedLevel { off: from.off, pitch: from.pitch, layer_stride: from.layer_stride };
+    }
+    Some(OwnedLayout { bytes: l.bytes, align: l.align, levels: l.levels, level })
 }
 
-/// `write_texels`: never called while [`hook_owned_layout`] owns nothing.
-///
-/// # Safety
-/// None needed: it touches nothing.
-unsafe fn hook_write_texels(_b: &GlesTextureBind, _r: &TexelRect, _src: *const u8, _src_pitch: u32) {}
+/// The layout of owned binding `b` (its levels: the chain's, as the GL
+/// core's `owned_bind` gives them), when `r` is a rectangle of its level
+/// `r.level` that is not empty and the storage has a CPU view.
+/// `None` (said once) for anything else: a binding [`owned::layout_of`]
+/// does not own, storage with no CPU view or shorter than the layout, a
+/// rectangle outside the level or the layer.
+pub(crate) fn owned_rect(b: &GlesTextureBind, r: &TexelRect) -> Option<owned::Layout> {
+    let found = owned::bind_layout(b, b.mip_levels.max(1)).and_then(|l| {
+        let lv = *l.level[..usize::from(l.levels)].get(usize::from(r.level))?;
+        let inside = r.layer < lv.layers
+            && r.x.checked_add(r.w).is_some_and(|e| e <= lv.width)
+            && r.y.checked_add(r.h).is_some_and(|e| e <= lv.height);
+        (inside && !b.cpu.is_null() && b.bytes >= l.bytes).then_some(l)
+    });
+    if found.is_none() {
+        crate::glog_once!("yakogl/vivante: a texel rectangle outside an owned texture's layout: not moved");
+    }
+    found.filter(|_| r.w != 0 && r.h != 0)
+}
 
-/// `read_texels`: never called while [`hook_owned_layout`] owns nothing.
+/// The bytes of the storage a rectangle of `l` touches: the range of
+/// [`owned::touched`] in the layer, and the same range of the second plane
+/// of a 128-bit level.
+pub(crate) fn touched_ranges(l: &owned::Layout, r: &TexelRect) -> [Option<(usize, usize)>; 2] {
+    let (at, n) = owned::touched(l, r.level, r.x, r.y, r.w, r.h);
+    let first = l.layer_offset(r.level, r.layer) + at;
+    [Some((first, n)), l.second_plane_offset(r.level).map(|p1| (first + p1 as usize, n))]
+}
+
+/// Bytes `r.h` rows of `r.w` texels of `bpp` bytes take, `pitch` apart.
+pub(crate) fn rows_bytes(r: &TexelRect, bpp: u32, pitch: u32) -> usize {
+    (r.h as usize - 1) * pitch as usize + r.w as usize * bpp as usize
+}
+
+/// Bytes a texel of `r` takes on the GL core's side of the hooks for
+/// binding `b` laid out as `l`: the storage's texel, or for an owned depth
+/// texture (`GLES_TEXBIND_OWNED_DEPTH`) the form `r.aspect` names
+/// ([`owned::depth_texel_bytes`]: an R32F depth, a stencil byte, or both).
+pub(crate) fn hook_texel_bytes(b: &GlesTextureBind, l: &owned::Layout, r: &TexelRect) -> u32 {
+    if b.owned == GLES_TEXBIND_OWNED_DEPTH {
+        owned::depth_texel_bytes(r.aspect)
+    } else {
+        l.bpp
+    }
+}
+
+/// `read_texels`' move of rectangle `r` of binding `b` (laid out as `l`)
+/// out of `storage` into `to`, rows `pitch` bytes apart: the texels as
+/// stored ([`owned::read_rect`]), or an owned depth texture's converted to
+/// the GL core's form ([`owned::read_depth_rect`]).
+pub(crate) fn read_owned(
+    b: &GlesTextureBind,
+    l: &owned::Layout,
+    r: &TexelRect,
+    storage: &[u8],
+    to: &mut [u8],
+    pitch: u32,
+) {
+    if b.owned == GLES_TEXBIND_OWNED_DEPTH {
+        owned::read_depth_rect(l, storage, r.level, r.layer, r.x, r.y, r.w, r.h, r.aspect, to, pitch as usize);
+    } else {
+        owned::read_rect(l, storage, r.level, r.layer, r.x, r.y, r.w, r.h, to, pitch as usize);
+    }
+}
+
+/// `write_texels`: the rectangle tiled into the texture's own storage where
+/// its layout puts it ([`owned::write_rect`]; the two planes of a 128-bit
+/// texel; an owned depth texture's R32F depth or stencil bytes converted
+/// into its D24S8 words, [`owned::write_depth_rect`]), and the bytes
+/// written flushed from the CPU's cache.
 ///
 /// # Safety
-/// None needed: it touches nothing.
-unsafe fn hook_read_texels(_b: &GlesTextureBind, _r: &TexelRect, _dst: *mut u8, _dst_pitch: u32) {}
+/// The entry's: `src` holds `r.h` rows of `r.w` texels of `b.format` (of
+/// `r.aspect`'s form for an owned depth texture), `src_pitch` bytes apart, and `b.cpu` is the storage's CPU view for
+/// `b.bytes` bytes, which nothing else refers to during the call.
+unsafe fn hook_write_texels(b: &GlesTextureBind, r: &TexelRect, src: *const u8, src_pitch: u32) {
+    let Some(l) = owned_rect(b, r) else { return };
+    if src.is_null() {
+        return;
+    }
+    // SAFETY: the caller's contract: the rows of `r` at `src`, and the
+    // storage of the layout's bytes at `b.cpu` (`owned_rect` checked
+    // `b.bytes`), written by the GL core through this hook alone.
+    let (from, storage) = unsafe {
+        (
+            core::slice::from_raw_parts(src, rows_bytes(r, hook_texel_bytes(b, &l, r), src_pitch)),
+            core::slice::from_raw_parts_mut(b.cpu as *mut u8, l.bytes as usize),
+        )
+    };
+    if b.owned == GLES_TEXBIND_OWNED_DEPTH {
+        owned::write_depth_rect(&l, storage, r.level, r.layer, r.x, r.y, r.w, r.h, r.aspect, from, src_pitch as usize);
+    } else {
+        owned::write_rect(&l, storage, r.level, r.layer, r.x, r.y, r.w, r.h, from, src_pitch as usize);
+    }
+    for (at, n) in touched_ranges(&l, r).into_iter().flatten() {
+        // SAFETY: a range of the storage (`owned::touched` stays in the layer).
+        unsafe { crate::osal::cache_flush(storage.as_mut_ptr().add(at) as *mut core::ffi::c_void, n) };
+    }
+}
 
 /// `rig_reset`: the narrow luminance/alpha store is on again, whatever arm
 /// of the test knob a test selected.

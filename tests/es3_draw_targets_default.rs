@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! RC14 (docs/es3-cts-failures.md): the draw targets a product build
-//! answers, per GPU ([`WANT`]): FOUR on the PowerVR and the GC7000 in the
-//! ES 3.0 report (`backend::DRAW_TARGETS`, plan #325 item mrt-frameload;
-//! plan #497 item flip-draw-targets after the Armadillo-X2 knob runs),
-//! THREE on the V3D and in every ES 2.0 report (`report-es2`), the
-//! PowerVR's and the GC7000's included. Raising another GPU's answer is
+//! answers, per GPU ([`WANT`]): FOUR on the PowerVR, the GC7000 and the
+//! V3D in the ES 3.0 report (`backend::DRAW_TARGETS`, plan #325 item
+//! mrt-frameload; plan #497 item flip-draw-targets after the Armadillo-X2
+//! knob runs; plan #505 item v3d-flip-5 after the reTerminal knob runs,
+//! docs/notes/mrt4-v3d-pvr.md section 6.2), THREE in every ES 2.0 report
+//! (`report-es2`). Raising another GPU's answer is
 //! its own item's; a host test stands a count in with
 //! `backend::HOST_DRAW_TARGETS`. This file
 //! runs with that stand-in left UNSET and pins, through the GL API, that
@@ -50,10 +51,16 @@ use yakogl::gl::state::*;
 use yakogl::gl::types::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 
-/// The draw targets this build answers: four on the PowerVR and the GC7000
-/// in the ES 3.0 report, three in every other build this file runs in.
-const WANT: usize =
-    if cfg!(all(any(feature = "gpu-powervr", feature = "gpu-vivante"), not(feature = "report-es2"))) { 4 } else { 3 };
+/// The draw targets this build answers: four on the PowerVR, the GC7000 and
+/// the V3D in the ES 3.0 report, three in every ES 2.0 report.
+const WANT: usize = if cfg!(all(
+    any(feature = "gpu-powervr", feature = "gpu-vivante", feature = "gpu-v3d"),
+    not(feature = "report-es2")
+)) {
+    4
+} else {
+    3
+};
 
 /* ---- a context on the host: the smallest OSAL and backend that make one --- */
 
@@ -190,12 +197,16 @@ fn geti(pname: GLenum) -> Result<GLint, GLenum> {
 #[test]
 #[cfg_attr(
     feature = "gpu-mali",
-    ignore = "Mali: it draws four targets in the ES 3.0 and the ES 2.0 report (mali::backend::DRAW_TARGETS); this test pins the PowerVR's and the GC7000's four in ES 3.0 and three elsewhere"
+    ignore = "Mali: it draws four targets in the ES 3.0 and the ES 2.0 report (mali::backend::DRAW_TARGETS); this test pins the PowerVR's, the GC7000's and the V3D's four in ES 3.0 and three in ES 2.0"
 )]
 fn the_product_build_answers_its_count() {
     let _g = context();
     let want = WANT as GLint;
-    assert_eq!(backend::DRAW_TARGETS, WANT, "four on the PowerVR's and the GC7000's ES 3.0 report, three elsewhere");
+    assert_eq!(
+        backend::DRAW_TARGETS,
+        WANT,
+        "four in the PowerVR's, the GC7000's and the V3D's ES 3.0 report, three in ES 2.0"
+    );
     assert_eq!(backend::draw_targets(), WANT);
     assert_eq!(backend::HOST_DRAW_TARGETS.load(Ordering::Relaxed), 0);
     assert_eq!(geti(GL_MAX_COLOR_ATTACHMENTS), Ok(want));
@@ -227,7 +238,7 @@ fn the_product_build_answers_its_count() {
 #[test]
 #[cfg_attr(
     feature = "gpu-mali",
-    ignore = "Mali: it draws four targets in the ES 3.0 and the ES 2.0 report (mali::backend::DRAW_TARGETS); this test pins the PowerVR's and the GC7000's four in ES 3.0 and three elsewhere"
+    ignore = "Mali: it draws four targets in the ES 3.0 and the ES 2.0 report (mali::backend::DRAW_TARGETS); this test pins the PowerVR's, the GC7000's and the V3D's four in ES 3.0 and three in ES 2.0"
 )]
 fn a_target_past_the_count_is_refused() {
     let _g = context();
@@ -275,7 +286,7 @@ fn a_target_past_the_count_is_refused() {
 #[test]
 #[cfg_attr(
     feature = "gpu-mali",
-    ignore = "Mali: it draws four targets in the ES 3.0 and the ES 2.0 report (mali::backend::DRAW_TARGETS); this test pins the PowerVR's and the GC7000's four in ES 3.0 and three elsewhere"
+    ignore = "Mali: it draws four targets in the ES 3.0 and the ES 2.0 report (mali::backend::DRAW_TARGETS); this test pins the PowerVR's, the GC7000's and the V3D's four in ES 3.0 and three in ES 2.0"
 )]
 fn gl_max_draw_buffers_is_the_count() {
     use yakogl::gl::shader::*;

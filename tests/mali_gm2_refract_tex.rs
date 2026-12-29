@@ -57,14 +57,30 @@ fn gm2_refrtex_3_three_links_match_their_reference() {
     mali_ref::assert_matches("gm2_refrtex_3");
 }
 
-/// Forms of a chain that no reference draws stay refused: a ratio that is
-/// a uniform, a `refract` of `vec2`, an operation beside the look-ups that
-/// no coordinate reads.
+/// gm2_refrtex_1 with the ratio a uniform (gm2_refrtex_5): the shader NIR
+/// path builds `refract`'s own body and gives Mesa's words
+/// (tests/mali_snir_refract_uniform.rs); the old walks have no form for it
+/// and refuse it as a gap.
+#[test]
+fn gm2_refrtex_5_ratio_by_a_uniform() {
+    #[cfg(mali_snir)]
+    mali_ref::assert_matches("gm2_refrtex_5");
+    #[cfg(not(mali_snir))]
+    {
+        let b = "vec3 r = refract(normalize(-vp.xyz), normalize(vn), u); \
+                 gl_FragColor = texture2D(m0, r.st * 0.5 + 0.5) + texture2D(m1, vp.xy * 0.5 + 0.5);";
+        match mali_ref::compile_pair(VS, &format!("{HEAD} {b} }}")) {
+            Ok(_) => panic!("`{b}` compiles on the old walks"),
+            Err(e) => assert!(mali_ref::is_gap(&e), "`{b}`: {e}"),
+        }
+    }
+}
+
+/// Forms of a chain that no reference draws stay refused: a `refract` of
+/// `vec2`, an operation beside the look-ups that no coordinate reads.
 #[test]
 fn forms_without_a_reference_stay_refused() {
     let bodies = [
-        "vec3 r = refract(normalize(-vp.xyz), normalize(vn), u); \
-         gl_FragColor = texture2D(m0, r.st * 0.5 + 0.5) + texture2D(m1, vp.xy * 0.5 + 0.5);",
         "vec2 r = refract(normalize(-vp.xy), normalize(vn.xy), 1.2); \
          gl_FragColor = texture2D(m0, r * 0.5 + 0.5) + texture2D(m1, vp.xy * 0.5 + 0.5);",
         "vec3 r = refract(normalize(-vp.xyz), normalize(vn), 1.2); \

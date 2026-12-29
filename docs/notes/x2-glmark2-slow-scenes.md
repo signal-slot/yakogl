@@ -309,11 +309,12 @@ Measured on the Armadillo-X2, not the Verdin.
 Per scene, before (`72972ba4`) against the tip (`36e658e4`, knob off), from the
 `glmark2-steps` lines (the figures are only in the slices):
 
-- **terrain: faster.** The frame is the `gc frame` step; the ab-ts slice
-  (`tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`) and the host probe
-  `tests/gc_chain_open_kick.rs` show it is held by the CPU's waits on GPU kicks.
-  It is about half as long at the tip. Plan #328's shader
-  and compiler fixes and its kick and copy changes are the cause.
+- **terrain: held by the CPU's waits on GPU kicks.** The frame is the `gc frame`
+  step; the ab-ts slice (`tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`) and
+  the host probe `tests/gc_chain_open_kick.rs` show that the CPU waits on GPU kicks
+  during the frame. Plan #328's shader and compiler fixes and its kick and copy
+  changes shortened that work; the before and tip figures are only in the slices,
+  and no claim of how much is made here.
 - **shadow: much faster.** The per-frame `textures` step, which held nearly the
   whole frame before, is gone at the tip (the depth resolve no longer runs on
   the CPU per frame); the frame is now held by the display (the ab-ts slice
@@ -328,6 +329,41 @@ Per scene, before (`72972ba4`) against the tip (`36e658e4`, knob off), from the
   `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/`. With W7 and W8 landed
   (`tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`) they found no gain
   either: terrain waits on GPU kicks, and shadow and refract wait on the display.
+- W12a (`gc_tiled_rt` off against on, with W9 and W12a landed), commit `ed0102cf`:
+  `tools/cts/log/2026-12-23-x2-glmark2-ed0102cf-abw12a/`. This session used 3 screen
+  buffers (the earlier A/B slices used 1), so its frame times are not comparable with
+  theirs. Both arms are console-green; board.sh printed, verbatim, from the slice README:
+  `board.sh x2 gm-abw12a rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=unread record=absent back_after=?s (kexec-dev: a development run, never a row)`
+  (the ssh key was gone after the watchdog reset; the console shows the board back at its
+  login). Per scene, with the knob on:
+  - **refract: faster, and its picture matches** knob off (the per-channel means agree
+    within one count). Its shadow pass now takes the tiled shadow arm: the depth texture
+    is sampled in place from the super-tiled depth surface, so the per-frame depth
+    resolve is gone.
+  - **shadow: slightly faster**, and its picture matches. It takes the same in-place
+    sampling, but the frame is held by the display, so removing the resolve gains little.
+  - **terrain: barely moves**, because it is held by the CPU's waits on GPU kicks, which
+    the knob does not remove. **Its knob-on picture is wrong** (brighter and bluer than
+    knob off, which still matches earlier slices), so its time is the time of a wrong
+    picture. The cause is open (a new defect, in the knob-on terrain path since
+    `722a5b08`).
+- `chain_open_kick` off against on (gc-kick-continue.md C5: the mipmap chain stays in
+  the open kick), measured on the Armadillo-X2, commit `d540dd94`, `gc_tiled_rt` left
+  off in both arms, 3 screen buffers:
+  `tools/cts/log/2026-12-24-x2-glmark2-d540dd94-abchain/`. Both arms are console-green;
+  board.sh printed, verbatim, from the slice README:
+  `board.sh x2 gm-abchain rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=unread record=absent back_after=?s (kexec-dev: a development run, never a row)`
+  (the ssh key was gone after the watchdog reset; the console shows the board back at its
+  login). With the knob on:
+  - **terrain:** the CPU's waits leave the GL calls (the gl time of a frame falls to a
+    small part of what it was) and reappear in the swap, so the frame as a whole barely
+    moves. The GPU time of a frame is the same in both arms. This confirms the host pins
+    in `tests/gc_chain_open_kick.rs` (11 kicks to 1): the CPU was waiting on GPU kicks,
+    and removing those waits is not enough, because the frame is then held by GPU time.
+    The next lever for terrain is GPU work per frame, not CPU waits. Its picture matches
+    knob off.
+  - **shadow and refract:** no change beyond noise; the pictures match. Refract's GL
+    time drops but the time moves to the swap.
 - gl_test cases 3 and 44 with `gc_tiled_rt` off and on, one boot, both passing: `tools/cts/log/2026-12-20-x2-gltest-adeb8c38-ab/` (it replaces the written stop above).
 
 ## Results

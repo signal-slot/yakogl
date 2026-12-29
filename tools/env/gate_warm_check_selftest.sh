@@ -8,8 +8,14 @@
 # missing (an image older than the entry: a warning, exit 0); BETA missing
 # (nothing builds it: an error, exit 1); no layout at all; an ENTRY that is
 # no board-less entry and no deps.toml (exit 2); with --base-toml, an entry
-# the change adds or moves told from the image's fault; and gate.yml reading
-# the marks from the tree, never a list of its own.
+# the change adds or moves told from the image's fault; gate.yml reading
+# the marks from the tree, never a list of its own; and a merge to main that
+# changes deps.toml starting the image job alone; and gate_generations.py
+# counting the green image job of a run still going (a local server stands
+# for the API).
+#
+# gate-row: row: tools   gate-warm-check.sh (warm, cold, a base's own entries, gate_generations.py; fixtures)
+# gate-row: run: bash tools/env/gate_warm_check_selftest.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 check_sh=$here/gate-warm-check.sh
@@ -142,6 +148,53 @@ run "$tmp/warm" "$fix/deps.toml" --base-toml "$tmp/no-such-base.toml"
 [ "$rc" = 2 ] && has "no base file: exit 2, says so" "--base-toml needs a readable file" "$out" ||
   bad "no base file: exit $rc, wanted 2" "$out"
 
+# 9b. gate_generations.py counts the green image job of a run that is still
+# going (the nightly's check job runs hours after its image job ended green):
+# a local server stands for the API, and answers a request filtered to
+# finished runs without that run, as GitHub does. With the filter the
+# answer was the older, unstamped job: the generation unknown.
+head=$(git -C "$here" rev-parse HEAD 2>/dev/null) || head=
+if [ -n "$head" ] && python3 -I "$here/gate_generations.py" --stamps "$head" >/dev/null 2>&1; then
+  python3 -I - "$tmp/api-port" "$head" <<'PY' &
+import http.server, json, sys
+head = sys.argv[2]
+runs = [{"id": 10, "event": "schedule", "status": "in_progress", "head_sha": head},
+        {"id": 11, "event": "workflow_dispatch", "status": "completed", "head_sha": head},
+        {"id": 12, "event": "schedule", "status": "completed", "head_sha": "0" * 40}]
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if "/actions/workflows/gate.yml/runs" in self.path:
+            want = "completed" if "status=completed" in self.path else None
+            body = {"workflow_runs": [r for r in runs if want in (None, r["status"])]}
+        elif "/actions/runs/10/" in self.path:
+            body = {"jobs": [{"name": "image", "conclusion": "success"},
+                             {"name": "check", "conclusion": None}]}
+        elif "/actions/runs/" in self.path:
+            body = {"jobs": [{"name": "image", "conclusion": "success"}]}
+        else:
+            self.send_error(404); return
+        data = json.dumps(body).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(data)))
+        self.end_headers(); self.wfile.write(data)
+    def log_message(self, *a): pass
+s = http.server.HTTPServer(("127.0.0.1", 0), H)
+open(sys.argv[1] + ".tmp", "w").write(str(s.server_address[1]))
+__import__("os").rename(sys.argv[1] + ".tmp", sys.argv[1])
+s.serve_forever()
+PY
+  api_pid=$!
+  for _ in $(seq 50); do [ -s "$tmp/api-port" ] && break; sleep 0.1; done
+  gens=$(GITHUB_API_URL="http://127.0.0.1:$(cat "$tmp/api-port" 2>/dev/null)" GITHUB_REPOSITORY=o/r \
+    GITHUB_TOKEN=fixture timeout 60 python3 -I "$here/gate_generations.py" 2>&1)
+  grc=$?
+  kill "$api_pid" 2>/dev/null; wait "$api_pid" 2>/dev/null
+  [ "$grc" = 0 ] && [ "$gens" = "$(printf '%s\n%s' "$head" "$head")" ] &&
+    ok "gate_generations: a running nightly's green image job is a generation" ||
+    bad "gate_generations: wanted $head twice (the running run's and the finished one's), exit $grc" "$gens"
+else
+  ok "gate_generations: HEAD does not stamp here (the change is not committed yet): case left out"
+fi
+
 # 10. gate.yml keeps no list of its own: its warm checks and builds read the
 # marks of the tree being tested (a workflow file older than the tree then
 # cannot disagree with it, Land #26259), and the real deps.toml's marks load
@@ -157,11 +210,70 @@ grep -q 'deps-env\.sh --build ' "$gy" && bad "gate.yml: a --build with its own n
   [ "$(grep -c 'uses: \./\.github/actions/gate-env$' "$here/../../.github/workflows/gate.yml")" -ge 2 ] &&
   ok "gate.yml: check and image build the marked entries through the one action" ||
   bad "gate.yml: check and image must both use the action, which holds --build-job"
-grep -Eq 'tools/env/gate-warm-check\.sh( --base-toml "\$RUNNER_TEMP/base-deps\.toml")?$' "$gy" &&
-  ! grep -Eq 'gate-warm-check\.sh [^-]' "$gy" &&
+# every call passes options with a quoted value each (--base-toml,
+# --generations, --stamp), never an entry name of its own
+calls=$(grep -E '^[^#]*tools/env/gate-warm-check\.sh' "$gy")
+[ -n "$calls" ] &&
+  ! grep -Evq 'tools/env/gate-warm-check\.sh( --[a-z-]+ "[^"]*")*$' <<<"$calls" &&
   ok "gate.yml: the warm check is given no list" || bad "gate.yml: the warm check is given a list" "$(grep -n gate-warm-check.sh "$gy")"
 run "$tmp/warm" "$here/../cts/deps.toml"
 [ "$rc" != 2 ] && ok "the real deps.toml's job_built marks load" || bad "the real deps.toml: exit 2" "$out"
+
+# 11. a merge to main that changes deps.toml makes the image's next
+# generation at once (job `image` alone, never the rows), so that a job-built
+# entry it adds is missing only until that generation, not until the nightly
+# (plan #374). The workflow is read as YAML-ish text: python3 has no YAML
+# parser in its standard library.
+wf=$here/../../.github/workflows/gate.yml
+python3 -I - "$wf" <<'PY' && ok "gate.yml: a deps.toml merge to main starts job image alone" ||
+import re, sys
+s = open(sys.argv[1]).read()
+on = re.search(r"^on:\n((?:  .*\n|\s*#.*\n|\n)+)", s, re.M).group(1)
+push = re.search(r"^  push:\n((?:    .*\n)+)", on, re.M)
+assert push, "no push trigger"
+assert re.search(r"branches: \[main\]", push.group(1)), "push is not limited to main"
+assert re.search(r"paths: \[tools/cts/deps\.toml\]", push.group(1)), "push is not limited to deps.toml"
+def job_if(name):
+    m = re.search(rf"^  {name}:\n(?:    #.*\n)*    if: (.*)$", s, re.M)
+    assert m, f"job {name} has no if"
+    return m.group(1)
+assert "github.event_name != 'push'" in job_if("check"), "job check runs on a push"
+assert "github.event_name != 'pull_request'" in job_if("image") and "refs/heads/main" in job_if("image"), \
+    "job image does not run on main's push"
+assert "format('image-{0}', github.sha)" in s, "a push's run shares the nightly's concurrency group"
+PY
+  bad "gate.yml: a deps.toml merge to main must start job image alone" "$(python3 -I - "$wf" 2>&1 <<'PY'
+import re, sys
+s = open(sys.argv[1]).read()
+print(re.search(r"^on:\n(?:.*\n){0,12}", s, re.M).group(0))
+PY
+)"
+
+# 10. cold machine: the job-built entries (ALPHA BETA GAMMA named) all missing
+# are refused at once, each named with the generation; one missing is allowed
+layout none3
+rm -f "$tmp/none3/alpha/ready" "$tmp/none3/beta/bin/beta" "$tmp/none3/gamma/ready"
+run "$tmp/none3" "$fix/deps.toml" ALPHA BETA GAMMA
+[ "$rc" = 1 ] && ok "cold machine, all missing: exit 1" || bad "cold machine, all missing: exit $rc, wanted 1" "$out"
+for e in ALPHA BETA GAMMA; do
+  has "cold machine: names $e" "::error title=cold gate machine::$e is missing" "$out"
+done
+has "cold machine: generation unknown" "generation unknown" "$out"
+hasnt "cold machine: nothing is left to build" "::warning" "$out"
+has "cold machine: summary lists ALPHA" "- \`ALPHA\`" "$sum"
+layout stamped3
+rm -f "$tmp/stamped3/alpha/ready" "$tmp/stamped3/beta/bin/beta" "$tmp/stamped3/gamma/ready"
+echo "abc123 deps.toml=x" > "$tmp/stamped3/.gate-generation"
+run "$tmp/stamped3" "$fix/deps.toml" ALPHA BETA GAMMA
+has "cold machine: generation of the stamp named" "generation abc123" "$out"
+layout one3
+rm "$tmp/one3/gamma/ready"
+run "$tmp/one3" "$fix/deps.toml" ALPHA BETA GAMMA
+[ "$rc" = 0 ] && ok "one of three missing: allowed" || bad "one of three missing: exit $rc, wanted 0" "$out"
+has "one of three missing: a warning" "::warning title=gate image older than its entries::GAMMA" "$out"
+layout all3
+run "$tmp/all3" "$fix/deps.toml" ALPHA BETA GAMMA
+[ "$rc" = 0 ] && ok "none missing: allowed" || bad "none missing: exit $rc, wanted 0" "$out"
 
 if [ "$fail" = 0 ]; then echo "gate_warm_check_selftest: PASS"; else echo "gate_warm_check_selftest: FAIL"; fi
 exit "$fail"

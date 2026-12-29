@@ -197,6 +197,7 @@ pub fn can_sink_instr(sh: &Shader, i: InstrId, options: u32) -> R<(bool, bool)> 
                 | NirIntrinsic::LoadAttributePan
                 | NirIntrinsic::LoadVarPan
                 | NirIntrinsic::LoadVarBufPan
+                | NirIntrinsic::LoadVarFlatPan
                 | NirIntrinsic::LoadVarBufFlatPan => (on(mo::LOAD_INPUT), true),
                 /* :248-250: only the global_constant forms leave a loop */
                 NirIntrinsic::LoadUbo => (on(mo::LOAD_UBO), false),

@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-pi5-gles2-0e958d2a-TF: one line per case, read from dEQP consoles (1) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d_bias	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3_bias	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4_bias	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube_bias	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.invalid.texture2d_bias_in_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.invalid.texture2dlod_in_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.invalid.texturecube_bias_in_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.invalid.texturecubelod_in_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2d	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dlod	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec3	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec4	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec3	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec4	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecube	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecubelod	Pass	-	

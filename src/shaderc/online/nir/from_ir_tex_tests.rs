@@ -595,31 +595,19 @@ fn look_ups_outside_the_rules_are_refused_by_name() {
                void main() { o = vec4(texture(s, vec3(v, 0.5))); }";
     /* samplers looked up first in another order than their declarations'
      * are built (from_ir/tex.rs `declare_samplers`,
-     * tests/mali_snir_tex_sorder.rs) */
+     * tests/mali_snir_tex_sorder.rs); a projective `P.xyz` whose width the
+     * IR does not keep and an argument of constants other than a literal
+     * are built too (tests/mali_snir_tex_args.rs) */
     let cases: &[(u32, String, &str)] = &[
-        (
-            SHC_STAGE_FRAGMENT,
-            fs("", "gl_FragColor = texture2DProj(s, v.xyz);"),
-            "a projective coordinate whose width the IR does not keep",
-        ),
         (
             SHC_STAGE_FRAGMENT,
             fs("", "gl_FragColor = texture2D(s, texture2D(t, v.xy).xy);"),
             "a look-up inside a look-up's argument",
         ),
-        (
-            SHC_STAGE_FRAGMENT,
-            fs("", "gl_FragColor = texture2D(s, vec2(0.5) * 2.0);"),
-            "a look-up's argument of constants other than a literal",
-        ),
         /* a local read once inside a look-up's coordinate is grafted
-         * (glsl_ir.rs `grafts`), not one a projective form reads twice,
-         * nor one stored in another basic block */
-        (
-            SHC_STAGE_FRAGMENT,
-            fs("", "vec4 p = v * 2.0; gl_FragColor = texture2DProj(s, p);"),
-            "a local read once, inside a built-in's argument",
-        ),
+         * (glsl_ir.rs `grafts`), not one stored in another basic block (a
+         * projective form reads its coordinate twice, so GLSL does not
+         * graft it: it stays a variable) */
         (
             SHC_STAGE_FRAGMENT,
             fs("", "vec2 p = v.xy * 2.0; if (v.z > 0.0) discard; gl_FragColor = texture2D(s, p);"),

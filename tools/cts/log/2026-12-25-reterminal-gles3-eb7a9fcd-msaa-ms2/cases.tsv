@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-25-reterminal-gles3-eb7a9fcd-msaa-ms2: one line per case, read from dEQP consoles (1) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.multisample.fbo_4_samples.common_edge_big_quad	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.common_edge_small_quads	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.common_edge_viewport_quad	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_alpha_to_coverage	Fail	-	glDrawArrays(GL_TRIANGLES, 0, 3): glGetError() returned GL_INVALID_OPERATION at es3fMultisampleTests.cpp:345
+dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_both	Fail	-	glDrawArrays(GL_TRIANGLES, 0, 3): glGetError() returned GL_INVALID_OPERATION at es3fMultisampleTests.cpp:345
+dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_both_inverted	Fail	-	glDrawArrays(GL_TRIANGLES, 0, 3): glGetError() returned GL_INVALID_OPERATION at es3fMultisampleTests.cpp:345
+dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_sample_coverage	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_sample_coverage_inverted	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.depth	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.num_samples_line	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.num_samples_polygon	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.proportionality_alpha_to_coverage	Fail	-	glDrawArrays(GL_TRIANGLES, 0, 3): glGetError() returned GL_INVALID_OPERATION at es3fMultisampleTests.cpp:345
+dEQP-GLES3.functional.multisample.fbo_4_samples.proportionality_sample_coverage	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.proportionality_sample_coverage_inverted	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.sample_coverage_invert	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_4_samples.stencil	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_8_samples.common_edge_big_quad	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.common_edge_small_quads	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.common_edge_viewport_quad	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_alpha_to_coverage	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_both	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_both_inverted	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_sample_coverage	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_sample_coverage_inverted	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.depth	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.num_samples_line	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.num_samples_polygon	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.proportionality_alpha_to_coverage	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.proportionality_sample_coverage	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.proportionality_sample_coverage_inverted	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.sample_coverage_invert	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_8_samples.stencil	NotSupported	-	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4
+dEQP-GLES3.functional.multisample.fbo_max_samples.common_edge_big_quad	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.common_edge_small_quads	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.common_edge_viewport_quad	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.constancy_alpha_to_coverage	Fail	-	glDrawArrays(GL_TRIANGLES, 0, 3): glGetError() returned GL_INVALID_OPERATION at es3fMultisampleTests.cpp:345
+dEQP-GLES3.functional.multisample.fbo_max_samples.constancy_both	Fail	-	glDrawArrays(GL_TRIANGLES, 0, 3): glGetError() returned GL_INVALID_OPERATION at es3fMultisampleTests.cpp:345
+dEQP-GLES3.functional.multisample.fbo_max_samples.constancy_both_inverted	Fail	-	glDrawArrays(GL_TRIANGLES, 0, 3): glGetError() returned GL_INVALID_OPERATION at es3fMultisampleTests.cpp:345
+dEQP-GLES3.functional.multisample.fbo_max_samples.constancy_sample_coverage	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.constancy_sample_coverage_inverted	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.depth	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.num_samples_line	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.num_samples_polygon	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.proportionality_alpha_to_coverage	Fail	-	glDrawArrays(GL_TRIANGLES, 0, 3): glGetError() returned GL_INVALID_OPERATION at es3fMultisampleTests.cpp:345
+dEQP-GLES3.functional.multisample.fbo_max_samples.proportionality_sample_coverage	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.proportionality_sample_coverage_inverted	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.sample_coverage_invert	Pass	-	Passed
+dEQP-GLES3.functional.multisample.fbo_max_samples.stencil	Pass	-	Passed
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.fill_rules.basic_quad	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.fill_rules.basic_quad_reverse	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.fill_rules.clipped_full	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.fill_rules.clipped_partly	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.fill_rules.projected	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.interpolation.lines	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.interpolation.lines_wide	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.interpolation.triangles	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.primitives.lines	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.primitives.lines_wide	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.primitives.points	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.primitives.triangles	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.fill_rules.basic_quad	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.fill_rules.basic_quad_reverse	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.fill_rules.clipped_full	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.fill_rules.clipped_partly	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.fill_rules.projected	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.interpolation.lines	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.interpolation.lines_wide	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.interpolation.triangles	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.primitives.lines	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.primitives.lines_wide	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.primitives.points	Pass	-	
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.primitives.triangles	Pass	-	

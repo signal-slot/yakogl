@@ -916,8 +916,13 @@ pub enum Origin {
     /// (first, count) in [`Module::origin_args`]: the value arguments in
     /// order, a matrix as its columns (a sampler is no value and is not
     /// listed). The values between the arguments and the result are the
-    /// front end's expansion of the built-in.
-    Builtin { id: BuiltinId, args: (u32, u8) },
+    /// front end's expansion of the built-in. `width` is the type
+    /// checker's width of the first value argument (its components, 1 to
+    /// 4; a matrix's, its column's), which the argument's `Src` does not
+    /// keep where a swizzle repeats a lane: a projective look-up's vec3
+    /// `P` is read as `P.xyzz` (builtin_call.rs `texture`), the same
+    /// read as a vec4 `P.xyzz`. 0 where the call records no argument.
+    Builtin { id: BuiltinId, args: (u32, u8), width: u8 },
     /// A value of a built-in's expansion short of its result (the values
     /// between the arguments and the [`Origin::Builtin`] one): the front
     /// end's own step, no operation of GLSL's. GLSL inlines the built-in's
@@ -1003,14 +1008,25 @@ pub enum Origin {
     /// `nir_vector_insert` (glsl_to_nir.cpp:2564-2565),
     /// `nir_bcsel(nir_ieq(i, (0, 1, ..)), x, v)` (nir_builder.h:1010-1038).
     LaneStore,
+    /// This `StoreLocal` is the front end's zero of the result slot of an
+    /// inlined function with a path that ends without a `return` (lower.rs
+    /// `inline_with_slot`; GLSL ES 1.00 section 6.1 leaves the value
+    /// undefined). GLSL makes no assignment: glsl_to_nir's `return_tmp`
+    /// stays unwritten on that path, which `nir_lower_vars_to_ssa` reads
+    /// as an undefined value.
+    NoReturn,
     /// This `StoreLocal` writes slot `slot` (counted from 0 in the order
     /// stored) of an assignment to a whole structure (`s = t`, `s =
     /// S(a, b)`, the initializer of `S s = ...`, `t.s = ...`). GLSL keeps
     /// it as one `ir_assignment` of the structure (a copy, or the copy of
     /// a constructor's `record_ctor`, ast_function.cpp:1965-1992), which
     /// the IR stores slot by slot; `rhs` is the form the source gave its
-    /// right-hand side.
-    Whole { slot: u8, rhs: MatRhs },
+    /// right-hand side. `konst`: the store is the initializer of a `const`
+    /// local structure's declaration (`const S s = S(..)`), whose value is
+    /// the variable's constant value (Mesa 26.2.1 ast_to_hir.cpp
+    /// :4841-4873), which GLSL reads where it folds, as
+    /// [`Origin::Init`]'s `konst`.
+    Whole { slot: u8, rhs: MatRhs, konst: bool },
     /// This value is the argument of a constructor of one argument that
     /// the IR keeps as the argument itself or a swizzle of it (`float(x)`,
     /// `vec3(v4)`, `vec4(s)`; lower.rs `convert`), and the argument is a
@@ -1048,6 +1064,14 @@ pub enum Origin {
     /// by the copy's read (glsl_to_nir.cpp:2916-2929). `arg`: the place in
     /// [`Module::origin_args`] of the step's read of `i`, the value copied.
     FoldedIndex { arg: u32 },
+    /// This read of a variable (`LoadInput`, `LoadLocal`, `LoadUniform`)
+    /// is a column of a whole matrix given as an argument of a scalar or
+    /// vector constructor (`vec4(m)`, lower.rs `assemble_with_matrices`).
+    /// GLSL first assigns the matrix to a temporary `matrix_tmp` and reads
+    /// that temporary's columns (Mesa 26.2.1 ast_function.cpp:2342-2365);
+    /// the IR reads the variable's columns, as it does for `vec4(m[0],
+    /// m[1])`, which reads no temporary.
+    MatrixArg,
 }
 
 /// The built-in constants [`Origin::BuiltinConstant`] names, ES 1.00's then
@@ -1302,6 +1326,21 @@ pub struct UserCall<'a> {
     /// follows the statement (`if (flag) {} else { ... }`). It is
     /// `nir_lower_returns`' `return` variable (nir_lower_returns.c).
     pub ret_flag: Option<LocalId>,
+    /// A function that returns a structure (ES 1.00) by one final
+    /// `return`: the value's variables.
+    pub ret_run: Option<RetRun>,
+}
+
+/// The variables of a [`UserCall`]'s structure value, each a run of
+/// `slots` locals of the type its [`Aggregate::Decl`] records: the body's
+/// `return` fills the run from `tmp` (glsl_to_nir's `return_tmp`), which is
+/// copied whole to the run from `retval` (`<name>_retval`) after the copy
+/// back of the parameters; the caller reads that one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct RetRun {
+    pub tmp: LocalId,
+    pub retval: LocalId,
+    pub slots: u8,
 }
 
 /// One read of a [`CallParam::Value`] parameter by the source: the front

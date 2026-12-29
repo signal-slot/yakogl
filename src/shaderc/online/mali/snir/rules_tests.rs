@@ -2,16 +2,22 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //
 //! Tests of the generated rule tables (rules.rs, rules_opt.rs, rules_late.rs,
-//! rules_bifrost.rs): they are well formed, and the transforms a blend shader
-//! can meet are those of blend_nir_rules.rs, in the same order.
+//! rules_bifrost.rs, rules_bool_bitwise.rs): they are well formed, and the
+//! transforms a blend shader can meet are those of blend_nir_rules.rs, in the
+//! same order (a blend shader is compiled on v10, which has no
+//! bifrost_nir_opt_boolean_bitwise).
 
 use super::opcodes::{NirOp, SearchConv};
 use super::rules::{stage, Node, Pass, SearchOp, MAX_COMM_OPS, MAX_VARIABLES};
 use super::rules_bifrost::BIFROST;
+use super::rules_bool_bitwise::BOOL_BITWISE;
 use super::rules_late::LATE;
 use super::rules_opt::OPT;
 
 const PASSES: [(&Pass, &str); 3] = [(&OPT, "OPT"), (&LATE, "LATE"), (&BIFROST, "BIFROST")];
+/// Every table, the Bifrost-only one too.
+const ALL_PASSES: [(&Pass, &str); 4] =
+    [(&OPT, "OPT"), (&LATE, "LATE"), (&BIFROST, "BIFROST"), (&BOOL_BITWISE, "BOOL_BITWISE")];
 
 /// The opcodes of a blend shader's NIR as the automaton names them
 /// (gen_blend_nir_rules.py `SHADER_OPS`): a sized conversion by its unsized one.
@@ -160,7 +166,7 @@ fn check_tree(p: &Pass, v: u16, search: bool, live: bool) {
 /// listed under one item, the root of its search; rules are in Mesa's order.
 #[test]
 fn tables_are_well_formed() {
-    for (p, _) in PASSES {
+    for (p, _) in ALL_PASSES {
         assert_eq!(p.item_rules.len(), p.n_items);
         for it in p.items {
             assert!((it.id as usize) < p.n_items && it.id >= 2);
@@ -186,6 +192,34 @@ fn tables_are_well_formed() {
             check_tree(p, r.search, true, l);
             check_tree(p, r.replace, false, l);
         }
+    }
+}
+
+/// The index of the items by search key (`Pass::key_start`, `key_items`)
+/// lists, for each opcode and each unsized conversion, the items of that
+/// operation in the order of `items`, and every item once: what search.rs
+/// reads instead of sorting the items itself on each run.
+#[test]
+fn the_item_index_is_the_items_by_search_key() {
+    let keys = NirOp::COUNT + SearchConv::COUNT;
+    for (p, name) in ALL_PASSES {
+        assert_eq!(p.key_start.len(), keys + 1, "{name}");
+        assert_eq!((p.key_start[0], p.key_start[keys] as usize), (0, p.items.len()), "{name}");
+        assert_eq!(p.key_items.len(), p.items.len(), "{name}");
+        let mut seen = vec![false; p.items.len()];
+        for k in 0..keys {
+            let of_key = &p.key_items[p.key_start[k] as usize..p.key_start[k + 1] as usize];
+            assert!(of_key.windows(2).all(|w| w[0] < w[1]), "{name}: key {k}");
+            for &n in of_key {
+                let key = match p.items[n as usize].op {
+                    SearchOp::Op(o) => o as usize,
+                    SearchOp::Conv(c) => NirOp::COUNT + c as usize,
+                };
+                assert_eq!(key, k, "{name}: item {n}");
+                assert!(!core::mem::replace(&mut seen[n as usize], true), "{name}: item {n} twice");
+            }
+        }
+        assert!(seen.iter().all(|&s| s), "{name}");
     }
 }
 

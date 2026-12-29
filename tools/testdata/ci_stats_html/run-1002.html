@@ -1,0 +1,87 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
+<!-- synthetic page in github.com markup, for tools/ci_stats_selftest.sh -->
+<!DOCTYPE html>
+<html><head><title>fixture</title></head><body>
+<script type="application/json" id="client-env">{"locale":"en"}</script>
+<react-app app-name="actions"><script type="application/json" data-target="react-app.embeddedData">{"payload": {"other": true}}</script></react-app>
+<span class="mb-1 d-block text-small color-fg-muted">
+  Triggered via pull request
+  <relative-time tense="past" datetime="2026-12-01T00:00:00Z">December 1, 2026</relative-time>
+</span>
+<streaming-graph-job class="js-socket-channel WorkflowJob" data-job-id="outside">
+  <a class="WorkflowJob-title d-flex" id="workflow-job-name-outside"       href="/signal-slot/yakogl/actions/runs/1002/job/2102"     tabindex="0"     data-turbo="false" >
+    <div><svg data-component="Octicon" width="16" height="16" class="octicon" aria-label="skipped: " role="img"><path d="M0 0"></path></svg></div>
+    <span class="css-truncate css-truncate-overflow" data-target="streaming-graph-job.name">
+      outside
+    </span>
+  </a>
+</streaming-graph-job>
+<streaming-graph-job class="js-socket-channel WorkflowJob" data-job-id="check">
+  <a class="WorkflowJob-title d-flex" id="workflow-job-name-check"       href="/signal-slot/yakogl/actions/runs/1002/job/2002"     tabindex="0"     data-turbo="false" >
+    <div><svg data-component="Octicon" width="16" height="16" class="octicon" aria-label="failed: " role="img"><path d="M0 0"></path></svg></div>
+    <span class="css-truncate css-truncate-overflow" data-target="streaming-graph-job.name">
+      check
+    </span>
+  </a>
+</streaming-graph-job>
+<table class="actions-workflow-table">
+<tr role="row"><td class="compact"><annotation-message class="d-flex">
+  <div><svg class="octicon octicon-info"></svg></div>
+  <div class="ml-1 overflow-hidden">
+    <a class="d-block no-underline" href="/signal-slot/yakogl/actions/runs/1002/job/2002#step:5:1">
+        <strong>check</strong>
+    </a>
+    <div class="color-fg-muted">
+      <div data-target="annotation-message.annotationContainer" class="text-small text-mono annotation--contracted">
+        <div>Process completed with exit code 1.</div>
+      </div>
+      <button data-action="click:annotation-message#toggleExpansion" type="button">Show more</button>
+    </div>
+  </div>
+</annotation-message></td></tr>
+<tr role="row"><td class="compact"><annotation-message class="d-flex">
+  <div><svg class="octicon octicon-info"></svg></div>
+  <div class="ml-1 overflow-hidden">
+    <a class="d-block no-underline" href="/signal-slot/yakogl/actions/runs/1002/job/2002#step:17:1">
+        <strong>gate-slow-rows</strong>
+    </a>
+    <div class="color-fg-muted">
+      <div data-target="annotation-message.annotationContainer" class="text-small text-mono annotation--contracted">
+        <div>test    host-test,gpu-a (tests/a.rs)=600, tools   b selftest=30</div>
+      </div>
+      <button data-action="click:annotation-message#toggleExpansion" type="button">Show more</button>
+    </div>
+  </div>
+</annotation-message></td></tr>
+<tr role="row"><td class="compact"><annotation-message class="d-flex">
+  <div><svg class="octicon octicon-info"></svg></div>
+  <div class="ml-1 overflow-hidden">
+    <a class="d-block no-underline" href="/signal-slot/yakogl/actions/runs/1002/job/2002#step:17:1">
+        <strong>gate-failed-rows</strong>
+    </a>
+    <div class="color-fg-muted">
+      <div data-target="annotation-message.annotationContainer" class="text-small text-mono annotation--contracted">
+        <div>rows:
+tools   b selftest &amp; more</div>
+      </div>
+      <button data-action="click:annotation-message#toggleExpansion" type="button">Show more</button>
+    </div>
+  </div>
+</annotation-message></td></tr>
+<tr role="row"><td class="compact"><annotation-message class="d-flex">
+  <div><svg class="octicon octicon-info"></svg></div>
+  <div class="ml-1 overflow-hidden">
+    <a class="d-block no-underline" href="/signal-slot/yakogl/actions/runs/1002/job/2002#step:17:1">
+        <strong>gate-scope</strong>
+    </a>
+    <div class="color-fg-muted">
+      <div data-target="annotation-message.annotationContainer" class="text-small text-mono annotation--contracted">
+        <div>3 path(s), every row: tools/check.sh (the check engine)</div>
+      </div>
+      <button data-action="click:annotation-message#toggleExpansion" type="button">Show more</button>
+    </div>
+  </div>
+</annotation-message></td></tr>
+</table>
+</body></html>

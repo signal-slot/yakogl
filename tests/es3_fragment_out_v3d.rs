@@ -27,7 +27,8 @@
 //! (plan #360): their expected-result tests are `#[cfg(feature =
 //! "color-buffer-float")]`, and the three tests that pin the refusal are the
 //! default build's, `#[cfg(not(...))]`. Still `#[ignore]`d: the 32F blend
-//! refusal (design piece 2) and four draw buffers (G5).
+//! refusal (design piece 2). Four draw buffers (G5) are the build's own
+//! count since the V3D arm of `DRAW_TARGETS` went to 4 (plan #505).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test es3_fragment_out_v3d
@@ -184,8 +185,8 @@ static LOCK: Mutex<()> = Mutex::new(());
 static ONCE: Once = Once::new();
 
 /// A context whose back end writes `targets` colour targets in one draw
-/// (`backend::HOST_DRAW_TARGETS`); 0 is the build's own `DRAW_TARGETS`, which
-/// is 3 for the V3D.
+/// (the knob, `v3d_debug_set_draw_targets`); 0 is the build's own
+/// `DRAW_TARGETS`, which is 4 for the V3D.
 fn context(targets: u8) -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     yakogl::v3d::debug::v3d_debug_set_draw_targets(i32::from(targets));
@@ -530,25 +531,27 @@ fn a_32f_attachment_among_rendering_ones_stops_the_setup() {
     assert_eq!(e.0, 1, "at the RGBA32F attachment");
 }
 
-/// The four-draw-buffer shape (G5): the V3D build's `DRAW_TARGETS` is 3, so
+/// The four-draw-buffer shape (G5) at three draw targets (the knob; the
+/// V3D's `DRAW_TARGETS` before plan #505 moved it to 4):
 /// `GL_COLOR_ATTACHMENT3` is not a colour attachment point
 /// (`is_color_point`, `max_color_attachments`) and dEQP's "After framebuffer
-/// setup" check sees GL_INVALID_ENUM.
+/// setup" check saw GL_INVALID_ENUM.
 #[test]
-fn four_draw_buffers_are_refused_by_the_gl_core() {
-    let _g = context(0);
+fn four_draw_buffers_are_refused_by_the_gl_core_at_three() {
+    let _g = context(3);
     let mut n: GLint = 0;
     // SAFETY: plain GL call, one GLint.
     unsafe { glGetIntegerv(GL_MAX_DRAW_BUFFERS, &mut n) };
-    assert_eq!(n, 3, "backend::DRAW_TARGETS for the V3D");
+    assert_eq!(n, 3, "the knob's three");
     let e = try_framebuffer(&[GL_RGBA8; 4]).err().expect("refused");
     assert_eq!(e, (3, GL_INVALID_ENUM));
 }
 
-/// Three draw buffers of the mixed classes are the most that is taken now.
+/// Three draw buffers of the mixed classes are the most that is taken at
+/// three draw targets (the knob).
 #[test]
-fn three_draw_buffers_of_mixed_classes_are_the_cap() {
-    let _g = context(0);
+fn three_draw_buffers_of_mixed_classes_are_the_cap_at_three() {
+    let _g = context(3);
     let s = drawn(&[GL_RGBA8, GL_RGBA32UI, GL_RG16I], &["vec4", "uvec4", "ivec4"]);
     assert_eq!(s.targets.len(), 3);
 }
@@ -689,11 +692,9 @@ fn blending_into_a_32f_target_is_refused_by_name() {
 /// then 4 (`rt_mask` 0b1111 against four slots); `extra_targets` and the
 /// compiler's `MAX_RTS` already take four.
 ///
-/// Owner: src/core/backend.rs (the V3D arm of `DRAW_TARGETS` 3 -> 4, RC14); the
-/// first look on the host is this test with the arm moved. Not a src/gl,
-/// src/shaderc or src/v3d change.
+/// Owner: src/core/backend.rs (the V3D arm of `DRAW_TARGETS` 3 -> 4, RC14,
+/// plan #505 item v3d-flip-5). Not a src/gl, src/shaderc or src/v3d change.
 #[test]
-#[ignore = "note G5 / order step 2: src/core/backend.rs DRAW_TARGETS V3D arm 3 -> 4 (this test runs with the build's own value)"]
 fn four_draw_buffers_are_taken() {
     let _g = context(0);
     let mut n: GLint = 0;

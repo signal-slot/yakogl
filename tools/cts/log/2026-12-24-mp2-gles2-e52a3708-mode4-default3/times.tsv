@@ -1,0 +1,4 @@
+# one row per run shard, measured on the DK; level the image's 'deqp: lane-z level=' reading of its boot (level draw compiled with the z/w split off), mode the 'deqp: lane-z mode=' line's mode, run_ms the layer's 'PSCI SYSTEM_RESET at <n> ms', lifetime_ms CONFIG_YAKOGL_STM32MP2_LIFETIME_S, back_after_s the runner's reboot-to-ssh time, verdict the runner's rc, verdict and result
+index	cases	level	mode	run_ms	lifetime_ms	back_after_s	pass	fail	notsupported	other	noresult	verdict
+76	125	high	0	14966	600000	71	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+77	125	high	0	16130	600000	57	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP

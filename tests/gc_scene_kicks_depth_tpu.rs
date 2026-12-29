@@ -34,6 +34,13 @@
 //!
 //! The headline: CPU depth resolves 1 -> 0 a frame in shadow and refract.
 //!
+//! The runs are the twin's: owned storage is off (`gc_scenes::twin_storage`),
+//! as it is by default. With it on the depth texture is an owned D24S8
+//! resource the depth pass writes in place (`GlesDraw::depth_owned_gpu`,
+//! tests/gc_tiled_storage_depth_rt.rs): no plane, no resolve and no view, so
+//! the knob has nothing to change (tests/gc_chain_open_kick.rs counts shadow
+//! and refract that way).
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2,test-knobs --test gc_scene_kicks_depth_tpu -- --nocapture
 //! ```
@@ -64,6 +71,7 @@ type Scene = fn() -> Box<dyn FnMut()>;
 fn run_mode(gpu: Gpu, mode: i32, scene: Scene) -> Vec<Counts> {
     let hooks = Hooks {
         after_init: Some(Box::new(move || {
+            twin_storage();
             gc_debug_set_depth_tpu(mode);
         })),
         after_frame: Some(Box::new(|n| {

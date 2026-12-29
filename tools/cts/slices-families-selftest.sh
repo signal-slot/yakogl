@@ -115,6 +115,29 @@ printf 'dEQP-GLES3.functional.a.one\tPass\t-\t\n' | mkall 2026-10-01-am62p-gles3
 check "a not-pass-only slice newer than a full run is refused" 1 'is newer than 2026-10-01-am62p-gles3-all' fam --rules "$tmp/good"
 rm -rf "$tmp/log" && mv "$tmp/log-notpass" "$tmp/log"
 
+# A rule file scoped with `@commit <sha8>`: its rules apply to the cases whose
+# current slice has that commit. a.one is from A's slice, a.three from B's.
+mkdir -p "$tmp/scope"
+cp "$tmp/good"/*.txt "$tmp/scope/"
+sc() { # sc <family> <commit line> <glob>: a family file with a commit-scoped rule
+  { printf '%s\n# %s: a test family\n' "$spdx" "$1"; printf '%s\n%s\n' "$2" "$3"; } > "$tmp/scope/$1.txt"
+}
+rm -f "$tmp/scope/image.txt" "$tmp/scope/range.txt"
+sc image "@commit ${A:0:8}" 'dEQP-GLES3.functional.a.*'
+sc range "@commit ${B:0:8}" 'dEQP-GLES3.functional.a.*'
+check "a commit-scoped rule names the case of its commit" 0 '^  image +1 ' fam --rules "$tmp/scope"
+check "the other commit's case goes to the other file's rule" 0 '^  range +1 ' fam --rules "$tmp/scope"
+cp -r "$tmp/scope" "$tmp/scope2" && rm "$tmp/scope2/image.txt" "$tmp/scope2/range.txt"
+{ printf '%s\n# image: a test family\n@commit %s\n%s\n' "$spdx" "${B:0:8}" 'dEQP-GLES3.functional.a.*'; } > "$tmp/scope2/image.txt"
+check "a case whose commit no rule is scoped to is unclassified" 0 '^Fail	dEQP-GLES3\.functional\.a\.one	.*	unclassified$' fam --rules "$tmp/scope2" --tsv
+sc image "@commit 0123456789abcdef" 'dEQP-GLES3.functional.a.*'
+check "a rule scoped to an unrelated commit is listed as matching nothing" 0 '^rule matches no not-pass case: .*image\.txt:5$' fam --rules "$tmp/scope"
+sc image "@commit ${A:0:8} ${B:0:8}" 'dEQP-GLES3.functional.a.*'
+rm -f "$tmp/scope/range.txt"
+check "@commit takes several commits" 0 '^  image +2 ' fam --rules "$tmp/scope"
+sc image "@commit zz" 'dEQP-GLES3.functional.a.*'
+check "a bad @commit line is a usage error" 2 'image\.txt line 4: @commit' fam --rules "$tmp/scope"
+
 
 echo "slices-families-selftest: $passed checks passed, $failed failed"
 # checks_end names each check line that did not run

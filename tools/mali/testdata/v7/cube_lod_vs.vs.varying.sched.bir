@@ -1,0 +1,58 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         r0:r1:r2 = LD_ATTR_IMM.f32.v3 r61, r62, attribute_index:1
+
+id(0) wait(0 ) nbb
+	*         r3 = CUBEFACE1 r0, r1, r2
+	+         r4 = CUBEFACE2 t
+	* NOP
+	+ NOP
+
+id(0) nbb
+	* NOP
+	+         r0 = CUBE_SSEL r2, r0, r4
+	* NOP
+	+         r1 = CUBE_TSEL r1, r2, r4
+	* NOP
+	+         _.h00 = FRCP.f32 r3
+	*         r2 = FMA.f32 fau.y, t1, t.neg
+	+ NOP
+	*         r0 = FMA.f32.clamp_0_1 r0, t0, fau.y
+	+ NOP
+	*         r1 = FMA.f32.clamp_0_1 r1, r2, fau.y
+	+ NOP
+	* NOP
+	+         r2 = LD_ATTR_IMM.f32 r61, r62, attribute_index:2
+3f00000000000000 
+
+id(0) wait(0 ) nbb
+	*         _.h00 = FMA.f32.clamp_m1_1 r2, fau.x, t.neg
+	+ NOP
+	*         _.h00 = FMA.f32 t0, fau.y, t.neg
+	+         _.h00 = F32_TO_S32.rtz t
+	*         r2 = U16_TO_U32 t1.h00
+	+         _.h00 = MUX.i32.bit r0, r4, fau.x
+	* NOP
+	+         r2:r3 = TEXC.lod_mode r2, t1, r1, fau.y, sr_count:1, sr_count_2:0
+f04078001fffffff 458000003d800000 
+
+id(0) nbb
+	* NOP
+	+         r4:r5:r6 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:1
+
+id(0) wait(0 ) nbb r_uncond
+	* NOP
+	+         r0 = F16_TO_F32 r2.h00
+	*         r1 = F16_TO_F32 r2.h11
+	+         r2 = F16_TO_F32 r3.h00
+	* NOP
+	+         r3 = F16_TO_F32 r3.h11
+	* NOP
+	+         ST_CVT.f32.v4 r0:r1:r2:r3, r4, r5, r6
+
+}
+slot 0 reads: r0 r1 r2 r3
+
+

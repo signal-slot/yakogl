@@ -1,0 +1,291 @@
+shader: MESA_SHADER_VERTEX
+source_blake3: {0xc079bf79, 0xbd1111e3, 0x10ebd964, 0xd52169cb, 0x3149029b, 0x4e84bfec, 0xe82cface, 0x56d1b16c}
+next_stage: MESA_SHADER_FRAGMENT
+num_textures: 16
+outputs_written: 0
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x30
+bit_sizes_int: 0x20
+decl_var uniform INTERP_MODE_NONE none highp vec4[4] u_w (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D u_s0 (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D u_s1 (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D u_s2 (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D u_s3 (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D u_s4 (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D u_s5 (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D u_s6 (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D u_s7 (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D u_s8 (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D u_s9 (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D u_s10 (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D u_s11 (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D u_s12 (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D u_s13 (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D u_s14 (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D u_s15 (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 v_c (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:    // preds:
+    32x4    %0 = load_const (0x00000000, 0x00000000, 0x00000000, 0x00000000) = (0.000000, 0.000000, 0.000000, 0.000000)
+    32x2    %1 = load_const (0x3f000000, 0x3f000000) = (0.500000, 0.500000) = (1056964608, 1056964608)
+    32x2    %2 = load_const (0x3f000000, 0x3f000000) = (0.500000, 0.500000)
+    32x4    %3 = load_const (0x00000000, 0x00000000, 0x00000000, 0x00000000) = (0.000000, 0.000000, 0.000000, 0.000000)
+    32      %4 = load_const (0x00000000 = 0.000000)
+    32      %5 = load_const (0x00000000 = 0.000000)
+    32      %6 = load_const (0x00000000 = 0.000000)
+    32      %7 = load_const (0x00000000 = 0.000000)
+    32      %8 = load_const (0x00000000 = 0.000000)
+    32      %9 = load_const (0x00000000 = 0.000000)
+    32     %10 = load_const (0x00000000 = 0.000000)
+    32     %11 = load_const (0x00000000 = 0.000000)
+    32     %12 = load_const (0x00000001 = 0.000000)
+    32     %13 = load_const (0x00000000 = 0.000000)
+    32     %14 = load_const (0x00000001 = 0.000000)
+    32     %15 = load_const (0x00000000 = 0.000000)
+    32     %16 = load_const (0x00000001 = 0.000000)
+    32     %17 = load_const (0x00000000 = 0.000000)
+    32     %18 = load_const (0x00000001 = 0.000000)
+    32     %19 = load_const (0x00000000 = 0.000000)
+    32     %20 = load_const (0x00000002 = 0.000000)
+    32     %21 = load_const (0x00000000 = 0.000000)
+    32     %22 = load_const (0x00000002 = 0.000000)
+    32     %23 = load_const (0x00000000 = 0.000000)
+    32     %24 = load_const (0x00000002 = 0.000000)
+    32     %25 = load_const (0x00000000 = 0.000000)
+    32     %26 = load_const (0x00000002 = 0.000000)
+    32     %27 = load_const (0x00000000 = 0.000000)
+    32     %28 = load_const (0x00000003 = 0.000000)
+    32     %29 = load_const (0x00000000 = 0.000000)
+    32     %30 = load_const (0x00000003 = 0.000000)
+    32     %31 = load_const (0x00000000 = 0.000000)
+    32     %32 = load_const (0x00000003 = 0.000000)
+    32     %33 = load_const (0x00000000 = 0.000000)
+    32     %34 = load_const (0x00000003 = 0.000000)
+    32     %35 = load_const (0x00000000 = 0.000000)
+    32x2   %36 = mov %2 (0x3f000000, 0x3f000000)
+    32x4   %37 = mov %3 (0x0, 0x0, 0x0, 0x0)
+    32x4   %38 = mov %37
+    32     %39 = mov %4 (0x0)
+    32     %40 = deref_var &u_w (uniform highp vec4[4])
+    32     %41 = deref_array &(*%40)[%39] (uniform highp vec4)  // &u_w[%39]
+    32x4   %42 = @load_deref (%41) (access=none)
+    32     %43 = mov %42.x
+    32     %44 = deref_var &u_s0 (uniform lowp sampler2D)
+    32x2   %45 = mov %36
+    32     %46 = mov %5 (0x0)
+    16x4   %47 = (float16)txl %44 (texture_deref), %44 (sampler_deref), %45 (coord), %46 (lod), 2D
+    32x4   %48 = f2f32 %47
+    32x4   %49 = fmul %43.xxxx, %48
+    32x4   %50 = fadd %38, %49
+    32x4   %51 = mov %50
+    32     %52 = mov %6 (0x0)
+    32     %53 = deref_var &u_w (uniform highp vec4[4])
+    32     %54 = deref_array &(*%53)[%52] (uniform highp vec4)  // &u_w[%52]
+    32x4   %55 = @load_deref (%54) (access=none)
+    32     %56 = mov %55.y
+    32     %57 = deref_var &u_s1 (uniform lowp sampler2D)
+    32x2   %58 = mov %36
+    32     %59 = mov %7 (0x0)
+    16x4   %60 = (float16)txl %57 (texture_deref), %57 (sampler_deref), %58 (coord), %59 (lod), 2D
+    32x4   %61 = f2f32 %60
+    32x4   %62 = fmul %56.xxxx, %61
+    32x4   %63 = fadd %51, %62
+    32x4   %64 = mov %63
+    32     %65 = mov %8 (0x0)
+    32     %66 = deref_var &u_w (uniform highp vec4[4])
+    32     %67 = deref_array &(*%66)[%65] (uniform highp vec4)  // &u_w[%65]
+    32x4   %68 = @load_deref (%67) (access=none)
+    32     %69 = mov %68.z
+    32     %70 = deref_var &u_s2 (uniform lowp sampler2D)
+    32x2   %71 = mov %36
+    32     %72 = mov %9 (0x0)
+    16x4   %73 = (float16)txl %70 (texture_deref), %70 (sampler_deref), %71 (coord), %72 (lod), 2D
+    32x4   %74 = f2f32 %73
+    32x4   %75 = fmul %69.xxxx, %74
+    32x4   %76 = fadd %64, %75
+    32x4   %77 = mov %76
+    32     %78 = mov %10 (0x0)
+    32     %79 = deref_var &u_w (uniform highp vec4[4])
+    32     %80 = deref_array &(*%79)[%78] (uniform highp vec4)  // &u_w[%78]
+    32x4   %81 = @load_deref (%80) (access=none)
+    32     %82 = mov %81.w
+    32     %83 = deref_var &u_s3 (uniform lowp sampler2D)
+    32x2   %84 = mov %36
+    32     %85 = mov %11 (0x0)
+    16x4   %86 = (float16)txl %83 (texture_deref), %83 (sampler_deref), %84 (coord), %85 (lod), 2D
+    32x4   %87 = f2f32 %86
+    32x4   %88 = fmul %82.xxxx, %87
+    32x4   %89 = fadd %77, %88
+    32x4   %90 = mov %89
+    32     %91 = mov %12 (0x1)
+    32     %92 = deref_var &u_w (uniform highp vec4[4])
+    32     %93 = deref_array &(*%92)[%91] (uniform highp vec4)  // &u_w[%91]
+    32x4   %94 = @load_deref (%93) (access=none)
+    32     %95 = mov %94.x
+    32     %96 = deref_var &u_s4 (uniform lowp sampler2D)
+    32x2   %97 = mov %36
+    32     %98 = mov %13 (0x0)
+    16x4   %99 = (float16)txl %96 (texture_deref), %96 (sampler_deref), %97 (coord), %98 (lod), 2D
+    32x4  %100 = f2f32 %99
+    32x4  %101 = fmul %95.xxxx, %100
+    32x4  %102 = fadd %90, %101
+    32x4  %103 = mov %102
+    32    %104 = mov %14 (0x1)
+    32    %105 = deref_var &u_w (uniform highp vec4[4])
+    32    %106 = deref_array &(*%105)[%104] (uniform highp vec4)  // &u_w[%104]
+    32x4  %107 = @load_deref (%106) (access=none)
+    32    %108 = mov %107.y
+    32    %109 = deref_var &u_s5 (uniform lowp sampler2D)
+    32x2  %110 = mov %36
+    32    %111 = mov %15 (0x0)
+    16x4  %112 = (float16)txl %109 (texture_deref), %109 (sampler_deref), %110 (coord), %111 (lod), 2D
+    32x4  %113 = f2f32 %112
+    32x4  %114 = fmul %108.xxxx, %113
+    32x4  %115 = fadd %103, %114
+    32x4  %116 = mov %115
+    32    %117 = mov %16 (0x1)
+    32    %118 = deref_var &u_w (uniform highp vec4[4])
+    32    %119 = deref_array &(*%118)[%117] (uniform highp vec4)  // &u_w[%117]
+    32x4  %120 = @load_deref (%119) (access=none)
+    32    %121 = mov %120.z
+    32    %122 = deref_var &u_s6 (uniform lowp sampler2D)
+    32x2  %123 = mov %36
+    32    %124 = mov %17 (0x0)
+    16x4  %125 = (float16)txl %122 (texture_deref), %122 (sampler_deref), %123 (coord), %124 (lod), 2D
+    32x4  %126 = f2f32 %125
+    32x4  %127 = fmul %121.xxxx, %126
+    32x4  %128 = fadd %116, %127
+    32x4  %129 = mov %128
+    32    %130 = mov %18 (0x1)
+    32    %131 = deref_var &u_w (uniform highp vec4[4])
+    32    %132 = deref_array &(*%131)[%130] (uniform highp vec4)  // &u_w[%130]
+    32x4  %133 = @load_deref (%132) (access=none)
+    32    %134 = mov %133.w
+    32    %135 = deref_var &u_s7 (uniform lowp sampler2D)
+    32x2  %136 = mov %36
+    32    %137 = mov %19 (0x0)
+    16x4  %138 = (float16)txl %135 (texture_deref), %135 (sampler_deref), %136 (coord), %137 (lod), 2D
+    32x4  %139 = f2f32 %138
+    32x4  %140 = fmul %134.xxxx, %139
+    32x4  %141 = fadd %129, %140
+    32x4  %142 = mov %141
+    32    %143 = mov %20 (0x2)
+    32    %144 = deref_var &u_w (uniform highp vec4[4])
+    32    %145 = deref_array &(*%144)[%143] (uniform highp vec4)  // &u_w[%143]
+    32x4  %146 = @load_deref (%145) (access=none)
+    32    %147 = mov %146.x
+    32    %148 = deref_var &u_s8 (uniform lowp sampler2D)
+    32x2  %149 = mov %36
+    32    %150 = mov %21 (0x0)
+    16x4  %151 = (float16)txl %148 (texture_deref), %148 (sampler_deref), %149 (coord), %150 (lod), 2D
+    32x4  %152 = f2f32 %151
+    32x4  %153 = fmul %147.xxxx, %152
+    32x4  %154 = fadd %142, %153
+    32x4  %155 = mov %154
+    32    %156 = mov %22 (0x2)
+    32    %157 = deref_var &u_w (uniform highp vec4[4])
+    32    %158 = deref_array &(*%157)[%156] (uniform highp vec4)  // &u_w[%156]
+    32x4  %159 = @load_deref (%158) (access=none)
+    32    %160 = mov %159.y
+    32    %161 = deref_var &u_s9 (uniform lowp sampler2D)
+    32x2  %162 = mov %36
+    32    %163 = mov %23 (0x0)
+    16x4  %164 = (float16)txl %161 (texture_deref), %161 (sampler_deref), %162 (coord), %163 (lod), 2D
+    32x4  %165 = f2f32 %164
+    32x4  %166 = fmul %160.xxxx, %165
+    32x4  %167 = fadd %155, %166
+    32x4  %168 = mov %167
+    32    %169 = mov %24 (0x2)
+    32    %170 = deref_var &u_w (uniform highp vec4[4])
+    32    %171 = deref_array &(*%170)[%169] (uniform highp vec4)  // &u_w[%169]
+    32x4  %172 = @load_deref (%171) (access=none)
+    32    %173 = mov %172.z
+    32    %174 = deref_var &u_s10 (uniform lowp sampler2D)
+    32x2  %175 = mov %36
+    32    %176 = mov %25 (0x0)
+    16x4  %177 = (float16)txl %174 (texture_deref), %174 (sampler_deref), %175 (coord), %176 (lod), 2D
+    32x4  %178 = f2f32 %177
+    32x4  %179 = fmul %173.xxxx, %178
+    32x4  %180 = fadd %168, %179
+    32x4  %181 = mov %180
+    32    %182 = mov %26 (0x2)
+    32    %183 = deref_var &u_w (uniform highp vec4[4])
+    32    %184 = deref_array &(*%183)[%182] (uniform highp vec4)  // &u_w[%182]
+    32x4  %185 = @load_deref (%184) (access=none)
+    32    %186 = mov %185.w
+    32    %187 = deref_var &u_s11 (uniform lowp sampler2D)
+    32x2  %188 = mov %36
+    32    %189 = mov %27 (0x0)
+    16x4  %190 = (float16)txl %187 (texture_deref), %187 (sampler_deref), %188 (coord), %189 (lod), 2D
+    32x4  %191 = f2f32 %190
+    32x4  %192 = fmul %186.xxxx, %191
+    32x4  %193 = fadd %181, %192
+    32x4  %194 = mov %193
+    32    %195 = mov %28 (0x3)
+    32    %196 = deref_var &u_w (uniform highp vec4[4])
+    32    %197 = deref_array &(*%196)[%195] (uniform highp vec4)  // &u_w[%195]
+    32x4  %198 = @load_deref (%197) (access=none)
+    32    %199 = mov %198.x
+    32    %200 = deref_var &u_s12 (uniform lowp sampler2D)
+    32x2  %201 = mov %36
+    32    %202 = mov %29 (0x0)
+    16x4  %203 = (float16)txl %200 (texture_deref), %200 (sampler_deref), %201 (coord), %202 (lod), 2D
+    32x4  %204 = f2f32 %203
+    32x4  %205 = fmul %199.xxxx, %204
+    32x4  %206 = fadd %194, %205
+    32x4  %207 = mov %206
+    32    %208 = mov %30 (0x3)
+    32    %209 = deref_var &u_w (uniform highp vec4[4])
+    32    %210 = deref_array &(*%209)[%208] (uniform highp vec4)  // &u_w[%208]
+    32x4  %211 = @load_deref (%210) (access=none)
+    32    %212 = mov %211.y
+    32    %213 = deref_var &u_s13 (uniform lowp sampler2D)
+    32x2  %214 = mov %36
+    32    %215 = mov %31 (0x0)
+    16x4  %216 = (float16)txl %213 (texture_deref), %213 (sampler_deref), %214 (coord), %215 (lod), 2D
+    32x4  %217 = f2f32 %216
+    32x4  %218 = fmul %212.xxxx, %217
+    32x4  %219 = fadd %207, %218
+    32x4  %220 = mov %219
+    32    %221 = mov %32 (0x3)
+    32    %222 = deref_var &u_w (uniform highp vec4[4])
+    32    %223 = deref_array &(*%222)[%221] (uniform highp vec4)  // &u_w[%221]
+    32x4  %224 = @load_deref (%223) (access=none)
+    32    %225 = mov %224.z
+    32    %226 = deref_var &u_s14 (uniform lowp sampler2D)
+    32x2  %227 = mov %36
+    32    %228 = mov %33 (0x0)
+    16x4  %229 = (float16)txl %226 (texture_deref), %226 (sampler_deref), %227 (coord), %228 (lod), 2D
+    32x4  %230 = f2f32 %229
+    32x4  %231 = fmul %225.xxxx, %230
+    32x4  %232 = fadd %220, %231
+    32x4  %233 = mov %232
+    32    %234 = mov %34 (0x3)
+    32    %235 = deref_var &u_w (uniform highp vec4[4])
+    32    %236 = deref_array &(*%235)[%234] (uniform highp vec4)  // &u_w[%234]
+    32x4  %237 = @load_deref (%236) (access=none)
+    32    %238 = mov %237.w
+    32    %239 = deref_var &u_s15 (uniform lowp sampler2D)
+    32x2  %240 = mov %36
+    32    %241 = mov %35 (0x0)
+    16x4  %242 = (float16)txl %239 (texture_deref), %239 (sampler_deref), %240 (coord), %241 (lod), 2D
+    32x4  %243 = f2f32 %242
+    32x4  %244 = fmul %238.xxxx, %243
+    32x4  %245 = fadd %233, %244
+    32    %246 = deref_var &v_c (shader_out highp vec4)
+    32x4  %247 = mov %245
+                 @store_deref (%246, %247) (wrmask=xyzw, access=none)
+    32    %248 = deref_var &gl_Position (shader_out highp vec4)
+    32    %249 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %250 = @load_deref (%249) (access=none)
+                 @store_deref (%248, %250) (wrmask=xyzw, access=none)
+                 // succs: b1
+    block b1:
+}
+

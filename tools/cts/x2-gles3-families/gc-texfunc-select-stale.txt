@@ -5,6 +5,7 @@
 # Fixed on main (selection of texelFetchOffset, textureOffset, textureLodOffset, textureGradOffset, textureProj and textureProjLod); awaits an X2 rerun.
 # Also here: the 5b091df8 rows52-58 texturegrad.samplercubeshadow_*, textureoffset/textureprojoffset/texturelodoffset/textureprojlodoffset/textureprojlod on sampler3d, isampler2d/usampler2d and the integer 2D arrays. The AM62P-tree mustpass of the host run does not list these 33 names, so they were classified from the siblings it does run (the same shapes, none refused on main) and from the selectors: tex_shadow.rs selects the shadow gradient (Texldgpcf) and tex_offset.rs / tex_proj.rs select the others.
 # issue: #24
+@commit 5b091df8
 dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.*
 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler2d_fragment
 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler2d_vertex

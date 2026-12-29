@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-x2-gles3-f51ab036-mrt4flip: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) without any draw-target knob, after the DRAW_TARGETS flip a00c5fb9f
+board=x2
+set=gles3
+commit=f51ab0362cd067c83764ee46ffe985f7328dc073
+date=2026-12-23
+result=cases
+listed=all
+variant=mrt4flip
+scope=all six entries of tools/cts/x2-mrt4-tree.txt (fragment_out.random; the draw-buffer and colour-attachment limits of state_query.integers and implementation_limits; shaders.matrix; the builtin_functions.precision matrix functions) from an image built without CONFIG_GC_DEQP_MRT4 at an origin/main commit that carries the DRAW_TARGETS flip a00c5fb9f (four draw targets on gpu-vivante by default), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), standing in for the Verdin i.MX8MP

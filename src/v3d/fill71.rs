@@ -1540,9 +1540,22 @@ where
             Op::Clear(req) => {
                 let mut targets = [clearplan71::TargetIn { cleared: false, mask: 0 }; clearplan71::MAX_TARGETS];
                 for (i, c) in fb.colors.iter().enumerate() {
-                    targets[i] = clearplan71::TargetIn {
-                        cleared: req.color.is_some() && req.draw_buffers & (1 << i) != 0 && c.address != 0,
-                        mask: plan_mask(req.color_mask, fr.rows()[i].1.has_alpha),
+                    /* an RT with no buffer (a GL_NONE draw buffer) holds
+                     * nothing a clear could keep or lose: it counts as
+                     * cleared whole, so {ATT0, NONE, ATT2} is the tile
+                     * clear of RT 0 and RT 2, as Mesa's (v3d_tlb_clear
+                     * skips a NULL cbuf). Counted as not cleared it made the
+                     * clear quad, whose program writes RT 0 only, and RT 2
+                     * kept its old colour (gl_test 106 on the Pi 5). The
+                     * clear never writes it: the tile clear below and the
+                     * quad's one mask skip address 0. */
+                    targets[i] = if c.address == 0 {
+                        clearplan71::TargetIn { cleared: req.color.is_some(), mask: clearplan71::MASK_RGBA }
+                    } else {
+                        clearplan71::TargetIn {
+                            cleared: req.color.is_some() && req.draw_buffers & (1 << i) != 0,
+                            mask: plan_mask(req.color_mask, fr.rows()[i].1.has_alpha),
+                        }
                     };
                 }
                 let (x, y, w, h) = req.scissor.map_or((0, 0, 0, 0), |s| (s[0], s[1], s[2], s[3]));

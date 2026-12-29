@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-25-reterminal-gles3-eb7a9fcd-msaa-ms3: one line per case, read from dEQP consoles (1) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.shaders.derivate.dfdx.texture.msaa4.float_highp	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.texture.msaa4.float_mediump	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.texture.msaa4.vec2_highp	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.texture.msaa4.vec2_mediump	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.texture.msaa4.vec3_highp	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.texture.msaa4.vec3_mediump	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.texture.msaa4.vec4_highp	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.texture.msaa4.vec4_mediump	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdy.texture.msaa4.float_highp	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdy.texture.msaa4.float_mediump	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdy.texture.msaa4.vec2_highp	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdy.texture.msaa4.vec2_mediump	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdy.texture.msaa4.vec3_highp	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdy.texture.msaa4.vec3_mediump	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdy.texture.msaa4.vec4_highp	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdy.texture.msaa4.vec4_mediump	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.fwidth.texture.msaa4.float_highp	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.fwidth.texture.msaa4.float_mediump	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.fwidth.texture.msaa4.vec2_highp	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.fwidth.texture.msaa4.vec2_mediump	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.fwidth.texture.msaa4.vec3_highp	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.fwidth.texture.msaa4.vec3_mediump	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.fwidth.texture.msaa4.vec4_highp	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.fwidth.texture.msaa4.vec4_mediump	Fail	-	

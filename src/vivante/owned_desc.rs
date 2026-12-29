@@ -32,6 +32,12 @@
 //!   over, last level of the layout)).
 //! - LOD_ADDR(l) is `base_gpu + level[l].off` for every level of the layout.
 //!
+//! An owned depth texture (`GLES_TEXBIND_OWNED_DEPTH`, the SUPER_TILED
+//! D24S8 [`super::owned::depth_layout`]) is sampled as Mesa samples a depth
+//! resource: CONFIG0's format TEXTURE_FORMAT_D24X8 in place of the
+//! binding's R32F, swizzle (d, 0, 0, 1) or the luminance (d, d, d, 1), and
+//! HALIGN SUPER_TILED; the levels are the storage's own (no compare copy).
+//!
 //! A 128-bit texture is sampled as two G32R32 planes: [`OwnedDesc::companion`]
 //! is the same words with every level address moved by that level's
 //! [`super::owned::Layout::second_plane_offset`] (etnaviv_texture_desc.c:
@@ -40,16 +46,17 @@
 //! ASTC0, which Mesa writes as 0x0c0c0c00 for every texture, stays 0 as in
 //! [`super::texture`]'s own descriptors; the words are otherwise Mesa's.
 //!
-//! Pure: no state, no allocation. Nothing calls it yet; item
-//! tiled-alloc-upload wires it into the descriptor of an owned binding.
+//! Pure: no state, no allocation. `texture.rs` `fill_descriptor` takes the
+//! words for a binding the GL core marks owned (`GlesTextureBind::owned`).
 
 use crate::backend::{
-    gles_texfmt_bytes, GlesTextureBind, GLES_TEXTYPE_2D, GLES_TEXTYPE_2D_ARRAY, GLES_TEXTYPE_3D, GLES_TEXTYPE_CUBE,
+    gles_texfmt_bytes, GlesTextureBind, GLES_TEXBIND_OWNED_DEPTH, GLES_TEXTYPE_2D, GLES_TEXTYPE_2D_ARRAY,
+    GLES_TEXTYPE_3D, GLES_TEXTYPE_CUBE,
 };
 
-use super::owned::{Kind, Layout};
+use super::owned::{Kind, Layout, SUPER_PAD};
 use super::regs::*;
-use super::texture::{format_words, gc_texfmt, log2_fixp88};
+use super::texture::{format_words_as, gc_texfmt, log2_fixp88};
 
 /// The words of one texture descriptor, `GC_TEXDESC_BYTES` long.
 pub type DescWords = [u32; GC_TEXDESC_BYTES / 4];
@@ -114,10 +121,22 @@ pub fn owned_descriptor(layout: &Layout, t: &GlesTextureBind, base_gpu: u64) -> 
         Kind::Array2D => l0.layers,
         Kind::Tex2D | Kind::Cube => 1,
     };
-    let halign = if layout.pad_x == 16 { GC_TEXTURE_HALIGN_SIXTEEN } else { GC_TEXTURE_HALIGN_FOUR };
+    /* Mesa's res->halign: SIXTEEN for a 16x4-padded TILED resource, SUPER_TILED
+     * for a 64x64-padded SUPER_TILED one (an owned depth texture,
+     * `owned::depth_layout`; etnaviv_texture_desc.c:186, the golden of
+     * tests/gc_depth_view_golden.rs), FOUR otherwise */
+    let halign = match layout.pad_x {
+        16 => GC_TEXTURE_HALIGN_SIXTEEN,
+        SUPER_PAD => GC_TEXTURE_HALIGN_SUPER_TILED,
+        _ => GC_TEXTURE_HALIGN_FOUR,
+    };
 
     let mut d: DescWords = [0; GC_TEXDESC_BYTES / 4];
-    let [config0, config1, config2] = format_words(t, true);
+    /* an owned depth texture (GLES_TEXBIND_OWNED_DEPTH) holds D24S8 words
+     * under the GL core's R32F binding: Mesa samples X8Z24 / S8Z24 as
+     * TEXTURE_FORMAT_D24X8 (etnaviv_format.c:179-180), with and without a
+     * compare */
+    let [config0, config1, config2] = format_words_as(t, true, t.owned == GLES_TEXBIND_OWNED_DEPTH);
     d[GC_TEXDESC_CONFIG0 as usize / 4] = config0;
     /* format_words leaves HALIGN FOUR (0) */
     d[GC_TEXDESC_CONFIG1 as usize / 4] = config1 | texdesc_halign(halign);

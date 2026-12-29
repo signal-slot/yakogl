@@ -17,9 +17,12 @@
 //! - on 1-sample storage both are ignored (mask 0xf, no alpha-to-coverage);
 //! - a hand-made 4x four-target draw: `glSampleCoverage(0.5, FALSE)` is mask
 //!   0x3 and `TRUE` 0xc in `state::job_state`'s one SAMPLE_STATE word;
-//! - alpha-to-coverage is a named gap in `state::unsupported` (V3D 4.2 has no
-//!   control-list bit; Mesa does it in the shader), with or without four
-//!   targets.
+//! - alpha-to-coverage on a 4x draw is neither refused nor a gap in the
+//!   state layer, with or without four targets, and leaves the job's
+//!   SAMPLE_STATE mask as it is: the V3D 4.2 has no control-list bit, so
+//!   the back end draws with a fragment-shader variant that ANDs output 0's
+//!   alpha into the sample mask (src/v3d/backend.rs `a2c_key`, Mesa's
+//!   nir_to_vir.c SETMSF/FTOC; tests/es3_a2c_msaa_v3d.rs checks the shader).
 //!
 //! The `#[ignore]`d tests are the expected result once 4x storage and
 //! alpha-to-coverage exist (docs/notes/v3d-msaa-es3.md): the per-attachment
@@ -461,24 +464,29 @@ fn sample_coverage_masks_the_same_samples_for_every_target_count() {
     }
 }
 
-/// Alpha-to-coverage is one flag per draw: the V3D names it as a gap for
-/// one target and for four alike, so four targets cannot take a different
-/// path (output 0's alpha only, applied to all of them, is not yet computed).
+/// Alpha-to-coverage is one flag per draw: the V3D state layer takes it for
+/// one target and for four alike, and the job's SAMPLE_STATE mask is the
+/// pipeline mask either way, so four targets cannot take a different path
+/// (output 0's alpha only, turned into coverage by the fragment shader,
+/// src/v3d/backend.rs `a2c_key`, applies to all of them).
 #[test]
-fn alpha_to_coverage_is_a_named_gap_at_every_target_count() {
+fn alpha_to_coverage_is_one_flag_taken_at_every_target_count() {
     for n in 1..=4 {
         let d = draw_4x(0xf, true, n);
         assert_eq!(state::refusal(&d), None, "{n} targets");
-        assert_eq!(state::unsupported(&d), Some("alpha-to-coverage is not implemented"), "{n} targets");
+        assert_eq!(state::unsupported(&d), None, "{n} targets");
+        let j = state::job_state(&d).expect("a 4x draw's job state");
+        let plain = state::job_state(&draw_4x(0xf, false, n)).expect("a 4x draw's job state");
+        assert_eq!(j.sample_mask, plain.sample_mask, "{n} targets: the coverage is the shader's");
     }
-    /* without the flag the same four-target draw is taken */
+    /* without the flag the same four-target draw is taken too */
     assert_eq!(state::unsupported(&draw_4x(0xf, false, 4)), None);
 }
 
 /* ---- the expected result: ignored until the design lands ------------------- */
 
 #[test]
-#[ignore = "defect: owner src/gl/framebuffer.rs (4x renderbuffer storage refused, GL_MAX_SAMPLES 1) and src/v3d/state.rs:62 (alpha-to-coverage not implemented): ES 3.0 4.1.3 alpha-to-coverage takes output 0's alpha only and masks all four 4x targets alike; output 3 with alpha 0 must not drop samples"]
+#[ignore = "defect: owner src/gl/framebuffer.rs (4x renderbuffer storage refused, GL_MAX_SAMPLES 1): ES 3.0 4.1.3 alpha-to-coverage takes output 0's alpha only and masks all four 4x targets alike; output 3 with alpha 0 must not drop samples"]
 fn alpha_to_coverage_uses_output_0_alpha_for_all_four_targets() {
     let _g = context();
     let _off = CoverageOff;

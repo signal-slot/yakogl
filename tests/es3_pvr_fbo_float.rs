@@ -31,6 +31,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_fbo_float
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online
 
 #![cfg(all(feature = "host-test", feature = "gpu-powervr", not(feature = "report-es2")))]
 
@@ -354,4 +356,28 @@ fn the_extension_list_matches() {
         .collect();
     assert!(listed.iter().any(|e| e == "GL_EXT_color_buffer_half_float"), "{listed:?}");
     assert!(!listed.iter().any(|e| e == "GL_EXT_color_buffer_float"), "{listed:?}");
+}
+
+/// dEQP fbo.completeness.renderable.texture.color0.{red_float,rg_float}: an
+/// unsized GL_RED or GL_RG texture of type GL_FLOAT is R32F / RG32F, which
+/// needs GL_EXT_color_buffer_float; without it the attachment is incomplete.
+#[test]
+fn unsized_red_rg_float_textures_are_incomplete_attachments() {
+    let _g = context();
+    for (f, label) in [(GL_RED, "RED/FLOAT"), (GL_RG, "RG/FLOAT")] {
+        let (mut fb, mut t) = (0, 0);
+        // SAFETY: room for one name each; no pixels; plain GL calls.
+        let st = unsafe {
+            glGenTextures(1, &mut t);
+            glBindTexture(GL_TEXTURE_2D, t);
+            glTexImage2D(GL_TEXTURE_2D, 0, f as GLint, 16, 16, 0, f, GL_FLOAT, core::ptr::null());
+            assert_eq!(glGetError(), GL_NO_ERROR, "{label}: glTexImage2D");
+            glGenFramebuffers(1, &mut fb);
+            glBindFramebuffer(GL_FRAMEBUFFER, fb);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
+            glCheckFramebufferStatus(GL_FRAMEBUFFER)
+        };
+        assert_eq!(st, GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT, "{label}");
+        release(fb, t);
+    }
 }

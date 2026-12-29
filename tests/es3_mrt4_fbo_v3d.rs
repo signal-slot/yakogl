@@ -1049,8 +1049,8 @@ fn masked_scissored_clear_limits_each_rts_mask_to_its_format() {
             "{m:?}: the GL's box"
         );
         let gl_mask = (m[0] as u32) | (m[1] as u32) << 1 | (m[2] as u32) << 2 | (m[3] as u32) << 3;
-        for rt in 0..4 {
-            assert_eq!(rt_mask(st, rt), gl_mask & CHANNELS[rt], "{m:?}: RT {rt}'s write mask");
+        for (rt, &chan) in CHANNELS.iter().enumerate() {
+            assert_eq!(rt_mask(st, rt), gl_mask & chan, "{m:?}: RT {rt}'s write mask");
         }
         let c = j.clear.as_ref().expect("the job ended");
         assert!(c.load_rt0 && c.load_rt.iter().all(|&l| l), "{m:?}: all four loaded, none TLB-cleared");
@@ -1082,9 +1082,8 @@ fn unmasked_full_clear_is_a_tlb_clear_with_the_gl_colour() {
     assert!(!c.load_rt0 && c.load_rt.iter().all(|&l| !l), "nothing loaded: the TLB clears");
     assert_eq!(c.force_alpha_1_rt, [true; 3]);
     let b = [0.2f32, 0.4, 0.6, 0.8].map(|v| (v * 255.0 + 0.5) as u32);
-    for rt in 0..4 {
+    for (rt, &ch) in CHANNELS.iter().enumerate() {
         let w = clear_word(&j.target, c, rt);
-        let ch = CHANNELS[rt];
         // the word's bytes: R in the low byte; only the target's channels count
         for (i, &want) in b.iter().enumerate() {
             if ch >> i & 1 == 1 {

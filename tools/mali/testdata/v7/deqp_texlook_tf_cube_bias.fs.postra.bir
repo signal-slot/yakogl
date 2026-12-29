@@ -1,0 +1,18 @@
+block0 {
+        r4, r5 = CUBEFACE r1, r2, r3
+        r1 = CUBE_SSEL r3, r1, r5
+        r2 = CUBE_TSEL r2, r3, r5
+        r3 = FRCP.f32 r4
+        r3 = FMA.f32 #0x3f000000, r3, #0x0.neg
+        r1 = FMA.f32.clamp_0_1 r1, r3, #0x3f000000
+        r2 = FMA.f32.clamp_0_1 r2, r3, #0x3f000000
+        r1 = MUX.i32.bit r1, r5, #0x1fffffff
+        r0 = FMA.f32.clamp_m1_1 r0, #0x3d800000, #0x0.neg
+        r0 = FMA.f32 r0, #0x45800000, #0x0.neg
+        r0 = F32_TO_S32.rtz r0
+        r0 = U16_TO_U32 r0.h00
+        r0:r1 = TEXC.skip r0, r1, r2, #0xf0507800, sr_count:1, sr_count_2:0
+        r60 = ATEST r60, r1.h11, atest-param
+        r48 = BLEND.f16 r0:r1, r60, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

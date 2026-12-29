@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# fixture of board-pair-diff-selftest.sh
+board=ok3572
+set=gles2
+commit=1111111111111111111111111111111111111111
+date=2026-12-11
+result=cases
+listed=notpass

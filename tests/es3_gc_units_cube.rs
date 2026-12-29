@@ -7,7 +7,7 @@
 //! all_units.mixed.3 and .7, 2_units.only_cube.3) failed on the X2 with
 //! 'Image comparison failed' (tools/cts/x2-gles3-families/gc-units-cube-mixed.txt,
 //! gc-units-cube-residual.txt; issue #24). Each of those cubes is sampled
-//! from its tiled copy (src/vivante/tiled_copy.rs), and the copies share a
+//! from its tiled copy (the old twin, since deleted), and the copies shared a
 //! 16 MiB budget. Making room for the copy of a later unit freed, least
 //! recently used first, the copies the same draw had just made for its
 //! earlier units: their last kick had completed (or they had none yet), so
@@ -359,7 +359,7 @@ fn tiled_at(x: u32, y: u32, tw: u32) -> u32 {
 }
 
 #[test]
-fn eight_rgba16f_cubes_in_one_draw_are_each_sampled_from_their_own_tiled_copy() {
+fn eight_rgba16f_cubes_in_one_draw_are_each_sampled_from_their_own_tiled_storage() {
     on_gc7000(|| {
         // SAFETY: plain GL calls; each image holds SIZE x SIZE RGBA16F texels.
         unsafe {

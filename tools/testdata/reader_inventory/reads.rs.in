@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+// A test of the stand-in tree: every literal here is reached or a fixture.
+const DOC: &str = include_str!("docs/live.md");
+// "docs/live.md" in a comment is not a read
+fn corpus() -> String {
+    std::fs::read_to_string("tools/shaders/a.glsl").unwrap()
+        + &std::fs::read_to_string("../../docs/keyed.md").unwrap()
+        + &std::fs::read_to_string("tests/fixtures/pin.txt").unwrap()
+        + &std::fs::read_to_string("tools/testdata/pin.txt").unwrap()
+}

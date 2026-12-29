@@ -1,0 +1,31 @@
+block0 {
+32      %46 = MOV.i32 r60
+32      %3 = MUX.i32.int_zero #0x0, #0x3f000000, u3
+32      %4 = MUX.i32.int_zero u2, u2[1], u2[1]
+32      %5 = MUX.i32.int_zero u3[1], %4^, %4
+32      %7 = MUX.i32.int_zero #0x0, #0x3e800000, %5^
+32      %8 = MUX.i32.int_zero #0x0, u2, u2[1]
+32      %9 = MUX.i32.int_zero #0x0, u3[1], %8^
+32      %10 = MUX.i32.int_zero #0x0, #0x3e800000, %9^
+32      %11 = FADD.f32 %3^, %7^
+32      %12 = FADD.f32 %11^, %10^
+32      %16 = FCMP.v2f16.lt.m1 #0x3800.h00, u4[1]
+32      %53 = SWZ.v2i16 %16.h11
+32      %17 = MUX.v2i16.int_zero %16, %53, %53
+32      %18 = FCMP.v2f16.lt.m1 #0x3800.h00, u4
+32      %55 = SWZ.v2i16 %18.h11
+32      %19 = MUX.v2i16.int_zero %55, %17^, %17
+32      %20 = MUX.v2i16.int_zero %18, %19^, %19
+32      %22 = MUX.v2i16.int_zero #0x0, %16^, %53^
+32      %23 = MUX.v2i16.int_zero #0x0, %55^, %22^
+32      %24 = MUX.v2i16.int_zero #0x0, %18^, %23^
+32      %25 = V2F32_TO_V2F16 %12^, %12
+32      %27 = MUX.v2i16.int_zero #0x0, #0x3c003c00, %20^
+32      %28 = MUX.v2i16.int_zero #0x0, #0x3c003c00, %24^
+32      %30 = ATEST %46^, #0x3c00.h00, atest-param
+32      %50 = MKVEC.v2i16 %25^.h00, %27^.h00
+32      %51 = MKVEC.v2i16 %28^.h00, #0x3c00.h00
+32x2    %49 = COLLECT.i32 %50^, %51^ 
+32      %52 = BLEND.f16 %49^, %30^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

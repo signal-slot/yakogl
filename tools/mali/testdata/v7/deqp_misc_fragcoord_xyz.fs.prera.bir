@@ -1,0 +1,22 @@
+block0 {
+32      %34 = MOV.i32 r60
+32      %24 = MOV.i32 r59
+32      %1 = U16_TO_F32 %24.h00
+32      %2 = U16_TO_F32 %24^.h11
+32      %5 = FADD.f32 %1^, #0x3f000000
+32      %6 = FADD.f32 %2^, #0x3f000000
+32      %10 = FMA.f32 %6^, u2, u2[1]
+32      %11 = V2F32_TO_V2F16 %5^, %5
+32      %12 = V2F32_TO_V2F16 %10^, %10
+32      %13 = LD_VAR_SPECIAL.frag_z.clobber.f32.center fau.y
+32      %14 = V2F32_TO_V2F16 %13^, %13
+32      %31 = MKVEC.v2i16 %11^.h00, %12^.h00
+32      %17 = FMA.v2f16 %31^, u3, #0x0.neg
+32      %18 = FMA.v2f16 %14^.h00, u3[1].h00, #0x0.neg
+32      %21 = ATEST %34^, #0x3c00.h00, atest-param
+32      %39 = MOV.i32 %17^
+32      %40 = MKVEC.v2i16 %18^.h00, #0x3c00.h00
+32x2    %38 = COLLECT.i32 %39^, %40^ 
+32      %41 = BLEND.f16 %38^, %21^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """Mesa's NIR for each committed reference pair, at two points, as SHA-256.
 
-    tools/mali/nir_refs.sh [--build-dir DIR] [--texts DIR] [--jobs N] [--scratch DIR] [--sha-dir DIR] [NAME...]
+    tools/mali/nir_refs.sh [--build-dir DIR] [--texts DIR] [--jobs N] [--scratch DIR] [--sha-dir DIR] [--gpu g31] [NAME...]
     tools/mali/nir_refs.sh normalise < dump.txt
 
 NAME is a reference name (fbload_fbload) or a glob of names (deqp_arith_*);
@@ -87,6 +87,20 @@ One line per pair (WROTE, SAME, NO-DRAW, ERROR), then
 "N written, M unchanged, K no draw, E errors"; exit 1 on NO-DRAW or ERROR.
 `normalise` reads one dump (from its `shader:` line) on stdin and prints its
 normalised text.
+
+--gpu g31: the same two points on the Mali-G31 (arch 7, Bifrost;
+drm_shim_ref.sh's g31 arm, which needs tools/mali/mesa-drm-shim-g31.patch
+in the shim), for the arch-7 references of the shader NIR pipeline
+(docs/notes/mali-shader-nir.md, 5.6 and 7.2). There are no arch-7 words to check the draw against, so the option set
+is the one whose G610 draw gives the committed words (as above), and the two
+G31 draws use it unchanged; their words are not read. The default
+directory is tools/mali/testdata/v7 (--sha-dir names another), and the
+default names are the pairs it has a <name>.nir.sha for. Into it go
+<name>.nir.sha and the texts the pipeline's tests read, in the form the
+arch-10 ones have in tools/mali/testdata: <name>.vs.ssa.nir and
+<name>.fs.ssa.nir as Mesa printed them (the test reads them back), and
+<name>.vs.position.nir, <name>.vs.varying.nir (an IDVS vertex shader) and
+<name>.fs.nir normalised. WROTE when any of them changed.
 """
 import concurrent.futures
 import fnmatch
@@ -364,15 +378,22 @@ def bindings(base):
     return ["--attrib-bindings", ",".join(pairs)] if pairs else []
 
 
-def draw(work, base, out, opts, key):
+def draw(work, base, out, opts, key, extract=True):
     """Draw with the NIR of stage key ("vs" or "fs") printed; (stdout text,
-    stderr text, extract) or None."""
+    stderr text, extract) or None. With extract False the trace is not read
+    (the extract is None)."""
     env = dict(os.environ, NIR_DEBUG="print_" + key)
     r = subprocess.run(["bash", os.path.join(HERE, "drm_shim_ref.sh"), "run", work,
                         base + ".vert", base + ".frag", out] + opts,
                        capture_output=True, text=True, env=env)
     if r.returncode != 0:
         return None
+    if not extract:
+        with open(out + ".stdout", errors="replace") as f:
+            so = f.read()
+        with open(out + ".stderr", errors="replace") as f:
+            se = f.read()
+        return so, se, None
     x = subprocess.run([sys.executable, "-I", os.path.join(HERE, "pan_ref_diff.py"), "extract",
                         out + ".trace", "--draw"], capture_output=True, text=True)
     if x.returncode != 0:
@@ -384,8 +405,28 @@ def draw(work, base, out, opts, key):
     return so, se, json.loads(x.stdout)
 
 
-def one(work, name, texts, scratch, sha_dir=None):
-    """(status, detail) for one pair; writes <name>.nir.sha."""
+# --gpu g31's committed texts: (file suffix, variant, point, raw), in the
+# order of ORDER
+V7_TEXTS = [("vs.ssa.nir", "vs", "ssa", True), ("vs.position.nir", "vs.position", "select", False),
+            ("vs.varying.nir", "vs.varying", "select", False), ("fs.ssa.nir", "fs", "ssa", True),
+            ("fs.nir", "fs", "select", False)]
+V7_DIR = os.path.join(DATA, "v7")
+
+
+def v7_files(points):
+    """{file suffix: text} of --gpu g31's committed texts of a pair's points."""
+    got = {(v, p): (raw, text) for v, p, raw, text, _ in points}
+    out = {}
+    for suffix, v, p, raw in V7_TEXTS:
+        if (v, p) in got:
+            r, t = got[(v, p)]
+            out[suffix] = "\n".join(r) + "\n" if raw else t
+    return out
+
+
+def one(work, name, texts, scratch, sha_dir=None, gpu=None):
+    """(status, detail) for one pair; writes <name>.nir.sha (and, with gpu,
+    the pair's texts, v7_files)."""
     base = os.path.join(DATA, name)
     with open(base + ".expect.json") as f:
         committed = json.load(f)
@@ -397,9 +438,16 @@ def one(work, name, texts, scratch, sha_dir=None):
                 break
         else:
             return "NO-DRAW", "no option set gives the reference's words"
-        fs = draw(work, base, os.path.join(tmp, "f%d" % k), opts + extra, "fs")
-        if fs is None or not words_equal(fs[2], committed):
-            return "ERROR", "the print_fs draw does not give the words of the print_vs one"
+        if gpu:
+            g = ["--gpu", gpu]
+            vs = draw(work, base, os.path.join(tmp, "gv"), opts + extra + g, "vs", extract=False)
+            fs = draw(work, base, os.path.join(tmp, "gf"), opts + extra + g, "fs", extract=False)
+            if vs is None or fs is None:
+                return "ERROR", "the %s draw failed" % gpu
+        else:
+            fs = draw(work, base, os.path.join(tmp, "f%d" % k), opts + extra, "fs")
+            if fs is None or not words_equal(fs[2], committed):
+                return "ERROR", "the print_fs draw does not give the words of the print_vs one"
         points = points_of(vs[0], fs[0], vs[1], fs[1])
     if texts:
         d = os.path.join(texts, name)
@@ -409,22 +457,30 @@ def one(work, name, texts, scratch, sha_dir=None):
                 f.write("\n".join(raw) + "\n")
             with open(os.path.join(d, "%s.%s.nir" % (v, p)), "w") as f:
                 f.write(text)
-    new = sha_text(points)
-    path = os.path.join(sha_dir or DATA, name + ".nir.sha")
-    old = open(path).read() if os.path.isfile(path) else None
-    if old == new:
-        return "SAME", " ".join(opts)
-    with open(path, "w") as f:
-        f.write(new)
-    return "WROTE", " ".join(opts)
+    files = {"nir.sha": sha_text(points)}
+    if gpu:
+        files.update(v7_files(points))
+    out_dir = sha_dir or (V7_DIR if gpu else DATA)
+    changed = False
+    for suffix, new in files.items():
+        path = os.path.join(out_dir, "%s.%s" % (name, suffix))
+        old = open(path).read() if os.path.isfile(path) else None
+        if old != new:
+            with open(path, "w") as f:
+                f.write(new)
+            changed = True
+    return ("WROTE" if changed else "SAME"), " ".join(opts)
 
 
-def select(args):
-    """The reference names: every committed pair, or those the arguments name."""
+def select(args, gpu=None):
+    """The reference names: every committed pair (with gpu, every pair
+    tools/mali/testdata/v7 has a .nir.sha for), or those the arguments name."""
     names = sorted(os.path.basename(p)[:-len(".expect.json")]
                    for p in glob.glob(os.path.join(DATA, "*.expect.json")))
     names = [n for n in names if os.path.isfile(os.path.join(DATA, n + ".vert"))
              and os.path.isfile(os.path.join(DATA, n + ".frag"))]
+    if not args and gpu:
+        return [n for n in names if os.path.isfile(os.path.join(V7_DIR, n + ".nir.sha"))]
     if not args:
         return names
     return [n for n in names if any(fnmatch.fnmatchcase(n, a) for a in args)]
@@ -448,7 +504,7 @@ def shim_work(build_dir):
 def parse_args(argv):
     """({option: value}, names) or None for a usage error."""
     vals = {"--build-dir": None, "--texts": os.environ.get("NIR_REFS_TEXTS"),
-            "--jobs": "8", "--scratch": None, "--sha-dir": None}
+            "--jobs": "8", "--scratch": None, "--sha-dir": None, "--gpu": None}
     args = []
     i = 0
     while i < len(argv):
@@ -463,6 +519,8 @@ def parse_args(argv):
             args.append(argv[i])
             i += 1
     if not vals["--jobs"].isdigit() or int(vals["--jobs"]) < 1:
+        return None
+    if vals["--gpu"] not in (None, "g31"):
         return None
     return vals, args
 
@@ -484,7 +542,8 @@ def main(argv):
         print(__doc__, file=sys.stderr)
         return 2
     vals, args = parsed
-    names = select(args)
+    gpu = vals["--gpu"]
+    names = select(args, gpu)
     if not names:
         print("nir_refs: no reference selected", file=sys.stderr)
         return 2
@@ -496,10 +555,12 @@ def main(argv):
     sha_dir = os.path.abspath(vals["--sha-dir"]) if vals["--sha-dir"] else None
     if sha_dir:
         os.makedirs(sha_dir, exist_ok=True)
+    elif gpu:
+        os.makedirs(V7_DIR, exist_ok=True)
 
     def job(name):
         try:
-            return one(work, name, texts, vals["--scratch"], sha_dir)
+            return one(work, name, texts, vals["--scratch"], sha_dir, gpu)
         except (OSError, ValueError, DumpError, subprocess.SubprocessError) as e:
             return "ERROR", str(e)
     counts = {"WROTE": 0, "SAME": 0, "NO-DRAW": 0, "ERROR": 0}

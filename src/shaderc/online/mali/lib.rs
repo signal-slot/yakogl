@@ -58,7 +58,7 @@ pub mod shaderc {
         /// The shader NIR (`yakogl-shaderc-nir`), which the back end's
         /// shader NIR path (mali/snir/) runs: in the builds that have that
         /// path (mod.rs).
-        #[cfg(any(feature = "host-test", feature = "mali-shader-nir"))]
+        #[cfg(any(feature = "host-test", mali_snir))]
         pub use yakogl_shaderc_nir::shaderc::online::nir;
 
         /// The Arm Mali-G610 (Valhall) back end.

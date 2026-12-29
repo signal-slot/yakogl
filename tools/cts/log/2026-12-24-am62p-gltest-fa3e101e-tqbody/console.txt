@@ -1,0 +1,349 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Verdin AM62P console, gl_test case 252 tqprobe alone at fa3e101e (CONFIG_GL_TEST_PVR_TQ=y, HWPerf off; the real TQ_3D blit body of gl_test_pvr_tq_body): the whole captured span, U-Boot through the Zephyr run to Linux's login prompt (times are the host relay clock, not the board clock)
+05:34:35 [  827.691087] IOCTL failed: 000000001e247f86 id=0x10000, sub_id=0x10003 action=1, status_code=0x80000007
+05:34:35 [  829.013544] watchdog: watchdog0: watchdog did not stop!
+05:34:35 [  829.318312] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+05:34:35 [  829.327817] watchdog: watchdog0: watchdog did not stop!
+05:34:35 [  829.428140] failed to disconnect on suspend
+05:34:35 [  829.434432] reboot: Restarting system
+05:34:35 �
+05:34:35 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+05:34:35 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+05:34:35 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+05:34:35 SPL initial stack usage: 17088 bytes
+05:34:35 Trying to boot from MMC1
+05:34:35 Authentication passed
+05:34:35 Authentication passed
+05:34:35 Authentication passed
+05:34:35 Loading Environment from nowhere... OK
+05:34:35 init_env from device 9 not supported!
+05:34:35 Authentication passed
+05:34:35 Authentication passed
+05:34:35 Starting ATF on ARM64 core...
+05:34:35 
+05:34:35 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+05:34:35 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+05:34:35 
+05:34:35 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+05:34:35 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+05:34:35 SPL initial stack usage: 1920 bytes
+05:34:35 HW CFG: 0x00
+05:34:35 Trying to boot from MMC1
+05:34:35 Authentication passed
+05:34:35 Authentication passed
+05:34:35 
+05:34:35 
+05:34:35 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+05:34:35 
+05:34:35 SoC:   AM62PX SR1.0 HS-FS
+05:34:35 DRAM:  2 GiB
+05:34:35 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+05:34:35 Core:  161 devices, 34 uclasses, devicetree: separate
+05:34:35 MMC:   mmc@fa10000: 0, mmc@fa00000: 1
+05:34:35 Loading Environment from MMC... OK
+05:34:35 In:    serial@2800000
+05:34:35 Out:   serial@2800000
+05:34:35 Err:   serial@2800000
+05:34:35 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+05:34:35 Serial#: <serial>
+05:34:35 Carrier: Toradex Dahlia V1.1C, Serial# <serial>
+05:34:35 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+05:34:35 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for mdio@f00: addr 7
+05:34:35 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+05:34:35 
+05:34:35 Hit any key to stop autoboot:  0 
+05:34:35 yakogl-netboot: once=gltest-tq-b4c1eb1967b6d75b-1798090397
+05:34:35 Saving Environment to MMC... Writing to MMC(0)... OK
+05:34:35 yakogl-netboot: cleared
+05:34:35 3792432 bytes read in 43 ms (84.1 MiB/s)
+05:34:35 yakogl-netboot: go 0x82000000
+05:34:35 ## Starting application at 0x82000000 ...
+05:34:35 H
+05:34:35 sample: build tree=fa3e101e6 table=6c5b8a70
+05:34:35 I: rti_arm: armed preload 0xef rate 32768 Hz: expiry 60000 ms, fed for 150 s
+05:34:35 board: watchdog armed
+05:34:35 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+05:34:35 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+05:34:35 I: VP clock source 51200000 Hz (pixel clock 51200000 Hz)
+05:34:35 I: DSS rev 0x64040901
+05:34:35 I: DSS ready: VP2 1024x600 @ 51200000 Hz, safety layer ARGB8888 at 0x844977c0
+05:34:35 I: TISCI: power domain 237 on
+05:34:35 I: TISCI: power domain 242 on
+05:34:35 I: TISCI: GPU clock 237/3 = 800000000 Hz
+05:34:35 I: TISCI: GPU clock 237/3 runs at 800000000 Hz
+05:34:35 I: GPU regs 0xfd80000 (512 KiB) mapped at 0xfd80000
+05:34:35 I: CORE_ID = 0x002400350068031c -> BVNC 36.53.104.796
+05:34:35 I: PowerVR BXS-4-64 MC1 alive (BVNC 36.53.104.796)
+05:34:35 I: GPU bring-up milestone 1 complete (power + BVNC readback)
+05:34:35 I: GPU core clock measured: 800 MHz (CR_TIMER 31252 ticks in 10 ms)
+05:34:35 I: GPU carveout phys 0x97800000 (64 MiB) mapped at 0x8e000000
+05:34:35 I: DDK FW: code@0x0 (196608 B), data@0x80000 (135168 B), objs from 0xc0000
+05:34:35 I: DDK FW: 229376-byte image for DDK 25.2 loaded (code 0x0, data 0x80000, rodata 0xa0000)
+05:34:35 I: runtime cfg: ActivePMLatency 5 ms
+05:34:35 I: FWIF structs built (KCCB/FWCCB/sysinit/osinit); heap used to 0xd8d28
+05:34:35 I: MMU: FW heap mapped (4096 KiB main + 192 KiB config of the 32 MiB window), PC root phys=0x97c30000
+05:34:35 I: M3 complete (MMU + FW load + FWIF structs). Booting FW core...
+05:34:35 I: FW boot: firmware_started=0x1 after ~1 ms
+05:34:35 I: GPU bring-up milestone 4 complete (firmware booted)
+05:34:35 I: DDK FW: skipping open-FW healthcheck; render KICK drives the FW
+05:34:35 I: render: scaffolding built; awaiting final cmd_transfer regs (pvr_render_regs.h) before first GPU draw
+05:34:35 I: DSI host reset: TISCI devices 231 and 238 off and on
+05:34:35 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+05:34:35 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+05:34:35 I: D-PHY: 307812500 bit/s per lane, band 5
+05:34:35 I: DSI link up: 4 lanes, sync events, line 4047 B, 307812500 bit/s per lane
+05:34:35 I: sn65dsi8x: ID "58ISD" rev 0x01 (attempt 1)
+05:34:35 I: sn65dsi8x: up, DSI 153600 kHz (range 0x1e), LVDS 51200 kHz = /3 (range 1), fmt 0x68
+05:34:35 I: sn65dsi8x: link clean (IRQ_STAT 0x00)
+05:34:35 W: display link: attempt 1, bridge 0a=0x83 e0=0x00 e1=0x00 e5=0x00, DSI MCTL_MAIN_STS=0x0000003f VID_MODE_STS=0x00000001 reset=yes
+05:34:35 W: bridge up, video on, IRQ_STAT 0x00, at 302 ms
+05:34:35 W: backlight on at 306 ms
+05:34:35 I: SN65DSI8x up: lvds range 1, dsi range 30, div 2, fmt 0x68, IRQ_STAT 0x00
+05:34:35 *** Booting Zephyr OS build af17c0c8aa2a ***
+05:34:35 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+05:34:35 Secondary CPU core 1 (MPID:0x1) is up
+05:34:35 Secondary CPU core 2 (MPID:0x2) is up
+05:34:35 Secondary CPU core 3 (MPID:0x3) is up
+05:34:35 gl_test: PVR_BACKEND_OPT_FS_TEMPS_MIN=0
+05:34:35 gl_test: the list 252 (1 cases) on one context
+05:34:35 gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+05:34:35 I: render: parameter buffer: carveout 64 MiB -> 448 pages listed, 4096 max, grow 256, pool 0 pages
+05:34:35 I: freelist id=1 np=512 max=4096 backing=1536 fpm=0 ebase=3584 arr.gpu=0xfa00000000 pages_phys=0x98058000 cur_dev=0xfa00003800 pfn[3584]=0x00098058 pfn[4095]=0x00098257
+05:34:35 I: freelist id=2 np=512 max=4096 backing=1536 fpm=0 ebase=3584 arr.gpu=0xfa00004000 pages_phys=0x9865c000 cur_dev=0xfa00007800 pfn[3584]=0x0009865c pfn[4095]=0x0009885b
+05:34:35 I: freelist id=3 np=26 max=32 backing=26 fpm=0 ebase=4 arr.gpu=0xfa00008000 pages_phys=0x98c60000 cur_dev=0xfa00008010 pfn[4]=0x00098c60 pfn[31]=0x00000000
+05:34:35 I: render: pds0: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 f4000002 | @0x80: f00a0101 f00b0201  usc0: 0580a044 ff000000 00000000 00000000
+05:34:35 I: render: init ok (PB@0x8000000000 border@0x8000200000 eot_usc_off=0x1000 gen_b=0xe34000 pds_b=0x1000 usc_b=0xb000)
+05:34:35 I: render: end-of-tile PDS program moves 4 PBE states (pvr_render_eot_four_rt), info 0x00000204
+05:34:35 I: osal(zephyr): ready (regs=0xfd80000)
+05:34:35 I: pvr_backend: init ok (pds arena off 0x1000, gen arena 0x8043f00000, vdm 0x8000e34000, clear_fs off 0xd000)
+05:34:35 gl_test:   tqprobe: program linked      = 0x00000001  want 0x00000001  ok  [check 1]
+05:34:35 gl_test:   tqprobe: framebuffer complete = 0x00008cd5  want 0x00008cd5  ok  [check 2]
+05:34:35 I: render: hc dwords: 00000000 007f007f 00000088 00000000 00000088 00000000 00000000 00000080 00007007 00000004 00000000 00080000 00080000 00000000 00000000 00000000
+05:34:35 I: render: hrt[0]: 0000c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+05:34:35 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+05:34:35 I: render: hrt[16]: 00000000 400e9d00 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+05:34:35 I: render: hrt[24]: 00000000 00000000 00ea7000 00000080 00000000 00000000 00000000 00000000
+05:34:35 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00ea3000 00000080 00eb9000 00000080
+05:34:35 I: render: hrt[40]: 00ea9000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+05:34:35 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+05:34:35 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+05:34:35 I: render: HWRT 128x128 x1 te_screen=0x00007007 mtile1=0x00080000 mtile2=0x00080000 isp_mtile=0x00020002 stride=4 rgn=16 tpc=128 teaa=0
+05:34:35 I: render: hc dwords: 00000000 007f007f 00000088 00000000 00000088 00000000 00000000 00000080 00007007 00000004 00000000 00080000 00080000 00000000 00000000 00000000
+05:34:35 I: render: hrt[0]: 00010000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+05:34:35 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+05:34:35 I: render: hrt[16]: 00000000 400e9e80 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+05:34:35 I: render: hrt[24]: 00000000 00000000 00ebe000 00000080 00000000 00000000 00000000 00000000
+05:34:35 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00eba000 00000080 00ed0000 00000080
+05:34:35 I: render: hrt[40]: 00ec0000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+05:34:35 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+05:34:35 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+05:34:35 I: render: HWRT 128x128 x1 te_screen=0x00007007 mtile1=0x00080000 mtile2=0x00080000 isp_mtile=0x00020002 stride=4 rgn=16 tpc=128 teaa=0
+05:34:35 gl_test:   tqprobe: error after the render half = 0x00000000  want 0x00000000  ok  [check 3]
+05:34:35 I: tq: context fw=0x400ea000 ccb 16 KiB, params 0xe400000000 +393216 bytes
+05:34:35 tq-body: pbe state: 0: 00010000 00082039
+05:34:35 tq-body: pixel-event pds data: 0: 00001000 00000000 00010000 00082039 90000002
+05:34:35 tq-body: pixel-event pds code: 0: f0040101 f4000002
+05:34:35 tq-body: kick-usc pds data: 0: 00037000 00000010 00000000 00000000 00000000 00000000 00000000 00000000
+05:34:35 tq-body: kick-usc pds code: 0: f4000002
+05:34:35 tq-body: shared registers: 0: 60000a64 00ff03fc 000000ff 18390000 00000000 00000000 00000000 00000000
+05:34:35 tq-body: shared registers: 8: 00000000 00022450 00000000 00000000 00000000 00000000 00000000 00000000
+05:34:35 tq-body: shared registers: 16: 00000000 00000000 00000000 00000000 40000000 00000000 40000000 00000000
+05:34:35 tq-body: texture-state pds data: 0: 00ed1000 00000080 90000018
+05:34:35 tq-body: texture-state pds code: 0: f4020000 d3000000
+05:34:35 tq-body: heap offsets pds usc general: 0: 00305000 00037000 00ed1000
+05:34:35 tq-body: usc program: 0: 9c009257 a0408010 2c003000 d255ff40 80020140 408180a0 d300c299 9ca0f03c
+05:34:35 tq-body: usc program: 8: cfc0871e 20001180 9256ff40 803fd300 001083c1 92564130 803fd300 001083c2
+05:34:35 tq-body: usc program: 16: d2784230 f23cd000 c18787b0 421080e0 92574011 80109c00 3000a040 ff412c00
+05:34:35 tq-body: usc program: 24: 0140d255 80a18002 c2994181 f03cd300 871e9ca0 1180cfc1 ff412000 d3009256
+05:34:35 tq-body: usc program: 32: 83c4803f 42300010 d3009256 83c5803f 43300010 d000d278 87b0f23c 80e1c287
+05:35:18 tq-body: usc program: 40: 41114310 87008235 00000896 82364200 62c1c000 00801780 82354300 08948700
+05:35:18 tq-body: usc program: 48: 41000000 c0008236 158061c0 42000080 f400a067 6280085c 80880880 800200a0
+05:35:18 tq-body: usc program: 56: 9257ff6a 80209c06 1040a040 ff442c00 87808a34 20000044
+05:35:18 tq-body: body: 0: 00000000 00000000 00000200 0007fff8 00000000 00000000 00000000 00000000
+05:35:18 tq-body: body: 8: 00080008 00000000 00025000 00000000 00000202 00305040 00305000 00000003
+05:35:18 tq-body: body: 16: 00000000 007f007f 00305080 00305100 00000000 003050c0 00010001 01000000
+05:35:18 tq-body: body: 24: 00000000 00000000 68800000 020000fc 0000007f 0000007f 00000000 00000000
+05:35:18 tq-body: body: 32: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+05:35:18 tq-body: level 1 after one job: 16384 of 16384 pixels as asked, 0 still zero
+05:35:18 tq-body: level 1 corners (0,0) 0xfe040205 (127,0) 0xd0f342f7 (0,127) 0xd0f3f97f (127,127) 0xc20437f1
+05:35:18 tq-round: 0 tq_us=127 render_us=598
+05:35:18 tq-round: 1 tq_us=127 render_us=599
+05:35:18 tq-round: 2 tq_us=147 render_us=599
+05:35:18 tq-round: 3 tq_us=147 render_us=599
+05:35:18 tq-round: 4 tq_us=148 render_us=599
+05:35:18 tq-round: 5 tq_us=146 render_us=599
+05:35:18 tq-round: 6 tq_us=148 render_us=600
+05:35:18 tq-round: 7 tq_us=147 render_us=600
+05:35:18 tq-round: 8 tq_us=147 render_us=600
+05:35:18 tq-round: 9 tq_us=126 render_us=601
+05:35:18 tq-round: 10 tq_us=148 render_us=601
+05:35:18 tq-round: 11 tq_us=147 render_us=602
+05:35:18 tq-round: 12 tq_us=147 render_us=602
+05:35:18 tq-round: 13 tq_us=127 render_us=602
+05:35:18 tq-round: 14 tq_us=147 render_us=602
+05:35:18 tq-round: 15 tq_us=147 render_us=602
+05:35:18 tq-round: 16 tq_us=147 render_us=603
+05:35:18 tq-round: 17 tq_us=148 render_us=603
+05:35:18 tq-round: 18 tq_us=147 render_us=603
+05:35:18 tq-round: 19 tq_us=127 render_us=603
+05:35:18 tq-round: 20 tq_us=147 render_us=603
+05:35:18 tq-round: 21 tq_us=147 render_us=603
+05:35:18 tq-round: 22 tq_us=147 render_us=603
+05:35:18 tq-round: 23 tq_us=147 render_us=603
+05:35:18 tq-round: 24 tq_us=148 render_us=603
+05:35:18 tq-round: 25 tq_us=126 render_us=603
+05:35:18 tq-round: 26 tq_us=147 render_us=604
+05:35:18 tq-round: 27 tq_us=148 render_us=604
+05:35:18 tq-round: 28 tq_us=147 render_us=604
+05:35:18 tq-round: 29 tq_us=147 render_us=604
+05:35:18 tq-round: 30 tq_us=147 render_us=604
+05:35:18 tq-round: 31 tq_us=148 render_us=604
+05:35:18 tq-round: 32 tq_us=127 render_us=604
+05:35:18 tq-round: 33 tq_us=147 render_us=604
+05:35:18 tq-round: 34 tq_us=147 render_us=604
+05:35:18 tq-round: 35 tq_us=147 render_us=604
+05:35:18 tq-round: 36 tq_us=146 render_us=605
+05:35:18 tq-round: 37 tq_us=148 render_us=605
+05:35:18 tq-round: 38 tq_us=147 render_us=605
+05:35:18 tq-round: 39 tq_us=147 render_us=607
+05:35:18 tq-round: 40 tq_us=147 render_us=619
+05:35:18 tq-round: 41 tq_us=127 render_us=619
+05:35:18 tq-round: 42 tq_us=147 render_us=623
+05:35:18 tq-round: 43 tq_us=147 render_us=623
+05:35:18 tq-round: 44 tq_us=147 render_us=624
+05:35:18 tq-round: 45 tq_us=147 render_us=624
+05:35:18 tq-round: 46 tq_us=147 render_us=624
+05:35:18 tq-round: 47 tq_us=147 render_us=625
+05:35:18 tq-round: 48 tq_us=147 render_us=626
+05:35:18 tq-round: 49 tq_us=148 render_us=91710
+05:35:18 gl_test: tqprobe: checksum render 0xc814dd5d tq 0xc814dd5d, channels differ 0, max |d| 0
+05:35:18 I: tq: context released after 51 kick(s)
+05:35:18 tq-probe: render_us=603 tq_us=147 n=50 verdict=PASS
+05:35:18 gl_test: case 252 tqprobe: PASS
+05:35:18 gl_test: all: 0 of 1 cases failed (1 passed; 0 timed out; first failure case -1 at index -1; second failure case -1; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 8
+05:35:18 gl_test: done
+05:35:18 osal(zephyr): pending frees: high-water 1/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+05:35:18 osal(zephyr): at close: pending frees now 0 (0 KiB), oldest fence none, last submitted 52; reclaim on: 0 refusals, 0 served without a wait, 0 after a wait, 0 refused
+05:35:18 I: render pool summary: 59200 KiB, bump 18972 KiB now, 18972 KiB high-water; top 4096 KiB now, 4440 KiB high-water
+05:35:18 I: render pool general: free 104 KiB in 2 ranges, largest 88 KiB; 0 reused, 30 bumped, 0 refused; 3 frees (448 KiB)
+05:35:18 I: render pool pds: free 0 KiB in 0 ranges, largest none; 0 reused, 9 bumped, 0 refused; 0 frees (0 KiB)
+05:35:18 I: render pool usc: free 12 KiB in 2 ranges, largest 8 KiB; 0 reused, 45 bumped, 0 refused; 3 frees (12 KiB)
+05:35:18 I: render pool losses: dropped 0 KiB, 0 double frees, 0 bad chain headers, rolled back 0 KiB
+05:35:18 I: render freelists: 0 grow requests, 0 served, 0 unserved, 0 KiB taken on demand; GPU recoveries 0 (HWR counter 0)
+05:35:18 I: render freelists: reserve refills refused 0 (0 KiB); firmware UPDATE_STATS: partial renders 0, out of memory 0, TA stores 0, 3D stores 0, CDM stores 0, TDM stores 0, other 0
+05:35:18 osal(zephyr): ds slots: none allocated, ds given up 0, ds refused 0 (slots full 0, no buffer 0), depth sampled from the buffer 0 (refused 0)
+05:35:18 osal(zephyr): log: 0 causes logged once, 0 repeats not printed
+05:35:18 gl_test: OK (rc=0)
+05:35:18 I: dss stats before hold t=1419 ms: vsyncs 67 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+05:35:18 I: dss stats after hold t=21431 ms: vsyncs 1244 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+05:35:18 I: sample done (0): resetting the SoC
+05:35:18 �
+05:35:18 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+05:35:18 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+05:35:18 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+05:35:18 SPL initial stack usage: 17088 bytes
+05:35:18 Trying to boot from MMC1
+05:35:18 Authentication passed
+05:35:18 Authentication passed
+05:35:18 Authentication passed
+05:35:18 Loading Environment from nowhere... OK
+05:35:18 init_env from device 9 not supported!
+05:35:18 Authentication passed
+05:35:18 Authentication passed
+05:35:18 Starting ATF on ARM64 core...
+05:35:18 
+05:35:18 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+05:35:18 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+05:35:18 
+05:35:18 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+05:35:18 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+05:35:18 SPL initial stack usage: 1920 bytes
+05:35:18 HW CFG: 0x00
+05:35:18 Trying to boot from MMC1
+05:35:18 Authentication passed
+05:35:18 Authentication passed
+05:35:18 
+05:35:18 
+05:35:18 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+05:35:18 
+05:35:18 SoC:   AM62PX SR1.0 HS-FS
+05:35:18 DRAM:  2 GiB
+05:35:18 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+05:35:18 Core:  161 devices, 34 uclasses, devicetree: separate
+05:35:18 MMC:   mmc@fa10000: 0, mmc@fa00000: 1
+05:35:18 Loading Environment from MMC... OK
+05:35:18 In:    serial@2800000
+05:35:18 Out:   serial@2800000
+05:35:18 Err:   serial@2800000
+05:35:18 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+05:35:18 Serial#: <serial>
+05:35:18 Carrier: Toradex Dahlia V1.1C, Serial# <serial>
+05:35:18 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+05:35:18 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for mdio@f00: addr 7
+05:35:18 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+05:35:18 
+05:35:18 Hit any key to stop autoboot:  0 
+05:35:18 6188160 bytes read in 55 ms (107.3 MiB/s)
+05:35:18 288 bytes read in 20 ms (13.7 KiB/s)
+05:35:18 Failed to load '/safeui/zephyr_a53.bin'
+05:35:18 SafeUI images not found, booting Linux
+05:35:18 7[r[999;999H[6n8MMC: no card present
+05:35:18 No EFI system partition
+05:35:18 No EFI system partition
+05:35:18 Failed to persist EFI variables
+05:35:18 No EFI system partition
+05:35:18 Failed to persist EFI variables
+05:35:18 No EFI system partition
+05:35:18 Failed to persist EFI variables
+05:35:18 ** Booting bootflow '<NULL>' with efi_mgr
+05:35:18 Loading Boot0000 'mmc 0' failed
+05:35:18 EFI boot manager: Cannot load any image
+05:35:18 Boot failed (err=-14)
+05:35:18 MMC: no card present
+05:35:18 MMC: no card present
+05:35:18 MMC: no card present
+05:35:18 MMC: no card present
+05:35:18 ** Booting bootflow 'mmc@fa10000.bootdev.part_1' with script
+05:35:18 6956 bytes read in 21 ms (323.2 KiB/s)
+05:35:18 75135 bytes read in 22 ms (3.3 MiB/s)
+05:35:18 65 bytes read in 22 ms (2 KiB/s)
+05:35:18 Working FDT set to 90200000
+05:35:18 Applying Overlay: verdin-am62p_panel-cap-touch-7inch-dsi_overlay.dtbo
+05:35:18 4693 bytes read in 22 ms (208 KiB/s)
+05:35:18 11272338 bytes read in 83 ms (129.5 MiB/s)
+05:35:18 13381763 bytes read in 95 ms (134.3 MiB/s)
+05:35:18    Uncompressing Kernel Image to 0
+05:35:18 ## Flattened Device Tree blob at 90200000
+05:35:18    Booting using the fdt blob at 0x90200000
+05:35:18 Working FDT set to 90200000
+05:35:18    Loading Ramdisk to fc1d3000, end fce96083 ... OK
+05:35:18    Loading Device Tree to 00000000fc19d000, end 00000000fc1d2fff ... OK
+05:35:18 Working FDT set to fc19d000
+05:35:18 
+05:35:18 Starting kernel ...
+05:35:18 
+05:35:18 [    1.068704] tps65219 0-0030: Error IRQ trap residual voltage for LDO4
+05:35:18 [    1.068739] tps65219 0-0030: System was put in shutdown due to timeout during an active or standby transition.
+05:35:18 [    1.094445] debugfs: File ':bus@f0000:bus@48000000:interrupt-controller@48000000' in directory 'domains' already present!
+05:35:18 [    1.094781] debugfs: File ':bus@f0000:bus@4e000000:interrupt-controller@4e400000' in directory 'domains' already present!
+05:35:18 [    1.727785] OF: graph: no port node found in /bus@f0000/dss@30220000/oldi-txes/oldi@1/ports
+05:35:18 [    1.786062] OF: graph: no port node found in /bus@f0000/dss@30220000/oldi-txes/oldi@1/ports
+05:35:18 [    1.795983] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /bus@f0000/dsi@30500000/port@1
+05:35:18 [    1.805097] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /bus@f0000/dsi@30500000/port@0
+05:35:18 [    1.817602] OF: graph: no port node found in /bus@f0000/dss@30220000/oldi-txes/oldi@1/ports
+05:35:18 Starting systemd-udevd version 255.21^
+05:35:18 sysroot.readonly configuration value: 0 (fs writable: 1)
+05:35:18 Using legacy ostree bind mount for /
+05:35:18 [    8.112552] omap-mailbox 29000000.mailbox: no available mbox devices found
+05:35:18 [    8.125028] omap-mailbox 29020000.mailbox: no available mbox devices found
+05:35:18 [    8.132316] omap-mailbox 29030000.mailbox: no available mbox devices found
+05:35:18 [    8.295805] vdec 30210000.video-codec: OPP table not found in device tree
+05:35:18 [    8.741950] remoteproc remoteproc0: request_firmware failed: -2
+05:35:18 [    8.762976] platform 78000000.r5f: mbox_request_channel: can't parse "mboxes" property
+05:35:18 [    8.773976] platform 78000000.r5f: error -ENOENT: mbox_request_channel failed
+05:35:18 [    8.786313] k3_r5_rproc bus@f0000:bus@b00000:r5fss@78000000: k3_r5_cluster_rproc_init failed, ret = -2
+05:35:25 
+05:35:25 Torizon OS 7.6.1+build.38 <board-host> ttyS2
+05:35:25 
+05:35:26 <board-host> login: 

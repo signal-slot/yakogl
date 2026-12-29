@@ -33,10 +33,128 @@
 //! rectangle stay as they are. Pure functions over byte slices, no `unsafe`;
 //! a rectangle or a buffer out of bounds panics.
 //!
-//! Nothing calls this module yet: the hooks of item gl-texel-hooks and the
-//! allocation of item tiled-alloc-upload will.
+//! [`layout_of`] says which textures are owned (steps A and B of the
+//! note's section 1) and lays one out at [`PAD_X`]; the GL core asks it through
+//! the `owned_layout` hook (hooks.rs) and moves an owned texture's texels
+//! through `write_texels` and `read_texels`, which are [`write_rect`] and
+//! [`read_rect`] on the storage; the descriptor of an owned binding is
+//! [`super::owned_desc`]'s, and no tiled twin is made for it
+//! (`tiled_copy::wanted`).
+//!
+//! A depth texture's storage ([`depth_layout`], `GLES_TEXFMT_D24S8`) is
+//! Mesa's SUPER_TILED D24S8 resource: `setup_miptree` with `paddingX =
+//! paddingY = 64` (etnaviv_resource.c:311-343) and 4 bytes a texel, so
+//! level `l` is padded to `align(w_l, 64) x align(h_l, 64)`, its pitch
+//! `align(w_l, 64) * 4`, its layer stride `pitch * align(h_l, 64)`, and the
+//! next level starts `align(layers * layer_stride, 64)` on. A texel is where
+//! the pixel engine writes it ([`super::layout::depth_offset`], 64x64
+//! super-tiles of 4x4 tiles in [`super::layout::DEPTH_SUPER_ORDER`]);
+//! [`write_depth_rect`] and [`read_depth_rect`] move the GL core's R32F
+//! depth and its stencil bytes in and out of the D24S8 words
+//! ([`TexelAspect`]). The GL core asks for it for every depth or
+//! depth-stencil 2D texture, cube and 2D array (`gl::texture::owned_question`)
+//! and binds such a texture as `GLES_TEXBIND_OWNED_DEPTH`.
+//!
+//! Temporary: the answer is given only while [`enabled`], which is off
+//! until [`set_enabled`] turns it on. The GL core routes the upload of an
+//! owned texture through the hooks and nothing else yet: its CPU mipmap
+//! filter, the re-layout that keeps levels, the framebuffer attachment, the
+//! readback and the blits still read the storage as its linear chain, and
+//! the allocation does not place a wide texture on a page
+//! (docs/notes/gc-tiled-storage.md section 5, items tiled-render,
+//! tiled-mipmap and tiled-readback). The switch goes, with the tiled twin,
+//! when those paths reach an owned texture.
 
+use core::sync::atomic::{AtomicBool, Ordering};
+
+use super::layout::{self as surf, SUPER_TILE};
 use super::tiled_texels::{tile_rect, tile_rect_planes, untile_rect, untile_rect_planes, PLANE_BPP};
+use crate::backend::{gles_texfmt_bytes, GlesTextureBind, TexelAspect, GLES_TEXBIND_OWNED_DEPTH, GLES_TEXFMT_D24S8};
+
+/// The horizontal padding of every level of an owned texture: 16, Mesa's
+/// `rs_align` TILED layout, sampled under HALIGN SIXTEEN. The one place that
+/// says so: 4 here is the note's fallback (4x4, HALIGN FOUR, today's twin's
+/// layout) should the board refute the layer step of a layered chain under
+/// SIXTEEN, which no record shows yet.
+pub const PAD_X: u32 = 16;
+
+/// [`enabled`].
+static ENABLED: AtomicBool = AtomicBool::new(false);
+
+/// Does the back end own the layout of the textures [`layout_of`] names?
+/// Off until [`set_enabled`] (the module's header says why and until when).
+pub fn enabled() -> bool {
+    ENABLED.load(Ordering::Relaxed)
+}
+
+/// Turn [`enabled`] on or off; returns what it was. Only while no texture
+/// has storage: the answer for a texture must not change during its life
+/// (the GL core asks it again instead of keeping it).
+pub fn set_enabled(on: bool) -> bool {
+    ENABLED.swap(on, Ordering::Relaxed)
+}
+
+/// The layout of a texture of GL type `type_` (`GLES_TEXTYPE_*`), storage
+/// format `texfmt` (`GLES_TEXFMT_*`), `w x h` at level 0, `layers` (an
+/// array's layers, a 3D texture's depth) and `levels` levels, when its
+/// storage is one this back end owns; `None` for every other texture, whose
+/// storage stays the GL core's linear chain. Steps A and B of
+/// docs/notes/gc-tiled-storage.md section 1, Mesa's rule: every 2D texture,
+/// cube, 2D array and 3D texture of an uncompressed colour format. A 2D
+/// texture the vertex stage samples is therefore read from its own tiles
+/// (the vertex stage reads no linear texture), with no tiled copy made per
+/// draw (docs/notes/gc-terrain-tiled-copy.md).
+///
+/// Not owned: a block format. A `GLES_TEXFMT_R32F` texture is owned like
+/// any other colour texture: a GL_R32F colour cube, 2D array or 2D texture
+/// is one TILED resource (and a vertex stage samples it from there, with no
+/// `tiled_copy`). R32F is also the class the GL core stores every depth
+/// texture in; the question cannot tell the two apart, and need not: the
+/// GL core asks about a depth or depth-stencil texture as
+/// `GLES_TEXFMT_D24S8` (`gl::texture::owned_layout_of`), below.
+///
+/// The answer reads only its arguments, so it is the same for the
+/// texture's whole life, [`enabled`] or not: [`bind_layout`] and the hooks
+/// ask it again for a texture that was laid out by it.
+///
+/// `GLES_TEXFMT_D24S8` is the question for a depth texture: its
+/// [`depth_layout`] (a 2D texture, a cube or a 2D array; no 3D texture).
+pub fn layout_of(type_: u8, texfmt: u8, w: u32, h: u32, layers: u32, levels: u8) -> Option<Layout> {
+    let kind = super::owned_desc::kind_of(type_)?;
+    if texfmt == GLES_TEXFMT_D24S8 {
+        return depth_layout(kind, w, h, layers, levels);
+    }
+    if super::texture::is_block_format(texfmt) {
+        return None;
+    }
+    owned_layout(kind, gles_texfmt_bytes(texfmt), w, h, layers, levels, PAD_X)
+}
+
+/// The layout of the storage binding `b` names, laid out by [`layout_of`]
+/// with `levels` levels (`b.owned` is the GL core's word that it was:
+/// `GLES_TEXBIND_OWNED_DEPTH` a depth texture's, asked as
+/// `GLES_TEXFMT_D24S8` whatever `b.format` says).
+/// A level's place does not depend on the levels after it, so any `levels`
+/// up to the texture's own gives those levels where the storage has them.
+pub fn bind_layout(b: &GlesTextureBind, levels: u8) -> Option<Layout> {
+    let texfmt = if b.owned == GLES_TEXBIND_OWNED_DEPTH { GLES_TEXFMT_D24S8 } else { b.format };
+    layout_of(b.type_, texfmt, b.width, b.height, u32::from(b.layers.max(1)), levels)
+}
+
+/// The horizontal and vertical padding of a SUPER_TILED level: one 64x64
+/// super-tile (Mesa's `etna_layout_multiple` for ETNA_LAYOUT_SUPER_TILED).
+pub const SUPER_PAD: u32 = SUPER_TILE;
+
+/// The layout of an owned depth texture: Mesa's SUPER_TILED D24S8
+/// resource, [`owned_layout`] at 4 bytes a texel and [`SUPER_PAD`] (64x64
+/// padding). A 2D texture, a cube or a 2D array (`layers` its layers);
+/// `None` for a 3D texture, which has no depth format.
+pub fn depth_layout(kind: Kind, w: u32, h: u32, layers: u32, levels: u8) -> Option<Layout> {
+    if kind == Kind::Tex3D {
+        return None;
+    }
+    owned_layout(kind, 4, w, h, layers, levels, SUPER_PAD)
+}
 
 /// Levels a [`Layout`] holds at most (the GL core's chains hold 13).
 pub const MAX_LEVELS: usize = 16;
@@ -75,7 +193,8 @@ pub struct Level {
     /// The level's size in texels (`max(w >> l, 1)`, `max(h >> l, 1)`).
     pub width: u32,
     pub height: u32,
-    /// The size the tiles cover: `align(width, pad_x)`, `align(height, 4)`.
+    /// The size the tiles cover: `align(width, pad_x)`, `align(height, 4)`
+    /// (`align(height, 64)` in a super-tiled layout).
     pub padded_width: u32,
     pub padded_height: u32,
     /// Bytes of one padded row of texels (`padded_width * bpp`; 8 bytes a
@@ -99,7 +218,8 @@ pub struct Layout {
     pub kind: Kind,
     /// Bytes a texel takes in the texture's format: 1, 2, 4, 8 or 16.
     pub bpp: u32,
-    /// The horizontal padding of every level: 16 or 4.
+    /// The horizontal padding of every level: 16 or 4, or [`SUPER_PAD`]
+    /// for a SUPER_TILED layout ([`Layout::is_super_tiled`]).
     pub pad_x: u32,
     /// Bytes the storage takes.
     pub bytes: u32,
@@ -112,6 +232,12 @@ pub struct Layout {
 }
 
 impl Layout {
+    /// Is the storage SUPER_TILED (64x64 super-tiles of 4x4 tiles, texels
+    /// at [`super::layout::depth_offset`]) rather than 4x4 TILED?
+    pub const fn is_super_tiled(&self) -> bool {
+        self.pad_x == SUPER_PAD
+    }
+
     /// Bytes a texel takes in one plane of the storage: `bpp`, or 8 for a
     /// 128-bit texture.
     pub const fn plane_bpp(&self) -> u32 {
@@ -151,14 +277,17 @@ const fn align_up(v: u64, a: u64) -> u64 {
 
 /// The layout of an owned texture of `kind`, `bpp` bytes a texel (1, 2, 4,
 /// 8 or 16), `w x h` texels at level 0, `levels` levels and `pad_x` (16 or
-/// 4) horizontal padding. `layers` is the array's layer count of an
+/// 4) horizontal padding; or a SUPER_TILED layout, `pad_x` [`SUPER_PAD`]
+/// and the height padded to 64 too, of 1, 2, 4 or 8 bytes a texel
+/// ([`depth_layout`]'s). `layers` is the array's layer count of an
 /// [`Kind::Array2D`] and the depth of a [`Kind::Tex3D`]; a [`Kind::Tex2D`]
 /// has 1 and a [`Kind::Cube`] 6, whatever `layers` says. `None` when an
 /// argument is outside those sets (a zero size, no level, more than
 /// [`MAX_LEVELS`]) or the storage would not fit 32 bits.
 pub fn owned_layout(kind: Kind, bpp: u32, w: u32, h: u32, layers: u32, levels: u8, pad_x: u32) -> Option<Layout> {
     if !matches!(bpp, 1 | 2 | 4 | 8 | 16)
-        || !matches!(pad_x, 4 | 16)
+        || !matches!(pad_x, 4 | 16 | SUPER_PAD)
+        || (pad_x == SUPER_PAD && bpp == 16)
         || w == 0
         || h == 0
         || levels == 0
@@ -183,7 +312,7 @@ pub fn owned_layout(kind: Kind, bpp: u32, w: u32, h: u32, layers: u32, levels: u
         let lh = (h >> l).max(1);
         let ld = (depth >> l).max(1);
         let pw = align_up(lw as u64, pad_x as u64);
-        let ph = align_up(lh as u64, 4);
+        let ph = align_up(lh as u64, if pad_x == SUPER_PAD { SUPER_PAD as u64 } else { 4 });
         let pitch = pw * plane_bpp;
         let layer_stride = pitch * ph;
         let size = array_size as u64 * layer_stride * if bpp == 16 { 2 } else { 1 };
@@ -252,6 +381,14 @@ pub fn write_rect(
     }
     let start = layout.layer_offset(level, layer);
     let dst = &mut storage[start..layout.bytes as usize];
+    if layout.is_super_tiled() {
+        let bpp = layout.bpp as usize;
+        for_super_texels(layout, &lv, x, y, w, h, |at, i, j| {
+            let from = j as usize * src_pitch + i as usize * bpp;
+            dst[at..at + bpp].copy_from_slice(&src[from..from + bpp]);
+        });
+        return;
+    }
     match layout.second_plane_offset(level) {
         Some(p1) => tile_rect_planes(dst, p1 as usize, lv.padded_width, src, src_pitch, x, y, w, h),
         None => tile_rect(dst, lv.padded_width, src, src_pitch, x, y, w, h, layout.bpp),
@@ -282,8 +419,176 @@ pub fn read_rect(
     }
     let start = layout.layer_offset(level, layer);
     let src = &storage[start..layout.bytes as usize];
+    if layout.is_super_tiled() {
+        let bpp = layout.bpp as usize;
+        for_super_texels(layout, &lv, x, y, w, h, |at, i, j| {
+            let to = j as usize * dst_pitch + i as usize * bpp;
+            dst[to..to + bpp].copy_from_slice(&src[at..at + bpp]);
+        });
+        return;
+    }
     match layout.second_plane_offset(level) {
         Some(p1) => untile_rect_planes(dst, dst_pitch, src, p1 as usize, lv.padded_width, x, y, w, h),
         None => untile_rect(dst, dst_pitch, src, lv.padded_width, x, y, w, h, layout.bpp),
     }
+}
+
+/// The bytes of a layer [`write_rect`] writes and [`read_rect`] reads for
+/// the rectangle (`x`, `y`, `w`, `h`) of level `level`, as (offset from the
+/// layer's start, length): the tiles of the rectangle's one row of tiles, or
+/// every tile of the rows of tiles it spans. For the cache flush and
+/// invalidate around the two; a 128-bit level has the same range in each
+/// plane. (0, 0) for an empty rectangle. Panics when the level is not one of
+/// the layout's.
+pub fn touched(layout: &Layout, level: u8, x: u32, y: u32, w: u32, h: u32) -> (usize, usize) {
+    let lv = layout.level_at(level);
+    if w == 0 || h == 0 {
+        return (0, 0);
+    }
+    if layout.is_super_tiled() {
+        /* a row of super-tiles is 64 padded rows; a super-tile 64x64 texels */
+        let tile = (SUPER_TILE * SUPER_TILE * layout.bpp) as usize;
+        let tile_row = lv.pitch as usize * SUPER_TILE as usize;
+        let (ty0, ty1) = ((y / SUPER_TILE) as usize, ((y + h - 1) / SUPER_TILE) as usize);
+        let (start, end) = if ty0 == ty1 {
+            let (tx0, tx1) = ((x / SUPER_TILE) as usize, ((x + w - 1) / SUPER_TILE) as usize);
+            (ty0 * tile_row + tx0 * tile, ty0 * tile_row + (tx1 + 1) * tile)
+        } else {
+            (ty0 * tile_row, (ty1 + 1) * tile_row)
+        };
+        return (start, end.min(lv.layer_stride as usize) - start);
+    }
+    let tile = 16 * layout.plane_bpp() as usize;
+    let tile_row = (lv.padded_width / 4) as usize * tile;
+    let (ty0, ty1) = ((y / 4) as usize, ((y + h - 1) / 4) as usize);
+    let (start, end) = if ty0 == ty1 {
+        (ty0 * tile_row + (x / 4) as usize * tile, ty0 * tile_row + ((x + w - 1) / 4 + 1) as usize * tile)
+    } else {
+        (ty0 * tile_row, (ty1 + 1) * tile_row)
+    };
+    (start, end.min(lv.layer_stride as usize) - start)
+}
+
+/// Call `f(at, i, j)` for texel (`x + i`, `y + j`) of every row `j < h`
+/// and column `i < w` of a SUPER_TILED level, `at` its byte offset from the
+/// layer's start ([`super::layout::depth_offset`] at the level's pitch).
+#[allow(clippy::too_many_arguments)]
+fn for_super_texels(layout: &Layout, lv: &Level, x: u32, y: u32, w: u32, h: u32, mut f: impl FnMut(usize, u32, u32)) {
+    for j in 0..h {
+        for i in 0..w {
+            f(surf::depth_offset(surf::Layout::SuperTiled, x + i, y + j, layout.bpp, lv.pitch), i, j);
+        }
+    }
+}
+
+/// Bytes one texel of [`TexelAspect`] `aspect` takes on the GL core's side
+/// of [`write_depth_rect`] and [`read_depth_rect`]: 4 (an `f32` depth), 1
+/// (a stencil byte) or 8 (both, `FLOAT_32_UNSIGNED_INT_24_8_REV`).
+pub const fn depth_texel_bytes(aspect: TexelAspect) -> u32 {
+    match aspect {
+        TexelAspect::Depth => 4,
+        TexelAspect::Stencil => 1,
+        TexelAspect::Both => 8,
+    }
+}
+
+/// The 24-bit unsigned normalised depth of `z`, rounded to nearest as GLES
+/// 3.0 converts a float to a fixed-point format (`z * 0xffffff + 0.5`,
+/// truncated; Mesa's clear path rounds too, and the twin's `depth24_word`
+/// did), with `z` clamped to [0, 1] first and NaN read as 0 (GL clamps a
+/// depth written to a fixed-point format).
+pub fn z24_of(z: f32) -> u32 {
+    let z = if z.is_nan() { 0.0 } else { z.clamp(0.0, 1.0) };
+    ((z as f64 * f64::from(0xff_ffffu32) + 0.5) as u32).min(0xff_ffff)
+}
+
+/// The depth a 24-bit unsigned normalised value stands for: Mesa's
+/// `z24_unorm_to_z32_float` (u_format_zs.c:91-96).
+pub fn z32_of(z24: u32) -> f32 {
+    ((z24 & 0xff_ffff) as f64 * (1.0 / f64::from(0xff_ffffu32))) as f32
+}
+
+/// Check a depth rectangle and return the level: as [`write_rect`] checks,
+/// and the layout a depth one ([`depth_layout`]).
+fn check_depth(layout: &Layout, storage_len: usize, level: u8, layer: u32, rect: (u32, u32, u32, u32)) -> Level {
+    assert!(layout.is_super_tiled() && layout.bpp == 4, "not a D24S8 layout");
+    *check(layout, storage_len, level, layer, rect)
+}
+
+/// Write the rectangle (`x`, `y`, `w`, `h`) of layer `layer` of level
+/// `level` of a depth texture ([`depth_layout`]) from `src`, row `r` at
+/// `r * src_pitch`, `w` texels of [`depth_texel_bytes`]`(aspect)` bytes in
+/// the GL core's form ([`TexelAspect`]). Each D24S8 word (Mesa's
+/// `S8_UINT_Z24_UNORM`: stencil in bits 0-7, depth in 8-31) takes the
+/// depth ([`z24_of`]) or the stencil the aspect names and keeps the other.
+/// Panics as [`write_rect`] does.
+#[allow(clippy::too_many_arguments)]
+pub fn write_depth_rect(
+    layout: &Layout,
+    storage: &mut [u8],
+    level: u8,
+    layer: u32,
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+    aspect: TexelAspect,
+    src: &[u8],
+    src_pitch: usize,
+) {
+    let lv = check_depth(layout, storage.len(), level, layer, (x, y, w, h));
+    let start = layout.layer_offset(level, layer);
+    let tb = depth_texel_bytes(aspect) as usize;
+    let dst = &mut storage[start..layout.bytes as usize];
+    for_super_texels(layout, &lv, x, y, w, h, |at, i, j| {
+        let from = j as usize * src_pitch + i as usize * tb;
+        let t = &src[from..from + tb];
+        let word = u32::from_le_bytes([dst[at], dst[at + 1], dst[at + 2], dst[at + 3]]);
+        let f = |b: &[u8]| f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+        let word = match aspect {
+            TexelAspect::Depth => z24_of(f(t)) << 8 | (word & 0xff),
+            TexelAspect::Stencil => (word & !0xff) | u32::from(t[0]),
+            TexelAspect::Both => z24_of(f(t)) << 8 | u32::from(t[4]),
+        };
+        dst[at..at + 4].copy_from_slice(&word.to_le_bytes());
+    });
+}
+
+/// Read the rectangle (`x`, `y`, `w`, `h`) of layer `layer` of level
+/// `level` of a depth texture ([`depth_layout`]) into `dst`, row `r` at
+/// `r * dst_pitch`, in the GL core's form of `aspect` ([`TexelAspect`]:
+/// the depth as [`z32_of`] gives it, the stencil byte, or both). Bytes of
+/// `dst` outside the texels are left as they are. Panics as
+/// [`read_rect`] does.
+#[allow(clippy::too_many_arguments)]
+pub fn read_depth_rect(
+    layout: &Layout,
+    storage: &[u8],
+    level: u8,
+    layer: u32,
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+    aspect: TexelAspect,
+    dst: &mut [u8],
+    dst_pitch: usize,
+) {
+    let lv = check_depth(layout, storage.len(), level, layer, (x, y, w, h));
+    let start = layout.layer_offset(level, layer);
+    let tb = depth_texel_bytes(aspect) as usize;
+    let src = &storage[start..layout.bytes as usize];
+    for_super_texels(layout, &lv, x, y, w, h, |at, i, j| {
+        let to = j as usize * dst_pitch + i as usize * tb;
+        let word = u32::from_le_bytes([src[at], src[at + 1], src[at + 2], src[at + 3]]);
+        let t = &mut dst[to..to + tb];
+        match aspect {
+            TexelAspect::Depth => t.copy_from_slice(&z32_of(word >> 8).to_le_bytes()),
+            TexelAspect::Stencil => t[0] = word as u8,
+            TexelAspect::Both => {
+                t[..4].copy_from_slice(&z32_of(word >> 8).to_le_bytes());
+                t[4..].copy_from_slice(&(word & 0xff).to_le_bytes());
+            }
+        }
+    });
 }

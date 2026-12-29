@@ -56,3 +56,61 @@ row: zephyr  verdin_imx95 probe images (tools/probes/verdin_imx95/*, built only)
 run: zephyr_verdin_imx95_probe_images $MALI_CSFFW
 needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
   the board's CSF firmware, from which driver/tools/mkmalifw.sh makes driver/src/fw/mali_csffw_blob.h: tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW
+
+# The Orange Pi Zero 2W's first images (orangepi_zero2w/opi_hello: the
+# watchdog armed by the board glue, ten seconds, its reset; opi_wdt: a
+# running watchdog given a shorter interval; opi_gpu_id:
+# the Mali-G31's power, clock and reset, its identity and the job manager's
+# bring-up), built with -DYAKOGL_WERROR=ON. A row builds, it runs nothing.
+# Without ZEPHYR_WS (the west workspace) they are a gap.
+row: zephyr  orangepi_zero2w opi_hello image (the SoC watchdog armed by the glue), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_hello orangepi_zero2w-opi_hello
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+row: zephyr  orangepi_zero2w opi_wdt image (a running watchdog given a shorter interval), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_wdt orangepi_zero2w-opi_wdt
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+row: zephyr  orangepi_zero2w opi_wdt_life image (a run past 16 s, fed by its main loop, that ends itself), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_wdt_life orangepi_zero2w-opi_wdt_life
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+row: zephyr  orangepi_zero2w opi_wdt_stuck image (a main loop that hangs), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_wdt_stuck orangepi_zero2w-opi_wdt_stuck
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+row: zephyr  orangepi_zero2w opi_gpu_id image (the G31's power-on, identity and job-manager bring-up), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_gpu_id orangepi_zero2w-opi_gpu_id
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+# Its stages are tested on the host (driver/rust board::orangepi_zero2w_tri);
+# the second row is the other page-table format's image.
+row: zephyr  orangepi_zero2w opi_gpu_tri image (address space, first job), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_gpu_tri orangepi_zero2w-opi_gpu_tri
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+row: zephyr  orangepi_zero2w opi_gpu_tri image, AArch64 tables, built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_gpu_tri orangepi_zero2w-opi_gpu_tri-aarch64 -DCONFIG_OPI_GPU_TRI_AARCH64_TABLES=y
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+# The HDMI output, one step per image; the chain, its order and its way back
+# to off are tested on the host (driver/rust soc::h618_display_chain).
+row: zephyr  orangepi_zero2w opi_disp_census image (the display's registers, read only), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_disp_census orangepi_zero2w-opi_disp_census
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+row: zephyr  orangepi_zero2w opi_disp_link image (HDMI timing and link), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_disp_link orangepi_zero2w-opi_disp_link
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+row: zephyr  orangepi_zero2w opi_disp_pattern image (the TCON's pattern), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_disp_pattern orangepi_zero2w-opi_disp_pattern
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+row: zephyr  orangepi_zero2w opi_disp_bars image (colour bars, 720p), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_disp_bars orangepi_zero2w-opi_disp_bars
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+row: zephyr  orangepi_zero2w opi_disp_bars image (colour bars, 1080p), built not run
+run: zephyr_werror_image orangepi_zero2w tools/probes/orangepi_zero2w/opi_disp_bars orangepi_zero2w-opi_disp_bars-1080p -DCONFIG_OPI_DISP_1080P=y
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS

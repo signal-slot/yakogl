@@ -246,7 +246,7 @@ pub struct StreamTally {
     /// copy back.
     pub rs_from_tiled: u32,
     /// RS jobs whose destination is TILED (`DEST_TILED`): a shadow's tile-in,
-    /// or a texture's RS tiled copy (`tiled_copy.rs`).
+    /// or a texture's RS tiled copy (a derived copy of a vertex-sampled map).
     pub rs_to_tiled: u32,
     /// Draws, and those with `PE_DEPTH_CONFIG` `EARLY_Z` set.
     pub draws: u32,
@@ -615,6 +615,24 @@ pub fn run_with(gpu: Gpu, scene: impl FnOnce() -> Box<dyn FnMut()>, hooks: Hooks
     (counts, events)
 }
 
+/// Owned storage off, for a run's `after_init` (before the scene's setup, so
+/// no texture has storage yet): the run is then the twin's, which is what
+/// runs while `owned::enabled` is off by default. [`run_full`] switches owned
+/// storage on, and a colour 2D texture is then TILED storage of its own,
+/// rendered into and sampled in place (step B of
+/// docs/notes/gc-tiled-storage.md): it has no tiled shadow, so no tile-in and
+/// no copy back for `gc_tiled_rt`, `gc_tiled_sample` and `gc_tiled_chain` to
+/// add or drop, and no shadow for W8 and W9 to clear. The tests that pin what
+/// those knobs do to the twin call this.
+pub fn twin_storage() {
+    yakogl::vivante::owned::set_enabled(false);
+}
+
+/// [`Hooks`] that do nothing but [`twin_storage`].
+pub fn twin_hooks() -> Hooks<'static> {
+    Hooks { after_init: Some(Box::new(twin_storage)), ..Hooks::default() }
+}
+
 /// [`run_with`] with the counted frames' [`StreamCounts`] as well.
 pub fn run_full(
     gpu: Gpu,
@@ -629,6 +647,7 @@ pub fn run_full(
         yakogl::backend::g_backend = counted_table();
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(gc_init(), 0, "gc_init");
+        yakogl::vivante::owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(CANVAS_W, CANVAS_H);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -681,6 +700,7 @@ pub fn run_full(
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
+        yakogl::vivante::owned::set_enabled(false);
         gc_shutdown();
     }
     let faults = with_platform(|p| {

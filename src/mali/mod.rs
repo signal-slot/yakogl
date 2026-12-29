@@ -13,6 +13,7 @@
 //! | [`genxml`] | the descriptors and CS instructions, packed or refused |
 //! | [`arena`] | bump arenas over (CPU mapping, GPU VA) pairs |
 //! | [`cs`] | the command-stream encoder and decoder |
+//! | [`draw`] | what a frame builder is given: the draw as GL state, no arch's descriptors |
 //! | [`frame`] | one frame: its descriptors and its command stream |
 //! | [`model`] | the GPU's model (Mesa's table) and its tile-buffer budget |
 //! | [`program`] | a Valhall record as the frame builder's meta |
@@ -24,6 +25,7 @@ pub mod arena;
 pub mod backend;
 pub mod blend;
 pub mod cs;
+pub mod draw;
 pub mod frame;
 /// A crate of its own (`yakogl-mali-genxml`, src/mali/genxml/), under its
 /// old name: it reads nothing of this crate.

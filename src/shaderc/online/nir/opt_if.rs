@@ -472,8 +472,8 @@ fn rewrite_phi_predecessor_blocks(
     old_else: BlockId,
     new_then: BlockId,
     new_else: BlockId,
-) {
-    let CfKind::Block(after) = sh.cf(sh.cf(nif).next).kind else { return };
+) -> R<()> {
+    let CfKind::Block(after) = sh.cf(sh.cf(nif).next).kind else { return Ok(()) };
     let mut phi = sh.block_first_instr(after);
     while !phi.is_none() && matches!(sh.instr(phi).kind, Kind::Phi) {
         let mut next_src = sh.instr_srcs(phi).next();
@@ -481,13 +481,14 @@ fn rewrite_phi_predecessor_blocks(
             next_src = sh.instr_srcs_after(s);
             let p = sh.src(s).pred;
             if p == old_then {
-                sh.src_mut(s).pred = new_then;
+                sh.set_src_pred(s, new_then)?;
             } else if p == old_else {
-                sh.src_mut(s).pred = new_else;
+                sh.set_src_pred(s, new_else)?;
             }
         }
         phi = sh.instr_next(phi);
     }
+    Ok(())
 }
 
 /// `opt_if_simplification` (:740-785).
@@ -506,7 +507,7 @@ fn opt_if_simplification(sh: &mut Shader, nif: CfId) -> R<bool> {
         let CfKind::Block(next) = sh.cf(sh.cf(nif).next).kind else { unreachable!() };
         remove_single_src_phis_block(sh, next)?;
     }
-    rewrite_phi_predecessor_blocks(sh, nif, then_block, else_block, else_block, then_block);
+    rewrite_phi_predecessor_blocks(sh, nif, then_block, else_block, else_block, then_block)?;
     /* the then side's constants before the if */
     let tl = then_list(sh, nif);
     let (b, e) = (sh.before_cf_list(tl), sh.after_cf_list(tl));
@@ -693,7 +694,7 @@ fn opt_if_merge(sh: &mut Shader, nif: CfId) -> R<bool> {
     if inverse {
         core::mem::swap(&mut new_then, &mut new_else);
     }
-    rewrite_phi_predecessor_blocks(sh, next_if, nib.last_then, nib.last_else, new_then, new_else);
+    rewrite_phi_predecessor_blocks(sh, next_if, nib.last_then, nib.last_else, new_then, new_else)?;
     /* the phis after the merged if move to the block between */
     let CfKind::Block(after) = sh.cf(sh.cf(next_if).next).kind else { unreachable!() };
     let mut phi = sh.block_first_instr(after);

@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# The i.MX 8M Nano's GPU power-up (gc_power_imx8mn.c), on every image with
+# the Vivante driver for the SoC.
+
+config YAKOGL_IMX8MN_GPU_POWER
+	bool "i.MX 8M Nano: the GPU powered by the board layer (gc_board_power_on)"
+	default y
+	depends on SOC_MIMX8MN6_A53 && YAKOGL_DRV_GPU_VIVANTE
+	help
+	  A strong gc_board_power_on that maps the CCM, the GPC and the SRC
+	  and runs the crate's i.MX 8M Nano sequence
+	  (soc::imx8mn::gpu_power through yd_gc_power_on_imx8mn): clock
+	  roots, gates CCGR87 and CCGR79, the GPUMIX domain, the optional
+	  GPU reset, the two ADB400 bridges. Each sub-step is printed on the
+	  console before its first register access. Without it the driver's
+	  weak default refuses the GPU (-ENOTSUP), as the board's GPU node
+	  has no "gpc"/"ccm" ranges.
+
+config YAKOGL_IMX8MN_GPU_SRC_RESET
+	bool "i.MX 8M Nano: pulse SRC_GPU_RCR during the GPU power-up"
+	default y
+	depends on YAKOGL_IMX8MN_GPU_POWER
+	help
+	  Assert and release GPU_RESET (SRC_GPU_RCR bit 0) after the GPUMIX
+	  power-up and before the bridge handshake, as the reference
+	  manual's GPUMIX example does (IMX8MNRM 5.2.9.4). Linux never pulses
+	  it (no "resets" on its GPU node). Which of the two a cold GPU needs
+	  is for the board to show (docs/notes/imx8mn-soc-vs-imx8mp.md,
+	  section 1.5); off leaves the SRC unmapped and untouched.

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-26-ok3572-gles2-SNR-ecccc9fb-snir: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=ok3572
+set=gles2
+commit=ecccc9fb4a50543b3ba15a3e8d369acf945595ac
+date=2026-12-26
+result=cases
+variant=snir
+scope=rows OKSRR01 OKSRR02 OKSRR03 of tools/cts/mali-gles2-tree.txt, Zephyr images (U-Boot's go, tools/board.sh ok3572-c), CONFIG_YAKOGL_MALI_SHADER_NIR=y

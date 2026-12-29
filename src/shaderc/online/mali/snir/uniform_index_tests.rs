@@ -11,9 +11,8 @@
 //! `nir_opt_load_store_vectorize` parses into one term
 //! (opt_load_store_vectorize.rs `parse_entry_offset`); the vec3 and vec4
 //! programs combine two groups of loads in one block, which is order-free
-//! there (`order_free`). The product does not take these programs yet
-//! (its record has no block layout: product.rs `memory_loads`), so
-//! tests/mali_snir_uniidx.rs cannot compare these words.
+//! there (`order_free`). The product's record keeps the block these
+//! programs load (product.rs `loaded_block`).
 
 extern crate std;
 
@@ -230,6 +229,35 @@ fn a_mediump_matrix_array_element_or_a_grafted_vector_at_a_uniform_s_index_is_me
             fixture(&format!("{name}.vert")),
             fixture(&format!("{name}.frag")),
             fixture(&format!("{name}.expect.json")),
+        );
+        for (stage, what) in [(SHC_STAGE_VERTEX, "vs"), (SHC_STAGE_FRAGMENT, "fs")] {
+            let v = stage_verdict(&vs, &fs, &json, stage, &mut buf);
+            if v != Verdict::Equal {
+                bad.push(format!("{name} {what}: {v:?}"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// The structure uniform arrays read at a uniform's index
+/// (tools/mali/testdata/deqp_snir_sdyn_*, tests/mali_snir_struct_dynidx.rs
+/// `LOADED`; snir/from_ir/aggregate_uniform.rs `struct_reads`).
+const STRUCT_PAIRS: &[&str] =
+    &["deqp_snir_sdyn_sadi_fs", "deqp_snir_sdyn_sadi_vs", "deqp_snir_sdyn_amdi_fs", "deqp_snir_sdyn_amdi_vs"];
+
+/// Both stages of every structure array pair are Mesa's words: the
+/// member's `deref_struct` of the element's `deref_array` at the index,
+/// one `LD_PKA` at `index * stride` plus the member's offset.
+#[test]
+fn a_struct_array_member_at_a_uniform_s_index_is_mesa_s_ld_pka() {
+    let mut buf = std::vec![0u8; 32 << 20];
+    let mut bad = Vec::new();
+    for &name in STRUCT_PAIRS {
+        let (vs, fs, json) = (
+            testdata(&format!("{name}.vert")),
+            testdata(&format!("{name}.frag")),
+            testdata(&format!("{name}.expect.json")),
         );
         for (stage, what) in [(SHC_STAGE_VERTEX, "vs"), (SHC_STAGE_FRAGMENT, "fs")] {
             let v = stage_verdict(&vs, &fs, &json, stage, &mut buf);

@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Hand-written fixture for tools/pvr-hwperf/decode_selftest.sh (decode.py --open-questions), a drain that printed the 80 kick lines of 120 tasks: capped, the kicks past line 80 are lost
+# Not a board capture.
+glmark2-hwperf: terrain frame 0: reposts +1 (total 1): drain begin
+[00:00:10.000,100] <inf> gpu_pvr: pvr-hwperf: from=0 widx=5000 wrap=0 size=1048576 fw_drops=0 packets=240 dropped=0 other=0 tasks=120 unmatched=0 open=0 overflow=0 span_ticks=20000000 span_ns=25000000 err=None
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=101 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1001000 start_ns=60100 end_ns=80100 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=101 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1001000 start_ns=60100 end_ns=80100 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=102 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1002000 start_ns=60200 end_ns=80200 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=102 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1002000 start_ns=60200 end_ns=80200 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=103 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1003000 start_ns=60300 end_ns=80300 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=103 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1003000 start_ns=60300 end_ns=80300 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=104 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1004000 start_ns=60400 end_ns=80400 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=104 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1004000 start_ns=60400 end_ns=80400 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=105 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1005000 start_ns=60500 end_ns=80500 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=105 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1005000 start_ns=60500 end_ns=80500 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=106 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1006000 start_ns=60600 end_ns=80600 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=106 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1006000 start_ns=60600 end_ns=80600 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=107 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1007000 start_ns=60700 end_ns=80700 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=107 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1007000 start_ns=60700 end_ns=80700 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=108 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1008000 start_ns=60800 end_ns=80800 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=108 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1008000 start_ns=60800 end_ns=80800 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=109 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1009000 start_ns=60900 end_ns=80900 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=109 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1009000 start_ns=60900 end_ns=80900 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=110 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1010000 start_ns=61000 end_ns=81000 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=110 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1010000 start_ns=61000 end_ns=81000 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=111 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1011000 start_ns=61100 end_ns=81100 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=111 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1011000 start_ns=61100 end_ns=81100 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=112 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1012000 start_ns=61200 end_ns=81200 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=112 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1012000 start_ns=61200 end_ns=81200 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=113 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1013000 start_ns=61300 end_ns=81300 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=113 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1013000 start_ns=61300 end_ns=81300 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=114 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1014000 start_ns=61400 end_ns=81400 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=114 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1014000 start_ns=61400 end_ns=81400 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=115 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1015000 start_ns=61500 end_ns=81500 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=115 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1015000 start_ns=61500 end_ns=81500 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=116 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1016000 start_ns=61600 end_ns=81600 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=116 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1016000 start_ns=61600 end_ns=81600 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=117 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1017000 start_ns=61700 end_ns=81700 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=117 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1017000 start_ns=61700 end_ns=81700 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=118 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1018000 start_ns=61800 end_ns=81800 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=118 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1018000 start_ns=61800 end_ns=81800 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=119 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1019000 start_ns=61900 end_ns=81900 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=119 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1019000 start_ns=61900 end_ns=81900 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=120 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1020000 start_ns=62000 end_ns=82000 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=120 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1020000 start_ns=62000 end_ns=82000 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=121 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1021000 start_ns=62100 end_ns=82100 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=121 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1021000 start_ns=62100 end_ns=82100 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=122 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1022000 start_ns=62200 end_ns=82200 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=122 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1022000 start_ns=62200 end_ns=82200 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=123 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1023000 start_ns=62300 end_ns=82300 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=123 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1023000 start_ns=62300 end_ns=82300 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=124 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1024000 start_ns=62400 end_ns=82400 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=124 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1024000 start_ns=62400 end_ns=82400 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=125 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1025000 start_ns=62500 end_ns=82500 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=125 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1025000 start_ns=62500 end_ns=82500 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=126 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1026000 start_ns=62600 end_ns=82600 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=126 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1026000 start_ns=62600 end_ns=82600 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=127 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1027000 start_ns=62700 end_ns=82700 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=127 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1027000 start_ns=62700 end_ns=82700 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=128 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1028000 start_ns=62800 end_ns=82800 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=128 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1028000 start_ns=62800 end_ns=82800 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=129 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1029000 start_ns=62900 end_ns=82900 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=129 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1029000 start_ns=62900 end_ns=82900 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=130 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1030000 start_ns=63000 end_ns=83000 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=130 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1030000 start_ns=63000 end_ns=83000 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=131 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1031000 start_ns=63100 end_ns=83100 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=131 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1031000 start_ns=63100 end_ns=83100 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=132 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1032000 start_ns=63200 end_ns=83200 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=132 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1032000 start_ns=63200 end_ns=83200 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=133 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1033000 start_ns=63300 end_ns=83300 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=133 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1033000 start_ns=63300 end_ns=83300 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=134 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1034000 start_ns=63400 end_ns=83400 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=134 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1034000 start_ns=63400 end_ns=83400 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=135 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1035000 start_ns=63500 end_ns=83500 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=135 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1035000 start_ns=63500 end_ns=83500 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=136 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1036000 start_ns=63600 end_ns=83600 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=136 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1036000 start_ns=63600 end_ns=83600 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=137 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1037000 start_ns=63700 end_ns=83700 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=137 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1037000 start_ns=63700 end_ns=83700 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=138 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1038000 start_ns=63800 end_ns=83800 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=138 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1038000 start_ns=63800 end_ns=83800 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=139 lane=ta src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1039000 start_ns=63900 end_ns=83900 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=139 lane=3d src=ref k2s_ns=50000 gpu_ns=20000 post_ns=1039000 start_ns=63900 end_ns=83900 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=50 lane=ta src=ref k2s_ns=100000 gpu_ns=100000 post_ns=1000000 start_ns=100000 end_ns=200000 ufo_fail=0
+[00:00:10.000,200] <inf> gpu_pvr: pvr-hwperf kick seq=50 lane=3d src=ref k2s_ns=12000000 gpu_ns=12000000 post_ns=1000000 start_ns=12000000 end_ns=24000000 ufo_fail=0
+glmark2-hwperf: terrain frame 0: drain end (widx 5000)

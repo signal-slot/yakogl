@@ -174,6 +174,7 @@ pub(super) fn dropped(
      * assignment_tmp;` (ast_to_hir.cpp:1083-1092): the first stays
      * ([`Chain::InitTmp`]). A global's instructions are not in a
      * function: kept. */
+    unread_matrices(m, reads, roles, chain);
     for (l, d) in m.locals.iter().enumerate().skip(usize::from(m.global_locals)) {
         /* a matrix's column is no variable of its own (locals.rs); a
          * call's variable is NIR's or one the call writes, no GLSL
@@ -192,7 +193,14 @@ pub(super) fn dropped(
                 reads.get(k).is_some_and(|&r| r > 0)
                     && super::aggregates::local_slot(m, k).is_some_and(|x| x.holder == s.holder)
             });
-            if read {
+            /* a `const` structure GLSL reads nowhere: its stores are dead
+             * already (aggregates.rs `const_structures`) */
+            /* nor one no instruction writes either (a `const` matrix whose
+             * reads and stores glsl_const.rs folded away): nothing of it
+             * is built */
+            let written =
+                m.instrs.iter().any(|op| matches!(*op, Op::StoreLocal { local, .. } if local.0 as usize == l));
+            if read || !written || stores_dead(m, chain, l) {
                 continue;
             }
             return Err(shape("a local of several slots nothing reads (GLSL's dead code removes it)"));
@@ -235,6 +243,48 @@ pub(super) fn dropped(
         }
     }
     Ok(())
+}
+
+/// The matrix locals of `main` nothing reads (`reads`, by local) whose one
+/// assignment is a declaration's initializer of constants: dead code
+/// removes the local and `a = assignment_tmp`, and `assignment_tmp =
+/// constant` stays, as a vector's does ([`Chain::InitTmp`], [`dropped`];
+/// [`Tx::unread_matrix_init`]). `const mat3 a = mat3(3.0) * mat3(4.0);`
+/// whose reads GLSL folded
+/// (constant_expressions.operators.math_mat_*). Any other such local
+/// stays for locals.rs `matrices` to refuse.
+fn unread_matrices(m: &Module<'_>, reads: &[u32], roles: &[super::user_calls::Role], chain: &mut [Chain]) {
+    for i in 0..m.instrs.len() {
+        let Some(x) = super::mat_ctor::declaration(m, i) else { continue };
+        let columns = x.base..x.base + usize::from(x.cols);
+        let unread = columns.clone().all(|l| {
+            reads.get(l) == Some(&0)
+                && roles.get(l).is_none_or(|r| *r == super::user_calls::Role::None)
+                && super::locals::shadowed_output(m, l).is_none()
+        });
+        let stores = m
+            .instrs
+            .iter()
+            .filter(|op| matches!(**op, Op::StoreLocal { local, .. } if columns.contains(&(local.0 as usize))))
+            .count();
+        if unread && stores == usize::from(x.cols) && super::locals::local_constant(m, i, x.cols).is_some() {
+            chain[i..i + usize::from(x.cols)].fill(Chain::InitTmp);
+        }
+    }
+}
+
+/// Whether local `l` is stored and every store to it is [`Chain::Dead`].
+fn stores_dead(m: &Module<'_>, chain: &[Chain], l: usize) -> bool {
+    let mut any = false;
+    for (i, op) in m.instrs.iter().enumerate() {
+        if matches!(*op, Op::StoreLocal { local, .. } if local.0 as usize == l) {
+            if chain.get(i) != Some(&Chain::Dead) {
+                return false;
+            }
+            any = true;
+        }
+    }
+    any
 }
 
 /// Marks in `gone` the instructions of `nodes` that are in the branch an
@@ -403,9 +453,13 @@ pub(super) fn assign_values(m: &Module<'_>, chain: &mut [Chain]) -> Result<(), P
         };
         let d = m.locals.get(local.0 as usize).ok_or(shape("a local with no declaration"))?;
         let full = (1u8 << d.ty.comps.clamp(1, 4)) - 1;
-        if write_mask & full != full || super::locals::matrix_local(m, local.0 as usize).is_some() {
-            return Err(shape("an assignment used as a value, of some lanes or a matrix (not built)"));
+        if write_mask & full == 0 || super::locals::matrix_local(m, local.0 as usize).is_some() {
+            return Err(shape("an assignment used as a value of a matrix (not built)"));
         }
+        /* some lanes (`(i.x += i.y) < i.z`): the front end reads the
+         * value through the left-hand side's swizzle (lower.rs
+         * `assign_value`), so its readers read the written lanes only,
+         * which the temporary holds ([`Tx::assign_tmp`]) */
         match chain[s] {
             Chain::No | Chain::AssignTmp => chain[s] = Chain::AssignTmp,
             _ => return Err(shape("an assignment used as a value whose store is made elsewhere")),
@@ -543,11 +597,45 @@ pub(super) fn whole_constant(m: &Module<'_>, v: ValueId) -> Option<u8> {
 /// a constructor of one scalar of its own type, and a lone dereference is
 /// not lowered (lower_precision.cpp:837-843). A one-lane variable has no
 /// swizzle in ES, which would be lowered. When each reader of such a read
-/// is a 32-bit operation or a store (`g = float(g);` of a mediump output),
-/// the read is GLSL's 32-bit dereference: the returned table is `m`'s
-/// with it High (None when there is none). A read of another reader (a
-/// look-up's argument) is refused by name.
+/// is a 32-bit operation, a store (`g = float(g);` of a mediump output) or
+/// a look-up (its bias or level, an argument read at 32 bits,
+/// lower_precision.cpp leaves an `ir_texture`'s parameters alone), the
+/// read is GLSL's 32-bit dereference: the returned table is `m`'s with it
+/// High (None when there is none). A read of another reader is refused by
+/// name.
 pub(super) fn lone_medium_reads<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<&'a [Prec]>, PassError> {
+    /* of every value, what its readers are: one walk of them */
+    const READ: u8 = 1;
+    const NOT_PLAIN: u8 = 2;
+    const SIXTEEN: u8 = 4;
+    let readers = arena.alloc_filled(m.instrs.len(), 0u8).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+    for (r, op) in m.instrs.iter().enumerate() {
+        /* a look-up reads its arguments at 32 bits (from_ir/tex.rs
+         * `argument`): the bias or level `float(p)` is the lone
+         * dereference */
+        let plain = matches!(op, Op::Alu(..) | Op::StoreLocal { .. } | Op::StoreOutput { .. } | Op::Tex { .. });
+        let sixteen = match *op {
+            Op::Alu(..) => m.prec_of(ValueId(r as u32)) == Prec::Medium,
+            /* a 16-bit variable, or a lane of a constructor's
+             * temporary: the constructor's `ir_swizzle` is
+             * lowered ([`lone_ctor_read`]) */
+            Op::StoreLocal { local, write_mask, .. } => {
+                m.local_prec_of(local) == Prec::Medium
+                    || half_const(m, local)
+                    || m.locals.get(local.0 as usize).is_some_and(|d| {
+                        let full = (1u8 << d.ty.comps.clamp(1, 4)) - 1;
+                        d.name.is_empty() && write_mask & full != full
+                    })
+            }
+            _ => false,
+        };
+        let of = READ | if plain { 0 } else { NOT_PLAIN } | if sixteen { SIXTEEN } else { 0 };
+        op.for_each_src(|s| {
+            if let Some(x) = readers.get_mut(s.val.0 as usize) {
+                *x |= of;
+            }
+        });
+    }
     let mut high: Option<&'a mut [Prec]> = None;
     for (i, op) in m.instrs.iter().enumerate() {
         let v = ValueId(i as u32);
@@ -566,31 +654,8 @@ pub(super) fn lone_medium_reads<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result
         if !one || m.prec_of(v) != Prec::Medium || m.splat_of(v) == Some(Splat::Ctor) {
             continue;
         }
-        let mut sixteen = false;
-        let mut read = false;
-        let mut plain = true;
-        for (r, op) in m.instrs.iter().enumerate() {
-            let mut reads = false;
-            op.for_each_src(|s| reads |= s.val == v);
-            read |= reads;
-            plain &= !reads || matches!(op, Op::Alu(..) | Op::StoreLocal { .. } | Op::StoreOutput { .. });
-            sixteen |= reads
-                && match *op {
-                    Op::Alu(..) => m.prec_of(ValueId(r as u32)) == Prec::Medium,
-                    /* a 16-bit variable, or a lane of a constructor's
-                     * temporary: the constructor's `ir_swizzle` is
-                     * lowered ([`lone_ctor_read`]) */
-                    Op::StoreLocal { local, write_mask, .. } => {
-                        m.local_prec_of(local) == Prec::Medium
-                            || half_const(m, local)
-                            || m.locals.get(local.0 as usize).is_some_and(|d| {
-                                let full = (1u8 << d.ty.comps.clamp(1, 4)) - 1;
-                                d.name.is_empty() && write_mask & full != full
-                            })
-                    }
-                    _ => false,
-                };
-        }
+        let of = readers[i];
+        let (read, plain, sixteen) = (of & READ != 0, of & NOT_PLAIN == 0, of & SIXTEEN != 0);
         /* a read nothing reads is made by nobody (an array varying's
          * element the front end reads beside the one read) */
         if read && !sixteen && !plain {
@@ -712,6 +777,14 @@ fn medium_read(m: &Module<'_>, v: ValueId) -> bool {
             .find(|d| d.slot() == slot)
             .filter(|d| vars::float_type(d.gl_type).is_some())
             .map(|d| d.precision),
+        /* a float member of a structure has its own qualifier
+         * (`ir_dereference_record::precision`), its variable 32-bit
+         * storage (lower_precision.cpp:1018-1060 takes no structure) */
+        Some(&Op::LoadLocal { local, index: None, .. }) if super::aggregates::in_structure(m, local) => m
+            .locals
+            .get(local.0 as usize)
+            .filter(|d| d.ty.scalar == ScalarType::F32)
+            .and_then(|_| super::aggregates::member_word(m, local)),
         /* a mediump local or uniform is stored at 16 bits, and its read
          * at 32 bits is the `f2f32` (precision.rs `narrow_read`) */
         Some(&Op::LoadLocal { local, .. }) => m
@@ -798,20 +871,84 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// ([`Tx::assign_value_read`]). GLSL grafts no temporary read twice.
     pub(super) fn assign_tmp(&mut self, v: ValueId) -> Result<(), PassError> {
         let m = self.m;
-        let Some(&Op::StoreLocal { local, src, .. }) = m.def(v) else {
+        let Some(&Op::StoreLocal { local, src, write_mask, .. }) = m.def(v) else {
             return Err(shape("an assignment used as a value that is no store"));
         };
-        let var = self.local_var(local.0 as usize)?;
         let d = m.locals.get(local.0 as usize).ok_or(shape("a local with no declaration"))?;
-        let comps = self.b.sh.var(var).ty.vec;
+        /* a slot of an array or structure (`x[2] = x[3] = 0.0`): the
+         * left-hand side is its chain (aggregates.rs), made after the
+         * temporary's store as for a variable */
+        let slot = super::aggregates::local_slot(m, local.0 as usize);
+        let var = match slot {
+            Some(_) => VarId::NONE,
+            None => self.local_var(local.0 as usize)?,
+        };
+        let comps = if slot.is_some() { d.ty.comps } else { self.b.sh.var(var).ty.vec };
         let full = (1u8 << comps) - 1;
+        if write_mask & full != full {
+            return self.assign_tmp_lanes(v, var, d.ty.scalar, write_mask & full, src);
+        }
         let tmp = self.assignment_tmp("assignment_tmp", int_bool::local_base(d.ty.scalar), comps, src.val)?;
         self.store(tmp, comps, src, full, false)?;
-        let deref = self.lhs(var)?;
+        let deref = match slot {
+            Some(s) => {
+                let at = self.statement_start();
+                self.at(at, |t| t.store_slot_deref(v, s))?.0
+            }
+            None => self.lhs(var)?,
+        };
         let d = self.b.deref_var(tmp)?;
         let value = self.load_deref(d, comps)?;
-        let value = self.convert_rhs(value, self.var_bits(var))?;
+        let bits = if slot.is_some() { self.deref_bits(deref) } else { self.var_bits(var) };
+        let value = self.convert_rhs(value, bits)?;
         self.store_deref(deref, value, comps, full)?;
+        self.end_statement()?;
+        self.flat[v.0 as usize] = tmp;
+        Ok(())
+    }
+
+    /// [`Tx::assign_tmp`] of a store to some lanes `mask` of `var`
+    /// (`i.x += i.y` read as a value): the temporary is of the written
+    /// lanes (the right-hand side's type, ast_to_hir.cpp `do_assignment`),
+    /// and `x.lanes = assignment_tmp` is no copy: `ir_assignment::set_lhs`
+    /// (ir.cpp:68-120) wraps the temporary's read in a swizzle to the
+    /// variable's width and one back to the written lanes, which
+    /// glsl_to_nir spreads over the write mask (glsl_to_nir.cpp
+    /// `visit(ir_assignment)`), as any store through a swizzled left-hand
+    /// side ([`Tx::store_to`]).
+    fn assign_tmp_lanes(
+        &mut self,
+        v: ValueId,
+        var: VarId,
+        scalar: ScalarType,
+        mask: u8,
+        src: Src,
+    ) -> Result<(), PassError> {
+        let comps = self.b.sh.var(var).ty.vec;
+        let n = mask.count_ones() as u8;
+        /* the right-hand side's written lanes, packed */
+        let mut packed = src;
+        let mut spread = [0u8; 4];
+        let mut written = [0u8; 4];
+        let mut k = 0usize;
+        for c in 0..usize::from(comps) {
+            if mask >> c & 1 != 0 {
+                packed.swizzle[k] = src.swizzle[c];
+                written[k] = c as u8;
+                spread[c] = k as u8;
+                k += 1;
+            }
+        }
+        let tmp = self.assignment_tmp("assignment_tmp", int_bool::local_base(scalar), n, src.val)?;
+        self.store(tmp, n, packed, (1u8 << n) - 1, false)?;
+        let deref = self.lhs(var)?;
+        let d = self.b.deref_var(tmp)?;
+        let value = self.load_deref(d, n)?;
+        let wide = self.swizzle(AluSrc::swz(value, &spread[..usize::from(comps)]), comps)?;
+        let value = self.swizzle(AluSrc::swz(wide, &written[..usize::from(n)]), n)?;
+        let value = self.convert_rhs(value, self.var_bits(var))?;
+        let value = self.swizzle(AluSrc::swz(value, &spread[..usize::from(comps)]), comps)?;
+        self.store_deref(deref, value, comps, mask)?;
         self.end_statement()?;
         self.flat[v.0 as usize] = tmp;
         Ok(())
@@ -835,7 +972,25 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
         let comps = self.b.sh.var(tmp).ty.vec;
         let d = self.b.deref_var(tmp)?;
-        Ok(Val { def: self.load_deref(d, comps)?, swz: [0, 1, 2, 3] })
+        /* a store to some lanes: the temporary holds the written lanes,
+         * packed ([`Tx::assign_tmp_lanes`]) */
+        let mut swz = [0, 1, 2, 3];
+        if let Op::StoreLocal { write_mask, .. } = m.instrs[store] {
+            let full = (1u8 << m.locals.get(local.0 as usize).map_or(4, |d| d.ty.comps.clamp(1, 4))) - 1;
+            if write_mask & full != full {
+                let mut k = 0;
+                for (c, x) in swz.iter_mut().enumerate() {
+                    *x = k;
+                    if write_mask >> c & 1 != 0 {
+                        k += 1;
+                    }
+                }
+                for x in swz.iter_mut() {
+                    *x = (*x).min(comps - 1);
+                }
+            }
+        }
+        Ok(Val { def: self.load_deref(d, comps)?, swz })
     }
 
     /// `x + 1` or `x - 1` of `++` or `--` (the value `v`, of sources `s`):

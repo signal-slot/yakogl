@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-pi5-gles2-0e958d2a-MISC: one line per case, read from dEQP consoles (1) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES2.functional.depth_stencil_clear.depth	Pass	-	
+dEQP-GLES2.functional.depth_stencil_clear.depth_scissored	Pass	-	
+dEQP-GLES2.functional.depth_stencil_clear.depth_scissored_masked	Pass	-	
+dEQP-GLES2.functional.depth_stencil_clear.depth_stencil	Pass	-	
+dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_masked	Pass	-	
+dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_scissored	Pass	-	
+dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_scissored_masked	Pass	-	
+dEQP-GLES2.functional.depth_stencil_clear.stencil	Pass	-	
+dEQP-GLES2.functional.depth_stencil_clear.stencil_masked	Pass	-	
+dEQP-GLES2.functional.depth_stencil_clear.stencil_scissored	Pass	-	
+dEQP-GLES2.functional.depth_stencil_clear.stencil_scissored_masked	Pass	-	
+dEQP-GLES2.functional.lifetime.attach.deleted_input.renderbuffer_framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.attach.deleted_input.shader_program	Pass	-	
+dEQP-GLES2.functional.lifetime.attach.deleted_input.texture_framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.attach.deleted_name.renderbuffer_framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.attach.deleted_name.shader_program	Pass	-	
+dEQP-GLES2.functional.lifetime.attach.deleted_name.texture_framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.attach.deleted_output.renderbuffer_framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.attach.deleted_output.texture_framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.bind.buffer	Pass	-	
+dEQP-GLES2.functional.lifetime.bind.framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.bind.renderbuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.bind.texture	Pass	-	
+dEQP-GLES2.functional.lifetime.bind_no_gen.buffer	Pass	-	
+dEQP-GLES2.functional.lifetime.bind_no_gen.framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.bind_no_gen.renderbuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.bind_no_gen.texture	Pass	-	
+dEQP-GLES2.functional.lifetime.delete.buffer	Pass	-	
+dEQP-GLES2.functional.lifetime.delete.framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.delete.program	Pass	-	
+dEQP-GLES2.functional.lifetime.delete.renderbuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.delete.shader	Pass	-	
+dEQP-GLES2.functional.lifetime.delete.texture	Pass	-	
+dEQP-GLES2.functional.lifetime.delete_bound.buffer	Pass	-	
+dEQP-GLES2.functional.lifetime.delete_bound.framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.delete_bound.renderbuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.delete_bound.texture	Pass	-	
+dEQP-GLES2.functional.lifetime.delete_used.program	Pass	-	
+dEQP-GLES2.functional.lifetime.gen.buffer	Pass	-	
+dEQP-GLES2.functional.lifetime.gen.framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.gen.program	Pass	-	
+dEQP-GLES2.functional.lifetime.gen.renderbuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.gen.shader	Pass	-	
+dEQP-GLES2.functional.lifetime.gen.texture	Pass	-	
+dEQP-GLES2.functional.multisample.common_edge_big_quad	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.common_edge_small_quads	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.common_edge_viewport_quad	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.constancy_alpha_to_coverage	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.constancy_both	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.constancy_both_inverted	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.constancy_sample_coverage	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.constancy_sample_coverage_inverted	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.depth	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.num_samples_line	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.num_samples_polygon	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.proportionality_alpha_to_coverage	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.proportionality_sample_coverage	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.proportionality_sample_coverage_inverted	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.sample_coverage_invert	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.stencil	NotSupported	-	No multisample buffers

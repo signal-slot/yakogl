@@ -5,25 +5,47 @@
 
 usage: tools/ci/gate_notices.py [<gate log>]     (default build/gate-ci.log)
 
-Prints exactly three workflow commands, so that the facts of a run can be
+Prints three workflow commands (one more when a compiler was above its class, one more when rows were running), so that the facts of a run can be
 read without a token, from the job's check-run annotations
 (GET /repos/<repo>/check-runs/<job id>/annotations):
 
   ::notice title=gate-scope::<scope line: path count and reason, e.g.
                           5 path(s), every row: tools/check.sh (outside the row
                           definitions: data:ROW_DEF_VOLATILE)>
-  ::notice title=gate-failed-rows::<row names, one space between>
+  ::notice title=gate-failed-rows::<`rows:` and then one row name per line,
+                          or `none`; before 2026-12-24 the names were joined
+                          by single spaces>
   ::notice title=gate-slow-rows::<row>=<seconds>, <row>=<seconds>, ...
+
+  ::notice title=gate-over-class::<one compiler per line: crate (kind, class)
+                          peaked at N MB, above the M MB its class books>
+                          (only when check.sh's summary named one: not a
+                          failure, tools/gate/step.sh over_class)
+
+  ::notice title=gate-running-rows::<row>=<seconds running>, ...   (only when a
+                          row had started and not ended: a run cancelled at the
+                          job limit; longest first)
+
+The running rows come from the files tools/check.sh keeps per row while it
+runs: build/check/tests-<pid>/rows/<n>.label and <n>.started (epoch seconds),
+and <n>.ended once the row has ended. The elapsed time is read when the notice
+is written. $GATE_NOTICES_ROWS names another glob of such rows directories
+(the self-test points it at a fixture).
 
 `none` stands for a run without a scope line (a full run), without a failed
 row, or without row times. The slow rows are the ten longest, longest first.
 A row label may hold spaces (test rows) and commas without a space (feature
-sets): the failed rows are therefore ambiguous when a label has a space, and
-the slow rows are split at ', ' followed by a label and `=<digits>`.
+sets): the failed rows are therefore one per line (a newline cannot occur in
+a label; the line break travels as %0A and comes back as a newline in the
+annotation), and the slow rows are split at ', ' followed by a label and
+`=<digits>`.
 Never fails: a missing log gives three `none`.
 """
+import glob
+import os
 import re
 import sys
+import time
 
 _TS = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ?")
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
@@ -37,6 +59,8 @@ _EVERYROW = re.compile(r"^\s+(every row: .*?)\s*$")
 _READS = re.compile(r"^check\.sh: reads record of (\S+?): (.*?)\s*$")
 _ROW = re.compile(r"^(ok|FAIL|gap)\s+(.*?)\s*\[(\d+)s\]\s*$")
 _FAILNOTIME = re.compile(r"^FAIL\s+(\S.*?)\s*$")
+# a compiler above its class, as check.sh's summary names it (step.sh, over_class)
+_OVER = re.compile(r"^  (\S+ \(.*?, class \S+\) peaked at \d+ MB, above the \d+ MB its class books)\s*$")
 
 
 def parse(text):
@@ -87,9 +111,40 @@ def notices(text):
     slow = sorted(times.items(), key=lambda kv: (-kv[1], kv[0]))[:10]
     return [
         ("gate-scope", scope or "none"),
-        ("gate-failed-rows", " ".join(failed) or "none"),
+        ("gate-failed-rows", ("rows:\n" + "\n".join(failed)) if failed else "none"),
         ("gate-slow-rows", ", ".join(f"{k}={v}" for k, v in slow) or "none"),
     ]
+
+
+def over_class(text):
+    """The compilers above their class, each once (none: no notice)."""
+    out = []
+    for ln in text.splitlines():
+        m = _OVER.match(_ANSI.sub("", _TS.sub("", ln, count=1)).rstrip("\r"))
+        if m:
+            out.append(m.group(1))
+    return list(dict.fromkeys(out))
+
+
+def running(now=None, pattern=None):
+    """(label, seconds) of each row started and not ended, longest first."""
+    pattern = pattern or os.environ.get("GATE_NOTICES_ROWS") or "build/check/tests-*/rows"
+    now = time.time() if now is None else now
+    out = []
+    for d in glob.glob(pattern):
+        for st in glob.glob(os.path.join(d, "*.started")):
+            base = st[: -len(".started")]
+            if os.path.exists(base + ".ended"):
+                continue
+            try:
+                with open(st) as f:
+                    t0 = float(f.read().strip())
+                with open(base + ".label", encoding="utf-8", errors="replace") as f:
+                    label = f.read().strip()
+            except (OSError, ValueError):
+                continue
+            out.append((label, max(0, int(now - t0))))
+    return sorted(out, key=lambda kv: (-kv[1], kv[0]))[:20]
 
 
 def main(argv):
@@ -101,6 +156,12 @@ def main(argv):
         text = ""
     for title, msg in notices(text):
         print(f"::notice title={title}::{escape(msg)}")
+    over = over_class(text)
+    if over:
+        print("::notice title=gate-over-class::" + escape("\n".join(over)))
+    run = running()
+    if run:
+        print("::notice title=gate-running-rows::" + escape(", ".join(f"{k}={v}" for k, v in run)))
     return 0
 
 

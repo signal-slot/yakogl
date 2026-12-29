@@ -209,6 +209,23 @@ config YAKOGL_PVR_INSTANCE_DIVISOR
 	  lifts that. A dEQP-GLES3 or gl_test image that wants the hardware
 	  path selects it; a product image leaves it off.
 
+config YAKOGL_RUST_UNALIGNED
+	bool "Rust code loads and stores unaligned words"
+	depends on ARM64
+	help
+	  Build the YakoGL archive with `-Z llvm-target-feature=-strict-align`
+	  (a nightly toolchain, core and alloc built from source: -Z build-std).
+	  The target aarch64-unknown-none has +strict-align: every word the
+	  compiler cannot prove aligned (a descriptor's bytes, a slice of
+	  [u8; 4]) is then read and written a byte at a time. Zephyr runs C code
+	  with SCTLR_EL1.A clear, so on Normal memory, cacheable or not, an
+	  unaligned access is one instruction.
+
+	  On Device memory it faults. Turn this on only where no OSAL or board
+	  hands the library a CPU pointer mapped as Device memory (K_MEM_CACHE_NONE
+	  on arm64). The drivers archive, which does access registers, is not
+	  affected.
+
 config YAKOGL_MALI_SHADER_NIR
 	bool "Mali: the shader NIR compile path (the crate's mali-shader-nir feature)"
 	depends on YAKOGL_GPU_MALI
@@ -233,6 +250,18 @@ config YAKOGL_VIVANTE_ST
 	  instead of the i.MX8MP's GC7000UL: its limits, its backend name and
 	  a line width clamped to [1, 1]. Off by default; the DK images'
 	  board files select it, every other board's image leaves it off.
+
+config YAKOGL_VIVANTE_IMX8MN
+	bool "Vivante: the i.MX 8M Nano's GC7000UL profile (the crate's vivante-imx8mn feature)"
+	depends on YAKOGL_GPU_VIVANTE && !YAKOGL_VIVANTE_ST
+	default n
+	help
+	  The Vivante back end's active profile is the i.MX 8M Nano's
+	  GC7000UL (model 0x7000, revision 0x6203, NXP's gc7000ULN_v122; the
+	  8M Nano EVK, issue #7) instead of the i.MX8MP's revision 0x6204:
+	  its ids and its backend name; every limit and bit the back end
+	  reads is the i.MX8MP's (docs/notes/imx8mn-gc-differences.md). Off
+	  by default; the 8M Nano EVK's images select it.
 
 config YAKOGL_GC_POOL_NO_REUSE
 	bool "GC7000: never reuse freed GPU memory (a measurement; leaks)"

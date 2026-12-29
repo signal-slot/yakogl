@@ -6,6 +6,7 @@
 # Fixed: 131e306dc (integer_texture_surface has the R8I .. RG16UI rows, and glBlitFramebuffer takes the same map; host test gc_rg_int_attachment); awaits an X2 rerun
 # Status: a host defect in the GL core, fixed on the host by the commit that adds tests/gc_rg_int_attachment.rs. src/gl/framebuffer.rs integer_texture_surface had no rows for the narrow integer classes (R8I/UI, RG8I/UI, R16I/UI, RG16I/UI) the GC stores packed since gc-narrow-flip (102310ffb), so such a texture was GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT and every fbo.color/render/invalidate case of it failed before drawing; at 05769bf2 (before 102310ffb) the same textures were widened into RGBA8I/RGBA16I, which the GC (WIDE_INT_RT off) also kept incomplete. The r32*/rg32* patterns had rows since 6c5b004f, which 05769bf2 contains: this cause does not cover them; keep them until the X2 rerun says. Awaits an X2 rerun of the fbo images (fbo.color, fbo.completeness.renderable.texture, fbo.invalidate.format, fbo.render).
 # Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+@commit 5b091df8
 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16i
 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16ui
 dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r32i

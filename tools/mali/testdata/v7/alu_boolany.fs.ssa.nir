@@ -1,0 +1,155 @@
+shader: MESA_SHADER_FRAGMENT
+source_blake3: {0x2b26b00c, 0x4c4de881, 0x2d2d1191, 0x4faa066d, 0x5087022e, 0xaff5e30e, 0x978e26dc, 0x902b9833}
+prev_stage: MESA_SHADER_VERTEX
+outputs_written: 2
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x30
+bit_sizes_int: 0x11
+known_interpolation_qualifiers: true
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrix (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none bool u_b (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none bvec3 u_bv (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mediump f16vec4 u_v (~0, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    16x4   %0 = undefined
+    32x4   %1 = load_const (0x3f000000, 0x3f000000, 0x3f000000, 0x3f000000) = (0.500000, 0.500000, 0.500000, 0.500000)
+    32     %2 = load_const (0x3f000000 = 0.500000)
+    32     %3 = load_const (0x00000000 = 0.000000)
+    1x3    %4 = load_const (false, false, false)
+    32     %5 = load_const (0x3e800000 = 0.250000)
+    32     %6 = load_const (0x00000000 = 0.000000)
+    1x3    %7 = load_const (true, true, true)
+    32     %8 = load_const (0x3e800000 = 0.250000)
+    32     %9 = load_const (0x00000000 = 0.000000)
+    1x4   %10 = load_const (false, false, false, false)
+    32    %11 = load_const (0x3f800000 = 1.000000)
+    32    %12 = load_const (0x00000000 = 0.000000)
+    1x4   %13 = load_const (true, true, true, true)
+    32    %14 = load_const (0x3f800000 = 1.000000)
+    32    %15 = load_const (0x00000000 = 0.000000)
+    32    %16 = load_const (0x3f800000 = 1.000000)
+    32x4  %17 = mov %1 (0x3f000000, 0x3f000000, 0x3f000000, 0x3f000000)
+    16x4  %18 = f2fmp %17
+    32    %19 = deref_var &u_v (uniform mediump f16vec4)
+    16x4  %20 = @load_deref (%19) (access=none)
+    1x4   %21 = flt %18, %20 // preserve:inf
+    32    %22 = deref_var &u_b (uniform bool)
+    1     %23 = @load_deref (%22) (access=none)
+                // succs: b1 b2
+    if %23 {
+        block b1:   // preds: b0
+        32    %24 = mov %2 (0x3f000000)
+                    // succs: b3
+    } else {
+        block b2:   // preds: b0
+        32    %25 = mov %3 (0x0)
+                    // succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32    %26 = phi b1: %24, b2: %25
+    32    %27 = deref_var &u_bv (uniform bvec3)
+    1x3   %28 = @load_deref (%27) (access=none)
+    1x3   %29 = mov %4 (false, false, false)
+    1     %30 = bany_inequal3 %28, %29
+                // succs: b4 b5
+    if %30 {
+        block b4:   // preds: b3
+        32    %31 = mov %5 (0x3e800000)
+                    // succs: b6
+    } else {
+        block b5:   // preds: b3
+        32    %32 = mov %6 (0x0)
+                    // succs: b6
+    }
+    block b6:   // preds: b4 b5
+    32    %33 = phi b4: %31, b5: %32
+    32    %34 = deref_var &u_bv (uniform bvec3)
+    1x3   %35 = @load_deref (%34) (access=none)
+    1x3   %36 = mov %7 (true, true, true)
+    1     %37 = ball_iequal3 %35, %36
+                // succs: b7 b8
+    if %37 {
+        block b7:   // preds: b6
+        32    %38 = mov %8 (0x3e800000)
+                    // succs: b9
+    } else {
+        block b8:   // preds: b6
+        32    %39 = mov %9 (0x0)
+                    // succs: b9
+    }
+    block b9:   // preds: b7 b8
+    32    %40 = phi b7: %38, b8: %39
+    32    %41 = mov %26
+    32    %42 = mov %33
+    32    %43 = fadd %41, %42
+    32    %44 = mov %40
+    32    %45 = fadd %43, %44
+    16    %46 = f2fmp %45
+    1x4   %47 = mov %21
+    1x4   %48 = mov %10 (false, false, false, false)
+    1     %49 = bany_inequal4 %47, %48
+                // succs: b10 b11
+    if %49 {
+        block b10:  // preds: b9
+        32    %50 = mov %11 (0x3f800000)
+                    // succs: b12
+    } else {
+        block b11:  // preds: b9
+        32    %51 = mov %12 (0x0)
+                    // succs: b12
+    }
+    block b12:  // preds: b10 b11
+    32    %52 = phi b10: %50, b11: %51
+    32    %53 = mov %52
+    16    %54 = f2fmp %53
+    1x4   %55 = mov %21
+    1x4   %56 = mov %13 (true, true, true, true)
+    1     %57 = ball_iequal4 %55, %56
+                // succs: b13 b14
+    if %57 {
+        block b13:  // preds: b12
+        32    %58 = mov %14 (0x3f800000)
+                    // succs: b15
+    } else {
+        block b14:  // preds: b12
+        32    %59 = mov %15 (0x0)
+                    // succs: b15
+    }
+    block b15:  // preds: b13 b14
+    32    %60 = phi b13: %58, b14: %59
+    32    %61 = mov %16 (0x3f800000)
+    16    %62 = f2fmp %61
+    16x4  %63 = mov %62.xxxx
+    16x4  %64 = vec4 %0.x, %0.y, %0.z, %63.w
+    16    %65 = mov %46
+    16x4  %66 = mov %65.xxxx
+    16x4  %67 = vec4 %66.x, %64.y, %64.z, %64.w
+    16    %68 = mov %54
+    16x4  %69 = mov %68.xxxx
+    16x4  %70 = vec4 %67.x, %69.y, %67.z, %67.w
+    32    %71 = mov %60
+    16    %72 = f2fmp %71
+    16x4  %73 = mov %72.xxxx
+    16x4  %74 = vec4 %70.x, %70.y, %73.z, %70.w
+    32    %75 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16x4  %76 = mov %74
+    32x4  %77 = f2f32 %76
+                @store_deref (%75, %77) (wrmask=xyzw, access=none)
+                // succs: b16
+    block b16:
+}
+

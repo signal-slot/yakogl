@@ -1,0 +1,25 @@
+# one row per run shard of part 5, measured on the DK; run_ms is the layer's 'PSCI SYSTEM_RESET at <n> ms' (uptime of the image), lifetime_ms the image's CONFIG_YAKOGL_STM32MP2_LIFETIME_S, back_after_s the runner's reboot-to-ssh time, verdict the runner's rc, verdict and result
+index	part	cases	est_ms	run_ms	lifetime_ms	lifetime_used_pct	back_after_s	pass	fail	notsupported	other	noresult	verdict
+92	5	125	12500	6588	600000	1.1	63	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+93	5	125	12500	5700	600000	0.9	48	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+94	5	125	12500	5286	600000	0.9	65	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+95	5	125	12500	6035	600000	1.0	47	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+96	5	125	12500	6115	600000	1.0	71	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+97	5	125	12500	4929	600000	0.8	48	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+98	5	125	12500	5030	600000	0.8	60	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+99	5	125	12500	5961	600000	1.0	50	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+100	5	125	12500	5983	600000	1.0	63	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+101	5	125	12500	4872	600000	0.8	48	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+102	5	125	12500	5429	600000	0.9	61	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+103	5	125	12500	5611	600000	0.9	57	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+104	5	125	12500	5744	600000	1.0	63	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+105	5	125	12500	5686	600000	0.9	49	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+106	5	125	12500	7039	600000	1.2	64	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+107	5	125	12500	8586	600000	1.4	50	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+108	5	125	12500	5021	600000	0.8	58	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+109	5	125	12500	5029	600000	0.8	47	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+110	5	125	12500	5037	600000	0.8	61	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+111	5	125	12500	5025	600000	0.8	47	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+112	5	125	12500	6709	600000	1.1	63	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+113	5	125	12500	3742	600000	0.6	57	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+114	5	125	12500	3931	600000	0.7	61	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP

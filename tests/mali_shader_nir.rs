@@ -144,7 +144,7 @@ fn a_stage_the_old_path_refuses_waits_for_its_program() {
 /// A program the new path refuses (its vertex shader has an invariant
 /// output beside a user-defined function call, out of the class:
 /// from_ir/invariant.rs) with the stage that waits: the link fails with
-/// the old path's refusal of that stage, the text its compile gave before.
+/// the shader NIR path's own refusal, with the old path's text of that stage after it.
 #[test]
 fn a_waiting_stage_in_a_program_the_new_path_refuses_has_its_old_refusal() {
     const INVARIANT_VS: &str =
@@ -156,13 +156,10 @@ fn a_waiting_stage_in_a_program_the_new_path_refuses_has_its_old_refusal() {
     assert_eq!(r.fs, Ok(()), "the fragment shader's compile waits");
     let Err(e) = r.program else { panic!("the program links") };
     assert_eq!(e.step, mali_ref::Step::VsLinked, "{e:?}");
-    assert_eq!(
-        e.log,
-        format!(
-            "online shaderc: the code generator refused this fragment shader: Mali({})",
-            MaliError::MixedPrecision.message()
-        )
-    );
+    /* the shader NIR path's own stop first, the old path's text after it */
+    let old = format!("; the old path's refusal: {}", MaliError::MixedPrecision.message());
+    assert!(e.log.starts_with("online shaderc: the code generator refused this fragment shader: Mali(Valhall: a shape the shader NIR path refuses is not lowered yet ("), "{}", e.log);
+    assert!(e.log.ends_with(&format!("{old})")), "{}", e.log);
 }
 
 /// The stages of one program pair as they are; a stage of a program with

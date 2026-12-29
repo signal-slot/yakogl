@@ -289,6 +289,7 @@ _Static_assert(offsetof(struct gles_texture_bind, type) == 2, "struct gles_textu
 _Static_assert(offsetof(struct gles_texture_bind, base_level) == 3, "struct gles_texture_bind.base_level");
 _Static_assert(offsetof(struct gles_texture_bind, layers) == 4, "struct gles_texture_bind.layers");
 _Static_assert(offsetof(struct gles_texture_bind, lod_set) == 6, "struct gles_texture_bind.lod_set");
+_Static_assert(offsetof(struct gles_texture_bind, owned) == 7, "struct gles_texture_bind.owned");
 _Static_assert(offsetof(struct gles_texture_bind, base_gpu) == 8, "struct gles_texture_bind.base_gpu");
 _Static_assert(offsetof(struct gles_texture_bind, width) == 16, "struct gles_texture_bind.width");
 _Static_assert(offsetof(struct gles_texture_bind, height) == 20, "struct gles_texture_bind.height");
@@ -324,7 +325,7 @@ _Static_assert(offsetof(struct gles_ubo, gpu) == 0, "struct gles_ubo.gpu");
 _Static_assert(offsetof(struct gles_ubo, cpu) == 8, "struct gles_ubo.cpu");
 _Static_assert(offsetof(struct gles_ubo, bytes) == 16, "struct gles_ubo.bytes");
 _Static_assert(offsetof(struct gles_ubo, size) == 20, "struct gles_ubo.size");
-_Static_assert(sizeof(struct gles_draw) == 4280, "struct gles_draw");
+_Static_assert(sizeof(struct gles_draw) == 4320, "struct gles_draw");
 _Static_assert(offsetof(struct gles_draw, target_gpu) == 0, "struct gles_draw.target_gpu");
 _Static_assert(offsetof(struct gles_draw, target_w) == 8, "struct gles_draw.target_w");
 _Static_assert(offsetof(struct gles_draw, target_h) == 12, "struct gles_draw.target_h");
@@ -435,8 +436,15 @@ _Static_assert(offsetof(struct gles_draw, fs_ubos) == 3936, "struct gles_draw.fs
 _Static_assert(offsetof(struct gles_draw, num_vs_ubos) == 4224, "struct gles_draw.num_vs_ubos");
 _Static_assert(offsetof(struct gles_draw, num_fs_ubos) == 4225, "struct gles_draw.num_fs_ubos");
 _Static_assert(offsetof(struct gles_draw, target_alpha_bits_rt) == 4226, "struct gles_draw.target_alpha_bits_rt");
+_Static_assert(offsetof(struct gles_draw, target_tiled) == 4230, "struct gles_draw.target_tiled");
+_Static_assert(offsetof(struct gles_draw, index_bounds_valid) == 4231, "struct gles_draw.index_bounds_valid");
 _Static_assert(offsetof(struct gles_draw, target_cpus) == 4232, "struct gles_draw.target_cpus");
 _Static_assert(offsetof(struct gles_draw, target_pitches) == 4264, "struct gles_draw.target_pitches");
+_Static_assert(offsetof(struct gles_draw, target_layers) == 4280, "struct gles_draw.target_layers");
+_Static_assert(offsetof(struct gles_draw, depth_owned_gpu) == 4296, "struct gles_draw.depth_owned_gpu");
+_Static_assert(offsetof(struct gles_draw, depth_owned_pitch) == 4304, "struct gles_draw.depth_owned_pitch");
+_Static_assert(offsetof(struct gles_draw, index_min) == 4308, "struct gles_draw.index_min");
+_Static_assert(offsetof(struct gles_draw, index_max) == 4312, "struct gles_draw.index_max");
 _Static_assert(sizeof(struct yakogl_backend) == 240, "struct yakogl_backend");
 _Static_assert(offsetof(struct yakogl_backend, name) == 0, "struct yakogl_backend.name");
 _Static_assert(offsetof(struct yakogl_backend, native_attrib_formats) == 8, "struct yakogl_backend.native_attrib_formats");
@@ -543,6 +551,7 @@ _Static_assert(offsetof(struct gl_texture, unsized_depth) == 247, "struct gl_tex
 _Static_assert(offsetof(struct gl_texture, depth_texels_newer) == 248, "struct gl_texture.depth_texels_newer");
 _Static_assert(offsetof(struct gl_texture, decoded_from) == 250, "struct gl_texture.decoded_from");
 _Static_assert(offsetof(struct gl_texture, render_wide) == 252, "struct gl_texture.render_wide");
+_Static_assert(offsetof(struct gl_texture, external_tiled) == 253, "struct gl_texture.external_tiled");
 #if !defined(YAKOGL_GPU_VIVANTE) && !defined(YAKOGL_GPU_V3D) && !defined(YAKOGL_GPU_MALI)
 _Static_assert(sizeof(struct gl_shader) == 1296, "struct gl_shader");
 #endif

@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The fragment shader of dEQP-GLES2.functional.shaders.functions.array_arguments.copy_global_in_on_call_vertex as dEQP-GLES2 writes it: taken verbatim from the DEQP_ES2_PROGRAMS harvest (tools/cts/deqp-es2-programs.sh, program 033056e0ad10f124) at VK-GL-CTS 93bca01.

@@ -66,10 +66,10 @@
 # deps-env.sh --check is what every host and image is judged by. --build is
 # for hosts and images, run on purpose; the gate builds only the entries
 # marked job_built (today one pinned file, one small program, one QEMU binary
-# and one source tarball from pinned sources, one compiler target of the
-# pinned Mesa tarball, two corpora and one harvest at pinned commits). The
-# marks are the one list of them: the gate's build step and its warm check
-# both read it from the tree being tested.
+# and one source tarball from pinned sources, one compiler target and one
+# drm-shim of the pinned Mesa tarball, two corpora and one harvest at pinned
+# commits). The marks are the one list of them: the gate's build step and
+# its warm check both read it from the tree being tested.
 #
 # A new board-less entry the gate needs is marked job_built, unless the
 # image already carries it. The gate image is captured only from a green job
@@ -228,6 +228,30 @@ packages.portage = [
   "sys-devel/bison", "sys-devel/flex", "llvm-core/clang", "llvm-core/llvm", "dev-util/spirv-llvm-translator",
   "dev-util/spirv-tools", "dev-util/spirv-headers", "dev-build/meson", "dev-build/ninja", "dev-python/mako",
   "dev-python/packaging", "x11-libs/libdrm", "app-arch/zstd",
+]
+
+[[dep.inputs]]
+url = "https://archive.mesa3d.org/mesa-26.2.1.tar.xz"
+sha256_from = "third_party/mesa-26.2.1/UPSTREAM:tarball-sha256"
+
+[[dep]]
+name = "MESA_SHIM_WORK"
+job_built = true
+path = "mesa-shim"
+marker = "mesa-shim/inst"
+note = "Mesa 26.2.1's panfrost drm-shim, built and installed by tools/mali/drm_shim_ref.sh (its build form applies tools/mali/mesa-drm-shim-g31.patch, which the Mali-G31 draws need): the work directory tools/mali/nir_refs.sh and tools/mali/deqp_ref.sh draw on. The row mali-nir-refs-v7 draws the arch-7 references again on it; without it the row is a gap, never a pass. drm_shim_ref.sh installs under DESTDIR and renames the install tree into place, so `inst` appears whole or not at all; the prefix is the final one, so the tree is built in place. A panfrost-only gallium build (a few minutes), so the gate job builds it on a machine that lacks it"
+build = '''
+if [ -z "${LLVM_DIR-}" ] && [ -d /usr/lib/llvm-21 ]; then export LLVM_DIR=/usr/lib/llvm-21; fi
+rm -rf "$DEPS/mesa-shim"
+tools/mali/drm_shim_ref.sh build "$DEPS/downloads/mesa-26.2.1.tar.xz" "$DEPS/mesa-shim"
+'''
+packages.apt = [
+  "bison", "flex", "meson", "ninja-build", "python3-mako", "python3-packaging", "python3-yaml", "libdrm-dev",
+  "libzstd-dev", "llvm-21-dev", "libclang-21-dev", "libclc-21-dev",
+]
+packages.portage = [
+  "sys-devel/bison", "sys-devel/flex", "dev-build/meson", "dev-build/ninja", "dev-python/mako", "dev-python/packaging",
+  "dev-python/pyyaml", "x11-libs/libdrm", "app-arch/zstd", "llvm-core/llvm", "llvm-core/clang",
 ]
 
 [[dep.inputs]]

@@ -138,6 +138,27 @@ In a `report-es2` build the vertex cube programs are therefore not Mesa's
 bytes: a byte-compare of such a program against a Mesa reference holds in
 the build without `report-es2`, which is where the gate runs them.
 
+### On the shader NIR path
+
+The shader NIR path (feature `mali-shader-nir`, docs/notes/mali-shader-nir.md)
+reads a vertex cube the same way in a `report-es2` build. In
+`pan_nir_lower_tex` (snir/pan_lower_tex.rs `cube_as_layers`, true for a
+vertex shader when `vertex_cubes_as_layers` holds) a cube look-up keeps
+`build_cube_coord2_face`'s S and T, takes the layer `u2f32(face >> 29)`,
+and stages the three with the array bit instead of `build_cube_desc`'s two
+words; the look-up stays a cube. The selection takes that as
+`.2d.array_enable` and counts it as a cube texture. The record names the
+stage's cube look-ups in `cube_layers`. Without `report-es2` every run
+stays Mesa's.
+
+Before this, the product refused such a program ("a vertex shader's cube
+look-up in a build that reports ES 2.0"), and the old walk compiled it.
+`tests/mali_snir_uapi_infoquery.rs` checks the read with and without
+`report-es2` on the dEQP-GLES2 `uniform_api.info_query` programs whose
+vertex shaders read a cube in a structure. With it, the vertex words, FAU
+words and descriptor list equal the old path's for the same vertex shader,
+and the fragment stage is Mesa's. Without it, both stages are Mesa's.
+
 ## Tests
 
 - `shaderc::online::mali::tests::a_vertex_cube_look_up_reads_the_face_as_an_array_layer`

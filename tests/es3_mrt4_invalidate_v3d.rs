@@ -562,9 +562,10 @@ fn four() {
     yakogl::v3d::debug::v3d_debug_set_draw_targets(4);
 }
 
-/// The build as it is: `DRAW_TARGETS` (3).
-fn as_built() {
-    yakogl::v3d::debug::v3d_debug_set_draw_targets(0);
+/// A back end of three targets (the V3D's count before the flip; the
+/// build's own `DRAW_TARGETS` is 4).
+fn three() {
+    yakogl::v3d::debug::v3d_debug_set_draw_targets(3);
 }
 
 fn logs() -> Vec<String> {
@@ -815,7 +816,7 @@ fn colour_attachment_3_is_accepted() {
 }
 
 /// m = GL_MAX_COLOR_ATTACHMENTS (4) is GL_INVALID_OPERATION (ES 3.0 4.5.1),
-/// alone or after legal names; with the stand-in off (three) point 3 is.
+/// alone or after legal names; with three targets (the knob) point 3 is.
 #[test]
 fn colour_attachment_4_is_invalid_operation() {
     let _g = rig();
@@ -826,7 +827,7 @@ fn colour_attachment_4_is_invalid_operation() {
         assert_eq!(inv_sub(t, &[GL_COLOR_ATTACHMENT4], 0, 0, 4, 4), GL_INVALID_OPERATION, "sub 0x{t:x}");
         assert_eq!(inv(t, &[GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT3, GL_COLOR_ATTACHMENT4]), GL_INVALID_OPERATION);
     }
-    as_built();
+    three();
     assert_eq!(get(GL_MAX_COLOR_ATTACHMENTS), 3);
     let r =
         (inv(GL_FRAMEBUFFER, &[GL_COLOR_ATTACHMENT3]), inv_sub(GL_FRAMEBUFFER, &[GL_COLOR_ATTACHMENT3], 0, 0, 4, 4));

@@ -2890,8 +2890,9 @@ fn begin_job(g: &mut V3dState, target: Target) -> i32 {
     let Target { gpu, w, h, pitch, no_alpha, bgr, rgb565, msaa, .. } = target;
     /* a 4x target's colour samples, and its depth/stencil at 4x: Mesa's
      * multisampled layout (v3d_tex_layout_msaa), never lent to a
-     * single-sampled target (zs_buf matches and lends by kind too) */
-    let ms = if msaa && !target.fbo_ms() { ms_buf(g, gpu, w, h) } else { None };
+     * single-sampled target (zs_buf matches and lends by kind too). A 4x
+     * job with no colour buffer (address 0) has no RT 0 samples to keep. */
+    let ms = if msaa && gpu != 0 && !target.fbo_ms() { ms_buf(g, gpu, w, h) } else { None };
     /* a 4x framebuffer object: each RT's samples by its renderbuffer (the
      * sample buffer, and whether an earlier job stored samples there) */
     let mut fbo_ms: [Option<(V3dJobRt, bool)>; 4] = [None; 4];
@@ -4356,7 +4357,8 @@ fn release_clear_program(p: &mut ClearProgram) {
 const F32_RT_WRITES: bool = cfg!(feature = "color-buffer-float") && !crate::REPORT_ES2;
 
 /// How many render-target variants of programs the backend keeps at once:
-/// a (program, 32-bit float targets, dropped targets) key each, built the
+/// a (program, 32-bit float targets, dropped targets, alpha to coverage)
+/// key each, built the
 /// first time it is drawn. When the table is full the oldest slot is given
 /// up, as the several-attachment clear programs' is ([`mrt_clear_program`]).
 const F32_RT_PROGRAMS: usize = 8;
@@ -4365,8 +4367,9 @@ const F32_RT_PROGRAMS: usize = 8;
 /// (`shaderc::online::backend::v3d_rt_variant`): the GL core's program it
 /// was built from, the 32-bit float targets (`mask`) and the targets with no
 /// attachment slot whose outputs it leaves out (`drop`), which name the
-/// slot; the variant's record; and its code where the V3D fetches it. The
-/// slot holds a reference to both records: while it does, the plain
+/// slot, and whether it ANDs RT 0's alpha into the sample mask (`a2c`,
+/// [`a2c_key`]); the variant's record; and its code where the V3D fetches
+/// it. The slot holds a reference to both records: while it does, the plain
 /// program's code address names that program and no other, so a draw finds
 /// its variant by the address without asking the compiler.
 #[derive(Clone, Copy)]
@@ -4375,6 +4378,7 @@ struct F32RtProgram {
     base: ShcShader,
     mask: u8,
     drop: u8,
+    a2c: bool,
     fs: ShcShader,
     code: OsalGpuMem,
 }
@@ -4385,6 +4389,7 @@ impl F32RtProgram {
         base: ShcShader::ZERO,
         mask: 0,
         drop: 0,
+        a2c: false,
         fs: ShcShader::ZERO,
         code: OsalGpuMem::ZERO,
     };
@@ -4418,6 +4423,20 @@ fn rt_variant_key(target: &Target, rt_mask: u8) -> (u8, u8) {
     (f32, drop)
 }
 
+/// The alpha-to-coverage key of draw `d` with a program writing `rt_mask`
+/// (bit n: RT n): GL_SAMPLE_ALPHA_TO_COVERAGE on (the GL core sets
+/// `alpha_to_coverage` only on a multisampled target, ES 3.0 4.1.3) into a
+/// 4x target, by a program that writes RT 0, whose alpha is the coverage.
+/// The V3D 4.2 has no control-list bit for it (CFG_BITS, v3d_packet.xml:
+/// 831-847): Mesa keys the fragment shader (`sample_alpha_to_coverage`,
+/// set with `msaa`, v3d_program.c:615-617), whose end ANDs `FTOC(alpha)`
+/// into the multisample flags (nir_to_vir.c:2054-2063). A program that does
+/// not write RT 0 has nothing to turn into coverage, as in Mesa
+/// (`output_color_var[0]`), and is drawn as it is.
+fn a2c_key(d: &GlesDraw, rt_mask: u8) -> bool {
+    d.alpha_to_coverage && d.samples == 4 && rt_mask & 1 != 0
+}
+
 /// Give a slot's records and code back; the slot is `NOT_BUILT`.
 fn release_f32_rt_program(p: &mut F32RtProgram) {
     if p.built {
@@ -4434,7 +4453,9 @@ fn release_f32_rt_program(p: &mut F32RtProgram) {
 /// `mask` targets as 32-bit TLB words (Mesa's `f32_color_rb` key; the plain
 /// program's f16 pairs would reach a 32F tile buffer as garbage), and
 /// nothing to the `drop` targets, for which the draw has no attachment slot
-/// (ES 3.0 4.2.1 drops the write; Mesa's `fs_key->cbufs`). The first draw
+/// (ES 3.0 4.2.1 drops the write; Mesa's `fs_key->cbufs`), and with `a2c`
+/// ANDs a coverage mask made from RT 0's alpha into the multisample flags
+/// ([`a2c_key`], Mesa's `sample_alpha_to_coverage`). The first draw
 /// of a (program, targets) key
 /// asks the compiler and uploads the code; the draws after it find the slot
 /// by the plain program's code address, which the slot's reference keeps
@@ -4451,11 +4472,17 @@ fn f32_rt_program(
     fs: &ShcShader,
     mask: u8,
     drop: u8,
+    a2c: bool,
 ) -> Result<(&'static ShcShader, u64), state::Refusal> {
     use core::ffi::c_char;
     const NO_VARIANT: state::Refusal = "a variant of the program for the draw's colour targets could not be built";
     let held = |e: &F32RtProgram| {
-        e.built && e.mask == mask && e.drop == drop && e.base.usc == fs.usc && e.base.usc_dw == fs.usc_dw
+        e.built
+            && e.mask == mask
+            && e.drop == drop
+            && e.a2c == a2c
+            && e.base.usc == fs.usc
+            && e.base.usc_dw == fs.usc_dw
     };
     let slot = match g.f32_rt_programs.iter().position(held) {
         Some(i) => i,
@@ -4464,12 +4491,13 @@ fn f32_rt_program(
             let vs = unsafe { d.vs.as_ref() }.ok_or(NO_VARIANT)?;
             let mut log = [0 as c_char; 192];
             let mut v = ShcShader::ZERO;
-            let rc = crate::shaderc::online::backend::v3d_rt_variant(vs, fs, mask, drop, &mut v, &mut log);
+            let rc = crate::shaderc::online::backend::v3d_rt_variant(vs, fs, mask, drop, a2c, &mut v, &mut log);
             if rc != 0 {
                 glog_once!(
-                    "yakogl/v3d: no program for 32-bit float targets {:#x}, dropped targets {:#x} ({}): {}; its draws are refused",
+                    "yakogl/v3d: no program for 32-bit float targets {:#x}, dropped targets {:#x}, alpha to coverage {} ({}): {}; its draws are refused",
                     mask,
                     drop,
+                    a2c,
                     rc,
                     log_text(&log)
                 );
@@ -4509,7 +4537,7 @@ fn f32_rt_program(
             /* the slot's reference to the plain program: its code address
              * stays its own while the slot names it */
             crate::shaderc::retain_shader(fs);
-            g.f32_rt_programs[i] = F32RtProgram { built: true, base: *fs, mask, drop, fs: v, code };
+            g.f32_rt_programs[i] = F32RtProgram { built: true, base: *fs, mask, drop, a2c, fs: v, code };
             i
         }
     };
@@ -5466,8 +5494,10 @@ pub extern "C" fn v3d_attachment_gone(id: u32) {
 ///   (v3dx_format_table.c:149), the same word layout the GC7000 measured.
 ///   Row 0 is GL's y 0: an FBO is drawn without `flip_y` (state.rs
 ///   `viewport`).
-/// - anything else (Untouched; Written, which no job stored; a 4x buffer;
-///   no buffer) is 1: the texels stay as they are.
+/// - Stored in a 4x buffer: sample 0 of each pixel (`zs_msaa_sample0`),
+///   each word read as above.
+/// - anything else (Untouched; Written, which no job stored; no buffer) is
+///   1: the texels stay as they are.
 ///
 /// Since a draw samples the buffer itself (`depth_sample`), this is the
 /// CPU's path alone: a write of the texels (glTexSubImage2D into a rendered
@@ -5494,7 +5524,27 @@ pub unsafe extern "C" fn v3d_depth_resolve(id: u32, dst: *mut f32, w: u32, h: u3
             g.depth_resolves += 1;
             return 0;
         }
-        ZsKnown::Stored if !b.msaa => {}
+        ZsKnown::Stored if b.msaa => {
+            /* a 4x buffer: sample 0 of each pixel (zs_msaa_sample0) */
+            let mut scratch = match zs_msaa_sample0(b) {
+                Ok(m) => m,
+                Err(e) => return e,
+            };
+            for y in 0..rh as usize {
+                for x in 0..rw as usize {
+                    // SAFETY: the scratch holds `b.h` rows of `b.w` words (rh <= b.h,
+                    // rw <= b.w); `dst` holds `rh` rows of `pitch` floats.
+                    unsafe {
+                        let word = (scratch.cpu as *const u32).add(y * b.w as usize + x).read();
+                        dst.add(y * pitch as usize + x).write((word >> 8) as f32 / 16_777_215.0);
+                    }
+                }
+            }
+            osal::gpu_free(&mut scratch);
+            g.depth_resolves += 1;
+            return 0;
+        }
+        ZsKnown::Stored => {}
         _ => return 1,
     }
     /* the buffer's layout (zs_buf): one D24S8 level, the UIF XOR dropped;
@@ -5566,6 +5616,64 @@ fn zs_cpu_level(b: &ZsBuf) -> Option<(V3dTexLayout, *mut u8)> {
         return None;
     }
     Some((l, (b.mem.cpu as *mut u8).wrapping_add(off)))
+}
+
+/// Sample 0 of every pixel of the 4x D24S8 buffer `b`, as `b.w` x `b.h`
+/// raster words (row 0 GL's y 0) in a scratch allocation the caller frees:
+/// what a depth or stencil resolve of a 4x surface keeps (ES 3.0 4.3.3 takes
+/// one sample a pixel; Mesa's v3d resolves Z/S with a store of decimate
+/// SAMPLE_0, v3dx_rcl.c). The jobs keep the samples (`zs_decimate`
+/// ALL_SAMPLES) in the layout `zs_buf` gave the buffer: one UIF level of
+/// twice the width and height (`v3d_tex_layout_msaa`, cpp 4), the XOR
+/// dropped. In it sample s of pixel (x, y) is the texel (2x + (s & 1), 2y +
+/// (s >> 1)), the placement Mesa's compiler relies on when it lowers a
+/// multisample texel fetch to a plain one (v3d_nir_lower_txf_ms.c), so
+/// sample 0 is the 2x2 block's first texel. The whole level is read back
+/// (`v3d_tex_load_box`) and packed in place. Read on the CPU instead of a
+/// second, sample-0 store of every 4x job, which would cost each 4x frame a
+/// 1x D24S8 buffer and a store for the few that are blitted or read.
+/// BOARD-UNVERIFIED: no Pi 4 / CM4 run has read a 4x depth/stencil back.
+/// `-EINVAL` when the layout does not fit the buffer, `-ENOMEM` without
+/// scratch memory.
+fn zs_msaa_sample0(b: &ZsBuf) -> Result<OsalGpuMem, i32> {
+    let mut l = V3dTexLayout::default();
+    // SAFETY: `l` is a live layout to fill.
+    if b.s8 || !unsafe { v3d_tex_layout_msaa(b.w, b.h, 4, &mut l) } || l.slices[0].offset != 0 {
+        return Err(-EINVAL);
+    }
+    if l.slices[0].tiling == V3D_TEX_TILING_UIF_XOR {
+        l.slices[0].tiling = V3D_TEX_TILING_UIF_NO_XOR;
+    }
+    let off = u64::from(b.address).checked_sub(b.mem.gpu).ok_or(-EINVAL)? as usize;
+    if b.mem.cpu.is_null() || off + l.size as usize > b.mem.size {
+        return Err(-EINVAL);
+    }
+    let image = (b.mem.cpu as *mut u8).wrapping_add(off);
+    let (sw, sh) = (2 * b.w as usize, 2 * b.h as usize);
+    let mut scratch = OsalGpuMem::ZERO;
+    if osal::gpu_alloc(V3D_HEAP_DATA, sw * sh * 4, OSAL_MEM_DATA, &mut scratch) != 0 || scratch.cpu.is_null() {
+        osal::gpu_free(&mut scratch);
+        glog_once!("yakogl/v3d: no {} bytes to read the samples of a 4x depth/stencil buffer", sw * sh * 4);
+        return Err(-ENOMEM);
+    }
+    // SAFETY: the buffer's live CPU mapping, `l.size` bytes from `image`
+    // (checked above); no job uses it (the caller's contract).
+    unsafe { osal::cache_invd(image as *mut c_void, l.size as usize) };
+    // SAFETY: as above; the scratch holds `sh` rows of `sw` words.
+    if !unsafe { v3d_tex_load_box(image, &l, 0, 0, 0, sw as u32, sh as u32, scratch.cpu as *mut u8, sw as u32 * 4) } {
+        osal::gpu_free(&mut scratch);
+        return Err(-EINVAL);
+    }
+    // SAFETY: the scratch holds `sw * sh` words (allocated above).
+    let words = unsafe { core::slice::from_raw_parts_mut(scratch.cpu as *mut u32, sw * sh) };
+    /* in place: pixel (x, y) goes to y * w + x from (2y) * 2w + 2x, which is
+     * never below it, so nothing read later has been written over */
+    for y in 0..b.h as usize {
+        for x in 0..b.w as usize {
+            words[y * b.w as usize + x] = words[2 * y * sw + 2 * x];
+        }
+    }
+    Ok(scratch)
 }
 
 /// Whether the open job loads or stores buffer `i`.
@@ -5731,8 +5839,10 @@ pub unsafe extern "C" fn v3d_ds_write(
 /// - Stored: the level read back through `v3d_tex_load_box` into a raster
 ///   scratch, and its top-left part (clipped to the buffer) written: a D24S8
 ///   word's bits 7..0 (Mesa's S8_UINT_Z24_UNORM, v3dx_format_table.c:149),
-///   or an S8 buffer's byte; row 0 is GL's y 0;
-/// - anything else (Untouched; a 4x buffer; no buffer) is 1: the bytes stay.
+///   or an S8 buffer's byte; row 0 is GL's y 0; a 4x D24S8 buffer gives
+///   sample 0 of each pixel (`zs_msaa_sample0`);
+/// - anything else (Untouched; a 4x S8 buffer; no buffer) is 1: the bytes
+///   stay.
 ///
 /// -EBUSY when the open job uses the buffer; -EINVAL when its layout does
 /// not fit it; -ENOMEM without scratch memory. The GL core has waited for
@@ -5759,6 +5869,26 @@ pub unsafe extern "C" fn v3d_stencil_resolve(id: u32, dst: *mut u8, w: u32, h: u
                 unsafe { core::ptr::write_bytes(dst.add(y * pitch as usize), v as u32 as u8, w as usize) };
             }
             return 0;
+        }
+        ZsKnown::Stored if b.msaa && !b.s8 => {
+            /* a 4x D24S8 buffer: sample 0 of each pixel (zs_msaa_sample0) */
+            let mut scratch = match zs_msaa_sample0(&b) {
+                Ok(m) => m,
+                Err(e) => return e,
+            };
+            let n = b.w as usize * b.h as usize;
+            let dst_len = if w == 0 || h == 0 { 0 } else { (h as usize - 1) * pitch as usize + w as usize };
+            // SAFETY: the scratch holds `n` words (zs_msaa_sample0); the
+            // caller's contract: `h` rows of `pitch` bytes at `dst`.
+            let (words, dst) = unsafe {
+                (
+                    core::slice::from_raw_parts(scratch.cpu as *const u32, n),
+                    core::slice::from_raw_parts_mut(dst, dst_len),
+                )
+            };
+            let read = ds_plane::read_stencil_d24s8(words, b.w, b.h, dst, w, h, pitch);
+            osal::gpu_free(&mut scratch);
+            return if read.is_err() { -EINVAL } else { 0 };
         }
         ZsKnown::Stored if !b.msaa && !b.mem.cpu.is_null() => {}
         _ => return 1,
@@ -7169,15 +7299,17 @@ unsafe fn draw_call(draw: *const GlesDraw) -> i32 {
     drop_stale_copies(g, d);
     /* target_gpu 0: no colour buffer (DRAWS_WITHOUT_COLOUR), a job at
      * address 0. Such a framebuffer always has a depth or stencil
-     * attachment (the GL core's status), and is single-sampled. With
-     * several RTs it is a list whose draw buffer 0 is GL_NONE in
-     * draw-buffer order (above): RT 0 has no address, the later RTs do. */
+     * attachment (the GL core's status). With several RTs it is a list
+     * whose draw buffer 0 is GL_NONE in draw-buffer order (above): RT 0
+     * has no address, the later RTs do. At 4x (a depth- or stencil-only 4x
+     * framebuffer object) the job is Mesa's with nr_cbufs 0 and msaa: the
+     * tile buffer configured at 4x for one RT that is never loaded or
+     * stored, RT 0 keeping no samples (begin_job asks no `ms_buf` for
+     * address 0), and the depth/stencil buffers at 4x, loaded and stored
+     * with ALL_SAMPLES; their resolves read sample 0 (`zs_msaa_sample0`). */
     let addr = if d.target_gpu == 0 {
         if !d.ds_persist && d.num_targets <= 1 {
             return refuse(g, "a draw with no colour target and no depth/stencil buffer");
-        }
-        if d.samples == 4 {
-            return refuse_unsupported(g, "4x multisampling with no colour target");
         }
         0
     } else {
@@ -7283,16 +7415,19 @@ unsafe fn draw_call(draw: *const GlesDraw) -> i32 {
      *   (past the framebuffer's attachments or the glDrawBuffers list) is
      *   left out: ES 3.0 4.2.1 drops the write, and the TLB must not take
      *   one for an RT the job does not configure (Mesa's `fs_key->cbufs`).
-     *   The job and its RT count stay the framebuffer's.
+     *   The job and its RT count stay the framebuffer's;
+     * - alpha to coverage on a 4x target ANDs RT 0's alpha, as a coverage
+     *   mask, into the multisample flags (`a2c_key`; the V3D 4.2 has no
+     *   control-list bit for it).
      * The draw goes on with that program and its code in place of the GL
      * core's; the uniform block, the bindings and the attributes are the
      * same (one source, one reflection). Before anything is recorded, like
      * the refusals above. */
     let f32_draw;
     let (d, fs) = match fs.filter(|_| d.index_count != 0) {
-        Some(plain) if rt_variant_key(&target, plain.v3d.fs.rt_mask) != (0, 0) => {
+        Some(plain) if rt_variant_key(&target, plain.v3d.fs.rt_mask) != (0, 0) || a2c_key(d, plain.v3d.fs.rt_mask) => {
             let (mask, drop) = rt_variant_key(&target, plain.v3d.fs.rt_mask);
-            match f32_rt_program(g, d, plain, mask, drop) {
+            match f32_rt_program(g, d, plain, mask, drop, a2c_key(d, plain.v3d.fs.rt_mask)) {
                 Ok((variant, code_gpu)) => {
                     f32_draw = GlesDraw { fs: variant, fs_usc_gpu: code_gpu, ..*d };
                     (&f32_draw, Some(variant))
@@ -7511,7 +7646,9 @@ pub unsafe extern "C" fn v3d_texture_counters(tilings: *mut u32, bytes: *mut u64
 /// Draws recorded since init whose VS writes the point size into its VPM
 /// output, so their record says so. For a board case that must show the path
 /// ran: 0 means no such draw reached the job, not that one drew right. Wraps
-/// at 2^32; read it as a difference.
+/// at 2^32; read it as a difference. A `gpu-v3d71` build never records a
+/// draw here: its table counts its own (`table71::v3d_psiz_draws`).
+#[cfg(not(feature = "gpu-v3d71"))]
 #[no_mangle]
 pub extern "C" fn v3d_psiz_draws() -> u32 {
     g().psiz_draws

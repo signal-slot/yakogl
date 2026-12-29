@@ -1121,12 +1121,13 @@ fn readback_of_attachment_3_rgb10_a2ui() {
 
 /* ---- the stand-in ---------------------------------------------------------- */
 
-/// With the default of 3 (no stand-in) attachment 3 is not a colour
-/// attachment: the framebuffer call is refused, whatever the format.
+/// With three targets (the knob; the V3D's count before the flip, the
+/// build's own is 4) attachment 3 is not a colour attachment: the
+/// framebuffer call is refused, whatever the format.
 #[test]
-fn without_the_stand_in_attachment_3_is_refused() {
+fn with_three_targets_attachment_3_is_refused() {
     let _g = rig();
-    yakogl::v3d::debug::v3d_debug_set_draw_targets(0);
+    yakogl::v3d::debug::v3d_debug_set_draw_targets(3);
     let mut rb = 0;
     // SAFETY: plain GL calls.
     let e = unsafe {

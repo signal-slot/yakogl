@@ -23,8 +23,11 @@
 //!   made; at its last `Bcsel` the index's read is made, then the tree
 //!   (locals.rs [`Tx::select`]) ([`lane_reads`], [`Tx::lane_read`]).
 //!
+//! The vector is a variable's read or a matrix uniform's column, itself at
+//! a run-time index (`k[i][j]`, aggregates.rs `uniform_column_read`).
+//!
 //! Refused by name: a chain whose vector or index is read for something
-//! else too, or is no variable's read.
+//! else too, or is neither.
 
 use super::*;
 
@@ -45,7 +48,12 @@ struct LaneSel {
 fn chain_from(m: &Module<'_>, at: ValueId, start: u8) -> Option<LaneSel> {
     let Some(&Op::Alu(AluOp::Bcsel, [_, e, _])) = m.def(at) else { return None };
     let vec = e.val;
-    if !matches!(m.def(vec), Some(Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. })) {
+    /* a matrix uniform's column at a run-time index is one read too
+     * (`k[i][j]`: the column's `load_deref`, then its lane) */
+    let read =
+        matches!(m.def(vec), Some(Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. }))
+            || super::aggregates::uniform_column_of(m, vec).is_some();
+    if !read {
         return None;
     }
     let w = width(m, vec);
@@ -78,6 +86,13 @@ fn chain_from(m: &Module<'_>, at: ValueId, start: u8) -> Option<LaneSel> {
         v = rest.val;
     }
     None
+}
+
+/// `v` is the vector a run-time lane read takes its lane of.
+pub(super) fn lane_vector(m: &Module<'_>, v: ValueId) -> bool {
+    m.instrs.iter().enumerate().any(|(i, op)| {
+        matches!(*op, Op::Alu(AluOp::Bcsel, [_, e, _]) if e.val == v) && chain_from(m, ValueId(i as u32), 0).is_some()
+    })
 }
 
 /// `v` is a `Bcsel` of a run-time lane read's chain (its first one or an
@@ -213,6 +228,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             *l = self.swizzle(AluSrc::swz(vec.def, &[vec.swz[c]]), 1)?;
         }
         let def = self.select(&lanes[..usize::from(s.w)], index, 0)?;
+        /* lower_precision saw the dereference `v[i]` (lower_vector_derefs
+         * makes the vector_extract later): the lane is converted, not the
+         * vector */
+        let def = self.narrow_deref(s.vec, def)?;
         self.first[root.0 as usize] = self.made_since(mark);
         Ok(Some(Val { def, swz: [0; 4] }))
     }

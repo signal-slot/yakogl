@@ -3,8 +3,9 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # run.sh: build show_model.c with board_stm32mp2.c (unchanged) against the
-# fake LTDC and run it: one frame boundary per board_show on the in-place
-# and the copy path, and the pace that follows (show_model.c's header).
+# fake LTDC and run it twice: one frame boundary per board_show on the
+# in-place and the copy path, and the pace that follows; then a window
+# smaller than the mode through the layer window (show_model.c's header).
 # Host only, under a second: the fake runs on a simulated clock.
 #
 #   run.sh [board_stm32mp2.c] [outdir]
@@ -13,7 +14,7 @@
 #                       shows what it did; its checks may fail.
 #     outdir            default: a new directory under ${TMPDIR:-/tmp}
 #
-# Exit 0 when the model printed "stm32mp2_show_model: N checks, 0 failed";
+# Exit 0 when both runs printed "stm32mp2_show_model: N checks, 0 failed";
 # 1 otherwise.
 set -euo pipefail
 
@@ -34,6 +35,10 @@ cc=${CC:-cc}
   -DCONFIG_YAKOGL_STM32MP2_SELECTOR=-1 \
   -o "$out/show_model" "$board" "$here/show_model.c"
 
-log=$("$out/show_model") || { printf '%s\n' "$log"; exit 1; }
-printf '%s\n' "$log"
-grep -qE '^stm32mp2_show_model: [0-9]+ checks, 0 failed$' <<<"$log"
+# the screen-sized and copied windows, then (a run of its own: one
+# board_window per run) a window smaller than the mode
+for arg in "" window; do
+  log=$("$out/show_model" $arg) || { printf '%s\n' "$log"; exit 1; }
+  printf '%s\n' "$log"
+  grep -qE '^stm32mp2_show_model: [0-9]+ checks, 0 failed$' <<<"$log"
+done

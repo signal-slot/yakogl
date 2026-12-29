@@ -23,6 +23,13 @@
 //! * L8, A8 and LA8 storage: the CPU filter, equal to the box filter
 //!   exactly, a channel at a time;
 //!
+//! Each case runs twice: with the back end's owned storage off (the GL core's
+//! linear chain, levels at `level_off` / `level_pitch_at`) and on
+//! (`owned::set_enabled`, issue #24: one TILED resource, levels read through
+//! `owned::layout_of` / `owned::read_rect`, the GPU chain drawn in place into
+//! the tiled levels as tests/gc_mipmap_gpu.rs models it). The chain's
+//! contents and its kick count are the same in both.
+//!
 //! What it cannot see: the GPU (the board's dEQP-GLES2 texture.mipmap.* is
 //! that answer).
 //!
@@ -37,7 +44,10 @@
 use core::ffi::c_void;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
-use yakogl::backend::{gles_texfmt_bytes, GLES_TEXFMT_A8, GLES_TEXFMT_L8, GLES_TEXFMT_LA8, GLES_TEXFMT_RGBA8};
+use yakogl::backend::{
+    gles_texfmt_bytes, GLES_TEXFMT_A8, GLES_TEXFMT_L8, GLES_TEXFMT_LA8, GLES_TEXFMT_RGBA8, GLES_TEXTYPE_2D,
+    GLES_TEXTYPE_CUBE,
+};
 use yakogl::gl::consts::*;
 use yakogl::gl::context::{gl_mip_levels, GlTexture};
 use yakogl::gl::state::{glGetError, glPixelStorei};
@@ -50,6 +60,7 @@ use yakogl::shaderc::{
 use yakogl::vivante::backend::{gc_init, gc_refused_draws, gc_shutdown, yakogl_backend_vivante};
 use yakogl::vivante::internal::{GC_INTERNAL_CLEAR_VS, GC_INTERNAL_MIPGEN_PS, GC_INTERNAL_TABLE};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
+use yakogl::vivante::owned::{self, Layout};
 use yakogl::vivante::regs::*;
 
 /* ---- the stand-in OSAL: host memory, and the streams the back end submits --------- */
@@ -63,6 +74,9 @@ struct Alloc {
 /// `levels[l]` = (width, height, byte offset from `base`), `stride` texels
 /// a row; `next` is the level the next draw must be.
 struct Plan {
+    /// The owned layout of the resource, when owned storage is on: levels
+    /// are drawn in place TILED; `levels`' offsets and `stride` are unused.
+    owned: Option<Layout>,
     base: u64,
     stride: u32,
     levels: Vec<(u32, u32, u32)>,
@@ -246,13 +260,14 @@ fn write_gpu(gpu: u64, bytes: &[u8]) -> Result<(), String> {
 
 /* ---- GL plumbing ------------------------------------------------------------------- */
 
-fn with_backend<R>(case: impl FnOnce() -> R) -> R {
+fn with_backend<R>(owned_on: bool, case: impl FnOnce() -> R) -> R {
     // SAFETY: the caller holds SERIAL; the tables are statics.
     let ctx = unsafe {
         osal_set_ops(&OSAL);
         yakogl::backend::g_backend = &yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(gc_init(), 0, "gc_init");
+        owned::set_enabled(owned_on);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -261,6 +276,7 @@ fn with_backend<R>(case: impl FnOnce() -> R) -> R {
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
+        owned::set_enabled(false);
         gc_shutdown();
     }
     let faults = with_platform(|p| {
@@ -357,9 +373,16 @@ macro_rules! check {
 fn run_mip_draw(d: &Draw, plan: &mut Plan) -> Result<(), String> {
     let l = plan.next;
     check!(l >= 1 && l < plan.levels.len(), "a draw past the chain's {} levels", plan.levels.len());
-    let (sw, sh, soff) = plan.levels[l - 1];
-    let (dw, dh, doff) = plan.levels[l];
-    let (base, stride) = (plan.base, plan.stride);
+    let (mut sw, mut sh, mut soff) = plan.levels[l - 1];
+    let (mut dw, mut dh, mut doff) = plan.levels[l];
+    let (base, mut stride) = (plan.base, plan.stride);
+    let own = plan.owned;
+    if let Some(lay) = &own {
+        let (s, d) = (lay.level[l - 1], lay.level[l]);
+        (sw, sh, soff) = (s.width, s.height, lay.layer_offset(l as u8 - 1, 0) as u32);
+        (dw, dh, doff) = (d.width, d.height, lay.layer_offset(l as u8, 0) as u32);
+        stride = 0;
+    }
     let what = format!("level {l} ({dw}x{dh} from {sw}x{sh})");
     let r = |reg: u32| d.regs.get(&reg).copied().ok_or_else(|| format!("{what}: register 0x{reg:x} never written"));
     let mipgen = &GC_INTERNAL_TABLE[GC_INTERNAL_MIPGEN_PS].shader;
@@ -409,7 +432,17 @@ fn run_mip_draw(d: &Draw, plan: &mut Plan) -> Result<(), String> {
         pe_fmt & (GC_PE_COLOR_FORMAT_SUPER_TILED | GC_PE_COLOR_FORMAT_FORMAT_MASK) == 0,
         "{what}: not linear 32-bit"
     );
-    check!(r(GC_PE_COLOR_STRIDE)? == stride * 4, "{what}: PE stride {} is not the chain's", r(GC_PE_COLOR_STRIDE)?);
+    if let Some(lay) = &own {
+        check!((r(GC_PE_LOGIC_OP)? >> 8) & 3 == 2, "{what}: PE_LOGIC_OP {:#x}: not a tiled target", r(GC_PE_LOGIC_OP)?);
+        let want = lay.level[l].pitch;
+        check!(
+            r(GC_PE_COLOR_STRIDE)? == want,
+            "{what}: PE stride {} is not the level's {want}",
+            r(GC_PE_COLOR_STRIDE)?
+        );
+    } else {
+        check!(r(GC_PE_COLOR_STRIDE)? == stride * 4, "{what}: PE stride {} is not the chain's", r(GC_PE_COLOR_STRIDE)?);
+    }
     let target = u64::from(r(pe_pipe_color_addr(0))?);
     check!(
         target == base + u64::from(doff),
@@ -426,7 +459,7 @@ fn run_mip_draw(d: &Draw, plan: &mut Plan) -> Result<(), String> {
     let dw32 = |off: u32| u32::from_le_bytes(desc[off as usize..off as usize + 4].try_into().unwrap());
     let config0 = texdesc_type(GC_TEX_TYPE_2D)
         | texdesc_format(GC_TEX_FORMAT_A8R8G8B8)
-        | texdesc_addressing_mode(GC_TEX_ADDRESSING_LINEAR);
+        | texdesc_addressing_mode(if own.is_some() { GC_TEX_ADDRESSING_TILED } else { GC_TEX_ADDRESSING_LINEAR });
     check!(
         dw32(GC_TEXDESC_CONFIG0) == config0,
         "{what}: the source descriptor's CONFIG0 {:#x}",
@@ -437,7 +470,15 @@ fn run_mip_draw(d: &Draw, plan: &mut Plan) -> Result<(), String> {
         "{what}: the source's size {:#x}",
         dw32(GC_TEXDESC_SIZE)
     );
-    check!(dw32(GC_TEXDESC_LINEAR_STRIDE) == stride * 4, "{what}: the source's stride");
+    if let Some(lay) = &own {
+        check!(dw32(GC_TEXDESC_LINEAR_STRIDE) == lay.level[l - 1].pitch, "{what}: the source's stride");
+        check!(
+            dw32(GC_TEXDESC_CONFIG1) & texdesc_halign(7) == texdesc_halign(GC_TEXTURE_HALIGN_SIXTEEN),
+            "{what}: the source's HALIGN"
+        );
+    } else {
+        check!(dw32(GC_TEXDESC_LINEAR_STRIDE) == stride * 4, "{what}: the source's stride");
+    }
     check!(
         dw32(GC_TEXDESC_BASELOD) == texdesc_baselod_base(0) | texdesc_baselod_max(0),
         "{what}: the source has levels"
@@ -474,8 +515,17 @@ fn run_mip_draw(d: &Draw, plan: &mut Plan) -> Result<(), String> {
 
     /* the quad, run: at the centre of each target texel, a bilinear
      * CLAMP_TO_EDGE sample of the source; the pixel engine writes B,G,R,A */
-    let src_bytes = read_gpu(lod0, (stride * sh * 4) as usize)?;
-    let mut out = vec![0u8; (dw * 4) as usize];
+    let mut tiled = Vec::new();
+    let src_bytes = if let Some(lay) = &own {
+        tiled = read_gpu(base, lay.bytes as usize)?;
+        let mut b = vec![0u8; (sw * sh * 4) as usize];
+        owned::read_rect(lay, &tiled, l as u8 - 1, 0, 0, 0, sw, sh, &mut b, (sw * 4) as usize);
+        b
+    } else {
+        read_gpu(lod0, (stride * sh * 4) as usize)?
+    };
+    let sstride = if own.is_some() { sw } else { stride };
+    let mut out = vec![0u8; if own.is_some() { (dw * dh * 4) as usize } else { (dw * 4) as usize }];
     for y in 0..dh {
         for x in 0..dw {
             let u = (x as f32 + 0.5) * (1.0 / dw as f32) * sw as f32 - 0.5;
@@ -484,7 +534,7 @@ fn run_mip_draw(d: &Draw, plan: &mut Plan) -> Result<(), String> {
             let (fx, fy) = (u - x0, v - y0);
             let tx = |i: f32| (i.max(0.0) as u32).min(sw - 1);
             let ty = |j: f32| (j.max(0.0) as u32).min(sh - 1);
-            let at = |i: u32, j: u32| ((j * stride + i) * 4) as usize;
+            let at = |i: u32, j: u32| ((j * sstride + i) * 4) as usize;
             let (x0i, x1i, y0i, y1i) = (tx(x0), tx(x0 + 1.0), ty(y0), ty(y0 + 1.0));
             let (p00, p10, p01, p11) = (
                 read_texel(&src_bytes, at(x0i, y0i)),
@@ -498,10 +548,16 @@ fn run_mip_draw(d: &Draw, plan: &mut Plan) -> Result<(), String> {
                 let bot = p01[ch] * (1.0 - fx) + p11[ch] * fx;
                 rgba[ch] = ((top * (1.0 - fy) + bot * fy) + 0.5).floor().clamp(0.0, 255.0) as u8;
             }
-            let o = (x * 4) as usize;
+            let o = if own.is_some() { ((y * dw + x) * 4) as usize } else { (x * 4) as usize };
             out[o..o + 4].copy_from_slice(&[rgba[2], rgba[1], rgba[0], rgba[3]]);
         }
-        write_gpu(target + u64::from(y * stride * 4), &out)?;
+        if own.is_none() {
+            write_gpu(target + u64::from(y * stride * 4), &out)?;
+        }
+    }
+    if let Some(lay) = &own {
+        owned::write_rect(lay, &mut tiled, l as u8, 0, 0, 0, dw, dh, &out, (dw * 4) as usize);
+        write_gpu(base, &tiled)?;
     }
     plan.next += 1;
     Ok(())
@@ -511,7 +567,21 @@ fn run_mip_draw(d: &Draw, plan: &mut Plan) -> Result<(), String> {
 
 /// Level `l` of `t` from the storage: `layers * lh` rows of `lw * bpp` bytes,
 /// the faces of a cube map stacked one after another.
-fn level_bytes(t: &GlTexture, l: u32) -> Vec<u8> {
+fn level_bytes(t: &GlTexture, l: u32, owned_on: bool) -> Vec<u8> {
+    if owned_on {
+        let lay = owned_layout(t);
+        let lv = lay.level[l as usize];
+        let bpp = lay.bpp as usize;
+        // SAFETY: the texture's live storage, mem.size bytes.
+        let mem = unsafe { core::slice::from_raw_parts(t.mem.cpu as *const u8, t.mem.size) };
+        let mut out = vec![0u8; t.layers.max(1) as usize * lv.height as usize * lv.width as usize * bpp];
+        let face = lv.height as usize * lv.width as usize * bpp;
+        for f in 0..t.layers.max(1) as usize {
+            let dst = &mut out[f * face..(f + 1) * face];
+            owned::read_rect(&lay, mem, l as u8, f as u32, 0, 0, lv.width, lv.height, dst, lv.width as usize * bpp);
+        }
+        return out;
+    }
     let (lw, lh) = ((t.width >> l).max(1) as usize, (t.height >> l).max(1) as usize);
     let bpp = gles_texfmt_bytes(t.texfmt) as usize;
     let pitch = t.level_pitch_at(l) as usize * bpp;
@@ -520,6 +590,13 @@ fn level_bytes(t: &GlTexture, l: u32) -> Vec<u8> {
     // SAFETY: the texture's live storage, mem.size bytes.
     let mem = unsafe { core::slice::from_raw_parts(t.mem.cpu as *const u8, t.mem.size) };
     (0..rows).flat_map(|y| mem[off + y * pitch..off + y * pitch + lw * bpp].iter().copied()).collect()
+}
+
+/// The owned layout of `t`'s resource (`owned::layout_of`): the faces of a
+/// cube are its layers.
+fn owned_layout(t: &GlTexture) -> Layout {
+    let (ty, layers) = if t.target == GL_TEXTURE_CUBE_MAP { (GLES_TEXTYPE_CUBE, 6) } else { (GLES_TEXTYPE_2D, 1) };
+    owned::layout_of(ty, t.texfmt, t.width, t.height, layers, t.chain_levels).expect("an owned texture")
 }
 
 /// Level `l` from level `l - 1`: the 2x2 box average of every byte, round
@@ -549,8 +626,8 @@ fn box_filter(src: &[u8], (sw, sh): (usize, usize), layers: usize, bpp: usize) -
 
 /// Scribble over levels 1.. of `t`'s storage, so what the model leaves there
 /// is the model's and not the CPU filter's.
-fn scramble_chain(t: &GlTexture) {
-    let from = t.level_off[1] as usize;
+fn scramble_chain(t: &GlTexture, owned_on: bool) {
+    let from = if owned_on { owned_layout(t).level[1].off as usize } else { t.level_off[1] as usize };
     // SAFETY: the texture's live storage, mem.size bytes; no kick uses it
     // (the stand-in completes every kick at once).
     let mem = unsafe { core::slice::from_raw_parts_mut(t.mem.cpu as *mut u8, t.mem.size) };
@@ -610,13 +687,14 @@ fn texture(target: GLenum) -> &'static GlTexture {
 /// mipmap filter, then glGenerateMipmap, in the ES 2.0 context: GL_NO_ERROR
 /// all the way, no refused draw, GL's whole chain in the record, and every
 /// level above 0 the 2x2 box filter of the one before it.
-fn case(f: &Fmt, cube: bool, w: u32, h: u32, seed: u32) {
+fn case(f: &Fmt, cube: bool, w: u32, h: u32, seed: u32, owned_on: bool) {
     assert!(!cube || w == h, "a cube face is square");
-    let what = format!("{} {}{w}x{h}", f.name, if cube { "cube " } else { "" });
+    let what =
+        format!("{} {}{w}x{h} owned {}", f.name, if cube { "cube " } else { "" }, if owned_on { "on" } else { "off" });
     let target = if cube { GL_TEXTURE_CUBE_MAP } else { GL_TEXTURE_2D };
     let faces = if cube { 6 } else { 1 };
     let levels = 32 - w.max(h).leading_zeros();
-    with_backend(|| {
+    with_backend(owned_on, || {
         let mut tex: GLuint = 0;
         // SAFETY: plain GL calls; every upload holds the w x h texels.
         unsafe {
@@ -636,15 +714,22 @@ fn case(f: &Fmt, cube: bool, w: u32, h: u32, seed: u32) {
         assert_eq!(t.texfmt, f.stored, "{what}: the stored format");
         let layers = t.layers.max(1) as usize;
         assert_eq!(layers, faces as usize, "{what}: layers");
-        let l0 = level_bytes(t, 0);
+        let l0 = level_bytes(t, 0, owned_on);
         let gpu = !cube && t.texfmt == GLES_TEXFMT_RGBA8 && !t.bgra && levels >= 2;
         if gpu {
-            assert_ne!(t.chain_pitch, 0, "{what}: the Vivante chain is at level 0's pitch");
-            scramble_chain(t);
+            if owned_on {
+                assert_eq!(t.chain_pitch, 0, "{what}: an owned texture has no linear chain pitch");
+            } else {
+                assert_ne!(t.chain_pitch, 0, "{what}: the Vivante chain is at level 0's pitch");
+            }
+            scramble_chain(t, owned_on);
             let plan_levels: Vec<(u32, u32, u32)> =
                 (0..levels).map(|l| ((w >> l).max(1), (h >> l).max(1), t.level_off[l as usize])).collect();
-            let stride = t.level_pitch(t.width);
-            with_platform(|p| p.plan = Some(Plan { base: t.mem.gpu, stride, levels: plan_levels, next: 1 }));
+            let stride = if owned_on { 0 } else { t.level_pitch(t.width) };
+            let layout = owned_on.then(|| owned_layout(t));
+            with_platform(|p| {
+                p.plan = Some(Plan { owned: layout, base: t.mem.gpu, stride, levels: plan_levels, next: 1 })
+            });
         }
         let (kicks0, refused0) = (with_platform(|p| p.kicks.len()), gc_refused_draws());
         // SAFETY: a plain GL call.
@@ -659,7 +744,7 @@ fn case(f: &Fmt, cube: bool, w: u32, h: u32, seed: u32) {
         assert_eq!(t.chain_in_backend, gpu, "{what}: who made the chain");
         let defined = ((1u32 << gl_mip_levels(w, h).min(15)) - 1) as u16;
         assert_eq!(t.level_defined, defined, "{what}: GL's whole chain exists in the record");
-        assert_eq!(level_bytes(t, 0), l0, "{what}: level 0 untouched");
+        assert_eq!(level_bytes(t, 0, owned_on), l0, "{what}: level 0 untouched");
         if gpu {
             assert_eq!(kicks, 1, "{what}: one kick for the chain");
             assert_eq!(drawn, levels as usize, "{what}: every level drawn, in order");
@@ -673,7 +758,7 @@ fn case(f: &Fmt, cube: bool, w: u32, h: u32, seed: u32) {
         for l in 1..levels {
             let src = ((w >> (l - 1)).max(1) as usize, (h >> (l - 1)).max(1) as usize);
             let reference = box_filter(&prev, src, layers, bpp);
-            let got = level_bytes(t, l);
+            let got = level_bytes(t, l, owned_on);
             assert_eq!(got.len(), reference.len(), "{what} level {l}: size");
             let d = got.iter().zip(&reference).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
             assert!(d <= tol, "{what} level {l}: {d} LSB from the box filter of level {}", l - 1);
@@ -704,7 +789,9 @@ fn rgba8_formats_chain_on_the_gpu_in_one_kick() {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     for (i, f) in [RGBA, RGB, RGB565, RGBA4444, RGBA5551].iter().enumerate() {
         for (j, &(w, h)) in SIZES_2D.iter().enumerate() {
-            case(f, false, w, h, (i * 31 + j) as u32);
+            for owned_on in [false, true] {
+                case(f, false, w, h, (i * 31 + j) as u32, owned_on);
+            }
         }
     }
 }
@@ -714,7 +801,9 @@ fn narrow_formats_chain_on_the_cpu() {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     for (i, f) in [LUMINANCE, LUMINANCE_ALPHA, ALPHA].iter().enumerate() {
         for (j, &(w, h)) in SIZES_2D.iter().enumerate() {
-            case(f, false, w, h, (i * 17 + j) as u32);
+            for owned_on in [false, true] {
+                case(f, false, w, h, (i * 17 + j) as u32, owned_on);
+            }
         }
     }
 }
@@ -724,7 +813,9 @@ fn cube_faces_chain_a_face_at_a_time() {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     for (i, f) in [RGBA, RGB, RGBA4444, RGBA5551, RGB565, LUMINANCE, LUMINANCE_ALPHA, ALPHA].iter().enumerate() {
         for (j, &s) in SIZES_CUBE.iter().enumerate() {
-            case(f, true, s, s, (i * 13 + j) as u32);
+            for owned_on in [false, true] {
+                case(f, true, s, s, (i * 13 + j) as u32, owned_on);
+            }
         }
     }
 }

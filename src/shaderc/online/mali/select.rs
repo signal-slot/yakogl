@@ -350,17 +350,32 @@ pub struct UboLayout {
     /// matrix (a column).
     split: [u32; MAX_LAYOUT_ROWS / 32],
     /// The loads of a vertex shader `nir_opt_load_store_vectorize` joins
-    /// ([`UboLayout::vectorized`]): (first word, words). In a layout of the
-    /// shader NIR, the block's loads as the NIR keeps them at selection
-    /// ([`UboLayout::from_loads`]), in word order: such a layout joins
-    /// none itself, so one table holds either, and the walks' layout,
-    /// which every walk keeps on its stack, takes no second one
-    /// (tests/mali_locals.rs bounds that stack).
-    joined: [(u16, u16); MAX_JOINED],
-    njoined: usize,
+    /// ([`UboLayout::vectorized`]): bit w % 32 of word w / 32 is set where
+    /// such a load starts. In a layout of the shader NIR, the block's
+    /// loads as the NIR keeps them at selection
+    /// ([`UboLayout::from_loads`]): such a layout joins none itself, so
+    /// one table holds either, and the walks' layout, which every walk
+    /// keeps on its stack, takes no second one. Either's loads share no
+    /// word, so a start bit and a word bit ([`UboLayout::load_word`]) per
+    /// word of the block hold any number of them, as Mesa's push keeps a
+    /// range per word and counts no loads (`bi_analyze_ranges`,
+    /// bi_opt_push_ubo.c:37-41): two bits a word, not a byte, because the
+    /// layout is copied along the compile's deepest stack
+    /// (tests/mali_locals.rs bounds it) and the block has Mesa's 4096
+    /// words ([`JOIN_WORDS`]).
+    load_start: [u32; JOIN_WORDS / 32],
+    /// Bit w % 32 of word w / 32: word w is in a load of
+    /// [`UboLayout::load_start`].
+    load_word: [u32; JOIN_WORDS / 32],
     /// Bit k % 32 of word k / 32: row k is a struct member's (a vertex
     /// shader's layout, [`UboLayout::vs`]); its split loads join.
     member: [u32; MAX_LAYOUT_ROWS / 32],
+}
+
+/// Bit `w` of a bit set of block words (bit w % 32 of word w / 32); a word
+/// past the set is clear.
+fn bit(set: &[u32], w: u16) -> bool {
+    set.get(usize::from(w / 32)).is_some_and(|b| b & (1 << (w % 32)) != 0)
 }
 
 /// The struct variable a uniform row is a member of (`s` of `s[1].b[0].a`).
@@ -369,23 +384,17 @@ fn struct_var(name: &str) -> Option<&str> {
     (!base.starts_with("gl_")).then(|| base.split_once('[').map_or(base, |(b, _)| b))
 }
 
-/// The joined loads a vertex shader's layout names
-/// ([`UboLayout::vectorized`]). A load past them would be left apart, so
-/// the limit holds every join a block of [`JOIN_LOADS`] loads makes: each
-/// join takes two loads at least (a mediump struct's matrix members,
-/// each word a load of its own and joined by alignment:
-/// deqp_vsuarr_init_struct_mat's 104 member words in about 40 joins).
-const MAX_JOINED: usize = JOIN_LOADS / 2;
+/// The words of the block whose loads [`UboLayout::vectorized`] names:
+/// the words `fau::push_ubo` reads ([`super::fau::UBO_WORDS`]). A walk's
+/// joins are within them ([`UboLayout::join_loads`]), and a load of the
+/// shader NIR starting past them is [`MaliError::UboRowsFull`] as a read
+/// of such a word is in the push.
+const JOIN_WORDS: usize = super::fau::UBO_WORDS;
 
 /// The loads [`UboLayout::join_loads`] reads, in word order: every word
 /// of a [`MAX_LAYOUT_ROWS`] block alone at worst. Past them nothing
 /// joins.
 const JOIN_LOADS: usize = 256;
-
-/* The block's `load_ubo`s one variant of the shader NIR keeps
- * ([`UboLayout::from_loads`]) fit [`MAX_JOINED`]: a load is a word or more,
- * and more words than the FAU's 128 are not pushed. */
-const _: () = assert!(MAX_JOINED >= 128);
 
 /// The rows one stage's layout holds: a mediump fragment shader's array
 /// takes one row an element ([`UboLayout::fs16`]), so one array of up to
@@ -409,8 +418,8 @@ impl UboLayout {
         n: 0,
         words: 0,
         split: [0; MAX_LAYOUT_ROWS / 32],
-        joined: [(0, 0); MAX_JOINED],
-        njoined: 0,
+        load_start: [0; JOIN_WORDS / 32],
+        load_word: [0; JOIN_WORDS / 32],
         member: [0; MAX_LAYOUT_ROWS / 32],
     };
 
@@ -588,8 +597,9 @@ impl UboLayout {
     /// words, then the position program's constants, and the varying
     /// program reads `u3.w1`.
     fn join_loads(&mut self, vs: &nir::Nir<'_>) {
-        const WORDS: usize = 512;
-        let mut read = [false; WORDS];
+        const WORDS: usize = JOIN_WORDS;
+        /* bit w % 32 of word w / 32: the shader reads word w */
+        let mut read = [0u32; WORDS / 32];
         for &id in &vs.order[..vs.len] {
             for v in vs.nodes[id as usize].src {
                 let nir::Val::Lane(n, c) = v else { continue };
@@ -598,8 +608,9 @@ impl UboLayout {
                 if nd.bits != 32 {
                     continue;
                 }
-                if let Some(r) = self.word(dword + u16::from(c)).and_then(|w| read.get_mut(usize::from(w))) {
-                    *r = true;
+                let Some(w) = self.word(dword + u16::from(c)) else { continue };
+                if let Some(r) = read.get_mut(usize::from(w / 32)) {
+                    *r |= 1 << (w % 32);
                 }
             }
         }
@@ -617,7 +628,7 @@ impl UboLayout {
                 self.rows[k].halves
                     || (self.split[k / 32] & (1 << (k % 32)) != 0 && self.member[k / 32] & (1 << (k % 32)) == 0)
             });
-            let last = (first..first + n).rev().find(|&x| read.get(usize::from(x)) == Some(&true));
+            let last = (first..first + n).rev().find(|&x| bit(&read, x));
             if let (false, Some(last), Some(l)) = (apart, last, loads.get_mut(nloads)) {
                 *l = Some((first, last + 1 - first));
                 nloads += 1;
@@ -640,9 +651,9 @@ impl UboLayout {
                 low.1 = words;
                 *high = None;
             }
-            if low != start && self.njoined < MAX_JOINED {
-                self.joined[self.njoined] = low;
-                self.njoined += 1;
+            if low != start {
+                /* within [`JOIN_WORDS`] (the loop above stops there) */
+                self.mark_load(low.0, low.1);
             }
         }
     }
@@ -653,7 +664,29 @@ impl UboLayout {
     /// load that holds `w` ([`UboLayout::from_loads`]). None: the word's
     /// load is its own ([`UboLayout::load_of`]).
     pub fn vectorized(&self, w: u16) -> Option<(u16, u16)> {
-        self.joined[..self.njoined].iter().copied().find(|j| w >= j.0 && w < j.0 + j.1)
+        /* the loads share no word: the one holding `w` starts at the
+         * nearest start at or before it and takes the words after it up
+         * to a hole or the next start */
+        if !bit(&self.load_word, w) {
+            return None;
+        }
+        let first = (0..=w).rev().find(|&x| bit(&self.load_start, x))?;
+        let end = (first + 1..JOIN_WORDS as u16)
+            .find(|&x| !bit(&self.load_word, x) || bit(&self.load_start, x))
+            .unwrap_or(JOIN_WORDS as u16);
+        Some((first, end - first))
+    }
+
+    /// Marks a load of [`UboLayout::vectorized`] of `words` words at
+    /// `first`, the words within [`JOIN_WORDS`].
+    fn mark_load(&mut self, first: u16, words: u16) {
+        for x in first..first.saturating_add(words).min(JOIN_WORDS as u16) {
+            let b = 1 << (x % 32);
+            if x == first {
+                self.load_start[usize::from(x / 32)] |= b;
+            }
+            self.load_word[usize::from(x / 32)] |= b;
+        }
     }
 
     /// The layout of Mesa's default uniform block as the shader NIR has it
@@ -683,12 +716,18 @@ impl UboLayout {
     ///   (bi_opt_push_ubo.c:51-84 `bi_analyze_ranges`, :118-147
     ///   `bi_pick_ubo`), and the NIR's loads are already joined
     ///   (`nir_opt_load_store_vectorize`) and shrunk
-    ///   (`nir_opt_shrink_vectors`).
-    #[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
+    ///   (`nir_opt_shrink_vectors`). Any number of them, as Mesa's: the
+    ///   push takes them in word order while the FAU has room for the next
+    ///   one, and that load and every one after it stay `LD_PKA`s of the
+    ///   block in memory (`bi_pick_ubo`'s return, bi_opt_push_ubo.c:133-135;
+    ///   fau.rs `push_ubo`, `keep_loads`). A load starting past the words
+    ///   the push reads ([`JOIN_WORDS`]) is [`MaliError::UboRowsFull`], as
+    ///   its read is there.
+    #[cfg(any(test, feature = "host-test", mali_snir))]
     pub fn from_loads(
         m: &Module<'_>,
         uniforms: &[(&str, u16, bool)],
-        loads: &[(u16, u16)],
+        loads: &mut dyn Iterator<Item = (u16, u16)>,
     ) -> Result<UboLayout, MaliError> {
         let mut l = UboLayout::NONE;
         for &(name, word, halves) in uniforms {
@@ -709,12 +748,14 @@ impl UboLayout {
             l.push_uniform(u, comps, halves)?;
         }
         let mut end = 0;
-        for &(first, words) in loads {
+        for (first, words) in loads {
             if words == 0 || first < end {
                 return Err(MaliError::Defect(super::Defect::IrIndex));
             }
-            *l.joined.get_mut(l.njoined).ok_or(MaliError::UboRowsFull)? = (first, words);
-            l.njoined += 1;
+            if usize::from(first) >= JOIN_WORDS {
+                return Err(MaliError::UboRowsFull);
+            }
+            l.mark_load(first, words);
             end = first + words;
         }
         Ok(l)
@@ -1002,7 +1043,7 @@ impl UboLayout {
 /// The name of the state uniform of gl_FragCoord's y transform
 /// (`STATE_FB_WPOS_Y_TRANSFORM`, st_glsl_to_nir.cpp:395-435), as the
 /// shader NIR's `decl_var` names it ([`UboLayout::from_loads`]).
-#[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(test, feature = "host-test", mali_snir))]
 pub const FB_WPOS_Y_TRANSFORM_NAME: &str = "gl_FbWposYTransform";
 
 /// A GL matrix type: st loads it a column at a time ([`UboLayout::load_of`]).

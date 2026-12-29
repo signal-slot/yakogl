@@ -75,6 +75,19 @@ pub fn mesa_classes<'a>(m: &Module<'a>) -> Result<Module<'a>, PassError> {
     Ok(Module { prec: m.mesa_prec, ..*m })
 }
 
+/// A `lowerp` statement ([`Tx::hoist`]) whose temporary is read.
+#[derive(Clone, Copy)]
+pub(super) struct Lowerp {
+    /// The first instruction of the value moved into it.
+    value: InstrId,
+    /// The statement's first instruction.
+    start: InstrId,
+    /// Its store.
+    store: InstrId,
+    /// The first instruction of the temporary's read.
+    pub(super) read: InstrId,
+}
+
 /// The bit size of the def `d`.
 fn bits(t: &Tx<'_, '_, '_, '_>, d: DefId) -> u8 {
     t.b.sh.def(d).bits
@@ -157,8 +170,19 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// variable by a 32-bit reader is a 32-bit temporary `lowerp` of
     /// `f162f` of it (:1225-1252), which GLSL's tree grafting moves to the
     /// read: `f2f32` of the whole load, before the reader's swizzle. `v`
-    /// is the read, `def` its `load_deref`.
+    /// is the read, `def` its `load_deref`. The vector of a lane chosen at
+    /// run time stays as it is: `v[i]` is one dereference here, and the
+    /// lane is what is converted ([`Tx::lane_read`]).
     pub(super) fn narrow_read(&mut self, v: ValueId, def: DefId) -> Result<DefId, PassError> {
+        if super::lanes::lane_vector(self.m, v) {
+            return Ok(def);
+        }
+        self.narrow_deref(v, def)
+    }
+
+    /// [`Tx::narrow_read`] of the dereference `def`, which is the read `v`
+    /// or a lane of it.
+    pub(super) fn narrow_deref(&mut self, v: ValueId, def: DefId) -> Result<DefId, PassError> {
         match (self.medium(v) || self.swizzled_rhs_read(v), bits(self, def)) {
             (true, 32) => Ok(self.b.alu(NirOp::F2fmp, &[AluSrc::from(def)])?),
             (false, 16) if self.read_bits(v)? == 32 => Ok(self.b.alu(NirOp::F2f32, &[AluSrc::from(def)])?),
@@ -231,9 +255,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// of a lowered tree: `f2f32` of it (lower_precision.cpp:853-856), of
     /// the lanes the reader reads (the swizzle is in the tree, a `mov`
     /// [`Tx::src`] made), made right after them as glsl_to_nir visits the
-    /// root's subtree whole. A 32-bit source of a 16-bit operation is no
-    /// shape of `lower_precision`'s (a read in the tree is converted at
-    /// the read, a constant made at 16 bits): refused.
+    /// root's subtree whole. A 32-bit source of a 16-bit operation is a
+    /// mediump or lowp input's read the front end records at 32 bits
+    /// (`f2fmp` of it); any other is no shape of `lower_precision`'s (a
+    /// read in the tree is converted at the read, a constant made at 16
+    /// bits): refused.
     pub(super) fn widen_src(&mut self, v: ValueId, x: ValueId, s: AluSrc) -> Result<AluSrc, PassError> {
         let have = bits(self, s.def);
         let want = if self.medium(v) { 16 } else { 32 };
@@ -242,6 +268,20 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             return Ok(s);
         }
         if want == 16 {
+            /* a mediump or lowp input read whole through a constructor
+             * of its own type (`color += vec4(a_0)`):
+             * `emit_inline_vector_constructor` assigns `ir_swizzle(a_0)`
+             * to the constructor's temporary (ast_function.cpp:1621-1626),
+             * a lowered tree, so the dereference under it is `f2fmp`
+             * (lower_precision.cpp:723-735), right after the
+             * `load_deref`. The front end's table has the read at 32 bits
+             * and no temporary ([`Tx::swizzled_rhs_read`] is the same
+             * read stored to a variable). */
+            if matches!(self.m.def(x), Some(Op::LoadInput { .. })) && self.lowerable_rvalue(x) {
+                let at = self.after_operand(x, s.def);
+                let (half, _) = self.at(at, |t| Ok(t.b.alu(NirOp::F2fmp, &[AluSrc::from(s.def)])?))?;
+                return Ok(AluSrc { def: half, swizzle: s.swizzle });
+            }
             return Err(shape("a 32-bit operand of a 16-bit operation (not a shape lower_precision makes)"));
         }
         /* a 16-bit variable's read, read whole by a 32-bit operation in a
@@ -253,7 +293,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             && self.vals.get(x.0 as usize).is_some_and(|w| w.def == s.def)
             && !self.first[x.0 as usize].is_none()
         {
-            let wide = self.lowerp(self.first[x.0 as usize], s.def, true)?;
+            let first = self.first[x.0 as usize];
+            let wide = self.lowerp(first, s.def, true)?;
+            self.first[x.0 as usize] = self.lowerp_moved(first);
             return Ok(AluSrc { def: wide, swizzle: s.swizzle });
         }
         let at = self.after_operand(x, s.def);
@@ -364,20 +406,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let before = self.b.sh.instr_prev(first);
         let was = self.b.cursor;
         let at = self.statement_start();
+        let mut start_deref = InstrId::NONE;
         let ((), store) = self.at(at, |t| {
             let deref = t.b.deref_var(tmp)?;
-            let mut cur = t.b.cursor;
-            let mut x = first;
-            loop {
-                let next = t.b.sh.instr_next(x);
-                t.b.sh.instr_move(cur, x)?;
-                cur = Cursor::AfterInstr(x);
-                if x == last || next.is_none() {
-                    break;
-                }
-                x = next;
-            }
-            t.b.cursor = cur;
+            start_deref = t.b.sh.def_instr(deref);
+            t.b.cursor = t.move_instrs(first, last, t.b.cursor)?;
             let wide = if widen { t.b.alu(NirOp::F2f32, &[AluSrc::from(def)])? } else { def };
             t.store_deref(deref, wide, comps, (1 << comps) - 1)
         })?;
@@ -397,14 +430,77 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             return Ok(def);
         }
-        let (out, end) = self.at(read_at, |t| {
+        let ((out, start), end) = self.at(read_at, |t| {
             let d = t.b.deref_var(tmp)?;
-            t.load_deref(d, comps)
+            Ok((t.load_deref(d, comps)?, t.b.sh.def_instr(d)))
         })?;
+        self.lowerps
+            .push(self.arena, Lowerp { value: first, start: start_deref, store, read: start })
+            .map_err(cf::oom)?;
         if follows {
             self.b.cursor = Cursor::AfterInstr(end);
         }
         Ok(out)
+    }
+
+    /// Where an operand that started at `first` starts once its first read
+    /// is in a `lowerp` statement: at the temporary's read.
+    pub(super) fn lowerp_moved(&self, first: InstrId) -> InstrId {
+        self.lowerps.as_slice().iter().rev().find(|l| l.value == first).map_or(first, |l| l.read)
+    }
+
+    /// The last `lowerp` statement read in the instructions `first` to
+    /// `last`.
+    fn last_lowerp(&self, first: InstrId, last: InstrId) -> Option<Lowerp> {
+        let mut found = None;
+        let mut x = first;
+        while !x.is_none() {
+            found = self.lowerps.as_slice().iter().find(|l| l.read == x).copied().or(found);
+            if x == last {
+                break;
+            }
+            x = self.b.sh.instr_next(x);
+        }
+        found
+    }
+
+    /// `lower_variables_visitor` meets the operands of an operation in
+    /// GLSL's order and puts each one's `lowerp` statement ahead of the
+    /// `if`'s statement: those of operand `k`, which the IR made before an
+    /// earlier operand ([`Tx::reorder`]), go behind the last one of the
+    /// operands before it.
+    pub(super) fn order_lowerps(&mut self, s: [Src; 3], k: usize) -> Result<(), PassError> {
+        let ends = |t: &Self, j: usize| {
+            let y = s[j].val.0 as usize;
+            (t.first[y], t.b.sh.def_instr(t.vals[y].def))
+        };
+        let mut behind = None;
+        for j in 0..k {
+            let y = s[j].val.0 as usize;
+            if self.uses.get(y) == Some(&1) && !self.first[y].is_none() {
+                let (first, last) = ends(self, j);
+                behind = self.last_lowerp(first, last).or(behind);
+            }
+        }
+        let Some(behind) = behind else { return Ok(()) };
+        let (mut x, last) = ends(self, k);
+        let mut at = behind.store;
+        while !x.is_none() {
+            if let Some(l) = self.lowerps.as_slice().iter().find(|l| l.read == x).copied() {
+                if self.follows(behind.store, l.store) {
+                    self.move_instrs(l.start, l.store, Cursor::AfterInstr(at))?;
+                    at = l.store;
+                }
+            }
+            if x == last {
+                break;
+            }
+            x = self.b.sh.instr_next(x);
+        }
+        if self.last_store == behind.store {
+            self.last_store = at;
+        }
+        Ok(())
     }
 
     /// The read `v` of a 16-bit variable by a 32-bit operation in the
@@ -419,6 +515,29 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             return Err(shape("a dead assignment's 32-bit read of a variable that is no 16-bit one"));
         }
         self.lowerp(self.made_since(mark), val.def, false)?;
+        Ok(())
+    }
+
+    /// The read `v` of a 16-bit local by a 32-bit operation in an
+    /// assignment GLSL's dead code removes, the local's only read, whose
+    /// store `st` (of the right-hand side `rhs`, made since `mark`) is
+    /// grafted ([`Chain::DeadLowerpGraft`]): do_dead_code_unlinked leaves
+    /// `lowerp = f2f32(var)` ([`Tx::dead_lowerp`]) and do_tree_grafting
+    /// moves the right-hand side into it, with the store's and the read's
+    /// conversions ([`Tx::graft_read`]); nothing reads `lowerp`.
+    pub(super) fn dead_lowerp_graft(
+        &mut self,
+        v: ValueId,
+        rhs: Val,
+        comps: u8,
+        st: ValueId,
+        mark: InstrId,
+    ) -> Result<(), PassError> {
+        let val = self.graft_read(v, rhs, comps, st)?;
+        if bits(self, val.def) != 32 || val.def == rhs.def {
+            return Err(shape("a dead assignment's 32-bit read of a grafted local that is no 16-bit one"));
+        }
+        self.hoist(self.made_since(mark), val.def, false, "lowerp", false)?;
         Ok(())
     }
 

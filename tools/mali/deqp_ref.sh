@@ -21,6 +21,10 @@
 #                         at once (corpus_diff.py --stage ref) does this first,
 #                         so no parallel job extracts the tarball itself.
 #
+#   deqp_ref.sh --print-llvm
+#                         print the LLVM a Mesa build would use and exit (non-zero
+#                         naming LLVM_DIR when there is none).
+#
 #   --instrument shim     Mesa's gallium panfrost on drm-shim, one draw with
 #                         --uniform-values, expect.json by
 #                         `pan_ref_diff.py extract --draw` (the gm2_* method).
@@ -49,6 +53,7 @@
 #   PAN_SHC        its pan_shc binary (default $MESA_PAN_TREE/build-pan/src/panfrost/pan_shc/pan_shc)
 #   MESA_SHIM_WORK drm_shim_ref.sh's work dir (default $CONNECTED_DEPS_DIR/mesa-shim);
 #                  needed by the shim instrument only
+#   LLVM_DIR       the LLVM for a Mesa build (default: found, see find_llvm)
 #   GLSLANG        glslangValidator (pan_shc instrument only)
 set -euo pipefail
 
@@ -57,6 +62,36 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 
 usage() { sed -n '9,12p' "$0" >&2; exit 2; }
 die() { echo "deqp_ref: $*" >&2; exit 1; }
+
+
+# find_llvm: the LLVM the Mesa builds use (drm_shim_ref.sh, build_pan_shc.sh read
+# LLVM_DIR; their default /usr/lib/llvm/23 is not on every machine). Order:
+# LLVM_DIR when set; the old default when it exists; llvm-config on PATH; the
+# newest /usr/lib/llvm-*/ with lib/cmake/llvm. Prints the directory.
+find_llvm() {
+  local d
+  if [ -n "${LLVM_DIR-}" ]; then
+    [ -d "$LLVM_DIR" ] || return 1
+    echo "$LLVM_DIR"; return 0
+  fi
+  if [ -d /usr/lib/llvm/23 ]; then echo /usr/lib/llvm/23; return 0; fi
+  if command -v llvm-config >/dev/null 2>&1; then
+    d=$(llvm-config --prefix 2>/dev/null) && [ -d "$d" ] && { echo "$d"; return 0; }
+  fi
+  for d in $(ls -d /usr/lib/llvm-* 2>/dev/null | sort -V -r); do
+    if [ -d "$d/lib/cmake/llvm" ]; then echo "$d"; return 0; fi
+  done
+  return 1
+}
+use_llvm() {
+  local d
+  d=$(find_llvm) || die "no LLVM found (LLVM_DIR unset or not a directory; no /usr/lib/llvm/23, no llvm-config on PATH, no /usr/lib/llvm-*/lib/cmake/llvm): set LLVM_DIR to an LLVM install"
+  export LLVM_DIR="$d"
+  export PKG_CONFIG_PATH="$d/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+  echo "deqp_ref: LLVM_DIR=$d" >&2
+}
+
+if [ "${1-}" = --print-llvm ] && [ $# -eq 1 ]; then use_llvm; exit 0; fi
 
 PREPARE=""
 if [ "${1-}" = --prepare-shim ] && [ $# -eq 1 ]; then
@@ -133,7 +168,7 @@ if [ "$INSTRUMENT" = shim ] || [ -n "$PREPARE" ]; then
     mkdir -p "$(dirname "$WORK")"
     exec 9> "$WORK.lock"
     flock 9
-    shim_built || "$HERE/drm_shim_ref.sh" build "$(tarball)" "$WORK" >&2
+    shim_built || { use_llvm; "$HERE/drm_shim_ref.sh" build "$(tarball)" "$WORK" >&2; }
     flock -u 9
     exec 9>&-
   fi
@@ -147,6 +182,7 @@ else
   [ -n "$TREE" ] || die "set MESA_PAN_TREE or CONNECTED_DEPS_DIR"
   PAN_SHC="${PAN_SHC:-$TREE/build-pan/src/panfrost/pan_shc/pan_shc}"
   if [ ! -x "$PAN_SHC" ]; then
+    use_llvm
     if [ -f "$TREE/build-pan/build.ninja" ]; then
       "$HERE/build_pan_shc.sh" --update "$TREE" >&2
     else

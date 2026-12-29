@@ -45,9 +45,12 @@
 //! ([`Tx::struct_samplers`], lower_samplers.rs): `lower@<path>`, an array
 //! over the structure array around it, and the deref chain without the
 //! structure's member derefs. The descriptor index of each is Mesa's,
-//! the structure's samplers numbered together, field by field; a
-//! structure some of whose samplers the stage does not read is refused
-//! ([`struct_read_whole`]).
+//! the structure's samplers numbered together, field by field, its
+//! unread ones too (lower_samplers.rs `opaque_indices`). An array of
+//! structures is the translation's variable beside them, which the link
+//! resizes as Mesa's (link_uniforms.rs) before its samplers are numbered.
+//! A member inside nested arrays (`u.m[1].s[2].t`, `u.m[1].t[2]`), an
+//! array of arrays in Mesa, is one array here ([`member_of`]).
 //!
 //! The IR keeps only the look-up's `Op::Tex`; the origin table names the
 //! built-in and its value arguments, from which the look-up is built here
@@ -72,12 +75,17 @@
 //! sampler its look-ups name is declared, in the order of the
 //! declarations ([`Tx::declare_samplers`]), whichever is looked up first.
 //!
-//! Refused by name: a
-//! projective coordinate whose GLSL width the IR does not keep (its last
-//! two lanes one lane: `P.xyz` or `P.xyzz`), an argument GLSL folds (a
-//! constant expression other than a literal, ast_function.cpp:60-64), a
-//! look-up inside a look-up's argument, a matrix product inside an
-//! argument, and a grafted right-hand side whose look-up reads a local.
+//! An argument that is a constant expression is its constant
+//! (`process_parameters`, ast_function.cpp:60-64), folded by
+//! glsl_const::fold before the translation. A projective coordinate's
+//! GLSL width is the one the front end recorded for the call
+//! (`Origin::Builtin`'s `width`): the IR's read of a vec3 `P.xyz` is
+//! `P.xyzz`, the same as a vec4 `P.xyzz` ([`projective_width`]).
+//!
+//! Refused by name: an argument of constants that was not folded (a
+//! module glsl_const::fold did not see), a look-up inside a look-up's
+//! argument, a matrix product inside an argument, and a grafted
+//! right-hand side whose look-up reads a local.
 
 /* the parent's imports and items, as the other files of the translation */
 use super::*;
@@ -86,6 +94,7 @@ use super::super::lower_samplers;
 use super::super::{AluType, SampledType, SamplerDim, SamplerType, Tex, TexOp, TexSrcType};
 use super::call::constant_expr;
 use crate::shaderc::online::ir::{ScalarType, TexDim, TexLod};
+use crate::shaderc::online::lodkey::{MAGNIFY_LOD, MAG_SWITCH_C};
 use crate::shaderc::SHC_UNIFORM_NO_BLOCK;
 
 /// The built-ins this file builds.
@@ -103,8 +112,8 @@ pub(super) const LOOK_UPS: &[&str] = &[
 ];
 
 /// `GL_SAMPLER_2D`, `GL_SAMPLER_CUBE`.
-const GL_SAMPLER_2D: u16 = 0x8B5E;
-const GL_SAMPLER_CUBE: u16 = 0x8B60;
+pub(super) const GL_SAMPLER_2D: u16 = 0x8B5E;
+pub(super) const GL_SAMPLER_CUBE: u16 = 0x8B60;
 
 /// One look-up the translation builds ([`look_ups`]).
 #[derive(Clone, Copy, Debug)]
@@ -152,7 +161,7 @@ pub(super) fn look_ups<'a>(
         if shadow || ret != ScalarType::F32 || offset.is_some() || !matches!(dim, TexDim::D2 | TexDim::Cube) {
             return Err(shape("a look-up of another form than a float sampler2D's or samplerCube's"));
         }
-        let Some(Origin::Builtin { id, args }) = m.origin_of(v) else {
+        let Some(Origin::Builtin { id, args, width: p_width }) = m.origin_of(v) else {
             return Err(shape("a look-up the origin table does not name"));
         };
         let name = builtin_call::builtin_name(id).unwrap_or("");
@@ -225,7 +234,7 @@ pub(super) fn look_ups<'a>(
             chain[w as usize] = Chain::Step;
         }
         let width = match (proj, dim) {
-            (true, _) => projective_width(m, &m.instrs[i], op_proj, coord, srcs[0])?,
+            (true, _) => projective_width(m, &m.instrs[i], op_proj, coord, srcs[0], p_width)?,
             (false, TexDim::Cube) => 3,
             (false, _) => 2,
         };
@@ -236,14 +245,16 @@ pub(super) fn look_ups<'a>(
             _ => return Err(shape("a look-up read for several users (the front end shares it)")),
         }
         /* each copy of an argument reads it once (a value passed twice is
-         * one), and GLSL folds an argument of constants (ast_function.cpp
-         * :60-64), which glsl_const::fold does not do for a look-up */
+         * one); GLSL folds an argument of constants (ast_function.cpp
+         * :60-64), which glsl_const::fold has done before */
         for (k, a) in srcs.iter().enumerate() {
             if is_const(a.val) || srcs[..k].iter().any(|b| b.val == a.val) {
                 continue;
             }
             if constant_expr(m, a.val, 0) {
-                return Err(shape("a look-up's argument of constants other than a literal (GLSL folds it)"));
+                return Err(shape(
+                    "a look-up's argument of constants other than a literal (glsl_const::fold did not run)",
+                ));
             }
             if uses[a.val.0 as usize] != 0 {
                 return Err(shape("an argument of a look-up read outside the look-up"));
@@ -266,15 +277,17 @@ fn sampler_dim(dim: TexDim) -> SamplerDim {
     }
 }
 
-/// The GLSL width of a projective look-up's `P`, 3 or 4, from the lane
-/// the IR divides by: lane w of the coordinate the `Op::Tex` reads
-/// (`proj`, builtin_call.rs repeats a vec3's z there), or the lane of the
-/// front end's reciprocal (a projective form with a level or a bias,
-/// written out). The argument `p` names that lane at its z (vec3) or its
-/// w (vec4); where it names it at both (`P.xyz` and `P.xyzz` are one
-/// read in the IR) the width is lost, refused.
-fn projective_width(m: &Module<'_>, op: &Op, op_proj: bool, coord: Src, p: Src) -> Result<u8, PassError> {
-    let lost = || shape("a projective coordinate whose width the IR does not keep (its last two lanes one lane)");
+/// The GLSL width of a projective look-up's `P`, 3 or 4: `width`, the
+/// type checker's width of the argument as the front end recorded it
+/// (`Origin::Builtin`). The argument's `Src` alone does not keep it: a
+/// vec3 `P.xyz` is read as `P.xyzz` (builtin_call.rs `texture` repeats
+/// its z into w), the same read as a vec4 `P.xyzz` (tests/mali_snir_projw.rs).
+/// The lane the IR divides by, lane w of the coordinate the `Op::Tex`
+/// reads (`proj`) or the lane of the front end's reciprocal (a projective
+/// form with a level or a bias, written out), must be the argument's last
+/// lane at that width.
+fn projective_width(m: &Module<'_>, op: &Op, op_proj: bool, coord: Src, p: Src, width: u8) -> Result<u8, PassError> {
+    let lost = || shape("a projective look-up that does not divide by its coordinate's last lane");
     let lane = if op_proj {
         if coord.val != p.val {
             return Err(shape("a projective look-up whose coordinate is not its argument"));
@@ -290,11 +303,13 @@ fn projective_width(m: &Module<'_>, op: &Op, op_proj: bool, coord: Src, p: Src) 
         }
         d.swizzle[0]
     };
-    match (p.swizzle[2] == lane, p.swizzle[3] == lane) {
-        (true, false) => Ok(3),
-        (false, true) => Ok(4),
-        _ => Err(lost()),
+    if !matches!(width, 3 | 4) {
+        return Err(shape("a projective look-up whose coordinate's width the front end did not record"));
     }
+    if p.swizzle[usize::from(width) - 1] != lane {
+        return Err(lost());
+    }
+    Ok(width)
 }
 
 /// The declaration of the sampler at unit `unit` (lower.rs `operand`: an
@@ -351,34 +366,56 @@ struct Member {
     total: u16,
 }
 
+/// Whether the structure uniform `root` holds a value of the uniform block
+/// too (a row of it with a word).
+fn holds_values(m: &Module<'_>, root: &str) -> bool {
+    m.uniforms
+        .iter()
+        .any(|u| u.dword_off != SHC_UNIFORM_NO_BLOCK && u.name.len() > root.len() && root_of(u.name) == root)
+}
+
+/// Whether the stage reads a value of the block of the structure uniform
+/// `root` (a `LoadUniform` of a word of one of its rows).
+fn reads_values(m: &Module<'_>, root: &str) -> bool {
+    m.instrs.iter().any(|op| {
+        let &Op::LoadUniform { dword_off, .. } = op else { return false };
+        m.uniforms.iter().any(|u| {
+            u.dword_off != SHC_UNIFORM_NO_BLOCK
+                && u.name.len() > root.len()
+                && root_of(u.name) == root
+                && (u32::from(u.dword_off)..u32::from(u.dword_off) + u32::from(u.dwords.max(1)))
+                    .contains(&u32::from(dword_off))
+        })
+    })
+}
+
 /// The split variable of the sampler at `unit` of the member row `k`.
 ///
-/// Refused by name: a structure that holds a value of the block too (its
-/// variable is the whole structure until the split, whose uniform words
-/// the translation does not place), a member inside two arrays of
-/// structures, and a sampler array inside an array of structures (both
-/// arrays of arrays, `glsl_get_aoa_size`).
+/// An array of structures is `update_array_sizes`'s to shrink: its
+/// variable is the whole structure array (struct_uniforms.rs,
+/// [`Tx::struct_samplers`]), which link_uniforms.rs resizes, and the split
+/// variable with it, before lower_samplers.rs `opaque_indices` numbers the
+/// samplers per element of the size left (`get_next_index`). The split
+/// variable's elements are the front end's rows of the member, one per
+/// structure, so element k is structure k's whatever the size.
+///
+/// A member inside nested arrays (an array of structures in an array of
+/// structures, a sampler array in one) is an array of arrays in Mesa
+/// (`remove_struct_derefs_prep`, gl_nir_lower_samplers_as_deref.c:94-101),
+/// a deref of each level. A type here holds one level, so the variable is
+/// one array of all the elements, the innermost array's running fastest:
+/// the front end's rows are in that order, and it is the index
+/// `lower_tex_src_to_offset` makes of the constant indices of the levels
+/// (`base_index += index_in_array * array_elements`, nir_lower_samplers.c
+/// :44-85), the same as `get_next_index` gave the element. An ES 1.00
+/// sampler's index is a constant expression, so each index is one.
 fn member_of(m: &Module<'_>, k: usize, unit: u8) -> Result<Member, PassError> {
     let d = m.uniforms[k];
     let root = root_of(d.name);
-    let block = m
-        .uniforms
-        .iter()
-        .any(|u| u.dword_off != SHC_UNIFORM_NO_BLOCK && root_of(u.name) == root && u.name.len() > root.len());
-    if block {
-        return Err(shape("a structure holding a sampler and a value of the uniform block"));
-    }
-    let arrays = d.name.matches("].").count();
-    if arrays > 1 {
-        return Err(shape("a sampler in nested arrays of structures (an array of arrays)"));
-    }
     let mut rep = None;
     let (mut elem, mut total) = (0usize, 0usize);
     for (j, u) in struct_rows(m, root).filter(|(_, u)| lower_samplers::same_member(u.name, d.name)) {
         let n = usize::from(u.array_len.max(1));
-        if arrays == 1 && n > 1 {
-            return Err(shape("a sampler array in an array of structures (an array of arrays)"));
-        }
         rep.get_or_insert(j);
         if j == k {
             elem = total + usize::from(unit - u.binding);
@@ -393,35 +430,6 @@ fn member_of(m: &Module<'_>, k: usize, unit: u8) -> Result<Member, PassError> {
         None
     };
     Ok(Member { rep: rep as u16, elem, total })
-}
-
-/// The look-ups of a structure's samplers read every element of every one
-/// of them. `gl_nir_link_uniforms` gives a structure's samplers their
-/// indices all together where the structure stands, read or not
-/// (`get_next_index`), and `update_array_sizes` keeps an array of
-/// structures whole only when its last element is read; the split
-/// variables the translation makes are each one sampler variable
-/// ([`member_of`]), which the dead-variable pass and `update_array_sizes`
-/// would shrink. So a structure some of whose samplers no look-up of the
-/// stage reads is refused, not numbered differently from Mesa.
-fn struct_read_whole(m: &Module<'_>, looks: &[LookUp]) -> Result<(), PassError> {
-    for l in looks {
-        let d = m.uniforms[usize::from(l.uniform)];
-        if !d.name.contains('.') {
-            continue;
-        }
-        for (j, u) in struct_rows(m, root_of(d.name)) {
-            for unit in u.binding..u.binding.saturating_add(u.array_len.max(1) as u8) {
-                let s = member_of(m, j, unit)?;
-                if !looks.iter().any(|x| x.uniform == s.rep && x.elem == s.elem) {
-                    return Err(shape(
-                        "a structure some of whose samplers no look-up of the stage reads (Mesa numbers them all)",
-                    ));
-                }
-            }
-        }
-    }
-    Ok(())
 }
 
 /// Mark the values of argument `k` of the look-up `r`, from `v` down:
@@ -545,7 +553,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         };
         if let Some(t) = lod {
             let a = *args.get(1).ok_or(shape("a look-up's level"))?;
-            srcs[n] = (t, self.argument(a, 1, None)?);
+            let mut x = self.argument(a, 1, None)?;
+            if t == TexSrcType::Lod && self.switches_at_half(v) {
+                x = self.mag_switched(x)?;
+            }
+            srcs[n] = (t, x);
             n += 1;
         }
         /* a look-up of a mediump or lowp sampler is 16-bit (precision.rs) */
@@ -557,6 +569,26 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.b.insert(i)?;
         self.first[v.0 as usize] = self.made_since(mark);
         Ok(self.b.sh.instr(i).def)
+    }
+
+    /// Whether the look-up `v` reads a binding of the magnification switch
+    /// at 0.5 ([`super::shader_of_keyed`]).
+    fn switches_at_half(&self, v: ValueId) -> bool {
+        match self.m.def(v) {
+            Some(&Op::Tex { sampler, .. }) => {
+                1u32.checked_shl(u32::from(sampler)).is_some_and(|b| self.mag_switch & b != 0)
+            }
+            _ => false,
+        }
+    }
+
+    /// The level `lod` as lodkey.rs' remap gives it to the hardware, which
+    /// magnifies at levels at or below 0: `lod <= 0.5 ? -1.0 : lod`.
+    fn mag_switched(&mut self, lod: DefId) -> Result<DefId, PassError> {
+        let half = self.b.imm_f32(MAG_SWITCH_C)?;
+        let magnify = self.b.imm_f32(MAGNIFY_LOD)?;
+        let le = self.b.alu(NirOp::Fge, &[AluSrc::from(half), AluSrc::from(lod)])?;
+        Ok(self.b.alu(NirOp::Bcsel, &[AluSrc::from(le), AluSrc::from(magnify), AluSrc::from(lod)])?)
     }
 
     /// The value of the argument `a` over `width` lanes, made where the
@@ -631,8 +663,19 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         /* (first unit, the row of the look-up, its dimension) */
         let mut order = [(0u8, 0usize, SamplerDim::D2); lower_samplers::MAX_SAMPLERS];
         let mut n = 0;
-        for l in self.looks {
-            let u = usize::from(l.uniform);
+        let looks = self.looks.iter().map(|l| (usize::from(l.uniform), l.dim));
+        /* a structure whose values the stage reads is live, and its
+         * samplers take their indices whether or not a look-up reads one:
+         * `opaque_indices` numbers it where they are declared, here in the
+         * source's order (the variable of its values stands earlier, among
+         * the block's) */
+        let live = m.uniforms.iter().enumerate().filter(|(_, u)| {
+            u.dword_off == SHC_UNIFORM_NO_BLOCK
+                && u.name.contains('.')
+                && holds_values(m, root_of(u.name))
+                && reads_values(m, root_of(u.name))
+        });
+        for (u, dim) in looks.chain(live.map(|(u, _)| (u, SamplerDim::D2))) {
             let d = m.uniforms[u];
             let first = if d.name.contains('.') {
                 struct_rows(m, root_of(d.name)).map(|(_, r)| r.binding).min().unwrap_or(d.binding)
@@ -645,7 +688,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             if n == order.len() {
                 return Err(shape("a stage looking up more than 32 samplers"));
             }
-            order[n] = (first, u, l.dim);
+            order[n] = (first, u, dim);
             n += 1;
         }
         order[..n].sort_unstable_by_key(|&(f, ..)| f);
@@ -693,16 +736,25 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// one's variables): `gl_nir_link_uniforms` gives the structure's
     /// samplers the next indices field by field where the structure
     /// stands among the uniforms (`get_next_index`,
-    /// gl_nir_link_uniforms.c:798-829), as
+    /// gl_nir_link_uniforms.c:798-829), read or not, as
     /// [`lower_samplers::opaque_indices`] does to
-    /// these variables in their order. Named `lower@<path>` and of no
+    /// these variables in their order.
+    ///
+    /// Of an array of structures (`uniform S s[2]`) the array itself is a
+    /// variable too, made here when it holds no value of the block
+    /// ([`Tx::declare_uniforms`] makes the others): `update_array_sizes`
+    /// resizes it to its last element read. A structure that is no array
+    /// is not resized (:203-206), and one of samplers only needs no
+    /// variable of its own. Named `lower@<path>` and of no
     /// precision, as `gl_nir_lower_samplers_as_deref` makes them
     /// (`lower_deref`, gl_nir_lower_samplers_as_deref.c:158-165, :201): a
     /// look-up's own width is its value's (precision.rs).
     fn struct_samplers(&mut self, u: usize) -> Result<(), PassError> {
         let m = self.m;
-        struct_read_whole(m, self.looks)?;
         let root = root_of(m.uniforms[u].name);
+        if m.uniforms[u].name.as_bytes().get(root.len()) == Some(&b'[') && !holds_values(m, root) {
+            self.whole_struct_var(root)?;
+        }
         let mut rows = [0usize; 32];
         let mut n = 0;
         for (j, _) in struct_rows(m, root) {

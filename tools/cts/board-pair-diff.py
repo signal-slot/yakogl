@@ -6,7 +6,8 @@
 Usage:
   tools/cts/board-pair-diff.py --a BOARD --b BOARD --set SET
       [--variant-a V] [--variant-b V]
-      [--commit-a SHA] [--commit-b SHA] [--log DIR] [--mustpass FILE]
+      [--commit-a SHA] [--commit-b SHA]
+      [--slice-a DIR]... [--slice-b DIR]... [--log DIR] [--mustpass FILE]
       [--triples | --tsv]
 
 Each board's view is what `slices.py state` reads: the newest slice that
@@ -21,6 +22,11 @@ given; for another set every case either board names).
 restrict that board's view to its slices of that commit, so older slices of
 the board do not change the view. A commit with no slice for the board is an
 error (exit 1). Without them every slice of the board is read.
+
+--slice-a/--slice-b (repeatable; a slice directory name or a path, only its
+last component is compared) restrict that board's view to the named slices,
+combined with --commit-* and the variant by intersection. A name that is
+not one of the board's slices is an error (exit 1).
 
 A case a board's view does not name is `Pass` when that board's slices list
 only their not-pass cases (listed=notpass or mixed), `Missing` when they
@@ -56,9 +62,16 @@ def load_slices():
     return mod
 
 
-def view(sl, slices, times, board, set_, variant, commit=""):
+def view(sl, slices, times, board, set_, variant, commit="", names=()):
     """-> ({case: (status, message, commit)}, listed) of one board's variant;
-    commit (a prefix) keeps only that board's slices of that commit"""
+    commit (a prefix) keeps only that board's slices of that commit; names
+    keeps only the board's slices of those directory names"""
+    if names:
+        want = {os.path.basename(n.rstrip("/")) for n in names}
+        have = {s.name for s in slices if s.board == board and s.set == set_}
+        for n in sorted(want - have):
+            sl.die("no slice %s of board %s, set %s" % (n, board, set_), 1)
+        slices = [s for s in slices if s.board != board or s.name in want]
     if commit:
         slices = [s for s in slices if s.board != board or s.commit.startswith(commit)]
         if not any(s.board == board and s.set == set_ for s in slices):
@@ -81,6 +94,8 @@ def main():
     ap.add_argument("--variant-b", default="")
     ap.add_argument("--commit-a", default="")
     ap.add_argument("--commit-b", default="")
+    ap.add_argument("--slice-a", action="append", default=[])
+    ap.add_argument("--slice-b", action="append", default=[])
     ap.add_argument("--log")
     ap.add_argument("--mustpass")
     out = ap.add_mutually_exclusive_group()
@@ -94,8 +109,8 @@ def main():
         mp = os.path.join(HERE, "gles2-mustpass.txt")
     slices = sl.load(log)
     times = sl.commit_times({s.commit for s in slices})
-    va, la = view(sl, slices, times, a.a, a.set, a.variant_a, a.commit_a)
-    vb, lb = view(sl, slices, times, a.b, a.set, a.variant_b, a.commit_b)
+    va, la = view(sl, slices, times, a.a, a.set, a.variant_a, a.commit_a, a.slice_a)
+    vb, lb = view(sl, slices, times, a.b, a.set, a.variant_b, a.commit_b, a.slice_b)
     cases = sl.read_mustpass(mp) if mp else set(va) | set(vb)
     miss = lambda listed: "Missing" if listed == "all" else "Pass"
     rows, pairs = [], {}

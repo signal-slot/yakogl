@@ -1,0 +1,29 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x00000000 = 0.000000)
+32x3 %1 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=12)
+32 %2 = fadd %1.z, %1.z
+32 %3 = load_const (0x3f000000 = 0.500000)
+32 %4 = fadd %1.y, %3 (0.500000)
+32 %5 = fmul %1.z, %3 (0.500000)
+32 %6 = flt_pan %0 (0.000000), %1.x // preserve:inf
+32 %7 = bcsel_pan %6, %2, %1.y
+32 %8 = bcsel_pan %6, %4, %5
+32 %9 = load_const (0x00000001 = 0.000000)
+32 %10 = ffma %7, %0 (0.000000), %7 // exact, preserve:inf,nan
+32 %11 = ffma %8, %0 (0.000000), %8 // exact, preserve:inf,nan
+32 %12 = load_const (0x3e800000 = 1048576000)
+32 %13 = load_const (0x3f400000 = 1061158912)
+32 %14 = bcsel_pan %6, %12 (0x3e800000), %13 (0x3f400000)
+32 %15 = @load_raw_vertex_id_pan
+32 %16 = @load_instance_id
+32x3 %17 = @lea_attr_pan (%9 (0x1), %15, %16) (src_type=float32, desc_set=0)
+64 %18 = pack_64_2x32 %17.xy
+32 %19 = mov %17.z
+32 %20 = load_const (0x3f800000 = 1.000000 = 1065353216)
+32x4 %21 = vec4 %10, %11, %14, %20 (0x3f800000)
+@store_global_cvt_pan (%21, %18, %19) (src_type=float32, access=none)
+// succs: b1
+block b1:
+}

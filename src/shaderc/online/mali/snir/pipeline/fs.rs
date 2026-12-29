@@ -49,10 +49,11 @@ use super::super::opt_copy_prop;
 use super::super::opt_dce;
 use super::super::opt_move_to_top;
 use super::super::opt_undef;
+use super::super::opt_varyings;
 use super::super::remove_dead_variables;
-use super::super::{Kind, NirIntrinsic, PassError, Shader, Stage, TexSrcType};
+use super::super::{Kind, NirIntrinsic, PassError, Shader, Stage, TexSrcType, VarId};
 use super::guards::{each, has_intrinsic, lower_returns, no_copy_deref, no_halt, not_in_the_table, reachable_only};
-use super::guards_io::{constant_io_offsets, no_builtin_input, no_noperspective_load, no_sample_mask_store};
+use super::guards_io::{no_builtin_input, no_noperspective_load, no_sample_mask_store};
 use super::guards_vars::no_constant_local_array;
 use super::link::{final_places, link_stages, link_uniforms_sizes};
 use super::loops::{bi_optimize_late, bi_optimize_loop, gl_nir_opts};
@@ -128,6 +129,11 @@ pub struct LinkedFragment {
     /// The fragment shader's sampler uniforms' indices, as
     /// [`vertex_and_samplers`] gives the vertex shader's.
     pub samplers: Bindings,
+    /// Where `nir_opt_varyings`' compaction took each slot of `layout`
+    /// from: the varyings' final places before it
+    /// (`assign_final_varying_locations`), which name the program's
+    /// varyings ([`opt_varyings::Origins`]; none without a vertex shader).
+    pub origins: opt_varyings::Origins,
 }
 
 /// [`fragment`], and what the product's record takes of the program
@@ -139,22 +145,24 @@ pub fn fragment_and_layout(
     trace: Trace,
 ) -> R<LinkedFragment> {
     let mut trace = trace;
-    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
+    let mut run = Run::new(&mut trace, opts.arch);
     if sh.stage != Stage::Fragment {
         return refuse("pipeline::fragment", "a vertex shader");
     }
     reachable_only(sh)?;
     fs_link_head(&mut run, sh, &opts.link)?;
+    let mut origins = opt_varyings::Origins::NONE;
     let layout = match vs {
         Some(vs) => {
             let mut none: Trace = None;
-            let mut vrun = Run { trace: &mut none, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
+            let mut vrun = Run::new(&mut none, opts.arch);
             if vs.stage != Stage::Vertex {
                 return refuse("pipeline::fragment", "a vertex shader that is not one");
             }
             reachable_only(vs)?;
             vs_link_head(&mut vrun, vs, &opts.link)?;
-            let p = link_stages(vs, &mut run, sh)?;
+            let (p, o) = link_stages(vs, &mut run, sh)?;
+            origins = o;
             vs_link_tail(&mut vrun, vs, p.producer)?;
             fs_link_tail(&mut run, sh, p.consumer)?;
             /* gl_nir_link_uniforms (gl_nir_linker.c:4177) runs once for the
@@ -184,14 +192,19 @@ pub fn fragment_and_layout(
     let fragcolor_lowered = outputs_written(sh) & (1 << io_fs::FRAG_RESULT_COLOR) != 0;
     let info = fs_driver_create(&mut run, sh)?;
     fs_compile(&mut run, sh, opts, fragcolor_lowered, layout.as_ref().map(|l| &l[..]))?;
-    Ok(LinkedFragment { info, layout, samplers: run.samplers })
+    sh.lowered_for = Some(opts.arch);
+    Ok(LinkedFragment { info, layout, samplers: run.samplers, origins })
 }
 
 /// The link on the fragment shader up to `nir_opt_varyings`:
 /// `gl_nir_link_varyings` from its `gl_nir_opts` on, then its side of
 /// `nir_opt_varyings_bulk` up to the pass (as [`vs_link_head`]).
 pub(super) fn fs_link_head(run: &mut Run, sh: &mut Shader, link: &VaryingLink) -> R<()> {
-    gl_nir_opts(run, sh, 3)?;
+    /* done ahead of the link when the caller ran it there
+     * (link.rs `link_opts_ahead`) */
+    if !core::mem::take(&mut sh.link_opts_run) {
+        gl_nir_opts(run, sh, 3)?;
+    }
     /* nir_link_varying_precision (:4180), no NIR_PASS */
     if io_link::link_varying_precision_fs(sh, link).is_none() {
         return refuse("nir_link_varying_precision", "the vertex shader's output precisions are not known");
@@ -214,7 +227,9 @@ pub(super) fn fs_link_head(run: &mut Run, sh: &mut Shader, link: &VaryingLink) -
     run.pass(sh, "nir_lower_global_vars_to_local", io_link::lower_global_vars_to_local)?;
     run.pass(sh, "nir_lower_io", |sh| io_link::lower_io(sh, TypeSize::Vec4))?;
     run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
-    run.guard(sh, "nir_lower_io_indirect_loads", constant_io_offsets)?;
+    /* no nir_lower_io_indirect_loads (:1476-1479): the fragment stage is
+     * in Panfrost's support_indirect_inputs (bifrost_compile.h:146-148),
+     * so an input load keeps its run-time offset through the link */
     run.pass(sh, "nir_lower_vars_to_ssa", lower_vars_to_ssa::lower_vars_to_ssa)?;
     run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
     run.pass(sh, "nir_remove_dead_variables", |sh| {
@@ -321,7 +336,14 @@ fn fs_compile(
     run.guard(sh, "nir_lower_texcoord_replace_late", no_builtin_input)?;
     /* lower_sample_mask_writes (pan_shader.c:66-91) */
     run.guard(sh, "nir_shader_intrinsics_pass", no_sample_mask_store)?;
-    run.pass(sh, "panfrost_nir_lower_res_indices", lower_res_indices)?;
+    if run.arch >= 9 {
+        run.pass(sh, "panfrost_nir_lower_res_indices", lower_res_indices)?;
+    } else {
+        /* mid_lower_res_indices (pan_nir_lower_res_indices.c:38-121) moves
+         * only a texel buffer's txf and the image accesses, which
+         * pan_nir_lower_tex and the image guards refuse */
+        run.guard(sh, "panfrost_nir_lower_res_indices", not_in_the_table)?;
+    }
 
     let layout = match varying_layout {
         Some(l) => l,
@@ -338,9 +360,9 @@ fn fs_compile(
     run.guard(sh, "pan_nir_lower_noperspective_fs", no_noperspective_load)?;
     run.pass(sh, "nir_lower_frag_coord_to_pixel_coord", lower_frag_coord::nir_lower_frag_coord_to_pixel_coord)?;
     run.pass(sh, "pan_nir_lower_var_special_pan", lower_frag_coord::pan_nir_lower_var_special_pan)?;
-    /* bi_fp32_varying_mask: the flat inputs (none here) and the texture
-     * coordinates stay 32-bit */
-    let fp32 = texcoord_varyings(sh);
+    /* bi_fp32_varying_mask: the flat inputs and the texture coordinates
+     * stay 32-bit */
+    let fp32 = flat_varyings(sh) | texcoord_varyings(sh);
     run.pass(sh, "nir_lower_mediump_io", |sh| {
         lower_mediump_io::lower_mediump_io(sh, mode::SHADER_IN | mode::SHADER_OUT, !fp32)
     })?;
@@ -387,6 +409,27 @@ fn outputs_written(sh: &Shader) -> u64 {
     });
     written
 }
+
+/// The flat inputs' part of `bi_fp32_varying_mask` (bifrost_nir.c:
+/// 491-496): a bit per slot of each `INTERP_MODE_FLAT` input variable
+/// (`glsl_count_attribute_slots`, the vec4 slots of ES 2's types).
+fn flat_varyings(sh: &Shader) -> u64 {
+    let mut mask = 0u64;
+    for v in (0..sh.num_vars()).map(VarId) {
+        let var = sh.var(v);
+        if var.mode == mode::SHADER_IN && var.interpolation == INTERP_MODE_FLAT && (0..64).contains(&var.location) {
+            for s in 0..io_link::type_size_vec4(var.ty) {
+                if let Some(bit) = 1u64.checked_shl(var.location as u32 + s) {
+                    mask |= bit;
+                }
+            }
+        }
+    }
+    mask
+}
+
+/// `INTERP_MODE_FLAT` (shader_enums.h).
+const INTERP_MODE_FLAT: u8 = 2;
 
 /// The texture coordinates' part of `bi_fp32_varying_mask`
 /// (bifrost_nir.c:449-503): the varyings a look-up reads as its whole

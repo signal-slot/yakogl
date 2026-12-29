@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-shadow-float-compare-quality: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the X2 slice 2026-12-26-x2-gles3-98fedc94-rows52p86-91 (measured on the Armadillo-X2, same SoC and GPU as the Verdin i.MX8MP).
+# Cause: after the float-depth fix (10850951c), the texture.shadow depth_component32f cases (2d, 2d_array, cube) no longer Fail: their look-ups compare in the shader, as Mesa's etnaviv does for its emulated Z32_FLOAT (docs/notes/gc-shadow-compare.md, src/vivante/depth_sample.rs). They end in QualityWarning "Low-quality result" for the filters other than the *_mipmap_linear ones, which gc-shadow-mipmap-quality names (its *_mipmap_linear cases of 16/24-bit depth are the same outcome). The shader compares one fetched texel; it does not compare the neighbouring texels and blend the results (percentage-closer filtering), so a linear or mip-blended look-up is held to dEQP's strict bound and meets only its loose one. Not a wrong value: no case of the slice Fails. Reading from the fix's commit and the case names; not checked on the board by a texel dump.
+# issue: #24
+@commit 98fedc94
+dEQP-GLES3.functional.texture.shadow.*.linear.*_depth_component32f	^Low-quality result
+dEQP-GLES3.functional.texture.shadow.*.linear_mipmap_nearest.*_depth_component32f	^Low-quality result
+dEQP-GLES3.functional.texture.shadow.*.nearest_mipmap_nearest.*_depth_component32f	^Low-quality result
+dEQP-GLES3.functional.texture.shadow.*.*_mipmap_linear.*_depth_component32f	^Low-quality result

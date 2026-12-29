@@ -30,9 +30,11 @@
 //! What this file builds is the lowered product of a vector and a matrix
 //! that are each a whole variable's read: the references of
 //! tests/mali_snir_snsn.rs, dEQP-GLES2 `shaders.matrix.mul.*_vecN_matN`
-//! of const, uniform and dynamic operands. A 32-bit product, and a vector
-//! read in part, stay refused as before ("a variable read once for
-//! several users", alu.rs).
+//! of const, uniform and dynamic operands. A 32-bit (highp) product has no
+//! conversion and no `mat_op_to_vec` temporary, both operands being
+//! dereferences: `do_mul_vec_mat` alone ([`Tx::highp_vec_mat`], the
+//! references of tests/mali_snir_snvm.rs). A vector read in part stays
+//! refused as before ("a variable read once for several users", alu.rs).
 
 /* the scope this code had in the one file: the parent's imports and items */
 use super::locals::{column_load, Matrix};
@@ -143,8 +145,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     pub(super) fn vec_mat(&mut self, root: ValueId) -> Result<(), PassError> {
         let m = self.m;
         let p = product_at(m, self.uses, root.0 as usize).ok_or(shape("a vector times a matrix"))?;
+        /* a 32-bit product has no conversion and no temporary: both
+         * operands are dereferences (`highp_vec_mat`) */
         if !self.medium(root) {
-            return Err(shape("a variable read once for several users (v * m, or a built-in's expansion)"));
+            return self.highp_vec_mat(root, p);
         }
         let op = match p.dot {
             AluOp::Fdot2 => NirOp::Fdot2,
@@ -209,6 +213,58 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             let var = self.local_var(local.0 as usize)?;
             if self.var_bits(var) != 16 || self.b.sh.var(var).ty.vec != p.n {
                 return Err(shape("a vector times a matrix stored to a 32-bit temporary (not built)"));
+            }
+            let n = usize::from(p.n);
+            let wide = self.swizzle(AluSrc::swz(d, &[0; 4][..n]), p.n)?;
+            let lane = self.swizzle(AluSrc::swz(wide, &[j]), 1)?;
+            let value = self.swizzle(AluSrc::swz(lane, &[0; 4][..n]), p.n)?;
+            let deref = self.lhs(var)?;
+            self.store_deref(deref, value, p.n, 1 << j)?;
+            self.end_statement()?;
+        }
+        Ok(())
+    }
+
+    /// The 32-bit `v * m` (a highp product, no `lower_precision`
+    /// conversion): `do_mul_vec_mat` on the operands as they are, per
+    /// column the vector's read, the column's, the dot and the column's
+    /// assignment to the 32-bit `flattening_tmp`. An operand that is not
+    /// 32 bits wide stays refused.
+    fn highp_vec_mat(&mut self, root: ValueId, p: Product) -> Result<(), PassError> {
+        let m = self.m;
+        let op = match p.dot {
+            AluOp::Fdot2 => NirOp::Fdot2,
+            AluOp::Fdot3 => NirOp::Fdot3,
+            _ => NirOp::Fdot4,
+        };
+        let vop = *m.def(p.vec).ok_or(shape("a vector times a matrix"))?;
+        for j in 0..p.n {
+            let x = self.load(vop)?;
+            let d = self.b.sh.def(x.def);
+            if d.bits != 32 || d.comps != p.rows {
+                return Err(shape("a 32-bit vector times a matrix of a vector read in part or at 16 bits (not built)"));
+            }
+            /* the matrix's variable after the vector's first read: a
+             * variable is made at its first use, and the order of the
+             * inputs is the order `gl_nir_lower_packed_varyings` unpacks
+             * them in */
+            let mat = self.matrix_var(p.x)?;
+            if self.var_bits(mat) != 32 {
+                return Err(shape("a 32-bit vector times a matrix of a 16-bit matrix (not built)"));
+            }
+            let c = self.column(mat, j)?;
+            self.b.fp_math_ctrl = 0;
+            let d = self.b.alu_comps(op, 0, &[AluSrc::from(x.def), AluSrc::from(c)]);
+            self.b.fp_math_ctrl = fp::FAST_MATH;
+            let d = d?;
+            self.vals[root.0 as usize + usize::from(j)] = Val { def: d, swz: [0, 1, 2, 3] };
+            /* the column's assignment, as in `vec_mat` */
+            let Some(&Op::StoreLocal { local, .. }) = m.def(ValueId(root.0 + u32::from(p.n + j))) else {
+                return Err(shape("a vector times a matrix"));
+            };
+            let var = self.local_var(local.0 as usize)?;
+            if self.var_bits(var) != 32 || self.b.sh.var(var).ty.vec != p.n {
+                return Err(shape("a 32-bit vector times a matrix stored to a 16-bit temporary (not built)"));
             }
             let n = usize::from(p.n);
             let wide = self.swizzle(AluSrc::swz(d, &[0; 4][..n]), p.n)?;

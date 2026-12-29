@@ -14,12 +14,12 @@
 //! program's own [`Prog::value_count`] entries, in the scratch arena, and
 //! `MAX_NODES` is only the range of the `u16` index.
 //!
-//! - [`sparse_values_past_1536_schedule_and_allocate_as_dense_ones`]: no
+//! - `sparse_values_past_1536_schedule_and_allocate_as_dense_ones`: no
 //!   corpus needed. A program whose values are numbered past 1536, as NIR
 //!   numbers 1637's, is scheduled and allocated, to the same instructions
 //!   and registers as the same program numbered from 0 (the RA's
 //!   renumbering by first appearance makes them one program).
-//! - [`terrain_1637_compiles_on_the_shader_nir_path`]: 1637 and its vertex
+//! - `terrain_1637_compiles_on_the_shader_nir_path`: 1637 and its vertex
 //!   shader 8b69 from the glmark2 corpus (GPL-3.0 text, never committed;
 //!   `tests/mali_glmark2_corpus.rs` says how to make it) compile and link
 //!   on the path, in a scratch arena of 256 MiB (the product's arena is
@@ -29,6 +29,11 @@
 //! The synthetic case runs on a thread of 128 KiB of stack: a table of
 //! `MAX_NODES` entries on the stack would not fit it. The stack bound of a
 //! whole compile and link is tests/mali_locals.rs's, which still holds.
+//!
+//! In the gate, what this file reads of glmark2 is checked by the corpus row
+//! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
+//! this target with `GLMARK2_CORPUS` and `GLMARK2_SRC` set, and fails on a SKIP
+//! line. The other test rows keep the skip (docs/ci.md, section 3.1).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_gm2_terrain_values

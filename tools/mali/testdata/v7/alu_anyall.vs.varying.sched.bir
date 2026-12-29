@@ -1,0 +1,33 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         r0:r1:r2 = LD_ATTR_IMM.f32.v3 r61, r62, attribute_index:2
+
+id(0) wait(0 ) nbb
+	* NOP
+	+         _.h00 = FMAX.f32.nan_suppress r2, r0
+	* NOP
+	+         r0 = FMAX.f32.nan_suppress t1, r1
+	* NOP
+	+         r1:r2 = LD_ATTR_IMM.f32.v2 r61, r62, attribute_index:1
+
+id(0) wait(0 ) nbb
+	* NOP
+	+         r1 = FADD.f32 r2.abs, r1.abs
+	* NOP
+	+         r2:r3:r4 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:1
+
+id(0) wait(0 ) nbb r_uncond
+	*         _.h00 = FCMP.f32.eq.f1 r1, t
+	+         r5 = MOV.i32 t
+	*         _.h00 = FCMP.f32.lt.f1 fau.y, r0
+	+         r6 = MOV.i32 t
+	* NOP
+	+         ST_CVT.f32.v2 r5:r6, r2, r3, r4
+3f00000000000000 
+
+}
+slot 0 reads: r5 r6
+
+

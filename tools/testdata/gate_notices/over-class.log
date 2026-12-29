@@ -1,0 +1,5 @@
+2026-12-26T00:00:01.1234567Z check.sh: --changed 1111111: 1 path(s), scopes: tools
+2026-12-26T00:00:02.1234567Z [32mok    build   yakogl-mali-gles (mali-shader-nir, without host-test) [82s][0m
+2026-12-26T00:00:03.1234567Z check.sh: over class: a compiler used more memory than its class books (not a failure; measure the class again, tools/check_rustc_slot.py, CLASSES):
+2026-12-26T00:00:03.1234567Z   yakogl_mali_genxml (crate, class other) peaked at 645 MB, above the 640 MB its class books
+2026-12-26T00:00:04.1234567Z check.sh: 1 ok, 0 failed, 0 gap(s)

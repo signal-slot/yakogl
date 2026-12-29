@@ -114,3 +114,29 @@ pack_32_2x16
 # it (nir_lower_alu.c:119-159) is not ported: its guard refuses it. The
 # signed forms (imul_high) are not ported.
 umul_high
+# pan_nir_lower_bool_to_bitsize (pan_nir_lower_bool_to_bitsize.c) turns
+# each 1-bit compare and bcsel into its _pan form in place; the passes
+# after it rebuild such an instruction with the builder (bi_optimize_late's
+# nir_opt_vectorize joins two 16-bit lanes into one pair,
+# nir_opt_vectorize.c), so every opcode the pass makes is one snir builds.
+# The renaming is pan_nir_lower_bool_to_bitsize.c:166-183. A 1-bit vector
+# of them is also left whole by nir_lower_alu_width before it (bi_vectorize_filter
+# gives 1-bit operations width 0, bifrost_nir.c:174-178) and split by the
+# nir_lower_alu_width after it (:350-351): bvec3 and bvec4 compares,
+# selects and constructors (dEQP-GLES2 equal, not_equal, bool_compare,
+# selection.bvec*, vector_combine).
+flt_pan
+fge_pan
+feq_pan
+fneu_pan
+ilt_pan
+ige_pan
+ieq_pan
+ine_pan
+ult_pan
+uge_pan
+bcsel_pan
+# pan_nir_lower_tex below arch 9 (bi_lower_tex, pan_nir_lower_tex.c:
+# 513-525): an array look-up's layer, rounded to the nearest even integer
+# (the Mali-G31's texture(sampler2DArray, ...)).
+f2u32_rtne

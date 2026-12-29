@@ -1017,6 +1017,92 @@ impl main {
 
 ",
     },
+    Case {
+        /* A matrix local declared with a constructor of two columns read from other matrices (mat_ctor.rs): GLSL's `mat_ctor`, each argument's `mat_ctor_vec` grafted into its column's assignment (`mat_ctor[j] = a`, the index an unsigned `const_temp`), then the copy to the local. */
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision highp float; varying mat2 v_m; uniform mat2 u; uniform float s; void main() { mat2 r = mat2(v_m[0], u[1]); gl_FragColor = vec4(r[0], r[1]); }",
+        partner: "attribute vec4 a_pos; attribute mat2 a_m; varying mat2 v_m; void main() { gl_Position = a_pos; v_m = a_m; }",
+        mesa: "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp uint)
+    32     %1 = load_const (0x00000000)
+                @store_deref (%0, %1 (0x0)) (wrmask=x, access=none)
+    32     %2 = deref_var &const_temp#0 (function_temp int)
+    32     %3 = load_const (0x00000000)
+                @store_deref (%2, %3 (0x0)) (wrmask=x, access=none)
+    32     %4 = deref_var &const_temp#2 (function_temp uint)
+    32     %5 = load_const (0x00000001)
+                @store_deref (%4, %5 (0x1)) (wrmask=x, access=none)
+    32     %6 = deref_var &const_temp#3 (function_temp int)
+    32     %7 = load_const (0x00000001)
+                @store_deref (%6, %7 (0x1)) (wrmask=x, access=none)
+    32     %8 = deref_var &const_temp#4 (function_temp int)
+    32     %9 = load_const (0x00000000)
+                @store_deref (%8, %9 (0x0)) (wrmask=x, access=none)
+    32    %10 = deref_var &const_temp#5 (function_temp int)
+    32    %11 = load_const (0x00000001)
+                @store_deref (%10, %11 (0x1)) (wrmask=x, access=none)
+    32    %12 = deref_var &const_temp (function_temp uint)
+    32    %13 = @load_deref (%12) (access=none)
+    32    %14 = deref_var &mat_ctor (function_temp highp mat2)
+    32    %15 = deref_array &(*%14)[%13] (function_temp highp vec2)  // &mat_ctor[%13]
+    32    %16 = deref_var &const_temp#0 (function_temp int)
+    32    %17 = @load_deref (%16) (access=none)
+    32    %18 = deref_var &v_m (shader_in highp mat2)
+    32    %19 = deref_array &(*%18)[%17] (shader_in highp vec2)  // &v_m[%17]
+    32x2  %20 = @load_deref (%19) (access=none)
+                @store_deref (%15, %20) (wrmask=xy, access=none)
+    32    %21 = deref_var &const_temp#2 (function_temp uint)
+    32    %22 = @load_deref (%21) (access=none)
+    32    %23 = deref_var &mat_ctor (function_temp highp mat2)
+    32    %24 = deref_array &(*%23)[%22] (function_temp highp vec2)  // &mat_ctor[%22]
+    32    %25 = deref_var &const_temp#3 (function_temp int)
+    32    %26 = @load_deref (%25) (access=none)
+    32    %27 = deref_var &u (uniform highp mat2)
+    32    %28 = deref_array &(*%27)[%26] (uniform highp vec2)  // &u[%26]
+    32x2  %29 = @load_deref (%28) (access=none)
+                @store_deref (%24, %29) (wrmask=xy, access=none)
+    32    %30 = deref_var &r (function_temp highp mat2)
+    32    %31 = deref_var &mat_ctor (function_temp highp mat2)
+    32    %32 = load_const (0x00000000 = 0.000000)
+    32    %33 = deref_array &(*%31)[0] (function_temp highp vec2)  // &mat_ctor[0]
+    32    %34 = load_const (0x00000000 = 0.000000)
+    32    %35 = deref_array &(*%30)[0] (function_temp highp vec2)  // &r[0]
+    32x2  %36 = @load_deref (%33) (access=none)
+                @store_deref (%35, %36) (wrmask=xy, access=none)
+    32    %37 = load_const (0x00000001 = 0.000000)
+    32    %38 = deref_array &(*%31)[1] (function_temp highp vec2)  // &mat_ctor[1]
+    32    %39 = load_const (0x00000001 = 0.000000)
+    32    %40 = deref_array &(*%30)[1] (function_temp highp vec2)  // &r[1]
+    32x2  %41 = @load_deref (%38) (access=none)
+                @store_deref (%40, %41) (wrmask=xy, access=none)
+    32    %42 = deref_var &vec_ctor (function_temp highp vec4)
+    32    %43 = deref_var &const_temp#4 (function_temp int)
+    32    %44 = @load_deref (%43) (access=none)
+    32    %45 = deref_var &r (function_temp highp mat2)
+    32    %46 = deref_array &(*%45)[%44] (function_temp highp vec2)  // &r[%44]
+    32x2  %47 = @load_deref (%46) (access=none)
+    32x4  %48 = mov %47.xyxx
+                @store_deref (%42, %48) (wrmask=xy, access=none)
+    32    %49 = deref_var &vec_ctor (function_temp highp vec4)
+    32    %50 = deref_var &const_temp#5 (function_temp int)
+    32    %51 = @load_deref (%50) (access=none)
+    32    %52 = deref_var &r (function_temp highp mat2)
+    32    %53 = deref_array &(*%52)[%51] (function_temp highp vec2)  // &r[%51]
+    32x2  %54 = @load_deref (%53) (access=none)
+    32x4  %55 = mov %54.xxxy
+                @store_deref (%49, %55) (wrmask=zw, access=none)
+    32    %56 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %57 = deref_var &vec_ctor (function_temp highp vec4)
+    32x4  %58 = @load_deref (%57) (access=none)
+                @store_deref (%56, %58) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+
+",
+    },
 ];
 
 /// The translation of each case is Mesa's NIR before
@@ -1071,7 +1157,7 @@ fn matrix_shapes_outside_the_rules_are_refused_by_name() {
     let vs =
         "attribute vec4 a_pos; attribute mat2 a_m; varying mat2 v_m; void main() { gl_Position = a_pos; v_m = a_m; }";
     let cases: &[(&str, &str)] = &[
-        ("mat2 r = mat2(v_m[0], u[1]); gl_FragColor = vec4(r[0], r[1]);", "a matrix constructor"),
+        ("mat2 r = mat2(v_m[0] * 2.0, u[1]); gl_FragColor = vec4(r[0], r[1]);", "a matrix constructor"),
         ("mat2 r = (v_m + u) * u; gl_FragColor = vec4(r[0], r[1]);", "a matrix product whose operands are not"),
         (
             "mat2 r = v_m * (s + 1.0); gl_FragColor = vec4(r[0], r[1]);",

@@ -1,0 +1,4 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+The vertex shader of a pair reduced from dEQP-GLES2.functional.light_amount.1dir (DEQP_ES2_PROGRAMS harvest, VK-GL-CTS 93bca01) for tests/mali_snir_params.rs: a function whose int parameter indexes a uniform structure array of one, called in a loop.

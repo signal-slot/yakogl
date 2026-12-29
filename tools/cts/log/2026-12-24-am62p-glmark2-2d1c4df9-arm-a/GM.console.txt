@@ -1,0 +1,748 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Verdin AM62P console, row GM of tools/cts/common-tree.txt at 2d1c4df9, arm A (the default build, no extra Kconfig line) (slice 2026-12-24-am62p-glmark2-2d1c4df9-arm-a): the console.txt board.sh wrote (times are the host capture clock)
+23:39:55 [  160.066570] watchdog: watchdog0: watchdog did not stop!
+23:39:55 [  160.343047] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+23:39:55 [  160.352810] watchdog: watchdog0: watchdog did not stop!
+23:39:55 [  160.467949] failed to disconnect on suspend
+23:39:55 [  160.474236] reboot: Restarting system
+23:39:55 :
+23:39:55 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+23:39:55 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+23:39:55 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+23:39:55 SPL initial stack usage: 17088 bytes
+23:39:55 Trying to boot from MMC1
+23:39:55 Authentication passed
+23:39:55 Authentication passed
+23:39:55 Authentication passed
+23:39:55 Loading Environment from nowhere... OK
+23:39:55 init_env from device 9 not supported!
+23:39:55 Authentication passed
+23:39:55 Authentication passed
+23:39:55 Starting ATF on ARM64 core...
+23:39:55 
+23:39:55 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+23:39:55 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+23:39:55 
+23:39:55 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+23:39:55 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+23:39:55 SPL initial stack usage: 1920 bytes
+23:39:55 HW CFG: 0x00
+23:39:55 Trying to boot from MMC1
+23:39:55 Authentication passed
+23:39:55 Authentication passed
+23:39:55 
+23:39:55 
+23:39:55 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+23:39:55 
+23:39:55 SoC:   AM62PX SR1.0 HS-FS
+23:39:55 DRAM:  2 GiB
+23:39:55 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+23:39:55 Core:  161 devices, 34 uclasses, devicetree: separate
+23:39:55 MMC:   <userhost>: 0, <userhost>: 1
+23:39:55 Loading Environment from MMC... OK
+23:39:55 In:    serial@2800000
+23:39:55 Out:   serial@2800000
+23:39:55 Err:   serial@2800000
+23:39:55 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+23:39:55 Serial#: <serial>
+23:39:55 Carrier: Toradex Dahlia V1.1C, Serial# <serial>
+23:39:55 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+23:39:55 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for <userhost>: addr 7
+23:39:55 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+23:39:55 
+23:39:55 Hit any key to stop autoboot:  0 
+23:39:55 yakogl-netboot: once=GM-63767c278f4a97fa-1798155507
+23:39:55 Saving Environment to MMC... Writing to MMC(0)... OK
+23:39:55 yakogl-netboot: cleared
+23:39:55 14022520 bytes read in 98 ms (136.5 MiB/s)
+23:39:55 yakogl-netboot: go 0x82000000
+23:39:55 ## Starting application at 0x82000000 ...
+23:39:55 sample: build tree=2d1c4df9f table=6c5b8a70
+23:39:55 I: rti_arm: armed preload 0xef rate 32768 Hz: expiry 60000 ms, fed for 900 s
+23:39:55 board: watchdog armed
+23:39:55 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+23:39:55 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+23:39:55 I: VP clock source 51200000 Hz (pixel clock 51200000 Hz)
+23:39:55 I: DSS rev 0x64040901
+23:39:55 I: DSS ready: VP2 1024x600 @ 51200000 Hz, safety layer ARGB8888 at 0x848de000
+23:39:55 I: TISCI: power domain 237 on
+23:39:55 I: TISCI: power domain 242 on
+23:39:55 I: TISCI: GPU clock 237/3 = 800000000 Hz
+23:39:55 I: TISCI: GPU clock 237/3 runs at 800000000 Hz
+23:39:55 I: GPU regs 0xfd80000 (512 KiB) mapped at 0xfd80000
+23:39:55 I: CORE_ID = 0x002400350068031c -> BVNC 36.53.104.796
+23:39:55 I: PowerVR BXS-4-64 MC1 alive (BVNC 36.53.104.796)
+23:39:55 I: GPU bring-up milestone 1 complete (power + BVNC readback)
+23:39:55 I: GPU core clock measured: 800 MHz (CR_TIMER 31252 ticks in 10 ms)
+23:39:55 I: GPU carveout phys 0xa0000000 (256 MiB) mapped at 0x91e00000
+23:39:55 I: DDK FW: code@0x0 (196608 B), data@0x80000 (135168 B), objs from 0xc0000
+23:39:55 I: DDK FW: 229376-byte image for DDK 25.2 loaded (code 0x0, data 0x80000, rodata 0xa0000)
+23:39:55 I: runtime cfg: ActivePMLatency 5 ms
+23:39:55 I: FWIF structs built (KCCB/FWCCB/sysinit/osinit); heap used to 0xd8d28
+23:39:55 I: MMU: FW heap mapped (4096 KiB main + 192 KiB config of the 32 MiB window), PC root phys=0xa0430000
+23:39:55 I: M3 complete (MMU + FW load + FWIF structs). Booting FW core...
+23:39:55 I: FW boot: firmware_started=0x1 after ~1 ms
+23:39:55 I: GPU bring-up milestone 4 complete (firmware booted)
+23:39:55 I: DDK FW: skipping open-FW healthcheck; render KICK drives the FW
+23:39:55 I: render: scaffolding built; awaiting final cmd_transfer regs (pvr_render_regs.h) before first GPU draw
+23:39:55 I: DSI host reset: TISCI devices 231 and 238 off and on
+23:39:55 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+23:39:55 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+23:39:55 I: D-PHY: 307812500 bit/s per lane, band 5
+23:39:55 I: DSI link up: 4 lanes, sync events, line 4047 B, 307812500 bit/s per lane
+23:39:55 I: sn65dsi8x: ID "58ISD" rev 0x01 (attempt 1)
+23:39:55 I: sn65dsi8x: up, DSI 153600 kHz (range 0x1e), LVDS 51200 kHz = /3 (range 1), fmt 0x68
+23:39:55 I: sn65dsi8x: link clean (IRQ_STAT 0x00)
+23:39:55 W: display link: attempt 1, bridge 0a=0x83 e0=0x00 e1=0x00 e5=0x00, DSI MCTL_MAIN_STS=0x0000003f VID_MODE_STS=0x00000001 reset=yes
+23:39:55 W: bridge up, video on, IRQ_STAT 0x00, at 298 ms
+23:39:55 W: backlight on at 302 ms
+23:39:55 I: SN65DSI8x up: lvds range 1, dsi range 30, div 2, fmt 0x68, IRQ_STAT 0x00
+23:39:55 *** Booting Zephyr OS build af17c0c8aa2a ***
+23:39:55 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+23:39:55 Secondary CPU core 1 (MPID:0x1) is up
+23:39:55 Secondary CPU core 2 (MPID:0x2) is up
+23:39:55 Secondary CPU core 3 (MPID:0x3) is up
+23:39:55 glmark2: upstream 22c527cb0556f3a1ac4445aaa52cc532760928d5 (2023.01), size 800x600, args ""
+23:39:55 glmark2: window 800x600, stride 3200, 4 bytes a pixel
+23:39:55 E: invalid file name!!
+23:39:55 I: freelist grow pool: 16384 pages (64 MiB) at phys 0xa0858000
+23:39:55 I: render: parameter buffer: carveout 256 MiB -> 2048 pages listed, 18432 max, grow 1024, pool 16384 pages
+23:39:55 I: freelist id=1 np=2048 max=18432 backing=2048 fpm=0 ebase=16384 arr.gpu=0xfa00000000 pages_phys=0xa4858000 cur_dev=0xfa00010000 pfn[16384]=0x000a4858 pfn[18431]=0x000a5057
+23:39:55 I: freelist id=2 np=2048 max=18432 backing=2048 fpm=0 ebase=16384 arr.gpu=0xfa00014000 pages_phys=0xa506c000 cur_dev=0xfa00024000 pfn[16384]=0x000a506c pfn[18431]=0x000a586b
+23:39:55 I: freelist id=3 np=26 max=32 backing=26 fpm=0 ebase=4 arr.gpu=0xfa00028000 pages_phys=0xa5880000 cur_dev=0xfa00028010 pfn[4]=0x000a5880 pfn[31]=0x00000000
+23:39:55 I: render: pds0: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 f4000002 | @0x80: f0080101 f0090201  usc0: 0580a044 ff000000 00000000 00000000
+23:39:55 I: render: init ok (PB@0x8000000000 border@0x8000200000 eot_usc_off=0x1000 gen_b=0x5234000 pds_b=0x1000 usc_b=0xb000)
+23:39:55 I: osal(zephyr): ready (regs=0xfd80000)
+23:39:55 I: pvr_backend: init ok (pds arena off 0x1000, gen arena 0x804ff00000, vdm 0x8005234000, clear_fs off 0xd000)
+23:39:55 =======================================================
+23:39:55     glmark2 2023.01
+23:39:55 =======================================================
+23:39:55     OpenGL Information
+23:39:55     GL_VENDOR:      Signal Slot
+23:39:55     GL_RENDERER:    PowerVR BXS-4-64 (YakoGL)
+23:39:55     GL_VERSION:     OpenGL ES 2.0 YakoGL
+23:39:55     Surface Config: buf=32 r=8 g=8 b=8 a=8 depth=24 stencil=8 samples=0
+23:39:55     Surface Size:   800x600 windowed
+23:39:55 =======================================================
+23:39:55 glmark2-mem: entry 0 before setup: osal(zephyr) mem: pool handed out 94281728, free in the lists 0, live 94281728 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:39:55 I: render: hc dwords: 00000000 0257031f 00000088 00000000 00000088 00000000 00000000 00002000 00025031 0000008c 00000000 00380000 00280000 00000000 00000000 00000000
+23:39:55 I: render: hrt[0]: 0002c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:39:55 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:39:55 I: render: hrt[16]: 00000000 400e9d00 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:39:55 I: render: hrt[24]: 00000000 00000000 0545c000 00000080 00000000 00000000 00000000 00000000
+23:39:55 I: render: hrt[32]: 00000000 00000000 00000000 00000000 05458000 00000080 0546e000 00000080
+23:39:55 I: render: hrt[40]: 0545e000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:39:55 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:39:55 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:39:55 I: render: HWRT 800x600 x1 te_screen=0x00025031 mtile1=0x00380000 mtile2=0x00280000 isp_mtile=0x000e000a stride=140 rgn=560 tpc=8192 teaa=0
+23:39:55 [build] use-vbo=false:I: render: hc dwords: 00000000 0257031f 00000088 00000000 00000088 00000000 00000000 00002000 00025031 0000008c 00000000 00380000 00280000 00000000 00000000 00000000
+23:39:55 I: render: hrt[0]: 00030000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:39:55 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:39:55 I: render: hrt[16]: 00000000 400e9e80 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:39:55 I: render: hrt[24]: 00000000 00000000 05502000 00000080 00000000 00000000 00000000 00000000
+23:39:55 I: render: hrt[32]: 00000000 00000000 00000000 00000000 054fe000 00000080 05514000 00000080
+23:39:55 I: render: hrt[40]: 05504000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:39:55 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:39:55 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:39:55 I: render: HWRT 800x600 x1 te_screen=0x00025031 mtile1=0x00380000 mtile2=0x00280000 isp_mtile=0x000e000a stride=140 rgn=560 tpc=8192 teaa=0
+23:39:55 glmark2: the window is double-buffered by EGL (shown by the swap)
+23:41:48  FPS: 175 FrameTime: 5.717 ms
+23:41:48 glmark2-frame: [build] use-vbo=false: 1751 frames; us per frame: gl 5581, swap 124, show 3, other 2, frame 5710; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 5.694 ms
+23:41:48 glmark2-steps: [build] use-vbo=false: us per frame: program 12, uniforms 2, attribs 327, textures 3, state 1, back rest 3, back ds 8, back textures 1, back frame 13, back uniforms 6, back vertex 5138, back emit 21; sum 5540; untimed laps 0
+23:41:48 glmark2-counters: [build] use-vbo=false: frames 1751 kicks 1751 waits 1 draws 3502 tiles 3326900 reposts 0 wait_timeouts 0
+23:41:48 glmark2-picture: [build] use-vbo=false: 800x600; probes c a4a4a4ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 24bf, crc16q 0b66; mean 12 12 12; black no
+23:41:48 glmark2-mem: entry 0 end: osal(zephyr) mem: pool handed out 108646400, free in the lists 28672, live 108617728 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:41:48 glmark2-mem: entry 1 before setup: osal(zephyr) mem: pool handed out 108646400, free in the lists 28672, live 108617728 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:41:48 [build] use-vbo=true:I: eglSwapBuffers: the display held every window buffer; the swap waited for one to be free
+23:41:48  FPS: 1077 FrameTime: 0.929 ms
+23:41:48 glmark2-frame: [build] use-vbo=true: 10772 frames; us per frame: gl 45, swap 882, show 0, other 0, frame 927; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 0.945 ms
+23:41:48 glmark2-steps: [build] use-vbo=true: us per frame: program 3, uniforms 0, attribs 1, textures 0, state 0, back rest 1, back ds 1, back textures 0, back frame 4, back uniforms 3, back vertex 3, back emit 9; sum 30; untimed laps 0
+23:41:48 glmark2-counters: [build] use-vbo=true: frames 10772 kicks 10772 waits 10770 draws 21544 tiles 20466800 reposts 0 wait_timeouts 0
+23:41:48 glmark2-picture: [build] use-vbo=true: 800x600; probes c a4a4a4ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 b811, crc16q c9d4; mean 12 12 12; black no
+23:41:48 glmark2-mem: entry 1 end: osal(zephyr) mem: pool handed out 109170688, free in the lists 552960, live 108617728 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:41:48 glmark2-mem: entry 2 before setup: osal(zephyr) mem: pool handed out 109170688, free in the lists 552960, live 108617728 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:41:48 [texture] texture-filter=nearest: FPS: 1141 FrameTime: 0.877 ms
+23:41:48 glmark2-frame: [texture] texture-filter=nearest: 11415 frames; us per frame: gl 55, swap 819, show 0, other 1, frame 875; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 0.772 ms
+23:41:48 glmark2-steps: [texture] texture-filter=nearest: us per frame: program 5, uniforms 0, attribs 2, textures 2, state 0, back rest 1, back ds 1, back textures 2, back frame 4, back uniforms 4, back vertex 3, back emit 9; sum 38; untimed laps 0
+23:41:48 glmark2-counters: [texture] texture-filter=nearest: frames 11415 kicks 11415 waits 11413 draws 22830 tiles 21688500 reposts 0 wait_timeouts 0
+23:41:48 glmark2-picture: [texture] texture-filter=nearest: 800x600; probes c 2b2d2dff, tl 181a1aff, tr 000000ff, bl 050404ff, br 000000ff; crc16 6924, crc16q 4a94; mean 14 14 14; black no
+23:41:48 glmark2-mem: entry 2 end: osal(zephyr) mem: pool handed out 109174784, free in the lists 557056, live 108617728 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:41:48 glmark2-mem: entry 3 before setup: osal(zephyr) mem: pool handed out 109174784, free in the lists 557056, live 108617728 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:41:48 [texture] texture-filter=linear: FPS: 1125 FrameTime: 0.889 ms
+23:41:48 glmark2-frame: [texture] texture-filter=linear: 11254 frames; us per frame: gl 55, swap 831, show 0, other 1, frame 887; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 0.812 ms
+23:41:48 glmark2-steps: [texture] texture-filter=linear: us per frame: program 5, uniforms 0, attribs 2, textures 2, state 0, back rest 1, back ds 1, back textures 2, back frame 4, back uniforms 4, back vertex 3, back emit 9; sum 38; untimed laps 0
+23:41:48 glmark2-counters: [texture] texture-filter=linear: frames 11254 kicks 11254 waits 11251 draws 22508 tiles 21382600 reposts 0 wait_timeouts 0
+23:41:48 glmark2-picture: [texture] texture-filter=linear: 800x600; probes c 2d2e2eff, tl 191b1bff, tr 000000ff, bl 050404ff, br 000000ff; crc16 1909, crc16q 74d2; mean 14 14 14; black no
+23:41:48 glmark2-mem: entry 3 end: osal(zephyr) mem: pool handed out 109174784, free in the lists 557056, live 108617728 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:41:48 glmark2-mem: entry 4 before setup: osal(zephyr) mem: pool handed out 109174784, free in the lists 557056, live 108617728 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:41:48 I: render: hc dwords: 00000000 00ff00ff 00000088 00000000 00000088 00000000 00000000 00000200 0000f00f 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+23:41:48 I: render: hrt[0]: 00034000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:41:48 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:41:48 I: render: hrt[16]: 00000000 400ea000 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:41:48 I: render: hrt[24]: 00000000 00000000 05599000 00000080 00000000 00000000 00000000 00000000
+23:41:48 I: render: hrt[32]: 00000000 00000000 00000000 00000000 05595000 00000080 055ab000 00000080
+23:41:48 I: render: hrt[40]: 0559b000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:41:48 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:41:48 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:41:48 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+23:41:48 I: render: hc dwords: 00000000 00ff00ff 00000088 00000000 00000088 00000000 00000000 00000200 0000f00f 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+23:41:48 I: render: hrt[0]: 00038000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:41:48 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:41:48 I: render: hrt[16]: 00000000 400ea180 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:41:48 I: render: hrt[24]: 00000000 00000000 055b0000 00000080 00000000 00000000 00000000 00000000
+23:41:48 I: render: hrt[32]: 00000000 00000000 00000000 00000000 055ac000 00000080 055c2000 00000080
+23:41:48 I: render: hrt[40]: 055b2000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:41:48 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:41:48 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:41:48 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+23:41:48 I: render: hc dwords: 00000000 00ff00ff 00000088 00000000 00000088 00000000 00000000 00000200 0000f00f 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+23:41:48 I: render: hrt[0]: 0003c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:41:48 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:41:48 I: render: hrt[16]: 00000000 400ea300 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:41:48 I: render: hrt[24]: 00000000 00000000 055c7000 00000080 00000000 00000000 00000000 00000000
+23:41:48 I: render: hrt[32]: 00000000 00000000 00000000 00000000 055c3000 00000080 055d9000 00000080
+23:41:48 I: render: hrt[40]: 055c9000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:41:48 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:41:48 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:41:48 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+23:41:48 I: render: hc dwords: 00000000 00ff00ff 00000088 00000000 00000088 00000000 00000000 00000200 0000f00f 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+23:41:48 I: render: hrt[0]: 00040000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:41:48 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:41:48 I: render: hrt[16]: 00000000 400ea480 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:41:48 I: render: hrt[24]: 00000000 00000000 055de000 00000080 00000000 00000000 00000000 00000000
+23:41:48 I: render: hrt[32]: 00000000 00000000 00000000 00000000 055da000 00000080 055f0000 00000080
+23:41:48 I: render: hrt[40]: 055e0000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:41:48 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:41:48 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:41:48 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+23:41:48 I: pvr_backend: the GPU made levels 1..=9 of the 10-level chain of a 512x512 texture, the GL core the rest
+23:41:48 [texture] texture-filter=mipmap: FPS: 1074 FrameTime: 0.931 ms
+23:41:48 glmark2-frame: [texture] texture-filter=mipmap: 10747 frames; us per frame: gl 54, swap 875, show 0, other 0, frame 929; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 0.918 ms
+23:41:48 glmark2-steps: [texture] texture-filter=mipmap: us per frame: program 4, uniforms 0, attribs 2, textures 2, state 0, back rest 1, back ds 1, back textures 2, back frame 4, back uniforms 4, back vertex 3, back emit 9; sum 36; untimed laps 0
+23:41:48 glmark2-counters: [texture] texture-filter=mipmap: frames 10747 kicks 10747 waits 10744 draws 21494 tiles 20419300 reposts 0 wait_timeouts 0
+23:41:48 glmark2-picture: [texture] texture-filter=mipmap: 800x600; probes c 2d2e2eff, tl 1b1d1dff, tr 000000ff, bl 050404ff, br 000000ff; crc16 2b2e, crc16q 5eb7; mean 14 14 14; black no
+23:41:48 glmark2-mem: entry 4 end: osal(zephyr) mem: pool handed out 109617152, free in the lists 557056, live 109060096 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:41:48 glmark2-mem: entry 5 before setup: osal(zephyr) mem: pool handed out 109617152, free in the lists 557056, live 109060096 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:41:48 [shading] shading=gouraud:I: yakogl: program 2 has no uniform 'ModelViewMatrix'
+23:41:48  FPS: 931 FrameTime: 1.075 ms
+23:41:48 glmark2-frame: [shading] shading=gouraud: 9310 frames; us per frame: gl 46, swap 1027, show 0, other 0, frame 1073; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 1.150 ms
+23:41:48 glmark2-steps: [shading] shading=gouraud: us per frame: program 3, uniforms 0, attribs 1, textures 0, state 0, back rest 1, back ds 1, back textures 0, back frame 4, back uniforms 3, back vertex 3, back emit 9; sum 30; untimed laps 0
+23:41:48 glmark2-counters: [shading] shading=gouraud: frames 9310 kicks 9310 waits 9308 draws 18620 tiles 17689000 reposts 0 wait_timeouts 0
+23:41:48 glmark2-picture: [shading] shading=gouraud: 800x600; probes c 0000c9ff, tl 000000ff, tr 000000ff, bl 000012ff, br 00008eff; crc16 6702, crc16q 9304; mean 0 0 16; black no
+23:41:48 glmark2-mem: entry 5 end: osal(zephyr) mem: pool handed out 109707264, free in the lists 602112, live 109105152 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:41:48 glmark2-mem: entry 6 before setup: osal(zephyr) mem: pool handed out 109707264, free in the lists 602112, live 109105152 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:41:48 [shading] shading=blinn-phong-inf:I: yakogl: program 2 has no uniform 'ModelViewMatrix'
+23:41:48  FPS: 671 FrameTime: 1.491 ms
+23:41:48 glmark2-frame: [shading] shading=blinn-phong-inf: 6713 frames; us per frame: gl 46, swap 1442, show 0, other 0, frame 1488; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 1.655 ms
+23:41:48 glmark2-steps: [shading] shading=blinn-phong-inf: us per frame: program 3, uniforms 0, attribs 1, textures 0, state 0, back rest 1, back ds 1, back textures 0, back frame 4, back uniforms 3, back vertex 3, back emit 9; sum 30; untimed laps 0
+23:41:48 glmark2-counters: [shading] shading=blinn-phong-inf: frames 6713 kicks 6713 waits 6711 draws 13426 tiles 12754700 reposts 0 wait_timeouts 0
+23:41:48 glmark2-picture: [shading] shading=blinn-phong-inf: 800x600; probes c 1a1abaff, tl 000000ff, tr 000000ff, bl 1a1a24ff, br 1a1a8cff; crc16 716b, crc16q ff01; mean 5 5 18; black no
+23:41:48 glmark2-mem: entry 6 end: osal(zephyr) mem: pool handed out 109707264, free in the lists 602112, live 109105152 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:41:48 glmark2-mem: entry 7 before setup: osal(zephyr) mem: pool handed out 109707264, free in the lists 602112, live 109105152 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:41:48 [shading] shading=phong: FPS: 515 FrameTime: 1.943 ms
+23:41:48 glmark2-frame: [shading] shading=phong: 5151 frames; us per frame: gl 46, swap 1893, show 0, other 1, frame 1940; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 2.144 ms
+23:41:48 glmark2-steps: [shading] shading=phong: us per frame: program 3, uniforms 0, attribs 1, textures 1, state 0, back rest 1, back ds 1, back textures 0, back frame 4, back uniforms 3, back vertex 3, back emit 9; sum 31; untimed laps 0
+23:41:48 glmark2-counters: [shading] shading=phong: frames 5151 kicks 5151 waits 5149 draws 10302 tiles 9786900 reposts 0 wait_timeouts 0
+23:41:48 glmark2-picture: [shading] shading=phong: 800x600; probes c 0505a2ff, tl 000000ff, tr 000000ff, bl 050586ff, br 0505bfff; crc16 3b2f, crc16q 4d63; mean 1 1 28; black no
+23:41:48 glmark2-mem: entry 7 end: osal(zephyr) mem: pool handed out 109707264, free in the lists 602112, live 109105152 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:41:48 glmark2-mem: entry 8 before setup: osal(zephyr) mem: pool handed out 109707264, free in the lists 602112, live 109105152 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:41:48 [shading] shading=cel: FPS: 434 FrameTime: 2.309 ms
+23:41:48 glmark2-frame: [shading] shading=cel: 4336 frames; us per frame: gl 46, swap 2258, show 0, other 1, frame 2305; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 2.548 ms
+23:41:48 glmark2-steps: [shading] shading=cel: us per frame: program 3, uniforms 0, attribs 1, textures 1, state 0, back rest 1, back ds 1, back textures 0, back frame 4, back uniforms 3, back vertex 3, back emit 9; sum 31; untimed laps 0
+23:41:48 glmark2-counters: [shading] shading=cel: frames 4336 kicks 4336 waits 4334 draws 8672 tiles 8238400 reposts 0 wait_timeouts 0
+23:41:48 glmark2-picture: [shading] shading=cel: 800x600; probes c 009900ff, tl 000000ff, tr 000000ff, bl 009900ff, br 009900ff; crc16 0f93, crc16q 0c5a; mean 0 25 0; black no
+23:41:48 glmark2-mem: entry 8 end: osal(zephyr) mem: pool handed out 109707264, free in the lists 602112, live 109105152 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:41:48 glmark2-mem: entry 9 before setup: osal(zephyr) mem: pool handed out 109707264, free in the lists 602112, live 109105152 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:41:48 I: yakogl: program 2 has no uniform 'NormalMap'
+23:41:48 I: yakogl: program 2 has no uniform 'HeightMap'
+23:41:48 [bump] bump-render=high-poly: FPS: 404 FrameTime: 2.479 ms
+23:41:48 glmark2-frame: [bump] bump-render=high-poly: 4039 frames; us per frame: gl 58, swap 2416, show 0, other 1, frame 2475; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 2.527 ms
+23:41:48 glmark2-steps: [bump] bump-render=high-poly: us per frame: program 3, uniforms 0, attribs 1, textures 1, state 0, back rest 2, back ds 1, back textures 1, back frame 4, back uniforms 6, back vertex 5, back emit 13; sum 43; untimed laps 0
+23:42:47 glmark2-counters: [bump] bump-render=high-poly: frames 4039 kicks 4039 waits 4037 draws 16156 tiles 7674100 reposts 0 wait_timeouts 0
+23:42:47 glmark2-picture: [bump] bump-render=high-poly: 800x600; probes c a0a0a0ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 2c09, crc16q 8870; mean 15 15 15; black no
+23:42:47 glmark2-mem: entry 9 end: osal(zephyr) mem: pool handed out 109707264, free in the lists 561152, live 109146112 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:42:47 glmark2-mem: entry 10 before setup: osal(zephyr) mem: pool handed out 109707264, free in the lists 561152, live 109146112 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:42:47 I: yakogl: program 2 has no uniform 'HeightMap'
+23:42:47 [bump] bump-render=normals: FPS: 944 FrameTime: 1.059 ms
+23:42:47 glmark2-frame: [bump] bump-render=normals: 9447 frames; us per frame: gl 53, swap 1004, show 0, other 0, frame 1057; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 1.097 ms
+23:42:47 glmark2-steps: [bump] bump-render=normals: us per frame: program 6, uniforms 0, attribs 1, textures 2, state 0, back rest 1, back ds 1, back textures 2, back frame 4, back uniforms 4, back vertex 3, back emit 9; sum 37; untimed laps 0
+23:42:47 glmark2-counters: [bump] bump-render=normals: frames 9447 kicks 9447 waits 9444 draws 18894 tiles 17949300 reposts 0 wait_timeouts 0
+23:42:47 glmark2-picture: [bump] bump-render=normals: 800x600; probes c abababff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 70ea, crc16q 48e9; mean 15 15 15; black no
+23:42:47 glmark2-mem: entry 10 end: osal(zephyr) mem: pool handed out 109707264, free in the lists 561152, live 109146112 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:42:47 glmark2-mem: entry 11 before setup: osal(zephyr) mem: pool handed out 109707264, free in the lists 561152, live 109146112 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:42:47 I: yakogl: program 2 has no uniform 'NormalMap'
+23:42:47 [bump] bump-render=height: FPS: 793 FrameTime: 1.262 ms
+23:42:47 glmark2-frame: [bump] bump-render=height: 7932 frames; us per frame: gl 58, swap 1201, show 0, other 1, frame 1260; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 1.325 ms
+23:42:47 glmark2-steps: [bump] bump-render=height: us per frame: program 6, uniforms 0, attribs 2, textures 2, state 0, back rest 1, back ds 1, back textures 2, back frame 4, back uniforms 4, back vertex 3, back emit 10; sum 41; untimed laps 0
+23:42:47 glmark2-counters: [bump] bump-render=height: frames 7932 kicks 7932 waits 7929 draws 15864 tiles 15070800 reposts 0 wait_timeouts 0
+23:42:47 glmark2-picture: [bump] bump-render=height: 800x600; probes c 989898ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 fa03, crc16q 404f; mean 15 15 15; black no
+23:42:47 glmark2-mem: entry 11 end: osal(zephyr) mem: pool handed out 109707264, free in the lists 561152, live 109146112 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:42:47 glmark2-mem: entry 12 before setup: osal(zephyr) mem: pool handed out 109707264, free in the lists 561152, live 109146112 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:42:47 [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: FPS: 352 FrameTime: 2.847 ms
+23:42:47 glmark2-frame: [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: 3516 frames; us per frame: gl 41, swap 2800, show 0, other 2, frame 2843; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 2.844 ms
+23:42:47 glmark2-steps: [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: us per frame: program 3, uniforms 0, attribs 1, textures 2, state 0, back rest 1, back ds 1, back textures 1, back frame 4, back uniforms 2, back vertex 3, back emit 9; sum 32; untimed laps 0
+23:42:47 glmark2-counters: [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: frames 3516 kicks 3516 waits 3515 draws 7032 tiles 6680400 reposts 0 wait_timeouts 0
+23:42:47 glmark2-picture: [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 2116, crc16q e900; mean 0 0 1; black no
+23:42:47 glmark2-mem: entry 12 end: osal(zephyr) mem: pool handed out 109707264, free in the lists 561152, live 109146112 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:42:47 glmark2-mem: entry 13 before setup: osal(zephyr) mem: pool handed out 109707264, free in the lists 561152, live 109146112 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:42:47 [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: FPS: 224 FrameTime: 4.475 ms
+23:42:47 glmark2-frame: [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: 2239 frames; us per frame: gl 42, swap 4423, show 0, other 0, frame 4465; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 4.468 ms
+23:42:47 glmark2-steps: [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: us per frame: program 3, uniforms 0, attribs 1, textures 2, state 0, back rest 1, back ds 1, back textures 1, back frame 4, back uniforms 2, back vertex 3, back emit 9; sum 33; untimed laps 0
+23:42:47 glmark2-counters: [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: frames 2239 kicks 2239 waits 2237 draws 4478 tiles 4254100 reposts 0 wait_timeouts 0
+23:42:47 glmark2-picture: [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: 800x600; probes c ffffffff, tl ffffffff, tr ffffffff, bl ffffffff, br ffffffff; crc16 e4c5, crc16q 2953; mean 231 233 221; black no
+23:42:47 glmark2-mem: entry 13 end: osal(zephyr) mem: pool handed out 109707264, free in the lists 561152, live 109146112 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:42:47 glmark2-mem: entry 14 before setup: osal(zephyr) mem: pool handed out 109707264, free in the lists 561152, live 109146112 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:42:47 [pulsar] light=false:quads=5:texture=false: FPS: 978 FrameTime: 1.023 ms
+23:42:47 glmark2-frame: [pulsar] light=false:quads=5:texture=false: 9784 frames; us per frame: gl 160, swap 860, show 0, other 1, frame 1021; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 1.057 ms
+23:42:47 glmark2-steps: [pulsar] light=false:quads=5:texture=false: us per frame: program 16, uniforms 3, attribs 7, textures 4, state 2, back rest 4, back ds 3, back textures 2, back frame 6, back uniforms 12, back vertex 16, back emit 20; sum 100; untimed laps 0
+23:42:47 glmark2-counters: [pulsar] light=false:quads=5:texture=false: frames 9784 kicks 9784 waits 9782 draws 58704 tiles 18589600 reposts 0 wait_timeouts 0
+23:42:47 glmark2-picture: [pulsar] light=false:quads=5:texture=false: 800x600; probes c 700170ff, tl 5a0313ff, tr 000000ff, bl 000000ff, br 811b4dff; crc16 cef1, crc16q f8c9; mean 48 32 45; black no
+23:42:47 glmark2-mem: entry 14 end: osal(zephyr) mem: pool handed out 109707264, free in the lists 561152, live 109146112 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:42:47 glmark2-mem: entry 15 before setup: osal(zephyr) mem: pool handed out 109707264, free in the lists 561152, live 109146112 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:42:47 I: render: hc dwords: 00000000 00d100d1 00000088 00000000 00000088 00000000 00000000 00000200 0000d00d 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+23:42:47 I: render: hrt[0]: 00044000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[16]: 00000000 400ea600 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:42:47 I: render: hrt[24]: 00000000 00000000 0560b000 00000080 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[32]: 00000000 00000000 00000000 00000000 05607000 00000080 0561d000 00000080
+23:42:47 I: render: hrt[40]: 0560d000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: HWRT 210x210 x1 te_screen=0x0000d00d mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+23:42:47 I: render: hc dwords: 00000000 00d100d1 00000088 00000000 00000088 00000000 00000000 00000200 0000d00d 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+23:42:47 I: render: hrt[0]: 00048000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[16]: 00000000 400ea780 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:42:47 I: render: hrt[24]: 00000000 00000000 05622000 00000080 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[32]: 00000000 00000000 00000000 00000000 0561e000 00000080 05634000 00000080
+23:42:47 I: render: hrt[40]: 05624000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: HWRT 210x210 x1 te_screen=0x0000d00d mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+23:42:47 [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4:I: render: hc dwords: 00000000 0257031f 00000088 00000000 00000088 00000000 00000000 00002000 00025031 0000008c 00000000 00380000 00280000 00000000 00000000 00000000
+23:42:47 I: render: hrt[0]: 0004c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[16]: 00000000 400ea900 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:42:47 I: render: hrt[24]: 00000000 00000000 056bd000 00000080 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[32]: 00000000 00000000 00000000 00000000 056b9000 00000080 056cf000 00000080
+23:42:47 I: render: hrt[40]: 056bf000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: HWRT 800x600 x1 te_screen=0x00025031 mtile1=0x00380000 mtile2=0x00280000 isp_mtile=0x000e000a stride=140 rgn=560 tpc=8192 teaa=0
+23:42:47 I: render: hc dwords: 00000000 0257031f 00000088 00000000 00000088 00000000 00000000 00002000 00025031 0000008c 00000000 00380000 00280000 00000000 00000000 00000000
+23:42:47 I: render: hrt[0]: 00050000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[16]: 00000000 400eaa80 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:42:47 I: render: hrt[24]: 00000000 00000000 056d4000 00000080 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[32]: 00000000 00000000 00000000 00000000 056d0000 00000080 056e6000 00000080
+23:42:47 I: render: hrt[40]: 056d6000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: HWRT 800x600 x1 te_screen=0x00025031 mtile1=0x00380000 mtile2=0x00280000 isp_mtile=0x000e000a stride=140 rgn=560 tpc=8192 teaa=0
+23:42:47  FPS: 73 FrameTime: 13.863 ms
+23:42:47 glmark2-frame: [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: 723 frames; us per frame: gl 13694, swap 142, show 0, other 1, frame 13837; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 13.548 ms
+23:42:47 glmark2-steps: [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: us per frame: program 60, uniforms 10, attribs 26, textures 36, state 8, back rest 13, back ds 11, back textures 34, back frame 13141, back uniforms 36, back vertex 53, back emit 109; sum 13544; untimed laps 0
+23:42:47 glmark2-counters: [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: frames 723 kicks 7954 waits 7946 draws 17355 tiles 10184632 reposts 0 wait_timeouts 0
+23:42:47 glmark2-picture: [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: 800x600; probes c ffffffff, tl 919191ff, tr c0c0c0ff, bl ffffffff, br ffffffff; crc16 87fe, crc16q 7951; mean 205 211 190; black no
+23:42:47 glmark2-mem: entry 15 end: osal(zephyr) mem: pool handed out 110759936, free in the lists 1171456, live 109588480 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:42:47 glmark2-mem: entry 16 before setup: osal(zephyr) mem: pool handed out 110759936, free in the lists 1171456, live 109588480 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:42:47 I: render: hc dwords: 00000000 001300bd 00000088 00000000 00000088 00000000 00000000 00000200 0000100b 00000008 00000000 00100000 00080000 00000000 00000000 00000000
+23:42:47 I: render: hrt[0]: 00054000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[16]: 00000000 400eac00 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:42:47 I: render: hrt[24]: 00000000 00000000 056eb000 00000080 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[32]: 00000000 00000000 00000000 00000000 056e7000 00000080 056fd000 00000080
+23:42:47 I: render: hrt[40]: 056ed000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: HWRT 190x20 x1 te_screen=0x0000100b mtile1=0x00100000 mtile2=0x00080000 isp_mtile=0x00040002 stride=8 rgn=32 tpc=512 teaa=0
+23:42:47 I: render: hc dwords: 00000000 001300bd 00000088 00000000 00000088 00000000 00000000 00000200 0000100b 00000008 00000000 00100000 00080000 00000000 00000000 00000000
+23:42:47 I: render: hrt[0]: 00058000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[16]: 00000000 400ead80 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:42:47 I: render: hrt[24]: 00000000 00000000 05702000 00000080 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[32]: 00000000 00000000 00000000 00000000 056fe000 00000080 05714000 00000080
+23:42:47 I: render: hrt[40]: 05704000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: HWRT 190x20 x1 te_screen=0x0000100b mtile1=0x00100000 mtile2=0x00080000 isp_mtile=0x00040002 stride=8 rgn=32 tpc=512 teaa=0
+23:42:47 I: render: hc dwords: 00000000 00130013 00000088 00000000 00000088 00000000 00000000 00000080 00001001 00000004 00000000 00080000 00080000 00000000 00000000 00000000
+23:42:47 I: render: hrt[0]: 0005c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[16]: 00000000 400eaf00 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:42:47 I: render: hrt[24]: 00000000 00000000 05719000 00000080 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[32]: 00000000 00000000 00000000 00000000 05715000 00000080 0572b000 00000080
+23:42:47 I: render: hrt[40]: 0571b000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:42:47 I: render: HWRT 20x20 x1 te_screen=0x00001001 mtile1=0x00080000 mtile2=0x00080000 isp_mtile=0x00020002 stride=4 rgn=16 tpc=128 teaa=0
+23:43:15 [desktop] effect=shadow:windows=4: FPS: 191 FrameTime: 5.237 ms
+23:43:15 glmark2-frame: [desktop] effect=shadow:windows=4: 1913 frames; us per frame: gl 3000, swap 2226, show 0, other 2, frame 5228; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 5.268 ms
+23:43:15 glmark2-steps: [desktop] effect=shadow:windows=4: us per frame: program 109, uniforms 18, attribs 47, textures 62, state 16, back rest 25, back ds 17, back textures 42, back frame 2194, back uniforms 45, back vertex 77, back emit 91; sum 2748; untimed laps 0
+23:43:15 glmark2-counters: [desktop] effect=shadow:windows=4: frames 1913 kicks 5740 waits 5737 draws 53571 tiles 10906000 reposts 0 wait_timeouts 0
+23:43:15 glmark2-picture: [desktop] effect=shadow:windows=4: 800x600; probes c ffffffff, tl 919191ff, tr c0c0c0ff, bl ffffffff, br ffffffff; crc16 698c, crc16q 0a13; mean 200 205 185; black no
+23:43:15 glmark2-mem: entry 16 end: osal(zephyr) mem: pool handed out 111091712, free in the lists 1171456, live 109920256 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:43:15 glmark2-mem: entry 17 before setup: osal(zephyr) mem: pool handed out 111091712, free in the lists 1171456, live 109920256 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:43:15 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: FPS: 63 FrameTime: 16.037 ms
+23:43:15 glmark2-frame: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: 626 frames; us per frame: gl 15940, swap 64, show 0, other 3, frame 16007; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 16.312 ms
+23:43:15 glmark2-steps: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: us per frame: program 26, uniforms 5, attribs 17, textures 6, state 4, back rest 7, back ds 12, back textures 2, back frame 25, back uniforms 14, back vertex 19, back emit 50; sum 193; untimed laps 0
+23:43:15 glmark2-counters: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: frames 626 kicks 626 waits 1 draws 1252 tiles 1189400 reposts 0 wait_timeouts 0
+23:43:15 glmark2-picture: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: 800x600; probes c b4d9f0ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 c30b, crc16q c363; mean 42 57 66; black no
+23:43:15 glmark2-mem: entry 17 end: osal(zephyr) mem: pool handed out 111091712, free in the lists 1171456, live 109920256 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:43:15 glmark2-mem: entry 18 before setup: osal(zephyr) mem: pool handed out 111091712, free in the lists 1171456, live 109920256 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:43:15 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: FPS: 87 FrameTime: 11.521 ms
+23:43:15 glmark2-frame: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: 870 frames; us per frame: gl 11432, swap 63, show 0, other 4, frame 11499; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 11.502 ms
+23:43:15 glmark2-steps: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: us per frame: program 26, uniforms 5, attribs 17, textures 6, state 4, back rest 7, back ds 12, back textures 2, back frame 25, back uniforms 14, back vertex 19, back emit 49; sum 192; untimed laps 0
+23:43:15 glmark2-counters: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: frames 870 kicks 870 waits 1 draws 1740 tiles 1653000 reposts 0 wait_timeouts 0
+23:43:15 glmark2-picture: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: 800x600; probes c b4d9f0ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 1962, crc16q 7d33; mean 42 57 66; black no
+23:43:15 glmark2-mem: entry 18 end: osal(zephyr) mem: pool handed out 111091712, free in the lists 1171456, live 109920256 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:43:15 glmark2-mem: entry 19 before setup: osal(zephyr) mem: pool handed out 111091712, free in the lists 1171456, live 109920256 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:43:15 [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map: FPS: 72 FrameTime: 14.017 ms
+23:43:15 glmark2-frame: [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map: 715 frames; us per frame: gl 13922, swap 65, show 0, other 3, frame 13990; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 13.961 ms
+23:43:15 glmark2-steps: [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map: us per frame: program 26, uniforms 6, attribs 15, textures 6, state 4, back rest 6, back ds 12, back textures 2, back frame 25, back uniforms 14, back vertex 18, back emit 48; sum 189; untimed laps 0
+23:43:15 glmark2-counters: [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map: frames 715 kicks 715 waits 1 draws 1430 tiles 1358500 reposts 0 wait_timeouts 0
+23:43:15 glmark2-picture: [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map: 800x600; probes c e3f1f9ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 dea5, crc16q e72c; mean 42 57 66; black no
+23:43:15 glmark2-mem: entry 19 end: osal(zephyr) mem: pool handed out 111091712, free in the lists 1171456, live 109920256 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:43:15 glmark2-mem: entry 20 before setup: osal(zephyr) mem: pool handed out 111091712, free in the lists 1171456, live 109920256 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:43:15 [ideas] speed=duration: FPS: 161 FrameTime: 6.233 ms
+23:43:15 glmark2-frame: [ideas] speed=duration: 1606 frames; us per frame: gl 6197, swap 28, show 0, other 1, frame 6226; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 7.859 ms
+23:43:15 glmark2-steps: [ideas] speed=duration: us per frame: program 647, uniforms 181, attribs 375, textures 332, state 126, back rest 255, back ds 160, back textures 249, back frame 100, back uniforms 820, back vertex 507, back emit 806; sum 4562; untimed laps 0
+23:43:15 glmark2-counters: [ideas] speed=duration: frames 1606 kicks 1606 waits 1 draws 469863 tiles 3051400 reposts 0 wait_timeouts 0
+23:43:15 glmark2-picture: [ideas] speed=duration: 800x600; probes c 2a223bff, tl 010101ff, tr 010101ff, bl 000000ff, br 010101ff; crc16 d557, crc16q e1db; mean 5 4 6; black no
+23:43:15 glmark2-mem: entry 20 end: osal(zephyr) mem: pool handed out 111091712, free in the lists 1171456, live 109920256 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:43:15 glmark2-mem: entry 21 before setup: osal(zephyr) mem: pool handed out 111091712, free in the lists 1171456, live 109920256 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:44:43 [jellyfish] <default>: FPS: 193 FrameTime: 5.189 ms
+23:44:43 glmark2-frame: [jellyfish] <default>: 1931 frames; us per frame: gl 105, swap 5074, show 0, other 0, frame 5179; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 5.132 ms
+23:44:43 glmark2-steps: [jellyfish] <default>: us per frame: program 16, uniforms 1, attribs 4, textures 4, state 0, back rest 2, back ds 2, back textures 3, back frame 5, back uniforms 6, back vertex 5, back emit 16; sum 68; untimed laps 0
+23:44:43 glmark2-counters: [jellyfish] <default>: frames 1931 kicks 1931 waits 1929 draws 5793 tiles 3668900 reposts 0 wait_timeouts 0
+23:44:43 glmark2-picture: [jellyfish] <default>: 800x600; probes c 3f2318ff, tl 578ef9ff, tr 578ef9ff, bl 3358c8ff, br 3358c8ff; crc16 b743, crc16q 25b5; mean 68 102 193; black no
+23:44:43 glmark2-mem: entry 21 end: osal(zephyr) mem: pool handed out 111091712, free in the lists 1171456, live 109920256 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:44:43 glmark2-mem: entry 22 before setup: osal(zephyr) mem: pool handed out 111091712, free in the lists 1171456, live 109920256 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:44:43 I: yakogl: program 8 has no uniform 'fogDensity'
+23:44:43 I: yakogl: program 8 has no uniform 'fogNear'
+23:44:43 I: yakogl: program 8 has no uniform 'fogFar'
+23:44:43 I: yakogl: program 8 has no uniform 'fogColor'
+23:44:43 I: render: hc dwords: 00000000 012b018f 00000088 00000000 00000088 00000000 00000000 00000800 00013019 00000030 00000000 00200000 00180000 00000000 00000000 00000000
+23:44:43 I: render: hrt[0]: 00060000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[16]: 00000000 400eb080 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:44:43 I: render: hrt[24]: 00000000 00000000 05730000 00000080 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[32]: 00000000 00000000 00000000 00000000 0572c000 00000080 05742000 00000080
+23:44:43 I: render: hrt[40]: 05732000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: HWRT 400x300 x1 te_screen=0x00013019 mtile1=0x00200000 mtile2=0x00180000 isp_mtile=0x00080006 stride=48 rgn=192 tpc=2048 teaa=0
+23:44:43 I: render: hc dwords: 00000000 012b018f 00000088 00000000 00000088 00000000 00000000 00000800 00013019 00000030 00000000 00200000 00180000 00000000 00000000 00000000
+23:44:43 I: render: hrt[0]: 00064000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[16]: 00000000 400eb200 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:44:43 I: render: hrt[24]: 00000000 00000000 05747000 00000080 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[32]: 00000000 00000000 00000000 00000000 05743000 00000080 05759000 00000080
+23:44:43 I: render: hrt[40]: 05749000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: HWRT 400x300 x1 te_screen=0x00013019 mtile1=0x00200000 mtile2=0x00180000 isp_mtile=0x00080006 stride=48 rgn=192 tpc=2048 teaa=0
+23:44:43 I: render: hc dwords: 00000000 012b018f 00000088 00000000 00000088 00000000 00000000 00000800 00013019 00000030 00000000 00200000 00180000 00000000 00000000 00000000
+23:44:43 I: render: hrt[0]: 00068000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[16]: 00000000 400eb380 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:44:43 I: render: hrt[24]: 00000000 00000000 0575e000 00000080 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[32]: 00000000 00000000 00000000 00000000 0575a000 00000080 05770000 00000080
+23:44:43 I: render: hrt[40]: 05760000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: HWRT 400x300 x1 te_screen=0x00013019 mtile1=0x00200000 mtile2=0x00180000 isp_mtile=0x00080006 stride=48 rgn=192 tpc=2048 teaa=0
+23:44:43 I: render: hc dwords: 00000000 012b018f 00000088 00000000 00000088 00000000 00000000 00000800 00013019 00000030 00000000 00200000 00180000 00000000 00000000 00000000
+23:44:43 I: render: hrt[0]: 0006c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[16]: 00000000 400eb500 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:44:43 I: render: hrt[24]: 00000000 00000000 05775000 00000080 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[32]: 00000000 00000000 00000000 00000000 05771000 00000080 05787000 00000080
+23:44:43 I: render: hrt[40]: 05777000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: HWRT 400x300 x1 te_screen=0x00013019 mtile1=0x00200000 mtile2=0x00180000 isp_mtile=0x00080006 stride=48 rgn=192 tpc=2048 teaa=0
+23:44:43 I: render: hc dwords: 00000000 007f007f 00000088 00000000 00000088 00000000 00000000 00000080 00007007 00000004 00000000 00080000 00080000 00000000 00000000 00000000
+23:44:43 I: render: hrt[0]: 00070000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[16]: 00000000 400eb680 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:44:43 I: render: hrt[24]: 00000000 00000000 0578c000 00000080 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[32]: 00000000 00000000 00000000 00000000 05788000 00000080 0579e000 00000080
+23:44:43 I: render: hrt[40]: 0578e000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: HWRT 128x128 x1 te_screen=0x00007007 mtile1=0x00080000 mtile2=0x00080000 isp_mtile=0x00020002 stride=4 rgn=16 tpc=128 teaa=0
+23:44:43 I: render: hc dwords: 00000000 007f007f 00000088 00000000 00000088 00000000 00000000 00000080 00007007 00000004 00000000 00080000 00080000 00000000 00000000 00000000
+23:44:43 I: render: hrt[0]: 00074000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[16]: 00000000 400eb800 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:44:43 I: render: hrt[24]: 00000000 00000000 057a3000 00000080 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[32]: 00000000 00000000 00000000 00000000 0579f000 00000080 057b5000 00000080
+23:44:43 I: render: hrt[40]: 057a5000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: HWRT 128x128 x1 te_screen=0x00007007 mtile1=0x00080000 mtile2=0x00080000 isp_mtile=0x00020002 stride=4 rgn=16 tpc=128 teaa=0
+23:44:43 I: render: hc dwords: 00000000 007f007f 00000088 00000000 00000088 00000000 00000000 00000080 00007007 00000004 00000000 00080000 00080000 00000000 00000000 00000000
+23:44:43 I: render: hrt[0]: 00078000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[16]: 00000000 400eb980 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:44:43 I: render: hrt[24]: 00000000 00000000 057ba000 00000080 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[32]: 00000000 00000000 00000000 00000000 057b6000 00000080 057cc000 00000080
+23:44:43 I: render: hrt[40]: 057bc000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: HWRT 128x128 x1 te_screen=0x00007007 mtile1=0x00080000 mtile2=0x00080000 isp_mtile=0x00020002 stride=4 rgn=16 tpc=128 teaa=0
+23:44:43 I: render: hc dwords: 00000000 007f007f 00000088 00000000 00000088 00000000 00000000 00000080 00007007 00000004 00000000 00080000 00080000 00000000 00000000 00000000
+23:44:43 I: render: hrt[0]: 0007c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[16]: 00000000 400ebb00 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:44:43 I: render: hrt[24]: 00000000 00000000 057d1000 00000080 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[32]: 00000000 00000000 00000000 00000000 057cd000 00000080 057e3000 00000080
+23:44:43 I: render: hrt[40]: 057d3000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: HWRT 128x128 x1 te_screen=0x00007007 mtile1=0x00080000 mtile2=0x00080000 isp_mtile=0x00020002 stride=4 rgn=16 tpc=128 teaa=0
+23:44:43 I: render: hc dwords: 00000000 01ff01ff 00000088 00000000 00000088 00000000 00000000 00000800 0001f01f 00000040 00000000 00200000 00200000 00000000 00000000 00000000
+23:44:43 I: render: hrt[0]: 00080000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[16]: 00000000 400ebc80 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:44:43 I: render: hrt[24]: 00000000 00000000 057e8000 00000080 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[32]: 00000000 00000000 00000000 00000000 057e4000 00000080 057fa000 00000080
+23:44:43 I: render: hrt[40]: 057ea000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: HWRT 512x512 x1 te_screen=0x0001f01f mtile1=0x00200000 mtile2=0x00200000 isp_mtile=0x00080008 stride=64 rgn=256 tpc=2048 teaa=0
+23:44:43 [terrain] <default>:W: render: fence 127967 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (1 so far) site=frame set last_posted=127970
+23:44:43 W: render: fence 128018 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (2 so far) site=frame set last_posted=128021
+23:44:43 W: render: fence 128069 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (3 so far) site=frame set last_posted=128072
+23:44:43 W: render: fence 128120 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (4 so far) site=frame set last_posted=128123
+23:44:43 W: render: fence 128171 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (5 so far) site=frame set last_posted=128174
+23:44:43 W: render: fence 128222 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (6 so far) site=frame set last_posted=128225
+23:44:43 W: render: fence 128273 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (7 so far) site=frame set last_posted=128276
+23:44:43 W: render: fence 128324 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (8 so far) site=frame set last_posted=128327
+23:44:43  FPS: 16 FrameTime: 63.008 ms
+23:44:43 glmark2-frame: [terrain] <default>: 159 frames; us per frame: gl 62907, swap 20, show 0, other 0, frame 62927; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 62.324 ms
+23:44:43 glmark2-steps: [terrain] <default>: us per frame: program 184, uniforms 8, attribs 12, textures 27, state 5, back rest 50, back ds 35, back textures 111, back frame 61731, back uniforms 117, back vertex 91, back emit 257; sum 62633; untimed laps 0
+23:44:43 glmark2-counters: [terrain] <default>: frames 159 kicks 8110 waits 8087 draws 9541 tiles 3575107 reposts 159 wait_timeouts 0
+23:44:43 glmark2-picture: [terrain] <default>: 800x600; probes c 585d10ff, tl 565810ff, tr 7d9525ff, bl 4c5a13ff, br 5f7b19ff; crc16 1fc5, crc16q 1672; mean 120 130 44; black no
+23:44:43 glmark2-mem: entry 22 end: osal(zephyr) mem: pool handed out 112099328, free in the lists 1155072, live 110944256 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:44:43 glmark2-mem: entry 23 before setup: osal(zephyr) mem: pool handed out 112099328, free in the lists 1155072, live 110944256 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:44:43 [shadow] <default>:I: render: hc dwords: 00000000 04af063f 00000088 00000000 00000088 00000000 00000000 00008000 0004b063 00000208 00000000 00680000 00500000 00000000 00000000 00000000
+23:44:43 I: render: hrt[0]: 00084000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[16]: 00000000 400ebe00 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:44:43 I: render: hrt[24]: 00000000 00000000 0584b000 00000080 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[32]: 00000000 00000000 00000000 00000000 0583b000 00000080 0585d000 00000080
+23:44:43 I: render: hrt[40]: 0584d000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: HWRT 1600x1200 x1 te_screen=0x0004b063 mtile1=0x00680000 mtile2=0x00500000 isp_mtile=0x001a0014 stride=520 rgn=2080 tpc=32768 teaa=0
+23:44:43 I: pvr_backend: a 1600x1200 depth texture is sampled from its depth buffer (X8U24, stride 1600): no CPU resolve
+23:44:43 I: render: hc dwords: 00000000 04af063f 00000088 00000000 00000088 00000000 00000000 00008000 0004b063 00000208 00000000 00680000 00500000 00000000 00000000 00000000
+23:44:43 I: render: hrt[0]: 00088000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[16]: 00000000 400ebf80 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+23:44:43 I: render: hrt[24]: 00000000 00000000 0586e000 00000080 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[32]: 00000000 00000000 00000000 00000000 0585e000 00000080 05880000 00000080
+23:44:43 I: render: hrt[40]: 05870000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+23:44:43 I: render: HWRT 1600x1200 x1 te_screen=0x0004b063 mtile1=0x00680000 mtile2=0x00500000 isp_mtile=0x001a0014 stride=520 rgn=2080 tpc=32768 teaa=0
+23:44:43  FPS: 98 FrameTime: 10.215 ms
+23:44:43 glmark2-frame: [shadow] <default>: 981 frames; us per frame: gl 8215, swap 1978, show 0, other 1, frame 10194; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 10.025 ms
+23:44:43 glmark2-steps: [shadow] <default>: us per frame: program 12, uniforms 2, attribs 4, textures 202, state 1, back rest 3, back ds 7, back textures 15, back frame 7860, back uniforms 11, back vertex 10, back emit 27; sum 8159; untimed laps 0
+23:44:43 glmark2-counters: [shadow] <default>: frames 981 kicks 2943 waits 2936 draws 5887 tiles 11085300 reposts 0 wait_timeouts 0
+23:44:43 glmark2-picture: [shadow] <default>: 800x600; probes c a0a0a0ff, tl 000000ff, tr 000000ff, bl 4d4d4dff, br 4d4d4dff; crc16 4745, crc16q c98d; mean 34 34 34; black no
+23:44:43 glmark2-mem: entry 23 end: osal(zephyr) mem: pool handed out 112680960, free in the lists 1445888, live 111235072 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:44:43 glmark2-mem: entry 24 before setup: osal(zephyr) mem: pool handed out 112680960, free in the lists 1445888, live 111235072 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:44:43 [refract] <default>: FPS: 31 FrameTime: 32.838 ms
+23:44:43 glmark2-frame: [refract] <default>: 306 frames; us per frame: gl 32751, swap 18, show 0, other 1, frame 32770; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 35.772 ms
+23:44:43 glmark2-steps: [refract] <default>: us per frame: program 13, uniforms 1, attribs 3, textures 6, state 1, back rest 15, back ds 17, back textures 29, back frame 32065, back uniforms 38, back vertex 31, back emit 79; sum 32305; untimed laps 0
+23:44:43 glmark2-counters: [refract] <default>: frames 306 kicks 3978 waits 3970 draws 6427 tiles 9271800 reposts 1 wait_timeouts 0
+23:44:43 glmark2-picture: [refract] <default>: 800x600; probes c 6f3f70ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 e911, crc16q 4f14; mean 24 20 32; black no
+23:44:43 glmark2-mem: entry 24 end: osal(zephyr) mem: pool handed out 112680960, free in the lists 1445888, live 111235072 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:44:43 glmark2-mem: entry 25 before setup: osal(zephyr) mem: pool handed out 112680960, free in the lists 1445888, live 111235072 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:45:25 [conditionals] fragment-steps=0:vertex-steps=0: FPS: 1114 FrameTime: 0.898 ms
+23:45:25 glmark2-frame: [conditionals] fragment-steps=0:vertex-steps=0: 11147 frames; us per frame: gl 41, swap 854, show 0, other 1, frame 896; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 0.878 ms
+23:45:25 glmark2-steps: [conditionals] fragment-steps=0:vertex-steps=0: us per frame: program 3, uniforms 0, attribs 1, textures 0, state 0, back rest 0, back ds 1, back textures 0, back frame 4, back uniforms 4, back vertex 3, back emit 7; sum 29; untimed laps 0
+23:45:25 glmark2-counters: [conditionals] fragment-steps=0:vertex-steps=0: frames 11147 kicks 11147 waits 11145 draws 22294 tiles 21179300 reposts 0 wait_timeouts 0
+23:45:25 glmark2-picture: [conditionals] fragment-steps=0:vertex-steps=0: 800x600; probes c 000000ff, tl 000000ff, tr fdfdfdff, bl fefefeff, br f9f9f9ff; crc16 caae, crc16q e1b1; mean 57 57 57; black no
+23:45:25 glmark2-mem: entry 25 end: osal(zephyr) mem: pool handed out 112680960, free in the lists 1445888, live 111235072 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:45:25 glmark2-mem: entry 26 before setup: osal(zephyr) mem: pool handed out 112680960, free in the lists 1445888, live 111235072 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:45:25 [conditionals] fragment-steps=5:vertex-steps=0: FPS: 547 FrameTime: 1.831 ms
+23:45:25 glmark2-frame: [conditionals] fragment-steps=5:vertex-steps=0: 5467 frames; us per frame: gl 41, swap 1785, show 0, other 2, frame 1828; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 1.808 ms
+23:45:25 glmark2-steps: [conditionals] fragment-steps=5:vertex-steps=0: us per frame: program 3, uniforms 0, attribs 1, textures 0, state 0, back rest 0, back ds 1, back textures 0, back frame 4, back uniforms 4, back vertex 3, back emit 7; sum 29; untimed laps 0
+23:45:25 glmark2-counters: [conditionals] fragment-steps=5:vertex-steps=0: frames 5467 kicks 5467 waits 5466 draws 10934 tiles 10387300 reposts 0 wait_timeouts 0
+23:45:25 glmark2-picture: [conditionals] fragment-steps=5:vertex-steps=0: 800x600; probes c 000000ff, tl 000000ff, tr c2c2c2ff, bl eaeaeaff, br 474747ff; crc16 0bfe, crc16q 6f4f; mean 50 50 50; black no
+23:45:25 glmark2-mem: entry 26 end: osal(zephyr) mem: pool handed out 112680960, free in the lists 1445888, live 111235072 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:45:25 glmark2-mem: entry 27 before setup: osal(zephyr) mem: pool handed out 112680960, free in the lists 1445888, live 111235072 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:45:25 [conditionals] fragment-steps=0:vertex-steps=5: FPS: 1094 FrameTime: 0.914 ms
+23:45:25 glmark2-frame: [conditionals] fragment-steps=0:vertex-steps=5: 10946 frames; us per frame: gl 41, swap 870, show 0, other 1, frame 912; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 0.898 ms
+23:45:25 glmark2-steps: [conditionals] fragment-steps=0:vertex-steps=5: us per frame: program 3, uniforms 0, attribs 1, textures 0, state 0, back rest 0, back ds 1, back textures 0, back frame 4, back uniforms 4, back vertex 3, back emit 7; sum 29; untimed laps 0
+23:45:25 glmark2-counters: [conditionals] fragment-steps=0:vertex-steps=5: frames 10946 kicks 10946 waits 10942 draws 21892 tiles 20797400 reposts 0 wait_timeouts 0
+23:45:25 glmark2-picture: [conditionals] fragment-steps=0:vertex-steps=5: 800x600; probes c 000000ff, tl 030303ff, tr fdfdfdff, bl fefefeff, br f9f9f9ff; crc16 1ef0, crc16q 886f; mean 55 55 55; black no
+23:45:25 glmark2-mem: entry 27 end: osal(zephyr) mem: pool handed out 112680960, free in the lists 1445888, live 111235072 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:45:25 glmark2-mem: entry 28 before setup: osal(zephyr) mem: pool handed out 112680960, free in the lists 1445888, live 111235072 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:45:25 [function] fragment-complexity=low:fragment-steps=5: FPS: 804 FrameTime: 1.245 ms
+23:45:25 glmark2-frame: [function] fragment-complexity=low:fragment-steps=5: 8041 frames; us per frame: gl 41, swap 1200, show 0, other 1, frame 1242; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 1.221 ms
+23:45:25 glmark2-steps: [function] fragment-complexity=low:fragment-steps=5: us per frame: program 3, uniforms 0, attribs 1, textures 0, state 0, back rest 1, back ds 1, back textures 0, back frame 4, back uniforms 4, back vertex 3, back emit 7; sum 29; untimed laps 0
+23:45:25 glmark2-counters: [function] fragment-complexity=low:fragment-steps=5: frames 8041 kicks 8041 waits 8039 draws 16082 tiles 15277900 reposts 0 wait_timeouts 0
+23:45:25 glmark2-picture: [function] fragment-complexity=low:fragment-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 636363ff, br 868686ff; crc16 f5e7, crc16q 67bc; mean 55 55 55; black no
+23:45:25 glmark2-mem: entry 28 end: osal(zephyr) mem: pool handed out 112680960, free in the lists 1445888, live 111235072 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:45:25 glmark2-mem: entry 29 before setup: osal(zephyr) mem: pool handed out 112680960, free in the lists 1445888, live 111235072 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:45:25 [function] fragment-complexity=medium:fragment-steps=5: FPS: 559 FrameTime: 1.791 ms
+23:45:25 glmark2-frame: [function] fragment-complexity=medium:fragment-steps=5: 5589 frames; us per frame: gl 41, swap 1745, show 0, other 2, frame 1788; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 1.769 ms
+23:45:25 glmark2-steps: [function] fragment-complexity=medium:fragment-steps=5: us per frame: program 3, uniforms 0, attribs 1, textures 0, state 0, back rest 1, back ds 1, back textures 0, back frame 4, back uniforms 4, back vertex 3, back emit 7; sum 29; untimed laps 0
+23:45:25 glmark2-counters: [function] fragment-complexity=medium:fragment-steps=5: frames 5589 kicks 5589 waits 5587 draws 11178 tiles 10619100 reposts 0 wait_timeouts 0
+23:45:25 glmark2-picture: [function] fragment-complexity=medium:fragment-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 636363ff, br 868686ff; crc16 b122, crc16q a6e9; mean 55 55 55; black no
+23:45:25 glmark2-mem: entry 29 end: osal(zephyr) mem: pool handed out 112680960, free in the lists 1445888, live 111235072 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:45:25 glmark2-mem: entry 30 before setup: osal(zephyr) mem: pool handed out 112680960, free in the lists 1445888, live 111235072 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:45:25 I: yakogl: program 2 has no uniform 'FragmentLoops'
+23:45:25 [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: FPS: 758 FrameTime: 1.321 ms
+23:45:25 glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 7579 frames; us per frame: gl 41, swap 1276, show 0, other 1, frame 1318; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 1.283 ms
+23:45:25 glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: us per frame: program 3, uniforms 0, attribs 1, textures 1, state 0, back rest 1, back ds 1, back textures 0, back frame 4, back uniforms 4, back vertex 3, back emit 7; sum 29; untimed laps 0
+23:45:25 glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: frames 7579 kicks 7579 waits 7578 draws 15158 tiles 14400100 reposts 0 wait_timeouts 0
+23:45:25 glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 636363ff, br 868686ff; crc16 787d, crc16q 55db; mean 54 54 54; black no
+23:45:25 glmark2-mem: entry 30 end: osal(zephyr) mem: pool handed out 112680960, free in the lists 1445888, live 111235072 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:45:25 glmark2-mem: entry 31 before setup: osal(zephyr) mem: pool handed out 112680960, free in the lists 1445888, live 111235072 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:45:25 I: yakogl: program 2 has no uniform 'FragmentLoops'
+23:45:25 [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: FPS: 757 FrameTime: 1.323 ms
+23:45:25 glmark2-frame: [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: 7567 frames; us per frame: gl 41, swap 1278, show 0, other 1, frame 1320; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 1.283 ms
+23:45:25 glmark2-steps: [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: us per frame: program 3, uniforms 0, attribs 1, textures 1, state 0, back rest 1, back ds 1, back textures 0, back frame 4, back uniforms 4, back vertex 3, back emit 7; sum 29; untimed laps 0
+23:45:25 glmark2-counters: [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: frames 7567 kicks 7567 waits 7565 draws 15134 tiles 14377300 reposts 0 wait_timeouts 0
+23:45:25 glmark2-picture: [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 636363ff, br 868686ff; crc16 0e47, crc16q 6abb; mean 55 55 55; black no
+23:45:25 glmark2-mem: entry 31 end: osal(zephyr) mem: pool handed out 112680960, free in the lists 1445888, live 111235072 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:45:25 glmark2-mem: entry 32 before setup: osal(zephyr) mem: pool handed out 112680960, free in the lists 1445888, live 111235072 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:46:09 [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: FPS: 220 FrameTime: 4.555 ms
+23:46:09 glmark2-frame: [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: 2199 frames; us per frame: gl 41, swap 4502, show 0, other 2, frame 4545; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES); g 4.532 ms
+23:46:09 glmark2-steps: [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: us per frame: program 3, uniforms 0, attribs 1, textures 1, state 0, back rest 1, back ds 1, back textures 0, back frame 4, back uniforms 4, back vertex 3, back emit 7; sum 29; untimed laps 0
+23:46:09 glmark2-counters: [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: frames 2199 kicks 2199 waits 2198 draws 4398 tiles 4178100 reposts 0 wait_timeouts 0
+23:46:09 glmark2-picture: [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 636363ff, br 868686ff; crc16 bf21, crc16q 92d2; mean 54 54 54; black no
+23:46:09 glmark2-mem: entry 32 end: osal(zephyr) mem: pool handed out 112680960, free in the lists 1445888, live 111235072 bytes; frees held 0 (0 KiB); high-water absent, largest free range absent (pvr_render_pool_report)
+23:46:09 =======================================================
+23:46:09                                   glmark2 Score: 534 
+23:46:09 =======================================================
+23:46:09 glmark2: score 534: 33 scenes ran, 0 failed, 0 unsupported (33 list entries)
+23:46:09 glmark2: 800x600, shown yes, GPU resets 0, GL errors recorded 0
+23:46:09 glmark2: GL errors raised 0, draws that sampled an incomplete texture 0
+23:46:09 glmark2-list:  0 build:use-vbo=false        ran 175 fps   1 build:use-vbo=true         ran 1077 fps
+23:46:09 glmark2-list:  2 texture:texture-filter=n.. ran 1141 fps  3 texture:texture-filter=l.. ran 1125 fps
+23:46:09 glmark2-list:  4 texture:texture-filter=m.. ran 1074 fps  5 shading:shading=gouraud    ran 931 fps
+23:46:09 glmark2-list:  6 shading:shading=blinn-ph.. ran 671 fps   7 shading:shading=phong      ran 515 fps
+23:46:09 glmark2-list:  8 shading:shading=cel        ran 434 fps   9 bump:bump-render=high-poly ran 404 fps
+23:46:09 glmark2-list: 10 bump:bump-render=normals   ran 944 fps  11 bump:bump-render=height    ran 793 fps
+23:46:09 glmark2-list: 12 effect2d:kernel=0,1,0;1,.. ran 352 fps  13 effect2d:kernel=1,1,1,1,.. ran 224 fps
+23:46:09 glmark2-list: 14 pulsar                     ran 978 fps  15 desktop:effect=blur        ran 73 fps
+23:46:09 glmark2-list: 16 desktop:effect=shadow      ran 191 fps  17 buffer:interleave=false:.. ran 63 fps
+23:46:09 glmark2-list: 18 buffer:interleave=false:.. ran 87 fps   19 buffer:interleave=true     ran 72 fps
+23:46:09 glmark2-list: 20 ideas                      ran 161 fps  21 jellyfish                  ran 193 fps
+23:46:09 glmark2-list: 22 terrain                    ran 16 fps   23 shadow                     ran 98 fps
+23:46:09 glmark2-list: 24 refract                    ran 31 fps   25 conditionals:fragment-st.. ran 1114 fps
+23:46:09 glmark2-list: 26 conditionals:fragment-st.. ran 547 fps  27 conditionals:fragment-st.. ran 1094 fps
+23:46:09 glmark2-list: 28 function:fragment-comple.. ran 804 fps  29 function:fragment-comple.. ran 559 fps
+23:46:09 glmark2-list: 30 loop:fragment-loop=false   ran 758 fps  31 loop:fragment-uniform=fa.. ran 757 fps
+23:46:09 glmark2-list: 32 loop:fragment-uniform=true ran 220 fps
+23:46:09 yk-record: 594b1201 fc3f0216 6184003f 00258320
+23:46:09 osal(zephyr): pending frees: high-water 1/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+23:46:09 osal(zephyr): at close: pending frees now 0 (0 KiB), oldest fence none, last submitted 201529; reclaim on: 0 refusals, 0 served without a wait, 0 after a wait, 0 refused
+23:46:09 I: render pool summary: 255808 KiB, bump 92716 KiB now, 92716 KiB high-water; top 4096 KiB now, 60544 KiB high-water
+23:46:09 I: render pool general: free 1320 KiB in 9 ranges, largest 384 KiB; 149 reused, 129 bumped, 0 refused; 253 frees (164024 KiB)
+23:46:09 I: render pool pds: free 0 KiB in 0 ranges, largest none; 0 reused, 8 bumped, 0 refused; 0 frees (0 KiB)
+23:46:09 I: render pool usc: free 92 KiB in 8 ranges, largest 16 KiB; 113 reused, 64 bumped, 0 refused; 136 frees (556 KiB)
+23:46:09 I: render pool losses: dropped 0 KiB, 0 double frees, 0 bad chain headers, rolled back 0 KiB
+23:46:09 I: render freelists: 0 grow requests, 0 served, 0 unserved, 0 KiB taken on demand; GPU recoveries 0 (HWR counter 0)
+23:46:09 I: render freelists: reserve refills refused 0 (0 KiB); firmware UPDATE_STATS: partial renders 0, out of memory 0, TA stores 0, 3D stores 0, CDM stores 0, TDM stores 0, other 0
+23:46:09 osal(zephyr): ds slots peak 5/32, ds bytes peak 15564800, ds given up 0, ds refused 0 (slots full 0, no buffer 0), depth sampled from the buffer 2205 (refused 0)
+23:46:09 osal(zephyr): log: 1 causes logged once, 24 repeats not printed
+23:46:09 shaderc: keep high-water 79296 of 1048576 bytes (0 held now)
+23:46:09 yakogl: draws refused 0
+23:46:09 glmark2: PASS
+23:46:09 I: dss stats before hold t=341978 ms: vsyncs 20102 app_frames 176770 underflows 0 sync_lost 0 go_timeouts 0 go_waits 158095 safety_flips 0 app 1
+23:46:09 board: holding 20 s, then the reset
+23:46:09 I: dss stats after hold t=361996 ms: vsyncs 21279 app_frames 176770 underflows 0 sync_lost 0 go_timeouts 0 go_waits 158095 safety_flips 0 app 1
+23:46:09 board: resetting the SoC
+23:46:09 �
+23:46:09 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+23:46:09 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+23:46:09 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+23:46:09 SPL initial stack usage: 17088 bytes
+23:46:09 Trying to boot from MMC1
+23:46:09 Authentication passed
+23:46:09 Authentication passed
+23:46:09 Authentication passed
+23:46:09 Loading Environment from nowhere... OK
+23:46:09 init_env from device 9 not supported!
+23:46:09 Authentication passed
+23:46:09 Authentication passed
+23:46:09 Starting ATF on ARM64 core...
+23:46:09 
+23:46:09 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+23:46:09 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+23:46:09 
+23:46:09 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+23:46:09 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+23:46:09 SPL initial stack usage: 1920 bytes
+23:46:09 HW CFG: 0x00
+23:46:09 Trying to boot from MMC1
+23:46:09 Authentication passed
+23:46:09 Authentication passed
+23:46:09 
+23:46:09 
+23:46:09 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+23:46:09 
+23:46:09 SoC:   AM62PX SR1.0 HS-FS
+23:46:09 DRAM:  2 GiB
+23:46:09 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+23:46:09 Core:  161 devices, 34 uclasses, devicetree: separate
+23:46:09 MMC:   <userhost>: 0, <userhost>: 1
+23:46:09 Loading Environment from MMC... OK
+23:46:09 In:    serial@2800000
+23:46:09 Out:   serial@2800000
+23:46:09 Err:   serial@2800000
+23:46:09 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+23:46:09 Serial#: <serial>
+23:46:09 Carrier: Toradex Dahlia V1.1C, Serial# <serial>
+23:46:09 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+23:46:09 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for <userhost>: addr 7
+23:46:09 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+23:46:09 
+23:46:09 Hit any key to stop autoboot:  0 
+23:46:09 6188160 bytes read in 55 ms (107.3 MiB/s)
+23:46:09 288 bytes read in 20 ms (13.7 KiB/s)
+23:46:09 Failed to load '/safeui/zephyr_a53.bin'
+23:46:09 SafeUI images not found, booting Linux
+23:46:09 7[r[999;999H[6n8MMC: no card present
+23:46:09 No EFI system partition
+23:46:09 No EFI system partition
+23:46:09 Failed to persist EFI variables
+23:46:09 No EFI system partition
+23:46:09 Failed to persist EFI variables
+23:46:09 No EFI system partition
+23:46:09 Failed to persist EFI variables
+23:46:09 ** Booting bootflow '<NULL>' with efi_mgr
+23:46:09 Loading Boot0000 'mmc 0' failed
+23:46:09 EFI boot manager: Cannot load any image
+23:46:09 Boot failed (err=-14)
+23:46:09 MMC: no card present
+23:46:09 MMC: no card present
+23:46:09 MMC: no card present
+23:46:09 MMC: no card present
+23:46:09 ** Booting bootflow 'mmc@fa10000.bootdev.part_1' with script
+23:46:09 6956 bytes read in 21 ms (323.2 KiB/s)
+23:46:09 75135 bytes read in 21 ms (3.4 MiB/s)
+23:46:09 65 bytes read in 21 ms (2.9 KiB/s)
+23:46:09 Working FDT set to 90200000
+23:46:09 Applying Overlay: verdin-am62p_panel-cap-touch-7inch-dsi_overlay.dtbo
+23:46:09 4693 bytes read in 22 ms (208 KiB/s)
+23:46:09 11272338 bytes read in 83 ms (129.5 MiB/s)
+23:46:09 13381763 bytes read in 95 ms (134.3 MiB/s)
+23:46:09    Uncompressing Kernel Image to 0
+23:46:09 ## Flattened Device Tree blob at 90200000
+23:46:09    Booting using the fdt blob at 0x90200000
+23:46:09 Working FDT set to 90200000
+23:46:09    Loading Ramdisk to fc1d3000, end fce96083 ... OK
+23:46:09    Loading Device Tree to 00000000fc19d000, end 00000000fc1d2fff ... OK
+23:46:09 Working FDT set to fc19d000
+23:46:09 
+23:46:09 Starting kernel ...

@@ -1,0 +1,1097 @@
+
+block0 {
+id(0) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = MOV.i32 fau.x
+	*         r0 = FCMP.v2f16.lt.m1 fau.x.h00, t1
+	+         BRANCHZ.i16.eq t.h00, fau.y -> block2
+4000000000003800 
+
+} -> block2 block1 
+
+
+
+block1 {
+id(0) nbb
+	* NOP
+	+         r1:r2 = TEXS_2D.f16.skip fau.y, fau.y, sampler_index:0, texture_index:0
+3f00000000000000 
+
+id(0) wait(0 ) nbb r_uncond no_prefetch pcrel(0)
+	*         r1 = U16_TO_U32 r1.h00
+	+         JUMP fau.y -> block3
+4000000000000000 
+
+} -> block3  from block0
+
+
+
+block2 {
+id(0) nbb
+	* NOP
+	+         r1:r2 = TEXS_2D.f16.skip fau.y, fau.y, sampler_index:1, texture_index:1
+3f00000000000000 
+
+id(0) wait(0 ) nbb r_uncond
+	* NOP
+	+         r1 = U16_TO_U32 r1.h00
+
+} -> block3  from block0
+
+
+
+block3 {
+id(0) nbb r_uncond pcrel(0)
+	* NOP
+	+         BRANCHZ.i16.eq r0.h11, fau.y -> block5
+4000000000000000 
+
+} -> block5 block4  from block1 block2
+
+
+
+block4 {
+id(0) nbb
+	* NOP
+	+         r2:r3 = TEXS_2D.f16.skip fau.y, fau.y, sampler_index:0, texture_index:0
+3f00000000000000 
+
+id(0) wait(0 ) nbb r_uncond no_prefetch pcrel(0)
+	*         r0 = U16_TO_U32 r2.h11
+	+         JUMP fau.y -> block6
+4000000000000000 
+
+} -> block6  from block3
+
+
+
+block5 {
+id(0) nbb r_uncond
+	* NOP
+	+         r0 = MOV.i32 fau.x
+
+} -> block6  from block3
+
+
+
+block6 {
+id(0) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = MOV.i32 fau.y.h00
+	*         r2 = FCMP.v2f16.lt.m1 fau.x, t1.h00
+	+         BRANCHZ.i16.eq t.h00, fau.y -> block77
+4000000040003c00 
+
+} -> block77 block7  from block4 block5
+
+
+
+block7 {
+id(0) nbb
+	* NOP
+	+         _.h00 = MOV.i32 fau.y.h11
+	* NOP
+	+         r3 = FADD.v2f16 fau.y.h00, t1.h11
+	* NOP
+	+         _.h00 = F16_TO_F32 t1.h11
+	*         _.h00 = F16_TO_F32 r3.h00
+	+         r3:r4 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+380000000000 
+
+id(0) wait(0 ) nbb
+	* NOP
+	+         _.h00 = MOV.i32 fau.y.neg.h11
+	* NOP
+	+         r3 = FADD.v2f16 fau.y.h00, t1.neg.h11
+	* NOP
+	+         _.h00 = F16_TO_F32 t1.h11
+	*         _.h00 = F16_TO_F32 r3.h00
+	+         r5:r6 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+380000000000 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	*         r3 = FADD.v2f16 r6.h00, r4.h00
+	+         BRANCHZ.i16.eq r2.h11, fau.y -> block75
+4000000000000000 
+
+} -> block75 block8  from block6
+
+
+
+block8 {
+id(0) nbb
+	* NOP
+	+         r2 = MOV.i32 fau.y.h11
+	*         _.h00 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r4:r5 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+c000c00000003800 
+
+id(0) wait(0 ) nbb
+	* NOP
+	+         r3 = FADD.v2f16 r3.h00, r5.h00
+	*         _.h00 = FMA.v2f16 fau.y.h00, r2.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r4:r5 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+400000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	*         r2 = FADD.v2f16 r3.h00, r5.h00
+	+         _.h00 = MOV.i32 fau.y.h00
+	*         r3 = FCMP.v2f16.lt.m1 fau.x, t1.h00
+	+         BRANCHZ.i16.eq t.h00, fau.y -> block74
+4000000044004200 
+
+} -> block74 block9  from block7
+
+
+
+block9 {
+id(0) nbb
+	* NOP
+	+         r4 = MOV.i32 fau.y.h11
+	*         r5 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r5.h00
+	+         r5:r6 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+c200c20000003800 
+
+id(0) wait(0 ) nbb
+	*         r4 = FMA.v2f16 fau.y.h00, r4.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r4.h00
+	+         r4:r5 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+420000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r6.h00
+	*         r2 = FADD.v2f16 t1.h00, r5.h00
+	+         BRANCHZ.i16.eq r3.h11, fau.y -> block72
+4000000000000000 
+
+} -> block72 block10  from block8
+
+
+
+block10 {
+id(0) nbb
+	* NOP
+	+         r3 = MOV.i32 fau.y.h11
+	*         _.h00 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r4:r5 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+c400c40000003800 
+
+id(0) wait(0 ) nbb
+	*         _.h00 = FMA.v2f16 fau.y.h00, r3.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r3:r4 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+440000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r5.h00
+	*         r2 = FADD.v2f16 t1.h00, r4.h00
+	+         _.h00 = MOV.i32 fau.y.h00
+	*         r3 = FCMP.v2f16.lt.m1 fau.x, t1.h00
+	+         BRANCHZ.i16.eq t.h00, fau.y -> block70
+46004500 
+
+} -> block70 block11  from block9
+
+
+
+block11 {
+id(0) nbb
+	* NOP
+	+         r4 = MOV.i32 fau.y.h11
+	*         r5 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r5.h00
+	+         r5:r6 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+c500c50000003800 
+
+id(0) wait(0 ) nbb
+	*         r4 = FMA.v2f16 fau.y.h00, r4.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r4.h00
+	+         r4:r5 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+450000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r6.h00
+	*         r2 = FADD.v2f16 t1.h00, r5.h00
+	+         BRANCHZ.i16.eq r3.h11, fau.y -> block68
+4000000000000000 
+
+} -> block68 block12  from block10
+
+
+
+block12 {
+id(0) nbb
+	* NOP
+	+         r3 = MOV.i32 fau.y.h11
+	*         _.h00 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r4:r5 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+c600c60000003800 
+
+id(0) wait(0 ) nbb
+	*         _.h00 = FMA.v2f16 fau.y.h00, r3.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r3:r4 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+460000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r5.h00
+	*         r2 = FADD.v2f16 t1.h00, r4.h00
+	+         _.h00 = MOV.i32 fau.y.h00
+	*         r3 = FCMP.v2f16.lt.m1 fau.x, t1.h00
+	+         BRANCHZ.i16.eq t.h00, fau.y -> block66
+48004700 
+
+} -> block66 block13  from block11
+
+
+
+block13 {
+id(0) nbb
+	* NOP
+	+         r4 = MOV.i32 fau.y.h11
+	*         r5 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r5.h00
+	+         r5:r6 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+c700c70000003800 
+
+id(0) wait(0 ) nbb
+	*         r4 = FMA.v2f16 fau.y.h00, r4.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r4.h00
+	+         r4:r5 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+470000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r6.h00
+	*         r2 = FADD.v2f16 t1.h00, r5.h00
+	+         BRANCHZ.i16.eq r3.h11, fau.y -> block64
+4000000000000000 
+
+} -> block64 block14  from block12
+
+
+
+block14 {
+id(0) nbb
+	* NOP
+	+         r3 = MOV.i32 fau.y.h11
+	*         _.h00 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r4:r5 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+c800c80000003800 
+
+id(0) wait(0 ) nbb
+	*         _.h00 = FMA.v2f16 fau.y.h00, r3.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r3:r4 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+480000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r5.h00
+	*         r2 = FADD.v2f16 t1.h00, r4.h00
+	+         _.h00 = MOV.i32 fau.y.h00
+	*         r3 = FCMP.v2f16.lt.m1 fau.x, t1.h00
+	+         BRANCHZ.i16.eq t.h00, fau.y -> block62
+49004880 
+
+} -> block62 block15  from block13
+
+
+
+block15 {
+id(0) nbb
+	* NOP
+	+         r4 = MOV.i32 fau.y.h11
+	*         r5 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r5.h00
+	+         r5:r6 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+c880c88000003800 
+
+id(0) wait(0 ) nbb
+	*         r4 = FMA.v2f16 fau.y.h00, r4.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r4.h00
+	+         r4:r5 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+488000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r6.h00
+	*         r2 = FADD.v2f16 t1.h00, r5.h00
+	+         BRANCHZ.i16.eq r3.h11, fau.y -> block60
+4000000000000000 
+
+} -> block60 block16  from block14
+
+
+
+block16 {
+id(0) nbb
+	* NOP
+	+         r3 = MOV.i32 fau.y.h11
+	*         _.h00 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r4:r5 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+c900c90000003800 
+
+id(0) wait(0 ) nbb
+	*         _.h00 = FMA.v2f16 fau.y.h00, r3.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r3:r4 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+490000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r5.h00
+	*         r2 = FADD.v2f16 t1.h00, r4.h00
+	+         _.h00 = MOV.i32 fau.y.h00
+	*         r3 = FCMP.v2f16.lt.m1 fau.x, t1.h00
+	+         BRANCHZ.i16.eq t.h00, fau.y -> block58
+4a004980 
+
+} -> block58 block17  from block15
+
+
+
+block17 {
+id(0) nbb
+	* NOP
+	+         r4 = MOV.i32 fau.y.h11
+	*         r5 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r5.h00
+	+         r5:r6 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+c980c98000003800 
+
+id(0) wait(0 ) nbb
+	*         r4 = FMA.v2f16 fau.y.h00, r4.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r4.h00
+	+         r4:r5 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+498000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r6.h00
+	*         r2 = FADD.v2f16 t1.h00, r5.h00
+	+         BRANCHZ.i16.eq r3.h11, fau.y -> block56
+4000000000000000 
+
+} -> block56 block18  from block16
+
+
+
+block18 {
+id(0) nbb
+	* NOP
+	+         r3 = MOV.i32 fau.y.h11
+	*         _.h00 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r4:r5 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+ca00ca0000003800 
+
+id(0) wait(0 ) nbb
+	*         _.h00 = FMA.v2f16 fau.y.h00, r3.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r3:r4 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+4a0000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r5.h00
+	*         r2 = FADD.v2f16 t1.h00, r4.h00
+	+         _.h00 = MOV.i32 fau.y.h00
+	*         r3 = FCMP.v2f16.lt.m1 fau.x, t1.h00
+	+         BRANCHZ.i16.eq t.h00, fau.y -> block54
+4b004a80 
+
+} -> block54 block19  from block17
+
+
+
+block19 {
+id(0) nbb
+	* NOP
+	+         r4 = MOV.i32 fau.y.h11
+	*         r5 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r5.h00
+	+         r5:r6 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+ca80ca8000003800 
+
+id(0) wait(0 ) nbb
+	*         r4 = FMA.v2f16 fau.y.h00, r4.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r4.h00
+	+         r4:r5 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+4a8000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r6.h00
+	*         r2 = FADD.v2f16 t1.h00, r5.h00
+	+         BRANCHZ.i16.eq r3.h11, fau.y -> block52
+4000000000000000 
+
+} -> block52 block20  from block18
+
+
+
+block20 {
+id(0) nbb
+	* NOP
+	+         r3 = MOV.i32 fau.y.h11
+	*         _.h00 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r4:r5 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+cb00cb0000003800 
+
+id(0) wait(0 ) nbb
+	*         _.h00 = FMA.v2f16 fau.y.h00, r3.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r3:r4 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+4b0000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r5.h00
+	*         r2 = FADD.v2f16 t1.h00, r4.h00
+	+         _.h00 = MOV.i32 fau.y.h00
+	*         r3 = FCMP.v2f16.lt.m1 fau.x, t1.h00
+	+         BRANCHZ.i16.eq t.h00, fau.y -> block50
+4c004b80 
+
+} -> block50 block21  from block19
+
+
+
+block21 {
+id(0) nbb
+	* NOP
+	+         r4 = MOV.i32 fau.y.h11
+	*         r5 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r5.h00
+	+         r5:r6 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+cb80cb8000003800 
+
+id(0) wait(0 ) nbb
+	*         r4 = FMA.v2f16 fau.y.h00, r4.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r4.h00
+	+         r4:r5 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+4b8000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r6.h00
+	*         r2 = FADD.v2f16 t1.h00, r5.h00
+	+         BRANCHZ.i16.eq r3.h11, fau.y -> block48
+4000000000000000 
+
+} -> block48 block22  from block20
+
+
+
+block22 {
+id(0) nbb
+	* NOP
+	+         r3 = MOV.i32 fau.y.h11
+	*         _.h00 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r4:r5 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+cc00cc0000003800 
+
+id(0) wait(0 ) nbb
+	*         _.h00 = FMA.v2f16 fau.y.h00, r3.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r3:r4 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+4c0000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r5.h00
+	*         r2 = FADD.v2f16 t1.h00, r4.h00
+	+         _.h00 = MOV.i32 fau.y.h00
+	*         r3 = FCMP.v2f16.lt.m1 fau.x, t1.h00
+	+         BRANCHZ.i16.eq t.h00, fau.y -> block46
+4c804c40 
+
+} -> block46 block23  from block21
+
+
+
+block23 {
+id(0) nbb
+	* NOP
+	+         r4 = MOV.i32 fau.y.h11
+	*         r5 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r5.h00
+	+         r5:r6 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+cc40cc4000003800 
+
+id(0) wait(0 ) nbb
+	*         r4 = FMA.v2f16 fau.y.h00, r4.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r4.h00
+	+         r4:r5 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+4c4000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r6.h00
+	*         r2 = FADD.v2f16 t1.h00, r5.h00
+	+         BRANCHZ.i16.eq r3.h11, fau.y -> block44
+4000000000000000 
+
+} -> block44 block24  from block22
+
+
+
+block24 {
+id(0) nbb
+	* NOP
+	+         r3 = MOV.i32 fau.y.h11
+	*         _.h00 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r4:r5 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+cc80cc8000003800 
+
+id(0) wait(0 ) nbb
+	*         _.h00 = FMA.v2f16 fau.y.h00, r3.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r3:r4 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+4c8000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r5.h00
+	*         r2 = FADD.v2f16 t1.h00, r4.h00
+	+         _.h00 = MOV.i32 fau.y.h00
+	*         r3 = FCMP.v2f16.lt.m1 fau.x, t1.h00
+	+         BRANCHZ.i16.eq t.h00, fau.y -> block42
+4d004cc0 
+
+} -> block42 block25  from block23
+
+
+
+block25 {
+id(0) nbb
+	* NOP
+	+         r4 = MOV.i32 fau.y.h11
+	*         r5 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r5.h00
+	+         r5:r6 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+ccc0ccc000003800 
+
+id(0) wait(0 ) nbb
+	*         r4 = FMA.v2f16 fau.y.h00, r4.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r4.h00
+	+         r4:r5 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+4cc000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r6.h00
+	*         r2 = FADD.v2f16 t1.h00, r5.h00
+	+         BRANCHZ.i16.eq r3.h11, fau.y -> block40
+4000000000000000 
+
+} -> block40 block26  from block24
+
+
+
+block26 {
+id(0) nbb
+	* NOP
+	+         r3 = MOV.i32 fau.y.h11
+	*         _.h00 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r4:r5 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+cd00cd0000003800 
+
+id(0) wait(0 ) nbb
+	*         _.h00 = FMA.v2f16 fau.y.h00, r3.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r3:r4 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+4d0000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r5.h00
+	*         r2 = FADD.v2f16 t1.h00, r4.h00
+	+         _.h00 = MOV.i32 fau.y.h00
+	*         r3 = FCMP.v2f16.lt.m1 fau.x, t1.h00
+	+         BRANCHZ.i16.eq t.h00, fau.y -> block38
+4d804d40 
+
+} -> block38 block27  from block25
+
+
+
+block27 {
+id(0) nbb
+	* NOP
+	+         r4 = MOV.i32 fau.y.h11
+	*         r5 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r5.h00
+	+         r5:r6 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+cd40cd4000003800 
+
+id(0) wait(0 ) nbb
+	*         r4 = FMA.v2f16 fau.y.h00, r4.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r4.h00
+	+         r4:r5 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+4d4000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r6.h00
+	*         r2 = FADD.v2f16 t1.h00, r5.h00
+	+         BRANCHZ.i16.eq r3.h11, fau.y -> block36
+4000000000000000 
+
+} -> block36 block28  from block26
+
+
+
+block28 {
+id(0) nbb
+	* NOP
+	+         r3 = MOV.i32 fau.y.h11
+	*         _.h00 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r4:r5 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+cd80cd8000003800 
+
+id(0) wait(0 ) nbb
+	*         _.h00 = FMA.v2f16 fau.y.h00, r3.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r3:r4 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+4d8000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r5.h00
+	*         r2 = FADD.v2f16 t1.h00, r4.h00
+	+         _.h00 = MOV.i32 fau.y.h00
+	*         r3 = FCMP.v2f16.lt.m1 fau.x, t1.h00
+	+         BRANCHZ.i16.eq t.h00, fau.y -> block34
+4e004dc0 
+
+} -> block34 block29  from block27
+
+
+
+block29 {
+id(0) nbb
+	* NOP
+	+         r4 = MOV.i32 fau.y.h11
+	*         r5 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r5.h00
+	+         r5:r6 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+cdc0cdc000003800 
+
+id(0) wait(0 ) nbb
+	*         r4 = FMA.v2f16 fau.y.h00, r4.h11, fau.x.h00
+	+ NOP
+	* NOP
+	+         _.h00 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r4.h00
+	+         r4:r5 = TEXS_2D.f16.skip t, t1, sampler_index:1, texture_index:1
+4dc000003800 
+
+id(0) wait(0 ) nbb r_uncond pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r6.h00
+	*         r2 = FADD.v2f16 t1.h00, r5.h00
+	+         BRANCHZ.i16.eq r3.h11, fau.y -> block32
+4000000000000000 
+
+} -> block32 block30  from block28
+
+
+
+block30 {
+id(0) nbb
+	* NOP
+	+         r3 = MOV.i32 fau.y.h11
+	*         _.h00 = FMA.v2f16 fau.y, t1.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r4:r5 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+ce00ce0000003800 
+
+id(0) wait(0 ) nbb
+	*         _.h00 = FMA.v2f16 fau.y.h00, r3.h11, fau.x.h00
+	+         _.h00 = F16_TO_F32 t.h00
+	*         _.h00 = F16_TO_F32 t0.h11
+	+         r3:r4 = TEXS_2D.f16.skip t1, t, sampler_index:1, texture_index:1
+4e0000003800 
+
+id(0) wait(0 ) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         _.h00 = FADD.v2f16 r2.h00, r5.h00
+	*         r2 = FADD.v2f16 t1.h00, r4.h00
+	+         JUMP fau.y -> block32
+4000000000000000 
+
+} -> block32  from block29
+
+
+
+block32 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block34
+4000000000000000 
+
+} -> block34  from block30 block29
+
+
+
+block34 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block36
+4000000000000000 
+
+} -> block36  from block32 block28
+
+
+
+block36 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block38
+4000000000000000 
+
+} -> block38  from block34 block27
+
+
+
+block38 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block40
+4000000000000000 
+
+} -> block40  from block36 block26
+
+
+
+block40 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block42
+4000000000000000 
+
+} -> block42  from block38 block25
+
+
+
+block42 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block44
+4000000000000000 
+
+} -> block44  from block40 block24
+
+
+
+block44 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block46
+4000000000000000 
+
+} -> block46  from block42 block23
+
+
+
+block46 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block48
+4000000000000000 
+
+} -> block48  from block44 block22
+
+
+
+block48 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block50
+4000000000000000 
+
+} -> block50  from block46 block21
+
+
+
+block50 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block52
+4000000000000000 
+
+} -> block52  from block48 block20
+
+
+
+block52 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block54
+4000000000000000 
+
+} -> block54  from block50 block19
+
+
+
+block54 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block56
+4000000000000000 
+
+} -> block56  from block52 block18
+
+
+
+block56 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block58
+4000000000000000 
+
+} -> block58  from block54 block17
+
+
+
+block58 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block60
+4000000000000000 
+
+} -> block60  from block56 block16
+
+
+
+block60 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block62
+4000000000000000 
+
+} -> block62  from block58 block15
+
+
+
+block62 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block64
+4000000000000000 
+
+} -> block64  from block60 block14
+
+
+
+block64 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block66
+4000000000000000 
+
+} -> block66  from block62 block13
+
+
+
+block66 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block68
+4000000000000000 
+
+} -> block68  from block64 block12
+
+
+
+block68 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block70
+4000000000000000 
+
+} -> block70  from block66 block11
+
+
+
+block70 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block72
+4000000000000000 
+
+} -> block72  from block68 block10
+
+
+
+block72 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block74
+4000000000000000 
+
+} -> block74  from block70 block9
+
+
+
+block74 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block76
+4000000000000000 
+
+} -> block76  from block72 block8
+
+
+
+block75 {
+id(0) nbb r_uncond td
+	* NOP
+	+         r2 = MOV.i32 r3
+
+} -> block76  from block7
+
+
+
+block76 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block78
+4000000000000000 
+
+} -> block78  from block74 block75
+
+
+
+block77 {
+id(0) nbb r_uncond td
+	* NOP
+	+         r2 = MOV.i32 fau.x
+
+} -> block78  from block6
+
+
+
+block78 {
+id(0) wait(6 ) nbb td
+	*         r0 = MKVEC.v2i16 r1.h00, r0.h00
+	+         _.h00 = MOV.i32 fau.y.h00
+	* NOP
+	+         r60 = ATEST r60, t1.h00, fau.x
+3c0000000000 
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	*         _.h00 = FMA.v2f16 r2.h00, fau.x.h00, t.neg
+	+         r1 = MKVEC.v2i16 t.h00, fau.y.h00
+	* NOP
+	+         r48 = BLEND.f16 r0:r1, r60, fau.x, fau.y, _.h00, sr_count:2, sr_count_2:2
+3c0000002555 
+
+} from block76 block77
+slot 0 reads: r0 r1
+
+

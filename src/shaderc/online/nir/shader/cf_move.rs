@@ -193,7 +193,7 @@ impl<'r, 'a> Shader<'r, 'a> {
                         k = next;
                     }
                 }
-                if self.srcs[cond.ix()].linked {
+                if self.srcs[cond.ix()].linked() {
                     self.use_unlink(cond);
                 }
             }

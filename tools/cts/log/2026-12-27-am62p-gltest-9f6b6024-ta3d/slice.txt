@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-27-am62p-gltest-9f6b6024-ta3d: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gltest
+commit=9f6b60243b59cfae8132a4ad34cf4ac27e5b16db
+date=2026-12-27
+result=cases
+variant=ta3d
+scope=gl_test case 267 ta3d alone (issue #33927), CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF=y, built from the stand-in commit on top of the named origin/main commit, BOARD_BOOT=uboot-mmc; GPU recoveries in the run: 0

@@ -257,12 +257,14 @@ at the record's commit (the pull request adds it, or main added it since)
 reaches the rows that list its directory, that looked for it by name, or
 whose `git ls-files` pathspecs match it, and also the rows that read a
 file main modified since the record whose text at the merge base names
-it: a whole word of its path or its basename; for a Rust or Python file
-also its stem (cargo names a target by it, `import` a module) and for Rust
-`mod <stem>` (`mod <dir>` for `<dir>/mod.rs`). A data file is not named by
-its stem: the stem of `cases.tsv` or `slice.txt` is an ordinary word, and
-by it a pull request that added one record slice reached 1558 rows through
-the 204 files main had changed that have the word. Main's change since the record reaches no row otherwise; a row
+it: a whole word of its path or its basename; for a Python file or a Rust
+file cargo takes as a target also its stem (`import` and `--test` name it by
+that); for any Rust file its module name (the stem, or the directory of
+`<dir>/mod.rs`), but only in a Rust file of its own directory or of one
+above it, where the `mod` that resolves to it is. Any other stem is an
+ordinary word: by the stem of `cases.tsv` a pull request that added one
+record slice reached 1558 rows, and by that of `h618_display_chain/tests.rs`
+one that changed a display driver reached 1741. Main's change since the record reaches no row otherwise; a row
 that started to read an existing file through that change is not seen
 until the next nightly's record, the trade-off of not running every row
 main's change reaches. The record does
@@ -355,7 +357,16 @@ script headers (`YAKOGL_CHECK_ROWS_AT`), the pull request's script with its
 own, and a row whose label, command, marks, `uses`, `rowkey`, `needs` or
 environment differs is run; a `check.rows` file the collector refuses, on
 either side, is every row. An engine change in the same diff wins: every
-row.
+row. Another path of the same diff keeps its own reach (the rows the reads
+record says read it). The log names why: `changed the definition of N
+row(s) (only row definitions changed in: <paths>; ...)`. Such a run needs a
+reads record: without one every row runs, as for any change. The rows a
+definition-only change leaves out (neither changed nor reading what it
+changed) run in the nightly gate on main, which runs every row.
+`tools/gate/change_selftest.sh` checks it on this tree's own rows: one
+row's feature list (#23638's shape) runs that row and the gate's
+self-tests and nothing else, a set-up statement runs every row, and a diff
+that also changes `docs/ci.md` still runs the row that read it.
 
 A block's `row:` line is the row's label: a kind padded to eight columns
 and a text, or, with `kind: none`, the whole line (`cargo fmt --check`, the
@@ -391,6 +402,27 @@ A row that runs root test targets from a script names them in `tests:
 in the command, and a change confined to `tests/` narrows those rows to the
 targets it reaches (the corpus rows, `tools/gate/rows/tools-glmark2-corpus.sh`
 and `v3d71-corpus.sh`).
+
+**A test that reads a corpus outside git** (glmark2's shader texts,
+`GLMARK2_CORPUS` or `build/glmark2-host/shaders`, and glmark2's own files,
+`GLMARK2_SRC`: GPL-3.0 text, never committed) prints a SKIP line and passes
+where there is none, so that a checkout without glmark2 can run it. The
+ordinary test rows run it that way: they have a corpus only when an earlier
+row of the same run directory left one, so a pass there says nothing about
+the test's glmark2 half. The row that generates the corpus is the one that
+checks it (`tools/gate/rows/tools-glmark2-corpus.sh`, issue #33913): it runs
+every root test target that reads the corpus or glmark2's files, each in
+the feature sets of its header, with `GLMARK2_CORPUS` and `GLMARK2_SRC`
+set, and it fails on a failed test, on a SKIP line in their output and on
+a target that ran no test. Its `tests:` line names the targets, and the
+row fails when that line and the list it runs differ; a new test that
+reads the corpus is added to both. The V3D 7.1 corpus row does the same
+for `tests/shaderc71_glmark2_corpus.rs`. No declaration says what reaches
+the row: it builds each back end's library and those test targets, so the
+reads record names the compilers' sources and the tests' files, and a
+change of either runs it under `--changed`. It costs a pull request little:
+the targets are built in their feature sets' own target directories,
+which the sets' test rows of the same run build too.
 
 A row that belongs to one state of the host says `plan-if: <command>`: it
 exists when the command exits 0 where the rows are planned and is not in
@@ -656,8 +688,11 @@ of measured peaks in the wrapper, with a quarter on top (the library's
 unit-test binary, the library, the archive, a test crate, a build script, a
 registry dependency, any other crate), in 128 MB units, each a flock(2)
 lock, so a killed compiler frees its units. The wrapper measures each
-compiler with its children (the linker); a compiler above its class fails
-its row, which says to measure the class again, so the table cannot rot.
+compiler with its children (the linker); a compiler above its class is
+named in its row's output and in the summary (in the CI a notice,
+`gate-over-class`), which say to measure the class again, so the table
+cannot rot. It fails no row: the compile is right, and the change under
+test is seldom the one that made the crate grow.
 Every compiler's line (wait, time, peak, class) is in
 `build/check-times/<pid>.compilers.tsv` (the CI artifact). Without the
 bound each cargo starts one compiler per core: on 2026-10-13 runner C (16

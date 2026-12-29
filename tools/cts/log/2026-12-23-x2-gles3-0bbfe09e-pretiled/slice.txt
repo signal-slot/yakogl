@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-x2-gles3-0bbfe09e-pretiled: dEQP-GLES3 texture sets at 0bbfe09e, before tiled storage (issue #24), measured on the Armadillo-X2 standing in for the Verdin i.MX8MP (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gles3
+commit=0bbfe09ee5d301fffe25d31257e656a509f60b11
+date=2026-12-23
+result=cases
+listed=all
+variant=pretiled
+scope=entries 57-67, 72-77, 83-84, 92-93 and 104-106 of tools/cts/imx8mp-gles3-tree.txt, counted from 0 as the selector does (texture.filtering.2d_array, .3d and .cube; texture.format.sized 2d, 2d_array and 3d and the rest of those entries' lines; texture.mipmap 2d, 3d and cube; texture.size.2d and cube; texture.units; texture.swizzle; texture.vertex), the GC7000UL tiled twin (src/vivante/tiled_copy.rs BUDGET and ENTRIES) still in place, measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) standing in for the Verdin i.MX8MP, commit 0bbfe09ee5d301fffe25d31257e656a509f60b11

@@ -7,7 +7,7 @@
 
 use crate::backend::{
     gles_texfmt_bit, GlesTextureBind, GLES_SURF_INT_FIRST, GLES_SURF_INT_LAST, GLES_SURF_RGBA32I, GLES_SURF_RGBA32UI,
-    GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA32I, GLES_TEXFMT_RGBA32UI,
+    GLES_TEXFMT_R32F, GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA32I, GLES_TEXFMT_RGBA32UI,
 };
 use crate::shaderc::ShcShader;
 
@@ -160,6 +160,26 @@ pub fn is_wide128(format: u8) -> bool {
 /// such a binding samples the black texel, by name.
 pub fn wide128_sampled(t: &GlesTextureBind) -> bool {
     t.incomplete == 0 && is_wide128(t.format) && crate::backend::sampled_texfmts() & gles_texfmt_bit(t.format) != 0
+}
+
+/// Do the shadow look-ups of `t` compare in the shader rather than in the
+/// texture engine? A float depth texture (DEPTH_COMPONENT32F,
+/// DEPTH32F_STENCIL8: the R32F class the GL core keeps every depth texture
+/// in, `compare_op` bit 3 clear) under GL_COMPARE_REF_TO_TEXTURE
+/// (`compare_op` bit 4 clear), complete, and sampled from its own texels
+/// (`depth_id` 0: not the D24X8 view of a depth surface). The engine
+/// compares only on a depth format, which clamps the reference and holds 24
+/// bits; ES 3.0.6 3.8.15.1 clamps neither for float depth. Mesa's etnaviv
+/// samples such a texture as `EXT_R32F` and compares in the shader
+/// (`shadow_compare_no_clamp`; docs/notes/gc-shadow-compare.md section 10).
+///
+/// The one rule both halves read: the GL core keys the unit's compare into
+/// the stage's per-draw key (`Planes::cmp_mask`, the shader compares) when
+/// this is true, and the back end then samples the R32F texels as they are
+/// (no D24X8 copy, `tiled_copy::depth24`). Only a build with the in-process
+/// compiler has the key; without it both halves keep the D24X8 route.
+pub fn float_depth_compare(t: &GlesTextureBind) -> bool {
+    t.format == GLES_TEXFMT_R32F && t.compare_op & (16 | 8) == 0 && t.incomplete == 0 && t.depth_id == 0
 }
 
 /// The descriptor slots the hardware has: one 32-entry array the two stages

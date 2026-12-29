@@ -69,7 +69,7 @@ pub mod backend {
     pub use crate::gl::hooks::rig_reset;
     pub use crate::gl::hooks::{
         defers_depth_storage, narrow_la_texels, owned_layout, read_texels, samples_rendered_depth, storage_current,
-        window_msaa, write_texels, OwnedLayout, OwnedLevel, TexelRect,
+        window_msaa, write_texels, OwnedLayout, OwnedLevel, TexelAspect, TexelRect,
     };
     pub use yakogl_core::backend::*;
 }
@@ -90,7 +90,7 @@ pub mod vivante {
     }
     /// `yakogl::vivante::texture`.
     pub mod texture {
-        pub use yakogl_core::gpu::vivante::{companion_slot, is_wide128, wide128_sampled};
+        pub use yakogl_core::gpu::vivante::{companion_slot, float_depth_compare, is_wide128, wide128_sampled};
     }
 }
 

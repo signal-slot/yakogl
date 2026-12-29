@@ -2536,9 +2536,11 @@ fn the_classifier_counts_the_committed_pairs() {
                         | Origin::Index
                         | Origin::IndexStore
                         | Origin::LaneStore
+                        | Origin::NoReturn
                         | Origin::Whole { .. }
                         | Origin::BuiltinConstant { .. }
-                        | Origin::FoldedIndex { .. } => continue,
+                        | Origin::FoldedIndex { .. }
+                        | Origin::MatrixArg => continue,
                         Origin::Sub => 0,
                         Origin::Div { literal: None } => 1,
                         Origin::Div { literal: Some(_) } => 2,

@@ -1556,8 +1556,11 @@ static void part_s8(void)
  * stores nothing stores buffer NONE (v3dx_rcl.c:315-321). (a) depth kept:
  * the Z/S LOAD and STORE, nothing of RT 0. (b) nothing kept: one NONE
  * STORE in the tile list, after the two dummy tiles' ones. (c) 4x with no
- * colour buffer is refused at begin. */
-static char *no_colour_job(struct lists *l, const struct v3d_job_clear *c)
+ * colour buffer (a depth/stencil-only 4x framebuffer object): Mesa's job
+ * with nr_cbufs 0 and msaa, both configs at 4x for one RT, nothing of RT 0
+ * loaded or stored, Z/S loaded and stored with ALL_SAMPLES. (d) the same
+ * with the stencil alone in its own 4x buffer. */
+static char *no_colour_job(struct lists *l, const struct v3d_job_clear *c, bool msaa)
 {
 	struct v3d_fs_prog fs = fs_prog();
 	struct v3d_vs_prog vs = vs_prog(0x00201000u, vs_u, 5), cs = vs_prog(0x00202000u, cs_u, 3);
@@ -1569,11 +1572,12 @@ static char *no_colour_job(struct lists *l, const struct v3d_job_clear *c)
 		.attrs = attrs, .num_attrs = 2, .prim = V3D_PRIM_TRIANGLES, .count = 3,
 	};
 	struct v3d_job_target t = { W, H, 0, W * 4, TILE_ALLOC, false };
+	t.msaa = msaa;
 	lists_init(l, RCL_OFF - BCL_OFF);
 	struct v3d_job j;
 	check(v3d_job_begin(&j, &t, &l->bcl, &l->rcl, &l->ind) && v3d_job_draw(&j, &d, NULL) == V3D_JOB_OK &&
 		      v3d_job_end(&j, c, NULL, NULL),
-	      "no colour: the job builds");
+	      msaa ? "no colour at 4x: the job builds" : "no colour: the job builds");
 	return decode(l);
 }
 
@@ -1585,7 +1589,7 @@ static void part_no_colour(void)
 	struct v3d_job_clear c = { .load_rt0 = true, .z = 1.0f, .zs_address = 0x00a00000u,
 				   .zs_memory_format = V3D_MEMORY_FORMAT_UIF_NO_XOR, .zs_height_in_ub = 13,
 				   .zs_load = true, .zs_store = true };
-	char *text = no_colour_job(&l, &c);
+	char *text = no_colour_job(&l, &c, false);
 	check(!strstr(text, "Failed") && !strstr(text, "nknown"), "no colour, Z kept: the decoder reported no error");
 	check(census(text, "LOAD") == 1 && load_of(text, V3D_LOAD_BUFFER_ZSTENCIL) == 0,
 	      "no colour, Z kept: one LOAD, the Z/S buffer, nothing of RT 0");
@@ -1595,17 +1599,47 @@ static void part_no_colour(void)
 	      "no colour, Z kept: three STOREs (two dummy tiles, Z/S), the Z/S one to its buffer");
 	/* (b) nothing kept */
 	struct v3d_job_clear n = { .load_rt0 = true, .z = 1.0f };
-	text = no_colour_job(&l, &n);
+	text = no_colour_job(&l, &n, false);
 	check(!strstr(text, "Failed") && !strstr(text, "nknown"), "no colour, nothing kept: the decoder reported no error");
 	check(census(text, "LOAD") == 0, "no colour, nothing kept: no LOAD");
 	check(census(text, "STORE") == 3 && field(text, "STORE", 2, "Buffer to Store") == V3D_STORE_BUFFER_NONE,
 	      "no colour, nothing kept: the tile list's one STORE is of buffer NONE (v3dx_rcl.c:315-321)");
-	/* (c) 4x */
-	struct v3d_job_target t4 = { W, H, 0, W * 4, TILE_ALLOC, false };
-	t4.msaa = true;
-	struct v3d_job j;
-	lists_init(&l, RCL_OFF - BCL_OFF);
-	check(!v3d_job_begin(&j, &t4, &l.bcl, &l.rcl, &l.ind), "no colour at 4x: refused at begin");
+	/* (c) 4x, the Z/S buffer a 4x one (part 14's layout); load_rt0 set on
+	 * purpose again: RT 0 has neither a raster buffer nor kept samples */
+	text = no_colour_job(&l, &c, true);
+	check(!strstr(text, "Failed") && !strstr(text, "nknown"), "no colour at 4x: the decoder reported no error");
+	check(field(text, "TILE_BINNING_MODE_CFG", 0, "Multisample Mode (4x)") == 1 &&
+		      field(text, "TILE_RENDERING_MODE_CFG_COMMON", 0, "Multisample Mode (4x)") == 1 &&
+		      field(text, "TILE_BINNING_MODE_CFG", 0, "Number of Render Targets") == 1 &&
+		      field(text, "TILE_RENDERING_MODE_CFG_COMMON", 0, "Number of Render Targets") == 1 &&
+		      field(text, "CFG_BITS", 0, "Rasterizer Oversample Mode") == 1,
+	      "no colour at 4x: both configs say 4x and one RT (Mesa's MAX2(nr_cbufs, 1)), rasterizer oversample on");
+	/* v3d_choose_tile_size 4.x, 1 RT at 4x: 32x32, so 200x100 is 7x4 */
+	check(field(text, "MULTICORE_RENDERING_SUPERTILE_CFG", 0, "Total Frame Width in Tiles") == 7 &&
+		      field(text, "MULTICORE_RENDERING_SUPERTILE_CFG", 0, "Total Frame Height in Tiles") == 4,
+	      "no colour at 4x: 32x32 tiles (7 x 4 for 200 x 100)");
+	check(load_of(text, V3D_LOAD_BUFFER_RT0) < 0 && store_of(text, V3D_STORE_BUFFER_RT0) < 0,
+	      "no colour at 4x: nothing of RT 0 loaded or stored");
+	int lz4 = load_of(text, V3D_LOAD_BUFFER_ZSTENCIL), sz4 = store_of(text, V3D_STORE_BUFFER_ZSTENCIL);
+	check(census(text, "LOAD") == 1 && lz4 == 0 && census(text, "STORE") == 3 && sz4 == 2 &&
+		      field_has(text, "STORE", sz4, "Address", "[zsbuf+0x00000000]") &&
+		      field(text, "LOAD", lz4, "Decimate mode") == V3D_DECIMATE_MODE_ALL_SAMPLES &&
+		      field(text, "STORE", sz4, "Decimate mode") == V3D_DECIMATE_MODE_ALL_SAMPLES,
+	      "no colour at 4x: the one LOAD and the Z/S STORE, ALL_SAMPLES, into its buffer");
+	/* (d) 4x, the stencil alone in its own buffer (a STENCIL_INDEX8 4x
+	 * renderbuffer is a D24S8 one at 4x, src/v3d/backend.rs zs_buf) */
+	struct v3d_job_clear s4 = { .load_rt0 = true, .z = 1.0f, .s_address = 0x00b00000u,
+				    .s_memory_format = V3D_MEMORY_FORMAT_UIF_NO_XOR, .s_height_in_ub = 13,
+				    .s_load = true, .s_store = true };
+	text = no_colour_job(&l, &s4, true);
+	int ls4 = load_of(text, V3D_LOAD_BUFFER_STENCIL), ss4 = store_of(text, V3D_STORE_BUFFER_STENCIL);
+	check(!strstr(text, "Failed") && !strstr(text, "nknown") && census(text, "LOAD") == 1 && ls4 == 0 &&
+		      ss4 >= 0 && store_of(text, V3D_STORE_BUFFER_ZSTENCIL) < 0 &&
+		      store_of(text, V3D_STORE_BUFFER_RT0) < 0 &&
+		      field(text, "LOAD", ls4, "Decimate mode") == V3D_DECIMATE_MODE_ALL_SAMPLES &&
+		      field(text, "STORE", ss4, "Decimate mode") == V3D_DECIMATE_MODE_ALL_SAMPLES &&
+		      field(text, "STORE", ss4, "Output Image Format") == V3D_OUTPUT_IMAGE_FORMAT_D24S8,
+	      "no colour at 4x, stencil alone: its D24S8 buffer loaded and stored, ALL_SAMPLES, nothing else");
 }
 
 /* A target with no alpha (GL_RGB, GL_RGB565, stored as RGBA8): the colour
@@ -2913,13 +2947,13 @@ int main(void)
 	 * 3 depth range + 1 viewport x + 4 refusal + 2 one input + 1 new job;
 	 * part 16 (S8 stencil): 1 build + 7;
 	 * part 17 (a view's stride): 2 builds + 1 decode + 3 strides;
-	 * part 18 (no colour buffer): 2 builds + 4 + 3 + 1 refusal;
+	 * part 18 (no colour buffer): 4 builds + 4 + 3 + 5 at 4x + 1 stencil at 4x;
 	 * part 19 (occlusion queries): 2 builds + 4;
 	 * part 20 (the render image): 1 build + 5 + 3 refusals;
 	 * part 21 (varying flag words 1 and 2): 1 build + 7 + 1 refusal;
 	 * part 22 (uniform storage copies): 2 builds + 3 + 2 refusals + 1 */
 	const int planned = 14 + 11 + 6 + 51 + 2 + 47 + 3 + 3 + 19 + 63 + 21 + 31 + 13 + 10 + 8 + 7 + 15 + 11 + 28 +
-			    28 + 8 + 6 + 10 + 6 + 9 + 9 + 8;
+			    28 + 8 + 6 + 17 + 6 + 9 + 9 + 8;
 	part_identity();
 	part_rollback();
 	part_decode();

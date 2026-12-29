@@ -49,35 +49,76 @@
 //! 38th statement (tests/mali_deqp_intval_i2.rs).
 //!
 //! A reference the compiler refuses is `#[ignore]`d and listed in
-//! [`REFUSED`] with the gap that refused it; `refusals_pinned` holds it to
-//! a gap's refusal or a compile, and prints either move; the lowering that lifts one
+//! [`REFUSED`] with the gap that refused it when written (printed only);
+//! `refusals_pinned` holds it to a gap's refusal or Mesa's words
+//! (`mali_ref::unlowered_change`), and prints either; the lowering that lifts one
 //! moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with other
 //! words than Mesa's) in the same commit and drops its `#[ignore]`.
 //! `deqp_intval_uniapi_texmixed` and `_mixvec` are pinned in
 //! `tests/mali_deqp_intval_uniapi.rs` and `tests/mali_deqp_intval.rs` too.
 //!
+//! Both paths (the cfg `mali_snir` of build.rs): with the shader NIR path
+//! `deqp_intval_uniapi_mixvec`, `_texmixed`, `rand29`, `rand82`, `rand94`,
+//! `rand37`, `rand72`, `rand6`, `rand21`, `rand24` and `rand25`
+//! ([`SNIR_LOWERED`]) are byte-equal and pinned so;
+//! `rand3` and `rand79` are refused at the
+//! scratch arena (read as a gap by `mali_ref::is_gap`) or compile, and
+//! `refusals_pinned` holds them to that. The old walks keep every refusal
+//! of [`REFUSED`] under `not(mali_snir)`.
+//!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_intval_i1
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_deqp_intval_i1
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks --test mali_deqp_intval_i1
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
+#[cfg(not(mali_snir))]
 const FRAG_LANE: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 const TOO_LARGE: &str =
     "Valhall: a shader of more than 2048 IR values (or 1536 instructions before selection) is not lowered yet";
+#[cfg(not(mali_snir))]
 const UBO_FALLBACK: &str =
     "Valhall: a uniform past the FAU's 128 words (Mesa loads it from the UBO) is not lowered yet";
 
-/// The byte-equal references (full names).
+/// The byte-equal references (full names): the three below on both paths,
+/// the others of [`SNIR_LOWERED`] with the shader NIR path.
 const LOWERED: &[&str] = &["deqp_ivtex_arrinstruct", "deqp_ivtex_nested", "deqp_ivtex_structinarr"];
 
 /// The references that compile with other words than Mesa's.
+#[cfg(not(mali_snir))]
 const DIFFERS: &[&str] = &["deqp_ivtex_rand6"];
+#[cfg(mali_snir)]
+const DIFFERS: &[&str] = &[];
+
+/// With the shader NIR path (`cfg(mali_snir)`) these compile byte-equal to
+/// Mesa's words (`rand37` and `rand72` with their struct members set, as
+/// `mali_ref::differences_members(.., true)` compares them): tests
+/// [`snir_byte_equal`] and [`snir_byte_equal_members`] pin them.
+#[cfg(mali_snir)]
+const SNIR_LOWERED: &[&str] = &[
+    "deqp_intval_uniapi_mixvec",
+    "deqp_intval_uniapi_texmixed",
+    "deqp_ivtex_rand21",
+    "deqp_ivtex_rand24",
+    "deqp_ivtex_rand25",
+    "deqp_ivtex_rand29",
+    "deqp_ivtex_rand37",
+    "deqp_ivtex_rand6",
+    "deqp_ivtex_rand72",
+    "deqp_ivtex_rand82",
+    "deqp_ivtex_rand94",
+];
+#[cfg(not(mali_snir))]
+const SNIR_LOWERED: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message: the vertex
 /// shader's (`TOO_LARGE`), or the fragment shader's once the vertex shader
-/// compiles.
+/// compiles. With the shader NIR path the programs of [`SNIR_LOWERED`] are
+/// out of it, and what is left is read as a gap (`mali_ref::is_gap`: the
+/// scratch arena running out is one) or compiles.
+#[cfg(not(mali_snir))]
 const REFUSED: &[(&str, &str)] = &[
     ("deqp_intval_uniapi_mixvec", FRAG_LANE),
     ("deqp_intval_uniapi_texmixed", FRAG_LANE),
@@ -92,6 +133,9 @@ const REFUSED: &[(&str, &str)] = &[
     ("deqp_ivtex_rand82", FRAG_LANE),
     ("deqp_ivtex_rand94", FRAG_LANE),
 ];
+#[cfg(mali_snir)]
+const REFUSED: &[(&str, &str)] =
+    &[("deqp_ivtex_rand3", mali_ref::SCRATCH_MESSAGE), ("deqp_ivtex_rand79", mali_ref::SCRATCH_MESSAGE)];
 
 /// A fragment shader that reads the cases' varying and nothing else.
 const PLAIN_FS: &str = "varying mediump float v_vtxOut;\n\
@@ -206,6 +250,29 @@ fn rand6() {
     mali_ref::assert_matches("deqp_ivtex_rand6");
 }
 
+/// With the shader NIR path each of [`SNIR_LOWERED`] but `rand37` and
+/// `rand72` is byte-equal to Mesa's words, whole pair.
+#[cfg(mali_snir)]
+#[test]
+fn snir_byte_equal() {
+    for name in SNIR_LOWERED.iter().filter(|n| !matches!(**n, "deqp_ivtex_rand37" | "deqp_ivtex_rand72")) {
+        mali_ref::assert_matches(name);
+    }
+}
+
+/// `rand37` and `rand72` are byte-equal with their struct members set
+/// (`differences_members(.., true)`), whole pair.
+#[cfg(mali_snir)]
+#[test]
+fn snir_byte_equal_members() {
+    for name in ["deqp_ivtex_rand37", "deqp_ivtex_rand72"] {
+        let r = mali_ref::Reference::load(name);
+        let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+        let d = mali_ref::differences_members(&r, &pair, true);
+        assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
+    }
+}
+
 /// Refused today (see [`REFUSED`]); the lowering that lifts it removes the `ignore`.
 #[test]
 #[ignore = "refused; pinned by refusals_pinned"]
@@ -215,9 +282,9 @@ fn refused_assert_matches() {
     }
 }
 
-/// Each refused reference of [`REFUSED`] is refused as a gap or compiles
-/// (`mali_ref::refusal_change`: a refusal that moves, or a compile, is
-/// printed), each of [`DIFFERS`] compiles, and the lists cover every `deqp_ivtex_*` reference on disk and
+/// Each refused reference of [`REFUSED`] is refused as a gap or compiles to
+/// Mesa's words, each of [`DIFFERS`] may also compile to other words
+/// (`mali_ref::unlowered_change`, printed), and the lists cover every `deqp_ivtex_*` reference on disk and
 /// the two `deqp_intval_uniapi_*` ones of I1.
 #[test]
 fn refusals_pinned() {
@@ -230,22 +297,26 @@ fn refusals_pinned() {
         .chain(["deqp_intval_uniapi_mixvec".to_string(), "deqp_intval_uniapi_texmixed".to_string()])
         .collect();
     on_disk.sort();
-    let mut listed: Vec<&str> =
-        LOWERED.iter().chain(DIFFERS.iter()).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
+    let mut listed: Vec<&str> = LOWERED
+        .iter()
+        .chain(SNIR_LOWERED.iter())
+        .chain(DIFFERS.iter())
+        .copied()
+        .chain(REFUSED.iter().map(|(n, _)| *n))
+        .collect();
     listed.sort_unstable();
     assert_eq!(on_disk, listed, "an I1 reference has no test here");
     let mut changed = Vec::new();
-    /* a refused reference is a gap's: refused as one, or compiling (printed) */
     for (name, refused) in REFUSED {
-        changed.extend(mali_ref::refusal_change(name, refused));
+        changed.extend(mali_ref::unlowered_change(name, &mali_ref::outcome(name), mali_ref::Product::Equal, refused));
     }
     for name in DIFFERS {
-        let r = mali_ref::Reference::load(name);
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(p) if mali_ref::differences(&r, &p).is_empty() => println!("{name}: now byte-equal; move it to LOWERED"),
-            Ok(_) => {}
-            Err(e) => changed.push(format!("{name}: refused now: {e}")),
-        }
+        changed.extend(mali_ref::unlowered_change(
+            name,
+            &mali_ref::outcome(name),
+            mali_ref::Product::Differs,
+            "other words",
+        ));
     }
     assert!(changed.is_empty(), "{}", changed.join("\n"));
 }

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-26-am62p-gles3-71b4dafc-rows27-30: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gles3
+commit=71b4dafc6be4dae29a11442e2f8b8aceca7940bc
+date=2026-12-26
+result=cases
+listed=all
+scope=tree rows 27-30 of tools/cts/am62p-gles3-tree.txt (TREE_ROWS 27-30, counted from 0; images img28-img31), texture.filtering.3d.formats linear_mipmap_linear, one case an image (issue #1285)

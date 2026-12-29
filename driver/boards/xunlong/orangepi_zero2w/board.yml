@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Orange Pi Zero 2W (Allwinner H618), CPU 0 only: an image started by
+# U-Boot's `go` (docs/notes/pre-study-orange-pi-zero-2w.md, section 2), with
+# this tree's board glue (driver/zephyr/lib/board/orangepi_zero2w).
+#
+# The SoC is upstream Zephyr's sun50i_h618 at the west pin. Upstream also has
+# a board for this unit, xunlong/opi_zero2w; Zephyr refuses two boards of one
+# name in its board roots, so this one is named after Linux's compatible
+# ("xunlong,orangepi-zero2w"). It differs from upstream's in a bounded RAM
+# window clear of the secure monitor, the SoC watchdog, the GPU, CCU and PRCM
+# nodes, and the glue that arms the watchdog in every image.
+board:
+  name: orangepi_zero2w
+  full_name: Orange Pi Zero 2W (YakoGL)
+  vendor: xunlong
+  socs:
+  - name: sun50i_h618

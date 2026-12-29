@@ -1,0 +1,460 @@
+
+block0 {
+id(0) nbb r_uncond td pcrel(0)
+	* NOP
+	+         _.h00 = MOV.i32 fau.x
+	* NOP
+	+         _.h00 = ICMP.s32.m1.lt fau.x, t1
+	* NOP
+	+         BRANCHZ.i16.eq t1.h00, fau.y -> block5
+2 
+
+} -> block5 block1 
+
+
+
+block1 {
+id(0) nbb r_uncond td pcrel(0)
+	* NOP
+	+         _.h00 = MOV.i32 fau.x
+	* NOP
+	+         _.h00 = ICMP.s32.m1.lt fau.x, t1
+	* NOP
+	+         BRANCHZ.i16.eq t1.h00, fau.y -> block3
+1 
+
+} -> block3 block2  from block0
+
+
+
+block2 {
+id(0) wait(0 ) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         r0:r1:r2:r3 = LD_VAR_IMM.v4.store.f32.center fau.y, index:0
+	* NOP
+	+         JUMP fau.y -> block4
+4000000000000000 
+
+} -> block4  from block1
+slot 0 writes: r0 r1 r2 r3
+
+
+
+block3 {
+id(0) wait(0 ) nbb r_uncond td
+	* NOP
+	+         r0:r1:r2:r3 = LD_VAR_IMM.v4.store.f32.center fau.y, index:1
+
+} -> block4  from block1
+slot 0 writes: r0 r1 r2 r3
+
+
+slot 0 writes: r0 r1 r2 r3
+
+block4 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block9
+4000000000000000 
+
+} -> block9  from block2 block3
+slot 0 writes: r0 r1 r2 r3
+
+
+
+block5 {
+id(0) nbb r_uncond td pcrel(0)
+	* NOP
+	+         _.h00 = MOV.i32 fau.x
+	* NOP
+	+         _.h00 = ICMP.s32.m1.lt fau.x, t1
+	* NOP
+	+         BRANCHZ.i16.eq t1.h00, fau.y -> block7
+3 
+
+} -> block7 block6  from block0
+
+
+
+block6 {
+id(0) wait(0 ) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         r0:r1:r2:r3 = LD_VAR_IMM.v4.store.f32.center fau.y, index:2
+	* NOP
+	+         JUMP fau.y -> block8
+4000000000000000 
+
+} -> block8  from block5
+slot 0 writes: r0 r1 r2 r3
+
+
+
+block7 {
+id(0) wait(0 ) nbb r_uncond td
+	* NOP
+	+         r0:r1:r2:r3 = LD_VAR_IMM.v4.store.f32.center fau.y, index:3
+
+} -> block8  from block5
+slot 0 writes: r0 r1 r2 r3
+
+
+block8 {
+} -> block9  from block6 block7
+
+slot 0 writes: r0 r1 r2 r3
+
+block9 {
+id(0) wait(0 ) nbb r_uncond td pcrel(0)
+	* NOP
+	+         r0 = V2F32_TO_V2F16 r0, r0
+	*         r1 = V2F32_TO_V2F16 r1, r1
+	+         _.h00 = MOV.i32 fau.x
+	*         r2 = V2F32_TO_V2F16 r2, r2
+	+         _.h00 = ICMP.s32.m1.lt fau.y, t1
+	*         r3 = V2F32_TO_V2F16 r3, r3
+	+         BRANCHZ.i16.eq t1.h00, fau.y -> block14
+4000000000000002 
+
+} -> block14 block10  from block4 block8
+
+
+
+block10 {
+id(0) nbb r_uncond td pcrel(0)
+	* NOP
+	+         _.h00 = MOV.i32 fau.x
+	* NOP
+	+         _.h00 = ICMP.s32.m1.lt fau.y, t1
+	* NOP
+	+         BRANCHZ.i16.eq t1.h00, fau.y -> block12
+1 
+
+} -> block12 block11  from block9
+
+
+
+block11 {
+id(0) wait(0 ) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         r4:r5:r6:r7 = LD_VAR_IMM.v4.store.f32.center fau.y, index:0
+	* NOP
+	+         JUMP fau.y -> block13
+4000000000000000 
+
+} -> block13  from block10
+slot 0 writes: r4 r5 r6 r7
+
+
+
+block12 {
+id(0) wait(0 ) nbb r_uncond td
+	* NOP
+	+         r4:r5:r6:r7 = LD_VAR_IMM.v4.store.f32.center fau.y, index:1
+
+} -> block13  from block10
+slot 0 writes: r4 r5 r6 r7
+
+
+slot 0 writes: r4 r5 r6 r7
+
+block13 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block18
+4000000000000000 
+
+} -> block18  from block11 block12
+slot 0 writes: r4 r5 r6 r7
+
+
+
+block14 {
+id(0) nbb r_uncond td pcrel(0)
+	* NOP
+	+         _.h00 = MOV.i32 fau.x
+	* NOP
+	+         _.h00 = ICMP.s32.m1.lt fau.y, t1
+	* NOP
+	+         BRANCHZ.i16.eq t1.h00, fau.y -> block16
+3 
+
+} -> block16 block15  from block9
+
+
+
+block15 {
+id(0) wait(0 ) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         r4:r5:r6:r7 = LD_VAR_IMM.v4.store.f32.center fau.y, index:2
+	* NOP
+	+         JUMP fau.y -> block17
+4000000000000000 
+
+} -> block17  from block14
+slot 0 writes: r4 r5 r6 r7
+
+
+
+block16 {
+id(0) wait(0 ) nbb r_uncond td
+	* NOP
+	+         r4:r5:r6:r7 = LD_VAR_IMM.v4.store.f32.center fau.y, index:3
+
+} -> block17  from block14
+slot 0 writes: r4 r5 r6 r7
+
+
+block17 {
+} -> block18  from block15 block16
+
+slot 0 writes: r4 r5 r6 r7
+
+block18 {
+id(0) wait(0 ) nbb r_uncond td pcrel(1)
+	*         _.h00 = V2F32_TO_V2F16 r4, r4
+	+         r0 = MKVEC.v2i16 r0.h00, r1.h00
+	*         _.h00 = V2F32_TO_V2F16 r5, r5
+	+         _.h00 = MKVEC.v2i16 t0.h00, t.h00
+	*         _.h00 = V2F32_TO_V2F16 r6, r6
+	+         r0 = FADD.v2f16 r0, t1
+	*         _.h00 = V2F32_TO_V2F16 r7, r7
+	+         r1 = MKVEC.v2i16 t0.h00, t.h00
+	* NOP
+	+         _.h00 = MKVEC.v2i16 r2.h00, r3.h00
+	*         r1 = FADD.v2f16 t1, r1
+	+         _.h00 = MOV.i32 fau.x
+	* NOP
+	+         _.h00 = ICMP.s32.m1.lt fau.x, t1
+	* NOP
+	+         BRANCHZ.i16.eq t1.h00, fau.y -> block23
+0 4000000000000002 
+
+} -> block23 block19  from block13 block17
+
+
+
+block19 {
+id(0) nbb r_uncond td pcrel(0)
+	* NOP
+	+         _.h00 = MOV.i32 fau.x
+	* NOP
+	+         _.h00 = ICMP.s32.m1.lt fau.x, t1
+	* NOP
+	+         BRANCHZ.i16.eq t1.h00, fau.y -> block21
+1 
+
+} -> block21 block20  from block18
+
+
+
+block20 {
+id(0) wait(0 ) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         r2:r3:r4:r5 = LD_VAR_IMM.v4.store.f32.center fau.y, index:0
+	* NOP
+	+         JUMP fau.y -> block22
+4000000000000000 
+
+} -> block22  from block19
+slot 0 writes: r2 r3 r4 r5
+
+
+
+block21 {
+id(0) wait(0 ) nbb r_uncond td
+	* NOP
+	+         r2:r3:r4:r5 = LD_VAR_IMM.v4.store.f32.center fau.y, index:1
+
+} -> block22  from block19
+slot 0 writes: r2 r3 r4 r5
+
+
+slot 0 writes: r2 r3 r4 r5
+
+block22 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block27
+4000000000000000 
+
+} -> block27  from block20 block21
+slot 0 writes: r2 r3 r4 r5
+
+
+
+block23 {
+id(0) nbb r_uncond td pcrel(0)
+	* NOP
+	+         _.h00 = MOV.i32 fau.x
+	* NOP
+	+         _.h00 = ICMP.s32.m1.lt fau.x, t1
+	* NOP
+	+         BRANCHZ.i16.eq t1.h00, fau.y -> block25
+3 
+
+} -> block25 block24  from block18
+
+
+
+block24 {
+id(0) wait(0 ) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         r2:r3:r4:r5 = LD_VAR_IMM.v4.store.f32.center fau.y, index:2
+	* NOP
+	+         JUMP fau.y -> block26
+4000000000000000 
+
+} -> block26  from block23
+slot 0 writes: r2 r3 r4 r5
+
+
+
+block25 {
+id(0) wait(0 ) nbb r_uncond td
+	* NOP
+	+         r2:r3:r4:r5 = LD_VAR_IMM.v4.store.f32.center fau.y, index:3
+
+} -> block26  from block23
+slot 0 writes: r2 r3 r4 r5
+
+
+block26 {
+} -> block27  from block24 block25
+
+slot 0 writes: r2 r3 r4 r5
+
+block27 {
+id(0) wait(0 ) nbb r_uncond td pcrel(0)
+	* NOP
+	+         r2 = V2F32_TO_V2F16 r2, r2
+	*         _.h00 = V2F32_TO_V2F16 r3, r3
+	+         r4 = V2F32_TO_V2F16 r4, r4
+	*         _.h00 = MKVEC.v2i16 r2.h00, t0.h00
+	+         r0 = FADD.v2f16 r0, t
+	*         _.h00 = V2F32_TO_V2F16 r5, r5
+	+         _.h00 = MKVEC.v2i16 r4.h00, t.h00
+	*         r1 = FADD.v2f16 r1, t1
+	+         _.h00 = MOV.i32 fau.x
+	* NOP
+	+         _.h00 = ICMP.s32.m1.lt fau.y, t1
+	* NOP
+	+         BRANCHZ.i16.eq t1.h00, fau.y -> block32
+4000000000000002 
+
+} -> block32 block28  from block22 block26
+
+
+
+block28 {
+id(0) nbb r_uncond td pcrel(0)
+	* NOP
+	+         _.h00 = MOV.i32 fau.x
+	* NOP
+	+         _.h00 = ICMP.s32.m1.lt fau.y, t1
+	* NOP
+	+         BRANCHZ.i16.eq t1.h00, fau.y -> block30
+1 
+
+} -> block30 block29  from block27
+
+
+
+block29 {
+id(0) wait(0 ) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         r2:r3:r4:r5 = LD_VAR_IMM.v4.store.f32.center fau.y, index:0
+	* NOP
+	+         JUMP fau.y -> block31
+4000000000000000 
+
+} -> block31  from block28
+slot 0 writes: r2 r3 r4 r5
+
+
+
+block30 {
+id(0) wait(0 ) nbb r_uncond td
+	* NOP
+	+         r2:r3:r4:r5 = LD_VAR_IMM.v4.store.f32.center fau.y, index:1
+
+} -> block31  from block28
+slot 0 writes: r2 r3 r4 r5
+
+
+slot 0 writes: r2 r3 r4 r5
+
+block31 {
+id(0) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         JUMP fau.y -> block36
+4000000000000000 
+
+} -> block36  from block29 block30
+slot 0 writes: r2 r3 r4 r5
+
+
+
+block32 {
+id(0) nbb r_uncond td pcrel(0)
+	* NOP
+	+         _.h00 = MOV.i32 fau.x
+	* NOP
+	+         _.h00 = ICMP.s32.m1.lt fau.y, t1
+	* NOP
+	+         BRANCHZ.i16.eq t1.h00, fau.y -> block34
+3 
+
+} -> block34 block33  from block27
+
+
+
+block33 {
+id(0) wait(0 ) nbb r_uncond no_prefetch td pcrel(0)
+	* NOP
+	+         r2:r3:r4:r5 = LD_VAR_IMM.v4.store.f32.center fau.y, index:2
+	* NOP
+	+         JUMP fau.y -> block35
+4000000000000000 
+
+} -> block35  from block32
+slot 0 writes: r2 r3 r4 r5
+
+
+
+block34 {
+id(0) wait(0 ) nbb r_uncond td
+	* NOP
+	+         r2:r3:r4:r5 = LD_VAR_IMM.v4.store.f32.center fau.y, index:3
+
+} -> block35  from block32
+slot 0 writes: r2 r3 r4 r5
+
+
+block35 {
+} -> block36  from block33 block34
+
+slot 0 writes: r2 r3 r4 r5
+
+block36 {
+id(0) wait(0 6 ) nbb td
+	* NOP
+	+         r2 = V2F32_TO_V2F16 r2, r2
+	*         _.h00 = V2F32_TO_V2F16 r3, r3
+	+         r4 = V2F32_TO_V2F16 r4, r4
+	*         _.h00 = MKVEC.v2i16 r2.h00, t0.h00
+	+         r0 = FADD.v2f16 r0, t
+	*         _.h00 = V2F32_TO_V2F16 r5, r5
+	+         _.h00 = MKVEC.v2i16 r4.h00, t.h00
+	* NOP
+	+         r1 = FADD.v2f16 r1, t1
+	* NOP
+	+         r60 = ATEST r60, t1.h11, fau.x
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	* NOP
+	+         r48 = BLEND.f16 r0:r1, r60, fau.x, fau.y, _.h00, sr_count:2, sr_count_2:2
+
+} from block31 block35
+slot 0 reads: r0 r1
+
+

@@ -1,0 +1,6 @@
+block0 {
+        r0:r1:r2:r3 = LD_VAR_FLAT_IMM.v4.u32 , index:0
+        r60 = ATEST r60, r3, atest-param
+        r48 = BLEND.f32 r0:r1:r2:r3, r60, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:4, sr_count_2:2
+}
+

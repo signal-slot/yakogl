@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-t6-gles2-S4f-750dec0b: one line per case, read from dEQP consoles (1) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec2_fragment	Fail	-	expected shaders to compile and link properly, but failed to compile.
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec2_vertex	Fail	-	expected shaders to compile and link properly, but failed to compile.
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec3_fragment	Fail	-	expected shaders to compile and link properly, but failed to compile.
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec3_vertex	Fail	-	expected shaders to compile and link properly, but failed to compile.
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec4_fragment	Fail	-	expected shaders to compile and link properly, but failed to compile.
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec4_vertex	Fail	-	expected shaders to compile and link properly, but failed to compile.
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec2_fragment	Fail	-	expected shaders to compile and link properly, but failed to compile.
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec2_vertex	Fail	-	expected shaders to compile and link properly, but failed to compile.
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec3_fragment	Fail	-	expected shaders to compile and link properly, but failed to compile.
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec3_vertex	Fail	-	expected shaders to compile and link properly, but failed to compile.
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec4_fragment	Fail	-	expected shaders to compile and link properly, but failed to compile.
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec4_vertex	Fail	-	expected shaders to compile and link properly, but failed to compile.
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec2_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec2_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec3_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec3_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec4_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec4_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec2_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec2_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec3_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec3_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec4_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec4_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec2_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec2_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec3_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec3_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec4_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec4_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec2_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec2_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec3_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec3_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec4_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec4_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec2_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec2_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec3_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec3_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec4_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec4_vertex	Pass	-	

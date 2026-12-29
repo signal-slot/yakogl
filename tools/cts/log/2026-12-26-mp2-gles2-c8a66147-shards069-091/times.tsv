@@ -1,0 +1,25 @@
+# one row per run shard of part 4, measured on the DK; level the image's 'deqp: lane-z level=' reading of its boot (level draw compiled with the z/w split off), mode the 'deqp: lane-z mode=' line's mode, run_ms the layer's 'PSCI SYSTEM_RESET at <n> ms' (uptime of the image), lifetime_ms the image's CONFIG_YAKOGL_STM32MP2_LIFETIME_S, back_after_s the runner's reboot-to-ssh time, verdict the runner's rc, verdict and result
+index	part	cases	est_ms	level	mode	run_ms	lifetime_ms	lifetime_used_pct	back_after_s	pass	fail	notsupported	other	noresult	verdict
+69	4	125	12500	exact	0	8935	600000	1.5	71	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+70	4	125	12500	exact	0	9225	600000	1.5	57	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+71	4	125	12500	exact	0	9233	600000	1.5	70	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+72	4	125	12500	exact	0	8919	600000	1.5	57	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+73	4	125	12500	exact	0	9332	600000	1.6	64	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+74	4	125	12500	exact	0	8888	600000	1.5	58	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+75	4	125	12500	exact	0	8848	600000	1.5	64	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+76	4	125	12500	exact	0	8941	600000	1.5	51	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+77	4	125	12500	exact	0	8999	600000	1.5	71	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+78	4	125	12500	exact	0	8973	600000	1.5	58	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+79	4	125	12500	exact	0	8925	600000	1.5	70	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+80	4	125	12500	exact	0	8868	600000	1.5	52	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+81	4	125	12500	exact	0	8764	600000	1.5	70	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+82	4	125	12500	exact	0	8690	600000	1.4	58	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+83	4	125	12500	exact	0	9105	600000	1.5	70	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+84	4	125	12500	exact	0	9137	600000	1.5	58	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+85	4	125	12500	exact	0	9092	600000	1.5	65	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+86	4	125	12500	exact	0	5908	600000	1.0	52	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+87	4	125	12500	exact	0	4657	600000	0.8	63	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+88	4	125	12500	exact	0	5425	600000	0.9	58	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+89	4	125	12500	exact	0	4317	600000	0.7	60	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+90	4	125	12500	exact	0	9654	600000	1.6	52	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP
+91	4	125	12500	exact	0	9247	600000	1.5	71	125	0	0	0	0	rc=0 verdict=done boot_verdict=complete result=record:APP

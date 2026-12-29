@@ -17,7 +17,7 @@ use super::super::io_link::{self, VaryingLink};
 use super::super::link_uniforms;
 use super::super::link_varyings;
 use super::super::lower_packed_varyings;
-use super::super::lower_samplers::{self, Bindings};
+use super::super::lower_samplers;
 use super::super::opt_constant_folding;
 use super::super::opt_cse;
 use super::super::opt_dce;
@@ -27,7 +27,6 @@ use super::fs::fs_link_head;
 use super::guards::reachable_only;
 use super::guards_alu::no_pack_op;
 use super::loops::algebraic;
-#[cfg(test)]
 use super::loops::gl_nir_opts;
 use super::vs::vs_link_head;
 use super::{refuse, Run, Trace, R};
@@ -37,7 +36,7 @@ use super::{refuse, Run, Trace, R};
 /// learns from it whether the vertex shader is refused before the link.
 pub fn vertex_at_link(vs: &mut Shader, link: &VaryingLink) -> R<()> {
     let mut trace: Trace = None;
-    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
+    let mut run = Run::new(&mut trace, 10);
     if vs.stage != Stage::Vertex {
         return refuse("pipeline::vertex_at_link", "a fragment shader");
     }
@@ -52,16 +51,35 @@ pub fn vertex_at_link(vs: &mut Shader, link: &VaryingLink) -> R<()> {
 #[cfg(test)]
 pub fn link_opts(sh: &mut Shader, trace: Trace) -> R<()> {
     let mut trace = trace;
-    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
+    let mut run = Run::new(&mut trace, 10);
     reachable_only(sh)?;
     gl_nir_opts(&mut run, sh, 3)
+}
+
+/// The link's first `gl_nir_opts` on a shader at the `ssa` point, ahead
+/// of its link: what the link of either stage runs first ([`vs_link_head`],
+/// [`fs_link_head`]), which then start after it (`Shader::link_opts_run`).
+/// The loop reads the shader alone, so a caller that translates the two
+/// stages one after the other runs it on the first before it translates
+/// the second: the first is then a few hundredths of its tables at the
+/// `ssa` point while the second's translation works above it
+/// (snir/product.rs `run`; docs/notes/mali-shader-nir.md, "The scratch
+/// arena"). No trace: a caller that follows Mesa's print stream runs the
+/// link whole.
+pub fn link_opts_ahead(sh: &mut Shader, arch: u32) -> R<()> {
+    let mut trace: Trace = None;
+    let mut run = Run::new(&mut trace, arch);
+    reachable_only(sh)?;
+    gl_nir_opts(&mut run, sh, 3)?;
+    sh.link_opts_run = true;
+    Ok(())
 }
 
 /// The fragment shader `fs`, at the `ssa` point, through its link up to
 /// `nir_opt_varyings` ([`fragment`]'s first part, no trace).
 pub fn fragment_at_link(fs: &mut Shader, link: &VaryingLink) -> R<()> {
     let mut trace: Trace = None;
-    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
+    let mut run = Run::new(&mut trace, 10);
     if fs.stage != Stage::Fragment {
         return refuse("pipeline::fragment_at_link", "a vertex shader");
     }
@@ -74,9 +92,17 @@ pub fn fragment_at_link(fs: &mut Shader, link: &VaryingLink) -> R<()> {
 /// ([`opt_varyings::opt_varyings`], no `NIR_PASS` of its own), whose
 /// clean-up loop on the fragment shader prints in its stream
 /// (:6043-6061), then `gl_nir_opts` on each shader it changed (the
-/// caller's tails).
-pub(super) fn link_stages(vs: &mut Shader, frun: &mut Run, fs: &mut Shader) -> R<opt_varyings::Progress> {
-    opt_varyings::opt_varyings(vs, fs, &mut |fs| loop {
+/// caller's tails). Also where the pass's compaction took each varying
+/// slot it filled from ([`opt_varyings::Origins`]).
+pub(super) fn link_stages(
+    vs: &mut Shader,
+    frun: &mut Run,
+    fs: &mut Shader,
+) -> R<(opt_varyings::Progress, opt_varyings::Origins)> {
+    /* the pass holds both shaders' instructions by their ids around the
+     * clean-up loop */
+    let held = core::mem::replace(&mut frun.ids_held, true);
+    let r = opt_varyings::opt_varyings_with_origins(vs, fs, &mut |fs| loop {
         let mut progress = false;
         progress |= frun.pass(fs, "nir_opt_dce", opt_dce::opt_dce)?;
         progress |= frun.pass(fs, "nir_opt_cse", opt_cse::opt_cse)?;
@@ -85,7 +111,9 @@ pub(super) fn link_stages(vs: &mut Shader, frun: &mut Run, fs: &mut Shader) -> R
         if !progress {
             return Ok(());
         }
-    })
+    });
+    frun.ids_held = held;
+    r
 }
 
 /// The final places of the stage's varyings: `assign_final_varying_locations`

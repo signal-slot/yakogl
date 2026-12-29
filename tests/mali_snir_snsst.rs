@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! The `deqp_snsst_*` references (tools/mali/testdata/<name>.expect.json,
+//! Mesa 26.2.1's words) on the Mali's shader NIR path (feature
+//! `mali-shader-nir`, src/shaderc/online/nir/, issue #11251,
+//! docs/notes/mali-shader-nir.md).
+//!
+//! They are the dEQP-GLES2 programs with samplers inside structs and
+//! struct arrays (array, arrfnarg, fnarg, nested, sampler; each as vs and
+//! fs). The path refused them at the sampler-in-struct translation of
+//! src/shaderc/online/nir/from_ir/tex.rs; it compiles each of them to
+//! Mesa's words now.
+//!
+//! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
+//!   product is byte-equal to the reference in every region.
+//! - [`REFUSED`]: the path refuses the program; the path and the product
+//!   give Mesa's words or a gap (tests/mali_ref/mod.rs `unlowered_change`;
+//!   the refusal text is printed, never compared), the product other words
+//!   only when marked Differs.
+//!
+//! ```text
+//! cargo test --no-default-features \
+//!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_snsst
+//! ```
+//!
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+#![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
+mod mali_ref;
+
+use mali_ref::Product;
+use yakogl::shaderc::online::mali::snir::product;
+
+/// The programs the path compiles to Mesa's words, in the product too.
+const LOWERED: &[&str] = &[
+    "deqp_snsst_array_fs",
+    "deqp_snsst_array_vs",
+    "deqp_snsst_arrfnarg_fs",
+    "deqp_snsst_arrfnarg_vs",
+    "deqp_snsst_fnarg_fs",
+    "deqp_snsst_fnarg_vs",
+    "deqp_snsst_nested_fs",
+    "deqp_snsst_nested_vs",
+    "deqp_snsst_sampler_fs",
+    "deqp_snsst_sampler_vs",
+];
+
+/// A program the path still refuses: its name, the path's refusal text
+/// when written (printed only), and what the product gives.
+#[allow(dead_code)]
+struct Refused {
+    name: &'static str,
+    path: &'static str,
+    product: Product,
+}
+
+/// The programs the path still refuses. None now: the four that pass a
+/// structure holding a sampler to a function (fnarg, arrfnarg) moved to
+/// [`LOWERED`] once the path built their sampler parameter and admitted
+/// the unread trailing elements of `S s[2]` (from_ir/tex.rs `unread_trail`).
+const REFUSED: &[Refused] = &[];
+
+/// The path's program of `vs` and `fs`, or its refusal's text.
+fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
+    let _keep = yakogl::shaderc::online::store::begin_keep().expect("no compile holds the keep arena");
+    let mut buf = vec![0u8; 64 << 20];
+    let a = yakogl::shaderc::online::arena::Arena::new(&mut buf);
+    let src = product::Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None };
+    let p = match product::compile_program(src, &a) {
+        Ok(p) => p,
+        Err(e) => return Err(mali_ref::path_refusal(e)),
+    };
+    let stage = |c: &yakogl::shaderc::online::mali::StageCode<'_>| mali_ref::Stage {
+        code: c.code.to_vec(),
+        work_reg_count: c.info.work_reg_count,
+        preload: c.info.preload,
+        secondary: c.info.secondary.map(|s| (s.offset, s.preload, s.work_reg_count)),
+        no_psiz: c.info.no_psiz_offset,
+        fau: c.info.fau.to_vec(),
+        uniforms: Vec::new(),
+    };
+    Ok(mali_ref::Pair { vs: stage(&p.vs), fs: stage(&p.fs) })
+}
+
+/// The path's differences from the reference: every one but the FAU
+/// words, which the product's record fills after the path.
+fn path_differences(name: &str) -> Result<Vec<String>, String> {
+    let r = mali_ref::Reference::load(name);
+    let pair = program(&r.vs, &r.fs)?;
+    Ok(mali_ref::differences(&r, &pair).into_iter().filter(|d| !d.contains(": FAU words ours")).collect())
+}
+
+/// The compiler's scratch and record cache are process-wide; the harness
+/// runs tests on threads.
+fn serial() -> std::sync::MutexGuard<'static, ()> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    ONE.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// Every reference of the file, the lowered and the refused.
+fn every_name() -> impl Iterator<Item = &'static str> {
+    LOWERED.iter().copied().chain(REFUSED.iter().map(|r| r.name))
+}
+
+#[test]
+fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
+    let _one = serial();
+    let mut bad = Vec::new();
+    for &name in LOWERED {
+        match path_differences(name) {
+            Ok(d) if d.is_empty() => {}
+            Ok(d) => bad.push(format!("{name}: the path differs:\n  {}", d.join("\n  "))),
+            Err(e) => bad.push(format!("{name}: the path refuses: {e}")),
+        }
+        match mali_ref::outcome(name) {
+            Ok(d) if d.is_empty() => {}
+            Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
+            Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+#[test]
+fn each_refused_pair_is_mesa_s_words_or_a_gap() {
+    let _one = serial();
+    let mut bad = Vec::new();
+    for r in REFUSED {
+        bad.extend(mali_ref::unlowered_change(r.name, &mali_ref::outcome(r.name), r.product, r.path));
+        bad.extend(mali_ref::unlowered_change(r.name, &path_differences(r.name), Product::Equal, r.path));
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// The tables name every `deqp_snsst_*` reference on disk, once.
+#[test]
+fn the_tables_name_every_reference_once() {
+    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
+        .filter(|n| n.starts_with("deqp_snsst_"))
+        .collect();
+    on_disk.sort();
+    let mut named: Vec<String> = every_name().map(str::to_string).collect();
+    named.sort();
+    assert_eq!(named, on_disk, "LOWERED and REFUSED name each deqp_snsst_* reference once");
+}

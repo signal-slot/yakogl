@@ -1,0 +1,437 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-24-reterminal-gles3-55c2211e-mrt4flip-fb3: one line per case, read from dEQP consoles (1) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.fbo.color.blend.r11f_g11f_b10f_src_over	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.blend.r16f_src_over	Pass	-	
+dEQP-GLES3.functional.fbo.color.blend.r8_src_over	Pass	-	
+dEQP-GLES3.functional.fbo.color.blend.rg16f_src_over	Pass	-	
+dEQP-GLES3.functional.fbo.color.blend.rg8_src_over	Pass	-	
+dEQP-GLES3.functional.fbo.color.blend.rgb10_a2_src_over	Pass	-	
+dEQP-GLES3.functional.fbo.color.blend.rgb16f_src_over	Pass	-	
+dEQP-GLES3.functional.fbo.color.blend.rgb565_src_over	Pass	-	
+dEQP-GLES3.functional.fbo.color.blend.rgb5_a1_src_over	Pass	-	
+dEQP-GLES3.functional.fbo.color.blend.rgb8_src_over	Pass	-	
+dEQP-GLES3.functional.fbo.color.blend.rgba16f_src_over	Pass	-	
+dEQP-GLES3.functional.fbo.color.blend.rgba4_src_over	Pass	-	
+dEQP-GLES3.functional.fbo.color.blend.rgba8_src_over	Pass	-	
+dEQP-GLES3.functional.fbo.color.blend.srgb8_alpha8_src_over	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.clear.r16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.r16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.clear.r32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.r8	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.r8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.clear.rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rg8	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rgb10_a2ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rgb16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rgba16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rgba16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.clear.rgba32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rgba32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rgba8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.rgba8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.clear.srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r8	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg8	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb10_a2ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r8	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg8	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb10_a2ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r8	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg8	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb10_a2ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.tex2d.r16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.tex2d.r32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r8	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.tex2d.rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rg8	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgb10_a2ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgb16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgba16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgba16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.tex2d.rgba32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgba32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgba8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rgba8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.tex2darray.r16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.r16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.tex2darray.r32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.r8	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.r8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.tex2darray.rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rg8	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rgb10_a2ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rgb16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rgba16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rgba16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.tex2darray.rgba32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rgba32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rgba8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rgba8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.tex3d.r16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.r16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.tex3d.r32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.r8	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.r8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.tex3d.rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rg8	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rgb10_a2ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rgb16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rgba16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rgba16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.tex3d.rgba32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rgba32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rgba8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rgba8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.texcube.r16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.r16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.texcube.r32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.r8	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.r8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.texcube.rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rg8	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rgb10_a2ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rgb16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rgba16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rgba16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.color.texcube.rgba32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rgba32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rgba8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rgba8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.bind_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.bind_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.bind_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.bind_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.bind_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.draw_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.draw_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.read_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.read_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.render_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.render_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.render_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.render_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.render_none	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.render_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.sub_bind_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.sub_render_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.sub_render_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.sub_render_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.sub_render_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.default.sub_render_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.depth24_stencil8	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.depth32f_stencil8	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.depth_component16	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.depth_component24	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.depth_component32f	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.r11f_g11f_b10f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.invalidate.format.r16f	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.r16i	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.r32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.invalidate.format.r32i	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.r8	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.r8i	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rg16f	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rg32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.invalidate.format.rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rg8	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgb10_a2	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgb10_a2ui	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgb565	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgb5_a1	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgb8	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgba16f	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgba16i	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgba16ui	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgba32f	NotSupported	-	Format not supported
+dEQP-GLES3.functional.fbo.invalidate.format.rgba32i	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgba32ui	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgba4	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgba8	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgba8i	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.rgba8ui	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.srgb8_alpha8	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.format.stencil_index8	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.render_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.render_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.render_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.render_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.render_none	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.render_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_color	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth_stencil	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_stencil	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_color_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_read_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_draw_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_draw_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_draw_framebuffer_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_framebuffer_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_read_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_read_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.draw_framebuffer_read_framebuffer_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_draw_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_draw_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_draw_framebuffer_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_framebuffer_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_read_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_read_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.framebuffer_read_framebuffer_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_draw_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_draw_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_draw_framebuffer_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_framebuffer_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_read_framebuffer_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_read_framebuffer_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.target.read_framebuffer_read_framebuffer_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.render_all	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.render_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.render_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.render_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.render_none	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.render_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_color	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth_stencil	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_stencil	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_color	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_color_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_depth	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_depth_stencil	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_read_stencil	Pass	-	

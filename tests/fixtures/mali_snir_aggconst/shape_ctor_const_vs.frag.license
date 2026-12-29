@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+The fragment shader of a pair written for tests/mali_snir_aggconst.rs: a structure local (not const) initialized by a constructor of constants and read.

@@ -1,0 +1,137 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x00000000 = 0.000000)
+32x4 %1 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=60)
+32 %2 = inot %1.y
+32 %3 = bcsel_pan %1.z, %2, %0 (0x0)
+32 %4 = bcsel_pan %3, %1.x, %0 (0x0)
+32 %5 = load_const (0xfffffff7 = -9 = 4294967287)
+32 %6 = load_const (0x00000010 = 16)
+32 %7 = @load_ubo (%0 (0x0), %6 (0x10)) (access=none, align_mul=1073741824, align_offset=16, range_base=12, range=48)
+32 %8 = ieq_pan %7, %5 (0xfffffff7)
+32 %9 = load_const (0xfffffff8 = -8 = 4294967288)
+32 %10 = ieq_pan %1.w, %9 (0xfffffff8)
+32 %11 = bcsel_pan %8, %10, %0 (0x0)
+32 %12 = bcsel_pan %11, %4, %0 (0x0)
+32 %13 = load_const (0x00000028 = 40)
+32 %14 = @load_ubo (%0 (0x0), %13 (0x28)) (access=none, align_mul=1073741824, align_offset=40, range_base=12, range=48)
+32 %15 = inot %14
+32 %16 = load_const (0x00000024 = 36)
+32 %17 = @load_ubo (%0 (0x0), %16 (0x24)) (access=none, align_mul=1073741824, align_offset=36, range_base=12, range=48)
+32 %18 = bcsel_pan %15, %17, %0 (0x0)
+32 %19 = bcsel_pan %18, %12, %0 (0x0)
+32x2 %20 = @cubeface_pan (%0 (0x0), %0 (0x0), %0 (0x0))
+32 %21 = mov %20.y
+32 %22 = @cube_ssel_pan (%0 (0x0), %0 (0x0), %21)
+32 %23 = @cube_tsel_pan (%0 (0x0), %0 (0x0), %21)
+32 %24 = frcp %20.x
+32 %25 = load_const (0x3f000000 = 0.500000)
+32 %26 = fmul %25 (0.500000), %24
+32 %27 = ffma %22, %26, %25 (0.500000)
+32 %28 = fsat %27
+32 %29 = ffma %23, %26, %25 (0.500000)
+32 %30 = fsat %29
+32 %31 = load_const (0x1fffffff = 536870911)
+32 %32 = bitfield_select %31 (0x1fffffff), %28, %20.y
+32 %33 = load_const (0xf4607811 = -7.113707e+31 = -195004399 = 4099962897)
+32x4 %34 = @texc0_pan (%32, %30, %33 (0xf4607811)) (dest_type=float32, flags=2)
+16x2 %35 = f2f16 %34.xy
+16x2 %36 = f2f16 %34.zw
+16x2 %37 = load_const (0xbacd, 0xaf0a) = (-0.850098, -0.109985)
+16x2 %38 = fadd %35, %37 (-0.850098, -0.109985)
+16x2 %39 = fabs %38 // preserve:inf
+16x2 %40 = load_const (0xbaf6, 0xb7ae) = (-0.870117, -0.479980)
+16x2 %41 = fadd %36, %40 (-0.870117, -0.479980)
+16x2 %42 = fabs %41 // preserve:inf
+16 %43 = fmax %39.x, %39.y // preserve:inf
+16 %44 = fmax %42.y, %42.x // preserve:inf
+16 %45 = fmax %44, %43 // preserve:inf
+16 %46 = load_const (0x2a66 = 0.049988)
+16 %47 = flt_pan %45, %46 (0.049988) // preserve:inf
+32 %48 = i2i32 %47
+32 %49 = bcsel_pan %19, %48, %0 (0x0)
+32 %50 = load_const (0x0000003c = 60)
+32 %51 = @load_ubo (%0 (0x0), %50 (0x3c)) (access=none, align_mul=1073741824, align_offset=60, range_base=60, range=64)
+16 %52 = f2f16 %51
+32 %53 = load_const (0x00000040 = 64)
+32x4 %54 = @load_ubo (%0 (0x0), %53 (0x40)) (access=none, align_mul=1073741824, align_offset=64, range_base=60, range=64)
+16x2 %55 = f2f16 %54.xy
+16x2 %56 = f2f16 %54.zw
+16x2 %57 = vec2 %52, %55.x
+16x2 %58 = load_const (0xc43d, 0xc548) = (-4.238281, -5.281250)
+16x2 %59 = fadd %57, %58 (-4.238281, -5.281250)
+16x2 %60 = fabs %59 // preserve:inf
+16x2 %61 = load_const (0x3614, 0x48ee) = (0.379883, 9.859375)
+16x2 %62 = vec2 %55.y, %56.x
+16x2 %63 = fadd %62, %61 (0.379883, 9.859375)
+16x2 %64 = fabs %63 // preserve:inf
+16 %65 = fmax %60.x, %60.y // preserve:inf
+16 %66 = fmax %64.y, %64.x // preserve:inf
+16 %67 = fmax %66, %65 // preserve:inf
+32 %68 = load_const (0x00000050 = 80)
+32x4 %69 = @load_ubo (%0 (0x0), %68 (0x50)) (access=none, align_mul=1073741824, align_offset=80, range_base=60, range=64)
+16x2 %70 = f2f16 %69.xy
+16x2 %71 = f2f16 %69.zw
+16x2 %72 = vec2 %56.y, %70.x
+16x2 %73 = load_const (0x431a, 0x48f7) = (3.550781, 9.929688)
+16x2 %74 = fadd %72, %73 (3.550781, 9.929688)
+16x2 %75 = fabs %74 // preserve:inf
+16x2 %76 = load_const (0xc80e, 0x4896) = (-8.109375, 9.171875)
+16x2 %77 = vec2 %70.y, %71.x
+16x2 %78 = fadd %77, %76 (-8.109375, 9.171875)
+16x2 %79 = fabs %78 // preserve:inf
+16 %80 = fmax %75.x, %75.y // preserve:inf
+16 %81 = fmax %79.y, %79.x // preserve:inf
+16 %82 = fmax %81, %80 // preserve:inf
+32 %83 = load_const (0x00000060 = 96)
+32x4 %84 = @load_ubo (%0 (0x0), %83 (0x60)) (access=none, align_mul=1073741824, align_offset=96, range_base=60, range=64)
+16x2 %85 = f2f16 %84.xy
+16x2 %86 = f2f16 %84.zw
+16x2 %87 = vec2 %71.y, %85.x
+16x2 %88 = load_const (0x4740, 0x3ee1) = (7.250000, 1.719727)
+16x2 %89 = fadd %87, %88 (7.250000, 1.719727)
+16x2 %90 = fabs %89 // preserve:inf
+16x2 %91 = load_const (0x48ae, 0x4508) = (9.359375, 5.031250)
+16x2 %92 = vec2 %85.y, %86.x
+16x2 %93 = fadd %92, %91 (9.359375, 5.031250)
+16x2 %94 = fabs %93 // preserve:inf
+16 %95 = fmax %90.x, %90.y // preserve:inf
+16 %96 = fmax %94.y, %94.x // preserve:inf
+16 %97 = fmax %96, %95 // preserve:inf
+32 %98 = load_const (0x00000070 = 112)
+32x3 %99 = @load_ubo (%0 (0x0), %98 (0x70)) (access=none, align_mul=1073741824, align_offset=112, range_base=60, range=64)
+16x2 %100 = f2f16 %99.xy
+16 %101 = f2f16 %99.z
+16x2 %102 = vec2 %86.y, %100.x
+16x2 %103 = load_const (0x47e6, 0xc3d7) = (7.898438, -3.919922)
+16x2 %104 = fadd %102, %103 (7.898438, -3.919922)
+16x2 %105 = fabs %104 // preserve:inf
+16x2 %106 = load_const (0x3c9a, 0x3b71) = (1.150391, 0.930176)
+16x2 %107 = vec2 %100.y, %101
+16x2 %108 = fadd %107, %106 (1.150391, 0.930176)
+16x2 %109 = fabs %108 // preserve:inf
+16 %110 = fmax %105.x, %105.y // preserve:inf
+16 %111 = fmax %109.y, %109.x // preserve:inf
+16 %112 = fmax %111, %110 // preserve:inf
+16 %113 = fmax %67, %82 // preserve:inf
+16 %114 = fmax %97, %113 // preserve:inf
+16 %115 = flt_pan %112, %46 (0.049988) // preserve:inf
+32 %116 = i2i32 %115
+32 %117 = bcsel_pan %49, %116, %0 (0x0)
+16 %118 = flt_pan %114, %46 (0.049988) // preserve:inf
+32 %119 = i2i32 %118
+32 %120 = bcsel_pan %117, %119, %0 (0x0)
+32 %121 = load_const (0x3f800000 = 1065353216)
+32 %122 = bcsel_pan %120, %121 (0x3f800000), %0 (0x0)
+32 %123 = load_const (0x00000001 = 0.000000)
+32 %124 = ffma %122, %0 (0.000000), %122 // exact, preserve:inf,nan
+32 %125 = @load_raw_vertex_id_pan
+32 %126 = @load_instance_id
+32x3 %127 = @lea_attr_pan (%123 (0x1), %125, %126) (src_type=float32, desc_set=0)
+64 %128 = pack_64_2x32 %127.xy
+32 %129 = mov %127.z
+@store_global_cvt_pan (%124, %128, %129) (src_type=float32, access=none)
+// succs: b1
+block b1:
+}

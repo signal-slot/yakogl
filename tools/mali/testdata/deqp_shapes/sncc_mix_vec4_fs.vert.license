@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The vert shader of dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.common.mix_vec4_fragment as dEQP-GLES2 writes it, verbatim from the program store of tools/cts/deqp-es2-programs.sh (VK-GL-CTS 93bca01, NOTICE 5; plan #435 item sncc-refs, the shader NIR refusal at glsl_const.rs: a constant call to a built-in whose body is not run here).

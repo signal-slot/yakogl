@@ -35,6 +35,12 @@ __weak void gc_render_mark(unsigned int step)
 struct gc_dev g_gc;
 
 static bool s_ready;
+/* A bring-up has reached the GPU (gc_render_init_dev's register init or
+ * later) since the device's own reset; one that fails after that leaves the
+ * front end running and the MMU on for the retry to find. */
+static bool s_gpu_touched;
+/* gc_irq_connect() has run: it registers a host handler, once per boot. */
+static bool s_irq_connected;
 
 void *gc_cpu_of(struct gc_dev *g, uint32_t gpu_va)
 {
@@ -502,6 +508,31 @@ int gc_render_init_dev(struct gc_dev *g)
 	}
 
 	gc_render_mark(GC_RENDER_STEP_DEV_READY);
+	/*
+	 * A bring-up retried after a partial init (an earlier call returned an
+	 * error after it had reached the GPU): reset the core first, as the
+	 * recovery's reset_reinit() does. The failed call may have left the
+	 * front end running its idle loop (a ring init whose flop-reset job did
+	 * not finish) and the MMU on; init over them shows as "mmu: already
+	 * enabled" and a ring init on a running front end, which then fails the
+	 * retry too ("render service init failed"; plan #548's
+	 * ring2-defect-study). The first bring-up runs on the reset the device
+	 * init gave it (gc_bringup_attach) and does not come here, so its
+	 * register writes and command stream are what they were. The reset comes
+	 * before the semaphores are set up again: after it the GPU raises no
+	 * interrupt the connected handler could deliver meanwhile.
+	 */
+	if (s_gpu_touched) {
+		LOG_WRN("render: bring-up retried after a partial init; resetting the GPU first");
+		g->fe_running = false;
+		g->mmu_on = false;
+		rc = gc_bringup_reset(g->regs, g->id);
+		if (rc) {
+			LOG_ERR("render: the reset before the retry did not take (%d); "
+				"the GPU is left stopped", rc);
+			return rc;
+		}
+	}
 	g->event_free = GC_EVENT_ALL;
 	g->fence_next = 1;
 	g->fence_done = 0;
@@ -510,9 +541,13 @@ int gc_render_init_dev(struct gc_dev *g)
 	k_sem_init(&g->fence_wake, 0, 1);
 	k_mutex_init(&g->submit_lock);
 
-	rc = map_carveout(g);
-	if (rc) {
-		return rc;
+	/* Mapped once: a retry keeps the mapping the first call made rather
+	 * than map the same physical range a second time. */
+	if (g->carveout == NULL) {
+		rc = map_carveout(g);
+		if (rc) {
+			return rc;
+		}
 	}
 	gc_render_mark(GC_RENDER_STEP_CARVEOUT);
 #ifdef CONFIG_YAKOGL_GC_CARVEOUT_FILL
@@ -536,6 +571,7 @@ int gc_render_init_dev(struct gc_dev *g)
 	 * tables have to exist before the MMU is switched on, the MMU has to be
 	 * on before the front end is started on a virtual address, and the
 	 * interrupt has to be connected before the first event can fire. */
+	s_gpu_touched = true;
 	rc = gc_hw_init(g);
 	if (rc) {
 		return rc;
@@ -546,7 +582,12 @@ int gc_render_init_dev(struct gc_dev *g)
 		return rc;
 	}
 	gc_render_mark(GC_RENDER_STEP_MMU);
-	gc_irq_connect(g);
+	/* Connected once (a second IRQ_CONNECT is a host-level error, see
+	 * reset_reinit()); a retry keeps the handler the first call registered. */
+	if (!s_irq_connected) {
+		gc_irq_connect(g);
+		s_irq_connected = true;
+	}
 	gc_render_mark(GC_RENDER_STEP_IRQ);
 	rc = gc_mmu_enable(g);
 	if (rc) {
@@ -1063,6 +1104,24 @@ int gc_render_wait(uint32_t fence, uint32_t timeout_ms)
 }
 
 
+/* MMUv2_SEC_COMMAND_CONTROL (hw/state_mmu is not in the C headers). */
+#define GC_MMU_SEC_COMMAND_CONTROL 0x3a4u
+
+/* The three reads a fence that never completes needs to tell its causes
+ * apart (issue #33695): the secure command control after the ring was
+ * started, the interrupt acknowledge, the GIC's view of the GPU's line.
+ * Timeout path only. HI_INTR_ACKNOWLEDGE clears on read: the value is read
+ * once, printed, and not given to the ISR, so a pending event it holds is
+ * consumed here (the recovery that follows resets the core). */
+static void gc_stall_dump_irq(struct gc_dev *g)
+{
+	uint32_t ack = gc_rd(g, VIVS_HI_INTR_ACKNOWLEDGE);
+
+	LOG_ERR("sec: SEC_COMMAND_CONTROL 0x%08x", gc_rd(g, GC_MMU_SEC_COMMAND_CONTROL));
+	LOG_ERR("irq: INTR_ACKNOWLEDGE 0x%08x%s", ack, ack ? " (consumed by this read)" : "");
+	gc_irq_dump(g);
+}
+
 void gc_render_stall_dump(const char *why)
 {
 	struct gc_dev *g = gc_dev_get();
@@ -1094,6 +1153,7 @@ void gc_render_stall_dump(const char *why)
 		gc_rd(g, VIVS_PM_PULSE_EATER));
 	gc_ring_dump(g);
 	gc_mmu_dump(g);
+	gc_stall_dump_irq(g);
 	/* No shader-state read-back here, and none anywhere: reading the
 	 * 0x0800+ state registers from the CPU resets this board. Two builds
 	 * that did it took the board down, one on a wedged GPU and one on a

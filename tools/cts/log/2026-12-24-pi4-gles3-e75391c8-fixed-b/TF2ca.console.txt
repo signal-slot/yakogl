@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 4 dEQP-GLES3 image TF2ca at e75391c8: the console of the run (README.md)
+board: watchdog armed
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build e75391c83
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+V3D clock 250000000 -> 500000000 Hz (0)
+deqp: case filter 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.10,dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.2,dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.3,dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.4,dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.5,dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.6'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-<1.4.6-2>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+osal(v3d): UIFCFG 0x00000045
+osal(v3d): ready: carve-out 48 MiB at phys 0x33aa000, GPU VA 0x181000..0x3100000
+yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+yakogl/v3d: clear program built: 400 bytes of code
+
+Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.10'..
+yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201080 ca 0x201080 ra 0x0 qba 0x201000 qea 0x201080 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.10
+v3d_deqp: case #0 P 234ms k2/9 c20146/20173 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.10
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.2'..
+deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.2
+v3d_deqp: case #1 P 138ms k2/12 c20183/20303 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.2
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.3'..
+deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.3
+v3d_deqp: case #2 P 63ms k2/12 c20185/20303 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.3
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.4'..
+deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.4
+v3d_deqp: case #3 P 143ms k2/12 c20187/20305 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.4
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.5'..
+deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.5
+v3d_deqp: case #4 P 69ms k2/12 c20188/20305 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.5
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.6'..
+deqp: Pass dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.6
+v3d_deqp: case #5 P 108ms k2/12 c20189/20305 r0 dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.6
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        6/6 (100.0%)
+  Failed:        0/6 (0.0%)
+  Not supported: 0/6 (0.0%)
+  Warnings:      0/6 (0.0%)
+  Waived:        0/6 (0.0%)
+deqp: done: 6 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 6 cases begun, 6 with a result, 0 without
+v3d_deqp DONE, all passed: build e75391c83, filter 'dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.10,dEQP-GLES3.funct...
+  6 cases in 755 ms, record at 0 s after boot, reset at ~250 s
+  totals: P 6  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 6 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+  summary: 6 cases begun, 6 with a result, 0 without
+  keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 12; slowest #0 234 ms
+  carve-out (KiB, of 48636): after #0 20146, last 20189, high-water 20305
+  jobs: slow in 0 cases; no job hung or timed out
+BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201080 ca 0x201080 ra 0x0 qba 0x201000 qea 0x201080 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+FIRST FAILURE: none (no timeout)
+slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+binning by interrupt (IRQ 106): 120 interrupts, 0 overflow blocks fed by the ISR
+carve-out: 20145408 bytes used now, 20792320 at most, of 49803264; 0 frees held
+osal(v3d): pending frees: high-water 26/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+carve-out find: 186 calls, 10811 map reads (58 a call, at most 1153 in one); free runs 6, longest 29044736 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 120 jobs ended; emitted 3256, skipped 3332; groups compared 1836, mismatches 0
+allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+UIFCFG 0x00000045 (read at init)
+log: 0 causes logged once, 0 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 PPPPPP
+driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+driver: osal(v3d): UIFCFG 0x00000045
+driver: osal(v3d): ready: carve-out 48 MiB at phys 0x33aa000, GPU VA 0x181000..0x3100000
+driver: ... 6 more lines (UART)
+v3d_deqp: build e75391c83 DONE, all passed: 6 cases, P 6 F 0 R 0 N 0 other 0

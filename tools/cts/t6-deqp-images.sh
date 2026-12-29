@@ -245,7 +245,38 @@ T6_NOBODY="nobody (T6_UNATTENDED=1: an unattended run; a row that does not come 
 # marker, the row's status in console-row.txt and console-rows.tsv is
 # console-lost, not hang or noboot (a reset line in the capture stays reset).
 # It counts as neither pass nor fail: the console: line has its own count,
-# "... done D, reset R, hang H, console-lost X, noboot B, not run L".
+# "... done D, reset R, hang H, console-lost X, noboot B, not run L, bridge-loss K".
+#
+# Liveness (docs/notes/mali-t6-runner.md, "Is the console alive?"): with
+# T6_LIVE_S=<s>, the cadence of the image's "T6LIVE <seq> <ms>" markers, and
+# the one console session (T6_CONSOLE_CMD or the lease; with T6_UART or
+# BOARD_UART alone: exit 2), t6-console-pty.py watches the markers and writes
+# "#### t6-console-pty: bridge-loss: <why>" into the row's console when they
+# skip or stop before the image's "end" marker; <out-dir>/liveness.log
+# (T6_LIVE_LOG) keeps its record. A row whose console holds such a line, or,
+# with T6_LIVE_S set, no marker at all (and is not noboot), gets status
+# bridge-loss (its exit line the why): the console did not prove what the
+# row did, so it is neither pass, fail nor hang. --rerun-lost-of takes it.
+#
+# The result path (docs/notes/mali-t6-runner.md, "The result region"):
+# T6_RESULT_PATH=console (or unset, the default) judges each row from its
+# serial console, as above. T6_RESULT_PATH=memres takes the row's lines from
+# the image's result region in DRAM (0xe0000 bytes at physical 0x118000)
+# instead: board.sh's runner (T6_RUNNER, default nanopc-t6.sh) is wrapped by
+# this script (t6_memres_wrap, below). Before each jump the wrapper clears the
+# two header slots and writes the arm block with a new nonce over ssh
+# (mmio_rd, an O_SYNC mapping of /dev/mem) and reads it back; an arm that
+# fails is a refusal before the jump (exit 3, the tree stops there). After
+# the image's PSCI reset, once the runner's record says the board is back in
+# Armbian, it reads the region over ssh into memres-region.bin and runs
+# tools/cts/t6-memres-decode.py, which writes image-console.txt; memres.txt
+# says what happened. The row's verdict and its slice then come from that
+# text (it becomes console.txt; the UART's capture stays uart.log), and the
+# console's liveness is not asked: a dead or flaky bridge does not fail the
+# row. A row with no decoded text (no valid header: the image did not run
+# armed, or the read failed) is judged from its console as before, never as
+# an empty pass. MMIO_RD on the host: given, else built with the cross gcc or
+# on the board (t6_helpers). Any other value of T6_RESULT_PATH: exit 2.
 #
 # Rerunning only some rows (the same command otherwise, same dry-run
 # behaviour; use a new <out-dir>, a row with an INDEX.txt there is skipped):
@@ -253,8 +284,9 @@ T6_NOBODY="nobody (T6_UNATTENDED=1: an unattended run; a row that does not come 
 #                          first field of a line (a console-rows.tsv works);
 #                          blank lines, # lines and the header 'label' are
 #                          ignored. A label that is not a row of the table: exit 2.
-#   --rerun-lost-of DIR    the rows with status console-lost in DIR/console-rows.tsv
-#                          (an earlier records directory); none: exit 2.
+#   --rerun-lost-of DIR    the rows with status console-lost or bridge-loss in
+#                          DIR/console-rows.tsv (an earlier records directory);
+#                          none: exit 2.
 # The table is cut to those rows (its "# image" blocks, in the table's order);
 # board.sh's tree.txt and the console: count then cover only them.
 #
@@ -322,6 +354,135 @@ t6_helpers() {
 	echo "t6-deqp-images: --run: helpers: built on the board from ${#files[@]} source files, in $hd"
 }
 
+# ---- T6_RESULT_PATH=memres: the result region, armed and read over ssh -------
+# The layout is docs/notes/mali-t6-runner.md's "The result region" (the image
+# side: driver/zephyr/lib/board/nanopc_t6/t6_result_region.c).
+T6_MR_BASE=0x118000 T6_MR_SIZE=0xe0000 T6_MR_ARM=0x118040 T6_MR_MAGIC=0x41523654
+
+# t6_memres_mode: console or memres, from T6_RESULT_PATH (unset: console)
+t6_memres_mode() {
+	case "${T6_RESULT_PATH:-console}" in
+	console) echo console ;;
+	memres) echo memres ;;
+	*) return 1 ;;
+	esac
+}
+
+# t6_fnv1a32 BYTE...: FNV-1a 32 of the bytes (0x%08x)
+t6_fnv1a32() {
+	local h=$((0x811c9dc5)) b
+	for b in "$@"; do h=$((((h ^ b) * 0x01000193) & 0xffffffff)); done
+	printf '0x%08x' "$h"
+}
+
+# t6_le32 WORD: the four bytes of WORD, little endian
+t6_le32() { echo $(($1 & 0xff)) $((($1 >> 8) & 0xff)) $((($1 >> 16) & 0xff)) $((($1 >> 24) & 0xff)); }
+
+# t6_memres_prepare DRY OUT: the host's mmio_rd for the wrapper (after
+# t6_helpers): MMIO_RD as given or built on the board there, else built here
+# with the cross gcc into OUT/helpers; then T6_RUNNER is this script, the
+# runner board.sh would have run is T6_MEMRES_INNER
+t6_memres_prepare() {
+	local dry=$1 out=$2 cc=${CROSS_GCC:-aarch64-linux-gnu-gcc}
+	local src=$HERE/../../driver/tools/kexec-zephyr
+	export T6_MEMRES_INNER=${T6_RUNNER:-$src/nanopc-t6.sh}
+	export T6_RUNNER=$HERE/$(basename "${BASH_SOURCE[0]}") T6_MEMRES_WRAP=1
+	if [ -z "${MMIO_RD:-}" ]; then
+		if [ "$dry" = 1 ]; then
+			command -v "$cc" >/dev/null 2>&1 &&
+				echo "t6-deqp-images: --run: memres: a run builds mmio_rd for the arm and the read with $cc, into $out/helpers" ||
+				echo "t6-deqp-images: --run: memres: the arm and the read use the mmio_rd a run builds on the board (helpers, above)"
+		else
+			mkdir -p "$out/helpers" || rdie "cannot make $out/helpers"
+			"$cc" -O2 -static -nostdlib -ffreestanding -fno-stack-protector -o "$out/helpers/mmio_rd" "$src/mmio_rd.c" ||
+				rdie "memres: cannot build mmio_rd with $cc"
+			export MMIO_RD=$out/helpers/mmio_rd
+		fi
+	fi
+	echo "t6-deqp-images: --run: memres: each row's runner (${T6_MEMRES_INNER#"$HERE/../../"}) is wrapped: the arm block at $T6_MR_ARM before the jump, the region ${T6_MR_SIZE}@${T6_MR_BASE} read over ssh after it and decoded into image-console.txt; rows are judged from it, not from the console's liveness"
+}
+
+# t6_memres_ssh TIMEOUT SCRIPT: run SCRIPT on the board as root with a fresh
+# copy of mmio_rd at $m (sent on stdin, removed with its directory)
+t6_memres_ssh() {
+	local so=()
+	# shellcheck disable=SC2206  # options are words, as in nanopc-t6.sh
+	so=(${BOARD_SSH_OPTS:-})
+	timeout "$1" ssh "${so[@]}" -o BatchMode=yes -o ConnectTimeout=10 "$BOARD_HOST" \
+		"set -e; d=\$(mktemp -d); trap 'rm -rf \"\$d\"' EXIT; cat > \"\$d/mmio_rd\"; chmod +x \"\$d/mmio_rd\"; m=\$d/mmio_rd; $2" < "$MMIO_RD"
+}
+
+# t6_memres_wrap IMAGE ARGS...: board.sh's runner under T6_RESULT_PATH=memres
+# (T6_MEMRES_WRAP=1, T6_RUNNER is this script). Arms the region, runs the
+# real runner (T6_MEMRES_INNER) with the same arguments, then, when its
+# record says the board is back in Armbian, reads the region and decodes it
+# into that record (board.sh moves the record's files into the run
+# directory). Its exit code is the runner's; only a failed arm is its own
+# refusal (3, nothing run).
+t6_memres_wrap() {
+	local inner=${T6_MEMRES_INNER:-} rd=${T6_RECORD_DIR:-} nonce chk want got rc recs rec bin n drc note=()
+	unset T6_MEMRES_WRAP T6_MEMRES_INNER
+	export T6_RUNNER=$inner
+	mw() { echo "t6-deqp-images: memres: $*"; }
+	[ -n "$inner" ] && [ -f "$inner" ] || { mw "no runner to wrap (T6_MEMRES_INNER)"; exit 2; }
+	[ -n "$rd" ] && [ -d "$rd" ] || { mw "no record directory (T6_RECORD_DIR)"; exit 2; }
+	[ -n "${BOARD_HOST:-}" ] || { mw "no board (BOARD_HOST)"; exit 2; }
+	[ -f "${MMIO_RD:-}" ] || { mw "no mmio_rd on the host (MMIO_RD)"; exit 2; }
+	# a new nonce per jump (not 0), and the arm block's check
+	nonce=0
+	while [ "$nonce" = 0 ]; do nonce=$(od -A n -t u4 -N 4 /dev/urandom | tr -d ' '); done
+	nonce=$(printf '0x%08x' "$nonce")
+	# shellcheck disable=SC2046  # the bytes are words
+	chk=$(t6_fnv1a32 $(t6_le32 "$T6_MR_MAGIC") $(t6_le32 "$nonce"))
+	# both header slots cleared first (a slot left by an earlier row can then
+	# never pass for this one), the arm block's magic written last; read back
+	# through the same uncached mapping
+	want="0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 $T6_MR_MAGIC $nonce $chk 0x00000000"
+	got=$(t6_memres_ssh 60 "for o in \$(seq 0 4 60) 76; do \$m \$(printf 0x%x \$(($T6_MR_BASE + o))) = 0 >/dev/null; done; \$m $(printf 0x%x $((T6_MR_ARM + 4))) = $nonce >/dev/null; \$m $(printf 0x%x $((T6_MR_ARM + 8))) = $chk >/dev/null; \$m $T6_MR_ARM = $T6_MR_MAGIC >/dev/null; \$m $T6_MR_BASE 20")
+	rc=$?
+	if [ "$rc" != 0 ]; then
+		[ "$rc" = 255 ] && mw "REFUSED: the board does not answer (ssh rc 255): the region was not armed, no jump" ||
+			mw "REFUSED: the arm of the result region failed (rc $rc: /dev/mem refused the range, or no root; t6-memres-probe): no jump; ${got:0:300}"
+		exit 3
+	fi
+	got=$(awk '{print $2}' <<<"$got" | tr '\n' ' ')
+	[ "${got% }" = "$want" ] || { mw "REFUSED: the arm block does not read back as written (slots and arm: ${got% }): no jump"; exit 3; }
+	mw "armed: nonce $nonce, the header slots cleared, read back over ssh"
+	bash "$inner" "$@"
+	rc=$?
+	recs=("$rd"/*-t6)
+	[ ${#recs[@]} = 1 ] && [ -d "${recs[0]}" ] || exit "$rc"
+	rec=${recs[0]}
+	note=("result_path=memres" "region=${T6_MR_SIZE}@${T6_MR_BASE}" "nonce=$nonce" "armed=yes (header slots cleared, arm block read back)")
+	if ! grep -qE 'back in Armbian [0-9]+ s after the jump' "$rec/record.txt" 2>/dev/null; then
+		note+=("read=no (the runner's record does not say the board is back in Armbian)")
+		printf '%s\n' "${note[@]}" > "$rec/memres.txt"
+		mw "not read: the board is not back in Armbian"
+		exit "$rc"
+	fi
+	bin=$rec/memres-region.bin
+	t6_memres_ssh 120 "\$m $T6_MR_BASE $(printf 0x%x $((T6_MR_SIZE / 4))) raw" > "$bin"
+	drc=$?
+	n=$(stat -c %s "$bin" 2>/dev/null || echo 0)
+	if [ "$drc" != 0 ] || [ "$n" != $((T6_MR_SIZE)) ]; then
+		note+=("read=failed (ssh rc $drc, $n of $((T6_MR_SIZE)) bytes): the row is judged from its console")
+		printf '%s\n' "${note[@]}" > "$rec/memres.txt"
+		mw "the region was not read (ssh rc $drc, $n bytes): the row is judged from its console"
+		exit "$rc"
+	fi
+	note+=("read=yes ($n bytes, memres-region.bin)")
+	python3 -I "$HERE/t6-memres-decode.py" "$bin" "$rec" 2> "$rec/memres-decode.log"
+	drc=$?
+	case "$drc" in
+	0) note+=("decoded=yes (image-console.txt): $(tail -1 "$rec/memres-decode.log")") ;;
+	1) note+=("decoded=no (no valid header: the image did not run armed; never an empty pass): the row is judged from its console") ;;
+	*) note+=("decoded=error (rc $drc, memres-decode.log): the row is judged from its console") ;;
+	esac
+	printf '%s\n' "${note[@]}" > "$rec/memres.txt"
+	mw "${note[-1]}"
+	exit "$rc"
+}
+
 t6_run() {
 	local unatt=${T6_UNATTENDED:-} dry=() a pos=() table img out repo src p h q log rc attended=0
 	local rowsf= lostof= want=() prev=
@@ -354,8 +515,8 @@ t6_run() {
 		mapfile -t want < <(sed -e 's/\r$//' "$rowsf" | awk 'NF && $1 !~ /^#/ && $1 != "label" {print $1}')
 	elif [ -n "$lostof" ]; then
 		[ -f "$lostof/console-rows.tsv" ] || rdie "no $lostof/console-rows.tsv (the earlier run's verdicts)"
-		mapfile -t want < <(awk -F'\t' 'NR > 1 && $2 == "console-lost" {print $1}' "$lostof/console-rows.tsv")
-		[ ${#want[@]} != 0 ] || rdie "$lostof/console-rows.tsv has no console-lost row: nothing to rerun"
+		mapfile -t want < <(awk -F'\t' 'NR > 1 && ($2 == "console-lost" || $2 == "bridge-loss") {print $1}' "$lostof/console-rows.tsv")
+		[ ${#want[@]} != 0 ] || rdie "$lostof/console-rows.tsv has no console-lost row and no bridge-loss row: nothing to rerun"
 	fi
 	if [ -n "$rowsf$lostof" ]; then
 		[ ${#want[@]} != 0 ] || rdie "no row named in $rowsf"
@@ -374,6 +535,8 @@ t6_run() {
 	local tmo=${T6_ROW_TIMEOUT:-1800} poll=${T6_POLL_S:-5}
 	[[ $tmo =~ ^[1-9][0-9]*$ ]] || rdie "T6_ROW_TIMEOUT='$tmo': whole seconds above 0"
 	[[ $poll =~ ^[1-9][0-9]*$ ]] || rdie "T6_POLL_S='$poll': whole seconds above 0"
+	local rpath
+	rpath=$(t6_memres_mode) || rdie "T6_RESULT_PATH='$T6_RESULT_PATH': console (the default: the serial console) or memres (the result region read over ssh)"
 	# the record directory: outside any checkout, or ignored by it (records/)
 	p=$out
 	while [ ! -d "$p" ]; do p=$(dirname "$p"); done
@@ -440,6 +603,7 @@ t6_run() {
 	[ "$attended" = 1 ] && resume="T6_HAND=<name> $resume"
 	if [ ${#dry[@]} = 1 ]; then
 		t6_helpers 1 "$out"
+		[ "$rpath" != memres ] || t6_memres_prepare 1 "$out"
 		# the dry run starts no console command (it would take the adapter's
 		# client slot): board.sh is given the pty's place by name
 		echo "t6-deqp-images: --run: dry run: TREE_IMAGE_DIR=$img${bridge[*]:+ ${bridge[*]}} bash $bsh --dry-run nanopc-t6 tree $table $out"
@@ -463,7 +627,13 @@ t6_run() {
 		t6_variant_lines "$nir"
 	} > "$out/image-variant.txt" || rdie "cannot write $out/image-variant.txt"
 	echo "t6-deqp-images: --run: image: CONFIG_YAKOGL_MALI_SHADER_NIR=$nir ($out/image-variant.txt)"
+	if [ -n "${T6_LIVE_S:-}" ] && [ "${T6_LIVE_S}" != 0 ]; then
+		[ ${#bridge[@]} != 0 ] || rdie "T6_LIVE_S needs the one console session (T6_CONSOLE_CMD or the lease): the per-row T6_UART/BOARD_UART path has no liveness"
+		export T6_LIVE_LOG=${T6_LIVE_LOG:-$out/liveness.log}
+		echo "t6-deqp-images: --run: liveness: a T6LIVE marker every $T6_LIVE_S s, rows not seen end to end are bridge-loss ($T6_LIVE_LOG)"
+	fi
 	t6_helpers 0 "$out"
+	[ "$rpath" != memres ] || t6_memres_prepare 0 "$out"
 	log=$out/run-$(date +%Y%m%d-%H%M%S).log
 	: > "$log" || rdie "cannot write $log"
 	echo "t6-deqp-images: --run: tree of $table, images $img, record $out (board.sh's lines also in $log), row timeout $tmo s"
@@ -542,12 +712,26 @@ t6_row_back() {
 
 # t6_row_classify RUNDIR LABEL [ELAPSED TIMEOUT]: write RUNDIR/console-row.txt
 t6_row_classify() {
-	local rd=$1 lab=$2 c tmp back=
+	local rd=$1 lab=$2 c tmp back= line lv
 	t6_row_back "$rd" && back=--back
 	tmp=$(mktemp "$rd/.console-row.XXXXXX") || return 1
 	python3 -I "$HERE/t6-console-row.py" --header > "$tmp"
-	if c=$(t6_row_console "$rd"); then
-		python3 -I "$HERE/t6-console-row.py" --label "$lab" ${back:+$back} ${3:+--elapsed "$3" --timeout "$4"} "$c" >> "$tmp"
+	if [ "$(t6_memres_mode 2>/dev/null)" = memres ] && [ -f "$rd/image-console.txt" ]; then
+		# the result region's text is the row's console (the UART's capture
+		# stays uart.log); the bridge's liveness says nothing about it
+		[ -f "$rd/uart.log" ] || [ ! -f "$rd/console.txt" ] || cmp -s "$rd/console.txt" "$rd/image-console.txt" ||
+			mv "$rd/console.txt" "$rd/uart.log"
+		cp "$rd/image-console.txt" "$rd/console.txt"
+		python3 -I "$HERE/t6-console-row.py" --label "$lab" ${back:+$back} ${3:+--elapsed "$3" --timeout "$4"} "$rd/console.txt" >> "$tmp"
+	elif c=$(t6_row_console "$rd"); then
+		line=$(python3 -I "$HERE/t6-console-row.py" --label "$lab" ${back:+$back} ${3:+--elapsed "$3" --timeout "$4"} "$c")
+		# liveness (t6-console-pty.py): a row the markers did not prove seen
+		# end to end is bridge-loss, never hang, reset or a pass
+		lv=$(python3 -I "$HERE/t6-console-pty.py" --row-liveness "$c" "$(cut -f2 <<<"$line")") || lv=
+		if [ "${lv%%$'\t'*}" = bridge-loss ]; then
+			line=$(awk -F'\t' -v OFS='\t' -v why="${lv#*$'\t'}" '{ $2 = "bridge-loss"; $5 = why; print }' <<<"$line")
+		fi
+		printf '%s\n' "$line" >> "$tmp"
 	elif [ -n "$back" ]; then
 		printf '%s\tconsole-lost\t-\t-\tno console captured\n' "$lab" >> "$tmp"
 	else
@@ -603,7 +787,7 @@ t6_watch() {
 # t6_console_rows OUT: OUT/console-rows.tsv (one line per row of tree.txt
 # with a run directory) and the one-line count
 t6_console_rows() {
-	local out=$1 lab _i _s _f rd n=0 m=0 nd=0 nr=0 nh=0 nb=0 nl=0 nc=0 st
+	local out=$1 lab _i _s _f rd n=0 m=0 nd=0 nr=0 nh=0 nb=0 nl=0 nc=0 nk=0 st
 	[ -f "$out/tree.txt" ] || return 0
 	python3 -I "$HERE/t6-console-row.py" --header > "$out/console-rows.tsv"
 	while IFS=$'\t' read -r lab _i _s _f; do
@@ -618,10 +802,11 @@ t6_console_rows() {
 		reset) nr=$((nr + 1)) ;;
 		noboot) nb=$((nb + 1)) ;;
 		console-lost) nc=$((nc + 1)) ;;
+		bridge-loss) nk=$((nk + 1)) ;;
 		*) nh=$((nh + 1)) ;;
 		esac
 	done < "$out/tree.txt"
-	echo "t6-deqp-images: --run: console: $n of $m rows: done $nd, reset $nr, hang $nh, console-lost $nc, noboot $nb, not run $nl ($out/console-rows.tsv)"
+	echo "t6-deqp-images: --run: console: $n of $m rows: done $nd, reset $nr, hang $nh, console-lost $nc, noboot $nb, not run $nl, bridge-loss $nk ($out/console-rows.tsv)"
 }
 
 # t6_row_state OUT LABEL IMAGE: done | incomplete <dir> | left
@@ -699,6 +884,10 @@ if [ "${1:-}" = --help ] || [ "${1:-}" = -h ]; then
 	sed -n '/^# Stage 2 of dEQP/,/^HERE=/p' "$0" | sed '$d; s/^# \{0,1\}//'
 	sed -n '/^# ---- --run:/,/^t6_run()/p' "$0" | sed '1d; $d; s/^# \{0,1\}//'
 	exit 0
+fi
+if [ "${T6_MEMRES_WRAP:-}" = 1 ]; then
+	# board.sh runs this script as its runner (T6_RESULT_PATH=memres)
+	t6_memres_wrap "$@"
 fi
 if [ "${1:-}" = --run ]; then
 	shift

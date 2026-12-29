@@ -156,3 +156,42 @@ fn a_mediump_varying_load_is_refused_by_the_fusion_when_every_use_converts_it() 
         );
     });
 }
+
+/// Arch 7's `LD_VAR`: a mediump `load_var_pan` whose every use is an
+/// `f2f16` loads at 16 bits, its `dest_type` a 16-bit float
+/// (`fuse_io_instr`, pan_nir_fuse_io_cvt.c:81-123); with another use it
+/// stays.
+#[test]
+fn a_mediump_ld_var_load_takes_the_size_its_uses_convert_to() {
+    let load = |b: &mut Builder| {
+        let idx = b.imm(32, 0).unwrap();
+        let bary = b.intrinsic(NirIntrinsic::LoadBarycentricPixel, 0, 32, &[], &[]).unwrap();
+        let io = super::super::IoSemantics { location: 32, num_slots: 1, medium_precision: true, ..Default::default() };
+        let f32 = super::super::AluType::FLOAT32.0 as i32;
+        b.intrinsic(
+            NirIntrinsic::LoadVarPan,
+            4,
+            32,
+            &[idx, bary],
+            &[Ix::Set(super::super::NirIndex::DestType, f32), Ix::Io(io)],
+        )
+        .unwrap()
+    };
+    with_shader(&mut |sh| {
+        let at = sh.after_impl();
+        let mut b = Builder::at(sh, at);
+        let v = load(&mut b);
+        b.alu(NirOp::Fadd, &[v.into(), v.into()]).unwrap();
+        assert_eq!(fuse_io_cvt(sh), Ok(false));
+    });
+    with_shader(&mut |sh| {
+        let at = sh.after_impl();
+        let mut b = Builder::at(sh, at);
+        let v = load(&mut b);
+        b.alu(NirOp::F2f16, &[v.into()]).unwrap();
+        assert_eq!(fuse_io_cvt(sh), Ok(true));
+        assert_eq!(sh.def(v).bits, 16);
+        let i = sh.def_instr(v);
+        assert_eq!(sh.index(i, super::super::NirIndex::DestType), Some(super::super::AluType::FLOAT16.0 as i32));
+    });
+}

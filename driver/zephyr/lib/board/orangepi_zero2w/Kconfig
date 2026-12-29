@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# The Orange Pi Zero 2W board glue (orangepi_zero2w.c): every image built for
+# the board has it, so no image can run without its bounded watchdog.
+
+config YAKOGL_ORANGEPI_ZERO2W
+	def_bool BOARD_ORANGEPI_ZERO2W
+	help
+	  The SoC watchdog (0x030090a0, soc::h618 in the yakogl-drivers
+	  crate, feature h618) armed for 16 s in the first PRE_KERNEL_1
+	  hook, and orangepi_zero2w_end() (orangepi_zero2w.h), the end of a
+	  run: a halt the watchdog's reset ends.
+
+if YAKOGL_ORANGEPI_ZERO2W
+
+config YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S
+	int "Seconds of uptime after which a run ends"
+	default 0
+	range 0 3600
+	help
+	  0: the watchdog is never fed. The SoC resets 16 s after the arming
+	  at boot, whatever the image does, and a run has that long. An image
+	  that needs longer names the uptime up to which its main loop,
+	  through orangepi_zero2w_alive(), restarts the watchdog; the call
+	  that finds the uptime reached turns the GPU off and
+	  halts, and the reset comes within 16 s. A main loop that hangs is
+	  reset within 16 s of its last call.
+
+config YAKOGL_ORANGEPI_ZERO2W_GPU_PROBE
+	bool "The GPU's probe entries"
+	help
+	  The drivers crate with the features h618 and mali, for an image
+	  that calls yd_h618_gpu_up, yd_h618_gpu_ident, yd_h618_gpu_probe,
+	  yd_h618_gpu_tri or yd_h618_gpu_off (ffi::h618): the probes opi_gpu_id and opi_gpu_tri
+	  (tools/probes/orangepi_zero2w).
+
+config YAKOGL_ORANGEPI_ZERO2W_DISPLAY_PROBE
+	bool "The display's probe guard"
+	help
+	  For an image that calls yd_h618_disp_up (ffi::h618_display, in the
+	  drivers crate of every image for the board): the probes opi_disp_*
+	  (tools/probes/orangepi_zero2w). orangepi_zero2w_disp_guard() has the
+	  run's end turn the display off before the reset.
+
+config YAKOGL_ORANGEPI_ZERO2W_NOUA
+	bool "The console and a status word left for Linux after the reset"
+	default y
+	help
+	  For a unit without UART access (noua.c): every printk character is
+	  also stored in a RAM log at the devicetree's noua_log, uncached,
+	  and the stage, the step and the verdict in a general-purpose
+	  register of the RTC. tools/probes/orangepi_zero2w/noua has the
+	  U-Boot script that hands the log to Linux and its reader. A fatal
+	  error is a run's end too: its dump, then orangepi_zero2w_end().
+
+endif # YAKOGL_ORANGEPI_ZERO2W

@@ -1,0 +1,74 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         _.h00 = U16_TO_F32 r59.h11
+	* NOP
+	+         _.h00 = FADD.f32 t1, fau.y
+	*         _.h00 = FMA.f32 t1, fau.x, fau.y
+	+ NOP
+	*         _.h00 = V2F32_TO_V2F16 t0, t0
+	+         r2 = V2F32_TO_V2F16 fau.x, fau.x
+	*         r1 = FMA.v2f16 t0.h00, t1.h00, t.neg
+	+         _.h00 = MOV.i32 fau.x
+	*         r3 = LSHIFT_XOR.i32 fau.x, t1, t.b0
+	+ NOP
+	* NOP
+	+         r4 = CLPER_OLD.i32 r1, t0
+3f00000002020202 
+
+id(0) nbb
+	* NOP
+	+         r1 = FADD.v2f16 r4, r1.neg
+	*         r2 = FMA.v2f16 r0.h11, r2.h00, t.neg
+	+         _.h00 = MOV.i32 fau.x
+	*         _.h00 = LSHIFT_AND.i32 fau.x, t1, t.b0
+	+         r4 = SWZ.v2i16 t.h00
+	*         r1 = LSHIFT_XOR.v2i16 t1, r1, fau.x.b0
+	+         _.h00 = U16_TO_F32 r59.h00
+	*         _.h00 = FADD.f32 t1, fau.y
+	+         _.h00 = CLPER_OLD.i32 r2, r3
+	*         r5 = V2F32_TO_V2F16 t0, t0
+	+         _.h00 = FADD.v2f16 t1, r2.neg
+	*         r2 = LSHIFT_XOR.v2i16 r4, t1, fau.x.b0
+	+         r6 = MOV.i32 fau.y
+	* NOP
+	+         r0 = U16_TO_U32 r0.h00
+10101010000000e 3f00000000000002 
+
+id(0) wait(6 ) nbb
+	*         _.h00 = LSHIFT_XOR.i32 fau.x, r6, t.b0
+	+         r7 = CLPER_OLD.i32 r5, t
+	* NOP
+	+         _.h00 = CLPER_OLD.i32 r0, t0
+	*         _.h00 = FADD.v2f16 t1, r0.neg
+	+         r4 = SWZ.v2i16 fau.x.h00
+	*         r0 = LSHIFT_XOR.v2i16 t1, t0, fau.x.b0
+	+ NOP
+	*         r2 = FMA.v2f16 fau.y.h00, r2.h00, fau.x.h00
+	+ NOP
+	*         _.h00 = FMA.v2f16 fau.y.h00, r0.h00, fau.x.h00
+	+ NOP
+	*         r0 = MKVEC.v2i16 t0.h00, r2.h00
+	+         _.h00 = MOV.i32 fau.y.h00
+	* NOP
+	+         r60 = ATEST r60, t1.h00, fau.x
+480000003800 3c000000000f 
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	* NOP
+	+         _.h00 = FADD.v2f16 r7, r5.neg
+	*         _.h00 = LSHIFT_XOR.v2i16 r4, t1, fau.x.b0
+	+         _.h00 = FADD.v2f16 t.h00, r1.h00
+	*         _.h00 = FMA.v2f16 fau.x.h00, t1.h00, fau.y.h00
+	+ NOP
+	* NOP
+	+         r1 = MKVEC.v2i16 t0.h00, fau.y.h00
+	* NOP
+	+         r48 = BLEND.f16 r0:r1, r60, fau.x, fau.y, _.h00, sr_count:2, sr_count_2:2
+380000003000 3c000000000f 
+
+}
+slot 0 reads: r0 r1
+
+

@@ -68,6 +68,12 @@ mod c_golden;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_clockgate;
+#[cfg(test)]
+mod tests_imx8mn;
+#[cfg(test)]
+mod tests_imx8mn_power;
+#[cfg(test)]
 mod tests_st;
 
 use core::ffi::c_void;

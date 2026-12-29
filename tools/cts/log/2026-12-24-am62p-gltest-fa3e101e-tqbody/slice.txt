@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-24-am62p-gltest-fa3e101e-tqbody: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gltest
+commit=fa3e101e655e0e3c5fc1c72b992d0db8872abd7f
+date=2026-12-24
+result=cases
+variant=tqprobe
+scope=gl_test case 252 tqprobe alone in one boot, CONFIG_GL_TEST_PVR_TQ=y with HWPerf off (test-knobs, the pvr_debug_tq_* transfer context; candidate 8 of issue #1199, path A), BOARD_BOOT=uboot-mmc; gl_test_pvr_tq_body is the real TQ_3D blit body, so one TQ_3D job ran each round against one render kick

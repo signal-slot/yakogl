@@ -39,3 +39,13 @@ buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:i
 ideas:speed=duration
 jellyfish
 terrain
+shadow
+refract
+conditionals:vertex-steps=0:fragment-steps=0
+conditionals:vertex-steps=0:fragment-steps=5
+conditionals:vertex-steps=5:fragment-steps=0
+function:fragment-steps=5:fragment-complexity=low
+function:fragment-steps=5:fragment-complexity=medium
+loop:vertex-steps=5:fragment-steps=5:fragment-loop=false
+loop:vertex-steps=5:fragment-steps=5:fragment-uniform=false
+loop:vertex-steps=5:fragment-steps=5:fragment-uniform=true

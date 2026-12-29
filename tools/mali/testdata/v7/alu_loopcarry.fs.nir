@@ -1,0 +1,44 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x00000000)
+16x2 %1 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=8)
+16x2 %2 = load_const (0x4200, 0x4000) = (3.000000, 2.000000)
+16x2 %3 = fmul %1, %2 (3.000000, 2.000000)
+16 %4 = fceil %3.x
+16 %5 = load_const (0x4800 = 8.000000)
+16 %6 = fmin %4, %5 (8.000000) // preserve:inf
+16 %7 = fadd %3.y, %1.y
+16 %8 = load_const (0x4700 = 7.000000)
+16 %9 = fge_pan %8 (7.000000), %6 // preserve:inf
+16 %10 = bcsel_pan %9, %3.y, %7
+16 %11 = fadd %1.y, %10
+16 %12 = load_const (0x4600 = 6.000000)
+16 %13 = flt_pan %12 (6.000000), %6 // preserve:inf
+16 %14 = bcsel_pan %13, %11, %3.y
+16 %15 = fadd %1.y, %14
+16x2 %16 = load_const (0x4400, 0x4500) = (4.000000, 5.000000)
+16x2 %17 = flt_pan %16 (4.000000, 5.000000), %6.xx // preserve:inf
+16 %18 = bcsel_pan %17.y, %15, %3.y
+16 %19 = fadd %1.y, %18
+16 %20 = bcsel_pan %17.x, %19, %3.y
+16 %21 = fadd %1.y, %20
+16x2 %22 = load_const (0x4000, 0x4200) = (2.000000, 3.000000)
+16x2 %23 = flt_pan %22 (2.000000, 3.000000), %6.xx // preserve:inf
+16 %24 = bcsel_pan %23.y, %21, %3.y
+16 %25 = fadd %1.y, %24
+16 %26 = bcsel_pan %23.x, %25, %3.y
+16x2 %27 = load_const (0x0000, 0x3c00) = (0.000000, 1.000000)
+16x2 %28 = flt_pan %27 (0.000000, 1.000000), %6.xx // preserve:inf
+16 %29 = bcsel_pan %28.y, %26, %1.y
+16 %30 = load_const (0x0000)
+16 %31 = bcsel_pan %28.x, %29, %30 (0x0)
+32 %32 = @load_cumulative_coverage_pan
+16 %33 = load_const (0x3c00 = 15360)
+32 %34 = @atest_pan (%32, %33 (0x3c00))
+64 %35 = @load_blend_descriptor_pan (base=0)
+16x4 %36 = vec4 %31, %30 (0x0), %30 (0x0), %33 (0x3c00)
+@blend_pan (%34, %35, %36) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+// succs: b1
+block b1:
+}

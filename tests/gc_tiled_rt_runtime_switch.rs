@@ -210,6 +210,9 @@ fn on_gc7000<R>(w: u32, h: u32, case: impl FnOnce() -> R) -> R {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* both cases below are about the knob switching the linear texture's
+         * tiled shadow; an owned texture has no shadow and no knob */
+        yakogl::vivante::owned::set_enabled(false);
         let c = yakogl::gl::context::gl_context_create(w, h);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -470,6 +473,10 @@ fn window_then_fbo(before: bool, after: Option<bool>) -> (Kick, Kick) {
 /// Deliberate break: latch the knob once per context (read it in gc_init or
 /// at context creation) and the switched run's fbo frame is the knob-off
 /// one: `assert_tiled` fails.
+/// DELETE WITH THE TWIN (retire-twin2): owned storage off in this rig. The
+/// case is the runtime knob moving a linear 2D texture's tiled shadow; with
+/// owned on the texture is tiled whatever the knob says (the knob-off half
+/// fails), so nothing of it is left to check.
 #[test]
 fn a_switch_after_a_window_frame_gives_the_knob_on_stream() {
     let _g = serial();
@@ -511,6 +518,10 @@ fn two_scenes(first: bool) -> Vec<Kick> {
 /// records the stream of the run that had the knob on in both scenes, up to
 /// where the allocator put things (the first scene's shadow moves the bump
 /// allocator in the knob-on run only).
+/// DELETE WITH THE TWIN (retire-twin2): owned storage off in this rig. The
+/// case is the runtime knob moving a linear 2D texture's tiled shadow; with
+/// owned on the texture is tiled whatever the knob says (the knob-off half
+/// fails), so nothing of it is left to check.
 #[test]
 fn a_switch_after_a_torn_down_scene_gives_the_knob_on_stream() {
     let _g = serial();

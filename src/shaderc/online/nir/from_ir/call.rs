@@ -6,6 +6,7 @@
 //! [`CallSite`]).
 
 /* the scope this code had in the one file: the parent's imports and items */
+use super::super::nir_builder::{channel, vec};
 use super::*;
 
 /// The built-ins whose front-end expansion is one opcode, the opcode of
@@ -58,7 +59,7 @@ pub(super) fn origins(m: &Module<'_>) -> Result<(), PassError> {
         return Err(shape("no origin table (the front end did not record it, or a pass rebuilt the module)"));
     }
     for o in m.origin {
-        let Origin::Builtin { id, args } = *o else { continue };
+        let Origin::Builtin { id, args, .. } = *o else { continue };
         let name = builtin_call::builtin_name(id).unwrap_or("");
         /* a look-up's sampler is an argument too: GLSL does not evaluate
          * it (tex.rs) */
@@ -119,7 +120,7 @@ pub(super) fn calls<'a>(
 ) -> Result<(), PassError> {
     let is_const = |v: ValueId| matches!(m.def(v), Some(Op::ConstF32(_)));
     for i in 0..m.instrs.len() {
-        let Some(Origin::Builtin { id, args }) = m.origin_of(ValueId(i as u32)) else { continue };
+        let Some(Origin::Builtin { id, args, .. }) = m.origin_of(ValueId(i as u32)) else { continue };
         let name = builtin_call::builtin_name(id).unwrap_or("");
         /* a call nothing reads is dropped (statements.rs) */
         if ONE_OPCODE.contains(&name) || tex::LOOK_UPS.contains(&name) || chain[i] == Chain::Dead {
@@ -290,6 +291,18 @@ fn mark_arg(
         if m.origin_of(w) == Some(Origin::MatVec) {
             continue;
         }
+        /* `u[i]`: its index is evaluated with it, wherever it is copied */
+        if let Some(&Op::LoadUniformIdx { index, .. }) = m.def(w) {
+            let x = index.val;
+            if !is_konst(m, x) && uses[x.0 as usize] == 1 && chain[x.0 as usize] == Chain::No {
+                if sp == stack.len() {
+                    return Err(shape("a built-in's argument of more than 64 values"));
+                }
+                stack[sp] = x;
+                sp += 1;
+            }
+            continue;
+        }
         let Some(&Op::Alu(a, s)) = m.def(w) else { continue };
         for x in &s[..a.arity()] {
             if matches!(m.def(x.val), Some(Op::ConstF32(_))) {
@@ -367,15 +380,17 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// its expression starts is the value's first instruction (a
     /// statement of its own, smoothstep's, goes before the caller's).
     pub(super) fn call(&mut self, c: Call) -> Result<DefId, PassError> {
+        self.retval_args(c)?;
         let mark = self.mark(self.b.cursor);
         /* a lowered call's clamp reads its bounds through `f2fmp`, which
          * GLSL's saturate rule does not see (precision.rs) */
-        let body = match c.body {
-            Body::Clamp(builtins::clamp::Kind::Sat) if self.medium(ValueId(c.r)) => {
-                Body::Clamp(builtins::clamp::Kind::MinMax)
-            }
-            b => b,
-        };
+        let body =
+            match c.body {
+                Body::Clamp(
+                    builtins::clamp::Kind::Sat | builtins::clamp::Kind::SatMin | builtins::clamp::Kind::SatMax,
+                ) if self.medium(ValueId(c.r)) => Body::Clamp(builtins::clamp::Kind::MinMax),
+                b => b,
+            };
         let mut site = CallSite { t: self, c, mark };
         let v = builtins::build(&mut site, body, c.width)?;
         let mark = site.mark;
@@ -391,6 +406,131 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         };
         self.first[c.r as usize] = self.made_since(mark);
         Ok(def)
+    }
+
+    /// The built-in calls with a body inside an argument of `c` that the
+    /// body reads more than once, or inside its `if` only, each made as a
+    /// statement of its own before `c`'s body, and their `<name>_retval`s.
+    /// GLSL makes every call a statement before the one that reads it,
+    /// whose value is a read of its `<name>_retval` (ast_function.cpp
+    /// `generate_call`); the inlining copies the argument where the body
+    /// reads the parameter (opt_function_inlining.cpp:124-125), so the
+    /// retval is read as often as the parameter, and do_tree_grafting
+    /// moves it there only when that is once and outside an `if`
+    /// (opt_tree_grafting.cpp; [`Tx::remake`] makes such a call at the
+    /// read). `refract(i, n, distance(a, b))`: distance's statements come
+    /// before refract's `n_dot_i`, which reads no eta.
+    fn retval_args(&mut self, c: Call) -> Result<(), PassError> {
+        let m = self.m;
+        let args = m.origin_args_of(c.args);
+        for (k, a) in args.iter().enumerate() {
+            if builtins::reads(c.body, k) < 2 && !builtins::in_if(c.body, k) {
+                continue;
+            }
+            /* the calls of the argument's tree, not inside them (each one
+             * takes its own arguments) */
+            let mut found = [0u32; 8];
+            let mut n = 0;
+            let mut stack = [a.val; 64];
+            let mut sp = 1;
+            while sp > 0 {
+                sp -= 1;
+                let w = stack[sp];
+                if self.calls.iter().any(|x| x.r == w.0) {
+                    if !found[..n].contains(&w.0) {
+                        if n == found.len() {
+                            return Err(shape("a built-in's argument of more than 8 calls"));
+                        }
+                        found[n] = w.0;
+                        n += 1;
+                    }
+                    continue;
+                }
+                if matches!(self.chain[w.0 as usize], Chain::Root(_)) {
+                    continue;
+                }
+                if let Some(&Op::Alu(op, srcs)) = m.def(w) {
+                    for x in &srcs[..op.arity()] {
+                        if sp == stack.len() {
+                            return Err(shape("a built-in's argument of more than 64 values"));
+                        }
+                        stack[sp] = x.val;
+                        sp += 1;
+                    }
+                }
+            }
+            /* in the source's order */
+            found[..n].sort_unstable();
+            for &x in &found[..n] {
+                self.retval_statement(x)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The call at `x` made before the current statement and assigned to
+    /// its `<name>_retval` ([`Tx::retval_args`]); [`Tx::remake`] reads
+    /// the variable.
+    fn retval_statement(&mut self, x: u32) -> Result<(), PassError> {
+        let i = x as usize;
+        let Some(Origin::Builtin { id, .. }) = self.m.origin_of(ValueId(x)) else {
+            return Err(shape("a built-in's call of no origin"));
+        };
+        let name = builtin_call::builtin_name(id).ok_or(shape("a built-in of no name"))?;
+        let mut full = [0u8; 40];
+        let tail = b"_retval";
+        if name.len() + tail.len() > full.len() {
+            return Err(shape("a built-in of a long name"));
+        }
+        full[..name.len()].copy_from_slice(name.as_bytes());
+        full[name.len()..name.len() + tail.len()].copy_from_slice(tail);
+        let text = core::str::from_utf8(&full[..name.len() + tail.len()]).map_err(|_| shape("a built-in's name"))?;
+        let text = self.arena.alloc_str(text).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+        /* after the previous statement, as `Site::temp` places one */
+        let at = self.statement_start();
+        let was = self.b.cursor;
+        let unmade = self.same_place(was, at);
+        self.b.cursor = at;
+        let chain = self.chain[i];
+        self.chain[i] = Chain::No;
+        self.vals[i] = Val::NONE;
+        self.first[i] = InstrId::NONE;
+        let r = self.instr(ValueId(x));
+        self.chain[i] = chain;
+        r?;
+        let made = self.vals[i].def;
+        let d = self.b.sh.def(made);
+        let (comps, bits) = (d.comps, d.bits);
+        let (base, precision) = if bits == 16 { (BaseType::Float16, 2) } else { (BaseType::Float, super::vars::HIGHP) };
+        let var = self.b.sh.var_create(Var {
+            mode: mode::FUNCTION_TEMP,
+            ty: Type::vec(base, comps),
+            precision,
+            location: -1,
+            location_frac: 0,
+            interpolation: 0,
+            driver_location: 0,
+            name: text,
+        })?;
+        /* the assignment's left-hand side first (glsl_to_nir.cpp
+         * `visit(ir_assignment *)`), before the call's own tree */
+        let first = self.first[i];
+        let deref = if first.is_none() {
+            self.b.deref_var(var)?
+        } else {
+            let (d, _) = self.at(Cursor::BeforeInstr(first), |t| Ok(t.b.deref_var(var)?))?;
+            d
+        };
+        self.store_deref(deref, made, comps, (1 << comps) - 1)?;
+        self.end_statement()?;
+        if !unmade {
+            self.b.cursor = was;
+        }
+        match self.retvals.as_mut_slice().iter_mut().find(|e| e.0 == x) {
+            Some(e) => e.1 = var,
+            None => self.retvals.push(self.arena, (x, var)).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?,
+        }
+        Ok(())
     }
 
     /// The values of the argument expression at `v` made again, in their
@@ -417,8 +557,19 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             if self.calls.iter().any(|c| c.r == w.0) || matches!(self.chain[w.0 as usize], Chain::Root(_)) {
                 continue;
             }
-            if let Some(&Op::Alu(a, srcs)) = m.def(w) {
-                for x in &srcs[..a.arity()] {
+            let read = match m.def(w) {
+                /* the index of `u[i]`, when it is this argument's alone
+                 * ([`mark_arg`]) */
+                Some(&Op::LoadUniformIdx { index, .. })
+                    if matches!(self.chain[index.val.0 as usize], Chain::Arg { .. }) =>
+                {
+                    Some(([index; 3], 1))
+                }
+                Some(&Op::Alu(a, srcs)) => Some((srcs, a.arity())),
+                _ => None,
+            };
+            if let Some((srcs, count)) = read {
+                for x in &srcs[..count] {
                     if sp == stack.len() {
                         return Err(shape("a built-in's argument of more than 64 values"));
                     }
@@ -434,6 +585,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             /* a matrix product, read from its flattening_tmp (made with
              * the statement, [`Tx::held_products`]) */
             if matches!(was, Chain::Root(_)) {
+                continue;
+            }
+            /* a call made before the body ([`Tx::retval_args`]): a read
+             * of its `<name>_retval` */
+            if let Some(&(_, var)) = self.retvals.as_slice().iter().find(|e| e.0 == w) {
+                let at = self.mark(self.b.cursor);
+                let comps = self.b.sh.var(var).ty.vec;
+                let d = self.b.deref_var(var)?;
+                self.vals[i] = Val { def: self.load_deref(d, comps)?, swz: [0, 1, 2, 3] };
+                self.first[i] = self.made_since(at);
                 continue;
             }
             /* a grafted local's read inside a look-up's or a built-in
@@ -516,6 +677,24 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         Ok(out?)
     }
 
+    fn derivative(&mut self, y: bool, v: builtins::Val) -> Result<builtins::Val, PassError> {
+        let t = &mut *self.t;
+        let n = usize::from(v.width);
+        let whole = t.b.sh.def(v.src.def).comps == v.width
+            && v.src.swizzle[..n].iter().enumerate().all(|(i, &c)| usize::from(c) == i);
+        let x = if whole { v.src.def } else { t.swizzle(v.src, v.width)? };
+        let bits = t.b.sh.def(x).bits;
+        let op = if y { NirIntrinsic::Ddy } else { NirIntrinsic::Ddx };
+        let ix = [Ix::Set(NirIndex::FpMathCtrl, i32::from(fp::FAST_MATH))];
+        let mut lanes = [DefId::NONE; 4];
+        for (c, l) in lanes.iter_mut().enumerate().take(n) {
+            let x = channel(&mut t.b, x, c as u8)?;
+            *l = t.b.intrinsic(op, 1, bits, &[x], &ix)?;
+        }
+        let def = if n == 1 { lanes[0] } else { vec(&mut t.b, &lanes[..n])? };
+        Ok(builtins::Val { src: AluSrc::from(def), width: v.width })
+    }
+
     fn swizzle(&mut self, v: builtins::Val, lanes: &[u8]) -> Result<builtins::Val, PassError> {
         let mut swz = [0u8; 4];
         for (x, &l) in swz.iter_mut().zip(lanes) {
@@ -535,6 +714,7 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
          * Tx::lhs places a left-hand side */
         let at = self.t.statement_start();
         let was = self.t.b.cursor;
+        let unmade = self.t.same_place(was, at);
         self.t.b.cursor = at;
         let var = if self.t.medium(ValueId(self.c.r)) {
             self.t.half_temp("compiler_temp", comps)?
@@ -550,7 +730,7 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         let value = t.swizzle(v.src, comps)?;
         t.store_deref(deref, value, comps, (1 << comps) - 1)?;
         t.end_statement()?;
-        if was != at {
+        if !unmade {
             t.b.cursor = was;
         }
         Ok(var)
@@ -564,6 +744,7 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         /* before the caller's statement, as [`Site::temp`] */
         let at = self.t.statement_start();
         let was = self.t.b.cursor;
+        let unmade = self.t.same_place(was, at);
         self.t.b.cursor = at;
         let var = if self.t.medium(ValueId(self.c.r)) {
             self.t.half_temp("compiler_temp", comps)?
@@ -583,7 +764,7 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
             t.store_deref(deref, value, comps, 1 << i)?;
             t.end_statement()?;
         }
-        if was != at {
+        if !unmade {
             self.t.b.cursor = was;
         }
         Ok(var)
@@ -600,6 +781,7 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         /* before the caller's statement, as `temp` */
         let at = self.t.statement_start();
         let was = self.t.b.cursor;
+        let unmade = self.t.same_place(was, at);
         self.t.b.cursor = at;
         let var = if self.t.medium(ValueId(self.c.r)) {
             self.t.half_temp(name, comps)?
@@ -610,7 +792,12 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         let t = &mut *self.t;
         let c =
             if c.src.swizzle[0] == 0 && t.b.sh.def(c.src.def).comps == 1 { c.src.def } else { t.swizzle(c.src, 1)? };
+        let old = match t.b.cursor {
+            Cursor::BeforeBlock(b) | Cursor::AfterBlock(b) => b,
+            Cursor::BeforeInstr(i) | Cursor::AfterInstr(i) => t.b.sh.instr(i).block,
+        };
         let nif = t.b.push_if(c)?;
+        t.split_head(old, nif);
         t.enter();
         let deref = self.t.b.deref_var(var)?;
         let v = then_(self)?;
@@ -623,7 +810,7 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         let t = &mut *self.t;
         t.b.pop_if(nif);
         t.enter();
-        if was != at {
+        if !unmade {
             t.b.cursor = was;
         }
         Ok(var)
@@ -662,6 +849,34 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         let sign = 1u64 << (bits - 1);
         let def = b.imm(bits, if rest { sign - 1 } else { sign })?;
         Ok(builtins::Val { src: AluSrc::from(def), width: 1 })
+    }
+}
+
+impl Tx<'_, '_, '_, '_> {
+    /// A built-in's `if` ([`Site::branch`]) goes before the caller's
+    /// statement, ahead of what that statement made already (a look-up's
+    /// sampler `deref_var`, `texture2D(m0, refract(.., u).st ..)`), so the
+    /// insertion splits the block `old` there and the instructions before
+    /// the `if` move to a new block in front (cf_edit.rs
+    /// `split_block_before_instr`, as Mesa's split_block_before_instr):
+    /// the head of `old`'s list is that block now. [`Tx::start`] and the
+    /// declarations placed at that head or after an instruction that moved
+    /// ([`Tx::decls`]) follow it, as nir_lower_variable_initializers reads
+    /// `nir_start_block` when it runs ([`Tx::initializers`]).
+    fn split_head(&mut self, old: BlockId, nif: super::super::CfId) {
+        let Cursor::AfterBlock(front) = self.b.sh.before_cf_node(nif) else { return };
+        if front == old {
+            return;
+        }
+        if self.start == old {
+            self.start = front;
+        }
+        let sh = &self.b.sh;
+        for d in self.decls.as_mut_slice() {
+            if d.1 == old && (d.2.is_none() || sh.instr(d.2).block == front) {
+                d.1 = front;
+            }
+        }
     }
 }
 

@@ -67,8 +67,8 @@ use super::fp_class::{alu_of, const_as_float, fc, is_const, FpState};
 use super::range_analysis::{def_bits_used, num_lsb_zero, RangeHt};
 use super::rules::{stage, ExprCond, Node, Pass, SearchOp, VarCond, MAX_COMM_OPS, MAX_VARIABLES};
 use super::{
-    alu_type, fp, metadata, rules_late, rules_opt, AluSrc, AluType, Builder, Cursor, DefId, InstrId, Kind, NirOp,
-    Parent, PassError, Shader, Stage, TexSrcType,
+    alu_type, fp, metadata, rules_late, rules_opt, AluSrc, AluType, Builder, Cursor, DefId, InstrId, Kind,
+    NirIntrinsic, NirOp, Parent, PassError, Shader, Stage, TexSrcType,
 };
 use crate::shaderc::online::arena::{AVec, Arena};
 
@@ -120,16 +120,6 @@ fn op_key(op: NirOp) -> usize {
     }
 }
 
-fn search_op_key(op: SearchOp) -> usize {
-    match op {
-        SearchOp::Op(o) => o as usize,
-        SearchOp::Conv(c) => NirOp::COUNT + c as usize,
-    }
-}
-
-/// The number of search keys: every opcode and the nine conversions.
-const KEYS: usize = NirOp::COUNT + 9;
-
 /// `nir_op_matches_search_op` (:75-110).
 fn op_matches(op: NirOp, sop: SearchOp) -> bool {
     match sop {
@@ -163,9 +153,6 @@ struct Search<'p, 'a> {
     /// `sets` by hash, open addressing: a set's number + 1, 0 a free slot;
     /// a power of two long, at most half full.
     set_index: AVec<'a, u32>,
-    /// The items of each search key: `items_of[key_start[k]..key_start[k + 1]]`.
-    key_start: AVec<'a, u32>,
-    items_of: AVec<'a, u16>,
     scratch_state: AVec<'a, u64>,
     worklist: AVec<'a, InstrId>,
     worklist_head: usize,
@@ -192,8 +179,6 @@ pub fn nir_algebraic_impl(sh: &mut Shader, pass: &Pass) -> R<bool> {
         states: AVec::with_capacity(arena, sh.defs.len() + sh.defs.len() / 4 + 8).map_err(oos)?,
         sets: AVec::new(),
         set_index: AVec::new(),
-        key_start: AVec::new(),
-        items_of: AVec::new(),
         scratch_state: AVec::new(),
         worklist: AVec::new(),
         worklist_head: 0,
@@ -203,28 +188,13 @@ pub fn nir_algebraic_impl(sh: &mut Shader, pass: &Pass) -> R<bool> {
         numlsb: RangeHt::new(),
     };
     let r = s.run(sh);
-    let Search {
-        states,
-        sets,
-        set_index,
-        key_start,
-        items_of,
-        scratch_state,
-        worklist,
-        automaton_worklist,
-        candidates,
-        fp,
-        numlsb,
-        ..
-    } = s;
+    let Search { states, sets, set_index, scratch_state, worklist, automaton_worklist, candidates, fp, numlsb, .. } = s;
     numlsb.release(sh);
     fp.release(arena);
     candidates.release(arena);
     automaton_worklist.release(arena);
     worklist.release(arena);
     scratch_state.release(arena);
-    items_of.release(arena);
-    key_start.release(arena);
     set_index.release(arena);
     sets.release(arena);
     states.release(arena);
@@ -242,25 +212,7 @@ impl<'p, 'a> Search<'p, 'a> {
 
     fn run(&mut self, sh: &mut Shader<'_, 'a>) -> R<bool> {
         let arena = sh.arena;
-        /* the items by search key, a counting sort */
-        for _ in 0..=KEYS {
-            self.key_start.push(arena, 0).map_err(oos)?;
-        }
-        for it in self.pass.items {
-            self.key_start[search_op_key(it.op) + 1] += 1;
-        }
-        for k in 0..KEYS {
-            self.key_start[k + 1] += self.key_start[k];
-        }
-        for _ in 0..self.pass.items.len() {
-            self.items_of.push(arena, 0).map_err(oos)?;
-        }
-        let mut fill = [0u32; KEYS];
-        for (n, it) in self.pass.items.iter().enumerate() {
-            let k = search_op_key(it.op);
-            self.items_of[(self.key_start[k] + fill[k]) as usize] = n as u16;
-            fill[k] += 1;
-        }
+        /* the items by search key are the table's (`Pass::key_start`) */
         for _ in 0..self.words {
             self.scratch_state.push(arena, 0).map_err(oos)?;
             /* set 0, the empty one */
@@ -329,14 +281,6 @@ impl<'p, 'a> Search<'p, 'a> {
         &self.sets.as_slice()[n * self.words..(n + 1) * self.words]
     }
 
-    /// Whether `d`'s state holds item `it`.
-    fn has(&self, d: DefId, it: u16) -> bool {
-        if it == 0 {
-            return true;
-        }
-        self.set_of(d.0 as usize)[it as usize / 64] >> (it % 64) & 1 == 1
-    }
-
     /// FNV-1a of a set's words.
     fn hash(words: &[u64]) -> usize {
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
@@ -399,7 +343,7 @@ impl<'p, 'a> Search<'p, 'a> {
         match sh.instr(i).kind {
             Kind::Alu { op, .. } => {
                 let k = op_key(op);
-                let (first, last) = (self.key_start[k] as usize, self.key_start[k + 1] as usize);
+                let (first, last) = (self.pass.key_start[k] as usize, self.pass.key_start[k + 1] as usize);
                 /* an opcode no pattern names keeps the wildcard state */
                 if first == last {
                     return Ok(false);
@@ -409,11 +353,18 @@ impl<'p, 'a> Search<'p, 'a> {
                     self.scratch_state[x] = 0;
                 }
                 let n = op.info().num_inputs as usize;
+                /* the words of each source's set, looked up once */
+                let mut src_at = [0usize; 4];
+                for (k, at) in src_at.iter_mut().enumerate().take(n) {
+                    let d = sh.src_def(sh.instr_src(i, k as u32)).0 as usize;
+                    *at = self.states.as_slice().get(d).copied().unwrap_or(0) as usize * w;
+                }
+                let sets = self.sets.as_slice();
+                /* item 0, the wildcard, is in every set */
+                let has = |at: usize, it: u16| it == 0 || sets[at + it as usize / 64] >> (it % 64) & 1 == 1;
                 for x in first..last {
-                    let it = &self.pass.items[self.items_of[x] as usize];
-                    if it.n as usize == n
-                        && (0..n).all(|k| self.has(sh.src_def(sh.instr_src(i, k as u32)), it.children[k]))
-                    {
+                    let it = &self.pass.items[self.pass.key_items[x] as usize];
+                    if it.n as usize == n && (0..n).all(|k| has(src_at[k], it.children[k])) {
                         self.scratch_state[it.id as usize / 64] |= 1 << (it.id % 64);
                     }
                 }
@@ -709,7 +660,12 @@ impl<'p, 'a> Search<'p, 'a> {
             let Parent::Instr(user) = sh.src_parent(s) else { continue };
             let (op, ctrl) = match sh.instr(user).kind {
                 Kind::Alu { op, fp_math_ctrl, .. } => (op, fp_math_ctrl),
-                /* no ddx/ddy in the shader NIR's intrinsics */
+                Kind::Intrinsic { op: NirIntrinsic::Ddx | NirIntrinsic::Ddy, .. } => {
+                    if nsz {
+                        return Ok(false);
+                    }
+                    continue;
+                }
                 Kind::Intrinsic { .. } => return Ok(false),
                 /* :534-548: a float source of a look-up does not care
                  * about signed zeros; a backend source has no known type */
@@ -1023,10 +979,11 @@ impl<'p, 'a> Search<'p, 'a> {
                 };
                 if alu_user {
                     let old = sh.src(s).swizzle;
-                    let sw = &mut sh.src_mut(s).swizzle;
+                    let mut sw = old;
                     for c in 0..16 {
                         sw[c] = vswz[old[c] as usize];
                     }
+                    sh.set_src_swizzle(s, sw)?;
                     sh.src_rewrite(s, vd);
                 } else {
                     if mov.is_none() {
@@ -1060,7 +1017,7 @@ impl<'p, 'a> Search<'p, 'a> {
     ) -> R<DefId> {
         let i = sh.alu_create(NirOp::Mov, &[AluSrc { def: d, swizzle: *swz }], comps, sh.def(d).bits)?;
         let s = sh.instr_src(i, 0);
-        sh.src_mut(s).swizzle = *swz;
+        sh.set_src_swizzle(s, *swz)?;
         insert(sh, cursor, i)?;
         Ok(sh.instr(i).def)
     }
@@ -1129,7 +1086,7 @@ impl<'p, 'a> Search<'p, 'a> {
                         /* the sources as construct_value made them, every channel */
                         for (k, &(_, sw)) in srcs.iter().enumerate() {
                             let s = sh.instr_src(i, k as u32);
-                            sh.src_mut(s).swizzle = sw;
+                            sh.set_src_swizzle(s, sw)?;
                         }
                         if let Kind::Alu { ref mut fp_math_ctrl, .. } = sh.instr_mut(i).kind {
                             *fp_math_ctrl = ctrl;

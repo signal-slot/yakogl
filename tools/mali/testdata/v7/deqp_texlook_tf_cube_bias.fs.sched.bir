@@ -1,0 +1,45 @@
+
+block0 {
+id(0) nbb
+	*         r4 = CUBEFACE1 r1, r2, r3
+	+         r5 = CUBEFACE2 t
+	* NOP
+	+ NOP
+
+id(0) nbb
+	* NOP
+	+         r1 = CUBE_SSEL r3, r1, r5
+	* NOP
+	+         r2 = CUBE_TSEL r2, r3, r5
+
+id(0) nbb
+	* NOP
+	+         _.h00 = FRCP.f32 r4
+	*         r3 = FMA.f32 fau.y, t1, t.neg
+	+ NOP
+	*         r2 = FMA.f32.clamp_0_1 r2, t0, fau.y
+	+ NOP
+	*         _.h00 = FMA.f32.clamp_m1_1 r0, fau.x, t.neg
+	+ NOP
+	*         _.h00 = FMA.f32 t0, fau.y, t.neg
+	+         _.h00 = F32_TO_S32.rtz t
+	* NOP
+	+         r0 = U16_TO_U32 t1.h00
+	*         _.h00 = FMA.f32.clamp_0_1 r1, r3, fau.y
+	+         _.h00 = MUX.i32.bit t, r5, fau.x
+	* NOP
+	+         r0:r1 = TEXC.skip r0, t1, r2, fau.y, sr_count:1, sr_count_2:0
+3f0000001fffffff f050780000000000 458000003d800000 
+
+id(0) wait(0 6 ) nbb td
+	* NOP
+	+         r60 = ATEST r60, r1.h11, fau.x
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	* NOP
+	+         r48 = BLEND.f16 r0:r1, r60, fau.x, fau.y, _.h00, sr_count:2, sr_count_2:2
+
+}
+slot 0 reads: r0 r1
+
+

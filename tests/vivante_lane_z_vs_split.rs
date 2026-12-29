@@ -26,7 +26,9 @@
 //!   temporary more, within the hardware's 63;
 //! - mode 0 compiles the vertex shaders as the built row's own placement
 //!   does, word for word, with their z/w writes on the i.MX8MP's row and
-//!   with the vertex split applied on the ST row; a fragment shader
+//!   with the vertex split (over the outputs too,
+//!   tests/vivante_st_vs_out_split_default.rs, and the default dot-product
+//!   lowering, tests/vivante_st_r1_default.rs) applied on the ST row; a fragment shader
 //!   compiles under mode 11 as under mode 4;
 //! - the rewrite leaves an instruction that writes an output register as it
 //!   was and splits the same instruction on a temporary;
@@ -42,6 +44,7 @@
 
 use yakogl::shaderc::online::arena::Arena;
 use yakogl::shaderc::online::vivante::build::{Builder, Dst, Src, RGROUP_TEMP};
+use yakogl::shaderc::online::vivante::dp_split::{lower_dp_encoded, DP_MUL_MAD_LINES};
 use yakogl::shaderc::online::vivante::isa::Instr;
 use yakogl::shaderc::online::vivante::vs_split::{split_vs_encoded, temporary_writes, Outputs};
 use yakogl::shaderc::online::vivante::zw_split::zw_written;
@@ -105,6 +108,23 @@ fn split(words: &[u32], tmp: u8, outputs: Outputs, back_edges: &mut [usize]) -> 
     (out, added)
 }
 
+/// The ST row's default dot-product lowering (mode 12's,
+/// `ChipProfile::dp_mul_mad`) applied to `words` with `tmp` as the spare
+/// register, when the built row has it; `words` as they are otherwise.
+fn row_lowered(words: Vec<u32>, tmp: u8) -> Vec<u32> {
+    if !yakogl::vivante::profile::ACTIVE.dp_mul_mad {
+        return words;
+    }
+    let n = words.len() / 4;
+    let mut out = words;
+    out.resize(n * 4 * DP_MUL_MAD_LINES, 0);
+    let mut room = vec![0u8; 16 * (n + 2)];
+    let arena = Arena::new(&mut room);
+    let added = lower_dp_encoded(&arena, &mut out, n, tmp, &mut []).expect("the lowering");
+    out.truncate((n + added) * 4);
+    out
+}
+
 /// Mode 11 is mode 4 (mode 3's literal placement and the fragment split)
 /// and the vertex split; the literal arms and the fragment-only modes never
 /// split a vertex shader, and the other modes split as the built row does.
@@ -113,8 +133,12 @@ fn only_mode_11_splits_vertex_shaders_and_it_is_mode_4_otherwise() {
     assert_eq!(knob::LANE_Z_VS_ZW_SPLIT, 11);
     assert!(knob::vs_zw_split_for(knob::LANE_Z_VS_ZW_SPLIT));
     let row = yakogl::vivante::profile::ACTIVE.vs_mul_zw_split;
-    for m in -1..=12 {
-        if m == knob::LANE_Z_VS_ZW_SPLIT {
+    for m in -1..=14 {
+        if m == knob::LANE_Z_VS_ZW_SPLIT || m == knob::LANE_Z_DP_MUL_MAD || m == knob::LANE_Z_VS_OUT_SPLIT {
+            /* mode 12 is mode 11 with the dot-product lowering
+             * (tests/vivante_lane_z_r1_lowering.rs), mode 13 mode 11 with
+             * the outputs split too (tests/vivante_lane_z_vs_out_split.rs) */
+            assert!(knob::vs_zw_split_for(m), "mode {m}");
             continue;
         }
         if [1, 2, 3, knob::LANE_Z_FS_ZW_SPLIT, knob::LANE_Z_FS_DP_SPLIT].contains(&m) {
@@ -280,8 +304,15 @@ fn under_mode_11_no_vertex_temporary_mul_or_mad_writes_z_or_w() {
         assert!(temporary_zw_writers(&placed.0, placed.2) > 0, "{name}: mode {own} keeps a temporary z/w write");
         if yakogl::vivante::profile::ACTIVE.vs_mul_zw_split {
             let (words, temps, outs) = &placed;
-            let (want, added) = split(words, u8::try_from(*temps).expect("a register number"), *outs, &mut []);
+            let tmp = u8::try_from(*temps).expect("a register number");
+            /* over every register, the outputs' too, where the row splits
+             * them (`vs_out_zw_split`, tests/vivante_st_vs_out_split_default.rs) */
+            let row_outs = if yakogl::vivante::profile::ACTIVE.vs_out_zw_split { Outputs::default() } else { *outs };
+            let (want, added) = split(words, tmp, row_outs, &mut []);
             assert!(added > 0, "{name}");
+            /* and its dot products lowered (`dp_mul_mad`), in the same
+             * spare register */
+            let want = row_lowered(want, tmp);
             assert_eq!(zero, (want, temps + 1, *outs), "{name}: mode 0 is mode {own}'s compile, split");
         } else {
             assert_eq!(zero, placed, "{name}: mode 0 is mode {own}'s compile");

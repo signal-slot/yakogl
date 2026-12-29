@@ -1,0 +1,698 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-x2-gles3-0bbfe09e-pretiled: dEQP-GLES3 tree entry 92 console (UART2) of image es3-0bbfe09e, from the crash jump to the image's own SoC reset, redacted; measured on the Armadillo-X2 standing in for the Verdin i.MX8MP
+13:44:35 [   38.313501] sysrq: Trigger a crash
+13:44:35 [   38.320788] Kernel panic - not syncing: sysrq triggered crash
+13:44:35 [   38.330393] CPU: 0 UID: 0 PID: 1913 Comm: kexec_zephyr Kdump: loaded Not tainted 6.12.105-0-at #1-Alpine
+13:44:35 [   38.343800] Hardware name: Atmark-Techno Armadillo-X2 Board (DT)
+13:44:35 [   38.353744] Call trace:
+13:44:35 [   38.360082]  dump_backtrace.part.0+0xcc/0xe0
+13:44:35 [   38.368231]  show_stack+0x18/0x30
+13:44:35 [   38.375363]  dump_stack_lvl+0x60/0x80
+13:44:35 [   38.382789]  dump_stack+0x18/0x24
+13:44:35 [   38.389754]  panic+0x154/0x34c
+13:44:35 [   38.396351]  sysrq_reset_seq_param_set+0x0/0x9c
+13:44:35 [   38.404384]  __handle_sysrq+0xac/0x1dc
+13:44:35 [   38.411574]  write_sysrq_trigger+0xb0/0xe0
+13:44:35 [   38.419084]  proc_reg_write+0x88/0xe4
+13:44:35 [   38.426132]  vfs_write+0xd0/0x414
+13:44:35 [   38.432825]  ksys_write+0x68/0x104
+13:44:35 [   38.439603]  __arm64_sys_write+0x18/0x24
+13:44:35 [   38.446900]  invoke_syscall.constprop.0+0x40/0xe0
+13:44:35 [   38.454956]  el0_svc_common.constprop.0+0x38/0xe0
+13:44:35 [   38.462970]  do_el0_svc+0x1c/0x28
+13:44:35 [   38.469555]  el0_svc+0x24/0x68
+13:44:35 [   38.475845]  el0t_64_sync_handler+0xc8/0xdc
+13:44:35 [   38.483259]  el0t_64_sync+0x174/0x178
+13:44:35 [   38.490373] Starting crashdump kernel...
+13:44:35 [   38.497482] Bye!
+13:44:35 sample: build tree=0bbfe09ee table=6c5b8a70
+13:44:35 I: GPC: gpu-share-logic on
+13:44:35 I: GPC: gpu-3d on
+13:44:35 I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+13:44:35 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+13:44:35 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+13:44:35 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+13:44:35 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+13:44:35 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+13:44:35 I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+128M)
+13:44:35 *** Booting Zephyr OS build af17c0c8aa2a ***
+13:44:35 yk-record: 594b0502 000000a1 00000037 00000002
+13:44:35 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+13:44:35 Secondary CPU core 1 (MPID:0x1) is up
+13:44:35 Secondary CPU core 2 (MPID:0x2) is up
+13:44:35 Secondary CPU core 3 (MPID:0x3) is up
+13:44:35 deqp: selector 92
+13:44:35 deqp: case filter 'dEQP-GLES3.functional.texture.size.2d.64x64_*,dEQP-GLES3.functional.texture.size.2d.65x63_*,dEQP-GLES3.functional.texture.size.cube.128x128_*,dEQP-GLES3.functional.texture.size.cube.15x15_*'
+13:44:35 Writing test log into deqp.qpa
+13:44:35 dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+13:44:35   target implementation = 'YakoGL-Zephyr'
+13:44:35 yk-record: 594b0503 00000101 0000007d 00000003
+13:44:35 yk-record: 594b0504 00000101 00000081 00000004
+13:44:35 yk-record: 594b0505 00000102 00000085 00000005
+13:44:35 I: carveout: 0x80000000 (128 MiB) at 0x77e00000
+13:44:35 yk-record: 594b0506 00000103 0000008e 00000006
+13:44:35 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+13:44:35 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+13:44:35 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+13:44:35 yk-record: 594b0507 00000104 000000af 00000007
+13:44:35 I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+13:44:35 yk-record: 594b0508 00000105 000000bf 00000008
+13:44:35 I: irq 35 connected
+13:44:35 yk-record: 594b0509 00000106 000000c5 00000009
+13:44:35 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+13:44:35 yk-record: 594b050a 00000107 000000d0 0000000a
+13:44:35 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+13:44:35 yk-record: 594b050b 00000108 000000d9 0000000b
+13:44:35 I: render service up: 30 events, pool 130688 KiB free
+13:44:35 I: osal(gc): ready
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.2d.64x64_l8'..
+13:44:35 yk-record: 594b0901 00000000 00000000 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.2d.64x64_l8
+13:44:35 yk-record: 594b0901 00000001 00000000 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.2d.64x64_l8_mipmap'..
+13:44:35 yk-record: 594b0902 00000001 00000000 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.2d.64x64_l8_mipmap
+13:44:35 yk-record: 594b0902 00000005 00000000 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.2d.64x64_rgb888'..
+13:44:35 yk-record: 594b0903 00000005 00000000 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.2d.64x64_rgb888
+13:44:35 yk-record: 594b0903 00000015 00000000 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.2d.64x64_rgb888_mipmap'..
+13:44:35 yk-record: 594b0904 00000015 00000000 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.2d.64x64_rgb888_mipmap
+13:44:35 yk-record: 594b0904 00000055 00000000 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.2d.64x64_rgba4444'..
+13:44:35 yk-record: 594b0905 00000055 00000000 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.2d.64x64_rgba4444
+13:44:35 yk-record: 594b0905 00000155 00000000 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.2d.64x64_rgba4444_mipmap'..
+13:44:35 yk-record: 594b0906 00000155 00000000 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.2d.64x64_rgba4444_mipmap
+13:44:35 yk-record: 594b0906 00000555 00000000 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.2d.64x64_rgba8888'..
+13:44:35 yk-record: 594b0907 00000555 00000000 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.2d.64x64_rgba8888
+13:44:35 yk-record: 594b0907 00001555 00000000 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.2d.64x64_rgba8888_mipmap'..
+13:44:35 yk-record: 594b0908 00001555 00000000 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.2d.64x64_rgba8888_mipmap
+13:44:35 yk-record: 594b0908 00005555 00000000 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.2d.65x63_l8'..
+13:44:35 yk-record: 594b0909 00005555 00000000 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.2d.65x63_l8
+13:44:35 yk-record: 594b0909 00015555 00000000 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.2d.65x63_rgb888'..
+13:44:35 yk-record: 594b090a 00015555 00000000 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.2d.65x63_rgb888
+13:44:35 yk-record: 594b090a 00055555 00000000 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.2d.65x63_rgba4444'..
+13:44:35 yk-record: 594b090b 00055555 00000000 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.2d.65x63_rgba4444
+13:44:35 yk-record: 594b090b 00155555 00000000 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.2d.65x63_rgba8888'..
+13:44:35 yk-record: 594b090c 00155555 00000000 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.2d.65x63_rgba8888
+13:44:35 yk-record: 594b090c 00555555 00000000 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.cube.128x128_l8'..
+13:44:35 yk-record: 594b090d 00555555 00000000 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.cube.128x128_l8
+13:44:35 yk-record: 594b090d 01555555 00000000 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.cube.128x128_l8_mipmap'..
+13:44:35 yk-record: 594b090e 01555555 00000000 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.cube.128x128_l8_mipmap
+13:44:35 yk-record: 594b090e 05555555 00000000 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.cube.128x128_rgb888'..
+13:44:35 yk-record: 594b090f 05555555 00000000 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.cube.128x128_rgb888
+13:44:35 yk-record: 594b090f 15555555 00000000 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.cube.128x128_rgb888_mipmap'..
+13:44:35 yk-record: 594b0910 15555555 00000000 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.cube.128x128_rgb888_mipmap
+13:44:35 yk-record: 594b0910 55555555 00000000 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.cube.128x128_rgba4444'..
+13:44:35 yk-record: 594b0911 55555555 00000000 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.cube.128x128_rgba4444
+13:44:35 yk-record: 594b0911 55555555 00000001 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.cube.128x128_rgba4444_mipmap'..
+13:44:35 yk-record: 594b0912 55555555 00000001 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.cube.128x128_rgba4444_mipmap
+13:44:35 yk-record: 594b0912 55555555 00000005 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.cube.128x128_rgba8888'..
+13:44:35 yk-record: 594b0913 55555555 00000005 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.cube.128x128_rgba8888
+13:44:35 yk-record: 594b0913 55555555 00000015 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.cube.128x128_rgba8888_mipmap'..
+13:44:35 yk-record: 594b0914 55555555 00000015 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.cube.128x128_rgba8888_mipmap
+13:44:35 yk-record: 594b0914 55555555 00000055 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.cube.15x15_l8'..
+13:44:35 yk-record: 594b0915 55555555 00000055 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.cube.15x15_l8
+13:44:35 yk-record: 594b0915 55555555 00000155 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.cube.15x15_rgb888'..
+13:44:35 yk-record: 594b0916 55555555 00000155 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.cube.15x15_rgb888
+13:44:35 yk-record: 594b0916 55555555 00000555 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.cube.15x15_rgba4444'..
+13:44:35 yk-record: 594b0917 55555555 00000555 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.cube.15x15_rgba4444
+13:44:35 yk-record: 594b0917 55555555 00001555 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 Test case 'dEQP-GLES3.functional.texture.size.cube.15x15_rgba8888'..
+13:44:35 yk-record: 594b0918 55555555 00001555 ffff00ff
+13:44:35 deqp: Pass dEQP-GLES3.functional.texture.size.cube.15x15_rgba8888
+13:44:35 yk-record: 594b0918 55555555 00005555 ffff00ff
+13:44:35   Pass (Pass)
+13:44:35 
+13:44:35 DONE!
+13:44:35 
+13:44:35 Test run totals:
+13:44:35   Passed:        24/24 (100.0%)
+13:44:35   Failed:        0/24 (0.0%)
+13:44:35   Not supported: 0/24 (0.0%)
+13:44:35   Warnings:      0/24 (0.0%)
+13:44:35   Waived:        0/24 (0.0%)
+13:44:35 deqp: done: 24 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+13:44:35 deqp: summary: 24 cases begun, 24 with a result, 0 without
+13:44:35 I: sample done (0): resetting the SoC�
+13:44:35 U-Boot SPL 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+13:44:35 DDRINFO: start DRAM init
+13:44:35 DDRINFO: DRAM rate 4000MTS
+13:44:35 DDRINFO:ddrphy calibration done
+13:44:35 DDRINFO: ddrmix config done
+13:44:35 Normal Boot
+13:44:35 Trying to boot from BOOTROM
+13:44:35 image offset 0x0, pagesize 0x200, ivt offset 0x0
+13:44:35 NOTICE:  BL31: v2.4(release):2020.04-at28
+13:44:35 NOTICE:  BL31: Built : 05:54:19, Oct 10 2025
+13:44:35 
+13:44:35 
+13:44:35 U-Boot 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+13:44:35 
+13:44:35 CPU:   i.MX8MP[8] rev1.1 1600 MHz (running at 1200 MHz)
+13:44:35 CPU:   Industrial temperature grade (-40C to 105C) at 50C
+13:44:35 Model: Atmark-Techno Armadillo X2 Series
+13:44:35 DRAM:    Hold key pressed for tests: t (fast) / T (slow)
+13:44:35 2 GiB
+13:44:35 WDT:   Started with servicing (10s timeout)
+13:44:35 MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+13:44:35 Loading Environment from MMC... OK
+13:44:35 In:    serial
+13:44:35 Out:   serial
+13:44:35 Err:   serial
+13:44:35 
+13:44:35  BuildInfo:
+13:44:35   - ATF 2020.04
+13:44:35   - U-Boot 2020.04-at30
+13:44:35 
+13:44:35 reset cause: watchdog
+13:44:35 log_wdt_reset() reset by wdt
+13:44:35 switch to partitions #0, OK
+13:44:35 mmc2(part 0) is current device
+13:44:35 flash target is MMC:2
+13:44:35 Net:   eth0: <login> [PRIME]
+13:44:35 Fastboot: Normal
+13:44:35 Normal Boot
+13:44:35 Hit any key to stop autoboot:  2 \x08\x08\x08 1 \x08\x08\x08 0 
+13:44:35 switch to partitions #0, OK
+13:44:35 mmc2(part 0) is current device
+13:44:35 25154048 bytes read in 1697 ms (14.1 MiB/s)
+13:44:35 Booting from mmc ...
+13:44:35 79817 bytes read in 20 ms (3.8 MiB/s)
+13:44:35 Loading fdt boot/armadillo.dtb
+13:44:35 ## Flattened Device Tree blob at 45000000
+13:44:35    Booting using the fdt blob at 0x45000000
+13:44:35    Loading Device Tree to 0000000052bbe000, end 0000000052bf4fff ... OK
+13:44:35 
+13:44:35 Starting kernel ...
+13:44:35 
+13:44:35 [    0.000000] Booting Linux on physical CPU 0x0000000000 [0x410fd034]
+13:44:35 [    0.000000] Linux version 6.12.105-0-at (<login>) (aarch64-alpine-linux-musl-cc (Alpine 15.2.0) 15.2.0, GNU ld (GNU Binutils) 2.45.1) #1-Alpine SMP PREEMPT Mon Aug 24 07:48:35 UTC 2026
+13:44:35 [    0.000000] KASLR enabled
+13:44:35 [    0.000000] Machine model: Atmark-Techno Armadillo-X2 Board
+13:44:35 [    0.000000] efi: UEFI not found.
+13:44:35 [    0.000000] Reserved memory: created CMA memory pool at 0x00000000b0000000, size 256 MiB
+13:44:35 [    0.000000] OF: reserved mem: initialized node linux,cma, compatible id shared-dma-pool
+13:44:35 [    0.000000] OF: reserved mem: 0x00000000b0000000..0x00000000bfffffff (262144 KiB) map reusable linux,cma
+13:44:35 [    0.000000] OF: reserved mem: 0x0000000057c00000..0x0000000057ffffff (4096 KiB) nomap non-reusable <login>
+13:44:35 [    0.000000] OF: reserved mem: 0x0000000056000000..0x0000000057bfffff (28672 KiB) nomap non-reusable <login>
+13:44:35 [    0.000000] OF: reserved mem: 0x0000000080000000..0x000000008fffffff (262144 KiB) nomap non-reusable <login>
+13:44:35 [    0.000000] Zone ranges:
+13:44:35 [    0.000000]   DMA      [mem 0x0000000040000000-0x00000000bfffffff]
+13:44:35 [    0.000000]   DMA32    empty
+13:44:35 [    0.000000]   Normal   empty
+13:44:35 [    0.000000] Movable zone start for each node
+13:44:35 [    0.000000] Early memory node ranges
+13:44:35 [    0.000000]   node   0: [mem 0x0000000040000000-0x0000000055ffffff]
+13:44:35 [    0.000000]   node   0: [mem 0x0000000058000000-0x000000007fffffff]
+13:44:35 [    0.000000]   node   0: [mem 0x0000000080000000-0x000000008fffffff]
+13:44:35 [    0.000000]   node   0: [mem 0x0000000090000000-0x00000000bfffffff]
+13:44:35 [    0.000000] Initmem setup node 0 [mem 0x0000000040000000-0x00000000bfffffff]
+13:44:35 [    0.000000] On node 0, zone DMA: 8192 pages in unavailable ranges
+13:44:35 [    0.000000] crashkernel reserved: 0x0000000060000000 - 0x0000000070000000 (256 MB)
+13:44:35 [    0.000000] psci: probing for conduit method from DT.
+13:44:35 [    0.000000] psci: PSCIv1.1 detected in firmware.
+13:44:35 [    0.000000] psci: Using standard PSCI v0.2 function IDs
+13:44:35 [    0.000000] psci: Trusted OS migration not required
+13:44:35 [    0.000000] psci: SMC Calling Convention v1.2
+13:44:35 [    0.000000] percpu: Embedded 22 pages/cpu s50328 r8192 d31592 u90112
+13:44:35 [    0.000000] Detected VIPT I-cache on CPU0
+13:44:35 [    0.000000] CPU features: detected: GIC system register CPU interface
+13:44:35 [    0.000000] CPU features: kernel page table isolation forced ON by KASLR
+13:44:35 [    0.000000] CPU features: detected: Kernel page table isolation (KPTI)
+13:44:35 [    0.000000] CPU features: detected: ARM erratum 845719
+13:44:35 [    0.000000] alternatives: applying boot alternatives
+13:44:35 [    0.000000] Kernel command line: console=ttymxc1,115200 root=/dev/mmcblk2p2 rootwait ro usbcore.authorized_default=0 video=LVDS-1:d console=tty1 crashkernel=<login>
+13:44:35 [    0.000000] Dentry cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+13:44:35 [    0.000000] Inode-cache hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+13:44:35 [    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 516096
+13:44:35 [    0.000000] mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+13:44:35 [    0.000000] software IO TLB: SWIOTLB bounce buffer size adjusted to 1MB
+13:44:35 [    0.000000] software IO TLB: area num 4.
+13:44:35 [    0.000000] software IO TLB: mapped [mem 0x00000000ad6a8000-0x00000000ad8a8000] (2MB)
+13:44:35 [    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=4, Nodes=1
+13:44:35 [    0.000000] rcu: Preemptible hierarchical RCU implementation.
+13:44:35 [    0.000000] rcu: 	RCU restricting CPUs from NR_CPUS=512 to nr_cpu_ids=4.
+13:44:35 [    0.000000] 	Trampoline variant of Tasks RCU enabled.
+13:44:35 [    0.000000] 	Tracing variant of Tasks RCU enabled.
+13:44:35 [    0.000000] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+13:44:35 [    0.000000] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=4
+13:44:35 [    0.000000] RCU Tasks: Setting shift to 2 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=4.
+13:44:35 [    0.000000] RCU Tasks Trace: Setting shift to 2 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=4.
+13:44:35 [    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+13:44:35 [    0.000000] GICv3: GIC: Using split EOI/Deactivate mode
+13:44:35 [    0.000000] GICv3: 160 SPIs implemented
+13:44:35 [    0.000000] GICv3: 0 Extended SPIs implemented
+13:44:35 [    0.000000] Root IRQ handler: gic_handle_irq
+13:44:35 [    0.000000] GICv3: GICv3 features: 16 PPIs
+13:44:35 [    0.000000] GICv3: GICD_CTRL.DS=0, SCR_EL3.FIQ=1
+13:44:35 [    0.000000] GICv3: CPU0: found redistributor 0 region 0:0x0000000038880000
+13:44:35 [    0.000000] ITS: No ITS available, not enabling LPIs
+13:44:35 [    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+13:44:35 [    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+13:44:35 [    0.000000] arch_timer: cp15 timer(s) running at 8.00MHz (phys).
+13:44:35 [    0.000000] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x1d854df40, max_idle_ns: 440795202120 ns
+13:44:35 [    0.000000] sched_clock: 56 bits at 8MHz, resolution 125ns, wraps every 2199023255500ns
+13:44:35 [    0.000525] Console: colour dummy device 80x25
+13:44:35 [    0.000538] printk: legacy console [tty1] enabled
+13:44:35 [    0.001154] Calibrating delay loop (skipped), value calculated using timer frequency.. 16.00 BogoMIPS (lpj=32000)
+13:44:35 [    0.001181] pid_max: default: 32768 minimum: 301
+13:44:35 [    0.004296] LSM: initializing lsm=capability
+13:44:35 [    0.005139] Mount-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+13:44:35 [    0.005166] Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+13:44:35 [    0.009379] rcu: Hierarchical SRCU implementation.
+13:44:35 [    0.009406] rcu: 	Max phase no-delay instances is 1000.
+13:44:35 [    0.009634] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+13:44:35 [    0.009781] EFI services will not be available.
+13:44:35 [    0.009990] smp: Bringing up secondary CPUs ...
+13:44:35 [    0.010447] Detected VIPT I-cache on CPU1
+13:44:35 [    0.010511] GICv3: CPU1: found redistributor 1 region 0:0x00000000388a0000
+13:44:35 [    0.010546] CPU1: Booted secondary processor 0x0000000001 [0x410fd034]
+13:44:35 [    0.011124] Detected VIPT I-cache on CPU2
+13:44:35 [    0.011174] GICv3: CPU2: found redistributor 2 region 0:0x00000000388c0000
+13:44:35 [    0.011195] CPU2: Booted secondary processor 0x0000000002 [0x410fd034]
+13:44:35 [    0.011708] Detected VIPT I-cache on CPU3
+13:44:35 [    0.011755] GICv3: CPU3: found redistributor 3 region 0:0x00000000388e0000
+13:44:35 [    0.011774] CPU3: Booted secondary processor 0x0000000003 [0x410fd034]
+13:44:35 [    0.011897] smp: Brought up 1 node, 4 CPUs
+13:44:35 [    0.012021] SMP: Total of 4 processors activated.
+13:44:35 [    0.012032] CPU: All CPU(s) started at EL2
+13:44:35 [    0.012045] CPU features: detected: 32-bit EL0 Support
+13:44:35 [    0.012059] CPU features: detected: CRC32 instructions
+13:44:35 [    0.012113] alternatives: applying system-wide alternatives
+13:44:35 [    0.012625] Memory: 1205920K/2064384K available (16640K kernel code, 1332K rwdata, 5016K rodata, 1472K init, 637K bss, 591868K reserved, 262144K cma-reserved)
+13:44:35 [    0.013667] devtmpfs: initialized
+13:44:35 [    0.025402] futex hash table entries: 1024 (order: 4, 65536 bytes, linear)
+13:44:35 [    0.033329] 2G module region forced by RANDOMIZE_MODULE_REGION_FULL
+13:44:35 [    0.033386] 0 pages in range for non-PLT usage
+13:44:35 [    0.033391] 517968 pages in range for PLT usage
+13:44:35 [    0.035324] pinctrl core: initialized pinctrl subsystem
+13:44:35 [    0.038241] DMI not present or invalid.
+13:44:35 [    0.039365] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+13:44:35 [    0.040400] DMA: preallocated 256 KiB GFP_KERNEL pool for atomic allocations
+13:44:35 [    0.040569] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+13:44:35 [    0.040818] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+13:44:35 [    0.041353] thermal_sys: Registered thermal governor 'step_wise'
+13:44:35 [    0.041399] cpuidle: using governor ladder
+13:44:35 [    0.041437] cpuidle: using governor menu
+13:44:35 [    0.041780] ASID allocator initialised with 32768 entries
+13:44:35 [    0.042327] Serial: AMBA PL011 UART driver
+13:44:35 [    0.042510] imx mu driver is registered.
+13:44:35 [    0.042541] imx rpmsg driver is registered.
+13:44:35 [    0.050310] /<login>: Fixed dependency cycle(s) with /<login>/<login>/<login>/<login>
+13:44:35 [    0.051349] /<login>/<login>/<login>: Fixed dependency cycle(s) with /<login>/<login>/<login>
+13:44:35 [    0.051518] /<login>/<login>/<login>: Fixed dependency cycle(s) with /<login>/<login>/<login>
+13:44:35 [    0.051768] /<login>/<login>: Fixed dependency cycle(s) with /<login>/<login>
+13:44:35 [    0.054080] /<login>/<login>/<login>: Fixed dependency cycle(s) with /<login>/<login>/<login>/customizegrp
+13:44:35 [    0.054124] /<login>/<login>/<login>: Fixed dependency cycle(s) with /<login>/<login>/<login>/expansion_interfacehoggrp
+13:44:35 [    0.054160] /<login>/<login>/<login>: Fixed dependency cycle(s) with /<login>/<login>/<login>/hoggrp
+13:44:35 [    0.054508] imx8mp-pinctrl 30330000.pinctrl: no fsl,pins and pins property in node /<login>/<login>/<login>/expansion_interfacehoggrp
+13:44:35 [    0.054546] imx8mp-pinctrl 30330000.pinctrl: no fsl,pins and pins property in node /<login>/<login>/<login>/customizegrp
+13:44:35 [    0.054689] imx8mp-pinctrl 30330000.pinctrl: initialized IMX pinctrl driver
+13:44:35 [    0.055160] /<login>/<login>/<login>: Fixed dependency cycle(s) with /<login>/<login>/<login>
+13:44:35 [    0.056281] /<login>/<login>/<login>: Fixed dependency cycle(s) with /<login>/<login>/<login>
+13:44:35 [    0.057107] /<login>/<login>/<login>: Fixed dependency cycle(s) with /<login>/<login>
+13:44:35 [    0.064303] /<login>/<login>/<login>: Fixed dependency cycle(s) with /<login>/<login>/<login>
+13:44:35 [    0.064435] /<login>/<login>/<login>: Fixed dependency cycle(s) with /<login>/<login>/<login>
+13:44:35 [    0.066308] /<login>/<login>/<login>: Fixed dependency cycle(s) with /<login>/<login>/<login>
+13:44:35 [    0.066704] /<login>/<login>/<login>: Fixed dependency cycle(s) with /<login>/<login>/<login>
+13:44:35 [    0.066823] /<login>/<login>/<login>: Fixed dependency cycle(s) with /<login>/<login>/<login>
+13:44:35 [    0.070509] /ldb-display-controller/<login>: Fixed dependency cycle(s) with /<login>/<login>/<login>
+13:44:35 [    0.075298] /ldb-display-controller/<login>: Fixed dependency cycle(s) with /lvds-panel
+13:44:35 [    0.075435] /lvds-panel: Fixed dependency cycle(s) with /ldb-display-controller/<login>
+13:44:35 [    0.083681] HugeTLB: registered 1.00 GiB page size, pre-allocated 0 pages
+13:44:35 [    0.083711] HugeTLB: 0 KiB vmemmap can be freed for a 1.00 GiB page
+13:44:35 [    0.083726] HugeTLB: registered 32.0 MiB page size, pre-allocated 0 pages
+13:44:35 [    0.083739] HugeTLB: 0 KiB vmemmap can be freed for a 32.0 MiB page
+13:44:35 [    0.083752] HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
+13:44:35 [    0.083766] HugeTLB: 0 KiB vmemmap can be freed for a 2.00 MiB page
+13:44:35 [    0.083780] HugeTLB: registered 64.0 KiB page size, pre-allocated 0 pages
+13:44:35 [    0.083794] HugeTLB: 0 KiB vmemmap can be freed for a 64.0 KiB page
+13:44:35 [    0.091630] cryptd: max_cpu_qlen set to 1000
+13:44:35 [    0.093830] raid6: skipped pq benchmark and selected neonx8
+13:44:35 [    0.093846] raid6: using neon recovery algorithm
+13:44:35 [    0.095396] iommu: Default domain type: Translated
+13:44:35 [    0.095414] iommu: DMA domain TLB invalidation policy: strict mode
+13:44:35 [    0.096174] SCSI subsystem initialized
+13:44:35 [    0.096511] usbcore: registered new interface driver usbfs
+13:44:35 [    0.096558] usbcore: registered new interface driver hub
+13:44:35 [    0.096606] usbcore: registered new device driver usb
+13:44:35 [    0.097847] mc: Linux media interface: v0.10
+13:44:35 [    0.097886] videodev: Linux video capture interface: v2.00
+13:44:35 [    0.097973] pps_core: LinuxPPS API ver. 1 registered
+13:44:35 [    0.097987] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <<login>>
+13:44:35 [    0.098013] PTP clock support registered
+13:44:35 [    0.098055] EDAC MC: Ver: 3.0.0
+13:44:35 [    0.098372] scmi_core: SCMI protocol bus registered
+13:44:35 [    0.098778] Advanced Linux Sound Architecture Driver Initialized.
+13:44:35 [    0.099437] Bluetooth: Core ver 2.22
+13:44:35 [    0.099466] NET: Registered PF_BLUETOOTH protocol family
+13:44:35 [    0.099479] Bluetooth: HCI device and connection manager initialized
+13:44:35 [    0.099497] Bluetooth: HCI socket layer initialized
+13:44:35 [    0.099510] Bluetooth: L2CAP socket layer initialized
+13:44:35 [    0.099526] Bluetooth: SCO socket layer initialized
+13:44:35 [    0.099906] vgaarb: loaded
+13:44:35 [    0.100303] clocksource: Switched to clocksource arch_sys_counter
+13:44:35 [    0.110078] NET: Registered PF_INET protocol family
+13:44:35 [    0.110260] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
+13:44:35 [    0.113165] tcp_listen_portaddr_hash hash table entries: 1024 (order: 2, 16384 bytes, linear)
+13:44:35 [    0.113210] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+13:44:35 [    0.113264] TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
+13:44:35 [    0.113387] TCP bind hash table entries: 16384 (order: 7, 524288 bytes, linear)
+13:44:35 [    0.113817] TCP: Hash tables configured (established 16384 bind 16384)
+13:44:35 [    0.113918] UDP hash table entries: 1024 (order: 3, 32768 bytes, linear)
+13:44:35 [    0.113974] UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes, linear)
+13:44:35 [    0.114293] NET: Registered PF_UNIX/PF_LOCAL protocol family
+13:44:35 [    0.114331] NET: Registered PF_XDP protocol family
+13:44:35 [    0.114355] PCI: CLS 0 bytes, default 64
+13:44:35 [    0.115990] Initialise system trusted keyrings
+13:44:35 [    0.116159] workingset: timestamp_bits=46 max_order=19 bucket_order=0
+13:44:35 [    0.122874] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+13:44:35 [    0.179531] NET: Registered PF_ALG protocol family
+13:44:35 [    0.179551] xor: measuring software checksum speed
+13:44:35 [    0.180789]    8regs           :  2677 MB/sec
+13:44:35 [    0.182017]    32regs          :  2703 MB/sec
+13:44:35 [    0.183421]    arm64_neon      :  2362 MB/sec
+13:44:35 [    0.183434] xor: using function: 32regs (2703 MB/sec)
+13:44:35 [    0.183450] Key type asymmetric registered
+13:44:35 [    0.183463] Asymmetric key parser 'x509' registered
+13:44:35 [    0.183628] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 242)
+13:44:35 [    0.196833] imx-sdma 30bd0000.dma-controller: firmware found.
+13:44:35 [    0.197010] imx-sdma 30bd0000.dma-controller: loaded firmware 4.6
+13:44:35 [    0.197693] SoC: i.MX8MP revision 1.1
+13:44:35 [    0.198140] Bus freq driver module loaded
+13:44:35 [    0.219874] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+13:44:35 [    0.223816] 30860000.serial: ttymxc0 at MMIO 0x30860000 (irq = 16, base_baud = 5000000) is a IMX
+13:44:35 [    0.224740] 30890000.serial: ttymxc1 at MMIO 0x30890000 (irq = 17, base_baud = 1500000) is a IMX
+13:44:35 [    0.224795] printk: legacy console [ttymxc1] enabled
+13:44:35 [    1.517787] imx8mp-ldb ldb-display-controller: Failed to create device link (0x180) with lvds-panel
+13:44:35 [    1.534639] imx8mp-ldb ldb-display-controller: Failed to create device link (0x180) with 32e90000.lcd-controller
+13:44:35 [    1.545869] loop: module loaded
+13:44:35 [    1.549769] zram: Added device: zram0
+13:44:35 [    1.554272] of_reserved_mem_lookup() returned NULL
+13:44:35 [    1.563462] tun: Universal TUN/TAP device driver, 1.6
+13:44:35 [    1.569972] PPP generic driver version 2.4.2
+13:44:35 [    1.574403] PPP Deflate Compression module registered
+13:44:35 [    1.580037] VFIO - User Level meta-driver version: 0.3
+13:44:35 [    1.592231] usbcore: registered new interface driver cdc_acm
+13:44:35 [    1.597938] cdc_acm: USB Abstract Control Model driver for USB modems and ISDN adapters
+13:44:35 [    1.606117] usbcore: registered new interface driver uas
+13:44:35 [    1.611493] usbcore: registered new interface driver usb-storage
+13:44:35 [    1.617615] usbcore: registered new interface driver usbserial_generic
+13:44:35 [    1.624185] usbserial: USB Serial support registered for generic
+13:44:35 [    1.630240] usbcore: registered new interface driver option
+13:44:35 [    1.635858] usbserial: USB Serial support registered for GSM modem (1-port)
+13:44:35 [    1.642878] usbcore: registered new interface driver usb_serial_simple
+13:44:35 [    1.649461] usbserial: USB Serial support registered for carelink
+13:44:35 [    1.655591] usbserial: USB Serial support registered for flashloader
+13:44:35 [    1.661985] usbserial: USB Serial support registered for funsoft
+13:44:35 [    1.668028] usbserial: USB Serial support registered for google
+13:44:35 [    1.673989] usbserial: USB Serial support registered for hp4x
+13:44:35 [    1.679771] usbserial: USB Serial support registered for kaufmann
+13:44:35 [    1.685926] usbserial: USB Serial support registered for libtransistor
+13:44:35 [    1.692497] usbserial: USB Serial support registered for moto_modem
+13:44:35 [    1.698808] usbserial: USB Serial support registered for motorola_tetra
+13:44:35 [    1.705464] usbserial: USB Serial support registered for nokia
+13:44:35 [    1.711342] usbserial: USB Serial support registered for novatel_gps
+13:44:35 [    1.717740] usbserial: USB Serial support registered for owon
+13:44:35 [    1.723525] usbserial: USB Serial support registered for siemens_mpi
+13:44:35 [    1.729929] usbserial: USB Serial support registered for suunto
+13:44:35 [    1.735908] usbserial: USB Serial support registered for vivopay
+13:44:35 [    1.741957] usbserial: USB Serial support registered for zio
+13:44:35 [    1.747677] usbcore: registered new interface driver usb_ehset_test
+13:44:35 [    1.757616] snvs_rtc 30370000.snvs:snvs-rtc-lp: registered as rtc1
+13:44:35 [    1.764025] i2c_dev: i2c /dev entries driver
+13:44:35 [    1.770089] usbcore: registered new interface driver uvcvideo
+13:44:35 [    1.779409] device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: <login>
+13:44:35 [    1.788581] Bluetooth: HCI UART driver ver 2.3
+13:44:35 [    1.793060] Bluetooth: HCI UART protocol H4 registered
+13:44:35 [    1.798217] Bluetooth: HCI UART protocol BCSP registered
+13:44:35 [    1.803568] Bluetooth: HCI UART protocol LL registered
+13:44:35 [    1.808726] Bluetooth: HCI UART protocol ATH3K registered
+13:44:35 [    1.814160] Bluetooth: HCI UART protocol Three-wire (H5) registered
+13:44:35 [    1.820576] Bluetooth: HCI UART protocol Intel registered
+13:44:35 [    1.826088] Bluetooth: HCI UART protocol Broadcom registered
+13:44:35 [    1.831789] Bluetooth: HCI UART protocol QCA registered
+13:44:35 [    1.837033] Bluetooth: HCI UART protocol AG6XX registered
+13:44:35 [    1.842511] usbcore: registered new interface driver bcm203x
+13:44:35 [    1.848231] usbcore: registered new interface driver bpa10x
+13:44:35 [    1.853933] usbcore: registered new interface driver bfusb
+13:44:35 [    1.859478] usbcore: registered new interface driver btusb
+13:44:35 [    1.865034] usbcore: registered new interface driver ath3k
+13:44:35 [    1.870831] EDAC MC: ECC not enabled
+13:44:35 [    1.875805] sdhci: Secure Digital Host Controller Interface driver
+13:44:35 [    1.882019] sdhci: Copyright(c) Pierre Ossman
+13:44:35 [    1.886605] Synopsys Designware Multimedia Card Interface Driver
+13:44:35 [    1.893443] sdhci-pltfm: SDHCI platform and OF driver helper
+13:44:35 [    1.902229] SMCCC: SOC_ID: ARCH_SOC_ID not implemented, skipping ....
+13:44:35 [    1.909712] caam 30900000.crypto: device ID = 0x0a16040100000100 (Era 9)
+13:44:35 [    1.916477] caam 30900000.crypto: job rings = 1, qi = 0
+13:44:35 [    1.925327] caam algorithms registered in /proc/crypto
+13:44:35 [    1.930696] caam 30900000.crypto: caam pkc algorithms registered in /proc/crypto
+13:44:35 [    1.932633] mmc2: SDHCI controller on 30b60000.mmc [30b60000.mmc] using ADMA
+13:44:35 [    1.938140] caam 30900000.crypto: rng crypto API alg registered prng-caam
+13:44:35 [    1.952069] caam 30900000.crypto: registering rng-caam
+13:44:35 [    1.959665] Device caam-keygen registered
+13:44:35 [    1.964176] caam-snvs 30370000.caam-snvs: ipid matched - 0x3e
+13:44:35 [    1.970051] caam-snvs 30370000.caam-snvs: violation handlers armed - non-secure state
+13:44:35 [    1.978259] hid: raw HID events driver (C) Jiri Kosina
+13:44:35 [    1.983815] random: crng init done
+13:44:35 [    1.983931] usbcore: registered new interface driver usbhid
+13:44:35 [    1.992874] usbhid: USB HID core driver
+13:44:35 [    1.999517] /<login>: Fixed dependency cycle(s) with /<login>/<login>/<login>
+13:44:35 [    2.008629] optee: probing for conduit method.
+13:44:35 [    2.013163] optee: revision 3.15 (00000000ddc30626)
+13:44:35 [    2.013589] optee: dynamic shared memory is enabled
+13:44:35 [    2.023734] optee: initialized driver
+13:44:35 [    2.030372] Galcore version 6.4.11.p4.1190909
+13:44:35 [    2.052836] [drm] Initialized vivante 1.0.0 for 40000000.mix_gpu_ml on minor 0
+13:44:35 [    2.061552] hantrodec 0 : module inserted. Major = 235
+13:44:35 [    2.067304] hantrodec 1 : module inserted. Major = 235
+13:44:35 [    2.073850] hantroenc: HW at base <0000000038320000> with ID <0x80006200>
+13:44:35 [    2.080825] hx280enc: module inserted. Major <234>
+13:44:35 [    2.087062] usbcore: registered new interface driver snd-usb-audio
+13:44:35 [    2.097529] NET: Registered PF_INET6 protocol family
+13:44:35 [    2.103263] mmc2: new HS400 Enhanced strobe MMC card at address 0001
+13:44:35 [    2.105202] Segment Routing with IPv6
+13:44:35 [    2.110397] mmcblk2: mmc2:0001 G1M15L 9.84 GiB
+13:44:35 [    2.113395] In-situ OAM (IOAM) with IPv6
+13:44:35 [    2.121923] NET: Registered PF_PACKET protocol family
+13:44:35 [    2.127053] bridge: filtering via arp/ip/ip6tables is no longer available by default. Update your scripts to load br_netfilter if you need this.
+13:44:35 [    2.140517] Bluetooth: RFCOMM TTY layer initialized
+13:44:35 [    2.145465] Bluetooth: RFCOMM socket layer initialized
+13:44:35 [    2.150665] Bluetooth: RFCOMM ver 1.11
+13:44:35 [    2.154467] Bluetooth: BNEP (Ethernet Emulation) ver 1.3
+13:44:35 [    2.159821] Bluetooth: BNEP filters: protocol multicast
+13:44:35 [    2.165104] Bluetooth: BNEP socket layer initialized
+13:44:35 [    2.170117] Bluetooth: HIDP (Human Interface Emulation) ver 1.2
+13:44:35 [    2.170439]  mmcblk2: p1 p2 p3 p4 p5
+13:44:35 [    2.176064] Bluetooth: HIDP socket layer initialized
+13:44:35 [    2.183327] mmcblk2boot0: mmc2:0001 G1M15L 31.5 MiB
+13:44:35 [    2.185382] Key type dns_resolver registered
+13:44:35 [    2.190318] mmcblk2boot1: mmc2:0001 G1M15L 31.5 MiB
+13:44:35 [    2.193823] mpls_gso: MPLS GSO support
+13:44:35 [    2.203458] mmcblk2gp0: mmc2:0001 G1M15L 8.00 MiB
+13:44:35 [    2.209827] mmcblk2gp1: mmc2:0001 G1M15L 8.00 MiB
+13:44:35 [    2.212195] registered taskstats version 1
+13:44:35 [    2.218831] Loading compiled-in X.509 certificates
+13:44:35 [    2.223997]  mmcblk2gp1:
+13:44:35 [    2.226790] mmcblk2gp2: mmc2:0001 G1M15L 8.00 MiB
+13:44:35 [    2.230047] Loaded X.509 cert 'Build time autogenerated kernel key: 152488ac5a43a722fbeb96e8a60fd09e6ab435b2'
+13:44:35 [    2.241902] mmcblk2gp3: mmc2:0001 G1M15L 8.00 MiB
+13:44:35 [    2.248362] mmcblk2rpmb: mmc2:0001 G1M15L 4.00 MiB, chardev (237:0)
+13:44:35 [    2.254553] Btrfs loaded, zoned=no, fsverity=no
+13:44:35 [    2.259883] gpio gpiochip0: Static allocation of GPIO base is deprecated, use dynamic allocation.
+13:44:35 [    2.270182] gpio gpiochip1: Static allocation of GPIO base is deprecated, use dynamic allocation.
+13:44:35 [    2.280402] gpio gpiochip2: Static allocation of GPIO base is deprecated, use dynamic allocation.
+13:44:35 [    2.290855] gpio gpiochip3: Static allocation of GPIO base is deprecated, use dynamic allocation.
+13:44:35 [    2.301523] gpio gpiochip4: Static allocation of GPIO base is deprecated, use dynamic allocation.
+13:44:35 [    2.315786] i2c i2c-0: IMX I2C adapter registered
+13:44:35 [    2.325756] nxp-pca9450 0-0025: pca9450bc probed.
+13:44:35 [    2.338667] rtc-rv8803 1-0032: registered as rtc0
+13:44:35 [    2.353859] rtc-rv8803 1-0032: setting system clock to 2026-12-23T13:24:59 UTC (1798032299)
+13:44:35 [    2.362797] usb251xb 1-002c: supply vdd not found, using dummy regulator
+13:44:35 [    2.534092] usb251xb 1-002c: Hub configuration was successful.
+13:44:35 [    2.539958] usb251xb 1-002c: Hub probed successfully
+13:44:35 [    2.544999] i2c i2c-1: IMX I2C adapter registered
+13:44:35 [    2.550797] i2c i2c-2: IMX I2C adapter registered
+13:44:35 [    2.556455] i2c i2c-3: IMX I2C adapter registered
+13:44:35 [    2.561939] imx8mp-ldb ldb-display-controller: Failed to create device link (0x180) with phy-lvds
+13:44:35 [    2.571180] imx8mq-usb-phy 381f0040.usb-phy: supply vbus not found, using dummy regulator
+13:44:35 [    2.579741] imx8mq-usb-phy 382f0040.usb-phy: supply vbus not found, using dummy regulator
+13:44:35 [    2.604482] imx-sdma 30e10000.dma-controller: firmware found.
+13:44:35 [    2.609711] dwhdmi-imx 32fd8000.hdmi: Detected HDMI TX controller v2.13a with HDCP (samsung_dw_hdmi_phy2)
+13:44:35 [    2.620986] dwhdmi-imx 32fd8000.hdmi: registered DesignWare HDMI I2C bus driver
+13:44:35 [    2.630472] imx-drm display-subsystem: bound imx-lcdifv3-crtc.0 (ops 0xffffd09527b32118)
+13:44:35 [    2.638656] imx-drm display-subsystem: bound imx-lcdifv3-crtc.1 (ops 0xffffd09527b32118)
+13:44:35 [    2.646955] [drm] forcing LVDS-1 connector off
+13:44:35 [    2.651606] imx-drm display-subsystem: bound ldb-display-controller (ops 0xffffd09527b1ec00)
+13:44:35 [    2.660111] imx-drm display-subsystem: bound 32fd8000.hdmi (ops 0xffffd09527b1f958)
+13:44:35 [    2.668396] [drm] Initialized imx-drm 1.0.0 for display-subsystem on minor 1
+13:44:35 [    2.860236] Console: switching to colour frame buffer device 240x67
+13:44:35 [    2.882511] imx-drm display-subsystem: [drm] fb0: imx-drmdrmfb frame buffer device
+13:44:35 [    3.171192] hwmon hwmon0: temp1_input not attached to any thermal zone
+13:44:35 [    3.178980] fec 30be0000.ethernet eth0: registered PHC device 0
+13:44:35 [    3.186112] xhci-hcd xhci-hcd.1.auto: xHCI Host Controller
+13:44:35 [    3.191726] xhci-hcd xhci-hcd.1.auto: new USB bus registered, assigned bus number 1
+13:44:35 [    3.199833] xhci-hcd xhci-hcd.1.auto: hcc params 0x0220fe6d hci version 0x110 quirks 0x000080a001000010
+13:44:35 [    3.209389] xhci-hcd xhci-hcd.1.auto: irq 215, io mem 0x38100000
+13:44:35 [    3.215498] xhci-hcd xhci-hcd.1.auto: xHCI Host Controller
+13:44:35 [    3.221069] xhci-hcd xhci-hcd.1.auto: new USB bus registered, assigned bus number 2
+13:44:35 [    3.228842] xhci-hcd xhci-hcd.1.auto: Host supports USB 3.0 SuperSpeed
+13:44:35 [    3.236283] hub 1-0:1.0: USB hub found
+13:44:35 [    3.240123] hub 1-0:1.0: 1 port detected
+13:44:35 [    3.244437] usb usb2: We don't know the algorithms for LPM for this host, disabling LPM.
+13:44:35 [    3.253394] hub 2-0:1.0: USB hub found
+13:44:35 [    3.257233] hub 2-0:1.0: 1 port detected
+13:44:35 [    3.262595] xhci-hcd xhci-hcd.2.auto: xHCI Host Controller
+13:44:35 [    3.268216] xhci-hcd xhci-hcd.2.auto: new USB bus registered, assigned bus number 3
+13:44:35 [    3.276329] xhci-hcd xhci-hcd.2.auto: hcc params 0x0220fe6d hci version 0x110 quirks 0x000080a001000010
+13:44:35 [    3.285902] xhci-hcd xhci-hcd.2.auto: irq 216, io mem 0x38200000
+13:44:35 [    3.292007] xhci-hcd xhci-hcd.2.auto: xHCI Host Controller
+13:44:35 [    3.297585] xhci-hcd xhci-hcd.2.auto: new USB bus registered, assigned bus number 4
+13:44:35 [    3.305360] xhci-hcd xhci-hcd.2.auto: Host supports USB 3.0 SuperSpeed
+13:44:35 [    3.313188] hub 3-0:1.0: USB hub found
+13:44:35 [    3.317029] hub 3-0:1.0: 1 port detected
+13:44:35 [    3.321317] usb usb4: We don't know the algorithms for LPM for this host, disabling LPM.
+13:44:35 [    3.330568] hub 4-0:1.0: USB hub found
+13:44:35 [    3.334405] hub 4-0:1.0: 1 port detected
+13:44:35 [    3.339760] imx-cpufreq-dt imx-cpufreq-dt: cpu speed grade 7 mkt segment 2 supported-hw 0x80 0x4
+13:44:35 [    3.351901] sdhci-esdhc-imx 30b50000.mmc: Got CD GPIO
+13:44:35 [    3.358298] input: audio-hdmi HDMI Jack as /devices/platform/sound-hdmi/sound/card0/input0
+13:44:35 [    3.370247] input: gpio-keys as /devices/platform/gpio-keys/input/input1
+13:44:35 [    3.378139] clk: Disabling unused clocks
+13:44:35 [    3.387809] PM: genpd: Disabling unused power domains
+13:44:35 [    3.388524] mmc1: SDHCI controller on 30b50000.mmc [30b50000.mmc] using ADMA
+13:44:35 [    3.393015] ALSA device list:
+13:44:35 [    3.403063]   #0: audio-hdmi
+13:44:35 [    3.407703] BTRFS: device label rootfs_1 devid 1 transid 2166 /dev/root (179:2) scanned by swapper/0 (1)
+13:44:35 [    3.421042] BTRFS info (device mmcblk2p2): first mount of filesystem b2fbc312-472f-4803-a7f8-d735729c4c21
+13:44:35 [    3.433756] BTRFS info (device mmcblk2p2): using crc32c (crc32c-generic) checksum algorithm
+13:44:35 [    3.461995] BTRFS info (device mmcblk2p2): enabling ssd optimizations
+13:44:35 [    3.472529] BTRFS info (device mmcblk2p2): turning on async discard
+13:44:35 [    3.482353] BTRFS info (device mmcblk2p2): enabling free space tree
+13:44:35 [    3.493073] VFS: Mounted root (btrfs filesystem) readonly on device 0:21.
+13:44:35 [    3.503567] devtmpfs: mounted
+13:44:35 [    3.509739] Freeing unused kernel memory: 1472K
+13:44:35 [    3.517218] Run /sbin/init as init process
+13:44:35 [    3.572666] usb 3-1: new high-speed USB device number 2 using xhci-hcd
+13:44:35 [    3.637881] mmc1: host does not support reading read-only switch, assuming write-enable
+13:44:35 [    3.654275] mmc1: new ultra high speed DDR50 SDHC card at address aaaa
+13:44:35 [    3.654745] mmcblk1: mmc1:aaaa SC16G 14.8 GiB
+13:44:35 [    3.676643]  mmcblk1: p1
+13:44:35 [    3.708836] usb 3-1: Device is not authorized for usage
+13:44:35 [    4.519873] udevd[532]: starting version 3.2.14
+13:44:35 [    4.572893] udevd[532]: starting eudev-3.2.14
+13:44:35 [    4.605189] BTRFS info (device mmcblk2p2 state M): force zstd compression, level 3
+13:44:35 [    4.668853] EXT4-fs (mmcblk2p3): mounted filesystem 32a99a62-4902-4c76-aabc-2ca5d471cd54 r/w with ordered data mode. Quota mode: disabled.
+13:44:35 [    4.840462] BTRFS: device label app devid 1 transid 17238 /dev/mmcblk2p5 (179:5) scanned by busybox (695)
+13:44:35 [    4.853377] BTRFS info (device mmcblk2p5): first mount of filesystem c2c25a2d-f019-4fce-8c2d-11d0e5cb040b
+13:44:35 [    4.865905] BTRFS info (device mmcblk2p5): using crc32c (crc32c-generic) checksum algorithm
+13:44:35 [    4.882923] BTRFS info (device mmcblk2p5): enabling ssd optimizations
+13:44:35 [    4.892235] BTRFS info (device mmcblk2p5): turning on async discard
+13:44:35 [    4.901292] BTRFS info (device mmcblk2p5): enabling free space tree
+13:44:35 [    4.910308] BTRFS info (device mmcblk2p5): use zstd compression, level 3
+13:44:35 [    5.632488] BTRFS info: devid 1 device path /dev/root changed to /dev/mmcblk2p2 scanned by udevd (881)
+13:44:35 [    5.681045] hub 3-1:1.0: USB hub found
+13:44:35 [    5.689325] hub 3-1:1.0: 2 ports detected
+13:44:35 [    5.699707] usb 3-1: authorized to connect
+13:44:35 [    6.263192] zram0: detected capacity change from 0 to 1000000
+13:44:35 [    6.286869] Adding 499996k swap on /dev/zram0.  Priority:100 extents:1 across:499996k SS
+13:44:35 [    6.312552] Marvell 88E1510 30be0000.ethernet-1:00: attached PHY driver (mii_bus:phy_addr=30be0000.ethernet-1:00, irq=POLL)
+13:44:35 [   10.501941] fec 30be0000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+13:44:35 
+13:44:35 Welcome to Alpine Linux 3.24
+13:44:35 Kernel 6.12.105-0-at on aarch64 (<tty>)
+13:44:35 
+13:44:35 armadillo login: [   28.783383] persist_file (1772): drop_caches: 2
+13:44:35 [   29.638768] persist_file (1799): drop_caches: 2
+13:44:35 [   37.136281] psci: CPU1 killed (polled 0 ms)
+13:44:35 [   37.172557] psci: CPU2 killed (polled 0 ms)
+13:44:35 [   37.208275] psci: CPU3 killed (polled 0 ms)

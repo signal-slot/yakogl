@@ -9,6 +9,7 @@
 
 use crate::env::{Env, YdEnv};
 use crate::errno::{EINVAL, ENODEV};
+use crate::ip::dsi_flags;
 use crate::ip::lcdifv3::{self as lcdif, Adopted, Layer, Output, Panic};
 use crate::ip::samsung_dsim::{self as dsim, Link};
 use crate::mmio::{Hw, Mmio};
@@ -506,7 +507,7 @@ pub fn dsim_attach(
         pll_ref_hz: c.pll_ref_hz,
         lane_rate_hz: c.lane_rate_hz,
         esc_max_hz: c.esc_max_hz,
-        burst: c.flags & dsim_flags::BURST != 0,
+        flags: dsi_flags::MODE_VIDEO | if c.flags & dsim_flags::BURST != 0 { dsi_flags::MODE_VIDEO_BURST } else { 0 },
     };
     d.attached = 0;
     match dsim::attach(m, d.base, env, &link) {

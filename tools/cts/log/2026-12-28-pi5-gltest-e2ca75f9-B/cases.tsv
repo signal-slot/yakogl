@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-28-pi5-gltest-e2ca75f9-B: one line per case, read from gl_test consoles by tools/cts/slices.py cases
+case	status	value	detail
+gl_test.120.uniidxg	Pass	-	
+gl_test.121.uniidxh	Pass	-	
+gl_test.122.uniidxi	Pass	-	
+gl_test.123.zsapart	Fail	-	
+gl_test.126.etcmip	Pass	-	
+gl_test.128.uniidxj	Pass	-	
+gl_test.129.vstexlod	Pass	-	
+gl_test.130.allfeat3	Pass	-	
+gl_test.131.allfeat1	Pass	-	
+gl_test.132.narrowla	Pass	-	
+gl_test.133.texcubemip	Pass	-	
+gl_test.134.texcubethin	Pass	-	
+gl_test.135.texnarrow	Pass	-	
+gl_test.136.psizmax	Pass	-	
+gl_test.137.psizmin	Pass	-	
+gl_test.140.tfuprobe	NotSupported	-	needs the 4.2 TFU path
+gl_test.141.es3instdiv	Pass	-	
+gl_test.142.unibranch	Pass	-	
+gl_test.145.samplecov	NotSupported	-	no 4x EGL config offered
+gl_test.148.texbranch	Pass	-	
+gl_test.149.vsunits	Pass	-	
+gl_test.150.shprobe	Pass	-	
+gl_test.162.dskeep	Fail	-	
+gl_test.164.bufdel	Pass	-	
+gl_test.165.ctxclear	Pass	-	
+gl_test.166.fshprobe	Pass	-	
+gl_test.167.stcycle	Pass	-	
+gl_test.168.stlayers	Pass	-	
+gl_test.169.dstex	Pass	-	
+gl_test.171.viewwin	Pass	-	
+gl_test.173.splitzs	Pass	-	
+gl_test.174	NoResult	-	no such case
+gl_test.175	NoResult	-	no such case
+gl_test.176.mapbuf	Pass	-	
+gl_test.180.teardown	Pass	-	
+gl_test.181.fusemad	Pass	-	
+gl_test.182.fsat	Pass	-	
+gl_test.183.unipad	Fail	-	
+gl_test.184.depchain	Pass	-	
+gl_test.185.kindcost	Pass	-	
+gl_test.186.fcsplit	Pass	-	
+gl_test.187.predarm	Pass	-	
+gl_test.188.predif	Pass	-	
+gl_test.189.mulone	Pass	-	
+gl_test.190.blendonce	Pass	-	
+gl_test.191.varyfma	Pass	-	
+gl_test.192.predlive	Pass	-	
+gl_test.193.offarm	Pass	-	
+gl_test.194.offarmn	Pass	-	
+gl_test.195.ifbranch	Pass	-	
+gl_test.196.occl	Fail	-	
+gl_test.197.vtxgrid	Pass	-	
+gl_test.198.a2cconst	NotSupported	-	no 4x EGL config offered
+gl_test.199.es3trunc	Pass	-	
+gl_test.200.intrt	NotSupported	-	integer render targets are the PowerVR's only
+gl_test.201.usamp	NotSupported	-	integer textures are the PowerVR's only
+gl_test.202.blitconv	Pass	-	
+gl_test.203.tfcap	Pass	-	
+gl_test.204.srgb	Pass	-	
+gl_test.205.mappbo	Pass	-	
+gl_test.206.es3levels	NotSupported	-	the V3D does not sample 3D or 2D-array textures
+gl_test.207.msaazs	NotSupported	-	no 4x EGL config with depth and stencil offered
+gl_test.208.msaapre	NotSupported	-	no 4x EGL config offered

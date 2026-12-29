@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-25-imx8mn-gltest-9c390ea8: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=imx8mn
+set=gltest
+commit=9c390ea8e1fa732b0d4f80406913305f72f4dc5e
+date=2026-12-25
+result=cases
+scope=gl_test case 266 (offscreen800) alone, one U-Boot one-shot over the serial console (uboot-loady), first light of the i.MX 8M Nano EVK

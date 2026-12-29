@@ -195,6 +195,8 @@ board's table (or, on the i.MX8MP, one image with the table and a selector).
 
 **ES 3.0 gl_test cases.** An ES 3.0 gl_test image needs `CONFIG_GL_TEST_CASES` for `gl_test`; `tools/cts/common-images.sh --cases 202,203 am62p ...` sets `CONFIG_GL_TEST_CASES` for the gl_test row (the Pi 4's `CONFIG_V3D_GL_TEST_CASE` for one case, `CONFIG_V3D_GL_TEST_CASES` for a list; `--pipe` adds `-pipe` to the compile; use a new `<img-dir>` when the case list changes, a build directory made with other arguments is refused). The expected readings are in the cases themselves (`driver/tools/pvrlab/gl_test.c`): 196 `occl` q0 to q4 `available 1` with 0, 1, 0, 1, 1; 202 `blitconv` 12 / 12; 203 `tfcap` 9 / 9; 204 `srgb` 8 / 8; 205 `mappbo` 15 / 15. Each skips by name in an ES 2.0 context.
 
+**Record deadline and hold (Pi 4, reterminal, Pi 5).** A gl_test list with slow cases (25, 26, 90, 124) needs a later record than the Kconfig's 75 s: `V3D_GL_TEST_RECORD_AT_S=<s>` and `V3D_GL_TEST_HOLD_S=<s>` in the environment of `tools/cts/common-images.sh` add `-DCONFIG_V3D_GL_TEST_RECORD_AT_S` and `-DCONFIG_V3D_GL_TEST_HOLD_S` to the gl_test row (hold 30 to 300, not below the deadline; defaults 75 and 200). Unset, the cmake line is unchanged; non-numbers and out-of-range values are refused. `tools/cts/common-images-record-selftest.sh` checks it.
+
 **gl_test record to slice.** `python3 -I tools/cts/am62p-gltest-slice.py --commit <sha40> [--cases 196-205] records/am62p/<YYYYMMDD-HHMM>-<name>-<sha8>` writes `tools/cts/log/<date>-am62p-gltest-<sha8>/` (`slice.txt`, `cases.tsv`, the redacted `GT.console.txt`), the cases judged as `am62p-gltest-es3-verdicts.py` does; it refuses a record of another build, a case of the range with no trace in the console, and an existing slice. Then `python3 -I tools/cts/slices.py check <dir>`. Its self-test is `selftest_am62p_gltest_slice.sh`.
 
 Board rules for every run: one GL client per board (check that the board is idle first); images only from commits on origin/main, built from a detached checkout (section 2d), with the commit recorded beside each result; `BOARD_BOOT=uboot-mmc` on the two Verdins, tryboot (board.sh's default) on the Pi 4. The ES 2.0 sign-off runs are one command each, `tools/cts/board-stage.sh <board> common|deqp` (and `am62p ms4`, `am62p gles3`; for the Armadillo-X2 `x2 common|deqp|gles3` build the images only; for the STM32MP257F-DK `stm32mp257f-dk common|deqp` build the gl_test and the dEQP-GLES2 tree images only); that script's header names the environment.
@@ -1090,19 +1092,6 @@ The procedure, for a whole `board-stage.sh am62p gles3|deqp|common` or one `boar
 4. Wait for the verdict lines and the exit code in `$TMPDIR/stage.log` as for a bridge run.
 
 `console.ts` times are when `follow` read the bytes, as late as the agent's appends: append at least every few seconds and make no timing claim from such a run. Host check: `bash tools/board_am62p_console_file_selftest.sh`.
-
-### The console from the image's RAM ring (no serial console)
-
-When no serial console can be had, a row can take the image's console from its RAM ring (`driver/zephyr/lib/board/common/ramlog.c`): `AM62P_IMAGE_CONSOLE=ramlog` with `AM62P_RAMLOG_ADDR` and `AM62P_RAMLOG_SIZE` (the ring's physical address and its bytes, header included). The two have no default: a run without them is refused with rc 2. The image must be built with `CONFIG_YAKOGL_RAMLOG=y` at the same address and size; `board.sh` reads the image's `.config` beside `zephyr.bin` (or `AM62P_RAMLOG_CONFIG`) and refuses a mismatch with rc 2. Only `BOARD_BOOT=uboot-mmc` `run` and `tree` take the mode (the env route; `probe` and `uboot-tftp` are refused). `BOARD_UART` is not needed and not used. The run checks python3 on the board, clears the ring's magic through `/dev/mem`, arms `yako_once` and reboots as usual. It then waits up to `RUN_BOUND + RETURN_BOUND` s for ssh from a new boot (a changed `boot_id`), reads the region over ssh (python3 `mmap` of `/dev/mem`) and decodes it into the run's `console.txt` (`tools/probes/stm32mp257f_dk/ramlog/ramlog_decode.py`). The verdict line ends in `console=ramlog ramlog=<state>`, and `meta.txt` says `console_source=ramlog`. Several outcomes are failures and never `done`: a ring with the wrong magic or version (`verdict=ring_no_ring`), a wrong size, a truncated read, a ring that wrapped and lost its start (`ring_wrapped`), and a `boot_id` that never changed (`same_boot`, rc 5). One tree row, with `BOARD_HOST` from the board lease:
-
-```sh
-AM62P_IMAGE_CONSOLE=ramlog AM62P_RAMLOG_ADDR=<addr> AM62P_RAMLOG_SIZE=<size> \
-BOARD_BOOT=uboot-mmc BOARD_MUSTPASS=tools/cts/gles3-mustpass.txt RUN_BOUND=900 RETURN_BOUND=240 \
-TREE_IMAGE_DIR=build/deqp/am62p-gles3-<sha8> TREE_TAG=<sha8> TREE_ROWS=<n> \
-  tools/board.sh am62p tree tools/cts/am62p-gles3-tree.txt records/am62p/deqp-gles3-<sha8>
-```
-
-`board-stage.sh` still asks for a console, so call `board.sh` directly as above. Add `--dry-run` after `board.sh` to see the steps first. Host check: `bash tools/board_am62p_ramlog_selftest.sh`.
 
 ### The console under a farm console lease (feed bridge)
 

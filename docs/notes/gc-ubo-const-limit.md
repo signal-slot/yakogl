@@ -343,9 +343,10 @@ What stays as it was:
 
 ### 9.1 Why the copies went
 
-On the Armadillo-X2, the Mapbox map page spent about 2.4 ms of CPU in each
+On the Armadillo-X2, the Mapbox map page spent a long CPU time in each
 draw of its line program, whose std140 block is 16384 bytes (`vec4` x
-1024). Every other GL call was under 1 ms (issue #30030). The cost was two
+1024), far more than in any other GL call (issue #30030; the measurement's
+record is not in the tree, so no figure is kept here). The cost was two
 copies a draw: the GL core copied each member word by word from the
 buffer's storage into the stage's flat array (`program::fill_uniform_blocks`
 / `copy_block_member`), and the back end copied that array again into the

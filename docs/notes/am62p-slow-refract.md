@@ -345,6 +345,32 @@ Not candidates:
   board instead of only its sum (`driver/samples/zephyr/glmark2/src/main.cpp`
   `print_counters`, the OSAL's wait).
 
+## The re-attach guard
+
+The guard `gl_set_reattach_same_keeps(1)` (`src/gl/framebuffer.rs`, default
+off; the glmark2 sample turns it on with
+`CONFIG_GLMARK2_REATTACH_SAME_KEEPS`, default n) makes attaching to a
+framebuffer the texture it already has attached a no-op. It is the same
+guard as for shadow, and it removes the same kind of kick: the window's
+clear-only kick that refract's per-frame re-attach queues (candidate 2
+below).
+
+Host kicks run with the guard on (`tools/hostharness/am62p-refract/run.sh`
+in `kicks` mode, 20 frames, the guard switched on in the host shim for the
+run): a frame is 12 kicks, `fb1+1 fb0+11`, instead of the 13 of the runs
+above (`fb1+2 fb0+11`). The `fb1` draw loses one of its two
+kicks (the clear-only one); the window's 11 are unchanged, so the window pass, where most of
+the frame is, is the same work.
+
+Board: confirmed in direction. Same two slices as for shadow: arm A
+(`tools/cts/log/2026-12-24-am62p-glmark2-2d1c4df9-arm-a/`) and the guard arm (`tools/cts/log/2026-12-24-am62p-glmark2-2d1c4df9-shadow-guard/`). With the guard the frame queues one kick
+fewer, as on the host, and the frame time is a little lower than arm A's;
+the gain is small because the window pass, where most of the frame is,
+is unchanged. The pictures matched by mean; probe c differs between the two
+runs, but it is the probe of an animated scene that moves between runs of
+one image (the note in `tools/cts/glmark2-pictures.txt`), and the other four
+probes are equal. The guard stays default off.
+
 ## Board records
 
 The AM62P glmark2 slices that carry refract's `glmark2-frame:`,

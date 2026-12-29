@@ -14,8 +14,8 @@
 use super::super::*;
 use crate::shaderc::online::arena::Kept;
 
-/// The shader's tables, ids 0 to 9 of the blocks; the names follow.
-const TABLES: u32 = 10;
+/// The shader's tables, ids 0 to 10 of the blocks; the names follow.
+const TABLES: u32 = 11;
 
 impl<'r, 'a> Shader<'r, 'a> {
     /// Keep only the shader above `mark` (an earlier `arena.used()` or
@@ -55,6 +55,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             put(self.texs.block(a, 7));
             put(self.vars.block(a, 8));
             put(self.structs.block(a, 9));
+            put(self.ixs.block(a, 10));
             let name = |s: &str, id: usize| {
                 let at = a.offset_above(mark, s.as_ptr()).filter(|_| !s.is_empty())?;
                 Some(Kept { at, bytes: s.len(), reserved: s.len(), room: s.len(), to: at, id: id as u32 })
@@ -89,6 +90,7 @@ impl<'r, 'a> Shader<'r, 'a> {
                     7 => self.texs.relocated(a, mark, k),
                     8 => self.vars.relocated(a, mark, k),
                     9 => self.structs.relocated(a, mark, k),
+                    10 => self.ixs.relocated(a, mark, k),
                     _ => {}
                 }
             }
@@ -123,6 +125,229 @@ impl<'r, 'a> Shader<'r, 'a> {
         Ok(())
     }
 
+    /// Drop the entries nothing reaches from the instruction, def and source
+    /// tables, and number the rest again in their order: `true` when it did.
+    ///
+    /// The tables only grow: `nir_instr_remove` takes an instruction out of
+    /// its block's list and leaves its entry, its def's and its sources'
+    /// where they are, and a pass that replaces an instruction adds new
+    /// entries. After the first optimisation rounds a few entries in a
+    /// hundred are alive on a shader of many inlined calls (dEQP's
+    /// uniform_api.random.21), and every pass sizes its own tables from
+    /// the tables' lengths.
+    ///
+    /// Alive: an instruction in a block's list, its def, its sources, its
+    /// const-index slots when it is an intrinsic, and a
+    /// source in a def's use list (an `if`'s condition). The entries keep
+    /// their order, so whatever a pass reads in table order it reads as
+    /// before; `nir_def::index` and `nir_instr::index` are not touched.
+    /// Nothing is changed, and the answer is `false`, when fewer than half
+    /// of the instructions are dead ([`Shader::sweep_dead`] has no such
+    /// floor), when an entry that stays names one that goes (no pass
+    /// leaves the tables so; the sweep does not guess), or when the arena
+    /// has no room for the sweep's three maps (the compile goes on with
+    /// the tables as they are).
+    ///
+    /// Every `InstrId`, `DefId` and `SrcId` held outside the shader is
+    /// stale after it: call it between passes, where none is.
+    /// [`Shader::compact`] then gives the tables' room back.
+    pub fn sweep(&mut self) -> bool {
+        let live = self.instrs.as_slice().iter().filter(|i| i.linked).count();
+        live * 2 <= self.instrs.len() && self.sweep_dead()
+    }
+
+    /// [`Shader::sweep`] however few entries are dead.
+    pub fn sweep_dead(&mut self) -> bool {
+        const DEAD: u32 = u32::MAX;
+        let a = self.arena;
+        let Ok(imap) = a.alloc_filled(self.instrs.len(), DEAD) else { return false };
+        let Ok(dmap) = a.alloc_filled(self.defs.len(), DEAD) else {
+            // SAFETY: the latest allocation, which nothing refers to.
+            unsafe { a.give_back(imap) };
+            return false;
+        };
+        let swept = match a.alloc_filled(self.srcs.len(), DEAD) {
+            Ok(smap) => {
+                let swept = self.sweep_with(imap, dmap, smap);
+                // SAFETY: as the two below.
+                unsafe { a.give_back(smap) };
+                swept
+            }
+            Err(_) => false,
+        };
+        // SAFETY: the maps are the latest allocations, given back in
+        // reverse order, and nothing refers to them any more.
+        unsafe {
+            a.give_back(dmap);
+            a.give_back(imap);
+        }
+        if swept {
+            self.instrs.fit_far(a);
+        }
+        swept
+    }
+
+    /// [`Shader::sweep`] with its three maps (old entry to new, `u32::MAX`
+    /// for one that goes), each of its table's length and all `u32::MAX`.
+    fn sweep_with(&mut self, imap: &mut [u32], dmap: &mut [u32], smap: &mut [u32]) -> bool {
+        const DEAD: u32 = u32::MAX;
+        /* what stays, marked 0 */
+        for (i, ins) in self.instrs.as_slice().iter().enumerate() {
+            if !ins.linked {
+                continue;
+            }
+            imap[i] = 0;
+            if !ins.def.is_none() {
+                match dmap.get_mut(ins.def.ix()) {
+                    Some(d) => *d = 0,
+                    None => return false,
+                }
+            }
+            let (mut s, mut left) = (ins.first_src, smap.len());
+            while !s.is_none() {
+                /* a list that does not end is no list */
+                if left == 0 || s.ix() >= smap.len() {
+                    return false;
+                }
+                left -= 1;
+                smap[s.ix()] = 0;
+                s = self.srcs[s.ix()].next_src;
+            }
+        }
+        for (s, src) in self.srcs.as_slice().iter().enumerate() {
+            if src.linked() {
+                smap[s] = 0;
+            }
+        }
+        /* every entry that stays names entries that stay */
+        let ok_i = |x: InstrId| x.is_none() || imap.get(x.ix()) == Some(&0);
+        let ok_d = |x: DefId| x.is_none() || dmap.get(x.ix()) == Some(&0);
+        let ok_s = |x: SrcId| x.is_none() || smap.get(x.ix()) == Some(&0);
+        for (i, ins) in self.instrs.as_slice().iter().enumerate() {
+            if imap[i] == DEAD {
+                continue;
+            }
+            let own_def = ins.def.is_none() || self.defs[ins.def.ix()].instr.ix() == i;
+            if !(ok_i(ins.prev) && ok_i(ins.next) && ok_s(ins.first_src) && own_def) {
+                return false;
+            }
+        }
+        for (d, def) in self.defs.as_slice().iter().enumerate() {
+            if dmap[d] != DEAD && !(ok_s(def.first_use) && ok_s(def.last_use) && ok_i(def.instr)) {
+                return false;
+            }
+        }
+        for (s, src) in self.srcs.as_slice().iter().enumerate() {
+            if smap[s] == DEAD {
+                continue;
+            }
+            let parent = match src.parent() {
+                Parent::Instr(i) => ok_i(i) && !i.is_none(),
+                Parent::If(_) => true,
+            };
+            if !(ok_d(src.def) && ok_s(src.prev_use) && ok_s(src.next_use) && ok_s(src.next_src) && parent) {
+                return false;
+            }
+        }
+        if !self.blocks.as_slice().iter().all(|b| ok_i(b.first) && ok_i(b.last)) {
+            return false;
+        }
+        /* the intrinsics' const-index slots move down with their
+         * instructions when they lie in the pool in the instructions'
+         * order, as `intrinsic_create` and the clone leave them; else the
+         * pool stays as it is */
+        let mut end = 0usize;
+        let mut pack_ixs = true;
+        for (i, ins) in self.instrs.as_slice().iter().enumerate() {
+            if let (true, Kind::Intrinsic { op, const_index, .. }) = (imap[i] != DEAD, ins.kind) {
+                let at = const_index.0 as usize;
+                pack_ixs &= at >= end;
+                end = at + op.info().num_index_slots as usize;
+            }
+        }
+        pack_ixs &= end <= self.ixs.len();
+        let mut ixs_kept = 0usize;
+        /* the new numbers, in the tables' order */
+        fn number(map: &mut [u32]) -> usize {
+            let mut n = 0u32;
+            for m in map.iter_mut().filter(|m| **m != u32::MAX) {
+                *m = n;
+                n += 1;
+            }
+            n as usize
+        }
+        let (ni, nd, ns) = (number(imap), number(dmap), number(smap));
+        let to_i = |x: InstrId| if x.is_none() { x } else { InstrId(imap[x.ix()]) };
+        let to_d = |x: DefId| if x.is_none() { x } else { DefId(dmap[x.ix()]) };
+        /* a source that goes is named by nothing that stays but the
+         * condition of an `if` that is gone itself */
+        let to_s = |x: SrcId| match smap.get(x.ix()) {
+            Some(&m) if !x.is_none() => SrcId(m),
+            _ => SrcId::NONE,
+        };
+        /* each entry moves down or stays, so the tables are rewritten in
+         * place from their starts */
+        for i in 0..imap.len() {
+            if imap[i] == DEAD {
+                continue;
+            }
+            let mut ins = self.instrs[i];
+            ins.prev = to_i(ins.prev);
+            ins.next = to_i(ins.next);
+            ins.first_src = to_s(ins.first_src);
+            ins.def = to_d(ins.def);
+            if let (true, Kind::Intrinsic { op, const_index, .. }) = (pack_ixs, &mut ins.kind) {
+                let (at, n) = (const_index.0 as usize, op.info().num_index_slots as usize);
+                self.ixs.as_mut_slice().copy_within(at..at + n, ixs_kept);
+                *const_index = ConstIx(ixs_kept as u32);
+                ixs_kept += n;
+            }
+            self.instrs[imap[i] as usize] = ins;
+        }
+        for d in 0..dmap.len() {
+            if dmap[d] == DEAD {
+                continue;
+            }
+            let mut def = self.defs[d];
+            def.instr = to_i(def.instr);
+            def.first_use = to_s(def.first_use);
+            def.last_use = to_s(def.last_use);
+            self.defs[dmap[d] as usize] = def;
+        }
+        for s in 0..smap.len() {
+            if smap[s] == DEAD {
+                continue;
+            }
+            let mut src = self.srcs[s];
+            src.def = to_d(src.def);
+            src.prev_use = to_s(src.prev_use);
+            src.next_use = to_s(src.next_use);
+            src.next_src = to_s(src.next_src);
+            if let Parent::Instr(i) = src.parent() {
+                /* an index below the old one: it fits as that did */
+                let set = src.set_parent(Parent::Instr(to_i(i)));
+                debug_assert!(set);
+            }
+            self.srcs[smap[s] as usize] = src;
+        }
+        for b in self.blocks.as_mut_slice() {
+            b.first = to_i(b.first);
+            b.last = to_i(b.last);
+        }
+        for c in self.cfs.as_mut_slice() {
+            if let CfKind::If { cond, .. } = &mut c.kind {
+                *cond = to_s(*cond);
+            }
+        }
+        self.instrs.truncate(ni);
+        self.defs.truncate(nd);
+        self.srcs.truncate(ns);
+        if pack_ixs {
+            self.ixs.truncate(ixs_kept);
+        }
+        true
+    }
+
     /// The mark to take before a pass whose end [`Shader::compact`]s: where
     /// the last compact packed the shader when it is still there at the
     /// top of the arena, else `arena.used()`. Still there: nothing was
@@ -142,12 +367,43 @@ impl<'r, 'a> Shader<'r, 'a> {
         }
     }
 
+    /// Keep the instruction table at the end of the shader's arena
+    /// ([`AVec::to_far_end`]) until [`Shader::instrs_from_far_end`]: there
+    /// it grows in place, while the translation and the passes allocate
+    /// after it, instead of leaving each old buffer behind when it doubles
+    /// (it is the translation's largest table, 56 bytes an instruction).
+    /// `false` when another vector of the arena
+    /// holds the far end. [`Shader::compact`] packs the other tables and
+    /// leaves this one where it is.
+    ///
+    /// [`AVec::to_far_end`]: crate::shaderc::online::arena::AVec::to_far_end
+    pub fn instrs_to_far_end(&mut self) -> Result<bool, MaliError> {
+        self.instrs.to_far_end(self.arena).map_err(|_| MaliError::OutOfScratch)
+    }
+
+    /// Give the far end back (a no-op when the instruction table is not
+    /// there): the table moves to the top of the arena, so call it after a
+    /// [`Shader::compact`], when little lies below.
+    pub fn instrs_from_far_end(&mut self) -> Result<(), MaliError> {
+        self.instrs.from_far_end(self.arena).map_err(|_| MaliError::OutOfScratch)
+    }
+
+    /// Drop the instruction table, and the far end with it when it holds
+    /// it, without copying it: for a shader nothing reads again (the
+    /// product before its back end, snir/product.rs `run`).
+    pub fn drop_instrs(&mut self) {
+        core::mem::take(&mut self.instrs).release(self.arena);
+    }
+
     /// The places and capacities of the shader's tables, hashed: equal
-    /// while no table has moved or grown.
+    /// while no table has moved or grown. The far-end table
+    /// ([`Shader::instrs_to_far_end`]) grows where it is and gives no
+    /// buffer back, so its growth does not count.
     fn tables_sig(&self) -> u64 {
+        let far = |v: (usize, usize), is_far: bool| if is_far { (0, 0) } else { v };
         let raw = [
             self.defs.raw(),
-            self.instrs.raw(),
+            far(self.instrs.raw(), self.instrs.is_far(self.arena)),
             self.srcs.raw(),
             self.blocks.raw(),
             self.cfs.raw(),
@@ -156,6 +412,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             self.texs.raw(),
             self.vars.raw(),
             self.structs.raw(),
+            self.ixs.raw(),
         ];
         raw.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &(p, c)| {
             let h = (h ^ p as u64).wrapping_mul(0x0000_0100_0000_01b3);

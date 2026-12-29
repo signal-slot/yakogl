@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+The vert shader of a plan #543 item snir-boolvec pair, written for the 16-bit one-lane inot row (dEQP-GLES2 shaders.random.all_features.fragment.71 keeps the same form).

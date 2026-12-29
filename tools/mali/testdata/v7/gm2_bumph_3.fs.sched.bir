@@ -1,0 +1,102 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         r6:r7 = TEXS_2D.f16.skip r0, r1, sampler_index:0, texture_index:0
+
+id(0) wait(0 ) nbb
+	*         _.h00 = FADD.f32 r0, fau.y
+	+         r7:r8 = TEXS_2D.f16.skip t, r1, sampler_index:0, texture_index:0
+3a800eae00000000 
+
+id(0) nbb
+	*         _.h00 = FADD.f32 r1, fau.y
+	+         r0:r1 = TEXS_2D.f16.skip r0, t, sampler_index:0, texture_index:0
+3a800eae00000000 
+
+id(0) wait(0 ) nbb td
+	* NOP
+	+         r7 = FADD.v2f16 r7.h00, r6.neg.h00
+	* NOP
+	+         r1 = V2F32_TO_V2F16 r2, r3
+	*         r2 = FMA.v2f16 fau.y.h00, r7.h00, t.neg
+	+ NOP
+	*         r3 = FMA.v2f16 t0.h00, r4.h11, t.neg
+	+ NOP
+	*         r2 = FMA.v2f16 r2.h00, r5, t.neg
+	+ NOP
+	*         _.h00 = MKVEC.v2i16 r3.h00, t0.h00
+	+         r1 = FADD.v2f16 r1, t.neg
+	*         r2 = FADD.v2f16 r4.h00, r2.neg.h11
+	+         r3:r4 = LD_VAR_IMM.v3.store.f16.center fau.y, index:2
+4a8000000000 
+
+id(0) wait(0 ) nbb td
+	* NOP
+	+         _.h00 = FADD.v2f16 r0.h00, r6.neg.h00
+	*         r0 = FMA.v2f16 fau.y.h00, t1.h00, t.neg
+	+ NOP
+	*         r1 = FMA.v2f16 t0.neg.h00, r3, r1
+	+ NOP
+	*         r0 = FMA.v2f16 r0.neg.h00, r4.h00, r2.h00
+	+ NOP
+	*         _.h00 = FMA.v2f16 t0.h00, t0.h00, t.neg
+	+ NOP
+	*         _.h00 = FMA.v2f16 r1.h11, r1.h11, t0.h00
+	+ NOP
+	*         _.h00 = FMA.v2f16 r1.h00, r1.h00, t0.h00
+	+ NOP
+	* NOP
+	+         r2 = FRSQ.f16 t0.h00
+4a8000000000 
+
+id(0) nbb td
+	*         r1 = FMA.v2f16 r1, r2.h00, t.neg
+	+ NOP
+	*         _.h00 = FMA.v2f16 r0.h00, fau.x, t.neg
+	+ NOP
+	*         _.h00 = FMA.v2f16 t0, r2.h00, t.neg
+	+ NOP
+	*         _.h00 = FMA.v2f16 r1.h11, fau.y, t0
+	+ NOP
+	*         r0 = FMA.v2f16.clamp_0_inf r1.h00, fau.y, t0
+	+         r1 = F16_TO_F32 t.h00
+	*         _.h00 = FREXPE.f32.log t1
+	+         r2 = S32_TO_F32 t
+	*         _.h00 = FADD_LSCALE.f32 fau.y, r1
+	+         _.h00 = FLOGD.f32 r1
+	*         r1 = FMA.f32 t1, t0, r2
+	+ NOP
+3955368835553a88 bf80000000000000 
+
+id(0) wait(6 ) nbb td
+	*         _.h00 = FMA_RSCALE.f32 fau.y, r1, t.neg, fau.x
+	+         _.h00 = F32_TO_S32 t
+	* NOP
+	+         _.h00 = FEXP.f32 t1, t0
+	* NOP
+	+         r1 = V2F32_TO_V2F16 t1, t1
+	*         r2 = FMA.v2f16 fau.y.h00, t1.h00, fau.x.h00
+	+ NOP
+	*         r1 = FMA.v2f16 fau.y, r1.h00, fau.x
+	+ NOP
+	*         r2 = FMA.v2f16 fau.y.h00, r0.h11, r2
+	+ NOP
+	*         r0 = FMA.v2f16 fau.y, r0.h11, r1
+	+ NOP
+	* NOP
+	+         r60 = ATEST r60, t0.h11, fau.x
+42c8000000000018 3c00311e3c002e66 3c003a6600000000 
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	*         _.h00 = MOV.i32 r2
+	+         _.h00 = MOV.i32 r0
+	*         r0 = MOV.i32 t0
+	+         r1 = MOV.i32 t1
+	* NOP
+	+         r48 = BLEND.f16 r0:r1, r60, fau.x, fau.y, _.h00, sr_count:2, sr_count_2:2
+
+}
+slot 0 reads: r0 r1
+
+

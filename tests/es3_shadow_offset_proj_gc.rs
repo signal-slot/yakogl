@@ -9,9 +9,7 @@
 //! `sampler2DShadow` (and `textureGradOffset` on `sampler2DArrayShadow`), and
 //! `textureProj`, `textureProjLod`, `textureProjGrad` and their `*Offset`
 //! forms on `sampler2DShadow`. The GC7000 refused every one at compile
-//! (SHADOW_OFFSET_NOT_SELECTED, SHADOW_PROJ_NOT_SELECTED; the X2 rule files
-//! tools/cts/x2-gles3-families/gc-texfunc-shadow-offset.txt and
-//! gc-texfunc-proj-shadow.txt). This file compiles each of those forms in the
+//! (SHADOW_OFFSET_NOT_SELECTED, SHADOW_PROJ_NOT_SELECTED). This file compiles each of those forms in the
 //! shape dEQP writes it and holds what the shadow family emits for it:
 //!
 //! - the shadow instruction its level picks (`texld`, `texldb`, `texldlpcf`,
@@ -124,11 +122,11 @@ fn case(name: &'static str, stage: u32, decl: &str, look: &str, op: &'static str
 }
 
 /// Every shadow offset and projective form of dEQP's texture_functions
-/// (the two X2 rule files' cases), in its stage.
+/// (the shadow-offset and projective-shadow shapes), in its stage.
 fn cases() -> Vec<Case> {
     let (f, v) = (SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX);
     vec![
-        /* gc-texfunc-shadow-offset */
+        /* shadow look-ups with an offset */
         case(
             "textureoffset.sampler2dshadow_fragment",
             f,
@@ -192,7 +190,7 @@ fn cases() -> Vec<Case> {
             "textureGradOffset(u_sampler, v_texCoord, v_gradX, v_gradY, ivec2(7, -8))",
             "texldgpcf",
         ),
-        /* gc-texfunc-proj-shadow */
+        /* projective shadow look-ups */
         case("textureproj.sampler2dshadow_fragment", f, P4, "textureProj(u_sampler, v_texCoord)", "texld"),
         case("textureproj.sampler2dshadow_vertex", v, P4, "textureProj(u_sampler, v_texCoord)", "texldlpcf"),
         case(

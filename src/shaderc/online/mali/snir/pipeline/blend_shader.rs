@@ -23,7 +23,6 @@ use super::super::lower_frag_coord;
 use super::super::lower_load_const_to_scalar;
 use super::super::lower_mediump_io;
 use super::super::lower_phis_to_scalar;
-use super::super::lower_samplers::Bindings;
 use super::super::lower_tex;
 use super::super::lower_var_copies;
 use super::super::mode;
@@ -48,7 +47,7 @@ use super::{refuse, Run, Trace, R};
 /// `blend::shader_snir` selects.
 pub fn blend(sh: &mut Shader, trace: Trace) -> R<()> {
     let mut trace = trace;
-    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
+    let mut run = Run::new(&mut trace, 10);
     if sh.stage != Stage::Fragment {
         return refuse("pipeline::blend", "a vertex shader");
     }

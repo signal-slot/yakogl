@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-23-pi5-gles2-0e958d2a-FF: one line per case, read from dEQP consoles (1) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES2.functional.flush_finish.finish	CompatibilityWarning	-	Suspicious performance behavior
+dEQP-GLES2.functional.flush_finish.finish_wait	CompatibilityWarning	-	Suspicious performance behavior
+dEQP-GLES2.functional.flush_finish.flush	CompatibilityWarning	-	Suspicious performance behavior
+dEQP-GLES2.functional.flush_finish.flush_wait	Pass	-	
+dEQP-GLES2.functional.flush_finish.wait	Pass	-	

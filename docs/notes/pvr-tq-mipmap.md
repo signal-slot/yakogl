@@ -349,6 +349,15 @@ and no new measurement:
   record that moves c (a higher per-kick price scales G up), never by
   rerunning this case.
 
+**The board's verdict: go.** The slice
+`tools/cts/log/2026-12-24-am62p-gltest-fa3e101e-tqbody/` timed a real
+`TQ_3D` blit body against a render kick, and `am62p-tq-verdict.py` reads its
+console as `go: rho <= 0.5`. Path A is therefore worth building behind a
+default-off knob, then confirming with the glmark2 pictures and the
+dEQP-GLES2 generate rerun above. The earlier slice
+`tools/cts/log/2026-12-20-am62p-gltest-8955c2da-tq` had no real TQ body and
+decided nothing. (The figures are in the slice's console, not here.)
+
 The board's run-to-run spread of terrain's figure is about 1 ms (`054f9232`
 in `am62p-slow-terrain.md`, "Board records"), so no threshold here rests on
 a difference of a few ms or less.

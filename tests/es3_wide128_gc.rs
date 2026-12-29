@@ -571,6 +571,8 @@ mod draw {
             yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
             yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
             assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+            /* owned tiled storage, before any texture has storage (issue #24) */
+            yakogl::vivante::owned::set_enabled(true);
             let c = yakogl::gl::context::gl_context_create(64, 64);
             assert!(!c.is_null(), "context pool exhausted");
             c
@@ -579,6 +581,7 @@ mod draw {
         // SAFETY: the context made above.
         unsafe {
             yakogl::gl::context::gl_context_destroy(ctx);
+            yakogl::vivante::owned::set_enabled(false);
             yakogl::vivante::backend::gc_shutdown();
         }
         let faults = with_platform(|p| {
@@ -1045,11 +1048,30 @@ mod draw {
     /// level 0 as 32-bit words (a half of RGBA16F widened to its float's bits).
     fn stored(name: GLuint) -> (u8, Vec<u32>) {
         let c = yakogl::gl::context::current().expect("context");
-        let t = &c.objs().textures[name as usize];
+        let slot = yakogl::gl::names::slot_of(c, yakogl::gl::names::Kind::Texture, name).expect("a texture name");
+        let t = c.texture_object(slot).expect("a texture");
         assert!(!t.mem.cpu.is_null(), "texture {name} has storage with a CPU view");
         let bpp = t.bpp as usize;
-        // SAFETY: texel (0, 0) of level 0 lies inside the storage the core laid out.
-        let b = unsafe { core::slice::from_raw_parts((t.mem.cpu as *const u8).add(t.level_off[0] as usize), bpp) };
+        /* owned tiled storage: texel (0, 0) of level 0 through the owned layout
+         * (a 128-bit texel put together from its two planes) */
+        let mut b = vec![0u8; bpp];
+        // SAFETY: the texture's own CPU mapping, `size` bytes.
+        let storage = unsafe { core::slice::from_raw_parts(t.mem.cpu as *const u8, t.mem.size) };
+        match yakogl::vivante::owned::layout_of(
+            yakogl::backend::GLES_TEXTYPE_2D,
+            t.texfmt,
+            t.width,
+            t.height,
+            u32::from(t.layers),
+            t.chain_levels,
+        ) {
+            Some(lay) => {
+                assert_eq!(lay.bpp as usize, bpp, "texture {name}: the owned layout's texel");
+                yakogl::vivante::owned::read_rect(&lay, storage, 0, 0, 0, 0, 1, 1, &mut b, bpp);
+            }
+            None => b.copy_from_slice(&storage[t.level_off[0] as usize..][..bpp]),
+        }
+        let b = &b[..];
         let words = if t.texfmt == GLES_TEXFMT_RGBA16F {
             b.chunks(2)
                 .map(|h| yakogl::gl::es3_formats::half_to_f32(u16::from_ne_bytes([h[0], h[1]])).to_bits())
@@ -1135,7 +1157,7 @@ mod draw {
     /// fragment stage keyed on binding 0 with its B,A plane on slot 1, and
     /// slots 0 and 1 the descriptor pair: both the G32R32 plane format, the
     /// companion a copy but for the level addresses, its level 0 one plane
-    /// (`align4(w) * align4(h)` texels of 8 bytes) after slot 0's. Returns
+    /// (`align16(w) * align4(h)` texels of 8 bytes, the owned layout) after slot 0's. Returns
     /// the pair.
     fn check_pair(what: &str, class: u8, (w, h): (u32, u32), q: &Quad) -> (Vec<u32>, Vec<u32>) {
         let (sense, key) = q.state.unwrap_or_else(|| panic!("{what}: the draw asked the sensitivity"));
@@ -1154,7 +1176,11 @@ mod draw {
             assert_eq!(d0[i], d1[i], "{what}: descriptor word {i}: the companion is a copy");
         }
         let (a0, a1) = (d0[texdesc_lod_addr(0) as usize / 4], d1[texdesc_lod_addr(0) as usize / 4]);
-        assert_eq!(a1, a0 + align4(w) * align4(h) * 8, "{what}: plane 1 one plane of 8-byte texels after plane 0");
+        assert_eq!(
+            a1,
+            a0 + w.next_multiple_of(16) * 8 * align4(h),
+            "{what}: plane 1 one plane of 8-byte texels after plane 0 (owned: rows of align16(w) texels)"
+        );
         (d0, d1)
     }
 
@@ -1359,7 +1385,7 @@ mod draw {
             let q = quad(p);
             drawn(f.name, &q);
             let (d0, d1) = check_pair(f.name, f.class, (w, h), &q);
-            let plane = align4(w) * align4(h) * 8;
+            let plane = w.next_multiple_of(16) * 8 * align4(h); /* owned: rows of align16(w) texels */
             for (k, d) in [&d0, &d1].into_iter().enumerate() {
                 let word = |r: u32| d[r as usize / 4];
                 let c0 = word(GC_TEXDESC_CONFIG0);
@@ -1386,7 +1412,11 @@ mod draw {
                 );
                 assert_eq!(word(GC_TEXDESC_CONFIG2), GC_TEXDESC_CONFIG2_BASE, "plane {k}: no sign bit");
                 assert_eq!(word(GC_TEXDESC_SIZE), texdesc_size_width(w) | texdesc_size_height(h), "plane {k}");
-                assert_eq!(word(GC_TEXDESC_LINEAR_STRIDE), align4(w) * 8, "plane {k}: a row of G32R32");
+                assert_eq!(
+                    word(GC_TEXDESC_LINEAR_STRIDE),
+                    w.next_multiple_of(16) * 8,
+                    "plane {k}: a row of G32R32 (owned: 16 texels padded)"
+                );
                 assert_eq!(word(GC_TEXDESC_SLICE), plane, "plane {k}: one plane's layer");
                 assert_eq!(
                     word(GC_TEXDESC_BASELOD),
@@ -1399,7 +1429,7 @@ mod draw {
             let (p0, p1) = (words_at(u64::from(a0), plane as usize / 4), words_at(u64::from(a1), plane as usize / 4));
             for y in 0..h {
                 for x in 0..w {
-                    let tile = (y / 4) * (align4(w) / 4) + x / 4;
+                    let tile = (y / 4) * (w.next_multiple_of(16) / 4) + x / 4;
                     let at = (tile * 16 + (y % 4) * 4 + x % 4) as usize * 2;
                     let want = texel(f, x, y);
                     assert_eq!([p0[at], p0[at + 1]], want[..2], "R,G of ({x}, {y}) in plane 0");

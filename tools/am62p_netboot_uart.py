@@ -1071,7 +1071,18 @@ def feed_self_test(check):
     raw, st = os.path.join(d, "raw"), os.path.join(d, "st")
     # (capture installs a SIGTERM handler, which a thread may not: run it as a process)
     proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "capture", addr, raw, st])
-    time.sleep(1.0)
+    # Wait for capture to be ready, not a fixed time (an interpreter start on
+    # a busy runner took over 1 s): RAW exists once it connected and armed its
+    # SIGTERM handler, and a probe gets "busy" once the bridge took it as its
+    # client (only then are appended bytes sent to it).
+    end = time.time() + 30
+    while not os.path.exists(raw) and proc.poll() is None and time.time() < end:
+        time.sleep(0.05)
+    while proc.poll() is None and time.time() < end:
+        with contextlib.redirect_stderr(io.StringIO()):
+            if probe(addr) == 4:
+                break
+        time.sleep(0.05)
     with open(path, "ab") as fh:
         fh.write(b"U-Boot SPL 2024\r\n")
         fh.flush()
@@ -1105,9 +1116,15 @@ def feed_self_test(check):
     free.close()
     check(bound, "feed: the port is free after the stop")
     # the process: SIGTERM ends it cleanly, nothing stays behind
-    p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "feed", path, "0"],
+    # (a FILE of its own: its FILE.tx appears once feed armed its SIGTERM
+    # handler, which is waited for, not a fixed time)
+    path2 = os.path.join(d, "console2")
+    p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "feed", path2, "0"],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(0.8)
+    end = time.time() + 30
+    while not os.path.exists(path2 + ".tx") and p.poll() is None and time.time() < end:
+        time.sleep(0.05)
+    time.sleep(0.2)
     alive = p.poll() is None
     p.terminate()
     check(alive and p.wait(10) == 0, "feed: the process runs until SIGTERM, then exits 0 (no stray process)")

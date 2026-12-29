@@ -30,17 +30,26 @@
 //! sampled as two G32R32 planes is copied the same way, each level's R,G
 //! halves first and its B,A halves after them (see `tile_planes`;
 //! docs/notes/gc-128bit-texture-sampling.md).
+//!
+//! A depth texture sampled with a depth compare is copied too, whatever its
+//! type and levels, and each of its R32F texels becomes a D24X8 word in the
+//! copy ([`depth24`]): the texture engine compares only when it samples a
+//! depth format, as Mesa samples depth (docs/notes/gc-shadow-compare.md
+//! section 9).
 
 use super::backend::RsBlit;
 use super::cmd::GcCmd;
 use super::regs::*;
+use super::tex_geom::*;
 #[cfg(test)]
 use super::tiled_texels::tiled_offset;
 use super::tiled_texels::{align4, level_dims};
-pub use super::tiled_texels::{tiled_layout, volume_tiled_layout};
+/* Temporary: retire-twin (issue #24) removes this re-export with the twin;
+ * the pure helpers now live in tex_geom. */
+pub use super::tex_geom::{copy_bpp, copy_layers, copy_layout, second_plane_offset, tiled_layout, volume_tiled_layout};
 use crate::backend::{
-    gles_texfmt_bytes, GlesDraw, GlesTextureBind, GLES_TEXTYPE_2D, GLES_TEXTYPE_2D_ARRAY, GLES_TEXTYPE_3D,
-    GLES_TEXTYPE_CUBE,
+    gles_texfmt_bytes, GlesDraw, GlesTextureBind, GLES_TEXFMT_R32F, GLES_TEXTYPE_2D, GLES_TEXTYPE_2D_ARRAY,
+    GLES_TEXTYPE_3D, GLES_TEXTYPE_CUBE,
 };
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
 use crate::util::Global;
@@ -75,6 +84,9 @@ struct Key {
     layers: u16,
     levels: u8,
     format: u8,
+    /// The copy holds D24X8 words made from the R32F texels ([`depth24`]):
+    /// the same texture sampled without a compare is another copy.
+    depth24: bool,
 }
 
 struct Entry {
@@ -141,11 +153,18 @@ fn cache() -> &'static mut Cache {
 /// core gives an NPOT texture one level.
 ///
 /// And a texture with 64-bit texels always, whatever its type and levels
-/// (`wide_texels`).
+/// (`wide_texels`), and a depth texture sampled with a compare ([`depth24`]).
+///
+/// Never a binding whose storage the back end owns (`t.owned`,
+/// [`super::owned`]): that storage is the tiled resource itself, and its
+/// descriptor names it ([`super::owned_desc`]).
 pub fn wanted(t: &GlesTextureBind) -> bool {
+    if t.owned != 0 {
+        return false;
+    }
     let layered = t.type_ == GLES_TEXTYPE_CUBE || t.type_ == GLES_TEXTYPE_2D_ARRAY || t.type_ == GLES_TEXTYPE_3D;
     let padded = t.stride_texels * t.height != align4(t.width) * align4(t.height);
-    (layered && (t.mip_levels > 1 || padded) || wide_texels(t))
+    (layered && (t.mip_levels > 1 || padded) || wide_texels(t) || depth24(t))
         && t.incomplete == 0
         && !t.cpu.is_null()
         && !super::texture::is_block_format(t.format)
@@ -168,42 +187,84 @@ pub fn wanted(t: &GlesTextureBind) -> bool {
 /// texels too, and Mesa keeps such a texture TILED whatever it is bound for
 /// (etnaviv_resource.c:592-594). Only while it is sampled that way: a class
 /// the mask does not hold is sampled as the black texel, and makes no copy.
+///
+/// Not an owned binding (`t.owned`): its storage is TILED on a page already.
 fn wide_texels(t: &GlesTextureBind) -> bool {
-    gles_texfmt_bytes(t.format) == 8 || super::texture::wide128_sampled(t)
+    t.owned == 0 && (gles_texfmt_bytes(t.format) == 8 || super::texture::wide128_sampled(t))
 }
 
-/// Bytes a texel of the copy takes: a 128-bit texel is two 8-byte ones, one
-/// in each plane.
-pub fn copy_bpp(t: &GlesTextureBind) -> u32 {
-    match gles_texfmt_bytes(t.format) {
-        16 => PLANE_BPP,
-        b => b,
+/// Is `t` a depth texture sampled with GL_TEXTURE_COMPARE_MODE
+/// GL_COMPARE_REF_TO_TEXTURE (`compare_op` bit 4 clear; the sampler
+/// object's mode when one is bound, src/gl/draw.rs `compare_op`), from the
+/// GL core's R32F texels (src/gl/texture.rs keeps every DEPTH_COMPONENT* and
+/// DEPTH*_STENCIL8 texture as `GLES_TEXFMT_R32F`)? Its copy holds a D24X8
+/// word per texel ([`depth24_word`]) and the descriptor names
+/// `TEXTURE_FORMAT_D24X8` (`texture::fill_descriptor`).
+///
+/// Why: with the R32F texels sampled as `EXT_R32F`, SAMP_CTRL0's
+/// COMPARE_ENABLE and COMPARE_FUNC had no effect on the Armadillo-X2 (the
+/// texel came back as it is, for 2D and cube alike; x2-gles3-rerun4,
+/// tools/cts/x2-gles3-families/gc-shadow-wrong-value.txt). Mesa's etnaviv
+/// samples Z16 as D16 and X8Z24 / S8Z24 as D24X8 (etnaviv_format.c:113,
+/// 179-180) and lets the texture engine compare those
+/// (etnaviv_texture_desc.c:112-113). D24X8 holds a DEPTH_COMPONENT16 value
+/// and a 24-bit one alike; a DEPTH_COMPONENT32F one is rounded to 24 bits
+/// (docs/notes/gc-shadow-compare.md section 9).
+///
+/// Not a binding that samples a depth surface in place (`depth_id`, which
+/// depth_sample.rs's view already describes as D24X8), nor an owned one (a
+/// GL_R32F colour texture: the GL core owns no depth texture,
+/// `gl::texture::owned_layout_of`).
+///
+/// Nor, in a build with the in-process compiler, a float depth texture
+/// (DEPTH_COMPONENT32F, DEPTH32F_STENCIL8; `float_depth_compare`): its
+/// shadow look-ups compare in the shader, unclamped, on the R32F texels as
+/// they are (`shaderc::online::vivante::shadow_cmp`, keyed per draw by the
+/// GL core; docs/notes/gc-shadow-compare.md section 10). Without that
+/// compiler no draw keys them, and they keep this copy.
+pub fn depth24(t: &GlesTextureBind) -> bool {
+    t.format == GLES_TEXFMT_R32F
+        && t.compare_op & 16 == 0
+        && t.depth_id == 0
+        && t.owned == 0
+        && !(cfg!(feature = "shaderc-online") && super::texture::float_depth_compare(t))
+}
+
+/// The D24X8 word of an R32F depth texel `d`: the depth clamped to [0, 1]
+/// and converted to 24-bit unorm with rounding to nearest (ES 3.0.6 2.1.6,
+/// equation 2.3), in bits 31..8 where `TEXTURE_FORMAT_D24X8` reads it (the
+/// PE's D24S8 word, depth_sample.rs); bits 7..0, the stencil, are 0. NaN
+/// reads as 0.
+pub fn depth24_word(d: f32) -> u32 {
+    let d = if d.is_nan() { 0.0 } else { d.clamp(0.0, 1.0) };
+    let z = (f64::from(d) * 16_777_215.0 + 0.5) as u32;
+    z.min(0x00ff_ffff) << 8
+}
+
+/// Turn every R32F texel of the `bytes`-byte copy at `dst` into its D24X8
+/// word ([`depth24_word`]); the zero padding stays 0.
+///
+/// # Safety
+/// `dst` holds `bytes` writable bytes.
+unsafe fn to_depth24(dst: *mut u8, bytes: usize) {
+    for i in 0..bytes / 4 {
+        // SAFETY: word `i` is inside the `bytes` bytes (the caller's contract).
+        unsafe {
+            let p = dst.add(i * 4) as *mut u32;
+            p.write_unaligned(depth24_word(f32::from_bits(p.read_unaligned())));
+        }
     }
-}
-
-/// Bytes a texel of one G32R32 plane takes.
-const PLANE_BPP: u32 = 8;
-
-/// Where level `level`'s second (B,A) plane starts, from the level's start:
-/// after the first plane's layers, `align4(w) * align4(h) * 8` bytes each --
-/// half the level, Mesa's `etna_resource_level_second_plane_offset`
-/// (etnaviv_resource.h:91-94, `size * depth / 2` of a level sized twice,
-/// etnaviv_resource.c:334-335). The layers are the level's own
-/// ([`copy_layers`]): a cube's six faces and a 2D array's layers at every
-/// level, a volume's `max(depth >> level, 1)` slices -- Mesa's `lvl->depth`,
-/// which is `array_size` 1 times the minified depth for a 3D resource.
-pub fn second_plane_offset(t: &GlesTextureBind, level: u32) -> usize {
-    let (lw, lh) = level_dims(t.width, t.height, level);
-    (align4(lw) * align4(lh) * PLANE_BPP) as usize * copy_layers(t, level) as usize
 }
 
 /// A texture the vertex stage samples: a layered one as [`wanted`] says,
 /// and every plain 2D one too, tiled like a layered one, because Mesa never
 /// lets this core's vertex stage read a linear texture (tools/vivante golden
 /// mode 26: every level is resolved into a TILED texture first).
+/// An owned binding (`t.owned`) is TILED as it is, in either stage.
 fn wanted_vs(t: &GlesTextureBind) -> bool {
     wanted(t)
         || (t.type_ == GLES_TEXTYPE_2D
+            && t.owned == 0
             && t.incomplete == 0
             && !t.cpu.is_null()
             && !super::texture::is_block_format(t.format))
@@ -220,39 +281,7 @@ fn key_of(t: &GlesTextureBind) -> Key {
         layers: t.layers.max(1),
         levels: t.mip_levels,
         format: t.format,
-    }
-}
-
-/// Does the copy of `t` halve its layers per level? A 3D texture's slices
-/// are a depth, and Mesa's setup_miptree (etnaviv_resource.c:311-346) gives
-/// level `l` `u_minify(depth0, l)` of them; a cube's faces and a 2D array's
-/// layers are `array_size`, the same at every level. A 128-bit volume too:
-/// Mesa sizes its level as `2 * layer_stride` a slice (the G32R32 twin's,
-/// etnaviv_resource.c:331-335), `depth_l` of them, so each plane holds
-/// `depth_l` slices and the second starts `layer_stride * depth_l` into the
-/// level ([`second_plane_offset`]); tests/es3_tex3d_wide128_gc.rs.
-fn halves_depth(t: &GlesTextureBind) -> bool {
-    t.type_ == GLES_TEXTYPE_3D
-}
-
-/// Layers level `l` of the copy of `t` holds ([`halves_depth`]).
-pub fn copy_layers(t: &GlesTextureBind, l: u32) -> u32 {
-    let layers = t.layers.max(1) as u32;
-    if halves_depth(t) {
-        (layers >> l).max(1)
-    } else {
-        layers
-    }
-}
-
-/// The layout of the copy of `t` at `bpp` bytes a texel: a volume's
-/// ([`volume_tiled_layout`], [`halves_depth`]) or a stack of the level-0
-/// layer count at every level ([`tiled_layout`]).
-pub fn copy_layout(t: &GlesTextureBind, bpp: u32) -> ([usize; 16], usize) {
-    if halves_depth(t) {
-        volume_tiled_layout(t.width, t.height, t.layers.max(1) as u32, t.mip_levels as u32, bpp)
-    } else {
-        tiled_layout(t.width, t.height, t.layers.max(1) as u32, t.mip_levels as u32, bpp)
+        depth24: depth24(t),
     }
 }
 
@@ -483,14 +512,17 @@ fn refresh(t: &GlesTextureBind, kick_pending: &impl Fn(u32) -> bool, finish: &im
      * resolve engine can tile from is not waited for: the RS copy goes into
      * the stream after it (`emit_pending`), and no CPU pass is made. */
     let rendered = t.target_kick != 0 && kick_pending(t.target_kick);
-    let rs = rendered && rs_fits(t);
+    /* the RS moves the bytes as they are: a D24X8 copy is made on the CPU */
+    let rs = rendered && rs_fits(t) && !key.depth24;
     if !rs && (rendered || super::mipmap::chain_kick_pending(t.base_gpu, kick_pending)) && finish() != 0 {
         return -1;
     }
     /* the older copies of this storage are stale now: free the ones no kick
-     * still reads, so a texture updated every frame holds one slot */
+     * still reads, so a texture updated every frame holds one slot -- but
+     * not one this draw samples ([`held`]): the same texture on two units,
+     * one with a depth compare and one without, has two copies */
     for e in c.entries.iter_mut() {
-        if e.as_ref().is_some_and(|e| e.key.base_gpu == key.base_gpu && !busy(e, kick_pending)) {
+        if e.as_ref().is_some_and(|e| e.key.base_gpu == key.base_gpu && !held(e, kick_pending)) {
             if let Some(mut old) = e.take() {
                 osal::gpu_free(&mut old.mem);
             }
@@ -558,6 +590,9 @@ fn refresh(t: &GlesTextureBind, kick_pending: &impl Fn(u32) -> bool, finish: &im
         osal::cache_invd(t.cpu as *mut core::ffi::c_void, src_bytes);
         core::ptr::write_bytes(dst, 0, total);
         tile(t, t.cpu as *const u8, dst, bpp);
+        if key.depth24 {
+            to_depth24(dst, total);
+        }
         osal::cache_flush(dst as *mut core::ffi::c_void, total);
     }
     /* the storage read, the zero fill and the tiled writes (at most the

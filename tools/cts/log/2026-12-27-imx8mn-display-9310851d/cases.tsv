@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-27-imx8mn-display-9310851d: one line per case, from the NanoKVM screenshot attempts and console.txt (no screenshot could be taken: the compare never ran)
+case	status	value	detail
+kvm.region.800x800	NoResult	-	the NanoKVM gave no screenshot in two runs: cube_screenshot answered "screenshot capture is temporarily unavailable" to every try (5 in run 1, 3 in run 2) once the image reported "up, 800x800 on 4 lanes", and still after the power cycle under NXP's Linux (800x800 on HDMI-A-1, weston active); the KVM captured NXP's Linux before each run

@@ -24,13 +24,13 @@ use std::string::{String, ToString};
 use std::vec::Vec;
 
 use super::super::tests::{region, Region};
-use super::super::{fau, finish_passes_nir, no_psiz_copy, prog, remove_psiz_write, Marks, MAX_CODE_WORDS};
+use super::super::{fau, finish_passes_nir, no_psiz_copy, prog, remove_psiz_write, Marks};
 use super::io_fs::FsInfo;
 #[cfg(not(feature = "report-es2"))]
 use super::select::FsLoad;
 use super::select::{fs_variant, ubo_layout, vs_variant, FsRecord, VsRecord};
 use super::{parse, PassError, Stage};
-use crate::shaderc::online::arena::Arena;
+use crate::shaderc::online::arena::{AVec, Arena};
 use crate::shaderc::online::store;
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
@@ -106,12 +106,13 @@ pub(super) fn variant_of(
     let ubo = ubo_layout(m, sh).map_err(refusal)?;
     let mut p = prog(scratch).map_err(|e| format!("{e:?}"))?;
     let rec = vs_variant(&mut p, sh, scratch).map_err(refusal)?;
-    let out = scratch.alloc_filled(MAX_CODE_WORDS, 0u64).map_err(|e| format!("{e:?}"))?;
+    let mut out = AVec::new();
     let mut marks = Marks::default();
-    let c = finish_passes_nir(&mut p, layout, false, &ubo, scratch, out, &mut marks).map_err(|e| format!("{e:?}"))?;
-    let words = trim(&out[..c.words]);
-    let n = no_psiz_copy(&mut p, &mut out[c.words..]).map_err(|e| format!("{e:?}"))?;
-    let no_psiz = trim(&out[c.words..c.words + n]);
+    let c =
+        finish_passes_nir(&mut p, layout, false, &ubo, scratch, &mut out, &mut marks).map_err(|e| format!("{e:?}"))?;
+    let n = no_psiz_copy(&mut p, &mut out, scratch).map_err(|e| format!("{e:?}"))?;
+    let words = trim(&out.as_slice()[..c.words]);
+    let no_psiz = trim(&out.as_slice()[c.words..c.words + n]);
     Ok(Program { words, no_psiz, work_reg_count: c.work_reg_count, preload: c.preload, rec })
 }
 
@@ -523,12 +524,12 @@ pub(super) fn fs_program_of(
     let ubo = ubo_layout(m, sh).map_err(refusal)?;
     let mut p = prog(scratch).map_err(|e| format!("{e:?}"))?;
     let rec = fs_variant(&mut p, sh, info, scratch).map_err(refusal)?;
-    let out = scratch.alloc_filled(MAX_CODE_WORDS, 0u64).map_err(|e| format!("{e:?}"))?;
+    let mut out = AVec::new();
     let mut marks = Marks::default();
     let mut layout = fau::Layout::EMPTY;
-    let c =
-        finish_passes_nir(&mut p, &mut layout, true, &ubo, scratch, out, &mut marks).map_err(|e| format!("{e:?}"))?;
-    Ok(FsProgram { words: trim(&out[..c.words]), work_reg_count: c.work_reg_count, preload: c.preload, rec })
+    let c = finish_passes_nir(&mut p, &mut layout, true, &ubo, scratch, &mut out, &mut marks)
+        .map_err(|e| format!("{e:?}"))?;
+    Ok(FsProgram { words: trim(&out.as_slice()[..c.words]), work_reg_count: c.work_reg_count, preload: c.preload, rec })
 }
 
 /// One reference's fragment shader: its GLSL (for the module the uniform
@@ -886,10 +887,11 @@ fn each_fragment_refusal_is_by_name() {
         ),
         /* an intrinsic outside the list (a vertex one) */
         ("    32     %0 = @load_idvs_output_buf_index_pan\n".into(), "an intrinsic other than the fragment ones of step 1"),
-        /* a 64-bit uniform load (alu_armselect's `64x2 load_ubo`) */
+        /* an 8-bit uniform load (a 64-bit one, alu_armselect's `64x2
+         * load_ubo`, is taken: tests/mali_snir_ubo.rs) */
         (
-            format!("{zero}    64x2   %2 = @load_ubo (%1 (0x0), %1 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=16)\n"),
-            "a load_ubo of 1, 8 or 64 bits",
+            format!("{zero}    8x4    %2 = @load_ubo (%1 (0x0), %1 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)\n"),
+            "a load_ubo of 1 or 8 bits",
         ),
     ];
     for (body, shape) in cases {
@@ -912,16 +914,14 @@ fn each_fragment_refusal_is_by_name() {
 /// has one), a special varying other than gl_FragCoord.z and .w and
 /// gl_PointCoord (flags 1, no `bi_varying_name`) or at a
 /// barycentric other than `load_barycentric_pixel`, a `demote_if` of an
-/// 8-bit condition, a derivative of 32 bits (fsarith_derivs_es300) or of
-/// a pair, a derivative whose one use is an `fabs` (Mesa leaves out the
-/// sign fix: no reference), and scratch memory
+/// 8-bit condition, a derivative of a pair, and scratch memory
 /// (deqp_arith_indexing_dynamic_select_fs_none's `store_scratch`).
 #[test]
 fn each_fragment_intrinsic_refusal_is_by_name() {
     let bary = "    32x2   %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)\n";
     let zero = "    32     %1 = load_const (0x00000000)\n";
     let half = "    16     %1 = load_const (0x3c00)\n";
-    let cases: [(String, &'static str); 8] = [
+    let cases: [(String, &'static str); 6] = [
         (
             format!("{zero}    16x2   %2 = @load_var_buf_flat_pan (%1 (0x0)) (src_type=float16, io location=32 slots=1)\n"),
             "a load_var_buf_flat_pan other than of 32 bits into 32 bits",
@@ -936,16 +936,8 @@ fn each_fragment_intrinsic_refusal_is_by_name() {
         ),
         ("    8      %0 = load_const (0x01)\n                @demote_if (%0 (0x1))\n".into(), "a demote_if of a 1-bit or 8-bit condition"),
         (
-            format!("{bary}{zero}    32x2   %2 = @load_var_buf_pan (%1 (0x0), %0) (src_type=float32, io location=32 slots=1)\n    32     %3 = @ddx (%2.x) (fp-fast-math)\n"),
-            "a derivative of other than one 16-bit lane",
-        ),
-        (
             format!("{half}    16x2   %2 = vec2 %1 (0x3c00), %1 (0x3c00)\n    16x2   %3 = @ddy (%2) (fp-fast-math)\n    16x2   %4 = fadd %3, %3\n"),
-            "a derivative of other than one 16-bit lane",
-        ),
-        (
-            format!("{half}    16     %2 = @ddx (%1 (0x3c00)) (fp-fast-math)\n    16     %3 = fabs %2\n"),
-            "a derivative whose every use ignores its sign (Mesa leaves out the sign fix)",
+            "a derivative of other than one 16-bit or 32-bit lane",
         ),
         (
             "    32     %0 = load_const (0x00000000)\n    8      %1 = load_const (0x01)\n                @store_scratch (%1 (0x1), %0 (0x0)) (align_mul=4, align_offset=0, wrmask=x)\n".into(),
@@ -1054,10 +1046,10 @@ fn a_16_bit_select_on_a_whole_word_is_csel_v2u16() {
     let mut p = prog(&arena).unwrap();
     fs_variant(&mut p, &mut sh, &target0(), &arena).unwrap();
     let ubo = super::super::select::UboLayout::NONE;
-    let out = arena.alloc_filled(MAX_CODE_WORDS, 0u64).unwrap();
+    let mut out = AVec::new();
     let mut layout = fau::Layout::EMPTY;
-    let c = finish_passes_nir(&mut p, &mut layout, true, &ubo, &arena, out, &mut Marks::default()).unwrap();
-    let texts: Vec<String> = out[..c.words]
+    let c = finish_passes_nir(&mut p, &mut layout, true, &ubo, &arena, &mut out, &mut Marks::default()).unwrap();
+    let texts: Vec<String> = out.as_slice()[..c.words]
         .iter()
         .map(|&w| {
             let mut s = String::new();
@@ -1088,10 +1080,15 @@ fn the_frag_coord_state_uniform_is_in_the_block() {
     store::with_scratch(|scratch| {
         let l = super::super::lower_source(SHC_STAGE_FRAGMENT, frag.as_bytes(), &[], scratch).unwrap();
         let wpos = super::super::select::FB_WPOS_Y_TRANSFORM_NAME;
-        let ubo = UboLayout::from_loads(&l.module, &[("u", 0, true), (wpos, 4, false)], &[(0, 2), (4, 2)]).unwrap();
+        let ubo =
+            UboLayout::from_loads(&l.module, &[("u", 0, true), (wpos, 4, false)], &mut [(0, 2), (4, 2)].into_iter())
+                .unwrap();
         assert_eq!(ubo.fau(4), Some(FauWord::FbWposYTransform(0)));
         assert_eq!(ubo.fau(5), Some(FauWord::FbWposYTransform(1)));
-        assert_eq!(UboLayout::from_loads(&l.module, &[(wpos, 0, true)], &[(0, 1)]).err(), Some(MaliError::UniformType));
+        assert_eq!(
+            UboLayout::from_loads(&l.module, &[(wpos, 0, true)], &mut [(0, 1)].into_iter()).err(),
+            Some(MaliError::UniformType)
+        );
     })
     .unwrap();
 }

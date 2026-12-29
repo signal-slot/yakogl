@@ -1,0 +1,327 @@
+
+block0 {
+id(0) wait(0 ) nbb td
+	*         r0 = MOV.i32 fau.x
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.x, fau.x, byte_offset:0
+3c00380034003000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.x
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+800000000 3800340030002c00 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.x
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+1000000000 340030002c002800 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.x
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+1800000000 30002c0028002400 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+2000000000 4400440000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+2800000000 4500450000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+3000000000 4600460000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+3800000000 4700470000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+4000000000 4800480000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+4800000000 4880488000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+5000000000 4900490000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+5800000000 4980498000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+6000000000 4a004a0000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+6800000000 4a804a8000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+7000000000 4b004b0000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+7800000000 4b804b8000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+8000000000 4c004c0000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+8800000000 4c404c4000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+9000000000 4c804c8000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+9800000000 4cc04cc000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+a000000000 4d004d0000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+a800000000 4d404d4000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+b000000000 4d804d8000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+b800000000 4dc04dc000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+c000000000 4e004e0000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+c800000000 4e404e4000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+d000000000 4e804e8000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+d800000000 4ec04ec000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+e000000000 4f004f0000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+e800000000 4f404f4000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+f000000000 4f804f8000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+f800000000 4fc04fc000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+10000000000 5000500000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+10800000000 5020502000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+11000000000 5040504000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+11800000000 5060506000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+12000000000 5080508000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+12800000000 50a050a000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+13000000000 50c050c000000000 
+
+id(0) wait(0 ) nbb osrb td
+	*         r0 = MOV.i32 fau.y
+	+         r1 = MOV.i32 fau.y
+	* NOP
+	+         STORE.i64.tl r0:r1, fau.y, fau.x, byte_offset:0
+13800000000 50e050e000000000 
+
+id(0) wait(0 ) nbb osrb td
+	* NOP
+	+         r0 = MOV.i32 fau.y.b0
+	*         _.h00 = LSHIFT_OR.i32 fau.x, t, t1.b0
+	+ NOP
+	* NOP
+	+         r1:r2 = LOAD.i64.tl t0, fau.x, byte_offset:0
+300000000 
+
+id(0) wait(0 ) nbb td
+	*         _.h00 = LSHIFT_OR.i32 fau.y, t, r0.b0
+	+ NOP
+	* NOP
+	+         r3:r4 = LOAD.i64.tl t0, fau.x, byte_offset:0
+
+id(0) wait(0 ) nbb td
+	* NOP
+	+         r1 = FADD.v2f16 r1, r3
+	*         _.h00 = LSHIFT_OR.i32 fau.x, t, r0.b0
+	+ NOP
+	*         r2 = FADD.v2f16 r2, r4
+	+         r3:r4 = LOAD.i64.tl t0, fau.x, byte_offset:0
+
+id(0) wait(0 ) nbb td
+	*         _.h00 = LSHIFT_OR.i32 fau.y, t, r0.b0
+	+         r1 = FADD.v2f16 r1, r3
+	*         r2 = FADD.v2f16 r2, r4
+	+         r3:r4 = LOAD.i64.tl t0, fau.x, byte_offset:0
+
+id(0) wait(0 6 ) nbb td
+	* NOP
+	+         r0 = FADD.v2f16 r1, r3
+	* NOP
+	+         r1 = FADD.v2f16 r2, r4
+	* NOP
+	+         r60 = ATEST r60, t1.h11, fau.x
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	* NOP
+	+         r48 = BLEND.f16 r0:r1, r60, fau.x, fau.y, _.h00, sr_count:2, sr_count_2:2
+
+}
+slot 0 reads: r0 r1
+
+

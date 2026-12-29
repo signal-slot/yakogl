@@ -70,7 +70,12 @@ families  The not-pass cases of the current state, grouped by cause family.
             rules match it (fnmatch on the case, re.search on its first
             message). A line `@variant <word>` makes the rules after it in
             that file apply to the slices of that variant only (without it a
-            rule applies to every variant). A case two families name is refused (stderr, exit 1),
+            rule applies to every variant). A line `@commit <sha8>...` (one
+            or more hex prefixes of 8 to 40 digits) does the same for the
+            commits that made the slice a case's current state comes from;
+            `@commit -` lifts it again. It lets a rule file outlive the
+            results it describes: a rule for an old commit stays beside the
+            rules for the new one. A case two families name is refused (stderr, exit 1),
             after the view is printed: the rules contradict each other. A
             case no family names is in the view as `unclassified` and listed
             after it (`no family names: ...`), and a rule that matches no case
@@ -108,7 +113,8 @@ LOG = os.path.join(HERE, "log")
 
 # The boards a slice can name (tools/board.sh's names, and the boards run by
 # ssh or by hand); `host` is the host harness, not a board.
-BOARDS = ("am62p", "imx8mp", "x2", "pi4", "reterminal", "pi5", "t6", "imx95", "mp2", "ok3572", "host")
+# imx8mn: the NXP i.MX 8M Nano EVK (issue #7).
+BOARDS = ("am62p", "imx8mp", "x2", "pi4", "reterminal", "pi5", "t6", "imx95", "mp2", "ok3572", "imx8mn", "host")
 STATUSES = ("Pass", "Fail", "NotSupported", "QualityWarning", "CompatibilityWarning",
             "ResourceError", "InternalError", "Crash", "Timeout", "NoResult")
 REQUIRED = ("board", "set", "commit", "date", "result")
@@ -829,12 +835,18 @@ def ordered(slices, times):
     return out
 
 
+GLTEST_NAMED = re.compile(r"^(gl_test\.\d+)\.[^ ]*")
+
+
 def current(slices, times):
-    """{case: (status, value, detail, slice)} newest slice wins"""
+    """{case: (status, value, detail, slice)} newest slice wins. A gl_test
+    case is one key, gl_test.<N>: a slice that read it from a named line
+    (gl_test.<N>.<name>) and one that read it from an unnamed end record
+    (gl_test.<N>) are the same case here; cases.tsv keeps the names."""
     state = {}
     for s in ordered(slices, times):
         for case, (st, val, det) in s.cases.items():
-            state[case] = (st, val, det, s)
+            state[GLTEST_NAMED.sub(r"\1", case)] = (st, val, det, s)
     return state
 
 
@@ -972,9 +984,10 @@ RULE_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*\.txt$")
 
 
 def read_rules(path):
-    """[(family, [globs], regex or None, fixing commit, where, variant)]: a
+    """[(family, [globs], regex or None, fixing commit, where, variant, commits)]: a
     directory of family files (one glob a rule) or one ordered rule file.
-    variant is "" (the rule applies to every variant) or the one it names"""
+    variant is "" (the rule applies to every variant) or the one it names;
+    commits is () (every commit) or the sha prefixes the rule is scoped to"""
     if os.path.isdir(path):
         return read_rule_dir(path)
     rules = []
@@ -990,7 +1003,7 @@ def read_rules(path):
         except re.error as e:
             die("%s line %d: %s" % (path, n, e))
         rules.append((f[0], [g for g in f[1].split(",") if g], rx, f[3] if len(f) > 3 else "",
-                      "%s:%d" % (os.path.relpath(path), n), ""))
+                      "%s:%d" % (os.path.relpath(path), n), "", ()))
     return rules
 
 
@@ -1004,9 +1017,19 @@ def read_rule_dir(path):
         die("%s: no family file" % path)
     for name in names:
         fam, fpath, n_rules, variant = name[:-4], os.path.join(path, name), 0, ""
+        commits = ()
         for n, l in enumerate(open(fpath, encoding="utf-8"), 1):
             l = l.rstrip("\n")
             if not l.strip() or l.startswith("#"):
+                continue
+            if l.startswith("@commit "):  # `@commit <sha8>...`: the rules after it apply to slices of those commits only
+                words = l.split()[1:]
+                if words == ["-"]:
+                    commits = ()
+                elif words and all(re.match(r"^[0-9a-f]{8,40}$", w) for w in words):
+                    commits = tuple(words)
+                else:
+                    die("%s line %d: @commit <sha8>... (hex, 8 to 40 digits) or @commit -" % (fpath, n))
                 continue
             if l.startswith("@"):  # `@variant <word>`: the rules after it apply to that slice variant only
                 variant = l[len("@variant "):] if l.startswith("@variant ") else ""
@@ -1020,7 +1043,7 @@ def read_rule_dir(path):
                 rx = re.compile(f[1]) if len(f) == 2 else None
             except re.error as e:
                 die("%s line %d: %s" % (fpath, n, e))
-            rules.append((fam, [f[0]], rx, "", "%s:%d" % (os.path.relpath(fpath), n), variant))
+            rules.append((fam, [f[0]], rx, "", "%s:%d" % (os.path.relpath(fpath), n), variant, commits))
             n_rules += 1
         if not n_rules:
             die("%s: no rule" % fpath)
@@ -1048,7 +1071,7 @@ def slice_refusals(s, cache):
 
 
 def rule_matches(rule, case, detail):
-    _, globs, rx, _, _, _ = rule
+    _, globs, rx, _, _, _, _ = rule
     return any(fnmatch.fnmatchcase(case, x) for x in globs) and (rx is None or rx.search(detail) is not None)
 
 
@@ -1076,7 +1099,8 @@ def cmd_families(a):
             # the case, is the text a rule's regex reads: dEQP's message only
             # says the shader failed to compile
             text = slice_refusals(s, refusals).get(case, det)
-            hits = [r for r in rules if r[5] in ("", key[2]) and rule_matches(r, case, text)]
+            hits = [r for r in rules if r[5] in ("", key[2])
+                    and (not r[6] or any(s.commit.startswith(c) for c in r[6])) and rule_matches(r, case, text)]
             if one_family:
                 used.update(r[4] for r in hits)
                 names = sorted({r[0] for r in hits})

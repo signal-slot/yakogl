@@ -1,0 +1,30 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x00000000)
+32 %1 = load_const (0x00000001 = 0.000000)
+32 %2 = load_const (0x00000010 = 16)
+32x4 %3 = @load_input (%0 (0x0)) (base=0, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)
+32 %4 = frcp %3.w
+32 %5 = load_const (0xc7000000 = -32768.000000)
+32 %6 = fmax %4, %5 (-32768.000000)
+32 %7 = load_const (0x47000000 = 32768.000000)
+32 %8 = fmin %6, %7 (32768.000000)
+32 %9 = fmul %3.x, %8
+32 %10 = fmul %3.y, %8
+32 %11 = fmul %3.z, %8
+32x3 %12 = @load_ubo (%1 (0x1), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+32x3 %13 = @load_ubo (%1 (0x1), %2 (0x10)) (access=none, align_mul=1073741824, align_offset=16, range_base=0, range=4)
+32 %14 = ffma %9, %12.x, %13.x
+32 %15 = ffma %10, %12.y, %13.y
+32 %16 = ffma %11, %12.z, %13.z
+32 %17 = @load_raw_vertex_id_pan
+32 %18 = @load_instance_id
+32x3 %19 = @lea_attr_pan (%0 (0x0), %17, %18) (src_type=float32, desc_set=0)
+64 %20 = pack_64_2x32 %19.xy
+32 %21 = mov %19.z
+32x4 %22 = vec4 %14, %15, %16, %8
+@store_global_cvt_pan (%22, %20, %21) (src_type=float32, access=none)
+// succs: b1
+block b1:
+}

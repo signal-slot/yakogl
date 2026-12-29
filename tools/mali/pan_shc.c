@@ -14,7 +14,8 @@
  * SPDX-FileCopyrightText: 2019 Red Hat Inc.
  *
  * pan_shc:YakoGL's reference shader tool for the Arm Mali-G610 (Valhall v10,
- * RK3588 / NanoPC-T6). It is an instrument, not a product path: YakoGL's own
+ * RK3588 / NanoPC-T6), and for the Mali-G31 (Bifrost v7, Allwinner H618 /
+ * Orange Pi Zero 2W) with --gpu-id 70930000. It is an instrument, not a product path: YakoGL's own
  * compiler (src/shaderc/online/) is compared with what Mesa makes for the same
  * GL program. It is C only because it is built inside Mesa's tree and calls
  * Mesa's compiler, as tools/v3d/v3d_shc.c does; nothing here ships.
@@ -23,7 +24,8 @@
  * ES 1.00 by tools/mali/glsl2pan.py), turns them into NIR the way Mesa's GL
  * state tracker does for a GL_ARB_gl_spirv program, runs the gallium panfrost
  * driver's shader preparation and compile for both stages, and prints Mesa's
- * Valhall binaries with the facts a driver needs to run them.
+ * binaries (Valhall for arch >= 9, Bifrost clauses for arch 7) with the
+ * facts a driver needs to run them.
  *
  *   pan_shc vs.spv fs.spv [--gpu-id HEX] [--gpu-variant N]
  *           [--prim triangles|lines|points] > out.json 2> disasm.txt
@@ -32,7 +34,9 @@
  * (--blend: Mesa's blend shader of each key, see "blend shaders" below.)
  *
  * stdout: the line "pan_shc: build <yakogl git describe> mesa <version>", then
- * one JSON object. stderr: the Valhall disassembly of every program region.
+ * one JSON object. stderr: the disassembly of every program region
+ * (pan_disassemble, src/panfrost/compiler/pan_compiler.c:343-353: Valhall for
+ * arch >= 9, Bifrost for arch 7).
  *
  * Transcribed from Mesa 26.2.1 (MIT, Copyright Collabora, Arm, Intel and
  * others), each pass cited by file:line where it is called; --blend's
@@ -73,7 +77,6 @@
 #include "util/u_dynarray.h"
 #include "util/u_math.h"
 
-#include "bifrost/valhall/disassemble.h"
 #include "lib/pan_blend.h"
 #include "lib/pan_earlyzs.h"
 #include "panfrost/model/pan_model.h"
@@ -942,16 +945,18 @@ static void print_binary(const struct util_dynarray *bin, const struct region *r
 	printf("]");
 }
 
-/* disassemble_valhall's verbose form prints each instruction's bytes, as
- * pandecode does, and stops at the first all-zero word (the padding). */
+/* pan_disassemble's verbose form prints each instruction's bytes, as
+ * pandecode does (disassemble_valhall for arch >= 9, which stops at the first
+ * all-zero word, the padding; disassemble_bifrost for arch 7, clause by
+ * clause). */
 static void disasm(const char *stage, const struct util_dynarray *bin, const struct region *r,
-		   unsigned nr)
+		   unsigned nr, uint64_t gpu_id)
 {
 	for (unsigned i = 0; i < nr; i++) {
 		fprintf(stderr, "--- %s %s: offset %u, %u bytes\n", stage, r[i].name, r[i].offset,
 			r[i].size);
-		disassemble_valhall(stderr, (const uint8_t *)bin->data + r[i].offset, r[i].size,
-				    true);
+		pan_disassemble(stderr, (const uint8_t *)bin->data + r[i].offset, r[i].size,
+				gpu_id, true);
 	}
 }
 
@@ -1047,6 +1052,8 @@ static void print_earlyzs(const struct pan_earlyzs_lut *lut)
  * stdout: one JSON object a line, the equation as given, work_reg_count and
  * the words; stderr: "--- blend <line>" and the disassembly of each.
  */
+nir_shader *pan_blend_create_shader_v7(const struct pan_blend_state *state, nir_alu_type src0_type,
+				       nir_alu_type src1_type, unsigned rt);
 nir_shader *pan_blend_create_shader_v10(const struct pan_blend_state *state, nir_alu_type src0_type,
 					nir_alu_type src1_type, unsigned rt);
 
@@ -1144,9 +1151,11 @@ static int blend_main(uint64_t gpu_id, uint32_t gpu_variant)
 		state.rts[0].nr_samples = samples;
 		state.rts[0].equation = eq;
 
-		/* pan_blend_cso.c:94-125 */
-		nir_shader *nir = pan_blend_create_shader_v10(
-			&state, src0_type, 0, 0);
+		/* pan_blend_cso.c:94-125; GENX(pan_blend_create_shader) of the
+		 * gpu id's arch (7 or 10, the two builders linked) */
+		nir_shader *nir = pan_arch(gpu_id) == 7
+					  ? pan_blend_create_shader_v7(&state, src0_type, 0, 0)
+					  : pan_blend_create_shader_v10(&state, src0_type, 0, 0);
 		nir->info.num_ubos = PAN_UBO_SYSVALS + 1;
 		nir_shader_intrinsics_pass(nir, lower_blend_constants, nir_metadata_control_flow,
 					   NULL);
@@ -1170,7 +1179,7 @@ static int blend_main(uint64_t gpu_id, uint32_t gpu_variant)
 			printf("%s\"%016" PRIx64 "\"", i ? ", " : "", w[i]);
 		printf("] }\n");
 		fprintf(stderr, "--- blend %s\n", line);
-		disassemble_valhall(stderr, binary.data, binary.size, true);
+		pan_disassemble(stderr, binary.data, binary.size, gpu_id, true);
 		util_dynarray_fini(&binary);
 		ralloc_free(nir);
 		n++;
@@ -1199,9 +1208,11 @@ int main(int argc, char **argv)
 			gpu_id = strtoull(argv[3], NULL, 16);
 		else if (argc != 2)
 			return usage();
-		/* the blend shader builder is per arch; the v10 one is linked */
-		if (pan_arch(gpu_id) != 10) {
-			fprintf(stderr, "pan_shc: --blend builds arch 10 (Mali-G610) programs only\n");
+		/* the blend shader builder is per arch; the v7 and v10 ones are
+		 * linked */
+		if (pan_arch(gpu_id) != 10 && pan_arch(gpu_id) != 7) {
+			fprintf(stderr, "pan_shc: --blend builds arch 10 (Mali-G610) and arch 7 "
+					"(Mali-G31) programs only\n");
 			return 2;
 		}
 		glsl_type_singleton_init_or_ref();
@@ -1215,7 +1226,11 @@ int main(int argc, char **argv)
 	 * pan_model.c:88). gpu_variant is core_features & 0xff
 	 * (panthor_kmod.c:162); the compiler only reads it to pick the model for
 	 * its statistics (bifrost_compile.c:4038-4045, 4943), so it does not
-	 * change a binary. */
+	 * change a binary. A job-manager GPU's id is panfrost's GPU_PROD_ID << 16
+	 * | GPU_REVISION (panfrost_kmod.c:186-188): 0x70930000 is the Mali-G31 of
+	 * the H618 (GPU_ID 0x70930000 read on the board: arch 7, arch minor 0,
+	 * product major 3, r0p0; PAN_PROD_ID(7, 0, 3), pan_model.c:79), whose
+	 * variant is 0 (panfrost has none). */
 	uint64_t gpu_id = 0xa8670005;
 	uint32_t gpu_variant = 0;
 	const char *variant_source = "assumed";
@@ -1240,10 +1255,15 @@ int main(int argc, char **argv)
 			prim);
 		return 2;
 	}
+	/* The driver half above is the same for arch 7 and arch >= 9: the
+	 * forks of pan_shader.c are at arch <= 5 (:173) and arch >= 9 (:190,
+	 * :209, driver_compile below), and the screen caps this tool fixes are
+	 * those of arch >= 6 (pan_screen.c:810-822). Arch 6 and 8 have no
+	 * blend builder linked and no board here. */
 	const unsigned arch = pan_arch(gpu_id);
-	if (arch < 9) {
+	if (arch != 7 && arch < 9) {
 		fprintf(stderr, "pan_shc: gpu id 0x%" PRIx64 " is arch %u; this tool prints "
-				"Valhall (arch >= 9) programs only\n", gpu_id, arch);
+				"Bifrost arch 7 and Valhall (arch >= 9) programs only\n", gpu_id, arch);
 		return 2;
 	}
 	const struct pan_model *model = pan_get_model(gpu_id, gpu_variant);
@@ -1363,8 +1383,12 @@ int main(int argc, char **argv)
 		printf("%s{ \"name\": \"%s\", \"location\": %d, \"records\": [", a ? ", " : "",
 		       attrs[a].name, attrs[a].location);
 		for (unsigned c = 0; c < attrs[a].slots && c < 4; c++) {
+			/* a resource table handle on Valhall; on Bifrost the
+			 * index is the attribute record's (no table) */
 			if (attr_index[a][c] < 0)
 				printf("%snull", c ? ", " : "");
+			else if (arch < 9)
+				printf("%s{ \"index\": %d }", c ? ", " : "", attr_index[a][c]);
 			else
 				printf("%s{ \"index\": %d, \"handle\": \"0x%08x\" }", c ? ", " : "",
 				       attr_index[a][c],
@@ -1444,8 +1468,8 @@ int main(int argc, char **argv)
 	printf(" }\n}\n");
 	fflush(stdout);
 
-	disasm("vs", &vsc.binary, vr, nvr);
-	disasm("fs", &fsc.binary, fr, 1);
+	disasm("vs", &vsc.binary, vr, nvr, gpu_id);
+	disasm("fs", &fsc.binary, fr, 1, gpu_id);
 
 	for (unsigned i = 0; i < vs_un.n; i++)
 		free(vs_un.u[i].name);

@@ -319,6 +319,33 @@ class Draw(unittest.TestCase):
         # a --scratch that is no directory is one usage error, not one ERROR per pair
         self.assertEqual(n.main(["--scratch", os.path.join(DATA, "no-such-dir"), "fbload_fbload"]), 2)
 
+    def test_gpu_args(self):
+        vals, names = n.parse_args(["--gpu", "g31", "alu_*"])
+        self.assertEqual((vals["--gpu"], names), ("g31", ["alu_*"]))
+        self.assertIsNone(n.parse_args(["--gpu", "g52"]))
+        self.assertIsNone(n.parse_args(["--gpu"]))
+
+    def test_gpu_names_are_the_v7_directory(self):
+        names = n.select([], "g31")
+        self.assertTrue(names)
+        for name in names:
+            self.assertTrue(os.path.isfile(os.path.join(DATA, "v7", name + ".nir.sha")))
+            self.assertTrue(os.path.isfile(os.path.join(DATA, name + ".frag")))
+
+    def test_v7_files(self):
+        """The texts --gpu g31 commits: the two prints at the `ssa` point
+        raw, the three at selection normalised, named as the tests read
+        them; a point Mesa did not print is no file."""
+        pts = [("vs", "ssa", ["shader: MESA_SHADER_VERTEX", "x"], "VS\n", []),
+               ("vs.position", "select", ["p"], "POS\n", None),
+               ("vs.varying", "select", ["v"], "VAR\n", None),
+               ("fs", "ssa", ["shader: MESA_SHADER_FRAGMENT"], "FS\n", []),
+               ("fs", "select", ["f"], "FSEL\n", None)]
+        self.assertEqual(n.v7_files(pts), {
+            "vs.ssa.nir": "shader: MESA_SHADER_VERTEX\nx\n", "vs.position.nir": "POS\n",
+            "vs.varying.nir": "VAR\n", "fs.ssa.nir": "shader: MESA_SHADER_FRAGMENT\n", "fs.nir": "FSEL\n"})
+        self.assertNotIn("vs.varying.nir", n.v7_files([p for p in pts if p[0] != "vs.varying"]))
+
     def test_select_names(self):
         self.assertEqual(n.select(["fbload_fbload"]), ["fbload_fbload"])
         names = n.select([])

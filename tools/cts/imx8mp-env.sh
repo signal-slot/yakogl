@@ -20,6 +20,11 @@
 #                           images and logs go to $IMX8MP_OUT/x2/ (IMX8MP_IMG_OUT), so X2 and Verdin images never
 #                           mix; the deqp stage 1 stays in $IMX8MP_OUT (it is board independent). Console: UART2,
 #                           from the sample's board conf, so IMX8MP_CONSOLE=1 (the Verdin's UART3) is refused.
+#                           imx8mn: the NXP i.MX 8M Nano EVK (imx8m_nano_evk/mimx8mn6/a53, driver/boards/nxp/imx8mn_evk;
+#                           the Vivante profile of the crate's vivante-imx8mn feature, Kconfig YAKOGL_VIVANTE_IMX8MN). Its
+#                           images and logs go to $IMX8MP_OUT/imx8mn/ and nowhere else, so an imx8mn build never writes the
+#                           Verdin's or the X2's directories. The board's own devicetree sets the UART2 console; its sample
+#                           settings are IMX8MN_ARGS (CMake arguments, below), and IMX8MP_CONSOLE=1 is refused.
 #                           Unset or empty: nothing changes. Any other value is refused.
 # No credentials are read or written by these scripts.
 
@@ -42,7 +47,15 @@ case "${IMX8MP_BOARD:-}" in
 x2)
 	BOARD=${BOARD:-armadillo_x2/mimx8ml8/a53}
 	IMX8MP_IMG_OUT=${IMX8MP_OUT:-}/x2 ;;
-*) echo "imx8mp: IMX8MP_BOARD must be empty or x2, not '$IMX8MP_BOARD'" >&2; exit 2 ;;
+imx8mn)
+	BOARD=${BOARD:-imx8m_nano_evk/mimx8mn6/a53}
+	IMX8MP_IMG_OUT=${IMX8MP_OUT:-}/imx8mn
+	# What the board needs beyond the samples' files (none of them has a board file for it yet): the GC7000UL
+	# profile of the i.MX 8M Nano, the Vivante driver without the display and the panel console (the console is
+	# UART2, the board's chosen one). driver/boards/check.rows builds the board's gl_test with the same settings.
+	IMX8MN_ARGS=(-DCONFIG_YAKOGL_VIVANTE_IMX8MN=y -DCONFIG_YAKOGL_DRV_DISPLAY_IMX8MP=n
+		-DCONFIG_GC_COMMON_PANEL_CONSOLE=n -DCONFIG_UART_CONSOLE=y) ;;
+*) echo "imx8mp: IMX8MP_BOARD must be empty or x2 (or imx8mn), not '$IMX8MP_BOARD'" >&2; exit 2 ;;
 esac
 
 imx8mp_zephyr_env() {

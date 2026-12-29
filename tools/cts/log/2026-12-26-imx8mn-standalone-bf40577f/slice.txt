@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-26-imx8mn-standalone-bf40577f: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=imx8mn
+set=standalone
+commit=bf40577f714cb53018d988dd6f7138dea789544f
+date=2026-12-26
+result=cases
+scope=gl_test case 266 (offscreen800) alone, booted standalone from the eMMC's FAT partition (mmc 2:1) by /boot.scr in the counted form with 1 boot (docs/standalone-boot.md, NXP i.MX 8M Nano EVK), staged, armed and disarmed by tools/board.sh imx8mn stage/arm/disarm; NXP's Linux restored and booted to its login afterwards

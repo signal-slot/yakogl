@@ -40,6 +40,25 @@ pub struct OwnedLayout {
     pub level: [OwnedLevel; CAP_MIP_LEVELS],
 }
 
+/// Which part of a depth-stencil texel a [`TexelRect`] moves, and so the
+/// texels the GL core hands over or gets back. Read only for a texture the
+/// back end owns as depth (`GlesTextureBind::owned` ==
+/// `GLES_TEXBIND_OWNED_DEPTH`); every other texture moves its texels whole
+/// in its storage format, whatever this says.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TexelAspect {
+    /// The depth alone, as the GL core keeps it: one `f32` a texel (its
+    /// R32F interface). A write keeps the texels' stencil.
+    #[default]
+    Depth,
+    /// The stencil alone: one `u8` a texel. A write keeps the depth.
+    Stencil,
+    /// Both, 8 bytes a texel in GL's `FLOAT_32_UNSIGNED_INT_24_8_REV`
+    /// order: the depth as an `f32`, then a `u32` whose low 8 bits are the
+    /// stencil (the other 24 read 0 and are not written).
+    Both,
+}
+
 /// A rectangle of one layer of one level of a texture, in texels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TexelRect {
@@ -49,6 +68,9 @@ pub struct TexelRect {
     pub y: u32,
     pub w: u32,
     pub h: u32,
+    /// The part of an owned depth texel moved ([`TexelAspect`]); ignored
+    /// for every other texture.
+    pub aspect: TexelAspect,
 }
 
 /// The answers of the build's back end; see the functions of this module,
@@ -71,12 +93,52 @@ pub struct BackendHooks {
     pub write_texels: unsafe fn(b: &GlesTextureBind, r: &TexelRect, src: *const u8, src_pitch: u32),
     /// [`read_texels`].
     pub read_texels: unsafe fn(b: &GlesTextureBind, r: &TexelRect, dst: *mut u8, dst_pitch: u32),
+    /// The open frame a context switch sets aside ([`OpenFrameHooks`]).
+    pub open_frame: OpenFrameHooks,
+    /// [`index_bounds`].
+    pub index_bounds: fn() -> bool,
     /// [`renderer`].
     #[cfg(feature = "gpu-mali")]
     pub renderer: fn() -> &'static [u8],
     /// [`rig_reset`].
     #[cfg(feature = "host-test")]
     pub rig_reset: fn(),
+}
+
+/// What the GL core asks a back end that can set an open frame aside at
+/// `eglMakeCurrent` and submit it when something depends on it
+/// (docs/notes/egl-open-frame-across-make-current.md). The PowerVR's;
+/// every other back end answers [`OpenFrameHooks::NONE`], and the switch
+/// submits the frame as before. See the functions of this module, one per
+/// entry.
+pub struct OpenFrameHooks {
+    /// [`set_parking`].
+    pub set_parking: fn(on: bool) -> bool,
+    /// [`open_frame_target`].
+    pub open_frame_target: fn() -> u64,
+    /// [`park_frame`].
+    pub park_frame: fn() -> bool,
+    /// [`flush_recorded`].
+    pub flush_recorded: fn() -> Option<i32>,
+    /// [`kick_parked`].
+    pub kick_parked: fn(kick: u32) -> bool,
+    /// [`submit_parked`].
+    pub submit_parked: fn(),
+    /// [`last_kick`].
+    pub last_kick: fn() -> Option<u32>,
+}
+
+impl OpenFrameHooks {
+    /// A back end that keeps one open frame and never sets it aside.
+    pub const NONE: OpenFrameHooks = OpenFrameHooks {
+        set_parking: |_| false,
+        open_frame_target: || 0,
+        park_frame: || false,
+        flush_recorded: || None,
+        kick_parked: |_| false,
+        submit_parked: || {},
+        last_kick: || None,
+    };
 }
 
 #[cfg(not(test))]
@@ -201,8 +263,8 @@ pub fn window_msaa() -> bool {
 /// (6 for a cube, the depth of a 3D texture, 1 for 2D) and level count?
 /// `None`: the GL core lays the texture out as its linear chain, as it does
 /// for every texture of a back end that answers nothing else (the V3D, the
-/// PowerVR, the Mali, and the GC7000 until docs/notes/gc-tiled-storage.md
-/// item tiled-alloc-upload; a mock table's build too). `Some`: the GL core
+/// PowerVR, the Mali, and the GC7000 while `vivante::owned::enabled` is off,
+/// docs/notes/gc-tiled-storage.md; a mock table's build too). `Some`: the GL core
 /// allocates `bytes` on `align`, takes each level's offset from the layout,
 /// and moves the texture's texels only through [`write_texels`] and
 /// [`read_texels`] ("owned", `gl::texture::owned_layout_of`).
@@ -243,6 +305,80 @@ pub unsafe fn write_texels(b: &GlesTextureBind, r: &TexelRect, src: *const u8, s
 pub unsafe fn read_texels(b: &GlesTextureBind, r: &TexelRect, dst: *mut u8, dst_pitch: u32) {
     // SAFETY: the caller's contract is the entry's.
     unsafe { (hooks().read_texels)(b, r, dst, dst_pitch) }
+}
+
+/// Turn the parking of open frames on or off in the back end. True: the
+/// back end parks (the PowerVR). False: it cannot, and the GL core leaves
+/// its own switch off.
+pub fn set_parking(on: bool) -> bool {
+    (hooks().open_frame.set_parking)(on)
+}
+
+/// The address of colour attachment 0 of the frame the back end is
+/// recording, when that frame could be parked now (0: none). The GL core
+/// parks only a frame whose address is the storage of a texture of the
+/// outgoing context's share group.
+pub fn open_frame_target() -> u64 {
+    (hooks().open_frame.open_frame_target)()
+}
+
+/// Set the frame being recorded aside instead of submitting it. False,
+/// with nothing changed: the back end cannot (its limits, the note's
+/// list), and the caller submits as before.
+pub fn park_frame() -> bool {
+    (hooks().open_frame.park_frame)()
+}
+
+/// Submit the frame being recorded and leave a parked one alone: the
+/// submit of `eglSwapBuffers`. With nothing parked this is the installed
+/// table's flush.
+pub fn flush_recorded() -> i32 {
+    (hooks().open_frame.flush_recorded)().unwrap_or_else(crate::backend::flush)
+}
+
+/// Is `kick` a number the parked frame was recorded under? A stamp with
+/// such a number is kept when another frame's draw would restamp the
+/// object, and a draw that depends on what carries it has the parked frame
+/// submitted first ([`submit_parked`]).
+pub fn kick_parked(kick: u32) -> bool {
+    kick != 0 && (hooks().open_frame.kick_parked)(kick)
+}
+
+/// Submit the parked frame, before the thing the GL core found to depend
+/// on it. Nothing with nothing parked.
+pub fn submit_parked() {
+    (hooks().open_frame.submit_parked)()
+}
+
+/// The number of the kick the back end will submit next when nothing
+/// submitted is skipped: one past the last kick submitted. On a back end
+/// that never parks this is `backend::kick_id()`; with a frame parked,
+/// `kick_id()` is past the number taken out for it.
+pub fn next_kick() -> u32 {
+    match (hooks().open_frame.last_kick)() {
+        Some(last) => last.wrapping_add(1),
+        None => crate::backend::kick_id(),
+    }
+}
+
+/// Does the back end need the smallest and the largest index of an indexed
+/// draw whose indices it reads in place from an element buffer
+/// ([`crate::backend::GlesDraw::index_bounds_valid`])? A job-manager
+/// Mali (arch 7) does: its vertex job shades the vertices from the smallest
+/// index to the largest, as Mesa's job-manager draw does from its per-buffer
+/// min/max cache (`panfrost_get_index_buffer_bounded`). The GL core then
+/// finds them through its own cache of them (`gl::index_bounds`), one CPU
+/// pass over a draw's indices until a write to the buffer drops them. A
+/// back end that answers no ([`no_index_bounds`]) pays nothing: no pass, no
+/// cache.
+pub fn index_bounds() -> bool {
+    (hooks().index_bounds)()
+}
+
+/// [`BackendHooks::index_bounds`] of a back end that reads an element
+/// buffer in place without its bounds.
+pub fn no_index_bounds() -> bool {
+    false
 }
 
 /// `GL_RENDERER` on the Mali, NUL-terminated: the string of the model the
@@ -303,6 +439,8 @@ pub(crate) mod stand_in {
 
     static NARROW_LA_NOW: AtomicBool = AtomicBool::new(NARROW_LA);
     static WINDOW_MSAA_NOW: AtomicBool = AtomicBool::new(WINDOW_MSAA);
+    /// The index bounds: no back end asks under a mock table.
+    static INDEX_BOUNDS_NOW: AtomicBool = AtomicBool::new(false);
 
     /// The back end's narrow luminance/alpha switch, as its test knob sets
     /// it (`pvr_debug_set_narrow_la`, `gc_debug_set_narrow_la`); the next
@@ -319,10 +457,17 @@ pub(crate) mod stand_in {
         WINDOW_MSAA_NOW.store(on, Ordering::Relaxed);
     }
 
+    /// A back end that asks for an in-place indexed draw's index bounds
+    /// (the Mali's arch-7 path); the next rig puts the default back.
+    pub(crate) fn set_index_bounds(on: bool) {
+        INDEX_BOUNDS_NOW.store(on, Ordering::Relaxed);
+    }
+
     #[cfg(feature = "host-test")]
     fn rig_reset() {
         NARROW_LA_NOW.store(NARROW_LA, Ordering::Relaxed);
         WINDOW_MSAA_NOW.store(WINDOW_MSAA, Ordering::Relaxed);
+        INDEX_BOUNDS_NOW.store(false, Ordering::Relaxed);
     }
 
     pub(super) static HOOKS: BackendHooks = BackendHooks {
@@ -334,6 +479,8 @@ pub(crate) mod stand_in {
         owned_layout: super::owns_no_layout,
         write_texels: super::no_texels_written,
         read_texels: super::no_texels_read,
+        open_frame: super::OpenFrameHooks::NONE,
+        index_bounds: || INDEX_BOUNDS_NOW.load(Ordering::Relaxed),
         #[cfg(feature = "gpu-mali")]
         renderer: || b"Arm Mali (YakoGL)\0",
         #[cfg(feature = "host-test")]

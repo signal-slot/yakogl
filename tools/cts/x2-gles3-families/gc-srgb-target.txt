@@ -5,6 +5,7 @@
 # GL-core half fixed on main, neither in the 05769bf2 images: 1a3d6a91 reads an SRGB8_ALPHA8 renderbuffer in the PE's B,G,R,A order (glReadPixels, glBlitFramebuffer), as RGBA8; the commit that adds tests/gc_srgb_target.rs makes an SRGB8_ALPHA8 texture level take that order on its first draw (src/gl/texture.rs take_pe_order), so the tex2d/tex2darray/tex3d/texcube read-back, blit and sample see red as red. The blit's sRGB decode and encode were on main before (src/gl/blit.rs). Left for the board: the PE's encode and its blend in linear space (docs/es3/srgb.md B1, B4); rerun on the X2 before narrowing.
 # issue: none yet
 # Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+@commit 5b091df8
 dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_r16f
 dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_r8
 dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rg16f

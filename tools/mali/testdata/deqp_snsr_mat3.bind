@@ -1,0 +1,12 @@
+# glBindAttribLocation of the draw, as dEQP's BindMaxAliasingAttributeTest binds: a_i and a_{i+16} at one location,
+# from 16 - size down in steps of size (glsAttributeLocationTests.cpp:907-917; GL_MAX_VERTEX_ATTRIBS 16)
+a_0 13
+a_16 13
+a_1 10
+a_17 10
+a_2 7
+a_18 7
+a_3 4
+a_19 4
+a_4 1
+a_20 1

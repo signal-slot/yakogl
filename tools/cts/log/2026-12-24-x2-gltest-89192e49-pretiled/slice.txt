@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-24-x2-gltest-89192e49-pretiled: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gltest
+commit=89192e49119262e7de6da634ae10cf27fa3a0db6
+date=2026-12-24
+result=cases
+variant=pretiled
+scope=gl_test, the default case list (49 cases), before the tiled-storage change (the derived tiled twin still active), booted by U-Boot from the eMMC (uboot-mmc), measured on the Armadillo-X2 in place of the Verdin i.MX8MP

@@ -1,0 +1,73 @@
+
+block0 {
+id(0) wait(0 ) nbb td
+	* NOP
+	+         r2:r3 = LD_VAR_IMM.v4.store.f16.center fau.y, index:2
+
+id(0) wait(0 ) nbb td
+	* NOP
+	+         r6:r7 = LD_VAR_IMM.v4.store.f16.center fau.y, index:3
+
+id(0) wait(0 ) nbb td
+	* NOP
+	+         r1 = FADD.v2f16 r5, r1
+	*         r0 = FADD.v2f16 r4, r0
+	+         r2 = FADD.v2f16 t, r2
+	*         r3 = FADD.v2f16 r1, r3
+	+         r8 = MOV.i32 fau.x
+	*         r6 = FADD.v2f16 r2, r6
+	+         _.h00 = ICMP.s32.m1.lt fau.x, t1
+	*         r7 = FADD.v2f16 r3, r7
+	+         r9 = SWZ.v2i16 t1.h00
+	* NOP
+	+         r6 = MUX.v2i16.int_zero r6, fau.y, t1
+7e007e0000000004 
+
+id(0) nbb td
+	*         r7 = CSEL.v2i16.eq r9, t, r7, fau.y
+	+         _.h00 = ICMP.s32.m1.lt fau.x, r8
+	* NOP
+	+         r9 = SWZ.v2i16 t1.h00
+	* NOP
+	+         r2 = MUX.v2i16.int_zero r2, r6, t1
+	* NOP
+	+         r3 = MUX.v2i16.int_zero r3, r7, r9
+	* NOP
+	+         _.h00 = ICMP.s32.m1.lt fau.y, r8
+	* NOP
+	+         r6 = SWZ.v2i16 t1.h00
+	* NOP
+	+         r0 = MUX.v2i16.int_zero r0, r2, t1
+	* NOP
+	+         r1 = MUX.v2i16.int_zero r1, r3, r6
+7e007e0000000003 200000000 
+
+id(0) wait(6 ) nbb td
+	* NOP
+	+         _.h00 = ICMP.s32.m1.lt fau.y, r8
+	* NOP
+	+         r2 = SWZ.v2i16 t1.h00
+	* NOP
+	+         r0 = MUX.v2i16.int_zero r4, r0, t1
+	* NOP
+	+         r1 = MUX.v2i16.int_zero r5, r1, r2
+	* NOP
+	+         _.h00 = ICMP.s32.m1.lt fau.x, r8
+	* NOP
+	+         r2 = SWZ.v2i16 t1.h00
+	* NOP
+	+         r1 = MUX.v2i16.int_zero fau.x, r1, t1
+	* NOP
+	+         r60 = ATEST r60, t1.h11, fau.x
+100000000 
+
+id(0) wait(0 6 7 ) nbb r_uncond td
+	* NOP
+	+         r0 = MUX.v2i16.int_zero fau.x, r0, r2
+	* NOP
+	+         r48 = BLEND.f16 r0:r1, r60, fau.x, fau.y, _.h00, sr_count:2, sr_count_2:2
+
+}
+slot 0 reads: r0 r1
+
+

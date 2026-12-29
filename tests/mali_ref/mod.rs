@@ -41,6 +41,17 @@
 //!   [`refusal_change`]: a shape no lowering takes yet is refused as a gap
 //!   or compiles (compared with its reference, when it has one, and the
 //!   verdict printed); a gap that closes is never a failure.
+//! * [`unlowered_change`] / [`assert_unlowered`]: a reference a test does
+//!   not list as lowered (its REFUSED list) compiles byte-equal (printed:
+//!   move it to LOWERED), compiles to other words only when marked
+//!   [`Product::Differs`], or is refused as a gap ([`is_gap`]; the text is
+//!   printed, never compared). A test never pins which gap refuses a
+//!   program, nor that a program is still refused: each such pin was a
+//!   fact that two parallel compiler changes shared, and a change that
+//!   moved a program forward broke the other's test. Main was red four
+//!   times in four days that way (issue #33791). A REFUSED row keeps what
+//!   refused it when written, printed only. A refusal by construction (a
+//!   table's limit) is [`assert_refused`]'s, whose text is a contract.
 //! * [`assert_contract`] / [`assert_contract_with`]: the contract of a
 //!   family of references, every one on disk of a prefix: the byte-equal
 //!   ones stay byte-equal, the compiling ones keep compiling, and every
@@ -311,7 +322,14 @@ pub fn route_without_loop_cap(vs_src: &str, fs_src: &str) -> Option<Route> {
 
 fn route_one(vs_src: &str, fs_src: &str, cap: bool) -> Route {
     /* the compiler's scratch arena and record cache are process-wide, and
-     * the test harness runs tests on threads: one pair at a time */
+     * the test harness runs tests on threads: one pair at a time. The
+     * library's re-entrant lock first (every compile takes it inside), so
+     * that a test that holds it around its own compiles (a target of many
+     * modules in one process, issue #33182) and this pair take their locks
+     * in one order, and the forget below never runs beside another thread's
+     * compile */
+    #[cfg(feature = "host-test")]
+    let _serial = yakogl::shaderc::online::store::test_lock();
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|p| p.into_inner());
     yakogl::shaderc::online::backend::forget_compiled();
@@ -657,6 +675,17 @@ pub const STRUCT_VALUES: &[&str] = &[
     "deqp_intvalvs_rnd2",
     "deqp_intvalvs_rnd64",
     "deqp_intvalvs_rnd83",
+    "deqp_snir_fagg_uapi_random_81",
+    "deqp_snsx_light_16dir_vs",
+    "deqp_snsx_light_16omni_vs",
+    "deqp_snsx_light_4dir_vs",
+    "deqp_snsx_light_4omni_vs",
+    "deqp_snsy_light1omni",
+    "deqp_snsy_light4dir",
+    "deqp_snsy_light4omni",
+    "deqp_snsy_light6omni",
+    "deqp_snsy_light8dir",
+    "deqp_snsy_light8omni",
     "deqp_structmember_uniform_struct",
     "deqp_structmember_uniform_struct_partial",
     "deqp_structmember_uniform_struct_partial_vec4",
@@ -985,19 +1014,66 @@ pub fn assert_gap_or_compiles_ref(name: &str, gap: &str) {
 pub fn refusal_change(name: &str, gap: &str) -> Option<String> {
     match outcome(name) {
         Err(e) if e.contains(gap) => None,
+        got => unlowered_change(name, &got, Product::Differs, gap),
+    }
+}
+
+/// What the product gives for a program a test does not list as lowered,
+/// as the test marks it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Product {
+    /// Not measured to compile to other words: compiled, its words must be
+    /// Mesa's.
+    Equal,
+    /// Measured to compile to other words than Mesa's when the test was
+    /// written: other words are no failure; Mesa's are printed.
+    Differs,
+}
+
+/// What a program not in a test's LOWERED list gives, as a failure or
+/// None. `got` is its [`Outcome`] (the product's or a path's). Compiled
+/// byte-equal: printed ("move it to LOWERED"), None. Compiled to other
+/// words: a failure, unless `product` is [`Product::Differs`]. Refused: the
+/// refusal must be a gap ([`is_gap`]); its text is printed with `was`, what
+/// refused it when the test was written, and never compared. So a program
+/// not lowered yet never compiles to wrong words, and no test pins which gap
+/// refuses it or that it is still refused (issue #33791).
+pub fn unlowered_change(name: &str, got: &Outcome, product: Product, was: &str) -> Option<String> {
+    match got {
         Ok(d) if d.is_empty() => {
-            println!("{name}: compiles byte-equal now (was refused: {gap}); remove its #[ignore] and its pin");
+            println!("{name}: compiles now, equal: move it to LOWERED (was: {was})");
             None
         }
-        Ok(d) => {
-            println!("{name}: compiles now (was refused: {gap}), not byte-equal: {}", d[0]);
+        Ok(d) if product == Product::Differs => {
+            println!("{name}: compiles, not equal, as marked (was: {was}): {}", d[0]);
             None
         }
-        Err(e) if !is_gap(&e) => Some(format!("{name}: refused with no gap's message: {e}")),
-        Err(e) => {
-            println!("{name}: refused at another gap than {gap:?}: {e}");
+        Ok(d) => Some(format!("{name}: compiles to other words than its reference:\n  {}", d.join("\n  "))),
+        Err(e) if is_gap(e) => {
+            println!("{name}: refused: {e} (was: {was})");
             None
         }
+        Err(e) => Some(format!("{name}: refused with no gap's message: {e}")),
+    }
+}
+
+/// [`unlowered_change`] as a panic.
+pub fn assert_unlowered(name: &str, got: &Outcome, product: Product, was: &str) {
+    if let Some(m) = unlowered_change(name, got, product, was) {
+        panic!("{m}");
+    }
+}
+
+/// The shader NIR path's refusal as a gap's text: a pass that declines a
+/// shape (`PassError::Refused`, never another result, nir/mod.rs) is a gap,
+/// `<pass>: <shape> is not lowered yet`; a core error is its `MaliError`'s
+/// text, which [`is_gap`] reads as any other.
+#[cfg(feature = "mali-shader-nir")]
+pub fn path_refusal(e: yakogl::shaderc::online::mali::snir::PassError) -> String {
+    use yakogl::shaderc::online::mali::snir::PassError;
+    match e {
+        PassError::Refused { pass, shape } => format!("{pass}: {shape} {GAP_SUFFIX}"),
+        PassError::Mali(e) => format!("{e:?}"),
     }
 }
 
@@ -1058,12 +1134,21 @@ pub fn assert_held(name: &str, gap: &str) {
 /// `every_gap_has_its_own_message_of_the_not_lowered_class`).
 pub const GAP_SUFFIX: &str = "is not lowered yet";
 
+/// The message of `MaliError::OutOfScratch`, a capacity gap too.
+pub const SCRATCH_MESSAGE: &str = "Valhall: the scratch arena ran out";
+
 /// A refusal is a gap: every line of its log ends with [`GAP_SUFFIX`], a
 /// link's line followed by the varying it names (`('v')`). A back-end
 /// defect (`Defect(..)`) or any other text is not.
 pub fn is_gap(refusal: &str) -> bool {
     refusal.split(" / ").all(|line| {
         let line = line.trim_end();
+        // The scratch arena running out is a capacity limit of the back
+        // end, as the old walks' node-table gaps are; the shader NIR path
+        // reports it with this one message (`MaliError::OutOfScratch`).
+        if line == SCRATCH_MESSAGE {
+            return true;
+        }
         let line = match line.strip_suffix("')").and_then(|l| l.rsplit_once(" ('")) {
             Some((text, _)) => text,
             None => line,
@@ -1094,8 +1179,9 @@ pub fn assert_contract(prefix: &str, lowered: &[&str], differs: &[&str]) {
 /// compiles, and every reference on disk compiles or is refused as a gap
 /// ([`is_gap`]): never a back-end defect, never a panic. A name in the
 /// lists is with or without `prefix`. `outcome` gets the whole name. A
-/// refused reference that compiles, or one of `differs` that is
-/// byte-equal, is an improvement: printed, not a failure.
+/// refused reference that compiles is an improvement: printed, not a
+/// failure. One of `differs` that is byte-equal fails the contract (move it
+/// to `lowered`), except on the shader NIR path, where it is printed.
 pub fn assert_contract_with(prefix: &str, lowered: &[&str], differs: &[&str], outcome: impl Fn(&str) -> Outcome) {
     let full = |n: &str| if n.starts_with(prefix) { n.to_string() } else { format!("{prefix}{n}") };
     let lowered: Vec<String> = lowered.iter().map(|n| full(n)).collect();
@@ -1123,11 +1209,13 @@ pub fn assert_contract_with(prefix: &str, lowered: &[&str], differs: &[&str], ou
             Ok(d) if lowered.contains(name) && !d.is_empty() => {
                 broken.push(format!("{name}: no longer byte-equal: {}", d[0]));
             }
-            // A warning for now: the tests named in the handoff of
-            // ref-differs-stale still hold such entries. Once they are moved
-            // to LOWERED, push this onto `broken` so it fails.
+            // On the shader NIR path an entry may be byte-equal while the
+            // default path still differs: it is not stale then.
+            Ok(d) if d.is_empty() && differs.contains(name) && cfg!(feature = "mali-shader-nir") => {
+                println!("{name}: is in DIFFERS and byte-equal on the shader NIR path")
+            }
             Ok(d) if d.is_empty() && differs.contains(name) => {
-                eprintln!("warning: {name}: is in DIFFERS but is now byte-equal to its reference: move it to LOWERED")
+                broken.push(format!("{name}: is in DIFFERS but is now byte-equal to its reference: move it to LOWERED"))
             }
             Ok(d) if d.is_empty() && !lowered.contains(name) => println!("{name}: compiles byte-equal"),
             Ok(_) if !lowered.contains(name) && !differs.contains(name) => println!("{name}: compiles"),

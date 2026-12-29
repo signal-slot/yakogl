@@ -1350,6 +1350,18 @@ fn a_return_inside_a_loop_takes_nir_lower_returns_flag() {
     assert!(ours.contains("break"), "{ours}");
 }
 
+/// A void function's return before its end is nir_lower_returns' flag,
+/// false at the callee's top and true at the return, the rest under it
+/// (byte-equal to Mesa in tests/mali_snir/snrf.rs).
+#[test]
+fn a_void_function_s_early_return_is_predicated() {
+    let src = "precision highp float; precision highp int; uniform vec4 u; varying vec4 v; \
+               void f(float x) { gl_FragColor = u; if (x > 0.5) return; gl_FragColor = vec4(x); } void main() { f(u.x); }";
+    let ours = at_ssa(SHC_STAGE_FRAGMENT, src, &hand_partner(SHC_STAGE_FRAGMENT, src));
+    let ours = ours.unwrap_or_else(|e| panic!("{src}: refused: {e}"));
+    assert!(ours.contains("= load_const (true)") && ours.contains("= load_const (false)"), "{ours}");
+}
+
 /// The calls the translation does not build are refused by name.
 #[test]
 fn call_shapes_outside_the_rules_are_refused_by_name() {
@@ -1357,15 +1369,18 @@ fn call_shapes_outside_the_rules_are_refused_by_name() {
         std::format!("precision highp float; precision highp int; uniform vec4 u; varying vec4 v; {decls} void main() {{ {body} }}")
     };
     let cases: &[(String, &str)] = &[
-        /* do_lower_jumps moves one of two returns out of the if */
+        /* a value's early return whose return_tmp nothing reads */
         (
-            fs("float f(float x) { if (x > 0.5) return x; else return 0.0; }", "gl_FragColor = vec4(f(u.x));"),
-            "an if whose two branches return",
+            fs("float f(float x) { if (x > 0.5) return 1.0; gl_FragColor = vec4(x); return 0.0; }", "f(u.x);"),
+            "a function that returns a value before its end, called as a statement",
         ),
-        /* no return_tmp in a void function's early return */
+        /* a structure's return_tmp stored at two places */
         (
-            fs("void f(float x) { if (x > 0.5) return; gl_FragColor = vec4(x); }", "f(u.x);"),
-            "a return before the end of a void function",
+            fs(
+                "struct S { float a; vec2 b; }; S f(float x) { if (x > 0.5) return S(x, u.xy); return S(1.0, u.yz); }",
+                "S s = f(u.x); gl_FragColor = vec4(s.a, s.b, 1.0);",
+            ),
+            "a function that returns a structure or an array before its end",
         ),
         /* the front end folds a constant argument through the parameter */
         (
@@ -1375,11 +1390,13 @@ fn call_shapes_outside_the_rules_are_refused_by_name() {
             ),
             "a parameter's read no operation takes",
         ),
-        /* glsl_to_nir derefs a sampler argument's uniform at the call */
+        /* the sampler parameter is the uniform's deref (user_calls.rs,
+         * tests/mali_snir_params.rs); the look-up grafted into the result
+         * reads the coordinate parameter's local (tex.rs) */
         (
             fs("vec4 look(sampler2D t, vec2 p) { return texture2D(t, p); }", "gl_FragColor = look(s, v.xy);")
                 .replace("uniform vec4 u;", "uniform vec4 u; uniform sampler2D s;"),
-            "a sampler parameter",
+            "a grafted right-hand side whose look-up reads a local",
         ),
         /* GLSL's inout_tmp */
         (
@@ -1397,11 +1414,6 @@ fn call_shapes_outside_the_rules_are_refused_by_name() {
         (
             fs("float f(float x) { gl_FragColor = vec4(x); }", "f(u.x);"),
             "a function that ends without returning a value",
-        ),
-        /* do_rebalance_tree of an integer sum */
-        (
-            fs("int s(ivec4 a) { return a.x + a.y + a.z + a.w; }", "gl_FragColor = vec4(float(s(ivec4(v))));"),
-            "three or more additions or multiplications in a chain",
         ),
         /* a vec_ctor in a condition stays a variable */
         (

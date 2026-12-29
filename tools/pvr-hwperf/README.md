@@ -26,6 +26,13 @@ Q2: frame <n>: <cause1|cause2|insufficient data>: ...     (one per re-posted fra
 It needs the kick lines with `post_ns`, `start_ns` and `end_ns`, and the
 glmark2 per-frame markers for Q2. Without the option the output is unchanged.
 
+Each Q2 line says whether the kick that signals the waited fence was running
+at the re-post (the fence was late; the re-post did not unblock it), idle (not
+started; the re-post came first) or finished, and `Q2 summary:` counts each.
+A drain that printed the driver's cap of 80 kick lines for more tasks lost
+kicks: the drain table warns, Q1 is `insufficient data` or `lower bound:`, and
+the Q2 lines of that frame start `lower bound` or `insufficient data`.
+
 `--core-mhz` is the GPU core clock (default 800, `PVR_CORE_CLOCK_HZ`,
 `driver/src/pvr_fw_boot.c:283`). The microseconds are recomputed from the raw
 ticks at that clock (1 tick = 256 core clocks, `CLOCKS_PER_TICK` and
@@ -219,7 +226,7 @@ neither prints a kick table. It checks a negative start-minus-prev-end, a
 `ufo_fail` that is not a number and a frame with no end marker on a short
 log of its own, and the per-context table's other-lane column, a line
 without `ctx` or without a span and a `ctx` that is not `0x<hex>` or `none`
-on another. `decode_selftest.sh` compares the decoder's
+on another. It decodes `q2-running.log`, `q2-idle.log` and `q2-capped.log` (fence kick running or idle at the re-post, and a drain that hit the 80-kick cap). `decode_selftest.sh` compares the decoder's
 output with `tools/testdata/pvr-hwperf/expected.txt` (its `# SPDX-` lines
 aside; `expected-open.txt` is the same with `--open-questions`), reads the log from stdin as well, checks `--core-mhz 720`, the busy
 line and the `busy_cut` warning, and checks the exit status of a log with no

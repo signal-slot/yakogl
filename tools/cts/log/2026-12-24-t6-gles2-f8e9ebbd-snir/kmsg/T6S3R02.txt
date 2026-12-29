@@ -1,0 +1,4 @@
+[34815.278003] systemd-journald[544]: Received client request to flush runtime journal.
+[34815.371276] systemd-journald[544]: Rotating system journal. (Dropped 6 similar message(s))
+[34815.442616] systemd-journald[544]: Rotating system journal.
+[34815.509689] systemd-journald[544]: Rotating system journal.

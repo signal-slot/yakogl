@@ -227,8 +227,12 @@ pub const MAX_SYSVAL_COUNT: usize = 32;
 /// (pan_context.h:291-292); `PAN_SYSVAL(type, 0)` is the type itself.
 pub const PAN_SYSVAL_VIEWPORT_SCALE: u32 = 1;
 pub const PAN_SYSVAL_VIEWPORT_OFFSET: u32 = 2;
+/// `PAN_SYSVAL_TEXTURE_SIZE` (pan_context.h:293).
+pub const PAN_SYSVAL_TEXTURE_SIZE: u32 = 3;
 /// `PAN_SYSVAL_BLEND_CONSTANTS` (pan_context.h:305).
 pub const PAN_SYSVAL_BLEND_CONSTANTS: u32 = 16;
+/// `PAN_SYSVAL_VERTEX_INSTANCE_OFFSETS` (pan_context.h:303).
+pub const PAN_SYSVAL_VERTEX_INSTANCE_OFFSETS: u32 = 14;
 
 /// `struct panfrost_sysvals`: the sysval of each vec4 of UBO 1, in the
 /// order the pass met them.
@@ -258,12 +262,14 @@ impl Sysvals {
 }
 
 /// `sysval_for_intrinsic` (pan_nir_lower_sysvals.c:38-133) for the
-/// intrinsics the generated table has: the viewport ones. The others are
-/// not in [`NirIntrinsic`], so no shader here holds them.
+/// intrinsics the generated table has: the viewport ones and the vertex
+/// offset of `pan_nir_lower_vertex_id` (:70-71, at offset 0). The others
+/// are not in [`NirIntrinsic`], so no shader here holds them.
 fn sysval_for_intrinsic(op: NirIntrinsic) -> Option<u32> {
     match op {
         NirIntrinsic::LoadViewportScale => Some(PAN_SYSVAL_VIEWPORT_SCALE),
         NirIntrinsic::LoadViewportOffset => Some(PAN_SYSVAL_VIEWPORT_OFFSET),
+        NirIntrinsic::LoadRawVertexOffsetPan => Some(PAN_SYSVAL_VERTEX_INSTANCE_OFFSETS),
         _ => None,
     }
 }
@@ -289,12 +295,9 @@ pub fn lower_sysvals(sh: &mut Shader, sysvals: &mut Sysvals) -> R<bool> {
         for i in sh.block_instrs(b) {
             match sh.instr(i).kind {
                 Kind::Intrinsic { op, .. } => uses |= sysval_for_intrinsic(op).is_some(),
-                Kind::Tex(n) if sh.tex(n).op == TexOp::Txs => {
-                    return Err(PassError::Refused {
-                        pass: "panfrost_nir_lower_sysvals",
-                        shape: "a texture size query (the TEXTURE_SIZE sysval)",
-                    })
-                }
+                /* a txs reaches here below arch 9 only: va_lower_tex_query
+                 * lowers it before on v9 and up */
+                Kind::Tex(n) if sh.tex(n).op == TexOp::Txs => uses = true,
                 _ => {}
             }
         }
@@ -307,8 +310,21 @@ pub fn lower_sysvals(sh: &mut Shader, sysvals: &mut Sysvals) -> R<bool> {
         /* the first slot is the blend constants' (:250-254) */
         sysvals.lookup(PAN_SYSVAL_BLEND_CONSTANTS)?;
     }
-    intrinsics_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| -> R<bool> {
-        let Kind::Intrinsic { op, .. } = sh.instr(i).kind else { return Ok(false) };
+    instructions_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| -> R<bool> {
+        let op = match sh.instr(i).kind {
+            Kind::Intrinsic { op, .. } => op,
+            Kind::Tex(n) if sh.tex(n).op == TexOp::Txs => {
+                /* PAN_SYSVAL(TEXTURE_SIZE, PAN_TXS_SYSVAL_ID(texture_index,
+                 * nir_tex_instr_dest_size - is_array, is_array)) (:197-210);
+                 * the LOD is not read ("XXX: This is broken for dynamic
+                 * indexing") */
+                let t = *sh.tex(n);
+                let dim = sh.def(sh.instr(i).def).comps as u32 - t.is_array as u32;
+                let id = t.texture_index | dim << 7 | (t.is_array as u32) << 9;
+                return sysval_load(sh, i, sysvals, id << 16 | PAN_SYSVAL_TEXTURE_SIZE, 0);
+            }
+            _ => return Ok(false),
+        };
         if op == NirIntrinsic::LoadUbo {
             /* remap_load_ubo */
             let old_idx = sh.instr_src(i, 0);
@@ -322,31 +338,38 @@ pub fn lower_sysvals(sh: &mut Shader, sysvals: &mut Sysvals) -> R<bool> {
             return Ok(true);
         }
         let Some(sysval) = sysval_for_intrinsic(op) else { return Ok(false) };
-        let old = sh.instr(i).def;
-        let (comps, bits) = (sh.def(old).comps, sh.def(old).bits);
-        let vec4_index = sysvals.lookup(sysval)?;
-        let ubo_offset = (vec4_index * 16) as u64;
-        let mut b = Builder::at(sh, Cursor::AfterInstr(i));
-        /* nir_load_ubo's arguments, right to left: the offset first. */
-        let offset = b.imm(32, ubo_offset)?;
-        let index = b.imm(32, PAN_UBO_SYSVALS as u64)?;
-        let val = b.intrinsic(
-            NirIntrinsic::LoadUbo,
-            comps,
-            bits,
-            &[index, offset],
-            &[
-                Ix::Set(NirIndex::Access, 0),
-                Ix::Set(NirIndex::AlignMul, bits as i32 / 8),
-                Ix::Set(NirIndex::AlignOffset, 0),
-                Ix::Set(NirIndex::RangeBase, 0),
-                Ix::Set(NirIndex::Range, bits as i32 / 8),
-            ],
-        )?;
-        sh.def_rewrite_uses(old, val);
-        Ok(true)
+        sysval_load(sh, i, sysvals, sysval, 0)
     })?;
     /* the pass reports progress whenever the shader uses sysvals (:267) */
+    Ok(true)
+}
+
+/// The tail of `lower` (pan_nir_lower_sysvals.c:216-225): the value
+/// of instruction `i` read from `sysval`'s vec4 of UBO 1 at `offset` bytes
+/// into it, by a `load_ubo` after `i` that takes its uses.
+fn sysval_load(sh: &mut Shader, i: InstrId, sysvals: &mut Sysvals, sysval: u32, offset: u32) -> R<bool> {
+    let old = sh.instr(i).def;
+    let (comps, bits) = (sh.def(old).comps, sh.def(old).bits);
+    let vec4_index = sysvals.lookup(sysval)?;
+    let ubo_offset = (vec4_index * 16) as u64 + offset as u64;
+    let mut b = Builder::at(sh, Cursor::AfterInstr(i));
+    /* nir_load_ubo's arguments, right to left: the offset first. */
+    let ubo_offset = b.imm(32, ubo_offset)?;
+    let index = b.imm(32, PAN_UBO_SYSVALS as u64)?;
+    let val = b.intrinsic(
+        NirIntrinsic::LoadUbo,
+        comps,
+        bits,
+        &[index, ubo_offset],
+        &[
+            Ix::Set(NirIndex::Access, 0),
+            Ix::Set(NirIndex::AlignMul, bits as i32 / 8),
+            Ix::Set(NirIndex::AlignOffset, 0),
+            Ix::Set(NirIndex::RangeBase, offset as i32),
+            Ix::Set(NirIndex::Range, bits as i32 / 8),
+        ],
+    )?;
+    sh.def_rewrite_uses(old, val);
     Ok(true)
 }
 
@@ -457,23 +480,44 @@ fn build_attr_buf_write(b: &mut Builder, data: DefId, s: &VaryingSlot, arch: u32
     Ok(())
 }
 
-/// `pan_nir_lower_vs_outputs` (pan_nir_lower_vs_outputs.c:271-345) on
-/// Valhall with IDVS (arch 9 and up): each `store_output` becomes a store
+/// `build_attr_desc_write` (pan_nir_lower_vs_outputs.c:100-114), arch 6
+/// to 8: the attribute descriptor `base`'s address and conversion for the
+/// vertex and instance (`lea_attr_pan`), and a converting store of `data`
+/// there.
+fn build_attr_desc_write(b: &mut Builder, data: DefId, base: u32, src_type: AluType) -> R<()> {
+    let index = b.imm(32, base as u64)?;
+    let vertex_id = b.intrinsic(NirIntrinsic::LoadRawVertexIdPan, 0, 32, &[], &[])?;
+    let instance_id = b.intrinsic(NirIntrinsic::LoadInstanceId, 0, 32, &[], &[])?;
+    let ty = Ix::Set(NirIndex::SrcType, src_type.0 as i32);
+    let addr_cvt = b.intrinsic(NirIntrinsic::LeaAttrPan, 0, 32, &[index, vertex_id, instance_id], &[ty])?;
+    let xy = trim_vector(b, addr_cvt, 2)?;
+    let addr = b.alu(NirOp::Pack64_2x32, &[xy.into()])?;
+    let cvt = channel(b, addr_cvt, 2)?;
+    let comps = b.sh.def(data).comps;
+    b.intrinsic(NirIntrinsic::StoreGlobalCvtPan, comps, 0, &[data, addr, cvt], &[ty])?;
+    Ok(())
+}
+
+/// `pan_nir_lower_vs_outputs` (pan_nir_lower_vs_outputs.c:271-345): each
+/// `store_output` becomes a store
 /// to a function temporary `vs_out_tmp` per output (`gather_vs_outputs`,
 /// :204-269), and at the end of the impl, per output bucket used
-/// (position, attribute FIFO, varyings), an `if` on
-/// `load_shader_output_pan` holds the buffer stores of its outputs in
-/// layout order (`lower_vs_output_store`, :136-160, `build_attr_buf_write`).
+/// (position, attribute FIFO, varyings), the buffer stores of its outputs
+/// in layout order (`lower_vs_output_store`, :136-160): `build_attr_buf_write`
+/// on Valhall (arch 9 and up), `build_attr_desc_write` on Bifrost (arch 6
+/// to 8, which has no extended FIFO to report, :294-305). With IDVS
+/// (`has_idvs`) each bucket's stores are in an `if` on
+/// `load_shader_output_pan` (:308-342); without, on Bifrost, they are not.
 ///
 /// `layout[i]` is the varying layout's slot at driver location `i`
 /// (`pan_varying_layout_slot_at`), `None` for an empty one.
 ///
-/// Refused by name: no IDVS or an arch before 9 (`build_attr_desc_write`
-/// and `build_store_output` make intrinsics the generated table does not
-/// have), an output of several slots or at an offset other than a
-/// constant 0, an output the layout does not hold, a partial store with a
-/// component other than 0 that fills the slot, a store of another base
-/// type than the slot's first one.
+/// Refused by name: no IDVS on arch 9 and up (`build_attr_desc_write`
+/// there, which this port does not make), an arch before 6
+/// (`build_store_output`), an output of several slots or at an offset other
+/// than a constant 0, an output the layout does not hold, a partial store
+/// with a component other than 0 that fills the slot, a store of another
+/// base type than the slot's first one.
 pub fn lower_vs_outputs(sh: &mut Shader, arch: u32, layout: &[Option<VaryingSlot>], has_idvs: bool) -> R<VsOutputs> {
     if sh.stage != Stage::Vertex {
         return Err(PassError::Refused {
@@ -481,10 +525,16 @@ pub fn lower_vs_outputs(sh: &mut Shader, arch: u32, layout: &[Option<VaryingSlot
             shape: "pan_nir_lower_vs_outputs on a fragment shader",
         });
     }
-    if arch < 9 || !has_idvs {
+    if !has_idvs && arch >= 9 {
         return Err(PassError::Refused {
             pass: "pan_nir_lower_vs_outputs",
-            shape: "a vertex shader without IDVS (build_attr_desc_write)",
+            shape: "a vertex shader without IDVS on arch 9 or later (build_attr_desc_write)",
+        });
+    }
+    if arch < 6 {
+        return Err(PassError::Refused {
+            pass: "pan_nir_lower_vs_outputs",
+            shape: "an arch before 6 (build_store_output)",
         });
     }
     let mut variables = [VarId::NONE; PAN_MAX_VARYINGS];
@@ -603,18 +653,24 @@ pub fn lower_vs_outputs(sh: &mut Shader, arch: u32, layout: &[Option<VaryingSlot
     if !progress {
         return Ok(VsOutputs::default());
     }
-    let out = VsOutputs { needs_extended_fifo: writes_extended_fifo(outputs_written, true) };
+    let out = VsOutputs { needs_extended_fifo: arch >= 9 && writes_extended_fifo(outputs_written, true) };
 
     let at = sh.after_impl();
     let mut b = Builder::at(sh, at);
-    let shader_output = b.intrinsic(NirIntrinsic::LoadShaderOutputPan, 0, 32, &[], &[])?;
+    let shader_output =
+        if has_idvs { Some(b.intrinsic(NirIntrinsic::LoadShaderOutputPan, 0, 32, &[], &[])?) } else { None };
     for bucket in 0..SHADER_OUTPUT_COUNT {
         if used_buckets & (1 << bucket) == 0 {
             continue;
         }
-        let bit = iand_imm(&mut b, shader_output, 1 << bucket)?;
-        let should_write = ine_imm(&mut b, bit, 0)?;
-        let nif = b.push_if(should_write)?;
+        let nif = match shader_output {
+            Some(shader_output) => {
+                let bit = iand_imm(&mut b, shader_output, 1 << bucket)?;
+                let should_write = ine_imm(&mut b, bit, 0)?;
+                Some(b.push_if(should_write)?)
+            }
+            None => None,
+        };
         for (idx, &var) in variables.iter().enumerate() {
             if var.is_none() {
                 continue;
@@ -625,9 +681,23 @@ pub fn lower_vs_outputs(sh: &mut Shader, arch: u32, layout: &[Option<VaryingSlot
             }
             /* lower_vs_output_store for view 0 */
             let data = load_var(&mut b, var)?;
-            build_attr_buf_write(&mut b, data, s, arch)?;
+            if arch >= 9 {
+                build_attr_buf_write(&mut b, data, s, arch)?;
+            } else {
+                /* nir_get_nir_type_for_glsl_type of the variable's type */
+                let ty = b.sh.var(var).ty;
+                let src_type = match ty.base {
+                    BaseType::Float16 => AluType::FLOAT16,
+                    BaseType::Float => AluType::FLOAT32,
+                    BaseType::Int => AluType::INT32,
+                    _ => AluType::UINT32,
+                };
+                build_attr_desc_write(&mut b, data, idx as u32, src_type)?;
+            }
         }
-        b.pop_if(nif);
+        if let Some(nif) = nif {
+            b.pop_if(nif);
+        }
     }
     sh.metadata_preserve(metadata::NONE);
     Ok(out)
@@ -678,13 +748,21 @@ fn scratch_access_size_align_v9(bytes: u32, bit_size: u32, align_mul: u32, align
 }
 
 /// `mem_access_size_align_cb` (bifrost_nir.c:775-845) for what is not
-/// push constants: at most 16 bytes; scratch by
-/// [`scratch_access_size_align_v9`]; the rest split to the alignment,
-/// 32-bit components when the size and alignment allow.
-fn mem_access_size_align(op: NirIntrinsic, bytes: u32, bit_size: u32, align_mul: u32, align_offset: u32) -> SizeAlign {
+/// push constants: at most 16 bytes; scratch from arch 9 up by
+/// [`scratch_access_size_align_v9`]; the rest, scratch before arch 9 among
+/// it, split to the alignment, 32-bit components when the size and
+/// alignment allow.
+fn mem_access_size_align(
+    arch: u32,
+    op: NirIntrinsic,
+    bytes: u32,
+    bit_size: u32,
+    align_mul: u32,
+    align_offset: u32,
+) -> SizeAlign {
     let align = combined_align(align_mul, align_offset);
     let mut bytes = bytes.min(16);
-    if matches!(op, NirIntrinsic::LoadScratch | NirIntrinsic::StoreScratch) {
+    if arch >= 9 && matches!(op, NirIntrinsic::LoadScratch | NirIntrinsic::StoreScratch) {
         return scratch_access_size_align_v9(bytes, bit_size, align_mul, align_offset);
     }
     let mut required_align = bytes.next_power_of_two();
@@ -718,7 +796,7 @@ fn dup_mem_intrinsic(
     size: (u32, u32),
 ) -> R<InstrId> {
     let ((align_mul, align_offset), (num_components, bit_size)) = (align, size);
-    let Kind::Intrinsic { op, const_index, .. } = b.sh.instr(intrin).kind else {
+    let Kind::Intrinsic { op, .. } = b.sh.instr(intrin).kind else {
         return Err(PassError::Refused {
             pass: "nir_lower_mem_access_bit_sizes",
             shape: "a memory access that is no intrinsic",
@@ -740,8 +818,10 @@ fn dup_mem_intrinsic(
     }
     let dest = if info.has_dest { Some((num_components as u8, bit_size as u8)) } else { None };
     let dup = b.sh.intrinsic_create(op, num_components as u8, &srcs[..num_srcs], dest)?;
-    if let Kind::Intrinsic { const_index: ref mut ci, .. } = b.sh.instr_mut(dup).kind {
-        *ci = const_index;
+    /* the same opcode: slot for slot */
+    for k in 0..info.num_index_slots as usize {
+        let v = b.sh.const_indices(intrin)[k];
+        b.sh.const_indices_mut(dup)[k] = v;
     }
     b.sh.set_index(dup, NirIndex::AlignMul, align_mul as i32);
     b.sh.set_index(dup, NirIndex::AlignOffset, align_offset as i32);
@@ -765,7 +845,7 @@ const SPLIT_ACROSS_BIT_SIZES: PassError = PassError::Refused {
 /// `lower_mem_load` (:152-292) for loads whose chunks keep the alignment
 /// (the last branch, :265-280); the shifted and the misaligned chunks are
 /// refused.
-fn lower_mem_load(sh: &mut Shader, intrin: InstrId) -> R<bool> {
+fn lower_mem_load(sh: &mut Shader, intrin: InstrId, arch: u32) -> R<bool> {
     let def = sh.instr(intrin).def;
     let (bit_size, num_components) = (sh.def(def).bits as u32, sh.def(def).comps as u32);
     let bytes_read = num_components * (bit_size / 8);
@@ -779,7 +859,7 @@ fn lower_mem_load(sh: &mut Shader, intrin: InstrId) -> R<bool> {
     })?;
     let offset = sh.src_def(sh.instr_src(intrin, off_n));
 
-    let requested = mem_access_size_align(op, bytes_read, bit_size, align_mul, whole_align_offset);
+    let requested = mem_access_size_align(arch, op, bytes_read, bit_size, align_mul, whole_align_offset);
     if requested.num_components == num_components && requested.bit_size == bit_size && requested.align <= whole_align {
         return Ok(false);
     }
@@ -790,7 +870,7 @@ fn lower_mem_load(sh: &mut Shader, intrin: InstrId) -> R<bool> {
     while chunk_start < bytes_read {
         let bytes_left = bytes_read - chunk_start;
         let chunk_align_offset = (whole_align_offset + chunk_start) % align_mul;
-        let requested = mem_access_size_align(op, bytes_left, bit_size, align_mul, chunk_align_offset);
+        let requested = mem_access_size_align(arch, op, bytes_left, bit_size, align_mul, chunk_align_offset);
         if align_mul < requested.align {
             return Err(PassError::Refused {
                 pass: "nir_lower_mem_access_bit_sizes",
@@ -837,7 +917,7 @@ fn lower_mem_load(sh: &mut Shader, intrin: InstrId) -> R<bool> {
 /// `lower_mem_store` (:294-477) for stores whose chunks keep the
 /// alignment (the last branch, :455-468); a chunk that would need the
 /// atomics of :386-453 is refused.
-fn lower_mem_store(sh: &mut Shader, intrin: InstrId) -> R<bool> {
+fn lower_mem_store(sh: &mut Shader, intrin: InstrId, arch: u32) -> R<bool> {
     let value = sh.src_def(sh.instr_src(intrin, 0));
     let Kind::Intrinsic { op, num_components, .. } = sh.instr(intrin).kind else { return Ok(false) };
     let bit_size = sh.def(value).bits as u32;
@@ -854,7 +934,7 @@ fn lower_mem_store(sh: &mut Shader, intrin: InstrId) -> R<bool> {
     let offset = sh.src_def(sh.instr_src(intrin, off_n));
     let writemask = sh.index(intrin, NirIndex::WriteMask).unwrap_or(0) as u32;
 
-    let requested = mem_access_size_align(op, bytes_written, bit_size, align_mul, whole_align_offset);
+    let requested = mem_access_size_align(arch, op, bytes_written, bit_size, align_mul, whole_align_offset);
     if requested.num_components == num_components
         && requested.bit_size == bit_size
         && requested.align <= whole_align
@@ -879,7 +959,7 @@ fn lower_mem_store(sh: &mut Shader, intrin: InstrId) -> R<bool> {
         let max_chunk_bytes = end - chunk_start;
         let chunk_align_offset = (whole_align_offset + chunk_start) % align_mul;
         let chunk_align = combined_align(align_mul, chunk_align_offset);
-        let requested = mem_access_size_align(op, max_chunk_bytes, bit_size, align_mul, chunk_align_offset);
+        let requested = mem_access_size_align(arch, op, max_chunk_bytes, bit_size, align_mul, chunk_align_offset);
         let chunk_bytes = requested.num_components * (requested.bit_size / 8);
         if chunk_align < requested.align || chunk_bytes > max_chunk_bytes {
             return Err(PassError::Refused {
@@ -918,13 +998,13 @@ fn lower_mem_store(sh: &mut Shader, intrin: InstrId) -> R<bool> {
 /// has: `load_ubo` and `store_global` (`store_global_psiz_pan` is no
 /// memory access of the pass's modes). Each is split into the accesses
 /// `mem_access_size_align_cb` allows: on a 4-byte alignment, one 32-bit
-/// component at a time.
-pub fn lower_mem_access_bit_sizes(sh: &mut Shader) -> R<bool> {
+/// component at a time. `arch`: `pan_arch(gpu_id)`.
+pub fn lower_mem_access_bit_sizes(sh: &mut Shader, arch: u32) -> R<bool> {
     intrinsics_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| {
         let Kind::Intrinsic { op, .. } = sh.instr(i).kind else { return Ok(false) };
         match op {
-            NirIntrinsic::LoadUbo | NirIntrinsic::LoadScratch => lower_mem_load(sh, i),
-            NirIntrinsic::StoreGlobal | NirIntrinsic::StoreScratch => lower_mem_store(sh, i),
+            NirIntrinsic::LoadUbo | NirIntrinsic::LoadScratch => lower_mem_load(sh, i, arch),
+            NirIntrinsic::StoreGlobal | NirIntrinsic::StoreScratch => lower_mem_store(sh, i, arch),
             _ => Ok(false),
         }
     })

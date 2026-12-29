@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# The same added path, with a selection record that neither lists docs nor
+# looks for the file: its addition selects no row, and the checker fails.
+file: tools/doc-selftest.sh
+added: docs/new-table.md
+reads-at: head
+reads: tools   doc self-test | files | docs/new-table.md
+selects: tools   doc self-test | files | tools/doc-selftest.sh
+unreached: tools   doc self-test | docs/new-table.md

@@ -104,9 +104,11 @@ pub fn unsupported(gl: &GlesDraw, hw_targets: usize) -> Option<&'static str> {
 
 /// Does the resolve of `gl`'s target go through the padded temporary? True
 /// when the target's size is not the RS's alignment ([`hw::rs_resolvable`]):
-/// the RS window cannot be the target itself.
+/// the RS window cannot be the target itself. Never for a level of an owned
+/// layout (`backend::owned_target`): its 16x4 padding takes the padded
+/// window, and the RS writes it there TILED (`backend::emit_resolve`).
 pub fn needs_pad(gl: &GlesDraw) -> bool {
-    !hw::rs_resolvable(gl.target_w, gl.target_h)
+    !hw::rs_resolvable(gl.target_w, gl.target_h) && !super::backend::owned_target(gl)
 }
 
 /// The scratch of the 4x target of `gl`, made now when there is none, and

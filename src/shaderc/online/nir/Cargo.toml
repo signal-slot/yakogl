@@ -51,6 +51,8 @@ no-shader-table = ["yakogl-shaderc/no-shader-table"]
 # the code generator's table that their binary defines (test_codegen.rs)
 # has two more entries with it or with host-test.
 mali-shader-nir = ["yakogl-shaderc/mali-shader-nir"]
+# The old walks alone (the library's feature of that name; mali_snir_cfg.rs).
+mali-old-walks = ["yakogl-shaderc/mali-old-walks"]
 
 [dependencies]
 yakogl-shaderc = { path = "../.." }

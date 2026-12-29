@@ -62,6 +62,82 @@ pub unsafe extern "C" fn yd_gc_power_on(
     }
 }
 
+/// The i.MX 8M Nano's GPU power-up (`soc::imx8mn::gpu_power`: the GPU
+/// PLL, four clock roots, two gates, GPUMIX, the optional `SRC_GPU_RCR` pulse, the two
+/// ADB400 bridges), for the board layer's `gc_board_power_on`
+/// (driver/zephyr/lib/board/imx8mn/gc_power_imx8mn.c): the 8M Nano's GPU
+/// node carries no "gpc" and "ccm" ranges, so the shim never runs
+/// [`yd_gc_power_on`] (the i.MX 8M Plus's sequence) on it. `anatop` is the
+/// mapped CCM_ANALOG block (the GPU PLL); `src` is the
+/// mapped SRC block, or 0 for no reset pulse. `mark`, when not null, is
+/// called with `ctx` and a `soc::imx8mn::gpu_power::step` number (1..6)
+/// before each sub-step; it must not touch the CCM, the GPC, the SRC or the
+/// GPU. 0 or a negative errno; the report is logged through `env`.
+///
+/// Only in a build with the `imx8mn` feature (and in the host tests): an
+/// image that asks for it without the feature fails to link instead of
+/// running another SoC's sequence.
+///
+/// # Safety
+/// `anatop`, `ccm`, `gpc` and a non-zero `src` are the mapped CCM_ANALOG,
+/// CCM, GPC and SRC blocks, `env` a valid table, `mark` null or callable with `ctx`.
+#[cfg(any(feature = "imx8mn", test))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yd_gc_power_on_imx8mn(
+    anatop: usize,
+    ccm: usize,
+    gpc: usize,
+    src: usize,
+    env: *const YdEnv,
+    mark: Option<unsafe extern "C" fn(ctx: *mut c_void, step: u32)>,
+    ctx: *mut c_void,
+) -> i32 {
+    // SAFETY: the caller's contract.
+    unsafe { gc_power_on_imx8mn(&hwio(), anatop, ccm, gpc, src, &*env, mark, ctx) }
+}
+
+/// [`yd_gc_power_on_imx8mn`] over any bus and environment (the host tests
+/// run it on a model of the 8M Nano's blocks).
+///
+/// # Safety
+/// `mark` null or callable with `ctx`.
+#[cfg(any(feature = "imx8mn", test))]
+#[allow(clippy::too_many_arguments)] // yd_gc_power_on_imx8mn's, with the bus
+pub(crate) unsafe fn gc_power_on_imx8mn(
+    m: &impl crate::mmio::Mmio,
+    anatop: usize,
+    ccm: usize,
+    gpc: usize,
+    src: usize,
+    env: &impl crate::env::Env,
+    mark: Option<unsafe extern "C" fn(ctx: *mut c_void, step: u32)>,
+    ctx: *mut c_void,
+) -> i32 {
+    let mut call = |n: u32| {
+        if let Some(f) = mark {
+            // SAFETY: the caller's contract.
+            unsafe { f(ctx, n) }
+        }
+    };
+    let src = (src != 0).then_some(src);
+    match crate::soc::imx8mn::gpu_power::power_on_marked(m, anatop, ccm, gpc, src, env, &mut call) {
+        Ok(r) => {
+            crate::ylog!(
+                env,
+                Inf,
+                "imx8mn gpu power: roots {:#x} gates {:#x} was_down {:#x} adb_no_ack {} reset {}",
+                r.roots_written,
+                r.gates_opened,
+                r.was_down,
+                r.adb_no_ack,
+                src.is_some()
+            );
+            0
+        }
+        Err(e) => e,
+    }
+}
+
 /// Identify the GPU at `regs` into `*id`.
 ///
 /// # Safety
@@ -96,6 +172,7 @@ fn hw_options() -> hw::HwOptions {
         ahb_reset_release: AHB_RESET_RELEASE.load(Ordering::Relaxed),
         flop_reset: FLOP_RESET.load(Ordering::Relaxed),
         sh_eu_cg_off: SH_EU_CG_OFF.load(Ordering::Relaxed),
+        clock_gate_part: None,
     }
 }
 
@@ -148,7 +225,9 @@ pub unsafe extern "C" fn yd_gc_reset(regs: usize, env: *const YdEnv, id: *const 
 pub unsafe extern "C" fn yd_gc_hw_init(core: *mut GcCore, env: *const YdEnv) -> i32 {
     // SAFETY: the caller's contract.
     let (c, env) = unsafe { (&*core, &*env) };
-    hw::init_with(&hwio(), c.regs, env, hw_options());
+    let m = hwio();
+    let opts = hw::HwOptions { clock_gate_part: Some(hw::part_of(&m, c.regs)), ..hw_options() };
+    hw::init_with(&m, c.regs, env, opts);
     0
 }
 

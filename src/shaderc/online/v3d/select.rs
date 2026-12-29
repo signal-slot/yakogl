@@ -963,14 +963,23 @@ impl<'a> Sel<'a> {
         /* A comparison whose every reader is a Bcsel condition is never
          * made a value: each Bcsel pushes its flag again (Mesa's
          * ntq_emit_bool_to_cond reuses the comparison the same way). */
-        let as_value = a.alloc_filled(p.ops.len(), false)?;
+        /* One flag byte per operation: AS_VALUE (bit 0), and in a fragment
+         * shader prepare::skip_helpers' bits, SKIP_HELPERS the look-ups
+         * that may skip helper lanes (P1 bit 2). One table, so the
+         * analysis takes no scratch of its own. */
+        const AS_VALUE: u8 = 1;
+        const _: () = assert!(AS_VALUE & super::prepare::SKIP_HELPERS_BITS == 0);
+        let flags = a.alloc_filled(p.ops.len(), 0u8)?;
+        if self.fragment {
+            super::prepare::skip_helpers(p, flags);
+        }
         for r in p.color.iter().flatten().chain(&p.position).chain(p.varyings.iter().flatten()).chain(&p.psiz) {
-            as_value[r.0 as usize] = true;
+            flags[r.0 as usize] |= AS_VALUE;
         }
         for op in p.ops {
             if matches!(op, SOp::Phi { .. } | SOp::PhiNext { .. } | SOp::LoopEnd { .. } | SOp::IfMerge { .. }) {
                 for x in op.operands() {
-                    as_value[x.0 as usize] = true;
+                    flags[x.0 as usize] |= AS_VALUE;
                 }
             }
         }
@@ -1006,24 +1015,24 @@ impl<'a> Sel<'a> {
                             _ => false,
                         };
                     if !fused {
-                        as_value[x.0 as usize] = true;
+                        flags[x.0 as usize] |= AS_VALUE;
                     }
                 }
             }
             if let SOp::Tex { srcs, cube, layer, vol, bias, lod, shadow, .. } = *op {
                 for x in srcs.iter().take(super::prepare::tex_operands(cube || layer || vol, bias || lod, shadow)) {
-                    as_value[x.0 as usize] = true;
+                    flags[x.0 as usize] |= AS_VALUE;
                 }
             }
             if let SOp::MemLoad { addr } = *op {
-                as_value[addr[0].0 as usize] = true;
+                flags[addr[0].0 as usize] |= AS_VALUE;
             }
         }
         /* A Bnot of a comparison that is selected reads it as a value. */
         for (i, op) in p.ops.iter().enumerate() {
             if let SOp::Alu(AluOp::Bnot, s) = *op {
                 if bnot_read[i] && is_comparison_op(p, s[0]) {
-                    as_value[s[0].0 as usize] = true;
+                    flags[s[0].0 as usize] |= AS_VALUE;
                 }
             }
         }
@@ -1038,7 +1047,7 @@ impl<'a> Sel<'a> {
                 self.flush_tmu(a)?;
             }
             /* A comparison only a select reads is fused into that select. */
-            if matches!(op, SOp::Alu(c, _) if is_comparison(*c)) && !as_value[i] {
+            if matches!(op, SOp::Alu(c, _) if is_comparison(*c)) && flags[i] & AS_VALUE == 0 {
                 continue;
             }
             /* A Bnot of a comparison only fused B2f's read (step()). */
@@ -1099,14 +1108,17 @@ impl<'a> Sel<'a> {
                     };
                     let unit = u32::from(sampler) << 24;
                     self.push(a, VOp::Wrtmuc { u: Uniform { contents: QUNIFORM_TMU_CONFIG_P0, data: unit | words } })?;
-                    /* P1: per-pixel mask enable (bit 2), as Mesa's fragment
-                     * look-ups carry it (v3d_tex.c:320-325; its output for
-                     * es100/textured has 41:0x00000004), and every look-up
+                    /* P1: per-pixel mask enable (bit 2) for every look-up
                      * outside the fragment stage (`stage != FRAGMENT`,
-                     * v3d_tex.c:317). */
+                     * v3d_tex.c:317) and for a fragment look-up that may
+                     * skip helper lanes (`skip_helpers`, prepare.rs
+                     * skip_helpers: Mesa's es100/textured has
+                     * 41:0x00000004); clear where a derivative, an implicit
+                     * level or control flow needs its helper lanes. */
+                    let mask = !self.fragment || flags[i] & super::prepare::SKIP_HELPERS != 0;
                     /* bit 0, "Output Type 32-bit" (v3d_packet.xml TMU Config
                      * Parameter 1), for a ret32 binding */
-                    let p1 = unit | 4 | u32::from(ret32);
+                    let p1 = unit | (u32::from(mask) << 2) | u32::from(ret32);
                     self.push(a, VOp::Wrtmuc { u: Uniform { contents: QUNIFORM_TMU_CONFIG_P1, data: p1 } })?;
                     /* P2, after P1, only when it differs from the regular
                      * look-up's (Mesa, v3d_tex.c:303-306): a cube at an
@@ -2409,6 +2421,16 @@ fn merge_exits<'a>(a: &Arena<'a>, ops: &mut AVec<'a, VOp>) -> Result<(), SelectE
     Ok(())
 }
 
+/// Does fragment shader `p` end with the alpha-to-coverage epilogue
+/// ([`select_fragment_keyed`])? Its `a2c` key is set and it writes a float
+/// render target 0 with an alpha (Mesa's `c->output_color_var[0]`,
+/// nir_to_vir.c:2055; ES 3.0 4.1.3 applies alpha to coverage only to a
+/// fixed- or floating-point draw buffer 0, and an output of fewer than
+/// four components has no alpha of its own to turn into coverage).
+pub fn a2c_applies(p: &Prepared<'_>) -> bool {
+    p.a2c && p.rt_mask & 1 != 0 && p.rt_int & 1 == 0 && p.rt_comps[0] >= 4
+}
+
 /// Select a fragment shader. `inputs` is [`super::prepare::fragment_inputs`];
 /// bit i of `flat` says `inputs[i]` is flat (the program's
 /// `flat_shade_flags`), bit i of `centroid` that it is sampled at the
@@ -2552,6 +2574,20 @@ pub fn select_fragment_keyed<'a>(
 
     /* The last thread switch, then the colour (nir_to_vir.c:5085-5099). */
     s.last_thrsw(a, true)?;
+    /* Alpha to coverage on a 4x target (`Prepared::a2c`): render target 0's
+     * alpha as a coverage mask, ANDed into the multisample flags, before
+     * the Z and colour writes (emit_frag_end, nir_to_vir.c:2054-2063, Mesa
+     * 26.2.1: `vir_SETMSF_dest(nop, vir_AND(vir_MSF, vir_FTOC(color[3])))`;
+     * qpu_validate.c:183-195 forbids MSF and SETMSF after the TLB Z write,
+     * and the side chain keeps the three in this order). */
+    let a2c = a2c_applies(p);
+    if a2c {
+        let alpha = s.val(a, p.color[0][3])?;
+        let coverage = s.add(a, AddOp::Ftoc, alpha, Operand::None)?;
+        let flags = s.add(a, AddOp::Msf, Operand::None, Operand::None)?;
+        let mask = s.add(a, AddOp::And, flags, coverage)?;
+        s.push(a, VOp::Setmsf { src: mask, cond: Cond::None })?;
+    }
     /* A shader that discards runs with late Z/stencil tests and writes Z
      * itself (emit_frag_end, nir_to_vir.c:2071-2129). The default Z and
      * stencil update comes from the FEP, before the shader, so with early
@@ -2580,7 +2616,10 @@ pub fn select_fragment_keyed<'a>(
      * 3.00 section 7.2): the move takes it as it is, and so does this,
      * leaving the clamp where Mesa leaves it, past the QPU; the dEQP
      * fbo.depth write_clamp cases are the board's to measure. */
-    let disable_ez = p.discard.is_some() || p.rt_mask == 0 || p.depth.is_some();
+    /* Alpha to coverage takes the late path too: Mesa promotes no shader
+     * with the key to early tests (nir_to_vir.c:2067-2078), so it writes
+     * the pass-through Z (:2097). */
+    let disable_ez = p.discard.is_some() || p.rt_mask == 0 || p.depth.is_some() || a2c;
     let writes_z = disable_ez || reads_z;
     if let Some(d) = p.depth {
         let z = s.val(a, d)?;

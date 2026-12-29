@@ -1,0 +1,85 @@
+shader: MESA_SHADER_VERTEX
+source_blake3: {0x7a388d16, 0x508dd513, 0x70d22da6, 0x1e9ff2ad, 0x83e85bb6, 0x95962a10, 0x9c0bc312, 0x41cf70f0}
+next_stage: MESA_SHADER_FRAGMENT
+outputs_written: 0
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x20
+bit_sizes_int: 0x20
+decl_var uniform INTERP_MODE_NONE none highp float u_x (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp float u_q (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp float u_a (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp float u_b (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x4   %0 = undefined
+    32     %1 = load_const (0x40000000 = 2.000000)
+    32     %2 = load_const (0x3e000000 = 0.125000)
+    32     %3 = load_const (0x40800000 = 4.000000)
+    32     %4 = load_const (0x3e000000 = 0.125000)
+    32     %5 = load_const (0x00000001)
+    32     %6 = load_const (0x00000003)
+    32     %7 = load_const (0x42800000 = 64.000000)
+    32     %8 = load_const (0x00000002)
+    32     %9 = load_const (0x42800000 = 64.000000)
+    32    %10 = deref_var &u_q (uniform highp float)
+    32    %11 = @load_deref (%10) (access=none)
+    32    %12 = f2i32 %11
+    32    %13 = deref_var &gl_Position (shader_out highp vec4)
+    32    %14 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %15 = @load_deref (%14) (access=none)
+                @store_deref (%13, %15) (wrmask=xyzw, access=none)
+    32    %16 = deref_var &u_x (uniform highp float)
+    32    %17 = @load_deref (%16) (access=none)
+    32    %18 = ftrunc %17
+    32    %19 = mov %1 (0x40000000)
+    32    %20 = fadd %18, %19
+    32    %21 = mov %2 (0x3e000000)
+    32    %22 = fmul %20, %21
+    32x4  %23 = mov %22.xxxx
+    32x4  %24 = vec4 %23.x, %0.y, %0.z, %0.w
+    32    %25 = deref_var &u_x (uniform highp float)
+    32    %26 = @load_deref (%25) (access=none)
+    32    %27 = fneg %26 // preserve:inf
+    32    %28 = ftrunc %27
+    32    %29 = mov %3 (0x40800000)
+    32    %30 = fadd %28, %29
+    32    %31 = mov %4 (0x3e000000)
+    32    %32 = fmul %30, %31
+    32x4  %33 = mov %32.xxxx
+    32x4  %34 = vec4 %24.x, %33.y, %24.z, %24.w
+    32    %35 = mov %12
+    32    %36 = mov %5 (0x1)
+    32    %37 = ishr %35, %36
+    32    %38 = mov %12
+    32    %39 = mov %6 (0x3)
+    32    %40 = ishl %38, %39
+    32    %41 = isub %37, %40
+    32    %42 = i2f32 %41
+    32    %43 = mov %7 (0x42800000)
+    32    %44 = fdiv %42, %43
+    32x4  %45 = mov %44.xxxx
+    32x4  %46 = vec4 %34.x, %34.y, %45.z, %34.w
+    32    %47 = deref_var &u_a (uniform highp float)
+    32    %48 = @load_deref (%47) (access=none)
+    32    %49 = f2u32 %48
+    32    %50 = mov %8 (0x2)
+    32    %51 = ushr %49, %50
+    32    %52 = u2f32 %51
+    32    %53 = mov %9 (0x42800000)
+    32    %54 = fdiv %52, %53
+    32x4  %55 = mov %54.xxxx
+    32x4  %56 = vec4 %46.x, %46.y, %46.z, %55.w
+    32    %57 = deref_var &v (shader_out highp vec4)
+    32x4  %58 = mov %56
+                @store_deref (%57, %58) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+

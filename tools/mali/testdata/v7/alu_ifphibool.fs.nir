@@ -1,0 +1,45 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32x2 %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32 %1 = load_const (0x00000000)
+32x4 %2 = @load_var_pan (%1 (0x0), %0) (dest_type=float32, io location=32 slots=1 mediump)
+16 %3 = f2f16 %2.x
+16 %4 = load_const (0x3800 = 0.500000)
+16 %5 = flt_pan %4 (0.500000), %3 // preserve:inf
+// succs: b1 b2
+if %5 {
+block b1: // preds: b0
+32 %6 = mov %2.x
+32 %7 = mov %2.y
+16x4 %8 = @texs_2d_pan (%6, %7) (dest_type=float16, flags=0)
+32 %9 = mov %2.z
+32 %10 = mov %2.w
+16x4 %11 = @texs_2d_pan (%9, %10) (dest_type=float16, flags=0)
+16x2 %12 = fadd %8.xy, %11.xy
+16x2 %13 = fadd %8.zw, %11.zw
+32 %14 = load_const (0xffffffff = -1 = 4294967295)
+// succs: b3
+} else {
+block b2: // preds: b0
+16x2 %15 = load_const (0x0000, 0x0000) = (0.000000, 0.000000)
+// succs: b3
+}
+block b3: // preds: b1 b2
+32 %16 = phi b1: %14 (0xffffffff), b2: %1 (0x0)
+16x2 %17 = phi b1: %12, b2: %15 (0x0, 0x0)
+16x2 %18 = phi b1: %13, b2: %15 (0x0, 0x0)
+16x2 %19 = fadd %17, %17
+16x2 %20 = fadd %18, %18
+16 %21 = i2i16 %16
+16x2 %22 = bcsel_pan %21.xx, %19, %17
+16x2 %23 = bcsel_pan %21.xx, %20, %18
+32 %24 = @load_cumulative_coverage_pan
+16 %25 = mov %23.y
+32 %26 = @atest_pan (%24, %25)
+64 %27 = @load_blend_descriptor_pan (base=0)
+16x4 %28 = vec4 %22.x, %22.y, %23.x, %23.y
+@blend_pan (%26, %27, %28) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+// succs: b4
+block b4:
+}

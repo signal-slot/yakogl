@@ -1,0 +1,68 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32x2 %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+32 %1 = load_const (0x00000000 = 0.000000)
+32x4 %2 = @load_var_pan (%1 (0x0), %0) (dest_type=float32, io location=32 slots=1)
+32 %3 = mov %2.x
+32 %4 = mov %2.y
+16x4 %5 = @texs_2d_pan (%3, %4) (dest_type=float16, flags=0)
+32 %6 = load_const (0x3a800eae = 0.000977)
+32 %7 = fadd %2.x, %6 (0.000977)
+16x4 %8 = @texs_2d_pan (%7, %4) (dest_type=float16, flags=0)
+16 %9 = fneg %5.x
+16 %10 = fadd %8.x, %9
+32 %11 = fadd %2.y, %6 (0.000977)
+16x4 %12 = @texs_2d_pan (%3, %11) (dest_type=float16, flags=0)
+16 %13 = fadd %12.x, %9
+16x2 %14 = f2f16 %2.zw
+16 %15 = load_const (0x4a80 = 13.000000)
+16 %16 = fmul %15 (13.000000), %10
+32 %17 = load_const (0x00000001 = 0.000000)
+16x4 %18 = @load_var_pan (%17 (0x1), %0) (dest_type=float16, io location=33 slots=1 mediump)
+16 %19 = fmul %16, %18.y
+16x2 %20 = fmul %16.xx, %18.zw
+16x2 %21 = vec2 %19, %20.x
+16x2 %22 = fneg %21
+16 %23 = fneg %20.y
+16x2 %24 = fadd %14, %22
+16 %25 = fadd %18.x, %23
+16 %26 = fmul %15 (13.000000), %13
+16x2 %27 = fneg %26.xx
+32 %28 = load_const (0x00000002 = 0.000000)
+16x3 %29 = @load_var_pan (%28 (0x2), %0) (dest_type=float16, io location=34 slots=1 mediump)
+16x2 %30 = ffma %27, %29.xy, %24
+16 %31 = fneg %26
+16 %32 = ffma %31, %29.z, %25
+16 %33 = fmul %32, %32
+16 %34 = ffma %30.y, %30.y, %33
+16 %35 = ffma %30.x, %30.x, %34
+16 %36 = frsq %35
+16x2 %37 = fmul %30, %36.xx
+16x2 %38 = load_const (0x3a88, 0x3555) = (0.816406, 0.333252)
+16x2 %39 = fmul %32.xx, %38 (0.816406, 0.333252)
+16x2 %40 = fmul %39, %36.xx
+16x2 %41 = load_const (0x3688, 0x3955) = (0.408203, 0.666504)
+16x2 %42 = ffma %37.yy, %41 (0.408203, 0.666504), %40
+16x2 %43 = ffma %37.xx, %41 (0.408203, 0.666504), %42
+16x2 %44 = fclamp_pos %43 // preserve:inf,nan
+32 %45 = f2f32 %44.x
+32 %46 = load_const (0x42c80000 = 100.000000)
+32 %47 = fpow %45, %46 (100.000000)
+16 %48 = f2f16 %47
+16x2 %49 = load_const (0x2e66, 0x3c00) = (0.099976, 1.000000)
+16x2 %50 = load_const (0x311e, 0x3c00) = (0.159912, 1.000000)
+16x2 %51 = ffma %50 (0.159912, 1.000000).xx, %48.xx, %49 (0.099976, 1.000000).xx
+16x2 %52 = ffma %50 (0.159912, 1.000000), %48.xx, %49 (0.099976, 1.000000)
+16x2 %53 = load_const (0x3a66, 0x3c00) = (0.799805, 1.000000)
+16x2 %54 = ffma %53 (0.799805, 1.000000).xx, %44.yy, %51
+16x2 %55 = ffma %53 (0.799805, 1.000000), %44.yy, %52
+32 %56 = @load_cumulative_coverage_pan
+16 %57 = mov %55.y
+32 %58 = @atest_pan (%56, %57)
+64 %59 = @load_blend_descriptor_pan (base=0)
+16x4 %60 = vec4 %54.x, %54.y, %55.x, %55.y
+@blend_pan (%58, %59, %60) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+// succs: b1
+block b1:
+}

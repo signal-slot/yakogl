@@ -1,0 +1,30 @@
+block0 {
+32      %41 = MOV.i32 r62
+32      %40 = MOV.i32 r61
+32x3    %1 = LD_ATTR_IMM.f32.v3 %40, %41, attribute_index:1
+32      %42, %43, %44 = SPLIT.i32 %1^
+32,32   %45, %46 = CUBEFACE %42, %43, %44
+32      %7 = CUBE_SSEL %44, %42^, %46
+32      %8 = CUBE_TSEL %43^, %44^, %46
+32      %9 = FRCP.f32 %45^
+32      %11 = FMA.f32 #0x3f000000, %9^, #0x0.neg
+32      %13 = FMA.f32.clamp_0_1 %7^, %11, #0x3f000000
+32      %15 = FMA.f32.clamp_0_1 %8^, %11^, #0x3f000000
+32      %17 = MUX.i32.bit %13^, %46^, #0x1fffffff
+32      %19 = LD_ATTR_IMM.f32 %40, %41, attribute_index:2
+32      %21 = FMA.f32.clamp_m1_1 %19^, #0x3d800000, #0x0.neg
+32      %23 = FMA.f32 %21^, #0x45800000, #0x0.neg
+32      %24 = F32_TO_S32.rtz %23^
+32      %25 = U16_TO_U32 %24^.h00
+32x2    %27 = TEXC.lod_mode %25^, %17^, %15^, #0xf0407800, sr_count:1, sr_count_2:0
+32      %54, %55 = SPLIT.i32 %27^
+32      %28 = F16_TO_F32 %54.h00
+32      %29 = F16_TO_F32 %54^.h11
+32      %30 = F16_TO_F32 %55.h00
+32      %31 = F16_TO_F32 %55^.h11
+32x3    %35 = LEA_ATTR_IMM.f32 %40^, %41^, attribute_index:1
+32      %57, %58, %59 = SPLIT.i32 %35^
+32x4    %38 = COLLECT.i32 %28^, %29^, %30^, %31^ 
+        ST_CVT.f32.v4 %38^, %57^, %58^, %59^
+}
+

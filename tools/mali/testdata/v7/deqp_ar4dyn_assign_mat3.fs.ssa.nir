@@ -1,0 +1,168 @@
+shader: MESA_SHADER_FRAGMENT
+source_blake3: {0xedcc0682, 0x501e845a, 0xc7d13d82, 0x1cd1ad55, 0x0f529093, 0xadf8c278, 0x66eaa5e3, 0xb327a180}
+prev_stage: MESA_SHADER_VERTEX
+outputs_written: 2
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x20
+bit_sizes_int: 0x20
+known_interpolation_qualifiers: true
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrix (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp mat3 u_in1 (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp mat3 v_mat3 (VARYING_SLOT_VAR0.abcdefghi, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    decl_var  INTERP_MODE_NONE none highp mat3 res
+    decl_var  INTERP_MODE_NONE none highp mat3 tmpValue
+    decl_var  INTERP_MODE_NONE none mat3 flattening_tmp
+    block b0:    // preds:
+    32x4    %0 = undefined
+    32      %1 = load_const (0x00000000 = 0.000000)
+    32      %2 = load_const (0x00000000 = 0.000000)
+    32      %3 = load_const (0x00000000 = 0.000000)
+    32      %4 = load_const (0x00000001 = 0.000000)
+    32      %5 = load_const (0x00000001 = 0.000000)
+    32      %6 = load_const (0x00000001 = 0.000000)
+    32      %7 = load_const (0x00000002 = 0.000000)
+    32      %8 = load_const (0x00000002 = 0.000000)
+    32      %9 = load_const (0x00000002 = 0.000000)
+    32     %10 = load_const (0x3f800000 = 1.000000)
+    32     %11 = load_const (0x00000000 = 0.000000)
+    32     %12 = load_const (0x00000001 = 0.000000)
+    32     %13 = load_const (0x00000002 = 0.000000)
+    32     %14 = deref_var &tmpValue (function_temp highp mat3)
+    32     %15 = deref_var &v_mat3 (shader_in highp mat3)
+    32     %16 = load_const (0x00000000 = 0.000000)
+    32     %17 = deref_array &(*%15)[0] (shader_in highp vec3)  // &v_mat3[0]
+    32     %18 = load_const (0x00000000 = 0.000000)
+    32     %19 = deref_array &(*%14)[0] (function_temp highp vec3)  // &tmpValue[0]
+    32x3   %20 = @load_deref (%17) (access=none)
+                 @store_deref (%19, %20) (wrmask=xyz, access=none)
+    32     %21 = load_const (0x00000001 = 0.000000)
+    32     %22 = deref_array &(*%15)[1] (shader_in highp vec3)  // &v_mat3[1]
+    32     %23 = load_const (0x00000001 = 0.000000)
+    32     %24 = deref_array &(*%14)[1] (function_temp highp vec3)  // &tmpValue[1]
+    32x3   %25 = @load_deref (%22) (access=none)
+                 @store_deref (%24, %25) (wrmask=xyz, access=none)
+    32     %26 = load_const (0x00000002 = 0.000000)
+    32     %27 = deref_array &(*%15)[2] (shader_in highp vec3)  // &v_mat3[2]
+    32     %28 = load_const (0x00000002 = 0.000000)
+    32     %29 = deref_array &(*%14)[2] (function_temp highp vec3)  // &tmpValue[2]
+    32x3   %30 = @load_deref (%27) (access=none)
+                 @store_deref (%29, %30) (wrmask=xyz, access=none)
+    32     %31 = mov %1 (0x0)
+    32     %32 = deref_var &flattening_tmp (function_temp mat3)
+    32     %33 = deref_array &(*%32)[%31] (function_temp vec3)  // &flattening_tmp[%31]
+    32     %34 = mov %2 (0x0)
+    32     %35 = deref_var &tmpValue (function_temp highp mat3)
+    32     %36 = deref_array &(*%35)[%34] (function_temp highp vec3)  // &tmpValue[%34]
+    32x3   %37 = @load_deref (%36) (access=none)
+    32     %38 = mov %3 (0x0)
+    32     %39 = deref_var &u_in1 (uniform highp mat3)
+    32     %40 = deref_array &(*%39)[%38] (uniform highp vec3)  // &u_in1[%38]
+    32x3   %41 = @load_deref (%40) (access=none)
+    32x3   %42 = fdiv %37, %41
+                 @store_deref (%33, %42) (wrmask=xyz, access=none)
+    32     %43 = mov %4 (0x1)
+    32     %44 = deref_var &flattening_tmp (function_temp mat3)
+    32     %45 = deref_array &(*%44)[%43] (function_temp vec3)  // &flattening_tmp[%43]
+    32     %46 = mov %5 (0x1)
+    32     %47 = deref_var &tmpValue (function_temp highp mat3)
+    32     %48 = deref_array &(*%47)[%46] (function_temp highp vec3)  // &tmpValue[%46]
+    32x3   %49 = @load_deref (%48) (access=none)
+    32     %50 = mov %6 (0x1)
+    32     %51 = deref_var &u_in1 (uniform highp mat3)
+    32     %52 = deref_array &(*%51)[%50] (uniform highp vec3)  // &u_in1[%50]
+    32x3   %53 = @load_deref (%52) (access=none)
+    32x3   %54 = fdiv %49, %53
+                 @store_deref (%45, %54) (wrmask=xyz, access=none)
+    32     %55 = mov %7 (0x2)
+    32     %56 = deref_var &flattening_tmp (function_temp mat3)
+    32     %57 = deref_array &(*%56)[%55] (function_temp vec3)  // &flattening_tmp[%55]
+    32     %58 = mov %8 (0x2)
+    32     %59 = deref_var &tmpValue (function_temp highp mat3)
+    32     %60 = deref_array &(*%59)[%58] (function_temp highp vec3)  // &tmpValue[%58]
+    32x3   %61 = @load_deref (%60) (access=none)
+    32     %62 = mov %9 (0x2)
+    32     %63 = deref_var &u_in1 (uniform highp mat3)
+    32     %64 = deref_array &(*%63)[%62] (uniform highp vec3)  // &u_in1[%62]
+    32x3   %65 = @load_deref (%64) (access=none)
+    32x3   %66 = fdiv %61, %65
+                 @store_deref (%57, %66) (wrmask=xyz, access=none)
+    32     %67 = deref_var &tmpValue (function_temp highp mat3)
+    32     %68 = deref_var &flattening_tmp (function_temp mat3)
+    32     %69 = load_const (0x00000000 = 0.000000)
+    32     %70 = deref_array &(*%68)[0] (function_temp vec3)  // &flattening_tmp[0]
+    32     %71 = load_const (0x00000000 = 0.000000)
+    32     %72 = deref_array &(*%67)[0] (function_temp highp vec3)  // &tmpValue[0]
+    32x3   %73 = @load_deref (%70) (access=none)
+                 @store_deref (%72, %73) (wrmask=xyz, access=none)
+    32     %74 = load_const (0x00000001 = 0.000000)
+    32     %75 = deref_array &(*%68)[1] (function_temp vec3)  // &flattening_tmp[1]
+    32     %76 = load_const (0x00000001 = 0.000000)
+    32     %77 = deref_array &(*%67)[1] (function_temp highp vec3)  // &tmpValue[1]
+    32x3   %78 = @load_deref (%75) (access=none)
+                 @store_deref (%77, %78) (wrmask=xyz, access=none)
+    32     %79 = load_const (0x00000002 = 0.000000)
+    32     %80 = deref_array &(*%68)[2] (function_temp vec3)  // &flattening_tmp[2]
+    32     %81 = load_const (0x00000002 = 0.000000)
+    32     %82 = deref_array &(*%67)[2] (function_temp highp vec3)  // &tmpValue[2]
+    32x3   %83 = @load_deref (%80) (access=none)
+                 @store_deref (%82, %83) (wrmask=xyz, access=none)
+    32     %84 = deref_var &res (function_temp highp mat3)
+    32     %85 = deref_var &tmpValue (function_temp highp mat3)
+    32     %86 = load_const (0x00000000 = 0.000000)
+    32     %87 = deref_array &(*%85)[0] (function_temp highp vec3)  // &tmpValue[0]
+    32     %88 = load_const (0x00000000 = 0.000000)
+    32     %89 = deref_array &(*%84)[0] (function_temp highp vec3)  // &res[0]
+    32x3   %90 = @load_deref (%87) (access=none)
+                 @store_deref (%89, %90) (wrmask=xyz, access=none)
+    32     %91 = load_const (0x00000001 = 0.000000)
+    32     %92 = deref_array &(*%85)[1] (function_temp highp vec3)  // &tmpValue[1]
+    32     %93 = load_const (0x00000001 = 0.000000)
+    32     %94 = deref_array &(*%84)[1] (function_temp highp vec3)  // &res[1]
+    32x3   %95 = @load_deref (%92) (access=none)
+                 @store_deref (%94, %95) (wrmask=xyz, access=none)
+    32     %96 = load_const (0x00000002 = 0.000000)
+    32     %97 = deref_array &(*%85)[2] (function_temp highp vec3)  // &tmpValue[2]
+    32     %98 = load_const (0x00000002 = 0.000000)
+    32     %99 = deref_array &(*%84)[2] (function_temp highp vec3)  // &res[2]
+    32x3  %100 = @load_deref (%97) (access=none)
+                 @store_deref (%99, %100) (wrmask=xyz, access=none)
+    32    %101 = mov %10 (0x3f800000)
+    32x4  %102 = mov %101.xxxx
+    32x4  %103 = vec4 %0.x, %0.y, %0.z, %102.w
+    32    %104 = mov %11 (0x0)
+    32    %105 = deref_var &res (function_temp highp mat3)
+    32    %106 = deref_array &(*%105)[%104] (function_temp highp vec3)  // &res[%104]
+    32x3  %107 = @load_deref (%106) (access=none)
+    32    %108 = mov %12 (0x1)
+    32    %109 = deref_var &res (function_temp highp mat3)
+    32    %110 = deref_array &(*%109)[%108] (function_temp highp vec3)  // &res[%108]
+    32x3  %111 = @load_deref (%110) (access=none)
+    32x3  %112 = fadd %107, %111
+    32    %113 = mov %13 (0x2)
+    32    %114 = deref_var &res (function_temp highp mat3)
+    32    %115 = deref_array &(*%114)[%113] (function_temp highp vec3)  // &res[%113]
+    32x3  %116 = @load_deref (%115) (access=none)
+    32x3  %117 = fadd %112, %116
+    32x4  %118 = mov %117.xyzx
+    32x4  %119 = vec4 %118.x, %118.y, %118.z, %103.w
+    32    %120 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32x4  %121 = mov %119
+                 @store_deref (%120, %121) (wrmask=xyzw, access=none)
+                 // succs: b1
+    block b1:
+}
+

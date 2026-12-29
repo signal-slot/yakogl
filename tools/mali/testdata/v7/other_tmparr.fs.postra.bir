@@ -1,0 +1,140 @@
+block0 {
+        r0 = MOV.i32 #0x34003000
+        r1 = MOV.i32 #0x3c003800
+        STORE.i64.tl r0:r1, #0x0, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x30002c00
+        r1 = MOV.i32 #0x38003400
+        STORE.i64.tl r0:r1, #0x8, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x2c002800
+        r1 = MOV.i32 #0x34003000
+        STORE.i64.tl r0:r1, #0x10, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x28002400
+        r1 = MOV.i32 #0x30002c00
+        STORE.i64.tl r0:r1, #0x18, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x44004400
+        r1 = MOV.i32 #0x44004400
+        STORE.i64.tl r0:r1, #0x20, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x45004500
+        r1 = MOV.i32 #0x45004500
+        STORE.i64.tl r0:r1, #0x28, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x46004600
+        r1 = MOV.i32 #0x46004600
+        STORE.i64.tl r0:r1, #0x30, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x47004700
+        r1 = MOV.i32 #0x47004700
+        STORE.i64.tl r0:r1, #0x38, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x48004800
+        r1 = MOV.i32 #0x48004800
+        STORE.i64.tl r0:r1, #0x40, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x48804880
+        r1 = MOV.i32 #0x48804880
+        STORE.i64.tl r0:r1, #0x48, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x49004900
+        r1 = MOV.i32 #0x49004900
+        STORE.i64.tl r0:r1, #0x50, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x49804980
+        r1 = MOV.i32 #0x49804980
+        STORE.i64.tl r0:r1, #0x58, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x4a004a00
+        r1 = MOV.i32 #0x4a004a00
+        STORE.i64.tl r0:r1, #0x60, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x4a804a80
+        r1 = MOV.i32 #0x4a804a80
+        STORE.i64.tl r0:r1, #0x68, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x4b004b00
+        r1 = MOV.i32 #0x4b004b00
+        STORE.i64.tl r0:r1, #0x70, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x4b804b80
+        r1 = MOV.i32 #0x4b804b80
+        STORE.i64.tl r0:r1, #0x78, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x4c004c00
+        r1 = MOV.i32 #0x4c004c00
+        STORE.i64.tl r0:r1, #0x80, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x4c404c40
+        r1 = MOV.i32 #0x4c404c40
+        STORE.i64.tl r0:r1, #0x88, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x4c804c80
+        r1 = MOV.i32 #0x4c804c80
+        STORE.i64.tl r0:r1, #0x90, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x4cc04cc0
+        r1 = MOV.i32 #0x4cc04cc0
+        STORE.i64.tl r0:r1, #0x98, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x4d004d00
+        r1 = MOV.i32 #0x4d004d00
+        STORE.i64.tl r0:r1, #0xa0, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x4d404d40
+        r1 = MOV.i32 #0x4d404d40
+        STORE.i64.tl r0:r1, #0xa8, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x4d804d80
+        r1 = MOV.i32 #0x4d804d80
+        STORE.i64.tl r0:r1, #0xb0, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x4dc04dc0
+        r1 = MOV.i32 #0x4dc04dc0
+        STORE.i64.tl r0:r1, #0xb8, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x4e004e00
+        r1 = MOV.i32 #0x4e004e00
+        STORE.i64.tl r0:r1, #0xc0, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x4e404e40
+        r1 = MOV.i32 #0x4e404e40
+        STORE.i64.tl r0:r1, #0xc8, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x4e804e80
+        r1 = MOV.i32 #0x4e804e80
+        STORE.i64.tl r0:r1, #0xd0, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x4ec04ec0
+        r1 = MOV.i32 #0x4ec04ec0
+        STORE.i64.tl r0:r1, #0xd8, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x4f004f00
+        r1 = MOV.i32 #0x4f004f00
+        STORE.i64.tl r0:r1, #0xe0, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x4f404f40
+        r1 = MOV.i32 #0x4f404f40
+        STORE.i64.tl r0:r1, #0xe8, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x4f804f80
+        r1 = MOV.i32 #0x4f804f80
+        STORE.i64.tl r0:r1, #0xf0, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x4fc04fc0
+        r1 = MOV.i32 #0x4fc04fc0
+        STORE.i64.tl r0:r1, #0xf8, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x50005000
+        r1 = MOV.i32 #0x50005000
+        STORE.i64.tl r0:r1, #0x100, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x50205020
+        r1 = MOV.i32 #0x50205020
+        STORE.i64.tl r0:r1, #0x108, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x50405040
+        r1 = MOV.i32 #0x50405040
+        STORE.i64.tl r0:r1, #0x110, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x50605060
+        r1 = MOV.i32 #0x50605060
+        STORE.i64.tl r0:r1, #0x118, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x50805080
+        r1 = MOV.i32 #0x50805080
+        STORE.i64.tl r0:r1, #0x120, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x50a050a0
+        r1 = MOV.i32 #0x50a050a0
+        STORE.i64.tl r0:r1, #0x128, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x50c050c0
+        r1 = MOV.i32 #0x50c050c0
+        STORE.i64.tl r0:r1, #0x130, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x50e050e0
+        r1 = MOV.i32 #0x50e050e0
+        STORE.i64.tl r0:r1, #0x138, #0x0, byte_offset:0
+        r0 = MOV.i32 #0x3.b0
+        r1 = LSHIFT_OR.i32 u2, #0x0, r0.b0
+        r1:r2 = LOAD.i64.tl r1, #0x0, byte_offset:0
+        r3 = LSHIFT_OR.i32 u2[1], #0x0, r0.b0
+        r3:r4 = LOAD.i64.tl r3, #0x0, byte_offset:0
+        r1 = FADD.v2f16 r1, r3
+        r2 = FADD.v2f16 r2, r4
+        r3 = LSHIFT_OR.i32 u3, #0x0, r0.b0
+        r3:r4 = LOAD.i64.tl r3, #0x0, byte_offset:0
+        r1 = FADD.v2f16 r1, r3
+        r2 = FADD.v2f16 r2, r4
+        r0 = LSHIFT_OR.i32 u3[1], #0x0, r0.b0
+        r3:r4 = LOAD.i64.tl r0, #0x0, byte_offset:0
+        r0 = FADD.v2f16 r1, r3
+        r1 = FADD.v2f16 r2, r4
+        r60 = ATEST r60, r1.h11, atest-param
+        r48 = BLEND.f16 r0:r1, r60, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

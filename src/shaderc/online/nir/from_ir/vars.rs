@@ -82,9 +82,83 @@ pub(super) const HIGHP: u8 = 1;
 /// `gl_vert_attrib` and `gl_varying_slot` / `gl_frag_result` numbers
 /// (shader_enums.h) the variables carry; nothing here prints them.
 pub(super) const VERT_ATTRIB_GENERIC0: i32 = 15;
+/// The location of an attribute variable the link did not place
+/// (`attrib_location`): glsl_to_nir's of a variable that has none.
+pub const UNPLACED_ATTRIB: i32 = -1;
 const VARYING_SLOT_POS: i32 = 0;
 const VARYING_SLOT_PSIZ: i32 = 12;
 const FRAG_RESULT_COLOR: i32 = 2;
+const FRAG_RESULT_DATA0: i32 = 4;
+/// `gl_MaxDrawBuffers` on Panfrost (8): the elements of gl_FragData.
+const FRAG_DATA_ELEMENTS: u32 = 8;
+
+/// The front end's evaluated index of the IR's store `s`, if it is a store
+/// to gl_FragData at a run-time index: the int value no instruction reads
+/// in the store's statement. The front end folds such a store onto element 0
+/// (lower.rs, one draw buffer) and keeps the index's value, unused, right
+/// before it (lower.rs `evaluate_and_discard`).
+///
+/// Mesa keeps GLSL's array of 8 (Panfrost's `MaxDrawBuffers`) and the
+/// store at the index through the link: `nir_lower_io_vars_to_temporaries`
+/// makes the array a temporary stored at the index and copied out whole
+/// at the end, so the fragment shader still reads the index (a varying
+/// in it stays paired) when `nir_opt_varyings` runs. Bifrost's
+/// `nir_lower_indirect_derefs_to_if_else_trees` on the temporaries (8
+/// elements, bifrost_nir.c:975-986) then makes each element written on
+/// one path and undefined on the others, so every element's copy-out
+/// stores the one value and the index is read no more: the words blend
+/// it into each of the 8 render targets (dEQP
+/// fragdata.valid_uniform_index and valid_dynamic_index;
+/// `panfrost_nir_remove_fragcolor_stores` is for a lowered gl_FragColor
+/// only, pan_shader.c:139-142). The translation makes the same store
+/// ([`Tx::frag_data_store`]), and the index is kept as a value
+/// ([`frag_data_index_uses`]).
+pub(super) fn frag_data_index(m: &Module<'_>, s: usize) -> Option<ValueId> {
+    let Op::StoreOutput { slot, .. } = *m.instrs.get(s)? else { return None };
+    let d = m.outputs.iter().find(|d| d.slot() == slot)?;
+    if d.kind != IoKind::Colour || d.name != "gl_FragData" {
+        return None;
+    }
+    for j in (0..s).rev() {
+        let op = m.instrs[j];
+        if matches!(op, Op::StoreOutput { .. } | Op::StoreLocal { .. } | Op::Discard) {
+            break;
+        }
+        if matches!(op, Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_)) {
+            continue;
+        }
+        let mut read = false;
+        for o in &m.instrs[j + 1..] {
+            o.for_each_src(|x| read |= x.val.0 as usize == j);
+        }
+        if !read {
+            /* GLSL's array index is an int */
+            let v = ValueId(j as u32);
+            return (super::int_bool::base_of(m, v) == BaseType::Int).then_some(v);
+        }
+    }
+    None
+}
+
+/// Whether a store to the output `slot` is at a run-time index
+/// ([`frag_data_index`]).
+fn frag_data_stored_indexed(m: &Module<'_>, slot: IoSlot) -> bool {
+    (0..m.instrs.len())
+        .any(|s| matches!(m.instrs[s], Op::StoreOutput { slot: t, .. } if t == slot) && frag_data_index(m, s).is_some())
+}
+
+/// The store to gl_FragData at a run-time index reads its index
+/// ([`frag_data_index`]): one use more, so the value is made, as
+/// glsl_to_nir makes the array deref's index.
+pub(super) fn frag_data_index_uses(m: &Module<'_>, uses: &mut [u16]) {
+    for s in 0..m.instrs.len() {
+        if let Some(j) = frag_data_index(m, s) {
+            if let Some(u) = uses.get_mut(j.0 as usize) {
+                *u = u.saturating_add(1);
+            }
+        }
+    }
+}
 
 impl<'a> Tx<'_, '_, '_, 'a> {
     /// A `const_temp` of `values` (no precision, as glsl_to_nir.cpp:2843
@@ -135,7 +209,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         const PMAT: u32 = 1 << 29;
         let n = self.b.sh.num_vars() as usize;
         let oom = |_| PassError::Mali(MaliError::OutOfScratch);
-        let slot = self.arena.alloc_filled(n, u32::MAX).map_err(oom)?;
+        /* the work tables are the walk's own, made again in place for each
+         * function (`Tx::init_slots`): one table of every variable per
+         * call's body held 3.9 MB of the walk on dEQP's
+         * uniform_api.random.3 vertex shader */
+        let mut slot = core::mem::take(&mut self.init_slots);
+        slot.truncate(0);
+        slot.reserve(self.arena, n).map_err(oom)?;
+        for _ in 0..n {
+            slot.push(self.arena, u32::MAX).map_err(oom)?;
+        }
         for (k, c) in self.consts.as_slice().iter().enumerate() {
             if c.region == region {
                 slot[c.var.0 as usize] = k as u32;
@@ -151,21 +234,37 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 slot[c.0 .0 as usize] = PMAT | k as u32;
             }
         }
-        let mut order = AVec::<'a, u32>::new();
-        /* every block, in program order (cf.rs) */
-        let mut b = self.start;
+        let mut order = core::mem::take(&mut self.init_order);
+        order.truncate(0);
+        /* the locals of this function by where they are declared, those of
+         * one place in the order of `inits` */
+        let mut places = AVec::<'a, (u32, u32, u32, u32)>::new();
+        for (k, &(l, _)) in self.inits.iter().enumerate() {
+            let (b, after, of) = self
+                .decls
+                .as_slice()
+                .iter()
+                .find(|d| d.0 == l)
+                .map_or((self.start, InstrId::NONE, 0), |d| (d.1, d.2, d.3));
+            if of == region {
+                places.push(self.arena, (b.0, after.0, k as u32, l)).map_err(oom)?;
+            }
+        }
+        places.as_mut_slice().sort_unstable();
+        /* every block, in program order (cf.rs), of a call's body those
+         * from its top on, where the builder is: what the body made is
+         * after it */
+        let mut b = match self.b.cursor {
+            _ if region == 0 => self.start,
+            Cursor::BeforeBlock(b) | Cursor::AfterBlock(b) => b,
+            Cursor::BeforeInstr(i) | Cursor::AfterInstr(i) => self.b.sh.instr(i).block,
+        };
         /* the locals declared at block `b` after the instruction `after` */
         let declared = |order: &mut AVec<'a, u32>, b: BlockId, after: InstrId| -> Result<(), PassError> {
-            for &(l, _) in self.inits {
-                let at = self
-                    .decls
-                    .as_slice()
-                    .iter()
-                    .find(|d| d.0 == l)
-                    .map_or((self.start, InstrId::NONE, 0), |d| (d.1, d.2, d.3));
-                if at == (b, after, region) {
-                    order.push(self.arena, LOCAL | l).map_err(oom)?;
-                }
+            let places = places.as_slice();
+            let first = places.partition_point(|p| (p.0, p.1) < (b.0, after.0));
+            for p in places[first..].iter().take_while(|p| (p.0, p.1) == (b.0, after.0)) {
+                order.push(self.arena, LOCAL | p.3).map_err(oom)?;
             }
             Ok(())
         };
@@ -185,6 +284,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             b = self.b.sh.block_cf_tree_next(b);
         }
+        places.release(self.arena);
+        self.init_slots = slot;
         let mut consts = 0;
         for &e in order.as_slice() {
             if e & LOCAL != 0 {
@@ -229,6 +330,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             return Err(PassError::Mali(MaliError::Defect(super::super::super::Defect::IrIndex)));
         }
         if region != 0 {
+            self.init_order = order;
             return Ok(());
         }
         /* the built-in constants' first (builtin_consts.rs) */
@@ -265,6 +367,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 self.const_initializer(e)?;
             }
         }
+        self.init_order = order;
         Ok(())
     }
 
@@ -306,8 +409,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let d = m.uniforms[u];
                 let (_, rows, cols, base) =
                     uniform_type(d.gl_type).ok_or(shape("a uniform of a type other than float, int or bool"))?;
-                /* a structure uniform's member (struct_uniforms.rs) */
-                if d.inner <= 1 && d.name.contains('.') && !d.name.starts_with("gl_") {
+                /* a structure uniform's member, gl_DepthRange's too
+                 * (struct_uniforms.rs) */
+                if d.inner <= 1 && d.name.contains('.') && super::struct_uniforms::is_struct_row(d.name) {
                     return self.struct_member_load(u, at, comps);
                 }
                 if d.inner > 1 || d.name.contains('.') || d.name.starts_with("gl_") {
@@ -349,13 +453,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
                 if self.inputs[k].is_none() {
                     let location = match slot {
-                        /* VERT_ATTRIB_GENERIC0..15 (shader_enums.h): more
-                         * attributes alias by glBindAttribLocation, which
-                         * the source does not say */
-                        IoSlot::Attrib(l) if l >= 16 => {
-                            return Err(shape("an attribute past the 16 generic slots (aliased by its binding)"))
-                        }
-                        IoSlot::Attrib(l) => VERT_ATTRIB_GENERIC0 + i32::from(l),
+                        IoSlot::Attrib(l) => self.attrib_location(l, 1)?,
                         _ => self.varying_location(k)?,
                     };
                     self.inputs[k] =
@@ -393,13 +491,66 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 IoKind::Position => VARYING_SLOT_POS,
                 IoKind::PointSize => VARYING_SLOT_PSIZ,
                 IoKind::Colour if d.name == "gl_FragColor" => FRAG_RESULT_COLOR,
+                /* GLSL declares gl_FragData as an array of
+                 * gl_MaxDrawBuffers vec4s at FRAG_RESULT_DATA0
+                 * (builtin_variables.cpp:1376-1377); a store to element 0
+                 * at a constant index is nir_lower_io's store_output there,
+                 * which nir_lower_fragcolor leaves as it is
+                 * (nir_lower_fragcolor.c:60-62): the variable is that
+                 * element, or the array if one is stored at a run-time
+                 * index (frag_data_index) */
+                IoKind::Colour if d.name == "gl_FragData" => FRAG_RESULT_DATA0,
                 IoKind::Varying => self.varying_location(k)?,
                 _ => return Err(shape("an output other than gl_Position, gl_PointSize, gl_FragColor or a varying")),
             };
+            /* gl_FragData stored at a run-time index: GLSL's array of
+             * gl_MaxDrawBuffers (frag_data_index) */
+            let array =
+                if d.kind == IoKind::Colour && frag_data_stored_indexed(m, slot) { FRAG_DATA_ELEMENTS } else { 0 };
             self.outputs[k] =
-                self.var(mode::SHADER_OUT, comps, 1, 0, super::io_precision::of(&d)?, location, d.name)?;
+                self.var(mode::SHADER_OUT, comps, 1, array, super::io_precision::of(&d)?, location, d.name)?;
         }
         Ok(self.outputs[k])
+    }
+
+    /// The store to gl_FragData output `slot` at the run-time index `index`
+    /// ([`frag_data_index`]), as glsl_to_nir makes an assignment to
+    /// `gl_FragData[i]` (glsl_to_nir.cpp:2916-2929, then :1921-1947): the
+    /// array's `deref_var`, its `deref_array` at the index's value, and
+    /// `store_deref` of the right-hand side.
+    pub(super) fn frag_data_store(&mut self, index: ValueId, slot: IoSlot, src: Src) -> Result<(), PassError> {
+        let var = self.output_var(slot)?;
+        let comps = self.b.sh.var(var).ty.vec;
+        let i = self.value(index, 1)?;
+        if self.b.sh.def(i.def).comps != 1 {
+            return Err(shape("a gl_FragData index of more than one lane"));
+        }
+        let i = i.def;
+        let d = self.b.deref_var(var)?;
+        let x = self.b.sh.deref_array_create(d, i)?;
+        self.b.insert(x)?;
+        let deref = self.b.sh.instr(x).def;
+        let want = self.var_bits(var);
+        self.store_to(None, deref, want, comps, src, (1 << comps) - 1, false)
+    }
+
+    /// The store of `src` to element 0 of `var`, the array gl_FragData of a
+    /// program that also stores at a run-time index: the constant index and
+    /// the element's deref at the statement's start (glsl_to_nir.cpp:1918-1919
+    /// visits the left-hand side first), then the value. The front end has
+    /// one draw buffer, so a constant index is 0.
+    pub(super) fn frag_data_first(&mut self, var: VarId, src: Src) -> Result<(), PassError> {
+        let comps = self.b.sh.var(var).ty.vec;
+        let start = self.statement_start();
+        let (deref, _) = self.at(start, |t| {
+            let index = t.index(0)?;
+            let array = t.b.deref_var(var)?;
+            let element = t.b.sh.deref_array_create(array, index)?;
+            t.b.insert(element)?;
+            Ok(t.b.sh.instr(element).def)
+        })?;
+        let want = self.var_bits(var);
+        self.store_to(None, deref, want, comps, src, (1 << comps) - 1, false)
     }
 
     /// The location of the stage's varying declaration `k` at this point:
@@ -522,6 +673,30 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
         }
         self.locals.get(l).copied().ok_or(shape("a local with no declaration"))
+    }
+
+    /// The `VERT_ATTRIB_GENERIC` location of the attribute of `cols`
+    /// columns the module declares at `l`: the link's when the program
+    /// bound it ([`super::shader_of_bound`]), else the source's. An
+    /// attribute the link did not place (inactive: its loads stand in dead
+    /// code alone, such as a dead alias's in an `if (0 != 0)`) is at
+    /// [`UNPLACED_ATTRIB`]: Mesa's compile drops its variable before the
+    /// link places anything, and the vertex link refuses one that outlives
+    /// its dead inputs' removal (snir pipeline/vs.rs `vs_link_head`).
+    pub(super) fn attrib_location(&self, l: u8, cols: u8) -> Result<i32, PassError> {
+        let at = match self.bound {
+            None => l,
+            Some(b) => match b.get(usize::from(l)).copied().flatten() {
+                Some(at) => at,
+                None => return Ok(UNPLACED_ATTRIB),
+            },
+        };
+        /* VERT_ATTRIB_GENERIC0..15 (shader_enums.h): more attributes
+         * alias by glBindAttribLocation, which the source does not say */
+        if u32::from(at) + u32::from(cols) > 16 {
+            return Err(shape("an attribute past the 16 generic slots (aliased by its binding)"));
+        }
+        Ok(VERT_ATTRIB_GENERIC0 + i32::from(at))
     }
 
     #[allow(clippy::too_many_arguments)]

@@ -1,0 +1,127 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x3f000000 = 0.500000)
+32 %1 = load_const (0x00000000)
+32x4 %2 = @load_input (%1 (0x0)) (base=1, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1)
+32 %3 = fmul %2.x, %0 (0.500000)
+32 %4 = fmul %2.y, %0 (0.500000)
+32 %5 = fmul %2.z, %0 (0.500000)
+32 %6 = fmul %2.w, %0 (0.500000)
+32 %7 = load_const (0x00000003)
+32 %8 = load_const (0x00000004)
+32 %9 = @load_ubo (%1 (0x0), %8 (0x4)) (access=none, align_mul=1073741824, align_offset=4, range_base=4, range=4)
+32 %10 = ilt_pan %9, %7 (0x3)
+32 %11 = load_const (0x00000002)
+32 %12 = ilt_pan %9, %11 (0x2)
+32 %13 = bcsel_pan %12, %12, %10
+32 %14 = bcsel_pan %13, %2.x, %3
+32 %15 = bcsel_pan %13, %2.y, %4
+32 %16 = bcsel_pan %13, %2.z, %5
+32 %17 = bcsel_pan %13, %2.w, %6
+32 %18 = inot %12
+32 %19 = bcsel_pan %10, %18, %1 (0x0)
+32 %20 = bcsel_pan %19, %3, %2.x
+32 %21 = bcsel_pan %19, %4, %2.y
+32 %22 = bcsel_pan %19, %5, %2.z
+32 %23 = bcsel_pan %19, %6, %2.w
+32 %24 = load_const (0x00000001)
+32 %25 = ilt_pan %9, %24 (0x1)
+32 %26 = inot %25
+32 %27 = bcsel_pan %12, %26, %1 (0x0)
+32 %28 = bcsel_pan %27, %3, %2.x
+32 %29 = bcsel_pan %27, %4, %2.y
+32 %30 = bcsel_pan %27, %5, %2.z
+32 %31 = bcsel_pan %27, %6, %2.w
+32 %32 = bcsel_pan %12, %25, %1 (0x0)
+32 %33 = bcsel_pan %32, %3, %2.x
+32 %34 = bcsel_pan %32, %4, %2.y
+32 %35 = bcsel_pan %32, %5, %2.z
+32 %36 = bcsel_pan %32, %6, %2.w
+32 %37 = load_const (0x3e800000 = 0.250000)
+32 %38 = fmul %2.x, %37 (0.250000)
+32 %39 = fmul %2.y, %37 (0.250000)
+32 %40 = fmul %2.z, %37 (0.250000)
+32 %41 = fmul %2.w, %37 (0.250000)
+32 %42 = load_const (0x00000008)
+32x2 %43 = @load_ubo (%1 (0x0), %42 (0x8)) (access=none, align_mul=1073741824, align_offset=8, range_base=8, range=8)
+32 %44 = ilt_pan %43.x, %7 (0x3)
+32 %45 = ilt_pan %43.x, %11 (0x2)
+32 %46 = bcsel_pan %45, %45, %44
+32 %47 = bcsel_pan %46, %14, %38
+32 %48 = bcsel_pan %46, %15, %39
+32 %49 = bcsel_pan %46, %16, %40
+32 %50 = bcsel_pan %46, %17, %41
+32 %51 = inot %45
+32 %52 = bcsel_pan %44, %51, %1 (0x0)
+32 %53 = bcsel_pan %52, %38, %20
+32 %54 = bcsel_pan %52, %39, %21
+32 %55 = bcsel_pan %52, %40, %22
+32 %56 = bcsel_pan %52, %41, %23
+32 %57 = ilt_pan %43.x, %24 (0x1)
+32 %58 = inot %57
+32 %59 = bcsel_pan %45, %58, %1 (0x0)
+32 %60 = bcsel_pan %59, %38, %28
+32 %61 = bcsel_pan %59, %39, %29
+32 %62 = bcsel_pan %59, %40, %30
+32 %63 = bcsel_pan %59, %41, %31
+32 %64 = bcsel_pan %45, %57, %1 (0x0)
+32 %65 = bcsel_pan %64, %38, %33
+32 %66 = bcsel_pan %64, %39, %34
+32 %67 = bcsel_pan %64, %40, %35
+32 %68 = bcsel_pan %64, %41, %36
+32 %69 = load_const (0x3e000000 = 0.125000)
+32 %70 = fmul %2.x, %69 (0.125000)
+32 %71 = fmul %2.y, %69 (0.125000)
+32 %72 = fmul %2.z, %69 (0.125000)
+32 %73 = fmul %2.w, %69 (0.125000)
+32 %74 = ilt_pan %43.y, %7 (0x3)
+32 %75 = ilt_pan %43.y, %11 (0x2)
+32 %76 = bcsel_pan %75, %75, %74
+32 %77 = bcsel_pan %76, %47, %70
+32 %78 = bcsel_pan %76, %48, %71
+32 %79 = bcsel_pan %76, %49, %72
+32 %80 = bcsel_pan %76, %50, %73
+32 %81 = inot %75
+32 %82 = bcsel_pan %74, %81, %1 (0x0)
+32 %83 = bcsel_pan %82, %70, %53
+32 %84 = bcsel_pan %82, %71, %54
+32 %85 = bcsel_pan %82, %72, %55
+32 %86 = bcsel_pan %82, %73, %56
+32 %87 = ilt_pan %43.y, %24 (0x1)
+32 %88 = inot %87
+32 %89 = bcsel_pan %75, %88, %1 (0x0)
+32 %90 = bcsel_pan %89, %70, %60
+32 %91 = bcsel_pan %89, %71, %61
+32 %92 = bcsel_pan %89, %72, %62
+32 %93 = bcsel_pan %89, %73, %63
+32 %94 = bcsel_pan %75, %87, %1 (0x0)
+32 %95 = bcsel_pan %94, %70, %65
+32 %96 = bcsel_pan %94, %71, %66
+32 %97 = bcsel_pan %94, %72, %67
+32 %98 = bcsel_pan %94, %73, %68
+32 %99 = @load_raw_vertex_id_pan
+32 %100 = @load_instance_id
+32x3 %101 = @lea_attr_pan (%24 (0x1), %99, %100) (src_type=float32, desc_set=0)
+64 %102 = pack_64_2x32 %101.xy
+32 %103 = mov %101.z
+32x4 %104 = vec4 %95, %96, %97, %98
+@store_global_cvt_pan (%104, %102, %103) (src_type=float32, access=none)
+32x3 %105 = @lea_attr_pan (%11 (0x2), %99, %100) (src_type=float32, desc_set=0)
+64 %106 = pack_64_2x32 %105.xy
+32 %107 = mov %105.z
+32x4 %108 = vec4 %90, %91, %92, %93
+@store_global_cvt_pan (%108, %106, %107) (src_type=float32, access=none)
+32x3 %109 = @lea_attr_pan (%7 (0x3), %99, %100) (src_type=float32, desc_set=0)
+64 %110 = pack_64_2x32 %109.xy
+32 %111 = mov %109.z
+32x4 %112 = vec4 %83, %84, %85, %86
+@store_global_cvt_pan (%112, %110, %111) (src_type=float32, access=none)
+32x3 %113 = @lea_attr_pan (%8 (0x4), %99, %100) (src_type=float32, desc_set=0)
+64 %114 = pack_64_2x32 %113.xy
+32 %115 = mov %113.z
+32x4 %116 = vec4 %77, %78, %79, %80
+@store_global_cvt_pan (%116, %114, %115) (src_type=float32, access=none)
+// succs: b1
+block b1:
+}

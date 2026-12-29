@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-26-am62p-gles2-3fa36229-guard-off: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gles2
+commit=3fa36229f9501cce83b7d41092f311675028c221
+date=2026-12-26
+result=cases
+listed=all
+scope=one image, CONFIG_DEQP_CASE="dEQP-GLES2.functional.fbo.*,dEQP-GLES2.functional.color_clear.*" (re-attach guard off)

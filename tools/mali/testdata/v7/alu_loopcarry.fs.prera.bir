@@ -1,0 +1,35 @@
+block0 {
+32      %47 = MOV.i32 r60
+32      %3 = FMA.v2f16 u2, #0x40004200, #0x0.neg
+32      %4 = FROUND.v2f16.rtp %3.h00
+32      %6 = FMIN.v2f16.nan_suppress %4^.h00, #0x4800.h00
+32      %7 = FADD.v2f16 %3.h11, u2.h11
+32      %9 = FCMP.v2f16.ge.m1 #0x4700.h00, %6.h00
+32      %55 = SWZ.v2i16 %3^.h11
+32      %10 = MUX.v2i16.int_zero %7^, %55, %9^
+32      %11 = FADD.v2f16 u2.h11, %10^.h00
+32      %13 = FCMP.v2f16.lt.m1 #0x4600.h00, %6.h00
+32      %14 = MUX.v2i16.int_zero %55, %11^, %13^
+32      %15 = FADD.v2f16 u2.h11, %14^.h00
+32      %17 = FCMP.v2f16.lt.m1 #0x45004400, %6.h00
+32      %58 = SWZ.v2i16 %17.h11
+32      %18 = MUX.v2i16.int_zero %55, %15^, %58^
+32      %19 = FADD.v2f16 u2.h11, %18^.h00
+32      %20 = MUX.v2i16.int_zero %55, %19^, %17^
+32      %21 = FADD.v2f16 u2.h11, %20^.h00
+32      %23 = FCMP.v2f16.lt.m1 #0x42004000, %6.h00
+32      %61 = SWZ.v2i16 %23.h11
+32      %24 = MUX.v2i16.int_zero %55, %21^, %61^
+32      %25 = FADD.v2f16 u2.h11, %24^.h00
+32      %26 = MUX.v2i16.int_zero %55^, %25^, %23^
+32      %28 = FCMP.v2f16.lt.m1 #0x3c000000, %6^.h00
+32      %63 = SWZ.v2i16 u2.h11
+32      %64 = SWZ.v2i16 %28.h11
+32      %29 = MUX.v2i16.int_zero %63^, %26^, %64^
+32      %31 = MUX.v2i16.int_zero #0x0, %29^, %28^
+32      %34 = ATEST %47^, #0x3c00.h00, atest-param
+32      %52 = U16_TO_U32 %31^.h00
+32x2    %51 = COLLECT.i32 %52^, #0x3c000000 
+32      %54 = BLEND.f16 %51^, %34^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

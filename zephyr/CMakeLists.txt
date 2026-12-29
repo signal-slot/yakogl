@@ -76,6 +76,11 @@ if(CONFIG_YAKOGL)
   endif()
   set(YAKOGL_RUST_TARGET "${_yakogl_default_target}" CACHE STRING "Rust target triple")
   set(YAKOGL_RUST_TARGET_CPU "${_yakogl_default_cpu}" CACHE STRING "Rust -C target-cpu (empty: the target's default)")
+  if(CONFIG_YAKOGL_RUST_UNALIGNED)
+    set(YAKOGL_RUST_LLVM_FEATURE "-strict-align")
+  else()
+    set(YAKOGL_RUST_LLVM_FEATURE "")
+  endif()
   include("${YAKOGL_DIR}/capi/yakogl_capi.cmake")
   if(YAKOGL_RUST_TARGET)
     set(YAKOGL_RUST_TARGET_RESOLVED "${YAKOGL_RUST_TARGET}")
@@ -204,6 +209,14 @@ if(CONFIG_YAKOGL)
   else()
     set(YAKOGL_PVR_INSTANCE_DIVISOR OFF)
   endif()
+  # The PowerVR mipmap chain on the transfer queue (the crate's
+  # `pvr-tq-mipmap` feature), off unless the image selects the driver's
+  # option; yakogl_add_capi_archive() reads this variable too.
+  if(CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP)
+    set(YAKOGL_PVR_TQ_MIPMAP ON)
+  else()
+    set(YAKOGL_PVR_TQ_MIPMAP OFF)
+  endif()
   # The Mali's shader NIR compile path (the crate's `mali-shader-nir`
   # feature), off unless the image selects it.
   if(CONFIG_YAKOGL_MALI_SHADER_NIR)
@@ -217,6 +230,13 @@ if(CONFIG_YAKOGL)
     set(YAKOGL_VIVANTE_ST ON)
   else()
     set(YAKOGL_VIVANTE_ST OFF)
+  endif()
+  # The Vivante back end's i.MX 8M Nano profile (the crate's
+  # `vivante-imx8mn` feature), off unless the image selects it.
+  if(CONFIG_YAKOGL_VIVANTE_IMX8MN)
+    set(YAKOGL_VIVANTE_IMX8MN ON)
+  else()
+    set(YAKOGL_VIVANTE_IMX8MN OFF)
   endif()
 
   # ---- the C part: the Zephyr OSAL + the ABI/FFI layout pins ---------------------
@@ -316,4 +336,7 @@ if(CONFIG_YAKOGL)
     zephyr_link_libraries(yakogl_rust_lib)
   endif()
   message(STATUS "YakoGL: GPU=${YAKOGL_GPU} shaderc=${YAKOGL_SHADERC} no-table=${YAKOGL_NO_SHADER_TABLE} test-knobs=${YAKOGL_TEST_KNOBS} msaa-fbo=${YAKOGL_MSAA_FBO} gl-test-runner=${YAKOGL_GL_TEST_RUNNER} vivante-st=${YAKOGL_VIVANTE_ST} linkage=${YAKOGL_RUST_LINKAGE} rust-target=${YAKOGL_RUST_TARGET_RESOLVED} cpu='${YAKOGL_RUST_TARGET_CPU}'")
+  if(YAKOGL_RUST_LLVM_FEATURE)
+    message(STATUS "YakoGL: Rust target features '${YAKOGL_RUST_LLVM_FEATURE}'")
+  endif()
 endif()

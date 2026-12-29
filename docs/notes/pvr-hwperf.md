@@ -993,6 +993,21 @@ line is the `3d` one. `insufficient data` if the frame's drain holds no
 stalled kick or the `ta` line lacks its start or end. The thresholds are the
 `SLOW_NS` and `STALL_NS` constants of `decode.py`, and the block names them.
 
+Each Q2 line also checks the waited fence's own kick (the stalled seq's `3d`
+line) against the re-post, taken `REPOST_NS` (20 ms) after that kick's post on
+the drain's clock (post = start - post-to-start). Started and not finished
+then: **running**, the fence was late and the re-post did not unblock it. Not
+started yet: **idle**, the re-post came first. Done before it: **finished**.
+`Q2 summary:` counts the three.
+
+**The drain cap.** The driver prints at most 80 kick lines a drain
+(`KICK_LINES`). A drain with 80 kick lines whose totals count more tasks lost
+the later kicks without a mark in the log. The decoder warns in that drain's
+table, prints Q1 as `insufficient data` (or `lower bound: <verdict>`), and
+starts the Q2 line of a frame with such a drain with `lower bound` (or
+`insufficient data`); the summary counts then are lower bounds. Drain the
+frame in smaller stretches to get a firm verdict.
+
 ## GPU time per GL context
 
 An application with two GL contexts, for example a web page drawn into a

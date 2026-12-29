@@ -113,6 +113,7 @@ use crate::errno::{EBUSY, EINVAL, EIO, ENOMEM, ENOSPC, ENOTSUP, ETIMEDOUT};
 use crate::gpu::mali::heap::{
     self, Allocation, HeapError, HeapMemory, HeapObject, HeapParams, HeapParts, HeapPool, OsalMaliHeap,
 };
+use crate::gpu::mali::pages::PageRuns;
 use crate::gpu::mali::pgtable::{Table, PAGE};
 use crate::gpu::mali::sched::job::JOB_BYTES;
 use crate::gpu::mali::sched::{self, Ended, Job, SchedRefusal, TilerOom, JOB_TIMEOUT_US};
@@ -176,6 +177,20 @@ pub struct OsalMaliGpu {
 }
 
 const _: () = assert!(core::mem::size_of::<OsalMaliGpu>() == 20);
+
+/// `OsalMaliThreads` of src/core/osal/mali.rs (`struct osal_mali_threads`),
+/// which this crate cannot import: the same fields at the same offsets, 16
+/// bytes.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OsalMaliThreads {
+    pub max_threads: u32,
+    pub reserved: u32,
+    pub shader_present: u64,
+}
+
+const _: () = assert!(core::mem::size_of::<OsalMaliThreads>() == 16);
+const _: () = assert!(core::mem::offset_of!(OsalMaliThreads, shader_present) == 8);
 
 /// The memory the OSAL runs on, each part mapped uncached for the CPU: the
 /// queue's AS0 memory (user pages, suspend buffers; at
@@ -356,17 +371,17 @@ pub type Dead = (SchedRefusal, u32);
 pub struct Osal {
     up: Option<GroupUp>,
     gpu: usize,
+    /// `THREAD_MAX_THREADS`, read once the group is up ([`Osal::threads`]).
+    max_threads: u32,
     carve: GroupBacking,
     /// The carve-out's pages `alloc` hands out, from its start, and all of
     /// its pages, which `window` answers: the difference is
     /// [`OsalMem::carve_reserved`].
     pages: usize,
     window_pages: usize,
-    /// One bit a page: in use, and the first page of an allocation.
-    used: [u64; MAX_CARVE_PAGES / 64],
-    head: [u64; MAX_CARVE_PAGES / 64],
-    /// Every page below it is in use.
-    hint: usize,
+    /// Which pages are in use, and which start an allocation
+    /// ([`PageRuns`], shared with the job-manager kernel side).
+    runs: PageRuns<{ MAX_CARVE_PAGES / 64 }>,
     held: [Held; PENDING_FREES],
     n_held: usize,
     submitted: u64,
@@ -412,18 +427,6 @@ pub struct Osal {
     pub stops_refused: u32,
 }
 
-fn bit(map: &[u64], i: usize) -> bool {
-    map[i / 64] & 1 << (i % 64) != 0
-}
-
-fn set(map: &mut [u64], i: usize, on: bool) {
-    if on {
-        map[i / 64] |= 1 << (i % 64);
-    } else {
-        map[i / 64] &= !(1 << (i % 64));
-    }
-}
-
 /// What [`Osal::shutdown`] did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shutdown {
@@ -459,13 +462,12 @@ impl Osal {
     pub const EMPTY: Osal = Osal {
         up: None,
         gpu: 0,
+        max_threads: 0,
         // SAFETY: an empty backing; nothing is read or written through it.
         carve: unsafe { GroupBacking::new(0, 0, 0) },
         pages: 0,
         window_pages: 0,
-        used: [0; MAX_CARVE_PAGES / 64],
-        head: [0; MAX_CARVE_PAGES / 64],
-        hint: 0,
+        runs: PageRuns::EMPTY,
         held: [Held { first: 0, pages: 0, fence: 0 }; PENDING_FREES],
         n_held: 0,
         submitted: 0,
@@ -618,6 +620,7 @@ impl Osal {
             *self = Osal::EMPTY;
             return Err(o.step);
         }
+        self.max_threads = m.read32(gpu + mali::GPU_THREAD_MAX_THREADS);
         self.up = Some(up);
         self.gpu = gpu;
         self.carve = mem.carve;
@@ -768,6 +771,15 @@ impl Osal {
         })
     }
 
+    /// `OSAL_QUERY_MALI_THREADS`: `THREAD_MAX_THREADS` read when the group
+    /// came up and `SHADER_PRESENT` of the identity block, as panthor hands
+    /// them to Mesa (`drm_panthor_gpu_info`'s `thread_max_threads` and
+    /// `shader_present`). The values as read: the backend turns down a 0.
+    pub fn threads(&self) -> Option<OsalMaliThreads> {
+        let u = self.up.as_ref()?;
+        Some(OsalMaliThreads { max_threads: self.max_threads, reserved: 0, shader_present: u.id.shader_present })
+    }
+
     /// `OSAL_QUERY_MALI_TILER_HEAP`: the heap [`Osal::up`] made.
     pub fn heap(&self) -> Option<OsalMaliHeap> {
         Some(self.up.as_ref()?.heap)
@@ -797,30 +809,10 @@ impl Osal {
             return Err(-EIO);
         }
         let n = size.div_ceil(PAGE as usize);
-        let mut run = 0;
-        let mut i = self.hint;
-        while i < self.pages {
-            if bit(&self.used, i) {
-                run = 0;
-            } else {
-                run += 1;
-                if run == n {
-                    let first = i + 1 - n;
-                    for p in first..=i {
-                        set(&mut self.used, p, true);
-                    }
-                    set(&mut self.head, first, true);
-                    while self.hint < self.pages && bit(&self.used, self.hint) {
-                        self.hint += 1;
-                    }
-                    self.live_pages += n;
-                    self.live_pages_high = self.live_pages_high.max(self.live_pages);
-                    return Ok(self.at(first, n));
-                }
-            }
-            i += 1;
-        }
-        Err(-ENOMEM)
+        let first = self.runs.alloc(self.pages, n).ok_or(-ENOMEM)?;
+        self.live_pages += n;
+        self.live_pages_high = self.live_pages_high.max(self.live_pages);
+        Ok(self.at(first, n))
     }
 
     /// `gpu_alloc` as the OSAL's op serves it: [`Osal::alloc`], and when
@@ -857,11 +849,7 @@ impl Osal {
     }
 
     fn release(&mut self, first: usize, pages: usize) {
-        for p in first..first + pages {
-            set(&mut self.used, p, false);
-        }
-        set(&mut self.head, first, false);
-        self.hint = self.hint.min(first);
+        self.runs.release(first, pages);
         self.live_pages -= pages;
     }
 
@@ -912,13 +900,12 @@ impl Osal {
             || first >= self.pages
             || handle == 0
             || handle > self.pages - first
-            || !bit(&self.head, first)
-            || (first..first + handle).any(|p| !bit(&self.used, p))
+            || !self.runs.is_run(first, handle)
         {
             return -EINVAL;
         }
         // a second free of the same pages finds the head already gone
-        set(&mut self.head, first, false);
+        self.runs.unhead(first);
         self.completed(m, delay_us);
         if self.n_held == PENDING_FREES {
             // src/osal/pending_frees.h's rule: wait for the oldest fence,

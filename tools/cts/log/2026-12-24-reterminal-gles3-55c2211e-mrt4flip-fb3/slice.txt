@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-24-reterminal-gles3-55c2211e-mrt4flip-fb3: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=gles3
+commit=55c2211eef5dcaf0d53c12247349e87aa5484026
+date=2026-12-24
+result=cases
+listed=all
+scope=mrt4flip-fb3: image F4FB3 of tools/cts/reterminal-mrt4flip-tree.txt (dEQP-GLES3.functional.fbo.color.*,dEQP-GLES3.functional.fbo.invalidate.*), built without the four-target knob (V3D_DEQP_MRT4 unset) at the commit that holds the V3D DRAW_TARGETS flip to 4; measured on the reTerminal (CM4), not on the Raspberry Pi 4

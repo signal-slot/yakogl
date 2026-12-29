@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-25-mp2-gles2-769b7a3c-shard47-boots: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gles2
+commit=769b7a3cb23c08072866d273df3525d4136db593
+date=2026-12-25
+result=cases
+variant=levelunsplit
+scope=dEQP-GLES2 shard 47 of the 138-shard plan (125 cases, the same cases as shard 47 of the e52a3708 mode4 slices) on one default image (CONFIG_DEQP_MP2_LANE_Z_MODE=0, CONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT=y) over three separate boots, each boot's lane-z level read before the first case; a case is '<case> boot=<NN>'; console_source=sdlog (MP2_SDLOG=1)

@@ -165,13 +165,20 @@ config GLMARK2_PVR_WAIT_RERING
 
 config GLMARK2_REATTACH_SAME_KEEPS
 	bool "gl: re-attaching the same texture to a framebuffer adds no clear kick (measurement)"
+	default y if YAKOGL_DRV_GPU_PVR
+	default n
 	help
 	  Calls gl_set_reattach_same_keeps(1) (src/gl/framebuffer.rs) once
 	  right after the EGL/GL context is made current. glmark2 shadow
 	  re-attaches its depth texture to the framebuffer every frame, which
 	  adds a clear kick each time; with the guard on, attaching the same
-	  texture again keeps its contents and adds none. Off by default in
-	  the library too. A measurement knob: off for a score.
+	  texture again keeps its contents and adds none. On by default when
+	  the PowerVR GPU driver is selected: the AM62P board confirmed it
+	  (tools/cts/log/2026-12-24-am62p-glmark2-2d1c4df9-arm-a and
+	  -shadow-guard for glmark2; tools/cts/log/2026-12-26-am62p-gles2-
+	  3fa36229-guard-off and -guard-on show dEQP-GLES2 fbo and
+	  color_clear equal with it off and on). Off for every other GPU
+	  and off in the library: no other GPU has been checked.
 
 config GLMARK2_FRAME_DUMP
 	bool "Print each scene's last frame as text on the console"

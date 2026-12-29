@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-26-am62p-gles3-19526ee6-rows39-39: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gles3
+commit=19526ee6f9f7ab882dba4f0ee9583cad13a4b529
+date=2026-12-26
+result=cases
+listed=all
+scope=tree row 39 of tools/cts/am62p-gles3-tree.txt (TREE_ROWS 39, counted from 0; image img40), the row that holds the five pvr-3d-projected-lod cases, rerun at a commit that contains their fix c7f56f721

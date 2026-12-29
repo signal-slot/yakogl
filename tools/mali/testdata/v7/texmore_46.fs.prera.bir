@@ -1,0 +1,15 @@
+block0 {
+32      %27 = MOV.i32 r60
+32      %3 = S32_TO_F32 u2
+32      %5 = FMA.f32 %3^, #0x3b808081, #0x0.neg
+32      %6 = S32_TO_F32 u2[1]
+32      %7 = FMA.f32 %6^, #0x3b808081, #0x0.neg
+32      %10 = S32_TO_F32 u3[1]
+32      %11 = FMA.f32 %10^, #0x3b808081, #0x0.neg
+32      %12 = S32_TO_F32 u4
+32      %13 = FMA.f32 %12^, #0x3b808081, #0x0.neg
+32      %15 = ATEST %27^, %13, atest-param
+32x4    %17 = COLLECT.i32 %5^, %7^, %11^, %13^ 
+32      %28 = BLEND.f32 %17^, %15^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:4, sr_count_2:2
+}
+

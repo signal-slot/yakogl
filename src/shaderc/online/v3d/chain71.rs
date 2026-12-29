@@ -32,7 +32,7 @@ use super::alloc71::{allocate71, Alloc71Error};
 use super::chain::{self, attribute_locations, Prim, Target, V3dError, V3dProgram, VARYING_SLOT_VAR0};
 use super::codec71::encode71;
 use super::encode::EncodeError;
-use super::prepare::{fragment_inputs, prepare_fragment_with, prepare_vertex_with, Prepared, SOp};
+use super::prepare::{fragment_inputs, prepare_fragment_keyed, prepare_vertex_with, Prepared, SOp};
 use super::qpu_ffi::Gen;
 use super::sched71::{pack71, Sched71Error};
 use super::sched71_cf::{branches_are_structured71, schedule71, Scheduled71};
@@ -589,6 +589,28 @@ pub fn compile_program71_keyed<'a>(
     fs_key: LodKey,
     a: &'a Arena<'a>,
 ) -> Result<V3dProgram71<'a>, V3d71Error> {
+    compile_program71_rts(vs, fs, prim, target, vs_key, fs_key, 0, a)
+}
+
+/// [`compile_program71_keyed`] with the dropped render-target key
+/// `rt_drop`, chain.rs `compile_program_rts`'s at 7.1: bit n, the draw has
+/// no buffer for render target n (a GL_NONE draw buffer, or no slot), and
+/// the fragment shader leaves that output out, its TLB write and the code
+/// only it needed (`prepare_fragment_keyed`; Mesa 26.2.1's `fs_key->cbufs`,
+/// v3d_program.c `v3d_update_compiled_fs`, read by nir_to_vir.c
+/// `vir_emit_tlb_color_write`). With 0 it is [`compile_program71_keyed`],
+/// word for word.
+#[allow(clippy::too_many_arguments)]
+pub fn compile_program71_rts<'a>(
+    vs: &'a ir::Module<'a>,
+    fs: &'a ir::Module<'a>,
+    prim: Prim,
+    target: Target,
+    vs_key: LodKey,
+    fs_key: LodKey,
+    rt_drop: u8,
+    a: &'a Arena<'a>,
+) -> Result<V3dProgram71<'a>, V3d71Error> {
     /* The primitive (chain.rs:437-441 refuses Points and Lines at 4.2; 7.1
      * compiles both). Mesa keys the fragment shader by it (v3d_program.c:
      * 604-606, is_points and is_lines) and reads it in one place,
@@ -619,7 +641,7 @@ pub fn compile_program71_keyed<'a>(
 
     /* chain-hook replaces this: chain.rs:420-449, the fragment shader's
      * inputs and their flat and centroid bits. */
-    let mut fsp = prepare_fragment_with(fs, fs_trips, fs_key.cube_noseam, a).map_err(V3dError::from)?;
+    let mut fsp = prepare_fragment_keyed(fs, fs_trips, fs_key.cube_noseam, rt_drop, a).map_err(V3dError::from)?;
     if lines {
         fsp.ops = point_coord_as_zero(fsp.ops, a)?;
     }
@@ -1303,7 +1325,7 @@ mod tests {
     /// The fragment shader's [`Selected`] at pressure `pr`, as
     /// compile_program71_keyed selects it (no flat or centroid inputs).
     fn fs_selected<'a>(f: &'a ir::Module<'a>, pr: Pressure, a: &'a Arena<'a>) -> Result<Selected<'a>, SelectError> {
-        let fsp = prepare_fragment_with(f, &[], 0, a).unwrap();
+        let fsp = super::super::prepare::prepare_fragment_with(f, &[], 0, a).unwrap();
         let inputs = fragment_inputs(&fsp, a).unwrap();
         select_fragment_keyed(&fsp, inputs, 0, 0, LodKey::NONE, pr, a)
     }

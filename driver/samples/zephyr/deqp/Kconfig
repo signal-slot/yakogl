@@ -209,6 +209,23 @@ config PVR_DEQP_MRT4
 	  The V3D image's twin is CONFIG_V3D_DEQP_MRT4, the GC7000UL's
 	  (i.MX8MP, run on the Armadillo-X2) is CONFIG_GC_DEQP_MRT4.
 
+config DEQP_REATTACH_SAME_KEEPS
+	bool "gl: re-attaching the same texture to a framebuffer adds no clear kick (measurement)"
+	default y if YAKOGL_DRV_GPU_PVR
+	default n
+	help
+	  Calls gl_set_reattach_same_keeps(1) (src/gl/framebuffer.rs) once
+	  before the first test and prints one console line,
+	  "deqp: gl_set_reattach_same_keeps(1) ...", so a record tells the
+	  arms apart. The glmark2 sample's twin is
+	  CONFIG_GLMARK2_REATTACH_SAME_KEEPS. On by default when the PowerVR
+	  GPU driver is selected: the AM62P board confirmed the guard
+	  (glmark2 shadow: tools/cts/log/2026-12-24-am62p-glmark2-2d1c4df9-
+	  arm-a and -shadow-guard; dEQP-GLES2 fbo and color_clear equal off
+	  and on: tools/cts/log/2026-12-26-am62p-gles2-3fa36229-guard-off
+	  and -guard-on). Off for every other GPU, whose guard keeps the
+	  library default: none has been checked.
+
 config GC_DEQP_MRT4
 	bool "GC7000UL: ask for four draw targets before the first context (test knob)"
 	default n
@@ -242,9 +259,9 @@ config DEQP_MP2_LANE_Z
 	  product never sets it.
 
 config DEQP_MP2_LANE_Z_MODE
-	int "Lane-z literal mode (0 = the profile's, 1-11 = the knob's modes)"
+	int "Lane-z literal mode (0 = the profile's, 1-13 = the knob's modes)"
 	depends on DEQP_MP2_LANE_Z
-	range 0 11
+	range 0 13
 	default 0
 	help
 	  The mode gc_debug_set_lane_z_literals gets. 0 leaves the library's
@@ -257,7 +274,10 @@ config DEQP_MP2_LANE_Z_MODE
 	  job at every frame open, 8 VS_HALTI5_UNK008B8 in the context init,
 	  9 GL_USC_CONTROL in the context init, 10 fs-dp-split (mode 4, and no
 	  fragment dp3/dp4 result in lanes z and w), 11 vs-zw-split (mode 4,
-	  and no vertex mul/mad/dp result in lanes z and w).
+	  and no vertex mul/mad/dp result in lanes z and w), 12 dp-mul-mad
+	  (mode 11, and every fragment and vertex dp3/dp4 computed as a
+	  mul/mad chain in lane x), 13 vs-out-split (mode 11, and no vertex
+	  mul/mad result in lanes z and w of an output register either).
 	  The call is made once in main.cpp before the first context; modes
 	  5-9 are read when a frame opens or the draw state is written, so
 	  they take effect from the first frame.
@@ -310,54 +330,6 @@ config V3D_DEQP_MRT4
 	  The PowerVR image's twin is CONFIG_PVR_DEQP_MRT4, the GC7000UL's
 	  CONFIG_GC_DEQP_MRT4.
 endmenu
-menu "deqp on the Verdin AM62P (PowerVR)"
-	depends on BOARD_VERDIN_AM62P_AM62P54_A53
-config DEQP_AM62P_RAMLOG
-	bool "Mirror the console into a RAM ring at a build-time region"
-	default n
-	select YAKOGL_RAMLOG
-	help
-	  Turns on the board layer's printk RAM ring
-	  (driver/zephyr/lib/board/common/ramlog.c, CONFIG_YAKOGL_RAMLOG) for
-	  an AM62P dEQP image: every console character, dEQP's per-case lines
-	  included, also goes to a ring in DDR, and the UART still gets every
-	  byte. The host reads the ring over ssh after the image's warm reset
-	  back into Linux, so a run needs no serial console. The region is
-	  DEQP_AM62P_RAMLOG_ADDR and DEQP_AM62P_RAMLOG_SIZE; neither has a
-	  usable default (the region must be DDR that Linux, U-Boot and the
-	  image leave alone, and is measured on the board), so the build
-	  (CMakeLists.txt) refuses this option without both. Off (the
-	  default): no ring, and the image is the one built before this
-	  option existed. The Pi 4's ring is set in boards/rpi_4b.conf.
-
-config DEQP_AM62P_RAMLOG_ADDR
-	hex "Physical address of the ring's region (header first); 0 = not given"
-	depends on DEQP_AM62P_RAMLOG
-	default 0x0
-	help
-	  Page aligned. Passed on as CONFIG_YAKOGL_RAMLOG_ADDR. 0, the
-	  default, is "not given": the build stops.
-
-config DEQP_AM62P_RAMLOG_SIZE
-	hex "Bytes of the region, the 32-byte header included; 0 = not given"
-	depends on DEQP_AM62P_RAMLOG
-	default 0x0
-	help
-	  A multiple of 4 KiB from 0x1000 to 0x10000000 (ramlog.c's range).
-	  Passed on as CONFIG_YAKOGL_RAMLOG_SIZE. 0, the default, is "not
-	  given": the build stops.
-
-# The board layer's symbols (driver/zephyr/lib/board/Kconfig) take the region
-# from the two above. This file is read before that one, so these defaults
-# come first; with DEQP_AM62P_RAMLOG off they do not apply. A size outside the
-# board layer's range is not passed on (Kconfig would clamp it and abort on the
-# warning), so the build's own message (CMakeLists.txt) names what is wrong.
-config YAKOGL_RAMLOG_ADDR
-	default DEQP_AM62P_RAMLOG_ADDR if DEQP_AM62P_RAMLOG
-
-config YAKOGL_RAMLOG_SIZE
-	default DEQP_AM62P_RAMLOG_SIZE if DEQP_AM62P_RAMLOG && DEQP_AM62P_RAMLOG_SIZE >= 0x1000 && DEQP_AM62P_RAMLOG_SIZE <= 0x10000000
-endmenu
 menu "deqp on the STM32MP257F-DK (Vivante GCNANOULTRA31_VIP2): the lane-z level"
 	depends on YAKOGL_VIVANTE_ST
 
@@ -379,6 +351,7 @@ config DEQP_MP2_LANE_Z_LEVEL
 
 config DEQP_MP2_LANE_Z_LEVEL_UNSPLIT
 	bool "Compile the level draw with the fragment z/w split off (test knob)"
+	default y if DEQP_MP2_LANE_Z_LEVEL
 	default n
 	depends on DEQP_TEST_KNOBS && DEQP_MP2_LANE_Z_LEVEL
 	help
@@ -388,17 +361,19 @@ config DEQP_MP2_LANE_Z_LEVEL_UNSPLIT
 	  "exact" on every boot. This calls the library's test knob
 	  gc_debug_set_lane_z_literals(2) (constant-file literals, no split)
 	  around the level program's compile only and restores the previous
-	  mode after it; the cases keep the default compile. Without it the
-	  level line is "level=n/a step=unsplit-off rc=0": the level cannot be
-	  read. A level-reading session passes
-	  -DCONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT=y; no board conf sets it
-	  (a probe symbol for tools/cts/check-deqp-images.py: default n,
-	  depends on DEQP_TEST_KNOBS).
+	  mode after it; the cases keep the default compile and the selected
+	  lane-z mode. On by default wherever the level line is printed
+	  (DEQP_MP2_LANE_Z_LEVEL, the DK's board conf), so every shard's
+	  console names its boot's level whatever DEQP_MP2_LANE_Z says. With
+	  -DCONFIG_DEQP_MP2_LANE_Z_LEVEL_UNSPLIT=n the level line is
+	  "level=n/a step=unsplit-off rc=0": the level cannot be read. No
+	  board conf sets it (a probe symbol for tools/cts/check-deqp-images.py:
+	  a "default n" line, depends on DEQP_TEST_KNOBS).
 
 config DEQP_MP2_LANE_Z_MODE
 	int "The lane-z knob mode every case runs under (test knob), 0 = none"
 	depends on DEQP_TEST_KNOBS && DEQP_MP2_LANE_Z_LEVEL
-	range 0 11
+	range 0 13
 	default 0
 	help
 	  Non-zero calls the library's test knob
@@ -414,7 +389,11 @@ config DEQP_MP2_LANE_Z_MODE
 	  job at every frame open, 8 VS_HALTI5_UNK008B8 in the context init,
 	  9 GL_USC_CONTROL in the context init, 10 fs-dp-split (mode 4, and no
 	  fragment dp3/dp4 result in lanes z and w), 11 vs-zw-split (mode 4,
-	  and no vertex mul/mad/dp result in lanes z and w). 0 (the default) calls
+	  and no vertex mul/mad/dp result in lanes z and w), 12 dp-mul-mad
+	  (mode 11, and every fragment and vertex dp3/dp4 computed as a
+	  mul/mad chain in lane x), 13 vs-out-split (mode 11, and no vertex
+	  mul/mad result in lanes z and w of an output register either). 0
+	  (the default) calls
 	  nothing and prints "deqp: lane-z mode=0". A board session builds
 	  one image per mode, e.g. -DCONFIG_DEQP_MP2_LANE_Z_MODE=6 in the
 	  image's build. A test knob: a product never sets it.

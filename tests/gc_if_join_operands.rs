@@ -21,7 +21,10 @@
 //!
 //! The pins (the shader below):
 //!
-//! - 19 `mov`s and 45 instructions. It was 29 `mov`s and 55 instructions.
+//! - 14 `mov`s and 40 instructions. It was 29 `mov`s and 55 instructions,
+//!   then 19 and 45 until `peephole.rs` `retarget_producers` retargeted a
+//!   producer past an earlier write of its value in a program without
+//!   branches (plan #370 item gc-noise-fix-7, O).
 //!   The `mov`s left: the negated input (a `select` passes bits, no
 //!   modifier), one of the two uniform registers of `c`'s `select` (one
 //!   constant register an instruction), the slots kept on purpose and the
@@ -262,6 +265,6 @@ fn a_join_that_reads_its_arms_values_directly_picks_what_the_glsl_says() {
 #[test]
 fn a_join_reads_its_arms_values_where_they_are() {
     let sh = compile(VS);
-    assert_eq!(count(&sh.code, "mov"), 19, "movs");
-    assert_eq!(sh.code.len(), 45, "instructions");
+    assert_eq!(count(&sh.code, "mov"), 14, "movs");
+    assert_eq!(sh.code.len(), 40, "instructions");
 }

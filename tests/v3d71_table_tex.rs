@@ -33,6 +33,7 @@
 //!   and an incomplete texture samples the table's black stand-in.
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 
 mod v3d71_table_rig;
@@ -107,6 +108,8 @@ const FS1: &str = "precision mediump float;\nuniform sampler2D u_a;\nvarying vec
                    void main() { gl_FragColor = texture2D(u_a, v_uv); }\n\0";
 const FS2: &str = "precision mediump float;\nuniform sampler2D u_a;\nuniform sampler2D u_b;\nvarying vec2 v_uv;\n\
                    void main() { gl_FragColor = texture2D(u_a, v_uv) + texture2D(u_b, v_uv); }\n\0";
+/// Only the ES 3.0 seamless cube test samples a cube map.
+#[cfg(not(feature = "report-es2"))]
 const FS_CUBE: &str = "precision mediump float;\nuniform samplerCube u_a;\nvarying vec2 v_uv;\n\
                        void main() { gl_FragColor = textureCube(u_a, vec3(v_uv, 1.0)); }\n\0";
 
@@ -461,6 +464,10 @@ fn a_failed_tfu_job_leaves_the_chain_to_the_cpu() {
     assert!(table71::texture_copies().iter().all(|c| !c.chain));
 }
 
+/// ES 3.0 only: cube maps are seamless from ES 3.0 on. An ES 2.0 build
+/// keeps GL's wraps for a non-seamless cube (src/v3d/table71tex.rs, `seamless:
+/// !crate::REPORT_ES2`; texglue71.rs), so this sampler is not its.
+#[cfg(not(feature = "report-es2"))]
 #[test]
 fn a_cube_map_is_sampled_seamlessly() {
     let g = Gl::new();

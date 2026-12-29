@@ -182,8 +182,9 @@ static void report(int gl_case, bool one, int rc)
 /* The panel: three colour bars after the suite (scissored clears, no
  * shader), as the Verdin iMX95's main does. 1280x720 fits both modes the
  * display chain picks (1920x1080 or 1280x720, the overlay): board_show()
- * scans a 1280x720 window in place on a 720p mode and copies it to the
- * top-left of a 1080p one. */
+ * scans a 1280x720 window in place on a 720p mode, and on a 1080p one
+ * through the LTDC's layer window at the top left (the background colour
+ * around it; board_stm32mp2.c). */
 #define PANEL_W 1280
 #define PANEL_H 720
 /* seconds kept clear of the lifetime for the record and the reset */

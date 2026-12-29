@@ -89,11 +89,14 @@ pub struct Precs<'a> {
     /// [`Ast::params`]): its precision qualifier as written or defaulted
     /// where the function is declared, a [`Precision`] number.
     params: &'a [u8],
+    /// Per [`ExprId`]: the [`Prec`] of its instructions as Mesa's GLSL IR
+    /// has them (bits 0-2, with [`SEEN`]), for [`Precs::mesa_instr`].
+    mesa: &'a [u8],
 }
 
 impl<'a> Precs<'a> {
     /// No table: every answer is [`Prec::None`].
-    pub const EMPTY: Precs<'static> = Precs { exprs: &[], decls: &[], params: &[] };
+    pub const EMPTY: Precs<'static> = Precs { exprs: &[], decls: &[], params: &[], mesa: &[] };
 
     /// The precision qualifier the parameter `k` (an index of
     /// [`Ast::params`]) of a function definition has, written or the
@@ -106,6 +109,24 @@ impl<'a> Precs<'a> {
             Precision::High => GlslPrecision::High,
             Precision::Medium => GlslPrecision::Medium,
             Precision::Low => GlslPrecision::Low,
+        }
+    }
+
+    /// [`Precs::instr`] as Mesa's GLSL IR has it, for the reader that
+    /// builds Mesa's own NIR (`Module::mesa_prec`). It differs where
+    /// `find_precision_visitor` never reaches a lowerable root: below an
+    /// argument of a built-in call it inlines (a call whose result is
+    /// Medium, `visit_enter(ir_call)`, lower_precision.cpp:859-893). The
+    /// visitor lowers each argument that is a root itself
+    /// (`ir_rvalue_enter_visitor::visit_enter(ir_call)`), then inlines the
+    /// call and returns `visit_continue_with_parent`, so a root inside an
+    /// argument stays at 32 bits (dEQP random.all_features.fragment.5:
+    /// `texture2DProj(a, C + b + atan(..) - vec3(.., float(int(r)), ..))`
+    /// adds `C + b + atan(..)` at 32 bits, glsl IR `f162f (var_ref b)`).
+    pub fn mesa_instr(&self, e: ExprId) -> Prec {
+        match self.mesa.get(e.0 as usize).copied() {
+            Some(b) if b & SEEN != 0 => prec_of((b >> INSTR_SHIFT) & PREC_MASK),
+            _ => self.instr(e),
         }
     }
 
@@ -248,6 +269,7 @@ pub fn classify<'a>(a: &Arena<'a>, ast: &Ast<'a>, types: &ExprTypes<'a>, stage: 
     let decls = a.alloc_filled(ast.decls.len(), 0u8)?;
     let info = a.alloc_filled(ast.exprs.len(), 0u8)?;
     let params = a.alloc_filled(ast.params.len(), 0u8)?;
+    let mesa = a.alloc_filled(ast.exprs.len(), 0u8)?;
     let mut s = Scan {
         a,
         ast,
@@ -257,6 +279,10 @@ pub fn classify<'a>(a: &Arena<'a>, ast: &Ast<'a>, types: &ExprTypes<'a>, stage: 
         decls,
         params,
         info,
+        mesa,
+        mesa_pass: false,
+        skip: false,
+        inlined_arg: false,
         vars: AVec::new(),
         defaults: Defaults::of(stage),
         structs: AVec::new(),
@@ -284,7 +310,7 @@ pub fn classify<'a>(a: &Arena<'a>, ast: &Ast<'a>, types: &ExprTypes<'a>, stage: 
     /* The scan's own tables are garbage now; the two answers stay. */
     s.vars.release(a);
     s.structs.release(a);
-    Ok(Precs { exprs: s.exprs, decls: s.decls, params: s.params })
+    Ok(Precs { exprs: s.exprs, decls: s.decls, params: s.params, mesa: s.mesa })
 }
 
 fn prec_of(b: u8) -> Prec {
@@ -494,6 +520,10 @@ const FOLDED: u8 = 16;
 /// its second).
 const CHOSE_T: u8 = 32;
 const CHOSE_F: u8 = 64;
+/// A built-in call whose result is Medium: `find_precision_visitor`
+/// inlines it and does not visit below its arguments
+/// ([`Precs::mesa_instr`]).
+const INLINED: u8 = 128;
 
 #[derive(Clone, Copy)]
 struct Var<'a> {
@@ -526,6 +556,17 @@ struct Scan<'x, 'a> {
     decls: &'a mut [u8],
     params: &'a mut [u8],
     info: &'a mut [u8],
+    /// [`Precs::mesa`].
+    mesa: &'a mut [u8],
+    /// [`Scan::mark`] records Mesa's instructions ([`Scan::mesa`]), not
+    /// the table's.
+    mesa_pass: bool,
+    /// (Mesa's pass) the node marked is below an argument of an
+    /// [`INLINED`] call, in the argument's own expression: no root.
+    skip: bool,
+    /// (Mesa's pass) the node marked next is an argument of an
+    /// [`INLINED`] call: a root itself, the nodes below it are not.
+    inlined_arg: bool,
     /// The variables in scope, innermost last.
     vars: AVec<'a, Var<'a>>,
     defaults: Defaults,
@@ -578,6 +619,12 @@ impl<'x, 'a> Scan<'x, 'a> {
     }
 
     fn set_instr(&mut self, e: ExprId, p: Prec) {
+        if self.mesa_pass {
+            if let Some(x) = self.mesa.get_mut(e.0 as usize) {
+                *x = (bits_of(p) << INSTR_SHIFT) | SEEN;
+            }
+            return;
+        }
         if let Some(x) = self.exprs.get_mut(e.0 as usize) {
             *x = (*x & !(PREC_MASK << INSTR_SHIFT)) | (bits_of(p) << INSTR_SHIFT) | SEEN;
         }
@@ -736,6 +783,10 @@ impl<'x, 'a> Scan<'x, 'a> {
     fn root(&mut self, e: ExprId) -> R<'a, ()> {
         self.scan(e)?;
         self.mark(e, false, false);
+        /* again for Mesa's own instructions ([`Precs::mesa_instr`]) */
+        self.mesa_pass = true;
+        self.mark(e, false, false);
+        self.mesa_pass = false;
         Ok(())
     }
 
@@ -1150,7 +1201,8 @@ impl<'x, 'a> Scan<'x, 'a> {
                 }
             }
         };
-        self.set(e, Kind::Temp, typed(c), EMITS);
+        let inlined = if typed(c) == Prec::Medium { INLINED } else { 0 };
+        self.set(e, Kind::Temp, typed(c), EMITS | inlined);
         Ok(())
     }
 
@@ -1165,13 +1217,20 @@ impl<'x, 'a> Scan<'x, 'a> {
         let class = self.class(e);
         let kind = self.kind(e);
         let folded = folded || self.info(e) & FOLDED != 0;
+        /* (Mesa's pass) below an inlined built-in's argument no node is a
+         * root ([`Precs::mesa_instr`]); a temporary's trees are statements
+         * of their own, which the visitor reaches */
+        let no_root = self.skip;
+        let below = self.skip || core::mem::take(&mut self.inlined_arg);
+        let outer_skip = self.skip;
+        self.skip = self.mesa_pass && below && kind != Kind::Temp;
         /* the (value's) lowered state of `e` itself */
         let lowered = !folded
             && match kind {
                 /* a constant and a read are lowered only below a root: a
                  * bare read is no root (:835-843) */
                 Kind::Const | Kind::Deref => joined,
-                Kind::Op => joined || class == Prec::Medium,
+                Kind::Op => joined || class == Prec::Medium && !no_root,
                 /* a temporary is filled by its own trees: Medium when its
                  * class is */
                 Kind::Temp => class == Prec::Medium,
@@ -1272,6 +1331,7 @@ impl<'x, 'a> Scan<'x, 'a> {
                     let ctor = matches!(ty, BaseType::BVec(_))
                         && sema::constructor_type(name, self.ast.es3).is_some()
                         && !self.structs.as_slice().iter().any(|s| s.0 == name);
+                    let inlined = self.mesa_pass && self.info(e) & INLINED != 0;
                     for &x in ids {
                         let f2b = ctor
                             && !folded
@@ -1281,12 +1341,14 @@ impl<'x, 'a> Scan<'x, 'a> {
                         if f2b {
                             self.mark(x, true, false);
                         } else {
+                            self.inlined_arg = inlined;
                             arg(self, x);
                         }
                     }
                 }
             }
         }
+        self.skip = outer_skip;
     }
 }
 

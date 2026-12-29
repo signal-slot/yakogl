@@ -521,6 +521,252 @@ _Static_assert(offsetof(struct yd_t6_pins, now) == 92, "rk3588.rs pins it");
 int yd_t6_usb_vbus_on(uintptr_t ioc, uintptr_t gpio4, struct yd_t6_pins *out);
 int yd_t6_hdmi0_pins(uintptr_t ioc, struct yd_t6_pins *out);
 
+/* ---- Allwinner H618 board glue (soc::h618, gpu::mali::jm; orangepi_zero2w) --
+ * Bases are the image's device_map() of each block; the physical addresses
+ * are below. The watchdog entries take its base; any context.
+ * yd_h618_wdt_arm: the interval (seconds 1-16; more is 16), a restart, the
+ * system-reset function, the enable; returns the MODE word written last.
+ * yd_h618_wdt_feed: one write of the restart word. yd_h618_wdt_stop: MODE 0.
+ * yd_h618_wdt_alive: that write and 1 while uptime_ms is below lifetime_s
+ * seconds; then 0, no write. lifetime_s 0: 1, no write.
+ * yd_h618_gpu_up: the GPU's power domain on, PLL_GPU at 432 MHz and locked,
+ * the reset deasserted, gpu0 at 216 MHz, the bus gate open; no GPU register
+ * touched. 0 (out->on 1), -EIO (the PLL did not lock; refusal), -EINVAL.
+ * yd_h618_gpu_up_432: the same with gpu0 at 432 MHz, for a supply that
+ * yd_h618_gpu_rail found high enough. yd_h618_gpu_rail: the GPU's supply, the
+ * PMIC's DCDC1, read over r_i2c; the PMIC is not written; about 2 ms, at most
+ * 21 ms on a bus that does nothing; thread context. 0, -EIO (refusal), -EINVAL.
+ * With the mali feature: yd_h618_gpu_ident reads the job manager's identity
+ * with no write (after yd_h618_gpu_up returned 0); yd_h618_gpu_probe is the
+ * job manager's bring-up (identity, refused before any write unless a G31;
+ * soft reset, hard reset after its timeout; the G31's quirk writes; L2,
+ * shader cores, tiler; job and MMU interrupts masked and cleared): 0, -EIO
+ * (out->stop), -EINVAL. yd_h618_gpu_tri, after it returned 0: an address
+ * space (stage 3), a write-value job (4), up to last_stage; every step is
+ * given to step() before it runs and told in line()s. 0, the number of the
+ * step that failed (31-43, board::orangepi_zero2w_tri), -EINVAL. yd_h618_gpu_off: jobs stopped, AS0
+ * disabled, the GPU reset, then gated, held in reset and powered off; only
+ * after yd_h618_gpu_up returned 0. Bounded, any context. 0, -EINVAL. */
+#define YD_H618_GPU_PHYS  0x01800000u /* 0x40000 bytes */
+#define YD_H618_CCU_PHYS  0x03001000u
+#define YD_H618_R_PIO_PHYS 0x07022000u
+#define YD_H618_R_TWI_PHYS 0x07081400u /* 0x400 bytes, its page 0x07081000 */
+#define YD_H618_WDT_PHYS  0x030090a0u /* 0x20 bytes */
+#define YD_H618_PRCM_PHYS 0x07010000u /* the PRCM; the GPU domain word at +0x254 */
+
+#define YD_H618_GPU_UP_PLL_NO_LOCK 1
+
+#define YD_H618_MODEL_NONE 0
+#define YD_H618_MODEL_G31  1
+
+#define YD_H618_PROBE_STOP_NONE        0
+#define YD_H618_PROBE_STOP_UNSUPPORTED 1 /* GPU_ID is no G31: nothing written */
+#define YD_H618_PROBE_STOP_RESET       2 /* refusal: YD_H618_MALI_* (detail: GPU_INT_RAWSTAT) */
+#define YD_H618_PROBE_STOP_POWER       3 /* refusal: YD_H618_MALI_* (detail: *_PWRTRANS or *_READY) */
+
+/* refusal of a probe stop (gpu::mali::MaliRefusal) */
+#define YD_H618_MALI_L2_TRANS_TIMEOUT     2
+#define YD_H618_MALI_L2_READY_TIMEOUT     3
+#define YD_H618_MALI_HARD_RESET_TIMEOUT   11
+#define YD_H618_MALI_SHADER_TRANS_TIMEOUT 12
+#define YD_H618_MALI_SHADER_READY_TIMEOUT 13
+#define YD_H618_MALI_TILER_TRANS_TIMEOUT  14
+#define YD_H618_MALI_TILER_READY_TIMEOUT  15
+
+struct yd_h618_bases {
+	uintptr_t ccu;
+	uintptr_t prcm;
+};
+
+struct yd_h618_gpu_up {
+	uint32_t on;
+	uint32_t refusal;
+	uint32_t ppu_before, pll_before, gpu0_before, bgr_before; /* as found */
+	uint32_t lock_us;
+	uint32_t pll, gpu0, bgr; /* as left */
+	uint32_t hz;             /* the GPU clock made, 0 when not on */
+};
+
+struct yd_h618_gpu_rail {
+	uint32_t mv;                       /* DCDC1's setting, 0 for none */
+	uint32_t control, output, version; /* registers 0x13, 0x10 (bit 0: on), 0x03 */
+	uint32_t full_rate;                /* 1: on, and high enough for 432 MHz */
+	uint32_t refusal;                  /* 0 read; 1 the bus's clock, 2 the bus, 3 the PMIC */
+	uint32_t detail; /* the clock's register; the step << 8 | the status (0xff: no end),
+			  * ip::sunxi_twi; the version */
+};
+
+struct yd_h618_gpu_ident {
+	uint32_t gpu_id, l2_features, core_features, tiler_features, mem_features, mmu_features;
+	uint32_t as_present, js_present;
+	uint32_t thread_max_threads, thread_max_workgroup_size, thread_max_barrier_size;
+	uint32_t thread_features, thread_tls_alloc, coherency_features, afbc_features;
+	uint32_t texture_features[4];
+	uint32_t js_features[3];
+	uint32_t shader_present[2], tiler_present[2], l2_present[2], stack_present[2]; /* lo, hi */
+	uint32_t model; /* YD_H618_MODEL_* */
+};
+
+struct yd_h618_gpu_probe {
+	uint32_t stop;          /* YD_H618_PROBE_STOP_* */
+	uint32_t refusal;       /* YD_H618_MALI_* */
+	uint32_t detail[2];     /* lo, hi */
+	uint32_t soft_reset_us; /* 0xffffffff: did not complete */
+	uint32_t hard_reset_us; /* 0xffffffff: did not run or did not complete */
+	uint32_t shader_config; /* as written; 0xffffffff: not written */
+	uint32_t tiler_config_read, tiler_config;
+	uint32_t ready[3];      /* L2_READY, SHADER_READY, TILER_READY (lo) */
+	struct yd_h618_gpu_ident ident; /* read after the reset */
+};
+
+#define YD_H618_TRI_ARENA_BYTES 0x00012000u
+
+#define YD_H618_TRI_FORMAT_LPAE    0 /* Mali LPAE, as Linux's panfrost on this SoC */
+#define YD_H618_TRI_FORMAT_AARCH64 1 /* AArch64 4K, as Arm's kbase */
+
+struct yd_h618_tri {
+	uint8_t *arena;      /* YD_H618_TRI_ARENA_BYTES, 4 KiB aligned, uncached */
+	uint64_t arena_pa;
+	uint32_t format;     /* YD_H618_TRI_FORMAT_* */
+	uint32_t last_stage; /* 3 or 4 */
+	void (*step)(uint32_t step);
+	void (*line)(const char *line); /* without its end of line */
+	void (*delay_us)(uint32_t us);
+	uint32_t *trace;     /* 4 uncached words, or NULL: the GPU accesses begun, the last one's
+			      * offset (bit 31: a write), its value, the accesses completed */
+};
+
+struct yd_h618_quiet {
+	uint32_t js_before; /* JOB_INT_JS_STATE before the stops */
+	uint32_t js_after;  /* and after them: not 0, a slot did not stop */
+	uint32_t as_status; /* AS_STATUS when AS0 could not be disabled, else ~0 */
+	uint32_t reset_raw; /* GPU_INT_RAWSTAT when neither reset completed, else ~0 */
+};
+
+_Static_assert(sizeof(struct yd_h618_tri) == 56, "struct yd_h618_tri");
+_Static_assert(sizeof(struct yd_h618_quiet) == 16, "struct yd_h618_quiet");
+_Static_assert(sizeof(struct yd_h618_gpu_up) == 44, "struct yd_h618_gpu_up");
+_Static_assert(sizeof(struct yd_h618_gpu_rail) == 28, "struct yd_h618_gpu_rail");
+_Static_assert(sizeof(struct yd_h618_gpu_ident) == 124, "struct yd_h618_gpu_ident");
+_Static_assert(sizeof(struct yd_h618_gpu_probe) == 172, "struct yd_h618_gpu_probe");
+
+uint32_t yd_h618_wdt_arm(uintptr_t base, uint32_t seconds);
+void yd_h618_wdt_feed(uintptr_t base);
+int yd_h618_wdt_alive(uintptr_t base, uint64_t uptime_ms, uint32_t lifetime_s);
+void yd_h618_wdt_stop(uintptr_t base);
+int yd_h618_gpu_up(const struct yd_h618_bases *b, void (*delay_us)(uint32_t), struct yd_h618_gpu_up *out);
+int yd_h618_gpu_up_432(const struct yd_h618_bases *b, void (*delay_us)(uint32_t), struct yd_h618_gpu_up *out);
+int yd_h618_gpu_rail(uintptr_t prcm, uintptr_t r_pio, uintptr_t r_twi, void (*delay_us)(uint32_t),
+		     struct yd_h618_gpu_rail *out);
+int yd_h618_gpu_ident(uintptr_t gpu, struct yd_h618_gpu_ident *out);
+int yd_h618_gpu_probe(uintptr_t gpu, void (*delay_us)(uint32_t), struct yd_h618_gpu_probe *out);
+int yd_h618_gpu_tri(uintptr_t gpu, const struct yd_h618_tri *t);
+int yd_h618_gpu_off(const struct yd_h618_bases *b, uintptr_t gpu, void (*delay_us)(uint32_t), uint32_t *trace,
+		    struct yd_h618_quiet *out);
+
+/* The HDMI output (ffi::h618_display over soc::h618_display_chain; the probes
+ * opi_disp_*). The image first maps every range of YD_H618_DISP_PAGES at its
+ * physical address, device memory. Every register access is preceded by a look
+ * at the block's gates in the CCU; a closed block's is not made.
+ * yd_h618_disp_census: which blocks are open, and every register of the golden
+ * dumps' list (docs/notes/orange-pi-zero-2w-hdmi.md) whose block is; read
+ * only. 0 cold, 1 a block is open. yd_h618_disp_up: the picture from cold; 0,
+ * or the negative errno of the stage in out->failed_stage (-ECANCELED:
+ * stop_after). What a failed run started is left as it is.
+ * yd_h618_disp_watch: `samples` readings of the scan, 100 us apart, and the
+ * PHY's status: 0 the lines move and the PHY is locked, 1 not so.
+ * yd_h618_disp_flip_wait, then yd_h618_disp_flip until it is not -EAGAIN: the
+ * window of `d` (YD_H618_DISP_WINDOW) on the screen, written in the first 100 us
+ * of a vertical blanking; `whole` 1: the layer with its place and shape (the
+ * first one, or a changed one), 0: its address alone. Lock the interrupts
+ * around each call, the time taken inside: `now_us` is a clock that never goes
+ * back. 0 shown, -EIO the display is closed. The memory shown before is the
+ * display's until the flip after this one. yd_h618_disp_off: everything off, from any state, at most about 35 ms, any
+ * context: 0, 1 the PHY's lock did not drop. All: -EINVAL.
+ * yd_h618_disp_bars: the probe's picture (board::orangepi_zero2w_bars) for a
+ * mode written to `fb` (write 0: not) and read back: the pixels that read
+ * wrong, ~0 for a bad argument. */
+#define YD_H618_DISP_PAGES                                                                        \
+	{0x03000000u, 0x2000u}, /* SYSCFG, CCU */                                                 \
+	{0x01008000u, 0x1000u}, /* DE33: clocks, mixer 0's global block */                        \
+	{0x01101000u, 0x1000u}, /* video channel 0 */                                             \
+	{0x011c1000u, 0x1000u}, /* interface channel 6 */                                         \
+	{0x011c4000u, 0x1000u}, /* its scaler */                                                  \
+	{0x011e1000u, 0x1000u}, /* interface channel 7 */                                         \
+	{0x01281000u, 0x1000u}, /* mixer 0's blender */                                           \
+	{0x06510000u, 0x1000u}, /* TCON TOP */                                                    \
+	{0x06515000u, 0x1000u}, /* TCON TV0 */                                                    \
+	{0x06000000u, 0x5000u}, /* the HDMI controller */                                         \
+	{0x06010000u, 0x1000u}, /* the HDMI PHY's wrapper */
+
+#define YD_H618_DISP_720P  0 /* 1280x720 at 60 Hz */
+#define YD_H618_DISP_1080P 1 /* 1920x1080 at 60 Hz */
+
+#define YD_H618_DISP_LINK    0 /* timing and link, the display engine closed */
+#define YD_H618_DISP_PATTERN 1 /* the TCON's own pattern, the display engine closed */
+#define YD_H618_DISP_LAYER   2 /* a framebuffer, XRGB8888, no padding */
+#define YD_H618_DISP_WINDOW  3 /* width x height pixels in the middle, on background */
+#define YD_H618_DISP_BACKGROUND 4 /* background alone, until yd_h618_disp_flip */
+
+/* format of a window (the DE33's codes) */
+#define YD_H618_DISP_XRGB8888 4 /* bytes B, G, R, X */
+#define YD_H618_DISP_XBGR8888 5 /* bytes R, G, B, X */
+
+#define YD_H618_DISP_FB_BYTES_720P  0x00384000u
+#define YD_H618_DISP_FB_BYTES_1080P 0x007e9000u
+
+#define YD_H618_DISP_STAGE_LAST 14 /* soc::h618_display_chain::stage */
+
+struct yd_h618_disp {
+	uint32_t mode;       /* YD_H618_DISP_720P, _1080P */
+	uint32_t show;       /* YD_H618_DISP_LINK, _PATTERN, _LAYER, _WINDOW */
+	uint32_t pattern;    /* 1 colours, 2 greys, 3 black and white, 7 a grid */
+	uint32_t fb_pa;      /* of a layer or a window; 4 KiB aligned */
+	uint32_t stop_after; /* the last stage run; 0: all */
+	uint32_t background; /* of a window: 0xRRGGBB */
+	uint32_t width, height, pitch, format; /* of a window: pixels, bytes per line, YD_H618_DISP_X* */
+	void (*stage)(uint32_t stage);  /* about to run */
+	void (*line)(const char *line); /* without its end of line */
+	void (*delay_us)(uint32_t us);
+	uint32_t *trace; /* 4 uncached words, or NULL: the accesses begun, the last one's
+			  * address (bit 31: a write, bit 30: a byte), its value, those completed */
+};
+
+struct yd_h618_disp_report {
+	uint32_t failed_stage; /* 0: none */
+	uint32_t was_hot;
+	uint32_t design_id;
+	uint32_t config2_id;
+	uint32_t phy_acks; /* PHY registers acknowledged; 18 is all */
+	uint32_t phy_lock;
+	uint32_t hpd;
+	uint32_t rx_sense; /* a bit per lane */
+	uint32_t max_line;
+	uint32_t frames;    /* begun during the samples */
+	uint32_t samples;
+	uint32_t underflow; /* samples with the TCON's underflow bit set */
+	uint32_t debug;     /* TV_DEBUG_REG as read last */
+};
+
+struct yd_h618_disp_blanking {
+	uint64_t looked_us; /* the last look */
+	uint32_t line;      /* the TCON's line at the write */
+	uint32_t late;      /* blankings let go by: the look came over 100 us after the last */
+};
+
+_Static_assert(sizeof(struct yd_h618_disp_blanking) == 16, "struct yd_h618_disp_blanking");
+_Static_assert(sizeof(struct yd_h618_disp) == 72, "struct yd_h618_disp");
+_Static_assert(sizeof(struct yd_h618_disp_report) == 52, "struct yd_h618_disp_report");
+
+int yd_h618_disp_census(const struct yd_h618_disp *d);
+int yd_h618_disp_up(const struct yd_h618_disp *d, struct yd_h618_disp_report *out);
+int yd_h618_disp_watch(const struct yd_h618_disp *d, uint32_t samples, struct yd_h618_disp_report *out);
+int yd_h618_disp_flip_wait(const struct yd_h618_disp *d, uint64_t now_us, struct yd_h618_disp_blanking *b);
+int yd_h618_disp_flip(const struct yd_h618_disp *d, uint64_t now_us, uint32_t whole,
+		      struct yd_h618_disp_blanking *b);
+int yd_h618_disp_off(const struct yd_h618_disp *d);
+uint32_t yd_h618_disp_bars(uint32_t mode, uint32_t *fb, uint32_t write);
+
 /* ---- STM32MP2 OP-TEE watchdog (soc::stm32mp2::smc_wdt; feature stm32mp2) --
  * The arm,smc-wdt service by SMC, func_id the board's arm,smc-id (0xbc000000
  * on the DK, lib/board/stm32mp2/stm32mp2_wdog.h). Each call returns 0, -EIO
@@ -1081,6 +1327,7 @@ struct yd_t6_osal_counts {
 struct osal_gpu_mem;   /* include/gles_osal.h */
 struct osal_mali_gpu;  /* src/osal/osal_internal.h */
 struct osal_mali_heap;
+struct osal_mali_threads;
 
 /* yd_t6_osal_up: the firmware's sections placed in mem->fw, Z1 to Z3 (the
  * arguments as yd_t6_fw_up's), the group over mem's regions; 0 when up,
@@ -1387,6 +1634,7 @@ int64_t yd_t6_osal_completed(void);
 int yd_t6_osal_shutdown(void);
 int yd_t6_osal_gpu(struct osal_mali_gpu *out);
 int yd_t6_osal_heap(struct osal_mali_heap *out);
+int yd_t6_osal_threads(struct osal_mali_threads *out);
 int yd_t6_osal_counts(struct yd_t6_osal_counts *out);
 
 /* yd_imx95_display_*: the Verdin iMX95's picture on X4, the Toradex 10.1"
@@ -2150,7 +2398,7 @@ uint32_t yd_pvr_fl_audit(const struct yd_pvr_km *km);
 void yd_pvr_fwinit_build(struct yd_pvr_km *km, const struct yd_pvr_fwinit *cfg);
 int yd_pvr_fw_wait_started(struct yd_pvr_km *km);
 
-#ifdef CONFIG_YAKOGL_TEST_KNOBS
+#if defined(CONFIG_YAKOGL_TEST_KNOBS) || defined(CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP)
 /* gpu::pvr::transfer (the crate's feature test-knobs; the PowerVR debug
  * namespace, docs/notes/pvr-test-knobs.md): an experiment-only transfer-queue
  * (TQ3D) context and one TQ_3D job on it, to time a transfer job against a
@@ -2183,6 +2431,37 @@ struct pvr_debug_tq {
 #define PVR_DEBUG_TQ_CMD_MAX_BYTES 4096u
 
 struct yd_pvr_render;
+#endif /* CONFIG_YAKOGL_TEST_KNOBS || CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP */
+
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP
+/* gpu::pvr::transfer with the crate's feature pvr-tq-mipmap
+ * (CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP, default n): the same transfer context
+ * as the carrier of a glGenerateMipmap chain, one TQ_3D job a level
+ * (driver/src/pvr_tq_mip.c is the caller; docs/notes/pvr-tq-mipmap.md). */
+/* The most jobs of one chain: the levels above 0 of a 13-level chain. */
+#define YD_PVR_TQ_CHAIN_MAX_JOBS 12u
+/* pvr_debug_tq_create without a parameter block: the blits have no
+ * host-built ISP input. */
+int yd_pvr_tq_create(struct yd_pvr_km *km, const struct yd_pvr_render *r, struct pvr_debug_tq *tq);
+/* Queue `count` jobs, `bodies` their command bodies of `body_bytes` each
+ * back to back, in order, each followed by the UPDATE of the context's fence
+ * word to its own number, with one KICK. `after` not 0: the chain starts with
+ * a FENCE on the render service's fragment fence word holding `after` (render
+ * kick `after` has completed). The firmware tests that for equality, so the
+ * caller keeps later render kicks back until the chain has completed.
+ * `*fence_out` is the last job's number. A mapping made since the last
+ * render kick gets its MMU cache invalidate first. 0; -EINVAL; -ESHUTDOWN;
+ * -EBUSY: no room in the client CCB yet, nothing written; -ETIMEDOUT: the
+ * invalidate was not acknowledged, nothing written. */
+int yd_pvr_tq_submit_chain(struct yd_pvr_km *km, const struct yd_pvr_render *r, struct pvr_debug_tq *tq,
+			   const uint32_t *bodies, uint32_t body_bytes, uint32_t count, uint32_t after,
+			   uint32_t *fence_out);
+/* pvr_debug_tq_wait and pvr_debug_tq_completed. */
+int yd_pvr_tq_wait(struct yd_pvr_km *km, const struct pvr_debug_tq *tq, uint32_t fence, uint32_t timeout_us);
+uint32_t yd_pvr_tq_completed(const struct yd_pvr_km *km, const struct pvr_debug_tq *tq);
+#endif /* CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP */
+
+#ifdef CONFIG_YAKOGL_TEST_KNOBS
 /* Build the context (its client CCB, control and state, its fence word) on
  * the render service's memory context and, the first time, map a block of
  * `params_bytes` (0: none) in the TQ3DPARAMETERS heap. 0; -EINVAL before the
@@ -2231,6 +2510,32 @@ struct yd_pvr_render;
 int yd_pvr_hwperf_drain_join(struct yd_pvr_km *km, const struct yd_pvr_render *r, uint32_t from,
 			     uint64_t cpu_count, uint32_t cpu_hz, uint64_t cr_timer,
 			     uint32_t core_clock_hz);
+
+/* One task of a joined drain (gpu::pvr::hwperf::YdPvrHwperfKick): the numbers
+ * of a "pvr-hwperf kick" line. lane: 0 TA, 1 3D, 2 partial-render 3D, 3 3D
+ * transfer, 4 compute, 5 TLA, 6 transfer. ctx: the GL context that submitted
+ * the kick, 0 for none named, 0xffffffff when the post ring has no entry.
+ * flags: 1 when k2s_ns runs from the kick's own post, 2 when from the
+ * firmware's background stamp. start_ns and end_ns count from the drain's
+ * first packet. */
+struct yd_pvr_hwperf_kick {
+	uint32_t seq;
+	uint32_t lane;
+	uint32_t ctx;
+	uint32_t flags;
+	uint64_t k2s_ns;
+	uint64_t start_ns;
+	uint64_t end_ns;
+};
+/* yd_pvr_hwperf_drain_join for a caller that reads the tasks itself: the
+ * first `cap` tasks (at most 80) go to `out`, their count to `*n`, and no
+ * line is logged unless the stretch is not whole (packets lost, a reader
+ * error, unpaired tasks, more tasks than `cap`: then the totals line, as a
+ * warning). Returns the write index reached or -ENODEV. */
+int yd_pvr_hwperf_drain_kicks(struct yd_pvr_km *km, const struct yd_pvr_render *r, uint32_t from,
+			      uint64_t cpu_count, uint32_t cpu_hz, uint64_t cr_timer,
+			      uint32_t core_clock_hz, struct yd_pvr_hwperf_kick *out, uint32_t cap,
+			      uint32_t *n);
 
 /* ---- the render service's firmware side (gpu::pvr::render) ------------- *
  * The render context, the render-target datasets, the client CCBs, the
@@ -2880,6 +3185,14 @@ struct yd_gc_core;
  * GPC or the GPU. */
 int yd_gc_power_on(uintptr_t ccm, uintptr_t gpc, const struct yd_env *env,
 		   void (*mark)(void *ctx, uint32_t step), void *ctx);
+/* The i.MX 8M Nano's sequence (soc::imx8mn::gpu_power), for the board
+ * layer's gc_board_power_on (lib/board/imx8mn/gc_power_imx8mn.c); only in a
+ * crate built with the imx8mn feature. `anatop` is the mapped CCM_ANALOG
+ * block (the GPU PLL); `src` is the mapped SRC block, 0 for
+ * no SRC_GPU_RCR pulse; `mark` (may be NULL) sees the 8M Nano's step numbers
+ * 1..6 (soc::imx8mn::gpu_power::step). */
+int yd_gc_power_on_imx8mn(uintptr_t anatop, uintptr_t ccm, uintptr_t gpc, uintptr_t src,
+			  const struct yd_env *env, void (*mark)(void *ctx, uint32_t step), void *ctx);
 int yd_gc_identify(uintptr_t regs, const struct yd_env *env, struct gc_identity *id);
 int yd_gc_reset(uintptr_t regs, const struct yd_env *env, const struct gc_identity *id);
 int yd_gc_hw_init(struct yd_gc_core *core, const struct yd_env *env);
@@ -3283,7 +3596,7 @@ _Static_assert(offsetof(struct yd_pvr_render, post_ring) ==
 _Static_assert(sizeof(struct yd_pvr_bo) == 24, "struct yd_pvr_bo");
 _Static_assert(offsetof(struct yd_pvr_bo, heap_off) == 16, "yd_pvr_bo.heap_off");
 _Static_assert(sizeof(struct yd_pvr_pool) == YD_PVR_POOL_BYTES, "struct yd_pvr_pool");
-#ifdef CONFIG_YAKOGL_TEST_KNOBS
+#if defined(CONFIG_YAKOGL_TEST_KNOBS) || defined(CONFIG_YAKOGL_DRV_GPU_PVR_TQ_MIPMAP)
 _Static_assert(sizeof(struct pvr_debug_tq) == 88, "struct pvr_debug_tq");
 _Static_assert(offsetof(struct pvr_debug_tq, kicks) == 52, "pvr_debug_tq.kicks");
 _Static_assert(offsetof(struct pvr_debug_tq, params) == 64, "pvr_debug_tq.params");

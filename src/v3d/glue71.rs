@@ -71,7 +71,8 @@
 //!   when no colour target of the frame has alpha; a frame that mixes them
 //!   keeps the GL factors and draw71 writes Mesa's two `BLEND_CFG`;
 //! * `color_write` false writes no channel: state.rs `job_state`;
-//! * the refusal of alpha-to-coverage: state.rs `unsupported`;
+//! * the refusal of alpha-to-coverage: the 4.2 table's until it drew it
+//!   with a fragment-shader variant (backend.rs `a2c_key`), kept at 7.1;
 //! * a draw buffer list starting with GL_NONE in draw-buffer order (RT `n`
 //!   is draw buffer `n`, the GL_NONE slots without a buffer): state.rs
 //!   `draw_buffer_order`, as [`draw_buffers`]; only a list past four render
@@ -253,6 +254,36 @@ pub fn draw_buffers(d: &GlesDraw) -> Option<(usize, usize)> {
     let s = d.targets[0].out_shift as usize;
     let n = (d.num_targets.max(1) as usize).min(GLES_MAX_TARGETS);
     (s + n <= GLES_MAX_TARGETS.min(ffi71::V3D_JOB71_MAX_RTS)).then_some((s, n))
+}
+
+/// The render targets of `f` that a program writing `rt_mask` (bit n: RT
+/// n) writes and that have no buffer: a GL_NONE draw buffer inside or
+/// before the list ({ATT0, NONE, ATT2}'s RT 1, {NONE, ATT1}'s RT 0).
+/// v3d_job71 configures such an RT unused
+/// (stride 1, no tile buffer: Mesa's NULL colour buffer, v3dx_rcl.c), so
+/// a TLB write to it lands in another RT's tile buffer; the program the
+/// draw runs is the variant that leaves these outputs out (the compile's
+/// `rt_drop` key, chain71 `compile_program71_rts`), as Mesa 26.2.1 keys
+/// its fragment shader by the colour buffers there are (`fs_key->cbufs`,
+/// v3d_program.c `v3d_update_compiled_fs`; nir_to_vir.c
+/// `vir_emit_tlb_color_write` skips the others). 0: the plain program.
+///
+/// The outputs at or past the frame's last RT (fragment output `i` with no
+/// draw buffer `i`: ES 3.0 4.2.1 writes it nowhere) are left out too: the
+/// job configures no RT there, and the TLB write of such an output lands in
+/// a configured RT's tile buffer. With {NONE, ATT1} (gl_test 163 drawbuf0)
+/// the program's output 2 overwrote output 1 in RT 1 on the Pi 5
+/// (tools/cts/log/2026-12-28-pi5-gltest-e2ca75f9-A/). Mesa's key holds
+/// `nr_cbufs` colour buffers and writes no output past them. A frame with
+/// no colour target keeps the plain program, as before this rule.
+pub fn rt_drop(f: &Frame71, rt_mask: u8) -> u8 {
+    let n = f.n.min(f.colors.len());
+    if n == 0 {
+        return 0;
+    }
+    let past = u8::MAX.checked_shl(n as u32).unwrap_or(0);
+    let holes = f.colors[..n].iter().enumerate().filter(|(_, c)| c.address == 0).fold(0u8, |m, (rt, _)| m | 1 << rt);
+    (holes | past) & rt_mask
 }
 
 /// The framebuffer of `d`. `ds` is where the table keeps `d.ds_id`'s

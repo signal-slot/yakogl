@@ -39,7 +39,7 @@
 
 use yakogl::shaderc::online::arena::Arena;
 use yakogl::shaderc::online::vivante::build::{Builder, Dst, Src, RGROUP_TEMP, RGROUP_UNIFORM_0};
-use yakogl::shaderc::online::vivante::dp_split::{dp_zw_written, split_dp_encoded};
+use yakogl::shaderc::online::vivante::dp_split::{dp_zw_written, lower_dp_encoded, split_dp_encoded, DP_MUL_MAD_LINES};
 use yakogl::shaderc::online::vivante::isa::Instr;
 use yakogl::shaderc::online::vivante::zw_split::{split_zw_encoded, zw_written};
 use yakogl::shaderc::online::vivante::{decode, encode};
@@ -81,6 +81,19 @@ fn split_mul(words: &[u32], tmp: u8) -> (Vec<u32>, usize) {
     let mut room = vec![0u8; 16 * (n + 2)];
     let arena = Arena::new(&mut room);
     let added = split_zw_encoded(&arena, &mut out, n, tmp, &mut []).expect("the split");
+    out.truncate((n + added) * 4);
+    (out, added)
+}
+
+/// The ST row's default dot-product lowering (mode 12's,
+/// `ChipProfile::dp_mul_mad`) applied to `words`.
+fn lower_dp(words: &[u32], tmp: u8) -> (Vec<u32>, usize) {
+    let n = words.len() / 4;
+    let mut out = words.to_vec();
+    out.resize(n * 4 * DP_MUL_MAD_LINES, 0);
+    let mut room = vec![0u8; 16 * (n + 2)];
+    let arena = Arena::new(&mut room);
+    let added = lower_dp_encoded(&arena, &mut out, n, tmp, &mut []).expect("the lowering");
     out.truncate((n + added) * 4);
     (out, added)
 }
@@ -230,14 +243,23 @@ fn under_mode_10_no_fragment_dot_product_writes_z_or_w() {
         let (four, temps4) = compile_under(knob::LANE_Z_FS_ZW_SPLIT, fs, text);
         let (ten, temps10) = compile_under(knob::LANE_Z_FS_DP_SPLIT, fs, text);
 
-        /* mode 0: the built row's own compile, the dot products untouched */
-        if yakogl::vivante::profile::ACTIVE.fs_mul_zw_split {
-            let (want, added) = split_mul(&placed, u8::try_from(temps_own).expect("a register number"));
-            assert_eq!((&zero, temps0), (&want, temps_own + u16::from(added > 0)), "{name}: mode 0");
+        /* mode 0: the built row's own compile, the dot products untouched
+         * by mode 10's split (on the ST row the mul/mad split and the
+         * default dot-product lowering, in the same spare register) */
+        let row = yakogl::vivante::profile::ACTIVE;
+        if row.fs_mul_zw_split {
+            let tmp = u8::try_from(temps_own).expect("a register number");
+            let (split, added) = split_mul(&placed, tmp);
+            let (want, lowered) = if row.dp_mul_mad { lower_dp(&split, tmp) } else { (split, 0) };
+            assert_eq!((&zero, temps0), (&want, temps_own + u16::from(added + lowered > 0)), "{name}: mode 0");
         } else {
             assert_eq!((&zero, temps0), (&placed, temps_own), "{name}: mode 0");
         }
-        assert_eq!(dp_writers(&zero) > 0, in_zw, "{name}: mode 0 keeps its dot products where they were");
+        if row.dp_mul_mad {
+            assert_eq!(dp_writers(&zero), 0, "{name}: the ST default leaves no dp3/dp4 writing z or w");
+        } else {
+            assert_eq!(dp_writers(&zero) > 0, in_zw, "{name}: mode 0 keeps its dot products where they were");
+        }
 
         /* mode 4 has such a dot product; mode 10 none, and no mul or mad */
         assert_eq!(dp_writers(&four) > 0, in_zw, "{name}: mode 4, a dot product that writes z or w");

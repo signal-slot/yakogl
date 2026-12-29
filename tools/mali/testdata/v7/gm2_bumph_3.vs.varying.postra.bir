@@ -1,0 +1,17 @@
+block0 {
+        r0:r1:r2 = LEA_ATTR_IMM.u32 r61, r62, attribute_index:1
+        r3:r4 = LD_ATTR_IMM.f32.v2 r61, r62, attribute_index:1
+        r5:r6:r7 = LD_ATTR_IMM.f32.v3 r61, r62, attribute_index:2
+        ST_CVT.u32.v4 r3:r4:r5:r6, r0, r1, r2
+        r0:r1:r2 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:2
+        r3:r4:r5 = LD_ATTR_IMM.f32.v3 r61, r62, attribute_index:3
+        r6 = MOV.i32 r7
+        r7 = MOV.i32 r3
+        r8 = MOV.i32 r4
+        r9 = MOV.i32 r5
+        ST_CVT.f32.v4 r6:r7:r8:r9, r0, r1, r2
+        r0:r1:r2 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:3
+        r3:r4:r5 = LD_ATTR_IMM.f32.v3 r61, r62, attribute_index:4
+        ST_CVT.f32.v3 r3:r4:r5, r0, r1, r2
+}
+

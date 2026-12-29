@@ -1,0 +1,161 @@
+shader: MESA_SHADER_FRAGMENT
+source_blake3: {0xd7eecb7d, 0x52a5ba41, 0xd0da7ea2, 0x7c9e7dcd, 0xde02e9e0, 0xcdba6ada, 0xe575826c, 0xd601cbae}
+prev_stage: MESA_SHADER_VERTEX
+num_textures: 1
+outputs_written: 2
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x30
+bit_sizes_int: 0x10
+known_interpolation_qualifiers: true
+needs_coarse_quad_helper_invocations: true
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D s (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec2 v_uv (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump vec3 v_n (VARYING_SLOT_VAR1.xyz, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump vec3 v_t (VARYING_SLOT_VAR2.xyz, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump vec3 v_b (VARYING_SLOT_VAR3.xyz, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:    // preds:
+    32x2    %0 = load_const (0x3a800eae, 0x00000000) = (0.000977, 0.000000)
+    32x2    %1 = load_const (0x00000000, 0x3a800eae) = (0.000000, 0.000977)
+    16      %2 = load_const (0x4a80 = 13.000000)
+    16      %3 = load_const (0x4a80 = 13.000000)
+    16      %4 = load_const (0x4a80 = 13.000000)
+    16      %5 = load_const (0x4a80 = 13.000000)
+    16      %6 = load_const (0x4a80 = 13.000000)
+    16      %7 = load_const (0x4a80 = 13.000000)
+    16x4    %8 = load_const (0x2e66, 0x2e66, 0x2e66, 0x3c00) = (0.099976, 0.099976, 0.099976, 1.000000)
+    16x4    %9 = load_const (0x3266, 0x3266, 0x3266, 0x3c00) = (0.199951, 0.199951, 0.199951, 1.000000)
+    16x4   %10 = load_const (0x3a66, 0x3a66, 0x3a66, 0x3c00) = (0.799805, 0.799805, 0.799805, 1.000000)
+    32x3   %11 = load_const (0x3ed105e0, 0x3ed105e0, 0x3f5105f1) = (0.408248, 0.408248, 0.816497)
+    32     %12 = load_const (0x00000000 = 0.000000)
+    32     %13 = load_const (0x42c80000 = 100.000000)
+    16x4   %14 = load_const (0x3a66, 0x3a66, 0x3a66, 0x3c00) = (0.799805, 0.799805, 0.799805, 1.000000)
+    32x3   %15 = load_const (0x3f2aaaab, 0x3f2aaaab, 0x3eaaaaab) = (0.666667, 0.666667, 0.333333)
+    32     %16 = load_const (0x00000000 = 0.000000)
+    32     %17 = deref_var &s (uniform lowp sampler2D)
+    32     %18 = deref_var &v_uv (shader_in highp vec2)
+    32x2   %19 = @load_deref (%18) (access=none)
+    16x4   %20 = (float16)tex %17 (texture_deref), %17 (sampler_deref), %19 (coord), 2D
+    16     %21 = mov %20.x
+    32     %22 = deref_var &s (uniform lowp sampler2D)
+    32     %23 = deref_var &v_uv (shader_in highp vec2)
+    32x2   %24 = @load_deref (%23) (access=none)
+    32x2   %25 = mov %0 (0x3a800eae, 0x0)
+    32x2   %26 = fadd %24, %25
+    16x4   %27 = (float16)tex %22 (texture_deref), %22 (sampler_deref), %26 (coord), 2D
+    16     %28 = mov %27.x
+    16     %29 = mov %21
+    16     %30 = fsub %28, %29
+    32     %31 = deref_var &s (uniform lowp sampler2D)
+    32     %32 = deref_var &v_uv (shader_in highp vec2)
+    32x2   %33 = @load_deref (%32) (access=none)
+    32x2   %34 = mov %1 (0x0, 0x3a800eae)
+    32x2   %35 = fadd %33, %34
+    16x4   %36 = (float16)tex %31 (texture_deref), %31 (sampler_deref), %35 (coord), 2D
+    16     %37 = mov %36.x
+    16     %38 = mov %21
+    16     %39 = fsub %37, %38
+    32     %40 = deref_var &v_n (shader_in mediump vec3)
+    32x3   %41 = @load_deref (%40) (access=none)
+    16x3   %42 = f2fmp %41
+    16     %43 = mov %2 (0x4a80)
+    16     %44 = mov %30
+    16     %45 = fmul %43, %44
+    32     %46 = deref_var &v_t (shader_in mediump vec3)
+    32x3   %47 = @load_deref (%46) (access=none)
+    16x3   %48 = f2fmp %47
+    16x3   %49 = fmul %45.xxx, %48
+    16x3   %50 = fsub %42, %49
+    16     %51 = mov %3 (0x4a80)
+    16     %52 = mov %39
+    16     %53 = fmul %51, %52
+    32     %54 = deref_var &v_b (shader_in mediump vec3)
+    32x3   %55 = @load_deref (%54) (access=none)
+    16x3   %56 = f2fmp %55
+    16x3   %57 = fmul %53.xxx, %56
+    16x3   %58 = fsub %50, %57
+    32x3   %59 = f2f32 %58
+    16x3   %60 = f2fmp %59
+    32     %61 = deref_var &v_n (shader_in mediump vec3)
+    32x3   %62 = @load_deref (%61) (access=none)
+    16x3   %63 = f2fmp %62
+    16     %64 = mov %4 (0x4a80)
+    16     %65 = mov %30
+    16     %66 = fmul %64, %65
+    32     %67 = deref_var &v_t (shader_in mediump vec3)
+    32x3   %68 = @load_deref (%67) (access=none)
+    16x3   %69 = f2fmp %68
+    16x3   %70 = fmul %66.xxx, %69
+    16x3   %71 = fsub %63, %70
+    16     %72 = mov %5 (0x4a80)
+    16     %73 = mov %39
+    16     %74 = fmul %72, %73
+    32     %75 = deref_var &v_b (shader_in mediump vec3)
+    32x3   %76 = @load_deref (%75) (access=none)
+    16x3   %77 = f2fmp %76
+    16x3   %78 = fmul %74.xxx, %77
+    16x3   %79 = fsub %71, %78
+    32x3   %80 = f2f32 %79
+    16x3   %81 = f2fmp %80
+    32     %82 = deref_var &v_n (shader_in mediump vec3)
+    32x3   %83 = @load_deref (%82) (access=none)
+    16x3   %84 = f2fmp %83
+    16     %85 = mov %6 (0x4a80)
+    16     %86 = mov %30
+    16     %87 = fmul %85, %86
+    32     %88 = deref_var &v_t (shader_in mediump vec3)
+    32x3   %89 = @load_deref (%88) (access=none)
+    16x3   %90 = f2fmp %89
+    16x3   %91 = fmul %87.xxx, %90
+    16x3   %92 = fsub %84, %91
+    16     %93 = mov %7 (0x4a80)
+    16     %94 = mov %39
+    16     %95 = fmul %93, %94
+    32     %96 = deref_var &v_b (shader_in mediump vec3)
+    32x3   %97 = @load_deref (%96) (access=none)
+    16x3   %98 = f2fmp %97
+    16x3   %99 = fmul %95.xxx, %98
+    16x3  %100 = fsub %92, %99
+    32x3  %101 = f2f32 %100
+    16x3  %102 = f2fmp %101
+    16    %103 = fdot3 %81, %102
+    16    %104 = frsq %103
+    16x3  %105 = fmul %60, %104.xxx
+    32    %106 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16x4  %107 = mov %8 (0x2e66, 0x2e66, 0x2e66, 0x3c00)
+    16x4  %108 = mov %9 (0x3266, 0x3266, 0x3266, 0x3c00)
+    16x4  %109 = mov %10 (0x3a66, 0x3a66, 0x3a66, 0x3c00)
+    16x4  %110 = fmul %108, %109
+    16x3  %111 = mov %105
+    32x3  %112 = mov %11 (0x3ed105e0, 0x3ed105e0, 0x3f5105f1)
+    16x3  %113 = f2fmp %112
+    16    %114 = fdot3 %111, %113
+    32    %115 = mov %12 (0x0)
+    16    %116 = f2fmp %115
+    16    %117 = fmax %114, %116 // preserve:inf,nan
+    32    %118 = mov %13 (0x42c80000)
+    16    %119 = f2fmp %118
+    16    %120 = fpow %117, %119
+    16x4  %121 = fmul %110, %120.xxxx
+    16x4  %122 = fadd %107, %121
+    16x4  %123 = mov %14 (0x3a66, 0x3a66, 0x3a66, 0x3c00)
+    16x3  %124 = mov %105
+    32x3  %125 = mov %15 (0x3f2aaaab, 0x3f2aaaab, 0x3eaaaaab)
+    16x3  %126 = f2fmp %125
+    16    %127 = fdot3 %124, %126
+    32    %128 = mov %16 (0x0)
+    16    %129 = f2fmp %128
+    16    %130 = fmax %127, %129 // preserve:inf,nan
+    16x4  %131 = fmul %123, %130.xxxx
+    16x4  %132 = fadd %122, %131
+    32x4  %133 = f2f32 %132
+                 @store_deref (%106, %133) (wrmask=xyzw, access=none)
+                 // succs: b1
+    block b1:
+}
+

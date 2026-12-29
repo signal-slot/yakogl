@@ -103,6 +103,9 @@ struct Tree<'m, 'a, 'f> {
     uses: &'a mut [Use],
     /// Per local: stores, whole stores, loads.
     locals: &'a mut [(u16, u16, u16)],
+    /// Per local: its last store and its last load, `u32::MAX` none: of a
+    /// local stored once and read once ([`Tree::graftable`]) the two.
+    sites: &'a mut [(u32, u32)],
     /// The position of each value's instruction in `m.nodes`.
     pos: &'a mut [u32],
     changed: bool,
@@ -310,7 +313,7 @@ pub fn passes<'s>(
 /// the local is glsl_to_nir's `param` or `return_tmp` of a call the module
 /// has expanded (snir/from_ir/user_calls.rs), whose store is the call's
 /// argument or the callee's `return` value.
-#[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
+#[cfg(any(test, feature = "host-test", mali_snir))]
 pub fn passes_nir<'s>(
     m: &Module<'_>,
     highp_fragment: bool,
@@ -361,6 +364,7 @@ fn run<'s>(
     }
     let uses = scratch.alloc_filled(n, Use::None).map_err(oom)?;
     let locals = scratch.alloc_filled(m.locals.len(), (0u16, 0u16, 0u16)).map_err(oom)?;
+    let sites = scratch.alloc_filled(m.locals.len(), (u32::MAX, u32::MAX)).map_err(oom)?;
     let pos = scratch.alloc_filled(n, u32::MAX).map_err(oom)?;
     /* the folds of the -0.0 compare rules ([`Tree::neg_zero_compares`]),
      * for a stage with a compare */
@@ -380,6 +384,7 @@ fn run<'s>(
         comps,
         uses,
         locals,
+        sites,
         pos,
         changed: false,
         highp_fragment,
@@ -399,7 +404,9 @@ fn run<'s>(
         t.const_builtins();
     }
     t.count();
-    if t.struct_array_reads() {
+    /* the walk's addressing of a struct array's member; the shader NIR
+     * keeps GLSL's dereference (snir/from_ir/aggregate_uniform.rs) */
+    if walks && t.struct_array_reads() {
         t.count();
     }
     t.rebalance()?;
@@ -1309,6 +1316,7 @@ impl Tree<'_, '_, '_> {
     fn count(&mut self) {
         self.uses.fill(Use::None);
         self.locals.fill((0, 0, 0));
+        self.sites.fill((u32::MAX, u32::MAX));
         let n = self.instrs.len();
         let uses = &mut *self.uses;
         let mut note = |v: ValueId, by: Use| {
@@ -1335,10 +1343,16 @@ impl Tree<'_, '_, '_> {
                         l.0 = l.0.saturating_add(1);
                         l.1 = l.1.saturating_add(whole as u16);
                     }
+                    if let Some(s) = self.sites.get_mut(local.0 as usize) {
+                        s.0 = i as u32;
+                    }
                 }
                 IrOp::LoadLocal { local, .. } => {
                     if let Some(l) = self.locals.get_mut(local.0 as usize) {
                         l.2 = l.2.saturating_add(1);
+                    }
+                    if let Some(s) = self.sites.get_mut(local.0 as usize) {
+                        s.1 = i as u32;
                     }
                 }
                 _ => {}
@@ -1504,6 +1518,14 @@ impl Tree<'_, '_, '_> {
         }
     }
 
+    /// The value `v` is a `Plain` integer sum or product (GLSL's
+    /// `ir_binop_add` or `ir_binop_mul` of ints), a node of an integer
+    /// reduction ([`Tree::int_reduction`]).
+    fn int_tree_op(&self, v: ValueId) -> bool {
+        self.m.origin_of(v) == Some(Origin::Plain)
+            && matches!(self.op(v), Some(IrOp::Alu(AluOp::Iadd | AluOp::Imul, _)))
+    }
+
     /// The operation of a node `reassociate_constant` walks: [`Tree::tree_op`]'s,
     /// and for the shader NIR's entry also a `Plain` integer sum or product
     /// (opt_algebraic.cpp:175-216, :266-283 take any type; the walks'
@@ -1580,9 +1602,12 @@ impl Tree<'_, '_, '_> {
         if !matches!(self.uses(load.val), Use::Alu(_) | Use::Store(_)) {
             return None;
         }
-        let store = (0..self.instrs.len())
-            .find(|&i| matches!(self.instrs[i], IrOp::StoreLocal { local: x, index: None, .. } if x == local))?;
-        let IrOp::StoreLocal { src, .. } = self.instrs[store] else { return None };
+        /* its one store */
+        let store = self.sites.get(l)?.0 as usize;
+        let IrOp::StoreLocal { local: x, index: None, src, .. } = *self.instrs.get(store)? else { return None };
+        if x != local {
+            return None;
+        }
         let (ps, pr) = (*self.pos.get(store)?, *self.pos.get(load.val.0 as usize)?);
         if ps == u32::MAX || pr == u32::MAX || ps >= pr {
             return None;
@@ -1653,9 +1678,11 @@ impl Tree<'_, '_, '_> {
         if !self.graftable(local.0 as usize) {
             return None;
         }
-        let load = (u as usize + 1..self.instrs.len())
-            .find(|&i| matches!(self.instrs[i], IrOp::LoadLocal { local: x, .. } if x == local))?;
-        let load = ValueId(load as u32);
+        /* its one read, after the store */
+        let load = ValueId(self.sites.get(local.0 as usize)?.1);
+        if load.0 <= u || !matches!(self.op(load), Some(IrOp::LoadLocal { local: x, .. }) if x == local) {
+            return None;
+        }
         self.graft(Src::id(load)).is_some_and(|(_, s)| s == u).then_some(load)
     }
 
@@ -1951,6 +1978,114 @@ impl Tree<'_, '_, '_> {
             .sum::<usize>()
     }
 
+    /// `is_reduction` (opt_rebalance_tree.cpp:201-257) over the integer
+    /// tree at `root`, an `iadd` or `imul` of [`Tree::int_chain`], on the
+    /// tree `do_tree_grafting` leaves (its grafted reads are their
+    /// right-hand sides, [`Tree::graft`]). GLSL's `opt_algebraic` runs
+    /// after the rebalance (glsl_parser_extras.cpp:2604-2605), and its
+    /// integer trees hold their constant expressions unfolded (an
+    /// `ivec4(..) * ivec4(..)` of constants is an expression, a constructor
+    /// of constants is one constant), so the verdict is the IR's tree's:
+    /// an expression of another operation or width ends the reduction
+    /// (`ird->operation`, `ird->type`), as a second constant does
+    /// (`contains_constant`) and an array or record dereference (a local
+    /// or uniform array's element, a matrix column, a struct member). A
+    /// value of several uses is a variable leaf, as [`Tree::reduction`]
+    /// takes it. Panfrost has no `int16` (pan_screen.c), so
+    /// `lower_precision` puts no conversion inside an integer tree. What
+    /// the IR does not tell (an operand of another origin, a swizzle of an
+    /// expression of the tree's width) is `Unknown`.
+    fn int_reduction(&self, root: ValueId) -> Reduction {
+        let Some(IrOp::Alu(op @ (AluOp::Iadd | AluOp::Imul), _)) = self.op(root) else { return Reduction::Not };
+        let w = self.width(root);
+        let mut n = 0usize;
+        let mut konst = false;
+        let mut unknown = false;
+        let mut stack = [ValueId(0); MAX_TREE];
+        let mut sp = 1usize;
+        stack[0] = root;
+        while sp > 0 {
+            sp -= 1;
+            let v = stack[sp];
+            let Some(IrOp::Alu(a, s)) = self.op(v) else { return Reduction::Unknown };
+            if a != op || self.width(v) != w {
+                return Reduction::Not;
+            }
+            if self.m.origin_of(v) != Some(Origin::Plain) {
+                unknown = true;
+            }
+            n += 1;
+            for c in &s[..2] {
+                /* a grafted read is its right-hand side; a `const`
+                 * local's is its folded constant (ast_to_hir.cpp:4841-4873) */
+                let (c, grafted) = match self.graft(*c) {
+                    Some((_, store))
+                        if matches!(self.m.origin_of(ValueId(store)), Some(Origin::Init { konst: true })) =>
+                    {
+                        if konst {
+                            return Reduction::Not;
+                        }
+                        konst = true;
+                        continue;
+                    }
+                    Some((g, _)) => (g, true),
+                    None => (*c, false),
+                };
+                match self.op(c.val) {
+                    Some(IrOp::Alu(b, _)) if grafted || self.inline(c.val) => {
+                        if b != op || self.width(c.val) != w {
+                            return Reduction::Not;
+                        }
+                        if !self.direct(v, c) {
+                            unknown = true;
+                        } else if sp == MAX_TREE {
+                            return Reduction::Unknown;
+                        } else {
+                            stack[sp] = c.val;
+                            sp += 1;
+                        }
+                    }
+                    /* a value of several uses: a variable leaf */
+                    Some(IrOp::Alu(..)) => {}
+                    Some(IrOp::ConstI32(_) | IrOp::ConstF32(_)) => {
+                        if konst {
+                            return Reduction::Not;
+                        }
+                        konst = true;
+                    }
+                    Some(IrOp::LoadLocal { index: Some(_), .. } | IrOp::LoadUniformIdx { .. }) => {
+                        return Reduction::Not
+                    }
+                    Some(IrOp::LoadLocal { local, index: None, .. }) => {
+                        let l = local.0 as usize;
+                        if self.m.locals.get(l).is_some_and(|d| d.array_len > 1) || self.run_slot(l) {
+                            return Reduction::Not;
+                        }
+                    }
+                    Some(IrOp::LoadUniform { dword_off, .. }) => {
+                        let Some(u) = self.m.uniforms.iter().find(|u| {
+                            u.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK
+                                && dword_off >= u.dword_off
+                                && dword_off < u.dword_off + u.dwords.max(1)
+                        }) else {
+                            return Reduction::Unknown;
+                        };
+                        if u.array_len > 1 || u.inner > 1 || is_matrix(u.gl_type) || u.name.contains(['.', '[']) {
+                            return Reduction::Not;
+                        }
+                    }
+                    Some(IrOp::LoadInput { .. }) => {}
+                    _ => unknown = true,
+                }
+            }
+        }
+        if unknown {
+            Reduction::Unknown
+        } else {
+            Reduction::Yes(n)
+        }
+    }
+
     /// The tree `v` is in has a root nothing reads: an expression GLSL
     /// makes no instruction of (an expression statement), which no pass
     /// sees (from_ir/statements.rs `dropped`).
@@ -1970,13 +2105,18 @@ impl Tree<'_, '_, '_> {
     fn rebalance(&mut self) -> Result<(), MaliError> {
         let n = self.instrs.len();
         /* the shader NIR's entry: GLSL rebalances an integer reduction as
-         * a float one (opt_rebalance_tree.cpp:166-183), which [`Tree::dsw`]
-         * does not build: three or more operations of one are refused */
+         * a float one (opt_rebalance_tree.cpp:166-183), which
+         * [`Tree::visit`] does ([`Tree::int_reduction`]); a chain of three
+         * or more operations of one whose `is_reduction` the IR does not
+         * tell is refused */
         if !self.fold {
             for i in 0..n {
                 let v = ValueId(i as u32);
                 if let Some(IrOp::Alu(op @ (AluOp::Iadd | AluOp::Imul), _)) = self.op(v) {
-                    if self.int_chain(v, op, 0) >= 3 && !self.unread_tree(v) {
+                    if self.int_chain(v, op, 0) >= 3
+                        && !self.unread_tree(v)
+                        && self.int_reduction(v) == Reduction::Unknown
+                    {
                         return Err(MaliError::Rebalance);
                     }
                 }
@@ -2019,6 +2159,15 @@ impl Tree<'_, '_, '_> {
                 Reduction::Yes(k) if k > 2 => self.dsw(v)?,
                 Reduction::Unknown if self.chain(v) >= 3 => return Err(MaliError::Rebalance),
                 _ => {}
+            }
+        } else if handled && !self.fold && self.int_tree_op(v) {
+            /* an integer reduction: `is_reduction` takes any type
+             * (opt_rebalance_tree.cpp:201-257); an unknown one is refused
+             * in [`Tree::rebalance`] */
+            if let Reduction::Yes(k) = self.int_reduction(v) {
+                if k > 2 {
+                    self.dsw(v)?;
+                }
             }
         }
         let Some(IrOp::Alu(a, s)) = self.op(v) else { return Ok(()) };
@@ -2116,6 +2265,7 @@ impl Tree<'_, '_, '_> {
                     self.op(s.val),
                     Some(
                         IrOp::ConstF32(_)
+                            | IrOp::ConstI32(_)
                             | IrOp::LoadUniform { .. }
                             | IrOp::LoadInput { .. }
                             | IrOp::LoadLocal { index: None, .. }
@@ -2182,6 +2332,26 @@ impl Tree<'_, '_, '_> {
          * ([`Tree::reduction`]), and a leaf keeps its own */
         let root_class = self.class(root);
         let w = self.width(root);
+        let olds: [Splat; 2 * MAX_TREE + 2] = core::array::from_fn(|j| {
+            self.splat.get(order[j] as usize).copied().filter(|_| j < nord).unwrap_or(Splat::None)
+        });
+        /* `update_types` (:283-299), operands first: an operation is as
+         * wide as the wider of its operands, so two scalars paired in a
+         * vector's tree (`v * a * b * c` is `(v * a) * (b * c)`) are a
+         * scalar, which its reader reads in each lane. A scalar leaf is one
+         * the splat table says is read so; without the table (`passes`)
+         * and for a constant, which it does not record, the root's width */
+        let mut scalar = [false; MAX_TREE + 1];
+        let table = !self.splat.is_empty() && w > 1;
+        let one = |c: Child, scalar: &[bool; MAX_TREE + 1]| match c {
+            Child::E(e) => scalar[e],
+            Child::L(s) => self.splat.get(s.val.0 as usize) == Some(&Splat::Scalar),
+        };
+        for c in seq[..nseq].iter().filter(|_| table) {
+            if let Child::E(k) = *c {
+                scalar[k] = one(rec[k].1[0], &scalar) && one(rec[k].1[1], &scalar);
+            }
+        }
         for j in 0..nord {
             let to = ids[j] as usize;
             let k = rec[1..nrec].iter().position(|r| r.0 == order[j]).map(|k| k + 1);
@@ -2189,6 +2359,7 @@ impl Tree<'_, '_, '_> {
                 Some(k) => {
                     let IrOp::Alu(a, _) = old[j] else { return Err(MaliError::Defect(Defect::IrIndex)) };
                     let src = |c: Child| match c {
+                        Child::E(e) if scalar[e] => Src { val: ValueId(map(rec[e].0)), swizzle: [0; 4] },
                         Child::E(e) => Src::id(ValueId(map(rec[e].0))),
                         Child::L(s) => Src { val: ValueId(map(s.val.0)), swizzle: s.swizzle },
                     };
@@ -2201,7 +2372,19 @@ impl Tree<'_, '_, '_> {
                     o
                 }
             };
-            self.comps[to] = if k.is_some() { w } else { oldc[j] };
+            self.comps[to] = match k {
+                Some(k) if scalar[k] => 1,
+                Some(_) => w,
+                None => oldc[j],
+            };
+            /* the root keeps its place and its reader */
+            if let Some(sp) = self.splat.get_mut(to).filter(|_| ids[j] != root.0) {
+                *sp = match k {
+                    Some(k) if scalar[k] => Splat::Scalar,
+                    Some(_) => Splat::None,
+                    None => olds[j],
+                };
+            }
             if let Some(p) = self.prec.get_mut(to) {
                 *p = if k.is_some() { root_class } else { oldp[j] };
             }
@@ -4529,7 +4712,7 @@ fn const_libm(name: &str, arity: u8) -> Option<fn(f32) -> Option<f32>> {
 
 /// glibc 2.44's `<name>f` of `x` ([`const_libm`]): the port the code
 /// generator's table carries.
-#[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir"), not(test)))]
+#[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir), not(test)))]
 fn libm_c(name: &str, x: f32) -> Option<f32> {
     let c = &super::mali_codegen::codegen().libm;
     Some(match name {
@@ -4544,7 +4727,7 @@ fn libm_c(name: &str, x: f32) -> Option<f32> {
 
 /// `<name>f` of `x` without the port ([`const_libm`]; this crate's unit
 /// tests hold no code generator either).
-#[cfg(not(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir"), not(test))))]
+#[cfg(not(all(feature = "gpu-mali", any(feature = "host-test", mali_snir), not(test))))]
 fn libm_c(name: &str, x: f32) -> Option<f32> {
     use crate::shaderc::online::fold::fold_float;
     use mesa_fold::Libm;

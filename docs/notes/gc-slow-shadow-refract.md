@@ -490,6 +490,13 @@ with the knob on; the cited range is 0 to 1 ms (shadow) and 0 to 2 ms
 the prediction; a slowdown of 0.2 to 1 ms (800x600) or 1 to 4 ms (1600x1200)
 a job would be a tiled shadow the host does not show.
 
+This is a prediction, and the measurement differs. At one screen buffer both
+scenes were held by the display, so the knob changed neither
+(`tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`). At 3 screen buffers
+with W12a, refract is faster with a matching picture and shadow is slightly
+faster (`tools/cts/log/2026-12-23-x2-glmark2-ed0102cf-abw12a/`, see "W12a on
+the X2" below). The prediction stays here as history.
+
 ### Rows the X2 sessions fill
 
 The X2 sessions record before (`72972ba4`) and tip arms, knob off and on,
@@ -655,10 +662,53 @@ rounded to whole display periods (a model constant, 1080p60), and the screen
 copy runs in series with the GPU frame, so the GPU's share is hidden. Why the
 copy runs in series is open. The candidates are DRAM contention from the
 non-cacheable copy, or when the GPU starts the kick. Any gain from the GPU
-side shows only with more screen buffers. With `gc_tiled_rt` on, refract's
-pass gets a tiled shadow, early depth, one copy back and a colour fast clear
-since W12a; the display hides that too. The measuring slice is
-`tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`.
+side shows only with more screen buffers. This slice was measured before
+W12a existed, so it carries no W12a work; W12a (a tiled shadow, early depth and
+one copy back for refract's pass) came later, and at one screen buffer the
+display would hide it as well. The measuring slice is
+`tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/`; the 3-buffer
+measurement with W12a is in the next section.
+
+### W12a on the X2: shadow and refract on against off, 3 screen buffers (slice path)
+
+Slice `tools/cts/log/2026-12-23-x2-glmark2-ed0102cf-abw12a/` (one boot, both
+arms, commit ed0102cf carrying W7, W8, W9 and W12a; measured on the
+Armadillo-X2, console-green for both arms). The image ran with three screen
+buffers, so a show returns once the copy is done and the display no longer
+rounds the frame to whole periods. The earlier A/B slices, at one buffer, hid
+the GPU's share; this one shows it. The figures are in the slice's `cases.tsv`
+and are not repeated here.
+
+- With `gc_tiled_rt` on, **refract is faster** and its picture matches the
+  knob-off picture (per-channel means within one count; the CRCs differ because
+  each arm's last frame falls at a different point of the animation).
+- With `gc_tiled_rt` on, **shadow is slightly faster**. Mode 4 samples the
+  super-tiled depth in place (`sampled from its super-tiled depth surface`), and
+  shadow's knob-on picture has the same probes and mean as knob off.
+- Cause: the GPU work that W12a's tiled shadow arm removes. It only became
+  visible once the 3-buffer image stopped hiding it behind the display.
+
+The run ended `not_back` because the lease's ssh key was lost at the board's
+watchdog reset (the board was not hung); board.sh printed, verbatim:
+
+`board.sh x2 gm-abw12a rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=unread record=absent back_after=?s (kexec-dev: a development run, never a row)`
+
+### chain_open_kick on the X2: shadow and refract off against on (slice path)
+
+Slice `tools/cts/log/2026-12-24-x2-glmark2-d540dd94-abchain/` (one boot, both
+arms, commit d540dd94; measured on the Armadillo-X2, console-green for both
+arms, 3 screen buffers). `chain_open_kick` keeps the mipmap chain in the open
+kick. **It moved neither shadow nor refract** beyond noise, and the pictures
+match in both. That is expected: both scenes are held by the display and by GPU
+work, and neither takes a kick wait the knob could remove. In refract the CPU
+time inside the GL call falls, but the frame does not, because that time moves
+into the swap. The figures are in the slice's `cases.tsv` and are not repeated
+here.
+
+The run ended `not_back` because the lease's ssh key was lost at the board's
+reset; board.sh printed, verbatim:
+
+`board.sh x2 gm-abchain rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=unread record=absent back_after=?s (kexec-dev: a development run, never a row)`
 
 ## gc_tiled_chain on the host (W11, `8ba73f258`)
 

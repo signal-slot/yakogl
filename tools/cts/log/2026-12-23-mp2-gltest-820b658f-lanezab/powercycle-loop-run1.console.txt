@@ -1,0 +1,623 @@
+MP2:B console up (USART2, polled)
+mp2-handover: v=1 el=2 sctlr=0x30c50830 m=0 c=0 i=0 x0=0x1 x1=0xf8099c68 x2=0xf8099c68 x3=0xa0000000 pc=0xa0160334 cntfrq=40000000 mpidr=0x80000000 psci=0x10001
+mp2: system counter at PRE_KERNEL_1: 149995904 ticks
+mp2: OP-TEE watchdog armed by this image (32 s); PSCI SYSTEM_RESET at 300 s of uptime at the latest
+gc_wdog_arm: armed OP-TEE arm,smc-wdt fid 0xbc000000, timeout 32 s, PET every 1000 ms until 300000 ms of uptime
+gc_power: gpu at 0x48280000, rcc 0x44200000 at 0x44200000, shm pa 0xa02c1000
+bootstate: firmware state before the power-on
+bootstate: fw power-domain 0 state 0x40000000 (off)
+bootstate: fw perf version 0x00020000
+bootstate: fw perf attributes 0x00010002 domains 2 stats 0x0000000000000000+0
+bootstate: fw perf domain 1 attributes 0xc0000000 rate-limit-us 0 sustained-khz 800000 sustained-level 800000000 name GPU?DVFS
+bootstate: fw perf domain 1 level[0] 800000000 cost 5120 latency-us 1000
+bootstate: fw perf domain 1 level[1] 900000000 cost 7290 latency-us 1000
+bootstate: fw perf domain 1 limits max 900000000 min 800000000
+bootstate: fw perf domain 1 level 800000000
+bootstate: fw voltage domains 24
+bootstate: fw voltage domain 0 vddio1 config 0x7 level 3300000 uV
+bootstate: fw voltage domain 1 vddio2 config 0x7 level 1800000 uV
+bootstate: fw voltage domain 2 vddio3 config 0x7 level 3300000 uV
+bootstate: fw voltage domain 3 vddio4 config 0x7 level 3300000 uV
+bootstate: fw voltage domain 4 reserved config 0x0 level 0 uV
+bootstate: fw voltage domain 5 reserved config 0x0 level 0 uV
+bootstate: fw voltage domain 6 reserved config 0x0 level 0 uV
+bootstate: fw voltage domain 7 vdda18adc config 0x0 level 1800000 uV
+bootstate: fw voltage domain 8 reserved config 0x0 level 0 uV
+bootstate: fw voltage domain 9 reserved config 0x0 level 0 uV
+bootstate: fw voltage domain 10 reserved config 0x0 level 0 uV
+bootstate: fw voltage domain 11 vddcore config 0x7 level 820000 uV
+bootstate: fw voltage domain 12 reserved config 0x0 level 0 uV
+bootstate: fw voltage domain 13 reserved config 0x0 level 0 uV
+bootstate: fw voltage domain 14 v1v8 config 0x7 level 1800000 uV
+bootstate: fw voltage domain 15 reserved config 0x0 level 0 uV
+bootstate: fw voltage domain 16 v3v3 config 0x7 level 3300000 uV
+bootstate: fw voltage domain 17 reserved config 0x0 level 0 uV
+bootstate: fw voltage domain 18 vdd_emmc config 0x7 level 3300000 uV
+bootstate: fw voltage domain 19 reserved config 0x0 level 0 uV
+bootstate: fw voltage domain 20 vdd3v3_usb config 0x0 level 3300000 uV
+bootstate: fw voltage domain 21 v5v_hdmi config 0x0 level 5000000 uV
+bootstate: fw voltage domain 22 v5v_vconn config 0x7 level 4000000 uV
+bootstate: fw voltage domain 23 vdd_sdcard config 0x7 level 3300000 uV
+bootstate: fw clocks 133
+bootstate: fw clock 74 ck_pll3 enabled 0 rate 64000000 Hz
+bootstate: fw queries 215 failed 0
+bootstate: fw rc 0 have 0xf err kind 0 step 0 a 0x0 b 0x0
+gc_power: rcc gpucfgr 0x00000006 at entry
+gc_power: rcc gpucfgr 0x00000007 (reset held)
+gc_power: rcc gpucfgr 0x00000006
+gc_power: rcc reset released after 1 reads
+gc_power: gpu idle 0x7fffffff after 1 reads
+gc_power: powered: level 800000000 (found 800000000), rcc 0x00000006, idle 0x7fffffff after 1 reads
+bootstate: power-on level found 800000000 set 800000000 (asked 0, 0 = the level found)
+gc_power: identity 0x14010000: GC8000 rev 0x6205 product 0x80003 customer 0x15 eco 0 (built 20200106 16282900)
+gc_power: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+gc_power: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+gc_power: model=0x8000 rev=0x6205 product=0x80003 eco=0x0 customer=0x15 table=1
+gc_power: ahb-reset-release off
+gc_power: flop-reset off
+gc_power: sh-eu-cg-off off
+bootstate: regs rcc-release 000=00070900 004=7fffffff 008=00000000 00c=000000ad 018=14010000 01c=e0687ca5
+bootstate: regs rcc-release 020=00008000 024=00006205 028=20200106 02c=16282900 030=00000015 034=c9799eff
+bootstate: regs rcc-release 048=a2210960 074=fefbfadb 078=00000000 07c=00000000 080=01400000 084=eb9d4fbf
+bootstate: regs rcc-release 088=edfffcfd 08c=10100100 094=db0dafc7 09c=00008149 0a0=bb5ac733 0a8=00080003
+bootstate: regs rcc-release 0e8=00000000 100=00140020 104=00000000 108=00200000 10c=01590880 388=00000000
+bootstate: regs rcc-release 654=00000000 660=00000000 664=95ffbee8 668=aa29e44a 66c=b1f604dc
+bootstate: regs rcc-release hash 0x3c1877a3 shown 35 changing 0
+I: identity 0x14010000: GC8000 rev 0x6205 product 0x80003 customer 0x15 eco 0 (built 20200106 16282900)
+I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+I: GC8000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0xfa800000+64M)
+bootstate: regs reset 000=00070100 004=7fffffff 008=00000000 00c=000000ad 018=14010000 01c=e0687ca5
+bootstate: regs reset 020=00008000 024=00006205 028=20200106 02c=16282900 030=00000015 034=c9799eff
+bootstate: regs reset 048=a2210960 074=fefbfadb 078=000805e1~ 07c=00080616~ 080=01400000 084=eb9d4fbf
+bootstate: regs reset 088=edfffcfd 08c=10100100 094=db0dafc7 09c=00008149 0a0=bb5ac733 0a8=00080003
+bootstate: regs reset 0e8=00000000 100=00140020 104=00000000 108=00200000 10c=01590880 388=00000000
+bootstate: regs reset 654=00000000 660=00000000 664=95ffbee8 668=aa29e44a 66c=b1f604dc
+bootstate: regs reset hash 0x081292d7 shown 35 changing 2
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+mp2_powercycle_loop: build 820b658fc, 16 cycles, 3 repeats, flop off, lifetime 300000 ms
+bootstate: id model 0x8000 rev 0x6205 customer 0x15 product 0x80003 eco 0x0 identity 0x14010000 date 0x20200106 time 0x16282900
+bootstate: id feature 0xe0687ca5
+bootstate: id minor0 0xc9799eff
+bootstate: id minor1 0xfefbfadb
+bootstate: id minor2 0xeb9d4fbf
+bootstate: id minor3 0xedfffcfd
+bootstate: id minor4 0xdb0dafc7
+bootstate: id minor5 0xbb5ac733
+bootstate: id specs 0xa2210960
+bootstate: id specs2 0x01400000
+bootstate: id specs3 0x10100100
+bootstate: id specs4 0x00008149
+I: carveout: 0xfa800000 (64 MiB) at 0xac000000
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+bootstate: regs hw-init 000=00070100 004=7fffffff 008=00000000 00c=000000ad 018=14010000 01c=e0687ca5
+bootstate: regs hw-init 020=00008000 024=00006205 028=20200106 02c=16282900 030=00000015 034=c9799eff
+bootstate: regs hw-init 048=a2210960 074=fefbfadb 078=01c3a5b5~ 07c=01c3aae9~ 080=01400000 084=eb9d4fbf
+bootstate: regs hw-init 088=edfffcfd 08c=10100100 094=db0dafc7 09c=00008149 0a0=bb5ac733 0a8=00080003
+bootstate: regs hw-init 0e8=00000000 100=00140021 104=00030000 108=002000fc 10c=015d0880 388=00000000
+bootstate: regs hw-init 654=00000000 660=00000000 664=95ffbee8 668=aa29e44a 66c=b1f604dc
+bootstate: regs hw-init hash 0x18f26b31 shown 35 changing 2
+I: mmu: MTLB at 0xfa800000, carveout 0xfa800000+65536K identity-mapped in 16 slave tables
+I: irq 215 connected
+gc_irq: spi=183 intid=215 enable=1 cfg=1 target=0x01 self=0x01 prio=0xa0 group=0 pend=0 active=0 gicd_ctlr=0x1 typer=0xfc2c secext=1 gicc_ctlr=0x41 pmr=0xf0 route=ours
+gc_irq: igroupr=0x00000000 (GICD_IGROUPR6) bit23=0 expect=1 mismatch
+I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+I: render service up: 30 events, pool 65152 KiB free
+I: osal(gc): ready
+I: yakogl: program 2 has no uniform 'u_d'
+I: yakogl: program 6 has no uniform 'u_d'
+I: yakogl: program 2 has no uniform 'u_x'
+I: yakogl: program 2 has no uniform 'u_q'
+I: yakogl: program 2 has no uniform 'u_a'
+I: yakogl: program 2 has no uniform 'u_b'
+I: yakogl: program 2 has no uniform 'u_x'
+I: yakogl: program 2 has no uniform 'u_q'
+I: yakogl: program 2 has no uniform 'u_a'
+I: yakogl: program 2 has no uniform 'u_b'
+I: yakogl: program 2 has no uniform 'u_x'
+I: yakogl: program 2 has no uniform 'u_q'
+I: yakogl: program 2 has no uniform 'u_a'
+I: yakogl: program 2 has no uniform 'u_b'
+I: yakogl: program 4 has no uniform 'u_x'
+I: yakogl: program 4 has no uniform 'u_q'
+I: yakogl: program 4 has no uniform 'u_a'
+I: yakogl: program 4 has no uniform 'u_b'
+I: yakogl: program 4 has no uniform 'u_x'
+I: yakogl: program 4 has no uniform 'u_q'
+I: yakogl: program 4 has no uniform 'u_a'
+I: yakogl: program 4 has no uniform 'u_b'
+I: yakogl: program 4 has no uniform 'u_x'
+I: yakogl: program 4 has no uniform 'u_q'
+I: yakogl: program 4 has no uniform 'u_a'
+I: yakogl: program 4 has no uniform 'u_b'
+I: yakogl: program 6 has no uniform 'u_x'
+I: yakogl: program 6 has no uniform 'u_q'
+I: yakogl: program 6 has no uniform 'u_a'
+I: yakogl: program 6 has no uniform 'u_b'
+I: yakogl: program 6 has no uniform 'u_x'
+I: yakogl: program 6 has no uniform 'u_q'
+I: yakogl: program 6 has no uniform 'u_a'
+I: yakogl: program 6 has no uniform 'u_b'
+I: yakogl: program 6 has no uniform 'u_x'
+I: yakogl: program 6 has no uniform 'u_q'
+I: yakogl: program 6 has no uniform 'u_a'
+I: yakogl: program 6 has no uniform 'u_b'
+mp2_powercycle_loop: boot rc 0 level none blue 0x30 exact 36864 low 0 high 0 other 0 lane 0/0/0/0 set 800000000 found 800000000 pd off flop off
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+bootstate: sweep rcc gpucfgr 0x00000005
+bootstate: sweep rcc gpucfgr 0x00000006 at entry
+bootstate: sweep rcc gpucfgr 0x00000007 (reset held)
+bootstate: sweep rcc gpucfgr 0x00000006
+bootstate: sweep rcc reset released after 1 reads
+bootstate: sweep gpu idle 0x7fffffff after 1 reads
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+I: reinit: GPU power-cycled and re-initialised; fences go on from 9
+I: yakogl: program 2 has no uniform 'u_x'
+I: yakogl: program 2 has no uniform 'u_q'
+I: yakogl: program 2 has no uniform 'u_a'
+I: yakogl: program 2 has no uniform 'u_b'
+I: yakogl: program 2 has no uniform 'u_x'
+I: yakogl: program 2 has no uniform 'u_q'
+I: yakogl: program 2 has no uniform 'u_a'
+I: yakogl: program 2 has no uniform 'u_b'
+I: yakogl: program 2 has no uniform 'u_x'
+I: yakogl: program 2 has no uniform 'u_q'
+I: yakogl: program 2 has no uniform 'u_a'
+I: yakogl: program 2 has no uniform 'u_b'
+I: yakogl: program 4 has no uniform 'u_x'
+I: yakogl: program 4 has no uniform 'u_q'
+I: yakogl: program 4 has no uniform 'u_a'
+I: yakogl: program 4 has no uniform 'u_b'
+I: yakogl: program 4 has no uniform 'u_x'
+I: yakogl: program 4 has no uniform 'u_q'
+I: yakogl: program 4 has no uniform 'u_a'
+I: yakogl: program 4 has no uniform 'u_b'
+I: yakogl: program 4 has no uniform 'u_x'
+I: yakogl: program 4 has no uniform 'u_q'
+I: yakogl: program 4 has no uniform 'u_a'
+I: yakogl: program 4 has no uniform 'u_b'
+I: yakogl: program 6 has no uniform 'u_x'
+I: yakogl: program 6 has no uniform 'u_q'
+I: yakogl: program 6 has no uniform 'u_a'
+I: yakogl: program 6 has no uniform 'u_b'
+I: yakogl: program 6 has no uniform 'u_x'
+I: yakogl: program 6 has no uniform 'u_q'
+I: yakogl: program 6 has no uniform 'u_a'
+I: yakogl: program 6 has no uniform 'u_b'
+I: yakogl: program 6 has no uniform 'u_x'
+I: yakogl: program 6 has no uniform 'u_q'
+I: yakogl: program 6 has no uniform 'u_a'
+I: yakogl: program 6 has no uniform 'u_b'
+mp2_powercycle_loop: cycle 1 rc 0 level none blue 0x30 exact 36864 low 0 high 0 other 0 lane 0/0/0/0 set 800000000 found 800000000 pd off flop off
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+bootstate: sweep rcc gpucfgr 0x00000005
+bootstate: sweep rcc gpucfgr 0x00000006 at entry
+bootstate: sweep rcc gpucfgr 0x00000007 (reset held)
+bootstate: sweep rcc gpucfgr 0x00000006
+bootstate: sweep rcc reset released after 1 reads
+bootstate: sweep gpu idle 0x7fffffff after 1 reads
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+I: reinit: GPU power-cycled and re-initialised; fences go on from 18
+I: yakogl: program 2 has no uniform 'u_x'
+I: yakogl: program 2 has no uniform 'u_q'
+I: yakogl: program 2 has no uniform 'u_a'
+I: yakogl: program 2 has no uniform 'u_b'
+I: yakogl: program 2 has no uniform 'u_x'
+I: yakogl: program 2 has no uniform 'u_q'
+I: yakogl: program 2 has no uniform 'u_a'
+I: yakogl: program 2 has no uniform 'u_b'
+I: yakogl: program 2 has no uniform 'u_x'
+I: yakogl: program 2 has no uniform 'u_q'
+I: yakogl: program 2 has no uniform 'u_a'
+I: yakogl: program 2 has no uniform 'u_b'
+I: yakogl: program 4 has no uniform 'u_x'
+I: yakogl: program 4 has no uniform 'u_q'
+I: yakogl: program 4 has no uniform 'u_a'
+I: yakogl: program 4 has no uniform 'u_b'
+I: yakogl: program 4 has no uniform 'u_x'
+I: yakogl: program 4 has no uniform 'u_q'
+I: yakogl: program 4 has no uniform 'u_a'
+I: yakogl: program 4 has no uniform 'u_b'
+I: yakogl: program 4 has no uniform 'u_x'
+I: yakogl: program 4 has no uniform 'u_q'
+I: yakogl: program 4 has no uniform 'u_a'
+I: yakogl: program 4 has no uniform 'u_b'
+I: yakogl: program 6 has no uniform 'u_x'
+I: yakogl: program 6 has no uniform 'u_q'
+I: yakogl: program 6 has no uniform 'u_a'
+I: yakogl: program 6 has no uniform 'u_b'
+I: yakogl: program 6 has no uniform 'u_x'
+I: yakogl: program 6 has no uniform 'u_q'
+I: yakogl: program 6 has no uniform 'u_a'
+I: yakogl: program 6 has no uniform 'u_b'
+I: yakogl: program 6 has no uniform 'u_x'
+I: yakogl: program 6 has no uniform 'u_q'
+I: yakogl: program 6 has no uniform 'u_a'
+I: yakogl: program 6 has no uniform 'u_b'
+mp2_powercycle_loop: cycle 2 rc 0 level none blue 0x30 exact 36864 low 0 high 0 other 0 lane 0/0/0/0 set 800000000 found 800000000 pd off flop off
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+bootstate: sweep rcc gpucfgr 0x00000005
+bootstate: sweep rcc gpucfgr 0x00000006 at entry
+bootstate: sweep rcc gpucfgr 0x00000007 (reset held)
+bootstate: sweep rcc gpucfgr 0x00000006
+bootstate: sweep rcc reset released after 1 reads
+bootstate: sweep gpu idle 0x7fffffff after 1 reads
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+I: reinit: GPU power-cycled and re-initialised; fences go on from 27
+I: yakogl: program 2 has no uniform 'u_x'
+I: yakogl: program 2 has no uniform 'u_q'
+I: yakogl: program 2 has no uniform 'u_a'
+I: yakogl: program 2 has no uniform 'u_b'
+I: yakogl: program 2 has no uniform 'u_x'
+I: yakogl: program 2 has no uniform 'u_q'
+I: yakogl: program 2 has no uniform 'u_a'
+I: yakogl: program 2 has no uniform 'u_b'
+I: yakogl: program 2 has no uniform 'u_x'
+I: yakogl: program 2 has no uniform 'u_q'
+I: yakogl: program 2 has no uniform 'u_a'
+I: yakogl: program 2 has no uniform 'u_b'
+I: yakogl: program 4 has no uniform 'u_x'
+I: yakogl: program 4 has no uniform 'u_q'
+I: yakogl: program 4 has no uniform 'u_a'
+I: yakogl: program 4 has no uniform 'u_b'
+I: yakogl: program 4 has no uniform 'u_x'
+I: yakogl: program 4 has no uniform 'u_q'
+I: yakogl: program 4 has no uniform 'u_a'
+I: yakogl: program 4 has no uniform 'u_b'
+I: yakogl: program 4 has no uniform 'u_x'
+I: yakogl: program 4 has no uniform 'u_q'
+I: yakogl: program 4 has no uniform 'u_a'
+I: yakogl: program 4 has no uniform 'u_b'
+I: yakogl: program 6 has no uniform 'u_x'
+I: yakogl: program 6 has no uniform 'u_q'
+I: yakogl: program 6 has no uniform 'u_a'
+I: yakogl: program 6 has no uniform 'u_b'
+I: yakogl: program 6 has no uniform 'u_x'
+I: yakogl: program 6 has no uniform 'u_q'
+I: yakogl: program 6 has no uniform 'u_a'
+I: yakogl: program 6 has no uniform 'u_b'
+I: yakogl: program 6 has no uniform 'u_x'
+I: yakogl: program 6 has no uniform 'u_q'
+I: yakogl: program 6 has no uniform 'u_a'
+I: yakogl: program 6 has no uniform 'u_b'
+mp2_powercycle_loop: cycle 3 rc 0 level none blue 0x30 exact 36864 low 0 high 0 other 0 lane 0/0/0/0 set 800000000 found 800000000 pd off flop off
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+bootstate: sweep rcc gpucfgr 0x00000005
+bootstate: sweep rcc gpucfgr 0x00000006 at entry
+bootstate: sweep rcc gpucfgr 0x00000007 (reset held)
+bootstate: sweep rcc gpucfgr 0x00000006
+bootstate: sweep rcc reset released after 1 reads
+bootstate: sweep gpu idle 0x7fffffff after 1 reads
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+I: reinit: GPU power-cycled and re-initialised; fences go on from 36
+I: yakogl: program 2 has no uniform 'u_x'
+I: yakogl: program 2 has no uniform 'u_q'
+I: yakogl: program 2 has no uniform 'u_a'
+I: yakogl: program 2 has no uniform 'u_b'
+I: yakogl: program 2 has no uniform 'u_x'
+I: yakogl: program 2 has no uniform 'u_q'
+I: yakogl: program 2 has no uniform 'u_a'
+I: yakogl: program 2 has no uniform 'u_b'
+I: yakogl: program 2 has no uniform 'u_x'
+I: yakogl: program 2 has no uniform 'u_q'
+I: yakogl: program 2 has no uniform 'u_a'
+I: yakogl: program 2 has no uniform 'u_b'
+I: yakogl: program 4 has no uniform 'u_x'
+I: yakogl: program 4 has no uniform 'u_q'
+I: yakogl: program 4 has no uniform 'u_a'
+I: yakogl: program 4 has no uniform 'u_b'
+I: yakogl: program 4 has no uniform 'u_x'
+I: yakogl: program 4 has no uniform 'u_q'
+I: yakogl: program 4 has no uniform 'u_a'
+I: yakogl: program 4 has no uniform 'u_b'
+I: yakogl: program 4 has no uniform 'u_x'
+I: yakogl: program 4 has no uniform 'u_q'
+I: yakogl: program 4 has no uniform 'u_a'
+I: yakogl: program 4 has no uniform 'u_b'
+I: yakogl: program 6 has no uniform 'u_x'
+I: yakogl: program 6 has no uniform 'u_q'
+I: yakogl: program 6 has no uniform 'u_a'
+I: yakogl: program 6 has no uniform 'u_b'
+I: yakogl: program 6 has no uniform 'u_x'
+I: yakogl: program 6 has no uniform 'u_q'
+I: yakogl: program 6 has no uniform 'u_a'
+I: yakogl: program 6 has no uniform 'u_b'
+I: yakogl: program 6 has no uniform 'u_x'
+I: yakogl: program 6 has no uniform 'u_q'
+I: yakogl: program 6 has no uniform 'u_a'
+I: yakogl: program 6 has no uniform 'u_b'
+mp2_powercycle_loop: cycle 4 rc 0 level none blue 0x30 exact 36864 low 0 high 0 other 0 lane 0/0/0/0 set 800000000 found 800000000 pd off flop off
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+bootstate: sweep rcc gpucfgr 0x00000005
+bootstate: sweep rcc gpucfgr 0x00000006 at entry
+bootstate: sweep rcc gpucfgr 0x00000007 (reset held)
+bootstate: sweep rcc gpucfgr 0x00000006
+bootstate: sweep rcc reset released after 1 reads
+bootstate: sweep gpu idle 0x7fffffff after 1 reads
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+I: reinit: GPU power-cycled and re-initialised; fences go on from 45
+I: yakogl: program 2 has no uniform 'u_x'
+I: yakogl: program 2 has no uniform 'u_q'
+I: yakogl: program 2 has no uniform 'u_a'
+I: yakogl: program 2 has no uniform 'u_b'
+I: yakogl: program 2 has no uniform 'u_x'
+I: yakogl: program 2 has no uniform 'u_q'
+I: yakogl: program 2 has no uniform 'u_a'
+I: yakogl: program 2 has no uniform 'u_b'
+I: yakogl: program 2 has no uniform 'u_x'
+I: yakogl: program 2 has no uniform 'u_q'
+I: yakogl: program 2 has no uniform 'u_a'
+I: yakogl: program 2 has no uniform 'u_b'
+I: yakogl: program 4 has no uniform 'u_x'
+I: yakogl: program 4 has no uniform 'u_q'
+I: yakogl: program 4 has no uniform 'u_a'
+I: yakogl: program 4 has no uniform 'u_b'
+I: yakogl: program 4 has no uniform 'u_x'
+I: yakogl: program 4 has no uniform 'u_q'
+mp2_powercycle_loop: cycle 5 rc 0 level none blue 0x30 exact 36864 low 0 high 0 other 0 lane 0/0/0/0 set 800000000 found 800000000 pd off flop off
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+bootstate: sweep rcc gpucfgr 0x00000005
+bootstate: sweep rcc gpucfgr 0x00000006 at entry
+bootstate: sweep rcc gpucfgr 0x00000007 (reset held)
+bootstate: sweep rcc gpucfgr 0x00000006
+bootstate: sweep rcc reset released after 1 reads
+bootstate: sweep gpu idle 0x7fffffff after 1 reads
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+I: reinit: GPU power-cycled and re-initialised; fences go on from 54
+mp2_powercycle_loop: cycle 6 rc 0 level none blue 0x30 exact 36864 low 0 high 0 other 0 lane 0/0/0/0 set 800000000 found 800000000 pd off flop off
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+bootstate: sweep rcc gpucfgr 0x00000005
+bootstate: sweep rcc gpucfgr 0x00000006 at entry
+bootstate: sweep rcc gpucfgr 0x00000007 (reset held)
+bootstate: sweep rcc gpucfgr 0x00000006
+bootstate: sweep rcc reset released after 1 reads
+bootstate: sweep gpu idle 0x7fffffff after 1 reads
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+I: reinit: GPU power-cycled and re-initialised; fences go on from 63
+mp2_powercycle_loop: cycle 7 rc 0 level none blue 0x30 exact 36864 low 0 high 0 other 0 lane 0/0/0/0 set 800000000 found 800000000 pd off flop off
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+bootstate: sweep rcc gpucfgr 0x00000005
+bootstate: sweep rcc gpucfgr 0x00000006 at entry
+bootstate: sweep rcc gpucfgr 0x00000007 (reset held)
+bootstate: sweep rcc gpucfgr 0x00000006
+bootstate: sweep rcc reset released after 1 reads
+bootstate: sweep gpu idle 0x7fffffff after 1 reads
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+I: reinit: GPU power-cycled and re-initialised; fences go on from 72
+mp2_powercycle_loop: cycle 8 rc 0 level none blue 0x30 exact 36864 low 0 high 0 other 0 lane 0/0/0/0 set 800000000 found 800000000 pd off flop off
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+bootstate: sweep rcc gpucfgr 0x00000005
+bootstate: sweep rcc gpucfgr 0x00000006 at entry
+bootstate: sweep rcc gpucfgr 0x00000007 (reset held)
+bootstate: sweep rcc gpucfgr 0x00000006
+bootstate: sweep rcc reset released after 1 reads
+bootstate: sweep gpu idle 0x7fffffff after 1 reads
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+I: reinit: GPU power-cycled and re-initialised; fences go on from 81
+mp2_powercycle_loop: cycle 9 rc 0 level none blue 0x30 exact 36864 low 0 high 0 other 0 lane 0/0/0/0 set 800000000 found 800000000 pd off flop off
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+bootstate: sweep rcc gpucfgr 0x00000005
+bootstate: sweep rcc gpucfgr 0x00000006 at entry
+bootstate: sweep rcc gpucfgr 0x00000007 (reset held)
+bootstate: sweep rcc gpucfgr 0x00000006
+bootstate: sweep rcc reset released after 1 reads
+bootstate: sweep gpu idle 0x7fffffff after 1 reads
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+I: reinit: GPU power-cycled and re-initialised; fences go on from 90
+mp2_powercycle_loop: cycle 10 rc 0 level none blue 0x30 exact 36864 low 0 high 0 other 0 lane 0/0/0/0 set 800000000 found 800000000 pd off flop off
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+bootstate: sweep rcc gpucfgr 0x00000005
+bootstate: sweep rcc gpucfgr 0x00000006 at entry
+bootstate: sweep rcc gpucfgr 0x00000007 (reset held)
+bootstate: sweep rcc gpucfgr 0x00000006
+bootstate: sweep rcc reset released after 1 reads
+bootstate: sweep gpu idle 0x7fffffff after 1 reads
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+I: reinit: GPU power-cycled and re-initialised; fences go on from 99
+mp2_powercycle_loop: cycle 11 rc 0 level none blue 0x30 exact 36864 low 0 high 0 other 0 lane 0/0/0/0 set 800000000 found 800000000 pd off flop off
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+bootstate: sweep rcc gpucfgr 0x00000005
+bootstate: sweep rcc gpucfgr 0x00000006 at entry
+bootstate: sweep rcc gpucfgr 0x00000007 (reset held)
+bootstate: sweep rcc gpucfgr 0x00000006
+bootstate: sweep rcc reset released after 1 reads
+bootstate: sweep gpu idle 0x7fffffff after 1 reads
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+I: reinit: GPU power-cycled and re-initialised; fences go on from 108
+mp2_powercycle_loop: cycle 12 rc 0 level none blue 0x30 exact 36864 low 0 high 0 other 0 lane 0/0/0/0 set 800000000 found 800000000 pd off flop off
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+bootstate: sweep rcc gpucfgr 0x00000005
+bootstate: sweep rcc gpucfgr 0x00000006 at entry
+bootstate: sweep rcc gpucfgr 0x00000007 (reset held)
+bootstate: sweep rcc gpucfgr 0x00000006
+bootstate: sweep rcc reset released after 1 reads
+bootstate: sweep gpu idle 0x7fffffff after 1 reads
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+I: reinit: GPU power-cycled and re-initialised; fences go on from 117
+mp2_powercycle_loop: cycle 13 rc 0 level none blue 0x30 exact 36864 low 0 high 0 other 0 lane 0/0/0/0 set 800000000 found 800000000 pd off flop off
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+bootstate: sweep rcc gpucfgr 0x00000005
+bootstate: sweep rcc gpucfgr 0x00000006 at entry
+bootstate: sweep rcc gpucfgr 0x00000007 (reset held)
+bootstate: sweep rcc gpucfgr 0x00000006
+bootstate: sweep rcc reset released after 1 reads
+bootstate: sweep gpu idle 0x7fffffff after 1 reads
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+I: reinit: GPU power-cycled and re-initialised; fences go on from 126
+mp2_powercycle_loop: cycle 14 rc 0 level none blue 0x30 exact 36864 low 0 high 0 other 0 lane 0/0/0/0 set 800000000 found 800000000 pd off flop off
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+bootstate: sweep rcc gpucfgr 0x00000005
+bootstate: sweep rcc gpucfgr 0x00000006 at entry
+bootstate: sweep rcc gpucfgr 0x00000007 (reset held)
+bootstate: sweep rcc gpucfgr 0x00000006
+bootstate: sweep rcc reset released after 1 reads
+bootstate: sweep gpu idle 0x7fffffff after 1 reads
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+I: reinit: GPU power-cycled and re-initialised; fences go on from 135
+mp2_powercycle_loop: cycle 15 rc 0 level none blue 0x30 exact 36864 low 0 high 0 other 0 lane 0/0/0/0 set 800000000 found 800000000 pd off flop off
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+bootstate: sweep rcc gpucfgr 0x00000005
+bootstate: sweep rcc gpucfgr 0x00000006 at entry
+bootstate: sweep rcc gpucfgr 0x00000007 (reset held)
+bootstate: sweep rcc gpucfgr 0x00000006
+bootstate: sweep rcc reset released after 1 reads
+bootstate: sweep gpu idle 0x7fffffff after 1 reads
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+I: reinit: GPU power-cycled and re-initialised; fences go on from 144
+mp2_powercycle_loop: cycle 16 rc 0 level none blue 0x30 exact 36864 low 0 high 0 other 0 lane 0/0/0/0 set 800000000 found 800000000 pd off flop off
+mp2_powercycle_loop: summary cycles 16 ok 16 failed 0 low 0 high 0 none 16 other 0 flop off
+mp2_powercycle_loop: PASS: 16 cycles
+mp2: mp2_powercycle_loop done: PSCI SYSTEM_RESET at 23699 ms
+mp2: sdlog sdmmc1 power=0x3 clkcr=0x34002 sta=0x0
+mp2: sdlog wrote 2048 sectors at 10485760

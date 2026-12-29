@@ -14,10 +14,13 @@
 #         own subdirectory, out/prof, out/perf, out/kicks
 #   runs  default: all three
 # environment: GM2_FRAMES (default 20), as the harness's.
+#   GM2_REATTACH=1  turn on the gl re-attach guard (gl_set_reattach_same_keeps)
+#                   for the run; the kick log then shows the frame without the
+#                   guard's dead clear kick. Default off.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
-[ $# -ge 1 ] || { sed -n '3,17p' "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n '3,20p' "$0"; exit 2; }
 SRC="$1"
 OUT="${2:-$ROOT/build/am62p-refract}"
 shift $(( $# >= 2 ? 2 : 1 ))

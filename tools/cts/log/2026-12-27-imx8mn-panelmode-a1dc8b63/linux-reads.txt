@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-27-imx8mn-panelmode-a1dc8b63: read-only reads on NXP's Linux (kernel 6.18.20-2.0.0) over the serial console, before the run (06:25 UTC) and after the power cycle that ended it (about 06:33 UTC), the panel attached throughout
+## before the run (uptime 12 min)
+$ for c in /sys/class/drm/card*-*; do echo $c $(cat $c/status) $(head -c 256 $c/edid | md5sum); done
+/sys/class/drm/card1-HDMI-A-1 connected 41e987728f5432af2e02f3105901b503 -
+$ cat /sys/class/drm/card*-HDMI-A-1/modes
+800x800
+1280x720
+1280x720
+720x480
+720x480
+640x480
+$ head -c 256 /sys/class/drm/card*-HDMI-A-1/edid | od -An -tx1 -v
+ 00 ff ff ff ff ff ff 00 5e 64 88 88 00 88 88 88
+ 1c 15 01 03 80 00 00 78 0a 0d c9 a0 57 47 98 27
+ 12 48 4c 00 00 00 01 01 01 01 01 01 01 01 01 01
+ 01 01 01 01 01 01 34 17 20 2c 31 20 64 30 44 20
+ 04 04 00 00 00 00 00 18 00 00 00 10 00 00 00 00
+ 00 00 00 00 00 00 00 00 00 00 00 00 00 fc 00 57
+ 53 44 30 33 34 0a 20 20 20 20 20 20 00 00 00 fd
+ 00 14 78 01 ff 1d 00 0a 20 20 20 20 20 20 01 10
+ 02 03 1a 70 47 04 13 03 02 07 06 01 23 09 07 01
+ 83 01 00 00 65 03 0c 00 10 00 34 17 20 2c 31 20
+ 64 30 44 20 04 04 00 00 00 00 00 18 34 17 20 2c
+ 31 20 64 30 44 20 04 04 00 00 00 00 00 18 34 17
+ 20 2c 31 20 64 30 44 20 04 04 00 00 00 00 00 18
+ 34 17 20 2c 31 20 64 30 44 20 04 04 00 00 00 00
+ 00 18 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+ 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 c4
+## after the power cycle (Linux booted with the panel attached)
+$ cat /sys/class/drm/card1-HDMI-A-1/status
+connected
+$ head -c 256 /sys/class/drm/card1-HDMI-A-1/edid | md5sum
+41e987728f5432af2e02f3105901b503  -
+$ grep -E 'video_pll |disp_pixel' /sys/kernel/debug/clk/clk_summary   (rate column)
+video_pll        59400000
+disp_pixel       59400000
+disp_pixel_clk   59400000   (32e00000.lcd-controller, pix)
+$ modetest -M imx-drm -p | sed -n '/^CRTCs/,/^Planes/p' | head -8
+CRTCs:
+id	fb	pos	size
+35	44	(0,0)	(800x800)
+  #0 800x800 60.00 800 868 900 1100 800 816 820 900 59400 flags: nhsync, nvsync; type: preferred, driver

@@ -1,0 +1,12 @@
+block0 {
+32      %24 = MOV.i32 r0
+32      %15 = MOV.i32 r60
+32      %3 = LDEXP.f32 #0x3f800000, u2
+32      %5 = V2F32_TO_V2F16 %3^, %3
+32      %8 = ATEST %15^, #0x3c00.h00, atest-param
+32      %21 = MKVEC.v2i16 %5^.h00, %24.h00
+32      %22 = MKVEC.v2i16 %24^.h00, #0x3c00.h00
+32x2    %20 = COLLECT.i32 %21^, %22^ 
+32      %23 = BLEND.f16 %20^, %8^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+

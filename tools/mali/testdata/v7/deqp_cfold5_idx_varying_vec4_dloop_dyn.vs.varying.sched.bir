@@ -1,0 +1,83 @@
+
+block0 {
+id(0) nbb
+	* NOP
+	+         r0:r1:r2 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:1
+
+id(0) nbb
+	* NOP
+	+         r3:r4:r5:r6 = LD_ATTR_IMM.f32.v4 r61, r62, attribute_index:1
+
+id(0) wait(0 ) nbb
+	* NOP
+	+         ST_CVT.f32.v4 r3:r4:r5:r6, r0, r1, r2
+
+id(0) nbb osrb
+	* NOP
+	+         r0 = V2F32_TO_V2F16 r5, r6
+	* NOP
+	+         r6:r7:r8 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:2
+
+id(0) wait(0 ) nbb
+	*         r2 = FMA.v2f16 r0, fau.y.h00, t.neg
+	+         r1 = V2F32_TO_V2F16 r3, r4
+	*         r4 = FMA.v2f16 t1, fau.y.h00, t.neg
+	+         r3 = F16_TO_F32 t0.h11
+	*         r2 = F16_TO_F32 r2.h00
+	+         r5 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r4.h00
+	+         r9 = MOV.i32 t
+	*         r10 = MOV.i32 r5
+	+         r11 = MOV.i32 r2
+	* NOP
+	+         r12 = MOV.i32 r3
+	* NOP
+	+         ST_CVT.f32.v4 r9:r10:r11:r12, r6, r7, r8
+380000000000 
+
+id(0) nbb
+	* NOP
+	+         r6:r7:r8 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:3
+
+id(0) wait(0 ) nbb osrb
+	*         r2 = FMA.v2f16 fau.y.h00, r0, t.neg
+	+ NOP
+	*         r4 = FMA.v2f16 fau.y.h00, r1, t.neg
+	+         r3 = F16_TO_F32 t0.h11
+	*         r2 = F16_TO_F32 r2.h00
+	+         r5 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r4.h00
+	+         r9 = MOV.i32 t
+	*         r10 = MOV.i32 r5
+	+         r11 = MOV.i32 r2
+	* NOP
+	+         r12 = MOV.i32 r3
+	* NOP
+	+         ST_CVT.f32.v4 r9:r10:r11:r12, r6, r7, r8
+340000000000 
+
+id(0) nbb
+	* NOP
+	+         r4:r5:r6 = LEA_ATTR_IMM.f32 r61, r62, attribute_index:4
+
+id(0) wait(0 ) nbb r_uncond osrb
+	*         r0 = FMA.v2f16 fau.y.h00, r0, t.neg
+	+ NOP
+	*         r1 = FMA.v2f16 fau.y.h00, r1, t.neg
+	+         r2 = F16_TO_F32 t0.h11
+	*         r0 = F16_TO_F32 r0.h00
+	+         r3 = F16_TO_F32 t0.h11
+	*         _.h00 = F16_TO_F32 r1.h00
+	+         r7 = MOV.i32 t
+	*         r8 = MOV.i32 r3
+	+         r9 = MOV.i32 r0
+	* NOP
+	+         r10 = MOV.i32 r2
+	* NOP
+	+         ST_CVT.f32.v4 r7:r8:r9:r10, r4, r5, r6
+300000000000 
+
+}
+slot 0 reads: r7 r8 r9 r10
+
+

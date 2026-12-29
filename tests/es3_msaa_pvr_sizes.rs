@@ -746,9 +746,12 @@ fn alloc_room(addr: u64) -> Option<(usize, usize)> {
     with_platform(|p| p.allocs.range(..=addr).next_back().map(|(&b, a)| ((addr - b) as usize, a.size)))
 }
 
+/// What `draw_and_resolve` returns.
+type DrawResolved = (Vec<u8>, PvrRenderKick, Vec<[u32; 2]>, GLuint, [GLuint; 2], [GLuint; 2]);
+
 /// Draw at `w`x`h` into a 4x FBO, resolve-blit it into a 1x one and return
 /// the resolved RGBA8 pixels (and the kick the draw made).
-fn draw_and_resolve(w: i32, h: i32) -> (Vec<u8>, PvrRenderKick, Vec<[u32; 2]>, GLuint, [GLuint; 2], [GLuint; 2]) {
+fn draw_and_resolve(w: i32, h: i32) -> DrawResolved {
     with_platform(|p| p.paint = PAINT);
     let ms = renderbuffer(w, h, 4);
     let ms_fb = framebuffer(ms);

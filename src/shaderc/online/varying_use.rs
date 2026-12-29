@@ -1511,7 +1511,7 @@ type Libm = fn(f32, f32) -> f32;
 /// Elsewhere includes this crate's own unit tests, which hold no code
 /// generator (`mali_codegen::codegen`): the scan's values with the port are
 /// pinned where the port is, by the code generator's tests.
-#[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir"), not(test)))]
+#[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir), not(test)))]
 fn libm(name: &str, arity: usize) -> Option<Libm> {
     fn c() -> &'static super::mali_codegen::FoldLibm {
         &super::mali_codegen::codegen().libm
@@ -1536,7 +1536,7 @@ fn libm(name: &str, arity: usize) -> Option<Libm> {
     })
 }
 
-#[cfg(not(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir"), not(test))))]
+#[cfg(not(all(feature = "gpu-mali", any(feature = "host-test", mali_snir), not(test))))]
 fn libm(_: &str, _: usize) -> Option<Libm> {
     None
 }
