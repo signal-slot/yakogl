@@ -1123,7 +1123,7 @@ fn callers(m: &Module<'_>, calls: &[UserCall<'_>], c: &UserCall<'_>, node: &Node
     /* a body that starts with a nested call shares its start, and the
      * edge there is the nested body's, which opens after it */
     let inner = calls.iter().any(|k| k.body == c.body && k.body < k.tail && k.seq[0] > c.seq[0]);
-    if m.origin_of(ValueId(c.body)) == Some(Origin::BodyEdge) && !inner {
+    if c.body < c.tail && m.origin_of(ValueId(c.body)) == Some(Origin::BodyEdge) && !inner {
         has_in(m, node, c.body, c.body + 1)
     } else {
         jumps_out(m, calls, node, false)
@@ -1138,7 +1138,7 @@ fn jumps_out(m: &Module<'_>, calls: &[UserCall<'_>], node: &Node, in_loop: bool)
         let mut depth = 0u32;
         m.nodes_of(r).iter().any(|n| match *n {
             Node::Instr(i) if m.origin_of(ValueId(i.0)) == Some(Origin::BodyEdge) => {
-                if calls.iter().any(|k| k.body == i.0) {
+                if calls.iter().any(|k| k.body == i.0 && k.body < k.tail) {
                     depth += 1;
                 } else {
                     depth = depth.saturating_sub(1);
