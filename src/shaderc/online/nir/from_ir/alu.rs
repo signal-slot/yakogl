@@ -97,7 +97,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                  * reader's own swizzle reads (statements.rs `chains`,
                  * [`Tx::inner_swizzle`]) */
                 self.vals[i] = self.inner_swizzle(v, val)?;
-                self.first[i] = self.made_since(mark);
+                /* a matrix product's `flattening_tmp` is read ahead of the
+                 * right-hand side ([`Tx::remake`], [`Tx::held_products`]),
+                 * and that read is the first of it: a constant before it
+                 * (`0.3 * t`) goes before that read. When nothing is made
+                 * here, what follows the walk's place is no part of this
+                 * value */
+                self.first[i] = match self.chain[src.val.0 as usize] {
+                    Chain::Root(_) => self.first[src.val.0 as usize],
+                    _ => self.made_since(mark),
+                };
                 return Ok(());
             }
             /* flattened before its holder's statement, read in it */
