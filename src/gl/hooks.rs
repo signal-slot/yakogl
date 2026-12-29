@@ -95,6 +95,8 @@ pub struct BackendHooks {
     pub read_texels: unsafe fn(b: &GlesTextureBind, r: &TexelRect, dst: *mut u8, dst_pitch: u32),
     /// The open frame a context switch sets aside ([`OpenFrameHooks`]).
     pub open_frame: OpenFrameHooks,
+    /// [`index_bounds`].
+    pub index_bounds: fn() -> bool,
     /// [`renderer`].
     #[cfg(feature = "gpu-mali")]
     pub renderer: fn() -> &'static [u8],
@@ -359,6 +361,26 @@ pub fn next_kick() -> u32 {
     }
 }
 
+/// Does the back end need the smallest and the largest index of an indexed
+/// draw whose indices it reads in place from an element buffer
+/// ([`crate::backend::GlesDraw::index_bounds_valid`])? A job-manager
+/// Mali (arch 7) does: its vertex job shades the vertices from the smallest
+/// index to the largest, as Mesa's job-manager draw does from its per-buffer
+/// min/max cache (`panfrost_get_index_buffer_bounded`). The GL core then
+/// finds them through its own cache of them (`gl::index_bounds`), one CPU
+/// pass over a draw's indices until a write to the buffer drops them. A
+/// back end that answers no ([`no_index_bounds`]) pays nothing: no pass, no
+/// cache.
+pub fn index_bounds() -> bool {
+    (hooks().index_bounds)()
+}
+
+/// [`BackendHooks::index_bounds`] of a back end that reads an element
+/// buffer in place without its bounds.
+pub fn no_index_bounds() -> bool {
+    false
+}
+
 /// `GL_RENDERER` on the Mali, NUL-terminated: the string of the model the
 /// backend found at `init` (`mali::backend::renderer`), one that names no
 /// model before that.
@@ -417,6 +439,8 @@ pub(crate) mod stand_in {
 
     static NARROW_LA_NOW: AtomicBool = AtomicBool::new(NARROW_LA);
     static WINDOW_MSAA_NOW: AtomicBool = AtomicBool::new(WINDOW_MSAA);
+    /// The index bounds: no back end asks under a mock table.
+    static INDEX_BOUNDS_NOW: AtomicBool = AtomicBool::new(false);
 
     /// The back end's narrow luminance/alpha switch, as its test knob sets
     /// it (`pvr_debug_set_narrow_la`, `gc_debug_set_narrow_la`); the next
@@ -433,10 +457,17 @@ pub(crate) mod stand_in {
         WINDOW_MSAA_NOW.store(on, Ordering::Relaxed);
     }
 
+    /// A back end that asks for an in-place indexed draw's index bounds
+    /// (the Mali's arch-7 path); the next rig puts the default back.
+    pub(crate) fn set_index_bounds(on: bool) {
+        INDEX_BOUNDS_NOW.store(on, Ordering::Relaxed);
+    }
+
     #[cfg(feature = "host-test")]
     fn rig_reset() {
         NARROW_LA_NOW.store(NARROW_LA, Ordering::Relaxed);
         WINDOW_MSAA_NOW.store(WINDOW_MSAA, Ordering::Relaxed);
+        INDEX_BOUNDS_NOW.store(false, Ordering::Relaxed);
     }
 
     pub(super) static HOOKS: BackendHooks = BackendHooks {
@@ -449,6 +480,7 @@ pub(crate) mod stand_in {
         write_texels: super::no_texels_written,
         read_texels: super::no_texels_read,
         open_frame: super::OpenFrameHooks::NONE,
+        index_bounds: || INDEX_BOUNDS_NOW.load(Ordering::Relaxed),
         #[cfg(feature = "gpu-mali")]
         renderer: || b"Arm Mali (YakoGL)\0",
         #[cfg(feature = "host-test")]

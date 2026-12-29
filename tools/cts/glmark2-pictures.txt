@@ -249,3 +249,13 @@ ok3572 | [function] fragment-complexity=medium:fragment-steps=5 | 800x600; probe
 ok3572 | [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5 | 800x600; probes c 000000ff, tl 000000ff, tr 424242ff, bl 5e5e5eff, br 9e9e9eff; crc16 e68a, crc16q 142d; mean 56 56 56; black no | 6ca37a73 | records/ok3572-c/gm-dumps-6ca37a73/20261228-0501-gm31-loop-ea44e92f
 ok3572 | [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5 | 800x600; probes c 000000ff, tl 000000ff, tr 424242ff, bl 5e5e5eff, br 9e9e9eff; crc16 304a, crc16q 4b1d; mean 56 56 56; black no | 6ca37a73 | records/ok3572-c/gm-dumps-6ca37a73/20261228-0503-gm32-loop-bd8c180a
 ok3572 | [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5 | 800x600; probes c 000000ff, tl 000000ff, tr 424242ff, bl 5e5e5eff, br 9e9e9eff; crc16 24ff, crc16q 0b7e; mean 55 55 55; black no | 6ca37a73 | records/ok3572-c/gm-dumps-6ca37a73/20261228-0506-gm33-loop-bdd56b33
+# animated <column> | <scene>: a scene sampled at its last frame, whose probes move between runs
+# (docs/notes/ok3572-glmark2-pictures-by-eye.md). It is judged by what is stable: the size, not being
+# black where the reference is not, and the mean within the tolerance; its probes are not judged.
+animated ok3572 | [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4
+animated ok3572 | [desktop] effect=shadow:windows=4
+animated ok3572 | [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map
+animated ok3572 | [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata
+animated ok3572 | [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map
+animated ok3572 | [jellyfish] <default>
+animated ok3572 | [terrain] <default>

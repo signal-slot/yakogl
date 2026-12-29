@@ -85,7 +85,7 @@ pub(super) fn postprocess_tail(run: &mut Run, sh: &mut Shader, arch: u32) -> R<(
         run.pass(sh, "nir_lower_vars_to_explicit_types", lower_explicit_io::lower_vars_to_explicit_types)?;
         run.pass(sh, "nir_lower_explicit_io", lower_explicit_io::lower_explicit_io)?;
     }
-    run.pass(sh, "nir_lower_mem_access_bit_sizes", io_vs::lower_mem_access_bit_sizes)?;
+    run.pass(sh, "nir_lower_mem_access_bit_sizes", |sh| io_vs::lower_mem_access_bit_sizes(sh, arch))?;
     run.guard(sh, "nir_lower_ssbo", not_in_the_table)?;
     run.guard(sh, "nir_lower_subgroups", not_in_the_table)?;
     run.guard(sh, "nir_shader_intrinsics_pass", not_in_the_table)?;

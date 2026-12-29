@@ -229,10 +229,9 @@ fn identity_swizzle(t: &GlesTextureBind) -> bool {
 /// `texture::descriptor_swizzle` composes it with the view's own (R, R, R, 1),
 /// as it composes the R32F texels' swizzle with `depth_luminance`, so an
 /// ES 2.0 depth texture (`depth_luminance` 1, base (d, d, d, 1)) reads through
-/// the view what its resolved texels read, whatever its swizzle. (An ES 3.0
-/// binding, `depth_luminance` 0, reads (d, 0, 0, 1) from its texels and
-/// (d, d, d, 1) from the view, swizzled or not, as before this guard; a
-/// shader that reads only `.r`, glmark2's included, sees no difference.)
+/// the view what its resolved texels read, whatever its swizzle. An ES 3.0
+/// binding, `depth_luminance` 0, keeps it too and reads (d, 0, 0, 1) from
+/// the view as from its texels.
 ///
 /// A refusal here fails the draw by name: the GL core already left the
 /// texels stale on [`gc_depth_sampled`]'s yes, which cannot see the compare
@@ -265,12 +264,18 @@ pub fn view_binding(t: &GlesTextureBind, mode: i32, v: Option<DepthView>) -> Res
         ..*t
     };
     match mode {
-        /* (d, d, d, 1): R in G and B (`depth_luminance`), A 1, with the
-         * texture's swizzle on top; mode 4 is the same view (its flush is
-         * in the stream, section "Mode 4") */
+        /* the texture's own base: (d, d, d, 1) for an ES 2.0 depth texture
+         * (`depth_luminance` 1, R in G and B), (d, 0, 0, 1) for an ES 3.0
+         * one (`texture::descriptor_swizzle` reads ZERO in G and B of
+         * D24X8), A 1, with the texture's swizzle on top; mode 4 is the same
+         * view (its flush is in the stream, section "Mode 4"). The view set
+         * luminance for every binding until 2026-12-28, so an ES 3.0 shader
+         * reading .g or .b of a rendered depth texture got d where its
+         * texels give 0 (dEQP-GLES3 fbo.invalidate.*.unbind_read_* on the
+         * X2) */
         DEPTH_TPU_D24X8 | DEPTH_TPU_D24X8_FLUSH => Ok(GlesTextureBind {
             format: GC_TEXFMT_DEPTH_VIEW,
-            depth_luminance: 1,
+            depth_luminance: t.depth_luminance,
             no_alpha: 1,
             swizzle: t.swizzle,
             ..at
@@ -865,7 +870,8 @@ mod copy_tests {
     #[test]
     fn the_sampler_words_are_the_depth_views_but_for_the_layout() {
         let v = surface(64, 32);
-        let t = texture(64, 32);
+        /* the words' swizzle is (R, R, R, 1), the ES 2.0 luminance view's */
+        let t = GlesTextureBind { depth_luminance: 1, ..texture(64, 32) };
         let s = copy_sampler_words(&t, &v, COPY).unwrap();
         let view = view_binding(&t, DEPTH_TPU_D24X8, Some(v)).unwrap();
         let [c0, c1, c2] = super::super::texture::format_words(&view, true);

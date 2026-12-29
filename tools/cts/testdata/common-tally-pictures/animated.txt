@@ -1,0 +1,6 @@
+10:00:00 [jellyfish] <default>: FPS: 20 FrameTime: 50.000 ms
+10:00:00 glmark2-picture: [jellyfish] <default>: 800x600; probes c ff0000ff, tl 000000ff, tr 00ff00ff, bl 1c2b4aff, br 0f1b31ff; crc16 ffff, crc16q 0000; mean 41 63 95; black no
+10:00:00 [terrain] <default>: FPS: 20 FrameTime: 50.000 ms
+10:00:00 glmark2-picture: [terrain] <default>: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 0000, crc16q 0000; mean 0 0 0; black yes
+10:00:00 [shadow] <default>: FPS: 20 FrameTime: 50.000 ms
+10:00:00 glmark2-picture: [shadow] <default>: 800x600; probes c ff0000ff, tl 303030ff, tr 303030ff, bl 707070ff, br 717171ff; crc16 9abc, crc16q def0; mean 100 100 100; black no

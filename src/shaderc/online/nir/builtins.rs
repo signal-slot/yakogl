@@ -67,10 +67,13 @@ pub(super) mod atan;
 pub(super) mod clamp;
 pub(super) mod cross;
 pub(super) mod degrees;
+pub(super) mod dfdx;
+pub(super) mod dfdy;
 pub(super) mod distance;
 pub(super) mod exp;
 pub(super) mod faceforward;
 pub(super) mod fmod;
+pub(super) mod fwidth;
 pub(super) mod length;
 pub(super) mod log;
 pub(super) mod mix;
@@ -128,10 +131,13 @@ bodies! {
     clamp => Clamp,
     cross => Cross,
     degrees => Degrees,
+    dfdx => Dfdx,
+    dfdy => Dfdy,
     distance => Distance,
     exp => Exp,
     faceforward => Faceforward,
     fmod => Fmod,
+    fwidth => Fwidth,
     length => Length,
     log => Log,
     mix => Mix,
@@ -216,6 +222,10 @@ pub(super) trait Site {
     fn nir_imm(&mut self, x: f64, like: Val) -> Result<Val, PassError>;
     /// The operation `op` of `comps` lanes over `srcs`, read as given.
     fn alu(&mut self, op: NirOp, ctrl: u8, comps: u8, srcs: &[AluSrc]) -> Result<DefId, PassError>;
+    /// `nir_ddx` of `v`, or `nir_ddy` (`y`): panfrost's `scalarize_ddx`
+    /// makes one intrinsic a lane and a vector of them (`nir_build_deriv`,
+    /// nir_builder.h:2202-2222).
+    fn derivative(&mut self, y: bool, v: Val) -> Result<Val, PassError>;
     /// `nir_swizzle` of `v` (an `ir_swizzle`, a `mov`).
     fn swizzle(&mut self, v: Val, lanes: &[u8]) -> Result<Val, PassError>;
     /// A `compiler_temp` of `comps` lanes, assigned `rhs` in a statement of
@@ -266,9 +276,23 @@ pub(super) trait Site {
     fn nir_imm_sign(&mut self, like: Val, rest: bool) -> Result<Val, PassError>;
 }
 
-/// An operation of glsl_to_nir: its width the widest operand's, a float
-/// operand of a vector operation broadcast.
+/// An operation of glsl_to_nir: [`nir_op`], where a negation, an absolute
+/// value, a `<` and a `>=` preserve infinities whatever they are in
+/// (glsl_to_nir.cpp:2152-2160, 2478-2496): without it `step(x, x + y)`
+/// folds to `y >= 0.0`.
 fn op<S: Site>(s: &mut S, op: NirOp, ctrl: u8, srcs: &[Val]) -> Result<Val, PassError> {
+    let ctrl = match op {
+        NirOp::Fneg | NirOp::Fabs | NirOp::Flt | NirOp::Fge => ctrl | fp::PRESERVE_INF,
+        _ => ctrl,
+    };
+    nir_op(s, op, ctrl, srcs)
+}
+
+/// An operation of a body that NIR's own builder makes (`nir_asin`,
+/// `nir_atan`: nir_builtin_builder.c), with the flags `ctrl` alone: its
+/// width the widest operand's, a float operand of a vector operation
+/// broadcast.
+fn nir_op<S: Site>(s: &mut S, op: NirOp, ctrl: u8, srcs: &[Val]) -> Result<Val, PassError> {
     let width = srcs.iter().map(|v| v.width).max().unwrap_or(1);
     let mut a = [AluSrc::from(DefId::NONE); 3];
     for (x, v) in a.iter_mut().zip(srcs) {

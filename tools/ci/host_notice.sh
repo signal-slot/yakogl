@@ -13,8 +13,8 @@
 #                                           start and the job's wall time
 # STATE defaults to ${RUNNER_TEMP:-/tmp}/host-notice.state.
 #
-# Fields: runner name, image stamp (<deps layout>/.gate-generation, first
-# field, else "none"), nproc, cgroup cpu.max quota, MemTotal, SwapTotal and
+# Fields: runner name, image stamp (<deps layout>/.gate-generation, the file
+# gate-warm-check.sh --stamp writes; first field, else "none"), nproc, cgroup cpu.max quota, MemTotal, SwapTotal and
 # SwapFree, PSI cpu and memory "some" avg60 and total, loadavg, the free
 # space of the work disk. Names and stamps only: no address is read or
 # printed. End adds cpu_wait_share = delta of cpu some total (us) over
@@ -44,7 +44,13 @@ runner=${RUNNER_NAME:-?}
 stampf=${HOST_NOTICE_STAMP:-}
 if [ -z "$stampf" ]; then
   if [ -n "${CONNECTED_DEPS_DIR:-}" ]; then stampf=$CONNECTED_DEPS_DIR/.gate-generation
-  else stampf=$HOME/.gate-generation; fi
+  else
+    # deps_env.layout(): ~/.local/share/connected/deps/yakogl, else the old
+    # ccfarm one when only that exists
+    lay=$HOME/.local/share/connected/deps/yakogl
+    [ -d "$lay" ] || ! [ -d "$HOME/.local/share/ccfarm/deps/yakogl" ] || lay=$HOME/.local/share/ccfarm/deps/yakogl
+    stampf=$lay/.gate-generation
+  fi
 fi
 stamp=$(awk 'NR==1{print $1}' "$stampf" 2>/dev/null)
 stamp=${stamp:-none}

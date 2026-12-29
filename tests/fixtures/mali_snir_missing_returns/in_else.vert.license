@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+The vertex shader of a pair written for tests/mali_snir_missing_returns.rs: an if whose then branch does not return and whose else branch does.

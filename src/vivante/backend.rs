@@ -1319,8 +1319,8 @@ pub(super) fn owned_depth(gl: &GlesDraw) -> Option<OwnedDepth> {
         "its stencil attachment is another object"
     } else if ms_scale(gl) != 1 {
         "the draw is multisampled"
-    } else if gl.target_w > gl.depth_owned_pitch / 4 || gl.target_h > rows {
-        "the colour target is larger than the depth image"
+    } else if gl.target_w.min(gl.ds_w) > gl.depth_owned_pitch / 4 || gl.target_h.min(gl.ds_h) > rows {
+        "the depth image is smaller than its own padded size"
     } else if gl.depth_owned_pitch == 0
         || !gl.depth_owned_pitch.is_multiple_of(4 * super::owned::SUPER_PAD)
         || !gl.depth_owned_gpu.is_multiple_of(super::owned::LEVEL_ALIGN)
@@ -1412,8 +1412,9 @@ fn tiled_ez(d: &GcDraw) -> Option<EarlyZ> {
     if d.is_clear || gl.stencil || !gl.depth_test {
         return None;
     }
-    /* a tiled shadow, or no colour target at all (W12a's no-colour arm) */
-    let color = if trt_takes(gl.target_gpu).is_some() {
+    /* a tiled shadow, an owned MRT draw ([`owned_mrt_ez`]), or no colour
+     * target at all (W12a's no-colour arm) */
+    let color = if trt_takes(gl.target_gpu).is_some() || owned_mrt_ez(gl) {
         ColorLayout::Tiled
     } else if depth_only_arm(gl) {
         ColorLayout::Absent
@@ -1426,8 +1427,31 @@ fn tiled_ez(d: &GcDraw) -> Option<EarlyZ> {
         depth_write: gl.depth_write,
         writes_z: d.fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG,
         uses_discard: fs_discards(d.fs),
+        /* Mesa's "the first colour target has more than one sample"
+         * (etnaviv_state.c:1067-1070): only a draw through the 4x scratch */
+        msaa: ms_via_scratch(gl),
         ..EarlyZInput::gc7000(color)
     }))
+}
+
+/// Does an owned MRT draw ([`owned_mrt`]) take Mesa's early-depth rule as a
+/// single owned target does? Mesa reads the layout of the first bound
+/// colour target only (`etnaviv_state.c:1010-1023`, "Stop after the first
+/// render target"); here that is the first hardware target, and it must be
+/// an owned level, TILED in place. A linear attachment first in the list
+/// (rendered in a tiled shadow of its own) is left at "never" until a board
+/// measurement says otherwise (early-depth-study).
+///
+/// The depth surface must be super-tiled as well, as every depth surface
+/// is beside a TILED colour target in Mesa and as a single owned target's
+/// always is (`owned_ds` in [`draw_one`]): an owned depth texture's image in
+/// place. An owned MRT draw beside a depth surface of `ds_cache` keeps it
+/// row-linear (`draw_one`), a state Mesa never has and no board has run with
+/// early depth, so that draw stays at "never".
+fn owned_mrt_ez(gl: &GlesDraw) -> bool {
+    g().depth_layout == Layout::SuperTiled
+        && owned_mrt(gl).is_some()
+        && hw_target_list(gl).list().first().is_some_and(|t| t.plane == 0 && slot_owned(gl, t.slot))
 }
 
 /// The early-depth decision of this draw: [`tiled_ez`], else "never".
@@ -2577,7 +2601,14 @@ fn emit_raster_state(c: &mut GcCmd, d: &GcDraw) {
     c.state(GC_PA_WIDE_LINE_WIDTH0, half_width.to_bits());
     c.state(GC_PA_WIDE_LINE_WIDTH1, half_width.to_bits());
 
-    let clip = if d.is_clear { clear_clip_rect(gl) } else { clip_rect(gl) };
+    let mut clip = if d.is_clear { clear_clip_rect(gl) } else { clip_rect(gl) };
+    /* a depth image smaller than the colour target: the render area is
+     * their intersection (Mesa's st_atom_framebuffer.c:61-69, :196-198), so
+     * the PE never addresses depth past the image's rows and columns */
+    if gl.depth_owned_gpu != 0 && gl.ds_w != 0 && gl.ds_h != 0 {
+        clip[2] = clip[2].min(gl.ds_w as i32).max(clip[0]);
+        clip[3] = clip[3].min(gl.ds_h as i32).max(clip[1]);
+    }
     let clip = clip_scaled(gl, clip);
     c.state_fixp(GC_SE_SCISSOR_LEFT, (clip[0] as u32) << 16);
     c.state_fixp(GC_SE_SCISSOR_TOP, (clip[1] as u32) << 16);
@@ -2642,16 +2673,14 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
      * the channel is not there for GL, so a masked clear leaving the byte as
      * it was would only let an old value survive */
     let clear_alpha = if gl.target_alpha_bits == 0 { 0x8 } else { 0 };
-    let color_mask = if d.is_clear {
-        let m = clear_components(gl, d.clear_color);
-        if m != 0 {
-            m | clear_alpha
-        } else {
-            0
-        }
-    } else {
-        gl.color_mask as u32 & no_alpha
-    };
+    /* Both describe the frame target alone (`target_alpha_bits` is draw slot
+     * 0's), so `rt_mask` applies them to slot 0 only: the other draw buffers
+     * keep the application's alpha. Applied to every target, an R/RG/RGB
+     * attachment 0 left every other target's alpha unwritten (an RGBA32I/UI
+     * B,A plane's A too): dEQP-GLES3 fragment_out.random.0/11/17/27/31/33/
+     * 41/43/64/71/72 on the X2 (issue #24, tests/gc_fragout_random.rs). */
+    let (slot0_and, slot0_or) = if d.is_clear { (0xf, clear_alpha) } else { (no_alpha, 0) };
+    let color_mask = if d.is_clear { clear_components(gl, d.clear_color) } else { gl.color_mask as u32 };
     /* A clear writes only the draw buffers `clear_target_mask` names
      * (glClearBuffer(GL_COLOR, n)): RT n's channels are its mask or none. */
     /* ...and an R8 or RG8 texture held as RGBA8888 keeps the green and blue
@@ -2663,7 +2692,8 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
         if d.is_clear && !clear_takes(gl, rt) {
             0
         } else {
-            super::narrow_rt::components(color_mask, super::narrow_rt::slot_lacks(gl, rt as u8), d.is_clear, targets)
+            let m = if rt == 0 && color_mask != 0 { (color_mask & slot0_and) | slot0_or } else { color_mask };
+            super::narrow_rt::components(m, super::narrow_rt::slot_lacks(gl, rt as u8), d.is_clear, targets)
         }
     };
     let (format, ext_format) = pe_color_format(gl.target_format);
@@ -3082,7 +3112,7 @@ fn emit_ra_state(c: &mut GcCmd, d: &GcDraw) {
      */
     ra |= GC_RA_EARLY_DEPTH_WRITE_DISABLE;
     let ez = draw_ez(d);
-    if trt_takes(d.gl.target_gpu).is_none() && !depth_only_arm(d.gl) {
+    if trt_takes(d.gl.target_gpu).is_none() && !depth_only_arm(d.gl) && !owned_mrt_ez(d.gl) {
         debug_assert_eq!(ez.ra_word, ra);
     }
     c.state(GC_RA_EARLY_DEPTH, ez.ra_word);
