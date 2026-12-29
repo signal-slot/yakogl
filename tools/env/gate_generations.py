@@ -78,6 +78,19 @@ def unstamped(shas):
     return next((s for s in shas if not stamps(s)), None)
 
 
+def recent_runs(repo):
+    """The newest RUNS runs on main that may have made an image, newest first.
+    The push runs are asked for by status: most are cancelled while they wait
+    for the running one, before any job, and would fill the list."""
+    found = {}
+    for q in ("event=schedule", "event=workflow_dispatch", "event=push&status=in_progress",
+              "event=push&status=success", "event=push&status=failure"):
+        for r in get(f"/repos/{repo}/actions/workflows/gate.yml/runs"
+                     f"?branch=main&{q}&per_page={RUNS}")["workflow_runs"]:
+            found.setdefault(r["id"], r)
+    return sorted(found.values(), key=lambda r: r.get("created_at", ""), reverse=True)[:RUNS]
+
+
 def main():
     if sys.argv[1:2] == ["--stamps"]:
         old = unstamped(sys.argv[2:])
@@ -92,8 +105,7 @@ def main():
     try:
         # every run on main, finished or not: the image job ends green
         # minutes into a nightly whose check job runs for hours more
-        runs = get(f"/repos/{repo}/actions/workflows/gate.yml/runs"
-                   f"?branch=main&per_page={RUNS}")["workflow_runs"]
+        runs = recent_runs(repo)
         found = []
         for run in runs:
             if run.get("event") == "pull_request":
