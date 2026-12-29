@@ -5,7 +5,7 @@
 # gate-warm-check.sh -- did this gate machine's image prepare the dependency
 # layout, decided in a second and without building anything.
 #
-#   tools/env/gate-warm-check.sh [--base-toml FILE] [--generations LIST] [--stamp SHA] [ENTRY...]
+#   tools/env/gate-warm-check.sh [--base-toml FILE] [--stamp SHA] [ENTRY...]
 #
 # The entries looked at are those the image is meant to hold: every entry of
 # tools/cts/deps.toml without a `board` key, the set the image's
@@ -53,34 +53,16 @@
 #   the job all the same; this says so in a second and frees the machine.
 #   That is a machine from an image that did not prepare the layout at all.
 #
-# The image's generation. A job-built entry missing is a warning only when
-# the machine's image is a current generation: then the entry is younger
-# than the image and the step builds it (minutes, the list above). A machine
-# from an image that predates the last green image jobs, or from one that
-# never recorded its generation, lacks the entries for another reason (a
-# host that kept an old copy of the image: four pull-request runs spent
-# 16-34 minutes building MP2_QEMU, HOST_DEQP_CTS and the dEQP corpora in the
-# environment step on 2026-12-22/23, issue #32502), and there each missing
-# job-built entry is a `::error title=stale gate image::` naming it and its
-# marker, exit 1, in a second instead of tens of minutes of builds.
-#
 # --stamp SHA (the image job, after its builds) writes the stamp to
 #   <layout>/.gate-generation when the layout is warm, so the captured image
 #   carries it: one line, SHA (the commit the image job ran on) and
 #   `deps.toml=<sha256>`, the hash of the dependency definitions the image
-#   was built from. Only the first field is the generation that is judged;
-#   the hash is printed with it, so a log tells an image whose definitions
-#   differ from the tree's at a glance. A stamp of one field (written before
-#   the hash) reads the same.
-# --generations LIST (the jobs that start from the image) is the commits of
-#   the last green image jobs (tools/env/gate_generations.py), separated by
-#   white space. Empty (the API could not be read, or the last green image
-#   jobs predate the stamp, so a current image records none): the
-#   generation is not checked and a `::warning::` says so; the missing
-#   job-built entries stay warnings as before. Given, one line names the
-#   machine's stamp, the current generations and whether it is one of them,
-#   warm or not (a stale but warm machine costs nothing and is not stopped:
-#   failing it would make a pull request red for the image's age).
+#   was built from. The stamp is a record of which image a machine started
+#   from (tools/ci/host_notice.sh publishes it, the cold-machine refusal
+#   names it); no machine is refused for it. The entries decide: an image's
+#   age says nothing the missing entries do not, and the pool keeps captures
+#   per server, so machines of one run start from different images
+#   (issue #33911).
 #
 # Cold machine. When all of the job-built entries, or all but one, are missing
 # (and at least two are, so a layout with one job-built entry keeps the rule
@@ -88,15 +70,14 @@
 # of minutes building from nothing (12 runs on 2026-12, 7 of 7 measured
 # missing every one). It fails at once, before building, with one `::error
 # title=cold gate machine::` naming each missing entry and the machine's image
-# generation (the stamp's commit, or `unknown`). Only when --generations is not
-# given: with it, the generation judgment below decides (a current image with
-# every entry missing stays a warning, a stale one an error). A machine missing a single entry, or a part of them, is a warning
-# as before. Not with --stamp (the image job builds the entries itself).
+# generation (the stamp's commit, or `unknown`); entries nothing builds that
+# are missing too are named after them. A machine missing a single entry, or a
+# smaller part of them, is a warning as before. Not with --stamp (the image job
+# builds the entries itself).
 #
-# Exit 0 (one line when every entry is present, after the stamp line with
-# --generations), 1 when an entry nothing builds is missing or a job-built
-# one on a stale image, 2 when deps.toml or the --base-toml cannot be read or
-# an ENTRY is not one of the board-less entries.
+# Exit 0 (one line when every entry is present), 1 when an entry nothing
+# builds is missing or the machine is cold, 2 when deps.toml or the --base-toml
+# cannot be read or an ENTRY is not one of the board-less entries.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 cts=$(cd "$here/../cts" && pwd)
@@ -105,7 +86,7 @@ if [ ! -r "$toml" ]; then
   echo "gate-warm-check: no readable deps.toml at $toml (DEPS_TOML or tools/cts/deps.toml): cannot tell which entries the image prepares" >&2
   exit 2
 fi
-base= gens=- stamp=
+base= stamp=
 while [ $# -gt 0 ]; do
   case $1 in
     --base-toml)
@@ -114,9 +95,6 @@ while [ $# -gt 0 ]; do
         exit 2
       fi
       base=$2; shift 2 ;;
-    --generations)
-      [ $# -ge 2 ] || { echo "gate-warm-check: --generations needs a list (may be empty)" >&2; exit 2; }
-      gens=" $2"; shift 2 ;;
     --stamp)
       if [ $# -lt 2 ] || [ -z "$2" ]; then
         echo "gate-warm-check: --stamp needs the image job's commit" >&2
@@ -127,7 +105,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 export DEPS_TOML=$toml
-exec python3 -I - "$cts" "$base" "$gens" "$stamp" "$@" <<'PY'
+exec python3 -I - "$cts" "$base" "$stamp" "$@" <<'PY'
 import hashlib
 import os
 import sys
@@ -137,10 +115,8 @@ sys.path.insert(0, sys.argv[1])
 import deps_env  # noqa: E402  (read only: the same layout and markers)
 
 base_toml = sys.argv[2]
-# "-": not asked; " <list>": asked, the list possibly empty
-generations = None if sys.argv[3] == "-" else sys.argv[3].split()
-stamp = sys.argv[4]
-named = sys.argv[5:]
+stamp = sys.argv[3]
+named = sys.argv[4:]
 
 try:
     all_deps, _ = deps_env.load()
@@ -189,15 +165,10 @@ for d in counted:
 STAMP = deps / ".gate-generation"
 # the stamp found: "<commit> deps.toml=<sha256>", or one field (older images)
 try:
-    found = " ".join(STAMP.read_text().split()) or None
+    found = STAMP.read_text().split()
 except OSError:
-    found = None
-have = found.split()[0] if found else None
-if generations is not None:
-    state = ("not judged (the current generations are not known)" if not generations
-             else "current" if have in generations else "not one of them")
-    print(f"gate-warm-check: this machine's image stamp: {found or f'none ({STAMP} is missing)'}; "
-          f"the last green image jobs ran on {' '.join(generations) or '(unknown)'}: {state}")
+    found = []
+have = found[0] if found else None
 if not built and not added and not refused:
     print(f"gate-warm-check: warm: all {len(counted)} entries the image prepares are in {deps}")
     if stamp:
@@ -208,11 +179,16 @@ if not built and not added and not refused:
     sys.exit(0)
 
 total_built = len({d["name"] for d in counted} & step_builds)
-if (built and not stamp and generations is None and len(built) >= 2 and len(built) >= total_built - 1):
+if not stamp and len(built) >= 2 and len(built) >= total_built - 1:
     gen = have or "unknown"
     for name, marker in built:
         print(f"::error title=cold gate machine::{name} is missing: expected {marker} "
               f"(image generation {gen})")
+    for name, marker in added:
+        print(f"::error title=entry the image lacks::{name} is added by this change and the gate "
+              f"image does not have it ({marker}): mark it job_built = true in tools/cts/deps.toml")
+    for name, marker in refused:
+        print(f"::error title=cold gate machine::{name} is missing: expected {marker}")
     print(f"gate-warm-check: cold machine: {len(built)} of the {total_built} job-built entries are "
           f"missing ({' '.join(n for n, _ in built)}); this machine's image generation is {gen}. "
           f"Its image did not prepare them; building them here would take tens of minutes. "
@@ -225,27 +201,6 @@ if (built and not stamp and generations is None and len(built) >= 2 and len(buil
     sys.exit(1)
 
 lines = []
-stale = []
-if built and generations is not None:
-    if not generations:
-        print("::warning title=gate image generation unknown::the current image generations are "
-              "not known (tools/env/gate_generations.py says why above: the API could not be read, "
-              "or the last green image jobs predate the generation stamp); the missing "
-              "job-built entries are built without knowing whether this machine's image is current")
-    elif have not in generations:
-        stale, built = built, []
-        what = f"generation {found}" if found else f"no generation ({STAMP} is missing)"
-        for name, marker in stale:
-            print(f"::error title=stale gate image::{name} is missing: expected {marker}")
-        print(f"gate-warm-check: stale: this machine's image has {what}, the last green image "
-              f"jobs ran on {' '.join(generations)}; {len(stale)} job-built entries are missing: "
-              f"{' '.join(n for n, _ in stale)}. A current image has them; building them here "
-              f"would take tens of minutes. This is the host's copy of the image (connected), not "
-              f"the change; the job stops here.")
-        lines.append(f"### Stale gate image: {len(stale)} job-built entries missing\n\n"
-                     f"This machine's image has {what}; the last green `image` jobs ran on "
-                     f"{', '.join(f'`{g}`' for g in generations)}. Missing:\n\n")
-        lines += [f"- `{n}`: `{m}`\n" for n, m in stale]
 for name, marker in built:
     print(f"::warning title=gate image older than its entries::{name} is missing "
           f"({marker}): the environment step builds it in this job")
@@ -292,5 +247,5 @@ summary = os.environ.get("GITHUB_STEP_SUMMARY")
 if summary:
     with open(summary, "a") as f:
         f.writelines(lines)
-sys.exit(1 if added or refused or stale else 0)
+sys.exit(1 if added or refused else 0)
 PY
