@@ -69,26 +69,26 @@ fn meta(stage: ShaderStage, ubo: &'static [UboRow]) -> ShaderMeta<'static> {
     let fragment = stage == ShaderStage::FRAGMENT;
     ShaderMeta {
         stage,
-        register_allocation: ShaderRegisterAllocation::_32_PER_THREAD,
-        /* the trace's fragment shader: r60 and r61 ("R48-R63: 0x3000") */
+        register_allocation: ShaderRegisterAllocation::_32_PER_THREAD, /* the trace's fragment shader: r60 and r61 ("R48-R63: 0x3000") */
         preload: if fragment { 0x3000 } else { 0x3800 },
-        sysvals: if fragment { &SYSVALS } else { &[] },
-        push: if fragment { &PUSH } else { &[] },
-        varyings: 0,
-        varying_bytes: 0,
         secondary: None,
-        no_psiz_offset: None,
-        colour_outputs: u32::from(fragment),
-        samples_texture: fragment,
-        /* "Requires helper threads: true": an implicit-LOD look-up */
-        requires_helper_threads: fragment,
-        can_discard: false,
-        writes_depth: false,
-        writes_stencil: false,
-        writes_coverage: false,
-        writes_global: false,
-        uses_flat_shading: false,
-        ubo,
+        info: StageInfo {
+            sysvals: if fragment { &SYSVALS } else { &[] },
+            push: if fragment { &PUSH } else { &[] },
+            varyings: 0,
+            varying_bytes: 0,
+            no_psiz_offset: None,
+            colour_outputs: u32::from(fragment),
+            samples_texture: fragment, /* "Requires helper threads: true": an implicit-LOD look-up */
+            requires_helper_threads: fragment,
+            can_discard: false,
+            writes_depth: false,
+            writes_stencil: false,
+            writes_coverage: false,
+            writes_global: false,
+            uses_flat_shading: false,
+            ubo,
+        },
     }
 }
 
@@ -105,7 +105,7 @@ fn texture() -> SampledTexture {
         array: false,
         volume: false,
         format: Format::RGBA8_UNORM.0 << 12 | RgbComponentOrder::RGBA.0,
-        clump: ClumpFormat::RAW32,
+        layout: TexelLayout::Texel32,
         block_bytes: 0,
         swizzle: SWIZZLE_RGBA,
         min_nearest: true,

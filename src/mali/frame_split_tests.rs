@@ -92,25 +92,27 @@ const ZSD: [u32; 8] = [0x024f24f7, 0xffffffff, 0, 0, 0xe4800000, 0, 0, 0];
 
 fn meta(stage: ShaderStage) -> ShaderMeta<'static> {
     ShaderMeta {
-        no_psiz_offset: None,
         stage,
         register_allocation: ShaderRegisterAllocation::_32_PER_THREAD,
         preload: 0,
-        sysvals: &[],
-        push: &[],
-        varyings: 0,
-        varying_bytes: 0,
         secondary: None,
-        colour_outputs: u32::from(stage == ShaderStage::FRAGMENT),
-        samples_texture: false,
-        requires_helper_threads: false,
-        can_discard: false,
-        writes_depth: false,
-        writes_stencil: false,
-        writes_coverage: false,
-        writes_global: false,
-        uses_flat_shading: false,
-        ubo: &[],
+        info: StageInfo {
+            no_psiz_offset: None,
+            sysvals: &[],
+            push: &[],
+            varyings: 0,
+            varying_bytes: 0,
+            colour_outputs: u32::from(stage == ShaderStage::FRAGMENT),
+            samples_texture: false,
+            requires_helper_threads: false,
+            can_discard: false,
+            writes_depth: false,
+            writes_stencil: false,
+            writes_coverage: false,
+            writes_global: false,
+            uses_flat_shading: false,
+            ubo: &[],
+        },
     }
 }
 

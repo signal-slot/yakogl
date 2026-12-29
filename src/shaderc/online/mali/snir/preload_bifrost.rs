@@ -215,8 +215,7 @@ pub fn compile(kept: Kept, gpu_id: u32, scratch: &Arena<'_>) -> R<BifrostPreload
     if gpu_id >> 28 != 7 {
         return Err(PassError::Refused { pass: PASS, shape: "a GPU that is not arch 7" });
     }
-    let room = scratch.left() & !7;
-    let buf = scratch.alloc_filled(room, 0u8).map_err(oom)?;
+    let buf = scratch.rest().map_err(oom)?;
     let r = {
         let a = Arena::new(&mut buf[..]);
         compile_in(&a, kept, gpu_id)
@@ -231,7 +230,8 @@ fn compile_in(a: &Arena<'_>, kept: Kept, gpu_id: u32) -> R<BifrostPreload> {
     let mut sh = Shader::new(a, Stage::Fragment).map_err(oom)?;
     build_nir(&mut sh, kept)?;
     let written = outputs_written(kept);
-    let mut opts = Options { gpu_id, idvs: Idvs::None, outputs_written: written, fau: FauLayout::default() };
+    let mut opts =
+        Options { gpu_id, idvs: Idvs::None, outputs_written: written, fau: FauLayout::default(), is_blend: false };
     let c = compile_bifrost(&mut sh, &mut opts, None)
         .map_err(|_| PassError::Refused { pass: PASS, shape: "the Bifrost compile refused a frame shader" })?;
     let textures = match kept {

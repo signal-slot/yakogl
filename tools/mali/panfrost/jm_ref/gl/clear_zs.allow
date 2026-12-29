@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# zs-clear-kept: a whole depth/stencil clear in a frame no draw of which
+# uses the attachment is kept as the planes' value (src/mali/backend.rs
+# `set_plane`, as on arch 10: the next frame that uses them starts from
+# it) rather than written: the frame has no depth/stencil target, where
+# Mesa's batch clears and writes back the D24S8 buffer
+# (`panfrost_batch_clear`, the batch's `clear` bits, pan_job.c).
+zs-clear-kept - ^c0/j1/payload/fbd/parameters/(z_write_enable: true|has_zs_crc_extension: true|z_clear: 1\.0)$
+zs-clear-kept + ^c0/j1/payload/fbd/parameters/(z_write_enable: false|has_zs_crc_extension: false|z_clear: 0\.0)$
+zs-clear-kept - ^c0/j1/payload/framebuffer/tag: 3$
+zs-clear-kept + ^c0/j1/payload/framebuffer/tag: 1$
+zs-clear-kept - ^c0/j1/payload/fbd/zs_crc/

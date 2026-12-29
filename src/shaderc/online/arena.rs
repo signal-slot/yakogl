@@ -168,6 +168,21 @@ impl<'a> Arena<'a> {
         self.recycle(s.as_ptr() as *mut u8, core::mem::size_of_val(s));
     }
 
+    /// All that is left, in whole 8 bytes, for arenas of its own. The bytes
+    /// are what earlier compiles left there, not zeros: the scratch is
+    /// megabytes, of which a compile uses a small part, and a fill touches
+    /// every page of it. A host test's build does fill it, with no zeros: a
+    /// pass that reads what it did not write fails there.
+    pub fn rest(&self) -> Result<&'a mut [u8], ArenaError> {
+        let n = self.left() & !7;
+        // SAFETY: the buffer was lent as `&mut [u8]`, so each of its bytes
+        // is a `u8` already, and `raw` hands them out once.
+        let s = unsafe { self.alloc_uninit(n) }?;
+        #[cfg(any(test, feature = "host-test"))]
+        s.fill(0xa5);
+        Ok(s)
+    }
+
     /// [`Arena::give_back`] of the latest allocation `s`, a room taken for
     /// arenas of its own that held `used` bytes at most: the peak counts
     /// those, not the room.
@@ -896,7 +911,9 @@ mod tests {
         let mut mem = [0u8; 1024];
         let a = Arena::new(&mut mem);
         let kept = a.alloc_filled(100, 1u8).expect("room");
-        let room = a.alloc_filled(a.left(), 0u8).expect("room");
+        let room = a.rest().expect("room");
+        assert_eq!((room.len(), a.left()), (920, 4), "whole 8 bytes of it");
+        assert!(room.iter().all(|&b| b == 0xa5), "a host test's room holds no zeros");
         let used = {
             let own = Arena::new(&mut room[..]);
             own.alloc_filled(40, 2u8).expect("room");

@@ -25,7 +25,7 @@ pub static yakogl_gl_backend_hooks: BackendHooks = BackendHooks {
     read_texels: crate::gl::hooks::no_texels_read,
     /* one open frame, submitted at a context switch as before */
     open_frame: crate::gl::hooks::OpenFrameHooks::NONE,
-    index_bounds: crate::gl::hooks::no_index_bounds,
+    index_bounds: hook_index_bounds,
     renderer: crate::mali::backend::renderer,
     #[cfg(feature = "host-test")]
     rig_reset: hook_rig_reset,
@@ -55,6 +55,12 @@ fn hook_storage_current(_: &GlesTextureBind) {}
 /// `window_msaa`: the Mali multisamples a 4x window surface in every build.
 fn hook_window_msaa() -> bool {
     true
+}
+
+/// `index_bounds`: the arch-7 path's vertex job needs an in-place indexed
+/// draw's bounds; arch 10 does not.
+fn hook_index_bounds() -> bool {
+    crate::mali::backend::needs_index_bounds()
 }
 
 /// `rig_reset`: the Mali has no switch a rig puts back.

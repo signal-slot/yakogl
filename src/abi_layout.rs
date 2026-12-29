@@ -56,8 +56,14 @@ const _: () = assert!(offset_of!(crate::osal::mali::OsalMaliKick, stream_bytes) 
 const _: () = assert!(offset_of!(crate::osal::mali::OsalMaliKick, reserved) == 12);
 const _: () = assert!(size_of::<crate::osal::mali::OsalMaliThreads>() == 16);
 const _: () = assert!(offset_of!(crate::osal::mali::OsalMaliThreads, max_threads) == 0);
-const _: () = assert!(offset_of!(crate::osal::mali::OsalMaliThreads, reserved) == 4);
+const _: () = assert!(offset_of!(crate::osal::mali::OsalMaliThreads, tls_alloc) == 4);
 const _: () = assert!(offset_of!(crate::osal::mali::OsalMaliThreads, shader_present) == 8);
+const _: () = assert!(size_of::<crate::osal::mali::OsalMaliJmHeap>() == 16);
+const _: () = assert!(offset_of!(crate::osal::mali::OsalMaliJmHeap, gpu) == 0);
+const _: () = assert!(offset_of!(crate::osal::mali::OsalMaliJmHeap, size) == 8);
+const _: () = assert!(size_of::<crate::osal::mali::OsalMaliJobKick>() == 16);
+const _: () = assert!(offset_of!(crate::osal::mali::OsalMaliJobKick, vertex_tiler) == 0);
+const _: () = assert!(offset_of!(crate::osal::mali::OsalMaliJobKick, fragment) == 8);
 const _: () = assert!(size_of::<crate::osal::render::PvrRenderStatic>() == 232);
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderStatic, eot_doutu_src0) == 0);
 const _: () = assert!(offset_of!(crate::osal::render::PvrRenderStatic, event_pixel_pds_info) == 8);
