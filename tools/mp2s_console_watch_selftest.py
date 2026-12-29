@@ -18,7 +18,17 @@ RAW and STAMPED files and that the watcher sent no byte to the console:
   verdict no_linux; with the second image missing: exit 1, bad_boots;
 - a console that answers "busy": exit 4; a path that does not exist: exit 4;
 - watch without --boots: ends at --timeout, exit 0;
-- scan --boots 2 --json on the STAMPED file; usage errors: exit 2.
+- scan --boots 2 --json on the STAMPED file; usage errors: exit 2;
+- watch file:PATH (a console file another reader appends to): a session
+  appended in pieces while the watch runs gives exit 0, verdict ok, RAW the
+  appended bytes alone, and the file is left as written; a stale file that
+  holds an old complete session gives no "ok" (nothing counts but what is
+  appended after the start), and neither does the stale session plus one
+  appended boot; a missing file is made empty; a directory and a FIFO: exit 4;
+- the glmark2 image's lines, taken from the record
+  tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7/console.txt, are the image
+  and its end (the "PSCI SYSTEM_RESET at 900 s ... at the latest" line that
+  image prints at its start is no end).
 
 No case orders its writes by time. The console text goes into the pty's
 input queue before the watcher starts: this process holds the slave open, so
@@ -30,6 +40,7 @@ exit), not synchronisation.
 import json
 import os
 import pty
+import re
 import select
 import subprocess
 import sys
@@ -107,6 +118,107 @@ def watch_pty(tmp, name, text, opts, bound=60):
     return rc, out, rd(raw, "rb"), rd(st, "r"), back, took
 
 
+def append(path, data):
+    with open(path, "ab") as f:
+        f.write(data)
+
+
+def follow(tmp, name, stale, pieces, opts, bound=60):
+    """Run `watch file:PATH` on a file holding `stale` (None: no file) and
+    append `pieces` once the watch says where it follows from. No piece is
+    written before that line, so none is mistaken for an old byte.
+
+    Returns (exit code, output, raw bytes, stamped text, the file's bytes)."""
+    path, raw, st = (os.path.join(tmp, name + x) for x in (".console", ".raw", ".st"))
+    if stale is not None:
+        append(path, stale)
+    p = subprocess.Popen([sys.executable, "-I", TOOL, "watch", "file:" + path, raw, st] + opts,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    first = p.stdout.readline()
+    for piece in pieces:
+        append(path, piece)
+        time.sleep(0.05)
+    try:
+        out, _ = p.communicate(timeout=bound)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        out, _ = p.communicate()
+
+    def rd(q):
+        try:
+            with open(q, "rb") as f:
+                return f.read()
+        except OSError:
+            return b""
+    return p.returncode, (first + out).decode("latin-1"), rd(raw), rd(st).decode("latin-1"), rd(path)
+
+
+def glmark2_lines():
+    """The image's own lines of one glmark2 boot, from the tree's record."""
+    path = os.path.join(HERE, "cts", "log", "2026-12-28-mp2-glmark2-b5b51ed7", "console.txt")
+    with open(path, "rb") as f:
+        text = f.read().decode("latin-1").splitlines()
+    want = re.compile(r"PSCI SYSTEM_RESET at |\*\*\* Booting Zephyr|gc_wdog_arm: armed")
+    return [ln for ln in text if want.search(ln)]
+
+
+def follow_cases(tmp):
+    good = cycle(1, 1, 0) + cycle(0, 1, 0) + cycle(None, 0, 1)
+    text = console(good)
+    # cut in the middle of lines, as a serial_read reply's end is
+    pieces = [text[i:i + 37] for i in range(0, len(text), 37)]
+    stale = b"old noise\r\n" + text
+    rc, out, raw, st, left = follow(
+        tmp, "grow", stale, pieces, ["--boots", "2", "--linger", "1", "--timeout", "60"])
+    check("file: a session appended during the watch: exit 0, verdict ok",
+          rc == 0 and "verdict: ok (3 cycle(s))" in out, out)
+    check("file: the start offset is the file's size", "from byte %d\n" % len(stale) in out, out)
+    check("file: RAW is the appended bytes alone", raw == text, repr(raw[:80]))
+    check("file: one stamped line per appended line", len(st.splitlines()) == len(good), st[:200])
+    check("file: the console file is only read", left == stale + text, repr(left[-80:]))
+
+    rc, out, raw, _, left = follow(
+        tmp, "stale", text, [], ["--boots", "2", "--linger", "1", "--timeout", "2"])
+    check("file: a stale complete session is no verdict ok",
+          rc == 1 and "verdict: ok" not in out and "(0 cycle(s))" in out, out)
+    check("file: a stale session: nothing captured, the file unchanged", raw == b"" and left == text, repr(raw))
+
+    rc, out, _, _, _ = follow(
+        tmp, "stale1", text, [console(cycle(None, 0, 1))],
+        ["--boots", "2", "--linger", "1", "--timeout", "2"])
+    check("file: a stale session and one new boot: no verdict ok",
+          rc == 1 and "verdict: bad_boots (1 cycle(s))" in out, out)
+
+    rc, out, raw, _, left = follow(
+        tmp, "absent", None, [text], ["--boots", "2", "--linger", "1", "--timeout", "60"])
+    check("file: a missing file is made, then followed", rc == 0 and left == text and raw == text, out)
+
+    fifo = os.path.join(tmp, "fifo")
+    os.mkfifo(fifo)
+    for name, path in (("a directory", tmp), ("a FIFO", fifo),
+                       ("no such directory", os.path.join(tmp, "none", "f"))):
+        rc, out = run(["watch", "file:" + path, os.path.join(tmp, "x.raw"), os.path.join(tmp, "x.st")])
+        check("file: %s: exit 4" % name, rc == 4 and "console file" in out, "%d %s" % (rc, out))
+
+    # the glmark2 image's lines, between BL2 and the script of a standalone boot
+    image = glmark2_lines()
+    check("glmark2 record: it has the banner, the marker and the end line",
+          any("*** Booting Zephyr" in x for x in image) and any("gc_wdog_arm: armed" in x for x in image)
+          and any(re.search(r"run over: PSCI SYSTEM_RESET at \d+ ms", x) for x in image), repr(image))
+    boot = cycle(0, 0, 0) + image
+    rc, out, _, _, _ = follow(
+        tmp, "glmark2", b"", [console(boot), console(cycle(None, 0, 1))],
+        ["--boots", "1", "--linger", "1", "--timeout", "60"])
+    check("glmark2 boot: the image and its end are seen, verdict ok",
+          rc == 0 and "boot 1: boots left 0, image yes, end yes" in out, out)
+    hung = cycle(0, 0, 0) + [x for x in image if "run over" not in x]
+    rc, out, _, _, _ = follow(
+        tmp, "glmark2hung", b"", [console(hung), console(cycle(None, 0, 1))],
+        ["--boots", "1", "--linger", "1", "--timeout", "2"])
+    check("glmark2 boot without its end line: no verdict ok",
+          rc == 1 and "boot 1: boots left 0, image yes, end no" in out and "verdict: bad_boots" in out, out)
+
+
 def main():
     tmp = os.environ.get("TMPDIR") or None
     tmp = tempfile.mkdtemp(prefix="mp2s-console-watch-selftest.", dir=tmp)
@@ -172,6 +284,8 @@ def main():
                        ("--timeout without value", ["watch", "a", "b", "c", "--timeout"])):
         rc, _ = run(args)
         check("usage error (%s): exit 2" % name, rc == 2, str(rc))
+
+    follow_cases(tmp)
 
     for f in os.listdir(tmp):
         os.unlink(os.path.join(tmp, f))

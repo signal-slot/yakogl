@@ -325,6 +325,16 @@ fn a_call_in_an_argument_read_twice_is_made_once() {
     programs_are_mesa_s("argcall");
 }
 
+/// tools/mali/testdata/v7/productread: a matrix product inside a built-in's argument that the body reads twice or
+/// in an `if`, written there or through a local (`t = m * v; length(max(t, 0.0))`,
+/// `dot(faceforward(m * v, e, i), e)`): each copy reads the product where the
+/// copy is, also in the statement of a call made ahead
+/// (on arch 10, tests/mali_snir/plain_programs.rs).
+#[test]
+fn a_product_an_argument_copies_is_read_where_the_copy_is() {
+    programs_are_mesa_s("productread");
+}
+
 /// tools/mali/testdata/v7/pairs: programs the arch-7 path does something
 /// for past the compile, each Mesa's bytes from its sources
 /// (tools/mali/texc_refs.py --dir pairs): gl_FragCoord's z and w

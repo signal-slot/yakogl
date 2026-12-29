@@ -224,8 +224,19 @@ mod tables_tests;
 #[cfg_attr(not(test), allow(unused))]
 #[doc(hidden)]
 pub mod tests;
+#[cfg(all(feature = "host-test", not(target_os = "none")))]
+mod validate;
+#[cfg(test)]
+mod validate_tests;
 #[cfg(test)]
 mod vars_tests;
+
+/// The check a hosted `host-test` build makes (validate.rs): none here.
+#[cfg(not(all(feature = "host-test", not(target_os = "none"))))]
+impl Shader<'_, '_> {
+    #[inline(always)]
+    pub fn validate(&self, _after: &str) {}
+}
 
 pub use intrinsics::{NirIndex, NirIndexInfo, NirIntrinsic, NirIntrinsicInfo, MAX_CONST_INDEX};
 pub use opcodes::{alu_type, fp, NirOp, NirOpInfo, REACHABLE};
