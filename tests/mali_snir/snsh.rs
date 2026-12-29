@@ -21,11 +21,9 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
 //!   byte-equal to the reference in every region, the FAU words included.
-//! - [`REFUSED`]: the path refuses the program as a gap, or gives Mesa's
-//!   words; the product refuses it as a gap or gives Mesa's words, and
-//!   with no gap named gives Mesa's words (`mali_ref::unlowered_change`;
-//!   the site and gap named are what refused it when written, printed
-//!   only).
+//! - every other `deqp_snsh_*` reference: Mesa's words or a refusal as a
+//!   gap, on the path and in the product (`mali_ref::unlisted_changes`,
+//!   which prints it).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -53,31 +51,8 @@ const LOWERED: &[&str] = &[
     "deqp_snsh_allf_fragment_66",
     /* a flat (int) varying (compile_program takes it since flat-vary-b) */
     "deqp_snsh_bshader_61",
-];
-
-/// The product's gaps (the old walk's) of the programs it still refuses.
-const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end)";
-
-/// A program the path still refuses past this site: its name, the path's
-/// refusal when the test was written (a site of its own), and the
-/// product's gap (`None`: the product gives Mesa's words).
-struct Refused {
-    name: &'static str,
-    path: &'static str,
-    product: Option<&'static str>,
-}
-
-/// The programs the path still refuses, each at a later site of its own.
-const REFUSED: &[Refused] = &[
-    /* a swizzle of a constant inside a mediump (16-bit) tree */
-    Refused { name: "deqp_snsh_cond_combined_10", path: "a swizzle of a constant in a 16-bit tree", product: None },
-    /* glsl_const refuses before int_bool: a literal times or plus a
-     * constant expression of the same operation with a literal in it */
-    Refused {
-        name: "deqp_snsh_cond_combined_94",
-        path: "a literal times or plus a constant expression of the same operation",
-        product: Some(CONTROL_FLOW),
-    },
+    "deqp_snsh_cond_combined_10",
+    "deqp_snsh_cond_combined_94",
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
@@ -116,11 +91,6 @@ fn serial() -> yakogl::shaderc::online::store::Serial {
     yakogl::shaderc::online::store::test_lock()
 }
 
-/// Every reference of the file, the lowered and the refused.
-fn every_name() -> impl Iterator<Item = &'static str> {
-    LOWERED.iter().copied().chain(REFUSED.iter().map(|r| r.name))
-}
-
 #[test]
 fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     let _one = serial();
@@ -140,35 +110,14 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-#[test]
-fn each_refused_pair_stays_at_a_site_of_its_own_or_gives_mesa_s_words() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for r in REFUSED {
-        let name = r.name;
-        match r.product {
-            Some(gap) => {
-                bad.extend(mali_ref::unlowered_change(name, &mali_ref::outcome(name), mali_ref::Product::Equal, gap))
-            }
-            None => match mali_ref::outcome(name) {
-                Ok(d) if d.is_empty() => {}
-                Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
-                Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
-            },
-        }
-        bad.extend(mali_ref::unlowered_change(name, &path_differences(name), mali_ref::Product::Equal, r.path));
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
 /// The site stays lowered: no stage of any reference is refused as a
 /// reduction of no compare of its own.
 #[test]
 fn no_reference_is_refused_as_a_reduction_of_no_compare() {
     let _one = serial();
     let mut bad = Vec::new();
-    for name in every_name() {
-        let r = mali_ref::Reference::load(name);
+    for name in mali_ref::on_disk("deqp_snsh_") {
+        let r = mali_ref::Reference::load(&name);
         if let Err(e) = program(&r.vs, &r.fs) {
             if e.contains(SITE) {
                 bad.push(format!("{name}: {e}"));
@@ -178,18 +127,11 @@ fn no_reference_is_refused_as_a_reduction_of_no_compare() {
     assert!(bad.is_empty(), "refused at the int_bool reduction site:\n{}", bad.join("\n"));
 }
 
-/// The tables name every `deqp_snsh_*` reference on disk, once.
+/// A `deqp_snsh_*` reference that [`LOWERED`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
 #[test]
-fn the_tables_name_every_reference_once() {
-    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
-        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
-        .filter(|n| n.starts_with("deqp_snsh_"))
-        .collect();
-    on_disk.sort();
-    let mut named: Vec<String> = every_name().map(str::to_string).collect();
-    named.sort();
-    assert_eq!(named, on_disk, "LOWERED and REFUSED name each deqp_snsh_* reference once");
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
+    let _one = serial();
+    let bad = mali_ref::unlisted_changes("deqp_snsh_", LOWERED, &[], path_differences, mali_ref::outcome);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
