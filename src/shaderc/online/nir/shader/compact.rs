@@ -159,6 +159,8 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// [`Shader::sweep`] however few entries are dead.
     pub fn sweep_dead(&mut self) -> bool {
         const DEAD: u32 = u32::MAX;
+        /* the free lists name entries by the numbers the sweep changes */
+        self.forget_discarded();
         let a = self.arena;
         let Ok(imap) = a.alloc_filled(self.instrs.len(), DEAD) else { return false };
         let Ok(dmap) = a.alloc_filled(self.defs.len(), DEAD) else {

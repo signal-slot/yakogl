@@ -335,8 +335,12 @@ pub fn lower_vars_to_ssa(sh: &mut Shader) -> R<bool> {
      * for its block). Undefs for reads in unreachable blocks grow the
      * table past this. */
     pb.reserve_entries(sh, stores.len() + values)?;
-    rename_variables(sh, &mut st, &mut pb)?;
-    pb.finish(sh)?;
+    /* the loads and stores the rename removes give their entries to the
+     * movs, vecs, phis and undefs it makes (Shader::instr_discard), so
+     * the shader's tables grow by what it adds more than it removes */
+    let renamed = rename_variables(sh, &mut st, &mut pb).and_then(|()| pb.finish(sh));
+    sh.forget_discarded();
+    renamed?;
     Ok(sh.progress(true, metadata::CONTROL_FLOW))
 }
 
@@ -647,6 +651,7 @@ fn rename_block<'a>(sh: &mut Shader<'_, 'a>, block: BlockId, st: &mut State<'a>,
             let old = sh.instr(i).def;
             sh.def_rewrite_uses(old, val);
             sh.instr_remove(i);
+            sh.instr_discard(i);
         } else {
             let value = sh.src_def(sh.instr_src(i, 1));
             let wrmask = sh.index(i, NirIndex::WriteMask).unwrap_or(0) as u32;
@@ -684,6 +689,7 @@ fn rename_block<'a>(sh: &mut Shader<'_, 'a>, block: BlockId, st: &mut State<'a>,
             };
             pb.set(sh, st.nodes[node as usize].value, block, Slot::Def(new_def))?;
             sh.instr_remove(i);
+            sh.instr_discard(i);
         }
         i = next;
     }

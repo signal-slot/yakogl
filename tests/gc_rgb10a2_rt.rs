@@ -19,7 +19,9 @@
 //!   UNSIGNED_INT_2_10_10_10_REV;
 //! - a draw and a glClearBufferfv into it: the whole PE_COLOR_FORMAT word
 //!   (FORMAT_EXT 0x16, FORMAT_MASK, COMPONENTS, OVERWRITE), output mode
-//!   NORMAL, the unorm saturate, linear at 4 bytes a pixel, no resolve;
+//!   NORMAL, the unorm saturate, no resolve; with owned storage on (as here)
+//!   the renderbuffer is one TILED level (`framebuffer::rb_owned_layout`,
+//!   item owned-rb-colour), drawn at its layout's row;
 //! - read-back of the word the modelled PE stores, as the packed type and
 //!   as bytes;
 //! - a GL_RGB10_A2 texture: in the class (attachment sizes 10/10/10/2), the
@@ -631,11 +633,17 @@ fn a_draw_and_a_clear_into_the_renderbuffer() {
             let rb = renderbuffer(w, h);
             assert_eq!(rb_framebuffer(rb), GL_FRAMEBUFFER_COMPLETE);
             assert_eq!(pack(COLOUR), WORD);
+            /* owned: one TILED 2D level of the class, as a texture's */
+            let lay = owned::layout_of(GLES_TEXTYPE_2D, GLES_TEXFMT_RGB10A2, w, h, 1, 1)
+                .expect("an owned RGB10_A2 renderbuffer");
 
-            with_platform(|p| p.model = Some((w, h, 4, WORD.to_le_bytes().to_vec())));
+            with_platform(|p| {
+                p.model = Some((w, h, 4, WORD.to_le_bytes().to_vec()));
+                p.tiled = Some(lay);
+            });
             let (e, ws) = draw_colour(w, h, false);
             assert_eq!(e, GL_NO_ERROR, "{w}x{h}: draw");
-            assert_pipeline(&format!("draw {w}x{h}"), &ws, w, false, None);
+            assert_pipeline(&format!("draw {w}x{h}"), &ws, w, false, Some((&lay, 0)));
             assert!(read_words(w, h).iter().all(|&px| px == WORD), "{w}x{h}: the stored word reads back");
 
             let mut bytes = vec![0u8; (w * h * 4) as usize];
@@ -657,7 +665,7 @@ fn a_draw_and_a_clear_into_the_renderbuffer() {
 
             let (e, ws) = draw_colour(w, h, true);
             assert_eq!(e, GL_NO_ERROR, "{w}x{h}: blended draw");
-            assert_pipeline(&format!("blended draw {w}x{h}"), &ws, w, true, None);
+            assert_pipeline(&format!("blended draw {w}x{h}"), &ws, w, true, Some((&lay, 0)));
             let alpha = last(&ws, GC_PE_ALPHA_CONFIG).expect("PE_ALPHA_CONFIG");
             assert_ne!(alpha & 1, 0, "{w}x{h}: the PE blends the unorm word (BLEND_ENABLE_COLOR)");
 
@@ -666,9 +674,12 @@ fn a_draw_and_a_clear_into_the_renderbuffer() {
             // SAFETY: four values.
             let (e, ws) = submitted(|| unsafe { glClearBufferfv(GL_COLOR, 0, clear.as_ptr()) });
             assert_eq!(e, GL_NO_ERROR, "{w}x{h}: glClearBufferfv");
-            assert_pipeline(&format!("clear {w}x{h}"), &ws, w, false, None);
+            assert_pipeline(&format!("clear {w}x{h}"), &ws, w, false, Some((&lay, 0)));
             assert!(read_words(w, h).iter().all(|&px| px == pack(clear)), "{w}x{h}: the cleared word reads back");
-            with_platform(|p| p.model = None);
+            with_platform(|p| {
+                p.model = None;
+                p.tiled = None;
+            });
             // SAFETY: plain GL call.
             unsafe { glDisable(GL_BLEND) };
         }
