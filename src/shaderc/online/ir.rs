@@ -1089,6 +1089,13 @@ pub enum Origin {
     /// the IR reads the variable's columns, as it does for `vec4(m[0],
     /// m[1])`, which reads no temporary.
     MatrixArg,
+    /// This `ConstBool` is no value of the shader: nothing reads it. It
+    /// marks where the inlined body of a function with an early `return`
+    /// starts or ends among the nodes (lower.rs `mark_body_edge`), which
+    /// the values alone do not say: a `return`, or an `if` or loop of
+    /// jumps alone, holds no instruction. The Mali shader NIR removes it
+    /// once it has the call's body (nir/from_ir/cf.rs `group_calls`).
+    BodyEdge,
 }
 
 /// The built-in constants [`Origin::BuiltinConstant`] names, ES 1.00's then

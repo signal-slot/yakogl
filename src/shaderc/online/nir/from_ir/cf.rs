@@ -322,7 +322,7 @@ pub(super) fn structure<'a>(
         _ => nodes,
     };
     let tree = shape_list(m, k, uses, chain, body, arena, None, 0)?;
-    group_calls(tree, bodies, arena)
+    group_calls(m, tree, bodies, arena)
 }
 
 /// `nir_lower_returns` stores the body's `return` variable under `list`
@@ -462,8 +462,12 @@ fn returns_in_list<'a>(
 /// The calls' bodies of `tree` as [`L::Call`]s: the items of a list whose
 /// first value is a body's, with the instruction-less items between them
 /// (user_calls.rs [`super::user_calls::Body`]). Each body must come out
-/// whole, once, as an item of one list.
+/// whole, once, as an item of one list. A body that keeps a return starts
+/// and ends with an edge ([`Origin::BodyEdge`]), so that its items of no
+/// value, its returns among them, lie between two of its values; the edges
+/// go once the bodies are out.
 fn group_calls<'a>(
+    m: &Module<'_>,
     tree: &'a [L<'a>],
     bodies: &[super::user_calls::Body],
     arena: &Arena<'a>,
@@ -471,7 +475,7 @@ fn group_calls<'a>(
     if bodies.is_empty() {
         return Ok(tree);
     }
-    let tree = group_list(tree, bodies, None, arena, 0)?;
+    let tree = group_list(m, tree, bodies, None, arena, 0)?;
     for (k, b) in bodies.iter().enumerate() {
         let (mut found, mut inside) = (0, 0);
         count_body(tree, k as u32, false, &mut found, &mut inside);
@@ -486,7 +490,38 @@ fn group_calls<'a>(
             return Err(shape("a call whose body the control flow does not keep whole"));
         }
     }
-    Ok(tree)
+    without_edges(m, tree, false, arena)
+}
+
+/// `list` without the bodies' edges ([`Origin::BodyEdge`]). `own`: it is
+/// a call's own list, which holds both edges of a body that keeps its
+/// returns or, of one that keeps none, none; no other list holds one. A
+/// body cut at one end would leave its `return` to the caller.
+fn without_edges<'a>(
+    m: &Module<'_>,
+    list: &'a [L<'a>],
+    own: bool,
+    arena: &Arena<'a>,
+) -> Result<&'a [L<'a>], PassError> {
+    let go = |x: &'a [L<'a>]| without_edges(m, x, false, arena);
+    let edge = |l: &L<'_>| matches!(*l, L::Instr(i) if m.origin_of(ValueId(i)) == Some(Origin::BodyEdge));
+    let edges = list.iter().filter(|l| edge(l)).count();
+    if edges != 0 && !(own && edges == 2) {
+        return Err(shape("a call whose body the control flow does not keep whole"));
+    }
+    let mut out = Rw::new(list);
+    for &item in list {
+        let l = match item {
+            _ if edge(&item) => continue,
+            L::If { cond, then_, else_ } => L::If { cond, then_: go(then_)?, else_: go(else_)? },
+            L::Loop { body, cont, do_while, flag } => L::Loop { body: go(body)?, cont: go(cont)?, do_while, flag },
+            L::Select { v, sel, then_, else_ } => L::Select { v, sel, then_: go(then_)?, else_: go(else_)? },
+            L::Call { body, list } => L::Call { body, list: without_edges(m, list, true, arena)? },
+            other => other,
+        };
+        out.push(arena, l)?;
+    }
+    Ok(out.finish(arena))
 }
 
 /// The least value under an item; None for an item of no value.
@@ -519,9 +554,51 @@ fn last_value(l: &L<'_>) -> Option<u32> {
     }
 }
 
+/// Whether the item `l`, an `if` or loop that holds values of the body
+/// `b`, is the caller's: user_calls.rs `callers` of the control flow.
+fn callers(m: &Module<'_>, bodies: &[super::user_calls::Body], k: u32, l: &L<'_>) -> bool {
+    let Some(b) = bodies.get(k as usize) else { return false };
+    /* a body that starts with a nested call shares its start, and the
+     * edge there is the nested body's, which is numbered after it */
+    let inner = bodies.iter().skip(k as usize + 1).any(|x| x.body == b.body && x.body < x.tail);
+    if m.origin_of(ValueId(b.body)) == Some(Origin::BodyEdge) && !inner {
+        !matches!(*l, L::Call { .. }) && count_range(core::slice::from_ref(l), b.body, b.body + 1) != 0
+    } else {
+        jumps_out(m, bodies, l, false)
+    }
+}
+
+/// Whether a list under `l` has a jump out of `l` that no nested call's
+/// body holds (between that body's two edges): a `return`, or a `break` or
+/// `continue` outside the loops under `l` (`in_loop`).
+fn jumps_out(m: &Module<'_>, bodies: &[super::user_calls::Body], l: &L<'_>, in_loop: bool) -> bool {
+    let list = |x: &[L<'_>], in_loop: bool| {
+        let mut depth = 0u32;
+        x.iter().any(|l| match *l {
+            L::Instr(i) if m.origin_of(ValueId(i)) == Some(Origin::BodyEdge) => {
+                if bodies.iter().any(|b| b.body == i) {
+                    depth += 1;
+                } else {
+                    depth = depth.saturating_sub(1);
+                }
+                false
+            }
+            L::Return(_) => depth == 0,
+            L::Break | L::Continue => depth == 0 && !in_loop,
+            _ => depth == 0 && jumps_out(m, bodies, l, in_loop),
+        })
+    };
+    match *l {
+        L::If { then_, else_, .. } | L::Select { then_, else_, .. } => list(then_, in_loop) || list(else_, in_loop),
+        L::Loop { body, cont, .. } => list(body, true) || list(cont, true),
+        _ => false,
+    }
+}
+
 /// [`group_calls`] of a list inside the body `within`, by its index (all:
 /// None).
 fn group_list<'a>(
+    m: &Module<'_>,
     list: &'a [L<'a>],
     bodies: &[super::user_calls::Body],
     within: Option<usize>,
@@ -554,10 +631,11 @@ fn group_list<'a>(
          * caller's, the call inside one of its branches (the right
          * operand of an `||` or `&&`, ast_to_hir.cpp:1664-1730): its
          * branches are grouped below */
-        let past = |b: super::user_calls::Body| {
-            !matches!(list[i], L::Instr(_)) && last_value(&list[i]).is_some_and(|v| v >= b.tail)
+        let past = |k: u32, b: super::user_calls::Body| {
+            !matches!(list[i], L::Instr(_))
+                && (last_value(&list[i]).is_some_and(|v| v >= b.tail) || callers(m, bodies, k, &list[i]))
         };
-        let (k, b) = first_value(&list[i]).and_then(body_of).filter(|&(_, b)| !past(b))?;
+        let (k, b) = first_value(&list[i]).and_then(body_of).filter(|&(k, b)| !past(k, b))?;
         /* to the last item of the body; the items of no value between */
         let mut j = i;
         for (x, l) in list.iter().enumerate().skip(i + 1) {
@@ -581,7 +659,7 @@ fn group_list<'a>(
     let mut i = 0;
     while i < list.len() {
         if let Some((k, _, j)) = call_at(i) {
-            let inner = group_list(&list[i..=j], bodies, Some(k as usize), arena, depth + 1)?;
+            let inner = group_list(m, &list[i..=j], bodies, Some(k as usize), arena, depth + 1)?;
             out.push(arena, L::Call { body: k, list: inner })?;
             i = j + 1;
             continue;
@@ -589,20 +667,20 @@ fn group_list<'a>(
         let l = match list[i] {
             L::If { cond, then_, else_ } => L::If {
                 cond,
-                then_: group_list(then_, bodies, within, arena, depth + 1)?,
-                else_: group_list(else_, bodies, within, arena, depth + 1)?,
+                then_: group_list(m, then_, bodies, within, arena, depth + 1)?,
+                else_: group_list(m, else_, bodies, within, arena, depth + 1)?,
             },
             L::Loop { body, cont, do_while, flag } => L::Loop {
-                body: group_list(body, bodies, within, arena, depth + 1)?,
-                cont: group_list(cont, bodies, within, arena, depth + 1)?,
+                body: group_list(m, body, bodies, within, arena, depth + 1)?,
+                cont: group_list(m, cont, bodies, within, arena, depth + 1)?,
                 do_while,
                 flag,
             },
             L::Select { v, sel, then_, else_ } => L::Select {
                 v,
                 sel,
-                then_: group_list(then_, bodies, within, arena, depth + 1)?,
-                else_: group_list(else_, bodies, within, arena, depth + 1)?,
+                then_: group_list(m, then_, bodies, within, arena, depth + 1)?,
+                else_: group_list(m, else_, bodies, within, arena, depth + 1)?,
             },
             other => other,
         };
@@ -659,8 +737,11 @@ fn count_range(list: &[L<'_>], lo: u32, hi: u32) -> u32 {
 /// step's, marked so too, or a constructor's). `do_while` is the loop's
 /// flag.
 fn continue_len(m: &Module<'_>, nodes: &[Node], do_while: bool) -> usize {
+    /* a body's edge is no value of the step's: the call before the
+     * `continue` ends there */
     let value = |i: u32| {
         !matches!(m.def(ValueId(i)), Some(Op::StoreLocal { .. } | Op::StoreOutput { .. } | Op::Discard) | None)
+            && m.origin_of(ValueId(i)) != Some(Origin::BodyEdge)
     };
     let temp_store = |i: u32| {
         matches!(m.def(ValueId(i)), Some(&Op::StoreLocal { local, .. })
@@ -704,6 +785,10 @@ fn continue_len(m: &Module<'_>, nodes: &[Node], do_while: bool) -> usize {
 /// :2597-2600), so a branch of a constructor's dead stores is not empty
 /// there (`if (c) ivec3(e, d, true).s + 1; else S` keeps its empty then).
 fn dropped_value(m: &Module<'_>, uses: &[u16], chain: &[Chain], i: u32) -> bool {
+    /* a body's edge stays until [`group_calls`] has read it */
+    if m.origin_of(ValueId(i)) == Some(Origin::BodyEdge) {
+        return false;
+    }
     let store = matches!(m.def(ValueId(i)), Some(Op::StoreLocal { .. } | Op::StoreOutput { .. } | Op::Discard));
     (chain.get(i as usize) == Some(&Chain::Dead) && !store)
         || (super::int_bool::is_konst(m, ValueId(i)) && uses.get(i as usize) == Some(&0))
