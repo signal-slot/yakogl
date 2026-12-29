@@ -50,6 +50,18 @@ keeps the unauthenticated REST API. The measures, in this order:
   7. pull requests merged into main per day (search API, is:pr is:merged
      merged:A..B).
 Each measure carries the run IDs (or pull request numbers) it counted.
+(5b) is the reads record, from the scope text of the log or the gate-scope
+notice: 'reads record of <sha>: N row(s) answer by what they read, M of them
+reached'. JSON measures.reads_record.per_run gives each run's commit, answered
+(N) and reached (M), null when its text has no such line (no log or notice, a
+run that reached every row, a full run with no scope line): unknown, never 0.
+The text report prints, per window:
+    reads record: rows answered (N) over K runs: median .. (range ..-..),
+      D record commit(s); unknown U run(s)
+    reached at least half of the answered rows: H of A runs (a different
+      measure from full scope: A counts only runs with such a line and N > 0)
+    passing runs, median verdict minutes by record commit and N (one line each)
+--before/--after and --compare show the same beside the full-scope share.
 --before FROM..TO --after FROM..TO prints two windows side by side.
 
 Then: runs and machine-hours by conclusion and per day; the runs the job's own
@@ -773,6 +785,20 @@ _FAILED = re.compile(r"^failed\s+(\S+?):?\s+(.*)$")
 _TIMEOUT = re.compile(r"exceeded the maximum execution time")
 
 
+# change.sh's count line, in a log (after 'check.sh: ', or on the older
+# path-count line) and in the scope text of a notice or of parse_log
+_READS_COUNTS = (r"reads record of ([0-9a-f]+): (\d+) row\(s\) answer by what they read, "
+                 r"(\d+) of them reached")
+_LOG_COUNTS = re.compile(r"^check\.sh: (?:--changed \S+: \d+ path\(s\), )?" + _READS_COUNTS)
+_SCOPE_COUNTS = re.compile(r"^" + _READS_COUNTS)
+
+
+def reads_counts(m):
+    """{"commit","answered","reached"} of a count-line match, or None."""
+    return {"commit": m.group(1), "answered": int(m.group(2)),
+            "reached": int(m.group(3))} if m else None
+
+
 def is_full_scope(scope):
     """True for 'all' (older gate) and 'every row: ...' (current): a full-scope run."""
     return bool(re.search(r"\ball\b|^every row\b", scope or ""))
@@ -799,11 +825,14 @@ def run_kind(event, workflow):
 def parse_log(text):
     out = {"base": None, "paths": None, "scopes": None, "every_row": [],
            "rows": {}, "fail_rows": [], "summary": None, "built": [],
-           "env_failed": [], "timeout_text": False, "have_log": bool(text)}
+           "env_failed": [], "timeout_text": False, "have_log": bool(text),
+           "reads": None}
     pending = False  # a path-count line without a reason was seen; its reason follows
     for ln in clean_lines(text):
         if _TIMEOUT.search(ln):
             out["timeout_text"] = True
+        if out["reads"] is None:     # the gate's own line comes before any row
+            out["reads"] = reads_counts(_LOG_COUNTS.match(ln))
         m = _SCOPE.search(ln)
         if m:
             out["base"], out["paths"], out["scopes"] = m.group(1), int(m.group(2)), m.group(3)
@@ -1051,6 +1080,7 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
         nt = notices.get(j["id"]) if text is None else None
         if nt and nt["scope"] is not None:
             log["paths"], log["scopes"] = nt["paths"], nt["scope"]
+            log["reads"] = reads_counts(_SCOPE_COUNTS.match(nt["scope"]))
         concl = j.get("conclusion") or "unknown"
         timeout = hit_timeout(j, dur, log, timeout_min)
         evt = r.get("event", "")
@@ -1144,6 +1174,7 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
         "unknown_no_scope_line": len([x for x in unknown if x["log"]["fetched"]]),
         "runs_all": [x["run"] for x in allr],
         "runs_unknown": [x["run"] for x in unknown]}
+    m["reads_record"] = reads_report([x for x in recs if x not in na])
     m["environment_step"] = {
         "runs": len(envs), "no_step": len(recs) - len(envs),
         "min": {k: (v / 60 if v is not None and k != "n" else v)
@@ -1191,6 +1222,38 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
         "runners": [{"run": x["run"], "job": x["job"], "runner": x["runner"],
                      "conclusion": x["conclusion"], "min": x["secs"] / 60.0} for x in recs],
     }
+
+
+def reads_report(recs):
+    """The reads-record measures over these runs; a run without a count line
+    is unknown, never counted as zero rows."""
+    have = [x for x in recs if x["log"]["reads"]]
+    answered = [x["log"]["reads"]["answered"] for x in have]
+    nonzero = [x for x in have if x["log"]["reads"]["answered"] > 0]
+    half = [x for x in nonzero
+            if 2 * x["log"]["reads"]["reached"] >= x["log"]["reads"]["answered"]]
+    groups = {}
+    for x in sorted(have, key=lambda x: (x["start"], x["run"])):
+        if x["conclusion"] == "success":
+            rr = x["log"]["reads"]
+            groups.setdefault((rr["commit"], rr["answered"]), []).append(x)
+    return {
+        "per_run": [{"run": x["run"],
+                     **(x["log"]["reads"]
+                        or {"commit": None, "answered": None, "reached": None})}
+                    for x in sorted(recs, key=lambda x: x["run"])],
+        "known": len(have),
+        "unknown": len(recs) - len(have),
+        "answered": {"median": pct(answered, 50), "min": min(answered, default=None),
+                     "max": max(answered, default=None)},
+        "commits": len({x["log"]["reads"]["commit"] for x in have}),
+        "half_of": len(nonzero), "half_reached": len(half),
+        "share_half_reached": len(half) / len(nonzero) if nonzero else None,
+        "runs_half_reached": [x["run"] for x in half],
+        "passing": [{"commit": c, "answered": n, "runs": len(v),
+                     "median_min": pct([x["secs"] for x in v], 50) / 60,
+                     "run_ids": [x["run"] for x in v]}
+                    for (c, n), v in groups.items()]}
 
 
 def notice_report(recs):
@@ -1263,6 +1326,18 @@ def measures_text(m):
                   f"{fs['unknown_no_scope_line']} whose log has no scope line)",
               "    full-scope runs: " + ids(fs["runs_all"]),
               "    unknown runs: " + ids(fs["runs_unknown"])]
+    rr = m.get("reads_record")
+    if rr:
+        a = rr["answered"]
+        o += ["", f"(5b) reads record: rows answered (N) over {rr['known']} runs: median "
+                  f"{num(a['median'])} (range {num(a['min'])}-{num(a['max'])}), "
+                  f"{rr['commits']} record commit(s); unknown {rr['unknown']} run(s)",
+              f"    reached at least half of the answered rows: {rr['half_reached']} of "
+              f"{rr['half_of']} runs = {share(rr['share_half_reached'])} "
+              "(not the full-scope share above)",
+              "    those runs: " + ids(rr["runs_half_reached"]),
+              "    passing runs, median verdict minutes by record commit and N:"]
+        o += passing_lines(rr, "        ") or ["        -"]
     mw = m.get("main_watch")
     if mw:
         o += ["", "(8) main-watch: runs that skipped early (main unchanged) and runs that ran rows"]
@@ -1294,6 +1369,15 @@ def measures_text(m):
         o += ["", "left out (could not be fetched; not guessed):"]
         o += ["    " + x for x in m["left_out"]]
     return o
+
+
+def num(v):
+    return "-" if v is None else f"{v:g}"
+
+
+def passing_lines(rr, indent):
+    return [f"{indent}{g['commit']} N={g['answered']}: {f1(g['median_min'])} min "
+            f"over {g['runs']} run(s)" for g in rr["passing"]]
 
 
 def ids(xs, prefix=""):
@@ -1396,6 +1480,18 @@ def compare_text(a, b):
                                                     g(mb, "full_scope", "share_of_known"))))
     line("runs with the scope unknown", g(ma, "full_scope", "unknown"),
          g(mb, "full_scope", "unknown"), n)
+    line("reached >= half of the record's rows, % of runs",
+         *(None if v is None else 100 * v for v in
+           (g(ma, "reads_record", "share_half_reached"),
+            g(mb, "reads_record", "share_half_reached"))))
+    for label, path in (("median", ("answered", "median")), ("min", ("answered", "min")),
+                        ("max", ("answered", "max"))):
+        line(f"rows the reads record answers for, {label}",
+             g(ma, "reads_record", *path), g(mb, "reads_record", *path))
+    line("distinct reads record commits", g(ma, "reads_record", "commits"),
+         g(mb, "reads_record", "commits"), n)
+    line("runs with the record's rows unknown", g(ma, "reads_record", "unknown"),
+         g(mb, "reads_record", "unknown"), n)
     line("environment step min, median", g(ma, "environment_step", "min", "median"),
          g(mb, "environment_step", "min", "median"))
     line("environment step min, p90", g(ma, "environment_step", "min", "p90"),
@@ -1409,6 +1505,11 @@ def compare_text(a, b):
             o.append(f"{side} timeout runs: " + ids(mm["timeout"]["runs"]))
         if mm.get("full_scope"):
             o.append(f"{side} full-scope runs: " + ids(mm["full_scope"]["runs_all"]))
+        if mm.get("reads_record"):
+            o.append(f"{side} runs that reached >= half of the record's rows: "
+                     + ids(mm["reads_record"]["runs_half_reached"]))
+            o.append(f"{side} passing runs, median verdict minutes by record commit and N:")
+            o += passing_lines(mm["reads_record"], "    ") or ["    -"]
         if mm.get("merged_pr_numbers") is not None:
             o.append(f"{side} merged: " + ids(mm["merged_pr_numbers"], "#"))
         for x in mm.get("left_out") or []:

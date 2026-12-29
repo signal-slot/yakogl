@@ -117,8 +117,8 @@ static TARGET_USE: Global<[[u32; MAX_TEXTURES]; MAX_SHARE_GROUPS]> = Global::zer
 
 /// [`TARGET_USE`] for renderbuffers, by share group and renderbuffer slot:
 /// the kick that last rendered into the renderbuffer ([`rb_target_use`]).
-/// The texel hooks of an owned colour renderbuffer ([`rb_owned_layout`])
-/// wait for it, as for an owned texture.
+/// The texel hooks of an owned renderbuffer ([`rb_owned_layout`]) wait for
+/// it, as for an owned texture.
 static RB_TARGET_USE: Global<[[u32; MAX_RENDERBUFFERS]; MAX_SHARE_GROUPS]> = Global::zeroed();
 
 /// Per share group and texture name (as [`TARGET_USE`]), for a depth texture a draw renders
@@ -322,8 +322,14 @@ pub fn take_pe_order_targets(c: &mut GlContext) {
 
 /// A draw is being recorded with `a`, a depth or depth-stencil texture, at
 /// its depth attachment: it is stamped as a render target
-/// ([`texture_target_use`]) and the level kept ([`DepthTarget`]).
+/// ([`texture_target_use`]) and the level kept ([`DepthTarget`]). An owned
+/// depth or stencil renderbuffer, drawn in place, is stamped too
+/// ([`rb_target_use`]): a CPU read of its texels waits for the kick.
 pub fn stamp_depth_target(c: &GlContext, a: &GlAttachment) {
+    if a.type_ == GL_RENDERBUFFER && depth_owned_place(c, a).is_some() {
+        stamp_target_use(c, MemLoc::Renderbuffer(a.name as usize));
+        return;
+    }
     let ti = a.name as usize;
     if a.type_ != GL_TEXTURE || ti >= MAX_TEXTURES {
         return;
@@ -364,7 +370,7 @@ pub fn texture_target_use(c: &GlContext, ti: usize) -> u32 {
 /// buffer on the stack (the widest texel is 16 bytes).
 const OWNED_CHUNK: usize = 64;
 
-/// The object behind an [`OwnedImage`]: a texture's slot or a colour
+/// The object behind an [`OwnedImage`]: a texture's slot or a
 /// renderbuffer's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum OwnedObj {
@@ -372,11 +378,11 @@ pub(super) enum OwnedObj {
     Renderbuffer(usize),
 }
 
-/// A colour image whose storage layout the back end owns: a level and
-/// layer (cube face, array layer, 3D slice) of a texture
-/// ([`texture::owned_layout_of`]), or a colour renderbuffer
-/// ([`rb_owned_layout`]: level 0, layer 0). Its texels are read and written
-/// only through [`owned_read`] and [`owned_write`].
+/// An image whose storage layout the back end owns: a level and layer (cube
+/// face, array layer, 3D slice) of a texture ([`texture::owned_layout_of`]),
+/// or a renderbuffer ([`rb_owned_layout`]: level 0, layer 0). Its texels are
+/// read and written only through [`owned_read`] and [`owned_write`]; a depth
+/// or stencil image's as `TexelRect::aspect` says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct OwnedImage {
     pub(super) obj: OwnedObj,
@@ -452,36 +458,56 @@ fn rb_owned_texfmt(internalformat: GLenum) -> Option<u8> {
     (gles_texfmt_bytes(texfmt) == gles_surf_bytes_per_pixel(surf)).then_some(texfmt)
 }
 
-/// The layout the back end owns colour renderbuffer `rb`'s storage by, or
-/// `None` for the GL core's linear rows: a single-sampled colour
+/// The texel format a depth or stencil renderbuffer is asked about as
+/// ([`rb_owned_layout`]): `GLES_TEXFMT_D24S8` for all six formats, the
+/// question of a depth texture (`texture::owned_layout_of`). Mesa's etnaviv
+/// keeps S8 as a D24S8 resource too (etnaviv_state.c:430), and D16 is stored
+/// at D24S8's depth here as `ds_cache` always did. `None` for a colour format.
+fn rb_depth_question(internalformat: GLenum) -> Option<u8> {
+    (is_depth_format(internalformat) || is_stencil_format(internalformat)).then_some(backend::GLES_TEXFMT_D24S8)
+}
+
+/// The layout the back end owns renderbuffer `rb`'s storage by, or `None`
+/// for a colour renderbuffer in the GL core's linear rows and for a depth or
+/// stencil one the back end keeps a buffer of its own for: a single-sampled
 /// renderbuffer with storage of its own is asked about as one 2D level of
-/// its surface's texels ([`rb_owned_texfmt`], `hooks::owned_layout`), as
-/// Mesa's `etna_renderbuffer_alloc_storage` makes one `etna_resource` of
-/// the layout the screen picks. The GC7000's answer is one TILED level
-/// (issue #24, docs/notes/gc-tiled-storage.md); every other back end
-/// answers `None`, and so does the GC7000 while `vivante::owned` is off.
-/// A depth or stencil renderbuffer, a multisampled one and an EGLImage's
-/// storage (`external`) are never asked. Asked again whenever needed, as
-/// for a texture: the answer reads only what the storage fixes.
+/// its surface's texels ([`rb_owned_texfmt`]; [`rb_depth_question`] for
+/// depth and stencil; `hooks::owned_layout`), as Mesa's
+/// `etna_renderbuffer_alloc_storage` makes one `etna_resource` of the layout
+/// the screen picks. The GC7000's answer is one TILED level, SUPER_TILED
+/// D24S8 for depth and stencil (issue #24,
+/// docs/notes/gc-tiled-storage.md); every other back end answers `None`,
+/// and so does the GC7000 while `vivante::owned` is off. A multisampled
+/// renderbuffer and an EGLImage's storage (`external`) are never asked.
+/// Asked again whenever needed, as for a texture: the answer reads only
+/// what the storage fixes.
 pub(super) fn rb_owned_layout(rb: &GlRenderbuffer) -> Option<super::hooks::OwnedLayout> {
     rb_owned_layout_of(rb.internalformat, rb.width, rb.height, rb.samples, rb.external)
 }
 
 fn rb_owned_layout_of(f: GLenum, w: u32, h: u32, samples: u8, external: bool) -> Option<super::hooks::OwnedLayout> {
-    if samples != 0 || external || w == 0 || h == 0 || !is_color_format(f) {
+    if samples != 0 || external || w == 0 || h == 0 {
         return None;
     }
-    let o = super::hooks::owned_layout(backend::GLES_TEXTYPE_2D, rb_owned_texfmt(f)?, w, h, 1, 1)?;
+    let question = if is_color_format(f) { rb_owned_texfmt(f)? } else { rb_depth_question(f)? };
+    let o = super::hooks::owned_layout(backend::GLES_TEXTYPE_2D, question, w, h, 1, 1)?;
     (o.levels == 1 && o.level[0].pitch != 0).then_some(o)
 }
 
-/// The binding the texel hooks are told owned colour renderbuffer `ri` by
+/// The binding the texel hooks are told owned renderbuffer `ri` by
 /// ([`rb_owned_layout`]): one 2D level and layer of its texels, with the
-/// kick that last rendered into it ([`rb_target_use`]).
+/// kick that last rendered into it ([`rb_target_use`]). A depth or stencil
+/// renderbuffer's is `GLES_TEXBIND_OWNED_DEPTH` with `format` the GL core's
+/// R32F, as a depth texture's (`texture::owned_bind`).
 fn rb_owned_bind(c: &GlContext, ri: usize) -> backend::GlesTextureBind {
     let rb = &c.objs_ref().renderbuffers[ri];
+    let (format, owned) = if rb_depth_question(rb.internalformat).is_some() {
+        (GLES_TEXFMT_R32F, backend::GLES_TEXBIND_OWNED_DEPTH)
+    } else {
+        (rb_owned_texfmt(rb.internalformat).unwrap_or(backend::GLES_TEXFMT_RGBA8), backend::GLES_TEXBIND_OWNED)
+    };
     backend::GlesTextureBind {
-        format: rb_owned_texfmt(rb.internalformat).unwrap_or(backend::GLES_TEXFMT_RGBA8),
+        format,
         type_: backend::GLES_TEXTYPE_2D,
         layers: 1,
         base_gpu: rb.mem.gpu,
@@ -490,7 +516,7 @@ fn rb_owned_bind(c: &GlContext, ri: usize) -> backend::GlesTextureBind {
         height: rb.height,
         bytes: u32::try_from(rb.mem.size).unwrap_or(u32::MAX),
         mip_levels: 1,
-        owned: backend::GLES_TEXBIND_OWNED,
+        owned,
         target_kick: rb_target_use(c, ri),
         ..backend::GlesTextureBind::ZERO
     }
@@ -1009,13 +1035,21 @@ fn owned_attachment_storage(
     Some(Storage { mem: Some(MemLoc::Texture(a.name as usize)), w: lw, h: lh, internalformat, offset })
 }
 
-/// The depth attachment `a` as the depth/stencil surface itself
+/// The depth attachment `a` (the stencil attachment of a framebuffer with
+/// no depth) as the depth/stencil surface itself
 /// (`GlesDraw::depth_owned_gpu` / `depth_owned_pitch`): when `a` is an image
 /// (level, cube face or array layer) of a depth texture whose layout the back
-/// end owns (`texture::owned_kind` 2, `GLES_TEXBIND_OWNED_DEPTH`), the GPU
-/// address of that image in the layout and the level's row pitch in bytes;
-/// `None` for every other attachment, and for one the storage does not hold.
+/// end owns (`texture::owned_kind` 2, `GLES_TEXBIND_OWNED_DEPTH`), or a depth
+/// or stencil renderbuffer it owns ([`rb_owned_layout`]), the GPU address of
+/// that image in the layout and the level's row pitch in bytes; `None` for
+/// every other attachment, and for one the storage does not hold.
 pub(super) fn depth_owned_place(c: &GlContext, a: &GlAttachment) -> Option<(u64, u32)> {
+    if a.type_ == GL_RENDERBUFFER {
+        let rb = c.renderbuffer_ref(a.name)?;
+        rb_depth_question(rb.internalformat)?;
+        let o = rb_owned_layout(rb)?;
+        return (rb.mem.gpu != 0 && rb.mem.size >= o.bytes as usize).then_some((rb.mem.gpu, o.level[0].pitch));
+    }
     if a.type_ != GL_TEXTURE || a.level < 0 || a.layer < 0 {
         return None;
     }
@@ -3750,13 +3784,17 @@ fn renderbuffer_storage(
     };
 
     context::release_storage(&mut rb.mem, &mut rb.external);
-    /* A single-sampled colour renderbuffer whose layout the back end owns
-     * (the GC7000's one TILED level, issue #24): the layout's bytes on its
-     * alignment and its row pitch, as Mesa's renderbuffer_alloc_storage ->
-     * etna_resource_create, and no linear rows. Its texels move only
-     * through the texel hooks (`owned_read`, `owned_write`). */
+    /* A single-sampled renderbuffer whose layout the back end owns (the
+     * GC7000's one TILED level, SUPER_TILED D24S8 for depth and stencil,
+     * issue #24): the layout's bytes on its alignment and its row pitch, as
+     * Mesa's renderbuffer_alloc_storage -> etna_resource_create, and no
+     * linear rows. Its texels move only through the texel hooks
+     * (`owned_read`, `owned_write`). */
     if let Some(o) = rb_owned_layout_of(internalformat, width as u32, height as u32, samples, false) {
-        let bpp = gles_surf_bytes_per_pixel(renderbuffer_surf_format(internalformat));
+        let bpp = match rb_depth_question(internalformat) {
+            Some(d24s8) => gles_texfmt_bytes(d24s8),
+            None => gles_surf_bytes_per_pixel(renderbuffer_surf_format(internalformat)),
+        };
         if osal::gpu_alloc(context::heap_data(), o.bytes as usize, OSAL_MEM_DATA, &mut rb.mem) != 0 {
             c.set_error(GL_OUT_OF_MEMORY, FN);
             return;

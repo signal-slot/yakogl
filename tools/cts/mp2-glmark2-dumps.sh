@@ -6,10 +6,10 @@
 # scene (CONFIG_GLMARK2_FRAME_DUMP=y, the scene alone in CONFIG_GLMARK2_ARGS;
 # driver/docs/glmark2.md, "The frame dump"), run on the board with
 # tools/board.sh stm32mp257f-dk (tools/board-stm32mp2.sh, uboot-sd) and decoded
-# to a PNG with tools/cts/glmark2-fb.py. The port of tools/cts/mp2-glmark2-dumps.sh.
+# to a PNG with tools/cts/glmark2-fb.py. The port of tools/cts/pi5-glmark2-dumps.sh.
 # The scenes are the 33 default scenes in the order of tools/cts/glmark2-pictures.txt
-# (its host column lists them all; the DK has no column of its own yet), numbered
-# 1-33 and labelled gm01..gm33 as the pi5 script does.
+# (its host column lists them all; the DK's own reference pictures are its mp2
+# column), numbered 1-33 and labelled gm01..gm33 as the pi5 script does.
 #
 #   tools/cts/mp2-glmark2-dumps.sh scenes
 #   tools/cts/mp2-glmark2-dumps.sh [--dry-run] [--src DIR] build <img-dir> [SCENE...]
