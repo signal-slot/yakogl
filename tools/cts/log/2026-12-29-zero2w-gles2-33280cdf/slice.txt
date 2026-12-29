@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-29-zero2w-gles2-33280cdf: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=zero2w
+set=gles2
+commit=33280cdf528d48f2ab8d0ba9edd63c0aa6a3b6d9
+date=2026-12-29
+result=cases
+scope=pf_deqp on the board (Orange Pi Zero 2W, Mali-G31 over panfrost): 17165 cases of tools/cts/gles2-mustpass.txt

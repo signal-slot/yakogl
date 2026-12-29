@@ -446,7 +446,7 @@ fn three_rgba16f_targets_render_into_tiled_shadows() {
             let (e, ws) = draw(w, h);
             assert_eq!(e, GL_NO_ERROR, "{w}x{h}: the draw");
             assert_eq!(single_buffer(&ws), Some(2), "{w}x{h}: SINGLE_BUFFER(2), every target tiled");
-            let (pw, _) = yakogl::vivante::wide_target::padded(w, h);
+            let (pw, _) = yakogl::vivante::pe_target::padded(w, h);
             let mut seen = Vec::new();
             for rt in 0..TARGETS {
                 let (addr, stride) = surface(&ws, rt).unwrap_or_else(|| panic!("{w}x{h}: RT{rt} is named"));
