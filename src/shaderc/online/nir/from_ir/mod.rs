@@ -505,7 +505,7 @@ unsafe fn keep_module<'a>(
         blocks: &[],
         block_members: &[],
     };
-    let mut carried = [Carried::of(user.bodies), Carried::of(user.roles), Carried::of(user.flags)];
+    let mut carried = [Carried::of(user.bodies), Carried::of(user.roles)];
     let l = relocate_with(arena, Lowered { module: m, reflection: none }, "", mark, &mut carried)
         .map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
     // SAFETY: each table is where `relocate_with` says it is now, whole and
@@ -514,7 +514,6 @@ unsafe fn keep_module<'a>(
         user_calls::Calls {
             bodies: core::slice::from_raw_parts(carried[0].ptr as *const _, user.bodies.len()),
             roles: core::slice::from_raw_parts(carried[1].ptr as *const _, user.roles.len()),
-            flags: core::slice::from_raw_parts(carried[2].ptr as *const _, user.flags.len()),
         }
     };
     Ok((l.module, user))
@@ -590,7 +589,7 @@ fn translate<'r, 'a>(
     locals::matrices(m, uses, chain, user.roles)?;
     locals::copy_outs(m, uses, chain)?;
     /* the control flow as GLSL IR has it (cf.rs) */
-    let tree = cf::structure(m, k, uses, chain, user.bodies, user.flags, arena)?;
+    let tree = cf::structure(m, k, uses, chain, user.bodies, arena)?;
     let steps = cf::steps(m, tree, arena)?;
     let conds = cf::cond_marks(m, tree, arena)?;
     cf::calls_in_conds(m, conds)?;
@@ -706,30 +705,23 @@ fn translate<'r, 'a>(
             half: false,
             region: 0,
             roles: user.roles,
-            bodies: user.bodies,
-            flag_stores: user.flags,
             ret_flags: AVec::new(),
-            early: &[],
             init_slots: AVec::new(),
             init_order: AVec::new(),
         };
         t.declare_uniforms()?;
-        /* the body, its control flow as cf.rs says; the return that ends
-         * main is nir_lower_returns' (scope::owns) */
-        t.walk(tree)?;
+        /* the body, its control flow and its returns as cf.rs says */
+        t.main_body(tree)?;
         let top = t.b.sh.block_first_instr(start);
         t.initializers()?;
         /* glsl_to_nir's nir_lower_continue_constructs, its undefs where
          * they are once the initializers are stored (loop_jumps.rs) */
         loop_jumps::continue_constructs(t.b.sh, top)?;
+        t.main_return_flag()?;
         /* an invariant output's exact (invariant.rs) */
         let Tx { b, outputs, .. } = t;
         invariant::exact(b.sh, m, outputs, !user.bodies.is_empty(), arena)?;
     }
-    /* gl_nir_inline_functions: nir_lower_returns after the initializers
-     * (gl_nir_linker.c:146-149), of main's returns (cf.rs) */
-    super::lower_returns::front_end_shape(&sh)?;
-    super::lower_returns::lower_returns(&mut sh)?;
     Ok(sh)
 }
 
@@ -978,13 +970,9 @@ struct Tx<'m, 's, 'r, 'a> {
     region: u32,
     /// Each local's part in a call (user_calls.rs).
     roles: &'a [user_calls::Role],
-    /// The calls' bodies and the early returns' stores (user_calls.rs).
-    bodies: &'a [user_calls::Body],
-    flag_stores: &'a [u32],
-    /// `nir_lower_returns`' flag of each call's body the walk is in.
+    /// `nir_lower_returns`' flag of `main` and of each call's body the walk
+    /// is in, where one has it.
     ret_flags: AVec<'a, VarId>,
-    /// The early returns' stores of the innermost body that set it.
-    early: &'a [u32],
     /// [`Tx::initializers_of`]'s work tables, one for every function it
     /// declares (`main` and each call's body): the `const_temp` of each
     /// variable, and the order of the declarations. Kept here and made

@@ -67,7 +67,8 @@ fn chain(n: usize, first: &str) -> String {
         .collect()
 }
 
-/// 512 locals compile in both stages, the 513th is the refusal (its text
+/// 512 locals compile in both stages. The 513th is the old walks' refusal,
+/// their table's limit; the shader NIR path has no such table (its text
 /// still names 256, the board logs' and tools/cts/mali-family-refusals.txt's
 /// key; plan #377 lower-irvalues raised the cap for uniform_api.random.79).
 #[test]
@@ -85,9 +86,12 @@ fn the_cap_is_512_locals_in_both_stages() {
     const FS: &str = "precision highp float; void main() { gl_FragColor = vec4(1.0); }";
     mali_ref::compile_pair(&vs(512), FS).unwrap_or_else(|e| panic!("512 vertex locals: {e}"));
     mali_ref::compile_pair(VS, &fs(512)).unwrap_or_else(|e| panic!("512 fragment locals: {e}"));
-    let text = "a shader with more than 256 local variables";
-    mali_ref::assert_refused(&vs(513), FS, text);
-    mali_ref::assert_refused(VS, &fs(513), text);
+    #[cfg(not(feature = "mali-shader-nir"))]
+    {
+        let text = "a shader with more than 256 local variables";
+        mali_ref::assert_refused(&vs(513), FS, text);
+        mali_ref::assert_refused(VS, &fs(513), text);
+    }
 }
 
 /// `src` with `n` locals no one reads declared first in `main`.

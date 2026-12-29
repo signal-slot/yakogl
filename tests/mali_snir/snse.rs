@@ -23,11 +23,9 @@
 //!   words, which the product's record fills after the path, left out), and
 //!   the product (the GL core's compile and link, `mali_ref::assert_matches`)
 //!   is byte-equal to the reference in every region.
-//! - [`REFUSED`]: the path goes past the reduction and stops at a later
-//!   site (named in the comment, when the test was written); the product
-//!   refuses the program at the gap it names, or compiles it
-//!   (`mali_ref::refusal_change`: a gap that closes or moves is printed, not
-//!   a failure). When the path compiles one, it must give Mesa's words.
+//! - every other `deqp_snse_*` reference: Mesa's words or a refusal as a
+//!   gap, on the path and in the product (`mali_ref::unlisted_changes`,
+//!   which prints it).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -36,7 +34,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
 use crate::mali_ref;
 
-use yakogl::shaderc::online::mali::snir::{product, PassError};
+use yakogl::shaderc::online::mali::snir::product;
 
 /// The programs the path compiles to Mesa's words.
 const LOWERED: &[&str] = &[
@@ -52,26 +50,9 @@ const LOWERED: &[&str] = &[
     /* a built-in's call inside an if's condition, two in one (cf.rs,
      * glcfif) */
     "deqp_snse_allf_fs66",
+    "deqp_snse_cond_cb10_vs",
+    "deqp_snse_cond_cb94",
 ];
-
-/// The product's gaps of the programs still refused.
-const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
-const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end)";
-
-/// The programs the path still refuses, each with the product's gap; the
-/// path's own site, when the test was written, in the comment.
-const REFUSED: &[(&str, &str)] = &[
-    /* the path: a swizzle of a constant in a 16-bit tree (glsl_to_nir,
-     * item J2); the product compiles it to Mesa's words through its
-     * other walk, so the gap is not reached */
-    ("deqp_snse_cond_cb10_vs", ARITH),
-    /* the path: a literal times or plus a constant expression of the same
-     * operation with a literal in it (glsl_const, reassociate_constant) */
-    ("deqp_snse_cond_cb94", CONTROL_FLOW),
-];
-
-/// The refusal this file is about: no program of it stops there any more.
-const SITE: &str = "a reduction (Ball, Bany) of no compare of its own";
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
@@ -81,8 +62,7 @@ fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
     let src = product::Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None };
     let p = match product::compile_program(src, &a) {
         Ok(p) => p,
-        Err(PassError::Refused { pass, shape }) => return Err(format!("{pass}: {shape}")),
-        Err(PassError::Mali(e)) => return Err(format!("{e:?}")),
+        Err(e) => return Err(mali_ref::path_refusal(e)),
     };
     let stage = |c: &yakogl::shaderc::online::mali::StageCode<'_>| mali_ref::Stage {
         code: c.code.to_vec(),
@@ -127,20 +107,11 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     }
 }
 
+/// A `deqp_snse_*` reference that [`LOWERED`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
 #[test]
-fn each_refused_pair_goes_past_the_reduction_and_stays_at_a_gap() {
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
     let _one = serial();
-    let mut bad = Vec::new();
-    for &(name, gap) in REFUSED {
-        if let Some(m) = mali_ref::refusal_change(name, gap) {
-            bad.push(m);
-        }
-        match path_differences(name) {
-            Err(e) if e.contains(SITE) => bad.push(format!("{name}: the path still refuses the reduction: {e}")),
-            Err(e) => println!("{name}: the path refuses: {e}"),
-            Ok(d) if d.is_empty() => println!("{name}: the path gives Mesa's words now; move it to LOWERED"),
-            Ok(d) => bad.push(format!("{name}: the path compiles it, not to Mesa's words:\n  {}", d.join("\n  "))),
-        }
-    }
+    let bad = mali_ref::unlisted_changes("deqp_snse_", LOWERED, &[], path_differences, mali_ref::outcome);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

@@ -20,15 +20,12 @@
 //! `cube_tsel_pan` are selected in the vertex shader too
 //! (bifrost_compile.c:2109-2137, every stage).
 //!
-//! - [`LOWERED`]: the path compiles the program to Mesa's words; the
-//!   product (the GL core's compile and link, `mali_ref::outcome`) gives
-//!   Mesa's words too, or, where a gap is named, is still refused at that
-//!   gap of the old walk's (the path's program is not what it takes yet).
-//! - [`REFUSED`]: the path refuses the program as a gap or gives Mesa's
-//!   words (`mali_ref::unlowered_change`; its site when this test was
-//!   written is printed, never compared); the product is Mesa's words
-//!   when the struct members are compared by value
-//!   (`differences_members(.., true)`), so it is not marked Differs.
+//! - [`LOWERED`]: the path and the product (the GL core's compile and
+//!   link) compile the program to Mesa's words, the product's struct
+//!   members compared by value (`differences_members(.., true)`).
+//! - every other `deqp_fscubeharn_*` reference: Mesa's words or a refusal as a
+//!   gap, on the path and in the product (`mali_ref::unlisted_changes`,
+//!   which prints it).
 //! - [`OTHER_FAMILIES`]: references of other families with the same
 //!   vertex struct-sampler look-ups (`deqp_fsarr_*`), on the path only.
 //!
@@ -41,57 +38,24 @@ use crate::mali_ref;
 
 use yakogl::shaderc::online::mali::snir::product;
 
-/// The product's gap (the old walk's) of the programs it still refuses.
-const FRAGCOLOR: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
-
-/// A program the path compiles to Mesa's words, and the product's gap
-/// (`None`: the product gives Mesa's words too).
-struct Lowered {
-    name: &'static str,
-    product: Option<&'static str>,
-}
-
 /// The programs the path compiles to Mesa's words.
-const LOWERED: &[Lowered] = &[
+const LOWERED: &[&str] = &[
     /* random.texture.*: a cube look-up beside other look-ups */
-    Lowered { name: "deqp_fscubeharn_rtex139", product: None },
-    Lowered { name: "deqp_fscubeharn_rtex24", product: None },
-    Lowered { name: "deqp_fscubeharn_rtex86", product: None },
+    "deqp_fscubeharn_rtex139",
+    "deqp_fscubeharn_rtex24",
+    "deqp_fscubeharn_rtex86",
     /* a structure of a sampler2D and a samplerCube, read in the fragment
      * shader, or in both stages */
-    Lowered { name: "deqp_fscubeharn_sbasic_both", product: None },
-    Lowered { name: "deqp_fscubeharn_sbasic_frag", product: None },
+    "deqp_fscubeharn_sbasic_both",
+    "deqp_fscubeharn_sbasic_frag",
     /* the structure nested in a structure */
-    Lowered { name: "deqp_fscubeharn_snest_both", product: Some(FRAGCOLOR) },
-    Lowered { name: "deqp_fscubeharn_snest_frag", product: Some(FRAGCOLOR) },
+    "deqp_fscubeharn_snest_both",
+    "deqp_fscubeharn_snest_frag",
     /* the structure in an array of structures */
-    Lowered { name: "deqp_fscubeharn_ssia_both", product: Some(FRAGCOLOR) },
-    Lowered { name: "deqp_fscubeharn_ssia_frag", product: Some(FRAGCOLOR) },
-];
-
-/// A program the path still refuses: its name, the path's refusal when
-/// the test was written (a site of its own), and the product's gap.
-struct Refused {
-    name: &'static str,
-    path: &'static str,
-    product: &'static str,
-}
-
-/// The programs the path still refuses, each at a site of its own (both
-/// are the structure-uniform work of plan #494, snir-struct-uniform).
-const REFUSED: &[Refused] = &[
-    /* a samplerCube declared after a structure of matrices */
-    Refused {
-        name: "deqp_fscubeharn_uapi48",
-        path: "a sampler uniform after a uniform of a structure type",
-        product: FRAGCOLOR,
-    },
-    /* a structure of a samplerCube and a vec3, both read */
-    Refused {
-        name: "deqp_fscubeharn_uapi51",
-        path: "a structure holding a sampler and a value of the uniform block",
-        product: FRAGCOLOR,
-    },
+    "deqp_fscubeharn_ssia_both",
+    "deqp_fscubeharn_ssia_frag",
+    "deqp_fscubeharn_uapi48",
+    "deqp_fscubeharn_uapi51",
 ];
 
 /// References of other families the vertex struct-sampler look-ups make
@@ -153,39 +117,17 @@ fn product_by_members(name: &str) -> mali_ref::Outcome {
     mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members_but_cap(&r, &pair, true))
 }
 
-/// The product of `name` gives Mesa's words, or the failure.
-fn product_is_mesa_s(name: &str) -> Option<String> {
-    match mali_ref::outcome(name) {
-        Ok(d) if d.is_empty() => None,
-        Ok(d) => Some(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
-        Err(e) => Some(format!("{name}: the product refuses: {e}")),
-    }
-}
-
 #[test]
-fn each_lowered_pair_is_mesa_s_words_on_the_path() {
+fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     let _one = serial();
     let mut bad = Vec::new();
-    for l in LOWERED {
-        bad.extend(path_is_mesa_s(l.name));
-        match l.product {
-            None => bad.extend(product_is_mesa_s(l.name)),
-            Some(gap) => bad.extend(mali_ref::refusal_change(l.name, gap)),
+    for &name in LOWERED {
+        bad.extend(path_is_mesa_s(name));
+        match product_by_members(name) {
+            Ok(d) if d.is_empty() => {}
+            Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
+            Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
         }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-#[test]
-fn each_refused_pair_is_a_gap_or_gives_mesa_s_words() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for r in REFUSED {
-        let name = r.name;
-        /* the product compiles both now, and gives Mesa's words when the
-         * struct members are compared by value, not in order */
-        bad.extend(mali_ref::unlowered_change(name, &product_by_members(name), mali_ref::Product::Equal, r.product));
-        bad.extend(mali_ref::unlowered_change(name, &path_differences(name), mali_ref::Product::Equal, r.path));
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
@@ -197,19 +139,11 @@ fn the_other_families_vertex_struct_samplers_are_mesa_s_words_on_the_path() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// The tables name every `deqp_fscubeharn_*` reference on disk, once.
+/// A `deqp_fscubeharn_*` reference that [`LOWERED`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
 #[test]
-fn the_tables_name_every_reference_once() {
-    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
-        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
-        .filter(|n| n.starts_with("deqp_fscubeharn_"))
-        .collect();
-    on_disk.sort();
-    let mut named: Vec<String> =
-        LOWERED.iter().map(|l| l.name.to_string()).chain(REFUSED.iter().map(|r| r.name.to_string())).collect();
-    named.sort();
-    assert_eq!(named, on_disk, "LOWERED and REFUSED name each deqp_fscubeharn_* reference once");
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
+    let _one = serial();
+    let bad = mali_ref::unlisted_changes("deqp_fscubeharn_", LOWERED, &[], path_differences, product_by_members);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

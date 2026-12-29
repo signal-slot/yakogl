@@ -29,11 +29,6 @@
 //!
 //! - [`LOWERED`]: the path compiles each program to Mesa's words (the FAU
 //!   words, which the product's record fills after the path, left out).
-//! - [`REFUSED`]: the path goes past the swizzles and stops at another
-//!   class's step (named in each row, when the test was written). A program
-//!   that stops at another step or compiles to Mesa's words is printed, not
-//!   a failure; one that compiles to other words, or stops at this file's
-//!   refusal again, fails.
 //!
 //! Each reference is `tools/mali/testdata/<name>.{vert,frag,expect.json}`,
 //! Mesa 26.2.1's words drawn by the gather and ref stages of
@@ -126,17 +121,7 @@ const LOWERED: &[&str] = &[
     "deqp_snir_swzswz_1edd611ba9b7c39e",              /* random.all_features.fragment.86 */
     "deqp_snso_allf_f88",                             /* random.all_features.fragment.88 */
     "deqp_snir_swzswz_2c185c367687e2c8",              /* random.texture.vertex.12 */
-];
-
-/// A look-up's argument of constants other than a literal.
-const TEX_KARG: &str = "a look-up's argument of constants other than a literal";
-
-/// The programs the path refuses at another class's step, with that step.
-const REFUSED: &[(&str, &str)] = &[
-    ("deqp_cfold2_random_mixed_rcp16", TEX_KARG), /* random.texture.fragment.40 */
-                                                  /* random.all_features.fragment.5 (deqp_constres_nzb_allfeat_fragment_5)
-                                                   * goes past its later stop, `bi_emit_alu: inot`, to other words than
-                                                   * Mesa's: held in tests/mali_snir_sel_misc.rs */
+    "deqp_cfold2_random_mixed_rcp16",
 ];
 
 /// This file's refusals: no program stops at either any more.
@@ -190,22 +175,6 @@ fn each_program_read_through_swizzles_of_swizzles_is_mesa_s_words_on_the_path() 
             Ok(d) if d.is_empty() => {}
             Ok(d) => bad.push(format!("{name}: the path differs:\n  {}", d.join("\n  "))),
             Err(e) => bad.push(format!("{name}: the path refuses: {e}")),
-        }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-#[test]
-fn each_program_of_another_class_goes_past_the_swizzles() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for &(name, stop) in REFUSED {
-        match path_differences(name) {
-            Err(e) if SITES.iter().any(|s| e.contains(s)) => bad.push(format!("{name}: refused here again: {e}")),
-            Err(e) if e.contains(stop) => {}
-            Err(e) => println!("{name}: the path stops elsewhere now: {e}"),
-            Ok(d) if d.is_empty() => println!("{name}: the path gives Mesa's words now; move it to LOWERED"),
-            Ok(d) => bad.push(format!("{name}: the path compiles it, not to Mesa's words:\n  {}", d.join("\n  "))),
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));

@@ -84,12 +84,9 @@ fn the_corpus_programs_are_measured_against_mesa() {
     let tmp = std::env::temp_dir().join(format!("mali_corpus_diff.{}", std::process::id()));
     std::fs::create_dir_all(&tmp).expect("a scratch directory");
     let copy = |from: &str, to: &str| std::fs::copy(td.join(from), tmp.join(to)).expect("a testdata file");
-    /* 513 locals: a table's limit on both paths (`tests/mali_ref_selftest.rs`
-     * `a_refused_shape_stays_refused`), with or without `mali-shader-nir` */
-    let locals: String = (0..513)
-        .map(|i| format!("vec4 a{i} = {}; ", if i == 0 { "p".into() } else { format!("a{}", i - 1) }))
-        .collect();
-    let vs = format!("attribute vec4 p; void main() {{ {locals} gl_Position = a512; }}");
+    /* refused with or without `mali-shader-nir` */
+    let locals = mali_ref::too_large_expression("p");
+    let vs = format!("attribute vec4 p; void main() {{ {locals} gl_Position = a499; }}");
     std::fs::write(tmp.join("r.vert"), vs).expect("a scratch file");
     copy("tri.frag", "r.frag");
     copy("tri.expect.json", "r.expect.json");
@@ -108,7 +105,7 @@ fn the_corpus_programs_are_measured_against_mesa() {
     let z_zero = measure(&tmp, "z");
     std::fs::remove_dir_all(&tmp).expect("the scratch directory removed");
     assert_eq!(refused.0, "REFUSED", "{refused:?}");
-    assert!(refused.1.contains("a shader with more than 256 local variables"), "{refused:?}");
+    assert!(refused.1.contains("Valhall: "), "the refusal's text is not reported: {refused:?}");
     assert_eq!(x.0, "DIFFER", "{x:?}");
     /* tri draws no varying: tri_varying's varying program is the difference */
     assert!(x.1.starts_with("vs.varying: we have a varying program"), "{x:?}");
