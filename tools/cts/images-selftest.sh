@@ -695,8 +695,8 @@ absent "x2 gles3 does not need DEQP_STAGE1" "DEQP_STAGE1" "$out"
 check "x2 common needs GLMARK2_SRC" "GLMARK2_SRC" "$(nd imx8mp common x2)"
 absent "x2 common does not need DEQP_STAGE1" "DEQP_STAGE1" "$(nd imx8mp common x2)"
 absent "x2 deqp does not need GLMARK2_SRC" "GLMARK2_SRC" "$(nd imx8mp deqp x2)"
-check "dk common still lacks GLMARK2_SRC" "ZEPHYR_WS" "$(nd imx8mp common stm32mp257f-dk)"
-absent "dk common does not need GLMARK2_SRC" "GLMARK2_SRC" "$(nd imx8mp common stm32mp257f-dk)"
+# the DK's common builds gl_test and glmark2 too
+check "dk common needs GLMARK2_SRC" "GLMARK2_SRC" "$(nd imx8mp common stm32mp257f-dk)"
 out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh x2 common 2>&1); rc=$?
 [ "$rc" = 0 ] && ok "x2 common dry run: rc 0" || bad "x2 common dry run: rc=$rc: $out"
 check "x2 common dry run: the gl_test image" "\$IMX8MP_OUT/x2/gltest-" "$out"
@@ -717,13 +717,13 @@ for t in "x2 ms4" "imx8mp gles3" "pi5 gles3"; do
     [ "$rc" = 2 ] && ok "$t refused (rc 2)" || bad "$t: rc=$rc: $out"
 done
 
-# board-stage.sh stm32mp257f-dk: gl_test for the DK, build only. It needs the
-# three entries of every image (no IMX8MP_OUT, no GLMARK2_SRC), prints the
-# west command in a dry run, and refuses the other sets with exit 2.
+# board-stage.sh stm32mp257f-dk: gl_test and glmark2 for the DK, build only. It
+# needs the three entries of every image and GLMARK2_SRC (no IMX8MP_OUT), prints
+# the west commands in a dry run, and refuses the other sets with exit 2.
 out=$(nd imx8mp common stm32mp257f-dk)
 check "dk common needs ZEPHYR_WS" "ZEPHYR_WS" "$out"
 absent "dk common does not need IMX8MP_OUT" "IMX8MP_OUT" "$out"
-absent "dk common does not need GLMARK2_SRC" "GLMARK2_SRC" "$out"
+check "dk common needs GLMARK2_SRC beside them" "GLMARK2_SRC" "$out"
 out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh stm32mp257f-dk common 2>&1); rc=$?
 [ "$rc" = 0 ] && ok "dk common dry run: rc 0" || bad "dk common dry run: rc=$rc: $out"
 check "dk common dry run: the board" "-b stm32mp257f_dk/stm32mp257fxx/a35" "$out"
@@ -819,6 +819,7 @@ check "cts-common.sh reterminal run TREE_ROWS=1: asks for GT's image" "no $T/rtr
 out=$(nd imx8mp deqp stm32mp257f-dk)
 check "dk deqp needs ZEPHYR_WS" "ZEPHYR_WS" "$out"
 absent "dk deqp does not need DEQP_STAGE1" "DEQP_STAGE1" "$out"
+absent "dk deqp does not need GLMARK2_SRC" "GLMARK2_SRC" "$out"
 absent "dk deqp does not need IMX8MP_OUT" "IMX8MP_OUT" "$out"
 out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh stm32mp257f-dk deqp 2>&1); rc=$?
 [ "$rc" = 0 ] && ok "dk deqp dry run: rc 0" || bad "dk deqp dry run: rc=$rc: $out"
@@ -840,7 +841,7 @@ echo "  [ 3] .comment          PROGBITS        0000000000000000 101000 000020 01
 EOF2
 chmod +x "$T/bin/readelf"
 mkdir -p "$T/dkb/zephyr"
-sed -n '/^dk_limits() {/,/^}/p' "$HERE/board-stage.sh" > "$T/dk_limits.sh"
+sed -n -e '/^dk_limits() {/,/^}/p' -e '/^dk_window() {/,/^}/p' "$HERE/board-stage.sh" > "$T/dk_limits.sh"
 dk_lim() { # <bin size> <noinit size hex>: dk_limits of board-stage.sh on a fake build
     head -c "$1" /dev/zero > "$T/dkb/zephyr/zephyr.bin"
     : > "$T/dkb/zephyr/zephyr.elf"
