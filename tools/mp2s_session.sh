@@ -3,10 +3,18 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # mp2s_session.sh - the STM32MP257F-DK's standalone board session
-# `default <image> 2` as one driver (docs/notes/stm32mp257f-dk-standalone.md,
+# `default <image> N` as one driver (docs/notes/stm32mp257f-dk-standalone.md,
 # "Board session procedure"). It stops at the first failing step.
 #
-#   tools/mp2s_session.sh [--dry-run] IMAGE
+#   tools/mp2s_session.sh [--dry-run] [--count N] [--image-line REGEX] IMAGE
+#
+#   --count N          image boots, 1 to 9 (default 2); never `forever`
+#   --image-line REGEX a Python regex for a line the image prints in every
+#                      boot, given to tools/mp2s_record_check.py --image-line
+#                      (default: that tool's, mp2_hello's banner). Searched in
+#                      "<unix time> <line>": do not anchor it with ^. The
+#                      image's end line proves that it ran to its end, e.g.
+#                      'mp2: board: run over: PSCI SYSTEM_RESET at [0-9]+ ms'
 #
 # Steps, in order:
 #   precheck  read-only: the runner's printenv (the active copy of the SD
@@ -21,8 +29,8 @@
 #             before; tools/mp2s_boot_manifest.py parses the listing
 #   console   the passive console watch, started before anything can reboot;
 #             one that ends at once (busy console) stops the session here
-#   runner    install, default IMAGE 2, the read-back (tools/mp2s_env_diff.py
-#             --expect-default 2), then the reboot (default reboots nothing)
+#   runner    install, default IMAGE N, the read-back (tools/mp2s_env_diff.py
+#             --expect-default N), then the reboot (default reboots nothing)
 #   console   the watch's end: anything but exit 0 is a FAIL
 #   comeback  tools/mp2s_comeback.sh (else ssh answers within MP2S_BACK s)
 #   record    tools/mp2s_record_check.py on the stamped log, and a login prompt
@@ -60,21 +68,40 @@
 #   BOARD_HOST   the board's Linux for ssh, from the lease (the runner's and
 #                tools/mp2s_comeback.sh's variable); no default
 #   BOARD_UART   the console, HOST:PORT or a device, from the lease; read only
+#   BOARD_CONSOLE_LOG  instead of BOARD_UART, for a leased console (its serial
+#                MCP server holds the device): a file that another reader
+#                appends the console to, as in tools/board-stm32mp2.sh (its
+#                header, "The console file"); BOARD_UART=file:<path> is the
+#                same. The watch makes the file when absent, never truncates
+#                or writes it, and counts only what is appended after it
+#                starts. Keep appending until this driver exits. Exactly one
+#                of BOARD_UART and BOARD_CONSOLE_LOG is set (empty: unset).
 #   MP2S_SSH     the ssh command (default: ssh), given -o BatchMode=yes
 #                -o ConnectTimeout=10; tools/mp2s_comeback.sh uses its own ssh
 #   MP2S_RUNNER  the runner (default: tools/board-stm32mp2-standalone.sh)
 #   MP2S_WATCH   the console watch (default: python3 -I
 #                tools/mp2s_console_watch.py), called as `watch UART RAW
-#                STAMPED --boots 2 --timeout S --linger 60`: exit 0 the
+#                STAMPED --boots N --timeout S --linger 60` (UART is
+#                file:<path> with BOARD_CONSOLE_LOG): exit 0 the
 #                verdict ok, 1 another verdict (a timeout ends in one),
 #                4 console busy or unreachable, 2 usage
-#   MP2S_TIMEOUT watch timeout in seconds (default 900)
+#   MP2S_TIMEOUT watch timeout in seconds, from the watch's start. Give it
+#                at least N x (the image's lifetime + 60 s of boot) + 300 s
+#                (install, default and the last boot into Linux); the watch
+#                ends 60 s after that Linux starts, so a generous value costs
+#                time only when a run fails. Default: 900 without --image-line
+#                (mp2_hello, seconds a boot); with it, N x 960 + 300, which
+#                covers the glmark2 image's lifetime of 900 s
+#                (CONFIG_YAKOGL_STM32MP2_LIFETIME_S). Set it for a longer one
 #   MP2S_BACK    seconds to wait for ssh after the run (default 300)
 #   MP2S_WATCH_SETTLE  seconds the watch must stay up before the runner
 #                (default 3); a watch that ends sooner is seen at once
 #   MP2S_RECORDS records root (default: records/stm32mp257f-dk)
 #   MP2_SUDO     root prefix on the board (default "sudo -n ")
-# MP2_NO_WATCHDOG defaults to 1 for the runner: mp2_hello has no marker.
+# MP2_NO_WATCHDOG (for the runner), when unset or empty, is 1 only for
+# mp2_hello, which has no watchdog marker: no --image-line, and IMAGE does not
+# contain 'gc_wdog_arm: armed'. Otherwise it is 0 and the runner's marker
+# check applies. A value set by the caller is passed on.
 # BOARD_PERSON_PRESENT is removed from the environment: no `forever` here.
 # Exit: 0 PASS, 1 FAIL <step>, 2 usage, 3 NEEDS PERSON (the board did not come
 # back: the console watch or the comeback check failed; stopped, never retried). Selftest: tools/mp2s_session_selftest.sh.
@@ -83,26 +110,44 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
 P="mp2s-session:"
 COUNT=2
-USAGE="usage: tools/mp2s_session.sh [--dry-run] IMAGE"
+IMAGE_LINE=
+WDOG_MARKER='gc_wdog_arm: armed'   # the runner's MARKER
+USAGE="usage: tools/mp2s_session.sh [--dry-run] [--count 1-9] [--image-line REGEX] IMAGE"
 LOGIN_RE='(^|[[:space:]])[[:alnum:]-]+ login: ?$'
 STEPS="precheck capture console runner comeback record undo env manifest"
 
 DRY=0
 IMG=
-for a in "$@"; do
-    case "$a" in
+usage() { echo "$P $USAGE" >&2; exit 2; }
+while [ $# -gt 0 ]; do
+    case "$1" in
     --dry-run) DRY=1 ;;
-    -*) echo "$P $USAGE" >&2; exit 2 ;;
-    *) if [ -z "$IMG" ]; then IMG=$a; else echo "$P $USAGE" >&2; exit 2; fi ;;
+    --count) [ $# -ge 2 ] || usage; COUNT=$2; shift ;;
+    --image-line) [ $# -ge 2 ] && [ -n "$2" ] || usage; IMAGE_LINE=$2; shift ;;
+    -*) usage ;;
+    *) [ -z "$IMG" ] || usage; IMG=$1 ;;
     esac
+    shift
 done
-[ -n "$IMG" ] || { echo "$P $USAGE" >&2; exit 2; }
+[ -n "$IMG" ] || usage
+case $COUNT in
+[1-9]) ;;
+*) echo "$P --count is 1 to 9 (this driver never runs forever)" >&2; exit 2 ;;
+esac
+RECORD_ARGS=()
+if [ -n "$IMAGE_LINE" ]; then
+    # refused here, not by the record check after the boots
+    python3 -I -c 'import re, sys; re.compile(sys.argv[1])' "$IMAGE_LINE" 2>/dev/null ||
+        { echo "$P --image-line is not a Python regex" >&2; exit 2; }
+    RECORD_ARGS=("--image-line=$IMAGE_LINE")
+fi
 
 read -ra SSH <<<"${MP2S_SSH:-ssh}"
 SSH+=(-o BatchMode=yes -o ConnectTimeout=10)
 read -ra RUNNER <<<"${MP2S_RUNNER:-$HERE/board-stm32mp2-standalone.sh}"
 read -ra WATCH <<<"${MP2S_WATCH:-python3 -I $HERE/mp2s_console_watch.py}"
-TIMEOUT=${MP2S_TIMEOUT:-900}
+if [ -n "$IMAGE_LINE" ]; then DEFAULT_TIMEOUT=$((COUNT * 960 + 300)); else DEFAULT_TIMEOUT=900; fi
+TIMEOUT=${MP2S_TIMEOUT:-$DEFAULT_TIMEOUT}
 BACK=${MP2S_BACK:-300}
 SETTLE=${MP2S_WATCH_SETTLE:-3}
 for n in "$TIMEOUT" "$BACK" "$SETTLE"; do
@@ -111,14 +156,31 @@ done
 DEFAULT_SUDO='sudo -n '
 SUDO=${MP2_SUDO-$DEFAULT_SUDO}
 PY=(python3 -I)
-export MP2_NO_WATCHDOG=${MP2_NO_WATCHDOG:-1}
+if [ -z "${MP2_NO_WATCHDOG:-}" ]; then
+    MP2_NO_WATCHDOG=0
+    if [ -z "$IMAGE_LINE" ] && ! grep -aqF -e "$WDOG_MARKER" -- "$IMG" 2>/dev/null; then MP2_NO_WATCHDOG=1; fi
+fi
+export MP2_NO_WATCHDOG
 unset BOARD_PERSON_PRESENT
 
 if [ "$DRY" != 1 ]; then
     [ -n "${BOARD_HOST:-}" ] || { echo "$P set BOARD_HOST (from the lease; no default)" >&2; exit 2; }
-    [ -n "${BOARD_UART:-}" ] || { echo "$P set BOARD_UART (from the lease; no default)" >&2; exit 2; }
+    if [ -n "${BOARD_UART:-}" ] && [ -n "${BOARD_CONSOLE_LOG:-}" ]; then
+        echo "$P set one of BOARD_UART and BOARD_CONSOLE_LOG, not both" >&2; exit 2
+    fi
+    [ -n "${BOARD_UART:-}${BOARD_CONSOLE_LOG:-}" ] ||
+        { echo "$P set BOARD_UART or BOARD_CONSOLE_LOG (from the lease; no default)" >&2; exit 2; }
     [ -r "$IMG" ] || { echo "$P cannot read $IMG" >&2; exit 2; }
     export BOARD_HOST
+fi
+
+# the watch's console, and how it is printed (the address itself never is)
+if [ -n "${BOARD_CONSOLE_LOG:-}" ]; then
+    CONSOLE=file:$BOARD_CONSOLE_LOG
+    CONSOLE_SHOWN='file:$BOARD_CONSOLE_LOG'
+else
+    CONSOLE=${BOARD_UART:-}
+    CONSOLE_SHOWN='$BOARD_UART'
 fi
 
 SHA8=$(git -C "$ROOT" rev-parse --short=8 HEAD 2>/dev/null) || SHA8=00000000
@@ -273,9 +335,9 @@ fi
 ST[capture]=ok
 
 # (3) the console watch, before anything can reboot
-show "${WATCH[*]} watch \$BOARD_UART $RAW $STAMPED --boots $COUNT --timeout $TIMEOUT --linger 60 > $REC/console-verdict.txt &"
+show "${WATCH[*]} watch $CONSOLE_SHOWN $RAW $STAMPED --boots $COUNT --timeout $TIMEOUT --linger 60 > $REC/console-verdict.txt &"
 if [ "$DRY" != 1 ]; then
-    "${WATCH[@]}" watch "$BOARD_UART" "$RAW" "$STAMPED" --boots "$COUNT" \
+    "${WATCH[@]}" watch "$CONSOLE" "$RAW" "$STAMPED" --boots "$COUNT" \
         --timeout "$TIMEOUT" --linger 60 > "$REC/console-verdict.txt" 2>&1 &
     WPID=$!
     # it must stay up the whole settle time; one that ends is seen at once
@@ -291,7 +353,7 @@ if [ "$DRY" != 1 ]; then
     fi
 fi
 
-# (4) the runner: install, default IMAGE 2, the read-back, then the reboot
+# (4) the runner: install, default IMAGE N, the read-back, then the reboot
 UNDO_OK=1
 echo "# the runner gets MP2_NO_WATCHDOG=$MP2_NO_WATCHDOG and no BOARD_PERSON_PRESENT"
 hcap "$REC/install.txt" "${RUNNER[@]}" install || fail runner
@@ -327,7 +389,8 @@ else
 fi
 UNDO_OK=1
 ST[comeback]=ok
-hcap "$REC/record-verdict.txt" "${PY[@]}" "$HERE/mp2s_record_check.py" "$STAMPED" --count "$COUNT" || fail record
+hcap "$REC/record-verdict.txt" "${PY[@]}" "$HERE/mp2s_record_check.py" "$STAMPED" --count "$COUNT" \
+    ${RECORD_ARGS[@]+"${RECORD_ARGS[@]}"} || fail record
 show "tr -d '\\r' < $RAW | grep -aEq '$LOGIN_RE'"
 if [ "$DRY" != 1 ]; then
     tr -d '\r' < "$RAW" | grep -aEq "$LOGIN_RE" || { say "no login prompt in raw.log"; fail record; }
