@@ -38,6 +38,14 @@ path = "src/bin/pf_gltest.rs"
 name = "pf_deqp"
 path = "src/bin/pf_deqp.rs"
 
+[[bin]]
+name = "pf_app"
+path = "src/bin/pf_app.rs"
+
+[[bin]]
+name = "mesa_app"
+path = "src/bin/mesa_app.rs"
+
 [features]
 # ES 2.0 reporting (the yakogl crate's `report-es2`), which a dEQP-GLES2 run
 # takes, as tools/mali/panthor-gles's pair does for the NanoPC-T6; off for
