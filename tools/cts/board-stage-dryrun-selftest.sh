@@ -32,6 +32,9 @@
 #      real run writes the overlay, stage-notes.txt and calls the build with
 #      PVR_ARM_CONF; unset the two command lines are the plain ones; bad values
 #      and other boards or sets are refused.
+#   8. am62p gles3 on a layout with no GLES2 stage 1: a present GLES3 stage 1
+#      (sibling or GLES3_WORK) is used; a missing one is built from VK-GL-CTS
+#      (exit 2 naming it when that is absent too).
 #   5. the dry runs of the other sets (am62p common/deqp/ms4, imx8mp, pi4) stop
 #      before the layout, the firmware copy, ssh and any build.
 set -uo pipefail
@@ -59,7 +62,7 @@ stub() { # stub PATH NAME: a script that logs its name, the environment it was g
 #!/bin/bash
 { printf '%s' "$2"
   for v in DEQP_MODULE YAKOGL_MSAA_FBO DEQP_PVR_NATIVE_3D DEQP_PVR_NATIVE_ARRAY DEQP_PVR_INSTANCE_DIVISOR DEQP_WORK TREE_ROWS \\
-      BOARD_BOOT BOARD_MUSTPASS RUN_BOUND RETURN_BOUND TREE_IMAGE_DIR TREE_TAG PVR_ARM_CONF; do
+      BOARD_BOOT BOARD_MUSTPASS RUN_BOUND RETURN_BOUND TREE_IMAGE_DIR TREE_TAG PVR_ARM_CONF CTS WORK MODULE; do
       [ -z "\${!v+x}" ] || printf ' %s=%s' "\$v" "\${!v}"
   done
   printf ' --'; printf ' %s' "\$@"; echo; } >> "$LOG"
@@ -79,10 +82,18 @@ d=$(dirname "$0")
 [ "${1:-}" = --dry-run ] && exec "$d/am62p-deqp-images.real.sh" "$@"
 exec "$d/am62p-deqp-images.build.sh" "$@"
 EOF
-# the layout: complete, so a stage that goes past the dry run would go on
+stub "$R/tools/cts/cts-build-zephyr.sh" cts-build-zephyr.sh
+printf '#!/bin/bash\necho modules\n' > "$R/tools/cts/zephyr-modules.sh"
+# the layout: complete, so a stage that goes past the dry run would go on;
+# NOGLES2=<dir> is a layout at <dir> that has no GLES2 stage 1 (check 8)
 cat > "$R/tools/cts/deps-env.sh" <<EOF
 #!/bin/bash
 echo "deps-env.sh \$*" >> "$LOG"
+if [ -n "\${NOGLES2:-}" ]; then
+    [ "\$1" = --check ] && { echo "missing  DEQP_WORK  \$NOGLES2/deqp-stage1-am62p/build"; exit 1; }
+    printf '%s\n' "ZEPHYR_WS=$SCR/ws" "WEST_VENV=" "DEQP_WORK=\$NOGLES2/deqp-stage1-am62p" "PVR_FW_BLOB=$SCR/fwblob.h"
+    exit 0
+fi
 [ "\$1" = --check ] && exit 0
 printf '%s\n' "ZEPHYR_WS=$SCR/ws" "WEST_VENV=" "ZEPHYR_SDK_INSTALL_DIR=$SCR/sdk" "DEQP_WORK=$SCR/work" \\
     "PVR_FW_BLOB=$SCR/fwblob.h" "GLMARK2_SRC=$SCR/glmark2" "IMX8MP_OUT=$SCR/imx8mp" "DEQP_STAGE1=$SCR/s1"
@@ -306,6 +317,29 @@ check "7 common-images.sh: both rows get the overlay, gl_test after msaa-fbo.con
     '[ "$(grep -c "EXTRA_CONF_FILE=/o/arm.conf" <<< "$CI")" -ge 1 ] && grep -q "^GM glmark2 .*-DEXTRA_CONF_FILE=/o/arm.conf" <<< "$CI" && grep -q "^GT gl_test .*-DEXTRA_CONF_FILE=msaa-fbo.conf;/o/arm.conf" <<< "$CI" || { echo "$CI"; false; }'
 CI=$(PVR_ARM_CONF=/o/arm.conf "$HERE/common-images.sh" --dry-run pi4 "$HERE/common-tree.txt" "$SCR/img" 2>&1)
 check "7 common-images.sh refuses PVR_ARM_CONF for pi4" 'grep -q "am62p only" <<< "$CI"'
+
+# 8. am62p gles3 with no GLES2 stage 1: only the gles3 one is asked for
+NG=$SCR/nogles2 G3=$SCR/nogles2/deqp-stage1-am62p-gles3
+NGB=(BOARD_HOST=selftest@board.invalid BOARD_UART=bridge.invalid:0 NOGLES2="$NG")
+mkdir -p "$G3/build/modules/gles3"
+: > "$G3/build/modules/gles3/libdeqp-gles3-package.a"
+stage "${NGB[@]}" am62p gles3
+check "8 GLES3 stage 1 present, no GLES2 tree: the sibling is reused and the images and board.sh run" \
+    '[ "$RC" = 0 ] && grep -qF "reusing the gles3 stage 1 in $G3" <<< "$OUT" && grep -q "^am62p-deqp-images.sh .*DEQP_WORK=$G3 " "$LOG" && grep -q "^board.sh .* -- am62p tree " "$LOG" && ! grep -q "^cts-build-zephyr.sh " "$LOG" && [ ! -e "$NG/deqp-stage1-am62p" ] || { echo "$OUT"; cat "$LOG"; false; }'
+rm -rf "$R/build" "$R/records" "$R/driver" "$G3"
+stage "${NGB[@]}" GLES3_WORK="$SCR/work-gles3" am62p gles3
+check "8 GLES3_WORK set, no GLES2 tree: it is used" \
+    '[ "$RC" = 0 ] && grep -q "^am62p-deqp-images.sh .*DEQP_WORK=$SCR/work-gles3 " "$LOG" || { echo "$OUT"; false; }'
+rm -rf "$R/build" "$R/records" "$R/driver"
+stage "${NGB[@]}" am62p gles3
+check "8 neither stage 1 nor VK-GL-CTS: exit 2 naming the checkout, nothing built or run" \
+    '[ "$RC" = 2 ] && grep -qF "no VK-GL-CTS at $NG/VK-GL-CTS" <<< "$OUT" && ! grep -q "^am62p-deqp-images.sh\|^board.sh\|^cts-build-zephyr.sh" "$LOG" || { echo "$OUT"; false; }'
+rm -rf "$R/build" "$R/records" "$R/driver"
+mkdir -p "$NG/VK-GL-CTS"
+stage "${NGB[@]}" am62p gles3
+check "8 no stage 1 and no GLES2 tree: the gles3 one is built in the sibling from VK-GL-CTS" \
+    '[ "$RC" = 0 ] && called cts-build-zephyr.sh "" CTS=$NG/VK-GL-CTS WORK=$G3 MODULE=gles3 && grep -q "^board.sh " "$LOG" && [ ! -e "$NG/deqp-stage1-am62p" ] || { echo "$OUT"; cat "$LOG"; false; }'
+rm -rf "$R/build" "$R/records" "$R/driver"
 
 if [ "$fails" = 0 ]; then echo "board-stage-dryrun-selftest: all ok"; exit 0; fi
 echo "board-stage-dryrun-selftest: $fails failed"
