@@ -150,6 +150,9 @@ fn constructed_and_returned_matrices_in_a_product_are_mesa_s() {
 /// in an `if`, written there or through a local (`t = m * v; length(max(t, 0.0))`,
 /// `dot(faceforward(m * v, e, i), e)`): each copy reads the product where the
 /// copy is, also in the statement of a call made ahead.
+///
+/// A constant or a uniform times such a local, in a second local (`t = m * v;
+/// q = 0.3 * t; distance(h, q)`): the constant is ahead of the product's read.
 #[test]
 fn a_product_an_argument_copies_is_read_where_the_copy_is() {
     programs_are_mesa_s("productread");
