@@ -1347,7 +1347,14 @@ fn mark_condition(m: &Module<'_>, c: &Cond<'_>, marks: &mut [u8]) -> Result<(), 
             if let Some(x) = marks.get_mut(s.val.0 as usize) {
                 *x = COND;
             }
-            mark_operands(m, s.val, marks, 0, &mut calls);
+            /* a built-in's call that is the whole condition (`all(equal(a,
+             * b))`) is grafted into it (opt_tree_grafting.cpp visits an
+             * `if`'s condition itself), and what the call's assignment
+             * read was grafted into that: no statement of an operand's
+             * call stays */
+            if !matches!(m.origin_of(s.val), Some(Origin::Builtin { .. })) {
+                mark_operands(m, s.val, marks, 0, &mut calls);
+            }
         }
         _ => mark_cond(m, c, marks, &mut calls),
     }
@@ -1474,20 +1481,15 @@ fn mark_in_cond(m: &Module<'_>, v: ValueId, marks: &mut [u8], depth: u32, calls:
 /// not move it into the condition's expression ([`cond_marks`]): the
 /// condition reads the variable ([`Tx::cond_retval`]). Its body is the
 /// statement's tree: a built-in inside it is grafted there as in any
-/// assignment, so only the outermost one is [`RETVAL`]. A float operation's
-/// value and a look-up's are built (`if (texture2D(s, c).x < 0.7) discard;`,
-/// dEQP-GLES2 `shaders.discard.*_texture`); an int's or a bool's is refused
-/// by name, and so are the pairs of calls [`one_retval`] names.
+/// assignment, so only the outermost one is [`RETVAL`]: an operation's value
+/// of any type (`!any(lessThan(a, b))`) or a look-up's (`if (texture2D(s,
+/// c).x < 0.7) discard;`). The pairs of calls [`one_retval`] names are
+/// refused.
 pub(super) fn calls_in_conds(m: &Module<'_>, marks: &[u8]) -> Result<(), PassError> {
     for (i, &k) in marks.iter().enumerate() {
         let v = ValueId(i as u32);
-        if k == RETVAL
-            && (!matches!(m.def(v), Some(Op::Alu(..) | Op::Tex { .. })) || super::int_bool::int_or_bool(m, v))
-        {
-            return Err(shape(
-                "a built-in's call of an int or a bool inside an if's condition (GLSL keeps its \
-                 _retval variable; not built)",
-            ));
+        if k == RETVAL && !matches!(m.def(v), Some(Op::Alu(..) | Op::Tex { .. })) {
+            return Err(shape("a built-in's call inside an if's condition that is no operation of the IR"));
         }
     }
     Ok(())
@@ -1519,7 +1521,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let name = self.arena.alloc_str(text).map_err(oom)?;
         let d = self.b.sh.def(made);
         let (comps, bits) = (d.comps, d.bits);
-        let (base, precision) = if bits == 16 { (BaseType::Float16, 2) } else { (BaseType::Float, super::vars::HIGHP) };
+        let (base, precision) =
+            if bits == 16 { (BaseType::Float16, 2) } else { (super::int_bool::base_of(self.m, v), super::vars::HIGHP) };
         let var = self.b.sh.var_create(Var {
             mode: mode::FUNCTION_TEMP,
             ty: Type::vec(base, comps),

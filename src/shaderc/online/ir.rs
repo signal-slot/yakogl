@@ -849,6 +849,11 @@ pub struct UniformDecl<'a> {
     pub statically_used: bool,
 }
 
+/// The name of the local that holds a matrix constructor a product reads
+/// (lower.rs `constructed_operand`): a temporary of GLSL's, with no
+/// precision qualifier. No source variable can have it.
+pub const MATRIX_OPERAND: &str = "mat_ctor@";
+
 /// A slot values cross control flow through, instead of a phi node.
 #[derive(Clone, Copy, Debug)]
 pub struct VarDecl<'a> {
