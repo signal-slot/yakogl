@@ -215,9 +215,8 @@ config YAKOGL_RUST_UNALIGNED
 	depends on ARM64
 	default y if YAKOGL_ORANGEPI_ZERO2W
 	help
-	  Build the YakoGL archive, and the Rust application of examples/slint,
-	  with `-Z llvm-target-feature=-strict-align` (a nightly toolchain, core
-	  and alloc built from source: -Z build-std). The target aarch64-unknown-none
+	  Build the YakoGL archive with `-Z llvm-target-feature=-strict-align`
+	  (a nightly toolchain, core and alloc built from source: -Z build-std). The target aarch64-unknown-none
 	  has +strict-align: every word the compiler cannot prove aligned (a
 	  descriptor's bytes, a slice of [u8; 4]) is then read and written a byte
 	  at a time. Zephyr runs C code with SCTLR_EL1.A clear, so on Normal
@@ -226,8 +225,7 @@ config YAKOGL_RUST_UNALIGNED
 	  On Device memory it faults. Turn this on only where no OSAL or board
 	  hands the library a CPU pointer mapped as Device memory (K_MEM_CACHE_NONE
 	  on arm64). The drivers archive, which does access registers, is not
-	  affected. docs/notes/orange-pi-zero-2w-gl.md, "How the Rust code is
-	  built".
+	  affected.
 
 config YAKOGL_MALI_BIFROST
 	bool
