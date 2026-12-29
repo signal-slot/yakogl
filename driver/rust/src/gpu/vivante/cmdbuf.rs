@@ -154,10 +154,11 @@ pub fn ring_init(c: &mut GcCore, m: &impl Mmio, env: &impl Env, clock_hz: u32) {
     ylog!(env, Inf, "fe: running the idle loop at 0x{:08x} (WAIT {} cycles)", c.ring_gpu, wait_cycles(clock_hz));
 }
 
-/// [`ring_init`] with the opt-ins of `opts`: with [`hw::HwOptions::flop_reset`]
-/// on the ST part ([`hw::flop_reset_applies`]), the PPU flop-reset job runs
-/// once on the new ring and is waited for ([`flop_reset_run`]) before this
-/// returns, so before any client's submit. Otherwise exactly [`ring_init`].
+/// [`ring_init`] with the options of `opts`: with [`hw::HwOptions::flop_reset`]
+/// (set by the board layer; on by default on the STM32MP257F-DK) on the ST
+/// part ([`hw::flop_reset_applies`]), the PPU flop-reset job runs once on the
+/// new ring and is waited for ([`flop_reset_run`]) before this returns, so
+/// before any client's submit. Otherwise exactly [`ring_init`].
 ///
 /// Refused with -EBUSY, before any register or ring word is written, while
 /// `c.fe_running` says the front end still runs a ring of an earlier init:
@@ -271,7 +272,7 @@ pub fn flop_reset_run(c: &mut GcCore, m: &impl Mmio, env: &impl Env, clock_hz: u
     ylog!(
         env,
         Inf,
-        "flop reset: PPU job ran (input 0x{:08x} output 0x{:08x} shader 0x{:08x}; opt-in)",
+        "flop reset: PPU job ran (input 0x{:08x} output 0x{:08x} shader 0x{:08x})",
         buffers.input,
         buffers.output,
         buffers.shader

@@ -3,7 +3,9 @@
 //! The PPU flop-reset job of the STM32MP257F's GCNANOULTRA31_VIP2
 //! (src/core/gpu/vivante/flop_reset.rs, ported from ST's galcore 6.4.21,
 //! `gc_hal_kernel_hardware_func_flop_reset.c`; plan #548, issue #29705).
-//! Nothing calls the builder yet; this pins what it returns.
+//! The driver's ring init runs the job (`yakogl-drivers`,
+//! `cmdbuf::flop_reset_run`, by default on the STM32MP257F-DK); this pins
+//! what the builder returns.
 //!
 //! Pinned here:
 //!

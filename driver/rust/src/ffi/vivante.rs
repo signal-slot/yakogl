@@ -188,9 +188,10 @@ pub extern "C" fn yd_gc_ahb_reset_release(on: bool) {
 
 /// Switch the STM32MP257F's PPU flop reset on (`true`) or off
 /// ([`hw::HwOptions::flop_reset`]: every ring init on model 0x8000
-/// revision 0x6205 runs the job and waits for it). Off by default. A board
-/// that wants it calls this before the device's init, in its
-/// `gc_board_power_on` (the STM32MP257F-DK: `gc_power_mp2.c`).
+/// revision 0x6205 runs the job and waits for it). Off in the driver until
+/// a board calls this before the device's init, in its `gc_board_power_on`.
+/// The STM32MP257F-DK does (`gc_power_mp2.c`, Kconfig
+/// `YAKOGL_STM32MP2_GC_FLOP_RESET`, default y).
 #[unsafe(no_mangle)]
 pub extern "C" fn yd_gc_flop_reset(on: bool) {
     FLOP_RESET.store(on, Ordering::Relaxed);
