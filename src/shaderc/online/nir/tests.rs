@@ -145,6 +145,26 @@ fn rewrite_all_keeps_the_old_order_after_the_new_uses() {
     assert_eq!(uses(&sh, c.b), [(xi, 1), (zi, 0)]);
 }
 
+/// `nir_instr_free_and_dce` (nir.c:1469-1501) takes a use away at a time, so
+/// a def read by the instruction and by one that dies with it is removed
+/// once, with the last of them.
+#[test]
+fn a_def_two_dying_instructions_read_is_removed_once() {
+    let mut buf = vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+    let at = sh.after_impl();
+    let mut bld = Builder::at(&mut sh, at);
+    let a = bld.imm_f32(1.0).unwrap();
+    let b = bld.imm_f32(2.0).unwrap();
+    let x = bld.alu(NirOp::Fadd, &[a.into(), b.into()]).unwrap();
+    let y = bld.alu(NirOp::Ffma, &[x.into(), b.into(), b.into()]).unwrap();
+    let start = sh.start_block();
+    let yi = sh.def_instr(y);
+    sh.instr_free_and_dce(yi);
+    assert_eq!(order(&sh, start), []);
+}
+
 /// `nir_def_rewrite_uses_after` (nir.h:4936-4939) rewrites the uses not
 /// between the old def's instruction and the new def's
 /// (`is_instr_between`, nir.c:1770-1789, searched backwards from

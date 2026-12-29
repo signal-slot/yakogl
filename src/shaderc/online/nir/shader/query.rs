@@ -82,12 +82,10 @@ impl<'r, 'a> Shader<'r, 'a> {
         let n = self.instr_num_srcs(i);
         for k in 0..n {
             let d = self.src_def(self.instr_src(i, k));
-            /* A def read twice is visited once. */
-            if (0..k).any(|m| self.src_def(self.instr_src(i, m)) == d) {
-                continue;
-            }
             let di = self.def_instr(d);
-            if !self.def_is_unused(d) {
+            /* A def read twice, by this instruction or by this one and one
+             * that died with it, goes once. */
+            if !self.def_is_unused(d) || !self.instr(di).linked {
                 continue;
             }
             if let Kind::Intrinsic { op, .. } = self.instr(di).kind {
