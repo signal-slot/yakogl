@@ -148,7 +148,7 @@ unsafe impl<const N: usize> Sync for Region<N> {}
  * build with no table -- which is every `gpu-v3d` build, whose GPU has no
  * table at all. */
 #[cfg(any(not(feature = "no-shader-table"), feature = "host-test"))]
-static SCRATCH_MEM: Region<SCRATCH_BYTES> = Region(UnsafeCell::new(MaybeUninit::uninit()));
+static SCRATCH_MEM: Region<SCRATCH_BYTES> = Region(UnsafeCell::new(MaybeUninit::zeroed()));
 
 /// The region the caller lent, if any: pointer and length.
 ///
@@ -758,9 +758,10 @@ impl Drop for AmbientKeep {
 /// "out of scratch" for every shader, which says nothing about any of them.
 ///
 /// # Safety
-/// `buf` must point at `len` writable bytes that outlive every later compile,
-/// and nothing else may use them meanwhile. Single-threaded by contract, like
-/// the rest of this module.
+/// `buf` must point at `len` initialised, writable bytes (a compile's arenas
+/// borrow them as `u8`s and do not clear them, [`Arena::rest`]) that outlive
+/// every later compile, and nothing else may use them meanwhile.
+/// Single-threaded by contract, like the rest of this module.
 #[no_mangle]
 pub unsafe extern "C" fn shc_online_lend_scratch(buf: *mut u8, len: usize) -> i32 {
     if buf.is_null() || len < MIN_SCRATCH_BYTES {

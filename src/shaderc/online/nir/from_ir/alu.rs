@@ -169,7 +169,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     self.vals[i] = self.index_read(v)?;
                     return Ok(());
                 }
-                if let Some(&c) = self.calls.iter().find(|c| c.r == v.0) {
+                let call = self.calls.iter().find(|c| c.r == v.0).copied();
+                if call.is_some_and(|c| c.body == builtins::Body::Opcode) {
+                    self.opcode_operands(&s[..a.arity()])?;
+                } else if let Some(c) = call {
                     let made = self.call(c)?;
                     /* a built-in inside a condition's expression (cf.rs) */
                     let made = self.cond_retval(v, made)?;

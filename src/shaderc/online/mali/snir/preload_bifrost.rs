@@ -215,8 +215,7 @@ pub fn compile(kept: Kept, gpu_id: u32, scratch: &Arena<'_>) -> R<BifrostPreload
     if gpu_id >> 28 != 7 {
         return Err(PassError::Refused { pass: PASS, shape: "a GPU that is not arch 7" });
     }
-    let room = scratch.left() & !7;
-    let buf = scratch.alloc_filled(room, 0u8).map_err(oom)?;
+    let buf = scratch.rest().map_err(oom)?;
     let r = {
         let a = Arena::new(&mut buf[..]);
         compile_in(&a, kept, gpu_id)
