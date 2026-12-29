@@ -22,6 +22,11 @@
 #   3. the real run without bounds or BOARD_MUSTPASS gives board.sh 900, 240
 #      and the GLES3 list; a caller's values are kept.
 #   4. a bad TREE_ROWS fails the dry run (the build would refuse it).
+#   9. stm32mp257f-dk common: the dry run prints the gl_test and the glmark2
+#      build lines (800x600, -Werror) and the run line; the real run (stub
+#      west and zephyr-modules.sh) calls west for both images; a missing
+#      GLMARK2_SRC stops it before any build; an image without the watchdog
+#      marker or outside the runner's load window stops it.
 #   6. pi4 gles3: the dry run prints the pi4-deqp-images.sh line (DEQP_MODULE=gles3)
 #      and the board.sh pi4 tree line (BOARD_MUSTPASS absolute, TREE_ROWS
 #      passed, records/pi4/deqp-gles3-<sha8>), no stub called; the real run
@@ -32,11 +37,6 @@
 #      real run writes the overlay, stage-notes.txt and calls the build with
 #      PVR_ARM_CONF; unset the two command lines are the plain ones; bad values
 #      and other boards or sets are refused.
-#   8. stm32mp257f-dk common: the dry run prints the gl_test and the glmark2
-#      build lines (800x600, -Werror) and the run line; the real run (stub
-#      west and zephyr-modules.sh) calls west for both images; a missing
-#      GLMARK2_SRC stops it before any build; an image without the watchdog
-#      marker or outside the runner's load window stops it.
 #   5. the dry runs of the other sets (am62p common/deqp/ms4, imx8mp, pi4) stop
 #      before the layout, the firmware copy, ssh and any build.
 set -uo pipefail
@@ -88,10 +88,7 @@ EOF
 cat > "$R/tools/cts/deps-env.sh" <<EOF
 #!/bin/bash
 echo "deps-env.sh \$*" >> "$LOG"
-if [ "\$1" = --check ]; then
-    [ -z "\${STUB_MISSING:-}" ] && exit 0
-    echo "missing  \$STUB_MISSING  $SCR/absent"; exit 1
-fi
+[ "\$1" = --check ] && exit 0
 printf '%s\n' "ZEPHYR_WS=$SCR/ws" "WEST_VENV=" "ZEPHYR_SDK_INSTALL_DIR=$SCR/sdk" "DEQP_WORK=$SCR/work" \\
     "PVR_FW_BLOB=$SCR/fwblob.h" "GLMARK2_SRC=$SCR/glmark2" "IMX8MP_OUT=$SCR/imx8mp" "DEQP_STAGE1=$SCR/s1"
 EOF
@@ -277,6 +274,56 @@ for bw in "pi5 gles3" "stm32mp257f-dk gles3"; do
 done
 rm -rf "$R/build" "$R/records" "$R/driver"
 
+# 9. stm32mp257f-dk common: gl_test and glmark2
+# stubs: west writes the image (STUB_NOMARK=<sample>: without the marker) and an
+# "elf" of one allocated section (STUB_ADDR=<sample>:<hex address>), which the
+# readelf stub prints
+mkdir -p "$SCR/ws"
+# a layout check that can report a missing entry (STUB_MISSING=<name>)
+cp "$R/tools/cts/deps-env.sh" "$SCR/deps-env.sh.kept"
+sed -i '1a [ "${1:-}" = --check ] && [ -n "${STUB_MISSING:-}" ] && { echo "missing  $STUB_MISSING  /absent"; exit 1; }' "$R/tools/cts/deps-env.sh"
+printf '#!/bin/bash\necho stub-modules\n' > "$R/tools/cts/zephyr-modules.sh"
+cat > "$STUB/west" <<EOF
+#!/bin/bash
+echo "west \$*" >> "$LOG"
+while [ \$# -gt 0 ]; do case "\$1" in -d) d=\$2; shift 2 ;; --) break ;; *) s=\$1; shift ;; esac; done
+s=\${s##*/}
+mkdir -p "\$d/zephyr"
+m='gc_wdog_arm: armed'; [ "\${STUB_NOMARK:-}" != "\$s" ] || m='no marker'
+echo "\$m" > "\$d/zephyr/zephyr.bin"
+a=a0000000; addr=\${STUB_ADDR:-}; [ "\${addr%%:*}" != "\$s" ] || a=\${addr#*:}
+echo "  [ 1] text PROGBITS \$a 001000 001000 00 AX" > "\$d/zephyr/zephyr.elf"
+EOF
+printf '#!/bin/bash\ncat "${@: -1}"\n' > "$STUB/readelf"
+chmod +x "$R/tools/cts/zephyr-modules.sh" "$STUB/west" "$STUB/readelf"
+GT=build/common/stm32mp257f-dk-$H8 GM=build/common/stm32mp257f-dk-glmark2-$H8
+RUNLINE="board-stage.sh: run it as one one-shot: RUN_BOUND=960 tools/board.sh stm32mp257f-dk run $GM/zephyr/zephyr.bin <logdir>"
+WB='west build -p always -b stm32mp257f_dk/stm32mp257fxx/a35 -d'
+stage BOARD_STAGE_DRY_RUN=1 stm32mp257f-dk common
+check "9 DK common dry run exits 0, calls no stub, writes nothing" '[ "$RC" = 0 ] && [ ! -s "$LOG" ] && [ ! -e "$R/build" ]'
+check "9 DK common dry run prints both build lines and the run line" \
+    'grep -qF "$WB $GT driver/samples/zephyr/gl_test -- " <<< "$OUT" && grep -F "$WB $GM driver/samples/zephyr/glmark2 -- " <<< "$OUT" | grep -qF -- "-DGLMARK2_SRC=\$GLMARK2_SRC -DYAKOGL_WERROR=ON -DCONFIG_GLMARK2_SIZE=\"800x600\"" && grep -qxF "$RUNLINE" <<< "$OUT" || { echo "$OUT"; false; }'
+stage stm32mp257f-dk common
+check "9 DK common real run exits 0, touches no board" '[ "$RC" = 0 ] && ! grep -q "^ssh \|^board.sh" "$LOG" || { echo "$OUT"; false; }'
+GMLINE="$WB $R/$GM $R/driver/samples/zephyr/glmark2 -- -DZEPHYR_MODULES=stub-modules -DYAKOGL_DIR=$R -DGLMARK2_SRC=$SCR/glmark2 -DYAKOGL_WERROR=ON -DCONFIG_GLMARK2_SIZE=\"800x600\""
+check "9 DK common real run builds gl_test, then glmark2 with GLMARK2_SRC, 800x600, -Werror and no other knob" \
+    '[ "$(grep -c "^west " "$LOG")" = 2 ] && grep "^west " "$LOG" | head -n 1 | grep -qF "$R/$GT $R/driver/samples/zephyr/gl_test -- " && [ "$(grep "^west " "$LOG" | tail -n 1)" = "$GMLINE" ] && grep -qxF "$RUNLINE" <<< "$OUT" && [ -s "$R/$GM/zephyr/zephyr.bin" ] && [ -e "$R/$GM.log" ] || { echo "$OUT"; cat "$LOG"; false; }'
+rm -rf "$R/build"
+stage STUB_MISSING=GLMARK2_SRC stm32mp257f-dk common
+check "9 DK common without GLMARK2_SRC exits 2 naming it and builds nothing" \
+    '[ "$RC" = 2 ] && grep -q "missing  GLMARK2_SRC" <<< "$OUT" && ! grep -q "^west " "$LOG" && [ ! -e "$R/build" ] || { echo "$OUT"; false; }'
+for s in gl_test glmark2; do
+    stage STUB_NOMARK=$s stm32mp257f-dk common
+    check "9 DK common: a $s image without the watchdog marker exits 1" \
+        '[ "$RC" = 1 ] && grep -qF "no \"gc_wdog_arm: armed\"" <<< "$OUT" && ! grep -q "run it as" <<< "$OUT" || { echo "$OUT"; false; }'
+    stage STUB_ADDR=$s:b0000000 stm32mp257f-dk common
+    check "9 DK common: a $s image outside the load window exits 2" \
+        '[ "$RC" = 2 ] && grep -qF "DK $s image does not fit" <<< "$OUT" && ! grep -q "run it as" <<< "$OUT" || { echo "$OUT"; false; }'
+done
+rm -rf "$R/build"
+cp "$SCR/deps-env.sh.kept" "$R/tools/cts/deps-env.sh"
+rm -f "$STUB/west" "$STUB/readelf"
+
 # 7. PVR_ARM
 ARM='rering:CONFIG_YAKOGL_DRV_GPU_PVR_RERING_EVERY_MS=y,CONFIG_X_MS=10'
 CB=build/common/am62p-$H8-rering CR=records/am62p/common-$H8-rering OV=$R/$CB.conf
@@ -314,51 +361,6 @@ check "7 common-images.sh: both rows get the overlay, gl_test after msaa-fbo.con
     '[ "$(grep -c "EXTRA_CONF_FILE=/o/arm.conf" <<< "$CI")" -ge 1 ] && grep -q "^GM glmark2 .*-DEXTRA_CONF_FILE=/o/arm.conf" <<< "$CI" && grep -q "^GT gl_test .*-DEXTRA_CONF_FILE=msaa-fbo.conf;/o/arm.conf" <<< "$CI" || { echo "$CI"; false; }'
 CI=$(PVR_ARM_CONF=/o/arm.conf "$HERE/common-images.sh" --dry-run pi4 "$HERE/common-tree.txt" "$SCR/img" 2>&1)
 check "7 common-images.sh refuses PVR_ARM_CONF for pi4" 'grep -q "am62p only" <<< "$CI"'
-
-# 8. stm32mp257f-dk common: gl_test and glmark2
-# stubs: west writes the image (STUB_NOMARK=<sample>: without the marker) and an
-# "elf" of one allocated section (STUB_ADDR=<sample>:<hex address>), which the
-# readelf stub prints
-mkdir -p "$SCR/ws"
-printf '#!/bin/bash\necho stub-modules\n' > "$R/tools/cts/zephyr-modules.sh"
-cat > "$STUB/west" <<EOF
-#!/bin/bash
-echo "west \$*" >> "$LOG"
-while [ \$# -gt 0 ]; do case "\$1" in -d) d=\$2; shift 2 ;; --) break ;; *) s=\$1; shift ;; esac; done
-s=\${s##*/}
-mkdir -p "\$d/zephyr"
-m='gc_wdog_arm: armed'; [ "\${STUB_NOMARK:-}" != "\$s" ] || m='no marker'
-echo "\$m" > "\$d/zephyr/zephyr.bin"
-a=a0000000; addr=\${STUB_ADDR:-}; [ "\${addr%%:*}" != "\$s" ] || a=\${addr#*:}
-echo "  [ 1] text PROGBITS \$a 001000 001000 00 AX" > "\$d/zephyr/zephyr.elf"
-EOF
-printf '#!/bin/bash\ncat "${@: -1}"\n' > "$STUB/readelf"
-chmod +x "$R/tools/cts/zephyr-modules.sh" "$STUB/west" "$STUB/readelf"
-GT=build/common/stm32mp257f-dk-$H8 GM=build/common/stm32mp257f-dk-glmark2-$H8
-RUNLINE="board-stage.sh: run it as one one-shot: RUN_BOUND=960 tools/board.sh stm32mp257f-dk run $GM/zephyr/zephyr.bin <logdir>"
-WB='west build -p always -b stm32mp257f_dk/stm32mp257fxx/a35 -d'
-stage BOARD_STAGE_DRY_RUN=1 stm32mp257f-dk common
-check "8 DK common dry run exits 0, calls no stub, writes nothing" '[ "$RC" = 0 ] && [ ! -s "$LOG" ] && [ ! -e "$R/build" ]'
-check "8 DK common dry run prints both build lines and the run line" \
-    'grep -qF "$WB $GT driver/samples/zephyr/gl_test -- " <<< "$OUT" && grep -F "$WB $GM driver/samples/zephyr/glmark2 -- " <<< "$OUT" | grep -qF -- "-DGLMARK2_SRC=\$GLMARK2_SRC -DYAKOGL_WERROR=ON -DCONFIG_GLMARK2_SIZE=\"800x600\"" && grep -qxF "$RUNLINE" <<< "$OUT" || { echo "$OUT"; false; }'
-stage stm32mp257f-dk common
-check "8 DK common real run exits 0, touches no board" '[ "$RC" = 0 ] && ! grep -q "^ssh \|^board.sh" "$LOG" || { echo "$OUT"; false; }'
-GMLINE="$WB $R/$GM $R/driver/samples/zephyr/glmark2 -- -DZEPHYR_MODULES=stub-modules -DYAKOGL_DIR=$R -DGLMARK2_SRC=$SCR/glmark2 -DYAKOGL_WERROR=ON -DCONFIG_GLMARK2_SIZE=\"800x600\""
-check "8 DK common real run builds gl_test, then glmark2 with GLMARK2_SRC, 800x600, -Werror and no other knob" \
-    '[ "$(grep -c "^west " "$LOG")" = 2 ] && grep "^west " "$LOG" | head -n 1 | grep -qF "$R/$GT $R/driver/samples/zephyr/gl_test -- " && [ "$(grep "^west " "$LOG" | tail -n 1)" = "$GMLINE" ] && grep -qxF "$RUNLINE" <<< "$OUT" && [ -s "$R/$GM/zephyr/zephyr.bin" ] && [ -e "$R/$GM.log" ] || { echo "$OUT"; cat "$LOG"; false; }'
-rm -rf "$R/build"
-stage STUB_MISSING=GLMARK2_SRC stm32mp257f-dk common
-check "8 DK common without GLMARK2_SRC exits 2 naming it and builds nothing" \
-    '[ "$RC" = 2 ] && grep -q "missing  GLMARK2_SRC" <<< "$OUT" && ! grep -q "^west " "$LOG" && [ ! -e "$R/build" ] || { echo "$OUT"; false; }'
-for s in gl_test glmark2; do
-    stage STUB_NOMARK=$s stm32mp257f-dk common
-    check "8 DK common: a $s image without the watchdog marker exits 1" \
-        '[ "$RC" = 1 ] && grep -qF "no \"gc_wdog_arm: armed\"" <<< "$OUT" && ! grep -q "run it as" <<< "$OUT" || { echo "$OUT"; false; }'
-    stage STUB_ADDR=$s:b0000000 stm32mp257f-dk common
-    check "8 DK common: a $s image outside the load window exits 2" \
-        '[ "$RC" = 2 ] && grep -qF "DK $s image does not fit" <<< "$OUT" && ! grep -q "run it as" <<< "$OUT" || { echo "$OUT"; false; }'
-done
-rm -rf "$R/build"
 
 if [ "$fails" = 0 ]; then echo "board-stage-dryrun-selftest: all ok"; exit 0; fi
 echo "board-stage-dryrun-selftest: $fails failed"
