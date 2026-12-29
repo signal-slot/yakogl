@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# qw-line-interpolation: an i.MX 8M Nano EVK (GC7000UL rev 0x6203,
+# vivante-imx8mn) dEQP-GLES2 cause family (tools/cts/slices.py families), from
+# the first whole tree, 2026-12-27-imx8mn-gles2-6a32cc26.
+#
+# Kind: the hardware's answer, a quality verdict, not a Fail. QualityWarning
+# "Interpolation was calculated using projected coordinateds" (dEQP's
+# spelling): every pixel of the line fits dEQP's major-axis rule and at least
+# one does not fit the exact ES rule. The GC7000UL rasterizer gives a line's
+# varyings major-axis weights; NXP's driver does the same. No code fix:
+# docs/notes/x2-gc7000ul-board-differences.md, "Line interpolation", and
+# tools/cts/x2-gles3-families/gc-line-interpolation.txt (the GLES3 names of
+# the same cause, issue #24). The wide-line names (*_wide) end here too, not
+# NotSupported: the board draws them wide.
+# X2: the same names, the same message (tools/cts/log/2026-12-24-x2-gles2-d5fbcede-b,
+# measured on the Armadillo-X2).
+# Issue: #24 (the GC7000UL cause), #7 (this board).
+dEQP-GLES2.functional.rasterization.interpolation.*line*	^Interpolation was calculated using projected coordinateds

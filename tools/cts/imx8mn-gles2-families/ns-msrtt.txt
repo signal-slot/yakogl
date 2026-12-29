@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# ns-msrtt: an i.MX 8M Nano EVK (GC7000UL rev 0x6203, vivante-imx8mn)
+# dEQP-GLES2 cause family (tools/cts/slices.py families), from the first whole
+# tree, 2026-12-27-imx8mn-gles2-6a32cc26.
+#
+# Kind: the platform's answer, not a Fail. dEQP's own NotSupported
+# (es2fMultisampledRenderToTextureTests.cpp:77) when
+# GL_EXT_multisampled_render_to_texture is not in GL_EXTENSIONS; the build does
+# not expose it (src/core/gl_extensions.rs EXTENSION_STRING).
+# X2: the same name and message (tools/cts/log/2026-12-24-x2-gles2-d5fbcede-b,
+# measured on the Armadillo-X2).
+# Issue: #7.
+dEQP-GLES2.functional.multisampled_render_to_texture.*	^EXT_multisampled_render_to_texture is not supported
