@@ -13,6 +13,7 @@
 //! words are left out.
 use super::*;
 use crate::env::Level;
+use crate::errno::ENODEV;
 use crate::ip::adv7535::{reg, BUS_MAIN};
 use crate::ip::edid::wsd034;
 use crate::ip::samsung_dsim::{attach_for, programmed_pms};
@@ -117,6 +118,30 @@ fn choose_takes_that_mode_on_four_lanes_at_a_lane_rate_of_356_4_mbit() {
     assert_eq!(12_000_000u64 * 594 / (5 << 2), 356_400_000);
     // HDMI, not DVI: the CTA-861 extension's HDMI vendor block, no 3D/VSI
     assert_eq!(c.caps, SinkCaps { is_hdmi: true, hdmi_infoframe: false });
+}
+
+#[test]
+fn choose_forced_takes_1080p_where_choose_takes_800x800() {
+    let fb = 1920 * 1080 * 4;
+    let plain = choose(Ok(&wsd034::EDID), fb).unwrap();
+    assert_eq!((plain.mode, plain.source), (wsd034::MODE, Source::Edid));
+    let c = choose_forced(Ok(&wsd034::EDID), fb).unwrap();
+    assert_eq!((c.mode, c.source, c.verdict, c.lanes), (FHD1080_60, Source::Forced, Verdict::Ok, 4));
+    assert_eq!(c.fit.lane_rate_hz, 891_000_000);
+    // HDMI or DVI is still the EDID's word
+    assert_eq!(c.caps, plain.caps);
+    assert_eq!(sink_for(&c.mode).vic, 16);
+    let e = TestEnv::default();
+    log_line(&e, &c);
+    assert_eq!(*e.lines.borrow(), [(Level::Inf, "display: mode 1920x1080@148500000 forced, fit ok".into())]);
+}
+
+#[test]
+fn choose_forced_needs_the_1080p_buffer_and_takes_no_edid_as_dvi() {
+    assert_eq!(choose_forced(Ok(&wsd034::EDID), FB_800), Err(-EINVAL));
+    let c = choose_forced(Err(-ENODEV), 1920 * 1080 * 4).unwrap();
+    assert_eq!((c.mode, c.source, c.verdict), (FHD1080_60, Source::Forced, Verdict::NoEdid(-ENODEV)));
+    assert_eq!(c.caps, SinkCaps::default());
 }
 
 #[test]

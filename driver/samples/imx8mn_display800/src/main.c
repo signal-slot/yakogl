@@ -4,11 +4,13 @@
  * imx8mn_display800: the i.MX 8M Nano EVK's HDMI output (LCDIF -> MIPI DSI ->
  * ADV7535) brought up by driver/rust/src/soc/imx8mn/display.rs, showing the
  * 800x800 reference picture (pattern.h) in a 1920x1080 frame, or full screen
- * when the sink's preferred mode is 800x800 itself. README.md.
+ * when the sink's preferred mode is 800x800 itself. With
+ * CONFIG_IMX8MN_DISPLAY800_FORCE_1080P the frame is always 1920x1080.
+ * README.md.
  *
  * Console lines, in order:
  *   imx8mn_display800: start
- *   display: mode WxH@<pixel clock Hz> from edid|fallback, fit <verdict>
+ *   display: mode WxH@<pixel clock Hz> from edid|from fallback|forced, fit <verdict>
  *   imx8mn_display800: picture at X,Y in WxH, fb 0x<phys>
  *   imx8mn_display800: up, WxH on N lanes at <Hz> a lane
  * or "imx8mn_display800: failed at stage S (errno E)" for a failure.
@@ -27,7 +29,7 @@
 #include "imx8mn_display.h"
 #include "pattern.h"
 
-/* The largest mode the image draws: the fallback 1920x1080. */
+/* The largest mode the image draws: 1920x1080, the fallback and the forced one. */
 #define FB_W 1920u
 #define FB_H 1080u
 
@@ -150,7 +152,11 @@ int main(void)
 		.i2c2 = virt[6],
 	};
 
-	rc = yd_imx8mn_display_prepare(&env, &b, sizeof(fb), &mode);
+	if (IS_ENABLED(CONFIG_IMX8MN_DISPLAY800_FORCE_1080P)) {
+		rc = yd_imx8mn_display_prepare_1080p(&env, &b, sizeof(fb), &mode);
+	} else {
+		rc = yd_imx8mn_display_prepare(&env, &b, sizeof(fb), &mode);
+	}
 	if (rc != 0) {
 		printk("imx8mn_display800: failed at stage %u (errno %d)\n", mode.stage, rc);
 		return 0;
