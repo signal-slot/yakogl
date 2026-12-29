@@ -39,7 +39,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
-#![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
+#![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
 mod mali_ref;
 
 const VS: &str = include_str!("../tools/mali/testdata/snir_long_fma.vert");

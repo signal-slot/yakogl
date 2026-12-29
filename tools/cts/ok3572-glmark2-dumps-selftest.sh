@@ -23,7 +23,7 @@ refused() { # refused WHY ARGS...: the script exits 2 and builds nothing
 
 grep -qx 'CONFIG_YAKOGL_GPU_MALI=y' "$REPO/driver/samples/zephyr/glmark2/boards/ok3572_c.conf" || fail "ok3572_c.conf lacks the Mali back end"
 grep -q '^config GLMARK2_FRAME_DUMP' "$REPO/driver/samples/zephyr/glmark2/Kconfig" || fail "no GLMARK2_FRAME_DUMP in the sample's Kconfig"
-grep -qx 'CONFIG_YAKOGL_MALI_SHADER_NIR=y' "$REPO/driver/samples/zephyr/deqp/mali-shader-nir.conf" || fail "no shader NIR conf"
+grep -qx 'CONFIG_YAKOGL_MALI_SHADER_NIR=n' "$REPO/driver/samples/zephyr/deqp/old-walks.conf" || fail "no old walks' conf"
 
 # one scene per line, a label and an argument each; the plan has as many
 # build lines as `scenes` has scenes
@@ -38,13 +38,22 @@ done <<< "$scenes"
 [ "$(grep -c -- '-b ok3572_c ' <<< "$b")" = "$n" ] || fail "every build is for ok3572_c"
 [ "$(grep -c -- '-DYAKOGL_WERROR=ON' <<< "$b")" = "$n" ] || fail "every build has -Werror"
 [ "$(grep -c -- '-DCONFIG_GLMARK2_FRAME_DUMP=y' <<< "$b")" = "$n" ] || fail "every build has the frame dump"
-if grep -q 'mali-shader-nir.conf' <<< "$b"; then fail "the default plan names the shader NIR conf"; fi
+if grep -q 'EXTRA_CONF_FILE' <<< "$b"; then fail "the default plan names a conf"; fi
 grep -qF -- '-DCONFIG_GLMARK2_ARGS="-b build:use-vbo=false"' <<< "$b" || fail "scene 1's argument: $b"
 # a `;` in a scene's argument is escaped for CMake
 grep -qF '\;' <<< "$b" || fail "effect2d's ; not escaped"
-# --snir adds the conf to every build line
+# --old-walks adds the conf to every build line
+s=$("$T" --dry-run --old-walks --build /nonexistent-img) || fail "dry-run --old-walks build"
+[ "$(grep -c -- '-DEXTRA_CONF_FILE=.*driver/samples/zephyr/deqp/old-walks.conf' <<< "$s")" = "$n" ] || fail "--old-walks: the conf on every line"
+# --old-walks takes this checkout's fragment, whatever --src names
+s=$("$T" --dry-run --old-walks --src "$REPO" --build /nonexistent-img) || fail "dry-run --old-walks --src build"
+[ "$(grep -c -- "-DEXTRA_CONF_FILE=$REPO/driver/samples/zephyr/deqp/old-walks.conf" <<< "$s")" = "$n" ] || fail "--old-walks: not this checkout's conf"
+# --snir (from when the path was opt-in) names the default's symbol on every
+# line, so a --src from before the path became the default gets the path too
 s=$("$T" --dry-run --snir --build /nonexistent-img) || fail "dry-run --snir build"
-[ "$(grep -c -- '-DEXTRA_CONF_FILE=.*driver/samples/zephyr/deqp/mali-shader-nir.conf' <<< "$s")" = "$n" ] || fail "--snir: the conf on every line"
+[ "$(grep -c -- '-DCONFIG_YAKOGL_MALI_SHADER_NIR=y' <<< "$s")" = "$n" ] || fail "--snir: the symbol on every line"
+if grep -q 'EXTRA_CONF_FILE' <<< "$s"; then fail "--snir names a conf"; fi
+refused "--old-walks with --snir" --dry-run --old-walks --snir --build /nonexistent-img
 # a dry run neither builds nor creates anything
 [ ! -e /nonexistent-img ] || fail "dry run created a directory"
 

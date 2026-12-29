@@ -14,7 +14,10 @@ Each board's view is what `slices.py state` reads: the newest slice that
 names a case gives its status (slices.py's own load, ordered, current and
 groups, imported, not copied). A variant is `slices.py`'s: without
 --variant-a/--variant-b the default image (no variant= key) is read; give
---variant-a snir for the shader NIR image's slices. The cases are those of
+--variant-a oldwalks for the slices of the old walks' image (the opt-in
+measurement image since the shader NIR path became the default of every
+Mali build), or --variant-a snir for the slices of the shader NIR image
+from when that path was opt-in. The cases are those of
 --mustpass (for --set gles2 tools/cts/gles2-mustpass.txt when it is not
 given; for another set every case either board names).
 
