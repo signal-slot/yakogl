@@ -42,9 +42,11 @@ fn hook_defers_depth_storage() -> bool {
 /// of docs/notes/gc-tiled-storage.md: every texture of an uncompressed
 /// format, GL_R32F included; the GL core asks about a depth texture,
 /// whose texels share R32F, as `GLES_TEXFMT_D24S8`) are one TILED resource laid out by
-/// [`owned::owned_layout`], while [`owned::enabled`]; every other texture,
-/// and every texture while it is off, is the GL core's linear chain, with
-/// the tiled twin of `tiled_copy` where the texture unit needs one.
+/// [`owned::owned_layout`], while [`owned::enabled`] and the installed
+/// `g_backend` table is the GC7000's ([`vivante_table_installed`]); every
+/// other texture, and every texture while it is off or a host test runs on
+/// a stand-in table, is the GL core's linear chain, with the tiled twin of
+/// `tiled_copy` where the texture unit needs one.
 ///
 /// A level's `pitch` and `layer_stride` are the engines': those of one
 /// 8-byte plane for a 128-bit level, whose second plane follows the first
@@ -54,7 +56,7 @@ fn hook_defers_depth_storage() -> bool {
 /// SUPER_TILED D24S8 layout ([`owned::depth_layout`]), which the GL core
 /// asks for every depth 2D texture, cube and 2D array.
 fn hook_owned_layout(type_: GlesTexType, texfmt: u8, w: u32, h: u32, layers: u32, levels: u8) -> Option<OwnedLayout> {
-    if !owned::enabled() || usize::from(levels) > CAP_MIP_LEVELS {
+    if !owned::enabled() || !vivante_table_installed() || usize::from(levels) > CAP_MIP_LEVELS {
         return None;
     }
     let l = owned::layout_of(type_, texfmt, w, h, layers, levels)?;
@@ -63,6 +65,17 @@ fn hook_owned_layout(type_: GlesTexType, texfmt: u8, w: u32, h: u32, layers: u32
         *to = OwnedLevel { off: from.off, pitch: from.pitch, layer_stride: from.layer_stride };
     }
     Some(OwnedLayout { bytes: l.bytes, align: l.align, levels: l.levels, level })
+}
+
+/// Is the installed `g_backend` table the GC7000's? Compared by its name
+/// pointer, not by the table's address: a host test may install a patched
+/// copy of `yakogl_backend_vivante` (gc_tiled_storage_rt_scratch, _widen),
+/// which is still this back end, while a stand-in table (the recording
+/// mock and the tests' own tables) is not and keeps linear storage.
+fn vivante_table_installed() -> bool {
+    // SAFETY: g_backend is null or points at a static table.
+    unsafe { (*core::ptr::addr_of!(g_backend)).as_ref() }
+        .is_some_and(|t| core::ptr::eq(t.name, crate::vivante::backend::yakogl_backend_vivante.name))
 }
 
 /// The layout of owned binding `b` (its levels: the chain's, as the GL

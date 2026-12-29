@@ -558,6 +558,9 @@ fn on_gc7000<R>(w: u32, h: u32, paint: bool, rgb565: bool, case: impl FnOnce() -
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* this file models the tiled render-target copy of linear textures:
+         * owned storage (on by default, issue #24) is set off for it */
+        yakogl::vivante::owned::set_enabled(false);
         let c = if rgb565 {
             let mut surface = OsalGpuMem::ZERO;
             assert_eq!(p_gpu_alloc(WINDOW_HEAP, (w * h * 2) as usize, 0, &mut surface), 0);
