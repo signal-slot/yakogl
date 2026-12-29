@@ -167,6 +167,132 @@ fn point_programs_are_mesa_s() {
     }
 }
 
+/// tools/mali/testdata/v7/returns: a `return` before the end of `main` or of
+/// the shader's own function: in a loop, in a loop of a loop, in a branch
+/// that returns on some paths only or on all, beside calls and other
+/// returns, in either stage, and of a function whose value the caller drops
+/// (from_ir/cf.rs `lower_returns`).
+#[test]
+fn returns_before_the_end_are_mesa_s() {
+    programs_are_mesa_s("returns");
+}
+
+/// A callee's `return` is its call's wherever it stands: under a constant
+/// condition, first or last in the body with no value beside it, all that is
+/// left of the body, or in a callee of a callee; and a caller's `return`
+/// after a call is the caller's. Each program is the one of the shader
+/// written without the function, so what follows the call is still there.
+#[test]
+fn a_callee_s_return_ends_the_callee_only() {
+    let head = "precision highp float; uniform mediump vec4 u; varying mediump vec4 v; const bool OFF = true; const int Q = 0; ";
+    let vs = "attribute vec4 a; varying vec4 v; void main() { v = a; gl_Position = a; }";
+    let fs = |decls: &str, body: &str| std::format!("{head}{decls} void main() {{ {body} }}");
+    /* (the functions, what main does, the same without them) */
+    let call = "gl_FragColor = u; f(); gl_FragColor.x = 0.25;";
+    let nothing = "gl_FragColor = u; gl_FragColor.x = 0.25;";
+    let write = "gl_FragColor = u; gl_FragColor = v; gl_FragColor.x = 0.25;";
+    let value = "gl_FragColor = u; float a = f(v.y); gl_FragColor.x = a;";
+    let lane = "gl_FragColor = u; float a = v.y; gl_FragColor.x = a;";
+    let cases: &[(&str, &str, &str)] = &[
+        /* first */
+        ("void f() { if (true) return; gl_FragColor = v; }", call, nothing),
+        ("void f() { if (OFF) return; gl_FragColor = v; }", call, nothing),
+        ("void f() { if (Q == 0) return; gl_FragColor = v; }", call, nothing),
+        /* last */
+        ("void f() { gl_FragColor = v; if (true) return; }", call, write),
+        ("void f() { gl_FragColor = v; for (;;) { return; } }", call, write),
+        ("void f() { gl_FragColor = v; if (u.x > 0.5) return; }", call, write),
+        ("void f() { gl_FragColor = v; if (u.x > 0.5) { if (u.y > 0.5) return; } }", call, write),
+        /* all of the body */
+        ("void f() { if (true) return; }", call, nothing),
+        ("void f() { return; gl_FragColor = v; }", call, nothing),
+        ("void f() { { return; } gl_FragColor = v; }", call, nothing),
+        ("void f() { for (;;) { return; } }", call, nothing),
+        ("void f() { if (u.x > 0.5) return; }", call, nothing),
+        ("void f() { if (true) return; }", "gl_FragColor = u; f(); f(); gl_FragColor.x = 0.25;", nothing),
+        ("void f() { if (true) return; }", "gl_FragColor = u; if (u.x > 0.5) f(); gl_FragColor.x = 0.25;", nothing),
+        (
+            "void f() { if (true) return; }",
+            "gl_FragColor = u; for (int i = 0; i < 3; i++) f(); gl_FragColor.x = 0.25;",
+            nothing,
+        ),
+        /* a callee of a callee: the return ends the inner one */
+        ("void g() { if (true) return; } void f() { g(); gl_FragColor = v; }", call, write),
+        ("void g() { if (true) return; } void f() { gl_FragColor = v; g(); }", call, write),
+        ("void g() { if (true) return; } void f() { g(); }", call, nothing),
+        ("void g() { for (;;) { return; } } void f() { g(); g(); gl_FragColor = v; }", call, write),
+        ("void g() { if (true) return; } void f() { if (u.x > 0.5) g(); gl_FragColor = v; }", call, write),
+        /* a callee that is only its return at the end of a body which drops
+         * a return of its own, main's or a callee's */
+        ("void f() { return; gl_FragColor = u; }", "gl_FragColor = u; f();", "gl_FragColor = u;"),
+        (
+            "void f() { return; gl_FragColor = u; }",
+            "gl_FragColor = u; if (u.x > 0.5) { f(); return; }",
+            "gl_FragColor = u;",
+        ),
+        (
+            "void f() { return; gl_FragColor = u; } void g() { if (u.y > 0.5) return; gl_FragColor = v; f(); }",
+            "gl_FragColor = u; g(); gl_FragColor.x = 0.25;",
+            "gl_FragColor = u; if (u.y <= 0.5) { gl_FragColor = v; } gl_FragColor.x = 0.25;",
+        ),
+        /* the condition's instructions ahead of an `if` that holds the
+         * return alone, last in the body */
+        ("void f() { float t = u.z; if (u.y <= 0.75) { return; } }", call, nothing),
+        (
+            "void f() { float t = u.z; if (u.y <= 0.75) { return; } } void g() { f(); gl_FragColor = v; }",
+            "gl_FragColor = u; g(); gl_FragColor.x = 0.25;",
+            write,
+        ),
+        (
+            "void f() { float t = u.z; if (u.y <= 0.75) { return; } } void g() { gl_FragColor = v; f(); }",
+            "gl_FragColor = u; g(); gl_FragColor.x = 0.25;",
+            write,
+        ),
+        (
+            "void f() { float t = u.z; if (u.y <= 0.75) { return; } } void g() { f(); }",
+            "gl_FragColor = u; g(); gl_FragColor.x = 0.25;",
+            nothing,
+        ),
+        /* bodies of one extent: the caller's is all of the callee's */
+        ("void f() { gl_FragColor = v; } void g() { f(); }", "gl_FragColor = u; g(); gl_FragColor.x = 0.25;", write),
+        /* a function with a value */
+        ("float f(float x) { if (true) { return x; } else { return 0.0; } }", value, lane),
+        ("float f(float x) { if (OFF) return x; return 0.0; }", value, lane),
+        ("float f(float x) { for (;;) { return x; } }", value, lane),
+        ("float g(float x) { if (true) return x; return 0.0; } float f(float x) { return g(x); }", value, lane),
+    ];
+    let mut bad = Vec::new();
+    for &(decls, body, same) in cases {
+        let (got, want) = (compile(vs, &fs(decls, body)), compile(vs, &fs("", same)));
+        match (got, want) {
+            (Ok(g), Ok(w)) if g.fs.stage.code == w.fs.stage.code => {}
+            (Ok(_), Ok(_)) => bad.push(std::format!("{decls} | {body}: not the program of `{same}`")),
+            (g, w) => bad.push(std::format!("{decls} | {body}: {:?} {:?}", g.err(), w.err())),
+        }
+    }
+    /* the other way about: the caller's return right after a call is not
+     * the callee's */
+    let ends = "gl_FragColor = u; if (u.x > 0.5) { f(); return; } gl_FragColor.x = 0.25;";
+    let ended = "gl_FragColor = u; if (u.x > 0.5) { gl_FragColor = v; return; } gl_FragColor.x = 0.25;";
+    let callers = [
+        (fs("void f() { gl_FragColor = v; }", ends), fs("", ended)),
+        (
+            fs(
+                "void g() { gl_FragColor = v; } void f() { if (u.x > 0.5) { g(); return; } gl_FragColor.y = 0.5; }",
+                call,
+            ),
+            fs("void f() { if (u.x > 0.5) { gl_FragColor = v; return; } gl_FragColor.y = 0.5; }", call),
+        ),
+    ];
+    for (with, without) in &callers {
+        match (compile(vs, with), compile(vs, without)) {
+            (Ok(g), Ok(w)) if g.fs.stage.code == w.fs.stage.code => {}
+            (g, w) => bad.push(std::format!("{with}: not the program of {without}: {:?} {:?}", g.err(), w.err())),
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
 /// tools/mali/testdata/v7/texc: dEQP-GLES2 pairs whose look-ups
 /// `bi_lower_tex` makes a TEXC with staging words (an explicit LOD in a
 /// vertex shader, 2D, projective and cube; a bias), which the product's
@@ -197,6 +323,16 @@ fn a_local_is_grafted_unless_its_statement_assigns_what_it_reads() {
 #[test]
 fn a_call_in_an_argument_read_twice_is_made_once() {
     programs_are_mesa_s("argcall");
+}
+
+/// tools/mali/testdata/v7/productread: a matrix product inside a built-in's argument that the body reads twice or
+/// in an `if`, written there or through a local (`t = m * v; length(max(t, 0.0))`,
+/// `dot(faceforward(m * v, e, i), e)`): each copy reads the product where the
+/// copy is, also in the statement of a call made ahead
+/// (on arch 10, tests/mali_snir/plain_programs.rs).
+#[test]
+fn a_product_an_argument_copies_is_read_where_the_copy_is() {
+    programs_are_mesa_s("productread");
 }
 
 /// tools/mali/testdata/v7/pairs: programs the arch-7 path does something

@@ -169,6 +169,7 @@ impl<'t, 'u> Run<'t, 'u> {
         let progress = kept(sh, !self.ids_held, f)?;
         if progress {
             sh.index_ssa_defs();
+            sh.validate(names.last().copied().unwrap_or_default());
             if let Some(t) = self.trace.as_mut() {
                 t(names, sh);
             }
@@ -179,7 +180,11 @@ impl<'t, 'u> Run<'t, 'u> {
     /// A pass Mesa calls without `NIR_PASS`: no print, so no renumbering;
     /// its change shows in the next print.
     fn silent(&mut self, sh: &mut Shader, f: impl FnOnce(&mut Shader) -> R<bool>) -> R<bool> {
-        kept(sh, !self.ids_held, f)
+        let progress = kept(sh, !self.ids_held, f)?;
+        if progress {
+            sh.validate("a pass that prints nothing");
+        }
+        Ok(progress)
     }
 
     /// A pass of the order that is not ported: `check` proves it does

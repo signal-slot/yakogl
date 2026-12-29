@@ -137,12 +137,14 @@
 # gles3 on the AM62P builds the 49 images of tools/cts/am62p-gles3-tree.txt
 # (DEQP_MODULE=gles3, REPORT_ES2 off, each image checked with --gles3) into
 # build/deqp/am62p-gles3-<sha8> and runs `board.sh am62p tree` into
-# records/am62p/deqp-gles3-<sha8>. It needs a gles3 stage 1, which is not the
-# farm's DEQP_WORK (GLES2): GLES3_WORK names it, else it is the sibling
-# <DEQP_WORK>-gles3 (the deps layout: deqp-stage1-am62p-gles3 beside
-# deqp-stage1-am62p). A complete one (build/modules/gles3/libdeqp-gles3-package.a)
-# is reused, else it is built there by `cts-build-zephyr.sh MODULE=gles3` from the
-# layout's VK-GL-CTS (CTS= overrides). Also for gles3, from the environment:
+# records/am62p/deqp-gles3-<sha8>. It needs a gles3 stage 1 and not the GLES2
+# one (DEQP_WORK's tree need not exist): GLES3_WORK names it, else it is the
+# sibling <DEQP_WORK>-gles3 of the layout's DEQP_WORK path (the deps layout:
+# deqp-stage1-am62p-gles3 beside where deqp-stage1-am62p goes). A complete one
+# (build/modules/gles3/libdeqp-gles3-package.a) is reused, else it is built there
+# by `cts-build-zephyr.sh MODULE=gles3`, which takes nothing from the GLES2
+# tree, only a VK-GL-CTS checkout with its external sources fetched (the
+# layout's VK-GL-CTS; CTS= overrides). Also for gles3, from the environment:
 #   TREE_ROWS         only those rows (3,5-9, counted from 0 as board.sh tree does)
 #                     are built and run; the build log is then appended to build.out
 #   DEQP_PVR_NATIVE_3D  0|1: -DCONFIG_DEQP_PVR_NATIVE_3D=<v> for every image
@@ -309,7 +311,9 @@ clear_stale_once() {
 #                 uses the same layout: its images go to $IMX8MP_OUT/x2/; not
 #                 the DK: its image goes under build/common/)
 #   deqp, ms4     stage 1: DEQP_WORK (am62p, pi4, pi5) or DEQP_STAGE1 (imx8mp, x2)
-#   gles3         DEQP_WORK on the am62p (its gles3 stage 1 sits beside it);
+#   gles3         DEQP_WORK on the pi4 (its gles3 stage 1 sits beside it);
+#                 not the am62p: its gles3 stage 1 is all it reads, built by the
+#                 stage itself when missing (DEQP_WORK's GLES2 tree is not read);
 #                 not board x2: its stage 1 is DEQP_STAGE1_GLES3, no deps.toml
 #                 entry (default under IMX8MP_OUT), checked by the stage itself
 needed_deps() {
@@ -321,7 +325,7 @@ needed_deps() {
     # display (imx8mn only): the sample needs the workspace, the SDK and the output directory, no source tree
     [ "$layout" = am62p ] && echo PVR_FW_BLOB
     [ "$layout" = imx8mp ] && [ "$board" != stm32mp257f-dk ] && echo IMX8MP_OUT
-    if [ "$what" != common ] && [ "$what" != glmark2 ] && [ "$what" != display ] && ! { [ "$what" = gles3 ] && [ "$board" = x2 ]; }; then
+    if [ "$what" != common ] && [ "$what" != glmark2 ] && [ "$what" != display ] && ! { [ "$what" = gles3 ] && { [ "$board" = x2 ] || [ "$layout" = am62p ]; }; }; then
         if [ "$board" = stm32mp257f-dk ]; then :   # DEQP_STAGE1_DK, checked by the stage itself
         elif [ "$layout" = imx8mp ]; then echo DEQP_STAGE1; else echo DEQP_WORK; fi
     fi
@@ -988,11 +992,12 @@ gles3)
         echo "board-stage.sh: $board $what at $H8 done"
         exit 0
     fi
-    # the gles3 stage 1: GLES3_WORK, else beside the GLES2 one
+    # the gles3 stage 1: GLES3_WORK, else beside the GLES2 one's path (the
+    # GLES2 tree itself is not read and need not exist)
     G3_WORK=${GLES3_WORK:-${DEQP_WORK%/}-gles3}
     if [ ! -f "$G3_WORK/build/modules/gles3/libdeqp-gles3-package.a" ]; then
         G3_CTS=${CTS:-$(dirname "$DEQP_WORK")/VK-GL-CTS}
-        [ -d "$G3_CTS" ] || die "no VK-GL-CTS at $G3_CTS for the gles3 stage 1 (set CTS=)"
+        [ -d "$G3_CTS" ] || die "no VK-GL-CTS at $G3_CTS for the gles3 stage 1 (clone it at the commit and fetch its external sources as DEQP_WORK's build in tools/cts/deps.toml does, or set CTS=)"
         [ -n "${WEST_VENV:-}" ] && PATH=$WEST_VENV/bin:$PATH
         echo "board-stage.sh: building the gles3 stage 1 in $G3_WORK"
         (

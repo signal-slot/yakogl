@@ -1,0 +1,9 @@
+precision mediump float;
+uniform vec2 e;
+uniform float k;
+uniform mat2 m;
+varying vec2 fpos;
+void main() {
+    vec2 t = fpos * m;
+    gl_FragColor = vec4(fpos.x * k + reflect(mod(t, e), e).x);
+}

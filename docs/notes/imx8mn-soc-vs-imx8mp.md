@@ -6,6 +6,8 @@ The i.MX 8M Nano (the SoC of the 8M Nano EVK, `imx8mn` in the tree, stage 5 of `
 
 Date 2026-12-24, main `8a150ca5c`. A host study of public sources only: no board was touched and no file under `src/`, `driver/` or `tools/` changed. Values the board must confirm are marked **to read on the board**; this note does not decide any profile value.
 
+Added later: the GPU PLL, core clock and power-up questions the study left open are now stated as decided, with the code or note that decided them. Those paths are of the tree after the study, not of the `T:` pin below.
+
 ## How to read this note
 
 Every value carries its source in brackets. The files were fetched on 2026-12-24 into the dependency cache (`$CONNECTED_DEPS_DIR/imx8mn-src`, `imx8mn-docs`; the Zephyr workspace and U-Boot are the cache's existing copies).
@@ -89,7 +91,7 @@ Rates:
 | NXP `lf-6.18.y` [N:imx8mn.dtsi:1333-1346] | **600 MHz** from `gpu_pll_out` | 800 MHz, `sys_pll1_800m` | 400 MHz, `sys_pll1_800m` | 1200 MHz |
 | 8M Plus, tree and Linux | 800 MHz from SYSTEM_PLL1 (1000 MHz from SYSTEM_PLL2 in overdrive) [T:power.rs:50-58; L:imx8mp.dtsi:2212-2216] | 800 MHz | 400 MHz | not used |
 
-So a SYSTEM_PLL1 (800 MHz) core clock, what the tree writes for the 8M Plus, is **above the 8M Nano's 600 MHz maximum** [RM:305]; 600 MHz needs the GPU PLL (1200 MHz /2, mux 001) as NXP's device tree sets it, or SYSTEM_PLL1 /2 = 400 MHz as mainline's does (the root's post divider). The GPU PLL is the Anatop register at 0x64 on both SoCs (`gpu_pll` base + 0x64 [L:clk-imx8mn.c:354,363,375,385; L:clk-imx8mp.c:445,456,467,478]; the 8M Nano HAL names `GPU_PLL_GEN_CTRL` at offset 0x64 [HAL:mcux/mcux-sdk/devices/MIMX8MN6/MIMX8MN6_ca53.h:7427]). Its rate programming was not read; **to decide in the `soc-power` item**.
+So a SYSTEM_PLL1 (800 MHz) core clock, what the tree writes for the 8M Plus, is **above the 8M Nano's 600 MHz maximum** [RM:305]; 600 MHz needs the GPU PLL (1200 MHz /2, mux 001) as NXP's device tree sets it, or SYSTEM_PLL1 /2 = 400 MHz as mainline's does (the root's post divider). The GPU PLL is the Anatop register at 0x64 on both SoCs (`gpu_pll` base + 0x64 [L:clk-imx8mn.c:354,363,375,385; L:clk-imx8mp.c:445,456,467,478]; the 8M Nano HAL names `GPU_PLL_GEN_CTRL` at offset 0x64 [HAL:mcux/mcux-sdk/devices/MIMX8MN6/MIMX8MN6_ca53.h:7427]). The study did not read its rate programming. **Decided** since: `driver/rust/src/soc/imx8mn/gpu_power.rs` (`gpu_pll_on`, `clocks_on`) programs the GPU PLL to 1200 MHz and runs core and shader from it at **600 MHz** (mux 001, /2), with AXI and AHB at 800 and 400 MHz from SYSTEM_PLL1; the register words, their sources and the order of the PLL's writes are in `docs/notes/imx8mn-gc-differences.md` section 6, and section 6.4 there lists what is not yet checked on the board (the PLL's lock, the muxes' switch, stability at 600 MHz).
 
 The device-tree clock list of the GPU node (`reg` = GPU AHB, `bus` = GPU bus root, `core` = GPU core root, `shader` = GPU shader) and of the GPUMIX domain (core root, shader, bus root, AHB) [L:imx8mn.dtsi:695-702,1271-1275] has four clocks like the 8M Plus's 3D node [L:imx8mp.dtsi:2207-2211].
 
@@ -106,15 +108,15 @@ The device-tree clock list of the GPU node (`reg` = GPU AHB, `bus` = GPU bus roo
 | Handshake bits | request bits **9 and 11** (NOC2GPUMIX, GPUMIX2NOC power-down request, active low), acknowledge bits **27 and 29** [L:gpcv2.c:179-182; RM:687-688; RM:605 example] | request bit 9, acknowledge bit 25 [L:gpcv2.c:190,197; T:gpc.rs:111-121] |
 | Other | `keep_clocks` set [L:gpcv2.c:1268] | GPUMIX `keep_clocks` set; GPU3D not [L:gpcv2.c:1029,1046-1054] |
 
-The ADB400 pair is two bridges on the 8M Nano (NOC2GPUMIX and GPUMIX2NOC, each with its own request and acknowledge) against one on the 8M Plus; the tree's `Adb { req, ack }` holds one pair (`T:gpc.rs:111-121`), so the 8M Nano needs two, or a mask of two bits.
+The ADB400 pair is two bridges on the 8M Nano (NOC2GPUMIX and GPUMIX2NOC, each with its own request and acknowledge) against one on the 8M Plus; the tree's `Adb { req, ack }` holds one pair (`T:gpc.rs:111-121`), so the 8M Nano got its own domain type: `PuDomain` in `driver/rust/src/soc/imx8mn/gpc.rs` lists the two request bits in the order they are raised (11, then 9) and holds both acknowledge bits as one mask.
 
-The reference manual's power-on example for the GPUMIX (RM 5.2.9.4 "Example Code 4", [RM:605]) is, in order: set the A53 mapping (`0xEC`); clock off `CCGR79`, `CCGR87`; trigger PDN (bit 7 of 0x104); to power on, trigger PUP (bit 7 of 0xF8); `CCGR87` and `CCGR79` on (value 0x02); **assert and release `SRC_GPU_RCR` bit 0**; set the handshake request bits 11 then 9 (power-down request cleared), waiting for the acknowledges in bits 29 and 27. The example is the GPU/DISP/HSIO flow of one chip; it differs from the tree's 8M Plus order (clocks, gates, GPUMIX, handshake, GPU3D: `T:power.rs:34-41`), and the tree's own module text says the 8M Plus RM states no such order. **To decide in the `soc-power` item**; the order for a cold GPU on the board is not read here.
+The reference manual's power-on example for the GPUMIX (RM 5.2.9.4 "Example Code 4", [RM:605]) is, in order: set the A53 mapping (`0xEC`); clock off `CCGR79`, `CCGR87`; trigger PDN (bit 7 of 0x104); to power on, trigger PUP (bit 7 of 0xF8); `CCGR87` and `CCGR79` on (value 0x02); **assert and release `SRC_GPU_RCR` bit 0**; set the handshake request bits 11 then 9 (power-down request cleared), waiting for the acknowledges in bits 29 and 27. The example is the GPU/DISP/HSIO flow of one chip; it differs from the tree's 8M Plus order (clocks, gates, GPUMIX, handshake, GPU3D: `T:power.rs:34-41`), and the tree's own module text says the 8M Plus RM states no such order. **Decided** since, in `driver/rust/src/soc/imx8mn/gpu_power.rs` (`power_on_marked`) and `driver/rust/src/soc/imx8mn/gpc.rs`: GPU PLL; the four clock roots; the gates CCGR87 then CCGR79; the GPUMIX power-up (A53 mapping, PUP trigger bit 7 awaited until it self-clears, `PCR` cleared, `PSR` cleared if it was set); the `SRC_GPU_RCR` pulse; the two handshake requests, bit 11 then bit 9, one write each; one wait for both acknowledges, bits 29 and 27 (a missing one is a warning, and the identity read decides); a 50 us settle. Clocks come before the domain as in Linux, not after it as in the example; the example's PDN trigger is not part of it. That a GPU starts this way from a powered-down GPUMIX is not shown here.
 
 There is **no BLK_CTRL for the GPU** on the 8M Nano: the generic i.MX8M block-control driver names no GPU domain and the 8M Nano's only block control in Linux's tree is the display one (`IMX8MN_DISPBLK_PD_*` in `imx8mn-power.h:11-14`) [L:drivers/pmdomain/imx/imx8m-blk-ctrl.c (no match for "gpu"); L:include/dt-bindings/power/imx8mn-power.h:11-14]. The 8M Plus's GPU path likewise has none in Linux (the tree's has none).
 
 ### 1.5 Reset
 
-The GPU has one reset on the 8M Nano, `GPU_RESET` (bit 0) of `SRC_GPU_RCR`, address 0x3039_0040 (RM section 6.5.4.8) [RM:875, RM:893]; the RM's GPUMIX example pulses it after the clocks are on [RM:605]. Linux's device tree carries no `resets` property on the GPU node on either SoC [L:imx8mn.dtsi:1267-1291; L:imx8mp.dtsi:2203-2218], and `power.rs` does no reset. Whether the 8M Plus has a GPU reset in its own SRC was not read. **To read on the board**: whether the GPU needs the pulse after a cold power-up (the `soc-power` item).
+The GPU has one reset on the 8M Nano, `GPU_RESET` (bit 0) of `SRC_GPU_RCR`, address 0x3039_0040 (RM section 6.5.4.8) [RM:875, RM:893]; the RM's GPUMIX example pulses it after the clocks are on [RM:605]. Linux's device tree carries no `resets` property on the GPU node on either SoC [L:imx8mn.dtsi:1267-1291; L:imx8mp.dtsi:2203-2218], and `power.rs` does no reset. Whether the 8M Plus has a GPU reset in its own SRC was not read. **Decided** for the code: `driver/rust/src/soc/imx8mn/gpu_power.rs` pulses it, held 5 us, between the GPUMIX power-up and the handshake, when it is given the SRC's base, which the board's power-on does by default (`CONFIG_YAKOGL_IMX8MN_GPU_SRC_RESET`, `driver/zephyr/lib/board/imx8mn/`). Whether a cold GPU needs the pulse is still **to read on the board**.
 
 ### 1.6 What NXP's kernel adds
 
@@ -279,14 +281,14 @@ Upstream Zephyr (commit `af17c0c8`) has `boards/nxp/imx8mn_evk` (`board.yml`: na
 
 The SoC include's UART2 and UART4 use compatible `nxp,imx-iuart`, the same as the 8M Plus include's [Z:nxp_mimx8mn_a53.dtsi:201-206,213-218]. Differences that touch a yakogl 8M Nano board: the console must be UART2 (the Zephyr board's UART4 is the Cortex-M's console on this EVK, section 2.3); the RAM section is not Zephyr's 1 MiB at 0x93C00000 but a region the loader and the GPU carve-out decide (a design question for the `zephyr-board` item, not decided here); the GPU and GPC nodes are the board's own, as the X2's are (a `yakogl` driver node with the GPU, GPC and CCM bases); and Zephyr has no runner for U-Boot, so the board file brings its own build row.
 
-## 6. What stays to be read on the board (not decided here)
+## 6. What the study left to read on the board, and what has answered it since
 
 | Question | Why open | Where it lands |
 |---|---|---|
-| GPU ChipRevision, CustomerID, EcoID and feature words | no source ties a revision to the 8M Nano; the survey read 0x6203 / 0x4 / 0 (row `gc7000ULN_v122`) and no feature word | `gc-profile` item confirms on first light |
-| `Streams`, line-width range, lane-z behaviour | measured values, not database bits | `gc-profile` |
-| Core clock: GPU PLL at 600 MHz, SYSTEM_PLL1 /2 at 400 MHz | the RM's 600 MHz maximum, two devices trees with two rates | `soc-power` |
-| Cold-boot order, the reset pulse, the two-bridge handshake | the RM's example is a different flow from the tree's | `soc-power` |
+| GPU ChipRevision, CustomerID, EcoID and feature words | no source ties a revision to the 8M Nano; the survey read 0x6203 / 0x4 / 0 (row `gc7000ULN_v122`) and no feature word | ids answered: `docs/notes/imx8mn-gc-differences.md` section 1, and the identity line of `tools/cts/log/2026-12-26-imx8mn-gltest-6fcd71dc/console.txt` (rev 0x6203, customer 0x4, eco 0); that console prints features, minor0 and minor1 only |
+| `Streams`, line-width range, lane-z behaviour | measured values, not database bits | line width and lane-z answered: `docs/notes/imx8mn-gc-differences.md` section 4.1; `Streams` still open (section 4.2 there) |
+| Core clock: GPU PLL at 600 MHz, SYSTEM_PLL1 /2 at 400 MHz | the RM's 600 MHz maximum, two devices trees with two rates | decided: GPU PLL 1200 MHz /2 = 600 MHz, `driver/rust/src/soc/imx8mn/gpu_power.rs`; `docs/notes/imx8mn-gc-differences.md` section 6 (6.4: not checked on the board) |
+| Cold-boot order, the reset pulse, the two-bridge handshake | the RM's example is a different flow from the tree's | decided: `driver/rust/src/soc/imx8mn/gpu_power.rs` (order and reset pulse) and `driver/rust/src/soc/imx8mn/gpc.rs` (GPUMIX power-up, handshake), section 1.4; a cold GPU start and the need for the pulse are not shown |
 | EVK variant (LPDDR4 or DDR4) | section 2.2 | label on the board |
 | Fuses: `SDP_DISABLE`, `BT_FUSE_SEL`, `FORCE_BT_FROM_FUSE` | not read by the survey | needs a board session with U-Boot's `fuse` command or Linux's OCOTP; read-only |
 | SW1101's present setting | the switches are not on the farm | a person, if a change is needed |
@@ -308,8 +310,8 @@ Parts of the tree: **profile** = `src/core/gpu/vivante/profile.rs`; **power and 
 | 8 | Root slices 3, 4, 24, 25, their offsets, and mux 010 / 001 for SYSTEM_PLL1: the same | RM:305,307; T:power.rs:61-65 | none (reuse `Root` data) |
 | 9 | One GPC domain (GPUMIX, PGC 23, block 0xDC0, trigger bit 7, mapping bit 9); no GPU3D domain | L:gpcv2.c:28,65,130,240,1257-1269; RM:608 | power and clocks (`soc::imx8mn::gpc`) |
 | 10 | GPC registers: PUP 0xF8, PDN 0x104, handshake 0x1FC, A53 mapping 0xEC (8M Plus 0xD8, 0xE4, 0x190, 0x1CC) | L:gpcv2.c:28,93-94,159; RM:605,610,612 | power and clocks |
-| 11 | Two ADB400 bridges, request bits 9 and 11, acknowledge bits 27 and 29 (8M Plus: one pair, 9 and 25) | L:gpcv2.c:179-182; RM:605,687-688 | power and clocks (`Adb` holds two pairs) |
-| 12 | GPU reset `SRC_GPU_RCR` 0x30390040 bit 0, pulsed in the RM's example; no reset in Linux's GPU node | RM:605,875,893; L:imx8mn.dtsi:1267-1291 | power and clocks (decide on the board) |
+| 11 | Two ADB400 bridges, request bits 9 and 11, acknowledge bits 27 and 29 (8M Plus: one pair, 9 and 25) | L:gpcv2.c:179-182; RM:605,687-688 | power and clocks (`PuDomain` in `driver/rust/src/soc/imx8mn/gpc.rs`, section 1.4) |
+| 12 | GPU reset `SRC_GPU_RCR` 0x30390040 bit 0, pulsed in the RM's example; no reset in Linux's GPU node | RM:605,875,893; L:imx8mn.dtsi:1267-1291 | power and clocks (pulsed by default, section 1.5; whether a cold GPU needs it: the board) |
 | 13 | No BLK_CTRL for the GPU | L:imx8m-blk-ctrl.c; L:imx8mn-power.h:11-14 | none |
 | 14 | NXP's galcore limits GPU addresses to 4 GiB for the 8M Nano (and not the 8M Plus) | N:gc_hal_kernel_platform_imx.c:1935-1938; RM:22,3342 | profile / runner (placement of the GPU carve-out below 0xC0000000) |
 | 15 | DRAM base 0x40000000 (same); EVK 2 GiB, ends 0xBFFFFFFF | RM:22; U:imx8mn_evk.h:52-54; L:imx8mn-evk.dtsi:38-41 | Zephyr board (memory node), runner (load addresses) |

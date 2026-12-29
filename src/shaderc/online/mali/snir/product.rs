@@ -641,6 +641,7 @@ pub(super) fn at_ssa_keyed<'r, 'a>(
     unsafe { sh.compact(mark) }?;
     let mark = sh.compact_mark();
     super::lower_vars_to_ssa::lower_vars_to_ssa(&mut sh)?;
+    sh.validate("nir_lower_vars_to_ssa");
     super::remove_dead_variables::remove_dead_variables(&mut sh, mode::FUNCTION_TEMP | mode::SHADER_TEMP)?;
     /* the translation's and the two passes' dead entries go before the
      * tables are packed (most of what the translation made: a value it
