@@ -23,14 +23,6 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
 //!   byte-equal to the reference in every region, the FAU words included.
-//! - [`REFUSED`]: the product and the path each refuse the program as a
-//!   gap or give Mesa's words (`mali_ref::unlowered_change`: the refusal
-//!   text is printed, never compared; the gap named is the product's when
-//!   written). These are the `atan(y, x)`
-//!   programs: the front end's shader NIR has no translation of Mesa's
-//!   `atan(y, x)` body at 16 bits (src/shaderc/online/nir/from_ir/call.rs,
-//!   "a call to a built-in of an overload whose Mesa body is not
-//!   translated").
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -53,22 +45,12 @@ const LOWERED: &[&str] = &[
     "deqp_fmares2_k11_atan_mediump_vec4",
     "deqp_kfold_k5_atan_mediump_vec2_vs",
     "deqp_snbody_atan_vs_mediump_vec4",
-];
-
-/// The old path's arithmetic gap (the vertex walk), the refusal a program
-/// the shader NIR path does not take keeps.
-const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
-
-/// The programs still refused, each with the product's gap: `atan(y, x)`
-/// of mediump operands, whose body the front end's shader NIR does not
-/// translate (from_ir/call.rs).
-const REFUSED: &[(&str, &str)] = &[
-    ("deqp_fmavs2_trig_atan2_mediump_float", ARITH),
-    ("deqp_fmavs2_trig_atan2_mediump_vec2", ARITH),
-    ("deqp_fmavs2_trig_atan2_mediump_vec3", ARITH),
-    ("deqp_fmavs2_trig_atan2_mediump_vec4", ARITH),
-    ("deqp_fmares2_k11_atan2_mediump_vec3", ARITH),
-    ("deqp_kfold_k5_atan2_mediump_vs", ARITH),
+    "deqp_fmavs2_trig_atan2_mediump_float",
+    "deqp_fmavs2_trig_atan2_mediump_vec2",
+    "deqp_fmavs2_trig_atan2_mediump_vec3",
+    "deqp_fmavs2_trig_atan2_mediump_vec4",
+    "deqp_fmares2_k11_atan2_mediump_vec3",
+    "deqp_kfold_k5_atan2_mediump_vs",
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
@@ -122,17 +104,6 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
             Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
             Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
         }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-#[test]
-fn each_refused_pair_stays_at_a_gap_or_gives_mesa_s_words() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for &(name, gap) in REFUSED {
-        bad.extend(mali_ref::unlowered_change(name, &mali_ref::outcome(name), mali_ref::Product::Equal, gap));
-        bad.extend(mali_ref::unlowered_change(name, &path_differences(name), mali_ref::Product::Equal, gap));
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

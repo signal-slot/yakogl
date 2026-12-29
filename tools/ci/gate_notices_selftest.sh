@@ -5,7 +5,9 @@
 # tools/ci/gate_notices.py on logs of check.sh's real line shapes
 # (tools/testdata/gate_notices/): a scoped run, a full run, a failed run, a
 # run without row times, a missing log, and the escaping of '%' and CR/LF.
-# A row that started and did not end is listed with its elapsed time.
+# A row that started and is not done is listed with its elapsed time; a row
+# answered by a recorded pass (no .ended) and the rows of a check.sh that a
+# row started are not.
 # gate-row: row: tools   gate notices: scope, failed rows and slowest rows from check.sh's log
 # gate-row: run: bash tools/ci/gate_notices_selftest.sh
 set -u
@@ -62,8 +64,18 @@ case "$out" in *'r12=12, r11=11, r10=10, r9=9, r8=8, r7=7, r6=6, r5=5, r4=4, r3=
 r="$t/run/tests-1/rows"; mkdir -p "$r"
 now=$(date +%s)
 echo "test    slow (tests/a.rs)" > "$r/1.label"; echo $((now - 3600)) > "$r/1.started"
-echo "fmt" > "$r/2.label"; echo $((now - 5)) > "$r/2.started"; echo $now > "$r/2.ended"
+echo "fmt" > "$r/2.label"; echo $((now - 5)) > "$r/2.started"; echo $now > "$r/2.ended"; : > "$r/2.done"
 out=$(GATE_NOTICES_ROWS="$t/run/*/rows" python3 -I tools/ci/gate_notices.py "$t/log" | grep gate-running-rows)
 case "$out" in '::notice title=gate-running-rows::test    slow (tests/a.rs)='36??) ;; *) echo "gate_notices_selftest: FAIL: running row: $out"; bad=1 ;; esac
+# The outer run of a check.sh that a row of it started: the nested run's rows
+# (its directory sorts first, by the smaller pid) are not the gate's, and a
+# row answered by a recorded pass has .done and no .ended (tools/gate/step.sh).
+o="$t/nest/tests-200/rows"; i="$t/nest/tests-100/rows"; mkdir -p "$o" "$i"
+row() { echo "$3" > "$1/$2.label"; echo $((now - $4)) > "$1/$2.started"; } # dir, n, label, age
+row "$o" 1 "tools   a self-test that runs check.sh" 3600
+row "$o" 2 "tools   answered by a recorded pass" 3000; : > "$o/2.done"
+row "$i" 1 "tools   the nested run's row" 600
+out=$(GATE_NOTICES_ROWS="$t/nest/*/rows" python3 -I tools/ci/gate_notices.py "$t/log" | grep gate-running-rows)
+case "$out" in '::notice title=gate-running-rows::tools   a self-test that runs check.sh='36??) ;; *) echo "gate_notices_selftest: FAIL: nested and recorded rows: $out"; bad=1 ;; esac
 [ "$bad" -eq 0 ] && echo "gate_notices_selftest: ok"
 exit "$bad"

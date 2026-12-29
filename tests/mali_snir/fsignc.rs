@@ -15,13 +15,9 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
 //!   byte-equal to the reference in every region, the FAU words included.
-//! - [`PATH_ONLY`]: the path gives Mesa's words; the product does not
-//!   reach the path yet (its classifier, snir/scope.rs, refuses the
-//!   stage); the product refuses the program as a gap or gives Mesa's
-//!   words (`mali_ref::unlowered_change`: the gap named is what refused it
-//!   when written, printed only).
-//! - [`REFUSED`]: the product and the path each refuse the program as a
-//!   gap or give Mesa's words (`mali_ref::unlowered_change`).
+//! - every other `deqp_fsignc_*` reference: Mesa's words or a refusal as a
+//!   gap, on the path and in the product (`mali_ref::unlisted_changes`,
+//!   which prints it).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -43,27 +39,11 @@ const LOWERED: &[&str] = &[
     "deqp_fsignc_allf_vertex_26",
     "deqp_fsignc_allf_vertex_28",
     "deqp_fsignc_allf_vertex_58",
+    "deqp_fsignc_trig_vertex_26",
+    "deqp_fsignc_trig_vertex_64",
+    "deqp_fsignc_trig_vertex_28",
+    "deqp_fsignc_allf_vertex_93",
 ];
-
-/// The product's gap of each program it still refuses (the old walk's).
-const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
-
-/// The programs the path compiles to Mesa's words while the product
-/// refuses them, each with the product's gap; why the product does not
-/// take the path, when the test was written, in the comment.
-const PATH_ONLY: &[(&str, &str)] = &[
-    ("deqp_fsignc_trig_vertex_26", ARITH),
-    /* scope::owns: a read of the local v_color has no precision class
-     * (Prec::Unknown) */
-    ("deqp_fsignc_trig_vertex_64", ARITH),
-    /* a flat varying: the path gives Mesa's words (compile_program takes
-     * it since flat-vary-b); the product's old walk still refuses it */
-    ("deqp_fsignc_trig_vertex_28", ARITH),
-];
-
-/// The programs still refused, each with the product's gap; the path's
-/// own step, when the test was written, in the comment.
-const REFUSED: &[(&str, &str)] = &[/* the path: a call to tan */ ("deqp_fsignc_allf_vertex_93", ARITH)];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
@@ -120,28 +100,11 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// A `deqp_fsignc_*` reference that [`LOWERED`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
 #[test]
-fn each_path_only_pair_is_mesa_s_words_on_the_path_and_stays_at_its_product_gap() {
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
     let _one = serial();
-    let mut bad = Vec::new();
-    for &(name, gap) in PATH_ONLY {
-        match path_differences(name) {
-            Ok(d) if d.is_empty() => {}
-            Ok(d) => bad.push(format!("{name}: the path differs:\n  {}", d.join("\n  "))),
-            Err(e) => bad.push(format!("{name}: the path refuses: {e}")),
-        }
-        bad.extend(mali_ref::unlowered_change(name, &mali_ref::outcome(name), mali_ref::Product::Equal, gap));
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-#[test]
-fn each_refused_pair_stays_at_a_gap_or_gives_mesa_s_words() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for &(name, gap) in REFUSED {
-        bad.extend(mali_ref::unlowered_change(name, &mali_ref::outcome(name), mali_ref::Product::Equal, gap));
-        bad.extend(mali_ref::unlowered_change(name, &path_differences(name), mali_ref::Product::Equal, "the path"));
-    }
+    let bad = mali_ref::unlisted_changes("deqp_fsignc_", LOWERED, &[], path_differences, mali_ref::outcome);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

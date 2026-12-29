@@ -93,6 +93,28 @@ refused "a header without the commit" "$work/t.txt" am62p "$work/console.txt" "$
 refused "a header without the record" "$work/t.txt" am62p "$work/console.txt" "${acommon[@]}" --header-text "commit 0123abcd"
 refused "a short commit" "$work/t.txt" imx8mp "$work/console.txt" --commit 0123ab --record records/imx8mp/test-run
 refused "a record not under records/" "$work/t.txt" imx8mp "$work/console.txt" --commit 0123abcd --record elsewhere/test-run
+# a committed slice as the record: accepted when it exists, in the header, the rows and common-tally.py
+slice=tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+shdr="looked at on HDMI, commit 0123abcd, $slice."
+scommon=(--commit 0123abcd --record "$slice")
+if py "$work/t.txt" am62p "$work/console.txt" "${scommon[@]}" --header-text "$shdr" --out "$work/sl.txt" 2> "$work/err" \
+   && [ "$(grep '^am62p | ' "$work/sl.txt" | grep -c " | 0123abcd | $slice\$")" = "$ncol" ] \
+   && py "$work/sl.txt" am62p --check > /dev/null 2>&1; then ok "a console run with an existing slice as its record"
+else bad "a console run with an existing slice as its record"; cat "$work/err"; fi
+if python3 -I -c 'import importlib.util as u, sys
+s = u.spec_from_file_location("ct", sys.argv[1]); m = u.module_from_spec(s); s.loader.exec_module(m)
+sys.exit(0 if len(m.read_picture_table(sys.argv[2])["columns"]["am62p"]) == int(sys.argv[3]) else 1)' \
+   "$here/common-tally.py" "$work/sl.txt" "$ncol"; then ok "common-tally.py reads rows with a slice record"
+else bad "common-tally.py reads rows with a slice record"; fi
+gone=tools/cts/log/2026-01-01-none-glmark2-0123abcd
+refused "a slice that does not exist" "$work/t.txt" am62p "$work/console.txt" --commit 0123abcd --record "$gone" \
+    --header-text "0123abcd, $gone"
+refused "a header naming a slice that does not exist" "$work/t.txt" am62p "$work/console.txt" "${acommon[@]}" \
+    --header-text "$ahdr, $gone"
+refused "a path inside a slice" "$work/t.txt" am62p "$work/console.txt" --commit 0123abcd --record "$slice/console.txt" \
+    --header-text "0123abcd, $slice/console.txt"
+sed "s#$slice\$#$gone#" "$work/sl.txt" > "$work/slgone.txt"
+refused "--check on rows whose slice does not exist" "$work/slgone.txt" am62p --check
 # the imx8mp header rules (c3 order, X2 named, probe source named, no "NOT looked at by eye")
 for case in "without X2|looked at by eye, commit 0123abcd, records/imx8mp/test-run, framebuffer probes" \
             "without the probe source|looked at by eye on the X2, commit 0123abcd, records/imx8mp/test-run" \

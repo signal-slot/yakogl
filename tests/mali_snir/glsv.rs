@@ -15,14 +15,10 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
 //!   byte-equal to the reference in every region, the FAU words included.
-//! - [`PATH_REFUSED`]: the product gives Mesa's words (through the old
-//!   walks); the path refuses the program as a gap, or gives Mesa's words.
-//! - [`OPEN`]: the path refuses the program as a gap, or gives Mesa's
-//!   words; the product gives any words or a gap (it differed from Mesa's
-//!   words or refused when written).
-//!
-//! Both through `mali_ref::unlowered_change`: a refusal is printed, never
-//! compared.
+//! - every other `deqp_glsv_*` reference: Mesa's words or a refusal as a
+//!   gap, on the path and in the product (`mali_ref::unlisted_changes`,
+//!   which prints it).
+//!   The product of a [`DIFFERS`] one may be other words.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -45,28 +41,12 @@ const LOWERED: &[&str] = &[
     /* a look-up that reads a local, grafted (glsl_ir.rs `grafts`) */
     "deqp_glsv_jellyfish",
     "deqp_glsv_shadow",
-];
-
-/// The programs the product compiles to Mesa's words that the path still
-/// refuses; its step, when the test was written, in the comment.
-const PATH_REFUSED: &[&str] = &[];
-
-/// The programs the path refuses whose product is not Mesa's words; the
-/// path's step and the product's state, when the test was written, in the
-/// comment.
-const OPEN: &[&str] = &[
-    /* the path: a mediump matrix product; the product: the fragment
-     * program two words longer */
     "deqp_glsv_bump_normals",
-    /* the path: a call to distance, faceforward or refract with a
-     * constant argument; the product: the fragment program one word
-     * longer */
-    "deqp_glsv_refract",
-    /* the path: a grafted local read by a matrix product; the product
-     * refuses (a gl_FragColor lane other than the varying's own lane or a
-     * constant) */
-    "deqp_glsv_terrain",
 ];
+
+/// The programs whose product was measured to be other words than Mesa's
+/// (the old walks'): not compared.
+const DIFFERS: &[&str] = &["deqp_glsv_refract"];
 
 /// The refusal this file's references were made for.
 const SHARED_ARGUMENT: &str = "a built-in's argument with a shared value";
@@ -107,18 +87,12 @@ fn serial() -> yakogl::shaderc::online::store::Serial {
     yakogl::shaderc::online::store::test_lock()
 }
 
-/// The path refuses `name` as a gap (printed) or gives Mesa's words; a
-/// program it compiles to other words is in `bad`.
-fn path_stays_or_matches(name: &str, bad: &mut Vec<String>) {
-    bad.extend(mali_ref::unlowered_change(name, &path_differences(name), mali_ref::Product::Equal, "the path"));
-}
-
 #[test]
 fn no_pair_is_refused_at_a_shared_argument_value() {
     let _one = serial();
     let mut bad = Vec::new();
-    for &name in LOWERED.iter().chain(PATH_REFUSED).chain(OPEN) {
-        if let Err(e) = path_differences(name) {
+    for name in mali_ref::on_disk("deqp_glsv_") {
+        if let Err(e) = path_differences(&name) {
             if e.contains(SHARED_ARGUMENT) {
                 bad.push(format!("{name}: the path refuses: {e}"));
             }
@@ -146,33 +120,11 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// A `deqp_glsv_*` reference that [`LOWERED`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
 #[test]
-fn each_path_refused_pair_is_mesa_s_words_in_the_product() {
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
     let _one = serial();
-    let mut bad = Vec::new();
-    for &name in PATH_REFUSED {
-        match mali_ref::outcome(name) {
-            Ok(d) if d.is_empty() => {}
-            Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
-            Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
-        }
-        path_stays_or_matches(name, &mut bad);
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-#[test]
-fn each_open_pair_stays_refused_on_the_path_or_gives_mesa_s_words() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for &name in OPEN {
-        bad.extend(mali_ref::unlowered_change(
-            name,
-            &mali_ref::outcome(name),
-            mali_ref::Product::Differs,
-            "the product",
-        ));
-        path_stays_or_matches(name, &mut bad);
-    }
+    let bad = mali_ref::unlisted_changes("deqp_glsv_", LOWERED, DIFFERS, path_differences, mali_ref::outcome);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

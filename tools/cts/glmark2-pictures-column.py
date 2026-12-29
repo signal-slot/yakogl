@@ -5,7 +5,7 @@ r"""Replace one column of tools/cts/glmark2-pictures.txt from glmark2 runs.
 
 Usage:
   glmark2-pictures-column.py <table> <column> <console log or run dir>
-      --commit <8 hex> --record records/<board>/<name> [--header-text <text>]
+      --commit <8 hex> --record <record> [--header-text <text>]
       [--out <file> | --in-place] [--check]
   glmark2-pictures-column.py <table> <column> --check
   glmark2-pictures-column.py <table> <column> --dumps <records dir>
@@ -15,8 +15,9 @@ Usage:
 A row of a column is
   <column> | <scene> | <picture value> | <8-hex commit> | records/<board>/<name>
 The last two fields are the row's provenance: the origin/main commit of the
-image that drew the picture and the record (gitignored, on the machine that
-made it) it was read from. A row without them is from a run made before rows
+image that drew the picture and the record it was read from: a
+records/<board>/<name> (gitignored, on the machine that made it) or a committed
+slice tools/cts/log/<slice>, which must exist in this checkout. A row without them is from a run made before rows
 carried their provenance (the imx8mp rows of 445c5653): an old row. Every row
 still starts with "<column> | ". Records are never copied between machines, so
 each board session fills only its own rows; the imx8mp header is then written
@@ -28,7 +29,8 @@ itself). They must be exactly the 33 default scenes, in the order of the
 table's host column (of the existing column when the table has no host
 column), each once; each gets --commit and --record as its provenance. For a
 column other than imx8mp --header-text is required and replaces the column's
-single "# <column>:" header (it must name the commit and the record). For
+single "# <column>:" header (it must name the commit and the record). The column
+must already have its header and 33 lines (a new column is seeded by hand). For
 imx8mp --header-text is refused: the header comes from the rows (--header)
 and is kept here. Every other line is kept byte for byte. Without --out and
 --in-place the new table goes to stdout.
@@ -58,9 +60,10 @@ scenes and records it covers. Run it only when the by-eye verdicts of every
 scene are in docs/notes/imx8mp-glmark2-pictures-by-eye.md.
 
 Refused (exit 1): a header text without the commit and the record, a commit
-that is not 8 hex digits, a record that is not under records/, a missing,
+that is not 8 hex digits, a record that is neither under records/ nor an
+existing tools/cts/log/<slice>, a missing,
 extra or duplicate scene, a scene out of order, a row whose provenance is not
-"<8 hex> | records/...", and any text (header or line) matching the redaction
+"<8 hex> | <record>", and any text (header or line) matching the redaction
 regex
   ([0-9]{1,3}\.){3}[0-9]{1,3}|/home/|/dev/tty|/Users/
 
@@ -70,7 +73,7 @@ by eye", say "X2" (measured on the Armadillo-X2) and name the probe source
 ("framebuffer" for UART values, "KVM-approximate" for KVM screenshots).
 
 --check validates the column of an existing table only: 33 lines in the host
-column's order, one header with an 8-hex commit and a records/ path, each
+column's order, one header with an 8-hex commit and a record, each
 row's provenance when it has one, nothing matching the redaction regex. It
 prints the state; exit 0 when it is sound, 1 when not. Exit 2 for a usage
 error or a run with no picture lines.
@@ -83,11 +86,13 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))  # the checkout's root: slice paths are relative to it
 TALLY = os.path.join(HERE, "common-tally.py")
 SCENES = 33
 REDACT_RE = re.compile(r"([0-9]{1,3}\.){3}[0-9]{1,3}|/home/|/dev/tty|/Users/")
 COMMIT_RE = re.compile(r"(?<![0-9a-f])[0-9a-f]{8}(?![0-9a-f])")
 RECORD_RE = re.compile(r"records/[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]*[A-Za-z0-9_-]")
+SLICE_RE = re.compile(r"tools/cts/log/[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_-])?")
 SHA8_RE = re.compile(r"[0-9a-f]{8}")
 META_COMMIT_RE = re.compile(r"^commit=([0-9a-f]{8,40})\s*$", re.M)
 
@@ -126,6 +131,13 @@ def dump_row(png_path, scene):
     pr = ", ".join("%s %s" % (n, p.hex() + "ff") for n, p in zip(("c", "tl", "tr", "bl", "br"), probes))
     return "%dx%d; probes %s; crc16 %04x, crc16q %04x; mean %d %d %d; black %s" % (
         w, h, pr, crc, crcq, mean[0], mean[1], mean[2], "yes" if black else "no")
+
+
+def is_record(text):
+    """records/<board>/<name>, or a committed slice tools/cts/log/<slice> that exists"""
+    if RECORD_RE.fullmatch(text):
+        return True
+    return bool(SLICE_RE.fullmatch(text)) and os.path.isdir(os.path.join(ROOT, text))
 
 
 def make_row(column, scene, value, commit, record):
@@ -202,8 +214,9 @@ def row_parts(line):
     if len(parts) == 5:
         if not SHA8_RE.fullmatch(parts[3]):
             raise Refused("row of %s: provenance commit %r is not 8 hex digits" % (parts[1], parts[3]))
-        if not RECORD_RE.fullmatch(parts[4]):
-            raise Refused("row of %s: provenance record %r is not records/<board>/<name>" % (parts[1], parts[4]))
+        if not is_record(parts[4]):
+            raise Refused("row of %s: provenance record %r is not records/<board>/<name> or an existing "
+                          "tools/cts/log/<slice>" % (parts[1], parts[4]))
         return parts[0], parts[1], parts[2], (parts[3], parts[4])
     raise Refused("a row is not '<column> | <scene> | <value>[ | <commit> | <record>]': %s" % line[:80])
 
@@ -229,8 +242,12 @@ def check_header(header, column):
     redaction(header, "the header")
     if not COMMIT_RE.search(text):
         raise Refused("the header has no 8-hex commit")
-    if not RECORD_RE.search(text):
-        raise Refused("the header has no records/ path")
+    slices = SLICE_RE.findall(text)
+    for s in slices:
+        if not is_record(s):
+            raise Refused("the header names a slice that does not exist: %s" % s)
+    if not slices and not RECORD_RE.search(text):
+        raise Refused("the header has no records/ or tools/cts/log/ path")
 
 
 C3_RE = re.compile(r"^# imx8mp: .*looked at by eye.*[0-9a-f]{8}.*records/imx8mp/")
@@ -435,8 +452,8 @@ def main(argv):
         if column != "imx8mp" and "--header-text" not in opt:
             usage("--header-text is required")
         commit, record = override, opt["--record"]
-        if not RECORD_RE.fullmatch(record):
-            raise Refused("--record is not records/<board>/<name>")
+        if not is_record(record):
+            raise Refused("--record is not records/<board>/<name> or an existing tools/cts/log/<slice>")
         redaction(record, "the record")
         head, rows = column_parts(lines, column)
         if len(head) != 1:
