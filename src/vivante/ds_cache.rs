@@ -1333,9 +1333,8 @@ pub fn depth_view(id: u32, guard: usize, kick: u32) -> Option<(u64, u32, u32)> {
 }
 
 /// [`depth_view`] with the depth plane's generation (`DsKey::depth_gen`)
-/// fourth: what the RS copy of dtpu mode 3 (depth_sample.rs,
-/// `depth_copy::CopyPool`) keys its buffer by, so a respecified texture
-/// never samples the copy of its old contents.
+/// fourth, so a caller can tell a respecified texture's new contents from
+/// its old ones.
 pub fn depth_view_gen(id: u32, guard: usize, kick: u32) -> Option<(u64, u32, u32, u32)> {
     let mine = |k: Option<PlaneKey>| k.is_some_and(|k| k.id == id && k.scale == 1 && k.plane == DEPTH as u8);
     let e = cache()

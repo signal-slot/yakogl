@@ -1,0 +1,1186 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of the gl_test image GT (list B) at e2ca75f9 built with common-images.sh --cases and the record knob (V3D 7.1, 63 cases: 120,121,122,123,126,128,129,130,131,132,133,134,135,136,137,140,141,142,145,148,149,150,162,164,165,166,167,168,169,171,173,174,175,176,181,182,183,184,185,186,187,188,189,190,191,192,193,194,195,196,197,198,199,200,201,202,203,204,205,206,207,208,180; CONFIG_V3D_GL_TEST_RECORD_AT_S=180, CONFIG_V3D_GL_TEST_HOLD_S=290; each line carries the UTC time board.sh read it from the console file): the Zephyr part of the record, from the board layer's first line to the record end; the boot loader's lines are left out
+08:09:01 board: watchdog armed
+08:09:01 board: PM watchdog resets the SoC ~300 s after boot (tryboot -> Linux)
+08:09:01 *** Booting Zephyr OS build af17c0c8aa2a ***
+08:09:01 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+08:09:01 v3d_gl_test: build e2ca75f98 (the record at the end or at 180 s)
+08:09:01 board: PM watchdog resets the SoC ~300 s after boot (tryboot -> Linux)
+08:09:01 V3D clock 500000000 -> 960000000 Hz (0)
+08:09:01 v3d_gl_test: the list 120,121,122,123,126,128,129,130,131,132,133,134,135,136,137,140,141,142,145,148,149,150,162,164,165,166,167,168,169,171,173,174,175,176,181,182,183,184,185,186,187,188,189,190,191,192,193,194,195,196,197,198,199,200,201,202,203,204,205,206,207,208,180 (63 cases) on one context
+08:09:01 gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+08:09:01 osal(v3d71): PM watchdog armed (8027 ms left of its period)
+08:09:01 I: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes
+08:09:01 I: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664
+08:09:01 osal(v3d71): V3D 7.1, 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes (identify 0)
+08:09:01 osal(v3d71): ready: carve-out 48 MiB at phys 0x1f51000, GPU VA 0x181000..0x3100000
+08:09:01 yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+08:09:01 yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+08:09:01 gl_test:   uniidxg: fcols[fidx], texld between the movar and the read (32,32) = 0xff4d3319  want 0xff4d331a  ok  [check 1]
+08:09:01 gl_test: case 120 uniidxg: PASS
+08:09:01 gl_test:   uniidxh: fcols[fidx], texld after the read (32,32) = 0xff4d3319  want 0xff4d331a  ok  [check 1]
+08:09:01 gl_test: case 121 uniidxh: PASS
+08:09:01 gl_test:   uniidxi: fcols[fidx], texld before the movar (32,32) = 0xff4d3319  want 0xff4d331a  ok  [check 1]
+08:09:01 gl_test: case 122 uniidxi: PASS
+08:09:01 yakogl/v3d: depth and stencil apart (by renderbuffer)
+08:09:01 gl_test: zsapart: fbo 0 incomplete
+08:09:01 gl_test: zsapart: the recreate fbo is incomplete
+08:09:01 gl_test: zsapart: fbo 0 incomplete
+08:09:01 gl_test: zsapart: the recreate fbo is incomplete
+08:09:01 gl_test: case 123 zsapart: FAIL
+08:09:01 gl_test: case 126 etcmip: PASS
+08:09:01 gl_test:   uniidxj: fcols[fidx].ba beside a varying's rg (32,32) = 0xff99ffff  want 0xff99ffff  ok  [check 1]
+08:09:01 gl_test: case 128 uniidxj: PASS
+08:09:01 gl_test: vstexlod pass 0, constant coordinate and lod (one level, VS): 64 of 64 points right, 0 pixels between them not black
+08:09:01 gl_test: vstexlod pass 1, the control (one level, VS): 64 of 64 points right, 0 pixels between them not black
+08:09:01 gl_test: vstexlod pass 2, lod 0.00 NEAREST (level 0) (VS, unit 0): 64 of 64 points right, 0 pixels between them not black
+08:09:01 gl_test: vstexlod pass 3, lod 1.00 NEAREST (level 0) (VS, unit 0): 64 of 64 points right, 0 pixels between them not black
+08:09:01 gl_test: vstexlod pass 4, lod 2.00 NEAREST (level 0) (VS, unit 0): 64 of 64 points right, 0 pixels between them not black
+08:09:01 gl_test: vstexlod pass 5, lod 0.00 mipmap (VS, unit 0): 64 of 64 points right, 0 pixels between them not black
+08:09:01 gl_test: vstexlod pass 6, lod 1.00 mipmap (VS, unit 0): 64 of 64 points right, 0 pixels between them not black
+08:09:01 gl_test: vstexlod pass 7, lod 2.00 mipmap (VS, unit 0): 64 of 64 points right, 0 pixels between them not black
+08:09:01 gl_test: vstexlod pass 8, lod -1.74 mipmap (VS, unit 0): 64 of 64 points right, 0 pixels between them not black
+08:09:01 gl_test: vstexlod pass 9, lod -1.74 NEAREST (level 0) (VS, unit 0): 64 of 64 points right, 0 pixels between them not black
+08:09:01 gl_test: vstexlod pass 10, unit 1 (FS, the other texture): 64 of 64 points right, 0 pixels between them not black
+08:09:01 gl_test: vstexlod pass 11: dEQP's grid
+08:09:01 yakogl/v3d71: a draw's arrays outgrew the job's data arena (193548 bytes): staged in GPU memory of its own
+08:09:01 gl_test: vstexlod grid (dEQP's 127x127, 1225804 bytes of client arrays, one draw): 0 of 4096 pixels wrong
+08:09:01 gl_test: case 129 vstexlod: PASS
+08:09:01 gl_test: allfeat3 rsg's pair, window: 0 of 4096 pixels differ; R 255..255 G 207..207 B 143..143 A 199..199 (want 255 207 143 199; alpha judged)
+08:09:01 gl_test: allfeat3 rsg's pair, fbo at (119, 7): 0 of 4096 pixels differ; R 255..255 G 207..207 B 143..143 A 199..199 (want 255 207 143 199; alpha judged)
+08:09:01 gl_test: allfeat3 the literal, window: 0 of 4096 pixels differ; R 255..255 G 207..207 B 143..143 A 199..199 (want 255 207 143 199; alpha judged)
+08:09:01 gl_test: allfeat3 the literal, fbo at (119, 7): 0 of 4096 pixels differ; R 255..255 G 207..207 B 143..143 A 199..199 (want 255 207 143 199; alpha judged)
+08:09:01 gl_test: allfeat3 through a varying, window: 0 of 4096 pixels differ; R 255..255 G 207..207 B 143..143 A 199..199 (want 255 207 143 199; alpha judged)
+08:09:01 gl_test: allfeat3 through a varying, fbo at (119, 7): 0 of 4096 pixels differ; R 255..255 G 207..207 B 143..143 A 199..199 (want 255 207 143 199; alpha judged)
+08:09:01 gl_test: case 130 allfeat3: PASS
+08:09:01 gl_test: allfeat1 rsg's pair, window: 0 of 4096 pixels differ; R 126..126 G 126..126 B 0..0 A 255..255 (want 126 126 0 255; alpha judged)
+08:09:01 gl_test: allfeat1 rsg's pair, fbo at (78, 15): 0 of 4096 pixels differ; R 126..126 G 126..126 B 0..0 A 255..255 (want 126 126 0 255; alpha judged)
+08:09:01 yakogl: program 12 has no uniform 'f'
+08:09:01 gl_test: allfeat1 the literal (1.0, 0.5), window: 0 of 4096 pixels differ; R 126..126 G 126..126 B 0..0 A 255..255 (want 126 126 0 255; alpha judged)
+08:09:01 gl_test: allfeat1 the literal (1.0, 0.5), fbo at (78, 15): 0 of 4096 pixels differ; R 126..126 G 126..126 B 0..0 A 255..255 (want 126 126 0 255; alpha judged)
+08:09:01 yakogl: program 12 has no uniform 'f'
+08:09:01 gl_test: allfeat1 the centre (0.5, 0.5), window: 0 of 4096 pixels differ; R 1..1 G 1..1 B 1..1 A 254..254 (want 1 1 1 254; alpha judged)
+08:09:01 gl_test: allfeat1 the centre (0.5, 0.5), fbo at (78, 15): 0 of 4096 pixels differ; R 1..1 G 1..1 B 1..1 A 254..254 (want 1 1 1 254; alpha judged)
+08:09:01 gl_test: case 131 allfeat1: PASS
+08:09:01 gl_test: narrowla arm 0 (this GPU's store)
+08:09:01 gl_test:   narrowla L8     0 of 4096 pixels wrong
+08:09:01 gl_test:   narrowla A8     0 of 4096 pixels wrong
+08:09:01 gl_test:   narrowla LA8    0 of 4096 pixels wrong
+08:09:01 gl_test:   narrowla mip    0 of 16 pixels not level 1 (0xffc8c8c8 at the corner)
+08:09:01 gl_test:   narrowla fail mask           = 0  want 0  ok  [check 1]
+08:09:01 gl_test: case 132 narrowla: PASS
+08:09:01 tex_cubemip controls: 42 reference colours accepted, 78 wrong-level colours rejected, 0 exceptions; the check can tell them apart
+08:09:01 tex_cubemip +X NEAREST_MIPMAP_NEAREST 38x38: LOD -0.26..0.26, levels 0..0; 0 of 1444 pixels invalid; centre 255,0,255 reads +X level 0 (off 0); PASS
+08:09:01 tex_cubemip +X NEAREST_MIPMAP_NEAREST 19x19: LOD 0.73..1.26, levels 1..1; 0 of 361 pixels invalid; centre 255,42,213 reads +X level 1 (off 0); PASS
+08:09:01 tex_cubemip +X NEAREST_MIPMAP_NEAREST 9x9: LOD 1.81..2.34, levels 2..2; 0 of 81 pixels invalid; centre 255,84,171 reads +X level 2 (off 0); PASS
+08:09:01 tex_cubemip +X NEAREST_MIPMAP_NEAREST 5x5: LOD 2.66..3.19, levels 3..3; 0 of 25 pixels invalid; centre 255,126,129 reads +X level 3 (off 0); PASS
+08:09:01 tex_cubemip +X NEAREST_MIPMAP_NEAREST 4x4: LOD 3.73..4.26, levels 4..4; 0 of 16 pixels invalid; centre 255,168,87 reads +X level 4 (off 0); PASS
+08:09:01 tex_cubemip +X LINEAR_MIPMAP_LINEAR 14x14: LOD 1.17..1.70, levels 1..2 blended; 0 of 196 pixels invalid; centre 255,50,205 reads -Z level 5 (off 5); PASS
+08:09:01 tex_cubemip +X LINEAR_MIPMAP_LINEAR 7x7: LOD 2.17..2.70, levels 2..3 blended; 0 of 49 pixels invalid; centre 255,92,163 reads -Z level 4 (off 5); PASS
+08:09:01 tex_cubemip -X NEAREST_MIPMAP_NEAREST 38x38: LOD -0.26..0.26, levels 0..0; 0 of 1444 pixels invalid; centre 0,255,255 reads -X level 0 (off 0); PASS
+08:09:01 tex_cubemip -X NEAREST_MIPMAP_NEAREST 19x19: LOD 0.73..1.26, levels 1..1; 0 of 361 pixels invalid; centre 42,213,255 reads -X level 1 (off 0); PASS
+08:09:01 tex_cubemip -X NEAREST_MIPMAP_NEAREST 9x9: LOD 1.81..2.34, levels 2..2; 0 of 81 pixels invalid; centre 84,171,255 reads -X level 2 (off 0); PASS
+08:09:01 tex_cubemip -X NEAREST_MIPMAP_NEAREST 5x5: LOD 2.66..3.19, levels 3..3; 0 of 25 pixels invalid; centre 126,129,255 reads -X level 3 (off 0); PASS
+08:09:01 tex_cubemip -X NEAREST_MIPMAP_NEAREST 4x4: LOD 3.73..4.26, levels 4..4; 0 of 16 pixels invalid; centre 168,87,255 reads -X level 4 (off 0); PASS
+08:09:01 tex_cubemip -X LINEAR_MIPMAP_LINEAR 14x14: LOD 1.17..1.70, levels 1..2 blended; 0 of 196 pixels invalid; centre 50,205,255 reads +Y level 5 (off 5); PASS
+08:09:01 tex_cubemip -X LINEAR_MIPMAP_LINEAR 7x7: LOD 2.17..2.70, levels 2..3 blended; 0 of 49 pixels invalid; centre 92,163,255 reads +Y level 4 (off 5); PASS
+08:09:01 tex_cubemip +Y NEAREST_MIPMAP_NEAREST 38x38: LOD -0.26..0.26, levels 0..0; 0 of 1444 pixels invalid; centre 255,0,255 reads +X level 0 (off 0); PASS
+08:09:01 tex_cubemip +Y NEAREST_MIPMAP_NEAREST 19x19: LOD 0.73..1.26, levels 1..1; 0 of 361 pixels invalid; centre 213,42,255 reads +Y level 1 (off 0); PASS
+08:09:01 tex_cubemip +Y NEAREST_MIPMAP_NEAREST 9x9: LOD 1.81..2.34, levels 2..2; 0 of 81 pixels invalid; centre 171,84,255 reads +Y level 2 (off 0); PASS
+08:09:01 tex_cubemip +Y NEAREST_MIPMAP_NEAREST 5x5: LOD 2.66..3.19, levels 3..3; 0 of 25 pixels invalid; centre 129,126,255 reads +Y level 3 (off 0); PASS
+08:09:01 tex_cubemip +Y NEAREST_MIPMAP_NEAREST 4x4: LOD 3.73..4.26, levels 4..4; 0 of 16 pixels invalid; centre 87,168,255 reads +Y level 4 (off 0); PASS
+08:09:01 tex_cubemip +Y LINEAR_MIPMAP_LINEAR 14x14: LOD 1.17..1.70, levels 1..2 blended; 0 of 196 pixels invalid; centre 205,50,255 reads -X level 5 (off 5); PASS
+08:09:01 tex_cubemip +Y LINEAR_MIPMAP_LINEAR 7x7: LOD 2.17..2.70, levels 2..3 blended; 0 of 49 pixels invalid; centre 163,92,255 reads -X level 4 (off 5); PASS
+08:09:01 tex_cubemip -Y NEAREST_MIPMAP_NEAREST 38x38: LOD -0.26..0.26, levels 0..0; 0 of 1444 pixels invalid; centre 255,255,0 reads -Y level 0 (off 0); PASS
+08:09:01 tex_cubemip -Y NEAREST_MIPMAP_NEAREST 19x19: LOD 0.73..1.26, levels 1..1; 0 of 361 pixels invalid; centre 213,255,42 reads -Y level 1 (off 0); PASS
+08:09:01 tex_cubemip -Y NEAREST_MIPMAP_NEAREST 9x9: LOD 1.81..2.34, levels 2..2; 0 of 81 pixels invalid; centre 171,255,84 reads -Y level 2 (off 0); PASS
+08:09:01 tex_cubemip -Y NEAREST_MIPMAP_NEAREST 5x5: LOD 2.66..3.19, levels 3..3; 0 of 25 pixels invalid; centre 129,255,126 reads -Y level 3 (off 0); PASS
+08:09:01 tex_cubemip -Y NEAREST_MIPMAP_NEAREST 4x4: LOD 3.73..4.26, levels 4..4; 0 of 16 pixels invalid; centre 87,255,168 reads -Y level 4 (off 0); PASS
+08:09:01 tex_cubemip -Y LINEAR_MIPMAP_LINEAR 14x14: LOD 1.17..1.70, levels 1..2 blended; 0 of 196 pixels invalid; centre 205,255,50 reads +Z level 5 (off 5); PASS
+08:10:18 tex_cubemip -Y LINEAR_MIPMAP_LINEAR 7x7: LOD 2.17..2.70, levels 2..3 blended; 0 of 49 pixels invalid; centre 163,255,92 reads +Z level 4 (off 5); PASS
+08:10:18 tex_cubemip +Z NEAREST_MIPMAP_NEAREST 38x38: LOD -0.26..0.26, levels 0..0; 0 of 1444 pixels invalid; centre 0,255,255 reads -X level 0 (off 0); PASS
+08:10:18 tex_cubemip +Z NEAREST_MIPMAP_NEAREST 19x19: LOD 0.73..1.26, levels 1..1; 0 of 361 pixels invalid; centre 42,255,213 reads +Z level 1 (off 0); PASS
+08:10:18 tex_cubemip +Z NEAREST_MIPMAP_NEAREST 9x9: LOD 1.81..2.34, levels 2..2; 0 of 81 pixels invalid; centre 84,255,171 reads +Z level 2 (off 0); PASS
+08:10:18 tex_cubemip +Z NEAREST_MIPMAP_NEAREST 5x5: LOD 2.66..3.19, levels 3..3; 0 of 25 pixels invalid; centre 126,255,129 reads +Z level 3 (off 0); PASS
+08:10:18 tex_cubemip +Z NEAREST_MIPMAP_NEAREST 4x4: LOD 3.73..4.26, levels 4..4; 0 of 16 pixels invalid; centre 168,255,87 reads +Z level 4 (off 0); PASS
+08:10:18 tex_cubemip +Z LINEAR_MIPMAP_LINEAR 14x14: LOD 1.17..1.70, levels 1..2 blended; 0 of 196 pixels invalid; centre 50,255,205 reads -Y level 5 (off 5); PASS
+08:10:18 tex_cubemip +Z LINEAR_MIPMAP_LINEAR 7x7: LOD 2.17..2.70, levels 2..3 blended; 0 of 49 pixels invalid; centre 92,255,163 reads -Y level 4 (off 5); PASS
+08:10:18 tex_cubemip -Z NEAREST_MIPMAP_NEAREST 38x38: LOD -0.26..0.26, levels 0..0; 0 of 1444 pixels invalid; centre 255,255,0 reads -Y level 0 (off 0); PASS
+08:10:18 tex_cubemip -Z NEAREST_MIPMAP_NEAREST 19x19: LOD 0.73..1.26, levels 1..1; 0 of 361 pixels invalid; centre 255,213,42 reads -Z level 1 (off 0); PASS
+08:10:18 tex_cubemip -Z NEAREST_MIPMAP_NEAREST 9x9: LOD 1.81..2.34, levels 2..2; 0 of 81 pixels invalid; centre 255,171,84 reads -Z level 2 (off 0); PASS
+08:10:18 tex_cubemip -Z NEAREST_MIPMAP_NEAREST 5x5: LOD 2.66..3.19, levels 3..3; 0 of 25 pixels invalid; centre 255,129,126 reads -Z level 3 (off 0); PASS
+08:10:18 tex_cubemip -Z NEAREST_MIPMAP_NEAREST 4x4: LOD 3.73..4.26, levels 4..4; 0 of 16 pixels invalid; centre 255,87,168 reads -Z level 4 (off 0); PASS
+08:10:18 tex_cubemip -Z LINEAR_MIPMAP_LINEAR 14x14: LOD 1.17..1.70, levels 1..2 blended; 0 of 196 pixels invalid; centre 255,205,50 reads +X level 5 (off 5); PASS
+08:10:18 tex_cubemip -Z LINEAR_MIPMAP_LINEAR 7x7: LOD 2.17..2.70, levels 2..3 blended; 0 of 49 pixels invalid; centre 255,163,92 reads +X level 4 (off 5); PASS
+08:10:18 gl_test: case 133 texcubemip: PASS
+08:10:18 tex_cubethin controls: 36 reference colours accepted, 216 wrong colours rejected, 0 exceptions; the check can tell them apart
+08:10:18 tex_cubethin as-is +X 17x64 at (40,0): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin as-is +X 7x64 at (57,0): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin as-is +X 64x17 at (0,40): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin as-is +X 64x7 at (0,57): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin as-is -X 17x64 at (40,0): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin as-is -X 7x64 at (57,0): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin as-is -X 64x17 at (0,40): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin as-is -X 64x7 at (0,57): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin as-is +Y 17x64 at (40,0): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin as-is +Y 7x64 at (57,0): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin as-is +Y 64x17 at (0,40): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin as-is +Y 64x7 at (0,57): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin as-is -Y 17x64 at (40,0): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin as-is -Y 7x64 at (57,0): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin as-is -Y 64x17 at (0,40): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin as-is -Y 64x7 at (0,57): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin as-is +Z 17x64 at (40,0): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin as-is +Z 7x64 at (57,0): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin as-is +Z 64x17 at (0,40): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin as-is +Z 64x7 at (0,57): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin as-is -Z 17x64 at (40,0): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin as-is -Z 7x64 at (57,0): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin as-is -Z 64x17 at (0,40): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin as-is -Z 64x7 at (0,57): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin normalized +X 17x64 at (40,0): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin normalized +X 7x64 at (57,0): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin normalized +X 64x17 at (0,40): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin normalized +X 64x7 at (0,57): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin normalized -X 17x64 at (40,0): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin normalized -X 7x64 at (57,0): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin normalized -X 64x17 at (0,40): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin normalized -X 64x7 at (0,57): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin normalized +Y 17x64 at (40,0): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin normalized +Y 7x64 at (57,0): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin normalized +Y 64x17 at (0,40): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin normalized +Y 64x7 at (0,57): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin normalized -Y 17x64 at (40,0): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin normalized -Y 7x64 at (57,0): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin normalized -Y 64x17 at (0,40): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin normalized -Y 64x7 at (0,57): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin normalized +Z 17x64 at (40,0): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin normalized +Z 7x64 at (57,0): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin normalized +Z 64x17 at (0,40): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin normalized +Z 64x7 at (0,57): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin normalized -Z 17x64 at (40,0): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin normalized -Z 7x64 at (57,0): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 tex_cubethin normalized -Z 64x17 at (0,40): LOD 1.89..2.42, levels 2..2; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 1024 invalid; PASS
+08:10:18 tex_cubethin normalized -Z 64x7 at (0,57): LOD 3.17..3.70, levels 3..4; split-quad pixels 0 of 64 invalid, whole-quad pixels 0 of 384 invalid; PASS
+08:10:18 gl_test: case 134 texcubethin: PASS
+08:10:18 tex_narrow controls: 21552 of 21552 reference pixels accepted; next x 216 of 21549 accepted; next row 179 of 21549 accepted; transposed 212 of 20664 accepted; next level 163 of 21276 accepted; next face 36 of 4896 accepted; 4-byte rows 193 of 21492 accepted; LA8 bytes swapped 86 of 7184 accepted; the check can tell them apart
+08:10:18 tex_narrow L8 chain level 0 (64x64): 4096 of 4096 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow L8 chain level 1 (32x32): 1024 of 1024 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow L8 chain level 2 (16x16): 256 of 256 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow L8 chain level 3 (8x8): 64 of 64 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow L8 chain level 4 (4x4): 16 of 16 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow L8 chain level 5 (2x2): 4 of 4 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow L8 chain level 6 (1x1): 1 of 1 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow L8 odd level 0 (13x7): 91 of 91 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow L8 cube +X level 0 (16x16): 256 of 256 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow L8 cube +X level 2 (4x4): 16 of 16 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow L8 cube -X level 0 (16x16): 256 of 256 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow L8 cube -X level 2 (4x4): 16 of 16 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow L8 cube +Y level 0 (16x16): 256 of 256 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow L8 cube +Y level 2 (4x4): 16 of 16 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow L8 cube -Y level 0 (16x16): 256 of 256 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow L8 cube -Y level 2 (4x4): 16 of 16 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow L8 cube +Z level 0 (16x16): 256 of 256 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow L8 cube +Z level 2 (4x4): 16 of 16 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow L8 cube -Z level 0 (16x16): 256 of 256 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow L8 cube -Z level 2 (4x4): 16 of 16 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow A8 chain level 0 (64x64): 4096 of 4096 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow A8 chain level 1 (32x32): 1024 of 1024 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow A8 chain level 2 (16x16): 256 of 256 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow A8 chain level 3 (8x8): 64 of 64 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow A8 chain level 4 (4x4): 16 of 16 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow A8 chain level 5 (2x2): 4 of 4 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow A8 chain level 6 (1x1): 1 of 1 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow A8 odd level 0 (13x7): 91 of 91 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow A8 cube +X level 0 (16x16): 256 of 256 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow A8 cube +X level 2 (4x4): 16 of 16 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow A8 cube -X level 0 (16x16): 256 of 256 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow A8 cube -X level 2 (4x4): 16 of 16 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow A8 cube +Y level 0 (16x16): 256 of 256 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow A8 cube +Y level 2 (4x4): 16 of 16 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow A8 cube -Y level 0 (16x16): 256 of 256 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow A8 cube -Y level 2 (4x4): 16 of 16 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow A8 cube +Z level 0 (16x16): 256 of 256 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow A8 cube +Z level 2 (4x4): 16 of 16 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow A8 cube -Z level 0 (16x16): 256 of 256 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow A8 cube -Z level 2 (4x4): 16 of 16 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow LA8 chain level 0 (64x64): 4096 of 4096 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow LA8 chain level 1 (32x32): 1024 of 1024 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow LA8 chain level 2 (16x16): 256 of 256 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow LA8 chain level 3 (8x8): 64 of 64 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow LA8 chain level 4 (4x4): 16 of 16 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow LA8 chain level 5 (2x2): 4 of 4 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow LA8 chain level 6 (1x1): 1 of 1 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow LA8 odd level 0 (13x7): 91 of 91 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow LA8 cube +X level 0 (16x16): 256 of 256 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow LA8 cube +X level 2 (4x4): 16 of 16 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow LA8 cube -X level 0 (16x16): 256 of 256 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow LA8 cube -X level 2 (4x4): 16 of 16 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow LA8 cube +Y level 0 (16x16): 256 of 256 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow LA8 cube +Y level 2 (4x4): 16 of 16 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow LA8 cube -Y level 0 (16x16): 256 of 256 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow LA8 cube -Y level 2 (4x4): 16 of 16 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow LA8 cube +Z level 0 (16x16): 256 of 256 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow LA8 cube +Z level 2 (4x4): 16 of 16 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow LA8 cube -Z level 0 (16x16): 256 of 256 pixels judged, 0 wrong; PASS
+08:10:18 tex_narrow LA8 cube -Z level 2 (4x4): 16 of 16 pixels judged, 0 wrong; PASS
+08:10:18 gl_test:   texnarrow draws judged       = 60  want 60  ok  [check 61]
+08:10:18 gl_test: case 135 texnarrow: PASS
+08:10:18 gl_test: psizmax: gl_PointSize 64: 64 pixels wide (x 608..671), want 64
+08:10:18 gl_test: psizmax: gl_PointSize 80: 80 pixels wide (x 600..679), want 80
+08:10:18 gl_test: psizmax: gl_PointSize 256: 256 pixels wide (x 512..767), want 256
+08:10:18 gl_test: psizmax: gl_PointSize 511: 511 pixels wide (x 385..895), want 511
+08:10:18 gl_test: psizmax: gl_PointSize 512: 512 pixels wide (x 384..895), want 512
+08:10:18 gl_test: psizmax: gl_PointSize 513: 512 pixels wide (x 384..895), want 512
+08:10:18 gl_test: psizmax: gl_PointSize 600: 512 pixels wide (x 384..895), want 512
+08:10:18 gl_test: psizmax: gl_PointSize 1024: 512 pixels wide (x 384..895), want 512
+08:10:18 gl_test: psizmax: the widest point drawn: 512 pixels (clamps at 512 or above)
+08:10:18 gl_test: case 136 psizmax: PASS
+08:10:18 gl_test: psizmin: gl_PointSize 0.25: 1 red pixels (x 8..8, y 8..8)
+08:10:18 gl_test: psizmin: gl_PointSize 0.5: 1 red pixels (x 8..8, y 8..8)
+08:10:18 gl_test: psizmin: gl_PointSize 0.99: 1 red pixels (x 8..8, y 8..8)
+08:10:18 gl_test: psizmin: gl_PointSize 1.0: 1 red pixels (x 8..8, y 8..8)
+08:10:18 gl_test: psizmin: gl_PointSize 1.5: 1 red pixels (x 8..8, y 8..8)
+08:10:18 gl_test: case 137 psizmin: PASS
+08:10:18 gl_test: case 140 tfuprobe: SKIP (needs the 4.2 TFU path)
+08:10:18 gl_test:   arrays: instances 0-1 red    (16,48) = 0xff0000ff  want 0xff0000ff  ok  [check 1]
+08:10:18 gl_test:   arrays: instance 3 half green (48,48) = 0x80008000  want 0x80008000  ok  [check 2]
+08:10:18 gl_test:   arrays: top left = clear     (16,16) = 0xff000000  want 0xff000000  ok  [check 3]
+08:10:18 gl_test:   arrays: top right = clear    (48,16) = 0xff000000  want 0xff000000  ok  [check 4]
+08:11:29 gl_test:   elements: instances 0-1 red  (16,48) = 0xff0000ff  want 0xff0000ff  ok  [check 5]
+08:11:29 gl_test:   elements: instance 3 half green (48,48) = 0x80008000  want 0x80008000  ok  [check 6]
+08:11:29 gl_test:   elements: top left = clear   (16,16) = 0xff000000  want 0xff000000  ok  [check 7]
+08:11:29 gl_test:   elements: top right = clear  (48,16) = 0xff000000  want 0xff000000  ok  [check 8]
+08:11:29 gl_test: case 141 es3instdiv: PASS
+08:11:29 gl_test:   unibranch: then arm          ( 8, 8) = 0xff5a347d  want 0xff5a347d  ok  [check 1]
+08:11:29 gl_test:   unibranch: then arm          (40,20) = 0xff5a347d  want 0xff5a347d  ok  [check 2]
+08:11:29 gl_test:   unibranch: then arm          (55,57) = 0xff5a347d  want 0xff5a347d  ok  [check 3]
+08:11:29 gl_test:   unibranch: else arm          ( 8, 8) = 0xff996082  want 0xff996082  ok  [check 4]
+08:11:29 gl_test:   unibranch: else arm          (40,20) = 0xff996082  want 0xff996082  ok  [check 5]
+08:11:29 gl_test:   unibranch: else arm          (55,57) = 0xff996082  want 0xff996082  ok  [check 6]
+08:11:29 gl_test: case 142 unibranch: PASS
+08:11:29 gl_test: case 145 samplecov: SKIP (no 4x EGL config offered)
+08:11:29 gl_test:   texbranch: then arm, gate on, 3 passes ( 8, 8) = 0xff2099cc  want 0xff2099cc  ok  [check 1]
+08:11:29 gl_test:   texbranch: then arm, gate on, 3 passes (40,20) = 0xff2099cc  want 0xff2099cc  ok  [check 2]
+08:11:29 gl_test:   texbranch: then arm, gate on, 3 passes (55,57) = 0xff2099cc  want 0xff2099cc  ok  [check 3]
+08:11:29 gl_test:   texbranch: else arm, gate off, no pass ( 8, 8) = 0xff000033  want 0xff000033  ok  [check 4]
+08:11:29 gl_test:   texbranch: else arm, gate off, no pass (40,20) = 0xff000033  want 0xff000033  ok  [check 5]
+08:11:29 gl_test:   texbranch: else arm, gate off, no pass (55,57) = 0xff000033  want 0xff000033  ok  [check 6]
+08:11:29 gl_test:   texbranch: else arm, gate on, 24 passes ( 8, 8) = 0xffff9933  want 0xffff9933  ok  [check 7]
+08:11:29 gl_test:   texbranch: else arm, gate on, 24 passes (40,20) = 0xffff9933  want 0xffff9933  ok  [check 8]
+08:11:29 gl_test:   texbranch: else arm, gate on, 24 passes (55,57) = 0xffff9933  want 0xffff9933  ok  [check 9]
+08:11:29 gl_test: case 148 texbranch: PASS
+08:11:29 gl_test: vsunits: GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS = 16; drawing with 16, 0 fragment samplers beside
+08:11:29 gl_test:   vsunits: unit 0              ( 8,55) = 0xff40ff08  want 0xff40ff08  ok  [check 1]
+08:11:29 gl_test:   vsunits: unit 1              (24,55) = 0xffc0ef18  want 0xffc0ef18  ok  [check 2]
+08:11:29 gl_test:   vsunits: unit 2              (40,55) = 0xff40df28  want 0xff40df28  ok  [check 3]
+08:11:29 gl_test:   vsunits: unit 3              (56,55) = 0xffc0cf38  want 0xffc0cf38  ok  [check 4]
+08:11:29 gl_test:   vsunits: unit 4              ( 8,39) = 0xff40bf48  want 0xff40bf48  ok  [check 5]
+08:11:29 gl_test:   vsunits: unit 5              (24,39) = 0xffc0af58  want 0xffc0af58  ok  [check 6]
+08:11:29 gl_test:   vsunits: unit 6              (40,39) = 0xff409f68  want 0xff409f68  ok  [check 7]
+08:11:29 gl_test:   vsunits: unit 7              (56,39) = 0xffc08f78  want 0xffc08f78  ok  [check 8]
+08:11:29 gl_test:   vsunits: unit 8              ( 8,23) = 0xff407f88  want 0xff407f88  ok  [check 9]
+08:11:29 gl_test:   vsunits: unit 9              (24,23) = 0xffc06f98  want 0xffc06f98  ok  [check 10]
+08:11:29 gl_test:   vsunits: unit 10             (40,23) = 0xff405fa8  want 0xff405fa8  ok  [check 11]
+08:11:29 gl_test:   vsunits: unit 11             (56,23) = 0xffc04fb8  want 0xffc04fb8  ok  [check 12]
+08:11:29 gl_test:   vsunits: unit 12             ( 8, 7) = 0xff403fc8  want 0xff403fc8  ok  [check 13]
+08:11:29 gl_test:   vsunits: unit 13             (24, 7) = 0xffc02fd8  want 0xffc02fd8  ok  [check 14]
+08:11:29 gl_test:   vsunits: unit 14             (40, 7) = 0xff401fe8  want 0xff401fe8  ok  [check 15]
+08:11:29 gl_test:   vsunits: unit 15             (56, 7) = 0xffc00ff8  want 0xffc00ff8  ok  [check 16]
+08:11:29 gl_test: case 149 vsunits: PASS
+08:11:29 gl_test: shprobe: arm A: vertex u_p[64] = sh0..sh255
+08:11:29 gl_test: shprobe: arm A cell 0: u_p[0] (sh0..3) -> 0xff40ff00 = u_p 0
+08:11:29 gl_test:   shprobe A: u_p[0]            ( 8,55) = 0xff40ff00  want 0xff40ff00  ok  [check 1]
+08:11:29 gl_test: shprobe: arm A cell 1: u_p[32] (sh128..131) -> 0xff409f60 = u_p 32
+08:11:29 gl_test:   shprobe A: u_p[32]           (24,55) = 0xff409f60  want 0xff409f60  ok  [check 2]
+08:11:29 gl_test: shprobe: arm A cell 2: u_p[60] (sh240..243) -> 0xff404bb4 = u_p 60
+08:11:29 gl_test:   shprobe A: u_p[60]           (40,55) = 0xff404bb4  want 0xff404bb4  ok  [check 3]
+08:11:29 gl_test: shprobe: arm A cell 3: u_p[63] (sh252..255) -> 0xffc042bd = u_p 63
+08:11:29 gl_test:   shprobe A: u_p[63]           (56,55) = 0xffc042bd  want 0xffc042bd  ok  [check 4]
+08:11:29 gl_test: shprobe: arm A cell 4: selector sh233 only -> 0xffff00ff (magenta)
+08:11:29 gl_test:   shprobe A: selector          ( 8,39) = 0xffff00ff  want 0xffff00ff  ok  [check 5]
+08:11:29 gl_test: shprobe: arm B: vertex u_p[70] = sh0..sh279
+08:11:29 gl_test: shprobe: arm B cell 5: u_p[0] (sh0..3) -> 0xff40ff00 = u_p 0
+08:11:29 gl_test:   shprobe B: u_p[0]            (24,39) = 0xff40ff00  want 0xff40ff00  ok  [check 6]
+08:11:29 gl_test: shprobe: arm B cell 6: u_p[32] (sh128..131) -> 0xff409f60 = u_p 32
+08:11:29 gl_test:   shprobe B: u_p[32]           (40,39) = 0xff409f60  want 0xff409f60  ok  [check 7]
+08:11:29 gl_test: shprobe: arm B cell 7: u_p[60] (sh240..243) -> 0xff404bb4 = u_p 60
+08:11:29 gl_test:   shprobe B: u_p[60]           (56,39) = 0xff404bb4  want 0xff404bb4  ok  [check 8]
+08:11:29 gl_test: shprobe: arm B cell 8: u_p[63] (sh252..255) -> 0xffc042bd = u_p 63
+08:11:29 gl_test:   shprobe B: u_p[63]           ( 8,23) = 0xffc042bd  want 0xffc042bd  ok  [check 9]
+08:11:29 gl_test: shprobe: arm B cell 9: u_p[64] (sh256..259) -> 0xff403fc0 = u_p 64
+08:11:29 gl_test:   shprobe B: u_p[64]           (24,23) = 0xff403fc0  want 0xff403fc0  ok  [check 10]
+08:11:29 gl_test: shprobe: arm B cell 10: u_p[65] (sh260..263) -> 0xffc03cc3 = u_p 65
+08:11:29 gl_test:   shprobe B: u_p[65]           (40,23) = 0xffc03cc3  want 0xffc03cc3  ok  [check 11]
+08:11:29 gl_test: shprobe: arm B cell 11: u_p[66] (sh264..267) -> 0xff4039c6 = u_p 66
+08:11:29 gl_test:   shprobe B: u_p[66]           (56,23) = 0xff4039c6  want 0xff4039c6  ok  [check 12]
+08:11:29 gl_test: shprobe: arm B cell 12: u_p[67] (sh268..271) -> 0xffc036c9 = u_p 67
+08:11:29 gl_test:   shprobe B: u_p[67]           ( 8, 7) = 0xffc036c9  want 0xffc036c9  ok  [check 13]
+08:11:29 gl_test: shprobe: arm B cell 13: u_p[69] (sh276..279) -> 0xffc030cf = u_p 69
+08:11:29 gl_test:   shprobe B: u_p[69]           (24, 7) = 0xffc030cf  want 0xffc030cf  ok  [check 14]
+08:11:29 gl_test: shprobe: arm B cell 14: selector sh233 only -> 0xffff00ff (magenta)
+08:11:29 gl_test:   shprobe B: selector          (40, 7) = 0xffff00ff  want 0xffff00ff  ok  [check 15]
+08:11:29 gl_test: case 150 shprobe: PASS
+08:11:29 gl_test: dskeep: 33 framebuffer(s) kept their depth, framebuffer -1 refused (GL_OUT_OF_MEMORY)
+08:11:29 gl_test: case 162 dskeep: FAIL
+08:11:29 gl_test:   control: green left half     (16,32) = 0xff00ff00  want 0xff00ff00  ok  [check 1]
+08:11:29 gl_test:   control: black right half    (48,32) = 0xff000000  want 0xff000000  ok  [check 2]
+08:11:29 gl_test:   attrib 0 buffer binding after delete = 0  want 0  ok  [check 3]
+08:11:29 gl_test:   bufdel: deleted name 41, new buffer 41 (reused: step 3 discriminates)
+08:11:29 build_common: attribute 0 is a client array at 0x0 (no ARRAY_BUFFER binding): refused
+08:11:29 GL error 0x502 in build_common
+08:11:29 gl_test:   draw with a zero binding at offset 0 = 1282  want 1282  ok  [check 4]
+08:11:29 gl_test:   still green left half        (16,32) = 0xff00ff00  want 0xff00ff00  ok  [check 5]
+08:11:29 gl_test:   still black right half       (48,32) = 0xff000000  want 0xff000000  ok  [check 6]
+08:11:29 gl_test: case 164 bufdel: PASS
+08:11:29 gl_test:   B: green left half           (16,32) = 0xff00ff00  want 0xff00ff00  ok  [check 1]
+08:11:29 gl_test:   ctxclear: B's right half 0x00000000 (A's red there is the defect)
+08:11:29 gl_test:   B: right half is not A's red = 1  want 1  ok  [check 2]
+08:11:29 gl_test:   A: red (its clear kept)      (48,32) = 0xff0000ff  want 0xff0000ff  ok  [check 3]
+08:11:29 gl_test:   A: red corner                ( 1, 1) = 0xff0000ff  want 0xff0000ff  ok  [check 4]
+08:11:29 gl_test:   B: blue (its clear carried out) (48,32) = 0xffff0000  want 0xffff0000  ok  [check 5]
+08:11:29 gl_test:   B: blue left half            (16,32) = 0xffff0000  want 0xffff0000  ok  [check 6]
+08:11:29 gl_test: case 165 ctxclear: PASS
+08:11:29 gl_test: fshprobe: arm A: fragment u_p[64] = sh0..sh255
+08:11:29 gl_test: fshprobe: arm A cell 0: u_p[0] (sh0..3) -> 0xff40ff00 = u_p 0
+08:11:29 gl_test:   fshprobe A: u_p[0]           ( 8,55) = 0xff40ff00  want 0xff40ff00  ok  [check 1]
+08:11:29 gl_test: fshprobe: arm A cell 1: u_p[32] (sh128..131) -> 0xff409f60 = u_p 32
+08:11:29 gl_test:   fshprobe A: u_p[32]          (24,55) = 0xff409f60  want 0xff409f60  ok  [check 2]
+08:11:29 gl_test: fshprobe: arm A cell 2: u_p[60] (sh240..243) -> 0xff404bb4 = u_p 60
+08:11:29 gl_test:   fshprobe A: u_p[60]          (40,55) = 0xff404bb4  want 0xff404bb4  ok  [check 3]
+08:11:29 gl_test: fshprobe: arm A cell 3: u_p[63] (sh252..255) -> 0xffc042bd = u_p 63
+08:11:29 gl_test:   fshprobe A: u_p[63]          (56,55) = 0xffc042bd  want 0xffc042bd  ok  [check 4]
+08:11:29 gl_test: fshprobe: arm A cell 4: selector sh233 only -> 0xffff00ff (magenta)
+08:11:29 gl_test:   fshprobe A: selector         ( 8,39) = 0xffff00ff  want 0xffff00ff  ok  [check 5]
+08:11:29 gl_test: fshprobe: arm B: fragment u_p[70] = sh0..sh279
+08:11:29 gl_test: fshprobe: arm B cell 5: u_p[0] (sh0..3) -> 0xff40ff00 = u_p 0
+08:11:29 gl_test:   fshprobe B: u_p[0]           (24,39) = 0xff40ff00  want 0xff40ff00  ok  [check 6]
+08:11:29 gl_test: fshprobe: arm B cell 6: u_p[32] (sh128..131) -> 0xff409f60 = u_p 32
+08:11:29 gl_test:   fshprobe B: u_p[32]          (40,39) = 0xff409f60  want 0xff409f60  ok  [check 7]
+08:11:29 gl_test: fshprobe: arm B cell 7: u_p[60] (sh240..243) -> 0xff404bb4 = u_p 60
+08:11:29 gl_test:   fshprobe B: u_p[60]          (56,39) = 0xff404bb4  want 0xff404bb4  ok  [check 8]
+08:11:29 gl_test: fshprobe: arm B cell 8: u_p[63] (sh252..255) -> 0xffc042bd = u_p 63
+08:11:29 gl_test:   fshprobe B: u_p[63]          ( 8,23) = 0xffc042bd  want 0xffc042bd  ok  [check 9]
+08:11:29 gl_test: fshprobe: arm B cell 9: u_p[64] (sh256..259) -> 0xff403fc0 = u_p 64
+08:11:29 gl_test:   fshprobe B: u_p[64]          (24,23) = 0xff403fc0  want 0xff403fc0  ok  [check 10]
+08:11:29 gl_test: fshprobe: arm B cell 10: u_p[65] (sh260..263) -> 0xffc03cc3 = u_p 65
+08:11:29 gl_test:   fshprobe B: u_p[65]          (40,23) = 0xffc03cc3  want 0xffc03cc3  ok  [check 11]
+08:11:29 gl_test: fshprobe: arm B cell 11: u_p[66] (sh264..267) -> 0xff4039c6 = u_p 66
+08:11:29 gl_test:   fshprobe B: u_p[66]          (56,23) = 0xff4039c6  want 0xff4039c6  ok  [check 12]
+08:11:29 gl_test: fshprobe: arm B cell 12: u_p[67] (sh268..271) -> 0xffc036c9 = u_p 67
+08:11:29 gl_test:   fshprobe B: u_p[67]          ( 8, 7) = 0xffc036c9  want 0xffc036c9  ok  [check 13]
+08:11:29 gl_test: fshprobe: arm B cell 13: u_p[69] (sh276..279) -> 0xffc030cf = u_p 69
+08:11:29 gl_test:   fshprobe B: u_p[69]          (24, 7) = 0xffc030cf  want 0xffc030cf  ok  [check 14]
+08:11:29 gl_test: fshprobe: arm B cell 14: selector sh233 only -> 0xffff00ff (magenta)
+08:11:29 gl_test:   fshprobe B: selector         (40, 7) = 0xffff00ff  want 0xffff00ff  ok  [check 15]
+08:11:29 gl_test: fshprobe: arm C: 16 samplers = sh0..sh319, u_w[4] = sh320..sh335
+08:11:29 gl_test: fshprobe: arm C cell 0: sampler 0 (image sh0, sampler sh8) -> 0xff40ff08 = unit 0
+08:11:29 gl_test:   fshprobe C: sampler 0        ( 8,55) = 0xff40ff08  want 0xff40ff08  ok  [check 16]
+08:11:29 gl_test: fshprobe: arm C cell 1: sampler 1 (image sh20, sampler sh28) -> 0xffc0ef18 = unit 1
+08:11:29 gl_test:   fshprobe C: sampler 1        (24,55) = 0xffc0ef18  want 0xffc0ef18  ok  [check 17]
+08:11:29 gl_test: fshprobe: arm C cell 2: sampler 2 (image sh40, sampler sh48) -> 0xff40df28 = unit 2
+08:11:29 gl_test:   fshprobe C: sampler 2        (40,55) = 0xff40df28  want 0xff40df28  ok  [check 18]
+08:11:29 gl_test: fshprobe: arm C cell 3: sampler 3 (image sh60, sampler sh68) -> 0xffc0cf38 = unit 3
+08:11:29 gl_test:   fshprobe C: sampler 3        (56,55) = 0xffc0cf38  want 0xffc0cf38  ok  [check 19]
+08:11:29 gl_test: fshprobe: arm C cell 4: sampler 4 (image sh80, sampler sh88) -> 0xff40bf48 = unit 4
+08:11:29 gl_test:   fshprobe C: sampler 4        ( 8,39) = 0xff40bf48  want 0xff40bf48  ok  [check 20]
+08:11:29 gl_test: fshprobe: arm C cell 5: sampler 5 (image sh100, sampler sh108) -> 0xffc0af58 = unit 5
+08:11:29 gl_test:   fshprobe C: sampler 5        (24,39) = 0xffc0af58  want 0xffc0af58  ok  [check 21]
+08:11:29 gl_test: fshprobe: arm C cell 6: sampler 6 (image sh120, sampler sh128) -> 0xff409f68 = unit 6
+08:11:29 gl_test:   fshprobe C: sampler 6        (40,39) = 0xff409f68  want 0xff409f68  ok  [check 22]
+08:11:29 gl_test: fshprobe: arm C cell 7: sampler 7 (image sh140, sampler sh148) -> 0xffc08f78 = unit 7
+08:11:29 gl_test:   fshprobe C: sampler 7        (56,39) = 0xffc08f78  want 0xffc08f78  ok  [check 23]
+08:11:29 gl_test: fshprobe: arm C cell 8: sampler 8 (image sh160, sampler sh168) -> 0xff407f88 = unit 8
+08:11:29 gl_test:   fshprobe C: sampler 8        ( 8,23) = 0xff407f88  want 0xff407f88  ok  [check 24]
+08:11:29 gl_test: fshprobe: arm C cell 9: sampler 9 (image sh180, sampler sh188) -> 0xffc06f98 = unit 9
+08:11:29 gl_test:   fshprobe C: sampler 9        (24,23) = 0xffc06f98  want 0xffc06f98  ok  [check 25]
+08:11:29 gl_test: fshprobe: arm C cell 10: sampler 10 (image sh200, sampler sh208) -> 0xff405fa8 = unit 10
+08:11:29 gl_test:   fshprobe C: sampler 10       (40,23) = 0xff405fa8  want 0xff405fa8  ok  [check 26]
+08:11:29 gl_test: fshprobe: arm C cell 11: sampler 11 (image sh220, sampler sh228) -> 0xffc04fb8 = unit 11
+08:11:29 gl_test:   fshprobe C: sampler 11       (56,23) = 0xffc04fb8  want 0xffc04fb8  ok  [check 27]
+08:11:29 gl_test: fshprobe: arm C cell 12: sampler 12 (image sh240, sampler sh248) -> 0xff403fc8 = unit 12
+08:11:29 gl_test:   fshprobe C: sampler 12       ( 8, 7) = 0xff403fc8  want 0xff403fc8  ok  [check 28]
+08:11:29 gl_test: fshprobe: arm C cell 13: sampler 13 (image sh260, sampler sh268) -> 0xffc02fd8 = unit 13
+08:11:29 gl_test:   fshprobe C: sampler 13       (24, 7) = 0xffc02fd8  want 0xffc02fd8  ok  [check 29]
+08:11:29 gl_test: fshprobe: arm C cell 14: sampler 14 (image sh280, sampler sh288) -> 0xff401fe8 = unit 14
+08:11:29 gl_test:   fshprobe C: sampler 14       (40, 7) = 0xff401fe8  want 0xff401fe8  ok  [check 30]
+08:11:29 gl_test: fshprobe: arm C cell 15: sampler 15 (image sh300, sampler sh308) -> 0xffc00ff8 = unit 15
+08:11:29 gl_test:   fshprobe C: sampler 15       (56, 7) = 0xffc00ff8  want 0xffc00ff8  ok  [check 31]
+08:11:29 gl_test: case 166 fshprobe: PASS
+08:11:29 gl_test: stcycle: 13 framebuffer(s), 0 with a draw refused (GL_OUT_OF_MEMORY)
+08:11:29 gl_test:   stcycle: fb 0 lower left     ( 8,55) = 0xff00ff00  want 0xff00ff00  ok  [check 2]
+08:11:29 gl_test:   stcycle: fb 0 upper right    (55, 8) = 0xff000000  want 0xff000000  ok  [check 3]
+08:11:29 gl_test:   stcycle: fb 1 lower left     ( 8,55) = 0xff000000  want 0xff000000  ok  [check 4]
+08:11:29 gl_test:   stcycle: fb 1 upper right    (55, 8) = 0xff00ff00  want 0xff00ff00  ok  [check 5]
+08:11:29 gl_test:   stcycle: fb 2 lower left     ( 8,55) = 0xff00ff00  want 0xff00ff00  ok  [check 6]
+08:11:29 gl_test:   stcycle: fb 2 upper right    (55, 8) = 0xff000000  want 0xff000000  ok  [check 7]
+08:11:29 gl_test:   stcycle: fb 3 lower left     ( 8,55) = 0xff000000  want 0xff000000  ok  [check 8]
+08:11:29 gl_test:   stcycle: fb 3 upper right    (55, 8) = 0xff00ff00  want 0xff00ff00  ok  [check 9]
+08:11:29 gl_test:   stcycle: fb 4 lower left     ( 8,55) = 0xff00ff00  want 0xff00ff00  ok  [check 10]
+08:11:29 gl_test:   stcycle: fb 4 upper right    (55, 8) = 0xff000000  want 0xff000000  ok  [check 11]
+08:11:29 gl_test:   stcycle: fb 5 lower left     ( 8,55) = 0xff000000  want 0xff000000  ok  [check 12]
+08:11:29 gl_test:   stcycle: fb 5 upper right    (55, 8) = 0xff00ff00  want 0xff00ff00  ok  [check 13]
+08:11:29 gl_test:   stcycle: fb 6 lower left     ( 8,55) = 0xff00ff00  want 0xff00ff00  ok  [check 14]
+08:11:29 gl_test:   stcycle: fb 6 upper right    (55, 8) = 0xff000000  want 0xff000000  ok  [check 15]
+08:11:29 gl_test:   stcycle: fb 7 lower left     ( 8,55) = 0xff000000  want 0xff000000  ok  [check 16]
+08:11:29 gl_test:   stcycle: fb 7 upper right    (55, 8) = 0xff00ff00  want 0xff00ff00  ok  [check 17]
+08:11:29 gl_test:   stcycle: fb 8 lower left     ( 8,55) = 0xff00ff00  want 0xff00ff00  ok  [check 18]
+08:11:29 gl_test:   stcycle: fb 8 upper right    (55, 8) = 0xff000000  want 0xff000000  ok  [check 19]
+08:11:29 gl_test:   stcycle: fb 9 lower left     ( 8,55) = 0xff000000  want 0xff000000  ok  [check 20]
+08:11:29 gl_test:   stcycle: fb 9 upper right    (55, 8) = 0xff00ff00  want 0xff00ff00  ok  [check 21]
+08:11:29 gl_test:   stcycle: fb 10 lower left    ( 8,55) = 0xff00ff00  want 0xff00ff00  ok  [check 22]
+08:11:29 gl_test:   stcycle: fb 10 upper right   (55, 8) = 0xff000000  want 0xff000000  ok  [check 23]
+08:12:50 gl_test:   stcycle: fb 11 lower left    ( 8,55) = 0xff000000  want 0xff000000  ok  [check 24]
+08:12:50 gl_test:   stcycle: fb 11 upper right   (55, 8) = 0xff00ff00  want 0xff00ff00  ok  [check 25]
+08:12:50 gl_test:   stcycle: fb 12 lower left    ( 8,55) = 0xff00ff00  want 0xff00ff00  ok  [check 26]
+08:12:50 gl_test:   stcycle: fb 12 upper right   (55, 8) = 0xff000000  want 0xff000000  ok  [check 27]
+08:12:50 gl_test: case 167 stcycle: PASS
+08:12:50 gl_test: stlayers: 13 of 13 layer(s) of 600x600 made, alive together; 0 refused on the first pass (GL_OUT_OF_MEMORY), 0 texture(s) not allocated
+08:12:50 gl_test:   stlayers: fb  0 lower left  ( 60, 60) = 0xff00ff00  want 0xff00ff00  ok  [check 1]
+08:12:50 gl_test:   stlayers: fb  0 upper right (539,539) = 0xff000000  want 0xff000000  ok  [check 2]
+08:12:50 gl_test:   stlayers: fb  1 lower left  ( 60, 60) = 0xff000000  want 0xff000000  ok  [check 3]
+08:12:50 gl_test:   stlayers: fb  1 upper right (539,539) = 0xff00ff00  want 0xff00ff00  ok  [check 4]
+08:12:50 gl_test:   stlayers: fb  2 lower left  ( 60, 60) = 0xff00ff00  want 0xff00ff00  ok  [check 5]
+08:12:50 gl_test:   stlayers: fb  2 upper right (539,539) = 0xff000000  want 0xff000000  ok  [check 6]
+08:12:50 gl_test:   stlayers: fb  3 lower left  ( 60, 60) = 0xff000000  want 0xff000000  ok  [check 7]
+08:12:50 gl_test:   stlayers: fb  3 upper right (539,539) = 0xff00ff00  want 0xff00ff00  ok  [check 8]
+08:12:50 gl_test:   stlayers: fb  4 lower left  ( 60, 60) = 0xff00ff00  want 0xff00ff00  ok  [check 9]
+08:12:50 gl_test:   stlayers: fb  4 upper right (539,539) = 0xff000000  want 0xff000000  ok  [check 10]
+08:12:50 gl_test:   stlayers: fb  5 lower left  ( 60, 60) = 0xff000000  want 0xff000000  ok  [check 11]
+08:12:50 gl_test:   stlayers: fb  5 upper right (539,539) = 0xff00ff00  want 0xff00ff00  ok  [check 12]
+08:12:50 gl_test:   stlayers: fb  6 lower left  ( 60, 60) = 0xff00ff00  want 0xff00ff00  ok  [check 13]
+08:12:50 gl_test:   stlayers: fb  6 upper right (539,539) = 0xff000000  want 0xff000000  ok  [check 14]
+08:12:50 gl_test:   stlayers: fb  7 lower left  ( 60, 60) = 0xff000000  want 0xff000000  ok  [check 15]
+08:12:50 gl_test:   stlayers: fb  7 upper right (539,539) = 0xff00ff00  want 0xff00ff00  ok  [check 16]
+08:12:50 gl_test:   stlayers: fb  8 lower left  ( 60, 60) = 0xff00ff00  want 0xff00ff00  ok  [check 17]
+08:12:50 gl_test:   stlayers: fb  8 upper right (539,539) = 0xff000000  want 0xff000000  ok  [check 18]
+08:12:50 gl_test:   stlayers: fb  9 lower left  ( 60, 60) = 0xff000000  want 0xff000000  ok  [check 19]
+08:12:50 gl_test:   stlayers: fb  9 upper right (539,539) = 0xff00ff00  want 0xff00ff00  ok  [check 20]
+08:12:50 gl_test:   stlayers: fb 10 lower left  ( 60, 60) = 0xff00ff00  want 0xff00ff00  ok  [check 21]
+08:12:50 gl_test:   stlayers: fb 10 upper right (539,539) = 0xff000000  want 0xff000000  ok  [check 22]
+08:12:50 gl_test:   stlayers: fb 11 lower left  ( 60, 60) = 0xff000000  want 0xff000000  ok  [check 23]
+08:12:50 gl_test:   stlayers: fb 11 upper right (539,539) = 0xff00ff00  want 0xff00ff00  ok  [check 24]
+08:12:50 gl_test:   stlayers: fb 12 lower left  ( 60, 60) = 0xff00ff00  want 0xff00ff00  ok  [check 25]
+08:12:50 gl_test:   stlayers: fb 12 upper right (539,539) = 0xff000000  want 0xff000000  ok  [check 26]
+08:12:50 gl_test: stlayers: second pass: 0 refused (GL_OUT_OF_MEMORY), 13 read back, 0 drawn layer(s) refused, 0 not checked
+08:12:50 gl_test: case 168 stlayers: PASS
+08:12:50 gl_test:   dstex: ramp column 0         ( 8,32) = 0xff000000  want 0xff000000  ok  [check 1]
+08:12:50 gl_test:   dstex: ramp column 1         (24,32) = 0xff000055  want 0xff000055  ok  [check 2]
+08:12:50 gl_test:   dstex: ramp column 2         (40,32) = 0xff0000aa  want 0xff0000aa  ok  [check 3]
+08:12:50 gl_test:   dstex: ramp column 3         (56,32) = 0xff0000ff  want 0xff0000ff  ok  [check 4]
+08:12:50 gl_test:   dstex: fbo top quarter       (32, 4) = 0xff00ff00  want 0xff00ff00  ok  [check 5]
+08:12:50 gl_test:   dstex: fbo left              ( 4,32) = 0xffff0000  want 0xffff0000  ok  [check 6]
+08:12:50 gl_test:   dstex: fbo bottom            (32,59) = 0xffff0000  want 0xffff0000  ok  [check 7]
+08:12:50 gl_test:   dstex: fbo right             (59,32) = 0xffff0000  want 0xffff0000  ok  [check 8]
+08:12:50 gl_test:   dstex: depth top quarter     (32, 4) = 0xff000080  want 0xff000080  ok  [check 9]
+08:12:50 gl_test:   dstex: depth left            ( 4,32) = 0xff000048  want 0xff000048  ok  [check 10]
+08:12:50 gl_test:   dstex: depth bottom          (32,59) = 0xff00004a  want 0xff00004a  ok  [check 11]
+08:12:50 gl_test:   dstex: depth right           (59,32) = 0xff0000b5  want 0xff0000b5  ok  [check 12]
+08:12:50 gl_test: case 169 dstex: PASS
+08:12:50 gl_test:   a view window (stride wider than the width) = 1  want 1  ok  [check 1]
+08:12:50 gl_test:   eglSwapBuffers               = 1  want 1  ok  [check 2]
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRGRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRGGRRRRRRRRBBBRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRGGGGGRRRRRBBBBRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRGGGGGGRRBBBBBBBRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRGGGGGGGGBBBBBBBBRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRGGGGGGGGBBBBBBBBBRRRRRRR
+08:12:50 gl_test: px RRRRRRRGGGGGGGGGBBBBBBBBBRRRRRRR
+08:12:50 gl_test: px RRRRRRRGGGGGGGGGBBBBBBBBBBRRRRRR
+08:12:50 gl_test: px RRRRRRGGGGGGGGGGBBBBBBBBBBRRRRRR
+08:12:50 gl_test: px RRRRRRGGGGGGGGGGBBBBBBBBBBBRRRRR
+08:12:50 gl_test: px RRRRRGGGGGGGGGGGBBBBBBBBBBBRRRRR
+08:12:50 gl_test: px RRRRRGGGGGGGGGGGBBBBBBBBBBBBRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test:   view: centroid               (32,40) = 0xff595452  want 0xff595452  ok  [check 3]
+08:12:50 gl_test:   view: first row, left        ( 0, 0) = 0xff0000ff  want 0xff0000ff  ok  [check 4]
+08:12:50 gl_test:   view: first row, right       (63, 0) = 0xff0000ff  want 0xff0000ff  ok  [check 5]
+08:12:50 gl_test:   view: last row, left         ( 0,63) = 0xff0000ff  want 0xff0000ff  ok  [check 6]
+08:12:50 gl_test:   view: last row, right        (63,63) = 0xff0000ff  want 0xff0000ff  ok  [check 7]
+08:12:50 gl_test:   raw: row 0, last pixel red   = 4278190335  want 4278190335  ok  [check 8]
+08:12:50 gl_test:   raw: row 0, first padding pixel kept = 1515870810  want 1515870810  ok  [check 9]
+08:12:50 gl_test:   raw: row 0, last padding pixel kept = 1515870810  want 1515870810  ok  [check 10]
+08:12:50 gl_test:   raw: last row, first pixel red = 4278190335  want 4278190335  ok  [check 11]
+08:12:50 gl_test:   raw: last row, first padding pixel kept = 1515870810  want 1515870810  ok  [check 12]
+08:12:50 gl_test:   eglSwapBuffers 2             = 1  want 1  ok  [check 13]
+08:12:50 gl_test:   view: earlier frame kept     (32,40) = 0xff595452  want 0xff595452  ok  [check 14]
+08:12:50 gl_test:   view: first row kept         (63, 0) = 0xff0000ff  want 0xff0000ff  ok  [check 15]
+08:12:50 gl_test:   view: corner triangle blue   ( 6,60) = 0xffff0000  want 0xffff0000  ok  [check 16]
+08:12:50 gl_test:   raw: padding still kept      = 1515870810  want 1515870810  ok  [check 17]
+08:12:50 gl_test:   release                      = 1  want 1  ok  [check 18]
+08:12:50 gl_test:   eglDestroySurface            = 1  want 1  ok  [check 19]
+08:12:50 gl_test:   eglDestroyContext            = 1  want 1  ok  [check 20]
+08:12:50 gl_test:   eglTerminate                 = 1  want 1  ok  [check 21]
+08:12:50 gl_test: case 171 viewwin: PASS
+08:12:50 gl_test:   a window config with depth   = 1  want 1  ok  [check 1]
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:12:50 gl_test:   split: left kept its depth   (16,32) = 0xff0000ff  want 0xff0000ff  ok  [check 2]
+08:12:50 gl_test:   split: right green           (48,32) = 0xff00ff00  want 0xff00ff00  ok  [check 3]
+08:12:50 gl_test:   eglSwapBuffers               = 1  want 1  ok  [check 4]
+08:12:50 gl_test:   after the swap: left red     (16,32) = 0xff0000ff  want 0xff0000ff  ok  [check 5]
+08:12:50 gl_test:   after the swap: right green  (48,32) = 0xff00ff00  want 0xff00ff00  ok  [check 6]
+08:12:50 gl_test: case 173 splitzs: PASS
+08:12:50 gl_test: no case 174
+08:12:50 gl_test: no case 175
+08:12:50 gl_test:   GL_OES_mapbuffer advertised  = 1  want 1  ok  [check 1]
+08:12:50 gl_test:   mapbuf: the triangle from the VBO (32,40) = 0xff595452  want 0xff595452  ok  [check 2]
+08:12:50 gl_test:   BUFFER_ACCESS_OES            = 35001  want 35001  ok  [check 3]
+08:12:50 gl_test:   glMapBufferOES returns a pointer = 1  want 1  ok  [check 4]
+08:12:50 gl_test:   BUFFER_MAPPED_OES while mapped = 1  want 1  ok  [check 5]
+08:12:50 gl_test:   BUFFER_MAP_POINTER_OES is the mapping = 1  want 1  ok  [check 6]
+08:12:50 gl_test:   glUnmapBufferOES             = 1  want 1  ok  [check 7]
+08:12:50 gl_test:   BUFFER_MAPPED_OES after the unmap = 0  want 0  ok  [check 8]
+08:12:50 gl_test:   mapbuf: unwritten, the triangle stays (32,40) = 0xff595452  want 0xff595452  ok  [check 9]
+08:12:50 gl_test:   glUnmapBufferOES 2           = 1  want 1  ok  [check 10]
+08:12:50 gl_test:   mapbuf: collapsed, the centroid is empty (32,40) = 0xff000000  want 0xff000000  ok  [check 11]
+08:12:50 gl_test:   glUnmapBufferOES 3           = 1  want 1  ok  [check 12]
+08:12:50 gl_test:   mapbuf: written back, the triangle again (32,40) = 0xff595452  want 0xff595452  ok  [check 13]
+08:12:50 gl_test: case 176 mapbuf: PASS
+08:12:50 yakogl: program 6 has no uniform 'u_q'
+08:12:50 yakogl: program 8 has no uniform 'u_q'
+08:12:50 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:12:50 gl_test:   fused shapes, fragment       (16,16) = 0xff809f80  want 0xff809f80  ok  [check 1]
+08:12:50 gl_test:   fused shapes, vertex         (48,16) = 0xff809f80  want 0xff809f80  ok  [check 2]
+08:12:50 gl_test:   controls, fragment           (16,48) = 0x409f409f  want 0x409f409f  ok  [check 3]
+08:12:50 gl_test:   controls, vertex             (48,48) = 0x409f409f  want 0x409f409f  ok  [check 4]
+08:12:50 gl_test: case 181 fusemad: PASS
+08:12:50 yakogl: program 2 has no uniform 'u_b'
+08:12:50 yakogl: program 4 has no uniform 'u_b'
+08:12:50 yakogl: program 6 has no uniform 'u_b'
+08:12:50 yakogl: program 8 has no uniform 'u_b'
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:12:50 gl_test:   folded clamps, fragment      (16,16) = 0x73bf7340  want 0x73bf7340  ok  [check 1]
+08:12:50 gl_test:   folded clamps, vertex        (48,16) = 0x73bf7340  want 0x73bf7340  ok  [check 2]
+08:12:50 gl_test:   controls, fragment           (16,48) = 0x59a63373  want 0x59a63373  ok  [check 3]
+08:12:50 gl_test:   controls, vertex             (48,48) = 0x59a63373  want 0x59a63373  ok  [check 4]
+08:12:50 gl_test: case 182 fsat: PASS
+08:12:50 gl_test: unipad: 500 draws in 950 ms (1900 us a draw)
+08:12:50 gl_test:   the quad                     (32,32) = 0xff00bf40  want 0xff00bf40  ok  [check 1]
+08:12:50 gl_test:   outside the quad             ( 2, 2) = 0xff000000  want 0xff000000  ok  [check 2]
+08:12:50 gl_test:   500 draws under 250 ms       = 0  want 1  MISMATCH  [check 3]
+08:12:50 gl_test: case 183 unipad: FAIL
+08:12:50 gl_test: depchain 0: one chain (distance 1): best 22 ms; per frame 3D busy 0 us, TA busy 0 us
+08:12:50 gl_test:   the colour is the chains' 0.5 (0x7f..0x81) = 1  want 1  ok  [check 1]
+08:12:50 gl_test: depchain 1: two chains (distance 2): best 12 ms; per frame 3D busy 0 us, TA busy 0 us
+08:12:50 gl_test:   the colour is the chains' 0.5 (0x7f..0x81) = 1  want 1  ok  [check 2]
+08:12:50 gl_test: depchain 2: four chains (distance 4): best 13 ms; per frame 3D busy 0 us, TA busy 0 us
+08:12:50 gl_test:   the colour is the chains' 0.5 (0x7f..0x81) = 1  want 1  ok  [check 3]
+08:12:50 gl_test: case 184 depchain: PASS
+08:12:50 yakogl: program 2 has no uniform 'u_d'
+08:12:50 gl_test: kindcost 0: fmul: best 12 ms; per frame 3D busy 0 us, TA busy 0 us
+08:12:50 gl_test:   the colour is the chain's 0.5 (0x7f..0x81) = 1  want 1  ok  [check 1]
+08:12:50 yakogl: program 4 has no uniform 'u_d'
+08:14:15 gl_test: kindcost 1: maxmul (fmul + tst/movc): best 12 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test:   the colour is the chain's 0.5 (0x7f..0x81) = 1  want 1  ok  [check 2]
+08:14:15 yakogl: program 2 has no uniform 'u_c'
+08:14:15 yakogl: program 2 has no uniform 'u_d'
+08:14:15 gl_test: kindcost 2: mulneg (fmul + mbyp): best 12 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test:   the colour is the chain's 0.5 (0x7f..0x81) = 1  want 1  ok  [check 3]
+08:14:15 yakogl: program 4 has no uniform 'u_b'
+08:14:15 yakogl: program 4 has no uniform 'u_d'
+08:14:15 gl_test: kindcost 3: maxneg (tst/movc + mbyp): best 22 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test:   the colour is the chain's 0.5 (0x7f..0x81) = 1  want 1  ok  [check 4]
+08:14:15 yakogl: program 2 has no uniform 'u_b'
+08:14:15 gl_test: kindcost 4: fadd: best 12 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test:   the colour is the chain's 0.5 (0x7f..0x81) = 1  want 1  ok  [check 5]
+08:14:15 yakogl: program 4 has no uniform 'u_d'
+08:14:15 gl_test: kindcost 5: fmad, femtovg's blend: best 22 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test:   the colour is the chain's 0.5 (0x7f..0x81) = 1  want 1  ok  [check 6]
+08:14:15 yakogl: program 2 has no uniform 'u_d'
+08:14:15 gl_test: kindcost 6: fmad, blend off: best 22 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test:   the colour is the chain's 0.5 (0x7f..0x81) = 1  want 1  ok  [check 7]
+08:14:15 gl_test: case 185 kindcost: PASS
+08:14:15 a texture on unit 0 is incomplete and samples (0,0,0,1): a mipmap min filter, but a level of the chain has no image (target 0xde1, 1024x600, levels 1 of 1, min filter 0x2702, wrap 0x2901/0x2901)
+08:14:15 gl_test: fcsplit 0: fill_color, femtovg's blend: best 10 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: fcsplit 1: fill_color.nodiscard, femtovg's blend: best 9 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: fcsplit 2: fill_color, blend off: best 10 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: fcsplit 3: fill_color.nodiscard, blend off: best 10 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: fcsplit pixels: ff000099 ff000099 8000004d 8000004d
+08:14:15 gl_test:   fill_color and its nodiscard twin agree, blended = 1  want 1  ok  [check 1]
+08:14:15 gl_test:   fill_color and its nodiscard twin agree, blend off = 1  want 1  ok  [check 2]
+08:14:15 gl_test:   blend off: innerCol's red (0x4b..0x4d) = 1  want 1  ok  [check 3]
+08:14:15 gl_test:   the blend stacks the layers (red past blend off's) = 1  want 1  ok  [check 4]
+08:14:15 gl_test: case 186 fcsplit: PASS
+08:14:15 gl_test: predarm 0: fill_color, femtovg's blend: best 13 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: predarm 1: fill_color.nodiscard, femtovg's blend: best 12 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: predarm 2: fill_color, blend off: best 13 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: predarm 3: fill_color.nodiscard, blend off: best 12 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: predarm pixels: ff00008a ff00008a 21000014 21000014
+08:14:15 gl_test:   fill_color and its nodiscard twin agree, blended = 1  want 1  ok  [check 1]
+08:14:15 gl_test:   fill_color and its nodiscard twin agree, blend off = 1  want 1  ok  [check 2]
+08:14:15 gl_test:   the blend stacks the layers (red past blend off's) = 1  want 1  ok  [check 3]
+08:14:15 gl_test: case 187 predarm: PASS
+08:14:15 yakogl: program 2 has no uniform 'u_b'
+08:14:15 yakogl: program 2 has no uniform 'u_b'
+08:14:15 yakogl: program 4 has no uniform 'u_b'
+08:14:15 yakogl: program 4 has no uniform 'u_b'
+08:14:15 yakogl: program 6 has no uniform 'u_x'
+08:14:15 yakogl: program 6 has no uniform 'u_b'
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px GGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBB
+08:14:15 gl_test:   uniform, fragment, then      (16,10) = 0xff409f80  want 0xff409f80  ok  [check 1]
+08:14:15 gl_test:   uniform, fragment, else      (48,10) = 0xffbf2020  want 0xffbf2020  ok  [check 2]
+08:14:15 gl_test:   uniform, vertex, then        (16,32) = 0xff409f80  want 0xff409f80  ok  [check 3]
+08:14:15 gl_test:   uniform, vertex, else        (48,32) = 0xffbf2020  want 0xffbf2020  ok  [check 4]
+08:14:15 gl_test:   per pixel, then (x < 32)     (16,53) = 0xff409f80  want 0xff409f80  ok  [check 5]
+08:14:15 gl_test:   per pixel, else (x >= 32)    (48,53) = 0xffbf2020  want 0xffbf2020  ok  [check 6]
+08:14:15 gl_test:   per pixel, the last then column (31,53) = 0xff409f80  want 0xff409f80  ok  [check 7]
+08:14:15 gl_test:   per pixel, the first else column (32,53) = 0xffbf2020  want 0xffbf2020  ok  [check 8]
+08:14:15 gl_test: case 188 predif: PASS
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+08:14:15 gl_test:   M * vec3(0.5, 0.5, 1.0)      (32,10) = 0xff502070  want 0xff502070  ok  [check 1]
+08:14:15 gl_test:   M * vec3(0.5), no lane 1.0   (32,32) = 0xff303050  want 0xff303050  ok  [check 2]
+08:14:15 gl_test:   abs, negation, uniform, each * 1.0 (32,53) = 0xff402040  want 0xff402040  ok  [check 3]
+08:14:15 gl_test: case 189 mulone: PASS
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBGGGGGGGGBBBBBBBB
+08:14:15 gl_test:   1 - As in every channel      ( 8,32) = 0x709f8060  want 0x709f8060  ok  [check 1]
+08:14:15 gl_test:   red masked, green computes it (24,32) = 0x709f8040  want 0x709f8040  ok  [check 2]
+08:14:15 gl_test:   MIN on colour, alpha computes it (40,32) = 0x70408040  want 0x70408040  ok  [check 3]
+08:14:15 gl_test:   1 - Ad and 1 - As together   (56,32) = 0x40afa08f  want 0x40af9f8f  ok  [check 4]
+08:14:15 gl_test: case 190 blendonce: PASS
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:14:15 gl_test:   v.x * 2 - 1, v.y * 0.5 + 0.25, 1 - v.x * v.y (32,32) = 0xff9f8080  want 0xff9f8080  ok  [check 1]
+08:14:15 gl_test:   the same at a corner         ( 1, 1) = 0xff9f8080  want 0xff9f8080  ok  [check 2]
+08:14:15 gl_test: case 191 varyfma: PASS
+08:14:15 yakogl: program 2 has no uniform 'u_b'
+08:14:15 yakogl: program 2 has no uniform 'u_b'
+08:14:15 yakogl: program 4 has no uniform 'u_x'
+08:14:15 yakogl: program 4 has no uniform 'u_b'
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test: px RRRRRRRRRRRRRRRRGGGGGGGGGGGGGGGG
+08:14:15 gl_test:   uniform, then                (16,16) = 0x9f6040bf  want 0x9f6040bf  ok  [check 1]
+08:14:15 gl_test:   uniform, else                (48,16) = 0x9f60ff50  want 0x9f60ff50  ok  [check 2]
+08:14:15 gl_test:   per pixel, then (x < 32)     (16,48) = 0x9f6040bf  want 0x9f6040bf  ok  [check 3]
+08:14:15 gl_test:   per pixel, else (x >= 32)    (48,48) = 0x9f60ff50  want 0x9f60ff50  ok  [check 4]
+08:14:15 gl_test:   per pixel, the last then column (31,48) = 0x9f6040bf  want 0x9f6040bf  ok  [check 5]
+08:14:15 gl_test:   per pixel, the first else column (32,48) = 0x9f60ff50  want 0x9f60ff50  ok  [check 6]
+08:14:15 gl_test: case 192 predlive: PASS
+08:14:15 gl_test: offarm 0: off arm +0 groups: best 9 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: offarm 1: off arm +8 groups: best 9 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: offarm 2: off arm +32 groups: best 10 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: offarm 3: off arm +128 groups: best 9 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: offarm pixels: ff000099 ff000099 ff000099 ff000099
+08:14:15 gl_test:   every program has its shader = 0  want 0  ok  [check 1]
+08:14:15 gl_test:   the off arm leaves the picture as N = 0 draws it = 1  want 1  ok  [check 2]
+08:14:15 gl_test:   the off arm leaves the picture as N = 0 draws it = 1  want 1  ok  [check 3]
+08:14:15 gl_test:   the off arm leaves the picture as N = 0 draws it = 1  want 1  ok  [check 4]
+08:14:15 gl_test:   the blend stacks the layers (red past 0x4c) = 1  want 1  ok  [check 5]
+08:14:15 gl_test: case 193 offarm: PASS
+08:14:15 gl_test: offarmn 0: off arm +0 groups: best 9 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: offarmn 1: off arm +2 groups: best 10 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: offarmn 2: off arm +4 groups: best 10 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: offarmn 3: off arm +8 groups: best 10 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: offarmn 4: off arm +12 groups: best 9 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: offarmn 5: off arm +16 groups: best 9 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: offarmn 6: off arm +24 groups: best 10 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: offarmn 7: off arm +32 groups: best 9 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: offarmn 8: off arm +48 groups: best 9 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: offarmn 9: off arm +64 groups: best 10 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: offarmn 10: off arm +96 groups: best 10 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: offarmn 11: off arm +128 groups: best 10 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: offarmn 12: off arm +192 groups: best 9 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: offarmn 13: off arm +256 groups: best 10 ms; per frame 3D busy 0 us, TA busy 0 us
+08:14:15 gl_test: offarmn pixels: ff000099 ff000099 ff000099 ff000099 ff000099 ff000099 ff000099 ff000099 ff000099 ff000099 ff000099 ff000099 ff000099 ff000099
+08:14:15 gl_test:   every program has its shader = 0  want 0  ok  [check 1]
+08:14:15 gl_test:   the off arm leaves the picture as N = 0 draws it = 1  want 1  ok  [check 2]
+08:14:15 gl_test:   the off arm leaves the picture as N = 0 draws it = 1  want 1  ok  [check 3]
+08:14:15 gl_test:   the off arm leaves the picture as N = 0 draws it = 1  want 1  ok  [check 4]
+08:14:15 gl_test:   the off arm leaves the picture as N = 0 draws it = 1  want 1  ok  [check 5]
+08:14:15 gl_test:   the off arm leaves the picture as N = 0 draws it = 1  want 1  ok  [check 6]
+08:15:28 gl_test:   the off arm leaves the picture as N = 0 draws it = 1  want 1  ok  [check 7]
+08:15:28 gl_test:   the off arm leaves the picture as N = 0 draws it = 1  want 1  ok  [check 8]
+08:15:28 gl_test:   the off arm leaves the picture as N = 0 draws it = 1  want 1  ok  [check 9]
+08:15:28 gl_test:   the off arm leaves the picture as N = 0 draws it = 1  want 1  ok  [check 10]
+08:15:28 gl_test:   the off arm leaves the picture as N = 0 draws it = 1  want 1  ok  [check 11]
+08:15:28 gl_test:   the off arm leaves the picture as N = 0 draws it = 1  want 1  ok  [check 12]
+08:15:28 gl_test:   the off arm leaves the picture as N = 0 draws it = 1  want 1  ok  [check 13]
+08:15:28 gl_test:   the off arm leaves the picture as N = 0 draws it = 1  want 1  ok  [check 14]
+08:15:28 gl_test:   the blend stacks the layers (red past 0x4c) = 1  want 1  ok  [check 15]
+08:15:28 gl_test: case 194 offarmn: PASS
+08:15:28 gl_test: ifbranch 0 predicate: off arm +0 groups: best 9 ms; per frame 3D busy 0 us, TA busy 0 us
+08:15:28 gl_test: ifbranch 0 predicate on: taken arm +0 groups: best 12 ms; per frame 3D busy 0 us, TA busy 0 us
+08:15:28 gl_test: ifbranch 0 branch: off arm +0 groups: best 9 ms; per frame 3D busy 0 us, TA busy 0 us
+08:15:28 gl_test: ifbranch 0 branch on: taken arm +0 groups: best 12 ms; per frame 3D busy 0 us, TA busy 0 us
+08:15:28 gl_test: ifbranch 1 predicate: off arm +8 groups: best 10 ms; per frame 3D busy 0 us, TA busy 0 us
+08:15:28 gl_test: ifbranch 1 predicate on: taken arm +8 groups: best 16 ms; per frame 3D busy 0 us, TA busy 0 us
+08:15:28 gl_test: ifbranch 1 branch: off arm +8 groups: best 9 ms; per frame 3D busy 0 us, TA busy 0 us
+08:15:28 gl_test: ifbranch 1 branch on: taken arm +8 groups: best 16 ms; per frame 3D busy 0 us, TA busy 0 us
+08:15:28 gl_test: ifbranch 2 predicate: off arm +32 groups: best 10 ms; per frame 3D busy 0 us, TA busy 0 us
+08:15:28 gl_test: ifbranch 2 predicate on: taken arm +32 groups: best 26 ms; per frame 3D busy 0 us, TA busy 0 us
+08:15:28 gl_test: ifbranch 2 branch: off arm +32 groups: best 9 ms; per frame 3D busy 0 us, TA busy 0 us
+08:15:28 gl_test: ifbranch 2 branch on: taken arm +32 groups: best 26 ms; per frame 3D busy 0 us, TA busy 0 us
+08:15:28 gl_test: ifbranch 3 predicate: off arm +128 groups: best 9 ms; per frame 3D busy 0 us, TA busy 0 us
+08:15:28 gl_test: ifbranch 3 predicate on: taken arm +128 groups: best 67 ms; per frame 3D busy 0 us, TA busy 0 us
+08:15:28 gl_test: ifbranch 3 branch: off arm +128 groups: best 9 ms; per frame 3D busy 0 us, TA busy 0 us
+08:15:28 gl_test: ifbranch 3 branch on: taken arm +128 groups: best 67 ms; per frame 3D busy 0 us, TA busy 0 us
+08:15:28 gl_test: ifbranch pixels: ff000099 ff000099 ff000099 ff000099 ff000099 ff000099 ff000099 ff000099
+08:15:28 gl_test: ifbranch pixels on: ff00008a ff00008a ff00008a ff00008a ff00008a ff00008a ff00008a ff00008a
+08:15:28 gl_test:   every program and form draws N = 0's predicated picture = 1  want 1  ok  [check 1]
+08:15:28 gl_test:   every program and form draws N = 0's predicated picture = 1  want 1  ok  [check 2]
+08:15:28 gl_test:   every program and form draws N = 0's predicated picture = 1  want 1  ok  [check 3]
+08:15:28 gl_test:   every program and form draws N = 0's predicated picture = 1  want 1  ok  [check 4]
+08:15:28 gl_test:   every program and form draws N = 0's predicated picture = 1  want 1  ok  [check 5]
+08:15:28 gl_test:   every program and form draws N = 0's predicated picture = 1  want 1  ok  [check 6]
+08:15:28 gl_test:   every program and form draws N = 0's predicated picture = 1  want 1  ok  [check 7]
+08:15:28 gl_test:   with the arm taken, every program and form draws N = 0's = 1  want 1  ok  [check 8]
+08:15:28 gl_test:   with the arm taken, every program and form draws N = 0's = 1  want 1  ok  [check 9]
+08:15:28 gl_test:   with the arm taken, every program and form draws N = 0's = 1  want 1  ok  [check 10]
+08:15:28 gl_test:   with the arm taken, every program and form draws N = 0's = 1  want 1  ok  [check 11]
+08:15:28 gl_test:   with the arm taken, every program and form draws N = 0's = 1  want 1  ok  [check 12]
+08:15:28 gl_test:   with the arm taken, every program and form draws N = 0's = 1  want 1  ok  [check 13]
+08:15:28 gl_test:   with the arm taken, every program and form draws N = 0's = 1  want 1  ok  [check 14]
+08:15:28 gl_test:   the blend stacks the layers (red past 0x4c) = 1  want 1  ok  [check 15]
+08:15:28 gl_test: case 195 ifbranch: PASS
+08:15:28 GL error 0x502 in glBeginQuery
+08:15:28 GL error 0x502 in glEndQuery
+08:15:28 GL error 0x502 in glBeginQuery
+08:15:28 GL error 0x502 in glEndQuery
+08:15:28 GL error 0x502 in glBeginQuery
+08:15:28 GL error 0x502 in glEndQuery
+08:15:28 GL error 0x502 in glBeginQuery
+08:15:28 GL error 0x502 in glEndQuery
+08:15:28 GL error 0x502 in glBeginQuery
+08:15:28 GL error 0x502 in glEndQuery
+08:15:28 gl_test: GL error 0x502 after occl draws
+08:15:28 gl_test: case 196 occl: FAIL
+08:15:28 gl_test: vtxgrid lod 0 (level 0, 16x16): 0 of 1024 pixels wrong
+08:15:28 gl_test: vtxgrid lod 1 (level 1, 8x8): 0 of 1024 pixels wrong
+08:15:28 gl_test: vtxgrid lod 2 (level 2, 4x4): 0 of 1024 pixels wrong
+08:15:28 gl_test: vtxgrid lod 3 (level 3, 2x2): 0 of 1024 pixels wrong
+08:15:28 gl_test: case 197 vtxgrid: PASS
+08:15:28 gl_test: case 198 a2cconst: SKIP (no 4x EGL config offered)
+08:15:28 yakogl: program 6 has no uniform 'u_b'
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+08:15:28 gl_test:   trunc and shifts, fragment   (32,16) = 0xc7b34080  want 0xc7b34080  ok  [check 1]
+08:15:28 gl_test:   trunc and shifts, vertex     (32,48) = 0xc7b34080  want 0xc7b34080  ok  [check 2]
+08:15:28 gl_test: case 199 es3trunc: PASS
+08:15:28 gl_test: case 200 intrt: SKIP (integer render targets are the PowerVR's only)
+08:15:28 gl_test: case 201 usamp: SKIP (integer textures are the PowerVR's only)
+08:15:28 yakogl/v3d71: clear program built: 336 bytes of code
+08:15:28 gl_test:   565 top-left from bottom-left ( 2,13) = 0xff0000ff  want 0xff0000ff  ok  [check 1]
+08:15:28 gl_test:   565 top-right from bottom-right (13,13) = 0xff00ff00  want 0xff00ff00  ok  [check 2]
+08:15:28 gl_test:   565 bottom-left from top-left ( 2, 2) = 0xffff0000  want 0xffff0000  ok  [check 3]
+08:15:28 gl_test:   565 bottom-right from top-right (13, 2) = 0xff9c6531  want 0xff9c6531  ok  [check 4]
+08:15:28 gl_test:   565 corner (0,0)             ( 0, 0) = 0xffff0000  want 0xffff0000  ok  [check 5]
+08:15:28 gl_test:   rgba16f (0,3) = 1000 0 0 1000 /1000  want 1000 0 0 1000  ok  [check 6]
+08:15:28 gl_test:   rgba16f (3,3) = 0 1000 0 1000 /1000  want 0 1000 0 1000  ok  [check 7]
+08:15:28 gl_test:   rgba16f (0,0) = 0 0 1000 1000 /1000  want 0 0 1000 1000  ok  [check 8]
+08:15:28 gl_test:   rgba16f (3,0) = 199 399 599 799 /1000  want 200 400 600 800  ok  [check 9]
+08:15:28 gl_test:   565 corner cleared           ( 1, 1) = 0xff000000  want 0xff000000  ok  [check 10]
+08:15:28 gl_test:   565 blit kept beside it      ( 2, 2) = 0xffff0000  want 0xffff0000  ok  [check 11]
+08:15:28 gl_test:   565 blit kept far away       (13,13) = 0xff00ff00  want 0xff00ff00  ok  [check 12]
+08:15:28 gl_test: case 202 blitconv: PASS
+08:15:28 gl_test:   A primitives written         = 2  want 2  ok  [check 1]
+08:15:28 gl_test:   tfcap A records              48 floats  ok  [check 2]
+08:15:28 gl_test:   A guard untouched            = 1  want 1  ok  [check 3]
+08:15:28 gl_test:   A the triangles are drawn    (16,16) = 0xff00ff00  want 0xff00ff00  ok  [check 4]
+08:15:28 gl_test:   B primitives written         = 2  want 2  ok  [check 5]
+08:15:28 gl_test:   tfcap B positions            24 floats  ok  [check 6]
+08:15:28 gl_test:   tfcap B colours              24 floats  ok  [check 7]
+08:15:28 gl_test:   tfcap C positions            12 floats  ok  [check 8]
+08:15:28 gl_test:   C discard draws nothing      (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 9]
+08:15:28 gl_test: case 203 tfcap: PASS
+08:15:28 gl_test: case 204 srgb: the render half is the PowerVR's (this GPU refuses an sRGB target by name)
+08:15:28 gl_test:   srgb texel decoded           (32,32) = 0x80003380  want 0x80003380  ok  [check 1]
+08:15:28 gl_test:   srgb linear filter at 0.516  (32,32) = 0xff838383  want 0xff838383  ok  [check 2]
+08:15:28 gl_test: case 204 srgb: PASS
+08:15:28 GL error 0x502 in glDrawArrays
+08:15:28 gl_test:   mappbo: a draw from the mapped VBO = 1282  want 1282  ok  [check 1]
+08:15:28 gl_test:   mappbo: glUnmapBuffer        = 1  want 1  ok  [check 2]
+08:15:28 gl_test:   mappbo: written through the map (32,40) = 0xff595452  want 0xff595452  ok  [check 3]
+08:15:28 gl_test:   mappbo: glUnmapBuffer 2      = 1  want 1  ok  [check 4]
+08:15:28 gl_test:   mappbo: collapsed by the flushed ranges (32,40) = 0xff000000  want 0xff000000  ok  [check 5]
+08:15:28 gl_test:   mappbo: texel (0,0)          ( 8,48) = 0xff0000ff  want 0xff0000ff  ok  [check 6]
+08:15:28 gl_test:   mappbo: texel (1,0)          (24,48) = 0xff00ff00  want 0xff00ff00  ok  [check 7]
+08:15:28 gl_test:   mappbo: texel (2,0)          (40,48) = 0xffff0000  want 0xffff0000  ok  [check 8]
+08:15:28 gl_test:   mappbo: texel (3,0)          (56,48) = 0xffffffff  want 0xffffffff  ok  [check 9]
+08:15:28 gl_test:   mappbo: texel (0,1)          ( 8,16) = 0xff00ffff  want 0xff00ffff  ok  [check 10]
+08:15:28 gl_test:   mappbo: texel (1,1)          (24,16) = 0xffffff00  want 0xffffff00  ok  [check 11]
+08:15:28 gl_test:   mappbo: texel (2,1)          (40,16) = 0xffff00ff  want 0xffff00ff  ok  [check 12]
+08:15:28 gl_test:   mappbo: texel (3,1)          (56,16) = 0xff204080  want 0xff204080  ok  [check 13]
+08:15:28 gl_test:   mappbo: rows the pack buffer holds unlike glReadPixels' = 0  want 0  ok  [check 14]
+08:15:28 gl_test:   mappbo: glUnmapBuffer 3      = 1  want 1  ok  [check 15]
+08:15:28 gl_test: case 205 mappbo: PASS
+08:15:28 gl_test: case 206 es3levels: SKIP (the V3D does not sample 3D or 2D-array textures)
+08:15:28 gl_test: case 207 msaazs: SKIP (no 4x EGL config with depth and stencil offered)
+08:15:28 gl_test: case 208 msaapre: SKIP (no 4x EGL config offered)
+08:15:28 gl_test:   teardown: program linked     = 0x00000001  want 0x00000001  ok  [check 1]
+08:15:28 gl_test:   teardown: A                  (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 2]
+08:15:28 gl_test:   teardown: B                  (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 3]
+08:15:28 gl_test:   teardown: GL error           = 0x00000000  want 0x00000000  ok  [check 4]
+08:15:28 gl_test:   teardown: carve-out used before A's deletion 13665280, after B's creation 13665280 bytes
+08:15:28 gl_test:   teardown: carve-out growth   = 0x00000000  want 0x00000000  ok  [check 5]
+08:15:28 gl_test: case 180 teardown: PASS
+08:15:28 gl_test: all: 6 of 55 cases failed (49 passed; 0 timed out; first failure case 123 at index 3; second failure case 162; 8 skipped, first skip case 140); precompiled hits 0, compiler runs 450
+08:15:28 gl_test: done
+08:15:28 v3d_gl_test RECORD (the UART), build e2ca75f98, 13 s after boot: DONE
+08:15:28 --- the OSAL ---
+08:15:28 osal(v3d71): jobs 655 submitted, 655 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+08:15:28 osal(v3d71): carve-out 8059648 bytes used now, 41707264 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+08:15:28 osal(v3d71): pending frees: high-water 1/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+08:15:28 log: 1 causes logged once, 7 repeats not printed
+08:15:28 --- the verdicts ---
+08:15:28 
+08:15:28 v3d_gl_test: case 120 PASS
+08:15:28 v3d_gl_test: case 121 PASS
+08:15:28 v3d_gl_test: case 122 PASS
+08:15:28 v3d_gl_test: case 123 FAIL
+08:15:28 v3d_gl_test: case 126 PASS
+08:15:28 v3d_gl_test: case 128 PASS
+08:15:28 v3d_gl_test: case 129 PASS
+08:15:28 v3d_gl_test: case 130 PASS
+08:15:28 v3d_gl_test: case 131 PASS
+08:15:28 v3d_gl_test: case 132 PASS
+08:15:28 v3d_gl_test: case 133 PASS
+08:15:28 v3d_gl_test: case 134 PASS
+08:15:28 v3d_gl_test: case 135 PASS
+08:15:28 v3d_gl_test: case 136 PASS
+08:15:28 v3d_gl_test: case 137 PASS
+08:15:28 v3d_gl_test: case 140 SKIP
+08:15:28 v3d_gl_test: case 141 PASS
+08:15:28 v3d_gl_test: case 142 PASS
+08:15:28 v3d_gl_test: case 145 SKIP
+08:15:28 v3d_gl_test: case 148 PASS
+08:15:28 v3d_gl_test: case 149 PASS
+08:15:28 v3d_gl_test: case 150 PASS
+08:15:28 v3d_gl_test: case 162 FAIL
+08:15:28 v3d_gl_test: case 164 PASS
+08:15:28 v3d_gl_test: case 165 PASS
+08:15:28 v3d_gl_test: case 166 PASS
+08:15:28 v3d_gl_test: case 167 PASS
+08:15:28 v3d_gl_test: case 168 PASS
+08:15:28 v3d_gl_test: case 169 PASS
+08:15:28 v3d_gl_test: case 171 PASS
+08:15:28 v3d_gl_test: case 173 PASS
+08:15:28 v3d_gl_test: case 174 no such case
+08:15:28 v3d_gl_test: case 175 no such case
+08:15:28 v3d_gl_test: case 176 PASS
+08:15:28 v3d_gl_test: case 181 PASS
+08:15:28 v3d_gl_test: case 182 PASS
+08:15:28 v3d_gl_test: case 183 FAIL
+08:15:28 v3d_gl_test: case 184 PASS
+08:15:28 v3d_gl_test: case 185 PASS
+08:15:28 v3d_gl_test: case 186 PASS
+08:15:28 v3d_gl_test: case 187 PASS
+08:15:28 v3d_gl_test: case 188 PASS
+08:15:28 v3d_gl_test: case 189 PASS
+08:15:28 v3d_gl_test: case 190 PASS
+08:15:28 v3d_gl_test: case 191 PASS
+08:15:28 v3d_gl_test: case 192 PASS
+08:15:28 v3d_gl_test: case 193 PASS
+08:15:28 v3d_gl_test: case 194 PASS
+08:15:28 v3d_gl_test: case 195 PASS
+08:15:28 v3d_gl_test: case 196 FAIL
+08:15:28 v3d_gl_test: case 197 PASS
+08:15:28 v3d_gl_test: case 198 SKIP
+08:15:28 v3d_gl_test: case 199 PASS
+08:15:28 v3d_gl_test: case 200 SKIP
+08:15:28 v3d_gl_test: case 201 SKIP
+08:15:28 v3d_gl_test: case 202 PASS
+08:15:28 v3d_gl_test: case 203 PASS
+08:15:28 v3d_gl_test: case 204 PASS
+08:15:28 v3d_gl_test: case 205 PASS
+08:15:28 v3d_gl_test: case 206 SKIP
+08:15:28 v3d_gl_test: case 207 SKIP
+08:15:28 v3d_gl_test: case 208 SKIP
+08:15:28 v3d_gl_test: case 180 PASS
+08:15:28 v3d_gl_test: 49 of 55 cases passed (13376 ms)
+08:15:28 v3d_gl_test: build e2ca75f98
+08:15:28 v3d_gl_test RECORD end, build e2ca75f98

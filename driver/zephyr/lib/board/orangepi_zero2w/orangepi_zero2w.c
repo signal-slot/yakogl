@@ -69,7 +69,8 @@ static uint32_t s_mode;
 static int64_t s_fed_ms;
 static int64_t s_gap_ms;
 #endif
-static orangepi_zero2w_end_hook_t s_at_end;
+/* the display's and the GPU's, in the order given */
+static orangepi_zero2w_end_hook_t s_at_end[2];
 
 uintptr_t orangepi_zero2w_watchdog_base(void)
 {
@@ -95,27 +96,36 @@ void orangepi_zero2w_alive(void)
 
 void orangepi_zero2w_at_end(orangepi_zero2w_end_hook_t fn)
 {
-	s_at_end = fn;
+	for (size_t i = 0; i < ARRAY_SIZE(s_at_end); i++) {
+		if (s_at_end[i] == NULL) {
+			s_at_end[i] = fn;
+			return;
+		}
+	}
+	orangepi_zero2w_end("no room for another end hook");
 }
 
 FUNC_NORETURN void orangepi_zero2w_end(const char *why)
 {
-	orangepi_zero2w_end_hook_t fn;
-
 	/* for good: nothing restarts the watchdog from here on */
 	(void)arch_irq_lock();
-	fn = s_at_end;
-	/* a fault inside the hook comes back here and skips it */
-	s_at_end = NULL;
 	printk("orangepi_zero2w: %s, at %lld ms\n", why, (long long)k_uptime_get());
 #if CONFIG_YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S > 0
 	printk("orangepi_zero2w: watchdog last restarted at %lld ms, the longest time between two "
 	       "restarts %lld ms\n",
 	       (long long)s_fed_ms, (long long)s_gap_ms);
 #endif
-	if (fn != NULL) {
-		noua_stage(NOUA_STAGE_QUIESCE);
-		fn();
+	for (size_t i = 0; i < ARRAY_SIZE(s_at_end); i++) {
+		orangepi_zero2w_end_hook_t fn = s_at_end[i];
+
+		if (fn != NULL) {
+			/* a fault inside a hook comes back here and goes on
+			 * with the next
+			 */
+			s_at_end[i] = NULL;
+			noua_stage(NOUA_STAGE_QUIESCE);
+			fn();
+		}
 	}
 	noua_stage(NOUA_STAGE_END);
 	printk("orangepi_zero2w: halted at %lld ms: the SoC watchdog ends the run within %u ms\n",

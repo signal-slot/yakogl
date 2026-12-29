@@ -1008,6 +1008,13 @@ pub enum Origin {
     /// `nir_vector_insert` (glsl_to_nir.cpp:2564-2565),
     /// `nir_bcsel(nir_ieq(i, (0, 1, ..)), x, v)` (nir_builder.h:1010-1038).
     LaneStore,
+    /// This `StoreLocal` is the front end's zero of the result slot of an
+    /// inlined function with a path that ends without a `return` (lower.rs
+    /// `inline_with_slot`; GLSL ES 1.00 section 6.1 leaves the value
+    /// undefined). GLSL makes no assignment: glsl_to_nir's `return_tmp`
+    /// stays unwritten on that path, which `nir_lower_vars_to_ssa` reads
+    /// as an undefined value.
+    NoReturn,
     /// This `StoreLocal` writes slot `slot` (counted from 0 in the order
     /// stored) of an assignment to a whole structure (`s = t`, `s =
     /// S(a, b)`, the initializer of `S s = ...`, `t.s = ...`). GLSL keeps
@@ -1319,6 +1326,21 @@ pub struct UserCall<'a> {
     /// follows the statement (`if (flag) {} else { ... }`). It is
     /// `nir_lower_returns`' `return` variable (nir_lower_returns.c).
     pub ret_flag: Option<LocalId>,
+    /// A function that returns a structure (ES 1.00) by one final
+    /// `return`: the value's variables.
+    pub ret_run: Option<RetRun>,
+}
+
+/// The variables of a [`UserCall`]'s structure value, each a run of
+/// `slots` locals of the type its [`Aggregate::Decl`] records: the body's
+/// `return` fills the run from `tmp` (glsl_to_nir's `return_tmp`), which is
+/// copied whole to the run from `retval` (`<name>_retval`) after the copy
+/// back of the parameters; the caller reads that one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct RetRun {
+    pub tmp: LocalId,
+    pub retval: LocalId,
+    pub slots: u8,
 }
 
 /// One read of a [`CallParam::Value`] parameter by the source: the front

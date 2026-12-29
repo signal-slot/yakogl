@@ -46,11 +46,11 @@
 //! over the structure array around it, and the deref chain without the
 //! structure's member derefs. The descriptor index of each is Mesa's,
 //! the structure's samplers numbered together, field by field, its
-//! unread ones too (lower_samplers.rs `opaque_indices`); an array of
-//! structures some of whose samplers the stage does not read is refused
-//! unless the stage reads its values too ([`struct_read_whole`]): then the
-//! structure array is the translation's variable, which the link resizes
-//! as Mesa's (link_uniforms.rs) before its samplers are numbered.
+//! unread ones too (lower_samplers.rs `opaque_indices`). An array of
+//! structures is the translation's variable beside them, which the link
+//! resizes as Mesa's (link_uniforms.rs) before its samplers are numbered.
+//! A member inside nested arrays (`u.m[1].s[2].t`, `u.m[1].t[2]`), an
+//! array of arrays in Mesa, is one array here ([`member_of`]).
 //!
 //! The IR keeps only the look-up's `Op::Tex`; the origin table names the
 //! built-in and its value arguments, from which the look-up is built here
@@ -94,6 +94,7 @@ use super::super::lower_samplers;
 use super::super::{AluType, SampledType, SamplerDim, SamplerType, Tex, TexOp, TexSrcType};
 use super::call::constant_expr;
 use crate::shaderc::online::ir::{ScalarType, TexDim, TexLod};
+use crate::shaderc::online::lodkey::{MAGNIFY_LOD, MAG_SWITCH_C};
 use crate::shaderc::SHC_UNIFORM_NO_BLOCK;
 
 /// The built-ins this file builds.
@@ -390,25 +391,24 @@ fn reads_values(m: &Module<'_>, root: &str) -> bool {
 
 /// The split variable of the sampler at `unit` of the member row `k`.
 ///
-/// An array of structures that holds values of the block too is
-/// `update_array_sizes`'s to shrink: its variable is the translation's
-/// whole structure array (struct_uniforms.rs), which link_uniforms.rs
-/// resizes, and the split variable with it, before
-/// lower_samplers.rs `opaque_indices` numbers the samplers per element of
-/// the size left (`get_next_index`). The split variable's elements are the
-/// front end's rows of the member, one per structure, so element k is
-/// structure k's whatever the size.
+/// An array of structures is `update_array_sizes`'s to shrink: its
+/// variable is the whole structure array (struct_uniforms.rs,
+/// [`Tx::struct_samplers`]), which link_uniforms.rs resizes, and the split
+/// variable with it, before lower_samplers.rs `opaque_indices` numbers the
+/// samplers per element of the size left (`get_next_index`). The split
+/// variable's elements are the front end's rows of the member, one per
+/// structure, so element k is structure k's whatever the size.
 ///
-/// A member inside two arrays of structures, or a sampler array inside an
-/// array of structures, is Mesa's array of arrays (`samplerCube[4][3]`),
-/// which `nir_lower_samplers` folds at constant indices to
-/// `binding + i * 3 + j` (nir_lower_samplers.c:28-111, `glsl_get_aoa_size`
-/// of each level), and `get_next_index` numbers in that order, the outer
-/// element first (gl_nir_link_uniforms.c:797-829). The front end's rows of
-/// the member are in the same order (one per structure, a row's own
-/// elements after it), so element `i * 3 + j` of the one array here is the
-/// same sampler; link_uniforms.rs `resize_split` keeps it so when the
-/// outer array is resized.
+/// A member inside nested arrays (an array of structures in an array of
+/// structures, a sampler array in one) is an array of arrays in Mesa
+/// (`remove_struct_derefs_prep`, gl_nir_lower_samplers_as_deref.c:94-101),
+/// a deref of each level. A type here holds one level, so the variable is
+/// one array of all the elements, the innermost array's running fastest:
+/// the front end's rows are in that order, and it is the index
+/// `lower_tex_src_to_offset` makes of the constant indices of the levels
+/// (`base_index += index_in_array * array_elements`, nir_lower_samplers.c
+/// :44-85), the same as `get_next_index` gave the element. An ES 1.00
+/// sampler's index is a constant expression, so each index is one.
 fn member_of(m: &Module<'_>, k: usize, unit: u8) -> Result<Member, PassError> {
     let d = m.uniforms[k];
     let root = root_of(d.name);
@@ -430,128 +430,6 @@ fn member_of(m: &Module<'_>, k: usize, unit: u8) -> Result<Member, PassError> {
         None
     };
     Ok(Member { rep: rep as u16, elem, total })
-}
-
-/// The look-ups of a structure's samplers read every element of every one
-/// of them. `gl_nir_link_uniforms` gives a structure's samplers their
-/// indices all together where the structure stands, read or not
-/// (`get_next_index`), and `update_array_sizes` keeps an array of
-/// structures whole only when its last element is read; the split
-/// variables the translation makes are each one sampler variable
-/// ([`member_of`]), which the dead-variable pass and `update_array_sizes`
-/// would shrink. So an array of structures some of whose samplers no
-/// look-up of the stage reads is refused, not numbered differently from
-/// Mesa, unless they are elements past the last one read whose indices
-/// move no other ([`unread_trail`]).
-///
-/// A structure that is no array (`u.m`, `u.s[1].m`, `u.m[2]`) is not
-/// resized by `update_array_sizes` (it resizes a variable that is a 1D
-/// array, gl_nir_link_uniforms.c:203-206; Mesa's variable is the
-/// structure, the split comes after the link), and its samplers take
-/// their indices all together while one of them is read: the split
-/// variables of the unread ones, made with the others
-/// ([`Tx::struct_samplers`]) and dropped by the dead-variable pass, still
-/// take theirs (lower_samplers.rs `opaque_indices`), and none is resized
-/// (link_uniforms.rs `update_array_sizes`).
-///
-/// A structure that holds values of the block too is the translation's
-/// whole variable with its sampler fields (struct_uniforms.rs), which
-/// `opaque_indices` numbers as Mesa does, read or not, while the stage
-/// reads one of its values ([`reads_values`]); with none read the dead
-/// variable pass drops it, and its samplers are as a structure of samplers
-/// only.
-fn struct_read_whole(m: &Module<'_>, looks: &[LookUp]) -> Result<(), PassError> {
-    for l in looks {
-        let d = m.uniforms[usize::from(l.uniform)];
-        if !d.name.contains('.') || reads_values(m, root_of(d.name)) {
-            continue;
-        }
-        /* a structure, not an array of structures: Mesa numbers its
-         * unread samplers too, and so does opaque_indices */
-        if d.name.as_bytes().get(root_of(d.name).len()) == Some(&b'.') {
-            continue;
-        }
-        let root = root_of(d.name);
-        let trailing = unread_trail(m, looks, root)?;
-        for (j, u) in struct_rows(m, root) {
-            for unit in u.binding..u.binding.saturating_add(u.array_len.max(1) as u8) {
-                let s = member_of(m, j, unit)?;
-                if looks.iter().any(|x| x.uniform == s.rep && x.elem == s.elem) {
-                    continue;
-                }
-                if !trailing.is_some_and(|last| s.elem.is_some_and(|e| e > last)) {
-                    return Err(shape(
-                        "a structure some of whose samplers no look-up of the stage reads (Mesa numbers them all)",
-                    ));
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-/// The last element the stage reads of the array of structures `root`,
-/// when its unread elements after that one take no index Mesa gives
-/// another sampler, so they need not be read ([`struct_read_whole`]).
-///
-/// `update_array_sizes` shrinks Mesa's structure array to its last element
-/// read (by either stage); the split variable here keeps its size (link_uniforms.rs
-/// skips it), so the unread elements past the last read one still take
-/// their indices after the read ones. The read ones' indices are Mesa's
-/// when the structure has one sampler member (`get_next_index` gives each
-/// member an index per element, so a second member's would move with the
-/// size) and the stage reads no sampler declared after the structure (its
-/// index would move too). This is the structure passed whole to a function
-/// (dEQP's `arrfnarg`, `fun(S s[2])` reading `s[0].source`).
-fn unread_trail(m: &Module<'_>, looks: &[LookUp], root: &str) -> Result<Option<u8>, PassError> {
-    let mut rows = struct_rows(m, root);
-    let Some((first, f)) = rows.next() else { return Ok(None) };
-    if !rows.all(|(_, u)| lower_samplers::same_member(u.name, f.name)) {
-        return Ok(None);
-    }
-    let rep = member_of(m, first, f.binding)?.rep;
-    let last_unit = struct_rows(m, root).map(|(_, u)| u.binding.saturating_add(u.array_len.max(1) as u8) - 1).max();
-    let later = looks.iter().any(|x| {
-        let d = m.uniforms[usize::from(x.uniform)];
-        !(d.name.contains('.') && root_of(d.name) == root) && last_unit.is_some_and(|l| d.binding > l)
-    });
-    if later {
-        return Ok(None);
-    }
-    Ok(looks.iter().filter(|x| x.uniform == rep).filter_map(|x| x.elem).max())
-}
-
-/// A structure that holds samplers and values whose values the stage
-/// reads is the translation's variable among the block's uniforms
-/// ([`Tx::declare_uniforms`]), before every sampler variable, and
-/// `opaque_indices` numbers its samplers where it stands; Mesa numbers
-/// them in the source's order. So a look-up of a sampler declared before
-/// such a structure (the front end's units are in the source's order) is
-/// refused, not numbered differently from Mesa.
-///
-/// A look-up of a sampler of another such structure declared before it
-/// is not: both variables stand among the block's uniforms in the
-/// source's order (the front end's value rows are in it), and
-/// `opaque_indices` numbers the two where they stand, as Mesa does
-/// (dEQP-GLES2 uniform_api.random.3: `u_var1`, `u_var3` and `u_var4`).
-fn struct_holder_first(m: &Module<'_>, looks: &[LookUp]) -> Result<(), PassError> {
-    let holder = |root: &str| holds_values(m, root) && reads_values(m, root);
-    for u in m.uniforms.iter().filter(|u| u.dword_off == SHC_UNIFORM_NO_BLOCK && u.name.contains('.')) {
-        let root = root_of(u.name);
-        if !holder(root) {
-            continue;
-        }
-        let first = struct_rows(m, root).map(|(_, r)| r.binding).min().unwrap_or(u.binding);
-        for l in looks {
-            let d = m.uniforms[usize::from(l.uniform)];
-            if d.binding < first && !(d.name.contains('.') && holder(root_of(d.name))) {
-                return Err(shape(
-                    "a look-up of a sampler declared before a structure holding samplers and values of the uniform block",
-                ));
-            }
-        }
-    }
-    Ok(())
 }
 
 /// Mark the values of argument `k` of the look-up `r`, from `v` down:
@@ -675,7 +553,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         };
         if let Some(t) = lod {
             let a = *args.get(1).ok_or(shape("a look-up's level"))?;
-            srcs[n] = (t, self.argument(a, 1, None)?);
+            let mut x = self.argument(a, 1, None)?;
+            if t == TexSrcType::Lod && self.switches_at_half(v) {
+                x = self.mag_switched(x)?;
+            }
+            srcs[n] = (t, x);
             n += 1;
         }
         /* a look-up of a mediump or lowp sampler is 16-bit (precision.rs) */
@@ -687,6 +569,26 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.b.insert(i)?;
         self.first[v.0 as usize] = self.made_since(mark);
         Ok(self.b.sh.instr(i).def)
+    }
+
+    /// Whether the look-up `v` reads a binding of the magnification switch
+    /// at 0.5 ([`super::shader_of_keyed`]).
+    fn switches_at_half(&self, v: ValueId) -> bool {
+        match self.m.def(v) {
+            Some(&Op::Tex { sampler, .. }) => {
+                1u32.checked_shl(u32::from(sampler)).is_some_and(|b| self.mag_switch & b != 0)
+            }
+            _ => false,
+        }
+    }
+
+    /// The level `lod` as lodkey.rs' remap gives it to the hardware, which
+    /// magnifies at levels at or below 0: `lod <= 0.5 ? -1.0 : lod`.
+    fn mag_switched(&mut self, lod: DefId) -> Result<DefId, PassError> {
+        let half = self.b.imm_f32(MAG_SWITCH_C)?;
+        let magnify = self.b.imm_f32(MAGNIFY_LOD)?;
+        let le = self.b.alu(NirOp::Fge, &[AluSrc::from(half), AluSrc::from(lod)])?;
+        Ok(self.b.alu(NirOp::Bcsel, &[AluSrc::from(le), AluSrc::from(magnify), AluSrc::from(lod)])?)
     }
 
     /// The value of the argument `a` over `width` lanes, made where the
@@ -758,12 +660,22 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// gl_nir_linker.c:4146-4152) before `opaque_indices` numbers them.
     fn declare_samplers(&mut self) -> Result<(), PassError> {
         let m = self.m;
-        struct_holder_first(m, self.looks)?;
         /* (first unit, the row of the look-up, its dimension) */
         let mut order = [(0u8, 0usize, SamplerDim::D2); lower_samplers::MAX_SAMPLERS];
         let mut n = 0;
-        for l in self.looks {
-            let u = usize::from(l.uniform);
+        let looks = self.looks.iter().map(|l| (usize::from(l.uniform), l.dim));
+        /* a structure whose values the stage reads is live, and its
+         * samplers take their indices whether or not a look-up reads one:
+         * `opaque_indices` numbers it where they are declared, here in the
+         * source's order (the variable of its values stands earlier, among
+         * the block's) */
+        let live = m.uniforms.iter().enumerate().filter(|(_, u)| {
+            u.dword_off == SHC_UNIFORM_NO_BLOCK
+                && u.name.contains('.')
+                && holds_values(m, root_of(u.name))
+                && reads_values(m, root_of(u.name))
+        });
+        for (u, dim) in looks.chain(live.map(|(u, _)| (u, SamplerDim::D2))) {
             let d = m.uniforms[u];
             let first = if d.name.contains('.') {
                 struct_rows(m, root_of(d.name)).map(|(_, r)| r.binding).min().unwrap_or(d.binding)
@@ -776,7 +688,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             if n == order.len() {
                 return Err(shape("a stage looking up more than 32 samplers"));
             }
-            order[n] = (first, u, l.dim);
+            order[n] = (first, u, dim);
             n += 1;
         }
         order[..n].sort_unstable_by_key(|&(f, ..)| f);
@@ -824,16 +736,25 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// one's variables): `gl_nir_link_uniforms` gives the structure's
     /// samplers the next indices field by field where the structure
     /// stands among the uniforms (`get_next_index`,
-    /// gl_nir_link_uniforms.c:798-829), as
+    /// gl_nir_link_uniforms.c:798-829), read or not, as
     /// [`lower_samplers::opaque_indices`] does to
-    /// these variables in their order. Named `lower@<path>` and of no
+    /// these variables in their order.
+    ///
+    /// Of an array of structures (`uniform S s[2]`) the array itself is a
+    /// variable too, made here when it holds no value of the block
+    /// ([`Tx::declare_uniforms`] makes the others): `update_array_sizes`
+    /// resizes it to its last element read. A structure that is no array
+    /// is not resized (:203-206), and one of samplers only needs no
+    /// variable of its own. Named `lower@<path>` and of no
     /// precision, as `gl_nir_lower_samplers_as_deref` makes them
     /// (`lower_deref`, gl_nir_lower_samplers_as_deref.c:158-165, :201): a
     /// look-up's own width is its value's (precision.rs).
     fn struct_samplers(&mut self, u: usize) -> Result<(), PassError> {
         let m = self.m;
-        struct_read_whole(m, self.looks)?;
         let root = root_of(m.uniforms[u].name);
+        if m.uniforms[u].name.as_bytes().get(root.len()) == Some(&b'[') && !holds_values(m, root) {
+            self.whole_struct_var(root)?;
+        }
         let mut rows = [0usize; 32];
         let mut n = 0;
         for (j, _) in struct_rows(m, root) {

@@ -32,7 +32,9 @@
 //!   select of a level (the one of element 0 of the levels above it,
 //!   evaluated first) holds the index made, the other selects' copies of
 //!   it (the same variable's read, or the same expression of such reads
-//!   and constants) are not made.
+//!   and constants) are not made. An array of one element is a select
+//!   between two reads of it (lower.rs `uniform_leaf`), so that the index
+//!   is read.
 //! - [`index_tree`]: the index is a variable's read or an expression of
 //!   such reads and constants that nothing else reads; its values are
 //!   made at the dereference ([`Chain::Index`] of the select for the read,
@@ -303,6 +305,19 @@ pub(super) fn struct_reads<'a>(m: &Module<'a>, root: ValueId) -> Option<StructRe
     let (u0, elem0, n0, rows0) = leaf_links(m, r.leaves[0], &mut l0)?;
     let root0 = struct_root(m.uniforms[u0].name)?;
     let gl0 = m.uniforms[u0].gl_type;
+    /* an array of one element: the front end's select is between two reads
+     * of it (lower.rs `uniform_leaf`), the index's link the one of length 1 */
+    if (r.levels, r.n) == (1, 2) {
+        let mut l = [Link::Elem(0); MAX_LINKS];
+        if leaf_links(m, r.leaves[1], &mut l)? == (u0, elem0, n0, rows0) {
+            let one = |i: &usize| matches!(l0[*i], Link::Elem(0)) && array_len(m, root0, &l0, *i) == Some(1);
+            let mut at = (0..n0).filter(one);
+            let (Some(i), None) = (at.next(), at.next()) else { return None };
+            r.place[0] = i;
+            (r.u, r.elem, r.rows) = (u0, elem0, rows0);
+            return Some(r);
+        }
+    }
     let leaf = |k: usize, l: &mut [Link<'a>; MAX_LINKS]| -> Option<()> {
         let (u, _, n, rows) = leaf_links(m, r.leaves[k], l)?;
         let d = m.uniforms[u];

@@ -16,23 +16,24 @@
 //! ([`compile_bound`]), as `tests/mali_deqp_defects.rs` does for its
 //! aliasing references.
 //!
-//! All compile. The ones that differ are ignored with the difference quoted:
-//! dEQP's mediump vertex arithmetic is fp32 here (#4536). The highp ones
-//! match: a flattened `if`'s compare stands before its side's
+//! All compile. dEQP's mediump ones match with `mali-shader-nir` alone: the
+//! old path does the mediump vertex arithmetic at fp32 (#4536), so without the
+//! feature they are ignored with the difference quoted. The highp ones match
+//! on both paths: a flattened `if`'s compare stands before its side's
 //! `LD_ATTR_IMM`, as Mesa's two `nir_opt_move` runs put it (nir/opt_move.rs
-//! `vs_move_postprocess`, `vs_move_late`). The lowering
-//! removes the `ignore` and moves the reference from `DIFFERS` to
-//! `MATCHED`. `contract` checks every `deqp_misc3_*` reference on disk
-//! (`mali_ref::assert_contract_with`, compiled by [`compile_bound`]): each
-//! of `MATCHED` stays byte-equal, each of `DIFFERS` keeps compiling, and
-//! every other one compiles or is refused as a gap, never a back-end defect
-//! or a panic.
+//! `vs_move_postprocess`, `vs_move_late`). `contract` checks every
+//! `deqp_misc3_*` reference on disk (`mali_ref::assert_contract_with`,
+//! compiled by [`compile_bound`]): each of `MATCHED` stays byte-equal, each of
+//! `DIFFERS` keeps compiling, and every other one compiles or is refused as a
+//! gap, never a back-end defect or a panic.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_misc3
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_deqp_misc3
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -48,49 +49,73 @@ use yakogl::shaderc::{
 const LOG: usize = 4096;
 
 #[test]
-#[ignore = "differs: the mediump vertex arithmetic is fp32 here, fp16 in Mesa (#4536)"]
+#[cfg_attr(
+    not(feature = "mali-shader-nir"),
+    ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)"
+)]
 fn misc3_bind_cond_float() {
     assert_matches_bound("deqp_misc3_bind_cond_float");
 }
 
 #[test]
-#[ignore = "differs: the mediump vertex arithmetic is fp32 here, fp16 in Mesa (#4536)"]
+#[cfg_attr(
+    not(feature = "mali-shader-nir"),
+    ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)"
+)]
 fn misc3_bind_cond_vec2() {
     assert_matches_bound("deqp_misc3_bind_cond_vec2");
 }
 
 #[test]
-#[ignore = "differs: the mediump vertex arithmetic is fp32 here, fp16 in Mesa (#4536)"]
+#[cfg_attr(
+    not(feature = "mali-shader-nir"),
+    ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)"
+)]
 fn misc3_bind_cond_vec3() {
     assert_matches_bound("deqp_misc3_bind_cond_vec3");
 }
 
 #[test]
-#[ignore = "differs: the mediump vertex arithmetic is fp32 here, fp16 in Mesa (#4536)"]
+#[cfg_attr(
+    not(feature = "mali-shader-nir"),
+    ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)"
+)]
 fn misc3_bind_cond_vec4() {
     assert_matches_bound("deqp_misc3_bind_cond_vec4");
 }
 
 #[test]
-#[ignore = "differs: the mediump vertex arithmetic is fp32 here, fp16 in Mesa (#4536)"]
+#[cfg_attr(
+    not(feature = "mali-shader-nir"),
+    ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)"
+)]
 fn misc3_bind_cond_mat2() {
     assert_matches_bound("deqp_misc3_bind_cond_mat2");
 }
 
 #[test]
-#[ignore = "differs: the mediump vertex arithmetic is fp32 here, fp16 in Mesa (#4536)"]
+#[cfg_attr(
+    not(feature = "mali-shader-nir"),
+    ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)"
+)]
 fn misc3_bind_cond_mat3() {
     assert_matches_bound("deqp_misc3_bind_cond_mat3");
 }
 
 #[test]
-#[ignore = "differs: the mediump vertex arithmetic is fp32 here, fp16 in Mesa (#4536)"]
+#[cfg_attr(
+    not(feature = "mali-shader-nir"),
+    ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)"
+)]
 fn misc3_bind_cond_mat4() {
     assert_matches_bound("deqp_misc3_bind_cond_mat4");
 }
 
 #[test]
-#[ignore = "differs: the mediump vertex arithmetic is fp32 here, fp16 in Mesa (#4536)"]
+#[cfg_attr(
+    not(feature = "mali-shader-nir"),
+    ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)"
+)]
 fn misc3_bind_max_cond_mat4() {
     assert_matches_bound("deqp_misc3_bind_max_cond_mat4");
 }
@@ -183,7 +208,8 @@ fn misc3_bind_hp_max_cond_mat4() {
     assert_matches_bound("deqp_misc3_bind_hp_max_cond_mat4");
 }
 
-/// The ignored references: they compile with other words than Mesa's.
+/// The references the old path compiles to other words than Mesa's (their
+/// tests run with `mali-shader-nir`, where they are byte-equal).
 const DIFFERS: &[&str] = &[
     "deqp_misc3_bind_cond_float",
     "deqp_misc3_bind_cond_vec2",

@@ -87,9 +87,14 @@
 		 * HAL's GPU3D_IRQn = 35 (docs/notes/imx8mn-soc-vs-imx8mp.md, 1.2).
 		 * The same base and interrupt as the i.MX8M Plus's.
 		 *
-		 * Core and shader clocks: 600 MHz, the part's limit (IMX8MN data
-		 * sheet; imx8mn-soc-vs-imx8mp.md, 1.2) and what galcore reports on
-		 * the board (pre-study, 1.2).
+		 * Core and shader clocks: 600 MHz, the rate this image sets and NXP's
+		 * BSP's (the part's limit). soc::imx8mn::gpu_power runs the GPU PLL
+		 * (CCM_ANALOG 0x64, a PLL1416x) at 1200 MHz (DIV_CTL0 0x0012c031:
+		 * m 300, p 3, s 1) and writes both roots (CCM 0x8180, 0x8200) as
+		 * 0x11000001: mux 001 = gpu_pll_out, post divider /2. clock-frequency
+		 * only states that rate (the bring-up log prints it, the front end's
+		 * WAIT length follows it); nothing reads it to set a clock.
+		 * docs/notes/imx8mn-gc-differences.md section 6.
 		 *
 		 * Power: only the "gpu" range on purpose. The GPU's power domain is
 		 * the GPC's GPUMIX (pgc/power-domain@2, PGC 23) with registers

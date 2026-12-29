@@ -492,14 +492,14 @@ pub const fn depth_texel_bytes(aspect: TexelAspect) -> u32 {
     }
 }
 
-/// The 24-bit unsigned normalised depth of `z`: Mesa's
-/// `z32_float_to_z24_unorm` (u_format_zs.c:85-89, `(uint32_t)(z * 0xffffff)`,
-/// truncated as util_format packs `S8_UINT_Z24_UNORM`), with `z` clamped to
-/// [0, 1] first and NaN read as 0 (GL clamps a depth written to a
-/// fixed-point format; C's cast of a value outside the range is undefined).
+/// The 24-bit unsigned normalised depth of `z`, rounded to nearest as GLES
+/// 3.0 converts a float to a fixed-point format (`z * 0xffffff + 0.5`,
+/// truncated; Mesa's clear path rounds too, and the twin's `depth24_word`
+/// did), with `z` clamped to [0, 1] first and NaN read as 0 (GL clamps a
+/// depth written to a fixed-point format).
 pub fn z24_of(z: f32) -> u32 {
     let z = if z.is_nan() { 0.0 } else { z.clamp(0.0, 1.0) };
-    (z as f64 * f64::from(0xff_ffffu32)) as u32 & 0xff_ffff
+    ((z as f64 * f64::from(0xff_ffffu32) + 0.5) as u32).min(0xff_ffff)
 }
 
 /// The depth a 24-bit unsigned normalised value stands for: Mesa's

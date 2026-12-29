@@ -179,19 +179,69 @@ fn wsd034_dphy_timings_and_escape_clock_are_nxp_linuxs() {
     assert_ne!(plan_for(&mp, &l).unwrap().timing, t);
 }
 
-/// NXP's key: kHz rounded up, then MHz to nearest, a row within 5 MHz; any
-/// rate the Nano has no row for (1080p's 891 Mbit/s) keeps the minimums.
+/// NXP's key (kHz rounded up, then MHz to nearest) and the kernel's bsearch
+/// over `dphy_timing_ln14lpp_v1p2` (203 rows, 2100 to 80 Mbit/s, step 10):
+/// every rate in 75-2105 MHz has a row; the 8MP keeps the minimums.
 #[test]
-fn the_nanos_row_covers_355_to_365_mhz_only() {
+fn the_nanos_table_is_nxps_and_covers_every_rate() {
+    assert_eq!(NXP_LN14LPP_V1P2.len(), 203);
+    assert!(NXP_LN14LPP_V1P2.windows(2).all(|w| w[0].mbps == w[1].mbps + 10));
+    assert_eq!((NXP_LN14LPP_V1P2[0].mbps, NXP_LN14LPP_V1P2[202].mbps), (2100, 80));
+    // sec_mipi_dphy_ln14lpp.h:196
+    assert!(NXP_LN14LPP_V1P2.contains(&NXP_LN14LPP_360));
     let row = Ok(NXP_LN14LPP_360.timing);
-    for rate in [354_500_000, 356_400_000, 360_000_000, 365_499_000] {
+    for rate in [355_500_000, 356_400_000, 360_000_000, 364_499_000] {
         assert_eq!(dphy_timing_for(&IMX8MN, rate), row, "{rate}");
     }
-    for rate in [354_499_000, 365_500_000, 426_600_000, 891_000_000] {
-        assert_eq!(dphy_timing_for(&IMX8MN, rate), dphy_timing::compute(rate), "{rate}");
+    for rate in [354_499_000, 366_000_000, 426_600_000, 891_000_000] {
+        assert_ne!(dphy_timing_for(&IMX8MN, rate), row, "{rate}");
+        assert_ne!(dphy_timing_for(&IMX8MN, rate), dphy_timing::compute(rate), "{rate}");
     }
+    // 5 MHz from two rows: the key 355 is within 5 of 350 and of 360; the
+    // kernel's bsearch probes 150 -> 100 -> ... and settles on one row, as here
+    let t = dphy_timing_for(&IMX8MN, 355_000_000).unwrap();
+    assert!(NXP_LN14LPP_V1P2.iter().any(|r| r.timing == t && r.mbps.abs_diff(355) <= 5));
     assert_eq!(dphy_timing_for(&IMX8MP, 356_400_000), dphy_timing::compute(356_400_000));
     assert_eq!(dphy_timing_for(&IMX8MN, dphy_timing::RATE_MAX + 1), Err(-EINVAL));
+}
+
+/// The three rates the display path runs, through `attach_for`, with the
+/// words packed as sec-dsim.c:1041-1054 (TLPX 15:8, THSEXIT 7:0; TCLKPRPR
+/// 31:24, TCLKZERO 23:16, TCLKPOST 15:8, TCLKTRAIL 7:0; THSPRPR 23:16,
+/// THSZERO 15:8, THSTRAIL 7:0). Rows are `DSIM_DPHY_TIMING(bit_clk, clk
+/// prepare, zero, post, trail, hs prepare, zero, trail, lpx, hs exit)` of
+/// nxp-imx/linux-imx lf-6.18.20-2.0.0 sec_mipi_dphy_ln14lpp.h.
+#[test]
+fn phytiming_words_for_1080p_cvt_rb_and_the_panel_are_nxps_rows() {
+    let words = |mode: VideoMode| {
+        let (l, _) = link(mode);
+        let d = Dsim::default();
+        let p = attach_for(&IMX8MN, &d, BASE, &TestEnv::default(), &l).unwrap();
+        (p.byte_hz * 8, d.reg(r::DSI_PHYTIMING), d.reg(r::DSI_PHYTIMING1), d.reg(r::DSI_PHYTIMING2))
+    };
+    // 1920x1080@60, 148.5 MHz x 24 / 4 = 891 Mbit/s, key 891: the 890 row
+    // (line 143): 7, 38, 13, 8, 8, 13, 11, 6, 11
+    assert_eq!(words(FHD1080_60), (891_000_000, 0x0000_060b, 0x0726_0d08, 0x0008_0d0b));
+    // CVT-RB 800x800, 47.25 MHz x 24 / 4 = 283.5 Mbit/s, key 284: the 280
+    // row (line 204): 2, 12, 8, 3, 2, 2, 5, 2, 3
+    let cvt = VideoMode {
+        pixel_clock_hz: 47_250_000,
+        hactive: 800,
+        hfront: 48,
+        hsync: 32,
+        hback: 80,
+        vactive: 800,
+        vfront: 3,
+        vsync: 10,
+        vback: 10,
+        hsync_high: true,
+        vsync_high: false,
+        de_high: true,
+    };
+    assert_eq!(words(cvt), (283_500_000, 0x0000_0203, 0x020c_0803, 0x0002_0205));
+    // the panel's 800x800, 356.4 Mbit/s, key 356: the 360 row (line 196),
+    // unchanged from before the table
+    assert_eq!(words(wsd034::MODE), (356_400_000, 0x0000_0204, 0x020f_0903, 0x0003_0406));
 }
 
 #[test]

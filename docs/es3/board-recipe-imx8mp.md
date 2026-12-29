@@ -2,18 +2,18 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # dEQP-GLES3 on the Verdin i.MX8M Plus (GC7000UL): board recipe
 
-**The campaign commit is `9bc82915`** (declared in `tools/cts/imx8mp-gles3-campaign.txt`, an `origin/main` commit).
-The campaign covers all 133 entries of `tools/cts/imx8mp-gles3-tree.txt`. The first entries were measured on the
-Verdin i.MX8M Plus; the Verdin left the farm on 2026-11-16 (no return date), so the remaining entries were measured on
-the Armadillo-X2 (same i.MX 8M Plus and GC7000UL), and each such slice's README says so. The slices are directories
-under `tools/cts/log/`; each is built from an image of `9bc82915` ("Running a GLES3 slice session", step 1:
-`HEAD8=9bc82915`) and run with the integration tip's scripts. The reason for this commit is in "Why the 9bc82915
-campaign was finished and not restarted" below. This recipe carries no counts, scores or per-slice times; they are in
-the slice directories.
+**The campaign commit is the one declared in `tools/cts/imx8mp-gles3-campaign.txt`** (an `origin/main` commit;
+this recipe does not repeat it). The campaign covers all 133 entries of `tools/cts/imx8mp-gles3-tree.txt`. The
+Verdin left the farm on 2026-11-16 (no return date), so the entries are measured on the Armadillo-X2 (same i.MX 8M
+Plus and GC7000UL), and each such slice's README says so. The slices are directories under `tools/cts/log/`; each
+is built from an image of the declared commit ("Running a GLES3 slice session", step 1: `HEAD8=<its first 8
+digits>`) and run with the integration tip's scripts. This recipe carries no counts, scores or per-slice times;
+they are in the slice directories.
 
-Records of `05769bf2` (all measured on the Armadillo-X2) are a separate run, not inputs of this campaign: the
-acceptance and report tools read only the declared commit. Where this recipe names `05769bf2` below, it names that
-run, not the campaign.
+Records of any other commit (earlier campaigns such as `9bc82915` and `05769bf2`, and the reruns of single rows at
+later commits) are separate runs, not inputs of this campaign: the acceptance and report tools read only the
+declared commit, and `imx8mp-gles3-merge.py --check` refuses a set of slices of more than one commit. Where this
+recipe names `9bc82915` or `05769bf2` below, it names that run, not the campaign.
 
 Every verdict line, record word and tally line this file expected has been seen; what the sessions measured
 instead of what was unverified is stated in the sections below. Board results are recorded under
@@ -429,7 +429,17 @@ board.sh imx8mp e00 rc=0 verdict=done boot=uboot-mmc row boot_verdict=cycled res
 Armadillo-X2 (measured on the Armadillo-X2, boot `kexec-dev`, so the line says `DEV` and never `row`, and the record has three words):
 
 ```
-board.sh x2 e00 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0814,0000012a,00000000 back_after=40s containers_stopped=<container> (kexec-dev: a development run, never a row)
+board.sh x2 e00 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0814,0000012a,00000000 back_after=40s (kexec-dev: a development run, never a row)
+```
+
+That is the line the X2 printed for the campaign's entry 0, before `board.sh` counted the GC7000UL recoveries on
+the X2. A run since then says `resets=<n>` when the run directory holds a console that covers the run from the GPU
+bring-up (`resets=0` on a healthy entry) and `resets=unread` when it holds none, never `absent`; and an entry
+whose record is the per-case encoding says `result=record:DEQP_CASES` (both shapes were printed by the X2, as
+quoted in "Verdict lines as the slice printed them" below):
+
+```
+board.sh x2 e80 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP_CASES resets=0 record=594b091e,55555555,05555ff5 back_after=36s (kexec-dev: a development run, never a row)
 ```
 
 On the X2 a campaign slice quotes the lines of `board.sh x2 tally`, recomputed after the console split. Two
@@ -443,7 +453,9 @@ board.sh x2 e105 rc=4 verdict=done_stopped boot=kexec-dev DEV boot_verdict=compl
 
 Both are results, not failures of the run; `rc=4` marks that the entry needs its README note (step 7).
 
-Every entry of a healthy slice prints this shape with `rc=0 verdict=done resets=absent`; each README quotes
+Every entry of a healthy slice prints this shape with `rc=0 verdict=done`, and `resets=absent` on the Verdin,
+`resets=0` on the X2 with its console read (`resets=unread` without one, which `imx8mp-gles3-merge.py --check`
+refuses); each README quotes
 its rows verbatim, and a `9bc82915` slice keeps the page boots in `verdicts.txt`. A name page prints the same line with
 `e09-p1` where the row has `e09`, the page selector (`0x8009` here), `result=record:DEQP_FAILS` and a w0 of kind `0a`.
 What the X2 does differently (the `DEV` boot, three record words, watchdog ends, `back_after` times) is in
@@ -476,17 +488,19 @@ TALLY (133 entries): begun <N> passed <P> failed <F> notsup <S> other <O> noresu
 ```
 
 How to read it:
-- Compare with the AM62P whole tree (`78fde3e70:tools/cts/RESULTS.md`, "ES 3.0: dEQP-GLES3": 36,552 pass / 2,880 fail / 2,195
-  NotSupported / 185 QualityWarning / 998 without a result, on `ad2b5ed`). The 48 recorded i.MX8MP entries
-  cover 28,459 mustpass cases and read **27,201 pass / 1,851 fail / 530 NotSupported / 12 other / 123
-  without a result** (begun 29,594, which counts the cases the wildcards also select).
+- The totals of the recorded slices are not kept in this file: `python3 -I tools/cts/slices.py state --board
+  imx8mp,x2 --set gles3` prints them from the slice directories, and `python3 -I
+  tools/cts/imx8mp-gles3-merge.py --check <the campaign's slices>` checks the campaign's one commit and that
+  every entry has a clean record.
 - A row's `begun` should be at least its mustpass count (from the checker's per-entry lines), and it can
-  be higher because of non-mustpass cases the wildcards also select. A lower `begun` means the row ended
-  early. Measured: a low `begun` is not by itself a watchdog end — e26 began 500 of its 623 in 338 s, with
-  `verdict=done` and a full record, and its rerun gave the same record (its slice README). Compare
-  `back_after` with the window before calling it a watchdog end.
-- The target for the first run is a complete record for every one of the 133 rows: 48 have one, 85 do not.
-  Zero failures is the plan's goal, not this run's.
+  be higher because of non-mustpass cases the wildcards also select. Those cases are outside the campaign:
+  `merge --check` prints them as `info: e<i> began <n> case(s) above its <m> mustpass (filter-only, counted
+  complete, outside the mustpass totals)`, and a non-Pass case among them is an info line, not a not-pass case.
+  A lower `begun` means the row ended early. Measured: a low `begun` is not by itself a watchdog end — e26
+  began 500 of its 623 in 338 s, with `verdict=done` and a full record, and its rerun gave the same record
+  (its slice README). Compare `back_after` with the window before calling it a watchdog end.
+- The target for the first run is a complete record for every one of the 133 rows. Zero failures is the
+  plan's goal, not this run's.
 - To compare two trees, add `TREE_PREV=records/imx8mp/<earlier>` to the `tree` command, or run
   `tools/board.sh imx8mp diff <a> <b>`.
 

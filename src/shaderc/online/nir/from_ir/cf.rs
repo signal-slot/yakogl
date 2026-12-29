@@ -226,7 +226,7 @@ pub(super) fn selects<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Result<&'a [u32]
     Ok(out.into_fit(arena))
 }
 
-fn oom<E>(_: E) -> PassError {
+pub(super) fn oom<E>(_: E) -> PassError {
     PassError::Mali(MaliError::OutOfScratch)
 }
 

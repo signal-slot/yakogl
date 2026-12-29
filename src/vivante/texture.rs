@@ -590,11 +590,11 @@ fn fill_descriptor(desc: &mut DescWords, t: &GlesTextureBind, plane: u32) {
         return;
     }
 
-    /* dtpu mode 3's SUPER_TILED copy of a depth surface (depth_sample.rs
-     * `copy_binding`): TILED addressing with HALIGN SUPER_TILED, the words of
-     * `depth_sample::copy_sampler_words` */
-    let depth_copy = t.format == super::depth_sample::GC_TEXFMT_DEPTH_COPY;
-    let tiled = fmt.compressed || copy.is_some() || depth_copy;
+    /* a SUPER_TILED depth surface sampled in place (depth_sample.rs
+     * `tiled_view_binding`): TILED addressing with HALIGN SUPER_TILED, the
+     * words of `depth_sample::copy_sampler_words` */
+    let super_tiled_depth = t.format == super::depth_sample::GC_TEXFMT_DEPTH_COPY;
+    let tiled = fmt.compressed || copy.is_some() || super_tiled_depth;
     /* a depth texture under a compare is sampled from its D24X8 copy, the
      * only depth format the texture engine compares (tiled_copy.rs
      * `depth24`, docs/notes/gc-shadow-compare.md section 9); a lookup with
@@ -605,7 +605,7 @@ fn fill_descriptor(desc: &mut DescWords, t: &GlesTextureBind, plane: u32) {
     /* a copy the resolve engine made is padded to 16x4 (tiled_copy.rs
      * `rs_fits`), Mesa's TILED layout when the RS may touch it
      * (etnaviv_resource.c:382) */
-    let halign = copy.map_or(if depth_copy { GC_TEXTURE_HALIGN_SUPER_TILED } else { 0 }, |(_, _, _, h)| h);
+    let halign = copy.map_or(if super_tiled_depth { GC_TEXTURE_HALIGN_SUPER_TILED } else { 0 }, |(_, _, _, h)| h);
     desc[GC_TEXDESC_CONFIG1 as usize / 4] = config1 | texdesc_halign(halign);
     desc[GC_TEXDESC_CONFIG2 as usize / 4] = config2;
     /* A block format's rows are rows of blocks, not of texels: the GL core
@@ -637,7 +637,7 @@ fn fill_descriptor(desc: &mut DescWords, t: &GlesTextureBind, plane: u32) {
         /* the copy's level-0 layer, tile-padded */
         Some((_, _, slice, _)) => slice,
         /* a 64x64-padded level's layer (etnaviv_resource.c:331) */
-        None if depth_copy => {
+        None if super_tiled_depth => {
             desc[GC_TEXDESC_LINEAR_STRIDE as usize / 4] * super::layout::align_up(t.height, super::layout::SUPER_TILE)
         }
         None => {
