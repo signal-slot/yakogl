@@ -35,8 +35,20 @@
 # the count of cpuN lines in the same file (what the "cpu " line sums; nproc
 # may be fewer), so no clock tick rate is needed. Both figures are of the whole
 # machine as its kernel sees it, not of the job alone.
+# After cores_used_mean, end adds the rest of the same deltas, over the same
+# total:
+#   idle_share       idle / total CPU time (iowait not included)
+#   iowait_share     iowait / total CPU time
+# The kernel's iowait counter may go backwards; a negative delta prints "?".
 # STATE line 1 is "time cpu_total_us mem_total_us"; line 2 is "total steal
-# busy" in ticks. A STATE without line 2 gives "?" for both figures.
+# busy idle iowait" in ticks. A STATE without line 2 gives "?" for all four
+# figures; one whose line 2 ends at busy gives "?" for the last two.
+#
+# Start also ends with the CPU of the first "model name" and "cpu MHz" lines of
+# cpuinfo (many arm64 kernels have neither: "?"):
+#   cpu_model        the name, spaces and other unusual characters as "_"
+#   cpu_mhz          the clock at that moment, as that line says
+# No other line of cpuinfo is read, so no serial number is printed.
 #
 # Environment (the self-test points them at fixtures): HOST_NOTICE_PROC
 # (default /proc), HOST_NOTICE_CGROUP (cpu.max file, default
@@ -57,11 +69,19 @@ psi() {
   awk '$1=="some"{for(i=2;i<=NF;i++){split($i,a,"=");v[a[1]]=a[2]}print v["avg60"],v["total"]}' "$1" 2>/dev/null
 }
 meminfo() { awk -v k="$1:" '$1==k{print $2}' "$proc/meminfo" 2>/dev/null; }
-# cpustat FILE: "total steal busy cpus" in ticks; nothing without a steal column
+# cpuinfo KEY: the value of the first "KEY : value" line, spaces and other
+# unusual characters as "_"
+cpuinfo() {
+  awk -F: -v k="$1" '{key=$1; sub(/[ \t]+$/,"",key)}
+    key==k{v=$2; gsub(/^[ \t]+|[ \t]+$/,"",v); gsub(/[^A-Za-z0-9().@+\/-]+/,"_",v); print v; exit}' \
+    "$proc/cpuinfo" 2>/dev/null
+}
+# cpustat FILE: "total steal busy cpus idle iowait" in ticks; nothing without a
+# steal column
 cpustat() {
-  awk '$1=="cpu" && !seen {seen=1; if (NF>=9) {b=$2+$3+$4+$7+$8; t=b+$5+$6+$9; s=$9; ok=1}}
+  awk '$1=="cpu" && !seen {seen=1; if (NF>=9) {b=$2+$3+$4+$7+$8; t=b+$5+$6+$9; s=$9; i=$5; w=$6; ok=1}}
     /^cpu[0-9]/{n++}
-    END{if (ok) printf "%.0f %.0f %.0f %d\n", t, s, b, n}' "$1" 2>/dev/null
+    END{if (ok) printf "%.0f %.0f %.0f %d %.0f %.0f\n", t, s, b, n, i, w}' "$1" 2>/dev/null
 }
 
 runner=${RUNNER_NAME:-?}
@@ -85,7 +105,7 @@ quota=${quota:-none}
 memt=$(meminfo MemTotal); swt=$(meminfo SwapTotal); swf=$(meminfo SwapFree)
 read -r cpu60 cputot <<<"$(psi "$proc/pressure/cpu")"
 read -r mem60 memtot <<<"$(psi "$proc/pressure/memory")"
-read -r total steal busy cpus <<<"$(cpustat "$proc/stat")"
+read -r total steal busy cpus idle iowait <<<"$(cpustat "$proc/stat")"
 load=$(awk '{print $1","$2","$3}' "$proc/loadavg" 2>/dev/null)
 disk=$(df -Pk "${HOST_NOTICE_DISK:-${GITHUB_WORKSPACE:-.}}" 2>/dev/null | awk 'NR==2{printf "%d", $4/1024}')
 
@@ -96,10 +116,12 @@ msg="$msg mem_some_avg60=${mem60:-?} mem_some_total_us=${memtot:-?}"
 msg="$msg loadavg=${load:-?} work_disk_free_MiB=${disk:-?}"
 
 if [ "$mode" = start ]; then
+  model=$(cpuinfo 'model name'); mhz=$(cpuinfo 'cpu MHz')
+  msg="$msg cpu_model=${model:-?} cpu_mhz=${mhz:-?}"
   mkdir -p "$(dirname "$state")" 2>/dev/null
-  printf '%s\n' "$now ${cputot:-} ${memtot:-}" "${total:-} ${steal:-} ${busy:-}" >"$state" 2>/dev/null
+  printf '%s\n' "$now ${cputot:-} ${memtot:-}" "${total:-} ${steal:-} ${busy:-} ${idle:-} ${iowait:-}" >"$state" 2>/dev/null
 else
-  [ -r "$state" ] && { read -r t0 c0 m0; read -r total0 steal0 busy0; } <"$state"
+  [ -r "$state" ] && { read -r t0 c0 m0; read -r total0 steal0 busy0 idle0 iowait0; } <"$state"
   wall="?" dc="?" dm="?" share="?"
   if [ -n "${t0:-}" ]; then
     wall=$((now - t0))
@@ -117,7 +139,14 @@ else
         else print "? ?"}')"
   fi
   msg="$msg wall_s=$wall cpu_some_delta_us=$dc mem_some_delta_us=$dm cpu_wait_share=$share"
+  idles="?" waits="?"
+  if [ -n "${iowait0:-}" ] && [ -n "${total:-}" ]; then
+    read -r idles waits <<<"$(awk -v t="$((total - total0))" -v i="$((idle - idle0))" \
+      -v w="$((iowait - iowait0))" 'function share(d){return t>0 && d>=0 ? sprintf("%.4f", d/t) : "?"}
+        BEGIN{print share(i), share(w)}')"
+  fi
   msg="$msg steal_share=${stolen:-?} cores_used_mean=${used:-?}"
+  msg="$msg idle_share=${idles:-?} iowait_share=${waits:-?}"
 fi
 echo "::notice title=gate host ($mode)::$msg"
 exit 0
