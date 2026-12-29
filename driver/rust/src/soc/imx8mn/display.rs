@@ -15,8 +15,10 @@
 //! [`prepare`]:
 //! 1. Clocks: VIDEO_PLL1 and the display roots for the fallback mode's
 //!    148.5 MHz, CCGR93 ([`disp_clk::enable_display_roots`]).
-//! 2. Block control: the GPC's DISPMIX domain up with its ADB400 handshake
-//!    ([`gpc`]); then the eLCDIF's release ([`disp_clk::lcdif_release`],
+//! 2. Block control: the GPC's DISPMIX domain up, with DISPLAY_BLK_CTRL's bus
+//!    clock and reset released between the ADB400 handshake's request and the
+//!    wait for its acknowledge ([`gpc`], [`disp_clk::bus_release`]); then the
+//!    eLCDIF's release ([`disp_clk::lcdif_release`],
 //!    whose `power_up` step is DISPMIX again, already up: Linux powers the
 //!    `lcdif` blk-ctrl domain's GPC domain `pgc_dispmix` there and only
 //!    counts a reference, K:dts/imx8mn.dtsi:1210-1216); then the DSIM's
@@ -33,8 +35,11 @@
 //!    the mode ([`log_line`]).
 //!
 //! [`start`]:
-//! 5. The eLCDIF's reset, which stops one that Linux left running (a warm
-//!    reboot, `ip::elcdif` rule 1), while its clock is still step 1's; then
+//! 5. The eLCDIF's reset, which stops one that already scans out at entry
+//!    (`ip::elcdif` rule 1), while its clock is still step 1's. On the EVK
+//!    that is most likely the work of NXP's U-Boot: every run that found it
+//!    running came after its "Video Link 0 (1920 x 1080)" through
+//!    `lcdif@32e00000` (docs/notes/imx8mn-display-800x800.md, 4.9). Then
 //!    VIDEO_PLL1 and the pixel root for the chosen pixel clock (again
 //!    [`disp_clk::enable_display_roots`], which writes only what changed).
 //!    Linux has the same order (v6.12 mxsfb_kms.c `mxsfb_crtc_mode_set_nofb`:
@@ -74,21 +79,30 @@
 //! display domains (`docs/notes/imx8mn-display-path.md`, (d)): DISPMIX, PGC
 //! 26 (0xE80), request bit 10, mapping bit 12, handshake request bit 7 and
 //! acknowledge bit 25; MIPI, PGC 16 (0xC00), request bit 0, mapping bit 2,
-//! no handshake. The power-up is `imx_pgc_power_up` (gpcv2.c): mapping set
-//! (done at probe there), request set and polled clear (1 ms), `PCR`
-//! cleared, 5 us, then the handshake request set and its acknowledge polled
-//! set (1 ms).
+//! no handshake. The power-up is `imx_pgc_power_up` (gpcv2.c:350-407):
+//! mapping set (done at probe there), request set and polled clear (1 ms),
+//! `PCR` cleared, 5 us, then the handshake request set. The acknowledge comes
+//! only with DISPLAY_BLK_CTRL's bus clock on (gpcv2.c:384-395, where Linux
+//! therefore does not wait for it and leaves the bus bits to the block
+//! control's notifier). So the bus bits come next, then 5 us, and only then is
+//! the acknowledge polled set (1 ms). NXP's BL31 also sets the bus bits after
+//! the request has cleared and before it polls the acknowledge (imx-atf
+//! 0779f89a5, plat/imx/imx8m/imx8mn/gpc.c:61-87). The block control is not
+//! accessed before the request has cleared: with the domain off, a read of it
+//! hung the board.
 //!
 //! The DSIM's block-control release (`dsim_release`) is the generic
 //! power-on of K:drivers/pmdomain/imx/imx8m-blk-ctrl.c:128-186 for the
 //! `mipi-dsi` domain (:711-719): reset bits 0 and 1 and the D-PHY master
 //! reset `GPR_MIPI_RESET_DIV` bit 17 asserted, clock bits 0 and 1 set, the
 //! GPC domain (MIPI) up, 5 us, the reset bits and bit 17 released. The bus
-//! bit 8 is [`disp_clk::lcdif_release`]'s, which runs first.
+//! bit 8 is on since DISPMIX's power-up.
 //!
 //! Not here: the I2C2 pads (the caller's pin mux), the framebuffer's memory
 //! and cache maintenance, GPU rendering, a second EDID block (the parser
-//! reads the base block only), hot-plug. Nothing here has run on the board.
+//! reads the base block only), hot-plug. The chain has run on the board after
+//! NXP's U-Boot had brought the display up (2026-12-27); the order of
+//! DISPMIX's power-up from cold has not yet.
 
 use super::disp_clk::{self, CLK_EN_CSR, SFT_RSTN_CSR};
 use super::video_pll;
@@ -142,6 +156,7 @@ pub mod gpc {
     use crate::env::Env;
     use crate::errno::ETIMEDOUT;
     use crate::mmio::Mmio;
+    use crate::ylog;
 
     pub const BASE: usize = 0x303A_0000;
     /// `GPC_PGC_CPU_0_1_MAPPING` (A53 domain mapping).
@@ -185,20 +200,42 @@ pub mod gpc {
         m.read32(a) & mask == want
     }
 
-    /// Power `d` up (module text). `-ETIMEDOUT` when the request does not
-    /// clear or the handshake is not acknowledged.
-    pub fn power_up(m: &impl Mmio, base: usize, env: &impl Env, d: &Domain) -> Result<(), i32> {
+    /// Name the wait that expired, with the GPC's registers. Only the GPC is
+    /// read: the domain may be off, and then its own blocks hang the bus.
+    fn timed_out(m: &impl Mmio, base: usize, env: &impl Env, d: &Domain, what: &str) -> i32 {
+        ylog!(
+            env,
+            Err,
+            "display: {} {} in {} us: MAPPING {:#010x} PUP_REQ {:#010x} PWRHSK {:#010x} PGC_CTRL {:#010x}",
+            d.name,
+            what,
+            POLL_US,
+            m.read32(base + A53_MAPPING),
+            m.read32(base + PUP_REQ),
+            m.read32(base + PU_PWRHSK),
+            m.read32(base + pgc_ctrl(d.pgc))
+        );
+        -ETIMEDOUT
+    }
+
+    /// Power `d` up (module text). `bus_on` releases the bus the handshake
+    /// needs, inside the domain: it runs after the request has cleared and
+    /// before the acknowledge is awaited, and not at all for a domain without
+    /// a handshake. `-ETIMEDOUT`, with a line naming the wait, when the
+    /// request does not clear or the handshake is not acknowledged.
+    pub fn power_up(m: &impl Mmio, base: usize, env: &impl Env, d: &Domain, bus_on: impl FnOnce()) -> Result<(), i32> {
         m.modify32(base + A53_MAPPING, d.map, d.map);
         m.modify32(base + PUP_REQ, d.pup, d.pup);
         if !poll(m, env, base + PUP_REQ, d.pup, 0) {
-            return Err(-ETIMEDOUT);
+            return Err(timed_out(m, base, env, d, "power-up request not cleared"));
         }
         m.modify32(base + pgc_ctrl(d.pgc), PGC_PCR, 0);
         env.busy_wait_us(SETTLE_US);
         if let Some((req, ack)) = d.hsk {
             m.modify32(base + PU_PWRHSK, req, req);
+            bus_on();
             if !poll(m, env, base + PU_PWRHSK, ack, ack) {
-                return Err(-ETIMEDOUT);
+                return Err(timed_out(m, base, env, d, "handshake not acknowledged"));
             }
         }
         Ok(())
@@ -221,7 +258,7 @@ pub const GPR_MIPI_RESET_DIV: usize = 0x08;
 pub const MIPI_M_RESETN: u32 = 1 << 17;
 
 /// Release the DSIM and its D-PHY in DISPLAY_BLK_CTRL (module text); the
-/// bus bit must be up ([`disp_clk::lcdif_release`]). `power_up`'s error is
+/// bus bit must be up ([`disp_clk::bus_release`]). `power_up`'s error is
 /// returned with the block still in reset.
 pub fn dsim_release(
     m: &impl Mmio,
@@ -441,7 +478,7 @@ pub fn prepare<M: Mmio, E: Env, B: Env>(
     fb_bytes: usize,
 ) -> Result<Choice, Failed> {
     disp_clk::enable_display_roots(m, b.ccm, b.anatop, os, FALLBACK.pixel_clock_hz).map_err(at(stage::CLOCKS))?;
-    gpc::power_up(m, b.gpc, os, &gpc::DISPMIX).map_err(at(stage::DISPMIX))?;
+    gpc::power_up(m, b.gpc, os, &gpc::DISPMIX, || disp_clk::bus_release(m, b.blk, os)).map_err(at(stage::DISPMIX))?;
     disp_clk::lcdif_release(
         m,
         b.blk,
@@ -455,7 +492,7 @@ pub fn prepare<M: Mmio, E: Env, B: Env>(
         },
     )
     .map_err(at(stage::LCDIF_RELEASE))?;
-    dsim_release(m, b.blk, os, || gpc::power_up(m, b.gpc, os, &gpc::MIPI)).map_err(at(stage::DSIM_RELEASE))?;
+    dsim_release(m, b.blk, os, || gpc::power_up(m, b.gpc, os, &gpc::MIPI, || ())).map_err(at(stage::DSIM_RELEASE))?;
     let rate = disp_clk::enable_i2c2(m, b.ccm).map_err(at(stage::I2C))?;
     i2c_init(rate).map_err(at(stage::I2C))?;
     let bridge = Bridge::new(bus);
@@ -727,9 +764,11 @@ mod display_tests;
 
 #[cfg(test)]
 mod tests {
-    //! The chain against one fake register file (the PLL locks, the GPC's
-    //! requests self-clear and its handshake follows the request, the
-    //! eLCDIF has its `_SET`/`_CLR` aliases and a reset `CTRL` of
+    //! The chain against one fake register file (the PLL locks; the GPC's
+    //! requests self-clear; DISPMIX's handshake is acknowledged only while the
+    //! domain has power, its request bit 7 is set and DISPLAY_BLK_CTRL's bus
+    //! clock and reset bits are both set; an access to DISPLAY_BLK_CTRL with
+    //! the domain off panics, where the board hangs; the eLCDIF has its `_SET`/`_CLR` aliases and a reset `CTRL` of
     //! 0xC000_0000, the DSIM is always ready) and a fake ADV7535 on its four
     //! I2C maps (HPD high, an EDID that is ready once its segment is
     //! written). Both log into one event list, so the order across MMIO and
@@ -761,12 +800,30 @@ mod tests {
     struct Hw {
         regs: RefCell<BTreeMap<usize, u32>>,
         log: Log,
+        /// The handshake is never acknowledged.
         no_ack: bool,
+        /// DISPMIX's power-up request never clears; the domain stays off.
+        no_pup: bool,
+        /// DISPMIX has power.
+        dispmix: Cell<bool>,
+        /// Accesses to DISPLAY_BLK_CTRL, reads included.
+        blk_accesses: Cell<u32>,
     }
+
+    /// `GPC_PU_PWRHSK` at U-Boot's prompt after a cold start: request bit 7
+    /// set, acknowledge bit 25 clear (2026-12-28-imx8mn-display-b5b51ed7).
+    const COLD_PWRHSK: u32 = 0x00ff_ffff;
 
     impl Hw {
         fn new(log: &Log) -> Hw {
-            let h = Hw { regs: RefCell::new(BTreeMap::new()), log: log.clone(), no_ack: false };
+            let h = Hw {
+                regs: RefCell::new(BTreeMap::new()),
+                log: log.clone(),
+                no_ack: false,
+                no_pup: false,
+                dispmix: Cell::new(false),
+                blk_accesses: Cell::new(0),
+            };
             h.poke(GEN, 0x2010);
             h.poke(B.lcdif + lr::CTRL, 0xc000_0000);
             h
@@ -776,6 +833,18 @@ mod tests {
         }
         fn peek(&self, a: usize) -> u32 {
             self.regs.borrow().get(&a).copied().unwrap_or(0)
+        }
+        fn see_blk(&self, a: usize) {
+            if (B.blk..B.blk + 0x1000).contains(&a) {
+                self.blk_accesses.set(self.blk_accesses.get() + 1);
+                assert!(self.dispmix.get(), "DISPLAY_BLK_CTRL {a:#x} with DISPMIX off: the board hangs");
+            }
+        }
+        /// The acknowledge bit, as it is now.
+        fn hsk_ack(&self) -> u32 {
+            let bus = self.peek(B.blk + CLK_EN_CSR) & self.peek(B.blk + SFT_RSTN_CSR) & disp_clk::BUS_BIT != 0;
+            let req = self.peek(B.gpc + gpc::PU_PWRHSK) & (1 << 7) != 0;
+            u32::from(self.dispmix.get() && req && bus && !self.no_ack) << 25
         }
     }
 
@@ -797,9 +866,14 @@ mod tests {
             if a == B.dsim + dr::DSI_SWRST as usize {
                 return 0;
             }
+            if a == B.gpc + gpc::PU_PWRHSK {
+                return self.peek(a) | self.hsk_ack();
+            }
+            self.see_blk(a);
             self.peek(a)
         }
         fn write32(&self, a: usize, v: u32) {
+            self.see_blk(a);
             self.log.borrow_mut().push(Ev::W(a, v));
             if let Some((reg, alias)) = lcdif_aliased(a) {
                 let old = self.peek(reg);
@@ -815,10 +889,14 @@ mod tests {
                 }
                 self.poke(a, v);
             } else if a == B.gpc + gpc::PUP_REQ {
-                self.poke(a, 0); // the request self-clears
+                let mapped = self.peek(B.gpc + gpc::A53_MAPPING) & (1 << 12) != 0;
+                if v & (1 << 10) != 0 && mapped && !self.no_pup {
+                    self.dispmix.set(true);
+                }
+                // a request self-clears
+                self.poke(a, if self.no_pup { v & (1 << 10) } else { 0 });
             } else if a == B.gpc + gpc::PU_PWRHSK {
-                let ack = if v & (1 << 7) != 0 && !self.no_ack { 1 << 25 } else { 0 };
-                self.poke(a, (v & !(1 << 25)) | ack);
+                self.poke(a, v & !(1 << 25)); // the acknowledge is read only
             } else {
                 self.poke(a, v);
             }
@@ -1055,6 +1133,7 @@ mod tests {
         let dispmix = pos(&l, |e| matches!(e, Ev::W(a, v) if *a == g + gpc::PUP_REQ && v & (1 << 10) != 0));
         let hsk = pos(&l, w(g + gpc::PU_PWRHSK));
         let bus = pos(&l, |e| matches!(e, Ev::W(a, v) if *a == blk + CLK_EN_CSR && v & disp_clk::BUS_BIT != 0));
+        let bus_out = pos(&l, |e| matches!(e, Ev::W(a, v) if *a == blk + SFT_RSTN_CSR && v & disp_clk::BUS_BIT != 0));
         let lcdif_out = pos(&l, |e| matches!(e, Ev::W(a, v) if *a == blk + SFT_RSTN_CSR && v & 0x30 == 0x30));
         let dsim_clk = pos(&l, |e| matches!(e, Ev::W(a, v) if *a == blk + CLK_EN_CSR && v & DSIM_BITS == DSIM_BITS));
         let mipi = pos(&l, |e| matches!(e, Ev::W(a, v) if *a == g + gpc::PUP_REQ && v & 1 != 0));
@@ -1066,8 +1145,8 @@ mod tests {
         let first_i2c = pos(&l, |e| matches!(e, Ev::I2c(..)));
         let segment = pos(&l, |e| matches!(e, Ev::I2c(BUS_MAIN, r, _) if *r == reg::EDID_SEGMENT));
         let order = [
-            pll, axi, pixel, gate, dispmix, hsk, bus, lcdif_out, dsim_clk, mipi, dsim_out, phy_out, i2c_root, i2c_gate,
-            init, first_i2c, segment,
+            pll, axi, pixel, gate, dispmix, hsk, bus, bus_out, lcdif_out, dsim_clk, mipi, dsim_out, phy_out, i2c_root,
+            i2c_gate, init, first_i2c, segment,
         ];
         assert!(order.windows(2).all(|p| p[0] < p[1]), "{order:?}");
         // the block control's end state: bus, eLCDIF and DSIM out of reset, clocks on
@@ -1149,16 +1228,105 @@ mod tests {
         assert_eq!((c.verdict, failed(&lines)), (Verdict::NoEdid(-EINVAL), EDID_TRIES));
     }
 
+    /// The acknowledge never comes: the bus bits were released before the wait
+    /// and nothing else of the block control was touched, the eLCDIF's and the
+    /// DSIM's bits included; the line names the handshake.
     #[test]
-    fn a_dispmix_without_handshake_stops_before_the_block_control() {
+    fn a_dispmix_without_handshake_stops_after_the_bus_release() {
         let log: Log = Rc::default();
         let mut hw = Hw::new(&log);
         hw.no_ack = true;
+        hw.poke(B.gpc + gpc::A53_MAPPING, 0xffff);
+        hw.poke(B.gpc + gpc::PU_PWRHSK, COLD_PWRHSK);
         let adv = Adv::new(&log, &[]);
         let os = TestEnv::default();
         let r = prepare(&hw, &os, &adv, &B, |_| Ok(()), FB_1080);
         assert_eq!(r, Err(Failed { stage: stage::DISPMIX, errno: -ETIMEDOUT }));
-        assert!(!log.borrow().iter().any(|e| matches!(e, Ev::W(a, _) if *a == B.blk + CLK_EN_CSR)));
+        let blk: Vec<Ev> =
+            log.borrow().iter().filter(|e| matches!(e, Ev::W(a, _) if a & !0xfff == B.blk)).cloned().collect();
+        assert_eq!(blk, [Ev::W(B.blk + CLK_EN_CSR, 0x100), Ev::W(B.blk + SFT_RSTN_CSR, 0x100)]);
+        assert_eq!(hw.blk_accesses.get(), 4, "the two read-modify-writes, no read for the report");
+        assert_eq!(
+            *os.lines.borrow(),
+            [(
+                Level::Err,
+                "display: dispmix handshake not acknowledged in 1000 us: MAPPING 0x0000ffff PUP_REQ 0x00000000 \
+                 PWRHSK 0x00ffffff PGC_CTRL 0x00000000"
+                    .to_string()
+            )]
+        );
+    }
+
+    /// The power-up request never clears, so the domain may be off: the block
+    /// control is neither read nor written, the handshake is not requested,
+    /// and the line names the request.
+    #[test]
+    fn a_dispmix_power_up_that_never_clears_leaves_the_block_control_alone() {
+        let log: Log = Rc::default();
+        let mut hw = Hw::new(&log);
+        hw.no_pup = true;
+        let adv = Adv::new(&log, &[]);
+        let os = TestEnv::default();
+        let r = prepare(&hw, &os, &adv, &B, |_| Ok(()), FB_1080);
+        assert_eq!(r, Err(Failed { stage: stage::DISPMIX, errno: -ETIMEDOUT }));
+        assert_eq!(hw.blk_accesses.get(), 0);
+        assert!(!log.borrow().iter().any(w(B.gpc + gpc::PU_PWRHSK)));
+        assert_eq!(
+            *os.lines.borrow(),
+            [(
+                Level::Err,
+                "display: dispmix power-up request not cleared in 1000 us: MAPPING 0x00001000 PUP_REQ 0x00000400 \
+                 PWRHSK 0x00000000 PGC_CTRL 0x00000000"
+                    .to_string()
+            )]
+        );
+    }
+
+    /// The cold start of 2026-12-28, from the registers read there. Without
+    /// both bus bits (the order before the fix released neither until after
+    /// the wait) the handshake is not acknowledged, as on the board; with
+    /// them, it is.
+    #[test]
+    fn a_cold_dispmix_is_acknowledged_only_with_both_bus_bits() {
+        let up = |bits: &[usize]| {
+            let hw = Hw::new(&Log::default());
+            hw.poke(B.gpc + gpc::A53_MAPPING, 0xffff);
+            hw.poke(B.gpc + gpc::PU_PWRHSK, COLD_PWRHSK);
+            let r = gpc::power_up(&hw, B.gpc, &TestEnv::default(), &gpc::DISPMIX, || {
+                for r in bits {
+                    hw.modify32(B.blk + r, disp_clk::BUS_BIT, disp_clk::BUS_BIT);
+                }
+            });
+            assert_eq!(gpc::is_up(&hw, B.gpc, &gpc::DISPMIX), r.is_ok());
+            r
+        };
+        assert_eq!(up(&[]), Err(-ETIMEDOUT));
+        assert_eq!(up(&[CLK_EN_CSR]), Err(-ETIMEDOUT));
+        assert_eq!(up(&[SFT_RSTN_CSR]), Err(-ETIMEDOUT));
+        assert_eq!(up(&[CLK_EN_CSR, SFT_RSTN_CSR]), Ok(()));
+    }
+
+    /// A warm start: DISPMIX is up and acknowledged, the block control as a
+    /// running display has it. The power-up passes without a line and without
+    /// clearing a bit of the block control.
+    #[test]
+    fn a_warm_dispmix_stays_up_and_keeps_the_block_controls_bits() {
+        let log: Log = Rc::default();
+        let hw = Hw::new(&log);
+        hw.dispmix.set(true);
+        hw.poke(B.gpc + gpc::A53_MAPPING, 0xffff);
+        hw.poke(B.gpc + gpc::PU_PWRHSK, COLD_PWRHSK);
+        hw.poke(B.blk + CLK_EN_CSR, 0x133);
+        hw.poke(B.blk + SFT_RSTN_CSR, 0x133);
+        assert!(gpc::is_up(&hw, B.gpc, &gpc::DISPMIX));
+        let os = TestEnv::default();
+        gpc::power_up(&hw, B.gpc, &os, &gpc::DISPMIX, || disp_clk::bus_release(&hw, B.blk, &os)).unwrap();
+        assert!(os.lines.borrow().is_empty());
+        assert!(log.borrow().iter().all(|e| !matches!(e, Ev::W(a, v) if a & !0xfff == B.blk && *v != 0x133)));
+        // and the whole of steps 1-4 on top of it
+        let adv = Adv::new(&log, &wsd034::EDID);
+        assert_eq!(prepare(&hw, &os, &adv, &B, |_| Ok(()), FB_1080).unwrap().mode, wsd034::MODE);
+        assert_eq!((hw.peek(B.blk + CLK_EN_CSR), hw.peek(B.blk + SFT_RSTN_CSR)), (0x133, 0x133));
     }
 
     #[test]
@@ -1214,7 +1382,7 @@ mod tests {
         assert!(lcdif_status(&hw, &os, &B).running);
     }
 
-    /// A warm reboot from Linux leaves the eLCDIF scanning out: the chain
+    /// The eLCDIF scans out at entry (NXP's U-Boot had its video on): the chain
     /// stops it, before the pixel clock changes, and comes up as from cold.
     #[test]
     fn start_stops_an_lcdif_left_running() {
