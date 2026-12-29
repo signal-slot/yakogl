@@ -34,7 +34,9 @@
  * in turn. Checked, per show: the same one set_fb, one reload wait and no
  * frame wait, the LTDC scanning the buffer shown through a layer window of
  * its size and pitch taken with that reload, nothing copied, each ring
- * buffer's LTDC check made once; a buffer shown twice in a row (rendered in
+ * buffer's LTDC check made once (the carve-out's blocks are aligned to what
+ * was asked and no further, 64 bytes for EGL's, and the check is the
+ * driver's rule, soc/stm32mp2/display.rs fb_check); a buffer shown twice in a row (rendered in
  * place) copied into the board's second buffer, or into the driver's when
  * the second is scanned, never scanned itself; a buffer the LTDC may not
  * scan copied with the full-screen layer back; and the pace of the flips.
@@ -106,9 +108,9 @@ FUNC_NORETURN void mp2_reset_to_linux(const char *why)
 	exit(1);
 }
 
-/* ---- the GPU carve-out: the heap, at made-up physical addresses -------------- */
+/* ---- the GPU carve-out: the heap, at the glmark2 overlay's address ----------- */
 
-#define WIN_PHYS 0x90000000ull
+#define WIN_PHYS 0xb0000000ull
 static uint64_t next_phys = WIN_PHYS;
 
 int gc_render_init(const struct device *dev)
@@ -120,10 +122,18 @@ int gc_render_init(const struct device *dev)
 #define ARENA_BYTES (1u << 20)
 static uint8_t *arena;
 
+/* A block is aligned to `align` and to no more: a base that also met
+ * 2 * align would hide a caller that relies on it. */
 int gc_render_alloc(size_t size, size_t align, struct gc_bo *out)
 {
-	(void)align;
 	memset(out, 0, sizeof(*out));
+	if (align == 0u || (align & (align - 1u)) != 0u) {
+		return -EINVAL;
+	}
+	next_phys = ROUND_UP(next_phys, (uint64_t)align);
+	if (next_phys % (2u * (uint64_t)align) == 0u) {
+		next_phys += align;
+	}
 	if (arena == NULL) {
 		arena = calloc(1, ARENA_BYTES);
 	}
@@ -133,7 +143,7 @@ int gc_render_alloc(size_t size, size_t align, struct gc_bo *out)
 	out->cpu = arena + (next_phys - WIN_PHYS);
 	out->phys = next_phys;
 	out->size = size;
-	next_phys += ROUND_UP(size, 4096u);
+	next_phys += size;
 	return 0;
 }
 
@@ -147,7 +157,7 @@ void gc_render_free(struct gc_bo *bo)
 #define MODE_W  64u
 #define MODE_H  48u
 #define PITCH   ROUND_UP(MODE_W * 4u, 64u)
-#define FB_PHYS 0xa0000000ull
+#define FB_PHYS 0xbf000000ull /* ltdc_fb */
 #define T_US    16667 /* the display period (60 Hz) */
 
 static int64_t now_us;
@@ -161,7 +171,6 @@ static int64_t set_fb_at; /* the clock when set_fb was called last */
 static uint32_t win_w, win_h, win_pitch, layer_w, layer_h, layer_pitch;
 static bool win_pending;
 static unsigned int set_window_calls, fb_checks;
-static uint64_t refused_phys; /* stm32_ltdc_board_fb_check refuses this one */
 /* the in-place check, made in set_fb: the shown buffer's rows at the reload */
 static const struct board_window *scan_win;
 static const void *scan_cpu;
@@ -305,11 +314,21 @@ int stm32_ltdc_set_window(const struct device *dev, uint32_t width, uint32_t hei
 	return 0;
 }
 
+/* soc/stm32mp2/display.rs fb_check: the base on the LTDC's 8-byte bus, the
+ * range in RISAF4 regions 9 and 10 (0x84000000 to 0xfe800000, the secure
+ * layer above them) and clear of the image. */
+#define FB_BUS_BYTES 8u
+#define IMAGE_PHYS   0xa0000000ull
+#define IMAGE_END    0xb0000000ull
+
 int stm32_ltdc_board_fb_check(uint64_t phys, uint64_t size)
 {
-	(void)size;
 	fb_checks++;
-	return phys == refused_phys ? -EPERM : 0;
+	if (size == 0u || phys % FB_BUS_BYTES != 0u || phys < 0x84000000ull ||
+	    phys + size > 0xfe800000ull || (phys < IMAGE_END && phys + size > IMAGE_PHYS)) {
+		return -ERANGE;
+	}
+	return 0;
 }
 
 /* the cycle counter: the simulated clock, 1 MHz */
@@ -522,6 +541,8 @@ static void case_window_ring(void)
 		ring[i] = win;
 		ring[i].phys = (uintptr_t)bo.phys;
 		ring[i].cpu = bo.cpu;
+		/* EGL's buffers are not on a page (the board's 2026-12-28 run) */
+		CHECK(bo.phys % 4096u != 0u, "ring buffer %d is page aligned", i);
 	}
 	checks_before = fb_checks;
 	for (int f = 0; f < 9; f++) {
@@ -564,9 +585,9 @@ static void case_window_refused(void)
 		.phys = 0x98000000u, .cpu = pix, .w = SW, .h = SH, .stride = sizeof(pix[0]),
 		.format = GLES_NATIVE_FORMAT_XRGB8888,
 	};
+	static uint32_t own[SH][SW]; /* a buffer in the image's own memory */
 	struct board_window refused = ring[2];
-	unsigned int before = copies;
-	struct gc_bo bo;
+	unsigned int before = copies, checks_before;
 
 	cases_run++;
 	fill(&odd, 0x30u);
@@ -576,11 +597,10 @@ static void case_window_refused(void)
 	CHECK(copy_seen_at_reload, "an odd pitch: the driver's buffer is not the window");
 	CHECK(layer_w == 0u, "an odd pitch: the layer is %ux%u, not the full screen", layer_w,
 	      layer_h);
-	/* a buffer the LTDC's RIF refuses: copied, checked once */
-	CHECK(gc_render_alloc((size_t)win.stride * win.h, 64u, &bo) == 0, "alloc");
-	refused.phys = (uintptr_t)bo.phys;
-	refused.cpu = bo.cpu;
-	refused_phys = bo.phys;
+	/* a buffer the LTDC's check refuses: copied, checked once */
+	refused.phys = IMAGE_PHYS + 0x100040u;
+	refused.cpu = own;
+	checks_before = fb_checks;
 	for (int f = 0; f < 2; f++) {
 		fill(&refused, 0x31u + (uint32_t)f);
 		copy_win = &refused;
@@ -588,6 +608,8 @@ static void case_window_refused(void)
 		copy_win = NULL;
 		CHECK(copy_seen_at_reload, "refused: the driver's buffer is not the window");
 	}
+	CHECK(fb_checks - checks_before == 1u, "refused: %u LTDC checks, want 1",
+	      fb_checks - checks_before);
 	CHECK(copies - before == 3u, "refused: %u copies counted, want 3", copies - before);
 	/* the ring again: the layer window back, in place */
 	window_show("ring after the copies", &ring[0], ring[0].phys, SW, SH, SW * 4u);
