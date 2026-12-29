@@ -125,6 +125,13 @@ impl<'a> Arena<'a> {
         self.peak.get().max(self.head.get() + self.far.get())
     }
 
+    /// Start [`Arena::peak`] again from what the arena holds now, so that
+    /// the peak read after a step is that step's: the tests that bound one
+    /// pass's scratch (tests/mali_snir_arena_vars2.rs).
+    pub fn restart_peak(&self) {
+        self.peak.set(self.head.get() + self.far.get());
+    }
+
     /// Where the far-end region starts (the buffer's length when no vector
     /// holds one).
     fn far_start(&self) -> usize {

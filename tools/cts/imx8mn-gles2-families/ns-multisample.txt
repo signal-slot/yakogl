@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# ns-multisample: an i.MX 8M Nano EVK (GC7000UL rev 0x6203, vivante-imx8mn)
+# dEQP-GLES2 cause family (tools/cts/slices.py families), from the first whole
+# tree, 2026-12-27-imx8mn-gles2-6a32cc26.
+#
+# Kind: the platform's answer, not a Fail. dEQP's own NotSupported
+# (es2fMultisampleTests.cpp) when GL_SAMPLE_BUFFERS is 0 on the default
+# framebuffer: the image's surface has one sample (src/gl/state.rs
+# GL_SAMPLE_BUFFERS, from default_samples; the slice's README records
+# CONFIG_YAKOGL_MSAA_FBO not set). ES 2.0 does not require a multisample
+# config.
+# X2: the same names and message (tools/cts/log/2026-12-24-x2-gles2-d5fbcede-b,
+# measured on the Armadillo-X2).
+# Issue: #7.
+dEQP-GLES2.functional.multisample.*	^No multisample buffers$
