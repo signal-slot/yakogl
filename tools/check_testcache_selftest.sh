@@ -3,12 +3,11 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # cargo_test's cache: a recorded binary is skipped, a new key runs it again,
-# a failing binary is named and never recorded. It writes probe files into
-# the checkout, so it runs alone (w:tree).
+# a failing binary is named and never recorded. It writes its probe files
+# into a tree of its own (below), so it runs beside other rows.
 # gate-row: row: tools   check.sh test cache: record, skip, run again on a new key
 # gate-row: run: tools/check_testcache_selftest.sh
 # gate-row: scope: local
-# gate-row: uses: w:tree
 #
 # Pins tools/check.sh's test cache (cargo_test). A binary that passed in a
 # run with YAKOGL_CHECK_RECORD is skipped by the next run with the same key;
@@ -22,22 +21,56 @@
 # red keyed row is never recorded. Every real row key is then checked
 # against a known positive (a change to one input it names moves it) and a
 # negative (a document, or the inputs of the other rows, leave it).
+#
+# All of it runs in $work/tree, a git worktree of HEAD with the checkout's
+# uncommitted changes on top, so the keys hold what the checkout's hold (blob
+# ids and paths from the top of the tree) and nothing in the checkout
+# changes. The cache and the cargo target directory are $work's too: cargo
+# names a workspace's units by their path in the workspace, so in a shared
+# target directory this tree's builds would replace the checkout's.
 set -u
-cd "$(dirname "$0")/.." || exit 2
+cd -P "$(dirname "$0")/.." || exit 2
+checkout=$PWD
 fails=0
 checks=0
-mkdir -p build/check
-cache=$(mktemp -d build/check/testcache-selftest.XXXXXX) || exit 2
-probes=()
-restore=()
+mkdir -p build/check || exit 2
+# drop_work <dir>: a run's directory, and its tree with git's note of it
+# (--force twice: a tree whose making was cut is locked).
+drop_work() {
+  git worktree remove --force --force "$1/tree" 2>/dev/null
+  rm -rf "$1"
+}
+# What a killed run left goes first (the pid in the name has ended).
+for d in build/check/testcache-selftest.*; do
+  p=${d#build/check/testcache-selftest.}
+  p=${p%%.*}
+  [ -d "$d" ] && [[ $p =~ ^[0-9]+$ ]] && ! kill -0 "$p" 2>/dev/null && drop_work "$d"
+done
+work=$(mktemp -d "$checkout/build/check/testcache-selftest.$$.XXXXXX") || exit 2
 cleanup() {
-  local f
-  for f in "${restore[@]}"; do cp "$cache/restore/$(echo "$f" | tr / _)" "$f"; done
-  rm -rf "$cache"
-  [ "${#probes[@]}" -eq 0 ] || rm -f "${probes[@]}"
+  cd "$checkout" && drop_work "$work"
 }
 trap cleanup EXIT
 trap 'exit 2' INT TERM
+tree=$work/tree
+cache=$work/cache
+export CARGO_TARGET_DIR=$work/target
+mkdir "$cache" || exit 2
+# own_tree: makes $tree. A path that differs from HEAD, or is untracked and
+# not ignored, is copied as it is in the checkout; a deleted one goes.
+own_tree() {
+  local p
+  git -c checkout.workers=4 worktree add --detach --quiet "$tree" HEAD &&
+    git --no-optional-locks diff --name-only --no-renames -z HEAD > "$work/changed" &&
+    git ls-files -o --exclude-standard -z >> "$work/changed" || return 1
+  while IFS= read -r -d '' p; do
+    rm -rf "${tree:?}/$p" || return 1
+    [ -f "$p" ] || [ -L "$p" ] || continue
+    mkdir -p "$(dirname "$tree/$p")" && cp -a "$p" "$tree/$p" || return 1
+  done < "$work/changed"
+}
+own_tree || { echo "check_testcache_selftest: cannot make its tree $tree"; exit 2; }
+cd "$tree" || exit 2
 expect() {
   local label=$1 pattern=$2 out=$3
   checks=$((checks + 1))
@@ -66,9 +99,13 @@ nextest_row() {
     sed 's/\x1b\[[0-9;]*m//g'
 }
 key() { row tools/check.sh --test-keys | sed -n "s/^$1 //p"; }
+# The package whose test row is run: one test binary and no dependency, so
+# the empty target directory costs a build of about two seconds.
+pkg=yakogl-triangle-check
+bin=triangle_check
 
 # The row records, then skips every binary it recorded.
-out=$(row YAKOGL_CHECK_RECORD=deadbeef tools/check.sh --cargo-test -p yakogl-tools)
+out=$(row YAKOGL_CHECK_RECORD=deadbeef tools/check.sh --cargo-test -p "$pkg")
 expect "record: the row is green" '^check.sh: 1 ok, 0 failed' "$out"
 n=$(printf '%s\n' "$out" | sed -nE 's/.*test binaries: ([0-9]+) run, 0 skipped.*/\1/p')
 checks=$((checks + 1))
@@ -82,22 +119,22 @@ for e in $(find "$cache" -maxdepth 1 -type f ! -name '*.log'); do
   [ "$(cat "$e")" = deadbeef ] && [ -s "$e.log" ] ||
     { echo "FAIL record: $e does not hold the commit deadbeef, or has no log"; fails=$((fails + 1)); }
 done
-out=$(row tools/check.sh --cargo-test -p yakogl-tools)
+out=$(row tools/check.sh --cargo-test -p "$pkg")
 expect "cached: the row is green" '^check.sh: 1 ok, 0 failed' "$out"
 expect "cached: nothing ran" "test binaries: 0 run, ${n:-x} skipped" "$out"
 checks=$((checks + 1))
-k=$(printf '%s\n' "$out" | grep -cE '^skip   yakogl-tools \(.*\) \(passed on main deadbeef\)$')
+k=$(printf '%s\n' "$out" | grep -cE "^skip   $bin \(.*\) \(passed on main deadbeef\)\$")
 [ "$k" = "${n:-x}" ] || { echo "FAIL cached: $k 'passed on main deadbeef' lines for ${n:-?} binaries"; fails=$((fails + 1)); }
 # A run without YAKOGL_CHECK_RECORD writes nothing.
 before=$(find "$cache" -type f | wc -l)
-out=$(row YAKOGL_TEST_ENV_EXTRA=x tools/check.sh --cargo-test -p yakogl-tools)
+out=$(row YAKOGL_TEST_ENV_EXTRA=x tools/check.sh --cargo-test -p "$pkg")
 expect "a new environment key: every binary runs" "test binaries: ${n:-x} run, 0 skipped" "$out"
 checks=$((checks + 1))
 [ "$(find "$cache" -type f | wc -l)" -eq "$before" ] || { echo "FAIL a run without YAKOGL_CHECK_RECORD wrote an entry"; fails=$((fails + 1)); }
 # A failing binary: red, named, its log kept, not recorded.
-out=$(row YAKOGL_CHECK_RECORD=deadbeef YAKOGL_TEST_ENV_EXTRA=y tools/check.sh --cargo-test -p yakogl-tools -- --no-such-harness-flag)
+out=$(row YAKOGL_CHECK_RECORD=deadbeef YAKOGL_TEST_ENV_EXTRA=y tools/check.sh --cargo-test -p "$pkg" -- --no-such-harness-flag)
 expect "failure: the row is red" '^check.sh: 0 ok, 1 failed' "$out"
-expect "failure: the binary is named" '^  FAILED binary yakogl-tools \(.*\): exit [0-9]+, log build/check/tests-[0-9]+/logs/1/1\.log$' "$out"
+expect "failure: the binary is named" "^  FAILED binary $bin \(.*\): exit [0-9]+, log build/check/tests-[0-9]+/logs/1/1\.log\$" "$out"
 checks=$((checks + 1))
 [ "$(find "$cache" -type f | wc -l)" -eq "$before" ] || { echo "FAIL a failing binary was recorded"; fails=$((fails + 1)); }
 
@@ -275,24 +312,25 @@ drc_is "an empty log" 1
 # The nextest arm: a pass recorded by the other runner is not one for
 # nextest (the runner is in the key); nextest records, then skips.
 if nv=$(cargo nextest --version 2>/dev/null | head -1) && [ -n "$nv" ]; then
-  out=$(nextest_row tools/check.sh --cargo-test -p yakogl-tools)
+  out=$(nextest_row tools/check.sh --cargo-test -p "$pkg")
   expect "nextest: the runner is named" "runner: cargo-nextest " "$out"
   expect "nextest: the other runner's pass is not reused" "test binaries: ${n:-x} run, 0 skipped" "$out"
-  out=$(nextest_row YAKOGL_CHECK_RECORD=cafe tools/check.sh --cargo-test -p yakogl-tools)
+  out=$(nextest_row YAKOGL_CHECK_RECORD=cafe tools/check.sh --cargo-test -p "$pkg")
   expect "nextest: record, green" '^check.sh: 1 ok, 0 failed' "$out"
-  out=$(nextest_row tools/check.sh --cargo-test -p yakogl-tools)
+  out=$(nextest_row tools/check.sh --cargo-test -p "$pkg")
   expect "nextest: cached, nothing ran" "test binaries: 0 run, ${n:-x} skipped" "$out"
-  expect "nextest: the skip line" '^skip   yakogl-tools \(.*\) \(passed on main cafe\)$' "$out"
+  expect "nextest: the skip line" "^skip   $bin \(.*\) \(passed on main cafe\)\$" "$out"
 else
   echo "check_testcache_selftest: no cargo-nextest on this host; its arm was not checked"
 fi
 
 # The run-time inputs: the tree key moves with a file the tests read
 # (tools/shaders), never with a document or a source the binaries are
-# built from. Untracked probes, removed on exit.
-env0=$(key env)
-tree0=$(key tree)
-names=$(key names)
+# built from. The probes are untracked files.
+keys0=$(row tools/check.sh --test-keys)
+env0=$(sed -n 's/^env //p' <<<"$keys0")
+tree0=$(sed -n 's/^tree //p' <<<"$keys0")
+names=$(sed -n 's/^names //p' <<<"$keys0")
 for k in "$env0" "$tree0"; do
   checks=$((checks + 1))
   [[ $k =~ ^[0-9a-f]{64}$ ]] || { echo "FAIL --test-keys printed '$k', not a sha256"; fails=$((fails + 1)); }
@@ -300,22 +338,20 @@ done
 for v in GLMARK2_CORPUS DEQP_PROGRAMS V3D_QPU_REF; do
   expect "the environment key reads $v" "(^| )$v( |$)" "$names"
 done
-probes+=(docs/.testcache-selftest-probe)
 echo probe > docs/.testcache-selftest-probe
 same "a document: the tree key" "$tree0" "$(key tree)" same
-probes+=(tests/testcache_selftest_probe.rs)
+rm -f docs/.testcache-selftest-probe
 echo '// probe' > tests/testcache_selftest_probe.rs
 same "an integration test source: the tree key" "$tree0" "$(key tree)" same
 rm -f tests/testcache_selftest_probe.rs
-probes+=(tools/shaders/.testcache-selftest-probe)
 echo probe > tools/shaders/.testcache-selftest-probe
-same "a shader the tests read: the tree key" "$tree0" "$(key tree)" differ
-same "the environment key does not read the tree" "$env0" "$(key env)" same
+keys1=$(row tools/check.sh --test-keys)
+same "a shader the tests read: the tree key" "$tree0" "$(sed -n 's/^tree //p' <<<"$keys1")" differ
+same "the environment key does not read the tree" "$env0" "$(sed -n 's/^env //p' <<<"$keys1")" same
 rm -f tools/shaders/.testcache-selftest-probe
 # The tree key holds what the tests read (TEST_TREE_PATHS), not the whole
 # checkout: a file outside it does not move it, one inside does.
 tprobe() {
-  probes+=("$1")
   mkdir -p "$(dirname "$1")"
   echo probe > "$1"
   same "$2: the tree key" "$tree0" "$(key tree)" "$3"
@@ -329,10 +365,7 @@ tprobe src/osal/.testcache-selftest-probe "an OSAL header a test compiles" diffe
 tprobe driver/src/v3d/.testcache-selftest-probe "a V3D source a test compiles" differ
 tprobe tests/fixtures/.testcache-selftest-probe "a fixture" differ
 tprobe tools/cts/wedge_probe/.testcache-selftest-probe "a wedge probe source" differ
-had_corpus=0
-[ -e build/glmark2-host/shaders ] && had_corpus=1
 tprobe build/glmark2-host/shaders/.testcache-selftest-probe "the generated glmark2 corpus (outside git)" differ
-[ "$had_corpus" = 1 ] || rmdir build/glmark2-host/shaders build/glmark2-host 2>/dev/null
 # Every path a literal in the test code names at run time is under the tree
 # key: the tree key row (tools/check.sh --tree-key-scan runs it alone, with
 # tools/check_tree_key_scan.py). The gate runs that row on its own; here is
@@ -340,14 +373,11 @@ tprobe build/glmark2-host/shaders/.testcache-selftest-probe "the generated glmar
 # the row is red.
 out=$(row tools/check.sh --tree-key-scan)
 expect "the tree key row: green on the tree" '^check.sh: 1 ok, 0 failed' "$out"
-probes+=(tests/testcache_selftest_probe.rs)
 echo 'fn f() { let _ = std::fs::read("driver/zephyr/testcache-probe.txt"); }' > tests/testcache_selftest_probe.rs
 out=$(row tools/check.sh --tree-key-scan)
 expect "the control: a read outside the tree key is named" '^    tests/testcache_selftest_probe.rs:1 driver/zephyr/testcache-probe.txt$' "$out"
 expect "the control: the tree key row is red" '^check.sh: 0 ok, 1 failed' "$out"
 rm -f tests/testcache_selftest_probe.rs
-rm -f "${probes[@]}"
-probes=()
 
 # A keyed row end to end, on a real key function over a directory: record,
 # not run again, run again when a file under the directory is added; a run
@@ -363,7 +393,6 @@ checks=$((checks + 1))
 out=$(keyed)
 expect "keyed: not run again" '^check.sh: 0 ok, 0 failed, .* 1 not run \(passed on main\)' "$out"
 expect "keyed: the skip line" '^skip  keyed   python3 tools/cts/deqp-uart-tally.py --self-test \(passed on main deadbeef\)$' "$out"
-probes+=(tools/cts/.testcache-selftest-probe)
 echo probe > tools/cts/.testcache-selftest-probe
 out=$(keyed)
 expect "keyed: an input added, it runs" '^check.sh: 1 ok, 0 failed, .* 0 not run \(passed on main\)' "$out"
@@ -423,7 +452,6 @@ moved() {
 }
 moved "nothing changed" '^$' "$(row_keys)"
 probe() {
-  probes+=("$1")
   echo probe > "$1"
   moved "$2" "$3" "$(row_keys)"
   rm -f "$1"
@@ -436,12 +464,10 @@ probe third_party/mesa-26.2.1/.testcache-selftest-probe "a C source build.rs com
 probe tools/testdata/am62p-netboot-testcache-probe.uart.ts "a UART capture" 'netboot UART'
 # A tracked file each Python row names, changed in place and restored.
 change() {
-  mkdir -p "$cache/restore"
-  cp "$1" "$cache/restore/$(echo "$1" | tr / _)"
-  restore+=("$1")
+  cp "$1" "$work/restore"
   echo "# probe" >> "$1"
   moved "$2" "$3" "$(row_keys)"
-  cp "$cache/restore/$(echo "$1" | tr / _)" "$1"
+  cp "$work/restore" "$1"
 }
 change tools/tftp_oneshot.py "the TFTP server" 'TFTP server'
 change tools/cts/am62p-gles3-tree.txt "the GLES3 tree table" 'am62p-gles3-tree'
