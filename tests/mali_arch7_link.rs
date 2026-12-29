@@ -13,7 +13,9 @@
 //! - a second link of the same pair finds the record in the cache;
 //! - a program the Bifrost compile refuses fails the link with -ENOTSUP,
 //!   and the fragment shader stays the caller's;
-//! - a zero list or a blend key on a stage gives `Arch7Variant`.
+//! - a zero list or a blend key on a stage gives `Arch7Variant`;
+//! - the rules of the two sources fail the link with their message
+//!   (-EINVAL), and a text changed after its compile does not matter.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -40,6 +42,7 @@ const G31: u32 = 0x7093_0000;
 /// program for it.
 const ARCH10: u32 = 0xa867_0000;
 const ENOTSUP: i32 = 95;
+const EINVAL: i32 = 22;
 
 fn jm_ref(name: &str) -> String {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/panfrost/jm_ref").join(name);
@@ -185,4 +188,171 @@ fn a_zero_list_or_a_blend_key_is_an_arch7_variant() {
     assert_eq!(variant(1, &[]), want);
     assert_eq!(variant(0, &["v_col"]), want);
     assert_eq!(variant(0, &[]), Ok(()), "the plain stage is its reflection");
+}
+
+/// A pair of `#version 300 es` sources: `v` and `f` before each `main`,
+/// which uses what the pair declares.
+fn es3_pair(v: &str, vm: &str, f: &str, fm: &str) -> (String, String) {
+    (
+        format!("#version 300 es\nin vec4 a_pos;\n{v}\nvoid main() {{ gl_Position = a_pos; {vm} }}\n"),
+        format!("#version 300 es\nprecision mediump float;\nout vec4 o_col;\n{f}\nvoid main() {{ {fm} }}\n"),
+    )
+}
+
+/// [`es3_pair`] in GLSL ES 1.00.
+fn es2_pair(v: &str, vm: &str, f: &str, fm: &str) -> (String, String) {
+    (
+        format!("attribute vec4 a_pos;\n{v}\nvoid main() {{ gl_Position = a_pos; {vm} }}\n"),
+        format!("precision mediump float;\n{f}\nvoid main() {{ {fm} }}\n"),
+    )
+}
+
+/// The link rules that need the two sources (`backend.rs` `link_rules`), on
+/// the arch-7 link: each link error with its whole message, the first one of
+/// a pair with two, and again when the pair is linked again.
+#[test]
+fn the_rules_of_the_sources_fail_the_link_with_their_message() {
+    let _g = arch7();
+    let types = "online shaderc: uniform 'u' has another type or precision in each stage (GLSL ES 1.00 \
+                 sections 4.3.4, 4.5.3): vertex 'vec4', fragment 'vec3'";
+    let varying = |what: &str| {
+        format!(
+            "online shaderc: fragment varying 'v' is {what} in the vertex shader; GLSL ES 1.00 section 4.3.5: a \
+             varying the fragment shader uses must be declared by the vertex shader, with the same type"
+        )
+    };
+    let nine = |io: &str| (0..9).map(|k| format!("{io} vec4 v{k};\n")).collect::<String>();
+    let writes = (0..9).map(|k| format!("v{k} = a_pos; ")).collect::<String>();
+    let reads = format!("gl_FragColor = {};", (0..9).map(|k| format!("v{k}")).collect::<Vec<_>>().join(" + "));
+    let cases = [
+        (
+            es2_pair("uniform mediump vec4 u;", "gl_Position += u;", "uniform vec3 u;", "gl_FragColor = u.xyzz;"),
+            types.to_string(),
+        ),
+        (
+            es2_pair("uniform vec4 u;", "gl_Position += u;", "uniform vec4 u;", "gl_FragColor = u;"),
+            "online shaderc: uniform 'u' has another precision in each stage (GLSL ES 1.00 section 4.3.4): vertex \
+             High, fragment Medium"
+                .to_string(),
+        ),
+        (es2_pair("", "", "varying vec4 v;", "gl_FragColor = v;"), varying("not declared")),
+        (
+            /* a read never taken is a use */
+            es2_pair(
+                "varying vec2 v;",
+                "v = a_pos.xy;",
+                "varying vec4 v;",
+                "gl_FragColor = vec4(1.0); if (false) { gl_FragColor = v; }",
+            ),
+            varying("declared with another type"),
+        ),
+        (
+            es2_pair(&nine("varying"), &writes, &nine("varying"), &reads),
+            format!(
+                "online shaderc: link error: {}",
+                yakogl::shaderc::packing::Unfit {
+                    budget: yakogl::shaderc::packing::Budget::Varyings,
+                    rows: yakogl::gl::context::MAX_VARYING_VECTORS,
+                }
+            ),
+        ),
+        (
+            es3_pair("flat out vec4 v;", "v = a_pos;", "in vec4 v;", "o_col = v;"),
+            "online shaderc: varying 'v' has different interpolation qualifiers in the vertex and fragment shaders \
+             (GLSL ES 3.00 section 4.3.9)"
+                .to_string(),
+        ),
+        (
+            es3_pair(
+                "uniform B { mediump vec4 x; };",
+                "gl_Position += x;",
+                "uniform B { mediump vec4 x; mediump vec4 y; };",
+                "o_col = x + y;",
+            ),
+            "online shaderc: uniform block 'B' is declared differently in the vertex and fragment shaders (GLSL ES \
+             3.00 section 4.3.7)"
+                .to_string(),
+        ),
+        (
+            /* the uniforms before the varyings */
+            es2_pair(
+                "uniform mediump vec4 u;",
+                "gl_Position += u;",
+                "uniform vec3 u; varying vec4 v;",
+                "gl_FragColor = u.xyzz + v;",
+            ),
+            types.to_string(),
+        ),
+    ];
+    for ((v, f), want) in &cases {
+        for time in ["the first time", "again"] {
+            match link(v, f) {
+                Err((rc, log)) => {
+                    assert_eq!((rc, log.as_str()), (-EINVAL, want.as_str()), "{time}:\n{v}{f}")
+                }
+                Ok(_) => panic!("{time}, no link error for:\n{v}{f}"),
+            }
+        }
+    }
+}
+
+/// What the rules let through links: a uniform of another precision that one
+/// stage does not use, and a varying declared and never written.
+#[test]
+fn a_pair_within_the_rules_of_the_sources_links() {
+    let _g = arch7();
+    let pairs = [
+        es2_pair("uniform vec4 u;", "", "uniform vec4 u;", "gl_FragColor = u;"),
+        es2_pair("varying vec4 v;", "", "uniform vec4 u; varying vec4 v;", "gl_FragColor = vec4(v.x, u.yzw);"),
+    ];
+    for (v, f) in &pairs {
+        let (vs, fs) = link(v, f).unwrap_or_else(|(rc, log)| panic!("{rc} {log}:\n{v}{f}"));
+        assert!(MaliShader::of(&fs).expect("a record").arch7.is_some());
+        release(&vs);
+        release(&fs);
+    }
+}
+
+/// The link reads the text a shader was compiled from, which the record
+/// keeps, not the caller's: a text changed after the compile (glShaderSource)
+/// links as the compiled one, byte for byte.
+#[test]
+fn a_text_changed_after_the_compile_links_as_the_compiled_one() {
+    let _g = arch7();
+    let (v, f) = es2_pair("varying vec4 v;", "v = a_pos * 0.25;", "varying vec4 v;", "gl_FragColor = v.wzyx;");
+    let program = |fs: &ShcShader| format!("{:?}", MaliShader::of(fs).expect("a record").arch7.expect("a program"));
+    let (vs, fs) = link(&v, &f).expect("links");
+    let want = program(&fs);
+    release(&vs);
+    release(&fs);
+
+    let vs = compile(SHC_STAGE_VERTEX, &v);
+    let mut text = format!("{f}\0").into_bytes();
+    let mut fs = ShcShader::ZERO;
+    let mut log = [0 as c_char; 1024];
+    let c = SHC_ONLINE.compile.expect("the back end compiles");
+    // SAFETY: a NUL-terminated source, a real output and a log of the size
+    // announced.
+    let rc = unsafe { c(SHC_STAGE_FRAGMENT, text.as_ptr().cast(), &mut fs, log.as_mut_ptr(), log.len()) };
+    assert_eq!(rc, 0, "{}", crate::text(&log));
+    text.fill(b'?');
+    let mut map = ShcAttribMap::ZERO;
+    map.b[0] = declared(&vs)[0];
+    map.b[0].location = 0;
+    map.count = 1;
+    let z = format!("{v}\0");
+    let mut placed = ShcShader::ZERO;
+    let relink = SHC_ONLINE.compile_vs_linked.expect("the back end relinks");
+    // SAFETY: as in `link`.
+    let rc = unsafe { relink(z.as_ptr().cast(), &map, &fs, &mut placed, log.as_mut_ptr(), log.len()) };
+    assert_eq!(rc, 0, "{}", crate::text(&log));
+    drop(z);
+    let l = SHC_ONLINE.link.expect("the back end links");
+    // SAFETY: two distinct valid shaders and a log of the size announced.
+    let rc = unsafe { l(&placed, &mut fs, log.as_mut_ptr(), log.len()) };
+    assert_eq!(rc, 0, "{}", crate::text(&log));
+    assert_eq!(program(&fs), want);
+    release(&vs);
+    release(&placed);
+    release(&fs);
 }
