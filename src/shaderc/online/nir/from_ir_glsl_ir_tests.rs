@@ -26,7 +26,7 @@ fn shapes_outside_the_rules_are_refused_by_name() {
     refused(SHC_STAGE_VERTEX, &vs("gl_Position = max(min(max(a, 0.0), 1.0), u);"), "a saturate in a longer tree");
     refused(
         SHC_STAGE_VERTEX,
-        &vs("vec4 t = a * u; float x = t.x; gl_Position = vec4(x, (t = u).y, 0.0, 1.0);"),
+        &vs("vec4 t = a * u; gl_Position = vec4(t.x * 2.0, (t = u).y, 0.0, 1.0);"),
         "a right-hand side the IR computes ahead of a store to a local it reads",
     );
 }

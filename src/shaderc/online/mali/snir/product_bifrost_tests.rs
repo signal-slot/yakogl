@@ -179,6 +179,16 @@ fn texc_look_ups_are_mesa_s() {
     programs_are_mesa_s("texc");
 }
 
+/// tools/mali/testdata/v7/graftplace:
+/// a local read once, in a statement with an assignment to the variable its
+/// value is made of (`n + (h = w)`), with one to another block, or with none;
+/// and one read in a `?:`'s condition, in its operand or beside it
+/// (on arch 10, tests/mali_snir/plain_programs.rs).
+#[test]
+fn a_local_is_grafted_unless_its_statement_assigns_what_it_reads() {
+    programs_are_mesa_s("graftplace");
+}
+
 /// tools/mali/testdata/v7/pairs: programs the arch-7 path does something
 /// for past the compile, each Mesa's bytes from its sources
 /// (tools/mali/texc_refs.py --dir pairs): gl_FragCoord's z and w
