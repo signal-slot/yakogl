@@ -138,23 +138,38 @@ static unsigned int s_n_checked;
 static uint64_t s_show_sum, s_show_max;
 static uint32_t s_show_n, s_show_flips, s_show_copies;
 
-static bool scan_allowed(uint64_t phys, size_t bytes)
+/* Why the LTDC does not scan this buffer in place, NULL when it may. */
+static const char *scan_refusal(uint64_t phys, size_t bytes)
 {
+	static const char *const refused = "the LTDC may not read this buffer";
+
 	if (phys >= s_win_phys && phys + bytes <= s_back_phys + s_win_bytes) {
-		return true; /* the window and the second buffer, checked together */
+		return NULL; /* the window and the second buffer, checked together */
 	}
 	for (unsigned int i = 0; i < s_n_checked; i++) {
 		if (s_checked[i].phys == phys && s_checked[i].bytes == bytes) {
-			return s_checked[i].ok;
+			return s_checked[i].ok ? NULL : refused;
 		}
 	}
 	if (s_n_checked == MP2_CHECKED_MAX) {
-		return false;
+		return "the table of checked buffers is full";
 	}
 	s_checked[s_n_checked].phys = phys;
 	s_checked[s_n_checked].bytes = bytes;
 	s_checked[s_n_checked].ok = stm32_ltdc_board_fb_check(phys, bytes) == 0;
-	return s_checked[s_n_checked++].ok;
+	return s_checked[s_n_checked++].ok ? NULL : refused;
+}
+
+/* Why the layer window cannot scan this window's buffer, NULL when it can. */
+static const char *layer_refusal(const struct board_window *win)
+{
+	if (win->stride < win->w * 4u) {
+		return "a pitch shorter than the window's row";
+	}
+	if (win->stride % MP2_BUS_ALIGN != 0u || win->phys % MP2_BUS_ALIGN != 0u) {
+		return "a misaligned address or pitch";
+	}
+	return scan_refusal(win->phys, (size_t)win->stride * win->h);
 }
 
 /* The layer window for the next set_fb: w x h at pitch, or the full screen
@@ -319,7 +334,8 @@ int board_show(const struct board_window *win)
 	uint64_t t0;
 	struct stm32_ltdc_fb fb;
 	uint32_t lw, lh, lpitch;
-	bool copied = false;
+	bool copied = false, in_place;
+	const char *why = NULL; /* why the window is not scanned where it is */
 	uint64_t scan;
 	int rc;
 
@@ -351,9 +367,19 @@ int board_show(const struct board_window *win)
 	}
 	/* the show's time, from here: the chain's bring-up is not a show's */
 	t0 = k_cycle_get_64();
-	if (win->w == fb.width && win->stride == fb.pitch && s_win_phys != 0u &&
-	    win->phys >= s_win_phys &&
-	    win->phys + (size_t)fb.height * fb.pitch <= s_win_phys + s_win_bytes) {
+	in_place = win->w == fb.width && win->stride == fb.pitch && s_win_phys != 0u &&
+		   win->phys >= s_win_phys &&
+		   win->phys + (size_t)fb.height * fb.pitch <= s_win_phys + s_win_bytes;
+	if (!in_place) {
+		if (s_back_phys != 0u) {
+			why = layer_refusal(win);
+		} else if (win->w != fb.width || win->stride != fb.pitch) {
+			why = "not the mode's width at the LTDC's pitch";
+		} else {
+			why = "not the mode's rows of the board's window";
+		}
+	}
+	if (in_place) {
 		/* the mode's width at the chain's pitch, with the mode's rows of
 		 * this layer's window from the part's first row on: scanned in
 		 * place (the flip keeps the chain's pitch and height) */
@@ -361,9 +387,7 @@ int board_show(const struct board_window *win)
 		lw = fb.width;
 		lh = fb.height;
 		lpitch = fb.pitch;
-	} else if (s_back_phys != 0u && win->stride >= win->w * 4u &&
-		   win->stride % MP2_BUS_ALIGN == 0u && win->phys % MP2_BUS_ALIGN == 0u &&
-		   scan_allowed(win->phys, (size_t)win->stride * win->h)) {
+	} else if (why == NULL) {
 		/* smaller than the mode: the layer window of the buffer's size
 		 * and pitch */
 		lw = win->w;
@@ -398,7 +422,7 @@ int board_show(const struct board_window *win)
 		/* the fallback: the window copied into the driver's buffer
 		 * (Normal non-cacheable, so the barrier in set_fb is all the
 		 * maintenance it needs), the rest of the screen kept */
-		board_show_copied(win->w, win->h, "not the mode's width at the LTDC's pitch");
+		board_show_copied(win->w, win->h, why);
 		copy_rows(fb.virt, fb.pitch, win);
 		scan = 0u; /* the driver's own buffer */
 		lw = fb.width;

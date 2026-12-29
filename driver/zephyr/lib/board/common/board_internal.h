@@ -57,7 +57,8 @@ bool board_wdog_alive(void);
 void board_wdog_release(void);
 /* board_show() is about to copy a w x h window into a screen-sized buffer
  * (the fallback of yakogl_board.h): counted for board_show_copies(), and
- * the first one printed with `why`. Main only. */
+ * the first one of each different `why` printed. `why` is kept: pass a
+ * string literal. Main only. */
 void board_show_copied(uint32_t w, uint32_t h, const char *why);
 #else
 static inline bool board_wdog_alive(void)
