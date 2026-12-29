@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-29-ok3572-gles2-MS4-f4a143fa-snir: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=ok3572
+set=gles2
+commit=f4a143fa04754128bcbddda75fb6970c9e943651
+date=2026-12-29
+result=cases
+variant=snir
+scope=rows MS4 of tools/cts/ok3572-ms4-tree.txt, Zephyr images (U-Boot's go, tools/board.sh ok3572-c), 4x multisample EGL config rgba8888d24s8ms4 (DEQP_MS4=1, CONFIG_DEQP_GL_CONFIG_NAME), CONFIG_YAKOGL_MALI_SHADER_NIR=y
