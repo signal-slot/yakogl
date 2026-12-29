@@ -561,7 +561,7 @@ fn callers(m: &Module<'_>, bodies: &[super::user_calls::Body], k: u32, l: &L<'_>
     /* a body that starts with a nested call shares its start, and the
      * edge there is the nested body's, which is numbered after it */
     let inner = bodies.iter().skip(k as usize + 1).any(|x| x.body == b.body && x.body < x.tail);
-    if m.origin_of(ValueId(b.body)) == Some(Origin::BodyEdge) && !inner {
+    if b.body < b.tail && m.origin_of(ValueId(b.body)) == Some(Origin::BodyEdge) && !inner {
         !matches!(*l, L::Call { .. }) && count_range(core::slice::from_ref(l), b.body, b.body + 1) != 0
     } else {
         jumps_out(m, bodies, l, false)
@@ -576,7 +576,7 @@ fn jumps_out(m: &Module<'_>, bodies: &[super::user_calls::Body], l: &L<'_>, in_l
         let mut depth = 0u32;
         x.iter().any(|l| match *l {
             L::Instr(i) if m.origin_of(ValueId(i)) == Some(Origin::BodyEdge) => {
-                if bodies.iter().any(|b| b.body == i) {
+                if bodies.iter().any(|b| b.body == i && b.body < b.tail) {
                     depth += 1;
                 } else {
                     depth = depth.saturating_sub(1);

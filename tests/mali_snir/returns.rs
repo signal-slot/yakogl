@@ -113,6 +113,31 @@ fn a_return_anywhere_in_main_is_taken() {
     }
 }
 
+/// A call whose body has no instruction (`e`) starts and ends where its
+/// caller's body ends when it is the last call of it: that closing mark is
+/// not the empty body's opening one, and the caller's `return` or
+/// `continue` after the outer call stays a jump. Each program is the words
+/// of the same program without the calls.
+#[test]
+fn an_empty_body_s_call_last_in_a_callee_keeps_the_caller_s_jumps() {
+    let _one = serial();
+    let code = |fs: &str| program(VS, fs).unwrap_or_else(|e| panic!("{e}: {fs}")).fs.code;
+    let calls = "void e(float a) {}\n\
+                 void f() { if (v_coords.x > 0.5) return; gl_FragColor *= 2.0; e(v_coords.z * 2.0); }\n\
+                 void g() { f(); }\n";
+    let inlined = "if (!(v_coords.x > 0.5)) gl_FragColor *= 2.0;";
+    let head = "precision mediump float;\nvarying mediump vec4 v_coords;\nuniform vec4 u;\n";
+    for main in [
+        "if (v_coords.y > 0.5) { CALL return; }\n    gl_FragColor *= 3.0;",
+        "for (int i = 0; i < 2; i++) { if (v_coords.y > 0.5) { CALL continue; } gl_FragColor *= 3.0; }",
+    ] {
+        let main = format!("void main() {{\n    gl_FragColor = u;\n    {main}\n}}\n");
+        let with = format!("{head}{calls}{}", main.replace("CALL", "g();"));
+        let without = format!("{head}{}", main.replace("CALL", inlined));
+        assert_eq!(code(&with), code(&without), "{with}");
+    }
+}
+
 /// tools/mali/testdata/v7/returns, whose words for the G310 are in
 /// tools/mali/testdata/g310/returns: returns of `main` and of functions, in
 /// loops, in nested branches and beside each other.
