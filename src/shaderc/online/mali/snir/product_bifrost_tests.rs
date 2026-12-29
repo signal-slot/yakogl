@@ -385,6 +385,15 @@ fn moved_uniforms_name_both_blocks() {
     assert_eq!(at("fragcoord_xyz"), []);
 }
 
+/// tools/mali/testdata/v7/matout: a matrix varying the vertex shader writes
+/// by column, by lane, on some paths and with a column read back (GLSL ES
+/// 1.00; a normal map's tangent space): one variable, whose columns are its
+/// elements (from_ir/aggregates.rs `output_column`).
+#[test]
+fn a_matrix_varying_written_by_column_is_mesa_s() {
+    programs_are_mesa_s("matout");
+}
+
 /// tools/mali/testdata/v7/consts: dEQP-GLES2 pairs whose constant
 /// expressions GLSL folds or reorders before NIR (drawn by
 /// tools/mali/texc_refs.py --dir consts): a `const` matrix whose

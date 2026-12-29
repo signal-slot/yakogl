@@ -61,6 +61,14 @@ fn programs_are_mesa_s(dir: &str) {
     assert!(bad.is_empty(), "{bad}");
 }
 
+/// A matrix varying the vertex shader writes by column (`v_tbn[0] = t`, a
+/// normal map's tangent space), by lane, on some paths and with a column
+/// read back: one variable, whose columns are its elements.
+#[test]
+fn a_matrix_varying_written_by_column_is_one_variable() {
+    programs_are_mesa_s("matout");
+}
+
 /// A local read once, in a statement with an assignment to the variable its
 /// value is made of (`n + (h = w)`), with one to another block, or with none;
 /// and one read in a `?:`'s condition, in its operand or beside it.
