@@ -473,7 +473,9 @@ pub fn shader_of_keyed<'r, 'a>(
         m = shape.module(instrs, &m);
     }
     let (m, user) = unsafe { keep_module(m, user, mark, arena) }?;
-    translate(&m, place, user, bound, mag_switch, arena)
+    let sh = translate(&m, place, user, bound, mag_switch, arena)?;
+    sh.validate("the translation to NIR");
+    Ok(sh)
 }
 
 /// Give back what the module's rewrites allocated from `mark` on but the
