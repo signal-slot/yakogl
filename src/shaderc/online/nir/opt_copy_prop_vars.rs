@@ -29,7 +29,15 @@
 //! in it keep the order they would have in that variable's array: a
 //! removal moves the variable's last entry into the gap. Every deref of an
 //! ES 2 shader chases back to a variable, so the array of derefs that do
-//! not (`copies->arr`) stays empty; no variable is an SSBO or shared. Mesa
+//! not (`copies->arr`) stays empty; no variable is an SSBO or shared.
+//!
+//! Mesa clones the entries for each branch and loop body and frees the
+//! clone after it. In the scratch arena nothing is freed on its own, so
+//! here a branch works on the one array and records how to undo each
+//! change ([`Undo`]); at its end the changes are undone, the latest first,
+//! which gives back the array as it was, order included
+//! ([`Copies::end_branch`]). What is held is then the changes of the
+//! branches open at once, not every known entry per branch. Mesa
 //! drops the writes of an `if` or loop in its hash table's order; here
 //! they go in program order.
 //!
@@ -45,7 +53,7 @@ use super::{
     metadata, mode, op_vec, AluSrc, Builder, CfId, CfKind, CfList, Cursor, DefId, DerefType, InstrId, Kind, NirIndex,
     NirIntrinsic, PassError, Shader, Stage, VarId,
 };
-use crate::shaderc::online::arena::AVec;
+use crate::shaderc::online::arena::{AVec, Arena};
 
 const PASS: &str = "nir_opt_copy_prop_vars";
 
@@ -91,24 +99,83 @@ struct Entry {
     src: Value,
 }
 
+/// How to undo one change of the entries made inside a branch.
+#[derive(Clone, Copy)]
+enum Undo {
+    /// An entry was added at the end of the array.
+    Create,
+    /// Entry `k` (`was`) was removed: the entry at `last` took its place
+    /// (`k` itself when it was its variable's last) and those after `last`
+    /// moved down one.
+    Remove { k: u32, last: u32, was: Entry },
+    /// The value of entry `k` (`was`) was changed.
+    Set { k: u32, was: Value },
+}
+
 /// `struct copies`: the entries of every variable, see the module doc.
+/// Every change goes through [`Copies::create`], [`Copies::remove`] and
+/// [`Copies::set_value`], which record it while a branch is open.
 struct Copies<'a> {
     e: AVec<'a, Entry>,
+    /// The changes made inside the open branches, in order.
+    undo: AVec<'a, Undo>,
+    /// The branches and loop bodies open: outside them nothing is undone.
+    open: u32,
 }
 
 impl<'a> Copies<'a> {
-    fn clone_in(&self, sh: &Shader<'_, 'a>) -> R<Copies<'a>> {
-        let mut e = AVec::new();
-        e.extend_from_slice(sh.arena, self.e.as_slice()).map_err(oos)?;
-        Ok(Copies { e })
+    fn new() -> Copies<'a> {
+        Copies { e: AVec::new(), undo: AVec::new(), open: 0 }
+    }
+
+    fn record(&mut self, a: &Arena<'a>, u: Undo) -> R<()> {
+        if self.open > 0 {
+            self.undo.push(a, u).map_err(oos)?;
+        }
+        Ok(())
+    }
+
+    /// The start of a branch, where Mesa clones the entries. The result is
+    /// for [`Copies::end_branch`].
+    fn begin_branch(&mut self) -> usize {
+        self.open += 1;
+        self.undo.len()
+    }
+
+    /// The end of the branch that began at `mark`: the entries, their
+    /// order and their values are again what they were there.
+    fn end_branch(&mut self, a: &Arena<'a>, mark: usize) -> R<()> {
+        while self.undo.len() > mark {
+            match self.undo.pop() {
+                Some(Undo::Create) => {
+                    self.e.pop();
+                }
+                Some(Undo::Remove { k, last, was }) => {
+                    let (k, last) = (k as usize, last as usize);
+                    let moved = if k == last { was } else { self.e[k] };
+                    let n = self.e.len();
+                    /* room for the entry at `last`; the array held it before,
+                     * so this takes nothing from the arena */
+                    self.e.push(a, moved).map_err(oos)?;
+                    self.e.as_mut_slice().copy_within(last..n, last + 1);
+                    self.e[last] = moved;
+                    self.e[k] = was;
+                }
+                Some(Undo::Set { k, was }) => self.e[k as usize].src = was,
+                None => break,
+            }
+        }
+        self.open -= 1;
+        Ok(())
     }
 
     /// `copy_entry_remove` (:428-446) of entry `k` from its variable's
     /// array: the variable's last entry takes its place. `tracked` (the
     /// `relocated_entry`) follows the entry it names.
-    fn remove(&mut self, k: usize, tracked: &mut Option<usize>) {
-        let var = self.e[k].var;
-        let last = (k..self.e.len()).rev().find(|&j| self.e[j].var == var).expect("the entry itself");
+    fn remove(&mut self, a: &Arena<'a>, k: usize, tracked: &mut Option<usize>) -> R<()> {
+        let was = self.e[k];
+        let last = (k..self.e.len()).rev().find(|&j| self.e[j].var == was.var).expect("the entry itself");
+        self.record(a, Undo::Remove { k: k as u32, last: last as u32, was })?;
         if *tracked == Some(last) {
             *tracked = Some(k);
         }
@@ -121,13 +188,21 @@ impl<'a> Copies<'a> {
                 *t -= 1;
             }
         }
+        Ok(())
     }
 
     /// `copy_entry_create` (:406-421): at the end of the variable's array.
-    fn create(&mut self, sh: &Shader<'_, 'a>, dst: InstrId) -> R<usize> {
-        let var = deref::deref(sh, dst).var;
-        self.e.push(sh.arena, Entry { var, dst, src: NO_VALUE }).map_err(oos)?;
+    /// `var` is the variable `dst` chases to.
+    fn create(&mut self, a: &Arena<'a>, var: VarId, dst: InstrId) -> R<usize> {
+        self.record(a, Undo::Create)?;
+        self.e.push(a, Entry { var, dst, src: NO_VALUE }).map_err(oos)?;
         Ok(self.e.len() - 1)
+    }
+
+    /// [`value_set_from_value`] on the value of entry `k`.
+    fn set_value(&mut self, a: &Arena<'a>, k: usize, from: &Value, base_index: usize, write_mask: u32) -> R<()> {
+        self.record(a, Undo::Set { k: k as u32, was: self.e[k].src })?;
+        value_set_from_value(&mut self.e[k].src, from, base_index, write_mask)
     }
 }
 
@@ -182,10 +257,10 @@ fn lookup_entry_for_deref(sh: &Shader, copies: &Copies, d: InstrId, allowed: u32
 /// Mesa's fast path for variables other than SSBOs and shared ones. With
 /// `remove_entry` the equal entry goes too (`kill_aliases`); otherwise it
 /// is returned.
-fn lookup_entry_and_kill_aliases(
-    sh: &Shader,
+fn lookup_entry_and_kill_aliases<'a>(
+    sh: &Shader<'_, 'a>,
     st: &State,
-    copies: &mut Copies,
+    copies: &mut Copies<'a>,
     d: InstrId,
     remove_entry: bool,
 ) -> R<Option<usize>> {
@@ -201,7 +276,7 @@ fn lookup_entry_and_kill_aliases(
         let comp = deref::compare(sh, PASS, copies.e[k].dst, d)?;
         if comp & cmp::EQUAL != 0 {
             if remove_entry {
-                copies.remove(k, &mut None);
+                copies.remove(sh.arena, k, &mut None)?;
             } else {
                 entry = Some(k);
             }
@@ -211,7 +286,7 @@ fn lookup_entry_and_kill_aliases(
                 && comp & cmp::MAY_ALIAS == 0
                 && deref::compare(sh, PASS, copies.e[k].src.deref, d)? & cmp::MAY_ALIAS != 0;
             if comp & cmp::MAY_ALIAS != 0 || src_alias {
-                copies.remove(k, &mut entry);
+                copies.remove(sh.arena, k, &mut entry)?;
             }
         }
     }
@@ -226,7 +301,7 @@ fn lookup_entry_and_kill_aliases(
                 continue;
             }
             if deref::compare(sh, PASS, e.src.deref, d)? & cmp::MAY_ALIAS != 0 {
-                copies.remove(k, &mut entry);
+                copies.remove(sh.arena, k, &mut entry)?;
             }
         }
     }
@@ -237,7 +312,7 @@ fn lookup_entry_and_kill_aliases(
 fn get_entry_and_kill_aliases<'a>(sh: &Shader<'_, 'a>, st: &State, copies: &mut Copies<'a>, d: InstrId) -> R<usize> {
     match lookup_entry_and_kill_aliases(sh, st, copies, d, false)? {
         Some(k) => Ok(k),
-        None => copies.create(sh, d),
+        None => copies.create(sh.arena, deref::deref(sh, d).var, d),
     }
 }
 
@@ -497,9 +572,9 @@ fn load_deref<'a>(sh: &mut Shader<'_, 'a>, st: &mut State, copies: &mut Copies<'
     }
     let k = match entry {
         Some(k) => k,
-        None => copies.create(sh, vec_src)?,
+        None => copies.create(sh.arena, deref::deref(sh, vec_src).var, vec_src)?,
     };
-    value_set_from_value(&mut copies.e[k].src, &value, vec_index, (1u32 << num_components) - 1)
+    copies.set_value(sh.arena, k, &value, vec_index, (1u32 << num_components) - 1)
 }
 
 /// The `store_deref` case of `copy_prop_vars_block` (:1245-1326).
@@ -554,7 +629,7 @@ fn store_deref<'a>(sh: &mut Shader<'_, 'a>, st: &mut State, copies: &mut Copies<
     let value = ssa_components(sh.src_def(sh.instr_src(intrin, 1)), num_components);
     let wrmask = sh.index(intrin, NirIndex::WriteMask).unwrap_or(0) as u32;
     let k = get_entry_and_kill_aliases(sh, st, copies, vec_dst)?;
-    value_set_from_value(&mut copies.e[k].src, &value, vec_index, wrmask)
+    copies.set_value(sh.arena, k, &value, vec_index, wrmask)
 }
 
 /// The `copy_deref` case of `copy_prop_vars_block` (:1328-1399).
@@ -602,7 +677,7 @@ fn copy_deref<'a>(sh: &mut Shader<'_, 'a>, st: &mut State, copies: &mut Copies<'
         }
     };
     let k = get_entry_and_kill_aliases(sh, st, copies, dst)?;
-    value_set_from_value(&mut copies.e[k].src, &value, 0, full_mask)
+    copies.set_value(sh.arena, k, &value, 0, full_mask)
 }
 
 /// `copy_prop_vars_block` (:1008-1450).
@@ -684,10 +759,10 @@ fn gather_vars_written<'a>(
 
 /// `invalidate_copies_for_cf_node` (:964-998): the entries the writes
 /// inside `cf` may touch go. No ES 2 instruction sets `written->modes`.
-fn invalidate_copies_for_cf_node(
-    sh: &Shader,
+fn invalidate_copies_for_cf_node<'a>(
+    sh: &Shader<'_, 'a>,
     st: &State,
-    copies: &mut Copies,
+    copies: &mut Copies<'a>,
     cf: CfId,
     written: &[(CfId, InstrId)],
 ) -> R<()> {
@@ -714,16 +789,18 @@ fn copy_prop_vars_list<'a>(
             CfKind::Block(b) => copy_prop_vars_block(sh, st, copies, b)?,
             CfKind::If { then_list, else_list, .. } => {
                 for l in [then_list, else_list] {
-                    let mut branch = copies.clone_in(sh)?;
-                    copy_prop_vars_list(sh, st, &mut branch, l, written)?;
+                    let mark = copies.begin_branch();
+                    copy_prop_vars_list(sh, st, copies, l, written)?;
+                    copies.end_branch(sh.arena, mark)?;
                 }
                 invalidate_copies_for_cf_node(sh, st, copies, c, written)?;
             }
             CfKind::Loop { body, .. } => {
-                /* before the copy: the body may run more than once */
+                /* before the body, which may run more than once */
                 invalidate_copies_for_cf_node(sh, st, copies, c, written)?;
-                let mut inner = copies.clone_in(sh)?;
-                copy_prop_vars_list(sh, st, &mut inner, body, written)?;
+                let mark = copies.begin_branch();
+                copy_prop_vars_list(sh, st, copies, body, written)?;
+                copies.end_branch(sh.arena, mark)?;
             }
         }
         c = next;
@@ -737,16 +814,80 @@ pub fn opt_copy_prop_vars(sh: &mut Shader) -> R<bool> {
     let mut written = AVec::new();
     gather_vars_written(sh, body, None, &mut written)?;
     let mut st = State { progress: false, has_non_ssa_src_entries: false };
-    let mut copies = Copies { e: AVec::new() };
+    let mut copies = Copies::new();
     copy_prop_vars_list(sh, &mut st, &mut copies, body, written.as_slice())?;
     Ok(sh.progress(st.progress, metadata::CONTROL_FLOW))
 }
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
     use super::super::parse::check;
     use super::super::Stage;
-    use super::opt_copy_prop_vars;
+    use super::{opt_copy_prop_vars, ssa_components, Copies, Entry, NO_VALUE};
+    use super::{Arena, DefId, InstrId, VarId};
+    use std::vec::Vec;
+
+    /// Entries' fields, to compare arrays in order.
+    type Listed = Vec<(VarId, InstrId, super::Value)>;
+
+    fn listed(c: &Copies) -> Listed {
+        c.e.as_slice().iter().map(|&Entry { var, dst, src }| (var, dst, src)).collect()
+    }
+
+    /// The end of a branch gives back the entries as a clone taken at its
+    /// start has them, order included (which entry a lookup finds first
+    /// depends on it): pseudo-random changes in nested branches, a clone
+    /// kept beside each.
+    #[test]
+    fn the_end_of_a_branch_gives_back_the_entries_in_their_order() {
+        let mut buf = std::vec![0u8; 1 << 20];
+        let a = Arena::new(&mut buf);
+        let mut c = Copies::new();
+        let mut open: Vec<(usize, Listed)> = Vec::new();
+        let mut x = 0x2545_f491u32;
+        let mut next = |n: usize| {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            x as usize % n
+        };
+        for step in 0..20_000u32 {
+            let n = c.e.len();
+            match next(16) {
+                0 if open.len() < 12 => open.push((c.begin_branch(), listed(&c))),
+                1 | 2 if !open.is_empty() => {
+                    let (mark, before) = open.pop().unwrap();
+                    c.end_branch(&a, mark).unwrap();
+                    assert!(listed(&c) == before, "step {step}: the entries differ from the clone");
+                }
+                3..=7 if n > 0 => {
+                    let k = next(n);
+                    let mut tracked = Some(next(n));
+                    let named = c.e[tracked.unwrap()].dst;
+                    let gone = c.e[k].dst;
+                    c.remove(&a, k, &mut tracked).unwrap();
+                    if named != gone {
+                        assert_eq!(c.e[tracked.unwrap()].dst, named, "step {step}: the tracked entry");
+                    }
+                }
+                8..=10 if n > 0 => {
+                    let v = ssa_components(DefId(step), 1 + next(4) as u8);
+                    c.set_value(&a, next(n), &v, 0, 0xf).unwrap();
+                }
+                _ if n < 64 => {
+                    let k = c.create(&a, VarId(next(5) as u32), InstrId(step)).unwrap();
+                    assert!(c.e[k].src == NO_VALUE);
+                }
+                _ => {}
+            }
+        }
+        while let Some((mark, before)) = open.pop() {
+            c.end_branch(&a, mark).unwrap();
+            assert!(listed(&c) == before, "the entries differ from the clone");
+        }
+        assert!(c.undo.is_empty(), "nothing is left to undo outside the branches");
+    }
 
     /// A load of an output stored before it takes the stored value: the
     /// vertex shader of fsload_dup_swz (`p = a_e.xy; q = p.yx;`), the
