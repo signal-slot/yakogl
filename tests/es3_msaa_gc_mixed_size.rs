@@ -16,8 +16,11 @@
 //! ES 3.0 4.4.4 has no size rule: the framebuffer is complete, and drawing
 //! and resolving are limited to the intersection of the attachments
 //! (`framebuffer::fb_extent`, `clip_to_extent`: the smallest width and the
-//! smallest height). Sizes include ones that are not multiples of the RS
-//! resolve size (16x4), as dEQP's 119x131 (tests/es3_msaa_gc_pad.rs).
+//! smallest height). Every case runs with owned tiled storage
+//! (`vivante::owned`) off and on: the single-sample destination is then
+//! linear rows or one TILED level, read where the draw into it says. Sizes
+//! include ones that are not multiples of the RS resolve size (16x4), as
+//! dEQP's 119x131 (tests/es3_msaa_gc_pad.rs).
 //!
 //! The harness is that of `tests/es3_msaa_gc_region.rs` (read its module
 //! doc), copied, not shared: a test file is its own crate. The model's 4x
@@ -58,6 +61,7 @@ use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::backend::{gc_attachment_gone, gc_draw, yakogl_backend_vivante};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::layout::{self, Layout};
+use yakogl::vivante::owned;
 use yakogl::vivante::regs::*;
 
 /// The online compiler's store is one static for the process: every test
@@ -373,6 +377,12 @@ struct Seen {
     targets: Vec<(u64, u8)>,
     /// `GlesDraw::target_w`, `target_h`.
     size: (u32, u32),
+    /// `GlesDraw::target_tiled` bit 0: the target is in the back end's own
+    /// (TILED) layout, not in linear rows.
+    tiled: bool,
+    /// `GlesDraw::target_pitch`: the target's row in pixels, 0 for the packed
+    /// one (whole pixel pairs).
+    pitch: u32,
     /// `GlesDraw::target_id`, `target_gen`.
     ident: (u32, u32),
     /// `GlesDraw::ds_w`, `ds_h`: the depth/stencil plane's own size.
@@ -391,6 +401,8 @@ unsafe extern "C" fn rec_draw(d: *const GlesDraw) -> i32 {
         samples: g.samples,
         targets: g.targets[..n].iter().map(|t| (t.gpu, t.format)).collect(),
         size: (g.target_w, g.target_h),
+        tiled: g.target_tiled & 1 != 0,
+        pitch: g.target_pitch,
         ident: (g.target_id, g.target_gen),
         ds: (g.ds_w, g.ds_h),
     });
@@ -418,21 +430,24 @@ fn table() -> &'static YakoglBackend {
     unsafe { &*(p as *const YakoglBackend) }
 }
 
-/// Run `case` with the Vivante back end up on the stand-in OSAL and a fresh
-/// 64x64 context; the lock serialises the tests.
-fn on_gc7000(case: impl FnOnce()) {
+/// Run `case` with the Vivante back end up on the stand-in OSAL, owned
+/// storage `owned_on` (`vivante::owned::set_enabled`, put back after), and a
+/// fresh 64x64 context; the lock serialises the tests.
+fn on_gc7000(owned_on: bool, case: impl FnOnce()) {
     let _g = STORE.lock().unwrap_or_else(|e| e.into_inner());
     SEEN.lock().unwrap().clear();
     GONE.lock().unwrap().clear();
     // SAFETY: the guard serialises the tests; the tables are statics.
-    let ctx = unsafe {
+    let (ctx, was) = unsafe {
         osal_set_ops(&OSAL);
         yakogl::backend::g_backend = table();
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* before any object has storage */
+        let was = owned::set_enabled(owned_on);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
-        c
+        (c, was)
     };
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case));
     let model_errors = with_platform(|p| core::mem::take(&mut p.model_errors));
@@ -441,6 +456,7 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
+    owned::set_enabled(was);
     HOST_DRAW_TARGETS.store(0, Ordering::Relaxed);
     with_platform(|p| {
         /* leaked, not freed, as tests/es3_mrt4_gc.rs */
@@ -813,6 +829,59 @@ fn resolve_words(mark: usize) -> Vec<(u32, u32, u32, u32, u32)> {
     out
 }
 
+/// Where a single-sampled `w` x `h` RGBA8 colour renderbuffer's pixels lie in
+/// its storage, as the draw `t` into it was told (`GlesDraw::target_tiled`,
+/// `target_pitch`): the layout, its row in bytes and the storage's bytes.
+/// With owned storage on it is one TILED level of `vivante::owned`, with it
+/// off the GL core's linear rows of whole pixel pairs; anything else fails.
+fn storage_of(t: &Seen, (w, h): (u32, u32)) -> (Layout, u32, u32) {
+    let packed = (w + 1) & !1;
+    let (layout, stride, bytes) = if owned::enabled() {
+        let l = owned::layout_of(GLES_TEXTYPE_2D, GLES_TEXFMT_RGBA8, w, h, 1, 1).expect("an owned layout");
+        (Layout::Tiled, l.level[0].pitch, l.bytes)
+    } else {
+        (Layout::Linear, packed * 4, packed * 4 * h)
+    };
+    let row = if t.pitch == 0 { packed } else { t.pitch };
+    assert_eq!((t.tiled, row * 4), (layout == Layout::Tiled, stride), "{w}x{h}: the draw's layout and row");
+    (layout, stride, bytes)
+}
+
+/// The bytes of an allocation that are not what they must be, as (offset in
+/// the allocation, the pixel whose byte it is, got, want), the first 8. The
+/// `w` x `h` image starts `start` bytes in, laid out by `layout` at `stride`;
+/// `want` gives a pixel's bytes as they lie, `None` for one that must keep
+/// [`SENTINEL`], as must every byte that is no pixel's (padding included).
+#[allow(clippy::type_complexity)]
+fn wrong_bytes(
+    all: &[u8],
+    start: usize,
+    (layout, stride): (Layout, u32),
+    (w, h): (u32, u32),
+    want: impl Fn(u32, u32) -> Option<[u8; 4]>,
+) -> Vec<(usize, Option<(u32, u32)>, u8, u8)> {
+    let mut must = vec![(None, SENTINEL); all.len()];
+    for y in 0..h {
+        for x in 0..w {
+            let at = start + layout::offset(layout, x, y, 4, stride);
+            for (m, v) in must[at..at + 4].iter_mut().zip(want(x, y).unwrap_or([SENTINEL; 4])) {
+                assert!(m.0.is_none(), "two pixels share a byte");
+                *m = (Some((x, y)), v);
+            }
+        }
+    }
+    let bytes = all.iter().zip(must).enumerate();
+    bytes.filter(|(_, (b, m))| b.abs_diff(m.1) > 1).map(|(i, (b, m))| (i, m.0, *b, m.1)).take(8).collect()
+}
+
+/// [`mixed_case_in`] with owned storage off and on: the same pixels and the
+/// same untouched bytes, wherever the layout puts them.
+fn mixed_case(c: (u32, u32), d: (u32, u32)) {
+    for owned_on in [false, true] {
+        mixed_case_in(owned_on, c, d);
+    }
+}
+
 /// A 4x FBO of colour `c` and depth `d`, drawn with [`pattern`] and resolved
 /// by `glBlitFramebuffer(0, 0, c, 0, 0, c)` into a single-sample FBO of the
 /// colour size whose storage holds [`SENTINEL`]. Checked: completeness, the
@@ -820,10 +889,10 @@ fn resolve_words(mark: usize) -> Vec<(u32, u32, u32, u32, u32)> {
 /// the pattern, the rest stays [`SENTINEL`]), the destination's allocation
 /// byte by byte, the 4x colour storage's allocation past its last row, and
 /// that every RS resolve stays inside the colour scratch and storage.
-fn mixed_case(c: (u32, u32), d: (u32, u32)) {
+fn mixed_case_in(owned_on: bool, c: (u32, u32), d: (u32, u32)) {
     let (iw, ih) = (c.0.min(d.0), c.1.min(d.1));
-    let what = format!("colour {}x{}, depth {}x{}", c.0, c.1, d.0, d.1);
-    on_gc7000(|| {
+    let what = format!("owned {owned_on}, colour {}x{}, depth {}x{}", c.0, c.1, d.0, d.1);
+    on_gc7000(owned_on, || {
         with_platform(|p| {
             p.extent = Some(c);
             p.pad_garbage = Some([0x11, 0x22, 0x33, 0x44]);
@@ -857,10 +926,11 @@ fn mixed_case(c: (u32, u32), d: (u32, u32)) {
         assert_eq!(t.samples, 1);
         let (dbase, dlen) = allocation_of(t.targets[0].0);
         fill_allocation(dbase, dlen, SENTINEL);
-        let dstride = ((c.0 + 1) & !1) * 4;
-        assert!(t.targets[0].0 - dbase + u64::from(dstride * c.1) <= dlen as u64, "{what}: the destination fits");
+        let (dlayout, dstride, dbytes) = storage_of(&t, c);
+        assert!(t.targets[0].0 - dbase + u64::from(dbytes) <= dlen as u64, "{what}: the destination fits");
 
-        /* the 4x colour's storage: guard everything, then the resolve writes it again */
+        /* the 4x colour's storage (linear rows in both states): guard everything, then the resolve writes it again */
+        assert!(!s.tiled, "{what}: a multisampled renderbuffer's storage is not owned");
         let (cbase, clen) = allocation_of(colour_gpu);
         let cstride = u64::from(((c.0 + 1) & !1) * 4);
         let cend = colour_gpu + cstride * u64::from(c.1);
@@ -916,21 +986,11 @@ fn mixed_case(c: (u32, u32), d: (u32, u32)) {
 
         /* the destination allocation: the intersection and not a byte else */
         let all = snapshot(dbase, dlen);
-        let mut wrong = Vec::new();
-        for (i, &b) in all.iter().enumerate() {
-            let off = i as i64 - (t.targets[0].0 - dbase) as i64;
-            let (y, x) = (off.div_euclid(i64::from(dstride)), off.rem_euclid(i64::from(dstride)) / 4);
-            let want = if off >= 0 && (y as u32) < ih && (x as u32) < iw {
-                let [r, g, bl, a] = pat(x as u32, y as u32);
-                [bl, g, r, a][(off % 4) as usize]
-            } else {
-                SENTINEL
-            };
-            if b.abs_diff(want) > 1 && wrong.len() < 8 {
-                wrong.push((x, y, off % 4, b, want));
-            }
-        }
-        assert!(wrong.is_empty(), "{what}: destination (x, y, byte, got, want) {wrong:?}");
+        let wrong = wrong_bytes(&all, (t.targets[0].0 - dbase) as usize, (dlayout, dstride), c, |x, y| {
+            let [r, g, b, a] = pat(x, y);
+            (x < iw && y < ih).then_some([b, g, r, a])
+        });
+        assert!(wrong.is_empty(), "{what}: destination (offset, pixel, got, want) {wrong:?}");
 
         /* the 4x colour's storage: nothing past its last row */
         let after = snapshot(cend, clen - tail);
