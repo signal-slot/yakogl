@@ -2797,7 +2797,7 @@ impl<'a> Lower<'_, 'a> {
     }
 
     /// The `return` that ends the list `run` of a body goes, and its place
-    /// with it, the last instruction made.
+    /// with it, which is the last instruction made.
     fn drop_last_return(&mut self, run: &mut AVec<'a, Node>) {
         if !matches!(run.as_slice().last(), Some(Node::Return)) {
             return;
@@ -6173,10 +6173,15 @@ impl<'a> Lower<'_, 'a> {
          * the body */
         self.keeps_returns = self.origins;
         self.returns_to = (name, want, Some(slot));
+        let first = self.instrs.len();
         let always = self.lower_run(name, ids, want, Some(slot), &mut run);
         self.keeps_returns = false;
         let always = always?;
-        self.drop_last_return(&mut run);
+        /* a body of which the return alone is left keeps it: its place is
+         * then the one instruction the call has */
+        if self.instrs.len() > first + 1 {
+            self.drop_last_return(&mut run);
+        }
         if self.origins {
             self.call_refusal = self.call_refusal.or(match want {
                 Want::Value(_) | Want::Nothing => None,

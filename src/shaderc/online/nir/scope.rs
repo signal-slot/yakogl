@@ -55,7 +55,7 @@
 //! (from_ir/locals.rs).
 
 use crate::shaderc::online::ir::{
-    AluOp, GlslPrecision, IoSlot, Module, Node, Op, Prec, ScalarType, TexDim, TexLod, ValueId, ValueKind,
+    AluOp, GlslPrecision, IoSlot, Module, Node, Op, Origin, Prec, ScalarType, TexDim, TexLod, ValueId, ValueKind,
 };
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
@@ -78,6 +78,11 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
         match n {
             Node::Instr(_) => {}
             Node::Return if k + 1 == nodes.len() => {}
+            /* all that is left of an inlined body: its place marks it as
+             * a callee's (lower.rs `keep_return`); main keeps none here */
+            Node::Return
+                if matches!(k.checked_sub(1).map(|k| nodes[k]),
+                    Some(Node::Instr(i)) if m.origin_of(ValueId(i.0)) == Some(Origin::Return)) => {}
             Node::Return => return out("control flow: a return before the end of main"),
             /* from_ir/cf.rs, which refuses what it does not build by name */
             Node::If { .. } | Node::Loop { .. } | Node::Break | Node::Continue => {}
