@@ -487,9 +487,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// or `txl` (glsl_to_nir.cpp:2731-2810, gl_nir_linker.c:186-192).
     pub(super) fn look_up(&mut self, v: ValueId) -> Result<DefId, PassError> {
         let l = *self.looks.iter().find(|l| l.r == v.0).ok_or(shape("a look-up that was not planned"))?;
+        let args = self.m.origin_args_of(l.args);
+        /* a projective look-up reads P twice, a call in P its
+         * `<name>_retval` twice: do_tree_grafting leaves it a statement */
+        if l.proj {
+            self.retvals_of(args[0])?;
+        }
         let mark = self.mark(self.b.cursor);
         let deref = self.sampler(l)?;
-        let args = self.m.origin_args_of(l.args);
         let mut srcs = [(TexSrcType::None, DefId::NONE); 5];
         srcs[0] = (TexSrcType::TextureDeref, deref);
         srcs[1] = (TexSrcType::SamplerDeref, deref);

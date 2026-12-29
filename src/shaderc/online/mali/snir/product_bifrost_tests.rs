@@ -355,6 +355,15 @@ fn compared_operands_keep_their_temporaries() {
     programs_are_mesa_s("compare_order");
 }
 
+/// A call inside the coordinate of a projective look-up, which reads its
+/// coordinate twice: the call is a statement before the look-up, made once.
+///
+/// Revert check: leave out `retvals_of` in `look_up` (nir/from_ir/tex.rs).
+#[test]
+fn a_call_in_a_projective_coordinate_is_made_once() {
+    programs_are_mesa_s("proj_call");
+}
+
 /// tools/mali/testdata/v7/column: a matrix uniform's column at a run-time
 /// index, and its component at one; `mvp` is jm_ref/uniforms.{vert,frag},
 /// which reads `mvp[int(col.w)]`.
