@@ -3,9 +3,8 @@
 //! GC7000UL (i.MX8MP): a shadow look-up samples its depth texture through
 //! a depth format, so the texture engine's compare takes effect.
 //!
-//! On the Armadillo-X2 (x2-gles3-rerun4, rule
-//! tools/cts/x2-gles3-families/gc-shadow-wrong-value.txt) every
-//! dEQP-GLES3 texture.shadow case gave back the depth texel itself, because
+//! On the Armadillo-X2 (x2-gles3-rerun4) every dEQP-GLES3 texture.shadow case
+//! gave back the depth texel itself (fixed by 8c5eb9054), because
 //! SAMP_CTRL0's COMPARE_ENABLE and COMPARE_FUNC have no effect on an R32F
 //! format. Mesa's etnaviv samples depth as D16 / D24X8 (etnaviv_format.c:113,
 //! 179-180) and compares there (etnaviv_texture_desc.c:112-113). A depth

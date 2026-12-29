@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP): the product build draws four colour targets
-//! (item fix-gc-draw-buffers-4; rule
-//! tools/cts/x2-gles3-families/gc-builtin-four-outputs.txt).
+//! (item fix-gc-draw-buffers-4, a00c5fb9f): with three, the mat4, mat4x2 and
+//! mat4x3 results of the dEQP-GLES3 builtin_functions cases did not link.
 //!
 //! dEQP's shader executor (glsShaderExecUtil.cpp) declares one fragment
 //! output per column of a mat4 / mat4x2 / mat4x3 result, at locations 0-3.
@@ -465,7 +465,8 @@ struct Case {
     out: &'static str,
 }
 
-/// The nine shapes of tools/cts/x2-gles3-families/gc-builtin-four-outputs.txt.
+/// The nine four-column shapes: transpose, outerProduct and matrixCompMult,
+/// each with a mat4, mat4x2 and mat4x3 result.
 const CASES: [Case; 9] = [
     Case {
         name: "matrixcompmult.mat4",

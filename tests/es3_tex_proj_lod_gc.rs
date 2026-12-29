@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP): projective look-ups with a bias or an explicit level
-//! (`select/tex_proj.rs`), in the shapes the cause family `gc-tex-proj-lod`
-//! (tools/cts/x2-gles3-families/gc-tex-proj-lod.txt) names.
+//! (`select/tex_proj.rs`), in the shapes dEQP's random shaders write. The code
+//! generator refused these at compile; this file pins the fix.
 //!
 //! dEQP-GLES3 `shaders.random.{texture,all_features}.*` are written by
 //! dEQP's random shader generator (framework/randomshaders,

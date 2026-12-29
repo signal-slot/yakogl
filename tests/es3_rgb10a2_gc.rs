@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP, Armadillo-X2): GL_RGB10_A2 is the 10/10/10/2 surface,
-//! not RGBA8 (rule file tools/cts/x2-gles3-families/gc-rgb10a2-held-rgba8.txt,
-//! dEQP-GLES3 state_query.rbo, es3fRboStateQueryTests.cpp:223).
+//! not RGBA8 (held as RGBA8 it answered 8/8/8/8 to dEQP-GLES3 state_query.rbo,
+//! es3fRboStateQueryTests.cpp:223; fixed by b42c58db8).
 //!
 //! `GC_SAMPLED_TEXFMTS` holds `GLES_TEXFMT_RGB10A2` (the descriptor decodes
 //! it as A2B10G10R10, docs/es3/gc-formats.md section 2; the pixel engine

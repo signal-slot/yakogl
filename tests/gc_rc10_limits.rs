@@ -3,8 +3,8 @@
 //! gate: test host-test,gpu-vivante,shaderc-online
 //!
 //! The GC7000UL's (`gpu-vivante`) answers to the limit queries of the
-//! rc10-limits-state family (tools/cts/x2-gles3-families/rc10-limits-state.txt),
-//! read through the GL entry points dEQP calls: glGetIntegerv,
+//! dEQP-GLES3 implementation_limits and state_query cases (the output
+//! component limit below was 60 until cda8bef24), read through the GL entry points dEQP calls: glGetIntegerv,
 //! glGetInteger64v, glGetFloatv and glGetBooleanv.
 //!
 //! `GL_MAX_VERTEX_OUTPUT_COMPONENTS` is 64, ES 3.0's minimum (table 6.31;

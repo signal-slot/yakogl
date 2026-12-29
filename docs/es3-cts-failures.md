@@ -210,6 +210,8 @@ slice directories; each case's family comes from
 campaign's slices> --rules tools/cts/x2-gles3-families` (`--cases` lists the
 cases, `--tsv` gives one line per case). A family is one file of
 `tools/cts/x2-gles3-families/`; its `#` lines give the cause and the issue.
+A family named below that has no file there is retired; its name stays only as
+a label for the cases of older slices.
 "Host-predicted" means the family's cases are also not-pass in the HOST-ONLY
 GC7000UL list (`docs/es3/host-gc-gles3-c29a5ffe/host-gc-gles3-notpass.tsv`,
 built by `tools/cts/host-gles3-tally.py`; compare per case with
@@ -224,13 +226,13 @@ pages of a row, so an entry with more fails than that is named by counts only.
 |---|---|
 | `default_vertex_attrib`, `clipping`, `color_clear` | `gc-select-nonsquare-attrib` (the compiler gives a non-square matrix attribute read past column 0 no attribute row), board-only (host-traced afterwards) |
 | `draw`, `draw_buffers_indexed` | `gc-draw-int-byte-short-attrib` (integer byte/short vertex arrays fetched in place), board-only; `gc-draw-buffers-indexed-ext-absent` (the GL does not report `GL_EXT_draw_buffers_indexed` or `GL_KHR_blend_equation_advanced`, the cases end NotSupported), host-predicted |
-| `fbo` (blit, color, completeness, invalidate, render, msaa, multiview) | `rc1-int-color-rt` (RC1: integer colour render targets refused by name), partly host-predicted; `gc-rg-int-attachment` (R and RG integer texture attachments), board-only; `gc-narrow-target` (R8/RG8/RGB8/RGB565 targets after a clear, a blend or sharing), board-only; `gc-srgb-target` (RC7: sRGB8_ALPHA8 targets and their blit conversion), board-only; `gc-blit-default-fb` (RC8: blits from the default framebuffer; the sRGB8_ALPHA8 blits to it are `gc-srgb-target`), partly; `rc8-blit-msaa` (RC8: `GL_MAX_SAMPLES` 1, multisample renderbuffers), partly; `rc17-fbo-completeness` (RC17: completeness answers), board-only; `gc-multiview-ext-absent` (multiview not reported, NotSupported), host-predicted; `gc-derivate-msaa4` (see shaders); `gc-color-buffer-float-absent` (the GL does not report `GL_EXT_color_buffer_float`, so R32F, RG32F, RGBA32F and R11F_G11F_B10F are no render target and `fbo.color`, `blit.conversion`, `blit.default_framebuffer`, `invalidate.format` and `render` cases on them end NotSupported, correctly; the GC7000UL lacks the 32-bit float surface), host-predicted; `gc-msaa-fbo-off` (the image is built without `msaa-fbo`: `GL_MAX_SAMPLES` 1, so `completeness.samples` and `rbo_multisample_4` end NotSupported; the cause of `rc8-blit-msaa`, a gap that `MSAA_FBO=1` closes for measurement), host-predicted; `unclassified-fbo-completeness-renderable` (wrong completeness answers whose formats the slices do not name, cause unknown); `gc-16f-readback` (16F targets read back), partly; `gl-fbo-float-unsized-renderable` (an unsized `GL_RED` / `GL_RG` float texture taken as colour-renderable without `GL_EXT_color_buffer_float`: 'Framebuffer checked as complete, expected incomplete'; fixed by `738257e5e`, the family stays until a board slice built at or after that commit shows these cases passing) |
+| `fbo` (blit, color, completeness, invalidate, render, msaa, multiview) | `rc1-int-color-rt` (RC1: integer colour render targets refused by name), partly host-predicted; `gc-rg-int-attachment` (R and RG integer texture attachments), board-only; `gc-narrow-target` (R8/RG8/RGB8/RGB565 targets after a clear, a blend or sharing), board-only; `gc-srgb-target` (RC7: sRGB8_ALPHA8 targets and their blit conversion), board-only; `gc-blit-default-fb` (RC8: blits from the default framebuffer; the sRGB8_ALPHA8 blits to it are `gc-srgb-target`), partly; `rc8-blit-msaa` (RC8: `GL_MAX_SAMPLES` 1, multisample renderbuffers), partly; `rc17-fbo-completeness` (RC17: completeness answers), board-only; `gc-multiview-ext-absent` (multiview not reported, NotSupported), host-predicted; `gc-derivate-msaa4` (see shaders); `gc-color-buffer-float-absent` (the GL does not report `GL_EXT_color_buffer_float`, so R32F, RG32F, RGBA32F and R11F_G11F_B10F are no render target and `fbo.color`, `blit.conversion`, `blit.default_framebuffer`, `invalidate.format` and `render` cases on them end NotSupported, correctly; the GC7000UL lacks the 32-bit float surface), host-predicted; `gc-msaa-fbo-off` (the image is built without `msaa-fbo`: `GL_MAX_SAMPLES` 1, so `completeness.samples` and `rbo_multisample_4` end NotSupported; the cause of `rc8-blit-msaa`, a gap that `MSAA_FBO=1` closes for measurement), host-predicted; `gc-16f-readback` (16F targets read back), partly; `gl-fbo-float-unsized-renderable` (an unsized `GL_RED` / `GL_RG` float texture taken as colour-renderable without `GL_EXT_color_buffer_float`: 'Framebuffer checked as complete, expected incomplete', in `fbo.completeness.renderable.texture.color0`; fixed by `738257e5e`, the family stays until a board slice built at or after that commit shows these cases passing) |
 | `fragment_out` | `rc1-int-color-rt` (RC1, host-predicted for the RGBA32I/UI outputs); `gc-int64-mrt-beside` (a 64-bit integer target beside another draw buffer: the draw is refused), host-predicted; `rc14-mrt-draw-buffers` (RC14: `random` cases that need a fourth draw buffer, which the `5b091df8` build did not have; the GC7000UL answers 4 since `a00c5fb9f`), partly; `gc-color-buffer-float-absent` (`Unsupported attachment format`: a float output of a format that needs `GL_EXT_color_buffer_float`) |
 | `rasterization` | `gc-line-interpolation` (major-axis weights of lines; the GC7000UL dEQP-GLES2 run lists the same names as hardware reference), board-only; `gc-msaa-fbo-off` (`Test requires 4x msaa rbo`) |
-| `multisample`, `negative_api` | `rc8-blit-msaa` (RC8) for `multisample`; `gc-negative-blit-rgba32-int-attachment` (`negative_api.buffer.blit_framebuffer` attaches RGBA32UI/RGBA32I textures, which the GC7000UL has no 128-bit render format for; the framebuffer is incomplete, so the blit sets `GL_INVALID_FRAMEBUFFER_OPERATION` where dEQP expects `GL_INVALID_OPERATION`), host-reproduced; the V3D host run passes |
+| `multisample`, `negative_api` | `rc8-blit-msaa` (RC8) for `multisample`; for `negative_api`, `buffer.blit_framebuffer` got `GL_INVALID_FRAMEBUFFER_OPERATION` where dEQP expects `GL_INVALID_OPERATION`, because its RGBA32UI/RGBA32I framebuffers were incomplete on the GC7000UL; fixed by the two-plane RGBA32I/UI targets `9e2e67805`, host test `tests/es3_rgba32_int_rt_gc.rs` |
 | `implementation_limits` | `rc14-mrt-draw-buffers` (RC14: the `GL_MAX_DRAW_BUFFERS` of the `5b091df8` build, before `a00c5fb9f` raised it to 4) |
-| `shaders.builtin_functions` | dEQP's shader executor (`glsShaderExecUtil.cpp`) draws every output of a `common` or `precision` case into a 32-bit integer renderbuffer of its own (a float as its bits), one per output and per matrix column, so the families follow the output type: `gc-builtin-rgba32-int-target` (an output of three or four components needs RGBA32I/UI, which the GC7000UL has no PE format for: the GL core refuses the draw by name, RC1), partly host-predicted; `gc-precision-watchdog-end` (not a GPU or compiler result: the `precision` entry of the `a6ce30fe` and `11544520` X2 reruns outran the image's watchdog window, so its cases after the last one with a result never began and have no result; the cases that used to fail at once under `gc-builtin-rgba32-int-target` now draw; the remedy is a split of the entry, `docs/es3/board-recipe-imx8mp.md` step 16), board-only |
-| `shaders.derivate` | `gc-derivate-float-surface` (RGBA32UI `float` surface refused, RC1), partly host-predicted; `gc-derivate-msaa4` (`texture.msaa4`, RC8, not confirmed: no message), board-only |
+| `shaders.builtin_functions` | dEQP's shader executor (`glsShaderExecUtil.cpp`) draws every output of a `common` or `precision` case into a 32-bit integer renderbuffer of its own (a float as its bits), one per output and per matrix column, so the families follow the output type: `gc-builtin-rgba32-int-target` (an output of three or four components needs RGBA32I/UI, which the GC7000UL has no PE format for: the GL core refuses the draw by name, RC1), partly host-predicted. Not a GPU or compiler result: the unsplit `precision` entry outruns the image's watchdog window, so its last cases never begin and have no result; run it split (`docs/es3/board-recipe-imx8mp.md` step 16), as the `622b54b4` X2 slices `rows27a` and `rows27b` did |
+| `shaders.derivate` | the RGBA32UI `float` surface was refused (RC1), fixed by `9e2e67805` and `d9ac4ea29`, host test `tests/gc_derivate_float_surface.rs`; `gc-derivate-msaa4` (`texture.msaa4`, RC8, not confirmed: no message), board-only |
 | `texture.compressed.astc` | `gc-astc-ext-absent` (the cases end NotSupported 'ASTC not supported': the board's GL advertises neither `GL_KHR_texture_compression_astc_ldr` nor `_hdr`, and the GC7000UL has no ASTC decoder — an absent optional extension, the same kind as `gc-multiview-ext-absent`, not a defect), nothing to fix; no board rerun changes it |
 | `texture.filtering.cube` | The group's `srgb_r8` / `srgb_rg8` format cases belong to `gc-srgb-r8-rg8-ext-absent` (the `texture.format.sized` row) |
 | `texture.mipmap` | `gc-mipmap-cube-seamless` (a cube descriptor without `SEAMLESS_CUBE_MAP` takes a filtered look-up's face-edge footprint from the same face, seen in the cube mipmap cases; dEQP logs it as a QualityWarning), fixed by `b7f131b85` and `00968d2e1`; an X2 rerun has to confirm it |
@@ -272,11 +274,14 @@ Verdin i.MX8MP):
 
 Rule files of the older X2 images (`9bc82915`, `05769bf2`) and of the
 traced groups, each named here with its cause (the rule file's `#` lines
-hold the detail and the fix commit):
+hold the detail and the fix commit; a retired family has no file and its fix
+is named here):
 
-- `shaders.builtin_functions`: `gc-builtin-four-outputs` (mat4, mat4x2 and
-  mat4x3 results have four columns, which dEQP's shader executor declares as
-  fragment outputs at locations 0-3); `gc-builtin-int64-mrt-beside`
+- `shaders.builtin_functions`: mat4, mat4x2 and mat4x3 results have four
+  columns, which dEQP's shader executor declares as fragment outputs at
+  locations 0-3, past the three draw buffers of that build (fixed by
+  `a00c5fb9f`, host test `tests/es3_draw_buffers4_gc.rs`);
+  `gc-builtin-int64-mrt-beside`
   (each output or matrix column is drawn into a 32-bit integer renderbuffer
   of its own; a 64-bit integer target beside another draw buffer is refused).
 - `shaders.derivate`: `gc-derivate-basic-highp` (`texture.basic` highp cases
@@ -316,9 +321,11 @@ hold the detail and the fix commit):
   `gc-texfunc-grad` (the code generator refused `textureGrad`; fixed on
   main); `gc-texfunc-invalid-stale` (a negative case recorded Fail at an old
   image, which the current compiler refuses correctly).
-- `state_query`: `gc-state-compressed-formats` (`GL_COMPRESSED_TEXTURE_FORMATS`
-  listed 3 formats, the ES 3.0 list is longer); `gc-state-program-binary-hint`
-  (`GL_PROGRAM_BINARY_RETRIEVABLE_HINT` not kept; GL core, not GPU-specific);
+- `state_query`: `GL_COMPRESSED_TEXTURE_FORMATS` listed 3 formats, the ES 3.0
+  list is longer (the ETC2/EAC formats are decoded now,
+  `tests/es3_etc2_eac.rs`); `GL_PROGRAM_BINARY_RETRIEVABLE_HINT` was not kept
+  (GL core, not GPU-specific; fixed by `6f7d77723`, host test
+  `tests/es3_program_binary_hint.rs`);
   `gc-state-rgba32-texstorage` (`glTexStorage2D` of `GL_RGBA32I/UI` refused
   at the old image).
 - `transform_feedback`: `gc-vs-outputs-14` (vertex shaders with 14 or more

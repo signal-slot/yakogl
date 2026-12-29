@@ -4,7 +4,7 @@
 //! `mat3x2`, `mat3x4`, `mat4x2`, `mat4x3`) read through one later column
 //! alone is in the program: `glGetAttribLocation` finds it and the draw
 //! fetches that column's current value (dEQP default_vertex_attrib.mat*x*,
-//! 9bc82915; family tools/cts/x2-gles3-families/gc-select-nonsquare-attrib.txt).
+//! failed at 9bc82915; fixed by 7ed8b6e66).
 //!
 //! `varying_columns` in src/shaderc/online/select.rs knew only mat2/3/4, so
 //! the use check looked at column 0, found no read and dropped the attribute.

@@ -5,8 +5,8 @@
 //! attachments, the dEQP-GLES3 family `gc-rg-int-attachment`
 //! (`fbo.color.*`, `fbo.render.*`, `fbo.invalidate.*`,
 //! `fbo.completeness.renderable.texture.color0.*` and
-//! `fbo.color.repeated_clear.*` of r8i .. rg16ui,
-//! `tools/cts/x2-gles3-families/gc-rg-int-attachment.txt`, issue #24).
+//! `fbo.color.repeated_clear.*` of r8i .. rg16ui; fixed by cbc44b2d1,
+//! issue #24).
 //!
 //! The GC stores an R or RG integer texture in its own narrow class
 //! (`GLES_TEXFMT_R8I` .. `GLES_TEXFMT_RG16UI`, es3_formats' first storage
