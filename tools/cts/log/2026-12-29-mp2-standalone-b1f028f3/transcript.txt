@@ -1,0 +1,237 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# STM32MP257F-DK standalone boot, default 2, at b1f028f3: the runner's and the verdict tools' own output in the order they ran ($ is the command, [exit N] its exit code; both streams; paths shortened to <log>/, <tmp>/ and the repository's root)
+
+=== 01-install ===
+$ tools/board-stm32mp2-standalone.sh install
+board-stm32mp2-standalone.sh stm32mp257f-dk: script: boot.scr.uimg sha256 3a4679c55c40e442db4caa30fe030954a76f60f45b9a0b441efff403492898bc (driver/tools/mp2-standalone/build.sh, checked by mp2s_uimg_check.py)
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO: tools/board-stm32mp2-standalone.sh uninstall
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+board-stm32mp2-standalone.sh stm32mp257f-dk: installed: /boot/yakogl/standalone holds the script, its sha256, the pristine environment and the /boot record; the environment is unchanged.
+[exit 0]
+
+=== 02-default1 ===
+$ tools/board-stm32mp2-standalone.sh default <mp2_hello zephyr.bin> 1
+board-stm32mp2-standalone.sh stm32mp257f-dk: script: boot.scr.uimg sha256 3a4679c55c40e442db4caa30fe030954a76f60f45b9a0b441efff403492898bc (driver/tools/mp2-standalone/build.sh, checked by mp2s_uimg_check.py)
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO, from Linux (before the reboot, or once Linux is back): tools/board-stm32mp2-standalone.sh nodefault
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO, without Linux: none needed: after 1 boots the script restores boot_prefixes and boots Linux
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+board-stm32mp2-standalone.sh stm32mp257f-dk: fwu: bank 0 accepted
+  UNDO, from Linux: tools/board-stm32mp2-standalone.sh nodefault
+  UNDO, without Linux: none needed: after 1 boots the script restores boot_prefixes and boots Linux
+  <tmp>/part-planned.bin: wrote copy 2 (bytes 0x7c000..0x7dfff of <tmp>/part-planned.bin) with flags 0x01 (copy 1, flags 0x00, was active and is left alone; copy 2 is active now); changed bytes 0x7c000..0x7d7d7; 76 variables, 5553 of 8187 data bytes used
+  env: <tmp>/part.bin, copy size 0x2000, data area 8187 bytes, active copy 1
+  used before: 5489 bytes (73 variables), free 2698
+  used after:  5553 bytes (76 variables), free 2634, margin 256
+  both copies re-parsed: CRC32 ok, flags 0x02 and 0x01, active copy 1
+  FITS with the margin
+board-stm32mp2-standalone.sh stm32mp257f-dk: the default record: boot_prefixes=/mmc0_ (kept in records/stm32mp257f-dk/standalone/default-prefixes.txt)
+board-stm32mp2-standalone.sh stm32mp257f-dk: read back from /dev/mmcblk2p7: verify default: ok, changed: 'boot_prefixes', 'mp2s_left', 'mp2s_prefixes', 'mp2s_ver'
+board-stm32mp2-standalone.sh stm32mp257f-dk: default set for 1 boots; nothing was rebooted.
+[exit 0]
+
+=== 03-status1 ===
+$ tools/board-stm32mp2-standalone.sh status
+total 563
+-rw-r--r-- 1 root root   2468 Dec 28 19:42 boot-sha256.txt
+-rw-r--r-- 1 root root   5525 Dec 28 19:42 boot.scr.uimg
+-rw-r--r-- 1 root root     80 Dec 28 19:42 boot.scr.uimg.sha256
+-rw-r--r-- 1 root root  41224 Dec 28 19:42 default.bin
+-rw-r--r-- 1 root root 524288 Dec 28 19:42 u-boot-env.bin
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 2
+boot_prefixes=/yakogl/standalone/ /mmc0_
+mp2s_ver=1
+mp2s_left=1
+mp2s_prefixes=/mmc0_
+[exit 0]
+
+=== 04-envdiff-default1 ===
+$ python3 -I tools/mp2s_env_diff.py <log>/env-before.txt <log>/env-default1.txt --expect-default 1
+changed boot_prefixes: /mmc0_ -> /yakogl/standalone/ /mmc0_
+added   mp2s_left=1
+added   mp2s_prefixes=/mmc0_
+added   mp2s_ver=1
+mp2s-env: default set
+[exit 0]
+
+=== 05-nodefault1 ===
+$ tools/board-stm32mp2-standalone.sh nodefault
+board-stm32mp2-standalone.sh stm32mp257f-dk: nothing to undo: nodefault only removes
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 2
+  UNDO: nothing to undo: nodefault only removes
+  <tmp>/part-planned.bin: wrote copy 1 (bytes 0x7e000..0x7ffff of <tmp>/part-planned.bin) with flags 0x02 (copy 2, flags 0x01, was active and is left alone; copy 1 is active now); changed bytes 0x7e004..0x7e004; 73 variables, 5489 of 8187 data bytes used
+board-stm32mp2-standalone.sh stm32mp257f-dk: read back from /dev/mmcblk2p7: verify nodefault: ok, changed: 'boot_prefixes', 'mp2s_left', 'mp2s_prefixes', 'mp2s_ver'
+added: yakogl/standalone/boot-sha256.txt (allowed)
+added: yakogl/standalone/boot.scr.uimg (allowed)
+added: yakogl/standalone/boot.scr.uimg.sha256 (allowed)
+added: yakogl/standalone/u-boot-env.bin (allowed)
+mp2s-boot: allowed: 4 difference(s) under the allowed prefixes
+board-stm32mp2-standalone.sh stm32mp257f-dk: no default: ST's extlinux boots Linux again
+[exit 0]
+
+=== 06-envdiff-nodefault1 ===
+$ python3 -I tools/mp2s_env_diff.py <log>/env-before.txt <log>/env-after-nodefault1.txt
+mp2s-env: restored
+[exit 0]
+
+=== 07-dry-default2 ===
+$ tools/board-stm32mp2-standalone.sh --dry-run default <mp2_hello zephyr.bin> 2
+board-stm32mp2-standalone.sh stm32mp257f-dk: script: boot.scr.uimg sha256 3a4679c55c40e442db4caa30fe030954a76f60f45b9a0b441efff403492898bc (driver/tools/mp2-standalone/build.sh, checked by mp2s_uimg_check.py)
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO, from Linux (before the reboot, or once Linux is back): tools/board-stm32mp2-standalone.sh nodefault
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO, without Linux: none needed: after 2 boots the script restores boot_prefixes and boots Linux
+DRY host$ flock the board lock (one per BOARD_HOST)
+DRY board$ sudo -n true
+DRY board$ findmnt -n -o SOURCE /boot
+DRY board$ cat -- /sys/block/mmcblk1/device/type
+DRY board$ lsblk -rno PATH,PARTLABEL -- /dev/mmcblk1
+DRY board$ ls -A -- /boot/yakogl/standalone 2>/dev/null; true
+DRY board$ sha256sum -- /boot/yakogl/standalone/boot.scr.uimg
+DRY board$ sudo -n sh -c 'echo 3 > /proc/sys/vm/drop_caches' && sudo -n head -c 1048576 -- /dev/mmcblk1p7   # > host:part.bin
+DRY host$ python3 -I tools/uboot_env.py --redundant --size 0x2000 --offset 0x7e000 --offset2 0x7c000 check part.bin
+DRY host$ python3 -I tools/uboot_env.py --redundant --size 0x2000 --offset 0x7e000 --offset2 0x7c000 print part.bin
+DRY host$ python3 -I tools/mp2s_guard.py --for standalone --printenv env-before.txt
+DRY board$ sudo -n head -c 1048576 -- /dev/mmcblk1p3   # > host:fwu1.bin
+DRY board$ sudo -n head -c 1048576 -- /dev/mmcblk1p4   # > host:fwu2.bin
+DRY host$ python3 -I tools/fwu_metadata.py check fwu1.bin fwu2.bin
+DRY board$ df -B1 --output=avail /boot | tail -n 1
+  DRY host$ python3 -I tools/mp2s_env_plan.py default part.bin part-planned.bin --count 2 --record default-prefixes.txt --redundant --size 0x2000 --offset 0x7e000 --offset2 0x7c000
+  DRY host$ python3 -I tools/mp2s_env_capacity.py --image part.bin --size 0x2000 --offset 0x7e000 --offset2 0x7c000 mp2s_ver=1 mp2s_left=2 mp2s_prefixes=<the live boot_prefixes> boot_prefixes=/yakogl/standalone/ <the live boot_prefixes>
+DRY host$ python3 -I tools/mp2s_env_plan.py verify part.bin part-planned.bin --expect default
+DRY board$ sudo -n tee -- /boot/yakogl/standalone/default.bin.part >/dev/null && sudo -n sync && sudo -n mv -- /boot/yakogl/standalone/default.bin.part /boot/yakogl/standalone/default.bin && sudo -n sync   # < mp2_hello.bin
+DRY board$ sudo -n sh -c 'echo 3 > /proc/sys/vm/drop_caches' && sha256sum -- /boot/yakogl/standalone/default.bin
+DRY board$ sudo -n dd of=/dev/mmcblk1p7 bs=8192 seek=63 count=1 iflag=fullblock conv=notrunc,fsync status=none   # < the copy at 0x7e000 of part-planned.bin: mp2s_ver=1 mp2s_left=2 mp2s_prefixes=<the live boot_prefixes> boot_prefixes=/yakogl/standalone/ <the live boot_prefixes>
+DRY board$ sudo -n sh -c 'echo 3 > /proc/sys/vm/drop_caches' && sudo -n head -c 1048576 -- /dev/mmcblk1p7   # > host:part-after.bin
+DRY host$ python3 -I tools/mp2s_env_plan.py verify part.bin part-after.bin --expect default
+board-stm32mp2-standalone.sh stm32mp257f-dk: default set for 2 boots; nothing was rebooted.
+[exit 0]
+
+=== 08-undo-order ===
+$ python3 -I tools/mp2s_undo_order.py <log>/07-dry-default2.txt
+undo order ok: 2 change(s), each after its undo
+[exit 0]
+
+=== 09-default2 ===
+$ tools/board-stm32mp2-standalone.sh default <mp2_hello zephyr.bin> 2
+board-stm32mp2-standalone.sh stm32mp257f-dk: script: boot.scr.uimg sha256 3a4679c55c40e442db4caa30fe030954a76f60f45b9a0b441efff403492898bc (driver/tools/mp2-standalone/build.sh, checked by mp2s_uimg_check.py)
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO, from Linux (before the reboot, or once Linux is back): tools/board-stm32mp2-standalone.sh nodefault
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO, without Linux: none needed: after 2 boots the script restores boot_prefixes and boots Linux
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+board-stm32mp2-standalone.sh stm32mp257f-dk: fwu: bank 0 accepted
+  UNDO, from Linux: tools/board-stm32mp2-standalone.sh nodefault
+  UNDO, without Linux: none needed: after 2 boots the script restores boot_prefixes and boots Linux
+  <tmp>/part-planned.bin: wrote copy 2 (bytes 0x7c000..0x7dfff of <tmp>/part-planned.bin) with flags 0x03 (copy 1, flags 0x02, was active and is left alone; copy 2 is active now); changed bytes 0x7c000..0x7d59e; 76 variables, 5553 of 8187 data bytes used
+  env: <tmp>/part.bin, copy size 0x2000, data area 8187 bytes, active copy 1
+  used before: 5489 bytes (73 variables), free 2698
+  used after:  5553 bytes (76 variables), free 2634, margin 256
+  both copies re-parsed: CRC32 ok, flags 0x04 and 0x03, active copy 1
+  FITS with the margin
+board-stm32mp2-standalone.sh stm32mp257f-dk: the default record: boot_prefixes=/mmc0_ (kept in records/stm32mp257f-dk/standalone/default-prefixes.txt)
+board-stm32mp2-standalone.sh stm32mp257f-dk: read back from /dev/mmcblk2p7: verify default: ok, changed: 'boot_prefixes', 'mp2s_left', 'mp2s_prefixes', 'mp2s_ver'
+board-stm32mp2-standalone.sh stm32mp257f-dk: default set for 2 boots; nothing was rebooted.
+[exit 0]
+
+=== 10-status2 ===
+$ tools/board-stm32mp2-standalone.sh status
+total 563
+-rw-r--r-- 1 root root   2468 Dec 28 19:42 boot-sha256.txt
+-rw-r--r-- 1 root root   5525 Dec 28 19:42 boot.scr.uimg
+-rw-r--r-- 1 root root     80 Dec 28 19:42 boot.scr.uimg.sha256
+-rw-r--r-- 1 root root  41224 Dec 28 19:42 default.bin
+-rw-r--r-- 1 root root 524288 Dec 28 19:42 u-boot-env.bin
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 2
+boot_prefixes=/yakogl/standalone/ /mmc0_
+mp2s_ver=1
+mp2s_left=2
+mp2s_prefixes=/mmc0_
+[exit 0]
+
+=== 11-envdiff-default2 ===
+$ python3 -I tools/mp2s_env_diff.py <log>/env-before.txt <log>/env-default2.txt --expect-default 2
+changed boot_prefixes: /mmc0_ -> /yakogl/standalone/ /mmc0_
+added   mp2s_left=2
+added   mp2s_prefixes=/mmc0_
+added   mp2s_ver=1
+mp2s-env: default set
+[exit 0]
+
+=== the one reset: `sudo -n systemctl reboot` over ssh; the board then booted by itself (console.txt) ===
+
+=== 12-scan ===
+$ python3 -I tools/mp2s_console_watch.py scan <log>/raw.log --boots 2
+boot 1: boots left 1, image yes, end yes, linux no
+boot 2: boots left 0, image yes, end yes, linux no
+boot 3: boots left -, image no, end no, linux yes
+verdict: ok (3 cycle(s))
+[exit 0]
+
+=== 13-record ===
+$ python3 -I tools/mp2s_record_check.py <log>/raw.log --count 2
+boot  reset reason                              image  mp2s lines
+1     System reset (SYSRST)                     yes    undo: setenv mp2s_left 0; saveenv; boot   (or a PC: delete yakogl/standalone/boot.scr.uimg) | default /yakogl/standalone/default.bin, boots left 1 | loaded a108 bytes at 0xa0000000, RAM footprint 0x9c000 of the 0x10000000-byte window | go 0xa0000000
+2     System reset (SYSRST)                     yes    undo: setenv mp2s_left 0; saveenv; boot   (or a PC: delete yakogl/standalone/boot.scr.uimg) | default /yakogl/standalone/default.bin, boots left 0 | loaded a108 bytes at 0xa0000000, RAM footprint 0x9c000 of the 0x10000000-byte window | go 0xa0000000
+3     System reset (SYSRST)                     no     undo: setenv mp2s_left 0; saveenv; boot   (or a PC: delete yakogl/standalone/boot.scr.uimg) | default used up, booting Linux
+VERDICT: PASS 2 image boot(s) then Linux, 3 boot(s) in the record
+[exit 0]
+
+=== 14-reset ===
+$ python3 -I tools/mp2s_reset_reason.py <log>/raw.log
+boot 1: System reset (SYSRST): software
+boot 2: System reset (SYSRST): software
+boot 3: System reset (SYSRST): software
+summary: 3 boot(s): 0 supply, 0 watchdog, 3 software, 0 unknown
+[exit 0]
+
+=== 15-comeback ===
+$ tools/mp2s_comeback.sh --wait 60 --before-boot-id <boot id before>
+comeback: ok OpenSTLinux kernel 6.6.129, /boot on /dev/mmcblk2p8 (ext4, disk type SD), / on /dev/disk/by-partuuid/e91c4e10-16e6-4c0e-bd0e-77becf4a3582, the environment holds no mp2s_* and no /yakogl/standalone/ prefix, new boot, the boot id differs from the one before the reboot
+comeback: uptime 30 s
+[exit 0]
+
+=== 16-envdiff-after ===
+$ python3 -I tools/mp2s_env_diff.py <log>/env-before.txt <log>/env-after.txt
+changed api_address: <redacted> -> <redacted>
+mp2s-env: restored
+[exit 0]
+
+=== 17-guard-oneshot ===
+$ python3 -I tools/mp2s_guard.py --for oneshot --printenv <log>/env-after.txt
+mp2s-guard: allow: no standalone default (no mp2s_* in <log>/env-after.txt)
+[exit 0]
+
+=== 18-nodefault ===
+$ tools/board-stm32mp2-standalone.sh nodefault
+board-stm32mp2-standalone.sh stm32mp257f-dk: nothing to undo: nodefault only removes
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+board-stm32mp2-standalone.sh stm32mp257f-dk: no default is set in the environment: no environment write
+added: yakogl/standalone/boot-sha256.txt (allowed)
+added: yakogl/standalone/boot.scr.uimg (allowed)
+added: yakogl/standalone/boot.scr.uimg.sha256 (allowed)
+added: yakogl/standalone/u-boot-env.bin (allowed)
+mp2s-boot: allowed: 4 difference(s) under the allowed prefixes
+board-stm32mp2-standalone.sh stm32mp257f-dk: no default: ST's extlinux boots Linux again
+[exit 0]
+
+=== 19-uninstall ===
+$ tools/board-stm32mp2-standalone.sh uninstall
+board-stm32mp2-standalone.sh stm32mp257f-dk: UNDO: tools/board-stm32mp2-standalone.sh install
+board-stm32mp2-standalone.sh stm32mp257f-dk: nothing to undo: nodefault only removes
+board-stm32mp2-standalone.sh stm32mp257f-dk: /dev/mmcblk2p7: active: copy 1
+board-stm32mp2-standalone.sh stm32mp257f-dk: no default is set in the environment: no environment write
+mp2s-boot: same: 25 files
+board-stm32mp2-standalone.sh stm32mp257f-dk: uninstalled: /boot is as the install record says. With no console and no Linux, the undo is tools/mp2s_card_undo.sh with the card in a PC
+[exit 0]
+
+=== 20-cmp ===
+$ cmp <log>/boot-before.txt <log>/boot-after.txt
+[exit 0]
+
+=== 21-compare ===
+$ python3 -I tools/mp2s_boot_manifest.py compare-records <log>/boot-before.txt <log>/boot-after.txt
+mp2s-boot: same: 25 files
+[exit 0]
+
+=== 22-envdiff-end ===
+$ python3 -I tools/mp2s_env_diff.py <log>/env-before.txt <log>/env-end.txt
+changed api_address: <redacted> -> <redacted>
+mp2s-env: restored
+[exit 0]
