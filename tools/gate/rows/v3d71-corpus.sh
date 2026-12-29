@@ -21,17 +21,18 @@
 # build the same test files and skip the corpus without them). Run by hand,
 # the variables themselves are read.
 #
-# glmark2: the corpus is build/glmark2-host/shaders when the glmark2 corpus
+# glmark2: the corpus is build/glmark2-corpus/shaders when the glmark2 corpus
 # row (tools/gate/rows/tools-glmark2-corpus.sh) generated it in this run: it
-# is planned before this row and writes the checkout (w:tree), so it has
-# ended when this row starts, and it leaves a mark in the run's row
-# directory. Otherwise this row generates the corpus from GLMARK2_SRC
-# itself, with that row's run.sh line, into a directory of its own, so that
-# it never reads a corpus an earlier run left.
+# writes the lane glmark2-corpus, which this row reads, so it is planned
+# with this row and has ended when this row starts, and it leaves a mark in
+# the run's row directory. Otherwise this row generates the corpus from
+# GLMARK2_SRC itself, with that row's run.sh line, into a directory of its
+# own, so that it never reads a corpus an earlier run left.
 # gate-row: row: test    glmark2 corpus at V3D 7.1: chain71, codec71, verify71 (tests/shaderc71_glmark2_corpus.rs)
 # gate-row: run: tools/gate/rows/v3d71-corpus.sh glmark2
 # gate-row: gap-unless: tools/gate/rows/v3d71-corpus.sh --probe glmark2
 # gate-row: quick: no
+# gate-row: uses: r:glmark2-corpus
 # gate-row: tests: shaderc71_glmark2_corpus
 #
 # gate-row: row: test    dEQP-GLES2 shader library at V3D 7.1: chain71, codec71, verify71 (tests/shaderc71_es2_corpus.rs)
@@ -88,7 +89,7 @@ corpus71_test() {
 }
 case "${1-}" in
 glmark2)
-  corpus=build/glmark2-host/shaders
+  corpus=build/glmark2-corpus/shaders
   if [ -z "${ROWS_ABS-}" ] || [ ! -e "$ROWS_ABS/glmark2-corpus.made" ]; then
     corpus=build/glmark2-host71/shaders
     mkdir -p build || exit 1
