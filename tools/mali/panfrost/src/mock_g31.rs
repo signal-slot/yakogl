@@ -29,13 +29,30 @@ pub struct Mock {
     next: u64,
     pub bufs: Vec<(u64, &'static mut [u8], u32)>,
     pub kicks: Vec<OsalMaliJobKick>,
+    /// With [`install_with_display`]: each buffer shown (its GPU VA), and the
+    /// kicks submitted by then.
+    pub shown: Vec<(u64, usize)>,
+    /// The bytes of the buffers not freed, and the most there were. A free
+    /// counts at once: a real OSAL holds a buffer until its last kick is done.
+    pub live: usize,
+    /// `m_map_phys`'s windows, which are no memory of their own.
+    windows: Vec<(u64, usize)>,
+    pub peak: usize,
 }
 
 static MOCK: Mutex<Option<Mock>> = Mutex::new(None);
 
 pub fn with<R>(f: impl FnOnce(&mut Mock) -> R) -> R {
     let mut g = MOCK.lock().unwrap_or_else(|e| e.into_inner());
-    f(g.get_or_insert_with(|| Mock { next: 0x1000_0000, bufs: Vec::new(), kicks: Vec::new() }))
+    f(g.get_or_insert_with(|| Mock {
+        next: 0x1000_0000,
+        bufs: Vec::new(),
+        kicks: Vec::new(),
+        shown: Vec::new(),
+        live: 0,
+        windows: Vec::new(),
+        peak: 0,
+    }))
 }
 
 unsafe extern "C" fn m_init(_arg: *mut c_void) -> i32 {
@@ -60,6 +77,8 @@ unsafe extern "C" fn m_alloc(_heap: u64, size: usize, flags: u32, out: *mut Osal
         let gpu = m.next;
         m.next += len as u64 + 0x1_0000;
         m.bufs.push((gpu, mem, flags));
+        m.live += len;
+        m.peak = m.peak.max(m.live);
         gpu
     });
     /* `impl_` is the OSAL's handle, never null for a live buffer (the GL
@@ -82,6 +101,7 @@ unsafe extern "C" fn m_map_phys(_heap: u64, phys: u64, size: usize, _flags: u32,
         })
     });
     let Some(cpu) = found else { return -22 };
+    with(|m| m.windows.push((phys, size)));
     // SAFETY: the caller's out-parameter; the buffer is leaked, so the
     // window's memory outlives it.
     unsafe { *out = OsalGpuMem { cpu: cpu.cast(), gpu: phys, phys, size, impl_: cpu.cast() } };
@@ -92,6 +112,10 @@ unsafe extern "C" fn m_map_phys(_heap: u64, phys: u64, size: usize, _flags: u32,
 unsafe extern "C" fn m_free(mem: *mut OsalGpuMem) -> i32 {
     // SAFETY: the caller's buffer.
     if let Some(m) = unsafe { mem.as_mut() } {
+        with(|k| match k.windows.iter().position(|w| *w == (m.gpu, m.size)) {
+            Some(i) => drop(k.windows.swap_remove(i)),
+            None => k.live -= m.size,
+        });
         *m = OsalGpuMem::ZERO;
     }
     0
@@ -177,6 +201,26 @@ pub static OPS: OsalOps = OsalOps {
     thread_id: None,
     display_busy: None,
 };
+
+/// A display that takes a buffer in a vertical blanking, as the Orange Pi Zero
+/// 2W's board layer does: the call returns with the buffer on the screen.
+unsafe extern "C" fn m_present(mem: *const OsalGpuMem, _w: u32, _h: u32, _stride: u32, _format: u32) -> i32 {
+    // SAFETY: the library's buffer.
+    let gpu = unsafe { (*mem).gpu };
+    with(|m| {
+        let n = m.kicks.len();
+        m.shown.push((gpu, n));
+    });
+    0
+}
+
+static OPS_WITH_DISPLAY: OsalOps = OsalOps { present: Some(m_present), ..OPS };
+
+/// [`install`] with a display, so that EGL double-buffers its windows.
+pub fn install_with_display() {
+    // SAFETY: as in `install`.
+    unsafe { yakogl::osal::osal_set_ops(&OPS_WITH_DISPLAY) };
+}
 
 /// The mock installed as the library's OSAL.
 pub fn install() {

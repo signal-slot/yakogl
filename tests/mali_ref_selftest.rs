@@ -56,13 +56,12 @@ fn a_point_size_shader_is_compared_by_its_no_psiz_program() {
 /// A shape refused by construction: one local past the locals table's
 /// 512 (nir.rs `MAX_LOCALS`), whatever the back end lowers.
 #[test]
-fn a_refused_shape_stays_refused() {
-    let locals: String = (0..513)
-        .map(|i| format!("vec4 a{i} = {}; ", if i == 0 { "p".into() } else { format!("a{}", i - 1) }))
-        .collect();
-    let vs = format!("attribute vec4 p; void main() {{ {locals} gl_Position = a512; }}");
+fn a_program_too_large_is_refused_as_a_gap() {
+    let locals = mali_ref::too_large_expression("p");
+    let vs = format!("attribute vec4 p; void main() {{ {locals} gl_Position = a499; }}");
     let fs = "precision mediump float; void main(){ gl_FragColor = vec4(1.0); }";
-    mali_ref::assert_refused(&vs, fs, "a shader with more than 256 local variables");
+    let e = mali_ref::compile_pair(&vs, fs).err().expect("a program this large is refused");
+    assert!(mali_ref::is_gap(&e), "refused with no gap's message: {e}");
 }
 
 /// A gap's shape passes [`mali_ref::assert_gap_or_compiles`] refused or
@@ -286,21 +285,17 @@ fn the_measure_reads_a_list() {
     assert!(m.detail.starts_with("vs: vs.varying: 0 words ours, 11 reference, first at word 0"), "{}", m.detail);
     let m = measure(&tri.vs, &tri.fs, None, Rule::Values);
     assert_eq!((m.verdict, &m.vs, &m.fs), ("NOREF", &StageVerdict::NoRef, &StageVerdict::NoRef));
-    /* a refused vertex shader (the 513 locals of
-     * `a_refused_shape_stays_refused`, a table's limit on both paths): its
+    /* a refused vertex shader (`mali_ref::too_large_expression`): its
      * stage REFUSED with the log, the other stage compiled and BLOCKED. The
      * step is glCompileShader's on the old walks; with `mali-shader-nir` the
      * vertex shader's record waits for its program and the old walks refuse
      * it at glLinkProgram (`vs_linked`) */
-    let locals: String = (0..513)
-        .map(|i| format!("vec4 a{i} = {}; ", if i == 0 { "p".into() } else { format!("a{}", i - 1) }))
-        .collect();
-    let vs = format!("attribute vec4 p; void main() {{ {locals} gl_Position = a512; }}");
+    let locals = mali_ref::too_large_expression("p");
+    let vs = format!("attribute vec4 p; void main() {{ {locals} gl_Position = a499; }}");
     let m = measure(&vs, &tri.fs, Some(&tri.json), Rule::Values);
     assert_eq!(m.verdict, "REFUSED", "{}", m.detail);
     let step = if m.detail.starts_with("vs_linked (") { "vs_linked (" } else { "vs (" };
     assert!(m.detail.starts_with(step), "{}", m.detail);
-    assert!(m.detail.contains("a shader with more than 256 local variables"), "{}", m.detail);
     assert!(matches!(&m.vs, StageVerdict::Refused(d) if d == &m.detail), "{:?}", m.vs);
     assert_eq!(m.fs, StageVerdict::Blocked);
     let row = measure_row("x", &m);

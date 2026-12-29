@@ -18,11 +18,18 @@
 //! DISPLAY_BLK_CTRL (`0x32E2_8000`): `SFT_RSTN_CSR` 0x00, `CLK_EN_CSR` 0x04.
 //! The eLCDIF's bits are 4 and 5 in both, the bus bit 8
 //! (K:imx8m-blk-ctrl.c:643-644, :685-704). The release order is the generic
-//! power-on of K:imx8m-blk-ctrl.c:88-137: bus clock and reset on and 5 us
-//! (the bus notifier, :685-690, :695-704); reset bits cleared; (upstream
+//! power-on of K:imx8m-blk-ctrl.c:85-137: bus clock on, bus reset released
+//! and 5 us ([`bus_release`], the bus notifier `imx8mn_disp_power_notifier`,
+//! :594-617); reset bits cleared; (upstream
 //! clocks on: [`enable_display_roots`], before this); clock bits set; the
 //! GPC domain up (the caller's closure, the DISPMIX/lcdif PGC is not here);
 //! 5 us; reset bits set.
+//!
+//! The block is inside DISPMIX: an access with that domain off hangs the bus
+//! (a read at U-Boot's prompt did, tools/cts/log/2026-12-28-imx8mn-display-
+//! b5b51ed7). DISPMIX's own handshake in turn needs the bus bit, so
+//! `display::gpc::power_up` runs [`bus_release`] once the domain has power and
+//! before it waits for the acknowledge; [`lcdif_release`] finds the bit set.
 //!
 //! Not here: the DSIM's bits 0 and 1 and the D-PHY reset bit 17 (same
 //! sequence, other masks), the `LCDIF_ARCACHE_CTRL` hurry levels
@@ -171,6 +178,16 @@ pub fn enable_i2c2(m: &impl Mmio, ccm: usize) -> Result<u32, i32> {
     Ok(I2C2.nominal_hz)
 }
 
+/// The block bus' clock on and its reset released (bit 8 of both registers),
+/// then the propagation wait, in Linux's order (K:imx8m-blk-ctrl.c:604-613).
+/// The other bits are kept: a warm start has them set. DISPMIX must have power
+/// (module text).
+pub fn bus_release(m: &impl Mmio, blk: usize, env: &impl Env) {
+    m.modify32(blk + CLK_EN_CSR, BUS_BIT, BUS_BIT);
+    m.modify32(blk + SFT_RSTN_CSR, BUS_BIT, BUS_BIT);
+    env.busy_wait_us(RESET_PROPAGATE_US);
+}
+
 /// Release the eLCDIF in DISPLAY_BLK_CTRL (bits 4 and 5), in Linux's order
 /// (module text). The display roots and CCGR93 must be on
 /// ([`enable_display_roots`]). `power_up` brings the DISPMIX/lcdif GPC
@@ -182,10 +199,7 @@ pub fn lcdif_release(
     env: &impl Env,
     power_up: impl FnOnce() -> Result<(), i32>,
 ) -> Result<(), i32> {
-    // bus clock and reset, then the propagation wait
-    m.modify32(blk + CLK_EN_CSR, BUS_BIT, BUS_BIT);
-    m.modify32(blk + SFT_RSTN_CSR, BUS_BIT, BUS_BIT);
-    env.busy_wait_us(RESET_PROPAGATE_US);
+    bus_release(m, blk, env);
     // the block into reset, its clocks on, the domain up
     m.modify32(blk + SFT_RSTN_CSR, LCDIF_BITS, 0);
     m.modify32(blk + CLK_EN_CSR, LCDIF_BITS, LCDIF_BITS);

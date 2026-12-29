@@ -214,5 +214,108 @@ e=$(($(date +%s) - s))
 [ "$rc" = 143 ] && [ "$e" -le 10 ] && grep -q '^x2: ssh refused before any jump' "$T/g/refused" &&
     ok "lease: a refused ssh ends lease_take at once (${e}s of LOCK_WAIT 2700)" || bad "lease refused: rc $rc after ${e}s"
 
+# 9. kexec_x2 from the jump to the record: the board is back when the sessions
+# that read the record work on the new boot, not when one ssh answered. Its
+# steps before the jump and after the record are cut to nothing; the stand-in
+# board keeps its state in $RB: log (each session after the jump), old (answers
+# that still come from the old boot), close (the numbers, counted from the
+# jump, of the sessions closed before the login), failstage and failread (the
+# command runs on the board and fails), noping.
+mkdir "$T/rbin" "$T/tools"
+echo record-tool > "$T/tools/snvs_lpgpr"
+cat > "$T/rbin/ssh" << 'STUB'
+#!/bin/bash
+cmd=${!#}
+case $cmd in *kexec_zephyr*--crash*) echo jump >> "$RB/jumps"; exit 0 ;; esac
+echo "$cmd" >> "$RB/log"
+n=$(grep -c '' "$RB/log")
+if grep -qx "$n" "$RB/close" 2> /dev/null; then
+    echo "closed $n" >> "$RB/closed"
+    echo "Connection closed by 192.0.2.1 port 22" >&2; exit 255
+fi
+case $cmd in
+*boot_id)
+    if [ -s "$RB/old" ]; then sed -i 1d "$RB/old"; echo boot0; else echo boot1; fi ;;
+"mkdir -p "*)
+    if [ -e "$RB/failstage" ]; then echo "mkdir: can't create directory: Read-only file system" >&2; exit 1; fi
+    case $cmd in *"cat > "*) cat > "$RB/tool" ;; esac ;;
+*/snvs_lpgpr)
+    [ ! -e "$RB/failread" ] || { echo "/dev/mem: error 1" >&2; exit 1; }
+    printf '0x30370090: 0x0000000a\n0x30370094: 0x594b0830\n0x30370098: 0x00000438\n0x3037009c: 0x00000000\n' ;;
+*/proc/uptime*) echo 30.0 ;;
+esac
+STUB
+# ping: lost once, then back; never an answer with noping
+printf '#!/bin/sh\n[ -e "$RB/noping" ] && exit 1\n[ -e "$RB/pinged" ] && exit 0\n: > "$RB/pinged"\nexit 1\n' > "$T/rbin/ping"
+printf '#!/bin/sh\nexit 0\n' > "$T/rbin/scp"
+chmod +x "$T/rbin/"*
+cat "$T/waitback.sh" - > "$T/return.sh" << 'EOF'
+note() { echo "board.sh x2: $*"; }
+die() { echo "die: $1" >&2; exit "${2:-3}"; }
+for f in x2_stage_steps x2_key_keep x2_apps_back x2_key_restore x2_console_log_read stop_cap lease_release; do
+    eval "$f() { :; }"
+done
+finish() { echo finished; exit 0; }
+VERB=run UCAP=0 YAKO_ADDR=0x1 X2_DIR=/tmp/yakogl-kexec X2_APPS_STOPPED= X2_AK_KEPT=0
+EOF
+# ret NAME [STATE-FILE[=LINES]...]: one kexec_x2 against a fresh stand-in
+# board, in the background (the boards share nothing); of NAME: its results,
+# RET_RC, RET_S (seconds), RB (its state and the run's snvs.txt) and META
+ret() { ret_run "$@" & }
+of() { RB=$T/rb-$1 META=$T/rb-$1/meta; read -r RET_RC RET_S < "$RB/ended"; }
+ret_run() {
+    local f s
+    RB=$T/rb-$1
+    export RB
+    mkdir "$RB" "$RB/tmp"
+    shift
+    for f in "$@"; do
+        case $f in *=*) printf '%s\n' ${f#*=} > "$RB/${f%%=*}" ;; *) : > "$RB/$f" ;; esac
+    done
+    META=$RB/meta; : > "$META"
+    s=$(date +%s); RET_RC=0
+    RD=$RB TMP=$RB/tmp X2_TOOLS=$T/tools X2_WAIT_BACK_MAX=${RET_MAX:-40} X2_PROBE_TIMEOUT=5 PATH="$T/rbin:$PATH" \
+        bash "$T/run.sh" "$T/x2block.sh" "$T/return.sh" kexec_x2 > "$RB/out" 2>&1 < /dev/null || RET_RC=$?
+    echo "$RET_RC $(($(date +%s) - s))" > "$RB/ended"
+}
+said() { echo "rc $RET_RC after ${RET_S}s: $(tr '\n' '|' < "$RB/out") sessions: $(tr '\n' '|' < "$RB/log")"; }
+# the record reached the run, after one jump, and the tool arrived whole
+recorded() {
+    [ "$RET_RC" = 0 ] && grep -qx finished "$RB/out" && grep -qx '594b0830 00000438 00000000' "$RB/snvs.txt" &&
+        grep -qx 'meta back 1' "$META" && [ "$(cat "$RB/jumps")" = jump ] && cmp -s "$RB/tool" "$T/tools/snvs_lpgpr"
+}
+ret closed-stage noping close=2
+ret closed-read noping close=3
+ret closed-ping close=2
+ret oldboot old=x
+ret failstage noping failstage
+ret failread noping failread
+RET_MAX=8 ret neverheld noping "close=$(seq -s ' ' 2 2 200)"
+wait
+of closed-stage
+recorded && [ -s "$RB/closed" ] && grep -q '^meta timeline .*ping n/a' "$META" &&
+    ok "return: the connection after the first boot_id is closed: not back yet, then the record is read" || bad "return, closed after boot_id: $(said)"
+of closed-read
+recorded && [ -s "$RB/closed" ] && ok "return: the record's own connection is closed: not back yet, then the record is read" || bad "return, closed at the record: $(said)"
+of closed-ping
+recorded && [ -s "$RB/closed" ] && grep -q '^meta timeline .*ping back [0-9]' "$META" &&
+    ok "return: the same with a board that answers ping" || bad "return, closed, ping answers: $(said)"
+of oldboot
+recorded && [ "$(grep -c boot_id "$RB/log")" -gt 1 ] && ok "return: an ssh answer from the old boot is not the return" || bad "return, old boot: $(said)"
+# a command that ran on the board and failed is no closed connection: an error
+# at once, neither waited for nor run again
+of failstage
+[ "$RET_RC" = 3 ] && [ "$RET_S" -le 20 ] && grep -q '^die: cannot create .*Read-only file system' "$RB/out" &&
+    [ "$(grep -c '^mkdir' "$RB/log")" = 1 ] && [ "$(cat "$RB/jumps")" = jump ] && [ ! -e "$RB/snvs.txt" ] &&
+    ok "return: mkdir fails on the board: refused at once with the board's message (${RET_S}s)" || bad "return, mkdir fails: $(said)"
+of failread
+[ "$RET_RC" = 0 ] && [ "$RET_S" -le 20 ] && grep -q 'step=back-record fail rc=1$' "$RB/out" &&
+    [ "$(grep -c '^/.*/snvs_lpgpr$' "$RB/log")" = 1 ] && [ ! -e "$RB/snvs.txt" ] &&
+    ok "return: the record tool fails on the board: read once, no record (${RET_S}s)" || bad "return, record tool fails: $(said)"
+# a connection that never holds ends with the wait's own bound, not back
+of neverheld
+[ "$RET_RC" = 0 ] && [ "$RET_S" -ge 8 ] && grep -qx 'meta rc_cycle 5' "$META" && ! grep -q '^meta back' "$META" && [ "$(cat "$RB/jumps")" = jump ] &&
+    ok "return: a connection that never holds ends at X2_WAIT_BACK_MAX, not back (${RET_S}s)" || bad "return, never held: $(said)"
+
 [ "$fail" = 0 ] && echo "board-x2-selftest: all ok" || echo "board-x2-selftest: FAILED"
 exit "$fail"

@@ -101,8 +101,8 @@ hook_x2_verbs() {
 #   X2_SCP_TIMEOUT 300      one copy to the board (below, with x2_stage_tools)
 #   X2_KEXEC_TIMEOUT 120    the jump (kexec_x2)
 #   X2_CONSOLE_TIMEOUT 30   one probe of the console bridge
-#   X2_PROBE_TIMEOUT 10     one ssh/boot_id probe while waiting for the board
-#   X2_WAIT_BACK_MAX 1500   the wait for ssh from a new boot, in seconds ...
+#   X2_PROBE_TIMEOUT 10     one ssh session while waiting for the board (x2_back)
+#   X2_WAIT_BACK_MAX 1500   the wait for the record from a new boot, in seconds ...
 #   X2_WAIT_BACK_TRIES 1000 ... and in tries (whichever ends first)
 #   X2_ACT_TIMEOUT 120      another host command with an effect (act)
 # ssh on these paths also has ServerAliveInterval=15 and ServerAliveCountMax=4
@@ -213,17 +213,22 @@ x2_resets() {
 # and Armadillo Base OS has no nvmem driver for the registers. The tool is the
 # copy x2_stage_tools put into X2_DIR.
 # lpgpr_words: the four registers, "l0 l1 l2 l3"; empty when the read failed
-lpgpr_words() {
-    b "$X2_DIR/snvs_lpgpr" 2>/dev/null | sed -n 's/^0x303700[9][048c]: 0x\([0-9a-f]\{8\}\)$/\1/p' | xargs
+lpgpr_words() { b "$X2_DIR/snvs_lpgpr" 2>/dev/null | lpgpr_parse; }
+
+# lpgpr_parse: the tool's output on stdin as "l0 l1 l2 l3"
+lpgpr_parse() {
+    sed -n 's/^0x303700[9][048c]: 0x\([0-9a-f]\{8\}\)$/\1/p' | xargs
 }
 
 # lpgpr_read: the record, "w0 w1 w2" (LPGPR1..3): w3 is not stored and no value
 # stands in for it (yrec decodes three words with --words 3)
 lpgpr_read() {
-    local l
-    l=$(lpgpr_words)
-    # shellcheck disable=SC2086  # four words
-    set -- $l
+    # shellcheck disable=SC2046  # four words
+    lpgpr_rec $(lpgpr_words)
+}
+
+# lpgpr_rec L0 L1 L2 L3: the record of the four registers; nothing without all four
+lpgpr_rec() {
     [ $# = 4 ] || return 0
     echo "$2 $3 $4"
 }
@@ -265,6 +270,51 @@ x2_stage_tools() {
     b "mkdir -p $X2_DIR" || die "cannot create $X2_DIR on the board"
     act timeout -k 10 "$X2_SCP_TIMEOUT" scp -q "${SSH_OPTS[@]}" "${X2_SCP_ALIVE[@]}" "${files[@]}" "$BOARD_HOST:$X2_DIR/" ||
         die "scp of $* failed or did not end within X2_SCP_TIMEOUT=$X2_SCP_TIMEOUT s"
+}
+
+# x2_back: is the board back after a jump (kexec_wait_back asks every 2 s)? Back
+# is not "one ssh answered": right after a boot the connection that follows a
+# good one may still be closed before the login. Back is that the sessions the
+# return is waited for have worked on the new boot, in order:
+#   1. a boot_id other than the one read before the jump (BOOT0);
+#   2. the record tool in X2_DIR (the tmpfs went with the reboot), sent over the
+#      session's stdin, so its exit status is ssh's own: 255 is the connection,
+#      anything else but 0 is the command that ran on the board;
+#   3. the tool's reading, the record, into KW_REC ("w0 w1 w2").
+# Returns 1, not back yet: a session refused, closed or out of X2_PROBE_TIMEOUT.
+# All three may run again; the jump is never part of them. Returns 0, back:
+# also when a command ran on the board and failed, which no waiting mends: a
+# failed 2 is said in KW_FAIL (the caller refuses with it), a failed 3 leaves
+# KW_REC empty (a run without a record).
+x2_back() {
+    local out rc=0 f=$X2_DIR/snvs_lpgpr
+    KW_FAIL=; KW_REC=
+    out=$(x2_back_ssh 'cat /proc/sys/kernel/random/boot_id' < /dev/null 2>/dev/null) || return 1
+    [ -n "$out" ] && [ "$out" != "$BOOT0" ] || return 1
+    out=$(x2_back_ssh "mkdir -p $X2_DIR && cat > $f.part && chmod 755 $f.part && mv $f.part $f" < "$X2_TOOLS/snvs_lpgpr" 2>&1) || rc=$?
+    case $rc in
+    0) x2_step_log back-stage ok 0 ;;
+    124 | 137 | 255) x2_step_log back-stage fail "$rc"; return 1 ;;
+    *)
+        x2_step_log back-stage fail "$rc"
+        KW_FAIL="cannot create $X2_DIR on the board with snvs_lpgpr in it (exit $rc): $(tail -n 1 <<<"$out")"
+        return 0
+        ;;
+    esac
+    out=$(x2_back_ssh "$f" < /dev/null 2>/dev/null) || rc=$?
+    case $rc in
+    0) x2_step_log back-record ok 0 ;;
+    124 | 137 | 255) x2_step_log back-record fail "$rc"; return 1 ;;
+    *) x2_step_log back-record fail "$rc"; return 0 ;;
+    esac
+    # shellcheck disable=SC2046  # four words
+    KW_REC=$(lpgpr_rec $(lpgpr_parse <<<"$out"))
+}
+
+# x2_back_ssh COMMAND: one session of x2_back, its stdin the caller's; a
+# session that ignores TERM is killed 5 s later
+x2_back_ssh() {
+    timeout -k 5 "${X2_PROBE_TIMEOUT:-10}" ssh "${SSH_OPTS[@]}" "$BOARD_HOST" "$1"
 }
 
 # x2_kexec_ready STATE...: the readiness words of an Armadillo-X2 crash-route
@@ -554,7 +604,7 @@ x2_console_log_read() {
 }
 
 kexec_x2() {
-    local t0 rec rc out why
+    local t0 rc out why
     x2_stage_steps
     [ "$VERB" != stage ] || x2_stage_finish
     # 5. the console (opt-in), before anything can print
@@ -573,7 +623,7 @@ kexec_x2() {
     if [ "$DRY" = 1 ]; then
         b "sync; sync; $X2_DIR/kexec_zephyr $X2_DIR/zephyr.bin $YAKO_ADDR --crash   # timeout 120"
         echo "DRY host\$   # the loader's exit 1 or 3 is its refusal (nothing jumped): verdict=refused at once with its message, no wait"
-        echo "DRY host\$ wait: ping lost, ping back, ssh back (<= 1500 s; no ping reply: a new boot_id over ssh, ping n/a); then stage snvs_lpgpr again, read LPGPR1..3 and the uptime"
+        echo "DRY host\$ wait: ping lost, ping back, ssh back (<= 1500 s; no ping reply: ping n/a): a new boot_id, snvs_lpgpr staged again and LPGPR1..3 read; then read the uptime"
         [ "${X2_STOP_APPS:-0}" != 1 ] || x2_apps_back "the return" "<the stopped containers>"
         exit 0
     fi
@@ -601,21 +651,19 @@ kexec_x2() {
     esac
     meta t_reboot "$t0"
     meta jump ok
-    # 7. Linux: ping lost, ping back, ssh back
+    # 7. Linux: ping lost, ping back, ssh back with the record read (x2_back)
     x2_step_log wait-back start 0
     kexec_wait_back "$t0"
     if [ -n "$KW_SB" ]; then x2_step_log wait-back ok 0
     else
         x2_step_log wait-back fail 124
-        echo "board.sh x2: step=wait-back timed out (X2_WAIT_BACK_MAX=${X2_WAIT_BACK_MAX:-1500} s, X2_WAIT_BACK_TRIES=${X2_WAIT_BACK_TRIES:-1000}): no ssh from a new boot" >&2
+        echo "board.sh x2: step=wait-back timed out (X2_WAIT_BACK_MAX=${X2_WAIT_BACK_MAX:-1500} s, X2_WAIT_BACK_TRIES=${X2_WAIT_BACK_TRIES:-1000}): no record read over ssh from a new boot" >&2
     fi
     if [ -n "$KW_SB" ]; then
         meta back 1
         meta t_back "$(date +%s)"
-        # the tmpfs went with the reboot: the record tool again, then the record
-        x2_stage_tools snvs_lpgpr
-        rec=$(lpgpr_read)
-        [ -n "$rec" ] && echo "$rec" > "$RD/snvs.txt"
+        [ -z "$KW_FAIL" ] || die "$KW_FAIL"
+        [ -n "$KW_REC" ] && echo "$KW_REC" > "$RD/snvs.txt"
         meta up "$(b "cut -d' ' -f1 /proc/uptime")"
         # X2_STOP_APPS: the stopped containers again (their autostart, or the undo once)
         x2_apps_back "the return" "$X2_APPS_JUMPED"
