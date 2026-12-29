@@ -1194,6 +1194,19 @@ fn every_gap_has_its_own_message_of_the_not_lowered_class() {
     }
 }
 
+/// What a program both paths refuse reports: the shader NIR path's pass and
+/// shape, then the old walks' refusal, each in the gap's form that
+/// tools/cts/mali-deqp-tally.py reads; no other refusal takes an old one.
+#[test]
+fn a_shader_nir_refusal_names_its_pass_and_shape_before_the_old_path_s() {
+    let nir = MaliError::ShaderNir { pass: "glsl_to_nir", shape: "a shape of the test", old: None };
+    let own = "Valhall: a shape the shader NIR path refuses is not lowered yet (glsl_to_nir: a shape of the test)";
+    assert_eq!(format!("{nir:?}"), own);
+    let old = MaliError::ControlFlow;
+    assert_eq!(format!("{:?}", nir.after(old)), format!("{own}; the old path's refusal: {}", old.message()));
+    assert_eq!(MaliError::OutOfScratch.after(old), MaliError::OutOfScratch);
+}
+
 /// Why a gap cannot be reached from GLSL ES 1.00 source today, or None
 /// for a gap a test below reaches. The match is exhaustive: a new gap does
 /// not compile until it is put on one side.

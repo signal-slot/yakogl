@@ -28,10 +28,9 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product is byte-equal to the reference in every region, the FAU
 //!   words included.
-//! - [`REFUSED`]: the path refuses the program; the path and the product
-//!   each give Mesa's words or refuse it as a gap
-//!   (`mali_ref::unlowered_change`; the text is printed, never compared).
-//!   None now.
+//! - every other `deqp_snsr_*` reference: Mesa's words or a refusal as a
+//!   gap, on the path and in the product (`mali_ref::unlisted_changes`,
+//!   which prints it).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -60,16 +59,6 @@ const ALIASED: &str = "an attribute aliased with another (bound to one location)
 
 /// The programs the path compiles to Mesa's words, in the product too.
 const LOWERED: &[&str] = &["deqp_snsr_mat2", "deqp_snsr_mat3", "deqp_snsr_vec2", "deqp_snsr_vec3"];
-
-/// A program the path still refuses: its name and the path's refusal when
-/// written (printed only).
-struct Refused {
-    name: &'static str,
-    path: &'static str,
-}
-
-/// The programs the path still refuses: none now.
-const REFUSED: &[Refused] = &[];
 
 /// The `.bind` file of a reference: (name, location) per line, `#` lines
 /// left out; two names at one location alias.
@@ -245,11 +234,6 @@ fn one_at_a_time() -> yakogl::shaderc::online::store::Serial {
     yakogl::shaderc::online::store::test_lock()
 }
 
-/// Every reference of the file, the lowered and the refused.
-fn every_name() -> impl Iterator<Item = &'static str> {
-    LOWERED.iter().copied().chain(REFUSED.iter().map(|r| r.name))
-}
-
 #[test]
 fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     let _one = one_at_a_time();
@@ -269,26 +253,14 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-#[test]
-fn each_refused_pair_is_a_gap_or_mesa_s_words() {
-    let _one = one_at_a_time();
-    let mut bad = Vec::new();
-    for r in REFUSED {
-        let name = r.name;
-        bad.extend(mali_ref::unlowered_change(name, &product_outcome(name), mali_ref::Product::Equal, r.path));
-        bad.extend(mali_ref::unlowered_change(name, &path_differences(name), mali_ref::Product::Equal, r.path));
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
 /// The site stays lowered: with the link's map no reference is refused
 /// for its aliased attributes.
 #[test]
 fn no_reference_is_refused_for_its_aliased_attributes() {
     let _one = one_at_a_time();
     let mut bad = Vec::new();
-    for name in every_name() {
-        if let Err(e) = path_differences(name) {
+    for name in mali_ref::on_disk("deqp_snsr_") {
+        if let Err(e) = path_differences(&name) {
             if e.contains(SITE) || e.contains(ALIASED) {
                 bad.push(format!("{name}: {e}"));
             }
@@ -303,8 +275,8 @@ fn no_reference_is_refused_for_its_aliased_attributes() {
 #[test]
 fn the_sources_alone_stay_refused_past_the_generic_slots() {
     let _one = one_at_a_time();
-    for name in every_name() {
-        let r = mali_ref::Reference::load(name);
+    for name in mali_ref::on_disk("deqp_snsr_") {
+        let r = mali_ref::Reference::load(&name);
         match program(&r.vs, &r.fs, None) {
             Err(e) => assert!(e.contains(SITE), "{name}: refused with another text: {e}"),
             Ok(_) => panic!("{name}: compiled without its bindings"),
@@ -312,18 +284,11 @@ fn the_sources_alone_stay_refused_past_the_generic_slots() {
     }
 }
 
-/// The tables name every `deqp_snsr_*` reference on disk, once.
+/// A `deqp_snsr_*` reference that [`LOWERED`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
 #[test]
-fn the_tables_name_every_reference_once() {
-    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
-        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
-        .filter(|n| n.starts_with("deqp_snsr_"))
-        .collect();
-    on_disk.sort();
-    let mut named: Vec<String> = every_name().map(str::to_string).collect();
-    named.sort();
-    assert_eq!(named, on_disk, "LOWERED and REFUSED name each deqp_snsr_* reference once");
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
+    let _one = one_at_a_time();
+    let bad = mali_ref::unlisted_changes("deqp_snsr_", LOWERED, &[], path_differences, product_outcome);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

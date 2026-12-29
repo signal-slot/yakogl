@@ -8,7 +8,7 @@
 //! every derivative of a varying passed: the reTerminal msaa slices
 //! `tools/cts/log/*-reterminal-gles3-eb7a9fcd-msaa*` (rt-msaa-run2) and
 //! the 1x slices `2026-12-12-reterminal-gles3-84bc7a3e-rows32-47` and
-//! `2026-12-14-pi4-gles3-e75391c8-fixed-a`. select.rs set TMU config
+//! `2026-12-14-pi4-gles3-61366b85-fixed-a`. select.rs set TMU config
 //! parameter 1's "per-pixel mask enable" (bit 2, v3d_packet.xml) on every
 //! fragment look-up. With it the TMU returns no texel data to a lane the
 //! primitive does not cover, so the derivative of a look-up in a quad on a

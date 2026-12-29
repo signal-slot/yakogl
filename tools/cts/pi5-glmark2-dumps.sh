@@ -34,9 +34,17 @@
 #            records/pi5/ of .gitignore), then glmark2-fb.py --scene <the
 #            glmark2 scene name> on <record>/console-live.txt (console.txt up
 #            to a "board: record" replay line, if the image prints one).
-#            PNG: <record>/<label>.png. Exit 1 when a dump is damaged (rows
-#            listed): rerun that scene, never patch pixels; a PNG of a damaged
-#            dump is renamed <label>.damaged.png. The console comes from the
+#            PNG: <record>/<label>.png. Every new record with a console.txt is
+#            decoded, whatever board.sh exits with: the dump's minutes on the
+#            UART are in the scene's frame time, so the image can score 0 and
+#            print `glmark2: FAIL` for a scene that ran. A scene is captured
+#            when the dump is accepted (every row crc, the crc32, the picture
+#            line) and the console's summary says 0 scenes failed; its line
+#            carries board.sh's exit code. Exit 1 when a scene was not
+#            captured: no new record (an older one of the label is never
+#            read), no dump, a damaged one (rows listed: rerun that scene,
+#            never patch pixels; its PNG is renamed <label>.damaged.png) or
+#            no such summary. The console comes from the
 #            environment only: BOARD_UART (a serial device, host:port, or
 #            file:<console file> fed from the leased rpi5-console, see
 #            tools/board.sh's header, "The pi5 console file") or
@@ -170,19 +178,36 @@ scene_name() {
 }
 
 # decode_live RECORD LABEL ARG: RECORD/console-live.txt, then RECORD/LABEL.png;
-# a PNG of a refused dump is renamed LABEL.damaged.png
+# a PNG of a refused dump is renamed LABEL.damaged.png. A dump with no picture
+# line to compare with is refused too (glmark2-fb.py alone accepts it).
 decode_live() {
-    local r=$1 l=$2 rc
+    local r=$1 l=$2 out rc
     live_part "$r/console.txt" > "$r/console-live.txt"
-    python3 "$HERE/glmark2-fb.py" "$r/console-live.txt" "$r/$l.png" --scene "$(scene_name "$3")"
+    out=$(python3 "$HERE/glmark2-fb.py" "$r/console-live.txt" "$r/$l.png" --scene "$(scene_name "$3")")
     rc=$?
+    printf '%s\n' "$out"
+    if [ $rc -eq 0 ] && ! grep -q '^picture value agrees' <<< "$out"; then rc=1; fi
     if [ $rc -ne 0 ] && [ -e "$r/$l.png" ]; then mv -f "$r/$l.png" "$r/$l.damaged.png"; fi
     return $rc
 }
 
+# no_scene_failed CONSOLE: the image's summary line is there and counts no
+# failed scene (its glmark2: PASS|FAIL verdict also judges the score)
+no_scene_failed() {
+    grep -q 'glmark2: score [0-9]*: [1-9][0-9]* scenes ran, 0 failed,' "$1"
+}
+
+# record_dirs RECORDS-DIR LABEL: the label's record directories
+record_dirs() {
+    local d
+    for d in "$1"/*-"$2"-*; do
+        if [ -d "$d" ]; then printf '%s\n' "$d"; fi
+    done
+}
+
 cmd_run() {
     [ $# -ge 2 ] || die "usage: $0 [--dry-run] run <img-dir> <records-dir> [SCENE...]"
-    local img=$1 rec=$2 sel rc=0 l arg r
+    local img=$1 rec=$2 sel rc=0 l arg r before brc why
     shift 2
     sel=$(selected "$@") || exit 2
     if [ "$DRY" != 1 ] && [ -z "${BOARD_UART:-}" ] && [ -z "${BOARD_CONSOLE_LOG:-}" ]; then
@@ -196,10 +221,26 @@ cmd_run() {
             continue
         fi
         [ -s "$img/$l/zephyr/zephyr.bin" ] || { echo "$l: no image $img/$l/zephyr/zephyr.bin" >&2; rc=1; continue; }
-        "$REPO/tools/board.sh" pi5 run "$img/$l/zephyr/zephyr.bin" "$rec" "$l" < /dev/null || { echo "$l: board run failed" >&2; rc=1; continue; }
-        r=$(ls -d "$rec"/*-"$l"-* 2> /dev/null | tail -1)
-        [ -s "$r/console.txt" ] || { echo "$l: no console.txt in the record" >&2; rc=1; continue; }
-        decode_live "$r" "$l" "$arg" || { echo "$l: damaged or missing dump, rerun it ($r)" >&2; rc=1; }
+        before=$(record_dirs "$rec" "$l")
+        "$REPO/tools/board.sh" pi5 run "$img/$l/zephyr/zephyr.bin" "$rec" "$l" < /dev/null
+        brc=$?
+        r=$(record_dirs "$rec" "$l" | grep -Fxv -e "$before" | tail -1)
+        why=
+        if [ -z "$r" ]; then
+            why="no new record"
+        elif [ ! -s "$r/console.txt" ]; then
+            why="no console.txt in the record $r"
+        elif ! decode_live "$r" "$l" "$arg"; then
+            why="damaged or missing dump, rerun it ($r)"
+        elif ! no_scene_failed "$r/console-live.txt"; then
+            why="the console does not say that no scene failed ($r)"
+        fi
+        if [ -n "$why" ]; then
+            echo "$l: not captured, board.sh exit $brc: $why" >&2
+            rc=1
+        else
+            echo "$l: captured, board.sh exit $brc: $r/$l.png"
+        fi
     done <<< "$sel"
     return $rc
 }

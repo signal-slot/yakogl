@@ -53,8 +53,9 @@
 //!   and `.8` showed it as the vertex link's "the fragment shader is not
 //!   known" and the product's own front end run, until the path's runs
 //!   were given the whole scratch (item route-gap).
-//! - [`STILL_REFUSED`]: the group-E programs the path still refuses, with
-//!   the place each stops now.
+//! - every other `deqp_snir_suni_*` reference: Mesa's words or a refusal as
+//!   a gap, on the path and in its product (`mali_ref::unlisted_changes`,
+//!   which prints it).
 //!
 //! And dEQP-GLES2's `shaders.struct.uniform.struct_array_dynamic_index_fragment`
 //! and `array_member_dynamic_index_fragment` ([`DEQP_BLOCK_LOADS`],
@@ -70,7 +71,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
 use crate::mali_ref;
 
-use yakogl::shaderc::online::mali::snir::{product, PassError};
+use yakogl::shaderc::online::mali::snir::product;
 use yakogl::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 /// Mesa's words through the shader NIR path's product.
@@ -100,6 +101,10 @@ const MESA_IN_THE_PRODUCT: &[&str] = &[
     "deqp_snir_suni_rnd75",
     "deqp_snir_suni_rnd81",
     "deqp_snir_suni_rnd8",
+    /* a structure's sampler the stage does not look up
+     * (struct_sampler.rs) */
+    "deqp_snir_suni_rnd24",
+    "deqp_snir_suni_rnd41",
 ];
 
 /// The product's stage's refusal of a program larger than the store's
@@ -117,30 +122,9 @@ const MESA_ON_THE_PATH: &[(&str, &str)] = &[
     /* a sampler array inside an array of structures, linked */
     ("deqp_snir_suni_rnd3", OUT_OF_SCRATCH),
     ("deqp_snir_suni_rnd79", OUT_OF_SCRATCH),
-];
-
-/// The stop of the program the path still refuses, since its samplers in
-/// nested arrays of structures are linked (tests/mali_snir_sampler_aoa.rs)
-/// and its loads of the uniform block have no fixed count: it reads past
-/// the 512 words of the block (mali/fau.rs `UBO_WORDS`; Mesa's
-/// `MAX_UBO_WORDS` is 4096).
-const BLOCK_ROWS: &str = "a uniform block of more than 256 rows";
-
-/// Each group-E program the path still refuses, and where it stops.
-const STILL_REFUSED: &[(&str, &str)] = &[
     /* a sampler in an array of structures inside an array of structures,
      * linked */
-    ("deqp_snir_suni_rnd23", BLOCK_ROWS),
-    /* rnd24 and rnd41 (a structure's sampler the stage does not look
-     * up) are Mesa's words: tests/mali_snir_struct_sampler.rs */
-];
-
-/// The refusals of a structure uniform before this change.
-const STRUCT_UNIFORM_STOPS: &[&str] = &[
-    "a struct or built-in uniform",
-    "a matrix argument that is a structure uniform's member",
-    "a structure holding a sampler and a value of the uniform block",
-    "a uniform of a structure type",
+    ("deqp_snir_suni_rnd23", OUT_OF_SCRATCH),
 ];
 
 /// The compiler's scratch and record cache are process-wide; the harness
@@ -157,8 +141,7 @@ fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
     let src = product::Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None };
     let p = match product::compile_program(src, &a) {
         Ok(p) => p,
-        Err(PassError::Refused { pass, shape }) => return Err(format!("{pass}: {shape}")),
-        Err(PassError::Mali(e)) => return Err(format!("{e:?}")),
+        Err(e) => return Err(mali_ref::path_refusal(e)),
     };
     let stage = |c: &yakogl::shaderc::online::mali::StageCode<'_>| mali_ref::Stage {
         code: c.code.to_vec(),
@@ -193,8 +176,7 @@ fn product_pair(name: &str) -> Result<mali_ref::Pair, String> {
             let keep = yakogl::shaderc::online::store::keep();
             match yakogl::shaderc::online::mali::compile_program_stage(stage, src, 1, a, keep) {
                 Ok((sh, _)) => Ok(mali_ref::stage_of(&sh)),
-                Err(PassError::Refused { pass, shape }) => Err(format!("{pass}: {shape}")),
-                Err(PassError::Mali(e)) => Err(format!("{e:?}")),
+                Err(e) => Err(mali_ref::path_refusal(e)),
             }
         })
         .expect("the scratch arena is free")?;
@@ -245,29 +227,26 @@ fn the_large_programs_are_mesa_s_words_on_the_path() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// The group-E programs still refused stop where the list says, none at a
-/// structure uniform; one that compiles to Mesa's words is printed (an
-/// improvement, for the list's next change).
+/// Reference `name` through [`product_pair`], the struct members compared
+/// by value.
+fn product_differences(name: &str) -> mali_ref::Outcome {
+    let r = mali_ref::Reference::load(name);
+    product_pair(name).map(|pair| mali_ref::differences_members(&r, &pair, true))
+}
+
+/// A `deqp_snir_suni_*` reference in no list is Mesa's words or refused as
+/// a gap, on the path and in its product.
 #[test]
-fn the_programs_still_refused_stop_where_listed() {
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
     let _one = serial();
-    let mut bad = Vec::new();
-    for &(name, stop) in STILL_REFUSED {
-        match path_differences(name) {
-            Err(e) if STRUCT_UNIFORM_STOPS.iter().any(|s| e.contains(s)) => {
-                bad.push(format!("{name}: the path stops at a structure uniform: {e}"))
-            }
-            Err(e) if e.contains(stop) => {}
-            Err(e) => bad.push(format!("{name}: the path stops elsewhere than {stop:?}: {e}")),
-            Ok(d) if d.is_empty() => println!("{name}: Mesa's words on the path now"),
-            Ok(d) => bad.push(format!("{name}: the path compiles it, differing:\n  {}", d.join("\n  "))),
-        }
-    }
+    let listed: Vec<&str> =
+        MESA_IN_THE_PRODUCT.iter().copied().chain(MESA_ON_THE_PATH.iter().map(|&(name, _)| name)).collect();
+    let bad = mali_ref::unlisted_changes("deqp_snir_suni_", &listed, &[], path_differences, product_differences);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/* What stood here as refused by name is built now: an element of an array
- * of structures at a run-time index loads from the block the record keeps
+/* An element of an array of structures at a run-time index loads from the block the
+ * record keeps
  * (DEQP_BLOCK_LOADS below), and the built-in structure `gl_DepthRange` is
  * Mesa's words (tests/mali_snir_vars.rs, struct_uniforms.rs
  * `DEPTH_RANGE`). GLES2 declares no other built-in structure uniform. */
@@ -357,8 +336,7 @@ fn product_stage(r: &mali_ref::Reference, stage: u32) -> Result<(mali_ref::Stage
                     .collect();
                 Ok((s, block))
             }
-            Err(PassError::Refused { pass, shape }) => Err(format!("{pass}: {shape}")),
-            Err(PassError::Mali(e)) => Err(format!("{e:?}")),
+            Err(e) => Err(mali_ref::path_refusal(e)),
         }
     })
     .expect("the scratch arena is free")

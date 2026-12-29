@@ -20,12 +20,6 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
 //!   byte-equal to the reference in every region, the FAU words included.
-//! - [`PATH_REFUSED`]: the path refuses the program (at a later step than
-//!   the const marking when written; the text is printed, never compared);
-//!   the product, which then takes the old walk, is byte-equal, or refuses
-//!   it at a gap. A pair the path now compiles to Mesa's words is printed
-//!   (move it to [`LOWERED`]); one it compiles to other words, or refuses
-//!   with no gap's message, fails (`mali_ref::unlowered_change`).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -72,24 +66,13 @@ const LOWERED: &[&str] = &[
     "deqp_s3b_cf7m_vec2_mat2_vs_const_mp",
     "deqp_vsconst_fsdiv_highp_mat2",
     "deqp_vsconst_fsdiv_highp_mat3",
-];
-
-/// `vec * m` or `m * vec` of a `const` matrix, its column read for several
-/// terms (snir/from_ir, the matrix product's chains).
-const SHARED: &str = "glsl_to_nir: a variable read once for several users (v * m, or a built-in's expansion)";
-/// The same as a grafted right-hand side.
-const GRAFTED: &str = "glsl_to_nir: a grafted right-hand side with a shared value or a matrix product";
-
-/// The programs the path refuses at a step after the const marking: (name,
-/// the path's refusal, the product's gap or None for byte-equal).
-const PATH_REFUSED: &[(&str, &str, Option<&str>)] = &[
-    ("deqp_fmares_k6_const_highp_mat4_vec4", SHARED, None),
-    ("deqp_fmares_k6_const_lowp_mat4_vec4", SHARED, None),
-    ("deqp_fmares_k6_const_mediump_mat2_vec2", SHARED, None),
-    ("deqp_mixprec6_mat4_vec4", SHARED, None),
-    ("deqp_s3b_hpmat_mul_const_mat2_vec2", SHARED, None),
-    ("deqp_fmaloc_fma_constmat_vec", GRAFTED, None),
-    ("deqp_fmares_k6_const_lowp_mat3_vec3", GRAFTED, None),
+    "deqp_fmares_k6_const_highp_mat4_vec4",
+    "deqp_fmares_k6_const_lowp_mat4_vec4",
+    "deqp_fmares_k6_const_mediump_mat2_vec2",
+    "deqp_mixprec6_mat4_vec4",
+    "deqp_s3b_hpmat_mul_const_mat2_vec2",
+    "deqp_fmaloc_fma_constmat_vec",
+    "deqp_fmares_k6_const_lowp_mat3_vec3",
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
@@ -142,28 +125,6 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
             Ok(d) if d.is_empty() => {}
             Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
             Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
-        }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-#[test]
-fn each_path_refused_pair_is_a_gap_or_mesa_s_words_and_the_product_holds() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for &(name, step, gap) in PATH_REFUSED {
-        bad.extend(mali_ref::unlowered_change(name, &path_differences(name), mali_ref::Product::Equal, step));
-        match gap {
-            Some(gap) => {
-                if let Some(m) = mali_ref::refusal_change(name, gap) {
-                    bad.push(m);
-                }
-            }
-            None => match mali_ref::outcome(name) {
-                Ok(d) if d.is_empty() => {}
-                Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
-                Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
-            },
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));

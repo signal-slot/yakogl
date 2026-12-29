@@ -33,8 +33,8 @@
 //!    then pulses `CTRL1.FIFO_CLEAR` (set through +4, then cleared through
 //!    +8). Nothing else of the block is written before the reset is
 //!    released: a write to a register of a block in reset is lost.
-//!    A block that is already out of reset keeps running through that (after a
-//!    warm reboot from Linux `CTRL` is out of reset with `RUN` set), and "you
+//!    A block that is already out of reset keeps running through that (after
+//!    the video of NXP's U-Boot `CTRL` is out of reset with `RUN` set), and "you
 //!    can't re-program the controller if it is still running" (L
 //!    `mxsfb_reset_block`), so `reset` then stops it as rule 5 says, before the
 //!    FIFO clear. If it does not stop in [`STOP_US`] (a scanout wedged in an
@@ -401,7 +401,7 @@ impl<'a, M: Mmio, E: Env> Elcdif<'a, M, E> {
 
     /// Stop the scanout (rule 5): clear `RUN` (the block stops at the end of
     /// the frame it scans out), then `DOTCLK_MODE`, as NXP's driver does (N
-    /// step 6). A block Linux left running keeps `RUN` set with `DOTCLK_MODE`
+    /// step 6). A block found running keeps `RUN` set with `DOTCLK_MODE`
     /// cleared alone; it takes the stop request from `RUN`. The sync signals
     /// are switched off even when `RUN` does not clear in time (then
     /// `-ETIMEDOUT`).

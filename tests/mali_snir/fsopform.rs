@@ -29,11 +29,9 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
 //!   byte-equal to the reference in every region, the FAU words included.
-//! - [`OLD_WALK`]: the path refuses the program as a gap or gives Mesa's
-//!   words, and the product, which then takes the old walk, is byte-equal.
-//! - [`REFUSED`]: the product and the path refuse the program as a gap or
-//!   give Mesa's words (`mali_ref::unlowered_change`); the gap named when
-//!   written and the refusal now are printed, never compared.
+//! - every other `deqp_fsopform2_*` reference: Mesa's words or a refusal as a
+//!   gap, on the path and in the product (`mali_ref::unlisted_changes`,
+//!   which prints it).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -41,8 +39,6 @@
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
 use crate::mali_ref;
-
-use mali_ref::Product;
 
 use yakogl::shaderc::online::mali::snir::product;
 
@@ -69,20 +65,8 @@ const LOWERED: &[&str] = &[
      * the matrix's initializer `const` (`Origin::Column { konst }`), so
      * the global is stored at 16 bits */
     "deqp_fsopform2_splat_negsrc",
-];
-
-/// The programs the path refuses and the product compiles byte-equal on
-/// the old walk; the path's step, when the test was written, in the
-/// comment.
-const OLD_WALK: &[&str] = &[
-    /* the path: glsl_to_nir, a subtraction or division whose negation or
-     * reciprocal is shared */
     "deqp_fsopform2_mk_adda",
 ];
-
-/// The programs still refused, each with the product's gap; the path's
-/// own step, when the test was written, in the comment.
-const REFUSED: &[(&str, &str)] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
@@ -139,28 +123,11 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// A `deqp_fsopform2_*` reference that [`LOWERED`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
 #[test]
-fn each_old_walk_pair_is_byte_equal_in_the_product() {
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
     let _one = serial();
-    let mut bad = Vec::new();
-    for &name in OLD_WALK {
-        bad.extend(mali_ref::unlowered_change(name, &path_differences(name), Product::Equal, "the old walks"));
-        match mali_ref::outcome(name) {
-            Ok(d) if d.is_empty() => {}
-            Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
-            Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
-        }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-#[test]
-fn each_refused_pair_stays_at_a_gap_or_gives_mesa_s_words() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for &(name, gap) in REFUSED {
-        bad.extend(mali_ref::unlowered_change(name, &mali_ref::outcome(name), Product::Equal, gap));
-        bad.extend(mali_ref::unlowered_change(name, &path_differences(name), Product::Equal, gap));
-    }
+    let bad = mali_ref::unlisted_changes("deqp_fsopform2_", LOWERED, &[], path_differences, mali_ref::outcome);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
