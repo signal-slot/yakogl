@@ -6168,6 +6168,7 @@ impl<'a> Lower<'_, 'a> {
             self.push_local(ir::VarDecl { name: "", ty: ir::Type::new(ret, comps), array_len: 1 })?;
         }
         let slot = Local { name: "", id, comps, run, value: None };
+        self.mark_body_edge(out)?;
         let mut run: AVec<Node> = AVec::new();
         /* with the origin table each return stays where it stands, as
          * `main`'s do ([`Lower::keeps_returns`]); the last one is the end of
@@ -6186,6 +6187,7 @@ impl<'a> Lower<'_, 'a> {
         }
         if matches!(want, Want::Nothing) {
             out.extend_from_slice(self.a, run.as_slice())?;
+            self.mark_body_edge(out)?;
             return Ok(Ret::Value(Src::id(ValueId(0))));
         }
         if !always {
@@ -6224,6 +6226,7 @@ impl<'a> Lower<'_, 'a> {
         } else {
             out.extend_from_slice(self.a, run.as_slice())?;
         }
+        self.mark_body_edge(out)?;
         /* The read of the result slot is a copy the lowering makes. A
          * float function's call carries its return precision, which the
          * read records. A call with no class (an int function's: the slot
@@ -6243,6 +6246,19 @@ impl<'a> Lower<'_, 'a> {
             self.last_ret = Some(*v);
         }
         r
+    }
+
+    /// With the origin table, the mark of one end of a body that keeps
+    /// its returns ([`ir::Origin::BodyEdge`]).
+    #[inline(never)]
+    fn mark_body_edge(&mut self, out: &mut AVec<'a, Node>) -> R<'a, ()> {
+        if !self.origins {
+            return Ok(());
+        }
+        let v = self.push_instr(Op::ConstBool([false; 4]))?;
+        self.set_origin(v, ir::Origin::BodyEdge);
+        out.push(self.a, Node::Instr(ir::InstrId(v.0)))?;
+        Ok(())
     }
 
     /// The value of [`Lower::inline_with_slot`]'s result slot, read once
