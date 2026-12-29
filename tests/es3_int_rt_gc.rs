@@ -534,7 +534,7 @@ mod gl_path {
         assert_eq!(last(w, pe_pipe_color_addr(1)), Some(addr), "{name}: both pipes, one surface");
         if shadowed(surf) {
             assert_eq!(single, 2, "{name}: SINGLE_BUFFER(2), the tiled 64-bit value");
-            assert_eq!(stride, yakogl::vivante::wide_target::stride(16), "{name}: the shadow's stride");
+            assert_eq!(stride, yakogl::vivante::pe_target::stride(16), "{name}: the shadow's stride");
             assert_eq!(stride, 16 * 8, "{name}");
             assert_eq!(addr & 0xfff, 0, "{name}: the shadow starts on a page");
             assert_eq!(
