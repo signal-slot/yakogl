@@ -310,7 +310,7 @@ Parts of the tree: **profile** = `src/core/gpu/vivante/profile.rs`; **power and 
 | 8 | Root slices 3, 4, 24, 25, their offsets, and mux 010 / 001 for SYSTEM_PLL1: the same | RM:305,307; T:power.rs:61-65 | none (reuse `Root` data) |
 | 9 | One GPC domain (GPUMIX, PGC 23, block 0xDC0, trigger bit 7, mapping bit 9); no GPU3D domain | L:gpcv2.c:28,65,130,240,1257-1269; RM:608 | power and clocks (`soc::imx8mn::gpc`) |
 | 10 | GPC registers: PUP 0xF8, PDN 0x104, handshake 0x1FC, A53 mapping 0xEC (8M Plus 0xD8, 0xE4, 0x190, 0x1CC) | L:gpcv2.c:28,93-94,159; RM:605,610,612 | power and clocks |
-| 11 | Two ADB400 bridges, request bits 9 and 11, acknowledge bits 27 and 29 (8M Plus: one pair, 9 and 25) | L:gpcv2.c:179-182; RM:605,687-688 | power and clocks (`Adb` holds two pairs) |
+| 11 | Two ADB400 bridges, request bits 9 and 11, acknowledge bits 27 and 29 (8M Plus: one pair, 9 and 25) | L:gpcv2.c:179-182; RM:605,687-688 | power and clocks (`PuDomain` in `driver/rust/src/soc/imx8mn/gpc.rs`, section 1.4) |
 | 12 | GPU reset `SRC_GPU_RCR` 0x30390040 bit 0, pulsed in the RM's example; no reset in Linux's GPU node | RM:605,875,893; L:imx8mn.dtsi:1267-1291 | power and clocks (pulsed by default, section 1.5; whether a cold GPU needs it: the board) |
 | 13 | No BLK_CTRL for the GPU | L:imx8m-blk-ctrl.c; L:imx8mn-power.h:11-14 | none |
 | 14 | NXP's galcore limits GPU addresses to 4 GiB for the 8M Nano (and not the 8M Plus) | N:gc_hal_kernel_platform_imx.c:1935-1938; RM:22,3342 | profile / runner (placement of the GPU carve-out below 0xC0000000) |
