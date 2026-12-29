@@ -70,6 +70,43 @@ impl<'r, 'a> Shader<'r, 'a> {
         Ok(())
     }
 
+    /// [`Shader::compact`] at the end of a pass that reports no progress:
+    /// where the last compact packed the shader to `mark` and no table has
+    /// moved or grown since, the shader is packed still, and what lies
+    /// above it goes without a look at the tables. Else it is `compact`.
+    ///
+    /// # Safety
+    /// [`Shader::compact`]'s.
+    pub unsafe fn compact_unchanged(&mut self, mark: usize) -> Result<(), MaliError> {
+        let a = self.arena;
+        let (from, to, sig) = self.packed;
+        let (lo, hi) = (a.at(to) as usize, a.at(a.used()) as usize);
+        let packed = from == mark
+            && mark < to
+            && sig == self.tables_sig()
+            /* no pass that reports no progress names a variable or a type,
+             * and a name above `to` would go */
+            && self.names().all(|n| !(lo..hi).contains(&(n.as_ptr() as usize)) || n.is_empty());
+        if !packed {
+            // SAFETY: the caller's contract.
+            return unsafe { self.compact(mark) };
+        }
+        a.forget_free_from(mark);
+        // SAFETY: the tables and the names lie below `to` (their places are
+        // the packed ones), and above it all is dead (the caller's contract).
+        unsafe { a.reset_to(to) };
+        Ok(())
+    }
+
+    /// The names of the variables, then of the structure types.
+    fn names(&self) -> impl Iterator<Item = &'a str> + '_ {
+        let structs = self.structs.as_slice().iter().map(|e| {
+            let (StructEntry::Struct { name, .. } | StructEntry::Field { name, .. }) = e;
+            *name
+        });
+        self.vars.as_slice().iter().map(|v| v.name).chain(structs)
+    }
+
     /// The shader's tables and its names above `mark` as
     /// [`Arena::pack_above`] takes them, with ids from `base` ([`IDS`]): the
     /// tables, then the blocks the names of the variables and the structure
@@ -94,13 +131,7 @@ impl<'r, 'a> Shader<'r, 'a> {
         ];
         tables.into_iter().flatten().for_each(&mut *put);
         let mut names = NameRuns::new(a, mark, base + TABLES);
-        for v in self.vars.as_slice() {
-            names.add(v.name, put);
-        }
-        for e in self.structs.as_slice() {
-            let (StructEntry::Struct { name, .. } | StructEntry::Field { name, .. }) = e;
-            names.add(name, put);
-        }
+        self.names().for_each(|name| names.add(name, put));
         names.end(put);
     }
 
