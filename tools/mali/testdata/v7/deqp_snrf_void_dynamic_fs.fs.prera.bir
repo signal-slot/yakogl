@@ -1,0 +1,23 @@
+block0 {
+32      %34 = MOV.i32 r0
+32      %35 = MOV.i32 r1
+32      %26 = MOV.i32 r60
+32      %3 = F16_TO_F32 %34.h00
+32      %4 = F16_TO_F32 %34.h11
+32      %5 = F16_TO_F32 %35.h00
+32      %6 = F16_TO_F32 %35^.h11
+32      %8 = FCMP.v2f16.lt.m1 %34^.h00, %34.neg.h11
+32      %9 = S16_TO_S32 %8^.h00
+32      %10 = MUX.i32.int_zero %3^, %6^, %9
+32      %12 = MUX.i32.int_zero %4, %5, %9
+32      %14 = MUX.i32.int_zero %5^, %4^, %9^
+32      %15 = V2F32_TO_V2F16 %10^, %10
+32      %16 = V2F32_TO_V2F16 %12^, %12
+32      %17 = V2F32_TO_V2F16 %14^, %14
+32      %20 = ATEST %26^, #0x3c00.h00, atest-param
+32      %31 = MKVEC.v2i16 %15^.h00, %16^.h00
+32      %32 = MKVEC.v2i16 %17^.h00, #0x3c00.h00
+32x2    %30 = COLLECT.i32 %31^, %32^ 
+32      %33 = BLEND.f16 %30^, %20^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+
