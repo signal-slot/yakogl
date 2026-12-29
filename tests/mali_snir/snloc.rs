@@ -20,10 +20,9 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::assert_matches`)
 //!   is byte-equal to the reference in every region.
-//! - [`REFUSED`]: the product refused the program at the gap it names and
-//!   the path at a later step of its own (named in the comment), when
-//!   written; both now refuse it as a gap or give Mesa's words
-//!   (`mali_ref::unlowered_change`, the refusal printed, never compared).
+//! - every other `deqp_snloc_*` reference: Mesa's words or a refusal as a
+//!   gap, on the path and in the product (`mali_ref::unlisted_changes`,
+//!   which prints it).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -31,8 +30,6 @@
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
 use crate::mali_ref;
-
-use mali_ref::Product;
 
 use yakogl::shaderc::online::mali::snir::{product, scope};
 
@@ -52,22 +49,9 @@ const LOWERED: &[&str] = &[
      * (lower_precision's lowerp, local_arrays.rs) and a 16-bit built-in's
      * call a function returns bare (`return max(..)`, user_calls.rs) */
     "deqp_snloc_vs_arr_float_arg",
-];
-
-/// The product's gaps (the old walk's) of the programs it still refuses.
-const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
-const FRAGCOLOR: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
-const VS_LOOP: &str = "a loop in a vertex shader";
-
-/// The programs still refused, each with the product's gap; the path's
-/// own step, when the test was written, in the comment.
-const REFUSED: &[(&str, &str)] = &[
-    ("deqp_snloc_fs_struct_arr_loop", FRAGCOLOR),
-    /* the path: glsl_to_nir, a run-time index that is no variable's read
-     * (an expression, aggregates.rs) */
-    ("deqp_snloc_fs_struct_arr_nested", ARITH),
-    /* the path: the select of aggregates.rs */
-    ("deqp_snloc_vs_struct_arr_loop", VS_LOOP),
+    "deqp_snloc_fs_struct_arr_loop",
+    "deqp_snloc_fs_struct_arr_nested",
+    "deqp_snloc_vs_struct_arr_loop",
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
@@ -106,11 +90,6 @@ fn serial() -> yakogl::shaderc::online::store::Serial {
     yakogl::shaderc::online::store::test_lock()
 }
 
-/// Every reference of the file, the lowered and the refused.
-fn every_name() -> impl Iterator<Item = &'static str> {
-    LOWERED.iter().copied().chain(REFUSED.iter().map(|r| r.0))
-}
-
 #[test]
 fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     let _one = serial();
@@ -123,17 +102,6 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     }
 }
 
-#[test]
-fn each_refused_pair_stays_at_a_gap_or_gives_mesa_s_words() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for &(name, gap) in REFUSED {
-        bad.extend(mali_ref::unlowered_change(name, &mali_ref::outcome(name), Product::Equal, gap));
-        bad.extend(mali_ref::unlowered_change(name, &path_differences(name), Product::Equal, gap));
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
 /// The classifier takes every stage of every reference: none is refused
 /// as a local of several slots, nor at any other condition of
 /// `scope::owns` (the path refuses the ones it still refuses later, at a
@@ -142,8 +110,8 @@ fn each_refused_pair_stays_at_a_gap_or_gives_mesa_s_words() {
 fn no_reference_is_refused_as_a_local_of_several_slots() {
     let _one = serial();
     let mut bad = Vec::new();
-    for name in every_name() {
-        let r = mali_ref::Reference::load(name);
+    for name in mali_ref::on_disk("deqp_snloc_") {
+        let r = mali_ref::Reference::load(&name);
         if let Err(e) = program(&r.vs, &r.fs) {
             if e.starts_with(scope::PASS) {
                 bad.push(format!("{name}: {e}"));
@@ -151,4 +119,13 @@ fn no_reference_is_refused_as_a_local_of_several_slots() {
         }
     }
     assert!(bad.is_empty(), "refused by the classifier:\n{}", bad.join("\n"));
+}
+
+/// A `deqp_snloc_*` reference that [`LOWERED`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
+#[test]
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
+    let _one = serial();
+    let bad = mali_ref::unlisted_changes("deqp_snloc_", LOWERED, &[], path_differences, mali_ref::outcome);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

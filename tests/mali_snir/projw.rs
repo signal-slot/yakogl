@@ -19,11 +19,9 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
 //!   byte-equal to the reference in every region, the FAU words included.
-//! - [`REFUSED`]: the path refuses the program as a gap, or gives Mesa's
-//!   words; the product refuses it as a gap or gives Mesa's words, and
-//!   with no gap named gives Mesa's words (`mali_ref::unlowered_change`;
-//!   the site and gap named are what refused it when written, printed
-//!   only).
+//! - every other `deqp_projw_*` reference: Mesa's words or a refusal as a
+//!   gap, on the path and in the product (`mali_ref::unlisted_changes`,
+//!   which prints it).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -37,19 +35,6 @@ use yakogl::shaderc::online::mali::snir::product;
 /// The programs the path compiles to Mesa's words, in the product too.
 const LOWERED: &[&str] =
     &["deqp_projw_fs_comp_tsp", "deqp_projw_fs_ctor_tsp_bias", "deqp_projw_fs_grb_bias", "deqp_projw_vs_xyw_swz"];
-
-/// A program the path still refuses past this site: its name, the path's
-/// refusal when the test was written (a site of its own), and the
-/// product's gap (`None`: the product gives Mesa's words).
-struct Refused {
-    name: &'static str,
-    path: &'static str,
-    product: Option<&'static str>,
-}
-
-/// The programs the path still refuses, each at a later site of its own:
-/// none now.
-const REFUSED: &[Refused] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
@@ -87,11 +72,6 @@ fn serial() -> yakogl::shaderc::online::store::Serial {
     yakogl::shaderc::online::store::test_lock()
 }
 
-/// Every reference of the file, the lowered and the refused.
-fn every_name() -> impl Iterator<Item = &'static str> {
-    LOWERED.iter().copied().chain(REFUSED.iter().map(|r| r.name))
-}
-
 #[test]
 fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     let _one = serial();
@@ -111,39 +91,11 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// A `deqp_projw_*` reference that [`LOWERED`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
 #[test]
-fn each_refused_pair_stays_at_a_site_of_its_own_or_gives_mesa_s_words() {
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
     let _one = serial();
-    let mut bad = Vec::new();
-    for r in REFUSED {
-        let name = r.name;
-        match r.product {
-            Some(gap) => {
-                bad.extend(mali_ref::unlowered_change(name, &mali_ref::outcome(name), mali_ref::Product::Equal, gap))
-            }
-            None => match mali_ref::outcome(name) {
-                Ok(d) if d.is_empty() => {}
-                Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
-                Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
-            },
-        }
-        bad.extend(mali_ref::unlowered_change(name, &path_differences(name), mali_ref::Product::Equal, r.path));
-    }
+    let bad = mali_ref::unlisted_changes("deqp_projw_", LOWERED, &[], path_differences, mali_ref::outcome);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-/// The tables name every `deqp_projw_*` reference on disk, once.
-#[test]
-fn the_tables_name_every_reference_once() {
-    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
-        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
-        .filter(|n| n.starts_with("deqp_projw_"))
-        .collect();
-    on_disk.sort();
-    let mut named: Vec<String> = every_name().map(str::to_string).collect();
-    named.sort();
-    assert_eq!(named, on_disk, "LOWERED and REFUSED name each deqp_projw_* reference once");
 }

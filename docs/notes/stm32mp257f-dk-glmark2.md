@@ -145,9 +145,9 @@ quotes are part of the value, as for `CONFIG_GLMARK2_ARGS`):
 '-DCONFIG_GLMARK2_SIZE="800x600"'
 ```
 
-A command-line `-DCONFIG_...` overrides the board conf fragment. The 800x600
-window is copied into `ltdc_fb` every frame (section 4), which the 1920x1080
-default avoids.
+A command-line `-DCONFIG_...` overrides the board conf fragment. Both sizes
+are scanned in place: 1920x1080 as the full screen, 800x600 through the
+LTDC's layer window (section 4).
 
 ## 3. Run length
 
@@ -184,14 +184,15 @@ Pairing with the runner (`tools/board-stm32mp2.sh`):
 - A one-scene run (`-b build`) ends at the end of that scene; the lifetime is
   only the upper bound.
 - 800x600 is smaller than the panel's mode (1920x1080 or 1280x720), so
-  `board_show()` copies every frame into `ltdc_fb` (the fallback, counted as
-  `board_show_copied`); that copy is in the frame time. Scanning in place
-  needs a window of the mode's width.
+  `board_show()` scans it through the LTDC's layer window, in place
+  (section 4). No copy is in the frame time. The copy into `ltdc_fb` is the
+  fallback for a buffer the LTDC cannot scan, counted as
+  `board_show_copied`.
 
 **What a score means.** The 10 s scene is glmark2's measurement window, as on
-the other boards, so the DK's score is comparable with theirs (the copy
-into `ltdc_fb` is the DK's own cost). The pictures are read by eye
-(`imx8mp-glmark2-pictures-by-eye.md`); the DK's dEQP-GLES2 failures (the
+the other boards, so the DK's score is comparable with theirs (runs that
+copied the window into `ltdc_fb` carry that cost: P1, section 6.7). The
+pictures are read by eye (`imx8mp-glmark2-pictures-by-eye.md`); the DK's dEQP-GLES2 failures (the
 per-boot lane-z fault of section 6.4) may show in some scenes.
 
 ## 4. The display path it scans out through
@@ -213,13 +214,15 @@ The glmark2 side:
 - `NativeStateBoard` makes the window from `board_window(W, H)` with `W x H`
   from `CONFIG_GLMARK2_SIZE`, default 800x600 (`Kconfig`). 800x600 is not
   the panel's mode: `board_window()` allocates an 800x600 window (pitch 3200)
-  in the GPU carve-out, and `board_show()` copies it into `ltdc_fb` for the
-  mode's frame (section 3). The comparable-results choice stands; the first
-  run shows whether the copy costs.
-- The GPU renders to the window as the board gives it; `board_show()` shows
-  it after each swap and waits for the LTDC (the reload in `set_fb`, then
-  `wait_frame`). On the board the present takes three display periods, not
-  the two read from the code (section 6.3).
+  in the GPU carve-out, and `board_show()` points the LTDC's layer at it
+  with a layer window of its size and pitch (top left of the screen, the
+  background outside it). The comparable-results choice stands.
+- EGL double-buffers that window in a ring of three: the native window and
+  two buffers of its own from the carve-out, 64-byte aligned. `board_show()`
+  flips the layer to the buffer just rendered and waits for the one reload
+  in `set_fb`. A ring buffer is scanned once `stm32_ltdc_board_fb_check` has
+  accepted it: its base on the LTDC's 8-byte bus, its range in memory the
+  LTDC may read (P1, section 6.7).
 - The RISAF4 and RIF reads of section 1 were answered by the first run
   (section 6.6): the carve-out and `ltdc_fb` are reachable.
 
@@ -396,18 +399,19 @@ The 33 picture lines are in the slice; they go into
 
 ### 6.3 The display ceiling and the slow scenes
 
-Every frame of a 800x600 window is copied into `ltdc_fb` (the console says
-`board_show copies the 800x600 window`; the mode is 1920x1080, so the
-picture is the top-left 800x600 of the screen) and then waits for the LTDC
-twice: the reload in `stm32_ltdc_set_fb` and one period in
-`stm32_ltdc_wait_frame`. Reading the code, the display-cost study put the
-floor at two 60 Hz periods a frame, with steps of one period above it.
-**The board shows three periods instead**: nearly every scene sits at that
-one value, and the `swap` column of the `glmark2-frame:` lines, where
-`eglSwapBuffers` presents through `board_show()`, holds almost all of it,
-with `gl` far below a period for the simple scenes. So the ceiling is three
-display periods, one more than the code reading predicts, and the cause is in
-`board_show()`'s waits (P1). Above the ceiling the steps are one period.
+A show is one vertical-blanking reload: `board_show()` flips the LTDC's
+layer to the ring buffer just rendered (section 4), so the display allows one
+frame a period. The recorded runs did not reach that. In the first ones
+(slice `2026-12-11-mp2-glmark2-03b1d7ae`) `board_show()` copied every frame
+into `ltdc_fb` and then waited for a frame event after the reload. In the
+slice `2026-12-28-mp2-glmark2-b5b51ed7` it flipped the native window in place
+but still copied EGL's own two ring buffers, because the LTDC check refused
+their addresses as `Unaligned` (P1, section 6.7). The copy is longer than a
+period, so nearly every scene of these runs sits at one ceiling set by the
+present: the `swap` column of the `glmark2-frame:` lines, where
+`eglSwapBuffers` presents through `board_show()`, holds almost all of the
+frame, with `gl` far below a period for the simple scenes. The points below
+are read from the first runs.
 
 - At the ceiling a scene's frame rate says nothing about the GPU: most
   scenes land on the same value whatever they draw, and the score is mostly
@@ -607,17 +611,22 @@ so the difference is the ST profile or the ST part.
   sample textures (2, 3, 4, 15, 16, 24) may share it; the G4 and G1 wording
   for them stays until that check. Issue draft: "DK: lane-z fault hits the
   blue channel of texld results (glmark2 scenes 12 and 13, dEQP texture.format)".
-- **P1. The display ceiling is three periods, not two** (all scenes; buffer
-  map one period above). Cause: the 800x600 window never takes the in-place
-  branch of `board_show` (`board_stm32mp2.c`), so the `memcpy` of the
-  window takes more than a period, pushes the LTDC reload to the second
-  vblank, and `wait_frame` adds one more: frame time = T x (ceil(c / T) + 1)
-  for a copy time c and a period T. Fix, outside this note's files: a
-  layer-window setter in `stm32_ltdc.rs` and a two-buffer flip in
-  `display_yakogl_stm32_ltdc.c` and `board_stm32mp2.c`; confirm the copy
-  time with a cycle-counter print on the next session. So the ceiling is
-  the display, not the GPU: the score is display-bound, and scenes at the
-  ceiling say nothing about their GL speed.
+- **P1. The display ceiling is the copy of the window, not the GPU** (all
+  scenes). First cause: an 800x600 window never took the in-place branch of
+  `board_show` (`board_stm32mp2.c`), so each frame was copied into `ltdc_fb`,
+  and a frame wait followed the reload. Design since `ee582101b`: the layer
+  window and the flipped ring of section 4, one reload a show. Second cause,
+  seen in the slice `2026-12-28-mp2-glmark2-b5b51ed7`
+  (`display_power: fb ... refused: Unaligned`, and shows still counted as
+  copied): `fb_check` (`driver/rust/src/soc/stm32mp2/display.rs`) wanted a
+  4 KiB aligned base, a proposal of the bring-up note and no rule of the
+  hardware, while EGL's own two ring buffers are 64-byte aligned, as every
+  GPU allocation is. Only the native window was scanned in place. The check
+  now asks what the LTDC needs, a base on its 8-byte bus, and whether the
+  LTDC may read the range (RISAF4 regions 9 and 10, clear of the image and
+  the secure layer). `host/show_model.c` pins it with 64-byte aligned ring
+  buffers. A board run with this rule is **open**. In the runs before it,
+  scenes at the ceiling say nothing about their GL speed.
 - **P2. Terrain's `gc frame` step is GPU-limited** (22). Cause: a GPU-bound
   scene (11 kicks against 4 frame slots), as on the X2; the present then
   runs in series with an idle GPU tail. Fix: `gc_chain_open_kick` as the

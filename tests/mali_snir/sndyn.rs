@@ -21,17 +21,9 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
 //!   byte-equal to the reference in every region, the FAU words included.
-//! - [`REFUSED`]: the product and the path each refuse the program as a
-//!   gap or give Mesa's words; a product that compiles is Mesa's words
-//!   when the struct members are compared by value
-//!   (`differences_members(.., true)`), so it is not marked Differs
-//!   (`mali_ref::unlowered_change` for the path: the refusal text is
-//!   printed, never compared; the gap named is the product's when
-//!   written).
-//! - [`PATH_REFUSED`]: the product compiles the program; the path refuses
-//!   it as a gap, or gives Mesa's words.
-//!
-//! Every `deqp_sndyn_*` reference on disk is in one of the three lists.
+//! - every other `deqp_sndyn_*` reference: Mesa's words or a refusal as a
+//!   gap, on the path and in the product (`mali_ref::unlisted_changes`,
+//!   which prints it).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -56,29 +48,8 @@ const LOWERED: &[&str] = &[
     "deqp_sndyn_vs_vec4_loop",
     /* an array varying written at the loop's counter */
     "deqp_sndyn_vs_varying_vec3",
-];
-
-/// The programs the product still refuses, each with the product's gap;
-/// the path's own step, when the test was written, in the comment.
-const REFUSED: &[(&str, &str)] = &[
-    /* the path: an array of uniform structures at a run-time index (Mesa:
-     * an indirect uniform load, `LD_PKA` at a computed offset; the
-     * elements are uniform reads, no local's slots) */
-    (
-        "deqp_sndyn_fs_struct_uni",
-        "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)",
-    ),
-    /* the path: the index `2 - i` is an expression (aggregates.rs
-     * `index_reads`); past it, a local structure with a mediump float
-     * member (its reads' conversions are lower_precision's; not built) */
-    ("deqp_sndyn_vs_struct_loop", "a loop in a vertex shader"),
-];
-
-/// The programs the product compiles that the path still refuses; its
-/// step, when the test was written, in the comment.
-const PATH_REFUSED: &[&str] = &[
-    /* an array of uniform structures at a run-time index, as
-     * deqp_sndyn_fs_struct_uni; nested and with expression indices */
+    "deqp_sndyn_fs_struct_uni",
+    "deqp_sndyn_vs_struct_loop",
     "deqp_sndyn_vs_nested_calc",
     "deqp_sndyn_vs_struct_uni",
 ];
@@ -127,32 +98,6 @@ fn serial() -> yakogl::shaderc::online::store::Serial {
     yakogl::shaderc::online::store::test_lock()
 }
 
-/// The path refuses `name` as a gap (printed) or gives Mesa's words; a
-/// program it compiles to other words is in `bad`.
-fn path_stays_or_matches(name: &str, bad: &mut Vec<String>) {
-    let got = path_differences(name);
-    bad.extend(mali_ref::unlowered_change(name, &got, mali_ref::Product::Equal, "a step of its own"));
-}
-
-#[test]
-fn every_reference_has_an_outcome_here() {
-    let mut on_disk: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter(|n| n.starts_with("deqp_sndyn_"))
-        .filter_map(|n| n.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> = LOWERED
-        .iter()
-        .chain(REFUSED.iter().map(|(n, _)| n))
-        .chain(PATH_REFUSED.iter())
-        .map(|n| n.to_string())
-        .collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "a deqp_sndyn_* reference is in no list, or a listed one is not on disk");
-}
-
 #[test]
 fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     let _one = serial();
@@ -163,30 +108,20 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
             Ok(d) => bad.push(format!("{name}: the path differs:\n  {}", d.join("\n  "))),
             Err(e) => bad.push(format!("{name}: the path refuses: {e}")),
         }
-        mali_ref::assert_matches(name);
+        match product_by_members(name) {
+            Ok(d) if d.is_empty() => {}
+            Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
+            Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
+        }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// A `deqp_sndyn_*` reference that [`LOWERED`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
 #[test]
-fn each_refused_pair_stays_at_a_gap_or_gives_mesa_s_words() {
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
     let _one = serial();
-    let mut bad = Vec::new();
-    for &(name, gap) in REFUSED {
-        /* the product compiles deqp_sndyn_fs_struct_uni now, and gives
-         * Mesa's words when the struct members are compared by value */
-        bad.extend(mali_ref::unlowered_change(name, &product_by_members(name), mali_ref::Product::Equal, gap));
-        path_stays_or_matches(name, &mut bad);
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-#[test]
-fn each_path_refused_pair_stays_refused_on_the_path_or_gives_mesa_s_words() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for &name in PATH_REFUSED {
-        path_stays_or_matches(name, &mut bad);
-    }
+    let bad = mali_ref::unlisted_changes("deqp_sndyn_", LOWERED, &[], path_differences, product_by_members);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

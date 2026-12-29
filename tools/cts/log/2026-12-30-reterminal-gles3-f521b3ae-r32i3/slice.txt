@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-reterminal-gles3-f521b3ae-r32i3: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=gles3
+commit=f521b3ae963c37312a16561a3e1b209ea62800c8
+date=2026-12-30
+result=cases
+listed=all
+scope=r32i3: image O3 of item rt-verdict-fbo-r32i after the R32I/R32UI fix, control: the five recreate_color cases before rbo_r32i, then the 24 cases of family v3d-fbo-render-depth-stencil (README.md); measured on the reTerminal (CM4), not on the Raspberry Pi 4

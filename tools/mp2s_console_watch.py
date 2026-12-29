@@ -3,8 +3,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """Passive console logger of the STM32MP257F-DK across several boots.
 
-    mp2s_console_watch.py watch HOST:PORT|DEVICE RAW STAMPED [--boots N]
-                          [--timeout S] [--linger S]
+    mp2s_console_watch.py watch HOST:PORT|DEVICE|file:PATH RAW STAMPED
+                          [--boots N] [--timeout S] [--linger S]
         Writes the console bytes unchanged to RAW and every completed line
         as "<unix time> <line>" to STAMPED. It never sends a byte: a key at
         U-Boot's autoboot prompt would stop the standalone boot, so this
@@ -13,6 +13,16 @@
         by itself); it also ends at TIMEOUT s (default 1800) or when the
         console closes. Exit 4: busy or unreachable; else the "scan" exit
         code of the final log when --boots was given, else 0.
+        file:PATH follows a console file that another reader appends to (a
+        leased console, whose serial server holds the device: the runner
+        tools/board-stm32mp2.sh's BOARD_CONSOLE_LOG). PATH is made empty
+        when absent and is only read: never truncated or written. Only the
+        bytes appended after the watch starts count (from the file's size
+        then, printed as "watch: following the console file from byte N");
+        older lines do not. A file that shrinks is read on from its new end.
+        The verdicts, --boots, --timeout and --linger are the same; the file
+        does not "close", so the watch ends by --linger or --timeout. Exit 4:
+        PATH cannot be made or read, or is not a regular file.
     mp2s_console_watch.py scan LOG [--boots N] [--json]
         Prints one line per boot cycle and a verdict. Exit 0 only for "ok".
         LOG is a STAMPED file or a raw capture.
@@ -37,6 +47,8 @@ import io
 import json
 import os
 import re
+import socket
+import stat
 import sys
 import time
 
@@ -120,26 +132,89 @@ def scan(path, boots, as_json=False, out=sys.stdout):
     return 0 if v == "ok" else 1
 
 
+class _File:
+    """A console file another reader appends to, followed from its size at
+    open: recv() and close() as _c._recv() uses them on a connection."""
+
+    POLL = 0.2
+
+    def __init__(self, path):
+        # "ab" makes a missing file and never truncates; nothing is written.
+        # A FIFO or a device would block or be consumed here: refused first.
+        if not os.path.exists(path):
+            open(path, "ab").close()
+        elif not stat.S_ISREG(os.stat(path).st_mode):
+            raise OSError(0, "not a regular file")
+        self.f = open(path, "rb", buffering=0)
+        self.pos = self.size()
+
+    def size(self):
+        return os.fstat(self.f.fileno()).st_size
+
+    def recv(self, n):
+        size = self.size()
+        if size < self.pos:
+            _c._stderr("watch: the console file shrank (%d -> %d bytes): read on from its end"
+                       % (self.pos, size))
+            self.pos = size
+        if size == self.pos:
+            time.sleep(self.POLL)
+            raise socket.timeout()
+        self.f.seek(self.pos)
+        data = self.f.read(min(n, size - self.pos))
+        self.pos += len(data)
+        return data
+
+    def settimeout(self, _seconds):
+        pass
+
+    def close(self):
+        self.f.close()
+
+
+def _open_console(addr):
+    """A connection or a followed file, or None after a message without `addr`."""
+    if not addr.startswith("file:"):
+        return _c._open(addr, lambda m: _c._stderr("watch: " + m))
+    try:
+        f = _File(addr[len("file:"):])
+    except OSError as e:
+        _c._stderr("watch: cannot reach the console file: %s" % (e.strerror or type(e).__name__))
+        return None
+    _c._stderr("watch: following the console file from byte %d" % f.pos)
+    return f
+
+
 def watch(addr, raw_path, st_path, boots=None, timeout=TIMEOUT, linger=LINGER):
-    s = _c._open(addr, lambda m: _c._stderr("watch: " + m))
+    s = _open_console(addr)
     if s is None:
         return 4
+    followed = isinstance(s, _File)
     s.settimeout(1.0)
     _c._term_exit()
     sink, head, t0 = _c._Sink(raw_path, st_path), b"", time.time()
     cy, pending, done_at = Cycles(), b"", None
+    stop_at = None  # a followed file's size when the time was up
     try:
         while True:
             now = time.time()
             if now - t0 > timeout or (done_at and now - done_at > linger):
-                break
+                if not followed:
+                    break
+                # what the file already holds is read before the watch ends
+                stop_at = s.size() if stop_at is None else stop_at
+                if s.pos >= stop_at:
+                    break
             chunk, closed = _c._recv(s)
             if closed:
                 break
             if not chunk:
+                if stop_at is not None:
+                    break
                 continue
             sink.feed(chunk, time.time())
-            if time.time() - t0 < 3 and len(head) < 256:
+            # a serial server's refusal; a file holds only console bytes
+            if not followed and time.time() - t0 < 3 and len(head) < 256:
                 head += chunk
                 if b"busy" in head:
                     _c._stderr("watch: the console is busy (another client holds it)")

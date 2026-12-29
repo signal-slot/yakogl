@@ -334,7 +334,14 @@ transition tables. That decides the next points.
    "the number changed" is "the set changed". The blend engine already relies
    on this (`blend_nir.rs:2164-2166`, 256 bits). With up to 1,973 items the
    set is 31 `u64` words a def (about 250 bytes; 2,000 defs make 0.5 MB of
-   scratch, an estimate). No transition table is emitted.
+   scratch, an estimate). No transition table is emitted. Mesa's own, made
+   by our generator from the same rules, is about 3 MB for
+   `nir_opt_algebraic` (4,361 states, 1.2 million entries). Instead the
+   table lists each operation's items in groups by their first child
+   (`Pass::key_groups`, a few kilobytes), and the automaton passes over a
+   group whose child the first source is not. What is left of the automaton
+   then is less than a tenth of a compile's instructions, the most the 3 MB
+   could save; the matching of the rules, which no table shortens, is more.
 4. **Mesa's limits, not ours.** `NIR_SEARCH_MAX_COMM_OPS` is 8
    (`nir_search.c:32`): an expression with `comm_expr_idx >= 8` is never
    swapped (`:364`) and a search tries `1 << min(comm_exprs, 8)` orders
@@ -1462,7 +1469,8 @@ The source tree has no module for the structure compare: it is in
   dropping it; `snir_program_stage` and `awaiting_refusal` in
   `src/shaderc/online/backend.rs` pass it to the report. The code either
   path emits and the text without the feature are unchanged. Test:
-  `tests/mali_snir_refusal_text.rs`.
+  `a_shader_nir_refusal_names_its_pass_and_shape_before_the_old_path_s`
+  (`src/shaderc/online/mali/tests.rs`).
 - **In the slices.** `refusals.tsv` of a `--shader-nir` slice
   (`tools/cts/mali-deqp-run.sh`) records the first refusal line the library
   printed, so it carries that text: the shader NIR stop first, the old
@@ -1608,7 +1616,7 @@ section records designs, not results.
   back, which `snir/product.rs` drives (`at_ssa`, `keep_prog`,
   `ahead_of_link`).
 - **What decides the fit.** The runs' peak (`Program::scratch_peak`) is the
-  largest phase of the three runs of 7.4. The size of `store::SCRATCH_BYTES`
+  largest phase of the link and the three runs of 7.4. The size of `store::SCRATCH_BYTES`
   was not changed; a new lowering that holds a value per use or per
   inlined call has to give it back at its step as the others do.
 - **A program that fits now.** The programs that stopped at the arena
@@ -1834,9 +1842,12 @@ varyings' places come from both modules (`link_varyings::Placement`), and
 the fragment shader loads from the vertex shader's varying layout, whose
 `generic_size_B` is also the frame's varying size. Both sources, the
 attribute map and the fp16 names of each stage are known together only at
-glLinkProgram. Each of the three programs (the vertex position and varying
-variants, the fragment shader) is made from fresh translations of both
-stages, as the measures make them (`snir/product.rs`).
+glLinkProgram. The two stages are translated and linked once
+(`snir/linked.rs`), and each of the three programs (the vertex position and
+varying variants, the fragment shader) is a run on a copy of its linked
+shader (`snir/product.rs`, and `snir/product_bifrost.rs` for arch 7), as
+Mesa clones the linked shader for each compile (`panfrost_shader_compile`,
+pan_shader.c:105).
 
 - **glCompileShader**: the old path, as before. Only when it refuses the
   stage with a back-end gap and the stage alone is in the class (the front
@@ -1891,7 +1902,7 @@ stages, as the measures make them (`snir/product.rs`).
 
 ### 7.5 The scratch arena
 
-A program's three runs (7.4) each get the product's scratch
+A program's link and its three runs (7.4) share the product's scratch
 (`store::SCRATCH_BYTES`) less the two code buffers and the room kept for
 the record (`snir/product.rs` `RECORD_ROOM`). The arena is a bump
 allocator: nothing allocated is freed on its own. Three things filled it
@@ -2020,16 +2031,24 @@ message.
   one block. The builder now keeps a hash table of the blocks a value was
   asked for, as Mesa's does (nir_phi_builder.c:62-64), and one block list
   for all values (nir/regs.rs `PhiBuilder`).
-- **The other stage, unoptimised.** A run translated both stages and then
-  ran the pipeline on the pair, so the second translation, the run's
-  deepest step, worked above the first stage's whole translated shader.
-  The link's first `gl_nir_opts` reads one shader alone. The run now
-  makes it on the first stage right after its translation
+- **The front end's modules.** The runs read the uniform rows of them
+  alone. After the link the modules, the translation's and the link's
+  tables go, and the two linked shaders move down with a copy of those
+  rows (nir/shader/compact.rs `compact_linked`).
+- **The other stage, linked.** The fragment shader's run comes first, on
+  the linked shader itself, and holds the linked vertex shader under it.
+  Then the fragment shader goes: the position run holds the linked vertex
+  shader and works on a copy, and the varying run takes the shader itself.
+  Each run's words go to the arena's end (`Arena::park`), which no later
+  step gives back.
+- **The other stage, unoptimised.** The second translation, the link's
+  deepest step, would work above the first stage's whole translated
+  shader. The link's first `gl_nir_opts` reads one shader alone, so it is
+  made on the first stage, the vertex shader, right after its translation
   (`product.rs` `ahead_of_link`, `pipeline::link_opts_ahead`), while that
   shader is the arena's top and each pass packs it; the link's head then
   starts after the loop (`Shader::link_opts_run`). A refusal of that loop
-  is reported where the link met it: after the run's own stage's steps,
-  and for a vertex run only when the vertex shader cannot link alone.
+  comes before any of the fragment shader's translation.
   The lists of varying precisions are allocated before the shaders, so a
   shader stays the arena's top, and the mediump uniforms' names are kept
   without the parse they were read from (`Fp16`).

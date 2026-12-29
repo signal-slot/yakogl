@@ -751,26 +751,26 @@ fn refusal_leaves_the_context_usable() {
     // SAFETY: plain GL calls.
     unsafe { glUseProgram(good) };
     assert_eq!(err(), GL_NO_ERROR);
-    /* refused by construction: one local past the locals table's 512 */
-    let locals: String = (0..513)
-        .map(|i| if i == 0 { "float a0 = v_uv.x; ".to_string() } else { format!("float a{i} = a{}; ", i - 1) })
+    /* refused by its size, on the old walks and on the shader NIR path
+     * (tests/mali_ref/mod.rs `too_large_expression`) */
+    let locals: String = (0..500)
+        .map(|i| match i {
+            0 => "vec4 a0 = v_uv.xyxy * v_uv.x; ".to_string(),
+            _ => format!("vec4 a{i} = (a{0} + a{0}.yzwx) * v_uv.x; ", i - 1),
+        })
         .collect();
-    let fs = format!(
-        "precision highp float; varying highp vec2 v_uv; void main() {{ {locals} gl_FragColor = vec4(a512); }}"
-    );
+    let fs = format!("precision highp float; varying highp vec2 v_uv; void main() {{ {locals} gl_FragColor = a499; }}");
     let (vs, fs) = (PASS_VS, fs.as_str());
     let v = shader(GL_VERTEX_SHADER, vs).unwrap();
     // The old walks refuse it at glCompileShader. With the shader NIR path
-    // a stage the old walks refuse and the path may own waits for its
-    // program, and the refusal is glLinkProgram's
-    // (docs/notes/mali-shader-nir.md 7.4); the link below fails either way.
-    #[cfg(not(feature = "mali-shader-nir"))]
-    assert!(shader(GL_FRAGMENT_SHADER, fs).is_err(), "the fragment shader is refused");
-    #[cfg(feature = "mali-shader-nir")]
-    {
-        let f = shader(GL_FRAGMENT_SHADER, fs).expect("the fragment shader waits for its program");
+    // the refusal is there or at glLinkProgram, when the stage waits for its
+    // program (docs/notes/mali-shader-nir.md 7.4); the link below fails
+    // either way.
+    match shader(GL_FRAGMENT_SHADER, fs) {
         // SAFETY: a name shader made.
-        unsafe { glDeleteShader(f) };
+        Ok(f) if cfg!(feature = "mali-shader-nir") => unsafe { glDeleteShader(f) },
+        Ok(_) => panic!("the old walks take the fragment shader"),
+        Err(_) => {}
     }
     // Build the program as glmark2 does after a refusal: the vertex shader
     // attached, the refused one (an empty shader object) attached too, link.

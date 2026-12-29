@@ -16,9 +16,9 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
 //!   byte-equal to the reference in every region, the FAU words included.
-//! - [`REFUSED`]: the product and the path refuse the program as a gap or
-//!   give Mesa's words (`mali_ref::unlowered_change`); the gap named when
-//!   written and the refusal now are printed, never compared.
+//! - every other `deqp_cs16_*` reference: Mesa's words or a refusal as a
+//!   gap, on the path and in the product (`mali_ref::unlisted_changes`,
+//!   which prints it).
 //!
 //! Every `deqp_cs16_*` reference on disk is in one of the two lists.
 //!
@@ -28,8 +28,6 @@
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
 use crate::mali_ref;
-
-use mali_ref::Product;
 
 use yakogl::shaderc::online::mali::snir::product;
 
@@ -46,10 +44,6 @@ const LOWERED: &[&str] = &[
     "deqp_cs16_sign_mediump_vec3",
     "deqp_cs16_sign_mediump_vec4",
 ];
-
-/// The programs still refused, each with the product's gap; the path's
-/// own step, when the test was written, in the comment. None is left.
-const REFUSED: &[(&str, &str)] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
@@ -88,21 +82,6 @@ fn serial() -> yakogl::shaderc::online::store::Serial {
 }
 
 #[test]
-fn every_reference_has_an_outcome_here() {
-    let mut on_disk: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter(|n| n.starts_with("deqp_cs16_"))
-        .filter_map(|n| n.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        LOWERED.iter().map(|n| n.to_string()).chain(REFUSED.iter().map(|(n, _)| n.to_string())).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "a deqp_cs16_* reference is in no list, or a listed one is not on disk");
-}
-
-#[test]
 fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     let _one = serial();
     let mut bad = Vec::new();
@@ -121,13 +100,11 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// A `deqp_cs16_*` reference that [`LOWERED`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
 #[test]
-fn each_refused_pair_stays_at_a_gap_or_gives_mesa_s_words() {
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
     let _one = serial();
-    let mut bad = Vec::new();
-    for &(name, gap) in REFUSED {
-        bad.extend(mali_ref::unlowered_change(name, &mali_ref::outcome(name), Product::Equal, gap));
-        bad.extend(mali_ref::unlowered_change(name, &path_differences(name), Product::Equal, gap));
-    }
+    let bad = mali_ref::unlisted_changes("deqp_cs16_", LOWERED, &[], path_differences, mali_ref::outcome);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

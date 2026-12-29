@@ -487,6 +487,45 @@ has "shim: a child's read is seen" "o ROOT/tools/c.py" "$events"
 has "shim: a git command's words are written" "$(printf 'g ROOT\x1frev-parse\x1fHEAD')" "$events"
 hasnt "shim: a path outside the tree is not written" "o /etc/hostname" "$events"
 
+# git under the shim (issue #33659), in a tree of its own: a git process
+# leaves its words and no path line, what git starts is traced in full, and
+# the row's record is what it was when git's own looks were written too.
+# tools/ssh.sh is run by git itself from the tree (an `x` line of git's, which
+# the record holds); the alias runs through a shell.
+gtree=$tmp/gtree
+mkdir -p "$gtree/docs" "$gtree/tools" "$tmp/gshim" || exit 1
+for f in docs/a.md docs/b.md docs/c.md docs/d.md docs/e.rs; do echo "$f" > "$gtree/$f"; done
+printf '#!/bin/sh\ncat docs/d.md > /dev/null\nexit 1\n' > "$gtree/tools/ssh.sh" && chmod +x "$gtree/tools/ssh.sh" || exit 1
+git -C "$gtree" init -q && git -C "$gtree" add . && git -C "$gtree" -c user.name=t -c user.email=t@t commit -qm t || exit 1
+groot=$(cd "$gtree" && pwd -P)
+(cd "$gtree" && ROWTRACE_DIR="$tmp/gshim" ROWTRACE_ROOT="$groot" LD_PRELOAD="$tmp/rowtrace.so" \
+  bash -c 'x=$(<docs/a.md); git describe --always --dirty; git show HEAD:docs/b.md; git ls-files -- "*.rs"
+    git -c alias.c="!cat docs/c.md" c; env -u GIT_SSH_COMMAND GIT_SSH="$1/tools/ssh.sh" git ls-remote ssh://host.invalid/r; :' - "$groot" > /dev/null 2>&1)
+events=$(cat "$tmp/gshim"/* 2>/dev/null | sed "s#$groot#ROOT#")
+has "shim, git: git describe leaves its command words" "$(printf 'g ROOT\x1fdescribe\x1f--always\x1f--dirty')" "$events"
+# the files whose only program is git, and the path lines in them
+gfiles=$(for f in "$tmp/gshim"/*; do grep -q '^e .*/git$' "$f" && ! grep '^e ' "$f" | grep -qv '/git$' && echo "$f"; done)
+[ -n "$gfiles" ] && ! (while read -r f; do cat "$f"; done <<<"$gfiles") | grep -q '^[osd] '
+check "shim, git: a git process leaves no open, stat or listing line" $?
+has "shim, git: a program git starts through a shell (an alias) is traced" "o ROOT/docs/c.md" "$events"
+has "shim, git: a program git runs itself (its ssh) is traced" "o ROOT/docs/d.md" "$events"
+has "shim, git: git's own run of a program in the tree is written" "x ROOT/tools/ssh.sh" "$events"
+gshell=$(grep -lx "o $groot/docs/a.md" "$tmp/gshim"/* 2>/dev/null | head -1)
+gparent=$(sed -n 's/^P //p' "$gshell" 2>/dev/null | head -1)
+[ ! -e "$tmp/gshim/$gparent" ] || gshell=$tmp/gshim/$gparent   # $(<file) reads in a subshell
+printf 'R\tok\t%s\t-\tbash\n' "${gshell##*/}" > "$tmp/grow.line"
+(cd "$gtree" && python3 -I "$top/tools/check_reads.py" reduce-row "$tmp/gshim" "$tmp/grow.line" "$tmp/grow.json")
+has "shim, git: the record of the row holds git's words, its run of a program and the reads of what it started" \
+  '{"R":{"dirs":[],"files":["docs/a.md","docs/b.md","docs/c.md","docs/d.md","tools/ssh.sh"],"git":["contents"],"ls_contents":[],"ls_names":["*.rs"],"probes":[]}}' \
+  "$(cat "$tmp/grow.json" 2>/dev/null)"
+# the same trace with the lines git's looks made before: the same record
+while read -r f; do
+  [ -z "$f" ] || printf 's %s/docs/e.rs\no %s/docs/e.rs\nd %s/docs\ns %s/docs/none.md\n' "$groot" "$groot" "$groot" "$groot" >> "$f"
+done <<<"$gfiles"
+(cd "$gtree" && python3 -I "$top/tools/check_reads.py" reduce-row "$tmp/gshim" "$tmp/grow.line" "$tmp/grow.old.json")
+cmp "$tmp/grow.json" "$tmp/grow.old.json"
+check "shim, git: the record is the one made when git's own looks were written too" $?
+
 # A process with threads (git refreshes its index on up to 20): 32 threads
 # look at 2200 paths each, more lines together than the shim's table of
 # written lines holds. The shim's state is under one lock, so the process

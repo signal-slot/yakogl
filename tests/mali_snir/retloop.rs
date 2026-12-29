@@ -13,13 +13,10 @@
 //! `return` variable where the jump was, breaks out of the loop the
 //! return was in, breaks again after each inner loop that returned
 //! (`if (return) break`), and puts what follows the outermost one in the
-//! else branch of `if (return)` (`predicate_following`). The front end's
-//! own flag form (lower.rs `lower_run`, the `ret` context) has that
-//! structure already; the translation names its flag Mesa's `return`
-//! variable, gives GLSL's passes the returns as returns and lowers them
-//! as `nir_lower_returns` does after `do_lower_jumps`
-//! (src/shaderc/online/nir/from_ir/cf.rs, `call_returns` and
-//! `lower_returns`).
+//! else branch of `if (return)` (`predicate_following`). The front end
+//! keeps the returns where they stand (lower.rs `keeps_returns`), and the
+//! translation lowers them so after `do_lower_jumps`
+//! (src/shaderc/online/nir/from_ir/cf.rs `lower_returns`).
 //!
 //! Each fixture is a dEQP-GLES2 program the path refused before with "a
 //! return inside a loop, or in an if that returns on some paths": it is
