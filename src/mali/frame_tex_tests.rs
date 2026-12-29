@@ -59,28 +59,28 @@ fn regs_at_idvs(words: &[u64]) -> Vec<BTreeMap<u32, u32>> {
 fn meta(stage: ShaderStage) -> ShaderMeta<'static> {
     let fragment = stage == ShaderStage::FRAGMENT;
     ShaderMeta {
-        no_psiz_offset: None,
         stage,
-        register_allocation: ShaderRegisterAllocation::_32_PER_THREAD,
-        /* the trace's fragment shader: r60 and r61 ("R48-R63: 0x3000") */
+        register_allocation: ShaderRegisterAllocation::_32_PER_THREAD, /* the trace's fragment shader: r60 and r61 ("R48-R63: 0x3000") */
         preload: if fragment { 0x3000 } else { 0 },
-        sysvals: &[],
-        push: &[],
-        varyings: 0,
-        varying_bytes: 0,
         secondary: None,
-        colour_outputs: u32::from(fragment),
-        samples_texture: fragment,
-        /* the trace's fragment shader samples with an implicit LOD:
-         * "Requires helper threads: true" */
-        requires_helper_threads: fragment,
-        can_discard: false,
-        writes_depth: false,
-        writes_stencil: false,
-        writes_coverage: false,
-        writes_global: false,
-        uses_flat_shading: false,
-        ubo: &[],
+        info: StageInfo {
+            no_psiz_offset: None,
+            sysvals: &[],
+            push: &[],
+            varyings: 0,
+            varying_bytes: 0,
+            colour_outputs: u32::from(fragment),
+            samples_texture: fragment, /* the trace's fragment shader samples with an implicit LOD:
+                                        * "Requires helper threads: true" */
+            requires_helper_threads: fragment,
+            can_discard: false,
+            writes_depth: false,
+            writes_stencil: false,
+            writes_coverage: false,
+            writes_global: false,
+            uses_flat_shading: false,
+            ubo: &[],
+        },
     }
 }
 
@@ -99,7 +99,7 @@ fn texture_of(mode: &str) -> SampledTexture {
         array: false,
         volume: false,
         format: Format::RGBA8_UNORM.0 << 12 | RgbComponentOrder::RGBA.0,
-        clump: ClumpFormat::RAW32,
+        layout: TexelLayout::Texel32,
         block_bytes: 0,
         swizzle: SWIZZLE_RGBA,
         min_nearest: !linear,
@@ -158,8 +158,14 @@ fn build_textures(textures: &[SampledTexture], vs_textures: &[SampledTexture], f
         let mut code = Arena::new("code", 0x7fff_ffff_c000, &mut code_m).unwrap();
         let mut spds = Arena::new("spds", SPDS, &mut spd_m).unwrap();
         let bin = [0u8; 128];
-        let vs_meta = ShaderMeta { samples_texture: !vs_textures.is_empty(), ..meta(ShaderStage::VERTEX) };
-        let fs_meta = ShaderMeta { samples_texture: !textures.is_empty(), ..meta(ShaderStage::FRAGMENT) };
+        let vs_meta = ShaderMeta {
+            info: StageInfo { samples_texture: !vs_textures.is_empty(), ..meta(ShaderStage::VERTEX).info },
+            ..meta(ShaderStage::VERTEX)
+        };
+        let fs_meta = ShaderMeta {
+            info: StageInfo { samples_texture: !textures.is_empty(), ..meta(ShaderStage::FRAGMENT).info },
+            ..meta(ShaderStage::FRAGMENT)
+        };
         let vs = upload_program(&mut code, &mut spds, &bin, vs_meta).unwrap();
         let fs = upload_program(&mut code, &mut spds, &bin, fs_meta).unwrap();
         fs_spd = fs.spd;
@@ -374,7 +380,10 @@ fn a_texture_and_its_shader_must_agree() {
         &mut code,
         &mut spds,
         &bin,
-        ShaderMeta { samples_texture: false, ..meta(ShaderStage::FRAGMENT) },
+        ShaderMeta {
+            info: StageInfo { samples_texture: false, ..meta(ShaderStage::FRAGMENT).info },
+            ..meta(ShaderStage::FRAGMENT)
+        },
     )
     .unwrap();
     let attributes = [VertexAttribute {
@@ -493,7 +502,7 @@ fn check_mip(mode: &'static str) {
         array: false,
         volume: false,
         format: Format::RGBA8_UNORM.0 << 12 | RgbComponentOrder::RGBA.0,
-        clump: ClumpFormat::RAW32,
+        layout: TexelLayout::Texel32,
         block_bytes: 0,
         swizzle: SWIZZLE_RGBA,
         min_nearest,
@@ -595,10 +604,10 @@ fn check_format(mode: &'static str) {
     let m_plane = trace::bytes(&m, m_tex.surfaces, GenericPlane::LENGTH);
     let p = GenericPlane::unpack(m_plane[..].try_into().unwrap()).unwrap();
     let rgba8 = |o: RgbComponentOrder| Format::RGBA8_UNORM.0 << 12 | o.0;
-    let (w, h, format, clump, block_bytes, swizzle) = match mode {
-        "etc1" => (16, 8, rgba8(RgbComponentOrder::RGB1), ClumpFormat::ETC2_RGB8, 8, SWIZZLE_RGB1),
-        "etc2rgba" => (8, 8, rgba8(RgbComponentOrder::RGBA), ClumpFormat::ETC2_RGBA8, 16, SWIZZLE_RGBA),
-        _ => (4, 4, rgba8(RgbComponentOrder::RGBA) | 1 << 20, ClumpFormat::RAW32, 0, SWIZZLE_RGBA),
+    let (w, h, format, layout, block_bytes, swizzle) = match mode {
+        "etc1" => (16, 8, rgba8(RgbComponentOrder::RGB1), TexelLayout::Etc2Rgb8, 8, SWIZZLE_RGB1),
+        "etc2rgba" => (8, 8, rgba8(RgbComponentOrder::RGBA), TexelLayout::Etc2Rgba8, 16, SWIZZLE_RGBA),
+        _ => (4, 4, rgba8(RgbComponentOrder::RGBA) | 1 << 20, TexelLayout::Texel32, 0, SWIZZLE_RGBA),
     };
     let mut level = [TextureLevel::default(); MAX_TEXTURE_LEVELS];
     level[0] = TextureLevel { gpu: p.pointer, row_stride: p.row_stride };
@@ -611,7 +620,7 @@ fn check_format(mode: &'static str) {
         array: false,
         volume: false,
         format,
-        clump,
+        layout,
         block_bytes,
         swizzle,
         min_nearest: true,
@@ -727,7 +736,7 @@ fn a_vertex_shader_s_texture_is_the_board_s() {
         array: false,
         volume: false,
         format: Format::RGBA8_UNORM.0 << 12 | RgbComponentOrder::RGBA.0,
-        clump: ClumpFormat::RAW32,
+        layout: TexelLayout::Texel32,
         block_bytes: 0,
         swizzle: SWIZZLE_RGB1,
         min_nearest: true,
@@ -864,7 +873,7 @@ fn a_cube_map_s_texture_is_the_board_s() {
         array: false,
         volume: false,
         format: Format::RGBA8_UNORM.0 << 12 | RgbComponentOrder::RGBA.0,
-        clump: ClumpFormat::RAW32,
+        layout: TexelLayout::Texel32,
         block_bytes: 0,
         swizzle: SWIZZLE_RGBA,
         min_nearest: true,
@@ -1087,15 +1096,25 @@ fn a_vertex_texture_and_its_shader_must_agree() {
     let mut code = Arena::new("code", 0x7fff_ffff_c000, &mut code_m).unwrap();
     let mut spds = Arena::new("spds", SPDS, &mut spds_m).unwrap();
     let bin = [0u8; 128];
-    let vs_tex =
-        upload_program(&mut code, &mut spds, &bin, ShaderMeta { samples_texture: true, ..meta(ShaderStage::VERTEX) })
-            .unwrap();
+    let vs_tex = upload_program(
+        &mut code,
+        &mut spds,
+        &bin,
+        ShaderMeta {
+            info: StageInfo { samples_texture: true, ..meta(ShaderStage::VERTEX).info },
+            ..meta(ShaderStage::VERTEX)
+        },
+    )
+    .unwrap();
     let vs_plain = upload_program(&mut code, &mut spds, &bin, meta(ShaderStage::VERTEX)).unwrap();
     let fs = upload_program(
         &mut code,
         &mut spds,
         &bin,
-        ShaderMeta { samples_texture: false, ..meta(ShaderStage::FRAGMENT) },
+        ShaderMeta {
+            info: StageInfo { samples_texture: false, ..meta(ShaderStage::FRAGMENT).info },
+            ..meta(ShaderStage::FRAGMENT)
+        },
     )
     .unwrap();
     let attributes = [VertexAttribute {
@@ -1195,7 +1214,7 @@ fn depth_texture_of(source: &str, luminance: bool) -> SampledTexture {
         array: false,
         volume: false,
         format: Format::R32F.0 << 12 | RgbComponentOrder::RGB1.0,
-        clump: ClumpFormat::RAW32,
+        layout: TexelLayout::Texel32,
         block_bytes: 0,
         swizzle: if luminance { SWIZZLE_RRR1 } else { SWIZZLE_RGBA },
         min_nearest: true,

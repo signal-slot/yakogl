@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# one-sampler: as jm_ref/gl/preload_zs.allow (Mesa allocates one sampler
+# for the depth/stencil frame shader that counts two, G/pan_fb_preload.c:
+# 825-841; its walk reads 32 bytes past it).
+one-sampler - ^c3/j1/payload/fbd/frame_shader_dcds/1/samplers/1/
+one-sampler + ^c3/j1/payload/fbd/frame_shader_dcds/1/samplers/1/
