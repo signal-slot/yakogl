@@ -174,8 +174,8 @@ pub struct PvrRenderFragRegs {
 /// here, its ISP_ZLSCTL (dwords 24-25) from `isp_zlsctl` when that is not
 /// zero, and both commands carry `FRAG_FLAGS_SPMSCRATCHBUFFER`.
 /// `spm_scratch_*` and `eot_pds_data_bytes` are the backend's bookkeeping
-/// (no command word); `pds_pr_bgnd` reaches the 3D and the 3D_PR only at a
-/// probe placement (`cfg.pr_bgnd_placement`), not at the default.
+/// (no command word); `pds_pr_bgnd` reaches a command only at a probe
+/// placement (`cfg.pr_bgnd_placement`), not at the default.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct PvrRenderFragPr {
@@ -190,8 +190,8 @@ pub struct PvrRenderFragPr {
     pub eot_pds_data: u32,
     pub eot_pds_data_bytes: u32,
     /// CR_PDS_PR_BGRND0/1/3: the PR background-object PDS. Written into
-    /// the 3D and the 3D_PR only at a probe placement
-    /// (`cfg.pr_bgnd_placement`, [`pr_bgnd_dw`]); at
+    /// a command only at a probe placement (`cfg.pr_bgnd_placement`;
+    /// [`pr_bgnd_dw`] says into which and where); at
     /// [`PR_BGND_PLACEMENT_NONE`], the default, not.
     pub pds_pr_bgnd: [u64; 3],
     /// The 3D_PR's CR_ISP_ZLSCTL: the frame's with the depth/stencil stores
@@ -229,30 +229,75 @@ const FRAG_FLAGS_SPMSCRATCHBUFFER: u32 = 0x0008_0000;
 /// 0, the default): neither command carries `frag_pr.pds_pr_bgnd`, every word
 /// is what it was before the option existed.
 pub const PR_BGND_PLACEMENT_NONE: u32 = 0;
-/// Placement A (1, to try first): `pds_pr_bgnd[0..3]` at 3D and 3D_PR dwords
-/// 64..=69, just before `pds_bgnd` (dwords 70..=75): eight PBE slots of
-/// PBE_STRIDE_DW (dwords 30..=61), the 64-bit tpu_border_colour_table
-/// (62-63), then the PR words.
+/// Placement A (1): `pds_pr_bgnd` at dwords 64..=69 of both commands, just
+/// before `pds_bgnd` (70..=75): eight PBE slots of PBE_STRIDE_DW (30..=61),
+/// the 64-bit tpu_border_colour_table (62-63), then the PR words. Measured:
+/// not read as a background program ([`pr_bgnd_dw`]).
 pub const PR_BGND_PLACEMENT_A: u32 = 1;
-/// Placement B (2): `pds_pr_bgnd[0..3]` at 3D and 3D_PR dwords 62..=67, right
-/// after eight PBE slots (dwords 30..=61), the border table after them.
+/// Placement B (2): `pds_pr_bgnd` at dwords 62..=67 of both commands, right
+/// after eight PBE slots, the border table after them. Measured: not read as
+/// a background program ([`pr_bgnd_dw`]).
 pub const PR_BGND_PLACEMENT_B: u32 = 2;
+/// Placement C (3), a diagnostic that must never become a default: the final
+/// 3D runs the scratch load (`pds_pr_bgnd`) in its own background slot,
+/// dwords 70..=75, instead of the clear; the 3D_PR keeps the clear there,
+/// because the first partial render starts from the clear. The 3D of a kick
+/// that had no partial render then loads whatever the scratch held before.
+pub const PR_BGND_PLACEMENT_C: u32 = 3;
+/// Placement D (4): the two triples swapped in both commands, `pds_bgnd` at
+/// dwords 64..=69 and `pds_pr_bgnd` at 70..=75: the order of Mesa's stream
+/// description (csbgen/rogue/kmd_stream.xml, CMD_FRAG: pds_bgnd, then
+/// pds_pr_bgnd).
+pub const PR_BGND_PLACEMENT_D: u32 = 4;
 
-/// The first dword of `pds_pr_bgnd[0]` (lo/hi pairs, three words) in the
-/// 3D and the 3D_PR at placement `p`; `None` at [`PR_BGND_PLACEMENT_NONE`] and at any
-/// value Kconfig's range refuses. Neither candidate is measured: the
-/// firmware reads the PR background words from RGXFWIF_CMD3D's register
-/// block, a DDK user-mode struct (rgx_fwif_client.h) that the vendored
-/// headers name only in rgx_fwif_alignchecks.h (sizeof and the offset of
-/// s3DRegs), so driver/tools/offsetof pins neither. Case 217 on the AM62P
-/// decides (tools/cts/pr-configs/gl_test-217-bgnd{A,B}-on.conf). Both lie in
-/// the dwords the 3D command leaves zero (past the four PBE slots, dwords
-/// 30..=45, and before `pds_bgnd` at 70).
-pub const fn pr_bgnd_dw(p: u32) -> Option<usize> {
+/// The background slot of the 3D command: `pds_bgnd`'s first dword without a
+/// probe, the one slot known to be run as the background program.
+const BGND_DW: usize = 70;
+
+/// Where one fragment command carries its two background-object triples
+/// (three words, lo/hi pairs, six dwords each): the first dword, or `None`
+/// when the command does not carry it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BgndDw {
+    /// `frag.pds_bgnd`: the clear.
+    pub clear: Option<usize>,
+    /// `frag_pr.pds_pr_bgnd`: the load of the SPM scratch.
+    pub load: Option<usize>,
+}
+
+/// The background triples of the 3D and of the 3D_PR at one placement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PrBgndDw {
+    pub d3: BgndDw,
+    pub d3_pr: BgndDw,
+}
+
+/// Where the two commands of a kick with a filled `frag_pr` carry their
+/// background triples at placement `p`: the one description of every
+/// placement. [`PR_BGND_PLACEMENT_NONE`]'s, the words without the option,
+/// also for any value Kconfig's range refuses.
+///
+/// The firmware reads these words from RGXFWIF_CMD3D's register block, a DDK
+/// user-mode struct (rgx_fwif_client.h) that the vendored headers name only
+/// in rgx_fwif_alignchecks.h (sizeof and the offset of s3DRegs), so
+/// driver/tools/offsetof pins no placement. A and B were measured on the
+/// AM62P (gl_test case 217, 2026-12-29, pull request #35104): the same wrong
+/// picture as at none, so the firmware does not read either as a background
+/// program. C and D are not measured. Dwords 62..=69 are zero without the
+/// option (past the four PBE slots, 30..=45, and before 70).
+pub const fn pr_bgnd_dw(p: u32) -> PrBgndDw {
+    const fn at(clear: Option<usize>, load: Option<usize>) -> BgndDw {
+        BgndDw { clear, load }
+    }
+    const fn both(c: BgndDw) -> PrBgndDw {
+        PrBgndDw { d3: c, d3_pr: c }
+    }
     match p {
-        PR_BGND_PLACEMENT_A => Some(64),
-        PR_BGND_PLACEMENT_B => Some(62),
-        _ => None,
+        PR_BGND_PLACEMENT_A => both(at(Some(BGND_DW), Some(64))),
+        PR_BGND_PLACEMENT_B => both(at(Some(BGND_DW), Some(62))),
+        PR_BGND_PLACEMENT_C => PrBgndDw { d3: at(None, Some(BGND_DW)), d3_pr: at(Some(BGND_DW), None) },
+        PR_BGND_PLACEMENT_D => both(at(Some(64), Some(BGND_DW))),
+        _ => both(at(Some(BGND_DW), None)),
     }
 }
 
@@ -272,11 +317,22 @@ fn first_time(flag: &AtomicBool) -> bool {
 }
 
 const _: () = {
-    // Both placements clear the PBE slots and end before pds_bgnd (dw70).
-    let mut p = PR_BGND_PLACEMENT_A;
-    while p <= PR_BGND_PLACEMENT_B {
-        let Some(o) = pr_bgnd_dw(p) else { panic!("a placement without a dword") };
-        assert!(o >= 30 + EOT_MAX_RT * PBE_STRIDE_DW && o + 6 <= 70);
+    // At every placement each command has exactly one triple in the
+    // background slot (so its six dwords are always written), and the other,
+    // if carried, between the PBE slots and that slot.
+    const fn check(c: BgndDw) {
+        let other = match (c.clear, c.load) {
+            (Some(BGND_DW), o) | (o, Some(BGND_DW)) => o,
+            _ => panic!("no triple in the background slot"),
+        };
+        if let Some(o) = other {
+            assert!(o >= 30 + EOT_MAX_RT * PBE_STRIDE_DW && o + 6 <= BGND_DW);
+        }
+    }
+    let mut p = PR_BGND_PLACEMENT_NONE;
+    while p <= PR_BGND_PLACEMENT_D {
+        check(pr_bgnd_dw(p).d3);
+        check(pr_bgnd_dw(p).d3_pr);
         p += 1;
     }
 };
@@ -378,7 +434,8 @@ pub struct YdPvrRenderCfg {
     /// A board probe under `partial_render`: where a filled `frag_pr`'s
     /// `pds_pr_bgnd` goes in the 3D command and the 3D_PR
     /// ([`PR_BGND_PLACEMENT_NONE`] 0: not at all, [`PR_BGND_PLACEMENT_A`] 1,
-    /// [`PR_BGND_PLACEMENT_B`] 2; [`pr_bgnd_dw`])
+    /// [`PR_BGND_PLACEMENT_B`] 2, [`PR_BGND_PLACEMENT_C`] 3,
+    /// [`PR_BGND_PLACEMENT_D`] 4; [`pr_bgnd_dw`])
     /// (`CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT`).
     pub pr_bgnd_placement: u32,
 }
@@ -1640,9 +1697,9 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
             lohi(&mut dk, o, pbe[0]);
             lohi(&mut dk, o + 2, pbe[1]);
         }
-        lohi(&mut dk, 70, f.pds_bgnd[0]);
-        lohi(&mut dk, 72, f.pds_bgnd[1]);
-        lohi(&mut dk, 74, f.pds_bgnd[2]);
+        for (j, &w) in f.pds_bgnd.iter().enumerate() {
+            lohi(&mut dk, BGND_DW + 2 * j, w);
+        }
         dk[76] = f.cmd_flags; // RGXFWIF_CMD3D.flags (dw77/78: zls/sls stride, RTAs only)
         dk[79] = 0x0000_0001; // execute_count: value from DDK capture
 
@@ -1679,16 +1736,19 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
             if p.isp_zlsctl != 0 {
                 lohi(&mut dk_pr, 24, p.isp_zlsctl);
             }
-            // The PR background PDS at the probe's placement (none by
-            // default), in both commands: Mesa carries pds_pr_bgnd in the
-            // fragment command and the PR command is a copy of it
-            // (pvr_arch_job_render.c:1077-1083, 1385-1406); the render that
-            // resumes after a partial render is the final 3D, so that is
-            // where the stored tiles are reloaded.
-            if let Some(o) = pr_bgnd_dw(r.cfg.pr_bgnd_placement) {
-                for (j, &w) in p.pds_pr_bgnd.iter().enumerate() {
-                    lohi(&mut dk, o + 2 * j, w);
-                    lohi(&mut dk_pr, o + 2 * j, w);
+            // The two background triples at the probe's placement (by
+            // default the clear at BGND_DW as above and no load). Mesa
+            // carries pds_pr_bgnd in the fragment command and the PR
+            // command is a copy of it (pvr_arch_job_render.c:1077-1083,
+            // 1385-1406); the render that resumes after a partial render is
+            // the final 3D, so that is where the stored tiles are reloaded.
+            let at = pr_bgnd_dw(r.cfg.pr_bgnd_placement);
+            for (cmd, at) in [(&mut dk, at.d3), (&mut dk_pr, at.d3_pr)] {
+                for (o, words) in [(at.clear, &f.pds_bgnd), (at.load, &p.pds_pr_bgnd)] {
+                    let Some(o) = o else { continue };
+                    for (j, &w) in words.iter().enumerate() {
+                        lohi(cmd, o + 2 * j, w);
+                    }
                 }
             }
             if first_time(&FRAG_PR_FILLED_LOGGED) {
@@ -5289,7 +5349,9 @@ mod submit_tests {
     fn g6_at_placement_none_the_3d_pr_is_todays() {
         let c = filled_frag_pr_bgnd();
         assert_eq!(rig(1).r.cfg.pr_bgnd_placement, PR_BGND_PLACEMENT_NONE, "the rig's default");
-        assert_eq!(pr_bgnd_dw(PR_BGND_PLACEMENT_NONE), None);
+        let clear_only = BgndDw { clear: Some(70), load: None };
+        let none = PrBgndDw { d3: clear_only, d3_pr: clear_only };
+        assert_eq!(pr_bgnd_dw(PR_BGND_PLACEMENT_NONE), none);
         let (d3, pr, fring, gring) = bgnd_run(1, PR_BGND_PLACEMENT_NONE, &c);
         let pr = pr.expect("a 3D_PR with the knob");
         assert_eq!(pr[62..70], [0; 8], "no pds_pr_bgnd word in the 3D_PR");
@@ -5303,8 +5365,8 @@ mod submit_tests {
         for i in (0..80).filter(|&i| i != 15 && !pbe.contains(&i)) {
             assert_eq!(pr[i], d3[i], "3D_PR dw{i}");
         }
-        for p in [3, 7, u32::MAX] {
-            assert_eq!(pr_bgnd_dw(p), None, "placement {p}");
+        for p in [5, 7, u32::MAX] {
+            assert_eq!(pr_bgnd_dw(p), none, "placement {p}");
             let (_, _, f, g) = bgnd_run(1, p, &c);
             assert_eq!((f, g), (fring.clone(), gring.clone()), "placement {p} is none");
         }
@@ -5327,7 +5389,8 @@ mod submit_tests {
         let want_words =
             [w[0] as u32, (w[0] >> 32) as u32, w[1] as u32, (w[1] >> 32) as u32, w[2] as u32, (w[2] >> 32) as u32];
         for (p, dw) in [(PR_BGND_PLACEMENT_A, 64usize), (PR_BGND_PLACEMENT_B, 62)] {
-            assert_eq!(pr_bgnd_dw(p), Some(dw), "placement {p}");
+            let both = BgndDw { clear: Some(70), load: Some(dw) };
+            assert_eq!(pr_bgnd_dw(p), PrBgndDw { d3: both, d3_pr: both }, "placement {p}");
             let (d3, pr, f, g) = bgnd_run(1, p, &c);
             let pr = pr.expect("a 3D_PR with the knob");
             assert_eq!(g, ng, "placement {p}: the geometry ring");
@@ -5361,6 +5424,58 @@ mod submit_tests {
             assert_eq!(o3[62..70], [0; 8], "placement {p}, knob off: no pds_pr_bgnd word in the 3D");
             assert_eq!((of, og), (ofn, ogn), "placement {p}, knob off: both rings");
         }
+    }
+
+    /// G8 (pr-probe-cd): the exact background words of both commands at
+    /// placement C (the 3D: `pds_pr_bgnd` at dwords 70..=75 in place of the
+    /// clear; the 3D_PR: the clear there; 62..=69 zero in both) and D (both
+    /// commands: `pds_bgnd` at 64..=69, `pds_pr_bgnd` at 70..=75). Every
+    /// other word of either command, the rest of the fragment ring and the
+    /// geometry ring are as at placement none. A zero block and the knob off
+    /// change no byte of either ring.
+    #[test]
+    fn g8_placements_c_and_d_put_both_background_triples_at_their_dwords() {
+        let mut c = filled_frag_pr_bgnd();
+        c.frag.pds_bgnd = [0xA0A0_0001_A000_0010, 0xA1A1_0002_A100_0020, 0xA2A2_0003_A200_0030];
+        let clear = [0xA000_0010, 0xA0A0_0001, 0xA100_0020, 0xA1A1_0002, 0xA200_0030, 0xA2A2_0003u32];
+        let load = [0xD000_0010, 0xD0D0_0001, 0xD100_0020, 0xD1D1_0002, 0xD200_0030, 0xD2D2_0003u32];
+        // Dwords 62..=75 of a command: 62-63, 64..=69, 70..=75.
+        let span = |mid: [u32; 6], slot: [u32; 6]| [&[0; 2][..], &mid, &slot].concat();
+
+        let (n3, npr, nf, ng) = bgnd_run(1, PR_BGND_PLACEMENT_NONE, &c);
+        let npr = npr.expect("a 3D_PR with the knob");
+        assert_eq!(n3[62..76], span([0; 6], clear), "placement none: the 3D");
+        assert_eq!(npr[62..76], span([0; 6], clear), "placement none: the 3D_PR");
+        let zero = PvrRenderKick { frag: c.frag, ..kick(1) };
+        let zero_none = bgnd_run(1, PR_BGND_PLACEMENT_NONE, &zero);
+        let off_none = bgnd_run(0, PR_BGND_PLACEMENT_NONE, &c);
+
+        for (p, want3, want_pr) in [
+            (PR_BGND_PLACEMENT_C, span([0; 6], load), span([0; 6], clear)),
+            (PR_BGND_PLACEMENT_D, span(clear, load), span(clear, load)),
+        ] {
+            let (d3, pr, f, g) = bgnd_run(1, p, &c);
+            let pr = pr.expect("a 3D_PR with the knob");
+            assert_eq!(d3[62..76], want3, "placement {p}: the 3D's background words");
+            assert_eq!(pr[62..76], want_pr, "placement {p}: the 3D_PR's background words");
+            for i in (0..80).filter(|i| !(62..76).contains(i)) {
+                assert_eq!(d3[i], n3[i], "placement {p}: 3D dw{i}");
+                assert_eq!(pr[i], npr[i], "placement {p}: 3D_PR dw{i}");
+            }
+            assert_eq!(g, ng, "placement {p}: the geometry ring");
+            assert_eq!(f.len(), nf.len(), "placement {p}: the fragment ring's commands");
+            for (a, b) in f.iter().zip(&nf) {
+                assert_eq!((a.0, a.1), (b.0, b.1), "placement {p}: type and size");
+                if a.0 != CCB_CMD_TYPE_3D_PR && a.0 != CCB_CMD_TYPE_3D {
+                    assert_eq!(a, b, "placement {p}: command type {:#x}", a.0);
+                }
+            }
+            assert_eq!(bgnd_run(1, p, &zero), zero_none, "placement {p}, zero block");
+            assert_eq!(bgnd_run(0, p, &c), off_none, "placement {p}, knob off");
+        }
+        // The knob off: the frame's own words, no 3D_PR.
+        assert!(off_none.1.is_none(), "knob off: no 3D_PR");
+        assert_eq!(off_none.0[62..76], span([0; 6], clear), "knob off: the 3D");
     }
 
     /// pr-bgnd-3dcmd: the once flag answers true exactly once.
