@@ -364,13 +364,13 @@ pub fn next_kick() -> u32 {
 /// Does the back end need the smallest and the largest index of an indexed
 /// draw whose indices it reads in place from an element buffer
 /// ([`crate::backend::GlesDraw::index_bounds_valid`])? A job-manager
-/// Mali (arch 7) does: its vertex job shades the vertices from the smallest
-/// index to the largest, as Mesa's job-manager draw does from its per-buffer
-/// min/max cache (`panfrost_get_index_buffer_bounded`). The GL core then
-/// finds them through its own cache of them (`gl::index_bounds`), one CPU
-/// pass over a draw's indices until a write to the buffer drops them. A
-/// back end that answers no ([`no_index_bounds`]) pays nothing: no pass, no
-/// cache.
+/// Mali (arch 7, `mali::backend::needs_index_bounds`) does: its vertex job
+/// shades the vertices from the smallest index to the largest, as Mesa's
+/// job-manager draw does from its per-buffer min/max cache
+/// (`panfrost_get_index_buffer_bounded`). The GL core then finds them
+/// through its own cache of them (`gl::index_bounds`), one CPU pass over a
+/// draw's indices until a write to the buffer drops them. A back end that
+/// answers no ([`no_index_bounds`]) pays nothing: no pass, no cache.
 pub fn index_bounds() -> bool {
     (hooks().index_bounds)()
 }

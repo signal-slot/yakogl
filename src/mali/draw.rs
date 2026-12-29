@@ -13,15 +13,18 @@
 //! and writeback formats, a texture's descriptor and planes, a topology's
 //! draw mode) are that arch's builder's own `impl` blocks, not this file's.
 //! The genxml enums named here are those v7.xml and v10.xml state
-//! identically (the comparison of the two, the note's section 2), with one
-//! exception: [`SampledTexture::clump`], v10's plane clump format, which the
-//! note's stage 2 replaces with the texel facts it is derived from.
+//! identically (the comparison of the two, the note's section 2), the
+//! generated `genxml::shared` module, and this file imports from no other:
+//! the compiler keeps an arch's type off the boundary. A fact an arch's
+//! descriptor is derived from is stated as the fact (a texture's
+//! [`TexelLayout`], not v10's clump format; a stage's [`StageInfo`], not an
+//! arch's shader registers).
 //!
 //! The types are those frame.rs defined before the arch split, moved
 //! unchanged; frame.rs re-exports them, so `frame::Target` and the other
 //! paths stay.
 
-use super::genxml::v10::{ClumpFormat, Func, MipmapMode, SamplePattern, StencilOp, WrapMode};
+use super::genxml::shared::{Func, MipmapMode, RtClear, SamplePattern, StencilOp, WrapMode};
 
 /// A system value a shader reads from its sysval block (Mesa's
 /// `PAN_SYSVAL_*`, uploaded by `panfrost_upload_sysvals`,
@@ -77,6 +80,104 @@ pub enum PushWord {
     },
 }
 
+/// What a compiled stage needs from the descriptors and the frame that no
+/// arch's shader registers hold: its sysvals, push words and uniform block,
+/// its varyings, its outputs and what it writes (Mesa's `pan_shader_info`
+/// outside its `bifrost`/`valhall` unions). An arch's meta adds its
+/// registers (the G610's: src/mali/frame.rs `ShaderMeta`).
+#[derive(Clone, Copy, Debug)]
+pub struct StageInfo<'a> {
+    /// The sysval block the shader's resource table names as its last UBO
+    /// (UBO 0 without a [`StageInfo::ubo`] block, else UBO 1).
+    pub sysvals: &'a [Sysval],
+    /// The push constants, in FAU order.
+    pub push: &'a [PushWord],
+    /// The uniform block the shader loads from memory (UBO 0 of its
+    /// resource table), in Mesa's packed layout; empty when every uniform
+    /// read is pushed (Mesa's `ubo_mask` bit 0 clear: no block uploaded).
+    pub ubo: &'a [UboRow],
+    /// Vertex: the varyings written; fragment: read.
+    pub varyings: u32,
+    /// Vertex: the bytes of one vertex's generic varyings
+    /// (`varyings.formats.generic_size_B`, the IDVS VARY_SIZE register;
+    /// pan_nir_collect_varyings.c:415-444).
+    pub varying_bytes: u32,
+    /// Vertex, when the shader writes gl_PointSize (Mesa's
+    /// `vs.writes_point_size`): the byte offset of the position program
+    /// without the point size store (`vs.no_psiz_offset`), which a draw
+    /// that is not of points runs. The program at offset 0 stores the
+    /// point size.
+    pub no_psiz_offset: Option<u32>,
+    /// Fragment: the colour outputs written, bit n for target n.
+    pub colour_outputs: u32,
+    /// The shader samples one texture or more, texture i at index i of its
+    /// stage's texture and sampler tables ([`DrawCall::textures`],
+    /// [`DrawCall::vs_textures`]).
+    pub samples_texture: bool,
+    /// Mesa's `contains_barrier`: a barrier, or a fragment shader whose quads
+    /// need their helper invocations (NIR's
+    /// `needs_coarse_quad_helper_invocations`, an implicit-LOD look-up;
+    /// `pan_shader_update_info`, Mesa 26.2.1 pan_compiler.c:217-218, 276):
+    /// the SPD's "Requires helper threads" (pan_cmdstream.c:4518-4519).
+    pub requires_helper_threads: bool,
+    /// Fragment: anything that changes the depth/stencil pass or has a side
+    /// effect. Only none is built.
+    pub can_discard: bool,
+    /// Fragment: the program loads a varying flat (Mesa's
+    /// `info.bifrost.uses_flat_shading`): the draw allows no rotating
+    /// primitives (`allow_rotating_primitives`, Mesa 26.2.1
+    /// pan_cmdstream.h:311-317), so a flat value comes from the provoking
+    /// vertex GL names.
+    pub uses_flat_shading: bool,
+    pub writes_depth: bool,
+    pub writes_stencil: bool,
+    pub writes_coverage: bool,
+    pub writes_global: bool,
+}
+
+/// The value of one sysval component for this draw. `flip_height` is the
+/// target's height when it is top-down ([`DrawCall::flip_y`]).
+pub fn sysval(s: Sysval, component: usize, v: &Viewport, flip_height: Option<u32>, blend_color: &[f32; 4]) -> f32 {
+    /* _mesa_get_viewport_xform (Mesa 26.2.1, src/mesa/main/viewport.c:535-561): GL's
+     * lower-left origin, depth -1..1 */
+    let mut half = [0.5 * v.width as f32, 0.5 * v.height as f32, 0.5 * (v.far - v.near)];
+    let mut centre = [half[0] + v.x as f32, half[1] + v.y as f32, 0.5 * (v.near + v.far)];
+    /* st_update_viewport for Y_0_TOP (st_atom_viewport.c:63-68) */
+    if let Some(h) = flip_height {
+        half[1] = -half[1];
+        centre[1] = h as f32 - centre[1];
+    }
+    match (s, component) {
+        (Sysval::ViewportScale, c @ 0..=2) => half[c],
+        (Sysval::ViewportOffset, c @ 0..=2) => centre[c],
+        (Sysval::BlendConstants, c @ 0..=3) => blend_color[c],
+        /* the fourth lane, which Mesa leaves as its stack had it */
+        _ => 0.0,
+    }
+}
+
+/// The value of one push word for draw `d` (the stage's sysval block
+/// `sysvals`, its GL uniform storage `uniforms`, the target `target_height`
+/// rows high): what `panfrost_emit_const_buf` copies into the push block
+/// (Mesa 26.2.1 pan_cmdstream.c:1590-1651) on every arch. The caller has
+/// checked that the word names a slot of `sysvals` and dwords of
+/// `uniforms`.
+pub fn push_word<P>(w: PushWord, sysvals: &[Sysval], d: &DrawCall<'_, P>, target_height: u32, uniforms: &[u32]) -> u32 {
+    let flip = d.flip_y.then_some(target_height);
+    match w {
+        PushWord::Sysval { sysval: s, component } => {
+            sysval(sysvals[s], component, &d.viewport, flip, &d.blend_color).to_bits()
+        }
+        PushWord::Constant(c) => c,
+        PushWord::Uniform { dword } => uniforms[dword],
+        PushWord::UniformHalves { lo, hi } => {
+            let h = |k: Option<usize>| k.map_or(0, |k| f32_to_f16(uniforms[k]) as u32);
+            h(Some(lo)) | h(hi) << 16
+        }
+        PushWord::FbWposYTransform { component } => fb_wpos_y_transform(d.flip_y, target_height, component).to_bits(),
+    }
+}
+
 /// One uniform, or one element of a uniform array, of the block a shader
 /// loads from memory with `LD_PKA` (a uniform array element read at a
 /// run-time index, src/shaderc/online/mali/nir_fs.rs; Mesa's UBO 0, which
@@ -126,6 +227,21 @@ impl UboRow {
     }
 }
 
+impl UboRow {
+    /// Word `k` of the row (`k` < [`UboRow::words`]) from the stage's GL
+    /// uniform storage: the dword as it is, or two of them as fp16 halves,
+    /// the low first; a half past the row (a float, a vec3's last word) is
+    /// zero.
+    pub fn value(&self, k: usize, uniforms: &[u32]) -> u32 {
+        if self.halves {
+            let h = |c: usize| if c < self.comps() { f32_to_f16(uniforms[self.dword() + c]) as u32 } else { 0 };
+            h(2 * k) | h(2 * k + 1) << 16
+        } else {
+            uniforms[self.dword() + k]
+        }
+    }
+}
+
 /// The bytes of a uniform block ([`UboRow`]): through its last row.
 pub fn ubo_block_bytes(rows: &[UboRow]) -> usize {
     rows.iter().map(|r| 4 * (r.word() + r.words())).max().unwrap_or(0)
@@ -144,6 +260,22 @@ pub use yakogl_core::gpu::mali::fb_wpos_y_transform;
 pub struct GpuThreads {
     pub per_core: u32,
     pub core_id_range: u32,
+}
+
+impl GpuThreads {
+    /// From the GPU's thread properties, as every arch's Mesa reads them:
+    /// the TLS instances a core are `THREAD_TLS_ALLOC`, or the threads a
+    /// core when it is 0 (`pan_query_thread_tls_alloc`, Mesa 26.2.1
+    /// src/panfrost/lib/pan_props.c:58-61, and panfrost's own fallback,
+    /// src/panfrost/lib/kmod/panfrost_kmod.c:171-174); the core id range is
+    /// the highest present core's id plus one (`pan_query_core_id_range`,
+    /// pan_props.c:48-55). Which of the GPU's registers an arch has is the
+    /// arch's builder's (`frame::GpuThreads::of` for arch 10,
+    /// `jm::gpu_threads` for arch 7).
+    pub fn from_props(max_threads: u32, tls_alloc: u32, shader_present: u64) -> GpuThreads {
+        let per_core = if tls_alloc != 0 { tls_alloc } else { max_threads };
+        GpuThreads { per_core, core_id_range: 64 - shader_present.leading_zeros() }
+    }
 }
 
 /// `pan_get_stack_shift` (Mesa 26.2.1 src/panfrost/lib/pan_scratch.c:45-52):
@@ -505,6 +637,40 @@ impl Topology {
     }
 }
 
+/// How a texture's texels are stored ([`SampledTexture::layout`]): plain
+/// texels of a size, or one of the block formats the GL core keeps
+/// compressed (ETC2, with ETC1 as its RGB8 subset).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TexelLayout {
+    /// Texels of 2 bytes (R16F, RGB565).
+    Texel16,
+    /// Texels of 4 bytes (RGBA8, R32F, Z24X8).
+    Texel32,
+    /// Texels of 8 bytes (RGBA16F).
+    Texel64,
+    /// Texels of 16 bytes (RGBA32I, RGBA32UI).
+    Texel128,
+    /// ETC2 RGB8 (and ETC1) blocks, 8 bytes a 4x4 block.
+    Etc2Rgb8,
+    /// ETC2 RGBA8 (EAC alpha) blocks, 16 bytes a 4x4 block.
+    Etc2Rgba8,
+    /// ETC2 RGB8 with punch-through alpha, 8 bytes a 4x4 block.
+    Etc2Rgb8A1,
+}
+
+impl TexelLayout {
+    /// The bytes of a texel; 0 for a block format.
+    pub const fn texel_bytes(self) -> u32 {
+        match self {
+            TexelLayout::Texel16 => 2,
+            TexelLayout::Texel32 => 4,
+            TexelLayout::Texel64 => 8,
+            TexelLayout::Texel128 => 16,
+            TexelLayout::Etc2Rgb8 | TexelLayout::Etc2Rgba8 | TexelLayout::Etc2Rgb8A1 => 0,
+        }
+    }
+}
+
 /// The levels a texture descriptor names (`MAX_TEXTURE_LEVELS`: a 2D image
 /// of at most 65536 texels a side has 17; the GL core keeps 16,
 /// `CAP_MIP_LEVELS`).
@@ -567,10 +733,12 @@ pub struct SampledTexture {
     pub volume: bool,
     /// The texture descriptor's format word (`MALI_PACK_FMT`).
     pub format: u32,
-    /// The planes' clump format: RAW16, RAW32 or RAW64 for texels of 2, 4
-    /// or 8 bytes ([`SampledTexture::texel_bytes`]), a block format's own
-    /// (ETC2).
-    pub clump: ClumpFormat,
+    /// How the texels are stored: texels of 2, 4, 8 or 16 bytes, or a
+    /// block format's 4x4 blocks (ETC2). An arch derives its own words from
+    /// it: v10's plane clump format (`pan_clump_format`, Mesa 26.2.1
+    /// pan_texture.c:303-323), v7's texture format for a block format
+    /// (pan_format.c, the `PAN_ARCH <= 8` table).
+    pub layout: TexelLayout,
     /// A block format's bytes a 4x4 block, 0 for texels: a block
     /// format's texels are interleaved (`texel_interleave`,
     /// pan_texture.c:1310-1311) and a row stride is a row of blocks.
@@ -671,6 +839,12 @@ impl SampledTexture {
     /// Level `l`'s extent.
     pub fn extent(&self, l: u32) -> (u32, u32) {
         ((self.width >> l).max(1), (self.height >> l).max(1))
+    }
+
+    /// The bytes of a texel of a format that is not a block format
+    /// ([`TexelLayout::texel_bytes`]).
+    pub fn texel_bytes(&self) -> u32 {
+        self.layout.texel_bytes()
     }
 
     /// Level `l`'s rows of texels, or of 4x4 blocks.
@@ -787,10 +961,10 @@ pub struct DrawCall<'a, P> {
     /// The textures the fragment shader samples, texture i (and its
     /// sampler) at index i of the stage's texture and sampler tables
     /// (`MaliShader::samplers`: GL sampler binding `samplers[i]`'s); empty
-    /// when it samples none ([`ShaderMeta::samples_texture`]). At most
+    /// when it samples none ([`StageInfo::samples_texture`]). At most
     /// [`MAX_STAGE_TEXTURES`].
     ///
-    /// [`ShaderMeta::samples_texture`]: super::frame::ShaderMeta::samples_texture
+    /// [`StageInfo::samples_texture`]: StageInfo::samples_texture
     pub textures: &'a [SampledTexture],
     /// The textures the vertex shader samples, texture i (and its sampler)
     /// at index i of the vertex stage's texture and sampler tables, as for
@@ -815,4 +989,99 @@ pub struct DrawCall<'a, P> {
     /// `Alpha To Coverage`); the draw's DCD0 does (Mesa 26.2.1
     /// pan_csf.c:1585-1614).
     pub alpha_to_coverage: bool,
+}
+
+/// Mesa's `float_to_fixed(f, 8, 0, false)` for an RGBA8 tile buffer
+/// (src/panfrost/lib/pan_clear.c:61-73).
+fn unorm8(f: f32) -> u32 {
+    unorm(f, 8)
+}
+
+/// Mesa's `float_to_fixed(f, bits, 0, false)` (pan_clear.c:61-73), before
+/// the shift by the fraction bits: saturate, scale by 2^bits - 1, round
+/// half to even.
+pub fn unorm(f: f32, bits: u32) -> u32 {
+    /* SATURATE; NaN is not > 0, so it saturates to 0 */
+    let f = if f > 0.0 {
+        if f < 1.0 {
+            f
+        } else {
+            1.0
+        }
+    } else {
+        0.0
+    };
+    let v = f * ((1u32 << bits) - 1) as f32;
+    let t = v as u32;
+    let frac = v - t as f32;
+    if frac > 0.5 || (frac == 0.5 && t & 1 == 1) {
+        t + 1
+    } else {
+        t
+    }
+}
+
+/// `pan_pack_color`, undithered (a clear, `panfrost_batch_clear`,
+/// pan_job.c:815-816): each channel in the tile buffer's layout
+/// (`tib_layouts`, pan_clear.c:68-75: R8G8B8A8 8.0 bits a channel,
+/// R5G6B5A0 R 5.5, G 6.4, B 5.5, A 0.2), R lowest, the integer bits above
+/// the fraction, alpha 1.0 for a layout without it, the 32-bit pattern in
+/// all four words (pan_clear.c:49-54, 104-160). A float layout is raw
+/// (`pan_pack_raw`, pan_clear.c:61-113): the four halves, R lowest, in 8
+/// bytes, written twice (the board's 16F blue: 0, 0x3C003C00, 0,
+/// 0x3C003C00). An integer layout is raw too: its four 32-bit values, the
+/// bit patterns of `rgba` (`GlesDraw::clear_rgba`), R in word 0
+/// (`pan_pack_raw`'s 16-byte copy, pan_clear.c:96-98; `util_pack_color`
+/// packs a pure integer format from the union's integers).
+pub fn clear_colour(rgba: [f32; 4], format: TargetFormat) -> RtClear {
+    if format.is_integer() {
+        let w = rgba.map(f32::to_bits);
+        return RtClear { color_0: w[0], color_1: w[1], color_2: w[2], color_3: w[3] };
+    }
+    if format == TargetFormat::Rgba16f {
+        let h = |c: usize| u32::from(f32_to_f16(rgba[c].to_bits()));
+        let (lo, hi) = (h(0) | h(1) << 16, h(2) | h(3) << 16);
+        return RtClear { color_0: lo, color_1: hi, color_2: lo, color_3: hi };
+    }
+    let alpha = if format.has_alpha() { rgba[3] } else { 1.0 };
+    let v = match format {
+        TargetFormat::Rgb565 => {
+            /* float_to_fixed undithered: the integer bits above the
+             * fraction; alpha has no integer bit (0.2), so it is 0 */
+            unorm(rgba[0], 5) << 5 | unorm(rgba[1], 6) << 4 << 10 | unorm(rgba[2], 5) << 5 << 20
+        }
+        _ => unorm8(rgba[0]) | unorm8(rgba[1]) << 8 | unorm8(rgba[2]) << 16 | unorm8(alpha) << 24,
+    };
+    RtClear { color_0: v, color_1: v, color_2: v, color_3: v }
+}
+
+/// The scissor of one draw as Mesa derives it (`panfrost_emit_viewport`,
+/// pan_cmdstream.c:709-775): the viewport's rectangle clamped to the
+/// target, cut by the GL scissor; `[min, max)`, or `None` when empty
+/// (Mesa then draws nothing, `scissor_culls_everything`).
+pub fn draw_box<P>(d: &DrawCall<'_, P>, t: &Target) -> Option<[u32; 4]> {
+    let v = &d.viewport;
+    let clamp = |a: i64, hi: u32| a.clamp(0, i64::from(hi)) as u32;
+    let (vx, vy) = (i64::from(v.x), i64::from(v.y));
+    let mut minx = clamp(vx, t.width);
+    let mut maxx = clamp(vx + i64::from(v.width), t.width);
+    let mut miny = clamp(vy, t.height);
+    let mut maxy = clamp(vy + i64::from(v.height), t.height);
+    if let Some([x, y, w, h]) = d.scissor {
+        let (x, y) = (i64::from(x), i64::from(y));
+        minx = minx.max(clamp(x, t.width));
+        miny = miny.max(clamp(y, t.height));
+        maxx = maxx.min(clamp(x + i64::from(w), t.width));
+        maxy = maxy.min(clamp(y + i64::from(h), t.height));
+    }
+    if minx >= maxx || miny >= maxy {
+        return None;
+    }
+    /* a top-down target's rows: Mesa clamps the mirrored viewport and the
+     * mirrored scissor; mirroring maps [0, height] onto itself, so it may
+     * as well come after the clamp and the cut */
+    if d.flip_y {
+        (miny, maxy) = (t.height - maxy, t.height - miny);
+    }
+    Some([minx, miny, maxx, maxy])
 }

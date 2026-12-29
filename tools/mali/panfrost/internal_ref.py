@@ -42,6 +42,17 @@ import nir_refs  # noqa: E402
 OUT = os.path.join(ROOT, "tools", "mali", "testdata", "v7", "internal")
 TRI = [os.path.join(HERE, "tri", "pf_tri.vert"), os.path.join(HERE, "tri", "pf_tri.frag")]
 
+
+def pan_blend(fmt, equation):
+    """The name Mesa gives the blend shader of render target 0 in
+    PIPE_FORMAT_<fmt> (`GENX(pan_blend_create_shader)`, pan_blend.c:807-814)."""
+    return "pan_blend(rt=0,fmt=PIPE_FORMAT_%s,nr_samples=0,equation=%s)" % (fmt, equation)
+
+
+# the constant colour against its inverse, and the constant of gl_test case 8
+CC = "CONSTANT_COLOR,ONE_MINUS_CONSTANT_COLOR"
+RGBA = "0.25,0.5,0.75,1"
+
 # name: (Mesa's program name, the scene's gl_ref.py arguments)
 PROGRAMS = {
     "preload_colour": ("pan_preload([FRAG_RESULT_DATA0;float;2D;samples=1])", ["--second-frame"]),
@@ -58,6 +69,126 @@ PROGRAMS = {
     "preload_zs": (
         "pan_preload([FRAG_RESULT_DEPTH;float;2D;samples=1],[FRAG_RESULT_STENCIL;uint;2D;samples=1])",
         ["--second-frame", "--depth-stencil"],
+    ),
+    # blend shaders (`GENX(pan_blend_create_shader)`, pan_blend.c:798-946):
+    # the equations the fixed-function unit cannot run on v7
+    # (`pan_blend_can_fixed_function`, a constant whose channels differ),
+    # Mesa's name as it prints it (cut at its buffer's end)
+    "blend_const": (
+        pan_blend(
+            "R8G8B8A8_UNORM",
+            "RGB(func=add,src_factor=const_color,dst_factor=-const_color);"
+            "A(func=add,src_factor=const_color,dst_factor=-const_color)",
+        ),
+        ["--blend-func", CC, "--blend-color", RGBA],
+    ),
+    "blend_const_alpha_mix": (
+        pan_blend(
+            "R8G8B8A8_UNORM",
+            "RGB(func=add,src_factor=const_alpha,dst_factor=-const_color);"
+            "A(func=add,src_factor=const_alpha,dst_factor=-const_color)",
+        ),
+        ["--blend-func", "CONSTANT_ALPHA,ONE_MINUS_CONSTANT_COLOR", "--blend-color", "0.1,0.2,0.3,0.6"],
+    ),
+    "blend_saturate": (
+        pan_blend(
+            "R8G8B8A8_UNORM",
+            "RGB(func=add,src_factor=src_alpha_sat,dst_factor=one);"
+            "A(func=add,src_factor=src_alpha_sat,dst_factor=one)",
+        ),
+        ["--blend-func", "SRC_ALPHA_SATURATE,ONE"],
+    ),
+    "blend_src_dst_alpha": (
+        pan_blend(
+            "R8G8B8A8_UNORM",
+            "RGB(func=add,src_factor=src_alpha,dst_factor=dst_alpha);"
+            "A(func=add,src_factor=src_alpha,dst_factor=dst_alpha)",
+        ),
+        ["--blend-func", "SRC_ALPHA,DST_ALPHA"],
+    ),
+    "blend_const_mask": (
+        pan_blend(
+            "R8G8B8A8_UNORM",
+            "RB(func=add,src_factor=const_color,dst_factor=-const_color);"
+            "A(func=add,src_factor=const_color,dst_factor=-const_color)",
+        ),
+        ["--blend-func", CC, "--blend-color", RGBA, "--color-mask", "1,0,1,1"],
+    ),
+    "blend_const_565": (
+        pan_blend(
+            "B5G6R5_UNORM",
+            "RGB(func=add,src_factor=const_color,dst_factor=-const_color);"
+            "A(func=add,src_factor=const_color,dst_factor=-const_color)",
+        ),
+        ["--target", "rgb565", "--blend-func", CC, "--blend-color", RGBA],
+    ),
+    "blend_const_xrgb": (
+        pan_blend(
+            "B8G8R8X8_UNORM",
+            "RGB(func=add,src_factor=const_color,dst_factor=-const_color);"
+            "A(func=add,src_factor=const_color,dst_factor=-const_color)",
+        ),
+        ["--target", "xrgb8888", "--blend-func", CC, "--blend-color", RGBA],
+    ),
+    "blend_sub_alpha": (
+        pan_blend(
+            "R8G8B8A8_UNORM",
+            "RGB(func=sub,src_factor=src_alpha,dst_factor=dst_alpha);"
+            "A(func=sub,src_factor=src_alpha,dst_factor=dst_alpha)",
+        ),
+        ["--blend-func", "SRC_ALPHA,DST_ALPHA", "--blend-equation", "FUNC_SUBTRACT"],
+    ),
+    "blend_rsub_const": (
+        pan_blend(
+            "R8G8B8A8_UNORM",
+            "RGB(func=reverse_sub,src_factor=const_color,dst_factor=-const_color);"
+            "A(func=reverse_sub,src_factor=const_color,dst_factor=-cons",
+        ),
+        ["--blend-func", CC, "--blend-equation", "FUNC_REVERSE_SUBTRACT", "--blend-color", RGBA],
+    ),
+    "blend_separate_const": (
+        pan_blend(
+            "R8G8B8A8_UNORM",
+            "RGB(func=add,src_factor=const_color,dst_factor=-const_color);"
+            "A(func=add,src_factor=one,dst_factor=-one)",
+        ),
+        ["--blend-func", CC + ",ONE,ZERO", "--blend-color", RGBA],
+    ),
+    "blend_separate_equation": (
+        pan_blend(
+            "R8G8B8A8_UNORM",
+            "RGB(func=reverse_sub,src_factor=src_alpha_sat,dst_factor=-src_color);"
+            "A(func=sub,src_factor=one,dst_factor=one)",
+        ),
+        [
+            "--blend-func", "SRC_ALPHA_SATURATE,ONE_MINUS_SRC_COLOR,ONE,ONE",
+            "--blend-equation", "FUNC_REVERSE_SUBTRACT,FUNC_SUBTRACT",
+        ],
+    ),
+    # gl_test case 190's third and fourth columns, and MAX
+    "blend_min_add": (
+        pan_blend(
+            "R8G8B8A8_UNORM",
+            "RGB(func=min,src_factor=one,dst_factor=one);"
+            "A(func=add,src_factor=src_alpha,dst_factor=-src_alpha)",
+        ),
+        ["--blend-func", "SRC_ALPHA,ONE_MINUS_SRC_ALPHA", "--blend-equation", "MIN,FUNC_ADD"],
+    ),
+    "blend_inv_dst_alpha": (
+        pan_blend(
+            "R8G8B8A8_UNORM",
+            "RGB(func=add,src_factor=-dst_alpha,dst_factor=-src_alpha);"
+            "A(func=add,src_factor=one,dst_factor=-one)",
+        ),
+        ["--blend-func", "ONE_MINUS_DST_ALPHA,ONE_MINUS_SRC_ALPHA,ONE,ZERO"],
+    ),
+    "blend_max": (
+        pan_blend(
+            "R8G8B8A8_UNORM",
+            "RGB(func=max,src_factor=one,dst_factor=one);"
+            "A(func=max,src_factor=one,dst_factor=one)",
+        ),
+        ["--blend-func", "ONE,ONE", "--blend-equation", "MAX"],
     ),
 }
 

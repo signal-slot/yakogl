@@ -74,8 +74,11 @@ pub struct Bindings {
     pub vars: [VarId; MAX_SAMPLERS],
     pub index: [u32; MAX_SAMPLERS],
     pub n: usize,
-    /// The structure uniforms kept whole that number their samplers, read
-    /// or not, with the first index of each.
+    /// The variables that number the samplers of a structure the stage
+    /// does not read, with the first index of each: a structure uniform
+    /// kept whole (all its samplers, read or not), or a split variable the
+    /// dead-variable pass removed ([`reserves_indices`]).
+    /// [`Bindings::unread_binding`] reads them.
     pub reserved: [(VarId, u32); MAX_SAMPLERS],
     pub nreserved: usize,
 }
@@ -101,6 +104,51 @@ impl Bindings {
         self.reserved[self.nreserved] = (v, first);
         self.nreserved += 1;
         Ok(())
+    }
+
+    /// The front end's binding (of `rows`, [`member_binding`]) of the
+    /// sampler of a structure at descriptor index `i`, which the stage may
+    /// not read: Mesa's `opaque[stage].index` of that member's element is
+    /// `i` (`get_next_index`), so `SamplerUnits[i]` is its unit.
+    pub fn unread_binding(
+        &self,
+        sh: &Shader,
+        rows: &[crate::shaderc::online::ir::UniformDecl<'_>],
+        i: u32,
+    ) -> Option<u8> {
+        self.reserved[..self.nreserved].iter().find_map(|&(v, first)| {
+            let var = sh.var(v);
+            let k = i.checked_sub(first)?;
+            if !var.ty.holds_struct() {
+                let path = var.name.strip_prefix(SPLIT_PREFIX)?;
+                return if k < var.ty.array.max(1) { member_binding(rows, path, k as usize) } else { None };
+            }
+            let mut at = 0;
+            let mut found = None;
+            struct_sampler_walk(sh, var.ty, var.ty.array.max(1), &mut |path, n| {
+                if k >= at + n {
+                    at += n;
+                    return false;
+                }
+                let mut buf = [""; MAX_FIELD_DEPTH + 1];
+                buf[0] = var.name;
+                let mut len = 1;
+                for (b, f) in buf[1..].iter_mut().zip(path) {
+                    *b = f;
+                    len += 1;
+                }
+                let same = |row: &str| {
+                    let bytes = buf[..len].iter().enumerate().flat_map(|(j, f)| {
+                        let dot: &[u8] = if j == 0 { b"" } else { b"." };
+                        dot.iter().chain(f.as_bytes()).copied()
+                    });
+                    path_bytes(row).eq(bytes)
+                };
+                found = element_binding(rows, &same, (k - at) as usize);
+                true
+            });
+            found
+        })
     }
 }
 
@@ -212,6 +260,7 @@ pub fn opaque_indices(sh: &Shader) -> R<Bindings> {
              * read: Mesa's variable is the whole structure, live, and
              * get_next_index numbers all its samplers */
             if reserves_indices(sh, v) {
+                b.reserve(v, next)?;
                 next += var.ty.array.max(1);
             }
             continue;
@@ -434,10 +483,20 @@ pub fn member_name<'a>(
 /// structures' element k is its k-th row, of nested ones the innermost
 /// running fastest), each as many elements as its array has.
 pub fn member_binding(rows: &[crate::shaderc::online::ir::UniformDecl<'_>], path: &str, e: usize) -> Option<u8> {
+    element_binding(rows, &|row| member_path_eq(row, path), e)
+}
+
+/// [`member_binding`] of the rows whose name `same` takes.
+fn element_binding(
+    rows: &[crate::shaderc::online::ir::UniformDecl<'_>],
+    same: &dyn Fn(&str) -> bool,
+    e: usize,
+) -> Option<u8> {
     let mut e = e;
-    for r in rows.iter().filter(|r| {
-        r.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK && r.name.contains('.') && member_path_eq(r.name, path)
-    }) {
+    for r in rows
+        .iter()
+        .filter(|r| r.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK && r.name.contains('.') && same(r.name))
+    {
         let n = usize::from(r.array_len.max(1));
         if e < n {
             return u8::try_from(usize::from(r.binding) + e).ok();
