@@ -6,13 +6,13 @@
 #
 #   <column> | <scene info string> | <the text after "glmark2-picture: <scene>: ">
 #
-# A row may end with its provenance, " | <8-hex commit> | records/<board>/<name>": the
-# origin/main commit of the image and the record (gitignored, on the machine that made it)
-# the row was read from (tools/cts/glmark2-pictures-column.py, which also writes the imx8mp
+# A row may end with its provenance, " | <8-hex commit> | <record>": the origin/main commit
+# of the image and the record (records/<board>/<name>, gitignored, on the machine that made
+# it; or a committed slice, tools/cts/log/<slice>) the row was read from (tools/cts/glmark2-pictures-column.py, which also writes the imx8mp
 # header from these fields). A row without them is from an older run named in its header.
 #
 # The column is the board the run was made on (am62p, pi4, imx8mp; mali, the NanoPC-T6's
-# Mali-G610 under its Armbian), or host (the host harness, tools/hostharness/glmark2). The
+# Mali-G610 under its Armbian; mp2, the STM32MP257F-DK), or host (the host harness, tools/hostharness/glmark2). The
 # value is a glmark2 image's picture line
 # (driver/docs/glmark2.md, "The picture value"); `common-tally.py --gm-picture-lines
 # <console> <column>` prints a console's lines in this form. A board's picture is judged
@@ -249,6 +249,40 @@ ok3572 | [function] fragment-complexity=medium:fragment-steps=5 | 800x600; probe
 ok3572 | [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5 | 800x600; probes c 000000ff, tl 000000ff, tr 424242ff, bl 5e5e5eff, br 9e9e9eff; crc16 e68a, crc16q 142d; mean 56 56 56; black no | 6ca37a73 | records/ok3572-c/gm-dumps-6ca37a73/20261228-0501-gm31-loop-ea44e92f
 ok3572 | [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5 | 800x600; probes c 000000ff, tl 000000ff, tr 424242ff, bl 5e5e5eff, br 9e9e9eff; crc16 304a, crc16q 4b1d; mean 56 56 56; black no | 6ca37a73 | records/ok3572-c/gm-dumps-6ca37a73/20261228-0503-gm32-loop-bd8c180a
 ok3572 | [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5 | 800x600; probes c 000000ff, tl 000000ff, tr 424242ff, bl 5e5e5eff, br 9e9e9eff; crc16 24ff, crc16q 0b7e; mean 55 55 55; black no | 6ca37a73 | records/ok3572-c/gm-dumps-6ca37a73/20261228-0506-gm33-loop-bdd56b33
+# mp2: the STM32MP257F-DK (Vivante GCNANOULTRA31_VIP2), pictures looked at by eye on the HDMI output (NanoKVM frames) of the glmark2-es2 run of origin/main b5b51ed7, slice tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7 (a verdict a scene in its cases.tsv). Each row's line is from the console of the boot in which its scene was looked at: supp9.console.txt, the second boot, for scenes 5-10, 12, 14 and 15 of the table's order, console.txt for the other 24. The probes are framebuffer values, alpha ff.
+mp2 | [build] use-vbo=false | 800x600; probes c a1a1a1ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 065a, crc16q b4e7; mean 12 12 12; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [build] use-vbo=true | 800x600; probes c a3a3a3ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 e4a3, crc16q 8a1f; mean 12 12 12; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [texture] texture-filter=nearest | 800x600; probes c 2b2d2dff, tl 181a1aff, tr 000000ff, bl 040404ff, br 000000ff; crc16 0f98, crc16q 4ab5; mean 14 14 14; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [texture] texture-filter=linear | 800x600; probes c 2c2d2eff, tl 1a1b1cff, tr 000000ff, bl 050404ff, br 000000ff; crc16 3c74, crc16q dfdf; mean 14 14 14; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [texture] texture-filter=mipmap | 800x600; probes c 343534ff, tl 1d1e1eff, tr 000000ff, bl 050505ff, br 000000ff; crc16 6170, crc16q 8db3; mean 14 14 14; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [shading] shading=gouraud | 800x600; probes c 0000c7ff, tl 000000ff, tr 00006dff, bl 00000aff, br 000096ff; crc16 0154, crc16q 4359; mean 0 0 17; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [shading] shading=blinn-phong-inf | 800x600; probes c 1919baff, tl 000000ff, tr 000000ff, bl 191923ff, br 19198dff; crc16 bb8d, crc16q a0b4; mean 5 5 18; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [shading] shading=phong | 800x600; probes c 0505a2ff, tl 000000ff, tr 000000ff, bl 050584ff, br 0505beff; crc16 dfa3, crc16q de46; mean 1 1 28; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [shading] shading=cel | 800x600; probes c 009900ff, tl 000000ff, tr 000000ff, bl 009900ff, br 009900ff; crc16 1650, crc16q f20c; mean 0 25 0; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [bump] bump-render=high-poly | 800x600; probes c a2a2a2ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 717b, crc16q 65ea; mean 15 15 15; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [bump] bump-render=normals | 800x600; probes c a8a8a8ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 08bc, crc16q c01b; mean 15 15 15; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [bump] bump-render=height | 800x600; probes c 919191ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 d03b, crc16q 9a58; mean 15 15 15; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [effect2d] kernel=0,1,0;1,-4,1;0,1,0; | 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 00e6, crc16q e900; mean 0 0 1; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1; | 800x600; probes c ffffffff, tl ffffffff, tr ffffffff, bl ffffffff, br ffffffff; crc16 4311, crc16q c3f1; mean 231 233 221; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [pulsar] light=false:quads=5:texture=false | 800x600; probes c 780b73ff, tl 670a16ff, tr 000000ff, bl 000000ff, br 7c1b4aff; crc16 eb21, crc16q 272f; mean 43 30 42; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4 | 800x600; probes c ffffffff, tl 919191ff, tr c0c0c0ff, bl ffffffff, br ffffffff; crc16 62df, crc16q ec92; mean 205 211 190; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [desktop] effect=shadow:windows=4 | 800x600; probes c ffffffff, tl 919191ff, tr c0c0c0ff, bl ffffffff, br ffffffff; crc16 3917, crc16q efaa; mean 202 207 187; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map | 800x600; probes c f9fcfeff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 1ece, crc16q 3170; mean 45 59 67; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata | 800x600; probes c ffffffff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 8f0f, crc16q 9373; mean 44 58 66; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map | 800x600; probes c b4d9f0ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 2166, crc16q 39b7; mean 42 57 65; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [ideas] speed=duration | 800x600; probes c 2b223cff, tl 010101ff, tr 010101ff, bl 000000ff, br 010101ff; crc16 45eb, crc16q e1db; mean 5 4 7; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [jellyfish] <default> | 800x600; probes c 3a354fff, tl 578ef9ff, tr 7d762eff, bl 3358c8ff, br 3358c8ff; crc16 b28c, crc16q 63a3; mean 69 101 189; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [terrain] <default> | 800x600; probes c 7f8e1fff, tl 535412ff, tr 728a20ff, bl 6e7c1bff, br 8eb91eff; crc16 a2da, crc16q 5f2f; mean 119 129 45; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [shadow] <default> | 800x600; probes c a0a0a0ff, tl 000000ff, tr 000000ff, bl 4c4c4cff, br 4c4c4cff; crc16 4b79, crc16q afab; mean 34 34 34; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [refract] <default> | 800x600; probes c 4d3662ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 1669, crc16q 2eee; mean 24 20 32; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [conditionals] fragment-steps=0:vertex-steps=0 | 800x600; probes c 000000ff, tl 030303ff, tr 000000ff, bl 000000ff, br f9f9f9ff; crc16 3e52, crc16q b7e2; mean 54 54 54; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [conditionals] fragment-steps=5:vertex-steps=0 | 800x600; probes c 000000ff, tl 000000ff, tr c1c1c1ff, bl eaeaeaff, br 474747ff; crc16 fbe4, crc16q e437; mean 48 48 48; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [conditionals] fragment-steps=0:vertex-steps=5 | 800x600; probes c 000000ff, tl 000000ff, tr fdfdfdff, bl fefefeff, br f9f9f9ff; crc16 f80f, crc16q 6bff; mean 54 54 54; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [function] fragment-complexity=low:fragment-steps=5 | 800x600; probes c 000000ff, tl 000000ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 bf9d, crc16q 8e2e; mean 54 54 54; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [function] fragment-complexity=medium:fragment-steps=5 | 800x600; probes c 000000ff, tl 080808ff, tr 000000ff, bl 626262ff, br 868686ff; crc16 6e7b, crc16q 906b; mean 52 52 52; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5 | 800x600; probes c 000000ff, tl 080808ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 7f43, crc16q 8a9a; mean 53 53 53; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5 | 800x600; probes c 000000ff, tl 080808ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 cf61, crc16q 23ac; mean 56 56 56; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
+mp2 | [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5 | 800x600; probes c 000000ff, tl 080808ff, tr 2c2c2cff, bl 626262ff, br 868686ff; crc16 14c2, crc16q 6195; mean 53 53 53; black no | b5b51ed7 | tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7
 # animated <column> | <scene>: a scene sampled at its last frame, whose probes move between runs
 # (docs/notes/ok3572-glmark2-pictures-by-eye.md). It is judged by what is stable: the size, not being
 # black where the reference is not, and the mean within the tolerance; its probes are not judged.
@@ -259,3 +293,17 @@ animated ok3572 | [buffer] columns=200:interleave=false:update-dispersion=0.9:up
 animated ok3572 | [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map
 animated ok3572 | [jellyfish] <default>
 animated ok3572 | [terrain] <default>
+# animated mp2, by the same rule. Of the nine scenes with a line in both boots of the slice (console.txt,
+# supp9.console.txt) every probe and mean is within the tolerance between the boots, so none of
+# them is here. The others have one DK line; the ones here draw by elapsed time and their probes
+# have moved beyond the tolerance between two runs of one commit on another board (committed
+# slices 2026-12-27-am62p-glmark2-ec2da300-*, 2026-12-23-am62p-glmark2-11544520-*,
+# 2026-12-2[34]-x2-glmark2-0e958d2a*, the ok3572 rows above for jellyfish).
+animated mp2 | [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4
+animated mp2 | [desktop] effect=shadow:windows=4
+animated mp2 | [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map
+animated mp2 | [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata
+animated mp2 | [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map
+animated mp2 | [jellyfish] <default>
+animated mp2 | [terrain] <default>
+animated mp2 | [refract] <default>
