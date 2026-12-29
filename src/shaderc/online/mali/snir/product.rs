@@ -644,8 +644,11 @@ pub(super) fn at_ssa_keyed<'r, 'a>(
     super::remove_dead_variables::remove_dead_variables(&mut sh, mode::FUNCTION_TEMP | mode::SHADER_TEMP)?;
     /* the translation's and the two passes' dead entries go before the
      * tables are packed (most of what the translation made: a value it
-     * builds per reader and removes again) */
-    sh.sweep();
+     * builds per reader and removes again), however few: lower_vars_to_ssa
+     * gives the entries of what it removes to what it makes
+     * (Shader::instr_discard), so fewer than half may be dead while they
+     * still take much of the tables */
+    sh.sweep_dead();
     // SAFETY: the two passes return no data of their own.
     unsafe { sh.compact(mark) }?;
     Ok(sh)

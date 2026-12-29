@@ -1276,6 +1276,38 @@ pub struct Shader<'r, 'a> {
     /// places and capacities there ([`Shader::tables_sig`]); `(0, 0, 0)`
     /// before one.
     packed: (usize, usize, u64),
+    /// The entries of the instructions a pass discarded for good
+    /// ([`Shader::instr_discard`]), which the next creations take before
+    /// the tables grow; empty outside such a pass.
+    freed: Freed,
+}
+
+/// The heads of the free lists of [`Shader::instr_discard`]: an
+/// instruction's entry chained through its `next`, a def's through its
+/// `instr`, a single source's and the first of a pair of adjacent
+/// sources' through its `next_src`, each ending at NONE. A discarded
+/// entry is unlinked and named by no live entry, so [`Shader::sweep`]
+/// drops it like any dead one.
+#[derive(Clone, Copy)]
+struct Freed {
+    instr: InstrId,
+    def: DefId,
+    src: SrcId,
+    pair: SrcId,
+    /// The instruction whose sources are being appended, the entry its
+    /// next source takes and how many such entries are left
+    /// (`Shader::src_run`).
+    run: (InstrId, SrcId, u16),
+}
+
+impl Freed {
+    const NONE: Freed = Freed {
+        instr: InstrId::NONE,
+        def: DefId::NONE,
+        src: SrcId::NONE,
+        pair: SrcId::NONE,
+        run: (InstrId::NONE, SrcId::NONE, 0),
+    };
 }
 
 /// The blocks at the ends of an `if`'s lists.

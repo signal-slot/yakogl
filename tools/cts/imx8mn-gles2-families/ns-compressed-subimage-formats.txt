@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# ns-compressed-subimage-formats: an i.MX 8M Nano EVK (GC7000UL rev 0x6203,
+# vivante-imx8mn) dEQP-GLES2 cause family (tools/cts/slices.py families), from
+# the first whole tree, 2026-12-27-imx8mn-gles2-6a32cc26.
+#
+# Kind: the platform's answer, not a Fail. dEQP's own NotSupported
+# (es2fNegativeTextureApiTests.cpp getCompressedTexSubImage2DFormat): the
+# compressedtexsubimage2d_* cases look only for an S3TC DXT1 or a PVRTC format
+# in GL_COMPRESSED_TEXTURE_FORMATS. The build lists neither
+# (src/gl/texture.rs stored_compressed_formats, COMPRESSED_FORMATS; read by
+# src/gl/state.rs GL_NUM_COMPRESSED_TEXTURE_FORMATS), so no format is left to
+# test.
+# X2: the same names and message (tools/cts/log/2026-12-24-x2-gles2-d5fbcede-b,
+# measured on the Armadillo-X2).
+# Issue: #7.
+dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_*	^No suitable compressed formats found
