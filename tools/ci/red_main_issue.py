@@ -18,7 +18,9 @@ GITHUB_SERVER_URL, GITHUB_API_URL). It
 2. finds the last green run of the workflow that is running (--workflow; by
    default the file of GITHUB_WORKFLOW_REF, gate.yml without it: main-watch.yml
    is judged against its own green runs) on main and lists the commits between
-   its commit and this one;
+   its commit and this one; for a scheduled or dispatched run (GITHUB_EVENT_NAME)
+   the last green one of those events: a green push run of the gate ran only
+   the rows its landings reached and no clippy row (docs/ci.md, section 10);
 3. comments on the open issue labelled LABEL when there is one (the red
    episode already has its issue), and opens one titled `main red: <rows>`,
    labelled LABEL and `bug` (the farm takes an open `bug` issue as a fix task,
@@ -49,6 +51,7 @@ LABEL = "nightly-red"
 LABELS = (LABEL, "bug")
 WORKFLOW = "gate.yml"
 BRANCH = "main"
+FULL_EVENTS = ("schedule", "workflow_dispatch")  # the gate's runs of every row
 TITLE_ROWS = 3  # rows named in the title; the body names them all
 MAX_COMMITS = 100
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -169,15 +172,21 @@ class Api:
     def r(self, rest):
         return f"/repos/{self.repo}{rest}"
 
-    def last_green(self, run_id, workflow=WORKFLOW):
+    def last_green(self, run_id, workflow=WORKFLOW, event=""):
         """The newest successful run of `workflow` on main other than this one:
-        (sha, run URL), or None."""
-        got = self.http("GET", self.r(f"/actions/workflows/{workflow}/runs"),
-                        {"branch": BRANCH, "status": "success", "per_page": 30})
-        for run in (got or {}).get("workflow" "_runs", []):
-            if str(run.get("id")) != str(run_id) and run.get("event") != "pull_request":
-                return run["head_sha"], run.get("html_url", "")
-        return None
+        (sha, run URL), or None. For a run of FULL_EVENTS, the newest of those."""
+        runs = []
+        for only in FULL_EVENTS if event in FULL_EVENTS else (None,):
+            query = {"branch": BRANCH, "status": "success", "per_page": 30}
+            if only:
+                query["event"] = only
+            got = self.http("GET", self.r(f"/actions/workflows/{workflow}/runs"), query)
+            runs += [r for r in (got or {}).get("workflow" "_runs", [])
+                     if str(r.get("id")) != str(run_id) and r.get("event") != "pull_request"
+                     and only in (None, r.get("event"))]
+        if event in FULL_EVENTS:
+            runs.sort(key=lambda r: r["id"], reverse=True)
+        return (runs[0]["head_sha"], runs[0].get("html_url", "")) if runs else None
 
     def commits_between(self, base, head):
         """The commits after `base` up to `head`, oldest first: (sha, subject)."""
@@ -316,7 +325,7 @@ def run(api, env, job_status, log_path):
     fails, gaps, summary = failed_rows(text)
     cut = job_status == "cancelled"
     steps = [] if cut or fails or gaps else api.failed_steps(env["run_id"])
-    green = api.last_green(env["run_id"], env.get("workflow") or WORKFLOW)
+    green = api.last_green(env["run_id"], env.get("workflow") or WORKFLOW, env.get("event", ""))
     commits = api.commits_between(green[0], env["sha"]) if green and green[0] != env["sha"] else []
     if cut:
         body = cancelled_body(env, finished_ok(text), fails, gaps, summary, green, commits, log_found)
@@ -347,6 +356,7 @@ def env_of():
         sys.exit(f"red_main_issue: {', '.join(missing)} not set")
     env["server"] = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
     env["api"] = os.environ.get("GITHUB_API_URL", "https://api.github.com")
+    env["event"] = os.environ.get("GITHUB_EVENT_NAME", "")
     env["workflow"] = workflow_of(os.environ.get("GITHUB_WORKFLOW_REF", ""))
     return env
 

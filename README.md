@@ -332,7 +332,7 @@ cargo test -p yakogl-tools                              # the host tools
 taste.** `tools/check.sh` is the gate: the formatter, clippy with
 `--all-targets`, and the suite in every feature set declared in `check.rows`,
 exiting non-zero on any of them. The CI runs it
-(`.github/workflows/gate.yml`, on every pull request and nightly on main);
+(`.github/workflows/gate.yml`, on every pull request, every push to main and nightly);
 locally you run the tests you added or changed and `cargo fmt --check` on the
 files you touched; the pull request's CI gate is the check
 (`CONTRIBUTING.md`). A build that already prints one warning is a build where the next real warning is invisible -- which is how three
