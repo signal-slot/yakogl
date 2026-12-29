@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-28-pi5-gltest-e2ca75f9-C: tools/board.sh pi5 run of the gl_test image built by tools/cts/common-images.sh --cases with the record knob (list C); what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=pi5
+set=gltest
+commit=e2ca75f98258b976809548014a284bd3a87afb0a
+date=2026-12-28
+result=cases
+listed=all
+scope=gl_test cases 209,210,211,212,213,214,216,217,218,219,221,222,223,224,225,226,227,228,229,230,231,232,233,234,235,236,237,238,239,240,241,242,243,244,245,246,247,249,250,251,252,253,254,255,256,257,258,259,260,261,262,263,264,265,266,267 (CONFIG_V3D_GL_TEST_CASES from common-images.sh --cases, on one context; CONFIG_V3D_GL_TEST_RECORD_AT_S=180, CONFIG_V3D_GL_TEST_HOLD_S=290) through src/v3d's 7.1 table (CONFIG_YAKOGL_GPU_V3D71, gpu-v3d71)

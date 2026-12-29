@@ -58,11 +58,14 @@ pub const FAU_MAX_WORDS: usize = 128;
 /// [`select_fau_page`]); the layout's 128 words are pages 0 and 1.
 pub const FAU_PAGE_WORDS: usize = 64;
 
-/// The words of the uniform block [`push_ubo`] reads (Mesa's
-/// `MAX_UBO_WORDS`, bi_opt_push_ubo.c:37, is 4096): a word read past them
-/// is [`MaliError::UboRowsFull`]. The block's loads share no word, so they
-/// are at most this many (select.rs `UboLayout::from_loads`).
-pub const UBO_WORDS: usize = 512;
+/// The words of the uniform block [`push_ubo`] reads: Mesa's
+/// `MAX_UBO_WORDS` (bi_opt_push_ubo.c:37, `65536 / 16`), the words
+/// `bi_analyze_ranges` keeps a range for (:79-80). A word read past them
+/// is [`MaliError::UboRowsFull`]; Mesa skips its load, which then stays an
+/// `LD_PKA`, but the block of a GLES2 program ends within them. The
+/// block's loads share no word, so they are at most this many (select.rs
+/// `UboLayout::from_loads`).
+pub const UBO_WORDS: usize = 65536 / 16;
 
 /// `pan_fau_layout` (panfrost/compiler/pan_compiler.h).
 #[derive(Clone, Copy, Debug)]

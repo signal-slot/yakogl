@@ -37,9 +37,18 @@
 //! argument; [`user_calls::expand`](super::user_calls::expand) gives it a
 //! run of locals named `lowerp` ([`LowRun`]) and makes the statements.
 //!
+//! An argument that is a uniform structure or an element of a uniform
+//! array of them (`shade(u_lights[i], n)`) is the same copy: the front end
+//! stores each member's row, at a run-time index a select among the
+//! elements' rows, as `Light l = u_lights[i];` does. [`copy_values`] is
+//! what each member's store reads, which moves to the parameter's place
+//! with it, and aggregate_uniform.rs makes the copy of the element's
+//! dereference (the index evaluated once, there).
+//!
 //! Refused by name: a parameter that is no structure and no array of
 //! scalars or vectors, a copy whose other side is no whole slot of a
-//! local (a uniform structure passed by value), and a structure argument
+//! local and no uniform structure's member (a constructor passed by
+//! value), an index a later argument writes, and a structure argument
 //! with a 16-bit slot.
 
 use super::*;
@@ -122,6 +131,10 @@ pub(super) fn low_argument(
             (1, _, Some(&Op::StoreLocal { local, .. })) => Some(local),
             _ => None,
         };
+    /* a uniform structure's members: a structure is 32-bit */
+    if copy_in.first().is_some_and(|&(v, _)| !matches!(m.instrs.get(v as usize), Some(Op::LoadLocal { .. }))) {
+        return Ok(None);
+    }
     let mut base = None;
     let mut any = false;
     let mut all = true;
@@ -149,10 +162,20 @@ pub(super) fn low_argument(
     }
 }
 
+/// Whether the value `v` is a member of a uniform structure: its row, or
+/// a select among the rows of an array's elements at a run-time index.
+fn uniform_member(m: &Module<'_>, v: ValueId) -> bool {
+    match m.def(v) {
+        Some(Op::LoadUniform { .. }) => true,
+        Some(Op::Alu(AluOp::Bcsel, _)) => m.origin_of(v) == Some(Origin::Index),
+        _ => false,
+    }
+}
+
 /// The copy of the argument to the parameter of `slots` locals from
 /// `first`, among the call `c`'s arguments (the nodes before `at_body` of
-/// its list): each slot's read of the argument's slot and its store, in
-/// the slots' order.
+/// its list): each slot's value (a read of the argument's slot, or of a
+/// uniform structure's member) and its store, in the slots' order.
 pub(super) fn copy_in<'a>(
     m: &Module<'_>,
     arena: &Arena<'a>,
@@ -183,13 +206,62 @@ pub(super) fn copy_in<'a>(
             })
             .ok_or_else(bad)?;
         let Op::StoreLocal { src, .. } = m.instrs[store as usize] else { return Err(bad()) };
-        let Some(&Op::LoadLocal { index: None, .. }) = m.def(src.val) else { return Err(bad()) };
+        if !matches!(m.def(src.val), Some(Op::LoadLocal { index: None, .. })) && !uniform_member(m, src.val) {
+            return Err(bad());
+        }
         if !here(src.val.0) || src.val.0 >= store {
             return Err(bad());
         }
         *pair = (src.val.0, store);
     }
     Ok(pairs)
+}
+
+/// The values the copy `pairs` ([`copy_in`]) of the call `c` stores, with
+/// everything of the call's arguments they are made of, as (value, slot):
+/// what goes to the parameter's place with the slot's store, in order, a
+/// value several slots read with the first of them.
+pub(super) fn copy_values<'a>(
+    m: &Module<'_>,
+    arena: &Arena<'a>,
+    c: &UserCall<'_>,
+    pairs: &[(u32, u32)],
+) -> Result<AVec<'a, (u32, u32)>, PassError> {
+    let mut all: AVec<'a, (u32, u32)> = AVec::new();
+    for (j, &(value, _)) in pairs.iter().enumerate() {
+        let start = all.len();
+        all.push(arena, (value, j as u32)).map_err(oom)?;
+        let mut k = start;
+        while k < all.len() {
+            let v = all[k].0;
+            k += 1;
+            let op = m.instrs[v as usize];
+            match op {
+                Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::ConstI32(_) | Op::ConstF32(_) | Op::Alu(..) => {}
+                /* the argument's own slot */
+                Op::LoadLocal { index: None, .. } if v == value => {}
+                /* an index, read later than the source has it: no store
+                 * between */
+                Op::LoadLocal { local, index: None, .. } => {
+                    let written = |op: &Op| matches!(*op, Op::StoreLocal { local: l, .. } if l == local);
+                    if m.instrs[v as usize..c.body as usize].iter().any(written) {
+                        return Err(shape("a parameter's argument at an index a later argument writes"));
+                    }
+                }
+                _ => return Err(shape("a uniform structure passed at an index of another kind of value")),
+            }
+            let mut full = Ok(());
+            op.for_each_src(|s| {
+                let x = s.val.0;
+                if (c.start..c.body).contains(&x) && !all.as_slice().iter().any(|a| a.0 == x) && full.is_ok() {
+                    full = all.push(arena, (x, j as u32)).map_err(oom);
+                }
+            });
+            full?;
+        }
+        all.as_mut_slice()[start..].sort_unstable();
+    }
+    Ok(all)
 }
 
 /// The copy back of the parameter of `slots` locals from `first` after

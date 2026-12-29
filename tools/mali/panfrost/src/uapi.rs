@@ -4,9 +4,18 @@
 // SPDX-FileCopyrightText: 2019 Collabora Ltd.
 // SPDX-FileCopyrightText: 1999 Precision Insight, Inc.
 // SPDX-FileCopyrightText: 2000 VA Linux Systems, Inc.
-// Transcribed from Mesa 26.2.1 include/drm-uapi/panfrost_drm.h (MIT) and, for
-// the DRM core ioctls, Mesa 26.2.1 include/drm-uapi/drm.h (MIT). The upstream
-// part stays under its licence (LICENSES/MIT.txt); our changes are Apache-2.0.
+// Upstream: Mesa 26.2.1 include/drm-uapi/panfrost_drm.h (the structures, the
+//    ioctl numbers and the constants this crate uses)
+// Upstream: Mesa 26.2.1 include/drm-uapi/drm.h (the DRM core ioctls)
+// Upstream-Copyright: Copyright © 2014-2018 Broadcom (panfrost_drm.h)
+// Upstream-Copyright: Copyright © 2019 Collabora ltd. (panfrost_drm.h)
+// Upstream-Copyright: Copyright 1999 Precision Insight, Inc., Cedar Park, Texas.
+//    (drm.h)
+// Upstream-Copyright: Copyright 2000 VA Linux Systems, Inc., Sunnyvale,
+//    California. (drm.h)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! The panfrost uAPI: the structures and ioctl numbers this crate uses.
 //!
 //! Each item names its line in Mesa 26.2.1's `panfrost_drm.h` (the header

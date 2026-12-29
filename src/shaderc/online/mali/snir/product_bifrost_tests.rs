@@ -19,7 +19,7 @@ use std::vec;
 use std::vec::Vec;
 
 use super::super::fau::FauWord;
-use super::product_bifrost::{compile_pair, BiPush, BifrostProgram};
+use super::product_bifrost::{compile_pair, BiPush, BifrostProgram, VsVarying, VERT_ATTRIB_GENERIC0};
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::mali_codegen::Sources;
 use crate::shaderc::online::store;
@@ -45,15 +45,6 @@ pub(super) fn compile(vs: &str, fs: &str) -> Result<BifrostProgram, String> {
 /// constants' (a fragment shader's first slot, r g b a).
 fn sysval_words(slots: u16, words: u16) -> Vec<BiPush> {
     (0..words).flat_map(|c| (0..slots).map(move |s| BiPush::Sysval { offset: 16 * s + 4 * c })).collect()
-}
-
-/// jm_ref/uniforms.vert reads a column of mvp at a run-time index, which
-/// the shared front end does not translate yet: refused by name (the
-/// scene is `REFUSED` in the driver half's tests/gl_ref.rs).
-#[test]
-fn a_matrix_column_at_a_run_time_index_is_refused() {
-    let e = compile(&jm_ref("uniforms.vert"), &jm_ref("uniforms.frag")).expect_err("refused");
-    assert!(e.contains("a select of a run-time index"), "{e}");
 }
 
 /// jm_ref/gl/uniform_array.{vert,frag}, whose frame the driver half's
@@ -118,4 +109,305 @@ fn sampling_programs_read_index_0() {
             "{v} {f}"
         );
     }
+}
+
+/// Mesa 26.2.1's programs of jm_ref/gl's point scenes on the G31, as
+/// tools/mali/gl_ref.py draws them with --prim points on the drm-shim
+/// (BIFROST_MESA_DEBUG=shaders): each program's bytes, its clauses as
+/// pandecode's trace of the draw holds them (tools/mali/bir_refs.py
+/// `program_bytes`), in hex: psiz.vert (a size from an attribute),
+/// pointsize16.vert (a constant size) and pointcoord.frag (gl_PointCoord).
+const MESA_PSIZ_VS: [&str; 6] = [
+    "4a000020021ccb8023e000c0080880102b0000304018cb80038001c088088030204000005c18cb80bf0000180611d458",
+    "44000000000000700c0030e0080800c0284000304018cb80a30004c0180080112100c32028c007209065071084300432",
+    "01004100864006209065070864d901246182002008000b0090650f1484400058c980410008000b009065070064d90100",
+    "5e0080418a19cb80237a0200000000474a000020021ccb8023e100c0080080104e000020021ccb80232100c0a8088030",
+    "2940003040400900906507c098008011204000005c18cb809b0000208e62d858440000f803000010040030e0889800c0",
+    "4e000020021ccb80232200c0880880304e0086410a1ecb80237a020000008001",
+];
+const MESA_PSIZ16_VS: [&str; 6] = [
+    "4a000020021ccb8023e000c0080880102b0000304018cb80038001c088088030204000005c18cb80bf0000180611d458",
+    "44000000000000700c0030e0080800c0284000304018cb80a30004c0180080112100c30028c007209065070080300432",
+    "01004120864006209065070864d901246180820008000b0090650f0480400058c982412008000b009065070064d90100",
+    "5e0082418a19cb80237a0200000000474e000020021ccb80232100c008088030294000004418cb80b76507c068008011",
+    "03008300021bcb8023620200000000c0710000000000001804000000000000404e000020021ccb80232200c018008010",
+    "4a000020021ccb8023e100c0680880304e008200021ecb80237a020060008001",
+];
+const MESA_POINTCOORD_FS: [&str; 3] = [
+    "4a0000004418cb8097a204c04c00426829403c1f6828a6a0926507c08c0f464b030541c00b18cb80c33f0200000000c0",
+    "71000000000000c003000000000000302b00302c861ecb802380050004004002210000005838a6a092654700005ec058",
+    "4400000000000000000030e060a900c0",
+];
+
+fn unhex(parts: &[&str]) -> Vec<u8> {
+    let s: String = parts.concat();
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+}
+
+/// `code` is Mesa's clauses `want`, then the zero bytes of the
+/// instruction prefetch's padding (`bi_pack`'s tail) and nothing else.
+fn is_mesa_s(code: &[u8], want: &[&str]) -> bool {
+    let want = unhex(want);
+    code.len() >= want.len() && code[..want.len()] == want[..] && code[want.len()..].iter().all(|&b| b == 0)
+}
+
+/// gl_PointSize below arch 9: a vertex shader writing it has no IDVS pair
+/// (`bi_should_idvs`, bifrost_nir.c:1181-1184), so the link compiles the
+/// one program (Variant::None), with gl_PointSize its point size record;
+/// gl_PointCoord is a special varying load (LD_VAR_SPECIAL, no record).
+/// The bytes are Mesa's.
+#[test]
+fn point_programs_are_mesa_s() {
+    for (v, want_vs) in [("psiz.vert", &MESA_PSIZ_VS[..]), ("gl/pointsize16.vert", &MESA_PSIZ16_VS[..])] {
+        let p = compile(&jm_ref(v), &jm_ref("gl/pointcoord.frag")).unwrap_or_else(|e| panic!("{v}: {e}"));
+        assert!(!p.vs.idvs && p.vs.secondary.is_none(), "{v}: one program");
+        assert!(is_mesa_s(&p.vs.stage.code, want_vs), "{v}: vertex bytes");
+        assert!(p.vs.varyings.iter().any(|x| matches!(x, VsVarying::PointSize)), "{v}: the point size record");
+        assert!(is_mesa_s(&p.fs.stage.code, &MESA_POINTCOORD_FS), "{v}: fragment bytes");
+    }
+}
+
+/// tools/mali/testdata/v7/texc: dEQP-GLES2 pairs whose look-ups
+/// `bi_lower_tex` makes a TEXC with staging words (an explicit LOD in a
+/// vertex shader, 2D, projective and cube; a bias), which the product's
+/// scan of the look-ups refused while it read the descriptor from the
+/// staging vector (the last source) instead of source 2. Each compiles,
+/// its programs are Mesa's bytes and each stage's texture count is Mesa's
+/// (tools/mali/texc_refs.py, which drew them on the G31 drm-shim).
+#[test]
+fn texc_look_ups_are_mesa_s() {
+    programs_are_mesa_s("texc");
+}
+
+/// tools/mali/testdata/v7/pairs: programs the arch-7 path does something
+/// for past the compile, each Mesa's bytes from its sources
+/// (tools/mali/texc_refs.py --dir pairs): gl_FragCoord's z and w
+/// (LD_VAR_SPECIAL), fragment uniforms the link moves into the vertex
+/// shader, and gl_FragData at a run-time index (from_ir/vars.rs `frag_data_index`),
+/// whose program blends Mesa's 8 draw buffers.
+#[test]
+fn pairs_are_mesa_s() {
+    programs_are_mesa_s("pairs");
+}
+
+/// tools/mali/testdata/v7/compare_order: comparisons in an `if`'s condition
+/// whose operands are 32-bit reads of 16-bit variables (`int(n) > int(m)`):
+/// the operands' temporaries are assigned in GLSL's operand order, each
+/// before it is read (from_ir/int_bool.rs `reorder`).
+#[test]
+fn compared_operands_keep_their_temporaries() {
+    programs_are_mesa_s("compare_order");
+}
+
+/// tools/mali/testdata/v7/column: a matrix uniform's column at a run-time
+/// index, and its component at one; `mvp` is jm_ref/uniforms.{vert,frag},
+/// which reads `mvp[int(col.w)]`.
+#[test]
+fn matrix_columns_at_a_run_time_index_are_mesa_s() {
+    programs_are_mesa_s("column");
+}
+
+fn testdata_pair(name: &str) -> BifrostProgram {
+    let read = |ext: &str| testdata_v7_text(&format!("pairs/{name}.{ext}"));
+    compile(&read("vert"), &read("frag")).unwrap_or_else(|e| panic!("{name}: {e}"))
+}
+
+/// The fragment uniforms the link moved into the vertex shader, by where
+/// each block has them: past the vertex shader's own block at a multiple
+/// of four dwords (moved_beside_uniforms: u_mvp and u_bias are its dwords
+/// 0-16; u_scale is the fragment block's second row, u_add an array of
+/// three after it); a uniform that stays is not named, and a program none
+/// moved in has an empty table.
+#[test]
+fn moved_uniforms_name_both_blocks() {
+    let at = |n: &str| -> Vec<(u16, u16, u16)> {
+        testdata_pair(n).vs.moved.iter().map(|r| (r.vs_dword, r.fs_dword, r.dwords)).collect()
+    };
+    assert_eq!(at("const_float_input_fragment"), [(0, 0, 1)]);
+    assert_eq!(at("ce_array_fragment"), [(0, 0, 1)]);
+    assert_eq!(at("moved_beside_uniforms"), [(28, 8, 3)]);
+    assert_eq!(at("fragcoord_xyz"), []);
+}
+
+/// Every pair of `tools/mali/testdata/v7/<dir>` compiles to Mesa's bytes
+/// and texture counts.
+fn programs_are_mesa_s(dir: &str) {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata/v7").join(dir);
+    let read = |n: &str, ext: &str| std::fs::read_to_string(dir.join(format!("{n}.{ext}")));
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".vert").map(String::from))
+        .collect();
+    names.sort();
+    assert!(!names.is_empty());
+    for n in &names {
+        let p = compile(&read(n, "vert").unwrap(), &read(n, "frag").unwrap()).unwrap_or_else(|e| panic!("{n}: {e}"));
+        let code = |v: &str| read(n, &format!("{v}.code")).unwrap_or_else(|e| panic!("{n}.{v}.code: {e}"));
+        assert!(is_mesa_s(&p.fs.stage.code, &[code("fs").trim()]), "{n}: fragment bytes");
+        let pos = code("vs.position");
+        let pos = pos.trim();
+        let vs = &p.vs.stage.code;
+        match (p.vs.secondary, read(n, "vs.varying.code")) {
+            (Some((off, _, _)), Ok(var)) => {
+                let off = off as usize;
+                assert!(is_mesa_s(&vs[..off], &[pos]), "{n}: position bytes");
+                assert!(is_mesa_s(&vs[off..], &[var.trim()]), "{n}: varying bytes");
+            }
+            (None, Ok(var)) if var.trim().is_empty() => assert!(is_mesa_s(vs, &[pos]), "{n}: position bytes"),
+            (s, v) => panic!("{n}: varying program {s:?} against Mesa's {v:?}"),
+        }
+        let count = |t: u64| u64::BITS - t.leading_zeros();
+        let want = read(n, "textures").unwrap();
+        let got = std::format!("vs {}\nfs {}\n", count(p.vs.stage.textures), count(p.fs.stage.textures));
+        assert_eq!(got, want, "{n}: texture counts");
+    }
+}
+
+/// The ES 2.0 magnification switch (3.7.8, c = 0.5 with mag LINEAR and min
+/// NEAREST_MIPMAP_*) of dEQP-GLES2's vertex look-ups, 2D and cube: under
+/// the sampler-state key of their binding the program is, byte for byte,
+/// Mesa's for the same source with the remap written in it (`0.5 >= u_lod
+/// ? -1.0 : u_lod`, testdata/v7/texc `*_lod_switch`); under no key, or
+/// another binding's, Mesa's for the source as it is. The rest of the
+/// record does not move.
+#[test]
+fn a_keyed_vertex_look_up_switches_to_magnification_at_one_half() {
+    use crate::shaderc::{set_compile_lod_key, LodKey};
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata/v7/texc");
+    let read = |f: String| std::fs::read_to_string(dir.join(&f)).unwrap_or_else(|e| panic!("{f}: {e}"));
+    let _serial = store::test_lock();
+    for n in ["vertex_2d_lod", "vertex_cube_lod"] {
+        let (v, f) = (read(format!("{n}.vert")), read(format!("{n}.frag")));
+        let compiled = |mag_switch: u32| {
+            let old = set_compile_lod_key(LodKey { mag_switch, ..LodKey::NONE });
+            let p = compile(&v, &f);
+            set_compile_lod_key(old);
+            p.unwrap_or_else(|e| panic!("{n}, key {mag_switch}: {e}"))
+        };
+        let plain = compiled(0);
+        for (key, mesa) in [(0, n.into()), (1 << 3, n.into()), (1, format!("{n}_switch"))] {
+            let p = compiled(key);
+            let code = |v: &str| read(format!("{mesa}.{v}.code"));
+            let off = p.vs.secondary.expect("a varying program").0 as usize;
+            let (pos, var) = p.vs.stage.code.split_at(off);
+            assert!(is_mesa_s(pos, &[code("vs.position").trim()]), "{n}, key {key}: position bytes");
+            assert!(is_mesa_s(var, &[code("vs.varying").trim()]), "{n}, key {key}: varying bytes");
+            assert!(is_mesa_s(&p.fs.stage.code, &[code("fs").trim()]), "{n}, key {key}: fragment bytes");
+            assert_eq!((p.vs.stage.textures, &p.vs.stage.samplers), (1, &plain.vs.stage.samplers), "{n}, key {key}");
+            assert_eq!((&p.vs.varyings, &p.vs.attributes), (&plain.vs.varyings, &plain.vs.attributes), "{n}: {key}");
+        }
+    }
+}
+
+/// jm_ref/gl/attr_latefold.vert: `d`'s only use is a product by a vector
+/// of zeros of both signs, which the link keeps and the back end folds
+/// after the link numbered the locations; `d` keeps record 1 (with no
+/// load) and `b` is record 2, as Mesa's G31 frame of the scene has three
+/// Attribute descriptors (jm_ref/gl/attr_latefold.mem, tests/gl_ref.rs).
+#[test]
+fn a_location_whose_last_load_the_back_end_folds_keeps_its_record() {
+    let p = compile(&jm_ref("gl/attr_latefold.vert"), &jm_ref("gl/attr_latefold.frag")).expect("compiles");
+    assert_eq!(p.vs.attributes, [15, 16, 17], "p, d, b at records 0, 1, 2");
+}
+
+/// The scratch running out is the refusal of the run it ran out in, not
+/// a Valhall error: a scratch of 64 KiB holds no run of
+/// jm_ref/gl/uniform_array's program.
+#[test]
+fn the_scratch_running_out_names_the_arch_7_run() {
+    let _k = store::test_keep();
+    let mut buf = vec![0u8; 64 << 10];
+    let arena = Arena::new(&mut buf);
+    let (vs, fs) = (jm_ref("gl/uniform_array.vert"), jm_ref("gl/uniform_array.frag"));
+    let e = compile_pair(Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None }, G31, &arena)
+        .map_err(|e| format!("{e:?}"))
+        .expect_err("refused");
+    assert!(e.contains(super::product_bifrost::RAN_OUT_POSITION), "{e}");
+}
+
+/// The link's map of dEQP-GLES2 attribute_location.bind_aliasing.max_*'s
+/// 32 float attributes (declared a_0, a_16, a_1, a_17, ...), as the GL
+/// core makes it from the vertex record's declared list (gl/program.rs
+/// `attrib_layout`): a_i and a_{i+16} bound to location 15 - i
+/// (glsAttributeLocationTests.cpp's BindMaxAliasingAttributeTest), each
+/// entry naming its declaration; `inactive` attributes take no location.
+fn bind_aliasing_map(inactive: impl Fn(usize) -> bool) -> crate::shaderc::ShcAttribMap {
+    use crate::shaderc::{ShcAttribMap, SHC_ATTRIB_NO_LOCATION};
+    let mut map = ShcAttribMap::ZERO;
+    for d in 0..32usize {
+        let i = if d % 2 == 0 { d / 2 } else { d / 2 + 16 };
+        let e = &mut map.b[d];
+        for (k, b) in format!("a_{i}").bytes().enumerate() {
+            e.name[k] = b as core::ffi::c_char;
+        }
+        e.decl = d as u8;
+        e.columns = 1;
+        e.gl_type = 0x1406; /* GL_FLOAT */
+        e.active = u8::from(!inactive(i));
+        e.location = if inactive(i) { SHC_ATTRIB_NO_LOCATION } else { (15 - i % 16) as u8 };
+    }
+    map.count = 32;
+    map
+}
+
+fn compile_mapped(vs: &str, fs: &str, map: &crate::shaderc::ShcAttribMap) -> Result<BifrostProgram, String> {
+    let _k = store::test_keep();
+    let mut buf = vec![0u8; 64 << 20];
+    let arena = Arena::new(&mut buf);
+    compile_pair(Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: Some(map) }, G31, &arena)
+        .map_err(|e| format!("{e:?}"))
+}
+
+fn testdata_v7_text(name: &str) -> String {
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata/v7").join(name);
+    std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+}
+
+fn testdata_v7(name: &str) -> Vec<u8> {
+    unhex(&[testdata_v7_text(name).trim()])
+}
+
+/// `code` is `want`, then the packer's zero padding and nothing else.
+fn is_bytes(code: &[u8], want: &[u8]) -> bool {
+    code.len() >= want.len() && code[..want.len()] == *want && code[want.len()..].iter().all(|&b| b == 0)
+}
+
+/// max_cond_float through the product's compile with the link's map (all
+/// 32 attributes active, two a location): Mesa's G31 program for the same
+/// source and bindings, byte for byte (tools/mali/testdata/v7/
+/// deqp_defects_encode_max_cond_float.*, Mesa 26.2.1 on the G31 drm-shim
+/// with the bindings of tools/mali/testdata/
+/// deqp_defects_encode_max_cond_float.bind), so each LD_ATTR reads the record
+/// of its location as Mesa's does; 16 records, one a location, in
+/// location order.
+#[test]
+fn bind_aliasing_max_cond_is_mesa_s_program() {
+    let map = bind_aliasing_map(|_| false);
+    let p = compile_mapped(&jm_ref("gl/alias_max_cond.vert"), &jm_ref("gl/alias.frag"), &map).expect("compiles");
+    let at: Vec<u8> = p.vs.attributes.iter().map(|s| s - VERT_ATTRIB_GENERIC0).collect();
+    assert_eq!(at, (0..16).collect::<Vec<u8>>(), "one record a location, in location order");
+    let (offset, _, _) = p.vs.secondary.expect("an IDVS varying program");
+    let code = &p.vs.stage.code;
+    let offset = offset as usize;
+    assert!(
+        is_bytes(&code[..offset], &testdata_v7("deqp_defects_encode_max_cond_float.vs.position.code")),
+        "position program"
+    );
+    assert!(
+        is_bytes(&code[offset..], &testdata_v7("deqp_defects_encode_max_cond_float.vs.varying.code")),
+        "varying program"
+    );
+    assert!(is_bytes(&p.fs.stage.code, &testdata_v7("deqp_defects_encode_max_cond_float.fs.code")), "fragment");
+}
+
+/// max_inactive_float: a_16..a_31 read only under `if (0 != 0)`, so not
+/// active and placed nowhere by the link; their loads are in sides no
+/// path runs, which is no refusal (`product::front`). The program
+/// reads the 16 active ones at their bound locations, one record each.
+#[test]
+fn bind_aliasing_max_inactive_compiles_at_the_bound_locations() {
+    let map = bind_aliasing_map(|i| i >= 16);
+    let p = compile_mapped(&jm_ref("gl/alias_max_inactive.vert"), &jm_ref("gl/alias.frag"), &map).expect("compiles");
+    let at: Vec<u8> = p.vs.attributes.iter().map(|s| s - VERT_ATTRIB_GENERIC0).collect();
+    assert_eq!(at, (0..16).collect::<Vec<u8>>(), "one record a location, in location order");
 }

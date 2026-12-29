@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-28-imx8mn-display-b5b51ed7: one line per case, from console.txt, linux-reads.txt and the NanoKVM's answers (README.md); measured on the i.MX 8M Nano EVK
+case	status	value	detail
+imx8mn_display800.bringup	Fail	-	both runs (cold start, U-Boot one-shot) printed "imx8mn_display800: failed at stage 2 (errno -116)": stage 2 is DISPMIX, the GPC power-up of the display domain timed out; no mode was chosen and no HDMI signal was sent
+kvm.edid.panel.mode	NoResult	-	the NanoKVM's EDID was not changed: its MCP tools offer no EDID setting and the farm registers no other path to the KVM (ask_farm 2026-12-28), and the KVM is not on the board's output; our image chose no mode (stage 2); the sink is the panel itself, whose EDID NXP Linux read (linux-reads.txt)
+kvm.region.800x800	NoResult	-	no screenshot: the EVK's HDMI output is cabled to the Waveshare panel, not to the NanoKVM (NXP Linux reads the sink EDID monitor name WSD034; the panel's USB touch 0483:5750 is on the board), and cube_screenshot answered "screenshot capture is temporarily unavailable" before, during and after; our image also stopped at stage 2 before driving HDMI

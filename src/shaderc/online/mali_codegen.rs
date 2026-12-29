@@ -491,7 +491,7 @@ impl MaliError {
                 "Valhall: a uniform past the FAU's 128 words (Mesa loads it from the UBO) is not lowered yet"
             }
             MaliError::UboRowsFull => {
-                "Valhall: a uniform block of more than 256 rows (uniforms and array elements) or 512 words is not lowered yet"
+                "Valhall: a uniform block of more than 256 rows (uniforms and array elements) or 4096 words is not lowered yet"
             }
             MaliError::NegZeroShared => {
                 "Valhall: a -0.0 that a comparison reads through a variable, or that another value reads too (Mesa's rules make it 0.0 there), is not lowered yet"

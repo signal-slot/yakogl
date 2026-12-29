@@ -37,7 +37,7 @@ pub fn words(text: &str, addr: usize) -> Vec<u32> {
 const FB: u32 = 0x6300_0000;
 
 /// The dumped registers the chain does not make equal, each with why.
-const NOT_REPRODUCED: [(usize, &str); 15] = [
+const NOT_REPRODUCED: [(usize, &str); 14] = [
     (0x0300_1048, "PLL_VIDEO1: not in this chain; off, at Linux's probe value"),
     (0x0300_1050, "PLL_VIDEO2: not in this chain; off, at Linux's probe value"),
     (0x0300_1b10, "the CEC clock: CEC is not used"),
@@ -48,7 +48,6 @@ const NOT_REPRODUCED: [(usize, &str); 15] = [
     (0x0128_10a0, "the same"),
     (0x0128_10a4, "the same"),
     (0x011c_1010, "the framebuffer's address: Linux's own memory"),
-    (0x0651_5004, "TV_GINT0: status flags (bit 14 vertical blanking, bit 12 line)"),
     (0x0651_50fc, "TV_DEBUG: status, the line being scanned"),
     (0x0651_5338, "TV_DATA_IO_TRI0: nobody writes it, its reset value"),
     (0x0651_533c, "TV_DATA_IO_TRI1: nobody writes it, its reset value"),

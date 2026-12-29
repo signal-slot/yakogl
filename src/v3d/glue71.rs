@@ -268,16 +268,22 @@ pub fn draw_buffers(d: &GlesDraw) -> Option<(usize, usize)> {
 /// v3d_program.c `v3d_update_compiled_fs`; nir_to_vir.c
 /// `vir_emit_tlb_color_write` skips the others). 0: the plain program.
 ///
-/// Only the slots inside the frame's targets count: a frame with no colour
-/// target, and the outputs past its last one, keep the plain program, as
-/// before this rule.
+/// The outputs at or past the frame's last RT (fragment output `i` with no
+/// draw buffer `i`: ES 3.0 4.2.1 writes it nowhere) are left out too: the
+/// job configures no RT there, and the TLB write of such an output lands in
+/// a configured RT's tile buffer. With {NONE, ATT1} (gl_test 163 drawbuf0)
+/// the program's output 2 overwrote output 1 in RT 1 on the Pi 5
+/// (tools/cts/log/2026-12-28-pi5-gltest-e2ca75f9-A/). Mesa's key holds
+/// `nr_cbufs` colour buffers and writes no output past them. A frame with
+/// no colour target keeps the plain program, as before this rule.
 pub fn rt_drop(f: &Frame71, rt_mask: u8) -> u8 {
-    f.colors[..f.n.min(f.colors.len())]
-        .iter()
-        .enumerate()
-        .filter(|(_, c)| c.address == 0)
-        .fold(0u8, |m, (n, _)| m | 1 << n)
-        & rt_mask
+    let n = f.n.min(f.colors.len());
+    if n == 0 {
+        return 0;
+    }
+    let past = u8::MAX.checked_shl(n as u32).unwrap_or(0);
+    let holes = f.colors[..n].iter().enumerate().filter(|(_, c)| c.address == 0).fold(0u8, |m, (rt, _)| m | 1 << rt);
+    (holes | past) & rt_mask
 }
 
 /// The framebuffer of `d`. `ds` is where the table keeps `d.ds_id`'s

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-28-mp2-glmark2-b5b51ed7: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=b5b51ed7862b2864ce2bb144ea5d0e128896f84f
+date=2026-12-28
+result=cases
+value=ms
+scope=glmark2-es2 default list, 33 scenes in one boot on the STM32MP257F-DK's HDMI output at 800x600 (CONFIG_GLMARK2_SIZE="800x600" on the build command line; the commit's default is 1920x1080), image built -Werror from origin/main b5b51ed7 with CONFIG_YAKOGL_VIVANTE_ST, started by tools/board-stm32mp2.sh (console.txt). By-eye verdicts (cases.tsv detail) from NanoKVM frames of the HDMI output, 1920x1080 JPEG, the window its top left 800x600, taken with the lease's KVM screenshot tool (the NanoKVM's own HTTP interface does not resolve from the task machine); a screenshot returns the frame captured at the request before it, so each frame is matched to its scene by the console offset read at that request. Rows 0-3, 10, 12 and 15-32 are frames of this boot; rows 4-9, 11, 13 and 14 passed without a frame while a console wait stalled, and their frames are from a second boot of the same commit that ran those nine scenes alone (supp9.console.txt), so their verdicts are of that boot. Lane-z state of the commit: the gate 4bba247ee (ST literals from the constant file) and the ST defaults a40822e0c (knob mode 12) and c8a66147d (mode 13) are ancestors of it; no knob override in the image.

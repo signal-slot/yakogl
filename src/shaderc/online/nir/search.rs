@@ -67,8 +67,8 @@ use super::fp_class::{alu_of, const_as_float, fc, is_const, FpState};
 use super::range_analysis::{def_bits_used, num_lsb_zero, RangeHt};
 use super::rules::{stage, ExprCond, Node, Pass, SearchOp, VarCond, MAX_COMM_OPS, MAX_VARIABLES};
 use super::{
-    alu_type, fp, metadata, rules_late, rules_opt, AluSrc, AluType, Builder, Cursor, DefId, InstrId, Kind, NirOp,
-    Parent, PassError, Shader, Stage, TexSrcType,
+    alu_type, fp, metadata, rules_late, rules_opt, AluSrc, AluType, Builder, Cursor, DefId, InstrId, Kind,
+    NirIntrinsic, NirOp, Parent, PassError, Shader, Stage, TexSrcType,
 };
 use crate::shaderc::online::arena::{AVec, Arena};
 
@@ -660,7 +660,12 @@ impl<'p, 'a> Search<'p, 'a> {
             let Parent::Instr(user) = sh.src_parent(s) else { continue };
             let (op, ctrl) = match sh.instr(user).kind {
                 Kind::Alu { op, fp_math_ctrl, .. } => (op, fp_math_ctrl),
-                /* no ddx/ddy in the shader NIR's intrinsics */
+                Kind::Intrinsic { op: NirIntrinsic::Ddx | NirIntrinsic::Ddy, .. } => {
+                    if nsz {
+                        return Ok(false);
+                    }
+                    continue;
+                }
                 Kind::Intrinsic { .. } => return Ok(false),
                 /* :534-548: a float source of a look-up does not care
                  * about signed zeros; a backend source has no known type */

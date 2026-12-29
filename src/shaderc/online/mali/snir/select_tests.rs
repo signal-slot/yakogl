@@ -914,16 +914,14 @@ fn each_fragment_refusal_is_by_name() {
 /// has one), a special varying other than gl_FragCoord.z and .w and
 /// gl_PointCoord (flags 1, no `bi_varying_name`) or at a
 /// barycentric other than `load_barycentric_pixel`, a `demote_if` of an
-/// 8-bit condition, a derivative of 32 bits (fsarith_derivs_es300) or of
-/// a pair, a derivative whose one use is an `fabs` (Mesa leaves out the
-/// sign fix: no reference), and scratch memory
+/// 8-bit condition, a derivative of a pair, and scratch memory
 /// (deqp_arith_indexing_dynamic_select_fs_none's `store_scratch`).
 #[test]
 fn each_fragment_intrinsic_refusal_is_by_name() {
     let bary = "    32x2   %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)\n";
     let zero = "    32     %1 = load_const (0x00000000)\n";
     let half = "    16     %1 = load_const (0x3c00)\n";
-    let cases: [(String, &'static str); 8] = [
+    let cases: [(String, &'static str); 6] = [
         (
             format!("{zero}    16x2   %2 = @load_var_buf_flat_pan (%1 (0x0)) (src_type=float16, io location=32 slots=1)\n"),
             "a load_var_buf_flat_pan other than of 32 bits into 32 bits",
@@ -938,16 +936,8 @@ fn each_fragment_intrinsic_refusal_is_by_name() {
         ),
         ("    8      %0 = load_const (0x01)\n                @demote_if (%0 (0x1))\n".into(), "a demote_if of a 1-bit or 8-bit condition"),
         (
-            format!("{bary}{zero}    32x2   %2 = @load_var_buf_pan (%1 (0x0), %0) (src_type=float32, io location=32 slots=1)\n    32     %3 = @ddx (%2.x) (fp-fast-math)\n"),
-            "a derivative of other than one 16-bit lane",
-        ),
-        (
             format!("{half}    16x2   %2 = vec2 %1 (0x3c00), %1 (0x3c00)\n    16x2   %3 = @ddy (%2) (fp-fast-math)\n    16x2   %4 = fadd %3, %3\n"),
-            "a derivative of other than one 16-bit lane",
-        ),
-        (
-            format!("{half}    16     %2 = @ddx (%1 (0x3c00)) (fp-fast-math)\n    16     %3 = fabs %2\n"),
-            "a derivative whose every use ignores its sign (Mesa leaves out the sign fix)",
+            "a derivative of other than one 16-bit or 32-bit lane",
         ),
         (
             "    32     %0 = load_const (0x00000000)\n    8      %1 = load_const (0x01)\n                @store_scratch (%1 (0x1), %0 (0x0)) (align_mul=4, align_offset=0, wrmask=x)\n".into(),

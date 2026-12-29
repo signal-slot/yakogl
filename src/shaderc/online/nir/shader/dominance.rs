@@ -58,6 +58,19 @@ impl<'r, 'a> Shader<'r, 'a> {
             }
         }
         self.blocks[start.ix()].idom = BlockId::NONE;
+        /* `calc_dom_children`: each block's children as a list held in the
+         * two indices the walk below writes, of which it reads the links
+         * first: a parent's `dom_pre` is its last child, a child's
+         * `dom_post` the child before it ([`Shader::dom_dfs`]) */
+        let mut b = self.block_cf_tree_next(start);
+        while !b.is_none() {
+            let parent = self.block(b).idom;
+            if !parent.is_none() {
+                self.blocks[b.ix()].dom_post = self.block(parent).dom_pre;
+                self.blocks[parent.ix()].dom_pre = b.0;
+            }
+            b = self.block_cf_tree_next(b);
+        }
         let mut index = 1;
         self.dom_dfs(start, &mut index);
         self.imp.valid_metadata |= metadata::DOMINANCE;
@@ -78,16 +91,23 @@ impl<'r, 'a> Shader<'r, 'a> {
     }
 
     /// `calc_dfs_indices` (nir_dominance.c:155-167), the children in the
-    /// order `calc_dom_children` gives them (block order).
+    /// order `calc_dom_children` gives them (block order): the list
+    /// [`Shader::calc_dominance`] made from the last child back, turned
+    /// round first.
     fn dom_dfs(&mut self, b: BlockId, index: &mut u32) {
+        let mut last = BlockId(self.block(b).dom_pre);
+        let mut c = BlockId::NONE;
+        while !last.is_none() {
+            let before = BlockId(core::mem::replace(&mut self.blocks[last.ix()].dom_post, c.0));
+            c = last;
+            last = before;
+        }
         self.blocks[b.ix()].dom_pre = *index;
         *index += 1;
-        let mut c = self.start_block();
         while !c.is_none() {
-            if self.block(c).idom == b && c != b {
-                self.dom_dfs(c, index);
-            }
-            c = self.block_cf_tree_next(c);
+            let next = BlockId(self.block(c).dom_post);
+            self.dom_dfs(c, index);
+            c = next;
         }
         self.blocks[b.ix()].dom_post = *index;
         *index += 1;

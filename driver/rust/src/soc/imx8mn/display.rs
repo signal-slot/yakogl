@@ -722,6 +722,10 @@ pub mod ffi {
 }
 
 #[cfg(test)]
+#[path = "display_tests.rs"]
+mod display_tests;
+
+#[cfg(test)]
 mod tests {
     //! The chain against one fake register file (the PLL locks, the GPC's
     //! requests self-clear and its handshake follows the request, the

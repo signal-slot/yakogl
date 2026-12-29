@@ -62,12 +62,13 @@ pub unsafe extern "C" fn yd_gc_power_on(
     }
 }
 
-/// The i.MX 8M Nano's GPU power-up (`soc::imx8mn::gpu_power`: four clock
-/// roots, two gates, GPUMIX, the optional `SRC_GPU_RCR` pulse, the two
+/// The i.MX 8M Nano's GPU power-up (`soc::imx8mn::gpu_power`: the GPU
+/// PLL, four clock roots, two gates, GPUMIX, the optional `SRC_GPU_RCR` pulse, the two
 /// ADB400 bridges), for the board layer's `gc_board_power_on`
 /// (driver/zephyr/lib/board/imx8mn/gc_power_imx8mn.c): the 8M Nano's GPU
 /// node carries no "gpc" and "ccm" ranges, so the shim never runs
-/// [`yd_gc_power_on`] (the i.MX 8M Plus's sequence) on it. `src` is the
+/// [`yd_gc_power_on`] (the i.MX 8M Plus's sequence) on it. `anatop` is the
+/// mapped CCM_ANALOG block (the GPU PLL); `src` is the
 /// mapped SRC block, or 0 for no reset pulse. `mark`, when not null, is
 /// called with `ctx` and a `soc::imx8mn::gpu_power::step` number (1..6)
 /// before each sub-step; it must not touch the CCM, the GPC, the SRC or the
@@ -78,11 +79,12 @@ pub unsafe extern "C" fn yd_gc_power_on(
 /// running another SoC's sequence.
 ///
 /// # Safety
-/// `ccm`, `gpc` and a non-zero `src` are the mapped CCM, GPC and SRC
-/// blocks, `env` a valid table, `mark` null or callable with `ctx`.
+/// `anatop`, `ccm`, `gpc` and a non-zero `src` are the mapped CCM_ANALOG,
+/// CCM, GPC and SRC blocks, `env` a valid table, `mark` null or callable with `ctx`.
 #[cfg(any(feature = "imx8mn", test))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yd_gc_power_on_imx8mn(
+    anatop: usize,
     ccm: usize,
     gpc: usize,
     src: usize,
@@ -91,7 +93,7 @@ pub unsafe extern "C" fn yd_gc_power_on_imx8mn(
     ctx: *mut c_void,
 ) -> i32 {
     // SAFETY: the caller's contract.
-    unsafe { gc_power_on_imx8mn(&hwio(), ccm, gpc, src, &*env, mark, ctx) }
+    unsafe { gc_power_on_imx8mn(&hwio(), anatop, ccm, gpc, src, &*env, mark, ctx) }
 }
 
 /// [`yd_gc_power_on_imx8mn`] over any bus and environment (the host tests
@@ -100,8 +102,10 @@ pub unsafe extern "C" fn yd_gc_power_on_imx8mn(
 /// # Safety
 /// `mark` null or callable with `ctx`.
 #[cfg(any(feature = "imx8mn", test))]
+#[allow(clippy::too_many_arguments)] // yd_gc_power_on_imx8mn's, with the bus
 pub(crate) unsafe fn gc_power_on_imx8mn(
     m: &impl crate::mmio::Mmio,
+    anatop: usize,
     ccm: usize,
     gpc: usize,
     src: usize,
@@ -116,7 +120,7 @@ pub(crate) unsafe fn gc_power_on_imx8mn(
         }
     };
     let src = (src != 0).then_some(src);
-    match crate::soc::imx8mn::gpu_power::power_on_marked(m, ccm, gpc, src, env, &mut call) {
+    match crate::soc::imx8mn::gpu_power::power_on_marked(m, anatop, ccm, gpc, src, env, &mut call) {
         Ok(r) => {
             crate::ylog!(
                 env,

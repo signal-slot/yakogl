@@ -479,6 +479,13 @@ Origin = Plain
 
 - Other back ends do not read it, so their words cannot move. Their gate rows
   prove it (the rule of #11251).
+- Three shapes are lowered in a form of their own when the table is asked
+  for, because Mesa keeps what the shared form drops: a structure returned
+  by a function (`UserCall::ret_run`), a void function's return before its
+  end (`UserCall::ret_flag`), and a run-time index into a uniform array of one
+  structure (a select between two reads of it). The front end's test
+  `the_table_moves_nothing_else_on_the_reference_pairs` names every
+  reference stage that moves.
 - #11254 found that precision needs no such table (the classes are already
   recorded, `docs/notes/mali-precision-frontend.md` section 0), so the
   origin table serves only the operator and built-in identity. Its rows
@@ -1517,8 +1524,11 @@ section records designs, not results.
   `do_rebalance_tree` does a float one (`Tree::dsw` in `glsl.rs`, taken by
   the shader NIR entry only); one whose `is_reduction` the IR does not tell
   is refused by name.
-- **Refuses.** `m1 * m2 * v` (the IR's `m1 * (m2 * v)`) stays refused, and
-  so does a const local that holds a folded constant matrix.
+- **A const local holding a folded constant matrix** (`const mat3 a =
+  mat3(3.0) * mat3(4.0);`) is folded whole and assigned as `ast_to_hir`
+  does, as a copy of a matrix `const_temp` (`locals.rs` `local_constant`,
+  6.6.8); the `math_mat_*` programs are Mesa's words.
+- **Refuses.** `m1 * m2 * v` (the IR's `m1 * (m2 * v)`) stays refused.
 
 #### 6.6.3 Aggregate constants and copies: `aggregates.rs`, `aggregate_uniform.rs`, `statements.rs`
 
@@ -1558,16 +1568,17 @@ section records designs, not results.
   the last read one, the structure has one sampler member and the stage
   reads no sampler declared after it (`tex.rs` `unread_trail`); every other
   unread shape is refused by name.
-- **Refuses.** A sampler array element passed as a function argument is
-  not taken yet (`tex.rs`).
+- **Sampler parameters.** A structure holding a sampler, or an array of
+  them, passed to a function is bound to the uniform by name, and the
+  unread trailing elements of a one-member structure array are admitted
+  (`unread_trail`); the `snsst` fnarg and arrfnarg programs are Mesa's
+  words. No refusal of a sampler argument is listed here any more.
 
 #### 6.6.5 Aliased attributes, `gl_FragData`, array slots and `gl_DepthRange`: `vars.rs`, `uniform_index.rs`
 
 - **`gl_FragData[0]`** is its own output at `FRAG_RESULT_DATA0`, as GLSL
   declares the array, and `nir_lower_fragcolor` leaves it alone
-  (`Tx::frag_data_location`). At a run-time index Mesa writes all 8 draw
-  buffers while the front end folds the index onto element 0, so that shape
-  is refused by name.
+  (`Tx::frag_data_location`). At a run-time index it is 6.6.12's.
 - **An array slot as a variable.** `x[2] = x[3] = 0.0;` stores an
   assignment's value into a slot. `Tx::assign_tmp` makes GLSL's
   `assignment_tmp` and takes the slot's chain as the left-hand side
@@ -1580,9 +1591,11 @@ section records designs, not results.
 - **Aliased attributes.** Two attributes bound to one location are read
   through dEQP's `glBindAttribLocation` map; without the bindings Mesa's
   link fails too, so the sources alone stay refused past the slots.
-- **Refuses.** Consecutive ifs on one condition that `nir_opt_if` merges
-  are selected one by one here, so such a program compiles with Mesa's
-  instructions in another order.
+- **Consecutive ifs on one condition** that `nir_opt_if` merges are merged
+  too: the translation builds GLSL's `matrix_tmp` and `flattening_tmp`
+  (`matrix_arg.rs`, `Origin::MatrixArg`), which keep each `if` out of the
+  first round's `nir_opt_peephole_select`, so the next round's merge finds
+  them. `tests/mali_snir_ifmerge.rs` pins the `bind_aliasing` programs.
 
 #### 6.6.6 The scratch arena: why it ran out and how its use was redesigned
 
@@ -1609,6 +1622,81 @@ The front end evaluates a constant call of `all` or `any` on a `bvec2`
 before the translation, so the program compiles to Mesa's words in both
 stages with no lowering of its own. The shape is pinned byte-equal by
 `tests/mali_snir_bvec_allany.rs`, which declares its gate row in its header.
+
+#### 6.6.8 Matrix constructors with converted arguments: `mat_ctor.rs`
+
+- **GLSL.** `ast_function.cpp` (`convert_component`, :2416-2435) converts an
+  argument of another base type to float before it fills the matrix:
+  `mat_ctor_vec = b2f(x)` or `i2f(x)`, which tree grafting moves into the
+  column's store where the argument fills one column. A mediump result is
+  `lower_precision`'s `f2fmp`.
+- **What the code does.** `converted_arg` finds the read `x` of a bool or
+  int vector that only the conversion reads and whose lanes are in order
+  (`converted` is its scalar form). `Tx::ctor_converted` defers the read to
+  the store that uses it, builds the conversion, and for a mediump
+  constructor puts `f2fmp` into a mediump temporary. An argument that
+  fails these tests stays with the constructors `mat_ctor.rs` builds
+  already, or is refused by name.
+
+#### 6.6.9 Column stores and local constants: `locals.rs`
+
+- **GLSL.** `m[j] = v` and `m[j][k] = x` are assignments to a
+  `deref_array` of the matrix variable, with a write mask for the lanes.
+  A local initialised from constants is the copy of a matrix `const_temp`.
+- **What the code does.** The front end stores a column as a plain store to
+  the column's local; `column_store` recognises it and `Tx::column_lhs`
+  builds the dereference of the matrix variable. `local_constant` reads the
+  columns of a constructor of constants and `local_constant_store` makes
+  the `const_temp` and its copy. `x = +m` is the copy `x = m` (GLSL's `+m`
+  is its operand).
+
+#### 6.6.10 Constant built-in calls: `glsl_const_builtins.rs`
+
+- **GLSL.** `ast_function.cpp` runs the body of `radians`, `degrees`,
+  `step`, `smoothstep`, `mix` and `matrixCompMult` on constant arguments,
+  each `ir_expression` of it the C expression of
+  `ir_expression_operation.py` on `float`, rounded once per operation, in
+  the body's order. A float argument of a vector call is broadcast.
+- **What the code does.** The module evaluates the calls in that order and
+  with `MIN2`/`MAX2` semantics for `min` and `max` (a NaN operand gives the
+  other one), nothing fused, so the folded constants carry Mesa's bits and
+  `glsl_const.rs` takes the result as the call's value.
+
+#### 6.6.11 Integer trees across grafts and nested sampler arrays: `reassoc.rs`, `tex.rs`, `link_uniforms.rs`
+
+- **Integer trees.** `across_grafts` walks integer sums and products as it
+  walks float ones (literals are `ConstI32`; Panfrost lowers no integer to
+  16 bits, so no precision class applies). A literal beside a tree whose
+  literal the walk meets across a grafted local, each read on the way
+  whole, is swapped as GLSL's `reassociate_constant` swaps it; a tree of
+  identities round one leaf comes out alike and is left as it is
+  (`integer_trees`, `identities_of_one_leaf`). A computed constant tree
+  needs no order at all: two's complement gives the same value in any order.
+- **Nested sampler arrays.** A sampler in an array of structures is split
+  into one variable per member (`tex.rs`), each an array over the arrays
+  round it. `update_array_sizes` shrinks the array of structures to its
+  last element read; `link_uniforms.rs` `resize_split` gives each split
+  variable `len * inner` elements, so the sampler indices are
+  `nir_lower_samplers`'s.
+
+#### 6.6.12 `gl_FragData` at a run-time index: `vars.rs`
+
+Mesa keeps GLSL's array of 8 and stores at the index; the lowering of
+indirect derefs to if/else trees leaves every element written on one path,
+so each render target takes the one value and the index is read no more.
+`frag_data_index` finds the store's index (an int read the store follows),
+`frag_data_index_uses` counts it as one use more so the value is made as
+`glsl_to_nir` makes the deref's index, and `Tx::frag_data_store` makes the
+same store.
+
+#### 6.6.13 A void function's early return
+
+A `return` of a void function before its end, in the structured form (an
+`if` whose branch always returns, with what follows in the other branch),
+needs no flag and no slot and is built as it stands. The flag form (a
+return in a loop, or in a branch that returns on some paths only) is not
+this section's: it is refused by name where the front end meets it
+(`lower.rs`).
 
 ## 7. Shadow mode
 
