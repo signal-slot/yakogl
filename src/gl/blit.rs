@@ -120,11 +120,11 @@ struct Image {
     internalformat: GLenum,
     /// The texture slot and level, for a texture's write bookkeeping.
     tex: Option<(usize, GLint)>,
-    /// A level of a texture the back end owns the layout of
-    /// (`framebuffer::owned_attachment`): its slot, level and layer. Its
+    /// A level and layer of a texture, or a colour renderbuffer, whose
+    /// layout the back end owns (`framebuffer::owned_attachment`). Its
     /// texels are read and written through the texel hooks, on a linear
     /// scratch ([`owned_scratch`]).
-    owned: Option<(usize, u8, u32)>,
+    owned: Option<framebuffer::OwnedImage>,
     /// That scratch while the blit runs: `w x h` texels at `pitch` (`w`)
     /// from `off` 0, which [`load`] and [`store`] use instead of the
     /// storage. Null for every other image.
@@ -557,7 +557,8 @@ fn owned_depth_read(c: &GlContext, o: &OwnedDepth, plane: u32, cut: Rect, m: &Os
     // size); `cut` lies inside the level (cut to its size).
     unsafe {
         let at = (m.cpu as *mut u8).add((cut.y as usize * o.w as usize + cut.x as usize) * esz);
-        framebuffer::owned_read(c, o.ti, &r, at, o.w * esz as u32);
+        let img = framebuffer::OwnedImage { obj: framebuffer::OwnedObj::Texture(o.ti), level: r.level, layer: r.layer };
+        framebuffer::owned_read(c, &img, &r, at, o.w * esz as u32);
     }
 }
 
@@ -1042,17 +1043,17 @@ fn blit_colour(
 /// had or the texture's texels are not the image's pixel size: the blit
 /// cannot reach it.
 fn owned_scratch(c: &GlContext, img: &Image, cut: Rect) -> Option<Option<Image>> {
-    let Some((ti, ..)) = img.owned else { return Some(None) };
-    let texel = backend::gles_texfmt_bytes(c.objs_ref().textures[ti].texfmt) as usize;
+    let Some(o) = img.owned else { return Some(None) };
+    let texel = framebuffer::owned_texel_bytes(c, &o) as usize;
     let bytes = img.w as usize * img.h as usize * img.bpp;
     if texel != img.bpp || img.flip || bytes == 0 {
-        glog!("{}: owned texture {} has {}-byte texels, its image {}", FN, ti, texel, img.bpp);
+        glog!("{}: owned image {:?} has {}-byte texels, its image {}", FN, o.obj, texel, img.bpp);
         return None;
     }
     // SAFETY: the host heap; freed by `free_scratch`.
     let scratch = unsafe { crate::util::malloc(bytes) } as *mut u8;
     if scratch.is_null() {
-        glog!("{}: no room for a {}-byte scratch of owned texture {}", FN, bytes, ti);
+        glog!("{}: no room for a {}-byte scratch of owned image {:?}", FN, bytes, o.obj);
         return None;
     }
     let s = Image { off: 0, pitch: img.w as usize, scratch, ..*img };
@@ -1061,7 +1062,7 @@ fn owned_scratch(c: &GlContext, img: &Image, cut: Rect) -> Option<Option<Image>>
     // rectangle of the image (inside its level) placed at its own texels.
     unsafe {
         let at = scratch.add(pixel_off(&s, r.x, r.y));
-        framebuffer::owned_read(c, ti, &r, at, (s.pitch * s.bpp) as u32);
+        framebuffer::owned_read(c, &o, &r, at, (s.pitch * s.bpp) as u32);
     }
     Some(Some(s))
 }
@@ -1069,7 +1070,7 @@ fn owned_scratch(c: &GlContext, img: &Image, cut: Rect) -> Option<Option<Image>>
 /// The texel rectangle of an owned image's level and layer that cut
 /// rectangle `cut` (inside the image) covers.
 fn owned_rect(img: &Image, cut: Rect) -> backend::TexelRect {
-    let (_, level, layer) = img.owned.unwrap_or_default();
+    let (level, layer) = img.owned.map_or((0, 0), |o| (o.level, o.layer));
     backend::TexelRect {
         level,
         layer,
@@ -1084,14 +1085,13 @@ fn owned_rect(img: &Image, cut: Rect) -> backend::TexelRect {
 /// The blitted rectangle `cut` of owned image `img`'s scratch tiled back
 /// into the texture through the `write_texels` hook.
 fn owned_write_back(c: &GlContext, img: &Image, cut: Rect) {
-    let Some((ti, ..)) = img.owned else { return };
+    let Some(o) = img.owned else { return };
     let r = owned_rect(img, cut);
-    let b = super::texture::owned_bind(&c.objs_ref().textures[ti]);
     // SAFETY: the scratch holds the image's w x h texels (`owned_scratch`)
     // and `r` lies inside them and inside the level.
     unsafe {
         let at = img.scratch.add(pixel_off(img, r.x, r.y));
-        super::hooks::write_texels(&b, &r, at, (img.pitch * img.bpp) as u32);
+        framebuffer::owned_write(c, &o, &r, at, (img.pitch * img.bpp) as u32);
     }
 }
 
