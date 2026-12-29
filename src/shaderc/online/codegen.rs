@@ -298,7 +298,8 @@ fn lower_source_folded<'a>(
 /// [`lower_source`] with the origin table the Mali shader NIR reads
 /// (`ir::Module::origin`): its tests (`host-test`: they are the code
 /// generator's crate's), and the product's program compile with
-/// `mali-shader-nir` (mali/snir/product.rs).
+/// `mali-shader-nir` (mali/snir/product.rs). The reflection has the
+/// uniforms as declared too (`Reflection::declared`).
 #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
 #[doc(hidden)]
 pub fn lower_source_nir<'a>(
@@ -331,7 +332,13 @@ fn lower_source_with<'a>(
     })?;
     let src = scratch.alloc_str(src)?;
     let mark = scratch.used();
-    super::lower::compile_to_ir_with(scratch, st, src, super::MAT_TIMES_VEC_ORDER, origins)
+    super::lower::read(scratch, st, src)
+        .and_then(|mut r| {
+            if origins {
+                r.reflection.declared = super::reflect::uniform_decls(scratch, &r.ast, st)?;
+            }
+            r.lowered(scratch, super::MAT_TIMES_VEC_ORDER, origins)
+        })
         .and_then(|l| super::lower::zero_varyings(scratch, l, zero))
         .and_then(|l| if fold { super::dead_branch::fold(scratch, l) } else { Ok(l) })
         .and_then(|l| super::lower::relocate(scratch, l, src, mark))

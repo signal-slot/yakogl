@@ -440,7 +440,9 @@ fn varying_budget(vs_text: &str, fs_text: &str, rows: usize) -> Option<String> {
                 return None;
             }
         };
-    reflect::varying_budget(&vi, &fi, rows).err().map(|u| format!("ERROR: Linking vertex and fragment stages: {u}\n"))
+    reflect::varying_budget(&vi.reflection, &fi.reflection, rows)
+        .err()
+        .map(|u| format!("ERROR: Linking vertex and fragment stages: {u}\n"))
 }
 
 /* ---- the ES link rules glslang does not apply ---------------------------- */
