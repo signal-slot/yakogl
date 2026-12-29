@@ -402,15 +402,77 @@ pub enum EncodeError {
     DecodesAs { word: u32, decoded: Option<(u16, usize)> },
 }
 
+/// How many of a word's top bits [`Buckets`] goes by.
+const TOP_BITS: u32 = 7;
+const TOPS: usize = 1 << TOP_BITS;
+
+/// A unit's decode order by the top bits of the word: for each value of
+/// them the encodings whose opcode allows it, in the order. The first that
+/// matches a word is the first of the whole order that does.
+struct Buckets<const N: usize> {
+    /// Where each value's encodings start in `list`; they end where the
+    /// next one's start.
+    start: [u16; TOPS + 1],
+    list: [(u16, u8); N],
+}
+
+/// The encoding's opcode bits allow the word's top bits `top`.
+const fn allows((op, state): (u16, u8), unit: Unit, top: usize) -> bool {
+    let (st, low) = (&OPS[op as usize].states[state as usize], unit.bits() - TOP_BITS);
+    ((top as u32) << low) & st.mask == st.exact >> low << low
+}
+
+/// The length of [`Buckets::list`] for `order`.
+const fn listed(unit: Unit, order: &[(u16, u8)]) -> usize {
+    let (mut n, mut top) = (0, 0);
+    while top < TOPS {
+        let mut i = 0;
+        while i < order.len() {
+            n += allows(order[i], unit, top) as usize;
+            i += 1;
+        }
+        top += 1;
+    }
+    n
+}
+
+const fn buckets<const N: usize>(unit: Unit, order: &[(u16, u8)]) -> Buckets<N> {
+    let mut b = Buckets { start: [0; TOPS + 1], list: [(0, 0); N] };
+    let (mut n, mut top) = (0, 0);
+    while top < TOPS {
+        let mut i = 0;
+        while i < order.len() {
+            if allows(order[i], unit, top) {
+                b.list[n] = order[i];
+                n += 1;
+            }
+            i += 1;
+        }
+        top += 1;
+        b.start[top] = n as u16;
+    }
+    b
+}
+
+static FMA: Buckets<{ listed(Unit::Fma, &table::DECODE_FMA) }> = buckets(Unit::Fma, &table::DECODE_FMA);
+static ADD: Buckets<{ listed(Unit::Add, &table::DECODE_ADD) }> = buckets(Unit::Add, &table::DECODE_ADD);
+
 /// The op and encoding a word is, read the way Mesa's disassembler reads it
 /// (gen_disasm.py decode_op): the first encoding in [`table::DECODE_FMA`] or
 /// [`table::DECODE_ADD`] order whose exact bits match and whose derived
-/// fields hold no reserved value.
+/// fields hold no reserved value. A word wider than the unit's is none.
 pub fn decode(unit: Unit, word: u32) -> Option<(u16, usize)> {
-    let order: &[(u16, u8)] = match unit {
-        Unit::Fma => &table::DECODE_FMA,
-        Unit::Add => &table::DECODE_ADD,
+    let (start, list): (_, &[(u16, u8)]) = match unit {
+        Unit::Fma => (&FMA.start, &FMA.list),
+        Unit::Add => (&ADD.start, &ADD.list),
     };
+    let top = (word >> (unit.bits() - TOP_BITS)) as usize;
+    let order = list.get(usize::from(*start.get(top)?)..usize::from(*start.get(top + 1)?))?;
+    first_match(order, word)
+}
+
+/// The first encoding of `order` that is `word`'s.
+fn first_match(order: &[(u16, u8)], word: u32) -> Option<(u16, usize)> {
     order.iter().find_map(|&(o, s)| {
         let st = &OPS[o as usize].states[s as usize];
         let ok = word & st.mask == st.exact
