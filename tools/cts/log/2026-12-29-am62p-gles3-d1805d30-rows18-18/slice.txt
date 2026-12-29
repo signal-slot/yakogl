@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-29-am62p-gles3-d1805d30-rows18-18: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gles3
+commit=d1805d300b8685f57238d65013fd5cc10e12ddbb
+date=2026-12-29
+result=cases
+listed=all
+scope=tree row 18 of tools/cts/am62p-gles3-tree.txt (TREE_ROWS 18, counted from 0; image img19): dEQP-GLES3.functional.shaders.random.*, shaders.return.* and shaders.scoping.*
