@@ -401,7 +401,7 @@ fn handle(b: BaseType<'_>, p: Precision) -> Prec {
 /// defaults in force (GLSL ES 1.00 4.5.3, ES 3.00 4.5.4; Mesa's
 /// `select_gles_precision`, ast_to_hir.cpp:2764-2800). A bool, a struct and
 /// a sampler type with no default have none.
-fn resolved(p: Precision, base: BaseType<'_>, d: &Defaults) -> Precision {
+pub(super) fn resolved(p: Precision, base: BaseType<'_>, d: &Defaults) -> Precision {
     if p != Precision::Default {
         return p;
     }
@@ -431,7 +431,7 @@ fn sampler_index(t: SamplerType) -> usize {
 /// The default precisions in force (`precision mediump float;` and the
 /// predeclared ones).
 #[derive(Clone, Copy)]
-struct Defaults {
+pub(super) struct Defaults {
     float: Precision,
     int: Precision,
     samplers: [Precision; 24],
@@ -444,7 +444,7 @@ impl Defaults {
     /// The predeclared defaults of `stage` (ES 1.00 4.5.3, ES 3.00 4.5.4):
     /// float and int highp in the vertex stage, int mediump and float none
     /// in the fragment stage, `sampler2D` and `samplerCube` lowp in both.
-    fn of(stage: Stage) -> Defaults {
+    pub(super) fn of(stage: Stage) -> Defaults {
         let mut d = Defaults::NONE;
         let (f, i) = match stage {
             Stage::Vertex => (Precision::High, Precision::High),
@@ -478,7 +478,7 @@ impl Defaults {
     }
 
     /// `precision p base;`
-    fn set(&mut self, p: Precision, base: BaseType<'_>) {
+    pub(super) fn set(&mut self, p: Precision, base: BaseType<'_>) {
         match base {
             BaseType::Float => self.float = p,
             BaseType::Int => self.int = p,

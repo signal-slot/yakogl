@@ -418,7 +418,8 @@ fn constant_expressions_are_mesa_s() {
 /// `uniform_api.random.3`, `.23`, `.79`, and small shapes: a structure
 /// array of samplers read in part, by both stages, nested arrays, values
 /// the stage does not read), whose descriptor indices are in the look-ups'
-/// words (tools/mali/texc_refs.py --dir). The three large programs hold
+/// words (tools/mali/texc_refs.py --dir), and sampler types whose default
+/// precision a statement sets (`defprec_*`). The three large programs hold
 /// more than 256 memory accesses in a block and more than 128 loads of the
 /// uniform block.
 #[test]

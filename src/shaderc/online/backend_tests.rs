@@ -2146,6 +2146,28 @@ fn a_plain_uniform_precision_is_compared_when_both_stages_use_it() {
     release(&fs);
 }
 
+/// A sampler's default precision is what the last `precision` statement of
+/// its type set, not the language's `lowp` for good: a vertex `highp
+/// sampler2D` agrees with a fragment sampler that `precision highp
+/// sampler2D;` made highp, and not with one left at the default.
+#[test]
+#[cfg_attr(
+    feature = "gpu-mali",
+    ignore = "Mali: the link pairs the stages' own Mali records; this test links a fragment record with no code (fs_record)"
+)]
+fn a_sampler_s_default_precision_follows_its_precision_statement() {
+    let _serial = test_lock();
+    let vs = "attribute vec4 p; uniform highp sampler2D s; void main(){ gl_Position = p + texture2D(s, p.xy); }";
+    for (stmt, want) in [("precision highp sampler2D;", 0), ("precision highp samplerCube;", -EINVAL), ("", -EINVAL)] {
+        let src = std::format!(
+            "precision mediump float; {stmt} uniform sampler2D s; void main(){{ gl_FragColor = texture2D(s, vec2(0.5)); }}"
+        );
+        let (rc, log, fs) = link(vs, fs_record(&src, &[]));
+        assert_eq!(rc, want, "{stmt:?}: {log}");
+        release(&fs);
+    }
+}
+
 /* ---- the test lock covers every compile and every release ---------- */
 
 /// A compile's keep transaction is serialised with every other compile,

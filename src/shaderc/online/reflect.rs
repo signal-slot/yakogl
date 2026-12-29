@@ -40,6 +40,7 @@
 
 use super::arena::{AVec, Arena};
 use super::ast::*;
+use super::precision::{resolved, Defaults};
 use super::{Error, R};
 
 /// `ShcUniform::dword_off` for a uniform that is not in the block -- a
@@ -883,24 +884,6 @@ pub struct UniformDecl<'a> {
     pub used: bool,
 }
 
-/// The precision a declaration of `base` gets in `stage` when it writes
-/// none, under the defaults `float` and `int` (and the samplers', which
-/// nothing here lets a shader change) currently have.
-fn resolved(p: Precision, base: &BaseType<'_>, float: Precision, int: Precision) -> Precision {
-    if p != Precision::Default {
-        return p;
-    }
-    match base {
-        BaseType::Float | BaseType::Vec(_) | BaseType::Mat(..) => float,
-        /* ES 3.00 section 4.5.4: `uint` shares `int`'s default. */
-        BaseType::Int | BaseType::IVec(_) | BaseType::Uint | BaseType::UVec(_) => int,
-        /* Section 4.5.3 (ES 3.00 4.5.4): both languages default
-         * `sampler2D` and `samplerCube` to lowp, and no other sampler. */
-        &BaseType::SAMPLER_2D | &BaseType::SAMPLER_CUBE => Precision::Low,
-        _ => Precision::Default,
-    }
-}
-
 fn precision_word(p: Precision) -> &'static str {
     match p {
         Precision::Default => "",
@@ -973,27 +956,20 @@ fn put_array<'a>(a: &Arena<'a>, ast: &Ast<'a>, out: &mut AVec<'a, u8>, ty: &Type
 
 /// Every uniform of the unit as declared: see [`UniformDecl`].
 ///
-/// The precision defaults are those of section 4.5.3 for `stage` -- the
-/// vertex language `highp` for float and int, the fragment language
-/// `mediump` for int and none for float (the type checker has already
-/// refused a float with neither) -- updated by each top-level `precision`
-/// statement in source order, so a struct's members resolve against the
-/// defaults in force where the struct was declared.
+/// The precision defaults are `stage`'s ([`Defaults::of`]; the type checker
+/// has already refused a float with none), updated by each top-level
+/// `precision` statement, a sampler type's too, in source order, so a
+/// struct's members resolve against the defaults in force where the struct
+/// was declared.
 pub fn uniform_decls<'a>(a: &Arena<'a>, ast: &Ast<'a>, stage: super::sema::Stage) -> R<'a, &'a [UniformDecl<'a>]> {
-    let vertex = stage == super::sema::Stage::Vertex;
-    let mut float = if vertex { Precision::High } else { Precision::Default };
-    let mut int = if vertex { Precision::High } else { Precision::Medium };
+    let mut defaults = Defaults::of(stage);
     /* Each struct's spelling, made where it was declared. */
     let mut structs: AVec<(&'a str, &'a str)> = AVec::new();
     let mut out: AVec<UniformDecl<'a>> = AVec::new();
 
     for d in ast.top_level() {
         match *d {
-            Decl::Precision { precision, base, .. } => match base {
-                BaseType::Float => float = precision,
-                BaseType::Int => int = precision,
-                _ => {}
-            },
+            Decl::Precision { precision, base, .. } => defaults.set(precision, base),
             Decl::Struct { name, members, .. } => {
                 let mut s: AVec<u8> = AVec::new();
                 put(a, &mut s, "struct ")?;
@@ -1004,7 +980,7 @@ pub fn uniform_decls<'a>(a: &Arena<'a>, ast: &Ast<'a>, stage: super::sema::Stage
                         let spelled = structs.as_slice().iter().rev().find(|(n, _)| *n == inner).map_or(inner, |s| s.1);
                         put(a, &mut s, spelled)?;
                     } else {
-                        put(a, &mut s, precision_word(resolved(m.ty.precision, &m.ty.base, float, int)))?;
+                        put(a, &mut s, precision_word(resolved(m.ty.precision, m.ty.base, &defaults)))?;
                         put(a, &mut s, base_word(&m.ty.base))?;
                     }
                     put(a, &mut s, " ")?;
@@ -1025,7 +1001,7 @@ pub fn uniform_decls<'a>(a: &Arena<'a>, ast: &Ast<'a>, stage: super::sema::Stage
                     Precision::Default
                 } else {
                     put(a, &mut s, base_word(&ty.base))?;
-                    resolved(ty.precision, &ty.base, float, int)
+                    resolved(ty.precision, ty.base, &defaults)
                 };
                 put_array(a, ast, &mut s, &ty)?;
                 // SAFETY: as above.
@@ -1769,6 +1745,23 @@ mod tests {
             rows,
             [("a", 0, 1, NO_BLOCK), ("s", 1, 3, NO_BLOCK), ("t.c", 4, 2, NO_BLOCK), ("t.d", 6, 1, NO_BLOCK)]
         );
+    }
+
+    /// `precision` statements set a sampler type's default from there on;
+    /// the types they do not name keep the language's.
+    #[test]
+    fn a_precision_statement_sets_a_sampler_type_s_default() {
+        use crate::shaderc::online::sema::Stage;
+        let mut buf = std::vec![0u8; 1 << 18];
+        let a = Arena::new(&mut buf);
+        let src = "uniform sampler2D a;\nprecision highp sampler2D;\nuniform sampler2D b;\nuniform samplerCube c;\n\
+                   precision mediump samplerCube;\nuniform samplerCube d;\nuniform lowp sampler2D e;\nvoid main() {}";
+        for stage in [Stage::Vertex, Stage::Fragment] {
+            let i = interface(&a, stage, src).unwrap_or_else(|e| panic!("{}", e.msg));
+            let got: std::vec::Vec<_> = i.uniforms.iter().map(|u| (u.name, u.precision)).collect();
+            use Precision::{High, Low, Medium};
+            assert_eq!(got, [("a", Low), ("b", High), ("c", Low), ("d", Medium), ("e", Low)]);
+        }
     }
 
     /// What `src` reflects to as a vertex shader, uniform blocks included:
