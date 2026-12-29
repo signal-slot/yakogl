@@ -85,47 +85,137 @@ impl<'r, 'a> Shader<'r, 'a> {
     }
 
     pub(in super::super) fn def_create(&mut self, instr: InstrId, comps: u8, bits: u8) -> Result<DefId, MaliError> {
-        let d = DefId(self.defs.len() as u32);
         /* nir_def_init on an instruction not in a block: index UINT_MAX
          * until the insertion numbers it. Divergent is the safe default. */
-        self.defs
-            .push(
-                self.arena,
-                Def {
-                    instr,
-                    index: u32::MAX,
-                    comps,
-                    bits,
-                    divergent: true,
-                    loop_invariant: false,
-                    first_use: SrcId::NONE,
-                    last_use: SrcId::NONE,
-                },
-            )
-            .map_err(oos)?;
+        let def = Def {
+            instr,
+            index: u32::MAX,
+            comps,
+            bits,
+            divergent: true,
+            loop_invariant: false,
+            first_use: SrcId::NONE,
+            last_use: SrcId::NONE,
+        };
+        let d = self.freed.def;
+        if !d.is_none() {
+            /* a discarded def's entry (instr_discard) */
+            self.freed.def = DefId(self.defs[d.ix()].instr.0);
+            self.defs[d.ix()] = def;
+            return Ok(d);
+        }
+        let d = DefId(self.defs.len() as u32);
+        self.defs.push(self.arena, def).map_err(oos)?;
         Ok(d)
     }
 
     pub(in super::super) fn instr_create(&mut self, kind: Kind) -> Result<InstrId, MaliError> {
+        let instr = Instr {
+            block: BlockId::NONE,
+            prev: InstrId::NONE,
+            next: InstrId::NONE,
+            linked: false,
+            pass_flags: 0,
+            num_srcs: 0,
+            index: 0,
+            kind,
+            first_src: SrcId::NONE,
+            def: DefId::NONE,
+        };
+        let i = self.freed.instr;
+        if !i.is_none() {
+            /* a discarded instruction's entry (instr_discard) */
+            self.freed.instr = self.instrs[i.ix()].next;
+            self.instrs[i.ix()] = instr;
+            return Ok(i);
+        }
         let i = InstrId(self.instrs.len() as u32);
-        self.instrs
-            .push(
-                self.arena,
-                Instr {
-                    block: BlockId::NONE,
-                    prev: InstrId::NONE,
-                    next: InstrId::NONE,
-                    linked: false,
-                    pass_flags: 0,
-                    num_srcs: 0,
-                    index: 0,
-                    kind,
-                    first_src: SrcId::NONE,
-                    def: DefId::NONE,
-                },
-            )
-            .map_err(oos)?;
+        self.instrs.push(self.arena, instr).map_err(oos)?;
         Ok(i)
+    }
+
+    /// Give the entries of `i`, removed for good, to the creations that
+    /// follow: its instruction, its def and its sources take the next
+    /// ones' places instead of new entries at the tables' ends. Mesa frees
+    /// such an instruction (`nir_instr_free`, nir.c), so its memory serves
+    /// the next ones; here the tables then grow only by what a pass makes
+    /// more than it removes. The caller's instruction is out of its block
+    /// (`instr_remove`), its def has no use, and nothing holds `i`, its def
+    /// or its sources again. The entries' order in the tables is then
+    /// other than the order of creation, which a pass that reads its own
+    /// creations in table order (nir_opt_load_store_vectorize) must not
+    /// meet: [`Shader::forget_discarded`] ends the reuse at the end of the
+    /// discarding pass.
+    pub(in super::super) fn instr_discard(&mut self, i: InstrId) {
+        let ins = self.instrs[i.ix()];
+        debug_assert!(!ins.linked, "a discarded instruction is removed first");
+        if !ins.def.is_none() {
+            debug_assert!(self.defs[ins.def.ix()].first_use.is_none(), "a discarded def has no use");
+            self.defs[ins.def.ix()].instr = InstrId(self.freed.def.0);
+            self.freed.def = ins.def;
+        }
+        if matches!(ins.kind, Kind::Phi) {
+            /* a phi's sources are a list: each is a single entry */
+            let mut s = ins.first_src;
+            while !s.is_none() {
+                let next = self.srcs[s.ix()].next_src;
+                self.free_src_single(s);
+                s = next;
+            }
+        } else {
+            /* the others' are one run (`instr_src`): pairs, then a single */
+            let (first, n) = (ins.first_src.0, u32::from(ins.num_srcs));
+            let mut k = 0;
+            while k + 2 <= n {
+                self.srcs[(first + k) as usize].next_src = self.freed.pair;
+                self.freed.pair = SrcId(first + k);
+                k += 2;
+            }
+            if k < n {
+                self.free_src_single(SrcId(first + k));
+            }
+        }
+        let e = &mut self.instrs[i.ix()];
+        e.first_src = SrcId::NONE;
+        e.def = DefId::NONE;
+        e.num_srcs = 0;
+        e.next = self.freed.instr;
+        self.freed.instr = i;
+    }
+
+    fn free_src_single(&mut self, s: SrcId) {
+        self.srcs[s.ix()].next_src = self.freed.src;
+        self.freed.src = s;
+    }
+
+    /// The entries the next `n` sources of the new non-phi instruction `i`
+    /// take: a discarded single for one, a discarded pair for two (a pair
+    /// for one when no single is left, its second entry then a single);
+    /// none, so the sources go to the table's end, for more, as an
+    /// instruction's sources are one run (`instr_src`).
+    fn src_run(&mut self, i: InstrId, n: usize) {
+        self.freed.run = (i, SrcId::NONE, 0);
+        let take = if n == 1 && !self.freed.src.is_none() {
+            let s = self.freed.src;
+            self.freed.src = self.srcs[s.ix()].next_src;
+            s
+        } else if (n == 1 || n == 2) && !self.freed.pair.is_none() {
+            let s = self.freed.pair;
+            self.freed.pair = self.srcs[s.ix()].next_src;
+            if n == 1 {
+                self.free_src_single(SrcId(s.0 + 1));
+            }
+            s
+        } else {
+            return;
+        };
+        self.freed.run = (i, take, n as u16);
+    }
+
+    /// End the reuse of [`Shader::instr_discard`]: the entries still free
+    /// stay dead ones, which the next [`Shader::sweep`] drops.
+    pub(in super::super) fn forget_discarded(&mut self) {
+        self.freed = Freed::NONE;
     }
 
     /// Append a source to `parent`'s source list (not to a use list). A
@@ -136,7 +226,6 @@ impl<'r, 'a> Shader<'r, 'a> {
         def: DefId,
         swizzle: [u8; 16],
     ) -> Result<SrcId, MaliError> {
-        let s = SrcId(self.srcs.len() as u32);
         /* more parents or sources than the packed forms count is more than
          * the arena holds */
         let mut cell = SrcCell::new(def, Parent::Instr(parent)).ok_or(MaliError::OutOfScratch)?;
@@ -144,7 +233,31 @@ impl<'r, 'a> Shader<'r, 'a> {
             return Err(MaliError::Defect(super::Defect::IrIndex));
         }
         let count = self.instrs[parent.ix()].num_srcs.checked_add(1).ok_or(MaliError::OutOfScratch)?;
-        self.srcs.push(self.arena, cell).map_err(oos)?;
+        /* a discarded source's entry (instr_discard): a phi's next source
+         * takes any single one, another instruction's the run src_run set
+         * for it */
+        let (run_for, at, left) = self.freed.run;
+        let s = if matches!(self.instrs[parent.ix()].kind, Kind::Phi) && !self.freed.src.is_none() {
+            let s = self.freed.src;
+            self.freed.src = self.srcs[s.ix()].next_src;
+            s
+        } else if run_for == parent && left > 0 {
+            self.freed.run = (run_for, SrcId(at.0 + 1), left - 1);
+            at
+        } else {
+            self.srcs.push(self.arena, cell).map_err(oos)?;
+            let s = SrcId(self.srcs.len() as u32 - 1);
+            self.src_link_last(parent, s, count);
+            return Ok(s);
+        };
+        self.srcs[s.ix()] = cell;
+        self.src_link_last(parent, s, count);
+        Ok(s)
+    }
+
+    /// Source `s` at the end of `parent`'s source list, which then has
+    /// `count` sources.
+    fn src_link_last(&mut self, parent: InstrId, s: SrcId, count: u16) {
         let mut last = self.instrs[parent.ix()].first_src;
         if last.is_none() {
             self.instrs[parent.ix()].first_src = s;
@@ -155,7 +268,6 @@ impl<'r, 'a> Shader<'r, 'a> {
             self.srcs[last.ix()].next_src = s;
         }
         self.instrs[parent.ix()].num_srcs = count;
-        Ok(s)
     }
 
     /// `nir_alu_instr_create` with its sources and def. A swizzle channel
@@ -174,6 +286,9 @@ impl<'r, 'a> Shader<'r, 'a> {
             return Err(MaliError::Arithmetic);
         }
         let i = self.instr_create(Kind::Alu { op, fp_math_ctrl: 0, nsw: false, nuw: false })?;
+        if !self.freed.src.is_none() || !self.freed.pair.is_none() {
+            self.src_run(i, srcs.len());
+        }
         for s in srcs {
             let n = self.def(s.def).comps;
             let mut swz = s.swizzle;
