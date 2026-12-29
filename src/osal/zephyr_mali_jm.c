@@ -227,6 +227,17 @@ void osal_mem_line(char *buf, size_t n)
 		 c.live_pages_high * 4u, c.held_pages * 4u);
 }
 
+/* the entries that read the shared state, with interrupts locked as their
+ * contract says: the job interrupt writes it */
+static int64_t oldest_locked(void)
+{
+	unsigned int key = irq_lock();
+	int64_t last = yd_h618_osal_oldest();
+
+	irq_unlock(key);
+	return last;
+}
+
 /* The last kick lost, once. */
 static void fault_print(void)
 {
@@ -234,8 +245,12 @@ static void fault_print(void)
 	struct yd_h618_osal_counts c;
 	struct yd_h618_osal_fault f;
 
+	unsigned int key = irq_lock();
+	int frc = yd_h618_osal_fault(&f);
+
+	irq_unlock(key);
 	/* a kick is lost inside a call for another fence, too */
-	if (yd_h618_osal_fault(&f) != 0 || f.kick == 0u || f.kick == told) {
+	if (frc != 0 || f.kick == 0u || f.kick == told) {
 		return;
 	}
 	counts(&c);
@@ -282,7 +297,7 @@ static void z_shutdown(void)
 	int rc;
 
 	/* bounded: a kick that hangs is stopped and lost */
-	while ((last = yd_h618_osal_oldest()) != 0) {
+	while ((last = oldest_locked()) != 0) {
 		(void)wait_for(last, -1);
 	}
 	key = irq_lock();
@@ -329,7 +344,11 @@ static int z_map_phys(uint64_t heap_base, uint64_t phys, size_t size, uint32_t f
 {
 	ARG_UNUSED(heap_base);
 	ARG_UNUSED(flags);
-	return yd_h618_osal_map_phys(phys, size, out);
+	unsigned int key = irq_lock();
+	int rc = yd_h618_osal_map_phys(phys, size, out);
+
+	irq_unlock(key);
+	return rc;
 }
 
 /* the CPU's mapping is uncached; a job cleans the GPU's caches at its ends */
@@ -357,7 +376,7 @@ static int64_t z_submit(const void *kick_desc, size_t kick_desc_len)
 		if (fence != -EAGAIN) {
 			break;
 		}
-		(void)wait_for(yd_h618_osal_oldest(), -1);
+		(void)wait_for(oldest_locked(), -1);
 	}
 	fault_print();
 	return fence;
@@ -376,6 +395,7 @@ static int64_t z_completed(void)
 static int z_query(uint32_t what, void *out, size_t out_sz)
 {
 	unsigned int key;
+	int rc;
 
 	if (out == NULL) {
 		return -EINVAL;
@@ -385,7 +405,13 @@ static int z_query(uint32_t what, void *out, size_t out_sz)
 		struct osal_mali_gpu *g = out;
 		uint32_t w[3];
 
-		if (out_sz != sizeof(*g) || yd_h618_osal_gpu(w, NULL) != 0) {
+		if (out_sz != sizeof(*g)) {
+			return -EINVAL;
+		}
+		key = irq_lock();
+		rc = yd_h618_osal_gpu(w, NULL);
+		irq_unlock(key);
+		if (rc != 0) {
 			return -EINVAL;
 		}
 		*g = (struct osal_mali_gpu){
@@ -396,7 +422,13 @@ static int z_query(uint32_t what, void *out, size_t out_sz)
 		struct yd_h618_osal_threads t;
 
 		BUILD_ASSERT(sizeof(t) == sizeof(struct osal_mali_threads));
-		if (out_sz != sizeof(t) || yd_h618_osal_gpu(NULL, &t) != 0) {
+		if (out_sz != sizeof(t)) {
+			return -EINVAL;
+		}
+		key = irq_lock();
+		rc = yd_h618_osal_gpu(NULL, &t);
+		irq_unlock(key);
+		if (rc != 0) {
 			return -EINVAL;
 		}
 		memcpy(out, &t, sizeof(t));
@@ -408,7 +440,10 @@ static int z_query(uint32_t what, void *out, size_t out_sz)
 		if (out_sz != sizeof(*h)) {
 			return -EINVAL;
 		}
-		return yd_h618_osal_heap(&h->gpu, &h->size);
+		key = irq_lock();
+		rc = yd_h618_osal_heap(&h->gpu, &h->size);
+		irq_unlock(key);
+		return rc;
 	}
 	case OSAL_QUERY_MALI_FRAME_OPEN:
 		if (out_sz != sizeof(uint32_t)) {
