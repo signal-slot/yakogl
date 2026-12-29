@@ -115,6 +115,12 @@ const RENDERBUFFER_ZERO: GlRenderbuffer = GlRenderbuffer {
 /// a finish at every switch stood in for it.)
 static TARGET_USE: Global<[[u32; MAX_TEXTURES]; MAX_SHARE_GROUPS]> = Global::zeroed();
 
+/// [`TARGET_USE`] for renderbuffers, by share group and renderbuffer slot:
+/// the kick that last rendered into the renderbuffer ([`rb_target_use`]).
+/// The texel hooks of an owned colour renderbuffer ([`rb_owned_layout`])
+/// wait for it, as for an owned texture.
+static RB_TARGET_USE: Global<[[u32; MAX_RENDERBUFFERS]; MAX_SHARE_GROUPS]> = Global::zeroed();
+
 /// Per share group and texture name (as [`TARGET_USE`]), for a depth texture a draw renders
 /// depth into: the level it rendered (the backend keeps one depth plane per
 /// object, not per level), and the render kick whose depth the texels
@@ -158,6 +164,8 @@ pub(super) fn reset_target_marks(group: u8) {
     // SAFETY: as above.
     let depth = unsafe { DEPTH_TARGET.get() };
     depth[g] = [DepthTarget { level: 0, resolved: 0 }; MAX_TEXTURES];
+    // SAFETY: as above.
+    unsafe { RB_TARGET_USE.get()[g] = [0; MAX_RENDERBUFFERS] };
 }
 
 /// The row of [`TARGET_USE`] and [`DEPTH_TARGET`] that `c`'s textures use:
@@ -236,6 +244,11 @@ pub fn draw_buffer(c: &GlContext, i: usize) -> GLenum {
 /// with the kick being recorded, and moved to the kick the backend puts the
 /// draw in once it has recorded it (`draw::draw_stamp`).
 fn stamp_target_use(c: &GlContext, loc: MemLoc) {
+    if let MemLoc::Renderbuffer(i) = loc {
+        let group = marks_row(c);
+        let kick = draw::draw_stamp(draw::StampAt::RbTarget { group: group as u8, ri: i as u16 });
+        set_rb_target_use(group, i, kick);
+    }
     if let MemLoc::Texture(i) = loc {
         let group = marks_row(c);
         /* A render into a texture the parked frame samples: that frame is
@@ -261,6 +274,23 @@ pub(crate) fn set_target_use(group: usize, ti: usize, kick: u32) {
          * rendered by a later frame does not hide the frame not yet run */
         *e = draw::stamp_over(*e, kick);
     }
+}
+
+/// Renderbuffer `ri` of share group `group` was last rendered into by
+/// `kick` ([`rb_target_use`]).
+pub(crate) fn set_rb_target_use(group: usize, ri: usize, kick: u32) {
+    // SAFETY: single-threaded by contract; no other reference is live.
+    let t = unsafe { RB_TARGET_USE.get() };
+    if let Some(e) = t.get_mut(group % MAX_SHARE_GROUPS).and_then(|row| row.get_mut(ri)) {
+        *e = draw::stamp_over(*e, kick);
+    }
+}
+
+/// The kick that last rendered into renderbuffer `ri` of `c` (0: none).
+fn rb_target_use(c: &GlContext, ri: usize) -> u32 {
+    // SAFETY: single-threaded by contract; no other reference is live.
+    let t = unsafe { RB_TARGET_USE.get() };
+    t[marks_row(c)].get(ri).copied().unwrap_or(0)
 }
 
 /// Before a draw renders into the bound framebuffer: each colour attachment
@@ -334,22 +364,48 @@ pub fn texture_target_use(c: &GlContext, ti: usize) -> u32 {
 /// buffer on the stack (the widest texel is 16 bytes).
 const OWNED_CHUNK: usize = 64;
 
-/// The texture of attachment `a` when the back end owns its layout
-/// ([`texture::owned_layout_of`]): its slot, the attached level and layer
-/// (cube face, array layer, 3D slice). Its texels are read only through
-/// [`owned_read`].
-pub(super) fn owned_attachment(c: &GlContext, a: &GlAttachment) -> Option<(usize, u8, u32)> {
+/// The object behind an [`OwnedImage`]: a texture's slot or a colour
+/// renderbuffer's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum OwnedObj {
+    Texture(usize),
+    Renderbuffer(usize),
+}
+
+/// A colour image whose storage layout the back end owns: a level and
+/// layer (cube face, array layer, 3D slice) of a texture
+/// ([`texture::owned_layout_of`]), or a colour renderbuffer
+/// ([`rb_owned_layout`]: level 0, layer 0). Its texels are read and written
+/// only through [`owned_read`] and [`owned_write`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct OwnedImage {
+    pub(super) obj: OwnedObj,
+    pub(super) level: u8,
+    pub(super) layer: u32,
+}
+
+/// The image of attachment `a` when the back end owns its layout
+/// ([`OwnedImage`]), else `None`.
+pub(super) fn owned_attachment(c: &GlContext, a: &GlAttachment) -> Option<OwnedImage> {
+    if a.type_ == GL_RENDERBUFFER {
+        rb_owned_layout(c.renderbuffer_ref(a.name)?)?;
+        return Some(OwnedImage { obj: OwnedObj::Renderbuffer(a.name as usize), level: 0, layer: 0 });
+    }
     if a.type_ != GL_TEXTURE || a.level < 0 || a.layer < 0 {
         return None;
     }
     let t = c.texture_ref(a.name)?;
     texture::owned_layout_of(t)?;
-    Some((a.name as usize, u8::try_from(a.level).ok()?, a.layer as u32))
+    Some(OwnedImage {
+        obj: OwnedObj::Texture(a.name as usize),
+        level: u8::try_from(a.level).ok()?,
+        layer: a.layer as u32,
+    })
 }
 
 /// [`owned_attachment`] of colour attachment 0 of the bound framebuffer,
 /// the one glReadPixels reads.
-fn owned_target(c: &GlContext) -> Option<(usize, u8, u32)> {
+fn owned_target(c: &GlContext) -> Option<OwnedImage> {
     if c.bound_framebuffer == 0 {
         return None;
     }
@@ -357,19 +413,146 @@ fn owned_target(c: &GlContext) -> Option<(usize, u8, u32)> {
     owned_attachment(c, color_attachment(fb, 0)?)
 }
 
-/// Read rectangle `r` of owned texture `ti` into `dst` (rows `dst_pitch`
-/// bytes apart, the storage's texels) through [`crate::gl::hooks::read_texels`]:
-/// the binding carries the kick that last rendered the texture
-/// ([`texture_target_use`]), which the back end waits for.
+/// The texel format a colour renderbuffer of `internalformat` is asked
+/// about as ([`rb_owned_layout`]): the one its surface is sampled as
+/// (`gles_surf_texfmt`), or for an integer surface the integer class of the
+/// same layout ([`integer_texture_surface`] read backwards). `None` where
+/// that format's texel is not the surface's pixel
+/// (`gles_surf_bytes_per_pixel`): such a renderbuffer stays linear.
+fn rb_owned_texfmt(internalformat: GLenum) -> Option<u8> {
+    use backend::*;
+    let surf = renderbuffer_surf_format(internalformat);
+    let texfmt = if gles_surf_int_layout(surf).is_some() {
+        [
+            GLES_TEXFMT_RGBA8I,
+            GLES_TEXFMT_RGBA8UI,
+            GLES_TEXFMT_RGBA16I,
+            GLES_TEXFMT_RGBA16UI,
+            GLES_TEXFMT_RGBA32I,
+            GLES_TEXFMT_RGBA32UI,
+            GLES_TEXFMT_R32I,
+            GLES_TEXFMT_R32UI,
+            GLES_TEXFMT_RG32I,
+            GLES_TEXFMT_RG32UI,
+            GLES_TEXFMT_R8I,
+            GLES_TEXFMT_R8UI,
+            GLES_TEXFMT_RG8I,
+            GLES_TEXFMT_RG8UI,
+            GLES_TEXFMT_R16I,
+            GLES_TEXFMT_R16UI,
+            GLES_TEXFMT_RG16I,
+            GLES_TEXFMT_RG16UI,
+            GLES_TEXFMT_RGB10A2UI,
+        ]
+        .into_iter()
+        .find(|&f| integer_texture_surface(f) == Some(surf))?
+    } else {
+        gles_surf_texfmt(surf)
+    };
+    (gles_texfmt_bytes(texfmt) == gles_surf_bytes_per_pixel(surf)).then_some(texfmt)
+}
+
+/// The layout the back end owns colour renderbuffer `rb`'s storage by, or
+/// `None` for the GL core's linear rows: a single-sampled colour
+/// renderbuffer with storage of its own is asked about as one 2D level of
+/// its surface's texels ([`rb_owned_texfmt`], `hooks::owned_layout`), as
+/// Mesa's `etna_renderbuffer_alloc_storage` makes one `etna_resource` of
+/// the layout the screen picks. The GC7000's answer is one TILED level
+/// (issue #24, docs/notes/gc-tiled-storage.md); every other back end
+/// answers `None`, and so does the GC7000 while `vivante::owned` is off.
+/// A depth or stencil renderbuffer, a multisampled one and an EGLImage's
+/// storage (`external`) are never asked. Asked again whenever needed, as
+/// for a texture: the answer reads only what the storage fixes.
+pub(super) fn rb_owned_layout(rb: &GlRenderbuffer) -> Option<super::hooks::OwnedLayout> {
+    rb_owned_layout_of(rb.internalformat, rb.width, rb.height, rb.samples, rb.external)
+}
+
+fn rb_owned_layout_of(f: GLenum, w: u32, h: u32, samples: u8, external: bool) -> Option<super::hooks::OwnedLayout> {
+    if samples != 0 || external || w == 0 || h == 0 || !is_color_format(f) {
+        return None;
+    }
+    let o = super::hooks::owned_layout(backend::GLES_TEXTYPE_2D, rb_owned_texfmt(f)?, w, h, 1, 1)?;
+    (o.levels == 1 && o.level[0].pitch != 0).then_some(o)
+}
+
+/// The binding the texel hooks are told owned colour renderbuffer `ri` by
+/// ([`rb_owned_layout`]): one 2D level and layer of its texels, with the
+/// kick that last rendered into it ([`rb_target_use`]).
+fn rb_owned_bind(c: &GlContext, ri: usize) -> backend::GlesTextureBind {
+    let rb = &c.objs_ref().renderbuffers[ri];
+    backend::GlesTextureBind {
+        format: rb_owned_texfmt(rb.internalformat).unwrap_or(backend::GLES_TEXFMT_RGBA8),
+        type_: backend::GLES_TEXTYPE_2D,
+        layers: 1,
+        base_gpu: rb.mem.gpu,
+        cpu: rb.mem.cpu as *const c_void,
+        width: rb.width,
+        height: rb.height,
+        bytes: u32::try_from(rb.mem.size).unwrap_or(u32::MAX),
+        mip_levels: 1,
+        owned: backend::GLES_TEXBIND_OWNED,
+        target_kick: rb_target_use(c, ri),
+        ..backend::GlesTextureBind::ZERO
+    }
+}
+
+/// The binding of owned image `img` for the texel hooks: a texture's
+/// (`texture::owned_bind`) or a renderbuffer's ([`rb_owned_bind`]), with
+/// the image's render stamp when `stamped` (a read waits for it; a write
+/// comes after the caller's own wait, as a texture's always did).
+fn owned_image_bind(c: &GlContext, img: &OwnedImage, stamped: bool) -> backend::GlesTextureBind {
+    let mut b = match img.obj {
+        OwnedObj::Texture(ti) => {
+            let mut b = texture::owned_bind(&c.objs_ref().textures[ti]);
+            b.target_kick = texture_target_use(c, ti);
+            b
+        }
+        OwnedObj::Renderbuffer(ri) => rb_owned_bind(c, ri),
+    };
+    if !stamped {
+        b.target_kick = 0;
+    }
+    b
+}
+
+/// The bytes of one texel of owned image `img`'s storage.
+pub(super) fn owned_texel_bytes(c: &GlContext, img: &OwnedImage) -> u32 {
+    gles_texfmt_bytes(owned_image_bind(c, img, false).format)
+}
+
+/// Read rectangle `r` (its level and layer `img`'s) of owned image `img`
+/// into `dst` (rows `dst_pitch` bytes apart, the storage's texels) through
+/// [`crate::gl::hooks::read_texels`]: the binding carries the kick that
+/// last rendered the image ([`texture_target_use`], [`rb_target_use`]),
+/// which the back end waits for.
 ///
 /// # Safety
-/// `dst` holds `r.h` rows of `r.w` texels of the texture's format,
+/// `dst` holds `r.h` rows of `r.w` texels of the image's format,
 /// `dst_pitch` bytes apart; `r` lies inside the level and layer.
-pub(super) unsafe fn owned_read(c: &GlContext, ti: usize, r: &backend::TexelRect, dst: *mut u8, dst_pitch: u32) {
-    let mut b = texture::owned_bind(&c.objs_ref().textures[ti]);
-    b.target_kick = texture_target_use(c, ti);
+pub(super) unsafe fn owned_read(c: &GlContext, img: &OwnedImage, r: &backend::TexelRect, dst: *mut u8, dst_pitch: u32) {
+    let b = owned_image_bind(c, img, true);
     // SAFETY: the caller's contract is the hook's.
     unsafe { super::hooks::read_texels(&b, r, dst, dst_pitch) }
+}
+
+/// Write rectangle `r` of owned image `img` from `src` (rows `src_pitch`
+/// bytes apart, the storage's texels) through
+/// [`crate::gl::hooks::write_texels`]. The caller has waited for the kicks
+/// that render or read the image.
+///
+/// # Safety
+/// `src` holds `r.h` rows of `r.w` texels of the image's format,
+/// `src_pitch` bytes apart; `r` lies inside the level and layer.
+pub(super) unsafe fn owned_write(
+    c: &GlContext,
+    img: &OwnedImage,
+    r: &backend::TexelRect,
+    src: *const u8,
+    src_pitch: u32,
+) {
+    let b = owned_image_bind(c, img, false);
+    // SAFETY: the caller's contract is the hook's.
+    unsafe { super::hooks::write_texels(&b, r, src, src_pitch) }
 }
 
 /* --------------------------------------------------------------------------- */
@@ -863,32 +1046,33 @@ fn owned_level_pitch(t: &super::context::GlTexture, tw: u32) -> Option<u32> {
     Some(o.level[l].pitch / gles_texfmt_bytes(t.texfmt).max(1))
 }
 
-/// Is colour attachment `n` of the bound framebuffer a texture whose
-/// storage layout the back end owns? Its level is rendered in that layout
+/// Is colour attachment `n` of the bound framebuffer a texture or a colour
+/// renderbuffer whose storage layout the back end owns
+/// ([`owned_attachment`])? Its image is rendered in that layout
 /// (`GlesDraw::target_tiled`) and has no linear CPU view.
 pub(super) fn attachment_owned_n(c: &GlContext, n: u8) -> bool {
-    if c.bound_framebuffer == 0 {
-        return false;
-    }
-    c.framebuffer_ref(c.bound_framebuffer)
-        .and_then(|fb| color_attachment(fb, n))
-        .filter(|a| a.type_ == GL_TEXTURE)
-        .and_then(|a| c.texture_ref(a.name))
-        .is_some_and(|t| texture::owned_layout_of(t).is_some())
+    attachment_owned_layers_n(c, n) != 0
 }
 
-/// The layers of the attached level of colour attachment `n` of the bound
-/// framebuffer when it is a texture whose layout the back end owns
-/// ([`attachment_owned_n`]; `GlesDraw::target_layers`), else 0.
+/// The layers of the attached image of colour attachment `n` of the bound
+/// framebuffer when its layout is one the back end owns
+/// ([`attachment_owned_n`]; `GlesDraw::target_layers`): a texture level's,
+/// 1 for a renderbuffer; else 0.
 pub(super) fn attachment_owned_layers_n(c: &GlContext, n: u8) -> u32 {
     if c.bound_framebuffer == 0 {
         return 0;
     }
-    c.framebuffer_ref(c.bound_framebuffer)
-        .and_then(|fb| color_attachment(fb, n))
-        .filter(|a| a.type_ == GL_TEXTURE)
-        .and_then(|a| c.texture_ref(a.name).filter(|t| texture::owned_layout_of(t).is_some()).map(|t| (a, t)))
-        .map_or(0, |(a, t)| owned_level_layers(t, a.level.max(0) as u32))
+    let Some(a) = c.framebuffer_ref(c.bound_framebuffer).and_then(|fb| color_attachment(fb, n)) else {
+        return 0;
+    };
+    match a.type_ {
+        GL_TEXTURE => c
+            .texture_ref(a.name)
+            .filter(|t| texture::owned_layout_of(t).is_some())
+            .map_or(0, |t| owned_level_layers(t, a.level.max(0) as u32)),
+        GL_RENDERBUFFER => u32::from(c.renderbuffer_ref(a.name).and_then(rb_owned_layout).is_some()),
+        _ => 0,
+    }
 }
 
 fn is_color_format(f: GLenum) -> bool {
@@ -1821,7 +2005,8 @@ pub(super) fn loc_pitch(c: &GlContext, loc: MemLoc, tw: u32) -> u32 {
 
 /// A renderbuffer's row pitch in pixels, `tw` wide: the one its storage
 /// was laid out at (`GlRenderbuffer::pitch`: the backend's linear pitch,
-/// or an image's), else the pair-padded one.
+/// an image's, or the row of the layout the back end owns it by,
+/// [`rb_owned_layout`]), else the pair-padded one.
 fn renderbuffer_pitch(rb: &GlRenderbuffer, tw: u32) -> u32 {
     if rb.pitch != 0 {
         rb.pitch
@@ -2175,6 +2360,14 @@ fn orphan_moved(c: &mut GlContext, type_: GLenum, from: GLuint, to: GLuint) {
             row[from as usize] = DepthTarget { level: 0, resolved: 0 };
         }
     }
+    if type_ == GL_RENDERBUFFER {
+        // SAFETY: single-threaded by contract; no other reference is live.
+        let row = &mut unsafe { RB_TARGET_USE.get() }[marks_row(c)];
+        if (from as usize) < MAX_RENDERBUFFERS && (to as usize) < MAX_RENDERBUFFERS {
+            row[to as usize] = row[from as usize];
+            row[from as usize] = 0;
+        }
+    }
 }
 
 /// The texture orphan `from` moved to the free slot `to` (glBindTexture of
@@ -2228,6 +2421,11 @@ fn free_renderbuffer(c: &mut GlContext, h: GLuint) {
         c.bound_renderbuffer = 0;
     }
     c.objs().renderbuffers[h as usize] = RENDERBUFFER_ZERO;
+    /* the next renderbuffer of the slot was rendered by no kick */
+    // SAFETY: single-threaded by contract; no other reference is live.
+    if let Some(e) = unsafe { RB_TARGET_USE.get() }[marks_row(c)].get_mut(h as usize) {
+        *e = 0;
+    }
     high_water::gave(Table::Renderbuffers, c.group);
 }
 
@@ -3552,6 +3750,36 @@ fn renderbuffer_storage(
     };
 
     context::release_storage(&mut rb.mem, &mut rb.external);
+    /* A single-sampled colour renderbuffer whose layout the back end owns
+     * (the GC7000's one TILED level, issue #24): the layout's bytes on its
+     * alignment and its row pitch, as Mesa's renderbuffer_alloc_storage ->
+     * etna_resource_create, and no linear rows. Its texels move only
+     * through the texel hooks (`owned_read`, `owned_write`). */
+    if let Some(o) = rb_owned_layout_of(internalformat, width as u32, height as u32, samples, false) {
+        let bpp = gles_surf_bytes_per_pixel(renderbuffer_surf_format(internalformat));
+        if osal::gpu_alloc(context::heap_data(), o.bytes as usize, OSAL_MEM_DATA, &mut rb.mem) != 0 {
+            c.set_error(GL_OUT_OF_MEMORY, FN);
+            return;
+        }
+        if o.align > 1 && rb.mem.gpu & u64::from(o.align - 1) != 0 {
+            glog!("renderbuffer {}x{}: storage off the owned layout's alignment", width, height);
+            context::release_storage(&mut rb.mem, &mut rb.external);
+            c.set_error(GL_OUT_OF_MEMORY, FN);
+            return;
+        }
+        /* zero texels are zero in any layout: as the linear storage below */
+        let cleared = context::clear_storage(&mut rb.mem);
+        rb.internalformat = internalformat;
+        rb.width = width as u32;
+        rb.height = height as u32;
+        rb.pitch = o.level[0].pitch / bpp.max(1);
+        rb.samples = samples;
+        rb.storage_gen = context::respecified(rb.serial, false);
+        if !cleared {
+            c.set_error(GL_OUT_OF_MEMORY, FN);
+        }
+        return;
+    }
     if is_color_format(internalformat) && width > 0 && height > 0 {
         /* Linear, in the surface the format maps to: RGBA8888 for everything
          * with eight bits or fewer a channel (the PBE writes that layout
@@ -4030,10 +4258,10 @@ pub unsafe fn read_pixels(
      * `stage`, OWNED_CHUNK texels at a time, which the row code below
      * reads instead of the storage. */
     let owned = owned_target(c);
-    if let Some((ti, ..)) = owned {
-        let texel = gles_texfmt_bytes(c.objs_ref().textures[ti].texfmt) as usize;
+    if let Some(img) = owned {
+        let texel = owned_texel_bytes(c, &img) as usize;
         if texel != bpp || bpp > 16 {
-            glog!("glReadPixels: owned texture {} has {}-byte texels, its surface {}", ti, texel, bpp);
+            glog!("glReadPixels: owned image {:?} has {}-byte texels, its surface {}", img.obj, texel, bpp);
             return;
         }
     }
@@ -4069,10 +4297,10 @@ pub unsafe fn read_pixels(
             /* the target's pair-padded pitch, inside the attached level/layer;
              * an owned texture's span untiled into `stage` */
             let (cpu, src_off) = match owned {
-                Some((ti, level, layer)) => {
+                Some(img) => {
                     let r = backend::TexelRect {
-                        level,
-                        layer,
+                        level: img.level,
+                        layer: img.layer,
                         x: x0 as u32,
                         y: row,
                         w: count as u32,
@@ -4083,7 +4311,7 @@ pub unsafe fn read_pixels(
                     // bytes (checked above) and `count` is at most that; the
                     // span lies inside the attached level (row < th, x1 <=
                     // tw: the level's size, `attachment_storage`) and layer.
-                    unsafe { owned_read(c, ti, &r, stage.as_mut_ptr(), (count * bpp) as u32) };
+                    unsafe { owned_read(c, &img, &r, stage.as_mut_ptr(), (count * bpp) as u32) };
                     (stage.as_ptr(), 0)
                 }
                 None => (storage_cpu, toff as usize + (row as usize * pitch + x0 as usize) * bpp),
@@ -4982,6 +5210,7 @@ pub(crate) fn reset_for_tests() {
     unsafe {
         *WARNED.get() = Warned { blit: false, storage_multisample: false };
         *TARGET_USE.get() = [[0; MAX_TEXTURES]; MAX_SHARE_GROUPS];
+        *RB_TARGET_USE.get() = [[0; MAX_RENDERBUFFERS]; MAX_SHARE_GROUPS];
         *DEPTH_TARGET.get() = [[DepthTarget { level: 0, resolved: 0 }; MAX_TEXTURES]; MAX_SHARE_GROUPS];
     };
     HOST_R32F_RT.store(false, core::sync::atomic::Ordering::Relaxed);

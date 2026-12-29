@@ -676,6 +676,12 @@ pub(crate) enum StampAt {
         group: u8,
         ti: u16,
     },
+    /// The render-into stamp of renderbuffer `ri` in share group `group`
+    /// (`framebuffer::set_rb_target_use`).
+    RbTarget {
+        group: u8,
+        ri: u16,
+    },
     /// `GlTexture::last_use` of texture slot `ti` of share group `group`.
     Texture {
         group: u8,
@@ -825,6 +831,7 @@ fn restamp_draw(kicks: Option<&mut StagingKicks<'_>>) {
     for &at in &s.at[..s.n] {
         match (at, kicks.as_deref_mut()) {
             (StampAt::Target { group, ti }, _) => framebuffer::set_target_use(group as usize, ti as usize, k),
+            (StampAt::RbTarget { group, ri }, _) => framebuffer::set_rb_target_use(group as usize, ri as usize, k),
             (StampAt::Texture { group, ti }, _) => {
                 if let Some(t) = context::objects(group).textures.get_mut(ti as usize) {
                     t.last_use = stamp_over(t.last_use, k);
