@@ -1268,8 +1268,9 @@ pub fn hw_target_bank_surface(
     }
 }
 
-/// The depth/stencil surface of a draw whose depth attachment is an image
-/// of an owned depth texture (`GlesDraw::depth_owned_gpu`): that image of
+/// The depth/stencil surface of a draw whose depth attachment (or, with no
+/// depth attached, stencil attachment) is an image of an owned depth texture
+/// or an owned renderbuffer (`GlesDraw::depth_owned_gpu`): that image of
 /// the SUPER_TILED D24S8 resource (`owned::depth_layout`, Mesa's
 /// `etna_resource` with `paddingX = paddingY = 64`), tested and written in
 /// place, as etnaviv's `etna_update_zsa` / `etna_set_framebuffer_state`
@@ -1303,10 +1304,11 @@ impl OwnedDepth {
 }
 
 /// The draw's depth/stencil surface in place ([`OwnedDepth`]), when its
-/// depth attachment is an owned depth texture's image. `None` when it is
+/// depth attachment, or its stencil attachment where there is no depth, is
+/// an owned image. `None` when it is
 /// not, and when the shape cannot be drawn in place, named once in the log
 /// (the draw is refused then, `draw_one`): the PE has one D24S8 surface, so
-/// a stencil attachment other than the texture itself has nowhere to go; a
+/// a stencil attachment other than the depth image itself has nowhere to go; a
 /// 4x draw would want a surface twice the size; a colour target larger than
 /// the image's padded size would make the PE write past it, into the next
 /// layer or level; a pitch or address the PE cannot take.
@@ -1315,7 +1317,7 @@ pub(super) fn owned_depth(gl: &GlesDraw) -> Option<OwnedDepth> {
         return None;
     }
     let rows = gl.ds_h.div_ceil(super::owned::SUPER_PAD) * super::owned::SUPER_PAD;
-    let why = if gl.stencil_id != 0 && gl.stencil_id != gl.depth_id {
+    let why = if gl.depth_id != 0 && gl.stencil_id != 0 && gl.stencil_id != gl.depth_id {
         "its stencil attachment is another object"
     } else if ms_scale(gl) != 1 {
         "the draw is multisampled"
@@ -1330,7 +1332,7 @@ pub(super) fn owned_depth(gl: &GlesDraw) -> Option<OwnedDepth> {
     } else {
         return Some(OwnedDepth { gpu: gl.depth_owned_gpu, stride: gl.depth_owned_pitch, rows });
     };
-    glog_once!("yakogl/vivante: draw refused: an owned depth texture image as the depth attachment, but {}", why);
+    glog_once!("yakogl/vivante: draw refused: an owned depth/stencil image as the attachment, but {}", why);
     None
 }
 
@@ -1444,8 +1446,8 @@ fn tiled_ez(d: &GcDraw) -> Option<EarlyZ> {
 ///
 /// The depth surface must be super-tiled as well, as every depth surface
 /// is beside a TILED colour target in Mesa and as a single owned target's
-/// always is (`owned_ds` in [`draw_one`]): an owned depth texture's image in
-/// place. An owned MRT draw beside a depth surface of `ds_cache` keeps it
+/// always is (`owned_ds` in [`draw_one`]): an owned depth texture's or
+/// renderbuffer's image in place. An owned MRT draw beside a depth surface of `ds_cache` keeps it
 /// row-linear (`draw_one`), a state Mesa never has and no board has run with
 /// early depth, so that draw stays at "never".
 fn owned_mrt_ez(gl: &GlesDraw) -> bool {

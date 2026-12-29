@@ -37,6 +37,11 @@
 //! GL_INVALID_OPERATION (REFUSED_DEPTH_DST / REFUSED_STENCIL); the pins are
 //! gone with the refusal.
 //!
+//! With owned storage on (`vivante::owned`) the renderbuffers and the
+//! textures are owned SUPER_TILED D24S8 resources, both sides of every copy
+//! moved through the texel hooks; the renderbuffers are then filled and read
+//! in that storage (`clear_owned_rb`, `rb_depth`, `rb_stencil`).
+//!
 //! HOST-ONLY: API verdicts on the host back end, never pictures and not a
 //! board result (tools/cts/README.md 2b).
 //!
@@ -245,6 +250,7 @@ fn ds_fbo(w: i32, h: i32, clear: (f32, i32)) -> (GLuint, GLuint) {
         glFinish();
     }
     assert_eq!(err(), GL_NO_ERROR, "clearing the renderbuffer");
+    clear_owned_rb(rb, w, h, clear);
     (fb, rb)
 }
 
@@ -332,6 +338,76 @@ fn read_stencil(id: u32, w: i32, h: i32) -> Vec<u8> {
     // SAFETY: `h` rows of `w` bytes.
     let r = unsafe { f(id, v.as_mut_ptr(), w as u32, h as u32, w as u32) };
     assert_eq!(r, 0, "the back end holds the stencil plane");
+    v
+}
+
+/// With owned storage on, the storage of depth or stencil renderbuffer `rb`:
+/// one owned SUPER_TILED D24S8 level (`gl::framebuffer::rb_owned_layout`),
+/// and the binding the texel hooks reach it by.
+fn owned_rb(rb: GLuint) -> GlesTextureBind {
+    let c = context::current().expect("a current context");
+    let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
+    let r = c.renderbuffer_object(slot).expect("a renderbuffer");
+    let l = owned::layout_of(GLES_TEXTYPE_2D, GLES_TEXFMT_D24S8, r.width, r.height, 1, 1).expect("an owned layout");
+    assert!(!r.mem.cpu.is_null() && r.mem.size >= l.bytes as usize, "the renderbuffer holds its owned layout");
+    GlesTextureBind {
+        format: GLES_TEXFMT_R32F,
+        type_: GLES_TEXTYPE_2D,
+        layers: 1,
+        base_gpu: r.mem.gpu,
+        cpu: r.mem.cpu as *const c_void,
+        width: r.width,
+        height: r.height,
+        bytes: r.mem.size as u32,
+        mip_levels: 1,
+        owned: GLES_TEXBIND_OWNED_DEPTH,
+        ..GlesTextureBind::ZERO
+    }
+}
+
+fn whole(w: i32, h: i32, aspect: TexelAspect) -> TexelRect {
+    TexelRect { level: 0, layer: 0, x: 0, y: 0, w: w as u32, h: h as u32, aspect }
+}
+
+/// With owned storage on, give renderbuffer `rb` the depth and stencil
+/// `clear`: it is its own depth surface, which the GPU clears in place, and
+/// the host OSAL runs no GPU, so a glClear leaves its words as they were
+/// here (with owned storage off the back end's plane takes the clear).
+fn clear_owned_rb(rb: GLuint, w: i32, h: i32, clear: (f32, i32)) {
+    if !owned::enabled() {
+        return;
+    }
+    let depth = vec![clear.0; (w * h) as usize];
+    let stencil = vec![clear.1 as u8; (w * h) as usize];
+    let b = owned_rb(rb);
+    // SAFETY: `h` rows of `w` floats, then of `w` bytes; the rectangle is the level.
+    unsafe {
+        write_texels(&b, &whole(w, h, TexelAspect::Depth), depth.as_ptr() as *const u8, w as u32 * 4);
+        write_texels(&b, &whole(w, h, TexelAspect::Stencil), stencil.as_ptr(), w as u32);
+    }
+}
+
+/// The depth of renderbuffer `rb`: of its owned storage, or with owned
+/// storage off of the plane the back end keeps for it.
+fn rb_depth(rb: GLuint, w: i32, h: i32) -> Vec<f32> {
+    if !owned::enabled() {
+        return read_depth(ds_id(rb), w, h);
+    }
+    assert!(try_depth(ds_id(rb), w, h).is_none(), "the back end keeps no plane of an owned renderbuffer");
+    let mut v = vec![-1.0f32; (w * h) as usize];
+    // SAFETY: `h` rows of `w` floats; the rectangle is the level.
+    unsafe { read_texels(&owned_rb(rb), &whole(w, h, TexelAspect::Depth), v.as_mut_ptr() as *mut u8, w as u32 * 4) };
+    v
+}
+
+/// The stencil of renderbuffer `rb`, as [`rb_depth`].
+fn rb_stencil(rb: GLuint, w: i32, h: i32) -> Vec<u8> {
+    if !owned::enabled() {
+        return read_stencil(ds_id(rb), w, h);
+    }
+    let mut v = vec![0xffu8; (w * h) as usize];
+    // SAFETY: `h` rows of `w` bytes; the rectangle is the level.
+    unsafe { read_texels(&owned_rb(rb), &whole(w, h, TexelAspect::Stencil), v.as_mut_ptr(), w as u32) };
     v
 }
 
@@ -603,6 +679,7 @@ fn depth_rb(fmt: Fmt, w: i32, h: i32, depth: f32) -> (GLuint, GLuint) {
         glFinish();
     }
     assert_eq!(err(), GL_NO_ERROR, "clearing the renderbuffer");
+    clear_owned_rb(rb, w, h, (depth, 0));
     (fb, rb)
 }
 
@@ -643,7 +720,6 @@ fn from_layer(owned_on: bool, kind: Layered, fmt: Fmt, k: u32, s: [i32; 4], d: [
         let tex = layered_texture(kind, fmt, SIDE, n, layer_depth);
         let sfb = layer_source(kind, tex, k);
         let (dfb, rb) = depth_rb(fmt, SIDE as i32, SIDE as i32, DST_CLEAR.0);
-        let id = ds_id(rb);
         let what = format!("{kind:?} {fmt:?} layer {k} into a renderbuffer, owned {owned_on}: {s:?} -> {d:?}");
         let keep = |_, _| DST_CLEAR.0;
         bind(sfb, dfb);
@@ -653,7 +729,7 @@ fn from_layer(owned_on: bool, kind: Layered, fmt: Fmt, k: u32, s: [i32; 4], d: [
          * the Z24 words they are stored as */
         let src = |x, y| stored(layer_depth(k, x, y));
         let want = model(&src, (SIDE, SIDE), &keep, (SIDE, SIDE), s, d);
-        assert_depth_eq(&what, &read_depth(id, SIDE as i32, SIDE as i32), &want);
+        assert_depth_eq(&what, &rb_depth(rb, SIDE as i32, SIDE as i32), &want);
         untouched_layers(tex, n, None, &what);
         release(&[sfb, dfb], &[tex], &[rb]);
     });
@@ -705,7 +781,6 @@ fn into_layer(owned_on: bool, kind: Layered, fmt: Fmt, k: u32, sz: i32, s: [i32;
         let n = layer_count(kind);
         let tex = layered_texture(kind, fmt, SIDE, n, layer_depth);
         let (sfb, rb) = depth_rb(fmt, sz, sz, SRC_CLEAR.0);
-        let id = ds_id(rb);
         let dfb = layer_source(kind, tex, k);
         bind(sfb, dfb);
         let what = format!("{kind:?} {fmt:?} renderbuffer into layer {k}, owned {owned_on}: {s:?} -> {d:?}");
@@ -718,7 +793,7 @@ fn into_layer(owned_on: bool, kind: Layered, fmt: Fmt, k: u32, sz: i32, s: [i32;
         let want = model(&src, (sz as u32, sz as u32), &keep, (SIDE, SIDE), s, d);
         assert_depth_eq(&what, &layer_picture(tex, k, SIDE), &want);
         untouched_layers(tex, n, Some(k), &what);
-        assert_depth_eq(&what, &read_depth(id, sz, sz), &vec![SRC_CLEAR.0; (sz * sz) as usize]);
+        assert_depth_eq(&what, &rb_depth(rb, sz, sz), &vec![SRC_CLEAR.0; (sz * sz) as usize]);
         release(&[sfb, dfb], &[tex], &[rb]);
     });
 }
@@ -772,7 +847,6 @@ fn stencil_through_a_texture(owned_on: bool) {
         let (out_fb, out_rb) = ds_fbo(8, 8, DST_CLEAR);
         let (tex_fb, tex) = tex_fbo(4, 4, TEX_DEPTH);
         let tex_before = picture(tex, 4, 4);
-        let out_id = ds_id(out_rb);
         bind(src_fb, tex_fb);
         blit(R, R, STENCIL);
         assert_eq!(err(), GL_NO_ERROR, "stencil into a texture");
@@ -785,7 +859,7 @@ fn stencil_through_a_texture(owned_on: bool) {
             .into_iter()
             .map(|v| v as u8)
             .collect();
-        assert_eq!(read_stencil(out_id, 8, 8), want, "owned {owned_on}: the stencil of the second renderbuffer");
+        assert_eq!(rb_stencil(out_rb, 8, 8), want, "owned {owned_on}: the stencil of the second renderbuffer");
         release(&[src_fb, out_fb, tex_fb], &[tex], &[src_rb, out_rb]);
     });
 }

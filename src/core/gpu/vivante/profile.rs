@@ -257,9 +257,10 @@ pub const GCNANOULTRA31_VIP2_ST: ChipProfile = ChipProfile {
 /// :17947-17951, which are the ids read from the GPU's registers on the 8M
 /// Nano EVK (docs/notes/pre-study-imx8mn-evk.md section 1.2: ChipID 0x7000,
 /// ChipRevision 0x6203, ProductID 0x70003, EcoID 0, CustomerID 0x4). Every
-/// hwdb value below equals the i.MX8MP's row; the four measured fields are
-/// the i.MX8MP's until they are measured on the imx8mn
-/// (docs/notes/imx8mn-gc-differences.md). Every field is written out; the
+/// hwdb value below equals the i.MX8MP's row; the six measured fields were
+/// measured on the imx8mn (tools/cts/log/2026-12-27-imx8mn-gles2-6a32cc26)
+/// and equal the i.MX8MP's (docs/notes/imx8mn-gc-differences.md, section
+/// 4.1). Every field is written out; the
 /// closing `..GC7000UL_IMX8MP` gives a measured field added to
 /// [`ChipProfile`] later the i.MX8MP's value until it is measured on the
 /// imx8mn, which is this part's rule for every measured field.
@@ -283,9 +284,11 @@ pub const GC7000UL_IMX8MN: ChipProfile = ChipProfile {
     non_power_of_two: true,           // :18142
     wideline_triangle_emu: false,     // :18403
     no_oneconst_limit: false,         // :18352
-    reads_lane_z_literals: true,      // the i.MX8MP's; to be measured on the imx8mn
-    fs_mul_zw_split: false,           // the i.MX8MP's; to be measured on the imx8mn
-    vs_mul_zw_split: false,           // the i.MX8MP's; to be measured on the imx8mn
+    reads_lane_z_literals: true,      // measured on the imx8mn: f20 literals read right
+    fs_mul_zw_split: false,           // measured on the imx8mn: fragment mul/mad z and w read right
+    vs_mul_zw_split: false,           // measured on the imx8mn: vertex mul/mad z and w read right
+    dp_mul_mad: false,                // measured on the imx8mn: dp3/dp4 read right
+    vs_out_zw_split: false,           // measured on the imx8mn: vertex outputs' z and w read right
     no_index_const_on_a0: false,      // :18351
     movai_movar_dirty_data_fix: true, // :18751
     texld_u_fix: false,               // :18378
@@ -295,8 +298,9 @@ pub const GC7000UL_IMX8MN: ChipProfile = ChipProfile {
     multiview_render: false,          // :18420
     pe_advance_blend_part0: false,    // :18381
     tx_unnormalized_coord: false,     // :18423
-    /* the i.MX8MP's; to be measured on the imx8mn (wideline_triangle_emu is
-     * 0, :18403, so the wide-line registers are what the back end programs) */
+    /* measured on the imx8mn: the wide cases pass
+     * (tools/cts/log/2026-12-27-imx8mn-gles2-6a32cc26); wideline_triangle_emu
+     * is 0, :18403, so the wide-line registers are what the back end programs */
     line_width_range: [1.0, 16.0],
     ..GC7000UL_IMX8MP
 };

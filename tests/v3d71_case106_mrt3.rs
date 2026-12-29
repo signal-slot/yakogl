@@ -37,6 +37,8 @@
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
+// ES 3.0 only: the case links `#version 300 es` shaders, which an ES 2.0 (report-es2) build rejects.
+#![cfg(not(feature = "report-es2"))]
 #![allow(dead_code)]
 
 /// The GL core's back-end types, as every test reaches them: glue71 reads

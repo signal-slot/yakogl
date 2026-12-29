@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-29-mp2-glmark2-b1f028f3-slow-tiledrtab: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=b1f028f3d4d8aefde5d08e9c19dda7e99f681703
+date=2026-12-29
+result=cases
+value=ms
+variant=tiledrtab
+scope=terrain and refract alone, each with gc_tiled_rt off, then on, in one boot on the STM32MP257F-DK (HDMI connected, 800x600 window); image built -Werror from origin/main b1f028f3 with CONFIG_GLMARK2_GC_TILED_RT_AB=y, CONFIG_GLMARK2_SIZE="800x600", CONFIG_GLMARK2_ARGS="-b terrain -b refract" and CONFIG_YAKOGL_STM32MP2_SELECTOR=4099 (PERF page 3 a scene and arm), lane-z mode the library default of the ST profile in both arms; run by tools/board.sh stm32mp257f-dk run, the console through BOARD_CONSOLE_LOG. console.txt is the runner's redacted record from U-Boot's hook line to the reset after the image's end. No KVM frame was taken: the pictures are the glmark2-picture probe values only

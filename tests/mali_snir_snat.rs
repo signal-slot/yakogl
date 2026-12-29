@@ -24,8 +24,9 @@
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product is byte-equal to the reference in every region.
-//! - [`REFUSED`]: the path refuses the program with the text pinned here.
-//!   A moved refusal, or Mesa's words, fails the test: move the pair.
+//! - every other `deqp_snat_*` reference: Mesa's words or a refusal as a
+//!   gap, on the path and in the product (`mali_ref::unlisted_changes`,
+//!   which prints it).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -37,7 +38,7 @@
 mod mali_ref;
 
 use core::ffi::c_char;
-use yakogl::shaderc::online::mali::snir::{product, PassError};
+use yakogl::shaderc::online::mali::snir::product;
 use yakogl::shaderc::online::mali::MaliShader;
 use yakogl::shaderc::online::SHC_ONLINE;
 use yakogl::shaderc::{
@@ -56,14 +57,6 @@ const LOWERED: &[&str] = &[
     "deqp_snat_maxinact_vec2",
     "deqp_snat_maxinact_vec3",
 ];
-
-/// A program the path still refuses: its name and the path's refusal.
-struct Refused {
-    name: &'static str,
-    path: &'static str,
-}
-
-const REFUSED: &[Refused] = &[];
 
 const LOG: usize = 4096;
 /// GL_MAX_VERTEX_ATTRIBS (src/gl/context.rs).
@@ -298,8 +291,7 @@ fn program(vs: &str, fs: &str, map: Option<&ShcAttribMap>) -> Result<mali_ref::P
     let src = product::Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map };
     let p = match product::compile_program(src, &a) {
         Ok(p) => p,
-        Err(PassError::Refused { pass, shape }) => return Err(format!("{pass}: {shape}")),
-        Err(PassError::Mali(e)) => return Err(format!("{e:?}")),
+        Err(e) => return Err(mali_ref::path_refusal(e)),
     };
     let stage = |c: &yakogl::shaderc::online::mali::StageCode<'_>| mali_ref::Stage {
         code: c.code.to_vec(),
@@ -332,11 +324,6 @@ fn path_differences(name: &str) -> Result<Vec<String>, String> {
     Ok(mali_ref::differences(&r, &pair).into_iter().filter(|d| !d.contains(": FAU words ours")).collect())
 }
 
-/// Every reference of the file.
-fn every_name() -> impl Iterator<Item = &'static str> {
-    LOWERED.iter().copied().chain(REFUSED.iter().map(|r| r.name))
-}
-
 #[test]
 fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     let _one = one_at_a_time();
@@ -356,37 +343,13 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-#[test]
-fn each_refused_pair_keeps_its_pinned_refusal() {
-    let _one = one_at_a_time();
-    let mut bad = Vec::new();
-    for r in REFUSED {
-        let name = r.name;
-        match product_outcome(name) {
-            Ok(d) if d.is_empty() => {
-                bad.push(format!("{name}: the product gives Mesa's words now; move it to LOWERED"))
-            }
-            Ok(_) => {}
-            Err(e) if mali_ref::is_gap(&e) => println!("{name}: the product refuses it as a gap now: {e}"),
-            Err(e) => bad.push(format!("{name}: the product refuses with no gap's message: {e}")),
-        }
-        match path_differences(name) {
-            Err(e) if e.contains(r.path) => {}
-            Err(e) => bad.push(format!("{name}: the path refuses at another site than {:?}: {e}", r.path)),
-            Ok(d) if d.is_empty() => bad.push(format!("{name}: the path gives Mesa's words now; move it to LOWERED")),
-            Ok(d) => bad.push(format!("{name}: the path compiles it, not to Mesa's words:\n  {}", d.join("\n  "))),
-        }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
 /// No reference is refused at another site than the pinned one.
 #[test]
 fn no_reference_is_refused_elsewhere() {
     let _one = one_at_a_time();
     let mut bad = Vec::new();
-    for name in every_name() {
-        let r = mali_ref::Reference::load(name);
+    for name in mali_ref::on_disk("deqp_snat_") {
+        let r = mali_ref::Reference::load(&name);
         if let Err(e) = path_program(&r) {
             if !e.contains(SITE) {
                 bad.push(format!("{name}: {e}"));
@@ -396,18 +359,11 @@ fn no_reference_is_refused_elsewhere() {
     assert!(bad.is_empty(), "refused at another site:\n{}", bad.join("\n"));
 }
 
-/// The tables name every `deqp_snat_*` reference on disk, once.
+/// A `deqp_snat_*` reference that [`LOWERED`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
 #[test]
-fn the_tables_name_every_reference_once() {
-    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
-        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
-        .filter(|n| n.starts_with("deqp_snat_"))
-        .collect();
-    on_disk.sort();
-    let mut named: Vec<String> = every_name().map(str::to_string).collect();
-    named.sort();
-    assert_eq!(named, on_disk, "LOWERED and REFUSED name each deqp_snat_* reference once");
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
+    let _one = one_at_a_time();
+    let bad = mali_ref::unlisted_changes("deqp_snat_", LOWERED, &[], path_differences, product_outcome);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

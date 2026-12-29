@@ -16,6 +16,10 @@
 #[cfg(any(feature = "am62p", test))]
 pub use am62p::*;
 pub use board::*;
+#[cfg(any(feature = "mali", test))]
+pub use gpu_mem::OsalGpuMem;
+#[cfg(any(feature = "h618", test))]
+pub use h618::*;
 #[cfg(any(feature = "imx8mp", test))]
 pub use hdmi::*;
 #[cfg(any(feature = "imx8mp", test))]
@@ -50,12 +54,17 @@ mod am62p;
 /// The Orange Pi Zero 2W's board entries (soc::h618: the watchdog, the
 /// GPU's power, clock and reset; with mali, the G31's identity and the job
 /// manager's bring-up, gpu::mali::jm): src/ffi/h618.rs.
+#[cfg(any(feature = "mali", test))]
+mod gpu_mem;
+
 #[cfg(any(feature = "h618", test))]
 mod h618;
 /// Its display probe entries (soc::h618_display_chain):
 /// src/ffi/h618_display.rs.
 #[cfg(any(feature = "h618", test))]
 mod h618_display;
+#[cfg(any(all(feature = "h618", feature = "mali"), test))]
+mod h618_osal;
 
 /// The i.MX 8M Plus HDMI display (`yakogl,imx8mp-hdmi`,
 /// soc::imx8mp::hdmi_chain): src/ffi/hdmi.rs.

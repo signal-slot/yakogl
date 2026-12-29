@@ -4,11 +4,13 @@
 #
 # The gate job's host as a public notice (plan #374, goal item 2). Job logs
 # and probe artifacts need a token; only notices are readable on the public
-# pages, so the host of each run, its cores, memory, swap and CPU pressure
-# are published as one ::notice line at the job's start and one at its end.
+# pages, so the host of each run, its cores, memory, swap, CPU pressure and
+# CPU steal are published as one ::notice line at the job's start and one at
+# its end.
 #
-#   tools/ci/host_notice.sh start [STATE]   one notice; saves the PSI totals
-#                                           and the time to STATE
+#   tools/ci/host_notice.sh start [STATE]   one notice; saves the PSI totals,
+#                                           the time and the CPU counters to
+#                                           STATE
 #   tools/ci/host_notice.sh end [STATE]     one notice; adds the deltas since
 #                                           start and the job's wall time
 # STATE defaults to ${RUNNER_TEMP:-/tmp}/host-notice.state.
@@ -19,6 +21,22 @@
 # space of the work disk. Names and stamps only: no address is read or
 # printed. End adds cpu_wait_share = delta of cpu some total (us) over
 # wall time (us).
+#
+# End also adds, after cpu_wait_share, two figures from the first "cpu " line
+# of /proc/stat, as deltas since start. PSI cannot tell a busy host from a busy
+# guest; steal is the time this machine's CPUs were ready to run and the
+# hypervisor ran something else.
+#   steal_share      steal / total CPU time
+#   cores_used_mean  busy share of total CPU time x the number of CPUs, i.e.
+#                    busy CPU time over the job's wall time, in cores
+# Total is user nice system idle iowait irq softirq steal. Busy is user nice
+# system irq softirq: not idle, iowait or steal. guest and guest_nice are
+# already inside user and nice and are not added again. The number of CPUs is
+# the count of cpuN lines in the same file (what the "cpu " line sums; nproc
+# may be fewer), so no clock tick rate is needed. Both figures are of the whole
+# machine as its kernel sees it, not of the job alone.
+# STATE line 1 is "time cpu_total_us mem_total_us"; line 2 is "total steal
+# busy" in ticks. A STATE without line 2 gives "?" for both figures.
 #
 # Environment (the self-test points them at fixtures): HOST_NOTICE_PROC
 # (default /proc), HOST_NOTICE_CGROUP (cpu.max file, default
@@ -39,6 +57,12 @@ psi() {
   awk '$1=="some"{for(i=2;i<=NF;i++){split($i,a,"=");v[a[1]]=a[2]}print v["avg60"],v["total"]}' "$1" 2>/dev/null
 }
 meminfo() { awk -v k="$1:" '$1==k{print $2}' "$proc/meminfo" 2>/dev/null; }
+# cpustat FILE: "total steal busy cpus" in ticks; nothing without a steal column
+cpustat() {
+  awk '$1=="cpu" && !seen {seen=1; if (NF>=9) {b=$2+$3+$4+$7+$8; t=b+$5+$6+$9; s=$9; ok=1}}
+    /^cpu[0-9]/{n++}
+    END{if (ok) printf "%.0f %.0f %.0f %d\n", t, s, b, n}' "$1" 2>/dev/null
+}
 
 runner=${RUNNER_NAME:-?}
 stampf=${HOST_NOTICE_STAMP:-}
@@ -61,6 +85,7 @@ quota=${quota:-none}
 memt=$(meminfo MemTotal); swt=$(meminfo SwapTotal); swf=$(meminfo SwapFree)
 read -r cpu60 cputot <<<"$(psi "$proc/pressure/cpu")"
 read -r mem60 memtot <<<"$(psi "$proc/pressure/memory")"
+read -r total steal busy cpus <<<"$(cpustat "$proc/stat")"
 load=$(awk '{print $1","$2","$3}' "$proc/loadavg" 2>/dev/null)
 disk=$(df -Pk "${HOST_NOTICE_DISK:-${GITHUB_WORKSPACE:-.}}" 2>/dev/null | awk 'NR==2{printf "%d", $4/1024}')
 
@@ -72,9 +97,9 @@ msg="$msg loadavg=${load:-?} work_disk_free_MiB=${disk:-?}"
 
 if [ "$mode" = start ]; then
   mkdir -p "$(dirname "$state")" 2>/dev/null
-  echo "$now ${cputot:-} ${memtot:-}" >"$state" 2>/dev/null
+  printf '%s\n' "$now ${cputot:-} ${memtot:-}" "${total:-} ${steal:-} ${busy:-}" >"$state" 2>/dev/null
 else
-  [ -r "$state" ] && read -r t0 c0 m0 <"$state"
+  [ -r "$state" ] && { read -r t0 c0 m0; read -r total0 steal0 busy0; } <"$state"
   wall="?" dc="?" dm="?" share="?"
   if [ -n "${t0:-}" ]; then
     wall=$((now - t0))
@@ -84,7 +109,15 @@ else
       share=$(awk -v d="$dc" -v w="$wall" 'BEGIN{printf "%.4f", d/(w*1000000)}')
     fi
   fi
+  stolen="?" used="?"
+  if [ -n "${busy0:-}" ] && [ -n "${total:-}" ]; then
+    read -r stolen used <<<"$(awk -v t="$((total - total0))" -v s="$((steal - steal0))" \
+      -v b="$((busy - busy0))" -v n="$cpus" 'BEGIN{
+        if (t>0 && s>=0 && b>=0) printf "%.4f %s\n", s/t, (n>0 ? sprintf("%.2f", b/t*n) : "?")
+        else print "? ?"}')"
+  fi
   msg="$msg wall_s=$wall cpu_some_delta_us=$dc mem_some_delta_us=$dm cpu_wait_share=$share"
+  msg="$msg steal_share=${stolen:-?} cores_used_mean=${used:-?}"
 fi
 echo "::notice title=gate host ($mode)::$msg"
 exit 0

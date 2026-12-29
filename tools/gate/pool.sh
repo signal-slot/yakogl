@@ -131,13 +131,20 @@ declare -A POOL_W=()
 # again in its own output, and that stays a red row. Only the outermost run
 # does it (the arm below that makes the jobserver): a nested check.sh would
 # edit files that the sibling rows' cargo writes at the same time, and a
-# write between the read and the rename of `sed -i` is lost. Every file it
+# write between the read and the rename of `sed -i` is lost. A self-test in a
+# row starts its check.sh without the jobserver, so as an outermost one: the
+# outer run leaves the name of the directory it has been through in
+# YAKOGL_CHECK_PURGED, and that one is not walked again (a gate's target
+# directory takes minutes on a busy disk, at every such start). Every file it
 # edits is named. The match is the JSON field of rustc's diagnostic, so a
 # diagnostic whose source snippet only contains the words is kept.
 purge_cached_jobserver_warnings() {
   local tgt=${CARGO_TARGET_DIR:-target} f n=0
   local pat='"message":"failed to connect to jobserver from environment variable'
   [ -d "$tgt" ] || return 0
+  tgt=$(realpath "$tgt")
+  [ "$tgt" != "${YAKOGL_CHECK_PURGED-}" ] || return 0
+  export YAKOGL_CHECK_PURGED=$tgt
   while IFS= read -r -d '' f; do
     sed -i "\\#$pat#d" "$f" && n=$((n + 1)) && echo "check.sh: purged the cached jobserver diagnostic from $f"
   done < <(find "$tgt" \( -path '*/.fingerprint/*' -o -path '*/fingerprint/*' \) -name 'output-*' -type f \
