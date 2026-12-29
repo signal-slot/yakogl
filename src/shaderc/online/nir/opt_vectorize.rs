@@ -22,8 +22,9 @@
 //! Mesa keeps the candidates in a hash set: `hash_instr` (:125-156) and
 //! `instrs_equal` (:225-272). The set holds one instruction per class
 //! (`_mesa_set_add` replaces an equal key, util/set.c:527-545), so the
-//! result does not depend on the hash values: the port keeps a list and
-//! finds the class by what the hash reads ([`hashes_equal`]) and by
+//! result does not depend on the hash values: the port chains the
+//! candidates by a hash of what Mesa's reads ([`hash_instr`]) and finds the
+//! class in the chain by that data ([`hashes_equal`]) and by
 //! `instrs_equal`. Both are needed: the two disagree in places (a phi's
 //! constant sources hash their lane group, `phi_srcs_equal` ignores it;
 //! `instrs_equal` masks the swizzles with the new instruction's width,
@@ -43,42 +44,95 @@ use super::{metadata, AluSrc, BlockId, Builder, Cursor, DefId, InstrId, Kind, Ni
 
 type R<T> = Result<T, PassError>;
 
-/// The set of candidates: one instruction per class.
+/// A slot of [`InstrSet`]: a candidate and the next slot of its chain.
+#[derive(Clone, Copy)]
+struct Entry {
+    instr: InstrId,
+    next: u32,
+}
+
+/// The end of a chain.
+const END: u32 = u32::MAX;
+
+/// The set of candidates: one instruction per class, chained by
+/// [`hash_instr`] at the time it was added. Whoever changes a source of a
+/// candidate takes it out before and adds it again after, as Mesa does
+/// (`rewrite_uses`, :344-350).
 struct InstrSet<'s> {
-    entries: &'s mut [InstrId],
+    entries: &'s mut [Entry],
     len: usize,
+    /// The first slot given back by [`InstrSet::remove`], chained.
+    free: u32,
+    /// The first slot of each chain; a power of two of them.
+    heads: &'s mut [u32],
 }
 
 impl InstrSet<'_> {
+    fn head(&self, sh: &Shader, i: InstrId) -> usize {
+        hash_instr(sh, i) as usize & (self.heads.len() - 1)
+    }
+
+    /// The slots of the chain of `i`'s hash.
+    fn chain(&self, sh: &Shader, i: InstrId) -> impl Iterator<Item = usize> + '_ {
+        let at = |k: u32| (k != END).then_some(k as usize);
+        core::iter::successors(at(self.heads[self.head(sh, i)]), move |&k| at(self.entries[k].next))
+    }
+
     /// `_mesa_set_search` (util/set.c:323-357): the entry whose hash is
     /// `i`'s and that `instrs_equal(i, entry)` says is equal.
     fn search(&self, sh: &Shader, i: InstrId) -> Option<usize> {
-        (0..self.len).find(|&k| hashes_equal(sh, i, self.entries[k]) && instrs_equal(sh, i, self.entries[k]))
+        self.chain(sh, i).find(|&k| {
+            let e = self.entries[k].instr;
+            hashes_equal(sh, i, e) && instrs_equal(sh, i, e)
+        })
     }
 
     /// `_mesa_set_add` (util/set.c:527-545): replace the entry of `i`'s
     /// class, or add one.
     fn add(&mut self, sh: &Shader, i: InstrId) -> Result<(), MaliError> {
         if let Some(k) = self.search(sh, i) {
-            self.entries[k] = i;
+            self.entries[k].instr = i;
             return Ok(());
         }
-        if self.len == self.entries.len() {
-            return Err(MaliError::OutOfScratch);
-        }
-        self.entries[self.len] = i;
-        self.len += 1;
+        let k = if self.free != END {
+            let k = self.free;
+            self.free = self.entries[k as usize].next;
+            k
+        } else {
+            if self.len == self.entries.len() {
+                return Err(MaliError::OutOfScratch);
+            }
+            self.len += 1;
+            self.len as u32 - 1
+        };
+        let h = self.head(sh, i);
+        self.entries[k as usize] = Entry { instr: i, next: self.heads[h] };
+        self.heads[h] = k;
         Ok(())
     }
 
-    /// `_mesa_set_remove` of the entry at `k`.
-    fn remove(&mut self, k: usize) {
-        self.entries[k] = self.entries[self.len - 1];
-        self.len -= 1;
-    }
-
-    fn position(&self, i: InstrId) -> Option<usize> {
-        (0..self.len).find(|&k| self.entries[k] == i)
+    /// `_mesa_set_remove` of the candidate `i` from the chain of `key`'s
+    /// hash: `i` itself, with the sources it was added with, or what a
+    /// search found it by. False when it is not there.
+    fn remove(&mut self, sh: &Shader, key: InstrId, i: InstrId) -> bool {
+        let h = self.head(sh, key);
+        let mut before = None;
+        let mut k = self.heads[h];
+        while k != END {
+            let Entry { instr, next } = self.entries[k as usize];
+            if instr == i {
+                match before {
+                    Some(b) => self.entries[b as usize].next = next,
+                    None => self.heads[h] = next,
+                }
+                self.entries[k as usize].next = self.free;
+                self.free = k;
+                return true;
+            }
+            before = Some(k);
+            k = next;
+        }
+        false
     }
 }
 
@@ -126,6 +180,38 @@ fn phi_src_hash_key(sh: &Shader, phi: InstrId, s: super::SrcId) -> (u32, PhiSrcH
         PhiSrcHash::Instr(core::mem::discriminant(&kind), op)
     };
     (swizzle, what)
+}
+
+/// FNV-1a of the data [`hashes_equal`] compares: equal for two instructions
+/// it says are equal. A phi's sources are added up, so that their order
+/// does not count.
+fn hash_instr(sh: &Shader, i: InstrId) -> u32 {
+    let add = |h: u32, v: u32| (h ^ v).wrapping_mul(0x0100_0193);
+    let ins = sh.instr(i);
+    let h = match ins.kind {
+        Kind::Alu { op, .. } => {
+            let h = add(add(0x811c_9dc5, op as u32), sh.def(ins.def).bits as u32);
+            (0..op.info().num_inputs as u32).fold(h, |h, n| {
+                let (group, def) = alu_src_hash_key(sh, i, n);
+                add(add(h, group), def.map_or(END, |d| d.0))
+            })
+        }
+        Kind::Phi => {
+            let h = add(add(0x811c_9dc5, ins.block.0), sh.def(ins.def).bits as u32);
+            sh.instr_srcs(i).fold(h, |h, s| {
+                let (group, what) = phi_src_hash_key(sh, i, s);
+                let what = match what {
+                    PhiSrcHash::Const => END,
+                    PhiSrcHash::Def(d) => d.0,
+                    /* a back edge: its instruction and op are left to the comparison */
+                    PhiSrcHash::Instr(..) => END - 1,
+                };
+                h.wrapping_add(add(add(sh.src(s).pred.0, group), what))
+            })
+        }
+        _ => 0,
+    };
+    h ^ h >> 15
 }
 
 /// `hash_instr(i1) == hash_instr(i2)` (:125-156), up to collisions of
@@ -306,10 +392,9 @@ fn rewrite_uses(
         let next = sh.next_use(s);
         if let Parent::Instr(user) = sh.src_parent(s) {
             if matches!(sh.instr(user).kind, Kind::Alu { .. }) {
-                let entry = set.position(user);
+                let candidate = set.remove(sh, user, user);
                 sh.src_rewrite(s, new_def);
-                if let Some(k) = entry {
-                    set.remove(k);
+                if candidate {
                     set.add(sh, user)?;
                 }
             }
@@ -548,13 +633,13 @@ fn vec_instr_set_add_or_rewrite(sh: &mut Shader, set: &mut InstrSet, i: InstrId)
         return Ok(false);
     }
     if let Some(k) = set.search(sh, i) {
-        let old = set.entries[k];
+        let old = set.entries[k].instr;
         /* An entry that does not dominate is replaced (:665-673). */
         if !sh.block_dominates(sh.instr(old).block, sh.instr(i).block) {
-            set.entries[k] = i;
+            set.entries[k].instr = i;
             return Ok(false);
         }
-        set.remove(k);
+        set.remove(sh, i, old);
         /* instr_try_combine (:614-636) */
         let new = match sh.instr(old).kind {
             Kind::Phi => instr_try_combine_phi(sh, old, i)?,
@@ -571,6 +656,15 @@ fn vec_instr_set_add_or_rewrite(sh: &mut Shader, set: &mut InstrSet, i: InstrId)
     Ok(false)
 }
 
+/// An instruction that can come into the set: [`instr_can_rewrite`] wants
+/// fewer components than the filter's width, which is 1 at 32 bits and
+/// above, and both depend on the operation and its bit sizes alone.
+fn may_be_candidate(sh: &Shader, i: InstrId) -> bool {
+    matches!(sh.instr(i).kind, Kind::Alu { .. } | Kind::Phi)
+        && sh.def(sh.instr(i).def).bits < 32
+        && bi_vectorize_filter(sh, i) > 1
+}
+
 /// `nir_opt_vectorize(shader, bi_vectorize_filter, &gpu_id)` for v10
 /// (`nir_opt_vectorize_impl`, :688-710): true when two instructions were
 /// combined.
@@ -579,13 +673,16 @@ pub fn opt_vectorize(sh: &mut Shader) -> R<bool> {
     let mut n = 0;
     let mut block = sh.start_block();
     while !block.is_none() {
-        n += sh.block_instrs(block).count();
+        n += sh.block_instrs(block).filter(|&i| may_be_candidate(sh, i)).count();
         block = sh.block_cf_tree_next(block);
     }
-    /* At most one entry per instruction: a combined one takes the place
-     * of two. */
-    let entries = sh.arena.alloc_filled(n.max(1), InstrId::NONE).map_err(|_| MaliError::OutOfScratch)?;
-    let mut set = InstrSet { entries, len: 0 };
+    /* At most one entry per instruction the filter gives a width above 1:
+     * a combined one takes the place of two. */
+    let arena = sh.arena;
+    let oos = |_| MaliError::OutOfScratch;
+    let entries = arena.alloc_filled(n, Entry { instr: InstrId::NONE, next: END }).map_err(oos)?;
+    let heads = arena.alloc_filled((n / 2).next_power_of_two(), END).map_err(oos)?;
+    let mut set = InstrSet { entries, len: 0, free: END, heads };
     let mut progress = false;
     let mut block = sh.start_block();
     while !block.is_none() {
