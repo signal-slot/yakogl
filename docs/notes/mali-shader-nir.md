@@ -334,7 +334,14 @@ transition tables. That decides the next points.
    "the number changed" is "the set changed". The blend engine already relies
    on this (`blend_nir.rs:2164-2166`, 256 bits). With up to 1,973 items the
    set is 31 `u64` words a def (about 250 bytes; 2,000 defs make 0.5 MB of
-   scratch, an estimate). No transition table is emitted.
+   scratch, an estimate). No transition table is emitted. Mesa's own, made
+   by our generator from the same rules, is about 3 MB for
+   `nir_opt_algebraic` (4,361 states, 1.2 million entries). Instead the
+   table lists each operation's items in groups by their first child
+   (`Pass::key_groups`, a few kilobytes), and the automaton passes over a
+   group whose child the first source is not. What is left of the automaton
+   then is less than a tenth of a compile's instructions, the most the 3 MB
+   could save; the matching of the rules, which no table shortens, is more.
 4. **Mesa's limits, not ours.** `NIR_SEARCH_MAX_COMM_OPS` is 8
    (`nir_search.c:32`): an expression with `comm_expr_idx >= 8` is never
    swapped (`:364`) and a search tries `1 << min(comm_exprs, 8)` orders

@@ -385,10 +385,16 @@ impl<'p, 'a> Search<'p, 'a> {
                 let sets = self.sets.as_slice();
                 /* item 0, the wildcard, is in every set */
                 let has = |at: usize, it: u16| it == 0 || sets[at + it as usize / 64] >> (it % 64) & 1 == 1;
-                for x in first..last {
-                    let it = &self.pass.items[self.pass.key_items[x] as usize];
-                    if it.n as usize == n && (0..n).all(|k| has(src_at[k], it.children[k])) {
-                        self.scratch_state[it.id as usize / 64] |= 1 << (it.id % 64);
+                /* the last group's end is the closing entry's start */
+                for g in self.pass.key_groups[first..last + 1].windows(2) {
+                    if !has(src_at[0], g[0].0) {
+                        continue;
+                    }
+                    for &x in &self.pass.key_items[g[0].1 as usize..g[1].1 as usize] {
+                        let it = &self.pass.items[x as usize];
+                        if it.n as usize == n && (1..n).all(|k| has(src_at[k], it.children[k])) {
+                            self.scratch_state[it.id as usize / 64] |= 1 << (it.id % 64);
+                        }
                     }
                 }
                 let d = sh.instr(i).def.0 as usize;
