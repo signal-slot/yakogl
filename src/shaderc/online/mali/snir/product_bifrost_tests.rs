@@ -190,6 +190,15 @@ fn pairs_are_mesa_s() {
     programs_are_mesa_s("pairs");
 }
 
+/// tools/mali/testdata/v7/compare_order: comparisons in an `if`'s condition
+/// whose operands are 32-bit reads of 16-bit variables (`int(n) > int(m)`):
+/// the operands' temporaries are assigned in GLSL's operand order, each
+/// before it is read (from_ir/int_bool.rs `reorder`).
+#[test]
+fn compared_operands_keep_their_temporaries() {
+    programs_are_mesa_s("compare_order");
+}
+
 /// tools/mali/testdata/v7/column: a matrix uniform's column at a run-time
 /// index, and its component at one; `mvp` is jm_ref/uniforms.{vert,frag},
 /// which reads `mvp[int(col.w)]`.

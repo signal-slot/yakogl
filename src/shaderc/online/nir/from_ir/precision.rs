@@ -75,6 +75,19 @@ pub fn mesa_classes<'a>(m: &Module<'a>) -> Result<Module<'a>, PassError> {
     Ok(Module { prec: m.mesa_prec, ..*m })
 }
 
+/// A `lowerp` statement ([`Tx::hoist`]) whose temporary is read.
+#[derive(Clone, Copy)]
+pub(super) struct Lowerp {
+    /// The first instruction of the value moved into it.
+    value: InstrId,
+    /// The statement's first instruction.
+    start: InstrId,
+    /// Its store.
+    store: InstrId,
+    /// The first instruction of the temporary's read.
+    pub(super) read: InstrId,
+}
+
 /// The bit size of the def `d`.
 fn bits(t: &Tx<'_, '_, '_, '_>, d: DefId) -> u8 {
     t.b.sh.def(d).bits
@@ -280,7 +293,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             && self.vals.get(x.0 as usize).is_some_and(|w| w.def == s.def)
             && !self.first[x.0 as usize].is_none()
         {
-            let wide = self.lowerp(self.first[x.0 as usize], s.def, true)?;
+            let first = self.first[x.0 as usize];
+            let wide = self.lowerp(first, s.def, true)?;
+            self.first[x.0 as usize] = self.lowerp_moved(first);
             return Ok(AluSrc { def: wide, swizzle: s.swizzle });
         }
         let at = self.after_operand(x, s.def);
@@ -391,20 +406,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let before = self.b.sh.instr_prev(first);
         let was = self.b.cursor;
         let at = self.statement_start();
+        let mut start_deref = InstrId::NONE;
         let ((), store) = self.at(at, |t| {
             let deref = t.b.deref_var(tmp)?;
-            let mut cur = t.b.cursor;
-            let mut x = first;
-            loop {
-                let next = t.b.sh.instr_next(x);
-                t.b.sh.instr_move(cur, x)?;
-                cur = Cursor::AfterInstr(x);
-                if x == last || next.is_none() {
-                    break;
-                }
-                x = next;
-            }
-            t.b.cursor = cur;
+            start_deref = t.b.sh.def_instr(deref);
+            t.b.cursor = t.move_instrs(first, last, t.b.cursor)?;
             let wide = if widen { t.b.alu(NirOp::F2f32, &[AluSrc::from(def)])? } else { def };
             t.store_deref(deref, wide, comps, (1 << comps) - 1)
         })?;
@@ -424,14 +430,77 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             return Ok(def);
         }
-        let (out, end) = self.at(read_at, |t| {
+        let ((out, start), end) = self.at(read_at, |t| {
             let d = t.b.deref_var(tmp)?;
-            t.load_deref(d, comps)
+            Ok((t.load_deref(d, comps)?, t.b.sh.def_instr(d)))
         })?;
+        self.lowerps
+            .push(self.arena, Lowerp { value: first, start: start_deref, store, read: start })
+            .map_err(cf::oom)?;
         if follows {
             self.b.cursor = Cursor::AfterInstr(end);
         }
         Ok(out)
+    }
+
+    /// Where an operand that started at `first` starts once its first read
+    /// is in a `lowerp` statement: at the temporary's read.
+    pub(super) fn lowerp_moved(&self, first: InstrId) -> InstrId {
+        self.lowerps.as_slice().iter().rev().find(|l| l.value == first).map_or(first, |l| l.read)
+    }
+
+    /// The last `lowerp` statement read in the instructions `first` to
+    /// `last`.
+    fn last_lowerp(&self, first: InstrId, last: InstrId) -> Option<Lowerp> {
+        let mut found = None;
+        let mut x = first;
+        while !x.is_none() {
+            found = self.lowerps.as_slice().iter().find(|l| l.read == x).copied().or(found);
+            if x == last {
+                break;
+            }
+            x = self.b.sh.instr_next(x);
+        }
+        found
+    }
+
+    /// `lower_variables_visitor` meets the operands of an operation in
+    /// GLSL's order and puts each one's `lowerp` statement ahead of the
+    /// `if`'s statement: those of operand `k`, which the IR made before an
+    /// earlier operand ([`Tx::reorder`]), go behind the last one of the
+    /// operands before it.
+    pub(super) fn order_lowerps(&mut self, s: [Src; 3], k: usize) -> Result<(), PassError> {
+        let ends = |t: &Self, j: usize| {
+            let y = s[j].val.0 as usize;
+            (t.first[y], t.b.sh.def_instr(t.vals[y].def))
+        };
+        let mut behind = None;
+        for j in 0..k {
+            let y = s[j].val.0 as usize;
+            if self.uses.get(y) == Some(&1) && !self.first[y].is_none() {
+                let (first, last) = ends(self, j);
+                behind = self.last_lowerp(first, last).or(behind);
+            }
+        }
+        let Some(behind) = behind else { return Ok(()) };
+        let (mut x, last) = ends(self, k);
+        let mut at = behind.store;
+        while !x.is_none() {
+            if let Some(l) = self.lowerps.as_slice().iter().find(|l| l.read == x).copied() {
+                if self.follows(behind.store, l.store) {
+                    self.move_instrs(l.start, l.store, Cursor::AfterInstr(at))?;
+                    at = l.store;
+                }
+            }
+            if x == last {
+                break;
+            }
+            x = self.b.sh.instr_next(x);
+        }
+        if self.last_store == behind.store {
+            self.last_store = at;
+        }
+        Ok(())
     }
 
     /// The read `v` of a 16-bit variable by a 32-bit operation in the
