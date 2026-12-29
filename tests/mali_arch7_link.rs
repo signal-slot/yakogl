@@ -36,6 +36,9 @@ use yakogl::shaderc::{
 
 /// The Mali-G31's GPU_ID.
 const G31: u32 = 0x7093_0000;
+/// A GPU_ID of another architecture (10): the Bifrost compile refuses every
+/// program for it.
+const ARCH10: u32 = 0xa867_0000;
 const ENOTSUP: i32 = 95;
 
 fn jm_ref(name: &str) -> String {
@@ -159,8 +162,9 @@ fn a_second_link_of_the_same_pair_hits_the_cache() {
 #[test]
 fn a_program_the_bifrost_compile_refuses_fails_the_link_with_enotsup() {
     let _g = arch7();
-    /* mvp's column at a run-time index (product_bifrost_tests.rs) */
-    let Err((rc, log)) = link(&jm_ref("uniforms.vert"), &jm_ref("uniforms.frag")) else {
+    /* refused for its GPU, not for a shape the compile may take later */
+    set_arch7_gpu(ARCH10);
+    let Err((rc, log)) = link(&jm_ref("../tri/pf_tri.vert"), &jm_ref("../tri/pf_tri.frag")) else {
         panic!("the link is refused")
     };
     assert_eq!(rc, -ENOTSUP, "{log}");

@@ -898,13 +898,17 @@ fn the_x2_fragment_out_random_failures_read_back_every_written_channel() {
 /// attachment 0 without alpha (its storage's alpha byte stays what the clear
 /// wrote, dEQP fbo.render.depth.tex2d_rgb_*), and every other target writes
 /// all four channels -- an RGBA32I/UI attachment's R,G and B,A planes both
-/// of theirs -- whatever attachment 0 is.
+/// of theirs -- whatever attachment 0 is. An RG16F attachment, held in an
+/// RGBA16F store, leaves out the blue it lacks on any target
+/// (src/vivante/narrow_rt.rs).
 #[test]
 fn only_target_0_drops_the_alpha_of_an_alpha_less_attachment_0() {
     on_gc7000(|| {
         for case in CASES {
             let (_, stored) = replay(case);
-            assert_eq!(stored[0].mask, 0x7, "{}: RT0 ({:#x}) mask", case.name, case.formats[0]);
+            /* the blue an RG16F attachment's RGBA16F store has and it lacks */
+            let absent_blue = |rt: usize| if case.formats.get(rt) == Some(&GL_RG16F) { 0x4 } else { 0 };
+            assert_eq!(stored[0].mask, 0x7 & !absent_blue(0), "{}: RT0 ({:#x}) mask", case.name, case.formats[0]);
             let planes = case.formats.iter().filter(|f| matches!(**f, GL_RGBA32I | GL_RGBA32UI)).count();
             assert_eq!(stored.len(), case.formats.len() + planes, "{}: hardware targets", case.name);
             for (rt, s) in stored.iter().enumerate().skip(1) {
@@ -919,7 +923,7 @@ fn only_target_0_drops_the_alpha_of_an_alpha_less_attachment_0() {
                 } else if rt >= case.formats.len() {
                     0x3 /* a B,A plane: B and A in its x and y */
                 } else {
-                    0xf
+                    0xf & !absent_blue(rt)
                 };
                 assert_eq!(s.mask, want, "{}: RT{rt} mask ({stored:x?})", case.name);
             }

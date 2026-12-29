@@ -47,15 +47,6 @@ fn sysval_words(slots: u16, words: u16) -> Vec<BiPush> {
     (0..words).flat_map(|c| (0..slots).map(move |s| BiPush::Sysval { offset: 16 * s + 4 * c })).collect()
 }
 
-/// jm_ref/uniforms.vert reads a column of mvp at a run-time index, which
-/// the shared front end does not translate yet: refused by name (the
-/// scene is `REFUSED` in the driver half's tests/gl_ref.rs).
-#[test]
-fn a_matrix_column_at_a_run_time_index_is_refused() {
-    let e = compile(&jm_ref("uniforms.vert"), &jm_ref("uniforms.frag")).expect_err("refused");
-    assert!(e.contains("a select of a run-time index"), "{e}");
-}
-
 /// jm_ref/gl/uniform_array.{vert,frag}, whose frame the driver half's
 /// tests/gl_ref.rs holds to Mesa's (jm_ref/gl/uniform_array.mem, which comes
 /// with it): the vertex shader pushes the
@@ -197,6 +188,23 @@ fn texc_look_ups_are_mesa_s() {
 #[test]
 fn pairs_are_mesa_s() {
     programs_are_mesa_s("pairs");
+}
+
+/// tools/mali/testdata/v7/compare_order: comparisons in an `if`'s condition
+/// whose operands are 32-bit reads of 16-bit variables (`int(n) > int(m)`):
+/// the operands' temporaries are assigned in GLSL's operand order, each
+/// before it is read (from_ir/int_bool.rs `reorder`).
+#[test]
+fn compared_operands_keep_their_temporaries() {
+    programs_are_mesa_s("compare_order");
+}
+
+/// tools/mali/testdata/v7/column: a matrix uniform's column at a run-time
+/// index, and its component at one; `mvp` is jm_ref/uniforms.{vert,frag},
+/// which reads `mvp[int(col.w)]`.
+#[test]
+fn matrix_columns_at_a_run_time_index_are_mesa_s() {
+    programs_are_mesa_s("column");
 }
 
 fn testdata_pair(name: &str) -> BifrostProgram {
