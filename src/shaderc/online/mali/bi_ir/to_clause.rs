@@ -24,6 +24,8 @@
 //! the source's abs, neg and not from its neg, any other from the
 //! instruction's modifier of the same name, mapped by option name
 //! (`map_modifier`, which keeps the value where the option lists agree).
+//! Names decide only while this crate is compiled: the tables of what goes
+//! where are constants ([`TABLES`]), as they are in Mesa's generated packer.
 //! An ADD op that reads staging registers has its staging register as
 //! source 0, the encoded sources after it (bi_pack.c `bi_pack_tuple`).
 
@@ -32,9 +34,9 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use yakogl_mali_bifrost_isa::clause::{self, Instruction, Src};
-use yakogl_mali_bifrost_isa::{Unit, OPS as ISA_OPS};
+use yakogl_mali_bifrost_isa::{Mod, Unit, OPS as ISA_OPS};
 
-use crate::{Index, IndexType, Instr, Shader, MODIFIERS};
+use crate::{Index, IndexType, Instr, Shader, MODIFIERS, NUM_OPCODES, OPS};
 
 /// bi_packer.c.py `SRC_SWIZZLE_BUCKETS`, by `enum bi_swizzle` value.
 const SRC_SWIZZLE_BUCKETS: [&[&str]; 22] = [
@@ -67,42 +69,266 @@ const DST_SWIZZLE_BUCKETS: [&[&str]; 8] = [&["h0"], &["none", "w0"], &[], &["h1"
 
 const SWIZZLE_MODS: [&str; 6] = ["lane", "lanes", "replicate", "swz", "widen", "swap"];
 
-/// `pick_from_bucket` for each bucket: the domain of a swizzle modifier.
-fn swizzle_domain(buckets: &[&[&str]], opts: &[&'static str]) -> Vec<Option<&'static str>> {
-    buckets.iter().map(|b| opts.iter().copied().find(|o| b.contains(o))).collect()
-}
-
-/// bi_packer.c.py `map_modifier`: the encoding's option for the IR value
-/// `v` of a modifier whose IR options are `domain` and encoded options
-/// `target`.
-fn map_modifier(v: usize, domain: &[Option<&str>], target: &[&str]) -> Option<u8> {
-    let none = |x: &str| x != "reserved";
-    let t: Vec<Option<&str>> = target.iter().map(|x| Some(*x).filter(|x| none(x))).collect();
-    let d: Vec<Option<&str>> = domain.iter().map(|x| x.filter(|x| none(x))).collect();
-    let last = t.iter().rposition(|x| x.is_some())?;
-    let trimmed = &t[..=last];
-    if d.len() >= trimmed.len() && trimmed == &d[..trimmed.len()] {
-        // the identity, on the left subset
-        return Some(v as u8);
+/// The most values of a modifier's IR enum.
+const MOST_VALUES: usize = 32;
+/// In a map: the value has no encoding.
+const NO: u8 = u8::MAX;
+/// The modifiers of all the packer's ops.
+const MODS: usize = {
+    let (mut n, mut o) = (0, 0);
+    while o < ISA_OPS.len() {
+        n += ISA_OPS[o].mods.len();
+        o += 1;
     }
-    let name = d.get(v).copied().flatten()?;
-    target.iter().position(|x| *x == name).map(|i| i as u8)
+    n
+};
+/// Room for the maps that differ (the build of [`TABLES`] says when it is
+/// too small).
+const MAPS: usize = 64;
+
+/// Where a modifier's IR value is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Take {
+    /// The swizzle of this source, of the destination.
+    Swizzle(u8),
+    DestSwizzle,
+    /// This source's abs, its neg.
+    Abs(u8),
+    Neg(u8),
+    /// The instruction's modifier, of a source or its own.
+    Mod(u8, Option<u8>),
+    /// The IR has no modifier of the name.
+    Unknown,
 }
 
-fn modifier_id(name: &str) -> Option<u8> {
-    MODIFIERS.iter().position(|m| m.name == name).map(|i| i as u8)
+/// One modifier of an op: its IR value's place, and its map in
+/// [`Tables::maps`] to the encoding's.
+#[derive(Clone, Copy)]
+struct ModPlan {
+    take: Take,
+    map: u8,
 }
 
-/// The packer's op of a BIR instruction on a unit (`bi_pack_fma`,
-/// `bi_pack_add`: the generated packer has the ops ISA.xml does not mark
-/// unused).
+/// What `bi_packer.c.py` works out by name when Mesa is built, made when
+/// this crate is.
+struct Tables {
+    /// The packer's op of each BIR op on FMA, on ADD (`bi_pack_fma`,
+    /// `bi_pack_add`: the generated packer has the ops ISA.xml does not mark
+    /// unused), or `u16::MAX`.
+    ops: [[u16; 2]; NUM_OPCODES],
+    /// The first of each packer op's modifiers in `mods`.
+    first: [u16; ISA_OPS.len()],
+    mods: [ModPlan; MODS],
+    /// The encoding's value of each IR value, or [`NO`].
+    maps: [[u8; MOST_VALUES]; MAPS],
+}
+
+static TABLES: Tables = tables();
+
+const fn same(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// The first of `list` that is `x`.
+const fn find(list: &[&str], x: &str) -> Option<usize> {
+    let mut i = 0;
+    while i < list.len() {
+        if same(list[i], x) {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// bi_packer.c.py `pick_from_bucket`: the option of `opts` a swizzle's
+/// bucket has.
+const fn pick<'o>(bucket: &[&str], opts: &'o [&'o str]) -> Option<&'o str> {
+    let mut i = 0;
+    while i < opts.len() {
+        if find(bucket, opts[i]).is_some() {
+            return Some(opts[i]);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The options of a modifier's IR enum.
+#[derive(Clone, Copy)]
+enum Domain {
+    /// The swizzles' (`buckets`).
+    Buckets(&'static [&'static [&'static str]]),
+    Options(&'static [&'static str]),
+}
+
+impl Domain {
+    const fn len(self) -> usize {
+        match self {
+            Domain::Buckets(b) => b.len(),
+            Domain::Options(o) => o.len(),
+        }
+    }
+
+    /// The option of the value `v`, none for a reserved one.
+    const fn name(self, v: usize, target: &'static [&'static str]) -> Option<&'static str> {
+        let name = match self {
+            Domain::Buckets(b) => pick(b[v], target),
+            Domain::Options(o) => Some(o[v]),
+        };
+        match name {
+            Some(n) if same(n, "reserved") => None,
+            n => n,
+        }
+    }
+}
+
+/// bi_packer.c.py `map_modifier`: the encoding's option, among `target`,
+/// for each IR value of a modifier whose IR options are `domain`.
+const fn map_modifier(domain: Domain, target: &'static [&'static str]) -> [u8; MOST_VALUES] {
+    assert!(domain.len() <= MOST_VALUES);
+    let mut map = [NO; MOST_VALUES];
+    let mut len = target.len();
+    while len > 0 && same(target[len - 1], "reserved") {
+        len -= 1;
+    }
+    if len == 0 {
+        return map;
+    }
+    let mut identity = domain.len() >= len;
+    let mut v = 0;
+    while identity && v < len {
+        identity = match domain.name(v, target) {
+            Some(n) => same(n, target[v]),
+            None => same(target[v], "reserved"),
+        };
+        v += 1;
+    }
+    let mut v = 0;
+    while v < MOST_VALUES {
+        if identity {
+            // on the left subset
+            map[v] = v as u8;
+        } else if v < domain.len() {
+            if let Some(n) = domain.name(v, target) {
+                if let Some(i) = find(target, n) {
+                    map[v] = i as u8;
+                }
+            }
+        }
+        v += 1;
+    }
+    map
+}
+
+/// The place of the modifier `m` in the IR, and its map (bi_packer.c.py
+/// `pack_modifier`).
+const fn plan(m: &'static Mod) -> (Take, [u8; MOST_VALUES]) {
+    let name = m.name.as_bytes();
+    let (raw, arg) = match name[name.len() - 1] {
+        c @ b'0'..=b'3' => (name.split_at(name.len() - 1).0, Some(c - b'0')),
+        _ => (name, None),
+    };
+    let Ok(raw) = core::str::from_utf8(raw) else { panic!("a modifier's name") };
+    let source = match arg {
+        Some(a) => a,
+        None => 0,
+    };
+    if find(&SWIZZLE_MODS, raw).is_some() {
+        return (Take::Swizzle(source), map_modifier(Domain::Buckets(&SRC_SWIZZLE_BUCKETS), m.opts));
+    }
+    if same(raw, "lane_dest") {
+        return (Take::DestSwizzle, map_modifier(Domain::Buckets(&DST_SWIZZLE_BUCKETS), m.opts));
+    }
+    // `bytes2` is source 2's `bytes`
+    let mut id = 0;
+    while id < MODIFIERS.len() && !same(MODIFIERS[id].name, raw) {
+        id += 1;
+    }
+    if id == MODIFIERS.len() {
+        return (Take::Unknown, [NO; MOST_VALUES]);
+    }
+    let take = if same(raw, "abs") || same(raw, "sign") {
+        Take::Abs(source)
+    } else if same(raw, "neg") || same(raw, "not") {
+        Take::Neg(source)
+    } else {
+        Take::Mod(id as u8, arg)
+    };
+    (take, map_modifier(Domain::Options(MODIFIERS[id].opts), m.opts))
+}
+
+const fn tables() -> Tables {
+    let mut t = Tables {
+        ops: [[u16::MAX; 2]; NUM_OPCODES],
+        first: [0; ISA_OPS.len()],
+        mods: [ModPlan { take: Take::Unknown, map: 0 }; MODS],
+        maps: [[NO; MOST_VALUES]; MAPS],
+    };
+    let mut b = 0;
+    while b < NUM_OPCODES {
+        // from the end: the first of a name stays
+        let mut o = ISA_OPS.len();
+        while o > 0 {
+            o -= 1;
+            let isa = &ISA_OPS[o];
+            if !isa.unused && same(isa.name, OPS[b].name) {
+                t.ops[b][isa.unit as usize] = o as u16;
+            }
+        }
+        b += 1;
+    }
+    let (mut o, mut at, mut maps) = (0, 0, 0);
+    while o < ISA_OPS.len() {
+        t.first[o] = at as u16;
+        let mut k = 0;
+        while k < ISA_OPS[o].mods.len() {
+            let (take, map) = plan(&ISA_OPS[o].mods[k]);
+            let mut m = 0;
+            while m < maps && !same_map(&t.maps[m], &map) {
+                m += 1;
+            }
+            if m == maps {
+                t.maps[m] = map;
+                maps += 1;
+            }
+            t.mods[at] = ModPlan { take, map: m as u8 };
+            at += 1;
+            k += 1;
+        }
+        o += 1;
+    }
+    t
+}
+
+const fn same_map(a: &[u8; MOST_VALUES], b: &[u8; MOST_VALUES]) -> bool {
+    let mut i = 0;
+    while i < MOST_VALUES {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// The packer's op of a BIR instruction on a unit.
 fn isa_op(ins: &Instr, unit: Unit) -> Result<u16, String> {
-    let name = ins.info().name;
-    ISA_OPS
-        .iter()
-        .position(|o| o.name == name && o.unit == unit && !o.unused)
-        .map(|i| i as u16)
-        .ok_or_else(|| format!("Cannot pack instruction as {unit:?}: {name}"))
+    match TABLES.ops[ins.op as usize][unit as usize] {
+        u16::MAX => Err(format!("Cannot pack instruction as {unit:?}: {}", ins.info().name)),
+        op => Ok(op),
+    }
 }
 
 fn src_of(idx: &Index) -> Result<Src, String> {
@@ -136,31 +362,20 @@ pub fn instruction(ins: &Instr, unit: Unit) -> Result<Instruction, String> {
     let mut out = Instruction::new(op);
     let none = Index::NULL;
     let src = |s: usize| ins.src.get(s).unwrap_or(&none);
-    for (k, m) in isa.mods.iter().enumerate() {
-        let (raw, arg) = match m.name.as_bytes().last() {
-            Some(c @ b'0'..=b'3') => (&m.name[..m.name.len() - 1], Some(c - b'0')),
-            _ => (m.name, None),
+    let plans = &TABLES.mods[usize::from(TABLES.first[op as usize])..];
+    for (k, (m, plan)) in isa.mods.iter().zip(plans).enumerate() {
+        let v = match plan.take {
+            Take::Swizzle(s) => src(s as usize).swizzle as u8,
+            Take::DestSwizzle => ins.dest.first().unwrap_or(&none).swizzle as u8,
+            Take::Abs(s) => src(s as usize).abs as u8,
+            Take::Neg(s) => src(s as usize).neg as u8,
+            Take::Mod(id, of) => ins.mod_value(id, of),
+            Take::Unknown => return Err(format!("{}: no IR modifier {}", isa.name, m.name)),
         };
-        let a = arg.unwrap_or(0) as usize;
-        let value = if SWIZZLE_MODS.contains(&raw) {
-            let d = swizzle_domain(&SRC_SWIZZLE_BUCKETS, m.opts);
-            map_modifier(src(a).swizzle as usize, &d, m.opts)
-        } else if raw == "lane_dest" {
-            let d = swizzle_domain(&DST_SWIZZLE_BUCKETS, m.opts);
-            map_modifier(ins.dest.first().unwrap_or(&none).swizzle as usize, &d, m.opts)
-        } else {
-            let base = if m.name == "bytes2" { "bytes" } else { raw };
-            let id = modifier_id(base).ok_or_else(|| format!("{}: no IR modifier {base}", isa.name))?;
-            let domain: Vec<Option<&str>> = MODIFIERS[id as usize].opts.iter().map(|o| Some(*o)).collect();
-            let v = match raw {
-                "abs" | "sign" => src(a).abs as u8,
-                "neg" | "not" => src(a).neg as u8,
-                _ if m.name == "bytes2" => ins.mod_value(id, Some(2)),
-                _ => ins.mod_value(id, arg),
-            };
-            map_modifier(v as usize, &domain, m.opts)
+        out.mods[k] = match TABLES.maps[plan.map as usize].get(v as usize) {
+            Some(&x) if x != NO => x,
+            _ => return Err(format!("{}: {} has no encoding of the IR's value", isa.name, m.name)),
         };
-        out.mods[k] = value.ok_or_else(|| format!("{}: {} has no encoding of the IR's value", isa.name, m.name))?;
     }
     for (k, imm) in isa.imms.iter().enumerate() {
         out.imms[k] = ins.imm(imm.name);
@@ -271,4 +486,72 @@ pub fn pack(s: &Shader) -> Result<Packed, String> {
     let target = clause::Target::for_gpu_id(s.gpu_id, s.is_blend);
     let p = clause::pack_program(&input, &target, &mut code).map_err(|e| format!("{e:?}"))?;
     Ok(Packed { code, wait_6: p.wait_6, wait_7: p.wait_7, blend_returns: p.packed.blend_returns })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// bi_packer.c.py `pick_from_bucket` for each bucket.
+    fn swizzle_domain(buckets: &[&[&str]], opts: &[&'static str]) -> Vec<Option<&'static str>> {
+        buckets.iter().map(|b| opts.iter().copied().find(|o| b.contains(o))).collect()
+    }
+
+    /// bi_packer.c.py `map_modifier`, value by value.
+    fn by_name(v: usize, domain: &[Option<&str>], target: &[&str]) -> Option<u8> {
+        let real = |x: &&str| *x != "reserved";
+        let t: Vec<Option<&str>> = target.iter().map(|x| Some(*x).filter(real)).collect();
+        let d: Vec<Option<&str>> = domain.iter().map(|x| x.filter(real)).collect();
+        let last = t.iter().rposition(|x| x.is_some())?;
+        if d.get(..=last) == Some(&t[..=last]) {
+            return Some(v as u8);
+        }
+        let name = d.get(v).copied().flatten()?;
+        target.iter().position(|x| *x == name).map(|i| i as u8)
+    }
+
+    /// The tables of names answer as the names do: every BIR op on both
+    /// units, and every modifier of every packer op at every value its IR
+    /// enum has.
+    #[test]
+    fn the_tables_are_the_names() {
+        for (b, op) in OPS.iter().enumerate() {
+            for unit in [Unit::Fma, Unit::Add] {
+                let named = ISA_OPS.iter().position(|o| o.name == op.name && o.unit == unit && !o.unused);
+                assert_eq!(TABLES.ops[b][unit as usize], named.map_or(u16::MAX, |i| i as u16), "{unit:?} {}", op.name);
+            }
+        }
+        let mut at = 0;
+        for (o, isa) in ISA_OPS.iter().enumerate() {
+            assert_eq!(usize::from(TABLES.first[o]), at, "{}", isa.name);
+            for m in isa.mods {
+                let ModPlan { take, map } = TABLES.mods[at];
+                at += 1;
+                let raw = m.name.trim_end_matches(['0', '1', '2', '3']);
+                let arg = m.name.strip_prefix(raw).and_then(|d| d.parse::<u8>().ok());
+                let of_ir = MODIFIERS.iter().position(|x| x.name == raw);
+                let (want, domain) = match raw {
+                    _ if SWIZZLE_MODS.contains(&raw) => {
+                        (Take::Swizzle(arg.unwrap_or(0)), swizzle_domain(&SRC_SWIZZLE_BUCKETS, m.opts))
+                    }
+                    "lane_dest" => (Take::DestSwizzle, swizzle_domain(&DST_SWIZZLE_BUCKETS, m.opts)),
+                    _ => {
+                        let id = of_ir.unwrap_or_else(|| panic!("{}: no IR modifier {raw}", isa.name));
+                        let take = match raw {
+                            "abs" | "sign" => Take::Abs(arg.unwrap_or(0)),
+                            "neg" | "not" => Take::Neg(arg.unwrap_or(0)),
+                            _ => Take::Mod(id as u8, arg),
+                        };
+                        (take, MODIFIERS[id].opts.iter().map(|x| Some(*x)).collect())
+                    }
+                };
+                assert_eq!(take, want, "{}: {}", isa.name, m.name);
+                for (v, &option) in TABLES.maps[map as usize][..domain.len()].iter().enumerate() {
+                    let got = Some(option).filter(|x| *x != NO);
+                    assert_eq!(got, by_name(v, &domain, m.opts), "{}: {} at {v}", isa.name, m.name);
+                }
+            }
+        }
+        assert_eq!(at, MODS);
+    }
 }

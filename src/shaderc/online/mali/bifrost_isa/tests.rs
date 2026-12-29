@@ -510,3 +510,31 @@ fn encode_refuses_by_name() {
     r.imms[0] = 1 << op.imms[0].size;
     assert_eq!(encode(&r), Err(EncodeError::Immediate { imm: 0, value: 1 << op.imms[0].size }));
 }
+
+/// [`decode`] looks among the encodings the word's top bits allow only: it
+/// finds what the whole order gives, for every ADD word, and for the FMA
+/// words that are an encoding's opcode with random other bits or random.
+#[test]
+fn decode_finds_the_first_of_the_whole_order() {
+    for word in 0..1u32 << Unit::Add.bits() {
+        assert_eq!(decode(Unit::Add, word), first_match(&table::DECODE_ADD, word), "+{word:05x}");
+    }
+    let mut x = 0x9e37_79b9u32;
+    let mut random = || {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        x & ((1 << Unit::Fma.bits()) - 1)
+    };
+    for _ in 0..2000 {
+        for &(o, s) in &table::DECODE_FMA {
+            let st = &OPS[o as usize].states[s as usize];
+            for word in [random(), random() & !st.mask | st.exact] {
+                assert_eq!(decode(Unit::Fma, word), first_match(&table::DECODE_FMA, word), "*{word:06x}");
+            }
+        }
+    }
+    for unit in [Unit::Fma, Unit::Add] {
+        assert_eq!(decode(unit, 1 << unit.bits()), None, "a word wider than the unit's");
+    }
+}
