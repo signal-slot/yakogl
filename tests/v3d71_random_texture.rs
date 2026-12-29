@@ -188,8 +188,9 @@ impl Drop for Gl {
 /// The contents codes of the fragment list of `vs` + `fs` as the 7.1 link
 /// gives it under `fs_key`.
 fn fs_contents(vs: &str, fs: &str, fs_key: LodKey) -> Vec<u32> {
-    static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    /* the compile key and the store are the process's: a turn with the tests
+     * that draw, so the caller holds no `Gl` */
+    let _turn = rig();
     let old = yakogl::shaderc::set_compile_lod_key(fs_key);
     let _keep = store::begin_keep().expect("keep");
     let l = store::with_scratch(|a| {

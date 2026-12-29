@@ -10,13 +10,15 @@
 //! kind (0/1, 0/-1 or 0/1.0) becomes a 1-bit phi. `bi_optimize_loop` runs
 //! it on v9 and up (bifrost_nir.c:266).
 //!
-//! The analysis is ported (`get_bool_types` and the worklist from each
-//! loop header phi's preheader source); the rewrite (`phi_to_bool`) is
-//! not: a phi it would rewrite is refused by name, so the pass otherwise
-//! reports what Mesa's does, no progress.
+//! The kinds each value can be come first (`get_bool_types`, and the
+//! worklist from each loop header phi's preheader source); then every phi
+//! wider than one bit with a kind left is made a 1-bit phi of its sources
+//! tested against zero, whose readers read it converted back
+//! ([`phi_to_bool`]). `float hit() { for (..) { if (h < e) return d; } return
+//! -1.0; }` has one: the `return` flag of its loop.
 
 use super::super::MaliError;
-use super::{BlockId, CfKind, InstrId, Kind, NirOp, PassError, Shader};
+use super::{metadata, BlockId, Builder, CfKind, InstrId, Kind, NirOp, Parent, PassError, Shader};
 
 type R<T> = Result<T, PassError>;
 
@@ -98,6 +100,66 @@ fn bool_types(sh: &Shader, flags: &[u8], i: InstrId) -> u8 {
     }
 }
 
+/// `phi_to_bool` (:184-238): the phi made 1 bit wide in place, as the
+/// first of its kinds `types` (in [`SINGLE_BIT`], [`ALL_BITS`], [`FLOAT`]
+/// order); each source's test goes to the end of its predecessor, the
+/// conversion back after the block's phis.
+fn phi_to_bool(sh: &mut Shader, phi: InstrId, types: u8) -> R<bool> {
+    let pdef = sh.instr(phi).def;
+    let (comps, bits) = (sh.def(pdef).comps, sh.def(pdef).bits);
+    if types == 0 || bits == 1 {
+        return Ok(false);
+    }
+    let kind = types & types.wrapping_neg();
+    sh.def_mut(pdef).bits = 1;
+    let mut k = 0;
+    while let Some(s) = sh.instr_srcs(phi).nth(k) {
+        k += 1;
+        let src = sh.src_def(s);
+        if src == pdef {
+            continue;
+        }
+        let at = sh.after_block_before_jump(sh.src(s).pred);
+        let undef = matches!(sh.instr(sh.def_instr(src)).kind, Kind::Undef);
+        let mut b = Builder::at(sh, at);
+        let new = if undef {
+            b.undef(comps, 1)?
+        } else {
+            let zero = b.imm(bits, 0)?;
+            /* `nir_fneu_imm(src, 0)`, `nir_i2b` */
+            b.alu(if kind == FLOAT { NirOp::Fneu } else { NirOp::Ine }, &[src.into(), zero.into()])?
+        };
+        b.sh.src_rewrite(s, new);
+    }
+    let at = sh.after_phis(sh.instr(phi).block);
+    let mut b = Builder::at(sh, at);
+    let refused = PassError::Refused { pass: "nir_opt_phi_to_bool", shape: "a phi of booleans of another size" };
+    let res = match (kind, bits) {
+        (SINGLE_BIT, 8) => b.alu(NirOp::B2i8, &[pdef.into()])?,
+        (SINGLE_BIT, 16) => b.alu(NirOp::B2i16, &[pdef.into()])?,
+        (SINGLE_BIT, 32) => b.alu(NirOp::B2i32, &[pdef.into()])?,
+        (ALL_BITS, _) => {
+            /* the call's arguments as GCC evaluates them, the last first */
+            let zero = b.imm(bits, 0)?;
+            let ones = b.imm(bits, u64::MAX >> (64 - u32::from(bits)))?;
+            b.alu(NirOp::Bcsel, &[pdef.into(), ones.into(), zero.into()])?
+        }
+        (FLOAT, 16) => b.alu(NirOp::B2f16, &[pdef.into()])?,
+        (FLOAT, 32) => b.alu(NirOp::B2f32, &[pdef.into()])?,
+        _ => return Err(refused),
+    };
+    let made = sh.def_instr(res);
+    let mut u = sh.first_use(pdef);
+    while !u.is_none() {
+        let next = sh.next_use(u);
+        if !matches!(sh.src_parent(u), Parent::Instr(i) if i == phi || i == made) {
+            sh.src_rewrite(u, res);
+        }
+        u = next;
+    }
+    Ok(true)
+}
+
 /// `nir_opt_phi_to_bool` (:198-235): the types of every instruction, in
 /// block order, a loop header phi from its preheader source; then the
 /// header phis with a type are evaluated again with all their sources,
@@ -130,24 +192,25 @@ pub fn opt_phi_to_bool(sh: &mut Shader) -> R<bool> {
         if flags[i.ix()] != t {
             flags[i.ix()] = t;
             for u in sh.foreach_use(sh.instr(i).def) {
-                if let super::Parent::Instr(user) = sh.src_parent(u) {
+                if let Parent::Instr(user) = sh.src_parent(u) {
                     work.push(sh.arena, user).map_err(|_| MaliError::OutOfScratch)?;
                 }
             }
         }
     }
     work.release(sh.arena);
+    /* `nir_shader_phi_pass` */
+    let mut progress = false;
     let mut b = sh.start_block();
     while !b.is_none() {
-        for i in sh.block_instrs(b) {
-            if matches!(sh.instr(i).kind, Kind::Phi) && flags[i.ix()] != 0 && sh.def(sh.instr(i).def).bits != 1 {
-                return Err(PassError::Refused {
-                    pass: "nir_opt_phi_to_bool",
-                    shape: "a phi of booleans wider than one bit (phi_to_bool)",
-                });
-            }
+        let next_block = sh.block_cf_tree_next(b);
+        let mut i = sh.block_first_instr(b);
+        while !i.is_none() && matches!(sh.instr(i).kind, Kind::Phi) {
+            let next = sh.instr_next(i);
+            progress |= phi_to_bool(sh, i, flags[i.ix()])?;
+            i = next;
         }
-        b = sh.block_cf_tree_next(b);
+        b = next_block;
     }
-    Ok(sh.progress(false, super::metadata::CONTROL_FLOW))
+    Ok(sh.progress(progress, metadata::CONTROL_FLOW))
 }

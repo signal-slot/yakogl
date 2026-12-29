@@ -11,7 +11,8 @@
 //! ir_basic_block.cpp:79-82). glsl_to_nir makes the call
 //! (glsl_to_nir.cpp:1807-1890): a `return_tmp` for the result, then for
 //! each parameter a variable `param` that an `in` or `inout` parameter
-//! stores its argument in (an opaque one has none, :1830-1832), the call,
+//! stores its argument in (one that holds a sampler has none, it is the
+//! argument's deref, :1829-1832), the call,
 //! the copy back of each `out` and `inout` parameter to its argument and
 //! last `<name>_retval = return_tmp`. In the callee a parameter's read is
 //! a read of that variable (:2850-2867) and `return e` stores `e` in the
@@ -93,7 +94,16 @@
 //! front end's flag form ([`UserCall::ret_flag`]), whose flag is named
 //! `return` here ([`expand`]) and which cf.rs `call_returns` gives GLSL's
 //! passes as returns and `lower_returns` lowers as `nir_lower_returns`
-//! does, after `do_lower_jumps`.
+//! does, after `do_lower_jumps`. A void function's `return` before its end
+//! is recorded in that form always: it stores no value whose store could
+//! stand for it. (A function some paths of which return nothing is
+//! the `NoReturn` store's, above.)
+//!
+//! A function that returns a structure (ES 1.00) by one final `return e`:
+//! `e` fills the front end's run for `return_tmp`, copied whole to the run
+//! for `<name>_retval` after the copies back, which the caller's
+//! assignment copies ([`crate::shaderc::online::ir::RetRun`]; the copies
+//! are aggregates.rs's).
 //!
 //! A body of no instruction (`vec4 f(vec4 a) { return a.yzwx; }`, `int
 //! f(int a) { return a; }`): the front end has the call's value as the
@@ -109,13 +119,24 @@
 //! the new reads get their own form ([`Emit::set_read_form`]), the
 //! argument's read the constructor's of a one-lane value or none.
 //!
+//! A function with a path that ends without a `return` (`float f(float
+//! x) { if (x > 0.0) return -x; }`): `return_tmp` is not written on that
+//! path, which `nir_lower_vars_to_ssa` reads as an undefined value. The
+//! front end gives its result slot a zero ahead of the body (lower.rs
+//! `inline_with_slot`, [`Origin::NoReturn`]): a store and its constant
+//! that stand before the body with later value ids ([`unreturned_zero`],
+//! which [`place`] lets be) and that the translation does not make
+//! ([`unreturned`]).
+//!
 //! Refused by name: what the record names (a
-//! void function's return in a loop or on some paths only, an `out` or `inout` matrix parameter
+//! structure or a matrix returned before the end, a value returned before
+//! the end of a function called as a statement, an `out` or `inout` matrix
+//! parameter
 //! (an `in` one is matrix_params.rs's, a structure or an array one
 //! local_arrays.rs's: one `param` copied whole), an
-//! argument of `out` that is no whole variable, a result of a structure
-//! or array, a matrix result computed in another class than the
-//! function's, a function that ends without a `return`), a read
+//! argument of `out` that is no whole variable, a structure or array
+//! result in ES 3.00, a matrix result computed in another class than the
+//! function's, a function of a value with no `return`), a read
 //! of a parameter the front end folded (a constant argument), and the
 //! shapes where the IR shares one value between two of these places (but
 //! nested calls of bodies of no instruction).
@@ -376,8 +397,10 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
                     } else {
                         &[]
                     };
-                    for &(load, store) in copy_in {
-                        moved[load as usize] = true;
+                    for &(v, _) in super::local_arrays::copy_values(m, arena, c, copy_in)?.as_slice() {
+                        moved[v as usize] = true;
+                    }
+                    for &(_, store) in copy_in {
                         moved[store as usize] = true;
                     }
                     let back: &[(u32, u32)] =
@@ -442,6 +465,18 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         if let Some(l) = c.ret_flag {
             let d = locals.as_mut_slice().get_mut(l.0 as usize).ok_or(shape("a return flag of no local"))?;
             d.name = arena.alloc_str("return").map_err(oom)?;
+        }
+        /* a structure's value: two variables of the call's own, the
+         * front end's copies whole ones (aggregates.rs) */
+        if let Some(r) = c.ret_run {
+            for (first, name, role) in [(r.tmp, "return_tmp", Role::Return), (r.retval, "retval", Role::Retval)] {
+                super::local_arrays::check(m, first, u16::from(r.slots))?;
+                let name = arena.alloc_str(name).map_err(oom)?;
+                for l in first.0 as usize..first.0 as usize + usize::from(r.slots) {
+                    locals.as_mut_slice()[l].name = name;
+                    roles.as_mut_slice()[l] = role;
+                }
+            }
         }
         if let (Some(l), Some(v)) = (c.slot, c.ret) {
             let d = locals.as_slice()[l.0 as usize];
@@ -981,6 +1016,41 @@ fn is_constant(m: &Module<'_>, v: ValueId) -> bool {
     matches!(m.def(v), Some(Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_)))
 }
 
+/// Whether `node` is the front end's zero of a result slot a path leaves
+/// unwritten ([`Origin::NoReturn`]) or the constant made for it (a later
+/// statement of the list may read that constant too): made after the body
+/// and put before it (lower.rs `inline_with_slot`).
+fn unreturned_zero(m: &Module<'_>, node: &Node) -> bool {
+    let Node::Instr(i) = *node else { return false };
+    let v = ValueId(i.0);
+    let zero_store = |k: usize| m.origin_of(ValueId(k as u32)) == Some(Origin::NoReturn);
+    match m.def(v) {
+        Some(Op::StoreLocal { .. }) => zero_store(i.0 as usize),
+        Some(Op::ConstF32(_)) => m.instrs.iter().enumerate().any(|(k, op)| {
+            let mut here = false;
+            op.for_each_src(|s| here |= s.val == v);
+            here && zero_store(k)
+        }),
+        _ => false,
+    }
+}
+
+/// The front end's zeros of result slots ([`Origin::NoReturn`]): GLSL has
+/// no assignment there, so the store is [`Chain::Dead`] and its constant
+/// loses the read; `return_tmp` is undefined on a path without a `return`.
+pub(super) fn unreturned(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain]) {
+    for i in 0..m.instrs.len() {
+        let Op::StoreLocal { src, .. } = m.instrs[i] else { continue };
+        if m.origin_of(ValueId(i as u32)) != Some(Origin::NoReturn) {
+            continue;
+        }
+        chain[i] = Chain::Dead;
+        if let Some(u) = uses.get_mut(src.val.0 as usize) {
+            *u = u.saturating_sub(1);
+        }
+    }
+}
+
 /// The place of the call `c`'s nodes: the list that holds them and, in
 /// it, the first node of the body, of the copy back and one past the last.
 fn place(m: &Module<'_>, c: &UserCall<'_>) -> Result<(Range, usize, usize, usize), PassError> {
@@ -1024,7 +1094,9 @@ fn place(m: &Module<'_>, c: &UserCall<'_>) -> Result<(Range, usize, usize, usize
             if lo > hi {
                 continue;
             }
-            if lo < c.start || hi >= c.end || lo < last {
+            /* a result slot's zero: before the body, of later values */
+            let zero = unreturned_zero(m, node);
+            if lo < c.start || hi >= c.end || (lo < last && !zero) {
                 return Err(shape("a call whose instructions the IR mixes with others"));
             }
             for (bound, at) in [(c.body, &mut at_body), (c.tail, &mut at_tail)] {
@@ -1034,7 +1106,9 @@ fn place(m: &Module<'_>, c: &UserCall<'_>) -> Result<(Range, usize, usize, usize
                     return Err(shape("a call whose arguments, body and copy back the IR mixes"));
                 }
             }
-            last = hi;
+            if !zero {
+                last = hi;
+            }
             count += instrs_under(m, node);
         }
         if count != (c.end - c.start) as usize {
@@ -1329,6 +1403,11 @@ impl<'a> Emit<'_, 'a> {
              * order: a read before the next value (an `if` or a loop:
              * before its first one, which is in a branch) */
             let (first, instr) = match nodes.get(k).map(|n| (span(self.m, n), n)) {
+                /* a result slot's zero ([`unreturned_zero`]): made after
+                 * the body and put before it, so the reads of the body
+                 * have lower values than it; they go before their own
+                 * readers, not all here ahead of the zero */
+                Some((_, n)) if unreturned_zero(self.m, n) => (0, false),
                 /* a node of no value (an `if` of jumps alone): none */
                 Some(((lo, hi), n)) if lo <= hi => (lo, matches!(n, Node::Instr(_))),
                 _ => (0, false),
@@ -1669,6 +1748,7 @@ impl<'a> Emit<'_, 'a> {
                             let pairs =
                                 super::local_arrays::copy_in(self.m, self.arena, &c, p.list, p.at_body, first, slots)?;
                             let low = self.lows.iter().find(|r| r.call == k && r.first == first).copied();
+                            let values = super::local_arrays::copy_values(self.m, self.arena, &c, pairs)?;
                             for (j, &(load, store)) in pairs.iter().enumerate() {
                                 match low {
                                     /* the argument is `lowerp` */
@@ -1680,7 +1760,9 @@ impl<'a> Emit<'_, 'a> {
                                         self.push_store_of(store, l, Src::id(ValueId(x)), out)?;
                                     }
                                     None => {
-                                        self.instr(load, out)?;
+                                        for &(v, _) in values.as_slice().iter().filter(|v| v.1 == j as u32) {
+                                            self.instr(v, out)?;
+                                        }
                                         self.instr(store, out)?;
                                     }
                                 }
@@ -2323,6 +2405,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             self.b.sh.var_mut(var).ty.base = BaseType::Bool;
             self.ret_flags.push(self.arena, var).map_err(oom)?;
             self.return_flag(false)?;
+            /* the first statement's left-hand side after it */
+            self.end_statement()?;
         }
         let top = self.here();
         let outer = self.region;

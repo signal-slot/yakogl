@@ -18,7 +18,7 @@ const AT_INDEX: u16 = u16::MAX;
 /// (a matrix product's folded vector).
 pub(in super::super) fn column_of(m: &Module<'_>, v: ValueId) -> Option<(usize, u16, u8)> {
     if let Some(c) = super::aggregates::uniform_column_of(m, v) {
-        return (c.base == BaseType::Float).then_some((c.u, AT_INDEX, c.col));
+        return c.col.filter(|_| c.base == BaseType::Float).map(|j| (c.u, AT_INDEX, j));
     }
     let Some(&Op::LoadUniform { dword_off, comps }) = m.def(v) else { return None };
     let (u, at) = uniform_at(m, dword_off)?;

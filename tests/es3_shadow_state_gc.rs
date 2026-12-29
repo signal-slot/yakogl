@@ -5,28 +5,28 @@
 //!
 //! On the Armadillo-X2 (x2-gles3-rerun4, rule
 //! tools/cts/x2-gles3-families/gc-shadow-wrong-value.txt) every
-//! dEQP-GLES3 texture.shadow case gave back the depth texel itself: the GL
-//! core keeps a depth texture as R32F texels, the descriptor named
-//! `EXT_R32F`, and SAMP_CTRL0's COMPARE_ENABLE and COMPARE_FUNC had no
-//! effect on that format. Mesa's etnaviv samples depth as D16 / D24X8
-//! (etnaviv_format.c:113, 179-180) and compares there
-//! (etnaviv_texture_desc.c:112-113). A depth texture under
-//! GL_COMPARE_REF_TO_TEXTURE is now sampled from a tiled copy whose texels
-//! are D24X8 words (src/vivante/tiled_copy.rs `depth24`), and its
-//! descriptor names `TEXTURE_FORMAT_D24X8` (docs/notes/gc-shadow-compare.md
-//! section 9).
+//! dEQP-GLES3 texture.shadow case gave back the depth texel itself, because
+//! SAMP_CTRL0's COMPARE_ENABLE and COMPARE_FUNC have no effect on an R32F
+//! format. Mesa's etnaviv samples depth as D16 / D24X8 (etnaviv_format.c:113,
+//! 179-180) and compares there (etnaviv_texture_desc.c:112-113). A depth
+//! texture is owned SUPER_TILED D24S8 storage (docs/notes/gc-tiled-storage.md,
+//! `owned::depth_layout`); it is sampled in place through
+//! `owned_desc::owned_descriptor`, whose descriptor names
+//! `TEXTURE_FORMAT_D24X8` with and without a compare
+//! (docs/notes/gc-shadow-compare.md section 9).
 //!
 //! The host read-back is black, so these tests draw through the GL API on a
-//! stand-in OSAL and read the kick's command stream (hypothesis H4 of the
-//! shadow trace: the emitted state, not only the shader): slot 0's
-//! SAMP_CTRL0 compare bits for the bound function, its descriptor's format,
-//! type and addressing, and the texel words the descriptor's level 0 points
-//! at, for `sampler2DShadow`, `samplerCubeShadow` and
-//! `sampler2DArrayShadow`; and that a depth texture sampled without a
-//! compare keeps its R32F words and sets no compare bit. The compared
-//! textures are DEPTH_COMPONENT24 and DEPTH_COMPONENT16, the fixed-point
-//! depths this route is for: a DEPTH_COMPONENT32F one compares in the
-//! shader instead, unclamped (note section 10, tests/es3_shadow32f_gc.rs).
+//! stand-in OSAL, with owned storage switched on, and read the kick's
+//! command stream (hypothesis H4 of the shadow trace: the emitted state, not
+//! only the shader): slot 0's SAMP_CTRL0 compare bits for the bound
+//! function, its descriptor's format, type and addressing, and the D24S8
+//! words of the owned storage the descriptor's level 0 points at, for
+//! `sampler2DShadow`, `samplerCubeShadow` and `sampler2DArrayShadow`; and
+//! that a depth texture sampled without a compare names the same D24X8
+//! format over the same words and sets no compare bit. The compared textures
+//! are DEPTH_COMPONENT24 and DEPTH_COMPONENT16, the fixed-point depths this
+//! route is for: a DEPTH_COMPONENT32F one compares in the shader instead,
+//! unclamped (note section 10, tests/es3_shadow32f_gc.rs).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_shadow_state_gc
@@ -39,6 +39,7 @@ use core::ffi::{c_char, c_void};
 use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::sync::Mutex;
+use yakogl::backend::{GLES_TEXFMT_D24S8, GLES_TEXTYPE_2D, GLES_TEXTYPE_2D_ARRAY, GLES_TEXTYPE_CUBE};
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
 use yakogl::gl::es3::*;
@@ -51,6 +52,7 @@ use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::depth_sample::GC_TEX_FORMAT_D24X8;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
+use yakogl::vivante::owned;
 use yakogl::vivante::regs::*;
 
 /* ---- the stand-in OSAL (as tests/es3_lod_range_gc.rs) ---------------- */
@@ -225,14 +227,16 @@ fn writes(words: &[u32]) -> Vec<(u32, u32)> {
 fn on_gc7000(case: impl FnOnce()) {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: the guard serialises the tests; the tables are statics.
-    let ctx = unsafe {
+    let (ctx, was) = unsafe {
         osal_set_ops(&OSAL);
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* before any texture has storage: a depth texture is owned D24S8 */
+        let was = owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
-        c
+        (c, was)
     };
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case));
     // SAFETY: the context made above.
@@ -240,6 +244,7 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
+    owned::set_enabled(was);
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
         for (_, a) in core::mem::take(&mut p.allocs) {
@@ -341,7 +346,8 @@ enum Compare {
 }
 
 /// What one draw wrote for slot 0: SAMP_CTRL0, the descriptor's CONFIG0 and
-/// CONFIG1, and the first `layers * 16` texel words its level 0 points at.
+/// CONFIG1, CONFIG0's HALIGN, and the 16 D24S8 words of each layer's 4x4
+/// tile of the owned storage its level 0 points at.
 struct Drawn {
     ctrl0: u32,
     config0: u32,
@@ -449,16 +455,23 @@ fn draw_once(shape: Shape, depth: Depth, cmp: Compare, sampler: &str, look: &str
         let addr = last(nte_descriptor_addr(0)).expect("the kick writes slot 0's descriptor address");
         let desc = words_at(u64::from(addr), GC_TEXDESC_BYTES / 4);
         let lod0 = desc[texdesc_lod_addr(0) as usize / 4];
-        let layers = match shape {
-            Shape::D2 => 1,
-            Shape::Cube => 6,
-            Shape::D2Array => LAYERS,
+        let (layers, type_) = match shape {
+            Shape::D2 => (1, GLES_TEXTYPE_2D),
+            Shape::Cube => (6, GLES_TEXTYPE_CUBE),
+            Shape::D2Array => (LAYERS, GLES_TEXTYPE_2D_ARRAY),
         };
+        let layout = owned::layout_of(type_, GLES_TEXFMT_D24S8, SIDE as u32, SIDE as u32, layers as u32, 1)
+            .expect("a depth texture is owned");
+        assert_eq!(layout.pad_x, owned::SUPER_PAD, "the depth layout is SUPER_TILED");
+        let stride = u64::from(layout.level[0].layer_stride);
+        /* a 4x4 level is one 4x4 tile, the first 64 bytes of a layer: its
+         * words are in the linear order */
+        let texels = (0..layers as u64).flat_map(|l| words_at(u64::from(lod0) + l * stride, n)).collect();
         out = Some(Drawn {
             ctrl0,
             config0: desc[GC_TEXDESC_CONFIG0 as usize / 4],
             config1: desc[GC_TEXDESC_CONFIG1 as usize / 4],
-            texels: words_at(u64::from(lod0), n * layers),
+            texels,
         });
     });
     out.expect("the case ran")
@@ -485,14 +498,15 @@ const TYPE_FIELD: u32 = texdesc_type(0x7);
 const ADDRESSING_FIELD: u32 = texdesc_addressing_mode(0x3);
 
 /// The descriptor names `TEXTURE_FORMAT_D24X8` (a CONFIG0 format, no
-/// FORMAT_EXT), TILED, of `hw_type`, and the swizzle (R, 0, 0, 1).
+/// FORMAT_EXT), TILED over HALIGN SUPER_TILED, of `hw_type`, and the swizzle (R, 0, 0, 1).
 fn is_d24x8(d: &Drawn, hw_type: u32, what: &str) {
     assert_eq!(d.config0 & FORMAT_FIELD, texdesc_format(GC_TEX_FORMAT_D24X8), "{what}: CONFIG0 FORMAT D24X8");
     assert_eq!(d.config0 & TYPE_FIELD, texdesc_type(hw_type), "{what}: CONFIG0 TYPE");
+    assert_eq!(d.config0 & ADDRESSING_FIELD, texdesc_addressing_mode(GC_TEX_ADDRESSING_TILED), "{what}: tiled storage");
     assert_eq!(
-        d.config0 & ADDRESSING_FIELD,
-        texdesc_addressing_mode(GC_TEX_ADDRESSING_TILED),
-        "{what}: the tiled copy"
+        d.config1 & texdesc_halign(0x7),
+        texdesc_halign(GC_TEXTURE_HALIGN_SUPER_TILED),
+        "{what}: HALIGN SUPER_TILED"
     );
     assert_eq!(d.config1 & texdesc_format_ext(0x3f), 0, "{what}: no FORMAT_EXT");
     let swizzle = texdesc_swizzle_r(7) | texdesc_swizzle_g(7) | texdesc_swizzle_b(7) | texdesc_swizzle_a(7);
@@ -511,11 +525,11 @@ fn compares_with(d: &Drawn, hw: u32, what: &str) {
     assert_eq!(d.ctrl0 & COMPARE_BITS, GC_SAMP_COMPARE_ENABLE | samp_compare_func(hw), "{what}: 0x{:08x}", d.ctrl0);
 }
 
-/// Every layer of a 4x4 level is one 4x4 tile, so the tiled copy's words
-/// are in the linear order: `F32_WORDS[i % 4]`.
+/// Every layer of a 4x4 level is one 4x4 tile, so the storage's words are in
+/// the linear order, `F32_WORDS[i % 4]`, the stencil byte 0.
 fn holds_f32_words(d: &Drawn, what: &str) {
     let want: Vec<u32> = (0..d.texels.len()).map(|i| F32_WORDS[i % 4]).collect();
-    assert_eq!(d.texels, want, "{what}: the D24X8 words of 0, 0.25, 0.5, 1");
+    assert_eq!(d.texels, want, "{what}: the D24S8 words of 0, 0.25, 0.5, 1");
 }
 
 const LOOK_2D: (&str, &str) = ("sampler2DShadow", "texture(s, vec3(0.5, 0.5, 0.5))");
@@ -555,7 +569,7 @@ fn sampler2d_array_shadow_samples_d24x8_with_the_bound_function() {
 
 #[test]
 fn a_depth_component16_texture_keeps_its_16_bits_in_d24x8() {
-    /* 0 and 0xffff: 0 and 1.0 in the R32F texels, 0 and 2^24 - 1 in D24X8 */
+    /* 0 and 0xffff: 0 and 1.0 as depths, 0 and 2^24 - 1 in the D24 words */
     let d = draw_once(Shape::D2, Depth::U16, Compare::Texture(GL_LEQUAL), LOOK_2D.0, LOOK_2D.1);
     compares_with(&d, 0, "DEPTH_COMPONENT16");
     is_d24x8(&d, GC_TEX_TYPE_2D, "DEPTH_COMPONENT16");
@@ -574,19 +588,17 @@ fn a_sampler_object_s_compare_takes_the_depth_format_too() {
 }
 
 #[test]
-fn a_depth_sample_without_a_compare_keeps_r32f_and_sets_no_compare() {
-    /* GL_NONE: the look-up returns the depth itself, from the R32F texels
-     * as the GL core stores them (`EXT_R32F`, no copy, LINEAR) */
-    for (shape, sampler, look) in [
-        (Shape::D2, "sampler2D", "texture(s, vec2(0.5, 0.5)).r"),
-        (Shape::Cube, "samplerCube", "texture(s, vec3(1.0, 0.0, 0.0)).r"),
+fn a_depth_sample_without_a_compare_is_d24x8_and_sets_no_compare() {
+    /* GL_NONE: the look-up returns the depth itself, from the same owned
+     * D24S8 storage through the same D24X8 format (no R32F copy) */
+    for (shape, sampler, look, ty) in [
+        (Shape::D2, "sampler2D", "texture(s, vec2(0.5, 0.5)).r", GC_TEX_TYPE_2D),
+        (Shape::Cube, "samplerCube", "texture(s, vec3(1.0, 0.0, 0.0)).r", GC_TEX_TYPE_CUBE_MAP),
     ] {
         let d = draw_once(shape, Depth::F32, Compare::None, sampler, look);
         let what = format!("{sampler} of a depth texture, GL_NONE");
         assert_eq!(d.ctrl0 & COMPARE_BITS, 0, "{what}: no compare bit, 0x{:08x}", d.ctrl0);
-        assert_eq!(d.config1 & texdesc_format_ext(0x3f), GC_TEX_FORMAT_EXT_R32F, "{what}: FORMAT_EXT R32F");
-        assert_ne!(d.config0 & FORMAT_FIELD, texdesc_format(GC_TEX_FORMAT_D24X8), "{what}: not D24X8");
-        let want: Vec<u32> = (0..d.texels.len()).map(|i| F32_TEXELS[i % 4].to_bits()).collect();
-        assert_eq!(d.texels, want, "{what}: the R32F texels as stored");
+        is_d24x8(&d, ty, &what);
+        holds_f32_words(&d, &what);
     }
 }

@@ -70,6 +70,8 @@ const LOWERED: &[&str] = &[
     "deqp_snst_hole_vec2",
     "deqp_snst_hole_vec3",
     "deqp_snst_hole_vec4",
+    "deqp_snst_maxcond_vec4",
+    "deqp_snst_maxinact_vec4",
     "deqp_snst_relink",
 ];
 
@@ -81,19 +83,12 @@ struct Refused {
 }
 
 /// The programs the path still refuses, each at a later site of its own.
-/// `max_cond_vec4` binds its 32 active attributes two to a location;
-/// `max_inactive_vec4` declares 32 and reads 16, so the link compiles it
-/// with no map and the path counts the declared ones.
-const REFUSED: &[Refused] = &[
-    Refused {
-        name: "deqp_snst_maxcond_vec4",
-        path: "glsl_to_nir: an attribute aliased with another (bound to one location)",
-    },
-    Refused {
-        name: "deqp_snst_maxinact_vec4",
-        path: "glsl_to_nir: an attribute past the 16 generic slots (aliased by its binding)",
-    },
-];
+/// None now. `max_cond_vec4` (32 active attributes, two to a location) and
+/// `max_inactive_vec4` (32 declared, 16 read) were here for glsl_to_nir's
+/// "attribute aliased" / "past the 16 generic slots" refusals; those come
+/// from the NO_BINDS setup (the compile without the link's attribute map),
+/// not from a missing shape, and with the map they compile to Mesa's words.
+const REFUSED: &[Refused] = &[];
 
 const LOG: usize = 4096;
 /// GL_MAX_VERTEX_ATTRIBS (src/gl/context.rs).

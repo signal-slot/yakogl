@@ -651,3 +651,154 @@ fn draw_range_elements_treats_the_range_as_a_hint() {
     assert_eq!(gl.error(), GL_NO_ERROR);
     assert_eq!(u16s(&one(&gl).index_data), [0, 1, 2]);
 }
+
+/// A back end that asks for an in-place draw's index bounds
+/// (`hooks::index_bounds`, the Mali's arch-7 path) for the test's length,
+/// and 64 vertices in a vertex buffer, so that every draw below is read in
+/// place.
+fn bounds_rig() -> (Gl, GLuint) {
+    let gl = Gl::new(16, 16);
+    crate::gl::hooks::stand_in::set_index_bounds(true);
+    let prog = basic(&gl);
+    let verts: Vec<f32> = (0..64 * 4).map(|i| (i % 7) as f32).collect();
+    buffer_with(GL_ARRAY_BUFFER, dword_bytes(&verts));
+    // SAFETY: plain GL calls; the pointer is a buffer offset.
+    unsafe {
+        glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, core::ptr::null());
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+    }
+    (gl, prog)
+}
+
+/// Draw `count` u16 indices from byte `off` of the bound element buffer and
+/// give back the draw's bounds (None when it carries none) and the CPU
+/// passes made so far.
+fn bounded(gl: &Gl, count: GLsizei, off: usize) -> (Option<[u32; 2]>, u32) {
+    // SAFETY: plain GL call; the pointer is a buffer offset.
+    unsafe { glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_SHORT, core::ptr::without_provenance(off)) };
+    assert_eq!(gl.error(), GL_NO_ERROR);
+    let d = one(gl);
+    assert!(d.draw.index_cpu.is_null(), "read in place");
+    let b = d.draw.index_bounds_valid.then_some([d.draw.index_min, d.draw.index_max]);
+    (b, crate::gl::index_bounds::passes())
+}
+
+/// No back end but the one that asks gets index bounds, or pays a pass
+/// over the indices for them: the default stand-in (every GPU's table but
+/// the Mali's arch-7 path) leaves the draw as it was.
+#[test]
+fn a_back_end_that_does_not_ask_gets_no_index_bounds() {
+    let gl = Gl::new(16, 16);
+    basic_vbo(&gl);
+    buffer_with(GL_ELEMENT_ARRAY_BUFFER, dword_bytes(&[0u16, 1, 2]));
+    // SAFETY: plain GL call.
+    unsafe { glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, core::ptr::null()) };
+    let d = one(&gl);
+    assert!(d.draw.index_cpu.is_null(), "read in place");
+    assert!(!d.draw.index_bounds_valid);
+    assert_eq!(crate::gl::index_bounds::passes(), 0, "no pass over the indices");
+}
+
+/// Mesa's cache (`panfrost_get_index_buffer_bounded`): the first draw of a
+/// range reads its indices once, the same draw again does not, another
+/// range of the buffer has its own entry, and a write that leaves the
+/// indices alone keeps them.
+#[test]
+fn in_place_index_bounds_are_read_once_per_range() {
+    let (gl, _) = bounds_rig();
+    /* bytes 6..18: 9, 12, 7, 7, 12, 20 */
+    let ib = buffer_with(GL_ELEMENT_ARRAY_BUFFER, dword_bytes(&[63u16, 0, 63, 9, 12, 7, 7, 12, 20, 1]));
+    assert_eq!(bounded(&gl, 6, 6), (Some([7, 20]), 1), "min index above 0, non-zero offset");
+    assert_eq!(bounded(&gl, 6, 6), (Some([7, 20]), 1), "the same range: a hit");
+    assert_eq!(bounded(&gl, 3, 6), (Some([7, 12]), 2), "a sub-range: its own entry");
+    assert_eq!(bounded(&gl, 3, 0), (Some([0, 63]), 3));
+    // SAFETY: the data covers the size passed.
+    unsafe { glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 18, 2, [5u16].as_ptr() as *const c_void) };
+    assert_eq!(bounded(&gl, 6, 6), (Some([7, 20]), 3), "a write past the range keeps it");
+    assert_eq!(bounded(&gl, 3, 0), (Some([0, 63]), 3));
+    let _ = ib;
+}
+
+/// Each way the GL writes an element buffer drops the bounds of the
+/// indices it wrote: glBufferSubData, glBufferData (new storage), a map
+/// for writing and glCopyBufferSubData (ES 3.0); the next draw reads them
+/// again and sees the new indices.
+#[test]
+fn every_write_to_the_indices_drops_their_bounds() {
+    let (gl, _) = bounds_rig();
+    let ib = buffer_with(GL_ELEMENT_ARRAY_BUFFER, dword_bytes(&[3u16, 4, 5, 6]));
+    assert_eq!(bounded(&gl, 3, 2), (Some([4, 6]), 1));
+    // SAFETY: the data covers the size passed.
+    unsafe { glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 6, 2, [40u16].as_ptr() as *const c_void) };
+    assert_eq!(bounded(&gl, 3, 2), (Some([4, 40]), 2), "glBufferSubData");
+    let new = dword_bytes(&[3u16, 2, 5, 6]);
+    // SAFETY: as above.
+    unsafe { glBufferData(GL_ELEMENT_ARRAY_BUFFER, 8, new.as_ptr() as *const c_void, GL_STATIC_DRAW) };
+    assert_eq!(bounded(&gl, 3, 2), (Some([2, 6]), 3), "glBufferData");
+    #[cfg(not(feature = "report-es2"))]
+    {
+        // SAFETY: a write map of bytes 2..4 of the 8-byte buffer, written
+        // within it, then unmapped.
+        unsafe {
+            let p = glMapBufferRange(GL_ELEMENT_ARRAY_BUFFER, 2, 2, GL_MAP_WRITE_BIT) as *mut u16;
+            assert!(!p.is_null());
+            p.write_unaligned(30);
+            assert_eq!(glUnmapBuffer(GL_ELEMENT_ARRAY_BUFFER), GL_TRUE_B);
+        }
+        assert_eq!(bounded(&gl, 3, 2), (Some([5, 30]), 4), "a write map");
+        let src = buffer_with(GL_COPY_READ_BUFFER, dword_bytes(&[1u16]));
+        // SAFETY: plain GL calls on two bound buffers.
+        unsafe {
+            glBindBuffer(GL_COPY_WRITE_BUFFER, ib);
+            glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, 0, 4, 2);
+        }
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        assert_eq!(bounded(&gl, 3, 2), (Some([1, 30]), 5), "glCopyBufferSubData");
+        let _ = src;
+    }
+    /* a deleted buffer's name, made again, starts with nothing kept */
+    // SAFETY: a valid name.
+    unsafe { glDeleteBuffers(1, &ib) };
+    let ib2 = buffer_with(GL_ELEMENT_ARRAY_BUFFER, dword_bytes(&[3u16, 50, 51, 52]));
+    let before = crate::gl::index_bounds::passes();
+    assert_eq!(bounded(&gl, 3, 2), (Some([50, 52]), before + 1), "a new buffer is read");
+    let _ = ib2;
+}
+
+/// Only an in-place draw carries bounds: u8 indices (widened into staging)
+/// and client-memory indices go with their staged copy, and the arrays
+/// draw after an indexed one carries none.
+#[test]
+fn staged_indices_carry_no_bounds() {
+    let (gl, _) = bounds_rig();
+    buffer_with(GL_ELEMENT_ARRAY_BUFFER, &[9, 9, 2, 1, 3]);
+    // SAFETY: plain GL calls; the pointer is a buffer offset.
+    unsafe { glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_BYTE, core::ptr::without_provenance(2)) };
+    let d = one(&gl);
+    assert!(!d.draw.index_cpu.is_null() && !d.draw.index_bounds_valid, "u8: staged");
+    // SAFETY: plain GL calls.
+    unsafe {
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+    assert!(!one(&gl).draw.index_bounds_valid, "an arrays draw");
+    assert_eq!(crate::gl::index_bounds::passes(), 0);
+}
+
+/// Primitive restart (ES 3.0) reads the indices on the CPU and stages them:
+/// the draw never reaches the in-place path, so it carries no bounds.
+#[test]
+#[cfg(not(feature = "report-es2"))]
+fn a_primitive_restart_draw_carries_no_bounds() {
+    let (gl, _) = bounds_rig();
+    buffer_with(GL_ELEMENT_ARRAY_BUFFER, dword_bytes(&[0u16, 1, 2, 0xffff, 2, 1, 3]));
+    // SAFETY: plain GL calls.
+    unsafe {
+        crate::gl::state::glEnable(GL_PRIMITIVE_RESTART_FIXED_INDEX);
+        glDrawElements(GL_TRIANGLE_STRIP, 7, GL_UNSIGNED_SHORT, core::ptr::null());
+    }
+    assert_eq!(gl.error(), GL_NO_ERROR);
+    let d = one(&gl);
+    assert!(!d.draw.index_cpu.is_null() && !d.draw.index_bounds_valid, "staged, no bounds");
+    assert_eq!(crate::gl::index_bounds::passes(), 0);
+}
