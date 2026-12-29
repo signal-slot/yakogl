@@ -1013,10 +1013,20 @@ fn programs_are_mesa_s(dir: &str) {
     }
 }
 
+/// tools/mali/testdata/v7/branch_call: `refract` and `faceforward`, whose
+/// bodies are an `if`: GLSL grafts no local past one, and moves the read of
+/// its value, not the call (from_ir/cf.rs `ends_a_block`).
+#[test]
+fn a_built_in_with_an_if_ends_its_block() {
+    programs_are_mesa_s("branch_call");
+}
+
 /// tools/mali/testdata/v7/graft_place: a local or a built-in's value read
 /// in an expression with a later call or `?:`, which GLSL does not graft
 /// past it, and a scalar `step`, which it grafts (from_ir/glsl_ir.rs
-/// `grafts`, `defer_rhs`).
+/// `grafts`, `defer_rhs`). `local_*` and `if_*`: a built-in that stays at
+/// its place reads a matrix product, in place or behind one or two locals
+/// (`kept_products`, `operands_of`).
 #[test]
 fn locals_and_built_ins_stay_ahead_of_a_later_call() {
     programs_are_mesa_s("graft_place");

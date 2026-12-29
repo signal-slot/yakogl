@@ -30,6 +30,7 @@ mod atanmp;
 mod barecall;
 mod body_start;
 mod boolvec;
+mod branch_call;
 mod builtin_order;
 mod builtinconst;
 mod bvec_allany;

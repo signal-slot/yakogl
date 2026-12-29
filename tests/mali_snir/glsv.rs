@@ -44,11 +44,13 @@ const LOWERED: &[&str] = &[
     "deqp_glsv_bump_normals",
     /* a grafted local as the vector of a matrix product (matrix.rs) */
     "deqp_glsv_terrain",
+    /* a local grafted past `refract`'s `if` (cf.rs `ends_a_block`) */
+    "deqp_glsv_refract",
 ];
 
 /// The programs whose product was measured to be other words than Mesa's
 /// (the old walks'): not compared.
-const DIFFERS: &[&str] = &["deqp_glsv_refract"];
+const DIFFERS: &[&str] = &[];
 
 /// The refusal this file's references were made for.
 const SHARED_ARGUMENT: &str = "a built-in's argument with a shared value";

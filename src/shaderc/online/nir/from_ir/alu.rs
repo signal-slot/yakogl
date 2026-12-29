@@ -85,6 +85,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                             .set(self.arena, k, NOT_NESTED)
                             .map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
                         self.instr(ValueId(k as u32))?;
+                    } else if self.chain[k] == (Chain::Kept { store: v.0 }) {
+                        self.read_temporary(k, self.flat(k))?;
                     }
                 }
                 let Some(&Op::StoreLocal { local, src, .. }) = self.m.instr(IrInstr(s)) else {

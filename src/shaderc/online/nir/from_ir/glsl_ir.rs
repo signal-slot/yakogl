@@ -430,11 +430,32 @@ pub(super) fn grafts<'a>(
         }
         /* another basic block (opt_tree_grafting.cpp:384-398) */
         if nodes[ps + 1..pr].contains(&Step::Edge) {
-            if in_look_up {
-                return Err(arg_refusal());
-            }
             continue;
         }
+        /* a built-in whose value the right-hand side reads in a later block
+         * (`refract(i, n, e) * k`): the call is no part of the tree, which
+         * reads its `<name>_retval` ([`Chain::Kept`]) */
+        let mut stays = [GONE; 8];
+        let mut ns = 0;
+        for j in 0..n {
+            let v = tree[j];
+            if v == GONE || !is_built_in(m, v) || matches!(chain[v.0 as usize], Chain::Step | Chain::Arg { .. }) {
+                continue;
+            }
+            if at(v.0 as usize).and_then(|p| nodes.get(p + 1..ps)).is_some_and(|b| b.contains(&Step::Edge)) {
+                keep_place(m, v, &mut tree[..n], &mut []);
+                *stays.get_mut(ns).ok_or(shape("a grafted right-hand side of more than 8 built-ins that stay"))? = v;
+                ns += 1;
+            }
+        }
+        let mut left = 0;
+        for j in 0..n {
+            if tree[j] != GONE {
+                tree[left] = tree[j];
+                left += 1;
+            }
+        }
+        n = left;
         /* a read of `x++`'s copy reads the copy, which nothing writes again
          * (statements.rs) */
         let killed = nodes[ps + 1..pr].iter().any(|node| {
@@ -496,6 +517,9 @@ pub(super) fn grafts<'a>(
                 return Err(shape("a grafted right-hand side with a shared value or a matrix product"));
             }
             chain[i] = Chain::Graft(r as u32);
+        }
+        for v in &stays[..ns] {
+            chain[v.0 as usize] = Chain::Kept { store: r as u32 };
         }
         /* the argument's read stays the call's: [`Tx::remake`] makes it
          * as the graft's read where the look-up or the body reads it */
@@ -1145,6 +1169,7 @@ fn keep_place(m: &Module<'_>, v: ValueId, tree: &mut [ValueId], reads: &mut [Val
 /// flattened ([`Tx::held_products`]). A call that holds one makes what it is
 /// made of after them, as a store does ([`Tx::deferred`]).
 fn kept_products(
+    m: &Module<'_>,
     chain: &mut [Chain],
     holder: &mut ByValue<'_, (u32, u32)>,
     at: (u32, u32),
@@ -1152,17 +1177,34 @@ fn kept_products(
     read: &dyn Fn(ValueId) -> bool,
 ) {
     let (store, call) = at;
+    /* the operation of a grafted right-hand side that reads the grafted
+     * local's value `r` in turn (`t1 = k * t0`, `t0` a product) */
+    let reader = |chain: &[Chain], r: u32| {
+        (r as usize + 1..chain.len()).find(|&k| {
+            matches!(chain[k], Chain::Graft(_))
+                && matches!(m.instrs.get(k), Some(&Op::Alu(a, srcs)) if srcs[..a.arity()].iter().any(|x| x.val.0 == r))
+        })
+    };
     let mut held = false;
     for h in holder.values_mut().filter(|h| h.0 == store) {
         /* the operation that reads the product, the grafted read whose
          * right-hand side it is or is in ([`graft_held_products`]), or the
          * call whose argument that is */
         let mut by = h.1 >> 2;
-        while let Some(&(Chain::Graft(g) | Chain::Arg { call: g, .. })) = chain.get(by as usize) {
-            if g == call || value(ValueId(by)) {
+        /* each step goes on to a later value, but for the read a grafted
+         * value stands for */
+        for _ in 0..chain.len() {
+            if value(ValueId(by)) || read(ValueId(by)) {
                 break;
             }
-            by = g;
+            by = match chain.get(by as usize) {
+                Some(&(Chain::Graft(g) | Chain::Arg { call: g, .. })) if g != call => g,
+                Some(&Chain::GraftRead(_)) => match reader(chain, by) {
+                    Some(k) => k as u32,
+                    None => break,
+                },
+                _ => break,
+            };
         }
         if by == call
             || matches!(chain.get(by as usize), Some(&Chain::Arg { call: c, .. }) if c == call)
@@ -1185,6 +1227,77 @@ fn kept_products(
             _ => {}
         }
     }
+}
+
+/// What the values `tree` of the statement `key` are made of, each read by
+/// it alone, added to them; the reads of grafted locals among them added to
+/// `reads`; the matrix products among them get `key` as their holder. The
+/// count of those.
+#[allow(clippy::too_many_arguments)]
+fn operands_of<'a>(
+    m: &Module<'_>,
+    holder: &mut ByValue<'a, (u32, u32)>,
+    selects: &[u32],
+    key: u32,
+    (tree, n): (&mut [ValueId; 64], &mut usize),
+    (reads, nr): (&mut [ValueId; 64], &mut usize),
+    chain: &[Chain],
+    own: &dyn Fn(&[Chain], ValueId) -> bool,
+    root: &dyn Fn(&[Chain], ValueId) -> bool,
+    arena: &Arena<'a>,
+) -> Result<u32, PassError> {
+    let mut roots = 0;
+    let mut k = 0;
+    while k < *n {
+        /* a select's operands are in its branches (cf.rs) */
+        if selects.contains(&tree[k].0) {
+            k += 1;
+            continue;
+        }
+        arg_graft_reads(m, chain, tree[k], reads, nr)?;
+        if let Some(&Op::Alu(a, srcs)) = m.def(tree[k]) {
+            for (o, x) in srcs[..a.arity()].iter().enumerate() {
+                if matches!(chain[x.val.0 as usize], Chain::GraftRead(_)) && !reads[..*nr].contains(&x.val) {
+                    if *nr == reads.len() {
+                        return Err(shape("a right-hand side of more than 64 grafted locals"));
+                    }
+                    reads[*nr] = x.val;
+                    *nr += 1;
+                }
+                if root(chain, x.val) && holder.get(x.val.0 as usize).is_none() {
+                    hold(holder, x.val.0 as usize, (key, tree[k].0 << 2 | o as u32), arena)?;
+                    roots += 1;
+                } else if own(chain, x.val) && !tree[..*n].contains(&x.val) {
+                    if *n == tree.len() {
+                        return Err(shape("a right-hand side of more than 64 values"));
+                    }
+                    tree[*n] = x.val;
+                    *n += 1;
+                }
+            }
+        }
+        /* the products inside a look-up's arguments, flattened when the
+         * visitor leaves the look-up */
+        if matches!(m.def(tree[k]), Some(Op::Tex { .. } | Op::TexSize { .. })) {
+            for r in 0..tree[k].0 as usize {
+                let read_by = |c: &Chain| matches!(*c, Chain::Arg { call, .. } if call == tree[k].0);
+                let v = ValueId(r as u32);
+                if holder.get(r).is_some() || !root(chain, v) {
+                    continue;
+                }
+                let whole = look_up_args(m, tree[k]).iter().any(|a| a.val == v);
+                let inside = m.instrs[..tree[k].0 as usize].iter().enumerate().any(|(i, op)| {
+                    read_by(&chain[i]) && matches!(op, Op::Alu(a, srcs) if srcs[..a.arity()].iter().any(|x| x.val == v))
+                });
+                if whole || inside {
+                    hold(holder, r, (key, tree[k].0 << 2), arena)?;
+                    roots += 1;
+                }
+            }
+        }
+        k += 1;
+    }
+    Ok(roots)
 }
 
 /// GLSL IR evaluates an assignment's right-hand side, a tree, inside the
@@ -1253,6 +1366,40 @@ pub(super) fn defer_rhs<'a>(
             graft_held_products(m, uses, chain, holder, store, &[ValueId(r as u32)], arena)?;
         }
     }
+    /* a built-in a grafted right-hand side left at its place ([`grafts`]):
+     * an assignment of its own, which holds the products it reads */
+    for c in 0..chain.len() {
+        if !matches!(chain[c], Chain::Kept { .. }) {
+            continue;
+        }
+        let call = c as u32;
+        let (mut tree, mut n) = ([ValueId(call); 64], 1);
+        let (mut reads, mut nr) = ([ValueId(0); 64], 0);
+        let mut roots = operands_of(
+            m,
+            holder,
+            selects,
+            call,
+            (&mut tree, &mut n),
+            (&mut reads, &mut nr),
+            chain,
+            &own,
+            &root,
+            arena,
+        )?;
+        roots += graft_held_products(m, uses, chain, holder, call, &reads[..nr], arena)?;
+        if roots == 0 {
+            continue;
+        }
+        for v in &tree[1..n] {
+            chain[v.0 as usize] = Chain::Defer(call);
+        }
+        for r in &reads[..nr] {
+            if let Chain::GraftRead(graft) = chain[r.0 as usize] {
+                chain[r.0 as usize] = Chain::DeferGraft { graft: Id24::new(graft), store: call };
+            }
+        }
+    }
     let mut prev = None;
     for (p, node) in nodes.iter().enumerate() {
         let Step::Instr(id) = *node else {
@@ -1286,57 +1433,18 @@ pub(super) fn defer_rhs<'a>(
             hold(holder, src.val.0 as usize, (id.0, id.0 << 2), arena)?;
             roots += 1;
         }
-        let mut k = 0;
-        while k < n {
-            /* a select's operands are in its branches (cf.rs) */
-            if selects.contains(&tree[k].0) {
-                k += 1;
-                continue;
-            }
-            arg_graft_reads(m, chain, tree[k], &mut reads, &mut nr)?;
-            if let Some(&Op::Alu(a, srcs)) = m.def(tree[k]) {
-                for (o, x) in srcs[..a.arity()].iter().enumerate() {
-                    if graft_read(chain, x.val) && !reads[..nr].contains(&x.val) {
-                        if nr == reads.len() {
-                            return Err(shape("a right-hand side of more than 64 grafted locals"));
-                        }
-                        reads[nr] = x.val;
-                        nr += 1;
-                    }
-                    if root(chain, x.val) && holder.get(x.val.0 as usize).is_none() {
-                        hold(holder, x.val.0 as usize, (id.0, tree[k].0 << 2 | o as u32), arena)?;
-                        roots += 1;
-                    } else if own(chain, x.val) && !tree[..n].contains(&x.val) {
-                        if n == tree.len() {
-                            return Err(shape("a right-hand side of more than 64 values"));
-                        }
-                        tree[n] = x.val;
-                        n += 1;
-                    }
-                }
-            }
-            /* the products inside a look-up's arguments, flattened when the
-             * visitor leaves the look-up */
-            if matches!(m.def(tree[k]), Some(Op::Tex { .. } | Op::TexSize { .. })) {
-                for r in 0..tree[k].0 as usize {
-                    let read_by = |c: &Chain| matches!(*c, Chain::Arg { call, .. } if call == tree[k].0);
-                    let v = ValueId(r as u32);
-                    if holder.get(r).is_some() || !root(chain, v) {
-                        continue;
-                    }
-                    let whole = look_up_args(m, tree[k]).iter().any(|a| a.val == v);
-                    let inside = m.instrs[..tree[k].0 as usize].iter().enumerate().any(|(i, op)| {
-                        read_by(&chain[i])
-                            && matches!(op, Op::Alu(a, srcs) if srcs[..a.arity()].iter().any(|x| x.val == v))
-                    });
-                    if whole || inside {
-                        hold(holder, r, (id.0, tree[k].0 << 2), arena)?;
-                        roots += 1;
-                    }
-                }
-            }
-            k += 1;
-        }
+        roots += operands_of(
+            m,
+            holder,
+            selects,
+            id.0,
+            (&mut tree, &mut n),
+            (&mut reads, &mut nr),
+            chain,
+            &own,
+            &root,
+            arena,
+        )?;
         roots += graft_held_products(m, uses, chain, holder, id.0, &reads[..nr], arena)?;
         let ahead = prev.is_some_and(|prev| tree[..n].iter().chain(&reads[..nr]).any(|v| at(v.0) < prev));
         /* a constructor's lane made with its last store ([`ctors`]): its
@@ -1390,6 +1498,7 @@ pub(super) fn defer_rhs<'a>(
                     keep_place(m, v, &mut tree[..n], &mut reads[..nr]);
                     stays[j] = v;
                     kept_products(
+                        m,
                         chain,
                         holder,
                         (id.0, v.0),

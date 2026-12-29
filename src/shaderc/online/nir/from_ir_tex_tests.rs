@@ -595,22 +595,11 @@ fn look_ups_outside_the_rules_are_refused_by_name() {
      * tests/mali_snir_tex_sorder.rs); a projective `P.xyz` whose width the
      * IR does not keep and an argument of constants other than a literal
      * are built too (tests/mali_snir_tex_args.rs) */
-    let cases: &[(u32, String, &str)] = &[
-        (
-            SHC_STAGE_FRAGMENT,
-            fs("", "gl_FragColor = texture2D(s, texture2D(t, v.xy).xy);"),
-            "a look-up inside a look-up's argument",
-        ),
-        /* a local read once inside a look-up's coordinate is grafted
-         * (glsl_ir.rs `grafts`), not one stored in another basic block (a
-         * projective form reads its coordinate twice, so GLSL does not
-         * graft it: it stays a variable) */
-        (
-            SHC_STAGE_FRAGMENT,
-            fs("", "vec2 p = v.xy * 2.0; if (v.z > 0.0) discard; gl_FragColor = texture2D(s, p);"),
-            "a local read once, inside a built-in's argument",
-        ),
-    ];
+    let cases: &[(u32, String, &str)] = &[(
+        SHC_STAGE_FRAGMENT,
+        fs("", "gl_FragColor = texture2D(s, texture2D(t, v.xy).xy);"),
+        "a look-up inside a look-up's argument",
+    )];
     for (stage, src, want) in cases {
         let partner = if *stage == SHC_STAGE_FRAGMENT {
             "attribute vec4 a; varying vec4 v; void main() { gl_Position = a; v = a; }"
