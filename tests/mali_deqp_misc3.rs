@@ -30,10 +30,12 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_misc3
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_deqp_misc3
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks --test mali_deqp_misc3
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -49,73 +51,49 @@ use yakogl::shaderc::{
 const LOG: usize = 4096;
 
 #[test]
-#[cfg_attr(
-    not(feature = "mali-shader-nir"),
-    ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)"
-)]
+#[cfg_attr(not(mali_snir), ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)")]
 fn misc3_bind_cond_float() {
     assert_matches_bound("deqp_misc3_bind_cond_float");
 }
 
 #[test]
-#[cfg_attr(
-    not(feature = "mali-shader-nir"),
-    ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)"
-)]
+#[cfg_attr(not(mali_snir), ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)")]
 fn misc3_bind_cond_vec2() {
     assert_matches_bound("deqp_misc3_bind_cond_vec2");
 }
 
 #[test]
-#[cfg_attr(
-    not(feature = "mali-shader-nir"),
-    ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)"
-)]
+#[cfg_attr(not(mali_snir), ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)")]
 fn misc3_bind_cond_vec3() {
     assert_matches_bound("deqp_misc3_bind_cond_vec3");
 }
 
 #[test]
-#[cfg_attr(
-    not(feature = "mali-shader-nir"),
-    ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)"
-)]
+#[cfg_attr(not(mali_snir), ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)")]
 fn misc3_bind_cond_vec4() {
     assert_matches_bound("deqp_misc3_bind_cond_vec4");
 }
 
 #[test]
-#[cfg_attr(
-    not(feature = "mali-shader-nir"),
-    ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)"
-)]
+#[cfg_attr(not(mali_snir), ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)")]
 fn misc3_bind_cond_mat2() {
     assert_matches_bound("deqp_misc3_bind_cond_mat2");
 }
 
 #[test]
-#[cfg_attr(
-    not(feature = "mali-shader-nir"),
-    ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)"
-)]
+#[cfg_attr(not(mali_snir), ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)")]
 fn misc3_bind_cond_mat3() {
     assert_matches_bound("deqp_misc3_bind_cond_mat3");
 }
 
 #[test]
-#[cfg_attr(
-    not(feature = "mali-shader-nir"),
-    ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)"
-)]
+#[cfg_attr(not(mali_snir), ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)")]
 fn misc3_bind_cond_mat4() {
     assert_matches_bound("deqp_misc3_bind_cond_mat4");
 }
 
 #[test]
-#[cfg_attr(
-    not(feature = "mali-shader-nir"),
-    ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)"
-)]
+#[cfg_attr(not(mali_snir), ignore = "differs: the old path's mediump vertex arithmetic is fp32, Mesa's fp16 (#4536)")]
 fn misc3_bind_max_cond_mat4() {
     assert_matches_bound("deqp_misc3_bind_max_cond_mat4");
 }

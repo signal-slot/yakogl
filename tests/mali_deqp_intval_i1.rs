@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 //!
 //! Byte-compare of the Mali online compiler against the Mesa 26.2.1
 //! references of INTVAL piece I1 (plan #435, item intval-lower-i1b): the

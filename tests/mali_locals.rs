@@ -23,6 +23,7 @@
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
@@ -86,7 +87,7 @@ fn the_cap_is_512_locals_in_both_stages() {
     const FS: &str = "precision highp float; void main() { gl_FragColor = vec4(1.0); }";
     mali_ref::compile_pair(&vs(512), FS).unwrap_or_else(|e| panic!("512 vertex locals: {e}"));
     mali_ref::compile_pair(VS, &fs(512)).unwrap_or_else(|e| panic!("512 fragment locals: {e}"));
-    #[cfg(not(feature = "mali-shader-nir"))]
+    #[cfg(not(mali_snir))]
     {
         let text = "a shader with more than 256 local variables";
         mali_ref::assert_refused(&vs(513), FS, text);

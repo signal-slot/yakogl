@@ -47,7 +47,9 @@ pub mod shaderc {
     pub use yakogl_shaderc::shaderc::*;
 
     /// `yakogl-shaderc`'s `shaderc::online`, with the shader NIR.
+    // (with `nir` left out, below, the inline module has no file under it)
     #[path = "."]
+    #[cfg_attr(not(any(test, feature = "host-test", mali_snir)), allow(unused_attributes))]
     pub mod online {
         pub use yakogl_shaderc::shaderc::online::*;
 
@@ -57,9 +59,15 @@ pub mod shaderc {
         // they were the code generator's module `mali::snir`: `MaliError`
         // and `Defect` of the module above them (issue #30694 takes the
         // shader NIR to the other GPUs).
+        #[cfg(any(test, feature = "host-test", mali_snir))]
         use yakogl_shaderc::shaderc::online::mali_codegen::{Defect, MaliError};
 
-        /// The shader NIR: Mesa's NIR and its GPU-independent passes.
+        /// The shader NIR: Mesa's NIR and its GPU-independent passes. A
+        /// `gpu-mali` build takes this crate whatever its path; with
+        /// `mali-old-walks` and no `host-test` nothing runs the shader NIR
+        /// and yakogl-shaderc leaves out what it reads of the front end
+        /// (`glsl::passes_nir`), so the module is not built there
+        /// (mod.rs's `cfg`; `cfg(mali_snir)`, src/shaderc/mali_snir_cfg.rs).
         #[path = "mod.rs"]
         pub mod nir;
 

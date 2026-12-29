@@ -71,6 +71,13 @@ chk "--triples: case, B status, A status" '[ "$tr" = "$(printf "c.a\tPass\tFail"
 chk "--triples chains into imx95-g310-cause.py" 'python3 -I "$HERE/imx95-g310-cause.py" <<<"$tr" | grep -q "^c.a	Pass	Fail	."'
 sn=$(python3 -I "$T" --a ok3572 --b t6 --set gles2 --variant-a snir --log "$LOG" --mustpass "$W/mp.txt" --tsv 2>/dev/null)
 chk "--variant-a snir reads the variant's slices: c.b differs, c.a does not" 'grep -q "^c.b	Crash	Pass" <<<"$sn" && ! grep -q "^c.a" <<<"$sn"'
+# the old walks' measurement image (variant=oldwalks, the opt-in variant since
+# the shader NIR path became the default) is a view of its own too
+mk ok3572 2026-12-14 $SHA2 "$(printf 'listed=notpass\nvariant=oldwalks')" "$(tab c.a Crash 'walk')"
+ow=$(python3 -I "$T" --a ok3572 --b t6 --set gles2 --variant-a oldwalks --log "$LOG" --mustpass "$W/mp.txt" --tsv 2>/dev/null)
+chk "--variant-a oldwalks reads that variant's slices only: c.a differs, c.b does not" 'grep -q "^c.a	Crash	Pass" <<<"$ow" && ! grep -q "^c.b" <<<"$ow"'
+sn2=$(python3 -I "$T" --a ok3572 --b t6 --set gles2 --variant-a snir --log "$LOG" --mustpass "$W/mp.txt" --tsv 2>/dev/null)
+chk "an oldwalks slice changes neither the snir view nor the default one" '[ "$sn2" = "$sn" ] && ! python3 -I "$T" --a ok3572 --b t6 --set gles2 --log "$LOG" --mustpass "$W/mp.txt" --tsv 2>/dev/null | grep -q "Crash"'
 sw=$(python3 -I "$T" --a t6 --b ok3572 --set gles2 --log "$LOG" --mustpass "$W/mp.txt" 2>/dev/null)
 chk "swapping the boards swaps the columns" 'grep -q "^c.a	Pass	Fail	-	link failed" <<<"$sw"'
 mp1=$W/mp1.txt; echo c.e > "$mp1"

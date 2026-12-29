@@ -87,7 +87,7 @@ yakogl-mali-exit: draws=<n> refused=<n> first_refused=<name or -> gpu_faults=<n>
 ## Build
 
 ```sh
-tools/mali/panthor-gles/build.sh [--debug] [--es3] [--shader-nir] <outdir>
+tools/mali/panthor-gles/build.sh [--debug] [--es3] [--old-walks] <outdir>
 ```
 
 Needs cargo with the `aarch64-unknown-linux-gnu` target, clang, and for the
@@ -108,11 +108,14 @@ directory is `target/` here (`CARGO_TARGET_DIR` moves it).
 The panthor crate compiles gl_test.c only when it is given a cross compiler;
 `build.sh` clears the variables it reads, so the library links no gl_test.
 
-`--shader-nir` builds with the root crate's `mali-shader-nir` (issue #11251,
-this crate's feature of that name): the shader NIR path compiles the programs
-it takes, the old walks the rest. Without it the pair has the old walks alone.
-Either way `build.sh` writes `<outdir>/features.txt` (`features=report-es2`,
-`features=report-es2 mali-shader-nir`, ...). `tools/cts/mali-deqp-build.sh
+By default `build.sh` builds with the root crate's `mali-shader-nir` (issue
+#11251, this crate's feature of that name), which a Mali build takes anyway:
+the shader NIR path compiles the programs it takes, the old walks the rest.
+`--old-walks` builds with `mali-old-walks` instead: the pair has the old
+walks alone. (`--shader-nir`, the default, is still taken.) Either way
+`build.sh` writes `<outdir>/features.txt` (`features=report-es2
+mali-shader-nir`, `features=report-es2 mali-old-walks`, ...; a pair built
+before the path was the default says `features=report-es2`, the old walks). `tools/cts/mali-deqp-build.sh
 --gles-lib` copies it into `lib/` and its `build.txt` as `lib_features=`, and
 `mali-deqp-run.sh` ends the slice's `meta.txt` `lib=` with
 `,features=<list>`, so a slice names the path its library had.

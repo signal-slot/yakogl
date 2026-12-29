@@ -21,7 +21,7 @@
     feature = "gpu-mali",
     feature = "shaderc-online",
     feature = "no-shader-table",
-    feature = "mali-shader-nir"
+    mali_snir
 ))]
 
 mod mali_ref;

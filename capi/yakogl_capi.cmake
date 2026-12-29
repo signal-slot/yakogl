@@ -259,11 +259,17 @@ function(yakogl_add_capi_archive)
   if(YAKOGL_PVR_TQ_MIPMAP)
     list(APPEND _features "pvr-tq-mipmap")
   endif()
-  # The Mali's shader NIR compile path (the crate's `mali-shader-nir`), a
-  # global too: off unless the image asks for it (Kconfig
-  # YAKOGL_MALI_SHADER_NIR).
-  if(YAKOGL_MALI_SHADER_NIR)
-    list(APPEND _features "mali-shader-nir")
+  # The Mali's shader NIR compile path, a global too, read for a Mali
+  # archive only (`mali-shader-nir` implies `gpu-mali`, so a PowerVR, Vivante
+  # or V3D archive takes no Mali feature): ON (the default, Kconfig
+  # YAKOGL_MALI_SHADER_NIR) names the crate's `mali-shader-nir`, OFF its
+  # `mali-old-walks`, the old walks alone (docs/notes/mali-shader-nir.md 7.4).
+  if(A_GPU STREQUAL "mali")
+    if(YAKOGL_MALI_SHADER_NIR)
+      list(APPEND _features "mali-shader-nir")
+    else()
+      list(APPEND _features "mali-old-walks")
+    endif()
   endif()
   # The arch-7 Mali (the crate's `mali-bifrost`), a global too: off unless
   # the image's GPU is one (Kconfig YAKOGL_MALI_BIFROST).

@@ -73,14 +73,18 @@ rc=$?
 check $? "(d) a missing table is refused (rc=$rc)"
 echo "SKIP (d) unknown label refused: the headers do not document it (a dry run with one prints nothing and exits 0)"
 
-# (f) the shader NIR switch: the T6's conf fragment, opt-in
-out=$(MALI_SHADER_NIR=1 bash "$here/imx95-deqp-images.sh" --dry-run "$table" "$tmp/img" 2>&1)
+# (f) the old walks' switch: the T6's conf fragment, opt-in (the shader NIR
+# path is the default image)
+out=$(MALI_SHADER_NIR=0 bash "$here/imx95-deqp-images.sh" --dry-run "$table" "$tmp/img" 2>&1)
 rc=$?
-[ "$rc" = 0 ] && [ "$(echo "$out" | grep -c '\[-DEXTRA_CONF_FILE=mali-shader-nir.conf\]$')" = "$n" ] && [ ! -e "$tmp/img" ]
-check $? "(f) MALI_SHADER_NIR=1 --dry-run: every row carries mali-shader-nir.conf, nothing built (rc=$rc)"
-out=$(bash "$here/imx95-deqp-images.sh" --dry-run "$table" "$tmp/img" 2>&1)
-case $out in *mali-shader-nir*) false ;; *) true ;; esac
-check $? "(f) without the switch no row names mali-shader-nir.conf"
+[ "$rc" = 0 ] && [ "$(echo "$out" | grep -c '\[-DEXTRA_CONF_FILE=old-walks.conf\]$')" = "$n" ] && [ ! -e "$tmp/img" ]
+check $? "(f) MALI_SHADER_NIR=0 --dry-run: every row carries old-walks.conf, nothing built (rc=$rc)"
+out=$(env -u MALI_SHADER_NIR bash "$here/imx95-deqp-images.sh" --dry-run "$table" "$tmp/img" 2>&1)
+case $out in *old-walks*) false ;; *) true ;; esac
+check $? "(f) without the switch no row names old-walks.conf"
+out1=$(MALI_SHADER_NIR=1 bash "$here/imx95-deqp-images.sh" --dry-run "$table" "$tmp/img" 2>&1)
+[ "$out1" = "$out" ]
+check $? "(f) MALI_SHADER_NIR=1 is the default image: the same dry run as without the switch"
 MALI_SHADER_NIR=2 bash "$here/imx95-deqp-images.sh" --dry-run "$table" "$tmp/img" > /dev/null 2>&1
 [ $? -ne 0 ]
 check $? "(f) MALI_SHADER_NIR=2 is refused"
@@ -200,13 +204,13 @@ rc=$?
 check $? "(e) a west whose interpreter cannot be read: exit 2, nothing built (rc=$rc)"
 
 # (f) a build with the switch: cmake gets the conf fragment
-MALI_SHADER_NIR=1 build nir "$tmp/good.txt" "$tmp/inir"
+MALI_SHADER_NIR=0 build nir "$tmp/good.txt" "$tmp/inir"
 rc=$?
-[ "$rc" = 0 ] && grep -qxF -- "-DEXTRA_CONF_FILE=mali-shader-nir.conf" "$tmp/inir/A1/cmake.args"
-check $? "(f) MALI_SHADER_NIR=1 build: cmake gets -DEXTRA_CONF_FILE=mali-shader-nir.conf (rc=$rc)"
-grep -q 'mali-shader-nir' "$tmp/igood/A1/cmake.args"
+[ "$rc" = 0 ] && grep -qxF -- "-DEXTRA_CONF_FILE=old-walks.conf" "$tmp/inir/A1/cmake.args"
+check $? "(f) MALI_SHADER_NIR=0 build: cmake gets -DEXTRA_CONF_FILE=old-walks.conf (rc=$rc)"
+grep -q 'old-walks' "$tmp/igood/A1/cmake.args"
 [ $? -ne 0 ]
-check $? "(f) the default build's cmake arguments have no mali-shader-nir.conf"
+check $? "(f) the default build's cmake arguments have no old-walks.conf"
 
 echo "$pass ok, $fail failed"
 [ "$fail" = 0 ]
