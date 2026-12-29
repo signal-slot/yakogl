@@ -172,6 +172,8 @@ fn compile_linked<'a>(a: &'a Arena<'a>, src: Sources<'_>) -> R<Runs> {
     let frag = run(&p, fsh, Which::Fragment, &mut fs_layout, &mut marks)?;
     // SAFETY: of the fragment shader's run its parked words alone are read.
     unsafe { p.fragment_done() }?;
+    // SAFETY: as above.
+    unsafe { p.lower_vertex() }?;
     let vsh = p.vertex()?;
     let pos = run(&p, vsh, Which::Vertex(Variant::Position), &mut vs_layout, &mut marks)?;
     let vsh = p.take_vertex()?;
@@ -745,7 +747,7 @@ fn run<'a>(
     let run = match which {
         Which::Vertex(variant) => {
             let mut vsh = sh;
-            pipeline::vertex_of(&mut vsh, &l.pair, variant)?;
+            l.vertex_variant(&mut vsh, variant)?;
             let (m, fl) = (l.vs_module(), l.fs_module());
             let moved = select::moved_uniforms(&m, &fl, &vsh)?;
             let ubo = select::ubo_layout(&select::with_moved(&m, &fl, &moved, a)?, &vsh)?;

@@ -6,13 +6,14 @@
 //! ([`super::product`]: our front end with the program's attribute map, the
 //! link's varying places from both modules, the translation to the `ssa`
 //! point), the arch-7 pass pipeline (`pipeline::link_pair`, then
-//! `vertex_of` for each IDVS variant and `fragment_of`) and
-//! [`compile_bifrost`], the steps of the measures (bifrost_tri_tests.rs).
-//! The program is translated and linked once ([`super::linked`]), and each compile
-//! changes its own copy of the linked shader, as Mesa clones it
-//! (pan_shader.c:105): the position variant, the varying variant with the
-//! FAU layout the position one left (bifrost_compile.c:4351-4352), and the
-//! fragment shader.
+//! `vertex_common` once, `vertex_of` for each IDVS variant, and
+//! `fragment_of`) and [`compile_bifrost`], the steps of the measures
+//! (bifrost_tri_tests.rs).
+//! The program is translated and linked once ([`super::linked`]), and so are
+//! the vertex shader's passes up to where Mesa clones it for the position
+//! variant (bifrost_compile.c:4374-4400). The fragment shader's compile
+//! comes first, then the position variant, then the varying variant with
+//! the FAU layout the position one left (bifrost_compile.c:4351-4352).
 //!
 //! Next to the bytes, [`BifrostProgram`] holds what the arch-7 frame builder
 //! (src/mali/jm/) reads of Mesa's `pan_shader_info`, each from the compile
@@ -415,7 +416,7 @@ fn run_vertex<'a>(
     gpu_id: u32,
     fau: &mut FauLayout,
 ) -> R<VsRun> {
-    pipeline::vertex_of(vsh, &p.pair, variant)?;
+    p.vertex_variant(vsh, variant)?;
     let bindings = &p.pair.vs_samplers;
     refuse_unfed(vsh)?;
     let textures = textures_used(vsh, bindings)?;
@@ -656,14 +657,9 @@ fn compile_linked(mut p: Linked<'_>, gpu_id: u32) -> R<BifrostProgram> {
     // SAFETY: the fragment shader is not read again, and its records hold
     // no reference.
     unsafe { p.fragment_done() }.map_err(ran_out(RAN_OUT_POSITION))?;
+    // SAFETY: as above.
+    let idvs = unsafe { p.lower_vertex() }.map_err(ran_out(RAN_OUT_POSITION))?;
     let mut fau = FauLayout::default();
-    let (mut copy, at) = p.vertex().map_err(ran_out(RAN_OUT_POSITION))?;
-    let first = run_vertex(&p, &mut copy, Variant::Position, Idvs::Position, gpu_id, &mut fau)
-        .map_err(ran_out(RAN_OUT_POSITION));
-    copy.drop_instrs();
-    // SAFETY: the copy is not read again, and neither the `VsRun` nor the
-    // FAU layout holds a reference to what the compile allocated.
-    unsafe { p.a.reset_to(at) };
     let last = |p: &mut Linked<'_>, variant, idvs, fau: &mut FauLayout| {
         let (mut vsh, _) = p.take_vertex()?;
         run_vertex(p, &mut vsh, variant, idvs, gpu_id, fau)
@@ -671,19 +667,19 @@ fn compile_linked(mut p: Linked<'_>, gpu_id: u32) -> R<BifrostProgram> {
     /* a vertex shader that writes gl_PointSize has no IDVS below arch 9
      * (`bi_should_idvs`, bifrost_nir.c:1170-1187): its one program,
      * `BI_IDVS_NONE`, in place of the two variants */
-    let (pos, var) = match first {
-        Err(PassError::Refused { pass: "bi_should_idvs", shape }) if shape == pipeline::NO_IDVS => {
-            fau = FauLayout::default();
-            let r = last(&mut p, Variant::None, Idvs::None, &mut fau);
-            (r.map_err(ran_out(RAN_OUT_POSITION))?, None)
-        }
-        first => {
-            let pos = first?;
-            let r = last(&mut p, Variant::Varying, Idvs::Varying, &mut fau);
-            (pos, Some(r.map_err(ran_out(RAN_OUT_VARYING))?))
-        }
+    let (pos, var) = if idvs {
+        let (mut copy, at) = p.vertex().map_err(ran_out(RAN_OUT_POSITION))?;
+        let pos = run_vertex(&p, &mut copy, Variant::Position, Idvs::Position, gpu_id, &mut fau);
+        copy.drop_instrs();
+        // SAFETY: the copy is not read again, and neither the `VsRun` nor
+        // the FAU layout holds a reference to what the compile allocated.
+        unsafe { p.a.reset_to(at) };
+        let pos = pos.map_err(ran_out(RAN_OUT_POSITION))?;
+        let var = last(&mut p, Variant::Varying, Idvs::Varying, &mut fau);
+        (pos, Some(var.map_err(ran_out(RAN_OUT_VARYING))?))
+    } else {
+        (last(&mut p, Variant::None, Idvs::None, &mut fau).map_err(ran_out(RAN_OUT_POSITION))?, None)
     };
-    let idvs = var.is_some();
     /* without IDVS the one program stands for both variants below: each
      * union of the two (the tables, the loads, the pushed words, the
      * memory rows, the flags) is then the program's own */

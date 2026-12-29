@@ -3,11 +3,13 @@
 //! A program's two shaders translated and linked once, for all its
 //! compiles. Mesa has one shader a stage from the link and the driver's
 //! create, and each compile clones it (`panfrost_shader_compile`,
-//! pan_shader.c:105): the position and the varying program differ only
-//! after that, and the fragment shader's compile takes the vertex shader's
-//! varying layout alone. [`link`] is the steps up to there,
-//! [`Linked::vertex`] a compile's clone; a shader's last compile takes the
-//! shader itself.
+//! pan_shader.c:105); the vertex shader's compile clones it once more near
+//! its end, where the position and the varying program part
+//! (bifrost_compile.c:4374-4400). The fragment shader's compile takes the
+//! vertex shader's varying layout alone. [`link`] is the steps up to the
+//! compiles, [`Linked::lower_vertex`] the vertex shader's compile up to
+//! that second clone, which is [`Linked::vertex`]; a shader's last compile
+//! takes the shader itself.
 //!
 //! The front end's modules and the tables of the translation and the link
 //! go before the compiles, which hold the two linked shaders and their own
@@ -15,7 +17,7 @@
 
 use super::io_link::VaryingLink;
 use super::link_varyings::{Place, Placement};
-use super::pipeline::{self, LinkedPair};
+use super::pipeline::{self, LinkedPair, Variant};
 use super::product::{ahead_of_link, at_ssa, at_ssa_keyed, front, precisions, Fp16, Sources};
 use super::{compact_linked, mode, PassError, Rows, Shader};
 use crate::shaderc::online::arena::Arena;
@@ -47,6 +49,9 @@ pub struct Linked<'a> {
     /// modules, which are gone.
     vs_rows: Rows<'a>,
     fs_rows: Rows<'a>,
+    /// The vertex shader has IDVS ([`pipeline::vertex_common`]); None until
+    /// [`Linked::lower_vertex`] ran.
+    idvs: Option<bool>,
 }
 
 impl<'a> Linked<'a> {
@@ -68,6 +73,33 @@ impl<'a> Linked<'a> {
         // all that is read of the program from here on.
         unsafe { compact_linked(self.a, &mut [vs], &mut [&mut self.vs_rows, &mut self.fs_rows], self.mark) }?;
         Ok(())
+    }
+
+    /// The vertex shader through its compiles' common part, once for all of
+    /// them ([`pipeline::vertex_common`]); whether they are the two IDVS
+    /// variants or the one program without. After
+    /// [`Linked::fragment_done`], before the vertex shader's compiles.
+    ///
+    /// # Safety
+    /// As [`Linked::fragment_done`].
+    pub unsafe fn lower_vertex(&mut self) -> R<bool> {
+        let vs = self.vs.as_mut().ok_or(GONE)?;
+        vs.instrs_to_far_end()?;
+        let idvs = pipeline::vertex_common(vs, &self.pair)?;
+        /* the position variant's compile holds it, and copies it */
+        vs.sweep_dead();
+        vs.instrs_from_far_end()?;
+        // SAFETY: the caller's contract; the vertex shader and the rows are
+        // all that is read of the program from here on.
+        unsafe { compact_linked(self.a, &mut [vs], &mut [&mut self.vs_rows, &mut self.fs_rows], self.mark) }?;
+        self.idvs = Some(idvs);
+        Ok(idvs)
+    }
+
+    /// `variant` of the vertex shader `sh`, which [`Linked::vertex`] or
+    /// [`Linked::take_vertex`] gave after [`Linked::lower_vertex`].
+    pub fn vertex_variant(&self, sh: &mut Shader, variant: Variant) -> R<()> {
+        pipeline::vertex_of(sh, &self.pair, self.idvs.ok_or(NOT_LOWERED)?, variant)
     }
 
     /// A copy of the vertex shader, for a compile that is not its last, and
@@ -94,6 +126,10 @@ impl<'a> Linked<'a> {
         Module { uniforms: self.fs_rows.as_slice(), ..Module::empty(SHC_STAGE_FRAGMENT) }
     }
 }
+
+/// A vertex variant asked for before [`Linked::lower_vertex`].
+const NOT_LOWERED: PassError =
+    PassError::Refused { pass: "a linked program", shape: "a vertex variant before the vertex shader's common part" };
 
 /// A compile asked for a shader after its last one.
 const GONE: PassError = PassError::Refused { pass: "a linked program", shape: "a shader its last compile took" };
@@ -173,5 +209,5 @@ pub fn link<'a>(
             pack(&mut vs, &mut fs)?.ok_or_else(|| oom(()))?
         }
     };
-    Ok(Linked { a, mark, fs_mark, vs: Some(vs), fs: Some(fs), pair, vs_rows, fs_rows })
+    Ok(Linked { a, mark, fs_mark, vs: Some(vs), fs: Some(fs), pair, vs_rows, fs_rows, idvs: None })
 }
