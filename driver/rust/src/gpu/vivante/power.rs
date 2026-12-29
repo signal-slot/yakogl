@@ -182,12 +182,14 @@ pub enum Soc {
 pub const SOC: Soc = if cfg!(feature = "imx8mn") { Soc::Imx8mn } else { Soc::Imx8mp };
 
 /// The GPU power-up of the SoC the build selected ([`SOC`]), with the
-/// mark callback of [`power_on_marked`]. `src_base` is the mapped SRC block
+/// mark callback of [`power_on_marked`]. `anatop_base` is the mapped
+/// CCM_ANALOG block for the i.MX 8M Nano's GPU PLL, `src_base` the mapped SRC block
 /// for the i.MX 8M Nano's optional `SRC_GPU_RCR` pulse (`None`: no pulse);
-/// the i.MX 8M Plus path does not use it. The step numbers `mark` sees are
+/// the i.MX 8M Plus path uses neither. The step numbers `mark` sees are
 /// the selected SoC's ([`step`], or `soc::imx8mn::gpu_power::step`).
 pub fn power_on_selected_marked(
     m: &impl Mmio,
+    anatop_base: usize,
     ccm_base: usize,
     gpc_base: usize,
     src_base: Option<usize>,
@@ -196,11 +198,11 @@ pub fn power_on_selected_marked(
 ) -> Result<PowerReport, i32> {
     #[cfg(feature = "imx8mn")]
     {
-        crate::soc::imx8mn::gpu_power::power_on_marked(m, ccm_base, gpc_base, src_base, env, mark)
+        crate::soc::imx8mn::gpu_power::power_on_marked(m, anatop_base, ccm_base, gpc_base, src_base, env, mark)
     }
     #[cfg(not(feature = "imx8mn"))]
     {
-        let _ = src_base;
+        let _ = (anatop_base, src_base);
         power_on_marked(m, ccm_base, gpc_base, env, mark)
     }
 }

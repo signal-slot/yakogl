@@ -592,26 +592,56 @@ a porch, and the function is shared with the i.MX 8M Plus.
 1080p (VIC 16) takes the same enable: its frame is 02 0D 21 12 28 04 10, with
 NXP's PB2 pre-write of 0x28 (`the_1080p_avi_frame_is_nxp_linuxs`).
 
-### 5.3 Different, left as they are
+### 5.3 The two suspects left open, since changed; and what is still left as it is
 
-- **The D-PHY timings.** NXP looks them up in `dphy_timing_ln14lpp_v1p2`
-  (`sec_mipi_dsim-imx.c:291-292`, the "v1p2" table), by the lane rate in
-  Mbit/s within 5 (`sec_mipi_dsim.h` `dphy_timing_default_cmp`,
-  sec:1016,1035-1037): for 356.4 Mbit/s the 360 row
-  (`sec_mipi_dphy_ln14lpp.h:196`), in byte clocks clk prepare/zero/post/trail
-  2/15/9/3, hs prepare/zero/trail 3/4/6, lpx 2, hs exit 4. Ours
-  (`ip::dphy_timing::compute`, the D-PHY minimums rounded up) are 2/12/10/3,
-  3/5/4, 3, 5. Both meet the D-PHY minimums at that rate.
+Section 5 first listed two differences as the remaining suspects for the
+NanoKVM losing capture of our 800x800 signal while it keeps NXP's Linux's:
+the D-PHY timings and the ADV7535's CEC address. Both have since been
+changed to NXP's Linux's values (same sources as above, tag
+`lf-6.18.20-2.0.0`).
 
-  Since then the i.MX 8M Nano takes NXP's words for this one rate:
-  `samsung_dsim::IMX8MN.dphy_rows` holds the 360 row's nine values
-  (`NXP_LN14LPP_360`), picked by NXP's key (kHz rounded up, MHz to nearest,
-  a row within 5 MHz); every other rate, and the i.MX 8M Plus, keeps the
-  minimums rounded up. The table itself is not copied. Mainline's
-  samsung-dsim.c (`phy_mipi_dphy_get_default_config_for_hsclk`, byte clocks
-  to nearest) would give 2/12/9/3, 2/5/5, 2, 4. NXP's table follows neither
-  rule, so the row is taken as it stands. Host test:
-  `wsd034_dphy_timings_and_escape_clock_are_nxp_linuxs`.
+- **The D-PHY timings (changed).** NXP does not compute them: it looks them
+  up in `dphy_timing_ln14lpp_v1p2` (`sec_mipi_dsim-imx.c:291-293`) by the lane
+  rate in Mbit/s, any row within 5 (`sec_mipi_dsim.h`
+  `dphy_timing_default_cmp`; `sec-dsim.c:1006-1054`). For the panel's
+  356.4 Mbit/s that is the 360 row (`sec_mipi_dphy_ln14lpp.h:196`). Before,
+  `ip::dphy_timing::compute` gave the D-PHY minimums rounded up. Now
+  `samsung_dsim::IMX8MN.dphy_rows` holds NXP's row (`NXP_LN14LPP_360`),
+  picked by NXP's key (kHz rounded up, MHz to nearest, a row within 5 MHz).
+  In byte clocks (clk prepare/zero/post/trail, hs prepare/zero/trail, lpx,
+  hs exit):
+
+  | | before | now (NXP's) |
+  | --- | --- | --- |
+  | clk | 2/12/10/3 | 2/15/9/3 |
+  | hs | 3/5/4 | 3/4/6 |
+  | lpx, hs exit | 3, 5 | 2, 4 |
+  | PHYTIMING | 0x00000305 | 0x00000204 |
+  | PHYTIMING1 | 0x020C0A03 | 0x020F0903 |
+  | PHYTIMING2 | 0x00030504 | 0x00030406 |
+
+  The escape clock was already NXP's (prescaler 3, `sec-dsim.c:1106-1108`).
+  Mainline's samsung-dsim.c would give 2/12/9/3, 2/5/5, 2, 4; NXP's table
+  follows neither rule, so the row is taken as it stands. Only this one rate
+  uses NXP's row; every other rate (1080p's 891 Mbit/s included) and the
+  i.MX 8M Plus keep the minimums rounded up. The table is not copied. Host
+  tests: `wsd034_dphy_timings_and_escape_clock_are_nxp_linuxs`,
+  `the_nanos_row_covers_355_to_365_mhz_only`.
+- **The ADV7535's CEC address (changed).** NXP's devicetree has
+  `adi,addr-cec = <0x3b>` (`imx8mn-evk.dtsi:284`), so probe writes
+  0xE1 = 0x76 (`adv7511_drv.c:1278-1279,1357-1358,1122-1123`). Earlier
+  sessions wrote 0xE1 = 0x78 and talked to the DSI/CEC map at the part's
+  default 0x3C. `adv7535::Config::as_wired` now sets `cec_addr` to
+  `CEC_ADDR_IMX8MN_EVK` (0x3B) and `ip::imx_i2c::ADV7535_ADDRS` sends the
+  DSI/CEC bus to 0x3B; the map's contents are the same. Host test:
+  `the_nxp_sequence_for_the_panels_800x800_is_linuxs`.
+
+Whether the NanoKVM now keeps its capture of our signal is not known: no
+capture or panel has seen the signal since these changes. It is for the next
+display session on the board to see.
+
+Still different, left as they are:
+
 - **The DSIM's other words.** PLLTMR: NXP 0x8000 (sec:842), ours 250000
   (3000 PFD periods at the fastest APB clock); it only times the PLL's
   stable flag. TIMEOUT: NXP 0x00FF00FF (sec:1056-1058), ours the reset value
@@ -622,7 +652,3 @@ NXP's PB2 pre-write of 0x28 (`the_1080p_avi_frame_is_nxp_linuxs`).
   the reference manual's case 16 (PLL, software reset, then every register),
   and holds the data lanes in stop state until the eLCDIF runs. The words
   that result are the same (5.1).
-
-What this does not show: no capture or panel has seen the signal after this
-change. Whether one of these rows was what the NanoKVM tripped on is for the
-next display session to find.

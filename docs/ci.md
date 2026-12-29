@@ -257,12 +257,14 @@ at the record's commit (the pull request adds it, or main added it since)
 reaches the rows that list its directory, that looked for it by name, or
 whose `git ls-files` pathspecs match it, and also the rows that read a
 file main modified since the record whose text at the merge base names
-it: a whole word of its path or its basename; for a Rust or Python file
-also its stem (cargo names a target by it, `import` a module) and for Rust
-`mod <stem>` (`mod <dir>` for `<dir>/mod.rs`). A data file is not named by
-its stem: the stem of `cases.tsv` or `slice.txt` is an ordinary word, and
-by it a pull request that added one record slice reached 1558 rows through
-the 204 files main had changed that have the word. Main's change since the record reaches no row otherwise; a row
+it: a whole word of its path or its basename; for a Python file or a Rust
+file cargo takes as a target also its stem (`import` and `--test` name it by
+that); for any Rust file its module name (the stem, or the directory of
+`<dir>/mod.rs`), but only in a Rust file of its own directory or of one
+above it, where the `mod` that resolves to it is. Any other stem is an
+ordinary word: by the stem of `cases.tsv` a pull request that added one
+record slice reached 1558 rows, and by that of `h618_display_chain/tests.rs`
+one that changed a display driver reached 1741. Main's change since the record reaches no row otherwise; a row
 that started to read an existing file through that change is not seen
 until the next nightly's record, the trade-off of not running every row
 main's change reaches. The record does

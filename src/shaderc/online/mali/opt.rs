@@ -134,20 +134,12 @@ const fn mods(op: Op) -> (u8, u8) {
 
 /// `bi_opcode_props[op].clamp` (the ops here whose entry has a clamp
 /// modifier): what `bi_takes_clamp` reads for them. `V2F32_TO_V2F16`'s
-/// entry has one (bi_opcodes.c: a blend shader's `fsat(f2f16(c))`).
+/// entry has one (bi_opcodes.c: a blend shader's `fsat(f2f16(c))`);
+/// `FMAX.v2f16`'s and `FMIN.v2f16`'s have none, so the clamp after one
+/// stays (tools/mali/testdata/snir_clampfold/local_m: `FMAX.v2f16`, then
+/// `FADD.v2f16.clamp_0_1`).
 const fn takes_clamp(op: Op) -> bool {
-    matches!(
-        op,
-        Op::FaddF32
-            | Op::FmaF32
-            | Op::FminF32
-            | Op::FmaxF32
-            | Op::FaddV2f16
-            | Op::FmaV2f16
-            | Op::FmaxV2f16
-            | Op::FminV2f16
-            | Op::V2f32ToV2f16
-    )
+    matches!(op, Op::FaddF32 | Op::FmaF32 | Op::FminF32 | Op::FmaxF32 | Op::FaddV2f16 | Op::FmaV2f16 | Op::V2f32ToV2f16)
 }
 
 /// `bi_takes_fabs` (bi_opt_mod_props.c:22-46) on Valhall

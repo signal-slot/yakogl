@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-28-x2-gles3-622b54b4-rows30p46p48p53p118-122p129: one line per case, read from the i.MX8MP count table results.tsv by tools/cts/slices.py cases --mustpass tools/cts/gles3-mustpass.txt; CRC f7e6 of e29 left out: it is shaders.derivate.fwidth.fastest.fbo_msaa4.vec2_highp (not in the mustpass, a Fail in 2026-12-25-x2-gles3-9ec4c734-derivate), not fwidth.linear.vec2_lowp (a Pass there), README
+case	status	value	detail
+dEQP-GLES3.functional.shaders.derivate.dfdx.texture.msaa4.float_highp	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.texture.msaa4.float_mediump	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.texture.msaa4.vec2_highp	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.texture.msaa4.vec2_mediump	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdx.texture.msaa4.vec4_mediump	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdy.texture.msaa4.float_highp	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdy.texture.msaa4.float_mediump	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdy.texture.msaa4.vec2_highp	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdy.texture.msaa4.vec2_mediump	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.dfdy.texture.msaa4.vec4_mediump	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.fwidth.texture.msaa4.float_highp	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.fwidth.texture.msaa4.float_mediump	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.fwidth.texture.msaa4.vec2_highp	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.fwidth.texture.msaa4.vec2_mediump	Fail	-	
+dEQP-GLES3.functional.shaders.derivate.fwidth.texture.msaa4.vec4_mediump	Fail	-	
+dEQP-GLES3.functional.state_query.integers.max_samples_getfloat	Fail	-	
+dEQP-GLES3.functional.state_query.integers.max_samples_getinteger64	Fail	-	

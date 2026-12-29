@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-row: row: tools   reader inventory: every reader of a live committed path is reached by its change
+# gate-row: run: python3 -I tools/check_reader_inventory.py --unresolved
 """Every reader of a live committed path, and whether a change of the path reaches it.
 
 usage: tools/check_reader_inventory.py [--root <dir>] [--record <record.json> [--selection <selection.json>]]
@@ -57,14 +59,8 @@ read's kind, or the literal), then a summary line, and exits 1 when an entry
 is unresolved, 0 otherwise. Its self-test is
 tools/check_reader_inventory_selftest.sh.
 
-Not yet a gate row: on the tip of 2026-12-27 the tree-key source has
-unresolved entries (the handoff of plan #374's item reader-inventory-lint-b
-lists them). Once they are resolved, its row is declared here as
-
-    gate-row: row: tools   reader inventory: every reader of a live committed path is reached by its change
-    gate-row: run: python3 -I tools/check_reader_inventory.py --unresolved
-
-each line prefixed by `# ` (tools/check_rows.py).
+Its gate row is declared in this script's header (tools/check_rows.py):
+`--unresolved` on the tree, red while an entry is unresolved.
 """
 import argparse
 import importlib.util

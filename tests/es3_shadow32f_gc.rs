@@ -7,16 +7,18 @@
 //! (measured on the X2) left only the `*_depth_component32f` cases of
 //! dEQP-GLES3 texture.shadow failing (rule
 //! tools/cts/x2-gles3-families/gc-shadow-wrong-value.txt). The texture
-//! engine compares on the D24X8 copy (docs/notes/gc-shadow-compare.md
-//! section 9), which clamps the texel and the reference to [0, 1] and holds
-//! 24 bits; ES 3.0.6 3.8.15.1 clamps neither for float depth, and dEQP's
+//! engine compares on the D24X8 words of the owned D24S8 storage
+//! (docs/notes/gc-shadow-compare.md section 9), which clamps the texel and
+//! the reference to [0, 1] and holds 24 bits; ES 3.0.6 3.8.15.1 clamps neither for float depth, and dEQP's
 //! float cases have texels down to -0.5 and references -0.1 and 1.1
 //! (es3fTextureShadowTests.cpp). Now, as Mesa's etnaviv does for its
 //! emulated `Z32_FLOAT` (`shadow_compare_no_clamp`), the GL core keys the
 //! unit of such a texture into the stage's per-draw key
 //! (`Wide128Planes::cmp_mask`), the compiler makes each shadow look-up on it
 //! a plain look-up and a float compare (`shaderc::online::vivante::shadow_cmp`),
-//! and the back end samples the R32F texels as they are (no D24X8 copy).
+//! and the back end samples the owned D24S8 storage in place (a float depth
+//! is stored there as a 24-bit depth, as GL stores any depth written to the
+//! storage, so the compare is the shader's, the texel the storage holds).
 //! Note section 10.
 //!
 //! The host read-back is black, so the values are checked on the IR the
@@ -25,9 +27,9 @@
 //! references outside [0, 1] and a difference finer than 24 bits. The words
 //! are checked decoded (a `texld` with no reference in SRC2, and no look-up
 //! at all for NEVER and ALWAYS), and a draw through the GL API on a stand-in
-//! OSAL shows the key and the descriptor (`EXT_R32F`, the float texels
-//! unclamped), while a DEPTH_COMPONENT24 texture keeps the D24X8 route
-//! unkeyed. What the texture engine returns is the board's to show
+//! OSAL, with owned storage switched on, shows the key and the descriptor
+//! (D24X8 over the owned storage's words), while a DEPTH_COMPONENT24
+//! texture keeps the engine compare unkeyed. What the texture engine returns is the board's to show
 //! (target x2).
 //!
 //! ```text
@@ -41,6 +43,7 @@ use core::ffi::{c_char, c_void};
 use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::sync::{Mutex, MutexGuard};
+use yakogl::backend::{GLES_TEXFMT_D24S8, GLES_TEXTYPE_2D, GLES_TEXTYPE_2D_ARRAY, GLES_TEXTYPE_CUBE};
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
 use yakogl::gl::es3::*;
@@ -63,6 +66,7 @@ use yakogl::shaderc::online::{lower, store};
 use yakogl::shaderc::{release_shader, wide128_variant, LodKey, ShcShader, Wide128Planes, SHC_STAGE_FRAGMENT};
 use yakogl::vivante::depth_sample::GC_TEX_FORMAT_D24X8;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
+use yakogl::vivante::owned;
 use yakogl::vivante::regs::*;
 
 /* ---- the stand-in OSAL (as tests/es3_lod_range_gc.rs) ---------------- */
@@ -242,14 +246,16 @@ fn writes(words: &[u32]) -> Vec<(u32, u32)> {
 /// 64x64 context.
 fn on_gc7000(case: impl FnOnce()) {
     // SAFETY: the guard serialises the tests; the tables are statics.
-    let ctx = unsafe {
+    let (ctx, was) = unsafe {
         osal_set_ops(&OSAL);
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* before any texture has storage: a depth texture is owned D24S8 */
+        let was = owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
-        c
+        (c, was)
     };
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case));
     // SAFETY: the context made above.
@@ -257,6 +263,7 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
+    owned::set_enabled(was);
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
         for (_, a) in core::mem::take(&mut p.allocs) {
@@ -575,8 +582,13 @@ enum Depth {
     U24,
 }
 
-/// Float depths outside [0, 1] and between 24-bit steps: kept as they are.
+/// Float depths outside [0, 1] and between 24-bit steps, as uploaded.
 const F32_TEXELS: [f32; 4] = [-0.5, 0.25, 1.5, 0.5 + 1.0 / 16_777_216.0];
+/// What the owned D24S8 storage holds of them (`owned::z24_of`: clamped to
+/// [0, 1], rounded to the nearest 24-bit step, in bits 31..8, stencil 0):
+/// -0.5 -> 0, 0.25 -> 0x400000, 1.5 -> 0xffffff, and 0.5 + 2^-24 (8388608.5
+/// steps less a hair) -> 0x800000.
+const F32_WORDS: [u32; 4] = [0, 0x4000_0000, 0xffff_ff00, 0x8000_0000];
 
 /// The compare state of the draw.
 #[derive(Clone, Copy, Debug)]
@@ -692,11 +704,23 @@ fn draw_once(shape: Shape, depth: Depth, cmp: Compare) -> Drawn {
         let addr = reg(nte_descriptor_addr(0)).expect("the kick writes slot 0's descriptor address");
         let desc = words_at(u64::from(addr), GC_TEXDESC_BYTES / 4);
         let lod0 = desc[texdesc_lod_addr(0) as usize / 4];
+        let (layers, type_) = match shape {
+            Shape::D2 => (1, GLES_TEXTYPE_2D),
+            Shape::Cube => (6, GLES_TEXTYPE_CUBE),
+            Shape::D2Array => (LAYERS, GLES_TEXTYPE_2D_ARRAY),
+        };
+        let layout = owned::layout_of(type_, GLES_TEXFMT_D24S8, SIDE as u32, SIDE as u32, layers as u32, 1)
+            .expect("a depth texture is owned");
+        assert_eq!(layout.pad_x, owned::SUPER_PAD, "the depth layout is SUPER_TILED");
+        let stride = u64::from(layout.level[0].layer_stride);
+        /* a 4x4 level is one 4x4 tile, the first 64 bytes of a layer: its
+         * words are in the linear order */
+        let texels = (0..layers as u64).flat_map(|l| words_at(u64::from(lod0) + l * stride, n)).collect();
         out = Some(Drawn {
             ctrl0,
             config0: desc[GC_TEXDESC_CONFIG0 as usize / 4],
             config1: desc[GC_TEXDESC_CONFIG1 as usize / 4],
-            texels: words_at(u64::from(lod0), n),
+            texels,
             key: last[1],
         });
     });
@@ -708,15 +732,23 @@ const FORMAT_FIELD: u32 = texdesc_format(0x1f);
 const COMPARE_BITS: u32 = GC_SAMP_COMPARE_ENABLE | samp_compare_func(7);
 
 /// The float route: the fragment stage's key compares unit 0 by `op`, the
-/// descriptor names `EXT_R32F` (not D24X8) and level 0 holds the float
-/// texels as uploaded, -0.5 and 1.5 included.
+/// descriptor names D24X8 over the owned storage, whose level 0 holds the
+/// depths as 24-bit words (`F32_WORDS`: -0.5 and 1.5 clamped by the store).
 fn compares_in_the_shader(d: &Drawn, op: u8, what: &str) {
     assert_eq!(d.key.compare_of(0), Some(op), "{what}: the key compares unit 0 by op {op}: {:?}", d.key.cmp_mask);
     assert_eq!(d.key.mask, 0, "{what}: no 128-bit plane");
-    assert_eq!(d.config1 & texdesc_format_ext(0x3f), GC_TEX_FORMAT_EXT_R32F, "{what}: FORMAT_EXT R32F");
-    assert_ne!(d.config0 & FORMAT_FIELD, texdesc_format(GC_TEX_FORMAT_D24X8), "{what}: not D24X8");
-    let want: Vec<u32> = (0..d.texels.len()).map(|i| F32_TEXELS[i % 4].to_bits()).collect();
-    assert_eq!(d.texels, want, "{what}: the float texels, unclamped and unrounded");
+    assert_eq!(d.config1 & texdesc_format_ext(0x3f), 0, "{what}: no FORMAT_EXT");
+    assert_eq!(d.config0 & FORMAT_FIELD, texdesc_format(GC_TEX_FORMAT_D24X8), "{what}: D24X8");
+    assert_eq!(
+        d.config1 & texdesc_halign(0x7),
+        texdesc_halign(GC_TEXTURE_HALIGN_SUPER_TILED),
+        "{what}: HALIGN SUPER_TILED"
+    );
+    let want: Vec<u32> = (0..d.texels.len()).map(|i| F32_WORDS[i % 4]).collect();
+    assert_eq!(d.texels, want, "{what}: the D24S8 words of the owned storage");
+    for (t, w) in F32_TEXELS.iter().zip(F32_WORDS) {
+        assert_eq!(owned::z24_of(*t) << 8, w, "z24_of({t})");
+    }
 }
 
 #[test]
@@ -747,7 +779,7 @@ fn depth32f_stencil8_and_a_sampler_object_compare_in_the_shader_too() {
 }
 
 /// The fixed-point route is not keyed: a DEPTH_COMPONENT24 texture is
-/// sampled from its D24X8 copy with the engine's compare bits, as before.
+/// sampled from its owned D24S8 storage with the engine's compare bits.
 #[test]
 fn a_depth_component24_texture_keeps_the_engine_compare() {
     let d = draw_once(Shape::D2, Depth::U24, Compare::Texture(GL_LESS));
@@ -755,5 +787,5 @@ fn a_depth_component24_texture_keeps_the_engine_compare() {
     assert_eq!(d.config0 & FORMAT_FIELD, texdesc_format(GC_TEX_FORMAT_D24X8), "D24X8");
     assert_eq!(d.ctrl0 & COMPARE_BITS, GC_SAMP_COMPARE_ENABLE | samp_compare_func(2), "LESS in SAMP_CTRL0");
     let want: Vec<u32> = (0..16).map(|i| if i % 2 == 0 { 0 } else { 0xffff_ff00 }).collect();
-    assert_eq!(d.texels, want, "the D24X8 words of 0 and 1");
+    assert_eq!(d.texels, want, "the D24S8 words of 0 and 1");
 }

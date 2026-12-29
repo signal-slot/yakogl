@@ -31,6 +31,11 @@ pub mod tv {
     /// being scanned.
     pub const DEBUG: usize = 0xfc;
 
+    /// GINT0, `TV_VB_INT_FLAG`: "assert during vertical no-display period
+    /// every frame", cleared by writing 0 (UM 7.1.6.2). It is set with the
+    /// interrupts disabled too: the golden dumps read it so.
+    pub const VB_FLAG: u32 = 1 << 14;
+
     pub const ENABLE: u32 = 1 << 31;
     /// GCTL: the output pins to channel 1, and to the HDMI (0038).
     pub const IOMAP_TCON1: u32 = 1 << 0;
@@ -129,6 +134,22 @@ pub fn start(m: &impl Mmio, base: usize, mode: &VideoMode, source: Source) {
     m.write32(base + tv::GCTL, tv::IOMAP_TCON1 | tv::PAD_SEL);
     m.modify32(base + tv::GCTL, tv::ENABLE, tv::ENABLE);
     m.modify32(base + tv::CTL, tv::ENABLE, tv::ENABLE);
+}
+
+/// The vertical blanking's flag taken back, its interrupt left disabled. It is
+/// set again when the next blanking begins.
+pub fn vblank_clear(m: &impl Mmio, base: usize) {
+    m.write32(base + tv::GINT0, 0);
+}
+
+/// Whether a vertical blanking has begun since [`vblank_clear`].
+pub fn vblank_begun(m: &impl Mmio, base: usize) -> bool {
+    m.read32(base + tv::GINT0) & tv::VB_FLAG != 0
+}
+
+/// The line being scanned, blanking lines included.
+pub fn line(m: &impl Mmio, base: usize) -> u32 {
+    m.read32(base + tv::DEBUG) & tv::LINE_MASK
 }
 
 /// TV0 stopped: the channel, then the controller.

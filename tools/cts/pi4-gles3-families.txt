@@ -25,6 +25,15 @@
 #
 # ---- RC8 / plan #339: multisample, 4-sample renderbuffers ----
 RC8-derivate-msaa	dEQP-GLES3.functional.shaders.derivate.*.fbo_msaa*		f868cbd8f
+# derivate.*.texture.msaa4: the board's line is the one of the fbo_msaa rows above,
+# 'gl.checkFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE' failed: the images at
+# e75391c8 were built without msaa-fbo (on since eb7a9fcdd), and a look-up's derivative needs
+# f868cbd8f (the helper-lane family below); the later commit is named.
+RC8-derivate-msaa	dEQP-GLES3.functional.shaders.derivate.*.texture.msaa4.*	checkFramebufferStatus	f868cbd8f
+# derivate.*.texture.basic / float_*: a bare Fail (image check) while every derivative of a
+# varying in the same image passes; RC8 cause C, the TMU per-pixel mask gave helper lanes no
+# texel data, so dFdx/dFdy/fwidth of a look-up read garbage on a triangle's edge (f868cbd8f).
+RC8-derivate-texture-helper-lanes	dEQP-GLES3.functional.shaders.derivate.*.texture.basic.*,dEQP-GLES3.functional.shaders.derivate.*.texture.float_fastest.*,dEQP-GLES3.functional.shaders.derivate.*.texture.float_nicest.*		f868cbd8f
 RC8-msaa4-invalid-op	dEQP-GLES3.functional.multisample.fbo_4_samples.constancy_*,dEQP-GLES3.functional.multisample.fbo_4_samples.proportionality_*	glDrawArrays\(GL_TRIANGLES, 0, 3\): glGetError\(\) returned GL_INVALID_OPERATION	457f2973f
 # By design (0c1849e5b, design note section 9): V3D 4.2 has no 2x/8x rgba16f tile buffer and
 # max_samples is 4, so fbo.msaa.2_samples.rgba16f and every multisample.fbo_8_samples.* case stay
@@ -72,6 +81,9 @@ v3d-texfunc-texturesize	dEQP-GLES3.functional.shaders.texture_functions.textures
 v3d-texfunc-compile	dEQP-GLES3.functional.shaders.texture_functions.*		06bd7bc5b
 v3d-compile-small-fragdepth	dEQP-GLES3.functional.shaders.fragdepth.*		8a5da05e4
 v3d-compile-small-samplers-3d	dEQP-GLES3.functional.samplers.*		8ae0a44be
+# 'Image compare failed' (the program compiles and draws; a block member reads a wrong value):
+# ubo.random.nested_structs_instance_arrays.16 at e75391c8 (fixed-b UB2), Pass at b1b5b845; no fix on main.
+v3d-ubo-random-image	dEQP-GLES3.functional.ubo.random.*	Image compare failed
 v3d-compile-small-ubo	dEQP-GLES3.functional.ubo.*		23edacff4
 v3d-compile-small-uniform-block	dEQP-GLES3.functional.shaders.uniform_block.*		068401437
 v3d-compile-small-uniform-api	dEQP-GLES3.functional.uniform_api.*		eba55f88a

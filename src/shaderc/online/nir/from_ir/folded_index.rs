@@ -41,7 +41,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         {
             return Ok(());
         }
-        if !(0..m.instrs.len()).any(|k| index_of(m, ValueId(k as u32)) == Some(v)) {
+        /* an index of a store is an argument of its origin ([`index_of`]):
+         * most reads are none, asked of the short list first */
+        if !m.origin_args.iter().any(|s| s.val == v)
+            || !(0..m.instrs.len()).any(|k| index_of(m, ValueId(k as u32)) == Some(v))
+        {
             return Ok(());
         }
         self.post_copy(v)

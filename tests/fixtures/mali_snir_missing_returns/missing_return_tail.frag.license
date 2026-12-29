@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+The fragment shader of a pair written for tests/mali_snir_fn_lower.rs: a function with an early return in an if and a statement after it, which ends without a return.

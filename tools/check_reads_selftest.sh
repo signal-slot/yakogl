@@ -389,14 +389,16 @@ git -C "$tree" reset -q --hard || exit 1
 # The change from the record's commit to the base (the drift) reaches no
 # row by itself; a path of the change that is new since the record reaches
 # the readers of a file the drift modified whose text names it (a whole
-# word: the path or its basename; for a Rust or Python file its stem too,
-# for Rust `mod <stem>`, or for mod.rs its directory). A data file's stem
-# is an ordinary word and names nothing.
+# word: the path or its basename; for a Python file or a cargo target its
+# stem too). A Rust file's module name, its stem or for mod.rs its
+# directory, names it only in a Rust file of its own directory or of one
+# above it. Any other stem is an ordinary word and names nothing.
 echo edited >> "$tree/tools/c.py"
-printf 'see tools/d.py\nmod zz;\nmod qq;\nthe cases of a slice\nimport pp\ncargo test --test tt\nread run/meta.txt\n' >> "$tree/docs/a.md"
+printf 'see tools/d.py\nmod zz;\nmod qq;\nthe cases of a slice\nimport pp\ncargo test --test tt\nread run/meta.txt\nthe tests\n' >> "$tree/docs/a.md"
+printf 'mod zz;\nmod qq;\nmod tests;\n' >> "$tree/tests/t.rs"
 git -C "$tree" -c user.name=t -c user.email=t@t commit -qam edit || exit 1
 out=$(plan "" HEAD tools/b.sh)
-has "plan: the change since the record is counted, its added paths apart" "drift 2 0" "$out"
+has "plan: the change since the record is counted, its added paths apart" "drift 3 0" "$out"
 has "plan: a row that read a file changed since the record still answers" "valid F" "$out"
 hasnt "plan: the change since the record reaches no row by itself" "want A" "$out"
 has "plan: a path that existed at the record reaches the rows that read it" "want E" "$out"
@@ -408,10 +410,13 @@ has "plan: the readers of that file run (A read docs/a.md, which names tools/d.p
 out=$(plan "" HEAD tools/e.py)
 has "plan: a new path no modified file names reaches no reader of the drift" "drift-new 1 0 0" "$out"
 hasnt "plan: so A does not run for it" "want A" "$out"
-out=$(plan "" HEAD src/zz.rs)
-has "plan: a new Rust file is named by its stem (mod zz in docs/a.md, which A read)" "want A" "$out"
+out=$(plan "" HEAD tests/zz/deep/zz.rs)
+has "plan: a new module is named by a Rust file above it (mod zz in tests/t.rs, which K read)" "want K" "$out"
+hasnt "plan: and not by another file that has the word (docs/a.md, which A read)" "want A" "$out"
+out=$(plan "" HEAD src/draw/tests.rs)
+has "plan: a new module is not named by a Rust file elsewhere (mod tests in tests/t.rs) nor by the word" "drift-new 1 0 0" "$out"
 out=$(plan "" HEAD tests/tt.rs)
-has "plan: a new Rust file is named by its bare stem (cargo test --test tt)" "want A" "$out"
+has "plan: a new cargo target is named by its bare stem (cargo test --test tt)" "want A" "$out"
 out=$(plan "" HEAD tools/pp.py)
 has "plan: a new Python file is named by its stem (import pp)" "want A" "$out"
 out=$(plan "" HEAD log/new/cases.tsv log/new/slice.txt)
@@ -419,10 +424,10 @@ has "plan: a new data file is not named by its stem (the words cases and slice i
 hasnt "plan: so A does not run for the words" "want A" "$out"
 out=$(plan "" HEAD log/new/meta.txt)
 has "plan: a new data file is named by its basename (run/meta.txt in docs/a.md)" "want A" "$out"
-out=$(plan "" HEAD src/qq/mod.rs)
-has "plan: a new mod.rs is named by its directory (mod qq)" "want A" "$out"
-out=$(plan "" HEAD src/ww/mod.rs)
-hasnt "plan: the stem of mod.rs names nothing (docs/a.md says mod, not ww)" "want A" "$out"
+out=$(plan "" HEAD tests/qq/mod.rs)
+has "plan: a new mod.rs is named by its directory (mod qq in tests/t.rs)" "want K" "$out"
+out=$(plan "" HEAD tests/ww/mod.rs)
+has "plan: the stem of mod.rs names nothing (tests/t.rs says mod, not ww)" "drift-new 1 0 0" "$out"
 echo new > "$tree/data/late.txt" && git -C "$tree" add data/late.txt &&
   git -C "$tree" -c user.name=t -c user.email=t@t commit -qm late || exit 1
 out=$(plan "" HEAD data/late.txt)

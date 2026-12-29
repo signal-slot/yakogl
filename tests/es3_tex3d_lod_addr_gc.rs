@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP, measured on the Armadillo-X2), HOST-ONLY: the level
-//! addresses (LOD_ADDR) of a mipmapped 3D texture are Mesa's.
+//! addresses (LOD_ADDR) of a mipmapped 3D texture are those of its owned
+//! tiled storage.
 //!
-//! A mipmapped 3D texture is sampled from its 4x4-tiled copy
-//! (owned tiled storage). Mesa 26.2.1 etnaviv lays a volume out in
-//! setup_miptree (etnaviv_resource.c:311-346): level `l` holds
-//! `u_minify(depth0, l)` slices of `layer_stride_l` bytes each, and the next
-//! level starts `align(layer_stride_l, 64) * depth_l` bytes on; the
-//! descriptor's LOD_ADDR(l) is that offset (etnaviv_texture_desc.c:205). The
-//! copy used to reserve the level-0 depth at every level, so level 1 was
-//! where Mesa puts it and level 2 and up were not (the trace of
-//! tools/cts/x2-gles3-families/gc-units-3d.txt and texture.mipmap.3d).
+//! A mipmapped 3D texture is one TILED resource the back end owns
+//! (`vivante::owned`, switched on here as tests/gc_tiled_storage_*.rs do).
+//! Level `l` holds `max(depth >> l, 1)` slices of `layer_stride` bytes each
+//! and starts on 64 bytes; `owned::layout_of(GLES_TEXTYPE_3D, ..)` says
+//! where, and the descriptor's LOD_ADDR(l) is that offset from the base
+//! (Mesa etnaviv_texture_desc.c:205). The old twin's layout (4x4 padding,
+//! Mesa's setup_miptree rule) no longer applies: the owned padding is 16.
+//! What the test is for stays: every level's base address in the
+//! descriptor is right, level 2 and up included (the trace of
+//! tools/cts/x2-gles3-families/gc-units-3d.txt and texture.mipmap.3d), and
+//! the first texel of every slice of every level sits where the texture unit
+//! fetches it.
 //!
-//! The expected offsets are worked out here from Mesa's rule alone, with the
-//! copy's 4x4 padding (HALIGN FOUR, which the descriptor names). The host
-//! does not render, so "sampling" level 2 and up is reading what the texture
-//! unit would fetch: the first texel of every slice of every level, at
-//! LOD_ADDR(l) + k * layer_stride_l, must be the texel uploaded there.
-//!
-//! No GPU runs (the stand-in OSAL of tests/es3_wide128_layers_gc.rs). Not in
-//! a `report-es2` build (no 3D textures in ES 2.0).
+//! The twin-only test (`volume_tiled_layout`) is gone with the twin's
+//! layout; `layout_of` replaces it. No GPU runs (the stand-in OSAL of
+//! tests/es3_wide128_layers_gc.rs). Not in a `report-es2` build (no 3D
+//! textures in ES 2.0).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_tex3d_lod_addr_gc
@@ -34,6 +34,7 @@ use core::ffi::{c_char, c_void};
 use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::sync::Mutex;
+use yakogl::backend::{GLES_TEXFMT_R8UI, GLES_TEXFMT_RGBA8, GLES_TEXTYPE_3D};
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
 use yakogl::gl::program::*;
@@ -44,12 +45,8 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
+use yakogl::vivante::owned::{self, Layout};
 use yakogl::vivante::regs::*;
-use yakogl::vivante::tex_geom::volume_tiled_layout;
-
-fn align4(v: u32) -> u32 {
-    (v + 3) & !3
-}
 
 fn level_dims(w: u32, h: u32, l: u32) -> (u32, u32) {
     ((w >> l).max(1), (h >> l).max(1))
@@ -232,6 +229,8 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* before any texture has storage */
+        owned::set_enabled(true);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c
@@ -242,6 +241,7 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::gl::context::gl_context_destroy(ctx);
         yakogl::vivante::backend::gc_shutdown();
     }
+    owned::set_enabled(false);
     let faults = with_platform(|p| {
         /* leaked, not freed, as in gc_npot_repeat.rs: addresses keep counting up */
         for (_, a) in core::mem::take(&mut p.allocs) {
@@ -318,6 +318,7 @@ struct Volume {
     h: u32,
     d: u32,
     levels: u32,
+    texfmt: u8,
     ifmt: GLenum,
     fmt: GLenum,
     ty: GLenum,
@@ -333,6 +334,7 @@ const VOLUMES: [Volume; 3] = [
         h: 32,
         d: 32,
         levels: 6,
+        texfmt: GLES_TEXFMT_RGBA8,
         ifmt: GL_RGBA8,
         fmt: GL_RGBA,
         ty: GL_UNSIGNED_BYTE,
@@ -346,6 +348,7 @@ const VOLUMES: [Volume; 3] = [
         h: 8,
         d: 8,
         levels: 4,
+        texfmt: GLES_TEXFMT_R8UI,
         ifmt: GL_R8UI,
         fmt: GL_RED_INTEGER,
         ty: GL_UNSIGNED_BYTE,
@@ -359,6 +362,7 @@ const VOLUMES: [Volume; 3] = [
         h: 4,
         d: 16,
         levels: 5,
+        texfmt: GLES_TEXFMT_RGBA8,
         ifmt: GL_RGBA8,
         fmt: GL_RGBA,
         ty: GL_UNSIGNED_BYTE,
@@ -367,22 +371,10 @@ const VOLUMES: [Volume; 3] = [
     },
 ];
 
-/// Mesa's setup_miptree for a PIPE_TEXTURE_3D (array_size 1) at 4x4
-/// padding: (offset, layer_stride, depth) of every level.
-fn mesa_levels(v: &Volume) -> Vec<(u32, u32, u32)> {
-    let (mut w, mut h, mut d) = (v.w, v.h, v.d);
-    let mut size = 0u32;
-    let mut out = Vec::new();
-    for _ in 0..v.levels {
-        let layer_stride = align4(w) * v.bpp * align4(h);
-        out.push((size, layer_stride, d));
-        /* mip->size = array_size * layer_stride; size += align(mip->size, 64) * depth */
-        size += layer_stride.next_multiple_of(64) * d;
-        w = (w >> 1).max(1);
-        h = (h >> 1).max(1);
-        d = (d >> 1).max(1);
-    }
-    out
+/// The owned layout of the volume: the question the GL core asks.
+fn owned_layout(v: &Volume) -> Layout {
+    owned::layout_of(GLES_TEXTYPE_3D, v.texfmt, v.w, v.h, v.d, v.levels as u8)
+        .unwrap_or_else(|| panic!("{}: not owned", v.name))
 }
 
 /// The bytes of texel (level, slice): one value per pair, all channels.
@@ -399,8 +391,9 @@ fn upload(v: &Volume) {
         glBindTexture(GL_TEXTURE_3D, t);
         glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST as GLint);
         glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_NEAREST as GLint);
-        for (l, (_, _, d)) in mesa_levels(v).into_iter().enumerate() {
-            let l = l as u32;
+        let layout = owned_layout(v);
+        for l in 0..v.levels {
+            let d = layout.level[l as usize].layers;
             let (lw, lh) = level_dims(v.w, v.h, l);
             let mut img = Vec::new();
             for k in 0..d {
@@ -454,52 +447,54 @@ fn draw_descriptor(v: &Volume) -> Vec<u32> {
 
 /* ---- the tests ----------------------------------------------------------- */
 
-/// The copy's layout function is Mesa's rule, level by level, and level 0
-/// and 1 are where they always were (only level 2 and up move).
+/// The owned layout of a volume: `max(depth >> l, 1)` slices a level, every
+/// level on 64 bytes, in order and without overlap, and nothing past the chain.
 #[test]
-fn the_volume_copy_layout_is_mesas() {
+fn the_owned_volume_layout_is_consistent() {
     for v in &VOLUMES {
-        let (off, total) = volume_tiled_layout(v.w, v.h, v.d, v.levels, v.bpp);
-        let mesa = mesa_levels(v);
-        for (l, (o, _, _)) in mesa.iter().enumerate() {
-            assert_eq!(off[l] as u32, *o, "{}: level {l}", v.name);
-            assert_eq!(off[l] % GC_TEXDESC_LOD_ALIGN, 0, "{}: level {l} on 64 bytes", v.name);
+        let lay = owned_layout(v);
+        assert_eq!(u32::from(lay.levels), v.levels, "{}: levels", v.name);
+        let mut end = 0u32;
+        for l in 0..v.levels {
+            let lv = &lay.level[l as usize];
+            assert_eq!(lv.layers, (v.d >> l).max(1), "{}: level {l} depth", v.name);
+            assert_eq!(u64::from(lv.off) % owned::LEVEL_ALIGN, 0, "{}: level {l} on 64 bytes", v.name);
+            assert!(lv.off >= end, "{}: level {l} overlaps the one before", v.name);
+            assert_eq!(lv.padded_width, (lv.width + 15) & !15, "{}: level {l} padded to 16", v.name);
+            end = lv.off + lv.layer_stride * lv.layers;
         }
-        let (o, s, d) = *mesa.last().unwrap();
-        assert_eq!(total as u32, o + s.next_multiple_of(64) * d, "{}: the copy ends with the last level", v.name);
-        assert!(off[v.levels as usize..].iter().all(|o| *o == 0), "{}: no level past the chain", v.name);
+        assert!(end <= lay.bytes, "{}: the storage holds the last level", v.name);
+        assert!(lay.level[v.levels as usize..].iter().all(|l| l.off == 0), "{}: no level past the chain", v.name);
     }
-    /* the 32x32x32 RGBA8 chain by number: level 2 at 128 KiB + 16 KiB */
-    let (off, _) = volume_tiled_layout(32, 32, 32, 6, 4);
-    assert_eq!(&off[..6], &[0, 0x2_0000, 0x2_4000, 0x2_4800, 0x2_4900, 0x2_4980]);
 }
 
 /// Through the GL API: the descriptor's sixteen level addresses are Mesa's
 /// offsets from LOD_ADDR(0), level 2 and up included, and the first texel
 /// of every slice of every level sits where the texture unit fetches it.
 #[test]
-fn a_mipmapped_3d_texture_has_mesas_level_addresses() {
+fn a_mipmapped_3d_texture_has_its_owned_level_addresses() {
     for v in &VOLUMES {
         on_gc7000(|| {
+            let lay = owned_layout(v);
             let d = draw_descriptor(v);
             let what = v.name;
             assert_eq!(
                 d[GC_TEXDESC_CONFIG0 as usize / 4] & texdesc_addressing_mode(GC_TEX_ADDRESSING_TILED),
                 texdesc_addressing_mode(GC_TEX_ADDRESSING_TILED),
-                "{what}: sampled from the tiled copy"
+                "{what}: sampled from its tiled storage"
             );
             assert_eq!(
                 d[GC_TEXDESC_SLICE as usize / 4],
-                align4(v.w) * align4(v.h) * v.bpp,
+                lay.level[0].layer_stride,
                 "{what}: SLICE is level 0's layer stride"
             );
             let a0 = d[texdesc_lod_addr(0) as usize / 4];
-            for (l, (o, s, depth)) in mesa_levels(v).into_iter().enumerate() {
-                let l = l as u32;
+            for l in 0..v.levels {
+                let lv = &lay.level[l as usize];
                 let a = d[texdesc_lod_addr(l) as usize / 4];
-                assert_eq!(a - a0, o, "{what}: LOD_ADDR({l}) is Mesa's level offset");
-                for k in 0..depth {
-                    let got = read_gpu(u64::from(a + k * s), v.bpp as usize);
+                assert_eq!(a - a0, lv.off, "{what}: LOD_ADDR({l}) is the layout's level offset");
+                for k in 0..lv.layers {
+                    let got = read_gpu(u64::from(a + k * lv.layer_stride), v.bpp as usize);
                     assert_eq!(got, texel(l, k, v.bpp), "{what}: level {l} slice {k}: its first texel");
                 }
             }
