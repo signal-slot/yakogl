@@ -2048,6 +2048,7 @@ fn alloc_context(w: u32, h: u32, group: u8) -> Option<&'static mut GlContext> {
     super::state::reset_context_hints(c.index);
     super::framebuffer::reset_loss_seen(c.index);
     super::framebuffer::reset_default_draw_buffer(c.index);
+    super::framebuffer::reset_window_depth(c.index);
     super::draw::reset_pending_clear(c.index);
     super::vao::reset_context(c.index);
     Some(c)
@@ -2292,6 +2293,7 @@ pub unsafe extern "C" fn gl_context_bind_surface(
     c.default_format = format;
     c.default_samples = samples.max(1);
     c.default_pitch = 0;
+    super::framebuffer::reset_window_depth(c.index);
     0
 }
 

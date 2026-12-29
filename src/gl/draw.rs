@@ -3752,6 +3752,12 @@ fn resolve_ds_storage(c: &mut GlContext, d: &mut GlesDraw) {
         /* the window surface's own D24S8: one object for both */
         (d.depth_id, d.stencil_id) = (d.ds_id, d.ds_id);
         (d.ds_w, d.ds_h) = (d.target_w, d.target_h);
+        /* ...or, where the back end owns its layout, the storage the EGL
+         * surface holds: tested and written in place, no plane of the back
+         * end's */
+        if let Some((gpu, pitch)) = framebuffer::window_depth_place(c) {
+            (d.depth_owned_gpu, d.depth_owned_pitch) = (gpu, pitch);
+        }
         return;
     }
     if let Some(fb) = c.framebuffer_ref(c.bound_framebuffer) {
