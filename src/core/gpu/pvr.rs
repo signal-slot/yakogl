@@ -26,6 +26,12 @@ pub mod target_keys;
 /// for any frame.
 pub const DRAWS_WITHOUT_COLOUR: bool = true;
 
+/// Whether this GPU renders with a depth image and a stencil image that are
+/// different images (GL_EXT_separate_depth_stencil, ES 3.0 4.4.4.2). False:
+/// such a framebuffer is GL_FRAMEBUFFER_UNSUPPORTED in ES 2.0 too, as Mesa's
+/// etnaviv answers it; dEQP accepts that as NotSupported.
+pub const SEPARATE_DEPTH_STENCIL: bool = true;
+
 /// GL_RGBA32F's pixel as the PowerVR draws it: four 32-bit lanes moved as
 /// bits, RGBA32UI's layout (`ShcIntRt` 4 x 32, one output register a
 /// channel). The online compiler's integer pack copies a 32-bit channel as

@@ -398,6 +398,21 @@ fn renderbuffer(format: GLenum, w: i32, h: i32, point: GLenum) {
     }
 }
 
+/// One D24S8 renderbuffer at both the depth and the stencil point: the GC7000
+/// renders no separate depth and stencil images (SEPARATE_DEPTH_STENCIL false,
+/// so they are GL_FRAMEBUFFER_UNSUPPORTED, tests/gc_es2_separate_ds_unsupported.rs).
+fn packed_depth_stencil(w: i32) {
+    // SAFETY: plain GL calls.
+    unsafe {
+        let mut rb: GLuint = 0;
+        glGenRenderbuffers(1, &mut rb);
+        glBindRenderbuffer(GL_RENDERBUFFER, rb);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, w, w);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rb);
+    }
+}
+
 fn texture(format: GLenum, ty: GLenum, w: i32, h: i32) {
     // SAFETY: plain GL calls.
     unsafe {
@@ -433,15 +448,13 @@ fn complete_fbos() -> Vec<(&'static str, fn())> {
             renderbuffer(GL_RGB565, W, W, GL_COLOR_ATTACHMENT0);
             renderbuffer(GL_STENCIL_INDEX8, W, W, GL_STENCIL_ATTACHMENT);
         }),
-        ("RGBA texture + DEPTH16 + STENCIL8", || {
+        ("RGBA texture + packed D24S8", || {
             texture(GL_RGBA, GL_UNSIGNED_BYTE, W, W);
-            renderbuffer(GL_DEPTH_COMPONENT16, W, W, GL_DEPTH_ATTACHMENT);
-            renderbuffer(GL_STENCIL_INDEX8, W, W, GL_STENCIL_ATTACHMENT);
+            packed_depth_stencil(W);
         }),
-        ("RGB5_A1 rb + DEPTH16 + STENCIL8", || {
+        ("RGB5_A1 rb + packed D24S8", || {
             renderbuffer(GL_RGB5_A1, W, W, GL_COLOR_ATTACHMENT0);
-            renderbuffer(GL_DEPTH_COMPONENT16, W, W, GL_DEPTH_ATTACHMENT);
-            renderbuffer(GL_STENCIL_INDEX8, W, W, GL_STENCIL_ATTACHMENT);
+            packed_depth_stencil(W);
         }),
     ]
 }

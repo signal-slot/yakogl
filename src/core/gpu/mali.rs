@@ -16,6 +16,12 @@
 /// `mali_depth_resolve` (docs/notes/mali-depth-only.md).
 pub const DRAWS_WITHOUT_COLOUR: bool = true;
 
+/// Whether this GPU renders with a depth image and a stencil image that are
+/// different images (GL_EXT_separate_depth_stencil, ES 3.0 4.4.4.2). False:
+/// such a framebuffer is GL_FRAMEBUFFER_UNSUPPORTED in ES 2.0 too, as Mesa's
+/// etnaviv answers it; dEQP accepts that as NotSupported.
+pub const SEPARATE_DEPTH_STENCIL: bool = true;
+
 /// The ES 3.0 texel classes this backend samples (`backend::sampled_texfmts`,
 /// bit [`crate::backend::gles_texfmt_bit`]): RGBA32I and RGBA32UI, each
 /// read in place as Mesa 26.2.1 panfrost reads R32G32B32A32_SINT/UINT on

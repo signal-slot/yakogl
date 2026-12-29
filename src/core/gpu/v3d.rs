@@ -10,3 +10,9 @@
 /// buffer (v3dx_rcl.c:315-321, nr_cbufs 0). The depth/stencil buffer is
 /// kept and stored as for any target.
 pub const DRAWS_WITHOUT_COLOUR: bool = true;
+
+/// Whether this GPU renders with a depth image and a stencil image that are
+/// different images (GL_EXT_separate_depth_stencil, ES 3.0 4.4.4.2). False:
+/// such a framebuffer is GL_FRAMEBUFFER_UNSUPPORTED in ES 2.0 too, as Mesa's
+/// etnaviv answers it; dEQP accepts that as NotSupported.
+pub const SEPARATE_DEPTH_STENCIL: bool = true;
