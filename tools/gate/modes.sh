@@ -51,6 +51,7 @@ if [ "${1-}" = "--live-test-args" ]; then
   cargo_args=("$@")
   live_test_targets 3>&2
   printf '%s\n' "${cargo_args[@]}"
+  [ -z "$proved_targets" ] || echo "one crate: $proved_targets"
   [ -z "$empty_targets" ] || echo "prove: $empty_targets"
   exit 0
 fi

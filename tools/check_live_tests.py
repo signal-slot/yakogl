@@ -6,6 +6,8 @@
 usage: tools/check_live_tests.py --split [--no-default-features] <features>
        tools/check_live_tests.py --count [--no-default-features] <features>...
        tools/check_live_tests.py --same [<feature>...]
+       tools/check_live_tests.py --alone <name>...
+       tools/check_live_tests.py --prove <dir> <name>...   (cargo's JSON messages on stdin)
 
 <features> is one cargo feature list ("host-test,gpu-vivante"; "" for none).
 --split prints one line per root target (tests/<name>.rs, or tests/<name>/main.rs
@@ -76,9 +78,41 @@ the same when any of them:
   file cannot be read.
 
 Without Cargo.toml's tables, nothing is the same.
+
+--prove checks that the targets named, which --split calls empty, hold no
+test, all of them in one compile (the run on main,
+YAKOGL_CHECK_EMPTY_TARGETS=prove in tools/gate/tests.sh; docs/ci.md, section
+6.3). It writes <dir>/lib.rs, a crate that takes each target's root file in as
+a module (`#[path = "<file>"] mod m<n>;`), compiles it as a test binary and
+lists its tests. rustc evaluates each file's own `#![cfg(...)]`, not this
+tool: a module whose cfg is false is dropped with everything in it, so a
+crate of empty targets compiles and lists no test. A target wrongly called
+empty has its tests listed, or fails to compile (the crate is given no
+library to link: code that names one is an error in its file). Either way
+it is one line `wrong <name> <why>`, and the exit is 1. When rustc's errors
+name none of the files (an error in a helper file), the targets are halved until
+one is left. The exit is 2 when the proof could not be made: never a pass.
+
+The features, the build script's cfgs, the edition and the debug assertions
+are those cargo itself resolved for the package's test units, read from the
+messages of the row's own build (`cargo test --no-run
+--message-format=json`), not from the row's words: a feature turns on others.
+The compile leaves <dir>/empty.d, its dep-info, which names every file it read
+(tools/check_reads.py).
+
+--alone prints `alone <name>` for each of the targets named that is not put in
+that crate, and is built as a target of its own instead: its head has an inner
+attribute that means something only at a crate's root (any but cfg, the lint
+levels, doc, and a cfg_attr of those), or it has a `fn main` of its own. A
+`mod <name>;` line is no reason: rustc looks for the modules of a file taken
+in with #[path] where it looks for a crate root's, beside the file. A
+`harness = false` target is a [[test]] table, with which --split calls
+nothing empty.
 """
+import json
 import os
 import re
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -437,8 +471,171 @@ def same(root, always=()):
     return [t for t in targets(root) if same_code(root, t, crates, always)]
 
 
+# the inner attributes that mean the same at the head of a module as at a crate's
+MODULE_ATTRS = {"cfg", "allow", "expect", "warn", "deny", "forbid", "doc"}
+FN_MAIN = re.compile(r"^(?:pub\s+)?fn\s+main\b", re.M)
+
+
+def module_attr(attr):
+    """True when the inner attribute may stand at the head of a module."""
+    tokens = TOKEN.findall(attr)
+    if not tokens:
+        return False
+    if tokens[0] != "cfg_attr":
+        return tokens[0] in MODULE_ATTRS
+    try:
+        tree, end = parse(tokens, 0)
+    except Unreadable:
+        return False
+    return end == len(tokens) and tree[0] == "cfg_attr" and len(tree[1]) > 1 and \
+        all(a[0] in MODULE_ATTRS for a in tree[1][1:])
+
+
+def alone(path):
+    """True when the target's root file is not taken in as a module (--alone)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except (OSError, ValueError):
+        return True
+    return not all(module_attr(a) for a in head_attributes(text)) or bool(FN_MAIN.search(text))
+
+
+class NoProof(Exception):
+    pass
+
+
+def rustc_flags(root, messages):
+    """The rustc arguments that give the package's test units their cfgs,
+    from cargo's JSON messages: the features cargo resolved, the build
+    script's cfgs, the edition, the debug assertions."""
+    manifest = os.path.realpath(os.path.join(root, "Cargo.toml"))
+    units, scripts, package = set(), {}, None
+    for line in messages:
+        try:
+            m = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(m, dict):
+            continue
+        if m.get("reason") == "build-script-executed":
+            scripts[m["package_id"]] = m["cfgs"]
+        elif m.get("reason") == "compiler-artifact" and m["profile"]["test"] and \
+                os.path.realpath(m["manifest_path"]) == manifest:
+            package = m["package_id"]
+            units.add((tuple(sorted(m["features"])), m["target"]["edition"], m["profile"]["debug_assertions"]))
+    if len(units) != 1:
+        raise NoProof("cargo's messages name %d feature sets for the test units of %s, not one" % (len(units), manifest))
+    features, edition, assertions = units.pop()
+    flags = ["--edition", edition, "-C", "debug-assertions=%s" % ("on" if assertions else "off")]
+    for cfg in ['feature="%s"' % f for f in features] + scripts.get(package, []):
+        flags += ["--cfg", cfg]
+    # the flags cargo adds to every unit, which may hold a --cfg
+    encoded = os.environ.get("CARGO_ENCODED_RUSTFLAGS")
+    return flags + ([f for f in encoded.split("\x1f") if f] if encoded is not None
+                    else os.environ.get("RUSTFLAGS", "").split())
+
+
+def error_files(span):
+    """The files an error's span names, those of the macro uses it came
+    through included."""
+    while span:
+        yield os.path.realpath(span["file_name"])
+        span = (span.get("expansion") or {}).get("span")
+
+
+def compile_modules(out, files, flags):
+    """Compiles the crate that has each of `files` (name -> root file) as a
+    module: (what is wrong with a target, by name; the first error when the
+    crate did not compile, or None)."""
+    names = sorted(files)
+    lib, exe = os.path.join(out, "lib.rs"), os.path.join(out, "empty")
+    with open(lib, "w", encoding="utf-8") as f:
+        f.write("// Made by tools/check_live_tests.py --prove: the test targets it calls empty.\n")
+        for i, n in enumerate(names):
+            f.write("#[path = %s]\nmod m%d;\n" % (json.dumps(os.path.realpath(files[n]), ensure_ascii=False), i))
+    cmd = [os.environ.get("RUSTC") or "rustc", "--test", "--crate-name", "empty_targets", *flags, "--cap-lints", "allow",
+           "--error-format=json", "-C", "debuginfo=0", "--emit=dep-info=%s.d,link=%s" % (exe, exe), lib]
+    try:
+        build = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
+    except OSError as e:
+        raise NoProof("%s: %s" % (cmd[0], e))
+    wrong, first = {}, None
+    if build.returncode != 0:
+        by_file = {os.path.realpath(files[n]): n for n in names}
+        for line in build.stderr.split("\n"):
+            try:
+                m = json.loads(line)
+            except ValueError:
+                continue
+            if m.get("level", "").startswith("error"):
+                first = first or m["message"]
+                for span in m["spans"]:
+                    for path in error_files(span) if span["is_primary"] else ():
+                        if path in by_file:
+                            wrong.setdefault(by_file[path], "it holds code that is compiled here: error: %s" % m["message"])
+        return wrong, first or "rustc exited %d: %s" % (build.returncode, build.stderr.strip()[-500:])
+    listed = subprocess.run([exe, "--list", "--format", "terse"], capture_output=True, text=True, errors="replace")
+    os.remove(exe)
+    if listed.returncode != 0:
+        raise NoProof("%s --list exited %d: %s" % (exe, listed.returncode, listed.stderr.strip()[-500:]))
+    tests = {}
+    for line in listed.stdout.split("\n"):
+        m = re.fullmatch(r"m(\d+)::(.*): (?:test|benchmark)", line)
+        if m:
+            tests.setdefault(names[int(m.group(1))], []).append(m.group(2))
+        elif line.strip():
+            raise NoProof("%s --list printed %r" % (exe, line))
+    return {n: "it holds %d test(s): %s" % (len(t), ", ".join(t[:3]) + (", ..." if len(t) > 3 else ""))
+            for n, t in tests.items()}, None
+
+
+def prove(out, files, flags):
+    """What is wrong with each target of `files` that is not empty, by name;
+    empty when each of them is."""
+    wrong, error = compile_modules(out, files, flags)
+    if wrong or error is None:
+        return wrong
+    # an error in none of the root files: whose it is, by halves; first
+    # that the compiler builds the crate with no module at all
+    if not files or compile_modules(out, {}, flags)[1] is not None:
+        raise NoProof("the crate does not compile: %s" % error)
+    names = sorted(files)
+    if len(names) == 1:
+        return {names[0]: "it holds code that is compiled here: error: %s" % error}
+    half = len(names) // 2
+    for part in (names[:half], names[half:]):
+        wrong.update(prove(out, {n: files[n] for n in part}, flags))
+    if not wrong:
+        raise NoProof("the crate does not compile, and each half of it does: %s" % error)
+    return wrong
+
+
+def prove_main(root, out, names):
+    try:
+        flags = rustc_flags(root, sys.stdin)
+        os.makedirs(out, exist_ok=True)
+        wrong = prove(out, {n: root_file(root, n) for n in names}, flags)
+    except NoProof as e:
+        sys.stderr.write("check_live_tests.py: --prove: %s\n" % e)
+        return 2
+    for n in sorted(wrong):
+        print("wrong %s %s" % (n, " ".join(wrong[n].split())))
+    return 1 if wrong else 0
+
+
 def main(argv):
     args = argv[1:]
+    if args[:1] in (["--alone"], ["--prove"]):
+        names = args[1:] if args[0] == "--alone" else args[2:]
+        if names and not any(a.startswith("-") for a in args[1:]):
+            root = os.environ.get("YAKOGL_LIVE_TESTS_ROOT", ROOT)
+            if args[0] == "--prove":
+                return prove_main(root, args[1], names)
+            for t in names:
+                if alone(root_file(root, t)):
+                    print("alone %s" % t)
+            return 0
     if args[:1] == ["--same"] and all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_-]*", a) for a in args[1:]):
         for t in same(os.environ.get("YAKOGL_LIVE_TESTS_ROOT", ROOT), args[1:]):
             print("same %s" % t)
