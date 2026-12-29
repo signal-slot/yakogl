@@ -219,11 +219,16 @@ test_tree_key() {
 # A row that names a package, a target or `--all-features` is left as it is,
 # and so is every row when the tool cannot tell.
 #
-# YAKOGL_CHECK_EMPTY_TARGETS=prove (the gate's run on main, gate.yml) builds
-# and runs every target as before and requires of each one the tool calls
-# empty that it ran no test (cargo_test, below): the proof of the tool on
-# the real tree, once a day, so a wrong reading leaves a test unrun on pull
-# requests for a day at most and never silently.
+# YAKOGL_CHECK_EMPTY_TARGETS=prove (the gate's run on main, gate.yml) checks
+# each target the tool calls empty with rustc: the proof of the tool on the
+# real tree, once a day, so a wrong reading leaves a test unrun on pull
+# requests for a day at most and never silently. The live targets are built as
+# above; the empty ones are the modules of one generated crate, compiled with
+# the features cargo resolved for the row, which must list no test
+# (proved_targets; cargo_test, below; tools/check_live_tests.py --prove). A
+# target per file cost a compile, a link and a process each to say the same.
+# A file that cannot be a module (--alone) is still built as a target and must
+# run no test (empty_targets).
 #
 # cargo_test's leave_targets (`--leave`) are left out as well: targets whose
 # code is the same in every feature set, which an earlier whole-suite row of
@@ -231,12 +236,14 @@ test_tree_key() {
 # --same). Not in the prove mode: the run on main builds and runs them in
 # every row.
 #
-# Reads and rewrites cargo_test's cargo_args; sets its empty_targets.
+# Reads and rewrites cargo_test's cargo_args; sets its empty_targets and
+# proved_targets.
 EMPTY_TARGETS_MODE=${YAKOGL_CHECK_EMPTY_TARGETS:-skip}
 live_test_targets() {
-  local a prev="" features="" whole=all split t n=0 left=0
+  local a prev="" features="" whole=all split t n=0 left=0 alone called leave=${leave_targets-}
   local -a kept=() default=()
   empty_targets=
+  proved_targets=
   for a in "${cargo_args[@]}"; do
     if [ "$prev" = features ]; then
       features="$features,$a"
@@ -259,23 +266,36 @@ live_test_targets() {
   done
   split=$(python3 -I tools/check_live_tests.py --split "${default[@]+"${default[@]}"}" "${features#,}" 2>/dev/null) || return 0
   empty_targets=$(printf '%s\n' "$split" | sed -n 's/^empty //p' | tr '\n' ' ')
-  [ -n "$empty_targets" ] || [[ ${leave_targets-} == *[![:space:]]* ]] || return 0
-  if [ "$EMPTY_TARGETS_MODE" = prove ]; then
-    [ -z "$empty_targets" ] ||
-      echo "       every target is built; $(wc -w <<< "$empty_targets") must run no test (tools/check_live_tests.py, YAKOGL_CHECK_EMPTY_TARGETS=prove)" >&3
-    return 0
-  fi
+  called=$(wc -w <<< "$empty_targets")
+  # nothing is left to an earlier row on main
+  [ "$EMPTY_TARGETS_MODE" != prove ] || leave=
+  [ -n "$empty_targets" ] || [[ $leave == *[![:space:]]* ]] || return 0
   [ "$whole" = all ] && kept+=(--lib)
   for t in $(printf '%s\n' "$split" | sed -n 's/^live //p'); do
-    case " ${leave_targets-} " in *" $t "*) left=$((left + 1)); continue ;; esac
+    case " $leave " in *" $t "*) left=$((left + 1)); continue ;; esac
     kept+=(--test "$t")
     n=$((n + 1))
   done
+  if [ "$EMPTY_TARGETS_MODE" = prove ]; then
+    # when the tool cannot say which files are no modules, none is taken as one
+    # shellcheck disable=SC2086  # the targets are words
+    alone=$(python3 -I tools/check_live_tests.py --alone $empty_targets) || alone=$(printf 'alone %s\n' $empty_targets)
+    alone=$(printf '%s\n' "$alone" | sed -n 's/^alone //p' | tr '\n' ' ')
+    for t in $empty_targets; do
+      case " $alone" in *" $t "*) kept+=(--test "$t"); n=$((n + 1)) ;; *) proved_targets+="$t " ;; esac
+    done
+    # `--tests` with no target left: every target is built, as below
+    if [ "$whole" = tests ] && [ "$n" -eq 0 ]; then proved_targets=; return 0; fi
+    empty_targets=$alone
+    echo "       $n target(s) of tests/ built; $called are called empty in ${features#,}: $(wc -w <<< "$proved_targets") to be proved in one crate, $(wc -w <<< "$alone") that cannot be its modules built and to run no test (tools/check_live_tests.py, YAKOGL_CHECK_EMPTY_TARGETS=prove)" >&3
+    cargo_args=("${kept[@]}")
+    return 0
+  fi
   # `--tests` with no target left has no spelling: the row stays as it was
   if [ "$whole" = tests ] && [ "$n" -eq 0 ]; then return 0; fi
-  echo "       $n target(s) of tests/ built; $(wc -w <<< "$empty_targets") hold no code in ${features#,} (tools/check_live_tests.py)" >&3
+  echo "       $n target(s) of tests/ built; $called hold no code in ${features#,} (tools/check_live_tests.py)" >&3
   [ "$left" -eq 0 ] ||
-    echo "       $left target(s) left to an earlier row of the run: their code is the same in every feature set (tools/check_live_tests.py --same): ${leave_targets# }" >&3
+    echo "       $left target(s) left to an earlier row of the run: their code is the same in every feature set (tools/check_live_tests.py --same): ${leave# }" >&3
   empty_targets=
   cargo_args=("${kept[@]}")
 }
@@ -328,7 +348,7 @@ cargo_test() {
     [ "$prev_t" = --test ] && named_tests+="$ca "
     prev_t=$ca
   done
-  local empty_targets=
+  local empty_targets= proved_targets=
   live_test_targets
   local runner=libtest
   [ "$libtest_only" -eq 0 ] && [ "${#harness[@]}" -eq 0 ] && [ -n "$NEXTEST_VERSION" ] && runner=nextest
@@ -346,6 +366,27 @@ cargo_test() {
     row_phase build "$t_build"
     return 1
   }
+  # The targets called empty, in one crate (live_test_targets). Its lines
+  # `wrong <target> <why>` are failures of the row, with the binaries' below;
+  # so is a proof that could not be made. Its dep-info names the files it
+  # read, for the reads record: rustc is traced too, as a unit cargo builds.
+  local failed=() proved=0
+  if [ -n "$proved_targets" ]; then
+    local proof proof_rc t_proof=${EPOCHREALTIME/,/.} proof_dir=$PWD/$TEST_RUN/empty/$row
+    proved=$(wc -w <<< "$proved_targets")
+    # shellcheck disable=SC2086  # the targets are words
+    proof=$(printf '%s\n' "$listing" | python3 -I tools/check_live_tests.py --prove "$proof_dir" $proved_targets 2>&1)
+    proof_rc=$?
+    if [ "$proof_rc" -eq 0 ]; then
+      awk -v a="$t_proof" -v b="${EPOCHREALTIME/,/.}" -v n="$proved" 'BEGIN { printf "       %d target(s) proved to hold no test, in one crate: %.1fs\n", n, b - a }' >&3
+    else
+      mapfile -t failed < <(printf '%s\n' "$proof" |
+        sed -n 's/^wrong \([^ ]*\) \(.*\)$/\1 (test): tools\/check_live_tests.py calls it empty in this feature set and \2/p')
+      [ "$proof_rc" -eq 1 ] && [ "${#failed[@]}" -gt 0 ] ||
+        failed+=("of the $proved targets called empty: the proof that they hold no test could not be made: $proof")
+    fi
+    [ -z "$READS_DIR" ] || [ -z "${ROW_SEQ-}" ] || echo "d $proof_dir/empty.d" >> "$READS_DIR/deps/$ROW_SEQ"
+  fi
   row_phase build "$t_build"
   local t_tests=${EPOCHREALTIME/,/.}
   # executable, package directory, target name, kind, source path; cargo's order
@@ -479,7 +520,7 @@ for line in sys.stdin:
     done <<< "$bins"
     wait
   fi
-  local failed=() rc_i
+  local rc_i
   for ((i = 1; i <= ${#labels[@]}; i++)); do
     if [ "${states[i - 1]}" = cached ]; then
       echo "     Running ${labels[i - 1]}: not run, its log from main"
@@ -523,7 +564,7 @@ for line in sys.stdin:
     awk -v a="$t_order" -v b="${EPOCHREALTIME/,/.}" -v n="$ordered" 'BEGIN { printf "order  %d binaries in other orders: %.1fs\n", n, b - a }' >&3
   row_phase tests "$t_tests"
   if [ "${#failed[@]}" -gt 0 ]; then
-    printf 'cargo_test: %d of %d test binaries failed:\n' "${#failed[@]}" "${#labels[@]}"
+    printf 'cargo_test: %d of %d test binaries failed:\n' "${#failed[@]}" "$((${#labels[@]} + proved))"
     printf '  FAILED binary %s\n' "${failed[@]}"
     return 1
   fi

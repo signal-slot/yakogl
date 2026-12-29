@@ -407,10 +407,10 @@ jobs:
         if: steps.seen.outputs.run == 'true' && github.event_name != 'pull_request' && github.event_name != 'push'
         # A pull request's whole-suite test rows build only the test targets
         # that hold code in the row's feature set (tools/check.sh,
-        # live_test_targets). This run builds and runs every target and
-        # requires each one tools/check_live_tests.py calls empty to run no
-        # test: the proof of that reading on the real tree (docs/ci.md,
-        # section 6).
+        # live_test_targets). This run also compiles the files
+        # tools/check_live_tests.py calls empty, as the modules of one crate
+        # per row, and requires that it holds no test: the proof of that
+        # reading on the real tree (docs/ci.md, section 6.3).
         # On main it also records the files each row reads
         # (YAKOGL_CHECK_READS_RECORD), the record a pull request's run reads.
         env:

@@ -1254,10 +1254,16 @@ line), a `tools/*_selftest.sh` the map did not know in 102 (alone in 52),
   the 967 of the V3D row: about
   0.2 s of build and 7.2 MB each (with debug info), and one process each
   to list and run. The run on main (`gate.yml`,
-  `YAKOGL_CHECK_EMPTY_TARGETS=prove`) still builds and runs every target
-  and fails when one the tool calls empty ran a test, so a wrong reading
-  is found within a day and leaves a test unrun on pull requests until
-  then. In the three measured builds of the row above, none of the 595
+  `YAKOGL_CHECK_EMPTY_TARGETS=prove`) proves the reading with rustc, so a
+  wrong one is found within a day and leaves a test unrun on pull requests
+  until then. It builds the live targets, and takes the files the tool calls
+  empty as the modules of one generated crate (`#[path]`,
+  `tools/check_live_tests.py --prove`), compiled with the features cargo
+  resolved for the row: rustc evaluates each file's own `#![cfg(...)]`, so the
+  crate must list no test, and a file wrongly called empty fails the row by
+  name, by its tests or by a compile error. A file that cannot be a module
+  (an inner attribute only a crate's root may have, a `fn main`) is built as
+  a target of its own and must run no test. In the three measured builds of the row above, none of the 595
   targets it calls empty ran a test and each of the other 347 ran at least
   one.
 

@@ -2,20 +2,25 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """Self-test of tools/check_live_tests.py and of the arguments tools/check.sh
-makes from it (live_test_targets). No build: stand-in trees under TMPDIR for
-the tool, and `tools/check.sh --live-test-args` on this tree for the gate.
+makes from it (live_test_targets): stand-in trees under TMPDIR for the tool,
+and `tools/check.sh --live-test-args` on this tree for the gate, neither of
+which builds. The proof of the empty targets (--prove, and cargo_test's use of
+it) is run on a stand-in package of a few lines with no dependency.
 No row names this file: the gate runs it as one of the self-tests
 tools/check_selftests.py lists.
 """
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import check_live_tests as live  # noqa: E402
+import check_reads  # noqa: E402
 
 fails = 0
 checks = 0
@@ -332,10 +337,10 @@ for feats in ("host-test,gpu-vivante,shaderc-online", "host-test,gpu-powervr"):
     rc, got = gate_args(*head, "--tests")
     check("check.sh, --tests of %s: the live targets in its place" % feats, got,
           head + [x for t in names for x in ("--test", t)] if gone else head + ["--tests"])
-    # on main: nothing is left out, and the empty ones are to be proved
     rc, got = gate_args(*head, mode="prove")
-    check("check.sh, prove: the arguments as given", got[:3], head)
-    check("check.sh, prove: the empty targets are named", got[3:], ["prove: " + " ".join(gone) + " "] if gone else [])
+    # on main: the live targets are built, the empty ones are for the one crate
+    check("check.sh, prove: the library and the live targets, and the empty ones named", got,
+          want + ["one crate: " + " ".join(gone) + " "] if gone else head)
     check("live and empty are the targets of the fixture tests/", sorted(names + gone), real)
     # --leave: the targets an earlier row runs are not built, the others are
     for left in names:
@@ -343,13 +348,145 @@ for feats in ("host-test,gpu-vivante,shaderc-online", "host-test,gpu-powervr"):
         check("check.sh, a whole-suite row of %s leaving %s" % (feats, left), got,
               head + ["--lib"] + [x for t in names if t != left for x in ("--test", t)])
     rc, got = gate_args("--leave", " ".join(names), *head, mode="prove")
-    check("check.sh, prove: nothing is left out", got[:3], head)
+    check("check.sh, prove: no live target is left out", got[:len(want)], want if gone else head)
     rc, got = gate_args("--leave", "", *head)
     check("check.sh, an empty --leave", got, want if gone else head)
 # This tree has feature-gated tests: a reading that left none out would pass
 # every check above while the rows built everything.
 check("fixture tree: a GPU's row leaves targets out",
       len(live.split(GATE_ROOT, "host-test,gpu-powervr", False)[1]) > 0, True)
+# The proof of the empty targets, through cargo_test itself: a stand-in
+# package whose tools/ is this tree's, with a check_live_tests.py that calls
+# the targets of MISCALL empty whatever their cfg says (the wrong reading).
+PROOF_MANIFEST = """[package]
+name = "x"
+version = "0.0.0"
+edition = "2021"
+[features]
+a = []
+b = []
+wide = ["a"]
+[workspace]
+"""
+PROOF_FILES = {
+    "Cargo.toml": PROOF_MANIFEST,
+    "src/lib.rs": "pub fn f() {}\n",
+    "tests/live_a.rs": '#![cfg(feature = "a")]\n#[test]\nfn runs() {}\n',
+    # empty without b: what the crate may take in as a module, code that
+    # would not compile here included
+    "tests/empty_plain.rs": '//! doc\n#![allow(dead_code)]\n#![cfg(feature = "b")]\n#[test]\nfn t() {}\n',
+    "tests/empty_mods.rs": '#![cfg(feature = "b")]\nmod helper;\nmod gone;\nuse nosuch::y;\n#[test]\nfn t() {}\n',
+    "tests/empty_dir/main.rs": '#![cfg(feature = "b")]\nmod part;\n',
+    "tests/empty_dir/part.rs": "#[test]\nfn t() {}\n",
+    # empty without b, and no module: built as targets of their own
+    "tests/alone_attr.rs": '#![cfg(feature = "b")]\n#![recursion_limit = "200"]\n#[test]\nfn t() {}\n',
+    "tests/alone_main.rs": '#![cfg(feature = "b")]\nfn main() {}\n',
+    "tests/helper/mod.rs": "pub fn h() {}\n",
+    "tests/broken/mod.rs": "pub fn h() { nosuch::y() }\n",
+}
+MISCALLING = """import os, sys
+sys.path.insert(0, %r)
+import check_live_tests as live
+dead = live.dead
+miscall = os.environ.get("MISCALL", "").split()
+live.dead = lambda path, feats: os.path.basename(path)[:-3] in miscall or dead(path, feats)
+sys.exit(live.main(sys.argv))
+""" % HERE
+# cargo_test alone, with keys that no cache is asked for
+PROOF_ROW = """set -u
+TEST_RUN=build/run READS_DIR=${READS_DIR-} ORDER_TARGETS= ORDER_ONE=1 ORDER_THREADS=1
+mkdir -p build
+. tools/gate/cargo.sh
+. tools/gate/tests.sh
+test_env_key() { printf '%064d\\n' 0; }
+test_tree_key() { printf '%064d\\n' 0; }
+cargo_test "$@"
+"""
+
+
+def proof_row(tmp, files=None, miscall="", features="a", reads=False):
+    """cargo_test in the prove mode on the stand-in package: (exit, output,
+    the package's directory)."""
+    root = os.path.realpath(tempfile.mkdtemp(dir=tmp))
+    for rel, text in dict(PROOF_FILES, **(files or {}), **{"tools/check_live_tests.py": MISCALLING}).items():
+        os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+        with open(os.path.join(root, rel), "w") as f:
+            f.write(text)
+    os.makedirs(os.path.join(root, "tools", "gate"))
+    for part in ("cargo.sh", "tests.sh"):
+        shutil.copy(os.path.join(HERE, "gate", part), os.path.join(root, "tools", "gate"))
+    e = dict(os.environ, YAKOGL_LIVE_TESTS_ROOT=root, YAKOGL_CHECK_EMPTY_TARGETS="prove", MISCALL=miscall,
+             CARGO_TARGET_DIR=os.path.join(root, "target"), YAKOGL_TEST_OK=os.path.join(root, "ok"),
+             YAKOGL_CHECK_NEXTEST="0", GIT_CEILING_DIRECTORIES=os.path.dirname(root), CARGO_NET_OFFLINE="true")
+    for name in ("YAKOGL_CHECK_RECORD", "ROW_SEQ", "ROWS_ABS", "READS_DIR", "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"):
+        e.pop(name, None)
+    if reads:
+        os.makedirs(os.path.join(root, "reads", "deps"))
+        e.update(READS_DIR=os.path.join(root, "reads"), ROW_SEQ="7", ROWS_ABS=root)
+    out = subprocess.run(["bash", "-c", PROOF_ROW, "row", "--no-default-features", "--features", features],
+                         cwd=root, env=e, capture_output=True, text=True)
+    return out.returncode, out.stdout + out.stderr, root
+
+
+def failed_of(out):
+    return sorted(x.split()[2] for x in out.split("\n") if x.startswith("  FAILED binary "))
+
+
+# name -> (proof_row's arguments, the targets the row must fail for)
+PROOFS = {
+    "every target called empty is": (dict(reads=True), []),
+    "a live file": (dict(miscall="live_a"), ["live_a"]),
+    # `wide` turns `a` on: cargo says so, the row's words do not
+    "a live file, by a feature another turns on": (dict(miscall="live_a", features="wide"), ["live_a"]),
+    "a live file that uses the library": (
+        dict(miscall="uses_lib", files={"tests/uses_lib.rs": "#[test]\nfn t() { x::f() }\n"}), ["uses_lib"]),
+    "a live file whose helper alone does not compile": (
+        dict(miscall="by_helper", files={"tests/by_helper.rs": "mod broken;\n#[test]\nfn t() {}\n"}), ["by_helper"]),
+    "two live files": (
+        dict(miscall="live_a live_c", files={"tests/live_c.rs": "mod helper;\n#[test]\n#[ignore]\nfn t() {}\n"}),
+        ["live_a", "live_c"]),
+    "a live file that cannot be a module": (
+        dict(miscall="live_main", files={"tests/live_main.rs": "#[test]\nfn t() {}\nfn main() {}\n"}), ["live_main"]),
+}
+with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR") or None) as tmp:
+    with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
+        runs = {k: pool.submit(proof_row, tmp, **kw) for k, (kw, _) in PROOFS.items()}
+    for label, (_, want) in PROOFS.items():
+        rc, out, root = runs[label].result()
+        check("proof, %s: exit (%s)" % (label, out if rc != bool(want) else ""), rc, 1 if want else 0)
+        check("proof, %s: the targets that fail the row" % label, failed_of(out), want)
+        check("proof, %s: a file that cannot be a module is a target of its own" % label,
+              all("Running %s (test)" % t in out for t in ("alone_attr", "alone_main")), True)
+        check("proof, %s: an empty file that can is not" % label,
+              any("Running %s (test)" % t in out for t in ("empty_plain", "empty_mods", "empty_dir")), False)
+        check("proof, %s: nothing is written into tests/" % label, sorted(os.listdir(os.path.join(root, "tests"))),
+              sorted({f.split("/")[1] for f in {**PROOF_FILES, **(PROOFS[label][0].get("files") or {})}
+                      if f.startswith("tests/")}))
+    # the reads record is given the files the proof read, by its dep-info
+    root = runs["every target called empty is"].result()[2]
+    sources = check_reads.depinfo(os.path.join(root, "reads", "deps", "7"), root)[0]
+    for rel in ("tests/empty_plain.rs", "tests/empty_mods.rs", "tests/empty_dir/main.rs", "tests/alone_attr.rs"):
+        check("proof: the reads record has %s" % rel, os.path.join(root, rel) in sources, True)
+    # a proof that cannot be made is exit 2, never a pass
+    prove = [sys.executable, "-I", os.path.join(HERE, "check_live_tests.py"), "--prove", os.path.join(root, "p")]
+    unit = ('{"reason": "compiler-artifact", "package_id": "x", "manifest_path": "%s/Cargo.toml", "features": ["a"],'
+            ' "target": {"edition": "2021"}, "profile": {"test": true, "debug_assertions": true}}\n' % root)
+    for label, given, rustc, want in (("cargo's messages name no test unit", "", None, 2),
+                                      ("no rustc", unit, os.path.join(root, "nosuch"), 2),
+                                      ("a rustc that fails", unit, "false", 2),
+                                      ("the control", unit, None, 0)):
+        e = dict(os.environ, YAKOGL_LIVE_TESTS_ROOT=root)
+        e.pop("RUSTC", None)
+        if rustc:
+            e["RUSTC"] = rustc
+        got = subprocess.run(prove + ["empty_plain"], input=given, env=e, capture_output=True, text=True)
+        check("--prove, %s: exit (%s)" % (label, got.stderr), got.returncode, want)
+for attr, want in (('cfg(feature = "a")', True), ("allow(dead_code)", True), ('doc = "x"', True),
+                   ('cfg_attr(feature = "a", allow(dead_code), expect(unused))', True),
+                   ('cfg_attr(feature = "a", no_std)', False), ("no_std", False), ("feature(test)", False),
+                   ("cfg_attr(", False)):
+    check("#![%s] may head a module" % attr, live.module_attr(attr), want)
+
 # a row that names its package, its targets or every feature is left alone
 for row in (["-p", "yakogl-tools"],
             ["--no-default-features", "--features", "host-test,gpu-powervr", "--test", "sha256"],
