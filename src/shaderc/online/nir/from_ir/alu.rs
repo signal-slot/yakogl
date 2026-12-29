@@ -38,6 +38,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
         /* the copy of a folded index, made before its step (folded_index.rs) */
         self.folded_index_copy(v)?;
+        /* a call that is an assignment of its own: the matrix products of
+         * its arguments ahead of it, then what it is made of */
+        if matches!(self.chain[i], Chain::Kept { .. }) && self.holder.rows().iter().any(|r| r.1 .0 == v.0) {
+            self.held_products(v)?;
+            self.deferred(v)?;
+        }
         let mark = self.mark(self.b.cursor);
         match self.chain[i] {
             Chain::Graft(_)
@@ -149,7 +155,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                         self.chain[k] = Chain::GraftRead(graft.get());
                         self.instr(ValueId(k as u32))?;
                     }
-                } else if matches!(self.chain[k], Chain::Root(_)) && self.holder.get(k).is_some_and(|h| h.0 == v.0) {
+                } else if (matches!(self.chain[k], Chain::Root(_)) && self.holder.get(k).is_some_and(|h| h.0 == v.0))
+                    || self.chain[k] == (Chain::Kept { store: v.0 })
+                {
                     self.read_temporary(k, self.flat(k))?;
                 }
             }
@@ -183,11 +191,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     let made = self.call(c)?;
                     /* a built-in inside a condition's expression (cf.rs) */
                     let made = self.cond_retval(v, made)?;
+                    let made = self.kept_retval(v, made)?;
                     self.vals[i] = Val { def: made, swz: [0, 1, 2, 3] };
                     return Ok(());
                 }
                 let made = self.alu(v, a, s)?;
                 let made = self.cond_retval(v, made)?;
+                let made = self.kept_retval(v, made)?;
                 self.vals[i] = Val { def: made, swz: [0, 1, 2, 3] };
             }
             Op::LoadUniform { .. }
@@ -313,6 +323,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             Op::Tex { .. } | Op::TexSize { .. } => {
                 let made = self.look_up(v)?;
                 let made = self.cond_retval(v, made)?;
+                let made = self.kept_retval(v, made)?;
                 self.vals[i] = Val { def: made, swz: [0, 1, 2, 3] };
             }
             Op::StoreOutput { slot, src } if vars::frag_data_index(m, i).is_some() => {

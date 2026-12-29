@@ -1646,19 +1646,33 @@ pub(super) fn calls_in_conds(m: &Module<'_>, marks: &[u8]) -> Result<(), PassErr
 }
 
 impl<'a> Tx<'_, '_, '_, 'a> {
-    /// The built-in's value `made` of `v` read inside a condition's
-    /// expression ([`calls_in_conds`]): stored in its `<name>_retval`
-    /// (ast_function.cpp's temporary of the call, lower_precision's 16-bit
-    /// `mediump` one for a lowered call, glsl_to_nir's highp otherwise) and
-    /// read back, the condition's operand that read.
-    pub(super) fn cond_retval(&mut self, v: ValueId, made: DefId) -> Result<DefId, PassError> {
-        if self.conds.get(v.0 as usize) != Some(&RETVAL) {
+    /// The built-in's value `made` of `v`, assigned to its `<name>_retval`
+    /// where it is made, when a call or a `?:` follows it in the expression
+    /// ([`Chain::Kept`]); [`Tx::read_temporary`] reads it.
+    pub(super) fn kept_retval(&mut self, v: ValueId, made: DefId) -> Result<DefId, PassError> {
+        let i = v.0 as usize;
+        if !matches!(self.chain[i], Chain::Kept { .. }) {
             return Ok(made);
         }
-        let Some(Origin::Builtin { id, .. }) = self.m.origin_of(v) else { return Ok(made) };
-        if self.uses.get(v.0 as usize) != Some(&1) {
-            return Err(shape("a built-in's call inside an if's condition read more than once (not built)"));
-        }
+        let Some(Origin::Builtin { id, .. }) = self.m.origin_of(v) else {
+            return Err(shape("a look-up ahead of a call that is no built-in"));
+        };
+        let (var, _, _) = self.retval_store(v, id, made)?;
+        self.end_statement()?;
+        self.set_flat(i, var)?;
+        Ok(made)
+    }
+
+    /// The `<name>_retval` of the call `v` of the built-in `id`, assigned
+    /// `made`: the variable, its lanes and their width.
+    fn retval_store(
+        &mut self,
+        v: ValueId,
+        id: crate::shaderc::online::ir::BuiltinId,
+        made: DefId,
+    ) -> Result<(VarId, u8, u8), PassError> {
+        let d = self.b.sh.def(made);
+        let (comps, bits) = (d.comps, d.bits);
         let name = super::builtin_call::builtin_name(id).ok_or(shape("a built-in of no name"))?;
         let mut full = [0u8; 40];
         let tail = b"_retval";
@@ -1669,8 +1683,6 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         full[name.len()..name.len() + tail.len()].copy_from_slice(tail);
         let text = core::str::from_utf8(&full[..name.len() + tail.len()]).map_err(|_| shape("a built-in's name"))?;
         let name = self.arena.alloc_str(text).map_err(oom)?;
-        let d = self.b.sh.def(made);
-        let (comps, bits) = (d.comps, d.bits);
         let (base, precision) =
             if bits == 16 { (BaseType::Float16, 2) } else { (super::int_bool::base_of(self.m, v), super::vars::HIGHP) };
         let var = self.b.sh.var_create(Var {
@@ -1695,6 +1707,23 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             d
         };
         self.store_deref(deref, made, comps, (1 << comps) - 1)?;
+        Ok((var, comps, bits))
+    }
+
+    /// The built-in's value `made` of `v` read inside a condition's
+    /// expression ([`calls_in_conds`]): stored in its `<name>_retval`
+    /// (ast_function.cpp's temporary of the call, lower_precision's 16-bit
+    /// `mediump` one for a lowered call, glsl_to_nir's highp otherwise) and
+    /// read back, the condition's operand that read.
+    pub(super) fn cond_retval(&mut self, v: ValueId, made: DefId) -> Result<DefId, PassError> {
+        if self.conds.get(v.0 as usize) != Some(&RETVAL) {
+            return Ok(made);
+        }
+        let Some(Origin::Builtin { id, .. }) = self.m.origin_of(v) else { return Ok(made) };
+        if self.uses.get(v.0 as usize) != Some(&1) {
+            return Err(shape("a built-in's call inside an if's condition read more than once (not built)"));
+        }
+        let (var, comps, bits) = self.retval_store(v, id, made)?;
         /* the statement comes before the `if`: ahead of the condition's
          * operands made before it (`u < length(c)` reads `u` after it) */
         let Cursor::AfterInstr(store) = self.b.cursor else { return Err(shape("nothing built")) };

@@ -1013,6 +1013,14 @@ fn programs_are_mesa_s(dir: &str) {
     }
 }
 
+/// tools/mali/testdata/v7/graft_place: a local or a built-in's value read
+/// in an expression with a later call or `?:`, which GLSL does not graft
+/// past it (from_ir/glsl_ir.rs `grafts`, `defer_rhs`).
+#[test]
+fn locals_and_built_ins_stay_ahead_of_a_later_call() {
+    programs_are_mesa_s("graft_place");
+}
+
 /// tools/mali/testdata/v7/matrix_element: an element of a uniform array of
 /// matrices in a matrix expression (`v.x * b[0] + v.y * b[i]`, a skinned
 /// vertex), assigned or multiplied by a vector in place

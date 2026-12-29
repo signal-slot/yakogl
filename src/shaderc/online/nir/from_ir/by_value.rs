@@ -49,6 +49,11 @@ impl<'a, T: Copy> ByValue<'a, T> {
         self.rows.as_slice()
     }
 
+    /// What the values have, by value id, to be changed in place.
+    pub(super) fn values_mut(&mut self) -> impl Iterator<Item = &mut T> {
+        self.rows.as_mut_slice().iter_mut().map(|r| &mut r.1)
+    }
+
     /// [`ByValue::get`] in a loop over ascending ids: `next` is the loop's
     /// place in the rows, 0 at its start. Rows may change what they hold
     /// between two calls; none may be added.
