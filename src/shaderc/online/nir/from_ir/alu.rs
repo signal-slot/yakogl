@@ -138,12 +138,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                         self.instr(ValueId(k as u32))?;
                     }
                 } else if matches!(self.chain[k], Chain::Root(_)) && self.holder[k].0 == v.0 {
-                    let var = self.flat[k];
-                    let comps = self.b.sh.var(var).ty.vec;
-                    let at = self.mark(self.b.cursor);
-                    let d = self.b.deref_var(var)?;
-                    self.vals[k] = Val { def: self.load_deref(d, comps)?, swz: [0, 1, 2, 3] };
-                    self.first[k] = self.made_since(at);
+                    self.read_temporary(k, self.flat[k])?;
                 }
             }
         }
