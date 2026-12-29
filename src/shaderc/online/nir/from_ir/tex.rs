@@ -208,6 +208,11 @@ impl LookUp {
         })
     }
 
+    /// The look-up compares with a lane of `P`.
+    fn compares(&self) -> bool {
+        self.op != TexOp::Txs && self.ty.shadow
+    }
+
     /// The first argument that is the level, the bias or the gradients.
     fn level_arg(&self) -> usize {
         match self.op {
@@ -636,9 +641,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     pub(super) fn look_up(&mut self, v: ValueId) -> Result<DefId, PassError> {
         let l = *self.looks.iter().find(|l| l.r == v.0).ok_or(shape("a look-up that was not planned"))?;
         let args = self.m.origin_args_of(l.args);
-        /* a projective look-up reads P twice, a call in P its
-         * `<name>_retval` twice: do_tree_grafting leaves it a statement */
-        if l.proj {
+        /* a look-up that reads P twice, for the coordinate and for the
+         * projector or the comparator, reads the `<name>_retval` of a call
+         * in P twice: do_tree_grafting leaves the call a statement */
+        if l.proj || l.compares() {
             self.retvals_of(args[0])?;
         }
         let mark = self.mark(self.b.cursor);
@@ -672,7 +678,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
          * swizzle(P, MAX2(size, SWIZZLE_Z), 1) (:7864), each of a copy of P */
         for (on, t, lane) in [
             (l.proj, TexSrcType::Projector, l.width.saturating_sub(1)),
-            (l.op != TexOp::Txs && l.ty.shadow, TexSrcType::Comparator, size.max(2)),
+            (l.compares(), TexSrcType::Comparator, size.max(2)),
         ] {
             if on {
                 let p = self.argument(arg(0)?, l.width, lowered)?;
