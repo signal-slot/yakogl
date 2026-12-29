@@ -340,7 +340,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
     let mut words: AVec<'a, (u32, crate::shaderc::online::ir::GlslPrecision)> = AVec::new();
     let half = |l: LocalId| m.local_prec_of(l) == Prec::Medium && m.locals[l.0 as usize].ty.scalar == ScalarType::F32;
     for (k, c) in calls.iter().enumerate() {
-        let (list, at_body, at_tail, at_end) = place(m, c)?;
+        let (list, at_body, at_tail, at_end) = place(m, calls, c)?;
         let params = locals.len() as u32;
         for p in c.params {
             match *p {
@@ -1044,7 +1044,7 @@ pub(super) fn unreturned(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain]) 
 
 /// The place of the call `c`'s nodes: the list that holds them and, in
 /// it, the first node of the body, of the copy back and one past the last.
-fn place(m: &Module<'_>, c: &UserCall<'_>) -> Result<(Range, usize, usize, usize), PassError> {
+fn place(m: &Module<'_>, calls: &[UserCall<'_>], c: &UserCall<'_>) -> Result<(Range, usize, usize, usize), PassError> {
     let mut list = m.body;
     for _ in 0..64 {
         let nodes = m.nodes_of(list);
@@ -1055,7 +1055,9 @@ fn place(m: &Module<'_>, c: &UserCall<'_>) -> Result<(Range, usize, usize, usize
         /* the whole call inside one if or loop: its list */
         if k0 == k1 {
             let (lo, hi) = span(m, &nodes[k0]);
-            let inside = !(c.start <= lo && hi < c.end);
+            /* the call's values may be all an `if` or loop of the
+             * caller holds, beside a jump of the caller's */
+            let inside = !(c.start <= lo && hi < c.end) || callers(m, calls, c, &nodes[k0]);
             match nodes[k0] {
                 Node::If { then_, else_, .. } if inside => {
                     let t = hits(m, m.nodes_of(then_), c.start, c.end).range.is_some();
@@ -1109,6 +1111,50 @@ fn place(m: &Module<'_>, c: &UserCall<'_>) -> Result<(Range, usize, usize, usize
         return Ok((list, at_body.unwrap_or(at_end), at_tail.unwrap_or(at_end), at_end));
     }
     Err(shape("control flow nested deeper than 64"))
+}
+
+/// Whether the `if` or loop `node`, which holds values of the call `c`
+/// alone, is the caller's and not the body's: it holds the start of a body
+/// that keeps its returns ([`Origin::BodyEdge`], which stands in the
+/// body's own list); of a body that keeps none, it holds a jump that
+/// leaves it, which is then not the body's (cf.rs `callers` is this of
+/// the control flow's items).
+fn callers(m: &Module<'_>, calls: &[UserCall<'_>], c: &UserCall<'_>, node: &Node) -> bool {
+    /* a body that starts with a nested call shares its start, and the
+     * edge there is the nested body's, which opens after it */
+    let inner = calls.iter().any(|k| k.body == c.body && k.body < k.tail && k.seq[0] > c.seq[0]);
+    if m.origin_of(ValueId(c.body)) == Some(Origin::BodyEdge) && !inner {
+        has_in(m, node, c.body, c.body + 1)
+    } else {
+        jumps_out(m, calls, node, false)
+    }
+}
+
+/// Whether a list under `node` has a jump out of `node` that no nested
+/// call's body holds (between that body's two edges): a `return`, or a
+/// `break` or `continue` outside the loops under `node` (`in_loop`).
+fn jumps_out(m: &Module<'_>, calls: &[UserCall<'_>], node: &Node, in_loop: bool) -> bool {
+    let list = |r: Range, in_loop: bool| {
+        let mut depth = 0u32;
+        m.nodes_of(r).iter().any(|n| match *n {
+            Node::Instr(i) if m.origin_of(ValueId(i.0)) == Some(Origin::BodyEdge) => {
+                if calls.iter().any(|k| k.body == i.0) {
+                    depth += 1;
+                } else {
+                    depth = depth.saturating_sub(1);
+                }
+                false
+            }
+            Node::Return => depth == 0,
+            Node::Break | Node::Continue => depth == 0 && !in_loop,
+            _ => depth == 0 && jumps_out(m, calls, n, in_loop),
+        })
+    };
+    match *node {
+        Node::If { then_, else_, .. } => list(then_, in_loop) || list(else_, in_loop),
+        Node::Loop { body, .. } => list(body, true),
+        _ => false,
+    }
 }
 
 /// [`hits`]'s answer: the first and last node of a list that hold a value

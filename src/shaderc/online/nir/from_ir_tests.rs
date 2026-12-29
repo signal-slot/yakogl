@@ -2537,6 +2537,7 @@ fn the_classifier_counts_the_committed_pairs() {
                         | Origin::IndexStore
                         | Origin::LaneStore
                         | Origin::NoReturn
+                        | Origin::BodyEdge
                         | Origin::Whole { .. }
                         | Origin::BuiltinConstant { .. }
                         | Origin::FoldedIndex { .. }
