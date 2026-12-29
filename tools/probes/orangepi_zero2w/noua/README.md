@@ -134,6 +134,8 @@ one it reads the RTC and returns.
 | `zephyr.bin` missing or unreadable | The script turns the watchdog off and Linux boots in the same boot. The reader says so. |
 | The image hangs before it arms the watchdog | U-Boot's arming is still running: a reset within 16 s, then Linux. |
 | The image hangs or faults later | The watchdog resets the SoC 16 s after the image's boot, or after the main loop's last feed. A fault leaves its dump in the log and has the GPU powered off first. |
+| The GPU's job interrupt storms, or a job runs when the image ends | The image masks the interrupt after 64 with nothing to do; a storm that keeps the main loop from running ends at the watchdog. The end of the run stops the job before the GPU is off, and the SoC's reset takes what is left. |
+| The image's read of the PMIC stops half way | Each step ends after 1 ms and the image goes on at 216 MHz. If the PMIC still holds the bus's data line after a reset, the SPL cannot reach it and the CPU stays at 408 MHz: **a power cycle by hand**. |
 | The watchdog's reset does not work | **A power cycle by hand.** `arm wdt` tests this before any image runs. |
 | U-Boot itself hangs before the arming (a few register writes) | A power cycle by hand. |
 | The devicetree node stops Linux from booting | A power cycle: it clears the RTC words, and the node is only added while word 6 is set. |
@@ -222,19 +224,27 @@ Do the steps in order; each one's failure says what not to do next.
    bring-up. Without a verdict, the step is the one that hung.
    From here on the log also has `GPU off rc 0: JS_STATE ... -> 0x0` and
    `halted`. Not so: stop before the next image.
-9. **`opi_gpu_tri`**, two builds, one per run, the second only after the first
-   passed: `-DCONFIG_OPI_GPU_TRI_LAST_STAGE=3`, then `4` (the default);
-   `judge tri3 run` and so on. Expect `stage 3 PASS` (`4`), `GPU off rc 0`
-   and `VERDICT: the image reports PASS`. The step's first digit from 31 on is
-   the stage; the table below reads a failure.
+9. **`opi_gpu_tri`**, three builds, one per run, each only after the one before
+   passed: `-DCONFIG_OPI_GPU_TRI_LAST_STAGE=3`, `4`, then `5` (the default);
+   `judge tri3 run` and so on. Expect `stage 3 PASS` (`4`, `5`), `GPU off rc 0`
+   and `VERDICT: the image reports PASS`. The
+   step's first digit from 31 on is the stage; the table below reads a failure.
 10. **The HDMI output**, four images, one run each, the next only after the one
    before passed: `opi_disp_census`, `opi_disp_link`, `opi_disp_pattern`,
    `opi_disp_bars` (then the same with `-DCONFIG_OPI_DISP_1080P=y`). A capture
    device or a monitor is on the HDMI port before the run. "Reading
    `opi_disp_*`" below has what to expect. Each needs `display off rc 0` and
    `halted` in its log before the next.
-11. **Runs longer than 16 s**, no GPU and no display; both before the first
-   image that sets a lifetime.
+11. **The triangle on the HDMI output**, after `opi_gpu_tri` and
+   `opi_disp_bars` passed: `opi_gpu_tri_hdmi`; then, if wanted, with
+   `-DCONFIG_OPI_DISP_1080P=y` and `-DCONFIG_OPI_TRI_HDMI_COPY=y`. "Reading
+   `opi_gpu_tri_hdmi`" below has what to expect. It needs `display off rc 0`,
+   `GPU off rc 0` and `halted` in its log before the next.
+12. **GL on the HDMI output**, after `opi_gpu_tri_hdmi` passed: `opi_gl_tri`.
+   "Reading `opi_gl_tri`" below has what to expect. It needs `display off
+   rc 0`, `GPU off rc 0` and `halted` in its log before the next.
+13. **Runs longer than 16 s**, no GPU and no display; both before the first
+   image that sets a lifetime (steps 14 and later).
    - `opi_wdt_life`, `judge life run`: a line a second to `39 s`, `lifetime
      over, at 40...`, `PASS: counted to 39 s of 40`, `halted`. Linux is back 16 s
      after that plus its boot. `lifetime over` missing, and the last line at
@@ -243,11 +253,13 @@ Do the steps in order; each one's failure says what not to do next.
      then `2 +N ms` lines that break off near 16000. The reader says `the main
      loop hung on purpose` and PASS. `3 FAIL`: a hang is not reset; stop, an
      image that hangs would need a power cycle.
-12. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
+14. **An animated picture**, after steps 12 and 13: `opi_gl_spin`, `judge spin
+   run`. "Reading `opi_gl_spin`" below has what to expect.
+15. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
    installed: without a token it only reads the RTC. `noua.sh clear` drops the
    last run's words and its reserved memory.
 
-`again` that does not come back in steps 4 to 11: wait one more minute (16 s of
+`again` that does not come back in steps 4 to 15: wait one more minute (16 s of
 watchdog, two boots; and the image's lifetime, when it has one), note what the LEDs and the HDMI output show, then a power cycle by hand. It clears the token and the
 run's words, and Linux boots.
 
@@ -270,6 +282,15 @@ no such failure has been seen on the board.
 | `42 FAIL`, `timed out`, `JS1 STATUS` 0 | The slot never started the job: the affinity, or the shader cores' power. |
 | `42 FAIL`, `timed out`, `JS_STATUS` `ACTIVE` or `TERMINATED` | It started and did not end: the job manager waits for memory. |
 | `43 FAIL`, the cell still `ee` | The job ended and the CPU does not see its store: the GPU's caches were not cleaned, or it wrote elsewhere. |
+| `52 FAIL`, address in `code` | The shaders' page: its execute permission. |
+| `52 FAIL`, address in or after `heap`, or `OOM` | The tiler's memory. |
+| `52 FAIL`, `INSTR_*` or `DATA_INVALID_FAULT` | A shader or a descriptor the GPU refuses, though Linux ran the same bytes: memory the GPU reads differently. |
+| 52 passes, `vertex 0` all 0 | The position program stored nothing the CPU sees. `heap: 0 pages`: the tiler neither. |
+| `53 FAIL`, `TILE_RANGE_FAULT` or an address in `target` | The fragment job's bounds, or the target's mapping. |
+| `54 FAIL`, all `?` | Slot 0 ended and no pixel reached memory. |
+| `54 FAIL`, all `.` | The clear is right, the triangle is missing: the tiler's lists. |
+| `54 FAIL`, `x` in whole blocks | Tiles written back late or partly. |
+| `54 FAIL`, few pixels, by a small number | The triangle is there; shading differs from Linux's run. |
 
 ### Reading `opi_disp_*`
 
@@ -301,3 +322,104 @@ The register lines after `UP` are in the format of
 | A pattern, but black in `opi_disp_bars` | The display engine: SRAM C, its clocks, the layer. |
 | Bars with noise or lines that jump | The display engine does not get its memory in time; compare the underflow count with the pattern's. |
 | Red and blue swapped | The layer's format. |
+
+### Reading `opi_gpu_tri_hdmi`
+
+The display's steps are those above plus 100 (101, 102, 121 to 134, 140 to
+142); the GPU's keep their numbers, 1 to 54. The display comes up first and
+stays on while the GPU works.
+
+On the screen, dark brown (red 64, green 32, blue 0) with a square in the
+middle:
+
+| Build | The square | At 1280x720 | At 1920x1080 |
+|---|---|---|---|
+| in place | the GPU's memory, 64x64 | x 608-671, y 328-391 | x 928-991, y 508-571 |
+| `OPI_TRI_HDMI_COPY` | enlarged 8 or 12 times | x 384-895, y 104-615 | x 576-1343, y 156-923 |
+
+The square is black, then light grey, then the triangle on steel blue
+(64, 128, 192), from about 4 s to 11.4 s of uptime. The triangle's corners, in
+the target's pixels from the square's top left: **red at (6, 5), top left; green
+at (57, 14), right; blue at (24, 56), bottom.** That is
+`tools/mali/panfrost/tri/pf_tri_g31.ppm` upside down (its red corner is at the
+bottom left, its blue one on top), and not mirrored left to right. It is as
+expected: the memory's first line is GL's bottom one, and the flip belongs to
+the draw (`docs/notes/orange-pi-zero-2w-hdmi.md`, "Which way up").
+
+| In the log | What it proves |
+|---|---|
+| `layer: 64x64 at 608,328 from 0x62017000, 256 bytes a line, format 5` | The display reads the GPU's memory (`PA` of `target` in step 31's list), and no other. |
+| `UP at` | The display runs before the GPU is powered. |
+| `stage 5 PASS` | The GPU drew that memory; it is Linux's picture byte for byte. |
+| `the copy at 0x63200000, 0 pixels wrong` | Only with the copy: the framebuffer holds the target. |
+| `again: 0 pixels of the target differ from Linux's` | The memory is still the picture at the end of the hold. |
+
+| On the screen, with a good log | What it points to |
+|---|---|
+| Red and blue swapped, the background dark blue | The output's channel order, not the layer's: the background has no format. |
+| Red and blue swapped, the background brown | The layer's format. |
+| Steel blue missing, brown in its place | The layer's alpha is used although the format has none. |
+| The background black | Neither background word shows beside a layer. |
+| Slanted or repeated pieces | The pitch. |
+| The square stays black or grey | The display engine keeps what it read once, or reads elsewhere. |
+
+### Reading `opi_gl_tri`
+
+The display's steps are those above plus 100; the GL program's are 1 to 6
+(`opi_gl_tri/src/gl_scene.h`): 1 EGL and the GPU's bring-up, 2 the shaders, 3
+the link, which is where they become the GPU's code, 4 buffers and textures, 5
+the draw, 6 its end.
+
+The screen is black, then, at 1280x720: dark teal (0, 64, 72) over the whole
+screen; a rectangle, x 128-1151, y 72-647, whose corners run into each other:
+**blue top left, yellow top right, red bottom left, green bottom right**; in
+its upper left part a black square, x 272-527, y 104-359, with an **orange
+capital F** (255, 128, 0), upright and not mirrored.
+
+| In the log | What it proves |
+|---|---|
+| `glLinkProgram: ok` | The compiler ran on the board and the GL took its program. |
+| `glGetError 0x0`, `kicks 1, lost 0` | One frame, both job chains done. |
+| `0 points wrong`, then the same CRC-32 twice | The picture in memory is the one above, and nothing wrote it while it was held. |
+
+| On the screen, with a good log | What it points to |
+|---|---|
+| Upside down (the F too) | The window surface's flip. |
+| Red and blue swapped | The layer's format. |
+
+### Reading `opi_gl_spin`
+
+The display's steps are 121 to 134; the program's are 1 (EGL, the GPU, the
+shaders), 2 (the animation, 60 s) and 3 (the first frame once more, read back
+and held).
+
+On the screen, at 1280x720 on dark teal (0, 64, 72): a **square of 400 pixels in
+the middle, turning anticlockwise, a turn in 4 s** at 60 frames a second, with a
+bright F on a dark ground, red, green, blue and yellow from corner to corner;
+and a **white bar** as high as the screen that crosses it from left to right in
+2.7 s. The end is the first frame: the F upright and not mirrored, blue top
+left, yellow top right, red bottom left, green bottom right, the bar at the left
+edge. A capture while it turns must show the bar straight: a step in it is a
+torn frame, if the capture card itself does not make one of two.
+
+| In the log | What it proves |
+|---|---|
+| `the first frame is on the screen at ... ms, written at line N` | The TCON's flag came and the layer was added. |
+| `N s: 60 frames, worst 16... us, work W us, lines A-B, late 0`, a line a second | Every refresh showed a new frame. `work` is the longest time a frame took without the wait; `lines` are the TCON's at the writes, close together. |
+| `30 frames, worst 33... us` | `work` is longer than a refresh: every other one is missed. |
+| `late` more than 0 | Something kept the CPU for 100 us in the wait; that frame came one refresh later, whole. |
+| `frame 0 again: 0 points wrong` | The GPU still draws the right picture after the run. |
+
+| In the log | What it points to |
+|---|---|
+| `spin: FAIL` or no first frame, `eglSwapBuffers: FAILED` | The blanking's flag does not come with the interrupts disabled, or the display closed. |
+| Frames above 61 a second | The flag is not taken back by writing 0. |
+
+### Other lines of the GL programs
+
+| In the log | What it points to |
+|---|---|
+| `vdd-gpu-sys not read: rc -5 refusal R detail D` | 1: the bus's clock is not the 24 MHz oscillator. 2: the step in D's second byte (`ip/sunxi_twi.rs`, `Step`) got the status in the first, 0xff for no end. 3: another PMIC. |
+| `osal(mali-jm): kick N LOST` | A chain faulted or took 500 ms. The line has the slot and the fault; the GPU was restarted and the run goes on. |
+| `the interrupt GIVEN UP` in the OSAL's last lines | The job interrupt came again and again with nothing to do. The pictures are right, the frames slower. |
+| `-EIO` and a fault address in the tiler heap | A frame needs more than `YAKOGL_MALI_JM_HEAP_BYTES`. |

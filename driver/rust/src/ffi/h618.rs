@@ -9,8 +9,8 @@
 //! - with `mali`, the G31's identity read with no write
 //!   ([`yd_h618_gpu_ident`]) and the job manager's bring-up: reset, quirk
 //!   writes, L2, shader cores, tiler ([`yd_h618_gpu_probe`];
-//!   gpu::mali::jm::probe), then an address space and a first job
-//!   ([`yd_h618_gpu_tri`]; board::orangepi_zero2w_tri).
+//!   gpu::mali::jm::probe), then an address space, a first job and a
+//!   triangle ([`yd_h618_gpu_tri`]; board::orangepi_zero2w_tri).
 //!
 //! The image hands in where it mapped each block (`device_map`); the
 //! physical addresses are the `YD_H618_*_PHYS` of the header.
@@ -261,9 +261,12 @@ unsafe fn gpu_up_c(
 }
 
 #[cfg(any(feature = "mali", test))]
-mod mali {
+pub(super) mod mali {
     use super::*;
+    use crate::board::orangepi_zero2w_enlarged as enlarged;
+    use crate::board::orangepi_zero2w_frame as frame;
     use crate::board::orangepi_zero2w_tri::{self as tri, Host, Plan};
+    use crate::ffi::h618_display::mode_of;
     use crate::gpu::mali::jm::{self, JmIdent, JmModel, JmProbe, JmStop, PtFormat};
     use crate::gpu::mali::pgtable::{Table, PAGE};
     #[cfg(test)]
@@ -372,7 +375,7 @@ mod mali {
     pub const YD_H618_PROBE_STOP_RESET: u32 = 2;
     pub const YD_H618_PROBE_STOP_POWER: u32 = 3;
 
-    pub(super) fn probe_record(p: &JmProbe, r: Result<JmModel, JmStop>) -> YdH618GpuProbe {
+    pub(in crate::ffi) fn probe_record(p: &JmProbe, r: Result<JmModel, JmStop>) -> YdH618GpuProbe {
         let (stop, refusal, detail) = match r {
             Ok(_) => (YD_H618_PROBE_STOP_NONE, 0, 0),
             Err(JmStop::Unsupported(_)) => (YD_H618_PROBE_STOP_UNSUPPORTED, 0, 0),
@@ -467,7 +470,7 @@ mod mali {
         pub arena_pa: u64,
         /// [`YD_H618_TRI_FORMAT_LPAE`] or [`YD_H618_TRI_FORMAT_AARCH64`].
         pub format: u32,
-        /// 3 or 4: the last stage run.
+        /// 3, 4 or 5: the last stage run.
         pub last_stage: u32,
         /// The step about to run.
         pub step: Option<extern "C" fn(u32)>,
@@ -484,7 +487,7 @@ mod mali {
     /// CPU, and then this names it. Four words: the accesses begun, the last
     /// one's register offset (bit 31: a write), its value (a read: 0), the
     /// accesses completed.
-    pub(super) struct Traced<M> {
+    pub(in crate::ffi) struct Traced<M> {
         hw: M,
         gpu: usize,
         at: *mut u32,
@@ -493,7 +496,7 @@ mod mali {
     impl<M: Mmio> Traced<M> {
         /// # Safety
         /// `at` is null or four aligned words, uncached on the board.
-        pub(super) unsafe fn new(hw: M, gpu: usize, at: *mut u32) -> Traced<M> {
+        pub(in crate::ffi) unsafe fn new(hw: M, gpu: usize, at: *mut u32) -> Traced<M> {
             Traced { hw, gpu, at }
         }
         fn put(&self, word: usize, v: u32) {
@@ -532,7 +535,7 @@ mod mali {
     }
 
     /// Completes the stores before it.
-    fn barrier() {
+    pub(in crate::ffi) fn barrier() {
         #[cfg(target_arch = "aarch64")]
         // SAFETY: a barrier.
         unsafe {
@@ -587,12 +590,25 @@ mod mali {
         0
     }
 
-    pub const YD_H618_TRI_ARENA_BYTES: usize = 0x0001_2000;
+    pub const YD_H618_TRI_ARENA_BYTES: usize = 0x0101_b000;
     const _: () = assert!(tri::ARENA_BYTES == YD_H618_TRI_ARENA_BYTES);
+    /// The render target in the arena: R, G, B, A bytes, its first line
+    /// GL's bottom one.
+    pub const YD_H618_TRI_TARGET_OFFSET: usize = 0x1_7000;
+    pub const YD_H618_TRI_TARGET_BYTES: usize = 0x4000;
+    pub const YD_H618_TRI_TARGET_WIDTH: usize = 64;
+    pub const YD_H618_TRI_TARGET_HEIGHT: usize = 64;
+    pub const YD_H618_TRI_TARGET_PITCH: usize = 256;
+    const _: () = {
+        assert!(tri::TARGET_AT == YD_H618_TRI_TARGET_OFFSET);
+        assert!(enlarged::TARGET_BYTES == YD_H618_TRI_TARGET_BYTES);
+        assert!(frame::WIDTH == YD_H618_TRI_TARGET_WIDTH && frame::HEIGHT == YD_H618_TRI_TARGET_HEIGHT);
+        assert!(frame::ROW_STRIDE == YD_H618_TRI_TARGET_PITCH);
+    };
     pub const YD_H618_TRI_FORMAT_LPAE: u32 = 0;
     pub const YD_H618_TRI_FORMAT_AARCH64: u32 = 1;
 
-    /// The image under the stages: its arena and its callbacks.
+    /// The image under the triangle: its arena and its callbacks.
     struct Image {
         arena: *mut u8,
         step: extern "C" fn(u32),
@@ -646,7 +662,8 @@ mod mali {
         }
     }
 
-    /// An address space (stage 3) and a write-value job (4) on the GPU mapped at `gpu` that [`yd_h618_gpu_probe`] brought up:
+    /// An address space (stage 3), a write-value job (4) and the triangle
+    /// (5) on the GPU mapped at `gpu` that [`yd_h618_gpu_probe`] brought up:
     /// board::orangepi_zero2w_tri::run. 0, the step that failed (its reason
     /// is in the lines), `-EINVAL`.
     ///
@@ -664,7 +681,7 @@ mod mali {
             _ => return -EINVAL,
         };
         let aligned = (t.arena as u64 | t.arena_pa) & (PAGE - 1) == 0;
-        if gpu == 0 || t.arena.is_null() || !aligned || !(3..=4).contains(&t.last_stage) {
+        if gpu == 0 || t.arena.is_null() || !aligned || !(3..=5).contains(&t.last_stage) {
             return -EINVAL;
         }
         // SAFETY: the caller's contract.
@@ -674,6 +691,57 @@ mod mali {
             Ok(()) => 0,
             Err(step) => step as i32,
         }
+    }
+
+    /// The pixels of the target that are not the picture Linux's run drew,
+    /// read again after [`yd_h618_gpu_tri`]; `u32::MAX` for a bad argument.
+    ///
+    /// # Safety
+    /// As [`yd_h618_gpu_tri`]'s; no job runs.
+    #[no_mangle]
+    pub unsafe extern "C" fn yd_h618_tri_differing(t: *const YdH618Tri) -> u32 {
+        // SAFETY: the caller's contract.
+        let Some(t) = (unsafe { t.as_ref() }) else { return u32::MAX };
+        let (Some(step), Some(line), Some(delay_us)) = (t.step, t.line, t.delay_us) else { return u32::MAX };
+        if t.arena.is_null() {
+            return u32::MAX;
+        }
+        tri::differing(&mut Image { arena: t.arena, step, line, delay_us })
+    }
+
+    /// The target enlarged (board::orangepi_zero2w_enlarged) into `fb`, a
+    /// framebuffer of `mode`'s size (ffi::h618_display), XRGB8888, on
+    /// `background`, then read back: the pixels that read wrong, `u32::MAX`
+    /// for a bad argument. `write` 0: only read.
+    ///
+    /// # Safety
+    /// `target` is null or [`YD_H618_TRI_TARGET_BYTES`] bytes, `fb` null or
+    /// the mode's width x height x 4 bytes; nothing writes to either
+    /// meanwhile, and they do not overlap.
+    #[no_mangle]
+    pub unsafe extern "C" fn yd_h618_tri_enlarge(
+        target: *const u8,
+        mode: u32,
+        fb: *mut u32,
+        background: u32,
+        write: u32,
+    ) -> u32 {
+        let Some(v) = mode_of(mode) else { return u32::MAX };
+        if target.is_null() || fb.is_null() || !fb.is_aligned() {
+            return u32::MAX;
+        }
+        let size = (v.hactive, v.vactive);
+        // SAFETY: the caller's contract.
+        let (target, fb) = unsafe {
+            (
+                core::slice::from_raw_parts(target, YD_H618_TRI_TARGET_BYTES),
+                core::slice::from_raw_parts_mut(fb, (size.0 * size.1) as usize),
+            )
+        };
+        if write != 0 {
+            enlarged::fill(fb, target, size, background);
+        }
+        enlarged::wrong(fb, target, size, background)
     }
 }
 
@@ -704,6 +772,9 @@ mod tests {
             ("YD_H618_PROBE_STOP_POWER", YD_H618_PROBE_STOP_POWER),
             ("YD_H618_TRI_FORMAT_LPAE", YD_H618_TRI_FORMAT_LPAE),
             ("YD_H618_TRI_FORMAT_AARCH64", YD_H618_TRI_FORMAT_AARCH64),
+            ("YD_H618_TRI_TARGET_WIDTH", YD_H618_TRI_TARGET_WIDTH as u32),
+            ("YD_H618_TRI_TARGET_HEIGHT", YD_H618_TRI_TARGET_HEIGHT as u32),
+            ("YD_H618_TRI_TARGET_PITCH", YD_H618_TRI_TARGET_PITCH as u32),
         ] {
             assert_eq!(def(name), v, "{name}");
         }
@@ -718,6 +789,8 @@ mod tests {
             ("YD_H618_R_PIO_PHYS", h618::R_PIO_BASE),
             ("YD_H618_R_TWI_PHYS", h618::R_TWI_BASE),
             ("YD_H618_TRI_ARENA_BYTES", YD_H618_TRI_ARENA_BYTES),
+            ("YD_H618_TRI_TARGET_OFFSET", YD_H618_TRI_TARGET_OFFSET),
+            ("YD_H618_TRI_TARGET_BYTES", YD_H618_TRI_TARGET_BYTES),
         ] {
             let l = H.lines().find(|l| l.starts_with(&format!("#define {name} "))).expect(name);
             let hex = l.split_whitespace().nth(2).unwrap().trim_start_matches("0x").trim_end_matches('u');
@@ -750,7 +823,7 @@ mod tests {
                 arena: 0x1000 as *mut u8,
                 arena_pa: 0x1000,
                 format: YD_H618_TRI_FORMAT_LPAE,
-                last_stage: 4,
+                last_stage: 5,
                 step: Some(d),
                 line: Some(l),
                 delay_us: Some(d),
@@ -767,11 +840,17 @@ mod tests {
                 YdH618Tri { arena_pa: 0x1010, ..good },
                 YdH618Tri { format: 2, ..good },
                 YdH618Tri { last_stage: 2, ..good },
-                YdH618Tri { last_stage: 5, ..good },
+                YdH618Tri { last_stage: 6, ..good },
                 YdH618Tri { line: None, ..good },
             ] {
                 assert_eq!(yd_h618_gpu_tri(1, &bad), -EINVAL);
             }
+            assert_eq!(yd_h618_tri_differing(core::ptr::null()), u32::MAX);
+            assert_eq!(yd_h618_tri_differing(&YdH618Tri { arena: core::ptr::null_mut(), ..good }), u32::MAX);
+            let (t, mut fb) = ([0u8; 4], [0u32; 1]);
+            assert_eq!(yd_h618_tri_enlarge(core::ptr::null(), 0, fb.as_mut_ptr(), 0, 1), u32::MAX);
+            assert_eq!(yd_h618_tri_enlarge(t.as_ptr(), 0, core::ptr::null_mut(), 0, 1), u32::MAX);
+            assert_eq!(yd_h618_tri_enlarge(t.as_ptr(), 2, fb.as_mut_ptr(), 0, 1), u32::MAX);
         }
     }
 

@@ -16,7 +16,7 @@
  * Kconfig (driver/zephyr/lib/board/Kconfig):
  *   CONFIG_YAKOGL_BOARD             this layer; the board is chosen by the
  *                                   SoC (YAKOGL_BOARD_AM62P, _IMX8MP, _RPI4,
- *                                   _NANOPC_T6)
+ *                                   _NANOPC_T6, _ORANGEPI_ZERO2W)
  *   CONFIG_YAKOGL_BOARD_LIFETIME_S  the watchdog bound: the board resets at
  *                                   most this long (plus one watchdog period)
  *                                   after boot, whatever the sample does
@@ -47,6 +47,7 @@
  *   AM62P    the line only (UART)
  *   Pi 4     the line (UART), and the last line of the record screen
  *   T6       the line only (UART)
+ *   Zero 2W  the line only (the console's copy in RAM, read after the reset)
  *
  * Contexts: "main" means a thread (main() or one it started). "any" means
  * also a SYS_INIT at PRE_KERNEL_1 or later, an ISR or the fatal handler.
@@ -86,6 +87,7 @@ extern "C" {
  *             Pi 4     an NC alias of the static buffer, or the
  *                      framebuffer's NC mapping for a view (rpi_mbox.c)
  *             T6       the carve-out's NC mapping (src/osal/zephyr_mali.c)
+ *             Zero 2W  the same (src/osal/zephyr_mali_jm.c)
  *   format  the pixel layout the screen shows (copy it into
  *           gles_native_window.format as is): GLES_NATIVE_FORMAT_XRGB8888
  *           on the Verdins and the T6; on the Pi 4 the firmware
@@ -155,6 +157,8 @@ struct board_window {
  *   T6       the last pages of the Mali carve-out, which the GPU's
  *            allocations then leave alone. The carve-out's layout is fixed
  *            when EGL starts the GPU, so call this before eglInitialize()
+ *   Zero 2W  the same; the first call also turns the display on. Several
+ *            calls give several windows while the memory lasts
  * Returns 0 and fills *out; -EINVAL for a zero size or one larger than the
  * board can give; -ENOMEM when the memory is taken (a second call);
  * -ENODEV when the GPU carve-out is not up; -EBUSY on the T6 after
@@ -178,6 +182,9 @@ int board_window(uint32_t w, uint32_t h, struct board_window *out);
  * (1024x768 or 1920x1080 on HDMI0; the take-over's record is printed) and
  * fixes the window's size: a later show of another buffer of that size is a
  * flip, nothing is copied, and a window larger than 1024x768 is not shown.
+ * On the Orange Pi Zero 2W the call waits for the vertical blanking (at most a
+ * frame at 60 Hz) and shows the window in place, in the middle of the
+ * 1280x720 screen when it is smaller.
  * Returns 0; -ENOTSUP when the board has no screen or cannot show this
  * window (a bottom-up window on a display that cannot flip, a window larger
  * than the screen, on the T6 another size than the first show's); -ENODEV
@@ -267,6 +274,10 @@ int board_selector(void);
  * the watchdog resets the board within one period. A sample that never calls
  * it is fed until the lifetime. The feeder stops at
  * CONFIG_YAKOGL_BOARD_LIFETIME_S whatever the sample says.
+ * The Orange Pi Zero 2W has no feeder: this call, board_progress() and
+ * board_show() restart its watchdog themselves, a gap of 16 s is a reset, and
+ * at the lifetime the call ends the run. So a sample calls it from its main
+ * loop, never from a timer.
  * Context: any; cheap (one store).
  */
 void board_watchdog_feed(void);

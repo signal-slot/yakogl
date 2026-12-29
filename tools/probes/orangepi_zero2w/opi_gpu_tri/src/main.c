@@ -1,14 +1,16 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: 2026 Signal Slot, Inc. */
 /*
- * opi_gpu_tri: the way to the Orange Pi Zero 2W's first triangle from Zephyr
- * (issue #33058, stages 3 and 4). Steps 1 to 4 are opi_gpu_id's: the blocks mapped,
+ * opi_gpu_tri: the Orange Pi Zero 2W's first triangle from Zephyr (issue
+ * #33058, stages 3 to 5). Steps 1 to 4 are opi_gpu_id's: the blocks mapped,
  * the GPU powered and clocked, its identity, the job manager's bring-up.
  * Then yd_h618_gpu_tri (board::orangepi_zero2w_tri):
  *
  *   31-34  the page tables, AS0 enabled, the lock and flush protocol, the
  *          registers read back;
- *   41-43  a write-value job on slot 1 and its value in memory.
+ *   41-43  a write-value job on slot 1 and its value in memory;
+ *   51-54  pf_tri's vertex/tiler chain on slot 1, its fragment chain on
+ *          slot 0, the target against the picture Linux's run drew.
  *
  * A step's number is recorded and its line printed before it runs, so a step
  * that hangs is the last one named; from step 31 on the register access that
@@ -29,7 +31,7 @@
 /*
  * What the CPU and the GPU share, mapped Normal non-cacheable: the GPU is not
  * coherent. DRAM outside the image, because __nocache storage lies between
- * .data and .bss and would make zephyr.bin larger by all of it. It is
+ * .data and .bss and would make zephyr.bin as large as the tiler heap. It is
  * above zephyr,sram and the kernel's virtual space, and below the console's
  * copy (noua_log); nothing else runs that could own it.
  */

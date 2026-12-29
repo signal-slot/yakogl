@@ -334,6 +334,9 @@ const struct osal_zephyr_mali_init *osal_zephyr_mali_default_platform(void);
  * completed, carve-out pages in use and at most, frees held and refused,
  * and the sched refusal that stopped it, if one did. printk only. */
 void osal_mali_diag_print(void);
+/* A job-manager Mali (zephyr_mali_jm.c): the microseconds the application has
+ * waited for the GPU so far, in the op wait and for room to submit. */
+uint64_t osal_mali_waited_us(void);
 /* The board's window buffer on the Mali OSAL (zephyr_mali.c): `bytes`,
  * rounded up to whole 4 KiB pages, at the end of the GPU's carve-out, where
  * no gpu_alloc reaches; uncached for the CPU, and physically contiguous.

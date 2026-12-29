@@ -67,6 +67,19 @@ fn conf(name: &str) -> Option<&'static str> {
     CONF.lines().find_map(|l| l.strip_prefix(key.as_str()))
 }
 
+/// The default Kconfig gives `name` in this image: the first one with no
+/// condition, or whose condition (one symbol) the image sets. Another
+/// GPU's default may stand before it.
+fn image_default<'a>(kconfig: &'a str, name: &str) -> &'a str {
+    defaults(kconfig, name)
+        .into_iter()
+        .find_map(|d| match d.split_once(" if ") {
+            None => Some(d),
+            Some((v, sym)) => (conf(sym) == Some("y")).then_some(v),
+        })
+        .unwrap_or_else(|| panic!("no default of {name} applies to the image"))
+}
+
 fn num(s: &str) -> u64 {
     match s.strip_prefix("0x") {
         Some(h) => u64::from_str_radix(h, 16).unwrap(),
@@ -133,7 +146,7 @@ fn memory_windows_fit_the_image() {
     // the compiler's 4 MiB scratch (YAKOGL_SHADERC_SCRATCH_BYTES's default,
     // which the image does not override) and the libc arena
     assert!(conf("YAKOGL_SHADERC_SCRATCH_BYTES").is_none());
-    let scratch = num(defaults(ZEPHYR_KCONFIG, "YAKOGL_SHADERC_SCRATCH_BYTES")[0]);
+    let scratch = num(image_default(ZEPHYR_KCONFIG, "YAKOGL_SHADERC_SCRATCH_BYTES"));
     assert_eq!(scratch, 4 << 20);
     let arena = num(conf("COMMON_LIBC_MALLOC_ARENA_SIZE").expect("arena"));
     assert!(carve + scratch + arena < size);
