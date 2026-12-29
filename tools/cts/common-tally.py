@@ -371,9 +371,10 @@ def read_picture_table(path=PICTURE_TABLE):
             table["animated"].setdefault(a[0], set()).add(a[1])
             continue
         parts = [p.strip() for p in line.split(" | ")]
-        # a row may end with its provenance, " | <8-hex commit> | records/<board>/<name>"
+        # a row may end with its provenance, " | <8-hex commit> | <record>" (records/<board>/<name>
+        # or a committed slice tools/cts/log/<slice>)
         # (tools/cts/glmark2-pictures-column.py); the picture value is the third field
-        if len(parts) == 5 and re.fullmatch(r"[0-9a-f]{8}", parts[3]) and parts[4].startswith("records/"):
+        if len(parts) == 5 and re.fullmatch(r"[0-9a-f]{8}", parts[3]) and parts[4].startswith(("records/", "tools/cts/log/")):
             parts = parts[:3]
         value = parse_picture_value(parts[2]) if len(parts) == 3 else None
         if value is None:

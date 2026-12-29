@@ -24,9 +24,9 @@
 //! [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //! product (the GL core's compile and link, `mali_ref::outcome`) is
 //! byte-equal to the reference in every region, the FAU words included.
-//! [`REFUSED`]: none; one listed there is refused as a gap or gives Mesa's
-//! words (`mali_ref::unlowered_change`; the text is printed, never
-//! compared).
+//! - every other `deqp_snsn_*` reference: Mesa's words or a refusal as a
+//!   gap, on the path and in the product (`mali_ref::unlisted_changes`,
+//!   which prints it).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -48,9 +48,6 @@ const LOWERED: &[&str] = &[
     "deqp_snsn_unif_lowp_v2m2_vert",
     "deqp_snsn_unif_medp_v2m2_vert",
 ];
-
-/// The programs the path refuses, with its refusal: none.
-const REFUSED: &[(&str, &str)] = &[];
 
 /// The refusal of the site these references were made for.
 const SITE: &str = "a variable read once for several users";
@@ -127,29 +124,11 @@ fn no_reference_is_refused_at_the_shared_read_site() {
     assert!(bad.is_empty(), "refused at the alu.rs shared read site:\n{}", bad.join("\n"));
 }
 
-/// Each refused pair is refused as a gap on the path or gives Mesa's words.
+/// A `deqp_snsn_*` reference that [`LOWERED`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
 #[test]
-fn each_refused_pair_is_a_gap_or_mesa_s_words() {
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
     let _one = serial();
-    let mut bad = Vec::new();
-    for &(name, was) in REFUSED {
-        bad.extend(mali_ref::unlowered_change(name, &path_differences(name), mali_ref::Product::Equal, was));
-    }
+    let bad = mali_ref::unlisted_changes("deqp_snsn_", LOWERED, &[], path_differences, mali_ref::outcome);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-/// The tables name every `deqp_snsn_*` reference on disk, once.
-#[test]
-fn the_tables_name_every_reference_once() {
-    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
-        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
-        .filter(|n| n.starts_with("deqp_snsn_"))
-        .collect();
-    on_disk.sort();
-    let mut named: Vec<String> = LOWERED.iter().chain(REFUSED.iter().map(|r| &r.0)).map(|s| s.to_string()).collect();
-    named.sort();
-    assert_eq!(named, on_disk, "LOWERED and REFUSED name each deqp_snsn_* reference once");
 }

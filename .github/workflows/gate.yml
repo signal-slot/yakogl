@@ -539,8 +539,10 @@ jobs:
 
   red-main:
     needs: check
-    # cancelled(): the job's own timeout-minutes ends a run as cancelled, not failure
-    if: (failure() || cancelled()) && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # the job's result, not failure()/cancelled(): a job cut at its own
+    # timeout-minutes has the result `cancelled` while the run is not
+    # cancelled, so both functions are false (run 52344051628)
+    if: always() && (needs.check.result == 'failure' || needs.check.result == 'cancelled') && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

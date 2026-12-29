@@ -247,8 +247,10 @@ jobs:
     needs: check
     # not after a run that only ran out of time (verdict `incomplete`): no
     # row failed, so there is no fix to ask for
-    # cancelled(): a run cut at its time limit ends as cancelled, not failure
-    if: (failure() || cancelled()) && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.check.outputs.verdict != 'incomplete'
+    # the job's result, not failure()/cancelled(): a job cut at its own
+    # timeout-minutes has the result `cancelled` while the run is not
+    # cancelled, so both functions are false (run 52344051628)
+    if: always() && (needs.check.result == 'failure' || needs.check.result == 'cancelled') && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.check.outputs.verdict != 'incomplete'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

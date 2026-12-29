@@ -14,15 +14,14 @@
 //! statement). The snsd lowering (b64a524f1, tests/mali_snir_snsd.rs)
 //! made `int_bool` leave such a dead reduction alone, as GLSL makes no
 //! instruction of it (ast_to_hir.cpp:2357-2358, do_if_simplification);
-//! no program here reaches that refusal any more. The ones left stop at
-//! other sites, named in [`REFUSED`].
+//! no program here reaches that refusal any more.
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link, `mali_ref::outcome`) is
 //!   byte-equal to the reference in every region, the FAU words included.
-//! - [`REFUSED`]: the path and the product each refuse the program as a
-//!   gap or give Mesa's words (`mali_ref::unlowered_change`; the step and
-//!   the gap named here are printed, never compared).
+//! - every other `deqp_snsf_*` reference: Mesa's words or a refusal as a
+//!   gap, on the path and in the product (`mali_ref::unlisted_changes`,
+//!   which prints it).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -50,15 +49,7 @@ const LOWERED: &[&str] = &[
     /* one call in an if's condition (cf.rs `Tx::cond_retval`); Mesa's
      * words before glcfif already */
     "deqp_snsf_allf_frag69",
-];
-
-/// The programs the path still refuses, each with the product's gap
-/// (`None`: the product gives Mesa's words); the path's own step, when the
-/// test was written, in the comment.
-const REFUSED: &[(&str, Option<&str>)] = &[
-    /* the path: glsl_to_nir, a swizzle of a constant in a 16-bit tree
-     * (the constant's GLSL form, item J2) */
-    ("deqp_snsf_cond_comb10", None),
+    "deqp_snsf_cond_comb10",
 ];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
@@ -116,14 +107,11 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// A `deqp_snsf_*` reference that [`LOWERED`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
 #[test]
-fn each_refused_pair_stays_at_a_gap_or_gives_mesa_s_words() {
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
     let _one = serial();
-    let mut bad = Vec::new();
-    for &(name, gap) in REFUSED {
-        let was = gap.unwrap_or("the product gave Mesa's words");
-        bad.extend(mali_ref::unlowered_change(name, &mali_ref::outcome(name), mali_ref::Product::Equal, was));
-        bad.extend(mali_ref::unlowered_change(name, &path_differences(name), mali_ref::Product::Equal, was));
-    }
+    let bad = mali_ref::unlisted_changes("deqp_snsf_", LOWERED, &[], path_differences, mali_ref::outcome);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

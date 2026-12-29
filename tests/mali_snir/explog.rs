@@ -20,15 +20,10 @@
 //!   byte-equal to the reference in every region, the FAU words included.
 //!   The dEQP programs no snir test pinned (the harvest's program id; a
 //!   program with an older reference of the same sources is pinned by
-//!   that reference's name), then shape pairs of the EXPLOG parts of the
-//!   two programs below (`shape_*`).
-//! - [`REFUSED`]: the whole programs of random.all_features.fragment.81
-//!   (`gl_FragColor = sqrt(log2(a))`) and random.exponential.fragment.15
-//!   (`exp` of int conversions): their first stop on the path is another
-//!   class's (a call to tan, the TAN class; a swizzle of a swizzle, SWZK).
-//!   The product and the path each refuse it as a gap or give Mesa's
-//!   words (`mali_ref::unlowered_change`; the gap named here is printed,
-//!   never compared).
+//!   that reference's name), then shape pairs of the EXPLOG parts of
+//!   random.all_features.fragment.81 (`gl_FragColor = sqrt(log2(a))`) and
+//!   random.exponential.fragment.15 (`exp` of int conversions)
+//!   (`shape_*`).
 //!
 //! Each reference is `tools/mali/testdata/<name>.{vert,frag,expect.json}`,
 //! drawn with `tools/mali/deqp_ref.sh <vert> <frag> <prefix>` (Mesa
@@ -66,7 +61,7 @@ const LOWERED: &[&str] = &[
     "deqp_snir_explog_6b9b96d011467f5b", /* .86 */
     /* shaders.random.all_features.fragment.12 */
     "deqp_snir_explog_8aaf6ff5babe4065",
-    /* the EXPLOG parts of the REFUSED programs: sqrt(log2(a)) of a
+    /* the EXPLOG parts of two whole programs: sqrt(log2(a)) of a
      * mediump vec4 varying (all_features.fragment.81), exp of int and
      * bool conversions and log2(log(j)) (exponential.fragment.15) */
     "deqp_snir_explog_shape_sqrtlog2",
@@ -76,11 +71,6 @@ const LOWERED: &[&str] = &[
     /* shaders.random.all_features.fragment.81 */
     "deqp_snir_explog_5dec10211fab342e",
 ];
-
-/// The programs whose first stop on the path is another class's, each
-/// with the product's gap; the path's own step, when the test was
-/// written, in the comment.
-const REFUSED: &[(&str, &str)] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
@@ -133,17 +123,6 @@ fn each_explog_program_is_mesa_s_words_on_the_path_and_in_the_product() {
             Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
             Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
         }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-#[test]
-fn each_program_of_another_class_stays_at_a_gap_or_gives_mesa_s_words() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for &(name, gap) in REFUSED {
-        bad.extend(mali_ref::unlowered_change(name, &mali_ref::outcome(name), mali_ref::Product::Equal, gap));
-        bad.extend(mali_ref::unlowered_change(name, &path_differences(name), mali_ref::Product::Equal, gap));
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

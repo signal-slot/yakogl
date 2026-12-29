@@ -17,7 +17,9 @@ use std::process::Command;
 /// refused compile), nothing (`unknown`: dEQP does not know it), a crash
 /// (`crash`: SIGKILL inside the case, a signal with no core dump, so how fast the host ends a crash cannot race `--timeout`) or a hang (`hang`); `timeout`: jobs
 /// the kernel stopped at its job timeout, the GPU working after them;
-/// `stuck`: one stopped job and no kick finished after it, nor in the case.
+/// `stuck`: one stopped job and no kick finished after it, nor in the case;
+/// `late`: the child exits at once and the lines of this case and of those
+/// after it come 2.5 s apart, as a reader slower than the child sees them.
 const STAND_IN: &str = r#"#!/bin/sh
 list=
 for a in "$@"; do case $a in --deqp-caselist-file=*) list=${a#*=} ;; esac; done
@@ -31,6 +33,19 @@ while read -r c; do
   case $c in
     *crash*) kill -KILL $$ ;;
     *hang*) sleep 60 ;;
+    *late*)
+      # fd 3: dash gives a background list /dev/null for stdin, `<&0` too
+      exec 3<&0
+      {
+        sleep 2.5
+        printf 'pf_deqp: case-end\t%s\tPass\tPass\t0\t0\t0\t0\t-\t-\n' "$c"
+        while read -r c; do
+          echo "pf_deqp: case-start $c"
+          sleep 2.5
+          printf 'pf_deqp: case-end\t%s\tPass\tPass\t0\t0\t0\t0\t-\t-\n' "$c"
+        done
+      } <&3 &
+      exit 0 ;;
     *fault*) printf 'pf_deqp: case-end\t%s\tPass\tPass\t0\t0\t0\t1\t-\tkick 1: job at 0x1000 exception status 0x58, fault pointer 0x0\n' "$c" ;;
     *timeout*) printf 'pf_deqp: case-end\t%s\tCompatibilityWarning\tSuspicious performance behavior\t0\t0\t0\t2\t-\tkick 3: job at 0x2000 exception status 0x0\t2\t1\t1\n' "$c" ;;
     *stuck*) printf 'pf_deqp: case-end\t%s\tPass\tPass\t0\t0\t0\t1\t-\tkick 3: job at 0x2000 exception status 0x0\t1\t0\t0\n' "$c" ;;
@@ -146,6 +161,19 @@ fn each_case_gets_one_line_and_a_crash_or_a_hang_loses_only_its_own() {
     assert!(out.contains("8 with a line already, 0 to run"), "{out}");
     assert!(!out.contains("child p"), "{out}");
     assert_eq!(d.results().len(), 8);
+}
+
+/// The lines a child left in the pipe are read to their end after it is
+/// gone, past `PIPE_GRACE` in all: no case it ended is Lost.
+#[test]
+fn a_child_gone_before_its_lines_are_read_loses_no_case() {
+    let d = Dir::new("late");
+    let cases = d.cases(&["dEQP-GLES2.l.late1", "dEQP-GLES2.l.late2", "dEQP-GLES2.l.late3"]);
+    let (rc, out) = d.run(&cases, &[]);
+    assert_eq!(rc, 0, "{out}");
+    let rows = d.results();
+    assert_eq!(rows.iter().map(|r| r.1.as_str()).collect::<Vec<_>>(), ["Pass"; 3], "{rows:?}");
+    assert_eq!(out.matches("pf_deqp: child p").count(), 1, "one child ran them: {out}");
 }
 
 /// Resuming: cases with a line are not run again, the case that was running

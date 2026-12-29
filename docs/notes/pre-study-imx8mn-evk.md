@@ -6,6 +6,8 @@ The first, read-only survey of the NXP i.MX 8M Nano EVK (8MNANOD4-EVK, `imx8mn` 
 
 Date 2026-12-24, main `4b3a28444`. Stage 5 ('More boards', `ROADMAP.md`, issue #7). Board observation only: nothing was written to the eMMC, no SD card was used, no U-Boot variable was changed and no `saveenv` was run, no image of ours was booted, and no file under `src/`, `driver/` or `tools/` changed. The one state change was a clean `reboot` from the shell (to read U-Boot), stopped at the U-Boot prompt and continued with `boot`; the mains plug was never switched.
 
+The board's boot chain was found changed on 2026-12-28 (section 2.2). A statement marked *(as surveyed; see section 2.2)* is what was read on 2026-12-24 and no longer describes the board, or has not been read again since; it stays as the restore reference.
+
 ## How to read this note
 
 Every claim carries its source in brackets:
@@ -23,11 +25,11 @@ No board address, port, UART path, MAC address, serial number or credential is w
 3. GPU: **ChipID 0x7000, ChipRevision 0x6203, ProductID 0x70003, EcoID 0x0, CustomerID 0x4**, ChipDate 0x20180816, ChipTime 0x09364500, read from its registers and matching galcore's own report. That is exactly Mesa's NXP hwdb row `gc7000ULN_v122` (`H:17946`). [observe][sources]
 4. Against the i.MX8MP's GC7000UL (`gc7000ULN_v123`, revision 0x6204, customer 0x11, `H:18839`): the hwdb rows differ in four feature bits and nothing else (section 1.2). The `vivante` back end therefore fits, with a profile for revision 0x6203. [sources]
 5. Memory: **2 GiB DDR4** at 3200 MT/s; Linux sees 0x40000000..0xbfffffff less OP-TEE's 32 MiB at 0x56000000. [observe]
-6. Boot: boot ROM, then NXP's U-Boot SPL and U-Boot 2026.04 (`lf_v2026.04`) with TF-A v2.14.1 and OP-TEE, from **eMMC boot partition 1**; kernel and device tree from the eMMC's FAT partition, root on its ext4 partition. No SD card is present. [observe]
+6. Boot: boot ROM, then NXP's U-Boot SPL and U-Boot 2026.04 (`lf_v2026.04`) with TF-A v2.14.1 and OP-TEE, from **eMMC boot partition 1**; kernel and device tree from the eMMC's FAT partition, root on its ext4 partition. No SD card is present. [observe] *(as surveyed; see section 2.2)*
 7. Image: **NXP i.MX Distro with Wayland and XWayland 6.18-wrynose**, kernel `6.18.20-2.0.0`, i.e. NXP's **Linux 6.18.20_2.0.0** release; Weston with GoPoint, galcore 6.4.11.p4 built in. [observe]
-8. U-Boot runs its default environment (the stored one has a bad CRC), autoboot after 2 s, any key stops it; `bootflow scan` looks at USB, the SD slot and the eMMC before NXP's `bsp_bootcmd`. [observe]
+8. U-Boot runs its default environment (the stored one has a bad CRC), autoboot after 2 s, any key stops it; `bootflow scan` looks at USB, the SD slot and the eMMC before NXP's `bsp_bootcmd`. [observe] *(as surveyed; see section 2.2)*
 9. Network: Ethernet is cabled with link, has an IPv4 lease, a default route and reaches the internet with DNS; Wi-Fi is down. The KVM's USB: **no** — no USB device of any kind is enumerated on the board (the one USB controller is in OTG/gadget mode). [observe]
-10. A later item may boot our image one-shot from the U-Boot prompt with nothing to restore; every change to storage has its undo in section 5. Three things need a person (section 6).
+10. A later item may boot our image one-shot from the U-Boot prompt with nothing to restore; every change to storage has its undo in section 5. Three things need a person (section 6). *(as surveyed; see section 2.2)*
 
 ## 1. The hardware
 
@@ -105,14 +107,16 @@ DRM connector `HDMI-A-1` (card1, `vivante` is card0) connected, current mode 192
 
 ## 2. Boot chain [observe]
 
+*As surveyed on 2026-12-24; see section 2.2 for the chain found on 2026-12-28.*
+
 | Stage | What the console said |
 |---|---|
 | Boot ROM | `SRC_SBMR1` (0x30390058) = 0x00000000, `SRC_SBMR2` (0x30390070) = 0x02040009 |
 | SPL | "U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026)", DDR init 3200 MT/s, "Trying to boot from BOOTROM", "Boot Stage: Primary boot", "image offset 0x0, pagesize 0x200, ivt offset 0x0" |
 | TF-A | "BL31: v2.14.1(release):lf-6.18.20-2.0.0-rc1-5-g0779f89a5" |
 | OP-TEE | `tee.bin` on the boot partition; reserved at 0x56000000 |
-| U-Boot | "U-Boot 2026.04-lf_v2026.04+g6eeef838dac+p0", aarch64-poky-linux-gcc 15.2.0; "Loading Environment from MMC... Reading from MMC(2)... *** Warning - bad CRC, using default environment"; "flash target is MMC:2"; "Hit any key to stop autoboot" from 2 |
-| Kernel | `fatload mmc 2:1` of `Image` and `imx8mn-evk.dtb`, `booti`; command line `console=ttymxc1,115200 root=/dev/mmcblk2p2 rootwait rw` |
+| U-Boot | "U-Boot 2026.04-lf_v2026.04+g6eeef838dac+p0", aarch64-poky-linux-gcc 15.2.0; "Loading Environment from MMC... Reading from MMC(2)... *** Warning - bad CRC, using default environment"; "flash target is MMC:2"; "Hit any key to stop autoboot" from 2 *(as surveyed; see section 2.2)* |
+| Kernel | `fatload mmc 2:1` of `Image` and `imx8mn-evk.dtb`, `booti`; command line `console=ttymxc1,115200 root=/dev/mmcblk2p2 rootwait rw` *(as surveyed; see section 2.2)* |
 
 **Boot device.** The eMMC's `PARTITION_CONFIG` is 0x08 ("Boot Partition 1 enabled", no access to boot partition selected), `BOOT_BUS_CONDITIONS` 0x00, `BOOT_INFO` 0x07. The SPL's "image offset 0x0" is the image at the start of a boot partition (it sits 32 KiB into the user area on SD-style layouts). `mmcblk2boot0` starts with an IVT (`d1 00 20 41`), and its first 2 MiB are byte-identical with the copy 32 KiB into the user area; so the boot ROM loaded the SPL from **eMMC boot partition 1**, and a second copy of the same boot image lies in the user area before partition 1.
 
@@ -121,6 +125,8 @@ DRM connector `HDMI-A-1` (card1, `vivante` is card0) connected, current mode 192
 **kexec.** The kernel has `CONFIG_KEXEC=y` and `CONFIG_KEXEC_FILE=y`, and `/sbin/kexec` is installed; not used here. `/dev/mem` is `CONFIG_STRICT_DEVMEM=y` without `IO_STRICT_DEVMEM`, so MMIO reads as root work.
 
 ### 2.1 U-Boot's default environment [observe]
+
+*This whole subsection is as surveyed; see section 2.2. The environment in force is now a stored one, with another `bootdelay` and `bootcmd`.*
 
 The environment in force is the built-in default (nothing stored). The variables a later item needs:
 
@@ -140,7 +146,29 @@ nodes=/usbg1 /wdt-reboot /mcu_rdc /soc@0/gpu@38000000 ... (removed from the cont
 
 `bootflow scan` ran first and found nothing: "No USB controllers found" (the USB port is not available to U-Boot), "MMC: no card present" for the SD slot, no extlinux file or boot script on the eMMC, and "Unknown uclass 'dhcp'"; then `bsp_bootcmd` booted. So a `boot.scr` or `extlinux/extlinux.conf` on the SD card or on the eMMC's FAT partition would be taken before NXP's boot (section 5). `bdinfo`: U-Boot relocated to the top of DRAM (0xbecea000), its framebuffer at 0xbee00000 (1920x1080x32).
 
+### 2.2 The boot chain as found on 2026-12-28 [observe]
+
+Read by a later session that wrote nothing to the board and changed no setting. The files cited here are those of the slice `tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7/`. The board had been set up differently by someone other than that session [`README.md`].
+
+| Stage | What was found | File of the slice |
+|---|---|---|
+| SPL and TF-A | The SPL and BL31 banners are those of the table above: "U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 ...)", "Boot Stage: Primary boot", "BL31: v2.14.1(release):lf-6.18.20-2.0.0-rc1-5-g0779f89a5" | `console.txt` |
+| First U-Boot | "U-Boot 2026.04-g35ccdb119a1d-dirty (Dec 28 2026 - 20:01:39 +0900)", "Loading Environment from <NULL>... OK", no autoboot line | `console.txt` |
+| jog image | The first U-Boot loads and starts a Zephyr image ("jog: the Jog Display at 800x800") from `/root/jog-display.bin` on the eMMC's second partition | `README.md` |
+| Way to the second U-Boot | The jog image hands over to it only when a key comes at the right moment; the console then says "jog: full U-Boot" | `README.md`, `console.txt` |
+| Second (full) U-Boot | "U-Boot 2026.04-g35ccdb119a1d-dirty (Dec 28 2026 - 09:30:09 +0900)", "Loading Environment from MMC... Reading from MMC(2)... OK", "Hit any key to stop autoboot: 0" | `console.txt` |
+| Its environment | A stored environment, `bootdelay=0`, and a `bootcmd` that runs `jog_boot`, then `linux_bootcmd` | `README.md` |
+| NXP's Linux | Still on the eMMC. Started by hand with `run linux_bootcmd`: kernel `6.18.20-2.0.0-gb096ce610e95`, command line `console=ttymxc1,115200 root=/dev/mmcblk2p2 rootwait rw` | `README.md`, `linux-reads.txt` |
+
+**Reaching U-Boot's prompt.** Ctrl-C and space were sent continuously from the start of SPL. That reached the full U-Boot's prompt after most cold power cycles, and after none of the warm reboots tried from NXP's Linux: each of those started the jog image [`README.md`].
+
+**What a reset does.** A power cycle or a reboot with no key sent no longer leads straight to NXP's Linux: the first U-Boot starts the jog image [`README.md`].
+
+**Not shown by the slice.** Where on the eMMC the two U-Boots and the stored environment lie; what `jog_boot` and `linux_bootcmd` contain; whether `bootflow scan` still runs, and so whether a `boot.scr` or `extlinux/extlinux.conf` is still taken.
+
 ## 3. Storage record [observe]
+
+*As surveyed on 2026-12-24; see section 2.2. No hash or file list of this section has been read again since. The later chain has U-Boots and a stored environment that the survey did not see, so the hashes of the boot partitions and of sectors 64..16383 (the environment area) may no longer match; the slice does not show which areas were written. The second partition also holds `/root/jog-display.bin` (section 2.2). This section stays as the restore reference; section 9.1 says what to read before a restore.*
 
 **eMMC user area** (`/dev/mmcblk2`, `sfdisk -d`; DOS label, disk id 0x076c4a2a, 512-byte sectors):
 
@@ -216,13 +244,15 @@ The root filesystem was not hashed (it changes as Linux runs).
 
 | Change | Touches storage | How it is undone |
 |---|---|---|
-| Stop autoboot (any key within 2 s of "Hit any key to stop autoboot"), load our image into RAM and start it (`go`/`booti`) from the U-Boot prompt; the image comes over the network (`dhcp`/`tftp` need a server on the farm) or from a file already on the FAT partition | no (nothing is written; never `saveenv`) | a reset (`reset` at the prompt, or the mains plug when nothing answers) boots NXP's image again, because the environment is the built-in default |
-| Linux `kexec` of our image from the running demo system | no | a reset |
+| Stop autoboot (any key within 2 s of "Hit any key to stop autoboot"), load our image into RAM and start it (`go`/`booti`) from the U-Boot prompt; the image comes over the network (`dhcp`/`tftp` need a server on the farm) or from a file already on the FAT partition | no (nothing is written; never `saveenv`) | a reset (`reset` at the prompt, or the mains plug when nothing answers) boots NXP's image again, because the environment is the built-in default *(as surveyed; see section 2.2)* |
+| Linux `kexec` of our image from the running demo system | no | a reset *(as surveyed; see section 2.2)* |
 | Add one file (our image) to the FAT partition `mmcblk2p1` | yes, one new file | delete it; then the file list and sha256 of section 3 must match again |
-| Add `extlinux/extlinux.conf` or `boot.scr` on the FAT partition, so that `bootflow scan` boots our image without a key (the standalone route) | yes, new files | delete them; `bootflow scan` then finds nothing and `bsp_bootcmd` boots NXP's image as recorded in section 2.1 |
-| A microSD card with our image and an `extlinux.conf` or `boot.scr` | no eMMC change; `boot_targets` scans `mmc1` (the SD slot) before `mmc2` | remove the card (a person; section 6) |
-| `saveenv` of any variable | yes, the environment area in the user area (sectors 64..16383, hash in section 3) | `env default -a` then `saveenv` stores the default and leaves a valid CRC, which is not byte-identical to the recorded empty area; only re-writing the area restores the hash. Avoid it. |
+| Add `extlinux/extlinux.conf` or `boot.scr` on the FAT partition, so that `bootflow scan` boots our image without a key (the standalone route) | yes, new files | delete them; `bootflow scan` then finds nothing and `bsp_bootcmd` boots NXP's image as recorded in section 2.1 *(as surveyed; see section 2.2)* |
+| A microSD card with our image and an `extlinux.conf` or `boot.scr` | no eMMC change; `boot_targets` scans `mmc1` (the SD slot) before `mmc2` | remove the card (a person; section 6) *(as surveyed; see section 2.2)* |
+| `saveenv` of any variable | yes, the environment area in the user area (sectors 64..16383, hash in section 3) | `env default -a` then `saveenv` stores the default and leaves a valid CRC, which is not byte-identical to the recorded empty area; only re-writing the area restores the hash. Avoid it. *(as surveyed; see section 2.2)* |
 | Re-writing the eMMC (boot partitions or the whole disk) | yes | write NXP's image again (below) |
+
+The rows marked above rest on the surveyed chain. In particular, a reset now starts the jog image (section 2.2), and `env default -a` then `saveenv` would replace the stored environment that the later chain boots from. What is not known about that chain is in section 9.1.
 
 **Fetching the present image again** [sources]: NXP's "Embedded Linux for i.MX Applications Processors" page (IMXLINUX) offers release Linux 6.18.20_2.0.0 with a prebuilt demo image for the i.MX 8M Nano EVK (and a separate one for the DDR3L EVK, which is the wrong one for this board). NXP's prebuilt image downloads require signing in to an NXP account and accepting its licence; this was not tried. The image is written with NXP's `uuu` over the USB serial downloader (boot switches to serial download and a USB cable from the board's USB-C port to a host: both need a person, section 6), or with `dd` from a running Linux to the eMMC's user area plus `mmcblk2boot0` for the boot image. The hashes in section 3 tell whether a re-written board matches what was there.
 
@@ -297,16 +327,22 @@ The facts an item that brings the board up needs, gathered from the sections abo
 | Boot media now | eMMC boot partition 1 (`SRC_SBMR2` BOOT_MODE `0010`); no SD card present | section 2 [observe] |
 | Boot switch setting (SW1101) | published table: eMMC `0100`, microSD `1100`, serial download `1000`, NAND `0010` (1 = ON). The physical position on this board: **not read yet** | section 8.1 [documents: NXP GS-8MNANOLPD4-EVK Table 1; NXP MCUXpresso SDK page]; section 6 |
 | Console | debug USB (micro-B J901), second interface = A53 console (`ttymxc1`, UART2), **115200 8N1, no flow control**; the farm's adapter reports the same line settings | sections 1 and 8.3; slice `tools/cts/log/2026-12-25-imx8mn-gltest-9c390ea8` README (commit `73671c36d`) |
-| U-Boot as found | `2026.04-lf_v2026.04`, BL31 v2.14.1; default environment, `bootflow scan` runs before NXP's `bsp_bootcmd` | section 2; slice README above |
-| What is on the storage | NXP i.MX Distro (Wayland, 6.18-wrynose), Linux 6.18.20-2.0.0; FAT boot partition (`mmcblk2p1`, U-Boot `mmc 2:1`) with kernel and device trees, ext4 root; partition table and sha256 of the boot files in section 3 | sections 2 and 3 [observe] |
-| A boot script on the FAT partition is taken | `boot.scr` on `mmc 2:1` started our image with nothing typed; the script then removed itself and NXP's Linux booted | slice `tools/cts/log/2026-12-26-imx8mn-standalone-bf40577f` (commit `9ea22790b`); `docs/standalone-boot.md`, "NXP i.MX 8M Nano EVK" |
+| U-Boot as found | `2026.04-lf_v2026.04`, BL31 v2.14.1; default environment, `bootflow scan` runs before NXP's `bsp_bootcmd` | section 2; slice README above *(as surveyed; see section 2.2)* |
+| What is on the storage | NXP i.MX Distro (Wayland, 6.18-wrynose), Linux 6.18.20-2.0.0; FAT boot partition (`mmcblk2p1`, U-Boot `mmc 2:1`) with kernel and device trees, ext4 root; partition table and sha256 of the boot files in section 3 | sections 2 and 3 [observe] *(as surveyed; see section 2.2)* |
+| A boot script on the FAT partition is taken | `boot.scr` on `mmc 2:1` started our image with nothing typed; the script then removed itself and NXP's Linux booted | slice `tools/cts/log/2026-12-26-imx8mn-standalone-bf40577f` (commit `9ea22790b`); `docs/standalone-boot.md`, "NXP i.MX 8M Nano EVK" *(as surveyed; see section 2.2)* |
 
 ### 9.1 How to restore
 
-- **Our image started from U-Boot with `loady` and `go`**: nothing was written; the image's reset (watchdog) brings NXP's Linux back by itself. No restore is needed [slice 2026-12-25-imx8mn-gltest-9c390ea8].
-- **Files staged on the eMMC's FAT partition** (`/yakogl/*`, `/boot.scr`): `tools/board.sh imx8mn disarm` removes them; each write prints its `UNDO:` line first. Deleting `boot.scr` is the whole restore, since `bootflow scan` then finds nothing and `bsp_bootcmd` boots NXP's image [sections 5 and 2; slice 2026-12-26-imx8mn-standalone-bf40577f].
-- **The eMMC re-written or broken**: the hashes in section 3 say whether it matches. NXP's prebuilt demo image (release Linux 6.18.20_2.0.0, NXP account needed) is written with `uuu` over USB serial download (SW1101 `1000` and a cable to the USB-C port, both a person's work: section 6) or with `dd` from a running Linux [section 5].
-- **U-Boot's variables**: none was saved; the stored environment has a bad CRC and the built-in default is used, so there is nothing to restore.
+- **Our image started from U-Boot with `loady` and `go`**: nothing was written; the image's reset (watchdog) brings NXP's Linux back by itself. No restore is needed [slice 2026-12-25-imx8mn-gltest-9c390ea8]. *(as surveyed; see section 2.2)*
+- **Files staged on the eMMC's FAT partition** (`/yakogl/*`, `/boot.scr`): `tools/board.sh imx8mn disarm` removes them; each write prints its `UNDO:` line first. Deleting `boot.scr` is the whole restore, since `bootflow scan` then finds nothing and `bsp_bootcmd` boots NXP's image [sections 5 and 2; slice 2026-12-26-imx8mn-standalone-bf40577f]. *(as surveyed; see section 2.2)*
+- **The eMMC re-written or broken**: the hashes in section 3 say whether it matches. NXP's prebuilt demo image (release Linux 6.18.20_2.0.0, NXP account needed) is written with `uuu` over USB serial download (SW1101 `1000` and a cable to the USB-C port, both a person's work: section 6) or with `dd` from a running Linux [section 5]. *(as surveyed; see section 2.2)*
+- **U-Boot's variables**: none was saved; the stored environment has a bad CRC and the built-in default is used, so there is nothing to restore. *(as surveyed; see section 2.2)*
+
+**Not known about the chain found on 2026-12-28** (section 2.2; `README.md` of the slice `tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7/`):
+
+- Who installed it: someone other than the session that found it [`README.md`].
+- Whether it is to stay. Until that is known, writing section 3's areas back, or storing the default environment, could remove it.
+- Which of section 3's hashes still match. Before a restore, read again the sha256 of `mmcblk2boot0`, `mmcblk2boot1`, sector 0, sectors 64..16383 and every file of the boot partition, and compare them with section 3.
 
 ### 9.2 Not read yet
 

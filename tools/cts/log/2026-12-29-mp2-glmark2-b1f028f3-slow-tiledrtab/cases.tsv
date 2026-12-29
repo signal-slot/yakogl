@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-29-mp2-glmark2-b1f028f3-slow-tiledrtab: one line per scene and arm, ms a frame (the glmark2-frame line, frame us / 1000), read from console.txt; the PERF page 3 words decoded in the detail
+case	status	value	detail
+glmark2 refract gc_tiled_rt=off	Pass	66.173	arm=off; 152 frames; gl 9374 us, swap 56799 us; page 3: idle 410 kcycles (0.5 ms), total 52970 kcycles, core 800 MHz, read saturated KiB, written 43356 KiB; crc16 9aa1, mean 24 20 32
+glmark2 refract gc_tiled_rt=on	Pass	60.243	arm=on; 167 frames; gl 8912 us, swap 51330 us; page 3: idle 378 kcycles (0.5 ms), total 48314 kcycles, core 800 MHz, read saturated KiB, written 31110 KiB; crc16 7352, mean 24 19 32
+glmark2 terrain gc_tiled_rt=off	Pass	255.828	arm=off; 40 frames; gl 231522 us, swap 24300 us; page 3: idle 14069 kcycles (17.6 ms), total saturated kcycles, core 800 MHz, read saturated KiB, written 24895 KiB; crc16 1b52, mean 119 129 45
+glmark2 terrain gc_tiled_rt=on	Pass	244.296	arm=on; 41 frames; gl 225039 us, swap 19256 us; page 3: idle 10015 kcycles (12.5 ms), total saturated kcycles, core 800 MHz, read saturated KiB, written 19782 KiB; crc16 852e, mean 155 134 147
