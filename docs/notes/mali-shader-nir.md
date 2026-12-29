@@ -1702,25 +1702,34 @@ this section's: it is refused by name where the front end meets it
 
 ### 7.1 Where both paths run
 
-- **In the product: behind the cargo feature `mali-shader-nir`** (Kconfig
-  `YAKOGL_MALI_SHADER_NIR`, CMake `YAKOGL_MALI_SHADER_NIR`, off by
-  default). Without it `snir/` is not compiled outside `host-test`
-  (decision 1), and the old path is the only path. With it the link
-  compiles a program through the new path when the path takes it (7.4).
+- **In the product: the default of a `gpu-mali` build.** The cfg
+  `mali_snir` (src/shaderc/mali_snir_cfg.rs, shared by the build scripts of
+  the library, yakogl-shaderc, yakogl-shaderc-mali and yakogl-shaderc-nir)
+  is on in every Mali build that does not name the cargo feature
+  `mali-old-walks`; naming `mali-shader-nir` turns it on whatever else is
+  named (Kconfig `YAKOGL_MALI_SHADER_NIR` default y, CMake
+  `YAKOGL_MALI_SHADER_NIR` default ON; off, they name `mali-old-walks`).
+  With it the link compiles a program through the new path when the path
+  takes it (7.4). With `mali-old-walks` `snir/` is not compiled outside
+  `host-test` (decision 1), and the old path is the only path. Code and
+  tests ask `cfg(mali_snir)`, never `feature = "mali-shader-nir"`, which
+  reads "off" in the default build (`tools/source_rules.py`, rule
+  `mali-snir-cfg`).
 - **The route as a run-time switch in a `host-test` build:** the product's
   route (the waiting stage at glCompileShader, `vs_for_fragment` and
   `link_by_sources` in `online/backend.rs`, `snir/product.rs`) is compiled
   with `host-test` too, and taken where `mali_codegen::shader_nir_route()`
-  says so: always with `mali-shader-nir`; in a `host-test` build without
-  it, on a test thread that called `set_shader_nir_route(true)` (a
-  thread-local switch, off by default, so tests in parallel do not race
+  says so: always with `cfg(mali_snir)`; in a `host-test` build with
+  `mali-old-walks`, on a test thread that called `set_shader_nir_route(true)`
+  (a thread-local switch, off by default, so tests in parallel do not race
   and every other test keeps the old path). `tests/mali_glmark2_corpus.rs`
-  turns it on, so its verdicts are those of the glmark2 board build (the
-  pair with `mali-shader-nir`) under both of its gate rows;
-  `tests/mali_snir_route_switch.rs` holds the switch to that. With the
-  switch off a record key is the old path's (`SnirPartner::NONE` adds no
-  bytes). Other Mali builds (the Zephyr and dEQP images) keep the old path
-  alone until the feature is their default.
+  turns it on, so its verdicts are those of the glmark2 board build under
+  each of its gate rows; `tests/mali_snir_route_switch/` holds the switch
+  to that (its gate row names `mali-old-walks`). With the switch off a
+  record key is the old path's (`SnirPartner::NONE` adds no bytes). The
+  Zephyr and dEQP images take the path as every Mali build does; the
+  overlay `driver/samples/zephyr/deqp/old-walks.conf` (`MALI_SHADER_NIR=0`
+  in the image scripts) builds an image of the old walks alone.
 - **In host tests:** a new test file `tests/mali_snir_shadow.rs` (not in the tree: removed or never committed) walks every
   committed pair (`tools/mali/testdata/<name>.{vert,frag,expect.json}`, the
   set `tests/mali_ref/mod.rs` reads). For each stage it runs the classifier;
@@ -1881,10 +1890,21 @@ stages, as the measures make them (`snir/product.rs`).
   record (sampler state, varying order) is not compiled again by the old
   path.
 - **The proof** that no program loses: `tools/mali/route.sh measure` over
-  the committed pairs and the dEQP programs with and without the feature
-  (`YAKOGL_MALI_ROUTE_FEATURES`): every program the old path compiles is
-  as before or Mesa's in words, FAU words and facts; the gate's Mali rows
-  run once more with the feature (`tools/mali/check.sh`).
+  the committed pairs and the dEQP programs with `mali-old-walks` appended
+  to `YAKOGL_MALI_ROUTE_FEATURES` and without it (the default, the path),
+  then `route.sh compare` of the two: every program the old path compiles
+  is as before or Mesa's in words, FAU words and facts.
+- **The default** (issue #11251, step 5): a `gpu-mali` build takes the
+  path; `mali-old-walks` builds and measures the old walks alone. The
+  Mali test rows run on the path; a test that pins a verdict of the old
+  walks asks `cfg(not(mali_snir))` and declares a gate row of its own
+  feature set plus `mali-old-walks` in its header, and the Mali clippy
+  rows lint the set with `mali-old-walks` beside the default one. To run
+  a test on the old walks alone:
+
+      cargo test --no-default-features \
+          --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks \
+          --test <name>
 - The old walk code for a class is removed when no class uses it any more
   (the road note: the new half replaces `nir.rs`, `nir_fs.rs` and
   `vec16.rs`), each removal its own commit.

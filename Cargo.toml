@@ -26,8 +26,7 @@
 # `yakogl-mali-genxml` (src/mali/genxml, which `yakogl-mali` reads), all
 # taken by `gpu-mali`, and the shader NIR `yakogl-shaderc-nir`
 # (src/shaderc/online/nir, Mesa's NIR and its generic passes, between
-# `yakogl-shaderc` and the code generator), taken by `gpu-mali` with
-# `host-test` or `mali-shader-nir`. Their
+# `yakogl-shaderc` and the code generator), taken by `gpu-mali`. Their
 # unit tests are not the library's: `cargo test -p <name>` (src/core/check.rows,
 # src/shaderc/check.rows, src/gl/check.rows, src/pvr/check.rows,
 # src/vivante/check.rows, src/v3d/check.rows, src/mali/check.rows,
@@ -202,22 +201,25 @@ gpu-mali = [
     "dep:yakogl-mali",
     "yakogl-mali?/gpu-mali",
     "dep:yakogl-shaderc-mali",
+    "yakogl-shaderc-mali/gpu-mali",
 ]
 # The Mali's second compile path, the shader NIR (src/shaderc/online/mali/
 # snir/, docs/notes/mali-shader-nir.md sections 7.3 and 7.4): Mesa's NIR
 # passes and selection, transcribed. With it the link compiles a program
 # through that path when the path takes both of its stages, and through the
 # old walks otherwise; a program the path refuses at any step is compiled
-# by the old walks as before. Without it the path is in the host tests only.
-# It implies `gpu-mali`. Off by default; Kconfig YAKOGL_MALI_SHADER_NIR
-# (default n) turns it on in a Zephyr image.
+# by the old walks as before. A `gpu-mali` build takes the path without
+# naming it (src/shaderc/mali_snir_cfg.rs) unless it names `mali-old-walks`;
+# naming it asks for the path whatever else is named. It implies
+# `gpu-mali`. Kconfig YAKOGL_MALI_SHADER_NIR (default y) and CMake
+# YAKOGL_MALI_SHADER_NIR (default ON) name it, or `mali-old-walks` when off.
 mali-shader-nir = ["gpu-mali", "yakogl-shaderc/mali-shader-nir", "yakogl-shaderc-mali?/mali-shader-nir"]
 # The old walks alone (nir/, nir_fs/) in a Mali build: the shader NIR path
 # is left out of the link (src/shaderc/mali_snir_cfg.rs, `cfg(mali_snir)`).
 # `mali-shader-nir` wins if both are named. It does not imply `gpu-mali`, so
-# a build of another GPU may name it and nothing changes. While the path is
-# off by default it changes nothing; it is the way to build the old walks
-# alone once the path is the default (issue #11251).
+# a build of another GPU may name it and nothing changes. The path is the
+# default of a Mali build; this is the way to build and measure the old
+# walks alone (issue #11251, docs/notes/mali-shader-nir.md 7.4).
 mali-old-walks = ["yakogl-shaderc/mali-old-walks", "yakogl-shaderc-mali?/mali-old-walks"]
 # The arch-7 Mali (Bifrost, the job manager: the Mali-G31 of the Orange Pi
 # Zero 2W, docs/notes/mali-arch7-backend.md): the back end draws for it

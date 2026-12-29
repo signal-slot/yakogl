@@ -7,7 +7,7 @@
 # per row of a tree table, into one slice directory.
 #
 #   BOARD_HOST=root@<t6> tools/cts/mali-deqp-run.sh --build DIR --out SLICEDIR \
-#       --rows A-B [--tree tools/cts/mali-gles2-tree.txt] [--session S1..S4|smoke] [--reruns NAME[,NAME...]] [--replaces NAME[,NAME...]] [--shader-nir] [--dry-run]
+#       --rows A-B [--tree tools/cts/mali-gles2-tree.txt] [--session S1..S4|smoke] [--reruns NAME[,NAME...]] [--replaces NAME[,NAME...]] [--old-walks] [--dry-run]
 #   tools/cts/mali-deqp-run.sh --dry-run --rows A-B [--tree T] [--session S]
 #
 # --dry-run prints the plan and touches nothing: no ssh or scp, no board lock,
@@ -46,18 +46,24 @@
 # Spell BOARD_HOST as run-on-board.sh and the kexec recipe do: the board lock
 # (driver/tools/kexec-zephyr/board_lock.sh) is one file per BOARD_HOST string.
 #
-# Shader NIR path: the runner builds no driver; the library in --build's lib/
-# does. For the shader NIR path (cargo feature mali-shader-nir) build the pair
-# with `tools/mali/panthor-gles/build.sh --shader-nir <dir>`, hand <dir> to
-# `mali-deqp-build.sh --gles-lib <dir>`, and run with that build. The default
-# (no --shader-nir) is the old walks and stays the product's default. The slice
-# records the path in meta.txt: lib=...,features=mali-shader-nir (no such
-# features= for the old walks); name such a slice with the suffix -snir.
+# The compile path: the runner builds no driver; the library in --build's lib/
+# does. The shader NIR path (cargo feature mali-shader-nir) is the default of
+# every Mali build (issue #11251): `tools/mali/panthor-gles/build.sh <dir>`
+# builds it. The old walks alone (cargo feature mali-old-walks) are the opt-in
+# measurement build: build the pair with `tools/mali/panthor-gles/build.sh
+# --old-walks <dir>`, hand <dir> to `mali-deqp-build.sh --gles-lib <dir>`, and
+# run with that build and --old-walks. The slice records the path in meta.txt:
+# lib=...,features=report-es2+mali-shader-nir or ...+mali-old-walks (a pair
+# built before the path became the default names neither: the old walks).
 #
-# --shader-nir says the build in --build is the shader NIR one: the run
-# refuses (exit 1) a build whose library record has no mali-shader-nir, and
-# writes variant=snir and the scope of the path into slice.txt. Without it
-# nothing changes: no variant.
+# --old-walks says the build in --build is the old walks' one: the run
+# refuses (exit 1) a build whose library record names mali-shader-nir, and
+# writes variant=oldwalks and the scope of the old walks into slice.txt; name
+# such a slice with the suffix -oldwalks. Without it: no variant, and a build
+# whose library record names mali-old-walks is refused (exit 1). --shader-nir,
+# from when the path was opt-in, is the default run that also refuses a
+# library record without mali-shader-nir; it writes no variant (slices of that
+# time with variant=snir stay as they are).
 #
 # The slice also gets slice.txt, cases.tsv and README.md (tools/cts/log/README.md,
 # "The slice format"), written when the run ends or stops early: slice.txt from
@@ -191,7 +197,7 @@ usage() {
   exit 1
 }
 
-build= out= rows= reruns= replaces= shader_nir=0 tree=${MALI_DEQP_TREE:-$HERE/mali-gles2-tree.txt} session=adhoc dry=0
+build= out= rows= reruns= replaces= shader_nir=0 old_walks=0 tree=${MALI_DEQP_TREE:-$HERE/mali-gles2-tree.txt} session=adhoc dry=0
 while [ $# -gt 0 ]; do
   case $1 in
     --build) build=${2:?}; shift 2 ;;
@@ -202,6 +208,7 @@ while [ $# -gt 0 ]; do
     --reruns) reruns=${2:?}; shift 2 ;;
     --replaces) replaces=${2:?}; shift 2 ;;
     --shader-nir) shader_nir=1; shift ;;
+    --old-walks) old_walks=1; shift ;;
     --dry-run) dry=1; shift ;;
     -h | --help) usage ;;
     *) echo "$me: unknown argument '$1'" >&2; usage ;;
@@ -257,8 +264,20 @@ else
   [ -z "$lib_features" ] || lib_id="$lib_id,features=${lib_features// /+}"
   lib_id=$(sed -n 's/^lib=//p' "$build/build.txt" | head -1 | grep . || echo "$lib_id")
 fi
+if [ "$shader_nir" = 1 ] && [ "$old_walks" = 1 ]; then
+  echo "$me: --shader-nir and --old-walks together" >&2
+  exit 1
+fi
 if [ "$shader_nir" = 1 ] && [ -n "$build" ] && [[ $lib_id != *mali-shader-nir* ]]; then
-  echo "$me: --shader-nir: the build's library is not the shader NIR one (lib '$lib_id' has no mali-shader-nir; build it with tools/mali/panthor-gles/build.sh --shader-nir)" >&2
+  echo "$me: --shader-nir: the build's library is not the shader NIR one (lib '$lib_id' has no mali-shader-nir; build it with tools/mali/panthor-gles/build.sh)" >&2
+  exit 1
+fi
+if [ "$old_walks" = 1 ] && [ -n "$build" ] && [[ $lib_id == *mali-shader-nir* ]]; then
+  echo "$me: --old-walks: the build's library is the shader NIR one (lib '$lib_id' names mali-shader-nir; build it with tools/mali/panthor-gles/build.sh --old-walks)" >&2
+  exit 1
+fi
+if [ "$old_walks" = 0 ] && [ -n "$build" ] && [[ $lib_id == *mali-old-walks* ]]; then
+  echo "$me: the build's library is the old walks' one (lib '$lib_id' names mali-old-walks): run it with --old-walks" >&2
   exit 1
 fi
 tree_rel=$(realpath --relative-to="$REPO" "$tree")
@@ -530,7 +549,8 @@ def slicefiles(raw, out, variant, tag):
     ncases = sum(int(r[2]) for r in plan_rows)
     nm = os.environ.get('MALI_BOARD_NAME', 'NanoPC-T6')
     scope = '%srows %s of %s, %d cases, the board\'s own Linux over panthor; measured on the %s' % (
-        'shader NIR path (mali-shader-nir): ' if variant == 'snir' else '',
+        {'snir': 'shader NIR path (mali-shader-nir): ',
+         'oldwalks': 'the old walks alone (mali-old-walks): '}.get(variant, ''),
         meta.get('rows', ''), meta.get('tree', 'the tree'), ncases, nm)
     keys = [('board', tag), ('set', 'gles2'), ('commit', meta['commit']), ('date', date),
             ('result', 'cases')]
@@ -661,7 +681,7 @@ rm -f "$raw/meta.txt"   # a stale one must not become a slice on an early exit
 # the run's own exit status stays what it was).
 slice_files() {
   local variant=
-  [ "$shader_nir" = 0 ] || variant=snir
+  [ "$old_walks" = 0 ] || variant=oldwalks
   py slicefiles "$raw" "$out" "$variant" "$MALI_BOARD_TAG" &&
     python3 -I "$HERE/slices.py" cases "$out" > /dev/null &&
     python3 -I "$HERE/mali-slice-readme.py" --write "$out" > /dev/null ||

@@ -173,6 +173,17 @@ PLANTS = [
     ("no file resets the compiler (the name was changed)",
      {}, ["tests/reset_one.rs", "tests/reset_serial.rs"], 1,
      ["compiler-reset: no file of tests/ calls forget_compiled(: has it been renamed?"]),
+    ("a test of tests/ gates on the feature mali-shader-nir",
+     {"tests/snir.rs": "//! gate: test host-test,gpu-mali,mali-shader-nir\n"
+                       "// a comment that names feature = \"mali-shader-nir\" is not code\n"
+                       "#[test]\n#[cfg_attr(not(feature = \"mali-shader-nir\"), ignore)]\nfn t() {}\n"},
+     [], 1, ["mali-snir-cfg: tests/snir.rs:4"]),
+    ("a file of src/ asks for it in cfg!, across a line break",
+     {"src/snir.rs": "fn f() -> bool {\n    cfg!(feature =\n        \"mali-shader-nir\")\n}\n"}, [], 1,
+     ["mali-snir-cfg: src/snir.rs:2"]),
+    ("a test gated on mali_snir is clean",
+     {"tests/snir.rs": "#[test]\n#[cfg(not(mali_snir))]\nfn t() { let _ = \"mali-shader-nir\"; }\n"},
+     [], 0, []),
     ("a bash script pipes printf into grep -q",
      {"tools/bad.sh": "#!/bin/bash\nif printf '%s\\n' \"$out\" | grep -q ok; then :; fi\n"}, [], 1,
      ["pipe-early-reader: tools/bad.sh:2"]),

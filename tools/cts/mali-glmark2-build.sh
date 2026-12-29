@@ -75,17 +75,20 @@
 # (a DIR whose report cannot be read, or differs, is refused).
 #
 # The compile path (study-corpus-snir): the pair is built with tools/mali/
-# panthor-gles/build.sh --shader-nir, the root crate's mali-shader-nir feature,
-# because glmark2's terrain fs 1637 compiles only on the shader NIR path. That
-# is the default here; MALI_SHADER_NIR=0 (environment) builds the old walks
-# alone, for a comparison, and any other value is refused (exit 2).
-# BUILD-INFO's shader_nir=yes|no and features= (the pair's features.txt, as
-# build.sh writes it: "report-es2 mali-shader-nir") say which, and
-# mali-glmark2-run.sh carries both into meta.txt
-# (shader_nir=, features=). A slice of such a run records it in slice.txt as
-# scope=shader NIR path (mali-shader-nir) (tools/cts/log/README.md). With
-# --gles-lib DIR the pair is not built: DIR/features.txt must name
-# mali-shader-nir, else the build is refused (exit 1) unless MALI_SHADER_NIR=0.
+# panthor-gles/build.sh, whose default is the root crate's mali-shader-nir
+# feature, the default of every Mali build (issue #11251); glmark2's terrain
+# fs 1637 compiles only on the shader NIR path. MALI_SHADER_NIR=0
+# (environment) builds the old walks alone (build.sh --old-walks, the crate's
+# mali-old-walks), for a comparison; unset or 1 the default; any other value
+# is refused (exit 2). BUILD-INFO's shader_nir=yes|no and features= (the
+# pair's features.txt, as build.sh writes it: "report-es2 mali-shader-nir" or
+# "report-es2 mali-old-walks") say which, and mali-glmark2-run.sh carries both
+# into meta.txt (shader_nir=, features=). A slice of such a run records it in
+# slice.txt as scope=shader NIR path (mali-shader-nir) (tools/cts/log/README.md).
+# With --gles-lib DIR the pair is not built: DIR/features.txt must name
+# mali-shader-nir, else the build is refused (exit 1); with MALI_SHADER_NIR=0
+# it must not name it (a pair built before the path became the default names
+# neither and is the old walks).
 #
 # --dry-run checks the arguments and the commit and prints every step, running
 # none and writing nothing (no toolchain, glmark2 or network is needed).
@@ -462,12 +465,12 @@ if [ -n "$gles_lib" ]; then
 else
 	nir_arg=()
 	nir_note="the shader NIR path (mali-shader-nir)"
-	if [ "$shader_nir" = 1 ]; then nir_arg=(--shader-nir); else nir_note="the old walks alone (MALI_SHADER_NIR=0)"; fi
+	if [ "$shader_nir" = 0 ]; then nir_arg=(--old-walks); nir_note="the old walks alone (MALI_SHADER_NIR=0, mali-old-walks)"; fi
 	if [ "$es3" = 1 ]; then
-		step "3. the pair: tools/mali/panthor-gles/build.sh --es3 ${nir_arg[*]} $gles_out (release, ES 3.0 report, --es3; $nir_note)"
+		step "3. the pair: tools/mali/panthor-gles/build.sh --es3 ${nir_arg[*]:+${nir_arg[*]} }$gles_out (release, ES 3.0 report, --es3; $nir_note)"
 		run "$PAIR/build.sh" --es3 "${nir_arg[@]}" "$gles_out"
 	else
-		step "3. the pair: tools/mali/panthor-gles/build.sh ${nir_arg[*]} $gles_out (release, ES 2.0 report, the default; $nir_note)"
+		step "3. the pair: tools/mali/panthor-gles/build.sh ${nir_arg[*]:+${nir_arg[*]} }$gles_out (release, ES 2.0 report, the default; $nir_note)"
 		run "$PAIR/build.sh" "${nir_arg[@]}" "$gles_out"
 	fi
 fi
@@ -497,14 +500,18 @@ if [ "$dry" = 0 ] && [ -f "$gles_out/features.txt" ]; then
 	pair_features=$(sed -n 's/^features=//p' "$gles_out/features.txt" | head -1)
 elif [ "$dry" = 1 ] && [ -z "$gles_lib" ]; then
 	if [ "$es3" = 1 ]; then pair_features=es3; else pair_features=report-es2; fi
-	[ "$shader_nir" = 0 ] || pair_features="$pair_features mali-shader-nir"
+	if [ "$shader_nir" = 1 ]; then pair_features="$pair_features mali-shader-nir"; else pair_features="$pair_features mali-old-walks"; fi
 fi
 if [ "$dry" = 1 ]; then
 	echo "+ check the pair's features.txt says $([ "$shader_nir" = 1 ] && echo 'mali-shader-nir' || echo 'no mali-shader-nir') (BUILD-INFO features=)"
 elif [ "$shader_nir" = 1 ]; then
 	case " $pair_features " in
 	*" mali-shader-nir "*) ;;
-	*) echo "$me: the pair's features.txt says features=$pair_features, not mali-shader-nir: build it with build.sh --shader-nir, or MALI_SHADER_NIR=0" >&2; exit 1 ;;
+	*) echo "$me: the pair's features.txt says features=$pair_features, not mali-shader-nir: build it with build.sh (the default), or MALI_SHADER_NIR=0" >&2; exit 1 ;;
+	esac
+else
+	case " $pair_features " in
+	*" mali-shader-nir "*) echo "$me: MALI_SHADER_NIR=0, but the pair's features.txt says features=$pair_features: build it with build.sh --old-walks" >&2; exit 1 ;;
 	esac
 fi
 run "$PAIR/check.sh" "$gles_out"
