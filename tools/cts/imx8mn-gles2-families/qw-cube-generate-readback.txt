@@ -4,8 +4,12 @@
 # vivante-imx8mn) dEQP-GLES2 cause family (tools/cts/slices.py families), from
 # the first whole tree, 2026-12-27-imx8mn-gles2-6a32cc26.
 #
-# Kind: a quality verdict, not a Fail; cause not found yet. QualityWarning
-# "Low-quality method used" (es2fTextureMipmapTests.cpp
+# Kind: a quality verdict, not a Fail. Cause (hardware-reference, the
+# docs/es2-cts-failures.md section C row for these cases on the i.MX8MP): the
+# GC7000UL texture unit reads one corner pixel of a level-3 face from a coarser
+# level in dEQP's readback. Which cases warn is shown on the host (below); the
+# coarser read itself has not been observed in any record here.
+# QualityWarning "Low-quality method used" (es2fTextureMipmapTests.cpp
 # TextureCubeGenMipmapCase, gluTextureTestUtil.cpp compareGenMipmapResult for
 # a cube): some level N > 0 of some face, read back by drawing it, matches
 # neither the bilinear nor the box filter of level N-1 read back the same way,
@@ -13,8 +17,27 @@
 # check). Level 0 matches; no pixel is completely wrong.
 # Where dEQP decides: each face of each level is drawn as one quad at the
 # level's size with GL_NEAREST_MIPMAP_NEAREST, GL_NEAREST and
-# GL_CLAMP_TO_EDGE, at a RandomViewport seeded by the case name, then read
-# with glReadPixels.
+# GL_CLAMP_TO_EDGE, then read with glReadPixels. The position is
+# RandomViewport(256x256 pbuffer (CONFIG_DEQP_SURFACE_SIZE), 3 x size,
+# 2 x size, deStringHash(case leaf name) ^ deInt32Hash(level + face index)).
+# Shown on the host (dEQP's deString, deRandom and deInt32Hash run over the
+# 64x64 cube's levels and faces): the cases that warn are exactly those that
+# draw at least one level-3 (8x8) face at an odd x AND an odd y. l8_nicest and
+# la88_nicest draw none, their _fastest twins do. No other level, and no other
+# parity pair, separates the cases this way. At odd x and odd y each corner
+# pixel of the quad is the only covered pixel of its 2x2 fragment quad; the
+# other three are helpers outside the face.
+# Why only level 3 would show it: level 0 is an 8-texel grid on 64x64
+# (fillWithGrid), so level 3 is a one-texel checkerboard and every coarser
+# level is the mix of its two colours. A level-3 corner read from a coarser
+# level gets the mix; on levels 1 and 2 the next level holds the same colour
+# there.
+# Inferred, not shown: that the helpers past the face edge are what make the
+# unit pick the coarser level (the arithmetic gives the pixels, not the unit's
+# rule), and which corner and level it reads. No record here holds dEQP's
+# per-face log lines (the consoles carry the verdict only). The row also says
+# NXP's own driver warns on the same cases and faces and that 8-bit chains are
+# pixel-identical to it: no record of that run is in the tree.
 # Ruled out:
 # - the chain itself: a cube chain is not drawn on the GPU (src/vivante/mipmap.rs
 #   chain_gpu refuses anything but a one-layer 2D RGBA8 texture), so the GL
@@ -23,11 +46,7 @@
 #   formats, and those all pass on this board and on the X2;
 # - GL_GENERATE_MIPMAP_HINT: the core stores it (src/gl/state.rs) and the
 #   chain does not read it, so *_fastest and *_nicest build the same bytes;
-#   yet l8_nicest and la88_nicest pass where l8_fastest and la88_fastest do
-#   not, on every X2 gles2/gles3 slice and on this one. The two names differ
-#   only in the RandomViewport position, so the verdict depends on where the
-#   quad lands, which points at the cube readback (cube face coordinate or
-#   level selection per pixel), not at the chain;
+#   the twins differ only in the RandomViewport position (above);
 # - seamless cube filtering (b7f131b85, in this image): the readback samples
 #   with NEAREST filters, where a seamless footprint changes nothing;
 # - a flake: the same names, the same two passes, on every X2 slice from

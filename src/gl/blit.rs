@@ -55,9 +55,10 @@
 //! next draw with the texture at its depth attachment hands them to the
 //! back end, which writes them into its buffer before that draw tests
 //! against it (`GlesDraw::depth_texels`), as after a glTexSubImage2D of
-//! depth. A depth texture whose layout the back end owns (the GC7000's
-//! SUPER_TILED D24S8, `texture::owned_kind` `GLES_TEXBIND_OWNED_DEPTH`) has
-//! no such texels: its depth and its stencil, of any level, face or layer,
+//! depth. A depth texture, or a depth or stencil renderbuffer, whose layout
+//! the back end owns (the GC7000's SUPER_TILED D24S8, `texture::owned_kind`
+//! `GLES_TEXBIND_OWNED_DEPTH`, `framebuffer::rb_owned_layout`) has no such
+//! texels and no plane: its depth and its stencil, of any level, face or layer,
 //! are read and written through the texel hooks (`read_texels` /
 //! `write_texels`, the plane named by `TexelRect::aspect`), the GL core
 //! making the same copy on a scratch of the image ([`OwnedDepth`]). Every other
@@ -495,12 +496,14 @@ fn depth_texels(c: &GlContext, a: &GlAttachment) -> Option<DepthTexels> {
 
 /// An image (level, and cube face or array layer) of a depth texture whose
 /// layout the back end owns (`texture::owned_kind` is
-/// `GLES_TEXBIND_OWNED_DEPTH`: the GC7000's SUPER_TILED D24S8): it has no
-/// linear texels, so its depth and its stencil are read and written through
-/// the texel hooks, [`backend::TexelRect::aspect`] naming the plane.
+/// `GLES_TEXBIND_OWNED_DEPTH`: the GC7000's SUPER_TILED D24S8), or a depth
+/// or stencil renderbuffer it owns (`framebuffer::rb_owned_layout`; level
+/// and layer 0): it has no linear texels, so its depth and its stencil are
+/// read and written through the texel hooks,
+/// [`backend::TexelRect::aspect`] naming the plane.
 #[derive(Clone, Copy, Debug)]
 struct OwnedDepth {
-    ti: usize,
+    obj: framebuffer::OwnedObj,
     level: u8,
     layer: u32,
     /// The level's size.
@@ -508,7 +511,27 @@ struct OwnedDepth {
     h: u32,
 }
 
+impl OwnedDepth {
+    /// The texture slot, `None` for a renderbuffer.
+    fn texture(&self) -> Option<usize> {
+        match self.obj {
+            framebuffer::OwnedObj::Texture(ti) => Some(ti),
+            framebuffer::OwnedObj::Renderbuffer(_) => None,
+        }
+    }
+
+    fn image(&self) -> framebuffer::OwnedImage {
+        framebuffer::OwnedImage { obj: self.obj, level: self.level, layer: self.layer }
+    }
+}
+
 fn owned_depth(c: &GlContext, a: &GlAttachment) -> Option<OwnedDepth> {
+    if a.type_ == GL_RENDERBUFFER {
+        framebuffer::depth_owned_place(c, a)?;
+        let rb = c.renderbuffer_ref(a.name).filter(|rb| !rb.mem.cpu.is_null())?;
+        let obj = framebuffer::OwnedObj::Renderbuffer(a.name as usize);
+        return Some(OwnedDepth { obj, level: 0, layer: 0, w: rb.width, h: rb.height });
+    }
     if a.type_ != GL_TEXTURE {
         return None;
     }
@@ -527,7 +550,7 @@ fn owned_depth(c: &GlContext, a: &GlAttachment) -> Option<OwnedDepth> {
         return None;
     }
     let (w, h) = ((t.width >> level).max(1), (t.height >> level).max(1));
-    Some(OwnedDepth { ti: a.name as usize, level, layer, w, h })
+    Some(OwnedDepth { obj: framebuffer::OwnedObj::Texture(a.name as usize), level, layer, w, h })
 }
 
 /// The texel rectangle `cut` of owned depth image `o` for plane `plane`
@@ -557,8 +580,7 @@ fn owned_depth_read(c: &GlContext, o: &OwnedDepth, plane: u32, cut: Rect, m: &Os
     // size); `cut` lies inside the level (cut to its size).
     unsafe {
         let at = (m.cpu as *mut u8).add((cut.y as usize * o.w as usize + cut.x as usize) * esz);
-        let img = framebuffer::OwnedImage { obj: framebuffer::OwnedObj::Texture(o.ti), level: r.level, layer: r.layer };
-        framebuffer::owned_read(c, &img, &r, at, o.w * esz as u32);
+        framebuffer::owned_read(c, &o.image(), &r, at, o.w * esz as u32);
     }
 }
 
@@ -1109,8 +1131,8 @@ enum DepthSource {
     /// A depth texture's texels, once a rendered level reached them
     /// (`texture::resolve_depth`).
     Texels(DepthTexels),
-    /// An owned depth texture's depth or stencil, read through the texel
-    /// hooks ([`OwnedDepth`]).
+    /// An owned depth texture's or renderbuffer's depth or stencil, read
+    /// through the texel hooks ([`OwnedDepth`]).
     Owned(OwnedDepth),
     /// A depth renderbuffer: the depth the back end keeps for it
     /// (`backend::depth_resolve`, under its `GlesDraw::depth_id`).
@@ -1162,9 +1184,9 @@ fn depth_source(c: &GlContext, r: &DsImage) -> Option<DepthSource> {
         GL_TEXTURE => {
             owned_depth(c, &r.att).map(DepthSource::Owned).or_else(|| depth_texels(c, &r.att).map(DepthSource::Texels))
         }
-        GL_RENDERBUFFER => {
+        GL_RENDERBUFFER => owned_depth(c, &r.att).map(DepthSource::Owned).or_else(|| {
             c.renderbuffer_ref(r.att.name).map(|rb| DepthSource::Renderbuffer { id: ds_object_id(rb.serial, false) })
-        }
+        }),
         GL_NONE if can_depth_resolve() => window_ds_id(c).map(|id| DepthSource::Window { id }),
         _ => None,
     }
@@ -1185,8 +1207,9 @@ fn source_size(src: &DepthSource, r: &DsImage) -> (u32, u32) {
 enum PlaneDst {
     /// A depth texture's texels (the GL core holds them itself).
     Texels(DepthTexels),
-    /// An owned depth texture's depth or stencil, written through the texel
-    /// hooks ([`OwnedDepth`]; a write of one plane keeps the other).
+    /// An owned depth texture's or renderbuffer's depth or stencil, written
+    /// through the texel hooks ([`OwnedDepth`]; a write of one plane keeps
+    /// the other).
     Owned(OwnedDepth),
     /// A renderbuffer's plane, written through `backend::ds_write` (`w` x
     /// `h` pixels).
@@ -1411,11 +1434,13 @@ fn copy_depth(
      * may be another face or layer than the one copied: that one's texels
      * then hold its depth already (texture::depth_image_switch resolved it
      * when a draw moved to another image). */
-    match job.dst {
-        PlaneDst::Texels(DepthTexels { ti, .. }) | PlaneDst::Owned(OwnedDepth { ti, .. }) => {
-            super::texture::resolve_depth(c, ti)
-        }
-        _ => {}
+    let dst_texture = match job.dst {
+        PlaneDst::Texels(d) => Some(d.ti),
+        PlaneDst::Owned(d) => d.texture(),
+        _ => None,
+    };
+    if let Some(ti) = dst_texture {
+        super::texture::resolve_depth(c, ti);
     }
     let mut scratch = OsalGpuMem::default();
     let (from, pitch): (*const u8, usize) = match job.src {
@@ -1425,8 +1450,11 @@ fn copy_depth(
             ((t.mem.cpu as *const u8).wrapping_add(s.off), s.pitch)
         }
         DepthSource::Owned(s) => {
-            /* waits for the kick that rendered it in place */
-            super::texture::resolve_depth(c, s.ti);
+            /* waits for the kick that rendered a texture in place; a
+             * renderbuffer's binding carries its kick (`owned_read`) */
+            if let Some(ti) = s.texture() {
+                super::texture::resolve_depth(c, ti);
+            }
             let Some(m) = scratch_zeroed(s.w as usize * s.h as usize * esz) else { return false };
             scratch = m;
             owned_depth_read(c, &s, job.plane, src_cut, &scratch, esz);
@@ -1520,15 +1548,16 @@ fn copy_depth(
         }
         PlaneDst::Owned(d) => {
             let r = owned_depth_rect(&d, job.plane, dst_cut);
-            let b = super::texture::owned_bind(&c.objs_ref().textures[d.ti]);
             // SAFETY: the plane copy holds the level's rows, `to_pitch`
             // elements each; `r` lies inside it and inside the level; the
             // GPU is idle (gpu_idle_for_cpu).
             unsafe {
                 let at = to.add((dst_cut.y as usize * to_pitch + dst_cut.x as usize) * esz);
-                super::hooks::write_texels(&b, &r, at, (to_pitch * esz) as u32);
+                framebuffer::owned_write(c, &d.image(), &r, at, (to_pitch * esz) as u32);
             }
-            super::texture::note_blit_written(c, d.ti, GLint::from(d.level));
+            if let Some(ti) = d.texture() {
+                super::texture::note_blit_written(c, ti, GLint::from(d.level));
+            }
         }
         PlaneDst::Renderbuffer { id, h, .. }
         | PlaneDst::Window { id, h, .. }
@@ -1703,13 +1732,15 @@ pub(super) fn blit_framebuffer(c: &mut GlContext, k: Corners, mut mask: GLbitfie
             }
         }
         if stencil {
-            /* an owned depth-stencil texture's stencil through the texel
-             * hooks; and a 2D depth-stencil texture's level 0 through the
-             * plane the back end keeps for it, as a renderbuffer's */
-            let src = rb_src(c)
-                .or_else(|| owned_depth(c, &r.att).map(DepthSource::Owned))
+            /* an owned image's stencil (a depth-stencil texture's, a
+             * renderbuffer's) through the texel hooks: the back end keeps no
+             * plane of it; and a 2D depth-stencil texture's level 0 through
+             * the plane the back end keeps for it, as a renderbuffer's */
+            let src = owned_depth(c, &r.att)
+                .map(DepthSource::Owned)
+                .or_else(|| rb_src(c))
                 .or_else(|| texture_plane_id(c, &r.att).map(|id| DepthSource::TexturePlane { id }));
-            let dst = rb_dst(c).or_else(|| owned_depth(c, &d.att).map(PlaneDst::Owned)).or_else(|| {
+            let dst = owned_depth(c, &d.att).map(PlaneDst::Owned).or_else(|| rb_dst(c)).or_else(|| {
                 texture_plane_id(c, &d.att).filter(|_| backend::can_ds_write()).map(|id| PlaneDst::TexturePlane {
                     id,
                     w: d.w,

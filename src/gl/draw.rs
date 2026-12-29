@@ -3774,12 +3774,15 @@ fn resolve_ds_storage(c: &mut GlContext, d: &mut GlesDraw) {
          * the depth/stencil surface itself: the PE tests and writes it in
          * place, so there is no plane to switch, seed or resolve
          * (`GlesDraw::depth_owned_gpu`); the stamp still says which kick
-         * rendered it, so a CPU read waits for that kick */
-        let owned = if has_depth { framebuffer::depth_owned_place(c, &depth) } else { None };
-        if let Some((gpu, pitch)) = owned {
+         * rendered it, so a CPU read waits for that kick. So is an owned
+         * depth or stencil renderbuffer. With no depth attachment the
+         * surface is the stencil attachment's (a D24S8 image whose depth no
+         * draw tests or writes) */
+        let image = if has_depth { depth } else { stencil };
+        if let Some((gpu, pitch)) = framebuffer::depth_owned_place(c, &image) {
             (d.depth_owned_gpu, d.depth_owned_pitch) = (gpu, pitch);
-            framebuffer::stamp_depth_target(c, &depth);
-            super::texture::stamp_depth_layer(c, &depth);
+            framebuffer::stamp_depth_target(c, &image);
+            super::texture::stamp_depth_layer(c, &image);
         } else if has_depth {
             /* the plane holds one image of the texture: another face, layer
              * or level drawn before goes into its own rows first, and this
