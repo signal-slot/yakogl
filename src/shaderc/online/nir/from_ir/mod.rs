@@ -1049,7 +1049,9 @@ enum Chain {
     DeferVec(u32),
     /// A built-in or a look-up of the right-hand side of `store` that a call
     /// or a `?:` of the same expression follows: assigned to its
-    /// `<name>_retval` where it is, read at the store ([`defer_rhs`]).
+    /// `<name>_retval` where it is, read at the store ([`defer_rhs`]). Or
+    /// one that a grafted right-hand side reads in a later block than its
+    /// own, read at the local's read `store` ([`grafts`]).
     Kept {
         store: u32,
     },

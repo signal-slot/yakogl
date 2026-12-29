@@ -1372,12 +1372,20 @@ fn statement(m: &Module<'_>, i: u32) -> bool {
 /// The walk of `tree` in glsl_to_nir's order with the edges of GLSL's
 /// basic blocks (ir_basic_block.cpp:47-90): before and after each branch
 /// of an `if` and the body of a loop, after a jump and after a `discard`
-/// (an `ir_jump`, ir.h:162-167). An `if`'s condition is in the block
-/// before it.
+/// (an `ir_jump`, ir.h:162-167), and after a built-in whose body has an
+/// `if` ([`ends_a_block`]). An `if`'s condition is in the block before it.
 pub(super) fn steps<'a>(m: &Module<'_>, tree: &[L<'_>], arena: &Arena<'a>) -> Result<&'a [Step], PassError> {
     let mut out = AVec::new();
     steps_of(m, tree, &mut out, arena)?;
     Ok(out.into_fit(arena))
+}
+
+/// The built-in call `v` is inlined to an `if` that returns in each branch
+/// (builtin_functions.cpp `_refract`, `_faceforward`): what follows it is
+/// in another block, and so is the read of its `<name>_retval`.
+fn ends_a_block(m: &Module<'_>, v: ValueId) -> bool {
+    let Some(Origin::Builtin { id, .. }) = m.origin_of(v) else { return false };
+    matches!(super::builtin_call::builtin_name(id), Some("refract" | "faceforward"))
 }
 
 fn steps_of<'a>(m: &Module<'_>, list: &[L<'_>], out: &mut AVec<'a, Step>, arena: &Arena<'a>) -> Result<(), PassError> {
@@ -1386,7 +1394,7 @@ fn steps_of<'a>(m: &Module<'_>, list: &[L<'_>], out: &mut AVec<'a, Step>, arena:
             L::Instr(_) | L::Run { .. } => {
                 for i in l.values() {
                     out.push(arena, Step::Instr(i)).map_err(oom)?;
-                    if matches!(m.def(ValueId(i)), Some(Op::Discard)) {
+                    if matches!(m.def(ValueId(i)), Some(Op::Discard)) || ends_a_block(m, ValueId(i)) {
                         out.push(arena, Step::Edge).map_err(oom)?;
                     }
                 }
