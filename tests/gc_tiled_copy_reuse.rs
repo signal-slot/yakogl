@@ -20,6 +20,10 @@
 //! the last case counts the finishes (`gc_finishes`) and reads the RS words
 //! (docs/notes/gc-tiled-targets.md, "The change list", step 1).
 //!
+//! The copy is the twin's, made only with owned storage off: owned storage
+//! is on by default (issue #24) and each case sets it off; the owned model
+//! of this file is tests/gc_tiled_storage_reuse.rs.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_tiled_copy_reuse
 //! ```
@@ -219,6 +223,8 @@ fn on_gc7000(case: impl FnOnce()) {
         yakogl::backend::g_backend = &yakogl::vivante::backend::yakogl_backend_vivante;
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        /* the twin's file: owned storage set off before any texture */
+        yakogl::vivante::owned::set_enabled(false);
         let c = yakogl::gl::context::gl_context_create(64, 64);
         assert!(!c.is_null(), "context pool exhausted");
         c

@@ -46,8 +46,8 @@
 //! run panics. The surface is addressed without a guard (a build without
 //! `vivante-depth-guard`).
 //!
-//! The runs are the twin's: owned storage is off (`gc_scenes::twin_storage`),
-//! as it is by default, and `default_frames` never switches it on. With it on
+//! The runs are the twin's: owned storage, on by default, is set off
+//! (`gc_scenes::twin_storage`), by `default_frames` too. With it on
 //! the depth texture is an owned D24S8 resource the depth pass writes in place
 //! (`GlesDraw::depth_owned_gpu`, tests/gc_tiled_storage_depth_rt.rs): there is
 //! no plane of ds_cache's for a dtpu mode to view.
@@ -545,6 +545,7 @@ fn default_frames() -> Vec<Vec<Vec<Ev>>> {
         yakogl::backend::g_backend = Box::leak(Box::new(t));
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(yakogl::vivante::backend::gc_init(), 0, "gc_init");
+        twin_storage();
         let c = yakogl::gl::context::gl_context_create(CANVAS_W, CANVAS_H);
         assert!(!c.is_null(), "context pool exhausted");
         c

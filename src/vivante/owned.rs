@@ -55,15 +55,12 @@
 //! depth-stencil 2D texture, cube and 2D array (`gl::texture::owned_question`)
 //! and binds such a texture as `GLES_TEXBIND_OWNED_DEPTH`.
 //!
-//! Temporary: the answer is given only while [`enabled`], which is off
-//! until [`set_enabled`] turns it on. The GL core routes the upload of an
-//! owned texture through the hooks and nothing else yet: its CPU mipmap
-//! filter, the re-layout that keeps levels, the framebuffer attachment, the
-//! readback and the blits still read the storage as its linear chain, and
-//! the allocation does not place a wide texture on a page
-//! (docs/notes/gc-tiled-storage.md section 5, items tiled-render,
-//! tiled-mipmap and tiled-readback). The switch goes, with the tiled twin,
-//! when those paths reach an owned texture.
+//! The answer is given while [`enabled`], which is on by default: every
+//! build owns these textures (the hook in `crate::backend` gives it only
+//! when the installed table is the GC7000's, so a host test on a stand-in
+//! table keeps the linear chain). [`set_enabled`]`(false)` is the test
+//! switch back to the linear chain and its tiled twin (`tiled_copy`); the
+//! switch and the twin go together (item retire-twin4).
 
 use core::sync::atomic::{AtomicBool, Ordering};
 
@@ -79,10 +76,10 @@ use crate::backend::{gles_texfmt_bytes, GlesTextureBind, TexelAspect, GLES_TEXBI
 pub const PAD_X: u32 = 16;
 
 /// [`enabled`].
-static ENABLED: AtomicBool = AtomicBool::new(false);
+static ENABLED: AtomicBool = AtomicBool::new(true);
 
 /// Does the back end own the layout of the textures [`layout_of`] names?
-/// Off until [`set_enabled`] (the module's header says why and until when).
+/// On unless [`set_enabled`] turned it off (the module's header says why).
 pub fn enabled() -> bool {
     ENABLED.load(Ordering::Relaxed)
 }

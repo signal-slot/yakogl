@@ -55,9 +55,9 @@
 #![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online", feature = "report-es2"))]
 
 use core::ffi::{c_char, c_void};
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::ffi::CString;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use yakogl::backend::{GLES_TEXFMT_A8, GLES_TEXFMT_L8, GLES_TEXFMT_LA8, GLES_TEXFMT_RGB565, GLES_TEXFMT_RGBA8};
 use yakogl::gl::consts::*;
@@ -98,22 +98,26 @@ static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
 /// Serialises the tests: the OSAL pointer, the back end and `g_backend` are
 /// process-global.
 static SERIAL: Mutex<()> = Mutex::new(());
-/// Is the run in progress on owned tiled storage (issue #24)? Set by
-/// [`both`]; `with_backend` switches the back end's owned storage to it
-/// before any texture has storage.
-static OWNED: AtomicBool = AtomicBool::new(false);
+thread_local! {
+    /// Is the run in progress on owned tiled storage (issue #24)? Set by
+    /// [`both`]; `with_backend` switches the back end's owned storage to it
+    /// before any texture has storage. Per thread: the test runner runs the
+    /// tests on parallel threads, and one test's arm must not decide
+    /// another's (a process-wide flag did, outside `SERIAL`).
+    static OWNED: Cell<bool> = const { Cell::new(false) };
+}
 
 fn owned_run() -> bool {
-    OWNED.load(Ordering::Relaxed)
+    OWNED.with(Cell::get)
 }
 
 /// Run `body` once on the GL core's linear chain and once on owned tiled
 /// storage, so the file passes before and after the switch goes.
 fn both(body: impl Fn()) {
     for owned in [false, true] {
-        OWNED.store(owned, Ordering::Relaxed);
+        OWNED.with(|o| o.set(owned));
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(&body));
-        OWNED.store(false, Ordering::Relaxed);
+        OWNED.with(|o| o.set(false));
         if let Err(e) = r {
             eprintln!("(failed with owned storage {})", if owned { "on" } else { "off" });
             std::panic::resume_unwind(e);

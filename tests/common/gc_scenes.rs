@@ -616,8 +616,8 @@ pub fn run_with(gpu: Gpu, scene: impl FnOnce() -> Box<dyn FnMut()>, hooks: Hooks
 }
 
 /// Owned storage off, for a run's `after_init` (before the scene's setup, so
-/// no texture has storage yet): the run is then the twin's, which is what
-/// runs while `owned::enabled` is off by default. [`run_full`] switches owned
+/// no texture has storage yet): the run is then the twin's, the switch's off
+/// arm (owned storage is on by default). [`run_full`] switches owned
 /// storage on, and a colour 2D texture is then TILED storage of its own,
 /// rendered into and sampled in place (step B of
 /// docs/notes/gc-tiled-storage.md): it has no tiled shadow, so no tile-in and

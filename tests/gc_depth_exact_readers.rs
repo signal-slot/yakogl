@@ -194,6 +194,9 @@ fn rig(mode: i32, case: impl FnOnce()) {
         yakogl::backend::g_backend = counted_table();
         yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
         assert_eq!(gc_init(), 0, "gc_init");
+        /* the depth-view knob reads the twin's depth plane: owned storage,
+         * on by default (issue #24), is set off before any texture */
+        twin_storage();
         let c = yakogl::gl::context::gl_context_create(CANVAS_W, CANVAS_H);
         assert!(!c.is_null(), "context pool exhausted");
         c
