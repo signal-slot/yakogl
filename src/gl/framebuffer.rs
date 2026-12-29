@@ -187,6 +187,73 @@ pub(super) fn reset_default_draw_buffer(index: u8) {
     unsafe { DEFAULT_DRAW_NONE.get()[index as usize % MAX_CONTEXTS] = false };
 }
 
+/// Per context slot: the default framebuffer's depth and stencil when the
+/// back end owns their layout ([`window_depth_layout`]): the storage the EGL
+/// surface holds (a copy of its descriptor, as `GlContext::default_surface`
+/// is of the colour's) and its row pitch in bytes. `mem.gpu` 0: the back end
+/// keeps the window's plane itself. Kept here rather than in `GlContext` so
+/// that the struct's C view does not change (as `LOSS_SEEN`).
+#[derive(Clone, Copy)]
+struct WindowDepth {
+    mem: OsalGpuMem,
+    pitch: u32,
+}
+
+static WINDOW_DEPTH: Global<[WindowDepth; MAX_CONTEXTS]> =
+    Global::new([WindowDepth { mem: OsalGpuMem::ZERO, pitch: 0 }; MAX_CONTEXTS]);
+
+/// The layout the back end owns for the depth and stencil of a default
+/// framebuffer of `w` x `h` pixels: one 2D D24S8 level, the question of a
+/// depth renderbuffer ([`rb_owned_layout`]), as Mesa's state tracker gives a
+/// window framebuffer a depth/stencil resource of its own beside the window
+/// system's colour (st_manager.c:470-503). `None` where the back end keeps
+/// the plane itself: every other back end, the GC7000 while
+/// `vivante::owned` is off, and a multisampled window.
+pub(super) fn window_depth_layout(w: u32, h: u32, samples: u8) -> Option<super::hooks::OwnedLayout> {
+    if samples > 1 || w == 0 || h == 0 {
+        return None;
+    }
+    let o = super::hooks::owned_layout(backend::GLES_TEXTYPE_2D, backend::GLES_TEXFMT_D24S8, w, h, 1, 1)?;
+    (o.levels == 1 && o.level[0].pitch != 0).then_some(o)
+}
+
+/// `mem`, allocated for [`window_depth_layout`], is the depth and stencil of
+/// `c`'s default surface, just bound; storage that does not hold the layout
+/// of the surface's size (none was allocated: `OsalGpuMem::ZERO`) is not.
+pub(super) fn bind_window_depth(c: &GlContext, mem: &OsalGpuMem) {
+    let d = (mem.gpu != 0)
+        .then(|| window_depth_layout(c.target_w, c.target_h, c.default_samples))
+        .flatten()
+        .filter(|o| mem.size >= o.bytes as usize)
+        .map_or(WindowDepth { mem: OsalGpuMem::ZERO, pitch: 0 }, |o| WindowDepth {
+            mem: *mem,
+            pitch: o.level[0].pitch,
+        });
+    // SAFETY: single-threaded by contract; no other reference is live.
+    unsafe { WINDOW_DEPTH.get()[c.index as usize % MAX_CONTEXTS] = d };
+}
+
+/// Context slot `index` has another default surface (or starts): the
+/// storage bound for the one before is not its depth.
+pub(super) fn reset_window_depth(index: u8) {
+    // SAFETY: as above.
+    unsafe { WINDOW_DEPTH.get()[index as usize % MAX_CONTEXTS] = WindowDepth { mem: OsalGpuMem::ZERO, pitch: 0 } };
+}
+
+fn window_depth(c: &GlContext) -> Option<WindowDepth> {
+    // SAFETY: single-threaded by contract; a plain read.
+    let d = unsafe { WINDOW_DEPTH.get()[c.index as usize % MAX_CONTEXTS] };
+    (d.mem.gpu != 0).then_some(d)
+}
+
+/// The depth and stencil of the default framebuffer as the surface itself
+/// (`GlesDraw::depth_owned_gpu` / `depth_owned_pitch`), as
+/// [`depth_owned_place`] of an attachment; `None` where the back end keeps
+/// the window's plane.
+pub(super) fn window_depth_place(c: &GlContext) -> Option<(u64, u32)> {
+    window_depth(c).map(|d| (d.mem.gpu, d.pitch))
+}
+
 pub(super) fn default_draw_none(c: &GlContext) -> bool {
     // SAFETY: single-threaded by contract; a plain read.
     unsafe { DEFAULT_DRAW_NONE.get()[c.index as usize % MAX_CONTEXTS] }
@@ -370,12 +437,14 @@ pub fn texture_target_use(c: &GlContext, ti: usize) -> u32 {
 /// buffer on the stack (the widest texel is 16 bytes).
 const OWNED_CHUNK: usize = 64;
 
-/// The object behind an [`OwnedImage`]: a texture's slot or a
-/// renderbuffer's.
+/// The object behind an [`OwnedImage`]: a texture's slot, a
+/// renderbuffer's, or the default framebuffer's depth and stencil
+/// ([`window_depth_place`]; stored in the window's row order).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum OwnedObj {
     Texture(usize),
     Renderbuffer(usize),
+    WindowDepth,
 }
 
 /// An image whose storage layout the back end owns: a level and layer (cube
@@ -522,9 +591,30 @@ fn rb_owned_bind(c: &GlContext, ri: usize) -> backend::GlesTextureBind {
     }
 }
 
+/// The binding the texel hooks are told the default framebuffer's owned
+/// depth and stencil by, as a depth renderbuffer's ([`rb_owned_bind`]). It
+/// carries no render stamp: its readers wait for all of the GPU's work
+/// ([`gpu_idle_for_cpu`]).
+fn window_depth_bind(c: &GlContext) -> backend::GlesTextureBind {
+    let mem = window_depth(c).map_or(OsalGpuMem::ZERO, |d| d.mem);
+    backend::GlesTextureBind {
+        format: GLES_TEXFMT_R32F,
+        type_: backend::GLES_TEXTYPE_2D,
+        layers: 1,
+        base_gpu: mem.gpu,
+        cpu: mem.cpu as *const c_void,
+        width: c.target_w,
+        height: c.target_h,
+        bytes: u32::try_from(mem.size).unwrap_or(u32::MAX),
+        mip_levels: 1,
+        owned: backend::GLES_TEXBIND_OWNED_DEPTH,
+        ..backend::GlesTextureBind::ZERO
+    }
+}
+
 /// The binding of owned image `img` for the texel hooks: a texture's
-/// (`texture::owned_bind`) or a renderbuffer's ([`rb_owned_bind`]), with
-/// the image's render stamp when `stamped` (a read waits for it; a write
+/// (`texture::owned_bind`), a renderbuffer's ([`rb_owned_bind`]) or the
+/// window's depth ([`window_depth_bind`]), with the image's render stamp when `stamped` (a read waits for it; a write
 /// comes after the caller's own wait, as a texture's always did).
 fn owned_image_bind(c: &GlContext, img: &OwnedImage, stamped: bool) -> backend::GlesTextureBind {
     let mut b = match img.obj {
@@ -534,6 +624,7 @@ fn owned_image_bind(c: &GlContext, img: &OwnedImage, stamped: bool) -> backend::
             b
         }
         OwnedObj::Renderbuffer(ri) => rb_owned_bind(c, ri),
+        OwnedObj::WindowDepth => window_depth_bind(c),
     };
     if !stamped {
         b.target_kick = 0;

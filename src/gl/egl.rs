@@ -255,6 +255,13 @@ struct EglSurface {
     pitch: u32,
     /// The colour buffer (window: mapped, not owned).
     mem: OsalGpuMem,
+    /// The depth and stencil, one D24S8 resource for the surface's life
+    /// where the back end owns its layout (`framebuffer::window_depth_layout`;
+    /// Mesa's st_manager.c:470-503 allocates it with the framebuffer too).
+    /// One for every colour buffer of a double-buffered window: the GPU runs
+    /// the frames in order, and the contents are undefined after a swap (EGL
+    /// 1.5 3.10.1). ZERO where the back end keeps the plane itself.
+    depth: OsalGpuMem,
     /// EGL_CONFIG_ID of the config it was created with.
     config_id: u8,
     /// EGL_SWAP_BEHAVIOR set to EGL_BUFFER_DESTROYED. The surfaces preserve
@@ -285,6 +292,7 @@ impl EglSurface {
         height: 0,
         pitch: 0,
         mem: OsalGpuMem::ZERO,
+        depth: OsalGpuMem::ZERO,
         config_id: 0,
         swap_destroyed: false,
     };
@@ -1329,6 +1337,28 @@ pub unsafe extern "C" fn eglChooseConfig(
 
 /* ---- surfaces ------------------------------------------------------------ */
 
+/// The storage of the depth and stencil of a surface of `w` x `h` pixels on
+/// `config` ([`EglSurface::depth`]; every config has D24S8): zeroed, on the
+/// layout's alignment. `Some(ZERO)` where the back end keeps the plane
+/// itself, `None` when there is no memory.
+fn surface_depth(config: EGLConfig, w: u32, h: u32) -> Option<OsalGpuMem> {
+    let mut m = OsalGpuMem::ZERO;
+    let Some(o) = framebuffer::window_depth_layout(w, h, config_samples(config)) else {
+        return Some(m);
+    };
+    if osal::gpu_alloc(backend::heap_base(GLES_HEAP_DATA), o.bytes as usize, OSAL_MEM_DATA, &mut m) != 0 {
+        return None;
+    }
+    if o.align > 1 && m.gpu & u64::from(o.align - 1) != 0 {
+        glog!("EGL surface {}x{}: depth storage off the owned layout's alignment", w, h);
+        osal::gpu_free(&mut m);
+        return None;
+    }
+    /* pool memory: no earlier user's depth reaches a blit */
+    context::clear_storage(&mut m);
+    Some(m)
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn eglCreateWindowSurface(
     dpy: EGLDisplay,
@@ -1409,11 +1439,17 @@ unsafe fn create_window_surface(
     };
     let bytes = native_buffer_bytes(&win);
     let heap = backend::heap_base(GLES_HEAP_DATA);
+    /* before the window is mapped: its mapping is not given back */
+    let Some(mut depth) = surface_depth(config, win.width, win.height) else {
+        e.error = EGL_BAD_ALLOC;
+        return NO_SURFACE;
+    };
     let s = &mut e.surf[i];
     if let Some(map_phys) = map_phys {
         /* the window's pages at a fresh device VA: no pool memory used */
         // SAFETY: `s.mem` is a valid exclusive reference for the call.
         if unsafe { map_phys(heap, win.phys, bytes, 0, &mut s.mem) } != 0 {
+            osal::gpu_free(&mut depth);
             e.error = EGL_BAD_NATIVE_WINDOW;
             return NO_SURFACE;
         }
@@ -1421,11 +1457,13 @@ unsafe fn create_window_surface(
         /* a GPU VA range from the render pool, repointed at the window's
          * pages (the pool pages behind the VA stay unused) */
         if osal::gpu_alloc(heap, bytes, OSAL_MEM_DATA, &mut s.mem) != 0 {
+            osal::gpu_free(&mut depth);
             e.error = EGL_BAD_ALLOC;
             return NO_SURFACE;
         }
         // SAFETY: the VA range was just allocated with this size.
         if unsafe { mmu_map(s.mem.gpu, win.phys, bytes, 0) } != 0 {
+            osal::gpu_free(&mut depth);
             e.error = EGL_BAD_NATIVE_WINDOW;
             return NO_SURFACE;
         }
@@ -1434,6 +1472,7 @@ unsafe fn create_window_surface(
     }
     s.used = true;
     s.window = true;
+    s.depth = depth;
     s.bottom_up = bottom_up;
     s.pipelined = pipelined;
     /* EGL double-buffers the window when the platform can show a buffer
@@ -1623,6 +1662,12 @@ pub unsafe extern "C" fn eglCreatePbufferSurface(
     }
     /* pool memory: no earlier user's pixels before the first clear */
     context::clear_storage(&mut s.mem);
+    let Some(depth) = surface_depth(config, w as u32, h as u32) else {
+        osal::gpu_free(&mut s.mem);
+        e.error = EGL_BAD_ALLOC;
+        return NO_SURFACE;
+    };
+    s.depth = depth;
     s.used = true;
     s.config_id = config_id(config);
     s.samples = config_samples(config);
@@ -1716,7 +1761,10 @@ fn destroy_surface(e: &mut EglState, dpy: EGLDisplay, surface: EGLSurface) -> EG
      * left (the pool VA range is not reclaimable without an unmap) */
     let s = &mut e.surf[i];
     /* its own depth/stencil (`GlesDraw::depth_id`: bit 31 and the colour
-     * buffer's page) goes with it */
+     * buffer's page) goes with it: the storage the surface holds (the OSAL
+     * keeps it until the kicks that may use it are done), or the plane the
+     * back end keeps */
+    osal::gpu_free(&mut s.depth);
     if !s.mem.impl_.is_null() {
         backend::attachment_gone(0x8000_0000 | (s.mem.gpu >> 12) as u32);
     }
@@ -2245,6 +2293,8 @@ fn make_current(e: &mut EglState, dpy: EGLDisplay, draw: EGLSurface, read: EGLSu
     if context::set_default_pitch(e.surf[si].pitch) != 0 {
         return e.fail(EGL_BAD_SURFACE);
     }
+    // SAFETY: e.ctx[ci].gl is the live context just created or bound.
+    framebuffer::bind_window_depth(unsafe { &*e.ctx[ci].gl }, &e.surf[si].depth);
     /* a window is scanned out top-down unless its display scans bottom row
      * first; a pbuffer is only read back. Both of those are drawn y-up as an
      * FBO is, and gl_FragCoord needs no mirroring */
@@ -2455,6 +2505,10 @@ fn swap_window_buffers(e: &mut EglState, i: usize) -> Option<bool> {
     s.pending = s.cur;
     s.cur = next as u8;
     s.mem = s.bufs[next];
+    /* the next frame's depth is the same storage beside another colour */
+    if let Some(c) = context::current() {
+        framebuffer::bind_window_depth(c, &s.depth);
+    }
     Some(waited)
 }
 
