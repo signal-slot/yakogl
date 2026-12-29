@@ -534,6 +534,24 @@ fn a_call_in_a_projective_coordinate_is_made_once() {
     programs_are_mesa_s("proj_call");
 }
 
+/// A call inside the coordinate of a shadow look-up, which reads it for the
+/// place and for the comparator: a statement before the look-up, made once
+/// (GLSL ES 3.00; drawn by tools/mali/texc_refs.py --dir shadow_call).
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn a_call_in_a_shadow_coordinate_is_made_once() {
+    programs_are_mesa_s("shadow_call");
+}
+
+/// A matrix product in a look-up's coordinate, alone, scaled, and inside a
+/// built-in's argument there (drawn by tools/mali/texc_refs.py --dir
+/// look_up_product).
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn a_matrix_product_in_a_coordinate_is_mesa_s() {
+    programs_are_mesa_s("look_up_product");
+}
+
 /// tools/mali/testdata/v7/column: a matrix uniform's column at a run-time
 /// index, and its component at one; `mvp` is jm_ref/uniforms.{vert,frag},
 /// which reads `mvp[int(col.w)]`.
