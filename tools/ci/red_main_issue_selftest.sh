@@ -25,6 +25,9 @@
 #               at main-watch's newer green run, not at the gate's
 #   two-rows    two failed rows (one with warnings) both named; the FAIL lines
 #               of a check.sh run inside a row's output are not rows
+#   last green  a nightly's is the last green nightly or dispatched run, not a
+#               newer green push run (it ran a part of the rows); a push
+#               run's is the newest of all
 # and both workflows (gate.yml, main-watch.yml) start the red-main job on the
 # check job's result, failure or cancelled
 # No case may mention anyone: every `@` in a body or title is defused.
@@ -143,6 +146,15 @@ if issue:
     check("main-watch", "actions/runs/800" not in b and "bbbbbbbbbbbb" not in b, "the range reaches back to the gate's green run")
     check("main-watch", "cccccccccccc tests: bump" in b, "body lacks the commit since main-watch's green run")
 check("workflow", m.workflow_of("signal-slot/yakogl/.github/workflows/main-watch.yml@refs/heads/main") == "main-watch.yml", "ref")
+class Greens(m.Api):
+    def http(self, method, path, query=None, body=None):
+        runs = [{"id": i, "event": e, "head_sha": s * 40} for i, e, s in
+                ((9, "push", "9"), (7, "schedule", "7"), (8, "workflow_dispatch", "8"), (6, "schedule", "6"))]
+        return {"workflow_runs": [r for r in runs if query.get("event") in (None, r["event"])]}
+greens = Greens("https://api.invalid", "o/r", "")
+for event, own, want in (("push", 900, "9"), ("schedule", 900, "8"), ("workflow_dispatch", 8, "7")):
+    got = greens.last_green(own, "gate.yml", event)
+    check("last green", got and got[0] == want * 40, f"for a {event} run: {got}")
 check("workflow", m.workflow_of("") == "gate.yml" and m.workflow_of("x/y/.github/workflows/gate.yml@r") == "gate.yml", "default")
 
 # the parser on the pieces the cases leave out

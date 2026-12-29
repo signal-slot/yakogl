@@ -523,7 +523,7 @@ test row stay on pull requests.
   ("N clippy rows left to the nightly"); they are not skips of `--changed`
   and not gaps, so a pull request's green is still "0 failed, 0 gap(s)".
   `--quick` and `--local` keep their rows unless the flag is given.
-- `gate.yml`: the `pull_request` run passes `--no-clippy`; the schedule
+- `gate.yml`: the `pull_request` and `push` runs pass `--no-clippy`; the schedule
   (02:00 JST) and `workflow_dispatch` runs do not and run every clippy row.
 - Agents still run clippy on the crates they touched when it is quick.
 
@@ -539,7 +539,7 @@ look at the Actions page.
    github.event_name != 'pull_request' && github.ref == 'refs/heads/main'`.
    It runs after any run on main whose `check` job failed or was cancelled
    (a job cut at its time limit is `cancelled`): the nightly, a dispatch on
-   main, a later run on main's tip. A pull request's ref is `refs/pull/N/merge`, so
+   main, a push run (section 10). A pull request's ref is `refs/pull/N/merge`, so
    no pull request's run reaches it. It is a job of its own, not a step of
    `check`, because GitHub grants a token's permissions per job: `issues:
    write` (with `actions: read` and `contents: read`) is given to this job
@@ -554,7 +554,8 @@ look at the Actions page.
    job failed before check.sh), it names the run's failed steps. It finds
    the last green run on main of the workflow that is running (`gate.yml` here)
    and lists the commits from that
-   run's commit to the failing one.
+   run's commit to the failing one. For the nightly and a dispatch only those
+   two count as green: a green push run did not run every row.
 3. If an issue labelled `nightly-red` is open, it comments on it with the
    run URL, the rows and the commits. Otherwise it opens one titled `main
    red: <rows>`, labelled `nightly-red` and `bug` (the farm reads open `bug`
@@ -564,7 +565,7 @@ look at the Actions page.
    notified, so neither the issue nor a comment mentions anyone, and an `@`
    taken from a commit subject or the log is defused. The episode ends when
    the fix's pull request closes the issue; the next run on main proves it
-   (a red run is run again, step `seen`), and the next red run after that
+   (a red nightly is run again, step `seen`), and the next red run after that
    opens a new issue.
 
 Every network call of the script goes through one function (`Api.http`);
@@ -1483,7 +1484,7 @@ it. No run's count or id is written here; the mechanisms are named.
 
 | Skipped on a pull request | Why | Still runs in |
 |---|---|---|
-| A row the diff does not reach (the reads record names no path of the diff for it, section 3.1) | `--changed` | the nightly full run of `gate.yml` on main (schedule and `workflow_dispatch`, every row); in between, `main-watch.yml` runs the rows main's change since the record's commit reaches, and every row when there is no record, less the rows whose pass in an earlier main-watch run still holds; the rows one run did not start are the first of the next (section 7) |
+| A row the diff does not reach (the reads record names no path of the diff for it, section 3.1) | `--changed` | the nightly full run of `gate.yml` on main (schedule and `workflow_dispatch`, every row); in between, the push run of `gate.yml` runs the rows the landings reach by the same rule (section 10), and `main-watch.yml` runs the rows main's change since the record's commit reaches, and every row when there is no record, less the rows whose pass in an earlier main-watch run still holds; the rows one run did not start are the first of the next (section 7) |
 | A row that read an existing file only through a change main made since the record | the record's commit is the base of the comparison (section 3.1) | the next `main-watch.yml` runs, which take the record's commit as their base, and the nightly, which makes the next record |
 | A `clippy` row | the pull request passes `--no-clippy` (section 3.1a); counted as "clippy rows left to the nightly", not as a `--changed` skip | the nightly full run only: `main-watch.yml` passes `--no-clippy` too |
 | A test target of a whole-suite row left out by `@same-ran` or `--leave` (section 6.1, 6.4) | the same target is built and run once by another row of the same run | every such row in the nightly (`YAKOGL_CHECK_EMPTY_TARGETS=prove` runs them all in every row); `main-watch.yml` does not use the prove mode |
@@ -1507,16 +1508,16 @@ backstop for the whole.
 
 ## 9. The colour of main's tip (`main-build.yml`)
 
-Three runs check main, each for its own question:
+These runs check main, each for its own question:
 
 | Workflow | When | Question | Time |
 |---|---|---|---|
 | `main-build.yml` | every push to main, every pull request, by hand | does the tree build? | minutes |
 | `main-watch.yml` | three times a day (section 7) | the rows main's change reaches | up to 90 minutes |
-| `gate.yml` | pull requests, nightly | every row (the nightly: clippy too) | hours |
+| `gate.yml` | every push to main, one run at a time (section 10); nightly | the rows the landings reach; the nightly: every row, clippy too | hours |
 
-Until 2026-12-22 no run completed on main's tip: `gate.yml` does not run
-on a push, and main-watch's runs were cut at their limit (issue #30776).
+Until 2026-12-22 no run completed on main's tip: `gate.yml` did not run
+on a push then, and main-watch's runs were cut at their limit (issue #30776).
 connected takes main's colour from the push runs on main of the
 workflows it has also seen on pull requests, so it knew none for yakogl:
 its "stop landing while main is red" did nothing. On 2026-12-21 two pull
@@ -1556,3 +1557,43 @@ nothing said so for hours.
   64-core host and seconds warm; the hosted runner builds cold each time
   (no cache), on 4 cores.
 
+## 10. The push run on main (`gate.yml`, 2026-12-29)
+
+The owner decided: approved changes land at once, the long check runs
+afterwards on main's newest tip, one run at a time, and only the change that
+broke main is reverted and made again. The push run of `gate.yml` is that
+check.
+
+- **One at a time.** The push runs are one concurrency group (`push-main`)
+  with `cancel-in-progress: false`: a running run goes to its end. Of the
+  runs that wait GitHub keeps the newest and cancels the older, so one run
+  covers several landings.
+- **The range.** `tools/ci/push_range.py` asks the API for the newest push
+  run of `gate.yml` on main that finished, red or green, and gives
+  `--changed <its commit>`. Finished means that its job `check` passed the
+  step "every picked row has a verdict", which looks for check.sh's summary
+  at the end of the log: a run whose environment step failed or whose
+  machine was lost checked nothing, and its landings stay in the next range.
+  Every row runs when there is no such run, when the API cannot be read, or
+  when the commit is not an ancestor of the pushed one.
+- **The rows.** As on a pull request: `check.sh --no-clippy --changed <base>`
+  with the nightly's reads record. Without `--stop-at-failure`: a row left
+  out would count as checked, and the next range starts after it. A push
+  run makes no reads record (it does not run every row).
+- **A red row is not run again by itself.** The range after a red run starts
+  at the red run's commit. The fix or the revert touches what broke the row
+  and so reaches it, but a landing in between that does not reach it can be
+  green while the row is still broken. The open `nightly-red` issue says that
+  main is red, not the colour of the newest push run.
+- **The image.** The job `push-range` (GitHub-hosted, seconds) says whether
+  `tools/cts/deps.toml` changed in the same range; the job `image` runs only
+  then. It waits for the push run before it, as the rows do.
+- **Readers of the run list.** Most push runs end as cancelled, many a day.
+  A script that looks for the nightly among the newest runs of `gate.yml`
+  asks by event (`fetch_reads_record.py`, `red_main_issue.py`), or the
+  nightly is out of its page within hours.
+- **Beside it.** The nightly keeps the clippy rows, the prove mode, the reads
+  record and the rows that no landing reaches by the record.
+
+`tools/ci/push_range_selftest.py` pins it on fixtures of the API's answers,
+with check.sh's own plans for the arguments the script gives.

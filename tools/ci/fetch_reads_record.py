@@ -11,7 +11,8 @@ The nightly run on main records the files each gate row read
 its artifact `gate-reads`. A pull request's run reads it
 (YAKOGL_CHECK_READS) to reach the rows that read what it changed. This
 writes the newest such record found among the last runs of gate.yml on
-main (a scheduled or dispatched run whose conclusion is success or
+main (a scheduled or dispatched run, asked for by event, as the push runs
+would fill a list of all within hours; whose conclusion is success or
 failure: a row that failed has no record in it, so it runs in full; a
 cancelled, timed-out or unfinished run is skipped for the next older one). With --workflow, --artifact and --member it
 writes that member of the newest such artifact of that workflow instead
@@ -31,6 +32,7 @@ import urllib.request
 import zipfile
 
 ARTIFACT = "gate-reads"
+EVENTS = ("schedule", "workflow_dispatch")
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -66,10 +68,12 @@ def main(argv):
     if not (api and repo and token):
         print("%s: GITHUB_API_URL, GITHUB_REPOSITORY or GH_TOKEN is not set" % me)
         return 1
-    runs = get("%s/repos/%s/actions/workflows/%s/runs?branch=main&status=completed&per_page=30"
-               % (api, repo, a.workflow), token)["workflow_runs"]
+    runs = [r for event in EVENTS
+            for r in get("%s/repos/%s/actions/workflows/%s/runs?branch=main&event=%s&status=completed&per_page=30"
+                         % (api, repo, a.workflow, event), token)["workflow_runs"]]
+    runs.sort(key=lambda r: r["id"], reverse=True)
     for run in runs:
-        if run["event"] not in ("schedule", "workflow_dispatch"):
+        if run["event"] not in EVENTS:
             continue
         # Only a conclusive run counts: success, or failure (a failed run
         # recorded every row it ran; the rows that failed have no record, so

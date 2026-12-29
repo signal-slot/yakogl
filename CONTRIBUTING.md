@@ -24,9 +24,10 @@ CI, a review, then the merge. Never push main by hand.
 2. Open the pull request. The CI is the gate: `.github/workflows/gate.yml`
    runs `tools/check.sh --no-clippy --stop-at-failure --changed <merge
    base>` on the pull request (the merge of the branch into main; no row
-   starts after the first failed one), and every row nightly on
-   main's tip and when started by hand; main is not run on each merge. It
-   runs on self-hosted runners that have the environment below. The file's
+   starts after the first failed one), the rows the landings since the last
+   finished push run reach on a push to main (one run at a time; docs/ci.md,
+   section 10), and every row nightly on main's tip and when started by hand.
+   It runs on self-hosted runners that have the environment below. The file's
    header says which rows each event runs. `.github/workflows/main-build.yml`
    checks in minutes that the tree builds, on every pull request and every
    push to main: it is main's colour (docs/ci.md, section 9).

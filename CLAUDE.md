@@ -32,9 +32,10 @@ Locally you run only what you added or changed (owner's decision of
 
 The check is the CI gate: `.github/workflows/gate.yml` runs `tools/check.sh`
 on every pull request (`--no-clippy --changed <merge base>`: the rows the
-diff reaches, no clippy),
-nightly on main's tip and when started by hand (every row); main is not run
-on each merge, as the workflow's header says. How to read its log:
+diff reaches, no clippy), on every push to main (the rows the landings since
+the last finished push run reach, no clippy; docs/ci.md, section 10),
+nightly on main's tip and when started by hand (every row). How to read its
+log:
 
 - Green is "N ok, 0 failed, 0 gap(s)". A `gap` row (Zephyr images, hal_nxp,
   pco_shc, aarch64) is a step that could not run; it is not a pass.
