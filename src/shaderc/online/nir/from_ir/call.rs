@@ -449,48 +449,52 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// before refract's `n_dot_i`, which reads no eta.
     fn retval_args(&mut self, c: Call) -> Result<(), PassError> {
         let m = self.m;
-        let args = m.origin_args_of(c.args);
-        for (k, a) in args.iter().enumerate() {
-            if !builtins::holds_calls(c.body, k) {
+        for (k, a) in m.origin_args_of(c.args).iter().enumerate() {
+            if builtins::holds_calls(c.body, k) {
+                self.retvals_of(*a)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The calls of the argument `a`'s tree, each made as a statement
+    /// before the current one ([`Tx::retval_statement`]), in the source's
+    /// order. A call inside one of them is not of the tree: that one takes
+    /// its own arguments.
+    pub(super) fn retvals_of(&mut self, a: Src) -> Result<(), PassError> {
+        let mut found = [0u32; 8];
+        let mut n = 0;
+        let mut stack = [a.val; 64];
+        let mut sp = 1;
+        while sp > 0 {
+            sp -= 1;
+            let w = stack[sp];
+            if self.calls.iter().any(|x| x.r == w.0) || matches!(self.m.def(w), Some(Op::Tex { .. })) {
+                if !found[..n].contains(&w.0) {
+                    if n == found.len() {
+                        return Err(shape("a built-in's argument of more than 8 calls"));
+                    }
+                    found[n] = w.0;
+                    n += 1;
+                }
                 continue;
             }
-            /* the calls of the argument's tree, not inside them (each one
-             * takes its own arguments) */
-            let mut found = [0u32; 8];
-            let mut n = 0;
-            let mut stack = [a.val; 64];
-            let mut sp = 1;
-            while sp > 0 {
-                sp -= 1;
-                let w = stack[sp];
-                if self.calls.iter().any(|x| x.r == w.0) || matches!(m.def(w), Some(Op::Tex { .. })) {
-                    if !found[..n].contains(&w.0) {
-                        if n == found.len() {
-                            return Err(shape("a built-in's argument of more than 8 calls"));
-                        }
-                        found[n] = w.0;
-                        n += 1;
+            if matches!(self.chain[w.0 as usize], Chain::Root(_)) {
+                continue;
+            }
+            if let Some((srcs, count)) = self.arg_operands(w) {
+                for x in &srcs[..count] {
+                    if sp == stack.len() {
+                        return Err(shape("a built-in's argument of more than 64 values"));
                     }
-                    continue;
-                }
-                if matches!(self.chain[w.0 as usize], Chain::Root(_)) {
-                    continue;
-                }
-                if let Some((srcs, count)) = self.arg_operands(w) {
-                    for x in &srcs[..count] {
-                        if sp == stack.len() {
-                            return Err(shape("a built-in's argument of more than 64 values"));
-                        }
-                        stack[sp] = x.val;
-                        sp += 1;
-                    }
+                    stack[sp] = x.val;
+                    sp += 1;
                 }
             }
-            /* in the source's order */
-            found[..n].sort_unstable();
-            for &x in &found[..n] {
-                self.retval_statement(x)?;
-            }
+        }
+        found[..n].sort_unstable();
+        for &x in &found[..n] {
+            self.retval_statement(x)?;
         }
         Ok(())
     }
