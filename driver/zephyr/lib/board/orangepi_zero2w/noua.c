@@ -56,7 +56,7 @@ static printk_hook_fn_t s_next;
 static uint32_t s_word = (uint32_t)NOUA_MARK << 24;
 static bool s_fatal;
 
-/* Leaf functions of one store: they run with the MMU off. */
+/* Leaf functions of a few register accesses: they run with the MMU off. */
 void z_arm64_el2_plat_init(void);
 void z_arm64_el2_plat_init(void)
 {
@@ -69,6 +69,12 @@ void z_arm64_el1_plat_init(void)
 {
 	*(volatile uint32_t *)(uintptr_t)(RTC_PHYS + NOUA_GP_ZEPHYR) =
 		(uint32_t)NOUA_MARK << 24 | NOUA_STAGE_EL1;
+	/* Unaligned loads and stores of Normal memory do not trap
+	 * (CONFIG_YAKOGL_RUST_UNALIGNED, and GCC's code). Zephyr's reset code
+	 * clears the bit of the level it is entered at, EL2 here, and at EL1
+	 * only adds bits to what the firmware left.
+	 */
+	write_sctlr_el1(read_sctlr_el1() & ~SCTLR_A_BIT);
 }
 
 static void word_set(uint32_t mask, uint32_t value)

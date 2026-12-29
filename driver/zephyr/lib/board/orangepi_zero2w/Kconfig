@@ -15,6 +15,7 @@ if YAKOGL_ORANGEPI_ZERO2W
 
 config YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S
 	int "Seconds of uptime after which a run ends"
+	default YAKOGL_BOARD_LIFETIME_S if YAKOGL_BOARD
 	default 0
 	range 0 3600
 	help
@@ -22,23 +23,56 @@ config YAKOGL_ORANGEPI_ZERO2W_LIFETIME_S
 	  at boot, whatever the image does, and a run has that long. An image
 	  that needs longer names the uptime up to which its main loop,
 	  through orangepi_zero2w_alive(), restarts the watchdog; the call
-	  that finds the uptime reached turns the GPU off and
+	  that finds the uptime reached turns the display and the GPU off and
 	  halts, and the reset comes within 16 s. A main loop that hangs is
 	  reset within 16 s of its last call.
+
+config YAKOGL_BOARD_ORANGEPI_ZERO2W
+	def_bool YAKOGL_BOARD && YAKOGL_ORANGEPI_ZERO2W
+	depends on YAKOGL_GPU_MALI
+	select YAKOGL_ORANGEPI_ZERO2W_DISPLAY_PROBE
+	help
+	  The board layer on the Orange Pi Zero 2W (board_orangepi_zero2w.c).
+	  Window: the end of the Mali OSAL's carve-out
+	  (YAKOGL_MALI_WINDOW_BYTES), one part per board_window(), the first
+	  before eglInitialize(); screen: HDMI at 1280x720, a smaller window in
+	  the middle, board_show() waiting for the vertical blanking; record:
+	  the console's copy in RAM; watchdog: the SoC's, fed by the main loop
+	  up to YAKOGL_BOARD_LIFETIME_S (YAKOGL_BOARD_ALIVE_S is not used: a
+	  loop silent for 16 s is reset); end: a halt the watchdog's reset
+	  ends.
 
 config YAKOGL_ORANGEPI_ZERO2W_GPU_PROBE
 	bool "The GPU's probe entries"
 	help
 	  The drivers crate with the features h618 and mali, for an image
 	  that calls yd_h618_gpu_up, yd_h618_gpu_ident, yd_h618_gpu_probe,
-	  yd_h618_gpu_tri or yd_h618_gpu_off (ffi::h618): the probes opi_gpu_id and opi_gpu_tri
-	  (tools/probes/orangepi_zero2w).
+	  yd_h618_gpu_tri or yd_h618_gpu_off (ffi::h618): the probes opi_gpu_id,
+	  opi_gpu_tri and opi_gpu_tri_hdmi (tools/probes/orangepi_zero2w). A GL
+	  image (YAKOGL_GPU_MALI) selects it: its OSAL's entries
+	  (yd_h618_osal_*) and the guard that turns the GPU off are the same
+	  crate's.
+
+config YAKOGL_ORANGEPI_ZERO2W_GPU_432MHZ
+	bool "A GL image's GPU at 432 MHz instead of 216 MHz"
+	depends on YAKOGL_GPU_MALI
+	default y
+	help
+	  432 MHz is what Linux runs this GPU at, with its supply (the PMIC's
+	  DCDC1) at 0.90 V. This image sets no voltage and neither do the SPL
+	  and TF-A, so the supply is at the PMIC's own start value, which the
+	  board reads as 900 mV. Every GL image reads it at its start and says
+	  it on the console. With this option the GPU runs at 432 MHz if the
+	  supply is at 900 mV or more, else at 216 MHz, and the console says
+	  that too: at too low a voltage the GPU computes wrong pixels or
+	  hangs. Without it the GPU stays at 216 MHz whatever the supply is.
 
 config YAKOGL_ORANGEPI_ZERO2W_DISPLAY_PROBE
 	bool "The display's probe guard"
 	help
 	  For an image that calls yd_h618_disp_up (ffi::h618_display, in the
 	  drivers crate of every image for the board): the probes opi_disp_*
+	  and, with the GPU's entries, opi_gpu_tri_hdmi
 	  (tools/probes/orangepi_zero2w). orangepi_zero2w_disp_guard() has the
 	  run's end turn the display off before the reset.
 

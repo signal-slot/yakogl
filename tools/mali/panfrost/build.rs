@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Stamps the binaries with `git describe --always --dirty` (anything that
 //! produces a row prints its own build first), as tools/mali/panthor/build.rs
-//! does, and compiles gl_test.c for `pf_gltest`.
+//! does, and compiles gl_test.c for `pf_gltest` and the Orange Pi's GL programs.
 
 use std::process::Command;
 
@@ -52,6 +52,7 @@ fn gl_test() {
     let Some(compiler) = compiler else {
         return;
     };
+    opi_gl(&compiler, target == host);
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let pvrlab = root.join("driver/tools/pvrlab");
     let src = pvrlab.join("gl_test.c");
@@ -106,6 +107,39 @@ fn gl_test() {
     for f in ["glCompileShader", "glLinkProgram"] {
         println!("cargo:rustc-link-arg-bin=pf_gltest=-Wl,--wrap={f}");
     }
+}
+
+/// The Orange Pi Zero 2W images' GL programs (tools/probes/orangepi_zero2w/
+/// opi_gl_tri/src/gl_scene.c for `pf_opi_gl` and tests/opi_gl.rs,
+/// opi_gl_spin/src/spin_scene.c for tests/opi_gl_spin.rs), compiled
+/// as gl_test.c is; their GL and EGL symbols are the `yakogl` crate's.
+fn opi_gl(compiler: &str, native: bool) {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let probes = root.join("tools/probes/orangepi_zero2w");
+    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets OUT_DIR"));
+    let mut objs = Vec::new();
+    for src in ["opi_gl_tri/src/gl_scene.c", "opi_gl_spin/src/spin_scene.c"].map(|s| probes.join(s)) {
+        println!("cargo:rerun-if-changed={}", src.display());
+        println!("cargo:rerun-if-changed={}", src.with_extension("h").display());
+        let obj = out.join(src.with_extension("o").file_name().expect("a file"));
+        let mut cc = Command::new(compiler);
+        cc.args(["-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g", "-O2", "-fPIC", "-I"]).arg(root.join("include"));
+        cc.arg("-c").arg(&src).arg("-o").arg(&obj);
+        run(cc, &format!("compile {}", src.display()));
+        objs.push(obj);
+    }
+    let ar = if native {
+        "ar".into()
+    } else {
+        compiler.strip_suffix("gcc").map_or_else(|| "ar".into(), |p| format!("{p}ar"))
+    };
+    let lib = out.join("libyakogl_opi_gl.a");
+    let _ = std::fs::remove_file(&lib);
+    let mut a = Command::new(ar);
+    a.arg("crs").arg(&lib).args(&objs);
+    run(a, "archive the Orange Pi's GL programs");
+    println!("cargo:rustc-link-search=native={}", out.display());
+    println!("cargo:rustc-link-lib=static=yakogl_opi_gl");
 }
 
 /// dEQP-GLES2 for `pf_deqp`: `PF_DEQP_LIB` names the directory

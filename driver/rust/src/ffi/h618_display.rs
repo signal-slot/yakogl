@@ -442,7 +442,7 @@ mod tests {
         }
     }
 
-    /// An image that shows what the GPU drew: the GPU's target in place.
+    /// opi_gpu_tri_hdmi's: the GPU's target in place.
     const WINDOW: YdH618Disp = YdH618Disp {
         mode: YD_H618_DISP_720P,
         show: YD_H618_DISP_WINDOW,
