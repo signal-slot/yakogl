@@ -9,7 +9,8 @@
 //! references are in tools/mali/testdata/g310/graft_place/, each drawn with
 //! `tools/mali/deqp_ref.sh <vert> <frag> <dir>/<name> --instrument shim`.
 
-/// `b * f(x)`: `b` is not grafted past the call.
+/// `b * f(x)`: `b` is not grafted past the call; `a * b + step(e, x)`: the
+/// compare is made in the sum.
 #[test]
 fn locals_and_built_ins_stay_ahead_of_a_later_call() {
     crate::compare_order::programs_are_mesa_s("graft_place");

@@ -1015,7 +1015,8 @@ fn programs_are_mesa_s(dir: &str) {
 
 /// tools/mali/testdata/v7/graft_place: a local or a built-in's value read
 /// in an expression with a later call or `?:`, which GLSL does not graft
-/// past it (from_ir/glsl_ir.rs `grafts`, `defer_rhs`).
+/// past it, and a scalar `step`, which it grafts (from_ir/glsl_ir.rs
+/// `grafts`, `defer_rhs`).
 #[test]
 fn locals_and_built_ins_stay_ahead_of_a_later_call() {
     programs_are_mesa_s("graft_place");
