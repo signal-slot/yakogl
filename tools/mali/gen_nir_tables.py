@@ -1285,17 +1285,22 @@ def gen_rule_types(mesa):
         '/// is item `id`, in Mesa\'s order; the rules a state tries are those of',
         '/// its items, sorted (nir_algebraic.py `process_new_states`).',
         '///',
-        '/// `key_items[key_start[k]..key_start[k + 1]]` are the indices in',
-        '/// `items` of the items whose operation has search key `k` (the opcode',
-        '/// `NirOp as usize`, a conversion `NirOp::COUNT + SearchConv as usize`;',
-        '/// `NirOp::COUNT + 1 + SearchConv::COUNT` entries in `key_start`), in',
-        '/// the order of `items`: the index the automaton looks an instruction\'s',
-        '/// items up in, made with the table, as Mesa\'s tables are.',
+        '/// `key_groups[key_start[k]..key_start[k + 1]]` are the groups of the',
+        '/// items whose operation has search key `k` (the opcode `NirOp as',
+        '/// usize`, a conversion `NirOp::COUNT + SearchConv as usize`;',
+        '/// `NirOp::COUNT + 1 + SearchConv::COUNT` entries in `key_start`), one',
+        '/// group for each first child, by its item number. A group is that',
+        '/// child and where its items start in `key_items`, the indices in',
+        '/// `items`; they end where the next group\'s start (one more entry',
+        '/// closes the list). The automaton passes over a whole group when its',
+        '/// instruction\'s first source is not that child. Made with the table,',
+        '/// as Mesa\'s tables are.',
         'pub struct Pass {',
         '    pub name: &\'static str,',
         '    pub n_items: usize,',
         '    pub items: &\'static [Item],',
         '    pub key_start: &\'static [u16],',
+        '    pub key_groups: &\'static [(u16, u16)],',
         '    pub key_items: &\'static [u16],',
         '    pub item_rules: &\'static [&\'static [u16]],',
         '    pub rules: &\'static [Rule],',
@@ -1306,25 +1311,32 @@ def gen_rule_types(mesa):
 
 
 def _item_index(mesa, keys):
-    """A pass's items by search key (rules.rs `Pass::key_start`,
-    `key_items`): a key is the opcode's place in opcodes.rs's `NirOp`
+    """A pass's items by search key and first child (rules.rs
+    `Pass::key_start`, `key_groups`, `key_items`): a key is the opcode's place in opcodes.rs's `NirOp`
     (sorted by name), or a conversion's after every opcode, in `SearchConv`'s
-    order; each key's items in the order of `items`."""
+    order; each key's groups by first child, a group's items in the order of
+    `items`."""
     ops = sorted(mesa.opcodes)
     op_key = {n: k for k, n in enumerate(ops)}
     conv_key = {c: len(ops) + k for k, (c, _) in enumerate(mesa.search_convs)}
     n_keys = len(ops) + len(mesa.search_convs)
     of_key = [[] for _ in range(n_keys)]
-    for n, (op, _, _) in enumerate(keys):
+    for n, (op, children, _) in enumerate(keys):
         kind, name = op
-        of_key[op_key[name] if kind == 'op' else conv_key[name]].append(n)
-    key_start, key_items = [0], []
+        of_key[op_key[name] if kind == 'op' else conv_key[name]].append((children[0], n))
+    key_start, key_groups, key_items = [0], [], []
     for items in of_key:
-        key_items.extend(items)
-        key_start.append(len(key_items))
+        last = None
+        for first, n in sorted(items):
+            if first != last:
+                key_groups.append((first, len(key_items)))
+                last = first
+            key_items.append(n)
+        key_start.append(len(key_groups))
+    key_groups.append((0, len(key_items)))
     if len(key_items) > 0xffff:
         raise GenError('%d items do not fit the u16 index' % len(key_items))
-    return key_start, key_items
+    return key_start, key_groups, key_items
 
 
 def gen_rule_pass(mesa, k):
@@ -1360,9 +1372,12 @@ def gen_rule_pass(mesa, k):
         out.append('        Item { op: %s, n: %d, children: [%s], id: %d },' % (
             _search_op_rust(op), len(ch), ', '.join(str(c) for c in ch + [0] * (4 - len(ch))), i))
     out.append('    ],')
-    key_start, key_items = _item_index(mesa, t.keys)
+    key_start, key_groups, key_items = _item_index(mesa, t.keys)
     out.append('    key_start: &[')
     out.extend('        %s,' % ', '.join(str(v) for v in key_start[n:n + 16]) for n in range(0, len(key_start), 16))
+    out.append('    ],')
+    out.append('    key_groups: &[')
+    out.extend('        %s,' % ', '.join('(%d, %d)' % g for g in key_groups[n:n + 8]) for n in range(0, len(key_groups), 8))
     out.append('    ],')
     out.append('    key_items: &[')
     out.extend('        %s,' % ', '.join(str(v) for v in key_items[n:n + 16]) for n in range(0, len(key_items), 16))

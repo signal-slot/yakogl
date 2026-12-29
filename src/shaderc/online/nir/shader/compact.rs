@@ -13,6 +13,7 @@
 
 use super::super::*;
 use crate::shaderc::online::arena::Kept;
+use crate::shaderc::online::ir::UniformDecl;
 
 /// The shader's tables, ids 0 to 10 of the blocks; the names follow.
 const TABLES: u32 = 11;
@@ -35,51 +36,84 @@ impl<'r, 'a> Shader<'r, 'a> {
             return Ok(());
         }
         a.forget_free_from(mark);
-        let names = self.vars.len() + self.structs.len();
-        let list = a.alloc_filled(TABLES as usize + names, Kept::default()).map_err(|_| MaliError::OutOfScratch)?;
+        let list = a.alloc_filled(self.kept_len(), Kept::default()).map_err(|_| MaliError::OutOfScratch)?;
         let mut n = 0usize;
-        {
-            let mut put = |k: Option<Kept>| {
-                if let Some(k) = k {
-                    list[n] = k;
-                    n += 1;
-                }
-            };
-            put(self.defs.block(a, 0));
-            put(self.instrs.block(a, 1));
-            put(self.srcs.block(a, 2));
-            put(self.blocks.block(a, 3));
-            put(self.cfs.block(a, 4));
-            put(self.preds.block(a, 5));
-            put(self.consts.block(a, 6));
-            put(self.texs.block(a, 7));
-            put(self.vars.block(a, 8));
-            put(self.structs.block(a, 9));
-            put(self.ixs.block(a, 10));
-            let name = |s: &str, id: usize| {
-                let at = a.offset_above(mark, s.as_ptr()).filter(|_| !s.is_empty())?;
-                Some(Kept { at, bytes: s.len(), reserved: s.len(), room: s.len(), to: at, id: id as u32 })
-            };
-            let base = TABLES as usize;
-            for (i, v) in self.vars.as_slice().iter().enumerate() {
-                put(name(v.name, base + i));
-            }
-            let base = base + self.vars.len();
-            for (i, e) in self.structs.as_slice().iter().enumerate() {
-                let (StructEntry::Struct { name: s, .. } | StructEntry::Field { name: s, .. }) = e;
-                put(name(s, base + i));
-            }
-        }
+        self.list_kept(mark, 0, &mut |k| {
+            list[n] = k;
+            n += 1;
+        });
         // SAFETY: the caller's contract: above `mark` only the blocks listed
         // are alive (and the list, allocated after forget_free_from at the
         // top or below `mark`); every block is inside the handed-out bytes.
         let end = unsafe { a.pack_above(mark, &mut list[..n]) };
-        let vars = TABLES as usize + self.vars.len();
-        for k in &list[..n] {
-            // SAFETY: each block is the table's that `block` listed, moved
-            // by pack_above with `mark`; nothing was allocated since.
+        // SAFETY: the blocks are this shader's, listed from id 0 and moved
+        // by pack_above with `mark`; nothing was allocated since. Nothing
+        // refers to the list any more, and above `end` all is dead (the
+        // caller's contract; the blocks were packed below it).
+        unsafe {
+            self.take_moved(mark, 0, &list[..n]);
+            a.give_back(list);
+            a.reset_to(end);
+        }
+        self.packed = (mark, end, self.tables_sig());
+        Ok(())
+    }
+
+    /// The most blocks [`Shader::list_kept`] lists.
+    pub(super) fn kept_len(&self) -> usize {
+        TABLES as usize + self.vars.len() + self.structs.len()
+    }
+
+    /// The shader's tables and its names above `mark` as
+    /// [`Arena::pack_above`] takes them, with ids from `base`: the tables,
+    /// then the variables' names, then the structure types'.
+    ///
+    /// [`Arena::pack_above`]: crate::shaderc::online::arena::Arena::pack_above
+    pub(super) fn list_kept(&self, mark: usize, base: u32, put: &mut dyn FnMut(Kept)) {
+        let a = self.arena;
+        let tables = [
+            self.defs.block(a, base),
+            self.instrs.block(a, base + 1),
+            self.srcs.block(a, base + 2),
+            self.blocks.block(a, base + 3),
+            self.cfs.block(a, base + 4),
+            self.preds.block(a, base + 5),
+            self.consts.block(a, base + 6),
+            self.texs.block(a, base + 7),
+            self.vars.block(a, base + 8),
+            self.structs.block(a, base + 9),
+            self.ixs.block(a, base + 10),
+        ];
+        tables.into_iter().flatten().for_each(&mut *put);
+        let vars = self.vars.as_slice().iter().map(|v| v.name);
+        let structs = self.structs.as_slice().iter().map(|e| {
+            let (StructEntry::Struct { name, .. } | StructEntry::Field { name, .. }) = e;
+            *name
+        });
+        for (i, name) in vars.chain(structs).enumerate() {
+            if let Some(k) = kept_name(a, mark, name, base + TABLES + i as u32) {
+                put(k);
+            }
+        }
+    }
+
+    /// The shader after [`Arena::pack_above`] moved the blocks
+    /// [`Shader::list_kept`] listed from `base`, among those of `list`.
+    ///
+    /// # Safety
+    /// `list` was moved by `pack_above` with the mark `mark`, and nothing
+    /// has been allocated since.
+    ///
+    /// [`Arena::pack_above`]: crate::shaderc::online::arena::Arena::pack_above
+    pub(super) unsafe fn take_moved(&mut self, mark: usize, base: u32, list: &[Kept]) {
+        let a = self.arena;
+        let end = base + self.kept_len() as u32;
+        let own = || list.iter().filter(|k| (base..end).contains(&k.id));
+        for k in own() {
+            // SAFETY: each block is the table's that `list_kept` listed, the
+            // caller's contract.
             unsafe {
-                match k.id {
+                match k.id - base {
                     0 => self.defs.relocated(a, mark, k),
                     1 => self.instrs.relocated(a, mark, k),
                     2 => self.srcs.relocated(a, mark, k),
@@ -96,33 +130,57 @@ impl<'r, 'a> Shader<'r, 'a> {
             }
         }
         /* the names, now that the tables are at their places */
-        for k in &list[..n] {
-            let id = k.id as usize;
-            if id < TABLES as usize {
-                continue;
-            }
-            // SAFETY: the name's bytes were moved to `to` unchanged (UTF-8
-            // still), inside the bytes the arena keeps for the shader.
-            let moved = |len: usize| unsafe {
-                core::str::from_utf8_unchecked(core::slice::from_raw_parts(a.at(k.to) as *const u8, len))
-            };
+        let vars = self.vars.len();
+        for k in own().filter(|k| k.id - base >= TABLES) {
+            let id = (k.id - base - TABLES) as usize;
+            // SAFETY: the block is a name's that `list_kept` listed.
+            let name = unsafe { moved_name(a, k) };
             if id < vars {
-                let v = &mut self.vars[id - TABLES as usize];
-                v.name = moved(v.name.len());
+                self.vars[id].name = name;
             } else {
                 match &mut self.structs[id - vars] {
-                    StructEntry::Struct { name, .. } | StructEntry::Field { name, .. } => *name = moved(name.len()),
+                    StructEntry::Struct { name: n, .. } | StructEntry::Field { name: n, .. } => *n = name,
                 }
             }
         }
-        // SAFETY: nothing refers to the list any more, and above `end` all
-        // is dead (the caller's contract; the blocks were packed below it).
-        unsafe {
-            a.give_back(list);
-            a.reset_to(end);
-        }
-        self.packed = (mark, end, self.tables_sig());
-        Ok(())
+    }
+
+    /// A copy of the shader at the top of its arena, with the same ids; its
+    /// instruction table at the arena's far end when no other holds it
+    /// ([`Shader::instrs_to_far_end`]). The names are the original's:
+    /// `nir_shader_clone` before a compile that changes the shader
+    /// (pan_shader.c:105).
+    pub fn duplicate(&self) -> Result<Self, MaliError> {
+        let a = self.arena;
+        let from = a.used();
+        let mut instrs = AVec::new();
+        instrs.to_far_end(a).map_err(oos)?;
+        instrs.extend_from_slice(a, self.instrs.as_slice()).map_err(oos)?;
+        let mut sh = Shader {
+            arena: a,
+            stage: self.stage,
+            imp: self.imp,
+            flrp_lowered: self.flrp_lowered,
+            scratch_size: self.scratch_size,
+            lowered_for: self.lowered_for,
+            link_opts_run: self.link_opts_run,
+            sysvals: self.sysvals,
+            defs: table_copy(a, &self.defs)?,
+            instrs,
+            srcs: table_copy(a, &self.srcs)?,
+            blocks: table_copy(a, &self.blocks)?,
+            cfs: table_copy(a, &self.cfs)?,
+            preds: table_copy(a, &self.preds)?,
+            consts: table_copy(a, &self.consts)?,
+            ixs: table_copy(a, &self.ixs)?,
+            texs: table_copy(a, &self.texs)?,
+            vars: table_copy(a, &self.vars)?,
+            structs: table_copy(a, &self.structs)?,
+            packed: (0, 0, 0),
+            freed: self.freed,
+        };
+        sh.packed = (from, a.used(), sh.tables_sig());
+        Ok(sh)
     }
 
     /// Drop the entries nothing reaches from the instruction, def and source
@@ -421,4 +479,109 @@ impl<'r, 'a> Shader<'r, 'a> {
             (h ^ c as u64).wrapping_mul(0x0000_0100_0000_01b3)
         })
     }
+}
+
+/// A copy of a shader's table, its length and a quarter as [`AVec::block`]
+/// packs it.
+fn table_copy<'a, T: Copy>(a: &Arena<'a>, v: &AVec<'a, T>) -> Result<AVec<'a, T>, MaliError> {
+    let mut t = AVec::with_capacity(a, v.len() + v.len() / 4).map_err(oos)?;
+    t.extend_from_slice(a, v.as_slice()).map_err(oos)?;
+    Ok(t)
+}
+
+/// The name `s` as a block of `id` when it lies above `mark`.
+fn kept_name(a: &Arena<'_>, mark: usize, s: &str, id: u32) -> Option<Kept> {
+    let at = a.offset_above(mark, s.as_ptr()).filter(|_| !s.is_empty())?;
+    Some(Kept { at, bytes: s.len(), reserved: s.len(), room: s.len(), to: at, id })
+}
+
+/// The name [`kept_name`] listed as `k`, where it is now.
+///
+/// # Safety
+/// `Arena::pack_above` moved `k`, and nothing has been allocated since.
+unsafe fn moved_name<'a>(a: &Arena<'a>, k: &Kept) -> &'a str {
+    // SAFETY: the name's bytes were moved to `to` unchanged (UTF-8 still),
+    // inside the bytes the arena keeps for the name's owner.
+    unsafe { core::str::from_utf8_unchecked(core::slice::from_raw_parts(a.at(k.to) as *const u8, k.bytes)) }
+}
+
+/// A module's uniform rows, kept past the module ([`compact_linked`]).
+pub type Rows<'a> = AVec<'a, UniformDecl<'a>>;
+
+/// [`Shader::compact`] of a program's linked shaders and its stages'
+/// uniform rows at once: they alone stay above `mark`, the front end's
+/// modules and every table of the translation and the link go. Where the
+/// last shader's tables start when nothing of the others lies above that:
+/// it is the arena's top then, for [`Shader::compact_mark`].
+///
+/// # Safety
+/// [`Shader::compact`]'s, for the two shaders and the rows together; the
+/// shaders and the rows are of one arena.
+pub unsafe fn compact_linked<'a>(
+    a: &Arena<'a>,
+    shaders: &mut [&mut Shader<'_, 'a>],
+    rows: &mut [&mut Rows<'a>],
+    mark: usize,
+) -> Result<Option<usize>, MaliError> {
+    a.forget_free_from(mark);
+    let shaders_len = shaders.iter().map(|sh| sh.kept_len()).sum::<usize>();
+    let total = shaders_len + rows.iter().map(|r| 1 + r.len()).sum::<usize>();
+    let list = a.alloc_filled(total, Kept::default()).map_err(oos)?;
+    let mut n = 0usize;
+    let mut put = |k: Kept| {
+        list[n] = k;
+        n += 1;
+    };
+    let mut base = 0u32;
+    for sh in shaders.iter() {
+        sh.list_kept(mark, base, &mut put);
+        base += sh.kept_len() as u32;
+    }
+    for r in rows.iter() {
+        r.block(a, base).into_iter().for_each(&mut put);
+        for (i, u) in r.as_slice().iter().enumerate() {
+            kept_name(a, mark, u.name, base + 1 + i as u32).into_iter().for_each(&mut put);
+        }
+        base += 1 + r.len() as u32;
+    }
+    // SAFETY: the caller's contract, as in `Shader::compact`.
+    let end = unsafe { a.pack_above(mark, &mut list[..n]) };
+    let mut base = 0u32;
+    for sh in shaders.iter_mut() {
+        // SAFETY: the blocks were listed from `base` and just moved.
+        unsafe { sh.take_moved(mark, base, &list[..n]) };
+        sh.packed = (0, 0, 0);
+        base += sh.kept_len() as u32;
+    }
+    for r in rows.iter_mut() {
+        let len = r.len() as u32;
+        let own = || list[..n].iter().filter(|k| (base..=base + len).contains(&k.id));
+        for k in own().filter(|k| k.id == base) {
+            // SAFETY: the rows' block, just moved.
+            unsafe { r.relocated(a, mark, k) };
+        }
+        for k in own().filter(|k| k.id > base) {
+            // SAFETY: a row's name, just moved.
+            r[(k.id - base - 1) as usize].name = unsafe { moved_name(a, k) };
+        }
+        base += 1 + len;
+    }
+    let mut top = None;
+    if let Some((last, below)) = shaders.split_last_mut() {
+        let id = below.iter().map(|sh| sh.kept_len() as u32).sum::<u32>();
+        let tables = list[..n].iter().filter(|k| (id..id + TABLES).contains(&k.id) && k.at >= mark);
+        let from = tables.map(|k| k.to).min().unwrap_or(end);
+        let own = id..id + last.kept_len() as u32;
+        if !list[..n].iter().any(|k| !own.contains(&k.id) && k.to + k.room > from) {
+            last.packed = (from, end, last.tables_sig());
+            top = Some(from);
+        }
+    }
+    // SAFETY: nothing refers to the list any more, and above `end` all is
+    // dead (the caller's contract).
+    unsafe {
+        a.give_back(list);
+        a.reset_to(end);
+    }
+    Ok(top)
 }

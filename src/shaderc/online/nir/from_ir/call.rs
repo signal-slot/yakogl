@@ -590,6 +590,68 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(())
     }
 
+    /// The value `i` read here from the temporary `var` that holds it.
+    pub(super) fn read_temporary(&mut self, i: usize, var: VarId) -> Result<(), PassError> {
+        let at = self.mark(self.b.cursor);
+        let comps = self.b.sh.var(var).ty.vec;
+        let d = self.b.deref_var(var)?;
+        self.vals[i] = Val { def: self.load_deref(d, comps)?, swz: [0, 1, 2, 3] };
+        self.first[i] = self.made_since(at);
+        Ok(())
+    }
+
+    /// The matrix products in the right-hand side of the grafted local's
+    /// store `s`, and of the locals grafted into it, read here
+    /// ([`Tx::remake`]'s `flattening_tmp`).
+    fn read_products(&mut self, s: usize) -> Result<(), PassError> {
+        let m = self.m;
+        let mut stack = [ValueId(0); 64];
+        let mut sp = 0;
+        let mut seen = [0u32; 64];
+        let mut n = 0;
+        if let Op::StoreLocal { src, .. } = m.instrs[s] {
+            stack[0] = src.val;
+            sp = 1;
+        }
+        while sp > 0 {
+            sp -= 1;
+            let w = stack[sp];
+            if seen[..n].contains(&w.0) {
+                continue;
+            }
+            if n == seen.len() {
+                return Err(shape("a grafted right-hand side of more than 64 values"));
+            }
+            seen[n] = w.0;
+            n += 1;
+            let operands = if matches!(self.chain[w.0 as usize], Chain::Root(_)) {
+                self.read_temporary(w.0 as usize, self.flat[w.0 as usize])?;
+                None
+            } else if self.calls.iter().any(|c| c.r == w.0) {
+                /* its arguments are copies of their own */
+                None
+            } else if let Chain::GraftRead(st) = self.chain[w.0 as usize] {
+                match m.instrs[st as usize] {
+                    Op::StoreLocal { src, .. } => Some(([src; 3], 1)),
+                    _ => None,
+                }
+            } else {
+                self.arg_operands(w)
+            };
+            if let Some((srcs, count)) = operands {
+                /* the first operand is read first */
+                for x in srcs[..count].iter().rev() {
+                    if sp == stack.len() {
+                        return Err(shape("a grafted right-hand side of more than 64 values"));
+                    }
+                    stack[sp] = x.val;
+                    sp += 1;
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// The values of the argument expression at `v` made again, in their
     /// order (GLSL reads a copy of the argument where the body reads the
     /// parameter, opt_function_inlining.cpp:229-247): each value of it
@@ -628,19 +690,19 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         for &w in &tree[..n] {
             let i = w as usize;
             let was = self.chain[i];
-            /* a matrix product, read from its flattening_tmp (made with
-             * the statement, [`Tx::held_products`]) */
+            /* a matrix product, flattened ahead of the statement
+             * ([`Tx::held_products`]): each copy of the argument reads the
+             * flattening_tmp in its own place. The statement's own read is
+             * no use to a copy in a statement ahead of it
+             * ([`Tx::retval_statement`]): it comes later */
             if matches!(was, Chain::Root(_)) {
+                self.read_temporary(i, self.flat[i])?;
                 continue;
             }
             /* a call made before the body ([`Tx::retval_args`]): a read
              * of its `<name>_retval` */
             if let Some(&(_, var)) = self.retvals.as_slice().iter().find(|e| e.0 == w) {
-                let at = self.mark(self.b.cursor);
-                let comps = self.b.sh.var(var).ty.vec;
-                let d = self.b.deref_var(var)?;
-                self.vals[i] = Val { def: self.load_deref(d, comps)?, swz: [0, 1, 2, 3] };
-                self.first[i] = self.made_since(at);
+                self.read_temporary(i, var)?;
                 continue;
             }
             /* a grafted local's read inside a look-up's or a built-in
@@ -654,12 +716,20 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
                 _ => None,
             };
+            let at = self.mark(self.b.cursor);
+            if let Some(s) = graft {
+                self.read_products(s)?;
+            }
             self.chain[i] = graft.map_or(Chain::No, |s| Chain::GraftRead(s as u32));
             self.vals[i] = Val::NONE;
             self.first[i] = InstrId::NONE;
             let r = self.instr(ValueId(w));
             self.chain[i] = was;
             r?;
+            if graft.is_some() {
+                /* the products' reads are the first of it */
+                self.first[i] = self.made_since(at);
+            }
         }
         Ok(())
     }

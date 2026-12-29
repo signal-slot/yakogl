@@ -112,6 +112,44 @@ config GLMARK2_GC_CHAIN_OPEN_KICK_AB
 	  an arm ("<scene> chain_open_kick=off|on"). Excludes GLMARK2_GC_TILED_RT
 	  and GLMARK2_GC_TILED_RT_AB. A measurement knob: off for a score.
 
+config GLMARK2_GC_LANE_Z_MODE_AB
+	bool "GC8000 (STM32MP257F): one boot runs the scenes at lane-z mode 0, then at a chosen mode (measurement)"
+	depends on YAKOGL_DRV_GPU_VIVANTE && YAKOGL_VIVANTE_ST
+	depends on !GLMARK2_GC_TILED_RT
+	depends on !GLMARK2_GC_TILED_RT_AB
+	depends on !GLMARK2_GC_CHAIN_OPEN_KICK_AB
+	select YAKOGL_TEST_KNOBS
+	help
+	  Runs the benchmark list twice in one boot like GLMARK2_GC_TILED_RT_AB,
+	  but the knob is the Vivante backend's lane-z literal mode
+	  (gc_debug_set_lane_z_literals, src/core/gpu/vivante/knobs_lane_z.rs):
+	  arm=off runs at mode 0 (the profile's lowerings), arm=on at
+	  GLMARK2_GC_LANE_Z_MODE, each set before the arm's first scene compiles
+	  its shaders. The compile cache is keyed by the mode, so the second arm
+	  compiles again. The arm line names
+	  "gc_debug_set_lane_z_literals(<mode>)". The end block, the GLMARK2
+	  record and a GM or PERF page are the on arm's; the run passes only
+	  when both arms do. tools/cts/x2-glmark2-scenes.sh --ab-console reads
+	  the console into one row an arm ("<scene> lane_z_mode=<mode>").
+	  A measurement knob: off for a score.
+
+config GLMARK2_GC_LANE_Z_MODE
+	int "The lane-z mode of the on arm"
+	default 2
+	range 1 13
+	depends on GLMARK2_GC_LANE_Z_MODE_AB
+	help
+	  The mode arm=on runs at. Against mode 0 on the DK's profile:
+	  2, float literals in the constant file and no lane-z lowering at all
+	  (no mul/mad split, no dp3/dp4 lowering, no vertex output split);
+	  11, only the fragment and vertex mul/mad splits (its literal
+	  placement is mode 4's, which puts the wide-mask integer literals in
+	  the constant file too). The other modes that change the compiled
+	  shaders are 1, 3, 4, 10, 12 and 13 (knobs_lane_z.rs says what each
+	  does). Modes 5 to 9 are not meaningful for a comparison of the
+	  lowerings: they compile as mode 0 and only change state words, read
+	  when a frame is opened or drawn.
+
 config GLMARK2_HWPERF_SCENE
 	string "PowerVR: drain the firmware's HWPerf buffer around this scene (measurement)"
 	default ""

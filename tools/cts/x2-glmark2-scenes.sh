@@ -33,6 +33,11 @@
 # take either knob's (cases.tsv rows 'glmark2 <scene> chain_open_kick=off|on',
 # slice.txt variant=chainkickab). One run a scene, without a
 # selector: a PERF page would hold the on arm only, the console holds both.
+# A console of a CONFIG_GLMARK2_GC_LANE_Z_MODE_AB image (the STM32MP257F-DK
+# only: its Kconfig depends on YAKOGL_VIVANTE_ST, so no --conf here) is read
+# by --ab-console: the rows read <sha8>+lane_z_mode=<n>, n the mode the arm's
+# line passed to gc_debug_set_lane_z_literals (0 in the off arm). --ab-slice
+# refuses it (exit 2): its slice says board=x2.
 # The scene's rows are read from the run's console, board.sh's
 # <run dir>/console.txt (board.sh fills it from X2_CONSOLE_LOG, which is passed
 # through): one row an arm, the commit column <sha8>+tiled_rt=off and
@@ -179,11 +184,23 @@ ab_scene() {
 
 # ab_knob CONSOLE: the knob a one-boot A/B console switched, from the sample's
 # arm line ("glmark2: arm=off: gc_debug_set_<knob>(0) ..."): chain_open_kick
-# (CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB), else tiled_rt (the first A/B image,
-# whose lines are unchanged). Sets KNOB.
+# (CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB), lane_z_mode
+# (CONFIG_GLMARK2_GC_LANE_Z_MODE_AB, setter gc_debug_set_lane_z_literals),
+# else tiled_rt (the first A/B image, whose lines are unchanged). Sets KNOB,
+# and ARMV, the value each arm's rows carry after 'KNOB=': off|on, but for
+# lane_z_mode the mode the arm's line names ('?' without that line).
 KNOB=tiled_rt
+declare -A ARMV
 ab_knob() {
-    KNOB=tiled_rt
+    local arm v
+    KNOB=tiled_rt ARMV=([off]=off [on]=on)
+    if grep -a -q 'glmark2: arm=[a-z]*: gc_debug_set_lane_z_literals(' "$1" 2> /dev/null; then
+        KNOB=lane_z_mode
+        for arm in off on; do
+            v=$(sed -n "s/.*glmark2: arm=$arm: gc_debug_set_lane_z_literals(\([0-9]*\)).*/\1/p" "$1" | tail -1)
+            ARMV[$arm]=${v:-?}
+        done
+    fi
     if grep -a -q 'glmark2: arm=[a-z]*: gc_debug_set_chain_open_kick(' "$1" 2> /dev/null; then KNOB=chain_open_kick; fi
 }
 
@@ -220,13 +237,13 @@ ab_rows() {
             if [ -n "${frame[$arm:$key]+x}" ]; then
                 us=${frame[$arm:$key]}
                 ms=$(printf '%d.%03d' $((us / 1000)) $((us % 1000)))
-                ROWS+=("$(printf '%s\t' "$sc" "$c8+$KNOB=$arm" "$sel" "$verdict" - \
+                ROWS+=("$(printf '%s\t' "$sc" "$c8+$KNOB=${ARMV[$arm]}" "$sel" "$verdict" - \
                     "console: ${frames[$arm:$key]} frames, FPS ${fps[$arm:$key]:--}" "$ms")")
             else
-                ROWS+=("$(printf '%s\t' "$sc" "$c8+$KNOB=$arm" "$sel" "$verdict" - \
+                ROWS+=("$(printf '%s\t' "$sc" "$c8+$KNOB=${ARMV[$arm]}" "$sel" "$verdict" - \
                     "console: no arm=$arm glmark2-frame line for $key" -)")
             fi
-            PICS+=("picture: $sc $c8+$KNOB=$arm: ${pic[$arm:$key]:-absent}")
+            PICS+=("picture: $sc $c8+$KNOB=${ARMV[$arm]}: ${pic[$arm:$key]:-absent}")
         done
     done
     PICS+=(${outc[@]+"${outc[@]}"})
@@ -289,6 +306,9 @@ ab_slice_main() {
     # a console holding an address or a UART path is refused, never edited by hand
     python3 -I "$here/check-redaction.py" --files "$log" > /dev/null 2>&1 ||
         die "--ab-slice: $log holds something check-redaction.py flags (address, UART path, ...); redact it (tools/cts/console-redact.py) first"
+    ab_knob "$log"
+    [ "$KNOB" != lane_z_mode ] ||
+        die "--ab-slice: $log is a lane-z mode A/B console, which only an STM32MP257F-DK image prints; this writes an X2 slice (read its rows with --ab-console)"
     ROWS=() PICS=()
     local chk mode=ab l ms f arm sc dec r st kn
     if ab_rows "$log" x x none x; then
