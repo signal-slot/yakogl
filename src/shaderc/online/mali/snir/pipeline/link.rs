@@ -29,7 +29,7 @@ use super::guards_alu::no_pack_op;
 use super::loops::algebraic;
 use super::loops::gl_nir_opts;
 use super::vs::vs_link_head;
-use super::{refuse, Run, Trace, R};
+use super::{refuse, Run, Settled, Trace, R};
 
 /// The vertex shader `vs`, at the `ssa` point, through its link up to
 /// `nir_opt_varyings` ([`vertex`]'s first part, no trace). A caller
@@ -102,14 +102,18 @@ pub(super) fn link_stages(
     /* the pass holds both shaders' instructions by their ids around the
      * clean-up loop */
     let held = core::mem::replace(&mut frun.ids_held, true);
-    let r = opt_varyings::opt_varyings_with_origins(vs, fs, &mut |fs| loop {
-        let mut progress = false;
-        progress |= frun.pass(fs, "nir_opt_dce", opt_dce::opt_dce)?;
-        progress |= frun.pass(fs, "nir_opt_cse", opt_cse::opt_cse)?;
-        progress |= frun.pass(fs, "nir_opt_algebraic", algebraic)?;
-        progress |= frun.pass(fs, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
-        if !progress {
-            return Ok(());
+    let r = opt_varyings::opt_varyings_with_origins(vs, fs, &mut |fs| {
+        let mut settled = Settled::default();
+        loop {
+            let mut progress = false;
+            progress |= settled.pass(frun, fs, "nir_opt_dce", opt_dce::opt_dce)?;
+            progress |= settled.pass(frun, fs, "nir_opt_cse", opt_cse::opt_cse)?;
+            progress |= settled.pass(frun, fs, "nir_opt_algebraic", algebraic)?;
+            progress |=
+                settled.pass(frun, fs, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
+            if !progress {
+                return Ok(());
+            }
         }
     });
     frun.ids_held = held;
