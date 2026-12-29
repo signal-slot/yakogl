@@ -44,14 +44,14 @@ boards on 2026-10-05; the records are
 
 ## Summary
 
-| | Verdin AM62P | Verdin iMX8M Plus | Raspberry Pi 4 | Armadillo-X2 (one boot run; the defaults not run) |
-|---|---|---|---|---|
-| The image | a file on the eMMC's user-area partition 1 (ext4) | the same | a file on the SD card's FAT boot partition | a file in `/var/tmp/yakogl` on the eMMC's partition 5 (btrfs, subvolume `tmp`) |
-| What loads it | U-Boot: `ext4load mmc 0:1`, `go 0x82000000` | U-Boot: `ext4load mmc 2:1`, `go 0x60000000` | the firmware: `kernel=` in `config.txt` | U-Boot 2020.04-at30: `load mmc 2:5`, `go 0x60000000` |
-| One boot, then Linux | `BOARD_BOOT=uboot-mmc board.sh am62p run` | `BOARD_BOOT=uboot-mmc board.sh imx8mp run` | `board.sh pi4 run` (tryboot) | `BOARD_BOOT=uboot-mmc board.sh x2 run` (run on the board) |
-| Default for N boots, then Linux by itself | `board.sh am62p default <image> N` | `board.sh imx8mp default <image> N` | not possible (no boot count in the firmware) | `BOARD_BOOT=uboot-mmc board.sh x2 default <image> N` (written, not run on the board), only while ABOS's `upgrade_available` is 0 |
-| Default forever (the product) | `default <image> forever`, a person present | the same | the same | the same |
-| Undo of "forever" without Linux | at the U-Boot prompt: `setenv yako_default; saveenv; boot` (serial bridge or a person) | the same; no UART on the board, so **a person** with a cable | **a person**: the SD card in a PC, `config-linux.txt` over `config.txt` | at the U-Boot prompt over the serial bridge (`target:x2-console`): `setenv yako_default; saveenv; boot` |
+| | Verdin AM62P | Verdin iMX8M Plus | Raspberry Pi 4 | Armadillo-X2 (one boot run; the defaults not run) | STM32MP257F-DK (counted default run; forever not run) |
+|---|---|---|---|---|---|
+| The image | a file on the eMMC's user-area partition 1 (ext4) | the same | a file on the SD card's FAT boot partition | a file in `/var/tmp/yakogl` on the eMMC's partition 5 (btrfs, subvolume `tmp`) | a file on the microSD's bootfs partition (ext4, `/boot`) |
+| What loads it | U-Boot: `ext4load mmc 0:1`, `go 0x82000000` | U-Boot: `ext4load mmc 2:1`, `go 0x60000000` | the firmware: `kernel=` in `config.txt` | U-Boot 2020.04-at30: `load mmc 2:5`, `go 0x60000000` | our U-Boot script, found by ST's distro loop: `load`, then `go 0xa0000000` |
+| One boot, then Linux | `BOARD_BOOT=uboot-mmc board.sh am62p run` | `BOARD_BOOT=uboot-mmc board.sh imx8mp run` | `board.sh pi4 run` (tryboot) | `BOARD_BOOT=uboot-mmc board.sh x2 run` (run on the board) | the typed one-shot (`docs/notes/stm32mp257f-dk-uboot-boot.md`) |
+| Default for N boots, then Linux by itself | `board.sh am62p default <image> N` | `board.sh imx8mp default <image> N` | not possible (no boot count in the firmware) | `BOARD_BOOT=uboot-mmc board.sh x2 default <image> N` (written, not run on the board), only while ABOS's `upgrade_available` is 0 | `tools/board-stm32mp2-standalone.sh default <image> N` |
+| Default forever (the product) | `default <image> forever`, a person present | the same | the same | the same | the same |
+| Undo of "forever" without Linux | at the U-Boot prompt: `setenv yako_default; saveenv; boot` (serial bridge or a person) | the same; no UART on the board, so **a person** with a cable | **a person**: the SD card in a PC, `config-linux.txt` over `config.txt` | at the U-Boot prompt over the serial bridge (`target:x2-console`): `setenv yako_default; saveenv; boot` | at the U-Boot prompt: `setenv mp2s_left 0; saveenv; boot` (a person); with no console, the SD card in a PC, `tools/mp2s_card_undo.sh` |
 
 (`board.sh` is `tools/board.sh`.) `default` reboots nothing. It prints the
 exact undo before it changes anything. `forever` refuses unless
@@ -1125,6 +1125,101 @@ writes them only on request).
    What the board answers on day one: that line, then whether the panel
    shows the triangle at its top left on black.
 
+## STM32MP257F-DK
+
+The DK's product boots from its own microSD. ST's chain (TF-A, OP-TEE, ST's
+U-Boot 2023.10) stays, and our image is started by one U-Boot script of ours.
+The counted form `default <image> 2` has run on the board ("Board run" in
+`docs/notes/stm32mp257f-dk-standalone.md`, the design note, cited "note"
+below). `forever`, the product form, **has not been run**. The records of
+sessions are the slices `tools/cts/log/*-mp2-standalone-*`.
+
+### Where the image lives
+
+On the microSD's bootfs partition (ext4, mounted on `/boot`), in one
+directory of ours:
+
+```
+/boot/yakogl/standalone/boot.scr.uimg   the U-Boot script (driver/tools/mp2-standalone/)
+/boot/yakogl/standalone/default.bin     the image (zephyr.bin)
+```
+
+`install` also keeps there the script's sha256, a copy of the environment
+partition as it was and the sha256 of every file under `/boot`. Besides those
+files, the runner writes four variables of the SD card's U-Boot environment
+(`mp2s_ver`, `mp2s_left`, `mp2s_prefixes`, `boot_prefixes`). **Never
+written:** the eMMC, the card's boot and metadata partitions (the metadata is
+only read), its root and other file systems, and ST's files under `/boot`.
+
+### How U-Boot starts it
+
+`default` puts one extra entry, `/yakogl/standalone/`, in front of the saved
+`boot_prefixes`, so ST's distro loop finds our script before ST's extlinux.
+`bootcmd` is unchanged. The script loads `default.bin` and starts it with
+`go`, caches off. When it exits, or is missing, the loop goes on to ST's
+extlinux, which boots OpenSTLinux (note, section 2).
+
+### A counted default, and the product
+
+- **Counted** (`default <image> N`, N = 1 to 9): the script decrements and
+  saves the count before each load. The image ends in a reset, which starts
+  the next boot. After N boots the script restores `boot_prefixes`, deletes
+  `mp2s_*` and boots OpenSTLinux on that same boot, with no person and no host
+  (note, section 3).
+- **Forever** (`default <image> forever`): the image boots at every power-on.
+  The runner refuses it without `BOARD_PERSON_PRESENT=1`, which is set only
+  when a person is at the board.
+
+What the image needs:
+
+- **A watchdog marker.** BL2 starts the IWDG, so an image that does not pet it
+  is reset. A count takes `gc_wdog_arm: armed` or `mp2_wdtr: product refresh
+  armed`; `forever` takes the second only. `MP2_NO_WATCHDOG=1` accepts an
+  image without one on purpose (note, section 6).
+- **A lifetime, under a count.** The image must reset by itself, else the
+  count never runs out. The runner refuses an indefinite build
+  (`yakogl-lifetime-s=0` or `CONFIG_MP2_PRODUCT_LIFETIME_S=0`), which only
+  `forever` may carry.
+- **Room.** At most half of the free space of bootfs, and the window and Image
+  header checks of `tools/mp2s_image_check.py`.
+
+### A session
+
+`BOARD_HOST` (the board's Linux) comes from the environment, never from a
+file. From the repository root, on a board in OpenSTLinux:
+
+```
+tools/board-stm32mp2-standalone.sh status                      # read only
+tools/board-stm32mp2-standalone.sh install                     # stages the script; no environment write
+tools/board-stm32mp2-standalone.sh --dry-run default <image> 2
+tools/board-stm32mp2-standalone.sh default <image> 2           # prints the undo first; reboots nothing
+tools/board-stm32mp2-standalone.sh status
+# watch the console, then reboot the board from its Linux
+tools/board-stm32mp2-standalone.sh nodefault                   # removes default.bin
+tools/board-stm32mp2-standalone.sh uninstall                   # removes the directory, compares /boot
+```
+
+The console is only read: a key at U-Boot's autoboot prompt stops the boot.
+For `default <image> 2` it shows `mp2s: default ..., boots left 1`, the image,
+its reset, `boots left 0`, the image, its reset, `mp2s: default used up,
+booting Linux`, then OpenSTLinux. The checks before, between and after these
+commands are in the note's "Board session procedure". `tools/mp2s_session.sh
+<image>` runs a session with a count of 2 as one driver (its header lists the
+environment it needs, `BOARD_UART` among it).
+
+### Undo
+
+| State | Undo |
+|---|---|
+| installed, no default | `uninstall` |
+| a counted default | none needed: it ends after N boots. `nodefault` from Linux ends it earlier |
+| `forever`, from Linux | `nodefault` |
+| `forever`, without Linux | **a person** at the U-Boot prompt: `setenv mp2s_left 0; saveenv; boot` |
+| `forever`, with no console | **a person**: the card in a PC, `tools/mp2s_card_undo.sh --yes <bootfs partition>` (without `--yes` it only reads), then `nodefault` from Linux |
+
+Why no step strands the board: note, section 8. A board that does not come
+back needs a person: do not retry (note, "Board session procedure", step 8).
+
 ## NXP i.MX 8M Nano EVK
 
 **Design only.** No step below has run on the board. The board is
@@ -1434,3 +1529,9 @@ No install step and no `board.sh` backend: the runner is
 `driver/tools/kexec-zephyr/nanopc-t6.sh`, run with the owner's go-ahead and a
 person at the power switch. See "NanoPC-T6" above and
 `driver/docs/nanopc-t6-mali.md`.
+
+### STM32MP257F-DK
+
+No hook of `board.sh`: the runner is `tools/board-stm32mp2-standalone.sh`.
+The commands, in order, are in "STM32MP257F-DK" above ("A session").
+`forever` only with **a person** at the board.
