@@ -3,7 +3,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # Mesa's internal arch-7 programs (tools/mali/testdata/v7/internal: the frame
-# preloads, which preload_bifrost_tests.rs compares with) are what tools/mali/panfrost/internal_ref.py draws on the drm-shim's
+# preloads and the blend shaders, which preload_bifrost_tests.rs compares
+# with) are what tools/mali/panfrost/internal_ref.py draws on the drm-shim's
 # Mali-G31, byte for byte and both ways. Without a shim with
 # tools/mali/mesa-drm-shim-g31.patch (MESA_SHIM_WORK, tools/cts/deps.toml)
 # the row is a gap (--probe).

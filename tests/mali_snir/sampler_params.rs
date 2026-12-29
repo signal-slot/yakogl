@@ -26,7 +26,9 @@
 //! The references are Mesa 26.2.1's words on the G610 drm-shim, drawn with
 //! `tools/mali/deqp_ref.sh <vert> <frag> <prefix> --instrument shim --zero-uniforms`:
 //! the four dEQP programs and small shapes of the same rules (each
-//! `.license` says which).
+//! `.license` says which). The arch-7 compile of the same programs is held
+//! to Mesa's G31 bytes in src/shaderc/online/mali/snir/
+//! product_bifrost_tests.rs (tools/mali/testdata/v7/samplers/).
 //!
 //! ```text
 //! cargo test --no-default-features \
