@@ -46,10 +46,7 @@ fn dir() -> PathBuf {
 }
 
 /// The scenes the GL path refuses, with the refusal (whole).
-const REFUSED: &[(&str, &str)] = &[(
-    "uniforms",
-    "a select of a run-time index that is not the elements of one array at one place of a chain (not built)",
-)];
+const REFUSED: &[(&str, &str)] = &[];
 
 /// The scenes a `report-es2` build does not draw, and why: it is an ES 2.0
 /// context, where Mesa's context of gl_ref.py's EGL_CONTEXT_CLIENT_VERSION
