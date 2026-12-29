@@ -1047,6 +1047,12 @@ enum Chain {
     /// read: made in the product's `mat_op_to_vec` assignment (the value
     /// id of the product's root), [`defer_rhs`].
     DeferVec(u32),
+    /// A built-in or a look-up of the right-hand side of `store` that a call
+    /// or a `?:` of the same expression follows: assigned to its
+    /// `<name>_retval` where it is, read at the store ([`defer_rhs`]).
+    Kept {
+        store: u32,
+    },
     /// A value of a built-in's expansion whose body is built ([`calls`]):
     /// never made.
     Step,

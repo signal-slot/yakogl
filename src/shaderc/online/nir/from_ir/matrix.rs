@@ -208,12 +208,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 Chain::DeferVec(r) | Chain::Defer(r) if r == key.0 => self.chain[k] = Chain::No,
                 Chain::DeferGraft { graft, store } if store == key.0 => self.chain[k] = Chain::GraftRead(graft.get()),
                 Chain::Root(_) if self.holder.get(k).is_some_and(|h| h.0 == key.0) => {
-                    let var = self.flat(k);
-                    let comps = self.b.sh.var(var).ty.vec;
-                    let at = self.mark(self.b.cursor);
-                    let d = self.b.deref_var(var)?;
-                    self.vals[k] = Val { def: self.load_deref(d, comps)?, swz: [0, 1, 2, 3] };
-                    self.first[k] = self.made_since(at);
+                    self.read_temporary(k, self.flat(k))?;
                     continue;
                 }
                 _ => continue,

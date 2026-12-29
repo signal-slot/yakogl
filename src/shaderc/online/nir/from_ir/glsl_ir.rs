@@ -1114,6 +1114,79 @@ fn matrix_scalar(m: &Module<'_>, chain: &[Chain], s: u32) -> Option<u32> {
     (s as usize + 1..m.instrs.len()).find(reads).map(|i| i as u32)
 }
 
+/// The value `v` is a call to a built-in or a look-up: a statement of its
+/// own in ast_to_hir (`<name>_retval`), whatever it is inlined to.
+fn is_built_in(m: &Module<'_>, v: ValueId) -> bool {
+    matches!(m.def(v), Some(Op::Tex { .. })) || matches!(m.origin_of(v), Some(Origin::Builtin { .. }))
+}
+
+/// An entry [`keep_place`] took out of a list.
+const GONE: ValueId = ValueId(u32::MAX);
+
+/// Take `v` and what it is made of out of the values `tree` and the
+/// grafted reads `reads` a store makes at its place: they stay at theirs.
+fn keep_place(m: &Module<'_>, v: ValueId, tree: &mut [ValueId], reads: &mut [ValueId]) {
+    for x in reads.iter_mut().filter(|x| **x == v) {
+        *x = GONE;
+    }
+    let Some(x) = tree.iter_mut().find(|x| **x == v) else { return };
+    /* each value leaves the list once, so this ends */
+    *x = GONE;
+    if let Some(&Op::Alu(a, srcs)) = m.def(v) {
+        for s in &srcs[..a.arity()] {
+            keep_place(m, s.val, tree, reads);
+        }
+    }
+}
+
+/// The matrix products the store `at.0` holds in what stays at the call
+/// `at.1` ([`keep_place`]; `value` and `read` say what does): the call's
+/// `<name>_retval` is an assignment of its own, ahead of which they are
+/// flattened ([`Tx::held_products`]). A call that holds one makes what it is
+/// made of after them, as a store does ([`Tx::deferred`]).
+fn kept_products(
+    chain: &mut [Chain],
+    holder: &mut ByValue<'_, (u32, u32)>,
+    at: (u32, u32),
+    value: &dyn Fn(ValueId) -> bool,
+    read: &dyn Fn(ValueId) -> bool,
+) {
+    let (store, call) = at;
+    let mut held = false;
+    for h in holder.values_mut().filter(|h| h.0 == store) {
+        /* the operation that reads the product, the grafted read whose
+         * right-hand side it is or is in ([`graft_held_products`]), or the
+         * call whose argument that is */
+        let mut by = h.1 >> 2;
+        while let Some(&(Chain::Graft(g) | Chain::Arg { call: g, .. })) = chain.get(by as usize) {
+            if g == call || value(ValueId(by)) {
+                break;
+            }
+            by = g;
+        }
+        if by == call
+            || matches!(chain.get(by as usize), Some(&Chain::Arg { call: c, .. }) if c == call)
+            || value(ValueId(by))
+            || read(ValueId(by))
+        {
+            h.0 = call;
+            held = true;
+        }
+    }
+    if !held {
+        return;
+    }
+    for (k, c) in chain.iter_mut().enumerate().filter(|(k, _)| *k != call as usize) {
+        match *c {
+            Chain::No if value(ValueId(k as u32)) => *c = Chain::Defer(call),
+            Chain::GraftRead(graft) if read(ValueId(k as u32)) => {
+                *c = Chain::DeferGraft { graft: Id24::new(graft), store: call }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// GLSL IR evaluates an assignment's right-hand side, a tree, inside the
 /// assignment; the front end computes a constructor's arguments first and
 /// stores them after (lower.rs `constructor`), so an argument can
@@ -1304,6 +1377,27 @@ pub(super) fn defer_rhs<'a>(
             let graft_stored = reads[..nr]
                 .iter()
                 .any(|&r| (0..chain.len()).any(|k| chain[k] == Chain::Graft(r.0) && stored_between(ValueId(k as u32))));
+            /* a built-in ahead of a call or a `?:` of the same expression
+             * (`pow(x, y) * f(z)`): its `<name>_retval` is assigned in the
+             * block the call ends, so it is not grafted into this tree,
+             * which reads the variable ([`Chain::Kept`]) */
+            let mut stays = [GONE; 64];
+            for j in 0..n {
+                let v = tree[j];
+                let between = nodes.get(at(v.0).saturating_add(1)..upto).unwrap_or(&[]);
+                if is_built_in(m, v) && between.contains(&Step::Edge) {
+                    let (whole, whole_reads) = (tree, reads);
+                    keep_place(m, v, &mut tree[..n], &mut reads[..nr]);
+                    stays[j] = v;
+                    kept_products(
+                        chain,
+                        holder,
+                        (id.0, v.0),
+                        &|x| (0..n).any(|k| whole[k] == x && tree[k] == GONE),
+                        &|x| (0..nr).any(|k| whole_reads[k] == x && reads[k] == GONE),
+                    );
+                }
+            }
             /* a look-up is a built-in call: ast_to_hir makes it a
              * statement of its own, and after the inlining its
              * `texture_retval` is grafted into this tree
@@ -1329,6 +1423,16 @@ pub(super) fn defer_rhs<'a>(
                         })
                 })
             };
+            for (list, len) in [(&mut tree, &mut n), (&mut reads, &mut nr)] {
+                let mut kept = 0;
+                for j in 0..*len {
+                    if list[j] != GONE {
+                        list[kept] = list[j];
+                        kept += 1;
+                    }
+                }
+                *len = kept;
+            }
             let mut j = 0;
             while j < n {
                 if matches!(m.def(tree[j]), Some(Op::Tex { .. } | Op::TexSize { .. })) && tex_stored(tree[j]) {
@@ -1346,6 +1450,9 @@ pub(super) fn defer_rhs<'a>(
             }
             for v in &tree[..n] {
                 chain[v.0 as usize] = Chain::Defer(id.0);
+            }
+            for v in stays.iter().filter(|v| **v != GONE) {
+                chain[v.0 as usize] = Chain::Kept { store: id.0 };
             }
             for r in &reads[..nr] {
                 let Chain::GraftRead(graft) = chain[r.0 as usize] else { continue };
