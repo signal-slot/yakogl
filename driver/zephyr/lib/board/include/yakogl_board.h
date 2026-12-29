@@ -278,7 +278,8 @@ int board_selector(void);
  * board_show() restart its watchdog themselves, a gap of 16 s is a reset, and
  * at the lifetime the call ends the run. So a sample calls it from its main
  * loop, never from a timer.
- * Context: any; cheap (one store).
+ * Context: any; cheap (one store). On the Orange Pi Zero 2W it also calls
+ * orangepi_zero2w_alive(), which can end the run once the lifetime is over.
  */
 void board_watchdog_feed(void);
 

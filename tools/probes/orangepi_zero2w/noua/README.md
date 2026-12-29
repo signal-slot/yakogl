@@ -255,9 +255,7 @@ Do the steps in order; each one's failure says what not to do next.
      image that hangs would need a power cycle.
 14. **An animated picture**, after steps 12 and 13: `opi_gl_spin`, `judge spin
    run`. "Reading `opi_gl_spin`" below has what to expect.
-15. **The Slint sample**, after step 14: `opi_slint`, `judge slint run`, five
-   minutes. "Reading `opi_slint`" below has what to expect.
-16. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
+15. **Undo.** `ssh $BOARD sh /root/noua/noua.sh uninstall && again`. Or leave it
    installed: without a token it only reads the RTC. `noua.sh clear` drops the
    last run's words and its reserved memory.
 
@@ -416,50 +414,3 @@ torn frame, if the capture card itself does not make one of two.
 |---|---|
 | `spin: FAIL` or no first frame, `eglSwapBuffers: FAILED` | The blanking's flag does not come with the interrupts disabled, or the display closed. |
 | Frames above 61 a second | The flag is not taken back by writing 0. |
-
-### Reading `opi_slint`
-
-`examples/slint` built with `slint.conf`
-(`driver/zephyr/lib/board/orangepi_zero2w/`). The screen stays black for half a
-minute after the start: the first frame links every program of the renderer
-before anything is shown.
-
-On the screen: the vehicle cluster, 1024x600 in the middle of black, its
-gauges and values moving with the demo's drive, for four minutes; then the last
-frame held for 5 s.
-
-| In the log | What it proves |
-|---|---|
-| `slint: window 0:` to `window 3:`, `slint: GL_RENDERER` | The windows are in the carve-out and EGL is up. |
-| `frame 1 (build + default state): rc 0, ok` | Every program compiled on the board. |
-| five `slint: point` lines, `slint: check PASS` | The first frame's colours at the reference points are the other boards'. |
-| `slint-frame: frames=120 ms_per_frame=X`, again and again | The frame time, the wait for the blanking in it: 16.67 when every refresh showed a frame, up to 33.33 when a frame takes longer than one. |
-| `board: N s: F frames, worst ... us, work W us, ...`, a line a second | As `opi_gl_spin`'s. |
-| `slint: animation: N frames in 240... ms` | The run went to its end; the verdict is `slint: PASS`. |
-
-| In the log | What it points to |
-|---|---|
-| `yakogl-refusal: link errno=-95` and a shape's name, then Slint's panic | A program the arch-7 compiler does not translate. |
-| `vdd-gpu-sys not read: rc -5 refusal R detail D` | 1: the bus's clock is not the 24 MHz oscillator. 2: the step in D's second byte (`ip/sunxi_twi.rs`, `Step`) got the status in the first, 0xff for no end. 3: another PMIC. |
-| Nothing after `GL_RENDERER`, the reset 16 s later | One link took a watchdog period, or hung. |
-| A Rust panic about an allocation | The C heap (`app.conf`) or the UI heap is too small. |
-| `osal(mali-jm): kick N LOST`, `slint: a frame was lost` | A chain faulted or took 500 ms. The line has the slot and the fault; the GPU was restarted and the run goes on. |
-| `the interrupt GIVEN UP` in the OSAL's last lines | The job interrupt came again and again with nothing to do. The pictures are right, the frames slower. |
-| `-EIO` and a fault address in the tiler heap | A frame needs more than `YAKOGL_MALI_JM_HEAP_BYTES`. |
-
-With `slint_prof.conf` after `slint.conf` the log also has `prof:` lines: three when
-the animation starts, then five every ten seconds, in microseconds a frame.
-
-| In the log | What it says |
-|---|---|
-| `CPU N kHz measured` | About 1008000: the SPL's rate. About 408000: the SPL did not reach the PMIC. |
-| `D-cache 1 I-cache 1` | A 0 explains a slow CPU by itself. |
-| `a byte load: A ps cached, B ps from the GPU's memory` | B times the bytes read back a frame is what a read-back costs. |
-| `a 16-byte store: A ps to the GPU's memory, B ps to cached memory and cleaned` | A times a frame's stores to the GPU's memory is their cost; B is what they would cost in a cached mapping. |
-| `frame`: `draw`, `swap`, `wait`, `show` | Their sum is the frame. `swap` is the CPU's work at the frame's end, `wait` the time for the frame before it on the GPU, `show` the time to the blanking. |
-| `GPU`: `vertex+tiler`, `fragment`, `idle` | The two chains, and the time between kicks. `idle` near 0: the GPU sets the frame rate. |
-| `waited for`, `in flight` | All the CPU's waits for the GPU; 200/100 is a frame submitted behind a running one each time, 100/100 no overlap at all. |
-| `ends irq`, `poll` | Who saw the chains end. All `poll`: the interrupt does not arrive. |
-| `draw`: `render` less `in GL` | Slint and FemtoVG themselves. |
-| `gl`: time/calls by kind | The GL core and the back end. |
-| `steps` | The draws again, before the bar the GL core, after it the back end. `code` is the program lookup and the blend shader; `zs` the checks, the arenas and the copy of the draw's descriptors to the GPU's memory. |
