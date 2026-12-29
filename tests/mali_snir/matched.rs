@@ -1533,11 +1533,13 @@ const MATCHED: &[&str] = &[
     "deqp_width_inversesqrt_vec3_fs",
 ];
 
-/// The path's program of `vs` and `fs`, or its refusal's text.
-fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
+/// The path's program of `vs` and `fs` in an arena of `buf`, or its
+/// refusal's text. `buf` may hold what an earlier program left:
+/// `compile_program` takes the whole arena by `Arena::rest`, which fills it
+/// with 0xa5 in a host test's build before any pass has it.
+fn program(vs: &str, fs: &str, buf: &mut [u8]) -> Result<mali_ref::Pair, String> {
     let _keep = yakogl::shaderc::online::store::begin_keep().expect("no compile holds the keep arena");
-    let mut buf = vec![0u8; 64 << 20];
-    let a = yakogl::shaderc::online::arena::Arena::new(&mut buf);
+    let a = yakogl::shaderc::online::arena::Arena::new(buf);
     let src = product::Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None };
     let p = match product::compile_program(src, &a) {
         Ok(p) => p,
@@ -1558,9 +1560,9 @@ fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
 
 /// The path's differences from the reference: every one but the FAU
 /// words, which the product's record fills after the path.
-fn path_differences(name: &str) -> Result<Vec<String>, String> {
+fn path_differences(name: &str, buf: &mut [u8]) -> Result<Vec<String>, String> {
     let r = mali_ref::Reference::load(name);
-    let pair = program(&r.vs, &r.fs)?;
+    let pair = program(&r.vs, &r.fs, buf)?;
     Ok(mali_ref::differences(&r, &pair).into_iter().filter(|d| !d.contains(": FAU words ours")).collect())
 }
 
@@ -1580,8 +1582,9 @@ fn each_matched_reference_is_mesa_s_words_on_the_path() {
         .spawn(|| {
             let _one = serial();
             let mut bad = Vec::new();
+            let mut buf = vec![0u8; 64 << 20];
             for name in MATCHED {
-                match std::panic::catch_unwind(|| path_differences(name)) {
+                match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| path_differences(name, &mut buf))) {
                     Ok(Ok(d)) if d.is_empty() => {}
                     Ok(Ok(d)) => bad.push(format!("{name}:\n  {}", d.join("\n  "))),
                     Ok(Err(e)) => bad.push(format!("{name}: refused: {e}")),

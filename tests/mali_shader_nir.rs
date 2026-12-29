@@ -340,13 +340,15 @@ fn a_sampler_declared_in_both_stages_is_each_stage_s_own() {
 /// instrument).
 const WINDOW: usize = 4 << 20;
 const PAINT: u8 = 0xa5;
+/// [`PAINT`] in every byte of the word the window is painted and scanned in.
+const PAINT_WORD: u64 = u64::from_ne_bytes([PAINT; 8]);
 
 #[inline(never)]
 fn paint() -> (usize, usize) {
-    let mut buf = [0u8; WINDOW];
-    for b in buf.iter_mut() {
-        // SAFETY: a byte of a live local array.
-        unsafe { core::ptr::write_volatile(b, PAINT) };
+    let mut buf = [0u64; WINDOW / 8];
+    for w in buf.iter_mut() {
+        // SAFETY: a word of a live local array.
+        unsafe { core::ptr::write_volatile(w, PAINT_WORD) };
     }
     let lo = buf.as_ptr() as usize;
     core::hint::black_box(&buf);
@@ -359,7 +361,13 @@ fn depth_of<R>(f: impl FnOnce() -> R) -> (R, usize) {
     let (lo, hi) = paint();
     let r = core::hint::black_box(f());
     let mut p = lo;
-    // SAFETY: [lo, hi) is this thread's stack, mapped for the thread's life.
+    // SAFETY: [lo, hi) is this thread's stack, mapped for the thread's life,
+    // and `lo` is aligned for a word.
+    while p < hi && unsafe { core::ptr::read_volatile(p as *const u64) } == PAINT_WORD {
+        p += 8;
+    }
+    // the first word touched, byte by byte: the depth is to the byte.
+    // SAFETY: as above.
     while p < hi && unsafe { core::ptr::read_volatile(p as *const u8) } == PAINT {
         p += 1;
     }
@@ -383,6 +391,14 @@ fn measured(vs: &str, fs: &str, buf: &mut [u8]) -> (usize, usize, String) {
     (peak, depth, verdict)
 }
 
+/// Every name of `names` whose pair in `dir` has the sources of `name`'s,
+/// for a failure's text: the surveys compile each distinct pair once.
+fn holders(dir: &std::path::Path, names: &[String], name: &str) -> String {
+    let pair = |n: &str| ["vert", "frag"].map(|ext| std::fs::read_to_string(dir.join(format!("{n}.{ext}"))).ok());
+    let want = pair(name);
+    names.iter().filter(|n| pair(n) == want).cloned().collect::<Vec<_>>().join(", ")
+}
+
 /// The path's stack and scratch. With `SNIR_PRODUCT_MEASURE=<dir>`: every
 /// `<name>.vert` beside a `<name>.frag` of the directory through the path
 /// (no attribute map) in a 64 MiB arena, one line each, `snirmem<TAB>
@@ -390,6 +406,10 @@ fn measured(vs: &str, fs: &str, buf: &mut [u8]) -> (usize, usize, String) {
 /// Without it, the committed pairs: the deepest stack of a program the
 /// path takes stays under the old path's bound (tests/mali_locals.rs,
 /// 240 KiB; the 256 KiB a compiling thread is given, zephyr/Kconfig).
+/// Each distinct pair of sources goes through once, and a later name with
+/// the same sources has its figures: the two sources are all that differs
+/// from one call of [`measured`] to the next (no attribute map, the build's
+/// features, no switch).
 /// HOST-ONLY: x86_64, the test profile.
 #[test]
 fn the_path_s_stack_and_scratch() {
@@ -397,7 +417,8 @@ fn the_path_s_stack_and_scratch() {
     let committed = dir.is_none();
     let dir = dir.unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata"));
     let _one = serial();
-    let worst = std::thread::Builder::new()
+    let of = dir.clone();
+    let (names, worst) = std::thread::Builder::new()
         .stack_size(16 << 20)
         .spawn(move || {
             let mut names: Vec<String> = std::fs::read_dir(&dir)
@@ -408,12 +429,16 @@ fn the_path_s_stack_and_scratch() {
             names.sort();
             let mut buf = vec![0u8; 64 << 20];
             let (mut stack, mut scratch) = ((0, String::new()), (0, String::new()));
+            let mut seen = std::collections::HashMap::new();
             for n in &names {
                 let read = |ext: &str| std::fs::read_to_string(dir.join(format!("{n}.{ext}"))).expect("the pair");
-                let (vs, fs) = (read("vert"), read("frag"));
-                let (peak, depth, verdict) =
-                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| measured(&vs, &fs, &mut buf)))
-                        .unwrap_or((0, 0, String::from("panic")));
+                let (peak, depth, verdict) = seen
+                    .entry((read("vert"), read("frag")))
+                    .or_insert_with_key(|(vs, fs)| {
+                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| measured(vs, fs, &mut buf)))
+                            .unwrap_or((0, 0, String::from("panic")))
+                    })
+                    .clone();
                 if !committed {
                     println!("snirmem\t{n}\t{peak}\t{depth}\t{}", verdict.replace(['\t', '\n'], " "));
                 }
@@ -424,7 +449,7 @@ fn the_path_s_stack_and_scratch() {
                     scratch = (peak, n.clone());
                 }
             }
-            (stack, scratch)
+            (names, (stack, scratch))
         })
         .expect("the measure's thread")
         .join()
@@ -432,6 +457,6 @@ fn the_path_s_stack_and_scratch() {
     let ((depth, at), (peak, pat)) = worst;
     println!("mali_shader_nir: deepest stack {} KiB ({at}), largest scratch {} KiB ({pat})", depth / 1024, peak / 1024);
     if committed {
-        assert!(depth <= 240 << 10, "{at} takes {} KiB of stack", depth / 1024);
+        assert!(depth <= 240 << 10, "{} takes {} KiB of stack", holders(&of, &names, &at), depth / 1024);
     }
 }

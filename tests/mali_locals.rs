@@ -131,13 +131,15 @@ fn many_locals_leave_branches_and_loops_as_they_were() {
 /// instrument, which leaves the `no-shader-table` Mali build out).
 const WINDOW: usize = 4 << 20;
 const PAINT: u8 = 0xa5;
+/// [`PAINT`] in every byte of the word the window is painted and scanned in.
+const PAINT_WORD: u64 = u64::from_ne_bytes([PAINT; 8]);
 
 #[inline(never)]
 fn paint() -> (usize, usize) {
-    let mut buf = [0u8; WINDOW];
-    for b in buf.iter_mut() {
-        // SAFETY: a byte of a live local array.
-        unsafe { core::ptr::write_volatile(b, PAINT) };
+    let mut buf = [0u64; WINDOW / 8];
+    for w in buf.iter_mut() {
+        // SAFETY: a word of a live local array.
+        unsafe { core::ptr::write_volatile(w, PAINT_WORD) };
     }
     let lo = buf.as_ptr() as usize;
     core::hint::black_box(&buf);
@@ -150,11 +152,24 @@ fn depth_of<R>(f: impl FnOnce() -> R) -> (R, usize) {
     let (lo, hi) = paint();
     let r = core::hint::black_box(f());
     let mut p = lo;
-    // SAFETY: [lo, hi) is this thread's stack, mapped for the thread's life.
+    // SAFETY: [lo, hi) is this thread's stack, mapped for the thread's life,
+    // and `lo` is aligned for a word.
+    while p < hi && unsafe { core::ptr::read_volatile(p as *const u64) } == PAINT_WORD {
+        p += 8;
+    }
+    // the first word touched, byte by byte: the depth is to the byte.
+    // SAFETY: as above.
     while p < hi && unsafe { core::ptr::read_volatile(p as *const u8) } == PAINT {
         p += 1;
     }
     (r, hi - p)
+}
+
+/// Every name of `names` whose sources (beside it in `sources`) are `pair`,
+/// for a failure's text: the survey compiles each distinct pair once.
+fn holders(names: &[String], sources: &[(String, String)], pair: &(String, String)) -> String {
+    let of_pair = names.iter().zip(sources).filter(|(_, s)| *s == pair);
+    of_pair.map(|(n, _)| n.as_str()).collect::<Vec<_>>().join(", ")
 }
 
 /// The deepest stack any reference pair's compile and link takes stays
@@ -172,10 +187,13 @@ fn depth_of<R>(f: impl FnOnce() -> R) -> (R, usize) {
 /// nested), where the walk with its copies on the stack took 282 KiB at 32
 /// locals and 1187 KiB at 256 (docs/notes/mali-local-arrays.md section 7).
 /// The 256 KiB a compiling thread is given (zephyr/Kconfig) is the bound
-/// this guards.
+/// this guards. Each distinct pair of sources is compiled once: the two
+/// sources are all [`mali_ref::compile_pair`] takes (it forgets the record
+/// cache first, and the features are the build's), and a failure names
+/// every reference that holds the pair.
 #[test]
 fn the_stack_of_a_compile_does_not_grow_with_the_cap() {
-    let worst = std::thread::Builder::new()
+    let (names, sources, worst) = std::thread::Builder::new()
         .stack_size(16 << 20)
         .spawn(|| {
             let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
@@ -185,19 +203,27 @@ fn the_stack_of_a_compile_does_not_grow_with_the_cap() {
                 .filter(|n| dir.join(format!("{n}.vert")).exists() && dir.join(format!("{n}.frag")).exists())
                 .collect();
             names.sort();
+            let sources: Vec<(String, String)> =
+                names.iter().map(|n| mali_ref::Reference::load(n)).map(|r| (r.vs, r.fs)).collect();
+            let mut seen = std::collections::HashSet::new();
             let mut worst = (0, String::new());
-            for n in names {
-                let r = mali_ref::Reference::load(&n);
-                let (_, d) = depth_of(|| mali_ref::compile_pair(&r.vs, &r.fs).is_ok());
+            for (n, pair) in names.iter().zip(&sources) {
+                if !seen.insert(pair) {
+                    continue;
+                }
+                let (_, d) = std::panic::catch_unwind(|| depth_of(|| mali_ref::compile_pair(&pair.0, &pair.1).is_ok()))
+                    .unwrap_or_else(|_| panic!("{}: the compile panicked", holders(&names, &sources, pair)));
                 if d > worst.0 {
-                    worst = (d, n);
+                    worst = (d, n.clone());
                 }
             }
-            worst
+            (names, sources, worst)
         })
         .expect("the survey thread")
         .join()
         .expect("the survey");
     println!("mali_locals: deepest stack {} KiB ({})", worst.0 / 1024, worst.1);
-    assert!(worst.0 <= 240 << 10, "{} takes {} KiB of stack", worst.1, worst.0 / 1024);
+    let (depth, at) = worst;
+    let pair = || &sources[names.iter().position(|n| *n == at).expect("the deepest")];
+    assert!(depth <= 240 << 10, "{} takes {} KiB of stack", holders(&names, &sources, pair()), depth / 1024);
 }
