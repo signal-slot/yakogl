@@ -24,7 +24,8 @@
 # (done, console-lost, reset, hang), the dry run touches nothing, --rows and
 # --rerun-lost-of cut the rows, the environment's refusals, --merge, and the
 # slice: the best capture per row, the image's part of the cycle only, the
-# stamps off, redacted, slice.txt's keys, slices.py check, and its refusals.
+# stamps off, redacted, slice.txt's keys, slices.py check, and its refusals
+# (the exit codes, and refusals.tsv from the consoles' yakogl-refusal: lines).
 # The chained mode (--run --chain [--batch N]): the fake board.sh's chain verb
 # runs its rows as the run verb does and ends the chain at the first row that
 # is not done (as board.sh's chain: Linux boots after it), or refuses when
@@ -533,6 +534,39 @@ chk "DEQP_MS4=1 into a directory whose base is a default image: exit 2, fresh di
 mkdir -p "$W/imgms5/base/zephyr" && echo 'CONFIG_DEQP_GL_CONFIG_NAME="rgba8888d24s8ms4"' > "$W/imgms5/base/zephyr/.config"
 e=$(bash "$S" --dry-run "$MS" "$W/imgms5" 2>&1); rc=$?
 chk "no switch into a directory whose base is the multisample image: exit 2, fresh directory" '[ $rc = 2 ] && grep -q "fresh directory" <<<"$e"'
+
+# 14. refusals.tsv from the slice's consoles: a probe and a refusal between
+# cases belong to no case; a case with two refusals keeps the last
+rq=$W/recq/20261229-1200-Q1-0123abcd
+mkdir -p "$rq"; echo back=1 > "$rq/meta.txt"
+rf() { printf '08:00:06 yakogl-refusal: link errno=-134 program=2: link error: %s\n' "$1"; }
+qc() { printf "08:00:06 Test case 'dEQP-GLES2.functional.q1.%s'..\n" "$1"; }
+qr() { printf '08:00:06 deqp: %s dEQP-GLES2.functional.q1.%s\n08:00:06   %s (%s)\n' "$1" "$2" "$1" "$3"; }
+{
+	linux_down 0; image_up
+	printf '08:00:05 yakogl-refusal: form=1\n'; rf 'probe'
+	qc refused; rf "Mali(Valhall: the scratch arena ran out)\\nfrom $A1"; qr Fail refused 'Compile failed'
+	rf 'between two cases'
+	qc passes; qr Pass passes Pass
+	qc twice; rf 'the first attempt'
+	printf '08:00:06 yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=99: online shaderc: the second\n'; qr Fail twice 'Compile failed'
+	printf '08:00:07 deqp: done: 1 passed, 2 failed, 0 not supported, 0 warnings, complete=1\n08:00:07 ok3572_c: deqp done: PSCI SYSTEM_RESET at 2100 ms (2 feeds)\n'
+	linux_up
+} > "$rq/console.txt"
+sdq=$W/logq/2026-12-29-ok3572-gles2-S1q-${C:0:8}
+python3 -I "$SL" --part S1q --commit "$C" --date 2026-12-29 --out "$sdq" "$W/recq" > "$W/q.out" 2>&1; rc=$?
+printf 'case\trefusal\ndEQP-GLES2.functional.q1.refused\tlink error: Mali(Valhall: the scratch arena ran out) from X\ndEQP-GLES2.functional.q1.twice\tonline shaderc: the second\n' > "$W/q.want"
+chk "refusals.tsv: the two refused cases, the last of two lines, nothing of the probe or between cases" \
+	'[ $rc = 0 ] && cmp -s "$W/q.want" <(sed "s/ from [^ ]*$/ from X/" "$sdq/refusals.tsv")'
+chk "refusals.tsv is redacted like the console, and has its licence file" \
+	'! grep -qF "$A1" "$sdq/refusals.tsv" && grep -q "^SPDX-License-Identifier: " "$sdq/refusals.tsv.license"'
+python3 -I "$HERE/slices.py" check "$sdq" > /dev/null 2>&1; rc=$?
+chk "slices.py check passes on the slice with refusals.tsv" '[ $rc = 0 ]'
+printf 'SCRATCH\tdEQP-GLES2.functional.q1.*\tscratch arena\n' > "$W/q.rules"
+q=$(python3 -I "$HERE/slices.py" families --log "$W/logq" --board ok3572 --set gles2 --variant "" --rules "$W/q.rules" --tsv 2>&1); rc=$?
+chk "slices.py families files the refused case by its refusal text, not dEQP's message" \
+	'[ $rc = 0 ] && grep -qx $'"'"'Fail\tdEQP-GLES2.functional.q1.refused\tCompile failed\tSCRATCH'"'"' <<<"$q" && grep -qx $'"'"'Fail\tdEQP-GLES2.functional.q1.twice\tCompile failed\tunclassified'"'"' <<<"$q"'
+chk "no refused case: no refusals.tsv" '[ ! -e "$sd/refusals.tsv" ] && [ ! -e "$sd/refusals.tsv.license" ]'
 
 checks_end || fail=1
 echo "ok3572-tree-selftest: $n checks, $([ $fail = 0 ] && echo "all ok" || echo "FAILED")"
