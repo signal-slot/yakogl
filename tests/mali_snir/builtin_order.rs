@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The Mali's shader NIR path (feature `mali-shader-nir`) on built-ins
-//! whose body is several statements, held to Mesa 26.2.1's words for the
+//! whose body is several statements, and on loops copied out of a loop,
+//! held to Mesa 26.2.1's words for the
 //! Mali-G310.
 //!
 //! The programs are in tools/mali/testdata/v7/, beside Mesa's words for the
@@ -15,9 +16,10 @@ use crate::mali_ref;
 use std::path::Path;
 
 /// Every program of `dir` is taken by the shader NIR path, and is Mesa's in
-/// every region.
+/// every region without the pass counter the product adds to a loop
+/// (snir/loop_cap.rs).
 fn programs_are_mesa_s(dir: &str) {
-    use yakogl::shaderc::online::mali::snir::product;
+    use yakogl::shaderc::online::mali::snir::{loop_cap, product};
     /* the compiler's scratch and record cache are process-wide */
     let _one = yakogl::shaderc::online::store::test_lock();
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
@@ -48,7 +50,7 @@ fn programs_are_mesa_s(dir: &str) {
                 continue;
             }
         }
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
+        match loop_cap::without(|| mali_ref::compile_pair(&r.vs, &r.fs)) {
             Ok(pair) => {
                 let d = mali_ref::differences_members(&r, &pair, true);
                 if !d.is_empty() {
@@ -68,6 +70,13 @@ fn programs_are_mesa_s(dir: &str) {
 #[test]
 fn a_statement_goes_on_after_the_if_of_its_built_in() {
     programs_are_mesa_s("builtin_if");
+}
+
+/// One, two and three iterations of a loop with an inner loop, which has an
+/// empty block before it: after a `discard`, or first in a branch.
+#[test]
+fn a_loop_copied_with_its_outer_loop_keeps_its_phis() {
+    programs_are_mesa_s("loop_copy");
 }
 
 /// `step(x, x + y)` compares the sum: for `x = 1.0` and `y = -1e-9` the sum
