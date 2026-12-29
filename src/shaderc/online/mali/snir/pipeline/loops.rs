@@ -56,7 +56,7 @@ use super::fuse_io_cvt::fuse_io_cvt;
 use super::guards_alu::{int64_native, no_lower_alu_op, no_pack_op};
 use super::guards_io::{contiguous_write_masks, full_store_masks};
 use super::lower_bool_to_bitsize::lower_bool_to_bitsize;
-use super::{Run, R};
+use super::{Run, Settled, R};
 
 /// The search passes (search.rs) with the pass error of the others.
 fn searched(r: Result<bool, search::SearchError>) -> R<bool> {
@@ -102,42 +102,43 @@ const BI_PEEPHOLE_SELECT: opt_peephole_select::Options =
 /// `nir_opt_find_array_copies` (the `ssa` point).
 pub(super) fn gl_nir_opts(run: &mut Run, sh: &mut Shader, from: u32) -> R<()> {
     let mut first = true;
+    let mut settled = Settled::default();
     loop {
         let mut progress = false;
         if !first || from == 0 {
-            run.pass(sh, "nir_lower_vars_to_ssa", lower_vars_to_ssa::lower_vars_to_ssa)?;
-            progress |= run.pass(sh, "nir_remove_dead_variables", |sh| {
+            settled.pass(run, sh, "nir_lower_vars_to_ssa", lower_vars_to_ssa::lower_vars_to_ssa)?;
+            progress |= settled.pass(run, sh, "nir_remove_dead_variables", |sh| {
                 remove_dead_variables::remove_dead_variables(sh, mode::FUNCTION_TEMP | mode::SHADER_TEMP)
             })?;
         }
         first = false;
-        progress |= run.pass(sh, "nir_opt_find_array_copies", opt_find_array_copies::opt_find_array_copies)?;
-        progress |= run.pass(sh, "nir_opt_copy_prop_vars", opt_copy_prop_vars::opt_copy_prop_vars)?;
-        progress |= run.pass(sh, "nir_opt_dead_write_vars", opt_dead_write_vars::opt_dead_write_vars)?;
+        progress |= settled.pass(run, sh, "nir_opt_find_array_copies", opt_find_array_copies::opt_find_array_copies)?;
+        progress |= settled.pass(run, sh, "nir_opt_copy_prop_vars", opt_copy_prop_vars::opt_copy_prop_vars)?;
+        progress |= settled.pass(run, sh, "nir_opt_dead_write_vars", opt_dead_write_vars::opt_dead_write_vars)?;
         run.guard(sh, "nir_lower_alu", no_lower_alu_op)?;
         run.guard(sh, "nir_lower_pack", no_pack_op)?;
-        progress |= run.pass(sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
-        progress |= run.pass(sh, "nir_opt_remove_phis", opt_remove_phis::opt_remove_phis)?;
-        progress |= run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
-        if run.pass(sh, "nir_opt_loop", opt_loop::opt_loop)? {
+        progress |= settled.pass(run, sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
+        progress |= settled.pass(run, sh, "nir_opt_remove_phis", opt_remove_phis::opt_remove_phis)?;
+        progress |= settled.pass(run, sh, "nir_opt_dce", opt_dce::opt_dce)?;
+        if settled.pass(run, sh, "nir_opt_loop", opt_loop::opt_loop)? {
             progress = true;
-            run.pass(sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
-            run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
+            settled.pass(run, sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
+            settled.pass(run, sh, "nir_opt_dce", opt_dce::opt_dce)?;
         }
-        progress |= run.pass(sh, "nir_opt_if", |sh| opt_if::opt_if(sh, 0))?;
-        progress |= run.pass(sh, "nir_opt_dead_cf", opt_dead_cf::opt_dead_cf)?;
-        progress |= run.pass(sh, "nir_opt_cse", opt_cse::opt_cse)?;
-        progress |= run.pass(sh, "nir_opt_peephole_select", |sh| {
+        progress |= settled.pass(run, sh, "nir_opt_if", |sh| opt_if::opt_if(sh, 0))?;
+        progress |= settled.pass(run, sh, "nir_opt_dead_cf", opt_dead_cf::opt_dead_cf)?;
+        progress |= settled.pass(run, sh, "nir_opt_cse", opt_cse::opt_cse)?;
+        progress |= settled.pass(run, sh, "nir_opt_peephole_select", |sh| {
             opt_peephole_select::opt_peephole_select(sh, &GL_PEEPHOLE_SELECT)
         })?;
-        progress |= run.pass(sh, "nir_opt_phi_precision", opt_phi_precision::opt_phi_precision)?;
-        progress |= run.pass(sh, "nir_opt_algebraic", algebraic)?;
-        progress |= run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
-        progress |= run.pass(sh, "nir_opt_undef", |sh| opt_undef::opt_undef(sh, false))?;
-        progress |= run.pass(sh, "nir_opt_peephole_select", |sh| {
+        progress |= settled.pass(run, sh, "nir_opt_phi_precision", opt_phi_precision::opt_phi_precision)?;
+        progress |= settled.pass(run, sh, "nir_opt_algebraic", algebraic)?;
+        progress |= settled.pass(run, sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
+        progress |= settled.pass(run, sh, "nir_opt_undef", |sh| opt_undef::opt_undef(sh, false))?;
+        progress |= settled.pass_with(run, sh, "nir_opt_peephole_select", 1, |sh| {
             opt_peephole_select::opt_peephole_select(sh, &GL_PEEPHOLE_SELECT_DISCARD)
         })?;
-        progress |= run.pass(sh, "nir_opt_loop_unroll", opt_loop_unroll::opt_loop_unroll)?;
+        progress |= settled.pass(run, sh, "nir_opt_loop_unroll", opt_loop_unroll::opt_loop_unroll)?;
         if !progress {
             break;
         }
@@ -151,48 +152,52 @@ pub(super) fn gl_nir_opts(run: &mut Run, sh: &mut Shader, from: u32) -> R<()> {
 /// without `nir_opt_find_array_copies` (`allow_copies`). Below arch 9 it
 /// has no `nir_opt_if` (:259-265).
 pub(super) fn bi_optimize_loop(run: &mut Run, sh: &mut Shader, allow_copies: bool) -> R<()> {
+    let mut settled = Settled::default();
     loop {
         let mut progress = false;
-        progress |= run.pass(sh, "nir_split_array_vars", |sh| split_vars::split_array_vars(sh, mode::FUNCTION_TEMP))?;
-        progress |=
-            run.pass(sh, "nir_shrink_vec_array_vars", |sh| split_vars::shrink_vec_array_vars(sh, mode::FUNCTION_TEMP))?;
-        progress |= run.pass(sh, "nir_opt_deref", deref::opt_deref)?;
-        progress |= run.pass(sh, "nir_lower_vars_to_ssa", lower_vars_to_ssa::lower_vars_to_ssa)?;
+        progress |= settled
+            .pass(run, sh, "nir_split_array_vars", |sh| split_vars::split_array_vars(sh, mode::FUNCTION_TEMP))?;
+        progress |= settled.pass(run, sh, "nir_shrink_vec_array_vars", |sh| {
+            split_vars::shrink_vec_array_vars(sh, mode::FUNCTION_TEMP)
+        })?;
+        progress |= settled.pass(run, sh, "nir_opt_deref", deref::opt_deref)?;
+        progress |= settled.pass(run, sh, "nir_lower_vars_to_ssa", lower_vars_to_ssa::lower_vars_to_ssa)?;
         progress |= run.guard(sh, "nir_lower_wrmasks", contiguous_write_masks)?;
         if allow_copies {
-            progress |= run.pass(sh, "nir_opt_find_array_copies", opt_find_array_copies::opt_find_array_copies)?;
+            progress |=
+                settled.pass(run, sh, "nir_opt_find_array_copies", opt_find_array_copies::opt_find_array_copies)?;
         }
-        progress |= run.pass(sh, "nir_opt_copy_prop_vars", opt_copy_prop_vars::opt_copy_prop_vars)?;
-        progress |= run.pass(sh, "nir_opt_dead_write_vars", opt_dead_write_vars::opt_dead_write_vars)?;
-        progress |= run.pass(sh, "nir_opt_combine_stores", |sh| {
+        progress |= settled.pass(run, sh, "nir_opt_copy_prop_vars", opt_copy_prop_vars::opt_copy_prop_vars)?;
+        progress |= settled.pass(run, sh, "nir_opt_dead_write_vars", opt_dead_write_vars::opt_dead_write_vars)?;
+        progress |= settled.pass(run, sh, "nir_opt_combine_stores", |sh| {
             opt_combine_stores::opt_combine_stores(sh, opt_combine_stores::ALL_MODES)
         })?;
-        progress |= run.pass(sh, "nir_lower_alu_width", lower_alu_width::lower_alu_width)?;
-        progress |= run.pass(sh, "nir_opt_vectorize", opt_vectorize::opt_vectorize)?;
-        progress |= run.pass(sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
-        progress |= run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
-        progress |= run.pass(sh, "nir_opt_cse", opt_cse::opt_cse)?;
-        progress |= run.pass(sh, "nir_opt_peephole_select", |sh| {
+        progress |= settled.pass(run, sh, "nir_lower_alu_width", lower_alu_width::lower_alu_width)?;
+        progress |= settled.pass(run, sh, "nir_opt_vectorize", opt_vectorize::opt_vectorize)?;
+        progress |= settled.pass(run, sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
+        progress |= settled.pass(run, sh, "nir_opt_dce", opt_dce::opt_dce)?;
+        progress |= settled.pass(run, sh, "nir_opt_cse", opt_cse::opt_cse)?;
+        progress |= settled.pass(run, sh, "nir_opt_peephole_select", |sh| {
             opt_peephole_select::opt_peephole_select(sh, &BI_PEEPHOLE_SELECT)
         })?;
-        progress |= run.pass(sh, "nir_opt_idiv_const", |sh| opt_idiv_const::opt_idiv_const(sh, 8))?;
-        progress |= run.pass(sh, "nir_opt_algebraic", algebraic)?;
-        progress |= run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
-        progress |= run.pass(sh, "nir_opt_dead_cf", opt_dead_cf::opt_dead_cf)?;
-        if run.pass(sh, "nir_opt_loop", opt_loop::opt_loop)? {
+        progress |= settled.pass(run, sh, "nir_opt_idiv_const", |sh| opt_idiv_const::opt_idiv_const(sh, 8))?;
+        progress |= settled.pass(run, sh, "nir_opt_algebraic", algebraic)?;
+        progress |= settled.pass(run, sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
+        progress |= settled.pass(run, sh, "nir_opt_dead_cf", opt_dead_cf::opt_dead_cf)?;
+        if settled.pass(run, sh, "nir_opt_loop", opt_loop::opt_loop)? {
             progress = true;
-            run.pass(sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
-            run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
+            settled.pass(run, sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
+            settled.pass(run, sh, "nir_opt_dce", opt_dce::opt_dce)?;
         }
         if run.arch >= 9 {
-            progress |= run.pass(sh, "nir_opt_if", |sh| {
+            progress |= settled.pass(run, sh, "nir_opt_if", |sh| {
                 opt_if::opt_if(sh, opt_if::OPTIMIZE_PHI_TRUE_FALSE | opt_if::AVOID_64BIT_PHIS)
             })?;
         }
-        progress |= run.pass(sh, "nir_opt_phi_to_bool", opt_phi_to_bool::opt_phi_to_bool)?;
-        progress |= run.pass(sh, "nir_opt_loop_unroll", opt_loop_unroll::opt_loop_unroll)?;
-        progress |= run.pass(sh, "nir_opt_remove_phis", opt_remove_phis::opt_remove_phis)?;
-        progress |= run.pass(sh, "nir_opt_undef", |sh| opt_undef::opt_undef(sh, false))?;
+        progress |= settled.pass(run, sh, "nir_opt_phi_to_bool", opt_phi_to_bool::opt_phi_to_bool)?;
+        progress |= settled.pass(run, sh, "nir_opt_loop_unroll", opt_loop_unroll::opt_loop_unroll)?;
+        progress |= settled.pass(run, sh, "nir_opt_remove_phis", opt_remove_phis::opt_remove_phis)?;
+        progress |= settled.pass(run, sh, "nir_opt_undef", |sh| opt_undef::opt_undef(sh, false))?;
         if !progress {
             break;
         }
@@ -206,13 +211,13 @@ pub(super) fn bi_optimize_loop(run: &mut Run, sh: &mut Shader, allow_copies: boo
 
 /// The late loop of `bi_optimize_late` (bifrost_nir.c:335-344, :363-371):
 /// true when `nir_opt_algebraic_late` progressed in its first round.
-fn late_algebraic_round(run: &mut Run, sh: &mut Shader) -> R<bool> {
-    let p = run.pass(sh, "nir_opt_algebraic_late", algebraic_late)?;
-    run.pass(sh, "nir_lower_alu_width", lower_alu_width::lower_alu_width)?;
-    run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
-    run.pass(sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
-    run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
-    run.pass(sh, "nir_opt_cse", opt_cse::opt_cse)?;
+fn late_algebraic_round(run: &mut Run, settled: &mut Settled, sh: &mut Shader) -> R<bool> {
+    let p = settled.pass(run, sh, "nir_opt_algebraic_late", algebraic_late)?;
+    settled.pass(run, sh, "nir_lower_alu_width", lower_alu_width::lower_alu_width)?;
+    settled.pass(run, sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
+    settled.pass(run, sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
+    settled.pass(run, sh, "nir_opt_dce", opt_dce::opt_dce)?;
+    settled.pass(run, sh, "nir_opt_cse", opt_cse::opt_cse)?;
     Ok(p)
 }
 
@@ -228,9 +233,9 @@ pub(super) fn bi_optimize_late(run: &mut Run, sh: &mut Shader) -> R<()> {
     while run.pass(sh, "nir_opt_algebraic", algebraic)? {}
     run.guard(sh, "nir_lower_int64", int64_native)?;
     run.pass(sh, "nir_lower_bit_size", lower_bit_size::lower_bit_size)?;
-    let mut late = true;
+    let (mut late, mut settled) = (true, Settled::default());
     while late {
-        late = late_algebraic_round(run, sh)?;
+        late = late_algebraic_round(run, &mut settled, sh)?;
     }
     if run.arch < 9 {
         run.pass(sh, "bifrost_nir_opt_boolean_bitwise", bifrost_boolean_bitwise)?;
@@ -242,8 +247,9 @@ pub(super) fn bi_optimize_late(run: &mut Run, sh: &mut Shader) -> R<()> {
     while run.pass(sh, "bifrost_nir_lower_algebraic_late", bifrost_algebraic_late)? {
         late = true;
     }
+    let mut settled = Settled::default();
     while late {
-        late = late_algebraic_round(run, sh)?;
+        late = late_algebraic_round(run, &mut settled, sh)?;
     }
     let move_all = mv::CONST_UNDEF
         | mv::LOAD_UBO

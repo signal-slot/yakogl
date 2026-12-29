@@ -88,6 +88,8 @@ mod lower_res_indices_tests;
 mod pass_end_tests;
 mod postprocess;
 mod resize_varying_io;
+#[cfg(test)]
+mod settled_tests;
 mod varying_layout;
 mod vs;
 #[cfg(test)]
@@ -245,6 +247,69 @@ impl<'t, 'u> Run<'t, 'u> {
                 sh.compact_unchanged(mark)
             }
         }?;
+        Ok(progress)
+    }
+}
+
+/// The passes of one loop that have nothing left to do: each ran, reported
+/// no progress, and no pass of the loop has made any since. A pass reads the
+/// shader and its options alone, so it would find nothing again and is left
+/// out (Mesa's `NIR_LOOP_PASS`, nir.h:5298-5341).
+///
+/// A pass that made progress is not settled by that run and runs again:
+/// `NIR_LOOP_PASS_NOT_IDEMPOTENT`'s rule, here for every pass, since only a
+/// run without progress proves there is nothing left. A build with debug
+/// assertions makes the run left out all the same, and it must report no
+/// progress.
+///
+/// It is good for one loop: a pass made past it is not seen.
+#[derive(Default)]
+struct Settled {
+    /// The names of the passes and which options of the loop's they had.
+    passes: [(&'static str, u8); Settled::MOST],
+    count: usize,
+}
+
+impl Settled {
+    /// The most passes one loop has (`bi_optimize_loop`); one more is never
+    /// left out.
+    const MOST: usize = 32;
+
+    /// [`Run::pass`] in the loop.
+    fn pass(
+        &mut self,
+        run: &mut Run,
+        sh: &mut Shader,
+        name: &'static str,
+        f: impl FnOnce(&mut Shader) -> R<bool>,
+    ) -> R<bool> {
+        self.pass_with(run, sh, name, 0, f)
+    }
+
+    /// [`Settled::pass`] of a pass the loop runs with more than one set of
+    /// options: `options` tells them apart. (Mesa takes them as one pass.)
+    fn pass_with(
+        &mut self,
+        run: &mut Run,
+        sh: &mut Shader,
+        name: &'static str,
+        options: u8,
+        f: impl FnOnce(&mut Shader) -> R<bool>,
+    ) -> R<bool> {
+        let key = (name, options);
+        if self.passes[..self.count].contains(&key) {
+            if cfg!(debug_assertions) {
+                assert!(!run.pass(sh, name, f)?, "{name} made progress on a shader it had found nothing in");
+            }
+            return Ok(false);
+        }
+        let progress = run.pass(sh, name, f)?;
+        if progress {
+            self.count = 0;
+        } else if let Some(free) = self.passes.get_mut(self.count) {
+            *free = key;
+            self.count += 1;
+        }
         Ok(progress)
     }
 }

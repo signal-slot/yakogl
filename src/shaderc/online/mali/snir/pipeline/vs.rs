@@ -67,7 +67,7 @@ use super::lower_noperspective::lower_noperspective_vs;
 use super::lower_res_indices::lower_res_indices;
 use super::postprocess::{postprocess_head, postprocess_tail};
 use super::varying_layout::varying_layout;
-use super::{refuse, Options, Run, Trace, Variant, R};
+use super::{refuse, Options, Run, Settled, Trace, Variant, R};
 
 /// The vertex shader `sh`, at the `ssa` point, through Mesa's passes to
 /// the NIR the selection of `variant` takes (`snir::select::vs_variant`).
@@ -411,12 +411,13 @@ fn vs_variant(run: &mut Run, sh: &mut Shader, idvs: bool, variant: Variant) -> R
     const VARY_BIT: u64 = 1 << 2;
     let outputs = if variant == Variant::Position { POSITION_BIT | ATTRIB_BIT } else { VARY_BIT };
     run.pass(sh, "nir_inline_sysval", |sh| inline_sysval(sh, Sysval::ShaderOutput, outputs))?;
+    let mut settled = Settled::default();
     loop {
         let mut progress = false;
-        progress |= run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
-        progress |= run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
-        progress |= run.pass(sh, "nir_opt_dead_cf", opt_dead_cf::opt_dead_cf)?;
-        progress |= run.pass(sh, "nir_opt_cse", opt_cse::opt_cse)?;
+        progress |= settled.pass(run, sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
+        progress |= settled.pass(run, sh, "nir_opt_dce", opt_dce::opt_dce)?;
+        progress |= settled.pass(run, sh, "nir_opt_dead_cf", opt_dead_cf::opt_dead_cf)?;
+        progress |= settled.pass(run, sh, "nir_opt_cse", opt_cse::opt_cse)?;
         if !progress {
             break;
         }
@@ -468,11 +469,12 @@ fn writes_point_size(sh: &Shader) -> bool {
 pub(super) fn vs_lower_sysvals(run: &mut Run, sh: &mut Shader) -> R<()> {
     let mut sysvals = io_vs::Sysvals { sysvals: [0; io_vs::MAX_SYSVAL_COUNT], count: 0 };
     let mut changed = false;
+    let mut settled = Settled::default();
     loop {
         let mut progress = false;
-        progress |= run.pass(sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
-        progress |= run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
-        progress |= run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
+        progress |= settled.pass(run, sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
+        progress |= settled.pass(run, sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
+        progress |= settled.pass(run, sh, "nir_opt_dce", opt_dce::opt_dce)?;
         changed |= progress;
         if !progress {
             break;
