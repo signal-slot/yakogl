@@ -789,7 +789,8 @@ fn push_operands(m: &Module<'_>, v: ValueId, tree: &mut [ValueId; 64], n: &mut u
 
 /// How many times GLSL reads the value `i`: once, or, inside a built-in's
 /// argument, once for each copy of it the body makes (builtins.rs
-/// [`builtins::reads`]), of each copy of that call.
+/// [`builtins::reads`]), of each copy of that call. A call that is a
+/// statement of its own ([`builtins::holds_calls`]) is made once.
 fn reads_of(chain: &[Chain], calls: &[Call], i: usize) -> u32 {
     let mut n = 1u32;
     let mut v = i;
@@ -797,6 +798,9 @@ fn reads_of(chain: &[Chain], calls: &[Call], i: usize) -> u32 {
         let Some(c) = calls.iter().find(|c| c.r == call) else { break };
         n *= u32::from(builtins::reads(c.body, usize::from(k)));
         v = call as usize;
+        if own_statement(chain, calls, v) {
+            break;
+        }
     }
     n
 }
@@ -812,8 +816,18 @@ fn in_if(chain: &[Chain], calls: &[Call], i: usize) -> bool {
             return true;
         }
         v = call as usize;
+        if own_statement(chain, calls, v) {
+            break;
+        }
     }
     false
+}
+
+/// The call at `v` is a statement of its own ahead of the call whose
+/// argument it is in ([`builtins::holds_calls`]).
+fn own_statement(chain: &[Chain], calls: &[Call], v: usize) -> bool {
+    let Chain::Arg { call, k } = chain[v] else { return false };
+    calls.iter().any(|c| c.r == call && builtins::holds_calls(c.body, usize::from(k)))
 }
 
 /// The constructors with a constant argument and another one: the stores
@@ -1311,7 +1325,7 @@ pub(super) fn saturates(
         let Op::Alu(a @ (AluOp::Fmin | AluOp::Fmax), s) = m.instrs[i] else { continue };
         /* a built-in's expansion, or a call whose body is built
          * (builtins.rs: clamp's saturate is its own) */
-        if chain[i] == Chain::Step || calls.iter().any(|c| c.r == v.0) {
+        if chain[i] == Chain::Step || calls.iter().any(|c| c.r == v.0 && c.body != builtins::Body::Opcode) {
             continue;
         }
         /* a lowered min or max reads its constants through `f2fmp`

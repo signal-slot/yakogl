@@ -251,7 +251,14 @@ pub(super) fn calls<'a>(
                 return Err(shape("an argument of a built-in read outside the call"));
             }
             uses[a.val.0 as usize] = 1;
-            mark_arg(m, uses, chain, out.as_slice(), a.val, i as u32, k as u8)?;
+            let mut ops = [0u32; 8];
+            let n = mark_arg(m, uses, chain, out.as_slice(), a.val, (i as u32, k as u8), &body, &mut ops)?;
+            for &r in &ops[..n] {
+                let Some(Origin::Builtin { args, .. }) = m.origin_of(ValueId(r)) else { continue };
+                let width = m.lanes_of(ValueId(r)).unwrap_or(1);
+                out.push(arena, Call { r, body: Body::Opcode, width, args, widths: [0; 4] })
+                    .map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+            }
         }
         out.push(arena, Call { r: i as u32, body, width, args, widths })
             .map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
@@ -259,25 +266,36 @@ pub(super) fn calls<'a>(
     Ok(())
 }
 
-/// Mark the values of argument `k` of the call at `call`, from `v` down:
-/// [`Chain::Arg`]. A call inside it keeps its own arguments (planned
+/// Mark the values of argument `k` of the call at `call` of `body`, from `v`
+/// down: [`Chain::Arg`]. A call inside it keeps its own arguments (planned
 /// before, [`calls`]); a value of it read elsewhere too is refused (GLSL's
 /// argument is a tree, copied whole).
+///
+/// A built-in of one opcode is a call too. Where the body makes the calls of
+/// this argument statements of their own ([`builtins::holds_calls`]:
+/// `length(max(d, 0.0))`), its operands are its own arguments, and it is
+/// given in `ops` for a [`Call`] of its own; how many are. Elsewhere tree
+/// grafting moves it back to where it stands, and it is an operation.
+#[allow(clippy::too_many_arguments)]
 fn mark_arg(
     m: &Module<'_>,
     uses: &[u16],
     chain: &mut [Chain],
     done: &[Call],
     v: ValueId,
-    call: u32,
-    k: u8,
-) -> Result<(), PassError> {
-    let mut stack = [ValueId(0); 64];
-    stack[0] = v;
+    (call, k): (u32, u8),
+    body: &Body,
+    ops: &mut [u32; 8],
+) -> Result<usize, PassError> {
+    let statements = builtins::holds_calls(*body, usize::from(k));
+    let outer = call;
+    let mut n = 0;
+    let mut stack = [(ValueId(0), call, k); 64];
+    stack[0].0 = v;
     let mut sp = 1;
     while sp > 0 {
         sp -= 1;
-        let w = stack[sp];
+        let (w, mut call, k) = stack[sp];
         let i = w.0 as usize;
         if chain[i] != Chain::No {
             return Err(shape("a built-in's argument inside another construct (a matrix product or a call)"));
@@ -298,13 +316,20 @@ fn mark_arg(
                 if sp == stack.len() {
                     return Err(shape("a built-in's argument of more than 64 values"));
                 }
-                stack[sp] = x;
+                stack[sp] = (x, call, k);
                 sp += 1;
             }
             continue;
         }
         let Some(&Op::Alu(a, s)) = m.def(w) else { continue };
-        for x in &s[..a.arity()] {
+        /* an opcode inside another one's operand is grafted there */
+        let own = statements && call == outer && matches!(m.origin_of(w), Some(Origin::Builtin { .. }));
+        if own {
+            *ops.get_mut(n).ok_or(shape("a built-in's argument of more than 8 calls"))? = w.0;
+            n += 1;
+            call = w.0;
+        }
+        for (o, x) in s[..a.arity()].iter().enumerate() {
             if matches!(m.def(x.val), Some(Op::ConstF32(_))) {
                 continue;
             }
@@ -314,11 +339,11 @@ fn mark_arg(
             if sp == stack.len() {
                 return Err(shape("a built-in's argument of more than 64 values"));
             }
-            stack[sp] = x.val;
+            stack[sp] = (x.val, call, if own { o as u8 } else { k });
             sp += 1;
         }
     }
-    Ok(())
+    Ok(n)
 }
 
 /// The refusal of a call to the built-in `name` whose body is not built.
@@ -408,7 +433,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(def)
     }
 
-    /// The built-in calls with a body inside an argument of `c` that the
+    /// The built-in calls and the look-ups inside an argument of `c` that the
     /// body reads more than once, or inside its `if` only, each made as a
     /// statement of its own before `c`'s body, and their `<name>_retval`s.
     /// GLSL makes every call a statement before the one that reads it,
@@ -424,7 +449,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let m = self.m;
         let args = m.origin_args_of(c.args);
         for (k, a) in args.iter().enumerate() {
-            if builtins::reads(c.body, k) < 2 && !builtins::in_if(c.body, k) {
+            if !builtins::holds_calls(c.body, k) {
                 continue;
             }
             /* the calls of the argument's tree, not inside them (each one
@@ -436,7 +461,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             while sp > 0 {
                 sp -= 1;
                 let w = stack[sp];
-                if self.calls.iter().any(|x| x.r == w.0) {
+                if self.calls.iter().any(|x| x.r == w.0) || matches!(m.def(w), Some(Op::Tex { .. })) {
                     if !found[..n].contains(&w.0) {
                         if n == found.len() {
                             return Err(shape("a built-in's argument of more than 8 calls"));
@@ -449,8 +474,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 if matches!(self.chain[w.0 as usize], Chain::Root(_)) {
                     continue;
                 }
-                if let Some(&Op::Alu(op, srcs)) = m.def(w) {
-                    for x in &srcs[..op.arity()] {
+                if let Some((srcs, count)) = self.arg_operands(w) {
+                    for x in &srcs[..count] {
                         if sp == stack.len() {
                             return Err(shape("a built-in's argument of more than 64 values"));
                         }
@@ -501,7 +526,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let made = self.vals[i].def;
         let d = self.b.sh.def(made);
         let (comps, bits) = (d.comps, d.bits);
-        let (base, precision) = if bits == 16 { (BaseType::Float16, 2) } else { (BaseType::Float, super::vars::HIGHP) };
+        let (base, precision) = if bits == 16 {
+            (BaseType::Float16, 2)
+        } else {
+            (super::int_bool::base_of(self.m, ValueId(x)), super::vars::HIGHP)
+        };
         let var = self.b.sh.var_create(Var {
             mode: mode::FUNCTION_TEMP,
             ty: Type::vec(base, comps),
@@ -533,6 +562,32 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(())
     }
 
+    /// What the value `w` of an argument reads that is evaluated with it: an
+    /// operation's operands, the index of `u[i]` when it is this argument's
+    /// alone ([`mark_arg`]). How many of them there are.
+    fn arg_operands(&self, w: ValueId) -> Option<([Src; 3], usize)> {
+        match self.m.def(w) {
+            Some(&Op::LoadUniformIdx { index, .. })
+                if matches!(self.chain[index.val.0 as usize], Chain::Arg { .. }) =>
+            {
+                Some(([index; 3], 1))
+            }
+            Some(&Op::Alu(a, srcs)) => Some((srcs, a.arity())),
+            _ => None,
+        }
+    }
+
+    /// The operands `srcs` of a call of one opcode ([`Body::Opcode`]), its
+    /// arguments, made ahead of the operation.
+    pub(super) fn opcode_operands(&mut self, srcs: &[Src]) -> Result<(), PassError> {
+        for x in srcs {
+            if !is_konst(self.m, x.val) {
+                self.remake(x.val)?;
+            }
+        }
+        Ok(())
+    }
+
     /// The values of the argument expression at `v` made again, in their
     /// order (GLSL reads a copy of the argument where the body reads the
     /// parameter, opt_function_inlining.cpp:229-247): each value of it
@@ -557,18 +612,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             if self.calls.iter().any(|c| c.r == w.0) || matches!(self.chain[w.0 as usize], Chain::Root(_)) {
                 continue;
             }
-            let read = match m.def(w) {
-                /* the index of `u[i]`, when it is this argument's alone
-                 * ([`mark_arg`]) */
-                Some(&Op::LoadUniformIdx { index, .. })
-                    if matches!(self.chain[index.val.0 as usize], Chain::Arg { .. }) =>
-                {
-                    Some(([index; 3], 1))
-                }
-                Some(&Op::Alu(a, srcs)) => Some((srcs, a.arity())),
-                _ => None,
-            };
-            if let Some((srcs, count)) = read {
+            if let Some((srcs, count)) = self.arg_operands(w) {
                 for x in &srcs[..count] {
                     if sp == stack.len() {
                         return Err(shape("a built-in's argument of more than 64 values"));
