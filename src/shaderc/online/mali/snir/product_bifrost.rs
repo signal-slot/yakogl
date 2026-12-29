@@ -644,8 +644,7 @@ pub fn compile_pair(src: Sources<'_>, gpu_id: u32, scratch: &Arena<'_>) -> R<Bif
     if gpu_id >> 28 != 7 {
         return refuse("a GPU that is not arch 7");
     }
-    let room = scratch.left() & !7;
-    let buf = scratch.alloc_filled(room, 0u8).map_err(oom)?;
+    let buf = scratch.rest().map_err(oom)?;
     let mut peak = 0;
     let r = compile_in(&mut buf[..], src, gpu_id, &mut peak);
     // SAFETY: `buf` is the scratch's latest allocation, and no run's arena

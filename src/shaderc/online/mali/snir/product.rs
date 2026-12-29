@@ -112,11 +112,11 @@ pub fn compile_program<'s>(src: Sources<'_>, scratch: &Arena<'s>) -> R<Program<'
      * are: each run packs into its own arena (mod.rs `pack_into`), and
      * its words move down to the front of `buf` ([`Codes::keep`]), under
      * the arenas of the runs after it */
-    let room = scratch.left() & !7;
-    if room == 0 {
+    let room = scratch.rest().map_err(oom)?;
+    if room.is_empty() {
         return Err(PassError::Mali(MaliError::OutOfScratch));
     }
-    let mut codes = Codes::new(scratch.alloc_filled(room, 0u8).map_err(oom)?);
+    let mut codes = Codes::new(room);
     let mut vs_layout = fau::Layout::EMPTY;
     let mut fs_layout = fau::Layout::EMPTY;
     let mut marks = Marks::default();
