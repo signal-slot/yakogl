@@ -34,6 +34,8 @@ while read -r c; do
     *crash*) kill -KILL $$ ;;
     *hang*) sleep 60 ;;
     *late*)
+      # fd 3: dash gives a background list /dev/null for stdin, `<&0` too
+      exec 3<&0
       {
         sleep 2.5
         printf 'pf_deqp: case-end\t%s\tPass\tPass\t0\t0\t0\t0\t-\t-\n' "$c"
@@ -42,7 +44,7 @@ while read -r c; do
           sleep 2.5
           printf 'pf_deqp: case-end\t%s\tPass\tPass\t0\t0\t0\t0\t-\t-\n' "$c"
         done
-      } <&0 &
+      } <&3 &
       exit 0 ;;
     *fault*) printf 'pf_deqp: case-end\t%s\tPass\tPass\t0\t0\t0\t1\t-\tkick 1: job at 0x1000 exception status 0x58, fault pointer 0x0\n' "$c" ;;
     *timeout*) printf 'pf_deqp: case-end\t%s\tCompatibilityWarning\tSuspicious performance behavior\t0\t0\t0\t2\t-\tkick 3: job at 0x2000 exception status 0x0\t2\t1\t1\n' "$c" ;;
