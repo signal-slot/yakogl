@@ -333,7 +333,7 @@ const SIZES: [(u32, u32); 3] = [(17, 13), (16, 4), (5, 3)];
 
 /// The one-target shadow path for an RGBA16F draw of `w` x `h`.
 fn assert_shadowed(ws: &[(u32, u32)], w: u32, h: u32, untiled: u64) {
-    let (pw, _) = yakogl::vivante::wide_target::padded(w, h);
+    let (pw, _) = yakogl::vivante::pe_target::padded(w, h);
     assert_eq!(last(ws, rnndb("VIVS_PE_COLOR_STRIDE")), Some(pw * 8), "{w}x{h}: the padded stride");
     assert_eq!(single_buffer(ws), 2, "{w}x{h}: SINGLE_BUFFER(2)");
     assert_eq!(untiled, u64::from(w * h * 8), "{w}x{h}: the pixels went back, not the padding");

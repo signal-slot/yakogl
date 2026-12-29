@@ -542,10 +542,10 @@ fn assert_words(t: &Int32, is_clear: bool, ws: &[(u32, u32)], w: u32, h: u32, co
     let addr = last(ws, pe_pipe_color_addr(0)).expect("PE_PIPE_COLOR_ADDR(0)");
     assert_eq!(last(ws, pe_pipe_color_addr(1)), Some(addr), "{name}: both pipes, one surface");
     if t.bytes() == 8 {
-        let (pw, _) = yakogl::vivante::wide_target::padded(w, h);
+        let (pw, _) = yakogl::vivante::pe_target::padded(w, h);
         assert_eq!(single, 2, "{name}: SINGLE_BUFFER(2), the tiled 64-bit value");
         assert_eq!(stride, pw * 8, "{name} {w}x{h}: the shadow's padded stride");
-        assert_eq!(stride, yakogl::vivante::wide_target::stride(w), "{name}");
+        assert_eq!(stride, yakogl::vivante::pe_target::stride(w), "{name}");
         assert_eq!(addr & 0xfff, 0, "{name}: the shadow starts on a page");
         assert_eq!(copied_back, u64::from(w * h * 8), "{name} {w}x{h}: the shadow went back into the storage");
     } else {

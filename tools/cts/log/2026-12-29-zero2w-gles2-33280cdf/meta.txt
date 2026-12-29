@@ -1,0 +1,15 @@
+commit=33280cdf528d48f2ab8d0ba9edd63c0aa6a3b6d9
+session=adhoc
+rows=1-172
+tree=tools/cts/gles2-mustpass.txt
+boot_id_before=17c7c066-51c7-4dad-996b-0b9eb69ea6c8
+boot_id_after=17c7c066-51c7-4dad-996b-0b9eb69ea6c8
+kernel=6.18.64-current-sunxi64
+lib=pf_deqp v0.1.0-9499-g33280cdf52,features=report-es2
+started=unknown
+ended=unknown
+board=orangepi-zero2w
+gpu=gpu_id 0x70930000, tiler_features 0x209, core_features 0x0, shader_present 0x1, max_threads 512, tls_alloc 0; tiler heap 0x2000000 of 0x8000000
+driver=panfrost 1.4.0
+cts=93bca01861b0e3ef3c387027a9791e6d065f900c
+fetched=2026-12-29T07:38:27Z
