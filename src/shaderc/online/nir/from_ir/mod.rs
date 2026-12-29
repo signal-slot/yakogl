@@ -502,6 +502,9 @@ unsafe fn keep_module<'a>(
     use crate::shaderc::online::lower::{relocate_with, Carried, Lowered};
     use crate::shaderc::online::reflect::Reflection;
     let none = Reflection {
+        es3: false,
+        declared: &[],
+        varying_builtins: [false; 3],
         uniforms: &[],
         attribs: &[],
         varyings: &[],

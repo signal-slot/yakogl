@@ -27,6 +27,8 @@ use core::ffi::c_char;
 
 use super::arena::Arena;
 use super::codegen::{Blocks, CompileError};
+#[cfg(any(feature = "host-test", mali_snir))]
+use super::lower::Lowered;
 use crate::shaderc::{ShcAttribMap, ShcShader};
 
 /// The order the front end sums `m * v` in on the Mali
@@ -1057,11 +1059,25 @@ pub type ProgramReadsOf = fn(&ShcShader, &[u8]) -> Option<Result<ProgramReads, C
 /// and the scratch.
 pub type ReadsAtVertexLocations =
     fn(&ProgramReads, &[u8], &[u8], &Arena<'_>) -> Result<Option<ProgramReads>, CompileError>;
+/// What [`MaliCodegen::compile_arch7_program`] asks of the link once it has
+/// read the program's two sources, so that nothing reads them again: each
+/// `false` ends the compile, and the link knows why.
+#[cfg(any(feature = "host-test", mali_snir))]
+pub trait Arch7Link {
+    /// Whether the two stages link by the rules of their sources, on what
+    /// the front end made of each: the first thing asked. What it allocates
+    /// in `a` goes after it.
+    fn rules<'a>(&mut self, a: &Arena<'a>, vs: &Lowered<'a>, fs: &Lowered<'a>) -> bool;
+    /// Keep the tables of the program's record, whose rows `sh` has.
+    fn keep(&mut self, sh: &ShcShader, b: Blocks<'_>) -> bool;
+}
+
 /// [`MaliCodegen::compile_arch7_program`]: the program's sources, the
-/// arch-7 GPU, the scratch and the keep region; the refusal's name.
+/// arch-7 GPU, the link, the scratch and the keep region; the record, or
+/// the refusal's name.
 #[cfg(any(feature = "host-test", mali_snir))]
 pub type CompileArch7Program =
-    for<'s> fn(Sources<'_>, u32, &Arena<'s>, &'static Arena<'static>) -> Result<(ShcShader, Blocks<'s>), &'static str>;
+    fn(Sources<'_>, u32, &mut dyn Arch7Link, &Arena<'_>, &'static Arena<'static>) -> Result<ShcShader, &'static str>;
 /// [`MaliCodegen::compile_program_stage`]: the stage, the program's
 /// sources, the program's mark on the record, the scratch and the keep
 /// region.
