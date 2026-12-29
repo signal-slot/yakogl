@@ -63,6 +63,14 @@ fn programs_are_mesa_s(dir: &str) {
     assert!(bad.is_empty(), "{bad}");
 }
 
+/// A function that returns a swizzle, called as an argument of a built-in:
+/// the variable of the call's value holds the lanes in their new order, and
+/// the built-in reads them in place.
+#[test]
+fn a_built_in_reads_a_returned_swizzle_once() {
+    programs_are_mesa_s("call_lanes");
+}
+
 /// `refract` and `faceforward` in the first statement of `main`, in the
 /// condition of its first `if`, as an argument, and (as before) in a
 /// branch: the statement goes on after the `if` of their body. Out of

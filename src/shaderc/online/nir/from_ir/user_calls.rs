@@ -2168,7 +2168,10 @@ impl<'a> Emit<'_, 'a> {
                         }
                         self.group.push(self.arena, (a.val.0, x)).map_err(oom)?;
                     }
-                    self.args[first as usize + j].val = ValueId(x);
+                    /* the new variable holds the lanes in the order the
+                     * front end composed: the argument's lanes are those of
+                     * the new read, as an operation's are */
+                    self.args[first as usize + j] = new[j];
                     self.args_set[first as usize + j] = true;
                 }
                 self.group_end = b + 1;
