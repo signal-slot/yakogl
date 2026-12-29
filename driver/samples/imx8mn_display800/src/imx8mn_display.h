@@ -55,6 +55,13 @@ _Static_assert(sizeof(struct yd_imx8mn_display_mode) == 56, "display.rs YdImx8mn
 int yd_imx8mn_display_prepare(const struct yd_env *env, const struct yd_imx8mn_display_bases *bases,
 			      size_t fb_bytes, struct yd_imx8mn_display_mode *out);
 
+/* yd_imx8mn_display_prepare with the mode forced to 1920x1080@60 (CEA VIC 16)
+ * whatever the EDID, still read, prefers; the line says "forced" for
+ * "from edid|fallback". */
+int yd_imx8mn_display_prepare_1080p(const struct yd_env *env,
+				    const struct yd_imx8mn_display_bases *bases, size_t fb_bytes,
+				    struct yd_imx8mn_display_mode *out);
+
 /* The pixel clock, LCDIF, DSIM and ADV7535 for `mode`, scanning out
  * fb_phys (XRGB8888, hactive x vactive, a line of hactive pixels). */
 int yd_imx8mn_display_start(const struct yd_env *env, const struct yd_imx8mn_display_bases *bases,

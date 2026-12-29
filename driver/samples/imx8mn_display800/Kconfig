@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+
+config IMX8MN_DISPLAY800_FORCE_1080P
+	bool "Send 1920x1080@60 whatever mode the sink prefers"
+	help
+	  The sink's EDID is still read (HDMI or DVI), but the mode is
+	  1920x1080@60 (CEA VIC 16), with the 800x800 picture at (560, 140).
+	  A panel that shows only its own mode (the Waveshare 800x800) stays
+	  dark.
+
+source "Kconfig.zephyr"
