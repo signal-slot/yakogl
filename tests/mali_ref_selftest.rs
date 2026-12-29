@@ -107,6 +107,7 @@ fn a_uniform_word_follows_its_gl_type() {
 /// mat3x4 (12 dwords as a mat3) without a gap. The words are gl_ref.py's
 /// (`uniform_settings()`; `GAP` without python3), and a member of a uniform
 /// block, which it does not set, is 0 and takes no uniform's place.
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 #[test]
 fn an_es3_uniform_word_is_gl_refs() {
     let vs = "#version 300 es\nin vec4 p; void main() { gl_Position = p; }";
