@@ -488,7 +488,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         while sp > 0 {
             sp -= 1;
             let w = stack[sp];
-            if self.calls.iter().any(|x| x.r == w.0) || matches!(self.m.def(w), Some(Op::Tex { .. })) {
+            if self.calls.iter().any(|x| x.r == w.0)
+                || matches!(self.m.def(w), Some(Op::Tex { .. } | Op::TexSize { .. }))
+            {
                 if !found[..n].contains(&w.0) {
                     if n == found.len() {
                         return Err(shape("a built-in's argument of more than 8 calls"));
