@@ -36,7 +36,7 @@
 //! (tests.rs notes those programs).
 //!
 //! The test is the loop's first `if (c) break;` at the body's level with
-//! nothing but the `break` on its then side: every pass that reaches the
+//! nothing but constants and the `break` on its then side: every pass that reaches the
 //! end of the body went through it. Where Mesa merged several exits into
 //! that one terminator, the counter joins the first exit's mask. A loop without one, or whose header is entered
 //! from more than the block before the loop and the body's end, is refused
@@ -120,15 +120,17 @@ fn one_block(sh: &Shader, l: CfList) -> Option<BlockId> {
 }
 
 /// `nif` is `if (c) break;`: its then side one block holding the `break`
-/// alone. Its else side is empty or the rest of the body, which
+/// alone, or after the constants a phi past the loop takes from this exit
+/// (`if (c) { hit = 1; break; }`), which the counter's exit takes too. Its
+/// else side is empty or the rest of the body, which
 /// `opt_if_loop_terminator` (nir_opt_if.c) moves there.
 fn is_break_if(sh: &Shader, nif: CfId) -> bool {
     let CfKind::If { then_list, .. } = sh.cf(nif).kind else { return false };
     let Some(t) = one_block(sh, then_list) else { return false };
-    let first = sh.block_first_instr(t);
-    !first.is_none()
-        && sh.instr_next(first).is_none()
-        && matches!(sh.instr(first).kind, Kind::Jump { kind: JumpKind::Break, .. })
+    let last = sh.block_last_instr(t);
+    !last.is_none()
+        && matches!(sh.instr(last).kind, Kind::Jump { kind: JumpKind::Break, .. })
+        && sh.block_instrs(t).all(|i| i == last || matches!(sh.instr(i).kind, Kind::LoadConst { .. }))
 }
 
 /// The 32-bit constant `d` is, if it is one.

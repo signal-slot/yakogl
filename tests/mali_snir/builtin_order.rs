@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! The Mali's shader NIR path (feature `mali-shader-nir`) on built-ins
+//! whose body is several statements, held to Mesa 26.2.1's words for the
+//! Mali-G310.
+//!
+//! The programs are in tools/mali/testdata/v7/, beside Mesa's words for the
+//! G31 of them, which src/shaderc/online/mali/snir/builtin_order_tests.rs
+//! reads. Their references for the G310 are in tools/mali/testdata/g310/, as
+//! a directory of v7/ holds what texc_refs.py draws and no more
+//! (tools/gate/rows/mali-texc-refs-v7.sh). Each `expect.json` is drawn with
+//! `tools/mali/deqp_ref.sh <vert> <frag> <dir>/<name> --instrument shim`.
+use crate::mali_ref;
+
+use std::path::Path;
+
+/// Every program of `dir` is taken by the shader NIR path, and is Mesa's in
+/// every region.
+fn programs_are_mesa_s(dir: &str) {
+    use yakogl::shaderc::online::mali::snir::product;
+    /* the compiler's scratch and record cache are process-wide */
+    let _one = yakogl::shaderc::online::store::test_lock();
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let (g310, dir) = (data.join("g310").join(dir), data.join("v7").join(dir));
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.unwrap().file_name().into_string().unwrap().strip_suffix(".vert").map(String::from))
+        .collect();
+    names.sort();
+    assert!(!names.is_empty());
+    let mut bad = String::new();
+    for name in names {
+        let read = |ext: &str| std::fs::read_to_string(dir.join(format!("{name}.{ext}"))).unwrap();
+        let r = mali_ref::Reference {
+            name: name.clone(),
+            vs: read("vert"),
+            fs: read("frag"),
+            json: std::fs::read_to_string(g310.join(format!("{name}.expect.json"))).unwrap(),
+            uniform_values: true,
+        };
+        {
+            let _keep = yakogl::shaderc::online::store::begin_keep().expect("no compile holds the keep arena");
+            let mut buf = vec![0u8; 16 << 20];
+            let a = yakogl::shaderc::online::arena::Arena::new(&mut buf);
+            let src = product::Sources { vs: r.vs.as_bytes(), fs: r.fs.as_bytes(), map: None };
+            if let Err(e) = product::compile_program(src, &a) {
+                bad += &format!("{name}: {e:?}\n");
+                continue;
+            }
+        }
+        match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(pair) => {
+                let d = mali_ref::differences_members(&r, &pair, true);
+                if !d.is_empty() {
+                    bad += &format!("{name}: {}\n", d.join("\n"));
+                }
+            }
+            Err(e) => bad += &format!("{name}: {e}\n"),
+        }
+    }
+    assert!(bad.is_empty(), "{bad}");
+}
+
+/// `refract` and `faceforward` in the first statement of `main`, in the
+/// condition of its first `if`, as an argument, and (as before) in a
+/// branch: the statement goes on after the `if` of their body. Out of
+/// place, `normalize(refract(..))` was a constant NaN.
+#[test]
+fn a_statement_goes_on_after_the_if_of_its_built_in() {
+    programs_are_mesa_s("builtin_if");
+}
+
+/// `step(x, x + y)` compares the sum: for `x = 1.0` and `y = -1e-9` the sum
+/// is 1.0 and the step 1.0, which `y >= 0.0` is not.
+#[test]
+fn a_comparison_of_a_built_in_preserves_infinities() {
+    programs_are_mesa_s("builtin_cmp");
+}

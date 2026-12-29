@@ -42,7 +42,7 @@
 //! results (it could become foldable during the walk). A `demote_if` of
 //! a constant goes (a `demote` in its place when it is true). The other
 //! intrinsics the C folds (`terminate_if`, `load_constant`,
-//! derivatives, votes, shuffles, ballots, the per-vertex and per-primitive
+//! votes, shuffles, ballots, the per-vertex and per-primitive
 //! IO) are not in the generated table, and a `load_deref` folds only from a
 //! `nir_var_mem_constant` variable, a mode the core has none of.
 
@@ -362,6 +362,24 @@ fn try_fold_demote_if(sh: &mut Shader, i: InstrId) -> R<Folded> {
     Ok(Folded::Replace)
 }
 
+/// The derivatives' case of `try_fold_intrinsic` (:335-354): of a constant
+/// it is zero, of a NaN or an infinity a NaN.
+fn try_fold_derivative(sh: &mut Shader, i: InstrId) -> R<Folded> {
+    let Some(c) = as_load_const(sh, sh.src_def(sh.instr_src(i, 0))) else { return Ok(Folded::None) };
+    let d = *sh.def(sh.instr(i).def);
+    let mut v = [0u64; 16];
+    for (x, &k) in v.iter_mut().zip(sh.const_values(c)).take(usize::from(d.comps)) {
+        *x = match (const_as_float(k, d.bits).is_finite(), d.bits) {
+            (true, _) => 0,
+            (false, 16) => u64::from(super::fold_helpers::float_to_half(f32::NAN)),
+            (false, 32) => u64::from(f32::NAN.to_bits()),
+            (false, _) => f64::NAN.to_bits(),
+        };
+    }
+    let mut b = Builder::at(sh, Cursor::AfterInstr(i));
+    Ok(Folded::Def(b.load_const(d.bits, &v[..usize::from(d.comps)])?))
+}
+
 /// `try_fold_instr` (:596-610).
 fn try_fold_instr(sh: &mut Shader, i: InstrId) -> R<Folded> {
     match sh.instr(i).kind {
@@ -376,6 +394,7 @@ fn try_fold_instr(sh: &mut Shader, i: InstrId) -> R<Folded> {
                 try_fold_io(sh, i, op)
             }
             NirIntrinsic::DemoteIf => try_fold_demote_if(sh, i),
+            NirIntrinsic::Ddx | NirIntrinsic::Ddy => try_fold_derivative(sh, i),
             _ => Ok(Folded::None),
         },
         Kind::Tex(n) => try_fold_tex(sh, i, n),

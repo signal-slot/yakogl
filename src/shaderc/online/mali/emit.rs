@@ -571,7 +571,7 @@ pub const ROWS: [(Row, &str); 105] = [
 /// reference that selects equal through the shader NIR and draws it
 /// (snir/select_alu_tests.rs). Their bits in a set of rows follow
 /// [`ROWS`]' ([`bit`]).
-pub const NIR_ROWS: [(Row, &str); 21] = [
+pub const NIR_ROWS: [(Row, &str); 23] = [
     /* mediump `==` and `!=` of floats, `bi_fcmp_to(b, 16, ..)` made
      * `FCMP_OR.v2f16` by va_lower_isel (tools/mali/testdata/
      * deqp_arith_op_angle_atan2_fs_mediump, deqp_ctrlflow_fs_vec_cond,
@@ -620,6 +620,11 @@ pub const NIR_ROWS: [(Row, &str); 21] = [
      * deqp_snir_selmisc_inot16: `LSHIFT_OR.v2i16 r0, 0x0, 0x0.b00,
      * r0^.not`) */
     (row(Alu::Inot, 16, 1), "nir_op_inot of one 16-bit lane: LSHIFT_OR.v2i16 #0, a.not, #0"),
+    /* a mediump `clamp(v, -1.0, 1.0)` (tools/mali/testdata/snir_clamp/one_m:
+     * `FADD.v2f16.clamp_m1_1 r0, r0^.h00, u2.w0.h00`, and neg_m of a pair:
+     * `V2F32_TO_V2F16.clamp_m1_1`; tests/mali_snir_clamp.rs) */
+    (row(Alu::Fclamp(clamp::M1_1), 16, 1), "nir_op_fsat_signed of one 16-bit lane: FCLAMP.v2f16 .clamp_m1_1"),
+    (row(Alu::Fclamp(clamp::M1_1), 16, 2), "nir_op_fsat_signed of two 16-bit lanes: FCLAMP.v2f16 .clamp_m1_1"),
 ];
 
 /* a set of rows is one `u128` ([`bit`]) */
@@ -761,7 +766,7 @@ pub fn emit_nir(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError>
 /// would select deqp_intval4_bvec4_cmp_fs with other words than Mesa's.
 /// The other rows of [`NIR_ROWS`] (the 16-bit float compares, the fp32
 /// transcendentals, `ult_pan`) have cases the walks use too.
-pub const NIR_ONLY: [Row; 8] = [
+pub const NIR_ONLY: [Row; 10] = [
     row(Alu::Icmp(Cmpf::Eq), 16, 2),
     row(Alu::Icmp(Cmpf::Ne), 16, 2),
     row(Alu::UaddSat, 32, 1),
@@ -770,6 +775,8 @@ pub const NIR_ONLY: [Row; 8] = [
     row(Alu::Umin, 32, 1),
     row(Alu::Insert16(1), 32, 1),
     row(Alu::Ldexp, 32, 1),
+    row(Alu::Fclamp(clamp::M1_1), 16, 1),
+    row(Alu::Fclamp(clamp::M1_1), 16, 2),
 ];
 
 /// The value of `row` over sources `s` (its arity read), appended to `p`,
@@ -819,7 +826,7 @@ pub fn emit_row(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError>
             p.push(i)?;
             t
         }
-        (Alu::Fclamp(c @ (clamp::ZERO_ONE | clamp::ZERO_INF)), 16, 1 | 2) => {
+        (Alu::Fclamp(c), 16, 1 | 2) => {
             let t = p.temp()?;
             let mut i = Ins::new(Op::FclampV2f16, &[Dest::ssa(t)], &s[..1]);
             i.clamp = c;

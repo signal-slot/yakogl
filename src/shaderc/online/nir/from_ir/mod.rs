@@ -558,7 +558,7 @@ fn translate<'r, 'a>(
     aggregates::index_reads(m, uses, chain)?;
     /* a vector's lane at a run-time index (lanes.rs) */
     lanes::lane_reads(m, uses, chain)?;
-    aggregates::holders(m)?;
+    aggregates::holders(m, user.roles)?;
     /* a lone dereference GLSL reads at 32 bits (statements.rs) */
     let relaxed;
     let m = match statements::lone_medium_reads(m, arena)? {
@@ -704,6 +704,7 @@ fn translate<'r, 'a>(
             flags: AVec::new(),
             last_store: InstrId::NONE,
             stmts: AVec::new(),
+            lowerps: AVec::new(),
             half: false,
             region: 0,
             roles: user.roles,
@@ -969,6 +970,8 @@ struct Tx<'m, 's, 'r, 'a> {
     /// `<name>_retval` statement goes ahead of the condition's statements
     /// the IR made after the call (cf.rs `Tx::cond_retval`).
     stmts: AVec<'a, (u32, BlockId, InstrId)>,
+    /// The `lowerp` statements that are read (precision.rs `Tx::hoist`).
+    lowerps: AVec<'a, precision::Lowerp>,
     /// The operands being made are a 16-bit operation's: a constant is
     /// made at 16 bits (precision.rs).
     half: bool,
@@ -1184,6 +1187,18 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             Cursor::BeforeInstr(i) => self.b.sh.instr_prev(i),
             _ => InstrId::NONE,
         }
+    }
+
+    /// Nothing is made between the start `at` of the statement and `was`,
+    /// where the walk is: the walk then goes on where the statements made
+    /// at `at` end, in another block when an `if` is among them. The end of
+    /// a block is the place after its last instruction by another name.
+    fn same_place(&self, was: Cursor, at: Cursor) -> bool {
+        let before = |c: Cursor| match c {
+            Cursor::AfterBlock(b) => self.b.sh.block_last_instr(b),
+            c => self.mark(c),
+        };
+        before(was) == before(at)
     }
 
     fn made_since(&self, mark: InstrId) -> InstrId {

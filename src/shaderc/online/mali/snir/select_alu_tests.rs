@@ -155,6 +155,18 @@ fn the_16bit_fclamp_pos_of_a_pair_selects_as_mesa() {
     rows_select_as_mesa(&FCLAMP_16);
 }
 
+/// `fsat_signed` of a mediump lane and of a pair (`BI_CLAMP_CLAMP_M1_1`,
+/// bifrost_compile.c:2887-2891): `clamp(x, -1.0, 1.0)`.
+const FSAT_SIGNED_16: [(&str, Row); 2] = [
+    ("deqp_snir_clamp_m1_1_lane", row(Alu::Fclamp(clamp::M1_1), 16, 1)),
+    ("deqp_snir_clamp_m1_1_pair", row(Alu::Fclamp(clamp::M1_1), 16, 2)),
+];
+
+#[test]
+fn the_16bit_fsat_signed_rows_select_as_mesa() {
+    rows_select_as_mesa(&FSAT_SIGNED_16);
+}
+
 /// `u2u32` of a 16-bit lane, `U16_TO_U32` of the half `bi_alu_src_index`
 /// names (bifrost_compile.c:3216-3226): intuni_intrt's `uint` of
 /// `gl_FragCoord.x`'s pixel coordinate.
@@ -265,7 +277,7 @@ fn the_walks_refuse_the_shader_nir_only_rows() {
 /// Every row of [`emit::NIR_ROWS`] is one of the lists above.
 #[test]
 fn every_nir_row_is_drawn_by_an_equal_reference() {
-    let lists: [&[(&str, Row)]; 13] = [
+    let lists: [&[(&str, Row)]; 14] = [
         &LOGIC_16,
         &LOGIC_16_PAIR,
         &INOT_16,
@@ -273,6 +285,7 @@ fn every_nir_row_is_drawn_by_an_equal_reference() {
         &ICMP_16,
         &TRANSC_32,
         &FCLAMP_16,
+        &FSAT_SIGNED_16,
         &UMAX,
         &UADD_SAT,
         &ULT,

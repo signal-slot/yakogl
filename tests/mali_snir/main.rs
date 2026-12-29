@@ -25,9 +25,11 @@
 mod mali_ref;
 
 mod aggsel;
+mod argument_index;
 mod atanmp;
 mod barecall;
 mod boolvec;
+mod builtin_order;
 mod builtinconst;
 mod bvec_allany;
 mod cfold3_vec3;
@@ -35,6 +37,7 @@ mod cfold5;
 mod cfrand38;
 mod comb15;
 mod comb71;
+mod compare_order;
 mod constfold;
 mod cr1;
 mod cs16;
@@ -118,6 +121,7 @@ mod snir206b;
 mod snloc;
 mod snmo;
 mod snmp;
+mod snrf;
 mod snsa;
 mod snsb;
 mod snsc;
