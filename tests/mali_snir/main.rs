@@ -91,6 +91,7 @@ mod matop;
 mod matparam;
 mod matshared;
 mod optvar_uelem;
+mod plain_exprs;
 mod posvaryres;
 mod projw;
 mod prroute1;
