@@ -34,6 +34,11 @@
 //! pins are gone with the refusal. A depth compared after it went through the
 //! D24S8 words may be one 24-bit step off (`assert_depth_eq`).
 //!
+//! With owned storage on (`vivante::owned`) the renderbuffer or texture is
+//! an owned SUPER_TILED D24S8 resource moved through the texel hooks, and is
+//! filled and read in that storage (`clear_owned_rb`, `rb_depth`,
+//! `rb_stencil`); the window's plane stays the back end's.
+//!
 //! HOST-ONLY: API verdicts on the host back end, never pictures and not a
 //! board result (tools/cts/README.md 2b).
 //!
@@ -47,7 +52,7 @@ use core::ffi::c_void;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use yakogl::backend::{
-    read_texels, GlesTextureBind, TexelAspect, TexelRect, GLES_TEXBIND_OWNED_DEPTH, GLES_TEXFMT_D24S8,
+    read_texels, write_texels, GlesTextureBind, TexelAspect, TexelRect, GLES_TEXBIND_OWNED_DEPTH, GLES_TEXFMT_D24S8,
     GLES_TEXFMT_R32F, GLES_TEXTYPE_2D,
 };
 use yakogl::gl::consts::*;
@@ -283,6 +288,7 @@ fn ds_fbo(w: i32, h: i32, clear: (f32, i32)) -> (GLuint, GLuint) {
         glFinish();
     }
     assert_eq!(err(), GL_NO_ERROR, "clearing the renderbuffer");
+    clear_owned_rb(rb, w, h, clear);
     (fb, rb)
 }
 
@@ -430,6 +436,76 @@ fn read_stencil(id: u32, w: i32, h: i32) -> Vec<u8> {
     // SAFETY: `h` rows of `w` bytes.
     let r = unsafe { f(id, v.as_mut_ptr(), w as u32, h as u32, w as u32) };
     assert_eq!(r, 0, "the back end holds the stencil plane");
+    v
+}
+
+/// With owned storage on, the storage of depth or stencil renderbuffer `rb`:
+/// one owned SUPER_TILED D24S8 level (`gl::framebuffer::rb_owned_layout`),
+/// and the binding the texel hooks reach it by.
+fn owned_rb(rb: GLuint) -> GlesTextureBind {
+    let c = context::current().expect("a current context");
+    let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
+    let r = c.renderbuffer_object(slot).expect("a renderbuffer");
+    let l = owned::layout_of(GLES_TEXTYPE_2D, GLES_TEXFMT_D24S8, r.width, r.height, 1, 1).expect("an owned layout");
+    assert!(!r.mem.cpu.is_null() && r.mem.size >= l.bytes as usize, "the renderbuffer holds its owned layout");
+    GlesTextureBind {
+        format: GLES_TEXFMT_R32F,
+        type_: GLES_TEXTYPE_2D,
+        layers: 1,
+        base_gpu: r.mem.gpu,
+        cpu: r.mem.cpu as *const c_void,
+        width: r.width,
+        height: r.height,
+        bytes: r.mem.size as u32,
+        mip_levels: 1,
+        owned: GLES_TEXBIND_OWNED_DEPTH,
+        ..GlesTextureBind::ZERO
+    }
+}
+
+fn whole(w: i32, h: i32, aspect: TexelAspect) -> TexelRect {
+    TexelRect { level: 0, layer: 0, x: 0, y: 0, w: w as u32, h: h as u32, aspect }
+}
+
+/// With owned storage on, give renderbuffer `rb` the depth and stencil
+/// `clear`: it is its own depth surface, which the GPU clears in place, and
+/// the host OSAL runs no GPU, so a glClear leaves its words as they were
+/// here (with owned storage off the back end's plane takes the clear).
+fn clear_owned_rb(rb: GLuint, w: i32, h: i32, clear: (f32, i32)) {
+    if !owned::enabled() {
+        return;
+    }
+    let depth = vec![clear.0; (w * h) as usize];
+    let stencil = vec![clear.1 as u8; (w * h) as usize];
+    let b = owned_rb(rb);
+    // SAFETY: `h` rows of `w` floats, then of `w` bytes; the rectangle is the level.
+    unsafe {
+        write_texels(&b, &whole(w, h, TexelAspect::Depth), depth.as_ptr() as *const u8, w as u32 * 4);
+        write_texels(&b, &whole(w, h, TexelAspect::Stencil), stencil.as_ptr(), w as u32);
+    }
+}
+
+/// The depth of renderbuffer `rb`: of its owned storage, or with owned
+/// storage off of the plane the back end keeps for it.
+fn rb_depth(rb: GLuint, w: i32, h: i32) -> Vec<f32> {
+    if !owned::enabled() {
+        return read_depth(ds_id(rb), w, h);
+    }
+    assert!(try_depth(ds_id(rb), w, h).is_none(), "the back end keeps no plane of an owned renderbuffer");
+    let mut v = vec![-1.0f32; (w * h) as usize];
+    // SAFETY: `h` rows of `w` floats; the rectangle is the level.
+    unsafe { read_texels(&owned_rb(rb), &whole(w, h, TexelAspect::Depth), v.as_mut_ptr() as *mut u8, w as u32 * 4) };
+    v
+}
+
+/// The stencil of renderbuffer `rb`, as [`rb_depth`].
+fn rb_stencil(rb: GLuint, w: i32, h: i32) -> Vec<u8> {
+    if !owned::enabled() {
+        return read_stencil(ds_id(rb), w, h);
+    }
+    let mut v = vec![0xffu8; (w * h) as usize];
+    // SAFETY: `h` rows of `w` bytes; the rectangle is the level.
+    unsafe { read_texels(&owned_rb(rb), &whole(w, h, TexelAspect::Stencil), v.as_mut_ptr(), w as u32) };
     v
 }
 
@@ -718,8 +794,9 @@ fn check_from_window(owned_on: bool, mask: GLbitfield, other: Other) {
                     glClearStencil(DST_CLEAR.1);
                     glClear(DEPTH | STENCIL);
                 }
-                if matches!(other, Other::Texture) {
-                    upload_depth(tex, WIN, WIN, DST_CLEAR.0);
+                match other {
+                    Other::Texture => upload_depth(tex, WIN, WIN, DST_CLEAR.0),
+                    Other::Renderbuffer => clear_owned_rb(rb, WIN, WIN, DST_CLEAR),
                 }
                 bind(0, fb);
                 with_scissor(scissor, || blit(s, d, mask));
@@ -729,14 +806,14 @@ fn check_from_window(owned_on: bool, mask: GLbitfield, other: Other) {
                 if mask & DEPTH != 0 {
                     let want = model(WIN_CLEAR.0, wh, DST_CLEAR.0, wh, s, d, scissor);
                     let got = match other {
-                        Other::Renderbuffer => read_depth(ds_id(rb), WIN, WIN),
+                        Other::Renderbuffer => rb_depth(rb, WIN, WIN),
                         Other::Texture => texture_depth(tex, WIN, WIN),
                     };
                     assert_depth_eq(&what, &got, &want);
                 }
                 if mask & STENCIL != 0 {
                     let want = as_bytes(model(WIN_CLEAR.1 as f32, wh, DST_CLEAR.1 as f32, wh, s, d, scissor));
-                    assert_eq!(read_stencil(ds_id(rb), WIN, WIN), want, "{what}: stencil");
+                    assert_eq!(rb_stencil(rb, WIN, WIN), want, "{what}: stencil");
                 }
             }
         }

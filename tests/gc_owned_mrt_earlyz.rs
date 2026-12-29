@@ -16,13 +16,13 @@
 //! discard, no gl_FragDepth), which this file draws again with two owned
 //! RGBA8 textures and an owned D24S8 depth texture.
 //!
-//! It also checks what stays "never":
+//! The same holds beside a D24S8 depth renderbuffer, which is an owned
+//! SUPER_TILED D24S8 resource drawn in place like the texture (item
+//! owned-rb-depth).
 //!
-//! - the same draw with the stencil test on (stencil early depth waits for a
-//!   board measurement, early-depth-study);
-//! - the same draw beside a depth renderbuffer, which an owned MRT draw
-//!   keeps row-linear (`draw_one`): a depth layout Mesa never has beside a
-//!   TILED target and no board has run with early depth.
+//! It also checks what stays "never": the same draws with the stencil test
+//! on (stencil early depth waits for a board measurement,
+//! early-depth-study).
 //!
 //! The real GL core and Vivante back end run over a stand-in OSAL (host
 //! memory, the kicks' streams kept), as in tests/gc_tiled_ez_golden.rs.
@@ -266,7 +266,7 @@ enum Depth {
     /// An owned D24S8 depth texture (`depth_owned_gpu`), as the depth
     /// attachment (and as the stencil one when `stencil` is set).
     OwnedTexture,
-    /// A D24S8 renderbuffer as depth and stencil attachment.
+    /// An owned D24S8 renderbuffer as depth and stencil attachment.
     Renderbuffer,
 }
 
@@ -404,15 +404,22 @@ fn assert_never(regs: &BTreeMap<u32, u32>, what: &str) {
 
 /* ---- the tests ---------------------------------------------------------------- */
 
-/// Two owned targets and an owned depth texture: the early-depth words are
+/// Two owned targets and an owned depth image, a texture's or a
+/// renderbuffer's: the early-depth words are
 /// Mesa's for the same draw (the golden's: the first target is TILED, so
 /// Mesa's rule is that of one tiled target), and the depth surface is
 /// super-tiled as Mesa's.
 #[test]
 fn owned_two_target_depth_draw_takes_mesas_early_depth_words() {
+    for depth in [Depth::OwnedTexture, Depth::Renderbuffer] {
+        early_depth_words_are_mesas(depth);
+    }
+}
+
+fn early_depth_words_are_mesas(depth: Depth) {
     let g = golden_at_draw();
-    let ours = frame(Depth::OwnedTexture, false);
-    let what = "two owned targets, owned depth texture";
+    let ours = frame(depth, false);
+    let what = &format!("two owned targets, depth {depth:?}");
     assert_two_tiled_targets(&ours, what);
     assert_eq!(
         ours[&GC_RA_EARLY_DEPTH], g[&GC_RA_EARLY_DEPTH],
@@ -432,23 +439,11 @@ fn owned_two_target_depth_draw_takes_mesas_early_depth_words() {
 /// is left until a board measurement (early-depth-study).
 #[test]
 fn owned_two_target_stencil_draw_is_unchanged() {
-    let ours = frame(Depth::OwnedTexture, true);
-    let what = "two owned targets, owned depth/stencil texture, stencil test";
-    assert_two_tiled_targets(&ours, what);
-    assert_never(&ours, what);
-    assert_ne!(ours[&GC_PE_DEPTH_CONFIG] & GC_PE_DEPTH_SUPER_TILED, 0, "{what}: the depth surface is super-tiled");
-}
-
-/// Beside a depth renderbuffer the owned MRT draw keeps its depth surface
-/// row-linear, and with it "never": early depth on a row-linear depth beside
-/// TILED colour is a state Mesa never has and no board has run.
-#[test]
-fn owned_two_target_draw_beside_a_row_linear_depth_is_unchanged() {
-    for stencil in [false, true] {
-        let ours = frame(Depth::Renderbuffer, stencil);
-        let what = format!("two owned targets, depth renderbuffer, stencil test {stencil}");
-        assert_two_tiled_targets(&ours, &what);
-        assert_eq!(ours[&GC_PE_DEPTH_CONFIG] & GC_PE_DEPTH_SUPER_TILED, 0, "{what}: the depth surface is row-linear");
-        assert_never(&ours, &what);
+    for depth in [Depth::OwnedTexture, Depth::Renderbuffer] {
+        let ours = frame(depth, true);
+        let what = &format!("two owned targets, depth/stencil {depth:?}, stencil test");
+        assert_two_tiled_targets(&ours, what);
+        assert_never(&ours, what);
+        assert_ne!(ours[&GC_PE_DEPTH_CONFIG] & GC_PE_DEPTH_SUPER_TILED, 0, "{what}: the depth surface is super-tiled");
     }
 }
