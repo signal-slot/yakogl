@@ -593,6 +593,21 @@ pub(crate) fn compile_to_ir_with<'a>(
     mat_order: ir::MatOrder,
     origins: bool,
 ) -> R<'a, Lowered<'a>> {
+    read(a, stage, src)?.lowered(a, mat_order, origins)
+}
+
+/// A stage's source read: its tree, checked, and what the tree declares.
+/// [`Read::lowered`] is the rest of the front end.
+pub(super) struct Read<'a> {
+    pub(super) ast: Ast<'a>,
+    pub(super) reflection: reflect::Reflection<'a>,
+    stage: Stage,
+    types: ExprTypes<'a>,
+    all_invariant: bool,
+}
+
+/// The front end up to the lowering: preprocess, parse, check, reflect.
+pub(super) fn read<'a>(a: &Arena<'a>, stage: Stage, src: &'a str) -> R<'a, Read<'a>> {
     let pre = pp::preprocess(a, src)?;
     let ast = parser::resolve_io(a, parser::parse(a, pre.tokens)?, stage)?;
     /* The parser's input is consumed: the tree borrows the source's text
@@ -607,21 +622,29 @@ pub(crate) fn compile_to_ir_with<'a>(
         reflection.blocks = t.blocks;
         reflection.block_members = t.members;
     }
-    let mut module = lower_ordered(a, &ast, stage, &reflection, types, mat_order, origins)?;
-    if pre.all_invariant {
-        /* Section 4.6.1: "To force all output variables to be invariant,
-         * use the pragma `#pragma STDGL invariant(all)`". Every output,
-         * the built-ins included. One the shader also names stays
-         * `Declared`: Mesa's ast_to_hir does not give the pragma to a
-         * built-in, and a back end with Mesa's bytes reads which way it
-         * was (`ir::Invariance`). */
-        let outputs = a.alloc_copy(module.outputs)?;
-        for o in outputs.iter_mut().filter(|o| !o.is_invariant()) {
-            o.invariant = ir::Invariance::Pragma;
+    Ok(Read { ast, reflection, stage, types, all_invariant: pre.all_invariant })
+}
+
+impl<'a> Read<'a> {
+    /// The stage's IR, and its reflection ([`compile_to_ir_with`]).
+    pub(super) fn lowered(&self, a: &Arena<'a>, mat_order: ir::MatOrder, origins: bool) -> R<'a, Lowered<'a>> {
+        let reflection = self.reflection;
+        let mut module = lower_ordered(a, &self.ast, self.stage, &reflection, self.types, mat_order, origins)?;
+        if self.all_invariant {
+            /* Section 4.6.1: "To force all output variables to be invariant,
+             * use the pragma `#pragma STDGL invariant(all)`". Every output,
+             * the built-ins included. One the shader also names stays
+             * `Declared`: Mesa's ast_to_hir does not give the pragma to a
+             * built-in, and a back end with Mesa's bytes reads which way it
+             * was (`ir::Invariance`). */
+            let outputs = a.alloc_copy(module.outputs)?;
+            for o in outputs.iter_mut().filter(|o| !o.is_invariant()) {
+                o.invariant = ir::Invariance::Pragma;
+            }
+            module.outputs = outputs;
         }
-        module.outputs = outputs;
+        Ok(Lowered { module, reflection })
     }
-    Ok(Lowered { module, reflection })
 }
 
 /// One block `relocate` moves: where it is, how long, its alignment.
@@ -768,6 +791,7 @@ pub fn relocate_with<'a>(
     blk!(r.outputs);
     blk!(r.blocks);
     blk!(r.block_members);
+    blk!(r.declared);
     for s in m
         .locals
         .iter()
@@ -782,6 +806,7 @@ pub fn relocate_with<'a>(
         .chain(r.blocks.iter().map(|x| x.name))
         .chain(r.block_members.iter().map(|x| x.name))
         .chain(r.block_members.iter().map(|x| x.row_name))
+        .chain(r.declared.iter().flat_map(|x| [x.name, x.ty]))
         .chain(m.aggregates.iter().filter_map(|x| match *x {
             ir::Aggregate::Struct { name, .. } | ir::Aggregate::Field { name, .. } => Some(name),
             _ => None,
@@ -895,6 +920,11 @@ pub fn relocate_with<'a>(
         x.name = moved_str(x.name, &map);
         x.row_name = moved_str(x.row_name, &map);
     }
+    let declared: &'a mut [reflect::UniformDecl<'a>] = moved_slice(r.declared, &map);
+    for x in declared.iter_mut() {
+        x.name = moved_str(x.name, &map);
+        x.ty = moved_str(x.ty, &map);
+    }
     let user_calls: &'a mut [ir::UserCall<'a>] = moved_slice(m.user_calls, &map);
     for c in user_calls.iter_mut() {
         c.params = moved_slice(c.params, &map);
@@ -932,6 +962,7 @@ pub fn relocate_with<'a>(
         outputs: ro,
         blocks: rb,
         block_members: rbm,
+        declared,
         ..r
     };
     let end = cursor - base;
