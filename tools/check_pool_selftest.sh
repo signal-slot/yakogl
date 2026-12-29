@@ -385,6 +385,14 @@ if grep -q 'purged the cached' <<<"$out"; then
 fi
 checks=$((checks + 1))
 cmp -s "$stored" "$dir/stored.nested" || { echo "FAIL nested: a check.sh inside a row edited the stored output"; fails=$((fails + 1)); }
+# Nor does a check.sh that a self-test in a row starts without the jobserver:
+# the outer run has been through the directory. The control is the first
+# purge above; the name of another directory does not stop it.
+out=$(YAKOGL_CHECK_PURGED=$(realpath "$abs/target") probe 'true')
+checks=$((checks + 1))
+cmp -s "$stored" "$dir/stored.nested" || { echo "FAIL purged: the outer run's directory was walked again"; fails=$((fails + 1)); }
+out=$(YAKOGL_CHECK_PURGED=$(realpath "$abs") probe 'true')
+expect "purged: another directory is still cleaned" '^check.sh: purged the cached jobserver diagnostic from .*/output-' "$out"
 # A self-test row (selftest_row) whose self-test exits 77, a host input it
 # needs missing (no cc, for one), is a gap row with the self-test named, not
 # a failure; the control: one that exits 1 is still a failed row.
@@ -473,7 +481,7 @@ if grep -q 'not started' <<<"$four"; then
   echo "FAIL no stop: a row was left out without --stop-at-failure"
   fails=$((fails + 1))
 fi
-PLANNED=81
+PLANNED=83
 echo "check_pool_selftest: $checks checks run (planned $PLANNED), $fails failed"
 [ "$checks" -eq "$PLANNED" ] || { echo "FAIL the planned count $PLANNED is not the count run $checks"; fails=$((fails + 1)); }
 [ "$fails" -eq 0 ]
