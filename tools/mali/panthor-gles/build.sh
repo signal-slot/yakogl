@@ -6,17 +6,23 @@
 # for the NanoPC-T6's Armbian (aarch64-unknown-linux-gnu), into <outdir>.
 # README.md beside this script says what the pair is and how dEQP loads it.
 #
-#   tools/mali/panthor-gles/build.sh [--debug] [--es3] [--shader-nir] <outdir>
+#   tools/mali/panthor-gles/build.sh [--debug] [--es3] [--old-walks] <outdir>
 #
 #   --debug  the root workspace's dev profile (default: its profile
 #            mali-gles, the release build of this library)
 #   --es3    without `report-es2`: the pair reports OpenGL ES 3.0 (default:
 #            ES 2.0, what a dEQP-GLES2 run needs)
-#   --shader-nir  with the root crate's `mali-shader-nir`: the shader NIR
-#            path compiles the programs it takes (default: the old walks
-#            alone). <outdir>/features.txt says which: `features=` and the
-#            list; mali-deqp-build.sh and mali-deqp-run.sh carry it into a
-#            slice's build.txt and meta.txt (`lib=`)
+#   --old-walks  with the root crate's `mali-old-walks`: the old walks
+#            alone, a measurement build (default: the root crate's
+#            `mali-shader-nir`, the shader NIR path compiles the programs it
+#            takes, the default of every Mali build, issue #11251).
+#            <outdir>/features.txt says which: `features=` and the list
+#            (`mali-shader-nir` or `mali-old-walks`; a pair built before the
+#            path became the default names neither and is the old walks);
+#            mali-deqp-build.sh and mali-deqp-run.sh carry it into a slice's
+#            build.txt and meta.txt (`lib=`)
+#   --shader-nir  the default; kept so the command lines of when the path
+#            was opt-in still work
 #
 # The toolchain. The board's ABI floors are GLIBC 2.41 and GLIBCXX 3.4.33
 # (Debian trixie, the Armbian the board runs), so the default links against a
@@ -43,15 +49,23 @@ here=$(cd "$(dirname "$0")" && pwd)
 target=aarch64-unknown-linux-gnu
 profile=mali-gles
 features=
-nir=
+path=mali-shader-nir
 out=
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--debug) profile=dev ;;
 	--es3) features=--no-default-features ;;
-	--shader-nir) nir=1 ;;
+	--shader-nir | --old-walks)
+		want=mali-shader-nir
+		[ "$1" = --shader-nir ] || want=mali-old-walks
+		[ "${seen:-$want}" = "$want" ] || {
+			echo "build.sh: --shader-nir and --old-walks together" >&2
+			exit 2
+		}
+		seen=$want path=$want
+		;;
 	-h | --help)
-		sed -n '5,39p' "$0"
+		sed -n '5,45p' "$0"
 		exit 0
 		;;
 	-*)
@@ -69,7 +83,7 @@ while [ $# -gt 0 ]; do
 	shift
 done
 [ -n "$out" ] || {
-	echo "usage: build.sh [--debug] [--es3] [--shader-nir] <outdir>" >&2
+	echo "usage: build.sh [--debug] [--es3] [--old-walks] <outdir>" >&2
 	exit 2
 }
 
@@ -192,11 +206,10 @@ fi
 # its output under debug/, a named profile under its own name.
 profile_dir=$profile
 [ "$profile" = dev ] && profile_dir=debug
-# --shader-nir: the panthor-gles crate's feature of that name, which forwards
-# to the root crate's `mali-shader-nir`.
-if [ -n "$nir" ]; then
-	features="$features --features mali-shader-nir"
-fi
+# The compile path: the panthor-gles crate's feature of that name, which
+# forwards to the root crate's: `mali-shader-nir` (the default, named so the
+# mark below says it) or, with --old-walks, `mali-old-walks`.
+features="$features --features $path"
 # shellcheck disable=SC2086 # $features is words or none
 env -u CC_aarch64_unknown_linux_gnu -u CC_aarch64-unknown-linux-gnu -u TARGET_CC \
 	-u CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER -u RUSTFLAGS -u CARGO_ENCODED_RUSTFLAGS \
@@ -234,7 +247,7 @@ printf '%s\n' \
 # the pair has.
 mark=report-es2
 case "$features" in *--no-default-features*) mark=es3 ;; esac
-[ -z "$nir" ] || mark="$mark mali-shader-nir"
+mark="$mark $path"
 printf 'features=%s\n' "$mark" >"$out/features.txt"
 
 echo "build.sh: $out/libGLESv2.so.2 and $out/libEGL.so.1 ($profile, $mark)"

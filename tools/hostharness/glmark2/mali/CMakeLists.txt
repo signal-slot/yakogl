@@ -33,9 +33,12 @@ target_compile_definitions(yakogl_c PRIVATE YAKOGL_OSAL_LINUX YAKOGL_GPU_MALI
     "GL_MAX_CONTEXTS=${YAKOGL_MAX_CONTEXTS}" "GL_MAX_PROGRAMS=${YAKOGL_MAX_PROGRAMS}"
     "GL_MAX_SHADERS=${YAKOGL_MAX_SHADERS}")
 
-# With the shader NIR compile path (the crate's `mali-shader-nir`) when
-# run.sh is asked for it (GM2_MALI_SHADER_NIR=1). Each FEATURES list is
-# literal: tests/capi_feature_forward.rs reads them.
+# The compile path: the shader NIR path (the crate's `mali-shader-nir`), the
+# default of every Mali build (issue #11251); OFF, when run.sh is asked for
+# it (GM2_MALI_SHADER_NIR=0), the old walks alone (the crate's
+# `mali-old-walks`). Each FEATURES list is literal:
+# tests/capi_feature_forward.rs reads them.
+option(YAKOGL_MALI_SHADER_NIR "the Mali's shader NIR compile path (ON: mali-shader-nir; OFF: mali-old-walks, the old walks alone)" ON)
 if(YAKOGL_MALI_SHADER_NIR)
   yakogl_add_rust_archive(
     CRATE yakogl-capi
@@ -50,7 +53,7 @@ else()
     CRATE yakogl-capi
     MANIFEST "${YAKOGL_DIR}/capi/Cargo.toml"
     LIB_NAME yakogl_capi
-    FEATURES osal-linux gpu-mali shaderc-online no-shader-table report-es2
+    FEATURES osal-linux gpu-mali shaderc-online no-shader-table report-es2 mali-old-walks
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libyakogl.a"
     TARGET_NAME yakogl_archive
     C_OBJECT_LIBRARY yakogl_c)

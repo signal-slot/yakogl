@@ -30,6 +30,12 @@
 #
 # The two TSVs of a branch are measured from two trees (main's and the
 # tip's), each with this script of its own tree, over the same directory.
+#
+# The cargo features are YAKOGL_MALI_ROUTE_FEATURES (default
+# host-test,gpu-mali,shaderc-online,no-shader-table: a Mali build, which
+# takes the shader NIR path). Append `mali-old-walks` to measure the old
+# walks alone, and compare that TSV with the default one from one tree
+# (docs/notes/mali-snir-measure.md section 4).
 set -euo pipefail
 top=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 features=${YAKOGL_MALI_ROUTE_FEATURES:-host-test,gpu-mali,shaderc-online,no-shader-table}

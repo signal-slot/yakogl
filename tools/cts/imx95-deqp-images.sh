@@ -11,9 +11,11 @@
 #
 #   tools/cts/imx95-deqp-images.sh [--dry-run] <table> <img-dir> [LABEL...]
 #
-# The shader NIR path (opt-in, never the default), as on the NanoPC-T6
-# (t6-deqp-images.sh): MALI_SHADER_NIR=1 in the environment builds every image
-# with mali-shader-nir.conf, i.e. CONFIG_YAKOGL_MALI_SHADER_NIR=y (the same
-# conf fragment as the T6); --dry-run shows it as
-# [-DEXTRA_CONF_FILE=mali-shader-nir.conf]. The switch is the builder's.
+# The shader NIR path is the default of every Mali image (zephyr/Kconfig
+# YAKOGL_MALI_SHADER_NIR, default y). The old walks alone are the opt-in
+# measurement image, as on the NanoPC-T6 (t6-deqp-images.sh): MALI_SHADER_NIR=0
+# in the environment builds every image with old-walks.conf, i.e.
+# CONFIG_YAKOGL_MALI_SHADER_NIR=n (the same conf fragment as the T6);
+# --dry-run shows it as [-DEXTRA_CONF_FILE=old-walks.conf]. Unset or 1: the
+# default images. The switch is the builder's.
 exec "$(dirname "$0")/deqp-tree-images.sh" verdin_imx95/mimx9596/a55 "$@"

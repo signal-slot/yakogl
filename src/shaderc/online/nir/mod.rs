@@ -60,6 +60,10 @@
 //! refused ([`MaliError::ControlFlow`]).
 //! The opcode and intrinsic tables ([`opcodes`], [`intrinsics`]) are
 //! generated from Mesa's Python by tools/mali/gen_nir_tables.py.
+// A `gpu-mali` build takes this crate whatever its path. With `mali-old-walks`
+// and no `host-test` nothing runs the shader NIR, and yakogl-shaderc leaves
+// out what this module reads of the front end (`glsl::passes_nir`).
+#![cfg(any(test, feature = "host-test", mali_snir))]
 
 pub mod builtins;
 #[cfg(test)]
