@@ -2168,7 +2168,7 @@ impl<'a> Lower<'_, 'a> {
         self.lower_run("main", ids, Want::Nothing, None, &mut items)?;
         self.keeps_returns = false;
         /* one of main's own list is the end of main, the node below */
-        self.drop_last_return(&mut items);
+        Self::drop_last_return(&mut items);
         /* After the run, so it is reached on every path: an early return
          * still has to store the outputs it wrote. */
         self.store_shadows(&mut items)?;
@@ -2796,22 +2796,14 @@ impl<'a> Lower<'_, 'a> {
         Ok(())
     }
 
-    /// The `return` that ends the list `run` of a body goes, and its place
-    /// with it, which is the last instruction made.
-    fn drop_last_return(&mut self, run: &mut AVec<'a, Node>) {
-        if !matches!(run.as_slice().last(), Some(Node::Return)) {
-            return;
+    /// The `return` that ends the list `run` of a body goes. Its place
+    /// stays, a constant nothing reads: the record of a call that ended
+    /// with it may count it already ([`ir::UserCall::end`]), and it may be
+    /// all there is of the body.
+    fn drop_last_return(run: &mut AVec<'a, Node>) {
+        if matches!(run.as_slice().last(), Some(Node::Return)) {
+            run.pop();
         }
-        run.pop();
-        run.pop();
-        self.instrs.pop();
-        self.comps.pop();
-        self.lanes.pop();
-        self.prec.pop();
-        self.kinds.pop();
-        self.origin.pop();
-        self.splat.pop();
-        self.mesa_prec.pop();
     }
 
     /// A fresh one-lane bool local, for a flag the lowering keeps.
@@ -6173,15 +6165,10 @@ impl<'a> Lower<'_, 'a> {
          * the body */
         self.keeps_returns = self.origins;
         self.returns_to = (name, want, Some(slot));
-        let first = self.instrs.len();
         let always = self.lower_run(name, ids, want, Some(slot), &mut run);
         self.keeps_returns = false;
         let always = always?;
-        /* a body of which the return alone is left keeps it: its place is
-         * then the one instruction the call has */
-        if self.instrs.len() > first + 1 {
-            self.drop_last_return(&mut run);
-        }
+        Self::drop_last_return(&mut run);
         if self.origins {
             self.call_refusal = self.call_refusal.or(match want {
                 Want::Value(_) | Want::Nothing => None,
@@ -19044,6 +19031,8 @@ mod origin_tests {
         for (name, holds) in [
             /* `Lower::keeps_returns` */
             ("a return kept where it stands", keeps_a_return(m)),
+            /* `Lower::drop_last_return` */
+            ("the place of the return that ends main", !keeps_a_return(m) && m.origin.contains(&ir::Origin::Return)),
             /* `Lower::constructed_operand` */
             ("a constructed matrix's local", m.locals.iter().any(|l| l.name == ir::MATRIX_OPERAND)),
             /* `ir::RetRun` */

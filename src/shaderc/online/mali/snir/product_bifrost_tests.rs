@@ -222,6 +222,39 @@ fn a_callee_s_return_ends_the_callee_only() {
         ("void g() { if (true) return; } void f() { g(); }", call, nothing),
         ("void g() { for (;;) { return; } } void f() { g(); g(); gl_FragColor = v; }", call, write),
         ("void g() { if (true) return; } void f() { if (u.x > 0.5) g(); gl_FragColor = v; }", call, write),
+        /* a callee that is only its return at the end of a body which drops
+         * a return of its own, main's or a callee's */
+        ("void f() { return; gl_FragColor = u; }", "gl_FragColor = u; f();", "gl_FragColor = u;"),
+        (
+            "void f() { return; gl_FragColor = u; }",
+            "gl_FragColor = u; if (u.x > 0.5) { f(); return; }",
+            "gl_FragColor = u;",
+        ),
+        (
+            "void f() { return; gl_FragColor = u; } void g() { if (u.y > 0.5) return; gl_FragColor = v; f(); }",
+            "gl_FragColor = u; g(); gl_FragColor.x = 0.25;",
+            "gl_FragColor = u; if (u.y <= 0.5) { gl_FragColor = v; } gl_FragColor.x = 0.25;",
+        ),
+        /* the condition's instructions ahead of an `if` that holds the
+         * return alone, last in the body */
+        ("void f() { float t = u.z; if (u.y <= 0.75) { return; } }", call, nothing),
+        (
+            "void f() { float t = u.z; if (u.y <= 0.75) { return; } } void g() { f(); gl_FragColor = v; }",
+            "gl_FragColor = u; g(); gl_FragColor.x = 0.25;",
+            write,
+        ),
+        (
+            "void f() { float t = u.z; if (u.y <= 0.75) { return; } } void g() { gl_FragColor = v; f(); }",
+            "gl_FragColor = u; g(); gl_FragColor.x = 0.25;",
+            write,
+        ),
+        (
+            "void f() { float t = u.z; if (u.y <= 0.75) { return; } } void g() { f(); }",
+            "gl_FragColor = u; g(); gl_FragColor.x = 0.25;",
+            nothing,
+        ),
+        /* bodies of one extent: the caller's is all of the callee's */
+        ("void f() { gl_FragColor = v; } void g() { f(); }", "gl_FragColor = u; g(); gl_FragColor.x = 0.25;", write),
         /* a function with a value */
         ("float f(float x) { if (true) { return x; } else { return 0.0; } }", value, lane),
         ("float f(float x) { if (OFF) return x; return 0.0; }", value, lane),

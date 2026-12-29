@@ -993,8 +993,8 @@ pub enum Origin {
     /// (Mesa 26.2.1 ast_to_hir.cpp:7402-7403, :7417-7419), apart from its
     /// body; the IR has them at the end of the body.
     LoopStep,
-    /// This constant, which nothing reads, is the place of the
-    /// [`Node::Return`] right after it: a node has no value number, and a
+    /// This constant, which nothing reads, is the place of a `return`, ahead
+    /// of its [`Node::Return`] (which the last one of a body goes without): a node has no value number, and a
     /// reader tells by the numbers which call's body an item is in (from_ir/
     /// cf.rs `group_calls`).
     Return,

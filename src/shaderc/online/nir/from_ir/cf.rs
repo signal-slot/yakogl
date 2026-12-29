@@ -471,7 +471,7 @@ fn group_calls<'a>(
     if bodies.is_empty() {
         return Ok(tree);
     }
-    let tree = group_list(tree, bodies, (0, u32::MAX), arena, 0)?;
+    let tree = group_list(tree, bodies, None, arena, 0)?;
     for (k, b) in bodies.iter().enumerate() {
         let (mut found, mut inside) = (0, 0);
         count_body(tree, k as u32, false, &mut found, &mut inside);
@@ -519,23 +519,31 @@ fn last_value(l: &L<'_>) -> Option<u32> {
     }
 }
 
-/// [`group_calls`] of a list inside the body `within` (all: `(0, MAX)`).
+/// [`group_calls`] of a list inside the body `within`, by its index (all:
+/// None).
 fn group_list<'a>(
     list: &'a [L<'a>],
     bodies: &[super::user_calls::Body],
-    within: (u32, u32),
+    within: Option<usize>,
     arena: &Arena<'a>,
     depth: u32,
 ) -> Result<&'a [L<'a>], PassError> {
     if depth > MAX_DEPTH {
         return Err(shape("control flow nested deeper than 64"));
     }
-    /* the outermost body under `within` that holds the value */
+    /* the outermost body under `within` that holds the value. The records
+     * are in the order the calls start in, so of two of one extent (a
+     * callee that is all of its caller's body) the later is the inner */
+    let outer = within.map(|k| (k, bodies[k].body, bodies[k].tail));
     let body_of = |v: u32| {
         bodies
             .iter()
             .enumerate()
-            .filter(|(_, b)| within.0 <= b.body && b.tail <= within.1 && (b.body, b.tail) != within)
+            .filter(|&(k, b)| {
+                outer.is_none_or(|(o, body, tail)| {
+                    body <= b.body && b.tail <= tail && ((b.body, b.tail) != (body, tail) || k > o)
+                })
+            })
             .filter(|(_, b)| (b.body..b.tail).contains(&v))
             .min_by_key(|(_, b)| b.body)
             .map(|(k, b)| (k as u32, *b))
@@ -572,8 +580,8 @@ fn group_list<'a>(
     let mut out = Rw::with_len(list, len);
     let mut i = 0;
     while i < list.len() {
-        if let Some((k, b, j)) = call_at(i) {
-            let inner = group_list(&list[i..=j], bodies, (b.body, b.tail), arena, depth + 1)?;
+        if let Some((k, _, j)) = call_at(i) {
+            let inner = group_list(&list[i..=j], bodies, Some(k as usize), arena, depth + 1)?;
             out.push(arena, L::Call { body: k, list: inner })?;
             i = j + 1;
             continue;
