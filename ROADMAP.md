@@ -250,22 +250,29 @@ Vivante one, selected by the one Cargo feature `vivante-imx8mn` (profile
 `GC7000UL_IMX8MN`, pinned by `tests/vivante_imx8mn_profile.rs`). The
 hardware differs from the i.MX8MP's GC7000UL in the ids and four feature bits
 the back end does not read; each difference and its evidence are in
-`docs/notes/imx8mn-gc-differences.md`, which also lists the behaviours still
-to be measured. The runner is `tools/board.sh imx8mn` (serial console only;
-`tools/board/imx8mn.sh`), the standalone boot is the i.MX 8M Nano section of
-`docs/standalone-boot.md`, and the display path is in
-`docs/notes/imx8mn-display-path.md`. The board's added target, which is the
-owner's: the final product's picture is 800x800 on Waveshare's round
-3.4-inch HDMI panel, through the board's one MIPI-DSI to ADV7535 HDMI output.
-The criterion above stays as it is for this board; the 800x800 picture is
-added to it. What holds now: the board's facts are recorded and the farm's
+`docs/notes/imx8mn-gc-differences.md`, which also records the lane and line
+behaviours as measured on the board; among what it still leaves to be read
+there are the GPU's own feature words for the vertex streams (section 4.2)
+and the 600 MHz clock's registers (section 6.4). The runner is
+`tools/board.sh imx8mn` (serial console only; `tools/board/imx8mn.sh`), the
+standalone boot is the i.MX 8M Nano section of `docs/standalone-boot.md`,
+and the display path is in `docs/notes/imx8mn-display-path.md`. Since
+2026-12-28 the first U-Boot that the board's SPL loads starts another image,
+a Zephyr program, when no key is sent
+(`tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7/`). The board's added
+target, which is the owner's: the final product's picture is 800x800 on
+Waveshare's round 3.4-inch HDMI panel, through the board's one MIPI-DSI to
+ADV7535 HDMI output. The criterion above stays as it is for this board; the
+800x800 picture is added to it. What holds now: the board's facts are recorded and the farm's
 access is complete from the farm; the GPU back end is selected by one Cargo
 feature; a standalone boot from the board's own eMMC has run (its slice);
 our image powers the GPU and the 800x800 offscreen read-back in `gl_test`
 passes against its reference; the display image comes up at 800x800 inside
 the HDMI frame, and the board sends the Waveshare panel's mode (their
-slices). What is open: one whole dEQP-GLES2 tree with 0 Fail, the three
-benchmarks (a glmark2 board run waits for a session), and the
+slices); one whole dEQP-GLES2 tree has run with no Fail
+(`tools/cts/log/2026-12-27-imx8mn-gles2-6a32cc26/`), and the family rules in
+`tools/cts/imx8mn-gles2-families/` name its not-pass cases. What is open: the
+three benchmarks (a glmark2 board run waits for a session), and the
 NanoKVM region compare of the 800x800 picture, since the NanoKVM loses
 capture on our signal while it keeps Linux's; the suspect is a difference
 in the signal, which `docs/notes/imx8mn-display-800x800.md` follows. Its
