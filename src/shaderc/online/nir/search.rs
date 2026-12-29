@@ -94,6 +94,9 @@ impl From<MaliError> for SearchError {
 
 type R<T> = Result<T, SearchError>;
 
+/// A set in `Search::set_rules` whose rules are not listed yet.
+const NO_RULES: u32 = u32::MAX;
+
 const IDENTITY: [u8; 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 
 fn oos<E>(_: E) -> SearchError {
@@ -133,6 +136,8 @@ fn op_matches(op: NirOp, sop: SearchOp) -> bool {
 struct Match {
     fp_math_ctrl: u8,
     comm_op_direction: u32,
+    /// The bits of `comm_op_direction` the try has read.
+    comm_ops_read: u32,
     variables_seen: u32,
     variables: [(DefId, [u8; 16]); MAX_VARIABLES],
 }
@@ -157,7 +162,11 @@ struct Search<'p, 'a> {
     worklist: AVec<'a, InstrId>,
     worklist_head: usize,
     automaton_worklist: AVec<'a, InstrId>,
-    candidates: AVec<'a, u16>,
+    /// The rules a set's instructions try, by set number: where they start in
+    /// `rules`, `NO_RULES` until an instruction asks.
+    set_rules: AVec<'a, u32>,
+    /// The lists: how many rules, then the rules.
+    rules: AVec<'a, u16>,
     fp: FpState<'a>,
     /// `numlsb_ht` (:862-867).
     numlsb: RangeHt<'a>,
@@ -183,15 +192,29 @@ pub fn nir_algebraic_impl(sh: &mut Shader, pass: &Pass) -> R<bool> {
         worklist: AVec::new(),
         worklist_head: 0,
         automaton_worklist: AVec::new(),
-        candidates: AVec::new(),
+        set_rules: AVec::new(),
+        rules: AVec::new(),
         fp: FpState::new(),
         numlsb: RangeHt::new(),
     };
     let r = s.run(sh);
-    let Search { states, sets, set_index, scratch_state, worklist, automaton_worklist, candidates, fp, numlsb, .. } = s;
+    let Search {
+        states,
+        sets,
+        set_index,
+        scratch_state,
+        worklist,
+        automaton_worklist,
+        set_rules,
+        rules,
+        fp,
+        numlsb,
+        ..
+    } = s;
     numlsb.release(sh);
     fp.release(arena);
-    candidates.release(arena);
+    rules.release(arena);
+    set_rules.release(arena);
     automaton_worklist.release(arena);
     worklist.release(arena);
     scratch_state.release(arena);
@@ -429,6 +452,41 @@ impl<'p, 'a> Search<'p, 'a> {
 
     // ---- matching ----
 
+    /// The rules of set `n`, in Mesa's order and of this stage, as a range of
+    /// `rules`. They are the set's alone, so the many instructions that share
+    /// a set list them once (nir_algebraic.py numbers a state's transforms
+    /// when it writes the table).
+    fn rules_of(&mut self, a: &Arena<'a>, n: usize) -> R<(usize, usize)> {
+        while self.set_rules.len() <= n {
+            self.set_rules.push(a, NO_RULES).map_err(oos)?;
+        }
+        if self.set_rules[n] == NO_RULES {
+            let at = self.rules.len();
+            self.rules.push(a, 0).map_err(oos)?;
+            for x in 0..self.words {
+                let mut bits = self.sets[n * self.words + x];
+                if x == 0 {
+                    bits |= 1;
+                }
+                while bits != 0 {
+                    let id = x * 64 + bits.trailing_zeros() as usize;
+                    bits &= bits - 1;
+                    for &r in self.pass.item_rules[id] {
+                        if self.pass.rules[r as usize].stages & self.stage != 0 {
+                            self.rules.push(a, r).map_err(oos)?;
+                        }
+                    }
+                }
+            }
+            /* nir_algebraic.py visits a state's patterns sorted */
+            self.rules.as_mut_slice()[at + 1..].sort_unstable();
+            self.rules[at] = (self.rules.len() - at - 1) as u16;
+            self.set_rules[n] = at as u32;
+        }
+        let first = self.set_rules[n] as usize + 1;
+        Ok((first, first + self.rules[first - 1] as usize))
+    }
+
     /// `nir_algebraic_instr` (:807-839): the rules of `i`'s state, in
     /// Mesa's order, until one replaces it.
     fn algebraic_instr(&mut self, sh: &mut Shader<'_, 'a>, i: InstrId) -> R<bool> {
@@ -436,28 +494,19 @@ impl<'p, 'a> Search<'p, 'a> {
             return Ok(false);
         }
         let d = sh.instr(i).def.0 as usize;
-        while self.candidates.pop().is_some() {}
-        for x in 0..self.words {
-            let mut bits = self.set_of(d)[x];
-            if x == 0 {
-                bits |= 1;
-            }
-            while bits != 0 {
-                let id = x * 64 + bits.trailing_zeros() as usize;
-                bits &= bits - 1;
-                for &r in self.pass.item_rules[id] {
-                    self.candidates.push(sh.arena, r).map_err(oos)?;
-                }
-            }
-        }
-        /* nir_algebraic.py visits a state's patterns sorted */
-        self.candidates.as_mut_slice().sort_unstable();
-        for k in 0..self.candidates.len() {
-            let rule = &self.pass.rules[self.candidates[k] as usize];
-            if rule.stages & self.stage == 0 {
-                continue;
-            }
-            if self.replace_instr(sh, i, rule.search, rule.replace, rule.comm_exprs)? {
+        let set = self.states.as_slice().get(d).copied().unwrap_or(0) as usize;
+        let (first, last) = self.rules_of(sh.arena, set)?;
+        /* `variables_seen` says which entries of `variables` a try wrote */
+        let mut m = Match {
+            fp_math_ctrl: 0,
+            comm_op_direction: 0,
+            comm_ops_read: 0,
+            variables_seen: 0,
+            variables: [(DefId::NONE, [0; 16]); MAX_VARIABLES],
+        };
+        for k in first..last {
+            let rule = &self.pass.rules[self.rules[k] as usize];
+            if self.replace_instr(sh, i, rule.search, rule.replace, rule.comm_exprs, &mut m)? {
                 self.fp.invalidate();
                 core::mem::take(&mut self.numlsb).release(sh);
                 return Ok(true);
@@ -524,9 +573,7 @@ impl<'p, 'a> Search<'p, 'a> {
                     return Ok(vd == d && vs[..num_components] == new_swizzle[..num_components]);
                 }
                 m.variables_seen |= 1 << var;
-                let mut swz = [0u8; 16];
-                swz[..num_components].copy_from_slice(&new_swizzle[..num_components]);
-                m.variables[var] = (d, swz);
+                m.variables[var] = (d, new_swizzle);
                 Ok(true)
             }
             Node::Float { value, .. } => {
@@ -615,8 +662,12 @@ impl<'p, 'a> Search<'p, 'a> {
         } else if info.output_size != 0 && swizzle[..num_components] != IDENTITY[..num_components] {
             return Ok(false);
         }
-        let flip =
-            if comm >= 0 && (comm as u8) < MAX_COMM_OPS { (m.comm_op_direction >> comm) as usize & 1 } else { 0 };
+        let flip = if comm >= 0 && (comm as u8) < MAX_COMM_OPS {
+            m.comm_ops_read |= 1 << comm;
+            (m.comm_op_direction >> comm) as usize & 1
+        } else {
+            0
+        };
         for i in 0..info.num_inputs as usize {
             /* a constant second source is checked first */
             let src_idx = if i < 2 { i ^ src1_const as usize } else { i };
@@ -928,21 +979,22 @@ impl<'p, 'a> Search<'p, 'a> {
         search: u16,
         replace: u16,
         comm_exprs: u8,
+        m: &mut Match,
     ) -> R<bool> {
         let d = sh.instr(instr).def;
         let (comps, bits) = (sh.def(d).comps, sh.def(d).bits);
-        let mut m = Match {
-            fp_math_ctrl: 0,
-            comm_op_direction: 0,
-            variables_seen: 0,
-            variables: [(DefId::NONE, [0; 16]); MAX_VARIABLES],
-        };
         let mut found = false;
         for comb in 0..1u32 << comm_exprs.min(MAX_COMM_OPS) {
+            /* the last try failed on the source orders it read: the same
+             * orders fail again, whatever the others are */
+            if comb != 0 && (comb ^ m.comm_op_direction) & m.comm_ops_read == 0 {
+                continue;
+            }
             m.comm_op_direction = comb;
+            m.comm_ops_read = 0;
             m.fp_math_ctrl = fp::FAST_MATH;
             m.variables_seen = 0;
-            if self.match_expression(sh, search, instr, comps as usize, &IDENTITY, &mut m)? {
+            if self.match_expression(sh, search, instr, comps as usize, &IDENTITY, m)? {
                 found = true;
                 break;
             }
@@ -962,7 +1014,7 @@ impl<'p, 'a> Search<'p, 'a> {
             _ => Cursor::BeforeInstr(instr),
         };
 
-        let (vd, vswz) = self.construct_value(sh, replace, comps, bits, &m, &mut cursor)?;
+        let (vd, vswz) = self.construct_value(sh, replace, comps, bits, m, &mut cursor)?;
 
         /* nir_def_rewrite_uses_with_alu_src (nir_builder.c:428-456) */
         let trivial = sh.def(vd).comps == comps && vswz[..comps as usize] == IDENTITY[..comps as usize];
