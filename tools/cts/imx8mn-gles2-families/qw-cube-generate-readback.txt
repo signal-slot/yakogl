@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# qw-cube-generate-readback: an i.MX 8M Nano EVK (GC7000UL rev 0x6203,
+# vivante-imx8mn) dEQP-GLES2 cause family (tools/cts/slices.py families), from
+# the first whole tree, 2026-12-27-imx8mn-gles2-6a32cc26.
+#
+# Kind: a quality verdict, not a Fail; cause not found yet. QualityWarning
+# "Low-quality method used" (es2fTextureMipmapTests.cpp
+# TextureCubeGenMipmapCase, gluTextureTestUtil.cpp compareGenMipmapResult for
+# a cube): some level N > 0 of some face, read back by drawing it, matches
+# neither the bilinear nor the box filter of level N-1 read back the same way,
+# but every pixel lies inside its neighbourhood of N-1 (the "very lenient"
+# check). Level 0 matches; no pixel is completely wrong.
+# Where dEQP decides: each face of each level is drawn as one quad at the
+# level's size with GL_NEAREST_MIPMAP_NEAREST, GL_NEAREST and
+# GL_CLAMP_TO_EDGE, at a RandomViewport seeded by the case name, then read
+# with glReadPixels.
+# Ruled out:
+# - the chain itself: a cube chain is not drawn on the GPU (src/vivante/mipmap.rs
+#   chain_gpu refuses anything but a one-layer 2D RGBA8 texture), so the GL
+#   core's CPU box filter makes it (src/gl/texture.rs glGenerateMipmap), the
+#   same filter that makes every texture.mipmap.2d.generate chain of these
+#   formats, and those all pass on this board and on the X2;
+# - GL_GENERATE_MIPMAP_HINT: the core stores it (src/gl/state.rs) and the
+#   chain does not read it, so *_fastest and *_nicest build the same bytes;
+#   yet l8_nicest and la88_nicest pass where l8_fastest and la88_fastest do
+#   not, on every X2 gles2/gles3 slice and on this one. The two names differ
+#   only in the RandomViewport position, so the verdict depends on where the
+#   quad lands, which points at the cube readback (cube face coordinate or
+#   level selection per pixel), not at the chain;
+# - seamless cube filtering (b7f131b85, in this image): the readback samples
+#   with NEAREST filters, where a seamless footprint changes nothing;
+# - a flake: the same names, the same two passes, on every X2 slice from
+#   2026-12-09-x2-gles2-6b7e19ee to 2026-12-24-x2-gles2-d5fbcede-a.
+# X2: the same names and message (tools/cts/log/2026-12-24-x2-gles2-d5fbcede-a,
+# measured on the Armadillo-X2); the GLES3 tree's mipmap.cube.generate names
+# give the same pattern (tools/cts/log/2026-12-23-x2-gles3-69b037b9-x2rerun).
+# Issue: #24 (the GC7000UL cause), #7 (this board).
+dEQP-GLES2.functional.texture.mipmap.cube.generate.*	^Low-quality method used$
