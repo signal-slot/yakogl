@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2014 The Android Open Source Project
 //! dEQP-GLES3 functional.shaders.random.all_features.vertex.28 on the
-//! PowerVR (plan #337, issue #313): a uniform-value variant (issue #29236)
-//! keeps the attribute registers of the program it was made from.
+//! PowerVR (plan #337): a uniform-value variant (issue #29236) keeps the
+//! attribute registers of the program it was made from. 46805d036 added the
+//! variants and with them this regression; f58b2c137 fixed it.
 //!
 //! The case's vertex shader branches on `m >= l` with `l` a uniform, so the
 //! GL core draws it with the shader compiled again for `l`'s value
