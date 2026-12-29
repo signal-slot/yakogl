@@ -92,10 +92,13 @@ fn a_comparison_of_a_built_in_preserves_infinities() {
 }
 
 /// A function whose body starts with a loop, called where the block has no
-/// instruction yet: an operand of `&&` or `||`, a side of `?:`.
+/// instruction yet: an operand of `&&` or `||`, a side of `?:`, after an
+/// `if`, first in a branch.
 ///
-/// Revert check: `moved` (nir/from_ir/user_calls.rs) giving `top` back; the
-/// pairs are then refused.
+/// Revert check: `moved` (nir/from_ir/user_calls.rs) giving `top` back, and
+/// the pairs are refused; `call_body` comparing `after` with `top` instead
+/// of `at`, and the statements after a call whose body also ends with a loop
+/// (`after_if`, `bounds`, `branch`) come out in front of it.
 #[test]
 fn a_call_that_starts_with_a_loop_keeps_its_place() {
     pairs_are_mesa_s("call_loop");

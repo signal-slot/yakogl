@@ -2456,9 +2456,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.early = outer_early;
         r?;
         let after = self.b.cursor;
-        self.b.cursor = self.moved(top, before);
+        let at = self.moved(top, before);
+        self.b.cursor = at;
         self.initializers_of(body + 1)?;
-        if after != top {
+        /* against `at`, not `top`: a body that also ends with an `if` or a
+         * loop leaves `after` at `top`, behind the split */
+        if after != at {
             self.b.cursor = after;
         }
         Ok(())

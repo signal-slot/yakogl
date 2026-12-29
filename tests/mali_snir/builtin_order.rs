@@ -87,7 +87,9 @@ fn a_comparison_of_a_built_in_preserves_infinities() {
 }
 
 /// A function whose body starts with a loop, called where the block has no
-/// instruction yet: an operand of `&&` or `||`, a side of `?:`.
+/// instruction yet: an operand of `&&` or `||`, a side of `?:`, after an
+/// `if`, first in a branch. In the last two the body ends with a loop as well
+/// and statements follow the call.
 #[test]
 fn a_call_that_starts_with_a_loop_keeps_its_place() {
     programs_are_mesa_s("call_loop");
