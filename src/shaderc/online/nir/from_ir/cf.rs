@@ -141,7 +141,10 @@ pub(super) enum L<'a> {
     /// A `return` before the end of `main` or of the shader's own function
     /// ([`Node::Return`]), an `ir_return`; after
     /// `do_lower_jumps`, `nir_lower_returns` takes it ([`lower_returns`]).
-    Return,
+    /// The value: the return's place ([`Origin::Return`]), by which
+    /// [`group_calls`] tells the body it is in; None for a jump of a pass
+    /// after that.
+    Return(Option<u32>),
     /// `nir_lower_returns`' `return = true` of the innermost call body
     /// (nir_lower_returns.c:225-232, [`lower_returns`]).
     RetSet,
@@ -239,12 +242,9 @@ fn same(a: &L<'_>, b: &L<'_>) -> bool {
             L::Loop { body: b0, cont: c0, do_while: d0, flag: f0 },
             L::Loop { body: b1, cont: c1, do_while: d1, flag: f1 },
         ) => list(b0, b1) && list(c0, c1) && d0 == d1 && f0 == f1,
-        (L::Break, L::Break)
-        | (L::Continue, L::Continue)
-        | (L::Return, L::Return)
-        | (L::RetSet, L::RetSet)
-        | (L::JumpFlag, L::JumpFlag) => true,
+        (L::Break, L::Break) | (L::Continue, L::Continue) | (L::RetSet, L::RetSet) | (L::JumpFlag, L::JumpFlag) => true,
         (L::SetFlag(x), L::SetFlag(y)) => x == y,
+        (L::Return(x), L::Return(y)) => x == y,
         (L::Select { v: v0, sel: s0, then_: t0, else_: e0 }, L::Select { v: v1, sel: s1, then_: t1, else_: e1 }) => {
             v0 == v1 && core::ptr::eq(s0, s1) && list(t0, t1) && list(e0, e1)
         }
@@ -339,7 +339,7 @@ pub(super) fn sets_return(list: &[L<'_>]) -> bool {
 /// A return of the body (not of a nested call's) under `list`.
 fn has_return(list: &[L<'_>]) -> bool {
     list.iter().any(|l| match *l {
-        L::Return => true,
+        L::Return(_) => true,
         L::If { then_, else_, .. } | L::Select { then_, else_, .. } => has_return(then_) || has_return(else_),
         L::Loop { body, cont, .. } => has_return(body) || has_return(cont),
         _ => false,
@@ -396,7 +396,7 @@ fn returns_in_list<'a>(
     for k in (0..list.len()).rev() {
         let item = list[k];
         match item {
-            L::Return => {
+            L::Return(_) => {
                 if !tail.is_empty() {
                     return Err(shape("a return do_lower_jumps leaves before the end of its block"));
                 }
@@ -494,12 +494,13 @@ fn first_value(l: &L<'_>) -> Option<u32> {
     let min = |x: &[L<'_>]| x.iter().filter_map(first_value).min();
     match *l {
         L::Instr(i) => Some(i),
+        L::Return(v) => v,
         L::If { then_, else_, .. } | L::Select { then_, else_, .. } => {
             [min(then_), min(else_)].into_iter().flatten().min()
         }
         L::Loop { body, cont, .. } => [min(body), min(cont)].into_iter().flatten().min(),
         L::Call { list, .. } => min(list),
-        L::Break | L::Continue | L::SetFlag(_) | L::Return | L::RetSet | L::JumpFlag => None,
+        L::Break | L::Continue | L::SetFlag(_) | L::RetSet | L::JumpFlag => None,
     }
 }
 
@@ -508,12 +509,13 @@ fn last_value(l: &L<'_>) -> Option<u32> {
     let max = |x: &[L<'_>]| x.iter().filter_map(last_value).max();
     match *l {
         L::Instr(i) => Some(i),
+        L::Return(v) => v,
         L::If { then_, else_, .. } | L::Select { then_, else_, .. } => {
             [max(then_), max(else_)].into_iter().flatten().max()
         }
         L::Loop { body, cont, .. } => [max(body), max(cont)].into_iter().flatten().max(),
         L::Call { list, .. } => max(list),
-        L::Break | L::Continue | L::SetFlag(_) | L::Return | L::RetSet | L::JumpFlag => None,
+        L::Break | L::Continue | L::SetFlag(_) | L::RetSet | L::JumpFlag => None,
     }
 }
 
@@ -620,7 +622,7 @@ fn count_body(list: &[L<'_>], k: u32, under: bool, found: &mut u32, inside: &mut
                 *found += u32::from(body == k);
                 count_body(list, k, under || body == k, found, inside);
             }
-            L::Break | L::Continue | L::SetFlag(_) | L::Return | L::RetSet | L::JumpFlag => {}
+            L::Break | L::Continue | L::SetFlag(_) | L::Return(_) | L::RetSet | L::JumpFlag => {}
         }
     }
 }
@@ -635,7 +637,7 @@ fn count_range(list: &[L<'_>], lo: u32, hi: u32) -> u32 {
             }
             L::Loop { body, cont, .. } => count_range(body, lo, hi) + count_range(cont, lo, hi),
             L::Call { list, .. } => count_range(list, lo, hi),
-            L::Break | L::Continue | L::SetFlag(_) | L::Return | L::RetSet | L::JumpFlag => 0,
+            L::Break | L::Continue | L::SetFlag(_) | L::Return(_) | L::RetSet | L::JumpFlag => 0,
         })
         .sum()
 }
@@ -797,7 +799,13 @@ fn shape_list<'a>(
                 out.push(arena, L::Continue).map_err(oom)?;
             }
             /* where it stands in the source (lower.rs `keeps_returns`) */
-            Node::Return => out.push(arena, L::Return).map_err(oom)?,
+            Node::Return => {
+                let place = match k.checked_sub(1).map(|k| nodes[k]) {
+                    Some(Node::Instr(i)) if m.origin_of(ValueId(i.0)) == Some(Origin::Return) => Some(i.0),
+                    _ => None,
+                };
+                out.push(arena, L::Return(place)).map_err(oom)?;
+            }
         }
     }
     // SAFETY: nothing refers to `starts` any more.
@@ -1079,7 +1087,7 @@ fn steps_of<'a>(m: &Module<'_>, list: &[L<'_>], out: &mut AVec<'a, Step>, arena:
                 out.push(arena, Step::Edge).map_err(oom)?;
             }
             /* a jump ends a basic block (ir_basic_block.cpp:47-90) */
-            L::Break | L::Continue | L::Return => out.push(arena, Step::Edge).map_err(oom)?,
+            L::Break | L::Continue | L::Return(_) => out.push(arena, Step::Edge).map_err(oom)?,
             /* made by lower_jumps and nir_lower_returns, after the
              * grafting */
             L::SetFlag(_) | L::RetSet | L::JumpFlag => {}
@@ -1131,7 +1139,7 @@ fn mark_list(m: &Module<'_>, list: &[L<'_>], marks: &mut [u8], depth: u32) -> Re
     }
     for l in list {
         match *l {
-            L::Instr(_) | L::Break | L::Continue | L::SetFlag(_) | L::Return | L::RetSet | L::JumpFlag => {}
+            L::Instr(_) | L::Break | L::Continue | L::SetFlag(_) | L::Return(_) | L::RetSet | L::JumpFlag => {}
             L::If { cond, then_, else_ } => {
                 mark_condition(m, cond, marks)?;
                 mark_list(m, then_, marks, depth + 1)?;
@@ -1534,7 +1542,7 @@ fn defer_conds_of(
                 defer_conds_of(m, uses, chain, steps, list, selects, depth + 1)?;
                 continue;
             }
-            L::Instr(_) | L::Break | L::Continue | L::SetFlag(_) | L::Return | L::RetSet | L::JumpFlag => continue,
+            L::Instr(_) | L::Break | L::Continue | L::SetFlag(_) | L::Return(_) | L::RetSet | L::JumpFlag => continue,
         };
         for x in lists {
             defer_conds_of(m, uses, chain, steps, x, selects, depth + 1)?;
@@ -1626,7 +1634,7 @@ pub(super) fn lower_jumps<'a>(tree: &'a [L<'a>], arena: &Arena<'a>) -> Result<&'
     /* a void function's return at its end goes (`visit(ir_function_
      * signature)`, :795-805): a constant `if` that returns, taken */
     let body = match body.split_last() {
-        Some((L::Return, rest)) => rest,
+        Some((L::Return(_), rest)) => rest,
         _ => body,
     };
     /* nir_lower_returns of main, as of a callee */
@@ -1681,7 +1689,7 @@ fn lower_list<'a>(
             /* visit(ir_return) (:281-298): what follows is dead; no
              * lowering of a return here (`get_jump_strength`, :287-297,
              * has none), nir_lower_returns takes it */
-            L::Return => {
+            L::Return(_) => {
                 out.push(arena, l)?;
                 rec.min = Strength::Return;
                 break;
@@ -1711,7 +1719,7 @@ fn lower_list<'a>(
                  * nir_jump_return): nir_lower_continue_constructs' jump
                  * flag at its head, ahead of the execute flag's store, and
                  * no continue construct ([`L::JumpFlag`]) */
-                let (b, cont) = if matches!(b.last(), Some(L::Return)) {
+                let (b, cont) = if matches!(b.last(), Some(L::Return(_))) {
                     (cons(arena, &[L::JumpFlag], b)?, &[][..])
                 } else {
                     (b, cont)
@@ -2092,7 +2100,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 L::SetFlag(b) => self.set_flag(b)?,
                 L::RetSet => self.return_flag(true)?,
                 L::JumpFlag => return Err(shape("a jump flag away from its loop's head")),
-                L::Return => return Err(shape("a return nir_lower_returns leaves (not built)")),
+                L::Return(_) => return Err(shape("a return nir_lower_returns leaves (not built)")),
                 L::Select { v, sel, then_, else_ } => self.select_if(v, *sel, then_, else_)?,
                 L::Call { body, list } => self.call_body(body, list)?,
             }
