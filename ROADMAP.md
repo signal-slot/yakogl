@@ -250,9 +250,10 @@ Vivante one, selected by the one Cargo feature `vivante-imx8mn` (profile
 `GC7000UL_IMX8MN`, pinned by `tests/vivante_imx8mn_profile.rs`). The
 hardware differs from the i.MX8MP's GC7000UL in the ids and four feature bits
 the back end does not read; each difference and its evidence are in
-`docs/notes/imx8mn-gc-differences.md`, which also lists the behaviours still
-to be measured. The runner is `tools/board.sh imx8mn` (serial console only;
-`tools/board/imx8mn.sh`), the standalone boot is the i.MX 8M Nano section of
+`docs/notes/imx8mn-gc-differences.md`, which also records the lane and line
+behaviours as measured on the board and leaves one thing there to be read, the
+GPU's own feature words for the vertex streams. The runner is
+`tools/board.sh imx8mn` (serial console only; `tools/board/imx8mn.sh`), the standalone boot is the i.MX 8M Nano section of
 `docs/standalone-boot.md`, and the display path is in
 `docs/notes/imx8mn-display-path.md`. The board's added target, which is the
 owner's: the final product's picture is 800x800 on Waveshare's round
@@ -264,7 +265,11 @@ feature; a standalone boot from the board's own eMMC has run (its slice);
 our image powers the GPU and the 800x800 offscreen read-back in `gl_test`
 passes against its reference; the display image comes up at 800x800 inside
 the HDMI frame, and the board sends the Waveshare panel's mode (their
-slices). What is open: one whole dEQP-GLES2 tree with 0 Fail, the three
+slices); and one whole dEQP-GLES2 tree has run on the board with 0 Fail (the
+slice `tools/cts/log/2026-12-27-imx8mn-gles2-6a32cc26/`), its not-pass cases
+named by the family rules under `tools/cts/imx8mn-gles2-families/`. Since
+2026-12-28 the board's own boot chain starts another image from SPL at power-on
+(`tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7/`). What is open: the three
 benchmarks (a glmark2 board run waits for a session), and the
 NanoKVM region compare of the 800x800 picture, since the NanoKVM loses
 capture on our signal while it keeps Linux's; the suspect is a difference
@@ -273,9 +278,8 @@ findings so far (the panel's timing, the path's mode limits, what the HDMI
 path accepted on the board) are there, the GPU facts in
 `docs/notes/pre-study-imx8mn-evk.md` and `docs/notes/imx8mn-gc-differences.md`.
 The slices are the record, not this text: `python3 -I tools/cts/slices.py
-state --board imx8mn`. Stage 5 is not claimed for this board until its
-standalone boot, one whole dEQP-GLES2 tree with 0 Fail, the three
-benchmarks and the 800x800 picture each have their slice.
+state --board imx8mn`. Stage 5 is not claimed for this board until the three
+benchmarks and the 800x800 picture each have their slice too.
 
 The other candidate boards (#321, #327, #332, #336, #341) are issues only;
 the tree holds no board record for them.
