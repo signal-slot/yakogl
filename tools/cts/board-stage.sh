@@ -17,7 +17,7 @@
 #   tools/cts/board-stage.sh imx8mn common    the i.MX 8M Nano EVK's gl_test and glmark2 images (build only)
 #   tools/cts/board-stage.sh imx8mn deqp      the i.MX 8M Nano EVK's dEQP-GLES2 tree image (build only)
 #   tools/cts/board-stage.sh imx8mn display   the i.MX 8M Nano EVK's imx8mn_display800 image (800x800 inside HDMI; build only)
-#   tools/cts/board-stage.sh stm32mp257f-dk common   the STM32MP257F-DK's gl_test image (build only)
+#   tools/cts/board-stage.sh stm32mp257f-dk common   the STM32MP257F-DK's gl_test and glmark2 images (build only)
 #   tools/cts/board-stage.sh stm32mp257f-dk deqp     the STM32MP257F-DK's dEQP-GLES2 tree image (build only)
 #   tools/cts/board-stage.sh pi5 common   the Raspberry Pi 5's gl_test image (GT), built and run
 #   tools/cts/board-stage.sh pi5 deqp     the Pi 5's dEQP-GLES2 images (tools/cts/pi5-full-tree.txt), built and run
@@ -67,8 +67,18 @@
 # (the runner refuses an image without it). The image ends at
 # build/common/stm32mp257f-dk-<sha8>/zephyr/zephyr.bin (log: the same name with
 # .log); running it is `tools/board-stm32mp2.sh run`, a board step held by a
-# runner. ms4 and gles3 are refused (exit 2). The dependency layout is the imx8mp
-# one without IMX8MP_OUT and GLMARK2_SRC: the three entries every image needs.
+# runner. `common` then builds driver/samples/zephyr/glmark2 for the same board
+# (boards/stm32mp257f_dk_*, needs GLMARK2_SRC) with -DYAKOGL_WERROR=ON and
+# -DCONFIG_GLMARK2_SIZE="800x600" (ROADMAP.md stage 2 measures at 800x600; the
+# board conf's own size is not used), the default scene list, no knob
+# (docs/notes/stm32mp257f-dk-glmark2.md section 2), with the same marker check,
+# to build/common/stm32mp257f-dk-glmark2-<sha8>/zephyr/zephyr.bin (log: the same
+# name with .log). Both images of `common` must lie inside the runner's load
+# window 0xa0000000..0xb0000000 (readelf of zephyr.elf), else exit 2. Running the
+# glmark2 image is one one-shot of RUN_BOUND=960: `tools/board.sh
+# stm32mp257f-dk run`, never this stage's. ms4 and gles3 are refused (exit 2).
+# The dependency layout is the imx8mp one without IMX8MP_OUT: the three entries
+# every image needs, and for `common` GLMARK2_SRC.
 # `deqp` builds driver/samples/zephyr/deqp for the same board with the whole
 # dEQP-GLES2 table (tools/cts/imx8mp-full-tree.txt, 29 rows, one image, the
 # x2 deqp shape) to build/deqp/stm32mp257f-dk-<sha8>/zephyr/zephyr.bin (log:
@@ -303,9 +313,8 @@ clear_stale_once() {
 # one per line. Read from what the builders take from the environment:
 #   every image   the west workspace (cts-build-zephyr.sh, common-images.sh)
 #   glmark2       (imx8mn only) the glmark2 source, and nothing else beyond the workspace and IMX8MP_OUT
-#   common        the glmark2 source (common-images.sh, and board x2's glmark2 image; not the DK:
-#                 glmark2 has no image for either, they build gl_test alone; not
-#                 pi5 unless PI5_COMMON_GM=1: GM is its named gap)
+#   common        the glmark2 source (common-images.sh, and the glmark2 images of x2, imx8mn and
+#                 the DK; not pi5 unless PI5_COMMON_GM=1: GM is its named gap)
 #   am62p         the PowerVR firmware header (copied below, never committed)
 #   imx8mp        IMX8MP_OUT, the image directory of imx8mp-env.sh (board x2
 #                 uses the same layout: its images go to $IMX8MP_OUT/x2/; not
@@ -319,7 +328,7 @@ clear_stale_once() {
 needed_deps() {
     local layout=$1 what=$2 board=${3:-}
     printf '%s\n' ZEPHYR_WS WEST_VENV ZEPHYR_SDK_INSTALL_DIR
-    [ "$what" = common ] && [ "$board" != stm32mp257f-dk ] &&
+    [ "$what" = common ] &&
         { [ "$board" != pi5 ] || [ "${PI5_COMMON_GM:-0}" = 1 ]; } && echo GLMARK2_SRC
     [ "$what" = glmark2 ] && echo GLMARK2_SRC
     # display (imx8mn only): the sample needs the workspace, the SDK and the output directory, no source tree
@@ -397,7 +406,7 @@ stm32mp257f-dk) layout=imx8mp key=DK ;;   # the three zephyr entries only (neede
 *) usage ;;
 esac
 if [ "$board" = stm32mp257f-dk ]; then
-    case "$what" in common | deqp) ;; *) die "$what is not staged for the stm32mp257f-dk: only 'common' (its gl_test image) and 'deqp' (its dEQP-GLES2 tree image), both build only; ms4 and gles3 are not its sets" ;; esac
+    case "$what" in common | deqp) ;; *) die "$what is not staged for the stm32mp257f-dk: only 'common' (its gl_test and glmark2 images) and 'deqp' (its dEQP-GLES2 tree image), both build only; ms4 and gles3 are not its sets" ;; esac
 fi
 if [ "$board" = imx8mn ]; then
     case "$what" in common | deqp | glmark2 | display) ;; *) die "$what is not staged for the imx8mn: only 'common' (its gl_test and glmark2 images), 'glmark2' (its glmark2 image alone), 'display' (its imx8mn_display800 image) and 'deqp' (its dEQP-GLES2 tree image), all build only; ms4 and gles3 are not its sets yet" ;; esac
@@ -640,13 +649,17 @@ if [ "$board" = imx8mn ] && [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
     exit 0
 fi
 
-# stm32mp257f-dk common: the build command, before the layout is read
+# stm32mp257f-dk: the build commands, before the layout is read (common: gl_test,
+# then the glmark2 image of DK_GM_*)
 DK_BUILD=build/common/stm32mp257f-dk-$H8
 DK_ARGS=(-DYAKOGL_WERROR=ON -DCONFIG_GL_TEST_MP2_SET_HEAD=y)
 DK_SAMPLE=gl_test
 DK_STAGE1=${DEQP_STAGE1_DK:-}
 DK_BIN_MAX=$((34 * 1024 * 1024))   # bootfs's free space (tools/board-stm32mp2.sh header)
 DK_WIN_LO=$((0xa0000000)) DK_WIN_HI=$((0xb0000000))   # the runner's load window
+DK_GM_BUILD=build/common/stm32mp257f-dk-glmark2-$H8
+DK_GM_ARGS=(-DYAKOGL_WERROR=ON '-DCONFIG_GLMARK2_SIZE="800x600"')   # GLMARK2_SRC joins it once known
+dk_run_line() { echo "board-stage.sh: run it as one one-shot: RUN_BOUND=960 tools/board.sh stm32mp257f-dk run $DK_GM_BUILD/zephyr/zephyr.bin <logdir>"; }
 if [ "$board" = stm32mp257f-dk ] && [ "$what" = deqp ]; then
     DK_BUILD=build/deqp/stm32mp257f-dk-$H8
     DK_SAMPLE=deqp
@@ -662,6 +675,13 @@ if [ "$board" = stm32mp257f-dk ] && [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
     echo "board-stage.sh\$ west build -p always -b stm32mp257f_dk/stm32mp257fxx/a35 -d $DK_BUILD driver/samples/zephyr/$DK_SAMPLE -- -DZEPHYR_MODULES=<modules> -DYAKOGL_DIR=\$PWD ${DK_ARGS[*]}"
     echo "  -> $DK_BUILD/zephyr/zephyr.bin (arms OP-TEE's watchdog: \"gc_wdog_arm: armed\")"
     [ "$what" = deqp ] && echo "  limits: zephyr.bin <= $DK_BIN_MAX bytes (bootfs), footprint inside $(printf '0x%x..0x%x' $DK_WIN_LO $DK_WIN_HI) (exit 2 when broken)"
+    if [ "$what" = common ]; then
+        echo "board-stage.sh: stm32mp257f-dk common builds the gl_test and the glmark2 image (800x600, 33 scenes; needs GLMARK2_SRC)"
+        echo "board-stage.sh\$ west build -p always -b stm32mp257f_dk/stm32mp257fxx/a35 -d $DK_GM_BUILD driver/samples/zephyr/glmark2 -- -DZEPHYR_MODULES=<modules> -DYAKOGL_DIR=\$PWD -DGLMARK2_SRC=\$GLMARK2_SRC ${DK_GM_ARGS[*]}"
+        echo "  -> $DK_GM_BUILD/zephyr/zephyr.bin (arms OP-TEE's watchdog: \"gc_wdog_arm: armed\")"
+        echo "  limits: both images' footprint inside $(printf '0x%x..0x%x' $DK_WIN_LO $DK_WIN_HI) (exit 2 when broken)"
+        dk_run_line
+    fi
     exit 0
 fi
 
@@ -774,12 +794,17 @@ dk_build() {
 # dk_limits: the built image against the runner's limits (tools/board-stm32mp2.sh
 # header); the first one it breaks is named and stops the stage with exit 2.
 dk_limits() {
-    local bin=$DK_BUILD/zephyr/zephyr.bin elf=$DK_BUILD/zephyr/zephyr.elf size lo hi
+    local bin=$DK_BUILD/zephyr/zephyr.bin size
     size=$(stat -c %s "$bin")
     echo "board-stage.sh: DK image: $size bytes (limit $DK_BIN_MAX: bootfs's free space)"
     [ "$size" -le "$DK_BIN_MAX" ] ||
         die "DK dEQP image does not fit: $bin is $size bytes, over bootfs's free space of $DK_BIN_MAX (tools/board-stm32mp2.sh)"
-    [ -f "$elf" ] || die "DK dEQP build wrote no $elf: the footprint cannot be checked against the runner's window" 1
+    dk_window
+}
+# dk_window: the built image's allocated sections inside the runner's load window.
+dk_window() {
+    local elf=$DK_BUILD/zephyr/zephyr.elf lo hi
+    [ -f "$elf" ] || die "DK $DK_SAMPLE build wrote no $elf: the footprint cannot be checked against the runner's window" 1
     # allocated sections: start of the lowest, end of the highest (the heap is noinit, in the footprint)
     local n name type addr off len es flags a e
     lo=$((1 << 62)) hi=0
@@ -791,11 +816,11 @@ dk_limits() {
         [ "$a" -ge "$lo" ] || lo=$a
         [ "$e" -le "$hi" ] || hi=$e
     done < <(readelf -SW "$elf" | sed 's/\[ */[/')
-    [ "$hi" -gt 0 ] || die "DK dEQP build: no allocated section in $elf" 1
+    [ "$hi" -gt 0 ] || die "DK $DK_SAMPLE build: no allocated section in $elf" 1
     printf 'board-stage.sh: DK footprint: 0x%x..0x%x, %d MiB (runner window 0x%x..0x%x)\n' \
         "$lo" "$hi" $(((hi - lo) >> 20)) "$DK_WIN_LO" "$DK_WIN_HI"
     if [ "$lo" -lt "$DK_WIN_LO" ] || [ "$hi" -gt "$DK_WIN_HI" ]; then
-        die "DK dEQP image does not fit: footprint $(printf '0x%x..0x%x' "$lo" "$hi") is outside the runner's load window $(printf '0x%x..0x%x' "$DK_WIN_LO" "$DK_WIN_HI")"
+        die "DK $DK_SAMPLE image does not fit: footprint $(printf '0x%x..0x%x' "$lo" "$hi") is outside the runner's load window $(printf '0x%x..0x%x' "$DK_WIN_LO" "$DK_WIN_HI")"
     fi
 }
 echo "board-stage.sh: $board $what at $H8 ($(git describe --always --dirty 2>/dev/null || echo unknown))"
@@ -823,6 +848,11 @@ case "$what" in
 common)
     if [ "$board" = stm32mp257f-dk ]; then
         dk_build   # gl_test for the DK (the sample's README)
+        dk_window
+        DK_BUILD=$DK_GM_BUILD DK_SAMPLE=glmark2 DK_ARGS=("-DGLMARK2_SRC=$GLMARK2_SRC" "${DK_GM_ARGS[@]}")
+        dk_build
+        dk_window
+        dk_run_line
     elif [ "$board" = x2 ]; then
         # the common set's gl_test row for the X2 (the sweep configuration;
         # one case with SEL=n, the set with SEL=256, tools/board.sh x2 run).
