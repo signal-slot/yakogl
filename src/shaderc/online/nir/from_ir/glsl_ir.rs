@@ -399,7 +399,7 @@ pub(super) fn grafts(
             }
             /* a built-in's argument that is a matrix product: a leaf
              * ([`arg_product`]) */
-            if arg_product(m, chain, calls, v) || (whole && v == src.val) {
+            if held_product(m, uses, chain, calls, v) || (whole && v == src.val) {
                 continue;
             }
             /* a read at run-time indices, made whole where it is read
@@ -409,17 +409,21 @@ pub(super) fn grafts(
                 ni += x;
                 continue;
             }
-            if let Some(&Op::Alu(a, srcs)) = m.def(v) {
-                for x in &srcs[..a.arity()] {
-                    if super::int_bool::is_konst(m, x.val) || tree[..n].contains(&x.val) {
-                        continue;
-                    }
-                    if n == tree.len() {
-                        return Err(shape("a grafted right-hand side of more than 64 values"));
-                    }
-                    tree[n] = x.val;
+            /* a vector's lane at a run-time index: its chain is one read,
+             * which makes the index's read itself (lanes.rs) */
+            let fits = match super::lanes::lane_operands(m, v) {
+                Some((vec, index)) if n < tree.len() && ni < indexed.len() => {
+                    tree[n] = vec;
                     n += 1;
+                    indexed[ni] = index;
+                    ni += 1;
+                    true
                 }
+                Some(_) => false,
+                None => push_operands(m, v, &mut tree, &mut n),
+            };
+            if !fits {
+                return Err(shape("a grafted right-hand side of more than 64 values"));
             }
         }
         /* another basic block (opt_tree_grafting.cpp:384-398) */
@@ -436,7 +440,7 @@ pub(super) fn grafts(
             let Some(&Op::StoreLocal { local, .. }) = m.instr(IrInstr(id)) else { return false };
             tree[..n].iter().any(|&v| {
                 reads_local(m, chain, nested, selects, v, local, 0)
-                    || ((arg_product(m, chain, calls, v) || (whole && v == src.val))
+                    || ((held_product(m, uses, chain, calls, v) || (whole && v == src.val))
                         && product_reads_local(m, v, local))
             }) || indexed[..ni].iter().any(|&v| reads_local(m, chain, nested, selects, v, local, 0))
         });
@@ -469,7 +473,7 @@ pub(super) fn grafts(
             let i = v.0 as usize;
             if super::int_bool::is_konst(m, v)
                 || matches!(chain[i], Chain::Step | Chain::Arg { .. } | Chain::PostCopy)
-                || arg_product(m, chain, calls, v)
+                || held_product(m, uses, chain, calls, v)
                 || (whole && v == src.val)
             {
                 continue;
@@ -546,6 +550,58 @@ fn nest_depth(nested: &[u32], i: usize, depth: u32) -> u32 {
 fn arg_product(m: &Module<'_>, chain: &[Chain], calls: &[Call], v: ValueId) -> bool {
     matches!(chain.get(v.0 as usize), Some(Chain::Root(_)))
         && calls.iter().any(|c| m.origin_args_of(c.args).iter().any(|a| a.val == v))
+}
+
+/// The value `v` of a grafted right-hand side is a matrix product that is
+/// a leaf of it: [`arg_product`], or read once by an operation of it
+/// (`vec2 pt = (m * vec3(p, 1.0)).xy / extent;`), flattened as that one.
+fn held_product(m: &Module<'_>, uses: &[u16], chain: &[Chain], calls: &[Call], v: ValueId) -> bool {
+    whole_product(uses, chain, v) || arg_product(m, chain, calls, v)
+}
+
+/// The reads of grafted locals inside the arguments of the look-up or
+/// call `v`, and of the calls in them, added to `reads`: they stay the
+/// argument's ([`Chain::Arg`]) and are made where it is made again
+/// ([`Tx::remake`]).
+fn arg_graft_reads(
+    m: &Module<'_>,
+    chain: &[Chain],
+    v: ValueId,
+    reads: &mut [ValueId; 64],
+    n: &mut usize,
+) -> Result<(), PassError> {
+    for r in (0..v.0).rev() {
+        /* up the calls the value is an argument of */
+        let mut at = r;
+        while let Some(&Chain::Arg { call, .. }) = chain.get(at as usize) {
+            if call == v.0 {
+                break;
+            }
+            at = call;
+        }
+        if !matches!(chain.get(at as usize), Some(Chain::Arg { .. })) || arg_graft_store(m, chain, ValueId(r)).is_none()
+        {
+            continue;
+        }
+        if !reads[..*n].contains(&ValueId(r)) {
+            *reads.get_mut(*n).ok_or(shape("a right-hand side of more than 64 grafted locals"))? = ValueId(r);
+            *n += 1;
+        }
+    }
+    Ok(())
+}
+
+/// The store grafted at the argument's read `v` ([`grafts`]).
+fn arg_graft_store(m: &Module<'_>, chain: &[Chain], v: ValueId) -> Option<u32> {
+    let Some(&Op::LoadLocal { local, index: None, .. }) = m.def(v) else { return None };
+    if !matches!(chain.get(v.0 as usize), Some(Chain::Arg { .. })) {
+        return None;
+    }
+    (0..chain.len())
+        .find(|&s| {
+            chain[s] == Chain::GraftStore && matches!(m.instrs[s], Op::StoreLocal { local: l, .. } if l == local)
+        })
+        .map(|s| s as u32)
 }
 
 /// The value `v` stored by a grafted store is a matrix product
@@ -671,20 +727,32 @@ fn rhs_reads_local(
         if selects.contains(&v.0) {
             continue;
         }
-        if let Some(&Op::Alu(a, srcs)) = m.def(v) {
-            for x in &srcs[..a.arity()] {
-                if super::int_bool::is_konst(m, x.val) || tree[..n].contains(&x.val) {
-                    continue;
-                }
-                if n == tree.len() {
-                    return true;
-                }
-                tree[n] = x.val;
-                n += 1;
-            }
+        if !push_operands(m, v, &mut tree, &mut n) {
+            return true;
         }
     }
     false
+}
+
+/// Adds to the `n` values of `tree` the operands of the operation or the
+/// look-up `v` that are no constants and not in it yet; false when they do
+/// not fit.
+fn push_operands(m: &Module<'_>, v: ValueId, tree: &mut [ValueId; 64], n: &mut usize) -> bool {
+    let Some(op @ (Op::Alu(..) | Op::Tex { .. } | Op::TexSize { .. })) = m.def(v) else { return true };
+    let mut fits = true;
+    op.for_each_src(|x| {
+        if super::int_bool::is_konst(m, x.val) || tree[..*n].contains(&x.val) {
+            return;
+        }
+        match tree.get_mut(*n) {
+            Some(t) => {
+                *t = x.val;
+                *n += 1;
+            }
+            None => fits = false,
+        }
+    });
+    fits
 }
 
 /// How many times GLSL reads the value `i`: once, or, inside a built-in's
@@ -872,8 +940,12 @@ fn graft_held_products(
         j += 1;
         /* the product that is the grafted store's whole right-hand side
          * ([`whole_product`]): in the tree where the read is */
-        if let Some(Chain::GraftRead(st)) = chain.get(g as usize) {
-            if let Some(&Op::StoreLocal { src, .. }) = m.instr(IrInstr(*st)) {
+        let st = match chain.get(g as usize) {
+            Some(&Chain::GraftRead(st)) => Some(st),
+            _ => arg_graft_store(m, chain, ValueId(g)),
+        };
+        if let Some(st) = st {
+            if let Some(&Op::StoreLocal { src, .. }) = m.instr(IrInstr(st)) {
                 let i = src.val.0 as usize;
                 if whole_product(uses, chain, src.val) && holder[i].0 == NO_HOLDER {
                     holder[i] = (store, g << 2);
@@ -885,6 +957,7 @@ fn graft_held_products(
             if chain[k] != Chain::Graft(g) {
                 continue;
             }
+            arg_graft_reads(m, chain, ValueId(k as u32), &mut seen, &mut n)?;
             let Some(&Op::Alu(a, srcs)) = m.def(ValueId(k as u32)) else { continue };
             for (o, x) in srcs[..a.arity()].iter().enumerate() {
                 let i = x.val.0 as usize;
@@ -1005,6 +1078,7 @@ pub(super) fn defer_rhs(
                 k += 1;
                 continue;
             }
+            arg_graft_reads(m, chain, tree[k], &mut reads, &mut nr)?;
             if let Some(&Op::Alu(a, srcs)) = m.def(tree[k]) {
                 for (o, x) in srcs[..a.arity()].iter().enumerate() {
                     if graft_read(chain, x.val) && !reads[..nr].contains(&x.val) {

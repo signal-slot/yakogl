@@ -291,6 +291,18 @@ fn mark_arg(
         if m.origin_of(w) == Some(Origin::MatVec) {
             continue;
         }
+        /* `u[i]`: its index is evaluated with it, wherever it is copied */
+        if let Some(&Op::LoadUniformIdx { index, .. }) = m.def(w) {
+            let x = index.val;
+            if !is_konst(m, x) && uses[x.0 as usize] == 1 && chain[x.0 as usize] == Chain::No {
+                if sp == stack.len() {
+                    return Err(shape("a built-in's argument of more than 64 values"));
+                }
+                stack[sp] = x;
+                sp += 1;
+            }
+            continue;
+        }
         let Some(&Op::Alu(a, s)) = m.def(w) else { continue };
         for x in &s[..a.arity()] {
             if matches!(m.def(x.val), Some(Op::ConstF32(_))) {
@@ -545,8 +557,19 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             if self.calls.iter().any(|c| c.r == w.0) || matches!(self.chain[w.0 as usize], Chain::Root(_)) {
                 continue;
             }
-            if let Some(&Op::Alu(a, srcs)) = m.def(w) {
-                for x in &srcs[..a.arity()] {
+            let read = match m.def(w) {
+                /* the index of `u[i]`, when it is this argument's alone
+                 * ([`mark_arg`]) */
+                Some(&Op::LoadUniformIdx { index, .. })
+                    if matches!(self.chain[index.val.0 as usize], Chain::Arg { .. }) =>
+                {
+                    Some(([index; 3], 1))
+                }
+                Some(&Op::Alu(a, srcs)) => Some((srcs, a.arity())),
+                _ => None,
+            };
+            if let Some((srcs, count)) = read {
+                for x in &srcs[..count] {
                     if sp == stack.len() {
                         return Err(shape("a built-in's argument of more than 64 values"));
                     }

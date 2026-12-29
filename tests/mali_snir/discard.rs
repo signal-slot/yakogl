@@ -122,18 +122,3 @@ fn each_discard_program_is_mesa_s_words_on_the_path() {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
-
-const VS: &str = "attribute highp vec4 a_position;\nattribute highp vec4 a_coords;\nvarying mediump vec4 v_coords;\n\
-                  void main() { gl_Position = a_position; v_coords = a_coords; }\n";
-
-/// A bool built-in read inside a discard's condition stays refused by name
-/// (its `_retval` is not built).
-#[test]
-fn a_bool_built_in_in_a_discard_s_condition_is_refused_by_name() {
-    let _one = serial();
-    let fs =
-        "uniform mediump float u;\nvarying mediump vec4 v_coords;\nvoid main() {\n    gl_FragColor = v_coords;\n    \
-              if (!any(lessThan(v_coords.xy, vec2(u)))) discard;\n}\n";
-    let got = program(VS, fs, true).err().unwrap_or_default();
-    assert!(got.contains("a built-in's call of an int or a bool inside an if's condition"), "{got}");
-}

@@ -25,6 +25,7 @@
 mod mali_ref;
 
 mod aggsel;
+mod argument_index;
 mod atanmp;
 mod barecall;
 mod boolvec;
@@ -90,6 +91,7 @@ mod matop;
 mod matparam;
 mod matshared;
 mod optvar_uelem;
+mod plain_exprs;
 mod posvaryres;
 mod projw;
 mod prroute1;

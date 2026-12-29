@@ -557,6 +557,7 @@ _Static_assert(offsetof(struct gl_texture, unsized_depth) == 247, "struct gl_tex
 _Static_assert(offsetof(struct gl_texture, depth_texels_newer) == 248, "struct gl_texture.depth_texels_newer");
 _Static_assert(offsetof(struct gl_texture, decoded_from) == 250, "struct gl_texture.decoded_from");
 _Static_assert(offsetof(struct gl_texture, render_wide) == 252, "struct gl_texture.render_wide");
+_Static_assert(offsetof(struct gl_texture, external_tiled) == 253, "struct gl_texture.external_tiled");
 #if !defined(YAKOGL_GPU_VIVANTE) && !defined(YAKOGL_GPU_V3D) && !defined(YAKOGL_GPU_MALI)
 _Static_assert(sizeof(struct gl_shader) == 1296, "struct gl_shader");
 #endif

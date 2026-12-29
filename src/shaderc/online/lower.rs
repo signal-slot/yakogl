@@ -7877,8 +7877,56 @@ impl<'a> Lower<'_, 'a> {
     /// backwards. Emitting the terms from the last column down reproduces the
     /// shipped instruction order while keeping the algebra right.
     fn mat_times_vec(&mut self, m: ExprId, v: ExprId, n: u8, out: &mut AVec<'a, Node>) -> R<'a, Src> {
+        if let Some(l) = self.constructed_operand(m, n, out)? {
+            let vec = self.value(v, n, out)?;
+            let mut cols = [Src::id(ValueId(0)); 4];
+            for (j, c) in cols.iter_mut().enumerate().take(usize::from(n)) {
+                let x = self.push_instr(Op::LoadLocal { local: l.column(j as u8).id, index: None, comps: l.comps })?;
+                out.push(self.a, Node::Instr(ir::InstrId(x.0)))?;
+                *c = Src::id(x);
+            }
+            return self.columns_times_vec(&cols, vec, n, out);
+        }
         let vec = self.value(v, n, out)?;
         self.mat_times_lowered(m, vec, n, out)
+    }
+
+    /// The matrix constructor `m` of variables' values that a vector is
+    /// multiplied by (`mat3(u[0].xyz, u[1].xyz, u[2].xyz) * n`), as GLSL IR
+    /// has it: the constructor fills a temporary (ast_function.cpp
+    /// `emit_inline_matrix_constructor`) and the product reads that
+    /// variable. A local here, assigned the constructor whole, for the one
+    /// reader of the origin table. None for another operand, for a
+    /// constructor with a constant or a computed argument, or without the
+    /// table.
+    fn constructed_operand(&mut self, m: ExprId, n: u8, out: &mut AVec<'a, Node>) -> R<'a, Option<Local<'a>>> {
+        let Expr::Call { name, args } = *self.ast.expr(m) else { return Ok(None) };
+        let base = self.types.of(m).base;
+        if !self.origins
+            || !matches!(base, BaseType::Mat(..))
+            || super::sema::constructor_type(name, self.ast.es3).is_none()
+            || !self.ast.expr_ids[args.indices()].iter().all(|&x| self.variable_part(x))
+        {
+            return Ok(None);
+        }
+        let cols = self.matrix_value(m, n, out)?;
+        let line = self.line;
+        /* a name of its own: the slots of one variable share their name's
+         * address, those of two do not */
+        let name = self.a.alloc_str(ir::MATRIX_OPERAND)?;
+        let l = self.at(m, |s| s.alloc_var(name, base, 0, line))?;
+        self.store_columns(l, &cols, out)?;
+        self.mark_columns(n, Some(m));
+        Ok(Some(l))
+    }
+
+    /// `e` is a variable, or a part of one by fields, swizzles and indices.
+    fn variable_part(&self, e: ExprId) -> bool {
+        match *self.ast.expr(e) {
+            Expr::Ident(_) => true,
+            Expr::Field(b, _) | Expr::Index(b, _) => self.variable_part(b),
+            _ => false,
+        }
     }
 
     /// [`Lower::mat_times_column`] of the `n`-column matrix `m`, except
@@ -7935,6 +7983,11 @@ impl<'a> Lower<'_, 'a> {
     /// vector, splatted across the column's lanes.
     fn mat_times_column(&mut self, m: ExprId, vec: Src, n: u8, out: &mut AVec<'a, Node>) -> R<'a, Src> {
         let cols = self.matrix_value(m, n, out)?;
+        self.columns_times_vec(&cols, vec, n, out)
+    }
+
+    /// [`Lower::mat_times_column`] of the columns `cols`.
+    fn columns_times_vec(&mut self, cols: &[Src; 4], vec: Src, n: u8, out: &mut AVec<'a, Node>) -> R<'a, Src> {
         if n == 0 {
             return Err(self.err("*", "a matrix with no columns"));
         }
@@ -19188,7 +19241,8 @@ mod origin_tests {
     /// precision tables included (docs/notes/mali-shader-nir.md, section
     /// 4.4), but a `return` of `main` kept in its branch ([`node_tree`])
     /// and the forms of the test's list, on every stage of every committed
-    /// Mali reference pair; and
+    /// Mali reference pair, a stage with the local of a matrix constructor a
+    /// product reads ([`Lower::constructed_operand`]) counted apart; and
     /// `relocate` moves the table with the module. The record of the
     /// varyings' use (`varying_use.rs`) is made with it and kept alike.
     #[test]
@@ -19232,7 +19286,7 @@ mod origin_tests {
             .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".expect.json").map(String::from))
             .collect();
         names.sort();
-        let (mut stages, mut marked_values) = (0usize, 0usize);
+        let (mut stages, mut marked_values, mut constructed) = (0usize, 0usize, 0usize);
         let mut buf = std::vec![0u8; 4 << 20];
         for n in &names {
             for (ext, stage) in [("vert", Stage::Vertex), ("frag", Stage::Fragment)] {
@@ -19281,7 +19335,10 @@ mod origin_tests {
                 match (without, with) {
                     (Ok((a, none, _)), Ok((b, table, _))) => {
                         assert!(none.is_empty(), "{n}.{ext}: a table nobody asked for");
-                        if a != b {
+                        assert!(!a.contains(ir::MATRIX_OPERAND), "{n}.{ext}: a local nobody asked for");
+                        if b.contains(ir::MATRIX_OPERAND) {
+                            constructed += 1;
+                        } else if a != b {
                             moved.push(format!("{n}.{ext}"));
                         }
                         stages += 1;
@@ -19292,7 +19349,10 @@ mod origin_tests {
                 }
             }
         }
-        std::println!("{stages} stages lowered alike with and without the table; {marked_values} values not Plain");
+        std::println!(
+            "{stages} stages lowered with and without the table, {constructed} of them with a constructed matrix's \
+             local; {marked_values} values not Plain"
+        );
         assert_eq!(moved, OWN_FORMS, "the modules that moved with the table");
         assert!(stages > 2000, "the reference pairs are read");
     }

@@ -101,6 +101,12 @@ pub(super) fn lane_bcsel(m: &Module<'_>, v: ValueId) -> bool {
     lane_insert(m, v) || (0..3).any(|k| chain_from(m, v, k).is_some())
 }
 
+/// What the run-time lane read whose first `Bcsel` is `v` reads: the
+/// vector and the index.
+pub(super) fn lane_operands(m: &Module<'_>, v: ValueId) -> Option<(ValueId, ValueId)> {
+    chain_from(m, v, 0).map(|s| (s.vec, s.index.val))
+}
+
 /// `v` is the `Bcsel` of `v[i] = x` at a run-time `i` (lower.rs `A lane
 /// chosen at run time`): `bcsel(ieq(i.xxxx, (0, 1, 2, 3)), x.xxxx, old)`,
 /// `old` a read of the local the select is stored to, whole.
