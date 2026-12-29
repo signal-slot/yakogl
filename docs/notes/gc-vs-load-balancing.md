@@ -5,8 +5,9 @@
 How `src/shaderc/online/abi.rs` `vs_load_balancing` gives the GC7000UL's
 `VS_LOAD_BALANCING` word, and why a vertex shader with 10..16 outputs is no
 longer refused at compile. Item fix-gc-vs-outputs of plan #432 (issue #24):
-the X2 rule files `gc-xfb-varying-packing.txt` and `gc-vs-outputs-14.txt`
-name dEQP-GLES3 `transform_feedback` shaders with 14 and 15 outputs. Host
+on the X2, dEQP-GLES3 `transform_feedback` shaders with 14 and 15 outputs
+were refused at compile or drew wrongly (cause ids `gc-xfb-varying-packing`
+and `gc-vs-outputs-14`). Host
 work only; what the silicon draws with these words is the X2 rerun's.
 
 ## 1. The word is Mesa's, from the output count alone

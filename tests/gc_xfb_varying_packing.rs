@@ -2,8 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP, measured on the Armadillo-X2): a vertex shader that
 //! copies 14 or 15 vec4 attributes into as many varyings keeps one register a
-//! row (family gc-xfb-varying-packing,
-//! tools/cts/x2-gles3-families/gc-xfb-varying-packing.txt; issue #24).
+//! row (cause id gc-xfb-varying-packing; fixed by 965d678b9; issue #24).
 //!
 //! dEQP-GLES3 transform_feedback random_full_array_capture
 //! `interleaved.points.3` and `separate.triangles.8` write 14 and 15

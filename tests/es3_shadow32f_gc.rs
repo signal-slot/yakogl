@@ -5,8 +5,8 @@
 //!
 //! The Armadillo-X2 slice tools/cts/log/2026-12-25-x2-gles3-e75894ea-rows86-91
 //! (measured on the X2) left only the `*_depth_component32f` cases of
-//! dEQP-GLES3 texture.shadow failing (rule
-//! tools/cts/x2-gles3-families/gc-shadow-wrong-value.txt). The texture
+//! dEQP-GLES3 texture.shadow failing, with wrong compare values (fixed by
+//! 10850951c, the change this file pins). The texture
 //! engine compares on the D24X8 words of the owned D24S8 storage
 //! (docs/notes/gc-shadow-compare.md section 9), which clamps the texel and
 //! the reference to [0, 1] and holds 24 bits; ES 3.0.6 3.8.15.1 clamps neither for float depth, and dEQP's

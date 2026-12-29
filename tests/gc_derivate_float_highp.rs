@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP, measured on the Armadillo-X2): the highp dEQP-GLES3
 //! `shaders.derivate.*.texture.float_{fastest,nicest}.*_highp` cases
-//! (tools/cts/x2-gles3-families/gc-derivate-float-surface.txt). A highp case
+//! (they read back the clear colour until 510e973de). A highp case
 //! samples an RGBA32F texture and writes the derivative with
 //! `floatBitsToUint` into dEQP's "float" surface, an RGBA32UI renderbuffer;
 //! the mediump cases write an RGBA8 surface and passed.

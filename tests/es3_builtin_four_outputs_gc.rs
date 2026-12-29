@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP, Armadillo-X2): the draws of dEQP's shader executor for
-//! a four-column matrix result, drawn and read back bit for bit (family
-//! `tools/cts/x2-gles3-families/gc-builtin-four-outputs.txt`, issue #24).
+//! a four-column matrix result, drawn and read back bit for bit (issue #24).
+//! These cases failed while the GC7000 build had three draw buffers; it has
+//! four since a00c5fb9f.
 //!
 //! dEQP's `FragmentOutExecutor` (glsShaderExecUtil.cpp) stores a float
 //! result as its bits (`useIntOutputs`): a matrix output becomes one

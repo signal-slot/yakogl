@@ -5,9 +5,9 @@
 Why dEQP-GLES3 `shaders.derivate.*.fbo_float.*` and `texture.float_*`
 ended in a draw error on the GC7000UL, and the design the back end now
 relies on to draw an RGBA32I/UI colour attachment: what is drawn, what is
-still refused, and what only the board can answer. The family's rule file is
-`tools/cts/x2-gles3-families/gc-derivate-float-surface.txt`; the host test is
-`tests/gc_derivate_float_surface.rs`.
+still refused, and what only the board can answer. The draw error was fixed by
+`9e2e67805` and `d9ac4ea29` (and `510e973de` for the highp `texture.float_*`
+cases); the host test is `tests/gc_derivate_float_surface.rs`.
 
 ## The cause
 

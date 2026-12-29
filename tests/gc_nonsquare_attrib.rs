@@ -5,9 +5,8 @@
 //! only past column 0 (`a[1]`, `a[2]`, `a[3]`, never `a[0]`) has an attribute
 //! row on the GC7000 online compiler: `glGetAttribLocation` is not -1, the
 //! program reports the attribute with its GL type, and a draw fetches the
-//! column's current value (family
-//! tools/cts/x2-gles3-families/gc-select-nonsquare-attrib.txt; the
-//! `varying_columns` fix in src/shaderc/online/select.rs).
+//! column's current value (the
+//! `varying_columns` fix in src/shaderc/online/select.rs, 7ed8b6e66).
 //!
 //! How it runs: the real GL core and the real Vivante back end over a
 //! stand-in OSAL that keeps every submitted stream (as

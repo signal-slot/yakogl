@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP / X2): GL_RGB10_A2 rendered and sampled as its own
-//! 10/10/10/2 class (family `gc-rgb10a2-held-rgba8`, issue #24).
+//! 10/10/10/2 class (b42c58db8, issue #24).
 //!
 //! Before, `GLES_TEXFMT_RGB10A2` was out of `GC_SAMPLED_TEXFMTS`, so
 //! `rt_format_drawable(GLES_SURF_RGB10_A2)` was false and the GL core held

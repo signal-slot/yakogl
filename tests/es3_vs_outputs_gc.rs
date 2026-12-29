@@ -6,9 +6,7 @@
 //! arms (issues #29830 and #30197); the last two tests compile those arms.
 //!
 //! dEQP-GLES3 `transform_feedback.array.*.{mat3,mat4}*` and
-//! `random_full_array_capture.*` (rule files
-//! tools/cts/x2-gles3-families/gc-xfb-varying-packing.txt and
-//! gc-vs-outputs-14.txt) declare 14 or 15 vertex outputs. The online
+//! `random_full_array_capture.*` declare 14 or 15 vertex outputs. The online
 //! compiler refused them before any link as
 //! `Abi(LoadBalancingTempsUnmeasured { temps: 17, temps_max: 16 })`: the
 //! band ceiling for output counts no shipped blob had was a flat 16, fewer
@@ -150,7 +148,7 @@ fn sixteen_vec4_outputs_compile_and_the_link_refuses_them_by_the_varying_budget(
     assert!(e.starts_with("link rc -22:") && e.contains("GL_MAX_VARYING_VECTORS"), "{e}");
 }
 
-/// 14 and 15 outputs, as the two rule files' cases declare them: a mat4[3]
+/// 14 and 15 outputs, as the dEQP transform_feedback cases declare them: a mat4[3]
 /// with two and three vec4s beside it.
 #[test]
 fn fourteen_and_fifteen_outputs_of_the_deqp_mat4_array_shape_compile_and_link() {

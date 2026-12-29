@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP, measured on the Armadillo-X2): the dEQP-GLES3
 //! `shaders.derivate.*.fbo_float.*` and `texture.float_*` cases
-//! (tools/cts/x2-gles3-families/gc-derivate-float-surface.txt). dEQP's
+//! (fixed by 9e2e67805 and d9ac4ea29). dEQP's
 //! "float" surface is an RGBA32UI renderbuffer (es3fShaderDerivateTests.cpp:92,
 //! :732) that the fragment shader writes with `floatBitsToUint`; the GL core
 //! refused every draw into it with GL_INVALID_OPERATION, because the back end
