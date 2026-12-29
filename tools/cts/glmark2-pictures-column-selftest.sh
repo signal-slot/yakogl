@@ -136,6 +136,27 @@ refused "--check on a row with a commit and no record" "$work/prov4.txt" imx8mp 
 awk 'BEGIN{d=0} /^imx8mp \| / && !d {$0=$0 " | 0123ABCD | records/imx8mp/x"; d=1} {print}' "$table" > "$work/provhex.txt"
 refused "--check on a row whose commit is not lower-case 8 hex" "$work/provhex.txt" imx8mp --check
 
+# ---- --check without a column: every whole-board column of the table, found from the table ----
+if py "$table" --check > "$work/all" 2> "$work/err" && grep -q ': imx8mp ok ' "$work/all" \
+   && grep -q ': am62p ok ' "$work/all" && ! grep -qE ': (host|mali) ok ' "$work/all"; then
+    ok "--check of every column: the board columns, not host or mali"
+else bad "--check of every column on the fixture table"; cat "$work/err"; fi
+# an extra column that nothing names: a copy of am62p under a new name, sound, then broken
+{ cat "$table"; sed -n -e 's/^# am62p:/# extra1:/p' -e 's/^am62p | /extra1 | /p' "$table"; } > "$work/extra.txt"
+if py "$work/extra.txt" --check > "$work/all" 2> "$work/err" && grep -q ': extra1 ok ' "$work/all"; then
+    ok "--check of every column finds an extra column"; else bad "an extra column is not checked"; cat "$work/err"; fi
+awk '/^extra1 \| / && !d {d=1; next} {print}' "$work/extra.txt" > "$work/short.txt"
+sed '/^# extra1:/d' "$work/extra.txt" > "$work/nohead.txt"
+sed '/^extra1 | /d' "$work/extra.txt" > "$work/norows.txt"
+for case in "short|with a row missing" "nohead|without its header" "norows|with a header and no rows"; do
+    refused "--check of every column: an extra column ${case#*|}" "$work/${case%%|*}.txt" --check
+    if grep -q 'column extra1:' "$work/err"; then ok "the refusal names extra1 (${case%%|*})"
+    else bad "the refusal does not name extra1 (${case%%|*})"; fi
+done
+grep -v -e ' | ' -e '^# [a-z0-9]*:' "$table" > "$work/empty.txt"
+refused "--check of every column on a table with none" "$work/empty.txt" --check
+usage_err "a console run without a column" "$work/t.txt"
+
 # ---- frame-dump records (imx8mp-glmark2-dumps.sh): rows from the PNGs with their record's provenance ----
 mkpng() { # file w h r g b: a solid-colour PNG, written with glmark2-fb.py's writer
     python3 -I -c 'import importlib.util as u, sys

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-row: row: tools   glmark2-pictures.txt columns (live table through glmark2-pictures-column.py --check)
+# gate-row: run: python3 -I tools/cts/glmark2-pictures-column.py tools/cts/glmark2-pictures.txt --check
 r"""Replace one column of tools/cts/glmark2-pictures.txt from glmark2 runs.
 
 Usage:
@@ -8,6 +10,7 @@ Usage:
       --commit <8 hex> --record <record> [--header-text <text>]
       [--out <file> | --in-place] [--check]
   glmark2-pictures-column.py <table> <column> --check
+  glmark2-pictures-column.py <table> --check
   glmark2-pictures-column.py <table> <column> --dumps <records dir>
       [--commit <8 hex>] [--out <file> | --in-place]
   glmark2-pictures-column.py <table> imx8mp --header [--out <file> | --in-place]
@@ -77,6 +80,13 @@ column's order, one header with an 8-hex commit and a record, each
 row's provenance when it has one, nothing matching the redaction regex. It
 prints the state; exit 0 when it is sound, 1 when not. Exit 2 for a usage
 error or a run with no picture lines.
+
+--check without a column (the gate row) does the same for every whole-board
+column the table holds, found from its "# <column>:" headers and its rows, so
+a new column is checked without being named here. host (black by design, no
+board's picture) and mali (partial: only the scenes that ran) are left out.
+Every unsound column is named; exit 1 when there is one, or when the table
+has no column to check.
 """
 
 import importlib.util
@@ -89,6 +99,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))  # the checkout's root: slice paths are relative to it
 TALLY = os.path.join(HERE, "common-tally.py")
 SCENES = 33
+NOT_WHOLE_BOARD = ("host", "mali")  # black by design; partial
+HEADER_COLUMN_RE = re.compile(r"# ([a-z][a-z0-9_-]*):")
 REDACT_RE = re.compile(r"([0-9]{1,3}\.){3}[0-9]{1,3}|/home/|/dev/tty|/Users/")
 COMMIT_RE = re.compile(r"(?<![0-9a-f])[0-9a-f]{8}(?![0-9a-f])")
 RECORD_RE = re.compile(r"records/[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]*[A-Za-z0-9_-]")
@@ -301,6 +313,37 @@ def check_table(lines, column):
     return prov
 
 
+def board_columns(lines):
+    """the whole-board columns of a table, from its headers and rows, in file order"""
+    found = {}
+    for line in lines:
+        m = HEADER_COLUMN_RE.match(line)
+        # the table's prose has "# <word>:" lines too: a column's header names its run
+        if m and COMMIT_RE.search(line) and (RECORD_RE.search(line) or SLICE_RE.search(line)):
+            found[m.group(1)] = None
+        elif " | " in line and not line.startswith(("#", "animated ")):
+            found[line.split(" | ", 1)[0]] = None
+    return [c for c in found if c not in NOT_WHOLE_BOARD]
+
+
+def check_all(table, lines):
+    """--check without a column: every whole-board column; 0 when all are sound"""
+    columns = board_columns(lines)
+    if not columns:
+        print("glmark2-pictures-column: refused: %s: no board column to check" % table, file=sys.stderr)
+        return 1
+    bad = 0
+    for column in columns:
+        try:
+            prov = check_table(lines, column)
+        except Refused as e:
+            print("glmark2-pictures-column: refused: column %s: %s" % (column, e), file=sys.stderr)
+            bad += 1
+            continue
+        print("glmark2-pictures-column: %s: %s ok (%d lines, %d with provenance)" % (table, column, SCENES, prov))
+    return 1 if bad else 0
+
+
 def run_tally(src, column):
     p = subprocess.run([sys.executable, "-I", TALLY, "--gm-picture-lines", src, column],
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -385,7 +428,7 @@ def parse_args(argv):
     if "--dumps" in opt and any(k in opt for k in ("--record", "--header-text")):
         usage("--dumps takes each row's record from its record directory and writes no header "
               "(the imx8mp header: --header)")
-    if not modes and len(pos) not in ((2, 3) if "--check" in opt else (3,)):
+    if not modes and len(pos) not in ((1, 2, 3) if "--check" in opt else (3,)):
         usage("wrong arguments")
     return pos, opt
 
@@ -393,7 +436,8 @@ def parse_args(argv):
 def main(argv):
     pos, opt = parse_args(argv)
     opt["table"] = pos[0]
-    table, column = pos[0], pos[1]
+    table = pos[0]
+    column = pos[1] if len(pos) > 1 else None  # None: --check of every column
     check = "--check" in opt
     with open(table, encoding="utf-8", newline="") as f:
         data = f.read()
@@ -402,6 +446,9 @@ def main(argv):
     trailing = lines[-1] == ""
     if trailing:
         lines.pop()
+
+    if column is None:
+        return check_all(table, lines)
 
     try:
         if check and len(pos) == 2:
