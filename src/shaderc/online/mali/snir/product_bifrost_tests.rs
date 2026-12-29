@@ -177,6 +177,87 @@ fn returns_before_the_end_are_mesa_s() {
     programs_are_mesa_s("returns");
 }
 
+/// A callee's `return` is its call's wherever it stands: under a constant
+/// condition, first or last in the body with no value beside it, all that is
+/// left of the body, or in a callee of a callee; and a caller's `return`
+/// after a call is the caller's. Each program is the one of the shader
+/// written without the function, so what follows the call is still there.
+#[test]
+fn a_callee_s_return_ends_the_callee_only() {
+    let head = "precision highp float; uniform mediump vec4 u; varying mediump vec4 v; const bool OFF = true; const int Q = 0; ";
+    let vs = "attribute vec4 a; varying vec4 v; void main() { v = a; gl_Position = a; }";
+    let fs = |decls: &str, body: &str| std::format!("{head}{decls} void main() {{ {body} }}");
+    /* (the functions, what main does, the same without them) */
+    let call = "gl_FragColor = u; f(); gl_FragColor.x = 0.25;";
+    let nothing = "gl_FragColor = u; gl_FragColor.x = 0.25;";
+    let write = "gl_FragColor = u; gl_FragColor = v; gl_FragColor.x = 0.25;";
+    let value = "gl_FragColor = u; float a = f(v.y); gl_FragColor.x = a;";
+    let lane = "gl_FragColor = u; float a = v.y; gl_FragColor.x = a;";
+    let cases: &[(&str, &str, &str)] = &[
+        /* first */
+        ("void f() { if (true) return; gl_FragColor = v; }", call, nothing),
+        ("void f() { if (OFF) return; gl_FragColor = v; }", call, nothing),
+        ("void f() { if (Q == 0) return; gl_FragColor = v; }", call, nothing),
+        /* last */
+        ("void f() { gl_FragColor = v; if (true) return; }", call, write),
+        ("void f() { gl_FragColor = v; for (;;) { return; } }", call, write),
+        ("void f() { gl_FragColor = v; if (u.x > 0.5) return; }", call, write),
+        ("void f() { gl_FragColor = v; if (u.x > 0.5) { if (u.y > 0.5) return; } }", call, write),
+        /* all of the body */
+        ("void f() { if (true) return; }", call, nothing),
+        ("void f() { for (;;) { return; } }", call, nothing),
+        ("void f() { if (u.x > 0.5) return; }", call, nothing),
+        ("void f() { if (true) return; }", "gl_FragColor = u; f(); f(); gl_FragColor.x = 0.25;", nothing),
+        ("void f() { if (true) return; }", "gl_FragColor = u; if (u.x > 0.5) f(); gl_FragColor.x = 0.25;", nothing),
+        (
+            "void f() { if (true) return; }",
+            "gl_FragColor = u; for (int i = 0; i < 3; i++) f(); gl_FragColor.x = 0.25;",
+            nothing,
+        ),
+        /* a callee of a callee: the return ends the inner one */
+        ("void g() { if (true) return; } void f() { g(); gl_FragColor = v; }", call, write),
+        ("void g() { if (true) return; } void f() { gl_FragColor = v; g(); }", call, write),
+        ("void g() { if (true) return; } void f() { g(); }", call, nothing),
+        ("void g() { for (;;) { return; } } void f() { g(); g(); gl_FragColor = v; }", call, write),
+        ("void g() { if (true) return; } void f() { if (u.x > 0.5) g(); gl_FragColor = v; }", call, write),
+        /* a function with a value */
+        ("float f(float x) { if (true) { return x; } else { return 0.0; } }", value, lane),
+        ("float f(float x) { if (OFF) return x; return 0.0; }", value, lane),
+        ("float f(float x) { for (;;) { return x; } }", value, lane),
+        ("float g(float x) { if (true) return x; return 0.0; } float f(float x) { return g(x); }", value, lane),
+    ];
+    let mut bad = Vec::new();
+    for &(decls, body, same) in cases {
+        let (got, want) = (compile(vs, &fs(decls, body)), compile(vs, &fs("", same)));
+        match (got, want) {
+            (Ok(g), Ok(w)) if g.fs.stage.code == w.fs.stage.code => {}
+            (Ok(_), Ok(_)) => bad.push(std::format!("{decls} | {body}: not the program of `{same}`")),
+            (g, w) => bad.push(std::format!("{decls} | {body}: {:?} {:?}", g.err(), w.err())),
+        }
+    }
+    /* the other way about: the caller's return right after a call is not
+     * the callee's */
+    let ends = "gl_FragColor = u; if (u.x > 0.5) { f(); return; } gl_FragColor.x = 0.25;";
+    let ended = "gl_FragColor = u; if (u.x > 0.5) { gl_FragColor = v; return; } gl_FragColor.x = 0.25;";
+    let callers = [
+        (fs("void f() { gl_FragColor = v; }", ends), fs("", ended)),
+        (
+            fs(
+                "void g() { gl_FragColor = v; } void f() { if (u.x > 0.5) { g(); return; } gl_FragColor.y = 0.5; }",
+                call,
+            ),
+            fs("void f() { if (u.x > 0.5) { gl_FragColor = v; return; } gl_FragColor.y = 0.5; }", call),
+        ),
+    ];
+    for (with, without) in &callers {
+        match (compile(vs, with), compile(vs, without)) {
+            (Ok(g), Ok(w)) if g.fs.stage.code == w.fs.stage.code => {}
+            (g, w) => bad.push(std::format!("{with}: not the program of {without}: {:?} {:?}", g.err(), w.err())),
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
 /// tools/mali/testdata/v7/texc: dEQP-GLES2 pairs whose look-ups
 /// `bi_lower_tex` makes a TEXC with staging words (an explicit LOD in a
 /// vertex shader, 2D, projective and cube; a bias), which the product's

@@ -993,6 +993,11 @@ pub enum Origin {
     /// (Mesa 26.2.1 ast_to_hir.cpp:7402-7403, :7417-7419), apart from its
     /// body; the IR has them at the end of the body.
     LoopStep,
+    /// This constant, which nothing reads, is the place of the
+    /// [`Node::Return`] right after it: a node has no value number, and a
+    /// reader tells by the numbers which call's body an item is in (from_ir/
+    /// cf.rs `group_calls`).
+    Return,
     /// This `Bcsel` is one of the selects the front end makes of a
     /// run-time index (`a[i]`, `s[i].f`, `m[i]`): each element read, then
     /// `ieq(i, k)` and a `Bcsel` per element but the last (lower.rs
