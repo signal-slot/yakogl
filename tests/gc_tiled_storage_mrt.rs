@@ -11,10 +11,10 @@
 //! the 8-RT bank's RT_CONFIG has no tiled bit, so the pixel engine cannot
 //! write an owned level TILED beside a LINEAR partner. `backend::owned_mrt`
 //! renders each owned level in place (its address in the layout, its
-//! level's 16-padded row) and each linear target (a renderbuffer) in a
-//! tiled shadow of its own, which the CPU tiles in and untiles back as for
-//! a draw with a 64-bit target among several (`wide_target.rs`). This file
-//! checks, for
+//! level's 16-padded row), and a colour renderbuffer is owned too (one
+//! TILED 2D level, `framebuffer::rb_owned_layout`, item owned-rb-colour),
+//! so it renders in place in its own storage as well: no target needs a
+//! tiled shadow (`wide_target.rs`) any more. This file checks, for
 //!
 //! - two owned RGBA8 targets (two layers of one 2D array),
 //! - four owned RGBA16F targets (four 2D textures 24 texels wide, whose
@@ -25,12 +25,12 @@
 //! that the draw is recorded, not refused, with SINGLE_BUFFER(2) and no
 //! SUPER_TILED bit, and that the PE state words name each owned target's
 //! tiled address (PE_PIPE_COLOR_ADDR / PE_COLOR_STRIDE for target 0, the
-//! 8-RT bank's PE_RT_PIPE_COLOR_ADDR / PE_RT_CONFIG stride for the others)
-//! and each renderbuffer's page-aligned shadow at its padded stride. A
-//! model of the PE in the stand-in OSAL then stores each named target's
-//! pixels 4x4-tiled, and both attachments of the RGBA8 pair read back every
-//! pixel in place: the owned layer untiled from its resource, the
-//! renderbuffer from its shadow once the kick retired.
+//! 8-RT bank's PE_RT_PIPE_COLOR_ADDR / PE_RT_CONFIG stride for the others),
+//! the renderbuffer's being its own storage at its layout's row, and that
+//! no shadow is tiled in or out. A model of the PE in the stand-in OSAL then
+//! stores each named target's pixels 4x4-tiled, and both attachments of the
+//! RGBA8 pair read back every pixel in place, each untiled from its own
+//! resource.
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
 //!
@@ -77,9 +77,6 @@ struct Platform {
     /// named target's `w` x `h` pixels ([`pixel`]) stored 4x4-tiled into the
     /// surface it names, as the board's PE would: `(w, h, targets)`.
     model: Option<(u32, u32, u32)>,
-    /// The shadows earlier draws of the test rendered into: a later draw
-    /// may find them made.
-    shadows: Vec<u64>,
 }
 
 static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
@@ -279,10 +276,7 @@ fn single_buffer(ws: &[(u32, u32)]) -> Option<u32> {
 /// storage on, and a fresh 64x64 context.
 fn on_gc7000(case: impl FnOnce()) {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    with_platform(|p| {
-        p.model = None;
-        p.shadows.clear();
-    });
+    with_platform(|p| p.model = None);
     // SAFETY: the guard serialises the tests; the tables are statics.
     let ctx = unsafe {
         osal_set_ops(&OSAL);
@@ -410,8 +404,11 @@ fn rgba16f_2d(w: u32, h: u32) -> (GLuint, Layout, u64) {
     (name, layout, storage_of(&before, &layout))
 }
 
-/// A `w` x `h` renderbuffer of `format` as colour attachment `k`.
-fn renderbuffer(k: u32, format: GLenum, w: u32, h: u32) {
+/// A `w` x `h` renderbuffer of `format` (`bpp` bytes a pixel) as colour
+/// attachment `k`: its owned place, the address and the level's row.
+fn renderbuffer(k: u32, format: GLenum, bpp: u32, w: u32, h: u32) -> Place {
+    let layout = owned::owned_layout(Kind::Tex2D, bpp, w, h, 1, 1, owned::PAD_X).expect("a layout");
+    let before = allocations();
     let mut rb = 0;
     // SAFETY: plain GL calls.
     unsafe {
@@ -421,6 +418,7 @@ fn renderbuffer(k: u32, format: GLenum, w: u32, h: u32) {
         glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + k, GL_RENDERBUFFER, rb);
     }
     no_error("renderbuffer");
+    Place::Owned(storage_of(&before, &layout), layout.level[0].pitch)
 }
 
 /// A new framebuffer, bound.
@@ -450,8 +448,6 @@ fn draw_buffers(n: u32) {
 enum Place {
     /// In place in an owned layout: the address and the level's padded row.
     Owned(u64, u32),
-    /// A renderbuffer's tiled shadow: its padded stride in bytes.
-    Shadow(u32),
 }
 
 /// One draw of `n` targets over `w` x `h`, finished; checks it was recorded
@@ -460,7 +456,6 @@ enum Place {
 fn draw_and_check(what: &str, w: u32, h: u32, places: &[Place]) -> Vec<(u32, u32)> {
     let n = places.len() as u32;
     let p = program(n);
-    let before = allocations();
     let kicks0 = with_platform(|p| p.kicks.len());
     let refused0 = yakogl::vivante::backend::gc_refused_draws();
     // SAFETY: plain GL calls; QUAD is a static.
@@ -489,16 +484,6 @@ fn draw_and_check(what: &str, w: u32, h: u32, places: &[Place]) -> Vec<(u32, u32
             Place::Owned(at, pitch) => {
                 assert_eq!(addr, at, "{what}: RT{rt} renders in place in its owned layout");
                 assert_eq!(stride, pitch, "{what}: RT{rt} at its level's 16-padded row");
-            }
-            Place::Shadow(pitch) => {
-                assert_eq!(addr & 0xfff, 0, "{what}: RT{rt}'s shadow starts on a page");
-                let made = with_platform(|p| p.shadows.contains(&addr));
-                assert!(
-                    made || !before.iter().any(|&(g, s)| addr >= g && addr < g + s as u64),
-                    "{what}: RT{rt} renders into a shadow a draw made, not the renderbuffer's linear rows"
-                );
-                with_platform(|p| p.shadows.push(addr));
-                assert_eq!(stride, pitch, "{what}: RT{rt} at the shadow's padded stride");
             }
         }
         if rt == 0 {
@@ -573,8 +558,8 @@ fn four_owned_rgba16f_targets_render_in_place() {
     });
 }
 
-/// An owned RGBA8 layer beside an RGBA8 renderbuffer, in both orders: the
-/// layer in place, the renderbuffer in a tiled shadow; then, with the PE
+/// An owned RGBA8 layer beside an RGBA8 renderbuffer, in both orders: both
+/// in place, the renderbuffer in its own owned storage; then, with the PE
 /// model on, both read back every pixel in place.
 #[test]
 fn an_owned_layer_beside_a_renderbuffer_renders_tiled_both() {
@@ -587,16 +572,14 @@ fn an_owned_layer_beside_a_renderbuffer_renders_tiled_both() {
             let (k_owned, k_rb) = if owned_first { (0, 1) } else { (1, 0) };
             // SAFETY: a plain GL call.
             unsafe { glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + k_owned, tex, 0, 1) };
-            renderbuffer(k_rb, GL_RGBA8, w, h);
+            let rb = renderbuffer(k_rb, GL_RGBA8, 4, w, h);
             draw_buffers(2);
             let own = Place::Owned(gpu + layout.layer_offset(0, 1) as u64, layout.level[0].pitch);
-            let shadow = Place::Shadow(32 * 4);
-            let places = if owned_first { [own, shadow] } else { [shadow, own] };
-            let (tiled0, untiled0) = yakogl::vivante::wide_target::counts();
+            assert!(matches!(rb, Place::Owned(_, 128)), "{what}: the renderbuffer's row is 32 texels of 4 bytes");
+            let places = if owned_first { [own, rb] } else { [rb, own] };
+            let wide0 = yakogl::vivante::wide_target::counts();
             draw_and_check(what, w, h, &places);
-            let (tiled1, untiled1) = yakogl::vivante::wide_target::counts();
-            assert!(tiled1 > tiled0, "{what}: the renderbuffer was tiled into its shadow");
-            assert!(untiled1 > untiled0, "{what}: the shadow went back into the renderbuffer");
+            assert_eq!(yakogl::vivante::wide_target::counts(), wide0, "{what}: no shadow tiled in or out");
 
             /* the PE model stores each target's pixels; both read back */
             assert_eq!(
@@ -633,7 +616,7 @@ fn an_owned_layer_beside_a_renderbuffer_renders_tiled_both() {
 }
 
 /// An owned RGBA8 layer beside an RGBA16F renderbuffer: each at its own
-/// pixel size, the shadow at the 8-byte padded stride.
+/// pixel size, in place, the renderbuffer at its 8-byte padded row.
 #[test]
 fn an_owned_layer_beside_a_wider_renderbuffer() {
     on_gc7000(|| {
@@ -642,14 +625,17 @@ fn an_owned_layer_beside_a_wider_renderbuffer() {
         framebuffer();
         // SAFETY: a plain GL call.
         unsafe { glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, tex, 0, 2) };
-        renderbuffer(1, GL_RGBA16F, w, h);
+        let rb = renderbuffer(1, GL_RGBA16F, 8, w, h);
+        assert!(matches!(rb, Place::Owned(_, 256)), "the renderbuffer's row is 32 texels of 8 bytes");
         draw_buffers(2);
+        let wide0 = yakogl::vivante::wide_target::counts();
         let ws = draw_and_check(
             "owned RGBA8 + RGBA16F renderbuffer",
             w,
             h,
-            &[Place::Owned(gpu + layout.layer_offset(0, 2) as u64, layout.level[0].pitch), Place::Shadow(32 * 8)],
+            &[Place::Owned(gpu + layout.layer_offset(0, 2) as u64, layout.level[0].pitch), rb],
         );
+        assert_eq!(yakogl::vivante::wide_target::counts(), wide0, "no shadow tiled in or out");
         let f16 = pe_color_format(yakogl::backend::GLES_SURF_RGBA16F).0;
         let cfg = last(&ws, pe_rt_config_8(1)).expect("RT_CONFIG");
         assert_eq!(cfg & rt_config_format(0x3f), rt_config_format(f16), "RT1: the RGBA16F PE format");
