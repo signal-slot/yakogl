@@ -84,6 +84,8 @@ mod lower_noperspective;
 mod lower_res_indices;
 #[cfg(test)]
 mod lower_res_indices_tests;
+#[cfg(test)]
+mod pass_end_tests;
 mod postprocess;
 mod resize_varying_io;
 mod varying_layout;
@@ -156,11 +158,21 @@ struct Run<'t, 'u> {
     /// loop, link.rs `link_stages`): no pass's end may number them again
     /// ([`Shader::sweep`]).
     ids_held: bool,
+    /// The shader may hold entries no [`Shader::sweep`] has seen: at the
+    /// start, and after a pass whose end did not sweep (`ids_held`).
+    unswept: bool,
 }
 
 impl<'t, 'u> Run<'t, 'u> {
     fn new(trace: &'t mut Trace<'u>, arch: u32) -> Self {
-        Run { trace, arch, counts: io_link::IoCounts::default(), samplers: Bindings::NONE, ids_held: false }
+        Run {
+            trace,
+            arch,
+            counts: io_link::IoCounts::default(),
+            samplers: Bindings::NONE,
+            ids_held: false,
+            unswept: true,
+        }
     }
 
     /// `NIR_PASS` of one ported pass.
@@ -170,7 +182,7 @@ impl<'t, 'u> Run<'t, 'u> {
 
     /// Several Mesa passes made in one step (each a `NIR_PASS`).
     fn passes(&mut self, sh: &mut Shader, names: &[&'static str], f: impl FnOnce(&mut Shader) -> R<bool>) -> R<bool> {
-        let progress = kept(sh, !self.ids_held, f)?;
+        let progress = self.kept(sh, f)?;
         if progress {
             sh.index_ssa_defs();
             sh.validate(names.last().copied().unwrap_or_default());
@@ -184,7 +196,7 @@ impl<'t, 'u> Run<'t, 'u> {
     /// A pass Mesa calls without `NIR_PASS`: no print, so no renumbering;
     /// its change shows in the next print.
     fn silent(&mut self, sh: &mut Shader, f: impl FnOnce(&mut Shader) -> R<bool>) -> R<bool> {
-        let progress = kept(sh, !self.ids_held, f)?;
+        let progress = self.kept(sh, f)?;
         if progress {
             sh.validate("a pass that prints nothing");
         }
@@ -194,30 +206,47 @@ impl<'t, 'u> Run<'t, 'u> {
     /// A pass of the order that is not ported: `check` proves it does
     /// nothing on `sh` or refuses with its name.
     fn guard(&mut self, sh: &mut Shader, name: &'static str, check: fn(&Shader, &'static str) -> R<()>) -> R<bool> {
-        kept(sh, !self.ids_held, |sh| check(sh, name).map(|()| false))
+        let top = sh.arena.used();
+        check(sh, name)?;
+        // SAFETY: the check cannot change the shader and returns nothing:
+        // what it allocated is not read again.
+        unsafe { sh.arena.reset_to(top) };
+        Ok(false)
     }
-}
 
-/// Pass `f` on `sh`, and then only the shader kept of what the pass
-/// allocated: its working tables, and the buffers a table of the shader
-/// left when it grew, are given back, and the tables that moved are packed
-/// at their length and a quarter ([`Shader::compact`]; the note's "The
-/// scratch arena").
-/// A pass's result is its progress alone: the closures of this module
-/// capture values or data allocated before the pass, never keep any the
-/// pass allocates, and a pass changes no other shader than `sh`.
-fn kept(sh: &mut Shader, sweep: bool, f: impl FnOnce(&mut Shader) -> R<bool>) -> R<bool> {
-    let mark = sh.compact_mark();
-    let progress = f(sh)?;
-    /* the entries the pass left dead go first, so the tables are packed
-     * at what is alive (`sweep`: nothing outside the pass holds an id) */
-    if sweep {
-        sh.sweep();
+    /// Pass `f` on `sh`, and then only the shader kept of what the pass
+    /// allocated: its working tables, and the buffers a table of the shader
+    /// left when it grew, are given back, and the tables that moved are
+    /// packed at their length and a quarter ([`Shader::compact`]; the note's
+    /// "The scratch arena"). A pass that changed nothing left nothing to
+    /// sweep or to pack but its own tables.
+    ///
+    /// A pass's result is its progress alone: the closures of this module
+    /// capture values or data allocated before the pass, never keep any the
+    /// pass allocates, and a pass changes no other shader than `sh`.
+    fn kept(&mut self, sh: &mut Shader, f: impl FnOnce(&mut Shader) -> R<bool>) -> R<bool> {
+        let mark = sh.compact_mark();
+        let instrs = sh.num_instrs();
+        let progress = f(sh)?;
+        let changed = progress || sh.num_instrs() != instrs;
+        self.unswept |= changed;
+        /* the entries the pass left dead go first, so the tables are packed
+         * at what is alive (nothing outside the pass holds an id) */
+        if self.unswept && !self.ids_held {
+            self.unswept = false;
+            sh.sweep();
+        }
+        // SAFETY: above `mark` only `sh` is alive (the paragraph above); the
+        // trace sees the shader after this.
+        unsafe {
+            if changed {
+                sh.compact(mark)
+            } else {
+                sh.compact_unchanged(mark)
+            }
+        }?;
+        Ok(progress)
     }
-    // SAFETY: above `mark` only `sh` is alive (the paragraph above); the
-    // trace sees the shader after this.
-    unsafe { sh.compact(mark) }?;
-    Ok(progress)
 }
 
 fn refuse<T>(pass: &'static str, shape: &'static str) -> R<T> {
