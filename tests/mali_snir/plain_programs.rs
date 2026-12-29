@@ -68,3 +68,11 @@ fn programs_are_mesa_s(dir: &str) {
 fn a_local_is_grafted_unless_its_statement_assigns_what_it_reads() {
     programs_are_mesa_s("graftplace");
 }
+
+/// A built-in's call or a look-up inside an argument that a built-in's body
+/// reads twice (`length(max(d, 0.0))`, a rounded rectangle's distance): made
+/// once, ahead of the statement.
+#[test]
+fn a_call_in_an_argument_read_twice_is_made_once() {
+    programs_are_mesa_s("argcall");
+}
