@@ -11,6 +11,13 @@
 //! word of its FS, VS and CS decodes with codec71 to its instruction and the
 //! instructions pass verify71 and `registers_fit_threads71`.
 //!
+//! The tree stores many programs several times (one per dEQP case that has
+//! it). Each distinct pair, by its two full source texts, compiles once per
+//! back end; its result counts for every directory entry that holds it, so
+//! the counts, the lists and the floors are over the tree's pairs. The texts
+//! are the only input that differs between two pairs: the target, the
+//! primitive and the back ends' switches are the same for all of them.
+//!
 //! A pair either back end refuses is printed with its message, never
 //! judged by name: the tree is the Mali's and grows with its pull requests,
 //! and the V3D's own refusal lists are over its own corpora
@@ -34,7 +41,7 @@
 // 7.1 chain directly in every gpu-v3d build.
 #![cfg(not(feature = "gpu-v3d71"))]
 use core::ffi::c_char;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use yakogl::shaderc::online::sema::Stage;
 use yakogl::shaderc::online::v3d::chain::Prim;
@@ -136,14 +143,16 @@ fn the_mali_testdata_pairs_compile_on_the_v3d_or_are_refused() {
     all.sort();
     let t0 = std::time::Instant::now();
 
+    /* one compile of each distinct pair of source texts, at 4.2 and at 7.1 */
+    let mut done: HashMap<(String, String), (bool, Result<(), String>)> = HashMap::new();
     let (mut c42, mut c71) = (0usize, 0usize);
     let (mut no42, mut no71) = (Vec::<&str>::new(), Vec::<&str>::new());
     let mut only71: BTreeMap<String, String> = BTreeMap::new();
     for (key, v, f) in &all {
         let vs = std::fs::read_to_string(v).expect("a UTF-8 source");
         let fs = std::fs::read_to_string(f).expect("a UTF-8 source");
-        let a = ok42(&vs, &fs);
-        let b = compile71(key, &vs, &fs);
+        let (a, b) = done.entry((vs, fs)).or_insert_with_key(|(vs, fs)| (ok42(vs, fs), compile71(key, vs, fs)));
+        let a = *a;
         c42 += usize::from(a);
         c71 += usize::from(b.is_ok());
         if !a {
@@ -153,7 +162,7 @@ fn the_mali_testdata_pairs_compile_on_the_v3d_or_are_refused() {
             no71.push(key);
         }
         if let (true, Err(m)) = (a, b) {
-            only71.insert(key.clone(), m);
+            only71.insert(key.clone(), m.clone());
         }
     }
     println!(
@@ -166,6 +175,7 @@ fn the_mali_testdata_pairs_compile_on_the_v3d_or_are_refused() {
         println!("  {k}: {m}");
     }
 
+    println!("{} distinct pairs of sources compiled", done.len());
     println!("not compiled at 4.2: {no42:?}\nnot compiled at 7.1: {no71:?}");
     assert!(all.len() >= MIN_PAIRS, "{} pairs, at least {MIN_PAIRS} expected", all.len());
     assert!(c42 >= MIN_COMPILED_42, "{c42} pairs compiled at 4.2, at least {MIN_COMPILED_42} expected");
