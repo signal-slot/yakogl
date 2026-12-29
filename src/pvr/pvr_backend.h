@@ -74,6 +74,24 @@ uint64_t pvr_backend_pool_owners(void);
 uint64_t yakogl_pool_owners(void);
 /* Fence waits that timed out (the kick still incomplete after WAIT_MS). */
 uint32_t pvr_backend_wait_timeouts(void);
+/* What pvr_backend_pr_scratch_peek found: the scratch's size in dwords, how
+ * many are 0, how many are not 0 and equal clear_value, how many are anything
+ * else, and the index and value of the first of those (0, 0 when none). */
+struct pvr_backend_pr_scratch {
+	uint32_t dwords;
+	uint32_t zero;
+	uint32_t clear;
+	uint32_t other;
+	uint32_t first_other_index;
+	uint32_t first_other_value;
+};
+/* A diagnostic for the partial render (PVR_BACKEND_OPT_PARTIAL_RENDER), after
+ * glFinish: what is in the SPM scratch of the last kick that got a filled
+ * frag_pr block. Invalidates the CPU cache over it and reads it; no command
+ * word changes. A new scratch is all zero and is never cleared again, so it
+ * holds what the partial renders since its allocation stored. Returns 0,
+ * -EINVAL (out NULL), -ENOENT (no kick was filled) or -EIO (no CPU mapping). */
+int pvr_backend_pr_scratch_peek(uint32_t clear_value, struct pvr_backend_pr_scratch *out);
 /* Draws and clears refused (GL_OUT_OF_MEMORY) because their depth/stencil
  * buffer could not be allocated, or its contents were lost that way. */
 uint32_t pvr_backend_ds_refused(void);
