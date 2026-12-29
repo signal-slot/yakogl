@@ -577,4 +577,69 @@ with tempfile.TemporaryDirectory() as td:
     except cs.argparse.ArgumentTypeError:
         check("window: reversed refused", True, True)
 
+# (5b) the reads record: N, M and the commit, from a log or a gate-scope notice
+def _count(sha, n, mm):
+    return (f"reads record of {sha}: {n} row(s) answer by what they read, {mm} of them "
+            "reached; 0 added path(s) cargo would find as a target")
+
+
+def _log(*lines):
+    return "".join(f"2026-12-28T00:00:00.0000000Z {x}\n" for x in lines)
+
+
+def _note(msg):
+    return cs.parse_notices([{"title": "gate-scope", "message": msg}])
+
+
+rids = [8001, 8002, 8003, 8004, 8005, 8006]
+mins = {8001: 100, 8002: 20, 8003: 30, 8004: 200, 8005: 40, 8006: 10}
+rruns = [{"id": i, "event": "pull_request", "created_at": "2026-12-01T00:00:00Z"} for i in rids]
+rjobs = {i: [{"id": i + 100, "name": "check", "conclusion": "failure" if i == 8006 else "success",
+              "started_at": "2026-12-01T00:00:00Z",
+              "completed_at": cs.iso(cs.parse_ts("2026-12-01T00:00:00Z") + 60 * mins[i])}]
+         for i in rids}
+# 8001 and 8003 from logs, 8002 and 8006 from notices; 8004 a full run, 8005 no notice
+rlogs = {8101: _log("check.sh: --changed 1234567: 3 path(s)",
+                    "check.sh: reads record of aaaaaaaaaa: 2 path(s) of the change are new since it;"
+                    " 1 file(s) changed since it name one: their 3 reader row(s) run",
+                    "check.sh: " + _count("aaaaaaaaaa", 2242, 1903)),
+         8103: _log("check.sh: --changed 1234567: 4 path(s), " + _count("bbbbbbbbbb", 709, 38)),
+         8104: _log("check.sh: --changed 1234567: 2 path(s)",
+                    "      every row: tools/check.sh (engine)")}
+rnotes = {8102: _note("5 path(s), " + _count("bbbbbbbbbb", 709, 38)),
+          8106: _note("1 path(s), " + _count("aaaaaaaaaa", 2242, 1121)),
+          8105: None}
+rrep = cs.analyze(rruns, rjobs, [], rlogs, SINCE, UNTIL, notices=rnotes)
+rr = rrep["measures"]["reads_record"]
+per = {p["run"]: (p["commit"], p["answered"], p["reached"]) for p in rr["per_run"]}
+check("reads: N=2242 M=1903 from a multi-line log", per[8001], ("aaaaaaaaaa", 2242, 1903))
+check("reads: N=709 M=38 from a notice", per[8002], ("bbbbbbbbbb", 709, 38))
+check("reads: N=709 M=38 from the path-count line", per[8003], ("bbbbbbbbbb", 709, 38))
+check("reads: a full run is unknown", per[8004], (None, None, None))
+check("reads: no scope notice is unknown", per[8005], (None, None, None))
+check("reads: known and unknown", (rr["known"], rr["unknown"]), (4, 2))
+check("reads: N median and range", rr["answered"],
+      {"median": 1475.5, "min": 709, "max": 2242})
+check("reads: distinct record commits", rr["commits"], 2)
+check("reads: at least half, exactly half counts",
+      (rr["half_reached"], rr["half_of"], rr["runs_half_reached"]), (2, 4, [8001, 8006]))
+check("reads: share of known runs", rr["share_half_reached"], 0.5)
+check("reads: passing runs by commit and N",
+      [(g["commit"], g["answered"], g["median_min"], g["run_ids"]) for g in rr["passing"]],
+      [("aaaaaaaaaa", 2242, 100.0, [8001]), ("bbbbbbbbbb", 709, 25.0, [8002, 8003])])
+rfs = rrep["measures"]["full_scope"]
+check("reads: full scope is unchanged", (rfs["scopes_all"], rfs["known"]), (1, 5))
+rtxt = cs.report_text(rrep)
+check("reads: text section",
+      all(x in rtxt for x in ("median 1475.5 (range 709-2242), 2 record commit(s); unknown 2",
+                              "2 of 4 runs = 50 %", "bbbbbbbbbb N=709: 25.0 min over 2 run(s)")),
+      True)
+ctxt = cs.compare_text(rep, rrep)
+check("reads: compare shows it beside full scope, unknown window as -",
+      ("reached >= half of the record's rows" in ctxt
+       and "aaaaaaaaaa N=2242: 100.0 min over 1 run(s)" in ctxt), True)
+none = rep["measures"]["reads_record"]
+check("reads: a window with no count line is unknown, not zero",
+      (none["answered"]["median"], none["share_half_reached"], none["passing"]), (None, None, []))
+
 sys.exit(1 if fails else 0)
