@@ -145,19 +145,30 @@ pub fn vertex_and_samplers(
     }
     vs_state_tracker(&mut run, sh, opts.arch)?;
     let layout = vs_driver_create(&mut run, sh)?;
-    vs_compile(&mut run, sh, &layout[..], variant)?;
+    let idvs = vs_compile(&mut run, sh, &layout[..])?;
+    vs_variant(&mut run, sh, idvs, variant)?;
     sh.lowered_for = Some(opts.arch);
     Ok(run.samplers)
 }
 
-/// The driver at compile time on `sh`, a copy of the vertex shader of the
-/// program `pair` ([`super::link_pair`]), to `variant`: what [`vertex`]
-/// does after the link and the driver's create.
+/// The driver at compile time on `sh`, the vertex shader of the program
+/// `pair` ([`super::link_pair`]), up to where its variants part: what
+/// [`vertex`] does after the link and the driver's create, but for the
+/// variant. Whether the shader has IDVS (`bi_should_idvs`): its variants
+/// are then the position and the varying one, else [`Variant::None`].
+/// [`vertex_of`] makes each of the result.
 #[cfg(any(feature = "host-test", mali_snir))]
-pub fn vertex_of(sh: &mut Shader, pair: &super::LinkedPair, variant: Variant) -> R<()> {
+pub fn vertex_common(sh: &mut Shader, pair: &super::LinkedPair) -> R<bool> {
     let mut none: Trace = None;
-    let mut run = Run::new(&mut none, pair.arch);
-    vs_compile(&mut run, sh, &pair.layout[..], variant)?;
+    vs_compile(&mut Run::new(&mut none, pair.arch), sh, &pair.layout[..])
+}
+
+/// `variant` of `sh`, which [`vertex_common`] left with IDVS or without
+/// (`idvs`), or a copy of it.
+#[cfg(any(feature = "host-test", mali_snir))]
+pub fn vertex_of(sh: &mut Shader, pair: &super::LinkedPair, idvs: bool, variant: Variant) -> R<()> {
+    let mut none: Trace = None;
+    vs_variant(&mut Run::new(&mut none, pair.arch), sh, idvs, variant)?;
     sh.lowered_for = Some(pair.arch);
     Ok(())
 }
@@ -330,8 +341,10 @@ pub(super) fn vs_driver_create(run: &mut Run, sh: &mut Shader) -> R<[Option<Vary
     varying_layout(sh)
 }
 
-/// The driver at compile time on the vertex shader, to the given variant.
-fn vs_compile(run: &mut Run, sh: &mut Shader, layout: &[Option<VaryingSlot>], variant: Variant) -> R<()> {
+/// The driver at compile time on the vertex shader, up to where
+/// `bi_compile_variant_nir` parts the variants ([`vs_variant`]): whether
+/// the shader has IDVS.
+fn vs_compile(run: &mut Run, sh: &mut Shader, layout: &[Option<VaryingSlot>]) -> R<bool> {
     let arch = run.arch;
     /* panfrost_shader_compile clones the shader (pan_shader.c:105) */
     sh.clone_uses_order();
@@ -350,11 +363,6 @@ fn vs_compile(run: &mut Run, sh: &mut Shader, layout: &[Option<VaryingSlot>], va
     /* bi_should_idvs (bifrost_nir.c:1170-1187): IDVS on v9 and up, and
      * below unless the shader writes gl_PointSize */
     let idvs = run.arch >= 9 || !writes_point_size(sh);
-    match (idvs, variant) {
-        (true, Variant::None) => return refuse("bi_should_idvs", super::IDVS),
-        (false, Variant::Position | Variant::Varying) => return refuse("bi_should_idvs", super::NO_IDVS),
-        _ => {}
-    }
     /* only with IDVS (bifrost_nir.c:952-953) */
     if idvs {
         run.guard(sh, "bifrost_nir_lower_vs_atomics", not_in_the_table)?;
@@ -381,12 +389,19 @@ fn vs_compile(run: &mut Run, sh: &mut Shader, layout: &[Option<VaryingSlot>], va
     })?;
     run.pass(sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
     run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
+    Ok(idvs)
+}
 
-    /* bi_compile_variant_nir (bifrost_compile.c:4374-4400): the position
-     * variant is a clone (offset 0), the varying variant the shader itself;
-     * BI_IDVS_NONE compiles the shader as it is */
-    if variant == Variant::None {
-        return Ok(());
+/// `bi_compile_variant_nir` (bifrost_compile.c:4374-4400) on the shader
+/// [`vs_compile`] left: the position variant is a clone (offset 0), the
+/// varying variant the shader itself; BI_IDVS_NONE compiles the shader as
+/// it is. `idvs` is [`vs_compile`]'s answer.
+fn vs_variant(run: &mut Run, sh: &mut Shader, idvs: bool, variant: Variant) -> R<()> {
+    match (idvs, variant) {
+        (true, Variant::None) => return refuse("bi_should_idvs", super::IDVS),
+        (false, Variant::Position | Variant::Varying) => return refuse("bi_should_idvs", super::NO_IDVS),
+        (false, Variant::None) => return Ok(()),
+        (true, Variant::Position | Variant::Varying) => {}
     }
     if variant == Variant::Position {
         sh.clone_uses_order();
