@@ -761,7 +761,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// (the module doc). Operand `k`, read by this operation alone and
     /// made, whose instructions all come before an earlier operand's
     /// first one, has its instructions moved to the builder's place (as
-    /// [`Tx::reread`] moves a variable's read).
+    /// [`Tx::reread`] moves a variable's read), and its `lowerp` statements
+    /// behind the earlier operands' ([`Tx::order_lowerps`]).
     pub(super) fn reorder(&mut self, s: [Src; 3], k: usize) -> Result<(), PassError> {
         let i = s[k].val.0 as usize;
         let own = matches!(
@@ -782,18 +783,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if !behind {
             return Ok(());
         }
-        let mut at = self.b.cursor;
-        let mut x = self.first[i];
-        loop {
-            let next = self.b.sh.instr_next(x);
-            self.b.sh.instr_move(at, x)?;
-            at = Cursor::AfterInstr(x);
-            if x == last {
-                break;
-            }
-            x = next;
-        }
-        self.b.cursor = at;
+        self.order_lowerps(s, k)?;
+        self.b.cursor = self.move_instrs(self.first[i], last, self.b.cursor)?;
         Ok(())
     }
 }

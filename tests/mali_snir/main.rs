@@ -36,6 +36,7 @@ mod cfold5;
 mod cfrand38;
 mod comb15;
 mod comb71;
+mod compare_order;
 mod constfold;
 mod cr1;
 mod cs16;

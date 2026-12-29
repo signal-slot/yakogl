@@ -704,6 +704,7 @@ fn translate<'r, 'a>(
             flags: AVec::new(),
             last_store: InstrId::NONE,
             stmts: AVec::new(),
+            lowerps: AVec::new(),
             half: false,
             region: 0,
             roles: user.roles,
@@ -969,6 +970,8 @@ struct Tx<'m, 's, 'r, 'a> {
     /// `<name>_retval` statement goes ahead of the condition's statements
     /// the IR made after the call (cf.rs `Tx::cond_retval`).
     stmts: AVec<'a, (u32, BlockId, InstrId)>,
+    /// The `lowerp` statements that are read (precision.rs `Tx::hoist`).
+    lowerps: AVec<'a, precision::Lowerp>,
     /// The operands being made are a 16-bit operation's: a constant is
     /// made at 16 bits (precision.rs).
     half: bool,
