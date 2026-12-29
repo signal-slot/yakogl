@@ -148,6 +148,7 @@
 //! read for the `deref_array`, which the front end has as element 0 with
 //! no compare ([`Emit::dropped_index`]: the read stays, unread).
 
+use super::super::{CfId, CfKind};
 use super::*;
 use crate::shaderc::online::ir::{CallParam, CallRead, LocalId, Range, Type as IrType, UserCall, VarDecl};
 
@@ -2441,6 +2442,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             self.end_statement()?;
         }
         let top = self.here();
+        let before = match top {
+            Cursor::BeforeBlock(b) => self.b.sh.cf(self.b.sh.block(b).cf).prev,
+            _ => CfId::NONE,
+        };
         let outer = self.region;
         self.region = body + 1;
         let r = self.walk(list);
@@ -2451,7 +2456,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.early = outer_early;
         r?;
         let after = self.b.cursor;
-        self.b.cursor = top;
+        self.b.cursor = self.moved(top, before);
         self.initializers_of(body + 1)?;
         if after != top {
             self.b.cursor = after;
@@ -2470,8 +2475,25 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.store_deref(deref, value, 1, 1)
     }
 
-    /// The builder's place as one that stays where it is while code is
-    /// added after it.
+    /// The place `top` ([`Tx::here`]) after code was added there; `before`
+    /// is the node before its block then. A body that starts with an `if`
+    /// or a loop, in a block without instructions, splits the block, and
+    /// the half before the node is a new one.
+    fn moved(&self, top: Cursor, before: CfId) -> Cursor {
+        let Cursor::BeforeBlock(b) = top else { return top };
+        let sh = &self.b.sh;
+        let mut c = sh.block(b).cf;
+        while sh.cf(c).prev != before && !sh.cf(c).prev.is_none() {
+            c = sh.cf(c).prev;
+        }
+        match sh.cf(c).kind {
+            CfKind::Block(first) => Cursor::BeforeBlock(first),
+            _ => top,
+        }
+    }
+
+    /// The builder's place as one that code added after it does not move,
+    /// but for [`Tx::moved`].
     fn here(&self) -> Cursor {
         match self.b.cursor {
             Cursor::AfterBlock(b) => {
