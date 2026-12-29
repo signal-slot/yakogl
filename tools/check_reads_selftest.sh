@@ -617,6 +617,111 @@ has "reduce-row: a directory a subshell tested is not a listing" "R dirs " "$rec
 hasnt "reduce-row: a row that failed has no record" "S files " "$rec"
 has "merge: every row's record, each from its own file" "T files docs/a.md" "$rec"
 
+# fold: the record of a run that was cut, from its rows that ended and the
+# record before it. Main's change between the two commits edits
+# docs/read.md and adds data/new.txt.
+ftree=$tmp/fold-tree
+mkdir -p "$ftree/docs" "$ftree/data" "$ftree/other" || exit 1
+for f in docs/read.md docs/same.md data/one.txt other/one.txt other/two.txt; do echo "$f" > "$ftree/$f"; done
+echo build/ > "$ftree/.gitignore"
+fgit() { git -C "$ftree" -c user.name=t -c user.email=t@t "$@"; }
+fgit init -q && fgit add . && fgit commit -qm old || exit 1
+fold_old=$(fgit rev-parse HEAD)
+echo edited >> "$ftree/docs/read.md" && echo new > "$ftree/data/new.txt" && fgit add . && fgit commit -qm new || exit 1
+fold_new=$(fgit rev-parse HEAD)
+# the previous record; in the run at the new commit `passed` passed,
+# `failed` failed, `gap` was a gap, `untrusted` passed with no record, and
+# the others did not end
+python3 -I - "$tmp" "$fold_old" <<'PY' || exit 1
+import json, os, sys
+tmp, commit = sys.argv[1:]
+def r(**k):
+    return {**{n: [] for n in ("files", "dirs", "probes", "git", "ls_names", "ls_contents")}, **k}
+same = r(files=["docs/same.md"])
+rows = {l: same for l in ("passed", "failed", "gap", "untrusted", "redefined", "gone")}
+rows.update({"unreached": r(files=["docs/same.md"], dirs=["other"], fns=["f"]), "file-changed": r(files=["docs/read.md"]),
+             "dir-grew": r(dirs=["data"]), "looked-for": r(probes=["data/new.txt"])})
+def write(name, commit):
+    with open(os.path.join(tmp, name), "w") as f:
+        json.dump({"commit": commit, "rows": rows}, f)
+write("fold-prev.json", commit)
+write("fold-absent.json", "0" * 40)
+d = os.path.join(tmp, "fold-rows")
+os.mkdir(d)
+for n, (label, verdict, rec) in enumerate((("passed", "ok", {"passed": r(files=["other/one.txt"])}), ("failed", "fail", {}),
+                                           ("gap", "gap", {}), ("untrusted", "ok", {})), 1):
+    with open(os.path.join(d, str(n)), "w") as f:
+        f.write("%s\t%s\t1.1\t-\tbash\n" % (label, verdict))
+    with open(os.path.join(d, "%d.json" % n), "w") as f:
+        json.dump(rec, f)
+PY
+echo '{"commit": ' > "$tmp/fold-broken.json"
+printf 'redefined\ngone\n' > "$tmp/fold-stale"
+# fold_rows <previous record> <commit> [<stale file>]: the folded record's
+# marks and rows, a line each
+fold_rows() {
+  rm -f "$tmp/folded.json"
+  (cd "$ftree" && python3 -I "$top/tools/check_reads.py" fold "$1" "$tmp/fold-rows" "$2" "$tmp/folded.json" "${@:3}") > "$tmp/fold.log" || return 1
+  python3 -I -c '
+import json, sys
+r = json.load(open(sys.argv[1]))
+print("commit %s folded %s" % (r["commit"], r.get("folded")))
+for label, v in sorted(r["rows"].items()):
+    print(label + ": " + " ".join(v["files"] + v["dirs"] + v["probes"] + v.get("fns", [])))' "$tmp/folded.json"
+}
+out=$(fold_rows "$tmp/fold-prev.json" "$fold_new" "$tmp/fold-stale")
+check "fold: a cut run and the previous record make a record" $?
+has "fold: it is of the new commit alone, and marked as folded" "commit $fold_new folded True" "$out"
+has "fold: a row that passed in this run has its new reads" "passed: other/one.txt" "$out"
+hasnt "fold: a row that failed in this run is dropped" "failed: docs/same.md" "$out"
+hasnt "fold: a row that was a gap in this run is dropped" "gap: docs/same.md" "$out"
+hasnt "fold: a row that passed with a trace that cannot be trusted is dropped" "untrusted: docs/same.md" "$out"
+has "fold: a row that did not end and that the change does not reach is kept, its functions too" "unreached: docs/same.md other f" "$out"
+hasnt "fold: a row that did not end and read a changed file is dropped" "file-changed: docs/read.md" "$out"
+hasnt "fold: a row that did not end and listed a directory that gained a file is dropped" "dir-grew: data" "$out"
+hasnt "fold: a row that did not end and looked for a path that is there now is dropped" "looked-for: data/new.txt" "$out"
+hasnt "fold: a row that did not end and whose definition changed is dropped" "redefined: docs/same.md" "$out"
+hasnt "fold: a label that is gone is dropped" "gone: docs/same.md" "$out"
+# plan on the folded record, a change after it of the kept row's file and
+# of the new row's
+cp "$tmp/folded.json" "$tmp/folded-plan.json" || exit 1
+: > "$tmp/fold-none"
+fold_plan() { (cd "$ftree" && python3 -I "$top/tools/check_reads.py" plan "$tmp/folded-plan.json" "$tmp/fold-none" HEAD "$@"); }
+[ "$(fold_plan docs/same.md)" = "$(printf 'valid passed\nvalid unreached\nwant unreached')" ]
+check "fold, plan: a kept row and a new one answer, a change of the kept row's file reaches it alone" $?
+[ "$(fold_plan other/one.txt)" = "$(printf 'valid passed\nwant passed\nvalid unreached')" ]
+check "fold, plan: a change of what the row read in this run reaches it by its new reads" $?
+[ "$(fold_plan docs/read.md)" = "$(printf 'valid passed\nvalid unreached')" ]
+check "fold, plan: a change neither reads reaches neither (a dropped row has no record: it runs)" $?
+# only this run's rows
+alone=$(printf 'commit %s folded True\npassed: other/one.txt' "$fold_new")
+[ "$(fold_rows "$tmp/fold-prev.json" "$fold_new")" = "$alone" ]
+check "fold: no list of changed definitions: no previous row is kept" $?
+[ "$(fold_rows "$tmp/fold-prev.json" "$fold_new" "$tmp/fold-no-such-list")" = "$alone" ]
+check "fold: a list of changed definitions that is not there: no previous row is kept" $?
+[ "$(fold_rows "$tmp/fold-no-such.json" "$fold_new" "$tmp/fold-stale")" = "$alone" ]
+check "fold: no previous record: this run's rows only" $?
+[ "$(fold_rows "$tmp/fold-broken.json" "$fold_new" "$tmp/fold-stale")" = "$alone" ]
+check "fold: a previous record that cannot be read: this run's rows only" $?
+[ "$(fold_rows "$tmp/fold-absent.json" "$fold_new" "$tmp/fold-stale")" = "$alone" ]
+check "fold: a previous record whose commit is not in the clone: this run's rows only" $?
+# the change is taken between the two commits, not to the work tree: a file
+# main removed changes its directory's listing though a copy lies there
+fgit rm -q --cached other/one.txt && fgit commit -qm removed || exit 1
+out=$(fold_rows "$tmp/fold-prev.json" "$(fgit rev-parse HEAD)" "$tmp/fold-stale")
+hasnt "fold: a file removed from a listed directory drops the row, though a copy lies in the work tree" "unreached: docs/same.md other f" "$out"
+fgit reset -q --hard "$fold_new" && fgit rm -qr other && fgit commit -qm gone || exit 1
+out=$(fold_rows "$tmp/fold-prev.json" "$(fgit rev-parse HEAD)" "$tmp/fold-stale")
+hasnt "fold: a listed directory that is gone drops the row" "unreached: docs/same.md other f" "$out"
+# a .gitignore that changed: the old one hid paths from the recorded probes
+fgit reset -q --hard "$fold_new" && : > "$ftree/.gitignore" && fgit commit -qam ignore || exit 1
+fold_ignore=$(fgit rev-parse HEAD)
+[ "$(fold_rows "$tmp/fold-prev.json" "$fold_ignore" "$tmp/fold-stale")" = "${alone/$fold_new/$fold_ignore}" ]
+check "fold: a changed .gitignore: no previous row is kept" $?
+(cd "$ftree" && python3 -I "$top/tools/check_reads.py" fold "$tmp/fold-prev.json" "$tmp/fold-rows" "$(printf '0%.0s' {1..40})" "$tmp/fold-bad.json" "$tmp/fold-stale") > /dev/null 2>&1
+[ $? -ne 0 ] && [ ! -e "$tmp/fold-bad.json" ]
+check "fold: a new commit that is not in the clone is refused, no record is written" $?
+
 # check.sh with a record of this tree: a recorded row is reached by what it
 # read, a recorded row that did not read the path is skipped, a row with no
 # record runs; an added document reaches no recorded row that did not list

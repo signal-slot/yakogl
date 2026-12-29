@@ -8,6 +8,7 @@
 usage: tools/check_reads.py reduce <trace dir> <rows file> <commit> <out.json>
        tools/check_reads.py reduce-row <row trace dir> <row file> <out.json> [<fns file>]
        tools/check_reads.py merge <rows dir> <commit> <out.json>   (refused unless the recording run ended every row)
+       tools/check_reads.py fold <previous record.json> <rows dir> <commit> <out.json> [<stale file>]
        tools/check_reads.py plan <record.json> <stale file> <base> <path>...
        tools/check_reads.py fns <record.json>
        tools/check_reads.py check [<record.json> [<selection.json>]]
@@ -99,6 +100,52 @@ merge: the record of <commit> from the rows' records in <rows dir>
 (*.json, reduce-row's): at the end of the run, and in the workflow when
 the run did not get there.
 
+fold: the record of <commit> from a recording run at <commit> that may have
+been cut short (merge refuses such a run) and the record before it. Run it
+in the checkout of <commit>. For each row label:
+
+- the row passed in this run: its new record;
+- it ended without a pass, or with a trace that cannot be trusted (its line
+  <rows dir>/<n> is there, a record in <n>.json is not): none;
+- it did not end in this run (it has no line in <rows dir>): its record in
+  <previous record.json>, only if main's change from that record's commit
+  to <commit> does not reach the row: plan, asked for that change, prints
+  `valid <label>` and no `want <label>`, and no `every <path>`. Else none;
+- <previous record.json> is missing or unreadable, or its commit is not in
+  the clone: the rows of this run only.
+
+A row's reads differ only when a file it read changes, or when a path it
+lists or looked for appears or goes, and plan's rules cover each. So a kept
+record holds at <commit> as it stands: the result has one commit, and plan,
+tools/gate/change.sh and tools/gate/carry.sh use it like any other. It has
+`"folded": true` beside `commit` and `rows`, which tells it from the partial
+record of a run cut short. Two cases are stricter than plan. When the change
+touches a .gitignore, no previous record is kept: a path the old one ignored
+is not among the recorded probes, and the new one may track it. A record
+that lists a directory <commit> no longer has is not kept: plan takes the
+removal of a directory's last file as a change of the listing above it only.
+
+<stale file> is plan's: one label a line, the rows whose definition differs
+between the previous record's commit and <commit>, and those that are gone
+(a label only one of the two commits has). Without the argument, or when
+the file cannot be read, nothing is known about the definitions and no
+previous record is kept; an empty file says that no definition changed. A
+caller makes it from the two commits' own listings, <old> being the previous
+record's commit, and leaves it out when a step fails:
+
+    python3 -I tools/check_reads.py fns <previous record.json> > fns
+    git show <old>:tools/check.sh > old-check.sh
+    list() { YAKOGL_CHECK_ROW_FNS=$PWD/fns YAKOGL_CHECK_ROWS_AT=$2 \
+      YAKOGL_CHECK_ROW_DEFS=1 YAKOGL_CHECK_ROOT=$PWD bash "$1"; }
+    list old-check.sh <old> > old.defs; list tools/check.sh "" > new.defs
+    grep -h '^rowdef' old.defs new.defs | cut -f2,3 | sort | uniq -u |
+      cut -f1 | sort -u > <stale file>
+
+(YAKOGL_CHECK_ROW_FNS unset when `fns` is empty). It is the comparison of
+script_rows_changed in tools/gate/change.sh, which leaves out the labels
+that are gone. As there, a listing counts only when it has its
+`machinery<TAB>setup` line (it got to its end) and no label twice.
+
 plan: the rows a change of <path>... (the diff from <base>, the merge base,
 to the work tree) reaches by the record, for `tools/check.sh --changed`
 (YAKOGL_CHECK_READS). <stale file> lists the labels whose definition
@@ -179,8 +226,10 @@ the whole tree) took about 38 ms a read, about 18 hours on the nightly's
 record of 2026-12-22 (1543 rows, 1,686,246 reads), and 0e958d2a8 reverted
 the mode for it. The self-test checks a record of that size in a bound.
 """
+import contextlib
 import fnmatch
 import glob
+import io
 import json
 import os
 import re
@@ -545,10 +594,10 @@ def row_reads(fields, procs, tree, root, files, dirs):
     return {k: sorted(v) for k, v in r.items()}
 
 
-def write_record(commit, rows_out, out):
+def write_record(commit, rows_out, out, **marks):
     tmp = out + ".tmp"
     with open(tmp, "w") as f:
-        json.dump({"commit": commit, "rows": rows_out}, f, separators=(",", ":"), sort_keys=True)
+        json.dump({"commit": commit, "rows": rows_out, **marks}, f, separators=(",", ":"), sort_keys=True)
     os.replace(tmp, out)
 
 
@@ -675,6 +724,76 @@ def merge(rows_dir, commit, out):
     rows_out = fold(rows_dir)
     write_record(commit, rows_out, out)
     print("check_reads.py: the record of %s: %d row(s)" % (commit[:10], len(rows_out)))
+    return 0
+
+
+def have_commit(commit):
+    return subprocess.run(["git", "cat-file", "-e", commit + "^{commit}"], capture_output=True).returncode == 0
+
+
+def previous_record(record_file):
+    """(record, "") of the record fold starts from, or (None, why not)."""
+    try:
+        with open(record_file) as f:
+            record = json.load(f)
+        commit, rows = record["commit"], record["rows"]
+        if not isinstance(commit, str) or not all(isinstance(r, dict) for r in rows.values()):
+            raise ValueError("not a reads record")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        return None, "the previous record %s is missing or unreadable (%s)" % (record_file, e)
+    if not have_commit(commit):
+        return None, "the previous record's commit %s is not here" % commit[:10]
+    return record, ""
+
+
+def unreached(record_file, record, commit, stale_file):
+    """(labels, ""): the rows of the previous record that main's change from
+    its commit to <commit> does not reach, by plan itself; or (set(), why
+    none is kept)."""
+    if stale_file is None or not os.path.isfile(stale_file) or not os.access(stale_file, os.R_OK):
+        return set(), "no list of the rows whose definition changed"
+    moved = git_lines("diff", "--no-renames", "--name-only", record["commit"], commit)
+    if any(os.path.basename(p) == ".gitignore" for p in moved):
+        return set(), "the change touches a .gitignore"
+    files, dirs = tree_at(commit)
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        # the previous record's commit as the base: the whole change is the
+        # diff, none of it drift, which reaches no row
+        plan(record_file, stale_file, record["commit"], moved, after=files)
+    valid, want = set(), set()
+    for line in said.getvalue().split("\n"):
+        word, _, rest = line.partition(" ")
+        if word == "every":
+            return set(), "the change adds %s, which .gitignore ignores" % rest
+        if word in ("valid", "want"):
+            (valid if word == "valid" else want).add(rest)
+    return {label for label in valid - want if dirs.issuperset(record["rows"][label].get("dirs", []))}, ""
+
+
+def fold_record(record_file, rows_dir, commit, out, stale_file=None):
+    """The subcommand fold (see the module's header): the rows of this run
+    that passed, and of those that did not end in it the previous record's
+    that main's change since does not reach."""
+    if not os.path.isdir(rows_dir):
+        sys.exit("check_reads.py: fold: no rows directory %s" % rows_dir)
+    if not have_commit(commit):
+        sys.exit("check_reads.py: fold: the commit %s is not here" % commit)
+    commit = git_lines("rev-parse", commit + "^{commit}")[0]
+    passed = fold(rows_dir)
+    # a row's line (<n>) is written as it ends, whatever its verdict
+    ended = {fields[0] for name in os.listdir(rows_dir) if name.isdigit()
+             for fields in read_rows(os.path.join(rows_dir, name))} | set(passed)
+    kept = {}
+    record, why = previous_record(record_file)
+    if record is not None:
+        labels, why = unreached(record_file, record, commit, stale_file)
+        kept = {label: record["rows"][label] for label in labels - ended}
+    write_record(commit, {**kept, **passed}, out, folded=True)
+    print("check_reads.py: the folded record of %s: %d row(s) passed in this run, %d ended without a record, %s"
+          % (commit[:10], len(passed), len(ended) - len(passed),
+             "none kept: " + why if why else "%d of %d kept from the record of %s"
+             % (len(kept), len(record["rows"]), record["commit"][:10])))
     return 0
 
 
@@ -845,7 +964,9 @@ def reads_any(r, files):
         any(spec_match(p, s) for s in r.get("ls_contents", []) for p in files)
 
 
-def plan(record_file, stale_file, base, paths):
+def plan(record_file, stale_file, base, paths, after=None):
+    """See the module's header. <after>: the files of the tree after the
+    change; the work tree's when None."""
     with open(record_file) as f:
         record = json.load(f)
     commit = record["commit"]
@@ -857,7 +978,10 @@ def plan(record_file, stale_file, base, paths):
     # the change's paths against the record's tree: a path that existed
     # there reaches the rows that read it, one that did not the rows that
     # list its directory, looked for it or match it by a pathspec
-    exists_now = set(git_lines("ls-files", "--", *paths)) | {p for p in paths if os.path.lexists(p)} if paths else set()
+    if after is not None:
+        exists_now = after
+    else:
+        exists_now = set(git_lines("ls-files", "--", *paths)) | {p for p in paths if os.path.lexists(p)} if paths else set()
     c = Change(at_record, paths, exists_now)
     # the change from the record's commit to the base (drift) reaches no row
     # by itself. A path new since the record is read by a row only through
@@ -1066,6 +1190,8 @@ def main(argv):
         return fns(argv[1])
     if len(argv) == 4 and argv[0] == "merge":
         return merge(*argv[1:])
+    if len(argv) in (5, 6) and argv[0] == "fold":
+        return fold_record(*argv[1:])
     if len(argv) >= 4 and argv[0] == "plan":
         return plan(argv[1], argv[2], argv[3], argv[4:])
     sys.exit(__doc__)
