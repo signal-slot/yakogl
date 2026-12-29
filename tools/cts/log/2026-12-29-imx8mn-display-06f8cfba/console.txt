@@ -1,0 +1,243 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-29-imx8mn-display-06f8cfba: the board's console, measured on the i.MX 8M Nano EVK (UART2, 115200 8N1); times are the host's, UTC
+
+## Cold start 1: power cycle, the boot chain to the full U-Boot's prompt, two read-only GPC reads
+
+U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+DDRINFO: start DRAM init
+DDRINFO: DRAM rate 3200MTS
+DDRINFO:ddrphy calibration done
+DDRINFO: ddrmix config done
+SEC0:  RNG instantiated
+Normal Boot
+Trying to boot from BOOTROM
+Boot Stage: Primary boot
+image offset 0x0, pagesize 0x200, ivt offset 0x0
+Failed to find node!, err: -1!
+jog: full U-Boot
+
+U-Boot 2026.04-g35ccdb119a1d-dirty (Dec 28 2026 - 09:30:09 +0900)
+
+Reset cause: POR
+
+CPU:   NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz
+CPU:   Consumer temperature grade (0C to 95C) at 47C
+Model: NXP i.MX8MNano EVK board
+DRAM:  2 GiB
+optee optee: OP-TEE api uid mismatch
+Core:  216 devices, 31 uclasses, devicetree: separate
+MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+Loading Environment from MMC... Reading from MMC(2)... OK
+In:    serial
+Out:   serial
+Err:   serial
+SEC0:  RNG instantiated
+switch to partitions #0, OK
+mmc2(part 0) is current device
+flash target is MMC:2
+Fastboot: Normal
+Normal Boot
+Hit any key to stop autoboot: 0Hit any key to stop autoboot: 0
+Net:   eth0: ethernet@30be0000
+
+u-boot=>  <INTERRUPT>   (Ctrl-C and space sent from the farm; repeats left out)
+u-boot=> md.l 0x303a00f8 1
+303a00f8: 00000000                             ....
+u-boot=> md.l 0x303a01fc 1
+303a01fc: 00f7ffff                             ....
+u-boot=>  <INTERRUPT>   (Ctrl-C and space sent from the farm; repeats left out)
+u-boot=>
+
+## Run 1: tools/board.sh imx8mn run (record 20261229-1938-display800-96a9ed69)
+
+19:38:42 <INTERRUPT>
+19:38:42 u-boot=> loady 0x60000000
+19:38:42 ## Ready for binary (ymodem) download to 0x60000000 at 115200 bps...
+19:39:00 CCC## Total Size      = 0x000180b0 = 98480 Bytes
+19:39:00 ## Start Addr      = 0x60000000
+19:39:00 u-boot=> crc32 0x60000000 0x180b0
+19:39:01 crc32 for 60000000 ... 600180af ==> 4172dbe3
+19:39:01 u-boot=> dcache off
+19:39:01 u-boot=> icache off
+19:39:01 u-boot=> go 0x60000000
+19:39:01 ## Starting application at 0x60000000 ...
+19:39:01 *** Booting Zephyr OS build af17c0c8aa2a ***
+19:39:01 Secondary CPU core 1 (MPID:0x1) is up
+19:39:01 Secondary CPU core 2 (MPID:0x2) is up
+19:39:01 Secondary CPU core 3 (MPID:0x3) is up
+19:39:01 imx8mn_display800: start
+19:39:01 adv7535: chip revision 0x14
+19:39:01 display: mode 800x800@59400000 from edid, fit ok
+19:39:01 imx8mn_display800: picture at 0,0 in 800x800, fb 0x60039000
+19:39:02 adv7535: up, 800x800 at 59400000 Hz, 4 lanes, hdmi
+19:39:02 imx8mn_display800: up, 800x800 on 4 lanes at 356400000 a lane
+
+## Cold start 2: power cycle, the boot chain to the full U-Boot's prompt, two read-only GPC reads
+
+U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+DDRINFO: start DRAM init
+DDRINFO: DRAM rate 3200MTS
+DDRINFO:ddrphy calibration done
+DDRINFO: ddrmix config done
+SEC0:  RNG instantiated
+Normal Boot
+Trying to boot from BOOTROM
+Boot Stage: Primary boot
+image offset 0x0, pagesize 0x200, ivt offset 0x0
+Failed to find node!, err: -1!
+jog: full U-Boot
+
+U-Boot 2026.04-g35ccdb119a1d-dirty (Dec 28 2026 - 09:30:09 +0900)
+
+Reset cause: POR
+
+CPU:   NXP i.MX8MNano Quad Rev1.0 A53 at 1200 MHz
+CPU:   Consumer temperature grade (0C to 95C) at 45C
+Model: NXP i.MX8MNano EVK board
+DRAM:  2 GiB
+optee optee: OP-TEE api uid mismatch
+Core:  216 devices, 31 uclasses, devicetree: separate
+MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+Loading Environment from MMC... Reading from MMC(2)... OK
+In:    serial
+Out:   serial
+Err:   serial
+SEC0:  RNG instantiated
+switch to partitions #0, OK
+mmc2(part 0) is current device
+flash target is MMC:2
+Fastboot: Normal
+Normal Boot
+Hit any key to stop autoboot: 0Hit any key to stop autoboot: 0
+Net:   eth0: ethernet@30be0000
+
+u-boot=>  <INTERRUPT>   (Ctrl-C and space sent from the farm; repeats left out)
+u-boot=> md.l 0x303a00f8 1
+303a00f8: 00000000                             ....
+u-boot=> md.l 0x303a01fc 1
+303a01fc: 00f7ffff                             ....
+u-boot=>  <INTERRUPT>   (Ctrl-C and space sent from the farm; repeats left out)
+u-boot=>
+
+## Run 2: tools/board.sh imx8mn run (record 20261229-1943-display800-96a9ed69)
+
+19:43:32 <INTERRUPT>
+19:43:33 u-boot=> loady 0x60000000
+19:43:33 ## Ready for binary (ymodem) download to 0x60000000 at 115200 bps...
+19:43:52 CCC## Total Size      = 0x000180b0 = 98480 Bytes
+19:43:52 ## Start Addr      = 0x60000000
+19:43:52 u-boot=> crc32 0x60000000 0x180b0
+19:43:52 crc32 for 60000000 ... 600180af ==> 4172dbe3
+19:43:52 u-boot=> dcache off
+19:43:52 u-boot=> icache off
+19:43:52 u-boot=> go 0x60000000
+19:43:52 ## Starting application at 0x60000000 ...
+19:43:52 *** Booting Zephyr OS build af17c0c8aa2a ***
+19:43:52 Secondary CPU core 1 (MPID:0x1) is up
+19:43:52 Secondary CPU core 2 (MPID:0x2) is up
+19:43:52 Secondary CPU core 3 (MPID:0x3) is up
+19:43:52 imx8mn_display800: start
+19:43:52 adv7535: chip revision 0x14
+19:43:53 display: mode 800x800@59400000 from edid, fit ok
+19:43:53 imx8mn_display800: picture at 0,0 in 800x800, fb 0x60039000
+19:43:53 adv7535: up, 800x800 at 59400000 Hz, 4 lanes, hdmi
+19:43:53 imx8mn_display800: up, 800x800 on 4 lanes at 356400000 a lane
+
+## The last power cycle: nothing sent, the Jog Display image starts (to its second frame report)
+
+U-Boot SPL 2026.04-lf_v2026.04+g6eeef838dac+p0 (Jun 02 2026 - 15:03:39 +0000)
+DDRINFO: start DRAM init
+DDRINFO: DRAM rate 3200MTS
+DDRINFO:ddrphy calibration done
+DDRINFO: ddrmix config done
+SEC0:  RNG instantiated
+Normal Boot
+Trying to boot from BOOTROM
+Boot Stage: Primary boot
+image offset 0x0, pagesize 0x200, ivt offset 0x0
+Failed to find node!, err: -1!
+gc_power: imx8mn gpu at 0x38000000, ccm 0x30380000, gpc 0x303a0000, src pulsed
+gc_power: step 1 roots
+gc_power: step 2 gates
+gc_power: step 3 gpumix
+gc_power: step 4 src reset
+gc_power: step 5 handshake
+gc_power: GPC: gpumix on
+gc_power: step 6 settle
+gc_power: imx8mn gpu power: roots 0xf gates 0x3 was_down 0x0 adb_no_ack false reset true
+gc_power: imx8mn power-up rc=0
+I: identity 0x14010000: GC7000 rev 0x6203 product 0x70003 customer 0x4 eco 0 (built 20180816 09364500)
+I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+I: GC7000 bring-up milestone 1 complete (Rust; core clock 600000000 Hz, carveout 0x80000000+128M)
+*** Booting Zephyr OS build v4.4.0-9848-gaf17c0c8aa2a ***
+yk-record: 594b0502 000000a1 00000001 00000002
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+Secondary CPU core 1 (MPID:0x1) is up
+Secondary CPU core 2 (MPID:0x2) is up
+Secondary CPU core 3 (MPID:0x3) is up
+jog: the Jog Display at 800x800
+yk-record: 594b0503 00000101 00000001 00000003
+yk-record: 594b0504 00000101 00000001 00000004
+yk-record: 594b0505 00000102 00000001 00000005
+I: carveout: 0x80000000 (128 MiB) at 0x78000000
+yk-record: 594b0506 00000103 00000001 00000006
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+yk-record: 594b0507 00000104 00000001 00000007
+jog: screen: buffer flushed in 0 ms
+adv7535: chip revision 0x14
+I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+yk-record: 594b0508 00000105 00000006 00000008
+I: irq 35 connected
+yk-record: 594b0509 00000106 00000006 00000009
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+yk-record: 594b050a 00000107 00000006 0000000a
+I: fe: running the idle loop at 0x80044000 (WAIT 18310 cycles)
+yk-record: 594b050b 00000108 00000006 0000000b
+I: render service up: 30 events, pool 130688 KiB free
+yk-record: 594b050c 00000101 00000007 0000000c
+yk-record: 594b050d 00000101 00000007 0000000d
+I: osal(gc): ready
+jog: track of 49 s
+I: yakogl: precompiled shaders: 37 rows, 35 links of tools/shaders/precompiled.list; toolchain: yakogl=0.1.0 commit=unknown gpu=gc7000 es2=1
+I: yakogl: program 14 has no uniform 'glyphtex'
+(the same line for 23 more programs left out)
+display: mode 800x800@59400000 from edid, fit ok
+jog: screen: prepared in 95 ms, 3 sleeps of 75 ms in all
+adv7535: up, 800x800 at 59400000 Hz, 4 lanes
+jog: screen: started in 10 ms, 2 sleeps of 2 ms in all
+jog: screen: mode 59400000 Hz, h 800+68+32+200, v 800+16+4+80, flags 4
+jog: screen: up, 800x800 on 4 lanes at 356400000 a lane
+jog: before Zephyr [ms]: loader entry 304, loader 338, card ready 384, image read 417, track read 447, (file found 387) then
+jog: .bss cleared from 453720 to 459743 us
+jog: signal up at 567.7 ms
+jog: start [ms]: pre_kernel 460.8, post_kernel 462.4, devices 462.7, application 462.8, main 462.9, window 468.3, egl 471.9, track 472.5, ui 491.5, track 491.8, static 493.4, applied 493.7, drawn 525.3, gpu 603.5, first frame in the scanned buffer 606.2, signal up 606.3
+usb port: plugged in, VBUS on
+usb port: controller sees no device, port power on
+usb port: controller sees a device, port power on
+I: New device with address 1 state 2
+I: Configuration 1 bNumInterfaces 1
+I: Hub 1a40:0101 at address 1 with 4 ports
+I: Class 'hub_class_0' matches interface 255
+usb port: controller sees a device, port enabled, port power on
+I: New device with address 2 state 2
+I: Configuration 1 bNumInterfaces 1
+I: Touch screen 0483:5750 on 0x81: 10 contacts, report 1, 800 x 800
+I: Class 'touch_class' matches interface 0
+I: Port 1: full-speed device 0483:5750 at address 2
+jog: touch screen connected
+I: New device with address 3 state 2
+I: Configuration 1 bNumInterfaces 1
+I: Stream Deck 0fd9:0090, keys on 0x81, pictures on interrupt OUT
+I: Class 'streamdeck_class' matches interface 255
+I: Port 2: high-speed device 0fd9:0090 at address 3
+jog: Stream Deck connected
+jog: frames=300 ms_per_frame=56.92 (draw 0, gpu 51, screen 2)
+jog: sound: 64 frames without data, 1 late
+jog: frames=600 ms_per_frame=56.81 (draw 0, gpu 51, screen 2)
