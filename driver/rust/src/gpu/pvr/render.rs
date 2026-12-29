@@ -512,6 +512,22 @@ pub struct YdPvrRender {
     /// Each kick's post time by `seq` (feature `pvr-hwperf`; zero without
     /// it), for the HWPerf drain's kick-to-start join.
     pub post_ring: PostRing,
+    /// The dump of the first kick that had a partial render
+    /// ([`pr_dump_poll`]; zero without `cfg.partial_render`).
+    pub pr_dump: YdPvrPrDump,
+}
+
+/// `struct yd_pvr_pr_dump`: the state of [`pr_dump_poll`].
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct YdPvrPrDump {
+    /// 1 once the dump is printed: it is printed once per boot.
+    pub said: u32,
+    /// The kick the firmware's partial-render notice belongs to (0: no
+    /// notice yet).
+    pub kick: u32,
+    /// Each kick's `frag_pr.spm_scratch_gpu`, by [`geom_ufo_slot`].
+    pub scratch: [u64; GEOM_UFO_SLOTS as usize],
 }
 
 /// `struct yd_pvr_grow_scene`: where the application's current scene began
@@ -554,9 +570,12 @@ const _: () = {
     assert!(offset_of!(YdPvrRender, grow_scene) == 864 + 176 * HWRT_SETS + size_of::<YdPvrKickTimes>());
     assert!(offset_of!(YdPvrRender, post_ring) == 864 + 176 * HWRT_SETS + size_of::<YdPvrKickTimes>() + 16);
     assert!(size_of::<YdPvrGrowScene>() == 16);
+    assert!(size_of::<YdPvrPrDump>() == 8 + 8 * GEOM_UFO_SLOTS as usize);
     assert!(
-        size_of::<YdPvrRender>() == 864 + 176 * HWRT_SETS + size_of::<YdPvrKickTimes>() + 16 + size_of::<PostRing>()
+        offset_of!(YdPvrRender, pr_dump)
+            == 864 + 176 * HWRT_SETS + size_of::<YdPvrKickTimes>() + 16 + size_of::<PostRing>()
     );
+    assert!(size_of::<YdPvrRender>() == offset_of!(YdPvrRender, pr_dump) + size_of::<YdPvrPrDump>());
 };
 
 // ---- helpers ----------------------------------------------------------------------
@@ -1259,6 +1278,9 @@ pub fn hwrt_get(k: &mut YdPvrKm, r: &mut YdPvrRender, w: u32, h: u32, samples: u
 
 // ---- the client CCBs ------------------------------------------------------------------
 
+/// The bytes of a FENCE, a 3D (or 3D_PR) and an UPDATE in the fragment CCB.
+const FRAG_TRIO_BYTES: u32 = 16 + 16 + 16 + 320 + 16 + 16;
+
 /// Make room for `need` bytes at `*wo`; a command that would cross the end
 /// is preceded by a PADDING command that runs to the end, and the ring wraps.
 fn ring_reserve(k: &YdPvrKm, ring: *mut u8, wo: &mut u32, need: u32) {
@@ -1724,6 +1746,9 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
         if pr_block {
             dk[76] |= FRAG_FLAGS_SPMSCRATCHBUFFER;
         }
+        if pr {
+            r.pr_dump.scratch[geom_ufo_slot(seq) as usize] = kick.frag_pr.spm_scratch_gpu;
+        }
         let mut dk_pr = dk;
         if pr_block {
             let p = &kick.frag_pr;
@@ -1779,7 +1804,7 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
         // One trio (FENCE + 3D + UPDATE) today's shape; the PR trio adds an
         // equal amount (bodies padded to 16), whether its 3D_PR is the copy
         // or `dk_pr` (the same 80 dwords).
-        let need = 16 + 16 + 16 + 320 + 16 + 16;
+        let need = FRAG_TRIO_BYTES;
         ring_reserve(k, fring, &mut fwo, if pr { 2 * need } else { need });
         if pr {
             // The partial-render trio first, the order of Linux
@@ -2168,10 +2193,12 @@ fn dump_last_frag_cmd(k: &YdPvrKm, r: &YdPvrRender, fence: u32) {
     }
 }
 
-/// Forwards each line of what is written to `km_log!` (Err level); a line
+/// Forwards each line of what is written to `km_log!`; a line
 /// longer than the buffer is cut. No allocation: the crate is `no_std`.
 struct LogLines<'a> {
     k: &'a YdPvrKm,
+    /// Err level (a stall), else Inf.
+    err: bool,
     buf: [u8; 320],
     len: usize,
 }
@@ -2181,7 +2208,11 @@ impl core::fmt::Write for LogLines<'_> {
         for &c in s.as_bytes() {
             if c == b'\n' {
                 let line = core::str::from_utf8(&self.buf[..self.len]).unwrap_or("?");
-                km_log!(self.k, Err, "{}", line);
+                if self.err {
+                    km_log!(self.k, Err, "{}", line);
+                } else {
+                    km_log!(self.k, Inf, "{}", line);
+                }
                 self.len = 0;
             } else if self.len < self.buf.len() {
                 self.buf[self.len] = c;
@@ -2223,8 +2254,97 @@ fn pr_stall_dump(k: &YdPvrKm, r: &YdPvrRender) {
     for (a, x) in addrs.iter_mut().zip(&ranges[..n]) {
         *a = x.1;
     }
-    let mut w = LogLines { k, buf: [0; 320], len: 0 };
+    let mut w = LogLines { k, err: true, buf: [0; 320], len: 0 };
     let _ = pr_diag::fmt_pr_stall(&mut w, Some(assert_b), hwrt_b, &r.last_frag_cmd, None, &addrs[..n], &ranges[..n]);
+}
+
+/// The 80 words of kick `seq`'s command `ty` (3D or 3D_PR), read back from
+/// the fragment client CCB: a command stays there until the ring comes round
+/// (40 kicks with the knob on). Every knob-on kick writes two trios and the
+/// ring's end is padded, so each group starts at a multiple of their size.
+fn frag_cmd_in_ring(k: &YdPvrKm, r: &YdPvrRender, seq: u32, ty: u32) -> Option<[u32; 80]> {
+    let group = 2 * FRAG_TRIO_BYTES;
+    for g in 0..CCCB_SIZE / group {
+        let mut at = 0;
+        while at < group {
+            let word = |i: usize| hrd(k, r.fcccb_off + g * group + at, i);
+            let size = word(CCB_CMD_HEADER_SIZE_FIELD);
+            if word(CCB_CMD_HEADER_EXT_JOB_REF) != seq || size > group - at - CCB_CMD_HEADER_SIZE as u32 {
+                break; // another kick's group, or none
+            }
+            if word(CCB_CMD_HEADER_TYPE) == ty && size == 320 {
+                return Some(core::array::from_fn(|i| word(CCB_CMD_HEADER_SIZE + 4 * i)));
+            }
+            at += CCB_CMD_HEADER_SIZE as u32 + size;
+        }
+    }
+    None
+}
+
+/// With the partial-render knob on, once per boot: when the firmware has
+/// reported a partial render (UPDATE_STATS element 1) and the kick it
+/// belongs to has completed, print that kick's SPM scratch address, its 3D's
+/// and 3D_PR's words and the firmware's trace from the kick's start. A
+/// picture that is wrong after a partial render has no stall dump, which
+/// only a kick that does not complete prints. Called when a wait saw its
+/// fence and after every FWCCB service of a wait (the notice may be served
+/// only then); it waits for the completion because the trace must reach past
+/// the final 3D's kick. A stopped service prints its own dump, not this.
+///
+/// The kick is the one the trace names (its "Kick 3D" with "Partial
+/// render:1" carries the kick's seq); without such an entry, the oldest kick
+/// not complete when the notice was served.
+///
+/// At most 283 lines: the kick, the scratch, 11 for each command, the
+/// trace's section line, its extent and [`pr_diag::TRACE_ENTRIES_MAX`] (256)
+/// entries, and one more when the trace does not name the kick. That is
+/// about 45 KB when every entry is a kick's (the longest line), 4 s at
+/// 115200 baud, within the board's 20 s alive window.
+fn pr_dump_poll(k: &YdPvrKm, r: &mut YdPvrRender) {
+    let reported = k.fw_stats[FWCCB_STATS_PARTIAL_RENDERS as usize] != 0;
+    if r.cfg.partial_render == 0 || r.pr_dump.said != 0 || !reported || k.stop_cause != 0 || r.seq == 0 {
+        return;
+    }
+    let done = completed(k, r);
+    if r.pr_dump.kick != 0 && done < r.pr_dump.kick {
+        return;
+    }
+    let tbuf = k.heap_cpu(k.tracebuf_off);
+    k.invd(tbuf, TRACEBUF_SIZE);
+    let dwords = hrd(k, k.tracebuf_off, TRACEBUF_SIZE_IN_DWORDS).min(TRACE_BUF_DEFAULT_SIZE_IN_DWORDS);
+    let ring = k.heap_cpu(k.trace_buf_off);
+    k.invd(ring, dwords as usize * 4);
+    // SAFETY: word i of the trace ring, i < dwords.
+    let read = |i: u32| unsafe { rd32(ring, 4 * i as usize) };
+    let trace = pr_diag::FwTrace::new(read, dwords, hrd(k, k.tracebuf_off, TRACEBUF_TRACE_POINTER));
+
+    let named = pr_diag::trace_pr_kick(trace, r.seq);
+    if named.is_some() || r.pr_dump.kick == 0 {
+        r.pr_dump.kick = named.unwrap_or((done + 1).min(r.seq));
+    }
+    let seq = r.pr_dump.kick;
+    if done < seq {
+        return;
+    }
+    r.pr_dump.said = 1;
+    km_log!(k, Inf, "render: pr: kick {} had a partial render and completed (fence {})", seq, done);
+    if named.is_none() {
+        km_log!(k, Inf, "render: pr: the kick is a guess, the oldest in flight at the notice: the FW trace names none");
+    }
+    if r.seq - seq < GEOM_UFO_SLOTS {
+        km_log!(k, Inf, "render: pr spm scratch 0x{:x}", r.pr_dump.scratch[geom_ufo_slot(seq) as usize]);
+    } else {
+        km_log!(k, Inf, "render: pr: the kick's scratch address is no longer kept");
+    }
+    let mut w = LogLines { k, err: false, buf: [0; 320], len: 0 };
+    for (what, ty) in [("3D", CCB_CMD_TYPE_3D), ("3D_PR", CCB_CMD_TYPE_3D_PR)] {
+        let c = frag_cmd_in_ring(k, r, seq, ty);
+        let _ = pr_diag::fmt_pr_cmd(&mut w, what, c.as_ref().map(|c| &c[..]));
+    }
+    // The section line of driver/src/pvr_fw_trace_decode.c.
+    let log_type = hrd(k, k.tracebuf_off, TRACEBUF_LOG_TYPE);
+    km_log!(k, Inf, "FWT| === FW trace: log_type=0x{:08x} size={} dw ===", log_type, dwords);
+    let _ = pr_diag::fmt_trace(&mut w, trace, seq);
 }
 
 /// The commands a client CCB holds but the firmware has not read, and what
@@ -2407,6 +2527,7 @@ fn fwccb_service_r(k: &mut YdPvrKm, r: &mut YdPvrRender) -> i32 {
     if cfg!(feature = "pvr-grow-scene") && served >= RUNAWAY_BATCH {
         runaway_dump(k, r, served);
     }
+    pr_dump_poll(k, r);
     n
 }
 
@@ -2657,7 +2778,8 @@ pub const STOP_WAIT_MS: u32 = 10_000;
 
 /// A wait that saw its fence in its millisecond `i`: the verbose dump, and
 /// with `irq` the hook's "a kick completed", which turns the interrupt on
-/// the first time ([`super::km::YdPvrKmOps::wait_irq_us`]). 0.
+/// the first time ([`super::km::YdPvrKmOps::wait_irq_us`]), and the
+/// partial render's dump ([`pr_dump_poll`]). 0.
 fn wait_done(k: &mut YdPvrKm, r: &mut YdPvrRender, fence: u32, i: u32, irq: bool) -> i32 {
     if r.cfg.verbose != 0 {
         render_debug_after(k, r, fence, i);
@@ -2665,6 +2787,7 @@ fn wait_done(k: &mut YdPvrKm, r: &mut YdPvrRender, fence: u32, i: u32, irq: bool
     if irq {
         k.wait_irq_us(0);
     }
+    pr_dump_poll(k, r);
     0
 }
 
@@ -5514,6 +5637,196 @@ mod submit_tests {
             assert_eq!(submit(&mut z.k, &mut z.r, &k, &mut f), 0, "log:\n{}", z.log());
             assert!(!z.log().contains(line), "knob {knob}:\n{}", z.log());
         }
+    }
+
+    // The firmware's trace for the partial-render dump: its control
+    // structure and a ring of TRACE_DW words, past the rig's buffers.
+    const TRACEBUF: u32 = 0x38000;
+    const TRACE: u32 = 0x39000;
+    const TRACE_DW: u32 = 600;
+
+    /// Append one entry (rgx_fwif_sf.h's ID word, a time stamp, `args`) to
+    /// the rig's trace ring.
+    fn fw_says(t: &mut Rig, id: u32, args: &[u32]) {
+        assert_eq!(args.len() as u32, (id >> 16) & 0xf);
+        let at = |off: usize| (TRACEBUF as usize + off) / 4;
+        t.mem[at(TRACEBUF_SIZE_IN_DWORDS)] = TRACE_DW;
+        let mut p = t.mem[at(TRACEBUF_TRACE_POINTER)];
+        for &w in [id, 0, 1000 + p].iter().chain(args) {
+            t.mem[TRACE as usize / 4 + p as usize] = w;
+            p = (p + 1) % TRACE_DW;
+        }
+        t.mem[at(TRACEBUF_TRACE_POINTER)] = p;
+    }
+    fn fw_kicks_ta(t: &mut Rig, seq: u32) {
+        fw_says(t, 0x700b_1077, &[0x10, 0, HRT0, 1, 1, 0, 1, 0, 0, seq, 0]);
+    }
+    fn fw_kicks_3d(t: &mut Rig, seq: u32, partial: u32) {
+        fw_says(t, 0x700a_1078, &[0x10, 0, HRT0, partial, 0, 1, 0, 0, seq, 0]);
+    }
+    /// The FWCCB's first notice: UPDATE_STATS, a partial render.
+    fn fw_reports_a_partial_render(t: &mut Rig) {
+        let cmd = t.k.fwccb_cmds_off as usize;
+        t.mem[(cmd + FWCCB_CMD_TYPE) / 4] = FWCCB_CMD_UPDATE_STATS;
+        t.mem[(cmd + FWCCB_STATS_ELEMENT) / 4] = FWCCB_STATS_PARTIAL_RENDERS;
+        t.mem[(cmd + FWCCB_STATS_ADJUST) / 4] = 1;
+        let ctl = t.k.fwccb_ctl_off as usize;
+        t.mem[(ctl + CCB_CTL_WRITE_OFFSET) / 4] = 1;
+        t.mem[(ctl + CCB_CTL_WRAP_MASK) / 4] = 7;
+    }
+    fn pr_rig(knob: u32) -> Rig {
+        let mut t = rig(knob);
+        (t.k.tracebuf_off, t.k.trace_buf_off) = (TRACEBUF, TRACE);
+        t
+    }
+    fn submit_ok(t: &mut Rig, c: &PvrRenderKick) -> u32 {
+        let mut f = 0;
+        assert_eq!(submit(&mut t.k, &mut t.r, c, &mut f), 0, "log:\n{}", t.log());
+        f
+    }
+    /// The firmware completes kick `fence`; the wait for it.
+    fn complete(t: &mut Rig, fence: u32) {
+        t.mem[FUFO as usize / 4] = fence;
+        assert_eq!(wait_for(&mut t.k, &mut t.r, fence, 10, "test"), 0, "log:\n{}", t.log());
+    }
+    /// Kick 1 without and kick 2 with a partial render, both complete.
+    fn a_kick_with_a_partial_render(knob: u32) -> Rig {
+        let mut t = pr_rig(knob);
+        submit_ok(&mut t, &kick(1));
+        let mut c = filled_frag_pr();
+        c.frag.event_pixel_pds_data = 0x5555;
+        submit_ok(&mut t, &c);
+        for (seq, partial) in [(1, &[0][..]), (2, &[1, 0])] {
+            fw_kicks_ta(&mut t, seq);
+            for &p in partial {
+                if p != 0 {
+                    fw_says(&mut t, 0x7002_6011, &[0, 0xB000]); // SPM 17, ZStore
+                    fw_reports_a_partial_render(&mut t);
+                    fwccb_service_r(&mut t.k, &mut t.r);
+                    assert!(!t.log().contains("render: pr"), "not at the notice:\n{}", t.log());
+                }
+                fw_kicks_3d(&mut t, seq, p);
+            }
+            complete(&mut t, seq);
+            assert_eq!(t.log().contains("render: pr"), knob != 0 && seq == 2, "kick {seq}:\n{}", t.log());
+        }
+        t
+    }
+
+    /// Knob on: the dump comes when the kick with the partial render has
+    /// completed, once, with both commands' words as the ring holds them, the
+    /// scratch and the trace from the kick's start past the final 3D's kick.
+    /// (`--nocapture` prints it, for tools/cts/pvr-cmd3d-decode.py and
+    /// tools/cts/pvr-fwtrace-pr.py.)
+    #[test]
+    fn a_completed_kick_with_a_partial_render_is_dumped_once() {
+        let mut t = a_kick_with_a_partial_render(1);
+        let log = t.log();
+        println!("{log}");
+        let d: Vec<&str> =
+            log.lines().skip_while(|l| !l.starts_with("render: pr:")).filter(|l| !l.contains("FWCCB")).collect();
+        assert_eq!(d[0], "render: pr: kick 2 had a partial render and completed (fence 2)");
+        assert_eq!(d[1], format!("render: pr spm scratch 0x{:x}", GENERAL_HEAP_BASE + 0xA000));
+        let cmds = t.cmds(FCCCB, t.r.fwo);
+        for (at, what, ty) in [(2, "3D", CCB_CMD_TYPE_3D), (13, "3D_PR", CCB_CMD_TYPE_3D_PR)] {
+            assert_eq!(d[at], format!("render: pr: {what}: 80 words"));
+            let body = &cmds.iter().filter(|c| c.0 == ty).nth(1).expect("kick 2's").2;
+            for (i, w) in body.chunks(8).enumerate() {
+                let hex: String = w.iter().map(|v| format!(" {v:08x}")).collect();
+                assert_eq!(d[at + 1 + i], format!("render: pr: c3d[{:2}]:{hex}", 8 * i));
+            }
+        }
+        assert!(d[24].starts_with("FWT| === FW trace: log_type=0x"));
+        assert_eq!(d[25], "render: pr: FW trace from the kick's start: 4 of 4 entries");
+        let tr = &d[26..];
+        assert_eq!(tr.len(), 4, "{log}");
+        assert!(tr[0].contains("Kick TA: ") && tr[0].contains("ext:0x00000002"));
+        assert!(tr[1].ends_with("PR ZStore address 0x000000000000b000"));
+        assert!(tr[2].contains("Partial render:1") && tr[3].contains("Partial render:0"));
+
+        // Once: neither the next notice and kick nor a later wait repeats it.
+        let f = submit_ok(&mut t, &filled_frag_pr());
+        fw_kicks_ta(&mut t, f);
+        fw_kicks_3d(&mut t, f, 1);
+        update_stats_again(&mut t);
+        fw_kicks_3d(&mut t, f, 0);
+        complete(&mut t, f);
+        assert_eq!(t.log().matches("had a partial render and completed").count(), 1, "{}", t.log());
+    }
+    fn update_stats_again(t: &mut Rig) {
+        super::super::ccb::update_stats(&mut t.k, FWCCB_STATS_PARTIAL_RENDERS, 1);
+        fwccb_service_r(&mut t.k, &mut t.r);
+    }
+
+    /// Knob on, no partial render reported; and the knob off with one
+    /// reported: nothing is printed or kept.
+    #[test]
+    fn no_dump_without_a_partial_render_or_without_the_knob() {
+        let mut t = pr_rig(1);
+        let f = submit_ok(&mut t, &filled_frag_pr());
+        fw_kicks_ta(&mut t, f);
+        fw_kicks_3d(&mut t, f, 0);
+        complete(&mut t, f);
+        assert!(!t.log().contains("render: pr") && !t.log().contains("FWT|"), "{}", t.log());
+
+        let t = a_kick_with_a_partial_render(0);
+        assert_eq!(t.k.fw_stats[FWCCB_STATS_PARTIAL_RENDERS as usize], 1);
+        assert_eq!(t.r.pr_dump, YdPvrPrDump::default());
+        assert!(!t.log().contains("FWT|"), "{}", t.log());
+    }
+
+    /// The notice served only by the next kick's wait still names the kick
+    /// it belongs to, and the dump does not wait for the next one.
+    #[test]
+    fn a_notice_served_late_dumps_the_kick_the_trace_names() {
+        let mut t = pr_rig(1);
+        let f = submit_ok(&mut t, &filled_frag_pr());
+        fw_kicks_ta(&mut t, f);
+        fw_kicks_3d(&mut t, f, 1);
+        fw_kicks_3d(&mut t, f, 0);
+        complete(&mut t, f);
+        assert!(!t.log().contains("render: pr"), "{}", t.log());
+        submit_ok(&mut t, &kick(2));
+        fw_reports_a_partial_render(&mut t);
+        fwccb_service_r(&mut t.k, &mut t.r);
+        assert!(t.log().contains("render: pr: kick 1 had a partial render and completed (fence 1)"), "{}", t.log());
+    }
+
+    /// A trace that names no kick: the oldest in flight at the notice, said
+    /// to be a guess. A stopped service prints nothing.
+    #[test]
+    fn a_silent_trace_gives_a_guess_and_a_stop_gives_nothing() {
+        for stop in [0, 4] {
+            let mut t = pr_rig(1);
+            let f = submit_ok(&mut t, &filled_frag_pr());
+            fw_reports_a_partial_render(&mut t);
+            fwccb_service_r(&mut t.k, &mut t.r);
+            assert_eq!(t.r.pr_dump.kick, 1);
+            t.k.stop_cause = stop;
+            complete(&mut t, f);
+            let log = t.log();
+            assert_eq!(log.contains("render: pr: the kick is a guess"), stop == 0, "{log}");
+            assert_eq!(log.contains("0 of 0 entries"), stop == 0, "{log}");
+        }
+    }
+
+    /// Kicks past the ring's wrap: the commands read back are the asked
+    /// kick's, and one the ring has overwritten is not found.
+    #[test]
+    fn the_commands_are_read_back_after_the_ring_wrapped() {
+        let mut t = pr_rig(1);
+        for seq in 1..=50u32 {
+            let mut c = filled_frag_pr();
+            c.frag.isp_ctl = 0x7000_0000 + seq * 0x100;
+            assert_eq!(submit_ok(&mut t, &c), seq);
+            complete(&mut t, seq);
+        }
+        for seq in [11, 40, 41, 50] {
+            let d3 = frag_cmd_in_ring(&t.k, &t.r, seq, CCB_CMD_TYPE_3D).expect("in the ring");
+            let pr = frag_cmd_in_ring(&t.k, &t.r, seq, CCB_CMD_TYPE_3D_PR).expect("in the ring");
+            assert_eq!((d3[12], pr[12], pr[15]), (0x7000_0000 + seq * 0x100, 0x7000_0000 + seq * 0x100, 0xC0));
+        }
+        assert_eq!(frag_cmd_in_ring(&t.k, &t.r, 10, CCB_CMD_TYPE_3D), None);
     }
 
     /// Without the knob, none of that is written: the sRTACtl words and the

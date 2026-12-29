@@ -2728,6 +2728,14 @@ struct yd_pvr_post_ring {
 	struct yd_pvr_post_slot slot[YD_PVR_POST_RING];
 };
 
+/* The dump of the first kick that had a partial render (gpu::pvr::render,
+ * pr_dump_poll): printed, the kick, the last kicks' SPM scratch addresses. */
+#define YD_PVR_GEOM_UFO_SLOTS 16
+struct yd_pvr_pr_dump {
+	uint32_t said, kick;
+	uint64_t scratch[YD_PVR_GEOM_UFO_SLOTS];
+};
+
 /* The last completed kick in microseconds (yd_pvr_render_last_kick_us). */
 #define YD_PVR_KICK_US_GEOM_SEEN (1u << 0)  /* kick_geom_us, geom_err_us valid */
 #define YD_PVR_KICK_US_PREV (1u << 1)       /* frag_frag_us valid */
@@ -2769,6 +2777,7 @@ struct yd_pvr_render {
 	struct yd_pvr_kick_times kick_times;   /* zero without pvr-kick-times */
 	struct yd_pvr_grow_scene grow_scene;   /* zero without pvr-grow-scene */
 	struct yd_pvr_post_ring post_ring;     /* zero without pvr-hwperf */
+	struct yd_pvr_pr_dump pr_dump;         /* zero without cfg.partial_render */
 };
 
 /* kick: a struct pvr_render_kick (driver/src/pvr_render.h; 352 bytes: the
@@ -3702,8 +3711,9 @@ _Static_assert(offsetof(struct yd_pvr_render, grow_scene) ==
 _Static_assert(sizeof(struct yd_pvr_grow_scene) == 16, "struct yd_pvr_grow_scene");
 _Static_assert(sizeof(struct yd_pvr_render) ==
 	       864 + 176 * YD_PVR_HWRT_SETS + sizeof(struct yd_pvr_kick_times) + 16 +
-		       sizeof(struct yd_pvr_post_ring),
+		       sizeof(struct yd_pvr_post_ring) + sizeof(struct yd_pvr_pr_dump),
 	       "struct yd_pvr_render");
+_Static_assert(sizeof(struct yd_pvr_pr_dump) == 8 + 8 * YD_PVR_GEOM_UFO_SLOTS, "struct yd_pvr_pr_dump");
 _Static_assert(sizeof(struct yd_pvr_post_ring) == 16 * YD_PVR_POST_RING, "struct yd_pvr_post_ring");
 _Static_assert(offsetof(struct yd_pvr_render, post_ring) ==
 		       864 + 176 * YD_PVR_HWRT_SETS + sizeof(struct yd_pvr_kick_times) + 16,
