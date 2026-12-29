@@ -35,6 +35,10 @@ name = "pf_gltest"
 path = "src/bin/pf_gltest.rs"
 
 [[bin]]
+name = "pf_opi_gl"
+path = "src/bin/pf_opi_gl.rs"
+
+[[bin]]
 name = "pf_deqp"
 path = "src/bin/pf_deqp.rs"
 

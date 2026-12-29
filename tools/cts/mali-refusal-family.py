@@ -75,8 +75,10 @@ def family(text, table):
     return "other"
 
 
-def read_console(path, table):
-    """-> ({case: [family...]}, [(form, family) probes])"""
+def read_console(path, table, take=family):
+    """-> ({case: [family...]}, [(form, family) probes]); take(line, table)
+    gives what is kept of a refusal line in the family's place
+    (ok3572-tree-slice.py keeps its text)."""
     lines = rejoin(open(path, encoding="utf-8", errors="replace").read().splitlines())
     per, probes = {}, []
     pending, started, first = [], False, True
@@ -84,13 +86,14 @@ def read_console(path, table):
         if ln.startswith("Test case '"):
             if not started:
                 probes += [("compile", "probe", f) for _, f in pending]
-                pending = []
+            # a refusal between two cases belongs to neither
+            pending = []
             started = True
         elif ln.startswith("yakogl-refusal:"):
             if ln.startswith("yakogl-refusal: form="):
                 continue
             m = re.match(r"yakogl-refusal: (compile|link)\b.*?(?:bytes=(\d+))?: ", ln)
-            fam = family(ln, table)
+            fam = take(ln, table)
             if not started or (first and m and m.group(2) == "243" and "stage=fragment" in ln):
                 probes.append(("compile", "probe", fam))
             else:
