@@ -202,7 +202,11 @@ uint32_t board_gpu_resets(void)
 	/* The job-manager Mali's OSAL restarts the GPU after a lost kick. */
 	struct yd_h618_osal_counts c = {0};
 
+	/* the job interrupt writes the counts: interrupts locked, as the entry says */
+	unsigned int key = irq_lock();
+
 	(void)yd_h618_osal_counts(&c);
+	irq_unlock(key);
 	return (uint32_t)MIN(c.lost, UINT32_MAX);
 #else
 	/* The V3D driver does not recover a wedged GPU: a hang ends the run

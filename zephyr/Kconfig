@@ -215,7 +215,7 @@ config YAKOGL_RUST_UNALIGNED
 	depends on ARM64
 	default y if YAKOGL_ORANGEPI_ZERO2W
 	help
-	  Build the YakoGL archive, and the Rust application of examples/slint,
+	  Build the YakoGL archive
 	  with `-Z llvm-target-feature=-strict-align` (a nightly toolchain, core
 	  and alloc built from source: -Z build-std). The target aarch64-unknown-none
 	  has +strict-align: every word the compiler cannot prove aligned (a

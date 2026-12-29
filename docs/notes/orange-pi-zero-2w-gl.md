@@ -130,76 +130,10 @@ beside it.
   a row calls `board_watchdog_feed()` after each.
 - **The console** gets one line a second about the frames, and none a frame.
 
-## The Slint sample
-
-`examples/slint` runs on the board layer with `slint.conf`. Its window is the
-design's 1024x600, in the middle of the screen, so that its first frame is
-checked against the reference points. The demo's vehicle drives the picture, as
-on the other boards; there is no touch input.
-
-The sample shows its windows itself (`SLINT_PIPELINE`): it swaps frame k, waits
-for the fence of k - 1 and shows k - 1. The picture is one frame later than
-without. It has four windows, so that the one it draws into left the screen a
-whole period earlier, whichever way the display engine takes a new address.
-
-`tools/mali/panfrost`'s `pf_slint` runs the same Rust archive on a host over the
-G31 mock and prints what the image has to hold. The sizes follow from it:
-
-| What | Needed | In the image |
-|---|---|---|
-| the C heap: one link, and the programs' sources, which stay | 2.2 MiB and 0.4 MiB | 8 MiB |
-| the compile's scratch | under 2 MiB | 16 MiB |
-| the shader store (`YAKOGL_SHADERC_KEEP_BYTES`) | 0.35 MiB | 1 MiB |
-| the main stack | between 128 and 192 KiB | 512 KiB |
-| the UI heap (`main.c`) | under 1 MiB | 48 MiB |
-| GPU memory, four windows of 9.5 MiB in all among it | 22 MiB | 48 MiB |
-| the tiler heap | not known to the mock | 16 MiB |
-
-The first frame links every program FemtoVG has, 36 of them, before anything is
-drawn. A link takes about 36 times as long on the board as on the host that
-measured it (`opi_gl_tri`'s program on both), so the whole is longer than a
-watchdog period and one link is far shorter. The sample feeds the watchdog
-after each link: a link that hangs is still reset.
-
-FemtoVG's fragment programs reach the arch-7 compiler's translation from GLSL
-with shapes that `src/shaderc/online/nir/from_ir/` has to know (a matrix
-constructor inside a product, a call returned as it is). A shape it does not
-know is refused by name and the link fails: there is no second path on arch 7.
-
 ## Where a frame's time can go
 
 - **The CPU never reads the GPU's memory back.** It is mapped non-cacheable, so
   each load is a trip to the DRAM.
-- **A draw's programs are found by name**: the serial its link gave the program
-  (`KeptProgram::serial`, never an address, which a later link may be given
-  again). Only a program's first draw in a frame compares code, with a cached
-  copy (`src/mali/arch.rs`, `Jm::upload_named`; `Arena::with_copy`), because
-  two programs may share a stage's binary. The tables the frame builder reads
-  of a program are kept under the same serial (`backend_jm.rs`, `KeptTables`).
-- **A draw's descriptors are composed in cached memory** and copied to the
-  GPU's memory once per draw (`src/mali/arena.rs`, `Arena::with_stage`). Written
-  in place, a block goes to the DRAM twice, once as zeros.
-- **A draw's varying buffers are not zeroed** (`Pool::alloc_gpu_only`). The
-  vertex job writes them before anything reads them, and the CPU never does.
-- **The GPU's memory stays mapped non-cacheable**, as in every Mali OSAL here.
-  What a draw still costs there is one pass of aligned 16-byte stores and no
-  load. A cached arena would save those stores and pay for a line fill or a
-  write-back each, a clean before the kick, and page attributes of its own in
-  the carve-out. `slint_prof.conf` prints what a 16-byte store costs either
-  way; the mapping is worth changing, for all arenas the CPU writes and at the
-  one place that already flushes them (`backend_jm.rs`, `submit_open`), only if
-  those two numbers are far apart.
-- **A draw does not move its own state about.** On a data cache of 32 KiB a
-  record of 8 KiB set to its defaults is a quarter of it, and the copy's source
-  another quarter. The GL core leaves out the texture bindings
-  (`GlesDraw::reset`), and a pool is resumed from as little as makes its chunks
-  (`Chunk` in `src/mali/arena.rs`).
-- **A descriptor that repeats is packed once** (`src/mali/jm/packed.rs`). The
-  draw still writes its own copy, so what the GPU gets does not change.
-- **The sample clears before it draws** (`SLINT_CLEAR_FIRST`). Slint draws a
-  gradient background as a rectangle and clears nothing. A window surface keeps
-  its picture over a swap (`EGL_BUFFER_PRESERVED`), so without a clear the GPU
-  first loads the old picture into every tile.
 - **The caches are on** in the image: Zephyr turns the MMU and both caches on
   before `main` (`arch/arm64/core/reset.c`, `mmu.c`), and the image's RAM is
   write-back.
@@ -223,7 +157,7 @@ unaligned words and the C library's memory functions.
   `aarch64-unknown-none` has `+strict-align`: any word the compiler cannot prove
   aligned is loaded and stored a byte at a time and put together with shifts.
   Descriptors are byte arrays, so that was most of the back end's work. The
-  option builds the YakoGL archive and the sample's with
+  option builds the YakoGL archive with
   `-Z llvm-target-feature=-strict-align`, which rustc wants with
   `-Z build-std` (rust-lang/rust issue 162235; the same in
   `-C target-feature` is to become an error).
@@ -238,28 +172,13 @@ unaligned words and the C library's memory functions.
 - **The C library's memory functions** (`CONFIG_SPEED_OPTIMIZATIONS`). A Rust
   archive brings `memcpy`, `memset` and `memcmp` of its own, and the first on
   the link line gives them to the whole image. `capi/assemble.cmake` makes them
-  local, for the sample's archive too. The image then has picolibc's, which for
+  local. The image then has picolibc's, which for
   an image built for size are byte loops.
-- **The sample's generic crates** (`SLINT_RUST_SPEED`). `rust/Cargo.toml.in`
-  builds the generated item tree and what is instantiated in it for size; here
-  the whole archive is built for speed.
 
 The other boards' images are not built this way. Their Mali, GC7000 and V3D
 code has the same byte loads (`docs/notes/gc-slow-shadow-refract.md`), so the
 option is worth a session on each, after a look at what their OSALs map as
 Device memory.
-
-### The instructions of a frame, without the board
-
-The sample's image runs in `qemu-system-aarch64` with
-`tools/probes/orangepi_zero2w/noua/qemu_virt.overlay` once the GPU, the display
-and the CCU are stubbed. With `-icount shift=0` its clock counts instructions,
-so the `prof:` lines are instruction counts. For code that stays in the caches
-these came out as the board's microseconds; what the board takes longer is its
-misses and its uncached stores.
-
-`slint_prof.conf` after `slint.conf` builds the sample with the frame's time by
-part on the console (`examples/slint/src/frame_profile.c` names each number).
 
 ## The GPU's supply and its rate
 
