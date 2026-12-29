@@ -10,6 +10,7 @@
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/printk-hooks.h>
 #include <errno.h>
+#include <string.h>
 
 #include <gles_osal.h>
 
@@ -167,9 +168,21 @@ static uint32_t s_show_copies;
 
 void board_show_copied(uint32_t w, uint32_t h, const char *why)
 {
-	if (s_show_copies++ == 0u) {
-		printk("board: board_show copies the %ux%u window to the screen (%s); "
-		       "every copy is counted\n", w, h, why);
+	/* each different reason once: a later one is not hidden by the first
+	 * (a board has a handful; one past the table is counted, not printed) */
+	static const char *printed[8];
+
+	s_show_copies++;
+	for (unsigned int i = 0; i < ARRAY_SIZE(printed); i++) {
+		if (printed[i] == NULL) {
+			printed[i] = why;
+			printk("board: board_show copies the %ux%u window to the screen (%s); "
+			       "every copy is counted\n", w, h, why);
+			return;
+		}
+		if (strcmp(printed[i], why) == 0) {
+			return;
+		}
 	}
 }
 

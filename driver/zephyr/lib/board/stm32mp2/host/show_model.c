@@ -94,11 +94,20 @@ bool device_is_ready(const struct device *d)
 }
 
 static unsigned int copies;
+static const char *copy_why = ""; /* the last copy's reason */
+#define WHY_PITCH   "not the mode's width at the LTDC's pitch"
+#define WHY_ROWS    "not the mode's rows of the board's window"
+#define WHY_ALIGN   "a misaligned address or pitch"
+#define WHY_REFUSED "the LTDC may not read this buffer"
+#define WHY_FULL    "the table of checked buffers is full"
+#define CHECK_WHY(what, want)                                                  \
+	CHECK(strcmp(copy_why, want) == 0, "%s: copied as \"%s\", want \"%s\"",   \
+	      what, copy_why, want)
 void board_show_copied(uint32_t w, uint32_t h, const char *why)
 {
 	(void)w;
 	(void)h;
-	(void)why;
+	copy_why = why;
 	copies++;
 }
 
@@ -426,10 +435,20 @@ static void case_copy(void)
 		copy_seen_at_reload = false;
 		one_show("copy", &w, FB_PHYS, scanning);
 		copy_win = NULL;
+		CHECK_WHY("copy", WHY_PITCH);
 		CHECK(copy_seen_at_reload, "copy %d: the driver's buffer at the reload is not the window",
 		      f);
 	}
 	CHECK(copies - before == 4u, "copy: %u copies counted, want 4", copies - before);
+	/* the mode's width at the pitch, but outside the board's window */
+	static uint32_t full[MODE_H][PITCH / 4u];
+	struct board_window outside = {
+		.phys = 0x98000000u, .cpu = full, .w = MODE_W, .h = MODE_H, .stride = PITCH,
+		.format = GLES_NATIVE_FORMAT_XRGB8888,
+	};
+
+	one_show("outside the window: copied", &outside, FB_PHYS, scanning);
+	CHECK_WHY("outside the window", WHY_ROWS);
 }
 
 /* periods per frame of a loop whose frame renders in d_us, then shows */
@@ -595,6 +614,7 @@ static void case_window_refused(void)
 	one_show("an odd pitch: copied", &odd, FB_PHYS, scanning);
 	copy_win = NULL;
 	CHECK(copy_seen_at_reload, "an odd pitch: the driver's buffer is not the window");
+	CHECK_WHY("an odd pitch", WHY_ALIGN);
 	CHECK(layer_w == 0u, "an odd pitch: the layer is %ux%u, not the full screen", layer_w,
 	      layer_h);
 	/* a buffer the LTDC's check refuses: copied, checked once */
@@ -607,10 +627,29 @@ static void case_window_refused(void)
 		one_show("refused by the LTDC's check: copied", &refused, FB_PHYS, scanning);
 		copy_win = NULL;
 		CHECK(copy_seen_at_reload, "refused: the driver's buffer is not the window");
+		/* the second show takes the table's answer */
+		CHECK_WHY("refused", WHY_REFUSED);
 	}
 	CHECK(fb_checks - checks_before == 1u, "refused: %u LTDC checks, want 1",
 	      fb_checks - checks_before);
 	CHECK(copies - before == 3u, "refused: %u copies counted, want 3", copies - before);
+	/* an address off the bus, at a pitch on it */
+	refused.phys = 0x98000004u;
+	one_show("an odd address: copied", &refused, FB_PHYS, scanning);
+	CHECK_WHY("an odd address", WHY_ALIGN);
+	/* the table (8: ring[1], ring[2] and the refused one are in it) filled
+	 * by five more buffers; the next one is not checked and is copied */
+	checks_before = fb_checks;
+	for (unsigned int i = 0; i < 5u; i++) {
+		refused.phys = 0x98001000u + i * 0x1000u;
+		one_show("a new buffer: flipped", &refused, refused.phys, scanning);
+	}
+	refused.phys = 0x98001000u + 5u * 0x1000u;
+	one_show("the table full: copied", &refused, FB_PHYS, scanning);
+	CHECK_WHY("the table full", WHY_FULL);
+	CHECK(fb_checks - checks_before == 5u, "table: %u LTDC checks, want 5",
+	      fb_checks - checks_before);
+	CHECK(copies - before == 5u, "table: %u copies counted, want 5", copies - before);
 	/* the ring again: the layer window back, in place */
 	window_show("ring after the copies", &ring[0], ring[0].phys, SW, SH, SW * 4u);
 }
