@@ -391,7 +391,8 @@ pub struct HwOptions {
     ///
     /// From C: `yd_gc_flop_reset(true)` (ffi/vivante.rs) in the board
     /// layer's `gc_board_power_on` (gc_power_mp2.c, Kconfig
-    /// `YAKOGL_STM32MP2_GC_FLOP_RESET`, default n).
+    /// `YAKOGL_STM32MP2_GC_FLOP_RESET`, default y: the DK runs the job
+    /// unless an image turns it off).
     pub flop_reset: bool,
     /// galcore 6.4.21 turns SH_EU module clock gating off (PM_MODULE_CONTROLS
     /// bit 10, 0x400) on a chip without SH_CONFORMANCE_BRUTEFORCE_FIX

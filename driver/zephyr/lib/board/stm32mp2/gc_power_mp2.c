@@ -73,8 +73,9 @@ static FUNC_NORETURN void refuse(const char *what, int32_t rc, const struct yd_m
  * every later yd_gc_reset and yd_gc_hw_init, as ST's galcore 6.4.21 does. */
 void yd_gc_ahb_reset_release(bool on);
 
-/* ffi/vivante.rs: the opt-in that runs the PPU flop-reset job on every later
- * ring init (power-on, recovery, power cycle), as galcore and etnaviv do. */
+/* ffi/vivante.rs: the driver option that runs the PPU flop-reset job on every
+ * later ring init (power-on, recovery, power cycle), as galcore and etnaviv
+ * do. CONFIG_YAKOGL_STM32MP2_GC_FLOP_RESET sets it; default y. */
 void yd_gc_flop_reset(bool on);
 void yd_gc_sh_eu_cg_off(bool on);
 
