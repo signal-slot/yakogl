@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! Built-ins with a body of several statements, held to Mesa 26.2.1's
-//! words for the G31 (`tools/mali/testdata/v7/<dir>/`, drawn by
+//! Built-ins with a body of several statements, and loops copied out of a
+//! loop, held to Mesa 26.2.1's words for the G31 (`tools/mali/testdata/v7/<dir>/`, drawn by
 //! tools/mali/texc_refs.py --dir <dir>). The bodies are made in the
 //! translation that both architectures use (nir/from_ir/call.rs).
 //!
@@ -71,6 +71,17 @@ fn pairs_are_mesa_s(dir: &str) {
 #[test]
 fn a_statement_goes_on_after_the_if_of_its_built_in() {
     pairs_are_mesa_s("builtin_if");
+}
+
+/// A loop inside one whose iterations are copied out, with an empty block
+/// before it: after a `discard`, or first in a branch.
+///
+/// Revert check: leave `map_block_before` (nir/clone.rs) out; the copied
+/// loop's phis then name a block that does not lead to it, and the pairs of
+/// one and two iterations fail.
+#[test]
+fn a_loop_copied_with_its_outer_loop_keeps_its_phis() {
+    pairs_are_mesa_s("loop_copy");
 }
 
 /// The comparison in the body of `step` preserves infinities, so

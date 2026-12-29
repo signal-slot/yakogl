@@ -23,7 +23,10 @@
 //! the newest first), so the use lists and the control flow come out as
 //! Mesa's. A block of the source list maps to the block its copy's
 //! instructions end up in (Mesa's first copied block is stitched into the
-//! block before the cursor, which takes its place as a predecessor).
+//! block before the cursor, which takes its place as a predecessor). An
+//! `if` or a loop inserted after it splits that block, and which half
+//! keeps the id depends on the cursor, so the block is mapped again then
+//! ([`Shader::map_block_before`]): a copied loop's phis read from it.
 
 use super::super::MaliError;
 use super::{BlockId, CfId, CfKind, CfList, Cursor, DefId, InstrId, Kind, Parent, PassError, Shader, SrcId};
@@ -193,6 +196,7 @@ impl<'a> Shader<'_, 'a> {
                         *k = control;
                     }
                     self.cf_node_insert(cursor, nif)?;
+                    self.map_block_before(c, nif, remap)?;
                     let mut inner = CfId::NONE;
                     let ib = self.if_blocks(nif);
                     self.clone_cf_list_at(then_list, Cursor::BeforeBlock(ib.first_then), remap, phi_srcs, &mut inner)?;
@@ -219,6 +223,7 @@ impl<'a> Shader<'_, 'a> {
                         *pu = partially_unrolled;
                     }
                     self.cf_node_insert(cursor, lp)?;
+                    self.map_block_before(c, lp, remap)?;
                     let CfKind::Loop { body: nbody, .. } = self.cf(lp).kind else { unreachable!("a loop") };
                     let at = self.before_cf_list(nbody);
                     let mut inner = CfId::NONE;
@@ -230,6 +235,15 @@ impl<'a> Shader<'_, 'a> {
             c = self.cf(c).next;
         }
         Ok(cursor)
+    }
+
+    /// The block before the source list's node `old` maps to the block
+    /// before its copy `new`.
+    fn map_block_before(&mut self, old: CfId, new: CfId, remap: &mut Remap<'a>) -> R<()> {
+        match (self.cf(self.cf(old).prev).kind, self.cf(self.cf(new).prev).kind) {
+            (CfKind::Block(b), CfKind::Block(n)) => remap.add_block(self, n, b),
+            _ => Err(MaliError::Defect(super::super::Defect::IrIndex).into()),
+        }
     }
 
     /// `clone_block` (:561-592) at a cursor: the block maps to the block
