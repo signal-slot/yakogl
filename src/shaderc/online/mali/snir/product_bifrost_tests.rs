@@ -189,6 +189,16 @@ fn a_local_is_grafted_unless_its_statement_assigns_what_it_reads() {
     programs_are_mesa_s("graftplace");
 }
 
+/// tools/mali/testdata/v7/argcall:
+/// a built-in's call or a look-up inside an argument that a built-in's body
+/// reads twice (`length(max(d, 0.0))`, a rounded rectangle's distance): made
+/// once, ahead of the statement
+/// (on arch 10, tests/mali_snir/plain_programs.rs).
+#[test]
+fn a_call_in_an_argument_read_twice_is_made_once() {
+    programs_are_mesa_s("argcall");
+}
+
 /// tools/mali/testdata/v7/pairs: programs the arch-7 path does something
 /// for past the compile, each Mesa's bytes from its sources
 /// (tools/mali/texc_refs.py --dir pairs): gl_FragCoord's z and w
