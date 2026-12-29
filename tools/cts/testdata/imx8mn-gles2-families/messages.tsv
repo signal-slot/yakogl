@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# case TAB board message TAB the one family tools/cts/imx8mn-gles2-families/ must give it
+# (or "unclassified"). Read by tools/cts/imx8mn-gles2-families-selftest.sh.
+dEQP-GLES2.functional.clip_control.origin	Required extension EXT_clip_control is not supported	ns-clip-control
+dEQP-GLES2.functional.multisampled_render_to_texture.readpixels	EXT_multisampled_render_to_texture is not supported at es2fMultisampledRenderToTextureTests.cpp:77	ns-msrtt
+dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_neg_offset	No suitable compressed formats found	ns-compressed-subimage-formats
+dEQP-GLES2.functional.multisample.stencil	No multisample buffers	ns-multisample
+dEQP-GLES2.functional.rasterization.interpolation.projected.lines_wide	Interpolation was calculated using projected coordinateds	qw-line-interpolation
+dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip	Interpolation was calculated using projected coordinateds	qw-line-interpolation
+dEQP-GLES2.functional.texture.mipmap.cube.generate.rgba8888_nicest	Low-quality method used	qw-cube-generate-readback
+dEQP-GLES2.functional.texture.mipmap.2d.generate.rgba8888_nicest	Low-quality method used	unclassified
+dEQP-GLES2.functional.texture.mipmap.cube.generate.a8_fastest	Image comparison failed	unclassified
+dEQP-GLES2.functional.multisample.stencil	Image comparison failed	unclassified
+dEQP-GLES2.functional.rasterization.interpolation.basic.triangles	Interpolation was calculated using projected coordinateds	unclassified

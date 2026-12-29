@@ -46,6 +46,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             vars: AVec::new(),
             structs: AVec::new(),
             packed: (0, 0, 0),
+            freed: Freed::NONE,
         };
         let start = sh.block_create(CfId::NONE)?;
         let end = sh.block_create(CfId::NONE)?;
