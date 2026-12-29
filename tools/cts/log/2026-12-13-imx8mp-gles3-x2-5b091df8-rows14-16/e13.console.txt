@@ -1,0 +1,2780 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-13-imx8mp-gles3-x2-5b091df8-rows14-16: dEQP-GLES3 tree entry 13 console (UART2) of image es3-5b091df8, from the crash jump to the image's own SoC reset, redacted; run 2026-12-28, measured on the Armadillo-X2 standing in for the Verdin i.MX8MP
+16:59:47 [ 6273.933115] sysrq: Trigger a crash
+16:59:47 [ 6273.940428] Kernel panic - not syncing: sysrq triggered crash
+16:59:47 [ 6273.949977] CPU: 0 UID: 0 PID: 2233 Comm: kexec_zephyr Kdump: loaded Not tainted 6.12.105-0-at #1-Alpine
+16:59:47 [ 6273.963364] Hardware name: Atmark-Techno Armadillo-X2 Board (DT)
+16:59:47 [ 6273.973266] Call trace:
+16:59:47 [ 6273.979589]  dump_backtrace.part.0+0xcc/0xe0
+16:59:47 [ 6273.987732]  show_stack+0x18/0x30
+16:59:47 [ 6273.994873]  dump_stack_lvl+0x60/0x80
+16:59:47 [ 6274.002261]  dump_stack+0x18/0x24
+16:59:47 [ 6274.009189]  panic+0x154/0x34c
+16:59:47 [ 6274.015750]  sysrq_reset_seq_param_set+0x0/0x9c
+16:59:47 [ 6274.023764]  __handle_sysrq+0xac/0x1dc
+16:59:47 [ 6274.030937]  write_sysrq_trigger+0xb0/0xe0
+16:59:47 [ 6274.038395]  proc_reg_write+0x88/0xe4
+16:59:47 [ 6274.045358]  vfs_write+0xd0/0x414
+16:59:47 [ 6274.051934]  ksys_write+0x68/0x104
+16:59:47 [ 6274.058573]  __arm64_sys_write+0x18/0x24
+16:59:47 [ 6274.065739]  invoke_syscall.constprop.0+0x40/0xe0
+16:59:47 [ 6274.073706]  el0_svc_common.constprop.0+0x38/0xe0
+16:59:47 [ 6274.081655]  do_el0_svc+0x1c/0x28
+16:59:47 [ 6274.088168]  el0_svc+0x24/0x68
+16:59:47 [ 6274.094377]  el0t_64_sync_handler+0xc8/0xdc
+16:59:47 [ 6274.101700]  el0t_64_sync+0x174/0x178
+16:59:47 [ 6274.108726] Starting crashdump kernel...
+16:59:47 [ 6274.115712] Bye!
+16:59:47 sample: build tree=5b091df8e table=6c5b8a70
+16:59:47 I: GPC: gpu-share-logic on
+16:59:47 I: GPC: gpu-3d on
+16:59:47 I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+16:59:47 I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+16:59:47 I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+16:59:47 I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+16:59:47 I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+16:59:47 I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+16:59:47 I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+128M)
+16:59:47 *** Booting Zephyr OS build af17c0c8aa2a ***
+16:59:47 yk-record: 594b0502 000000a1 00000037 00000002
+16:59:47 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+16:59:47 Secondary CPU core 1 (MPID:0x1) is up
+16:59:47 Secondary CPU core 2 (MPID:0x2) is up
+16:59:47 Secondary CPU core 3 (MPID:0x3) is up
+16:59:47 deqp: selector 13
+16:59:47 deqp: case filter 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_*,dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_*'
+16:59:47 Writing test log into deqp.qpa
+16:59:47 dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+16:59:47   target implementation = 'YakoGL-Zephyr'
+16:59:47 yk-record: 594b0503 00000101 0000007b 00000003
+16:59:47 yk-record: 594b0504 00000101 0000007f 00000004
+16:59:47 yk-record: 594b0505 00000102 00000083 00000005
+16:59:47 I: carveout: 0x80000000 (128 MiB) at 0x77e00000
+16:59:47 yk-record: 594b0506 00000103 0000008c 00000006
+16:59:47 W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+16:59:47 I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+16:59:47 I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+16:59:47 yk-record: 594b0507 00000104 000000ad 00000007
+16:59:47 I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+16:59:47 yk-record: 594b0508 00000105 000000bd 00000008
+16:59:47 I: irq 35 connected
+16:59:47 yk-record: 594b0509 00000106 000000c3 00000009
+16:59:47 I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+16:59:47 yk-record: 594b050a 00000107 000000ce 0000000a
+16:59:47 I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+16:59:47 yk-record: 594b050b 00000108 000000d7 0000000b
+16:59:47 I: render service up: 30 events, pool 130688 KiB free
+16:59:47 I: osal(gc): ready
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_constant_alpha'..
+16:59:47 yk-record: 594b0901 00000000 00000000 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_constant_alpha
+16:59:47 yk-record: 594b0901 00000001 00000000 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_constant_color'..
+16:59:47 yk-record: 594b0902 00000001 00000000 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_constant_color
+16:59:47 yk-record: 594b0902 00000005 00000000 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_dst_alpha'..
+16:59:47 yk-record: 594b0903 00000005 00000000 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_dst_alpha
+16:59:47 yk-record: 594b0903 00000015 00000000 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_dst_color'..
+16:59:47 yk-record: 594b0904 00000015 00000000 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_dst_color
+16:59:47 yk-record: 594b0904 00000055 00000000 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one'..
+16:59:47 yk-record: 594b0905 00000055 00000000 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one
+16:59:47 yk-record: 594b0905 00000155 00000000 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b0906 00000155 00000000 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_constant_alpha
+16:59:47 yk-record: 594b0906 00000555 00000000 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_constant_color'..
+16:59:47 yk-record: 594b0907 00000555 00000000 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_constant_color
+16:59:47 yk-record: 594b0907 00001555 00000000 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b0908 00001555 00000000 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_dst_alpha
+16:59:47 yk-record: 594b0908 00005555 00000000 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_dst_color'..
+16:59:47 yk-record: 594b0909 00005555 00000000 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_dst_color
+16:59:47 yk-record: 594b0909 00015555 00000000 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_src_alpha'..
+16:59:47 yk-record: 594b090a 00015555 00000000 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_src_alpha
+16:59:47 yk-record: 594b090a 00055555 00000000 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_src_color'..
+16:59:47 yk-record: 594b090b 00055555 00000000 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_one_minus_src_color
+16:59:47 yk-record: 594b090b 00155555 00000000 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_src_alpha'..
+16:59:47 yk-record: 594b090c 00155555 00000000 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_src_alpha
+16:59:47 yk-record: 594b090c 00555555 00000000 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_src_alpha_saturate'..
+16:59:47 yk-record: 594b090d 00555555 00000000 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_src_alpha_saturate
+16:59:47 yk-record: 594b090d 01555555 00000000 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_src_color'..
+16:59:47 yk-record: 594b090e 01555555 00000000 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_src_color
+16:59:47 yk-record: 594b090e 05555555 00000000 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_zero'..
+16:59:47 yk-record: 594b090f 05555555 00000000 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_alpha_zero
+16:59:47 yk-record: 594b090f 15555555 00000000 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_constant_alpha'..
+16:59:47 yk-record: 594b0910 15555555 00000000 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_constant_alpha
+16:59:47 yk-record: 594b0910 55555555 00000000 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_constant_color'..
+16:59:47 yk-record: 594b0911 55555555 00000000 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_constant_color
+16:59:47 yk-record: 594b0911 55555555 00000001 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_dst_alpha'..
+16:59:47 yk-record: 594b0912 55555555 00000001 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_dst_alpha
+16:59:47 yk-record: 594b0912 55555555 00000005 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_dst_color'..
+16:59:47 yk-record: 594b0913 55555555 00000005 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_dst_color
+16:59:47 yk-record: 594b0913 55555555 00000015 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one'..
+16:59:47 yk-record: 594b0914 55555555 00000015 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one
+16:59:47 yk-record: 594b0914 55555555 00000055 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b0915 55555555 00000055 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_constant_alpha
+16:59:47 yk-record: 594b0915 55555555 00000155 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_constant_color'..
+16:59:47 yk-record: 594b0916 55555555 00000155 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_constant_color
+16:59:47 yk-record: 594b0916 55555555 00000555 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b0917 55555555 00000555 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_dst_alpha
+16:59:47 yk-record: 594b0917 55555555 00001555 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_dst_color'..
+16:59:47 yk-record: 594b0918 55555555 00001555 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_dst_color
+16:59:47 yk-record: 594b0918 55555555 00005555 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_src_alpha'..
+16:59:47 yk-record: 594b0919 55555555 00005555 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_src_alpha
+16:59:47 yk-record: 594b0919 55555555 00015555 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_src_color'..
+16:59:47 yk-record: 594b091a 55555555 00015555 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_one_minus_src_color
+16:59:47 yk-record: 594b091a 55555555 00055555 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_src_alpha'..
+16:59:47 yk-record: 594b091b 55555555 00055555 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_src_alpha
+16:59:47 yk-record: 594b091b 55555555 00155555 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_src_alpha_saturate'..
+16:59:47 yk-record: 594b091c 55555555 00155555 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_src_alpha_saturate
+16:59:47 yk-record: 594b091c 55555555 00555555 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_src_color'..
+16:59:47 yk-record: 594b091d 55555555 00555555 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_src_color
+16:59:47 yk-record: 594b091d 55555555 01555555 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_zero'..
+16:59:47 yk-record: 594b091e 55555555 01555555 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_constant_color_zero
+16:59:47 yk-record: 594b091e 55555555 05555555 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_constant_alpha'..
+16:59:47 yk-record: 594b091f 55555555 05555555 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_constant_alpha
+16:59:47 yk-record: 594b091f 55555555 15555555 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_constant_color'..
+16:59:47 yk-record: 594b0920 55555555 15555555 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_constant_color
+16:59:47 yk-record: 594b0920 55555555 55555555 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_dst_alpha'..
+16:59:47 yk-record: 594b0801 00000020 00000000 ffff0021
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_dst_alpha
+16:59:47 yk-record: 594b0802 00000021 00000000 ffff0021
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_dst_color'..
+16:59:47 yk-record: 594b0803 00000021 00000000 ffff0022
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_dst_color
+16:59:47 yk-record: 594b0804 00000022 00000000 ffff0022
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one'..
+16:59:47 yk-record: 594b0805 00000022 00000000 ffff0023
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one
+16:59:47 yk-record: 594b0806 00000023 00000000 ffff0023
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b0807 00000023 00000000 ffff0024
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_constant_alpha
+16:59:47 yk-record: 594b0808 00000024 00000000 ffff0024
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_constant_color'..
+16:59:47 yk-record: 594b0809 00000024 00000000 ffff0025
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_constant_color
+16:59:47 yk-record: 594b080a 00000025 00000000 ffff0025
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b080b 00000025 00000000 ffff0026
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_dst_alpha
+16:59:47 yk-record: 594b080c 00000026 00000000 ffff0026
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_dst_color'..
+16:59:47 yk-record: 594b080d 00000026 00000000 ffff0027
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_dst_color
+16:59:47 yk-record: 594b080e 00000027 00000000 ffff0027
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_src_alpha'..
+16:59:47 yk-record: 594b080f 00000027 00000000 ffff0028
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_src_alpha
+16:59:47 yk-record: 594b0810 00000028 00000000 ffff0028
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_src_color'..
+16:59:47 yk-record: 594b0811 00000028 00000000 ffff0029
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_one_minus_src_color
+16:59:47 yk-record: 594b0812 00000029 00000000 ffff0029
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_src_alpha'..
+16:59:47 yk-record: 594b0813 00000029 00000000 ffff002a
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_src_alpha
+16:59:47 yk-record: 594b0814 0000002a 00000000 ffff002a
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_src_alpha_saturate'..
+16:59:47 yk-record: 594b0815 0000002a 00000000 ffff002b
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_src_alpha_saturate
+16:59:47 yk-record: 594b0816 0000002b 00000000 ffff002b
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_src_color'..
+16:59:47 yk-record: 594b0817 0000002b 00000000 ffff002c
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_src_color
+16:59:47 yk-record: 594b0818 0000002c 00000000 ffff002c
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_zero'..
+16:59:47 yk-record: 594b0819 0000002c 00000000 ffff002d
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_alpha_zero
+16:59:47 yk-record: 594b081a 0000002d 00000000 ffff002d
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_constant_alpha'..
+16:59:47 yk-record: 594b081b 0000002d 00000000 ffff002e
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_constant_alpha
+16:59:47 yk-record: 594b081c 0000002e 00000000 ffff002e
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_constant_color'..
+16:59:47 yk-record: 594b081d 0000002e 00000000 ffff002f
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_constant_color
+16:59:47 yk-record: 594b081e 0000002f 00000000 ffff002f
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_dst_alpha'..
+16:59:47 yk-record: 594b081f 0000002f 00000000 ffff0030
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_dst_alpha
+16:59:47 yk-record: 594b0820 00000030 00000000 ffff0030
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_dst_color'..
+16:59:47 yk-record: 594b0821 00000030 00000000 ffff0031
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_dst_color
+16:59:47 yk-record: 594b0822 00000031 00000000 ffff0031
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one'..
+16:59:47 yk-record: 594b0823 00000031 00000000 ffff0032
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one
+16:59:47 yk-record: 594b0824 00000032 00000000 ffff0032
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b0825 00000032 00000000 ffff0033
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_constant_alpha
+16:59:47 yk-record: 594b0826 00000033 00000000 ffff0033
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_constant_color'..
+16:59:47 yk-record: 594b0827 00000033 00000000 ffff0034
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_constant_color
+16:59:47 yk-record: 594b0828 00000034 00000000 ffff0034
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b0829 00000034 00000000 ffff0035
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_dst_alpha
+16:59:47 yk-record: 594b082a 00000035 00000000 ffff0035
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_dst_color'..
+16:59:47 yk-record: 594b082b 00000035 00000000 ffff0036
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_dst_color
+16:59:47 yk-record: 594b082c 00000036 00000000 ffff0036
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_src_alpha'..
+16:59:47 yk-record: 594b082d 00000036 00000000 ffff0037
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_src_alpha
+16:59:47 yk-record: 594b082e 00000037 00000000 ffff0037
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_src_color'..
+16:59:47 yk-record: 594b082f 00000037 00000000 ffff0038
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_one_minus_src_color
+16:59:47 yk-record: 594b0830 00000038 00000000 ffff0038
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_src_alpha'..
+16:59:47 yk-record: 594b0831 00000038 00000000 ffff0039
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_src_alpha
+16:59:47 yk-record: 594b0832 00000039 00000000 ffff0039
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_src_alpha_saturate'..
+16:59:47 yk-record: 594b0833 00000039 00000000 ffff003a
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_src_alpha_saturate
+16:59:47 yk-record: 594b0834 0000003a 00000000 ffff003a
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_src_color'..
+16:59:47 yk-record: 594b0835 0000003a 00000000 ffff003b
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_src_color
+16:59:47 yk-record: 594b0836 0000003b 00000000 ffff003b
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_zero'..
+16:59:47 yk-record: 594b0837 0000003b 00000000 ffff003c
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_dst_color_zero
+16:59:47 yk-record: 594b0838 0000003c 00000000 ffff003c
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_constant_alpha'..
+16:59:47 yk-record: 594b0839 0000003c 00000000 ffff003d
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_constant_alpha
+16:59:47 yk-record: 594b083a 0000003d 00000000 ffff003d
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_constant_color'..
+16:59:47 yk-record: 594b083b 0000003d 00000000 ffff003e
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_constant_color
+16:59:47 yk-record: 594b083c 0000003e 00000000 ffff003e
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_dst_alpha'..
+16:59:47 yk-record: 594b083d 0000003e 00000000 ffff003f
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_dst_alpha
+16:59:47 yk-record: 594b083e 0000003f 00000000 ffff003f
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_dst_color'..
+16:59:47 yk-record: 594b083f 0000003f 00000000 ffff0040
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_dst_color
+16:59:47 yk-record: 594b0840 00000040 00000000 ffff0040
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_constant_alpha'..
+16:59:47 yk-record: 594b0841 00000040 00000000 ffff0041
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_constant_alpha
+16:59:47 yk-record: 594b0842 00000041 00000000 ffff0041
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_constant_color'..
+16:59:47 yk-record: 594b0843 00000041 00000000 ffff0042
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_constant_color
+16:59:47 yk-record: 594b0844 00000042 00000000 ffff0042
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_dst_alpha'..
+16:59:47 yk-record: 594b0845 00000042 00000000 ffff0043
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_dst_alpha
+16:59:47 yk-record: 594b0846 00000043 00000000 ffff0043
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_dst_color'..
+16:59:47 yk-record: 594b0847 00000043 00000000 ffff0044
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_dst_color
+16:59:47 yk-record: 594b0848 00000044 00000000 ffff0044
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one'..
+16:59:47 yk-record: 594b0849 00000044 00000000 ffff0045
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one
+16:59:47 yk-record: 594b084a 00000045 00000000 ffff0045
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b084b 00000045 00000000 ffff0046
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_constant_alpha
+16:59:47 yk-record: 594b084c 00000046 00000000 ffff0046
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_constant_color'..
+16:59:47 yk-record: 594b084d 00000046 00000000 ffff0047
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_constant_color
+16:59:47 yk-record: 594b084e 00000047 00000000 ffff0047
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b084f 00000047 00000000 ffff0048
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_dst_alpha
+16:59:47 yk-record: 594b0850 00000048 00000000 ffff0048
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_dst_color'..
+16:59:47 yk-record: 594b0851 00000048 00000000 ffff0049
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_dst_color
+16:59:47 yk-record: 594b0852 00000049 00000000 ffff0049
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_src_alpha'..
+16:59:47 yk-record: 594b0853 00000049 00000000 ffff004a
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_src_alpha
+16:59:47 yk-record: 594b0854 0000004a 00000000 ffff004a
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_src_color'..
+16:59:47 yk-record: 594b0855 0000004a 00000000 ffff004b
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_one_minus_src_color
+16:59:47 yk-record: 594b0856 0000004b 00000000 ffff004b
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_src_alpha'..
+16:59:47 yk-record: 594b0857 0000004b 00000000 ffff004c
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_src_alpha
+16:59:47 yk-record: 594b0858 0000004c 00000000 ffff004c
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_src_alpha_saturate'..
+16:59:47 yk-record: 594b0859 0000004c 00000000 ffff004d
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_src_alpha_saturate
+16:59:47 yk-record: 594b085a 0000004d 00000000 ffff004d
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_src_color'..
+16:59:47 yk-record: 594b085b 0000004d 00000000 ffff004e
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_src_color
+16:59:47 yk-record: 594b085c 0000004e 00000000 ffff004e
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_zero'..
+16:59:47 yk-record: 594b085d 0000004e 00000000 ffff004f
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_alpha_zero
+16:59:47 yk-record: 594b085e 0000004f 00000000 ffff004f
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_constant_alpha'..
+16:59:47 yk-record: 594b085f 0000004f 00000000 ffff0050
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_constant_alpha
+16:59:47 yk-record: 594b0860 00000050 00000000 ffff0050
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_constant_color'..
+16:59:47 yk-record: 594b0861 00000050 00000000 ffff0051
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_constant_color
+16:59:47 yk-record: 594b0862 00000051 00000000 ffff0051
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_dst_alpha'..
+16:59:47 yk-record: 594b0863 00000051 00000000 ffff0052
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_dst_alpha
+16:59:47 yk-record: 594b0864 00000052 00000000 ffff0052
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_dst_color'..
+16:59:47 yk-record: 594b0865 00000052 00000000 ffff0053
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_dst_color
+16:59:47 yk-record: 594b0866 00000053 00000000 ffff0053
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one'..
+16:59:47 yk-record: 594b0867 00000053 00000000 ffff0054
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one
+16:59:47 yk-record: 594b0868 00000054 00000000 ffff0054
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b0869 00000054 00000000 ffff0055
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_constant_alpha
+16:59:47 yk-record: 594b086a 00000055 00000000 ffff0055
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_constant_color'..
+16:59:47 yk-record: 594b086b 00000055 00000000 ffff0056
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_constant_color
+16:59:47 yk-record: 594b086c 00000056 00000000 ffff0056
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b086d 00000056 00000000 ffff0057
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_dst_alpha
+16:59:47 yk-record: 594b086e 00000057 00000000 ffff0057
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_dst_color'..
+16:59:47 yk-record: 594b086f 00000057 00000000 ffff0058
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_dst_color
+16:59:47 yk-record: 594b0870 00000058 00000000 ffff0058
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_src_alpha'..
+16:59:47 yk-record: 594b0871 00000058 00000000 ffff0059
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_src_alpha
+16:59:47 yk-record: 594b0872 00000059 00000000 ffff0059
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_src_color'..
+16:59:47 yk-record: 594b0873 00000059 00000000 ffff005a
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_one_minus_src_color
+16:59:47 yk-record: 594b0874 0000005a 00000000 ffff005a
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_src_alpha'..
+16:59:47 yk-record: 594b0875 0000005a 00000000 ffff005b
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_src_alpha
+16:59:47 yk-record: 594b0876 0000005b 00000000 ffff005b
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_src_alpha_saturate'..
+16:59:47 yk-record: 594b0877 0000005b 00000000 ffff005c
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_src_alpha_saturate
+16:59:47 yk-record: 594b0878 0000005c 00000000 ffff005c
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_src_color'..
+16:59:47 yk-record: 594b0879 0000005c 00000000 ffff005d
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_src_color
+16:59:47 yk-record: 594b087a 0000005d 00000000 ffff005d
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_zero'..
+16:59:47 yk-record: 594b087b 0000005d 00000000 ffff005e
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_constant_color_zero
+16:59:47 yk-record: 594b087c 0000005e 00000000 ffff005e
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_constant_alpha'..
+16:59:47 yk-record: 594b087d 0000005e 00000000 ffff005f
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_constant_alpha
+16:59:47 yk-record: 594b087e 0000005f 00000000 ffff005f
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_constant_color'..
+16:59:47 yk-record: 594b087f 0000005f 00000000 ffff0060
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_constant_color
+16:59:47 yk-record: 594b0880 00000060 00000000 ffff0060
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_dst_alpha'..
+16:59:47 yk-record: 594b0881 00000060 00000000 ffff0061
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_dst_alpha
+16:59:47 yk-record: 594b0882 00000061 00000000 ffff0061
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_dst_color'..
+16:59:47 yk-record: 594b0883 00000061 00000000 ffff0062
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_dst_color
+16:59:47 yk-record: 594b0884 00000062 00000000 ffff0062
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one'..
+16:59:47 yk-record: 594b0885 00000062 00000000 ffff0063
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one
+16:59:47 yk-record: 594b0886 00000063 00000000 ffff0063
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b0887 00000063 00000000 ffff0064
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_constant_alpha
+16:59:47 yk-record: 594b0888 00000064 00000000 ffff0064
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_constant_color'..
+16:59:47 yk-record: 594b0889 00000064 00000000 ffff0065
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_constant_color
+16:59:47 yk-record: 594b088a 00000065 00000000 ffff0065
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b088b 00000065 00000000 ffff0066
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_dst_alpha
+16:59:47 yk-record: 594b088c 00000066 00000000 ffff0066
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_dst_color'..
+16:59:47 yk-record: 594b088d 00000066 00000000 ffff0067
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_dst_color
+16:59:47 yk-record: 594b088e 00000067 00000000 ffff0067
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_src_alpha'..
+16:59:47 yk-record: 594b088f 00000067 00000000 ffff0068
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_src_alpha
+16:59:47 yk-record: 594b0890 00000068 00000000 ffff0068
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_src_color'..
+16:59:47 yk-record: 594b0891 00000068 00000000 ffff0069
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_one_minus_src_color
+16:59:47 yk-record: 594b0892 00000069 00000000 ffff0069
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_src_alpha'..
+16:59:47 yk-record: 594b0893 00000069 00000000 ffff006a
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_src_alpha
+16:59:47 yk-record: 594b0894 0000006a 00000000 ffff006a
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_src_alpha_saturate'..
+16:59:47 yk-record: 594b0895 0000006a 00000000 ffff006b
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_src_alpha_saturate
+16:59:47 yk-record: 594b0896 0000006b 00000000 ffff006b
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_src_color'..
+16:59:47 yk-record: 594b0897 0000006b 00000000 ffff006c
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_src_color
+16:59:47 yk-record: 594b0898 0000006c 00000000 ffff006c
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_zero'..
+16:59:47 yk-record: 594b0899 0000006c 00000000 ffff006d
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_alpha_zero
+16:59:47 yk-record: 594b089a 0000006d 00000000 ffff006d
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_constant_alpha'..
+16:59:47 yk-record: 594b089b 0000006d 00000000 ffff006e
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_constant_alpha
+16:59:47 yk-record: 594b089c 0000006e 00000000 ffff006e
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_constant_color'..
+16:59:47 yk-record: 594b089d 0000006e 00000000 ffff006f
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_constant_color
+16:59:47 yk-record: 594b089e 0000006f 00000000 ffff006f
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_dst_alpha'..
+16:59:47 yk-record: 594b089f 0000006f 00000000 ffff0070
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_dst_alpha
+16:59:47 yk-record: 594b08a0 00000070 00000000 ffff0070
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_dst_color'..
+16:59:47 yk-record: 594b08a1 00000070 00000000 ffff0071
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_dst_color
+16:59:47 yk-record: 594b08a2 00000071 00000000 ffff0071
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one'..
+16:59:47 yk-record: 594b08a3 00000071 00000000 ffff0072
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one
+16:59:47 yk-record: 594b08a4 00000072 00000000 ffff0072
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b08a5 00000072 00000000 ffff0073
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_constant_alpha
+16:59:47 yk-record: 594b08a6 00000073 00000000 ffff0073
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_constant_color'..
+16:59:47 yk-record: 594b08a7 00000073 00000000 ffff0074
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_constant_color
+16:59:47 yk-record: 594b08a8 00000074 00000000 ffff0074
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b08a9 00000074 00000000 ffff0075
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_dst_alpha
+16:59:47 yk-record: 594b08aa 00000075 00000000 ffff0075
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_dst_color'..
+16:59:47 yk-record: 594b08ab 00000075 00000000 ffff0076
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_dst_color
+16:59:47 yk-record: 594b08ac 00000076 00000000 ffff0076
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_src_alpha'..
+16:59:47 yk-record: 594b08ad 00000076 00000000 ffff0077
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_src_alpha
+16:59:47 yk-record: 594b08ae 00000077 00000000 ffff0077
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_src_color'..
+16:59:47 yk-record: 594b08af 00000077 00000000 ffff0078
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_one_minus_src_color
+16:59:47 yk-record: 594b08b0 00000078 00000000 ffff0078
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_src_alpha'..
+16:59:47 yk-record: 594b08b1 00000078 00000000 ffff0079
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_src_alpha
+16:59:47 yk-record: 594b08b2 00000079 00000000 ffff0079
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_src_alpha_saturate'..
+16:59:47 yk-record: 594b08b3 00000079 00000000 ffff007a
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_src_alpha_saturate
+16:59:47 yk-record: 594b08b4 0000007a 00000000 ffff007a
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_src_color'..
+16:59:47 yk-record: 594b08b5 0000007a 00000000 ffff007b
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_src_color
+16:59:47 yk-record: 594b08b6 0000007b 00000000 ffff007b
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_zero'..
+16:59:47 yk-record: 594b08b7 0000007b 00000000 ffff007c
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_dst_color_zero
+16:59:47 yk-record: 594b08b8 0000007c 00000000 ffff007c
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_constant_alpha'..
+16:59:47 yk-record: 594b08b9 0000007c 00000000 ffff007d
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_constant_alpha
+16:59:47 yk-record: 594b08ba 0000007d 00000000 ffff007d
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_constant_color'..
+16:59:47 yk-record: 594b08bb 0000007d 00000000 ffff007e
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_constant_color
+16:59:47 yk-record: 594b08bc 0000007e 00000000 ffff007e
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_dst_alpha'..
+16:59:47 yk-record: 594b08bd 0000007e 00000000 ffff007f
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_dst_alpha
+16:59:47 yk-record: 594b08be 0000007f 00000000 ffff007f
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_dst_color'..
+16:59:47 yk-record: 594b08bf 0000007f 00000000 ffff0080
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_dst_color
+16:59:47 yk-record: 594b08c0 00000080 00000000 ffff0080
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one'..
+16:59:47 yk-record: 594b08c1 00000080 00000000 ffff0081
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one
+16:59:47 yk-record: 594b08c2 00000081 00000000 ffff0081
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b08c3 00000081 00000000 ffff0082
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_constant_alpha
+16:59:47 yk-record: 594b08c4 00000082 00000000 ffff0082
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_constant_color'..
+16:59:47 yk-record: 594b08c5 00000082 00000000 ffff0083
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_constant_color
+16:59:47 yk-record: 594b08c6 00000083 00000000 ffff0083
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b08c7 00000083 00000000 ffff0084
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_dst_alpha
+16:59:47 yk-record: 594b08c8 00000084 00000000 ffff0084
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_dst_color'..
+16:59:47 yk-record: 594b08c9 00000084 00000000 ffff0085
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_dst_color
+16:59:47 yk-record: 594b08ca 00000085 00000000 ffff0085
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_src_alpha'..
+16:59:47 yk-record: 594b08cb 00000085 00000000 ffff0086
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_src_alpha
+16:59:47 yk-record: 594b08cc 00000086 00000000 ffff0086
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_src_color'..
+16:59:47 yk-record: 594b08cd 00000086 00000000 ffff0087
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_one_minus_src_color
+16:59:47 yk-record: 594b08ce 00000087 00000000 ffff0087
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_src_alpha'..
+16:59:47 yk-record: 594b08cf 00000087 00000000 ffff0088
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_src_alpha
+16:59:47 yk-record: 594b08d0 00000088 00000000 ffff0088
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_src_alpha_saturate'..
+16:59:47 yk-record: 594b08d1 00000088 00000000 ffff0089
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_src_alpha_saturate
+16:59:47 yk-record: 594b08d2 00000089 00000000 ffff0089
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_src_color'..
+16:59:47 yk-record: 594b08d3 00000089 00000000 ffff008a
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_src_color
+16:59:47 yk-record: 594b08d4 0000008a 00000000 ffff008a
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_zero'..
+16:59:47 yk-record: 594b08d5 0000008a 00000000 ffff008b
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_alpha_zero
+16:59:47 yk-record: 594b08d6 0000008b 00000000 ffff008b
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_constant_alpha'..
+16:59:47 yk-record: 594b08d7 0000008b 00000000 ffff008c
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_constant_alpha
+16:59:47 yk-record: 594b08d8 0000008c 00000000 ffff008c
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_constant_color'..
+16:59:47 yk-record: 594b08d9 0000008c 00000000 ffff008d
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_constant_color
+16:59:47 yk-record: 594b08da 0000008d 00000000 ffff008d
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_dst_alpha'..
+16:59:47 yk-record: 594b08db 0000008d 00000000 ffff008e
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_dst_alpha
+16:59:47 yk-record: 594b08dc 0000008e 00000000 ffff008e
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_dst_color'..
+16:59:47 yk-record: 594b08dd 0000008e 00000000 ffff008f
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_dst_color
+16:59:47 yk-record: 594b08de 0000008f 00000000 ffff008f
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one'..
+16:59:47 yk-record: 594b08df 0000008f 00000000 ffff0090
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one
+16:59:47 yk-record: 594b08e0 00000090 00000000 ffff0090
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b08e1 00000090 00000000 ffff0091
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_constant_alpha
+16:59:47 yk-record: 594b08e2 00000091 00000000 ffff0091
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_constant_color'..
+16:59:47 yk-record: 594b08e3 00000091 00000000 ffff0092
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_constant_color
+16:59:47 yk-record: 594b08e4 00000092 00000000 ffff0092
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b08e5 00000092 00000000 ffff0093
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_dst_alpha
+16:59:47 yk-record: 594b08e6 00000093 00000000 ffff0093
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_dst_color'..
+16:59:47 yk-record: 594b08e7 00000093 00000000 ffff0094
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_dst_color
+16:59:47 yk-record: 594b08e8 00000094 00000000 ffff0094
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_src_alpha'..
+16:59:47 yk-record: 594b08e9 00000094 00000000 ffff0095
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_src_alpha
+16:59:47 yk-record: 594b08ea 00000095 00000000 ffff0095
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_src_color'..
+16:59:47 yk-record: 594b08eb 00000095 00000000 ffff0096
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_one_minus_src_color
+16:59:47 yk-record: 594b08ec 00000096 00000000 ffff0096
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_src_alpha'..
+16:59:47 yk-record: 594b08ed 00000096 00000000 ffff0097
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_src_alpha
+16:59:47 yk-record: 594b08ee 00000097 00000000 ffff0097
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_src_alpha_saturate'..
+16:59:47 yk-record: 594b08ef 00000097 00000000 ffff0098
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_src_alpha_saturate
+16:59:47 yk-record: 594b08f0 00000098 00000000 ffff0098
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_src_color'..
+16:59:47 yk-record: 594b08f1 00000098 00000000 ffff0099
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_src_color
+16:59:47 yk-record: 594b08f2 00000099 00000000 ffff0099
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_zero'..
+16:59:47 yk-record: 594b08f3 00000099 00000000 ffff009a
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_minus_src_color_zero
+16:59:47 yk-record: 594b08f4 0000009a 00000000 ffff009a
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one'..
+16:59:47 yk-record: 594b08f5 0000009a 00000000 ffff009b
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one
+16:59:47 yk-record: 594b08f6 0000009b 00000000 ffff009b
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b08f7 0000009b 00000000 ffff009c
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_constant_alpha
+16:59:47 yk-record: 594b08f8 0000009c 00000000 ffff009c
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_constant_color'..
+16:59:47 yk-record: 594b08f9 0000009c 00000000 ffff009d
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_constant_color
+16:59:47 yk-record: 594b08fa 0000009d 00000000 ffff009d
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b08fb 0000009d 00000000 ffff009e
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_dst_alpha
+16:59:47 yk-record: 594b08fc 0000009e 00000000 ffff009e
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_dst_color'..
+16:59:47 yk-record: 594b08fd 0000009e 00000000 ffff009f
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_dst_color
+16:59:47 yk-record: 594b08fe 0000009f 00000000 ffff009f
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_src_alpha'..
+16:59:47 yk-record: 594b08ff 0000009f 00000000 ffff00a0
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_src_alpha
+16:59:47 yk-record: 594b0800 000000a0 00000000 ffff00a0
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_src_color'..
+16:59:47 yk-record: 594b0801 000000a0 00000000 ffff00a1
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_one_minus_src_color
+16:59:47 yk-record: 594b0802 000000a1 00000000 ffff00a1
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_src_alpha'..
+16:59:47 yk-record: 594b0803 000000a1 00000000 ffff00a2
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_src_alpha
+16:59:47 yk-record: 594b0804 000000a2 00000000 ffff00a2
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_src_alpha_saturate'..
+16:59:47 yk-record: 594b0805 000000a2 00000000 ffff00a3
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_src_alpha_saturate
+16:59:47 yk-record: 594b0806 000000a3 00000000 ffff00a3
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_src_color'..
+16:59:47 yk-record: 594b0807 000000a3 00000000 ffff00a4
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_src_color
+16:59:47 yk-record: 594b0808 000000a4 00000000 ffff00a4
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_zero'..
+16:59:47 yk-record: 594b0809 000000a4 00000000 ffff00a5
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_one_zero
+16:59:47 yk-record: 594b080a 000000a5 00000000 ffff00a5
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_constant_alpha'..
+16:59:47 yk-record: 594b080b 000000a5 00000000 ffff00a6
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_constant_alpha
+16:59:47 yk-record: 594b080c 000000a6 00000000 ffff00a6
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_constant_color'..
+16:59:47 yk-record: 594b080d 000000a6 00000000 ffff00a7
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_constant_color
+16:59:47 yk-record: 594b080e 000000a7 00000000 ffff00a7
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_dst_alpha'..
+16:59:47 yk-record: 594b080f 000000a7 00000000 ffff00a8
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_dst_alpha
+16:59:47 yk-record: 594b0810 000000a8 00000000 ffff00a8
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_dst_color'..
+16:59:47 yk-record: 594b0811 000000a8 00000000 ffff00a9
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_dst_color
+16:59:47 yk-record: 594b0812 000000a9 00000000 ffff00a9
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one'..
+16:59:47 yk-record: 594b0813 000000a9 00000000 ffff00aa
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one
+16:59:47 yk-record: 594b0814 000000aa 00000000 ffff00aa
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b0815 000000aa 00000000 ffff00ab
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_constant_alpha
+16:59:47 yk-record: 594b0816 000000ab 00000000 ffff00ab
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_constant_color'..
+16:59:47 yk-record: 594b0817 000000ab 00000000 ffff00ac
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_constant_color
+16:59:47 yk-record: 594b0818 000000ac 00000000 ffff00ac
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b0819 000000ac 00000000 ffff00ad
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_dst_alpha
+16:59:47 yk-record: 594b081a 000000ad 00000000 ffff00ad
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_dst_color'..
+16:59:47 yk-record: 594b081b 000000ad 00000000 ffff00ae
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_dst_color
+16:59:47 yk-record: 594b081c 000000ae 00000000 ffff00ae
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_src_alpha'..
+16:59:47 yk-record: 594b081d 000000ae 00000000 ffff00af
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_src_alpha
+16:59:47 yk-record: 594b081e 000000af 00000000 ffff00af
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_src_color'..
+16:59:47 yk-record: 594b081f 000000af 00000000 ffff00b0
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_one_minus_src_color
+16:59:47 yk-record: 594b0820 000000b0 00000000 ffff00b0
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_constant_alpha'..
+16:59:47 yk-record: 594b0821 000000b0 00000000 ffff00b1
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_constant_alpha
+16:59:47 yk-record: 594b0822 000000b1 00000000 ffff00b1
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_constant_color'..
+16:59:47 yk-record: 594b0823 000000b1 00000000 ffff00b2
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_constant_color
+16:59:47 yk-record: 594b0824 000000b2 00000000 ffff00b2
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_dst_alpha'..
+16:59:47 yk-record: 594b0825 000000b2 00000000 ffff00b3
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_dst_alpha
+16:59:47 yk-record: 594b0826 000000b3 00000000 ffff00b3
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_dst_color'..
+16:59:47 yk-record: 594b0827 000000b3 00000000 ffff00b4
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_dst_color
+16:59:47 yk-record: 594b0828 000000b4 00000000 ffff00b4
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one'..
+16:59:47 yk-record: 594b0829 000000b4 00000000 ffff00b5
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one
+16:59:47 yk-record: 594b082a 000000b5 00000000 ffff00b5
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b082b 000000b5 00000000 ffff00b6
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_constant_alpha
+16:59:47 yk-record: 594b082c 000000b6 00000000 ffff00b6
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_constant_color'..
+16:59:47 yk-record: 594b082d 000000b6 00000000 ffff00b7
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_constant_color
+16:59:47 yk-record: 594b082e 000000b7 00000000 ffff00b7
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b082f 000000b7 00000000 ffff00b8
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_dst_alpha
+16:59:47 yk-record: 594b0830 000000b8 00000000 ffff00b8
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_dst_color'..
+16:59:47 yk-record: 594b0831 000000b8 00000000 ffff00b9
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_dst_color
+16:59:47 yk-record: 594b0832 000000b9 00000000 ffff00b9
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_src_alpha'..
+16:59:47 yk-record: 594b0833 000000b9 00000000 ffff00ba
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_src_alpha
+16:59:47 yk-record: 594b0834 000000ba 00000000 ffff00ba
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_src_color'..
+16:59:47 yk-record: 594b0835 000000ba 00000000 ffff00bb
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_one_minus_src_color
+16:59:47 yk-record: 594b0836 000000bb 00000000 ffff00bb
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_src_alpha'..
+16:59:47 yk-record: 594b0837 000000bb 00000000 ffff00bc
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_src_alpha
+16:59:47 yk-record: 594b0838 000000bc 00000000 ffff00bc
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_src_alpha_saturate'..
+16:59:47 yk-record: 594b0839 000000bc 00000000 ffff00bd
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_src_alpha_saturate
+16:59:47 yk-record: 594b083a 000000bd 00000000 ffff00bd
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_src_color'..
+16:59:47 yk-record: 594b083b 000000bd 00000000 ffff00be
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_src_color
+16:59:47 yk-record: 594b083c 000000be 00000000 ffff00be
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_zero'..
+16:59:47 yk-record: 594b083d 000000be 00000000 ffff00bf
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_saturate_zero
+16:59:47 yk-record: 594b083e 000000bf 00000000 ffff00bf
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_src_alpha'..
+16:59:47 yk-record: 594b083f 000000bf 00000000 ffff00c0
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_src_alpha
+16:59:47 yk-record: 594b0840 000000c0 00000000 ffff00c0
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_src_alpha_saturate'..
+16:59:47 yk-record: 594b0841 000000c0 00000000 ffff00c1
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_src_alpha_saturate
+16:59:47 yk-record: 594b0842 000000c1 00000000 ffff00c1
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_src_color'..
+16:59:47 yk-record: 594b0843 000000c1 00000000 ffff00c2
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_src_color
+16:59:47 yk-record: 594b0844 000000c2 00000000 ffff00c2
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_zero'..
+16:59:47 yk-record: 594b0845 000000c2 00000000 ffff00c3
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_alpha_zero
+16:59:47 yk-record: 594b0846 000000c3 00000000 ffff00c3
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_constant_alpha'..
+16:59:47 yk-record: 594b0847 000000c3 00000000 ffff00c4
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_constant_alpha
+16:59:47 yk-record: 594b0848 000000c4 00000000 ffff00c4
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_constant_color'..
+16:59:47 yk-record: 594b0849 000000c4 00000000 ffff00c5
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_constant_color
+16:59:47 yk-record: 594b084a 000000c5 00000000 ffff00c5
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_dst_alpha'..
+16:59:47 yk-record: 594b084b 000000c5 00000000 ffff00c6
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_dst_alpha
+16:59:47 yk-record: 594b084c 000000c6 00000000 ffff00c6
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_dst_color'..
+16:59:47 yk-record: 594b084d 000000c6 00000000 ffff00c7
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_dst_color
+16:59:47 yk-record: 594b084e 000000c7 00000000 ffff00c7
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one'..
+16:59:47 yk-record: 594b084f 000000c7 00000000 ffff00c8
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one
+16:59:47 yk-record: 594b0850 000000c8 00000000 ffff00c8
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b0851 000000c8 00000000 ffff00c9
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_constant_alpha
+16:59:47 yk-record: 594b0852 000000c9 00000000 ffff00c9
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_constant_color'..
+16:59:47 yk-record: 594b0853 000000c9 00000000 ffff00ca
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_constant_color
+16:59:47 yk-record: 594b0854 000000ca 00000000 ffff00ca
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b0855 000000ca 00000000 ffff00cb
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_dst_alpha
+16:59:47 yk-record: 594b0856 000000cb 00000000 ffff00cb
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_dst_color'..
+16:59:47 yk-record: 594b0857 000000cb 00000000 ffff00cc
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_dst_color
+16:59:47 yk-record: 594b0858 000000cc 00000000 ffff00cc
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_src_alpha'..
+16:59:47 yk-record: 594b0859 000000cc 00000000 ffff00cd
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_src_alpha
+16:59:47 yk-record: 594b085a 000000cd 00000000 ffff00cd
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_src_color'..
+16:59:47 yk-record: 594b085b 000000cd 00000000 ffff00ce
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_one_minus_src_color
+16:59:47 yk-record: 594b085c 000000ce 00000000 ffff00ce
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_src_alpha'..
+16:59:47 yk-record: 594b085d 000000ce 00000000 ffff00cf
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_src_alpha
+16:59:47 yk-record: 594b085e 000000cf 00000000 ffff00cf
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_src_alpha_saturate'..
+16:59:47 yk-record: 594b085f 000000cf 00000000 ffff00d0
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_src_alpha_saturate
+16:59:47 yk-record: 594b0860 000000d0 00000000 ffff00d0
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_src_color'..
+16:59:47 yk-record: 594b0861 000000d0 00000000 ffff00d1
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_src_color
+16:59:47 yk-record: 594b0862 000000d1 00000000 ffff00d1
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_zero'..
+16:59:47 yk-record: 594b0863 000000d1 00000000 ffff00d2
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_src_color_zero
+16:59:47 yk-record: 594b0864 000000d2 00000000 ffff00d2
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_constant_alpha'..
+16:59:47 yk-record: 594b0865 000000d2 00000000 ffff00d3
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_constant_alpha
+16:59:47 yk-record: 594b0866 000000d3 00000000 ffff00d3
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_constant_color'..
+16:59:47 yk-record: 594b0867 000000d3 00000000 ffff00d4
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_constant_color
+16:59:47 yk-record: 594b0868 000000d4 00000000 ffff00d4
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_dst_alpha'..
+16:59:47 yk-record: 594b0869 000000d4 00000000 ffff00d5
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_dst_alpha
+16:59:47 yk-record: 594b086a 000000d5 00000000 ffff00d5
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_dst_color'..
+16:59:47 yk-record: 594b086b 000000d5 00000000 ffff00d6
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_dst_color
+16:59:47 yk-record: 594b086c 000000d6 00000000 ffff00d6
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one'..
+16:59:47 yk-record: 594b086d 000000d6 00000000 ffff00d7
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one
+16:59:47 yk-record: 594b086e 000000d7 00000000 ffff00d7
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b086f 000000d7 00000000 ffff00d8
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_constant_alpha
+16:59:47 yk-record: 594b0870 000000d8 00000000 ffff00d8
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_constant_color'..
+16:59:47 yk-record: 594b0871 000000d8 00000000 ffff00d9
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_constant_color
+16:59:47 yk-record: 594b0872 000000d9 00000000 ffff00d9
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b0873 000000d9 00000000 ffff00da
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_dst_alpha
+16:59:47 yk-record: 594b0874 000000da 00000000 ffff00da
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_dst_color'..
+16:59:47 yk-record: 594b0875 000000da 00000000 ffff00db
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_dst_color
+16:59:47 yk-record: 594b0876 000000db 00000000 ffff00db
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_src_alpha'..
+16:59:47 yk-record: 594b0877 000000db 00000000 ffff00dc
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_src_alpha
+16:59:47 yk-record: 594b0878 000000dc 00000000 ffff00dc
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_src_color'..
+16:59:47 yk-record: 594b0879 000000dc 00000000 ffff00dd
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one_minus_src_color
+16:59:47 yk-record: 594b087a 000000dd 00000000 ffff00dd
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_src_alpha'..
+16:59:47 yk-record: 594b087b 000000dd 00000000 ffff00de
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_src_alpha
+16:59:47 yk-record: 594b087c 000000de 00000000 ffff00de
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_src_alpha_saturate'..
+16:59:47 yk-record: 594b087d 000000de 00000000 ffff00df
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_src_alpha_saturate
+16:59:47 yk-record: 594b087e 000000df 00000000 ffff00df
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_src_color'..
+16:59:47 yk-record: 594b087f 000000df 00000000 ffff00e0
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_src_color
+16:59:47 yk-record: 594b0880 000000e0 00000000 ffff00e0
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_zero'..
+16:59:47 yk-record: 594b0881 000000e0 00000000 ffff00e1
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_zero
+16:59:47 yk-record: 594b0882 000000e1 00000000 ffff00e1
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_constant_alpha'..
+16:59:47 yk-record: 594b0883 000000e1 00000000 ffff00e2
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_constant_alpha
+16:59:47 yk-record: 594b0884 000000e2 00000000 ffff00e2
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_constant_color'..
+16:59:47 yk-record: 594b0885 000000e2 00000000 ffff00e3
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_constant_color
+16:59:47 yk-record: 594b0886 000000e3 00000000 ffff00e3
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_dst_alpha'..
+16:59:47 yk-record: 594b0887 000000e3 00000000 ffff00e4
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_dst_alpha
+16:59:47 yk-record: 594b0888 000000e4 00000000 ffff00e4
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_dst_color'..
+16:59:47 yk-record: 594b0889 000000e4 00000000 ffff00e5
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_dst_color
+16:59:47 yk-record: 594b088a 000000e5 00000000 ffff00e5
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_one'..
+16:59:47 yk-record: 594b088b 000000e5 00000000 ffff00e6
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_one
+16:59:47 yk-record: 594b088c 000000e6 00000000 ffff00e6
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b088d 000000e6 00000000 ffff00e7
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_one_minus_constant_alpha
+16:59:47 yk-record: 594b088e 000000e7 00000000 ffff00e7
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_one_minus_constant_color'..
+16:59:47 yk-record: 594b088f 000000e7 00000000 ffff00e8
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_one_minus_constant_color
+16:59:47 yk-record: 594b0890 000000e8 00000000 ffff00e8
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b0891 000000e8 00000000 ffff00e9
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_one_minus_dst_alpha
+16:59:47 yk-record: 594b0892 000000e9 00000000 ffff00e9
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_one_minus_dst_color'..
+16:59:47 yk-record: 594b0893 000000e9 00000000 ffff00ea
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_one_minus_dst_color
+16:59:47 yk-record: 594b0894 000000ea 00000000 ffff00ea
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_one_minus_src_alpha'..
+16:59:47 yk-record: 594b0895 000000ea 00000000 ffff00eb
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_one_minus_src_alpha
+16:59:47 yk-record: 594b0896 000000eb 00000000 ffff00eb
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_one_minus_src_color'..
+16:59:47 yk-record: 594b0897 000000eb 00000000 ffff00ec
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_one_minus_src_color
+16:59:47 yk-record: 594b0898 000000ec 00000000 ffff00ec
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_src_alpha'..
+16:59:47 yk-record: 594b0899 000000ec 00000000 ffff00ed
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_src_alpha
+16:59:47 yk-record: 594b089a 000000ed 00000000 ffff00ed
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_src_alpha_saturate'..
+16:59:47 yk-record: 594b089b 000000ed 00000000 ffff00ee
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_src_alpha_saturate
+16:59:47 yk-record: 594b089c 000000ee 00000000 ffff00ee
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_src_color'..
+16:59:47 yk-record: 594b089d 000000ee 00000000 ffff00ef
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_src_color
+16:59:47 yk-record: 594b089e 000000ef 00000000 ffff00ef
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_zero'..
+16:59:47 yk-record: 594b089f 000000ef 00000000 ffff00f0
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_alpha_zero
+16:59:47 yk-record: 594b08a0 000000f0 00000000 ffff00f0
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_constant_alpha'..
+16:59:47 yk-record: 594b08a1 000000f0 00000000 ffff00f1
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_constant_alpha
+16:59:47 yk-record: 594b08a2 000000f1 00000000 ffff00f1
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_constant_color'..
+16:59:47 yk-record: 594b08a3 000000f1 00000000 ffff00f2
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_constant_color
+16:59:47 yk-record: 594b08a4 000000f2 00000000 ffff00f2
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_dst_alpha'..
+16:59:47 yk-record: 594b08a5 000000f2 00000000 ffff00f3
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_dst_alpha
+16:59:47 yk-record: 594b08a6 000000f3 00000000 ffff00f3
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_dst_color'..
+16:59:47 yk-record: 594b08a7 000000f3 00000000 ffff00f4
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_dst_color
+16:59:47 yk-record: 594b08a8 000000f4 00000000 ffff00f4
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_one'..
+16:59:47 yk-record: 594b08a9 000000f4 00000000 ffff00f5
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_one
+16:59:47 yk-record: 594b08aa 000000f5 00000000 ffff00f5
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b08ab 000000f5 00000000 ffff00f6
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_one_minus_constant_alpha
+16:59:47 yk-record: 594b08ac 000000f6 00000000 ffff00f6
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_one_minus_constant_color'..
+16:59:47 yk-record: 594b08ad 000000f6 00000000 ffff00f7
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_one_minus_constant_color
+16:59:47 yk-record: 594b08ae 000000f7 00000000 ffff00f7
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b08af 000000f7 00000000 ffff00f8
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_one_minus_dst_alpha
+16:59:47 yk-record: 594b08b0 000000f8 00000000 ffff00f8
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_one_minus_dst_color'..
+16:59:47 yk-record: 594b08b1 000000f8 00000000 ffff00f9
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_one_minus_dst_color
+16:59:47 yk-record: 594b08b2 000000f9 00000000 ffff00f9
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_one_minus_src_alpha'..
+16:59:47 yk-record: 594b08b3 000000f9 00000000 ffff00fa
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_one_minus_src_alpha
+16:59:47 yk-record: 594b08b4 000000fa 00000000 ffff00fa
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_one_minus_src_color'..
+16:59:47 yk-record: 594b08b5 000000fa 00000000 ffff00fb
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_one_minus_src_color
+16:59:47 yk-record: 594b08b6 000000fb 00000000 ffff00fb
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_src_alpha'..
+16:59:47 yk-record: 594b08b7 000000fb 00000000 ffff00fc
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_src_alpha
+16:59:47 yk-record: 594b08b8 000000fc 00000000 ffff00fc
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_src_alpha_saturate'..
+16:59:47 yk-record: 594b08b9 000000fc 00000000 ffff00fd
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_src_alpha_saturate
+16:59:47 yk-record: 594b08ba 000000fd 00000000 ffff00fd
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_src_color'..
+16:59:47 yk-record: 594b08bb 000000fd 00000000 ffff00fe
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_src_color
+16:59:47 yk-record: 594b08bc 000000fe 00000000 ffff00fe
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_zero'..
+16:59:47 yk-record: 594b08bd 000000fe 00000000 ffff00ff
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_constant_color_zero
+16:59:47 yk-record: 594b08be 000000ff 00000000 ffff00ff
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_constant_alpha'..
+16:59:47 yk-record: 594b08bf 000000ff 00000000 ffff0100
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_constant_alpha
+16:59:47 yk-record: 594b08c0 00000100 00000000 ffff0100
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_constant_color'..
+16:59:47 yk-record: 594b08c1 00000100 00000000 ffff0101
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_constant_color
+16:59:47 yk-record: 594b08c2 00000101 00000000 ffff0101
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_dst_alpha'..
+16:59:47 yk-record: 594b08c3 00000101 00000000 ffff0102
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_dst_alpha
+16:59:47 yk-record: 594b08c4 00000102 00000000 ffff0102
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_dst_color'..
+16:59:47 yk-record: 594b08c5 00000102 00000000 ffff0103
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_dst_color
+16:59:47 yk-record: 594b08c6 00000103 00000000 ffff0103
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_one'..
+16:59:47 yk-record: 594b08c7 00000103 00000000 ffff0104
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_one
+16:59:47 yk-record: 594b08c8 00000104 00000000 ffff0104
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b08c9 00000104 00000000 ffff0105
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_one_minus_constant_alpha
+16:59:47 yk-record: 594b08ca 00000105 00000000 ffff0105
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_one_minus_constant_color'..
+16:59:47 yk-record: 594b08cb 00000105 00000000 ffff0106
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_one_minus_constant_color
+16:59:47 yk-record: 594b08cc 00000106 00000000 ffff0106
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b08cd 00000106 00000000 ffff0107
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_one_minus_dst_alpha
+16:59:47 yk-record: 594b08ce 00000107 00000000 ffff0107
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_one_minus_dst_color'..
+16:59:47 yk-record: 594b08cf 00000107 00000000 ffff0108
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_one_minus_dst_color
+16:59:47 yk-record: 594b08d0 00000108 00000000 ffff0108
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_one_minus_src_alpha'..
+16:59:47 yk-record: 594b08d1 00000108 00000000 ffff0109
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_one_minus_src_alpha
+16:59:47 yk-record: 594b08d2 00000109 00000000 ffff0109
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_one_minus_src_color'..
+16:59:47 yk-record: 594b08d3 00000109 00000000 ffff010a
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_one_minus_src_color
+16:59:47 yk-record: 594b08d4 0000010a 00000000 ffff010a
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_src_alpha'..
+16:59:47 yk-record: 594b08d5 0000010a 00000000 ffff010b
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_src_alpha
+16:59:47 yk-record: 594b08d6 0000010b 00000000 ffff010b
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_src_alpha_saturate'..
+16:59:47 yk-record: 594b08d7 0000010b 00000000 ffff010c
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_src_alpha_saturate
+16:59:47 yk-record: 594b08d8 0000010c 00000000 ffff010c
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_src_color'..
+16:59:47 yk-record: 594b08d9 0000010c 00000000 ffff010d
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_src_color
+16:59:47 yk-record: 594b08da 0000010d 00000000 ffff010d
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_zero'..
+16:59:47 yk-record: 594b08db 0000010d 00000000 ffff010e
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_alpha_zero
+16:59:47 yk-record: 594b08dc 0000010e 00000000 ffff010e
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_constant_alpha'..
+16:59:47 yk-record: 594b08dd 0000010e 00000000 ffff010f
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_constant_alpha
+16:59:47 yk-record: 594b08de 0000010f 00000000 ffff010f
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_constant_color'..
+16:59:47 yk-record: 594b08df 0000010f 00000000 ffff0110
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_constant_color
+16:59:47 yk-record: 594b08e0 00000110 00000000 ffff0110
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_dst_alpha'..
+16:59:47 yk-record: 594b08e1 00000110 00000000 ffff0111
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_dst_alpha
+16:59:47 yk-record: 594b08e2 00000111 00000000 ffff0111
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_dst_color'..
+16:59:47 yk-record: 594b08e3 00000111 00000000 ffff0112
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_dst_color
+16:59:47 yk-record: 594b08e4 00000112 00000000 ffff0112
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_one'..
+16:59:47 yk-record: 594b08e5 00000112 00000000 ffff0113
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_one
+16:59:47 yk-record: 594b08e6 00000113 00000000 ffff0113
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b08e7 00000113 00000000 ffff0114
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_one_minus_constant_alpha
+16:59:47 yk-record: 594b08e8 00000114 00000000 ffff0114
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_one_minus_constant_color'..
+16:59:47 yk-record: 594b08e9 00000114 00000000 ffff0115
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_one_minus_constant_color
+16:59:47 yk-record: 594b08ea 00000115 00000000 ffff0115
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b08eb 00000115 00000000 ffff0116
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_one_minus_dst_alpha
+16:59:47 yk-record: 594b08ec 00000116 00000000 ffff0116
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_one_minus_dst_color'..
+16:59:47 yk-record: 594b08ed 00000116 00000000 ffff0117
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_one_minus_dst_color
+16:59:47 yk-record: 594b08ee 00000117 00000000 ffff0117
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_one_minus_src_alpha'..
+16:59:47 yk-record: 594b08ef 00000117 00000000 ffff0118
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_one_minus_src_alpha
+16:59:47 yk-record: 594b08f0 00000118 00000000 ffff0118
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_one_minus_src_color'..
+16:59:47 yk-record: 594b08f1 00000118 00000000 ffff0119
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_one_minus_src_color
+16:59:47 yk-record: 594b08f2 00000119 00000000 ffff0119
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_src_alpha'..
+16:59:47 yk-record: 594b08f3 00000119 00000000 ffff011a
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_src_alpha
+16:59:47 yk-record: 594b08f4 0000011a 00000000 ffff011a
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_src_alpha_saturate'..
+16:59:47 yk-record: 594b08f5 0000011a 00000000 ffff011b
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_src_alpha_saturate
+16:59:47 yk-record: 594b08f6 0000011b 00000000 ffff011b
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_src_color'..
+16:59:47 yk-record: 594b08f7 0000011b 00000000 ffff011c
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_src_color
+16:59:47 yk-record: 594b08f8 0000011c 00000000 ffff011c
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_zero'..
+16:59:47 yk-record: 594b08f9 0000011c 00000000 ffff011d
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_dst_color_zero
+16:59:47 yk-record: 594b08fa 0000011d 00000000 ffff011d
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_constant_alpha'..
+16:59:47 yk-record: 594b08fb 0000011d 00000000 ffff011e
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_constant_alpha
+16:59:47 yk-record: 594b08fc 0000011e 00000000 ffff011e
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_constant_color'..
+16:59:47 yk-record: 594b08fd 0000011e 00000000 ffff011f
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_constant_color
+16:59:47 yk-record: 594b08fe 0000011f 00000000 ffff011f
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_dst_alpha'..
+16:59:47 yk-record: 594b08ff 0000011f 00000000 ffff0120
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_dst_alpha
+16:59:47 yk-record: 594b0800 00000120 00000000 ffff0120
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_dst_color'..
+16:59:47 yk-record: 594b0801 00000120 00000000 ffff0121
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_dst_color
+16:59:47 yk-record: 594b0802 00000121 00000000 ffff0121
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_constant_alpha'..
+16:59:47 yk-record: 594b0803 00000121 00000000 ffff0122
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_constant_alpha
+16:59:47 yk-record: 594b0804 00000122 00000000 ffff0122
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_constant_color'..
+16:59:47 yk-record: 594b0805 00000122 00000000 ffff0123
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_constant_color
+16:59:47 yk-record: 594b0806 00000123 00000000 ffff0123
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_dst_alpha'..
+16:59:47 yk-record: 594b0807 00000123 00000000 ffff0124
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_dst_alpha
+16:59:47 yk-record: 594b0808 00000124 00000000 ffff0124
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_dst_color'..
+16:59:47 yk-record: 594b0809 00000124 00000000 ffff0125
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_dst_color
+16:59:47 yk-record: 594b080a 00000125 00000000 ffff0125
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_one'..
+16:59:47 yk-record: 594b080b 00000125 00000000 ffff0126
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_one
+16:59:47 yk-record: 594b080c 00000126 00000000 ffff0126
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b080d 00000126 00000000 ffff0127
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_one_minus_constant_alpha
+16:59:47 yk-record: 594b080e 00000127 00000000 ffff0127
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_one_minus_constant_color'..
+16:59:47 yk-record: 594b080f 00000127 00000000 ffff0128
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_one_minus_constant_color
+16:59:47 yk-record: 594b0810 00000128 00000000 ffff0128
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b0811 00000128 00000000 ffff0129
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_one_minus_dst_alpha
+16:59:47 yk-record: 594b0812 00000129 00000000 ffff0129
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_one_minus_dst_color'..
+16:59:47 yk-record: 594b0813 00000129 00000000 ffff012a
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_one_minus_dst_color
+16:59:47 yk-record: 594b0814 0000012a 00000000 ffff012a
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_one_minus_src_alpha'..
+16:59:47 yk-record: 594b0815 0000012a 00000000 ffff012b
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_one_minus_src_alpha
+16:59:47 yk-record: 594b0816 0000012b 00000000 ffff012b
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_one_minus_src_color'..
+16:59:47 yk-record: 594b0817 0000012b 00000000 ffff012c
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_one_minus_src_color
+16:59:47 yk-record: 594b0818 0000012c 00000000 ffff012c
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_src_alpha'..
+16:59:47 yk-record: 594b0819 0000012c 00000000 ffff012d
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_src_alpha
+16:59:47 yk-record: 594b081a 0000012d 00000000 ffff012d
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_src_alpha_saturate'..
+16:59:47 yk-record: 594b081b 0000012d 00000000 ffff012e
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_src_alpha_saturate
+16:59:47 yk-record: 594b081c 0000012e 00000000 ffff012e
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_src_color'..
+16:59:47 yk-record: 594b081d 0000012e 00000000 ffff012f
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_src_color
+16:59:47 yk-record: 594b081e 0000012f 00000000 ffff012f
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_zero'..
+16:59:47 yk-record: 594b081f 0000012f 00000000 ffff0130
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_alpha_zero
+16:59:47 yk-record: 594b0820 00000130 00000000 ffff0130
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_constant_alpha'..
+16:59:47 yk-record: 594b0821 00000130 00000000 ffff0131
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_constant_alpha
+16:59:47 yk-record: 594b0822 00000131 00000000 ffff0131
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_constant_color'..
+16:59:47 yk-record: 594b0823 00000131 00000000 ffff0132
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_constant_color
+16:59:47 yk-record: 594b0824 00000132 00000000 ffff0132
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_dst_alpha'..
+16:59:47 yk-record: 594b0825 00000132 00000000 ffff0133
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_dst_alpha
+16:59:47 yk-record: 594b0826 00000133 00000000 ffff0133
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_dst_color'..
+16:59:47 yk-record: 594b0827 00000133 00000000 ffff0134
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_dst_color
+16:59:47 yk-record: 594b0828 00000134 00000000 ffff0134
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_one'..
+16:59:47 yk-record: 594b0829 00000134 00000000 ffff0135
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_one
+16:59:47 yk-record: 594b082a 00000135 00000000 ffff0135
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b082b 00000135 00000000 ffff0136
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_one_minus_constant_alpha
+16:59:47 yk-record: 594b082c 00000136 00000000 ffff0136
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_one_minus_constant_color'..
+16:59:47 yk-record: 594b082d 00000136 00000000 ffff0137
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_one_minus_constant_color
+16:59:47 yk-record: 594b082e 00000137 00000000 ffff0137
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b082f 00000137 00000000 ffff0138
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_one_minus_dst_alpha
+16:59:47 yk-record: 594b0830 00000138 00000000 ffff0138
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_one_minus_dst_color'..
+16:59:47 yk-record: 594b0831 00000138 00000000 ffff0139
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_one_minus_dst_color
+16:59:47 yk-record: 594b0832 00000139 00000000 ffff0139
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_one_minus_src_alpha'..
+16:59:47 yk-record: 594b0833 00000139 00000000 ffff013a
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_one_minus_src_alpha
+16:59:47 yk-record: 594b0834 0000013a 00000000 ffff013a
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_one_minus_src_color'..
+16:59:47 yk-record: 594b0835 0000013a 00000000 ffff013b
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_one_minus_src_color
+16:59:47 yk-record: 594b0836 0000013b 00000000 ffff013b
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_src_alpha'..
+16:59:47 yk-record: 594b0837 0000013b 00000000 ffff013c
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_src_alpha
+16:59:47 yk-record: 594b0838 0000013c 00000000 ffff013c
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_src_alpha_saturate'..
+16:59:47 yk-record: 594b0839 0000013c 00000000 ffff013d
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_src_alpha_saturate
+16:59:47 yk-record: 594b083a 0000013d 00000000 ffff013d
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_src_color'..
+16:59:47 yk-record: 594b083b 0000013d 00000000 ffff013e
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_src_color
+16:59:47 yk-record: 594b083c 0000013e 00000000 ffff013e
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_zero'..
+16:59:47 yk-record: 594b083d 0000013e 00000000 ffff013f
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_constant_color_zero
+16:59:47 yk-record: 594b083e 0000013f 00000000 ffff013f
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_constant_alpha'..
+16:59:47 yk-record: 594b083f 0000013f 00000000 ffff0140
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_constant_alpha
+16:59:47 yk-record: 594b0840 00000140 00000000 ffff0140
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_constant_color'..
+16:59:47 yk-record: 594b0841 00000140 00000000 ffff0141
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_constant_color
+16:59:47 yk-record: 594b0842 00000141 00000000 ffff0141
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_dst_alpha'..
+16:59:47 yk-record: 594b0843 00000141 00000000 ffff0142
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_dst_alpha
+16:59:47 yk-record: 594b0844 00000142 00000000 ffff0142
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_dst_color'..
+16:59:47 yk-record: 594b0845 00000142 00000000 ffff0143
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_dst_color
+16:59:47 yk-record: 594b0846 00000143 00000000 ffff0143
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_one'..
+16:59:47 yk-record: 594b0847 00000143 00000000 ffff0144
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_one
+16:59:47 yk-record: 594b0848 00000144 00000000 ffff0144
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b0849 00000144 00000000 ffff0145
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_one_minus_constant_alpha
+16:59:47 yk-record: 594b084a 00000145 00000000 ffff0145
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_one_minus_constant_color'..
+16:59:47 yk-record: 594b084b 00000145 00000000 ffff0146
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_one_minus_constant_color
+16:59:47 yk-record: 594b084c 00000146 00000000 ffff0146
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b084d 00000146 00000000 ffff0147
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_one_minus_dst_alpha
+16:59:47 yk-record: 594b084e 00000147 00000000 ffff0147
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_one_minus_dst_color'..
+16:59:47 yk-record: 594b084f 00000147 00000000 ffff0148
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_one_minus_dst_color
+16:59:47 yk-record: 594b0850 00000148 00000000 ffff0148
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_one_minus_src_alpha'..
+16:59:47 yk-record: 594b0851 00000148 00000000 ffff0149
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_one_minus_src_alpha
+16:59:47 yk-record: 594b0852 00000149 00000000 ffff0149
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_one_minus_src_color'..
+16:59:47 yk-record: 594b0853 00000149 00000000 ffff014a
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_one_minus_src_color
+16:59:47 yk-record: 594b0854 0000014a 00000000 ffff014a
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_src_alpha'..
+16:59:47 yk-record: 594b0855 0000014a 00000000 ffff014b
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_src_alpha
+16:59:47 yk-record: 594b0856 0000014b 00000000 ffff014b
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_src_alpha_saturate'..
+16:59:47 yk-record: 594b0857 0000014b 00000000 ffff014c
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_src_alpha_saturate
+16:59:47 yk-record: 594b0858 0000014c 00000000 ffff014c
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_src_color'..
+16:59:47 yk-record: 594b0859 0000014c 00000000 ffff014d
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_src_color
+16:59:47 yk-record: 594b085a 0000014d 00000000 ffff014d
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_zero'..
+16:59:47 yk-record: 594b085b 0000014d 00000000 ffff014e
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_alpha_zero
+16:59:47 yk-record: 594b085c 0000014e 00000000 ffff014e
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_constant_alpha'..
+16:59:47 yk-record: 594b085d 0000014e 00000000 ffff014f
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_constant_alpha
+16:59:47 yk-record: 594b085e 0000014f 00000000 ffff014f
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_constant_color'..
+16:59:47 yk-record: 594b085f 0000014f 00000000 ffff0150
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_constant_color
+16:59:47 yk-record: 594b0860 00000150 00000000 ffff0150
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_dst_alpha'..
+16:59:47 yk-record: 594b0861 00000150 00000000 ffff0151
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_dst_alpha
+16:59:47 yk-record: 594b0862 00000151 00000000 ffff0151
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_dst_color'..
+16:59:47 yk-record: 594b0863 00000151 00000000 ffff0152
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_dst_color
+16:59:47 yk-record: 594b0864 00000152 00000000 ffff0152
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_one'..
+16:59:47 yk-record: 594b0865 00000152 00000000 ffff0153
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_one
+16:59:47 yk-record: 594b0866 00000153 00000000 ffff0153
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b0867 00000153 00000000 ffff0154
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_one_minus_constant_alpha
+16:59:47 yk-record: 594b0868 00000154 00000000 ffff0154
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_one_minus_constant_color'..
+16:59:47 yk-record: 594b0869 00000154 00000000 ffff0155
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_one_minus_constant_color
+16:59:47 yk-record: 594b086a 00000155 00000000 ffff0155
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b086b 00000155 00000000 ffff0156
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_one_minus_dst_alpha
+16:59:47 yk-record: 594b086c 00000156 00000000 ffff0156
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_one_minus_dst_color'..
+16:59:47 yk-record: 594b086d 00000156 00000000 ffff0157
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_one_minus_dst_color
+16:59:47 yk-record: 594b086e 00000157 00000000 ffff0157
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_one_minus_src_alpha'..
+16:59:47 yk-record: 594b086f 00000157 00000000 ffff0158
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_one_minus_src_alpha
+16:59:47 yk-record: 594b0870 00000158 00000000 ffff0158
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_one_minus_src_color'..
+16:59:47 yk-record: 594b0871 00000158 00000000 ffff0159
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_one_minus_src_color
+16:59:47 yk-record: 594b0872 00000159 00000000 ffff0159
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_src_alpha'..
+16:59:47 yk-record: 594b0873 00000159 00000000 ffff015a
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_src_alpha
+16:59:47 yk-record: 594b0874 0000015a 00000000 ffff015a
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_src_alpha_saturate'..
+16:59:47 yk-record: 594b0875 0000015a 00000000 ffff015b
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_src_alpha_saturate
+16:59:47 yk-record: 594b0876 0000015b 00000000 ffff015b
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_src_color'..
+16:59:47 yk-record: 594b0877 0000015b 00000000 ffff015c
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_src_color
+16:59:47 yk-record: 594b0878 0000015c 00000000 ffff015c
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_zero'..
+16:59:47 yk-record: 594b0879 0000015c 00000000 ffff015d
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_dst_color_zero
+16:59:47 yk-record: 594b087a 0000015d 00000000 ffff015d
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_constant_alpha'..
+16:59:47 yk-record: 594b087b 0000015d 00000000 ffff015e
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_constant_alpha
+16:59:47 yk-record: 594b087c 0000015e 00000000 ffff015e
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_constant_color'..
+16:59:47 yk-record: 594b087d 0000015e 00000000 ffff015f
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_constant_color
+16:59:47 yk-record: 594b087e 0000015f 00000000 ffff015f
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_dst_alpha'..
+16:59:47 yk-record: 594b087f 0000015f 00000000 ffff0160
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_dst_alpha
+16:59:47 yk-record: 594b0880 00000160 00000000 ffff0160
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_dst_color'..
+16:59:47 yk-record: 594b0881 00000160 00000000 ffff0161
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_dst_color
+16:59:47 yk-record: 594b0882 00000161 00000000 ffff0161
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_one'..
+16:59:47 yk-record: 594b0883 00000161 00000000 ffff0162
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_one
+16:59:47 yk-record: 594b0884 00000162 00000000 ffff0162
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b0885 00000162 00000000 ffff0163
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_one_minus_constant_alpha
+16:59:47 yk-record: 594b0886 00000163 00000000 ffff0163
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_one_minus_constant_color'..
+16:59:47 yk-record: 594b0887 00000163 00000000 ffff0164
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_one_minus_constant_color
+16:59:47 yk-record: 594b0888 00000164 00000000 ffff0164
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b0889 00000164 00000000 ffff0165
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_one_minus_dst_alpha
+16:59:47 yk-record: 594b088a 00000165 00000000 ffff0165
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_one_minus_dst_color'..
+16:59:47 yk-record: 594b088b 00000165 00000000 ffff0166
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_one_minus_dst_color
+16:59:47 yk-record: 594b088c 00000166 00000000 ffff0166
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_one_minus_src_alpha'..
+16:59:47 yk-record: 594b088d 00000166 00000000 ffff0167
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_one_minus_src_alpha
+16:59:47 yk-record: 594b088e 00000167 00000000 ffff0167
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_one_minus_src_color'..
+16:59:47 yk-record: 594b088f 00000167 00000000 ffff0168
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_one_minus_src_color
+16:59:47 yk-record: 594b0890 00000168 00000000 ffff0168
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_src_alpha'..
+16:59:47 yk-record: 594b0891 00000168 00000000 ffff0169
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_src_alpha
+16:59:47 yk-record: 594b0892 00000169 00000000 ffff0169
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_src_alpha_saturate'..
+16:59:47 yk-record: 594b0893 00000169 00000000 ffff016a
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_src_alpha_saturate
+16:59:47 yk-record: 594b0894 0000016a 00000000 ffff016a
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_src_color'..
+16:59:47 yk-record: 594b0895 0000016a 00000000 ffff016b
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_src_color
+16:59:47 yk-record: 594b0896 0000016b 00000000 ffff016b
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_zero'..
+16:59:47 yk-record: 594b0897 0000016b 00000000 ffff016c
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_alpha_zero
+16:59:47 yk-record: 594b0898 0000016c 00000000 ffff016c
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_constant_alpha'..
+16:59:47 yk-record: 594b0899 0000016c 00000000 ffff016d
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_constant_alpha
+16:59:47 yk-record: 594b089a 0000016d 00000000 ffff016d
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_constant_color'..
+16:59:47 yk-record: 594b089b 0000016d 00000000 ffff016e
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_constant_color
+16:59:47 yk-record: 594b089c 0000016e 00000000 ffff016e
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_dst_alpha'..
+16:59:47 yk-record: 594b089d 0000016e 00000000 ffff016f
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_dst_alpha
+16:59:47 yk-record: 594b089e 0000016f 00000000 ffff016f
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_dst_color'..
+16:59:47 yk-record: 594b089f 0000016f 00000000 ffff0170
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_dst_color
+16:59:47 yk-record: 594b08a0 00000170 00000000 ffff0170
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_one'..
+16:59:47 yk-record: 594b08a1 00000170 00000000 ffff0171
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_one
+16:59:47 yk-record: 594b08a2 00000171 00000000 ffff0171
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b08a3 00000171 00000000 ffff0172
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_one_minus_constant_alpha
+16:59:47 yk-record: 594b08a4 00000172 00000000 ffff0172
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_one_minus_constant_color'..
+16:59:47 yk-record: 594b08a5 00000172 00000000 ffff0173
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_one_minus_constant_color
+16:59:47 yk-record: 594b08a6 00000173 00000000 ffff0173
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b08a7 00000173 00000000 ffff0174
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_one_minus_dst_alpha
+16:59:47 yk-record: 594b08a8 00000174 00000000 ffff0174
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_one_minus_dst_color'..
+16:59:47 yk-record: 594b08a9 00000174 00000000 ffff0175
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_one_minus_dst_color
+16:59:47 yk-record: 594b08aa 00000175 00000000 ffff0175
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_one_minus_src_alpha'..
+16:59:47 yk-record: 594b08ab 00000175 00000000 ffff0176
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_one_minus_src_alpha
+16:59:47 yk-record: 594b08ac 00000176 00000000 ffff0176
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_one_minus_src_color'..
+16:59:47 yk-record: 594b08ad 00000176 00000000 ffff0177
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_one_minus_src_color
+16:59:47 yk-record: 594b08ae 00000177 00000000 ffff0177
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_src_alpha'..
+16:59:47 yk-record: 594b08af 00000177 00000000 ffff0178
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_src_alpha
+16:59:47 yk-record: 594b08b0 00000178 00000000 ffff0178
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_src_alpha_saturate'..
+16:59:47 yk-record: 594b08b1 00000178 00000000 ffff0179
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_src_alpha_saturate
+16:59:47 yk-record: 594b08b2 00000179 00000000 ffff0179
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_src_color'..
+16:59:47 yk-record: 594b08b3 00000179 00000000 ffff017a
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_src_color
+16:59:47 yk-record: 594b08b4 0000017a 00000000 ffff017a
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_zero'..
+16:59:47 yk-record: 594b08b5 0000017a 00000000 ffff017b
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_minus_src_color_zero
+16:59:47 yk-record: 594b08b6 0000017b 00000000 ffff017b
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_one'..
+16:59:47 yk-record: 594b08b7 0000017b 00000000 ffff017c
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_one
+16:59:47 yk-record: 594b08b8 0000017c 00000000 ffff017c
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b08b9 0000017c 00000000 ffff017d
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_one_minus_constant_alpha
+16:59:47 yk-record: 594b08ba 0000017d 00000000 ffff017d
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_one_minus_constant_color'..
+16:59:47 yk-record: 594b08bb 0000017d 00000000 ffff017e
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_one_minus_constant_color
+16:59:47 yk-record: 594b08bc 0000017e 00000000 ffff017e
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b08bd 0000017e 00000000 ffff017f
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_one_minus_dst_alpha
+16:59:47 yk-record: 594b08be 0000017f 00000000 ffff017f
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_one_minus_dst_color'..
+16:59:47 yk-record: 594b08bf 0000017f 00000000 ffff0180
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_one_minus_dst_color
+16:59:47 yk-record: 594b08c0 00000180 00000000 ffff0180
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_one_minus_src_alpha'..
+16:59:47 yk-record: 594b08c1 00000180 00000000 ffff0181
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_one_minus_src_alpha
+16:59:47 yk-record: 594b08c2 00000181 00000000 ffff0181
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_one_minus_src_color'..
+16:59:47 yk-record: 594b08c3 00000181 00000000 ffff0182
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_one_minus_src_color
+16:59:47 yk-record: 594b08c4 00000182 00000000 ffff0182
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_src_alpha'..
+16:59:47 yk-record: 594b08c5 00000182 00000000 ffff0183
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_src_alpha
+16:59:47 yk-record: 594b08c6 00000183 00000000 ffff0183
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_src_alpha_saturate'..
+16:59:47 yk-record: 594b08c7 00000183 00000000 ffff0184
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_src_alpha_saturate
+16:59:47 yk-record: 594b08c8 00000184 00000000 ffff0184
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_src_color'..
+16:59:47 yk-record: 594b08c9 00000184 00000000 ffff0185
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_src_color
+16:59:47 yk-record: 594b08ca 00000185 00000000 ffff0185
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_zero'..
+16:59:47 yk-record: 594b08cb 00000185 00000000 ffff0186
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_one_zero
+16:59:47 yk-record: 594b08cc 00000186 00000000 ffff0186
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_constant_alpha'..
+16:59:47 yk-record: 594b08cd 00000186 00000000 ffff0187
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_constant_alpha
+16:59:47 yk-record: 594b08ce 00000187 00000000 ffff0187
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_constant_color'..
+16:59:47 yk-record: 594b08cf 00000187 00000000 ffff0188
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_constant_color
+16:59:47 yk-record: 594b08d0 00000188 00000000 ffff0188
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_dst_alpha'..
+16:59:47 yk-record: 594b08d1 00000188 00000000 ffff0189
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_dst_alpha
+16:59:47 yk-record: 594b08d2 00000189 00000000 ffff0189
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_dst_color'..
+16:59:47 yk-record: 594b08d3 00000189 00000000 ffff018a
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_dst_color
+16:59:47 yk-record: 594b08d4 0000018a 00000000 ffff018a
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_one'..
+16:59:47 yk-record: 594b08d5 0000018a 00000000 ffff018b
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_one
+16:59:47 yk-record: 594b08d6 0000018b 00000000 ffff018b
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b08d7 0000018b 00000000 ffff018c
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_one_minus_constant_alpha
+16:59:47 yk-record: 594b08d8 0000018c 00000000 ffff018c
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_one_minus_constant_color'..
+16:59:47 yk-record: 594b08d9 0000018c 00000000 ffff018d
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_one_minus_constant_color
+16:59:47 yk-record: 594b08da 0000018d 00000000 ffff018d
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b08db 0000018d 00000000 ffff018e
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_one_minus_dst_alpha
+16:59:47 yk-record: 594b08dc 0000018e 00000000 ffff018e
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_one_minus_dst_color'..
+16:59:47 yk-record: 594b08dd 0000018e 00000000 ffff018f
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_one_minus_dst_color
+16:59:47 yk-record: 594b08de 0000018f 00000000 ffff018f
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_one_minus_src_alpha'..
+16:59:47 yk-record: 594b08df 0000018f 00000000 ffff0190
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_one_minus_src_alpha
+16:59:47 yk-record: 594b08e0 00000190 00000000 ffff0190
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_one_minus_src_color'..
+16:59:47 yk-record: 594b08e1 00000190 00000000 ffff0191
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_one_minus_src_color
+16:59:47 yk-record: 594b08e2 00000191 00000000 ffff0191
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_constant_alpha'..
+16:59:47 yk-record: 594b08e3 00000191 00000000 ffff0192
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_constant_alpha
+16:59:47 yk-record: 594b08e4 00000192 00000000 ffff0192
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_constant_color'..
+16:59:47 yk-record: 594b08e5 00000192 00000000 ffff0193
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_constant_color
+16:59:47 yk-record: 594b08e6 00000193 00000000 ffff0193
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_dst_alpha'..
+16:59:47 yk-record: 594b08e7 00000193 00000000 ffff0194
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_dst_alpha
+16:59:47 yk-record: 594b08e8 00000194 00000000 ffff0194
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_dst_color'..
+16:59:47 yk-record: 594b08e9 00000194 00000000 ffff0195
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_dst_color
+16:59:47 yk-record: 594b08ea 00000195 00000000 ffff0195
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_one'..
+16:59:47 yk-record: 594b08eb 00000195 00000000 ffff0196
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_one
+16:59:47 yk-record: 594b08ec 00000196 00000000 ffff0196
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b08ed 00000196 00000000 ffff0197
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_one_minus_constant_alpha
+16:59:47 yk-record: 594b08ee 00000197 00000000 ffff0197
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_one_minus_constant_color'..
+16:59:47 yk-record: 594b08ef 00000197 00000000 ffff0198
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_one_minus_constant_color
+16:59:47 yk-record: 594b08f0 00000198 00000000 ffff0198
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b08f1 00000198 00000000 ffff0199
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_one_minus_dst_alpha
+16:59:47 yk-record: 594b08f2 00000199 00000000 ffff0199
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_one_minus_dst_color'..
+16:59:47 yk-record: 594b08f3 00000199 00000000 ffff019a
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_one_minus_dst_color
+16:59:47 yk-record: 594b08f4 0000019a 00000000 ffff019a
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_one_minus_src_alpha'..
+16:59:47 yk-record: 594b08f5 0000019a 00000000 ffff019b
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_one_minus_src_alpha
+16:59:47 yk-record: 594b08f6 0000019b 00000000 ffff019b
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_one_minus_src_color'..
+16:59:47 yk-record: 594b08f7 0000019b 00000000 ffff019c
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_one_minus_src_color
+16:59:47 yk-record: 594b08f8 0000019c 00000000 ffff019c
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_src_alpha'..
+16:59:47 yk-record: 594b08f9 0000019c 00000000 ffff019d
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_src_alpha
+16:59:47 yk-record: 594b08fa 0000019d 00000000 ffff019d
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_src_alpha_saturate'..
+16:59:47 yk-record: 594b08fb 0000019d 00000000 ffff019e
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_src_alpha_saturate
+16:59:47 yk-record: 594b08fc 0000019e 00000000 ffff019e
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_src_color'..
+16:59:47 yk-record: 594b08fd 0000019e 00000000 ffff019f
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_src_color
+16:59:47 yk-record: 594b08fe 0000019f 00000000 ffff019f
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_zero'..
+16:59:47 yk-record: 594b08ff 0000019f 00000000 ffff01a0
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_saturate_zero
+16:59:47 yk-record: 594b0800 000001a0 00000000 ffff01a0
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_src_alpha'..
+16:59:47 yk-record: 594b0801 000001a0 00000000 ffff01a1
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_src_alpha
+16:59:47 yk-record: 594b0802 000001a1 00000000 ffff01a1
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_src_alpha_saturate'..
+16:59:47 yk-record: 594b0803 000001a1 00000000 ffff01a2
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_src_alpha_saturate
+16:59:47 yk-record: 594b0804 000001a2 00000000 ffff01a2
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_src_color'..
+16:59:47 yk-record: 594b0805 000001a2 00000000 ffff01a3
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_src_color
+16:59:47 yk-record: 594b0806 000001a3 00000000 ffff01a3
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_zero'..
+16:59:47 yk-record: 594b0807 000001a3 00000000 ffff01a4
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_alpha_zero
+16:59:47 yk-record: 594b0808 000001a4 00000000 ffff01a4
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_constant_alpha'..
+16:59:47 yk-record: 594b0809 000001a4 00000000 ffff01a5
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_constant_alpha
+16:59:47 yk-record: 594b080a 000001a5 00000000 ffff01a5
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_constant_color'..
+16:59:47 yk-record: 594b080b 000001a5 00000000 ffff01a6
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_constant_color
+16:59:47 yk-record: 594b080c 000001a6 00000000 ffff01a6
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_dst_alpha'..
+16:59:47 yk-record: 594b080d 000001a6 00000000 ffff01a7
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_dst_alpha
+16:59:47 yk-record: 594b080e 000001a7 00000000 ffff01a7
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_dst_color'..
+16:59:47 yk-record: 594b080f 000001a7 00000000 ffff01a8
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_dst_color
+16:59:47 yk-record: 594b0810 000001a8 00000000 ffff01a8
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_one'..
+16:59:47 yk-record: 594b0811 000001a8 00000000 ffff01a9
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_one
+16:59:47 yk-record: 594b0812 000001a9 00000000 ffff01a9
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b0813 000001a9 00000000 ffff01aa
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_one_minus_constant_alpha
+16:59:47 yk-record: 594b0814 000001aa 00000000 ffff01aa
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_one_minus_constant_color'..
+16:59:47 yk-record: 594b0815 000001aa 00000000 ffff01ab
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_one_minus_constant_color
+16:59:47 yk-record: 594b0816 000001ab 00000000 ffff01ab
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b0817 000001ab 00000000 ffff01ac
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_one_minus_dst_alpha
+16:59:47 yk-record: 594b0818 000001ac 00000000 ffff01ac
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_one_minus_dst_color'..
+16:59:47 yk-record: 594b0819 000001ac 00000000 ffff01ad
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_one_minus_dst_color
+16:59:47 yk-record: 594b081a 000001ad 00000000 ffff01ad
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_one_minus_src_alpha'..
+16:59:47 yk-record: 594b081b 000001ad 00000000 ffff01ae
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_one_minus_src_alpha
+16:59:47 yk-record: 594b081c 000001ae 00000000 ffff01ae
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_one_minus_src_color'..
+16:59:47 yk-record: 594b081d 000001ae 00000000 ffff01af
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_one_minus_src_color
+16:59:47 yk-record: 594b081e 000001af 00000000 ffff01af
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_src_alpha'..
+16:59:47 yk-record: 594b081f 000001af 00000000 ffff01b0
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_src_alpha
+16:59:47 yk-record: 594b0820 000001b0 00000000 ffff01b0
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_src_alpha_saturate'..
+16:59:47 yk-record: 594b0821 000001b0 00000000 ffff01b1
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_src_alpha_saturate
+16:59:47 yk-record: 594b0822 000001b1 00000000 ffff01b1
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_src_color'..
+16:59:47 yk-record: 594b0823 000001b1 00000000 ffff01b2
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_src_color
+16:59:47 yk-record: 594b0824 000001b2 00000000 ffff01b2
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_zero'..
+16:59:47 yk-record: 594b0825 000001b2 00000000 ffff01b3
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_src_color_zero
+16:59:47 yk-record: 594b0826 000001b3 00000000 ffff01b3
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_constant_alpha'..
+16:59:47 yk-record: 594b0827 000001b3 00000000 ffff01b4
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_constant_alpha
+16:59:47 yk-record: 594b0828 000001b4 00000000 ffff01b4
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_constant_color'..
+16:59:47 yk-record: 594b0829 000001b4 00000000 ffff01b5
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_constant_color
+16:59:47 yk-record: 594b082a 000001b5 00000000 ffff01b5
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_dst_alpha'..
+16:59:47 yk-record: 594b082b 000001b5 00000000 ffff01b6
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_dst_alpha
+16:59:47 yk-record: 594b082c 000001b6 00000000 ffff01b6
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_dst_color'..
+16:59:47 yk-record: 594b082d 000001b6 00000000 ffff01b7
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_dst_color
+16:59:47 yk-record: 594b082e 000001b7 00000000 ffff01b7
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_one'..
+16:59:47 yk-record: 594b082f 000001b7 00000000 ffff01b8
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_one
+16:59:47 yk-record: 594b0830 000001b8 00000000 ffff01b8
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_one_minus_constant_alpha'..
+16:59:47 yk-record: 594b0831 000001b8 00000000 ffff01b9
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_one_minus_constant_alpha
+16:59:47 yk-record: 594b0832 000001b9 00000000 ffff01b9
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_one_minus_constant_color'..
+16:59:47 yk-record: 594b0833 000001b9 00000000 ffff01ba
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_one_minus_constant_color
+16:59:47 yk-record: 594b0834 000001ba 00000000 ffff01ba
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_one_minus_dst_alpha'..
+16:59:47 yk-record: 594b0835 000001ba 00000000 ffff01bb
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_one_minus_dst_alpha
+16:59:47 yk-record: 594b0836 000001bb 00000000 ffff01bb
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_one_minus_dst_color'..
+16:59:47 yk-record: 594b0837 000001bb 00000000 ffff01bc
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_one_minus_dst_color
+16:59:47 yk-record: 594b0838 000001bc 00000000 ffff01bc
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_one_minus_src_alpha'..
+16:59:47 yk-record: 594b0839 000001bc 00000000 ffff01bd
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_one_minus_src_alpha
+16:59:47 yk-record: 594b083a 000001bd 00000000 ffff01bd
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_one_minus_src_color'..
+16:59:47 yk-record: 594b083b 000001bd 00000000 ffff01be
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_one_minus_src_color
+16:59:47 yk-record: 594b083c 000001be 00000000 ffff01be
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_src_alpha'..
+16:59:47 yk-record: 594b083d 000001be 00000000 ffff01bf
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_src_alpha
+16:59:47 yk-record: 594b083e 000001bf 00000000 ffff01bf
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_src_alpha_saturate'..
+16:59:47 yk-record: 594b083f 000001bf 00000000 ffff01c0
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_src_alpha_saturate
+16:59:47 yk-record: 594b0840 000001c0 00000000 ffff01c0
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_src_color'..
+16:59:47 yk-record: 594b0841 000001c0 00000000 ffff01c1
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_src_color
+16:59:47 yk-record: 594b0842 000001c1 00000000 ffff01c1
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 Test case 'dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_zero'..
+16:59:47 yk-record: 594b0843 000001c1 00000000 ffff01c2
+16:59:47 deqp: Pass dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_subtract_zero_zero
+16:59:47 yk-record: 594b0844 000001c2 00000000 ffff01c2
+16:59:47   Pass (Passed)
+16:59:47
+16:59:47 DONE!
+16:59:47
+16:59:47 Test run totals:
+16:59:47   Passed:        450/450 (100.0%)
+16:59:47   Failed:        0/450 (0.0%)
+16:59:47   Not supported: 0/450 (0.0%)
+16:59:47   Warnings:      0/450 (0.0%)
+16:59:47   Waived:        0/450 (0.0%)
+16:59:47 deqp: done: 450 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+16:59:47 deqp: summary: 450 cases begun, 450 with a result, 0 without
+16:59:47 I: sample done (0): resetting the SoC

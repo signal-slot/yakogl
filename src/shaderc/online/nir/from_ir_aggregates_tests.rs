@@ -1367,10 +1367,6 @@ fn structure_shapes_outside_the_rules_are_refused_by_name() {
             "S s = S(a_pos.x, a_pos.yz); float k = 0.0; if (u_i > 0) k = 1.0; S t; t = s; v_c = vec4(t.a, k, 0.0, 0.0);",
             "a structure assigned whole once and copied whole once after control flow",
         ),
-        (
-            "N n = N(a_pos.w, S(a_pos.x, a_pos.yz)); v_c = vec4(n.c, n.s.a, 0.0, 0.0);",
-            "a structure constructor whose last argument is a structure",
-        ),
     ];
     for (body, want) in cases {
         let src = vs(body);
@@ -1379,6 +1375,56 @@ fn structure_shapes_outside_the_rules_are_refused_by_name() {
             other => panic!("{src}: want a refusal naming `{want}`, got {other:?}"),
         }
     }
+}
+
+/// A structure constructor whose last argument is a structure's
+/// constructor, and one whose argument is a structure variable: GLSL
+/// assigns the argument's own `record_ctor` first, then every field of the
+/// outer one in order, a structure field as a copy of the argument's
+/// `record_ctor` or of the variable (ast_function.cpp:1965-1992).
+#[test]
+fn a_structure_argument_is_copied_into_its_field() {
+    let vs = |body: &str| {
+        std::format!(
+            "attribute vec4 a_pos; varying vec4 v_c; struct S {{ float a; vec2 b; }}; \
+             struct N {{ float c; S s; }}; struct M {{ S s; float c; }}; void main() {{ {body} gl_Position = a_pos; }}"
+        )
+    };
+    let text = |body: &str| nir_text(SHC_STAGE_VERTEX, &vs(body), Some(CASES[0].partner)).expect("the path takes it");
+    let order = |t: &str, xs: &[&str]| {
+        let mut at = 0;
+        for x in xs {
+            at += t[at..].find(x).unwrap_or_else(|| panic!("`{x}` in its order:\n{t}"));
+        }
+    };
+    /* the argument's constructor, then the plain field with its value,
+     * then the copy of the argument's record_ctor, then the variable's */
+    let t = text("N n = N(a_pos.w * 2.0, S(a_pos.x, a_pos.yz)); v_c = vec4(n.c, n.s.a, n.s.b);");
+    order(
+        &t,
+        &[
+            "&record_ctor.a",
+            "&record_ctor.b",
+            "&record_ctor#0.c",
+            "fmul",
+            "&record_ctor#0.s",
+            "&record_ctor.a",
+            "&record_ctor#0.s.a",
+            "&record_ctor.b",
+            "&record_ctor#0.s.b",
+            "deref_var &n ",
+            "&n.c",
+            "&n.s.b",
+        ],
+    );
+    /* a structure variable as the argument: copied into the field */
+    let t = text("S s = S(a_pos.x, a_pos.yz); M k = M(s, a_pos.w * 2.0); v_c = vec4(k.c, k.s.a, k.s.b);");
+    order(
+        &t,
+        &["&record_ctor#0.s", "&s.a", "&record_ctor#0.s.a", "&s.b", "&record_ctor#0.s.b", "&record_ctor#0.c", "&k.c"],
+    );
+    let t = text("S s = S(a_pos.x, a_pos.yz); N n = N(a_pos.w * 2.0, s); v_c = vec4(n.c, n.s.a, n.s.b);");
+    order(&t, &["&record_ctor#0.c", "fmul", "&record_ctor#0.s", "&s.a", "&record_ctor#0.s.a", "&s.b", "deref_var &n "]);
 }
 
 /// A structure assigned whole once by a constructor and copied whole once

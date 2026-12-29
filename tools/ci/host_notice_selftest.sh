@@ -43,6 +43,22 @@ out=$(HOST_NOTICE_PROC="$t/empty" HOST_NOTICE_STAMP="$t/none" HOST_NOTICE_CGROUP
 [ "$rc" = 0 ] || { echo "FAIL missing: exit $rc"; bad=1; }
 for n in 'stamp=none' 'cpu.max=none' 'MemTotal_kB=?' 'cpu_some_avg60=?' 'wall_s=?' 'cpu_wait_share=?'; do
   has missing "$out" "$n"; done
+# the real path: with HOST_NOTICE_STAMP and CONNECTED_DEPS_DIR unset, the stamp
+# is <HOME>/.local/share/connected/deps/yakogl/.gate-generation (gate-warm-check.sh --stamp)
+mkdir -p "$t/h/.local/share/connected/deps/yakogl" "$t/h2"
+printf 'feedface0123 deps.toml=xyz\n' >"$t/h/.local/share/connected/deps/yakogl/.gate-generation"
+out=$(env -u HOST_NOTICE_STAMP -u CONNECTED_DEPS_DIR HOME="$t/h" HOST_NOTICE_PROC="$t/p1" bash tools/ci/host_notice.sh start "$t/s2")
+has realpath "$out" 'stamp=feedface0123'
+# the old stamp path ($HOME/.gate-generation) is not read
+printf 'oldoldold000\n' >"$t/h/.gate-generation"
+case "$out" in *oldoldold000*) echo "FAIL realpath: read \$HOME/.gate-generation"; bad=1 ;; esac
+# the layout connected gives a turn
+mkdir -p "$t/d"; printf 'cafe00112233\n' >"$t/d/.gate-generation"
+out=$(env -u HOST_NOTICE_STAMP CONNECTED_DEPS_DIR="$t/d" HOME="$t/h" HOST_NOTICE_PROC="$t/p1" bash tools/ci/host_notice.sh start "$t/s2")
+has depsdir "$out" 'stamp=cafe00112233'
+# an image without a stamp: stamp=none
+out=$(env -u HOST_NOTICE_STAMP -u CONNECTED_DEPS_DIR HOME="$t/h2" HOST_NOTICE_PROC="$t/p1" bash tools/ci/host_notice.sh start "$t/s2")
+has nostamp "$out" 'stamp=none'
 bash tools/ci/host_notice.sh bogus >/dev/null 2>&1; [ "$?" = 2 ] || { echo "FAIL bad mode"; bad=1; }
 if grep -Eq '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' <<<"$out"; then echo "FAIL address-like text"; bad=1; fi
 [ "$bad" = 0 ] && echo "host_notice_selftest: ok"

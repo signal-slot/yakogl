@@ -1,0 +1,23 @@
+# tools/board.sh run record (driver/docs/one-method.md section 4; records/README.md)
+runner: tools/board.sh build 60240c4ea
+board: ok3572-c
+boot: uboot-mmc (a row)
+name: glmark2-snir
+image: glmark2-snir.bin sha256 e438660c320932c399c1b4d3932570727c8b1ac825d0783a183ee6af79562e23 size 19461784 footprint 259014656
+image build: absent (no build id in a build.ninja beside the image)
+image zephyr: af17c0c8aa2a
+build line printed at boot: absent (the console has no build line)
+started: 2026-12-28 10:36:47
+ended: 2026-12-28 10:45:21
+verdict: board.sh ok3572-c glmark2-snir rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=console:image_end resets=absent record=absent back_after=458s uptime=23s
+phase scan: ok3572-scan: verdict=done phases=uboot,stopped,loaded,md5,go,armed,image_end cycles=2 back=1
+records:
+  none (the console has no yk-record line: the image prints none)
+files (sha256, lines):
+3aa5bcb06473074cca3a48d98cd3efbb10a546752d5071a9dd046476c7e98082  10  console.raw
+f2014a1623f356297e0131135a4d1189a6cc00e33db6b47df666b3e9dc5f64cf  10  console.ts
+61ffeb458a6f4abc1ec43e9349e7131560c13c27245b616dedd4f983c01af6a0  10  console.txt
+48be6a5bedd8a418bace356e8e8207372c3b9fab0b70a20dc52b1f257dc30956  444  image-console.txt
+ead4b36b61af1ef92f6604db5b491602f1364515ac211c7d74904ffaeb85dde0  32  meta.txt
+4fbc0253f1ada6bd3ec2d523d2d8be841be26b8c5a0aa2865aea20cae98c2890  4  typed-lines.txt
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  0  typed.log

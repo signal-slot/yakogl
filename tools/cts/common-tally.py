@@ -356,13 +356,19 @@ def glmark2_pictures(text):
 
 def read_picture_table(path=PICTURE_TABLE):
     """{"tolerance": int, "columns": {column: {info: value}}}; lines starting with # are comments"""
-    table = {"tolerance": PICTURE_TOLERANCE, "columns": {}}
+    table = {"tolerance": PICTURE_TOLERANCE, "columns": {}, "animated": {}}
     for n, line in enumerate((read_text(path) or "").split("\n"), 1):
         line = line.strip()
         if not line or line.startswith("#"):
             continue
         if line.startswith("tolerance "):
             table["tolerance"] = int(line.split()[1])
+            continue
+        if line.startswith("animated "):  # "animated <column> | <scene info>": judged by what is stable
+            a = [p.strip() for p in line[len("animated "):].split(" | ")]
+            if len(a) != 2 or not a[0] or not a[1]:
+                raise SystemExit("common-tally: %s:%d is not 'animated <column> | <scene>'" % (path, n))
+            table["animated"].setdefault(a[0], set()).add(a[1])
             continue
         parts = [p.strip() for p in line.split(" | ")]
         # a row may end with its provenance, " | <8-hex commit> | records/<board>/<name>"
@@ -377,13 +383,15 @@ def read_picture_table(path=PICTURE_TABLE):
     return table
 
 
-def judge_picture(value, ref, tol):
+def judge_picture(value, ref, tol, animated=False):
     """(state, why) of one scene's picture against its reference value (None: no reference):
     match, mismatch (a probe or the mean off by more than tol in R, G or B, or another size),
     black (all black where the reference is not), absent (no readback), no-reference.
     A None value is a failed readback ("absent"); judge_one_picture() tells it from a line that
     does not parse (unreadable) before it gets here.
-    crc16 is informational: it is named when it differs, never judged."""
+    crc16 is informational: it is named when it differs, never judged.
+    An animated scene (the table's "animated" lines) is sampled at its last frame, so its probes
+    move between runs: they are not judged, only the size, not being black and the mean."""
     if value is None:
         return "absent", "the readback failed"
     if ref is None:
@@ -393,7 +401,7 @@ def judge_picture(value, ref, tol):
     if value["size"] != ref["size"]:
         return "mismatch", "size %dx%d, reference %dx%d" % (value["size"] + ref["size"])
     off = []
-    for p in PICTURE_PROBES:
+    for p in () if animated else PICTURE_PROBES:
         a, b = value["probes"][p], ref["probes"][p]
         d = max(abs(int(a[i:i + 2], 16) - int(b[i:i + 2], 16)) for i in (0, 2, 4))
         if d > tol:
@@ -406,14 +414,14 @@ def judge_picture(value, ref, tol):
     return "match", "" if value["crc16"] == ref["crc16"] else "crc16 %s, reference %s" % (value["crc16"], ref["crc16"])
 
 
-def judge_one_picture(pictures, info, ref, tol):
+def judge_one_picture(pictures, info, ref, tol, animated=False):
     """judge_picture() of one scene of glmark2_pictures(); a line whose value is neither a picture
     value nor "absent ..." is unreadable (the first 80 characters of it), not a failed readback"""
     value = pictures["scenes"][info]
     raw = pictures.get("raw", {}).get(info, "")
     if value is None and not raw.startswith("absent"):
         return "unreadable", "does not parse: %s" % raw[:80]
-    return judge_picture(value, ref, tol)
+    return judge_picture(value, ref, tol, animated)
 
 
 def judge_pictures(pictures, table, column):
@@ -422,10 +430,11 @@ def judge_pictures(pictures, table, column):
     if pictures is None or not pictures["order"]:
         return None
     refs = table["columns"].get(column, {})
+    animated = table.get("animated", {}).get(column, set())
     missing = pictures.get("missing", {})
     return {"column": column, "order": pictures["order"],
             "scenes": {s: ("not-in-record", missing[s]) if s in missing else
-                       judge_one_picture(pictures, s, refs.get(s), table["tolerance"])
+                       judge_one_picture(pictures, s, refs.get(s), table["tolerance"], s in animated)
                        for s in pictures["order"]}}
 
 
@@ -496,7 +505,14 @@ def gm_pictures_main(argv):
         return 0
     judged = judge_pictures(pictures, read_picture_table(table_path), column)
     print("\n".join(picture_lines(judged, pictures)))
-    return 0 if picture_cell(judged) is None else 1
+    # a scene the console lists (glmark2_speed) but that has no picture line never ran its
+    # picture: named here and a failure of the listing, though picture_cell() judges only lines
+    seen = set(pictures["order"])
+    not_run = [x["name"] for x in glmark2_speed(text)["scenes"]
+               if x["name"] not in seen and re.sub(r" #\d+$", "", x["name"]) not in seen]
+    for name in not_run:
+        print("scene %s: picture not run (the console has the scene and no picture line)" % name)
+    return 0 if picture_cell(judged) is None and not not_run else 1
 
 
 # ---- per-scene ms/frame: --gm-table and --gm-diff -------------------------------------------

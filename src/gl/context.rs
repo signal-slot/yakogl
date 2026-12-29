@@ -608,6 +608,15 @@ pub struct GlTexture {
     /// sampled (a glyph atlas) stays narrow. Never cleared while the object
     /// lives. Sits in what was padding.
     pub render_wide: bool,
+    /// Read only while `external`: the EGLImage storage is laid out the way
+    /// the back end owns for this texture's shape
+    /// (`texture::owned_layout_of`, `hooks::owned_layout`), not the GL
+    /// core's linear chain. Set where the storage becomes an image's: on the
+    /// owned source of `eglCreateImage` and on a sibling that
+    /// glEGLImageTargetTexture2DOES attaches to such an image, so both read
+    /// and render the one TILED resource (issue #24, Mesa etnaviv's image of
+    /// a resource: its layout is the resource's). Sits in what was padding.
+    pub external_tiled: bool,
 }
 
 impl GlTexture {

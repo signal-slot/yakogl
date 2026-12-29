@@ -1,0 +1,5 @@
+rc 1
+glmark2 pictures against column pi4: 3 scenes, match 1, mismatch 1, black 1
+scene [jellyfish] <default>: picture match (crc16 ffff, reference a1b2)
+scene [terrain] <default>: picture black (all black, the reference is not)
+scene [shadow] <default>: picture mismatch (probe c ff0000 vs b0b0b0 (off 176))

@@ -451,11 +451,18 @@ impl Float {
 
     /// The PE_COLOR_FORMAT word of a draw (`is_clear` false) or a clear:
     /// FORMAT_EXT and FORMAT_MASK, COMPONENTS (a draw leaves A out for a
-    /// format without it, a clear writes it), and OVERWRITE where all four
-    /// are written and nothing blends.
+    /// format without it, and B for RG16F in the RGBA16F surface,
+    /// src/vivante/narrow_rt.rs; a clear writes all four), and OVERWRITE
+    /// where all four are written and nothing blends.
     fn color_format_word(&self, is_clear: bool, blend: bool) -> u32 {
         let field = |mask: &str, v: u32| (v << rnndb(mask).trailing_zeros()) & rnndb(mask);
-        let comps = if self.channels == 4 || is_clear { 0xf } else { 0x7 };
+        let comps = if self.channels == 4 || is_clear {
+            0xf
+        } else if self.surf == GLES_SURF_RGBA16F && self.channels == 2 {
+            0x3
+        } else {
+            0x7
+        };
         field("VIVS_PE_COLOR_FORMAT_FORMAT_EXT__MASK", rnndb(self.pe))
             | rnndb("VIVS_PE_COLOR_FORMAT_FORMAT_MASK")
             | field("VIVS_PE_COLOR_FORMAT_COMPONENTS__MASK", comps)

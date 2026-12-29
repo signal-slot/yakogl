@@ -50,6 +50,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             | Chain::Arg { .. }
             | Chain::Index(_)
             | Chain::CtorLater { .. }
+            | Chain::CtorTail(_)
             | Chain::Dead
             | Chain::VecMatPart => return Ok(()),
             /* a vector times a matrix (vec_mat.rs) */
@@ -250,7 +251,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 };
                 /* a 16-bit variable read at 32 bits inside a condition:
                  * its `lowerp` statement (precision.rs) */
-                if let Some(x) = self.lowerp_read(v, val, mark)? {
+                let lowerp = self.lowerp_read(v, val, mark)?;
+                if let Some(x) = lowerp {
                     val = x;
                 }
                 /* `v[k]` is still a dereference when lower_precision
@@ -274,7 +276,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     x.def = self.narrow_read(v, x.def)?;
                     self.vals[i] = x;
                 }
-                self.first[i] = self.made_since(mark);
+                self.first[i] = match self.lowerps.as_slice().last() {
+                    Some(l) if lowerp.is_some() => l.read,
+                    _ => self.made_since(mark),
+                };
                 /* `_post_incdec_tmp = m` of `m++`, a statement of its own
                  * (locals.rs `post_step_value`) */
                 if self.chain[i] == Chain::PostStep {
@@ -306,8 +311,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             Op::StoreOutput { slot, src } => {
                 let var = self.output_var(slot)?;
-                let comps = self.b.sh.var(var).ty.vec;
-                self.store(var, comps, src, (1 << comps) - 1, false)?;
+                let ty = self.b.sh.var(var).ty;
+                if ty.array != 0 {
+                    self.frag_data_first(var, src)?;
+                } else {
+                    self.store(var, ty.vec, src, (1 << ty.vec) - 1, false)?;
+                }
             }
             /* cf.rs */
             Op::Discard => self.discard()?,
@@ -475,6 +484,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
              * (precision.rs) */
             srcs[k] =
                 if call { self.param_src(v, s[k], width, srcs[k])? } else { self.widen_src(v, s[k].val, srcs[k])? };
+            let made = self.lowerp_moved(made);
             if first.is_none() {
                 first = made;
             }
@@ -528,19 +538,23 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if !behind {
             return Ok(());
         }
-        let mut at = self.b.cursor;
-        let mut x = self.first[i];
+        self.b.cursor = self.move_instrs(self.first[i], last, self.b.cursor)?;
+        Ok(())
+    }
+
+    /// The instructions `first` to `last` of one block moved to `at`: the
+    /// place after them.
+    pub(super) fn move_instrs(&mut self, first: InstrId, last: InstrId, mut at: Cursor) -> Result<Cursor, PassError> {
+        let mut x = first;
         loop {
             let next = self.b.sh.instr_next(x);
             self.b.sh.instr_move(at, x)?;
             at = Cursor::AfterInstr(x);
-            if x == last {
-                break;
+            if x == last || next.is_none() {
+                return Ok(at);
             }
             x = next;
         }
-        self.b.cursor = at;
-        Ok(())
     }
 
     /// The instruction `a` comes after `b` in the block.

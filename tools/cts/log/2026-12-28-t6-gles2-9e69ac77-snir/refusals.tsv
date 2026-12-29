@@ -1,0 +1,4 @@
+case	refusal
+dEQP-GLES2.functional.uniform_api.random.23	link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: the scratch arena ran out)
+dEQP-GLES2.functional.uniform_api.random.3	link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: the scratch arena ran out)
+dEQP-GLES2.functional.uniform_api.random.79	link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: the scratch arena ran out)

@@ -629,20 +629,31 @@ fn rgba32ui_colour_mask_splits_over_the_planes() {
 
 /// RGBA32I, R32UI and RGBA32UI in draw buffers 0, 1, 2: five hardware
 /// targets (the two B,A planes after the three attachments, PS_OUTPUT_REG2
-/// for the fifth), each attachment read back on its own.
+/// for the fifth), each attachment read back on its own. Owned storage off:
+/// the texture is the GL core's linear storage and renders through its
+/// shadow, as the renderbuffers do.
 #[test]
 fn rgba32_beside_a_32_bit_target_in_three_draw_buffers() {
+    rgba32_in_three_draw_buffers(false);
+}
+
+/// [`rgba32_beside_a_32_bit_target_in_three_draw_buffers`] with owned
+/// storage on: the RGBA32UI texture is an owned level, and both its planes
+/// render in place, the B,A plane at the level's second plane, beside the
+/// renderbuffers' shadows (`owned_mrt`, item owned-mrt128 of issue #24).
+#[test]
+fn rgba32_owned_beside_a_32_bit_target_in_three_draw_buffers() {
+    rgba32_in_three_draw_buffers(true);
+}
+
+fn rgba32_in_three_draw_buffers(owned: bool) {
     let i0: [i32; 4] = [-7, i32::MIN + 3, 0x0100_0003, -0x0f0f_0f0f];
     let fs = "#version 300 es\nprecision highp float;\nprecision highp int;\n\
         uniform highp ivec4 u_i;\nuniform highp uvec4 u_u;\nuniform highp uint u_s;\n\
         layout(location = 0) out highp ivec4 o0;\nlayout(location = 1) out highp uvec4 o1;\n\
         layout(location = 2) out highp uvec4 o2;\n\
         void main() { o0 = u_i; o1 = uvec4(u_s, 0u, 0u, 1u); o2 = u_u; }\n";
-    /* owned storage off: an owned level beside other colour targets is
-     * still refused by name (`owned_target_refusal`, item owned-mrt of
-     * issue #24), so the texture here is the GL core's linear storage and
-     * renders through its shadow, until owned-mrt turns this on */
-    on_gc7000_owned(false, W, H, || {
+    on_gc7000_owned(owned, W, H, || {
         let _fb = framebuffer(&[
             Att::Rb(renderbuffer(GL_RGBA32I, W, H)),
             Att::Rb(renderbuffer(GL_R32UI, W, H)),

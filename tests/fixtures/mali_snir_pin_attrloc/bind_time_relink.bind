@@ -1,0 +1,4 @@
+# glBindAttribLocation of dEQP's attribute_location.bind_time.relink (a_1 unbound in dEQP: the link puts it at the first free location)
+# (glsAttributeLocationTests.cpp)
+a_0 6
+a_1 0

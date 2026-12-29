@@ -57,7 +57,7 @@ Files:
 | `profile.rs` | the hardware database row of each Vivante part (ids, limits, feature bits) |
 | `depth_dump.rs`, `depth_sample.rs` | `test-knobs` experiments: the depth-layout dump and depth sampling by the texture unit |
 | `backend_tests.rs`, `backend_tests_tiled_rt.rs`, `backend_tests_depth_clamp.rs`, `backend_tests_wide_mrt.rs`, `backend_tests_colour_formats.rs` | the backend's host tests (`backend.rs` includes the first with `#[path]`; it includes the other four the same way) |
-| `depth_copy.rs`, `msaa_fbo.rs`, `storage.rs` | the super-tiled depth copies of the dtpu knob's mode 3, the samples of 4x framebuffer objects across jobs (`msaa-fbo`), and the Vivante arm of `backend::storage_current` (the RS write-back of a tiled shadow before a CPU reader) |
+| `msaa_fbo.rs`, `storage.rs` | the samples of 4x framebuffer objects across jobs (`msaa-fbo`), and the Vivante arm of `backend::storage_current` (the RS write-back of a tiled shadow before a CPU reader) |
 | `mod.rs` | the module list; its `mesa_clear_shader` module `#[path]`-includes `tests/reference/gc_clear_shader.rs`, etnaviv's own clear shaders, as host-test reference |
 | `gc_kick.h` | the C view of `GcKick` for the OSAL |
 

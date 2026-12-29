@@ -816,7 +816,7 @@ fn an_undefined_source_leaves_the_destination() {
 
 /// Colour and depth in one call: both copied, each with its own images.
 #[test]
-fn colour_and_depth_copy_in_one_call() {
+fn colour_and_depth_blit_in_one_call() {
     let _g = context();
     let src = depth_texture(D32F, 4, 4, src_depth);
     let dst = depth_texture(D32F, 4, 4, dst_depth);

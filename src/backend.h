@@ -546,6 +546,13 @@ struct gles_draw {
 	 * layout; its CPU view is NULL. 0 for every target of a back end that
 	 * owns no layout. In what was tail padding. */
 	uint8_t  target_tiled;
+	/* index_min and index_max hold the smallest and the largest index of
+	 * this indexed draw, whose indices the back end reads in place at
+	 * index_buf_gpu (index_cpu NULL): set for a back end that asks (the
+	 * index_bounds hook, the Mali's arch-7 path), from the GL core's
+	 * per-buffer cache of them. False for every other draw. In what was
+	 * padding. */
+	bool     index_bounds_valid;
 	/* The CPU view of each targets[k]'s storage (the attached level, face
 	 * or layer, as target_cpu is for the frame's own target; [0] is
 	 * target_cpu), NULL for a slot with no memory or no CPU view and past
@@ -579,6 +586,10 @@ struct gles_draw {
 	uint64_t depth_owned_gpu;
 	/* The row pitch in bytes of depth_owned_gpu's image; 0 with it. */
 	uint32_t depth_owned_pitch;
+	/* The smallest and the largest index of an in-place indexed draw, with
+	 * index_bounds_valid. After depth_owned_pitch. */
+	uint32_t index_min;
+	uint32_t index_max;
 };
 
 /* One-time backend init (after OSAL init: allocates persistent GPU objects,

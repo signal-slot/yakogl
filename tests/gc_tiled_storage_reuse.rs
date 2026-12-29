@@ -852,3 +852,213 @@ fn a_rendered_vertex_sampled_2d_texture_stays_in_place_across_frames() {
 fn in_storage(allocs: &[(u64, usize)], v: u32) -> bool {
     allocs.iter().any(|(g, s)| (*g..*g + *s as u64).contains(&u64::from(v)))
 }
+
+/* ---- the owned counterparts of gc_tiled_copy_reuse's four cases ------------
+ *
+ * gc_tiled_copy_reuse samples a 16x16 RGBA8 texture in the vertex stage and
+ * asks of the twin: kept across draws, new after a TexSubImage, new after a
+ * render, made by the RS with no finish. With owned storage the same texture
+ * has no twin: each case holds that the descriptor's base stays the one
+ * storage, and the texels and the render land in it.
+ */
+
+const SIZE: u32 = 16;
+
+fn texel2(x: u32, y: u32, salt: u32) -> [u8; 4] {
+    [x as u8, y as u8, salt as u8, 0xff]
+}
+
+/// A 16x16 RGBA8 texture on unit 0, NEAREST, uploaded with `salt`.
+fn make_vs_texture(salt: u32) -> GLuint {
+    let mut t: GLuint = 0;
+    let img: Vec<u8> = (0..SIZE).flat_map(|y| (0..SIZE).flat_map(move |x| texel2(x, y, salt))).collect();
+    // SAFETY: plain GL calls; `img` holds 16x16 RGBA texels.
+    unsafe {
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glGenTextures(1, &mut t);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, t);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST as GLint);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST as GLint);
+        glTexImage2D(
+            GL_TEXTURE_2D,
+            0,
+            GL_RGBA as GLint,
+            SIZE as GLsizei,
+            SIZE as GLsizei,
+            0,
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            img.as_ptr().cast(),
+        );
+    }
+    no_error("make texture");
+    t
+}
+
+/// Size of the one allocation made since `before`: the texture's storage.
+fn storage_size(before: &[(u64, usize)]) -> usize {
+    let bytes = (SIZE * SIZE * 4) as usize;
+    let new: Vec<(u64, usize)> =
+        allocations().into_iter().filter(|a| !before.contains(a) && a.1 >= bytes && a.1 < bytes + 4096).collect();
+    assert_eq!(new.len(), 1, "one allocation for the texture: {new:x?}");
+    new[0].1
+}
+
+/// The level 0 address of the descriptor in slot 0 of `stream`.
+fn base_of(stream: &[(u32, u32)]) -> u64 {
+    let d = descriptor(stream, 0).expect("a descriptor in slot 0");
+    u64::from(d[texdesc_lod_addr(0) as usize / 4])
+}
+
+/// One quad whose vertex stage samples unit 0, then glFinish: the stream and
+/// the descriptor's base.
+fn draw_vs() -> (Vec<(u32, u32)>, u64) {
+    let sampling = program2(VS_MAP, FS_MAP);
+    let kicks0 = with_platform(|p| p.kicks.len());
+    quad(sampling, 64);
+    // SAFETY: plain GL call.
+    unsafe { glFinish() };
+    no_error("glFinish");
+    let stream: Vec<(u32, u32)> = with_platform(|p| p.kicks[kicks0..].iter().flat_map(|k| writes(k)).collect());
+    assert!(!stream.is_empty(), "the quad produced no kick");
+    let at = base_of(&stream);
+    (stream, at)
+}
+
+/// Texel (x, y) of the 16x16 4x4-tiled level at `gpu`.
+fn tiled_texel(gpu: u64, x: u32, y: u32) -> [u8; 4] {
+    read_gpu(gpu + tiled_at(x, y, SIZE, 4) as u64, 4).try_into().unwrap()
+}
+
+fn assert_level(what: &str, gpu: u64, want: impl Fn(u32, u32) -> [u8; 4]) {
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            assert_eq!(tiled_texel(gpu, x, y), want(x, y), "{what}: texel ({x}, {y}) at 0x{gpu:x}");
+        }
+    }
+}
+
+/// Copy test 1: an unchanged vertex-sampled texture is sampled from the same
+/// storage across draws, with no RS copy and no pool traffic.
+#[test]
+fn an_unchanged_vertex_sampled_texture_keeps_its_storage_across_draws() {
+    on_gc7000(|| {
+        let before_allocs = allocations();
+        make_vs_texture(1);
+        let size = storage_size(&before_allocs);
+        let (_, first) = draw_vs();
+        assert_level("first draw", first, |x, y| texel2(x, y, 1));
+        for n in 2..=4 {
+            let (ev0, kicks0) = (with_platform(|p| p.events.len()), with_platform(|p| p.kicks.len()));
+            let (_, again) = draw_vs();
+            assert_eq!(big_events(ev0, size), vec![], "draw {n}: a pool allocation or free of the texture's size");
+            assert_eq!(again, first, "draw {n} of an unchanged texture moved the base");
+            assert_eq!(tiled_rs_kicks(kicks0), 0, "draw {n}: an RS kick with a tiled destination");
+        }
+        assert_level("after four draws", first, |x, y| texel2(x, y, 1));
+    });
+}
+
+/// Copy test 2: a TexSubImage2D is written in place; the next draw samples
+/// the same storage, which holds the new texel, and makes no copy.
+#[test]
+fn a_texsubimage_write_lands_in_the_same_storage() {
+    on_gc7000(|| {
+        let before_allocs = allocations();
+        make_vs_texture(1);
+        let size = storage_size(&before_allocs);
+        let (_, before) = draw_vs();
+        assert_eq!(draw_vs().1, before, "the unchanged texture moved");
+        let patch = [0xaau8, 0xbb, 0xcc, 0xff];
+        // SAFETY: a 1x1 RGBA texel at (5, 6) of the bound texture.
+        unsafe { glTexSubImage2D(GL_TEXTURE_2D, 0, 5, 6, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, patch.as_ptr().cast()) };
+        no_error("glTexSubImage2D");
+        let (ev0, kicks0) = (with_platform(|p| p.events.len()), with_platform(|p| p.kicks.len()));
+        let (_, after) = draw_vs();
+        assert_eq!(after, before, "a CPU write moved the texture's base");
+        assert_eq!(tiled_rs_kicks(kicks0), 0, "an RS copy after the write");
+        assert_eq!(big_events(ev0, size), vec![], "a pool allocation or free of the texture's size after the write");
+        assert_level("after the write", after, |x, y| if (x, y) == (5, 6) { patch } else { texel2(x, y, 1) });
+        assert_eq!(draw_vs().1, after, "the written texture moved with no new write");
+    });
+}
+
+fn render_target(t: GLuint) -> GLuint {
+    let mut fb: GLuint = 0;
+    // SAFETY: plain GL calls; `t` is complete and renderable (RGBA8).
+    unsafe {
+        glGenFramebuffers(1, &mut fb);
+        glBindFramebuffer(GL_FRAMEBUFFER, fb);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    }
+    fb
+}
+
+/// Copy test 3: a glClear into the texture renders into its storage; the
+/// vertex stage samples that same storage (no new copy).
+#[test]
+fn a_render_into_the_texture_is_sampled_in_place() {
+    on_gc7000(|| {
+        let t = make_vs_texture(1);
+        let (_, before) = draw_vs();
+        let fb = render_target(t);
+        let kicks0 = with_platform(|p| p.kicks.len());
+        // SAFETY: plain GL calls.
+        unsafe {
+            glBindFramebuffer(GL_FRAMEBUFFER, fb);
+            glViewport(0, 0, SIZE as GLsizei, SIZE as GLsizei);
+            glClearColor(0.5, 0.25, 0.125, 1.0);
+            glClear(GL_COLOR_BUFFER_BIT);
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glFinish();
+        }
+        no_error("render into the texture");
+        let clear: Vec<(u32, u32)> = with_platform(|p| p.kicks[kicks0..].iter().flat_map(|k| writes(k)).collect());
+        let (_, after) = draw_vs();
+        assert_eq!(after, before, "a render into the texture moved its base");
+        let rt: Vec<u32> = clear.iter().filter(|(r, _)| *r == pe_pipe_color_addr(0)).map(|(_, v)| *v).collect();
+        if let Some(rt) = rt.last() {
+            assert_eq!(u64::from(*rt), before, "the clear is drawn into the sampled storage");
+        }
+        assert_eq!(draw_vs().1, after, "the storage moved with no new render");
+    });
+}
+
+/// Copy test 4 (glmark2 terrain's shape): a draw into the texture, then a
+/// draw whose vertex stage samples it, with no glFinish between. Owned: one
+/// kick, no RS operation, no finish, the sampling draw reads the render's
+/// storage.
+#[test]
+fn a_render_into_the_texture_needs_no_rs_copy_and_no_finish() {
+    on_gc7000(|| {
+        let t = make_vs_texture(1);
+        let (_, before) = draw_vs();
+        let plain = program2(VS_PLAIN, FS_PLAIN);
+        let sampling = program2(VS_MAP, FS_MAP);
+        let fb = render_target(t);
+        let kicks0 = with_platform(|p| p.kicks.len());
+        // SAFETY: plain GL calls.
+        unsafe {
+            glBindFramebuffer(GL_FRAMEBUFFER, fb);
+            quad(plain, SIZE);
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        }
+        let finishes0 = yakogl::vivante::backend::gc_finishes();
+        quad(sampling, 64);
+        assert_eq!(yakogl::vivante::backend::gc_finishes(), finishes0, "the draw after the render waited for the GPU");
+        // SAFETY: plain GL call.
+        unsafe { glFinish() };
+        let kicks = with_platform(|p| p.kicks[kicks0..].to_vec());
+        assert_eq!(kicks.len(), 1, "the render and the draw are one kick");
+        let w = writes(&kicks[0]);
+        let colour: Vec<u32> = w.iter().filter(|(r, _)| *r == pe_pipe_color_addr(0)).map(|(_, v)| *v).collect();
+        let storage = *colour.first().expect("the render names no colour surface");
+        assert_ne!(colour.last(), Some(&storage), "the sampling draw is drawn into the window");
+        assert_eq!(u64::from(storage), before, "the render is drawn into the sampled storage");
+        assert_eq!(base_of(&w), before, "the vertex descriptor's base is the render's storage");
+        assert!(!w.iter().any(|(r, _)| *r == GC_RS_KICKER), "an RS copy recorded between the draws");
+    });
+}

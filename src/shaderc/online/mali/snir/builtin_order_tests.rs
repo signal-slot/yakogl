@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! Built-ins with a body of several statements, held to Mesa 26.2.1's
+//! words for the G31 (`tools/mali/testdata/v7/<dir>/`, drawn by
+//! tools/mali/texc_refs.py --dir <dir>). The bodies are made in the
+//! translation that both architectures use (nir/from_ir/call.rs).
+//!
+//! `cargo test -p yakogl-shaderc-mali --no-default-features --features
+//! host-test,gpu-mali,shaderc-online,no-shader-table --lib builtin_order`
+
+extern crate std;
+use std::format;
+use std::string::String;
+use std::vec;
+use std::vec::Vec;
+
+use super::product_bifrost::compile_pair;
+use crate::shaderc::online::arena::Arena;
+use crate::shaderc::online::mali_codegen::Sources;
+use crate::shaderc::online::store;
+
+/// The Mali-G31's GPU_ID.
+const G31: u32 = 0x7093_0000;
+
+/// Whether `code` is the hex text `want`, zeros after it aside.
+fn same(code: &[u8], want: &str) -> bool {
+    let hex: Vec<u8> = want.bytes().filter(u8::is_ascii_hexdigit).collect();
+    let byte = |p: &[u8]| u8::from_str_radix(core::str::from_utf8(p).unwrap(), 16).unwrap();
+    let want: Vec<u8> = hex.chunks(2).map(byte).collect();
+    code.len() >= want.len() && code[..want.len()] == want[..] && code[want.len()..].iter().all(|&b| b == 0)
+}
+
+fn pairs_are_mesa_s(dir: &str) {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tools/mali/testdata/v7").join(dir);
+    let read = |n: &str, ext: &str| std::fs::read_to_string(dir.join(format!("{n}.{ext}"))).unwrap();
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".vert").map(String::from))
+        .collect();
+    names.sort();
+    assert!(!names.is_empty());
+    let mut bad = String::new();
+    for n in &names {
+        let (vs, fs) = (read(n, "vert"), read(n, "frag"));
+        let _k = store::test_keep();
+        let mut buf = vec![0u8; 64 << 20];
+        let arena = Arena::new(&mut buf);
+        let p = match compile_pair(Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None }, G31, &arena) {
+            Ok(p) => p,
+            Err(e) => {
+                bad += &format!("{n}: {e:?}\n");
+                continue;
+            }
+        };
+        let (off, _, _) = p.vs.secondary.expect("a varying program");
+        let (position, varying) = p.vs.stage.code.split_at(off as usize);
+        for (code, what) in [(&p.fs.stage.code[..], "fs"), (position, "vs.position"), (varying, "vs.varying")] {
+            if !same(code, &read(n, &format!("{what}.code"))) {
+                bad += &format!("{n}: {what} is not Mesa's\n");
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad}");
+}
+
+/// `refract` and `faceforward`, whose bodies have an `if`, in the first
+/// statement of `main`: the statement goes on after the `if`.
+///
+/// Revert check: compare the two cursors in `same_place` (nir/from_ir/
+/// mod.rs) as they are; most pairs are then refused or have other bytes.
+#[test]
+fn a_statement_goes_on_after_the_if_of_its_built_in() {
+    pairs_are_mesa_s("builtin_if");
+}
+
+/// The comparison in the body of `step` preserves infinities, so
+/// `step(x, x + y)` stays a comparison of the sum.
+#[test]
+fn a_comparison_of_a_built_in_preserves_infinities() {
+    pairs_are_mesa_s("builtin_cmp");
+}
