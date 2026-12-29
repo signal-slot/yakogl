@@ -54,3 +54,10 @@ fn a_product_in_an_argument_goes_ahead_of_that_argument() {
 fn a_half_argument_is_converted_once() {
     crate::compare_order::programs_are_mesa_s("half_argument");
 }
+
+/// `min(k, 5)`, `clamp(k, ivec3(-2), ivec3(5))`: an integer constant is read
+/// as it is.
+#[test]
+fn an_integer_constant_argument_is_read_as_it_is() {
+    crate::compare_order::programs_are_mesa_s("const_int");
+}

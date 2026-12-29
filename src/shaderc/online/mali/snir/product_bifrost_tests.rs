@@ -1013,6 +1013,15 @@ fn programs_are_mesa_s(dir: &str) {
     }
 }
 
+/// tools/mali/testdata/v7/const_int: an integer constant as an argument of
+/// `min`, `max` and `clamp`, a scalar and a vector (from_ir/call.rs
+/// `CallSite::param`).
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+#[test]
+fn an_integer_constant_argument_is_read_as_it_is() {
+    programs_are_mesa_s("const_int");
+}
+
 /// tools/mali/testdata/v7/branch_call: `refract` and `faceforward`, whose
 /// bodies are an `if`: GLSL grafts no local past one, and moves the read of
 /// its value, not the call (from_ir/cf.rs `ends_a_block`).
