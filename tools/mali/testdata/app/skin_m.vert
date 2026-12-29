@@ -1,0 +1,2 @@
+attribute vec3 a_pos; attribute vec3 a_n; attribute vec2 a_uv; attribute vec4 a_j; attribute vec4 a_w; uniform mat4 bones[24]; uniform mat4 vp; varying vec3 v_p; varying vec3 v_n; varying vec2 v_uv;
+void main(){ mat4 m=a_w.x*bones[int(a_j.x)]+a_w.y*bones[int(a_j.y)]+a_w.z*bones[int(a_j.z)]+a_w.w*bones[int(a_j.w)]; vec4 p=m*vec4(a_pos,1.0); v_p=p.xyz; v_n=mat3(m[0].xyz,m[1].xyz,m[2].xyz)*a_n; v_uv=a_uv; gl_Position=vp*p; }
