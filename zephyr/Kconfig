@@ -74,9 +74,10 @@ config YAKOGL_GPU_V3D
 	  is refused by name.
 
 config YAKOGL_GPU_MALI
-	bool "Arm Mali-G610 (NanoPC-T6, RK3588); Mali-G310 (Verdin iMX95, Forlinx OK3572-C; built only)"
+	bool "Arm Mali-G610 (NanoPC-T6, RK3588); Mali-G310 (Verdin iMX95, Forlinx OK3572-C; built only); Mali-G31 (Orange Pi Zero 2W)"
 	depends on YAKOGL_SHADERC_ONLINE
-	depends on YAKOGL_NANOPC_T6 || YAKOGL_VERDIN_IMX95 || YAKOGL_OK3572_C
+	depends on YAKOGL_NANOPC_T6 || YAKOGL_VERDIN_IMX95 || YAKOGL_OK3572_C || YAKOGL_ORANGEPI_ZERO2W
+	select YAKOGL_ORANGEPI_ZERO2W_GPU_PROBE if YAKOGL_ORANGEPI_ZERO2W
 	select YAKOGL_DRV_DISPLAY_RUST if YAKOGL_VERDIN_IMX95 || YAKOGL_OK3572_C
 	help
 	  The Mali backend (src/mali): CSF command streams and the frame
@@ -212,19 +213,35 @@ config YAKOGL_PVR_INSTANCE_DIVISOR
 config YAKOGL_RUST_UNALIGNED
 	bool "Rust code loads and stores unaligned words"
 	depends on ARM64
+	default y if YAKOGL_ORANGEPI_ZERO2W
 	help
-	  Build the YakoGL archive with `-Z llvm-target-feature=-strict-align`
-	  (a nightly toolchain, core and alloc built from source: -Z build-std).
-	  The target aarch64-unknown-none has +strict-align: every word the
-	  compiler cannot prove aligned (a descriptor's bytes, a slice of
-	  [u8; 4]) is then read and written a byte at a time. Zephyr runs C code
-	  with SCTLR_EL1.A clear, so on Normal memory, cacheable or not, an
-	  unaligned access is one instruction.
+	  Build the YakoGL archive
+	  with `-Z llvm-target-feature=-strict-align` (a nightly toolchain, core
+	  and alloc built from source: -Z build-std). The target aarch64-unknown-none
+	  has +strict-align: every word the compiler cannot prove aligned (a
+	  descriptor's bytes, a slice of [u8; 4]) is then read and written a byte
+	  at a time. Zephyr runs C code with SCTLR_EL1.A clear, so on Normal
+	  memory, cacheable or not, an unaligned access is one instruction.
 
 	  On Device memory it faults. Turn this on only where no OSAL or board
 	  hands the library a CPU pointer mapped as Device memory (K_MEM_CACHE_NONE
 	  on arm64). The drivers archive, which does access registers, is not
-	  affected.
+	  affected. docs/notes/orange-pi-zero-2w-gl.md, "How the Rust code is
+	  built".
+
+config YAKOGL_MALI_BIFROST
+	bool
+	depends on YAKOGL_GPU_MALI
+	default y if YAKOGL_ORANGEPI_ZERO2W
+	help
+	  The board's Mali is a job-manager one, arch 7 (Bifrost): the crate's
+	  `mali-bifrost` feature (docs/notes/mali-arch7-backend.md) and the
+	  OSAL src/osal/zephyr_mali_jm.c in place of zephyr_mali.c, which
+	  drives a CSF firmware these GPUs do not have
+	  (docs/notes/orange-pi-zero-2w-gl.md). The compile of a program
+	  allocates from the C library's heap: an image needs
+	  COMMON_LIBC_MALLOC_ARENA_SIZE for it, and one that runs out of it
+	  stops with a panic.
 
 config YAKOGL_MALI_SHADER_NIR
 	bool "Mali: the shader NIR compile path (the crate's mali-shader-nir feature)"
@@ -497,9 +514,20 @@ config YAKOGL_MALI_WINDOW_BYTES
 	  (osal_mali_board_window, src/osal/osal_internal.h: the NanoPC-T6),
 	  or board_window() has no memory on a Mali board.
 
+config YAKOGL_MALI_JM_HEAP_BYTES
+	int "Mali tiler heap of a job-manager GPU (bytes)"
+	depends on YAKOGL_MALI_BIFROST
+	range 2097152 134217728
+	default 16777216
+	help
+	  One buffer of the image's .noinit beside the carve-out, whole 2 MiB
+	  blocks, mapped whole at init. It does not grow: a frame whose
+	  primitives need more is lost (-EIO, a line on the console). 16 MiB
+	  is what the board's first frames were drawn with.
+
 config YAKOGL_MALI_HEAP_CHUNKS
 	int "Mali tiler heap: 2 MiB chunks at most"
-	depends on YAKOGL_GPU_MALI
+	depends on YAKOGL_GPU_MALI && !YAKOGL_MALI_BIFROST
 	range 1 64
 	default 5
 	help
@@ -512,7 +540,7 @@ config YAKOGL_MALI_HEAP_CHUNKS
 
 config YAKOGL_MALI_HEAP_INITIAL_CHUNKS
 	int "Mali tiler heap: 2 MiB chunks made at init"
-	depends on YAKOGL_GPU_MALI
+	depends on YAKOGL_GPU_MALI && !YAKOGL_MALI_BIFROST
 	range 1 64
 	default 5
 	help
@@ -760,6 +788,7 @@ config YAKOGL_SHADERC_SCRATCH_BYTES
 	int "compiler scratch region (bytes)"
 	depends on YAKOGL_SHADERC_ONLINE
 	range 65536 268435456
+	default 16777216 if YAKOGL_MALI_BIFROST
 	default 4194304
 	help
 	  Bytes the in-process compiler works in: tokens, the AST, the IR, the
@@ -776,7 +805,9 @@ config YAKOGL_SHADERC_SCRATCH_BYTES
 	  refusal from boot to configure time. A mismatch is not silent -- the
 	  lend fails and the OSAL logs both numbers and stops the init.
 
-	  4 MiB (since 2026-09-25; 2 MiB before) is the size proven on the
+	  16 MiB on a Bifrost GPU: its link holds both stages at once
+	  (docs/notes/mali-arch7-backend.md, section 5, "The scratch").
+	  Elsewhere 4 MiB (since 2026-09-25; 2 MiB before) is the size proven on the
 	  host: at 2 MiB dEQP-GLES2 light_amount.16omni's vertex shader (3 MiB)
 	  and uniform_api.random.23's fragment shader (4 MiB) were refused on
 	  the PowerVR online back end. It is not a bound derived from

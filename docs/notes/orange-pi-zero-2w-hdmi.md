@@ -112,14 +112,15 @@ table.
 
 The `opi_disp_*` images' framebuffer is at 0x63000000, linear XRGB8888 without
 padding: above the image and the kernel's virtual space, below the console's
-copy at 0x64000000. It is mapped Normal non-cacheable, because the
+copy at 0x64000000. The GPU probes' arena, 0x62000000 to 0x6301b000, would
+overlap it, so an image that has both puts its framebuffer at 0x63200000. It is mapped Normal non-cacheable, because the
 display engine reads the DRAM and not the CPU's caches. The display engine's
 IOMMU is off after a reset and stays off, so the layer's address is physical.
 
 ## A GPU's render target as the layer
 
-`Show::Window` points the layer at memory the Mali-G31 draws into. No copy is
-needed:
+`opi_gpu_tri_hdmi` points the layer at the memory the Mali-G31 draws into
+(`Show::Window`). No copy is needed:
 
 - **Format.** The render target descriptor says R8G8B8A8, linear, no AFBC, the
   channels in order, so the bytes are R, G, B, A. That is the display engine's
@@ -144,8 +145,9 @@ needed:
 
 ## An animated picture
 
-`soc::h618_display_chain::flip` (`yd_h618_disp_flip`) puts another buffer on the
-screen in the vertical blanking.
+`soc::h618_display_chain::flip`, called by `board_show()`
+(`driver/zephyr/lib/board/orangepi_zero2w/board_orangepi_zero2w.c`), puts
+another buffer on the screen in the vertical blanking.
 
 - **What is written.** The overlay's address register alone. It is the one
   Linux gives a new buffer in (`sun8i_ui_layer_update_buffer`,
@@ -179,6 +181,7 @@ screen in the vertical blanking.
 
 - Which of the background and pipe 0's fill colour shows beside a layer smaller
   than the screen. Both are set to the same colour.
+
 - Whether the PMIC's 1.8 V rail for the HDMI is on without Linux having run
   since power was applied. The probes start after a Linux boot, whose driver
   turns it on; nothing here checks or sets it.

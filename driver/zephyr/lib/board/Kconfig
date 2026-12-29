@@ -75,14 +75,14 @@ menuconfig YAKOGL_BOARD
 	bool "YakoGL board layer (yakogl_board.h)"
 	depends on SOC_SERIES_AM62PX_A53 || SOC_MIMX8ML8_A53 || SOC_MIMX8MN6_A53 || \
 		   SOC_BCM2711 || SOC_BCM2712 || SOC_SERIES_STM32MP2X_A35 || SOC_RK3588 || \
-		   SOC_MIMX9596_A55 || SOC_RK3572
+		   SOC_MIMX9596_A55 || SOC_RK3572 || SOC_SUN50I_H618
 	depends on ARM64
 	help
 	  The window, the screen, the result record, the watchdog and the end
 	  of a run, the same calls on the Verdin AM62P, the Verdin iMX8M Plus,
-	  the Raspberry Pi 4 and the NanoPC-T6 (without a screen on the
-	  i.MX 8M Nano EVK; without a window or a watchdog yet, on the
-	  STM32MP257F-DK and the Verdin iMX95; without a screen on the
+	  the Raspberry Pi 4, the NanoPC-T6 and the Orange Pi Zero 2W (without a
+	  screen on the i.MX 8M Nano EVK; without a window or a watchdog yet,
+	  on the STM32MP257F-DK and the Verdin iMX95; without a screen on the
 	  OK3572-C). A sample
 	  includes yakogl_board.h and EGL/GL, nothing else from the board.
 
@@ -307,7 +307,9 @@ config YAKOGL_BOARD_ALIVE_S
 	range 1 600
 	help
 	  Once a sample has called board_watchdog_feed(), a longer gap stops
-	  the feeding, so a stuck loop is reset long before the lifetime.
+	  the feeding, so a stuck loop is reset long before the lifetime. Not
+	  used on the Orange Pi Zero 2W, whose watchdog (16 s) only those
+	  calls feed.
 
 config YAKOGL_BOARD_HOLD_S
 	int "Seconds board_finish() holds the picture after a pass"

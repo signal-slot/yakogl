@@ -27,6 +27,11 @@ FUNC_NORETURN void board_reset(void);
  * run's verdict. Optional: common/board.c has an empty weak one. */
 void board_finish_record(bool pass);
 
+/* board_watchdog_feed() was called: for a board whose watchdog no timer feeds
+ * (the Orange Pi Zero 2W). Optional: common/board.c has an empty weak one. Any
+ * context. */
+void board_alive_hook(void);
+
 /* ---- common/record.c gives these ----------------------------------------- */
 
 /* A breadcrumb of any kind (`tag` in w0's low byte, the sequence untouched),

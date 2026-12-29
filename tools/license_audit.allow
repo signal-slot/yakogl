@@ -172,6 +172,7 @@ tools/mali/testdata/*.trace | Apache-2.0 AND MIT | pandecode dump of Mesa 26.2.1
 tools/mali/testdata/* | Apache-2.0 | probe shaders written for this project and their disassembly / traces; compared byte for byte
 tools/mali/panthor/uapi_pins.expected | Apache-2.0 | expected output of the panthor UAPI pin check
 tools/mali/panfrost/uapi_pins.expected | Apache-2.0 | expected output of the panfrost UAPI pin check
+tools/mali/panfrost/tri/pf_tri_g31.ppm | Apache-2.0 | the picture pf_tri read back from the Orange Pi Zero 2W's Mali-G31 (its own scene)
 tools/mali/panfrost/job_ref.expected | Apache-2.0 | expected output of the panfrost job descriptor check (packed bytes of our test cases)
 tools/probes/stm32mp257f_dk/ramlog/crosscheck/expected/* | Apache-2.0 | decoded console text of the ramlog host cross-check; compared byte for byte, no header edit
 tools/mali/isa-ref/board-2026-10-18.txt | Apache-2.0 | disassembly of our board run

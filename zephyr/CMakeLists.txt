@@ -148,7 +148,13 @@ if(CONFIG_YAKOGL)
     # which CONFIG_YAKOGL_NANOPC_T6 gives it); the backend has no C part.
     set(YAKOGL_GPU "mali")
     set(YAKOGL_GPU_DEF "YAKOGL_GPU_MALI")
-    set(_yakogl_osal_c "${YAKOGL_SRC}/osal/zephyr_mali.c")
+    if(CONFIG_YAKOGL_MALI_BIFROST)
+      # A job-manager GPU (the Orange Pi Zero 2W's Mali-G31): the kernel side
+      # is board::orangepi_zero2w_osal, features h618 mali
+      set(_yakogl_osal_c "${YAKOGL_SRC}/osal/zephyr_mali_jm.c")
+    else()
+      set(_yakogl_osal_c "${YAKOGL_SRC}/osal/zephyr_mali.c")
+    endif()
     set(_yakogl_gpu_c "")
   else()
     set(YAKOGL_GPU "powervr")
@@ -223,6 +229,13 @@ if(CONFIG_YAKOGL)
     set(YAKOGL_MALI_SHADER_NIR ON)
   else()
     set(YAKOGL_MALI_SHADER_NIR OFF)
+  endif()
+  # The arch-7 Mali (the crate's `mali-bifrost` feature), on the board that
+  # has one.
+  if(CONFIG_YAKOGL_MALI_BIFROST)
+    set(YAKOGL_MALI_BIFROST ON)
+  else()
+    set(YAKOGL_MALI_BIFROST OFF)
   endif()
   # The Vivante back end's STM32MP257F profile (the crate's `vivante-st`
   # feature), off unless the image selects it.

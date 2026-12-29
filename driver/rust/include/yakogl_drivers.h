@@ -542,11 +542,17 @@ int yd_t6_hdmi0_pins(uintptr_t ioc, struct yd_t6_pins *out);
  * soft reset, hard reset after its timeout; the G31's quirk writes; L2,
  * shader cores, tiler; job and MMU interrupts masked and cleared): 0, -EIO
  * (out->stop), -EINVAL. yd_h618_gpu_tri, after it returned 0: an address
- * space (stage 3), a write-value job (4), up to last_stage; every step is
- * given to step() before it runs and told in line()s. 0, the number of the
- * step that failed (31-43, board::orangepi_zero2w_tri), -EINVAL. yd_h618_gpu_off: jobs stopped, AS0
+ * space (stage 3), a write-value job (4), pf_tri's triangle (5), up to
+ * last_stage; every step is given to step() before it runs and told in
+ * line()s. 0, the number of the step that failed (31-54,
+ * board::orangepi_zero2w_tri), -EINVAL. yd_h618_gpu_off: jobs stopped, AS0
  * disabled, the GPU reset, then gated, held in reset and powered off; only
- * after yd_h618_gpu_up returned 0. Bounded, any context. 0, -EINVAL. */
+ * after yd_h618_gpu_up returned 0. Bounded, any context. 0, -EINVAL.
+ * yd_h618_tri_differing: the target's pixels that are not Linux's picture, read
+ * again with no job running. yd_h618_tri_enlarge: the target, each pixel a
+ * square, in the middle of a framebuffer of a YD_H618_DISP_* mode, XRGB8888, on
+ * a colour (0xRRGGBB), written (write 0: not) and read back: the pixels that
+ * read wrong. Both: ~0 for a bad argument. */
 #define YD_H618_GPU_PHYS  0x01800000u /* 0x40000 bytes */
 #define YD_H618_CCU_PHYS  0x03001000u
 #define YD_H618_R_PIO_PHYS 0x07022000u
@@ -619,7 +625,15 @@ struct yd_h618_gpu_probe {
 	struct yd_h618_gpu_ident ident; /* read after the reset */
 };
 
-#define YD_H618_TRI_ARENA_BYTES 0x00012000u
+#define YD_H618_TRI_ARENA_BYTES 0x0101b000u
+
+/* The render target in the arena: linear, bytes R, G, B, A, no AFBC; its first
+ * line is GL's bottom one. */
+#define YD_H618_TRI_TARGET_OFFSET 0x00017000u
+#define YD_H618_TRI_TARGET_BYTES  0x00004000u
+#define YD_H618_TRI_TARGET_WIDTH  64
+#define YD_H618_TRI_TARGET_HEIGHT 64
+#define YD_H618_TRI_TARGET_PITCH  256
 
 #define YD_H618_TRI_FORMAT_LPAE    0 /* Mali LPAE, as Linux's panfrost on this SoC */
 #define YD_H618_TRI_FORMAT_AARCH64 1 /* AArch64 4K, as Arm's kbase */
@@ -628,7 +642,7 @@ struct yd_h618_tri {
 	uint8_t *arena;      /* YD_H618_TRI_ARENA_BYTES, 4 KiB aligned, uncached */
 	uint64_t arena_pa;
 	uint32_t format;     /* YD_H618_TRI_FORMAT_* */
-	uint32_t last_stage; /* 3 or 4 */
+	uint32_t last_stage; /* 3, 4 or 5 */
 	void (*step)(uint32_t step);
 	void (*line)(const char *line); /* without its end of line */
 	void (*delay_us)(uint32_t us);
@@ -661,8 +675,109 @@ int yd_h618_gpu_rail(uintptr_t prcm, uintptr_t r_pio, uintptr_t r_twi, void (*de
 int yd_h618_gpu_ident(uintptr_t gpu, struct yd_h618_gpu_ident *out);
 int yd_h618_gpu_probe(uintptr_t gpu, void (*delay_us)(uint32_t), struct yd_h618_gpu_probe *out);
 int yd_h618_gpu_tri(uintptr_t gpu, const struct yd_h618_tri *t);
+uint32_t yd_h618_tri_differing(const struct yd_h618_tri *t);
+uint32_t yd_h618_tri_enlarge(const uint8_t *target, uint32_t mode, uint32_t *fb, uint32_t background, uint32_t write);
 int yd_h618_gpu_off(const struct yd_h618_bases *b, uintptr_t gpu, void (*delay_us)(uint32_t), uint32_t *trace,
 		    struct yd_h618_quiet *out);
+
+/* The Zephyr OSAL of the job-manager Mali (src/osal/zephyr_mali_jm.c), its
+ * logic: ffi::h618_osal over board::orangepi_zero2w_osal. One call at a time,
+ * with interrupts locked, so that yd_h618_osal_irq runs between two of them.
+ * yd_h618_osal_up, after yd_h618_gpu_up returned 0: the job manager's
+ * bring-up, page tables for the heap and the carve-out, AS0. 0, -EIO
+ * (out->stop), -EINVAL. Then the ops of struct osal_ops: alloc (exec: a
+ * buffer of programs), free (held until the kicks that may read it have run),
+ * map_phys (a range inside the carve-out), submit (the fence; the kick runs or
+ * waits behind one that does; -EAGAIN: one runs and one waits, so wait for
+ * yd_h618_osal_oldest and ask again; -EIO: the GPU is dead), poll (one look:
+ * 0 complete, 1 not yet, -EIO the kick was lost, yd_h618_osal_fault; it
+ * restarts a GPU that failed), completed, oldest (0: no kick outstanding),
+ * irq_on and irq (the job interrupt: on at the GPU; its handler, 0: turn the
+ * line off for good), frame_open, and what the queries answer:
+ * yd_h618_osal_gpu (GPU_ID, TILER_FEATURES, CORE_FEATURES), _heap. yd_h618_osal_shutdown leaves the power on. */
+struct osal_gpu_mem; /* include/gles_osal.h */
+
+/* The pages of tables a heap and a carve-out take, for a static's size. */
+#define YD_H618_OSAL_TABLE_PAGES(heap, carve) (3u + ((heap) + 0x1fffffu) / 0x200000u + \
+					       ((carve) + 0x1fffffu) / 0x200000u)
+#define YD_H618_OSAL_HEAP_MAX  0x08000000u
+#define YD_H618_OSAL_CARVE_MAX 0x10000000u
+
+#define YD_H618_OSAL_STOP_NONE   0
+#define YD_H618_OSAL_STOP_MEMORY 1 /* a size or an address in struct yd_h618_osal_mem */
+#define YD_H618_OSAL_STOP_PROBE  2 /* probe says where */
+#define YD_H618_OSAL_STOP_TABLES 3 /* a mapping was refused */
+#define YD_H618_OSAL_STOP_MMU    4 /* AS_STATUS stayed active (detail) */
+
+struct yd_h618_osal_mem { /* every area whole pages, uncached for the CPU */
+	void *tables;
+	uint64_t tables_pa;
+	uint64_t table_pages;
+	uint64_t heap_pa;
+	uint64_t heap_bytes;
+	void *carve;
+	uint64_t carve_pa;
+	uint64_t carve_bytes;
+	uint64_t window_bytes; /* the carve-out's last, never allocated */
+};
+
+struct yd_h618_osal_up {
+	uint32_t stop;
+	uint32_t detail;
+	struct yd_h618_gpu_probe probe;
+};
+
+struct yd_h618_osal_threads { /* struct osal_mali_threads */
+	uint32_t max_threads;
+	uint32_t tls_alloc;
+	uint64_t shader_present;
+};
+
+struct yd_h618_osal_counts { /* pairs: the fragment slot, the vertex/tiler slot */
+	uint64_t kicks, lost;
+	uint64_t total_us[2];
+	uint32_t last_us[2];
+	uint32_t chains[2];
+	uint32_t live_pages, live_pages_high, held_pages, refused_frees;
+	uint32_t restarts, dead;
+	uint64_t idle_us;               /* the GPU without a kick, after the first */
+	uint32_t overlapped;            /* kicks submitted while another ran */
+	uint32_t ends_irq, ends_poll;   /* chains whose end the interrupt saw, a call saw */
+	uint32_t spurious, irq_on, reserved;
+};
+
+struct yd_h618_osal_fault {
+	uint64_t kick; /* 0: none failed */
+	uint64_t head, tail, mmu_address;
+	uint32_t slot, js_status; /* 1 vertex/tiler, 0 fragment; JS_STATUS */
+	uint32_t mmu_raw, mmu_status; /* MMU_INT_RAWSTAT, AS_FAULTSTATUS */
+	uint32_t timed_out, busy, waited_us, reserved;
+	uint32_t header[8]; /* the job header at head */
+};
+
+_Static_assert(sizeof(struct yd_h618_osal_mem) == 72, "struct yd_h618_osal_mem");
+_Static_assert(sizeof(struct yd_h618_osal_up) == 180, "struct yd_h618_osal_up");
+_Static_assert(sizeof(struct yd_h618_osal_threads) == 16, "struct yd_h618_osal_threads");
+_Static_assert(sizeof(struct yd_h618_osal_counts) == 104, "struct yd_h618_osal_counts");
+_Static_assert(sizeof(struct yd_h618_osal_fault) == 96, "struct yd_h618_osal_fault");
+
+int yd_h618_osal_up(uintptr_t gpu, const struct yd_h618_osal_mem *mem, void (*delay_us)(uint32_t),
+		    uint64_t (*now_us)(void), uint32_t *trace, struct yd_h618_osal_up *out);
+int yd_h618_osal_alloc(size_t size, uint32_t exec, struct osal_gpu_mem *out);
+int yd_h618_osal_free(struct osal_gpu_mem *mem);
+int yd_h618_osal_map_phys(uint64_t phys, size_t size, struct osal_gpu_mem *out);
+int64_t yd_h618_osal_submit(uint64_t vertex_tiler, uint64_t fragment);
+int yd_h618_osal_poll(int64_t fence);
+int64_t yd_h618_osal_completed(void);
+int64_t yd_h618_osal_oldest(void);
+void yd_h618_osal_irq_on(void);
+uint32_t yd_h618_osal_irq(void);
+void yd_h618_osal_frame_open(uint32_t open);
+int yd_h618_osal_gpu(uint32_t words[3], struct yd_h618_osal_threads *threads);
+int yd_h618_osal_heap(uint64_t *gpu, uint64_t *bytes);
+int yd_h618_osal_counts(struct yd_h618_osal_counts *out);
+int yd_h618_osal_fault(struct yd_h618_osal_fault *out);
+int yd_h618_osal_shutdown(void);
 
 /* The HDMI output (ffi::h618_display over soc::h618_display_chain; the probes
  * opi_disp_*). The image first maps every range of YD_H618_DISP_PAGES at its
