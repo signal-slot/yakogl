@@ -1,0 +1,8 @@
+precision mediump float;
+uniform vec4 u[4];
+uniform float k;
+uniform int i;
+varying vec2 fpos;
+void main() {
+    gl_FragColor = vec4(length(max(u[i].xy, 0.0)));
+}

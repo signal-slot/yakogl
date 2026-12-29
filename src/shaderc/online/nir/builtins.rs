@@ -92,6 +92,9 @@ macro_rules! bodies {
         #[derive(Clone, Copy, PartialEq, Eq, Debug)]
         pub(super) enum Body {
             $($V($m::Kind),)*
+            /// One opcode (call.rs `ONE_OPCODE`), which the operation itself
+            /// makes, not [`build`].
+            Opcode,
         }
 
         /// The built-ins that have a file here.
@@ -112,6 +115,7 @@ macro_rules! bodies {
         pub(super) fn reads(body: Body, k: usize) -> u8 {
             match body {
                 $(Body::$V(kind) => $m::reads(kind, k),)*
+                Body::Opcode => 1,
             }
         }
 
@@ -119,6 +123,7 @@ macro_rules! bodies {
         pub(super) fn build<S: Site>(s: &mut S, body: Body, width: u8) -> Result<Val, PassError> {
             match body {
                 $(Body::$V(kind) => $m::build(s, kind, width),)*
+                Body::Opcode => Err(PassError::Refused { pass: "glsl_to_nir", shape: NO_OVERLOAD }),
             }
         }
     };
@@ -163,6 +168,14 @@ pub(super) fn in_if(body: Body, k: usize) -> bool {
         /* refract reads each parameter in its temporaries too */
         _ => false,
     }
+}
+
+/// A call inside argument `k` of `body` is a statement of its own ahead of
+/// the body's: its `<name>_retval` is read more than once, or inside the
+/// body's `if` only, so no tree grafting moves it (call.rs
+/// `Tx::retval_args`).
+pub(super) fn holds_calls(body: Body, k: usize) -> bool {
+    reads(body, k) >= 2 || in_if(body, k)
 }
 
 /// The built-ins whose vector arguments are as wide as their dot product,
