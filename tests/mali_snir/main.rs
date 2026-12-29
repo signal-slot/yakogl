@@ -25,6 +25,7 @@
 mod mali_ref;
 
 mod aggsel;
+mod argument_index;
 mod atanmp;
 mod barecall;
 mod boolvec;
