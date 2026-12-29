@@ -63,6 +63,17 @@ fn pairs_are_mesa_s(dir: &str) {
     assert!(bad.is_empty(), "{bad}");
 }
 
+/// A function that returns a swizzle, called as an argument of a built-in:
+/// the variable of the call's value holds the lanes in their new order, and
+/// the built-in reads them in place.
+///
+/// Revert check: keep the recorded argument's own lanes in `Emit::instr`
+/// (nir/from_ir/user_calls.rs); the swizzle is then applied twice.
+#[test]
+fn a_built_in_reads_a_returned_swizzle_once() {
+    pairs_are_mesa_s("call_lanes");
+}
+
 /// `refract` and `faceforward`, whose bodies have an `if`, in the first
 /// statement of `main`: the statement goes on after the `if`.
 ///
