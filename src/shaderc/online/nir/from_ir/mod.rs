@@ -288,6 +288,8 @@ mod vec_mat;
 
 pub(super) use call::ONE_OPCODE;
 use call::{calls, origins, Call};
+#[cfg(any(test, feature = "host-test"))]
+pub use cf::HELD as CONTROL_FLOW_HELD;
 use glsl_ir::{ctors, defer_rhs, grafts, named_locals, operators, saturates};
 pub use int_bool::int_or_bool;
 pub(super) use int_bool::{const_op, constant_value, is_konst};
