@@ -2906,6 +2906,16 @@ fn image_of_renderbuffer(name: GLuint) -> Option<EglImage> {
     if rb.mem.impl_.is_null() || rb.width == 0 || rb.height == 0 {
         return None;
     }
+    /* a colour renderbuffer whose layout the back end owns (one TILED
+     * level, framebuffer::rb_owned_layout) has no linear rows for the image
+     * to describe, and no image of a renderbuffer carries a layout yet: the
+     * error eglCreateImage gives for a buffer it cannot make an image of
+     * (EGL_KHR_gl_image "Errors": EGL_BAD_PARAMETER); the storage is not
+     * touched */
+    if super::framebuffer::rb_owned_layout(rb).is_some() {
+        glog_once!("yakogl: an EGLImage of a renderbuffer with a back-end-owned tiled layout: refused");
+        return None;
+    }
     let img = EglImage {
         used: false,
         owned: !rb.external,
