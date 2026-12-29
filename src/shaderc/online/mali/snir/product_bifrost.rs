@@ -84,6 +84,7 @@ pub use super::select::MovedRow;
 use super::select_bifrost::{self, Idvs};
 use super::{mode, AluType, InstrId, Kind, NirIndex, NirIntrinsic, PassError, Shader};
 use crate::shaderc::online::arena::Arena;
+use crate::shaderc::online::lower::Lowered;
 
 type R<T> = Result<T, PassError>;
 
@@ -605,12 +606,21 @@ fn run_fragment(p: &Linked<'_>, fsh: &mut Shader, gpu_id: u32) -> R<(BifrostFrag
 /// Program `src` for the arch-7 GPU `gpu_id`, its link and its compiles in
 /// an arena over what `scratch` has left; the first refusal.
 pub fn compile_pair(src: Sources<'_>, gpu_id: u32, scratch: &Arena<'_>) -> R<BifrostProgram> {
+    compile_pair_read(src, gpu_id, scratch, &mut |_, _, _| Ok(()))
+}
+
+/// The link's `read` ([`link`]) for an arena of any lifetime.
+pub type Read<'r> = dyn for<'a> FnMut(&Arena<'a>, &Lowered<'a>, &Lowered<'a>) -> R<()> + 'r;
+
+/// [`compile_pair`], with `read` shown the two stages as the front end
+/// reads them, before the link ([`link`]).
+pub fn compile_pair_read(src: Sources<'_>, gpu_id: u32, scratch: &Arena<'_>, read: &mut Read<'_>) -> R<BifrostProgram> {
     if gpu_id >> 28 != 7 {
         return refuse("a GPU that is not arch 7");
     }
     let buf = scratch.rest().map_err(oom)?;
     let mut peak = 0;
-    let r = compile_in(&mut buf[..], src, gpu_id, &mut peak);
+    let r = compile_in(&mut buf[..], src, gpu_id, read, &mut peak);
     // SAFETY: `buf` is the scratch's latest allocation, and no run's arena
     // or anything they made is alive.
     unsafe { scratch.give_back_room(buf, peak) };
@@ -643,7 +653,13 @@ fn ran_out(shape: &'static str) -> impl Fn(PassError) -> PassError {
 }
 
 /// [`compile_pair`]'s steps; `peak` is the most they held of `buf`.
-fn compile_in(buf: &mut [u8], src: Sources<'_>, gpu_id: u32, peak: &mut usize) -> R<BifrostProgram> {
+fn compile_in(
+    buf: &mut [u8],
+    src: Sources<'_>,
+    gpu_id: u32,
+    read: &mut Read<'_>,
+    peak: &mut usize,
+) -> R<BifrostProgram> {
     let a = Arena::new(buf);
     /* the compile's sampler-state key (which `backend.rs` `arch7_program`
      * sets to the vertex record's) moves the vertex shader's magnification
@@ -651,7 +667,7 @@ fn compile_in(buf: &mut [u8], src: Sources<'_>, gpu_id: u32, peak: &mut usize) -
      * ES 2.0 at or below 0.5 with mag LINEAR and min NEAREST_MIPMAP_*
      * (lodkey.rs) */
     let switch = crate::shaderc::compile_lod_key().mag_switch;
-    let r = link(&a, src, 7, switch, &mut |_| Ok(()))
+    let r = link(&a, src, 7, switch, read, &mut |_| Ok(()))
         .map_err(ran_out(RAN_OUT_LINK))
         .and_then(|p| compile_linked(p, gpu_id));
     *peak = a.peak();

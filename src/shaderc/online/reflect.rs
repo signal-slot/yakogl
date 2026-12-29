@@ -113,6 +113,9 @@ pub struct VaryingRow<'a> {
     pub count: u8,
     /// `ir::INTERP_*`: smooth unless ES 3.00 wrote `flat` or `centroid`.
     pub interp: u8,
+    /// The shader mentions the name in an expression: a static use, as
+    /// GLSL ES 1.00 Appendix A 7 counts a varying ([`packed_varyings`]).
+    pub used: bool,
 }
 
 /// One ES 3.00 fragment output (`layout(location = n) out vec4 c;`), the
@@ -132,7 +135,10 @@ pub struct OutputRow<'a> {
 }
 
 /// Everything the GL core needs to name a shader's interface.
+#[derive(Clone, Copy)]
 pub struct Reflection<'a> {
+    /// Parsed as GLSL ES 3.00.
+    pub es3: bool,
     /// In declaration order. Never sorted: the order is the
     /// `glGetActiveUniform` index.
     pub uniforms: &'a [UniformRow<'a>],
@@ -144,10 +150,23 @@ pub struct Reflection<'a> {
     /// Dwords in the std430 uniform block.
     pub uniform_dwords: u16,
     /// ES 3.00 uniform blocks and their members ([`block_table`]); filled
-    /// by `lower::compile_to_ir`, which has the unit. Empty for ES 1.00.
+    /// by `lower::read`, which has the unit. Empty for ES 1.00.
     pub blocks: &'a [BlockDesc<'a>],
     pub block_members: &'a [BlockMember<'a>],
+    /// Every uniform as declared, where the link reads them: of
+    /// [`interface`] and `codegen::lower_source_nir`. Empty elsewhere.
+    pub declared: &'a [UniformDecl<'a>],
+    /// Which of [`VARYING_BUILTINS`] the shader mentions.
+    pub varying_builtins: [bool; VARYING_BUILTINS.len()],
 }
+
+/// A fragment shader's built-in inputs GLSL ES 1.00 Appendix A 7 counts
+/// against the varying budget "if referenced in the fragment shader (after
+/// preprocessing)", and their size: gl_FrontFacing is a bool, one component.
+pub const VARYING_BUILTINS: [(&str, crate::shaderc::packing::Kind); 3] = {
+    use crate::shaderc::packing::Kind;
+    [("gl_FragCoord", Kind::Vec4), ("gl_FrontFacing", Kind::Float), ("gl_PointCoord", Kind::Vec2)]
+};
 
 /// A type's `(dwords, std430 alignment in dwords, GL type token)`.
 ///
@@ -574,6 +593,7 @@ pub fn reflect<'a>(a: &Arena<'a>, ast: &Ast<'a>) -> R<'a, Reflection<'a>> {
                                 (_, true) => super::ir::INTERP_CENTROID,
                                 _ => super::ir::INTERP_SMOOTH,
                             },
+                            used: mentions(ast, name),
                         },
                     )?;
                     varying_loc += locations(&m.ty.base);
@@ -597,6 +617,7 @@ pub fn reflect<'a>(a: &Arena<'a>, ast: &Ast<'a>) -> R<'a, Reflection<'a>> {
                             (_, true) => super::ir::INTERP_CENTROID,
                             _ => super::ir::INTERP_SMOOTH,
                         },
+                        used: mentions(ast, name),
                     },
                 )?;
                 varying_loc += locations(&ty.base) * count;
@@ -711,6 +732,7 @@ pub fn reflect<'a>(a: &Arena<'a>, ast: &Ast<'a>) -> R<'a, Reflection<'a>> {
     uniforms.extend_from_slice(a, sampler_rows)?;
 
     Ok(Reflection {
+        es3: ast.es3,
         uniforms: uniforms.into_slice(),
         attribs: attribs.into_slice(),
         varyings: varyings.into_slice(),
@@ -718,6 +740,8 @@ pub fn reflect<'a>(a: &Arena<'a>, ast: &Ast<'a>) -> R<'a, Reflection<'a>> {
         uniform_dwords: fit_u16(block_dw, 0, "")?,
         blocks: &[],
         block_members: &[],
+        declared: &[],
+        varying_builtins: VARYING_BUILTINS.map(|(name, _)| mentions(ast, name)),
     })
 }
 
@@ -1019,22 +1043,19 @@ pub fn uniform_decls<'a>(a: &Arena<'a>, ast: &Ast<'a>, stage: super::sema::Stage
 pub struct Interface<'a> {
     pub reflection: Reflection<'a>,
     pub uniforms: &'a [UniformDecl<'a>],
-    ast: Ast<'a>,
+    read: super::lower::Read<'a>,
 }
 
-impl Interface<'_> {
-    /// Whether the shader mentions `name` in an expression after
-    /// preprocessing: a static use (GLSL ES 1.00 Appendix A 7 counts a
-    /// varying only if "statically used in both shaders", and a fragment
-    /// built-in "If referenced in the fragment shader (after
-    /// preprocessing)").
-    pub fn uses(&self, name: &str) -> bool {
-        mentions(&self.ast, name)
+impl<'a> Interface<'a> {
+    /// The stage's IR and its reflection, from the tree read already:
+    /// `lower::compile_to_ir`'s answer.
+    pub fn lowered(&self, a: &Arena<'a>) -> R<'a, super::lower::Lowered<'a>> {
+        self.read.lowered(a, super::MAT_TIMES_VEC_ORDER, false)
     }
 
     /// Parsed as GLSL ES 3.00.
     pub fn es3(&self) -> bool {
-        self.ast.es3
+        self.reflection.es3
     }
 }
 
@@ -1049,20 +1070,16 @@ impl Interface<'_> {
 /// ```
 ///
 /// A varying is taken with the fragment shader's type (the link refuses a
-/// pair whose declarations differ); gl_FrontFacing is a bool, one component.
+/// pair whose declarations differ).
 pub fn packed_varyings<'i>(
-    vs: &'i Interface<'_>,
-    fs: &'i Interface<'_>,
+    vs: &'i Reflection<'_>,
+    fs: &'i Reflection<'_>,
 ) -> impl Iterator<Item = crate::shaderc::packing::Var> + Clone + 'i {
     use crate::shaderc::packing::{Kind, Var};
-    let shared =
-        fs.reflection.varyings.iter().filter(move |f| {
-            fs.uses(f.name) && vs.reflection.varyings.iter().any(|v| v.name == f.name) && vs.uses(f.name)
-        });
-    let builtins = [("gl_FragCoord", Kind::Vec4), ("gl_FrontFacing", Kind::Float), ("gl_PointCoord", Kind::Vec2)];
+    let shared = fs.varyings.iter().filter(move |f| f.used && vs.varyings.iter().any(|v| v.name == f.name && v.used));
     shared
         .map(|f| Var::new(Kind::of_gl_type(u32::from(f.gl_type)).unwrap_or(Kind::Vec4), u32::from(f.count).max(1)))
-        .chain(builtins.into_iter().filter(move |(name, _)| fs.uses(name)).map(|(_, kind)| Var::new(kind, 1)))
+        .chain(VARYING_BUILTINS.iter().zip(fs.varying_builtins).filter(|x| x.1).map(|x| Var::new(x.0 .1, 1)))
 }
 
 /// The varying budget of a GLSL ES 1.00 pair: [`packed_varyings`] packed by
@@ -1074,12 +1091,12 @@ pub fn packed_varyings<'i>(
 /// the inputs apart and keeps flat and smooth values in different rows,
 /// which is not this algorithm, and ES 3.0 work is on hold.
 pub fn varying_budget(
-    vs: &Interface<'_>,
-    fs: &Interface<'_>,
+    vs: &Reflection<'_>,
+    fs: &Reflection<'_>,
     rows: usize,
 ) -> Result<(), crate::shaderc::packing::Unfit> {
     use crate::shaderc::packing::{check_rows, Budget};
-    if vs.es3() || fs.es3() {
+    if vs.es3 || fs.es3 {
         return Ok(());
     }
     check_rows(Budget::Varyings, packed_varyings(vs, fs), rows)
@@ -1090,12 +1107,10 @@ pub fn varying_budget(
 /// not carry: every varying the vertex shader DECLARES (written or not), and
 /// every uniform's declared type.
 pub fn interface<'a>(a: &Arena<'a>, stage: super::sema::Stage, src: &'a str) -> R<'a, Interface<'a>> {
-    let pre = super::pp::preprocess(a, src)?;
-    let ast = super::parser::resolve_io(a, super::parser::parse(a, pre.tokens)?, stage)?;
-    super::sema::check(a, &ast, stage)?;
-    let reflection = reflect(a, &ast)?;
-    let uniforms = uniform_decls(a, &ast, stage)?;
-    Ok(Interface { reflection, uniforms, ast })
+    let mut read = super::lower::read(a, stage, src)?;
+    let uniforms = uniform_decls(a, &read.ast, stage)?;
+    read.reflection.declared = uniforms;
+    Ok(Interface { reflection: read.reflection, uniforms, read })
 }
 
 /// Texture units a stage's samplers can take: bindings 0..15, the size of

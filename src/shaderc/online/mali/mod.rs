@@ -1931,18 +1931,26 @@ fn record<'s>(
     scratch: &Arena<'_>,
     keep: &'static Arena<'static>,
 ) -> Result<super::codegen::Named<'s>, CompileError> {
+    let (mut sh, names) = record_rows(stage, l, at_front_end, sc, scratch, keep)?;
+    record_code(&mut sh, sc, keep)?;
+    Ok((sh, names))
+}
+
+/// [`record`]'s rows of the front end's reflection: the varyings, the
+/// attributes (of `sc`, its attribute records alone) and the uniforms.
+fn record_rows<'s>(
+    stage: u32,
+    l: &super::lower::Lowered<'s>,
+    at_front_end: bool,
+    sc: &StageCode<'_>,
+    scratch: &Arena<'_>,
+    keep: &'static Arena<'static>,
+) -> Result<super::codegen::Named<'s>, CompileError> {
     use super::codegen::{RowKind, RowNames};
     let oom_keep = |_| CompileError::OutOfMemory { which: Which::Keep, left: keep.left() };
     let m = &l.module;
     let mut sh = ShcShader::ZERO;
     let mut names = RowNames::NONE;
-    let dwords = keep.alloc_filled(sc.code.len() * 2, 0u32).map_err(oom_keep)?;
-    for (k, w) in sc.code.iter().enumerate() {
-        dwords[2 * k] = *w as u32;
-        dwords[2 * k + 1] = (*w >> 32) as u32;
-    }
-    sh.usc = dwords.as_ptr();
-    sh.usc_dw = dwords.len() as u32;
     sh.meta_off = crate::shaderc::SHC_NO_META;
     sh.vs_psize_off = crate::shaderc::SHC_NO_PSIZE;
     sh.blend_consts_off = crate::shaderc::SHC_NO_BLEND_CONSTS;
@@ -2059,6 +2067,19 @@ fn record<'s>(
         sh.num_uniforms = u16::try_from(kept.len()).map_err(|_| refused(MaliError::TooManyUniforms))?;
     }
     sh.uniform_dwords = l.reflection.uniform_dwords;
+    Ok((sh, names))
+}
+
+/// [`record`]'s code and [`MaliShader`].
+fn record_code(sh: &mut ShcShader, sc: &StageCode<'_>, keep: &'static Arena<'static>) -> Result<(), CompileError> {
+    let oom_keep = |_| CompileError::OutOfMemory { which: Which::Keep, left: keep.left() };
+    let dwords = keep.alloc_filled(sc.code.len() * 2, 0u32).map_err(oom_keep)?;
+    for (k, w) in sc.code.iter().enumerate() {
+        dwords[2 * k] = *w as u32;
+        dwords[2 * k + 1] = (*w >> 32) as u32;
+    }
+    sh.usc = dwords.as_ptr();
+    sh.usc_dw = dwords.len() as u32;
     let fau = keep.alloc_copy(sc.fau.as_slice()).map_err(oom_keep)?;
     let attributes = keep.alloc_copy(&sc.attributes[..sc.nattr]).map_err(oom_keep)?;
     let varyings = keep.alloc_copy(&sc.varyings[..sc.nvar]).map_err(oom_keep)?;
@@ -2070,7 +2091,7 @@ fn record<'s>(
     /* tagged: a record that has not been through the cache (the cache keeps
      * this pointer beside its own record when it publishes the shader) */
     sh.priv_ = super::backend::codegen_priv(rec.as_ptr() as *const core::ffi::c_void);
-    Ok((sh, names))
+    Ok(())
 }
 
 /// Does a vertex stage read a cube map as the 2D array of its six faces
@@ -2234,13 +2255,9 @@ fn awaiting_record<'s>(
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
     let l = lower_source(stage, glsl, &[], scratch)?;
-    let st = if stage == SHC_STAGE_VERTEX { super::sema::Stage::Vertex } else { super::sema::Stage::Fragment };
-    let src = core::str::from_utf8(glsl).map_err(|_| refused(MaliError::Defect(Defect::IrIndex)))?;
-    let src = scratch.alloc_str(src).map_err(|_| refused(MaliError::OutOfScratch))?;
-    let decls = super::reflect::interface(scratch, st, src).map_err(|_| refused(MaliError::Defect(Defect::IrIndex)))?;
     let mut sc = snir::product::stage_code(stage, &[], fau::Layout::EMPTY);
     sc.info.awaits_program = Some(e);
-    let (sh, names) = record(stage, &l, decls.es3(), &sc, scratch, keep)?;
+    let (sh, names) = record(stage, &l, l.reflection.es3, &sc, scratch, keep)?;
     let blocks = Blocks::of(&l.reflection).named(names);
     Ok((sh, blocks))
 }
@@ -2276,7 +2293,7 @@ fn arch7_record<'s>(
     scratch: &Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
-    let (l, es3) = arch7_lowered(stage, glsl, scratch)?;
+    let l = lower_source(stage, glsl, &[], scratch)?;
     if stage == SHC_STAGE_VERTEX {
         let dead = dead_sides(&l.module, scratch)?;
         let active = |a: &super::reflect::AttribRow<'_>| statically_read(&l.module, dead, a);
@@ -2285,7 +2302,7 @@ fn arch7_record<'s>(
         return Ok((sh, Blocks::of(&l.reflection).named(names)));
     }
     let sc = snir::product::stage_code(stage, &[], fau::Layout::EMPTY);
-    let (sh, names) = record(stage, &l, es3, &sc, scratch, keep)?;
+    let (sh, names) = record(stage, &l, l.reflection.es3, &sc, scratch, keep)?;
     Ok((sh, Blocks::of(&l.reflection).named(names)))
 }
 
@@ -2317,23 +2334,6 @@ fn arch7_mapped_record<'s>(
     Ok((sh, Blocks::of(&l.reflection).named(names).declared_as(declared)))
 }
 
-/// A stage's front end for [`arch7_record`]: the lowering, and whether its
-/// attribute rows keep the front end's locations (an ES 3.00 shader's,
-/// [`record`]).
-#[cfg(any(feature = "host-test", mali_snir))]
-fn arch7_lowered<'s>(
-    stage: u32,
-    glsl: &[u8],
-    scratch: &Arena<'s>,
-) -> Result<(super::lower::Lowered<'s>, bool), CompileError> {
-    let l = lower_source(stage, glsl, &[], scratch)?;
-    let st = if stage == SHC_STAGE_VERTEX { super::sema::Stage::Vertex } else { super::sema::Stage::Fragment };
-    let src = core::str::from_utf8(glsl).map_err(|_| refused(MaliError::Defect(Defect::IrIndex)))?;
-    let src = scratch.alloc_str(src).map_err(|_| refused(MaliError::OutOfScratch))?;
-    let decls = super::reflect::interface(scratch, st, src).map_err(|_| refused(MaliError::Defect(Defect::IrIndex)))?;
-    Ok((l, decls.es3()))
-}
-
 /// Program `src` for the arch-7 GPU `gpu_id` (`mali_codegen::arch7_gpu`),
 /// at glLinkProgram: the Bifrost compile of both stages
 /// (snir/product_bifrost.rs `compile_pair`), kept in `keep`, as the record
@@ -2342,26 +2342,43 @@ fn arch7_lowered<'s>(
 /// with the fragment stage's sampler bindings. Err: the refusal's name,
 /// which fails the link.
 #[cfg(any(feature = "host-test", mali_snir))]
-pub fn compile_arch7_program<'s>(
+pub fn compile_arch7_program(
     src: snir::product::Sources<'_>,
     gpu_id: u32,
-    scratch: &Arena<'s>,
+    link: &mut dyn super::mali_codegen::Arch7Link,
+    scratch: &Arena<'_>,
     keep: &'static Arena<'static>,
-) -> Result<(ShcShader, Blocks<'s>), &'static str> {
+) -> Result<ShcShader, &'static str> {
     #[cfg(any(feature = "host-test", feature = "mali-bifrost"))]
     {
         let name = |e: snir::PassError| match e {
             snir::PassError::Refused { shape, .. } => shape,
             snir::PassError::Mali(e) => e.message(),
         };
-        let p = snir::product_bifrost::compile_pair(src, gpu_id, scratch).map_err(name)?;
-        let kept = p.keep(keep).map_err(|_| "the arch-7 program does not fit the compiler's keep region")?;
         let front = |e: CompileError| match e {
             CompileError::BackEnd(super::codegen::BackEndError::Mali(e)) => e.message(),
             _ => "the front end refuses the fragment shader of the arch-7 program",
         };
-        let (l, _) = arch7_lowered(SHC_STAGE_FRAGMENT, src.fs, scratch).map_err(front)?;
         let mut sc = snir::product::stage_code(SHC_STAGE_FRAGMENT, &[], fau::Layout::EMPTY);
+        /* the record's rows, of what the compile reads of the fragment
+         * source, which goes before the program is there */
+        let mut rows = None;
+        let stop = |shape| snir::PassError::Refused { pass: "the arch-7 program's link", shape };
+        let p = snir::product_bifrost::compile_pair_read(src, gpu_id, scratch, &mut |a, vl, fl| {
+            if !link.rules(a, vl, fl) {
+                return Err(stop("the link's rules"));
+            }
+            let (sh, names) = record_rows(SHC_STAGE_FRAGMENT, fl, false, &sc, a, keep).map_err(|e| stop(front(e)))?;
+            rows = Some(sh);
+            if link.keep(&sh, Blocks::of(&fl.reflection).named(names)) {
+                Ok(())
+            } else {
+                Err(stop("the record's tables"))
+            }
+        })
+        .map_err(name)?;
+        let mut sh = rows.ok_or("the arch-7 link read no source")?;
+        let kept = p.keep(keep).map_err(|_| "the arch-7 program does not fit the compiler's keep region")?;
         sc.info.arch7 = Some(kept);
         let (samplers, cubes) = kept.samplers(false);
         if samplers.len() > sc.samplers.len() {
@@ -2371,12 +2388,12 @@ pub fn compile_arch7_program<'s>(
         sc.nsamplers = samplers.len();
         sc.info.sampler = samplers.first().copied();
         sc.info.cube_samplers = cubes;
-        let (sh, names) = record(SHC_STAGE_FRAGMENT, &l, false, &sc, scratch, keep).map_err(front)?;
-        Ok((sh, Blocks::of(&l.reflection).named(names)))
+        record_code(&mut sh, &sc, keep).map_err(front)?;
+        Ok(sh)
     }
     #[cfg(not(any(feature = "host-test", feature = "mali-bifrost")))]
     {
-        let _ = (src, gpu_id, scratch, keep);
+        let _ = (src, gpu_id, link, scratch, keep);
         Err("this build has no arch-7 compile (feature mali-bifrost)")
     }
 }
@@ -2405,15 +2422,13 @@ pub fn compile_program_stage<'s>(
     let glsl = if stage == SHC_STAGE_VERTEX { src.vs } else { src.fs };
     let front = |_| snir::PassError::Refused { pass: "the product's record", shape: "the front end refuses the stage" };
     let l = lower_source(stage, glsl, &[], scratch).map_err(front)?;
-    let st = if stage == SHC_STAGE_VERTEX { super::sema::Stage::Vertex } else { super::sema::Stage::Fragment };
-    let text = core::str::from_utf8(glsl).map_err(|_| snir::PassError::Mali(MaliError::Defect(Defect::IrIndex)))?;
-    let text = scratch.alloc_str(text).map_err(|_| snir::PassError::Mali(MaliError::OutOfScratch))?;
-    let decls = super::reflect::interface(scratch, st, text)
-        .map_err(|_| snir::PassError::Mali(MaliError::Defect(Defect::IrIndex)))?;
     /* the source's declarations, before a map moves and drops rows */
     let declared = l.reflection.attribs;
     let (l, at_front_end) = match src.map.filter(|_| stage == SHC_STAGE_VERTEX) {
-        None => (l, decls.es3()),
+        None => {
+            let es3 = l.reflection.es3;
+            (l, es3)
+        }
         Some(map) => {
             /* an inactive attribute the map does not name is dropped
              * (snir/product.rs `with_inactive`), and its loads in dead

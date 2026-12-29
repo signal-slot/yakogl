@@ -57,7 +57,8 @@ use super::pipeline::{self, Variant};
 use super::select::{self, FsRecord, VsRecord};
 use super::{mode, PassError, Shader, VarId};
 use crate::shaderc::online::arena::{AVec, Arena};
-use crate::shaderc::online::{codegen, ir, reflect, sema};
+use crate::shaderc::online::lower::Lowered;
+use crate::shaderc::online::{codegen, ir, reflect};
 use crate::shaderc::{ShcAttribMap, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX, SHC_UNIFORM_NO_BLOCK};
 
 type R<T> = Result<T, PassError>;
@@ -95,7 +96,7 @@ pub struct Program<'s> {
 #[inline(never)]
 pub fn owns_alone(stage: u32, glsl: &[u8], scratch: &Arena<'_>) -> bool {
     let Ok(l) = codegen::lower_source_nir(stage, glsl, &[], scratch) else { return false };
-    let Some(fp16) = Fp16::of(stage, glsl, scratch) else { return false };
+    let fp16 = Fp16::of(&l.reflection);
     super::scope::owns(&l.module, &|n: &str| fp16.has(n)).is_ok()
 }
 
@@ -158,7 +159,7 @@ fn compile_in(buf: &mut [u8], src: Sources<'_>, peak: &mut usize) -> R<Runs> {
 fn compile_linked<'a>(a: &'a Arena<'a>, src: Sources<'_>) -> R<Runs> {
     let mut generic = Generic::NONE;
     let mut remapped = false;
-    let mut p = linked::link(a, src, ARCH, 0, &mut |f| {
+    let mut p = linked::link(a, src, ARCH, 0, &mut |_, _, _| Ok(()), &mut |f| {
         generic = generic_slots(&f.pair.layout[..], |location| {
             slot_varying(location, &f.pair.origins, f.placement, f.places, f.vm, f.fm)
         })?;
@@ -520,49 +521,18 @@ fn slot_varying(
 
 /// The mediump and lowp uniforms of a stage (the fp16 storage of
 /// `LowerPrecisionFloat16Uniforms`, as the measures take them:
-/// from_ir_tests.rs `fp16_names`): their names alone, each as its length
-/// in two bytes and its bytes. The stage's parse, which the names are read
-/// from, is given back (a run holds both stages' lists through all its
-/// steps).
-pub(super) struct Fp16<'a> {
-    names: &'a [u8],
-}
+/// from_ir_tests.rs `fp16_names`), of its uniforms as declared.
+#[derive(Clone, Copy)]
+pub(super) struct Fp16<'a>(&'a [reflect::UniformDecl<'a>]);
 
 impl<'a> Fp16<'a> {
-    pub(super) fn of(stage: u32, glsl: &[u8], a: &Arena<'a>) -> Option<Fp16<'a>> {
-        use crate::shaderc::online::ast::Precision;
-        let st = if stage == SHC_STAGE_FRAGMENT { sema::Stage::Fragment } else { sema::Stage::Vertex };
-        let mark = a.used();
-        let src = core::str::from_utf8(glsl).ok()?;
-        let src = a.alloc_str(src).ok()?;
-        let d = reflect::interface(a, st, src).ok()?;
-        let fp16 = |u: &&reflect::UniformDecl<'_>| matches!(u.precision, Precision::Medium | Precision::Low);
-        let bytes = d.uniforms.iter().filter(fp16).map(|u| 2 + u.name.len()).sum();
-        let names = a.alloc_filled(bytes, 0u8).ok()?;
-        let mut at = 0;
-        for u in d.uniforms.iter().filter(fp16) {
-            let n = u.name.len();
-            names[at..at + 2].copy_from_slice(&u16::try_from(n).ok()?.to_le_bytes());
-            names[at + 2..at + 2 + n].copy_from_slice(u.name.as_bytes());
-            at += 2 + n;
-        }
-        // SAFETY: the source's copy and the parse are not read again; the
-        // names were copied out of them.
-        let names = unsafe { a.keep_only(mark, names) };
-        Some(Fp16 { names })
+    pub(super) fn of(r: &reflect::Reflection<'a>) -> Fp16<'a> {
+        Fp16(r.declared)
     }
 
     fn has(&self, name: &str) -> bool {
-        let mut rest = self.names;
-        while let [a, b, tail @ ..] = rest {
-            let n = usize::from(u16::from_le_bytes([*a, *b]));
-            let Some((this, next)) = tail.split_at_checked(n) else { return false };
-            if this == name.as_bytes() {
-                return true;
-            }
-            rest = next;
-        }
-        false
+        use crate::shaderc::online::ast::Precision;
+        self.0.iter().any(|u| u.name == name && matches!(u.precision, Precision::Medium | Precision::Low))
     }
 }
 
@@ -612,12 +582,12 @@ pub(super) fn front<'a>(
     glsl: &[u8],
     map: Option<&ShcAttribMap>,
     a: &'a Arena<'a>,
-) -> R<(ir::Module<'a>, Option<&'a [Option<u8>]>)> {
+) -> R<(Lowered<'a>, Option<&'a [Option<u8>]>)> {
     use crate::shaderc::online::powervr::abi::{matrix_columns, with_attrib_map};
     let l = codegen::lower_source_nir(stage, glsl, &[], a)
         .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses a stage" })?;
     let Some(map) = map.filter(|_| stage == SHC_STAGE_VERTEX) else {
-        return Ok((l.module, None));
+        return Ok((l, None));
     };
     /* the rows alone: the module stays at the source's locations, where
      * a dead alias's load still stands in its dead branch */
@@ -636,7 +606,7 @@ pub(super) fn front<'a>(
             }
         }
     }
-    Ok((l.module, Some(bound)))
+    Ok((l, Some(bound)))
 }
 
 /// A translated stage at the `ssa` point (gl_nir_linker.c:55-66, as

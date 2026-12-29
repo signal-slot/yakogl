@@ -22,6 +22,7 @@ use super::product::{ahead_of_link, at_ssa, at_ssa_keyed, front, precisions, Fp1
 use super::{compact_linked, mode, PassError, Rows, Shader};
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::ir::Module;
+use crate::shaderc::online::lower::Lowered;
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 type R<T> = Result<T, PassError>;
@@ -148,6 +149,9 @@ pub struct Facts<'l, 'a> {
 /// at the arena's top. `mag_switch` is the vertex shader's
 /// ([`at_ssa_keyed`]).
 ///
+/// `read` is shown the two stages as the front end reads them, first: what
+/// else a caller needs of the sources, it takes there.
+///
 /// The vertex shader comes first and runs its passes ahead of the link
 /// ([`ahead_of_link`]), so that the fragment shader's translation, the
 /// deepest step, works above a small shader. `facts` reads what the record
@@ -157,13 +161,18 @@ pub fn link<'a>(
     src: Sources<'_>,
     arch: u32,
     mag_switch: u32,
+    read: &mut dyn FnMut(&Arena<'a>, &Lowered<'a>, &Lowered<'a>) -> R<()>,
     facts: &mut dyn FnMut(Facts<'_, 'a>) -> R<()>,
 ) -> R<Linked<'a>> {
     let mark = a.used();
-    let (vm, bound) = front(SHC_STAGE_VERTEX, src.vs, src.map, a)?;
-    let (fm, _) = front(SHC_STAGE_FRAGMENT, src.fs, None, a)?;
-    let fp16v = Fp16::of(SHC_STAGE_VERTEX, src.vs, a).ok_or_else(|| oom(()))?;
-    let fp16f = Fp16::of(SHC_STAGE_FRAGMENT, src.fs, a).ok_or_else(|| oom(()))?;
+    let (vl, bound) = front(SHC_STAGE_VERTEX, src.vs, src.map, a)?;
+    let (fl, _) = front(SHC_STAGE_FRAGMENT, src.fs, None, a)?;
+    let both = a.used();
+    read(a, &vl, &fl)?;
+    // SAFETY: `read` keeps nothing of the arena.
+    unsafe { a.reset_to(both) };
+    let (fp16v, fp16f) = (Fp16::of(&vl.reflection), Fp16::of(&fl.reflection));
+    let (vm, fm) = (vl.module, fl.module);
     let placement = Placement::of(&vm, &fm, a)?;
     let places: &[Place] = placement.places(&fm, a)?;
     /* the uniform rows and the room of the precision lists come before the

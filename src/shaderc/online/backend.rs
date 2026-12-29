@@ -2340,13 +2340,14 @@ fn link_online(vs: &ShcShader, fs: &mut ShcShader, log: &mut CStrWriter) -> i32 
 /// `row_major`. The instance name may differ. A block only one stage
 /// declares is fine. None when the blocks agree or a source does not parse
 /// (the front end already accepted both, so that is scratch exhaustion).
-fn block_mismatch<'a>(a: &super::arena::Arena<'a>, vsrc: &'a str, fsrc: &'a str) -> Option<&'a str> {
+fn block_mismatch<'a>(a: &super::arena::Arena<'a>, texts: [&[u8]; 2]) -> Option<&'a str> {
     use super::ast::{Ast, BaseType, Expr, Member, TypeSpec};
-    let parse = |src: &'a str| -> Option<Ast<'a>> {
+    let parse = |src: &[u8]| -> Option<Ast<'a>> {
+        let src = a.alloc_str(core::str::from_utf8(src).ok()?).ok()?;
         let pre = super::pp::preprocess(a, src).ok()?;
         super::parser::parse(a, pre.tokens).ok()
     };
-    let (va, fa) = (parse(vsrc)?, parse(fsrc)?);
+    let (va, fa) = (parse(texts[0])?, parse(texts[1])?);
     let len = |ast: &Ast<'_>, t: &TypeSpec<'_>| match t.array_len.map(|e| ast.expr(e)) {
         Some(Expr::IntLit(n)) => Some(*n),
         _ => None,
@@ -2376,9 +2377,202 @@ fn block_mismatch<'a>(a: &super::arena::Arena<'a>, vsrc: &'a str, fsrc: &'a str)
     None
 }
 
+/// The link rules decided from the two sources: the uniforms' types and
+/// precisions, the varyings', the uniform blocks' and the varying budget
+/// ([`link_online`] has them). `vi` and `fi` are the stages' reflections with
+/// the uniforms as declared, of the records `vr` and `fr`, `module` a stage's IR
+/// (None: the scratch ran out, and the table rules still apply), and `fs`
+/// the program's fragment shader. The varyings that shader reads as 0,
+/// whether every varying is affine, and the constants it takes; Err: the
+/// link's return code, with the log written.
+fn link_rules<'a, 'f>(
+    a: &super::arena::Arena<'a>,
+    [vi, fi]: [&super::reflect::Reflection<'a>; 2],
+    [vr, fr]: [&Base; 2],
+    module: &dyn Fn(super::sema::Stage) -> Option<ir::Module<'a>>,
+    fs: &'f ShcShader,
+    log: &mut CStrWriter,
+) -> Result<(ZeroList<'f>, bool, LinkConsts), i32> {
+    use super::sema::Stage;
+    for fu in fi.declared {
+        let Some(vu) = vi.declared.iter().find(|v| v.name == fu.name) else {
+            continue;
+        };
+        if vu.ty != fu.ty {
+            let _ = write!(
+                log,
+                "online shaderc: uniform '{}' has another type or precision in each stage (GLSL ES 1.00 \
+                 sections 4.3.4, 4.5.3): vertex '{}', fragment '{}'",
+                fu.name, vu.ty, fu.ty
+            );
+            return Err(-EINVAL);
+        }
+        if vu.precision != fu.precision && vu.used && fu.used {
+            let _ = write!(
+                log,
+                "online shaderc: uniform '{}' has another precision in each stage (GLSL ES 1.00 section \
+                 4.3.4): vertex {:?}, fragment {:?}",
+                fu.name, vu.precision, fu.precision
+            );
+            return Err(-EINVAL);
+        }
+    }
+
+    /* GLSL ES 3.00 sections 4.3.9 and 4.3.7: a varying keeps its
+     * interpolation qualifier across the stages (`flat` against none is
+     * a mismatch; `smooth` is the default, so it equals none), and a
+     * uniform block of one name is declared alike in both. ES 1.00 has
+     * neither, so only an ES 3.00 pair is looked at. */
+    if vi.es3 && fi.es3 {
+        for fv in fi.varyings {
+            let Some(vv) = vi.varyings.iter().find(|v| v.name == fv.name) else {
+                continue;
+            };
+            if (vv.interp == ir::INTERP_FLAT) != (fv.interp == ir::INTERP_FLAT) {
+                let _ = write!(
+                    log,
+                    "online shaderc: varying '{}' has different interpolation qualifiers in the vertex and \
+                     fragment shaders (GLSL ES 3.00 section 4.3.9)",
+                    fv.name
+                );
+                return Err(-EINVAL);
+            }
+        }
+        let blocks = !vi.blocks.is_empty() && !fi.blocks.is_empty();
+        if let Some(name) = blocks.then(|| block_mismatch(a, [vr.source, fr.source])).flatten() {
+            let _ = write!(
+                log,
+                "online shaderc: uniform block '{name}' is declared differently in the vertex and fragment \
+                 shaders (GLSL ES 3.00 section 4.3.7)"
+            );
+            return Err(-EINVAL);
+        }
+    }
+
+    let mut zero = ZeroList::EMPTY;
+    /* Uses means STATICALLY uses: a load of one of its locations
+     * anywhere in the fragment IR, taken or not. Decided from the IR
+     * the front end gives, because the compiled shader does not keep a
+     * read under a constant false condition (`dead_branch`): dEQP
+     * `linkage.varying_type_mismatch_1` reads its varying only under
+     * `if (false)`. A varying the record lists counts too. */
+    let Some(fl) = module(Stage::Fragment) else {
+        return Ok((ZeroList::EMPTY, false, LinkConsts::NONE));
+    };
+    let statically_read = |name: &str| {
+        fl.inputs
+            .iter()
+            .filter(|d| d.kind == ir::IoKind::Varying && base_name(d.name.as_bytes()) == name.as_bytes())
+            .any(|d| {
+                fl.instrs
+                    .iter()
+                    .any(|op| matches!(op, ir::Op::LoadInput { slot: ir::IoSlot::Varying(l), .. } if *l == d.location))
+            })
+    };
+    let listed = |name: &str| {
+        let mut found = false;
+        each_input(fs, |n| found |= n == name.as_bytes());
+        found
+    };
+    let mut bad: Option<(&str, bool)> = None;
+    for fv in fi.varyings.iter().filter(|v| statically_read(v.name) || listed(v.name)) {
+        match vi.varyings.iter().find(|v| v.name == fv.name) {
+            None => bad = Some((fv.name, true)),
+            Some(vv) if vv.gl_type != fv.gl_type || vv.count != fv.count => bad = Some((fv.name, false)),
+            Some(_) => continue,
+        }
+        break;
+    }
+    if let Some((name, undeclared)) = bad {
+        let _ = write!(
+            log,
+            "online shaderc: fragment varying '{}' is {}; GLSL ES 1.00 section 4.3.5: a varying the \
+             fragment shader uses must be declared by the vertex shader, with the same type",
+            name,
+            if undeclared {
+                "not declared in the vertex shader"
+            } else {
+                "declared with another type in the vertex shader"
+            }
+        );
+        return Err(-EINVAL);
+    }
+    /* The varying budget (GLSL ES 1.00 Appendix A 7), against the
+     * MAX_VARYING_VECTORS the GL reports. Only the sources know the
+     * varyings' types: the compiled tables list components per
+     * location, and a mat2 and a vec2[2] read the same there. */
+    if let Err(unfit) = super::reflect::varying_budget(vi, fi, crate::gl::context::MAX_VARYING_VECTORS) {
+        let _ = write!(log, "online shaderc: link error: {unfit}");
+        return Err(-EINVAL);
+    }
+
+    /* Written means STATICALLY written: some store to one of its
+     * locations anywhere in the vertex IR, taken or not. Decided from
+     * the IR and not from the compiled tables, because the tables differ
+     * by GPU -- the PowerVR lists a declared, unwritten varying as an
+     * output (its register is never written, so the fragment shader
+     * would read whatever was there), the GC7000 omits it. */
+    let Some(vl) = module(Stage::Vertex) else {
+        return Ok((ZeroList::EMPTY, false, LinkConsts::NONE));
+    };
+    /* A constant W (the vertex shader's gl_Position.w, strictly: see
+     * ir::Module::constant_position_w) makes every varying affine: the
+     * fragment shader is then compiled without exact gradients, when it
+     * has any (PowerVR, shaderc::pvr_proj_lod). */
+    #[cfg(feature = "gpu-powervr")]
+    let affine = vl.constant_position_w().is_some() && super::powervr::select::samples_with_plane_gradients(&fl);
+    #[cfg(not(feature = "gpu-powervr"))]
+    let affine = false;
+    /* the constants the program's vertex shader no longer stores
+     * (`pvr_vs_for_fragment`), at the fragment shader's locations */
+    #[cfg(feature = "gpu-powervr")]
+    let consts = pvr_link_consts(vr, &vl, &fl);
+    #[cfg(not(feature = "gpu-powervr"))]
+    let consts = LinkConsts::NONE;
+    let written = |name: &str| {
+        vl.outputs
+            .iter()
+            .filter(|o| o.kind == ir::IoKind::Varying && base_name(o.name.as_bytes()) == name.as_bytes())
+            .any(|o| {
+                vl.instrs.iter().any(
+                    |op| matches!(op, ir::Op::StoreOutput { slot: ir::IoSlot::Varying(l), .. } if *l == o.location),
+                )
+            })
+    };
+    let mut full = false;
+    each_input(fs, |name| {
+        let Some(fv) = fi.varyings.iter().find(|v| v.name.as_bytes() == name) else {
+            return;
+        };
+        /* Declared (checked above) and never written: read as 0. The
+         * list keeps the shader's own copy of the name (the record's),
+         * which outlives this scratch; it is `fv.name`, so UTF-8. */
+        if !written(fv.name) {
+            let Ok(name) = core::str::from_utf8(name) else { return };
+            if !zero.names().contains(&name) && !zero.push(name) {
+                full = true;
+            }
+        }
+    });
+    if full {
+        /* More than the table can hold: leave it to the table rules,
+         * which refuse it by name rather than half-substitute. */
+        return Ok((ZeroList::EMPTY, affine, consts));
+    }
+    Ok((zero, affine, consts))
+}
+
 /// [`link_online`] past the precompiled verdict: the rules decided from the
 /// two sources (the front end runs).
 fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log: &mut CStrWriter) -> i32 {
+    /* an arch-7 Mali: the program compiled for the GPU here, from the two
+     * sources (Mesa's link runs nir_opt_varyings on them, which the
+     * Bifrost compile's pipeline does); its undefs are the varyings the
+     * zero list has elsewhere */
+    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
+    if let Some(gpu) = super::mali_codegen::arch7_gpu() {
+        return arch7_program(vs, vr, fr, gpu, fs, log);
+    }
     /* the V3D's program link reads the two records, not the shaders */
     #[cfg(feature = "gpu-v3d")]
     let _ = vs;
@@ -2386,186 +2580,18 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
     let fs_copy = *fs;
     let verdict = store::with_scratch(|a| -> Result<(ZeroList, bool, LinkConsts), i32> {
         let text = |t: &[u8]| core::str::from_utf8(t).ok().and_then(|s| a.alloc_str(s).ok());
-        let (Some(vsrc), Some(fsrc)) = (text(vsrc), text(fsrc)) else {
-            return Ok((ZeroList::EMPTY, false, LinkConsts::NONE));
-        };
         use super::sema::Stage;
         /* Both sources compiled, so neither can fail here short of running
          * out of scratch -- and then the table rules still apply. */
-        let (Ok(vi), Ok(fi)) =
-            (super::reflect::interface(a, Stage::Vertex, vsrc), super::reflect::interface(a, Stage::Fragment, fsrc))
-        else {
+        let read = |stage, src: &[u8]| super::reflect::interface(a, stage, text(src)?).ok();
+        let (Some(vi), Some(fi)) = (read(Stage::Vertex, vsrc), read(Stage::Fragment, fsrc)) else {
             return Ok((ZeroList::EMPTY, false, LinkConsts::NONE));
         };
-
-        for fu in fi.uniforms {
-            let Some(vu) = vi.uniforms.iter().find(|v| v.name == fu.name) else {
-                continue;
-            };
-            if vu.ty != fu.ty {
-                let _ = write!(
-                    log,
-                    "online shaderc: uniform '{}' has another type or precision in each stage (GLSL ES 1.00 \
-                     sections 4.3.4, 4.5.3): vertex '{}', fragment '{}'",
-                    fu.name, vu.ty, fu.ty
-                );
-                return Err(-EINVAL);
-            }
-            if vu.precision != fu.precision && vu.used && fu.used {
-                let _ = write!(
-                    log,
-                    "online shaderc: uniform '{}' has another precision in each stage (GLSL ES 1.00 section \
-                     4.3.4): vertex {:?}, fragment {:?}",
-                    fu.name, vu.precision, fu.precision
-                );
-                return Err(-EINVAL);
-            }
-        }
-
-        /* GLSL ES 3.00 sections 4.3.9 and 4.3.7: a varying keeps its
-         * interpolation qualifier across the stages (`flat` against none is
-         * a mismatch; `smooth` is the default, so it equals none), and a
-         * uniform block of one name is declared alike in both. ES 1.00 has
-         * neither, so only an ES 3.00 pair is looked at. */
-        if vi.es3() && fi.es3() {
-            for fv in fi.reflection.varyings {
-                let Some(vv) = vi.reflection.varyings.iter().find(|v| v.name == fv.name) else {
-                    continue;
-                };
-                if (vv.interp == ir::INTERP_FLAT) != (fv.interp == ir::INTERP_FLAT) {
-                    let _ = write!(
-                        log,
-                        "online shaderc: varying '{}' has different interpolation qualifiers in the vertex and \
-                         fragment shaders (GLSL ES 3.00 section 4.3.9)",
-                        fv.name
-                    );
-                    return Err(-EINVAL);
-                }
-            }
-            if let Some(name) = block_mismatch(a, vsrc, fsrc) {
-                let _ = write!(
-                    log,
-                    "online shaderc: uniform block '{name}' is declared differently in the vertex and fragment \
-                     shaders (GLSL ES 3.00 section 4.3.7)"
-                );
-                return Err(-EINVAL);
-            }
-        }
-
-        let mut zero = ZeroList::EMPTY;
-        /* Uses means STATICALLY uses: a load of one of its locations
-         * anywhere in the fragment IR, taken or not. Decided from the IR
-         * the front end gives, because the compiled shader does not keep a
-         * read under a constant false condition (`dead_branch`): dEQP
-         * `linkage.varying_type_mismatch_1` reads its varying only under
-         * `if (false)`. A varying the record lists counts too. */
-        let Ok(fl) = super::lower::compile_to_ir(a, Stage::Fragment, fsrc) else {
-            return Ok((ZeroList::EMPTY, false, LinkConsts::NONE));
+        let module = |stage| {
+            let i = if stage == Stage::Vertex { &vi } else { &fi };
+            i.lowered(a).ok().map(|l| l.module)
         };
-        let statically_read = |name: &str| {
-            fl.module
-                .inputs
-                .iter()
-                .filter(|d| d.kind == ir::IoKind::Varying && base_name(d.name.as_bytes()) == name.as_bytes())
-                .any(|d| {
-                    fl.module.instrs.iter().any(
-                        |op| matches!(op, ir::Op::LoadInput { slot: ir::IoSlot::Varying(l), .. } if *l == d.location),
-                    )
-                })
-        };
-        let listed = |name: &str| {
-            let mut found = false;
-            each_input(&fs_copy, |n| found |= n == name.as_bytes());
-            found
-        };
-        let mut bad: Option<(&str, bool)> = None;
-        for fv in fi.reflection.varyings.iter().filter(|v| statically_read(v.name) || listed(v.name)) {
-            match vi.reflection.varyings.iter().find(|v| v.name == fv.name) {
-                None => bad = Some((fv.name, true)),
-                Some(vv) if vv.gl_type != fv.gl_type || vv.count != fv.count => bad = Some((fv.name, false)),
-                Some(_) => continue,
-            }
-            break;
-        }
-        if let Some((name, undeclared)) = bad {
-            let _ = write!(
-                log,
-                "online shaderc: fragment varying '{}' is {}; GLSL ES 1.00 section 4.3.5: a varying the \
-                 fragment shader uses must be declared by the vertex shader, with the same type",
-                name,
-                if undeclared {
-                    "not declared in the vertex shader"
-                } else {
-                    "declared with another type in the vertex shader"
-                }
-            );
-            return Err(-EINVAL);
-        }
-        /* The varying budget (GLSL ES 1.00 Appendix A 7), against the
-         * MAX_VARYING_VECTORS the GL reports. Only the sources know the
-         * varyings' types: the compiled tables list components per
-         * location, and a mat2 and a vec2[2] read the same there. */
-        if let Err(unfit) = super::reflect::varying_budget(&vi, &fi, crate::gl::context::MAX_VARYING_VECTORS) {
-            let _ = write!(log, "online shaderc: link error: {unfit}");
-            return Err(-EINVAL);
-        }
-
-        /* Written means STATICALLY written: some store to one of its
-         * locations anywhere in the vertex IR, taken or not. Decided from
-         * the IR and not from the compiled tables, because the tables differ
-         * by GPU -- the PowerVR lists a declared, unwritten varying as an
-         * output (its register is never written, so the fragment shader
-         * would read whatever was there), the GC7000 omits it. */
-        let Ok(vl) = super::lower::compile_to_ir(a, Stage::Vertex, vsrc) else {
-            return Ok((ZeroList::EMPTY, false, LinkConsts::NONE));
-        };
-        /* A constant W (the vertex shader's gl_Position.w, strictly: see
-         * ir::Module::constant_position_w) makes every varying affine: the
-         * fragment shader is then compiled without exact gradients, when it
-         * has any (PowerVR, shaderc::pvr_proj_lod). */
-        #[cfg(feature = "gpu-powervr")]
-        let affine = vl.module.constant_position_w().is_some()
-            && super::powervr::select::samples_with_plane_gradients(&fl.module);
-        #[cfg(not(feature = "gpu-powervr"))]
-        let affine = false;
-        /* the constants the program's vertex shader no longer stores
-         * (`pvr_vs_for_fragment`), at the fragment shader's locations */
-        #[cfg(feature = "gpu-powervr")]
-        let consts = pvr_link_consts(vr, &vl.module, &fl.module);
-        #[cfg(not(feature = "gpu-powervr"))]
-        let consts = LinkConsts::NONE;
-        let written = |name: &str| {
-            vl.module
-                .outputs
-                .iter()
-                .filter(|o| o.kind == ir::IoKind::Varying && base_name(o.name.as_bytes()) == name.as_bytes())
-                .any(|o| {
-                    vl.module.instrs.iter().any(
-                        |op| matches!(op, ir::Op::StoreOutput { slot: ir::IoSlot::Varying(l), .. } if *l == o.location),
-                    )
-                })
-        };
-        let mut full = false;
-        each_input(&fs_copy, |name| {
-            let Some(fv) = fi.reflection.varyings.iter().find(|v| v.name.as_bytes() == name) else {
-                return;
-            };
-            /* Declared (checked above) and never written: read as 0. The
-             * list keeps the shader's own copy of the name (the record's),
-             * which outlives this scratch; it is `fv.name`, so UTF-8. */
-            if !written(fv.name) {
-                let Ok(name) = core::str::from_utf8(name) else { return };
-                if !zero.names().contains(&name) && !zero.push(name) {
-                    full = true;
-                }
-            }
-        });
-        if full {
-            /* More than the table can hold: leave it to the table rules,
-             * which refuse it by name rather than half-substitute. */
-            return Ok((ZeroList::EMPTY, affine, consts));
-        }
-        Ok((zero, affine, consts))
+        link_rules(a, [&vi.reflection, &fi.reflection], [vr, fr], &module, &fs_copy, log)
     });
     let (zero, affine, consts) = match verdict {
         Some(Ok(z)) => z,
@@ -2582,15 +2608,6 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
     {
         let _ = (affine, consts);
         link_program(vr, fr, &zero, fs, log)
-    }
-    /* an arch-7 Mali: the program compiled for the GPU here, from the two
-     * sources (Mesa's link runs nir_opt_varyings on them, which the
-     * Bifrost compile's pipeline does); the zero list's varyings are its
-     * undefs there */
-    #[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
-    if let Some(gpu) = super::mali_codegen::arch7_gpu() {
-        let _ = (zero, affine, consts);
-        return arch7_program(vs, vr, fr, gpu, fs, log);
     }
     #[cfg(not(feature = "gpu-v3d"))]
     {
@@ -3206,6 +3223,40 @@ fn snir_program_stage(
     }
 }
 
+/// What the arch-7 program's compile asks of the link
+/// ([`super::mali_codegen::Arch7Link`]).
+#[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
+struct Arch7Hooks<'l> {
+    records: [&'l Base; 2],
+    /// The program's fragment shader before the link.
+    fs: ShcShader,
+    log: &'l mut CStrWriter,
+    /// The rules' link error, its log written; 0 when they pass.
+    rc: i32,
+    /// The record's tables in the keep region, once it has them.
+    kept: Option<Result<Kept, CompileError>>,
+}
+
+#[cfg(all(feature = "gpu-mali", any(feature = "host-test", mali_snir)))]
+impl super::mali_codegen::Arch7Link for Arch7Hooks<'_> {
+    fn rules<'a>(
+        &mut self,
+        a: &super::arena::Arena<'a>,
+        vs: &super::lower::Lowered<'a>,
+        fs: &super::lower::Lowered<'a>,
+    ) -> bool {
+        let module = |stage| Some(if stage == super::sema::Stage::Vertex { vs.module } else { fs.module });
+        let r = link_rules(a, [&vs.reflection, &fs.reflection], self.records, &module, &self.fs, self.log);
+        self.rc = r.map_or_else(|rc| rc, |_| 0);
+        self.rc == 0
+    }
+
+    fn keep(&mut self, sh: &ShcShader, b: codegen::Blocks<'_>) -> bool {
+        self.kept = Some(keep_blocks(sh, b, store::keep()));
+        matches!(self.kept, Some(Ok(_)))
+    }
+}
+
 /// The program of `vs` and `fs` for the arch-7 GPU `gpu`, compiled at
 /// glLinkProgram by the Bifrost compile (`MaliCodegen::compile_arch7_program`)
 /// as the record of the program's fragment shader, which replaces `*fs`
@@ -3217,6 +3268,11 @@ fn snir_program_stage(
 /// and freed with the last program that holds it. A refusal of the compile
 /// is the link's, by its name (-ENOTSUP), as a refusal of the Valhall code
 /// generator is on arch 10.
+///
+/// The link rules ([`link_rules`]) are decided on what that compile reads of
+/// the two sources, before it goes on ([`Arch7Hooks`]). A record found in
+/// the cache was published after they passed, and they read the sources
+/// alone, which its key names: they pass again.
 ///
 /// The program of a vertex record of a sampler-state variant
 /// (`Compiled::lod_key`: a draw's, gl/draw.rs `lod_variant_for`) is
@@ -3237,6 +3293,7 @@ fn arch7_program(vs: &ShcShader, vr: &Base, fr: &Base, gpu: u32, fs: &mut ShcSha
             };
             let src = super::mali_codegen::Sources { vs: vr.source, fs: fr.source, map: vr.attrib_map };
             let mut text_kept = None;
+            let mut hooks = Arch7Hooks { records: [vr, fr], fs: *fs, log, rc: 0, kept: None };
             struct Restore(LodKey);
             impl Drop for Restore {
                 fn drop(&mut self) {
@@ -3246,21 +3303,24 @@ fn arch7_program(vs: &ShcShader, vr: &Base, fr: &Base, gpu: u32, fs: &mut ShcSha
             let _restore = Restore(crate::shaderc::set_compile_lod_key(vr.lod_key));
             let built = store::with_scratch(|scratch| {
                 text_kept = compact_into_keep(scratch, glsl);
-                match (super::mali_codegen::codegen().compile_arch7_program)(src, gpu, scratch, store::keep()) {
-                    /* copied out of the scratch while it is still lent */
-                    Ok((sh, b)) => keep_blocks(&sh, b, store::keep()).map(|kept| (sh, kept)).map_err(Err),
-                    Err(why) => Err(Ok(why)),
-                }
+                (super::mali_codegen::codegen().compile_arch7_program)(src, gpu, &mut hooks, scratch, store::keep())
             });
-            let (shader, kept) = match built {
-                Some(Ok(sk)) => sk,
-                Some(Err(Ok(why))) => {
+            let Arch7Hooks { rc, kept, .. } = hooks;
+            let (shader, kept) = match (built, kept) {
+                /* a link error, with the log written */
+                (Some(_), _) if rc != 0 => return rc,
+                (Some(_), Some(Err(e))) => return report(log, SHC_STAGE_FRAGMENT, e),
+                (Some(Ok(sh)), Some(Ok(kept))) => (sh, kept),
+                (Some(Ok(_)), None) => {
+                    let e = super::mali_codegen::MaliError::Defect(super::mali_codegen::Defect::IrIndex);
+                    return report(log, SHC_STAGE_FRAGMENT, CompileError::BackEnd(codegen::BackEndError::Mali(e)));
+                }
+                (Some(Err(why)), _) => {
                     let _ = write!(log, "online shaderc: the arch-7 compile refused the program: {why}");
                     /* a valid program this back end cannot build */
                     return -ENOTSUP;
                 }
-                Some(Err(Err(e))) => return report(log, SHC_STAGE_FRAGMENT, e),
-                None => return report(log, SHC_STAGE_FRAGMENT, CompileError::Reentered),
+                (None, _) => return report(log, SHC_STAGE_FRAGMENT, CompileError::Reentered),
             };
             match publish_as(txn, sha, SHC_STAGE_FRAGMENT, 0, glsl, text_kept, None, facts, shader, kept) {
                 Ok(rec) => rec.shader,
