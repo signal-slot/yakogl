@@ -174,13 +174,20 @@ class _Link:
                 return
 
     def recover(self):
-        """Ends whatever runs and drains; True when the shell answers."""
+        """Ends whatever runs and drains; True when the shell answers.
+
+        The empty line is for the process Ctrl-C ends: when it has not run
+        since (a loaded board, a bridge that passes both on at once), the read
+        it sits in still returns input, at most one line, before the signal
+        takes it. Without the empty line that is the start of the sync line,
+        or all of it."""
         for _ in range(3):
             mark = len(self.con.buf)
             self.con.send(b"\x03")
             left = max(0.0, self.empty_at - time.monotonic())
             self.con.wait([("prompt", _PROMPT, True)], left + PROMPT_S, mark)
             self.drain()
+            self.send(b"\r")
             self.syncs += 1
             mark = self.type(_SYNC.format(n=self.syncs))
             told = re.compile(rb"yk-sync=(%d)\r?\n" % self.syncs)
