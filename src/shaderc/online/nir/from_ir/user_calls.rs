@@ -2582,6 +2582,23 @@ fn map_srcs(op: &mut Op, f: &mut dyn FnMut(&mut Src)) {
     }
 }
 
+/// [`Shader::const_records`].
+#[cfg(any(test, feature = "host-test"))]
+static CONST_RECORDS: [[core::sync::atomic::AtomicUsize; 2]; 2] =
+    [const { [const { core::sync::atomic::AtomicUsize::new(0) }; 2] }; 2];
+
+#[cfg(any(test, feature = "host-test"))]
+impl Shader<'_, '_> {
+    /// What the list of `const_temp` records ([`Tx::consts`]) took in the
+    /// last translation of each stage (the vertex shader's, the fragment
+    /// shader's): the bytes of its buffer, which never shrinks, and the
+    /// records left in it at the walk's end. For the test that bounds it
+    /// (tests/mali_snir_arena_consts.rs).
+    pub fn const_records() -> &'static [[core::sync::atomic::AtomicUsize; 2]; 2] {
+        &CONST_RECORDS
+    }
+}
+
 impl<'a> Tx<'_, '_, '_, 'a> {
     /// `main`'s body, with `nir_lower_returns`' variable of it when a
     /// return before its end needs one ([`Tx::main_return_flag`] stores
@@ -2596,6 +2613,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// `return = false` at the top of the impl (nir_lower_returns.c
     /// :220-224), ahead of the initializers, which are there already.
     pub(super) fn main_return_flag(&mut self) -> Result<(), PassError> {
+        #[cfg(any(test, feature = "host-test"))]
+        self.record_const_records();
         if self.ret_flags.as_slice().is_empty() {
             return Ok(());
         }
@@ -2639,6 +2658,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             Cursor::BeforeBlock(b) => self.b.sh.cf(self.b.sh.block(b).cf).prev,
             _ => CfId::NONE,
         };
+        let consts_lo = self.consts.len();
         let outer = self.region;
         self.region = body + 1;
         let r = self.walk(list);
@@ -2651,6 +2671,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let at = self.moved(top, before);
         self.b.cursor = at;
         self.initializers_of(body + 1)?;
+        self.drop_consts(consts_lo, body + 1);
         /* against `at`, not `top`: a body that also ends with an `if` or a
          * loop leaves `after` at `top`, behind the split */
         if after != at {
@@ -2669,6 +2690,38 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
         }
         Ok(())
+    }
+
+    /// The body of the function `region` is finished, its initializers
+    /// stored: its `const_temp` records, those of [`Tx::consts`] from `lo`
+    /// on, are dropped, and the next body's take their room.
+    ///
+    /// A record made while the body was walked has the function it was made
+    /// in (`Tx::const_temp`, the list's one push): this one, or a call's
+    /// inside it, whose own end dropped it already. Only that function's
+    /// [`Tx::initializers_of`] reads it, and no place in the list outlives
+    /// that call of it. The one count kept over a body is
+    /// [`Tx::wrapper_consts`], of the global instructions' records, which
+    /// `main` makes and reads: a list no longer than that is left alone.
+    fn drop_consts(&mut self, lo: usize, region: u32) {
+        if lo < self.wrapper_consts {
+            return;
+        }
+        debug_assert!(
+            self.consts.as_slice().iter().skip(lo).all(|c| c.region == region),
+            "a finished call's constants hold another function's"
+        );
+        self.consts.truncate(lo);
+    }
+
+    /// [`Shader::const_records`] of this translation, whose walk is over.
+    #[cfg(any(test, feature = "host-test"))]
+    fn record_const_records(&self) {
+        let stage = usize::from(self.m.stage == SHC_STAGE_FRAGMENT);
+        let bytes = self.consts.raw().1 * size_of::<Const>();
+        for (to, x) in CONST_RECORDS[stage].iter().zip([bytes, self.consts.len()]) {
+            to.store(x, core::sync::atomic::Ordering::Relaxed);
+        }
     }
 
     /// A piece starts here: the call `call` of `main`'s
