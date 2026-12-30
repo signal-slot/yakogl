@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-mp2-glmark2-2670d722-mode-ring-before: one line per scene, read from console.txt by tools/cts/slices.py cases; detail: us a frame in the GL calls (gl) and in the swap, which holds the present (swap), centre probe and crc16 of console.txt, by-eye verdict of the NanoKVM frames of the HDMI output. The score of these three scenes is not listed: it is not a default-list score
+case	status	value	detail
+glmark2 [build] use-vbo=true	Pass	61.147	493 frames; gl 65 us, swap 61051 us; centre a3a3a3, crc16 0d9a; by eye: picture right, tearing seen: horse whole, smooth grey shading, no stray vertices; one of its three KVM frames has a horizontal step of 8 pixels through the lower hoof at row 939, the rows below it from another frame; KVM frames 17:18:44Z, 17:18:44Z, 17:19:10Z
+glmark2 [shading] shading=gouraud	Pass	61.148	492 frames; gl 68 us, swap 61043 us; centre 0000c7, crc16 3fa6; by eye: ok: blue cat on black, whole, smooth gouraud shading; no step in its two KVM frames, which does not exclude tearing between them; KVM frames 17:19:40Z, 17:19:40Z
+glmark2 [texture] texture-filter=nearest	Pass	60.992	493 frames; gl 80 us, swap 60880 us; centre 31302e, crc16 5144; by eye: picture right, tearing seen: wooden crate, texture sharp and undistorted; one of its three KVM frames is cut across the whole crate at row 596, the part below it from another frame, turned by a different angle; KVM frames 17:19:10Z, 17:19:10Z, 17:19:40Z
