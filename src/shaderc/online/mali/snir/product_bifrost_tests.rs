@@ -15,7 +15,6 @@
 extern crate std;
 use std::format;
 use std::string::String;
-use std::string::ToString;
 use std::vec;
 use std::vec::Vec;
 
@@ -649,7 +648,7 @@ fn es3_integer_shapes_not_modelled_are_refused_by_name() {
             "#version 300 es\nprecision highp float; precision highp int; in vec4 v; uniform int u; \
              layout(location = 0) out vec4 o; void main() {{ int i = int(v.x); o = vec4({e}); }}"
         );
-        let got = compile(vs, &fs).map(|_| ()).map_err(|e| e.to_string());
+        let got = compile(vs, &fs).map(|_| ());
         assert!(matches!(&got, Err(g) if g.contains(want)), "{e}: {got:?}");
     }
 }
