@@ -632,6 +632,41 @@ pub struct Block<'a> {
     pub line: u32,
 }
 
+/// How many operators [`Spine`] finds in one walk down from the top.
+const SPINE_RUN: usize = 8;
+
+/// The operators of [`Ast::spine`], the lowest first. It keeps no list: the
+/// next few are found by another walk from the top.
+pub struct Spine {
+    top: ExprId,
+    /// The operators not in `buf` yet: this many, from the top down.
+    left: u32,
+    buf: [ExprId; SPINE_RUN],
+    n: usize,
+}
+
+impl Spine {
+    /// The next operator up.
+    pub fn next(&mut self, ast: &Ast<'_>) -> Option<ExprId> {
+        if self.n == 0 {
+            let above = self.left.saturating_sub(SPINE_RUN as u32);
+            let mut x = self.top;
+            for k in 0..self.left {
+                if k >= above {
+                    self.buf[self.n] = x;
+                    self.n += 1;
+                }
+                if let Expr::Binary(_, l, _) = *ast.expr(x) {
+                    x = l;
+                }
+            }
+            self.left = above;
+        }
+        self.n = self.n.checked_sub(1)?;
+        Some(self.buf[self.n])
+    }
+}
+
 impl<'a> Ast<'a> {
     pub fn expr(&self, id: ExprId) -> &Expr<'a> {
         &self.exprs[id.0 as usize]
@@ -669,6 +704,27 @@ impl<'a> Ast<'a> {
 
     pub fn stmts_of(&self, r: Range) -> impl Iterator<Item = &Stmt> {
         self.stmt_ids[r.indices()].iter().map(|id| self.stmt(*id))
+    }
+
+    /// The binary operators down the left side of `e`, for a walk that takes
+    /// them from the lowest up instead of calling itself for each: the
+    /// grammar nests `a + b + c + ...` to the left without a limit, and a
+    /// stack does not grow without one. What nests otherwise -- a right
+    /// operand, an argument, a unary operator, a swizzle -- the parser bounds
+    /// (`parser::MAX_NEST`), so such a walk's own depth is bounded too.
+    ///
+    /// `on` says whether a binary operator is one of them; the first that is
+    /// not ends the list.
+    pub fn spine(&self, e: ExprId, on: impl Fn(ExprId) -> bool) -> Spine {
+        let (mut left, mut x) = (0, e);
+        while let Expr::Binary(_, l, _) = *self.expr(x) {
+            if !on(x) {
+                break;
+            }
+            left += 1;
+            x = l;
+        }
+        Spine { top: e, left, buf: [e; SPINE_RUN], n: 0 }
     }
 
     pub fn args_of(&self, r: Range) -> impl Iterator<Item = &Expr<'a>> {

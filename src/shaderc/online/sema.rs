@@ -234,6 +234,7 @@ pub fn check<'a>(a: &Arena<'a>, ast: &Ast<'a>, stage: Stage) -> R<'a, ExprTypes<
         sampler_defaults: AVec::new(),
         returns: None,
         types,
+        ready: None,
     };
     s.unit()?;
     Ok(ExprTypes(s.types))
@@ -285,6 +286,9 @@ struct Sema<'x, 'a> {
     /// Filled by [`Sema::expr`], one entry per expression in the AST. See
     /// [`ExprTypes`] for why the checker keeps this rather than discarding it.
     types: &'a mut [Type<'a>],
+    /// The left operand of the operator [`Sema::expr`] is about to check,
+    /// checked already.
+    ready: Option<(ExprId, Val<'a>)>,
 }
 
 impl<'a> Sema<'_, 'a> {
@@ -1314,7 +1318,27 @@ impl<'a> Sema<'_, 'a> {
     /// The recording is here, in the one place every expression passes
     /// through, rather than at each `Ok` inside: a path added later cannot
     /// forget to do it.
+    ///
+    /// A chain of binary operators is checked from its lowest up
+    /// ([`Ast::spine`]): an operator asks for its left operand first, and
+    /// finds it in [`Sema::ready`].
     fn expr(&mut self, id: ExprId) -> R<'a, Val<'a>> {
+        if let Some((_, v)) = self.ready.take_if(|r| r.0 == id) {
+            return Ok(v);
+        }
+        let ast = self.ast;
+        let mut spine = ast.spine(id, |_| true);
+        while let Some(x) = spine.next(ast) {
+            let v = self.expr_recorded(x)?;
+            if x == id {
+                return Ok(v);
+            }
+            self.ready = Some((x, v));
+        }
+        self.expr_recorded(id)
+    }
+
+    fn expr_recorded(&mut self, id: ExprId) -> R<'a, Val<'a>> {
         let v = self.expr_kind(id)?;
         if let Some(slot) = self.types.get_mut(id.0 as usize) {
             *slot = v.ty;
@@ -2247,7 +2271,14 @@ impl<'a> Sema<'_, 'a> {
     /// Everything else is not, and the interesting cases are the ones that
     /// LOOK constant: a uniform is fixed for a draw but not at compile time,
     /// and a `const` parameter is read-only but arrives at run time.
-    fn const_expr(&self, e: ExprId) -> bool {
+    fn const_expr(&self, mut e: ExprId) -> bool {
+        /* a chain of operators nests to the left without a limit */
+        while let Expr::Binary(_, l, r) = *self.ast.expr(e) {
+            if !self.const_expr(r) {
+                return false;
+            }
+            e = l;
+        }
         match *self.ast.expr(e) {
             Expr::IntLit(_) | Expr::UintLit(_) | Expr::FloatLit(_) | Expr::BoolLit(_) => true,
             /* ES 3.00 section 5.10: an array constructor whose arguments are

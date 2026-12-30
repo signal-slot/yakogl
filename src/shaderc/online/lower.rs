@@ -511,6 +511,14 @@ enum Ret {
 /// target must refuse rather than exhaust its arena.
 const MAX_INLINE_DEPTH: u32 = 16;
 
+/// How deep the lowering of an expression goes, the bodies of the calls it
+/// is in counted: a level of [`Lower::value`] is one, between one and two
+/// KiB of stack.
+const MAX_VALUE_NEST: u32 = 96;
+
+/// What an inlined call counts for beside its own level, by its frames.
+const CALL_NEST: u32 = 3;
+
 /// A compiler that runs on the target refuses, it does not panic.
 ///
 /// Since 2026-09-23 a struct or array result is filled in place by every
@@ -1137,6 +1145,9 @@ fn lower_ordered<'a>(
         wide_outer: None,
         mesa_wide: false,
         held: None,
+        ready: None,
+        ready_columns: None,
+        nest: 0,
         origins,
         aggregates: AVec::new(),
         origin: AVec::new(),
@@ -1333,6 +1344,13 @@ struct Lower<'x, 'a> {
     /// The destination of a compound assignment and its value, read before
     /// its right side is evaluated ([`Lower::value`]).
     held: Option<(ExprId, Src)>,
+    /// The left operand of the operator [`Lower::value`] is about to lower,
+    /// lowered already.
+    ready: Option<(ExprId, Src)>,
+    /// The same for [`Lower::matrix_value`].
+    ready_columns: Option<(ExprId, [Src; 4])>,
+    /// How deep [`Lower::value`] and [`Lower::matrix_value`] are.
+    nest: u32,
     /// The caller asked for the origin table ([`ir::Module::origin`]).
     origins: bool,
     /// The types of the locals of several slots when [`Lower::origins`],
@@ -2281,7 +2299,7 @@ impl<'a> Lower<'_, 'a> {
         let mut declared: Option<i64> = None;
         if let Some(e) = expr {
             let mut writes: AVec<'a, ir::LocalId> = AVec::new();
-            self.collect_writes(e, &mut writes, 0)?;
+            self.collect_writes(e, &mut writes)?;
             self.plan_indices(e, e, writes.as_slice(), false, 0)?;
             self.plan_sets(e, e, writes.as_slice(), &mut sets, false, 0)?;
             if target.is_some() {
@@ -2386,10 +2404,14 @@ impl<'a> Lower<'_, 'a> {
         }
     }
 
-    /// The tracked locals `e` assigns or steps, anywhere in it.
-    fn collect_writes(&self, e: ExprId, acc: &mut AVec<'a, ir::LocalId>, depth: u32) -> R<'a, ()> {
-        if depth > 64 {
-            return Ok(());
+    /// The tracked locals `e` assigns or steps, anywhere in it: none may be
+    /// left out, or a value that is written stays known.
+    fn collect_writes(&self, mut e: ExprId, acc: &mut AVec<'a, ir::LocalId>) -> R<'a, ()> {
+        /* a chain of operators nests to the left without a limit; the
+         * parser bounds the rest */
+        while let Expr::Binary(_, l, r) = *self.ast.expr(e) {
+            self.collect_writes(r, acc)?;
+            e = l;
         }
         let target = match *self.ast.expr(e) {
             Expr::Assign(_, lhs, _) => Some(lhs),
@@ -2406,14 +2428,14 @@ impl<'a> Lower<'_, 'a> {
         match *self.ast.expr(e) {
             Expr::Call { args, .. } | Expr::ArrayCtor { args, .. } => {
                 for i in args.indices() {
-                    self.collect_writes(self.ast.expr_ids[i], acc, depth + 1)?;
+                    self.collect_writes(self.ast.expr_ids[i], acc)?;
                 }
             }
             _ => {
                 let mut c = [ExprId(0); 3];
                 let n = self.expr_children(e, &mut c);
                 for &x in &c[..n] {
-                    self.collect_writes(x, acc, depth + 1)?;
+                    self.collect_writes(x, acc)?;
                 }
             }
         }
@@ -3834,8 +3856,50 @@ impl<'a> Lower<'_, 'a> {
 
     /// Lower `e`, appending the instructions that produce it, and give the
     /// operand that reads the result.
+    ///
+    /// A chain of binary operators is lowered from its lowest up
+    /// ([`Ast::spine`]): an operator lowers its left operand first, and
+    /// finds it `ready`.
     fn value(&mut self, e: ExprId, want: u8, out: &mut AVec<'a, Node>) -> R<'a, Src> {
-        self.at(e, |s| s.value_at(e, want, out))
+        if let Some((_, v)) = self.ready.take_if(|r| r.0 == e) {
+            return Ok(v);
+        }
+        self.deeper(1)?;
+        let ast = self.ast;
+        let mut spine = ast.spine(e, |x| self.left_first(x));
+        let v = loop {
+            let x = spine.next(ast).unwrap_or(e);
+            let v = self.at(x, |s| s.value_at(x, want, out))?;
+            if x == e {
+                break v;
+            }
+            self.ready = Some((x, v));
+        };
+        self.nest -= 1;
+        Ok(v)
+    }
+
+    /// `levels` down in the lowering of an expression. The
+    /// parser bounds an expression ([`parser::MAX_NEST`]); an inlined body
+    /// adds its own, and so does a chain that is not lowered from the left.
+    fn deeper(&mut self, levels: u32) -> R<'a, ()> {
+        if self.nest + levels > MAX_VALUE_NEST {
+            return Err(self.err("", "nested too deeply"));
+        }
+        self.nest += levels;
+        Ok(())
+    }
+
+    /// `x` is a binary operator [`Lower::value`] lowers by lowering its left
+    /// operand before anything else.
+    fn left_first(&self, x: ExprId) -> bool {
+        let Expr::Binary(op, l, r) = *self.ast.expr(x) else { return false };
+        let plain = |e: ExprId| {
+            let t = self.types.of(e);
+            !t.is_unknown() && !t.is_array() && !matches!(t.base, BaseType::Mat(..) | BaseType::Struct(_))
+        };
+        /* `short_circuit` makes its slot first */
+        plain(l) && plain(r) && !(matches!(op, BinOp::AndAnd | BinOp::OrOr) && self.has_side_effects(r, 0))
     }
 
     /// [`Lower::value`] under `e`'s [`Prec`].
@@ -5343,6 +5407,21 @@ impl<'a> Lower<'_, 'a> {
     /// survive a branch, which means a slot and a join, and that is its own
     /// change rather than a special case here.
     fn inline(
+        &mut self,
+        name: &'a str,
+        f: (Range, StmtId, ir::ScalarType, DeclId),
+        args: Range,
+        want: Want<'a>,
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, Ret> {
+        self.deeper(CALL_NEST)?;
+        let r = self.inline_call(name, f, args, want, out)?;
+        self.nest -= CALL_NEST;
+        Ok(r)
+    }
+
+    /// [`Lower::inline`] one level down.
+    fn inline_call(
         &mut self,
         name: &'a str,
         f: (Range, StmtId, ir::ScalarType, DeclId),
@@ -8013,13 +8092,15 @@ impl<'a> Lower<'_, 'a> {
     /// Mesa 26.2.1), two matrix-vector sums and no matrix product. Measured
     /// on the Mali shim reference tools/mali/testdata/vsfma_chain.expect.json
     /// (`projection * modelview * v`: `modelview`'s columns read first).
-    fn mat_times_lowered(&mut self, m: ExprId, vec: Src, n: u8, out: &mut AVec<'a, Node>) -> R<'a, Src> {
+    fn mat_times_lowered(&mut self, mut m: ExprId, mut vec: Src, mut n: u8, out: &mut AVec<'a, Node>) -> R<'a, Src> {
         if self.mat_order == ir::MatOrder::MesaGlsl {
-            if let Expr::Binary(BinOp::Mul, a, b) = *self.ast.expr(m) {
-                if let (BaseType::Mat(ca, _), BaseType::Mat(cb, _)) = (self.types.of(a).base, self.types.of(b).base) {
-                    let bv = self.mat_times_lowered(b, vec, cb, out)?;
-                    return self.mat_times_lowered(a, bv, ca, out);
-                }
+            while let Expr::Binary(BinOp::Mul, a, b) = *self.ast.expr(m) {
+                let (BaseType::Mat(ca, _), BaseType::Mat(cb, _)) = (self.types.of(a).base, self.types.of(b).base)
+                else {
+                    break;
+                };
+                vec = self.mat_times_lowered(b, vec, cb, out)?;
+                (m, n) = (a, ca);
             }
         }
         self.mat_times_column(m, vec, n, out)
@@ -8112,8 +8193,34 @@ impl<'a> Lower<'_, 'a> {
     /// multiplied, instead of only being read from a name.
     ///
     /// Only the first `n` entries are meaningful.
+    ///
+    /// A chain of them from its lowest up, as [`Lower::value`].
     fn matrix_value(&mut self, m: ExprId, n: u8, out: &mut AVec<'a, Node>) -> R<'a, [Src; 4]> {
-        self.at(m, |s| s.matrix_value_at(m, n, out))
+        if let Some((_, cols)) = self.ready_columns.take_if(|r| r.0 == m) {
+            return Ok(cols);
+        }
+        self.deeper(1)?;
+        let ast = self.ast;
+        let mut spine = ast.spine(m, |x| self.left_columns_first(x));
+        let cols = loop {
+            let x = spine.next(ast).unwrap_or(m);
+            let cols = self.at(x, |s| s.matrix_value_at(x, n, out))?;
+            if x == m {
+                break cols;
+            }
+            self.ready_columns = Some((x, cols));
+        };
+        self.nest -= 1;
+        Ok(cols)
+    }
+
+    /// `x` is a binary operator [`Lower::matrix_binary`] lowers by lowering
+    /// the columns of its left operand before anything else: every one with
+    /// a matrix there but the matrix product.
+    fn left_columns_first(&self, x: ExprId) -> bool {
+        let Expr::Binary(op, l, r) = *self.ast.expr(x) else { return false };
+        let mat = |e: ExprId| matches!(self.types.of(e).base, BaseType::Mat(..)) && !self.types.of(e).is_array();
+        matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div) && mat(l) && !(op == BinOp::Mul && mat(r))
     }
 
     /// [`Lower::matrix_value`] under `m`'s [`Prec`].

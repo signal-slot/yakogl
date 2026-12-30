@@ -544,7 +544,7 @@ fn rewritten<'r, 'a>(
         m = x;
     }
     (m, user) = unsafe { keep_module(m, user, mark, arena) }?;
-    glsl_const::reassociation(&m, glsl_const::evaluate_grafted(&m, arena)?)?;
+    glsl_const::reassociation(&m, glsl_const::evaluate_grafted(&m, arena)?, arena)?;
     (m, user) = unsafe { keep_module(m, user, mark, arena) }?;
     /* in the class every float is highp: a fragment shader is a highp one */
     /* a store to a call's `param` or `return_tmp` is the call's argument

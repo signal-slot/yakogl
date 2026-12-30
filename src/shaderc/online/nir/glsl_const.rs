@@ -1611,7 +1611,8 @@ pub(super) fn initializer(m: &Module<'_>, k: &[K], v: ValueId) -> Result<Option<
 /// Integer sums and products too: `glsl::passes_nir` moves their literals
 /// as well (`Tree::reassoc_op`), and [`reassociated_int`] has made their
 /// exact constant expressions literals before this runs.
-pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
+pub(super) fn reassociation(m: &Module<'_>, k: &[K], a: &Arena<'_>) -> Result<(), PassError> {
+    let mut unread = Unread::new(m, a)?;
     let tree = |v: ValueId| match m.def(v) {
         Some(&Op::Alu(a @ (AluOp::Fadd | AluOp::Fmul | AluOp::Iadd | AluOp::Imul), s))
             if m.origin_of(v) == Some(Origin::Plain) =>
@@ -1624,7 +1625,7 @@ pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
     let literal = |v: ValueId| matches!(m.def(v), Some(Op::ConstF32(_) | Op::ConstI32(_)));
     for i in 0..m.instrs.len() {
         let Some((a, s)) = tree(ValueId(i as u32)) else { continue };
-        if unread_tree(m, ValueId(i as u32)) {
+        if unread.has(ValueId(i as u32)) {
             continue;
         }
         let c = [konst(s[0].val), konst(s[1].val)];
@@ -1704,34 +1705,75 @@ pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
     Ok(())
 }
 
-/// The tree `v` is in has a root nothing reads: an expression statement
-/// (or a comma's left operand), of which ast_to_hir makes no instruction
-/// (ast_to_hir.cpp:2206-2242, :2357-2358), so no GLSL pass sees it and
-/// nothing of it is made (from_ir/statements.rs `dropped`).
-fn unread_tree(m: &Module<'_>, v: ValueId) -> bool {
-    let mut x = v;
-    for _ in 0..m.instrs.len() {
-        let mut readers = 0u32;
-        let mut alu = None;
+/// Which values are in a tree whose root nothing reads: an expression
+/// statement (or a comma's left operand), of which ast_to_hir makes no
+/// instruction (ast_to_hir.cpp:2206-2242, :2357-2358), so no GLSL pass sees
+/// it and nothing of it is made (from_ir/statements.rs `dropped`).
+///
+/// One walk over the module notes each value's reader, and a question
+/// climbs from reader to reader to the root. What it finds there is noted
+/// on the way, so all the questions together climb each value once: asked
+/// by a search of the module at each step, a sum of n terms took n * n * n
+/// steps (69 s for 1,024 terms).
+struct Unread<'a> {
+    /// Of each value: [`Unread::ROOT`], [`Unread::READ`], or the ALU
+    /// instruction that alone reads it, plus one.
+    reader: &'a mut [u32],
+}
+
+impl<'a> Unread<'a> {
+    /// Nothing reads it.
+    const ROOT: u32 = 0;
+    /// Something else than one ALU instruction reads it, or its tree's
+    /// root.
+    const READ: u32 = u32::MAX;
+
+    fn new(m: &Module<'_>, a: &Arena<'a>) -> Result<Unread<'a>, PassError> {
+        let reader =
+            a.alloc_filled(m.instrs.len(), Self::ROOT).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
         for (i, op) in m.instrs.iter().enumerate() {
-            let mut here = 0u32;
-            op.for_each_src(|s| here += u32::from(s.val == x));
-            if here > 0 {
-                readers += 1;
-                alu = matches!(op, Op::Alu(..)).then_some(ValueId(i as u32));
+            let me = if matches!(op, Op::Alu(..)) { i as u32 + 1 } else { Self::READ };
+            op.for_each_src(|s| {
+                if let Some(r) = reader.get_mut(s.val.0 as usize) {
+                    *r = if *r == Self::ROOT || *r == me { me } else { Self::READ };
+                }
+            });
+        }
+        for nd in m.nodes {
+            if let crate::shaderc::online::ir::Node::If { cond, .. } = *nd {
+                if let Some(r) = reader.get_mut(cond.val.0 as usize) {
+                    *r = Self::READ;
+                }
             }
         }
-        let read_by_node = m.nodes.iter().any(|nd| match *nd {
-            crate::shaderc::online::ir::Node::If { cond, .. } => cond.val == x,
-            _ => false,
-        });
-        match (readers, alu) {
-            (0, _) if !read_by_node => return true,
-            (1, Some(p)) if !read_by_node => x = p,
-            _ => return false,
-        }
+        Ok(Unread { reader })
     }
-    false
+
+    /// The tree `v` is in has a root nothing reads.
+    fn has(&mut self, v: ValueId) -> bool {
+        let climb = |r: &[u32], x: u32| r.get(x as usize).copied().unwrap_or(Self::READ);
+        let (mut x, mut end) = (v.0, Self::READ);
+        for _ in 0..self.reader.len() {
+            end = climb(self.reader, x);
+            if end == Self::ROOT || end == Self::READ {
+                break;
+            }
+            x = end - 1;
+        }
+        if end != Self::ROOT {
+            /* a ring of values, if there were one, has no root */
+            end = Self::READ;
+        }
+        let mut x = v.0;
+        while let Some(r) = self.reader.get_mut(x as usize) {
+            let next = core::mem::replace(r, end);
+            if next == Self::ROOT || next == Self::READ {
+                break;
+            }
+            x = next - 1;
+        }
+        end == Self::ROOT
+    }
 }
 
 /// The module with each constant expression that GLSL's
