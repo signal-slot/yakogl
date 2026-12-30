@@ -195,9 +195,10 @@ Built (host only; nothing here has run on the GPU):
    RGBA8_SNORM, RGBA8UI/I, RGBA16UI/I and R32I/UI, RG32I/UI (section 2), in dEQP case-count
    order (the 16- and 8-bit integer formats first, about 205 mustpass cases
    each in `texture.format` + `texture.specification`; snorm 101; RGB10_A2UI,
-   R11F_G11F_B10F, RGB9_E5 and RGB10_A2 about 25 each). A 16-bit integer
-   texture has 8-byte texels and is sampled from the page-aligned tiled copy
-   as RGBA16F is (`tiled_copy.rs` `wide_texels`, by size).
+   R11F_G11F_B10F, RGB9_E5 and RGB10_A2 about 25 each). An RGBA16UI or
+   RGBA16I texture has 8-byte texels and is stored as RGBA16F is: one TILED
+   resource with a page-aligned base, which the texture unit samples, with no
+   linear copy (`src/vivante/owned.rs` `layout_of`, `WIDE_BASE_ALIGN`).
 2. Integer look-ups select (section 3).
 
 **In `GC_SAMPLED_TEXFMTS`** (`src/core/backend.rs`): the eight classes above and

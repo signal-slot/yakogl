@@ -8,9 +8,9 @@
 //!   for the four classes (`format_words`: EXT_R32I 0x23 for R32, EXT_G32R32I
 //!   0x24 for RG32, both read out of the rnndb header by name, no CONFIG2
 //!   sign bit for 32-bit channels, `etnaviv_texture_desc.c:187-189`, no
-//!   INT_FILTER, linear or tiled addressing as given) and the copy a texel
-//!   size picks: an RG32 texel is 8 bytes and is taken by `wide_texels`
-//!   (a page-aligned 4x4-tiled copy) as RGBA16F's is; an R32 texel is 4.
+//!   INT_FILTER, linear or tiled addressing as given) and the texel size of
+//!   the owned storage: an RG32 texel is 8 bytes as RGBA16F's is, an R32
+//!   texel 4.
 //! - The upload tests go through the GL API on the stand-in OSAL: upload,
 //!   draw an `isampler2D` / `usampler2D` look-up, and read the descriptor and
 //!   the texels out of the submitted stream: with owned storage on, both
@@ -45,7 +45,6 @@ use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::owned;
 use yakogl::vivante::regs::*;
-use yakogl::vivante::tex_geom::copy_bpp;
 use yakogl::vivante::texture::{format_words, gc_texfmt, is_wide128};
 use yakogl::vivante::tiled_texels::tiled_offset;
 
@@ -129,16 +128,17 @@ fn the_gl_swizzle_composes_with_the_identity() {
     }
 }
 
-/// An RG32 texel is 8 bytes, the size owned storage takes as RGBA16F's
-/// (src/vivante/owned.rs): the stored texel is the texel. An R32 texel is 4
-/// bytes and stays in the GL core's linear storage for its size.
+/// An RG32 texel is 8 bytes, as RGBA16F's, and an R32 one is 4: the owned
+/// storage (src/vivante/owned.rs) keeps either as it is.
 #[test]
 fn an_rg32_texel_is_an_eight_byte_wide_texel_and_an_r32_one_is_not() {
+    let plane_bpp =
+        |format| owned::layout_of(GLES_TEXTYPE_2D, format, 8, 4, 1, 1).expect("an owned layout").plane_bpp();
     for c in &CLASSES {
         assert_eq!(gles_texfmt_bytes(c.1), 4 * c.5 as u32, "{}: bytes a texel", c.0);
-        assert_eq!(copy_bpp(&bind(c.1)), gles_texfmt_bytes(c.1), "{}: the copy's texel", c.0);
+        assert_eq!(plane_bpp(c.1), gles_texfmt_bytes(c.1), "{}: the stored texel", c.0);
     }
-    assert_eq!(copy_bpp(&bind(GLES_TEXFMT_RGBA16F)), 8);
+    assert_eq!(plane_bpp(GLES_TEXFMT_RGBA16F), 8);
 }
 
 /* ---- the stand-in OSAL (as tests/gc_tiled_storage_upload.rs) ---------------- */

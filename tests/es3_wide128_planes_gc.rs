@@ -51,7 +51,7 @@ use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::owned::{self, Layout};
 use yakogl::vivante::regs::*;
-use yakogl::vivante::tex_geom::{copy_bpp, second_plane_offset};
+use yakogl::vivante::tex_geom::second_plane_offset;
 use yakogl::vivante::texture::{is_wide128, wide128_plane_format};
 
 const COMMON_3D: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/driver/src/vivante/hw/common_3d.xml.h"));
@@ -139,8 +139,8 @@ fn the_second_plane_is_half_way_into_each_level() {
             mip_levels: levels as _,
             ..Default::default()
         };
-        assert_eq!(copy_bpp(&t), 8, "a plane's texel");
         let lay = owned_of(w, h, layers, levels);
+        assert_eq!(lay.plane_bpp(), 8, "a plane's texel");
         for l in 0..levels {
             let lv = lay.level[l as usize];
             let plane = lv.layer_stride as usize * layers as usize;

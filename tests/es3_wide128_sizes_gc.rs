@@ -12,7 +12,7 @@
 //! tile a level does not fill is not specified; only real texels are read.
 //!
 //! - The tests that always run read the layout out of the public API
-//!   (`owned::layout_of`, `Layout::second_plane_offset`, `copy_bpp`) for every size,
+//!   (`owned::layout_of`, `Layout::second_plane_offset`, `Layout::plane_bpp`) for every size,
 //!   including GL_MAX_TEXTURE_SIZE (read from `glGetIntegerv`): there only
 //!   the address arithmetic is checked, in u64 against the u32 the
 //!   descriptor holds, with no allocation (a 4096x4096 RGBA32F level 0 is
@@ -55,7 +55,6 @@ use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::owned::{self, Layout};
 use yakogl::vivante::regs::*;
-use yakogl::vivante::tex_geom::copy_bpp;
 use yakogl::vivante::texture::wide128_sampled;
 
 const COMMON_3D: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/driver/src/vivante/hw/common_3d.xml.h"));
@@ -403,9 +402,7 @@ fn align16(v: u32) -> u32 {
 }
 
 fn the_layout_of(w: u32, h: u32, levels: u32, class: &(&str, u8, u32, &str)) {
-    let t = bind(class.1, w, h, levels);
     let what = format!("{} {w}x{h}", class.0);
-    assert_eq!(copy_bpp(&t), 8, "{what}: a plane's texel");
     let lay = owned_of(w, h, levels);
     assert_eq!(lay.plane_bpp(), 8, "{what}: a plane's texel");
     let total = u64::from(lay.bytes);
