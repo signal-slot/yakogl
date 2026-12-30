@@ -123,8 +123,8 @@ pub fn owned_descriptor(layout: &Layout, t: &GlesTextureBind, base_gpu: u64) -> 
     };
     /* Mesa's res->halign: SIXTEEN for a 16x4-padded TILED resource, SUPER_TILED
      * for a 64x64-padded SUPER_TILED one (an owned depth texture,
-     * `owned::depth_layout`; etnaviv_texture_desc.c:186, the golden of
-     * tests/gc_depth_view_golden.rs), FOUR otherwise */
+     * `owned::depth_layout`; etnaviv_texture_desc.c:186, the golden
+     * tests/gc_tiled_storage_depth_sample.rs reads), FOUR otherwise */
     let halign = match layout.pad_x {
         16 => GC_TEXTURE_HALIGN_SIXTEEN,
         SUPER_PAD => GC_TEXTURE_HALIGN_SUPER_TILED,

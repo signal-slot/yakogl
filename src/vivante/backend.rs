@@ -1358,7 +1358,8 @@ fn tiled_rt_spec(gl: &GlesDraw, depth_super: bool) -> Option<Spec> {
 /// (`ds_cache::depth_only_tiled_ok`); with the depth test on, or with
 /// `depth_super` (its surface is already super-tiled and holds contents, as
 /// in [`tiled_rt_spec`]). No shadow, no RS copy: the PE writes the surface
-/// itself, and the texture unit samples it super-tiled (depth_sample.rs).
+/// itself; a depth texture sampled from it is resolved on the CPU, which
+/// reads that layout (`ds_cache::resolve_depth`).
 pub(super) fn depth_only_tiled(gl: &GlesDraw, depth_super: bool) -> bool {
     tiled_rt_on()
         && gl.target_gpu == 0
@@ -5552,11 +5553,6 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         if rc != 0 {
             rc
         } else {
-            /* dtpu mode 4: the depth and texture-cache flush in front of a
-             * draw that samples a depth view written since the last one
-             * (depth_sample.rs `emit_view_flush`; nothing in any other mode) */
-            let g = self::g();
-            super::depth_sample::emit_view_flush(gl, &mut g.frames[g.cur].w);
             // SAFETY: as above.
             unsafe { record(gl, clock) }
         }
@@ -5611,13 +5607,6 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
             restore.is_some(),
             ds_retention::draw_writes(gl),
             ds_retention::draw_clears(gl),
-        );
-        /* dtpu mode 4: a recorded flush empties the written set, and this
-         * draw's depth write or clear joins it (depth_sample.rs `view_drawn`) */
-        super::depth_sample::view_drawn(
-            gl,
-            key.depth_id,
-            restore.is_some() || ds_retention::draw_writes(gl)[0] || ds_retention::draw_clears(gl)[0].is_some(),
         );
     }
     clock.lap(Step::BackRest);
@@ -5988,9 +5977,8 @@ pub(super) fn kick_fence(kick_id: u32) -> i64 {
 /// [`kick::wait_kick`](super::kick::wait_kick) for the GL core
 /// (`YakoglBackend::wait_kick`): the sync waits, and the swap of a pipelined
 /// or double-buffered window, which waits for its previous frame's last kick
-/// here instead of in [`gc_finish_previous`]. So it also frees what that
-/// call freed: dtpu mode 3's retired copies whose kicks completed (the
-/// 64-bit targets are retired by `kick::wait_kick` itself).
+/// here instead of in [`gc_finish_previous`] (the 64-bit targets are
+/// retired by `kick::wait_kick` itself).
 pub extern "C" fn gc_wait_kick(kick_id: u32) -> i32 {
     if !g().inited {
         return -1;

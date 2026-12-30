@@ -203,14 +203,11 @@ pub fn narrow_la_texels() -> bool {
 /// D24S8 buffer holds the depth a submitted frame stored, at that size, on
 /// a row stride its texture unit reads; the draw's texture reads it as
 /// Z24X8 UNORM, as panfrost samples a depth resource and as the Mali's own
-/// depth preload reads the same buffer. The GC7000 answers yes for a Live,
-/// row-linear depth plane that covers the texture
-/// (`vivante::depth_sample::gc_depth_sampled`): its product default, dtpu
-/// mode 4, samples the surface in place as D24X8 behind a texture-cache
-/// flush (gl_test `dtpu` verdict code 3 with check 7 failing, measured on the
-/// Armadillo-X2; docs/notes/gc-depth-sample-wire.md). Its test knob also
-/// selects mode 0 (the CPU resolve), modes 1 and 2 (in place, no flush) and
-/// mode 3 (an RS copy the backend records before the draw, outcome (b).1).
+/// depth preload reads the same buffer. The GC7000 answers no, always
+/// (`gc_depth_sampled`, src/vivante/hooks.rs): its depth textures are owned
+/// D24S8 storage the draw renders and samples in place, for which
+/// `gl::texture::depth_for_draw` returns before it asks, and a depth
+/// texture that is not owned is resolved into its texels.
 ///
 /// Each back end answers only while it is initialised, which it is only
 /// under its own table: the GL suite runs with a mock table on every GPU

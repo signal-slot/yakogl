@@ -360,7 +360,7 @@ fn a_freed_texture_slot_gives_the_next_texture_no_render_into_mark() {
 /// render-into marks: the textures that had them went with the old
 /// group, and a kept `resolved` would match a new kick of the same
 /// number once the backend counts its kicks from 1 again, so a draw
-/// would sample stale texels (tests/gc_scene_kicks_depth_tpu.rs).
+/// would sample stale texels (tests/gc_tiled_storage_depth_sample.rs).
 #[test]
 fn a_share_group_slot_starts_with_no_render_into_marks() {
     let gl = TestGl::new(4, 4);

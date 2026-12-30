@@ -7,14 +7,39 @@
 > surfaces. What this note says of either, `tiled_copy::` names and `CopyPool`
 > included, is history: a depth texture is one owned D24S8 resource, sampled in
 > place (`gc-tiled-storage.md` section 6).
+>
+> `src/vivante/depth_sample.rs` is deleted too (issue #24), with its knob
+> (`gc_debug_depth_tpu`, `gc_debug_set_depth_tpu`), every mode 0 to 4, the
+> texel classes `GC_TEXFMT_DEPTH_VIEW` and `GC_TEXFMT_DEPTH_COPY`, mode 4's
+> flush (`emit_view_flush`, `view_drawn`) and `ds_cache::depth_view`,
+> `depth_view_gen` and `depth_view_layout`. So every outcome this note wires,
+> (a) and its flush included, is history; where the text below says "the
+> product default", "now the default" or "is on main", read "was". What the
+> code does now: an owned depth texture is written by the pixel engine and
+> sampled by the texture unit in place, as `TEXTURE_FORMAT_D24X8`
+> (`GC_TEX_FORMAT_D24X8`, `src/vivante/regs.rs`) with TILED addressing and
+> HALIGN SUPER_TILED (`src/vivante/owned_desc.rs`); the GC answers
+> `samples_rendered_depth` with no, always (`gc_depth_sampled`,
+> `src/vivante/hooks.rs`), so a depth texture that is not owned is resolved
+> into its texels on the CPU; and what stands between a depth write and a
+> draw that samples it is the flush every draw starts with (`emit_flushes`,
+> unconditional and outside the `dedup.rs` groups). `gc-depth-sample.md`
+> lists the tests. Case 222 `dtpu` is retired and skips by name.
+>
+> Check 7, which this note reads as "the texture cache serves old texels",
+> was measured only in knob mode 1: a D24X8 view with LINEAR addressing of a
+> row-linear surface. It shows that this view read old depth with no wait
+> and no flush. It is not evidence about depth sampling in general, and it
+> says nothing about owned SUPER_TILED depth sampled with TILED addressing.
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 GC7000: the code for each outcome of the `dtpu` verdict: (a) a depth view,
 (a) plus a texture-cache flush, (b) a GPU copy, (c) the CPU resolve stays
 (the verdict comes from the Armadillo-X2: code 3, check 7 failing, so (a)
-plus the flush, knob mode 4, the product default), whose three CPU fixes are
-on main as `25fa1a96`, `e320630d` and `e58be17b`.
+plus the flush, knob mode 4, the product default until owned depth storage
+replaced it), whose three CPU fixes are on main as `25fa1a96`, `e320630d`
+and `e58be17b`.
 
 A design note, written for plan #328 (item depth-sample-gc, issue #1204)
 and now carried by plan #417 (its item wire-verdict implements the outcome in
@@ -53,7 +78,8 @@ on that board. A second board session (the (b) arms, knobs 3 and 4) is also
 on the X2. Where a section below says "board session", it means the X2's.
 
 **Status 2026-11-28: the verdict is code 3, outcome (a) plus the
-texture-cache flush, dtpu knob mode 4, now the default.** The session was
+texture-cache flush, dtpu knob mode 4, the default from then until the view
+was deleted.** The session was
 measured on the Armadillo-X2 in place of the Verdin iMX8MP; its commit,
 record and page words are in `gc-depth-sample.md`, "The X2 session of
 2026-11-27, second run (item x2-session)". What the code selects here is in
@@ -68,7 +94,7 @@ the code they lead to:
 | outcome | `dtpu` record | meaning | code (section) |
 |---|---|---|---|
 | **(a)** | check 4 passes (or 4 fails and 5 passes), check 7 passes | the TPU samples the row-linear D24S8 surface as `TEXTURE_FORMAT_D24X8` (0x11), LINEAR addressing, depth in X | (a): a depth view of the surface, no copy, no CPU resolve on the draw path |
-| (a) with a stale cache | check 4 (or 5) passes, check 7 fails | as (a), but the texture cache serves old texels when nothing waits between the depth pass and the sample | (a) plus the flush of "(a).9" |
+| (a) with a stale cache | check 4 (or 5) passes, check 7 fails | as (a), but this view (LINEAR, of a row-linear surface) reads old texels when nothing waits between the depth pass and the sample | (a) plus the flush of "(a).9" |
 | **(b)** | checks 4 and 5 fail, check 6 passes | D24X8 does not read the linear surface, but the TPU addresses its bytes (the raw A8R8G8B8 view, P2, gives the PE's words) | (b): a copy on the GPU, in the stream, into a layout or format the TPU reads |
 | **(c)** | check 6 fails (and so 4 and 5) | the LINEAR descriptor does not address the surface at all | (c): the CPU resolve stays; its three CPU fixes |
 
@@ -85,12 +111,14 @@ and no flush between the depth pass and the sampling draw, the first stale
 texel is at index 32. Check 4 first failed at index 1 with P1 `0xfffeff81`,
 which is inside the code-3 precision bound.
 
-That selects the row "(a) with a stale cache", not plain (a): the TPU does
-sample the D24S8 surface as D24X8, but the texture cache serves old texels
-unless it is flushed first (check 7). Plain (a) would read stale depth, so
-the product code is (a) plus the flush of "(a).9", the dtpu knob's
-**mode 4** (`DEPTH_TPU_D24X8_FLUSH`, `src/vivante/depth_sample.rs`). Item
-wire-verdict makes mode 4 the product default (`DEPTH_TPU_DEFAULT`).
+That selected the row "(a) with a stale cache", not plain (a): the TPU did
+sample the D24S8 surface as D24X8, but through this view (mode 1: LINEAR
+addressing of the row-linear surface) it read old texels unless a flush
+came first (check 7; measured on that view only). Plain (a) would have read
+stale depth, so the product code became (a) plus the flush of "(a).9", the
+dtpu knob's **mode 4** (`DEPTH_TPU_D24X8_FLUSH`, in the deleted
+`src/vivante/depth_sample.rs`). Item wire-verdict made mode 4 the product
+default (`DEPTH_TPU_DEFAULT`); both went with the file.
 Exact-depth readers and non-linear (super-tiled) planes stay on the CPU
 resolve. For what the code-3 precision costs glmark2's shadow and refract,
 see the subsection "(a) Code 3 (check 4 fails, 5 passes)" below. The after
@@ -171,8 +199,10 @@ reaches the depth path: its binding is the black texel before any descriptor
 
 ### Files, and who owns them now
 
-Status at `5483d7cf`. The module `src/vivante/depth_sample.rs` and its
-test knob are on main (mode 1's descriptor, the GC arm of
+Status at `5483d7cf`, history: the module, its knob, `ds_cache::depth_view`,
+the `GC_TEXFMT_DEPTH_VIEW` arm and both tests named here are deleted
+(`GC_TEX_FORMAT_D24X8` is now in `src/vivante/regs.rs`). The module `src/vivante/depth_sample.rs` and its
+test knob were on main then (mode 1's descriptor, the GC arm of
 `samples_rendered_depth`, `src/backend.rs:2073`, which calls
 `depth_sample::gc_depth_sampled`, `:121`; `GC_TEX_FORMAT_D24X8`, `:54`;
 `ds_cache::depth_view`, `ds_cache.rs:860`; the `GC_TEXFMT_DEPTH_VIEW` arm in
@@ -402,7 +432,7 @@ is a real depth value (`D:324-328` restricts only the mip filter), and
   hides 16-bit depth. The exact readers are CPU readers (glReadPixels of a
   depth texture, the copies), and they still resolve on the CPU. Open an issue
   for dEQP's `texture.shadow` exactness. Do not gate the path on it.
-- *Check 7 fails (stale texture cache).* Every draw already starts with
+- *Check 7 fails (stale texels through the view).* Every draw already starts with
   `FLUSH COLOR|DEPTH|TEXTURE|SHADER_L1`, `TEXTUREVS`, a RA-PE stall and a TS
   flush (`emit_flushes`, `src/vivante/backend.rs:1790-1795`). The descriptor
   cache is flushed at each frame's start (`emit_context_init`, `:2213-2214`),

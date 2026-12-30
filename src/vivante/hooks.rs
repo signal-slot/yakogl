@@ -14,11 +14,21 @@ use crate::gl::hooks::BackendHooks;
 use crate::vivante::owned;
 pub use yakogl_gl::backend::*;
 
+/// `crate::backend::samples_rendered_depth`'s GC answer: never. A depth
+/// texture is owned D24S8 storage the pixel engine writes in place and the
+/// texture unit samples in place (owned_desc.rs), and
+/// `gl::texture::depth_for_draw` returns for such a texture before it asks.
+/// No other depth image is sampled from where it was rendered: a texture
+/// that is not owned has its depth resolved into its texels by the GL core.
+fn gc_depth_sampled(_id: u32, _w: u32, _h: u32) -> bool {
+    false
+}
+
 /// The GC7000's answers (src/gl/hooks.rs says what each entry is asked).
 #[no_mangle]
 pub static yakogl_gl_backend_hooks: BackendHooks = BackendHooks {
     narrow_la_texels: crate::vivante::backend::narrow_la_on,
-    samples_rendered_depth: crate::vivante::depth_sample::gc_depth_sampled,
+    samples_rendered_depth: gc_depth_sampled,
     defers_depth_storage: hook_defers_depth_storage,
     storage_current: crate::vivante::storage::gc_storage_current,
     window_msaa: crate::vivante::backend::msaa_on,

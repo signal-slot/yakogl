@@ -55,7 +55,7 @@ Files:
 | `rs_clear.rs`, `rs_interp.rs`, `ts.rs`, `ts_probe.rs` | the resolve engine's clear fill, its host-test model, tile-status sizes and the tile-status board probe |
 | `mipmap.rs` | `glGenerateMipmap` drawn on the GPU (`YakoglBackend::generate_mipmap`) |
 | `profile.rs` | the hardware database row of each Vivante part (ids, limits, feature bits) |
-| `depth_dump.rs`, `depth_sample.rs` | `test-knobs` experiments: the depth-layout dump and depth sampling by the texture unit |
+| `depth_dump.rs` | a `test-knobs` experiment: the depth-layout dump |
 | `backend_tests.rs`, `backend_tests_tiled_rt.rs`, `backend_tests_depth_clamp.rs`, `backend_tests_wide_mrt.rs`, `backend_tests_colour_formats.rs` | the backend's host tests (`backend.rs` includes the first with `#[path]`; it includes the other four the same way) |
 | `msaa_fbo.rs`, `storage.rs` | the samples of 4x framebuffer objects across jobs (`msaa-fbo`), and the Vivante arm of `backend::storage_current` (nothing to write back) |
 | `mod.rs` | the module list; its `mesa_clear_shader` module `#[path]`-includes `tests/reference/gc_clear_shader.rs`, etnaviv's own clear shaders, as host-test reference |
@@ -269,13 +269,13 @@ select): `gc_debug_msaa` with `gc_debug_set_msaa` and the scratch probes
 `gc_debug_flip_experiment` with its setter (case 88, the flip study);
 `gc_debug_narrow_la` with its setter (case 132's RGBA8 arm);
 `gc_debug_tiled_rt` with `gc_debug_set_tiled_rt` (`tiled_rt.rs`);
-`gc_debug_set_depth_tpu` (`depth_sample.rs`), `gc_debug_depth_dump`
-(`depth_dump.rs`) and `gc_debug_ts_probe` (`ts_probe.rs`); and the
+`gc_debug_depth_dump` (`depth_dump.rs`) and `gc_debug_ts_probe`
+(`ts_probe.rs`); and the
 `gc_kick_diff_*` recorder (`kick.rs`, `docs/notes/gc-kick-diff.md`). Without
 the feature each reads as its default (MSAA, the flip study and the tiled
 targets off, the narrow store on) and none of the symbols is in the archive;
-`tools/check.sh` pins the exact set, `KNOB_VIVANTE_SYMBOLS`
-(`tools/check.sh`), 23 names today; `gc_debug_chain_open_kick` and
+the gate pins the exact set, `KNOB_VIVANTE_SYMBOLS`
+(`tools/gate/artefact.sh`); `gc_debug_chain_open_kick` and
 `gc_debug_set_chain_open_kick` (`backend.rs`, read by `mipmap.rs`: the
 chain in the open kick, docs/notes/gc-kick-continue.md C5, default off) are
 two of them. `gc_debug_rs_clear` (`backend.rs`) is a Rust-only function (no

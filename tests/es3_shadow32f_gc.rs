@@ -64,7 +64,6 @@ use yakogl::shaderc::online::vivante::isa::Instr;
 use yakogl::shaderc::online::vivante::shadow_cmp::compare_in_shader;
 use yakogl::shaderc::online::{lower, store};
 use yakogl::shaderc::{release_shader, wide128_variant, LodKey, ShcShader, Wide128Planes, SHC_STAGE_FRAGMENT};
-use yakogl::vivante::depth_sample::GC_TEX_FORMAT_D24X8;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::owned;
 use yakogl::vivante::regs::*;
