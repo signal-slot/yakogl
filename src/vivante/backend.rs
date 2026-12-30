@@ -1420,6 +1420,10 @@ fn tiled_ez(d: &GcDraw) -> Option<EarlyZ> {
     if d.is_clear || gl.stencil || !gl.depth_test {
         return None;
     }
+    /* no depth image: the test counts as disabled ([`no_depth`]) */
+    if no_depth(gl) {
+        return None;
+    }
     /* a tiled shadow, an owned MRT draw ([`owned_mrt_ez`]), or no colour
      * target at all (W12a's no-colour arm) */
     let color = if trt_takes(gl.target_gpu).is_some() || owned_mrt_ez(gl) {
@@ -1466,6 +1470,27 @@ fn owned_mrt_ez(gl: &GlesDraw) -> bool {
 fn draw_ez(d: &GcDraw) -> EarlyZ {
     tiled_ez(d).unwrap_or_else(|| draw_early_z(d.fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG))
 }
+
+/// Does this draw's framebuffer have neither a depth nor a stencil image?
+/// Then it has no depth surface at all, as in Mesa's etnaviv, whose
+/// framebuffer state without a zsbuf is `PE_DEPTH_CONFIG` `DEPTH_MODE_NONE`,
+/// `PE_DEPTH_STRIDE` 0 and no depth address (etnaviv_state.c:471-477, Mesa
+/// 26.2.1): [`draw_one`] takes no surface of ds_cache's for it and
+/// [`emit_pe_state`] writes [`NO_DEPTH_CONFIG`], a zero stride, address and
+/// normalisation and the stencil state off. Both tests count as disabled
+/// (GL ES 3.0 4.1.5, 4.1.4), so the rasteriser's early test is off too
+/// ([`tiled_ez`]). Host-tested only (tests/gc_no_depth_mode.rs); the
+/// part's behaviour with these words is still to be measured.
+pub(super) fn no_depth(gl: &GlesDraw) -> bool {
+    gl.depth_id == 0 && gl.stencil_id == 0 && gl.depth_owned_gpu == 0
+}
+
+/// `PE_DEPTH_CONFIG` of a draw with [`no_depth`]: the framebuffer's
+/// `DEPTH_MODE_NONE` (no format, no UNK18, no SUPER_TILED: those are the
+/// zsbuf arm's, etnaviv_state.c:428-432) ORed (etnaviv_emit.c:500-501) with
+/// the depth/stencil state's half for no test, no write and no stencil,
+/// `DEPTH_FUNC(ALWAYS) | DISABLE_ZS` (etnaviv_state.c:1045-1051): 0x01000700.
+const NO_DEPTH_CONFIG: u32 = GC_PE_DEPTH_MODE_NONE | pe_depth_func(GLES_CMP_ALWAYS) | GC_PE_DEPTH_DISABLE_ZS;
 
 /// Does the fragment program discard? The compiler's flag, or a TEXKILL in
 /// the words (`shader::discards`): either one keeps the early write off.
@@ -2812,10 +2837,17 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
         );
         pe_depth |= GC_PE_DEPTH_SUPER_TILED;
     }
+    /* no depth or stencil image: no surface, Mesa's words ([`no_depth`]);
+     * the normalisation is the zsbuf arm's alone (etnaviv_state.c:449), 0
+     * without one (:214) */
+    let none = no_depth(gl);
+    let (pe_depth, depth_stride, depth_addr) =
+        if none { (NO_DEPTH_CONFIG, 0, 0) } else { (pe_depth, depth_stride, depth_addr) };
     c.state(GC_PE_DEPTH_CONFIG, pe_depth);
     c.state(GC_PE_DEPTH_NEAR, 0.0f32.to_bits());
     c.state(GC_PE_DEPTH_FAR, 1.0f32.to_bits());
-    c.state(GC_PE_DEPTH_NORMALIZE, 16777215.0f32.to_bits()); /* 2^24 - 1 */
+    /* 2^24 - 1 */
+    c.state(GC_PE_DEPTH_NORMALIZE, if none { 0 } else { 16777215.0f32.to_bits() });
     c.state(GC_PE_DEPTH_STRIDE, depth_stride);
 
     /* stencil, front and back */
@@ -2886,6 +2918,15 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
         cmp_back = b_cmask as u32;
         pe_stencil_cfg = if gl.stencil { GC_PE_STENCIL_MODE_TWO_SIDED } else { GC_PE_STENCIL_MODE_DISABLED };
     }
+    /* no depth or stencil image ([`no_depth`]): the zeroed stencil state
+     * Mesa's state tracker binds with the test off (st_atom_depth.c:100;
+     * etnaviv_zsa.c:113-128: func NEVER, every operation KEEP, masks and
+     * references 0, MODE_DISABLED) */
+    let [pe_stencil_op, pe_stencil_cfg, ref_front, ref_back, mask_front, mask_back, cmp_front, cmp_back] = if none {
+        [0, GC_PE_STENCIL_MODE_DISABLED, 0, 0, 0, 0, 0, 0]
+    } else {
+        [pe_stencil_op, pe_stencil_cfg, ref_front, ref_back, mask_front, mask_back, cmp_front, cmp_back]
+    };
     c.state(GC_PE_STENCIL_OP, pe_stencil_op);
     c.state(
         GC_PE_STENCIL_CONFIG,
@@ -5239,6 +5280,13 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
     clock.lap(Step::BackRest);
     let selected = if let Some(surface) = in_place {
         surface.make_current();
+        super::ds_cache::Selected { fresh: false, restore: [None, None] }
+    } else if key.depth_id == 0 && key.stencil_id == 0 && no_depth(gl) {
+        /* no depth or stencil image: no surface ([`no_depth`]) */
+        let g = g();
+        g.depth = OsalGpuMem::ZERO;
+        (g.depth_stride, g.depth_w, g.depth_h, g.depth_surface_off) = (0, 0, 0, 0);
+        g.depth_layout = Layout::Linear;
         super::ds_cache::Selected { fresh: false, restore: [None, None] }
     } else {
         ds_ts_before_select(key, ds_layout);

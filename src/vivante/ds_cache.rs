@@ -224,8 +224,8 @@ pub fn set_key_override(k: Option<DsKey>) {
 /// The draw's depth/stencil pair (`GlesDraw::depth_id` and friends): id 0 is
 /// "no attachment", 0x8000_0000 | page the window surface's (on both
 /// points), otherwise the object's serial. A draw with neither attachment
-/// still needs a surface for the pixel engine to address (the GL core has
-/// turned both tests off for it), and all of those share key 0.
+/// has no surface (the pixel engine is given `DEPTH_MODE_NONE`,
+/// backend.rs `no_depth`): key 0 is never selected.
 ///
 /// Both objects are in the key. Keying by the depth object alone (the rule
 /// until 2026-09-29) carried a separate stencil renderbuffer's bits over to
