@@ -674,41 +674,39 @@ What follows:
 
 ## 10. Board outcome on the default path (#1285)
 
-The whole-tree run of plan #349 ran rows 22-38 of
+The whole-tree run at the slices' commit ran rows 22-38 of
 `tools/cts/am62p-gles3-tree.txt` (the old images 20 and 21: the
 `texture.filtering.3d` `formats` and `sizes` cases) on the Verdin AM62P from
-images of one commit (the commit line of every slice below). Settings:
-`uboot-mmc`, the GLES3 mustpass list,
-`RUN_BOUND=900`, `RETURN_BOUND=240`, console-file mode. No
-`DEQP_PVR_NATIVE_3D` was set: every console prints `deqp: pvr_native_3d=1
-(CONFIG_DEQP_PVR_NATIVE_3D=-1: the library's default)`, so this is the
-default path of the tip, not an A/B arm. Verdicts and resets come from the
-slices' `README.md` verdict lines (`tools/board.sh`) and `cases.tsv`
-(`python3 -I tools/cts/slices.py check` accepts all four; `cases` and `state`
-read them).
+images of one commit (the commit line of both slices below). Settings:
+`uboot-mmc`, the GLES3 mustpass list, `RUN_BOUND=900`, `RETURN_BOUND=240`,
+console-file mode. No `DEQP_PVR_NATIVE_3D` was set: the console of each of
+these rows prints `deqp: pvr_native_3d=1 (CONFIG_DEQP_PVR_NATIVE_3D=-1: the
+library's default)`, so this is the default path of that commit, not an A/B
+arm. Verdicts and resets come from the slices' `README.md` verdict lines
+(`tools/board.sh`) and `cases.tsv` (`python3 -I tools/cts/slices.py check`
+accepts both slices; `cases` and `state` read them).
 
-Slices: `tools/cts/log/2026-12-24-am62p-gles3-ff166d68-rows22-26/`,
-`.../2026-12-24-am62p-gles3-ff166d68-rows27-30/`,
-`.../2026-12-24-am62p-gles3-ff166d68-rows31-34/`,
-`.../2026-12-24-am62p-gles3-ff166d68-rows35-38/`.
+Slices: `tools/cts/log/2026-12-29-am62p-gles3-b1f028f3-rows11-27/` (rows
+22-27) and `tools/cts/log/2026-12-30-am62p-gles3-b1f028f3-rows28-48/` (rows
+28-38).
 
-Every row ended `verdict=done` without a reset, every case has a result
-(`deqp: summary` reports no case without one), and no GPU recovery or
-watchdog line was printed. Every case passes, the isolated
+Each of rows 22-38 ended `verdict=done` without a reset, every case has a
+result (`deqp: summary` reports no case without one), no GPU recovery line was
+printed and the watchdog ended no row. Every case passes, the isolated
 `*_linear_mipmap_linear` ones included, except those of the `srgb_r8` and
 `srgb_rg8` formats, which are NotSupported.
 
 - **#1285 is closed by this result.** Images 20 and 21 end cleanly: no hang,
-  no reset, no overrun, on the tip's default native 3D path. The old "GPU
-  hang" was dEQP's slow check of a wrong picture (sections 3 to 6); with
-  native 3D (section 8, fix (a)) the picture is right and each case ends well
-  inside the 600 s watchdog. This matches the host recheck of section 9 and
-  the native-3D arm of the earlier board outcome above.
+  no reset, no overrun, on the default native 3D path. The old "GPU hang" was
+  dEQP's slow check of a wrong picture (sections 3 to 6); with native 3D
+  (section 8, fix (a)) the picture is right and each case ends well inside the
+  600 s watchdog. This matches the host recheck of section 9 and the native-3D
+  arm of the earlier board outcome above.
 - **No new defect** was found in rows 22-38. The NotSupported cases are
   `srgb_r8` and `srgb_rg8`: `GL_EXT_texture_sRGB_R8` and
   `GL_EXT_texture_sRGB_RG8` are not claimed, which ES 3.0 allows.
-- **Not shown by these slices:** the `texture.mipmap.3d.projected` fails of
-  the earlier native-3D arm (rows beyond 38) are other rows' business.
+- **Beyond rows 22-38:** the `texture.mipmap.3d.projected` cases, which failed
+  in the earlier native-3D arm, pass in the rows 28-48 slice.
 - Console-file timing: `back_after` in these slices includes the time the
   session took to relay the console, so no run time is claimed here.
 
