@@ -2942,10 +2942,12 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
      * 4.3.1): the factors that read it are rewritten to the constant they
      * then are, so the stored byte never matters to a blend -- Mesa's
      * state tracker does the same for an RGB format emulated in RGBA
-     * (st_atom_blend.c fix_xrgb_alpha). */
-    let factor = |f: u8| {
+     * (st_atom_blend.c fix_xrgb_alpha). `alpha_bits` is the target's own
+     * width, so each target gets its own word
+     * (tests/gc_mrt_blend_dst_alpha.rs). */
+    let factor = |f: u8, alpha_bits: u8| {
         let x = blend_factor(f);
-        if gl.target_alpha_bits != 0 {
+        if alpha_bits != 0 {
             x
         } else if x == GC_BLEND_DST_ALPHA {
             GC_BLEND_ONE
@@ -2955,22 +2957,21 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
             x
         }
     };
-    let mut pe_alpha = 0;
-    if blend {
+    let blend_word = |alpha_bits: u8| {
         let separate = gl.blend_src_rgb != gl.blend_src_alpha
             || gl.blend_dst_rgb != gl.blend_dst_alpha
             || gl.blend_eq_rgb != gl.blend_eq_alpha;
 
-        pe_alpha = GC_PE_ALPHA_BLEND_ENABLE_COLOR
+        GC_PE_ALPHA_BLEND_ENABLE_COLOR
             | if separate { GC_PE_ALPHA_BLEND_SEPARATE_ALPHA } else { 0 }
-            | pe_alpha_src_func_color(factor(gl.blend_src_rgb))
-            | pe_alpha_dst_func_color(factor(gl.blend_dst_rgb))
+            | pe_alpha_src_func_color(factor(gl.blend_src_rgb, alpha_bits))
+            | pe_alpha_dst_func_color(factor(gl.blend_dst_rgb, alpha_bits))
             | pe_alpha_eq_color(gl.blend_eq_rgb as u32)
-            | pe_alpha_src_func_alpha(factor(gl.blend_src_alpha))
-            | pe_alpha_dst_func_alpha(factor(gl.blend_dst_alpha))
-            | pe_alpha_eq_alpha(gl.blend_eq_alpha as u32);
-    }
-    c.state(GC_PE_ALPHA_CONFIG, pe_alpha);
+            | pe_alpha_src_func_alpha(factor(gl.blend_src_alpha, alpha_bits))
+            | pe_alpha_dst_func_alpha(factor(gl.blend_dst_alpha, alpha_bits))
+            | pe_alpha_eq_alpha(gl.blend_eq_alpha as u32)
+    };
+    c.state(GC_PE_ALPHA_CONFIG, if blend { blend_word(gl.target_alpha_bits) } else { 0 });
 
     /* the colour surface. OVERWRITE tells the PE the draw replaces whole
      * pixels, which it cannot do while blending or masking channels, nor on
@@ -3045,7 +3046,8 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     /* Render targets 1..7: the 8-RT bank, index rt - 1, as
      * etnaviv programs it for a HALTI2+ core (etnaviv_state.c:250-420,
      * etnaviv_emit.c, etnaviv_blend.c:150-200). ES 3.0 has one colour mask
-     * and one blend state for every draw buffer, so each target takes RT0's.
+     * and one blend state for every draw buffer, so each target takes RT0's,
+     * the blend factors read with the target's own alpha (`blend_word`).
      * Linear, like RT0 here (no SUPER_TILED: RT_CONFIG has no linear bit),
      * or, for a draw of several targets with a 64-bit one among them, each
      * in its own tiled shadow under the draw's one SINGLE_BUFFER value
@@ -3067,7 +3069,15 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
         let (gpu, rt_pitch, fmt) = hw_target_bank_surface(gl, ht, ht_bound.as_ref());
         /* an integer draw buffer is never blended (ES 3.0 4.1.8), whatever
          * the float or unorm ones beside it are */
-        let rt_blend = blend && !gles_surf_is_integer(format);
+        let rt_word =
+            if blend && !gles_surf_is_integer(format) { blend_word(gl.target_alpha_bits_rt[slot]) } else { 0 };
+        /* a missing alpha can turn the factors into ONE, ZERO, ADD: no
+         * blending, for which the blender must be off (`blend` above), as
+         * etna_blend_state_create decides from the rewritten factors */
+        const REPLACE: u32 = GC_PE_ALPHA_BLEND_ENABLE_COLOR
+            | pe_alpha_src_func_color(GC_BLEND_ONE)
+            | pe_alpha_src_func_alpha(GC_BLEND_ONE);
+        let rt_blend = rt_word != 0 && rt_word & !GC_PE_ALPHA_BLEND_SEPARATE_ALPHA != REPLACE;
         c.state(pe_rt_addr_8_pipe(rt as u32, 0), gpu as u32);
         let srgb = if gles_surf_is_srgb(format) { GC_RT_CONFIG_SRGB } else { 0 };
         c.state(pe_rt_config_8(rt as u32), rt_config_stride(rt_pitch) | rt_config_format(fmt) | srgb);
@@ -3086,7 +3096,7 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
             pe_halti5_rt_colormask_components(rt_color.components)
                 | if rt_color.overwrite { GC_PE_HALTI5_RT_COLORMASK_OVERWRITE } else { 0 },
         );
-        c.state(pe_halti5_rt_alpha_config(rt as u32), if rt_blend { pe_alpha } else { 0 });
+        c.state(pe_halti5_rt_alpha_config(rt as u32), if rt_blend { rt_word } else { 0 });
         /* the constant blend colour is per target too: RT0's
          * PE_ALPHA_COLOR_EXT0/1 below is RT0's alone, and a CONSTANT_COLOR
          * or CONSTANT_ALPHA factor on this target reads this bank's words
@@ -3480,7 +3490,8 @@ fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
      * mask: the address alone does not say the format */
     k.u32(super::narrow_rt::lacks_of(gl));
     k.u32(u32::from_le_bytes([gl.target_alpha_bits, gl.clear_color_mask, gl.clear_target_mask, gl.target_format]));
-    /* the other draw buffers' alpha widths, and what a clear makes of them */
+    /* the other draw buffers' alpha widths (their masks and blend factors),
+     * and what a clear makes of them */
     k.u32(u32::from_le_bytes(gl.target_alpha_bits_rt));
     k.u32(u32::from(d.is_clear && clear_alpha_of(gl) == ClearAlpha::Apart));
     k.u32(u32::from_le_bytes([gl.blend_src_rgb, gl.blend_dst_rgb, gl.blend_src_alpha, gl.blend_dst_alpha]));
