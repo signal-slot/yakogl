@@ -13,8 +13,9 @@
 //!   translation left, which is the packer's list of what moves. The
 //!   arena's peak is started again before the pack (`Arena::restart_peak`).
 //!   The list once had an entry for every variable and structure name. It
-//!   has one for every chunk of the def, the source and the variable table
-//!   (`arena::ChunkVec`, 48 bytes for a chunk of 10,240, 14,336 or 6,144).
+//!   has one for every chunk of a table that grows in chunks
+//!   (`arena::ChunkVec`): 48 bytes for a chunk of 1,024 bytes (the
+//!   load_consts' values) to 14,336 (the sources).
 //! - [`VARS`]: the variable table after the `ssa` point's sweep. The
 //!   variables `nir_remove_dead_variables` took out once stayed in it.
 //!
@@ -44,7 +45,7 @@ use yakogl::shaderc::online::{codegen, reflect, sema};
 use yakogl::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 /// The most the pack after the translation may add, in bytes, on any stage.
-const LIST: usize = 18_400;
+const LIST: usize = 23_300;
 
 /// The most the variable table may hold after the `ssa` point, in bytes, on
 /// any stage.

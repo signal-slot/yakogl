@@ -291,6 +291,59 @@ impl<'a, T: Copy, const SHIFT: u32> ChunkVec<'a, T, SHIFT> {
         Some(unsafe { self.slot(self.len).read() })
     }
 
+    /// Where a run of `n` entries that would start at entry `at` starts so
+    /// that it lies in one chunk: `at`, or the next chunk's first entry
+    /// when the rest of `at`'s chunk does not hold it. `n` is at most a
+    /// chunk's entries.
+    pub const fn run_place(at: usize, n: usize) -> usize {
+        if (at & (Self::CHUNK - 1)) + n > Self::CHUNK {
+            (at | (Self::CHUNK - 1)) + 1
+        } else {
+            at
+        }
+    }
+
+    /// Room for a run of `n` entries in one chunk at the vector's end, to
+    /// be read as a slice ([`ChunkVec::run`]): the entries `pad` up to the
+    /// next chunk when the last one's rest does not hold the run
+    /// ([`ChunkVec::run_place`]), and the run itself, each entry `v`. The
+    /// run's first entry; no run is longer than a chunk.
+    pub fn push_run(&mut self, a: &Arena<'a>, n: usize, pad: T, v: T) -> Result<usize, ArenaError> {
+        if n > Self::CHUNK {
+            return Err(ArenaError::OutOfScratch);
+        }
+        let at = Self::run_place(self.len, n);
+        for _ in self.len..at {
+            self.push(a, pad)?;
+        }
+        for _ in 0..n {
+            self.push(a, v)?;
+        }
+        Ok(at)
+    }
+
+    /// The `n` entries from `at` on, which lie in one chunk
+    /// ([`ChunkVec::push_run`] made them so).
+    pub fn run(&self, at: usize, n: usize) -> &[T] {
+        if n == 0 {
+            return &[];
+        }
+        assert!(at + n <= self.len && (at & (Self::CHUNK - 1)) + n <= Self::CHUNK, "a run of {n} at {at}");
+        // SAFETY: the entries are below `len`, so written, and in one
+        // chunk's allocation; alive as long as the borrow of the vector.
+        unsafe { slice::from_raw_parts(self.slot(at), n) }
+    }
+
+    /// [`ChunkVec::run`], to write the entries.
+    pub fn run_mut(&mut self, at: usize, n: usize) -> &mut [T] {
+        if n == 0 {
+            return &mut [];
+        }
+        assert!(at + n <= self.len && (at & (Self::CHUNK - 1)) + n <= Self::CHUNK, "a run of {n} at {at}");
+        // SAFETY: as `run`; `&mut self` makes the borrow exclusive.
+        unsafe { slice::from_raw_parts_mut(self.slot(at), n) }
+    }
+
     /// Drop the entries from `len` on (nothing happens when the vector is
     /// no longer). The chunks stay allocated, for the entries pushed next;
     /// [`ChunkVec::relocated`] gives back those that hold none.
@@ -782,6 +835,37 @@ mod tests {
         assert_eq!((v.capacity(), &v[16] as *const u32, a.abandoned()), (48, second, 10 * 4));
         assert_ne!(&v[32] as *const u32, third);
         assert_eq!(entries(&v), (0..43).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_run_lies_in_one_chunk_and_reads_as_a_slice() {
+        let mut buf = [0u8; 8192];
+        let a = Arena::new(&mut buf);
+        let mut v = filled(&a, 13);
+        assert_eq!((V::run_place(13, 3), V::run_place(13, 4), V::run_place(16, 16)), (13, 16, 16));
+        /* the rest of the chunk holds it */
+        assert_eq!(v.push_run(&a, 3, 99, 7), Ok(13));
+        assert_eq!(v.run(13, 3), [7, 7, 7]);
+        /* it does not: the run starts the next chunk */
+        v.truncate(13);
+        assert_eq!(v.push_run(&a, 4, 99, 7), Ok(16));
+        assert_eq!((v.len(), v.run(13, 3), v.run(16, 4)), (20, &[99, 99, 99][..], &[7, 7, 7, 7][..]));
+        v.run_mut(17, 2).copy_from_slice(&[1, 2]);
+        assert_eq!((v[16], v[17], v[18], v[19]), (7, 1, 2, 7));
+        /* a whole chunk is a run, more is not, and none is empty anywhere */
+        assert_eq!(v.push_run(&a, 16, 99, 5), Ok(32));
+        assert_eq!(v.push_run(&a, 17, 99, 5), Err(ArenaError::OutOfScratch));
+        assert_eq!((v.push_run(&a, 0, 99, 5), v.len()), (Ok(48), 48));
+        assert!(v.run(48, 0).is_empty() && v.run_mut(1000, 0).is_empty());
+    }
+
+    #[test]
+    #[should_panic(expected = "a run of 4 at 14")]
+    fn a_run_across_two_chunks_panics() {
+        let mut buf = [0u8; 1024];
+        let a = Arena::new(&mut buf);
+        let v = filled(&a, 20);
+        let _ = v.run(14, 4);
     }
 
     #[test]

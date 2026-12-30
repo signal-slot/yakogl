@@ -321,15 +321,22 @@ impl<'r, 'a> Shader<'r, 'a> {
 
     /// `nir_load_const_instr_create` with its values (masked to `bits`).
     pub fn load_const_create(&mut self, bits: u8, values: &[u64]) -> Result<InstrId, MaliError> {
-        let first = self.consts.len() as u32;
+        let first = self.const_values_create(values)?;
         let mask = if bits >= 64 { u64::MAX } else { (1u64 << bits) - 1 };
-        for &v in values {
-            self.consts.push(self.arena, v & mask).map_err(oos)?;
-        }
+        self.consts.run_mut(first as usize, values.len()).iter_mut().for_each(|v| *v &= mask);
         let i = self.instr_create(Kind::LoadConst { first })?;
         let d = self.def_create(i, values.len() as u8, bits)?;
         self.instrs[i.ix()].def = d;
         Ok(i)
+    }
+
+    /// The values of a new load_const at the end of their pool, in one of
+    /// its chunks ([`CONST_CHUNK_SHIFT`]): the first one's place
+    /// (`Kind::LoadConst::first`).
+    pub(in super::super) fn const_values_create(&mut self, values: &[u64]) -> Result<u32, MaliError> {
+        let at = self.consts.push_run(self.arena, values.len(), 0, 0).map_err(oos)?;
+        self.consts.run_mut(at, values.len()).copy_from_slice(values);
+        u32::try_from(at).map_err(|_| MaliError::OutOfScratch)
     }
 
     /// `nir_undef_instr_create`.
@@ -369,11 +376,12 @@ impl<'r, 'a> Shader<'r, 'a> {
         op: NirIntrinsic,
         from: &[i32],
     ) -> Result<ConstIx, MaliError> {
-        let at = u32::try_from(self.ixs.len()).map_err(|_| MaliError::OutOfScratch)?;
-        for k in 0..op.info().num_index_slots as usize {
-            self.ixs.push(self.arena, from.get(k).copied().unwrap_or(0)).map_err(oos)?;
+        let n = op.info().num_index_slots as usize;
+        let at = self.ixs.push_run(self.arena, n, 0, 0).map_err(oos)?;
+        for (slot, &v) in self.ixs.run_mut(at, n).iter_mut().zip(from) {
+            *slot = v;
         }
-        Ok(ConstIx(at))
+        Ok(ConstIx(u32::try_from(at).map_err(|_| MaliError::OutOfScratch)?))
     }
 
     /// `nir_intrinsic_set_<idx>`; false when the intrinsic has no such

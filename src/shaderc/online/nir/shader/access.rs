@@ -37,11 +37,11 @@ impl<'r, 'a> Shader<'r, 'a> {
             defs: ChunkVec::new(),
             instrs: AVec::new(),
             srcs: ChunkVec::new(),
-            blocks: AVec::new(),
-            cfs: AVec::new(),
+            blocks: ChunkVec::new(),
+            cfs: ChunkVec::new(),
             preds: AVec::new(),
-            consts: AVec::new(),
-            ixs: AVec::new(),
+            consts: ChunkVec::new(),
+            ixs: ChunkVec::new(),
             texs: AVec::new(),
             vars: ChunkVec::new(),
             structs: AVec::new(),
@@ -268,7 +268,7 @@ impl<'r, 'a> Shader<'r, 'a> {
         match self.instr(i).kind {
             Kind::LoadConst { first } => {
                 let n = self.def(self.instr(i).def).comps as usize;
-                &self.consts.as_slice()[first as usize..first as usize + n]
+                self.consts.run(first as usize, n)
             }
             _ => &[],
         }
@@ -281,7 +281,7 @@ impl<'r, 'a> Shader<'r, 'a> {
         match self.instr(i).kind {
             Kind::LoadConst { first } => {
                 let n = self.def(self.instr(i).def).comps as usize;
-                &mut self.consts.as_mut_slice()[first as usize..first as usize + n]
+                self.consts.run_mut(first as usize, n)
             }
             _ => &mut [],
         }
@@ -293,8 +293,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     pub fn const_indices(&self, i: InstrId) -> &[i32] {
         match self.instr(i).kind {
             Kind::Intrinsic { op, const_index, .. } => {
-                let at = const_index.0 as usize;
-                &self.ixs.as_slice()[at..at + op.info().num_index_slots as usize]
+                self.ixs.run(const_index.0 as usize, op.info().num_index_slots as usize)
             }
             _ => &[],
         }
@@ -304,8 +303,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     pub fn const_indices_mut(&mut self, i: InstrId) -> &mut [i32] {
         match self.instr(i).kind {
             Kind::Intrinsic { op, const_index, .. } => {
-                let at = const_index.0 as usize;
-                &mut self.ixs.as_mut_slice()[at..at + op.info().num_index_slots as usize]
+                self.ixs.run_mut(const_index.0 as usize, op.info().num_index_slots as usize)
             }
             _ => &mut [],
         }

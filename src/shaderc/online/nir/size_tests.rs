@@ -161,3 +161,88 @@ fn an_intrinsic_s_const_indices_are_its_own() {
     assert_eq!(sh.const_indices(kept[1]).len(), slots);
     assert_eq!(sh.ixs.len(), slots);
 }
+
+/// An intrinsic's slots and a load_const's values are read as slices, so
+/// each run lies in one chunk of its pool (`ChunkVec::push_run`; a read of
+/// a run across two chunks panics): as they are made, and after a sweep
+/// moved the slots down, in the pool's order and, where an intrinsic took
+/// a discarded instruction's entry, in another.
+#[test]
+fn slots_and_values_lie_in_one_chunk_of_their_pool() {
+    extern crate std;
+    let mut buf = std::vec![0u64; 1 << 17];
+    // SAFETY: the buffer's own bytes, borrowed for the arena's life.
+    let bytes = unsafe { core::slice::from_raw_parts_mut(buf.as_mut_ptr() as *mut u8, size_of::<u64>() << 17) };
+    let arena = Arena::new(bytes);
+    let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+    let start = sh.start_block();
+    let at = super::Cursor::AfterBlock(start);
+    let c = sh.load_const_create(32, &[0]).unwrap();
+    sh.instr_insert(at, c).unwrap();
+    let d = sh.instr(c).def;
+    /* runs of 5 and 6 slots and of 3 values: no chunk's length is a
+     * multiple of all, so some runs start a chunk and leave slots unused */
+    let make = |sh: &mut Shader, k: u64| {
+        let l = match k % 2 {
+            0 => sh.intrinsic_create(NirIntrinsic::LoadUbo, 1, &[d, d], Some((1, 32))),
+            _ => sh.intrinsic_create(NirIntrinsic::LoadInput, 1, &[d], Some((1, 32))),
+        }
+        .unwrap();
+        assert!(sh.set_index(l, NirIndex::Range, k as i32));
+        sh.instr_insert(at, l).unwrap();
+        let v = sh.load_const_create(32, &[k, k + 1, k + 2]).unwrap();
+        sh.instr_insert(at, v).unwrap();
+        l
+    };
+    let made: std::vec::Vec<InstrId> = (0..1500).map(|k| make(&mut sh, k)).collect();
+    let (slots, values) = (sh.ixs.len(), sh.consts.len());
+    let runs: usize = made.iter().map(|&l| sh.const_indices(l).len()).sum();
+    assert!(slots > runs && values > 1 + 3 * made.len(), "no run started a chunk: the test checks nothing");
+    /* what the shader holds: each intrinsic's key, and the first value of
+     * each load_const after the first */
+    let read = |sh: &Shader| {
+        let (mut keys, mut firsts) = (std::vec::Vec::new(), std::vec::Vec::new());
+        for i in sh.block_instrs(start) {
+            match sh.instr(i).kind {
+                Kind::Intrinsic { .. } => keys.push(sh.index(i, NirIndex::Range).unwrap() as u64),
+                Kind::LoadConst { .. } if i != c => {
+                    let v = sh.const_values(i);
+                    assert_eq!(v, [v[0], v[0] + 1, v[0] + 2]);
+                    firsts.push(v[0]);
+                }
+                _ => {}
+            }
+        }
+        (keys, firsts)
+    };
+    let all: std::vec::Vec<u64> = (0..1500).collect();
+    assert_eq!(read(&sh), (all.clone(), all.clone()));
+    /* in the pool's order: two intrinsics of three go */
+    for (k, &l) in made.iter().enumerate() {
+        if k % 3 != 0 {
+            sh.instr_remove(l);
+        }
+    }
+    assert!(sh.sweep_dead());
+    let third: std::vec::Vec<u64> = (0..1500).step_by(3).collect();
+    assert_eq!(read(&sh), (third.clone(), all.clone()));
+    assert!(sh.ixs.len() < slots / 2);
+    /* in another order: a new intrinsic in the first one's entry has its
+     * slots at the pool's end */
+    let kept: std::vec::Vec<InstrId> =
+        sh.block_instrs(start).filter(|&i| matches!(sh.instr(i).kind, Kind::Intrinsic { .. })).collect();
+    let slots = sh.ixs.len();
+    for &l in kept.iter().step_by(2) {
+        sh.instr_remove(l);
+    }
+    sh.instr_discard(kept[0]);
+    let late = make(&mut sh, 9999);
+    assert_eq!(late, kept[0], "the new intrinsic took the discarded entry");
+    assert!(sh.sweep_entries());
+    let mut left: std::vec::Vec<u64> = (3..1500).step_by(6).collect();
+    left.push(9999);
+    let mut firsts = all;
+    firsts.push(9999);
+    assert_eq!(read(&sh), (left, firsts));
+    assert!(sh.ixs.len() < slots * 2 / 3, "the sweep left the pool as it was");
+}

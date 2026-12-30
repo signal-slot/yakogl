@@ -99,11 +99,7 @@ impl<'a> Shader<'_, 'a> {
             Kind::Phi => return Err(MaliError::Defect(super::super::Defect::IrIndex).into()),
             Kind::LoadConst { .. } => {
                 let vals = self.arena.alloc_copy(self.const_values(i)).map_err(oos)?;
-                let first = self.consts.len() as u32;
-                for &v in vals.iter() {
-                    self.consts.push(self.arena, v).map_err(oos)?;
-                }
-                Kind::LoadConst { first }
+                Kind::LoadConst { first: self.const_values_create(vals)? }
             }
             Kind::Tex(n) => {
                 let t = *self.tex(n);
