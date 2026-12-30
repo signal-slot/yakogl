@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-no-multisample-window: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the X2 slices (Armadillo-X2).
+# Cause: The cases end NotSupported with 'No multisample buffers' (es3fMultisampleTests.cpp:440): the default framebuffer they test has at most one sample. The X2 image names no dEQP config (tools/cts/imx8mp-deqp-build.sh unsets DEQP_GL_CONFIG_NAME), so dEQP takes the first EGL config that matches, the single-sampled one, and yakogl offers no 4x config on this GPU: src/gl/egl.rs offered_configs lists it only while backend::window_msaa() is true, and the GC7000's answer (src/vivante/backend.rs msaa_on) is GC_MSAA_ENABLE = false (4x window not board-verified; the source names issue #4) unless a test sets gc_debug_msaa. A multisampled window config is not required by EGL or OpenGL ES 3.0, so this is a permitted limit, not a defect. The mustpass's single-sampled (ms0) configuration ends these cases the same way; its ms4 configuration would need the 4x config.
+# No @commit line: the message itself proves the cause, so the rule holds at every commit.
+# issue: none (a permitted limit; a 4x window config is a feature, src/vivante/backend.rs names issue #4 for it); run: #24
+dEQP-GLES3.functional.multisample.default_framebuffer.*	No multisample buffers
