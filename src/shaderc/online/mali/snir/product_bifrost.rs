@@ -473,6 +473,7 @@ fn run_vertex<'a>(
         }
     }
     let mut sel = select_bifrost::Options { gpu_id, idvs, outputs_written: 0, fau: fau.clone(), is_blend: false };
+    super::loop_cap::cap_uncounted_loops(vsh)?;
     let r = compile_bifrost(vsh, &mut sel, None).map_err(compile_error);
     *fau = sel.fau;
     Ok(VsRun { compiled: r?, textures, sysvals: sysvals(vsh), ubo, moved, loads, inputs, samplers })
@@ -571,6 +572,7 @@ fn run_fragment(p: &Linked<'_>, fsh: &mut Shader, gpu_id: u32) -> R<(BifrostFrag
         fau: FauLayout::default(),
         is_blend: false,
     };
+    super::loop_cap::cap_uncounted_loops(fsh)?;
     let c = compile_bifrost(fsh, &mut sel, None).map_err(compile_error)?;
     let sv = sysvals(fsh);
     let fau = sel.fau.words[..sel.fau.count as usize].to_vec();
