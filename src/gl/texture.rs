@@ -5680,6 +5680,29 @@ fn owned_generate_mipmap(c: &mut GlContext, ti: usize) -> i32 {
     0
 }
 
+/// Are the texels of texture `ti` still the cleared zeros of its allocation:
+/// nothing written by the CPU (`GlTexture::cpu_wrote`), nothing rendered by
+/// a job (`pe_order`, [`framebuffer::texture_target_use`]) and no sibling of
+/// an EGLImage that could write them? A glClear waiting to be merged into the
+/// next draw goes out first, so that one into the texture counts.
+///
+/// Asked only where [`take_pe_order`] reads the flag, RGBA8 bytes on a
+/// backend with B,G,R,A targets; false everywhere else, where `cpu_wrote`
+/// stays false in a render target and says nothing about the texels.
+fn texels_unwritten(c: &mut GlContext, ti: usize) -> bool {
+    let t = &c.objs_ref().textures[ti];
+    if !backend::rt_rgba8888_is_bgra()
+        || !backend::gles_texfmt_is_rgba8_bytes(t.texfmt)
+        || t.cpu_wrote
+        || t.pe_order
+        || t.external
+    {
+        return false;
+    }
+    flush_clear_into(c, ti);
+    framebuffer::texture_target_use(c, ti) == 0
+}
+
 /// Box-filter the chain down from level 0 (CPU; the chain is CPU-visible).
 #[no_mangle]
 pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
@@ -5747,10 +5770,16 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
                 | GLES_TEXFMT_RGB10A2
         ) || is_narrow(t.texfmt))
         && !t.external;
-    if t.target == GL_TEXTURE_3D {
-        generate_mipmap_3d(c, ti, filtered);
+    let is_3d = t.target == GL_TEXTURE_3D;
+    /* glmark2's terrain asks for the chain of two targets it has not drawn
+     * yet: their levels are zeros whoever makes them, and the flag must stay
+     * false, or their first render converts every texel (take_pe_order) */
+    let unwritten = texels_unwritten(c, ti);
+    if is_3d {
+        generate_mipmap_3d(c, ti, filtered, unwritten);
         return;
     }
+    let t = &c.objs_ref().textures[ti];
     /* A NPOT image has one level until its chain is asked for: laid out now
      * where the backend holds one (grow_npot_chain), after the kicks using
      * the texture, whose texels are copied across. Elsewhere nothing is
@@ -5764,8 +5793,14 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
         let mut oom = false;
         grow_npot_chain(&mut c.objs().textures[ti], &mut oom);
         if oom {
+            /* a failed clear of the new chain leaves the flag true */
             c.set_error(GL_OUT_OF_MEMORY, FUNC);
             return;
+        }
+        if unwritten {
+            /* settled and laid out again, both of which mark the texels
+             * written: the new storage is cleared and nothing wrote it */
+            c.objs().textures[ti].cpu_wrote = false;
         }
     }
     let t = &mut c.objs().textures[ti];
@@ -5848,6 +5883,20 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
             backend::MipChain::Prefix(n) => first = n as usize + 1,
             backend::MipChain::None => {}
         }
+    }
+    if unwritten {
+        /* the CPU's filter would average zeros into the zeros the levels
+         * hold since their allocation: record the chain and write nothing.
+         * The stamp makes a backend copy of level 0 alone again. */
+        let t = &mut c.objs().textures[ti];
+        stamp_texels(t);
+        t.cpu_wrote = false;
+        t.levels = t.chain_levels;
+        t.levels_written = t.chain_levels;
+        t.level_defined = ((1u32 << u32::from(context::gl_mip_levels(t.width, t.height).min(15))) - 1) as u16;
+        t.level_bad = 0;
+        t.level_faces = [0x3f; CAP_MIP_LEVELS];
+        return;
     }
     match owned_generate_mipmap(c, ti) {
         0 => return,
@@ -6029,13 +6078,19 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
 /// (`texture_alloc_storage_3d`). The slices filter into each other, which
 /// the per-layer 2D filter of `glGenerateMipmap` must not do for an array.
 /// Without a CPU view or a format the box reads (`filtered` false) the chain
-/// is recorded as there and keeps what it held, as a 2D one does.
-fn generate_mipmap_3d(c: &mut GlContext, ti: usize, filtered: bool) {
+/// is recorded as there and keeps what it held, as a 2D one does. `unwritten`
+/// ([`texels_unwritten`]): the levels hold the zeros the filter would make.
+fn generate_mipmap_3d(c: &mut GlContext, ti: usize, filtered: bool, unwritten: bool) {
     const FUNC: &str = "glGenerateMipmap";
     let t = &c.objs_ref().textures[ti];
     let n = chain_levels_3d(t.width, t.height, u32::from(t.layers)).min(CAP_MIP_LEVELS as u32);
     let held = 1 + (1..n).take_while(|&l| level_held(t, l)).count() as u32;
-    if filtered && held > 1 {
+    if filtered && held > 1 && unwritten {
+        /* a backend copy of level 0 alone is made again */
+        let t = &mut c.objs().textures[ti];
+        stamp_texels(t);
+        t.cpu_wrote = false;
+    } else if filtered && held > 1 {
         /* the chain is rewritten in place: no kick may still read or write it */
         if !settle_texture(c, ti) {
             c.set_error(GL_OUT_OF_MEMORY, FUNC);
