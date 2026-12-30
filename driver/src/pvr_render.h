@@ -154,8 +154,8 @@ struct pvr_render_frag_regs {
  * every firmware word is without the partial-render knob. With the knob a
  * filled block gives the 3D_PR its pbe_word and eot_pds_data (and both
  * commands the SPM scratch flag), and its ISP_ZLSCTL when isp_zlsctl is not
- * zero; pds_pr_bgnd is written only at a probe placement
- * (pvr_render_pr_bgnd_placement), not by default. Fixed-width fields with
+ * zero; pds_pr_bgnd is written where pvr_render_pr_bgnd_placement says
+ * (placement D unless configured otherwise). Fixed-width fields with
  * explicit padding (120 bytes), mirrored by src/core/osal_render.rs and
  * driver/rust/src/gpu/pvr/render.rs. */
 struct pvr_render_frag_pr {
@@ -325,9 +325,10 @@ extern bool pvr_render_fl_ready_pages;
  * docs/notes/pvr-render-pool.md, "Design: the firmware's partial render").
  * Off until gl_test case 175 (refusehang) and glmark2 have run with it. */
 extern bool pvr_render_partial_render;
-/* CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT: a board probe under the
- * partial-render knob, where the 3D and the 3D_PR carry frag_pr.pds_pr_bgnd
- * (0 none, the default; 1 to 4 placements A to D, pvr_render.c). */
+/* CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT: under the partial-render
+ * knob, where the 3D and the 3D_PR carry frag_pr.pds_pr_bgnd (0 none; 1 to 4
+ * placements A to D, pvr_render.c). With the knob the default is 4 (D); an
+ * ordinary frame at D is not measured yet. */
 extern uint32_t pvr_render_pr_bgnd_placement;
 /* Build the static end-of-tile PDS program for four PBE states
  * (PVR_RENDER_MAX_RT pairs) rather than PVR_RENDER_EOT_PDS_PAIRS (three).

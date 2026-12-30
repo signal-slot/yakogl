@@ -126,15 +126,19 @@ background-object block):
   (pvr_arch_job_render.c:1077-1083, pvr_arch_cmd_buffer.c:1696-1717;
   pool:2846-2850, :3308-3309).
 - The struct is `pvr_rogue_fwif_client.h:232`, next to `pds_bgnd` `:227`
-  (pool:2847). **Where it sits in our 80-dword 3D command is unknown.** Our
-  command has `pds_bgnd` at dk[70..75] and the flags at dk[76]
-  (driver/rust/src/gpu/pvr/render.rs:1434-1437); the self-test says the
-  captured layout has no dwords for it (driver/src/pvr_selftest.c:1537).
-  `RGXFWIF_CMD3D` is a DDK user-mode struct, so `driver/tools/offsetof`
-  cannot pin it (pool:3325-3337). Needs a DDK capture of a 3D command with
-  a PR background before bgload-pds writes it. The host layout check for
-  the frag regs is `src/abi_layout.rs:80` (`pds_bgnd` at 104); the field
-  goes into `PvrRenderFragRegs` (src/core/osal_render.rs:82) under kick-abi.
+  (pool:2847). **Its place in our 80-dword 3D command was found by board
+  probe, not from a header:** `RGXFWIF_CMD3D` is a DDK user-mode struct, so
+  `driver/tools/offsetof` cannot pin it (pool:3325-3337). With gl_test case
+  217 on the AM62P, placement D (`pds_bgnd` at dk[64..69], `pds_pr_bgnd` at
+  dk[70..75], in the 3D and the 3D_PR, the flags staying at dk[76]) gave the
+  right picture
+  (`tools/cts/log/2026-12-30-am62p-gltest-08ae0984-pr-217/`), where no
+  `pds_pr_bgnd`, or dk[64..69] or dk[62..67] for it, did not
+  (`tools/cts/log/2026-12-29-am62p-gltest-951d4314-pr-217/`). D is the
+  default under the partial-render knob
+  (`CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT`;
+  `gpu::pvr::render::pr_bgnd_dw`). **Still open:** an ordinary frame (no
+  partial render) at D has not been measured.
 - For the ordinary case (every colour attachment STORE) Mesa's PR
   background is the render's own load-op program, not the scratch load
   (pool:3244-3252): only a scratch PR needs this recipe.
@@ -171,8 +175,9 @@ In `src/pvr/backend_tests.rs`, in the style of the `pds_bgnd` assertions
 
 ## Open, for the planner
 
-- The unit oddity and the
-  `pds_pr_bgnd` placement are the two decisions the board verifies.
+- The unit oddity and the `pds_pr_bgnd` placement are the two decisions the
+  board verifies. The placement is D (section 4); an ordinary frame at D is
+  still to be measured.
 - No R32_UINT texel format exists in `backend.rs`; bgload-pds adds one
   (swizzle R, 0, 0, 1) with its own host test.
 - Whether the scratch is sampled with the frame's own twiddle/stride rules

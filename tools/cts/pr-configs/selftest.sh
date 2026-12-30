@@ -26,6 +26,8 @@
 #      it print on a topic branch. A --leg line builds with a fragment file:
 #      the check keeps that it names exactly the pair's committed file.
 # The knob differs only between each -off/-on pair (every other setting equal).
+# gl_test-217-on.conf sets no placement and means Kconfig's default, which must
+# be D (4); the placement-0 control gl_test-217-bgnd0-on.conf sets 0 itself.
 # Each gl_test-217-bgnd{0,A,B,C,D}-on.conf is gl_test-217-on.conf plus
 # FL_PROBE_NO_RESERVE=y and one CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT
 # line (A = 1, B = 2, C = 3, D = 4), compared against its --leg dry run (a leg's cap comes
@@ -196,6 +198,12 @@ for pair in gl_test-175 gl_test-217 gl_test-217-runC glmark2-d320c8a5; do
         bad "$pair: off and on differ in more than CONFIG_$KNOB (n in off, y in on)"
     fi
 done
+
+# 217-on carries no placement line (checked above): the default it takes is D
+def=$(awk -v s="config $PLACEMENT" '$0 == s { on = 1; next } on && /^(menu)?config / { exit }
+    on && $1 == "default" { print $2; exit }' driver/zephyr/Kconfig)
+[ "$def" = 4 ] && ok "gl_test-217-on: Kconfig's default placement is D (4)" ||
+    bad "gl_test-217-on: CONFIG_$PLACEMENT defaults to ${def:-nothing}, not D (4)"
 
 # the placement probes: the 217-on leg's fragment plus the no-reserve line and the one placement line
 for p in 0 A B C D; do
