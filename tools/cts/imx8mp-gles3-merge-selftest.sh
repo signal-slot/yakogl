@@ -162,6 +162,13 @@ printf 'accepted-shortfall\te1\tgc-fixture-family\n' > "$ROOT/causes-bad.tsv"
 out=$(merge --causes "$ROOT/causes-bad.tsv" --check "$L/short/s" 2>/dev/null); rc=$?
 expect "(f) a malformed declaration row: --check exits 1" $((rc == 1 ? 0 : 1))
 case $out in *'an accepted-shortfall row is'*) expect "(f) malformed: the FAIL line names the row shape" 0 ;; *) expect "(f) malformed: the FAIL line names the row shape" 1; echo "$out" ;; esac
+# (f) rows are keyed by entry and commit: one entry declared for two commits is judged by the campaign's row.
+printf 'accepted-shortfall\te1\tgc-old-family\t9bc82915\tfixture: old\n' | cat - "$FX/causes-shortfall.tsv" > "$ROOT/causes-two.tsv"
+out=$(merge --causes "$ROOT/causes-two.tsv" --check "$L/short/s" 2>/dev/null); rc=$?
+case $rc:$out in 0:*'OK (1 accepted shortfall: e1 gc-fixture-family)'*) expect "(f) two commits of one entry: the campaign's row applies" 0 ;; *) expect "(f) two commits of one entry: the campaign's row applies" 1; echo "$out" ;; esac
+printf 'accepted-shortfall\te1\tgc-again\tc29a5ffe\tfixture: repeat\n' | cat "$ROOT/causes-two.tsv" - > "$ROOT/causes-twice.tsv"
+out=$(merge --causes "$ROOT/causes-twice.tsv" --check "$L/short/s" 2>/dev/null); rc=$?
+case $rc:$out in 1:*'e1 is declared twice for commit c29a5ffe'*) expect "(f) a repeat of one entry and commit is refused" 0 ;; *) expect "(f) a repeat of one entry and commit is refused" 1; echo "$out" ;; esac
 # (g) a slice that keeps only a slice-format cases.tsv (no console file in the tree, as the 5b091df8 X2 slices):
 # read_statuses() takes the per-case statuses from it, so --notpass names the NotSupported and the Fail case.
 CO="$FX/cases-only-slice"

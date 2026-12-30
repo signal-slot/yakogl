@@ -25,8 +25,9 @@ when the slice carries one (that file wins over the prose): Recovery, one line p
 results.tsv or cases.tsv (else) that ended Crash, Timeout, InternalError or ResourceError: Hang, named as the
 last case, in the first table entry whose glob matches it. A Recovery takes the ids with a 'recover' or
 'fence' word and then, as a reset does, the hang ids. The same verdict line printed twice in a README counts once.
-A verdict=done_stopped line is a Stop event: the family of entry NN's accepted-shortfall row in --causes (the id
-imx8mp-gles3-merge.py --check reads; also the id of a Hang of that entry no hang id fits). A WDOG1 or Recovery event
+A verdict=done_stopped line is a Stop event: the family of entry NN's accepted-shortfall row in --causes for the
+commit the slice names (the id imx8mp-gles3-merge.py --check reads; also the id of a Hang of that entry no hang id
+fits). A slice that names no commit takes the families of all of the entry's rows. A WDOG1 or Recovery event
 no wdog1, recover, fence or hang id fits takes, as --check does, every event id of the map (hang, wdog1 or
 recover word) whose glob and one of the entry's globs match one another.
 Output, one TSV row per event: kind (WDOG1 | Hang | Recovery | Stop), eNN, the cause ids comma-separated or
@@ -105,7 +106,7 @@ def attribute(kind, entry, case, rules, ents, shortfalls=None):
     # hang of its last case); a reset or recovery takes every event id (hang, wdog1, recover word) of the map
     # whose glob and one of the entry's globs match one another.
     if shortfalls and entry in shortfalls and kind in ("Stop", "Hang"):
-        return [shortfalls[entry]]
+        return list(shortfalls[entry])
     if kind in ("WDOG1", "Recovery"):
         words = load_merge().EVENT_WORDS
         for c, g in rules:
@@ -130,6 +131,18 @@ def attribute_events(kind, entry, case, rules, ents):
         if ids:
             return ids
     return []
+
+
+def slice_shortfalls(merge, rows, path):
+    """{entry: [family]} of the accepted-shortfall rows that are of the commit the slice at `path` names (all
+    rows when it names none)."""
+    commit = merge.find_commit(slice_dir(path))
+    out = {}
+    for (e, sha), v in rows.items():
+        if commit is None or merge.same_commit(sha, commit):
+            if v[0] not in out.setdefault(e, []):
+                out[e].append(v[0])
+    return out
 
 
 def slice_dir(path):
@@ -231,12 +244,14 @@ def main():
     a = ap.parse_args()
     try:
         rules, ents = parse_causes(a.causes), parse_table(a.table)
-        problems = []
-        shortfalls = {e: f[0] for e, f in load_merge().load_shortfalls(a.causes, problems).items()}
+        merge, problems = load_merge(), []
+        rows = merge.load_shortfalls(a.causes, problems)
     except OSError as e:
         die(f"{e.filename}: {e.strerror}")
     for path in a.readme:
-        for kind, entry, rest, line in events(path, ents):
+        ev = events(path, ents)      # an unreadable path dies here, before its commit is looked up
+        shortfalls = slice_shortfalls(merge, rows, path)
+        for kind, entry, rest, line in ev:
             m = LAST.search(rest)
             ids = attribute(kind, entry, m.group(1) if m else None, rules, ents, shortfalls)
             print("\t".join([kind, f"e{entry:02d}", ",".join(ids) or "unclassified", line]))
