@@ -71,7 +71,10 @@
 #   ZEPHYR_WS, WEST_VENV, ZEPHYR_SDK_INSTALL_DIR, GLMARK2_SRC, PVR_FW_BLOB as
 #   tools/cts/board-stage.sh and tools/cts/deps-env.sh am62p set them.
 # The kept log has IPv4 addresses, MACs and the board's host name redacted as
-# tools/board.sh does (192.0.2.n, 02:00:00:00:00:nn, <board-host>).
+# tools/board.sh does (192.0.2.n, 02:00:00:00:00:nn, <board-host>), and the
+# board's serial number ('Serial# <serial>') by console-redact.py's rule. The
+# kept logs and README.md start with their SPDX lines, so the slice passes
+# tools/release/redaction-scan.py and the licence audit as written.
 #
 # Exit: 0 session ran and its verdict is done; 1 build or run failed or the
 # verdict is not done; 2 refused or could not start.
@@ -125,6 +128,42 @@ if [ "${1:-}" = --make-slice ]; then
     echo "$d"
     exit 0
 fi
+
+# keep_log CONSOLE DST DATE: the session's copy of a serial console, its SPDX
+# lines first. The board's serial number goes by console-redact.py's own rule
+# (imported: the tool's address and MAC rules would rewrite the forms below).
+keep_log() {
+    local src=$1 dst=$2 day=$3 s esc host=${BOARD_HOST:-} uart=${BOARD_UART:-}
+    {
+        printf '# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: %s Signal Slot, Inc.\n' "${day:0:4}"
+        python3 -I -B -c '
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("console_redact", sys.argv[1])
+tool = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tool)
+sys.stdout.buffer.write(tool.SERIAL.sub(tool.serial, sys.stdin.buffer.read()))
+' "$HERE/console-redact.py" < "$src"
+    } > "$dst" || { rm -f "$dst"; return 1; }
+    for s in "${host#*@}" "${uart%%:*}"; do
+        [ ${#s} -ge 6 ] || continue
+        esc=$(printf '%s' "$s" | sed 's/[][\\.*^$/|(){}+?]/\\&/g')
+        LC_ALL=C sed -i -E "s/$esc/<board-host>/g" "$dst"
+    done
+    LC_ALL=C sed -i -E 's/\b([0-9]{1,3}\.){3}[0-9]{1,3}\b/192.0.2.0/g; s/\b([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\b/02:00:00:00:00:00/g' "$dst"
+}
+# write_readme DIR NAME DATE: the slice's README.md, SPDX lines and title,
+# then stdin
+write_readme() {
+    {
+        printf '<!-- SPDX-License-Identifier: Apache-2.0 -->\n<!-- SPDX-FileCopyrightText: %s Signal Slot, Inc. -->\n' "${3:0:4}"
+        printf '# pr-%s (%s)\n\n' "$2" "$3"
+        cat
+    } > "$1/README.md"
+}
+# internal, for the selftest: pr-session.sh --keep-log <console> <dst> <date>
+# and pr-session.sh --write-readme <dir> <name> <date> (the body on stdin)
+if [ "${1:-}" = --keep-log ]; then [ $# -eq 4 ] || usage; keep_log "$2" "$3" "$4"; exit; fi
+if [ "${1:-}" = --write-readme ]; then [ $# -eq 4 ] || usage; write_readme "$2" "$3" "$4"; exit; fi
 
 KNOB= CAP= ONE=0 CASES= GLM=0 LOCAL=0 DRY=0 LEG= CASES_SET=0
 [ $# -ge 1 ] || usage
@@ -331,16 +370,11 @@ for i in "${!LABELS[@]}"; do
     [ -n "$LEG" ] || grep -aq 'verdict=done' "$BUILD/run-$l.out" || rc=1
     # the serial log, redacted again as board.sh does (its copy already is)
     CONSOLE=$(find_console "$BUILD/run-$l") || CONSOLE=
-    if [ -n "$CONSOLE" ]; then
-        cp "$CONSOLE" "$OUT/$l.log"
-        for s in "${BOARD_HOST#*@}" "${BOARD_UART%%:*}"; do
-            [ ${#s} -ge 6 ] || continue
-            esc=$(printf '%s' "$s" | sed 's/[][\\.*^$/|(){}+?]/\\&/g')
-            LC_ALL=C sed -i -E "s/$esc/<board-host>/g" "$OUT/$l.log"
-        done
-        LC_ALL=C sed -i -E 's/\b([0-9]{1,3}\.){3}[0-9]{1,3}\b/192.0.2.0/g; s/\b([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\b/02:00:00:00:00:00/g' "$OUT/$l.log"
-    else
+    if [ -z "$CONSOLE" ]; then
         echo "pr-session.sh: no console log for $l" >&2
+        rc=1
+    elif ! keep_log "$CONSOLE" "$OUT/$l.log" "$DAY"; then
+        echo "pr-session.sh: cannot keep the console log of $l" >&2
         rc=1
     fi
 done
@@ -360,8 +394,6 @@ else
 fi
 
 {
-    echo "# pr-$NAME ($DAY)"
-    echo
     echo "- commit: $H8 ($ONMAIN)"
     echo "- command: \`tools/cts/$CMD\`"
     echo "- Kconfig overlay: \`${OVERLAY[*]//-D/}\`${FRAG:+, fragment \`${FRAG#"$REPO"/}\` (cap $CAP)}"
@@ -376,6 +408,6 @@ fi
     echo "## pr-verdict"
     echo
     printf '%s' "$PV" | sed 's/^/    /'
-} > "$OUT/README.md"
+} | write_readme "$OUT" "$NAME" "$DAY" || die "cannot write $OUT/README.md" 1
 echo "pr-session.sh: results in $OUT/"
 exit "$rc"
