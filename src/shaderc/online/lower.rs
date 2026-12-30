@@ -1291,6 +1291,8 @@ fn lower_ordered<'a>(
     })
 }
 
+mod self_read;
+
 struct Lower<'x, 'a> {
     a: &'x Arena<'a>,
     ast: &'x Ast<'a>,
@@ -3565,7 +3567,7 @@ impl<'a> Lower<'_, 'a> {
                 let k = self.ast.expr(lhs).kind_name();
                 return Err(self.err(k, "assignment to this array is not lowered yet"));
             };
-            return self.array_fill(r, l, out);
+            return self.array_assign(r, l, out);
         }
         /* ES 3.00 `a[1] = m;` into a local array of matrices: the element is
          * a run of columns, not one slot. */
@@ -3595,7 +3597,7 @@ impl<'a> Lower<'_, 'a> {
                             let Expr::Assign(None, _, r) = *self.ast.expr(e) else {
                                 return Err(self.err("=", "a compound assignment to a struct"));
                             };
-                            return self.struct_fill(r, l, BaseType::Struct(sname), sname, out);
+                            return self.struct_assign(r, l, sname, sname, out);
                         }
                     }
                     Run::Single if l.value.is_none() => {
@@ -3657,7 +3659,7 @@ impl<'a> Lower<'_, 'a> {
                     let Expr::Assign(None, _, r) = *self.ast.expr(e) else {
                         return Err(self.err(field, "a compound assignment to a struct"));
                     };
-                    return self.struct_fill(r, m, BaseType::Struct(sname), sname, out);
+                    return self.struct_assign(r, m, sname, sname, out);
                 }
                 let src = value_of(self, m.comps, out)?;
                 return self.store_local(m, src, out);
@@ -3810,8 +3812,10 @@ impl<'a> Lower<'_, 'a> {
                 let Expr::Assign(None, _, r) = *self.ast.expr(e) else {
                     return Err(self.err(name, "a compound assignment to a struct"));
                 };
-                let ty = self.types.of(lhs);
-                return self.struct_fill(r, l, ty.base, name, out);
+                let BaseType::Struct(sname) = self.types.of(lhs).base else {
+                    return Err(self.err(name, "a struct value for something that is not a struct"));
+                };
+                return self.struct_assign(r, l, sname, name, out);
             }
             if let Some(n) = l.run.columns() {
                 /* `m += a` is `m = m + a` (section 5.8), with the same
@@ -6198,12 +6202,12 @@ impl<'a> Lower<'_, 'a> {
                      * serves `S b = a;` fills it, so a constructor, a copy
                      * and a nested call are one rule here too. */
                     Want::Struct { dst, sname } => {
-                        self.struct_fill(e, dst, BaseType::Struct(sname), sname, out)?;
+                        self.struct_assign(e, dst, sname, sname, out)?;
                         Ok(Ret::Struct)
                     }
                     /* `return float[3](a, b, c);` fills the caller's run. */
                     Want::Array { dst } => {
-                        self.array_fill(e, dst, out)?;
+                        self.array_assign(e, dst, out)?;
                         Ok(Ret::Struct)
                     }
                     Want::Value(_) => {
@@ -6627,8 +6631,8 @@ impl<'a> Lower<'_, 'a> {
         };
         match want {
             /* The caller's run, filled where the `return` stands. */
-            Want::Struct { dst, sname } => self.struct_fill(e, dst, BaseType::Struct(sname), sname, out),
-            Want::Array { dst } => self.array_fill(e, dst, out),
+            Want::Struct { dst, sname } => self.struct_assign(e, dst, sname, sname, out),
+            Want::Array { dst } => self.array_assign(e, dst, out),
             Want::Matrix(n, _) => {
                 let cols = self.matrix_value(e, n, out)?;
                 self.store_columns(slot, &cols, out)
