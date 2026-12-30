@@ -3028,9 +3028,9 @@ fn image_of_texture(name: GLuint, face: Option<u32>) -> Option<EglImage> {
 
 /// The storage record an image takes from a live GL renderbuffer.
 ///
-/// On the GC7000 colour and depth/stencil renderbuffers own tiled storage (all
-/// but the multisampled colour ones, `framebuffer::rb_owned_layout`), and
-/// those are refused: `None`. A renderbuffer with no storage answers `None`
+/// On the GC7000 colour and depth/stencil renderbuffers own tiled storage
+/// (`framebuffer::rb_owned_layout` names the few that do not), and those are
+/// refused: `None`. A renderbuffer with no storage answers `None`
 /// too, as a depth or stencil one does where the back end does not own its
 /// layout. Any other is described to the image as linear RGBA8888.
 fn image_of_renderbuffer(name: GLuint) -> Option<EglImage> {

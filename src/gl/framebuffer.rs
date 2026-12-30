@@ -569,22 +569,49 @@ fn rb_depth_question(internalformat: GLenum) -> Option<u8> {
 /// and so does the GC7000 while `vivante::owned` is off. A multisampled
 /// depth or stencil renderbuffer (more than one sample stored) is asked
 /// about at [`ms_depth_scale`] times its size each way: its samples are in
-/// its own storage. A multisampled colour renderbuffer, one that stores one
-/// sample (`GL_RENDERBUFFER_SAMPLES` 1) and an EGLImage's storage
-/// (`external`) are never asked.
+/// its own storage. A colour renderbuffer that stores one sample
+/// (`GL_RENDERBUFFER_SAMPLES` 1: every multisampled one where the back end
+/// keeps no samples) is one pixel a texel, asked about as one with samples 0
+/// is. One of more samples ([`rb_ms_colour_owned`]) is asked about at its own
+/// size when its pixels are wider than 32 bits, else not at all. Never asked
+/// either: a depth or stencil renderbuffer that stores one sample and an
+/// EGLImage's storage (`external`).
 /// Asked again whenever needed, as for a texture: the answer reads only
 /// what the storage fixes.
 pub(super) fn rb_owned_layout(rb: &GlRenderbuffer) -> Option<super::hooks::OwnedLayout> {
     rb_owned_layout_of(rb.internalformat, rb.width, rb.height, rb.samples, rb.external)
 }
 
+/// Is a colour renderbuffer of format `f` that keeps more than one sample
+/// asked about ([`rb_owned_layout`])? One of 8 bytes a pixel or more: the
+/// GC7000's resolve engine has no such format, so it never averages one and
+/// draws it single-sampled (`vivante::msaa_fbo::unsupported`), in place in
+/// the layout of its own size. One of 32 bits or fewer keeps linear storage,
+/// which its 4x scratch is resolved into.
+fn rb_ms_colour_owned(f: GLenum) -> bool {
+    gles_surf_bytes_per_pixel(renderbuffer_surf_format(f)) >= 8
+}
+
+/// The factor each side of an owned renderbuffer of format `f` and `samples`
+/// samples is stored at: [`ms_depth_scale`] for depth and stencil, whose
+/// samples are in the storage; 1 for colour, whose storage never holds more
+/// than one sample a pixel.
+fn rb_owned_scale(f: GLenum, samples: u8) -> u32 {
+    if rb_depth_question(f).is_some() {
+        ms_depth_scale(samples)
+    } else {
+        1
+    }
+}
+
 fn rb_owned_layout_of(f: GLenum, w: u32, h: u32, samples: u8, external: bool) -> Option<super::hooks::OwnedLayout> {
     let colour = is_color_format(f);
-    if external || w == 0 || h == 0 || samples == 1 || (samples != 0 && colour) {
+    let asked = if colour { samples <= 1 || rb_ms_colour_owned(f) } else { samples != 1 };
+    if external || w == 0 || h == 0 || !asked {
         return None;
     }
     let question = if colour { rb_owned_texfmt(f)? } else { rb_depth_question(f)? };
-    let k = ms_depth_scale(samples);
+    let k = rb_owned_scale(f, samples);
     let o = super::hooks::owned_layout(backend::GLES_TEXTYPE_2D, question, w * k, h * k, 1, 1)?;
     (o.levels == 1 && o.level[0].pitch != 0).then_some(o)
 }
@@ -608,8 +635,8 @@ fn rb_owned_bind(c: &GlContext, ri: usize) -> backend::GlesTextureBind {
         base_gpu: rb.mem.gpu,
         cpu: rb.mem.cpu as *const c_void,
         /* the level as it is laid out: a multisampled one's samples */
-        width: rb.width * ms_depth_scale(rb.samples),
-        height: rb.height * ms_depth_scale(rb.samples),
+        width: rb.width * rb_owned_scale(rb.internalformat, rb.samples),
+        height: rb.height * rb_owned_scale(rb.internalformat, rb.samples),
         bytes: u32::try_from(rb.mem.size).unwrap_or(u32::MAX),
         mip_levels: 1,
         owned,
@@ -716,13 +743,16 @@ pub(super) unsafe fn owned_read(c: &GlContext, img: &OwnedImage, r: &backend::Te
 /// at a time, through a buffer on the stack.
 const MS_ROW_PIXELS: usize = 64;
 
-/// The factor owned image `img` is stored at ([`ms_depth_scale`]): 2 for a
+/// The factor owned image `img` is stored at ([`rb_owned_scale`]): 2 for a
 /// multisampled depth or stencil renderbuffer and for a multisampled
 /// window's depth, 1 for every other image.
 fn owned_image_scale(c: &GlContext, img: &OwnedImage) -> u32 {
     match img.obj {
         OwnedObj::Texture(_) => 1,
-        OwnedObj::Renderbuffer(ri) => ms_depth_scale(c.objs_ref().renderbuffers[ri].samples),
+        OwnedObj::Renderbuffer(ri) => {
+            let rb = &c.objs_ref().renderbuffers[ri];
+            rb_owned_scale(rb.internalformat, rb.samples)
+        }
         OwnedObj::WindowDepth => ms_depth_scale(c.default_samples),
     }
 }
