@@ -2,9 +2,12 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: where glmark2 terrain's frame goes (host breakdown)
 
-> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
-> (issue #24). What this note says of it, `tiled_copy::` names included, is
-> history: owned storage has no copy (`gc-tiled-storage.md` section 6).
+> Removed code (issue #24): `src/vivante/tiled_copy.rs`, the derived tiled twin,
+> is deleted, and so are the knobs `gc_tiled_sample` (W10) and `gc_tiled_chain`
+> (W11), which were deleted with their code and tests. What replaced them: each
+> texture and renderbuffer is one owned TILED resource, sampled and rendered in
+> place with no copy ([gc-tiled-storage.md](gc-tiled-storage.md), section 6). What this note says of
+> the deleted parts, rank 3's tiled copies of the two maps included, is history.
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`, `dc033dc4`, `45dc44a8`, `445c5653`, `c5f10ea9`, `a917d123`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
@@ -353,7 +356,7 @@ v1 (frame us) = 0xffff (saturated).
 |---|---|---:|---|---|
 | 1 | **GPU shading of the 9 passes**: noise height map 33 to 44, terrain 50 to 75 (vertex 13 to 18 of it), tilt-shift 44 to 58, the rest about 10 | 140 to 205 | Largest parts first. (a) Terrain's fragment shader runs on every fragment because linear targets have no early depth (`backend.rs:1754-1783`): a tiled colour target with early depth and tile-status fast clear (`imx8mp-frame-floor.md` F4; also turns the 8 clear quads, about 9 ms, into fast clears). (b) The noise shader's 840 instructions: etnaviv compiles the same text to 414 (`gc-terrain-shaders.md`), and the compiler changes of plans #421 and #370 took ours to 436 at `f56aadc8a` , 424 at `951c68635` and 422 at `76e6d7b54` after A2 and O, not measured on the board (`gc-terrain-shaders-rest.md` for the other ten; ranks and what did not land in "Plan #421" and "Plan #370" below). (c) The 393 216 non-indexed vertices are glmark2's, not ours. | page 1 v2 (`gc_render_wait` sleeps per 100 frames) **10 000 to 17 000**: the CPU sleeps through 110 to 180 ms of each frame waiting on the GPU. Page 1 v1 (waits per 100 frames) 600 to 800. Page 1 v0 and v3 = 0xffff. Page 3 v1 (HI idle kcycles an interval) **16 000 to 40 000** (the GPU idle 20 to 50 ms a frame) while v0 = 0xffff. Page 0 v2 (gl) = 0xffff: the CPU waits inside GL calls. Page 0 v3 (swap) 12 500 to 30 000 us. If instead page 3 v1 reads over 80 000 (the GPU idle 100 ms or more), rank 1 is wrong and the time is on the CPU. |
 | 2 | **52 kicks through a 4-slot ring with 1 ms polls**: the CPU blocks behind each long pass, wakes late, then feeds the one-level mipmap kicks slower than the GPU runs them | 7 to 10 | One kick per chain: all levels of a chain in one stream (`mipmap.rs:270-278`, `backend.rs:2222-2260`; `imx8mp-glmark2-gap.md` item 3). With it or instead, more stream slots (`GC_FRAMES`, `backend.rs:77`). | Page 1 v1 600 to 800, and page 4 v2 **6 to 8 a frame**: 5 to 7 in `frame_open`, 1 from rank 3. After the fix: kicks 52 -> 9 a frame (page 1 v4, 5 200 -> 900 per 100 frames, readable only on boards that store w3). The blocking waits stay about as many, because the CPU still waits behind the long passes; what goes is the GPU's idle time between them. So page 3 v1 falls by about 5 000 kcycles (about 7 ms) and page 0 v0 rises by 1 to 2 frames. |
-| 3 | **Mid-frame `finish()` and the CPU tiled copies of the height and normal maps** (the vertex stage cannot read linear storage, `tiled_copy.rs:170-180`) | 4 to 6 | Tile the two maps on the GPU instead of the CPU: a resolve-engine (RS) copy into the tiled copy, ordered in the stream after the render that wrote the map. That removes the `finish()` and the 1.5 MB of non-cacheable CPU traffic. Or render the two maps into tiled storage directly (`gc-terrain-tiled-copy.md`, "Not done"). | Page 4 v2 includes **1 a frame** from `tiled_copy.rs:371`. Page 4 v3 about **1 536 KiB a frame**: 512 read + 1 024 written, or 1 024 KiB if the zero fill is not counted; the streams and arenas add 91 KiB if counted. After the fix: v3 about 0 to 91, v2 one less, page 0 v0 up about 1 frame. |
+| 3 | **Mid-frame `finish()` and the CPU tiled copies of the height and normal maps** (the vertex stage cannot read linear storage, `tiled_copy.rs:170-180`) | 4 to 6 | Tile the two maps on the GPU instead of the CPU: a resolve-engine (RS) copy into the tiled copy, ordered in the stream after the render that wrote the map. That removes the `finish()` and the 1.5 MB of non-cacheable CPU traffic. Or render the two maps into tiled storage directly (since done: `gc-terrain-tiled-copy.md`). | Page 4 v2 includes **1 a frame** from `tiled_copy.rs:371`. Page 4 v3 about **1 536 KiB a frame**: 512 read + 1 024 written, or 1 024 KiB if the zero fill is not counted; the streams and arenas add 91 KiB if counted. After the fix: v3 about 0 to 91, v2 one less, page 0 v0 up about 1 frame. |
 | 4 | **The 1 ms sleep poll** in `gc_render_wait` (`gc_render.c:969`) | 2 to 4 | Wake the wait from the interrupt (plan #328 item fence-irq). | Page 1 v2 / v1 = 15 to 25 sleeps a blocking wait. After the fix: page 1 v2 near 0 with the same v1, page 0 v0 up 0 to 1 frame. |
 | 5 | **The present**: the window copy of 1.92 MB and the latch at 1 buffer | 0 on the critical path (the window copy and the latch run beside tilt_v) | None for terrain; it matters only once the GPU frame is under about 30 ms. | Page 0 v3 (swap) **12 500 to 30 000 us**. A swap of 0xffff would mean the swap waits for the GPU (not expected: `finish_previous` waits for the previous frame only). |
 | 6 | **CPU mipmap fallback** | 0 (ruled out by the board records around `dc033dc4`) | none | Page 4 v0 **5 a frame**, v1 **0**. v1 = 5 with a frame near 1000 ms would mean the board left the chains to the CPU after all. |
@@ -724,7 +727,7 @@ from a note. X2 results are slice directories under `tools/cts/log/`. Issue
   `gc_debug_set_tiled_rt` at `:461`).
 - `342c286a` keeps the shadow for a draw without the depth test into a live
   super-tiled depth (`tests/gc_tiled_rt.rs`); `ad0e070e` adds the sampler
-  words of a tiled shadow (`tiled_rt.rs`, W10 groundwork, not wired).
+  words of a tiled shadow (W10 groundwork; W10 is deleted since).
 - `tests/gc_scene_kicks_tiled.rs` counts knob off and on per scene.
 
 ### The measured cause, as the host gives it
@@ -782,12 +785,12 @@ Verdin i.MX8MP.
   3, RS copy back 0 to 2, draws with early depth 0 to 2. The knob adds RS jobs
   and removes no work the GPU waits for; early depth rejects about 2.5 % of
   the pass's fragments (`gc-terrain-overdraw.md`).
-- **The two copy-backs stay** with `gc_tiled_sample` on as well. The test
+- **The two copy-backs stayed** with W10 (deleted since) on as well. The test
   header says why no draw takes the sampled path "is not traced here", and the
   result of the terrain-copyback-cause investigation is not in this tree; the
   note's own reading is `gc-slow-host-counts.md:1015-1019` (the chain's level
-  0 is read linear, so the copy-backs wait for W11b's tiled chain, knob
-  `gc_tiled_chain`, not landed). Treat that as the host reading, not a board
+  0 is read linear, so the copy-backs wait for W11b's tiled chain, the W11
+  knob, then not landed). Treat that as the host reading, not a board
   result.
 - **Verdict.** The knob's effect on the board frame lies inside the run-to-run
   spread: no net effect. Session A did not name the frame's cause beyond the
@@ -809,13 +812,12 @@ Both arms are console-green by `gc-tiled-wire.md`'s rule, not `green`
 (the run ended `not_back`: the lease key was lost at the reset, the board was
 not hung). The session's gl_test A/B did not run (`tools/cts/log/2026-12-11-x2-gltest-36e658e4-ab/`).
 
-## gc_tiled_chain on the host
+## The W11 tiled chain on the host (deleted since)
 
 Host counts of one warm terrain frame (`Lag` counts; the `Done` run differs
-only in the waits), read from the test pins. Knob `gc_tiled_chain` landed in
-`8ba73f258` (W11, "vivante: W11, a tiled mip chain behind knob
-gc_tiled_chain (default off)"). Chain-test columns have `gc_tiled_rt` and
-`gc_tiled_sample` on (`tests/gc_scene_kicks_chain.rs:5-7`).
+only in the waits), read from the test pins of that day. The W11 knob landed in
+`8ba73f258`, default off. Chain-test columns had `gc_tiled_rt` and W10 on
+(`tests/gc_scene_kicks_chain.rs:5-7`, removed since).
 
 | count | `gc_tiled_rt` off (`gc_scene_kicks_tiled.rs:245`) | chain off (`gc_scene_kicks_chain.rs:90`) | chain on (`gc_scene_kicks_chain.rs:92`) |
 |---|---:|---:|---:|
@@ -833,7 +835,7 @@ swap, 1 in the swap, RS tile-in 2, copy back 0 (`gc_scene_kicks_chain.rs:93`);
 chain off with C5 on keeps 2 copy backs (`gc_scene_kicks_chain.rs:91`). Counts
 of the other columns: `gc_scene_kicks_tiled.rs:246` (`gc_tiled_rt` on).
 
-What the knob changes for terrain: its 2 RS copy backs, the ends of the two
+What the knob changed for terrain: its 2 RS copy backs, the ends of the two
 tiled colour shadows' spans, go away, because the shadow's storage is then
 sampled in place and no copy back is owed
 (`gc_scene_kicks_chain.rs:10-13`). Everything else in the frame stays.

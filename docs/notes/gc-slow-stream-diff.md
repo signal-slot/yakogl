@@ -2,6 +2,12 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: shadow's, refract's and terrain's streams against Mesa etnaviv's, kick by kick
 
+> Removed code (issue #24): `src/vivante/tiled_copy.rs`, the derived tiled twin,
+> is deleted, and so are the knobs `gc_tiled_sample` (W10) and `gc_tiled_chain`
+> (W11), which were deleted with their code. What replaced them: each texture and
+> renderbuffer is one owned TILED resource, sampled and rendered in place
+> ([gc-tiled-storage.md](gc-tiled-storage.md)). The streams and findings below are of the tree as it was.
+
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb0556f3a1ac4445aaa52cc532760928d5`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 Plan #328, item stream-diff, issue #1204. The breakdowns
@@ -211,9 +217,9 @@ which is the evidence below.
 
 What Mesa does and this note does not propose: TS fast clears, tiled colour
 targets, sampler TS and in-place resolves. (Tiled shadows, early depth,
-direct sampling and a tiled mip chain are since built behind default-off
-knobs `gc_tiled_rt`, `gc_tiled_sample` and `gc_tiled_chain`; TS fast clears
-are not: see the status table of `gc-tiled-wire.md`.) These are steps 2 to 6 of
+direct sampling and a tiled mip chain were since built behind default-off
+knobs `gc_tiled_rt`, W10 and W11, the last two deleted again; TS fast clears
+were not: see the status table of `gc-tiled-wire.md`.) These are steps 2 to 6 of
 `gc-tiled-targets.md`, and the goldens above agree with that study's reading
 of Mesa's source: the TS fill sizes, early depth with no colour target,
 resolves before sampling a mipmapped chain, and sampler TS for single-level

@@ -2,13 +2,14 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: tiled render targets, tile status, fast clear and early depth (study)
 
-> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
-> (issue #24). What this note says of it, `tiled_copy::` names included, is
-> history: a texture it describes as copied is one owned TILED resource
-> (`gc-tiled-storage.md` section 6). Its tests are deleted too:
-> `tests/gc_tiled_copy_reuse.rs`, whose checks for owned storage are
-> `tests/gc_tiled_storage_reuse.rs`, and `tests/gc_tiled_sample.rs` (W10),
-> which has no successor.
+> Removed code (issue #24): `src/vivante/tiled_copy.rs`, the derived tiled twin,
+> is deleted, and so are the knobs `gc_tiled_sample` (W10) and `gc_tiled_chain`
+> (W11), which were deleted with their code and tests. What replaced them: each
+> texture and renderbuffer of the GC7000 is one owned TILED resource, sampled and
+> rendered in place ([gc-tiled-storage.md](gc-tiled-storage.md), section 6). What this note says of the
+> deleted parts, and of linear textures and render targets as "today", is history.
+> `tests/gc_tiled_copy_reuse.rs` is deleted too; its checks for owned storage are
+> `tests/gc_tiled_storage_reuse.rs`.
 
 Plan #328, item tiled-target-study (issue #1204). Host study only. No code
 was changed and no board was run. It answers F4 of
@@ -40,8 +41,9 @@ Sources:
 
 The study below is as written (main `a53b96b0`); its line numbers are those
 of that commit. What of its design is implemented, checked with `git grep`
-at the tip. Every knob is a `test-knobs` switch, **default off**; with all
-off the streams are the study's "today". `gc-tiled-wire.md` holds the work
+at that commit. Every knob is a `test-knobs` switch, **default off**; with all
+off the streams were then the study's "today" (owned storage has since changed
+them, see the top of this note). `gc-tiled-wire.md` holds the work
 list (W1-W13), the host counts and the per-item tests; this paragraph names
 only the knob, module and test of each part.
 
@@ -60,16 +62,11 @@ only the knob, module and test of each part.
 - **A depth-only pass tiled** (W12a): the same knob, `backend.rs`,
   `ds_cache.rs`, `depth_format.rs`; `tests/gc_tiled_rt.rs` and
   `gc_scene_kicks_tiled.rs` (shadow's depth-only draw).
-- **A single-level shadow sampled in place** (W10): knob `gc_tiled_sample`
-  (`gc_debug_set_tiled_sample`; needs `gc_tiled_rt`), `tiled_rt.rs`
-  (`sampler_words`), `src/vivante/storage.rs` (`gc_storage_current`),
-  tests `tests/gc_tiled_sample.rs` (removed since, issue #24; the knob is
-  still in `src/vivante/`).
-- **A tiled mip chain** (the study's terrain "render to a tiled texture
-  directly"; W11): knob `gc_tiled_chain` (`gc_debug_set_tiled_chain`; needs
-  both knobs above), `src/vivante/tex_layout.rs` (`tiled_chain`),
-  `mipmap.rs`, `texture.rs`, `storage.rs`; tests `tests/gc_tiled_chain.rs`,
-  `tests/gc_tiled_chain_wire.rs` (terrain's copy backs 2 to 0).
+- **A single-level shadow sampled in place** (W10) and **a tiled mip chain**
+  (the study's terrain "render to a tiled texture directly"; W11): both knobs
+  and their tests are deleted (issue #24). A texture is sampled from its own
+  owned TILED storage and its chain is drawn in place there
+  (`gc-tiled-storage.md` section 6).
 - **Not implemented:** tile status and fast clear (W7-W9; only the pure word
   builders exist, in `rs_clear.rs` and `ts.rs`), the TS-aware depth read in
   use (W12b is in `depth_format.rs`, unwired), the tiled window (W13),

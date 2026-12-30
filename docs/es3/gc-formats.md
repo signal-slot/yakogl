@@ -2,6 +2,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000UL: the texture descriptor of every storage class (formats-gc)
 
+> Removed code (issue #24): the derived tiled copy of a texture
+> (`src/vivante/tiled_copy.rs`) is deleted. A sampled texture is one owned TILED
+> resource, a 128-bit one in two planes
+> ([gc-tiled-storage.md](../notes/gc-tiled-storage.md)).
+
 Item formats-gc of plan #19 (ES 3.0). For each `GLES_TEXFMT_*` storage class
 of `src/core/backend.rs`: the texture-engine (TE) format the GC7000UL's texture
 descriptor names it with, the swizzle, whether this core samples it and from
@@ -168,14 +173,16 @@ texels read as another format.
 
 Mesa's design is in and offered (`8f019dae`: RGBA32F/UI/I are in
 `GC_SAMPLED_TEXFMTS`, and `681b728b` stores GL_RGBA32F in the class, so the
-GL core stores them here): the tiled copy
-de-interleaves 16-byte texels into two page-aligned G32R32 planes, and
+GL core stores them here): the texel write into
+the owned resource (`src/vivante/owned.rs` `write_rect`) de-interleaves 16-byte
+texels into two page-aligned G32R32 planes, and
 `emit_slot` emits the descriptor pair (`EXT_G32R32F` / `EXT_G32R32I`, the
 row's TE format) at the unit's slot and at a companion packed after the
 stage's own slots (`tests/es3_wide128_gc.rs`, `es3_wide128_planes_gc.rs`,
-`es3_wide128_slots_gc.rs`); the compiler joins the two look-ups. Host only:
-the board has not sampled them (the i.MX8MP run is pending, issue #24;
-`docs/es3/board-recipe-imx8mp.md`). A GL texture swizzle the planes cannot
+`es3_wide128_slots_gc.rs`); the compiler joins the two look-ups. The board has
+sampled them: the RGBA32F/UI/I `texture.format` cases pass on the Armadillo-X2
+in `tools/cts/log/2026-12-29-x2-gles3-622b54b4-rows68-83/`, a run from before
+owned storage, so it does not show the owned planes. A GL texture swizzle the planes cannot
 express (a channel moved across the planes, or ZERO/ONE on a lane; ONE on
 alpha of a GL_RGB32* texture is fine, its stored alpha is 1) is refused by
 name (`its texture swizzle is not joined by the 128-bit planes`,
@@ -189,7 +196,9 @@ classes (refused by name unless identity, until the join learns it) in `docs/not
 
 ## 4. Status and what is left
 
-Built (host only; nothing here has run on the GPU):
+Built (the `texture.format` cases of these classes pass on the Armadillo-X2 in
+`tools/cts/log/2026-12-29-x2-gles3-622b54b4-rows68-83/`, a run from before owned
+storage):
 
 1. The descriptor decodes R11G11B10F, RGB9E5, RGB10A2, RGB10A2UI,
    RGBA8_SNORM, RGBA8UI/I, RGBA16UI/I and R32I/UI, RG32I/UI (section 2), in dEQP case-count
@@ -215,12 +224,12 @@ GL_COMPRESSED_SRGB8_ETC2 and GL_COMPRESSED_SRGB8_ALPHA8_ETC2_EAC as blocks
 and lists them in GL_COMPRESSED_TEXTURE_FORMATS (5 formats), sampled as the
 linear twin's block format with `SAMP_CTRL1.SRGB` (section 2).
 
-Left (nothing in the sampling classes; what stays is the board's):
+Left (nothing in the sampling classes):
 
 4. RGBA32F/I/UI as two planes (section 3), R32I/UI and RG32I/UI, and the
-   narrow classes 30-39 are all in the mask on the host; the board's dEQP
-   `texture.format` rows are not yet rerun (gl_test #28 and dEQP-GLES3 #24,
-   i.MX8MP). GL_RGBA32F is stored in the 128-bit class (`sized_format`'s
+   narrow classes 30-39 are all in the mask; their dEQP `texture.format` cases
+   ran in the slice above (issue #24), and gl_test #28 is not covered by it.
+   GL_RGBA32F is stored in the 128-bit class (`sized_format`'s
    `rgba32f_own_class`). The 32-bit integer texture colour attachments have
    `integer_texture_surface` rows (`6c5b004f`, `src/gl/framebuffer.rs`) and a
    host test (`tests/es3_int32_rt_gc.rs`; `docs/es3/int-rt-gc.md`).

@@ -2,6 +2,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Stage 2 (benchmarks): what is measured and what the criterion still needs
 
+> Removed code (issue #24): the GC7000's derived tiled copy of textures
+> (`src/vivante/tiled_copy.rs`) and the knobs `gc_tiled_sample` (W10) and
+> `gc_tiled_chain` (W11) are deleted. What replaced them: each texture and
+> renderbuffer is one owned TILED resource ([gc-tiled-storage.md](gc-tiled-storage.md)).
+
 Audit of 2026-10-15 at main `548860df`. Host only; nothing was run on a board.
 Every number below is quoted from a committed record; the raw records
 (`records/<board>/...`) are gitignored and were not read.
@@ -343,8 +348,8 @@ Items 1, 2, 3, 5 and 10 are done at main `445c5653`. Item 7 is done by value.
 
   Landed on main behind knobs, all default off: `gc_tiled_rt` (W1 to W5, W7 to
   W9, and W12a's tiled depth for shadow draws and for a pass with no colour
-  target), `gc_tiled_sample` (W10), `gc_tiled_chain` (W11, needs `gc_tiled_rt`
-  and `gc_tiled_sample`) and `gc_chain_open_kick` (C5). W6, `gc_tiled_rt` on by
+  target) and `gc_chain_open_kick` (C5); the knobs of W10 and W11 landed too
+  and are deleted since. W6, `gc_tiled_rt` on by
   default, waits for plan #351's i.MX8MP dEQP-GLES2 board run. Host counts per
   scene: `gc-slow-host-counts.md`; per-scene notes: `gc-slow-terrain.md`,
   `gc-slow-shadow-refract.md`, `x2-glmark2-slow-scenes.md`.

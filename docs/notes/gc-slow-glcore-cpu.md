@@ -2,15 +2,18 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: the GL core's CPU instructions in glmark2 terrain, shadow and refract (callgrind)
 
-> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
-> (issue #24). What this note says of it, `tiled_copy::` names included, is
-> history: the counts are of the tree that had it; owned storage has no copy
-> (`gc-tiled-storage.md` section 6).
+> Removed code (issue #24): `src/vivante/tiled_copy.rs`, the derived tiled twin,
+> is deleted, and so are the knobs `gc_tiled_sample` (W10) and `gc_tiled_chain`
+> (W11), which were deleted with their code. What replaced them: each texture and
+> renderbuffer is one owned TILED resource with no copy ([gc-tiled-storage.md](gc-tiled-storage.md)).
+> What this note says of the deleted parts, `tiled_copy::` names and the findings
+> about the two copies included, is history: the counts are of the tree that had
+> them.
 
 Plan #328 (issues #1204, #1106), item `glcore-cpu-profile`. Investigation only:
 no code changed, no board used. (The figures are at `d0f5813e`, before
-plan #355's default-off knobs `gc_tiled_rt`, `gc_tiled_sample` and
-`gc_tiled_chain`; what is landed is in `gc-tiled-wire.md`'s status table.) `gc-slow-terrain.md`,
+plan #355's default-off knobs `gc_tiled_rt`, W10 and W11; see
+`gc-tiled-wire.md`'s status table.) `gc-slow-terrain.md`,
 `gc-slow-shadow-refract.md` and `imx8mp-glmark2-cpu.md` estimated the CPU time
 of the GL core (`src/gl`) in these three scenes from host wall times. This note
 counts the instructions, per frame and per function, with callgrind on the
@@ -243,7 +246,7 @@ Top 10 functions, self: `gc_depth_resolve` 6 748 957 (97.3%), `emit_draw` 22 454
 2. **Terrain's CPU instructions are the back end's copies.** The two CPU
    tiled copies (`tiled_copy.rs:251`) cost 1.07 M plus the `memcpy` and the
    zeroing under them. This is the item `tiled-copy-rs` (RS tiling in the
-   stream, no CPU copy). **Landed (plan #328):** c707598da, `src/vivante/tiled_copy.rs` and `src/vivante/backend.rs`: terrain's rendered vertex-stage maps are tiled by the RS in the stream; the CPU copy figures here are the state before it. On the A53 the copies read and write non-cacheable
+   stream, no CPU copy). **Landed (plan #328):** c707598da, `src/vivante/tiled_copy.rs` and `src/vivante/backend.rs`: that commit tiled terrain's rendered vertex-stage maps by the RS in the stream (the copy is deleted since, see the top of this note); the CPU copy figures here are the state before it. On the A53 the CPU copies read and write non-cacheable
    memory, so their time is above their instruction count
    (`v3d-frame-cpu-model.md`, `gc-terrain-tiled-copy.md`).
 3. **Shadow's and refract's instructions are the depth resolve** (items
@@ -282,7 +285,8 @@ refract's.
 
 ### Costs outside `src/gl` that the same profile ranks higher
 
-Reported for the planner; not part of this item and not changed.
+Reported for the planner; not part of this item and not changed. (The entries on
+`tiled_copy` are moot: the file is deleted.)
 
 - `tiled_copy::tile` and its `memcpy` (`src/vivante/tiled_copy.rs:251`, `:428`):
   1.4 M of terrain's 2.84 M. Item `tiled-copy-rs`.

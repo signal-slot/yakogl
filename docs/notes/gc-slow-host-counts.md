@@ -2,10 +2,14 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: host counts of glmark2 terrain, shadow and refract, before the fixes and at origin/main 8bd7cc04
 
-> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
-> (issue #24). What this note says of it, `tiled_copy::` names included, is
-> history: the counts are of the tree that had it (`gc-tiled-storage.md`
-> section 6 is what the tree does).
+> Removed code (issue #24): `src/vivante/tiled_copy.rs`, the derived tiled twin,
+> is deleted, and so are the knobs `gc_tiled_sample` (W10) and `gc_tiled_chain`
+> (W11), which were deleted with their code, their tests (the W11 chain tests,
+> `gc_scene_kicks_chain` included) and the W10 columns of the scene tests. What
+> replaced them: each texture and renderbuffer is one owned TILED resource,
+> sampled and rendered in place ([gc-tiled-storage.md](gc-tiled-storage.md), section 6). What this note
+> says of the deleted parts is history: the counts and predictions are of the
+> tree that had them.
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb0556f3a1ac4445aaa52cc532760928d5`, `6e15c9fb`, `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
@@ -890,13 +894,13 @@ If arm 0 is `IGNORED`, `NO_WRITE`, `FILL_MISS` or hangs, W7 to W9 stay off and
 every range above is 0; a hang also stops the session and releases the board
 (`gc-ts-probe.md`).
 
-## Predicted effect of gc_chain_open_kick (C5), gc_tiled_sample (W10) and W11b (host-derived, plan #355)
+## Predicted effect of gc_chain_open_kick (C5), W10 and W11b (host-derived, plan #355)
 
 Plan #355, item knobs-predict (issues #1204, #1106, #15). Docs only.
-**These are predictions made before the code exists.** `gc_chain_open_kick`
-(`gc-kick-continue.md` C5), `gc_tiled_sample` (`gc-tiled-wire.md` W10) and
+**These are predictions made before the code existed.** `gc_chain_open_kick`
+(`gc-kick-continue.md` C5), W10 (`gc-tiled-wire.md`) and
 W11b (the same note: a tiled mipmap chain sampled directly, behind
-`gc_tiled_sample`) are designed and not wired. They are to be checked
+that knob) were then designed and not wired. They were to be checked
 against the knob-on host counts when each lands (`tests/gc_scene_kicks*.rs`)
 and against X2 session A's ms a frame (`gc-tiled-wire.md`, "Session A: the
 run sheet"). **Every figure is a host count or arithmetic on board figures
@@ -1016,7 +1020,7 @@ it from the counters first: kicks 11 to 1 and `frame_open` waits (PERF page
 is more than the model: look for a third effect. A refract D above +2.4 ms
 is not the chain's overlap: look at the resolve.
 
-### gc_tiled_sample, W10: a single-level tiled shadow sampled directly
+### W10: a single-level tiled shadow sampled directly (deleted since)
 
 Changes: a 2D texture with one level and a shadow in step is sampled from the
 shadow (TILED, `gc-tiled-wire.md` W10), and the W4 rule widens to such a
@@ -1044,15 +1048,15 @@ and mipmapped colour (W12, W11b).
 
 **Measured, and the terrain column above did not happen.** The terrain
 cells above (tile-in 3 to 1, RS jobs 14 to 12, -0.52 MB, 2 to 4 draws) are
-predictions only. The pins show that `gc_tiled_sample` changes none of
+predictions only. The pins show that W10 changes none of
 terrain's counts. In `tests/gc_scene_kicks_tiled.rs`,
 `terrain_with_gc_tiled_rt_on_beside_off` pins terrain with `gc_tiled_rt` on
-(its `on` field) and with `gc_tiled_sample` also on (its `on_sample` field).
+(its `on` field) and with W10 also on (its `on_sample` field, removed since).
 Both fields hold the same stream counts: 11 kicks, 3 tile-in, 2 copy-backs, 9 other,
 51 draws, 2 tiled shadows. Terrain's frame is still 14 RS jobs, not 12. The
 test checks the `on_sample` column of every scene (the loop in `check`).
 The table of measured counts below says the same (terrain rows `gc_tiled_rt`
-and `+ gc_tiled_sample`). Shadow and refract also keep their counts, as
+and `+ W10`). Shadow and refract also keep their counts, as
 predicted. The ms estimate below is therefore a prediction that did not
 come true for terrain.
 
@@ -1083,7 +1087,7 @@ Shadow and refract must not move at all.
 
 ### W11b: a tiled mipmap chain sampled directly
 
-Changes (after W10, behind `gc_tiled_sample`): `chain_gpu` records the levels
+Changes (after W10, behind the same knob): `chain_gpu` records the levels
 into a tiled chain and the sampler reads it tiled; the chain is untiled on
 the CPU only for a CPU reader (`gc_return_mipmap_chain`, `storage_current`).
 So level 0 need not be resolved to linear before the chain, the next pass
@@ -1130,7 +1134,7 @@ which.
 
 ### Across the three scenes
 
-| scene | gc_chain_open_kick (C5) | gc_tiled_sample (W10) | W11b |
+| scene | gc_chain_open_kick (C5) | W10 | W11b |
 |---|---|---|---|
 | terrain, kicks / RS jobs / CPU bytes | 11 to 1 / 0 / 0 | 0 / -2 / 0 | 0 / -2 to -3 / 0 |
 | terrain, ms a frame | -0.3 to -6 | -0.26 to -0.07 | -0.5 to -2.9 |
@@ -1163,22 +1167,23 @@ of 10 frames with different frame merging): do not mix the two. "RS copies"
 is the test's `rs_tile_in` (linear to TILED) and "copy-backs" its
 `rs_copy_back` (TILED to linear); `rs_other` is fills and linear copies; RS
 total is the sum of the three. Columns: knob off; `gc_tiled_rt` on
-(`gc_debug_set_tiled_rt`); `gc_tiled_rt` and `gc_tiled_sample` on (W10);
+(`gc_debug_set_tiled_rt`); `gc_tiled_rt` and W10 on (the W10 columns, rows and
+fields are removed from the test since);
 all three of those plus `gc_chain_open_kick` (C5) on.
 
 | scene | knobs | kicks | RS copies (tile-in) | copy-backs | RS other | RS total | draws | draws, tiled shadow / early depth | pin (test function, field) |
 |---|---|---:|---:|---:|---:|---:|---:|---|---|
 | terrain | off | 11 | 2 | 0 | 9 | 11 | 51 | 0 / 0 | `terrain_with_gc_tiled_rt_on_beside_off`, `off` |
 | terrain | `gc_tiled_rt` | 11 | 3 | 2 | 9 | **14** | 51 | 2 / 2 | `terrain_with_gc_tiled_rt_on_beside_off`, `on` |
-| terrain | + `gc_tiled_sample` | 11 | 3 | 2 | 9 | **14** | 51 | 2 / 2 | `terrain_with_gc_tiled_rt_on_beside_off`, `on_sample` |
+| terrain | + W10 | 11 | 3 | 2 | 9 | **14** | 51 | 2 / 2 | `terrain_with_gc_tiled_rt_on_beside_off`, `on_sample` |
 | terrain | + C5, all on | 1 | 2 | 2 | 9 | **13** | 51 | 2 / 2 | `terrain_with_gc_tiled_rt_on_beside_off`, `all` |
 | shadow | off | 2 | 0 | 0 | 3 | 3 | 3 | 0 / 0 | `shadow_with_gc_tiled_rt_on_beside_off`, `off` |
 | shadow | `gc_tiled_rt` | 2 | 0 | 0 | 3 | 3 | 3 | 1 / 1 | `shadow_with_gc_tiled_rt_on_beside_off`, `on` |
-| shadow | + `gc_tiled_sample` | 2 | 0 | 0 | 3 | 3 | 3 | 1 / 1 | `shadow_with_gc_tiled_rt_on_beside_off`, `on_sample` |
+| shadow | + W10 | 2 | 0 | 0 | 3 | 3 | 3 | 1 / 1 | `shadow_with_gc_tiled_rt_on_beside_off`, `on_sample` |
 | shadow | all on | 2 | 0 | 0 | 3 | 3 | 3 | 1 / 1 | `shadow_with_gc_tiled_rt_on_beside_off`, `all` |
 | refract | off | 3 | 0 | 0 | 4 | 4 | 12 | 0 / 0 | `refract_with_gc_tiled_rt_on_beside_off`, `off` |
 | refract | `gc_tiled_rt` | 3 | 0 | 1 | 4 | 5 | 12 | 1 / 1 | `refract_with_gc_tiled_rt_on_beside_off`, `on` |
-| refract | + `gc_tiled_sample` | 3 | 0 | 1 | 4 | 5 | 12 | 1 / 1 | `refract_with_gc_tiled_rt_on_beside_off`, `on_sample` |
+| refract | + W10 | 3 | 0 | 1 | 4 | 5 | 12 | 1 / 1 | `refract_with_gc_tiled_rt_on_beside_off`, `on_sample` |
 | refract | all on | 2 | 0 | 1 | 4 | 5 | 12 | 1 / 1 | `refract_with_gc_tiled_rt_on_beside_off`, `all` |
 
 - **Refract's three knob-on rows above are W12a's**: since W12a refract's
@@ -1187,9 +1192,9 @@ all three of those plus `gc_chain_open_kick` (C5) on.
   prints. Its kicks (3, 2 with C5) and RS other jobs (4) did not change.
 
 - **Terrain's two copy-backs** stay in every knob-on setting, including
-  `gc_tiled_sample` (test header, the paragraph on the third column: why no later draw takes the
+  W10 (test header, the paragraph on the third column: why no later draw takes the
   `Sampled` path is not traced) and C5. The RS total is 14 with
-  `gc_tiled_rt` (with or without `gc_tiled_sample`) and **13 with C5**: C5
+  `gc_tiled_rt` (with or without W10) and **13 with C5**: C5
   leaves 2 tile-ins where the knob alone has 3 (the `on_sample` and `all` fields of `terrain_with_gc_tiled_rt_on_beside_off`).
   C5 is what cuts terrain's kicks, 11 to 1; it does not remove a copy-back.
 - Shadow's one tiled-shadow / early-depth draw is W12a's depth-only arm
@@ -1203,11 +1208,11 @@ all three of those plus `gc_chain_open_kick` (C5) on.
   Every count is exact in the test (`assert_eq!`), so this table is what the
   test fails on.
 
-## With gc_tiled_chain on (`gc_scene_kicks_chain`, W11, commit `8ba73f258`)
+## With the W11 tiled chain on (commit `8ba73f258`; knob and test deleted since)
 
-Commit `8ba73f258` ("vivante: W11, a tiled mip chain behind knob
-gc_tiled_chain (default off)") landed the knob. `tests/gc_scene_kicks_chain.rs`
-pins one warm frame with `gc_tiled_rt` and `gc_tiled_sample` on in every row
+Commit `8ba73f258` (W11, a tiled mip chain behind a default-off knob) landed
+it. `tests/gc_scene_kicks_chain.rs` (removed since)
+pinned one warm frame with `gc_tiled_rt` and W10 on in every row
 and the chain and C5 (`gc_chain_open_kick`) each off and on. The numbers below
 are read from its source (not re-run for this note); RS total is tile-in +
 copy-back + other.
