@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# Fixture of tools/cts/deps-selftest.sh, the stale gate image case: a
+# Fixture of tools/cts/deps-selftest.sh, the cold gate machine case: a
 # deps.toml in the form of tools/cts/deps.toml with one entry the image
 # prepares (READY) and two the gate job builds (job_built). Their builds stand
 # for the tens of minutes a real one takes (MP2_QEMU, HOST_DEQP_CTS) and leave

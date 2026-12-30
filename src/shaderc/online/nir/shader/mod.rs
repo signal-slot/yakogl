@@ -18,3 +18,5 @@ mod query;
 mod tex;
 mod uses;
 mod walk;
+
+pub use compact::{compact_linked, Rows};

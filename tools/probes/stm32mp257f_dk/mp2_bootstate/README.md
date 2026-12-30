@@ -28,7 +28,8 @@ Run it from the repository root, with a west workspace in `ZEPHYR_WS`
 The image is `build/zephyr-werror/mp2_bootstate/zephyr/zephyr.bin`. To set
 a fixed GPU performance level instead of the one the boot left, add
 `-DCONFIG_YAKOGL_STM32MP2_GPU_LEVEL_KHZ=<kHz>` (one of the
-`fw perf domain 1 level[i]` values). The board layer then sets that level
+`fw perf domain 1 level[i]` values, which are in Hz, divided by 1000:
+800000 or 900000). The board layer then sets that level
 before it switches the GPU's power domain on. OP-TEE refuses a level change
 while the supply is on, so a boot that finds the domain already on may be
 refused (`gc_power: REFUSED power-on ...`, then a PSCI reset).
@@ -68,7 +69,7 @@ before `main()`:
    finding is a `bootstate: fw ...` line, and a failed query is a
    `bootstate: fw ! ...` line (the probe goes on). Then the usual
    `gc_power: ...` power-on lines follow, and `bootstate: power-on level
-   found <kHz> set <kHz>`.
+   found <Hz> set <Hz>`.
 2. **Registers** (`bootstate_mp2.c`'s `documented` table, not the whole
    window: a word without a register can abort instead of answering
    `0xdeadde..`, as GPU+0x200 did, docs/notes/stm32mp257f-dk-lane-z.md
@@ -148,7 +149,7 @@ before `main()`:
    changes between boots like the blue level (docs/notes/
    stm32mp257f-dk-lane-z.md section 6.2); it does not enter `level`.
 5. **Verdict**:
-   `bootstate: verdict level=<none|low|high|other> found=<kHz> set=<kHz>
+   `bootstate: verdict level=<none|low|high|other> found=<Hz> set=<Hz>
    clk=<MHz> vgpu=<mV|n/a> pd_before=<on|off|n/a> regs=<hw-init hash>`.
    - `level` is `low` when only exact and x1.3125 blues were seen over the
      four draws, `high` when only exact and x1.875 were seen, `none` when
@@ -269,7 +270,7 @@ the boot's own `bootstate: verdict` line the probe:
 1. reads the levels DESCRIBE_LEVELS lists for performance domain 1
    (`yd_mp2_gpu_levels`, read-only SCMI), up to 16, and adds the level the
    boot's power-on set as the last one: `bootstate: sweep <n> levels, the
-   boot's <kHz> last`;
+   boot's <Hz> last`;
 2. for each, calls the driver's re-init entry `gc_reinit`
    (`driver/drivers/gpu/gpu_vivante_gc_rust.c`, only with this option): the
    render service idle (every fence retired), the GPU's interrupt masked,
@@ -290,7 +291,7 @@ the boot's own `bootstate: verdict` line the probe:
 4. prints one line per level, then the end of the sweep:
 
 ```
-bootstate: sweep level <kHz> found <kHz> set <kHz> clk <MHz|n/a> texel scaled 0x........ bare 0x........ level=<none|low|high|other> alpha=0x<got>/0x<want>/<none|excess|short>
+bootstate: sweep level <Hz> found <Hz> set <Hz> clk <MHz|n/a> texel scaled 0x........ bare 0x........ level=<none|low|high|other> alpha=0x<got>/0x<want>/<none|excess|short>
 ...
 bootstate: sweep done <n> levels
 ```

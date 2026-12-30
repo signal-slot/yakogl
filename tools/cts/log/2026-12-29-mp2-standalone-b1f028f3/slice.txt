@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-29-mp2-standalone-b1f028f3: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=standalone
+commit=b1f028f3d4d8aefde5d08e9c19dda7e99f681703
+date=2026-12-29
+result=none
+scope=tools/probes/stm32mp257f_dk/mp2_hello (zephyr.bin 41224 bytes, sha256 2ac3b14b7ebb6388350f569cfbc7bfe7867b2c80d492b8bf1300af34436da8b3, built -Werror from a clean worktree of the commit; run with MP2_NO_WATCHDOG=1, the image arms no watchdog) booted standalone from the board's own microSD (bootfs, /yakogl/standalone, reached by ST's distro loop through one more boot_prefixes entry, bootcmd unchanged; docs/notes/stm32mp257f-dk-standalone.md) as a counted default of 2. Started by tools/board-stm32mp2-standalone.sh install and default <image> 2, then one systemctl reboot from Linux: no other reset, nothing typed on the console, no host in the boot path. It booted the image twice (boots left 1, then 0), each ended by its own PSCI SYSTEM_RESET, and came back to OpenSTLinux by itself on the third boot, where the script restored boot_prefixes. Before that, default <image> 1 was set and undone by nodefault without a reboot. Afterwards nodefault, uninstall, and /boot byte for byte as before. The forever form was not run (no person present). The date is the host's (UTC); the board's clock was not set and read 2026-12-28. console.txt is the console, transcript.txt the runner's and the verdict tools' output.
