@@ -99,6 +99,14 @@ fn integer_constants_in_an_argument_are_mesa_s() {
     programs_are_mesa_s("argint");
 }
 
+/// A bool vector that `not`, `equal`, `notEqual`, `any(not(..))` or
+/// `all(not(..))` reads in mediump code (issue #36092), made from a float, a
+/// comparison or a bool uniform.
+#[test]
+fn a_bool_argument_of_mediump_code_is_not_converted() {
+    programs_are_mesa_s("boolargument");
+}
+
 /// The vector of a matrix product: a swizzled variable, a constant, a
 /// variable of the other precision, another product.
 #[test]
