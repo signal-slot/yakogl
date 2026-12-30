@@ -9,36 +9,30 @@
 //!
 //! What the back end does today, which these tests pin:
 //!
-//! - A draw with one hardware colour target of 64-bit pixels renders into a
-//!   4x4-tiled shadow (padded to 16x4, stride `padded width * 8`,
-//!   SINGLE_BUFFER(2)) that is untiled into the linear storage when the kick
-//!   retires. At 17x13 that is a 32x16 shadow, a 256-byte stride, and
-//!   `17 * 13 * 8` bytes copied back (not the padded 32 * 16 * 8).
-//! - A draw with a 64-bit integer target **beside another draw buffer**, a
-//!   32-bit one or a second 64-bit one, renders every target into a tiled
-//!   shadow of its own (SINGLE_BUFFER(2); `backend::wide_targets_of`,
-//!   docs/notes/gc-int64-mixed-targets.md), each untiled into its storage
-//!   when the kick retires: the GL core hands the back end a CPU view of
-//!   every attachment (`GlesDraw::target_cpus`). It was refused
-//!   (`GL_INVALID_OPERATION`) while only attachment 0 had one. A draw buffer
-//!   set to GL_NONE leaves one hardware target and is drawn.
-//! - RGBA32I/UI have no PE format: they are drawn as two G32R32F planes in
-//!   a two-plane shadow (tests/gc_derivate_float_surface.rs), alone or
-//!   beside another draw buffer, every target of the draw in a tiled shadow
-//!   of its own, as the 64-bit ones above.
+//! - A colour renderbuffer is one owned TILED resource (`vivante::owned`),
+//!   and the pixel engine renders into it in place: the address is the
+//!   storage's, the stride the row padded to 16 pixels, SINGLE_BUFFER(2), and
+//!   no byte is tiled into or out of a shadow (`vivante::wide_target`). At
+//!   17x13 a 64-bit target's row is 256 bytes.
+//! - A 64-bit integer target **beside another draw buffer**, a 32-bit one or
+//!   a second 64-bit one, is drawn the same way, each target into its own
+//!   storage. A draw buffer set to GL_NONE leaves one hardware target.
+//! - RGBA32I/UI have no PE format: they are drawn as two G32R32F planes of
+//!   their storage (tests/gc_derivate_float_surface.rs holds the plane
+//!   words), alone or beside another draw buffer.
 //!
 //! The GPU is modelled: the stand-in OSAL's submit stores a known pixel
-//! pattern into the tiled shadow the stream names (`PE_PIPE_COLOR_ADDR`,
-//! `PE_COLOR_STRIDE`), laid out as the PE stores 4x4-tiled 64-bit pixels;
-//! the back end untiles it and the test reads it with glReadPixels. That
-//! checks the tiling, the padding and the copy-back at any size, not that the
-//! PE stores integers (the board's, docs/es3/int-rt-gc.md "For the board").
-//! For an MRT draw the model stores a pattern of each target's own pixel size
-//! into every shadow the stream names (RT0's PE_PIPE_COLOR_ADDR and
-//! PE_COLOR_STRIDE, the 8-RT bank's PE_RT_ADDR and RT_CONFIG stride for RT1
-//! and up), skipping a target whose channel mask is 0, and every attachment
-//! is read back on its own (`glReadBuffer`). The clears of one attachment of
-//! such a framebuffer check that the other keeps what was drawn into it.
+//! pattern into the surface the stream names (`PE_PIPE_COLOR_ADDR`,
+//! `PE_COLOR_STRIDE`), laid out as the PE stores 4x4 tiles, and the test reads
+//! it with glReadPixels. That checks the storage layout, the padding and the
+//! read path at any size, not that the PE stores integers (the board's,
+//! docs/es3/int-rt-gc.md "For the board"). For an MRT draw the model stores a
+//! pattern of each target's own pixel size into every surface the stream
+//! names (RT0's PE_PIPE_COLOR_ADDR and PE_COLOR_STRIDE, the 8-RT bank's
+//! PE_RT_ADDR and RT_CONFIG stride for RT1 and up), skipping a target whose
+//! channel mask is 0, and every attachment is read back on its own
+//! (`glReadBuffer`). The clears of one attachment of such a framebuffer check
+//! that the other keeps what was drawn into it.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_int_rt_mrt_gc
@@ -52,9 +46,11 @@ use std::ffi::CString;
 use std::sync::Mutex;
 use yakogl::backend::*;
 use yakogl::gl::consts::*;
+use yakogl::gl::context;
 use yakogl::gl::draw::*;
 use yakogl::gl::es3::*;
 use yakogl::gl::framebuffer::*;
+use yakogl::gl::names::{self, Kind};
 use yakogl::gl::program::*;
 use yakogl::gl::shader::*;
 use yakogl::gl::state::*;
@@ -220,7 +216,7 @@ unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
                 let tw = stride / 8;
                 if let Some((base, mem)) = p.allocs.range_mut(..=addr).next_back().map(|(g, m)| (*g, m)) {
                     let off = (addr - base) as usize;
-                    // SAFETY: the shadow holds padded(w, h) 8-byte pixels from `off` on.
+                    // SAFETY: the surface holds padded(w, h) 8-byte pixels from `off` on.
                     let bytes = unsafe { core::slice::from_raw_parts_mut(mem.as_mut_ptr() as *mut u8, mem.len() * 8) };
                     for y in 0..h {
                         for x in 0..w {
@@ -749,38 +745,56 @@ fn assert_each_reads_back(what: &str, atts: &[&Att], w: u32, h: u32) {
     }
 }
 
-/// Tile-aligned or not, a one-target draw's surface words: the shadow's page
-/// address, its padded stride, SINGLE_BUFFER(2), and the copy-back size.
-fn assert_shadow(name: &str, w: &[(u32, u32)], width: u32, height: u32, copied_back: u64) {
-    let (pw, _) = yakogl::vivante::pe_target::padded(width, height);
-    assert_eq!(pw % 16, 0, "{name}");
+/// The GPU address of renderbuffer `rb`'s storage.
+fn storage(rb: GLuint) -> u64 {
+    let ctx = context::current().expect("a current context");
+    let slot = names::slot_of(ctx, Kind::Renderbuffer, rb).expect("a renderbuffer");
+    ctx.renderbuffer_object(slot).expect("a renderbuffer object").mem.gpu
+}
+
+/// The colour address the stream writes for hardware target `rt`.
+fn target_addr(w: &[(u32, u32)], rt: u32) -> u64 {
+    let reg = if rt == 0 { pe_pipe_color_addr(0) } else { pe_rt_addr_8_pipe(rt, 0) };
+    u64::from(last(w, reg).expect("the target's address"))
+}
+
+/// The hardware targets of a `w` x `h` draw into `rbs`, the attachments in
+/// order: each storage itself, then for every 128-bit one (`true`) its second
+/// plane, past the first one's padded 8-byte texels (`hw_target_list`, Mesa's
+/// `etna_fb_expand_128bit`: the B,A planes follow all ordinary targets).
+fn assert_targets(what: &str, ws: &[(u32, u32)], rbs: &[(GLuint, bool)], w: u32, h: u32) {
+    let plane = u64::from(w.next_multiple_of(16) * h.next_multiple_of(4) * 8);
+    let first = rbs.iter().map(|&(rb, _)| storage(rb));
+    let second = rbs.iter().filter(|&&(_, planes)| planes).map(|&(rb, _)| storage(rb) + plane);
+    let want: Vec<u64> = first.chain(second).collect();
+    let got: Vec<u64> = (0..want.len() as u32).map(|rt| target_addr(ws, rt)).collect();
+    assert_eq!(got, want, "{what}: every target is its storage");
+}
+
+/// Tile-aligned or not, a one-target draw's surface words into renderbuffer
+/// `rb`: its storage, the padded row, SINGLE_BUFFER(2), and no byte copied out
+/// of a shadow.
+fn assert_in_place(name: &str, w: &[(u32, u32)], rb: GLuint, (width, height): (u32, u32), copied_back: u64) {
     let stride = last(w, rnndb("VIVS_PE_COLOR_STRIDE")).expect("PE_COLOR_STRIDE");
-    assert_eq!(stride, pw * 8, "{name} {width}x{height}: the padded stride");
-    assert_eq!(stride, yakogl::vivante::pe_target::stride(width), "{name}");
+    assert_eq!(stride, width.next_multiple_of(16) * 8, "{name} {width}x{height}: the padded row");
     let addr = last(w, pe_pipe_color_addr(0)).expect("PE_PIPE_COLOR_ADDR(0)");
     assert_eq!(last(w, pe_pipe_color_addr(1)), Some(addr), "{name}: both pipes, one surface");
-    assert_eq!(addr & 0xfff, 0, "{name}: the shadow starts on a page");
-    let logic = last(w, GC_PE_LOGIC_OP).expect("PE_LOGIC_OP");
-    let mask = rnndb("VIVS_PE_LOGIC_OP_SINGLE_BUFFER__MASK");
-    assert_eq!((logic & mask) >> mask.trailing_zeros(), 2, "{name}: SINGLE_BUFFER(2)");
+    assert_eq!(u64::from(addr), storage(rb), "{name} {width}x{height}: the storage itself");
+    assert_eq!(single_buffer(w), 2, "{name}: SINGLE_BUFFER(2)");
     let tiled = rnndb("VIVS_PE_COLOR_FORMAT_SUPER_TILED") | rnndb("VIVS_PE_COLOR_FORMAT_SUPER_TILED_NEW");
     assert_eq!(last(w, GC_PE_COLOR_FORMAT).unwrap() & tiled, 0, "{name}: no SUPER_TILED bit");
-    assert_eq!(
-        copied_back,
-        u64::from(width * height * 8),
-        "{name} {width}x{height}: only the target's pixels go back, not the padding"
-    );
+    assert_eq!(copied_back, 0, "{name}: no shadow");
 }
 
 /// Sizes that are not multiples of the 4x4 tile or of the 16-pixel padding,
 /// beside ones that are.
 const SIZES: [(u32, u32); 7] = [(17, 13), (1, 1), (5, 3), (16, 4), (33, 17), (31, 5), (20, 61)];
 
-/// One draw into each 64-bit target at each size: the shadow words for the
-/// size, the pixel pattern the (modelled) PE stored into the tiled shadow
-/// read back at the right places, linear, through glReadPixels.
+/// One draw into each 64-bit target at each size: the surface words for the
+/// size, and the pixel pattern the (modelled) PE stored into the TILED storage
+/// read back at the right places through glReadPixels.
 #[test]
-fn a_draw_into_a_64_bit_target_of_any_size_reads_back_through_the_shadow() {
+fn a_draw_into_a_64_bit_target_of_any_size_reads_back() {
     for t in &WIDE {
         for (w, h) in SIZES {
             on_gc7000(|| {
@@ -791,16 +805,16 @@ fn a_draw_into_a_64_bit_target_of_any_size_reads_back_through_the_shadow() {
                 let untiled0 = untiled();
                 let (e, ws) = draw(&t.fs(), w, h);
                 assert_eq!(e, GL_NO_ERROR, "{name} {w}x{h}: drawn");
-                assert_shadow(name, &ws, w, h, untiled() - untiled0);
+                assert_in_place(name, &ws, rb, (w, h), untiled() - untiled0);
                 t.assert_read_back(w, h);
             });
         }
     }
 }
 
-/// A second draw into the same target, where the model stores nothing: the
-/// linear storage is tiled into the shadow first (the draw did not clear),
-/// so the target keeps what the first draw wrote, at a size with padding.
+/// A second draw into the same target, where the model stores nothing: it is
+/// drawn in place, nothing tiled into a shadow, so the target keeps what the
+/// first draw wrote, at a size with padding.
 #[test]
 fn a_second_draw_keeps_what_the_first_wrote_at_a_size_with_padding() {
     for t in &WIDE {
@@ -815,9 +829,9 @@ fn a_second_draw_keeps_what_the_first_wrote_at_a_size_with_padding() {
             let tiled0 = yakogl::vivante::wide_target::counts().0;
             assert_eq!(draw(&t.fs(), w, h).0, GL_NO_ERROR);
             assert_eq!(
-                yakogl::vivante::wide_target::counts().0 - tiled0,
-                u64::from(w * h * 8),
-                "{}: the storage went back into the shadow",
+                yakogl::vivante::wide_target::counts().0,
+                tiled0,
+                "{}: nothing tiled into a shadow",
                 gles_surf_name(t.surf)
             );
             t.assert_read_back(w, h);
@@ -826,11 +840,10 @@ fn a_second_draw_keeps_what_the_first_wrote_at_a_size_with_padding() {
 }
 
 /// glClearBufferiv / glClearBufferuiv on a 64-bit target at an unaligned
-/// size: the clear runs as a draw into the shadow (same words as a draw),
-/// its constant is the raw values, the shadow goes back, and the pixels read
-/// back whole.
+/// size: the clear runs as a draw into the storage (same words as a draw),
+/// its constant is the raw values, and the pixels read back whole.
 #[test]
-fn a_clear_of_a_64_bit_target_at_an_unaligned_size_goes_through_the_shadow() {
+fn a_clear_of_a_64_bit_target_at_an_unaligned_size_is_drawn_in_place() {
     for t in &WIDE {
         for (w, h) in [(17, 13), (5, 3), (16, 4)] {
             on_gc7000(|| {
@@ -853,7 +866,7 @@ fn a_clear_of_a_64_bit_target_at_an_unaligned_size_goes_through_the_shadow() {
                 }
                 let ws: Vec<(u32, u32)> = with_platform(|p| p.kicks[kicks0..].iter().flat_map(|k| writes(k)).collect());
                 assert!(last(&ws, GC_PE_COLOR_FORMAT).is_some(), "{name} {w}x{h}: the clear reached the PE");
-                assert_shadow(name, &ws, w, h, untiled() - untiled0);
+                assert_in_place(name, &ws, rb, (w, h), untiled() - untiled0);
                 let ps: Vec<u32> = ws
                     .iter()
                     .filter(|(r, _)| (GC_SH_HALTI5_UNIFORMS_PS..GC_SH_HALTI5_UNIFORMS_PS + 0x2000).contains(r))
@@ -869,16 +882,15 @@ fn a_clear_of_a_64_bit_target_at_an_unaligned_size_goes_through_the_shadow() {
 /// glClearBuffer(GL_COLOR, `slot`) of one attachment of an RGBA8UI +
 /// RGBA16UI framebuffer at 17x13, after a draw that wrote both. ES 3.0
 /// 4.2.3: it clears that one buffer and no other. The clear is drawn with
-/// both attachments in its draw record, so both go through shadows
-/// (SINGLE_BUFFER(2)); the other attachment's channel mask is 0, so the
-/// (modelled) PE leaves its shadow as it was tiled in, and it reads back what
+/// both attachments in its draw record; the other attachment's channel mask is
+/// 0, so the (modelled) PE leaves its storage as it was, and it reads back what
 /// the draw wrote, while the cleared one reads back what the clear stored.
 fn clear_one_attachment_beside_a_64_bit_one(slot: u32) {
     on_gc7000(|| {
         let (w, h) = (17, 13);
         let first = [narrow(GL_RGBA8UI, pattern_n32), wide(GL_RGBA16UI).att(pattern16)];
         let first: Vec<&Att> = first.iter().collect();
-        draw_mrt_and_read_back("the draw before the clear", &first, w, h, w * h * (8 + 4));
+        let rbs = draw_mrt_and_read_back("the draw before the clear", &first, w, h);
         let cleared = [narrow(GL_RGBA8UI, pattern_n32b), wide(GL_RGBA16UI).att(pattern16b)];
         model_mrt(&[&cleared[0], &cleared[1]], w, h);
         let kicks0 = with_platform(|p| p.kicks.len());
@@ -893,7 +905,8 @@ fn clear_one_attachment_beside_a_64_bit_one(slot: u32) {
         }
         let ws: Vec<(u32, u32)> = with_platform(|p| p.kicks[kicks0..].iter().flat_map(|k| writes(k)).collect());
         let what = format!("clear of attachment {slot}");
-        assert_shadowed_mrt(&what, GL_NO_ERROR, &ws, untiled0, w * h * (8 + 4));
+        assert_tiled_mrt(&what, GL_NO_ERROR, &ws, untiled0);
+        assert_targets(&what, &ws, &[(rbs[0], false), (rbs[1], false)], w, h);
         let other = 1 - slot;
         assert_att_reads_back(&what, slot, &cleared[slot as usize], w, h);
         assert_att_reads_back(&format!("{what}, the other"), other, first[other as usize], w, h);
@@ -939,29 +952,31 @@ fn single_buffer(w: &[(u32, u32)]) -> u32 {
     (logic & mask) >> mask.trailing_zeros()
 }
 
-/// An MRT draw through the shadows: drawn, it reached the PE with
-/// SINGLE_BUFFER(2), and `bytes` (every target's pixels, not the padding)
-/// went back into the storages since `untiled0`.
-fn assert_shadowed_mrt(what: &str, e: GLenum, ws: &[(u32, u32)], untiled0: u64, bytes: u32) {
+/// An MRT draw: drawn, it reached the PE with SINGLE_BUFFER(2), and no byte
+/// came out of a shadow since `untiled0`.
+fn assert_tiled_mrt(what: &str, e: GLenum, ws: &[(u32, u32)], untiled0: u64) {
     assert_eq!(e, GL_NO_ERROR, "{what}: drawn");
     assert!(reached_pe(ws), "{what}: the draw reached the pixel engine");
     assert_eq!(single_buffer(ws), 2, "{what}: SINGLE_BUFFER(2), every target tiled");
-    assert_eq!(untiled() - untiled0, u64::from(bytes), "{what}: every target went back");
+    assert_eq!(untiled(), untiled0, "{what}: no shadow");
 }
 
 /// Draw `atts` as attachments 0.. of one framebuffer at `w` x `h`, the
-/// model storing each one's pattern into its shadow: drawn through the
-/// shadows (`bytes` copied back), and every attachment reads back its own
-/// pattern, linear, at its own places.
-fn draw_mrt_and_read_back(what: &str, atts: &[&Att], w: u32, h: u32, bytes: u32) {
+/// model storing each one's pattern into the surface the stream names: drawn
+/// into the storages, and every attachment reads back its own pattern at its
+/// own places. The renderbuffers.
+fn draw_mrt_and_read_back(what: &str, atts: &[&Att], w: u32, h: u32) -> Vec<GLuint> {
     let rbs: Vec<GLuint> = atts.iter().map(|a| renderbuffer(a.internal, w, h)).collect();
     framebuffer(&rbs);
     let outs: Vec<(u32, &str)> = atts.iter().enumerate().map(|(k, a)| (k as u32, a.ty)).collect();
     model_mrt(atts, w, h);
     let untiled0 = untiled();
     let (e, ws) = draw(&mrt_fs(&outs), w, h);
-    assert_shadowed_mrt(what, e, &ws, untiled0, bytes);
+    assert_tiled_mrt(what, e, &ws, untiled0);
+    let targets: Vec<(GLuint, bool)> = rbs.iter().map(|&rb| (rb, false)).collect();
+    assert_targets(what, &ws, &targets, w, h);
     assert_each_reads_back(what, atts, w, h);
+    rbs
 }
 
 /// The 64-bit integer target of [`WIDE`] with this GL format.
@@ -980,8 +995,7 @@ fn second_pattern(t: &Wide) -> Pattern {
 
 /// A 64-bit integer target beside a 32-bit one, in either order, with the
 /// 32-bit one RGBA8, RG16UI, R32I and RGB10_A2UI, at 17x13: the draw renders
-/// both into shadows, both go back into their storages, and each reads back
-/// the words drawn into it.
+/// each into its storage, and each reads back the words drawn into it.
 #[test]
 fn a_64_bit_target_beside_a_32_bit_one_draws_both_at_an_unaligned_size() {
     for t in &WIDE {
@@ -993,7 +1007,7 @@ fn a_64_bit_target_beside_a_32_bit_one_draws_both_at_an_unaligned_size() {
                     let a = t.att(t.pattern());
                     let b = narrow(n_internal, pattern_n32);
                     let atts = if wide_first { [&a, &b] } else { [&b, &a] };
-                    draw_mrt_and_read_back(&what, &atts, w, h, w * h * (8 + 4));
+                    draw_mrt_and_read_back(&what, &atts, w, h);
                 });
             }
         }
@@ -1002,8 +1016,7 @@ fn a_64_bit_target_beside_a_32_bit_one_draws_both_at_an_unaligned_size() {
 
 /// Two 64-bit targets, the same format twice or two formats (16-bit and
 /// 32-bit channels), and three targets with one 64-bit among them: each
-/// target renders into a shadow of its own, goes back, and reads back the
-/// words drawn into it.
+/// target renders into its storage and reads back the words drawn into it.
 #[test]
 fn two_64_bit_targets_and_three_targets_draw_each_target() {
     let pairs: [(GLenum, &str, GLenum, &str); 6] = [
@@ -1022,7 +1035,7 @@ fn two_64_bit_targets_and_three_targets_draw_each_target() {
             assert_eq!((wa.ty, wb.ty), (ta, tb));
             let a = wa.att(wa.pattern());
             let b = wb.att(second_pattern(wb));
-            draw_mrt_and_read_back(&what, &[&a, &b], w, h, w * h * (8 + 8));
+            draw_mrt_and_read_back(&what, &[&a, &b], w, h);
         });
     }
     for wide_at in 0..3usize {
@@ -1036,14 +1049,13 @@ fn two_64_bit_targets_and_three_targets_draw_each_target() {
                 .collect();
             let refs: Vec<&Att> = atts.iter().collect();
             let what = format!("three targets, 64-bit at {wide_at}");
-            draw_mrt_and_read_back(&what, &refs, w, h, w * h * (8 + 4 + 4));
+            draw_mrt_and_read_back(&what, &refs, w, h);
         });
     }
 }
 
-/// After an MRT draw through the shadows, a framebuffer with the 64-bit
-/// target alone draws and reads back, and the MRT framebuffer is still
-/// complete.
+/// After an MRT draw, a framebuffer with the 64-bit target alone draws and
+/// reads back, and the MRT framebuffer is still complete.
 #[test]
 fn an_mrt_draw_leaves_a_one_target_draw_working() {
     for t in &WIDE {
@@ -1074,7 +1086,7 @@ fn an_mrt_draw_leaves_a_one_target_draw_working() {
 }
 
 /// An attachment that is not a draw buffer (GL_NONE) does not count: the
-/// 64-bit target is the one hardware target, drawn through the shadow, and
+/// 64-bit target is the one hardware target, drawn into its storage, and
 /// reads back. Draw buffers [att0, NONE] and [NONE, att1] both.
 #[test]
 fn a_64_bit_target_beside_an_undrawn_attachment_is_a_one_target_draw() {
@@ -1099,7 +1111,7 @@ fn a_64_bit_target_beside_an_undrawn_attachment_is_a_one_target_draw() {
                 );
                 let (e, ws) = draw(&fs, w, h);
                 assert_eq!(e, GL_NO_ERROR, "{name} wide_at_1={wide_at_1}");
-                assert_shadow(name, &ws, w, h, untiled() - untiled0);
+                assert_in_place(name, &ws, wide, (w, h), untiled() - untiled0);
                 /* read the 64-bit attachment */
                 // SAFETY: a plain GL call.
                 unsafe { glReadBuffer(GL_COLOR_ATTACHMENT0 + loc as u32) };
@@ -1110,39 +1122,30 @@ fn a_64_bit_target_beside_an_undrawn_attachment_is_a_one_target_draw() {
 }
 
 /// Control: two 32-bit targets at 17x13, an RGBA8 and an RG16UI, are drawn
-/// as before (linear, SINGLE_BUFFER(1), the second in the 8-RT bank): the
-/// refusal is about the 64-bit pixel size, not about MRT or odd sizes.
+/// the same way (each into its TILED storage, the second in the 8-RT bank) and
+/// read back.
 #[test]
-fn an_mrt_draw_of_32_bit_targets_at_an_unaligned_size_is_drawn_linear() {
+fn an_mrt_draw_of_32_bit_targets_at_an_unaligned_size_reads_back() {
     on_gc7000(|| {
-        let (w, h) = (17, 13);
-        let a = renderbuffer(GL_RGBA8, w, h);
-        let b = renderbuffer(GL_RG16UI, w, h);
-        framebuffer(&[a, b]);
-        let untiled0 = untiled();
-        let (e, ws) = draw(&mrt_fs(&[(0, "vec4"), (1, "uvec4")]), w, h);
-        assert_eq!(e, GL_NO_ERROR);
-        assert!(last(&ws, pe_rt_config_8(1)).is_some(), "the second target reached the PE");
-        let logic = last(&ws, GC_PE_LOGIC_OP).expect("PE_LOGIC_OP");
-        let mask = rnndb("VIVS_PE_LOGIC_OP_SINGLE_BUFFER__MASK");
-        assert_eq!((logic & mask) >> mask.trailing_zeros(), 1, "SINGLE_BUFFER(1), linear");
-        assert_eq!(untiled(), untiled0, "no shadow");
+        let a = narrow(GL_RGBA8, pattern_n32);
+        let b = narrow(GL_RG16UI, pattern_n32b);
+        draw_mrt_and_read_back("RGBA8 + RG16UI", &[&a, &b], 17, 13);
     });
 }
 
 /* ---- RGBA32I / RGBA32UI ----------------------------------------------------- */
 
 /// RGBA32I and RGBA32UI have no PE format. Alone at an unaligned size they
-/// are drawn, as two planes in a two-plane shadow copied back whole. Beside
-/// a 32-bit, a 64-bit or a second 128-bit target, in either order, every
-/// target renders into a shadow of its own (SINGLE_BUFFER(2)) and goes back.
+/// are drawn, as the two planes of their storage. Beside a 32-bit, a 64-bit or
+/// a second 128-bit target, in either order, every target renders into its
+/// storage (SINGLE_BUFFER(2)).
 #[test]
 fn rgba32_integer_is_drawn_alone_and_beside_another_target() {
     for (r128, ty) in [(GL_RGBA32I, "ivec4"), (GL_RGBA32UI, "uvec4")] {
         assert!(rt_format_drawable(if ty == "ivec4" { GLES_SURF_RGBA32I } else { GLES_SURF_RGBA32UI }));
         /* the other attachments: none, an RGBA8, a 64-bit one, and the 128-bit one twice */
-        let others: [Option<(GLenum, &str, u32)>; 4] =
-            [None, Some((GL_RGBA8, "vec4", 4)), Some((GL_RGBA16UI, "uvec4", 8)), Some((r128, ty, 16))];
+        let others: [Option<(GLenum, &str, bool)>; 4] =
+            [None, Some((GL_RGBA8, "vec4", false)), Some((GL_RGBA16UI, "uvec4", false)), Some((r128, ty, true))];
         for other in others {
             for r128_first in [true, false] {
                 if other.is_none() && !r128_first {
@@ -1152,27 +1155,30 @@ fn rgba32_integer_is_drawn_alone_and_beside_another_target() {
                     let (w, h) = (17, 13);
                     let what = format!("{r128:#x} + {other:?} first={r128_first}");
                     let a = renderbuffer(r128, w, h);
-                    let (rbs, outs) = match other {
-                        None => (vec![a], vec![(0, ty)]),
-                        Some((oi, ot, _)) => {
+                    /* (renderbuffer, is it 128-bit) in attachment order */
+                    let (targets, outs) = match other {
+                        None => (vec![(a, true)], vec![(0, ty)]),
+                        Some((oi, ot, planes)) => {
                             let b = renderbuffer(oi, w, h);
                             if r128_first {
-                                (vec![a, b], vec![(0, ty), (1, ot)])
+                                (vec![(a, true), (b, planes)], vec![(0, ty), (1, ot)])
                             } else {
-                                (vec![b, a], vec![(0, ot), (1, ty)])
+                                (vec![(b, planes), (a, true)], vec![(0, ot), (1, ty)])
                             }
                         }
                     };
+                    let rbs: Vec<GLuint> = targets.iter().map(|&(rb, _)| rb).collect();
                     framebuffer(&rbs);
                     let untiled0 = untiled();
                     let (e, ws) = draw(&mrt_fs(&outs), w, h);
-                    let Some((_, _, other_bytes)) = other else {
+                    if other.is_none() {
                         assert_eq!(e, GL_NO_ERROR, "{what}");
                         assert!(reached_pe(&ws), "{what}: drawn");
-                        assert_eq!(untiled() - untiled0, u64::from(w * h * 16), "{what}: the planes copied back");
-                        return;
-                    };
-                    assert_shadowed_mrt(&what, e, &ws, untiled0, w * h * (16 + other_bytes));
+                        assert_eq!(untiled(), untiled0, "{what}: no shadow");
+                    } else {
+                        assert_tiled_mrt(&what, e, &ws, untiled0);
+                    }
+                    assert_targets(&what, &ws, &targets, w, h);
                 });
             }
         }

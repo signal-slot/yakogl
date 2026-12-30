@@ -10,15 +10,13 @@
 //! back end refused the draw (-ENOTSUP) because the GL core handed it a CPU
 //! view of attachment 0 only.
 //!
-//! The hardware can draw them (docs/notes/gc-int64-mixed-targets.md): every
-//! target of such a draw renders into a 4x4-tiled shadow of its own pixel
-//! size (PE_LOGIC_OP SINGLE_BUFFER), untiled into its storage when the kick
-//! retires (`src/vivante/wide_target.rs`, `backend::wide_targets_of`); the GL
-//! core hands over every attachment's view (`GlesDraw::target_cpus`,
-//! `gl/draw.rs` `resolve_targets`). This file pins that the framebuffers of
-//! the family's cases are complete and that their clears and draws are taken
-//! without a GL error, reach the pixel engine with every target tiled, and
-//! copy every target's pixels back:
+//! The hardware can draw them with every target tiled (PE_LOGIC_OP
+//! SINGLE_BUFFER, docs/notes/gc-int64-mixed-targets.md), and every colour
+//! renderbuffer is one owned TILED resource (`vivante::owned`). This file
+//! pins that the framebuffers of the family's cases are complete and that
+//! their clears and draws are taken without a GL error, reach the pixel
+//! engine with every target tiled, and render each target into its own
+//! storage, with no shadow (`src/vivante/wide_target.rs`):
 //!
 //! - the `array.{int,uint}` cases: three 64x64 attachments of one 64-bit
 //!   format, written through one fragment output array;
@@ -44,9 +42,11 @@ use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::sync::Mutex;
 use yakogl::gl::consts::*;
+use yakogl::gl::context;
 use yakogl::gl::draw::*;
 use yakogl::gl::es3::*;
 use yakogl::gl::framebuffer::*;
+use yakogl::gl::names::{self, Kind as NameKind};
 use yakogl::gl::program::*;
 use yakogl::gl::shader::*;
 use yakogl::gl::state::*;
@@ -286,7 +286,7 @@ enum Kind {
 }
 
 /// One colour attachment of a case: its format, its kind, and the bytes a
-/// pixel of its storage (and of its tiled shadow) holds on this back end.
+/// pixel of its storage holds on this back end.
 #[derive(Clone, Copy)]
 struct Att {
     internal: GLenum,
@@ -299,8 +299,10 @@ const fn att(internal: GLenum, kind: Kind, bytes: u32) -> Att {
 }
 
 /// A framebuffer of `atts` at colour attachments 0.. (renderbuffers of
-/// `w` x `h`), every one a draw buffer, which must be complete.
-fn framebuffer(atts: &[Att], w: u32, h: u32) {
+/// `w` x `h`), every one a draw buffer, which must be complete; the
+/// renderbuffers.
+fn framebuffer(atts: &[Att], w: u32, h: u32) -> Vec<GLuint> {
+    let mut rbs = Vec::new();
     // SAFETY: plain GL calls.
     unsafe {
         let mut fb = 0;
@@ -313,12 +315,14 @@ fn framebuffer(atts: &[Att], w: u32, h: u32) {
             glRenderbufferStorage(GL_RENDERBUFFER, a.internal, w as GLsizei, h as GLsizei);
             assert_eq!(err(), GL_NO_ERROR, "glRenderbufferStorage({:#x})", a.internal);
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i as u32, GL_RENDERBUFFER, rb);
+            rbs.push(rb);
         }
         let bufs: Vec<GLenum> = (0..atts.len() as u32).map(|i| GL_COLOR_ATTACHMENT0 + i).collect();
         glDrawBuffers(bufs.len() as GLsizei, bufs.as_ptr());
         assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE, "framebuffer complete");
     }
     assert_eq!(err(), GL_NO_ERROR, "framebuffer");
+    rbs
 }
 
 /// dEQP clears each attachment with the clear of its kind before it draws.
@@ -374,13 +378,26 @@ fn single_buffer(w: &[(u32, u32)]) -> u32 {
     (logic & mask) >> mask.trailing_zeros()
 }
 
+/// The GPU address of renderbuffer `rb`'s storage.
+fn storage(rb: GLuint) -> u64 {
+    let ctx = context::current().expect("a current context");
+    let slot = names::slot_of(ctx, NameKind::Renderbuffer, rb).expect("a renderbuffer");
+    ctx.renderbuffer_object(slot).expect("a renderbuffer object").mem.gpu
+}
+
+/// The colour address the stream writes for hardware target `rt`.
+fn target_addr(w: &[(u32, u32)], rt: u32) -> u64 {
+    let reg = if rt == 0 { pe_pipe_color_addr(0) } else { pe_rt_addr_8_pipe(rt, 0) };
+    u64::from(last(w, reg).expect("the target's address"))
+}
+
 /// One family case: clear every attachment, draw with `fs`, and check that
 /// the draw was taken, reached the PE with every target tiled (SINGLE_BUFFER
-/// 3 with a target of 16 bits or fewer a pixel, Mesa's value, else 2), and
-/// put every target's pixels back into its storage.
+/// 3 with a target of 16 bits or fewer a pixel, Mesa's value, else 2), each
+/// into its own storage.
 fn case(name: &str, atts: &[Att], w: u32, h: u32, fs: &str) {
     on_gc7000(|| {
-        framebuffer(atts, w, h);
+        let rbs = framebuffer(atts, w, h);
         clear_each(atts);
         let untiled0 = untiled();
         let (e, ws) = draw_elements(fs, w, h);
@@ -392,8 +409,10 @@ fn case(name: &str, atts: &[Att], w: u32, h: u32, fs: &str) {
         );
         let narrow = atts.iter().any(|a| a.bytes <= 2);
         assert_eq!(single_buffer(&ws), if narrow { 3 } else { 2 }, "{name}: every target tiled");
-        let bytes: u64 = atts.iter().map(|a| u64::from(w * h * a.bytes)).sum();
-        assert_eq!(untiled() - untiled0, bytes, "{name}: every target went back into its storage");
+        for (rt, &rb) in rbs.iter().enumerate() {
+            assert_eq!(target_addr(&ws, rt as u32), storage(rb), "{name}: RT{rt} renders into its storage");
+        }
+        assert_eq!(untiled(), untiled0, "{name}: no shadow");
     });
 }
 

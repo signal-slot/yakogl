@@ -21,15 +21,15 @@
 //! GL_INVALID_OPERATION) because the GL core handed it a CPU view of
 //! attachment 0 only.
 //!
-//! 1471e6034 renders every target of such a draw into a 4x4-tiled shadow of
-//! its own pixel size and f75e2ce3c hands the back end every attachment's
-//! CPU view (docs/notes/gc-int64-mixed-targets.md); both came after
-//! 5b091df8. This file pins that the executor's framebuffers are complete,
+//! The hardware draws them with every target tiled
+//! (docs/notes/gc-int64-mixed-targets.md), and every colour renderbuffer is
+//! one owned TILED resource (`vivante::owned`). This file pins that the executor's framebuffers are complete,
 //! that its point draws of both executors (the computation in the fragment
 //! shader, or in the vertex shader with flat varyings to a passthrough
 //! fragment shader) are taken without a GL error, reach the pixel engine
-//! with every target tiled (SINGLE_BUFFER 2), put every target's pixels
-//! back into its storage, and that each location reads back without error.
+//! with every target tiled (SINGLE_BUFFER 2), render each target into its
+//! own storage with no shadow, and that each location reads back without
+//! error.
 //! What the PE computes is the board's to show; the GPU here is a stand-in
 //! OSAL that keeps every stream (as tests/es3_int64_mrt_gc.rs).
 //!
@@ -46,8 +46,10 @@ use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::sync::Mutex;
 use yakogl::gl::consts::*;
+use yakogl::gl::context;
 use yakogl::gl::draw::*;
 use yakogl::gl::framebuffer::*;
+use yakogl::gl::names::{self, Kind as NameKind};
 use yakogl::gl::program::*;
 use yakogl::gl::shader::*;
 use yakogl::gl::state::*;
@@ -403,9 +405,22 @@ fn sources(s: &Spec) -> (String, String) {
     (vs, fs)
 }
 
+/// The GPU address of renderbuffer `rb`'s storage.
+fn storage(rb: GLuint) -> u64 {
+    let ctx = context::current().expect("a current context");
+    let slot = names::slot_of(ctx, NameKind::Renderbuffer, rb).expect("a renderbuffer");
+    ctx.renderbuffer_object(slot).expect("a renderbuffer object").mem.gpu
+}
+
+/// The colour address the stream writes for hardware target `rt`.
+fn target_addr(w: &[(u32, u32)], rt: u32) -> u64 {
+    let reg = if rt == 0 { pe_pipe_color_addr(0) } else { pe_rt_addr_8_pipe(rt, 0) };
+    u64::from(last(w, reg).expect("the target's address"))
+}
+
 /// Run `s` as `FragmentOutExecutor::execute` does, and check that the draw
-/// is taken, reaches the PE with every target tiled, puts every target back
-/// into its storage, and that each location reads back without an error.
+/// is taken, reaches the PE with every target tiled, renders each into its own
+/// storage, and that each location reads back without an error.
 fn execute(s: &Spec) {
     let name = format!("{}_{}_{}", s.name, s.prec, if s.vertex { "vertex" } else { "fragment" });
     let (vs, fs) = sources(s);
@@ -444,12 +459,14 @@ fn execute(s: &Spec) {
             let mut fb = 0;
             glGenFramebuffers(1, &mut fb);
             glBindFramebuffer(GL_FRAMEBUFFER, fb);
+            let mut rbs = Vec::new();
             for l in 0..locations {
                 let mut rb = 0;
                 glGenRenderbuffers(1, &mut rb);
                 glBindRenderbuffer(GL_RENDERBUFFER, rb);
                 glRenderbufferStorage(GL_RENDERBUFFER, GL_RG32UI, w as GLsizei, h as GLsizei);
                 glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + l, GL_RENDERBUFFER, rb);
+                rbs.push(rb);
             }
             glBindRenderbuffer(GL_RENDERBUFFER, 0);
             assert_eq!(err(), GL_NO_ERROR, "{name}: framebuffer set up");
@@ -471,11 +488,10 @@ fn execute(s: &Spec) {
                 "{name}: the draw reached the pixel engine"
             );
             assert_eq!(single_buffer(&ws), 2, "{name}: every target tiled");
-            assert_eq!(
-                untiled() - untiled0,
-                u64::from(locations * w * h * 8),
-                "{name}: every target went back into its storage"
-            );
+            for (rt, &rb) in rbs.iter().enumerate() {
+                assert_eq!(target_addr(&ws, rt as u32), storage(rb), "{name}: RT{rt} renders into its storage");
+            }
+            assert_eq!(untiled(), untiled0, "{name}: no shadow");
             /* the read back of each location, RGBA_INTEGER / UNSIGNED_INT */
             let mut px = vec![0xdead_beefu32; (w * h * 4) as usize];
             for l in 0..locations {

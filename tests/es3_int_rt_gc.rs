@@ -12,13 +12,12 @@
 //!   (driver/src/vivante/hw/state_3d.xml.h, read here by name so that a wrong
 //!   constant in src/vivante/regs.rs shows);
 //! - RGBA32I and RGBA32UI, which the PE has no format for, drawn as two
-//!   64-bit G32R32F planes in the two-plane tiled shadow of
-//!   `src/vivante/wide_target.rs` (tests/gc_derivate_float_surface.rs holds
-//!   the plane words), as the first draw buffer or beside another;
-//! - the four 64-bit surfaces (RGBA16I/UI, RG32I/UI), drawn as RGBA16F is:
-//!   into the 4x4-tiled shadow of `src/vivante/wide_target.rs` (gl_test case
-//!   44: the PE misplaces 64-bit pixels in a LINEAR target), its address,
-//!   stride and SINGLE_BUFFER(2) in the stream and the shadow copied back;
+//!   64-bit G32R32F planes, as the first draw buffer or beside another;
+//! - every integer renderbuffer drawn in place: it is one owned TILED
+//!   resource (`vivante::owned`), so the stream names its storage, at the row
+//!   padded to 16 pixels, and nothing goes through a shadow (the 64-bit ones
+//!   too: the PE misplaces their pixels in a LINEAR target only, gl_test case
+//!   44);
 //! - the state words of a real draw and a real glClearBufferuiv through the
 //!   GL core and the Vivante back end on a stand-in OSAL that keeps every
 //!   submitted stream (as tests/gc_npot_repeat.rs): PE_COLOR_FORMAT,
@@ -120,10 +119,10 @@ fn planes(s: u8) -> bool {
     GC_INT_RT_PLANES & (1u32 << (s - GLES_SURF_INT_FIRST)) != 0
 }
 
-/// Is a single-attachment draw into the surface rendered through the tiled
-/// shadow (`src/vivante/wide_target.rs`)? The 64-bit ones, as RGBA16F, and
-/// the 128-bit ones, two 64-bit planes.
-fn shadowed(s: u8) -> bool {
+/// Has the surface pixels of 64 bits or more, which the PE does not take in
+/// a LINEAR target? The 64-bit ones, as RGBA16F, and the 128-bit ones, two
+/// 64-bit planes.
+fn wide_pixels(s: u8) -> bool {
     gles_surf_bytes_per_pixel(s) >= 8
 }
 
@@ -146,7 +145,7 @@ fn every_integer_surface_takes_the_rnndb_pe_format_and_output_mode() {
                 assert_eq!(rt_format_drawable(s), drawn(s), "{name}");
                 assert!(drawn(s), "{name}");
                 drawable |= bit;
-                if shadowed(s) && !planes(s) {
+                if wide_pixels(s) && !planes(s) {
                     wide |= bit;
                 }
             }
@@ -213,9 +212,11 @@ mod gl_path {
     use std::ffi::CString;
     use std::sync::Mutex;
     use yakogl::gl::consts::*;
+    use yakogl::gl::context;
     use yakogl::gl::draw::*;
     use yakogl::gl::es3::*;
     use yakogl::gl::framebuffer::*;
+    use yakogl::gl::names::{self, Kind};
     use yakogl::gl::program::*;
     use yakogl::gl::shader::*;
     use yakogl::gl::state::*;
@@ -512,13 +513,25 @@ mod gl_path {
         format!("#version 300 es\nlayout(location = 0) out highp {ty} o;\nvoid main() {{ o = {one}; }}\n")
     }
 
-    /// The pixel engine's surface words of a 16x16 single-target draw or
-    /// clear. A 64-bit target renders into its tiled shadow (wide_target.rs):
-    /// a page-aligned address, the padded row stride (16 pixels * 8 bytes),
-    /// PE_LOGIC_OP SINGLE_BUFFER(2), no SUPER_TILED bit, and the shadow
-    /// untiled back into the storage once the kick completed. Every other
-    /// target is LINEAR, SINGLE_BUFFER(1), at its own 16-pixel pitch.
-    fn assert_surface(name: &str, surf: u8, w: &[(u32, u32)], copied_back: u64) {
+    /// The GPU address of renderbuffer `rb`'s storage.
+    fn storage(rb: GLuint) -> u64 {
+        let ctx = context::current().expect("a current context");
+        let slot = names::slot_of(ctx, Kind::Renderbuffer, rb).expect("a renderbuffer");
+        ctx.renderbuffer_object(slot).expect("a renderbuffer object").mem.gpu
+    }
+
+    /// The colour address the stream writes for hardware target `rt`.
+    fn target_addr(w: &[(u32, u32)], rt: u32) -> u64 {
+        let reg = if rt == 0 { pe_pipe_color_addr(0) } else { pe_rt_addr_8_pipe(rt, 0) };
+        u64::from(last(w, reg).expect("the target's address"))
+    }
+
+    /// The pixel engine's surface words of a single-target draw or clear into
+    /// the 16x16 renderbuffer `rb`: its storage, TILED (PE_LOGIC_OP
+    /// SINGLE_BUFFER 3 for pixels of 16 bits or fewer, else 2), no
+    /// SUPER_TILED bit, at the 16-pixel row (of one 8-byte plane for a
+    /// 128-bit surface), and no byte copied out of a shadow.
+    fn assert_surface(name: &str, surf: u8, w: &[(u32, u32)], rb: GLuint, copied_back: u64) {
         let color = last(w, GC_PE_COLOR_FORMAT).unwrap();
         let tiled = rnndb("VIVS_PE_COLOR_FORMAT_SUPER_TILED") | rnndb("VIVS_PE_COLOR_FORMAT_SUPER_TILED_NEW");
         assert_eq!(color & tiled, 0, "{name}: no SUPER_TILED bit");
@@ -532,21 +545,11 @@ mod gl_path {
         let stride = last(w, rnndb("VIVS_PE_COLOR_STRIDE")).expect("PE_COLOR_STRIDE");
         let addr = last(w, pe_pipe_color_addr(0)).expect("PE_PIPE_COLOR_ADDR(0)");
         assert_eq!(last(w, pe_pipe_color_addr(1)), Some(addr), "{name}: both pipes, one surface");
-        if shadowed(surf) {
-            assert_eq!(single, 2, "{name}: SINGLE_BUFFER(2), the tiled 64-bit value");
-            assert_eq!(stride, yakogl::vivante::pe_target::stride(16), "{name}: the shadow's stride");
-            assert_eq!(stride, 16 * 8, "{name}");
-            assert_eq!(addr & 0xfff, 0, "{name}: the shadow starts on a page");
-            assert_eq!(
-                copied_back,
-                16 * 16 * u64::from(gles_surf_bytes_per_pixel(surf)),
-                "{name}: the shadow went back into the storage"
-            );
-        } else {
-            assert_eq!(single, 1, "{name}: SINGLE_BUFFER(1), linear");
-            assert_eq!(stride, 16 * gles_surf_bytes_per_pixel(surf), "{name}: linear pitch");
-            assert_eq!(copied_back, 0, "{name}: no shadow");
-        }
+        let bytes = gles_surf_bytes_per_pixel(surf);
+        assert_eq!(single, if bytes <= 2 { 3 } else { 2 }, "{name}: tiled");
+        assert_eq!(stride, 16 * bytes.min(8), "{name}: the 16-pixel row");
+        assert_eq!(u64::from(addr), storage(rb), "{name}: the storage itself");
+        assert_eq!(copied_back, 0, "{name}: no shadow");
     }
 
     /// Bytes untiled out of shadows since init.
@@ -555,7 +558,7 @@ mod gl_path {
     }
 
     /// One draw into each integer format: the PE format, the output mode,
-    /// no saturate and no blend, the tiled shadow for the four 64-bit ones,
+    /// no saturate and no blend, the storage drawn in place, TILED,
     /// or a refusal by name for the two the PE has no format for.
     #[test]
     fn a_draw_into_each_integer_target_programs_its_pe_format_and_output_mode() {
@@ -615,7 +618,7 @@ mod gl_path {
                 let ctl = last(&w, rnndb("VIVS_PS_CONTROL")).expect("PS_CONTROL");
                 assert_eq!(ctl & rnndb("VIVS_PS_CONTROL_SATURATE_RT0"), 0, "{name}: an integer is not saturated");
                 assert_eq!(last(&w, rnndb("VIVS_PE_ALPHA_CONFIG")), Some(0), "{name}: never blended");
-                assert_surface(name, surf, &w, untiled() - untiled0);
+                assert_surface(name, surf, &w, rb, untiled() - untiled0);
             });
         }
     }
@@ -665,14 +668,13 @@ mod gl_path {
         });
     }
 
-    /// RGBA32UI as a second draw buffer beside RGBA8: every target renders
-    /// into a tiled shadow of its own (`backend::wide_targets_of`), the
-    /// 128-bit one as its two planes, R,G at hardware target 1 and B,A at 2
-    /// (`hw_target_list`), with the CPU view the GL core hands over for every
-    /// attachment (`GlesDraw::target_cpus`). Drawn, SINGLE_BUFFER(2), both
-    /// shadows go back (16x16, 16 + 4 bytes a pixel).
+    /// RGBA32UI as a second draw buffer beside RGBA8: each target renders into
+    /// its own storage, the 128-bit one as its two planes, R,G at hardware
+    /// target 1 and B,A at 2 (`hw_target_list`), the second plane
+    /// `second_plane_offset` past the first. Drawn, SINGLE_BUFFER(2), no
+    /// shadow.
     #[test]
-    fn a_128_bit_second_target_renders_its_planes_into_a_shadow() {
+    fn a_128_bit_second_target_renders_its_planes_in_place() {
         on_gc7000(|| {
             let a = renderbuffer(GL_RGBA8);
             let b = renderbuffer(GL_RGBA32UI);
@@ -687,22 +689,22 @@ mod gl_path {
             let logic = last(&w, GC_PE_LOGIC_OP).expect("PE_LOGIC_OP");
             let single_mask = rnndb("VIVS_PE_LOGIC_OP_SINGLE_BUFFER__MASK");
             assert_eq!((logic & single_mask) >> single_mask.trailing_zeros(), 2, "SINGLE_BUFFER(2)");
-            assert_eq!(untiled() - untiled0, 16 * 16 * (16 + 4), "both shadows went back");
+            assert_eq!(target_addr(&w, 0), storage(a), "RT0: the RGBA8 storage");
+            assert_eq!(target_addr(&w, 1), storage(b), "RT1: the R,G plane");
+            /* 16x16 texels of 8 bytes: the first plane's size */
+            assert_eq!(target_addr(&w, 2), storage(b) + 16 * 16 * 8, "RT2: the B,A plane");
+            assert_eq!(untiled(), untiled0, "no shadow");
         });
     }
 
-    /// A 64-bit integer target beside another draw buffer renders both
-    /// targets into tiled shadows of their own: the 8-RT bank has no tiled
-    /// bit of its own, so SINGLE_BUFFER(2) switches both, and the GL core
-    /// hands the back end a CPU view of every attachment
-    /// (`GlesDraw::target_cpus`) to untile each back into its storage. The
+    /// A 64-bit integer target beside another draw buffer: the 8-RT bank has
+    /// no tiled bit of its own, so SINGLE_BUFFER(2) switches both, and both
+    /// renderbuffers are TILED storage of their own, drawn in place. The
     /// linear path, where the PE misplaces 64-bit pixels (gl_test case 44),
-    /// is not taken; the draw was refused while only attachment 0 had a
-    /// view. Each of the four, as first and as second target: drawn, the
-    /// second target reaches the PE, both shadows go back (16x16, 8 + 4
-    /// bytes a pixel).
+    /// is not taken. Each of the four, as first and as second target: drawn,
+    /// the second target reaches the PE, no shadow.
     #[test]
-    fn a_64_bit_target_beside_another_renders_both_into_shadows() {
+    fn a_64_bit_target_beside_another_renders_both_in_place() {
         for (internal, ty) in [(GL_RGBA16I, "ivec4"), (GL_RGBA16UI, "uvec4"), (GL_RG32I, "ivec4"), (GL_RG32UI, "uvec4")]
         {
             for wide_first in [false, true] {
@@ -731,7 +733,10 @@ mod gl_path {
                     let logic = last(&w, GC_PE_LOGIC_OP).expect("PE_LOGIC_OP");
                     let single_mask = rnndb("VIVS_PE_LOGIC_OP_SINGLE_BUFFER__MASK");
                     assert_eq!((logic & single_mask) >> single_mask.trailing_zeros(), 2, "{what}: SINGLE_BUFFER(2)");
-                    assert_eq!(untiled() - untiled0, 16 * 16 * (8 + 4), "{what}: both shadows went back");
+                    for (rt, &rb) in rbs.iter().enumerate() {
+                        assert_eq!(target_addr(&w, rt as u32), storage(rb), "{what}: RT{rt}'s storage");
+                    }
+                    assert_eq!(untiled(), untiled0, "{what}: no shadow");
                 });
             }
         }
@@ -766,7 +771,7 @@ mod gl_path {
                 assert_eq!((color >> 24) & 0x7f, rnndb(pe), "{name}: the clear's FORMAT_EXT");
                 assert_eq!(last(&w, GC_PS_CONTROL_EXT).unwrap() & 0x7, rnndb(mode), "{name}: the clear's mode");
                 assert_eq!(last(&w, GC_PS_CONTROL).unwrap() & GC_PS_CONTROL_SATURATE_RT0, 0, "{name}");
-                assert_surface(name, surf, &w, untiled() - untiled0);
+                assert_surface(name, surf, &w, rb, untiled() - untiled0);
                 /* the four values in a row in the fragment constant window */
                 let ps: Vec<u32> = w
                     .iter()
