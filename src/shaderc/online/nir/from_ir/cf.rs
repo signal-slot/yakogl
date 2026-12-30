@@ -88,6 +88,7 @@
 use super::super::glsl_const::K;
 use super::super::{CfKind, JumpKind};
 use super::*;
+use crate::shaderc::online::ir::LocalId;
 
 /// The depth the shape of the control flow is followed to.
 const MAX_DEPTH: u32 = 64;
@@ -1222,12 +1223,70 @@ fn selects_of<'a>(
     ahead_of_constructors(m, uses, out, arena).map(Some)
 }
 
-/// A select that is an argument of a constructor: ast_function evaluates
-/// every argument, the select's `if` with it, before the constructor's
-/// assignments to its temporary (ast_function.cpp:1528-1597
-/// `emit_inline_vector_constructor` after `process_parameters`); the IR
-/// stores each argument as it goes. The select's `if`, with its
-/// condition's values, moves ahead of the constructor's first store.
+/// The constructor's temporary the select `v` is an argument of: the
+/// unnamed local its value is stored to, as it is or through an expression
+/// only that store reads (`vec4(x, (c ? a : b) + y, ...)`; another select's
+/// condition is such an expression).
+fn constructor_of(m: &Module<'_>, uses: &[u16], v: u32) -> Option<LocalId> {
+    let mut v = v as usize;
+    /* a value's reader comes after it */
+    while uses.get(v) == Some(&1) {
+        let reads = |op: &Op| {
+            let mut found = false;
+            op.for_each_src(|s| found |= s.val.0 as usize == v);
+            found
+        };
+        let at = v + 1 + m.instrs.get(v + 1..)?.iter().position(reads)?;
+        match m.instrs[at] {
+            Op::StoreLocal { local, src, .. } if src.val.0 as usize == v => {
+                return m.locals.get(local.0 as usize).is_some_and(|d| d.name.is_empty()).then_some(local);
+            }
+            Op::Alu(..) | Op::Tex { .. } | Op::TexSize { .. } => v = at,
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// Calls `f` with every value under the items of `list`, a select's own
+/// value (it reads the condition and the operands) with them.
+fn values_under(list: &[L<'_>], f: &mut dyn FnMut(u32)) {
+    for l in list {
+        l.values().for_each(&mut *f);
+        match *l {
+            L::Select { v, then_, else_, .. } => {
+                f(v);
+                values_under(then_, f);
+                values_under(else_, f);
+            }
+            L::If { then_, else_, .. } => {
+                values_under(then_, f);
+                values_under(else_, f);
+            }
+            L::Loop { body, cont, .. } => {
+                values_under(body, f);
+                values_under(cont, f);
+            }
+            L::Call { list, .. } => values_under(list, f),
+            _ => {}
+        }
+    }
+}
+
+/// A select in an argument of a constructor ([`constructor_of`]):
+/// ast_function evaluates every argument, the select's `if` with it, before
+/// the constructor's assignments to its temporary (ast_function.cpp
+/// :1528-1597 `emit_inline_vector_constructor` after `process_parameters`);
+/// the IR stores each argument as it goes. So what the arguments up to the
+/// select make goes ahead of the constructor's first store, in the
+/// source's order: their statements (an assignment, another select, an
+/// inner constructor's stores), the select, and the values these read. The
+/// constructor's stores and the values only they read come after it.
+///
+/// No select or assignment overtakes another one of the same constructor,
+/// so one that reads what an argument before it assigns (`vec4(x, y = z,
+/// (y > 0.0 ? a : b) + c, ...)`) reads the new value. The list holds
+/// single instructions: [`pack`] makes its [`L::Run`]s later.
 fn ahead_of_constructors<'a>(
     m: &Module<'_>,
     uses: &[u16],
@@ -1235,69 +1294,64 @@ fn ahead_of_constructors<'a>(
     arena: &Arena<'a>,
 ) -> Result<&'a [L<'a>], PassError> {
     let mut list = list;
-    let mut p = 0;
-    while p < list.len() {
-        let L::Select { v, sel, .. } = list[p] else {
-            p += 1;
-            continue;
-        };
-        /* the store of the select's value: a constructor's lane */
-        let temp = m.instrs.iter().find_map(|op| match *op {
-            Op::StoreLocal { local, src, .. }
-                if src.val.0 == v && m.locals.get(local.0 as usize).is_some_and(|d| d.name.is_empty()) =>
-            {
-                Some(local)
-            }
-            _ => None,
-        });
-        let stores_to = |l: &L<'_>, t| match *l {
-            L::Instr(i) => matches!(m.def(ValueId(i)), Some(&Op::StoreLocal { local, .. }) if local == t),
+    for p in 0..list.len() {
+        let L::Select { v, .. } = list[p] else { continue };
+        let Some(temp) = constructor_of(m, uses, v) else { continue };
+        let stores = |l: &L<'_>| match *l {
+            L::Instr(i) => matches!(m.def(ValueId(i)), Some(&Op::StoreLocal { local, .. }) if local == temp),
             _ => false,
         };
-        let first = temp.and_then(|t| list[..p].iter().position(|l| stores_to(l, t)));
-        let Some(q) = first else {
-            p += 1;
-            continue;
-        };
-        /* the condition's values the select alone reads */
-        let mut tree = [u32::MAX; 64];
-        let mut n = 0;
-        let mut stack = [sel.cond.val; 64];
-        let mut k = 1;
-        while k > 0 {
-            k -= 1;
-            let y = stack[k];
-            if super::int_bool::is_konst(m, y) || uses.get(y.0 as usize) != Some(&1) || n == tree.len() {
+        let Some(q) = list[..p].iter().position(stores) else { continue };
+        let mut out = AVec::with_capacity(arena, list.len()).map_err(oom)?;
+        /* the values and the locals' stores that go ahead read or make */
+        let read = arena.alloc_filled(m.instrs.len(), false).map_err(oom)?;
+        let stored = arena.alloc_filled(m.locals.len(), false).map_err(oom)?;
+        let ahead = arena.alloc_filled(p - q, false).map_err(oom)?;
+        /* backwards: a value's readers come after it */
+        for k in (q..=p).rev() {
+            let l = &list[k];
+            let goes = match *l {
+                _ if stores(l) => false,
+                L::Instr(i) => match m.def(ValueId(i)) {
+                    Some(Op::StoreLocal { .. } | Op::StoreOutput { .. } | Op::Discard) | None => true,
+                    /* a read of what a statement after it assigns */
+                    Some(&Op::LoadLocal { local, .. }) if stored[local.0 as usize] => true,
+                    _ => read[i as usize],
+                },
+                _ => true,
+            };
+            if !goes {
                 continue;
             }
-            tree[n] = y.0;
-            n += 1;
-            if let Some(&Op::Alu(a, srcs)) = m.def(y) {
-                for z in &srcs[..a.arity()] {
-                    if k < stack.len() {
-                        stack[k] = z.val;
-                        k += 1;
-                    }
+            if k < p {
+                ahead[k - q] = true;
+            }
+            values_under(core::slice::from_ref(l), &mut |i| {
+                let Some(op) = m.def(ValueId(i)) else { return };
+                op.for_each_src(|s| read[s.val.0 as usize] |= !super::int_bool::is_konst(m, s.val));
+                if let Op::StoreLocal { local, .. } = *op {
+                    stored[local.0 as usize] = true;
                 }
-            }
+            });
         }
-        let moved = |l: &L<'_>| matches!(*l, L::Instr(i) if tree[..n].contains(&i));
-        let mut out = AVec::new();
         out.extend_from_slice(arena, &list[..q]).map_err(oom)?;
-        for l in &list[q..p] {
-            if moved(l) {
+        for goes in [true, false] {
+            for (l, _) in list[q..p].iter().zip(&*ahead).filter(|(_, a)| **a == goes) {
                 out.push(arena, *l).map_err(oom)?;
             }
-        }
-        out.push(arena, list[p]).map_err(oom)?;
-        for l in &list[q..p] {
-            if !moved(l) {
-                out.push(arena, *l).map_err(oom)?;
+            if goes {
+                out.push(arena, list[p]).map_err(oom)?;
             }
         }
         out.extend_from_slice(arena, &list[p + 1..]).map_err(oom)?;
+        // SAFETY: nothing refers to the three any more; the last made goes
+        // first.
+        unsafe {
+            arena.give_back(ahead);
+            arena.give_back(stored);
+            arena.give_back(read);
+        }
         list = out.into_fit(arena);
-        p += 1;
     }
     Ok(list)
 }
