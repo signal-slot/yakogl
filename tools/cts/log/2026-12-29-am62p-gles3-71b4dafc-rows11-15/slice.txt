@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-29-am62p-gles3-71b4dafc-rows11-15: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gles3
+commit=71b4dafc6be4dae29a11442e2f8b8aceca7940bc
+date=2026-12-29
+result=cases
+listed=all
+scope=tree rows 11-15 of tools/cts/am62p-gles3-tree.txt (TREE_ROWS 11-15, counted from 0; images img12-img16), shaders.indexing to shaders.operator.binary_operator.right_shift_assign_effect

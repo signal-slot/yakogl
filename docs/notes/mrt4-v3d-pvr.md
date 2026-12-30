@@ -4,21 +4,22 @@
 
 Design note of plan #368, item `note`, for the items that follow it (`knob`,
 `pvr-render`, `v3d-*`, `pvr-*`, `gltest`, `issues`) and the Pi 4 and AM62P
-board sessions. RC14 (`docs/es3-cts-failures.md`, "RC14. MRT: three draw
+board sessions. RC14 (`docs/es3-cts-failures.md`, "RC14. MRT: four draw
 buffers"): the GL core caps the draw-buffer count at the back end's
 `DRAW_TARGETS` (`src/core/backend.rs`, the `DRAW_TARGETS` const). It was 3 on every
 GPU when this note was written; commit `c72c90f8f` (plan #325, item
 `mrt-frameload`) raised the PowerVR arm to 4 unless `report-es2` is set, and
-V3D and GC7000 stay at 3 (`tests/es3_draw_targets_default.rs` pins each).
+the GC7000's followed in `a00c5fb9f` and the V3D's in `fef857bc7`
+(`tests/es3_draw_targets_default.rs` pins each).
 ES 3.0 asks for 4 (Table 6.34). The V3D's TLB and the PowerVR's
-end-of-tile programs already reach four; what is missing is the proof that
+end-of-tile programs already reach four; what was missing then was the proof that
 four targets are *drawn*, and on the PowerVR the fourth render-target slot of
 the render layer. Plan #368 builds that on the host behind an opt-in knob and
-kept `DRAW_TARGETS` at 3 until a board draws four; the PowerVR arm has since
-moved (above), V3D's has not. This note gives the words
+kept `DRAW_TARGETS` at 3 until a board draws four; every arm has since
+moved (above). This note gives the words
 of the fourth target on each GPU, the knob's shape (the same as plan #335's
 for the GC7000UL), the gl_test case, the board procedure with its verdict
-lines, and what must hold before the V3D `DRAW_TARGETS` arm flips. **No code comes with
+lines, and what had to hold before the V3D `DRAW_TARGETS` arm flipped. **No code comes with
 this note; the reTerminal four-target verdict is in §6.2.**
 
 Sources: Mesa 26.2.1, tag `mesa-26.2.1` (`third_party/mesa-26.2.1/UPSTREAM`,
@@ -389,8 +390,8 @@ PowerVR half in 0a740915):
   `KNOB_DRAW_TARGETS` and have the same semantics:
   - `n` in 1..=`GLES_MAX_TARGETS` (4) is answered as given (a lower count
     than the build's, 1 or 2, is honoured too);
-  - `0` clears the knob: the build's own count again (`DRAW_TARGETS`: 3 on
-    the V3D; 4 on the PowerVR in the ES 3.0 report, 3 under `report-es2`);
+  - `0` clears the knob: the build's own count again (`DRAW_TARGETS`: 4 on
+    the V3D and the PowerVR in the ES 3.0 report, 3 under `report-es2`);
   - `n < 0` or `n > 4` is **refused** and changes nothing (not clamped);
   - the return value is the count `draw_targets()` answered **before** the
     call, whether or not the call was refused.
@@ -440,9 +441,9 @@ Where the knob joins the gate (item `knob`):
   `tests/es3_mrt4_pvr.rs` with `host-test,gpu-powervr,shaderc-online,test-knobs`. No V3D
   `--lib` list (`knobs_lib_tests`) and no V3D knob clippy row: there is no
   V3D lib test of the knob.
-* **Pinned unchanged without the knob** (item `default-pin`): a default
-  V3D build and any `report-es2` build answer 3 for `GL_MAX_DRAW_BUFFERS` and
-  `GL_MAX_COLOR_ATTACHMENTS`, a PowerVR ES 3.0 build answers 4
+* **Pinned without the knob** (item `default-pin`): a default ES 3.0 build of
+  the V3D, the PowerVR or the GC7000 answers 4 for `GL_MAX_DRAW_BUFFERS` and
+  `GL_MAX_COLOR_ATTACHMENTS`, a `report-es2` build 3
   (`tests/es3_draw_targets_default.rs`); `tests/es2_report_guard.rs` already pins the ES 2.0
   refusals of `glDrawBuffers`.
 * **`Cargo.toml`**: the `test-knobs` comment block lists every knob of every
@@ -662,7 +663,7 @@ satisfied`). Lines are `deqp: Pass|Fail|NotSupported|… <case>`
 The dEQP sample selects `YAKOGL_TEST_KNOBS` and "sets none of them"
 (`driver/samples/zephyr/deqp/Kconfig`), so **it has no draw-target knob in
 this plan's items**: the probe image either (a) is built from a scratch tree
-with the V3D arm of `DRAW_TARGETS` in `src/core/backend.rs` set to 4 (PowerVR already answers 4; not merged;
+with the V3D arm of `DRAW_TARGETS` in `src/core/backend.rs` set to 4 (needed only before `fef857bc7`; the PowerVR already answered 4;
 #335's route), or (b) gets the same two `CONFIG_*_MRT4` symbols and calls in
 `driver/samples/zephyr/deqp` (`main.cpp`), a small follow-up to the
 `gltest` item, which the planner should add. Expected, with four drawn:
@@ -680,9 +681,9 @@ defect without checking its format against G1-G4.
 ## 5. What must hold before DRAW_TARGETS goes to 4
 
 Per GPU, the arm of the `DRAW_TARGETS` const in `src/core/backend.rs` alone; the
-three move independently (GC7000UL is plan #335's). **The PowerVR arm was
-already raised by `c72c90f8f`** (4 in the ES 3.0 report, 3 under `report-es2`),
-so the remaining switch is **V3D only**. The PowerVR items below (1a, 4, 5a)
+three moved independently (GC7000UL is plan #335's). **All three are raised**
+(4 in the ES 3.0 report, 3 under `report-es2`): the PowerVR's by `c72c90f8f`,
+the GC7000's by `a00c5fb9f`, the V3D's by `fef857bc7`. The PowerVR items below (1a, 4, 5a)
 are the board evidence that raise still owes, not a gate in front of a
 switch; a `MISMATCH`, a fault or a `GL_FRAMEBUFFER_COMPLETE` over-budget FBO
 there is a defect of the shipped count, to be fixed or the arm lowered again.
@@ -738,7 +739,7 @@ there is a defect of the shipped count, to be fixed or the arm lowered again.
 
 V3D 4.2 on BCM2711 (measured on the reTerminal CM4, not on the Pi 4; the
 reTerminal runs the same silicon) failed the four RC14 dEQP-GLES3
-families at the count of 3, in the §4 probe rows; §6.2 has them at four. All four come from the one
+families when the V3D's count was 3 (before `fef857bc7`), in the §4 probe rows; §6.2 has them at four. All four come from the one
 number — the V3D arm of `DRAW_TARGETS` in `src/core/backend.rs`, answered by
 `draw_targets()` — and none is a V3D compiler or job-layer defect. The causes,
 each found on the host:
@@ -826,7 +827,7 @@ fixes) is the Fail it replaces.
 `-449c7443-mrt4knob-fbo`. The verdict is PASS: every case the expected table
 names for V3D is present and matches, none is missing, and no case that
 passed in the knob-free baseline fails with four targets. The four RC14
-families, which the knob-free reTerminal tree still fails:
+families, which the knob-free reTerminal tree failed before the flip:
 
 | family | result with four targets on the reTerminal |
 |---|---|
@@ -846,9 +847,11 @@ rows and the `fbo.invalidate.{sub,whole}.unbind_blit_msaa_*` rows
 (`GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT` on a multisample renderbuffer) are
 RC8, plan #288's work, and four targets neither cause nor change them.
 
-**Flip: go.** The reTerminal backs V3D answering 4 draw buffers: the V3D arm
-of `DRAW_TARGETS` goes from 3 to 4 (the ES2 reporting stays 3). The knob-free
-confirmation run at the flipped main commit is the remaining step.
+**Flip: go, and landed.** The reTerminal backed V3D answering 4 draw buffers,
+and `fef857bc7` raised the V3D arm of `DRAW_TARGETS` from 3 to 4 (the ES2
+reporting stays 3). The run without the knob is the slices
+`tools/cts/log/2026-12-24-reterminal-gles3-55c2211e-mrt4flip-*/`,
+measured on the reTerminal (CM4), not on the Raspberry Pi 4.
 
 Gaps: `docs/es3/mrt4-expected.tsv` has no V3D `fbo.*` rows, so the verdict
 script does not judge the fbo slice's cases; they were compared with the

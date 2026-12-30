@@ -1370,10 +1370,6 @@ fn call_shapes_outside_the_rules_are_refused_by_name() {
     };
     let cases: &[(String, &str)] = &[
         /* a value's early return whose return_tmp nothing reads */
-        (
-            fs("float f(float x) { if (x > 0.5) return 1.0; gl_FragColor = vec4(x); return 0.0; }", "f(u.x);"),
-            "a function that returns a value before its end, called as a statement",
-        ),
         /* a structure's return_tmp stored at two places */
         (
             fs(

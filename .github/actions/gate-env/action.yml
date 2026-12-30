@@ -10,14 +10,11 @@
 #      lacks a dependency the tree does not mark job_built stops here, within
 #      a minute, naming it. A pull request's run hands the base's deps.toml
 #      over, so that an unmarked entry the change adds is refused as the
-#      change's own. A missing job_built entry on a machine whose image is
-#      not one of the last two green image jobs' generations (or records
-#      none) stops the job here too, naming it, instead of building it for
-#      tens of minutes (tools/env/gate_generations.py; the image job's warm
-#      check, step 3, writes the generation into the layout). Until the last
-#      two green image jobs ran a tree that stamps, no image records a
-#      generation and none is judged: the missing entries stay warnings and
-#      are built, as before.
+#      change's own. A machine that lacks all, or all but one, of the
+#      job_built entries is cold and stops here too, naming them, instead of
+#      building them for tens of minutes; fewer missing ones are warnings and
+#      step 2 builds them. The image job's warm check (step 3) writes its
+#      commit into the layout, the stamp tools/ci/host_notice.sh publishes.
 #   2. the project environment: build the entries tools/cts/deps.toml marks
 #      job_built (`deps-env.sh --build-job`, read from the tree being tested;
 #      no list here), refuse a layout with a missing entry (--check), and
@@ -48,23 +45,12 @@ runs:
     - name: the machine is warm (its image prepared the dependency layout)
       if: inputs.warm-check != 'after'
       shell: bash
-      env:
-        GITHUB_TOKEN: ${{ github.token }} # actions: read, the last green image jobs
       run: |
-        # The image generations a machine may start from; empty when the API
-        # cannot be read (the warm check then says so and checks no generation).
-        gens=$(python3 -I tools/env/gate_generations.py) || gens=
-        # TEMPORARY (issue #33911, 2026-12-26): no generation is judged. The
-        # pool keeps one line of image captures per server, so a green image
-        # job stamps the image of one server only, and every pull request's
-        # job on the other servers stopped here as "stale". Remove this line
-        # when every server's image carries a stamp (the issue's item 1 or 2).
-        gens=
         if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
           git show HEAD^1:tools/cts/deps.toml > "$RUNNER_TEMP/base-deps.toml"
-          tools/env/gate-warm-check.sh --base-toml "$RUNNER_TEMP/base-deps.toml" --generations "$gens"
+          tools/env/gate-warm-check.sh --base-toml "$RUNNER_TEMP/base-deps.toml"
         else
-          tools/env/gate-warm-check.sh --generations "$gens"
+          tools/env/gate-warm-check.sh
         fi
     - name: the project environment (the dependency layout, tools/cts/deps-env.sh)
       shell: bash
@@ -89,6 +75,6 @@ runs:
     - name: the machine is warm for the next job (what the next job's warm check reads)
       if: inputs.warm-check == 'after'
       shell: bash
-      # the layout records this job's commit as the image's generation, with the
+      # the layout records this job's commit as the image's stamp, with the
       # hash of tools/cts/deps.toml it was built from (gate-warm-check.sh --stamp)
       run: tools/env/gate-warm-check.sh --stamp "$GITHUB_SHA"

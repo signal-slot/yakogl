@@ -21,6 +21,14 @@
 //              0x1f between them (git reads the tree through its index and
 //              objects, not by path)
 //
+// A git process writes no `o`, `s` or `d` line: the reader takes git's reads
+// from its words and drops those lines, and one `git describe --dirty` made
+// tens of thousands of them (issue #33659). Its `x` lines stay, the reader
+// uses them. A process is git when its program's file name is `git`, the
+// reader's rule (row_reads in tools/check_reads.py), decided once at the
+// program's start: what git starts (a hook, a pager, ssh) is a program of
+// its own and is traced in full.
+//
 // A relative path is written with the process's working directory in front
 // (or the directory of the descriptor an at-call names). A process made by
 // fork and not exec (a shell's subshell) notices its new pid at its next
@@ -93,6 +101,8 @@ static pid_t out_pid;
 static dev_t out_dev;
 static ino_t out_ino;
 static char out_dir[PATH_MAX];
+// this process runs git: set once at the program's start, before any thread
+static int is_git;
 
 // the lines this process wrote to its file, by a 64-bit hash: an entry is
 // this file's when its generation is the file's (a new file, after a fork
@@ -182,7 +192,7 @@ static int ready(void) {
     out = fcntl(fd, F_DUPFD_CLOEXEC, 900);
     close(fd);
     if (out < 0 || syscall(SYS_fstat, out, &st) != 0) return 0;
-    out_pid = pid;
+    __atomic_store_n(&out_pid, pid, __ATOMIC_RELAXED);
     out_dev = st.st_dev;
     out_ino = st.st_ino;
     pid_t pp = getppid();
@@ -203,6 +213,11 @@ static void note(char kind, int dirfd, const char *p) {
     if (!p || !*p) return;
     const char *dir = getenv("ROWTRACE_DIR");
     if (!dir || !*dir) return;  // not recording: no line to make
+    // git's own opens, looks and listings: no line. A fork of git that has no
+    // file yet goes on and starts it (its parent and its `e` line are what
+    // the reader knows it by), without the line.
+    int dropped = is_git && kind != 'x';
+    if (dropped && __atomic_load_n(&out_pid, __ATOMIC_RELAXED) == getpid()) return;
     char base[PATH_MAX], line[PATH_MAX * 2 + 8];
     int n;
     if (p[0] == '/') {
@@ -232,7 +247,7 @@ static void note(char kind, int dirfd, const char *p) {
         if (!under) return;
     }
     if (n <= 0 || (size_t)n >= sizeof line || !locked()) return;
-    if (ready() && first_time(line, (size_t)n)) put(line, (size_t)n);
+    if (ready() && !dropped && first_time(line, (size_t)n)) put(line, (size_t)n);
     lock_give();
 }
 
@@ -244,15 +259,17 @@ static void note(char kind, int dirfd, const char *p) {
 __attribute__((constructor)) static void note_program(void) {
     char exe[PATH_MAX], args[8192], line[8192 + PATH_MAX], cwd[PATH_MAX];
     ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
-    if (n <= 0 || !locked()) return;
+    if (n <= 0) return;
+    exe[n] = 0;
+    const char *b = strrchr(exe, '/');
+    is_git = strcmp(b ? b + 1 : exe, "git") == 0;
+    if (!locked()) return;
     if (!ready()) {
         lock_give();
         return;
     }
     lock_give();
-    exe[n] = 0;
-    const char *b = strrchr(exe, '/');
-    if (strcmp(b ? b + 1 : exe, "git") != 0) return;
+    if (!is_git) return;
     int fd = (int)syscall(SYS_openat, AT_FDCWD, "/proc/self/cmdline", O_RDONLY | O_CLOEXEC);
     if (fd < 0) return;
     n = read(fd, args, sizeof args - 1);
