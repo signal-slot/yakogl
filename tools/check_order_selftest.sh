@@ -25,6 +25,11 @@
 #                  is reported; with a budget that holds them all they
 #                  overlap (the control). after_another under the small
 #                  budget: a failed order is still named with its seed.
+# Then targets of several modules (tests/merged/, tests/merged_needs/): each
+# test alone covers the tests of the changed module only when no other module
+# uses it; an edited helper, main.rs, or a module another one uses runs every
+# test alone. Each test writes its name to ORDER_PROBE_RAN, so the checks
+# count what ran, not what the log says.
 # Then the targets a change edits, from check.sh --changed's plan.
 #
 # gate-row: row: tools   check.sh order runs: shuffled, on threads, each test alone
@@ -161,6 +166,49 @@ fn holds_memory() {
 }
 EOF
 
+# The targets of several modules. ran!() notes the test in ORDER_PROBE_RAN.
+mkdir -p "$probe/tests/merged/deep" "$probe/tests/merged_needs" || exit 2
+cat > "$tmp/ran.rs" << 'EOF'
+fn ran(name: &str) {
+    use std::io::Write;
+    if let Ok(p) = std::env::var("ORDER_PROBE_RAN") {
+        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(p).unwrap();
+        f.write_all(format!("{name}\n").as_bytes()).unwrap();
+    }
+}
+EOF
+# module <file> <module> [<first lines>]: a module of two tests
+module() {
+  { printf '%s' "${3-}"; cat "$tmp/ran.rs"
+    printf '#[test]\nfn one() {\n    ran("%s::one");\n}\n#[test]\nfn two() {\n    ran("%s::two");\n}\n' "$2" "$2"; } > "$probe/tests/$1"
+}
+cat > "$probe/tests/merged/main.rs" << 'EOF'
+//! alpha::one and helper.rs are named here in a comment only.
+mod alpha;
+mod beta;
+mod deep;
+#[allow(dead_code)]
+mod attribute;
+mod foreign_impl;
+mod helper;
+mod own_impl;
+mod used;
+mod user;
+EOF
+module merged/alpha.rs alpha
+module merged/beta.rs beta $'use super::helper;\n#[test]\nfn helped() {\n    assert_eq!(helper::seven(), 7);\n}\n'
+module merged/deep/mod.rs deep $'mod part;\n#[test]\nfn parts() {\n    part::nothing();\n}\n'
+echo 'pub fn nothing() {}' > "$probe/tests/merged/deep/part.rs"
+module merged/attribute.rs attribute
+module merged/foreign_impl.rs foreign_impl $'impl crate::helper::Shared {\n    pub fn eight(&self) -> u32 {\n        8\n    }\n}\n'
+printf 'pub struct Shared;\npub fn seven() -> u32 {\n    7\n}\n' > "$probe/tests/merged/helper.rs"
+module merged/own_impl.rs own_impl $'struct Own;\nimpl Default for Own {\n    fn default() -> Self {\n        Own\n    }\n}\n#[test]\nfn makes() {\n    let _own = Own::default();\n}\n'
+module merged/used.rs used $'pub fn nine() -> u32 {\n    9\n}\n'
+module merged/user.rs user $'use super::{\n    helper::{self, Shared},\n    used,\n};\n#[test]\nfn uses() {\n    assert_eq!(used::nine() + helper::seven() + Shared.eight(), 24);\n}\n'
+printf 'mod needs;\nmod quiet;\n' > "$probe/tests/merged_needs/main.rs"
+module merged_needs/quiet.rs quiet
+cp "$probe/tests/needs_another.rs" "$probe/tests/merged_needs/needs.rs" || exit 2
+
 # One row of check.sh through cargo_test, with no test cache of the gate's.
 row() {
   env -u YAKOGL_CHECK_RECORD YAKOGL_TEST_OK="$tmp/test-ok" CARGO_TARGET_DIR="$tmp/target" YAKOGL_CHECK_NEXTEST=0 \
@@ -251,6 +299,71 @@ has "needs_another: the row is red" '^check.sh: 0 ok, 1 failed' "$out"
 has "needs_another: the test that needs another fails alone" \
   '^order  needs_another \(test\): FAILED alone in a process: b_reads_what_a_wrote ' "$out"
 hasnt "needs_another: the test that writes passes alone" 'FAILED alone in a process: .*a_writes' "$out"
+
+# Targets of several modules. rel <file of tests/>...: their paths in this tree
+rel() { local f; for f in "$@"; do printf '%s/tests/%s ' "${probe#"$(pwd -P)"/}" "$f"; done; }
+# merged_row <target> <changed file>...: the order runs of the target for a
+# change of those files; every run's tests to $tmp/ran
+merged_row() {
+  local t=$1
+  shift
+  : > "$tmp/ran"
+  YAKOGL_CHECK_PATHS=$(rel "$@") ORDER_PROBE_RAN="$tmp/ran" probe_row "$t" --order-cargo-test "$t"
+}
+# times <test>: how often it ran: once in the row's own run, 12 times
+# shuffled, and once more when it ran alone
+times() { grep -cxF -- "$1" "$tmp/ran"; }
+
+out=$(merged_row merged merged/alpha.rs)
+has "merged, module alpha edited: the row passes" '^check.sh: 1 ok, 0 failed' "$out"
+has "merged, module alpha edited: the log names the module the alone pass covers" \
+  '^order  merged \(test\): each test alone: the tests of the changed module\(s\) alpha: 2 of [0-9]+$' "$out"
+[ "$(times alpha::one) $(times alpha::two)" = "14 14" ]
+check $? "merged, module alpha edited: its tests ran alone too ($(times alpha::one), $(times alpha::two) runs)"
+[ "$(times beta::one) $(times used::two)" = "13 13" ]
+check $? "merged, module alpha edited: the others ran in the shuffled runs only ($(times beta::one), $(times used::two) runs)"
+# all_alone <what> <why, an ERE>: $out is a passed row whose alone pass ran every test
+all_alone() {
+  has "$1: the row passes" '^check.sh: 1 ok, 0 failed' "$out"
+  has "$1: every test alone, and why" "^order  merged \\(test\\): each test alone: every test \\($2\\): ([0-9]+) of \\1\$" "$out"
+  [ "$(times alpha::one) $(times beta::one) $(times used::two)" = "14 14 14" ]
+  check $? "$1: every module's tests ran alone ($(times alpha::one), $(times beta::one), $(times used::two) runs)"
+}
+out=$(merged_row merged merged/helper.rs)
+all_alone "merged, a shared helper edited" 'tests/merged/[a-z_]+\.rs may use the changed module helper'
+out=$(merged_row merged merged/main.rs)
+all_alone "merged, main.rs edited" '[^ ]*/tests/merged/main\.rs changed'
+out=$(merged_row merged merged/alpha.rs merged/used.rs)
+all_alone "merged, a module another one uses edited" 'tests/merged/user\.rs may use the changed module used'
+out=$(merged_row merged_needs merged_needs/needs.rs)
+has "merged_needs, module needs edited: the row is red" '^check.sh: 0 ok, 1 failed' "$out"
+has "merged_needs, module needs edited: only its tests run alone" \
+  '^order  merged_needs \(test\): each test alone: the tests of the changed module\(s\) needs: 2 of 4$' "$out"
+has "merged_needs, module needs edited: its test that passes only after another fails alone" \
+  '^order  merged_needs \(test\): FAILED alone in a process: needs::b_reads_what_a_wrote ' "$out"
+
+# The decision alone (order_alone_modules), on the binary the rows built.
+merged_exe=$(find "$tmp/target/debug/deps" -maxdepth 1 -type f -name 'merged-*' -perm -u+x | head -1)
+[ -n "$merged_exe" ]
+check $? "merged: its binary is found"
+# decide <changed path>...: what it prints and its status
+decide() {
+  (
+    # shellcheck source=tools/gate/order.sh
+    . tools/gate/order.sh
+    unset changed_paths
+    YAKOGL_CHECK_PATHS="$*" order_alone_modules "$merged_exe" "$probe"
+    echo "status $?"
+  ) | tr '\n' ' '
+}
+has "decision: two modules" '^alpha beta status 0 $' "$(decide $(rel merged/beta.rs merged/alpha.rs) | sed 's/^beta alpha/alpha beta/')"
+has "decision: a file of a directory module" '^deep status 0 $' "$(decide $(rel merged/deep/part.rs))"
+has "decision: a module with an impl for its own type" '^own_impl status 0 $' "$(decide $(rel merged/own_impl.rs))"
+has "decision: an impl for another module's type is every test" 'impl for a type .* status 1 $' "$(decide $(rel merged/foreign_impl.rs))"
+has "decision: a module declared with an attribute is every test" 'does not declare .* status 1 $' "$(decide $(rel merged/attribute.rs))"
+has "decision: a change outside tests/ is every test" 'src/lib\.rs changed status 1 $' "$(decide $(rel merged/alpha.rs ../src/lib.rs))"
+has "decision: a file the compiler did not read is every test" 'gone\.rs changed status 1 $' "$(decide $(rel merged/alpha.rs merged/gone.rs))"
+has "decision: no changed path known is every test" 'not known status 1 $' "$(decide)"
 
 # The targets of a change: the files of tests/ it edits and the targets that
 # pull them in (tools/check_tests_reach.py); none for a change outside tests/.
