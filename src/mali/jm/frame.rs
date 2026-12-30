@@ -207,6 +207,18 @@ pub struct JobKick {
     pub fragment: u64,
 }
 
+/// The descriptor bytes a frame's end takes at most, which its draws leave
+/// free: the framebuffer descriptor with its depth/stencil extension and one
+/// target (320), the fragment job (64), and for a frame that starts from an
+/// image (preload.rs `frame_shader_dcds`) the rectangle (64), three draw
+/// descriptors (384) and what the colour and the depth/stencil preload name
+/// (up to 576 each).
+pub const END_DESC_BYTES: usize = 2048;
+
+/// The code bytes of the two preload shaders a frame's end may upload, with
+/// room to spare.
+pub const END_CODE_BYTES: usize = 4096;
+
 /// What [`end_frame`] wrote.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FrameEnd {
