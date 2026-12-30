@@ -181,7 +181,9 @@ fn wsd034_dphy_timings_and_escape_clock_are_nxp_linuxs() {
 
 /// NXP's key (kHz rounded up, then MHz to nearest) and the kernel's bsearch
 /// over `dphy_timing_ln14lpp_v1p2` (203 rows, 2100 to 80 Mbit/s, step 10):
-/// every rate in 75-2105 MHz has a row; the 8MP keeps the minimums.
+/// the rows match keys of 75-2105 MHz, so every rate `dphy_timing_for` accepts
+/// (80-1500 Mbit/s; it refuses the others) has a row; the 8MP keeps the
+/// minimums.
 #[test]
 fn the_nanos_table_is_nxps_and_covers_every_rate() {
     assert_eq!(NXP_LN14LPP_V1P2.len(), 203);
