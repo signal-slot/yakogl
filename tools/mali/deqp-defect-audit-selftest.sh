@@ -5,6 +5,9 @@
 # Host only, no cargo: the classifier of tools/mali/deqp-defect-audit.sh on
 # canned test outputs written under $TMPDIR (pass, refused in both spellings,
 # differs, crash by panic, by signal and by a test that did not run, hang).
+# Then, on a fixture tree with one single-file target and one directory
+# target (copies of the two scripts, a stub cargo and stub test binaries):
+# what deqp-defect-audit.sh and run-deqp-tests.sh find, pick and name.
 #
 #   tools/mali/deqp-defect-audit-selftest.sh   prints "...: N checks passed"
 #
@@ -19,7 +22,7 @@ AUDIT=$HERE/deqp-defect-audit.sh
 . "$HERE/../selftest_checks.sh"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/deqp-defect-audit-selftest-XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
-checks_sites expect
+checks_sites expect same
 total=0 failed=0
 
 # expect WHAT STATUS OUTPUT WANT: the classifier's line for a canned run.
@@ -95,6 +98,94 @@ if [ "$(env -u CARGO_TARGET_DIR "$AUDIT" --target-dir /wt/a)" = /wt/a/target/deq
 else
   failed=$((failed + 1)); echo "  FAIL  target dir"
 fi
+
+# The two target forms, on a fixture tree.
+tree=$tmp/tree
+grp=$tree/tests/mali_deqp_grp
+mkdir -p "$tree/tools/mali" "$grp" "$tmp/bin"
+cp "$AUDIT" "$HERE/run-deqp-tests.sh" "$tree/tools/mali/"
+for f in "$tree/tests/mali_deqp_one.rs:mali_deqp_one" "$grp/main.rs:mali_deqp_grp"; do
+  printf '//! cargo test --features x --test %s\n' "${f##*:}" >"${f%:*}"
+done
+: >"$grp/mali_deqp_alpha.rs"
+: >"$grp/mali_deqp_beta.rs"
+: >"$grp/helper.rs"
+# the stub cargo builds, for each --test <t>, a binary that lists t's tests
+cat >"$tmp/bin/cargo" <<'EOS'
+#!/bin/bash
+echo "$*" >>"$STUB_DIR/cargo.args"
+while [ $# -gt 0 ]; do
+  if [ "$1" = --test ]; then
+    t=$2
+    case $t in
+      mali_deqp_grp) names='mali_deqp_alpha::same mali_deqp_beta::same mali_deqp_beta::other top' ;;
+      *) names=same ;;
+    esac
+    printf '#!/bin/bash\nif [ "$1" = --list ]; then printf "%%s: test\\n" %s; else echo "running 1 test"; fi\n' \
+      "$names" >"$STUB_DIR/$t"
+    chmod +x "$STUB_DIR/$t"
+    printf '{"reason":"compiler-artifact","executable":"%s","target":{"kind":["test"],"name":"%s"}}\n' \
+      "$STUB_DIR/$t" "$t"
+  fi
+  shift
+done
+EOS
+chmod +x "$tmp/bin/cargo"
+
+same() {
+  checks_ran
+  total=$((total + 1))
+  if [ "$2" = "$3" ]; then
+    echo "  ok    $1"
+  else
+    failed=$((failed + 1))
+    echo "  FAIL  $1: got '$2'"
+  fi
+}
+
+# audit ARG...: the tests the audit reports, on one line.
+audit() {
+  : >"$tmp/bin/cargo.args"
+  STUB_DIR=$tmp/bin PATH=$tmp/bin:$PATH CARGO_TARGET_DIR=$tmp/target \
+    "$tree/tools/mali/deqp-defect-audit.sh" "$@" 2>/dev/null | cut -f1,2 | tr '\t\n' '= '
+}
+# built: the targets of the audit's last build.
+built() { grep -o -- '--test [a-z_0-9]*' "$tmp/bin/cargo.args" | cut -d' ' -f2 | tr '\n' ' '; }
+
+same "audit: single and grouped targets, tests named by file or module" "$(audit)" \
+  'mali_deqp_alpha::same=pass mali_deqp_beta::other=pass mali_deqp_beta::same=pass mali_deqp_grp::top=pass mali_deqp_one::same=pass '
+same "audit: both targets are built" "$(built)" 'mali_deqp_one mali_deqp_grp '
+same "audit: --only a single file" "$(audit --only mali_deqp_one.rs) / $(built)" \
+  'mali_deqp_one::same=pass  / mali_deqp_one '
+same "audit: --only a module of a group" "$(audit --only mali_deqp_beta) / $(built)" \
+  'mali_deqp_beta::other=pass mali_deqp_beta::same=pass  / mali_deqp_grp '
+same "audit: --only a group" "$(audit --only mali_deqp_grp)" \
+  'mali_deqp_alpha::same=pass mali_deqp_beta::other=pass mali_deqp_beta::same=pass mali_deqp_grp::top=pass '
+same "audit: TEST module::name" "$(audit mali_deqp_alpha::same)" 'mali_deqp_alpha::same=pass '
+same "audit: TEST name" "$(audit same)" \
+  'mali_deqp_alpha::same=pass mali_deqp_beta::same=pass mali_deqp_one::same=pass '
+
+run() { "$tree/tools/mali/run-deqp-tests.sh" --list "$@" 2>&1; }
+whole=$'cargo test --features x --test mali_deqp_one --test mali_deqp_grp\n1 groups, 3 tests files, 0 failed'
+one=$'cargo test --features x --test mali_deqp_one\n1 groups, 1 tests files, 0 failed'
+beta=$'cargo test --features x --test mali_deqp_grp -- mali_deqp_beta::\n1 groups, 1 tests files, 0 failed'
+group=$'cargo test --features x --test mali_deqp_grp\n1 groups, 2 tests files, 0 failed'
+same "run: single and grouped targets" "$(run)" "$whole"
+same "run: a path glob over all files takes the modules too" "$(run --only 'tests/mali_deqp_*.rs')" "$whole"
+same "run: --only a single file" "$(run --only tests/mali_deqp_one.rs)" "$one"
+same "run: --only a module, by its base name" "$(run --only mali_deqp_beta.rs)" "$beta"
+same "run: --only a module, by its path" "$(run --only tests/mali_deqp_grp/mali_deqp_beta.rs)" "$beta"
+same "run: --only a module, by its path as a single file" "$(run --only tests/mali_deqp_beta.rs)" "$beta"
+same "run: --only a group" "$(run --only mali_deqp_grp)" "$group"
+same "run: --only a group's main.rs" "$(run --only tests/mali_deqp_grp/main.rs)" "$group"
+same "run: a path glob that fits only the group's name takes no module" \
+  "$(run --only 'tests/mali_deqp_g*.rs' | tail -n 1)" '0 groups, 0 tests files, 1 failed'
+same "run: --include-ignored on a module" "$(run --include-ignored --only mali_deqp_beta.rs | head -n 1)" \
+  'cargo test --features x --test mali_deqp_grp -- mali_deqp_beta:: --include-ignored'
+: >"$grp/main.rs"
+same "run: a group without a header is named" "$(run --only mali_deqp_grp)" \
+  "run-deqp-tests: tests/mali_deqp_grp/main.rs: no feature-set header (expected '//! cargo test <flags> --test mali_deqp_grp')
+0 groups, 2 tests files, 1 failed"
 
 if ! checks_end || [ "$failed" -ne 0 ]; then
   echo "deqp-defect-audit-selftest: $failed of $total checks failed" >&2

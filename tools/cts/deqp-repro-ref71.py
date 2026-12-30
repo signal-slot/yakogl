@@ -128,7 +128,11 @@ def main():
 
     shc = os.environ["V3D_SHC"]
     files = [os.path.join(repo, "tests", "deqp_repro_shaders.rs")]
-    files += sorted(glob.glob(os.path.join(repo, "tests", "mali_deqp_*.rs")))
+    # a single file, or a module of a grouped target tests/mali_deqp_<group>/; a
+    # case is named by the file's stem, so a move into a group keeps its name
+    files += sorted(glob.glob(os.path.join(repo, "tests", "mali_deqp_*.rs"))
+                    + glob.glob(os.path.join(repo, "tests", "mali_deqp_*", "mali_deqp_*.rs")),
+                    key=os.path.basename)
 
     # case -> {stage: source}
     progs = {}
