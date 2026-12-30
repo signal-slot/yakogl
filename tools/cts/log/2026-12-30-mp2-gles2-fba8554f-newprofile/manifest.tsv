@@ -1,0 +1,17 @@
+# shard plan: mp2-deqp-shards.py cases.txt --out shards --budget-ms 12500 --max-bytes 16383 (no --times: 100 ms a case), over mp2-deqp-gles2.txt minus mp2-deqp-gles2-exclude.txt at fba8554f: 17,165 cases, 138 shards (the same plan as the f521b3ae-splitsoff and c8a66147 slices); the rows of the shards this slice ran, the plan's own manifest.tsv columns plus image
+index	cases	est_ms	file	image
+34	125	12500	shard-0034.txt	fba8554f
+47	125	12500	shard-0047.txt	fba8554f
+48	125	12500	shard-0048.txt	fba8554f
+59	125	12500	shard-0059.txt	fba8554f
+60	125	12500	shard-0060.txt	fba8554f
+62	125	12500	shard-0062.txt	fba8554f
+76	125	12500	shard-0076.txt	fba8554f
+77	125	12500	shard-0077.txt	fba8554f
+78	125	12500	shard-0078.txt	fba8554f
+79	125	12500	shard-0079.txt	fba8554f
+80	125	12500	shard-0080.txt	fba8554f
+82	125	12500	shard-0082.txt	fba8554f
+83	125	12500	shard-0083.txt	fba8554f
+84	125	12500	shard-0084.txt	fba8554f
+85	125	12500	shard-0085.txt	fba8554f

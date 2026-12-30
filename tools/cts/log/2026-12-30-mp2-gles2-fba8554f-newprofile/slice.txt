@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-mp2-gles2-fba8554f-newprofile: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=gles2
+commit=fba8554f8e1d693db05aa60e3704fa4a55e20b39
+date=2026-12-30
+result=cases
+scope=dEQP-GLES2 on the default image: the ST row's own lane-z lowerings as 1a28d2f91 left them (fs_mul_zw_split and vs_mul_zw_split on, dp_mul_mad and vs_out_zw_split off; CONFIG_DEQP_MP2_LANE_Z_MODE=0) and the ring-init flop reset on (CONFIG_YAKOGL_STM32MP2_GC_FLOP_RESET=y, its default): shards 34, 47, 48, 59, 60, 62, 76, 77, 78, 79, 80, 82, 83, 84, 85 of the 138-shard plan (mp2-deqp-shards.py --budget-ms 12500 over mp2-deqp-gles2.txt minus mp2-deqp-gles2-exclude.txt, 17,165 cases), one boot each; console_source=sdlog (MP2_SDLOG=1, the printk ring read back from raw SD sectors)
