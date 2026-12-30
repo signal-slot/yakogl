@@ -1172,7 +1172,6 @@ fn lower_ordered<'a>(
         keeps_returns: false,
         returns_to: ("main", Want::Nothing, None),
         reads_builtin_constant: false,
-        const_init: false,
         builtin_reads: AVec::new(),
         folds_an_index: false,
         folds_planned: 0,
@@ -1444,10 +1443,6 @@ struct Lower<'x, 'a> {
     /// What such a `return` does with its value: the function, what its
     /// caller wants, and the slot ([`Lower::return_value`]).
     returns_to: (&'a str, Want<'a>, Option<Local<'a>>),
-    /// The initializer of a `const` or of a global is being lowered: GLSL
-    /// folds it whole, so a matrix constructor in it has no temporaries
-    /// ([`Lower::matrix_of_computed`], [`Lower::constructed_operand`]).
-    const_init: bool,
     /// A built-in constant was read ([`ir::Module::reads_builtin_constant`]).
     reads_builtin_constant: bool,
     /// The values made by a read of a built-in constant, each its own
@@ -7967,7 +7962,11 @@ impl<'a> Lower<'_, 'a> {
     /// backwards. Emitting the terms from the last column down reproduces the
     /// shipped instruction order while keeping the algebra right.
     fn mat_times_vec(&mut self, m: ExprId, v: ExprId, n: u8, out: &mut AVec<'a, Node>) -> R<'a, Src> {
-        if let Some(l) = self.constructed_operand(m, n, out)? {
+        /* a product of constant expressions is one, which GLSL folds: its
+         * matrix is no temporary */
+        let folds = self.precs.folds(m) && self.precs.folds(v);
+        let temporary = if folds { None } else { self.constructed_operand(m, n, out)? };
+        if let Some(l) = temporary {
             let vec = self.value(v, n, out)?;
             let mut cols = [Src::id(ValueId(0)); 4];
             for (j, c) in cols.iter_mut().enumerate().take(usize::from(n)) {
@@ -7992,7 +7991,6 @@ impl<'a> Lower<'_, 'a> {
         let Expr::Call { name, args } = *self.ast.expr(m) else { return Ok(None) };
         let base = self.types.of(m).base;
         if !self.origins
-            || self.const_init
             || !matches!(base, BaseType::Mat(..))
             || (super::sema::constructor_type(name, self.ast.es3).is_none() && self.user_function(name, args).is_none())
         {
@@ -8720,7 +8718,9 @@ impl<'a> Lower<'_, 'a> {
              * form below. Taking the scalar arm for it gave `v.x` on the
              * diagonal and zero off it. */
         }
-        if self.origins && !self.const_init && ids.iter().any(|&e| !self.plain_argument(e)) {
+        /* a constructor of constant expressions alone is one, which GLSL
+         * folds: no argument of it has a temporary */
+        if self.origins && ids.iter().any(|&e| !self.precs.folds(e)) && ids.iter().any(|&e| !self.plain_argument(e)) {
             return self.matrix_of_computed(name, n, r, ids, out);
         }
         /* One argument per column, each already a vector of the right
@@ -9395,15 +9395,6 @@ impl<'a> Lower<'_, 'a> {
     /// scope, initialised where its declaration stands. With one body after
     /// inlining, that is a slot written at the top of `main`.
     fn declare_var(&mut self, id: DeclId, global: bool, out: &mut AVec<'a, Node>) -> R<'a, ()> {
-        let folds = global || matches!(*self.ast.decl(id), Decl::Var { storage: StorageQualifier::Const, .. });
-        let outer = core::mem::replace(&mut self.const_init, folds);
-        let r = self.declare_var_folded(id, global, out);
-        self.const_init = outer;
-        r
-    }
-
-    /// [`Lower::declare_var`] with [`Lower::const_init`] set.
-    fn declare_var_folded(&mut self, id: DeclId, global: bool, out: &mut AVec<'a, Node>) -> R<'a, ()> {
         let Decl::Var { storage, ty, name, init, line, .. } = *self.ast.decl(id) else {
             /* A structure declared inside a body (legal in both languages,
              * section 4.1.8): a type, so nothing to emit. Its members are
