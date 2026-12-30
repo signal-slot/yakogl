@@ -318,9 +318,11 @@ apart; the X2 session of plan step 3 shows whether the shrink alone lets the
 entry run to its end.
 
 Alignment cost: a texture of 64-bit or 128-bit texels starts on a page
-(`owned_layout`'s `align` 4096), which the GL core's allocation honours
-instead of the twin's `WIDE_BASE_ALIGN` skip inside a larger block: at most
-4 KiB a texture, as today.
+(`owned_layout`'s `align` 4096, `WIDE_BASE_ALIGN`), and so does super-tiled
+depth/stencil storage (`SUPER_BASE_ALIGN`, section 5); TILED colour of texels
+below 8 bytes starts on 64 bytes (`BASE_ALIGN`). The GL core's allocation
+honours `align`, with no skip inside a larger block as the twin had: at most
+4 KiB for each allocation on a page.
 
 ## 5. The pull requests, in order
 
@@ -364,6 +366,12 @@ gl_test and glmark2 terrain, from one origin/main commit with items 1 to 7.
   RGBA16F texture off a page (gl_test 44's probes); the owned layout
   keeps the base on a page for every wide texture, whatever the layout
   would allow.
+- **Page alignment of super-tiled depth/stencil.** Owned SUPER_TILED D24S8
+  storage starts on 4096 bytes (`SUPER_BASE_ALIGN`). At a base 64 bytes off a
+  128-byte boundary the rasteriser's early depth test and the pixel engine's
+  late depth/stencil stage address a pixel at different bytes, so depth one
+  of them wrote is read wrongly by the other. 128 bytes was measured on the
+  Armadillo-X2 (GC7000UL) to be enough; a page is what Mesa's etnaviv uses.
 - **The two-plane 128-bit layout.** A 128-bit level is laid out as its
   G32R32 twin's, twice the size: plane 0 every layer's R,G halves, plane 1
   the B,A halves from `size_l * depth_l / 2` (Mesa's
@@ -400,7 +408,8 @@ only while the installed `g_backend` table is the GC7000's):
   or 16 bytes on a page, 128-bit in two planes;
 - every depth and depth-stencil 2D texture, cube and 2D array: SUPER_TILED
   D24S8, asked as `GLES_TEXFMT_D24S8` (`gl::texture::owned_question`) while
-  the GL core's texels stay R32F;
+  the GL core's texels stay R32F, the base on a page (as is every owned
+  depth/stencil renderbuffer's and window's below);
 - a single-sampled colour renderbuffer whose texel is its surface's pixel,
   and a single-sampled depth or stencil renderbuffer
   (`framebuffer::rb_owned_layout`);
