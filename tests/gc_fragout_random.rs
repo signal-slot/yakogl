@@ -77,11 +77,14 @@ const H: u32 = 64;
 
 /* ---- the stand-in OSAL: host memory and a pixel engine that stores ------- */
 
-/// One hardware target a DRAW stored: its PE format and COMPONENTS mask.
+/// One hardware target a DRAW stored: its PE format, COMPONENTS mask and the
+/// register word the mask came in (PE_COLOR_FORMAT for target 0,
+/// PE_HALTI5_RT_COLORMASK for the others), OVERWRITE bit included.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Stored {
     format: u32,
     mask: u32,
+    word: u32,
 }
 
 #[derive(Default)]
@@ -232,10 +235,17 @@ fn run_draw(p: &mut Platform) {
     let mut stored = Vec::new();
     for rt in 0..count {
         let reg = (out_reg[rt as usize / 4] >> (8 * (rt % 4))) & 0x7f;
-        let (addr, stride, format, srgb, mask) = if rt == 0 {
+        let (addr, stride, format, srgb, mask, word) = if rt == 0 {
             let f = get(GC_PE_COLOR_FORMAT).unwrap_or(0);
             let fmt = if f & GC_PE_COLOR_FORMAT_FORMAT_MASK != 0 { (f >> 24) & 0x7f } else { f & 0xf };
-            (get(pe_pipe_color_addr(0)), get(GC_PE_COLOR_STRIDE), fmt, logic & GC_PE_LOGIC_OP_SRGB != 0, (f >> 8) & 0xf)
+            (
+                get(pe_pipe_color_addr(0)),
+                get(GC_PE_COLOR_STRIDE),
+                fmt,
+                logic & GC_PE_LOGIC_OP_SRGB != 0,
+                (f >> 8) & 0xf,
+                f,
+            )
         } else {
             let c = get(pe_rt_config_8(rt)).unwrap_or(0);
             let m = get(pe_halti5_rt_colormask(rt)).unwrap_or(0);
@@ -245,6 +255,7 @@ fn run_draw(p: &mut Platform) {
                 (c >> 20) & 0x3f,
                 c & GC_RT_CONFIG_SRGB != 0,
                 (m >> 4) & 0xf,
+                m,
             )
         };
         let (Some(addr), Some(stride)) = (addr, stride) else {
@@ -278,7 +289,7 @@ fn run_draw(p: &mut Platform) {
                 }
             }
         }
-        stored.push(Stored { format, mask });
+        stored.push(Stored { format, mask, word });
     }
     p.runs.push(stored);
 }
@@ -927,6 +938,31 @@ fn only_target_0_drops_the_alpha_of_an_alpha_less_attachment_0() {
                 };
                 assert_eq!(s.mask, want, "{}: RT{rt} mask ({stored:x?})", case.name);
             }
+        }
+    });
+}
+
+/// The words random.33 (RGB8, RG16UI, RGB5_A1, RGBA16UI) is drawn with: draw
+/// buffers 1 to 3 write all four channels with OVERWRITE (bit 8), 0x1f0 in
+/// each PE_HALTI5_RT_COLORMASK; draw buffer 0, whose mask leaves out alpha,
+/// has no OVERWRITE in PE_COLOR_FORMAT. The case began to pass on the X2 with
+/// f38bd6747, whose only effect on this draw is that those three words went
+/// from 0x070 to 0x1f0. That register change is known; why it changed the
+/// picture on the board is not known.
+#[test]
+fn random_33_draw_buffers_1_to_3_are_written_with_overwrite() {
+    on_gc7000(|| {
+        let case = CASES.iter().find(|c| c.name == "random.33").expect("random.33 is a case here");
+        let (_, stored) = replay(case);
+        assert_eq!(stored.len(), 4, "{}: hardware targets ({stored:x?})", case.name);
+        assert_eq!(
+            stored[0].word & GC_PE_COLOR_FORMAT_OVERWRITE,
+            0,
+            "{}: RT0 PE_COLOR_FORMAT has OVERWRITE ({stored:x?})",
+            case.name
+        );
+        for (rt, s) in stored.iter().enumerate().skip(1) {
+            assert_eq!(s.word, 0x1f0, "{}: RT{rt} PE_HALTI5_RT_COLORMASK ({stored:x?})", case.name);
         }
     });
 }
