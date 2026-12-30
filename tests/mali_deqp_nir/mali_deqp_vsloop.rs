@@ -55,7 +55,7 @@
 //! nested `for`/`while` loops compile. The note has the full table.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vsloop
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_vsloop::
 //! ```
 //!
 //! With the shader NIR path in the product (feature `mali-shader-nir`, the
@@ -64,12 +64,8 @@
 //! of every kept loop of this back end (`snir/loop_cap.rs`, plan #185
 //! loop-cap). `g310_shapes_pinned` pins them there as Mesa's but for the
 //! counter (`mali_ref::differences_but_cap`).
-//!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
 /// The references the vertex walk makes byte-equal (plan #402
 /// `lower-vsloop`): every one.

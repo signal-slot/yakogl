@@ -1,4 +1,3 @@
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Byte-compare of the Mali online compiler with the shader NIR path
@@ -9,7 +8,7 @@
 //! (tools/cts/t6-gles2-families.txt on
 //! tools/cts/log/2026-12-22-t6-gles2-1c3a827e-final) that the old path
 //! refuses and that `tools/mali/snir_deqp.py` did not find equal on the
-//! shader NIR path after opform-lower (tests/mali_deqp_opform.rs). Each pair
+//! shader NIR path after opform-lower (tests/mali_deqp_nir/mali_deqp_opform.rs). Each pair
 //! is the dEQP-GLES2 program verbatim (the DEQP_ES2_PROGRAMS harvest at
 //! da11eb6b, `deqp_shapes/opform2_*`); each expect.json is
 //! `tools/mali/deqp_ref.sh --instrument shim`'s, equal but the trace name to
@@ -34,10 +33,10 @@
 //! `deqp_opform2_*` reference on disk (`mali_ref::assert_contract`).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_deqp_opform2
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir mali_deqp_opform2::
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
-mod mali_ref;
+use crate::mali_ref;
 
 /// The references the product compiles to Mesa's words, without the
 /// `deqp_opform2_` prefix.

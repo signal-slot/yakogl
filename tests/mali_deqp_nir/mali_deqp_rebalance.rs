@@ -50,7 +50,7 @@
 //! are `tools/mali/deqp_ref.sh --instrument shim` draws.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_rebalance
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_rebalance::
 //! ```
 //!
 //! With the shader NIR path in the product (feature `mali-shader-nir`, the
@@ -59,11 +59,8 @@
 //! (glsl.rs `passes_nir`) take the argument's store to the expanded call's
 //! `param` (snir/from_ir/user_calls.rs) as the `ir_call` rvalue it is in
 //! GLSL, and balance it.
-//!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
 /// The `deqp_rebalance_*` references that are byte-equal.
 const MATCHED: [&str; 5] = ["param_sum_fs", "param_arg_fs", "random_vs84", "graft_cse_highp", "random_vs35"];

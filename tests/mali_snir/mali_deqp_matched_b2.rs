@@ -1,4 +1,3 @@
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Byte-compare against Mesa 26.2.1 of dEQP-GLES2 reference programs
@@ -9,10 +8,10 @@
 //! another item, so they are pinned here with the feature on.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_deqp_matched_b2
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir mali_deqp_matched_b2::
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
-mod mali_ref;
+use crate::mali_ref;
 
 #[test]
 fn cfinv_i1_1() {

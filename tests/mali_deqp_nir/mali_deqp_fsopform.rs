@@ -40,7 +40,7 @@
 //! the note quotes ([`FS_WORDS`]).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_fsopform
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_fsopform::
 //! ```
 //!
 //! With the shader NIR path in the product (feature `mali-shader-nir`, the
@@ -48,12 +48,8 @@
 //! its test runs, `contract` keeps it byte-equal, the refusal pins leave
 //! it out, and the two link twins the gate refused (`fragment.40`,
 //! `combined.4`) are byte-equal.
-//!
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-old-walks
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_fsopform_` prefix.

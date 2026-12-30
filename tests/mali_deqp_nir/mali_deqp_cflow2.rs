@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
-//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 //!
 //! The CONTROL_FLOW shapes of the T6 GLES2 host refusals against their Mesa
 //! 26.2.1 references `tools/mali/testdata/deqp_cflow2_*` (plan #435, items
@@ -28,11 +26,11 @@
 //!   a lowering lifts them; the lowering that lifts one moves it.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_cflow2
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir mali_deqp_cflow2::
 //! cargo test -p yakogl-shaderc-mali --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --lib cflow2_tests
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
-mod mali_ref;
+use crate::mali_ref;
 
 /// The lowered kept-loop shapes (without the `deqp_cflow2_` prefix), each
 /// with its fragment program's word counts, ours and Mesa's: Mesa's words
