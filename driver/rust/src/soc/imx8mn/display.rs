@@ -104,8 +104,9 @@
 //! Not here: the I2C2 pads (the caller's pin mux), the framebuffer's memory
 //! and cache maintenance, GPU rendering, a second EDID block (the parser
 //! reads the base block only), hot-plug. The chain has run on the board after
-//! NXP's U-Boot had brought the display up (2026-12-27); the order of
-//! DISPMIX's power-up from cold has not yet.
+//! NXP's U-Boot had brought the display up (2026-12-27), and twice from a cold
+//! start with the DISPMIX power-up order above (2026-12-29,
+//! tools/cts/log/2026-12-29-imx8mn-display-06f8cfba).
 
 use super::disp_clk::{self, CLK_EN_CSR, SFT_RSTN_CSR};
 use super::video_pll;
