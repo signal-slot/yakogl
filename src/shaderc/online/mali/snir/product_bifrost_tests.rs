@@ -367,6 +367,18 @@ fn integer_constants_in_an_argument_are_mesa_s() {
     programs_are_mesa_s("argint");
 }
 
+/// tools/mali/testdata/v7/boolargument:
+/// a bool vector that `not`, `equal`, `notEqual`, `any(not(..))` or
+/// `all(not(..))` reads in mediump code (issue #36092): made from a float
+/// whose value is known (`stored`, `branch`), from `step`, a comparison, a
+/// bool uniform or a `?:`, from a uniform float (`cast`), or a comparison
+/// itself (`notless`)
+/// (on arch 10, tests/mali_snir/plain_programs.rs).
+#[test]
+fn a_bool_argument_of_mediump_code_is_not_converted() {
+    programs_are_mesa_s("boolargument");
+}
+
 /// tools/mali/testdata/v7/matvec:
 /// the vector of a matrix product: a swizzled variable, a constant, a
 /// variable of the other precision, another product

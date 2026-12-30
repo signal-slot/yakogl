@@ -838,7 +838,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
         let have = bits(self, s.def);
         let root = have == 16 && (swizzled || self.lowered_root(a, width));
-        if have == 16 && !root {
+        /* only a float is converted: a bool has no 16-bit type and Panfrost
+         * has no `int16` (`can_lower_type`, lower_precision.cpp:160-180), so
+         * a lowered body's bool or int parameter is what it was
+         * (`not(bvec4(r))`, `mix(x, y, bvec)`) */
+        let float = have != 1 && super::int_bool::base_of(self.m, x) == BaseType::Float;
+        if !float || (have == 16 && !root) {
             return Ok(s);
         }
         let at = self.after_operand(x, s.def);
