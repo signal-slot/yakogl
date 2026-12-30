@@ -237,7 +237,7 @@ static uint32_t float_bits(float f)
 static bool tq_background(const struct gl_test_tq_blit *b, uint32_t *cmd)
 {
 	const struct pvr_pds_dma_kick dma = { .address = tq_gen.gpu, .dwords = TQ_SH_COUNT, .dest_offset = 0 };
-	struct pvr_pds_render_color_upload_info tex_info;
+	struct pvr_pds_render_dma_info tex_info;
 	struct pvr_pds_render_kick_usc_info kick_info;
 	uint32_t kick_data[8], kick_code[2], tex_data[4], tex_code[4];
 	uint32_t *sh = (uint32_t *)tq_gen.cpu;

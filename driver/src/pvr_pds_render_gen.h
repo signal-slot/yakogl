@@ -415,16 +415,34 @@ struct pvr_pds_dma_kick {
  * bytes for N kicks do not depend on this bound. */
 #define PVR_PDS_DMA_MAX_KICKS 8u
 
+/* The first three fields are those of struct pvr_pds_render_color_upload_info,
+ * at the same offsets. */
+struct pvr_pds_render_dma_info {
+   uint32_t data_size_dw;
+   uint32_t code_size_dw;
+   uint32_t temps_used;
+   /* Where each kick's address sits in the data segment, for a caller that
+    * keeps a program and only changes the addresses for a later draw: the
+    * dword of the low half of kick k's address word is addr_dw[k], the high
+    * half follows; a new address goes in as (word ^ (old ^ new)), as in
+    * pvr_pds_render_vertex_info.stream_addr_dw. Filled for kicks
+    * [0, addr_count); addr_count is num_kicks, or 0 when some address was
+    * not found where it belongs (then the program cannot be patched). */
+   uint32_t addr_count;
+   uint16_t addr_dw[PVR_PDS_DMA_MAX_KICKS];
+};
+
 /*
  * data_out : >= 3 * num_kicks dwords.
  * code_out : >= num_kicks + 1 dwords.
- * info     : data_size_dw = 3 * num_kicks, code_size_dw = num_kicks + 1, temps 1.
+ * info     : data_size_dw = 3 * num_kicks, code_size_dw = num_kicks + 1, temps 1,
+ *            and the address words' places (may be NULL).
  */
 int pvr_pds_render_dma_program(const struct pvr_pds_dma_kick *kicks,
                                uint32_t num_kicks,
                                int has_slc_mcu_cache_controls,
                                uint32_t *data_out,
                                uint32_t *code_out,
-                               struct pvr_pds_render_color_upload_info *info);
+                               struct pvr_pds_render_dma_info *info);
 
 #endif /* PVR_PDS_RENDER_GEN_H */

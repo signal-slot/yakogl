@@ -204,6 +204,13 @@ _Static_assert(sizeof(struct pvr_pds_dma_kick) == 16, "struct pvr_pds_dma_kick")
 _Static_assert(offsetof(struct pvr_pds_dma_kick, address) == 0, "pvr_pds_dma_kick.address");
 _Static_assert(offsetof(struct pvr_pds_dma_kick, dwords) == 8, "pvr_pds_dma_kick.dwords");
 _Static_assert(offsetof(struct pvr_pds_dma_kick, dest_offset) == 12, "pvr_pds_dma_kick.dest_offset");
+
+_Static_assert(sizeof(struct pvr_pds_render_dma_info) == 32, "struct pvr_pds_render_dma_info");
+_Static_assert(offsetof(struct pvr_pds_render_dma_info, data_size_dw) == 0, "pvr_pds_render_dma_info.data_size_dw");
+_Static_assert(offsetof(struct pvr_pds_render_dma_info, code_size_dw) == 4, "pvr_pds_render_dma_info.code_size_dw");
+_Static_assert(offsetof(struct pvr_pds_render_dma_info, temps_used) == 8, "pvr_pds_render_dma_info.temps_used");
+_Static_assert(offsetof(struct pvr_pds_render_dma_info, addr_count) == 12, "pvr_pds_render_dma_info.addr_count");
+_Static_assert(offsetof(struct pvr_pds_render_dma_info, addr_dw) == 16, "pvr_pds_render_dma_info.addr_dw");
 /* ---- constants ---- */
 _Static_assert(PVR_PPP_BLOCK_MAX_DWORDS == 40u, "PVR_PPP_BLOCK_MAX_DWORDS");
 _Static_assert(PVR_TA_OBJTYPE_TRIANGLE == 0u, "PVR_TA_OBJTYPE_TRIANGLE");
@@ -298,7 +305,7 @@ int pvr_pds_render_coeff_program(int uses_w, int uses_z, int uses_pntc,
 				 struct pvr_pds_coeff_info *info);
 int pvr_pds_render_dma_program(const struct pvr_pds_dma_kick *kicks, uint32_t num_kicks,
 			       int has_slc_mcu_cache_controls, uint32_t *data_out, uint32_t *code_out,
-			       struct pvr_pds_render_color_upload_info *info);
+			       struct pvr_pds_render_dma_info *info);
 int pvr_pds_generate_pixel_event_tq(uint64_t doutu_src0, const uint32_t *emit_words, uint32_t num_rt,
 				    int has_slc_mcu_cache_controls, uint32_t *data_out, uint32_t *code_out,
 				    uint32_t *data_size_dw, uint32_t *code_size_dw);

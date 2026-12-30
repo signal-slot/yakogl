@@ -96,6 +96,14 @@ struct GenLog {
     /// back end keeps its programs by layout; without it a draw generates
     /// its own, and `streams` holds each draw's streams.
     patchable_vertex: bool,
+    /// The same for the fake common-store DMA generator
+    /// (`PvrPdsRenderDmaInfo::addr_dw`); without it `dma_kicks` holds each
+    /// draw's kicks.
+    patchable_dma: bool,
+    /// Each PDS state block's vertex common-store DMA program (data, code)
+    /// offsets, and each PPP block's fragment one.
+    vs_dma_pds: Vec<(u32, u32)>,
+    fs_dma_pds: Vec<(u32, u32)>,
 }
 
 static GEN: Mutex<Option<GenLog>> = Mutex::new(None);
@@ -153,6 +161,7 @@ unsafe extern "C" fn pvr_ppp_build_block(
         *out_count = PPP_WORDS;
     }
     with_gen(|g| {
+        g.fs_dma_pds.push((fi.texture_program_data_offset, fi.texture_program_code_offset));
         g.ppp.push(st);
         g.passtypes.push(fi.passtype as u32);
         g.frag_pds.push((fi.pixel_program_code_offset, fi.varying_program_code_offset));
@@ -227,6 +236,7 @@ unsafe extern "C" fn pvr_vdm_emit_pds_state(
     _why: *mut PvrVdmFieldRefusal,
 ) -> i32 {
     let ps = unsafe { *ps };
+    with_gen(|g| g.vs_dma_pds.push((ps.pds_data_offset, ps.pds_code_offset)));
     unsafe { core::ptr::copy_nonoverlapping([W_PDS_STATE, ps.pds_data_offset, ps.pds_code_offset].as_ptr(), dw, 3) };
     3
 }
@@ -450,7 +460,7 @@ unsafe extern "C" fn pvr_pds_render_dma_program(
     _has_slc_mcu_cache_controls: i32,
     data_out: *mut u32,
     code_out: *mut u32,
-    info: *mut PvrPdsRenderColorUploadInfo,
+    info: *mut PvrPdsRenderDmaInfo,
 ) -> i32 {
     unsafe {
         let mut seen = Vec::new();
@@ -472,7 +482,24 @@ unsafe extern "C" fn pvr_pds_render_dma_program(
             g.dma_words.push(words);
         });
         *code_out.add(num_kicks as usize) = 0;
-        *info = PvrPdsRenderColorUploadInfo { data_size_dw: 3 * num_kicks, code_size_dw: num_kicks + 1, temps_used: 1 };
+        *info = PvrPdsRenderDmaInfo {
+            data_size_dw: 3 * num_kicks,
+            code_size_dw: num_kicks + 1,
+            temps_used: 1,
+            ..Default::default()
+        };
+        /* a test of kept programs: whole addresses, each place named, and
+         * code that tells the shapes apart by the last kick's dwords */
+        if with_gen(|g| g.patchable_dma) {
+            for i in 0..num_kicks as usize {
+                let k = *kicks.add(i);
+                let w = [k.dest_offset << 16 | k.dwords, k.address as u32, (k.address >> 32) as u32];
+                core::ptr::copy_nonoverlapping(w.as_ptr(), data_out.add(3 * i), 3);
+                (*info).addr_dw[i] = 3 * i as u16 + 1;
+                *code_out.add(num_kicks as usize) = 0xD0AF_0000 | k.dwords;
+            }
+            (*info).addr_count = num_kicks;
+        }
     }
     0
 }
@@ -6649,41 +6676,7 @@ fn a_vertex_fetch_program_is_generated_once_a_layout_and_patched_per_draw() {
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 #[test]
 fn a_patched_vertex_program_equals_a_fresh_one() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let root = root.to_str().unwrap();
-    let mesa = "third_party/mesa-26.2.1";
-    let img = format!("{mesa}/src/imagination");
-    let dirs = [
-        "driver/src".to_string(),
-        "driver/compat".to_string(),
-        "driver/src/pvr/generated".to_string(),
-        format!("{mesa}/include"),
-        format!("{mesa}/src"),
-        img.clone(),
-        format!("{img}/include"),
-        format!("{img}/common"),
-        format!("{img}/vulkan"),
-        format!("{img}/vulkan/pds"),
-        format!("{img}/vulkan/pds/pvr_pds_programs"),
-    ];
-    let dir = std::env::temp_dir().join(format!("yakogl-vtxpatch-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let exe = dir.join("vtx_patch");
-    let cc = std::process::Command::new("cc")
-        .args(["-std=c11", "-O1"])
-        .args(dirs.iter().map(|d| format!("-I{root}/{d}")))
-        .arg(format!("{root}/tests/pvr_vertex_pds_patch.c"))
-        .arg(format!("{root}/driver/src/pvr_pds_render_gen.c"))
-        .arg(format!("{root}/driver/compat/pvr_mesa_pds.c"))
-        .arg("-o")
-        .arg(&exe)
-        .output()
-        .expect("cc");
-    assert!(cc.status.success(), "{}", String::from_utf8_lossy(&cc.stderr));
-    let out = std::process::Command::new(&exe).output().expect("vtx_patch");
-    let _ = std::fs::remove_dir_all(&dir);
-    assert!(out.status.success());
-    let text = String::from_utf8_lossy(&out.stdout);
+    let text = run_pds_generator("pvr_vertex_pds_patch.c");
     let mut programs = 0;
     for line in text.lines() {
         let field =
@@ -6707,6 +6700,47 @@ fn a_patched_vertex_program_equals_a_fresh_one() {
         programs += 1;
     }
     assert_eq!(programs, 544, "{text}");
+}
+
+/// Build `tests/<main_c>` with the driver's PDS generator and Mesa's, run
+/// it, and give what it printed.
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+fn run_pds_generator(main_c: &str) -> String {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = root.to_str().unwrap();
+    let mesa = "third_party/mesa-26.2.1";
+    let img = format!("{mesa}/src/imagination");
+    let dirs = [
+        "driver/src".to_string(),
+        "driver/compat".to_string(),
+        "driver/src/pvr/generated".to_string(),
+        format!("{mesa}/include"),
+        format!("{mesa}/src"),
+        img.clone(),
+        format!("{img}/include"),
+        format!("{img}/common"),
+        format!("{img}/vulkan"),
+        format!("{img}/vulkan/pds"),
+        format!("{img}/vulkan/pds/pvr_pds_programs"),
+    ];
+    let dir = std::env::temp_dir().join(format!("yakogl-{main_c}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let exe = dir.join("pds_patch");
+    let cc = std::process::Command::new("cc")
+        .args(["-std=c11", "-O1"])
+        .args(dirs.iter().map(|d| format!("-I{root}/{d}")))
+        .arg(format!("{root}/tests/{main_c}"))
+        .arg(format!("{root}/driver/src/pvr_pds_render_gen.c"))
+        .arg(format!("{root}/driver/compat/pvr_mesa_pds.c"))
+        .arg("-o")
+        .arg(&exe)
+        .output()
+        .expect("cc");
+    assert!(cc.status.success(), "{}", String::from_utf8_lossy(&cc.stderr));
+    let out = std::process::Command::new(&exe).output().expect("pds_patch");
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(out.status.success());
+    String::from_utf8(out.stdout).expect("text")
 }
 
 /// A draw that fails after putting a kept program's code gives the bytes
@@ -6737,6 +6771,224 @@ fn a_failed_draws_vertex_fetch_code_is_put_again() {
     assert_eq!(pds_words_at(&rig, vtx[1].1, code_of(2).len()), code_of(2));
     assert_eq!(pds_words_at(&rig, vtx[2].1, code_of(1).len()), code_of(1), "the failed draw's code, put again");
     assert!(rig.kicks().is_empty(), "one frame");
+}
+
+/// The fake generator's words for `kicks` (data, code), as
+/// [`fresh_vertex_program`].
+fn fresh_dma_program(kicks: &[PvrPdsDmaKick]) -> (Vec<u32>, Vec<u32>) {
+    let p = DmaShape::generate(kicks).expect("a program");
+    with_gen(|g| {
+        g.dma_kicks.pop();
+        g.dma_words.pop();
+    });
+    (p.data[..p.info.data_size_dw as usize].to_vec(), p.code[..p.info.code_size_dw as usize].to_vec())
+}
+
+/// The kick a kept one-kick program at PDS offset `data` reads (the
+/// patchable fake's three words).
+fn dma_kick_at(rig: &Rig, data: u32) -> PvrPdsDmaKick {
+    let w = pds_words_at(rig, data, 3);
+    PvrPdsDmaKick { address: u64::from(w[2]) << 32 | u64::from(w[1]), dwords: w[0] & 0xffff, dest_offset: w[0] >> 16 }
+}
+
+/// Shaders that read `vs` and `fs` uniform dwords, for a draw to name.
+fn uniform_shaders(rig: &Rig, vs: u16, fs: u16) -> (ShcShader, ShcShader) {
+    let (mut fvs, mut ffs) = (*rig.fvs, *rig.ffs);
+    (fvs.uniform_dwords, ffs.uniform_dwords) = (vs as _, fs as _);
+    (fvs, ffs)
+}
+
+/// The common-store DMA programs (the fragment and the vertex uniforms) are
+/// generated once a shape (kick count, dwords, destinations) and kept: 12
+/// draws of one program with other uniform values each generate two, put
+/// each one's code once a frame, and each draw's data words are the
+/// generator's for its own snapshot. The next frame puts the code again
+/// without generating. Another dword count is another shape.
+///
+/// Revert check: generate at every draw and the first count is 24, not 2.
+#[test]
+fn a_dma_program_is_generated_once_a_shape_and_patched_per_draw() {
+    let rig = Rig::new();
+    with_gen(|g| g.patchable_dma = true);
+    let (fvs, ffs) = uniform_shaders(&rig, 8, 12);
+    let values: Vec<[u32; 16]> = (0..14u32).map(|i| core::array::from_fn(|k| i << 8 | k as u32)).collect();
+    let with_values = |i: usize, clear: bool| {
+        let mut d = rig.draw(3);
+        (d.vs, d.fs) = (&fvs, &ffs);
+        (d.vs_uniform_dwords, d.fs_uniform_dwords) = (8, 12);
+        d.vs_uniform_cpu = values[i].as_ptr() as *const c_void;
+        d.fs_uniform_cpu = values[i].as_ptr() as *const c_void;
+        d.do_clear = clear;
+        d
+    };
+    let programs = || with_gen(|g| (g.vs_dma_pds.clone(), g.fs_dma_pds.clone()));
+    /* what draw `i` points at: the generator's words for the kick it holds,
+     * and that kick at this draw's own values */
+    let check = |i: usize, (data, code): (u32, u32), dwords: u32| {
+        let k = dma_kick_at(&rig, data);
+        assert_eq!((k.dwords, k.dest_offset), (dwords, 0), "draw {i}");
+        let (want_data, want_code) = fresh_dma_program(&[k]);
+        assert_eq!(pds_words_at(&rig, data, want_data.len()), want_data, "draw {i}");
+        assert_eq!(pds_words_at(&rig, code, want_code.len()), want_code, "draw {i}");
+        for w in 0..dwords {
+            assert_eq!(rig.gpu_u32(k.address + 4 * u64::from(w)), values[i][w as usize], "draw {i}: its own uniforms");
+        }
+    };
+
+    for i in 0..12 {
+        assert_eq!(draw(&with_values(i, i == 0)), 0);
+    }
+    assert!(rig.kicks().is_empty(), "one frame");
+    assert_eq!(rig.dma_kicks().len(), 2, "generated once a shape");
+    let (vs, fs) = programs();
+    assert_eq!((vs.len(), fs.len()), (12, 12));
+    for i in 0..12 {
+        check(i, vs[i], 8);
+        check(i, fs[i], 12);
+        assert_eq!((vs[i].1, fs[i].1), (vs[0].1, fs[0].1), "draw {i}: the frame's one copy of the code");
+    }
+
+    /* the next frame, in another set's arena: put again, not generated */
+    assert_eq!(pvr_backend_flush(), 0);
+    assert!(rig.b().dma_shapes.iter().any(|s| s.code_end != 0));
+    assert_eq!(draw(&with_values(12, true)), 0);
+    assert_eq!(rig.dma_kicks().len(), 2, "kept across frames");
+    let (vs, fs) = programs();
+    let base = heap_off_of(rig.b().pds.mem.gpu);
+    let arena = base..base + rig.b().pds.bump;
+    assert!(arena.contains(&vs[12].1) && arena.contains(&fs[12].1), "the code is in the open frame's arena");
+    check(12, vs[12], 8);
+    check(12, fs[12], 12);
+
+    /* another dword count: another shape */
+    let mut other = with_values(13, false);
+    other.vs_uniform_dwords = 4;
+    let short = uniform_shaders(&rig, 4, 12).0;
+    other.vs = &short;
+    assert_eq!(draw(&other), 0);
+    assert_eq!(rig.dma_kicks().len(), 3);
+    check(13, programs().0[13], 4);
+}
+
+/// Every part of the key is compared: the kick count, and each kick's
+/// dwords and destination. Only the addresses may differ. No kick at all is
+/// no program, and an empty slot holds none.
+#[test]
+fn a_dma_shape_is_its_kick_count_dwords_and_destinations() {
+    let _rig = Rig::new();
+    with_gen(|g| g.patchable_dma = true);
+    let k = |address, dwords, dest_offset| PvrPdsDmaKick { address, dwords, dest_offset };
+    let kept = DmaShape::generate(&[k(0x1000, 4, 0), k(0x2000, 8, 4)]).expect("a program");
+    assert!(kept.patchable());
+    assert!(kept.holds(&[k(0x9_0000_0000, 4, 0), k(0x30, 8, 4)]));
+    for other in [
+        &[k(0x1000, 5, 0), k(0x2000, 8, 4)][..],
+        &[k(0x1000, 4, 0), k(0x2000, 9, 4)],
+        &[k(0x1000, 4, 1), k(0x2000, 8, 4)],
+        &[k(0x1000, 4, 0), k(0x2000, 8, 5)],
+        &[k(0x2000, 8, 4), k(0x1000, 4, 0)],
+        &[k(0x1000, 4, 0)],
+        &[k(0x1000, 4, 0), k(0x2000, 8, 4), k(0x3000, 1, 12)],
+        &[],
+    ] {
+        assert!(!kept.holds(other));
+    }
+    assert!(!DmaShape::ZERO.holds(&[]) && DmaShape::generate(&[]).is_none());
+    /* a program whose addresses the generator did not name is not kept */
+    with_gen(|g| g.patchable_dma = false);
+    assert!(!DmaShape::generate(&[k(0x1000, 4, 0)]).expect("a program").patchable());
+}
+
+/// A draw that fails after putting a kept DMA program's code gives the
+/// bytes back, and the frame forgets the code with them
+/// (`pds_once_forget`): the next draw of that shape puts its code again
+/// instead of pointing at what another shape's draw put there. The kept
+/// words themselves stay.
+///
+/// Revert check: leave `dma_shapes` out of `pds_once_forget` and the last
+/// draw points at the third one's code.
+#[test]
+fn a_failed_draws_dma_code_is_put_again() {
+    let rig = Rig::new();
+    with_gen(|g| g.patchable_dma = true);
+    let values = [7u32; 16];
+    let shaders: Vec<(ShcShader, ShcShader)> = [4u16, 6, 9].iter().map(|&n| uniform_shaders(&rig, 0, n)).collect();
+    let of = |i: usize, clear: bool| {
+        let mut d = rig.draw(3);
+        d.fs = &shaders[i].1;
+        d.fs_uniform_dwords = shaders[i].1.uniform_dwords as _;
+        d.fs_uniform_cpu = values.as_ptr() as *const c_void;
+        d.do_clear = clear;
+        d
+    };
+    assert_eq!(draw(&of(0, true)), 0);
+    with_gen(|g| g.refuse_ppp_block = true);
+    assert_eq!(draw(&of(1, false)), -E2BIG);
+    with_gen(|g| g.refuse_ppp_block = false);
+    assert_eq!(draw(&of(2, false)), 0);
+    assert_eq!(draw(&of(1, false)), 0);
+    assert_eq!(draw(&of(0, false)), 0);
+    assert_eq!(rig.dma_kicks().len(), 3, "each shape generated once");
+    let fs = with_gen(|g| g.fs_dma_pds.clone());
+    assert_eq!(fs.len(), 4);
+    for (&(data, code), dwords) in fs.iter().zip([4u32, 9, 6, 4]) {
+        let k = dma_kick_at(&rig, data);
+        assert_eq!(k.dwords, dwords);
+        let want = fresh_dma_program(&[k]).1;
+        assert_eq!(pds_words_at(&rig, code, want.len()), want, "{dwords} dwords");
+    }
+    assert_eq!(fs[3].1, fs[0].1, "code put before the failed draw stays");
+    assert!(rig.kicks().is_empty(), "one frame");
+}
+
+/// The real generator's words (tests/pvr_dma_pds_patch.c, built here with
+/// the driver's C and Mesa's PDS generator): for every kick count and every
+/// dword count the DMA control word's size field holds, at every kick, the
+/// data of a program generated for one set of addresses, patched by
+/// [`DmaShape::data_for`] to another set, equals the data generated for
+/// that set, and the code and info do not depend on the addresses.
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn a_patched_dma_program_equals_a_fresh_one() {
+    let text = run_pds_generator("pvr_dma_pds_patch.c");
+    let mut seen = std::collections::BTreeSet::new();
+    for line in text.lines() {
+        let field =
+            |k: &str| line.split(' ').find_map(|f| f.strip_prefix(k)).unwrap_or_else(|| panic!("{k} in {line}"));
+        let hex = |k: &str| -> Vec<u64> { field(k).split(',').map(|v| u64::from_str_radix(v, 16).unwrap()).collect() };
+        let (dwords, dest, a, b) = (hex("dwords="), hex("dest="), hex("a="), hex("b="));
+        let n = dwords.len();
+        let kicks = |addr: &[u64]| -> Vec<PvrPdsDmaKick> {
+            (0..n)
+                .map(|k| PvrPdsDmaKick { address: addr[k], dwords: dwords[k] as u32, dest_offset: dest[k] as u32 })
+                .collect()
+        };
+        assert_eq!(field("same="), "1", "the addresses are in the data only: {line}");
+        let mut p = DmaShape { nkicks: n, ..DmaShape::ZERO };
+        p.kicks[..n].copy_from_slice(&kicks(&a));
+        p.info.addr_count = field("count=").parse().unwrap();
+        for (d, v) in p.info.addr_dw.iter_mut().zip(hex("dw=")) {
+            *d = v as u16;
+        }
+        let tmpl = hex("tmpl=");
+        p.info.data_size_dw = tmpl.len() as u32;
+        for (d, v) in p.data.iter_mut().zip(&tmpl) {
+            *d = *v as u32;
+        }
+        let to = kicks(&b);
+        assert!(p.patchable() && p.holds(&to), "{line}");
+        let fresh: Vec<u32> = hex("fresh=").into_iter().map(|w| w as u32).collect();
+        assert_eq!(p.data_for(&to)[..tmpl.len()], fresh, "{line}");
+        for (k, &d) in dwords.iter().enumerate() {
+            seen.insert((n, k, d));
+        }
+    }
+    /* the sweep reached every (kick count, kick, dword count) */
+    for n in 1..=DMA_KICKS {
+        for k in 0..n {
+            assert!((1..=0xfff).all(|d| seen.contains(&(n, k, d))), "{n} kicks, kick {k}");
+        }
+    }
 }
 
 /// A multisampled frame split in two (a full arena, the draw cap, glFinish)

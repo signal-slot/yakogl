@@ -670,7 +670,7 @@ static void ppp_block(void)
 			kicks[k].dest_offset = 4u * k;
 		}
 		for (unsigned i = 0; i < sizeof(q) / sizeof(q[0]); i++) {
-			struct pvr_pds_render_color_upload_info info;
+			struct pvr_pds_render_dma_info info;
 
 			memset(&info, 0, sizeof(info));
 			rc = pvr_pds_render_dma_program(kicks, q[i].kicks, 0, pdata, pcode, &info);
