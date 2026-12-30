@@ -30,6 +30,7 @@ use super::scope;
 use super::PassError;
 use crate::shaderc::online::codegen;
 use crate::shaderc::online::ir::Origin;
+use crate::shaderc::online::mali_codegen::MaliError;
 use crate::shaderc::online::store;
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
@@ -69,7 +70,14 @@ pub(super) fn nir_texts(stage: u32, src: &str, partner: Option<&str>) -> Result<
             partner.map(|p| codegen::lower_source_nir(other, p.as_bytes(), &[], s).expect("the front end takes it"));
         let fp16 = |n: &str| fp16.iter().any(|x| x == n);
         let mut sh = from_ir::shader_of(&l.module, p.as_ref().map(|p| &p.module), &fp16, s)?;
-        Ok((super::link_varyings_tests::io_decls(&sh), super::parse::printed(&mut sh)))
+        let (io, mut text) = (super::link_varyings_tests::io_decls(&sh), String::new());
+        super::print::print_shader(&mut sh, &mut text).map_err(|e| match e {
+            /* the printer's own tables, over a shader that leaves them no
+             * room in the scratch */
+            super::print::PrintError::OutOfScratch => PassError::Mali(MaliError::OutOfScratch),
+            e => panic!("the printer: {e:?}"),
+        })?;
+        Ok((io, text))
     })
     .expect("the scratch arena is free")
 }

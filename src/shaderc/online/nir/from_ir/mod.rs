@@ -238,7 +238,7 @@
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::builtin_call;
 use crate::shaderc::online::ir::{
-    AluOp, InstrId as IrInstr, IoKind, IoSlot, Module, Node, Op, Origin, Prec, ScalarType, Splat, Src, ValueId,
+    AluOp, InstrId as IrInstr, IoKind, IoSlot, Module, Node, Op, Origin, Prec, ScalarType, Sparse, Splat, Src, ValueId,
 };
 use crate::shaderc::SHC_STAGE_FRAGMENT;
 
@@ -799,18 +799,26 @@ fn translate_into<'r, 'a>(
     }
     /* and the module's nodes, whose control flow the walk has from `tree`,
      * when they are the translation's own and the walk reads none */
-    let walked;
-    let m = if !walk_reads_nodes(m) && arena.offset_above(mark, m.nodes.as_ptr() as *const u8).is_some() {
+    let mut walked = *m;
+    if !walk_reads_nodes(m) && arena.offset_above(mark, m.nodes.as_ptr() as *const u8).is_some() {
         // SAFETY: the nodes were made for this translation (`mark`), whose
         // caller reads no module of its own again. The modules made above
         // that name them (`source`, `relaxed`, `swapped`) are read no more,
         // but through `walked`, which has none; `tree` holds copies.
         unsafe { arena.give_back(m.nodes) };
-        walked = Module { nodes: &[], ..*m };
-        &walked
-    } else {
-        m
-    };
+        walked.nodes = &[];
+    }
+    /* and what the front end recorded of each value, which for most is
+     * nothing: the walk has the lists of the others (ir.rs `Sparse`) */
+    // SAFETY (both): as for the nodes, and `walked` has the list alone
+    // where the table went back.
+    if let Some(list) = unsafe { listed(m.origin, mark, arena) }? {
+        (walked.origin, walked.origin_list) = (&[], list);
+    }
+    if let Some(list) = unsafe { listed(m.splat, mark, arena) }? {
+        (walked.splat, walked.splat_list) = (&[], list);
+    }
+    let m = &walked;
     #[cfg(any(test, feature = "host-test"))]
     WALK_HELD.store(arena.used() - arena.reusable(), core::sync::atomic::Ordering::Relaxed);
     let at = sh.after_impl();
@@ -880,6 +888,28 @@ fn translate_into<'r, 'a>(
         invariant::exact(b.sh, m, outputs, !user.bodies.is_empty(), arena)?;
     }
     Ok(())
+}
+
+/// The list of what `table`, a table of the module by value, says, the
+/// table given back; `None`, and the table stays, when it is the caller's
+/// (below `mark`) or the list would take no less.
+///
+/// # Safety
+/// Where this gives a list, nothing reads `table` again.
+unsafe fn listed<'a, T: Copy + Default + PartialEq>(
+    table: &'a [T],
+    mark: usize,
+    arena: &Arena<'a>,
+) -> Result<Option<Sparse<'a, T>>, PassError> {
+    if arena.offset_above(mark, table.as_ptr() as *const u8).is_none() {
+        return Ok(None);
+    }
+    let list = Sparse::of(table, arena).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+    if list.is_some() {
+        // SAFETY: the caller's promise; the list holds copies.
+        unsafe { arena.give_back(table) };
+    }
+    Ok(list)
 }
 
 /// Whether the walk reads the module's nodes: to find the stores of a
@@ -1167,6 +1197,15 @@ struct Const {
 pub static VALUE_TABLES: [[core::sync::atomic::AtomicUsize; 7]; 2] =
     [const { [const { core::sync::atomic::AtomicUsize::new(0) }; 7] }; 2];
 
+/// What the module of the last translation of each stage (the vertex
+/// shader's, the fragment shader's) said of its values under the walk: the
+/// values, then for the origins and for the splats the bytes of the table
+/// (0: it went back) and the rows of the list and their bytes ([`listed`]).
+/// For the test that bounds the bytes (tests/mali_snir_arena_origin.rs).
+#[cfg(any(test, feature = "host-test"))]
+pub static VALUE_ORIGINS: [[core::sync::atomic::AtomicUsize; 7]; 2] =
+    [const { [const { core::sync::atomic::AtomicUsize::new(0) }; 7] }; 2];
+
 /// The lanes of value `v`: the exact width where the front end recorded
 /// one (`Module::lanes`), else its width table's.
 fn width(m: &Module<'_>, v: ValueId) -> u8 {
@@ -1202,7 +1241,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.flat.set(self.arena, i, tmp).map_err(|_| PassError::Mali(MaliError::OutOfScratch))
     }
 
-    /// [`VALUE_TABLES`] of this translation.
+    /// [`VALUE_TABLES`] and [`VALUE_ORIGINS`] of this translation.
     #[cfg(any(test, feature = "host-test"))]
     fn record_value_tables(&self) {
         let each = size_of_val(&*self.vals)
@@ -1213,9 +1252,23 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             + size_of_val(self.conds);
         let some = self.sat.bytes() + self.flat.bytes() + self.holder.bytes() + self.nested.bytes();
         let rows = [self.sat.rows().len(), self.flat.rows().len(), self.holder.rows().len(), self.nested.rows().len()];
-        let stage = usize::from(self.m.stage == SHC_STAGE_FRAGMENT);
+        let m = self.m;
+        let stage = usize::from(m.stage == SHC_STAGE_FRAGMENT);
         let of = [self.vals.len(), each, some, rows[0], rows[1], rows[2], rows[3]];
         for (to, x) in VALUE_TABLES[stage].iter().zip(of) {
+            to.store(x, core::sync::atomic::Ordering::Relaxed);
+        }
+        let (origins, splats) = (m.origin_list.rows(), m.splat_list.rows());
+        let of = [
+            m.instrs.len(),
+            size_of_val(m.origin),
+            origins.len(),
+            size_of_val(origins),
+            size_of_val(m.splat),
+            splats.len(),
+            size_of_val(splats),
+        ];
+        for (to, x) in VALUE_ORIGINS[stage].iter().zip(of) {
             to.store(x, core::sync::atomic::Ordering::Relaxed);
         }
     }
