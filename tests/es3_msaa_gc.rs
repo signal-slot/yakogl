@@ -1310,7 +1310,8 @@ fn depth_resolve_keeps_one_sample() {
         let s = draw_left_of(HALF_EDGE_X, 0.0, RED);
         assert_eq!(s.samples, 4);
         /* the 4x surface's words: sample (i, j) of pixel (x, y) is word row
-         * 2y + j, column 2x + i */
+         * 2y + j, column 2x + i of the surface's grid, at its place in the
+         * surface's layout (super-tiled, `ds_cache::sample_offset`) */
         let (did, dgen, sid, sgen) = s.ds;
         let key = DsKey { depth_id: did, depth_gen: dgen, stencil_id: sid, stencil_gen: sgen, scale: 2 };
         let (mem, bytes) = ds_cache::memory_of(key).expect("the 4x depth surface");
@@ -1320,8 +1321,11 @@ fn depth_resolve_keeps_one_sample() {
         let guard = (mem.size - bytes) / 2;
         // SAFETY: the allocation holds guard + bytes + guard bytes, word-aligned.
         let words = unsafe { core::slice::from_raw_parts_mut((mem.cpu as *mut u8).add(guard) as *mut u32, bytes / 4) };
-        for (i, w) in words.iter_mut().enumerate() {
-            *w = word(i / stride, i % stride);
+        let l = ds_cache::layout_of(key);
+        assert_eq!(l, yakogl::vivante::layout::Layout::SuperTiled, "a 4x depth surface is super-tiled");
+        for i in 0..words.len() {
+            let (r, c) = (i / stride, i % stride);
+            words[yakogl::vivante::layout::depth_offset(l, c as u32, r as u32, 4, stride as u32 * 4) / 4] = word(r, c);
         }
         let (e, dst) = resolve_blit(&fbo, GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
         assert_eq!(e, GL_NO_ERROR);

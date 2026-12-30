@@ -411,10 +411,16 @@ fn seed(key: DsKey) -> (&'static [u32], usize) {
     // SAFETY: the allocation holds the guard, the pixels and a guard, word
     // aligned past the guard; it lives until the case ends (leaked after).
     let words = unsafe { core::slice::from_raw_parts_mut((mem.cpu as *mut u8).add(guard) as *mut u32, bytes / 4) };
-    for (i, w) in words.iter_mut().enumerate() {
-        *w = word_at(i / stride, i % stride);
+    /* word (r, c) of the surface's grid goes to its place in the surface's
+     * layout (super-tiled for a 4x surface, `ds_cache::sample_offset`); what
+     * is handed back is the grid, row after row */
+    let l = ds_cache::layout_of(key);
+    let grid: Vec<u32> = (0..words.len()).map(|i| word_at(i / stride, i % stride)).collect();
+    for (i, v) in grid.iter().enumerate() {
+        let (r, c) = ((i / stride) as u32, (i % stride) as u32);
+        words[yakogl::vivante::layout::depth_offset(l, c, r, 4, stride as u32 * 4) / 4] = *v;
     }
-    (words, stride)
+    (Box::leak(grid.into_boxed_slice()), stride)
 }
 
 /* ---- the plane read of a 4x FBO after a draw, and after a clear --------------- */

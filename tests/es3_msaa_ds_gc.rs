@@ -5,8 +5,10 @@
 //! design, docs/notes/es3-msaa-renderbuffers.md).
 //!
 //! A 4x FBO draws into a scale-2 surface (`ds_cache::key_of(gl, 2)`, twice
-//! as wide and high): row-linear at its row stride `align64(2w) * 4`, each
-//! pixel's four samples a 2x2 block of D24S8 words. The test seeds such a
+//! as wide and high), each pixel's four samples a 2x2 block of D24S8 words of
+//! that grid. On the GC7000UL the back end makes it super-tiled (item
+//! msaa-ds; `tests/gc_msaa_fbo_depth.rs`); the cache also reads a `Linear`
+//! one, row-linear at its row stride `align64(2w) * 4`. The test seeds such a
 //! surface through the real `select_in` and the probes `memory_of`,
 //! `stride_of` and `planes_of`, with a different value in each of a pixel's
 //! four words, and checks that the resolve of pixel (x, y) is the word at
@@ -21,8 +23,9 @@
 //! value; the probe (an empty rectangle) 0 for a Live or Cleared plane and 1
 //! for an Undefined one. Into a 4x `Linear` surface (gc-ds-write-scale2)
 //! the write and the depth seed (`select_in` with texels) give each pixel's
-//! value to all four words of its 2x2 block; a 4x `SuperTiled` surface stays
-//! `-ENOTSUP`. A clear value parked from a surface of one scale is restored
+//! value to all four words of its 2x2 block; a 4x `SuperTiled` surface (what a 4x
+//! draw on the GC7000UL makes, item msaa-ds) takes the same values at the
+//! super-tiled places of that grid. A clear value parked from a surface of one scale is restored
 //! into a surface of the other.
 //!
 //! The resolve does not depend on `msaa-fbo` (a scale-2 surface is the
@@ -354,8 +357,6 @@ fn the_table_has_the_stencil_resolve() {
 
 /* ---- ds_write (`ds_cache::write_plane`, `gc_ds_write`) ---------------------- */
 
-const ENOTSUP: i32 = 95;
-
 /// `write_plane` of plane `p` (0 depth, 1 stencil) from `src`, no kick
 /// pending.
 #[allow(clippy::too_many_arguments)]
@@ -587,20 +588,35 @@ fn ds_write_materialises_a_cleared_4x_plane() {
     shutdown();
 }
 
-/// A 4x `SuperTiled` surface has no CPU writing: -ENOTSUP, probe or write,
-/// and its words stay.
+/// The word index of (`c`, `r`) of a super-tiled surface's grid, `stride`
+/// words a row.
+fn super_at(stride: usize, r: usize, c: usize) -> usize {
+    yakogl::vivante::layout::depth_offset(Layout::SuperTiled, c as u32, r as u32, 4, stride as u32 * 4) / 4
+}
+
+/// A 4x `SuperTiled` surface (what the back end makes a 4x one, measured on
+/// the Armadillo-X2) is written as a `Linear` one is, each word at its
+/// super-tiled place: a rectangle's pixels in all four words of their 2x2
+/// blocks, the other plane's bits and every other word kept.
 #[test]
-fn ds_write_refuses_a_4x_super_tiled_plane() {
+fn ds_write_fills_the_blocks_of_a_4x_super_tiled_plane() {
     let _g = init();
     ds_cache::select_in(Layout::SuperTiled, KEY, 16, 16, GUARD, 1, None, |_| false, || 0).expect("a surface");
     ds_cache::drawn(KEY, 1, false, [true, true], [None, None]);
-    let (words, _) = seed(KEY);
+    let (words, stride) = seed(KEY);
     let before: Vec<u32> = words.to_vec();
-    assert_eq!(probe(ID, 0), -ENOTSUP);
-    assert_eq!(probe(ID, 1), -ENOTSUP);
-    assert_eq!(write(ID, 0, &[0.25f32; 4], 0, 0, 2, 2, 2), -ENOTSUP);
-    assert_eq!(write(ID, 1, &[7u8; 4], 0, 0, 2, 2, 2), -ENOTSUP);
-    assert_eq!(words.to_vec(), before, "nothing written");
+    assert_eq!(probe(ID, 0), 0);
+    assert_eq!(probe(ID, 1), 0);
+    /* pixels (1..3, 2..4): grid columns 2..6, rows 4..8 */
+    assert_eq!(write(ID, 0, &[0.25f32; 4], 1, 2, 2, 2, 2), 0);
+    assert_eq!(write(ID, 1, &[7u8; 4], 1, 2, 2, 2, 2), 0);
+    for r in 0..words.len() / stride {
+        for c in 0..stride {
+            let i = super_at(stride, r, c);
+            let want = if (2..6).contains(&c) && (4..8).contains(&r) { unorm24(0.25) << 8 | 7 } else { before[i] };
+            assert_eq!(words[i], want, "grid word ({r}, {c})");
+        }
+    }
     assert_eq!(ds_cache::planes_of(KEY), Some([Plane::LIVE; 2]));
     shutdown();
 }
@@ -661,16 +677,35 @@ fn seed_depth_fills_every_sample_of_a_4x_surface() {
     shutdown();
 }
 
-/// A 4x `SuperTiled` surface takes no texels: -ENOTSUP, nothing written.
+/// A 4x `SuperTiled` surface takes texels as a `Linear` one does, each word
+/// at its super-tiled place: texel (x, y) in all four words of pixel
+/// (x, y)'s block, the stencil bits kept, the words past the texels
+/// unchanged, and the plane reads back as the texels.
 #[test]
-fn seed_depth_refuses_a_4x_super_tiled_surface() {
+fn seed_depth_fills_every_sample_of_a_4x_super_tiled_surface() {
     let _g = init();
     ds_cache::select_in(Layout::SuperTiled, KEY, 16, 16, GUARD, 1, None, |_| false, || 0).expect("a surface");
-    let (words, _) = seed(KEY);
+    let (words, stride) = seed(KEY);
     let before: Vec<u32> = words.to_vec();
-    let texels = vec![0.5f32; 64];
-    assert_eq!(select_seeded(Layout::SuperTiled, KEY, &texels, 8, 8, 8).map(|_| ()), Err(-ENOTSUP));
-    assert_eq!(words.to_vec(), before, "nothing written");
+    let texels: Vec<f32> = (0..64).map(|i| (i as f32 * 5.0 + 2.0) / 512.0).collect();
+    select_seeded(Layout::SuperTiled, KEY, &texels, 8, 8, 8).expect("seeded");
+    assert_eq!(ds_cache::planes_of(KEY).map(|p| p[0]), Some(Plane::LIVE));
+    for r in 0..words.len() / stride {
+        for c in 0..stride {
+            let i = super_at(stride, r, c);
+            let want = if c < 16 && r < 16 {
+                unorm24(texels[(r / 2) * 8 + c / 2]) << 8 | (before[i] & 0xff)
+            } else {
+                before[i]
+            };
+            assert_eq!(words[i], want, "grid word ({r}, {c})");
+        }
+    }
+    let mut out = vec![SENTINEL_F; 64];
+    assert_eq!(resolve_depth(ID, &mut out, 8, 8, 8), 0);
+    for (i, (o, t)) in out.iter().zip(&texels).enumerate() {
+        assert!((o - t).abs() <= 1.0 / 16_777_215.0, "depth of texel {i}");
+    }
     shutdown();
 }
 

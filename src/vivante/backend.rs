@@ -1419,9 +1419,48 @@ fn owned_mrt_ez(gl: &GlesDraw) -> bool {
         && hw_target_list(gl).list().first().is_some_and(|t| t.plane == 0 && slot_owned(gl, t.slot))
 }
 
-/// The early-depth decision of this draw: [`tiled_ez`], else "never".
+/// The early-depth decision of this draw: [`tiled_ez`], else "never"; and
+/// [`late_depth_msaa`] in its `RA_EARLY_DEPTH` word.
 fn draw_ez(d: &GcDraw) -> EarlyZ {
-    tiled_ez(d).unwrap_or_else(|| draw_early_z(d.fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG))
+    let mut ez = tiled_ez(d).unwrap_or_else(|| draw_early_z(d.fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG));
+    if late_depth_msaa(d) {
+        ez.ra_word |= super::early_z::RA_EARLY_DEPTH_LATE_DEPTH_MSAA;
+    }
+    ez
+}
+
+/// The depth and stencil state of this draw as the pixel engine takes it
+/// ([`pe_zs`]): [`emit_pe_state`]'s, and what [`late_depth_msaa`] reads.
+fn draw_zs(d: &GcDraw) -> super::pe_zs::ZsOutput {
+    let gl = d.gl;
+    pe_zs(ZsInput {
+        is_clear: d.is_clear,
+        clear_depth: d.clear_depth,
+        clear_stencil: d.clear_stencil,
+        depth_test: gl.depth_test,
+        depth_write: gl.depth_write,
+        stencil_test: gl.stencil,
+        has_depth_attachment: gl.depth_id != 0,
+        has_stencil_attachment: gl.stencil_id != 0,
+    })
+}
+
+/// Does this draw take `RA_EARLY_DEPTH_LATE_DEPTH_MSAA`? Mesa's rule
+/// (etnaviv_state.c:1065-1077, Mesa 26.2.1): the late stage tests or writes
+/// depth or stencil and the colour target has more than one sample. Here: a
+/// draw through the 4x scratch ([`ms_scale`]) with a depth or stencil image,
+/// whose pixel engine stage is on ([`draw_zs`]: a test, a write, or a clear's
+/// quad) and not given to the early stage (`EarlyZ::pe_bits`' `DISABLE_ZS`).
+///
+/// Measured on the Armadillo-X2 (GC7000UL, 2026-12-30): without the bit a 4x
+/// draw writes no depth at all. The surface's words kept depth 0 behind a
+/// clear to 1.0 and depth-tested draws, while their stencil bits were
+/// written: GL_LESS then passed nowhere (dEQP-GLES3
+/// multisample.fbo_4_samples.depth, fbo.msaa.4_samples.depth_component24,
+/// fbo.invalidate.whole.unbind_blit_msaa_depth_stencil). With it each sample
+/// holds its own depth.
+fn late_depth_msaa(d: &GcDraw) -> bool {
+    ms_scale(d.gl) > 1 && !no_depth(d.gl) && !draw_zs(d).disable_zs
 }
 
 /// Does this draw's framebuffer have neither a depth nor a stencil image?
@@ -2670,16 +2709,7 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
      * colour-only clear into a target with an attachment tests ALWAYS and
      * writes nothing: the route-3 cluster clears its window's colour every
      * frame (2026-11-04). */
-    let zs = pe_zs(ZsInput {
-        is_clear: d.is_clear,
-        clear_depth: d.clear_depth,
-        clear_stencil: d.clear_stencil,
-        depth_test: gl.depth_test,
-        depth_write: gl.depth_write,
-        stencil_test: gl.stencil,
-        has_depth_attachment: gl.depth_id != 0,
-        has_stencil_attachment: gl.stencil_id != 0,
-    });
+    let zs = draw_zs(d);
     let depth_func = match zs.depth_func {
         ZsFunc::Always => GLES_CMP_ALWAYS,
         ZsFunc::Gl => gl.depth_func,
@@ -2785,8 +2815,8 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
      * every depth surface (`ds_cache::select_in`) */
     if g().depth_layout == Layout::SuperTiled {
         debug_assert!(
-            trt.is_some() || depth_only_arm(gl) || gl.depth_owned_gpu != 0 || owned_any(gl),
-            "a super-tiled depth surface is for the draws into a shadow, depth-only passes, owned targets and owned depth"
+            trt.is_some() || depth_only_arm(gl) || gl.depth_owned_gpu != 0 || owned_any(gl) || ms_scale(gl) > 1,
+            "a super-tiled depth surface is for the draws into a shadow, depth-only passes, owned targets, owned depth and 4x draws"
         );
         pe_depth |= GC_PE_DEPTH_SUPER_TILED;
     }
@@ -3178,7 +3208,9 @@ fn emit_ra_state(c: &mut GcCmd, d: &GcDraw) {
     ra |= GC_RA_EARLY_DEPTH_WRITE_DISABLE;
     let ez = draw_ez(d);
     if trt_takes(d.gl.target_gpu).is_none() && !depth_only_arm(d.gl) && !owned_mrt_ez(d.gl) {
-        debug_assert_eq!(ez.ra_word, ra);
+        /* ...and a 4x draw's late stage is named to the rasteriser */
+        let late = if late_depth_msaa(d) { super::early_z::RA_EARLY_DEPTH_LATE_DEPTH_MSAA } else { 0 };
+        debug_assert_eq!(ez.ra_word, ra | late);
     }
     c.state(GC_RA_EARLY_DEPTH, ez.ra_word);
 }
@@ -5198,6 +5230,13 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         shadow_want = None;
         Layout::Linear
     };
+    /* a draw through the 4x scratch renders into a super-tiled colour
+     * surface, and its depth surface is super-tiled beside it, as Mesa
+     * describes every depth surface: the pixel engine never lays that one
+     * out row-linear (4x4 TILED without PE_DEPTH_CONFIG_SUPER_TILED,
+     * measured on the Armadillo-X2, `ds_cache::sample_offset`). A 4x key
+     * (scale 2) has no surface in another layout. */
+    let ds_layout = if ms > 1 { Layout::SuperTiled } else { ds_layout };
     if owned_ds && ds_layout != Layout::SuperTiled {
         glog_once!(
             "yakogl/vivante: draw refused: an owned texture level beside a depth surface that cannot be super-tiled"

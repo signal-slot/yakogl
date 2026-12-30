@@ -804,9 +804,13 @@ fn drawn_4x() -> Fbo {
     let guard = (mem.size - bytes) / 2;
     // SAFETY: the allocation holds guard + bytes + guard bytes, word-aligned.
     let words = unsafe { core::slice::from_raw_parts_mut((mem.cpu as *mut u8).add(guard) as *mut u32, bytes / 4) };
-    for (k, w) in words.iter_mut().enumerate() {
+    /* word (r, c) of the surface's grid at its place in the surface's layout
+     * (super-tiled for a 4x surface, `ds_cache::sample_offset`) */
+    let l = ds_cache::layout_of(key);
+    for k in 0..words.len() {
         let (r, c) = (k / stride, k % stride);
-        *w = word(c / 2, r / 2, c & 1, r & 1);
+        let at = yakogl::vivante::layout::depth_offset(l, c as u32, r as u32, 4, stride as u32 * 4) / 4;
+        words[at] = word(c / 2, r / 2, c & 1, r & 1);
     }
     fbo
 }
