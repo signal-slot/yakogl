@@ -1344,16 +1344,44 @@ pub struct Shader<'r, 'a> {
     freed: Freed,
     /// The translation's pieces ([`lower_vars_to_ssa::lower_closed`]).
     piece: Piece,
+    /// The variables' creation numbers, while a translation is open
+    /// ([`Shader::number_vars`]).
+    numbers: Numbers<'a>,
+}
+
+/// The creation numbers of the variables, kept while a translation is
+/// open ([`Shader::number_vars`] to [`Shader::vars_to_creation_order`]):
+/// each variable made then takes the next one. A variable's place in the
+/// table (its [`VarId`]) says where it lies, and its number when it was
+/// made: the translation's pieces are ranges of numbers, and the table is
+/// put in the numbers' order when the translation ends, which is the order
+/// of Mesa's lists. The two are the same while every variable takes the
+/// table's next entry.
+struct Numbers<'a> {
+    /// The numbers are kept.
+    open: bool,
+    /// The next variable's.
+    next: u32,
+    /// By [`VarId`], as long as `Shader::vars`; empty unless `open`.
+    of: ChunkVec<'a, u32, VAR_CHUNK_SHIFT>,
+}
+
+impl Numbers<'_> {
+    /// No translation is open.
+    fn closed() -> Self {
+        Numbers { open: false, next: 0, of: ChunkVec::new() }
+    }
 }
 
 /// What the shader knows of the pieces the translation lowered ahead of
 /// `nir_lower_vars_to_ssa` ([`lower_vars_to_ssa::lower_closed`]).
 #[derive(Clone, Copy)]
 struct Piece {
-    /// The first variable of the piece being built, `u32::MAX` outside
-    /// one, and how many `deref_var`s were made of the variables from it
-    /// on ([`Shader::deref_var_create`]): a piece that does not meet as
-    /// many has one where it does not look, and lowers nothing.
+    /// The creation number ([`Numbers`]) of the first variable of the
+    /// piece being built, `u32::MAX` outside one, and how many
+    /// `deref_var`s were made of the variables from it on
+    /// ([`Shader::deref_var_create`]): a piece that does not meet as many
+    /// has one where it does not look, and lowers nothing.
     lo: u32,
     derefs: u32,
     /// A piece lowered a variable: the whole pass restores the numbering

@@ -121,6 +121,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     ///
     /// [`Arena::pack_above`]: crate::shaderc::online::arena::Arena::pack_above
     pub(super) fn list_kept(&self, mark: usize, base: u32, put: &mut dyn FnMut(Kept)) {
+        debug_assert!(!self.numbers.open, "a shader whose translation is open is not packed");
         let a = self.arena;
         self.defs.blocks(a, base, put);
         self.srcs.blocks(a, base + 2, put);
@@ -197,6 +198,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// `nir_shader_clone` before a compile that changes the shader
     /// (pan_shader.c:105).
     pub fn duplicate(&self) -> Result<Self, MaliError> {
+        debug_assert!(!self.numbers.open, "a shader whose translation is open is not copied");
         let a = self.arena;
         let from = a.used();
         let mut instrs = AVec::new();
@@ -225,6 +227,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             packed: (0, 0, 0),
             freed: self.freed,
             piece: self.piece,
+            numbers: Numbers::closed(),
         };
         sh.packed = (from, a.used(), sh.tables_sig());
         Ok(sh)
@@ -283,6 +286,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// Nothing changes when the arena has no room for the map.
     fn sweep_vars(&mut self) {
         const DEAD: u32 = u32::MAX;
+        debug_assert!(!self.numbers.open, "the variables of a translation that is open stay");
         let a = self.arena;
         let Ok(map) = a.alloc_filled(self.vars.len(), DEAD) else { return };
         for ins in self.instrs.as_slice() {

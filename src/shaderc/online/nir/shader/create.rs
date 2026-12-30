@@ -215,8 +215,114 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// A piece of the translation starts at the variables made from now
     /// on ([`lower_vars_to_ssa::lower_closed`] ends it).
     pub(in super::super) fn piece_open(&mut self) {
-        self.piece.lo = self.vars.len() as u32;
+        self.piece.lo = self.next_var_number();
         self.piece.derefs = 0;
+    }
+
+    /// A translation opens: from now on every variable has a creation
+    /// number ([`Numbers`]), until [`Shader::vars_to_creation_order`]. The
+    /// variables the shader has already take the first ones, in the
+    /// table's order.
+    pub(in super::super) fn number_vars(&mut self) -> Result<(), MaliError> {
+        if self.numbers.open {
+            return Ok(());
+        }
+        let n = self.vars.len() as u32;
+        for k in 0..n {
+            self.numbers.of.push(self.arena, k).map_err(oos)?;
+        }
+        self.numbers.open = true;
+        self.numbers.next = n;
+        Ok(())
+    }
+
+    /// The creation number of the variable `v`: its place among the
+    /// variables by when each was made. Outside a translation that is the
+    /// variable's place in the table.
+    pub(in super::super) fn var_number(&self, v: VarId) -> u32 {
+        if self.numbers.open {
+            self.numbers.of[v.ix()]
+        } else {
+            v.0
+        }
+    }
+
+    /// The creation number the next variable takes: above every variable's
+    /// made so far, and not above any made later.
+    pub(in super::super) fn next_var_number(&self) -> u32 {
+        if self.numbers.open {
+            self.numbers.next
+        } else {
+            self.vars.len() as u32
+        }
+    }
+
+    /// The translation is over: the variables are put in the order they
+    /// were made in, which is the order of Mesa's lists and what every
+    /// pass and the printer read the table as, and the creation numbers
+    /// are dropped, so no pass carries them. Every `deref_var` and every
+    /// intrinsic's `name` follows its variable.
+    ///
+    /// Every `VarId` held outside the shader is stale after it: the caller
+    /// (from_ir/mod.rs `translate_into`) calls it when none of the walk's
+    /// tables is read again. A table already in the order, which is every
+    /// table while each variable takes the table's next entry, is not
+    /// touched and nothing is allocated for it.
+    pub(in super::super) fn vars_to_creation_order(&mut self) -> Result<(), MaliError> {
+        if !self.numbers.open {
+            return Ok(());
+        }
+        let Numbers { mut of, .. } = core::mem::replace(&mut self.numbers, Numbers::closed());
+        /* a piece left open (a call whose end the walk did not meet) has
+         * no numbers to compare with any more */
+        self.piece.lo = u32::MAX;
+        let n = self.vars.len();
+        debug_assert!(of.len() == n, "every variable has a number");
+        let mut last = None;
+        let in_order = of.iter().all(|&x| last.replace(x).is_none_or(|l| l < x));
+        if !in_order {
+            const DONE: u32 = u32::MAX;
+            let a = self.arena;
+            /* the variables' places by number, then each one's new place */
+            let by = a.alloc_filled(n, 0u32).map_err(oos)?;
+            for (k, s) in by.iter_mut().enumerate() {
+                *s = k as u32;
+            }
+            by.sort_unstable_by_key(|&s| of[s as usize]);
+            for (to, &s) in by.iter().enumerate() {
+                of[s as usize] = to as u32;
+            }
+            /* `vars[to]` is the variable that lay at `by[to]`: each cycle
+             * of that in place */
+            for start in 0..n {
+                if by[start] == DONE || by[start] as usize == start {
+                    continue;
+                }
+                let first = self.vars[start];
+                let mut at = start;
+                loop {
+                    let from = by[at] as usize;
+                    by[at] = DONE;
+                    if from == start {
+                        self.vars[at] = first;
+                        break;
+                    }
+                    self.vars[at] = self.vars[from];
+                    at = from;
+                }
+            }
+            for ins in self.instrs.as_mut_slice() {
+                if let Kind::Deref(Deref { var: v, .. }) | Kind::Intrinsic { name: v, .. } = &mut ins.kind {
+                    if let Some(&to) = of.get(v.ix()) {
+                        *v = VarId(to);
+                    }
+                }
+            }
+            // SAFETY: the latest allocation, which nothing refers to.
+            unsafe { a.give_back(by) };
+        }
+        of.release(self.arena);
+        Ok(())
     }
 
     /// Whether a `deref_var` was made of a variable that a piece of the
@@ -458,7 +564,7 @@ impl<'r, 'a> Shader<'r, 'a> {
         /* the translation's pieces (lower_vars_to_ssa.rs `lower_closed`):
          * the derefs of the open piece's variables are counted, and a
          * variable a piece lowered is not named again */
-        if var.0 >= self.piece.lo {
+        if self.piece.lo != u32::MAX && self.var_number(var) >= self.piece.lo {
             self.piece.derefs += 1;
         }
         if v.mode == mode::FUNCTION_TEMP && v.driver_location == lower_vars_to_ssa::CLOSED {
@@ -569,7 +675,16 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// `nir_local_variable_create`): added at the end of its list.
     pub fn var_create(&mut self, var: Var<'a>) -> Result<VarId, MaliError> {
         let v = VarId(self.vars.len() as u32);
+        if self.numbers.open {
+            /* first, so that a number without its variable is the last
+             * entry if the table cannot grow */
+            self.numbers.of.truncate(v.ix());
+            self.numbers.of.push(self.arena, self.numbers.next).map_err(oos)?;
+        }
         self.vars.push(self.arena, var).map_err(oos)?;
+        if self.numbers.open {
+            self.numbers.next += 1;
+        }
         Ok(v)
     }
 }

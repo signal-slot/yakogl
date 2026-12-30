@@ -672,6 +672,8 @@ fn translate_into<'r, 'a>(
      * allocates after it: at the arena's far end it grows in place
      * (the caller gives the far end back, `Shader::instrs_from_far_end`) */
     sh.instrs_to_far_end()?;
+    /* the pieces are ranges of the variables' creation numbers */
+    sh.number_vars()?;
     let n = m.instrs.len();
     let oom = |_| PassError::Mali(MaliError::OutOfScratch);
     if n > Id24::COUNT {
@@ -886,6 +888,13 @@ fn translate_into<'r, 'a>(
         t.record_value_tables();
         let Tx { b, outputs, .. } = t;
         invariant::exact(b.sh, m, outputs, !user.bodies.is_empty(), arena)?;
+        /* the walk is over and none of its tables that name a variable
+         * is read again (`Tx`'s `locals`, `uniforms`, `inputs`, `outputs`
+         * and `flat`, its lists of constants, record constructors,
+         * selects, return values and flags): the variables go to the
+         * order they were made in, and their creation numbers are
+         * dropped */
+        b.sh.vars_to_creation_order()?;
     }
     Ok(())
 }
