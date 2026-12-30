@@ -178,6 +178,7 @@ python3 -I "$HERE/mp2s_record_check.py" "$REC/console.log" --count 2 > "$T/out" 
 check "pass: mp2s_record_check passes" $?
 python3 -I "$HERE/mp2s_report.py" "$REC" > "$T/report.md" 2> "$T/out"
 check "pass: mp2s_report exits 0 (complete)" $?
+check "pass: the report names the recorded image" "$(t grep -qF '`default image 2`' "$T/report.md")"
 check "pass: the report quotes boots left 0" "$(t grep -q 'boots left 0' "$T/report.md")"
 # the whole record directory, env dumps included (ST's stock env text is allowed)
 python3 -I "$HERE/mp2s_redact_check.py" "$REC" > "$T/out" 2>&1

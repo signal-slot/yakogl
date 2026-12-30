@@ -16,7 +16,8 @@
 # bootfs, FWU, comeback, record, env and manifest checks are the real
 # tools. Also: --count and --image-line (to the runner, the watch and the
 # record check), MP2_NO_WATCHDOG, and BOARD_CONSOLE_LOG against BOARD_UART
-# (a real console file: tools/mp2s_session_e2e_selftest.sh). Covers: PASS; FAIL record (no 'boots left 0'); FAIL env (not
+# (a real console file: tools/mp2s_session_e2e_selftest.sh), and the image's
+# name in the record (--image-name, the build directory, the file). Covers: PASS; FAIL record (no 'boots left 0'); FAIL env (not
 # restored); FAIL console (the watch timed out: no Linux; exit 3, NEEDS PERSON, no further runner or ssh call); FAIL comeback (same); FAIL console before
 # the runner (busy console); FAIL precheck; --dry-run touches nothing; the
 # skip line of every missing helper; no BOARD_HOST. shellcheck when installed.
@@ -183,6 +184,8 @@ RECS=("$T"/rec/*)
 REC=${RECS[0]}
 check "good run: env, /boot and console captured" \
     "$(for f in env-before.txt env-after.txt boot-before.txt boot-after.txt raw.log console.log session.txt; do [ -s "$REC/$f" ] || exit 1; done; echo 0)"
+check "good run: the record names the image by its file, no directory" \
+    "$(grep -qx 'mp2s-session: image: image' "$REC/session.txt" && ! grep -qF -- "$T/image" "$REC/session.txt"; echo $?)"
 check "good run: watch on the UART with --boots 2" "$(grep -q '^watch stubuart .* --boots 2 ' "$STATE/watch-calls"; echo $?)"
 check "good run: install, then default IMAGE 2" "$(called '^runner install' && called "^runner default $T/image 2 "; echo $?)"
 check "good run: BOARD_PERSON_PRESENT never reaches the runner" "$(! called 'person=1'; echo $?)"
@@ -347,6 +350,29 @@ check "--image-line not a regex: exit 2" \
     "$(t refused 'not a Python regex' BOARD_UART=stubuart -- --image-line '(' "$T/image")"
 check "--image-line empty: exit 2" "$(t refused 'usage:' BOARD_UART=stubuart -- --image-line '' "$T/image")"
 check "--count without a value: exit 2" "$(t refused 'usage:' BOARD_UART=stubuart -- "$T/image" --count)"
+
+# the image's name in the record
+named() { # WANT, arguments; a dry-run from inside $T
+    local want=$1
+    shift
+    dry -- "$@" && grep -qx "# image name: $want" "$T/out"
+}
+B=$T/build-x
+mkdir -p "$B/zephyr"
+cp "$T/image" "$B/zephyr/zephyr.bin"
+cp "$T/image" "$B/zephyr/other bin"
+echo 'APPLICATION_SOURCE_DIR:PATH=/x/secret/samples/zephyr/glmark2' > "$B/CMakeCache.txt"
+OUT_SHOWN=
+check "image name: the sample of the build directory" "$(t named glmark2 "$B/zephyr/zephyr.bin")"
+check "image name: the same from a relative path, no directory printed for it" \
+    "$(named glmark2 build-x/zephyr/zephyr.bin && ! in_out /x/secret; echo $?)"
+check "image name: another file of the build keeps its own name" "$(t named other_bin "$B/zephyr/other bin")"
+rm "$B/CMakeCache.txt"
+check "image name: no CMakeCache.txt, the file's base name" "$(t named zephyr.bin "$B/zephyr/zephyr.bin")"
+check "image name: --image-name wins" "$(t named mp2_hello --image-name mp2_hello "$B/zephyr/zephyr.bin")"
+for n in a/b 'a b' 'a`b' ''; do
+    check "--image-name '$n': exit 2" "$(dry -- --image-name "$n" "$T/image"; t test $? = 2)"
+done
 
 # the board host and the console come from the environment only
 env -u BOARD_HOST "$SESSION" "$T/image" > "$T/out" 2>&1
