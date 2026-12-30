@@ -39,48 +39,105 @@ it once held a Linux kernel-module harness for the PowerVR, now removed.
 The minimal repro of the firmware's partial render (issue #3; design:
 `docs/notes/pvr-render-pool.md`, "Design: the firmware's partial render", "The
 first board measurement", step 1). PowerVR only. Case 175 (`refusehang`) shows
-a refused grow; this case checks the picture. In one kick, with the global free
-lists capped at 512 pages (`CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=512`:
-no grow is possible), it draws `CONFIG_GL_TEST_FORCEDPR_LAYERS` (default 256)
-overlapping 512x512 rectangles into a 1024x1024 target with a 16-bit depth
-buffer and the depth test on (LESS). Each rectangle has its own colour and a
-distinct, scrambled depth, so the winner at a pixel is not the last one drawn
-and a partial render in the middle of the draw must keep the depth it has
-already tiled. The parameter data of the frame exceeds the list. The case
-reads the whole buffer back and compares it, pixel for pixel (a channel may
-differ by 1), with the image it computes from the layers' rectangles, colours
-and depths; a pixel no rectangle covers is the opaque black clear.
+a refused grow; this case checks the picture. Run it with the global free lists
+capped at 512 pages (`CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=512`: no
+grow is possible). A frame is n overlapping 512x512 rectangles in a 1024x1024
+target with a 16-bit depth buffer and the depth test on (LESS). Each rectangle
+has its own depth rank in a scrambled order, so the winner at a pixel is not the
+last one drawn, and a partial render in the middle of the draw must keep the
+depth it has already tiled. Colours repeat every 256 layers.
 
-It prints one verdict line:
+**The sweep.** Each step clears, draws n rectangles and calls `glFinish` once
+(one kick a step).
+
+- n starts at `CONFIG_GL_TEST_FORCEDPR_LAYERS` (default and range: its entry in
+  `driver/samples/zephyr/gl_test/Kconfig`).
+- Each further step takes n + n / 4 (integer division), at most 4093. A start
+  below 4 therefore never grows.
+- The sweep ends after the first step in which the firmware ran out of
+  parameter memory (a grow request, served or not, or an out-of-memory notice
+  alone, as at the capped list), the driver stopped, a fence wait timed out or
+  the GPU was recovered; otherwise after the 4093 step.
+
+Only the last step is read back. The case compares the whole colour buffer with
+the image it computes from the layers (a channel may differ by 1; a pixel no
+rectangle covers is the opaque black clear). It then samples the depth texture
+into the 64x64 window and compares each sample with the winning layer's depth
+(within 2 of 255). An ES 2.0 library without `GL_OES_depth_texture` checks the
+colour only. After a stop, a fence timeout or a GPU recovery nothing is read
+back.
+
+**The printed lines.** One line a step, where `<outcome>` is `asked for a grow`,
+`out of memory at the list's maximum (no grow request)` or `no grow request`:
 
 ```
-gl_test: forcedpr: PASS|FAIL stopped|FAIL pixels|NOT EXERCISED: N layers: requests R (served S, refused F), notices O, stop C, partial renders P, GPU recoveries H
-gl_test: forcedpr: D of 1048576 pixels differ; first at (x,y) from the bottom left: got 0x... want 0x...
+gl_test: forcedpr: step S: N layers: <outcome>
 ```
 
-`partial renders` is the UPDATE_STATS count the driver keeps
-(`pvr_render_fl_counters`, word 8) and `GPU recoveries` the firmware's HWR
-count (`pvr_render_hwr_recoveries`), both as deltas over the case. PASS needs
-the image equal, a partial render (P >= 1), stop 0 and 0 recoveries. A frame
-that completed without a partial render did not reach the mechanism: NOT
-EXERCISED, a failure; raise the layers.
+After the sweep, only with the partial-render knob on, what the SPM scratch
+holds (`clear` counts the dwords equal to the opaque black clear), or why it was
+not read. It is a diagnostic and does not enter the verdict:
+
+```
+gl_test: forcedpr: scratch: D dwords: zero Z, clear 0xff000000 C, other O, first other [I] = 0x........
+gl_test: forcedpr: scratch: not read (E)
+```
+
+Then the verdict line, and after it up to one line each for a colour and a depth
+mismatch (`(steps)` is `step` when S is 1):
+
+```
+gl_test: forcedpr: <verdict>: N layers (S steps): requests R (served V, refused F), notices O, stop C, partial renders P, GPU recoveries H
+gl_test: forcedpr: D of 1048576 pixels differ; first at (x,y) from the bottom left: got 0x........ want 0x........
+gl_test: forcedpr: D of 4096 depth samples differ; first at window pixel (x,y) from the top left: got G want W (of 255)
+```
+
+A target that fails to set up prints `gl_test: forcedpr: FBO incomplete`.
+
+N is the last step's layer count. The other numbers cover the whole sweep:
+`requests`, `notices` and `partial renders` are deltas of the driver's free-list
+counters (`pvr_render_fl_counters`; `partial renders` is the firmware's
+UPDATE_STATS count), `stop` is the driver's stop cause (0: none) and
+`GPU recoveries` is the delta of the firmware's HWR count
+(`pvr_render_hwr_recoveries`). UPDATE_STATS can arrive after the fence, so when
+nothing failed and P has not moved, the case serves the render service and
+polls for up to 1 s before the verdict.
+
+`<verdict>` is the first of these that applies:
+
+| verdict | meaning |
+|---|---|
+| `FAIL stopped` | the driver's stop cause is not 0 |
+| `FAIL fence timeout` | a fence wait timed out |
+| `FAIL pixels` | the colour differs |
+| `FAIL depth` | the colour matches and a depth sample differs |
+| `NOT EXERCISED` | no partial render was counted, so the mechanism was not reached |
+| `PASS` | none of the above |
+
+The case returns success only with the colour and depth equal, a partial render,
+no stop, no fence timeout and no GPU recovery. A GPU recovery has no verdict
+word of its own: without a stop or a timeout the line can read `PASS` or
+`NOT EXERCISED` while the case fails, so check `GPU recoveries` too.
+`NOT EXERCISED` after the 4093 step means the frame fitted the list, and one
+that ended on `asked for a grow` means the list could grow: check the cap in
+both cases.
 
 - **Knob off (the known negative).** The geometry phase runs out of parameter
-  memory with nothing to render, the kick never completes, and the render
-  service ends the run at its 10 s stop (cause 4; cause 2 with the grow knob).
-  The case then sees stop != 0, prints `FAIL stopped` without reading the
-  buffer and returns a failure; the stop's record and `GPU recoveries` are the
-  board record.
-- **Knob on** (`CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=y`): the kick
-  completes with P >= 1 and 0 recoveries, and the image is equal.
+  memory with nothing to render. At the 512-page cap the firmware sends the
+  out-of-memory notice alone and the driver stops at once (cause 2); where the
+  firmware asks for a grow that is refused, the 10 s stop ends it (cause 4).
+  Either way the verdict is `FAIL stopped`.
+- **Knob on** (`CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=y`): at the cap the
+  driver waits for the firmware's partial render instead of stopping (still
+  bounded by the 10 s stop), and the expected verdict is `PASS`.
 
 **It is not in the default list and must not join it until the knob lands on:**
-with the knob off it hangs by design (the 10 s stop). Run it by number
+with the knob off it stops the run by design. Run it by number
 (`CONFIG_GL_TEST_CASES="217"`, or `gl_test_set_list`).
 
 **The two images** come from `driver/tools/pvrlab/forcedpr-images.sh <out-dir>`
 (`--dry-run` prints the two `west build` argument lists and needs nothing;
-`--layers N` sets the layer count). Both are the `gl_test` sample for
+`--layers N` sets the sweep's start). Both are the `gl_test` sample for
 `verdin_am62p/am62p54/a53` with `CONFIG_GL_TEST_CASES="217"`,
 `CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=512` and the board's watchdog
 self-arm (`CONFIG_YAKOGL_AM62P_RTI_SELF_ARM=y`,
@@ -89,8 +146,8 @@ differ in one line:
 
 | image | knob | expected |
 |---|---|---|
-| `<out-dir>/off` | `CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=n` | `FAIL stopped`, stop cause 4 (or 2) |
-| `<out-dir>/on` | `CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=y` | `PASS` (once the frame side lands) |
+| `<out-dir>/off` | `CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=n` | `FAIL stopped`, stop cause 2 |
+| `<out-dir>/on` | `CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=y` | `PASS` |
 
 It needs `ZEPHYR_WS` (and `WEST_VENV`) as `tools/cts/common-images.sh` does and
 `driver/src/fw/pvr_fw_blob.h` (`driver/tools/mkfwblob.sh`). Run an image with
