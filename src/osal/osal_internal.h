@@ -367,6 +367,12 @@ void osal_zephyr_diag_print(void);
  * timed out (the 2 s bound), and the time spent in them and in the longest
  * one. Read around a frame to tell GPU time from CPU time. */
 void osal_gc_wait_stats(uint32_t *waits, uint32_t *timeouts, uint64_t *wait_us, uint64_t *max_us);
+/* The CPU's waits for the GPU since boot and the time in them, of the V3D 7.1
+ * OSAL (zephyr_v3d71.c) and of the Mali arch 10 OSAL (zephyr_mali.c; the job
+ * manager's zephyr_mali_jm.c has none). Each file says what it counts. Either
+ * pointer may be NULL. */
+void osal_v3d71_wait_stats(uint32_t *waits, uint64_t *wait_ns);
+void osal_mali_wait_stats(uint32_t *waits, uint64_t *wait_ns);
 /* The GC7000 OSAL's time inside submits (which block while every event is in
  * flight), and the driver's GPU busy time and completed kicks
  * (gc_render_perf), so far. */

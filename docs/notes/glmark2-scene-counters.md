@@ -30,8 +30,8 @@ glmark2-counters: <scene info string>: frames N <name> v ...
 The same shape for both GPUs (key/value words, no positional fields), so
 the host harness and `tools/cts` parsers can read either. The V3D
 exports are under `#if defined(CONFIG_YAKOGL_GPU_V3D)`, the PowerVR ones
-under `CONFIG_YAKOGL_DRV_GPU_PVR`, as the includes at `:141`-`:150`; the
-GC7000 image prints `glmark2-counters: <scene>: absent`.
+under `CONFIG_YAKOGL_DRV_GPU_PVR`, as the includes at `:141`-`:150`; what
+the other images print is under "Waits on V3D 7.1, GC7000 and Mali".
 
 All the exports are cumulative since init, so they are read as differences
 (their doc comments say so). Each takes null for a value it is not asked
@@ -139,4 +139,23 @@ in `log_scene_info()`. Differences of everything except `rt.live`/`rt.bytes`
 - Left out: the CPU mipmap filter (`gl_mip_cpu_counters` is a Rust-only
   `pub fn`, no C export), `depth_sample.*`, render-image evictions, and the
   PowerVR wait call sites (no exports yet).
-- GC7000 (and any other build): `glmark2-counters: <scene>: absent`.
+- V3D 7.1, GC7000 and Mali arch 10: see "Waits on V3D 7.1, GC7000 and Mali".
+- Any other build (Mali job manager, `zephyr_mali_jm.c`):
+  `glmark2-counters: <scene>: absent`.
+
+## Waits on V3D 7.1, GC7000 and Mali
+
+To take the GPU waits out of a frame's time, these three print
+`glmark2-counters: <scene>: frames N waits N wait.ns N`: differences over the
+scene of the OSAL's totals, `wait.ns` in full width (the packed record's page
+1 keeps its 16-bit wait time per frame, which saturates at 65535 us). Divide
+by `frames` for a frame. The counts do not compare across back ends:
+
+| back end | export | a wait is | not in it | added clock reads a wait |
+|---|---|---|---|---|
+| V3D 7.1 | `osal_v3d71_wait_stats` (`zephyr_v3d71.c`) | each job's bin wait in submit (from the binner's start), each job's render end wait (FRDONE and the TMU cache clean, met in submit, wait, completed or a full `gpu_alloc`), each TFU job: a drawn job is two | MMU flushes, a GPU reset after a failure | 0 for a bin or render wait (the job times' stamps are used), 2 for a TFU job |
+| GC7000 | `osal_gc_wait_stats` (`zephyr_gc.c`), whole us, printed as ns | each fence wait, done already or not | submit blocked on events (page 1's submit us) | 0 (it was timed already) |
+| Mali arch 10 | `osal_mali_wait_stats` (`zephyr_mali.c`) | each call of the wait op, done already or not | the waits inside the Rust OSAL when `gpu_alloc` runs out of carve-out or `gpu_free` has 256 frees held | 2 |
+
+The V3D 7.1 table (`src/v3d/table71.rs`) waits only through the OSAL's ops and
+`osal_v3d71_tfu`, so its waits need no counter of their own.
