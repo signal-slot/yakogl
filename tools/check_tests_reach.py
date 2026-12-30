@@ -21,11 +21,19 @@ in. A changed file under a tests/ subdirectory reaches the targets that pull
 it in and those whose sources mention its path, name or directory (a fixture
 is read by name). A fixture that anything outside tests/ also mentions
 (tools/, src/, driver/, ...) is WIDEN: that reader is a row of its own.
+
+A diff can hold thousands of paths (issue #35213), so nothing is read once a
+path: a name is looked for only in the sources that hold all its words
+(Sources.naming), and one grep looks for every path's name outside tests/
+(outside_reads). tools/check_tests_reach_selftest.py holds the plain reading,
+a search a path, and compares the answers.
 """
 import os
 import re
 import subprocess
 import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TESTS = "tests"
@@ -33,6 +41,11 @@ TESTS = "tests"
 MOD = re.compile(r'^\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;', re.M)
 PATH_ATTR = re.compile(r'#\[\s*path\s*=\s*"([^"]+)"\s*\]')
 INCLUDE = re.compile(r'\binclude(?:_str|_bytes)?!\s*\(\s*"([^"]+)"')
+WORD = re.compile(r'\w+')
+# where a reader outside tests/ is looked for
+OUTSIDE = ["tools", "src", "driver", "capi", "examples", "build.rs", "Cargo.toml", ".github", ":!*.md"]
+# files to one grep: their names are its arguments
+GREP_FILES = 1000
 
 
 def read(rel):
@@ -64,18 +77,48 @@ def pulled_in(rel, text):
     return out
 
 
-def closure(target):
-    seen, todo, texts = set(), [target], []
-    while todo:
-        f = todo.pop()
-        if f in seen:
-            continue
-        seen.add(f)
-        t = read(f)
-        texts.append(t)
-        if f.endswith(".rs"):
-            todo.extend(pulled_in(f, t))
-    return seen, "\n".join(texts)
+class Sources:
+    """The sources of every target, each file read once.
+
+    `roots` is target -> root file."""
+
+    def __init__(self, roots):
+        self.text = {}     # file -> its text
+        self.targets = {}  # file -> the targets it is a source of
+        self.words = {}    # word -> the files that hold it
+        self.named = {}    # the answers of naming()
+        pulls = {}
+        for t, root in roots.items():
+            todo = [root]
+            while todo:
+                f = todo.pop()
+                if t in self.targets.setdefault(f, set()):
+                    continue
+                self.targets[f].add(t)
+                if f not in pulls:
+                    self.text[f] = read(f)
+                    pulls[f] = pulled_in(f, self.text[f]) if f.endswith(".rs") else ()
+                todo.extend(pulls[f])
+
+    def index(self):
+        for f, text in self.text.items():
+            for w in set(WORD.findall(text)):
+                self.words.setdefault(w, set()).add(f)
+
+    def naming(self, form, key):
+        """The targets with a source in which the regex `form` % key matches.
+
+        `form` lets no word character stand next to the key, so every word of
+        the key is a whole word of a text that matches: only the files that
+        hold them all are searched."""
+        if (form, key) not in self.named:
+            if not self.words:
+                self.index()
+            words = WORD.findall(key)
+            files = set.intersection(*(self.words.get(w, set()) for w in words)) if words else self.text
+            rx = re.compile(form % re.escape(key))
+            self.named[form, key] = set().union(*(self.targets[f] for f in files if rx.search(self.text[f])))
+        return self.named[form, key]
 
 
 def keys_of(rel):
@@ -93,16 +136,36 @@ def keys_of(rel):
     return {k for k in ks if k}
 
 
-def outside_reads(rel):
-    base = os.path.basename(rel)
+def outside_reads(names):
+    """The `names` that a tracked file outside tests/ (OUTSIDE) holds."""
+    env = dict(os.environ, LC_ALL="C")  # bytes, as they stand
     try:
-        out = subprocess.run(
-            ["git", "grep", "-lF", "-e", base, "--", "tools", "src", "driver", "capi", "examples", "build.rs",
-             "Cargo.toml", ".github", ":!*.md"],
-            cwd=ROOT, capture_output=True, text=True).stdout
+        ls = subprocess.run(["git", "ls-files", "-s", "-z", "--"] + OUTSIDE, cwd=ROOT, capture_output=True).stdout
+        # regular files (mode 100...): no symbolic link, no submodule
+        files = [e.split(b"\t", 1)[1] for e in ls.split(b"\0") if e.startswith(b"100")]
+        with tempfile.NamedTemporaryFile() as pats:
+            pats.write(b"".join(os.fsencode(n) + b"\n" for n in names))
+            pats.flush()
+
+            def grep(some):
+                # -s: a tracked file can be missing from the work tree
+                r = subprocess.run(["grep", "-hasF", "-f", pats.name, "--"] + some, cwd=ROOT, env=env, capture_output=True)
+                if r.stderr:
+                    raise OSError(r.stderr.decode(errors="replace"))
+                return set(r.stdout.split(b"\n"))
+
+            with ThreadPoolExecutor(os.cpu_count()) as ex:
+                lines = set().union(*ex.map(grep, (files[i:i + GREP_FILES] for i in range(0, len(files), GREP_FILES))))
     except OSError:
-        return True
-    return bool(out.strip())
+        return set(names)
+    # the lines with any name: which names they are
+    held = b"\n".join(lines)
+    return {n for n in names if os.fsencode(n) in held}
+
+
+def fixture(parts):
+    """Whether something outside tests/ may read the path (its `parts`) by name."""
+    return parts[1:2] == ["fixtures"] or not parts[-1].endswith(".rs")
 
 
 def main(paths):
@@ -115,34 +178,29 @@ def main(paths):
             roots[f] = "%s/%s/main.rs" % (TESTS, f)
     if not roots:
         return "ALL"
-    info = {t: closure(r) for t, r in roots.items()}
+    src = Sources(roots)
+    paths = [os.path.normpath(p) for p in paths]
+    outside = None
     hit = set()
     for p in paths:
-        p = os.path.normpath(p)
         parts = p.split("/")
         if parts[0] != TESTS or len(parts) < 2:
             return "ALL"
         if len(parts) == 2 and p.endswith(".rs"):
             t = parts[1][:-3]
-            if t in info:
+            if t in roots:
                 hit.add(t)
-            for u, (files, _) in info.items():
-                if p in files:
-                    hit.add(u)
+            hit |= src.targets.get(p, set())
             # a deleted or renamed-away file: whoever names it
-            if t not in info:
-                for u, (_, text) in info.items():
-                    if re.search(r'\b%s\b' % re.escape(t), text):
-                        hit.add(u)
+            if t not in roots:
+                hit |= src.naming(r'\b%s\b', t)
             continue
-        if parts[1] == "fixtures" or not p.endswith(".rs"):
-            if outside_reads(p):
+        if fixture(parts):
+            if outside is None:
+                outside = outside_reads({os.path.basename(q) for q in paths if fixture(q.split("/"))})
+            if os.path.basename(p) in outside:
                 return "WIDEN"
-        found = set()
-        ks = keys_of(p)
-        for u, (files, text) in info.items():
-            if p in files or any(re.search(r'(?<![\w])%s(?![\w])' % re.escape(k), text) for k in ks):
-                found.add(u)
+        found = src.targets.get(p, set()).union(*(src.naming(r'(?<![\w])%s(?![\w])', k) for k in keys_of(p)))
         if not found:
             return "ALL"
         hit |= found
