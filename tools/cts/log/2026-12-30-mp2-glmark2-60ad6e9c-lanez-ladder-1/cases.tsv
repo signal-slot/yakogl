@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-mp2-glmark2-60ad6e9c-lanez-ladder-1: one line per scene, mode and boot, ms a frame (the glmark2-frame line, frame us / 1000), read from console-boot<n>.txt; the PERF page 3 words decoded in the detail
+case	status	value	detail
+glmark2 refract lane_z_mode=0 boot=1	Pass	47.692	arm=off; 210 frames; gl 11682 us, swap 36009 us, last interval 51.320 ms; page 3: idle 623 kcycles (0.8 ms), total 38271 kcycles, core 800 MHz, read 65325 KiB, written 27478 KiB; crc16 00d3, mean 24 19 32; KVM by eye: right
+glmark2 refract lane_z_mode=0 boot=2	Pass	47.771	arm=off; 210 frames; gl 11685 us, swap 36085 us, last interval 51.228 ms; page 3: idle 623 kcycles (0.8 ms), total 38271 kcycles, core 800 MHz, read 65335 KiB, written 27471 KiB; crc16 0f7b, mean 24 20 32; KVM by eye: right
+glmark2 refract lane_z_mode=1 boot=1	Pass	34.973	arm=on; 286 frames; gl 12936 us, swap 22036 us, last interval 38.029 ms; page 3: idle 457 kcycles (0.6 ms), total 28052 kcycles, core 800 MHz, read 45086 KiB, written 27530 KiB; crc16 08e3, mean 24 20 32; KVM by eye: right
+glmark2 refract lane_z_mode=1 boot=2	Pass	34.854	arm=on; 288 frames; gl 11502 us, swap 23351 us, last interval 38.010 ms; page 3: idle 453 kcycles (0.6 ms), total 27909 kcycles, core 800 MHz, read 44865 KiB, written 27481 KiB; crc16 efe2, mean 24 20 32; KVM by eye: right
+glmark2 terrain lane_z_mode=0 boot=1	Pass	220.585	arm=off; 46 frames; gl 206903 us, swap 13677 us, last interval 212.192 ms; page 3: idle 2413 kcycles (3.0 ms), total saturated kcycles, core 800 MHz, read saturated KiB, written 16890 KiB; crc16 8208, mean 120 130 45; KVM by eye: right
+glmark2 terrain lane_z_mode=0 boot=2	Pass	219.324	arm=off; 46 frames; gl 205728 us, swap 13590 us, last interval 219.278 ms; page 3: idle 2307 kcycles (2.9 ms), total saturated kcycles, core 800 MHz, read saturated KiB, written 16893 KiB; crc16 844a, mean 119 129 45; KVM by eye: right
+glmark2 terrain lane_z_mode=1 boot=1	Pass	239.811	arm=on; 42 frames; gl 229894 us, swap 9916 us, last interval 299.025 ms; page 3: idle 102 kcycles (0.1 ms), total saturated kcycles, core 800 MHz, read saturated KiB, written 16897 KiB; crc16 2c69, mean 117 127 44; KVM by eye: right
+glmark2 terrain lane_z_mode=1 boot=2	Pass	234.235	arm=on; 43 frames; gl 226045 us, swap 8189 us, last interval 298.549 ms; page 3: idle 101 kcycles (0.1 ms), total saturated kcycles, core 800 MHz, read saturated KiB, written 16880 KiB; crc16 5a98, mean 118 127 44; KVM by eye: right

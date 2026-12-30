@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-mp2-glmark2-60ad6e9c-lanez-ladder-13: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=60ad6e9c834779cc8501416f6cb535cc97456932
+date=2026-12-30
+result=cases
+value=ms
+variant=lanez13
+scope=terrain and refract alone, each at lane-z mode 0 (arm=off, the ST profile's lowerings), then at mode 13 (mode 11 and the vertex output split) (arm=on), in one boot on the STM32MP257F-DK (HDMI connected, 800x600 window); image built -Werror from origin/main 60ad6e9c with CONFIG_GLMARK2_GC_LANE_Z_MODE_AB=y, CONFIG_GLMARK2_GC_LANE_Z_MODE=13, CONFIG_GLMARK2_SIZE="800x600", CONFIG_GLMARK2_ARGS="-b terrain -b refract" and CONFIG_YAKOGL_STM32MP2_SELECTOR=4099 (PERF page 3 a scene and arm); run by tools/board.sh stm32mp257f-dk run, the console through BOARD_CONSOLE_LOG. Boots 1 and 2 of the same image; console-boot<n>.txt is each boot's runner record, redacted, from U-Boot's hook line to the reset after the image's end. The picture verdict of each arm in cases.tsv is by eye from NanoKVM screenshots of the HDMI output
