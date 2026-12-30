@@ -44,6 +44,21 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             self.held_products(v)?;
             self.deferred(v)?;
         }
+        /* a built-in made at a later statement, with one in its arguments
+         * that ends its block: that one's statement, and those ahead of it */
+        if matches!(self.chain[i], Chain::Defer(_) | Chain::DeferVec(_) | Chain::Graft(_)) {
+            let call = self.calls.iter().find(|c| c.r == v.0).copied();
+            let look_up = matches!(self.m.def(v), Some(Op::Tex { .. }));
+            if (call.is_some() || look_up) && super::glsl_ir::holds_a_block(self.m, self.chain, v) {
+                self.held_products(v)?;
+                /* a look-up makes its arguments itself, right after
+                 * ([`Tx::look_up`]) */
+                if let Some(c) = call {
+                    self.retval_args(c)?;
+                    self.argued.push(self.arena, v.0).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+                }
+            }
+        }
         let mark = self.mark(self.b.cursor);
         match self.chain[i] {
             Chain::Graft(_)

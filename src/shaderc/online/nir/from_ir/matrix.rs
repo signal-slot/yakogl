@@ -207,7 +207,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             match self.chain[k] {
                 Chain::DeferVec(r) | Chain::Defer(r) if r == key.0 => self.chain[k] = Chain::No,
                 Chain::DeferGraft { graft, store } if store == key.0 => self.chain[k] = Chain::GraftRead(graft.get()),
+                /* a held product, a built-in that stays at its place */
                 Chain::Root(_) if self.holder.get(k).is_some_and(|h| h.0 == key.0) => {
+                    self.read_temporary(k, self.flat(k))?;
+                    continue;
+                }
+                Chain::Kept { store } if store == key.0 => {
                     self.read_temporary(k, self.flat(k))?;
                     continue;
                 }

@@ -904,6 +904,7 @@ fn translate_into<'r, 'a>(
             decls: AVec::new(),
             selected: AVec::new(),
             retvals: AVec::new(),
+            argued: AVec::new(),
             flags: AVec::new(),
             last_store: InstrId::NONE,
             stmts: AVec::new(),
@@ -1208,6 +1209,9 @@ struct Tx<'m, 's, 'r, 'a> {
     /// of the call whose argument it is, and its `<name>_retval`
     /// (call.rs `Tx::retval_args`).
     retvals: AVec<'a, (u32, VarId)>,
+    /// The calls whose arguments' statements are made already, at their
+    /// own place ([`Tx::instr`]).
+    argued: AVec<'a, u32>,
     /// The `execute_flag` of each loop the walk is in that has one.
     flags: AVec<'a, VarId>,
     /// The last `store_deref` of an assignment: the next assignment's

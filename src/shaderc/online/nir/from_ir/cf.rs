@@ -99,6 +99,9 @@ const MAX_DEPTH: u32 = 64;
 pub(super) enum Step {
     Instr(u32),
     Edge,
+    /// The edge of an `if` GLSL folded before it grafts, which NIR folds
+    /// later: a block of ours, none of GLSL's.
+    Folded,
 }
 
 /// An `if`'s condition in GLSL IR after the passes ([`structure`]).
@@ -1383,7 +1386,7 @@ pub(super) fn steps<'a>(m: &Module<'_>, tree: &[L<'_>], arena: &Arena<'a>) -> Re
 /// The built-in call `v` is inlined to an `if` that returns in each branch
 /// (builtin_functions.cpp `_refract`, `_faceforward`): what follows it is
 /// in another block, and so is the read of its `<name>_retval`.
-fn ends_a_block(m: &Module<'_>, v: ValueId) -> bool {
+pub(super) fn ends_a_block(m: &Module<'_>, v: ValueId) -> bool {
     let Some(Origin::Builtin { id, .. }) = m.origin_of(v) else { return false };
     matches!(super::builtin_call::builtin_name(id), Some("refract" | "faceforward"))
 }
@@ -1398,6 +1401,17 @@ fn steps_of<'a>(m: &Module<'_>, list: &[L<'_>], out: &mut AVec<'a, Step>, arena:
                         out.push(arena, Step::Edge).map_err(oom)?;
                     }
                 }
+            }
+            /* an `if` of constants, or a `?:`: GLSL has taken the branch
+             * before it grafts (ast_to_hir.cpp:1974-1979,
+             * opt_if_simplification.cpp:83-103), and no block of it ends;
+             * ours is an `if` until nir_opt_dead_cf */
+            L::If { cond: &Cond::Ir(cond), then_, else_ } | L::Select { sel: &Sel { cond, .. }, then_, else_, .. }
+                if super::int_bool::constant_tree(m, cond.val, 0) =>
+            {
+                steps_of(m, then_, out, arena)?;
+                steps_of(m, else_, out, arena)?;
+                out.push(arena, Step::Folded).map_err(oom)?;
             }
             L::If { then_, else_, .. } => {
                 out.push(arena, Step::Edge).map_err(oom)?;
@@ -1916,7 +1930,7 @@ fn defer_conds_of(
         let Some(at) = roots[..n].iter().filter_map(|&r| pos(r)).max() else { continue };
         /* the last statement or edge before the condition */
         let prev = (0..at).rev().find(|&p| match steps[p] {
-            Step::Edge => true,
+            Step::Edge | Step::Folded => true,
             Step::Instr(x) => {
                 matches!(m.def(ValueId(x)), Some(Op::StoreLocal { .. } | Op::StoreOutput { .. } | Op::Discard))
             }

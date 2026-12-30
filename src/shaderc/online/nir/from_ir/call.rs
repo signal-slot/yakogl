@@ -432,7 +432,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// its expression starts is the value's first instruction (a
     /// statement of its own, smoothstep's, goes before the caller's).
     pub(super) fn call(&mut self, c: Call) -> Result<DefId, PassError> {
-        self.retval_args(c)?;
+        if !self.argued.as_slice().contains(&c.r) {
+            self.retval_args(c)?;
+        }
         let mark = self.mark(self.b.cursor);
         /* a lowered call's clamp reads its bounds through `f2fmp`, which
          * GLSL's saturate rule does not see (precision.rs) */
@@ -472,12 +474,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// (opt_tree_grafting.cpp; [`Tx::remake`] makes such a call at the
     /// read). `refract(i, n, distance(a, b))`: distance's statements come
     /// before refract's `n_dot_i`, which reads no eta.
-    fn retval_args(&mut self, c: Call) -> Result<(), PassError> {
+    pub(super) fn retval_args(&mut self, c: Call) -> Result<(), PassError> {
         let m = self.m;
         for (k, a) in m.origin_args_of(c.args).iter().enumerate() {
-            if builtins::holds_calls(c.body, k) {
-                self.retvals_of(*a)?;
-            }
+            /* read once, a call stays a statement of its own when a block
+             * ends between it and `c` (`refract` itself ends one) */
+            let each = builtins::holds_calls(c.body, k);
+            self.retvals_where(*a, &|x| each || (x..c.r).any(|y| super::cf::ends_a_block(m, ValueId(y))))?;
         }
         Ok(())
     }
@@ -487,6 +490,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// order. A call inside one of them is not of the tree: that one takes
     /// its own arguments.
     pub(super) fn retvals_of(&mut self, a: Src) -> Result<(), PassError> {
+        self.retvals_where(a, &|_| true)
+    }
+
+    /// [`Tx::retvals_of`], of those calls that `stays` names.
+    fn retvals_where(&mut self, a: Src, stays: &dyn Fn(u32) -> bool) -> Result<(), PassError> {
         let mut found = [0u32; 8];
         let mut n = 0;
         let mut stack = [a.val; 64];
@@ -520,7 +528,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
         }
         found[..n].sort_unstable();
-        for &x in &found[..n] {
+        for &x in found[..n].iter().filter(|&&x| stays(x)) {
             self.retval_statement(x)?;
         }
         Ok(())

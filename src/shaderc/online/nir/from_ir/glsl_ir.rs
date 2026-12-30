@@ -332,8 +332,8 @@ pub(super) fn grafts<'a>(
          * (`should_replace_variable` is true for a built-in,
          * opt_function_inlining.cpp:124-125), so the read is in the body,
          * and the graft moves the right-hand side there; its place is the
-         * outermost call's, and the IR makes the argument there again
-         * ([`Tx::remake`]) */
+         * innermost call's ([`inner_call`]), and the IR makes the argument
+         * again where that is made ([`Tx::remake`]) */
         let in_body = match chain[r] {
             Chain::Arg { call, .. } => calls.iter().any(|c| c.r == call),
             _ => false,
@@ -349,10 +349,7 @@ pub(super) fn grafts<'a>(
         if matches!(chain[r], Chain::Arg { .. }) && !in_arg {
             return Err(arg_refusal());
         }
-        let mut place = r;
-        while let (true, Chain::Arg { call, .. }) = (in_body, chain[place]) {
-            place = call as usize;
-        }
+        let place = if in_body { inner_call(m, chain, r) } else { r };
         /* not placed in the walk: a look-up's argument is refused; a
          * body's parameter not grafted is read by the body as the
          * variable */
@@ -1004,10 +1001,11 @@ fn stored_in_two_lists(m: &Module<'_>, l: usize) -> bool {
 /// The lane stores of the constructor temporary `l` that GLSL makes after
 /// the statements of the constructor's later arguments: ast_function hirs
 /// every argument first (a constructor among them assigns its own
-/// temporary, a `?:` its `conditional_tmp`) and assigns the lanes after
-/// (ast_function.cpp:1534-1626); the front end stores each lane once its
-/// argument is made. When another variable's store stands between the
-/// temporary's first and last lane that is no constant, each such lane
+/// temporary, a `?:` its `conditional_tmp`, `refract` has its `if`) and
+/// assigns the lanes after (ast_function.cpp:1534-1626); the front end
+/// stores each lane once its argument is made. When another variable's store
+/// or a built-in's `if` stands between the temporary's first and last lane
+/// that is no constant, each such lane
 /// before the last is [`Chain::CtorLater`]. Out of line: [`ctors`] marks `CtorFirst` after
 /// it, which this keeps.
 fn later_lanes(m: &Module<'_>, chain: &mut [Chain], l: usize) {
@@ -1033,7 +1031,7 @@ fn later_lanes(m: &Module<'_>, chain: &mut [Chain], l: usize) {
         Op::StoreLocal { local: x, .. } => x.0 as usize != l,
         Op::StoreOutput { .. } => true,
         _ => false,
-    });
+    }) || (first + 1..last).any(|i| cf::ends_a_block(m, ValueId(i as u32)));
     if !other {
         return;
     }
@@ -1136,6 +1134,27 @@ fn matrix_scalar(m: &Module<'_>, chain: &[Chain], s: u32) -> Option<u32> {
     let reads =
         |i: &usize| chain[*i] == Chain::Inner && matches!(m.instrs[*i], Op::LoadLocal { local: l, .. } if l == local);
     (s as usize + 1..m.instrs.len()).find(reads).map(|i| i as u32)
+}
+
+/// The innermost built-in whose argument the value `r` is in: GLSL's graft
+/// moves a right-hand side into its statement (`<name>_retval`), and that
+/// one's in turn into the next, when no block ends between the two.
+fn inner_call(m: &Module<'_>, chain: &[Chain], r: usize) -> usize {
+    let mut x = r;
+    while let Chain::Arg { call, .. } = chain[x] {
+        /* the readers up to the call, the values of its expansion apart */
+        let reader = (x + 1..call as usize).find(|&y| {
+            let mut reads = false;
+            m.instrs[y].for_each_src(|v| reads |= v.val.0 as usize == x);
+            reads && chain[y] != Chain::Step
+        });
+        match reader {
+            Some(y) if is_built_in(m, ValueId(y as u32)) => return y,
+            Some(y) => x = y,
+            None => return call as usize,
+        }
+    }
+    x
 }
 
 /// The value `v` is a call to a built-in or a look-up: a statement of its
@@ -1300,6 +1319,58 @@ fn operands_of<'a>(
     Ok(roots)
 }
 
+/// The products the built-in `call` that stays at its place reads
+/// ([`Chain::Kept`]): an assignment of its own holds them, and makes what it
+/// is made of after them.
+#[allow(clippy::too_many_arguments)]
+fn held_by_call<'a>(
+    m: &Module<'_>,
+    uses: &[u16],
+    chain: &mut [Chain],
+    holder: &mut ByValue<'a, (u32, u32)>,
+    selects: &[u32],
+    call: u32,
+    own: &dyn Fn(&[Chain], ValueId) -> bool,
+    root: &dyn Fn(&[Chain], ValueId) -> bool,
+    arena: &Arena<'a>,
+) -> Result<(), PassError> {
+    let (mut tree, mut n) = ([ValueId(call); 64], 1);
+    let (mut reads, mut nr) = ([ValueId(0); 64], 0);
+    let mut roots =
+        operands_of(m, holder, selects, call, (&mut tree, &mut n), (&mut reads, &mut nr), chain, own, root, arena)?;
+    roots += graft_held_products(m, uses, chain, holder, call, &reads[..nr], arena)?;
+    if roots == 0 {
+        return Ok(());
+    }
+    for v in &tree[1..n] {
+        chain[v.0 as usize] = Chain::Defer(call);
+    }
+    for r in &reads[..nr] {
+        if let Chain::GraftRead(graft) = chain[r.0 as usize] {
+            chain[r.0 as usize] = Chain::DeferGraft { graft: Id24::new(graft), store: call };
+        }
+    }
+    Ok(())
+}
+
+/// A built-in in the arguments of the built-in `v` ends its block
+/// ([`cf::ends_a_block`]): the statements of `v`'s arguments up to that one
+/// stay at their place, wherever `v` itself is made ([`Tx::instr`]).
+pub(super) fn holds_a_block(m: &Module<'_>, chain: &[Chain], v: ValueId) -> bool {
+    (0..chain.len()).any(|k| {
+        let mut x = k;
+        cf::ends_a_block(m, ValueId(k as u32))
+            && loop {
+                match chain[x] {
+                    Chain::Arg { call, .. } if call == v.0 => break true,
+                    /* a call is a later value than its arguments */
+                    Chain::Arg { call, .. } => x = call as usize,
+                    _ => break false,
+                }
+            }
+    })
+}
+
 /// GLSL IR evaluates an assignment's right-hand side, a tree, inside the
 /// assignment; the front end computes a constructor's arguments first and
 /// stores them after (lower.rs `constructor`), so an argument can
@@ -1372,33 +1443,7 @@ pub(super) fn defer_rhs<'a>(
         if !matches!(chain[c], Chain::Kept { .. }) {
             continue;
         }
-        let call = c as u32;
-        let (mut tree, mut n) = ([ValueId(call); 64], 1);
-        let (mut reads, mut nr) = ([ValueId(0); 64], 0);
-        let mut roots = operands_of(
-            m,
-            holder,
-            selects,
-            call,
-            (&mut tree, &mut n),
-            (&mut reads, &mut nr),
-            chain,
-            &own,
-            &root,
-            arena,
-        )?;
-        roots += graft_held_products(m, uses, chain, holder, call, &reads[..nr], arena)?;
-        if roots == 0 {
-            continue;
-        }
-        for v in &tree[1..n] {
-            chain[v.0 as usize] = Chain::Defer(call);
-        }
-        for r in &reads[..nr] {
-            if let Chain::GraftRead(graft) = chain[r.0 as usize] {
-                chain[r.0 as usize] = Chain::DeferGraft { graft: Id24::new(graft), store: call };
-            }
-        }
+        held_by_call(m, uses, chain, holder, selects, c as u32, &own, &root, arena)?;
     }
     let mut prev = None;
     for (p, node) in nodes.iter().enumerate() {
@@ -1479,7 +1524,7 @@ pub(super) fn defer_rhs<'a>(
                     Step::Instr(x) => {
                         matches!(m.instr(IrInstr(x)), Some(&Op::StoreLocal { local: l, .. }) if l == local)
                     }
-                    Step::Edge => false,
+                    Step::Edge | Step::Folded => false,
                 })
             };
             let graft_stored = reads[..nr]
@@ -1578,14 +1623,33 @@ pub(super) fn defer_rhs<'a>(
         }
     }
     /* each product's vector, when it is not read again per term: its
-     * values, and the products and the grafted locals' reads in it */
-    for r in 0..chain.len() {
+     * values, and the products and the grafted locals' reads in it. A
+     * built-in ahead of a block's end stays at its place, as in a store's
+     * tree. A product's holder is a later value: from the last one */
+    for r in (0..chain.len()).rev() {
         if !matches!(chain[r], Chain::Root(_)) {
             continue;
         }
         let Some(&Op::Alu(_, [_, v, _])) = m.def(ValueId(r as u32)) else { continue };
         /* read by the product's terms alone (mat_vec_chains) */
         if chain[v.val.0 as usize] != Chain::No || !matches!(m.def(v.val), Some(Op::Alu(..))) {
+            continue;
+        }
+        let statement = {
+            let of = |r: usize| holder.get(r).map(|h| h.0);
+            let mut h = of(r);
+            while let Some(p) = h.filter(|&p| matches!(chain[p as usize], Chain::Root(_))) {
+                h = of(p as usize);
+            }
+            h.map_or(0, at)
+        };
+        let stays = |v: ValueId| {
+            is_built_in(m, v)
+                && nodes.get(at(v.0).saturating_add(1)..statement).is_some_and(|b| b.contains(&Step::Edge))
+        };
+        if stays(v.val) {
+            chain[v.val.0 as usize] = Chain::Kept { store: r as u32 };
+            held_by_call(m, uses, chain, holder, selects, v.val.0, &own, &root, arena)?;
             continue;
         }
         let mut tree = [ValueId(0); 64];
@@ -1601,6 +1665,9 @@ pub(super) fn defer_rhs<'a>(
                     } else if let Chain::GraftRead(graft) = chain[i] {
                         chain[i] = Chain::DeferGraft { graft: Id24::new(graft), store: r as u32 };
                         graft_held_products(m, uses, chain, holder, r as u32, &[x.val], arena)?;
+                    } else if own(chain, x.val) && stays(x.val) {
+                        chain[i] = Chain::Kept { store: r as u32 };
+                        held_by_call(m, uses, chain, holder, selects, x.val.0, &own, &root, arena)?;
                     } else if own(chain, x.val) && !tree[..n].contains(&x.val) {
                         if n == tree.len() {
                             return Err(shape("a right-hand side of more than 64 values"));
@@ -1614,6 +1681,22 @@ pub(super) fn defer_rhs<'a>(
         }
         for v in &tree[..n] {
             chain[v.0 as usize] = Chain::DeferVec(r as u32);
+        }
+    }
+    /* a built-in made later, whose arguments' statements stay at its place
+     * ([`holds_a_block`]): the products those read are flattened ahead of
+     * them ([`Tx::instr`]) */
+    for v in 0..chain.len() {
+        if !matches!(chain[v], Chain::Defer(_) | Chain::DeferVec(_) | Chain::Graft(_))
+            || !holds_a_block(m, chain, ValueId(v as u32))
+        {
+            continue;
+        }
+        for r in 0..v {
+            let Some((store, _)) = holder.get(r) else { continue };
+            if store != v as u32 && matches!(chain[r], Chain::Root(_)) {
+                kept_products(m, chain, holder, (store, v as u32), &|_| false, &|_| false);
+            }
         }
     }
     for r in 0..chain.len() {

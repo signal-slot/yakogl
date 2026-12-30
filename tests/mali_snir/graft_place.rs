@@ -24,3 +24,17 @@ fn locals_and_built_ins_stay_ahead_of_a_later_call() {
 fn a_converted_matrix_goes_ahead_of_the_vector() {
     crate::compare_order::programs_are_mesa_s("converted_matrix");
 }
+
+/// The programs of testdata/g310/block_end: what stands on
+/// which side of the block that refract or faceforward ends. `lane_*`: the
+/// lanes of the constructor it is in come after it, its own arguments and the
+/// built-ins before it stay ahead. `vector_*`: a built-in that is a product's
+/// vector, or in one, stays ahead. `constant_choice*`: a `?:` of a constant
+/// condition ends no block (from_ir/cf.rs `steps`, glsl_ir.rs `defer_rhs`).
+/// `product_*`: a matrix product that an argument of the built-in reads goes
+/// ahead of that argument's statement, wherever the built-in itself is made.
+/// `look_up_*`: the same of a look-up at the built-in's value.
+#[test]
+fn what_a_built_in_with_an_if_leaves_on_each_side() {
+    crate::compare_order::programs_are_mesa_s("block_end");
+}
