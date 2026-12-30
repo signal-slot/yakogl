@@ -6,15 +6,15 @@
 //! from_ir/cf.rs `structure` makes the tree of a shader's `if`s, loops,
 //! selects and inlined calls, which stays allocated through the whole
 //! walk. It is made in the arena's free end and only the finished tree is
-//! kept. [`HELD`] bounds what the step leaves allocated
-//! (`from_ir::CONTROL_FLOW_HELD`) on the vertex shader of dEQP-GLES2
-//! `uniform_api.random.3` (tools/mali/testdata/deqp_snir_scratch_r3.*),
-//! which has hundreds of inlined calls and selects. The bound is the size
-//! measured with the change that set it plus a small margin; that
-//! commit's message names the sizes before and after. It is a bound on
-//! memory, not a count. The figures of `.23` and `.79`, and each
-//! program's run peak (`product::compile_program` in a 256 MiB arena), are
-//! printed.
+//! kept, its consecutive instructions one item. [`BOUNDS`] bounds what the
+//! step leaves allocated (`from_ir::CONTROL_FLOW_HELD`) on the vertex
+//! shader of dEQP-GLES2 `uniform_api.random.3` and the fragment shader of
+//! `.23` (tools/mali/testdata/deqp_snir_scratch_r3.*, `_r23.*`), which have
+//! hundreds of inlined calls and selects. A bound is the size measured with
+//! the change that set it plus a small margin; that commit's message names
+//! the sizes before and after. It is a bound on memory, not a count. The
+//! figures of the other stages and of `.79`, and each program's run peak
+//! (`product::compile_program` in a 256 MiB arena), are printed.
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -22,7 +22,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
-#![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
+#![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
 
 use core::sync::atomic::Ordering;
 use yakogl::shaderc::online::arena::Arena;
@@ -31,8 +31,9 @@ use yakogl::shaderc::online::mali::snir::{from_ir, product};
 use yakogl::shaderc::online::{codegen, reflect, sema};
 use yakogl::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
-/// The most the tree may hold, in bytes, on random.3's vertex shader.
-const HELD: usize = 350_000;
+/// The most the tree may hold, in bytes: the program, the stage by its
+/// place in [`held`]'s result, the bound.
+const BOUNDS: [(&str, usize, usize); 2] = [("deqp_snir_scratch_r3", 0, 104_000), ("deqp_snir_scratch_r23", 1, 130_000)];
 
 /// The arena's size: larger than the product's scratch, so that a run that
 /// one cannot hold is measured too.
@@ -88,14 +89,18 @@ fn read(name: &str, ext: &str) -> String {
 
 #[test]
 fn the_control_flow_tree_holds_no_more_than_its_bound() {
-    let mut r3 = None;
     for name in ["deqp_snir_scratch_r3", "deqp_snir_scratch_r23", "deqp_snir_scratch_r79"] {
         let (vs, fs) = (read(name, "vert"), read(name, "frag"));
-        let [v, f] = held(&vs, &fs);
+        let sizes = held(&vs, &fs);
+        let [v, f] = sizes;
         println!("{name}: the tree holds {v} bytes (vertex), {f} (fragment); the run's peak {}", run_peak(&vs, &fs));
-        r3.get_or_insert(v);
+        for (_, stage, bound) in BOUNDS.into_iter().filter(|b| b.0 == name) {
+            let held = sizes[stage];
+            assert!(held > 0, "{name} stage {stage}: the tree's size was not recorded");
+            assert!(
+                held <= bound,
+                "{name} stage {stage}: the control-flow tree holds {held} bytes, more than the bound {bound}"
+            );
+        }
     }
-    let held = r3.expect("random.3's vertex shader was measured");
-    assert!(held > 0, "random.3 vertex: the tree's size was not recorded");
-    assert!(held <= HELD, "random.3 vertex: the control-flow tree holds {held} bytes, more than the bound {HELD}");
 }
