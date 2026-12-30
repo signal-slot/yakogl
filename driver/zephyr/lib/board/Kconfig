@@ -3,6 +3,12 @@
 # The board layer (include/yakogl_board.h; driver/docs/one-method.md,
 # section 2): one implementation per board, chosen by the SoC.
 
+# Selected by a board whose glue defines z_arm64_el1_plat_init itself: that
+# hook clears SCTLR_EL1.A with common/el1_align.h, and common/el1_align.c,
+# which defines the hook for every other arm64 image, is left out.
+config YAKOGL_BOARD_OWN_EL1_PLAT_INIT
+	bool
+
 # The Raspberry Pi 5's PM watchdog alone (rpi4/rpi_wdog.c with the SoC as its
 # parameter), for the probes that run before there is a board layer for the
 # BCM2712 (tools/probes/rpi_5). Armed in the first PRE_KERNEL_1 hook: the

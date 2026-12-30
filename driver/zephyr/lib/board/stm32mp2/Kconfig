@@ -7,6 +7,7 @@ config YAKOGL_STM32MP2
 	bool "STM32MP257F-DK A35: early banner, hand-over record, PSCI reset at the end"
 	default y
 	depends on SOC_SERIES_STM32MP2X_A35
+	select YAKOGL_BOARD_OWN_EL1_PLAT_INIT
 	help
 	  The early banner (raw MP2:A/A1 lines on USART2 before the
 	  console), the hand-over record line (what the previous stage left:

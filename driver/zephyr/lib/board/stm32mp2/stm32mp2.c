@@ -59,6 +59,7 @@
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/util.h>
 
+#include "el1_align.h"
 #include "stm32mp2.h"
 
 #define USART2_NODE DT_NODELABEL(usart2)
@@ -188,6 +189,7 @@ void z_arm64_el1_plat_init(void)
 	volatile uint32_t *isr = (volatile uint32_t *)(uintptr_t)(USART2_PHYS + USART_ISR);
 	volatile uint32_t *tdr = (volatile uint32_t *)(uintptr_t)(USART2_PHYS + USART_TDR);
 
+	board_el1_allow_unaligned();
 	for (size_t i = 0; i < sizeof(a1) - 1; i++) {
 		for (uint32_t n = 0; n < TXE_POLL_LIMIT && !(*isr & USART_TXE); n++) {
 		}

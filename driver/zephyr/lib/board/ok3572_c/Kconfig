@@ -5,6 +5,7 @@
 
 config YAKOGL_OK3572_C
 	def_bool BOARD_OK3572_C
+	select YAKOGL_BOARD_OWN_EL1_PLAT_INIT
 	help
 	  WDT0 (the DesignWare APB watchdog at 0x2c0c0000) armed at the end
 	  of Zephyr's EL1 init, before every init hook, with a raw line on
