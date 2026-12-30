@@ -20,5 +20,7 @@ Draw steps (src/core/draw_steps.rs laps over the counted frames): 2000 timed dra
 | `GlAttribs` | 2.000 | 40.0% |
 | `GlState` | 1.500 | 30.0% |
 
+Buffer upload calls, us a frame: `GlMapBuffer` 50.000, `GlUnmapBuffer` 25.000, `GlBufferData` 100.000.
+
 Setup and first frame: 2.0 ms wall in GL and EGL calls; the top entry points: `glDrawElements` 2.0 ms (2 calls), `eglSwapBuffers` 0.0 ms (1 calls).
 

@@ -893,14 +893,15 @@ mod tests {
         CaseList::from_text(&py::read_text(&py::join(&repo_root(), "tools/cts/gles2-mustpass.txt")).unwrap())
     }
 
-    /// The library's draw steps (src/core/draw_steps.rs) are record.rs's
+    /// The library's draw steps (src/core/draw_steps.rs; its upload calls'
+    /// steps, after them, have no record number) are record.rs's
     /// CHECK_RUN_STEP_* from CHECK_RUN_STEP_GL_PROGRAM, in order and all of
     /// them: the cluster copies the library's totals into the record by
     /// number, so a step added or moved on one side only would be named
     /// as another step on the board.
     #[test]
     fn the_librarys_draw_steps_are_the_records() {
-        use yakogl::draw_steps::{Step, RECORD_STEP_BASE, STEPS};
+        use yakogl::draw_steps::{Step, DRAW_STEPS, RECORD_STEP_BASE};
         let pairs = [
             (Step::GlProgram, record::CHECK_RUN_STEP_GL_PROGRAM),
             (Step::GlUniforms, record::CHECK_RUN_STEP_GL_UNIFORMS),
@@ -916,8 +917,12 @@ mod tests {
             (Step::BackEmit, record::CHECK_RUN_STEP_BACK_EMIT),
         ];
         assert_eq!(RECORD_STEP_BASE, record::CHECK_RUN_STEP_GL_PROGRAM);
-        assert_eq!(pairs.len(), STEPS, "every library step is paired");
-        assert_eq!(record::CHECK_RUN_STEPS as usize, RECORD_STEP_BASE as usize + STEPS, "and no record step is left");
+        assert_eq!(pairs.len(), DRAW_STEPS, "every draw step is paired");
+        assert_eq!(
+            record::CHECK_RUN_STEPS as usize,
+            RECORD_STEP_BASE as usize + DRAW_STEPS,
+            "and no record step is left"
+        );
         for (s, c) in pairs {
             assert_eq!(s as u32 + RECORD_STEP_BASE, c, "{s:?}");
         }

@@ -351,7 +351,8 @@ static int l_gpu_read(struct osal_gpu_mem *mem, size_t off, void *dst, size_t n)
  * op they do not know to timing_query. */
 static struct {
 	struct osal_draw_stats total;
-	uint64_t scopes;   /* OSAL_QUERY_DRAW_STATS calls: one per timed scope */
+	uint64_t scopes;   /* the timed draws: reports of a scope that is no upload call */
+	bool reported;     /* any report, an upload call's too */
 	int noclk;         /* -1 until GM2_NOCLK is read */
 } dstat = { .noclk = -1 };
 
@@ -381,7 +382,9 @@ static int timing_query(uint32_t what, void *out, size_t out_sz)
 		for (unsigned int i = 0; i < OSAL_DRAW_STEPS; i++)
 			dstat.total.ns[i] += d->ns[i];
 		dstat.total.untimed += d->untimed;
-		dstat.scopes++;
+		if (!d->upload)
+			dstat.scopes++;
+		dstat.reported = true;
 		return 0;
 	}
 	default:
@@ -390,8 +393,8 @@ static int timing_query(uint32_t what, void *out, size_t out_sz)
 }
 
 /* The draw-step totals so far: ns per step, the laps the clock could not
- * time, the timed scopes reported. False when none was reported (no draw
- * yet; under GM2_NOCLK the scopes are still reported, all laps untimed). Not part of the OSAL interface: the host harness declares
+ * time, the timed draws reported. False when nothing was reported (no draw
+ * or upload yet; under GM2_NOCLK the scopes are still reported, all laps untimed). Not part of the OSAL interface: the host harness declares
  * it itself. Any pointer may be NULL. */
 bool osal_linux_draw_stats(uint64_t ns[OSAL_DRAW_STEPS], uint32_t *untimed, uint64_t *scopes);
 bool osal_linux_draw_stats(uint64_t ns[OSAL_DRAW_STEPS], uint32_t *untimed, uint64_t *scopes)
@@ -402,7 +405,7 @@ bool osal_linux_draw_stats(uint64_t ns[OSAL_DRAW_STEPS], uint32_t *untimed, uint
 		*untimed = dstat.total.untimed;
 	if (scopes)
 		*scopes = dstat.scopes;
-	return dstat.scopes != 0;
+	return dstat.reported;
 }
 
 static void l_cache_flush(void *cpu, size_t n) { (void)cpu; (void)n; }

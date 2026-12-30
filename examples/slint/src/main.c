@@ -511,7 +511,7 @@ static int glcalls_line(uint32_t frames, char *b, size_t bsz)
 }
 static const char *const step_names[OSAL_DRAW_STEPS] = {
 	"prog", "unif", "attr", "tex", "state", "berest", "beds", "betex", "beframe",
-	"beunif", "bevtx", "beemit"};
+	"beunif", "bevtx", "beemit", "map", "unmap", "bufdata"};
 static uint64_t st_prev[OSAL_DRAW_STEPS];
 static struct gc_render_perf gp_prev;
 static bool gp_have;

@@ -178,8 +178,9 @@ GM2_WRITE=0 GM2_PERF=1 GM2_FRAMES=20 GM2_ENTRIES='^(terrain|shadow|refract)$' \
   (`src/osal/linux.c`, every back end) adds them up and answers the clock the
   laps read. With `GM2_PROFILE=1`, `shim.c` prints one line a run, the totals
   between the first swap and swap `GM2_FRAMES`:
-  `gm2: draw-steps counted=<n> scopes=<draws> untimed=<laps> ns=<12 ns, in
-  Step order>`. `report.py` turns it into a *Draw steps* table in
+  `gm2: draw-steps counted=<n> scopes=<draws> untimed=<laps> ns=<15 ns, in
+  Step order>`. The last three are the buffer upload calls' (`GlMapBuffer`,
+  `GlUnmapBuffer`, `GlBufferData`); they are given apart, in us a frame. `report.py` turns it into a *Draw steps* table in
   `profile-<gpu>.md`: us a draw in each step and its share. A back end times
   its own steps only (the PowerVR has none beyond the GL core's five).
   `GM2_NOCLK=1` makes the OSAL refuse the clock, as a board without one: no
