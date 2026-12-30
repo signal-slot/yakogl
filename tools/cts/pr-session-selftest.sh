@@ -3,7 +3,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # pr-session-selftest.sh -- pr-session.sh's --dry-run output, refusals and
-# the slice directory it writes.
+# the slice directory it writes: slice.txt, the kept log's redaction and the
+# SPDX lines.
 # Host only: no board, no toolchain, no environment.
 # gate-row: row: tools   pr-session-selftest.sh (pr-session.sh --dry-run output and refusals)
 # gate-row: run: selftest_row tools/cts/pr-session-selftest.sh
@@ -178,6 +179,63 @@ for n in t regress bgndA-on A_b.2- deadbeef; do
 done
 "$S" --make-slice "$FD/log" 'a/b' "$sha" 2026-12-29 > /dev/null 2>&1 && fail "slice: a name with a slash was accepted"
 run 'a b' --knob on > /dev/null && fail "a name with a space was accepted"
+
+# the kept log and README (--keep-log, --write-readme: the script's own code).
+# Every value is made up; those a scan class would flag are joined here, so
+# this file does not carry them.
+K=$FD/keep
+mkdir -p "$K/slice"
+sn=Q7R8 && sn+=S9T1
+mac=02:11:22 && mac+=:33:44:55
+ip=10.20 && ip+=.30.40
+con=$K/console.txt
+{
+    echo '10:00:00 Model: Made-up Board, Serial# FAKE0001'
+    printf '10:00:01 Model: Made-up Board, Serial# %s\r\n' "$sn"
+    echo "10:00:02 serial#=$sn"
+    echo "10:00:03 eth0 $mac addr $ip on fake-board-host via fake-bridge"
+    echo "10:00:04 the 'Serial#' value"
+    echo '10:00:05 gl_test: case 175 refusehang: PASS'
+    echo '10:00:06 render freelists: 4 grow requests, 3 served, 1 unserved, 64 KiB taken on demand; GPU recoveries 0 (HWR counter 0)'
+    echo '10:00:07 firmware UPDATE_STATS: partial renders 1, out of memory 1, other'
+} > "$con"
+log=$K/slice/gltest.log
+env -i PATH="$PATH" BOARD_HOST=someone@fake-board-host BOARD_UART=fake-bridge:1 \
+    "$S" --keep-log "$con" "$log" 2026-12-30 || fail "keep-log failed"
+printf 'body line\n' | "$S" --write-readme "$K/slice" t 2026-12-30 || fail "write-readme failed"
+kept=$(cat "$log")
+has "$kept" 'Board, Serial# <serial>' "kept log: the banner"
+lacks "$kept" "FAKE0001|$sn" "kept log: a serial value"
+has "$kept" 'serial#=<serial>' "kept log: serial#="
+has "$kept" "the 'Serial#' value" "kept log: prose kept"
+has "$kept" 'eth0 02:00:00:00:00:00 addr 192[.]0[.]2[.]0 on <board-host> via <board-host>' "kept log: addresses and host"
+[ "$(wc -l < "$log")" = $(($(wc -l < "$con") + 2)) ] || fail "kept log: line count"
+[ "$(head -2 "$log")" = $'# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.' ] ||
+    fail "kept log: no SPDX lines at the top"
+[ "$(head -5 "$K/slice/README.md")" = $'<!-- SPDX-License-Identifier: Apache-2.0 -->\n<!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->\n# pr-t (2026-12-30)\n\nbody line' ] ||
+    fail "README: no SPDX lines, title and body at the top"
+"$S" --keep-log "$K/absent" "$K/absent.log" 2026-12-30 2> /dev/null && fail "keep-log of a missing console succeeded"
+[ ! -e "$K/absent.log" ] || fail "keep-log of a missing console left a log"
+# the parser reads the kept log as it read the console
+want=$(python3 -I "$HERE/pr-verdict.py" "$con" 175) || fail "pr-verdict on the console: $want"
+got=$(python3 -I "$HERE/pr-verdict.py" "$log" 175) || fail "pr-verdict on the kept log: $got"
+[ "$got" = "$want" ] || fail "pr-verdict differs on the kept log: $got"
+has "$got" 'pr-verdict: OK' "pr-verdict on the kept log"
+# the gate's own licence audit and redaction scan on the kept files; the raw
+# console beside them is the control that both do look
+audit() { python3 -I "$HERE/../license_audit.py" --root "$1" --no-git --fail-on missing-spdx 2>&1; }
+g() { git -C "$1" -c user.name=t -c user.email=t -c commit.gpgsign=false "${@:2}"; }
+scan() { # scan DIR: the scan's exit status on DIR's files (0 or 3 is clean)
+    g "$1" init -q && g "$1" add -A && g "$1" commit -q -m slice || return 2
+    (cd "$1" && python3 -I "$HERE/../release/redaction-scan.py" HEAD 2>&1)
+}
+mkdir -p "$K/raw" && cp "$con" "$K/raw/gltest.log"
+out=$(audit "$K/slice") || fail "licence audit on the slice: $out"
+audit "$K/raw" > /dev/null && fail "licence audit passed a log without SPDX lines"
+out=$(scan "$K/slice")
+case $? in 0 | 3) ;; *) fail "redaction scan on the slice: $out" ;; esac
+out=$(scan "$K/raw")
+[ $? = 1 ] && grep -q 'gltest[.]log:2 ' <<< "$out" || fail "redaction scan missed the raw serial: $out"
 
 if [ "$fails" = 0 ]; then
     echo "pr-session-selftest: ok"
