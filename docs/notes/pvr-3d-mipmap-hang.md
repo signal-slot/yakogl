@@ -727,6 +727,48 @@ without one), and no GPU recovery or watchdog line was printed.
 - Console-file timing: `back_after` in these slices includes the time the
   session took to relay the console, so no run time is claimed here.
 
+## 11. Board outcome at 71b4dafc (#1285)
+
+The whole-tree run of plan #349 ran rows 22-38 of
+`tools/cts/am62p-gles3-tree.txt` again on the Verdin AM62P from images built
+from `71b4dafc` (`71b4dafc6be4dae29a11442e2f8b8aceca7940bc`, the commit line of
+every slice). Settings: `uboot-mmc`, the GLES3 mustpass list, `RUN_BOUND=900`,
+`RETURN_BOUND=240`, console-file mode. No `DEQP_PVR_NATIVE_3D` was set: every
+console prints `deqp: pvr_native_3d=1`, the library's default. Verdicts and
+resets below are the `tools/board.sh` verdict lines in the slices' `README.md`.
+
+Slices: `tools/cts/log/2026-12-26-am62p-gles3-71b4dafc-rows22-26/`,
+`.../2026-12-26-am62p-gles3-71b4dafc-rows27-30/`,
+`.../2026-12-29-am62p-gles3-71b4dafc-rows31-34/`,
+`.../2026-12-29-am62p-gles3-71b4dafc-rows35-38/`.
+
+`lml` stands for `*_linear_mipmap_linear`.
+
+| row | image | content | verdict | resets |
+|---:|---|---|---|---:|
+| 22 | img23 | `3d.formats`, all but `lml` | done | 0 |
+| 23 | img24 | `r11f_g11f_b10f_lml` | done | 0 |
+| 24 | img25 | `rgb10_a2_lml` | done | 0 |
+| 25 | img26 | `rgb565_lml` | done | 0 |
+| 26 | img27 | `rgb5_a1_lml` | done | 0 |
+| 27 | img28 | `rgb9_e5_lml` | done | 0 |
+| 28 | img29 | `rgba4_lml` | done | 0 |
+| 29 | img30 | `rgba8_lml` | done | 0 |
+| 30 | img31 | `rgba8_snorm_lml` | done | 0 |
+| 31 | img32 | `srgb8_alpha8_lml` | done | 0 |
+| 32 | img33 | `srgb_r8_lml` | done | 0 |
+| 33 | img34 | `srgb_rg8_lml` | done | 0 |
+| 34 | img35 | `3d.sizes`, all but `lml` | done | 0 |
+| 35 | img36 | `128x32x64_lml` | done | 0 |
+| 36 | img37 | `32x64x16_lml` | done | 0 |
+| 37 | img38 | `3x7x5_lml` | done | 0 |
+| 38 | img39 | `4x8x8_lml` | done | 0 |
+
+- **Every image ended `verdict=done` with 0 resets**, which is what #1285 asks
+  for. Each console ends with a `deqp: summary` that reports no case without a
+  result, and no console shows a GPU recovery, a fence timeout or the RTI
+  watchdog running out.
+
 ## Appendix: scratch sources (not committed)
 
 ### `tests/zz_pvr3d_scratch.rs` (the host repro of section 2)
