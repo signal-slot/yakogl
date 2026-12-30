@@ -374,7 +374,8 @@ pub struct DphyRow {
 /// clock lane and 3/5/4 for HS there; mainline's samsung-dsim.c
 /// (`phy_mipi_dphy_get_default_config_for_hsclk` rounded to nearest byte
 /// clocks) 2/4, 2/12/9/3, 2/5/5. NXP's table follows neither rule, so the
-/// row is taken as it stands, for the one rate the panel needs.
+/// row is taken as it stands. It is the 360 row of [`NXP_LN14LPP_V1P2`], from
+/// which [`IMX8MN`] takes the row of every lane rate, not the panel's alone.
 pub const NXP_LN14LPP_360: DphyRow = DphyRow {
     mbps: 360,
     timing: Timing {
@@ -618,9 +619,13 @@ pub const IMX8MN: Variant =
 /// (`bit_clk`), then in MHz to nearest; the table, descending, is searched
 /// with the kernel's `bsearch` and `dphy_timing_default_cmp` (a row within 5
 /// MHz matches; sec_mipi_dsim.h:83-100), so a key exactly 5 MHz from two rows
-/// gets the one the search probes first, as there. No row (an empty table, or
-/// a rate outside 75-2105 MHz) gets [`dphy_timing::compute`]'s minimums. A
-/// row is taken only for a rate inside the PHY's range.
+/// gets the one the search probes first, as there.
+///
+/// A rate outside [`dphy_timing::RATE_MIN`]..=[`dphy_timing::RATE_MAX`]
+/// (80-1500 Mbit/s) is refused with `-EINVAL` before the table is searched.
+/// An accepted rate with no row gets [`dphy_timing::compute`]'s minimums: that
+/// is every rate for an empty table ([`IMX8MP`]), and none for
+/// [`NXP_LN14LPP_V1P2`], whose rows match keys of 75-2105 MHz.
 ///
 /// Not taken over: NXP's halving of the key for 1280x720@60 on two lanes
 /// (sec-dsim.c:1019-1033), a fine tuning for that one mode.
