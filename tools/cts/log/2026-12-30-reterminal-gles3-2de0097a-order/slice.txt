@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-reterminal-gles3-2de0097a-order: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=gles3
+commit=2de0097a08b1dc766417768e6ebafb9286cb435e
+date=2026-12-30
+result=cases
+listed=all
+scope=dEQP-GLES3 shaders.discard, shaders.fragdepth, multisample *alpha_to_coverage and *sample_coverage*, fragment_out, and the *_vertex cases of shaders.arrays, conditionals, functions, return and struct (README.md), for issue #33909; not rows of a tree file; measured on the reTerminal (CM4), not on the Raspberry Pi 4

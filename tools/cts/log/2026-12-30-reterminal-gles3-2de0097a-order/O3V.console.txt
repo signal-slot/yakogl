@@ -1,0 +1,2402 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES3 image O3V at 2de0097a: the console of the run (README.md)
+18:54:36  27.96 [sdcard] pieeprom.upd not found
+18:54:36  27.97 [sdcard] recover4.elf not found
+18:54:36  27.01 [sdcard] recovery.elf not found
+18:54:36  27.45 Read start4.elf bytes  2299008 hnd 0x64fb
+18:54:36  27.48 Read fixup4.dat bytes     5496 hnd 0x257
+18:54:36  27.51 0x00c03140 0x00000000 0x00001fff
+18:54:36  27.55 MEM GPU: 76 ARM: 948 TOTAL: 1024
+18:54:36  27.10 Starting start4.elf @ 0xfec00200 partition 0
+18:54:36  27.33 PCI0 reset
+18:54:36  27.83 +
+18:54:36 
+18:54:36 MESS:00:00:28.083960:0: arasan: arasan_emmc_open
+18:54:36 MESS:00:00:28.085622:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+18:54:36 MESS:00:00:28.205862:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+18:54:36 MESS:00:00:28.218732:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+18:54:36 MESS:00:00:28.269561:0: boot-part: 0 fs-type: 0
+18:54:36 MESS:00:00:28.270973:0: boot-part: 0 fs-type: 3
+18:54:36 MESS:00:00:28.275351:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+18:54:37 MESS:00:00:28.442114:0: brfs: File read: /mfs/sd/tryboot.txt
+18:54:37 MESS:00:00:28.444940:0: brfs: File read: 164 bytes
+18:54:37 MESS:00:00:28.529802:0: HDMI1:EDID error reading EDID block 0 attempt 0
+18:54:37 MESS:00:00:28.534310:0: HDMI1:EDID giving up on reading EDID block 0
+18:54:37 MESS:00:00:28.540270:0: brfs: File read: /mfs/sd/tryboot.txt
+18:54:37 MESS:00:00:28.545014:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+18:54:37 MESS:00:00:28.551978:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+18:54:37 MESS:00:00:29.021557:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+18:54:37 MESS:00:00:29.027197:0: *** Restart logging
+18:54:37 MESS:00:00:29.029842:0: brfs: File read: 164 bytes
+18:54:37 MESS:00:00:29.100185:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+18:54:37 MESS:00:00:29.105209:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+18:54:37 MESS:00:00:29.119570:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+18:54:37 MESS:00:00:29.127609:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+18:54:37 MESS:00:00:29.131421:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+18:54:37 MESS:00:00:29.140178:0: HDMI0: hdmi_pixel_encoding: 300000000
+18:54:37 MESS:00:00:29.145669:0: HDMI1: hdmi_pixel_encoding: 300000000
+18:54:37 MESS:00:00:29.162687:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+18:54:37 MESS:00:00:29.177986:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+18:54:37 MESS:00:00:29.181282:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+18:54:37 MESS:00:00:29.222560:0: brfs: File read: 56810 bytes
+18:54:37 MESS:00:00:29.239781:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+18:54:37 MESS:00:00:29.305174:0: brfs: File read: 5887 bytes
+18:54:37 MESS:00:00:29.307754:0: brfs: File read: /mfs/sd/tryboot.txt
+18:54:38 MESS:00:00:29.357407:0: brfs: File read: 164 bytes
+18:54:38 MESS:00:00:29.361128:0: brfs: File read: /mfs/sd/cmdline.txt
+18:54:38 MESS:00:00:29.364583:0: Read command line from file 'cmdline.txt':
+18:54:38 MESS:00:00:29.370418:0: 'console=serial0,115200 console=tty1 root=PARTUUID=<partuuid> rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+18:54:38 MESS:00:00:29.520123:0: brfs: File read: 195 bytes
+18:54:41 MESS:00:00:32.365029:0: brfs: File read: /mfs/sd/yakogl-O3V.bin
+18:54:41 MESS:00:00:32.367843:0: Loaded 'yakogl-O3V.bin' to 0x200000 size 0x104d4a0
+18:54:41 MESS:00:00:32.374455:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+18:54:41 MESS:00:00:32.383235:0: uart: Set PL011 baud rate to 103448.300000 Hz
+18:54:41 MESS:00:00:32.389756:0: uart: Baud rate change done...
+18:54:41 MESS:00:00:32.391778:0:board: watchdog armed
+18:54:41 *** Booting Zephyr OS build af17c0c8aa2a ***
+18:54:41 I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+18:54:41 v3d_deqp: build 2de0097a0
+18:54:41 board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+18:54:41 v3d_deqp: the record at 210 s after boot at the latest
+18:54:41 V3D clock 250000000 -> 500000000 Hz (0)
+18:54:41 deqp: case filter 'dEQP-GLES3.functional.shaders.arrays.*_vertex,dEQP-GLES3.functional.shaders.conditionals.*_vertex,dEQP-GLES3.functional.shaders.functions.*_vertex,dEQP-GLES3.functional.shaders.return.*_vertex,dEQP-GLES3.functional.shaders.struct.*_vertex'
+18:54:41 Writing test log into deqp.qpa
+18:54:41 dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+18:54:41   target implementation = 'YakoGL-Zephyr'
+18:54:41 I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+18:54:41 I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+18:54:41 osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+18:54:41 osal(v3d): UIFCFG 0x00000045
+18:54:41 osal(v3d): ready: carve-out 48 MiB at phys 0x27f7000, GPU VA 0x181000..0x3100000
+18:54:41 yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+18:54:41 yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+18:54:41 yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+18:54:41 yakogl/v3d: clear program built: 400 bytes of code
+18:54:41 
+18:54:41 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_float_highp_float_vertex'..
+18:54:41 osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201085 ca 0x201085 ra 0x0 qba 0x201000 qea 0x201085 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+18:54:41 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_float_highp_float_vertex
+18:54:41 v3d_deqp: case #0 P 185ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_float_highp_float_vertex
+18:54:41   Pass (Pass)
+18:54:41 
+18:54:41 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_float_lowp_float_vertex'..
+18:54:41 yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+18:54:41 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_float_lowp_float_vertex
+18:54:41 v3d_deqp: case #1 P 54ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_float_lowp_float_vertex
+18:54:41   Pass (Pass)
+18:54:41 
+18:54:41 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_float_mediump_float_vertex'..
+18:54:41 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_float_mediump_float_vertex
+18:54:41 v3d_deqp: case #2 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_float_mediump_float_vertex
+18:54:41   Pass (Pass)
+18:54:41 
+18:54:41 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_int_highp_int_vertex'..
+18:54:41 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_int_highp_int_vertex
+18:54:41 v3d_deqp: case #3 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_int_highp_int_vertex
+18:54:41   Pass (Pass)
+18:54:41 
+18:54:41 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_int_lowp_int_vertex'..
+18:54:41 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_int_lowp_int_vertex
+18:54:41 v3d_deqp: case #4 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_int_lowp_int_vertex
+18:54:41   Pass (Pass)
+18:54:41 
+18:54:41 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_int_mediump_int_vertex'..
+18:54:41 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_int_mediump_int_vertex
+18:54:41 v3d_deqp: case #5 P 38ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_int_mediump_int_vertex
+18:54:41   Pass (Pass)
+18:54:41 
+18:54:41 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec2_highp_ivec2_vertex'..
+18:54:41 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec2_highp_ivec2_vertex
+18:54:41 v3d_deqp: case #6 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec2_highp_ivec2_vertex
+18:54:41   Pass (Pass)
+18:54:41 
+18:54:41 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec2_lowp_ivec2_vertex'..
+18:54:41 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec2_lowp_ivec2_vertex
+18:54:41 v3d_deqp: case #7 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec2_lowp_ivec2_vertex
+18:54:41   Pass (Pass)
+18:54:41 
+18:54:41 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec2_mediump_ivec2_vertex'..
+18:54:41 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec2_mediump_ivec2_vertex
+18:54:41 v3d_deqp: case #8 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec2_mediump_ivec2_vertex
+18:54:41   Pass (Pass)
+18:54:41 
+18:54:41 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec3_highp_ivec3_vertex'..
+18:54:41 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec3_highp_ivec3_vertex
+18:54:41 v3d_deqp: case #9 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec3_highp_ivec3_vertex
+18:54:41   Pass (Pass)
+18:54:41 
+18:54:41 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec3_lowp_ivec3_vertex'..
+18:54:41 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec3_lowp_ivec3_vertex
+18:54:41 v3d_deqp: case #10 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec3_lowp_ivec3_vertex
+18:54:41   Pass (Pass)
+18:54:41 
+18:54:41 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec3_mediump_ivec3_vertex'..
+18:54:41 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec3_mediump_ivec3_vertex
+18:54:41 v3d_deqp: case #11 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec3_mediump_ivec3_vertex
+18:54:41   Pass (Pass)
+18:54:41 
+18:54:41 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec4_highp_ivec4_vertex'..
+18:54:41 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec4_highp_ivec4_vertex
+18:54:41 v3d_deqp: case #12 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec4_highp_ivec4_vertex
+18:54:41   Pass (Pass)
+18:54:41 
+18:54:41 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec4_lowp_ivec4_vertex'..
+18:54:41 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec4_lowp_ivec4_vertex
+18:54:41 v3d_deqp: case #13 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec4_lowp_ivec4_vertex
+18:54:41   Pass (Pass)
+18:54:41 
+18:54:41 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec4_mediump_ivec4_vertex'..
+18:54:41 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec4_mediump_ivec4_vertex
+18:54:41 v3d_deqp: case #14 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_ivec4_mediump_ivec4_vertex
+18:54:41   Pass (Pass)
+18:54:41 
+18:54:41 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat2_highp_mat2_vertex'..
+18:54:41 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat2_highp_mat2_vertex
+18:54:41 v3d_deqp: case #15 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat2_highp_mat2_vertex
+18:54:41   Pass (Pass)
+18:54:41 
+18:54:41 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat2_lowp_mat2_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat2_lowp_mat2_vertex
+18:54:42 v3d_deqp: case #16 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat2_lowp_mat2_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat2_mediump_mat2_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat2_mediump_mat2_vertex
+18:54:42 v3d_deqp: case #17 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat2_mediump_mat2_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat3_highp_mat3_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat3_highp_mat3_vertex
+18:54:42 v3d_deqp: case #18 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat3_highp_mat3_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat3_lowp_mat3_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat3_lowp_mat3_vertex
+18:54:42 v3d_deqp: case #19 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat3_lowp_mat3_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat3_mediump_mat3_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat3_mediump_mat3_vertex
+18:54:42 v3d_deqp: case #20 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat3_mediump_mat3_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat4_highp_mat4_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat4_highp_mat4_vertex
+18:54:42 v3d_deqp: case #21 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat4_highp_mat4_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat4_lowp_mat4_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat4_lowp_mat4_vertex
+18:54:42 v3d_deqp: case #22 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat4_lowp_mat4_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat4_mediump_mat4_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat4_mediump_mat4_vertex
+18:54:42 v3d_deqp: case #23 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_mat4_mediump_mat4_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uint_highp_uint_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uint_highp_uint_vertex
+18:54:42 v3d_deqp: case #24 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uint_highp_uint_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uint_lowp_uint_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uint_lowp_uint_vertex
+18:54:42 v3d_deqp: case #25 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uint_lowp_uint_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uint_mediump_uint_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uint_mediump_uint_vertex
+18:54:42 v3d_deqp: case #26 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uint_mediump_uint_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec2_highp_uvec2_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec2_highp_uvec2_vertex
+18:54:42 v3d_deqp: case #27 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec2_highp_uvec2_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec2_lowp_uvec2_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec2_lowp_uvec2_vertex
+18:54:42 v3d_deqp: case #28 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec2_lowp_uvec2_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec2_mediump_uvec2_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec2_mediump_uvec2_vertex
+18:54:42 v3d_deqp: case #29 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec2_mediump_uvec2_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec3_highp_uvec3_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec3_highp_uvec3_vertex
+18:54:42 v3d_deqp: case #30 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec3_highp_uvec3_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec3_lowp_uvec3_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec3_lowp_uvec3_vertex
+18:54:42 v3d_deqp: case #31 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec3_lowp_uvec3_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec3_mediump_uvec3_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec3_mediump_uvec3_vertex
+18:54:42 v3d_deqp: case #32 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec3_mediump_uvec3_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec4_highp_uvec4_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec4_highp_uvec4_vertex
+18:54:42 v3d_deqp: case #33 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec4_highp_uvec4_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec4_lowp_uvec4_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec4_lowp_uvec4_vertex
+18:54:42 v3d_deqp: case #34 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec4_lowp_uvec4_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec4_mediump_uvec4_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec4_mediump_uvec4_vertex
+18:54:42 v3d_deqp: case #35 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_uvec4_mediump_uvec4_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec2_highp_vec2_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec2_highp_vec2_vertex
+18:54:42 v3d_deqp: case #36 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec2_highp_vec2_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec2_lowp_vec2_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec2_lowp_vec2_vertex
+18:54:42 v3d_deqp: case #37 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec2_lowp_vec2_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec2_mediump_vec2_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec2_mediump_vec2_vertex
+18:54:42 v3d_deqp: case #38 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec2_mediump_vec2_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec3_highp_vec3_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec3_highp_vec3_vertex
+18:54:42 v3d_deqp: case #39 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec3_highp_vec3_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec3_lowp_vec3_vertex'..
+18:54:42 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec3_lowp_vec3_vertex
+18:54:42 v3d_deqp: case #40 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec3_lowp_vec3_vertex
+18:54:42   Pass (Pass)
+18:54:42 
+18:54:42 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec3_mediump_vec3_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec3_mediump_vec3_vertex
+18:54:43 v3d_deqp: case #41 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec3_mediump_vec3_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec4_highp_vec4_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec4_highp_vec4_vertex
+18:54:43 v3d_deqp: case #42 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec4_highp_vec4_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec4_lowp_vec4_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec4_lowp_vec4_vertex
+18:54:43 v3d_deqp: case #43 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec4_lowp_vec4_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec4_mediump_vec4_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec4_mediump_vec4_vertex
+18:54:43 v3d_deqp: case #44 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_highp_vec4_mediump_vec4_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_float_lowp_float_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_float_lowp_float_vertex
+18:54:43 v3d_deqp: case #45 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_float_lowp_float_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_int_lowp_int_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_int_lowp_int_vertex
+18:54:43 v3d_deqp: case #46 P 38ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_int_lowp_int_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_ivec2_lowp_ivec2_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_ivec2_lowp_ivec2_vertex
+18:54:43 v3d_deqp: case #47 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_ivec2_lowp_ivec2_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_ivec3_lowp_ivec3_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_ivec3_lowp_ivec3_vertex
+18:54:43 v3d_deqp: case #48 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_ivec3_lowp_ivec3_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_ivec4_lowp_ivec4_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_ivec4_lowp_ivec4_vertex
+18:54:43 v3d_deqp: case #49 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_ivec4_lowp_ivec4_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_mat2_lowp_mat2_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_mat2_lowp_mat2_vertex
+18:54:43 v3d_deqp: case #50 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_mat2_lowp_mat2_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_mat3_lowp_mat3_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_mat3_lowp_mat3_vertex
+18:54:43 v3d_deqp: case #51 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_mat3_lowp_mat3_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_mat4_lowp_mat4_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_mat4_lowp_mat4_vertex
+18:54:43 v3d_deqp: case #52 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_mat4_lowp_mat4_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_uint_lowp_uint_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_uint_lowp_uint_vertex
+18:54:43 v3d_deqp: case #53 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_uint_lowp_uint_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_uvec2_lowp_uvec2_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_uvec2_lowp_uvec2_vertex
+18:54:43 v3d_deqp: case #54 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_uvec2_lowp_uvec2_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_uvec3_lowp_uvec3_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_uvec3_lowp_uvec3_vertex
+18:54:43 v3d_deqp: case #55 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_uvec3_lowp_uvec3_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_uvec4_lowp_uvec4_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_uvec4_lowp_uvec4_vertex
+18:54:43 v3d_deqp: case #56 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_uvec4_lowp_uvec4_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_vec2_lowp_vec2_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_vec2_lowp_vec2_vertex
+18:54:43 v3d_deqp: case #57 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_vec2_lowp_vec2_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_vec3_lowp_vec3_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_vec3_lowp_vec3_vertex
+18:54:43 v3d_deqp: case #58 P 38ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_vec3_lowp_vec3_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_vec4_lowp_vec4_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_vec4_lowp_vec4_vertex
+18:54:43 v3d_deqp: case #59 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_lowp_vec4_lowp_vec4_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_float_lowp_float_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_float_lowp_float_vertex
+18:54:43 v3d_deqp: case #60 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_float_lowp_float_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_float_mediump_float_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_float_mediump_float_vertex
+18:54:43 v3d_deqp: case #61 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_float_mediump_float_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_int_lowp_int_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_int_lowp_int_vertex
+18:54:43 v3d_deqp: case #62 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_int_lowp_int_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_int_mediump_int_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_int_mediump_int_vertex
+18:54:43 v3d_deqp: case #63 P 39ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_int_mediump_int_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_ivec2_lowp_ivec2_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_ivec2_lowp_ivec2_vertex
+18:54:43 v3d_deqp: case #64 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_ivec2_lowp_ivec2_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_ivec2_mediump_ivec2_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_ivec2_mediump_ivec2_vertex
+18:54:43 v3d_deqp: case #65 P 41ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_ivec2_mediump_ivec2_vertex
+18:54:43   Pass (Pass)
+18:54:43 
+18:54:43 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_ivec3_lowp_ivec3_vertex'..
+18:54:43 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_ivec3_lowp_ivec3_vertex
+18:54:43 v3d_deqp: case #66 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_ivec3_lowp_ivec3_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_ivec3_mediump_ivec3_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_ivec3_mediump_ivec3_vertex
+18:54:44 v3d_deqp: case #67 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_ivec3_mediump_ivec3_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_ivec4_lowp_ivec4_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_ivec4_lowp_ivec4_vertex
+18:54:44 v3d_deqp: case #68 P 41ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_ivec4_lowp_ivec4_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_ivec4_mediump_ivec4_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_ivec4_mediump_ivec4_vertex
+18:54:44 v3d_deqp: case #69 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_ivec4_mediump_ivec4_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_mat2_lowp_mat2_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_mat2_lowp_mat2_vertex
+18:54:44 v3d_deqp: case #70 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_mat2_lowp_mat2_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_mat2_mediump_mat2_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_mat2_mediump_mat2_vertex
+18:54:44 v3d_deqp: case #71 P 41ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_mat2_mediump_mat2_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_mat3_lowp_mat3_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_mat3_lowp_mat3_vertex
+18:54:44 v3d_deqp: case #72 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_mat3_lowp_mat3_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_mat3_mediump_mat3_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_mat3_mediump_mat3_vertex
+18:54:44 v3d_deqp: case #73 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_mat3_mediump_mat3_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_mat4_lowp_mat4_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_mat4_lowp_mat4_vertex
+18:54:44 v3d_deqp: case #74 P 41ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_mat4_lowp_mat4_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_mat4_mediump_mat4_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_mat4_mediump_mat4_vertex
+18:54:44 v3d_deqp: case #75 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_mat4_mediump_mat4_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uint_lowp_uint_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uint_lowp_uint_vertex
+18:54:44 v3d_deqp: case #76 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uint_lowp_uint_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uint_mediump_uint_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uint_mediump_uint_vertex
+18:54:44 v3d_deqp: case #77 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uint_mediump_uint_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uvec2_lowp_uvec2_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uvec2_lowp_uvec2_vertex
+18:54:44 v3d_deqp: case #78 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uvec2_lowp_uvec2_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uvec2_mediump_uvec2_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uvec2_mediump_uvec2_vertex
+18:54:44 v3d_deqp: case #79 P 41ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uvec2_mediump_uvec2_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uvec3_lowp_uvec3_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uvec3_lowp_uvec3_vertex
+18:54:44 v3d_deqp: case #80 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uvec3_lowp_uvec3_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uvec3_mediump_uvec3_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uvec3_mediump_uvec3_vertex
+18:54:44 v3d_deqp: case #81 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uvec3_mediump_uvec3_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uvec4_lowp_uvec4_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uvec4_lowp_uvec4_vertex
+18:54:44 v3d_deqp: case #82 P 41ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uvec4_lowp_uvec4_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uvec4_mediump_uvec4_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uvec4_mediump_uvec4_vertex
+18:54:44 v3d_deqp: case #83 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_uvec4_mediump_uvec4_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_vec2_lowp_vec2_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_vec2_lowp_vec2_vertex
+18:54:44 v3d_deqp: case #84 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_vec2_lowp_vec2_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_vec2_mediump_vec2_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_vec2_mediump_vec2_vertex
+18:54:44 v3d_deqp: case #85 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_vec2_mediump_vec2_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_vec3_lowp_vec3_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_vec3_lowp_vec3_vertex
+18:54:44 v3d_deqp: case #86 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_vec3_lowp_vec3_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_vec3_mediump_vec3_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_vec3_mediump_vec3_vertex
+18:54:44 v3d_deqp: case #87 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_vec3_mediump_vec3_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_vec4_lowp_vec4_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_vec4_lowp_vec4_vertex
+18:54:44 v3d_deqp: case #88 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_vec4_lowp_vec4_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_vec4_mediump_vec4_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_vec4_mediump_vec4_vertex
+18:54:44 v3d_deqp: case #89 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.compare.equal_mediump_vec4_mediump_vec4_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.complex_expression.and_short_circuits_vertex'..
+18:54:44 deqp: Pass dEQP-GLES3.functional.shaders.arrays.complex_expression.and_short_circuits_vertex
+18:54:44 v3d_deqp: case #90 P 41ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.complex_expression.and_short_circuits_vertex
+18:54:44   Pass (Pass)
+18:54:44 
+18:54:44 Test case 'dEQP-GLES3.functional.shaders.arrays.complex_expression.or_short_circuits_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.complex_expression.or_short_circuits_vertex
+18:54:45 v3d_deqp: case #91 P 40ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.complex_expression.or_short_circuits_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.complex_expression.sequence_side_effects_affecting_compared_array_content_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.complex_expression.sequence_side_effects_affecting_compared_array_content_vertex
+18:54:45 v3d_deqp: case #92 P 46ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.complex_expression.sequence_side_effects_affecting_compared_array_content_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.complex_expression.ternary_only_evaluates_one_operand_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.complex_expression.ternary_only_evaluates_one_operand_vertex
+18:54:45 v3d_deqp: case #93 P 47ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.complex_expression.ternary_only_evaluates_one_operand_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.constructor.bool3_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.constructor.bool3_vertex
+18:54:45 v3d_deqp: case #94 P 50ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.constructor.bool3_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.constructor.bool4_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.constructor.bool4_vertex
+18:54:45 v3d_deqp: case #95 P 56ms k2/10 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.constructor.bool4_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.constructor.bool_mat3_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.constructor.bool_mat3_vertex
+18:54:45 v3d_deqp: case #96 P 49ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.constructor.bool_mat3_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.constructor.bool_vec3_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.constructor.bool_vec3_vertex
+18:54:45 v3d_deqp: case #97 P 49ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.constructor.bool_vec3_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.constructor.float3_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.constructor.float3_vertex
+18:54:45 v3d_deqp: case #98 P 40ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.constructor.float3_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.constructor.float4_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.constructor.float4_vertex
+18:54:45 v3d_deqp: case #99 P 40ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.constructor.float4_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.constructor.float_mat3_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.constructor.float_mat3_vertex
+18:54:45 v3d_deqp: case #100 P 40ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.constructor.float_mat3_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.constructor.float_vec3_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.constructor.float_vec3_vertex
+18:54:45 v3d_deqp: case #101 P 41ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.constructor.float_vec3_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.constructor.int3_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.constructor.int3_vertex
+18:54:45 v3d_deqp: case #102 P 41ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.constructor.int3_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.constructor.int4_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.constructor.int4_vertex
+18:54:45 v3d_deqp: case #103 P 42ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.constructor.int4_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.constructor.int_mat3_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.constructor.int_mat3_vertex
+18:54:45 v3d_deqp: case #104 P 41ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.constructor.int_mat3_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.constructor.int_vec3_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.constructor.int_vec3_vertex
+18:54:45 v3d_deqp: case #105 P 41ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.constructor.int_vec3_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.constructor.struct3_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.constructor.struct3_vertex
+18:54:45 v3d_deqp: case #106 P 40ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.constructor.struct3_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.constructor.struct4_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.constructor.struct4_vertex
+18:54:45 v3d_deqp: case #107 P 42ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.constructor.struct4_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.declaration.constant_expression_array_access_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.declaration.constant_expression_array_access_vertex
+18:54:45 v3d_deqp: case #108 P 44ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.declaration.constant_expression_array_access_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.declaration.constant_expression_array_size_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.declaration.constant_expression_array_size_vertex
+18:54:45 v3d_deqp: case #109 P 40ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.declaration.constant_expression_array_size_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.declaration.dynamic_expression_array_access_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.declaration.dynamic_expression_array_access_vertex
+18:54:45 v3d_deqp: case #110 P 59ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.declaration.dynamic_expression_array_access_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_bool_bvec3_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_bool_bvec3_vertex
+18:54:45 v3d_deqp: case #111 P 53ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_bool_bvec3_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_bool_mat3_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_bool_mat3_vertex
+18:54:45 v3d_deqp: case #112 P 53ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_bool_mat3_vertex
+18:54:45   Pass (Pass)
+18:54:45 
+18:54:45 Test case 'dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_bool_vertex'..
+18:54:45 deqp: Pass dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_bool_vertex
+18:54:46 v3d_deqp: case #113 P 52ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_bool_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_float_mat3_vertex'..
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_float_mat3_vertex
+18:54:46 v3d_deqp: case #114 P 43ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_float_mat3_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_float_vec3_vertex'..
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_float_vec3_vertex
+18:54:46 v3d_deqp: case #115 P 44ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_float_vec3_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_float_vertex'..
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_float_vertex
+18:54:46 v3d_deqp: case #116 P 44ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_float_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_int_ivec3_vertex'..
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_int_ivec3_vertex
+18:54:46 v3d_deqp: case #117 P 44ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_int_ivec3_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_int_mat3_vertex'..
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_int_mat3_vertex
+18:54:46 v3d_deqp: case #118 P 45ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_int_mat3_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_int_vertex'..
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_int_vertex
+18:54:46 v3d_deqp: case #119 P 44ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_int_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_struct_vertex'..
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_struct_vertex
+18:54:46 v3d_deqp: case #120 P 43ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.declaration.implicit_size_struct_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.declaration.multiple_declarations_single_statement_explicit_vertex'..
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.declaration.multiple_declarations_single_statement_explicit_vertex
+18:54:46 v3d_deqp: case #121 P 47ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.declaration.multiple_declarations_single_statement_explicit_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.declaration.multiple_declarations_single_statement_implicit_vertex'..
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.declaration.multiple_declarations_single_statement_implicit_vertex
+18:54:46 v3d_deqp: case #122 P 50ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.declaration.multiple_declarations_single_statement_implicit_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.invalid.constructor_c_style1_vertex'..
+18:54:46 yakogl-refusal: form=1
+18:54:46 glCompileShader(3): 0:9: 'float' : unexpected keyword in an expression [vertex stage, 170 bytes]
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.invalid.constructor_c_style1_vertex
+18:54:46 v3d_deqp: case #123 P 41ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.invalid.constructor_c_style1_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.invalid.constructor_c_style2_vertex'..
+18:54:46 glCompileShader(3): 0:8: '{' : expected an expression [vertex stage, 155 bytes]
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.invalid.constructor_c_style2_vertex
+18:54:46 v3d_deqp: case #124 P 35ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.invalid.constructor_c_style2_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.invalid.constructor_c_style3_vertex'..
+18:54:46 glCompileShader(3): 0:8: 'float' : unexpected keyword in an expression [vertex stage, 163 bytes]
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.invalid.constructor_c_style3_vertex
+18:54:46 v3d_deqp: case #125 P 36ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.invalid.constructor_c_style3_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.invalid.constructor_c_style4_vertex'..
+18:54:46 glCompileShader(3): 0:8: '{' : expected an expression [vertex stage, 155 bytes]
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.invalid.constructor_c_style4_vertex
+18:54:46 v3d_deqp: case #126 P 35ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.invalid.constructor_c_style4_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.invalid.dynamic_expression_array_size_vertex'..
+18:54:46 glCompileShader(3): 0:9: 'array' : an array size must be a constant expression [vertex stage, 153 bytes]
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.invalid.dynamic_expression_array_size_vertex
+18:54:46 v3d_deqp: case #127 P 38ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.invalid.dynamic_expression_array_size_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.invalid.empty_declaration_with_var_name_vertex'..
+18:54:46 glCompileShader(3): 0:8: 'a' : an array without a size needs an initializer [vertex stage, 131 bytes]
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.invalid.empty_declaration_with_var_name_vertex
+18:54:46 v3d_deqp: case #128 P 39ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.invalid.empty_declaration_with_var_name_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.invalid.empty_declaration_without_var_name_vertex'..
+18:54:46 glCompileShader(3): 0:8: ';' : expected a name [vertex stage, 129 bytes]
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.invalid.empty_declaration_without_var_name_vertex
+18:54:46 v3d_deqp: case #129 P 38ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.invalid.empty_declaration_without_var_name_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.invalid.multidimensional_array1_vertex'..
+18:54:46 glCompileShader(3): 0:8: '[' : an array of arrays is not allowed [vertex stage, 137 bytes]
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.invalid.multidimensional_array1_vertex
+18:54:46 v3d_deqp: case #130 P 37ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.invalid.multidimensional_array1_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.invalid.multidimensional_array2_vertex'..
+18:54:46 glCompileShader(3): 0:8: ';' : an array of arrays is not allowed [vertex stage, 137 bytes]
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.invalid.multidimensional_array2_vertex
+18:54:46 v3d_deqp: case #131 P 36ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.invalid.multidimensional_array2_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.invalid.multidimensional_array_in_uniform_block_vertex'..
+18:54:46 glCompileShader(3): 0:7: '[' : an array of arrays is not allowed [vertex stage, 158 bytes]
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.invalid.multidimensional_array_in_uniform_block_vertex
+18:54:46 v3d_deqp: case #132 P 40ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.invalid.multidimensional_array_in_uniform_block_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.invalid.multidimensional_uniform_array_vertex'..
+18:54:46 glCompileShader(3): 0:5: '[' : an array of arrays is not allowed [vertex stage, 141 bytes]
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.invalid.multidimensional_uniform_array_vertex
+18:54:46 v3d_deqp: case #133 P 38ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.invalid.multidimensional_uniform_array_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.length.bool_vertex'..
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.length.bool_vertex
+18:54:46 v3d_deqp: case #134 P 39ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.length.bool_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.length.float_vertex'..
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.length.float_vertex
+18:54:46 v3d_deqp: case #135 P 36ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.length.float_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.length.int_vertex'..
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.length.int_vertex
+18:54:46 v3d_deqp: case #136 P 36ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.length.int_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.length.struct_vertex'..
+18:54:46 deqp: Pass dEQP-GLES3.functional.shaders.arrays.length.struct_vertex
+18:54:46 v3d_deqp: case #137 P 37ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.length.struct_vertex
+18:54:46   Pass (Pass)
+18:54:46 
+18:54:46 Test case 'dEQP-GLES3.functional.shaders.arrays.return.bool_mat3_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.arrays.return.bool_mat3_vertex
+18:54:47 v3d_deqp: case #138 P 49ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.return.bool_mat3_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.arrays.return.bool_vec3_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.arrays.return.bool_vec3_vertex
+18:54:47 v3d_deqp: case #139 P 47ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.return.bool_vec3_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.arrays.return.bool_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.arrays.return.bool_vertex
+18:54:47 v3d_deqp: case #140 P 46ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.return.bool_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.arrays.return.float_mat3_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.arrays.return.float_mat3_vertex
+18:54:47 v3d_deqp: case #141 P 39ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.return.float_mat3_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.arrays.return.float_vec3_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.arrays.return.float_vec3_vertex
+18:54:47 v3d_deqp: case #142 P 39ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.return.float_vec3_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.arrays.return.float_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.arrays.return.float_vertex
+18:54:47 v3d_deqp: case #143 P 39ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.return.float_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.arrays.return.int_mat3_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.arrays.return.int_mat3_vertex
+18:54:47 v3d_deqp: case #144 P 40ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.return.int_mat3_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.arrays.return.int_vec3_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.arrays.return.int_vec3_vertex
+18:54:47 v3d_deqp: case #145 P 39ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.return.int_vec3_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.arrays.return.int_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.arrays.return.int_vertex
+18:54:47 v3d_deqp: case #146 P 39ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.return.int_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.arrays.return.struct_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.arrays.return.struct_vertex
+18:54:47 v3d_deqp: case #147 P 38ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.return.struct_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.bool_mat3_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.bool_mat3_vertex
+18:54:47 v3d_deqp: case #148 P 51ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.bool_mat3_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.bool_vec3_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.bool_vec3_vertex
+18:54:47 v3d_deqp: case #149 P 50ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.bool_vec3_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.bool_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.bool_vertex
+18:54:47 v3d_deqp: case #150 P 50ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.bool_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.float_mat3_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.float_mat3_vertex
+18:54:47 v3d_deqp: case #151 P 41ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.float_mat3_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.float_vec3_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.float_vec3_vertex
+18:54:47 v3d_deqp: case #152 P 42ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.float_vec3_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.float_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.float_vertex
+18:54:47 v3d_deqp: case #153 P 41ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.float_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.int_mat3_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.int_mat3_vertex
+18:54:47 v3d_deqp: case #154 P 43ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.int_mat3_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.int_vec3_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.int_vec3_vertex
+18:54:47 v3d_deqp: case #155 P 42ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.int_vec3_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.int_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.int_vertex
+18:54:47 v3d_deqp: case #156 P 42ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.int_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.struct_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.struct_vertex
+18:54:47 v3d_deqp: case #157 P 41ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.arrays.unnamed_parameter.struct_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.conditionals.if.complex_condition_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.conditionals.if.complex_condition_vertex
+18:54:47 v3d_deqp: case #158 P 44ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.conditionals.if.complex_condition_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.conditionals.if.compound_statement_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.conditionals.if.compound_statement_vertex
+18:54:47 v3d_deqp: case #159 P 41ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.conditionals.if.compound_statement_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.conditionals.if.if_else_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.conditionals.if.if_else_vertex
+18:54:47 v3d_deqp: case #160 P 38ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.conditionals.if.if_else_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:47 Test case 'dEQP-GLES3.functional.shaders.conditionals.if.if_elseif_else_vertex'..
+18:54:47 deqp: Pass dEQP-GLES3.functional.shaders.conditionals.if.if_elseif_else_vertex
+18:54:47 v3d_deqp: case #161 P 38ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.conditionals.if.if_elseif_else_vertex
+18:54:47   Pass (Pass)
+18:54:47 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.conditionals.if.if_elseif_vertex'..
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.conditionals.if.if_elseif_vertex
+18:54:48 v3d_deqp: case #162 P 38ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.conditionals.if.if_elseif_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.conditionals.if.mixed_if_elseif_else_vertex'..
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.conditionals.if.mixed_if_elseif_else_vertex
+18:54:48 v3d_deqp: case #163 P 39ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.conditionals.if.mixed_if_elseif_else_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.conditionals.if.sequence_condition_vertex'..
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.conditionals.if.sequence_condition_vertex
+18:54:48 v3d_deqp: case #164 P 42ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.conditionals.if.sequence_condition_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.conditionals.if.sequence_statements_vertex'..
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.conditionals.if.sequence_statements_vertex
+18:54:48 v3d_deqp: case #165 P 41ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.conditionals.if.sequence_statements_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.conditionals.if.single_statement_vertex'..
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.conditionals.if.single_statement_vertex
+18:54:48 v3d_deqp: case #166 P 39ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.conditionals.if.single_statement_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.conditionals.invalid_if.float_condition_vertex'..
+18:54:48 glCompileShader(3): 0:0: '' : a condition must be a bool [vertex stage, 133 bytes]
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.conditionals.invalid_if.float_condition_vertex
+18:54:48 v3d_deqp: case #167 P 35ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.conditionals.invalid_if.float_condition_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.conditionals.invalid_if.float_one_condition_vertex'..
+18:54:48 glCompileShader(3): 0:0: '' : a condition must be a bool [vertex stage, 133 bytes]
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.conditionals.invalid_if.float_one_condition_vertex
+18:54:48 v3d_deqp: case #168 P 37ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.conditionals.invalid_if.float_one_condition_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.conditionals.invalid_if.float_zero_condition_vertex'..
+18:54:48 glCompileShader(3): 0:0: '' : a condition must be a bool [vertex stage, 133 bytes]
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.conditionals.invalid_if.float_zero_condition_vertex
+18:54:48 v3d_deqp: case #169 P 37ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.conditionals.invalid_if.float_zero_condition_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.conditionals.invalid_if.int_condition_vertex'..
+18:54:48 glCompileShader(3): 0:0: '' : a condition must be a bool [vertex stage, 131 bytes]
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.conditionals.invalid_if.int_condition_vertex
+18:54:48 v3d_deqp: case #170 P 36ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.conditionals.invalid_if.int_condition_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.conditionals.invalid_if.int_one_condition_vertex'..
+18:54:48 glCompileShader(3): 0:0: '' : a condition must be a bool [vertex stage, 131 bytes]
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.conditionals.invalid_if.int_one_condition_vertex
+18:54:48 v3d_deqp: case #171 P 36ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.conditionals.invalid_if.int_one_condition_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.conditionals.invalid_if.int_uniform_condition_vertex'..
+18:54:48 glCompileShader(3): 0:0: '' : a condition must be a bool [vertex stage, 171 bytes]
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.conditionals.invalid_if.int_uniform_condition_vertex
+18:54:48 v3d_deqp: case #172 P 37ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.conditionals.invalid_if.int_uniform_condition_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.conditionals.invalid_if.int_zero_condition_vertex'..
+18:54:48 glCompileShader(3): 0:0: '' : a condition must be a bool [vertex stage, 131 bytes]
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.conditionals.invalid_if.int_zero_condition_vertex
+18:54:48 v3d_deqp: case #173 P 37ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.conditionals.invalid_if.int_zero_condition_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.conditionals.invalid_if.missing_parenthesis_vertex'..
+18:54:48 glCompileShader(3): 0:7: 'true' : expected '(' after 'if' [vertex stage, 132 bytes]
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.conditionals.invalid_if.missing_parenthesis_vertex
+18:54:48 v3d_deqp: case #174 P 37ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.conditionals.invalid_if.missing_parenthesis_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.conditionals.invalid_if.sampler_condition_vertex'..
+18:54:48 glCompileShader(3): 0:0: '' : a condition must be a bool [vertex stage, 154 bytes]
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.conditionals.invalid_if.sampler_condition_vertex
+18:54:48 v3d_deqp: case #175 P 37ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.conditionals.invalid_if.sampler_condition_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.conditionals.invalid_if.unclosed_parenthesis_vertex'..
+18:54:48 glCompileShader(3): 0:8: 'gl_Position' : expected ')' [vertex stage, 133 bytes]
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.conditionals.invalid_if.unclosed_parenthesis_vertex
+18:54:48 v3d_deqp: case #176 P 36ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.conditionals.invalid_if.unclosed_parenthesis_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.functions.array_arguments.copy_global_in_on_call_vertex'..
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.functions.array_arguments.copy_global_in_on_call_vertex
+18:54:48 v3d_deqp: case #177 P 62ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.functions.array_arguments.copy_global_in_on_call_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.functions.array_arguments.copy_global_inout_on_call_vertex'..
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.functions.array_arguments.copy_global_inout_on_call_vertex
+18:54:48 v3d_deqp: case #178 P 65ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.functions.array_arguments.copy_global_inout_on_call_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.functions.array_arguments.copy_local_in_on_call_vertex'..
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.functions.array_arguments.copy_local_in_on_call_vertex
+18:54:48 v3d_deqp: case #179 P 52ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.functions.array_arguments.copy_local_in_on_call_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.functions.array_arguments.copy_local_inout_on_call_vertex'..
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.functions.array_arguments.copy_local_inout_on_call_vertex
+18:54:48 v3d_deqp: case #180 P 64ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.functions.array_arguments.copy_local_inout_on_call_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.functions.array_arguments.global_in_bool_vertex'..
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.functions.array_arguments.global_in_bool_vertex
+18:54:48 v3d_deqp: case #181 P 60ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.functions.array_arguments.global_in_bool_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.functions.array_arguments.global_in_float_vertex'..
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.functions.array_arguments.global_in_float_vertex
+18:54:48 v3d_deqp: case #182 P 46ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.functions.array_arguments.global_in_float_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.functions.array_arguments.global_in_int_vertex'..
+18:54:48 deqp: Pass dEQP-GLES3.functional.shaders.functions.array_arguments.global_in_int_vertex
+18:54:48 v3d_deqp: case #183 P 48ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.functions.array_arguments.global_in_int_vertex
+18:54:48   Pass (Pass)
+18:54:48 
+18:54:48 Test case 'dEQP-GLES3.functional.shaders.functions.array_arguments.local_in_bool_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.array_arguments.local_in_bool_vertex
+18:54:49 v3d_deqp: case #184 P 59ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.functions.array_arguments.local_in_bool_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.array_arguments.local_in_float_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.array_arguments.local_in_float_vertex
+18:54:49 v3d_deqp: case #185 P 46ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.functions.array_arguments.local_in_float_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.array_arguments.local_in_int_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.array_arguments.local_in_int_vertex
+18:54:49 v3d_deqp: case #186 P 47ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.functions.array_arguments.local_in_int_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.array_arguments.test_helpers_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.array_arguments.test_helpers_vertex
+18:54:49 v3d_deqp: case #187 P 44ms k2/11 c20140/20153 r0 dEQP-GLES3.functional.shaders.functions.array_arguments.test_helpers_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.control_flow.mixed_return_break_continue_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.control_flow.mixed_return_break_continue_vertex
+18:54:49 v3d_deqp: case #188 P 58ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.control_flow.mixed_return_break_continue_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.control_flow.return_after_break_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.control_flow.return_after_break_vertex
+18:54:49 v3d_deqp: case #189 P 47ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.control_flow.return_after_break_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.control_flow.return_after_continue_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.control_flow.return_after_continue_vertex
+18:54:49 v3d_deqp: case #190 P 47ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.control_flow.return_after_continue_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.control_flow.return_after_loop_sequence_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.control_flow.return_after_loop_sequence_vertex
+18:54:49 v3d_deqp: case #191 P 52ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.control_flow.return_after_loop_sequence_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.control_flow.return_after_loop_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.control_flow.return_after_loop_vertex
+18:54:49 v3d_deqp: case #192 P 41ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.control_flow.return_after_loop_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.control_flow.return_in_else_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.control_flow.return_in_else_vertex
+18:54:49 v3d_deqp: case #193 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.control_flow.return_in_else_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.control_flow.return_in_if_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.control_flow.return_in_if_vertex
+18:54:49 v3d_deqp: case #194 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.control_flow.return_in_if_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.control_flow.return_in_loop_if_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.control_flow.return_in_loop_if_vertex
+18:54:49 v3d_deqp: case #195 P 49ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.control_flow.return_in_loop_if_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.control_flow.return_in_loop_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.control_flow.return_in_loop_vertex
+18:54:49 v3d_deqp: case #196 P 45ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.control_flow.return_in_loop_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.control_flow.return_in_nested_loop_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.control_flow.return_in_nested_loop_vertex
+18:54:49 v3d_deqp: case #197 P 46ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.control_flow.return_in_nested_loop_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.control_flow.simple_return_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.control_flow.simple_return_vertex
+18:54:49 v3d_deqp: case #198 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.control_flow.simple_return_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.bool_bool_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.bool_bool_vertex
+18:54:49 v3d_deqp: case #199 P 38ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.bool_bool_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.bool_bvec2_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.bool_bvec2_vertex
+18:54:49 v3d_deqp: case #200 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.bool_bvec2_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.bool_bvec3_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.bool_bvec3_vertex
+18:54:49 v3d_deqp: case #201 P 42ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.bool_bvec3_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.bool_bvec4_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.bool_bvec4_vertex
+18:54:49 v3d_deqp: case #202 P 47ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.bool_bvec4_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.float_float_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.float_float_vertex
+18:54:49 v3d_deqp: case #203 P 38ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.float_float_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.float_mat2_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.float_mat2_vertex
+18:54:49 v3d_deqp: case #204 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.float_mat2_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.float_mat3_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.float_mat3_vertex
+18:54:49 v3d_deqp: case #205 P 41ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.float_mat3_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.float_mat4_vertex'..
+18:54:49 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.float_mat4_vertex
+18:54:49 v3d_deqp: case #206 P 47ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.float_mat4_vertex
+18:54:49   Pass (Pass)
+18:54:49 
+18:54:49 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.float_struct_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.float_struct_vertex
+18:54:50 v3d_deqp: case #207 P 38ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.float_struct_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.float_vec2_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.float_vec2_vertex
+18:54:50 v3d_deqp: case #208 P 38ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.float_vec2_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.float_vec3_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.float_vec3_vertex
+18:54:50 v3d_deqp: case #209 P 38ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.float_vec3_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.float_vec4_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.float_vec4_vertex
+18:54:50 v3d_deqp: case #210 P 38ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.float_vec4_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.int_int_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.int_int_vertex
+18:54:50 v3d_deqp: case #211 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.int_int_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.int_ivec2_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.int_ivec2_vertex
+18:54:50 v3d_deqp: case #212 P 38ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.int_ivec2_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.int_ivec3_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.int_ivec3_vertex
+18:54:50 v3d_deqp: case #213 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.int_ivec3_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.int_ivec4_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.int_ivec4_vertex
+18:54:50 v3d_deqp: case #214 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.int_ivec4_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.mat2_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.mat2_vertex
+18:54:50 v3d_deqp: case #215 P 42ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.mat2_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.mat2x3_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.mat2x3_vertex
+18:54:50 v3d_deqp: case #216 P 45ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.mat2x3_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.mat2x4_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.mat2x4_vertex
+18:54:50 v3d_deqp: case #217 P 49ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.mat2x4_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.mat3_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.mat3_vertex
+18:54:50 v3d_deqp: case #218 P 52ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.mat3_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.mat3x2_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.mat3x2_vertex
+18:54:50 v3d_deqp: case #219 P 45ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.mat3x2_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.mat3x4_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.mat3x4_vertex
+18:54:50 v3d_deqp: case #220 P 58ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.mat3x4_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.mat4_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.mat4_vertex
+18:54:50 v3d_deqp: case #221 P 69ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.mat4_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.mat4x2_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.mat4x2_vertex
+18:54:50 v3d_deqp: case #222 P 49ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.mat4x2_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.mat4x3_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.mat4x3_vertex
+18:54:50 v3d_deqp: case #223 P 57ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.mat4x3_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.struct_nested_struct_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.struct_nested_struct_vertex
+18:54:50 v3d_deqp: case #224 P 41ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.struct_nested_struct_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.struct_struct_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.struct_struct_vertex
+18:54:50 v3d_deqp: case #225 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.struct_struct_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.uint_uint_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.uint_uint_vertex
+18:54:50 v3d_deqp: case #226 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.uint_uint_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.uint_uvec2_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.uint_uvec2_vertex
+18:54:50 v3d_deqp: case #227 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.uint_uvec2_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.uint_uvec3_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.uint_uvec3_vertex
+18:54:50 v3d_deqp: case #228 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.uint_uvec3_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:50 Test case 'dEQP-GLES3.functional.shaders.functions.datatypes.uint_uvec4_vertex'..
+18:54:50 deqp: Pass dEQP-GLES3.functional.shaders.functions.datatypes.uint_uvec4_vertex
+18:54:50 v3d_deqp: case #229 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.datatypes.uint_uvec4_vertex
+18:54:50   Pass (Pass)
+18:54:50 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.declarations.basic_arg_vertex'..
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.declarations.basic_arg_vertex
+18:54:51 v3d_deqp: case #230 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.declarations.basic_arg_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.declarations.basic_vertex'..
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.declarations.basic_vertex
+18:54:51 v3d_deqp: case #231 P 38ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.declarations.basic_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.declarations.declare_after_define_vertex'..
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.declarations.declare_after_define_vertex
+18:54:51 v3d_deqp: case #232 P 41ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.declarations.declare_after_define_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.declarations.default_vs_explicit_precision_vertex'..
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.declarations.default_vs_explicit_precision_vertex
+18:54:51 v3d_deqp: case #233 P 43ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.declarations.default_vs_explicit_precision_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.declarations.define_after_use_vertex'..
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.declarations.define_after_use_vertex
+18:54:51 v3d_deqp: case #234 P 41ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.declarations.define_after_use_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.declarations.double_declare_vertex'..
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.declarations.double_declare_vertex
+18:54:51 v3d_deqp: case #235 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.declarations.double_declare_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.declarations.in_vs_no_in_vertex'..
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.declarations.in_vs_no_in_vertex
+18:54:51 v3d_deqp: case #236 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.declarations.in_vs_no_in_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.declarations.void_vs_no_void_vertex'..
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.declarations.void_vs_no_void_vertex
+18:54:51 v3d_deqp: case #237 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.declarations.void_vs_no_void_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.argument_basetype_mismatch_vertex'..
+18:54:51 glCompileShader(3): 0:0: 'f' : this argument is not the parameter's type [vertex stage, 179 bytes]
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.argument_basetype_mismatch_vertex
+18:54:51 v3d_deqp: case #238 P 38ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.argument_basetype_mismatch_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.argument_in_inout_overload_vertex'..
+18:54:51 glCompileShader(3): 0:10: 'f' : cannot be overloaded on a parameter's in/out qualifier [vertex stage, 189 bytes]
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.argument_in_inout_overload_vertex
+18:54:51 v3d_deqp: case #239 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.argument_in_inout_overload_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.argument_in_out_overload_vertex'..
+18:54:51 glCompileShader(3): 0:10: 'f' : cannot be overloaded on a parameter's in/out qualifier [vertex stage, 188 bytes]
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.argument_in_out_overload_vertex
+18:54:51 v3d_deqp: case #240 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.argument_in_out_overload_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.argument_out_inout_overload_vertex'..
+18:54:51 glCompileShader(3): 0:11: 'f' : cannot be overloaded on a parameter's in/out qualifier [vertex stage, 204 bytes]
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.argument_out_inout_overload_vertex
+18:54:51 v3d_deqp: case #241 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.argument_out_inout_overload_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.argument_precision_overload_vertex'..
+18:54:51 glCompileShader(3): 0:11: 'f' : cannot be overloaded on a parameter's precision [vertex stage, 211 bytes]
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.argument_precision_overload_vertex
+18:54:51 v3d_deqp: case #242 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.argument_precision_overload_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.argument_scalar_vector_mismatch_vertex'..
+18:54:51 glCompileShader(3): 0:0: 'f' : this argument is not the parameter's type [vertex stage, 157 bytes]
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.argument_scalar_vector_mismatch_vertex
+18:54:51 v3d_deqp: case #243 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.argument_scalar_vector_mismatch_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.argument_vector_size_mismatch_vertex'..
+18:54:51 glCompileShader(3): 0:0: 'f' : this argument is not the parameter's type [vertex stage, 163 bytes]
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.argument_vector_size_mismatch_vertex
+18:54:51 v3d_deqp: case #244 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.argument_vector_size_mismatch_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.array_size_from_const_arg_vertex'..
+18:54:51 glCompileShader(3): 0:9: 'arr' : an array size must be a constant expression [vertex stage, 223 bytes]
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.array_size_from_const_arg_vertex
+18:54:51 v3d_deqp: case #245 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.array_size_from_const_arg_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.basic_recursion_vertex'..
+18:54:51 glCompileShader(3): 0:11: 'fib' : this call nests too deeply to inline [vertex stage, 233 bytes]
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.basic_recursion_vertex
+18:54:51 v3d_deqp: case #246 P 37ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.basic_recursion_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.break_in_body_vertex'..
+18:54:51 glCompileShader(3): 0:0: 'break' : 'break' outside a loop or a switch [vertex stage, 147 bytes]
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.break_in_body_vertex
+18:54:51 v3d_deqp: case #247 P 35ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.break_in_body_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.call_before_definition_vertex'..
+18:54:51 glCompileShader(3): 0:0: 'func' : this function is called before it is declared [vertex stage, 159 bytes]
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.call_before_definition_vertex
+18:54:51 v3d_deqp: case #248 P 37ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.call_before_definition_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.call_mismatch_argument_array_size_vertex'..
+18:54:51 glCompileShader(3): 0:0: 'func' : no declaration of this function takes these arguments [vertex stage, 204 bytes]
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.call_mismatch_argument_array_size_vertex
+18:54:51 v3d_deqp: case #249 P 41ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.call_mismatch_argument_array_size_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.const_overload_vertex'..
+18:54:51 glCompileShader(3): 0:10: 'f' : cannot be overloaded on a parameter's const qualifier [vertex stage, 172 bytes]
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.const_overload_vertex
+18:54:51 v3d_deqp: case #250 P 38ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.const_overload_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.continue_in_body_vertex'..
+18:54:51 glCompileShader(3): 0:0: 'continue' : 'continue' outside a loop [vertex stage, 150 bytes]
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.continue_in_body_vertex
+18:54:51 v3d_deqp: case #251 P 35ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.continue_in_body_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.duplicate_function_vertex'..
+18:54:51 glCompileShader(3): 0:12: 'func' : this function is already defined [vertex stage, 187 bytes]
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.duplicate_function_vertex
+18:54:51 v3d_deqp: case #252 P 36ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.duplicate_function_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.dynamic_conditional_recursion_vertex'..
+18:54:51 glCompileShader(3): 0:15: 'funcB' : this call nests too deeply to inline [vertex stage, 358 bytes]
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.dynamic_conditional_recursion_vertex
+18:54:51 v3d_deqp: case #253 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.dynamic_conditional_recursion_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.dynamic_loop_recursion_vertex'..
+18:54:51 glCompileShader(3): 0:17: 'funcB' : this call nests too deeply to inline [vertex stage, 421 bytes]
+18:54:51 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.dynamic_loop_recursion_vertex
+18:54:51 v3d_deqp: case #254 P 38ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.dynamic_loop_recursion_vertex
+18:54:51   Pass (Pass)
+18:54:51 
+18:54:51 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.dynamic_switch_recursion_vertex'..
+18:54:51 glCompileShader(3): 0:17: 'funcB' : this call nests too deeply to inline [vertex stage, 455 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.dynamic_switch_recursion_vertex
+18:54:52 v3d_deqp: case #255 P 38ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.dynamic_switch_recursion_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.extra_arguments_vertex'..
+18:54:52 glCompileShader(3): 0:0: 'func' : wrong number of arguments for this function [vertex stage, 163 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.extra_arguments_vertex
+18:54:52 v3d_deqp: case #256 P 37ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.extra_arguments_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.in_local_vertex'..
+18:54:52 glCompileShader(3): 0:8: 'in' : unexpected keyword in an expression [vertex stage, 158 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.in_local_vertex
+18:54:52 v3d_deqp: case #257 P 34ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.in_local_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.in_return_type_vertex'..
+18:54:52 glCompileShader(3): 0:6: 'func' : a function cannot have that qualifier [vertex stage, 174 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.in_return_type_vertex
+18:54:52 v3d_deqp: case #258 P 35ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.in_return_type_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.init_const_local_from_const_arg_vertex'..
+18:54:52 glCompileShader(3): 0:9: 'b' : a const needs a constant expression to initialize it [vertex stage, 212 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.init_const_local_from_const_arg_vertex
+18:54:52 v3d_deqp: case #259 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.init_const_local_from_const_arg_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.inout_local_vertex'..
+18:54:52 glCompileShader(3): 0:8: 'inout' : unexpected keyword in an expression [vertex stage, 161 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.inout_local_vertex
+18:54:52 v3d_deqp: case #260 P 37ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.inout_local_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.inout_return_type_vertex'..
+18:54:52 glCompileShader(3): 0:6: 'inout' : expected a type [vertex stage, 177 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.inout_return_type_vertex
+18:54:52 v3d_deqp: case #261 P 33ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.inout_return_type_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.local_function_definition_vertex'..
+18:54:52 glCompileShader(3): 0:8: 'func' : a function can be declared only at global scope (section 6.1) [vertex stage, 176 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.local_function_definition_vertex
+18:54:52 v3d_deqp: case #262 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.local_function_definition_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.local_function_prototype_vertex'..
+18:54:52 glCompileShader(3): 0:8: 'func' : a function can be declared only at global scope (section 6.1) [vertex stage, 145 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.local_function_prototype_vertex
+18:54:52 v3d_deqp: case #263 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.local_function_prototype_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.main_has_arguments_vertex'..
+18:54:52 glCompileShader(3): 0:6: 'main' : 'main' takes no parameters [vertex stage, 125 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.main_has_arguments_vertex
+18:54:52 v3d_deqp: case #264 P 36ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.main_has_arguments_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.main_invalid_return_type_vertex'..
+18:54:52 glCompileShader(3): 0:6: 'main' : 'main' must return void [vertex stage, 119 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.main_invalid_return_type_vertex
+18:54:52 v3d_deqp: case #265 P 37ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.main_invalid_return_type_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.main_missing_return_type_vertex'..
+18:54:52 glCompileShader(3): 0:6: 'main' : expected a type [vertex stage, 113 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.main_missing_return_type_vertex
+18:54:52 v3d_deqp: case #266 P 36ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.main_missing_return_type_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.missing_argument_type_vertex'..
+18:54:52 glCompileShader(3): 0:6: 'f' : expected a type [vertex stage, 140 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.missing_argument_type_vertex
+18:54:52 v3d_deqp: case #267 P 35ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.missing_argument_type_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.missing_arguments_vertex'..
+18:54:52 glCompileShader(3): 0:0: 'func' : wrong number of arguments for this function [vertex stage, 155 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.missing_arguments_vertex
+18:54:52 v3d_deqp: case #268 P 37ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.missing_arguments_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.missing_return_type_vertex'..
+18:54:52 glCompileShader(3): 0:6: 'func' : expected a type [vertex stage, 162 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.missing_return_type_vertex
+18:54:52 v3d_deqp: case #269 P 35ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.missing_return_type_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.modify_const_arg_vertex'..
+18:54:52 glCompileShader(3): 0:0: '=' : cannot assign to this expression [vertex stage, 202 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.modify_const_arg_vertex
+18:54:52 v3d_deqp: case #270 P 35ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.modify_const_arg_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.name_type_conflict_vertex'..
+18:54:52 glCompileShader(3): 0:8: 'float' : expected a name [vertex stage, 184 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.name_type_conflict_vertex
+18:54:52 v3d_deqp: case #271 P 34ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.name_type_conflict_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.out_local_vertex'..
+18:54:52 glCompileShader(3): 0:8: 'in' : unexpected keyword in an expression [vertex stage, 158 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.out_local_vertex
+18:54:52 v3d_deqp: case #272 P 35ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.out_local_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.out_return_type_vertex'..
+18:54:52 glCompileShader(3): 0:6: 'func' : a function cannot have that qualifier [vertex stage, 175 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.out_return_type_vertex
+18:54:52 v3d_deqp: case #273 P 35ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.out_return_type_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.overload_builtin_function_vertex'..
+18:54:52 glCompileShader(3): 0:0: 'x' : this argument is not the parameter's type [vertex stage, 173 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.overload_builtin_function_vertex
+18:54:52 v3d_deqp: case #274 P 38ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.overload_builtin_function_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.prototype_mismatch_argument_array_const_vertex'..
+18:54:52 glCompileShader(3): 0:7: 'f' : cannot be overloaded on a parameter's const qualifier [vertex stage, 174 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.prototype_mismatch_argument_array_const_vertex
+18:54:52 v3d_deqp: case #275 P 41ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.prototype_mismatch_argument_array_const_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.prototype_mismatch_argument_const_vertex'..
+18:54:52 glCompileShader(3): 0:7: 'f' : cannot be overloaded on a parameter's const qualifier [vertex stage, 168 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.prototype_mismatch_argument_const_vertex
+18:54:52 v3d_deqp: case #276 P 43ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.prototype_mismatch_argument_const_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.prototype_mismatch_array_inout_vertex'..
+18:54:52 glCompileShader(3): 0:7: 'f' : cannot be overloaded on a parameter's in/out qualifier [vertex stage, 172 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.prototype_mismatch_array_inout_vertex
+18:54:52 v3d_deqp: case #277 P 41ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.prototype_mismatch_array_inout_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.prototype_mismatch_return_type_vertex'..
+18:54:52 glCompileShader(3): 0:13: 'func' : cannot be overloaded on the return type [vertex stage, 180 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.prototype_mismatch_return_type_vertex
+18:54:52 v3d_deqp: case #278 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.prototype_mismatch_return_type_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.prototype_unspecified_array_size_vertex'..
+18:54:52 glCompileShader(3): 0:6: ')' : an array parameter must be sized [vertex stage, 141 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.prototype_unspecified_array_size_vertex
+18:54:52 v3d_deqp: case #279 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.prototype_unspecified_array_size_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.redefine_builtin_function_vertex'..
+18:54:52 glCompileShader(3): 0:6: 'sin' : this signature belongs to a built-in, which cannot be redefined [vertex stage, 164 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.redefine_builtin_function_vertex
+18:54:52 v3d_deqp: case #280 P 41ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.redefine_builtin_function_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.return_type_const_overload_vertex'..
+18:54:52 glCompileShader(3): 0:11: 'func' : a function cannot have that qualifier [vertex stage, 204 bytes]
+18:54:52 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.return_type_const_overload_vertex
+18:54:52 v3d_deqp: case #281 P 38ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.return_type_const_overload_vertex
+18:54:52   Pass (Pass)
+18:54:52 
+18:54:52 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.return_type_overload_vertex'..
+18:54:53 glCompileShader(3): 0:11: 'func' : cannot be overloaded on the return type [vertex stage, 201 bytes]
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.return_type_overload_vertex
+18:54:53 v3d_deqp: case #282 P 38ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.return_type_overload_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.return_type_precision_overload_vertex'..
+18:54:53 glCompileShader(3): 0:11: 'func' : cannot be overloaded on the return precision [vertex stage, 211 bytes]
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.return_type_precision_overload_vertex
+18:54:53 v3d_deqp: case #283 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.return_type_precision_overload_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.return_value_from_void_function_vertex'..
+18:54:53 glCompileShader(3): 0:0: 'return' : a void function cannot return a value [vertex stage, 152 bytes]
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.return_value_from_void_function_vertex
+18:54:53 v3d_deqp: case #284 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.return_value_from_void_function_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.return_without_value_vertex'..
+18:54:53 glCompileShader(3): 0:0: 'return' : this function must return a value [vertex stage, 172 bytes]
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.return_without_value_vertex
+18:54:53 v3d_deqp: case #285 P 38ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.return_without_value_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.simple_tail_recursion_vertex'..
+18:54:53 glCompileShader(3): 0:11: 'rec' : this call nests too deeply to inline [vertex stage, 222 bytes]
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.simple_tail_recursion_vertex
+18:54:53 v3d_deqp: case #286 P 37ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.simple_tail_recursion_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.uniform_argument_vertex'..
+18:54:53 glCompileShader(3): 0:6: 'uniform' : expected a type [vertex stage, 150 bytes]
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.uniform_argument_vertex
+18:54:53 v3d_deqp: case #287 P 35ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.uniform_argument_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.uniform_local_vertex'..
+18:54:53 glCompileShader(3): 0:8: 'u' : a local variable may only be qualified 'const' [vertex stage, 163 bytes]
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.uniform_local_vertex
+18:54:53 v3d_deqp: case #288 P 36ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.uniform_local_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.uniform_return_type_vertex'..
+18:54:53 glCompileShader(3): 0:6: 'func' : a function cannot have that qualifier [vertex stage, 167 bytes]
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.uniform_return_type_vertex
+18:54:53 v3d_deqp: case #289 P 36ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.uniform_return_type_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.use_const_arg_as_array_size_vertex'..
+18:54:53 glCompileShader(3): 0:8: 'f' : an array size must be a constant expression [vertex stage, 201 bytes]
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.use_const_arg_as_array_size_vertex
+18:54:53 v3d_deqp: case #290 P 38ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.use_const_arg_as_array_size_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.use_const_arg_in_const_expr_vertex'..
+18:54:53 glCompileShader(3): 0:8: 'z' : a const needs a constant expression to initialize it [vertex stage, 196 bytes]
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.use_const_arg_in_const_expr_vertex
+18:54:53 v3d_deqp: case #291 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.use_const_arg_in_const_expr_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.write_const_arg_vertex'..
+18:54:53 glCompileShader(3): 0:0: '=' : cannot assign to this expression [vertex stage, 163 bytes]
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.write_const_arg_vertex
+18:54:53 v3d_deqp: case #292 P 36ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.write_const_arg_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.invalid.write_const_array_arg_vertex'..
+18:54:53 glCompileShader(3): 0:0: '=' : cannot assign to this expression [vertex stage, 169 bytes]
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.invalid.write_const_array_arg_vertex
+18:54:53 v3d_deqp: case #293 P 36ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.invalid.write_const_array_arg_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.misc.argument_eval_order_1_vertex'..
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.misc.argument_eval_order_1_vertex
+18:54:53 v3d_deqp: case #294 P 43ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.misc.argument_eval_order_1_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.misc.argument_eval_order_2_vertex'..
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.misc.argument_eval_order_2_vertex
+18:54:53 v3d_deqp: case #295 P 43ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.misc.argument_eval_order_2_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.misc.multi_arg_float_vertex'..
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.misc.multi_arg_float_vertex
+18:54:53 v3d_deqp: case #296 P 41ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.misc.multi_arg_float_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.misc.multi_arg_int_vertex'..
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.misc.multi_arg_int_vertex
+18:54:53 v3d_deqp: case #297 P 41ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.misc.multi_arg_int_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.overloading.array_size_vertex'..
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.overloading.array_size_vertex
+18:54:53 v3d_deqp: case #298 P 36ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.overloading.array_size_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.overloading.user_func_arg_basic_types_vertex'..
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.overloading.user_func_arg_basic_types_vertex
+18:54:53 v3d_deqp: case #299 P 42ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.overloading.user_func_arg_basic_types_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.overloading.user_func_arg_bool_types_vertex'..
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.overloading.user_func_arg_bool_types_vertex
+18:54:53 v3d_deqp: case #300 P 43ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.overloading.user_func_arg_bool_types_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.overloading.user_func_arg_complex_types_vertex'..
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.overloading.user_func_arg_complex_types_vertex
+18:54:53 v3d_deqp: case #301 P 44ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.overloading.user_func_arg_complex_types_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.overloading.user_func_arg_float_types_vertex'..
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.overloading.user_func_arg_float_types_vertex
+18:54:53 v3d_deqp: case #302 P 43ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.overloading.user_func_arg_float_types_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.overloading.user_func_arg_int_types_vertex'..
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.overloading.user_func_arg_int_types_vertex
+18:54:53 v3d_deqp: case #303 P 44ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.overloading.user_func_arg_int_types_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.overloading.user_func_arg_type_simple_vertex'..
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.overloading.user_func_arg_type_simple_vertex
+18:54:53 v3d_deqp: case #304 P 42ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.overloading.user_func_arg_type_simple_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.overloading.user_func_arguments_vertex'..
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.overloading.user_func_arguments_vertex
+18:54:53 v3d_deqp: case #305 P 42ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.overloading.user_func_arguments_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.const_bool_vertex'..
+18:54:53 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.const_bool_vertex
+18:54:53 v3d_deqp: case #306 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.const_bool_vertex
+18:54:53   Pass (Pass)
+18:54:53 
+18:54:53 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.const_float_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.const_float_vertex
+18:54:54 v3d_deqp: case #307 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.const_float_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.const_in_float_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.const_in_float_vertex
+18:54:54 v3d_deqp: case #308 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.const_in_float_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.const_in_int_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.const_in_int_vertex
+18:54:54 v3d_deqp: case #309 P 41ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.const_in_int_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.const_int_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.const_int_vertex
+18:54:54 v3d_deqp: case #310 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.const_int_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.in_bool_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.in_bool_vertex
+18:54:54 v3d_deqp: case #311 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.in_bool_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.in_float_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.in_float_vertex
+18:54:54 v3d_deqp: case #312 P 38ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.in_float_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.in_highp_float_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.in_highp_float_vertex
+18:54:54 v3d_deqp: case #313 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.in_highp_float_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.in_highp_int_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.in_highp_int_vertex
+18:54:54 v3d_deqp: case #314 P 41ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.in_highp_int_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.in_int_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.in_int_vertex
+18:54:54 v3d_deqp: case #315 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.in_int_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.in_lowp_float_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.in_lowp_float_vertex
+18:54:54 v3d_deqp: case #316 P 38ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.in_lowp_float_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.in_lowp_int_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.in_lowp_int_vertex
+18:54:54 v3d_deqp: case #317 P 41ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.in_lowp_int_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.inout_bool_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.inout_bool_vertex
+18:54:54 v3d_deqp: case #318 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.inout_bool_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.inout_float_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.inout_float_vertex
+18:54:54 v3d_deqp: case #319 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.inout_float_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.inout_highp_float_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.inout_highp_float_vertex
+18:54:54 v3d_deqp: case #320 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.inout_highp_float_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.inout_highp_int_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.inout_highp_int_vertex
+18:54:54 v3d_deqp: case #321 P 41ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.inout_highp_int_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.inout_int_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.inout_int_vertex
+18:54:54 v3d_deqp: case #322 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.inout_int_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.inout_lowp_float_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.inout_lowp_float_vertex
+18:54:54 v3d_deqp: case #323 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.inout_lowp_float_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.inout_lowp_int_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.inout_lowp_int_vertex
+18:54:54 v3d_deqp: case #324 P 41ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.inout_lowp_int_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.out_bool_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.out_bool_vertex
+18:54:54 v3d_deqp: case #325 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.out_bool_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.out_float_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.out_float_vertex
+18:54:54 v3d_deqp: case #326 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.out_float_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.out_highp_float_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.out_highp_float_vertex
+18:54:54 v3d_deqp: case #327 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.out_highp_float_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.out_highp_int_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.out_highp_int_vertex
+18:54:54 v3d_deqp: case #328 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.out_highp_int_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.out_int_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.out_int_vertex
+18:54:54 v3d_deqp: case #329 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.out_int_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.out_lowp_float_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.out_lowp_float_vertex
+18:54:54 v3d_deqp: case #330 P 39ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.out_lowp_float_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.functions.qualifiers.out_lowp_int_vertex'..
+18:54:54 deqp: Pass dEQP-GLES3.functional.shaders.functions.qualifiers.out_lowp_int_vertex
+18:54:54 v3d_deqp: case #331 P 40ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.functions.qualifiers.out_lowp_int_vertex
+18:54:54   Pass (Pass)
+18:54:54 
+18:54:54 Test case 'dEQP-GLES3.functional.shaders.return.conditional_return_always_vertex'..
+18:54:54 yakogl: program 2 has no uniform 'ub_true'
+18:54:54 yakogl: program 2 has no uniform 'ub_false'
+18:54:55 yakogl: program 2 has no uniform 'ub4_true'
+18:54:55 yakogl: program 2 has no uniform 'ub4_false'
+18:54:55 yakogl: program 2 has no uniform 'ui_minusOne'
+18:54:55 yakogl: program 2 has no uniform 'ui_zero'
+18:54:55 yakogl: program 2 has no uniform 'ui_one'
+18:54:55 yakogl: program 2 has no uniform 'ui_two'
+18:54:55 yakogl: program 2 has no uniform 'ui_three'
+18:54:55 yakogl: program 2 has no uniform 'ui_four'
+18:54:55 yakogl: program 2 has no uniform 'ui_five'
+18:54:55 yakogl: program 2 has no uniform 'ui_six'
+18:54:55 yakogl: program 2 has no uniform 'ui_seven'
+18:54:55 yakogl: program 2 has no uniform 'ui_eight'
+18:54:55 yakogl: program 2 has no uniform 'ui_oneHundredOne'
+18:54:55 yakogl: program 2 has no uniform 'ui2_minusOne'
+18:54:55 yakogl: program 2 has no uniform 'ui2_zero'
+18:54:55 yakogl: program 2 has no uniform 'ui2_one'
+18:54:55 yakogl: program 2 has no uniform 'ui2_two'
+18:54:55 yakogl: program 2 has no uniform 'ui2_four'
+18:54:55 yakogl: program 2 has no uniform 'ui2_five'
+18:54:55 yakogl: program 2 has no uniform 'ui3_minusOne'
+18:54:55 yakogl: program 2 has no uniform 'ui3_zero'
+18:54:55 yakogl: program 2 has no uniform 'ui3_one'
+18:54:55 yakogl: program 2 has no uniform 'ui3_two'
+18:54:55 yakogl: program 2 has no uniform 'ui3_four'
+18:54:55 yakogl: program 2 has no uniform 'ui3_five'
+18:54:55 yakogl: program 2 has no uniform 'ui4_minusOne'
+18:54:55 yakogl: program 2 has no uniform 'ui4_zero'
+18:54:55 yakogl: program 2 has no uniform 'ui4_one'
+18:54:55 yakogl: program 2 has no uniform 'ui4_two'
+18:54:55 yakogl: program 2 has no uniform 'ui4_four'
+18:54:55 yakogl: program 2 has no uniform 'ui4_five'
+18:54:55 yakogl: program 2 has no uniform 'uf_zero'
+18:54:55 yakogl: program 2 has no uniform 'uf_one'
+18:54:55 yakogl: program 2 has no uniform 'uf_two'
+18:54:55 yakogl: program 2 has no uniform 'uf_three'
+18:54:55 yakogl: program 2 has no uniform 'uf_four'
+18:54:55 yakogl: program 2 has no uniform 'uf_five'
+18:54:55 yakogl: program 2 has no uniform 'uf_six'
+18:54:55 yakogl: program 2 has no uniform 'uf_seven'
+18:54:55 yakogl: program 2 has no uniform 'uf_eight'
+18:54:55 yakogl: program 2 has no uniform 'uf_half'
+18:54:55 yakogl: program 2 has no uniform 'uf_third'
+18:54:55 yakogl: program 2 has no uniform 'uf_fourth'
+18:54:55 yakogl: program 2 has no uniform 'uf_fifth'
+18:54:55 yakogl: program 2 has no uniform 'uf_sixth'
+18:54:55 yakogl: program 2 has no uniform 'uf_seventh'
+18:54:55 yakogl: program 2 has no uniform 'uf_eighth'
+18:54:55 yakogl: program 2 has no uniform 'uv2_minusOne'
+18:54:55 yakogl: program 2 has no uniform 'uv2_zero'
+18:54:55 yakogl: program 2 has no uniform 'uv2_half'
+18:54:55 yakogl: program 2 has no uniform 'uv2_one'
+18:54:55 yakogl: program 2 has no uniform 'uv2_two'
+18:54:55 yakogl: program 2 has no uniform 'uv3_minusOne'
+18:54:55 yakogl: program 2 has no uniform 'uv3_zero'
+18:54:55 yakogl: program 2 has no uniform 'uv3_half'
+18:54:55 yakogl: program 2 has no uniform 'uv3_one'
+18:54:55 yakogl: program 2 has no uniform 'uv3_two'
+18:54:55 yakogl: program 2 has no uniform 'uv4_minusOne'
+18:54:55 yakogl: program 2 has no uniform 'uv4_zero'
+18:54:55 yakogl: program 2 has no uniform 'uv4_half'
+18:54:55 yakogl: program 2 has no uniform 'uv4_one'
+18:54:55 yakogl: program 2 has no uniform 'uv4_two'
+18:54:55 yakogl: program 2 has no uniform 'uv4_black'
+18:54:55 yakogl: program 2 has no uniform 'uv4_gray'
+18:54:55 yakogl: program 2 has no uniform 'uv4_white'
+18:54:55 deqp: Pass dEQP-GLES3.functional.shaders.return.conditional_return_always_vertex
+18:54:55 v3d_deqp: case #332 P 314ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.return.conditional_return_always_vertex
+18:54:55   Pass (Pass)
+18:54:55 
+18:54:55 Test case 'dEQP-GLES3.functional.shaders.return.conditional_return_dynamic_vertex'..
+18:54:55 yakogl: program 2 has no uniform 'ub_true'
+18:54:55 yakogl: program 2 has no uniform 'ub_false'
+18:54:55 yakogl: program 2 has no uniform 'ub4_true'
+18:54:55 yakogl: program 2 has no uniform 'ub4_false'
+18:54:55 yakogl: program 2 has no uniform 'ui_minusOne'
+18:54:55 yakogl: program 2 has no uniform 'ui_zero'
+18:54:55 yakogl: program 2 has no uniform 'ui_one'
+18:54:55 yakogl: program 2 has no uniform 'ui_two'
+18:54:55 yakogl: program 2 has no uniform 'ui_three'
+18:54:55 yakogl: program 2 has no uniform 'ui_four'
+18:54:55 yakogl: program 2 has no uniform 'ui_five'
+18:54:55 yakogl: program 2 has no uniform 'ui_six'
+18:54:55 yakogl: program 2 has no uniform 'ui_seven'
+18:54:55 yakogl: program 2 has no uniform 'ui_eight'
+18:54:55 yakogl: program 2 has no uniform 'ui_oneHundredOne'
+18:54:55 yakogl: program 2 has no uniform 'ui2_minusOne'
+18:54:55 yakogl: program 2 has no uniform 'ui2_zero'
+18:54:55 yakogl: program 2 has no uniform 'ui2_one'
+18:54:55 yakogl: program 2 has no uniform 'ui2_two'
+18:54:55 yakogl: program 2 has no uniform 'ui2_four'
+18:54:55 yakogl: program 2 has no uniform 'ui2_five'
+18:54:55 yakogl: program 2 has no uniform 'ui3_minusOne'
+18:54:55 yakogl: program 2 has no uniform 'ui3_zero'
+18:54:55 yakogl: program 2 has no uniform 'ui3_one'
+18:54:55 yakogl: program 2 has no uniform 'ui3_two'
+18:54:55 yakogl: program 2 has no uniform 'ui3_four'
+18:54:55 yakogl: program 2 has no uniform 'ui3_five'
+18:54:55 yakogl: program 2 has no uniform 'ui4_minusOne'
+18:54:55 yakogl: program 2 has no uniform 'ui4_zero'
+18:54:55 yakogl: program 2 has no uniform 'ui4_one'
+18:54:55 yakogl: program 2 has no uniform 'ui4_two'
+18:54:55 yakogl: program 2 has no uniform 'ui4_four'
+18:54:55 yakogl: program 2 has no uniform 'ui4_five'
+18:54:55 yakogl: program 2 has no uniform 'uf_zero'
+18:54:55 yakogl: program 2 has no uniform 'uf_one'
+18:54:55 yakogl: program 2 has no uniform 'uf_two'
+18:54:55 yakogl: program 2 has no uniform 'uf_three'
+18:54:55 yakogl: program 2 has no uniform 'uf_four'
+18:54:55 yakogl: program 2 has no uniform 'uf_five'
+18:54:55 yakogl: program 2 has no uniform 'uf_six'
+18:54:55 yakogl: program 2 has no uniform 'uf_seven'
+18:54:55 yakogl: program 2 has no uniform 'uf_eight'
+18:54:55 yakogl: program 2 has no uniform 'uf_half'
+18:54:55 yakogl: program 2 has no uniform 'uf_third'
+18:54:55 yakogl: program 2 has no uniform 'uf_fourth'
+18:54:55 yakogl: program 2 has no uniform 'uf_fifth'
+18:54:55 yakogl: program 2 has no uniform 'uf_sixth'
+18:54:55 yakogl: program 2 has no uniform 'uf_seventh'
+18:54:55 yakogl: program 2 has no uniform 'uf_eighth'
+18:54:55 yakogl: program 2 has no uniform 'uv2_minusOne'
+18:54:55 yakogl: program 2 has no uniform 'uv2_zero'
+18:54:55 yakogl: program 2 has no uniform 'uv2_half'
+18:54:55 yakogl: program 2 has no uniform 'uv2_one'
+18:54:55 yakogl: program 2 has no uniform 'uv2_two'
+18:54:55 yakogl: program 2 has no uniform 'uv3_minusOne'
+18:54:55 yakogl: program 2 has no uniform 'uv3_zero'
+18:54:55 yakogl: program 2 has no uniform 'uv3_half'
+18:54:55 yakogl: program 2 has no uniform 'uv3_one'
+18:54:55 yakogl: program 2 has no uniform 'uv3_two'
+18:54:55 yakogl: program 2 has no uniform 'uv4_minusOne'
+18:54:55 yakogl: program 2 has no uniform 'uv4_zero'
+18:54:55 yakogl: program 2 has no uniform 'uv4_half'
+18:54:55 yakogl: program 2 has no uniform 'uv4_one'
+18:54:55 yakogl: program 2 has no uniform 'uv4_two'
+18:54:55 yakogl: program 2 has no uniform 'uv4_black'
+18:54:55 yakogl: program 2 has no uniform 'uv4_gray'
+18:54:55 yakogl: program 2 has no uniform 'uv4_white'
+18:54:55 deqp: Pass dEQP-GLES3.functional.shaders.return.conditional_return_dynamic_vertex
+18:54:55 v3d_deqp: case #333 P 316ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.return.conditional_return_dynamic_vertex
+18:54:55   Pass (Pass)
+18:54:55 
+18:54:55 Test case 'dEQP-GLES3.functional.shaders.return.conditional_return_never_vertex'..
+18:54:55 yakogl: program 2 has no uniform 'ub_true'
+18:54:55 yakogl: program 2 has no uniform 'ub_false'
+18:54:55 yakogl: program 2 has no uniform 'ub4_true'
+18:54:55 yakogl: program 2 has no uniform 'ub4_false'
+18:54:55 yakogl: program 2 has no uniform 'ui_minusOne'
+18:54:55 yakogl: program 2 has no uniform 'ui_zero'
+18:54:55 yakogl: program 2 has no uniform 'ui_one'
+18:54:55 yakogl: program 2 has no uniform 'ui_two'
+18:54:55 yakogl: program 2 has no uniform 'ui_three'
+18:54:55 yakogl: program 2 has no uniform 'ui_four'
+18:54:55 yakogl: program 2 has no uniform 'ui_five'
+18:54:55 yakogl: program 2 has no uniform 'ui_six'
+18:54:55 yakogl: program 2 has no uniform 'ui_seven'
+18:54:55 yakogl: program 2 has no uniform 'ui_eight'
+18:54:55 yakogl: program 2 has no uniform 'ui_oneHundredOne'
+18:54:55 yakogl: program 2 has no uniform 'ui2_minusOne'
+18:54:55 yakogl: program 2 has no uniform 'ui2_zero'
+18:54:55 yakogl: program 2 has no uniform 'ui2_one'
+18:54:55 yakogl: program 2 has no uniform 'ui2_two'
+18:54:55 yakogl: program 2 has no uniform 'ui2_four'
+18:54:55 yakogl: program 2 has no uniform 'ui2_five'
+18:54:55 yakogl: program 2 has no uniform 'ui3_minusOne'
+18:54:55 yakogl: program 2 has no uniform 'ui3_zero'
+18:54:55 yakogl: program 2 has no uniform 'ui3_one'
+18:54:55 yakogl: program 2 has no uniform 'ui3_two'
+18:54:55 yakogl: program 2 has no uniform 'ui3_four'
+18:54:55 yakogl: program 2 has no uniform 'ui3_five'
+18:54:55 yakogl: program 2 has no uniform 'ui4_minusOne'
+18:54:55 yakogl: program 2 has no uniform 'ui4_zero'
+18:54:55 yakogl: program 2 has no uniform 'ui4_one'
+18:54:55 yakogl: program 2 has no uniform 'ui4_two'
+18:54:55 yakogl: program 2 has no uniform 'ui4_four'
+18:54:55 yakogl: program 2 has no uniform 'ui4_five'
+18:54:55 yakogl: program 2 has no uniform 'uf_zero'
+18:54:55 yakogl: program 2 has no uniform 'uf_one'
+18:54:55 yakogl: program 2 has no uniform 'uf_two'
+18:54:55 yakogl: program 2 has no uniform 'uf_three'
+18:54:55 yakogl: program 2 has no uniform 'uf_four'
+18:54:55 yakogl: program 2 has no uniform 'uf_five'
+18:54:55 yakogl: program 2 has no uniform 'uf_six'
+18:54:55 yakogl: program 2 has no uniform 'uf_seven'
+18:54:55 yakogl: program 2 has no uniform 'uf_eight'
+18:54:55 yakogl: program 2 has no uniform 'uf_half'
+18:54:55 yakogl: program 2 has no uniform 'uf_third'
+18:54:55 yakogl: program 2 has no uniform 'uf_fourth'
+18:54:55 yakogl: program 2 has no uniform 'uf_fifth'
+18:54:55 yakogl: program 2 has no uniform 'uf_sixth'
+18:54:55 yakogl: program 2 has no uniform 'uf_seventh'
+18:54:55 yakogl: program 2 has no uniform 'uf_eighth'
+18:54:55 yakogl: program 2 has no uniform 'uv2_minusOne'
+18:54:55 yakogl: program 2 has no uniform 'uv2_zero'
+18:54:55 yakogl: program 2 has no uniform 'uv2_half'
+18:54:55 yakogl: program 2 has no uniform 'uv2_one'
+18:54:55 yakogl: program 2 has no uniform 'uv2_two'
+18:54:55 yakogl: program 2 has no uniform 'uv3_minusOne'
+18:54:55 yakogl: program 2 has no uniform 'uv3_zero'
+18:54:55 yakogl: program 2 has no uniform 'uv3_half'
+18:54:55 yakogl: program 2 has no uniform 'uv3_one'
+18:54:55 yakogl: program 2 has no uniform 'uv3_two'
+18:54:55 yakogl: program 2 has no uniform 'uv4_minusOne'
+18:54:55 yakogl: program 2 has no uniform 'uv4_zero'
+18:54:55 yakogl: program 2 has no uniform 'uv4_half'
+18:54:55 yakogl: program 2 has no uniform 'uv4_one'
+18:54:55 yakogl: program 2 has no uniform 'uv4_two'
+18:54:55 yakogl: program 2 has no uniform 'uv4_black'
+18:54:55 yakogl: program 2 has no uniform 'uv4_gray'
+18:54:55 deqp: Pass dEQP-GLES3.functional.shaders.return.conditional_return_never_vertex
+18:54:55 v3d_deqp: case #334 P 310ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.return.conditional_return_never_vertex
+18:54:55   Pass (Pass)
+18:54:55 
+18:54:55 Test case 'dEQP-GLES3.functional.shaders.return.double_return_vertex'..
+18:54:55 deqp: Pass dEQP-GLES3.functional.shaders.return.double_return_vertex
+18:54:55 v3d_deqp: case #335 P 47ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.return.double_return_vertex
+18:54:55   Pass (Pass)
+18:54:55 
+18:54:55 Test case 'dEQP-GLES3.functional.shaders.return.last_statement_in_main_vertex'..
+18:54:55 deqp: Pass dEQP-GLES3.functional.shaders.return.last_statement_in_main_vertex
+18:54:55 v3d_deqp: case #336 P 47ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.return.last_statement_in_main_vertex
+18:54:55   Pass (Pass)
+18:54:55 
+18:54:55 Test case 'dEQP-GLES3.functional.shaders.return.output_write_always_vertex'..
+18:54:56 deqp: Pass dEQP-GLES3.functional.shaders.return.output_write_always_vertex
+18:54:56 v3d_deqp: case #337 P 48ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.return.output_write_always_vertex
+18:54:56   Pass (Pass)
+18:54:56 
+18:54:56 Test case 'dEQP-GLES3.functional.shaders.return.output_write_dynamic_vertex'..
+18:54:56 deqp: Pass dEQP-GLES3.functional.shaders.return.output_write_dynamic_vertex
+18:54:56 v3d_deqp: case #338 P 50ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.return.output_write_dynamic_vertex
+18:54:56   Pass (Pass)
+18:54:56 
+18:54:56 Test case 'dEQP-GLES3.functional.shaders.return.output_write_in_func_always_vertex'..
+18:54:56 deqp: Pass dEQP-GLES3.functional.shaders.return.output_write_in_func_always_vertex
+18:54:56 v3d_deqp: case #339 P 49ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.return.output_write_in_func_always_vertex
+18:54:56   Pass (Pass)
+18:54:56 
+18:54:56 Test case 'dEQP-GLES3.functional.shaders.return.output_write_in_func_dynamic_vertex'..
+18:54:56 deqp: Pass dEQP-GLES3.functional.shaders.return.output_write_in_func_dynamic_vertex
+18:54:56 v3d_deqp: case #340 P 51ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.return.output_write_in_func_dynamic_vertex
+18:54:56   Pass (Pass)
+18:54:56 
+18:54:56 Test case 'dEQP-GLES3.functional.shaders.return.output_write_in_func_never_vertex'..
+18:54:56 deqp: Pass dEQP-GLES3.functional.shaders.return.output_write_in_func_never_vertex
+18:54:56 v3d_deqp: case #341 P 50ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.return.output_write_in_func_never_vertex
+18:54:56   Pass (Pass)
+18:54:56 
+18:54:56 Test case 'dEQP-GLES3.functional.shaders.return.output_write_never_vertex'..
+18:54:56 deqp: Pass dEQP-GLES3.functional.shaders.return.output_write_never_vertex
+18:54:56 v3d_deqp: case #342 P 48ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.return.output_write_never_vertex
+18:54:56   Pass (Pass)
+18:54:56 
+18:54:56 Test case 'dEQP-GLES3.functional.shaders.return.return_in_dynamic_loop_always_vertex'..
+18:54:56 deqp: Pass dEQP-GLES3.functional.shaders.return.return_in_dynamic_loop_always_vertex
+18:54:56 v3d_deqp: case #343 P 59ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.return.return_in_dynamic_loop_always_vertex
+18:54:56   Pass (Pass)
+18:54:56 
+18:54:56 Test case 'dEQP-GLES3.functional.shaders.return.return_in_dynamic_loop_dynamic_vertex'..
+18:54:56 deqp: Pass dEQP-GLES3.functional.shaders.return.return_in_dynamic_loop_dynamic_vertex
+18:54:56 v3d_deqp: case #344 P 76ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.return.return_in_dynamic_loop_dynamic_vertex
+18:54:56   Pass (Pass)
+18:54:56 
+18:54:56 Test case 'dEQP-GLES3.functional.shaders.return.return_in_dynamic_loop_never_vertex'..
+18:54:56 deqp: Pass dEQP-GLES3.functional.shaders.return.return_in_dynamic_loop_never_vertex
+18:54:56 v3d_deqp: case #345 P 59ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.return.return_in_dynamic_loop_never_vertex
+18:54:56   Pass (Pass)
+18:54:56 
+18:54:56 Test case 'dEQP-GLES3.functional.shaders.return.return_in_infinite_loop_vertex'..
+18:54:56 deqp: Pass dEQP-GLES3.functional.shaders.return.return_in_infinite_loop_vertex
+18:54:56 v3d_deqp: case #346 P 56ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.return.return_in_infinite_loop_vertex
+18:54:56   Pass (Pass)
+18:54:56 
+18:54:56 Test case 'dEQP-GLES3.functional.shaders.return.return_in_static_loop_always_vertex'..
+18:54:56 deqp: Pass dEQP-GLES3.functional.shaders.return.return_in_static_loop_always_vertex
+18:54:56 v3d_deqp: case #347 P 57ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.return.return_in_static_loop_always_vertex
+18:54:56   Pass (Pass)
+18:54:56 
+18:54:56 Test case 'dEQP-GLES3.functional.shaders.return.return_in_static_loop_dynamic_vertex'..
+18:54:56 deqp: Pass dEQP-GLES3.functional.shaders.return.return_in_static_loop_dynamic_vertex
+18:54:56 v3d_deqp: case #348 P 72ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.return.return_in_static_loop_dynamic_vertex
+18:54:56   Pass (Pass)
+18:54:56 
+18:54:56 Test case 'dEQP-GLES3.functional.shaders.return.return_in_static_loop_never_vertex'..
+18:54:56 deqp: Pass dEQP-GLES3.functional.shaders.return.return_in_static_loop_never_vertex
+18:54:56 v3d_deqp: case #349 P 51ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.return.return_in_static_loop_never_vertex
+18:54:56   Pass (Pass)
+18:54:56 
+18:54:56 Test case 'dEQP-GLES3.functional.shaders.return.single_return_vertex'..
+18:54:56 deqp: Pass dEQP-GLES3.functional.shaders.return.single_return_vertex
+18:54:56 v3d_deqp: case #350 P 47ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.return.single_return_vertex
+18:54:56   Pass (Pass)
+18:54:56 
+18:54:56 Test case 'dEQP-GLES3.functional.shaders.struct.local.array_member_dynamic_index_vertex'..
+18:54:56 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.array_member_dynamic_index_vertex
+18:54:56 v3d_deqp: case #351 P 55ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.struct.local.array_member_dynamic_index_vertex
+18:54:56   Pass (Pass)
+18:54:56 
+18:54:56 Test case 'dEQP-GLES3.functional.shaders.struct.local.array_member_equality_vertex'..
+18:54:56 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.array_member_equality_vertex
+18:54:56 v3d_deqp: case #352 P 50ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.struct.local.array_member_equality_vertex
+18:54:56   Pass (Pass)
+18:54:56 
+18:54:56 Test case 'dEQP-GLES3.functional.shaders.struct.local.array_member_vertex'..
+18:54:56 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.array_member_vertex
+18:54:56 v3d_deqp: case #353 P 48ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.struct.local.array_member_vertex
+18:54:56   Pass (Pass)
+18:54:56 
+18:54:56 Test case 'dEQP-GLES3.functional.shaders.struct.local.basic_equal_vertex'..
+18:54:56 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.basic_equal_vertex
+18:54:56 v3d_deqp: case #354 P 71ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.struct.local.basic_equal_vertex
+18:54:56   Pass (Pass)
+18:54:56 
+18:54:57 Test case 'dEQP-GLES3.functional.shaders.struct.local.basic_not_equal_vertex'..
+18:54:57 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.basic_not_equal_vertex
+18:54:57 v3d_deqp: case #355 P 70ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.struct.local.basic_not_equal_vertex
+18:54:57   Pass (Pass)
+18:54:57 
+18:54:57 Test case 'dEQP-GLES3.functional.shaders.struct.local.basic_vertex'..
+18:54:57 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.basic_vertex
+18:54:57 v3d_deqp: case #356 P 47ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.struct.local.basic_vertex
+18:54:57   Pass (Pass)
+18:54:57 
+18:54:57 Test case 'dEQP-GLES3.functional.shaders.struct.local.conditional_assignment_vertex'..
+18:54:57 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.conditional_assignment_vertex
+18:54:57 v3d_deqp: case #357 P 51ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.struct.local.conditional_assignment_vertex
+18:54:57   Pass (Pass)
+18:54:57 
+18:54:57 Test case 'dEQP-GLES3.functional.shaders.struct.local.dynamic_loop_assignment_vertex'..
+18:54:57 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.dynamic_loop_assignment_vertex
+18:54:57 v3d_deqp: case #358 P 63ms k2/11 c20140/20154 r0 dEQP-GLES3.functional.shaders.struct.local.dynamic_loop_assignment_vertex
+18:54:57   Pass (Pass)
+18:54:57 
+18:54:57 Test case 'dEQP-GLES3.functional.shaders.struct.local.dynamic_loop_nested_struct_array_vertex'..
+18:54:57 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.dynamic_loop_nested_struct_array_vertex
+18:54:57 v3d_deqp: case #359 P 131ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.dynamic_loop_nested_struct_array_vertex
+18:54:57   Pass (Pass)
+18:54:57 
+18:54:57 Test case 'dEQP-GLES3.functional.shaders.struct.local.dynamic_loop_struct_array_vertex'..
+18:54:57 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.dynamic_loop_struct_array_vertex
+18:54:57 v3d_deqp: case #360 P 69ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.dynamic_loop_struct_array_vertex
+18:54:57   Pass (Pass)
+18:54:57 
+18:54:57 Test case 'dEQP-GLES3.functional.shaders.struct.local.loop_assignment_vertex'..
+18:54:57 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.loop_assignment_vertex
+18:54:57 v3d_deqp: case #361 P 49ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.loop_assignment_vertex
+18:54:57   Pass (Pass)
+18:54:57 
+18:54:57 Test case 'dEQP-GLES3.functional.shaders.struct.local.loop_nested_struct_array_vertex'..
+18:54:57 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.loop_nested_struct_array_vertex
+18:54:57 v3d_deqp: case #362 P 59ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.loop_nested_struct_array_vertex
+18:54:57   Pass (Pass)
+18:54:57 
+18:54:57 Test case 'dEQP-GLES3.functional.shaders.struct.local.loop_struct_array_vertex'..
+18:54:57 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.loop_struct_array_vertex
+18:54:57 v3d_deqp: case #363 P 51ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.loop_struct_array_vertex
+18:54:57   Pass (Pass)
+18:54:57 
+18:54:57 Test case 'dEQP-GLES3.functional.shaders.struct.local.nested_conditional_assignment_vertex'..
+18:54:57 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.nested_conditional_assignment_vertex
+18:54:57 v3d_deqp: case #364 P 53ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.nested_conditional_assignment_vertex
+18:54:57   Pass (Pass)
+18:54:57 
+18:54:57 Test case 'dEQP-GLES3.functional.shaders.struct.local.nested_dynamic_loop_assignment_vertex'..
+18:54:57 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.nested_dynamic_loop_assignment_vertex
+18:54:57 v3d_deqp: case #365 P 63ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.nested_dynamic_loop_assignment_vertex
+18:54:57   Pass (Pass)
+18:54:57 
+18:54:57 Test case 'dEQP-GLES3.functional.shaders.struct.local.nested_equal_vertex'..
+18:54:57 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.nested_equal_vertex
+18:54:57 v3d_deqp: case #366 P 74ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.nested_equal_vertex
+18:54:57   Pass (Pass)
+18:54:57 
+18:54:57 Test case 'dEQP-GLES3.functional.shaders.struct.local.nested_loop_assignment_vertex'..
+18:54:57 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.nested_loop_assignment_vertex
+18:54:57 v3d_deqp: case #367 P 51ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.nested_loop_assignment_vertex
+18:54:57   Pass (Pass)
+18:54:57 
+18:54:57 Test case 'dEQP-GLES3.functional.shaders.struct.local.nested_not_equal_vertex'..
+18:54:57 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.nested_not_equal_vertex
+18:54:57 v3d_deqp: case #368 P 72ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.nested_not_equal_vertex
+18:54:57   Pass (Pass)
+18:54:57 
+18:54:57 Test case 'dEQP-GLES3.functional.shaders.struct.local.nested_struct_array_dynamic_index_vertex'..
+18:54:57 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.nested_struct_array_dynamic_index_vertex
+18:54:57 v3d_deqp: case #369 P 86ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.nested_struct_array_dynamic_index_vertex
+18:54:58   Pass (Pass)
+18:54:58 
+18:54:58 Test case 'dEQP-GLES3.functional.shaders.struct.local.nested_struct_array_vertex'..
+18:54:58 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.nested_struct_array_vertex
+18:54:58 v3d_deqp: case #370 P 55ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.nested_struct_array_vertex
+18:54:58   Pass (Pass)
+18:54:58 
+18:54:58 Test case 'dEQP-GLES3.functional.shaders.struct.local.nested_vertex'..
+18:54:58 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.nested_vertex
+18:54:58 v3d_deqp: case #371 P 48ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.nested_vertex
+18:54:58   Pass (Pass)
+18:54:58 
+18:54:58 Test case 'dEQP-GLES3.functional.shaders.struct.local.parameter_inout_highp_vertex'..
+18:54:58 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.parameter_inout_highp_vertex
+18:54:58 v3d_deqp: case #372 P 48ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.parameter_inout_highp_vertex
+18:54:58   Pass (Pass)
+18:54:58 
+18:54:58 Test case 'dEQP-GLES3.functional.shaders.struct.local.parameter_inout_lowp_vertex'..
+18:54:58 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.parameter_inout_lowp_vertex
+18:54:58 v3d_deqp: case #373 P 49ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.parameter_inout_lowp_vertex
+18:54:58   Pass (Pass)
+18:54:58 
+18:54:58 Test case 'dEQP-GLES3.functional.shaders.struct.local.parameter_inout_mediump_vertex'..
+18:54:58 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.parameter_inout_mediump_vertex
+18:54:58 v3d_deqp: case #374 P 50ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.parameter_inout_mediump_vertex
+18:54:58   Pass (Pass)
+18:54:58 
+18:54:58 Test case 'dEQP-GLES3.functional.shaders.struct.local.parameter_nested_vertex'..
+18:54:58 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.parameter_nested_vertex
+18:54:58 v3d_deqp: case #375 P 50ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.parameter_nested_vertex
+18:54:58   Pass (Pass)
+18:54:58 
+18:54:58 Test case 'dEQP-GLES3.functional.shaders.struct.local.parameter_out_highp_vertex'..
+18:54:58 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.parameter_out_highp_vertex
+18:54:58 v3d_deqp: case #376 P 48ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.parameter_out_highp_vertex
+18:54:58   Pass (Pass)
+18:54:58 
+18:54:58 Test case 'dEQP-GLES3.functional.shaders.struct.local.parameter_out_lowp_vertex'..
+18:54:58 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.parameter_out_lowp_vertex
+18:54:58 v3d_deqp: case #377 P 48ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.parameter_out_lowp_vertex
+18:54:58   Pass (Pass)
+18:54:58 
+18:54:58 Test case 'dEQP-GLES3.functional.shaders.struct.local.parameter_out_mediump_vertex'..
+18:54:58 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.parameter_out_mediump_vertex
+18:54:58 v3d_deqp: case #378 P 49ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.parameter_out_mediump_vertex
+18:54:58   Pass (Pass)
+18:54:58 
+18:54:58 Test case 'dEQP-GLES3.functional.shaders.struct.local.parameter_vertex'..
+18:54:58 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.parameter_vertex
+18:54:58 v3d_deqp: case #379 P 48ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.parameter_vertex
+18:54:58   Pass (Pass)
+18:54:58 
+18:54:58 Test case 'dEQP-GLES3.functional.shaders.struct.local.return_nested_vertex'..
+18:54:58 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.return_nested_vertex
+18:54:58 v3d_deqp: case #380 P 48ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.return_nested_vertex
+18:54:58   Pass (Pass)
+18:54:58 
+18:54:58 Test case 'dEQP-GLES3.functional.shaders.struct.local.return_vertex'..
+18:54:58 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.return_vertex
+18:54:58 v3d_deqp: case #381 P 47ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.return_vertex
+18:54:58   Pass (Pass)
+18:54:58 
+18:54:58 Test case 'dEQP-GLES3.functional.shaders.struct.local.struct_array_dynamic_index_vertex'..
+18:54:58 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.struct_array_dynamic_index_vertex
+18:54:58 v3d_deqp: case #382 P 61ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.struct_array_dynamic_index_vertex
+18:54:58   Pass (Pass)
+18:54:58 
+18:54:58 Test case 'dEQP-GLES3.functional.shaders.struct.local.struct_array_vertex'..
+18:54:58 deqp: Pass dEQP-GLES3.functional.shaders.struct.local.struct_array_vertex
+18:54:58 v3d_deqp: case #383 P 51ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.local.struct_array_vertex
+18:54:58   Pass (Pass)
+18:54:58 
+18:54:58 Test case 'dEQP-GLES3.functional.shaders.struct.uniform.array_member_dynamic_index_vertex'..
+18:54:58 deqp: Pass dEQP-GLES3.functional.shaders.struct.uniform.array_member_dynamic_index_vertex
+18:54:58 v3d_deqp: case #384 P 55ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.uniform.array_member_dynamic_index_vertex
+18:54:58   Pass (Pass)
+18:54:58 
+18:54:58 Test case 'dEQP-GLES3.functional.shaders.struct.uniform.array_member_vertex'..
+18:54:58 deqp: Pass dEQP-GLES3.functional.shaders.struct.uniform.array_member_vertex
+18:54:58 v3d_deqp: case #385 P 49ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.uniform.array_member_vertex
+18:54:58   Pass (Pass)
+18:54:58 
+18:54:58 Test case 'dEQP-GLES3.functional.shaders.struct.uniform.basic_vertex'..
+18:54:58 deqp: Pass dEQP-GLES3.functional.shaders.struct.uniform.basic_vertex
+18:54:58 v3d_deqp: case #386 P 46ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.uniform.basic_vertex
+18:54:58   Pass (Pass)
+18:54:58 
+18:54:58 Test case 'dEQP-GLES3.functional.shaders.struct.uniform.dynamic_loop_nested_struct_array_vertex'..
+18:54:59 deqp: Pass dEQP-GLES3.functional.shaders.struct.uniform.dynamic_loop_nested_struct_array_vertex
+18:54:59 v3d_deqp: case #387 P 207ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.uniform.dynamic_loop_nested_struct_array_vertex
+18:54:59   Pass (Pass)
+18:54:59 
+18:54:59 Test case 'dEQP-GLES3.functional.shaders.struct.uniform.dynamic_loop_struct_array_vertex'..
+18:54:59 deqp: Pass dEQP-GLES3.functional.shaders.struct.uniform.dynamic_loop_struct_array_vertex
+18:54:59 v3d_deqp: case #388 P 68ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.uniform.dynamic_loop_struct_array_vertex
+18:54:59   Pass (Pass)
+18:54:59 
+18:54:59 Test case 'dEQP-GLES3.functional.shaders.struct.uniform.equal_vertex'..
+18:54:59 deqp: Pass dEQP-GLES3.functional.shaders.struct.uniform.equal_vertex
+18:54:59 v3d_deqp: case #389 P 87ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.uniform.equal_vertex
+18:54:59   Pass (Pass)
+18:54:59 
+18:54:59 Test case 'dEQP-GLES3.functional.shaders.struct.uniform.loop_nested_struct_array_vertex'..
+18:54:59 deqp: Pass dEQP-GLES3.functional.shaders.struct.uniform.loop_nested_struct_array_vertex
+18:54:59 v3d_deqp: case #390 P 167ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.uniform.loop_nested_struct_array_vertex
+18:54:59   Pass (Pass)
+18:54:59 
+18:54:59 Test case 'dEQP-GLES3.functional.shaders.struct.uniform.loop_struct_array_vertex'..
+18:54:59 deqp: Pass dEQP-GLES3.functional.shaders.struct.uniform.loop_struct_array_vertex
+18:54:59 v3d_deqp: case #391 P 51ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.uniform.loop_struct_array_vertex
+18:54:59   Pass (Pass)
+18:54:59 
+18:54:59 Test case 'dEQP-GLES3.functional.shaders.struct.uniform.nested_struct_array_dynamic_index_vertex'..
+18:54:59 deqp: Pass dEQP-GLES3.functional.shaders.struct.uniform.nested_struct_array_dynamic_index_vertex
+18:54:59 v3d_deqp: case #392 P 104ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.uniform.nested_struct_array_dynamic_index_vertex
+18:54:59   Pass (Pass)
+18:54:59 
+18:54:59 Test case 'dEQP-GLES3.functional.shaders.struct.uniform.nested_struct_array_vertex'..
+18:54:59 deqp: Pass dEQP-GLES3.functional.shaders.struct.uniform.nested_struct_array_vertex
+18:54:59 v3d_deqp: case #393 P 54ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.uniform.nested_struct_array_vertex
+18:54:59   Pass (Pass)
+18:54:59 
+18:54:59 Test case 'dEQP-GLES3.functional.shaders.struct.uniform.nested_vertex'..
+18:54:59 deqp: Pass dEQP-GLES3.functional.shaders.struct.uniform.nested_vertex
+18:54:59 v3d_deqp: case #394 P 48ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.uniform.nested_vertex
+18:54:59   Pass (Pass)
+18:54:59 
+18:54:59 Test case 'dEQP-GLES3.functional.shaders.struct.uniform.not_equal_vertex'..
+18:54:59 deqp: Pass dEQP-GLES3.functional.shaders.struct.uniform.not_equal_vertex
+18:54:59 v3d_deqp: case #395 P 85ms k2/14 c20140/20155 r0 dEQP-GLES3.functional.shaders.struct.uniform.not_equal_vertex
+18:54:59   Pass (Pass)
+18:54:59 
+18:54:59 Test case 'dEQP-GLES3.functional.shaders.struct.uniform.sampler_array_vertex'..
+18:54:59 yakogl/v3d: tiled copies high-water 266240 of 16777216 bytes
+18:54:59 deqp: Pass dEQP-GLES3.functional.shaders.struct.uniform.sampler_array_vertex
+18:54:59 v3d_deqp: case #396 P 63ms k2/14 c20140/20754 r0 dEQP-GLES3.functional.shaders.struct.uniform.sampler_array_vertex
+18:54:59   Pass (Pass)
+18:54:59 
+18:54:59 Test case 'dEQP-GLES3.functional.shaders.struct.uniform.sampler_nested_vertex'..
+18:54:59 deqp: Pass dEQP-GLES3.functional.shaders.struct.uniform.sampler_nested_vertex
+18:54:59 v3d_deqp: case #397 P 59ms k2/14 c20140/20754 r0 dEQP-GLES3.functional.shaders.struct.uniform.sampler_nested_vertex
+18:54:59   Pass (Pass)
+18:54:59 
+18:54:59 Test case 'dEQP-GLES3.functional.shaders.struct.uniform.sampler_vertex'..
+18:54:59 deqp: Pass dEQP-GLES3.functional.shaders.struct.uniform.sampler_vertex
+18:54:59 v3d_deqp: case #398 P 58ms k2/14 c20140/20754 r0 dEQP-GLES3.functional.shaders.struct.uniform.sampler_vertex
+18:54:59   Pass (Pass)
+18:54:59 
+18:54:59 Test case 'dEQP-GLES3.functional.shaders.struct.uniform.struct_array_dynamic_index_vertex'..
+18:54:59 deqp: Pass dEQP-GLES3.functional.shaders.struct.uniform.struct_array_dynamic_index_vertex
+18:54:59 v3d_deqp: case #399 P 65ms k2/14 c20140/20754 r0 dEQP-GLES3.functional.shaders.struct.uniform.struct_array_dynamic_index_vertex
+18:54:59   Pass (Pass)
+18:54:59 
+18:54:59 Test case 'dEQP-GLES3.functional.shaders.struct.uniform.struct_array_vertex'..
+18:55:00 deqp: Pass dEQP-GLES3.functional.shaders.struct.uniform.struct_array_vertex
+18:55:00 v3d_deqp: case #400 P 50ms k2/14 c20140/20754 r0 dEQP-GLES3.functional.shaders.struct.uniform.struct_array_vertex
+18:55:00   Pass (Pass)
+18:55:00 
+18:55:00 DONE!
+18:55:00 
+18:55:00 Test run totals:
+18:55:00   Passed:        401/401 (100.0%)
+18:55:00   Failed:        0/401 (0.0%)
+18:55:00   Not supported: 0/401 (0.0%)
+18:55:00   Warnings:      0/401 (0.0%)
+18:55:00   Waived:        0/401 (0.0%)
+18:55:00 deqp: done: 401 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+18:55:00 deqp: summary: 401 cases begun, 401 with a result, 0 without
+18:55:00 v3d_deqp DONE, all passed: build 2de0097a0, filter 'dEQP-GLES3.functional.shaders.arrays.*_vertex,dEQP-GLES3.functional.shaders.conditionals.*_vertex,dEQP-G...
+18:55:00   401 cases in 18806 ms, record at 18 s after boot, reset at ~250 s
+18:55:00   totals: P 401  (R: not passed, a draw was refused in it; passed with one refused: 0)
+18:55:00   done: 401 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+18:55:00   summary: 401 cases begun, 401 with a result, 0 without
+18:55:00   keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 14; slowest #333 316 ms
+18:55:00   carve-out (KiB, of 48636): after #0 20140, last 20140, high-water 20754
+18:55:00   jobs: slow in 0 cases; no job hung or timed out
+18:55:00 BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201085 ca 0x201085 ra 0x0 qba 0x201000 qea 0x201085 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+18:55:00 FIRST FAILURE: none (no timeout)
+18:55:00 slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+18:55:00 binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+18:55:00 binning by interrupt (IRQ 106): 649 interrupts, 0 overflow blocks fed by the ISR
+18:55:00 carve-out: 20095488 bytes used now, 21252864 at most, of 49803264; 0 frees held
+18:55:00 osal(v3d): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+18:55:00 carve-out find: 672 calls, 18451 map reads (27 a call, at most 1153 in one); free runs 1, longest 29707776 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+18:55:00 packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 649 jobs ended; emitted 12012, skipped 0; groups compared 0, mismatches 0
+18:55:00 allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+18:55:00 UIFCFG 0x00000045 (read at init)
+18:55:00 log: 0 causes logged once, 0 repeats not printed
+18:55:00 case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+18:55:00     0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+18:55:00   128 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+18:55:00   256 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+18:55:00   384 PPPPPPPPPPPPPPPPP
+18:55:00 driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+18:55:00 driver: osal(v3d): UIFCFG 0x00000045
+18:55:00 driver: osal(v3d): ready: carve-out 48 MiB at phys 0x27f7000, GPU VA 0x181000..0x3100000
+18:55:00 driver: ... 208 more lines (UART)
+18:55:00 v3d_deqp: build 2de0097a0 DONE, all passed: 401 cases, P 401 F 0 R 0 N 0 other 0
