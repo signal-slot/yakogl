@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-mp2-glmark2-ef5127b7-cpufix: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=ef5127b7277d997beaec0d8e74159e4567d86abc
+date=2026-12-30
+result=cases
+value=ms
+scope=six scenes of the default list in one boot on the STM32MP257F-DK (HDMI connected, 800x600 window scanned in place): build use-vbo=false and true, the three buffer scenes, terrain, written as default-benchmarks.h writes them; image built -Werror from origin/main ef5127b7 with CONFIG_GLMARK2_SIZE="800x600" and CONFIG_GLMARK2_ARGS naming the six scenes, every other option the board default; the commit contains 7336f2ce6 (staging in cached memory), d0c8f827a (busy buffer carried from a cached copy) and c0a609e54 (empty mipmapped target not converted); run by tools/board.sh stm32mp257f-dk run, the console through BOARD_CONSOLE_LOG. console.txt is the runner's redacted record from U-Boot's hook line to the reset after the image's end; the runner got the text in one piece after the run, so its HH:MM:SS stamps are not scene times. Every scene was looked at in a NanoKVM screenshot of the HDMI output (1920x1080, the window its top left 800x600). A screenshot returns the frame captured just after the request before it, so each frame was matched to its scene by the console offset around that earlier request
