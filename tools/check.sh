@@ -460,20 +460,16 @@ for f in "${CONFIGS[@]}"; do
   # A change that reaches the row only through tests/ builds and runs the
   # targets it reaches only (TEST_TARGETS, tools/check_tests_reach.py;
   # tests_narrow_row), and of those the ones that
-  # hold code in this feature set (tools/check_live_tests.py): a target whose
+  # hold code in this feature set (tests_narrow_pick): a target whose
   # cfg is false here has no test to run, and the runner calls a run of no
-  # test a failure. When the tool cannot tell, every target is named.
-  pick=() clip=(--all-targets) none_live=0 narrow=0 left_same=0
+  # test a failure.
+  clip=(--all-targets) none_live=0 narrow=0
   if tests_narrow_row "test    $f"; then
     clip=()
     narrow=1
     for t in $TEST_TARGETS; do clip+=(--test "$t"); done
-    empty=$(python3 -I tools/check_live_tests.py --split --no-default-features "$f" 2>/dev/null | sed -n 's/^empty //p' | tr '\n' ' ')
-    for t in $TEST_TARGETS; do
-      case " $SAME_RAN " in *" $t "*) left_same=1; continue ;; esac
-      case " $empty " in *" $t "*) ;; *) pick+=(--test "$t") ;; esac
-    done
-    [ "${#pick[@]}" -gt 0 ] || none_live=1
+    tests_narrow_pick "$f"
+    [ -z "$NARROW_NONE" ] || none_live=1
   fi
   [ "${#tier[@]}" -eq 0 ] || uses r:tier-tables
   step "clippy  $f" "${tier[@]}" cargo clippy --no-default-features --features "$f" "${clip[@]}"
@@ -482,12 +478,10 @@ for f in "${CONFIGS[@]}"; do
   # and hides the rest: on 2026-09-23 a gate red on deqp_repro_shaders never
   # ran encoding_vocabulary, whose own failure surfaced a push later.
   [ "${#tier[@]}" -eq 0 ] || uses r:tier-tables
-  if [ "$none_live" -eq 1 ] && [ "$left_same" -eq 1 ]; then
-    step "test    $f" echo "none of the targets the change reaches holds code in $f that an earlier row did not run (tools/check_live_tests.py; --same: ${SAME_RAN% }): ${TEST_TARGETS% }"
-  elif [ "$none_live" -eq 1 ]; then
-    step "test    $f" echo "none of the targets the change reaches holds code in $f (tools/check_live_tests.py): ${TEST_TARGETS% }"
+  if [ "$none_live" -eq 1 ]; then
+    step "test    $f" echo "$NARROW_NONE"
   elif [ "$narrow" -eq 1 ]; then
-    step "test    $f" cargo_test "${tier[@]}" --no-fail-fast --no-default-features --features "$f" ${pick[@]+"${pick[@]}"}
+    step "test    $f" cargo_test "${tier[@]}" --no-fail-fast --no-default-features --features "$f" "${NARROW_PICK[@]}"
   else
     step "test    $f" cargo_test --leave "$SAME_RAN" "${tier[@]}" --no-fail-fast --no-default-features --features "$f"
   fi
@@ -495,7 +489,7 @@ for f in "${CONFIGS[@]}"; do
   if [ "$STEP_TAKEN" -eq 1 ] && [ "$none_live" -eq 0 ]; then
     if [ "$narrow" -eq 1 ]; then
       for t in $SAME_CODE; do
-        case " ${pick[*]} " in *" $t "*) case " $SAME_RAN " in *" $t "*) ;; *) SAME_RAN="$SAME_RAN$t " ;; esac ;; esac
+        case " ${NARROW_PICK[*]} " in *" $t "*) case " $SAME_RAN " in *" $t "*) ;; *) SAME_RAN="$SAME_RAN$t " ;; esac ;; esac
       done
     else
       SAME_RAN=$SAME_CODE

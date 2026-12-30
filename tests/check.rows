@@ -6,8 +6,10 @@
 # only the files the declared rows name: a target that compiles only under
 # gpu-v3d or gpu-mali (or gates its cases on it) runs with no row of its
 # own, and the other back ends' files these sets build run on them too
-# (issue #11376). Whole directory: they do not narrow to the targets a change
-# of tests/ reaches. The rows the test files declare stay: each says which
+# (issue #11376). A change that reaches one of them only through tests/ runs
+# the targets it reaches in place of `--tests`, as the CONFIGS rows do
+# (narrow_whole_suite, tools/gate/declared.sh); any other change, and the run
+# on main, every target. The rows the test files declare stay: each says which
 # file failed and is what a change of the file alone reaches, and their
 # binaries are these rows' (built once).
 #
