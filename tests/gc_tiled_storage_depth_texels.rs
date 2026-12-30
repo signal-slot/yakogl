@@ -191,7 +191,8 @@ fn the_depth_layout_is_mesa_s_super_tiled_d24s8_miptree() {
         assert!(lay.is_super_tiled(), "{t:?}");
         assert_eq!(lay.kind, t.kind, "{t:?}");
         assert_eq!(Some(lay), owned::depth_layout(t.kind, t.w, t.h, t.layers, t.levels), "{t:?}");
-        assert_eq!((lay.bpp, lay.pad_x, lay.levels, lay.align), (4, 64, t.levels, 64), "{t:?}");
+        /* the base on a page (`owned::SUPER_BASE_ALIGN`, tests/gc_owned_depth_pictures.rs) */
+        assert_eq!((lay.bpp, lay.pad_x, lay.levels, lay.align), (4, 64, t.levels, 4096), "{t:?}");
         let mut at = 0u32;
         for l in 0..u32::from(t.levels) {
             let (w, h) = level_size(t, l);
@@ -212,7 +213,7 @@ fn the_depth_layout_is_mesa_s_super_tiled_d24s8_miptree() {
          * is on and the Vivante table is installed) */
         let hook = with_vivante_table(|| hook_layout(t.type_, GLES_TEXFMT_D24S8, t.w, t.h, t.layers, t.levels))
             .expect("the hook lays a depth texture out");
-        assert_eq!((hook.bytes, hook.align, hook.levels), (lay.bytes, 64, t.levels), "{t:?}");
+        assert_eq!((hook.bytes, hook.align, hook.levels), (lay.bytes, 4096, t.levels), "{t:?}");
         for l in 0..usize::from(t.levels) {
             let lv = lay.level[l];
             assert_eq!(

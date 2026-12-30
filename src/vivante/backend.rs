@@ -1318,7 +1318,8 @@ pub fn hw_target_bank_surface(
 /// layer, with no copy before or after.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct OwnedDepth {
-    /// The image's GPU address (a 64-byte boundary in the layout).
+    /// The image's GPU address (a page boundary: the layout's base
+    /// alignment, and every level and layer a multiple of 16 KiB from it).
     pub gpu: u64,
     /// The level's row pitch in bytes (`align(w, 64) * 4`).
     pub stride: u32,
@@ -1351,7 +1352,10 @@ impl OwnedDepth {
 /// a stencil attachment other than the depth image itself has nowhere to go; a
 /// 4x draw would want a surface twice the size; a colour target larger than
 /// the image's padded size would make the PE write past it, into the next
-/// layer or level; a pitch or address the PE cannot take.
+/// layer or level; a pitch or address the PE cannot take. The address is on
+/// the layout's base alignment (`owned::SUPER_BASE_ALIGN`, as every level and
+/// layer of such a layout is): off it the rasteriser's early depth and the
+/// pixel engine's late stage read each other's depth wrongly.
 pub(super) fn owned_depth(gl: &GlesDraw) -> Option<OwnedDepth> {
     if gl.depth_owned_gpu == 0 {
         return None;
@@ -1365,7 +1369,7 @@ pub(super) fn owned_depth(gl: &GlesDraw) -> Option<OwnedDepth> {
         "the depth image is smaller than its own padded size"
     } else if gl.depth_owned_pitch == 0
         || !gl.depth_owned_pitch.is_multiple_of(4 * super::owned::SUPER_PAD)
-        || !gl.depth_owned_gpu.is_multiple_of(super::owned::LEVEL_ALIGN)
+        || !gl.depth_owned_gpu.is_multiple_of(u64::from(super::owned::SUPER_BASE_ALIGN))
         || gl.depth_owned_gpu > u64::from(u32::MAX)
     {
         "its place is not a super-tiled surface the PE can address"
