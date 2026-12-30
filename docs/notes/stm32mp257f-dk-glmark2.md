@@ -20,7 +20,12 @@ differ from the interim am62p reference; the by-eye check is from decoded consol
 (6.1), not KVM screenshots: scenes 14, 16, 17, 18 and 19 look right, the
 others are wrong. A later session
 looked at the HDMI output of a newer image through the NanoKVM (6.1, the `KVM:`
-part of each by-eye cell). Sections 1 to 5 were checked on the host at
+part of each by-eye cell). Both sets of verdicts predate the ST profile's
+defaults of lane-z knob modes 12 and 13 (`stm32mp257f-dk-lane-z.md` 6.12a).
+The scenes were looked at again with those defaults in the image: the slice
+`tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7/` has a by-eye verdict per scene
+from NanoKVM frames, and every scene is right in them (6.2). Sections 1 to 5
+were checked on the host at
 5b557b96d (main) before the run. The overlay, the board DTS, the board
 layer's `app.overlay` and the runner's go window were compared region by
 region (section 1); the DK glmark2 image builds with `-Werror` in the default
@@ -193,7 +198,8 @@ Pairing with the runner (`tools/board-stm32mp2.sh`):
 the other boards, so the DK's score is comparable with theirs (runs that
 copied the window into `ltdc_fb` carry that cost: P1, section 6.7). The
 pictures are read by eye (`imx8mp-glmark2-pictures-by-eye.md`); the DK's dEQP-GLES2 failures (the
-per-boot lane-z fault of section 6.4) may show in some scenes.
+per-boot lane-z fault of section 6.4) may show in the scenes of the earlier
+runs.
 
 ## 4. The display path it scans out through
 
@@ -272,7 +278,7 @@ of the runs are in the records of the runs above (`scenes.tsv`, `console.txt`,
 on the machine this section was written on; the verdicts below are taken from
 the sessions' reports and nothing was re-judged here.
 
-**No KVM screenshots; the by-eye verdicts come from console frame dumps.**
+**The first by-eye verdicts come from console frame dumps, not the KVM.**
 The KVM's tool server did not connect in the first sessions and the slice run
 was offered no screenshot tools. The by-eye column is therefore taken from
 frames dumped over the serial console (`CONFIG_GLMARK2_FRAME_DUMP=y`, one
@@ -316,9 +322,10 @@ slice's `cases.tsv`; the crc of each picture is its `glmark2-picture:` line in
 
 Default benchmark order, numbered from 0 as in `tools/cts/glmark2-pictures.txt`.
 *Tally* is `tools/cts/common-tally.py --gm-pictures <console> am62p`:
-**the am62p column is an interim reference** (the DK has no column of its
-own; a DK picture line goes into `glmark2-pictures.txt` only after it was
-looked at). A cell passes when every probe and the mean are within 8 levels
+**the am62p column is an interim reference** (this table was tallied before
+the DK had a column of its own; a DK picture line goes into
+`glmark2-pictures.txt` only after it was looked at, and the `mp2` column was
+added from the slice named below the table). A cell passes when every probe and the mean are within 8 levels
 of the reference, the size is the same and the picture is not black. The crc16
 values of two boards' readbacks are never equal, so the crc does not decide;
 the tally decides, and the probe values behind each mismatch are the tally's
@@ -334,7 +341,10 @@ out of GPU memory, so every non-passing row is a wrong picture. The tally
 column is the interim reference; the by-eye column decides: scenes 14, 16,
 17, 18 and 19 look right, the tally difference being reference
 (animation phase, wave phase), and the others are wrong by eye. That is the
-verdict of the dumps; the KVM verdicts are summed up below the table.
+verdict of the dumps; the KVM verdicts are summed up below the table. Neither
+set is from an image with the ST defaults of lane-z knob modes 12 and 13
+(`stm32mp257f-dk-lane-z.md` 6.12a); the later verdicts are in the slice named
+below the table.
 
 | # | scene | tally vs am62p (interim) | by eye | lane z | cause (symptom) and draft |
 | --- | --- | --- | --- | --- | --- |
@@ -383,13 +393,23 @@ In the KVM session (6.1, a newer image, one boot) the build, texture, bump,
 effect2d, pulsar, desktop and buffer scenes (0-4, 9-19) and the grid scenes
 without vertex steps or with moire (25, 26, 28-32) look right; the blue
 stripes and the blue cast of the dumps (rows 2-4, 12, 13, 15, 23) are gone.
-Still wrong on HDMI: the shading scenes (5-8: facets, speckled highlights),
+Still wrong on HDMI in that session: the shading scenes (5-8: facets,
+speckled highlights),
 ideas (20, highlights), jellyfish (21) and terrain (22) (torn geometry),
 shadow (23, facets), refract (24, speckle) and conditionals with vertex
 steps (27, slivers). Rows 28-32 are judged from JPEG screenshots in which
 moire fills every cell: a sliver defect like row 27's would not show.
 The picture lines are in the slice; they go into
 `tools/cts/glmark2-pictures.txt` only after the eye check.
+
+**The later look, with the ST defaults.** The slice
+`tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7/` ran the default scenes from an
+image with the ST defaults of lane-z knob modes 12 and 13 and with the ring
+init's flop reset on (6.4). Its `cases.tsv` has a by-eye verdict per scene from
+NanoKVM frames of the HDMI output, and every scene is right; `slice.txt` says
+which frames are from a second boot of the same image. The by-eye cells above
+are not updated from it. The run does not say which of the changes since the
+KVM session made which scene right.
 
 ### 6.3 The display ceiling and the slow scenes
 
@@ -433,18 +453,31 @@ same excess still appears, and it changes from boot to boot (gl_test case
 in another). A fault that scales a value by a per-boot factor is not
 something the encoding of a literal decides. The DK's ST compile of dEQP's
 TextureRenderer shader is byte-identical to the i.MX8MP's and has no
-literals, and it still fails on the DK. The cause is **per boot and under
-study** (the `mp2_bootstate` probe, which reads the GPU's operating point,
-its real clock, the register window and the lane-z level in one boot). The
-constant-file gate stays on main as the correct placement for the ST
-profile, but it does not fix the DK's failures.
+literals, and it failed on the DK too. The constant-file gate stays on main as
+the correct placement for the ST profile, but it does not fix the DK's
+failures.
+
+What `stm32mp257f-dk-lane-z.md` establishes about the cause:
+
+- The fault is **per boot**: each GPU power-on takes one of two gains on one
+  fixed half of the pixels. The firmware's operating point and the real GPU
+  clock do not predict it (its section 5), and the gain itself is not explained
+  (6.1).
+- The ST profile now compiles around it: the fragment and vertex `mul`/`mad`
+  z/w splits (6.8, 6.9) and the defaults of knob modes 12 and 13, the dp3/dp4
+  lowering and the vertex split over the output registers (6.11, 6.12, 6.12a).
+  Its open causes and issue texts are in 6.10 and 6.13.
+- With the ring init's PPU flop-reset job on, the per-boot gain is gone (6.10).
+  That is the board default, `CONFIG_YAKOGL_STM32MP2_GC_FLOP_RESET`; its record
+  is `tools/cts/log/2026-12-24-mp2-gles2-89192e49-flopinit/`.
 
 What this means for this note:
 
 - The first run's image predates the gate; the slice run's image
   has it. The slice's pictures moved for cel, bump normals,
   refract and conditionals fs5 and did not move for 3x3 edge and 5x5 blur, so
-  the gate is a partial help at most. A rerun waits for the per-boot cause.
+  the gate is a partial help at most. The later look with the ST defaults and
+  the flop reset is in 6.2.
 - The *lane z* column classifies each scene by its exposure to the
   f20-literal construct, read from main's listings of the glmark2 shaders
   compiled with `vivante-st` before the gate. It is an exposure table, not a
@@ -501,9 +534,9 @@ console frame dumps of the slices named in 6.1 (`dump-a`, `dump-b`, `dump-c`):
 and 2, 3, 4, 15 and 23 join G6.** All three dump images contain the literal
 lane-z gate `4bba247ee` (checked: it is an ancestor of each image commit) and
 none contains a gate for texld results, so the lane-z fault is as plan #426
-left it on main; its texld gate is not on any of them. Plan #426's texld gate
-being absent, the scenes marked "may be lane-z affected" in the table are the
-ones to rerun when it lands (2, 3, 4, 8, 10, 12, 13, 15, 20, 22, 23, 24).
+left it on main; its texld gate is not on any of them. The scenes marked "may
+be lane-z affected" in the table (2, 3, 4, 8, 10, 12, 13, 15, 20, 22, 23, 24)
+were looked at again with the ST defaults (6.2).
 The image of the first run of all the scenes
 is **before** lane-z-gate (`4bba247ee`, on main now:
 the ST profile reads every float literal, vertex stage included, from the
@@ -518,12 +551,12 @@ so the difference is the ST profile or the ST part.
   or 2-pixel stripes in 7, 8, 10, 20, 22, 24; 26, 29 and 32 also show G2
   damage and only part of their lit pixels equal the exact value). The lane-z fault of plan
   #426 first suspected; the f20-literal cause is refuted (6.4) and the
-  per-boot lane-z fault (`mp2_bootstate`, under study) is the leading cause.
+  per-boot lane-z fault (6.4) was the leading candidate.
   The exposure table finds a literal on every one of these colour paths, but
   literal placement does not change the symptom on the board, so the literal
   is where the fault shows, not what causes it. Scene 26 differs only at one
-  bright probe, so it is the mildest of the group. A rerun waits for the
-  per-boot cause.
+  bright probe, so it is the mildest of the group. The later look with the ST
+  defaults and the flop reset is in 6.2.
 - **G2, as the frames showed it (dump-a/b/c): vertex-stage geometry is
   wrong.** Jellyfish (21) is shattered into displaced triangles; the grid
   scenes (25-32) lose half their triangles in alternate rows, are cut into
@@ -555,8 +588,9 @@ so the difference is the ST profile or the ST part.
   `normalize`, or it is another fault of the ST part. The first session's
   background matched am62p exactly, so a readback-format or display cause is
   unlikely. Gouraud (5) shows no saturation, so the lit-colour path is hit, not
-  blending or readback. Deciding data: scenes 0, 1, 6, 9 and 11 after the
-  per-boot cause is fixed; if they stay bright, a `gl_test` case
+  blending or readback. Deciding data: scenes 0, 1, 6, 9 and 11 with the
+  per-boot fault out of the way (the later look of 6.2 finds them right by eye);
+  had they stayed bright, a `gl_test` case
   `pow(max(x, 0.0), 100.0)` with x <= 0 on the DK and on the X2 tells whether
   the ST part executes `pow` differently.
 - **G4 is withdrawn by the frames.** Scenes 14, 16, 17, 18 and 19 look right
@@ -579,14 +613,15 @@ so the difference is the ST profile or the ST part.
   not belong here (one bright probe only, G1). A shared cause, most likely
   missing lit coverage of the grid, which fits clip z moved by the vertex-stage
   fault (a regular half of the vertices clipped predicts a grid about a quarter
-  darker). The test: once the per-boot cause is fixed the grid means go back to
-  the reference. Not confirmed by eye.
+  darker). The test: with the per-boot fault out of the way the grid means go
+  back to the reference. Not confirmed by eye; the later look of 6.2 finds the
+  grid scenes right by eye, which is not a reading of the means.
 - **G6. Scenes 12 and 13 (effect2d 3x3 edge, 5x5 blur), and by the frames
   2, 3, 4, 15 and 23: the lane-z fault hits the blue channel of texld
   (texture read) results.** The dump frames show it as blue raised on a
   period-4 column pattern (2-pixel vertical stripes) in scenes 2, 3, 4,
   12, 13 and 15; 23's floor shows it too. Refract's speckle (24) is kept in G1;
-  it may be the same fault, which a rerun after the texld gate decides. Cause, found by the
+  it may be the same fault; the later look of 6.2 finds no speckle. Cause, as proposed by the
   blur13 investigation: the DK's lane-z fault is not limited to literals; it
   also corrupts lane z of a texld result, which is the blue channel. Evidence:
   only blue shifts in 13 (R and G match); the scene's mean matches the
@@ -600,10 +635,11 @@ so the difference is the ST profile or the ST part.
   lane-z fault**, not confirmed. Expected fix: plan #426's lane-z work
   (gating lane-z on texld results, and probably also literals). The
   literal gate `4bba247ee` is on main; no change that gates texld results
-  is on main as of `c3fd05362af6`. Check scenes 12 and 13 on the board
-  once one is. Other scenes that
-  sample textures (2, 3, 4, 15, 16, 24) may share it; the G4 and G1 wording
-  for them stays until that check. Issue draft: "DK: lane-z fault hits the
+  is on main as of `c3fd05362af6`. The lane-z note does not bear out a fault of
+  `texld` results: its section 2 has the groups that only `texld` pass and the
+  failures going through the `u_colorScale` product. The later look of 6.2
+  finds scenes 12 and 13 right, and the other scenes that sample textures
+  (2, 3, 4, 15, 16, 24) too. Issue draft: "DK: lane-z fault hits the
   blue channel of texld results (glmark2 scenes 12 and 13, dEQP texture.format)".
 - **P1. The display ceiling is the copy of the window, not the GPU** (all
   scenes). First cause: an 800x600 window never took the in-place branch of
@@ -641,12 +677,11 @@ so the difference is the ST profile or the ST part.
   from `ACTIVE.renderer`, as the Mali and PowerVR arms already do. Not a
   picture fault, but the record names the wrong GPU.
 
-What is left: the eye check of the pictures is done from console frame
-dumps only (slices `dump-a`, `dump-b`, `dump-c`); a look at the HDMI output
-through the KVM is still open, and the verdicts above are not a screenshot
-check. Still to do: a DK column in `tools/cts/glmark2-pictures.txt` from the
-looked-at lines (the right ones, 14, 16-19, can go first); the per-boot
-lane-z cause (`mp2_bootstate`, under study) and plan #426's texld gate, then
-a rerun of every scene marked "may be lane-z affected" and of the grid and
-G3 scenes (0, 1, 5, 6, 9, 11, 21, 25-32), which tells G1 and G6 from G2 and
-G3; the P1 display ceiling and P2/P3.
+What is left: the pictures were looked at from console frame dumps (slices
+`dump-a`, `dump-b`, `dump-c`), on the HDMI output through the KVM (6.1) and
+again with the ST defaults (slice
+`tools/cts/log/2026-12-28-mp2-glmark2-b5b51ed7/`, 6.2), and
+`tools/cts/glmark2-pictures.txt` has the DK's `mp2` column from that last look.
+The per-boot gain itself is still unexplained
+(`stm32mp257f-dk-lane-z.md` 6.1), and its open causes are listed there (6.10).
+Still to do here: the P1 display ceiling and P2/P3.
