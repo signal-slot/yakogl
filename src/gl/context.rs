@@ -639,6 +639,45 @@ pub fn next_object_stamp() -> u32 {
     *n
 }
 
+/// The stamp a draw's kept target record is valid for (`gl::draw`
+/// `resolve_draw_target`): one number for every context and framebuffer,
+/// moved by [`targets_changed`].
+static TARGET_STAMP: Global<u64> = Global::new(0);
+
+/// Something a draw's targets are resolved from is about to change or has
+/// just changed, inside the GL or EGL call that changes it: every kept
+/// record is stale. The one place of each kind of change calls it:
+///
+/// - an attachment point, a draw buffer list, a framebuffer object deleted,
+///   an orphan moved to another slot: [`GlContext::framebuffers_mut`], the
+///   way to the table for every such write;
+/// - storage specified again (textures, renderbuffers, EGLImages):
+///   [`respecified`];
+/// - storage let go or replaced (a delete, a texture widened to be
+///   rendered): [`release_storage_with`];
+/// - an image call that keeps the storage but may change the format it is
+///   judged by: `texture::note_target_use`;
+/// - the window: [`gl_context_bind_surface`] (a swap's next buffer,
+///   eglMakeCurrent, a resize), [`set_default_pitch`], and
+///   `GlContext::set_defaults` (a context slot starts). The surface's own
+///   depth (`framebuffer::bind_window_depth`) is bound right after the
+///   pitch, in the same EGL call.
+///
+/// Which framebuffer and context are bound is the record's key, not a change.
+/// Neither is the storage of a depth texture allocated late
+/// (`texture::ensure_storage`): a depth attachment is resolved from its
+/// layout, which is there before.
+pub(crate) fn targets_changed() {
+    // SAFETY: single-threaded by contract; no other reference is live.
+    unsafe { *TARGET_STAMP.get() += 1 };
+}
+
+/// The stamp now ([`targets_changed`]).
+pub(crate) fn target_stamp() -> u64 {
+    // SAFETY: single-threaded by contract; a plain read.
+    unsafe { *TARGET_STAMP.get() }
+}
+
 /// The identity a backend keeps an object's depth/stencil contents under
 /// (`GlesDraw::depth_id`): the serial, bit 30 set for a texture.
 pub const fn ds_object_id(serial: u32, texture: bool) -> u32 {
@@ -649,6 +688,7 @@ pub const fn ds_object_id(serial: u32, texture: bool) -> u32 {
 /// old contents are undefined, so a depth/stencil buffer the backend keeps
 /// for them is freed (`backend::attachment_gone`).
 pub fn respecified(serial: u32, texture: bool) -> u32 {
+    targets_changed();
     backend::attachment_gone(ds_object_id(serial, texture));
     next_object_stamp()
 }
@@ -1858,7 +1898,32 @@ impl GlContext {
         self.renderbuffer_ref(h).filter(|rb| rb.bound && !rb.orphan)
     }
 
-    lookup!(framebuffer, framebuffer_ref, framebuffers, GlFramebuffer, MAX_FRAMEBUFFERS);
+    /// The framebuffer objects, to change what one draws into: its
+    /// attachments, its draw buffers, the object itself. Moves the target
+    /// stamp ([`targets_changed`]), so every such write goes through here
+    /// (or [`GlContext::framebuffer`]). A free slot made a new object needs
+    /// no move: the delete that freed it made one.
+    pub fn framebuffers_mut(&mut self) -> &mut [GlFramebuffer; MAX_FRAMEBUFFERS] {
+        targets_changed();
+        &mut self.framebuffers
+    }
+
+    /// `None` for handle 0, an out-of-range handle or a free slot.
+    /// To change the object ([`GlContext::framebuffers_mut`]); a reader
+    /// takes [`GlContext::framebuffer_ref`].
+    pub fn framebuffer(&mut self, h: GLuint) -> Option<&mut GlFramebuffer> {
+        self.framebuffer_ref(h)?;
+        self.framebuffers_mut().get_mut(h as usize)
+    }
+
+    /// `None` for handle 0, an out-of-range handle or a free slot.
+    #[inline]
+    pub fn framebuffer_ref(&self, h: GLuint) -> Option<&GlFramebuffer> {
+        if h == 0 {
+            return None;
+        }
+        self.framebuffers.get(h as usize).filter(|fb| fb.used)
+    }
 
     /// The default (window) colour surface, if one is bound.
     pub fn default_surface(&mut self) -> Option<&mut OsalGpuMem> {
@@ -1866,6 +1931,7 @@ impl GlContext {
     }
 
     fn set_defaults(&mut self, w: u32, h: u32) {
+        targets_changed();
         // SAFETY: every field of GlContext is valid when all-zero.
         unsafe { core::ptr::write_bytes(self as *mut GlContext, 0, 1) };
 
@@ -2187,6 +2253,7 @@ pub fn clear_storage(m: &mut OsalGpuMem) -> bool {
 /// it once the image is destroyed and no object uses it any more).
 /// `release_external` does the latter, so EGL can pass its own state in.
 pub fn release_storage_with(mem: &mut OsalGpuMem, external: &mut bool, release_external: &mut dyn FnMut(&OsalGpuMem)) {
+    targets_changed();
     if !mem.impl_.is_null() {
         /* before the free is scheduled: a backend that keeps something for
          * this memory drops it before the address can be handed out again */
@@ -2317,6 +2384,7 @@ pub unsafe extern "C" fn gl_context_bind_surface(
     if c.default_surface_valid && c.default_surface_owned {
         osal::gpu_free(&mut c.default_surface);
     }
+    targets_changed();
     c.default_surface = *s;
     c.default_surface_valid = true;
     c.default_surface_owned = false;
@@ -2340,6 +2408,7 @@ pub fn set_default_pitch(pitch: u32) -> i32 {
     let Some(c) = current() else {
         return -EINVAL;
     };
+    targets_changed();
     if pitch == 0 {
         c.default_pitch = 0;
         return 0;

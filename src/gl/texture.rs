@@ -3029,8 +3029,13 @@ fn unpack_source(
 }
 
 /// Fold "a kick renders into it" into the texture's `last_use`, so the
-/// storage decisions that look at `last_use` see it too.
+/// storage decisions that look at `last_use` see it too. Every call that
+/// specifies an image comes here before it changes the texture, so the
+/// target stamp moves here: one that keeps the storage can still change the
+/// format an attachment of it is judged by (GL_RGBA16F to GL_RGBA32F, a
+/// sized depth format to an unsized one).
 fn note_target_use(c: &mut GlContext, ti: usize) {
+    context::targets_changed();
     let tu = framebuffer::texture_target_use(c, ti);
     if backend::kick_pending(tu) {
         c.objs().textures[ti].last_use = tu;

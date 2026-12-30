@@ -329,8 +329,10 @@ pub fn draw_buffer(c: &GlContext, i: usize) -> GLenum {
 
 /// A draw is being built that renders into `loc`: a texture is stamped
 /// with the kick being recorded, and moved to the kick the backend puts the
-/// draw in once it has recorded it (`draw::draw_stamp`).
-fn stamp_target_use(c: &GlContext, loc: MemLoc) {
+/// draw in once it has recorded it (`draw::draw_stamp`). Resolving a target
+/// stamps it; a draw that takes the kept targets does it itself
+/// (`draw::resolve_draw_target`).
+pub(super) fn stamp_target_use(c: &GlContext, loc: MemLoc) {
     if let MemLoc::Renderbuffer(i) = loc {
         let group = marks_row(c);
         let kick = draw::draw_stamp(draw::StampAt::RbTarget { group: group as u8, ri: i as u16 });
@@ -349,6 +351,17 @@ fn stamp_target_use(c: &GlContext, loc: MemLoc) {
         let kick = draw::draw_stamp(draw::StampAt::Target { group: group as u8, ti: i as u16 });
         set_target_use(group, i, kick);
     }
+}
+
+/// Where the storage of colour attachment `n` of the bound framebuffer
+/// object is, for [`stamp_target_use`]; `None` for the window and for no
+/// attachment.
+pub(super) fn target_storage_n(c: &GlContext, n: u8) -> Option<MemLoc> {
+    if c.bound_framebuffer == 0 {
+        return None;
+    }
+    let a = c.framebuffer_ref(c.bound_framebuffer).and_then(|fb| color_attachment(fb, n))?;
+    attachment_storage(c, a)?.mem
 }
 
 /// Texture `ti` of share group `group` was last rendered into by `kick`
@@ -2584,7 +2597,7 @@ pub(super) fn share_attachment(c: &GlContext, a: GLuint, b: GLuint) -> bool {
 /// Point every attachment of `c`'s framebuffers that holds `from` of `type_`
 /// at `to`: the orphan's record moved there (the orphan rule above).
 fn orphan_moved(c: &mut GlContext, type_: GLenum, from: GLuint, to: GLuint) {
-    for fb in c.framebuffers.iter_mut().filter(|fb| fb.used) {
+    for fb in c.framebuffers_mut().iter_mut().filter(|fb| fb.used) {
         for slot in [&mut fb.color, &mut fb.depth, &mut fb.stencil].into_iter().chain(fb.color_n.iter_mut()) {
             if slot.type_ == type_ && slot.name == from {
                 slot.name = to;
@@ -2964,7 +2977,7 @@ pub unsafe extern "C" fn glDeleteFramebuffers(n: GLsizei, framebuffers: *const G
             }
             held
         };
-        c.framebuffers[h as usize] = FRAMEBUFFER_ZERO;
+        c.framebuffers_mut()[h as usize] = FRAMEBUFFER_ZERO;
         high_water::gave(Table::Framebuffers, c.index);
         for (t, n) in held {
             attachment_released(c, t, n); /* an orphan it alone still held */
