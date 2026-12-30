@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The GC7000UL's `fbo.blit.conversion.srgb8_alpha8_to_*` rows of
-//! dEQP-GLES3 on the host (family `gc-srgb-target`,
-//! tools/cts/x2-gles3-families/gc-srgb-target.txt; issue #24; ES 3.0.6
+//! dEQP-GLES3 on the host (cause `gc-srgb-target`; issue #24; ES 3.0.6
 //! 4.3.3; docs/es3/srgb.md 3.2).
 //!
 //! An `SRGB8_ALPHA8` renderbuffer the pixel engine rendered (A8R8G8B8, so

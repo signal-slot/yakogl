@@ -30,7 +30,7 @@
 //!
 //! The GPU is modelled as in tests/es3_half_float_rt_gc.rs: the submit
 //! stores a given pixel into the surface the stream names. What the PE
-//! stores is the board's (an X2 rerun).
+//! stores is the board's (the cases pass on the X2).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_rgb10a2_rt

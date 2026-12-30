@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP, measured on the Armadillo-X2): three RGBA16F colour
-//! targets written as one fragment-output array, the dEQP-GLES3 family
-//! `gc-16f-target` (`fragment_out.array.float.rgba16f_*`,
-//! `tools/cts/x2-gles3-families/gc-16f-target.txt`, issue #24).
+//! targets written as one fragment-output array, the dEQP-GLES3 cause
+//! `gc-16f-target` (`fragment_out.array.float.rgba16f_*`, issue #24).
 //!
 //! The pixel engine misplaces 64-bit pixels in a LINEAR surface (the X2 trace:
 //! the columns of every attachment come back permuted `[0,1,6,7,2,3,4,5]` in

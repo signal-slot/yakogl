@@ -41,7 +41,7 @@
 //! interpreter of `tests/common` and stores the PE's targets as the state
 //! names them. Sources of the narrower formats are uploaded with
 //! glTexImage2D, so nothing here depends on the model of a PE format other
-//! than `G32R32F` and `R32F`. What the board's PE stores is the X2 rerun's
+//! than `G32R32F` and `R32F`. What the board's PE stores is not this file's
 //! to show.
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online

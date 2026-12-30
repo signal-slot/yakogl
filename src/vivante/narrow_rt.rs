@@ -3,7 +3,7 @@
 //! GC7000 (i.MX8MP): an R8 or RG8 texture drawn into and cleared as the
 //! RGBA8888 surface it is held in (and an RG16F one in its RGBA16F store,
 //! below) keeps 0 in the green and blue it lacks
-//! (family `gc-narrow-target`, tools/cts/x2-gles3-families/; issue #24;
+//! (cause `gc-narrow-target`; issue #24;
 //! docs/notes/gc-narrow-colour-targets.md).
 //!
 //! The GL core holds an `R8` or `RG8` texture as RGBA8888 texels

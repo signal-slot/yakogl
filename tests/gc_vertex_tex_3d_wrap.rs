@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP, measured on the Armadillo-X2): a vertex-stage 3D
-//! look-up's W wrap is GL_TEXTURE_WRAP_R (family gc-vertex-tex-3d-wrap,
-//! tools/cts/x2-gles3-families/gc-vertex-tex-3d-wrap.txt; issue #24).
+//! look-up's W wrap is GL_TEXTURE_WRAP_R (cause gc-vertex-tex-3d-wrap, fixed
+//! by 840ea7ec0; issue #24).
 //!
 //! Before 840ea7ec0 SAMP_CTRL0's WWRAP (bits 6-8) carried the S wrap mode for
 //! every texture, so a texture.vertex.3d.wrap case whose S and R modes differ
 //! wrapped the third axis with the wrong mode (S == R passing). The back end
 //! now takes wrap_r for a 3D binding (src/vivante/texture.rs,
-//! docs/notes/gc-texture-swizzle-wrap.md); the fragment-stage half of the rule
+//! docs/notes/gc-texture-swizzle-wrap.md); the fragment-stage half of the cause
 //! is pinned by tests/es3_tex_swizzle_gc.rs.
 //!
 //! Each case binds a 2x2x2 RGBA8 texture to a vertex-stage sampler with S and

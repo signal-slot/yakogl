@@ -119,5 +119,4 @@ for a cube, the face coordinate differentiated numerically, every major axis
 and sign). `tests/es3_texfn_grad_gc.rs` pins that the dEQP cube and 3D forms
 reach the family. The host harness's OSAL draws nothing, so the picture
 (what the texture engine samples at that level) is the board's:
-the `texturegrad` cases of `tools/cts/x2-gles3-families/gc-texfunc-grad.txt`
-on the next Armadillo-X2 run.
+the `texturegrad` cases, run on the Armadillo-X2.

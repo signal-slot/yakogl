@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000 (i.MX8MP, measured on the Armadillo-X2): an R8 or RG8 texture
 //! held as RGBA8888 keeps 0 in the green and blue it lacks under draws and
-//! clears (family `gc-narrow-target`, tools/cts/x2-gles3-families/; issue
-//! #24; src/vivante/narrow_rt.rs, docs/notes/gc-narrow-colour-targets.md).
+//! clears (cause `gc-narrow-target`; issue #24; src/vivante/narrow_rt.rs,
+//! docs/notes/gc-narrow-colour-targets.md).
 //!
 //! The texture unit samples such a texture's RGBA8888 store as it is, so a
 //! draw or a clear that wrote green or blue showed them in the next look-up
@@ -25,8 +25,7 @@
 //!
 //! How it runs: the real GL core and the real Vivante back end over a
 //! stand-in OSAL that keeps every submitted stream (as
-//! tests/gc_pe_wire_stream.rs). No GPU runs; what the X2 shows is the
-//! board rerun's question.
+//! tests/gc_pe_wire_stream.rs). No GPU runs; the X2 passes the cases.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_narrow_target
