@@ -2,6 +2,9 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Stage 2 (benchmarks): what is measured and what the criterion still needs
 
+> Removed tests: `tests/gc_tiled_sample.rs` and `tests/gc_tiled_copy_reuse.rs`
+> are deleted (issue #24): every mention of either below is history.
+
 Audit of 2026-10-15 at main `548860df`. Host only; nothing was run on a board.
 Every number below is quoted from a committed record; the raw records
 (`records/<board>/...`) are gitignored and were not read.

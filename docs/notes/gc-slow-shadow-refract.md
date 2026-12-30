@@ -2,6 +2,14 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: where glmark2 shadow's and refract's frames go (host breakdown)
 
+> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
+> (issue #24). What this note says of it, `tiled_copy::` names included, is
+> history: the breakdown is of the tree that had it (`gc-tiled-storage.md`
+> section 6 is what the tree does).
+>
+> `tests/gc_tiled_sample.rs` and `tests/gc_tiled_copy_reuse.rs` are deleted too
+> (issue #24): every mention of either below is history.
+
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `a917d123`, `22c527cb0556f3a1ac4445aaa52cc532760928d5`, `0d21ab47`, `b6a25bc9`, `f1eb2730`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 GC7000: the host breakdown of one glmark2 `shadow` and `refract` frame (GL

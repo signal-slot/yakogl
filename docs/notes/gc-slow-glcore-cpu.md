@@ -2,6 +2,14 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: the GL core's CPU instructions in glmark2 terrain, shadow and refract (callgrind)
 
+> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
+> (issue #24). What this note says of it, `tiled_copy::` names included, is
+> history: the counts are of the tree that had it; owned storage has no copy
+> (`gc-tiled-storage.md` section 6).
+>
+> `tests/gc_tiled_sample.rs` and `tests/gc_tiled_copy_reuse.rs` are deleted too
+> (issue #24): every mention of either below is history.
+
 Plan #328 (issues #1204, #1106), item `glcore-cpu-profile`. Investigation only:
 no code changed, no board used. (The figures are at `d0f5813e`, before
 plan #355's default-off knobs `gc_tiled_rt`, `gc_tiled_sample` and

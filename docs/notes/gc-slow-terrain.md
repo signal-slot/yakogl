@@ -2,6 +2,13 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: where glmark2 terrain's frame goes (host breakdown)
 
+> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
+> (issue #24). What this note says of it, `tiled_copy::` names included, is
+> history: owned storage has no copy (`gc-tiled-storage.md` section 6).
+>
+> `tests/gc_tiled_sample.rs` and `tests/gc_tiled_copy_reuse.rs` are deleted too
+> (issue #24): every mention of either below is history.
+
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`, `dc033dc4`, `45dc44a8`, `445c5653`, `c5f10ea9`, `a917d123`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 Plan #328, item bd-terrain (issues #1204, #1106; ROADMAP.md stage 2, "Slow

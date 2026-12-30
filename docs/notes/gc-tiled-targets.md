@@ -2,6 +2,14 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: tiled render targets, tile status, fast clear and early depth (study)
 
+> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
+> (issue #24). What this note says of it, `tiled_copy::` names included, is
+> history: a texture it describes as copied is one owned TILED resource
+> (`gc-tiled-storage.md` section 6).
+>
+> `tests/gc_tiled_sample.rs` and `tests/gc_tiled_copy_reuse.rs` are deleted too
+> (issue #24): every mention of either below is history.
+
 Plan #328, item tiled-target-study (issue #1204). Host study only. No code
 was changed and no board was run. It answers F4 of
 `docs/notes/imx8mp-frame-floor.md` ("a tiled colour target with tile status
@@ -55,7 +63,7 @@ only the knob, module and test of each part.
 - **A single-level shadow sampled in place** (W10): knob `gc_tiled_sample`
   (`gc_debug_set_tiled_sample`; needs `gc_tiled_rt`), `tiled_rt.rs`
   (`sampler_words`), `src/vivante/storage.rs` (`gc_storage_current`),
-  `tests/gc_tiled_sample.rs`.
+  `tests/gc_tiled_sample.rs` (removed since, issue #24).
 - **A tiled mip chain** (the study's terrain "render to a tiled texture
   directly"; W11): knob `gc_tiled_chain` (`gc_debug_set_tiled_chain`; needs
   both knobs above), `src/vivante/tex_layout.rs` (`tiled_chain`),
