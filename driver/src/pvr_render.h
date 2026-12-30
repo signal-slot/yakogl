@@ -252,6 +252,14 @@ void pvr_render_scene_begin(void);
  * filled, re-posts, stop cause, partial renders), for the reproducers
  * (gl_test 174, 175). */
 void pvr_render_fl_counters(uint32_t out[9]);
+/* Serve what the firmware has queued on the FWCCB, once, as pvr_render_wait
+ * does in its loop, but with no fence to wait for: a notice that comes after
+ * the last fence is otherwise read only by a later wait, and the counters
+ * above do not move. Same rule as submit and wait: one caller at a time (the
+ * GL thread). The commands taken, -EINVAL before init, -ESHUTDOWN once the
+ * render service stopped (the next submit or wait then runs the stop
+ * handler). */
+int pvr_render_service(void);
 
 /* Bring-up: the free lists' high-water marks, per heap (gen, pds, usc): table
  * slots in use at most (of POOL_FREE_SLOTS, `slots_cap`), and ranges on the

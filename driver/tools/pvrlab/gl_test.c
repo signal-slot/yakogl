@@ -25115,6 +25115,27 @@ static uint8_t fpr_depth_byte(uint32_t win)
 	return (uint8_t)(d * 255.0f + 0.5f);
 }
 
+/* What the partial renders left in the SPM scratch, one line (partial-render
+ * knob on). A diagnostic: it does not enter the verdict. Call it before any
+ * later draw, which could make another scratch the last one filled. The clear
+ * is opaque black, 0xff000000 as the RGBA8 scratch stores it. */
+static void fpr_scratch_line(void)
+{
+	const uint32_t clear = 0xff000000u;
+	struct pvr_backend_pr_scratch s;
+	int rc;
+
+	if (!pvr_render_partial_render)
+		return;
+	rc = pvr_backend_pr_scratch_peek(clear, &s);
+	if (rc) {
+		pr_info("gl_test: forcedpr: scratch: not read (%d)\n", rc);
+		return;
+	}
+	pr_info("gl_test: forcedpr: scratch: %u dwords: zero %u, clear 0x%08x %u, other %u, first other [%u] = 0x%08x\n",
+		s.dwords, s.zero, clear, s.clear, s.other, s.first_other_index, s.first_other_value);
+}
+
 static int case_forcedpr(void)
 {
 	GLuint prog = link_program(gl_test_vs_src, gl_test_fs_src), tprog = 0, tex, rb = 0, dtx = 0, fbo, vbo;
@@ -25225,7 +25246,9 @@ static int case_forcedpr(void)
 	 * has "partial renders 0" at :142 and the UPDATE_STATS at :155, so a counter read right
 	 * after glFinish said NOT EXERCISED for a render that was partial. When nothing failed and
 	 * the counter has not moved, poll it for up to 1 s (10 ms steps, never unbounded) before the
-	 * verdict. On a timeout the counter is read as it is, as before. */
+	 * verdict. The counter moves only when the driver reads the FWCCB, which outside a fence
+	 * wait nobody does, so each step serves it first (pvr_render_service). On a timeout the
+	 * counter is read as it is, as before. */
 	if (c[7] == 0 && !timed_out && pvr_render_hwr_recoveries() == hwr0 && c[8] == c0[8]) {
 		const uint32_t t_wait = now_ms();
 
@@ -25237,9 +25260,14 @@ static int case_forcedpr(void)
 #else
 			k_msleep(10);
 #endif
+			const int src = pvr_render_service();
+
 			pvr_render_fl_counters(c);
+			if (src < 0)
+				break; /* stopped, or no firmware: nothing more comes */
 		}
 	}
+	fpr_scratch_line();
 	/* a stopped service, a recovery or a timeout leaves nothing worth reading */
 	ok = c[7] == 0 && !timed_out && pvr_render_hwr_recoveries() == hwr0;
 	if (ok) {

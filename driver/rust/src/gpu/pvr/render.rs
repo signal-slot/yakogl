@@ -2612,6 +2612,37 @@ pub unsafe extern "C" fn yd_pvr_render_fl_counters(k: *const YdPvrKm, r: *const 
     unsafe { core::ptr::copy_nonoverlapping(c.as_ptr(), out, FL_COUNTERS) };
 }
 
+/// One pass of the fence wait's FWCCB service outside a wait: the firmware
+/// may queue a notice (UPDATE_STATS) after the last fence completed, and
+/// with no later wait nothing would read it. It is the wait's own service
+/// ([`fwccb_service_r`]), so a grow request is answered as a wait answers
+/// it; like a wait, it takes nothing before init or once the render service
+/// stopped. It waits for no fence and posts no kick. Returns the commands
+/// taken, -EINVAL before init, -ESHUTDOWN when the service is stopped
+/// (before the pass or by it).
+pub fn service(k: &mut YdPvrKm, r: &mut YdPvrRender) -> i32 {
+    if r.inited == 0 {
+        return -errno::EINVAL;
+    }
+    if k.stop_cause != 0 {
+        return -errno::ESHUTDOWN;
+    }
+    let n = fwccb_service_r(k, r);
+    if k.stop_cause != 0 {
+        return -errno::ESHUTDOWN;
+    }
+    n
+}
+
+/// # Safety
+/// `k`, `r` valid and used by nobody else for the call (no submit or wait
+/// running), as for [`yd_pvr_render_wait`].
+#[no_mangle]
+pub unsafe extern "C" fn yd_pvr_render_service(k: *mut YdPvrKm, r: *mut YdPvrRender) -> i32 {
+    // SAFETY: the caller's contract.
+    unsafe { service(km(k), &mut *r) }
+}
+
 /// # Safety
 /// `r` valid (the render service's state, owned by driver/src/pvr_render.c,
 /// not in use by a submit or wait for the call).
@@ -4484,6 +4515,47 @@ mod wait_tests {
         // SAFETY: the rig's live state; `out` has FL_COUNTERS words.
         unsafe { yd_pvr_render_fl_counters(&*t.k, &*t.r, out.as_mut_ptr()) };
         assert_eq!(out, [9, 3, 6, 11, 2, 1, 8, 4, 5]);
+    }
+
+    /// Case 217 at the 512-page cap: the partial-render notice is queued
+    /// after the fence completed. The counters alone never see it; one
+    /// service call with no kick in flight counts it, without waiting, and a
+    /// second finds nothing.
+    #[test]
+    fn a_partial_render_notice_after_the_fence_is_counted_by_one_service_call() {
+        let mut t = rig(7, 6, Some(100));
+        t.r.cfg.partial_render = 1;
+        assert_eq!(t.wait(100), 0, "log:\n{}", t.log());
+        assert_eq!(t.ufo(), 7, "no kick in flight");
+        post_stats(&mut t, FWCCB_STATS_PARTIAL_RENDERS);
+        assert_eq!(fl_counters(&t.k, &t.r)[8], 0, "queued, not read");
+        let waited = t.waited_us();
+        // SAFETY: the rig's live state.
+        assert_eq!(unsafe { yd_pvr_render_service(&mut *t.k, &mut *t.r) }, 1, "log:\n{}", t.log());
+        assert_eq!(fl_counters(&t.k, &t.r)[8], 1);
+        assert_eq!(service(&mut t.k, &mut t.r), 0);
+        assert_eq!(fl_counters(&t.k, &t.r)[8], 1);
+        assert_eq!((t.waited_us(), t.k.stop_cause), (waited, 0));
+    }
+
+    /// The service call keeps the wait's rules: nothing is taken before init
+    /// or after a stop, and the at-maximum notice stops it as it stops a wait
+    /// (knob off).
+    #[test]
+    fn the_service_call_refuses_and_stops_as_a_wait_does() {
+        let mut t = rig(7, 7, None);
+        list_at_maximum(&mut t);
+        post_stats(&mut t, FWCCB_STATS_OUT_OF_MEMORY);
+        t.r.inited = 0;
+        assert_eq!(service(&mut t.k, &mut t.r), -errno::EINVAL);
+        assert_eq!(t.k.fw_stats[FWCCB_STATS_OUT_OF_MEMORY as usize], 0);
+        t.r.inited = 1;
+        assert_eq!(service(&mut t.k, &mut t.r), -errno::ESHUTDOWN);
+        assert_eq!(t.k.stop_cause, super::super::freelist::STOP_AT_MAXIMUM);
+        assert_eq!(t.k.fw_stats[FWCCB_STATS_OUT_OF_MEMORY as usize], 1);
+        post_stats_from(&mut t, 1, &[FWCCB_STATS_PARTIAL_RENDERS]);
+        assert_eq!(service(&mut t.k, &mut t.r), -errno::ESHUTDOWN);
+        assert_eq!(t.k.fw_stats[FWCCB_STATS_PARTIAL_RENDERS as usize], 0, "not read once stopped");
     }
 
     /// A wait shorter than the stop's time is unchanged: its own timeout.
