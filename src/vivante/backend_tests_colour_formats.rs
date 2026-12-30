@@ -275,7 +275,7 @@ fn an_alpha_less_rgba8888_target_keeps_its_alpha_byte() {
     d.color_mask = 0xf;
     d.blend = true;
     d.blend_src_rgb = SHC_BF_DST_ALPHA as u8;
-    d.blend_dst_rgb = SHC_BF_ZERO as u8;
+    d.blend_dst_rgb = SHC_BF_ONE as u8; /* ZERO would be no blending: tests/gc_blend_replace_slot0.rs */
     d.blend_src_alpha = SHC_BF_ONE as u8;
     d.blend_dst_alpha = SHC_BF_ZERO as u8;
     let b = rig.submit(&d);
