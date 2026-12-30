@@ -42,7 +42,7 @@
 //!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_routegap
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
-use crate::mali_ref;
+use crate::{es2, mali_ref};
 
 use core::ffi::c_char;
 use yakogl::shaderc::online::backend::{forget_compiled, release};
@@ -253,7 +253,7 @@ fn the_product_links_the_path_s_programs_byte_equal() {
         let pair = mali_ref::Pair { vs: mali_ref::stage_of(&v), fs: mali_ref::stage_of(&f) };
         release(&v);
         release(&f);
-        let d = mali_ref::differences_members_but_cap(&r, &pair, true);
+        let d = es2::compared(&r, mali_ref::differences_members_but_cap(&r, &pair, true));
         if !d.is_empty() {
             broken.push(format!("{name}: differs from its reference:\n  {}", d.join("\n  ")));
         }

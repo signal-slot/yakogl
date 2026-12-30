@@ -58,6 +58,13 @@ const TOO_MANY: &str = "more than 2048 IR values (or 1536 instructions";
 #[cfg(mali_snir)]
 const TOO_MANY: &str = "the scratch arena ran out";
 
+/// Steps of [`chain`] past that capacity: the old walks' node table holds
+/// fewer than 200 steps; the path's scratch arena holds 400 and not 600.
+#[cfg(not(mali_snir))]
+const TOO_LONG: usize = 200;
+#[cfg(mali_snir)]
+const TOO_LONG: usize = 600;
+
 const VS: &str = "attribute vec4 a_pos;\nattribute vec4 a_x;\nvarying mediump vec4 x;\n\
                   void main(void)\n{\n    x = a_x;\n    gl_Position = a_pos;\n}\n";
 
@@ -99,11 +106,12 @@ fn chains_of_up_to_2048_nodes_fit_the_walk() {
     }
 }
 
-/// A walk past the table's 2048 nodes is still the clean refusal.
+/// A walk past the old walks' 2048 nodes, or past the path's scratch arena,
+/// is still the clean refusal.
 #[test]
 fn a_walk_past_2048_nodes_is_still_refused_as_too_many_values() {
     let _one = one_at_a_time();
-    mali_ref::assert_refused(VS, &chain(200, |k| format!("floor(v * {k}) - v * x")), TOO_MANY);
+    mali_ref::assert_refused(VS, &chain(TOO_LONG, |k| format!("floor(v * {k}) - v * x")), TOO_MANY);
 }
 
 /// terrain fs `1637` of the corpus walks to its end inside the table and,

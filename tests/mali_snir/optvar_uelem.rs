@@ -45,7 +45,7 @@
 //!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_optvar_uelem
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
-use crate::mali_ref;
+use crate::{es2, mali_ref};
 
 use yakogl::shaderc::online::mali::snir::product;
 
@@ -112,7 +112,8 @@ fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
 fn path_differences(name: &str) -> Result<Vec<String>, String> {
     let r = load(name);
     let pair = program(&r.vs, &r.fs)?;
-    Ok(mali_ref::differences_members(&r, &pair, true).into_iter().filter(|d| !d.contains(": FAU words ours")).collect())
+    let d = es2::compared(&r, mali_ref::differences_members(&r, &pair, true));
+    Ok(d.into_iter().filter(|d| !d.contains(": FAU words ours")).collect())
 }
 
 /// The compiler's scratch and record cache are process-wide; the harness
@@ -132,7 +133,9 @@ fn each_lowered_program_is_mesa_s_words_on_the_path_and_in_the_product() {
             Err(e) => bad.push(format!("{name}: the path refuses: {e}")),
         }
         let r = load(name);
-        match mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members_but_cap(&r, &pair, true)) {
+        let product = mali_ref::compile_pair(&r.vs, &r.fs)
+            .map(|pair| es2::compared(&r, mali_ref::differences_members_but_cap(&r, &pair, true)));
+        match product {
             Ok(d) if d.is_empty() => {}
             Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
             Err(e) => bad.push(format!("{name}: the product refuses: {e}")),

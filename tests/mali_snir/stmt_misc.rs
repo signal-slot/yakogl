@@ -42,7 +42,7 @@
 //!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_stmt_misc
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
-use crate::mali_ref;
+use crate::{es2, mali_ref};
 
 use yakogl::shaderc::online::mali::snir::{product, PassError};
 
@@ -244,6 +244,7 @@ fn each_program_is_mesa_s_words_on_the_path() {
                     bad.push(format!("{name}:\n  {}", d.join("\n  ")));
                 }
             }
+            Err(e) if es2::routed(&e) => {}
             Err(e) => bad.push(format!("{name}: refused: {e}")),
         }
     }

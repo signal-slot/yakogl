@@ -34,7 +34,11 @@ use yakogl::shaderc::online::mali::ra;
 use yakogl::shaderc::online::mali::snir::product;
 
 /// The most one variant's interference may take, in bytes.
-const INTERFERENCE: usize = 135_000;
+/// `report-es2` has its own bound: such a build reads the cube look-ups of
+/// `.3`'s vertex shader as six array layers (docs/notes/mali-cube-noseam.md),
+/// another program with more pairs that interfere (136,972 bytes for 125,964);
+/// `.23` looks up no cube and takes the same bytes in both builds.
+const INTERFERENCE: usize = if cfg!(feature = "report-es2") { 146_000 } else { 135_000 };
 
 /// The most one allocation may add to the arena, in bytes.
 const ADDED: usize = 325_000;

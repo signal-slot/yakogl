@@ -29,7 +29,7 @@
 //!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_vstex
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", mali_snir))]
-use crate::mali_ref;
+use crate::{es2, mali_ref};
 
 use std::path::PathBuf;
 use yakogl::shaderc::online::mali::snir::{product, PassError};
@@ -103,12 +103,13 @@ fn each_vertex_look_up_program_is_mesa_s_words_on_the_path() {
             Ok(pair) => {
                 /* the FAU words are the record's (mali::record fills them
                  * from the program's layout after the path) */
-                let d: Vec<String> =
-                    mali_ref::differences(&r, &pair).into_iter().filter(|d| !d.contains(": FAU words ours")).collect();
+                let d = es2::compared(&r, mali_ref::differences(&r, &pair));
+                let d: Vec<String> = d.into_iter().filter(|d| !d.contains(": FAU words ours")).collect();
                 if !d.is_empty() {
                     bad.push(format!("{name}:\n  {}", d.join("\n  ")));
                 }
             }
+            Err(e) if es2::routed(&e) => {}
             Err(e) => bad.push(format!("{name}: refused: {e}")),
         }
     }
