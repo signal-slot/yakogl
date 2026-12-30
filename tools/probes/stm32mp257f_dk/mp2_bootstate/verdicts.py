@@ -10,8 +10,8 @@ Reads the `bootstate: ...` and `mp2_bootstate: ...` lines the probe prints
 console log may put a prefix before them; CR line ends are fine), and
 prints
 
-    mp2_bootstate: boot result=<pass|fail|incomplete> level=<...> found=<kHz>
-      set=<kHz> clk=<MHz> counter=<MHz|n/a> pll3-hse=<kHz|n/a> pll3-hsi=<kHz|n/a>
+    mp2_bootstate: boot result=<pass|fail|incomplete> level=<...> found=<Hz>
+      set=<Hz> clk=<MHz> counter=<MHz|n/a> pll3-hse=<kHz|n/a> pll3-hsi=<kHz|n/a>
       gpucfgr=<hex|n/a> model=<hex> rev=<hex> customer=<hex> fscale=<n|n/a>
       vgpu=<mV|n/a> pd_before=<...> regs=<hash> alpha=<0xgot/0xwant/word|n/a>
 

@@ -187,11 +187,12 @@ int32_t yd_mp2_gpu_reset_idle(const struct yd_mp2_gpu *g, struct yd_mp2_gpu_rese
  * them). */
 
 /* The performance levels DESCRIBE_LEVELS lists for the GPU's domain, in the
- * firmware's order, into khz[0..max); *n the number written. Read-only SCMI
+ * firmware's order and unit (Hz on the DK), into levels[0..max); *n the number
+ * written. Read-only SCMI
  * (PROTOCOL_VERSION, DESCRIBE_LEVELS) in one OP-TEE session; a failed query
  * is a "fw ! ..." line and *n what was read before it. 0, -EIO (OP-TEE
  * refused: err), -EINVAL. No register is touched. */
-int32_t yd_mp2_gpu_levels(const struct yd_mp2_gpu *g, uint32_t *khz, uint32_t max, uint32_t *n,
+int32_t yd_mp2_gpu_levels(const struct yd_mp2_gpu *g, uint32_t *levels, uint32_t max, uint32_t *n,
 			  struct yd_mp2_gpu_err *err);
 
 /* The GPU powered off: the RCC reset asserted and the gate off, then POWER
