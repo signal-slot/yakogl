@@ -16,12 +16,15 @@
 //! shapes below at the 255-node pair graph. The tests hold that the walk is
 //! no longer what refuses them.
 //!
-//! Both compile paths refuse the over-long walk, each with its own message
-//! (`TOO_MANY`, chosen by `cfg(mali_snir)`): the old walks say "more than
-//! 2048 IR values (or 1536 instructions", the shader NIR path, whose BIR
-//! instruction table grows in the scratch arena (bir.rs `Prog::new_in`),
-//! says "the scratch arena ran out". The pin holds that it is refused with
-//! the path's own text.
+//! The old walks refuse the over-long walk with `TOO_MANY`, their table's
+//! limit: "more than 2048 IR values (or 1536 instructions". The shader NIR
+//! path (`cfg(mali_snir)`) has no such table: its BIR instruction table
+//! grows in the scratch arena (bir.rs `Prog::new_in`), so what refuses a
+//! long walk there moves as the arena's use shrinks. Its 600 steps ran out
+//! of the arena until the def table grew in chunks (de700d8da); they now
+//! get further and meet the back end's 64 distinct immediates. The test's
+//! 750 steps still run out of the arena; that refusal is a gap whose text
+//! is printed when it moves, never compared.
 //!
 //! In the gate, what this file reads of glmark2 is checked by the corpus row
 //! (`tools/gate/rows/tools-glmark2-corpus.sh`): it generates the corpus, runs
@@ -106,12 +109,21 @@ fn chains_of_up_to_2048_nodes_fit_the_walk() {
     }
 }
 
-/// A walk past the old walks' 2048 nodes, or past the path's scratch arena,
-/// is still the clean refusal.
+/// A walk past the old walks' 2048 nodes is still the clean refusal.
+#[cfg(not(mali_snir))]
 #[test]
 fn a_walk_past_2048_nodes_is_still_refused_as_too_many_values() {
     let _one = one_at_a_time();
     mali_ref::assert_refused(VS, &chain(TOO_LONG, |k| format!("floor(v * {k}) - v * x")), TOO_MANY);
+}
+
+/// The same shape past what the shader NIR path takes: a gap's refusal (or,
+/// with a later lowering, a program), never a defect or a panic.
+#[cfg(mali_snir)]
+#[test]
+fn a_walk_of_750_steps_is_a_gap_or_compiles() {
+    let _one = one_at_a_time();
+    mali_ref::assert_gap_or_compiles(VS, &chain(TOO_LONG, |k| format!("floor(v * {k}) - v * x")), TOO_MANY);
 }
 
 /// terrain fs `1637` of the corpus walks to its end inside the table and,
