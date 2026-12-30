@@ -13,10 +13,13 @@
 //! blend variants, so one program keeps one PS_INST_ADDR whatever the blend
 //! state, the target or the mask), and the PE words equal to what the rule of
 //! the parent commit (cff449d2~1, src/vivante/backend.rs emit_pe_state with
-//! pe_overwrite.rs) gives, written out below from that source:
+//! pe_overwrite.rs) gives, written out below from that source, with one
+//! later exception: 14de6280f turns the blender off also when the state is
+//! ONE/ZERO/ADD only after the no-alpha rewrite of the factors (below):
 //!
-//! - blend is on only when GL_BLEND is enabled and the state is not
-//!   ONE/ZERO/ADD for both colour and alpha;
+//! - blend is on only when GL_BLEND is enabled and the state, with the
+//!   factors as rewritten for the target, is not ONE/ZERO/ADD for both colour
+//!   and alpha;
 //! - PE_ALPHA_CONFIG: 0 without blend; else ENABLE_COLOR, SEPARATE_ALPHA when
 //!   the RGB and alpha func or equation differ, the factors and equations in
 //!   their fields; a target with no alpha bits reads destination alpha as 1:
@@ -480,7 +483,7 @@ fn half(f: f32) -> u32 {
     (((u >> 23) + 15 - 127) << 10) | ((u & 0x7f_ffff) >> 13)
 }
 
-/// The words the parent's emit_pe_state writes for a draw.
+/// The words expected for a draw.
 #[derive(Debug, PartialEq)]
 struct PeWords {
     alpha_config: u32,
@@ -491,15 +494,9 @@ struct PeWords {
     overwrite: bool,
 }
 
-/// The parent's rule for a draw of `b` on a target of `alpha_bits`.
+/// The parent's rule, with 14de6280f's blender-off case, for a draw of `b` on
+/// a target of `alpha_bits`.
 fn parent_rule(b: Blend, alpha_bits: u32) -> PeWords {
-    let blend = b.enabled
-        && !(b.src_rgb == GL_ONE
-            && b.dst_rgb == GL_ZERO
-            && b.eq_rgb == GL_FUNC_ADD
-            && b.src_a == GL_ONE
-            && b.dst_a == GL_ZERO
-            && b.eq_a == GL_FUNC_ADD);
     let factor = |f: GLenum| {
         let x = factor_code(f);
         if alpha_bits != 0 {
@@ -512,6 +509,15 @@ fn parent_rule(b: Blend, alpha_bits: u32) -> PeWords {
             x
         }
     };
+    /* decided from the rewritten factors: ONE (0x1), ZERO (0x0), ADD in both
+     * halves replaces the pixel, so the blender is off (14de6280f) */
+    let replace = factor(b.src_rgb) == 0x1
+        && factor(b.dst_rgb) == 0x0
+        && b.eq_rgb == GL_FUNC_ADD
+        && factor(b.src_a) == 0x1
+        && factor(b.dst_a) == 0x0
+        && b.eq_a == GL_FUNC_ADD;
+    let blend = b.enabled && !replace;
     let mut alpha_config = 0;
     if blend {
         let separate = b.src_rgb != b.src_a || b.dst_rgb != b.dst_a || b.eq_rgb != b.eq_a;
