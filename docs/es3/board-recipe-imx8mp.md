@@ -3,7 +3,7 @@
 # dEQP-GLES3 on the Verdin i.MX8M Plus (GC7000UL): board recipe
 
 **The campaign commit is the one declared in `tools/cts/imx8mp-gles3-campaign.txt`** (an `origin/main` commit;
-this recipe does not repeat it). The campaign covers all 133 entries of `tools/cts/imx8mp-gles3-tree.txt`. The
+this recipe does not repeat it). The campaign covers every entry of `tools/cts/imx8mp-gles3-tree.txt`. The
 Verdin left the farm on 2026-11-16 (no return date), so the entries are measured on the Armadillo-X2 (same i.MX 8M
 Plus and GC7000UL), and each such slice's README says so. The slices are directories under `tools/cts/log/`; each
 is built from an image of the declared commit ("Running a GLES3 slice session", step 1: `HEAD8=<its first 8
@@ -26,8 +26,8 @@ this campaign, recorded as measured on the Armadillo-X2.
 
 ## What is in the tree
 
-`tools/cts/imx8mp-gles3-tree.txt` has 133 table entries. Together they cover the 42,810 cases of
-`tools/cts/gles3-mustpass.txt`, and each case is matched exactly once. The longest entry is 1,868
+`tools/cts/imx8mp-gles3-tree.txt` has 134 table entries. Together they cover the 42,810 cases of
+`tools/cts/gles3-mustpass.txt`, and each case is matched exactly once. The longest entry is 1,482
 characters (the limit is 2,035: `arg[2048]` in `case_argument()`, `driver/samples/zephyr/deqp/src/main.cpp`).
 The limit on entries is 256, because the selector is masked to 8 bits. The file is generated:
 
@@ -37,12 +37,24 @@ python3 -I tools/cts/check-imx8mp-gles3-tree.py -q
 ```
 
 ```
-mustpass 42810, entries 133 (max 256), longest entry 1868 chars (max 2035), largest entry 1000 cases, matched exactly once 42810
+mustpass 42810, entries 134 (max 256), longest entry 1482 chars (max 2035), largest entry 1000 cases, matched exactly once 42810
 OK
 ```
 
 Without `-q`, the checker prints one line per entry: `entry <i> <chars> chars <n> cases <first pattern>`.
-Row `e<i>` of the board run is entry `<i>`.
+Row `e<i>` of the board run is entry `<i>`. A slice name's `rowsAA` counts from 1, so row `AA` is entry `AA-1`.
+
+**Row 27 is in two entries.** The `shaders.builtin_functions.precision` groups `dot` to `sin` take longer than
+the watchdog window as one image, so the generator cuts them before `precision.normalize.*` (its `TAIL` list):
+`dot` to `mul` stay at entry 26 (row 27), and `normalize` to `sin` are the last entry, 133 (row 134). Every
+other entry has the index it had in the table without the cut. Run row 27 as `TREE_ROWS=26,133`.
+
+**Older records and images.** An image holds the table of the commit it was built from: run it, and check its
+slices, with that table. The merge tool skips the filter check for a row a slice did not run, but it refuses a
+slice that ran entry 26 before the cut against this table: give it the table of the slice's commit
+(`git show <commit>:tools/cts/imx8mp-gles3-tree.txt > old-table.txt`, then `--table old-table.txt`).
+`imx8mp-gles3-acceptance.sh` has no `--table`, so run it for such a campaign from a checkout of a commit that
+has that table.
 
 **Sizing.** The budget is mustpass cases per entry. One boot runs one entry, and the WDOG1 window is 600 s
 (`CONFIG_GC_BOARD_WDOG_SECONDS=600`, `driver/samples/zephyr/deqp/boards/verdin_imx8mp_mimx8ml8_a53.conf`).
@@ -70,14 +82,15 @@ Where the numbers come from:
 - The GC7000UL's own GLES2 table ran up to 1,900 shader cases per entry (`shaders.loops.*`), but its texture groups
   needed 36-192 cases per entry (`tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv`).
 
-These are estimates, not measurements; measured, they are roomy. Of the 48 recorded entries none ended at
+These are estimates, not measurements; measured, they are roomy. (The measurements in this paragraph are of
+the table before row 27 was cut in two, so its e26 is today's entries 26 and 133 together.) Of the 48 recorded entries none ended at
 the watchdog and none was re-split: 44 of them ran in 45-105 s from reboot to ssh (Linux's own boot
 21-38 s inside that), and the four `shaders.arrays` / `shaders.builtin_functions.precision` /
 `shaders.conversions.vector_to_vector` entries took 91-338 s (e27 194 s, e29 91 s, e25 273 s, e26 338 s).
 `fbo.blit.conversion` (e4, e5: 69 s and 64 s) and `fragment_ops.blend` (e10-e12) needed no split; the
 texture groups (the reason for the 20-150 case budgets) are entries 51-132, recorded on the Armadillo-X2 (slices under `tools/cts/log/`). If an entry
-ends at the watchdog, split it: lower that group's budget in `imx8mp-gles3-gen.py`, regenerate the table
-and run the checker again. You can tell a watchdog end because the record's `begun` is less than the
+ends at the watchdog, split it in `imx8mp-gles3-gen.py` (step 16 of "Running a GLES3 slice session"),
+regenerate the table and run the checker again. You can tell a watchdog end because the record's `begun` is less than the
 entry's mustpass count and `back_after` is near 600 s plus the boot. e26 is the one recorded entry with
 cases that never began (123 of its 623) and it is not a watchdog end: it stopped at 338 s with
 `verdict=done` and a complete record, the same word for word on a rerun (its slice README, "e26 ends
@@ -154,12 +167,12 @@ What this adds:
   sample's CMake refuses gles3 when `DEQP_REPORT_ES2` is on. `YAKOGL_REPORT_ES2` is `default y`
   (`zephyr/Kconfig`), so turning off only `DEQP_REPORT_ES2` (which drops its `select`) still leaves the
   library reporting OpenGL ES 2.0, and dEQP-GLES3 does not run on an ES 2.0 context.
-- `CONFIG_DEQP_CASE_TABLE`: the 133 rows joined by `;`, written to `$IMX8MP_OUT/es3-$HEAD8.table.conf`.
+- `CONFIG_DEQP_CASE_TABLE`: the table's rows joined by `;`, written to `$IMX8MP_OUT/es3-$HEAD8.table.conf`.
 
 Expected output:
 
 ```
-imx8mp: 133 table rows -> <out>/es3-<hash>.table.conf
+imx8mp: 134 table rows -> <out>/es3-<hash>.table.conf
 rc=0
 check-deqp-images: the dEQP image recipes build what conformance needs
 ```
@@ -255,7 +268,7 @@ SNVS (`gc_result.h`), runs table entry *i*, and resets through WDOG1 when it is 
 
 - A refusal (rc 3) is retried 60 times, 30 s apart.
 - A board that does not come back (rc 5) stops the chain.
-- Budget: 133 boots of about 50-700 s each, so several hours.
+- Budget: one boot per entry, about 50-700 s each, so several hours.
 
 ### How records are read
 
@@ -484,7 +497,7 @@ It writes `results.tsv` (index, filter, begun, passed, failed, notsup, other, no
 each row, and ends with:
 
 ```
-TALLY (133 entries): begun <N> passed <P> failed <F> notsup <S> other <O> noresult <R>
+TALLY (134 entries): begun <N> passed <P> failed <F> notsup <S> other <O> noresult <R>
 ```
 
 How to read it:
@@ -499,7 +512,7 @@ How to read it:
   A lower `begun` means the row ended early. Measured: a low `begun` is not by itself a watchdog end — e26
   began 500 of its 623 in 338 s, with `verdict=done` and a full record, and its rerun gave the same record
   (its slice README). Compare `back_after` with the window before calling it a watchdog end.
-- The target for the first run is a complete record for every one of the 133 rows. Zero failures is the
+- The target for the first run is a complete record for every row of the table. Zero failures is the
   plan's goal, not this run's.
 - To compare two trees, add `TREE_PREV=records/imx8mp/<earlier>` to the `tree` command, or run
   `tools/board.sh imx8mp diff <a> <b>`.
@@ -553,7 +566,7 @@ Never, in any step of a session:
 
 ## Running a GLES3 slice session
 
-One ordered procedure for a board session that runs a row range of the 133-entry table and commits it as a
+One ordered procedure for a board session that runs a row range of the table and commits it as a
 slice. Every command below exists in the tree with the flags shown, and the output described is what its script
 prints (read from the script). Steps 1-13 have been run three times on the board, from the one commit
 `9bc82915` (the campaign's commit, step 1), and the Armadillo-X2 has run the same steps since: what the board
@@ -629,10 +642,12 @@ Reproduce the table (case counts and the largest entry's estimate, per range):
 python3 -I tools/cts/imx8mp-gles3-sessions.py | python3 -I -c '
 import sys
 rows=[l.rstrip("\n").split("\t") for l in sys.stdin if l[:1].isdigit()]
-for a,b in [(1,13),(14,16),(17,34),(35,51),(52,57),(58,67),(68,83),(84,95),(96,107),(108,122),(123,133)]:
+for a,b in [(1,13),(14,16),(17,34),(35,51),(52,57),(58,67),(68,83),(84,95),(96,107),(108,122),(123,133),(134,134)]:
     s=rows[a-1:b]; t=sum(float(r[2]) for r in s)+60*len(s)
     print("rows%d-%d" % (a,b), len(s), sum(int(r[1]) for r in s), round(t), round(t/3600,2), max(float(r[2]) for r in s))'
 ```
+
+Row 134 is the second half of row 27 (`TREE_ROWS=26,133`); its range is listed on its own.
 
 Columns printed: slice, entries, cases, planned seconds, hours, largest entry's estimate in seconds.
 
@@ -744,7 +759,7 @@ Rules that hold for every step:
    ```
    Only the value `1` of `IMX8MP_CONSOLE` adds the console fragment; without it the image is silent and steps
    10 and 11 have no console to read. Build one kind of image per campaign under the one name. Expected output:
-   `imx8mp: 133 table rows -> <out>/es3-<hash8>.table.conf`, `rc=0`, then
+   `imx8mp: 134 table rows -> <out>/es3-<hash8>.table.conf`, `rc=0`, then
    `check-deqp-images: the dEQP image recipes build what conformance needs`. A `check-deqp-images: FAIL ...`
    line followed by `imx8mp: warning: not a conformance image` means the image would not report ES 3.0. The
    exit status is the build's; a usage error exits 2. The log is `$IMX8MP_OUT/es3-$HEAD8.log`. Check that the
@@ -870,7 +885,7 @@ Rules that hold for every step:
     Wait for `TREE-EXIT`. Per row it prints the three lines of "Expected verdict lines" (`=== e00 ...`,
     `board.sh imx8mp e00 rc=0 verdict=done ... resets=absent record=594b08xx,... back_after=<n>s uptime=<n>s`,
     `=== e00 rc=0 ...`). A row with failures, other statuses or cases without a result then boots again as
-    `e00-p0`, ... unless `NAMES=0`. At the end come the tally (`TALLY (133 entries): ...`; it counts every
+    `e00-p0`, ... unless `NAMES=0`. At the end come the tally (`TALLY (134 entries): ...`; it counts every
     table line, and the rows not run show `-`) and `TREE-EXIT`. A row's run directory
     `$OUT/<YYYYMMDD-HHMM>-e00-<sha8>/` holds `meta.txt`, `INDEX.txt`, `snvs.txt` and, with `BOARD_UART` set,
     `console.raw`, `console.ts` and `console.txt`. `tree` goes on after a row that is not `done` (rc 4 for that
@@ -1000,7 +1015,7 @@ Rules that hold for every step:
     Prints `FAIL: <problem>` lines and `checked <n> inputs, <m> entries with a record: OK` (exit 0) or `FAILED`
     (exit 1). It fails on an entry in two slices, different commits, a row that does not fit the table, a case
     listed twice, a slice without verdict lines, an entry whose verdict is not `done` with rc 0 and resets
-    absent or 0, and (without `--partial`) entries with no record: `no record: <n> of 133 entries (<span>), <k>
+    absent or 0, and (without `--partial`) entries with no record: `no record: <n> of 134 entries (<span>), <k>
     mustpass cases`. `--table` and `--mustpass` default to the committed files.
 
     Measured on the three Verdin slices, rechecked at the time of this edit against merge.py as it is since
@@ -1010,7 +1025,7 @@ Rules that hold for every step:
     its summary counting the real rows, never the dash placeholders:
 
     ```
-    FAIL: no record: <n> of 133 entries (<span>), <k> mustpass cases
+    FAIL: no record: <n> of 134 entries (<span>), <k> mustpass cases
     checked 3 inputs, <m> entries with a record: FAILED
     ```
 
@@ -1105,14 +1120,17 @@ Rules that hold for every step:
     python3 -I tools/cts/imx8mp-gles3-gen.py --split functional.texture.wrap=4 > trial-table.txt
     python3 -I tools/cts/check-imx8mp-gles3-tree.py -q --table trial-table.txt
     ```
+    To cut one entry and keep every other index, add the pattern its second part begins with to `TAIL` in
+    `tools/cts/imx8mp-gles3-gen.py`: the part from that pattern on becomes a new last entry. Row 27 is cut this
+    way. Otherwise split the group:
     `--split <group>=<N>` (repeatable; the group is a dEQP group without `dEQP-GLES3.`) caps the per-entry
     budget of every case under the group at ceil(cases under the group / N); an unknown group or a count below 1
     exits with `--split ...: no such group or bad part count`. For the real change add the group to `SPLIT` in
     `tools/cts/imx8mp-gles3-gen.py`, regenerate with `python3 -I tools/cts/imx8mp-gles3-gen.py >
     tools/cts/imx8mp-gles3-tree.txt`, run `python3 -I tools/cts/check-imx8mp-gles3-tree.py -q` (expected `...
     matched exactly once 42810` and `OK`; without `-q` it prints `entry <i> <chars> chars <n> cases <first
-    pattern>` per entry) and commit the generator and the table together. A re-split renumbers every later entry
-    and changes the table image: slices already recorded stay evidence for the old table, and the campaign
+    pattern>` per entry) and commit the generator and the table together. A `SPLIT` renumbers every later entry
+    (a `TAIL` cut does not) and either one changes the table image: slices already recorded stay evidence for the old table, and the campaign
     restarts from step 1 on the new commit.
 
 The selftests of the merge, pipeline, gen, wrap, triage, preflight, report and sessions tools are gate rows of
@@ -1199,9 +1217,8 @@ campaign recorded on both boards and name each slice's board); one slice is one 
 
 The X2 slice procedure in short (each step is spelled out below and, for the `9bc82915` sessions, in "Running on
 the Armadillo-X2: the 9bc82915 slices"):
-- **Plan**: `python3 -I tools/cts/imx8mp-gles3-sessions.py --x2` lists the slices still to run, with the board.sh
-  command line and a time budget each (`--x2-commit`, `--x2-month`, `--x2-headroom` and `--x2-setup` adjust it;
-  `--rows`, `--sessions` and `--session-budget` do not combine with `--x2`). One session holds the board at a time.
+- **Plan**: `python3 -I tools/cts/imx8mp-gles3-sessions.py` estimates each entry, and `--sessions N` or
+  `--session-budget S` cuts the table into row ranges. One session holds the board at a time.
 - **Preflight**: `tools/cts/imx8mp-gles3-preflight.sh --board x2 --commit "$COMMIT" --out "$IMX8MP_OUT"` must end
   `preflight: all ok`.
 - **Image**: built in a worktree of `9bc82915` with `IMX8MP_BOARD=x2` (`imx8mp-deqp-build.sh`; it adds
@@ -1307,7 +1324,7 @@ resource's environment; never write their values):
    TREE_ROWS=$ROWS TREE_IMAGE=$IMG tools/cts/imx8mp-gles3-board.sh --dry-run --board x2 tree "$REC"
    ```
    The wrapper prints `imx8mp-gles3-board: tools/board.sh --dry-run x2 tree tools/cts/imx8mp-gles3-tree.txt
-   <dir>` and `board.sh x2: tree: 133 rows ...`; each row's plan ends with
+   <dir>` and `board.sh x2: tree: 134 rows ...`; each row's plan ends with
    `/tmp/yakogl-kexec/kexec_zephyr /tmp/yakogl-kexec/zephyr.bin 0x60000000 --crash`.
    Optional, read-only: `tools/board.sh x2 status`.
 6. **Run the slice** (two passes, as on the Verdin; `RUN_BOUND` is not read on `kexec-dev`, whose bound to Linux
@@ -1419,7 +1436,7 @@ The Verdin i.MX8MP is away (off the farm since 2026-11-16, no return date), so e
 measured on the Armadillo-X2 (same i.MX 8M Plus, GC7000UL; the targets are `x2` for the board and `x2-console`
 for its serial console, leased together, one client at a time), and each record and README says so. One campaign
 commit serves all sessions: it is a commit of origin/main, declared in one line of
-`tools/cts/imx8mp-gles3-campaign.txt`, and stage 1 and the 133-row table image are built from a worktree of that
+`tools/cts/imx8mp-gles3-campaign.txt`, and stage 1 and the table image are built from a worktree of that
 commit once and kept, so every slice names the same image. A slice of any other commit is the record of another
 run, not an input of the campaign; the slices are `tools/cts/log/<date>-imx8mp-gles3-x2-<sha8>-rowsAA-BB` (`-rowsAA` for
 one row; one slice per session; the READMEs of `2026-12-11-imx8mp-gles3-x2-5b091df8-rows01-13` and its successors
@@ -1429,7 +1446,8 @@ lie.** A slice is the entries one session ran, cut at entry boundaries so that t
 (the per-entry times of the earlier slices, `tools/cts/imx8mp-gles3-times.py`) stays inside the session's wall of
 75-120 minutes. The entries whose group is expected to hang the GPU or reach the watchdog (the fragment_ops
 entries 13-15) form a slice of their own, so a stop costs only that session. An entry that takes a session's
-time by itself (entry 26) is a one-row slice. An entry whose run ended `rc=5` is run again alone
+time by itself is a one-row slice. Row 27 is the two entries 26 and 133, cut so that each ends inside the
+watchdog window; one session takes both (`TREE_ROWS=26,133`, slice name `rows27p134`). An entry whose run ended `rc=5` is run again alone
 and is its own slice (step 7). The next session starts at the first entry no slice holds, so the slices cover
 every entry of the table exactly once and never overlap. Later
 sessions only add a slice; none re-measures an earlier one. This section is the procedure those sessions used; the
@@ -1530,7 +1548,7 @@ environment and `BOARD_UART` from the console resource's; never write their valu
    entry hung, and none reset the GPU or ended through the watchdog's expiry." An entry that ran but cannot be a
    row of its slice (its run ended `rc=5 verdict=not_back`, the record not read) gets its own README section "Entry
    N (row M): ran, not in this slice" with its verbatim line and what the console shows, and is run again alone
-   as a one-row slice (`rows35` after an `rc=5`), under its own name; an entry that needs the wall of a whole session by itself (entry 26) is a one-row slice too (`rows27`). A hung or resetting entry is split with the
+   as a one-row slice (`rows35` after an `rc=5`), under its own name; an entry that needs the wall of a whole session by itself is a one-row slice too. A hung or resetting entry is split with the
    table generator as "Rerunning a hung entry..." and the stop rule above say, as its own slice; a slow entry is
    given its own session wall (`timeout` per call, 1200 s for ordinary entries). The session goes on after a
    hang that the image recovers from, and stops after a board that does not come back.

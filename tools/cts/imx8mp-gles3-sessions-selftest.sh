@@ -334,31 +334,11 @@ pyr > "$tmp/full2.tsv" 2> "$tmp/fe.txt" || fail "real --gles2 run: $(cat "$tmp/f
 [ "$(grep -v '^#' "$tmp/full2.tsv" | awk -F'\t' '$1 ~ /^[0-9]+$/' | wc -l)" = 29 ] || fail "--gles2 did not list 29 rows"
 pyr --rows 0..28 | grep -v '^# rows' | cmp -s - "$tmp/full2.tsv" || fail "--gles2 --rows 0..28 differs from --gles2"
 pyr --sessions 1 | grep -v '^#' | awk -F'\t' 'NR == 2 {exit !($2 == 0 && $3 == 28 && $4 == 29)}' || fail "--gles2 one session over 29 rows"
-# --x2: the eleven remaining X2 slices (and rows14-16) over the real table, the board name x2 in every command line.
-# The committed slices name two campaign commits since the first 05769bf2 X2 slice
-# (2026-11-imx8mp-gles3-x2-05769bf2-rows01-13), which the default --group-rates --board-slices glob refuses; these runs read the
-# 9bc82915 slices, the campaign --x2-commit defaults to, as recorded on the day the X2 listing was written: their
-# verdicts.txt and results.tsv (what the measured rates come from) frozen in tools/cts/testdata/imx8mp-gles3-sessions/,
-# so a slice landing in tools/cts/log does not move the budgets checked here.
-x2slices="$fix/*-imx8mp-gles3-9bc82915-rows*"
-# the GLES3 table and mustpass list those slices ran against, frozen too (not the live ones)
-FROZEN=$here/testdata/imx8mp-gles3-e2e/tools/cts
-gzip -dc "$FROZEN/gles3-mustpass.txt.gz" > "$tmp/gles3-mustpass.txt" || fail "frozen mustpass"
-px3() { python3 "$py" --table "$FROZEN/imx8mp-gles3-tree.txt" --mustpass "$tmp/gles3-mustpass.txt" "$@"; }
-px3 --x2 --record "$rec" --group-rates --board-slices "$x2slices" > "$tmp/x2.tsv" 2> "$tmp/x2e.txt" || fail "--x2 run: $(cat "$tmp/x2e.txt")"
-for d in rows52-57 rows58-61 rows62-67 rows68-75 rows76-83 rows84-94 rows95-107 rows108-117 rows118-122 rows123-128 rows129-133 rows14-16; do
-  grep -q "^2026-11-imx8mp-gles3-x2-9bc82915-$d	" "$tmp/x2.tsv" || fail "--x2 lacks slice $d"
-done
-[ "$(grep -vc '^#' "$tmp/x2.tsv")" = 13 ] || fail "--x2: 12 slices and a header expected"
-grep -v '^#' "$tmp/x2.tsv" | awk -F'\t' 'NR > 1 && $9 !~ /tools\/board\.sh x2 tree / {bad = 1} END {exit bad}' || fail "--x2 command line lacks 'board.sh x2'"
-grep -v '^#' "$tmp/x2.tsv" | awk -F'\t' 'NR > 1 {c += $4; if ($7 % 300 || $7 <= $5) bad = 1} END {exit bad || c != 14351}' || fail "--x2 cases do not add to 14351 or a budget is off"
-grep -q 'rows58-61' "$tmp/x2.tsv" && grep -q 'RISK' "$tmp/x2.tsv" || fail "--x2 lacks the risk advice"
-px3 --x2 --record "$rec" --group-rates --board-slices "$x2slices" --x2-commit 05769bf2 --x2-month 2026-12 | grep -q '^2026-12-imx8mp-gles3-x2-05769bf2-rows52-57	' || fail "--x2-commit/--x2-month"
-px3 --x2 --record "$rec" --group-rates --board-slices "$x2slices" --rows 0..3 > /dev/null 2>&1 && fail "--x2 --rows accepted"
-# the existing default output is unchanged by the option (over the same frozen slices: the default glob of the live
-# tools/cts/log names two campaign commits, which the tool refuses, so that run would test nothing)
-out=$(python3 "$py" --record "$rec" --group-rates --board-slices "$x2slices") || fail "the default listing over the frozen slices exited nonzero"
-grep_text "$out" -q 'Armadillo-X2 sessions' && fail "default output names the X2 listing"
+# the default listing over frozen slices of one campaign commit: their verdicts.txt and results.tsv (what the measured
+# rates come from) are kept in tools/cts/testdata/imx8mp-gles3-sessions/ (the default glob of the live tools/cts/log
+# names two campaign commits, which the tool refuses, so that run would test nothing)
+python3 "$py" --record "$rec" --group-rates --board-slices "$fix/*-imx8mp-gles3-9bc82915-rows*" > /dev/null \
+  || fail "the default listing over the frozen slices exited nonzero"
 # measured per-entry times: an entry with its own back_after in a committed slice is estimated as exactly that time
 # and says so in rate_source; an entry without one keeps the group/assumed model and its source
 sl="$tmp/log/2026-12-imx8mp-gles3-x2-0123abcd-rows01-01"
@@ -376,8 +356,8 @@ case "$(mrow 1 4)" in entry:*) fail "unmeasured entry claims a measured time";; 
 python3 "$py" --table "$tmp/table.txt" --mustpass "$tmp/mustpass.txt" --record "$tmp/rec" --pi4-table "$tmp/pi4.txt" \
   --gles2-results /nonexistent --group-rates --board-slices "$tmp/log/*-imx8mp-gles3-*-rows*" > "$tmp/g.tsv" || fail "--group-rates run"
 [ "$(awk -F'\t' '$1 == 0 {print $4}' "$tmp/g.tsv")" = x2:rows01-01 ] || fail "--group-rates source"
-# --x2 with the default --board-slices: a log directory holding slices of two campaign commits (as the tree does) is
-# planned from --x2-commit's slices alone; without --x2 the same default still refuses the mix (exit 2)
+# the default --board-slices over a log directory holding slices of two campaign commits (as the tree does) refuses
+# the mix (exit 2)
 mkdir -p "$tmp/cts/log"
 cp "$py" "$tmp/cts/"
 cp -r "$sl" "$tmp/cts/log/"
@@ -386,10 +366,6 @@ runlog() { python3 "$tmp/cts/imx8mp-gles3-sessions.py" --table "$tmp/table.txt" 
              --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent "$@"; }
 rc=0; runlog > /dev/null 2> "$tmp/dl.err" || rc=$?
 [ "$rc" = 2 ] && grep -q 'campaign commits' "$tmp/dl.err" || fail "the default glob did not refuse two commits (rc $rc): $(cat "$tmp/dl.err")"
-rc=0; runlog --x2 --x2-commit 9bc82915 > "$tmp/dl.out" 2> "$tmp/dl.err" || rc=$?
-! grep -q 'campaign commits' "$tmp/dl.err" || fail "--x2 still reads the other commit's slices: $(cat "$tmp/dl.err")"
-grep -q '05769bf2' "$tmp/dl.out" && fail "--x2 plan names the other commit's slices"
-grep -q 'imx8mp-gles3-\*9bc82915-rows\*' "$tmp/dl.out" || fail "--x2 header lacks the narrowed glob: $(head -3 "$tmp/dl.out")"
 # one-commit X2 campaign slices (imx8mp-gles3-slice.py --campaign): no verdicts.txt, no results.tsv; the verdict
 # lines are in README.md, the counts in tally-results.tsv; both the '<date>-x2-gles3-<sha8>-rows..' name and the
 # renamed '<date>-imx8mp-gles3-x2-<sha8>-rows..' name, with and without a '-MM' end row

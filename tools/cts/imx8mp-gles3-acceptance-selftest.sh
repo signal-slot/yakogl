@@ -13,7 +13,7 @@
 # beside the declared campaign (not read), no declaration (exit 2);
 # Armadillo-X2 slices (alone, mixed with a Verdin slice, without their
 # measured-on line) and, with the real merge tool, a mixed Verdin + X2 tree
-# of 133 entries. No check reads a document: c4-c6 read the records. Every run_case case also
+# of every entry of the frozen table. No check reads a document: c4-c6 read the records. Every run_case case also
 # asserts the exact final line 'summary: <ok> ok, <fail> FAIL of 8' (issue
 # #24's c2); the all-pass fixture and a fixture with one failing check pin
 # that line as literals.
@@ -52,7 +52,9 @@ mkfix() { # mkfix <dir>: an all-pass fake repository
 		"$R/tools/cts/log/2026-11-13-imx8mp-gles3-0123abcd-rows17-31" \
 		"$R/tools/cts/log/2026-11-12-imx8mp-es2-0123abcd" "$R/docs/es3"
 	printf '# SPDX-License-Identifier: Apache-2.0\n# the campaign\n\n%s\n' "$FULL" >"$R/tools/cts/imx8mp-gles3-campaign.txt"
-	stub imx8mp-gles3-merge.py "checked 2 inputs, 133 entries with a record: OK"
+	# c1 counts the table's entries; the stub merge reports that many
+	printf '# table\ndEQP-GLES3.a.*\ndEQP-GLES3.b.*\n' >"$R/tools/cts/imx8mp-gles3-tree.txt"
+	stub imx8mp-gles3-merge.py "checked 2 inputs, 2 entries with a record: OK"
 	stub imx8mp-gles3-report.py "drafts"
 	stub check-imx8mp-gles3-tree.py "OK"
 	stub imx8mp-gles3-compare.py "# verdict	cause	entry	outcome	case
@@ -334,7 +336,7 @@ ARGS=
 
 # The real merge tool on a mixed tree: a Verdin slice (entries 0-66) and an X2 slice (entries 67-132, '-' in
 # begun and noresult, board.sh x2 lines) of one commit give c1 ok. The table and the mustpass list are the
-# frozen copies under tools/cts/testdata/imx8mp-gles3-e2e/tools/cts/ (133 entries), never the live ones.
+# frozen copies under tools/cts/testdata/imx8mp-gles3-e2e/tools/cts/, never the live ones.
 FROZEN="$HERE/testdata/imx8mp-gles3-e2e/tools/cts"
 fresh real
 rm -r "$R"/tools/cts/log/*-imx8mp-gles3-*
@@ -369,8 +371,9 @@ for d, lo, hi, board in ((sys.argv[2], 0, 67, 'imx8mp'), (sys.argv[3], 67, len(t
             else:
                 f.write('%d\t%s\t1\t1\t0\t0\t0\t0\t-\n' % (i, e))
 PYEOF
+NT=$(grep -cvE '^[[:space:]]*(#|$)' "$FROZEN/imx8mp-gles3-tree.txt")
 out=$(sh "$ACC" "$R" 2>/dev/null)
-if grep -q '^c1 ok 133 entries with a record: OK (2 slice dirs, 1 measured on the Armadillo-X2)$' <<<"$out"; then
+if grep -q "^c1 ok $NT entries with a record: OK (2 slice dirs, 1 measured on the Armadillo-X2)\$" <<<"$out"; then
 	echo "ok   the real merge tool accepts a mixed Verdin + X2 tree (c1)"
 else
 	echo "FAIL real merge on a mixed tree"; printf '%s\n' "$out"; BAD=$((BAD + 1))
@@ -390,7 +393,7 @@ V=${V/2026-11-16/2026-11-14}
 X=${X/2026-11-16/2026-11-20}
 printf 'measured on the Armadillo-X2 (tools/board.sh x2, crash-route kexec)\n' >>"$X/README.md"
 out=$(sh "$ACC" --date 2026-11-14 --commit 0123abcd "$R" 2>/dev/null)
-if grep -q '^c1 ok 133 entries' <<<"$out" && ! grep -q '^c3 FAIL' <<<"$out"; then
+if grep -q "^c1 ok $NT entries" <<<"$out" && ! grep -q '^c3 FAIL' <<<"$out"; then
 	echo "ok   --date 2026-11-14 with an X2 slice dated 2026-11-20: c1 ok, c3 ok"
 else
 	echo "FAIL mixed dates"; printf '%s\n' "$out"; BAD=$((BAD + 1))
@@ -410,7 +413,7 @@ mkdir -p "$Y"
 sed 's/0123abcd/1111aaaa/' "$V/README.md" | head -1 >"$Y/README.md"
 cp "$V/results.tsv" "$Y/results.tsv"
 out=$(sh "$ACC" --date 2026-11-14 "$R" 2>/dev/null)
-if grep -q '^c1 ok 133 entries' <<<"$out" && grep -q '^c4 ok ' <<<"$out" && grep -q '^c5 ok ' <<<"$out"; then
+if grep -q "^c1 ok $NT entries" <<<"$out" && grep -q '^c4 ok ' <<<"$out" && grep -q '^c5 ok ' <<<"$out"; then
 	echo "ok   a slice of another commit beside the declared campaign is not read"
 else
 	echo "FAIL foreign slice beside the declared campaign"; printf '%s\n' "$out"; BAD=$((BAD + 1))

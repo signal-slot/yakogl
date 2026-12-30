@@ -42,7 +42,7 @@ tools/cts/check-imx8mp-gles3-tree.py does (dEQP's filter: comma-separated patter
            modes and imx8mp-gles3-report.py give one figure; otherwise from the record's tally.
 --check    exit 1 when two inputs cover the same entry, the inputs name different commits (or none), a row
            does not fit the table (index, filter), or a case is listed twice. The other modes print the same
-           problems on stderr and go on. Also exit 1 when an entry has no record ('no record: N of 133 entries
+           problems on stderr and go on. Also exit 1 when an entry has no record ('no record: N of M entries
            (span)'; --partial allows it, for one slice alone), when a slice README has no verdict lines, or
            when an entry's `board.sh <board> e<NN> rc=.. verdict=.. resets=..` line is not verdict=done with
            resets absent or 0 (done_with_resets, done_lossy, done_stopped, died_after=..., ...).
@@ -362,11 +362,13 @@ class Merge:
             if not 0 <= idx < len(self.table):
                 self.problems.append('%s: entry %d is not in the table (%d entries)' % (d, idx, len(self.table)))
                 continue
+            if tally is None and not names and not any(x != '-' for x in raw):
+                # a row the slice did not run claims nothing, so its filter is not compared: a slice from
+                # before an entry was re-split stays readable for its other rows
+                self.dash.setdefault(idx, d)
+                continue
             if filt != self.table[idx]:
                 self.problems.append('%s: entry %d filter differs from the table' % (d, idx))
-                continue
-            if tally is None and not names and not any(x != '-' for x in raw):
-                self.dash.setdefault(idx, d)
                 continue
             if idx in self.rec:
                 self.problems.append('entry %d is in both %s and %s' % (idx, self.rec[idx]['dir'], d))
@@ -914,6 +916,10 @@ def selftest():
         XU = slice_('x2-unread', c1, A_rows, {1: ('done', 'unread')}, board='x2')
         X0 = slice_('x2-counted0', c1, A_rows, {1: ('done', '0')}, board='x2')
         XR = slice_('x2-counted', c1, A_rows, {1: ('done_with_resets', '27')}, board='x2')
+        # a slice made with an older table: entry 1 had another filter then
+        old = 'dEQP-GLES3.b.*'
+        OD = slice_('oldtable-dash', c1, [A_rows[0], (1, old) + dash(1)[2:], B_rows[0], F_rows[0]])
+        OR = slice_('oldtable-run', c1, [A_rows[0], (1, old) + A_rows[1][2:]])
         D = slice_('dup', c1, [(1, entries[1], 4, 4, 0, 0, 0, 0, '-')])               # entry 1 again
         X = slice_('mixed', c2, [(2, entries[2], 5, 5, 0, 0, 0, 0, '-')])             # other commit
         base_args = ['--table', table, '--mustpass', must]
@@ -998,6 +1004,11 @@ def selftest():
         rc, out, _ = call(*base_args, '--check', '--partial', CM)
         expect('check still flags a collision candidate also named alone', rc == 1 and 'case listed twice' in out)
 
+        rc, out, _ = call(*base_args, '--check', '--partial', OD)
+        expect('old table: a row not run is not refused for its filter', rc == 0 and 'differs from the table' not in out)
+        rc, out, _ = call(*base_args, '--check', '--partial', OR)
+        expect('old table: a row that ran under another filter is refused',
+               rc == 1 and 'entry 1 filter differs from the table' in out)
         rc, out, _ = call(*base_args, '--notpass', A, B)
         lines = [l for l in out.splitlines() if not l.startswith('#')]
         expect('notpass: the named failing case is Fail', 'e1:Fail dEQP-GLES3.b.1' in lines)
