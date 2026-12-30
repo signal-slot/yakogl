@@ -1222,12 +1222,74 @@ fn selects_of<'a>(
     ahead_of_constructors(m, uses, out, arena).map(Some)
 }
 
-/// A select that is an argument of a constructor: ast_function evaluates
-/// every argument, the select's `if` with it, before the constructor's
-/// assignments to its temporary (ast_function.cpp:1528-1597
-/// `emit_inline_vector_constructor` after `process_parameters`); the IR
-/// stores each argument as it goes. The select's `if`, with its
-/// condition's values, moves ahead of the constructor's first store.
+/// The constructor's temporary the select `v` is an argument of: the one
+/// unnamed local its value is stored to, as it is or through an expression
+/// only that store reads (`vec4(x, (c ? a : b) + y, ...)`; another select's
+/// condition is such an expression).
+fn constructor_of(m: &Module<'_>, uses: &[u16], v: u32) -> Option<crate::shaderc::online::ir::LocalId> {
+    let mut v = v as usize;
+    /* a value's reader comes after it */
+    while uses.get(v) == Some(&1) {
+        let reads = |op: &Op| {
+            let mut found = false;
+            op.for_each_src(|s| found |= s.val.0 as usize == v);
+            found
+        };
+        let at = v + 1 + m.instrs.get(v + 1..)?.iter().position(reads)?;
+        match m.instrs[at] {
+            Op::StoreLocal { local, src, .. } if src.val.0 as usize == v => {
+                return m.locals.get(local.0 as usize).is_some_and(|d| d.name.is_empty()).then_some(local);
+            }
+            Op::Alu(..) | Op::Tex { .. } | Op::TexSize { .. } => v = at,
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// Calls `f` with every value under the items of `list`.
+fn values_under(list: &[L<'_>], f: &mut dyn FnMut(u32)) {
+    for l in list {
+        l.values().for_each(&mut *f);
+        match *l {
+            L::If { then_, else_, .. } | L::Select { then_, else_, .. } => {
+                values_under(then_, f);
+                values_under(else_, f);
+            }
+            L::Loop { body, cont, .. } => {
+                values_under(body, f);
+                values_under(cont, f);
+            }
+            L::Call { list, .. } => values_under(list, f),
+            _ => {}
+        }
+    }
+}
+
+/// The value `r` reads what the items of `list` make: a value of theirs
+/// that is no constant, or a local they store.
+fn reads_from(m: &Module<'_>, r: u32, list: &[L<'_>]) -> bool {
+    let Some(op) = m.def(ValueId(r)) else { return false };
+    let mut found = false;
+    values_under(list, &mut |i| {
+        op.for_each_src(|s| found |= s.val.0 == i && !super::int_bool::is_konst(m, s.val));
+        if let (&Op::LoadLocal { local: a, .. }, Some(&Op::StoreLocal { local: b, .. })) = (op, m.def(ValueId(i))) {
+            found |= a == b;
+        }
+    });
+    found
+}
+
+/// A select in an argument of a constructor ([`constructor_of`]):
+/// ast_function evaluates every argument, the select's `if` with it, before
+/// the constructor's assignments to its temporary (ast_function.cpp
+/// :1528-1597 `emit_inline_vector_constructor` after `process_parameters`);
+/// the IR stores each argument as it goes. The select's `if`, with its
+/// condition's values, moves ahead of the constructor's first store, after
+/// the selects moved there before it: they keep the source's order. One
+/// that reads what an argument between the two makes and leaves behind
+/// (`vec4(x, y = z, (y > 0.0 ? a : b) + c, ...)`) stays where it is. The
+/// list holds single instructions: [`pack`] makes its [`L::Run`]s later.
 fn ahead_of_constructors<'a>(
     m: &Module<'_>,
     uses: &[u16],
@@ -1241,15 +1303,9 @@ fn ahead_of_constructors<'a>(
             p += 1;
             continue;
         };
-        /* the store of the select's value: a constructor's lane */
-        let temp = m.instrs.iter().find_map(|op| match *op {
-            Op::StoreLocal { local, src, .. }
-                if src.val.0 == v && m.locals.get(local.0 as usize).is_some_and(|d| d.name.is_empty()) =>
-            {
-                Some(local)
-            }
-            _ => None,
-        });
+        /* the store of the select's value or of its reader's: a
+         * constructor's lane */
+        let temp = constructor_of(m, uses, v);
         let stores_to = |l: &L<'_>, t| match *l {
             L::Instr(i) => matches!(m.def(ValueId(i)), Some(&Op::StoreLocal { local, .. }) if local == t),
             _ => false,
@@ -1282,6 +1338,17 @@ fn ahead_of_constructors<'a>(
             }
         }
         let moved = |l: &L<'_>| matches!(*l, L::Instr(i) if tree[..n].contains(&i));
+        /* what stays behind makes nothing the select reads */
+        let mut held = false;
+        for l in list[q..p].iter().filter(|l| !moved(l)) {
+            let behind = core::slice::from_ref(l);
+            held |= reads_from(m, v, behind) || tree[..n].iter().any(|&r| reads_from(m, r, behind));
+            values_under(&list[p..=p], &mut |r| held |= reads_from(m, r, behind));
+        }
+        if held {
+            p += 1;
+            continue;
+        }
         let mut out = AVec::new();
         out.extend_from_slice(arena, &list[..q]).map_err(oom)?;
         for l in &list[q..p] {
