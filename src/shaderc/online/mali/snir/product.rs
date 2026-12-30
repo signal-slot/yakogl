@@ -44,8 +44,8 @@
 
 use super::super::nir_fs::MAX_LOOK_UPS;
 use super::super::{
-    fau, finish_passes_nir, no_psiz_copy, prog, select as old_select, MaliError, MaliShader, Marks, Secondary, Section,
-    StageCode, VaryingSlot,
+    cut_table, fau, finish_passes_nir, keep_table, no_psiz_copy, prog, select as old_select, MaliError, MaliShader,
+    Marks, Secondary, Section, StageCode, VaryingSlot,
 };
 use super::io_link::VARYING_SLOT_VAR0;
 use super::io_vs::{self, VaryingSection};
@@ -832,48 +832,21 @@ fn run<'a>(
 }
 
 /// Give back everything the run allocated at or above `mark` but the
-/// program's instruction table, which moves down to the first place at or
-/// above `mark` aligned for it ([`Arena::keep_only`] for a table that is
-/// written again): the back end's passes (`finish_passes_nir`) read and
+/// program's instruction table, which moves down to there (mod.rs
+/// `keep_table`): the back end's passes (`finish_passes_nir`) read and
 /// write the BIR program alone, so the translated shaders, the front
-/// ends' modules and the selection's tables need not stay under them.
-/// The instructions keep their order and their bytes, the NOPs past
-/// [`Prog::n`] included (the table's whole length, as [`prog`] made it or
-/// `Prog::grow` doubled it).
+/// ends' modules and the selection's tables need not stay under them. The
+/// table is cut to the program and room for what the early passes insert
+/// (at most three tenths of the program on the committed shaders, the
+/// moves of the vectors' lanes; one with more grows).
 ///
 /// # Safety
 /// Nothing allocated at or above `mark` but `p.ins` is read or written
-/// again (as [`Arena::reset_to`]); `p.ins` is `a`'s.
-///
-/// [`Prog::n`]: crate::shaderc::online::mali::bir::Prog::n
+/// again (as [`Arena::reset_to`]).
 unsafe fn keep_prog<'a>(a: &Arena<'a>, mark: usize, p: &mut crate::shaderc::online::mali::bir::Prog<'a>) {
-    use crate::shaderc::online::mali::bir::Ins;
-    let ins = core::mem::take(&mut p.ins);
-    let (n, src) = (ins.len(), ins.as_mut_ptr());
-    let bytes = core::mem::size_of_val(ins);
-    let Some(start) = a.offset_above(mark, src as *const u8) else {
-        /* below `mark` (not the run's): it stays, the rest goes */
-        // SAFETY: the caller's contract.
-        unsafe { a.reset_to(mark) };
-        p.ins = ins;
-        return;
-    };
-    let align = core::mem::align_of::<Ins>();
-    let dst = mark + (align - (a.at(mark) as usize) % align) % align;
-    debug_assert!(dst <= start && start + bytes <= a.used());
-    /* a free block the arena remembers at or above `mark` may lie under
-     * the moved table: none is handed out again */
-    a.forget_free_from(mark);
-    // SAFETY: `[dst, dst + bytes)` and `[start, start + bytes)` are inside
-    // the arena below its bump pointer (`dst <= start`); `copy` lets them
-    // overlap; `ins` is not used after this.
-    unsafe { core::ptr::copy(src, a.at(dst) as *mut Ins, n) };
-    // SAFETY: the caller's contract; `dst + bytes` is at or below the
-    // bump pointer, and the bytes below it hold the moved table.
-    unsafe { a.reset_to(dst + bytes) };
-    // SAFETY: `n` instructions were copied to `dst`, aligned for `Ins`,
-    // and only `p` refers to them.
-    p.ins = unsafe { core::slice::from_raw_parts_mut(a.at(dst) as *mut Ins, n) };
+    cut_table(a, p, p.n / 3 + 32);
+    // SAFETY: the caller's contract.
+    unsafe { keep_table(a, mark, p) }
 }
 
 /// Vertex stage `vs` with the uniforms of fragment stage `fs` the link
