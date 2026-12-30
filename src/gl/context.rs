@@ -684,6 +684,27 @@ pub struct GlAttribBind {
     pub index: u8,
 }
 
+/// Vertex inputs a program's draws fetch at most: the attribute slots of one
+/// `GlesDraw`.
+pub const MAX_VERTEX_INPUTS: usize = 16;
+
+/// One vertex input a program's draws fetch: an attribute, or one column of
+/// a matrix attribute (`gl::draw` `vertex_inputs`).
+#[repr(C)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct GlVertexInput {
+    /// The GLSL location; `GlProgram::attrib_app_index` maps it to the
+    /// generic attribute index.
+    pub location: u8,
+    pub components: u8,
+    /// The register the vertex shader reads it from (`ShcAttrib::vi_reg`).
+    pub vi_reg: u8,
+}
+
+impl GlVertexInput {
+    pub const ZERO: GlVertexInput = GlVertexInput { location: 0, components: 0, vi_reg: 0 };
+}
+
 #[repr(C)]
 pub struct GlProgram {
     pub used: bool,
@@ -722,9 +743,20 @@ pub struct GlProgram {
     /// how a shader declares more attributes than there are locations.
     pub attrib_binds: [GlAttribBind; MAX_ATTRIB_BINDS],
     pub num_attrib_binds: u8,
+    /// The vertex inputs of the linked vertex shader `rvs`, the first
+    /// `num_vertex_inputs`: built once by a link that succeeds, read by
+    /// every draw ([`GlProgram::vertex_inputs`]). None before a link and
+    /// after one that failed.
+    pub vertex_inputs: [GlVertexInput; MAX_VERTEX_INPUTS],
+    pub num_vertex_inputs: u8,
 }
 
 impl GlProgram {
+    /// The vertex inputs a draw with this program fetches.
+    pub fn vertex_inputs(&self) -> &[GlVertexInput] {
+        &self.vertex_inputs[..(self.num_vertex_inputs as usize).min(MAX_VERTEX_INPUTS)]
+    }
+
     /// The VS uniform block (`vs_uniform_cap` dwords; empty before a link).
     pub fn vs_block(&self) -> &[f32] {
         block(self.vs_uniforms, self.vs_uniform_cap)

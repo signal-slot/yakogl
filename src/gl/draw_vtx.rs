@@ -212,8 +212,7 @@ fn draw_vtx_key(c: &GlContext, p: &GlProgram) -> shaderc::VtxKey {
     {
         return key;
     }
-    let (inputs, num_inputs) = vertex_inputs(&p.rvs);
-    for sa in &inputs[..num_inputs] {
+    for sa in p.vertex_inputs() {
         if sa.location >= 16 {
             continue;
         }

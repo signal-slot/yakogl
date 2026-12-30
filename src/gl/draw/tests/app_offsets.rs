@@ -142,6 +142,7 @@ fn two_inputs_bound_to_one_attribute_index_get_their_own_staging() {
         p.attrib_app_index[l0] = 5;
         p.attrib_app_index[l1] = 5;
         p.rvs.attribs[1].components = 2; /* the inputs read index 5 with different widths */
+        keep_vertex_inputs(p);
     }
     // SAFETY: plain GL calls; TRI is a static.
     unsafe {

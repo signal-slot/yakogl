@@ -191,7 +191,9 @@ fn an_attribute_that_would_be_fetched_out_of_range_is_refused() {
     for path in ["client array", "vbo", "no array"] {
         let gl = Gl::new(16, 16);
         let prog = basic(&gl);
-        gl.ctx().objs().programs[obj_index(prog)].rvs.attribs[0].components = 16;
+        let p = &mut gl.ctx().objs().programs[obj_index(prog)];
+        p.rvs.attribs[0].components = 16;
+        keep_vertex_inputs(p);
         let vbo = buffer_with(GL_ARRAY_BUFFER, dword_bytes(&TRI));
         // SAFETY: plain GL calls; TRI is a static.
         unsafe {

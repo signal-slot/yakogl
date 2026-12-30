@@ -2731,6 +2731,7 @@ unsafe fn link_reset(c: &mut GlContext, program: GLuint) {
     }
     if let Some(p) = c.program(program) {
         p.linked = false;
+        p.num_vertex_inputs = 0;
         p.free_uniforms();
     }
     st.log[ctx][obj_index(program)][0] = 0;
@@ -2913,6 +2914,7 @@ pub(super) unsafe fn link_with(c: &mut GlContext, program: GLuint, inputs: &Link
          * limits were checked above) */
         return Err(LinkFailure::Refused(-util::ENOSPC));
     }
+    draw::keep_vertex_inputs(p);
     p.linked = true;
     Ok(())
 }
