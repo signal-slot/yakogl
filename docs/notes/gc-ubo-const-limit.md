@@ -427,8 +427,8 @@ majors; arrays at a run-time index; bools; a range at an offset; a short
 range and no buffer (zeros); two blocks; `glBufferSubData` between two
 draws. One case checks that three draws of a 16384-byte block copy no
 block word on the CPU (`program::block_words_copied`) and that the slot is
-the buffer itself. On the code before this change it fails: 12288 words
-copied.
+the buffer itself. On the code before this change it fails: block
+words are copied.
 
 Not measured on the board at this change: the frame time of the Mapbox
 page, and a chunk `load` from an application buffer on the GC7000

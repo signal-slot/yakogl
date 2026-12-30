@@ -25,28 +25,28 @@ mean; Mesa took the value from the vendor driver's streams.
 
 Case 262 draws 8192 quads with the same vertex shader written with 0, 1,
 3 or 7 vec4 varyings (`vs_output_count` 1, 2, 4, 8). With Mesa's word, a
-vertex shader with 7 varyings took more than twice as long as the same
+vertex shader with 7 varyings took much longer than the same
 shader with none, in every arm: the map line stand-in (L, 409 to 437
 instructions), a long maths chain (C40, 449 to 477 instructions), a
 one-matrix shader (T, 9 to 37 instructions), with zero-area triangles and
 with 8x2-pixel quads. The extra instructions of the varyings do not explain
-it: without varyings the vertex stage runs at about half a cycle per
-instruction and vertex, and with 7 it ran at more than one.
+it: with 7 varyings each instruction and vertex cost more cycles than
+without varyings. The figures are in the slice's README.
 
 Scratch images, one value each, the rest unchanged (zero-area triangles,
 so the vertex stage alone; the slice has every arm):
 
 - VS_LOAD_BALANCING set to the one-output word (0x0f3f0241) for every
   shader: no change.
-- C at half of Mesa's (`0x88 / count`): the 7-varying arms took half the
-  time.
+- C at half of Mesa's (`0x88 / count`): the 7-varying arms were much
+  faster.
 - C at a quarter (`0x44 / count`): faster again (L with 7 varyings
-  within 5 % of the ALU-bound time of its instruction count); 3 varyings
+  close to the ALU-bound time of its instruction count); 3 varyings
   also faster, 1 varying as with half.
 - C at an eighth (`0x22 / count`): the same as a quarter.
 
 With one output (no varyings) a smaller C changed nothing in the vertex
-stage and cost the fragment-heavy arms 1 to 2 %. So the rule is: one
+stage and cost the fragment-heavy arms a little. So the rule is: one
 output keeps Mesa's `0x110`; two or more take `0x44 / count`, at least 1.
 C at twice Mesa's was not run: the trend made it slower, and it would
 have moved C away from every value seen to work.
@@ -61,11 +61,11 @@ for its one triangle; it is not a measure of shader speed.
 ## 3. What this is not
 
 - Not a vertex-fragment interaction. Without varyings the vertex time and
-  the fragment time add up within 0.5 % in every arm of the grid (vertex
+  the fragment time simply add up in every arm of the grid (vertex
   shader length x fragment chain x quad size). Neither stage hides behind
   the other, and neither slows the other down.
 - Not per fragment. The fragment cost follows the 2x2 quads the RA
-  counts (`RA_TOTAL_QUAD_COUNT`), at about 2 cycles per instruction and
+  counts (`RA_TOTAL_QUAD_COUNT`), at a fixed cost per instruction and
   quad for the uniform chain. A triangle that covers part of a quad pays
   for all of it, and two triangles that share a quad each pay for it. So
   a line 1/8 px wide costs what a 1 px line costs (both cover one row of

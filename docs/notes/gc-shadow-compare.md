@@ -751,7 +751,7 @@ to this copy.
 
 Item fix-gc-shadow-32f of plan #432 (issue #24). The Armadillo-X2 slice
 `tools/cts/log/2026-12-25-x2-gles3-e75894ea-rows86-91/` (rerun5, measured
-on the X2 at e75894ea0) showed section 9's D24X8 route working for 16- and
+on the X2) showed section 9's D24X8 route working for 16- and
 24-bit depth and every `*_depth_component32f` case of texture.shadow
 failing. Two causes were named then; the first holds:
 

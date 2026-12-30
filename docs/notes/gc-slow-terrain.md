@@ -571,11 +571,11 @@ model.
 (`tests/gc_terrain_values.rs`) and `tests/es2_report_guard.rs` are the same as
 before these commits; every one of them is value-neutral.
 
-**X2.** The after image (`a11abb6f`) holds every commit of the table above
+**X2.** The after image holds every commit of the table above
 except `f56aadc8a` (terrain.vert's 40th instruction). It was measured on the
 Armadillo-X2 (targets x2, x2-console), standing in for the Verdin i.MX8MP;
-the before is the `85afd0cf` image measured on the same board in the same
-way. Both are console readings of the scene's 10 s, and every X2 figure of
+the before is the image without the GC compiler changes, measured on the same
+board in the same way. Both are console readings of the scene's 10 s, and every X2 figure of
 this plan was measured on the X2. Terrain is clearly faster from the before
 to the after, and the gain is again below the model's: `gc frame` (the CPU's
 waits on GPU kicks, see below) is still most of the frame. The figures are not
@@ -636,11 +636,10 @@ Both rows were measured on the Armadillo-X2 (targets x2, x2-console), standing
 in for the Verdin i.MX8MP (away since 2026-11-16): same SoC and GPU. The frame
 time is the console's `FrameTime` of the scene's 10 s.
 
-Two images were run: `85afd0cf` (before the GC compiler changes) and
-`a11abb6f` (every commit of the table at `f56aadc8a` but the last,
-terrain.vert's 40th instruction). The after image was clearly faster than the
-before image, by roughly a third of the frame (words only: those two console
-readings were not kept as slice directories). The later X2 slices that carry
+Two images were run: one before the GC compiler changes and one with every
+commit of the table at `f56aadc8a` but the last (terrain.vert's 40th
+instruction). The after image was clearly faster than the before image (words
+only: those two console readings were not kept as slice directories). The later X2 slices that carry
 the figures are `tools/cts/log/2026-12-13-x2-glmark2-72972ba4/` (before) and
 `tools/cts/log/2026-12-13-x2-glmark2-36e658e4-repeat/` (later code). Neither
 image holds K (`951c68635`) or A2 and O (`76e6d7b54`), so the noise pass's 14
@@ -843,7 +842,7 @@ sampled in place and no copy back is owed
 
 Slice `tools/cts/log/2026-12-21-x2-glmark2-722a5b08-ab-ts/` (one boot, both
 arms; `verdict=done`, both arms console-green; measured on the Armadillo-X2).
-Commit 722a5b08 carries W7 (colour tile status) and W8 (fast clear, PE
+The image carries W7 (colour tile status) and W8 (fast clear, PE
 tile-status update, tile-status-sourced copy back) behind `gc_tiled_rt`, so
 the on arm has them and the off arm does not. For terrain `gc_tiled_rt` on
 neither gained nor lost against off: the two arms agree within the run-to-run
