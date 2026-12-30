@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-mp2-glmark2-1a28d2f9-hireorder: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=mp2
+set=glmark2
+commit=1a28d2f910467a4fd2b6e661d4493aa51b698034
+date=2026-12-30
+result=cases
+value=ms
+variant=hireorder
+scope=terrain and refract alone, one boot each of option off, on, off, on the STM32MP257F-DK (HDMI connected, 800x600 window); two images built -Werror from origin/main 1a28d2f9 that differ only in CONFIG_YAKOGL_STM32MP2_GC_HI_REORDER; pictures by the glmark2-picture probe values, no KVM frame; README.md has the commands, the verdict lines and the readings
