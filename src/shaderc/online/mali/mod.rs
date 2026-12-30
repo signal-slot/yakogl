@@ -480,6 +480,55 @@ struct Compiled {
     ubo_loaded: bool,
 }
 
+/// What the arena holds when the register allocator of a program of the
+/// shader NIR path starts, for the host test that bounds it
+/// (tests/mali_snir_arena_backend.rs). Per thread, so tests in parallel do
+/// not mix.
+#[cfg(all(feature = "host-test", not(target_os = "none")))]
+pub mod allocator_start {
+    use core::cell::{Cell, RefCell};
+
+    /// One program's measure, in bytes and instructions.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct Start {
+        /// All the arena held ([`Arena::used`]).
+        ///
+        /// [`Arena::used`]: crate::shaderc::online::arena::Arena::used
+        pub used: usize,
+        /// Of it, what the back end held: from the program's instruction
+        /// table up.
+        pub back_end: usize,
+        /// The program's instructions.
+        pub instrs: usize,
+    }
+
+    std::thread_local! {
+        /// Where the table of the program in the back end started.
+        static TABLE: Cell<Option<usize>> = const { Cell::new(None) };
+        static STARTS: RefCell<Vec<Start>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// A program enters the back end, its table at offset `table`.
+    pub(super) fn enter(table: Option<usize>) {
+        TABLE.set(table);
+    }
+
+    /// The register allocator starts on the program that entered last, or
+    /// has nothing to do for it (an empty one). Nothing is noted for a
+    /// program that did not enter (the old walks').
+    pub(super) fn note(used: usize, instrs: usize) {
+        if let Some(table) = TABLE.take() {
+            STARTS.with_borrow_mut(|s| s.push(Start { used, back_end: used - table, instrs }));
+        }
+    }
+
+    /// The programs noted on this thread since the last call, in the order
+    /// they were compiled.
+    pub fn take() -> Vec<Start> {
+        STARTS.take()
+    }
+}
+
 /// Run the passes after selection on `p`, appending the words to `out`
 /// ([`pack_into`]).
 fn finish<'a>(
@@ -515,6 +564,173 @@ fn finish_passes<'a>(
     Ok(Compiled { ubo_loaded, ..c })
 }
 
+/// Give back everything at or above `mark` in `a` but the instruction table
+/// of `p`, which moves down whole to the first place at or above `mark`
+/// aligned for it ([`Arena::keep_only`] for a table that is written again).
+/// A table that starts below `mark` stays where it is, whole also when it
+/// ends above `mark` (one a pass inside of this one moved down over the
+/// table it outgrew).
+///
+/// # Safety
+/// Nothing allocated at or above `mark` but `p.ins` is read or written
+/// again (as [`Arena::reset_to`]).
+unsafe fn keep_table(a: &Arena<'_>, mark: usize, p: &mut Prog<'_>) {
+    #[cfg(any(test, feature = "host-test"))]
+    let used = a.used();
+    match a.offset_above(mark, p.ins.as_ptr() as *const u8) {
+        None => {
+            let end = |at: usize| at + core::mem::size_of_val(&*p.ins);
+            let end = a.offset_above(0, p.ins.as_ptr() as *const u8).map_or(mark, end);
+            // SAFETY: the caller's contract; the table ends at or below
+            // where the bump pointer goes.
+            unsafe { a.reset_to(mark.max(end)) }
+        }
+        Some(start) => {
+            let ins = core::mem::take(&mut p.ins);
+            let (n, src) = (ins.len(), ins.as_mut_ptr());
+            let bytes = core::mem::size_of_val(ins);
+            let align = core::mem::align_of::<Ins>();
+            let dst = mark + (align - (a.at(mark) as usize) % align) % align;
+            debug_assert!(dst <= start && start + bytes <= a.used());
+            /* a free block the arena remembers at or above `mark` may lie
+             * under the moved table: none is handed out again */
+            a.forget_free_from(mark);
+            // SAFETY: `[dst, dst + bytes)` and `[start, start + bytes)` are
+            // inside the arena below its bump pointer (`dst <= start`);
+            // `copy` lets them overlap; `ins` is not used after this.
+            unsafe { core::ptr::copy(src, a.at(dst) as *mut Ins, n) };
+            // SAFETY: the caller's contract; `dst + bytes` is at or below
+            // the bump pointer, and the bytes below it hold the moved table.
+            unsafe { a.reset_to(dst + bytes) };
+            // SAFETY: `n` instructions were copied to `dst`, aligned for
+            // `Ins`, in the buffer the table was in, and only `p` refers to
+            // them.
+            p.ins = unsafe { core::slice::from_raw_parts_mut(a.at(dst) as *mut Ins, n) };
+        }
+    }
+    /* a host test's reader of what went back reads garbage and fails */
+    #[cfg(any(test, feature = "host-test"))]
+    // SAFETY: `[a.used(), used)` was handed out until the reset above and,
+    // by the caller's contract, nothing refers to it any more.
+    unsafe {
+        core::ptr::write_bytes(a.at(a.used()), 0xa5, used - a.used());
+    }
+}
+
+/// Cut the instruction table of `p` in `a` to the program and room for
+/// `more` instructions, and give the rest back.
+#[cfg(any(test, feature = "host-test", mali_snir))]
+fn cut_table(a: &Arena<'_>, p: &mut Prog<'_>, more: usize) {
+    let slots = p.n.saturating_add(more);
+    if slots >= p.ins.len() || a.offset_above(0, p.ins.as_ptr() as *const u8).is_none() {
+        return;
+    }
+    let (kept, rest) = core::mem::take(&mut p.ins).split_at_mut(slots);
+    p.ins = kept;
+    // SAFETY: `rest` is `a`'s, past the program's instructions, and only
+    // the program referred to it, which now ends before it.
+    unsafe { a.give_back(rest) };
+}
+
+/// Run `pass` on `p` and give back what it allocated in `scratch`, refused
+/// or not. A pass that inserts instructions may have outgrown the
+/// program's table (`Prog::grow`): the program then lives in a table made
+/// among the pass's own, which is kept and moved down, over the outgrown
+/// table when that was the arena's latest allocation.
+///
+/// # Safety
+/// Nothing `pass` allocates in `scratch` is read after it returns, `p.ins`
+/// apart: it stores no reference to its tables outside of itself, and does
+/// not grow a table of the caller's (the code, `out`).
+unsafe fn giving_back<'p, T: 'static>(
+    p: &mut Prog<'p>,
+    scratch: &Arena<'_>,
+    pass: impl FnOnce(&mut Prog<'p>) -> Result<T, MaliError>,
+) -> Result<T, MaliError> {
+    let mark = scratch.used();
+    let old = p.ins.as_ptr();
+    let end = p.ins.as_ptr_range().end as usize;
+    let r = pass(p);
+    let outgrown = scratch.offset_above(0, old as *const u8).filter(|_| p.ins.as_ptr() != old);
+    let from = match outgrown {
+        Some(at) if end == scratch.at(mark) as usize => at,
+        _ => mark,
+    };
+    // SAFETY: what is above `mark` is the pass's own, dead by the caller's
+    // contract but for `p.ins`; below `mark`, `[from, mark)` is the table
+    // the program has left, which only `p` referred to.
+    unsafe { keep_table(scratch, from, p) };
+    r
+}
+
+#[cfg(test)]
+mod giving_back_tests {
+    use super::*;
+
+    /// The program's instructions as the test numbers them.
+    fn flows(p: &Prog<'_>) -> Vec<u8> {
+        p.as_slice().iter().map(|i| i.flow).collect()
+    }
+
+    /// Passes that outgrow the program's table, one inside of another,
+    /// leave the arena holding the program's table alone, at its first
+    /// place, with every instruction in it, and what is allocated next
+    /// does not lie in it.
+    #[test]
+    fn an_outgrown_table_takes_the_place_of_the_old_one() {
+        let mut buf = vec![0u8; 8 << 20];
+        let a = Arena::new(&mut buf);
+        let mut p = Prog::new_in(&a).expect("a table");
+        let at = a.offset_above(0, p.ins.as_ptr() as *const u8);
+        let fill = |p: &mut Prog<'_>, to: usize| -> Result<(), MaliError> {
+            a.alloc_filled(1000, 1u8).map_err(|_| MaliError::OutOfScratch)?;
+            while p.n < to {
+                p.push(Ins::nop(p.n as u8))?;
+            }
+            a.alloc_filled(1000, 2u8).map_err(|_| MaliError::OutOfScratch)?;
+            Ok(())
+        };
+        let n = bir::MAX_INSTRS + 9;
+        // SAFETY: `fill` keeps no reference to what it allocates.
+        let inner = |p: &mut Prog<'_>| unsafe { giving_back(p, &a, |p| fill(p, n)) };
+        // SAFETY: as above.
+        unsafe { giving_back(&mut p, &a, inner) }.expect("room");
+        let whole = |p: &Prog<'_>| {
+            assert_eq!(a.offset_above(0, p.ins.as_ptr() as *const u8), at, "the table's place");
+            assert_eq!(a.used() - at.expect("the arena's"), core::mem::size_of_val(&*p.ins), "the table alone");
+            assert_eq!(flows(p), (0..p.n).map(|k| k as u8).collect::<Vec<_>>());
+        };
+        assert_eq!(p.ins.len(), 2 * bir::MAX_INSTRS);
+        whole(&p);
+        cut_table(&a, &mut p, 3);
+        assert_eq!((p.n, p.ins.len()), (n, n + 3));
+        whole(&p);
+        a.alloc_filled(4096, 0xffu8).expect("room");
+        assert_eq!(flows(&p), (0..n).map(|k| k as u8).collect::<Vec<_>>());
+    }
+
+    /// With a table of the caller's after the program's, a grown table
+    /// moves down to that table's end and the caller's stays.
+    #[test]
+    fn a_table_of_the_caller_stays() {
+        let mut buf = vec![0u8; 8 << 20];
+        let a = Arena::new(&mut buf);
+        let mut p = Prog::new_in(&a).expect("a table");
+        let kept = a.alloc_filled(100, 7u8).expect("room");
+        let n = bir::MAX_INSTRS + 1;
+        let grow = |p: &mut Prog<'_>| -> Result<(), MaliError> {
+            while p.n < n {
+                p.push(Ins::nop(p.n as u8))?;
+            }
+            Ok(())
+        };
+        // SAFETY: `grow` takes no table of its own.
+        unsafe { giving_back(&mut p, &a, grow) }.expect("room");
+        assert_eq!(flows(&p), (0..n).map(|k| k as u8).collect::<Vec<_>>());
+        assert!(kept.iter().all(|&b| b == 7));
+    }
+}
+
 /// [`finish_passes`] for the shader NIR path (docs/notes/mali-shader-nir.md,
 /// section 6.2 item 4): first [`early_passes_nir`], then the same tail
 /// ([`finish_tail`]).
@@ -528,9 +744,19 @@ fn finish_passes_nir<'a>(
     out: &mut AVec<'a, u64>,
     marks: &mut Marks,
 ) -> Result<Compiled, MaliError> {
+    #[cfg(all(feature = "host-test", not(target_os = "none")))]
+    allocator_start::enter(scratch.offset_above(0, p.ins.as_ptr() as *const u8));
     /* a load past the FAU: the record keeps the block (snir/product.rs
      * `memory_loads`, `loaded_block`) */
-    let ubo_loaded = early_passes_nir(p, fau_layout, fragment, ubo, scratch)?;
+    // SAFETY: the passes return a flag and keep their tables to
+    // themselves; `fau_layout` holds values. A table one of them outgrew
+    // (`fau::push_ubo`, `opt::constant_fold`) goes back here.
+    let ubo_loaded = unsafe { giving_back(p, scratch, |p| early_passes_nir(p, fau_layout, fragment, ubo, scratch)) }?;
+    /* the early passes take instructions away (random.3's varying program:
+     * 2540 to 1401). The tail inserts up to half of what is left (the
+     * constants' moves, the allocator's vectors); a program it inserts more
+     * into, a short one, grows */
+    cut_table(scratch, p, p.n / 2 + 64);
     let c = finish_tail(p, fau_layout, fragment, scratch, out, marks)?;
     Ok(Compiled { ubo_loaded, ..c })
 }
@@ -550,11 +776,15 @@ fn early_passes_nir(
     ubo: &select::UboLayout,
     scratch: &Arena<'_>,
 ) -> Result<bool, MaliError> {
-    opt::lower_swizzle(p, scratch)?;
+    // SAFETY: the pass returns nothing and keeps its bit set to itself.
+    unsafe { giving_back(p, scratch, |p| opt::lower_swizzle(p, scratch)) }?;
     let ubo_loaded = fau::push_ubo(p, fau_layout, fragment, ubo, true)?;
-    opt::copy_prop(p, scratch, true)?;
+    // SAFETY: the pass returns nothing; its tables hold copies of the
+    // sources it writes into the program, never the reverse.
+    unsafe { giving_back(p, scratch, |p| opt::copy_prop(p, scratch, true)) }?;
     while opt::constant_fold(p)? {
-        opt::copy_prop(p, scratch, false)?;
+        // SAFETY: as above.
+        unsafe { giving_back(p, scratch, |p| opt::copy_prop(p, scratch, false)) }?;
     }
     opt::mod_prop_forward(p)?;
     opt::mod_prop_backward(p);
@@ -582,6 +812,11 @@ fn keep_block(kept: &mut select::UboLayout, ubo: &select::UboLayout) -> Result<(
 /// no iterator and an iterator does not move past them
 /// ([`sched::iterator_schedule`]), so tests.rs pins them (`CapEdit`) as
 /// the walks place them.
+///
+/// Each pass that takes scratch, or may outgrow the program's table before
+/// the allocator, gives it back ([`giving_back`]), so the next one runs
+/// above the program alone. `out` is the caller's: it grows
+/// after the last of them ([`pack_into`]).
 fn finish_tail<'a>(
     p: &mut Prog<'_>,
     fau_layout: &mut fau::Layout,
@@ -592,21 +827,32 @@ fn finish_tail<'a>(
 ) -> Result<Compiled, MaliError> {
     fau::reorder_push(p, fau_layout)?;
     opt::lower_opt_instructions(p);
-    opt::lower_mkvec_swz(p)?;
+    // SAFETY: the pass takes no scratch; a table it outgrew goes back.
+    unsafe { giving_back(p, scratch, opt::lower_mkvec_swz) }?;
     opt::lower_isel(p)?;
     opt::fuse_add_imm(p);
     opt::fuse_cmp(p);
-    marks.note(Table::Constants, fau::lower_constants(p, fau_layout, true)?);
+    // SAFETY: as above; it returns a count, and `fau_layout` holds values.
+    let constants = unsafe { giving_back(p, scratch, |p| fau::lower_constants(p, fau_layout, true)) }?;
+    marks.note(Table::Constants, constants);
     opt::lower_branch(p);
     if fragment {
-        flow::analyze_helper_requirements(p, scratch)?;
+        // SAFETY: the pass returns nothing; the program takes flags (`skip`)
+        // from its table, no reference.
+        unsafe { giving_back(p, scratch, |p| flow::analyze_helper_requirements(p, scratch)) }?;
     }
     sched::iterator_schedule(p)?;
-    sched::pressure_schedule(p, scratch)?;
+    // SAFETY: the pass returns nothing; the order it makes in its `out` is
+    // copied back into the program's own table.
+    unsafe { giving_back(p, scratch, |p| sched::pressure_schedule(p, scratch)) }?;
+    #[cfg(all(feature = "host-test", not(target_os = "none")))]
+    allocator_start::note(scratch.used(), p.n);
     if p.n == 0 {
         return Ok(Compiled { words: 0, preload: 0, work_reg_count: 0, ubo_loaded: false });
     }
-    let work_reg_count = ra::allocate(p, scratch)?;
+    // SAFETY: the pass returns a register count; the registers it chose are
+    // written into the instructions.
+    let work_reg_count = unsafe { giving_back(p, scratch, |p| ra::allocate(p, scratch)) }?;
     opt::control_flow(p);
     flow::assign_slots(p);
     flow::insert_flow_control_nops(p, fragment)?;
