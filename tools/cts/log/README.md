@@ -161,10 +161,17 @@ the case is `gl_test.<N>`); then `slices.py check`. The slice is
   not-pass list itself with each case's family. The rules are triage
   (causes, by case glob and message), never counts. A rules directory
   (`tools/cts/am62p-gles3-families/`) holds one file per family, its `#`
-  lines the cause, one rule a line; every not-pass case must be in exactly
-  one family and every rule must match a case, or the view exits 1. A
-  session that adds a slice adds or changes the rules in the same pull
-  request (`tools/cts/slices-families-selftest.sh` checks it in the gate).
+  lines the cause, one rule a line; each not-pass case belongs in exactly
+  one family and each rule should match a case. The exit code does not say
+  that both hold: after the view, a `no family names:` line lists each case
+  that no family names and a `rule matches no not-pass case:` line each rule
+  that matches none, and the view still exits 0 (`--tsv` prints neither
+  line; an unnamed case has the family `unclassified` there). Only a case
+  that two families name exits 1; a malformed family file exits 2. The gate's
+  `tools/cts/slices-families-selftest.sh` tests this behaviour on slices and
+  rules of its own, not those of the tree: a result pull request adds its
+  slice and nothing else, and its new cases are triage (`unclassified`), not
+  a red gate.
 
 The `slice.txt` and `cases.tsv` of the slices made before 2026-12-07 were
 added to them on that day from their own files (`slices.py cases`); nothing
