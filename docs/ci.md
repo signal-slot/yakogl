@@ -2,15 +2,16 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # The gate in CI: where the time goes and how it gets short
 
-The rule (2026-10-11): a pull request is merged when the review is OK, the CI
-is OK and there is no conflict. A review reads the commit. The CI runs the
-gate. So the gate's wall time is the time every change waits. Today that is
-36 to 76 minutes per run. The target is a few minutes for most changes and
-under 15 minutes for a change to a shared layer. (Where it stands on
-2026-10-12, after steps 1 to 4 and 6 and the third runner: a document
-change 4 s, a change to one tool or GPU 10 to 25 minutes, a change to a
-shared layer 20 to 35 minutes while the test binaries it rebuilds run;
-main's full run 32 minutes on runner C, writing the caches.)
+The rule (the owner, 2026-12-29; section 10): approved changes land at once,
+and the long check runs afterwards on main's newest tip. A review reads the
+commit. The CI runs the gate. When this file was begun (2026-10-11) a merge
+also waited for the pull request's gate, so the gate's wall time was the time
+every change waited. That was 36 to 76 minutes per run. The target is a few
+minutes for most changes and under 15 minutes for a change to a shared layer.
+(Where it stands on 2026-10-12, after steps 1 to 4 and 6 and the third
+runner: a document change 4 s, a change to one tool or GPU 10 to 25 minutes,
+a change to a shared layer 20 to 35 minutes while the test binaries it
+rebuilds run; main's full run 32 minutes on runner C, writing the caches.)
 
 ## 1. What a run costs today
 
@@ -1482,10 +1483,12 @@ change of that file reaches.
 
 ## 7. The scheduled check of main (`main-watch.yml`)
 
-The gate runs the rows a pull request's diff reaches, and the full set once a
-night. A change that breaks a row it did not reach therefore stays on
-main until the nightly (2026-11-30: 15.5 h of red pull requests).
-`.github/workflows/main-watch.yml` closes most of that gap at a small cost.
+The gate runs the rows a pull request's diff reaches, the rows the landings
+reach on a push to main (section 10), and the full set once a night. This
+check was built before the gate ran on a push: then a change that broke a row
+it did not reach stayed on main until the nightly (2026-11-30: 15.5 h of red
+pull requests). `.github/workflows/main-watch.yml` closed most of that gap at
+a small cost.
 
 - **When.** `0 5,11,23 * * *` UTC (three runs a day, away from the nightly
   at 17:00), and by hand from main.
