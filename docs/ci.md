@@ -317,6 +317,53 @@ reached; K added path(s) cargo would find as a target`.
 plan, a reached and an unreached row for each rule, the #25243 case among
 them.
 
+**A manifest or a build script's file** reaches a cargo test row only when
+it changes the row's build (issue #35151). Cargo opens every `Cargo.toml` of
+the workspace and `Cargo.lock` for any build, and a file that build scripts
+include (`src/shaderc/mali_snir_cfg.rs`) is read by every build: as ordinary
+reads they sent an edit of one manifest to every cargo row. So for a row
+whose command is `cargo_test` or `every_declared_test`, with no environment
+of its own, the record keeps them apart (`cargo` in the row's record): the
+row's `cargo test` arguments, the manifests and the lock file that only the
+row's cargo opened, the missing paths only it looked for to find targets,
+and the files that only build scripts read. A manifest that another program
+of the row reads (a script, the test binary, a cargo the test binary
+starts) stays an ordinary read and reaches the row as any file does. When a
+change touches a row only there, `tools/check_reads.py plan` compares the
+merge base (a copy made in `build/check`) with the work tree:
+
+- cargo's unit graph for the row's own arguments (`--unit-graph`): every
+  unit's package, target, features, profile and dependencies. A changed
+  dependency, a feature the row's set turns on, a profile or a new target of
+  the row's package differs here;
+- of each changed manifest of a package in that graph, and of the
+  workspace's root, what the graph does not hold: the package's fields,
+  `[lints]`, the targets' settings and the names of the features (a name
+  gone or new changes the `unexpected_cfgs` warnings, and a warning fails a
+  row);
+- of a changed `Cargo.lock`, the entries of the packages in the graph;
+- when a file only build scripts read changed: the row's build scripts,
+  built and run on both sides, each script's standard output and the files
+  of its `OUT_DIR`, which is all a dependant sees of a build script.
+
+All equal: the row is not reached. Any difference reaches it, and so does a
+comparison that cannot be made: cargo fails on a side, the toolchain refuses
+the unstable `--unit-graph` (a stable cargo does; the row then runs as
+before), a manifest does not parse, a build script did not run. The unit
+graphs are one cargo run a side for each feature set, whatever the number of
+rows. The build scripts' runs cost more (some compile C), so one plan gives
+them a time limit and spends it on the feature sets with the most rows
+first; the rows of a set not started within it are reached. A build script
+that compiles C into `OUT_DIR` names its object files by the checkout's
+path, so its output differs between the two trees and its rows are reached
+by a change of its inputs, as before (the V3D and PowerVR builds).
+A record made before the field has the manifests among the row's files: its
+rows are reached as before, until the next recording run. `fold` asks cargo
+nothing: a row whose cargo main's change touches is not kept. Such a row
+still runs in the nightly, and in the push run when the landings change its
+build. The log's line is `cargo <rows> <same> <seconds>` in plan's output;
+why a row was reached through its cargo is on standard error.
+
 **A change confined to `tests/`** builds, lints and runs, in the cargo
 test rows it reaches, only the integration test targets it reaches
 (`tools/check_tests_reach.py`): a changed `tests/<name>.rs` is the target

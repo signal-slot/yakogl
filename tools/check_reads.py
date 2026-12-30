@@ -32,7 +32,10 @@ and writes the record:
 
     {"commit": <commit>, "rows": {<label>: {
         "files": [...], "dirs": [...], "probes": [...],
-        "git": ["names"|"contents"], "ls_names": [...], "ls_contents": [...]}}}
+        "git": ["names"|"contents"], "ls_names": [...], "ls_contents": [...],
+        "cargo": {"args": [...], "manifests": [...], "probes": [...], "build": [...]}}}}
+
+(`cargo` only for a row with a cargo of its own, below.)
 
 - a tracked file the row opened, looked at or ran is in `files`; a tracked
   directory it listed (or opened) is in `dirs` (the top of the tree is "");
@@ -71,6 +74,25 @@ and writes the record:
   record; plan answers a new file there by the package's manifest. A test binary's own
   reads at run time are traced like any program's: the recording run runs
   every binary, the test cache does not skip one (tools/check.sh cargo_test);
+- a row's own cargo (issue #35151). Cargo opens every manifest of the
+  workspace and the lock file for any build, and a file that build scripts
+  include is read by every build, so as ordinary reads they send an edit of
+  one Cargo.toml to every cargo row. For a row whose command is cargo_test's
+  (tools/gate/tests.sh) or every_declared_test's, with no environment of its
+  own and no option that moves the build (CARGO_TEST_OTHER), the record has
+  `cargo`: `args`, the row's `cargo test` arguments; `manifests`, the
+  Cargo.toml and Cargo.lock files that only the row's cargo opened;
+  `probes`, the missing paths only it looked for to find a package's
+  targets (build.rs, src/main.rs, a directory of targets); `build`, the
+  files only build scripts read (a script, what it includes, its
+  rerun-if-changed inputs): named by a build script's dep-info or output
+  and by no other unit's, and touched by no process but cargo, the
+  compiler and the scripts. None of these is in `files` or `probes`. The
+  row's cargo is the one its shells start; a cargo that a test binary or a
+  script in another language starts hands that program what it read, and
+  its reads are ordinary. A manifest or a build script's file that another
+  program of the row read stays an ordinary read, and so does any other
+  path cargo looked for (a README, .cargo/config.toml);
 - a row has no record when it did not pass (a failed row's reads stop where
   it failed; a gap or a row left out ran nothing), and when a tracked file
   its command names is not among its reads: the trace did not see the row's
@@ -124,6 +146,8 @@ touches a .gitignore, no previous record is kept: a path the old one ignored
 is not among the recorded probes, and the new one may track it. A record
 that lists a directory <commit> no longer has is not kept: plan takes the
 removal of a directory's last file as a change of the listing above it only.
+And fold asks cargo nothing: a row whose cargo the change touches (a
+manifest, a build script's file) is not kept. A kept row keeps its `cargo`.
 
 <stale file> is plan's: one label a line, the rows whose definition differs
 between the previous record's commit and <commit>, and those that are gone
@@ -182,6 +206,52 @@ reached by:
   the row that builds just that target is new and runs anyway. Any other
   reaches the rows that read the package's Cargo.toml.
 
+A row with `cargo` in its record is reached through it only when what
+cargo makes of the change differs. The change touches the row's cargo when
+it changes, adds or removes any Cargo.toml or Cargo.lock of the tree (not
+only those the recorded build opened: a member new since the record is one
+more), adds a path of `probes` or a target of a package whose manifest is
+in `manifests`, or changes a file of `build`. Then plan compares the base
+and the work tree (CargoCompare; the tree at the base is made in a scratch
+directory, under build/check when git ignores it):
+
+- cargo's unit graph (`cargo test --no-run --unit-graph -Z unstable-options
+  <args>`): the packages, targets, features, profiles and dependencies of
+  every unit the row builds. A row that names its targets with `--test`
+  and `--lib` alone takes its units from the graph of the same arguments
+  without them, so one graph a side answers for every row of a feature set;
+- of each changed manifest of a package in that graph, or of a directory
+  above one (a workspace's root), all that the unit graph does not answer
+  for: everything but the dependency tables, the features' lists, the
+  profiles, `[patch]`, `[replace]` and the workspace's member lists. That
+  is the package's fields, `[lints]`, the targets' settings and the names
+  of the features (a name gone or new changes the `unexpected_cfgs`
+  warnings, and a warning fails a row);
+- of a changed Cargo.lock, the entries of the packages in the graph, and
+  all of it that is no package entry;
+- when a file of `build` changed: the build scripts of the row's units,
+  built and run on both sides (`cargo build --tests --keep-going` with a
+  compiler wrapper that builds only the scripts and what they are built
+  from; `cargo test` cannot go on past a unit that fails, and the command
+  is used only when its build-script units are the row's, by the graphs),
+  each side in a target directory of its own: each script's standard
+  output, what cargo took from it, and every file of its OUT_DIR, with the
+  side's own paths replaced. A dependant sees a build script only through
+  these.
+
+The row is not reached when all of it is equal. It is reached, as before,
+on any difference and whenever the comparison cannot be made: cargo fails
+on either side, the toolchain refuses the unstable option (a stable cargo
+does), a manifest cannot be parsed, a build script did not run. The build
+scripts' runs have a time limit for one plan (SCRIPT_RUNS_SECONDS), spent
+on the builds with the most rows first; the rows of a build not started
+within it are reached. A row whose record has no `cargo` (a record made
+before the field, another command) has the manifests among its `files` and
+is reached by them as before. plan prints `cargo <rows> <same> <seconds>`:
+the rows only their cargo could reach, those of them whose build is the
+same, and what the comparison took; on standard error, why the others are
+reached.
+
 Why a new file reaches no other row: a row's run can only differ when
 something it reads differs. A new file is read only by being listed (a
 directory listing, `git ls-files`), by being looked for by its name (a
@@ -201,7 +271,10 @@ selection: a file it read, modified; a new name in a directory it listed;
 the path it looked for, added; a pathspec of `git ls-files` or `git grep`,
 or the whole tree's names or contents, read in the selection by the same or
 a wider one. A row the selection has no record of runs for any change, so
-its reads are covered. Each read that is not covered is a line
+its reads are covered. A read of the row's cargo is covered by the same
+list of the selection's `cargo`, a manifest also by any `cargo` there (every
+manifest is compared), or as a file or a path looked for. Each read that
+is not covered is a line
 
     row <label> reads tracked path <path> (<kind>), not covered
 
@@ -226,15 +299,21 @@ the whole tree) took about 38 ms a read, about 18 hours on the nightly's
 record of 2026-12-22 (1543 rows, 1,686,246 reads), and 0e958d2a8 reverted
 the mode for it. The self-test checks a record of that size in a bound.
 """
+import concurrent.futures
 import contextlib
 import fnmatch
 import glob
+import hashlib
 import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
+import time
+import urllib.parse
 
 # git commands that read no file of the tree, only commits, refs and settings
 GIT_METADATA = {"rev-parse", "log", "describe", "merge-base", "rev-list", "symbolic-ref", "config", "var",
@@ -249,6 +328,25 @@ LS_NAMES_SHORT = set("zcoid")
 LS_ARG = {"-x", "-X", "--exclude", "--exclude-from", "--exclude-per-directory"}
 # the targets cargo finds in a package's directory (target auto-discovery)
 CARGO_TARGET = re.compile(r"(?:tests|examples|benches|src/bin)/[^/]+(?:\.rs|/main\.rs)|build\.rs|src/main\.rs|src/lib\.rs")
+# the directories cargo lists for them
+CARGO_TARGET_DIRS = ("tests", "examples", "benches", "src/bin")
+MANIFEST_NAMES = ("Cargo.toml", "Cargo.lock")
+# cargo_test's options that take the next word (tools/gate/tests.sh)
+CARGO_TEST_VALUE = {"--features", "-F", "-p", "--package", "--test", "--bin", "--example", "--bench", "--profile",
+                    "--target", "-j", "--jobs", "--manifest-path", "--exclude", "--color", "--config", "-Z"}
+# options with which the build is not the plain one of the checkout: such a
+# row has no `cargo` field
+CARGO_TEST_OTHER = {"--manifest-path", "--config", "-Z", "--target-dir", "--locked", "--frozen", "--offline",
+                    "--lockfile-path", "--unit-graph", "--message-format"}
+# the programs between a row's shell and the cargo that is the row's own: a
+# cargo another program starts (a test binary, a script in another
+# language) hands that program what it read
+CARGO_DRIVERS = {"bash", "sh", "dash", "env", "timeout", "flock", "nice", "cargo", "rustup", "cargo-nextest"}
+BUILD_SCRIPT_EXE = re.compile(r"build[-_]script[-_]")
+# the programs between cargo and a compiler or a build script it starts: a
+# compiler wrapper (the gate's own is tools/check_rustc_slot.py, a Python
+# script run through env; sccache) and a build script that asks the compiler
+CARGO_BELOW = re.compile(r"rustc|env|sh|bash|python3(\.[0-9]+)?|sccache|build[-_]script[-_].*")
 
 
 def git_lines(*args, stdin=None):
@@ -430,7 +528,7 @@ def grep_specs(rest, rel):
     return pathspecs(rel, words)
 
 
-def depinfo(deps_file, root):
+def depinfo(deps_file, root, plain=None):
     """The paths of this tree the dep-info files and build outputs a deps
     file names, ({sources}, {rerun-if-changed inputs}), or None when the
     deps file is missing."""
@@ -438,11 +536,13 @@ def depinfo(deps_file, root):
         lines = open(deps_file, errors="surrogateescape").read().split("\n")
     except OSError:
         return None
-    return depinfo_lines(lines, root)
+    return depinfo_lines(lines, root, plain)
 
 
-def depinfo_lines(lines, root):
-    """The paths the `d <file.d>` and `b <output>` lines name."""
+def depinfo_lines(lines, root, plain=None):
+    """The paths the `d <file.d>` and `b <output>` lines name. <plain>, a
+    set, gets the sources of the units that are no build script (a build
+    script's dep-info is build_script_<name>-<hash>.d)."""
     sources, inputs = set(), set()
     for line in lines:
         kind, _, f = line.partition(" ")
@@ -465,7 +565,10 @@ def depinfo_lines(lines, root):
                 for w in re.split(r"(?<!\\) ", dl.split(":", 1)[1]):
                     w = w.replace("\\ ", " ").strip()
                     if w:
-                        sources.add(os.path.normpath(w if os.path.isabs(w) else os.path.join(root, w)))
+                        w = os.path.normpath(w if os.path.isabs(w) else os.path.join(root, w))
+                        sources.add(w)
+                        if plain is not None and not os.path.basename(f).startswith("build_script_"):
+                            plain.add(w)
         elif kind == "b":  # output or run/stdout
             for bl in text.split("\n"):
                 m = re.match(r"cargo::?rerun-if-changed=(.*)$", bl)
@@ -475,7 +578,7 @@ def depinfo_lines(lines, root):
     return sources, inputs
 
 
-def unit_sources(fingerprints, root):
+def unit_sources(fingerprints, root, plain=None):
     """The sources of the cargo units whose fingerprint files were opened."""
     lines = []
     for f in fingerprints:
@@ -496,7 +599,7 @@ def unit_sources(fingerprints, root):
             unit = m.group(1)
             lines += ["d " + d for d in glob.glob(os.path.join(unit, "out", "*.d"))]
             lines.append("b " + os.path.join(unit, "run", "stdout"))
-    return depinfo_lines(lines, root)
+    return depinfo_lines(lines, root, plain)
 
 
 def within(paths, d):
@@ -520,19 +623,95 @@ def rel_of(path, root):
     return path[len(root) + 1:] if path.startswith(root + "/") else None
 
 
+def cargo_words(program):
+    """The `cargo test` arguments of a row whose command is cargo_test's
+    (tools/gate/tests.sh: its own options, the test name filter and the
+    harness's arguments left out) or check.sh's every_declared_test
+    <target> <features>; None for any other command, and for one with an
+    environment of its own or an option of CARGO_TEST_OTHER."""
+    if len(program) == 3 and program[0] == "every_declared_test":
+        return ["--no-default-features", "--features", program[2], "--test", program[1]]
+    if not program or program[0] != "cargo_test":
+        return None
+    words = program[1:]
+    if words[:1] == ["--libtest"]:
+        words = words[1:]
+    if words[:1] == ["--leave"]:
+        words = words[2:]
+    if words[:1] == ["env"]:
+        return None
+    out, value = [], False
+    for a in words:
+        if value:
+            out.append(a)
+            value = False
+        elif a == "--":
+            break
+        elif a.split("=", 1)[0] in CARGO_TEST_OTHER or a.startswith("+"):
+            return None
+        elif a in CARGO_TEST_VALUE:
+            out.append(a)
+            value = True
+        elif a.startswith("-") and a != "--no-fail-fast":
+            out.append(a)
+    return None if value else out
+
+
+def build_chain(p, procs, exes):
+    """Whether the process <p> (a cargo, a compiler or a build script) is
+    of the row's own build: below a cargo through compiler wrappers and
+    build scripts alone (CARGO_BELOW), and from that cargo up through
+    shells and the programs that start cargo alone (CARGO_DRIVERS). Not
+    so: a build a test binary or a script in another language started,
+    which read its outcome."""
+    seen, under = set(), False
+    while p in procs and p not in seen:
+        seen.add(p)
+        under = under or "cargo" in exes(p)
+        if any(e not in CARGO_DRIVERS if under else not CARGO_BELOW.fullmatch(e) for e in exes(p)):
+            return False
+        p = procs[p][0]
+    return under
+
+
+def discovery_probe(path, packages):
+    """Whether cargo looked for <path> to find a package's targets: a
+    target's root (CARGO_TARGET) or a directory of them, in a package."""
+    pkg = max((k for k in packages if k == "" or path.startswith(k + "/")), key=len, default=None)
+    if pkg is None:
+        return False
+    rest = path[len(pkg) + 1:] if pkg else path
+    return bool(CARGO_TARGET.fullmatch(rest)) or rest in CARGO_TARGET_DIRS
+
+
 def row_reads(fields, procs, tree, root, files, dirs):
-    """The record of one row (a dict of sets), or None when it has none.
-    <procs> holds the row's process files, <tree> those of its process tree."""
+    """The record of one row (a dict of sets, and `cargo`), or None when it
+    has none. <procs> holds the row's process files, <tree> those of its
+    process tree."""
     label, verdict, proc, deps, program = fields[0], fields[1], fields[2], fields[3], fields[4:]
     if verdict != "ok":
         return None
     r = {"files": set(), "dirs": set(), "probes": set(), "git": set(), "ls_names": set(), "ls_contents": set()}
     ran_cargo, units = False, set()
+    args = cargo_words(program)
+    exe_of = {}
+
+    def exes(p):
+        if p not in exe_of:
+            exe_of[p] = {os.path.basename(t) for k, t in procs.get(p, (None, []))[1] if k == "e"}
+        return exe_of[p]
+
+    # the manifests and the missing paths only the row's own cargo touched,
+    # and the paths a program outside the row's build touched
+    manifests, looked, other = set(), set(), set()
     for p in tree:
         events = procs.get(p, (None, []))[1]
-        exe = {os.path.basename(t) for k, t in events if k == "e"}
+        exe = exes(p)
         is_cargo, is_git = "cargo" in exe, "git" in exe
         ran_cargo = ran_cargo or is_cargo
+        build = args is not None and (is_cargo or "rustc" in exe or any(BUILD_SCRIPT_EXE.match(e) for e in exe)) and \
+            build_chain(p, procs, exes)
+        own = build and is_cargo
         for kind, text in events:
             if is_cargo and kind == "o" and ("/.fingerprint/" in text or "/fingerprint/" in text):
                 units.add(text)
@@ -556,18 +735,27 @@ def row_reads(fields, procs, tree, root, files, dirs):
                 if is_cargo and kind in ("s", "d"):
                     continue
                 if rel in files:
+                    if own and kind == "o" and os.path.basename(rel) in MANIFEST_NAMES:
+                        manifests.add(rel)
+                        continue
                     r["files"].add(rel)
+                    if not build:
+                        other.add(rel)
                 elif kind in ("d", "o"):
                     r["dirs"].add(rel)
+            elif own:
+                looked.add(rel)
             else:
                 r["probes"].add(rel)
     if proc not in procs:
         return None  # the trace saw nothing of the row: no record
     if any(w in files and w not in r["files"] for w in program):
         return None  # the row's own program is not among its reads: not trusted
+    scripted = set()  # what the build scripts read: their sources and inputs
     if ran_cargo:
-        tested = depinfo(deps, root)
-        built = unit_sources(units, root)
+        plain = set()
+        tested = depinfo(deps, root, plain)
+        built = unit_sources(units, root, plain)
         sources = (tested[0] if tested else set()) | built[0]
         inputs = (tested[1] if tested else set()) | built[1]
         if not sources:
@@ -578,20 +766,43 @@ def row_reads(fields, procs, tree, root, files, dirs):
                 continue
             if rel in files:
                 r["files"].add(rel)
+                if path not in plain:
+                    scripted.add(rel)
             elif rel in dirs:
                 # cargo reruns a build script when anything under a
                 # directory it names changes: the files and the listings
                 r["files"] |= within(files, rel)
                 r["dirs"] |= within(dirs, rel) | {rel}
+                scripted |= within(files, rel)
             else:
                 r["probes"].add(rel)
+        scripted -= {rel_of(path, root) for path in plain}
+    cargo = None
+    if args is not None and ran_cargo:
+        # The row's own cargo (cargo_words): the manifests only it opened,
+        # the paths only it looked for to find targets, and the files only
+        # build scripts read are no ordinary reads. plan compares what
+        # cargo makes of them at the base and in the work tree.
+        packages = {os.path.dirname(f) for f in files if os.path.basename(f) == "Cargo.toml"}
+        found = {q for q in looked - r["probes"] if discovery_probe(q, packages)}
+        r["probes"] |= looked - found
+        scripted -= other
+        r["files"] -= scripted
+        cargo = {"args": args, "manifests": sorted(manifests - r["files"]),
+                 "probes": sorted(found - ignored(sorted(found))), "build": sorted(scripted)}
+    else:
+        r["files"] |= manifests
+        r["probes"] |= looked
     # the probes .gitignore ignores are build output and scratch, not kept,
     # and so are the pathspecs that name such a path (a self-test asking
     # whether its scratch file is tracked)
     r["probes"] -= ignored(sorted(p for p in r["probes"] if p))
     for k in ("ls_names", "ls_contents"):
         r[k] -= ignored(sorted(p for p in r[k] if p and not any(c in p for c in "*?[")))
-    return {k: sorted(v) for k, v in r.items()}
+    r = {k: sorted(v) for k, v in r.items()}
+    if cargo is not None:
+        r["cargo"] = cargo
+    return r
 
 
 def write_record(commit, rows_out, out, **marks):
@@ -760,7 +971,9 @@ def unreached(record_file, record, commit, stale_file):
     with contextlib.redirect_stdout(said):
         # the previous record's commit as the base: the whole change is the
         # diff, none of it drift, which reaches no row
-        plan(record_file, stale_file, record["commit"], moved, after=files)
+        # no comparison of a row's cargo: this step has a few minutes, and
+        # a row the change touches there is recorded again by the next run
+        plan(record_file, stale_file, record["commit"], moved, after=files, compare=False)
     valid, want = set(), set()
     for line in said.getvalue().split("\n"):
         word, _, rest = line.partition(" ")
@@ -960,13 +1173,558 @@ def reads_any(r, files):
     if "contents" in r.get("git", []):
         return True
     rf = set(r.get("files", []))
+    cf = r.get("cargo")
+    if isinstance(cf, dict):
+        # a manifest or a build script's file that names a new path: no
+        # comparison is asked for it
+        rf |= set(cf.get("manifests", [])) | set(cf.get("build", []))
     return not rf.isdisjoint(files) or \
         any(spec_match(p, s) for s in r.get("ls_contents", []) for p in files)
 
 
-def plan(record_file, stale_file, base, paths, after=None):
+class CompareError(Exception):
+    """The comparison of a row's build at the base and in the work tree
+    could not be made: the row is reached."""
+
+
+# The seconds one plan gives the builds and runs of build scripts. The unit
+# graphs of every feature set of the test rows take seconds together; the
+# build scripts of all of them, built and run on both sides, took minutes
+# on a machine with nothing built (some compile C). So the builds with the
+# most rows are compared first, and a build not started within the limit
+# is not compared: its rows are reached, as before.
+SCRIPT_RUNS_SECONDS = 60
+
+
+# The parts of a manifest cargo's unit graph answers for: which packages,
+# targets, features and profiles a build has. Every other part is compared
+# as text: the package's fields (the CARGO_PKG_* variables, `build`,
+# `links`, the targets' own settings), `[lints]`, and the names of the
+# features (a name gone or new changes the `unexpected_cfgs` warnings, and
+# a warning fails a row).
+MANIFEST_IN_GRAPH = ("dependencies", "dev-dependencies", "build-dependencies", "target", "profile", "patch", "replace")
+WORKSPACE_IN_GRAPH = ("members", "default-members", "exclude", "dependencies", "resolver")
+# The wrapper of the build-script runs: cargo builds and runs the units the
+# file $CHECK_READS_UNITS lists (the build scripts and what they are built
+# from) and no other unit.
+UNITS_WRAPPER = """#!/bin/sh
+[ -n "${CARGO_PKG_NAME-}" ] || exec "$@"
+prev= name=
+for a in "$@"; do
+  [ "$prev" != --crate-name ] || name=$a
+  prev=$a
+done
+if grep -qxF "$CARGO_PKG_NAME\t$name" "$CHECK_READS_UNITS"; then exec "$@"; fi
+echo "check_reads.py: $CARGO_PKG_NAME $name: no unit of a build script, not built" >&2
+exit 1
+"""
+
+
+def test_selection(args):
+    """(<args> without them, [("test", <name>) | ("lib", None)]) when the
+    arguments select targets with `--test <name>` and `--lib` alone: the
+    row's units are then those of these roots in the graph of every
+    target. (<args>, None) for any other selection, or none: every root of
+    the graph of <args> itself."""
+    rest, sel, i = [], [], 0
+    while i < len(args):
+        a = args[i]
+        i += 1
+        name = None
+        if a == "--test" and i < len(args):
+            name = args[i]
+            i += 1
+        elif a.startswith("--test="):
+            name = a[7:]
+        elif a == "--lib":
+            sel.append(("lib", None))
+            continue
+        elif a.split("=", 1)[0] in ("--bin", "--bins", "--example", "--examples", "--bench", "--benches", "--tests",
+                                    "--all-targets", "--doc", "--test"):
+            return list(args), None
+        else:
+            rest.append(a)
+            if a in CARGO_TEST_VALUE and i < len(args):
+                rest.append(args[i])
+                i += 1
+            continue
+        if any(c in name for c in "*?["):
+            return list(args), None
+        sel.append(("test", name))
+    return (rest, sel) if sel else (list(args), None)
+
+
+class UnitGraph:
+    """cargo's unit graph of one build, the tree's own path replaced by
+    `@`, so that the graphs of two checkouts of one tree are equal."""
+
+    def __init__(self, text, root):
+        marks = [(root, "@")]
+        if urllib.parse.quote(root) != root:
+            marks.append((urllib.parse.quote(root), "@"))
+
+        def norm(v):
+            if isinstance(v, str):
+                for a, b in marks:
+                    v = v.replace(a, b)
+                return v
+            if isinstance(v, list):
+                return [norm(x) for x in v]
+            if isinstance(v, dict):
+                return {k: norm(x) for k, x in v.items()}
+            return v
+
+        g = norm(json.loads(text))
+        self.units, self.roots = g["units"], g["roots"]
+        self.keys, self.below = {}, {}
+        # the roots that are tests: by a test target's name, and the others
+        # (the library's unit tests)
+        self.tests, self.libs = {}, []
+        for i in self.roots:
+            u = self.units[i]
+            if u["mode"] != "test":
+                continue
+            if u["target"]["kind"] == ["test"]:
+                self.tests.setdefault(u["target"]["name"], []).append(i)
+            elif not {"bin", "example", "bench"} & set(u["target"]["kind"]):
+                self.libs.append(i)
+
+    def key(self, i):
+        """A unit with all it is built from, as one hash."""
+        if i not in self.keys:
+            u = self.units[i]
+            deps = sorted([json.dumps({k: v for k, v in d.items() if k != "index"}, sort_keys=True), self.key(d["index"])]
+                          for d in u.get("dependencies", []))
+            body = json.dumps([{k: v for k, v in u.items() if k != "dependencies"}, deps], sort_keys=True)
+            self.keys[i] = hashlib.sha256(body.encode()).hexdigest()
+        return self.keys[i]
+
+    def select(self, sel):
+        """The roots of a row: all of them, or those <sel> names."""
+        if sel is None:
+            return list(self.roots)
+        out = []
+        for kind, name in sel:
+            found = self.tests.get(name, []) if kind == "test" else self.libs
+            if not found:
+                raise CompareError("the unit graph has no root for --%s%s" % (kind, " " + name if name else ""))
+            out += found
+        return out
+
+    def closure(self, roots):
+        """The units <roots> are built from, themselves included."""
+        out = set()
+        for i in roots:
+            if i not in self.below:
+                deps = [d["index"] for d in self.units[i].get("dependencies", [])]
+                self.below[i] = frozenset({i}).union(self.closure(deps))
+            out |= self.below[i]
+        return out
+
+    def packages(self, units):
+        """({names}, {directories in the tree}) of the units' packages."""
+        names, where = set(), set()
+        for i in units:
+            src, _, frag = self.units[i]["pkg_id"].rpartition("#")
+            path = src.split("?")[0].rstrip("/")
+            names.add(frag.split("@")[0] if "@" in frag else os.path.basename(path))
+            if src.startswith("path+file://@"):
+                where.add(urllib.parse.unquote(src[len("path+file://@"):]).strip("/"))
+        return names, where
+
+    def scripts(self, units):
+        """The packages whose build script runs among <units>."""
+        return {self.units[i]["pkg_id"] for i in units if self.units[i]["mode"] == "run-custom-build"}
+
+    def script_units(self):
+        """`<package>\t<crate>` of every unit a build script's run is
+        built from, for UNITS_WRAPPER."""
+        runs = [i for i, u in enumerate(self.units) if u["mode"] == "run-custom-build"]
+        out = set()
+        for i in self.closure(runs):
+            u = self.units[i]
+            if u["mode"] != "run-custom-build":
+                out.add("%s\t%s" % (sorted(self.packages([i])[0])[0], u["target"]["name"].replace("-", "_")))
+        return out
+
+
+class CargoCompare:
+    """What cargo makes of the manifests and the build scripts at the base
+    and in the work tree, for the rows whose record has `cargo` (the
+    module's header, plan). A comparison that cannot be made raises
+    CompareError. Each cargo run is made once: per side and per set of
+    arguments."""
+
+    def __init__(self, base, paths):
+        self.base, self.paths = base, set(paths)
+        self.root = os.path.realpath(os.getcwd())
+        self.tmp = self.base_dir = None
+        self.full = False
+        self.graphs, self.runs, self.rests, self.locks, self.verdicts = {}, {}, {}, {}, {}
+        self.seconds = self.run_seconds = 0.0
+
+    def close(self):
+        if self.tmp:
+            shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def scratch(self):
+        """A directory for the base's tree and the build scripts' builds:
+        in the checkout's build/check when git ignores it (check.sh's own
+        scratch, on the checkout's disk), else the system's."""
+        if self.tmp is None:
+            top = None
+            if subprocess.run(["git", "check-ignore", "-q", "build/check/x"], capture_output=True).returncode == 0:
+                top = os.path.join(self.root, "build", "check")
+                os.makedirs(top, exist_ok=True)
+            self.tmp = tempfile.mkdtemp(prefix="reads-cargo.", dir=top)
+        return self.tmp
+
+    def side(self, which, full=False):
+        """The directory of the work tree, or of the tree at the base, made
+        at first use in the scratch directory: the manifests, the lock
+        files, cargo's settings and every Rust source, which is all a unit
+        graph is made from (cargo finds the targets by their files); with
+        <full>, every other file too, for the build scripts' runs. A path
+        that does not differ from the work tree's is a copy of it, or with
+        <full> a link to it by name: the directories are the base's own, so
+        a path relative to one finds the base's file. No hard link: one
+        more name changes the file's status, and git then reads the whole
+        work tree again at every status and diff."""
+        if which == "head":
+            return self.root
+        t0 = time.monotonic()
+        d = os.path.join(self.scratch(), "base")
+        if self.base_dir is None:
+            self.differs = self.paths | set(self.git("diff", "--no-renames", "--name-only", "-z", self.base).split("\0"))
+            self.entries, self.made = [], set()
+            for entry in self.git("ls-tree", "-r", "-z", self.base).split("\0"):
+                meta, _, path = entry.partition("\t")
+                if path and meta.split()[1] == "blob":
+                    self.entries.append((meta.split()[0], meta.split()[2], path))
+            self.base_dir = d
+            self.place(False)
+        if full and not self.full:
+            self.place(True)
+            self.full = True
+        self.seconds += time.monotonic() - t0
+        return d
+
+    def place(self, rest):
+        """The base's files in its directory: those a unit graph is made
+        from, or with <rest> the others."""
+        blobs = []
+        for mode, sha, path in self.entries:
+            name = os.path.basename(path)
+            graph = name in MANIFEST_NAMES or name.endswith(".rs") or name.startswith("rust-toolchain") or \
+                "/.cargo/" in "/" + path
+            if graph == rest:
+                continue
+            dst, src = os.path.join(self.base_dir, path), os.path.join(self.root, path)
+            if os.path.dirname(dst) not in self.made:
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                self.made.add(os.path.dirname(dst))
+            if path in self.differs or not os.path.lexists(src):
+                blobs.append((mode, sha, dst))
+            elif rest:
+                os.symlink(src, dst)
+            else:
+                shutil.copy2(src, dst, follow_symlinks=False)
+        if blobs:
+            out = subprocess.run(["git", "cat-file", "--batch"], capture_output=True,
+                                 input="".join(sha + "\n" for _, sha, _ in blobs).encode())
+            if out.returncode != 0:
+                raise CompareError("git cat-file failed: %s" % os.fsdecode(out.stderr).strip())
+            at = 0
+            for mode, sha, dst in blobs:
+                end = out.stdout.index(b"\n", at)
+                head = out.stdout[at:end].split()
+                if len(head) != 3 or head[1] != b"blob":
+                    raise CompareError("git cat-file gave no blob for %s" % sha)
+                data = out.stdout[end + 1:end + 1 + int(head[2])]
+                at = end + 2 + int(head[2])
+                if mode == "120000":
+                    os.symlink(os.fsdecode(data), dst)
+                else:
+                    with open(dst, "wb") as f:
+                        f.write(data)
+                    os.chmod(dst, 0o755 if mode == "100755" else 0o644)
+
+    @staticmethod
+    def git(*args):
+        out = subprocess.run(["git"] + list(args), capture_output=True)
+        if out.returncode != 0:
+            raise CompareError("git %s failed: %s" % (args[0], os.fsdecode(out.stderr).strip()))
+        return os.fsdecode(out.stdout)
+
+    @staticmethod
+    def command(args, runs):
+        """The cargo command of a row's build, `cargo test --no-run <args>`;
+        with <runs>, the command that builds the same build scripts and
+        goes on past a unit that fails, which `cargo test` has no option
+        for (script_runs checks that its build scripts are the same)."""
+        if not runs:
+            return ["test", "--no-run"] + list(args)
+        profile = [] if {"--profile", "--release", "-r"} & {a.split("=", 1)[0] for a in args} else ["--profile", "test"]
+        return ["build", "--tests", "--keep-going"] + profile + list(args)
+
+    def target(self, which):
+        """The target directory of a side, in the scratch directory. Each
+        side has its own: cargo names a unit of a workspace's package by its
+        path in the workspace, the same on both sides, and takes a unit as
+        built when its sources are older than its last build, so in one
+        directory the second side would be given the first side's build
+        scripts and their outputs."""
+        return os.path.join(self.scratch(), "target-" + which)
+
+    def cargo(self, which, words, **env):
+        cmd = ["cargo", words[0], "--locked", "--target-dir", self.target(which)] + words[1:]
+        cwd = self.side(which)
+        t0 = time.monotonic()
+        try:
+            return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, errors="surrogateescape",
+                                  env={k: v for k, v in {**os.environ, **env}.items() if k != "CARGO_PKG_NAME"})
+        except OSError as e:
+            raise CompareError("cargo did not start: %s" % e)
+        finally:
+            self.seconds += time.monotonic() - t0
+
+    def graph(self, which, args, runs=False):
+        """The unit graph of a row's build (command) on one side."""
+        k = (which, tuple(args)) + (("runs",) if runs else ())
+        if k not in self.graphs:
+            try:
+                out = self.cargo(which, self.command(args, runs) + ["--unit-graph", "-Z", "unstable-options"])
+                if out.returncode != 0:
+                    why = [line for line in out.stderr.split("\n") if line.strip()]
+                    raise CompareError("cargo's unit graph of `%s` at the %s: %s" % (
+                        " ".join(args), "merge base" if which == "base" else "work tree", why[0] if why else "failed"))
+                self.graphs[k] = UnitGraph(out.stdout, self.side(which))
+            except (CompareError, ValueError, KeyError, TypeError) as e:
+                self.graphs[k] = CompareError(str(e))
+        if isinstance(self.graphs[k], Exception):
+            raise self.graphs[k]
+        return self.graphs[k]
+
+    def prefetch(self, keys):
+        """The unit graphs of both sides for each set of arguments, several
+        cargo at once (a graph builds nothing and takes no lock)."""
+        if not keys:
+            return
+        self.side("base")
+        jobs = [(w, k) for k in sorted(keys) for w in ("base", "head")]
+        t0, before = time.monotonic(), self.seconds
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
+            for w, k in jobs:
+                pool.submit(lambda w=w, k=k: self.graph_quiet(w, k))
+        self.seconds = before + time.monotonic() - t0
+
+    def graph_quiet(self, which, args):
+        try:
+            self.graph(which, args)
+        except CompareError:
+            pass
+
+    def rest(self, which, manifest):
+        """A manifest less what the unit graph answers for, as text; None
+        when the side has no such file."""
+        k = (which, manifest)
+        if k not in self.rests:
+            try:
+                import tomllib
+                with open(os.path.join(self.side(which), manifest), "rb") as f:
+                    m = tomllib.load(f)
+            except FileNotFoundError:
+                m = None
+            except (ImportError, ValueError, OSError) as e:
+                raise CompareError("%s cannot be read as TOML: %s" % (manifest, e))
+            if m is not None:
+                for key in MANIFEST_IN_GRAPH:
+                    m.pop(key, None)
+                if isinstance(m.get("features"), dict):
+                    m["features"] = sorted(m["features"])
+                if isinstance(m.get("workspace"), dict):
+                    for key in WORKSPACE_IN_GRAPH:
+                        m["workspace"].pop(key, None)
+                m = json.dumps(m, sort_keys=True, default=str)
+            self.rests[k] = m
+        return self.rests[k]
+
+    def lock(self, which, lock, names):
+        """The entries of a lock file for the packages <names>, and all of
+        it that is no package entry, as text."""
+        k = (which, lock)
+        if k not in self.locks:
+            try:
+                import tomllib
+                with open(os.path.join(self.side(which), lock), "rb") as f:
+                    self.locks[k] = tomllib.load(f)
+            except FileNotFoundError:
+                self.locks[k] = None
+            except (ImportError, ValueError, OSError) as e:
+                raise CompareError("%s cannot be read as TOML: %s" % (lock, e))
+        m = self.locks[k]
+        if m is None:
+            return None
+        packages = m.get("package", [])
+        if not isinstance(packages, list):
+            raise CompareError("%s: `package` is no list" % lock)
+        return json.dumps([{k: v for k, v in m.items() if k != "package"},
+                           [e for e in packages if not isinstance(e, dict) or e.get("name") in names]],
+                          sort_keys=True, default=str)
+
+    def script_runs(self, which, args, needed):
+        """{package: [what each run of its build script gave]} of the build
+        scripts of a row's build on one side: cargo builds and runs them,
+        and nothing else, in the scratch directory. What a run gave is its
+        standard output, what cargo read from it and every file of its
+        OUT_DIR, with the paths of the side replaced. <needed>: the keys of
+        the build-script runs of the row; each must be a unit of the
+        command that runs them here (command)."""
+        g = self.graph(which, args, runs=True)
+        have = {g.key(i) for i, u in enumerate(g.units) if u["mode"] == "run-custom-build"}
+        if not needed <= have:
+            raise CompareError("`cargo %s` does not run the build scripts of the row's build" % " ".join(self.command(args, True)))
+        k = (which, tuple(args))
+        if k in self.runs:
+            return self.runs[k]
+        if self.run_seconds > SCRIPT_RUNS_SECONDS:
+            raise CompareError("the build scripts of `%s` were not run: those of other builds took the %d s a plan gives them"
+                               % (" ".join(args), SCRIPT_RUNS_SECONDS))
+        t0 = time.monotonic()
+        try:
+            self.runs[k] = self.run_scripts(which, args, g)
+        finally:
+            self.run_seconds += time.monotonic() - t0
+        return self.runs[k]
+
+    def run_scripts(self, which, args, g):
+        tmp, root = self.scratch(), self.side(which, full=True)
+        wrapper, listed = os.path.join(tmp, "rustc-units"), os.path.join(tmp, "units.%d" % len(self.runs))
+        if not os.path.exists(wrapper):
+            with open(wrapper, "w") as f:
+                f.write(UNITS_WRAPPER)
+            os.chmod(wrapper, 0o755)
+        with open(listed, "w") as f:
+            f.write("".join(line + "\n" for line in sorted(g.script_units())))
+        out = self.cargo(which, self.command(args, True) + ["--message-format=json"],
+                         RUSTC_WRAPPER=wrapper, CHECK_READS_UNITS=listed)
+        runs = {}
+        for line in out.stdout.split("\n"):
+            try:
+                m = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(m, dict) or m.get("reason") != "build-script-executed" or not m.get("out_dir"):
+                continue
+            out_dir = m["out_dir"].rstrip("/")
+            marks = [(os.fsencode(a), b) for a, b in ((out_dir, b"@OUT@"), (self.target(which), b"@TARGET@"), (root, b"@"))]
+
+            def norm(data):
+                for a, b in marks:
+                    data = data.replace(a, b)
+                return data
+
+            h = hashlib.sha256(norm(json.dumps({key: v for key, v in m.items() if key != "package_id"}, sort_keys=True).encode()))
+            said = None
+            for cand in (os.path.join(os.path.dirname(out_dir), "output"), os.path.join(os.path.dirname(out_dir), "run", "stdout")):
+                try:
+                    with open(cand, "rb") as f:
+                        said = f.read()
+                    break
+                except OSError:
+                    pass
+            if said is None:
+                continue  # no standard output found: the package has no run, and a row that needs it is reached
+            h.update(b"\0stdout\0" + norm(said))
+            for top, subdirs, names in os.walk(out_dir):
+                subdirs.sort()
+                for name in sorted(names + [d for d in subdirs if os.path.islink(os.path.join(top, d))]):
+                    path = os.path.join(top, name)
+                    h.update(b"\0" + norm(os.fsencode(os.path.relpath(path, out_dir))) + b"\0")
+                    if os.path.islink(path):
+                        h.update(b"link " + norm(os.fsencode(os.readlink(path))))
+                    else:
+                        with open(path, "rb") as f:
+                            h.update(norm(f.read()))
+            runs.setdefault(os.fsdecode(norm(os.fsencode(m["package_id"]))), []).append(h.hexdigest())
+        return {pkg: sorted(v) for pkg, v in runs.items()}
+
+    def run_first(self, counts):
+        """The build scripts of the builds with the most rows first
+        ({arguments: rows}), while the time a plan gives them lasts."""
+        for args, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
+            for which in ("base", "head"):
+                try:
+                    self.script_runs(which, list(args), set())
+                except CompareError:
+                    break
+
+    def key_of(self, args):
+        """The arguments whose unit graph answers for a row's."""
+        return tuple(test_selection(args)[0])
+
+    def same(self, args, manifests, build):
+        """(True, "") when a row's build is the same at the base and in the
+        work tree, else (False, what differs). <manifests>: the changed
+        manifests and lock files, to be compared; <build>: the build
+        scripts' runs are to be compared."""
+        k = (tuple(args), tuple(sorted(manifests)), build)
+        if k not in self.verdicts:
+            try:
+                self.verdicts[k] = self.compare(args, manifests, build)
+            except CompareError as e:
+                self.verdicts[k] = (False, "not compared: %s" % e)
+        return self.verdicts[k]
+
+    def compare(self, args, manifests, build):
+        if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
+            raise CompareError("the record's cargo arguments are no list of words")
+        rest, sel = test_selection(args)
+        gb, gh = self.graph("base", rest), self.graph("head", rest)
+        rb, rh = gb.select(sel), gh.select(sel)
+        if sorted(gb.key(i) for i in rb) != sorted(gh.key(i) for i in rh):
+            return False, "the unit graph"
+        ub, uh = gb.closure(rb), gh.closure(rh)
+        names, where = gb.packages(ub)
+        for m in sorted(manifests):
+            if os.path.basename(m) == "Cargo.lock":
+                if self.lock("base", m, names) != self.lock("head", m, names):
+                    return False, "%s, for a package of the build" % m
+            # a package of the build, or a directory above one (a workspace's root)
+            elif any(d == os.path.dirname(m) or os.path.dirname(m) == "" or d.startswith(os.path.dirname(m) + "/") for d in where):
+                if self.rest("base", m) != self.rest("head", m):
+                    return False, "%s, outside its dependencies, feature lists and profiles" % m
+        if build:
+            sb = self.script_runs("base", rest, {gb.key(i) for i in ub if gb.units[i]["mode"] == "run-custom-build"})
+            sh = self.script_runs("head", rest, {gh.key(i) for i in uh if gh.units[i]["mode"] == "run-custom-build"})
+            for pkg in sorted(gb.scripts(ub) | gh.scripts(uh)):
+                if pkg not in sb or pkg not in sh:
+                    raise CompareError("the build script of %s did not run at the %s" % (pkg, "merge base" if pkg not in sb else "work tree"))
+                if sb[pkg] != sh[pkg]:
+                    return False, "the build script of %s" % pkg
+        return True, ""
+
+
+def cargo_touch(cf, c, manifests):
+    """What of a row's cargo (its record's `cargo`) the change <c> touches:
+    ([the changed manifests and lock files], <whether a file only build
+    scripts read changed>), or None when it touches nothing of it. Any
+    manifest or lock file of the tree counts, whether or not the recorded
+    build opened it: a workspace member new since the record is one more.
+    An added path cargo looked for to find a target, and an added target
+    of a package whose manifest the build opened (<manifests>), are a
+    question for the unit graph, with no manifest to compare."""
+    changed = [p for p in c.changed if os.path.basename(p) in MANIFEST_NAMES]
+    build = not set(cf.get("build", [])).isdisjoint(c.changed)
+    if changed or build or not c.new.isdisjoint(cf.get("probes", [])) or not manifests.isdisjoint(cf.get("manifests", [])):
+        return changed, build
+    return None
+
+
+def plan(record_file, stale_file, base, paths, after=None, compare=True):
     """See the module's header. <after>: the files of the tree after the
-    change; the work tree's when None."""
+    change; the work tree's when None. <compare> False: a row whose cargo
+    the change touches is reached, with no comparison (fold)."""
     with open(record_file) as f:
         record = json.load(f)
     commit = record["commit"]
@@ -1028,18 +1786,81 @@ def plan(record_file, stale_file, base, paths, after=None):
                     manifests_out.add(os.path.join(pkg, "Cargo.toml"))
     outside = [p for p in paths if not p.startswith("tests/")]
     c_out = Change(at_record, outside, exists_now) if len(outside) < len(paths) else None
-    for label, r in sorted(record["rows"].items()):
-        if label in stale:
-            continue
-        print("valid %s" % label)
-        read = set(r.get("files", []))
-        builds = builds_all(read, target_dirs)
-        if c.reaches(r) or label in drift or not manifests.isdisjoint(read) or builds:
-            print("want %s" % label)
-            # reached only through the paths of tests/
-            if c_out is not None and not c_out.reaches(r) and manifests_out.isdisjoint(read) and \
-                    not builds_all(read, target_dirs_out) and label not in drift:
-                print("tests %s" % label)
+    # The rows with a cargo of their own (`cargo` in their record) that the
+    # change touches only there: reached unless what cargo makes of the
+    # manifests, and what the build scripts give, is the same at the base
+    # and in the work tree (CargoCompare).
+    rows = [(label, r) for label, r in sorted(record["rows"].items()) if label not in stale]
+    touched = {}
+    for label, r in rows:
+        cf = r.get("cargo")
+        if isinstance(cf, dict):
+            t = cargo_touch(cf, c, manifests)
+            if t is not None:
+                touched[label] = t
+    cmp = CargoCompare(base, paths) if touched and compare and base else None
+    try:
+        if cmp is not None:
+            ordinary = {label for label, r in rows if label in touched and (
+                c.reaches(r) or label in drift or not manifests.isdisjoint(r.get("files", [])) or
+                builds_all(set(r.get("files", [])), target_dirs))}
+            try:
+                cmp.prefetch({cmp.key_of(record["rows"][label]["cargo"].get("args", []))
+                              for label in touched if label not in ordinary})
+                counts = {}
+                for label in touched:
+                    if touched[label][1] and label not in ordinary:
+                        k = cmp.key_of(record["rows"][label]["cargo"].get("args", []))
+                        counts[k] = counts.get(k, 0) + 1
+                cmp.run_first(counts)
+            except (CompareError, TypeError, AttributeError) as e:
+                print("check_reads.py: plan: no comparison of the rows' cargo: %s" % e, file=sys.stderr)
+                cmp.close()
+                cmp = None
+        same, differs = 0, {}
+
+        def cargo_reaches(label, r, change, wide):
+            """Whether <change> reaches the row through its cargo."""
+            t = cargo_touch(r["cargo"], change, wide) if label in touched else None
+            if t is None:
+                return False
+            if cmp is None:
+                return True
+            ok, why = cmp.same(r["cargo"].get("args"), t[0], t[1])
+            if not ok:
+                differs[label] = why
+            return not ok
+
+        for label, r in rows:
+            print("valid %s" % label)
+            read = set(r.get("files", []))
+            builds = builds_all(read, target_dirs)
+            reached = c.reaches(r) or label in drift or not manifests.isdisjoint(read) or builds
+            if not reached and label in touched:
+                reached = cargo_reaches(label, r, c, manifests)
+                same += not reached
+            if reached:
+                print("want %s" % label)
+                # reached only through the paths of tests/
+                if c_out is not None and not c_out.reaches(r) and manifests_out.isdisjoint(read) and \
+                        not builds_all(read, target_dirs_out) and label not in drift and \
+                        not cargo_reaches(label, r, c_out, manifests_out):
+                    print("tests %s" % label)
+        if cmp is not None:
+            # the rows a manifest or a build script's input touched and no
+            # other rule reached, those of them whose build is the same, and
+            # what the comparison took
+            print("cargo %d %d %.1f" % (same + len(differs), same, cmp.seconds))
+            sys.stdout.flush()
+            whys = {}
+            for label, why in differs.items():
+                whys.setdefault(why, []).append(label)
+            for why, labels in sorted(whys.items()):
+                print("check_reads.py: plan: %d row(s) reached by their cargo: %s (as %s)" % (len(labels), why, labels[0]),
+                      file=sys.stderr)
+    finally:
+        if cmp is not None:
+            cmp.close()
     return 0
 
 
@@ -1136,6 +1957,17 @@ def uncovered(record, sel, before):
             for path in r.get(kind, []):
                 if not cover.read(kind, path):
                     out.append((label, kind, path))
+        # the reads of the row's own cargo: a manifest reaches a row whose
+        # selection has a cargo too (any manifest is compared there), any
+        # other by the same list of the selection's cargo, or as a file or
+        # a path looked for
+        cf, scf = r.get("cargo"), sel[label].get("cargo")
+        if isinstance(cf, dict):
+            scf = scf if isinstance(scf, dict) else {}
+            for kind, as_kind in (("manifests", "files"), ("build", "files"), ("probes", "probes")):
+                for path in cf.get(kind, []):
+                    if not (path in scf.get(kind, []) or (kind == "manifests" and scf) or cover.read(as_kind, path)):
+                        out.append((label, "cargo " + kind, path))
     return out
 
 
@@ -1171,8 +2003,8 @@ def check(args):
     for label, kind, path in bad:
         if kind == "git":
             print("row %s reads every tracked path's %s (git), not covered" % (label, path))
-        elif kind == "probes":
-            print("row %s looks for path %s (probes), not covered" % (label, path))
+        elif kind in ("probes", "cargo probes"):
+            print("row %s looks for path %s (%s), not covered" % (label, path, kind))
         else:
             print("row %s reads tracked path %s (%s), not covered" % (label, path or ".", kind))
     print("check_reads.py check: %s: %d row(s), %d read(s) not covered" % (what, len(rows), len(bad)))
