@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000UL (i.MX8MP, Armadillo-X2): a 64-bit integer colour target beside
-//! targets of other pixel sizes, dEQP-GLES3 family `gc-int64-mrt-beside`
-//! (`tools/cts/x2-gles3-families/gc-int64-mrt-beside.txt`, issue #24): the
+//! targets of other pixel sizes (issue #24): the dEQP-GLES3
 //! `fragment_out` draw with RG32I + R8I + RGB8 attachments, which the back
 //! end refused (`-ENOTSUP`, GL_INVALID_OPERATION at glDrawElements).
 //!

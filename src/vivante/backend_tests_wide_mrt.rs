@@ -27,7 +27,7 @@
 //! the draw keeps the linear path, as at 9bc82915.
 //!
 //! dEQP-GLES3 `fragment_out.random.*` and the 64-bit integer array cases
-//! (family `gc-int64-mrt-beside`, issue #24) draw a 64-bit integer target
+//! (issue #24) draw a 64-bit integer target
 //! beside targets of other pixel sizes, RG32I + R8I + RGB8. The same path
 //! takes them: every target of the draw in a tiled shadow of its own pixel
 //! size, SINGLE_BUFFER 3 when one is 16 bits or narrower (Mesa's value), each

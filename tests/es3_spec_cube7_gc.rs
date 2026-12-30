@@ -3,7 +3,7 @@
 //! GC7000UL (i.MX8MP, Armadillo-X2): dEQP-GLES3
 //! `texture.specification.random_teximage2d.cube_7`, the one random
 //! specification case that failed on the X2 at image 05769bf2
-//! (`tools/cts/x2-gles3-families/gc-spec-random-cube-7.txt`, issue #24).
+//! (issue #24).
 //!
 //! The case's name carries no format. dEQP picks it with `de::Random(9)`
 //! over the 49 colour formats of es3fTextureSpecificationTests.cpp (ten 2D

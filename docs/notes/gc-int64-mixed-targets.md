@@ -10,8 +10,8 @@ as it was written, before any code: their line numbers are of commit
 name. **Section 6 says what is implemented now and what is still open**;
 where it differs from the sections before it, section 6 holds.
 
-This is RC1 of `docs/es3-cts-failures.md`, the family
-`tools/cts/x2-gles3-families/gc-int64-mrt-beside.txt`. The board and host
+This is RC1 of `docs/es3-cts-failures.md`, the refused draw of dEQP-GLES3
+`fragment_out` (issue #24). The board and host
 dEQP `fragment_out` on `GPU=vivante` fail the same cases on it, because the
 refusal is the back end's, not the stand-in OSAL's. Related notes:
 `docs/es3/int-rt-gc.md` (what is drawn today),

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! GC7000UL (i.MX8MP, Armadillo-X2): the dEQP-GLES3 `fragment_out` draws of
-//! family `gc-int64-mrt-beside` (`tools/cts/x2-gles3-families/
-//! gc-int64-mrt-beside.txt`, issue #24), replayed through the GL core as
-//! dEQP issues them: a 64-bit integer colour target (RG32I/UI, RGBA16I/UI)
-//! beside other draw buffers, drawn with `glDrawElements`. On the X2 slices
+//! GC7000UL (i.MX8MP, Armadillo-X2): the dEQP-GLES3 `fragment_out` draws with
+//! a 64-bit integer target beside other draw buffers (issue #24), replayed
+//! through the GL core as dEQP issues them: a 64-bit integer colour target
+//! (RG32I/UI, RGBA16I/UI) beside other draw buffers, drawn with
+//! `glDrawElements`. On the X2 slices
 //! of 9bc82915 every one of them failed with "glDrawElements: glGetError()
 //! returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810": the
 //! back end refused the draw (-ENOTSUP) because the GL core handed it a CPU
