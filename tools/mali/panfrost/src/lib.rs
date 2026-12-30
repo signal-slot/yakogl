@@ -24,6 +24,7 @@ pub mod gl_scene;
 pub mod gl_tri;
 #[path = "../../panthor-gles/src/instrument.rs"]
 pub mod instrument;
+pub mod jm_check;
 pub mod jm_walk;
 pub mod job;
 pub mod kick_dump;
