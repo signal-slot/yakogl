@@ -822,7 +822,7 @@ not untouched when our image called it.
 OP-TEE's capability exchange answered `0x0 0x8074 0x45 0x4`: **0x8074**,
 the derived value. The session to the SCMI pseudo-TA with
 `TEE_LOGIN_REE_KERNEL` opened, and every SCMI request answered status 0:
-PERFORMANCE version 0x20000, domain 1's level 800000 kHz (`0x2faf0800`)
+PERFORMANCE version 0x20000, domain 1's level 800000000 Hz (`0x2faf0800`)
 read, set and read back; POWER version 0x20000, domain 0 set on and read
 back on. No OP-TEE panic, no `E/TC` line; the session was closed and the
 shared page unregistered at the end.
@@ -881,7 +881,7 @@ through the runner-owned `preboot`, `MP2_NO_CONSOLE=1` as in steps 1-4, the
 console read through connected's serial tools and saved as
 `console.mcp.txt` in each record (the `optee msg` hex dumps and BL2's
 image-load `INFO` lines left out). Neither needed a fix to the board layer or the driver, and the power path read exactly as in step 4:
-capability `0x8074`, every SCMI status 0, level 800000 kHz, `rcc gpucfgr
+capability `0x8074`, every SCMI status 0, level 800000000 Hz, `rcc gpucfgr
 0x00000006 at entry`, `0x00000007 (reset held)`, released after 1 read, idle
 `0x7fffffff` after 1 read, identity GC8000 0x6205 customer 0x15.
 

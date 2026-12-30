@@ -29,8 +29,8 @@
  *       and odd; then the texel pair, a 2x2 RGBA8 texture of 128s drawn as
  *       texture2D(s, uv) * u_colorScale + u_colorBias (scale 1, bias 0) and
  *       as texture2D alone: blue 128 / 168 / 240 is itself the level;
- *   (5) prints "bootstate: verdict level=<none|low|high|other> found=<kHz>
- *       set=<kHz> clk=<MHz> vgpu=<mV|n/a> pd_before=<on|off|n/a>
+ *   (5) prints "bootstate: verdict level=<none|low|high|other> found=<Hz>
+ *       set=<Hz> clk=<MHz> vgpu=<mV|n/a> pd_before=<on|off|n/a>
  *       regs=<hw-init hash>", then "mp2_bootstate: PASS: ..." when every
  *       reading was taken (FAIL: <step> <err> otherwise), and ends through
  *       mp2_reset_to_linux, whose "mp2: ...: PSCI SYSTEM_RESET at <n> ms"
@@ -643,7 +643,7 @@ static void verdict(bool drawn, int clock_rc, uint32_t khz)
  * (sweep-half, sweep-mods, sweep-texel-scaled, sweep-texel-bare: no row
  * lines), so a reader of the boot's own lines (verdicts.py) does not take
  * them for the boot's. One line per level sums it up:
- *   bootstate: sweep level <kHz> found <kHz> set <kHz> clk <MHz|n/a>
+ *   bootstate: sweep level <Hz> found <Hz> set <Hz> clk <MHz|n/a>
  *     texel scaled 0x........ bare 0x........ level=<none|low|high|other>
  *     alpha=0x<got>/0x<want>/<none|excess|short>
  * and the last is "bootstate: sweep done <n> levels" or "bootstate: sweep
@@ -690,11 +690,11 @@ static struct yd_mp2_gpu sweep_gpu(mm_reg_t regs)
 }
 
 struct sweep_step {
-	uint32_t khz;
+	uint32_t level; /* the firmware's value: Hz */
 	struct yd_mp2_gpu_up up;
 };
 
-/* gc_reinit's power cycle: off, then on at s->khz. */
+/* gc_reinit's power cycle: off, then on at s->level. */
 static int sweep_cycle(mm_reg_t regs, void *ctx)
 {
 	struct sweep_step *s = ctx;
@@ -709,10 +709,10 @@ static int sweep_cycle(mm_reg_t regs, void *ctx)
 		       (unsigned int)err.b);
 		return rc;
 	}
-	rc = yd_mp2_gpu_power_on_level(&g, s->khz, &s->up);
+	rc = yd_mp2_gpu_power_on_level(&g, s->level, &s->up);
 	if (rc != 0) {
 		printk("bootstate: sweep power-on %u rc %d err kind %u step %u a 0x%x b 0x%x\n",
-		       (unsigned int)s->khz, rc, (unsigned int)s->up.err.kind,
+		       (unsigned int)s->level, rc, (unsigned int)s->up.err.kind,
 		       (unsigned int)s->up.err.step, (unsigned int)s->up.err.a,
 		       (unsigned int)s->up.err.b);
 	}
@@ -740,9 +740,9 @@ static int sweep_gl_init(struct sweep_gl *p)
 	return glGetError() == GL_NO_ERROR ? 0 : -EIO;
 }
 
-/* One level: re-init at `khz`, the clock, the four draws, the level's line.
+/* One level: re-init at `level`, the clock, the four draws, the level's line.
  * The boot's own s_seen is kept as it was. */
-static int sweep_level(const struct device *gpu, const struct sweep_gl *p, uint32_t khz,
+static int sweep_level(const struct device *gpu, const struct sweep_gl *p, uint32_t level,
 		       const char **step)
 {
 	static const struct level_ref half = { "sweep-half", 0xff303050u, { 0x30, 0x3f, 0x5a }, 1 };
@@ -750,13 +750,13 @@ static int sweep_level(const struct device *gpu, const struct sweep_gl *p, uint3
 	static const struct level_ref scaled = { "sweep-texel-scaled", 0x80808080u,
 						 { 128, 168, 240 }, 2 };
 	static const struct level_ref bare = { "sweep-texel-bare", 0x80808080u, { 128, 168, 240 }, 2 };
-	struct sweep_step s = { .khz = khz };
+	struct sweep_step s = { .level = level };
 	bool boot_seen[CLS_N];
 	uint32_t clk_khz = 0, px_scaled, px_bare;
 	char clk[12] = "n/a";
 	int rc;
 
-	printk("bootstate: sweep level %u: re-init\n", (unsigned int)khz);
+	printk("bootstate: sweep level %u: re-init\n", (unsigned int)level);
 	*step = "sweep-reinit";
 	rc = gc_reinit(gpu, CONFIG_MP2_BOOTSTATE_WAIT_MS, sweep_cycle, &s);
 	if (rc) {
@@ -797,7 +797,7 @@ static int sweep_level(const struct device *gpu, const struct sweep_gl *p, uint3
 	px_bare = s_px[(TH / 2u) * TW + TW / 2u];
 	printk("bootstate: sweep level %u found %u set %u clk %s texel scaled 0x%08x bare 0x%08x "
 	       "level=%s alpha=0x%02x/0x%02x/%s\n",
-	       (unsigned int)khz, (unsigned int)s.up.level_before, (unsigned int)s.up.level, clk,
+	       (unsigned int)level, (unsigned int)s.up.level_before, (unsigned int)s.up.level, clk,
 	       px_scaled, px_bare, level_word(true), px_scaled >> 24, scaled.want >> 24,
 	       alpha_word(&scaled, px_scaled));
 out:

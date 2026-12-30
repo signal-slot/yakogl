@@ -713,8 +713,8 @@ pub fn describe_levels<T: Transport, L: Log>(t: &mut T, log: &mut L, cfg: &Confi
     }
     let mut l = Line::new();
     let _ = core::fmt::Write::write_fmt(&mut l, format_args!("levels {}:", n));
-    for khz in &out[..n] {
-        let _ = core::fmt::Write::write_fmt(&mut l, format_args!(" {}", khz));
+    for level in &out[..n] {
+        let _ = core::fmt::Write::write_fmt(&mut l, format_args!(" {}", level));
     }
     log.line(l.as_str());
     n
