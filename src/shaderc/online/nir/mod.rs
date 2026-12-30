@@ -413,6 +413,12 @@ const DEF_CHUNK_SHIFT: u32 = 9;
 /// chunks.
 const SRC_CHUNK_SHIFT: u32 = 9;
 
+/// The variable table's chunks hold `1 << VAR_CHUNK_SHIFT` entries: 6,144
+/// bytes, and what [`DEF_CHUNK_SHIFT`] says of the def table holds for it.
+/// A translation has far fewer variables than defs, so its chunks are the
+/// smaller ones.
+const VAR_CHUNK_SHIFT: u32 = 7;
+
 /// A `nir_def`. `index` is given when its instruction is inserted, from
 /// [`Shader::ssa_alloc`], and kept when it is removed (nir.c:1241-1256).
 #[derive(Clone, Copy, Debug)]
@@ -1296,7 +1302,7 @@ pub struct Shader<'r, 'a> {
     texs: AVec<'a, Tex>,
     /// Shader variables and the impl's function-temp locals, in the order
     /// they were added (Mesa keeps two lists; each is in this order).
-    vars: AVec<'a, Var<'a>>,
+    vars: ChunkVec<'a, Var<'a>, VAR_CHUNK_SHIFT>,
     /// The structure types and their fields ([`StructEntry`]).
     structs: AVec<'a, StructEntry<'a>>,
     /// `[from, to)` of the arena that the last [`Shader::compact`] packed

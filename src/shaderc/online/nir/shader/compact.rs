@@ -104,15 +104,15 @@ impl<'r, 'a> Shader<'r, 'a> {
             let (StructEntry::Struct { name, .. } | StructEntry::Field { name, .. }) = e;
             *name
         });
-        self.vars.as_slice().iter().map(|v| v.name).chain(structs)
+        self.vars.iter().map(|v| v.name).chain(structs)
     }
 
     /// The shader's tables and its names above `mark` as
     /// [`Arena::pack_above`] takes them, with ids from `base` ([`IDS`]): the
     /// tables, then the blocks the names of the variables and the structure
     /// types lie in ([`NameRuns`]), which have one id. The chunks of the
-    /// def and the source table and their directories are a block each,
-    /// all with their table's id ([`ChunkVec::blocks`]). The same blocks
+    /// def, the source and the variable table and their directories are a
+    /// block each, all with their table's id ([`ChunkVec::blocks`]). The same blocks
     /// each time while the shader does not change.
     ///
     /// [`ChunkVec::blocks`]: crate::shaderc::online::arena::ChunkVec::blocks
@@ -122,6 +122,7 @@ impl<'r, 'a> Shader<'r, 'a> {
         let a = self.arena;
         self.defs.blocks(a, base, put);
         self.srcs.blocks(a, base + 2, put);
+        self.vars.blocks(a, base + 8, put);
         let tables = [
             self.instrs.block(a, base + 1),
             self.blocks.block(a, base + 3),
@@ -129,7 +130,6 @@ impl<'r, 'a> Shader<'r, 'a> {
             self.preds.block(a, base + 5),
             self.consts.block(a, base + 6),
             self.texs.block(a, base + 7),
-            self.vars.block(a, base + 8),
             self.structs.block(a, base + 9),
             self.ixs.block(a, base + 10),
         ];
@@ -154,6 +154,8 @@ impl<'r, 'a> Shader<'r, 'a> {
         unsafe { self.defs.relocated(a, mark, list, base) };
         // SAFETY: the source table's, with the id `base + 2`, likewise.
         unsafe { self.srcs.relocated(a, mark, list, base + 2) };
+        // SAFETY: the variable table's, with the id `base + 8`, likewise.
+        unsafe { self.vars.relocated(a, mark, list, base + 8) };
         for k in list.iter().filter(|k| (base + 1..base + TABLES).contains(&k.id)) {
             // SAFETY: each block is the table's that `list_kept` listed, the
             // caller's contract.
@@ -165,7 +167,6 @@ impl<'r, 'a> Shader<'r, 'a> {
                     5 => self.preds.relocated(a, mark, k),
                     6 => self.consts.relocated(a, mark, k),
                     7 => self.texs.relocated(a, mark, k),
-                    8 => self.vars.relocated(a, mark, k),
                     9 => self.structs.relocated(a, mark, k),
                     10 => self.ixs.relocated(a, mark, k),
                     _ => {}
@@ -173,7 +174,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             }
         }
         /* the names, now that the tables are at their places */
-        for v in self.vars.as_mut_slice() {
+        for v in self.vars.iter_mut() {
             // SAFETY: `list_kept` listed the block of each name above `mark`.
             v.name = unsafe { moved_name(a, mark, list, v.name) };
         }
@@ -213,7 +214,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             consts: table_copy(a, &self.consts)?,
             ixs: table_copy(a, &self.ixs)?,
             texs: table_copy(a, &self.texs)?,
-            vars: table_copy(a, &self.vars)?,
+            vars: self.vars.copy_in(a).map_err(oos)?,
             structs: table_copy(a, &self.structs)?,
             packed: (0, 0, 0),
             freed: self.freed,

@@ -43,7 +43,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             consts: AVec::new(),
             ixs: AVec::new(),
             texs: AVec::new(),
-            vars: AVec::new(),
+            vars: ChunkVec::new(),
             structs: AVec::new(),
             packed: (0, 0, 0),
             freed: Freed::NONE,
