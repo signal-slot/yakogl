@@ -524,6 +524,15 @@
  *               and ends inside it (gl_test_ta3d.inc). A measurement: PASS
  *               on the links, the targets, one kick a frame and no GL
  *               error. Not in the set; by number
+ * 268 prordinary ordinary frames (no partial render) keep their clear while
+ *               the partial-render scratch block is filled (PowerVR, #3):
+ *               four frames into a 1024x1024 RGBA8 FBO with depth (case 217's
+ *               size, so the same scratch) -- a clear only, a clear and one
+ *               quad, a clear and a bar in every tile, a frame without a
+ *               clear -- each read back whole and compared exactly, uncovered
+ *               pixels counted apart in touched and untouched tiles, then the
+ *               partial-render count (expected 0) and the scratch. Not in the
+ *               set; by number
  * 217 forcedpr  a forced partial render read back whole (PowerVR, #3):
  *               overlapping 512x512 rectangles of known colour and scrambled
  *               depth in a 1024x1024 target, one kick in flight, the free
@@ -8833,6 +8842,7 @@ static const char *const case_names[] = {
 	[252] = "tqprobe", [253] = "pboom", [254] = "pbrecover", [255] = "rt128probe",
 	[256] = "tar_elem30", [257] = "tar_arr30", [258] = "tar_elem4", [259] = "tar_arr4", [260] = "midclear", [261] = "ferate", [262] = "vsfscost", [263] = "voutedge",
 	[264] = "dual16zw", [265] = "ptcost", [266] = "offscreen800", [267] = "ta3d",
+	[268] = "prordinary",
 };
 
 /* ---- case 67: what a framebuffer object does NOT have -----------------------
@@ -25367,6 +25377,246 @@ static int case_forcedpr(void)
 		return -1;
 	return bad == 0 && dbad == 0 && c[8] != c0[8] ? 0 : -1;
 }
+
+/* ---- case 268: ordinary frames keep their clear (prordinary, PowerVR) --------
+ *
+ * With CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER the back end fills the kick's
+ * frag_pr block for eligible frames. At the background placement that puts the
+ * SPM scratch load at dwords 70..75 of the 3D command, a firmware that ran it
+ * for an ordinary frame too would show old scratch contents (zero when new)
+ * instead of the clear wherever no draw covers a pixel. Case 217 cannot see
+ * that: every frame it judges had a partial render. So: a 1024x1024 RGBA8 FBO
+ * with a 16-bit depth buffer (case 217's size, so the same scratch), one kick
+ * and one glFinish a frame, each frame read back whole and compared exactly:
+ *
+ *   1  clear only
+ *   2  another clear and one quad: most tiles untouched, some partly covered
+ *   3  a third clear and a 4-pixel bar across every tile row: every tile
+ *      touched, each with uncovered pixels
+ *   4  no clear, one quad in front: the rest of frame 3 must be kept
+ *
+ * A pixel is uncovered when no draw of its frame covers it; its tile (PRO_TILE,
+ * the ISP's 16x16) is touched when a draw of the frame covers any pixel of it.
+ * Uncovered pixels are counted apart for touched and untouched tiles: the two
+ * may start from different sources (usc_clear_register against the background
+ * program). The expected image is the ideal one, not the frame before as read
+ * back, so frame 4 repeats what frame 3 got wrong.
+ *
+ * PASS: all four frames equal, no stop, fence timeout, GPU recovery or GL
+ * error. The partial-render count (expected 0) and the SPM scratch are printed
+ * and do not enter the verdict; a count that is not 0 means the frames were not
+ * ordinary. A knob-off build runs the same frames. Not in the set; by number.
+ * ------------------------------------------------------------------------- */
+#define PRO_FRAMES  4u
+#define PRO_TILE    16u
+#define PRO_TILES   (FPR_SIZE / PRO_TILE) /* a side */
+#define PRO_BARS    (FPR_SIZE / PRO_TILE) /* one a tile row */
+#define PRO_COVERED 0x100u                /* in fpr_win: a draw of this frame covers the pixel */
+
+struct pro_rect { uint32_t x0, y0, x1, y1; }; /* whole pixels from the bottom left, x1 and y1 excluded */
+
+/* The colours, as the read-back packs them (0xAABBGGRR). The three clears are
+ * neither black (case 217's clear) nor white; the draws' channels are 0 or 255,
+ * exact through interpolation. */
+static const uint32_t pro_colour[] = {
+	0xff804020u, 0xff602080u, 0xff208040u, /* the clears of frames 1, 2, 3 */
+	0xff00ff00u, 0xff0000ffu, 0xffff0000u, /* the draws of frames 2, 3, 4 */
+};
+
+/* Frame f: draws its rects over a clear (or over the frame before), reads the
+ * whole target back and prints the comparison. True when every pixel is equal. */
+static bool pro_compare(uint32_t f, const char *what, int clear, uint32_t draw, const struct pro_rect *r,
+			uint32_t nr)
+{
+	static uint8_t touched[PRO_TILES * PRO_TILES];
+	uint32_t bad = 0, first = 0, got0 = 0, want0 = 0;
+	uint32_t in_n = 0, in_bad = 0, out_n = 0, out_bad = 0;
+
+	/* fpr_win: the colour each pixel should have, and PRO_COVERED */
+	for (uint32_t i = 0; i < FPR_SIZE * FPR_SIZE; i++)
+		fpr_win[i] = clear >= 0 ? (uint16_t)clear : (uint16_t)(fpr_win[i] & 0xffu);
+	memset(touched, 0, sizeof(touched));
+	for (uint32_t k = 0; k < nr; k++)
+		for (uint32_t y = r[k].y0; y < r[k].y1; y++)
+			for (uint32_t x = r[k].x0; x < r[k].x1; x++) {
+				fpr_win[y * FPR_SIZE + x] = (uint16_t)(draw | PRO_COVERED);
+				touched[(y / PRO_TILE) * PRO_TILES + x / PRO_TILE] = 1;
+			}
+	memset(fpr_px, 0, sizeof(fpr_px));
+	glReadPixels(0, 0, FPR_SIZE, FPR_SIZE, GL_RGBA, GL_UNSIGNED_BYTE, fpr_px);
+	for (uint32_t i = 0; i < FPR_SIZE * FPR_SIZE; i++) {
+		const uint32_t want = pro_colour[fpr_win[i] & 0xffu];
+		const bool differs = fpr_px[i] != want;
+
+		if (differs && !bad++) {
+			first = i;
+			got0 = fpr_px[i];
+			want0 = want;
+		}
+		if (fpr_win[i] & PRO_COVERED)
+			continue;
+		if (touched[(i / FPR_SIZE / PRO_TILE) * PRO_TILES + i % FPR_SIZE / PRO_TILE]) {
+			in_n++;
+			in_bad += differs;
+		} else {
+			out_n++;
+			out_bad += differs;
+		}
+	}
+	if (bad)
+		pr_info("gl_test: prordinary: frame %u (%s): %u of %u pixels differ; first at (%u,%u) from the bottom left: got 0x%08x want 0x%08x\n",
+			f, what, bad, FPR_SIZE * FPR_SIZE, first % FPR_SIZE, first / FPR_SIZE, got0, want0);
+	else
+		pr_info("gl_test: prordinary: frame %u (%s): 0 of %u pixels differ\n", f, what, FPR_SIZE * FPR_SIZE);
+	pr_info("gl_test: prordinary: frame %u uncovered pixels that differ: in touched tiles %u of %u, in untouched tiles %u of %u\n",
+		f, in_bad, in_n, out_bad, out_n);
+	return bad == 0;
+}
+
+static int case_prordinary(void)
+{
+	static const char *const what[PRO_FRAMES] = { "clear only", "clear and one quad", "clear and every tile",
+						      "no clear" };
+	static struct pro_rect bars[PRO_BARS];
+	static const struct pro_rect quad2 = { 200, 200, 312, 312 }, quad4 = { 600, 600, 712, 712 };
+	const struct pro_rect *rects[PRO_FRAMES] = { NULL, &quad2, bars, &quad4 };
+	const uint32_t nrects[PRO_FRAMES] = { 0, 1, PRO_BARS, 1 };
+	const int clears[PRO_FRAMES] = { 0, 1, 2, -1 };
+	const uint32_t draws[PRO_FRAMES] = { 0, 3, 4, 5 };
+	GLuint prog = link_program(gl_test_vs_src, gl_test_fs_src), tex, rb, fbo, vbo;
+	uint32_t c0[9], c[9], first[PRO_FRAMES], nv = 0, frames = 0, differing = 0;
+	const uint32_t tmo0 = pvr_backend_wait_timeouts();
+	uint32_t hwr0, hwr;
+	bool timed_out = false, gl_ok = true;
+	struct pvr_backend_pr_scratch s;
+	int rc;
+
+	if (!prog)
+		return -1;
+	for (uint32_t k = 0; k < PRO_BARS; k++)
+		bars[k] = (struct pro_rect){ 0, k * PRO_TILE + 6u, FPR_SIZE, k * PRO_TILE + 10u };
+	/* every frame's vertices in one buffer; frame 4's quad is nearer than what it covers */
+	for (uint32_t f = 0; f < PRO_FRAMES; f++) {
+		const uint32_t rgba = pro_colour[draws[f]];
+		const float r = (float)(rgba & 255u) / 255.0f, g = (float)((rgba >> 8) & 255u) / 255.0f,
+			    b = (float)((rgba >> 16) & 255u) / 255.0f, z = f == 3u ? -0.5f : 0.0f;
+
+		first[f] = nv;
+		for (uint32_t k = 0; k < nrects[f]; k++, nv += 6u) {
+			struct cuv_vertex *v = &fwl_vtx[nv];
+			const float xa = (float)rects[f][k].x0 / 512.0f - 1.0f, xb = (float)rects[f][k].x1 / 512.0f - 1.0f;
+			const float ya = (float)rects[f][k].y0 / 512.0f - 1.0f, yb = (float)rects[f][k].y1 / 512.0f - 1.0f;
+
+			cuv_set(&v[0], xa, ya, z, r, g, b);
+			cuv_set(&v[1], xb, ya, z, r, g, b);
+			cuv_set(&v[2], xa, yb, z, r, g, b);
+			cuv_set(&v[3], xb, ya, z, r, g, b);
+			cuv_set(&v[4], xb, yb, z, r, g, b);
+			cuv_set(&v[5], xa, yb, z, r, g, b);
+		}
+	}
+	glGenTextures(1, &tex);
+	glBindTexture(GL_TEXTURE_2D, tex);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, FPR_SIZE, FPR_SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+	glGenFramebuffers(1, &fbo);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+	glGenRenderbuffers(1, &rb);
+	glBindRenderbuffer(GL_RENDERBUFFER, rb);
+	glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, FPR_SIZE, FPR_SIZE);
+	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb);
+	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+		pr_err("gl_test: prordinary: FBO incomplete\n");
+		return -1;
+	}
+	glViewport(0, 0, FPR_SIZE, FPR_SIZE);
+	vbo = upload_vbo(fwl_vtx, nv * sizeof(fwl_vtx[0]));
+	glUseProgram(prog);
+	cuv_attribs();
+	glEnable(GL_DEPTH_TEST);
+	glDepthFunc(GL_LESS);
+	glDepthMask(GL_TRUE);
+	glDisable(GL_BLEND);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_SCISSOR_TEST);
+	glClearDepthf(1.0f);
+	if (!check_gl_error("prordinary setup"))
+		return -1;
+	glFinish();
+	pvr_render_fl_counters(c0);
+	memcpy(c, c0, sizeof(c));
+	hwr0 = pvr_render_hwr_recoveries();
+	for (uint32_t f = 0; f < PRO_FRAMES; f++) {
+		if (clears[f] >= 0) {
+			const uint32_t rgba = pro_colour[clears[f]];
+
+			glClearColor((float)(rgba & 255u) / 255.0f, (float)((rgba >> 8) & 255u) / 255.0f,
+				     (float)((rgba >> 16) & 255u) / 255.0f, 1.0f);
+			glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+		}
+		if (nrects[f])
+			glDrawArrays(GL_TRIANGLES, (GLint)first[f], (GLsizei)(nrects[f] * 6u));
+		glFinish();
+		pvr_render_fl_counters(c);
+		timed_out = pvr_backend_wait_timeouts() != tmo0;
+		/* a stopped service, a recovery or a timeout leaves nothing worth reading */
+		if (c[7] != 0 || timed_out || pvr_render_hwr_recoveries() != hwr0)
+			break;
+		if (!pro_compare(f + 1u, what[f], clears[f], draws[f], rects[f], nrects[f]))
+			differing++;
+		frames++;
+		gl_ok &= check_gl_error("prordinary frame");
+	}
+	/* as case 217: UPDATE_STATS (partial renders) can arrive after the fence, so a count
+	 * that has not moved is polled for up to 1 s, serving the FWCCB, before it is read */
+	if (c[7] == 0 && !timed_out && pvr_render_hwr_recoveries() == hwr0) {
+		const uint32_t t_wait = now_ms();
+
+		while (c[8] == c0[8] && now_ms() - t_wait < 1000u) {
+#if defined(GL_TEST_HOST) || defined(GL_TEST_USER)
+			struct timespec ts10 = { .tv_sec = 0, .tv_nsec = 10000000L };
+
+			nanosleep(&ts10, NULL);
+#else
+			k_msleep(10);
+#endif
+			const int src = pvr_render_service();
+
+			pvr_render_fl_counters(c);
+			if (src < 0)
+				break; /* stopped, or no firmware: nothing more comes */
+		}
+	}
+	timed_out = pvr_backend_wait_timeouts() != tmo0;
+	hwr = pvr_render_hwr_recoveries() - hwr0;
+	/* before any later draw; a scratch that cannot be read is information, not a failure
+	 * (-ENOENT: no kick was given a frag_pr block since the back end started) */
+	rc = pvr_backend_pr_scratch_peek(pro_colour[0], &s);
+	if (rc)
+		pr_info("gl_test: prordinary: scratch: not read (%d), partial-render option %s\n", rc,
+			pvr_render_partial_render ? "on" : "off");
+	else
+		pr_info("gl_test: prordinary: scratch: %u dwords: zero %u, clear 0x%08x %u, other %u, first other [%u] = 0x%08x\n",
+			s.dwords, s.zero, pro_colour[0], s.clear, s.other, s.first_other_index, s.first_other_value);
+	if (c[8] != c0[8])
+		pr_info("gl_test: prordinary: partial renders %u, not 0: the frames were not ordinary\n", c[8] - c0[8]);
+	pr_info("gl_test: prordinary: %s: %u of %u frames read, %u differ, stop %u, partial renders %u, GPU recoveries %u\n",
+		c[7] != 0 ? "FAIL stopped" : timed_out ? "FAIL fence timeout" : hwr ? "FAIL GPU recovery" :
+		differing ? "FAIL pixels" : !gl_ok ? "FAIL GL error" : "PASS",
+		frames, PRO_FRAMES, differing, c[7], c[8] - c0[8], hwr);
+	glDisableVertexAttribArray(0);
+	glDisableVertexAttribArray(1);
+	glDisableVertexAttribArray(2);
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+	glDeleteBuffers(1, &vbo);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glDeleteFramebuffers(1, &fbo);
+	glDeleteRenderbuffers(1, &rb);
+	glDeleteTextures(1, &tex);
+	glDisable(GL_DEPTH_TEST);
+	glViewport(0, 0, TW, TH);
+	return c[7] == 0 && !timed_out && !hwr && frames == PRO_FRAMES && !differing && gl_ok ? 0 : -1;
+}
 #endif
 
 /* ---- cases 256..259: does the TA reuse shaded vertices? (tar_*) -----------
@@ -25860,6 +26110,7 @@ static int run_case(int c, int pretransform, int debug, int *ended)
 		break;
 	case 175: rc = case_refusehang(); break;
 	case 217: rc = case_forcedpr(); break;
+	case 268: rc = case_prordinary(); break;
 	case 219: rc = case_kickpair(); break;
 	case 253: rc = case_pboom(); break;
 	case 254:
