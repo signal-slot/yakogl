@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-reterminal-gltest-a0d82e11-cpuarms: what ran, against which commit, when (tools/cts/log/README.md, "The slice format"); measured on the reTerminal (CM4)
+board=reterminal
+set=gltest
+commit=a0d82e1192f77d28c5ee82a3d4fca2b3ad048dd6
+date=2026-12-30
+result=cases
+listed=all
+variant=cpuarms
+scope=gl_test default list, arms base and uasp (CONFIG_YAKOGL_RUST_UNALIGNED=y + CONFIG_SPEED_OPTIMIZATIONS=y), one boot each; arms sp (CONFIG_SPEED_OPTIMIZATIONS=y) and ua (CONFIG_YAKOGL_RUST_UNALIGNED=y) were not run: not asked for on gl_test in this session; on the reTerminal (CM4), not the Pi 4
