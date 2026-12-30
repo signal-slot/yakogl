@@ -1,9 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gc-int64-mrt-beside: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families).
-# Cause: the original refusal (a 64-bit integer target beside other draw buffers raised GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810) is fixed by 1471e6034 and f75e2ce3c (src/vivante/wide_target.rs, GlesDraw::target_cpus; tests/gc_int64_mrt_mixed.rs, tests/es3_int64_mrt_gc.rs, docs/notes/gc-int64-mixed-targets.md): the array.int, array.uint, basic.int, basic.uint and 13 of the 15 random cases of this family pass. Two random cases still Fail with no message in the slice, so whether they still carry this cause is not known (cause id gc-int64-mrt-beside of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
-# issue: #24
-# Evidence: the X2 rows19-21 slice at 622b54b4 (measured on the Armadillo-X2): fragment_out.random.27 and .43 Fail, every other case of the former list passes.
-@commit 622b54b4
-dEQP-GLES3.functional.fragment_out.random.27
-dEQP-GLES3.functional.fragment_out.random.43
