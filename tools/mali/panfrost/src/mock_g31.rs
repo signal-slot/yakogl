@@ -5,9 +5,11 @@
 //! 2W's panfrost does (GPU_ID 0x70930000, TILER_FEATURES 0x209, one core,
 //! 512 threads, no THREAD_TLS_ALLOC; src/osal.rs) and keeps every buffer
 //! and every kick, and logs as the panfrost OSAL does. No GPU runs the
-//! kicks: a read-back reads what the CPU wrote. A `map_phys` window is the
-//! buffer that holds it, as the panfrost OSAL's. Freed buffers are kept
-//! (their bytes are walked after a run), so a process's memory only grows.
+//! kicks: a read-back reads what the CPU wrote. A kick whose job chains a
+//! GPU could not run (src/jm_check.rs) is refused, and its frame is lost. A
+//! `map_phys` window is the buffer that holds it, as the panfrost OSAL's.
+//! Freed buffers are kept (their bytes are walked after a run), so a
+//! process's memory only grows.
 
 use std::ffi::c_void;
 use std::sync::Mutex;
@@ -130,6 +132,10 @@ unsafe extern "C" fn m_submit(kick: *const c_void, len: usize) -> i64 {
     // SAFETY: a kick of the size checked.
     let k = unsafe { *kick.cast::<OsalMaliJobKick>() };
     with(|m| {
+        if let Err(why) = crate::jm_check::check(&k, &m.bufs) {
+            eprintln!("mock_g31: kick {} refused: {why}", m.kicks.len() + 1);
+            return -22;
+        }
         m.kicks.push(k);
         let n = m.kicks.len();
         if crate::kick_dump::wanted(n as i64) {
