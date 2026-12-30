@@ -45,6 +45,7 @@
 
 use super::super::MaliError;
 use super::nir_builder::src_as_const;
+use super::opt_loop::block_cf_tree_prev;
 use super::{
     divergence_analysis, fp, metadata, mode, Builder, Cursor, DefId, DerefType, InstrId, IoSemantics, Ix, Kind,
     NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage,
@@ -775,30 +776,53 @@ fn estimate_instr_cost(sh: &Shader, i: InstrId) -> u32 {
     }
 }
 
-/// `is_uniform_expression` (:2846-2886): whether the def of instruction
-/// `i` is made of constants, undefs, uniform loads and ALU instructions
-/// only, adding the cost of each instruction once (`pass_flags`).
-fn is_uniform_expression(vs: &mut Shader, lk: &Linkage, i: InstrId, cost: &mut u32) -> bool {
-    match vs.instr(i).kind {
-        Kind::LoadConst { .. } | Kind::Undef => return true,
-        Kind::Alu { .. } | Kind::Intrinsic { op: NirIntrinsic::LoadDeref, .. } => {}
-        Kind::Deref(_) => {
-            if !can_move_deref_between_shaders(vs, lk, i) {
+/// `is_uniform_expression` (:2846-2886) and the cost test its caller makes
+/// of it (:2915-2919): whether the def of instruction `root` is made of
+/// constants, undefs, uniform loads and ALU instructions only, of no cost
+/// at all together (`max_varying_expression_cost` is 0).
+///
+/// Mesa recurses over the sources. A chain of values has no length limit
+/// and the compiling thread's stack has, so this walks the program back
+/// from `root` instead: a def comes before its uses (a phi is no part of an
+/// expression), so an instruction is marked (`pass_flags`) before the walk
+/// meets it, and `ahead` counts the marked ones not met yet.
+fn is_free_uniform_expression(vs: &mut Shader, lk: &Linkage, root: InstrId) -> bool {
+    clear_pass_flags(vs);
+    vs.instr_mut(root).pass_flags = 1;
+    let mut ahead = 1u32;
+    let mut block = vs.instr(root).block;
+    let mut i = root;
+    while ahead > 0 {
+        while i.is_none() {
+            block = block_cf_tree_prev(vs, block);
+            debug_assert!(!block.is_none(), "a source comes before its use");
+            if block.is_none() {
                 return false;
             }
+            i = vs.block_last_instr(block);
         }
-        _ => return false,
-    }
-    if vs.instr(i).pass_flags == 0 {
-        *cost += estimate_instr_cost(vs, i);
-        vs.instr_mut(i).pass_flags = 1;
-        let n = vs.instr_num_srcs(i);
-        for k in 0..n {
-            let src = vs.def_instr(vs.src_def(vs.instr_src(i, k)));
-            if !is_uniform_expression(vs, lk, src, cost) {
-                return false;
+        if vs.instr(i).pass_flags != 0 {
+            ahead -= 1;
+            let leaf = match vs.instr(i).kind {
+                Kind::LoadConst { .. } | Kind::Undef => true,
+                Kind::Alu { .. } | Kind::Intrinsic { op: NirIntrinsic::LoadDeref, .. } => false,
+                Kind::Deref(_) if can_move_deref_between_shaders(vs, lk, i) => false,
+                _ => return false,
+            };
+            if !leaf {
+                if estimate_instr_cost(vs, i) > 0 {
+                    return false;
+                }
+                for k in 0..vs.instr_num_srcs(i) {
+                    let src = vs.def_instr(vs.src_def(vs.instr_src(i, k)));
+                    if vs.instr(src).pass_flags == 0 {
+                        vs.instr_mut(src).pass_flags = 1;
+                        ahead += 1;
+                    }
+                }
             }
         }
+        i = vs.instr_prev(i);
     }
     true
 }
@@ -884,12 +908,7 @@ fn propagate_uniform_expressions(vs: &mut Shader, fs: &mut Shader, lk: &mut Link
     let mut consumer_progress = false;
     for i in lk.output_equal.ones() {
         let Some(value) = lk.slot[i].value else { continue };
-        clear_pass_flags(vs);
-        let mut cost = 0;
-        if !is_uniform_expression(vs, lk, vs.def_instr(value.0), &mut cost) {
-            continue;
-        }
-        if cost > 0 {
+        if !is_free_uniform_expression(vs, lk, vs.def_instr(value.0)) {
             continue;
         }
         /* colours and texture coordinates are not linked here */
@@ -2278,6 +2297,174 @@ impl main {
             }
         }
         v
+    }
+
+    /// `is_uniform_expression` as Mesa writes it, over the sources.
+    fn by_recursion(vs: &mut Shader, lk: &Linkage, i: InstrId, cost: &mut u32) -> bool {
+        match vs.instr(i).kind {
+            Kind::LoadConst { .. } | Kind::Undef => return true,
+            Kind::Alu { .. } | Kind::Intrinsic { op: NirIntrinsic::LoadDeref, .. } => {}
+            Kind::Deref(_) if can_move_deref_between_shaders(vs, lk, i) => {}
+            _ => return false,
+        }
+        if vs.instr(i).pass_flags != 0 {
+            return true;
+        }
+        *cost += estimate_instr_cost(vs, i);
+        vs.instr_mut(i).pass_flags = 1;
+        (0..vs.instr_num_srcs(i)).all(|k| {
+            let src = vs.def_instr(vs.src_def(vs.instr_src(i, k)));
+            by_recursion(vs, lk, src, cost)
+        })
+    }
+
+    /// Whether each def of `vs` is a free uniform expression, asked of both
+    /// walks, which must agree.
+    fn both_walks(vs: &mut Shader, lk: &Linkage) -> std::vec::Vec<bool> {
+        let mut free = std::vec::Vec::new();
+        let mut b = vs.start_block();
+        while !b.is_none() {
+            let mut i = vs.block_first_instr(b);
+            while !i.is_none() {
+                if !vs.instr(i).def.is_none() {
+                    clear_pass_flags(vs);
+                    let mut cost = 0;
+                    let want = by_recursion(vs, lk, i, &mut cost) && cost == 0;
+                    assert_eq!(is_free_uniform_expression(vs, lk, i), want, "{:?}", vs.instr(i).kind);
+                    free.push(want);
+                }
+                i = vs.instr_next(i);
+            }
+            b = vs.block_cf_tree_next(b);
+        }
+        free
+    }
+
+    /// The walk back through the program says of every def what the walk
+    /// over the sources says: free expressions of constants and undefs
+    /// (one reached twice, one in an earlier block), an expression with a
+    /// cost, an attribute under free moves, a phi.
+    #[test]
+    fn the_walk_back_agrees_with_the_walk_over_the_sources() {
+        const VS: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 a (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32    %1 = @load_input (%0 (0x0)) (base=0, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // a
+    32    %2 = undefined
+    32    %3 = fneg %0 (0x0)
+    1     %4 = flt %0 (0x0), %1
+               // succs: b1 b2
+    if %4 {
+        block b1:  // preds: b0
+        32    %5 = fneg %3
+        32    %6 = fadd %5, %5
+                   // succs: b3
+    } else {
+        block b2:  // preds: b0
+        32    %7 = fabs %1
+                   // succs: b3
+    }
+    block b3:  // preds: b1 b2
+    32    %8 = phi b1: %5, b2: %7
+    32    %9 = fneg %3
+    32x4  %10 = vec4 %9, %3, %2, %0 (0x0)
+    32x4  %11 = fneg %10
+    32x4  %12 = vec4 %9, %1, %2, %0 (0x0)
+    32    %13 = fmul %9, %3
+    32    %14 = fneg %13
+    32    %15 = fneg %8
+               @store_output (%11, %0 (0x0)) (base=0, range=0, wrmask=xyzw, component=0, src_type=float32, io location=VARYING_SLOT_VAR0 slots=1, xfb())  // v
+               // succs: b4
+    block b4:
+}
+";
+        let mut buf = std::vec![0u8; 1 << 20];
+        let arena = crate::shaderc::online::arena::Arena::new(&mut buf);
+        let mut vs = super::super::parse::shader(&arena, Stage::Vertex, VS);
+        let free = both_walks(&mut vs, &Linkage::new(&mut []));
+        let t = true;
+        assert_eq!(free, [t, !t, t, t, !t, t, !t, !t, !t, t, t, t, !t, !t, !t, !t]);
+    }
+
+    /// The two walks agree on generated programs, whose instructions read
+    /// defs taken at random among those that dominate them: operands share
+    /// sub-expressions, at any distance and out of the `if` they stand in.
+    /// The leaves are a constant, an undef and an intrinsic no expression
+    /// may have; one operation in twelve has a cost.
+    #[test]
+    fn the_two_walks_agree_where_operands_share_sub_expressions() {
+        let mut seed = 0x2545_f491u32;
+        let mut pick = |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed as usize % n
+        };
+        let (mut free, mut all) = (0, 0);
+        for _ in 0..300 {
+            let mut buf = std::vec![0u8; 1 << 20];
+            let arena = crate::shaderc::online::arena::Arena::new(&mut buf);
+            let mut vs = Shader::new(&arena, Stage::Vertex).unwrap();
+            let at = vs.after_impl();
+            let mut b = Builder::at(&mut vs, at);
+            let condition = b.undef(1, 1).unwrap();
+            let mut defs = std::vec![b.load_const(32, &[0]).unwrap(), b.undef(1, 32).unwrap()];
+            /* the open `if`s, each with how many defs were there before it */
+            let mut open = std::vec::Vec::new();
+            for _ in 0..60 {
+                let (x, y, z) = (defs[pick(defs.len())], defs[pick(defs.len())], defs[pick(defs.len())]);
+                let d = match pick(24) {
+                    0 | 1 => b.alu(NirOp::Fadd, &[x.into(), y.into()]).unwrap(),
+                    2 => b.intrinsic(NirIntrinsic::LoadShaderOutputPan, 1, 32, &[], &[]).unwrap(),
+                    3..=7 => b.alu(NirOp::Fneg, &[x.into()]).unwrap(),
+                    8 => b.alu(NirOp::Fabs, &[x.into()]).unwrap(),
+                    9 | 10 => {
+                        open.push((b.push_if(condition).unwrap(), defs.len()));
+                        continue;
+                    }
+                    11 | 12 => {
+                        if let Some((nif, before)) = open.pop() {
+                            b.pop_if(nif);
+                            defs.truncate(before);
+                        }
+                        continue;
+                    }
+                    k => {
+                        let v = b.alu(NirOp::Vec3, &[x.into(), y.into(), z.into()]).unwrap();
+                        super::super::nir_builder::channel(&mut b, v, (k % 3) as u8).unwrap()
+                    }
+                };
+                defs.push(d);
+            }
+            let got = both_walks(&mut vs, &Linkage::new(&mut []));
+            free += got.iter().filter(|&&f| f).count();
+            all += got.len();
+        }
+        assert!(free > all / 5 && free < all * 4 / 5, "{free} of {all} are free: one answer is hardly asked for");
+    }
+
+    /// A chain of 20,000 free instructions is walked on a stack of 64 KiB,
+    /// to its end: the constant it starts from makes it free. Over the
+    /// sources, each instruction was a call within the last.
+    #[test]
+    fn a_long_chain_takes_no_stack() {
+        let run = || {
+            let mut buf = std::vec![0u8; 16 << 20];
+            let arena = crate::shaderc::online::arena::Arena::new(&mut buf);
+            let mut vs = Shader::new(&arena, Stage::Vertex).unwrap();
+            let at = vs.after_impl();
+            let mut b = Builder::at(&mut vs, at);
+            let mut d = b.load_const(32, &[0]).unwrap();
+            for _ in 0..20_000 {
+                d = b.alu(NirOp::Fneg, &[d.into()]).unwrap();
+            }
+            let root = vs.def_instr(d);
+            is_free_uniform_expression(&mut vs, &Linkage::new(&mut []), root)
+        };
+        let small = std::thread::Builder::new().stack_size(64 << 10).spawn(run).unwrap();
+        assert!(small.join().unwrap());
     }
 
     /// A fragment shader that adds `v.x` and `w.x`.

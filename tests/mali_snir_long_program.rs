@@ -33,6 +33,9 @@
 //! store are past those 4662 words together, and the vertex stage
 //! compiles in an arena of 64 MiB.
 //!
+//! The third test is of the stack: a chain of values as long as the program
+//! is no recursion's depth.
+//!
 //! ```text
 //! cargo test --no-default-features \
 //!     --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --test mali_snir_long_program
@@ -121,4 +124,23 @@ fn a_stage_past_the_old_code_buffer_compiles() {
     let (code, copy) = (got[0], got[1]);
     assert!(code > 4662, "the vertex code is {code} words, not past the old buffer's 4662");
     assert!(copy > 1536 && code - copy > 1536, "the copy at word {copy} of {code}");
+}
+
+/// A varying at the end of 3,300 arithmetic operations, each of the one
+/// before, compiles on the 256 KiB a compiling thread is given
+/// (zephyr/Kconfig). The link asks of the varying's value whether it is a
+/// uniform expression (nir/opt_varyings.rs), and asked it of each operation
+/// within the question about the next one: 80 bytes of stack each on the
+/// x86_64 host, which overflowed from about 1,000 operations on.
+#[test]
+fn a_chain_as_long_as_the_program_takes_no_stack() {
+    let vs = format!(
+        "attribute vec4 a;\nvarying float v;\nvoid main(void)\n{{\n    float s = a.x;\n{}    v = s;\n    gl_Position = a;\n}}\n",
+        "    s = s * a.y + a.z;\n".repeat(1650)
+    );
+    let fs = "precision mediump float;\nvarying float v;\nvoid main(void)\n{\n    gl_FragColor = vec4(v);\n}\n";
+    let small = std::thread::Builder::new().stack_size(256 << 10);
+    let code = small.spawn(move || compile(&vs, fs, 64 << 20, |p| vec![p.vs.code.len() as u64])).expect("the thread");
+    let words = code.join().expect("the compile")[0];
+    assert!(words > 1650, "the vertex code is {words} words: the chain is not in it");
 }
