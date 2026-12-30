@@ -1146,6 +1146,7 @@ fn lower_ordered<'a>(
         mesa_wide: false,
         held: None,
         ready: None,
+        slot: None,
         ready_columns: None,
         nest: 0,
         origins,
@@ -1347,6 +1348,9 @@ struct Lower<'x, 'a> {
     /// The left operand of the operator [`Lower::value`] is about to lower,
     /// lowered already.
     ready: Option<(ExprId, Src)>,
+    /// The slot of the `&&` or `||` [`Lower::value`] is about to lower, made
+    /// already ([`Lower::short_circuit`]).
+    slot: Option<(ExprId, Local<'a>)>,
     /// The same for [`Lower::matrix_value`].
     ready_columns: Option<(ExprId, [Src; 4])>,
     /// How deep [`Lower::value`] and [`Lower::matrix_value`] are.
@@ -3860,7 +3864,8 @@ impl<'a> Lower<'_, 'a> {
     ///
     /// A chain of binary operators is lowered from its lowest up
     /// ([`Ast::spine`]): an operator lowers its left operand first, and
-    /// finds it `ready`.
+    /// finds it `ready`. One thing comes before a left operand, the slot of
+    /// [`Lower::short_circuit`]: the chain's are made here, from the top down.
     fn value(&mut self, e: ExprId, want: u8, out: &mut AVec<'a, Node>) -> R<'a, Src> {
         if let Some((_, v)) = self.ready.take_if(|r| r.0 == e) {
             return Ok(v);
@@ -3868,8 +3873,22 @@ impl<'a> Lower<'_, 'a> {
         self.deeper(1)?;
         let ast = self.ast;
         let mut spine = ast.spine(e, |x| self.left_first(x));
+        let first = self.locals.len() as u32;
+        let mut slots = 0;
+        let mut x = e;
+        while let (true, Expr::Binary(op, l, r)) = (self.left_first(x), *ast.expr(x)) {
+            if self.short_circuits(op, r) {
+                self.temp(ir::ScalarType::Bool, 1)?;
+                slots += 1;
+            }
+            x = l;
+        }
         let v = loop {
             let x = spine.next(ast).unwrap_or(e);
+            if matches!(*ast.expr(x), Expr::Binary(op, _, r) if slots > 0 && self.short_circuits(op, r)) {
+                slots -= 1;
+                self.slot = Some((x, Local::scalar("", ir::LocalId(first + slots), 1)));
+            }
             let v = self.at(x, |s| s.value_at(x, want, out))?;
             if x == e {
                 break v;
@@ -3891,16 +3910,26 @@ impl<'a> Lower<'_, 'a> {
         Ok(())
     }
 
+    /// `op` with the right operand `r` is lowered by [`Lower::short_circuit`].
+    fn short_circuits(&self, op: BinOp, r: ExprId) -> bool {
+        matches!(op, BinOp::AndAnd | BinOp::OrOr) && self.has_side_effects(r, 0)
+    }
+
     /// `x` is a binary operator [`Lower::value`] lowers by lowering its left
-    /// operand before anything else.
+    /// operand before anything else but a slot.
     fn left_first(&self, x: ExprId) -> bool {
         let Expr::Binary(op, l, r) = *self.ast.expr(x) else { return false };
         let plain = |e: ExprId| {
             let t = self.types.of(e);
             !t.is_unknown() && !t.is_array() && !matches!(t.base, BaseType::Mat(..) | BaseType::Struct(_))
         };
-        /* `short_circuit` makes its slot first */
-        plain(l) && plain(r) && !(matches!(op, BinOp::AndAnd | BinOp::OrOr) && self.has_side_effects(r, 0))
+        /* `v * m` lowers the vector, then the columns */
+        let row = |v: ExprId, m: ExprId| {
+            matches!(self.types.of(v).base, BaseType::Vec(_))
+                && matches!(self.types.of(m).base, BaseType::Mat(..))
+                && !self.types.of(m).is_array()
+        };
+        plain(l) && (plain(r) || (op == BinOp::Mul && row(l, r)))
     }
 
     /// [`Lower::value`] under `e`'s [`Prec`].
@@ -7693,8 +7722,12 @@ impl<'a> Lower<'_, 'a> {
          * the evaluator). The premise this code used to state, "ES 1.00
          * expressions have no side effects to skip", was never true of a
          * call to a user function; ES 1.00's corpus simply had no case. */
-        if matches!(op, BinOp::AndAnd | BinOp::OrOr) && self.has_side_effects(rhs, 0) {
-            return self.short_circuit(op == BinOp::AndAnd, lhs, rhs, out);
+        if self.short_circuits(op, rhs) {
+            let slot = match self.slot.take_if(|s| s.0 == e) {
+                Some((_, t)) => t,
+                None => self.temp(ir::ScalarType::Bool, 1)?,
+            };
+            return self.short_circuit(op == BinOp::AndAnd, slot, lhs, rhs, out);
         }
 
         let want = self.width(e)?;
@@ -7952,9 +7985,15 @@ impl<'a> Lower<'_, 'a> {
 
     /// `a && b` / `a || b` whose right operand has a side effect: the right
     /// operand is evaluated inside an `If` on the left one, as section 5.9
-    /// says, and the result is the slot both paths leave it in.
-    fn short_circuit(&mut self, and: bool, lhs: ExprId, rhs: ExprId, out: &mut AVec<'a, Node>) -> R<'a, Src> {
-        let t = self.temp(ir::ScalarType::Bool, 1)?;
+    /// says, and the result is the slot `t` both paths leave it in.
+    fn short_circuit(
+        &mut self,
+        and: bool,
+        t: Local<'a>,
+        lhs: ExprId,
+        rhs: ExprId,
+        out: &mut AVec<'a, Node>,
+    ) -> R<'a, Src> {
         let l = self.operand_at(lhs, 1, out)?;
         self.store_local(t, l, out)?;
         /* `&&` needs the right side when the left is true, `||` when it is

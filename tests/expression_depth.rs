@@ -102,6 +102,12 @@ fn chains(n: usize) -> Vec<String> {
         format!("({}).x", chain("v", " * v.yzwx + v", n)),
         format!("float({})", chain("q", " || a < b", n)),
         format!("float({})", chain("q", " == q", n)),
+        /* a slot before the left operand */
+        format!("float({})", chain("q", " && (n = k) < b", n)),
+        format!("float({})", chain("q", " || f(a) < b", n)),
+        format!("float({})", chain("q", " && f(a) < b == q || q", n)),
+        format!("({}).x", chain("v.xy", " * m", n)),
+        format!("({}).x", chain("v.xy", " * m + v.zw", n)),
         format!("({})[0].x", chain("m", " + m * a", n)),
         format!("({})[0].x", chain("m", " * a", n)),
         format!("({} > 0.0 ? a : b)", chain("1.0", " + 1.0", n)),
@@ -130,10 +136,6 @@ fn nests(n: usize) -> Vec<String> {
         chain("(a", ", b", n) + ")",
         nested("(m * ", "v.xy", ")", n) + ".x",
         nested("(v * ", "m[0].xyxy", ")", n) + ".x",
-        /* down the left side, but not from it: a slot, or the right
-         * operand, comes first */
-        format!("float({})", chain("q", " && (n = k) < b", n)),
-        format!("({}).x", chain("v.xy", " * m", n)),
         format!("({})[0].x", nested("(a * ", "m", ")", n)),
     ]
 }
