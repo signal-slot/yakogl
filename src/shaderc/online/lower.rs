@@ -14858,6 +14858,7 @@ mod local_struct_tests {
     /// Revert check: `bind` before `struct_fill` in `declare_var`; the
     /// structure's slots are then read from themselves.
     #[test]
+    #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
     fn an_initializer_reads_the_outer_variable_of_its_name() {
         for (ty, value, init) in [
             ("S", "S(vec3(1.0), 2.0)", "q"),
