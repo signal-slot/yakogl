@@ -2,8 +2,11 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # legit-notsupported-default-fb-msaa: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
 #
-# NotSupported, allowed by ES 3.0. Shared: src/gl/egl.rs: the dEQP image has no
-# 4x EGL config ("No multisample buffers"); ES 3.0 does not require one
-# (docs/notes/pvr-msaa-default-fb.md); no fix.
+# NotSupported, allowed by ES 3.0, which requires no multisampled default
+# framebuffer. The 4x EGL config is listed (src/gl/egl.rs:459), but the image
+# does not choose it: tools/cts/am62p-deqp-images.sh:352 passes an empty config
+# name for the unmarked rows of tools/cts/am62p-gles3-tree.txt, so dEQP takes
+# the first config of eglGetConfigs, the single-sampled one, and throws "No
+# multisample buffers" (docs/notes/pvr-msaa-default-fb.md, section 1); no fix yet.
 # Issue: #20597 (ROADMAP stage 4, the AM62P half).
 dEQP-GLES3.functional.multisample.default_framebuffer.*	^No multisample buffers$
