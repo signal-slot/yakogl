@@ -1191,7 +1191,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     }
 
     /// The variable of the matrix input whose column 0 is declaration `k`.
-    fn matrix_input_var(&mut self, k: usize) -> Result<VarId, PassError> {
+    pub(super) fn matrix_input_var(&mut self, k: usize) -> Result<VarId, PassError> {
         if !self.inputs[k].is_none() {
             return Ok(self.inputs[k]);
         }
