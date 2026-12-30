@@ -30,12 +30,9 @@
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product (the GL core's compile and link) is byte-equal to the
 //!   reference in every region, the FAU words included.
-//! - [`REFUSED`]: the path refuses the program as a gap, or gives Mesa's
-//!   words (`mali_ref::unlowered_change`; the site named is what refused it
-//!   when written, printed only); the product compiles it on the old path,
-//!   to other words than Mesa's (`mali_ref::Product::Differs`)
-//!   (the mediump vertex arithmetic is fp32 there, #4536, as
-//!   tests/mali_deqp_misc3.rs has its `bind_cond_*` references).
+//! - every other `deqp_snst_*` reference: Mesa's words or a refusal as a
+//!   gap, on the path and in the product (`mali_ref::unlisted_changes`,
+//!   which prints it).
 //!
 //! `deqp_snst_relink` (`bind_time.relink`: `a_0` bound at 6, `a_1` left
 //! to the link: Mesa's at 0, the GL's at the compile's 1) is in
@@ -74,21 +71,6 @@ const LOWERED: &[&str] = &[
     "deqp_snst_maxinact_vec4",
     "deqp_snst_relink",
 ];
-
-/// A program the path still refuses past this site: its name and the
-/// path's refusal when the test was written (a site of its own).
-struct Refused {
-    name: &'static str,
-    path: &'static str,
-}
-
-/// The programs the path still refuses, each at a later site of its own.
-/// None now. `max_cond_vec4` (32 active attributes, two to a location) and
-/// `max_inactive_vec4` (32 declared, 16 read) were here for glsl_to_nir's
-/// "attribute aliased" / "past the 16 generic slots" refusals; those come
-/// from the NO_BINDS setup (the compile without the link's attribute map),
-/// not from a missing shape, and with the map they compile to Mesa's words.
-const REFUSED: &[Refused] = &[];
 
 const LOG: usize = 4096;
 /// GL_MAX_VERTEX_ATTRIBS (src/gl/context.rs).
@@ -355,11 +337,6 @@ fn path_differences(name: &str) -> Result<Vec<String>, String> {
     Ok(mali_ref::differences(&r, &pair).into_iter().filter(|d| !d.contains(": FAU words ours")).collect())
 }
 
-/// Every reference of the file.
-fn every_name() -> impl Iterator<Item = &'static str> {
-    LOWERED.iter().copied().chain(REFUSED.iter().map(|r| r.name))
-}
-
 #[test]
 fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     let _one = one_at_a_time();
@@ -379,31 +356,14 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-#[test]
-fn each_refused_pair_stays_at_a_site_of_its_own_or_gives_mesa_s_words() {
-    let _one = one_at_a_time();
-    let mut bad = Vec::new();
-    for r in REFUSED {
-        let name = r.name;
-        bad.extend(mali_ref::unlowered_change(
-            name,
-            &product_outcome(name),
-            mali_ref::Product::Differs,
-            "the old path",
-        ));
-        bad.extend(mali_ref::unlowered_change(name, &path_differences(name), mali_ref::Product::Equal, r.path));
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
 /// The site stays lowered: no stage of any reference is refused for a
 /// 32-bit operand of a 16-bit operation.
 #[test]
 fn no_reference_is_refused_at_the_site() {
     let _one = one_at_a_time();
     let mut bad = Vec::new();
-    for name in every_name() {
-        let r = mali_ref::Reference::load(name);
+    for name in mali_ref::on_disk("deqp_snst_") {
+        let r = mali_ref::Reference::load(&name);
         if let Err(e) = path_program(&r) {
             if e.contains(SITE) {
                 bad.push(format!("{name}: {e}"));
@@ -413,18 +373,11 @@ fn no_reference_is_refused_at_the_site() {
     assert!(bad.is_empty(), "refused at the site:\n{}", bad.join("\n"));
 }
 
-/// The tables name every `deqp_snst_*` reference on disk, once.
+/// A `deqp_snst_*` reference that [`LOWERED`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
 #[test]
-fn the_tables_name_every_reference_once() {
-    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
-        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
-        .filter(|n| n.starts_with("deqp_snst_"))
-        .collect();
-    on_disk.sort();
-    let mut named: Vec<String> = every_name().map(str::to_string).collect();
-    named.sort();
-    assert_eq!(named, on_disk, "LOWERED and REFUSED name each deqp_snst_* reference once");
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
+    let _one = one_at_a_time();
+    let bad = mali_ref::unlisted_changes("deqp_snst_", LOWERED, &[], path_differences, product_outcome);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

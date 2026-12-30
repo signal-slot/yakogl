@@ -1057,6 +1057,47 @@ pub fn unlowered_change(name: &str, got: &Outcome, product: Product, was: &str) 
     }
 }
 
+/// The name of every reference `tools/mali/testdata/<prefix>*.expect.json`,
+/// sorted.
+pub fn on_disk(prefix: &str) -> Vec<String> {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter_map(|f| f.strip_suffix(".expect.json").filter(|n| n.starts_with(prefix)).map(str::to_string))
+        .collect();
+    names.sort();
+    names
+}
+
+/// What fails of the references `<prefix>*` that `lowered`, a test's list of
+/// the programs that give Mesa's words, does not name (with or without
+/// `prefix`): each must be Mesa's words or refused as a gap, both on the
+/// `path` and in the `product` ([`unlowered_change`], which prints it). So a
+/// test lists only what is taken: a program refused so far needs no entry,
+/// and the change that takes it adds its name, which then holds it. The
+/// product of one of `differs` was measured to be other words than Mesa's
+/// and is not compared.
+pub fn unlisted_changes(
+    prefix: &str,
+    lowered: &[&str],
+    differs: &[&str],
+    path: impl Fn(&str) -> Outcome,
+    product: impl Fn(&str) -> Outcome,
+) -> Vec<String> {
+    let in_list = |list: &[&str], name: &str| list.iter().any(|n| *n == name || name.strip_prefix(prefix) == Some(*n));
+    let mut bad = Vec::new();
+    for name in on_disk(prefix) {
+        if in_list(lowered, &name) {
+            continue;
+        }
+        let measured = if in_list(differs, &name) { Product::Differs } else { Product::Equal };
+        bad.extend(unlowered_change(&name, &path(&name), Product::Equal, "the path, not in LOWERED"));
+        bad.extend(unlowered_change(&name, &product(&name), measured, "the product, not in LOWERED"));
+    }
+    bad
+}
+
 /// [`unlowered_change`] as a panic.
 pub fn assert_unlowered(name: &str, got: &Outcome, product: Product, was: &str) {
     if let Some(m) = unlowered_change(name, got, product, was) {
@@ -1157,6 +1198,20 @@ pub fn is_gap(refusal: &str) -> bool {
     })
 }
 
+/// Declarations in `main` of 500 `vec4` locals, `a0` of the expression
+/// `first`, each other one a sum and a product of the one before: `a499` is
+/// an expression of so many operations that every path of the compiler runs
+/// out of a table or of its scratch arena, so a program that stores it is
+/// refused as a gap. A test that needs any refusal uses it.
+pub fn too_large_expression(first: &str) -> String {
+    (0..500)
+        .map(|i| match i {
+            0 => format!("vec4 a0 = {first} * {first}.x; "),
+            _ => format!("vec4 a{i} = (a{0} + a{0}.yzwx) * {first}.x; ", i - 1),
+        })
+        .collect()
+}
+
 /// What a reference's pair gives: Ok with its differences from the
 /// reference (empty when byte-equal), or Err with the refusal.
 pub type Outcome = Result<Vec<String>, String>;
@@ -1186,14 +1241,8 @@ pub fn assert_contract_with(prefix: &str, lowered: &[&str], differs: &[&str], ou
     let full = |n: &str| if n.starts_with(prefix) { n.to_string() } else { format!("{prefix}{n}") };
     let lowered: Vec<String> = lowered.iter().map(|n| full(n)).collect();
     let differs: Vec<String> = differs.iter().map(|n| full(n)).collect();
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut names: Vec<String> = std::fs::read_dir(&dir)
-        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|f| f.strip_suffix(".expect.json").filter(|n| n.starts_with(prefix)).map(str::to_string))
-        .chain(lowered.iter().cloned())
-        .chain(differs.iter().cloned())
-        .collect();
+    let mut names: Vec<String> =
+        on_disk(prefix).into_iter().chain(lowered.iter().cloned()).chain(differs.iter().cloned()).collect();
     names.sort();
     names.dedup();
     let mut broken = Vec::new();

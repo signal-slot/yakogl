@@ -19,15 +19,15 @@
 #   qw-*          a QualityWarning (the case passes its tolerance with a warning).
 # The 4th column is the commit on main whose host fix changes the family's board verdict
 # (tools/cts/pi4-rerun-set.py reads it to list the images the reTerminal reruns). A family
-# with no commit is not fixed on main: texture.shadow (RC5), the builtin_functions
-# precision programs (they wait for four draw targets, plan #368), the RC8, RC14 and
-# fragment_out RC14 rows (including the four-target fragment_out.random programs). Where a family's fixes are several commits, the latest is named.
+# with no commit is not fixed on main: texture.shadow (RC5) and the RC8 rows. The RC14 rows,
+# the four-target programs among them, name the commit that gave the V3D four draw targets.
+# Where a family's fixes are several commits, the latest is named.
 #
 # ---- RC8 / plan #339: multisample, 4-sample renderbuffers ----
 RC8-derivate-msaa	dEQP-GLES3.functional.shaders.derivate.*.fbo_msaa*		f868cbd8f
 # derivate.*.texture.msaa4: the board's line is the one of the fbo_msaa rows above,
 # 'gl.checkFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE' failed: the images at
-# e75391c8 were built without msaa-fbo (on since eb7a9fcdd), and a look-up's derivative needs
+# 61366b85 were built without msaa-fbo (on since eb7a9fcdd), and a look-up's derivative needs
 # f868cbd8f (the helper-lane family below); the later commit is named.
 RC8-derivate-msaa	dEQP-GLES3.functional.shaders.derivate.*.texture.msaa4.*	checkFramebufferStatus	f868cbd8f
 # derivate.*.texture.basic / float_*: a bare Fail (image check) while every derivative of a
@@ -48,9 +48,9 @@ RC8-limit-query-max-samples	dEQP-GLES3.functional.state_query.integers.max_sampl
 ns-allowed-default-fb-no-multisample	dEQP-GLES3.functional.multisample.default_framebuffer.*	No multisample buffers
 #
 # ---- RC14 / plan #368: MRT, draw-buffer count ----
-RC14-limit-max-draw-buffers	dEQP-GLES3.functional.implementation_limits.max_draw_buffers,dEQP-GLES3.functional.implementation_limits.max_color_attachments,dEQP-GLES3.functional.state_query.integers.max_draw_buffers_*,dEQP-GLES3.functional.state_query.integers.max_color_attachments_*
-RC14-constexpr-max-draw-buffers	dEQP-GLES3.functional.shaders.constant_expressions.other.complex_fragment,dEQP-GLES3.functional.shaders.constant_expressions.other.complex_vertex	failed to compile
-RC14-builtin-mat4-output-draw-buffers	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*,dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*,dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*
+RC14-limit-max-draw-buffers	dEQP-GLES3.functional.implementation_limits.max_draw_buffers,dEQP-GLES3.functional.implementation_limits.max_color_attachments,dEQP-GLES3.functional.state_query.integers.max_draw_buffers_*,dEQP-GLES3.functional.state_query.integers.max_color_attachments_*		fef857bc7
+RC14-constexpr-max-draw-buffers	dEQP-GLES3.functional.shaders.constant_expressions.other.complex_fragment,dEQP-GLES3.functional.shaders.constant_expressions.other.complex_vertex	failed to compile	fef857bc7
+RC14-builtin-mat4-output-draw-buffers	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*,dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*,dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*		fef857bc7
 #
 # ---- NotSupported that ES 3.0 allows ----
 ns-allowed-ext-draw-buffers-indexed	dEQP-GLES3.*	GL_EXT_draw_buffers_indexed|GL_KHR_blend_equation_advanced
@@ -82,7 +82,7 @@ v3d-texfunc-compile	dEQP-GLES3.functional.shaders.texture_functions.*		06bd7bc5b
 v3d-compile-small-fragdepth	dEQP-GLES3.functional.shaders.fragdepth.*		8a5da05e4
 v3d-compile-small-samplers-3d	dEQP-GLES3.functional.samplers.*		8ae0a44be
 # 'Image compare failed' (the program compiles and draws; a block member reads a wrong value):
-# ubo.random.nested_structs_instance_arrays.16 at e75391c8 (fixed-b UB2), Pass at b1b5b845; no fix on main.
+# ubo.random.nested_structs_instance_arrays.16 at 61366b85 (fixed-b UB2), Pass at b1b5b845; no fix on main.
 v3d-ubo-random-image	dEQP-GLES3.functional.ubo.random.*	Image compare failed
 v3d-compile-small-ubo	dEQP-GLES3.functional.ubo.*		23edacff4
 v3d-compile-small-uniform-block	dEQP-GLES3.functional.shaders.uniform_block.*		068401437
@@ -90,7 +90,7 @@ v3d-compile-small-uniform-api	dEQP-GLES3.functional.uniform_api.*		eba55f88a
 v3d-compile-small-metamorphic	dEQP-GLES3.functional.shaders.metamorphic.*		eba55f88a
 #
 # ---- fragment_out ----
-RC14-fragout-random-draw-buffers	dEQP-GLES3.functional.fragment_out.random.*	ompile
+RC14-fragout-random-draw-buffers	dEQP-GLES3.functional.fragment_out.random.*	ompile	fef857bc7
 v3d-fragout-random-image	dEQP-GLES3.functional.fragment_out.random.*		f137d383a
 #
 # ---- fbo ----

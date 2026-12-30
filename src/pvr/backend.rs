@@ -91,7 +91,7 @@ use crate::gl::context::{one_wide_level_pitch, pot_level_side, CAP_MIP_LEVELS};
 use crate::osal::render::*;
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA, OSAL_QUERY_RENDER_STATIC};
 use crate::shaderc::{self, ShcShader, SHC_FS_META_DEFAULT, SHC_NO_META, SHC_NO_PSIZE, SHC_UNIFORM_NO_BLOCK};
-use crate::util::{self, Bytes, Global, EBUSY, EINVAL, EIO, ENODEV, ENOMEM, ENOSPC, ETIMEDOUT};
+use crate::util::{self, Bytes, Global, EBUSY, EINVAL, EIO, ENODEV, ENOENT, ENOMEM, ENOSPC, ETIMEDOUT};
 
 /* ---- the backend options (enum pvr_backend_option; defaults: all 0) -------
  *
@@ -4692,6 +4692,9 @@ struct PrLoad {
     scratch: [PrScratch; PR_SCRATCH_SLOTS],
     /// Kicks that carried no partial-render state for want of a scratch.
     no_scratch: u32,
+    /// The scratch slot of the last kick [`pr_fill`] filled
+    /// ([`pvr_backend_pr_scratch_peek`] reads it).
+    last_filled: Option<usize>,
     /// The [`PR_VARIANTS`] load shaders in the USC heap, uploaded the first
     /// time a frame needs one ([`pr_variant_kick`]), and their kicks' PDS
     /// heap offsets (0: not built).
@@ -4713,6 +4716,7 @@ impl PrLoad {
         dma_temps: 0,
         scratch: [PrScratch::ZERO; PR_SCRATCH_SLOTS],
         no_scratch: 0,
+        last_filled: None,
         variant_fs: [OsalGpuMem::ZERO; PR_VARIANTS.len()],
         variant_kick_off: [0; PR_VARIANTS.len()],
         variant_failed: [false; PR_VARIANTS.len()],
@@ -5036,6 +5040,7 @@ fn pr_fill(b: &mut Backend, doutu: u64, load: SpmLoad) {
         );
         b.kick.frag_pr.isp_zlsctl = zs.isp_zlsctl;
     }
+    b.pr.last_filled = Some(i);
 }
 
 /// Upload one program's words into `mem` (USC heap).
@@ -13537,6 +13542,83 @@ pub extern "C" fn pvr_backend_kick_id() -> u32 {
 pub extern "C" fn pvr_backend_wait_timeouts() -> u32 {
     // SAFETY: single-threaded by contract; taken once per entry point.
     unsafe { PVR.get().b.wait_timeouts }
+}
+
+/// What [`pvr_backend_pr_scratch_peek`] found (`struct pvr_backend_pr_scratch`,
+/// pvr_backend.h; ffi_layout_check.c pins its size).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PvrBackendPrScratch {
+    /// The scratch's size.
+    pub dwords: u32,
+    /// Dwords that are 0.
+    pub zero: u32,
+    /// Dwords that are not 0 and equal `clear_value`.
+    pub clear: u32,
+    /// Every other dword.
+    pub other: u32,
+    /// The index and value of the first of those (both 0 when `other` is 0).
+    pub first_other_index: u32,
+    pub first_other_value: u32,
+}
+
+const _: () = assert!(size_of::<PvrBackendPrScratch>() == 24);
+
+/// A diagnostic: what is in the SPM scratch of the last kick that got a
+/// filled frag_pr block ([`PVR_BACKEND_OPT_PARTIAL_RENDER`]). Call it after
+/// glFinish: it waits for nothing and submits nothing. It invalidates the CPU
+/// cache over the scratch and reads it through its CPU mapping; no GPU word
+/// changes. `clear_value` is the packed clear colour.
+///
+/// No separate fill is needed to tell an unwritten scratch: the OSALs this
+/// back end runs on zero an allocation (the driver's pool on Zephyr,
+/// linux.c, baremetal.c), so a scratch no partial render has stored into
+/// counts as all `zero`. The back end reuses the scratch for each later kick of the same
+/// size, samples and load shader and never clears it, so it holds what every
+/// partial render since its allocation left there. With `clear_value` 0 those
+/// dwords count as `zero`, not `clear`.
+///
+/// Returns 0; -EINVAL for a null `out`; -ENOENT when no kick has been filled
+/// since the back end started; -EIO when the scratch has no CPU mapping. On an
+/// error `out` is left as it was.
+///
+/// # Safety
+/// `out` is null or writable.
+#[no_mangle]
+pub unsafe extern "C" fn pvr_backend_pr_scratch_peek(clear_value: u32, out: *mut PvrBackendPrScratch) -> i32 {
+    // SAFETY: single-threaded by contract; taken once per entry point.
+    let b = unsafe { &PVR.get().b };
+    if out.is_null() {
+        return -EINVAL;
+    }
+    let Some(s) = b.pr.last_filled.map(|i| b.pr.scratch[i]) else {
+        return -ENOENT;
+    };
+    let bytes = s.bytes as usize;
+    if s.mem.cpu.is_null() || bytes > s.mem.size {
+        return -EIO;
+    }
+    // SAFETY: the live CPU mapping of the scratch, `bytes` of it (checked).
+    unsafe { osal::cache_invd(s.mem.cpu, bytes) };
+    let mut r = PvrBackendPrScratch { dwords: (bytes / 4) as u32, ..Default::default() };
+    for i in 0..r.dwords {
+        // SAFETY: inside the mapping (above), page aligned; volatile, the GPU
+        // wrote it.
+        let v = unsafe { core::ptr::read_volatile((s.mem.cpu as *const u32).add(i as usize)) };
+        if v == 0 {
+            r.zero += 1;
+        } else if v == clear_value {
+            r.clear += 1;
+        } else {
+            if r.other == 0 {
+                (r.first_other_index, r.first_other_value) = (i, v);
+            }
+            r.other += 1;
+        }
+    }
+    // SAFETY: the caller's contract.
+    unsafe { out.write(r) };
+    0
 }
 
 /// Draws and clears refused since the process started because their

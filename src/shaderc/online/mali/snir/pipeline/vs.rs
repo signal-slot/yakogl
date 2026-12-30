@@ -145,9 +145,21 @@ pub fn vertex_and_samplers(
     }
     vs_state_tracker(&mut run, sh, opts.arch)?;
     let layout = vs_driver_create(&mut run, sh)?;
-    vs_compile(&mut run, sh, opts, &layout[..], variant)?;
+    vs_compile(&mut run, sh, &layout[..], variant)?;
     sh.lowered_for = Some(opts.arch);
     Ok(run.samplers)
+}
+
+/// The driver at compile time on `sh`, a copy of the vertex shader of the
+/// program `pair` ([`super::link_pair`]), to `variant`: what [`vertex`]
+/// does after the link and the driver's create.
+#[cfg(any(feature = "host-test", mali_snir))]
+pub fn vertex_of(sh: &mut Shader, pair: &super::LinkedPair, variant: Variant) -> R<()> {
+    let mut none: Trace = None;
+    let mut run = Run::new(&mut none, pair.arch);
+    vs_compile(&mut run, sh, &pair.layout[..], variant)?;
+    sh.lowered_for = Some(pair.arch);
+    Ok(())
 }
 
 /// The link up to `nir_opt_varyings`: `gl_nir_link_varyings` from its
@@ -319,13 +331,8 @@ pub(super) fn vs_driver_create(run: &mut Run, sh: &mut Shader) -> R<[Option<Vary
 }
 
 /// The driver at compile time on the vertex shader, to the given variant.
-fn vs_compile(
-    run: &mut Run,
-    sh: &mut Shader,
-    opts: &Options,
-    layout: &[Option<VaryingSlot>],
-    variant: Variant,
-) -> R<()> {
+fn vs_compile(run: &mut Run, sh: &mut Shader, layout: &[Option<VaryingSlot>], variant: Variant) -> R<()> {
+    let arch = run.arch;
     /* panfrost_shader_compile clones the shader (pan_shader.c:105) */
     sh.clone_uses_order();
     if run.arch >= 9 {
@@ -355,10 +362,10 @@ fn vs_compile(
     run.pass(sh, "pan_nir_lower_noperspective_vs", lower_noperspective_vs)?;
     run.pass(sh, "pan_nir_lower_vs_outputs", |sh| {
         let any = has_intrinsic(sh, NirIntrinsic::StoreOutput);
-        io_vs::lower_vs_outputs(sh, opts.arch, layout, idvs)?;
+        io_vs::lower_vs_outputs(sh, arch, layout, idvs)?;
         Ok(any)
     })?;
-    postprocess_tail(run, sh, opts.arch)?;
+    postprocess_tail(run, sh, arch)?;
 
     /* panfrost_shader_compile after pan_postprocess_nir (pan_shader.c:
      * 184-194): key->vs.noperspective_varyings is 0 */

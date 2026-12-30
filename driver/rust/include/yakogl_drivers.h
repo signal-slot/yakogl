@@ -2680,7 +2680,7 @@ struct yd_pvr_render_cfg {
 	uint32_t verbose;               /* PVR_RENDER_VERBOSE */
 	uint32_t fl_grow_on_demand;     /* serve a freelist grow from the render pool */
 	uint32_t partial_render;        /* the firmware's partial render commands */
-	uint32_t pr_bgnd_placement;     /* probe: pds_pr_bgnd in the 3D_PR (0 none, 1 A, 2 B) */
+	uint32_t pr_bgnd_placement;     /* probe: where pds_pr_bgnd goes (0 none, 1..4 A..D) */
 };
 
 struct yd_pvr_render_ops {

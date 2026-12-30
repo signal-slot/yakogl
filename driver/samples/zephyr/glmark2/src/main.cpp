@@ -167,17 +167,28 @@ extern "C" void gc_debug_set_tiled_rt(int on); /* the Vivante backend's test kno
 #if defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB)
 extern "C" void gc_debug_set_chain_open_kick(int on); /* the Vivante backend's test knob */
 #endif
+#if defined(CONFIG_GLMARK2_GC_LANE_Z_MODE_AB)
+extern "C" int gc_debug_set_lane_z_literals(int mode); /* the Vivante backend's test knob */
+#endif
 /* A one-boot A/B image: the list runs once with a knob off, once on, every
  * per-scene line tagged "arm=off|on". GLMARK2_GC_TILED_RT_AB switches
- * gc_tiled_rt, GLMARK2_GC_CHAIN_OPEN_KICK_AB switches chain_open_kick; the
- * arm lines differ only in the knob they name. */
+ * gc_tiled_rt, GLMARK2_GC_CHAIN_OPEN_KICK_AB switches chain_open_kick,
+ * GLMARK2_GC_LANE_Z_MODE_AB switches the lane-z mode (0, then
+ * CONFIG_GLMARK2_GC_LANE_Z_MODE); the arm lines differ only in the setter
+ * they name and its argument. */
 #if defined(CONFIG_GLMARK2_GC_TILED_RT_AB) && defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB)
 #error "CONFIG_GLMARK2_GC_TILED_RT_AB and CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB exclude each other"
 #endif
 #if defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB) && defined(CONFIG_GLMARK2_GC_TILED_RT)
 #error "CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB and CONFIG_GLMARK2_GC_TILED_RT exclude each other"
 #endif
-#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB) || defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB)
+#if defined(CONFIG_GLMARK2_GC_LANE_Z_MODE_AB) && \
+    (defined(CONFIG_GLMARK2_GC_TILED_RT) || defined(CONFIG_GLMARK2_GC_TILED_RT_AB) || \
+     defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB))
+#error "CONFIG_GLMARK2_GC_LANE_Z_MODE_AB excludes the gc_tiled_rt and chain_open_kick options"
+#endif
+#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB) || defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB) || \
+    defined(CONFIG_GLMARK2_GC_LANE_Z_MODE_AB)
 #define GLMARK2_KNOB_AB 1
 #endif
 #if defined(CONFIG_YAKOGL_GPU_V3D)
@@ -1989,9 +2000,9 @@ int run()
 #endif
 #if defined(GLMARK2_KNOB_AB)
     /* One boot, both arms (docs/notes/gc-tiled-wire.md, session A): the list
-     * with gc_tiled_rt off, then again with it on. Each scene sets its
-     * targets up anew, so the on arm draws as the CONFIG_GLMARK2_GC_TILED_RT
-     * image does (tests/gc_tiled_rt_runtime_switch.rs). The end block, the
+     * with the knob off (lane-z: mode 0), then again with it on. Each scene
+     * sets its targets and shaders up anew; with gc_tiled_rt the on arm draws
+     * as the CONFIG_GLMARK2_GC_TILED_RT image does (tests/gc_tiled_rt_runtime_switch.rs). The end block, the
      * records and a GM or PERF page are the on arm's; the pass needs both. */
     constexpr int ARMS = 2;
 #else
@@ -2003,10 +2014,18 @@ int run()
 #if defined(GLMARK2_KNOB_AB)
         s_arm = arm == 0 ? "arm=off " : "arm=on ";
 #if defined(CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB)
-        gc_debug_set_chain_open_kick(arm);
+        const int knob_value = arm;
+        gc_debug_set_chain_open_kick(knob_value);
 #define GLMARK2_AB_KNOB "gc_debug_set_chain_open_kick"
+#elif defined(CONFIG_GLMARK2_GC_LANE_Z_MODE_AB)
+        /* before the arm's first scene compiles; the compile cache is keyed
+         * by the mode */
+        const int knob_value = arm == 0 ? 0 : CONFIG_GLMARK2_GC_LANE_Z_MODE;
+        (void)gc_debug_set_lane_z_literals(knob_value);
+#define GLMARK2_AB_KNOB "gc_debug_set_lane_z_literals"
 #else
-        gc_debug_set_tiled_rt(arm);
+        const int knob_value = arm;
+        gc_debug_set_tiled_rt(knob_value);
 #define GLMARK2_AB_KNOB "gc_debug_set_tiled_rt"
 #endif
         /* the knob line of the arm; worded apart from the single-arm image's
@@ -2014,7 +2033,7 @@ int run()
          * knob's name in it tells tools which knob the arms switch */
         printk("glmark2: arm=%s: " GLMARK2_AB_KNOB "(%d) (one boot, both arms; a measurement, "
                "not a score)\n",
-               arm == 0 ? "off" : "on", arm);
+               arm == 0 ? "off" : "on", knob_value);
 #endif
         RecordingLoop loop(canvas, list, page.asked ? page.first : 0u, outs[arm]);
         while (loop.step()) {

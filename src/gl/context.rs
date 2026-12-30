@@ -793,9 +793,12 @@ pub unsafe extern "C" fn gl_program_free_uniforms(p: *mut GlProgram) {
     }
 }
 
-/// A colour renderbuffer owns linear RGBA8888 storage like a texture;
-/// depth/stencil renderbuffers own nothing here (the backend keeps a
+/// A colour renderbuffer owns linear RGBA8888 storage like a texture; a
+/// depth/stencil renderbuffer owns nothing here (the backend keeps a
 /// depth/stencil buffer per renderbuffer pair, keyed by `GlesDraw::ds_id`).
+/// Where the back end owns the layout (`framebuffer::rb_owned_layout`: the
+/// GC7000's single-sampled renderbuffers) either kind owns storage in that
+/// layout, a depth/stencil one a D24S8 image the draws use in place.
 #[repr(C)]
 pub struct GlRenderbuffer {
     /// The name is taken (glGenRenderbuffers or a first bind).

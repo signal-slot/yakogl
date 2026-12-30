@@ -76,13 +76,14 @@ run_kexec() {
 # kexec_wait_back T0: after a crash-route jump at T0, Linux again: ping lost,
 # ping back, ssh back (cap 1500 s: the image's watchdog cap is 600 s). Sets
 # KW_LOST, KW_PB and KW_SB, seconds after T0 (empty: it never happened), and
-# writes the run's lost and timeline facts.
+# writes the run's lost and timeline facts. On x2 "ssh back" is x2_back
+# (tools/board/x2.sh): the sessions that read the record worked on the new boot;
+# it sets KW_REC and KW_FAIL.
 kexec_wait_back() {
-    local t0=$1 t ip=${BOARD_HOST#*@} bid noping= wmax=1500 plim=10 tries=0 tmax= pkill=()
-    # x2: the limits come from the environment (X2_WAIT_BACK_MAX, X2_PROBE_TIMEOUT),
-    # the tries are counted too (X2_WAIT_BACK_TRIES), and a probe that ignores
-    # TERM is killed 5 s later
-    if [ "$BOARD" = x2 ]; then wmax=${X2_WAIT_BACK_MAX:-1500}; plim=${X2_PROBE_TIMEOUT:-10}; tmax=${X2_WAIT_BACK_TRIES:-1000}; pkill=(-k 5); fi
+    local t0=$1 t ip=${BOARD_HOST#*@} noping= wmax=1500 tries=0 tmax=
+    # x2: the limit comes from the environment (X2_WAIT_BACK_MAX) and the tries
+    # are counted too (X2_WAIT_BACK_TRIES)
+    if [ "$BOARD" = x2 ]; then wmax=${X2_WAIT_BACK_MAX:-1500}; tmax=${X2_WAIT_BACK_TRIES:-1000}; fi
     KW_LOST=; KW_PB=; KW_SB=
     while :; do
         t=$(($(date +%s) - t0))
@@ -93,24 +94,22 @@ kexec_wait_back() {
         fi
         if ping -c1 -W1 "$ip" > /dev/null 2>&1; then
             [ -n "$KW_LOST" ] && [ -z "$KW_PB" ] && KW_PB=$t
-            if [ -n "$KW_PB" ] && timeout "${pkill[@]}" "$plim" ssh -o BatchMode=yes -o ConnectTimeout=5 "$BOARD_HOST" true < /dev/null 2>/dev/null; then
+            if [ "$BOARD" != x2 ] && [ -n "$KW_PB" ] && timeout 10 ssh -o BatchMode=yes -o ConnectTimeout=5 "$BOARD_HOST" true < /dev/null 2>/dev/null; then
                 KW_SB=$t
                 break
             fi
         else
             [ -z "$KW_LOST" ] && KW_LOST=$t
-            # x2: a task machine that reaches the board through a forwarded
-            # ssh port cannot ping it; while no ping came back, a boot_id
-            # other than the one read before the jump (BOOT0) over ssh is the
-            # return: "ping n/a" in the timeline, unless a ping now answers too
-            if [ "$BOARD" = x2 ] && [ -z "$KW_PB" ]; then
-                bid=$(timeout "${pkill[@]}" "$plim" ssh "${SSH_OPTS[@]}" -o ConnectTimeout=5 "$BOARD_HOST" 'cat /proc/sys/kernel/random/boot_id' < /dev/null 2>/dev/null) || bid=
-                if [ -n "$bid" ] && [ "$bid" != "$BOOT0" ]; then
-                    KW_SB=$t
-                    if ping -c1 -W1 "$ip" > /dev/null 2>&1; then KW_PB=$t; else noping=1; fi
-                    break
-                fi
+        fi
+        # x2: a task machine that reaches the board through a forwarded ssh port
+        # cannot ping it, so the return never depends on a ping: "ping n/a" in
+        # the timeline when none came back, unless one answers now
+        if [ "$BOARD" = x2 ] && [ -n "$KW_LOST" ] && x2_back; then
+            KW_SB=$(($(date +%s) - t0))
+            if [ -z "$KW_PB" ]; then
+                if ping -c1 -W1 "$ip" > /dev/null 2>&1; then KW_PB=$KW_SB; else noping=1; fi
             fi
+            break
         fi
         sleep 2
     done

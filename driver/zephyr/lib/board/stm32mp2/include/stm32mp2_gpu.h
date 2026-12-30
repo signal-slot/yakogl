@@ -146,11 +146,16 @@ _Static_assert(sizeof(struct yd_mp2_gpu_fw) == 64, "struct yd_mp2_gpu_fw is the 
  * step 1, a 0x101, b the channel). */
 int32_t yd_mp2_gpu_power_on(const struct yd_mp2_gpu *g, struct yd_mp2_gpu_up *out);
 
-/* yd_mp2_gpu_power_on with the performance level `level_khz` set before the
+/* yd_mp2_gpu_power_on with the performance level `level` set before the
  * power domain is switched on (OP-TEE refuses a change while the supply is
- * on); 0 sets the level found, as yd_mp2_gpu_power_on does. */
-int32_t yd_mp2_gpu_power_on_level(const struct yd_mp2_gpu *g, uint32_t level_khz,
+ * on); 0 sets the level found, as yd_mp2_gpu_power_on does. `level` is the
+ * firmware's value, as yd_mp2_gpu_levels lists it: Hz on the DK. */
+int32_t yd_mp2_gpu_power_on_level(const struct yd_mp2_gpu *g, uint32_t level,
 				  struct yd_mp2_gpu_up *out);
+
+/* The level for a frequency in kHz (CONFIG_YAKOGL_STM32MP2_GPU_LEVEL_KHZ):
+ * khz * 1000, saturating; 0 stays 0. */
+uint32_t yd_mp2_gpu_level_of_khz(uint32_t khz);
 
 /* What the firmware holds for the GPU, changing nothing: OP-TEE opened on
  * the channel, then read-only SCMI (POWER_STATE_GET of domain 0;

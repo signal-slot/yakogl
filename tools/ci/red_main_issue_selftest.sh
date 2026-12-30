@@ -25,11 +25,13 @@
 #               at main-watch's newer green run, not at the gate's
 #   two-rows    two failed rows (one with warnings) both named; the FAIL lines
 #               of a check.sh run inside a row's output are not rows
+# and both workflows (gate.yml, main-watch.yml) start the red-main job on the
+# check job's result, failure or cancelled
 # No case may mention anyone: every `@` in a body or title is defused.
 set -u
 cd "$(dirname "$0")/../.." || exit 2
 out=$(python3 -I - "$PWD" <<'EOF'
-import importlib.util, json, os, sys, tempfile
+import importlib.util, json, os, re, sys, tempfile
 root = sys.argv[1]
 spec = importlib.util.spec_from_file_location("red_main_issue", f"{root}/tools/ci/red_main_issue.py")
 m = importlib.util.module_from_spec(spec)
@@ -162,6 +164,17 @@ check("parse", t == "main red: step check: the project environment", f"title {t!
 
 import shutil
 shutil.rmtree(tmp)
+# both workflows' red-main jobs run on the check job's result: failure() and
+# cancelled() are both false after a job cut at its own timeout-minutes
+for wf in ("gate.yml", "main-watch.yml"):
+    text = open(f"{root}/.github/workflows/{wf}").read()
+    job = re.search(r"^  red-main:\n((?:    .*\n|\n)+)", text, re.M)
+    cond = re.search(r"^    if: (.*)$", job.group(1), re.M) if job else None
+    cond = cond.group(1) if cond else ""
+    check(wf, cond.startswith("always() && "), f"red-main's condition does not start with always(): {cond!r}")
+    for result in ("failure", "cancelled"):
+        check(wf, f"needs.check.result == '{result}'" in cond, f"red-main's condition does not test needs.check.result for {result}: {cond!r}")
+
 check("cases", {"cancelled", "green", "main-watch", "no-issue", "open-issue", "two-rows"} <= set(results), f"cases {sorted(results)}")
 print(f"red_main_issue_selftest: {checks} checks, {fails} failed")
 sys.exit(1 if fails else 0)

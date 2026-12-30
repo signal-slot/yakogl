@@ -705,7 +705,7 @@ check "x2 common dry run: GLMARK2_SRC" "-DGLMARK2_SRC=\$GLMARK2_SRC" "$out"
 check "x2 common dry run: the watchdog" "CONFIG_GC_BOARD_WDOG_SELF_ARM=y" "$out"
 check "x2 common dry run: the marker" "gc_wdog_arm: armed" "$out"
 check "x2 deqp still needs DEQP_STAGE1" "DEQP_STAGE1" "$(nd imx8mp deqp x2)"
-check "am62p gles3 still needs DEQP_WORK" "DEQP_WORK" "$(nd am62p gles3)"
+absent "am62p gles3 does not need DEQP_WORK (its gles3 stage 1 alone)" "DEQP_WORK" "$(nd am62p gles3)"
 out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh x2 gles3 2>&1); rc=$?
 [ "$rc" = 0 ] && ok "x2 gles3 dry run: rc 0" || bad "x2 gles3 dry run: rc=$rc: $out"
 check "x2 gles3 dry run: the build" "IMX8MP_BOARD=x2 tools/cts/imx8mp-deqp-build.sh --gles3 es3-" "$out"

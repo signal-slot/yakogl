@@ -529,10 +529,12 @@ Clippy lands on main unchecked, rows that a pull request's `--changed` did
 not reach run only on main, and a red run there must not wait for someone to
 look at the Actions page.
 
-1. `gate.yml`, job `red-main`: `needs: check`, `if: failure() &&
+1. `gate.yml`, job `red-main`: `needs: check`, `if: always() &&
+   (needs.check.result == 'failure' || needs.check.result == 'cancelled') &&
    github.event_name != 'pull_request' && github.ref == 'refs/heads/main'`.
-   It runs after any failed run on main: the nightly, a dispatch on main, a
-   later run on main's tip. A pull request's ref is `refs/pull/N/merge`, so
+   It runs after any run on main whose `check` job failed or was cancelled
+   (a job cut at its time limit is `cancelled`): the nightly, a dispatch on
+   main, a later run on main's tip. A pull request's ref is `refs/pull/N/merge`, so
    no pull request's run reaches it. It is a job of its own, not a step of
    `check`, because GitHub grants a token's permissions per job: `issues:
    write` (with `actions: read` and `contents: read`) is given to this job

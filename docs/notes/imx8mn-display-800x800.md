@@ -478,8 +478,9 @@ kernel) as "NXP", mainline v6.12.
   the ADV7535 port follows, still has it. The panel was dark on 3 lanes. Three
   lanes in sync-pulse mode from the start were not tried, so the board does not
   say that the part cannot do it.
-- **After a warm reboot from Linux the LCDIF still runs**; it is stopped before
-  it is programmed (`ip::elcdif`, rule 1).
+- **The LCDIF already runs when our image starts**; it is stopped before it is
+  programmed (`ip::elcdif`, rule 1). This was first put down to the Linux
+  before the warm reboot; the evidence points to U-Boot's video (4.9).
 - **An EDID read can fall into one of the panel's HPD drops** (section 1). It
   is read once HPD has been high for 100 ms, and retried.
 
@@ -516,6 +517,63 @@ the board's storage.
   `driver/rust/src/ip/edid/wsd034.rs` has CTA-861 byte 3 at `0x40`, and the
   board read `0x70`. The checksum differs to match. The detailed timings are
   the same.
+
+### 4.9 The cold start, 2026-12-29: DISPMIX's handshake needs the block control's bus [sources]
+
+**The failure.** From a cold start, on a boot chain whose U-Boot does not
+bring the display up, `imx8mn_display800` stopped with `failed at stage 2
+(errno -116)` in both runs
+(`tools/cts/log/2026-12-28-imx8mn-display-b5b51ed7/`). Stage 2 is the power-up
+of DISPMIX. At that U-Boot's prompt `GPC_PU_PWRHSK` read 0x00FFFFFF: the
+handshake request (bit 7) set, the acknowledge (bit 25) clear. A read of
+DISPLAY_BLK_CTRL (0x32E28000) there hung the board.
+
+**The cause.** `soc::imx8mn::display` waited for the ADB400 acknowledge before
+it set DISPLAY_BLK_CTRL's bus bit (bit 8 of `CLK_EN` and `SFT_RSTN`), and the
+acknowledge does not come without that bus clock:
+
+- Linux v6.12 `drivers/pmdomain/imx/gpcv2.c:384-395` has the wait commented
+  out: it "needs the BLK-CTL module BUS clk-en bit being set". The bits are set
+  by the block control's power-on notifier,
+  `drivers/pmdomain/imx/imx8m-blk-ctrl.c:594-617` (`CLK_EN`, `SFT_RSTN`, 5 us).
+- NXP's BL31 (`nxp-imx/imx-atf` at `0779f89a5`, the commit the board's BL31
+  names) `plat/imx/imx8m/imx8mn/gpc.c:61-87` waits for the power-up request to
+  clear, writes 0x100 to 0x32E28000 and 0x32E28004, then sets the handshake
+  request and polls the acknowledge.
+
+The failed runs did not say which of the two waits expired, so on the board
+this cause is an inference, not a measurement.
+
+**Why the earlier runs passed.** Each recorded run of 2026-12-27 started from NXP's
+U-Boot of 2026-06-02, which had printed `Video Link 0 (1920 x 1080)` through
+`lcdif@32e00000`, `dsi@32e10000` and `adv7535@3d` some 20 s before our image
+started (`2026-12-27-imx8mn-display-9310851d/console.txt`,
+`2026-12-27-imx8mn-panelmode-a1dc8b63/console.txt`). DISPMIX was up and its bus
+clock on. The LCDIF that ran at our image's entry (`elcdif: running at entry,
+stopping it`) is then most likely that U-Boot's too, not the one of the Linux
+before the reboot: SPL and U-Boot ran in between. No register was read between
+the two to prove it.
+
+**The fix.** `gpc::power_up` maps the domain, sends the request and waits until
+it clears, clears `PCR`, waits 5 us, sets the handshake request, releases the
+bus (`disp_clk::bus_release`: `CLK_EN` bit 8, `SFT_RSTN` bit 8, 5 us, Linux's
+order; BL31 has the two writes the other way round) and only then polls the
+acknowledge. The bounds of both waits are unchanged (1 ms). The block control
+is not accessed before the request has cleared. A wait that expires prints one
+line with the GPC's registers, and does not read the block control:
+
+```
+display: dispmix power-up request not cleared in 1000 us: MAPPING .. PUP_REQ .. PWRHSK .. PGC_CTRL ..
+display: dispmix handshake not acknowledged in 1000 us: MAPPING .. PUP_REQ .. PWRHSK .. PGC_CTRL ..
+```
+
+A warm start, with the domain already up, takes the same path; the bits it
+sets are set already. The host tests' register model now gives the acknowledge
+only with the request and both bus bits, and the old order fails against it
+(`a_cold_dispmix_is_acknowledged_only_with_both_bus_bits`).
+
+**Not yet run on the board.** Whether the cold start now passes stage 2 is for
+the next display session to see.
 
 ## 5. Our signal against NXP's Linux's for the same mode [sources]
 

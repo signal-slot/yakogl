@@ -17,10 +17,9 @@
 //!
 //! - [`LOWERED`]: the path compiles the program to Mesa's words, and the
 //!   product is byte-equal to the reference in every region.
-//! - [`REFUSED`]: the path refuses the program; the path and the product
-//!   give Mesa's words or a gap (`mali_ref::unlowered_change`; the
-//!   refusal text is printed, never compared), the product other words
-//!   only when marked Differs.
+//! - every other `deqp_snsy_*` reference: Mesa's words or a refusal as a
+//!   gap, on the path and in the product (`mali_ref::unlisted_changes`,
+//!   which prints it).
 //!
 //! ```text
 //! cargo test --no-default-features \
@@ -29,7 +28,6 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali", feature = "mali-shader-nir"))]
 use crate::mali_ref;
 
-use mali_ref::Product;
 use yakogl::shaderc::online::mali::snir::product;
 
 /// The refusal the light*omni / light*dir programs had: a parameter's read
@@ -53,19 +51,6 @@ const LOWERED: &[&str] = &[
     "deqp_snsy_qo_storage_parameter_precision",
     "deqp_snsy_qo_storage_precision",
 ];
-
-/// A program the path still refuses: its name, the path's refusal text
-/// when written (printed only), and what the product gives. No pair is
-/// refused now (the qo_* and light* pairs moved to LOWERED); kept for a
-/// pair the path refuses again.
-struct Refused {
-    name: &'static str,
-    path: &'static str,
-    product: Product,
-}
-
-/// The programs the path still refuses: none now.
-const REFUSED: &[Refused] = &[];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.
 fn program(vs: &str, fs: &str) -> Result<mali_ref::Pair, String> {
@@ -103,11 +88,6 @@ fn serial() -> yakogl::shaderc::online::store::Serial {
     yakogl::shaderc::online::store::test_lock()
 }
 
-/// Every reference of the file, the lowered and the refused.
-fn every_name() -> impl Iterator<Item = &'static str> {
-    LOWERED.iter().copied().chain(REFUSED.iter().map(|r| r.name))
-}
-
 #[test]
 fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
     let _one = serial();
@@ -123,17 +103,6 @@ fn each_lowered_pair_is_mesa_s_words_on_the_path_and_in_the_product() {
             Ok(d) => bad.push(format!("{name}: the product differs:\n  {}", d.join("\n  "))),
             Err(e) => bad.push(format!("{name}: the product refuses: {e}")),
         }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-#[test]
-fn each_refused_pair_is_mesa_s_words_or_a_gap() {
-    let _one = serial();
-    let mut bad = Vec::new();
-    for r in REFUSED {
-        bad.extend(mali_ref::unlowered_change(r.name, &mali_ref::outcome(r.name), r.product, r.path));
-        bad.extend(mali_ref::unlowered_change(r.name, &path_differences(r.name), Product::Equal, r.path));
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
@@ -154,18 +123,11 @@ fn no_lowered_reference_is_refused_at_the_site() {
     assert!(bad.is_empty(), "refused at the site:\n{}", bad.join("\n"));
 }
 
-/// The tables name every `deqp_snsy_*` reference on disk, once.
+/// A `deqp_snsy_*` reference that [`LOWERED`] does not name is Mesa's words
+/// or refused as a gap, on the path and in the product.
 #[test]
-fn the_tables_name_every_reference_once() {
-    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
-        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
-        .filter(|n| n.starts_with("deqp_snsy_"))
-        .collect();
-    on_disk.sort();
-    let mut named: Vec<String> = every_name().map(str::to_string).collect();
-    named.sort();
-    assert_eq!(named, on_disk, "LOWERED and REFUSED name each deqp_snsy_* reference once");
+fn each_unlisted_reference_is_mesa_s_words_or_a_gap() {
+    let _one = serial();
+    let bad = mali_ref::unlisted_changes("deqp_snsy_", LOWERED, &[], path_differences, mali_ref::outcome);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
