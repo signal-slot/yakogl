@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-mipmap-cube-seamless: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the X2 slices of 5b091df8 rows81-88 and 622b54b4 rows84-91 (measured on the Armadillo-X2).
+# Scope: the QualityWarning 'Low-quality method used' of texture.mipmap.cube.generate. The family id is historical: this is not a seamless-filtering matter. b7f131b85 (SEAMLESS_CUBE_MAP) is in both commits, the cube mipmap cases that filter linearly inside a level (basic and max_level with a linear min filter) pass in both slices and the warnings remain; dEQP's readback samples with NEAREST filters, where a seamless footprint changes nothing.
+# Cause (hardware reference, from the GLES2 cases of the same names on the i.MX8MP: docs/es2-cts-failures.md section C; tools/cts/imx8mn-gles2-families/qw-cube-generate-readback.txt): the GC7000UL texture unit reads one corner pixel of a level-3 face from a coarser level in dEQP's readback. The X2 GLES2 slices (tools/cts/log/2026-12-15-x2-es2-5b091df8, 2026-12-29-x2-gles2-0e958d2a) show the same names as the GLES3 ones.
+# Not traced: the coarser read itself (no record holds dEQP's per-face log), and no GLES3 run looked at the pixels.
+# issue: #24
+@commit 5b091df8 622b54b4
+dEQP-GLES3.functional.texture.mipmap.cube.generate.*	^Low-quality method used$
