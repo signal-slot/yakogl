@@ -346,7 +346,13 @@ enum Write {
     Copy,
 }
 
-const WRITES: [Write; 4] = [Write::SubData, Write::MapRange, Write::MapOes, Write::Copy];
+/// A report-es2 build leaves `Copy` out: glCopyBufferSubData and
+/// GL_COPY_READ_BUFFER are ES 3.0, so its ES 2.0 context refuses the target.
+const WRITES: &[Write] = if cfg!(feature = "report-es2") {
+    &[Write::SubData, Write::MapRange, Write::MapOes]
+} else {
+    &[Write::SubData, Write::MapRange, Write::MapOes, Write::Copy]
+};
 
 impl Write {
     fn apply(self, value: u8) {
@@ -392,7 +398,7 @@ impl Write {
 /// new ones.
 #[test]
 fn a_write_after_buffer_data_on_a_busy_buffer_does_not_move_it_again() {
-    for write in WRITES {
+    for &write in WRITES {
         let _g = context();
         let _s = Scene::new();
         draw();
