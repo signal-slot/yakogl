@@ -12,6 +12,39 @@
 //! Numbering defs and blocks, and the use-list order of a clone.
 
 use super::super::*;
+use crate::shaderc::online::arena::{AVec, Arena};
+
+/// The numbers a pass gives instructions while it runs (Mesa's
+/// `nir_instr::index`), by [`InstrId`]: a table in the shader's arena, which
+/// the pass gives back at its end. An instruction without a number, one made
+/// after the table included, reads 0.
+pub(in super::super) struct InstrNumbers<'a>(AVec<'a, u32>);
+
+impl<'a> InstrNumbers<'a> {
+    /// A table for the instructions `sh` has now, all 0.
+    pub(in super::super) fn new(sh: &Shader<'_, 'a>) -> Result<InstrNumbers<'a>, MaliError> {
+        let n = sh.instrs.len();
+        let mut t = AVec::with_capacity(sh.arena, n).map_err(oos)?;
+        for _ in 0..n {
+            t.push(sh.arena, 0).map_err(oos)?;
+        }
+        Ok(InstrNumbers(t))
+    }
+
+    pub(in super::super) fn get(&self, i: InstrId) -> u32 {
+        self.0.as_slice().get(i.ix()).copied().unwrap_or(0)
+    }
+
+    /// Number `i`, an instruction made before the table.
+    pub(in super::super) fn set(&mut self, i: InstrId, n: u32) {
+        self.0.as_mut_slice()[i.ix()] = n;
+    }
+
+    /// Give the table back to `a`, the arena of its shader.
+    pub(in super::super) fn release(self, a: &Arena<'a>) {
+        self.0.release(a);
+    }
+}
 
 impl<'r, 'a> Shader<'r, 'a> {
     /// `nir_index_ssa_defs` (nir.c:2205-2219): number the defs top to
@@ -127,5 +160,30 @@ impl<'r, 'a> Shader<'r, 'a> {
             }
             c = self.cf(c).next;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+    use std::vec;
+
+    use super::*;
+
+    /// An instruction made while a pass's numbers are in use reads 0, as
+    /// one without a number does, and the table goes back whole.
+    #[test]
+    fn an_instruction_made_after_the_table_reads_0() {
+        let mut buf = vec![0u8; 1 << 16];
+        let arena = Arena::new(&mut buf);
+        let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+        let (a, b) = (sh.instr_create(Kind::Undef).unwrap(), sh.instr_create(Kind::Undef).unwrap());
+        let held = arena.used();
+        let mut num = InstrNumbers::new(&sh).unwrap();
+        num.set(b, 7);
+        let late = sh.instr_create(Kind::Undef).unwrap();
+        assert_eq!([a, b, late].map(|i| num.get(i)), [0, 7, 0]);
+        num.release(&arena);
+        assert_eq!(arena.used(), held);
     }
 }

@@ -1077,6 +1077,10 @@ pub enum Kind {
 /// Its sources are a list from `first_src` ([`SrcCell`]'s `next_src`);
 /// the list's end is found by walking it (an instruction has a few
 /// sources, a phi one per predecessor).
+///
+/// `nir_instr::index` (nir.h:1004-1022) is not here: the few passes that
+/// number instructions keep the numbers in a table of their own while they
+/// run (`InstrNumbers`, shader/index.rs).
 #[derive(Clone, Copy, Debug)]
 pub struct Instr {
     pub block: BlockId,
@@ -1085,13 +1089,13 @@ pub struct Instr {
     linked: bool,
     pub pass_flags: u8,
     num_srcs: u16,
-    /// `nir_instr::index` (nir.h:1004-1022): a number a pass gives
-    /// (`nir_index_instrs`, or `nir_opt_move`'s own walk); 0 when made.
-    pub index: u32,
     pub kind: Kind,
     first_src: SrcId,
     pub def: DefId,
 }
+
+/* A translated shader has tens of thousands of them in the scratch arena. */
+const _: () = assert!(core::mem::size_of::<Instr>() <= 52);
 
 /// A `nir_block`. The predecessors are an ordered array, as Mesa's
 /// `util_dynarray` (`Shader::preds[preds_at..preds_at + num_preds]`).

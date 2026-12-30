@@ -20,3 +20,4 @@ mod uses;
 mod walk;
 
 pub use compact::{compact_linked, Rows};
+pub(super) use index::InstrNumbers;

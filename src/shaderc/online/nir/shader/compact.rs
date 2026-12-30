@@ -581,7 +581,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// ([`AVec::to_far_end`]) until [`Shader::instrs_from_far_end`]: there
     /// it grows in place, while the translation and the passes allocate
     /// after it, instead of leaving each old buffer behind when it doubles
-    /// (it is the translation's largest table, 56 bytes an instruction).
+    /// (it is the translation's largest table, 52 bytes an instruction).
     /// `false` when another vector of the arena
     /// holds the far end. [`Shader::compact`] packs the other tables and
     /// leaves this one where it is.

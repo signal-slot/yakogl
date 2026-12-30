@@ -46,6 +46,7 @@
 use super::super::MaliError;
 use super::nir_builder::src_as_const;
 use super::opt_loop::block_cf_tree_prev;
+use super::shader::InstrNumbers;
 use super::{
     divergence_analysis, fp, metadata, mode, Builder, Cursor, DefId, DerefType, InstrId, IoSemantics, Ix, Kind,
     NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage,
@@ -1195,8 +1196,9 @@ fn update_movable_flags(fs: &mut Shader, lk: &Linkage, i: InstrId) -> R<()> {
 
 /// `struct nir_use_dominance_state` (nir_use_dominance.c) over the one
 /// block: each instruction's immediate use post-dominator, by node index
-/// (`instr->index`), node 0 the dummy root.
+/// (`instr->index`, in `num`), node 0 the dummy root.
 struct UseDominance<'d> {
+    num: InstrNumbers<'d>,
     instr: &'d mut [InstrId],
     imm_dom: &'d mut [i32],
 }
@@ -1216,14 +1218,14 @@ impl UseDominance<'_> {
     }
 
     /// `nir_get_immediate_use_dominator` (:254-261): `NONE` for the root.
-    fn immediate(&self, sh: &Shader, i: InstrId) -> InstrId {
-        self.instr[self.imm_dom[sh.instr(i).index as usize] as usize]
+    fn immediate(&self, i: InstrId) -> InstrId {
+        self.instr[self.imm_dom[self.num.get(i) as usize] as usize]
     }
 
     /// `nir_instr_dominates_use` (:275-286).
-    fn dominates_use(&self, sh: &Shader, parent: InstrId, child: InstrId) -> bool {
-        let p = sh.instr(parent).index as usize;
-        let mut c = sh.instr(child).index as usize;
+    fn dominates_use(&self, parent: InstrId, child: InstrId) -> bool {
+        let p = self.num.get(parent) as usize;
+        let mut c = self.num.get(child) as usize;
         while p < c {
             c = self.imm_dom[c] as usize;
         }
@@ -1254,7 +1256,8 @@ fn calc_use_post_dominance<'d>(fs: &mut Shader<'_, 'd>) -> R<UseDominance<'d>> {
         *o = b;
         b = fs.block_cf_tree_next(b);
     }
-    let st = UseDominance {
+    let mut st = UseDominance {
+        num: InstrNumbers::new(fs)?,
         instr: fs.arena.alloc_filled(n, InstrId::NONE).map_err(oom)?,
         imm_dom: fs.arena.alloc_filled(n, -1i32).map_err(oom)?,
     };
@@ -1264,7 +1267,7 @@ fn calc_use_post_dominance<'d>(fs: &mut Shader<'_, 'd>) -> R<UseDominance<'d>> {
         let mut i = fs.block_last_instr(b);
         while !i.is_none() {
             st.instr[k] = i;
-            fs.instr_mut(i).index = k as u32;
+            st.num.set(i, k as u32);
             k += 1;
             i = fs.instr_prev(i);
         }
@@ -1297,7 +1300,7 @@ fn calc_use_post_dominance<'d>(fs: &mut Shader<'_, 'd>) -> R<UseDominance<'d>> {
                             update(&st, 0, &mut new);
                             break;
                         }
-                        super::Parent::Instr(u) => update(&st, fs.instr(u).index as usize, &mut new),
+                        super::Parent::Instr(u) => update(&st, st.num.get(u) as usize, &mut new),
                     }
                 }
             }
@@ -1681,7 +1684,7 @@ fn try_move_postdominator(
             return refuse("a slot loaded more than once");
         }
         let load = lk.slot[slot].loads.at[0];
-        if dom.dominates_use(fs, postdom, load) {
+        if dom.dominates_use(postdom, load) {
             lk.slot[slot].loads = List::EMPTY;
             remove_all_stores(vs, lk, slot);
             clear_slot_info_after_removal(lk, slot);
@@ -1698,7 +1701,7 @@ fn try_move_postdominator(
             }
             for &u in &uses[..nu] {
                 let super::Parent::Instr(ui) = fs.src_parent(u) else { continue };
-                if dom.dominates_use(fs, postdom, ui) {
+                if dom.dominates_use(postdom, ui) {
                     let (c, bs) = (fs.def(d).comps, fs.def(d).bits);
                     let mut b = Builder::at(fs, Cursor::BeforeInstr(ui));
                     let undef = b.undef(c, bs)?;
@@ -1764,11 +1767,12 @@ fn backward_inter_shader_code_motion(vs: &mut Shader, fs: &mut Shader, lk: &mut 
     /* 32-bit outputs, and 1-bit ones promoted to 32 */
     let supported = |bits: u8| bits == 32 || bits == 1;
     let dom = calc_use_post_dominance(fs)?;
+    let mut moved = false;
     for &(load_def, first_load) in &movable[..nm] {
         let mut iter = fs.def_instr(load_def);
         let mut movable_postdom = InstrId::NONE;
         loop {
-            iter = dom.immediate(fs, iter);
+            iter = dom.immediate(iter);
             if iter.is_none() {
                 break;
             }
@@ -1818,12 +1822,14 @@ fn backward_inter_shader_code_motion(vs: &mut Shader, fs: &mut Shader, lk: &mut 
         }
         if !movable_postdom.is_none() && fs.instr(movable_postdom).pass_flags & flag::POST_DOMINATOR_PROCESSED == 0 {
             if try_move_postdominator(vs, fs, lk, &dom, movable_postdom, load_def, first_load)? {
-                return Ok(true);
+                moved = true;
+                break;
             }
             fs.instr_mut(movable_postdom).pass_flags |= flag::POST_DOMINATOR_PROCESSED;
         }
     }
-    Ok(false)
+    dom.num.release(fs.arena);
+    Ok(moved)
 }
 
 // ---- compaction (:4838-5489) ----

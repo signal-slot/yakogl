@@ -28,12 +28,13 @@
 //! moved past what it already precedes (:59-60, :89).
 
 use super::opt_sink::{can_move_instr, check_options};
+use super::shader::InstrNumbers;
 use super::{metadata, BlockId, Cursor, InstrId, Kind, Parent, PassError, Shader};
 
 const PASS: &str = "nir_opt_move";
 
-/// `nir_opt_move_block` (:54-133).
-fn opt_move_block(sh: &mut Shader, block: BlockId, options: u32) -> Result<bool, PassError> {
+/// `nir_opt_move_block` (:54-133), its numbers in `num`.
+fn opt_move_block(sh: &mut Shader, num: &mut InstrNumbers, block: BlockId, options: u32) -> Result<bool, PassError> {
     let mut progress = false;
     /* nir_block_ends_in_jump (:58) */
     let last = sh.block_last_instr(block);
@@ -51,7 +52,7 @@ fn opt_move_block(sh: &mut Shader, block: BlockId, options: u32) -> Result<bool,
     let mut i = sh.block_last_instr(block);
     while !i.is_none() {
         let prev = sh.instr_prev(i);
-        sh.instr_mut(i).index = index;
+        num.set(i, index);
         index += 1;
 
         /* Moving past export_amd or begin_invocation_interlock (:72-80):
@@ -68,14 +69,14 @@ fn opt_move_block(sh: &mut Shader, block: BlockId, options: u32) -> Result<bool,
             if matches!(sh.instr(user).kind, Kind::Phi) || sh.instr(user).block != block {
                 continue;
             }
-            if first_user.is_none() || sh.instr(user).index > sh.instr(first_user).index {
+            if first_user.is_none() || num.get(user) > num.get(first_user) {
                 first_user = user;
             }
         }
 
         if !first_user.is_none() {
             /* Before the users of the same number, to keep their order. */
-            while sh.instr(sh.instr_prev(first_user)).index == sh.instr(first_user).index {
+            while num.get(sh.instr_prev(first_user)) == num.get(first_user) {
                 first_user = sh.instr_prev(first_user);
             }
             if sh.instr_prev(first_user) == i {
@@ -83,8 +84,7 @@ fn opt_move_block(sh: &mut Shader, block: BlockId, options: u32) -> Result<bool,
                 continue;
             }
             sh.exec_node_move(Cursor::BeforeInstr(first_user), i)?;
-            let k = sh.instr(first_user).index;
-            sh.instr_mut(i).index = k;
+            num.set(i, num.get(first_user));
             progress = true;
             i = prev;
             continue;
@@ -100,7 +100,7 @@ fn opt_move_block(sh: &mut Shader, block: BlockId, options: u32) -> Result<bool,
             continue;
         }
         sh.exec_node_move(Cursor::AfterBlock(block), i)?;
-        sh.instr_mut(i).index = 0;
+        num.set(i, 0);
         last_instr = i;
         progress = true;
         i = prev;
@@ -119,12 +119,14 @@ pub fn opt_move(sh: &mut Shader, options: u32) -> Result<bool, PassError> {
         }
         block = sh.block_cf_tree_next(block);
     }
+    let mut num = InstrNumbers::new(sh)?;
     let mut progress = false;
     let mut block = sh.start_block();
     while !block.is_none() {
-        progress |= opt_move_block(sh, block, options)?;
+        progress |= opt_move_block(sh, &mut num, block, options)?;
         block = sh.block_cf_tree_next(block);
     }
+    num.release(sh.arena);
     if progress {
         sh.progress(true, metadata::CONTROL_FLOW | metadata::LIVE_DEFS);
     } else {

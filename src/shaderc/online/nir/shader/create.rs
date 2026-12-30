@@ -117,7 +117,6 @@ impl<'r, 'a> Shader<'r, 'a> {
             linked: false,
             pass_flags: 0,
             num_srcs: 0,
-            index: 0,
             kind,
             first_src: SrcId::NONE,
             def: DefId::NONE,
