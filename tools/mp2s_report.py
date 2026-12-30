@@ -3,11 +3,24 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """Report builder for a STM32MP257F-DK standalone board record (plan #362).
 
-    python3 -I tools/mp2s_report.py RECORD_DIR
+    python3 -I tools/mp2s_report.py [--image NAME] [--count 1-9] RECORD_DIR
 
 RECORD_DIR is records/stm32mp257f-dk/<stamp>-standalone-...-<sha8>/ (the
 name shape of tools/board.sh's record directories, <date>-<time>-<name>-
-<sha8>). The report goes to stdout as Markdown:
+<sha8>).
+
+The image name and the boot count N of `default <image> N` come from the
+record:
+  count: "mp2s_left=N" of env-default.txt, "default set for N boots" of
+      default.txt (the runner's output), "VERDICT: PASS N image boot(s)" of
+      a verdict file; those that are there must agree;
+  image: a console log's banner of an image known to this tool (mp2_hello's;
+      tools/mp2s_session.sh writes no image name into its record).
+--image / --count give what the record does not hold. With one of the two in
+neither place, or an option that contradicts the record, the tool writes no
+report: it does not guess.
+
+The report goes to stdout as Markdown:
 
   (a) the record name and the commit sha8 taken from it;
   (b) the verdict lines of every *verdict*.txt and *.verdict file: each line
@@ -20,8 +33,8 @@ name shape of tools/board.sh's record directories, <date>-<time>-<name>-
       number, read from the record's console log: console.log (the stamped
       log of mp2s_console_watch.py) when it holds an "mp2s:" line, else the
       first *.log that does. The login prompt is looked for in that log
-      first, then in the others (raw.log). "boots left 1", "boots left 0" and
-      the login prompt are required;
+      first, then in the others (raw.log). "boots left N-1" down to "boots
+      left 0" and the login prompt are required;
   (d) the sha256 comparison of the stock boot files from a before / after
       pair (sha256sum format: boot-before.txt / boot-after.txt, the names of
       the note's step 2 and 7, or *manifest-before* / *manifest-after*) or
@@ -41,8 +54,10 @@ environment are replaced with <redacted>; the report's last line counts the
 replacements.
 
 Exit: 0 for a complete record (also when it shows a failure: the verdict is
-in the text), 3 when a part is missing (each printed as "missing: <what>"),
-64 for a usage error.
+in the text), 3 when a part is missing (each printed as "missing: <what>";
+for the image name or the count, or record files that disagree about the
+count, a message on stderr and no report), 64 for a usage error (also an
+option that contradicts the record).
 """
 import glob
 import ipaddress
@@ -56,6 +71,15 @@ CONSOLE_GLOBS = ("console.log", "*.log")
 MANIFEST_BEFORE_GLOBS = ("boot-before*", "*manifest-before*")
 MANIFEST_AFTER_GLOBS = ("boot-after*", "*manifest-after*")
 MANIFEST_DIFF_GLOBS = ("*manifest*diff*",)
+# Where the record holds N of `default <image> N`.
+COUNT_SOURCES = (
+    (("env-default.txt",), re.compile(r"^mp2s_left=([1-9])$")),
+    (("default.txt",), re.compile(r"\bdefault set for ([1-9]) boots\b")),
+    (VERDICT_GLOBS, re.compile(r"^VERDICT: PASS ([1-9]) image boot\(s\)")),
+)
+# Console banners by which an image names itself.
+IMAGE_BANNERS = (("mp2_hello", re.compile(r"mp2_hello: stm32mp257f_dk, console")),)
+COUNT_WORDS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
 # Files the runner itself puts under /boot: not stock boot files.
 OWN_FILE_RX = re.compile(r"(^|/)yakogl/standalone(/|$)")
 # <stamp>-standalone[-...]-<sha8>
@@ -81,8 +105,7 @@ CONTRACT_RX = [
         r"SCRIPT FAILED: continuing\.\.\.",
     )
 ]
-LEFT1_RX = re.compile(r"mp2s: default \S+, boots left 1\b")
-LEFT0_RX = re.compile(r"mp2s: default \S+, boots left 0\b")
+LEFT_FMT = r"mp2s: default \S+, boots left %d\b"
 # A console line may carry mp2s_console_watch.py's "<unix time> " stamp.
 STAMP = r"(?:\d+(?:\.\d+)?\s+)?"
 LOGIN_RX = re.compile(r"^\s*" + STAMP + r"(\S+) login:")
@@ -103,7 +126,13 @@ FQDN_RX = re.compile(
 )
 ENV_SECRETS = ("BOARD_HOST", "BOARD_UART", "BOARD_SERIAL")
 
-USAGE = "usage: python3 -I tools/mp2s_report.py RECORD_DIR"
+USAGE = "usage: python3 -I tools/mp2s_report.py [--image NAME] [--count 1-9] RECORD_DIR"
+
+
+class Refused(Exception):
+    def __init__(self, message, rc):
+        super().__init__(message)
+        self.rc = rc
 
 
 class Redactor:
@@ -205,7 +234,43 @@ def diff_entries(path):
     return before, after
 
 
-def build(d, env):
+def record_count(d, option):
+    found = {}  # N -> the files that say it
+    for patterns, rx in COUNT_SOURCES:
+        for f in find(d, patterns):
+            for ln in read_lines(f):
+                m = rx.search(ln.strip())
+                if m:
+                    found.setdefault(int(m.group(1)), []).append(os.path.basename(f))
+    said = "; ".join("%d in %s" % (n, ", ".join(sorted(set(fs)))) for n, fs in sorted(found.items()))
+    if len(found) > 1:
+        raise Refused("the record's files disagree about the boot count: %s" % said, 3)
+    if option is not None and found and option not in found:
+        raise Refused("--count %d contradicts the record: %s" % (option, said), 64)
+    if option is None and not found:
+        raise Refused(
+            "the record does not hold the boot count (env-default.txt, default.txt or a "
+            "'VERDICT: PASS N image boot(s)' line): pass --count N", 3)
+    return option if option is not None else next(iter(found))
+
+
+def record_image(d, option):
+    lines = [ANSI_RX.sub("", ln) for f in find(d, CONSOLE_GLOBS) for ln in read_lines(f)]
+    found = [name for name, rx in IMAGE_BANNERS if any(rx.search(ln) for ln in lines)]
+    if len(found) > 1:
+        raise Refused("the console shows more than one image's banner: %s" % ", ".join(found), 3)
+    if option is not None and found and option != found[0]:
+        raise Refused("--image %s contradicts the console's banner of %s" % (option, found[0]), 64)
+    if option is None and not found:
+        raise Refused("the record does not name the image: pass --image NAME", 3)
+    return option if option is not None else found[0]
+
+
+def build(d, env, image=None, count=None):
+    count = record_count(d, count)
+    image = record_image(d, image)
+    left_labels = ["boots left %d" % k for k in range(count - 1, -1, -1)]
+    labels = left_labels + ["Linux login"]
     red = Redactor(env)
     missing = []
     out = []
@@ -275,7 +340,8 @@ def build(d, env):
         for x in logs:
             order.setdefault(rel(x), len(order))
         key = lambda h: (order[h[0]], h[1])  # noqa: E731
-        for label, rx in (("boots left 1", LEFT1_RX), ("boots left 0", LEFT0_RX)):
+        for k, label in zip(range(count - 1, -1, -1), left_labels):
+            rx = re.compile(LEFT_FMT % k)
             h = next((h for h in hits if rx.search(h[2])), None)
             if h:
                 pos[label] = h
@@ -287,13 +353,13 @@ def build(d, env):
             pos["Linux login"] = login
         for f, i, ln in sorted(hits + ([login] if login else []), key=key):
             out.append("- `%s:%d`: `%s`" % (f, i, red.line(ln.strip(), console=True)))
-        for label in ("boots left 1", "boots left 0", "Linux login"):
+        for label in labels:
             if label not in pos:
                 missing.append("console line '%s'" % label)
                 out.append("- missing: console line '%s'" % label)
-        if len(pos) == 3:
-            ordered = key(pos["boots left 1"]) < key(pos["boots left 0"]) < key(pos["Linux login"])
-            out.append("- order boots left 1, boots left 0, Linux login: %s" % ("yes" if ordered else "no"))
+        if len(pos) == len(labels):
+            ordered = all(key(pos[a]) < key(pos[b]) for a, b in zip(labels, labels[1:]))
+            out.append("- order %s: %s" % (", ".join(labels), "yes" if ordered else "no"))
     out.append("")
 
     # (d)
@@ -344,20 +410,20 @@ def build(d, env):
     problems = list(failed)
     if identical is False:
         problems.append("stock boot files differ: " + ", ".join("`%s`" % red.line(p) for p, _ in stock))
-    if len(pos) == 3 and not (
-        key(pos["boots left 1"]) < key(pos["boots left 0"]) < key(pos["Linux login"])
-    ):
+    if len(pos) == len(labels) and not ordered:
         problems.append("console lines out of order")
     met = not missing and not problems
     result = "met" if met else ("incomplete record" if missing else "not met")
     where = lambda k: "`%s:%d`" % pos[k][:2] if k in pos else "missing"  # noqa: E731
 
+    what = "`default %s %d`" % (red.line(image), count)
+    counted = "%s counted boot%s" % (COUNT_WORDS[count - 1], "" if count == 1 else "s")
     c1281 = [
-        "DK standalone boot (plan #362, board-run): `default mp2_hello 2` from the",
+        "DK standalone boot (plan #362, board-run): %s from the" % what,
         "DK's own microSD, record `%s` at commit `%s`." % (red.line(name), sha8 or "missing"),
         "",
-        "- console: `boots left 1` at %s, `boots left 0` at %s, OpenSTLinux login at %s"
-        % (where("boots left 1"), where("boots left 0"), where("Linux login")),
+        "- console: %s, OpenSTLinux login at %s"
+        % (", ".join("`%s` at %s" % (k, where(k)) for k in left_labels), where("Linux login")),
         "- stock boot files byte-identical: %s"
         % ({True: "yes", False: "no", None: "missing"}[identical]),
     ]
@@ -367,10 +433,10 @@ def build(d, env):
     c1281 += ["", "Result: %s." % result]
     c7 = [
         "Stage 5, STM32MP257F-DK: criterion 'a standalone boot from its own storage'",
-        "(docs/standalone-boot.md): %s. Record `%s` (commit `%s`) of `default mp2_hello 2`"
-        % (result, red.line(name), sha8 or "missing"),
-        "(two counted boots, then OpenSTLinux by itself); stock boot files byte-identical: %s."
-        % ({True: "yes", False: "no", None: "missing"}[identical]),
+        "(docs/standalone-boot.md): %s. Record `%s` (commit `%s`) of %s"
+        % (result, red.line(name), sha8 or "missing", what),
+        "(%s, then OpenSTLinux by itself); stock boot files byte-identical: %s."
+        % (counted, {True: "yes", False: "no", None: "missing"}[identical]),
         "Details in #1281.",
     ]
     out.append("## Draft comment for #1281 (not posted)")
@@ -388,19 +454,56 @@ def build(d, env):
     return text, (3 if missing else 0)
 
 
+def parse_args(args):
+    """(record dir, image or None, count or None); ValueError on a usage error."""
+    opts = {"--image": None, "--count": None}
+    dirs = []
+    it = iter(args)
+    for a in it:
+        key, eq, value = a.partition("=")
+        if key in opts:
+            if not eq:
+                value = next(it, "")
+            if not value or opts[key] is not None:
+                raise ValueError("%s takes one value, once" % key)
+            opts[key] = value
+        elif a.startswith("-"):
+            raise ValueError("unknown option %s" % a)
+        else:
+            dirs.append(a)
+    if len(dirs) != 1:
+        raise ValueError("")
+    count = opts["--count"]
+    if count is not None:
+        if count not in [str(n) for n in range(1, 10)]:
+            raise ValueError("--count is 1 to 9")
+        count = int(count)
+    image = opts["--image"]
+    if image is not None and (not image.isprintable() or "`" in image):
+        raise ValueError("--image is one line without a backquote")
+    return dirs[0], image, count
+
+
 def main(argv):
     if len(argv) == 2 and argv[1] in ("-h", "--help"):
         print(USAGE)
         return 0
-    if len(argv) != 2:
+    try:
+        d, image, count = parse_args(argv[1:])
+    except ValueError as e:
+        if str(e):
+            print("mp2s_report: %s" % e, file=sys.stderr)
         print(USAGE, file=sys.stderr)
         return 64
-    d = argv[1]
     if not os.path.isdir(d):
         print("mp2s_report: not a directory: %s" % d, file=sys.stderr)
         print(USAGE, file=sys.stderr)
         return 64
-    text, rc = build(d, os.environ)
+    try:
+        text, rc = build(d, os.environ, image, count)
+    except Refused as e:
+        print("mp2s_report: %s" % Redactor(os.environ).line(str(e)), file=sys.stderr)
+        return e.rc
     sys.stdout.write(text)
     return rc
 

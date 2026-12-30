@@ -23,6 +23,10 @@
 #     BOARD_HOST value in the record -> every one replaced with <redacted>,
 #     no address left in the output, the count printed;
 #   - no console log, no verdict file, a name without a sha8 -> exit 3;
+#   - another image and count (3 boots): the count from env-default.txt, from
+#     default.txt or from --count, the image from --image; both draft comments
+#     name them; "boots left 2" gone -> exit 3; neither in the record nor
+#     given -> exit 3 and no report; a contradicting option -> exit 64;
 #   - usage errors -> exit 64.
 #
 # A tools/check.sh row for this selftest waits for plan #341, so it is run
@@ -73,7 +77,7 @@ mkrec() {
 	1763200002 mp2s: default /yakogl/standalone/default.bin, boots left 1
 	1763200003 mp2s: loaded 1a2b0 bytes at 0xa0000000, RAM footprint 0x22000 of the 0x10000000-byte window
 	1763200004 mp2s: go 0xa0000000
-	1763200005 *** Booting Zephyr OS build v4.1.0 ***
+	1763200005 mp2_hello: stm32mp257f_dk, console usart2 at 115200 baud
 	1763200040 NOTICE:  BL2: v2.10-stm32mp2-r1.0
 	1763200041 mp2s: default /yakogl/standalone/default.bin, boots left 0
 	1763200042 mp2s: go 0xa0000000
@@ -85,6 +89,7 @@ mkrec() {
 	printf '%s  ./st-boot.scr.uimg\n%s  ./mmc0_extlinux/extlinux.conf\n%s  ./yakogl/standalone/boot.scr.uimg\n' \
 		"$H1" "$H2" "$H3" >"$1/boot-manifest-before.txt"
 	cp "$1/boot-manifest-before.txt" "$1/boot-manifest-after.txt"
+	echo 'mp2s_left=2' >"$1/env-default.txt"
 }
 
 R=$T/records/stm32mp257f-dk
@@ -109,6 +114,9 @@ has complete '## Draft comment for #1281 (not posted)'
 has complete '## Draft comment for #7 (not posted)'
 has complete '> Result: met.'
 has complete "criterion 'a standalone boot from its own storage'"
+has complete '`default mp2_hello 2`'
+has complete '> - console: `boots left 1` at `console.log:3`, `boots left 0` at `console.log:8`, OpenSTLinux login at `console.log:13`'
+has complete '(two counted boots, then OpenSTLinux by itself)'
 hasnt complete '^missing: |- missing: '
 hasnt complete 'stm32mp25-disco'
 has complete 'redactions: 1 '
@@ -211,7 +219,7 @@ has ip 'redactions: 9 '
 D=$T/nolog/20261116-1020-standalone-1556113d
 mkrec "$D"
 rm "$D/console.log"
-run nolog 3 "$D"
+run nolog 3 --image mp2_hello "$D"
 has nolog '- missing: console log (console.log, *.log)'
 D=$T/noverdict/20261116-1021-standalone-1556113d
 mkrec "$D"
@@ -228,7 +236,43 @@ mkrec "$D"
 run nosha 3 "$D"
 has nosha '- missing: commit sha8 in the record name'
 
+# another image, another count
+D=$T/other/20261116-1025-standalone-1556113d
+mkrec "$D"
+sed -i 's/mp2_hello: stm32mp257f_dk, console usart2 at 115200 baud/mp2: board: run over: PSCI SYSTEM_RESET at 900 ms/' "$D/console.log"
+sed -i '/boots left 1$/i 1763200001 mp2s: default /yakogl/standalone/default.bin, boots left 2' "$D/console.log"
+echo 'mp2s_left=3' >"$D/env-default.txt"
+run other 0 --image glmark2-es2 "$D"
+has other '`default glmark2-es2 3`'
+has other '(three counted boots, then OpenSTLinux by itself)'
+has other 'order boots left 2, boots left 1, boots left 0, Linux login: yes'
+has other '> - console: `boots left 2` at `console.log:3`, `boots left 1` at `console.log:4`, `boots left 0` at `console.log:9`'
+has other '> Result: met.'
+hasnt other 'mp2_hello'
+run other-noimage 3 "$D"
+hasnt other-noimage '.'
+if grep -qF 'pass --image' "$T/other-noimage.err"; then ok "other-noimage: says --image"; else bad "other-noimage: no --image message"; fi
+run other-wrongcount 64 --image glmark2-es2 --count 2 "$D"
+rm "$D/env-default.txt"
+run other-nocount 3 --image glmark2-es2 "$D"
+hasnt other-nocount '.'
+if grep -qF 'pass --count' "$T/other-nocount.err"; then ok "other-nocount: says --count"; else bad "other-nocount: no --count message"; fi
+run other-optcount 0 --image=glmark2-es2 --count=3 "$D"
+has other-optcount '`default glmark2-es2 3`'
+echo 'board-stm32mp2-standalone.sh stm32mp257f-dk: default set for 3 boots; nothing was rebooted.' >"$D/default.txt"
+run other-runner 0 --image glmark2-es2 "$D"
+has other-runner '`default glmark2-es2 3`'
+echo 'mp2s_left=2' >"$D/env-default.txt"
+run other-disagree 3 --image glmark2-es2 "$D"
+rm "$D/env-default.txt"
+sed -i '/boots left 2$/d' "$D/console.log"
+run other-noleft2 3 --image glmark2-es2 "$D"
+has other-noleft2 "- missing: console line 'boots left 2'"
+has other-noleft2 'Result: incomplete record.'
+run banner-contradicted 64 --image glmark2-es2 "$R/$NAME"
+
 # usage
+run usage-count 64 --count 0 "$R/$NAME"
 run usage-none 64
 run usage-two 64 "$R/$NAME" "$R/$NAME"
 run usage-notdir 64 "$T/does-not-exist"
