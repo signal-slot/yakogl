@@ -1157,6 +1157,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// `base` (the declaration's name and precision).
     pub(super) fn matrix_local_var(&mut self, x: MatLocal) -> Result<VarId, PassError> {
         if let Some(&v) = self.locals.get(x.base).filter(|v| !v.is_none()) {
+            /* it gave its place away (user_calls.rs `close_piece`) */
+            if v == super::GAVE {
+                self.b.sh.reopen();
+                return Err(super::REOPENED);
+            }
             return Ok(v);
         }
         let d = self.m.locals[x.base];

@@ -273,6 +273,10 @@ impl<'r, 'a> Shader<'r, 'a> {
             return Ok(());
         }
         let Numbers { mut of, .. } = core::mem::replace(&mut self.numbers, Numbers::closed());
+        /* the places without a variable (lower_vars_to_ssa.rs
+         * `give_slots`), whose entries are above every number: they come
+         * last, and leave the table below */
+        let live = of.iter().filter(|&&x| x < lower_vars_to_ssa::FREE_SLOT).count();
         /* a piece left open (a call whose end the walk did not meet) has
          * no numbers to compare with any more */
         self.piece.lo = u32::MAX;
@@ -321,6 +325,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             // SAFETY: the latest allocation, which nothing refers to.
             unsafe { a.give_back(by) };
         }
+        self.vars.truncate(live);
         of.release(self.arena);
         Ok(())
     }
@@ -570,6 +575,10 @@ impl<'r, 'a> Shader<'r, 'a> {
         if v.mode == mode::FUNCTION_TEMP && v.driver_location == lower_vars_to_ssa::CLOSED {
             self.piece.reopened = true;
         }
+        /* nor is a place that has no variable (`give_slots`) */
+        if self.var_slot_free(var) {
+            self.piece.reopened = true;
+        }
         let i = self.instr_create(Kind::Deref(Deref { deref_type: DerefType::Var, modes: v.mode, var, ty: v.ty }))?;
         /* nir_build_deref_var: the pointer's size is the shader's (32 for
          * function temporaries in GL), one component. */
@@ -674,6 +683,11 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// `nir_variable_create` (a shader variable, or with `FUNCTION_TEMP`
     /// `nir_local_variable_create`): added at the end of its list.
     pub fn var_create(&mut self, var: Var<'a>) -> Result<VarId, MaliError> {
+        /* a function temporary of a translation takes the lowest place a
+         * lowered variable gave away (lower_vars_to_ssa.rs `give_slots`) */
+        if let Some(v) = self.var_in_free_slot(&var) {
+            return Ok(v);
+        }
         let v = VarId(self.vars.len() as u32);
         if self.numbers.open {
             /* first, so that a number without its variable is the last

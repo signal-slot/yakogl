@@ -454,6 +454,37 @@ pub fn reopened(e: &PassError) -> bool {
     *e == REOPENED
 }
 
+/// In [`Tx::locals`]: the local's variable was lowered by its piece and
+/// gave its place in the shader's table to a later variable
+/// (user_calls.rs `Tx::close_piece`). Whoever reads the entry answers
+/// [`REOPENED`]: the walk names a variable that is no longer there.
+const GAVE: VarId = VarId(u32::MAX - 1);
+
+/// Host tests: how many translations asked to be made again without pieces
+/// on their own, [`REOPEN_ALL`]'s not counted
+/// (tests/mali_snir_arena_varslots.rs).
+#[cfg(any(test, feature = "host-test"))]
+pub static REOPENS: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// Host tests: every local a piece's variables hold is taken as the
+/// piece's call's own, whatever the module says of who names it
+/// (user_calls.rs `Pieces::owner`), so that a test has a local that is
+/// named after its variable gave its place away. No program is known to
+/// name one: the module's record is what keeps a local named later out of
+/// its piece (tests/mali_snir_arena_varslots.rs).
+#[cfg(any(test, feature = "host-test"))]
+pub static OWN_ALL: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Host tests: of the last translation of each stage (the vertex shader's,
+/// the fragment shader's) that ended, the places its variable table had
+/// when the walk ended and the variables the walk made. A variable a piece
+/// lowered gives its place to a later one (lower_vars_to_ssa.rs
+/// `give_slots`), so the first is the smaller
+/// (tests/mali_snir_arena_varslots.rs).
+#[cfg(any(test, feature = "host-test"))]
+pub static VAR_SLOTS: [[core::sync::atomic::AtomicUsize; 2]; 2] =
+    [const { [const { core::sync::atomic::AtomicUsize::new(0) }; 2] }; 2];
+
 /// Host tests: every translation with pieces asks to be made again
 /// without ([`reopened`]), so that a test compiles a program by that way
 /// (tests/mali_snir_arena_ssa.rs). No program is known to take it.
@@ -648,7 +679,15 @@ fn translate<'r, 'a>(
     let again = pieces && REOPEN_ALL.load(core::sync::atomic::Ordering::Relaxed);
     #[cfg(not(any(test, feature = "host-test")))]
     let again = false;
-    if sh.reopened() || again {
+    /* the walk's own request too (a local whose variable gave its place
+     * away, [`GAVE`]): the instruction table goes back whichever way the
+     * request came, or the translation made next finds the far end held */
+    let asked = sh.reopened() || walked.as_ref().is_err_and(reopened);
+    if asked || again {
+        #[cfg(any(test, feature = "host-test"))]
+        if asked {
+            REOPENS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        }
         /* the far end goes back with the shader nothing reads */
         sh.drop_instrs();
         return Err(REOPENED);
@@ -894,6 +933,12 @@ fn translate_into<'r, 'a>(
          * selects, return values and flags): the variables go to the
          * order they were made in, and their creation numbers are
          * dropped */
+        #[cfg(any(test, feature = "host-test"))]
+        for (to, x) in
+            VAR_SLOTS[usize::from(m.stage == SHC_STAGE_FRAGMENT)].iter().zip([b.sh.num_vars(), b.sh.next_var_number()])
+        {
+            to.store(x as usize, core::sync::atomic::Ordering::Relaxed);
+        }
         b.sh.vars_to_creation_order()?;
     }
     Ok(())

@@ -2721,7 +2721,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
          * says when it was made (its place in the table does not) */
         pieces.left.truncate(0);
         for (l, v) in self.locals.iter().enumerate() {
-            if v.is_none() {
+            if v.is_none() || *v == super::GAVE {
                 continue;
             }
             let n = self.b.sh.var_number(*v);
@@ -2729,6 +2729,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 continue;
             }
             let own = pieces.owner.get(l) == Some(&call);
+            #[cfg(any(test, feature = "host-test"))]
+            let own = own || super::OWN_ALL.load(core::sync::atomic::Ordering::Relaxed);
             let listed = if (body.0..body.1).contains(&n) {
                 !own
             } else {
@@ -2762,7 +2764,61 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 true
             },
             &mut pieces.room,
-        )
+        )?;
+        self.give_slots(lo)
+    }
+
+    /// The variables the piece just closed lowered and no longer names
+    /// (`lower_closed`'s table, by creation number from `lo`; empty for a
+    /// piece that lowered nothing) give their places in the shader's
+    /// table to the variables made next (lower_vars_to_ssa.rs
+    /// `give_slots`): of uniform_api.random.23's six thousand variables,
+    /// nine in ten are a finished call's.
+    ///
+    /// A place given away has another variable later, so nothing here may
+    /// name it by its place any more. A local's entry is marked
+    /// ([`super::GAVE`]): whoever reads it asks for the translation again
+    /// without pieces, as a `deref_var` of a lowered variable does. A
+    /// variable one of the walk's other tables names keeps its place:
+    /// their readers look no mark up, and they are few.
+    fn give_slots(&mut self, lo: u32) -> Result<(), PassError> {
+        let room = self.pieces.room.as_mut_slice();
+        if room.iter().all(|c| c.unnamed().is_none()) {
+            return Ok(());
+        }
+        let sh = &mut *self.b.sh;
+        let mut keep = |v: VarId| {
+            if v.is_none() {
+                return;
+            }
+            let at = sh.var_number(v).checked_sub(lo).map(|k| k as usize);
+            if let Some(c) = at.and_then(|k| room.get_mut(k)) {
+                c.keep();
+            }
+        };
+        self.flat.rows().iter().for_each(|r| keep(r.1));
+        self.consts.as_slice().iter().for_each(|c| keep(c.var));
+        self.record_ctors.as_slice().iter().for_each(|r| keep(r.1));
+        self.mat_consts.as_slice().iter().for_each(|r| keep(r.0));
+        self.param_mat_consts.as_slice().iter().for_each(|r| keep(r.0));
+        self.selected.as_slice().iter().for_each(|r| keep(r.1));
+        self.retvals.as_slice().iter().for_each(|r| keep(r.1));
+        self.flags.as_slice().iter().for_each(|&v| keep(v));
+        self.ret_flags.as_slice().iter().for_each(|&v| keep(v));
+        for v in self.uniforms.iter().chain(self.inputs.iter()).chain(self.outputs.iter()) {
+            keep(*v);
+        }
+        for v in self.locals.iter_mut() {
+            if v.is_none() || *v == super::GAVE {
+                continue;
+            }
+            let at = sh.var_number(*v).checked_sub(lo).map(|k| k as usize);
+            if at.and_then(|k| room.get(k)).is_some_and(|c| c.unnamed().is_some()) {
+                *v = super::GAVE;
+            }
+        }
+        super::super::lower_vars_to_ssa::give_slots(sh, room);
+        Ok(())
     }
 
     /// `nir_store_var(return, nir_imm_bool(b))` of the innermost body's

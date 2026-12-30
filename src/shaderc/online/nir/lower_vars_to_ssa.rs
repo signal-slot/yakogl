@@ -815,13 +815,120 @@ pub struct Closing {
     /// Where the variable lies in the shader's table, once a `deref_var`
     /// of it is met: the table is by creation number.
     var: VarId,
+    /// The `deref_var`s of it the piece has.
+    derefs: u32,
 }
 
 /// [`Closing::state`]: no `deref_var` met; lowered by the piece; left to
-/// the whole pass.
+/// the whole pass; lowered, and no `deref_var` names it any more.
 const UNMET: u8 = 0;
 const LOWERED: u8 = 1;
 const LEFT: u8 = 2;
+const UNNAMED: u8 = 3;
+
+impl Closing {
+    /// The variable, when the piece lowered it and took every `deref_var`
+    /// of it out: nothing in the shader names it, and its place in the
+    /// table can serve another variable ([`give_slots`]).
+    pub fn unnamed(&self) -> Option<VarId> {
+        (self.state == UNNAMED).then_some(self.var)
+    }
+
+    /// The caller still holds the variable: it keeps its place.
+    pub fn keep(&mut self) {
+        if self.state == UNNAMED {
+            self.state = LOWERED;
+        }
+    }
+}
+
+/// In the creation numbers' table (`Numbers::of`) while a translation is
+/// open, the entry of a place in the variable table that has no variable:
+/// this bit and the next such place, in ascending order from
+/// `Numbers::free`; [`NO_SLOT`] ends the list. A creation number is below
+/// it.
+pub(super) const FREE_SLOT: u32 = 1 << 31;
+pub(super) const NO_SLOT: u32 = u32::MAX;
+
+/// The variables of a closed piece that nothing names any more
+/// ([`Closing::unnamed`], those the caller did not [`Closing::keep`]) give
+/// their places in the variable table to the function temporaries made
+/// next (`Shader::var_create`, lowest place first): each inlined call's
+/// parameters, locals and temporaries otherwise keep theirs until the
+/// translation ends, though the piece left nothing of them. On dEQP's
+/// uniform_api.random.23 nine in ten of the walk's variables are such.
+///
+/// The caller holds no [`VarId`] of them after this: one would name the
+/// variable made in its place. A place without a variable is taken out
+/// when the translation ends (`Shader::vars_to_creation_order`), and a
+/// `deref_var` of one asks for the translation again without pieces
+/// (`Shader::reopened`).
+pub fn give_slots(sh: &mut Shader, room: &[Closing]) {
+    if !sh.numbers.open {
+        return;
+    }
+    /* the link that names the place after `prev`: the list's head, or the
+     * entry of the free place `prev` */
+    let link = |sh: &Shader, prev: u32| if prev == NO_SLOT { sh.numbers.free } else { sh.numbers.of[prev as usize] };
+    /* the place linked last: a piece's variables mostly lie in ascending
+     * order, and the next one is then looked for from there */
+    let mut last = NO_SLOT;
+    for v in room {
+        let Some(var) = v.unnamed() else { continue };
+        let slot = var.0;
+        let mut prev = if last != NO_SLOT && last < slot { last } else { NO_SLOT };
+        let next = loop {
+            let next = link(sh, prev);
+            if next & !FREE_SLOT >= slot {
+                break next;
+            }
+            prev = next & !FREE_SLOT;
+        };
+        debug_assert!(next & !FREE_SLOT != slot, "a place is given once");
+        sh.numbers.of[slot as usize] = next;
+        if prev == NO_SLOT {
+            sh.numbers.free = FREE_SLOT | slot;
+        } else {
+            sh.numbers.of[prev as usize] = FREE_SLOT | slot;
+        }
+        /* no search by name or by mode finds it */
+        let gone = &mut sh.vars[slot as usize];
+        gone.mode = 0;
+        gone.name = "";
+        gone.driver_location = 0;
+        last = slot;
+    }
+}
+
+impl<'a> Shader<'_, 'a> {
+    /// A place [`give_slots`] freed, the lowest, for the function temporary
+    /// `var`, with the next creation number; None when there is none or
+    /// `var` is of another mode, and the variable goes to the table's end.
+    pub(super) fn var_in_free_slot(&mut self, var: &super::Var<'a>) -> Option<VarId> {
+        if !self.numbers.open || self.numbers.free == NO_SLOT || var.mode != mode::FUNCTION_TEMP {
+            return None;
+        }
+        let slot = (self.numbers.free & !FREE_SLOT) as usize;
+        self.numbers.free = self.numbers.of[slot];
+        self.numbers.of[slot] = self.numbers.next;
+        self.numbers.next += 1;
+        self.vars[slot] = *var;
+        Some(VarId(slot as u32))
+    }
+
+    /// Whether the place `v` has no variable ([`give_slots`]).
+    pub(super) fn var_slot_free(&self, v: VarId) -> bool {
+        self.numbers.open && self.numbers.of.get(v.ix()).is_some_and(|&n| n >= FREE_SLOT)
+    }
+
+    /// The translation holds a variable that gave its place away and is
+    /// about to name it: as a `deref_var` of a lowered variable
+    /// (`Shader::deref_var_create`), the translation is made again without
+    /// pieces (`Shader::reopened`).
+    pub(super) fn reopen(&mut self) {
+        self.piece.reopened = true;
+    }
+}
 
 /// The whole pass's work on the variables `[lo, hi)` of a closed piece of
 /// the translation (from_ir/user_calls.rs: an inlined call's body, whose
@@ -877,13 +984,22 @@ pub fn lower_closed<'a>(
 ) -> R<()> {
     let made = core::mem::replace(&mut sh.piece.lo, u32::MAX);
     debug_assert!(made == lo, "the piece was opened at its first variable");
+    /* first: the caller reads the table of this piece after every call,
+     * also of one that lowers nothing */
+    room.truncate(0);
     if hi <= lo || made != lo {
         return Ok(());
     }
-    room.truncate(0);
     room.reserve(sh.arena, (hi - lo) as usize).map_err(oos)?;
-    let unmet =
-        Closing { state: UNMET, cross: false, stores: 0, cur: DefId::NONE, cur_block: BlockId::NONE, var: VarId::NONE };
+    let unmet = Closing {
+        state: UNMET,
+        cross: false,
+        stores: 0,
+        cur: DefId::NONE,
+        cur_block: BlockId::NONE,
+        var: VarId::NONE,
+        derefs: 0,
+    };
     for _ in lo..hi {
         room.push(sh.arena, unmet).map_err(oos)?;
     }
@@ -922,6 +1038,7 @@ pub fn lower_closed<'a>(
                         derefs += 1;
                         let var = deref::deref(sh, i).var;
                         vs[k].var = var;
+                        vs[k].derefs += 1;
                         if vs[k].state == UNMET {
                             vs[k].state = if sh.var(var).mode == mode::FUNCTION_TEMP { LOWERED } else { LEFT };
                         }
@@ -1056,12 +1173,20 @@ pub fn lower_closed<'a>(
                     if sh.def_is_unused(sh.instr(d).def) && !protected(d) && gone(d, sh.instr_next(d)) {
                         sh.instr_remove(d);
                         sh.instr_discard(d);
+                        vs[k].derefs -= 1;
                     }
                 }
             }
             i = next;
         }
         b = sh.block_cf_tree_next(b);
+    }
+    /* a lowered variable none of whose `deref_var`s is left: every one of
+     * them was met here (the count above), so nothing names it */
+    for v in vs.iter_mut() {
+        if v.state == LOWERED && v.derefs == 0 {
+            v.state = UNNAMED;
+        }
     }
     sh.piece.ran = true;
     Ok(())
@@ -1482,6 +1607,110 @@ mod tests {
         assert!(!sh.reopened(), "e waits for the whole pass");
         Builder::at(&mut sh, at).deref_var(a).unwrap();
         assert!(sh.reopened(), "a was lowered by the piece");
+    }
+
+    /// The variables a piece lowered and no longer names give their places
+    /// away ([`super::give_slots`]): the next function temporaries take
+    /// them, lowest first, and no variable of another mode does; a
+    /// `deref_var` of a place without a variable is reported; and when the
+    /// translation ends the table has the variables that are left, in the
+    /// order they were made in.
+    #[test]
+    fn a_lowered_variable_s_place_serves_the_next_temporary() {
+        use crate::shaderc::online::arena::AVec;
+        fn names<'a>(sh: &Shader<'_, 'a>) -> std::vec::Vec<&'a str> {
+            (0..sh.num_vars()).map(|v| sh.var(VarId(v)).name).collect()
+        }
+        let mut buf = vec![0u8; 1 << 20];
+        let arena = Arena::new(&mut buf);
+        let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+        let u = var(&mut sh, mode::UNIFORM, 4, 1, "u");
+        sh.number_vars().unwrap();
+        sh.piece_open();
+        let lo = sh.next_var_number();
+        let a = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "a");
+        let e = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "e");
+        let c = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "c");
+        let k = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "k");
+        let (at, start) = (sh.after_impl(), sh.start_block());
+        let mut b = Builder::at(&mut sh, at);
+        let d = b.deref_var(u).unwrap();
+        let x = load(&mut b, d, 4);
+        for v in [a, c, k] {
+            let d = b.deref_var(v).unwrap();
+            store(&mut b, d, x, 4, 0xf);
+            let d = b.deref_var(v).unwrap();
+            load(&mut b, d, 4);
+        }
+        /* read before any store: the whole pass's, with its deref */
+        let d = b.deref_var(e).unwrap();
+        load(&mut b, d, 4);
+        let hi = sh.next_var_number();
+        let mut room = AVec::new();
+        super::lower_closed(&mut sh, (lo, hi), (lo, hi), start, &[], &|_| false, &mut |_, _| true, &mut room).unwrap();
+        let unnamed: std::vec::Vec<_> = room.as_slice().iter().filter_map(|v| v.unnamed()).collect();
+        assert_eq!(unnamed, [a, c, k], "the three lowered, and not e");
+        /* the caller holds k */
+        room.as_mut_slice()[(sh.var_number(k) - lo) as usize].keep();
+        super::give_slots(&mut sh, room.as_slice());
+        assert!(sh.var_slot_free(a) && sh.var_slot_free(c));
+        assert!(!sh.var_slot_free(e) && !sh.var_slot_free(k) && !sh.var_slot_free(u));
+        /* a piece that lowers nothing leaves an empty table */
+        sh.piece_open();
+        let at_end = sh.next_var_number();
+        super::lower_closed(
+            &mut sh,
+            (at_end, at_end),
+            (at_end, at_end),
+            start,
+            &[],
+            &|_| false,
+            &mut |_, _| true,
+            &mut room,
+        )
+        .unwrap();
+        assert!(room.is_empty(), "no entry of the piece before is left to read");
+        let w = var(&mut sh, mode::UNIFORM, 4, 1, "w");
+        assert_eq!(w.0, 5, "a uniform goes to the table's end");
+        let x = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "x");
+        assert_eq!(x, a, "the lowest place first");
+        assert!(sh.var_number(x) > sh.var_number(w), "with the next creation number");
+        assert!(!sh.var_slot_free(x) && sh.var_slot_free(c));
+        let at = sh.after_impl();
+        Builder::at(&mut sh, at).deref_var(x).unwrap();
+        assert!(!sh.reopened(), "x is a variable as any other");
+        assert_eq!(names(&sh), ["u", "x", "e", "", "k", "w"]);
+        sh.vars_to_creation_order().unwrap();
+        assert_eq!(names(&sh), ["u", "e", "k", "w", "x"], "c's place is gone, and x is the last made");
+        let text = printed(&mut sh);
+        assert!(
+            text.contains("deref_var &x ") && text.contains("deref_var &e "),
+            "each deref follows its variable:\n{text}"
+        );
+
+        /* a place without a variable, named */
+        let mut buf = vec![0u8; 1 << 20];
+        let arena = Arena::new(&mut buf);
+        let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+        let u = var(&mut sh, mode::UNIFORM, 4, 1, "u");
+        sh.number_vars().unwrap();
+        sh.piece_open();
+        let lo = sh.next_var_number();
+        let a = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "a");
+        let (at, start) = (sh.after_impl(), sh.start_block());
+        let mut b = Builder::at(&mut sh, at);
+        let d = b.deref_var(u).unwrap();
+        let x = load(&mut b, d, 4);
+        let d = b.deref_var(a).unwrap();
+        store(&mut b, d, x, 4, 0xf);
+        let hi = sh.next_var_number();
+        let mut room = AVec::new();
+        super::lower_closed(&mut sh, (lo, hi), (lo, hi), start, &[], &|_| false, &mut |_, _| true, &mut room).unwrap();
+        super::give_slots(&mut sh, room.as_slice());
+        assert!(!sh.reopened());
+        let at = sh.after_impl();
+        Builder::at(&mut sh, at).deref_var(a).unwrap();
+        assert!(sh.reopened(), "a's place has no variable");
     }
 
     /// Structure members are nodes of their own, found by their index
