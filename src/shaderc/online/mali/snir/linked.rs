@@ -172,9 +172,9 @@ pub fn link<'a>(
     // SAFETY: `read` keeps nothing of the arena.
     unsafe { a.reset_to(both) };
     let (fp16v, fp16f) = (Fp16::of(&vl.reflection), Fp16::of(&fl.reflection));
-    let (vm, fm) = (vl.module, fl.module);
-    let placement = Placement::of(&vm, &fm, a)?;
-    let places: &[Place] = placement.places(&fm, a)?;
+    let (vm, fm) = (&vl.module, &fl.module);
+    let placement = Placement::of(vm, fm, a)?;
+    let places: &[Place] = placement.places(fm, a)?;
     /* the uniform rows and the room of the precision lists come before the
      * shaders */
     let mut vs_rows = Rows::new();
@@ -185,10 +185,10 @@ pub fn link<'a>(
     let fs_room = a.alloc_filled(fm.inputs.len(), (0u8, 0u8, 0u8)).map_err(oom)?;
     let fs_prec = a.alloc_filled(fm.inputs.len(), (0u8, 0u8)).map_err(oom)?;
     let shaders = a.used();
-    let mut vs = at_ssa_keyed(&vm, &fm, &fp16v, bound, mag_switch, a)?;
+    let mut vs = at_ssa_keyed(vm, fm, &fp16v, bound, mag_switch, a)?;
     let vs_prec = precisions(&vs, mode::SHADER_OUT, vs_room, a)?;
     ahead_of_link(&mut vs, arch)?;
-    let mut fs = at_ssa(&fm, &vm, &fp16f, None, a)?;
+    let mut fs = at_ssa(fm, vm, &fp16f, None, a)?;
     let fs_prec3 = precisions(&fs, mode::SHADER_IN, fs_room, a)?;
     let fs_prec = &mut fs_prec[..fs_prec3.len()];
     for (o, x) in fs_prec.iter_mut().zip(fs_prec3) {
@@ -198,7 +198,7 @@ pub fn link<'a>(
     // SAFETY: the modules, the places and the precisions lie below
     // `shaders`; above it only the two shaders are read again.
     let pair = unsafe { pipeline::link_pair(&mut vs, &mut fs, arch, &link, shaders) }?;
-    facts(Facts { vm: &vm, fm: &fm, placement: &placement, places, pair: &pair })?;
+    facts(Facts { vm, fm, placement: &placement, places, pair: &pair })?;
     /* the compiles hold the vertex shader, or copy it: without the entries
      * the link's passes left dead */
     vs.sweep_dead();
