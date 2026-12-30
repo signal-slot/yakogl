@@ -2911,6 +2911,8 @@ fn builtin_return<'a>(name: &str, args: &[Type<'a>]) -> Option<Type<'a>> {
             let kind = match args.first().and_then(|t| scalar_of(&t.base)) {
                 Some(ScalarKind::Int) => ScalarKind::Int,
                 Some(ScalarKind::Uint) => ScalarKind::Uint,
+                /* ES 3.10's `mix` of bools */
+                Some(ScalarKind::Bool) => ScalarKind::Bool,
                 _ => ScalarKind::Float,
             };
             match base {

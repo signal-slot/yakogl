@@ -433,6 +433,15 @@ fn value(m: &Module<'_>, locals: &Locals<'_>, k: &[K], v: ValueId, base: Option<
                         };
                     }
                     let name = builtin_call::builtin_name(id).unwrap_or("");
+                    /* mix with a bool or a bvec: `csel(a, y, x)`, each lane
+                     * bit for bit (ir_expression_operation.py, csel) */
+                    if let (AluOp::Bcsel, "mix", &[x, y, c]) = (a, name, srcs) {
+                        let (c, y, x) = match (raw(k, c), raw(k, y), raw(k, x)) {
+                            (Ok(c), Ok(y), Ok(x)) => (c, y, x),
+                            (Err(other), ..) | (_, Err(other), _) | (.., Err(other)) => return other,
+                        };
+                        return done_raw(core::array::from_fn(|i| if c[i] != 0 { y[i] } else { x[i] }));
+                    }
                     if int_or_bool(m, v) {
                         let mut x = [[0u32; 4]; 4];
                         for (j, a) in srcs.iter().enumerate().take(4) {
