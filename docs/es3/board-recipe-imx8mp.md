@@ -17,7 +17,7 @@ recipe names `9bc82915` or `05769bf2` below, it names that run, not the campaign
 
 Every verdict line, record word and tally line this file expected has been seen; what the sessions measured
 instead of what was unverified is stated in the sections below. Board results are recorded under
-`tools/cts/log/<date>-imx8mp-gles3-<slice>/`; open work is issue #2 of signal-slot/yakogl. The commands
+`tools/cts/log/<date>-imx8mp-gles3-<slice>/`; open work is issue #24 of signal-slot/yakogl. The commands
 are the existing gles2 ones plus the gles3 switch.
 
 For a board session read "Running a GLES3 slice session" (after section 4), then "Running a GLES3 slice on the
