@@ -1037,23 +1037,9 @@ fn copy_rhs(m: &Module<'_>, rhs: MatRhs, first: usize, n: u8) -> MatRhs {
     }
 }
 
-/// Whether the store's right-hand side `src` is a variable's read whole,
-/// read by the store alone and made at its place: GLSL's dereference,
-/// which tree grafting moves to the grafted local's read ([`grafts`]).
-pub(super) fn is_variable_read(m: &Module<'_>, uses: &[u16], chain: &[Chain], src: Src) -> bool {
-    let i = src.val.0 as usize;
-    let load = matches!(
-        m.def(src.val),
-        Some(Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. })
-    );
-    load && uses.get(i) == Some(&1)
-        && chain.get(i) == Some(&Chain::No)
-        && (0..usize::from(width(m, src.val))).all(|c| usize::from(src.swizzle[c]) == c)
-}
-
 /// The read a matrix product's vector `v` stands for: its own, or, for a
 /// grafted local's read, the variable read its right-hand side was
-/// ([`grafts`], [`is_variable_read`]).
+/// ([`grafts`], matrix.rs `is_stored_lanes_read`).
 pub(super) fn grafted_vector(m: &Module<'_>, chain: &[Chain], v: ValueId) -> Result<Op, PassError> {
     let op = *m.def(v).ok_or(shape("a matrix product"))?;
     let Op::LoadLocal { local, index: None, .. } = op else { return Ok(op) };
