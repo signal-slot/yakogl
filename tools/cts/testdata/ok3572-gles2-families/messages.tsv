@@ -48,7 +48,7 @@ dEQP-GLES2.functional.shaders.random.all_features.fragment.64	Compile failed at 
 dEQP-GLES2.functional.flush_finish.finish	Compile failed at sglrGLContext.cpp:863	CONSOLE_MIXPREC
 dEQP-GLES2.functional.shaders.random.all_features.fragment.20	Compile failed at sglrGLContext.cpp:863	CONSOLE_PRECISION_UNKNOWN
 dEQP-GLES2.functional.shaders.random.all_features.vertex.62	Compile failed at sglrGLContext.cpp:863	CONSOLE_SCRATCH_ARENA
-dEQP-GLES2.functional.uniform_api.random.23	Compile failed at sglrGLContext.cpp:863	CONSOLE_TABLE_FULL
+dEQP-GLES2.functional.uniform_api.random.23	Compile failed at sglrGLContext.cpp:863	CONSOLE_SCRATCH_ARENA
 dEQP-GLES2.functional.shaders.random.texture.fragment.10	Compile failed at sglrGLContext.cpp:863	CONSOLE_TEX_COORD
 dEQP-GLES2.functional.shaders.random.texture.fragment.131	Compile failed at sglrGLContext.cpp:863	CONSOLE_TEX_LANES
 dEQP-GLES2.functional.shaders.random.texture.fragment.74	Compile failed at sglrGLContext.cpp:863	CONSOLE_TEX_SHARED
