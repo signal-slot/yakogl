@@ -503,6 +503,9 @@ pub(super) fn grafts(
         chain[s] = Chain::GraftStore;
         chain[r] = Chain::GraftRead(s as u32);
     }
+    locals.release(arena);
+    // SAFETY: `places` was made here and nothing returned refers to it.
+    unsafe { arena.give_back(places) };
     Ok(())
 }
 
@@ -1277,6 +1280,8 @@ pub(super) fn defer_rhs(
             chain[v.0 as usize] = Chain::DeferVec(r as u32);
         }
     }
+    // SAFETY: `places` was made here and nothing returned refers to it.
+    unsafe { arena.give_back(places) };
     Ok(())
 }
 

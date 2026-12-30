@@ -476,7 +476,7 @@ pub fn shader_of_keyed<'r, 'a>(
         m = shape.module(instrs, &m);
     }
     let (m, user) = unsafe { keep_module(m, user, mark, arena) }?;
-    let sh = translate(&m, place, user, bound, mag_switch, arena)?;
+    let sh = translate(&m, mark, place, user, bound, mag_switch, arena)?;
     sh.validate("the translation to NIR");
     Ok(sh)
 }
@@ -524,10 +524,20 @@ unsafe fn keep_module<'a>(
     Ok((l.module, user))
 }
 
+/// What the arena held when the last translation's walk started, in bytes
+/// from the arena's start: handed out and in no free block. For the test
+/// that bounds it (tests/mali_snir_arena_giveback.rs).
+#[cfg(any(test, feature = "host-test"))]
+pub static WALK_HELD: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
 /// The translation alone, of a module in the class; `place` the program's
-/// varyings ([`Placement::of`]), None for a stage that uses none.
+/// varyings ([`Placement::of`]), None for a stage that uses none. Of `m`'s
+/// tables, those at or above the arena's `mark` are the translation's own
+/// (a rewrite's, [`keep_module`]); the others are the caller's, who reads
+/// them again.
 fn translate<'r, 'a>(
     m: &Module<'a>,
+    mark: usize,
     place: Option<Placement<'a>>,
     user: user_calls::Calls<'a>,
     bound: Option<&'a [Option<u8>]>,
@@ -661,10 +671,26 @@ fn translate<'r, 'a>(
     // walk's state (`Tx`) holds none of them, and no table made above
     // refers into them (each is a slice of plain values).
     unsafe {
-        arena.give_back(&*k);
-        arena.give_back(steps);
         arena.give_back(selects);
+        arena.give_back(steps);
+        arena.give_back(&*k);
     }
+    /* and the module's nodes, whose control flow the walk has from `tree`,
+     * when they are the translation's own and the walk reads none */
+    let walked;
+    let m = if !walk_reads_nodes(m) && arena.offset_above(mark, m.nodes.as_ptr() as *const u8).is_some() {
+        // SAFETY: the nodes were made for this translation (`mark`), whose
+        // caller reads no module of its own again. The modules made above
+        // that name them (`source`, `relaxed`, `swapped`) are read no more,
+        // but through `walked`, which has none; `tree` holds copies.
+        unsafe { arena.give_back(m.nodes) };
+        walked = Module { nodes: &[], ..*m };
+        &walked
+    } else {
+        m
+    };
+    #[cfg(any(test, feature = "host-test"))]
+    WALK_HELD.store(arena.used() - arena.reusable(), core::sync::atomic::Ordering::Relaxed);
     let at = sh.after_impl();
     {
         let start = sh.start_block();
@@ -729,6 +755,15 @@ fn translate<'r, 'a>(
         invariant::exact(b.sh, m, outputs, !user.bodies.is_empty(), arena)?;
     }
     Ok(sh)
+}
+
+/// Whether the walk reads the module's nodes: to find the stores of a
+/// write at a run-time index (aggregates.rs `write`), and what lies between
+/// a structure's constructor and its copy (aggregate_select.rs `graft_of`).
+/// [`Tx::slot_store`] asks the one of an [`Origin::IndexStore`], the other
+/// of an [`Origin::Whole`]. Everything else reads them before the walk.
+fn walk_reads_nodes(m: &Module<'_>) -> bool {
+    m.origin.iter().any(|o| matches!(o, Origin::IndexStore | Origin::Whole { .. }))
 }
 
 /// What a value of the IR is in the NIR: a def and the lanes of it the IR
