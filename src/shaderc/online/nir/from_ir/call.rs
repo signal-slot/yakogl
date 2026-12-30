@@ -435,6 +435,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if !self.argued.as_slice().contains(&c.r) {
             self.retval_args(c)?;
         }
+        self.lowerp_args(c)?;
         let mark = self.mark(self.b.cursor);
         /* a lowered call's clamp reads its bounds through `f2fmp`, which
          * GLSL's saturate rule does not see (precision.rs) */
@@ -478,8 +479,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let m = self.m;
         for (k, a) in m.origin_args_of(c.args).iter().enumerate() {
             /* read once, a call stays a statement of its own when a block
-             * ends between it and `c` (`refract` itself ends one) */
-            let each = builtins::holds_calls(c.body, k);
+             * ends between it and `c` (`refract` itself ends one); one that a
+             * `lowerp` takes is made in that assignment ([`Tx::lowerp_args`]) */
+            let each = builtins::holds_calls(c.body, k) && !super::lowerp_args::takes_lowerp(m, &c, k);
             self.retvals_where(*a, &|x| each || (x..c.r).any(|y| super::cf::ends_a_block(m, ValueId(y))))?;
         }
         Ok(())
