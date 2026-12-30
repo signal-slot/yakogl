@@ -154,20 +154,59 @@ def held(fault):
     return f
 
 
-def transfer(what, data, argv=("/bin/sh", "-i"), setup=None, path=None, allow=None, seg=SEG, rate=FAST, **kw):
-    """(the shell, the segments sent again or the exception, the file, seconds)."""
-    con = Shell(list(argv), **kw)
+HANDOVER = 1.0             # s, longer than OUTSTANDING_MAX takes on the line
+
+
+class Simulated(Shell):
+    """A shell behind a line on a simulated clock, which the module reads as its
+    time: only the sender's pauses and the hand-overs move it, so what the
+    machine takes does not count. The first send() takes HANDOVER, and its bytes
+    reach the bridge at its end; `sends` has the simulated times."""
+
+    def __init__(self, argv, **kw):
+        self.now = self.paused = self.handover = 0.0
+        super().__init__(argv, **kw)
+        self.handover = HANDOVER
+
+    def monotonic(self):
+        return self.now
+
+    def send(self, b):
+        self.now, self.handover = self.now + self.handover, 0.0
+        super().send(b)
+        self.sends[-1] = (self.now, len(b))
+
+    def wait(self, pats, timeout, since):
+        if pats:
+            return super().wait(pats, timeout, since)
+        step = max(timeout, 1e-6)       # a rounding rest must move the clock too
+        self.now += step
+        self.paused += step
+        self.read(0)
+        return None, None
+
+
+def transfer(what, data, argv=("/bin/sh", "-i"), setup=None, path=None, allow=None, seg=SEG, rate=FAST,
+             line=Shell, **kw):
+    """(the shell, the segments sent again or the exception, the file, seconds).
+    con.sent is what send_file() sent, without the test's own lines."""
+    con = line(list(argv), **kw)
     path = path or os.path.join(T, "out")
     if os.path.exists(path):
         os.unlink(path)
     if setup:
         con.line(setup)
+    if line is Simulated:
+        X.time = con
+    before = len(con.sends)
     t = time.monotonic()
     try:
         got = X.send_file(con, path, data, allow=allow, segment=seg, rate=rate)
     except (X.XferError, KeyboardInterrupt) as e:
         got = e
     t = time.monotonic() - t
+    X.time = time
+    con.sent = con.sends[before:]
     check(what + ": the shell is usable afterwards", con.usable(), bytes(con.buf[-200:]))
     check(what + ": no segment line reached the shell", b"not found" not in con.buf)
     con.close()
@@ -257,15 +296,16 @@ con, got, have, _ = transfer("an interrupt", data, fault=interrupt)
 check("an interrupt: passed on", isinstance(got, KeyboardInterrupt), got)
 
 # the pacing at the real line rate, against a bridge that drains at that rate
-con, got, have, took = transfer("the line rate", data[:SEG], rate=X.LINE_BPS)
-held, last, most = 0.0, con.sends[0][0], 0.0
-for t, n in con.sends:
+con, got, have, _ = transfer("the line rate", data[:SEG], rate=X.LINE_BPS, line=Simulated)
+held, last, most = 0.0, con.sent[0][0], 0.0
+for t, n in con.sent:
     held = max(0.0, held - (t - last) * X.LINE_BPS) + n
     last, most = t, max(most, held)
 check("the line rate: intact", got == 0 and have == data[:SEG], got)
 check("the line rate: outstanding bytes bounded", most <= X.OUTSTANDING_MAX + 1, most)
 want = X.expected_seconds(SEG, 0, SEG)
-check("the line rate: takes the line's time", took >= want - 1.5 * X.OUTSTANDING_MAX / X.LINE_BPS, "%.2f s, %.2f" % (took, want))
+check("the line rate: takes the line's time", con.paused >= want - 1.5 * X.OUTSTANDING_MAX / X.LINE_BPS,
+      "%.2f s, %.2f" % (con.paused, want))
 
 # expected_seconds(): the wire bytes at the line rate, and the round trips
 n = 5 * X.SEGMENT + 100
