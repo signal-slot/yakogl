@@ -337,6 +337,9 @@ const COMPILED: bool = match option_env!("YAKOGL_DRAW_STEP_STATS") {
 /// previous lap (or [`Timer::start`]) under a step, less what nested timers
 /// counted meanwhile. The outermost timer reports the scope when it ends.
 pub struct Timer {
+    /// Whether the OSAL keeps totals ([`off`]), asked once a timer: most
+    /// builds keep none, and a draw has some fifteen laps.
+    on: bool,
     /// The clock's ticks at the last lap.
     at: Option<u64>,
     counted: u64,
@@ -350,33 +353,31 @@ impl Timer {
         if COMPILED {
             Timer::start_timed()
         } else {
-            Timer { at: None, counted: 0, pmu_at: None, pmu_counted: [0; PMU_COUNTERS] }
+            Timer { on: false, at: None, counted: 0, pmu_at: None, pmu_counted: [0; PMU_COUNTERS] }
         }
     }
 
     fn start_timed() -> Timer {
         let s = scope();
         s.depth += 1;
-        let (at, pmu_at) = if off() { (None, None) } else { (now(), pmu_now()) };
+        let on = !off();
+        let (at, pmu_at) = if on { (now(), pmu_now()) } else { (None, None) };
         let at = at.map(|(ticks, hz)| {
             s.hz = hz;
             ticks
         });
-        Timer { at, counted: s.sum, pmu_at, pmu_counted: s.pmu_sum }
+        Timer { on, at, counted: s.sum, pmu_at, pmu_counted: s.pmu_sum }
     }
 
     /// The time since the last lap, less any nested timer's, under `step`.
     #[inline(always)]
     pub fn lap(&mut self, step: Step) {
-        if COMPILED {
+        if COMPILED && self.on {
             self.lap_timed(step);
         }
     }
 
     fn lap_timed(&mut self, step: Step) {
-        if off() {
-            return;
-        }
         let read = now();
         let s = scope();
         let now = read.map(|(ticks, hz)| {
