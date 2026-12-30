@@ -1041,6 +1041,20 @@ fn a_converted_matrix_goes_ahead_of_the_vector() {
     programs_are_mesa_s("converted_matrix");
 }
 
+/// tools/mali/testdata/v7/block_end: what stands on
+/// which side of the block that refract or faceforward ends. `lane_*`: the
+/// lanes of the constructor it is in come after it, its own arguments and the
+/// built-ins before it stay ahead. `vector_*`: a built-in that is a product's
+/// vector, or in one, stays ahead. `constant_choice*`: a `?:` of a constant
+/// condition ends no block (from_ir/cf.rs `steps`, glsl_ir.rs `defer_rhs`).
+/// `product_*`: a matrix product that an argument of the built-in reads goes
+/// ahead of that argument's statement, wherever the built-in itself is made.
+/// `look_up_*`: the same of a look-up at the built-in's value.
+#[test]
+fn what_a_built_in_with_an_if_leaves_on_each_side() {
+    programs_are_mesa_s("block_end");
+}
+
 /// tools/mali/testdata/v7/matrix_element: an element of a uniform array of
 /// matrices in a matrix expression (`v.x * b[0] + v.y * b[i]`, a skinned
 /// vertex), assigned or multiplied by a vector in place
