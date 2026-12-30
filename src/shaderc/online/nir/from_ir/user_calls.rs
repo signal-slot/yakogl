@@ -180,10 +180,18 @@ impl Role {
 /// The body of one call in the expanded module: its values `body..tail`.
 /// The parameters' stores come right before `body`; `return_tmp`'s store
 /// (of a function with a value) is the body's last value.
+///
+/// The call itself is the values `start..end`: from the first value of its
+/// parameters' stores to the store of `<name>_retval` from `return_tmp`
+/// (of a call without a value, to the last copy back). The read of
+/// `<name>_retval` and what `lower_precision` adds after the call come
+/// after `end`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(in super::super) struct Body {
     pub body: u32,
     pub tail: u32,
+    pub start: u32,
+    pub end: u32,
 }
 
 /// The calls of an expanded module, for the translation.
@@ -232,21 +240,41 @@ fn oom<E>(_: E) -> PassError {
     PassError::Mali(MaliError::OutOfScratch)
 }
 
-/// The pieces of the walk ([`Tx::close_piece`]): the body of each call
-/// `main` makes, whose variables go to SSA when it is built
-/// (lower_vars_to_ssa.rs `lower_closed`).
+/// The pieces of the walk ([`Tx::close_piece`]): each call `main` makes,
+/// whose variables go to SSA when it is built (lower_vars_to_ssa.rs
+/// `lower_closed`).
 pub(super) struct Pieces<'a> {
     /// The bodies ([`Calls::bodies`]); none when the walk lowers nothing
     /// ahead of the whole pass.
     bodies: &'a [Body],
-    /// By [`LocalId`]: where the one outermost body starts that holds every
-    /// `LoadLocal` and `StoreLocal` of the local, [`Pieces::NOT_ONE`] for a
-    /// local `main` or two such bodies name, or that no instruction names.
+    /// By [`LocalId`]: the one outermost call (of [`Calls::bodies`]) whose
+    /// values ([`Body::start`] to [`Body::end`]) hold every `LoadLocal`
+    /// and `StoreLocal` of the local, [`Pieces::NOT_ONE`] for a local
+    /// `main` or two such calls name, or that no instruction names.
     owner: &'a [u32],
-    /// `lower_closed`'s table and the variables it leaves, of every piece
-    /// in turn: a table for each carved the arena's free blocks up.
+    /// The piece being built.
+    open: Option<Open>,
+    /// `lower_closed`'s table and the variables listed for it
+    /// ([`Tx::close_piece`]), of every piece in turn: a table for each
+    /// carved the arena's free blocks up.
     room: AVec<'a, super::super::lower_vars_to_ssa::Closing>,
     left: AVec<'a, u32>,
+}
+
+/// The piece being built ([`Tx::open_piece`]).
+#[derive(Clone, Copy)]
+struct Open {
+    /// The call ([`Calls::bodies`]).
+    call: u32,
+    /// The first variable made in it, and the block it starts in.
+    lo: u32,
+    from: BlockId,
+    /// How many of [`Tx::stmts`] and [`Tx::lowerps`] were made before it.
+    stmts: usize,
+    lowerps: usize,
+    /// The variables made in the call's body, once that is built: the
+    /// first, one past the last.
+    body: Option<(u32, u32)>,
 }
 
 impl<'a> Pieces<'a> {
@@ -254,18 +282,22 @@ impl<'a> Pieces<'a> {
 
     /// The pieces of module `m` with the bodies `bodies`; none unless `on`.
     pub(super) fn new(m: &Module<'_>, bodies: &'a [Body], on: bool, arena: &Arena<'a>) -> Result<Self, PassError> {
-        let none = Pieces { bodies: &[], owner: &[], room: AVec::new(), left: AVec::new() };
+        let none = Pieces { bodies: &[], owner: &[], open: None, room: AVec::new(), left: AVec::new() };
         if !on || bodies.is_empty() {
             return Ok(none);
         }
         const UNNAMED: u32 = u32::MAX - 1;
         let owner = arena.alloc_filled(m.locals.len(), UNNAMED).map_err(oom)?;
-        /* the outermost body of each value: of the bodies that hold it,
-         * the one that starts first */
+        /* the outermost call of each value: of the calls that hold it, the
+         * one whose body starts first */
         let outer = arena.alloc_filled(m.instrs.len(), Self::NOT_ONE).map_err(oom)?;
-        for b in bodies {
-            let Some(values) = outer.get_mut(b.body as usize..b.tail as usize) else { continue };
-            values.iter_mut().for_each(|o| *o = (*o).min(b.body));
+        for (k, b) in bodies.iter().enumerate() {
+            let Some(values) = outer.get_mut(b.start as usize..b.end as usize) else { continue };
+            for o in values {
+                if bodies.get(*o as usize).is_none_or(|x| b.body < x.body) {
+                    *o = k as u32;
+                }
+            }
         }
         for (op, &outer) in m.instrs.iter().zip(outer.iter()) {
             let (Op::LoadLocal { local, .. } | Op::StoreLocal { local, .. }) = *op else { continue };
@@ -787,7 +819,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         nodes: AVec::new(),
         open: AVec::new(),
         closed: arena.alloc_filled(calls.len(), u32::MAX).map_err(oom)?,
-        bodies: arena.alloc_filled(calls.len(), Body { body: 0, tail: 0 }).map_err(oom)?,
+        bodies: arena.alloc_filled(calls.len(), Body { body: 0, tail: 0, start: 0, end: 0 }).map_err(oom)?,
         reads: reads.as_slice(),
         next_read: 0,
         ready: AVec::new(),
@@ -1782,6 +1814,7 @@ impl<'a> Emit<'_, 'a> {
             Event::Body(k) => {
                 let c = self.calls[k as usize];
                 let Some(p) = self.plans[k as usize] else { return Ok(()) };
+                self.bodies[k as usize].start = self.next();
                 /* a 16-bit `inout` argument to its `lowerp` first, before the
                  * call (lower_precision.cpp:1300-1305) */
                 for o in self.outs.iter().filter(|o| o.call == k && o.inout) {
@@ -1916,6 +1949,7 @@ impl<'a> Emit<'_, 'a> {
                     let to = if p.lowerp != u32::MAX { p.lowerp } else { p.retval };
                     self.store_as(to, c.ret_ty, Src::id(ValueId(t)), Prec::High, out)?;
                 }
+                self.bodies[k as usize].end = self.next();
                 /* after the call (lower_precision.cpp:1307-1333, each
                  * inserted right after it): `<name>_retval = f2fmp(lowerp)`,
                  * then the 16-bit arguments from their `lowerp`, the last
@@ -2582,12 +2616,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// of the callee before `nir_inline_functions`, gl_nir_linker.c
     /// :147-150).
     pub(super) fn call_body(&mut self, body: u32, list: &[super::cf::L<'a>]) -> Result<(), PassError> {
-        /* a call of `main`'s is a piece: the variables made from here to
-         * its end ([`Tx::close_piece`]) */
-        let piece = (self.region == 0 && !self.pieces.bodies.is_empty()).then(|| {
-            self.b.sh.piece_open();
-            (self.b.sh.num_vars(), self.block, self.stmts.len(), self.lowerps.len())
-        });
+        /* a call of `main`'s is a piece: the variables made from its
+         * parameters' stores ([`Tx::piece_before`]), or from here when it
+         * has none, to its end ([`Tx::close_piece`]) */
+        let piece = self.region == 0 && !self.pieces.bodies.is_empty();
+        if piece && self.pieces.open.is_none_or(|o| o.call != body || o.body.is_some()) {
+            self.open_piece(body);
+        }
+        let (vars_lo, lowerps_lo) = (self.b.sh.num_vars(), self.lowerps.len());
         /* `nir_lower_returns`' flag, false at the callee's top, before its
          * initializers (nir_lower_returns.c:220-224, `nir_before_impl`
          * after nir_lower_variable_initializers) */
@@ -2620,40 +2656,109 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if after != at {
             self.b.cursor = after;
         }
-        if let Some(piece) = piece {
-            self.close_piece(body, piece)?;
+        if piece {
+            /* the `lowerp` statements of the body are forgotten: their
+             * instructions go with the piece */
+            self.lowerps.truncate(lowerps_lo);
+            if let Some(o) = &mut self.pieces.open {
+                o.body = Some((vars_lo, self.b.sh.num_vars()));
+            }
+            /* a call of nothing after its body ends here */
+            if self.pieces.bodies.get(body as usize).is_none_or(|b| b.end <= b.tail) {
+                self.close_piece()?;
+            }
         }
         Ok(())
     }
 
-    /// The piece that is body `body` of a call of `main`'s is built: its
-    /// variables `lo..` go to SSA now (lower_vars_to_ssa.rs
-    /// `lower_closed`), and what they took of the shader's tables serves
-    /// what is made next. Every inlined call's parameters' copies, locals
-    /// and temporaries otherwise stay as derefs, loads and stores until the
-    /// translation ends, which was most of what dEQP's
-    /// uniform_api.random.3, .23 and .79 held at the walk's end.
+    /// A piece starts here: the call `call` of `main`'s
+    /// ([`Tx::close_piece`]). One left open (a call whose end the walk did
+    /// not meet where the module has it) lowers nothing.
+    fn open_piece(&mut self, call: u32) {
+        self.b.sh.piece_open();
+        self.pieces.open = Some(Open {
+            call,
+            lo: self.b.sh.num_vars(),
+            from: self.block,
+            stmts: self.stmts.len(),
+            lowerps: self.lowerps.len(),
+            body: None,
+        });
+    }
+
+    /// `main`'s walk is about to make the value `i`: the first store of a
+    /// call's own parameter, ahead of its body, starts the call's piece,
+    /// so that the parameters' variables are the piece's.
+    pub(super) fn piece_before(&mut self, i: u32) {
+        if self.region != 0 || self.pieces.bodies.is_empty() {
+            return;
+        }
+        let Some(&Op::StoreLocal { local, .. }) = self.m.def(ValueId(i)) else { return };
+        let Some(&call) = self.pieces.owner.get(local.0 as usize) else { return };
+        let ahead = self.pieces.bodies.get(call as usize).is_some_and(|b| (b.start..b.body).contains(&i));
+        if ahead && self.pieces.open.is_none_or(|o| o.call != call) {
+            self.open_piece(call);
+        }
+    }
+
+    /// `main`'s walk made the value `i`: the last of a call
+    /// ([`Body::end`]: the store of `<name>_retval` from `return_tmp`, or
+    /// the last copy back) ends the call's piece.
+    pub(super) fn piece_after(&mut self, i: u32) -> Result<(), PassError> {
+        let Some(o) = self.pieces.open.filter(|o| o.body.is_some() && self.region == 0) else { return Ok(()) };
+        if self.pieces.bodies.get(o.call as usize).is_some_and(|b| b.end == i + 1) {
+            self.close_piece()?;
+        }
+        Ok(())
+    }
+
+    /// The open piece, a call of `main`'s, is built: its variables go to
+    /// SSA now (lower_vars_to_ssa.rs `lower_closed`), and what they took
+    /// of the shader's tables serves what is made next. Every inlined
+    /// call's parameters' copies, locals and temporaries otherwise stay as
+    /// derefs, loads and stores until the translation ends, which was most
+    /// of what dEQP's uniform_api.random.3, .23 and .79 held at the walk's
+    /// end.
     ///
-    /// The body's own variables are the piece's, not all that were made in
-    /// it: a local an instruction outside the body's values names
-    /// (`return_tmp`, made at its first store and read by the caller; an
-    /// `out` parameter's) is left to the whole pass, by the module
-    /// ([`Pieces::owner`]). So is the variable of a store the walk still
-    /// holds ([`Tx::last_store`], the builder's place). A statement whose
-    /// first instruction goes starts at the next one ([`Tx::stmts`]); the
-    /// `lowerp` statements of the body are forgotten, whose instructions'
-    /// entries other instructions take.
-    fn close_piece(&mut self, body: u32, piece: (u32, BlockId, usize, usize)) -> Result<(), PassError> {
-        let (lo, from, stmts_lo, lowerps_lo) = piece;
+    /// The piece's variables are of two kinds. Of those made in the body,
+    /// all but a local an instruction outside the call's values names
+    /// (`<name>_retval`, which its reader reads later; an argument of
+    /// `out` that is `main`'s), by the module ([`Pieces::owner`]). Of those
+    /// made around the body, where `main`'s own statements stand (the
+    /// arguments' before it, the copies back and `<name>_retval`'s store
+    /// after it), only a local every read and store of which is one of
+    /// the call's values: its parameters, whose last read is in the body
+    /// or a copy back, and `return_tmp`, whose one read is the store of
+    /// `<name>_retval` just made. Every other variable made there is
+    /// `main`'s (a `lowerp`, a `?:`'s temporary, a `const_temp`), which
+    /// the walk may name again, and is left to the whole pass.
+    ///
+    /// So is the variable of a store the walk still holds
+    /// ([`Tx::last_store`], the builder's place, a `lowerp` statement of
+    /// `main`'s made in the piece). A statement whose first instruction
+    /// goes starts at the next one ([`Tx::stmts`]).
+    fn close_piece(&mut self) -> Result<(), PassError> {
         let pieces = &mut self.pieces;
-        /* a body of no record lowers nothing */
-        let (first, hi) = match pieces.bodies.get(body as usize) {
-            Some(b) => (b.body, self.b.sh.num_vars()),
-            None => (Pieces::NOT_ONE, lo),
+        let Some(Open { call, lo, from, stmts: stmts_lo, lowerps: lowerps_lo, body }) = pieces.open.take() else {
+            return Ok(());
         };
+        /* a body of no record lowers nothing */
+        let hi = if (call as usize) < pieces.bodies.len() { self.b.sh.num_vars() } else { lo };
+        let body = body.map_or((hi, hi), |(a, b)| (a.clamp(lo, hi), b.clamp(lo, hi)));
+        /* of the variables made in the body, those left; of those made
+         * around it, those not left */
         pieces.left.truncate(0);
         for (l, v) in self.locals.iter().enumerate() {
-            if !v.is_none() && (lo..hi).contains(&v.0) && pieces.owner.get(l) != Some(&first) {
+            if v.is_none() || !(lo..hi).contains(&v.0) {
+                continue;
+            }
+            let own = pieces.owner.get(l) == Some(&call);
+            let listed = if (body.0..body.1).contains(&v.0) {
+                !own
+            } else {
+                own && self.roles.get(l).is_some_and(|r| matches!(r, Role::Param | Role::Return))
+            };
+            if listed {
                 pieces.left.push(self.arena, v.0).map_err(oom)?;
             }
         }
@@ -2662,13 +2767,15 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             _ => InstrId::NONE,
         };
         let last = self.last_store;
+        let lowerps = self.lowerps.as_slice().get(lowerps_lo..).unwrap_or(&[]);
         let stmts = self.stmts.as_mut_slice().get_mut(stmts_lo..).unwrap_or(&mut []);
         super::super::lower_vars_to_ssa::lower_closed(
             self.b.sh,
             (lo, hi),
+            body,
             from,
             pieces.left.as_slice(),
-            &|i| i == held || i == last,
+            &|i| i == held || i == last || lowerps.iter().any(|l| l.holds(i)),
             &mut |i, next| {
                 /* a statement that is this instruction alone, at its
                  * block's end, keeps it */
@@ -2679,9 +2786,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 true
             },
             &mut pieces.room,
-        )?;
-        self.lowerps.truncate(lowerps_lo);
-        Ok(())
+        )
     }
 
     /// `nir_store_var(return, nir_imm_bool(b))` of the innermost body's

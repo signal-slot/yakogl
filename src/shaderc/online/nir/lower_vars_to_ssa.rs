@@ -835,9 +835,15 @@ const LEFT: u8 = 2;
 /// once, lies in a block the store's block dominates (no block of a
 /// store's iterated dominance frontier is strictly dominated by it, so
 /// the phi builder's walk up from the load meets the store's def first).
-/// Every other variable stays for the whole pass, as do the variables in
-/// `left` (which the caller knows are named outside the piece); it is
-/// never a refusal.
+/// Every other variable stays for the whole pass; it is never a refusal.
+///
+/// `body` is the part of `[lo, hi)` made in the call's body, where every
+/// variable is the piece's but those in `listed`, which the caller knows
+/// are named outside the piece. Around it, where the caller's own
+/// statements stand (the arguments', the copies back), it is the other
+/// way: only the variables in `listed` are the piece's (the call's
+/// parameters and its `return_tmp`), and every other one made there is
+/// the caller's, which it may name again, and stays.
 ///
 /// A lowered load becomes the `mov` of the stored value in its own entry,
 /// with its def, so whoever holds the load or its value holds the `mov`;
@@ -853,8 +859,9 @@ const LEFT: u8 = 2;
 pub fn lower_closed<'a>(
     sh: &mut Shader<'_, 'a>,
     (lo, hi): (u32, u32),
+    body: (u32, u32),
     from: BlockId,
-    left: &[u32],
+    listed: &[u32],
     protected: &dyn Fn(InstrId) -> bool,
     gone: &mut dyn FnMut(InstrId, InstrId) -> bool,
     room: &mut AVec<'a, Closing>,
@@ -871,9 +878,12 @@ pub fn lower_closed<'a>(
         room.push(sh.arena, unmet).map_err(oos)?;
     }
     let vs = room.as_mut_slice();
-    for &v in left {
+    for v in (lo..hi).filter(|v| !(body.0..body.1).contains(v)) {
+        vs[(v - lo) as usize].state = LEFT;
+    }
+    for &v in listed {
         if (lo..hi).contains(&v) {
-            vs[(v - lo) as usize].state = LEFT;
+            vs[(v - lo) as usize].state = if (body.0..body.1).contains(&v) { LEFT } else { UNMET };
         }
     }
     /* a variable of the piece by its `deref_var` */
@@ -1107,7 +1117,17 @@ mod tests {
             if piece {
                 let hi = sh.num_vars();
                 let mut room = AVec::new();
-                super::lower_closed(&mut sh, (lo, hi), start, &[k.0], &|_| false, &mut |_, _| true, &mut room).unwrap();
+                super::lower_closed(
+                    &mut sh,
+                    (lo, hi),
+                    (lo, hi),
+                    start,
+                    &[k.0],
+                    &|_| false,
+                    &mut |_, _| true,
+                    &mut room,
+                )
+                .unwrap();
                 let text = printed(&mut sh);
                 assert!(!text.contains("deref_var &a "), "a's derefs are gone:\n{text}");
                 for (left, derefs) in [("deref_var &m ", 2), ("deref_var &e ", 1), ("deref_var &k ", 2)] {
@@ -1124,6 +1144,76 @@ mod tests {
         let whole = built(false);
         assert!(whole.contains("mov") && !whole.contains("function_temp"), "{whole}");
         assert_eq!(built(true), whole);
+    }
+
+    /// Around the body of a piece's call only the variables the caller
+    /// lists are the piece's (a call's `param` and `return_tmp`), in the
+    /// body all but those it lists: `p` (made before the body, listed) and
+    /// `a` (made in it) are lowered, `t` (made before the body, the
+    /// caller's own) and `r` (made in the body, listed: named outside)
+    /// wait for the whole pass, though each is stored whole and then
+    /// loaded in its block. The whole pass then makes the shader it makes
+    /// alone. The case is made up.
+    #[test]
+    fn around_the_body_only_the_listed_variables_are_the_piece_s() {
+        use super::super::remove_dead_variables::remove_dead_variables;
+        use crate::shaderc::online::arena::AVec;
+        fn built(piece: bool) -> std::string::String {
+            let mut buf = vec![0u8; 1 << 20];
+            let arena = Arena::new(&mut buf);
+            let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+            let out = var(&mut sh, mode::SHADER_OUT, 4, 1, "gl_Position");
+            let u = var(&mut sh, mode::UNIFORM, 4, 1, "u");
+            if piece {
+                sh.piece_open();
+            }
+            let lo = sh.num_vars();
+            let t = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "t");
+            let p = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "p");
+            let body = sh.num_vars();
+            let a = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "a");
+            let r = var(&mut sh, mode::FUNCTION_TEMP, 4, 1, "r");
+            let (at, start) = (sh.after_impl(), sh.start_block());
+            let mut b = Builder::at(&mut sh, at);
+            let d = b.deref_var(u).unwrap();
+            let mut x = load(&mut b, d, 4);
+            for v in [t, p, a, r] {
+                let d = b.deref_var(v).unwrap();
+                store(&mut b, d, x, 4, 0xf);
+                let d = b.deref_var(v).unwrap();
+                x = load(&mut b, d, 4);
+            }
+            let d = b.deref_var(out).unwrap();
+            store(&mut b, d, x, 4, 0xf);
+            if piece {
+                let hi = sh.num_vars();
+                let mut room = AVec::new();
+                let listed = [p.0, r.0];
+                super::lower_closed(
+                    &mut sh,
+                    (lo, hi),
+                    (body, hi),
+                    start,
+                    &listed,
+                    &|_| false,
+                    &mut |_, _| true,
+                    &mut room,
+                )
+                .unwrap();
+                let text = printed(&mut sh);
+                for gone in ["deref_var &p ", "deref_var &a "] {
+                    assert!(!text.contains(gone), "{gone}is the piece's:\n{text}");
+                }
+                for left in ["deref_var &t ", "deref_var &r "] {
+                    assert_eq!(text.matches(left).count(), 2, "{left}stays:\n{text}");
+                }
+            }
+            assert!(lower_vars_to_ssa(&mut sh).unwrap());
+            sh.validate("nir_lower_vars_to_ssa");
+            remove_dead_variables(&mut sh, mode::FUNCTION_TEMP).unwrap();
+            printed(&mut sh)
+        }
+        assert_eq!(built(true), built(false));
     }
 
     /// A piece that lowered every temporary leaves the whole pass its
@@ -1156,7 +1246,8 @@ mod tests {
             if piece {
                 let hi = sh.num_vars();
                 let mut room = AVec::new();
-                super::lower_closed(&mut sh, (lo, hi), start, &[], &|_| false, &mut |_, _| true, &mut room).unwrap();
+                super::lower_closed(&mut sh, (lo, hi), (lo, hi), start, &[], &|_| false, &mut |_, _| true, &mut room)
+                    .unwrap();
                 assert!(!printed(&mut sh).contains("deref_var &a "));
             }
             assert!(lower_vars_to_ssa(&mut sh).unwrap());
@@ -1192,7 +1283,7 @@ mod tests {
         load(&mut b, d, 4);
         let hi = sh.num_vars();
         let mut room = AVec::new();
-        super::lower_closed(&mut sh, (lo, hi), start, &[], &|_| false, &mut |_, _| true, &mut room).unwrap();
+        super::lower_closed(&mut sh, (lo, hi), (lo, hi), start, &[], &|_| false, &mut |_, _| true, &mut room).unwrap();
         let at = sh.after_impl();
         Builder::at(&mut sh, at).deref_var(e).unwrap();
         assert!(!sh.reopened(), "e waits for the whole pass");

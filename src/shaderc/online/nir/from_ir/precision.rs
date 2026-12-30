@@ -88,6 +88,13 @@ pub(super) struct Lowerp {
     pub(super) read: InstrId,
 }
 
+impl Lowerp {
+    /// The statement or its read names the instruction `i`.
+    pub(super) fn holds(&self, i: InstrId) -> bool {
+        [self.value, self.start, self.store, self.read].contains(&i)
+    }
+}
+
 /// The bit size of the def `d`.
 fn bits(t: &Tx<'_, '_, '_, '_>, d: DefId) -> u8 {
     t.b.sh.def(d).bits
