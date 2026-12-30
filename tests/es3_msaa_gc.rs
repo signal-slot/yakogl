@@ -1259,15 +1259,22 @@ fn a_scaled_or_shifted_resolve_is_invalid_operation() {
 /// (`owned::read_rect`); `ds_cache` holds no surface for it.
 #[cfg(feature = "msaa-fbo")]
 fn owned_storage<'a>(rb: GLuint) -> (yakogl::vivante::owned::Layout, &'a mut [u8]) {
+    owned_storage_at(rb, 1)
+}
+
+/// [`owned_storage`] of a renderbuffer stored at `scale` texels a pixel each
+/// way: 1, or 2 for a 4x one, whose level holds its samples.
+#[cfg(feature = "msaa-fbo")]
+fn owned_storage_at<'a>(rb: GLuint, scale: u32) -> (yakogl::vivante::owned::Layout, &'a mut [u8]) {
     use yakogl::gl::context;
     use yakogl::gl::names::{self, Kind};
     use yakogl::vivante::owned;
-    let n = SIZE;
+    let n = SIZE * scale;
     let l = owned::depth_layout(owned::Kind::Tex2D, n, n, 1, 1).expect("an owned depth layout");
     let c = context::current().expect("a current context");
     let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
     let m = c.renderbuffer_object(slot).expect("a renderbuffer").mem;
-    assert!(!m.cpu.is_null() && m.size >= l.bytes as usize, "the 1x renderbuffer has owned storage");
+    assert!(!m.cpu.is_null() && m.size >= l.bytes as usize, "the renderbuffer has owned storage at scale {scale}");
     // SAFETY: the stand-in's allocation of `size` bytes, live for the case.
     (l, unsafe { core::slice::from_raw_parts_mut(m.cpu as *mut u8, m.size) })
 }
@@ -1282,11 +1289,13 @@ fn owned_words(rb: GLuint) -> Vec<u32> {
 }
 
 /// checks are the colour resolve's, and the depth and stencil are checked in
-/// the back end's planes: the 4x surface's D24S8 words are seeded with a
-/// different value in each sample, and the destination's words hold each
-/// pixel's sample 0 (the top-left word of its 2x2 block, ds_cache.rs
-/// `resolve_plane`; which sample the PE keeps is board-unverified). The 1x
-/// destination is one owned SUPER_TILED D24S8 resource (`vivante::owned`):
+/// the renderbuffers' storage: the 4x renderbuffer is one owned SUPER_TILED
+/// D24S8 resource that holds its samples (twice the width and height,
+/// gl/framebuffer.rs `ms_depth_scale`; `ds_cache` has no surface of it), its
+/// words are seeded with a different value in each sample, and the
+/// destination's words hold each pixel's sample 0 (the top-left word of its
+/// 2x2 block, gl/framebuffer.rs `owned_read`). The 1x
+/// destination is one owned SUPER_TILED D24S8 resource too (`vivante::owned`):
 /// the GL core writes the planes through the texel hooks into its storage,
 /// which the test untiles ([`owned_words`]).
 #[cfg(feature = "msaa-fbo")]
@@ -1309,24 +1318,21 @@ fn depth_resolve_keeps_one_sample() {
         }
         let s = draw_left_of(HALF_EDGE_X, 0.0, RED);
         assert_eq!(s.samples, 4);
-        /* the 4x surface's words: sample (i, j) of pixel (x, y) is word row
-         * 2y + j, column 2x + i of the surface's grid, at its place in the
-         * surface's layout (super-tiled, `ds_cache::sample_offset`) */
+        /* the draw made no surface of ds_cache's: the samples are in the
+         * renderbuffer's own storage */
         let (did, dgen, sid, sgen) = s.ds;
-        let key = DsKey { depth_id: did, depth_gen: dgen, stencil_id: sid, stencil_gen: sgen, scale: 2 };
-        let (mem, bytes) = ds_cache::memory_of(key).expect("the 4x depth surface");
-        let stride = ds_cache::stride_of(key).expect("the 4x depth surface") as usize / 4;
-        let word = |r: usize, c: usize| ((r * 131 + c * 7 + 1) as u32) << 8 | ((r & 1) << 1 | (c & 1)) as u32 | 0x40;
-        /* a guard before the words and one after them */
-        let guard = (mem.size - bytes) / 2;
-        // SAFETY: the allocation holds guard + bytes + guard bytes, word-aligned.
-        let words = unsafe { core::slice::from_raw_parts_mut((mem.cpu as *mut u8).add(guard) as *mut u32, bytes / 4) };
-        let l = ds_cache::layout_of(key);
-        assert_eq!(l, yakogl::vivante::layout::Layout::SuperTiled, "a 4x depth surface is super-tiled");
-        for i in 0..words.len() {
-            let (r, c) = (i / stride, i % stride);
-            words[yakogl::vivante::layout::depth_offset(l, c as u32, r as u32, 4, stride as u32 * 4) / 4] = word(r, c);
+        for scale in [1, 2] {
+            let key = DsKey { depth_id: did, depth_gen: dgen, stencil_id: sid, stencil_gen: sgen, scale };
+            assert!(ds_cache::memory_of(key).is_none(), "no scale-{scale} ds_cache surface of the 4x renderbuffer");
         }
+        /* the level's words: sample (i, j) of pixel (x, y) is texel row
+         * 2y + j, column 2x + i, at its super-tiled place */
+        let word = |r: usize, c: usize| ((r * 131 + c * 7 + 1) as u32) << 8 | ((r & 1) << 1 | (c & 1)) as u32 | 0x40;
+        let (l, st) = owned_storage_at(fbo.depth.unwrap(), 2);
+        assert!(l.is_super_tiled(), "a 4x depth image is super-tiled");
+        let g = 2 * SIZE as usize;
+        let src: Vec<u8> = (0..g * g).flat_map(|k| word(k / g, k % g).to_le_bytes()).collect();
+        yakogl::vivante::owned::write_rect(&l, st, 0, 0, 0, 0, g as u32, g as u32, &src, g * 4);
         let (e, dst) = resolve_blit(&fbo, GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
         assert_eq!(e, GL_NO_ERROR);
         assert_eq!(pixel(3), RED8, "the colour interior");

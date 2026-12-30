@@ -17,10 +17,12 @@
 //! - RA_EARLY_DEPTH of a 4x draw with a depth or stencil stage carries
 //!   LATE_DEPTH_MSAA; a 4x draw with no depth and stencil image, a 4x draw
 //!   with both tests off and a 1x draw do not;
-//! - PE_DEPTH_CONFIG of that 4x draw carries SUPER_TILED and the surface's
-//!   layout is `Layout::SuperTiled`;
-//! - the plane reads return the word at the super-tiled place of grid
-//!   position (2x, 2y), a pixel's first sample.
+//! - PE_DEPTH_CONFIG of that 4x draw carries SUPER_TILED and its depth
+//!   surface is the renderbuffer's own storage, the owned SUPER_TILED D24S8
+//!   level of its samples (twice the width and height; plan #583 item
+//!   owned-ms-depth), with no surface of `ds_cache`'s;
+//! - the depth and stencil read (a resolve blit) returns the word at the
+//!   super-tiled place of grid position (2x, 2y), a pixel's first sample.
 //!
 //! The harness is that of `tests/es3_msaa_ds_gc_sizes.rs`, with the submitted
 //! streams kept. The stand-in does not rasterise: these are register words
@@ -61,6 +63,7 @@ use yakogl::vivante::ds_cache::{self, DsKey};
 use yakogl::vivante::early_z::RA_EARLY_DEPTH_LATE_DEPTH_MSAA;
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
 use yakogl::vivante::layout::{self, Layout};
+use yakogl::vivante::owned;
 use yakogl::vivante::regs::*;
 
 /// The online compiler's store is one static for the process: every test
@@ -416,6 +419,21 @@ struct DepthWords {
     ra: u32,
     /// PE_DEPTH_CONFIG as last written before the draw.
     pe: u32,
+    /// The PE's depth address (pipe 0) and PE_DEPTH_STRIDE, as last written.
+    addr: u32,
+    stride: u32,
+}
+
+/// The owned layout and storage of depth renderbuffer `rb`, `w` x `h` texels
+/// (a 4x renderbuffer's level is twice its size each way).
+fn owned_storage<'a>(rb: GLuint, w: u32, h: u32) -> (owned::Layout, OsalGpuMem, &'a mut [u8]) {
+    let l = owned::depth_layout(owned::Kind::Tex2D, w, h, 1, 1).expect("an owned depth layout");
+    let c = context::current().expect("a current context");
+    let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
+    let m = c.renderbuffer_object(slot).expect("a renderbuffer").mem;
+    assert!(!m.cpu.is_null() && m.size >= l.bytes as usize, "{w}x{h}: the renderbuffer has owned storage");
+    // SAFETY: the stand-in's allocation of `size` bytes, live for the case.
+    (l, m, unsafe { core::slice::from_raw_parts_mut(m.cpu as *mut u8, m.size) })
 }
 
 /// Finish, and the number of streams submitted so far.
@@ -430,7 +448,7 @@ fn draws_since(mark: usize) -> Vec<DepthWords> {
     // SAFETY: a plain GL call.
     unsafe { glFinish() };
     let kicks: Vec<Vec<u32>> = with_platform(|p| p.kicks[mark..].to_vec());
-    let now = core::cell::Cell::new(DepthWords { ra: 0, pe: 0 });
+    let now = core::cell::Cell::new(DepthWords { ra: 0, pe: 0, addr: 0, stride: 0 });
     let mut out = Vec::new();
     for k in &kicks {
         walk(
@@ -440,6 +458,8 @@ fn draws_since(mark: usize) -> Vec<DepthWords> {
                 match reg {
                     GC_RA_EARLY_DEPTH => w.ra = v,
                     GC_PE_DEPTH_CONFIG => w.pe = v,
+                    GC_PE_DEPTH_STRIDE => w.stride = v,
+                    r if r == pe_pipe_depth_addr(0) => w.addr = v,
                     _ => (),
                 }
                 now.set(w);
@@ -559,57 +579,69 @@ fn late_depth_msaa_is_only_for_4x_draws_with_a_stage() {
 /* ---- the surface's layout ----------------------------------------------------- */
 
 /// The 4x depth surface is super-tiled for the GPU (PE_DEPTH_CONFIG) and for
-/// the CPU (`ds_cache::layout_of`): it is never row-linear on this core.
+/// the CPU (the owned layout of the renderbuffer's samples): it is never
+/// row-linear on this core. The PE is given the renderbuffer's own storage
+/// at that layout's pitch, and `ds_cache` holds no surface of the draw's.
 #[test]
 fn a_4x_depth_surface_is_super_tiled_for_the_gpu_and_the_cpu() {
     on_gc7000(|| {
-        let _f = framebuffer(4, W, H);
+        let f = framebuffer(4, W, H);
         clear_ds();
         let d = quad(W, H, true, true);
         assert!(d.iter().all(|w| w.pe & GC_PE_DEPTH_SUPER_TILED != 0), "{d:x?}");
         let (key, samples) = DRAWS.lock().unwrap().last().copied().expect("a draw");
         assert_eq!(samples, 4);
-        assert_eq!(ds_cache::layout_of(key), Layout::SuperTiled);
+        let (l, m, _) = owned_storage(f.ds, 2 * W, 2 * H);
+        assert!(l.is_super_tiled());
+        assert!(d.iter().all(|w| u64::from(w.addr) == m.gpu && w.stride == l.level[0].pitch), "{d:x?}");
+        for scale in [1, 2] {
+            assert!(ds_cache::memory_of(DsKey { scale, ..key }).is_none(), "no scale-{scale} ds_cache surface");
+        }
     });
 }
 
-/// The plane reads take a pixel's first sample from where the GPU keeps it:
-/// the super-tiled place of grid position (2x, 2y). Every word of the surface
-/// is seeded with its own grid position, so a row-linear or a 4x4-tiled
-/// reading returns other positions.
+/// The depth and stencil read takes a pixel's first sample from where the
+/// GPU keeps it: the super-tiled place of grid position (2x, 2y). Every word
+/// of the storage is seeded with its own grid position, so a row-linear or a
+/// 4x4-tiled reading returns other positions. The read is the resolve blit
+/// into a single-sampled renderbuffer, whose words are read at their own
+/// super-tiled places; the back end's table keeps no plane of either.
 #[test]
 fn the_plane_reads_take_sample_0_at_its_super_tiled_place() {
     on_gc7000(|| {
         let f = framebuffer(4, W, H);
         clear_ds();
         quad(W, H, true, true);
-        let (key, _) = DRAWS.lock().unwrap().last().copied().expect("a draw");
-        let (mem, bytes) = ds_cache::memory_of(key).expect("the 4x depth surface");
-        let stride = ds_cache::stride_of(key).expect("a surface");
-        let guard = (mem.size - bytes) / 2;
-        // SAFETY: the allocation holds the guard, the pixels and a guard, word
-        // aligned past the guard; it lives until the case ends.
-        let words = unsafe { core::slice::from_raw_parts_mut((mem.cpu as *mut u8).add(guard) as *mut u32, bytes / 4) };
+        let (l, _, st) = owned_storage(f.ds, 2 * W, 2 * H);
+        let stride = l.level[0].pitch;
         /* grid position (r, c): depth r * 4096 + c in bits 31..8, stencil a
          * mix of both */
         let word = |r: u32, c: u32| (r * 4096 + c) << 8 | ((r * 7 + c * 3) & 0xff);
-        let rows = bytes as u32 / stride;
+        let rows = l.level[0].layer_stride / stride;
         for r in 0..rows {
             for c in 0..stride / 4 {
-                words[layout::depth_offset(Layout::SuperTiled, c, r, 4, stride) / 4] = word(r, c);
+                let at = layout::depth_offset(Layout::SuperTiled, c, r, 4, stride);
+                st[at..at + 4].copy_from_slice(&word(r, c).to_le_bytes());
             }
         }
-        let (rc, depth) = read_depth(f.ds, W, H, W);
-        assert_eq!(rc, 0, "depth_resolve");
-        let (rc, stencil) = read_stencil(f.ds, W, H, W);
-        assert_eq!(rc, 0, "stencil_resolve");
+        assert_eq!(read_depth(f.ds, W, H, W).0, 1, "depth_resolve keeps nothing of an owned renderbuffer");
+        assert_eq!(read_stencil(f.ds, W, H, W).0, 1, "stencil_resolve keeps nothing of an owned renderbuffer");
+        let dst = framebuffer(0, W, H);
+        // SAFETY: plain GL calls on names this test made.
+        unsafe {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, f.fb);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst.fb);
+            let (w, h) = (W as GLint, H as GLint);
+            glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT, GL_NEAREST);
+        }
+        assert_eq!(err(), GL_NO_ERROR, "the resolve blit");
+        let (dl, _, dst_st) = owned_storage(dst.ds, W, H);
         for y in 0..H {
             for x in 0..W {
                 let want = word(2 * y, 2 * x);
-                let i = (y * W + x) as usize;
-                let d = ((want >> 8) as f64 / 16_777_215.0) as f32;
-                assert_eq!(depth[i], d, "depth of ({x}, {y})");
-                assert_eq!(stencil[i], want as u8, "stencil of ({x}, {y})");
+                let at = layout::depth_offset(Layout::SuperTiled, x, y, 4, dl.level[0].pitch);
+                let got = u32::from_le_bytes([dst_st[at], dst_st[at + 1], dst_st[at + 2], dst_st[at + 3]]);
+                assert_eq!(got, want, "depth and stencil of ({x}, {y})");
             }
         }
     });
