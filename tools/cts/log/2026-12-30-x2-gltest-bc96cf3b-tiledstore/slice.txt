@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-x2-gltest-bc96cf3b-tiledstore: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gltest
+commit=bc96cf3bd82940242450bfd4db91037107cc8fa8
+date=2026-12-30
+result=cases
+variant=tiledstore
+scope=gl_test, the default case list and the sweep range 96-143, with the GC7000UL's owned tiled texture storage (issue #24), booted by U-Boot from the eMMC (uboot-mmc), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) in place of the Verdin i.MX8MP
