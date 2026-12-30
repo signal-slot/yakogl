@@ -285,10 +285,10 @@ driver/samples/zephyr/glmark2/
                      links the 134 data files with .incbin (glmark2_assets.S,
                      generated in the build directory)
   Kconfig            GLMARK2_SIZE (default 800x600), GLMARK2_ARGS (default empty:
-                     the default list), GLMARK2_FRAME_DUMP (below) and four
-                     measurement knobs, GLMARK2_PVR_ONE_KICK_IN_FLIGHT,
-                     GLMARK2_GC_TILED_RT, GLMARK2_GC_TILED_RT_AB and GLMARK2_GC_CHAIN_OPEN_KICK_AB (one boot,
-                     gc_tiled_rt off then on, arm-tagged lines), off for a score
+                     the default list), GLMARK2_FRAME_DUMP (below) and
+                     measurement knobs, among them GLMARK2_PVR_ONE_KICK_IN_FLIGHT,
+                     GLMARK2_GC_TILED_RT and the Vivante one-boot A/B options
+                     ("The Vivante one-boot A/B images", below); off for a score
   prj.conf           C++ runtime, POSIX getopt, online shader compiler, 1 MiB stack,
                      96 MiB heap, board lifetime 900 s (CONFIG_YAKOGL_BOARD_LIFETIME_S)
   boards/            a .conf (and, where the board needs one, an .overlay) per
@@ -729,32 +729,93 @@ i.MX8MP, the records; they judge nothing the sample did not print.
   `--check-records <dir>` and `--self-test` are the others.
   `tools/cts/README.md` ("The glmark2 picture") has the judgement classes.
 
-### The chain_open_kick A/B image (`CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB`)
+### The Vivante one-boot A/B images
 
-A measurement knob for the GC7000 (the Vivante back end), declared in
-`driver/samples/zephyr/glmark2/Kconfig` beside `GLMARK2_GC_TILED_RT_AB` and
-read in `src/main.cpp`. Off for a score. It depends on the Vivante driver,
-selects `YAKOGL_TEST_KNOBS`, and excludes `GLMARK2_GC_TILED_RT` and
-`GLMARK2_GC_TILED_RT_AB`: one A/B image switches one knob.
+Three options of `driver/samples/zephyr/glmark2/Kconfig` run the benchmark
+list twice in one boot, to compare two settings of the Vivante back end. All
+three need the Vivante driver, select `YAKOGL_TEST_KNOBS` and exclude each
+other and `GLMARK2_GC_TILED_RT` (the single-arm gc_tiled_rt image): one image
+switches one setting. Such an image is a measurement, not a score. Compare its
+two arms only with each other, within one boot.
 
-- Build: add `--conf CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=y` to the scenes
-  script's build (`tools/cts/x2-glmark2-scenes.sh`, which allows exactly this
-  and the two gc_tiled_rt options and refuses two A/B options together). The
-  scene directories then get an `-ab_chain_open_kick` suffix.
-- The two arms: one boot runs the benchmark list twice. Arm `off` runs after
-  `gc_debug_set_chain_open_kick(0)`: a mipmap chain ends the open kick, as
-  before. Arm `on` runs after `gc_debug_set_chain_open_kick(1)`: the chain
-  stays in the open kick (docs/notes/gc-kick-continue.md C5). The console
-  lines carry `arm=off` or `arm=on`, and the arm line names the knob.
-- Console to slice: the script reads the knob from the arm line, so the same
-  command serves both A/B images:
-  `tools/cts/x2-glmark2-scenes.sh --ab-slice <console> --commit <40 hex> --date YYYY-MM-DD --out <dir> --suffix <word> [--verdict <line>]...`
-  The directory must be named `<date>-x2-glmark2-<sha8>-<suffix>` (the suffix
-  is lower case letters and digits; `--commit` gives the sha8). The console
-  must be redacted first (`tools/cts/console-redact.py`); the script refuses
-  one that `check-redaction.py` flags. The slice has one `cases.tsv` row per
-  scene and arm, `glmark2 <scene> chain_open_kick=off|on`, and `slice.txt`
-  has `variant=chainkickab`. It is checked with `slices.py check`.
+The arm `off` runs first, then the arm `on`. `off` and `on` name the arm, not
+always a feature being off or on:
+
+| Option | Arm `off` | Arm `on` | Where it means something |
+|---|---|---|---|
+| `GLMARK2_GC_TILED_RT_AB` | `gc_debug_set_tiled_rt(0)` | `gc_debug_set_tiled_rt(1)` | the GC7000 (i.MX8M Plus; run on the Armadillo-X2) |
+| `GLMARK2_GC_CHAIN_OPEN_KICK_AB` | `gc_debug_set_chain_open_kick(0)` | `gc_debug_set_chain_open_kick(1)` | the same |
+| `GLMARK2_GC_LANE_Z_MODE_AB` | `gc_debug_set_lane_z_literals(0)`: the chip profile's literal placement and lowerings | `gc_debug_set_lane_z_literals(GLMARK2_GC_LANE_Z_MODE)` | the STM32MP257F-DK only (the option depends on `YAKOGL_VIVANTE_ST`) |
+
+- **gc_tiled_rt** (`docs/notes/gc-tiled-wire.md`): with it on, a qualifying
+  draw into a 32-bit colour target held in linear rows (the window, for one)
+  renders into a tiled shadow with early depth, and the resolve engine copies
+  it back in the same stream; a depth-only pass may take early depth without a
+  shadow. It does not change where a texture level that the back end owns is
+  rendered: that is TILED, in place, in both arms (`tiled_rt_spec`,
+  `src/vivante/backend.rs`). The direct sampling of the shadow and the tiled
+  mip chain that once went with this knob are removed; the option switches
+  `gc_tiled_rt` alone.
+- **chain_open_kick** (`docs/notes/gc-kick-continue.md` C5): off, a GPU-made
+  mipmap chain ends the open kick; on, the chain stays in it
+  (`src/vivante/mipmap.rs`).
+- **lane-z mode** (`src/core/gpu/vivante/knobs_lane_z.rs`): on the DK's
+  profile, arm `off` (mode 0) has the profile's lane-z lowerings **in
+  force**. `GLMARK2_GC_LANE_Z_MODE` (1 to 13, default 2) names what arm `on`
+  runs: 2 is float literals in the constant file and no lane-z lowering; 11 is
+  only the fragment and vertex `mul`/`mad` splits, with mode 4's literal
+  placement. Modes 1, 3, 4, 10, 12 and 13 also change the compiled shaders.
+  Modes 5 to 9 compile as mode 0, so they do not compare lowerings. The
+  compile cache is keyed by the mode, so the second arm compiles again.
+
+**On the console** each arm starts with its arm line,
+`glmark2: arm=off|on: gc_debug_set_<setting>(<value>) (one boot, both arms; a
+measurement, not a score)`. The sample's per-scene lines name the scene as
+`arm=off <info>` or `arm=on <info>` (`glmark2-mem:` puts the tag after the
+entry number), and a `glmark2-result:` line repeats upstream's FPS and frame
+time with the tag, since upstream's own result line has none. Each arm ends
+with `glmark2: arm=off|on: score <n>, ran <r>, failed <f>, unsupported <u>`.
+
+**What describes which arm** (`run()`, `src/main.cpp` of the sample):
+
+- The end block (the score banner, the score line's counts and the
+  `glmark2-list:` lines) and the fields of the GLMARK2 record are the arm
+  `on`'s. The GL error and incomplete-texture counts and the GPU resets are
+  counted since boot, so they cover both arms.
+- The pass verdict, which is also the record's status, needs both arms to
+  pass: each ran a scene, had none fail and has a score other than 0.
+- A GM page holds the arm `on`'s scenes only, and the PERF record page is the
+  arm `on`'s last scene; the arm `off`'s values are on the console.
+
+**Reading the console**, with no build and no board:
+
+```sh
+tools/cts/x2-glmark2-scenes.sh --ab-console <log> --commit <sha>
+```
+
+It gives one row per scene and arm, with the arm's ms a frame and FPS, then
+each row's picture line and each arm's outcome line. It takes the setting from
+the arm line, so it reads all three images: the commit column is
+`<sha8>+tiled_rt=off|on`, `<sha8>+chain_open_kick=off|on` or
+`<sha8>+lane_z_mode=<mode>` (the mode each arm passed, 0 in the arm `off`).
+
+**Building and recording.** The same script's run mode builds for the
+Armadillo-X2: `--conf CONFIG_GLMARK2_GC_TILED_RT_AB=y` or
+`--conf CONFIG_GLMARK2_GC_CHAIN_OPEN_KICK_AB=y` (the scene directories get an
+`-ab_tiled_rt` or `-ab_chain_open_kick` suffix). It does not take the lane-z
+option; give `CONFIG_GLMARK2_GC_LANE_Z_MODE_AB=y` and
+`CONFIG_GLMARK2_GC_LANE_Z_MODE=<mode>` to the west build of a DK image.
+
+For the two GC7000 options,
+`tools/cts/x2-glmark2-scenes.sh --ab-slice <console> --commit <40 hex> --date YYYY-MM-DD --out <dir> --suffix <word> [--verdict <line>]...`
+writes the slice. The directory must be named
+`<date>-x2-glmark2-<sha8>-<suffix>` (the suffix is lower case letters and
+digits). The console must be redacted first (`tools/cts/console-redact.py`);
+the script refuses one that `check-redaction.py` flags. The slice has one
+`cases.tsv` row per scene and arm, `glmark2 <scene> gc_tiled_rt=off|on` or
+`glmark2 <scene> chain_open_kick=off|on`, `slice.txt` has `variant=tiledrtab`
+or `variant=chainkickab`, and `slices.py check` checks it. `--ab-slice`
+refuses a lane-z console, because it writes an X2 slice.
 
 ## 3. Public scores (opened 2026-10-03)
 
