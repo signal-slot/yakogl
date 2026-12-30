@@ -661,14 +661,19 @@ info log, and it is cached as a refusal; a service error (`{"error": ...}`, no
 `"ok"`) is reserved for the host being unable to answer at all (a missing
 compiler, an unreachable server) and is never cached.
 
-## release/redaction-scan.py — the redaction classes on any revision
+## release/redaction-scan.py — the redaction classes on a tree or on new commits
 
 `tools/release/redaction-scan.py [REV]` scans REV's tree (default `HEAD`) with
 the classes its header lists and prints every hit
 masked; the look-alikes are in `tools/release/redaction-scan.allow`, the
 private values (logins, lab host names) only in `YAKOGL_REDACTION_PRIVATE` or
 the file `YAKOGL_REDACTION_PRIVATE_FILE` names. Exit 0 clean, 1 an H/M
-finding, 3 private classes not run; `--help` has the format, `--self-test`
+finding, 3 private classes not run. Before a push,
+`tools/release/redaction-scan.py --since origin/main HEAD` reads only what the
+new commits bring (every new file version, intermediate ones included, and the
+commit messages); it reads the whole tree too when the scanner or the allow
+file changed, but cannot see a change of the private values. The tree scan is
+the release's and the gate's. `--help` has the format, `--self-test`
 the fixtures (the gate row `tools   redaction scan`, `tools/release/check.rows`,
 runs it, then the scan of `HEAD`).
 

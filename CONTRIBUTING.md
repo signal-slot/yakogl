@@ -21,6 +21,11 @@ CI, a review, then the merge. Never push main by hand.
    --check` on the files you touched. Do not run `tools/check.sh` locally,
    in any mode: the CI gate is the check. The one exception is a task whose
    stated purpose is a gate walk (an acceptance run of the gate itself).
+   Before a push, also run `python3 -I tools/source_rules.py`,
+   `tools/gate/rows/licence-audit.sh` and, on the commits, `python3 -I
+   tools/release/redaction-scan.py --since origin/main HEAD` (exit 0 or 3 is
+   clean). That scan reads what the new commits and their messages bring,
+   not the whole tree; the gate and the release scan the tree.
 2. Open the pull request. The CI is the gate: `.github/workflows/gate.yml`
    runs `tools/check.sh --no-clippy --stop-at-failure --changed <merge
    base>` on the pull request (the merge of the branch into main; no row

@@ -1,13 +1,34 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""Redaction scan of one revision's tree (release checklist line 8).
+"""Redaction scan of a revision's tree, or of what new commits bring.
 
 The classes below, as a scan anyone can re-run on any commit without a
 checkout:
 
-    tools/release/redaction-scan.py [REV]       scan REV's tree (default HEAD)
+    tools/release/redaction-scan.py [REV]       scan REV's tree (default HEAD):
+                                                the release and the gate
+    tools/release/redaction-scan.py --since BASE [REV]
+                                                scan what BASE..REV brings:
+                                                before a push
     tools/release/redaction-scan.py --self-test  run the fixtures
+
+(The tree scan is release checklist line 8.)
+
+--since BASE (before a push, BASE is origin/main) is for one question: does
+anything private leave with the new commits? It reads
+  - every (path, blob) of each commit in BASE..REV that the commit does not
+    have from a parent and BASE's tree does not have, each pair once however
+    many commits hold it, so what a commit adds and a later one removes is
+    still read (it is pushed too);
+  - those paths, and the messages of those commits (not their author and
+    committer lines). A hit in a message is printed, and matched by allow
+    rules, as `commit-message/<sha>`.
+What BASE or a parent already holds has left before and is not read again.
+A change of the scanner or of its allow file can turn such a blob into a
+finding, so REV's whole tree is read as well when a new commit changes either
+file, or the one in use differs from BASE's. A change of the private values
+is not seen: run the tree scan after one.
 
 The tree of REV is read with `git ls-tree` and `git cat-file` (binary files
 skipped, as `git grep -I` does), without third_party/ (vendored upstream
@@ -94,6 +115,9 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ALLOW = os.path.join(HERE, "redaction-scan.allow")
+SCANNER_PATH = "tools/release/redaction-scan.py"
+ALLOW_PATH = "tools/release/redaction-scan.allow"
+MESSAGE_PATH = "commit-message/"
 EXCLUDE_PREFIXES = ("third_party/",)
 ENV_VALUES = "YAKOGL_REDACTION_PRIVATE"
 ENV_FILE = "YAKOGL_REDACTION_PRIVATE_FILE"
@@ -423,8 +447,69 @@ def tree_blobs(repo, rev):
     return blobs
 
 
+def new_commits(repo, base, tip):
+    """[(commit id, [parent ids])] of BASE..TIP, parents before children."""
+    out = git(repo, "rev-list", "--reverse", "--topo-order", "--parents",
+              "%s..%s" % (base, tip))
+    return [(ids[0], ids[1:])
+            for ids in (ln.split() for ln in out.decode().splitlines())]
+
+
+def changed_blobs(repo, parent, commit):
+    """{(path, blob id)} of COMMIT that PARENT (None: a root) does not have."""
+    out = git(repo, "diff-tree", "-r", "-z", "--no-renames", "--no-commit-id",
+              *([parent, commit] if parent else ["--root", commit]))
+    fields = out.decode("utf-8", "surrogateescape").split("\0")
+    pairs = set()
+    for meta, path in zip(fields[::2], fields[1::2]):
+        _, mode, old, new, status = meta.split()
+        # Deleted, a submodule, a change of mode alone, or excluded.
+        if (status == "D" or mode == "160000" or old == new
+                or path.startswith(EXCLUDE_PREFIXES)):
+            continue
+        pairs.add((path, new))
+    return pairs
+
+
+def brought_blobs(repo, commits, base):
+    """{(path, blob id): first commit that brought it} of the new COMMITS.
+
+    A pair a commit shares with one of its parents came from there: from
+    another new commit, or from one BASE reaches. Pairs of BASE's own tree
+    are left out too.
+    """
+    had = set(tree_blobs(repo, base))
+    brought = {}
+    for commit, parents in commits:
+        pairs = changed_blobs(repo, parents[0] if parents else None, commit)
+        for parent in parents[1:]:
+            pairs &= changed_blobs(repo, parent, commit)
+        for pair in sorted(pairs - had):
+            brought.setdefault(pair, commit)
+    return brought
+
+
+def blob_at(repo, rev, path):
+    """The blob id of PATH in REV's tree, or None."""
+    out = git(repo, "ls-tree", "--full-tree", rev, "--", path).split()
+    return out[2].decode() if out else None
+
+
+def changed_rules(repo, base, brought, allow_path):
+    """The scanner's own files by which a blob BASE holds may now read
+    otherwise: changed by a new commit, or in use and not BASE's."""
+    changed = []
+    for path, used in ((SCANNER_PATH, os.path.abspath(__file__)),
+                       (ALLOW_PATH, os.path.abspath(allow_path))):
+        oid = git(repo, "hash-object", "--path=" + path, used).decode().strip()
+        if (oid != blob_at(repo, base, path)
+                or any(p == path for p, _ in brought)):
+            changed.append(path)
+    return changed
+
+
 def read_blobs(repo, oids):
-    """Yield the contents of each blob id, in order (one cat-file process)."""
+    """Yield the contents of each object id, in order (one cat-file process)."""
     p = subprocess.Popen(["git", "-C", repo, "cat-file", "--batch"],
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     try:
@@ -445,15 +530,19 @@ def read_blobs(repo, oids):
 
 # --- scan -------------------------------------------------------------------
 
-def scan(repo, rev, rules, private):
-    """{class: {"hits": [...], "info": [...], "dropped": n}}, file count."""
+def scan(repo, entries, rules, private):
+    """{class: {"hits": [...], "info": [...], "dropped": n}} and the classes.
+
+    ENTRIES are (path, object id, commit): a file of a tree, with the commit
+    that brought it or None, or with PATH None the message of COMMIT.
+    """
     classes = build_classes(private)
     rules = [("drop", "owner-login", "*", re.compile(re.escape(name)),
               "the owner's public name", 0)
              for name in private.get("public-name", [])] + list(rules)
     result = {c[0]: {"hits": [], "info": [], "dropped": 0} for c in classes}
 
-    def scan_line(cls, path, lineno, line):
+    def scan_line(cls, path, lineno, line, commit):
         key, _, _, rx, check = cls
         for m in rx.finditer(line):
             if check and not check(m):
@@ -463,23 +552,30 @@ def scan(repo, rev, rules, private):
             if rule and rule[0] == "drop":
                 result[key]["dropped"] += 1
                 continue
-            hit = (path, lineno, m.group(grp), rule[4] if rule else None)
+            hit = (path, lineno, m.group(grp), rule[4] if rule else None,
+                   commit)
             result[key]["info" if rule else "hits"].append(hit)
 
     # (class, its NEEDLES or None) for the classes that run. A class's hits
     # are in path, then line, then match order; the classes keep separate
     # lists, so a file is read class by class.
     run_classes = [(c, NEEDLES.get(c[0])) for c in classes if c[3] is not None]
-    blobs = tree_blobs(repo, rev)
-    for (path, _), data in zip(blobs, read_blobs(repo, [b for _, b in blobs])):
-        binary = b"\0" in data[:8000]
+    for (path, _, commit), data in zip(
+            entries, read_blobs(repo, [e[1] for e in entries])):
+        message = path is None
+        if message:
+            # The text after the commit's header lines. The label is no
+            # published path (a hex id can hold a port's digits).
+            path, data = MESSAGE_PATH + commit[:12], data.partition(b"\n\n")[2]
+            commit = None
+        binary = not message and b"\0" in data[:8000]
         text = "" if binary else data.decode("utf-8", "replace")
         lines = None
         for cls, need in run_classes:
             # The path is published too (binary files included): its hits
             # are line 0, printed as `<path>:path`.
-            if need is None or any(n in path for n in need):
-                scan_line(cls, path, 0, path)
+            if not message and (need is None or any(n in path for n in need)):
+                scan_line(cls, path, 0, path, commit)
             if binary or need is not None and not any(n in text for n in need):
                 continue
             if lines is None:
@@ -493,15 +589,20 @@ def scan(repo, rev, rules, private):
                 sel = [(i, l) for i, l in enumerate(lines, 1)
                        if any(n in l for n in need)]
             for lineno, line in sel:
-                scan_line(cls, path, lineno, line)
-    return result, classes, len(blobs)
+                scan_line(cls, path, lineno, line, commit)
+    return result, classes
 
 
-def report(rev_label, nfiles, result, classes, private, source, out):
-    """Print the report; return the exit status."""
+def in_commit(commit):
+    return "  in %s" % commit[:12] if commit else ""
+
+
+def report(label, what, result, classes, private, source, out):
+    """Print the report of LABEL, WHAT was read of it; return the exit
+    status."""
     findings = not_run = infos = dropped = 0
-    print("redaction-scan: %s, %d files (%s excluded)"
-          % (rev_label, nfiles, ", ".join(EXCLUDE_PREFIXES)), file=out)
+    print("redaction-scan: %s, %s (%s excluded)"
+          % (label, what, ", ".join(EXCLUDE_PREFIXES)), file=out)
     print("private values: %s" % (
         "from %s (%s)" % (source, ", ".join(
             "%s x%d" % (k, len(private[k])) for k in PRIVATE_KEYS if k in private))
@@ -528,13 +629,13 @@ def report(rev_label, nfiles, result, classes, private, source, out):
         print("[%s] %-14s %s: %s%s" % (sev, key, title, state,
               ", %d look-alike(s) dropped" % r["dropped"] if r["dropped"] else ""),
               file=out)
-        for path, lineno, value, _ in r["hits"]:
-            print("      %s:%s  %s" % (path, lineno or "path", mask(value)),
-                  file=out)
-        for path, lineno, value, reason in r["info"]:
-            print("      info %s:%s  %s  (%s)" % (path, lineno or "path",
-                                                  mask(value), reason),
-                  file=out)
+        for path, lineno, value, _, commit in r["hits"]:
+            print("      %s:%s  %s%s" % (path, lineno or "path", mask(value),
+                                        in_commit(commit)), file=out)
+        for path, lineno, value, reason, commit in r["info"]:
+            print("      info %s:%s  %s  (%s)%s" % (
+                path, lineno or "path", mask(value), reason,
+                in_commit(commit)), file=out)
     status = (EXIT_FINDING if findings else EXIT_NOT_RUN if not_run else EXIT_OK)
     print("summary: %d H/M finding(s), %d class(es) not run, %d informational, "
           "%d look-alike(s) dropped: %s" % (
@@ -545,25 +646,50 @@ def report(rev_label, nfiles, result, classes, private, source, out):
     return status
 
 
-def run(rev, allow_path, out=sys.stdout, err=sys.stderr, repo="."):
-    """Scan REV; every line printed (report and errors) goes through the
+def run(rev, allow_path, since=None, out=sys.stdout, err=sys.stderr, repo="."):
+    """Scan REV's tree, or with SINCE what SINCE..REV brings; every line printed (report and errors) goes through the
     redactor of the private values, once they are read."""
     private = {}
     try:
         top = git(repo, "rev-parse", "--show-toplevel").decode().strip()
         private, source = load_private(top)
-        sha = git(top, "rev-parse", "--verify", "--quiet",
-                  rev + "^{commit}").decode().strip()
+        def commit_id(name):
+            return git(top, "rev-parse", "--verify", "--quiet",
+                       name + "^{commit}").decode().strip()
+
+        sha = commit_id(rev)
         rules = load_allow(allow_path)
-        result, classes, nfiles = scan(top, sha, rules, private)
+        note = None
+        if since is None:
+            entries = [(p, o, None) for p, o in tree_blobs(top, sha)]
+            label = "%s (%s)" % (rev, sha[:12])
+            what = "%d files" % len(entries)
+        else:
+            base = commit_id(since)
+            commits = new_commits(top, base, sha)
+            brought = brought_blobs(top, commits, base)
+            entries = [(p, o, c) for (p, o), c in brought.items()]
+            label = "%s..%s (%s..%s)" % (since, rev, base[:12], sha[:12])
+            what = "%d new commit(s), %d new file version(s)" % (
+                len(commits), len(entries))
+            changed = changed_rules(top, base, brought, allow_path)
+            if changed:
+                whole = [(p, o, None) for p, o in tree_blobs(top, sha)
+                         if (p, o) not in brought]
+                entries += whole
+                note = "%s differs from %s's: %d more files of %s's tree" % (
+                    ", ".join(changed), since, len(whole), rev)
+            entries += [(None, c, c) for c, _ in commits]
+        result, classes = scan(top, entries, rules, private)
     except ScanError as e:
         err = RedactingWriter(err, redactor(private))
         print("redaction-scan: %s" % e, file=err)
         err.flush()
         return EXIT_ERROR
     out = RedactingWriter(out, redactor(private))
-    status = report("%s (%s)" % (rev, sha[:12]), nfiles, result, classes,
-                    private, source, out)
+    if note:
+        print("redaction-scan: whole tree too: %s" % note, file=out)
+    status = report(label, what, result, classes, private, source, out)
     out.flush()
     return status
 
@@ -829,6 +955,8 @@ def self_test():
         check("clean tree, private values: exit 0 %s" % p.returncode,
               p.returncode == EXIT_OK and "summary: 0 H/M" in p.stdout)
 
+        self_test_since(tmp, env, priv4, names["owner"], priv_path, check)
+
         try:
             repo_rules = load_allow(REPO_ALLOW)
             check("tools/release/redaction-scan.allow parses", True)
@@ -986,6 +1114,8 @@ def self_test():
              ["someone", "@host.invalidx"]),
             ("email", pad, "drop", ["t", "@example.org"], ["t", "@example.net"]),
             ("email", pad, "drop", ["git", "@github.com"], ["git", "@gitlab.com"]),
+            ("email", "commit-message/0123456789ab", "drop",
+             ["noreply", "@anthropic.com"], ["noreply", "@anthropic.org"]),
             ("email", pad, "drop", ["mmc", "@fa10000.bootdev.part_1"],
              ["mmc", "@fa10000.bootdevice.part_1"]),
             ("email", "tools/testdata/c.txt", "drop", ["user", "@1000.service"],
@@ -1022,13 +1152,182 @@ def self_test():
     return 1 if failures else 0
 
 
+def self_test_since(tmp, env, priv4, owner, priv_path, check):
+    """--since over a repository that holds the scanner and an allow file."""
+    repo = os.path.join(tmp, "since")
+    allow_path = os.path.join(repo, ALLOW_PATH)
+    address = "at " + priv4 + "\n"
+    hit = "1***[8]"
+
+    def g(*args):
+        return subprocess.run(["git", "-C", repo, *args], env=env, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def write(path, text, mode="w"):
+        full = os.path.join(repo, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, mode, encoding="utf-8", newline="\n") as f:
+            f.write(text)
+
+    def commit(message="c"):
+        g("add", "-A")
+        g("commit", "-q", "--allow-empty", "-m", message)
+        return g("rev-parse", "HEAD")[:12]
+
+    def branch(name, start="base"):
+        g("checkout", "-q", "-B", name, start)
+
+    def since(*args, extra_env=None, script=None):
+        p = subprocess.run(
+            [sys.executable, "-I", script or os.path.join(repo, SCANNER_PATH),
+             "--since", "base", *args], cwd=repo,
+            env=dict(env, **(extra_env or {})), capture_output=True, text=True)
+        hits = [ln.strip() for ln in p.stdout.splitlines()
+                if ln.startswith("      ")]
+        return p.returncode, hits, p.stdout + p.stderr
+
+    os.makedirs(repo)
+    g("init", "-q")
+    for path, source in ((SCANNER_PATH, os.path.abspath(__file__)),
+                         (ALLOW_PATH, REPO_ALLOW)):
+        with open(source, encoding="utf-8") as f:
+            write(path, f.read())
+    # Left already: a finding in BASE's tree, which a tree scan reports.
+    write("old.txt", address)
+    write("kept.txt", "nothing\n")
+    commit()
+    g("tag", "base")
+
+    branch("clean")
+    for i in range(6):
+        write("n%d.txt" % i, "nothing %d\n" % i)
+        commit()
+    rc, hits, out = since()
+    check("--since: six small commits read six file versions, not the tree",
+          rc == EXIT_NOT_RUN and not hits
+          and "6 new commit(s), 6 new file version(s)" in out
+          and "whole tree" not in out)
+
+    branch("removed")
+    write("a.txt", address)
+    first = commit()
+    os.remove(os.path.join(repo, "a.txt"))
+    commit()
+    rc, hits, out = since()
+    check("--since: a finding a later commit removes is reported, with its "
+          "commit", rc == EXIT_FINDING
+          and hits == ["a.txt:1  %s  in %s" % (hit, first)])
+
+    branch("twice")
+    write("a.txt", address)
+    first = commit()
+    write("b.txt", "x\n")
+    commit()
+    os.remove(os.path.join(repo, "a.txt"))
+    commit()
+    write("a.txt", address)
+    commit()
+    rc, hits, out = since()
+    check("--since: a file version several commits hold is read once",
+          hits == ["a.txt:1  %s  in %s" % (hit, first)]
+          and "2 new file version(s)" in out)
+
+    branch("moved")
+    g("mv", "old.txt", "new.txt")
+    first = commit()
+    rc, hits, out = since()
+    check("--since: a blob of BASE at a new path is read there",
+          hits == ["new.txt:1  %s  in %s" % (hit, first)])
+
+    branch("named")
+    write(priv4 + ".log", "nothing\n")
+    first = commit()
+    rc, hits, out = since()
+    check("--since: a new path is scanned", rc == EXIT_FINDING
+          and hits == ["%s.log:path  %s  in %s" % (priv4, hit, first)])
+
+    branch("message")
+    first = commit("subject\n\nboard " + priv4)
+    second = commit("by " + owner)
+    rc, hits, out = since(extra_env={ENV_FILE: priv_path})
+    check("--since: the messages are scanned, masked", rc == EXIT_FINDING
+          and hits == ["commit-message/%s:3  %s" % (first, hit),
+                       "commit-message/%s:1  o***[11]" % second]
+          and priv4 not in out and owner not in out)
+
+    branch("side")
+    write("s.txt", "nothing\n")
+    commit()
+    branch("merged")
+    write("m.txt", "nothing\n")
+    commit()
+    g("merge", "-q", "--no-ff", "--no-commit", "side")
+    write("kept.txt", address)
+    merge = commit("merge")
+    rc, hits, out = since()
+    check("--since: what a merge itself adds is read",
+          hits == ["kept.txt:1  %s  in %s" % (hit, merge)]
+          and "3 new commit(s), 3 new file version(s)" in out)
+
+    # A branch behind BASE: what it shares with its parents has left.
+    branch("main2")
+    os.remove(os.path.join(repo, "old.txt"))
+    commit()
+    branch("behind")
+    write("c.txt", "nothing\n")
+    commit()
+    p = subprocess.run([sys.executable, "-I",
+                        os.path.join(repo, SCANNER_PATH), "--since", "main2"],
+                       cwd=repo, env=env, capture_output=True, text=True)
+    check("--since: a branch behind BASE does not read what BASE has dropped",
+          p.returncode == EXIT_NOT_RUN and "1 new file version(s)" in p.stdout)
+
+    for path, label in ((ALLOW_PATH, "allow file"), (SCANNER_PATH, "scanner")):
+        branch("rules")
+        write(path, "# changed\n", "a")
+        commit()
+        rc, hits, out = since()
+        check("--since: a changed %s scans the whole tree" % label,
+              rc == EXIT_FINDING and "whole tree too: " + path in out
+              and hits == ["old.txt:1  " + hit])
+        # Changed and changed back within the branch.
+        g("checkout", "-q", "base", "--", path)
+        commit()
+        rc, hits, out = since()
+        check("--since: so does the %s, changed and restored" % label,
+              hits == ["old.txt:1  " + hit])
+
+    branch("clean2")
+    write("d.txt", "nothing\n")
+    commit()
+    write(ALLOW_PATH, "# not committed\n", "a")
+    rc, hits, out = since()
+    check("--since: an allow file in use that is not BASE's scans the whole "
+          "tree", hits == ["old.txt:1  " + hit])
+    g("checkout", "-q", "--", ALLOW_PATH)
+    rc, hits, out = since("--allow", os.devnull)
+    check("--since: so does another allow file",
+          "whole tree too: " + ALLOW_PATH in out)
+    rc, hits, out = since(script=os.path.abspath(__file__))
+    check("--since: a run of the scanner that is BASE's, from elsewhere, "
+          "reads the new commits only",
+          "whole tree too: " + SCANNER_PATH not in out)
+    p = subprocess.run(
+        [sys.executable, "-I", os.path.join(repo, SCANNER_PATH), "--since",
+         "no-such-base"], cwd=repo, env=env, capture_output=True)
+    check("--since: an unknown base exits 2", p.returncode == EXIT_ERROR)
+
+
 def main():
     ap = argparse.ArgumentParser(
         description=__doc__.split("\n\n", 1)[0],
         epilog=__doc__.split("\n\n", 1)[1],
         formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("rev", nargs="?", default="HEAD",
-                    help="revision whose tree is scanned (default HEAD)")
+                    help="revision scanned (default HEAD)")
+    ap.add_argument("--since", metavar="BASE",
+                    help="scan only what the commits BASE..REV bring, and "
+                         "their messages (before a push: origin/main)")
     ap.add_argument("--allow", default=REPO_ALLOW,
                     help="allow file (default: redaction-scan.allow next to "
                          "this script)")
@@ -1041,7 +1340,7 @@ def main():
         return EXIT_ERROR if e.code else EXIT_OK
     if args.self_test:
         return self_test()
-    return run(args.rev, args.allow)
+    return run(args.rev, args.allow, args.since)
 
 
 if __name__ == "__main__":
