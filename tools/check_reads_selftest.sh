@@ -525,7 +525,7 @@ gparent=$(sed -n 's/^P //p' "$gshell" 2>/dev/null | head -1)
 printf 'R\tok\t%s\t-\tbash\n' "${gshell##*/}" > "$tmp/grow.line"
 (cd "$gtree" && python3 -I "$top/tools/check_reads.py" reduce-row "$tmp/gshim" "$tmp/grow.line" "$tmp/grow.json")
 has "shim, git: the record of the row holds git's words, its run of a program and the reads of what it started" \
-  '{"R":{"dirs":[],"files":["docs/a.md","docs/b.md","docs/c.md","docs/d.md","docs/f.md","tools/ssh.sh"],"git":["contents"],"ls_contents":["*.rs","docs/b*"],"ls_names":["*.rs"],"probes":[]}}' \
+  '{"R":{"dirs":[],"files":["docs/a.md","docs/b.md","docs/c.md","docs/d.md","docs/f.md","tools/ssh.sh"],"git":["contents"],"imports":[],"ls_contents":["*.rs","docs/b*"],"ls_names":["*.rs"],"probes":[]}}' \
   "$(cat "$tmp/grow.json" 2>/dev/null)"
 # the same trace with the lines git's looks made before: the same record
 while read -r f; do
@@ -534,6 +534,130 @@ done <<<"$gfiles"
 (cd "$gtree" && python3 -I "$top/tools/check_reads.py" reduce-row "$tmp/gshim" "$tmp/grow.line" "$tmp/grow.old.json")
 cmp "$tmp/grow.json" "$tmp/grow.old.json"
 check "shim, git: the record is the one made when git's own looks were written too" $?
+
+# Python's import system lists each directory of sys.path it searches (issue
+# #35151): that listing is not the row's, and the names it was asked for are
+# (`imports`). In a tree of its own, under the real shim: `import` imports a
+# sibling (which imports json), looks for a module that is not there through
+# importlib, once the listing is cached, and imports a directory without
+# __init__.py; the others do the same and list tools/ themselves.
+ptree=$tmp/ptree
+mkdir -p "$ptree/tools/spacedir" "$ptree/docs" || exit 1
+printf 'import json\n' > "$ptree/tools/lib.py"
+echo data > "$ptree/tools/spacedir/data.txt"
+echo doc > "$ptree/docs/a.md"
+cat > "$ptree/tools/run.py" <<'EOF'
+import os, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import lib, spacedir
+import importlib.util
+importlib.util.find_spec("absent")
+os.path.isdir(HERE)
+how = sys.argv[1]
+if how == "listdir":
+    os.listdir(HERE)
+elif how == "stat-listdir":  # the two calls an import makes
+    os.stat(HERE)
+    os.listdir(HERE)
+elif how == "scandir":
+    list(os.scandir(HERE))
+elif how == "glob":
+    import glob
+    glob.glob(HERE + "/*.py")
+elif how == "pathlib":
+    import pathlib
+    list(pathlib.Path(HERE).iterdir())
+elif how == "child":  # a fork has the parent's cached listing
+    pid = os.fork()
+    if pid == 0:
+        importlib.util.find_spec("inchild")
+        os._exit(0)
+    os.waitpid(pid, 0)
+EOF
+git -C "$ptree" init -q && git -C "$ptree" add . && git -C "$ptree" -c user.name=t -c user.email=t@t commit -qm t || exit 1
+pcommit=$(git -C "$ptree" rev-parse HEAD)
+proot=$(cd "$ptree" && pwd -P)
+mkdir "$tmp/prows" || exit 1
+for how in import listdir stat-listdir scandir glob pathlib child; do
+  mkdir "$tmp/ptrace-$how" || exit 1
+  (cd "$ptree" && ROWTRACE_DIR="$tmp/ptrace-$how" ROWTRACE_ROOT="$proot" LD_PRELOAD="$tmp/rowtrace.so" \
+    PYTHONDONTWRITEBYTECODE=1 python3 -I tools/run.py "$how")
+  check "imports: the traced script runs ($how)" $?
+  first=$(grep -lx "o $proot/tools/run.py" "$tmp/ptrace-$how"/* | head -1)
+  printf '%s\tok\t%s\t-\tpython3\t-I\ttools/run.py\t%s\n' "$how" "${first##*/}" "$how" > "$tmp/prow.line"
+  (cd "$ptree" && python3 -I "$top/tools/check_reads.py" reduce-row "$tmp/ptrace-$how" "$tmp/prow.line" "$tmp/prows/$how.json")
+done
+events=$(cat "$tmp/ptrace-import"/* | sed "s#$proot#ROOT#")
+has "shim, imports: an import's listing is written as one" "i ROOT/tools" "$events"
+hasnt "shim, imports: and not as the program's" "d ROOT/tools" "$events"
+has "shim, imports: with the name it was made for" "n ROOT/tools/lib" "$events"
+has "shim, imports: and a name looked for once the listing is cached, through importlib" "n ROOT/tools/absent" "$events"
+events=$(cat "$tmp/ptrace-child"/* | sed "s#$proot#ROOT#")
+has "shim, imports: a name a fork looks for in its parent's listing" "n ROOT/tools/inchild" "$events"
+for how in listdir stat-listdir scandir glob pathlib; do
+  has "shim, imports: a script's own listing is the program's ($how)" "d $proot/tools" "$(cat "$tmp/ptrace-$how"/*)"
+done
+# the record of these rows; `old` is what a record made before the field has
+# for `import`: the directory listed, no `imports`
+python3 -I - "$tmp/prows" "$pcommit" "$tmp/precord.json" <<'PY' || exit 1
+import json, os, sys
+d, commit, out = sys.argv[1:]
+rows = {}
+for n in sorted(os.listdir(d)):
+    rows.update(json.load(open(os.path.join(d, n))))
+old = dict(rows["import"], dirs=["tools"])
+del old["imports"]
+rows["old"] = old
+json.dump({"commit": commit, "rows": rows}, open(out, "w"))
+PY
+rec=$(python3 -I -c '
+import json, sys
+for label, r in sorted(json.load(open(sys.argv[1]))["rows"].items()):
+    print(label, "dirs", *r["dirs"])
+    print(label, *("%s:%s" % (n, "tools/" + n in r.get("imports", [])) for n in ("absent", "json", "lib")))' "$tmp/precord.json")
+has "reduce, imports: an import's listing is not a directory read" "import dirs" "$rec"
+has "reduce, imports: the names looked for are in the record, found there or not" "import absent:True json:True lib:True" "$rec"
+has "reduce, imports: a script's own listing of a directory it also imports from is a directory read" "listdir dirs tools" "$rec"
+: > "$tmp/pstale"
+# pplan <path>...: the rows a change of the paths reaches
+pplan() {
+  (cd "$ptree" && python3 -I "$top/tools/check_reads.py" plan "$tmp/precord.json" "$tmp/pstale" HEAD "$@")
+}
+out=$(pplan tools/notes.txt)
+hasnt "plan, imports: a new file no import looks for does not reach a row that only imported there" "want import" "$out"
+has "plan, imports: that row is answered for" "valid import" "$out"
+for how in listdir stat-listdir scandir glob pathlib; do
+  has "plan, imports: it reaches a row whose script lists the directory ($how)" "want $how" "$out"
+done
+has "plan, imports: a record without the field: the directory listed, reached as before" "want old" "$out"
+for p in tools/json.py tools/json/__init__.py tools/json.abi3.so tools/absent.py tools/absent/sub/x.py; do
+  has "plan, imports: a new sibling that gives an imported name reaches the row ($p)" "want import" "$(pplan "$p")"
+done
+for p in tools/json.txt tools/json_more.py tools/spacedir/more.txt docs/json.py; do
+  hasnt "plan, imports: a new path that gives no imported name does not ($p)" "want import" "$(pplan "$p")"
+done
+has "plan, imports: a new __init__.py of a directory imported without one reaches the row" "want import" \
+  "$(pplan tools/spacedir/__init__.py)"
+mv "$ptree/tools/spacedir" "$tmp/spacedir" && git -C "$ptree" rm -rq --cached tools/spacedir || exit 1
+has "plan, imports: a removed directory that was an imported name reaches the row" "want import" "$(pplan tools/spacedir/data.txt)"
+mv "$tmp/spacedir" "$ptree/tools/spacedir" && git -C "$ptree" add . || exit 1
+# check: an import is covered by the same name looked for, or by the
+# directory listed; not by a selection that has neither
+python3 -I - "$tmp/precord.json" "$tmp" <<'PY' || exit 1
+import json, sys
+rec = json.load(open(sys.argv[1]))
+new, old = rec["rows"]["import"], rec["rows"]["old"]
+for name, r in (("new", new), ("old", old), ("lost", dict(new, imports=[n for n in new["imports"] if n != "tools/json"]))):
+    json.dump({"commit": rec["commit"], "rows": {"import": r}}, open("%s/psel-%s.json" % (sys.argv[2], name), "w"))
+PY
+pcheck() { (cd "$ptree" && python3 -I "$top/tools/check_reads.py" check "$tmp/psel-new.json" "$tmp/psel-$1.json"); }
+pcheck new > /dev/null
+check "check, imports: a record with imports against itself: exit 0" $?
+pcheck old > /dev/null
+check "check, imports: names covered by a selection that lists the directory: exit 0" $?
+has "check, imports: a name the selection lost is not covered" \
+  "row import looks for path tools/json (imports), not covered" "$(pcheck lost)"
 
 # A process with threads (git refreshes its index on up to 20): 32 threads
 # look at 2200 paths each, more lines together than the shim's table of
