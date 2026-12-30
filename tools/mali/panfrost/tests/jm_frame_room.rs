@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! A frame that its draws have filled can still be ended: the draws leave
 //! room for the descriptors and the shaders its end takes
-//! (src/mali/jm/frame.rs `END_DESC_BYTES`, `END_CODE_BYTES`). Before, a frame
+//! (src/mali/backend_jm.rs `END_DESC_BYTES`, `END_CODE_BYTES`). Before, a frame
 //! was split only when a draw did not fit, and when less was left than the
 //! end needs, every draw of the frame was lost and glDraw* gave
 //! GL_OUT_OF_MEMORY. How much is left depends on the sizes of the draws
@@ -10,7 +10,8 @@
 //!
 //! The draw that does not fit goes into the next frame and leaves nothing in
 //! this one: each kick's vertex/tiler chain is walked and holds the jobs of
-//! the draws the frame took, and ends.
+//! the draws the frame took, ends, and has no job in what the frame's end
+//! wrote.
 //!
 //! `cargo test -p yakogl-mali-panfrost --test jm_frame_room`, with and
 //! without `--features report-es2`
@@ -26,30 +27,49 @@ use yakogl::gl::framebuffer::*;
 use yakogl::gl::program::*;
 use yakogl::gl::shader::{glCompileShader, glCreateShader, glDeleteShader, glShaderSource};
 use yakogl::gl::state::*;
-use yakogl::mali::genxml::v7::JobType;
+use yakogl::mali::genxml::v7::{Draw, FragmentJob, FragmentJobPayload, FramebufferParameters, JobType};
 use yakogl_mali_panfrost::mock_g31;
 
-/// The bytes of the job header at the GPU address `at`.
-fn job_header(at: u64) -> [u8; 32] {
+/// The `N` bytes at the GPU address `at`.
+fn bytes_at<const N: usize>(at: u64) -> [u8; N] {
     mock_g31::with(|m| {
         let (gpu, mem, _) = m
             .bufs
             .iter()
-            .find(|(gpu, mem, _)| at >= *gpu && at - gpu + 32 <= mem.len() as u64)
-            .unwrap_or_else(|| panic!("no buffer holds the job at {at:#x}"));
-        mem[(at - gpu) as usize..][..32].try_into().unwrap()
+            .find(|(gpu, mem, _)| at >= *gpu && at - gpu + N as u64 <= mem.len() as u64)
+            .unwrap_or_else(|| panic!("no buffer holds {N} bytes at {at:#x}"));
+        mem[(at - gpu) as usize..][..N].try_into().unwrap()
     })
+}
+
+/// Where the last kick's frame end began to write its descriptors: at the
+/// rectangle of its preloads, which it allocates first, or at its
+/// framebuffer descriptor when it loads nothing. The arena only goes up.
+fn frame_end_start() -> u64 {
+    let job = mock_g31::with(|m| m.kicks.last().expect("a kick").fragment);
+    let payload = bytes_at(job + FragmentJob::PAYLOAD_OFFSET as u64);
+    /* the address's low bits are the descriptor's tag */
+    let fbd = FragmentJobPayload::unpack(&payload).unwrap().framebuffer & !63;
+    let dcds = FramebufferParameters::unpack(&bytes_at(fbd)).unwrap().frame_shader_dcds;
+    if dcds == 0 {
+        return fbd;
+    }
+    /* the colour preload's, which every frame that loads has here */
+    Draw::unpack(&bytes_at(dcds)).unwrap().position
 }
 
 /// Walks the last kick's vertex/tiler chain, which the frame's `draws` draws
 /// made: the jobs are numbered 1, 2, 3..., each is a vertex, tiler or IDVS
-/// job, one tiling job a draw, and the last one's `Next` is 0. A job of a
-/// refused draw, or one the frame's end wrote over, breaks one of these.
+/// job, one tiling job a draw, the last one's `Next` is 0, and each lies
+/// below what the frame's end wrote. A job of a refused draw breaks one of
+/// these.
 fn walk_chain(draws: usize, what: &str) {
     let mut at = mock_g31::with(|m| m.kicks.last().expect("a kick").vertex_tiler);
     let (mut index, mut tiling) = (0, 0);
+    let end = frame_end_start();
     while at != 0 {
-        let h = job_header(at);
+        assert!(at < end, "{what}: the job at {at:#x} is in the frame end's part, from {end:#x}");
+        let h: [u8; 32] = bytes_at(at);
         index += 1;
         assert_eq!(u16::from_le_bytes([h[18], h[19]]), index, "{what}: the job at {at:#x}");
         let kind = JobType(u32::from(h[16] >> 1));
