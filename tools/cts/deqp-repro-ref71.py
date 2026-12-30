@@ -128,10 +128,11 @@ def main():
 
     shc = os.environ["V3D_SHC"]
     files = [os.path.join(repo, "tests", "deqp_repro_shaders.rs")]
-    # a single file, or a module of a grouped target tests/mali_deqp_<group>/; a
-    # case is named by the file's stem, so a move into a group keeps its name
+    # a single file, or a module of any directory target under tests/
+    # (tests/mali_deqp_<group>/, tests/mali_snir/); a case is named by the file's
+    # stem, so a move into a directory keeps its name
     files += sorted(glob.glob(os.path.join(repo, "tests", "mali_deqp_*.rs"))
-                    + glob.glob(os.path.join(repo, "tests", "mali_deqp_*", "mali_deqp_*.rs")),
+                    + glob.glob(os.path.join(repo, "tests", "*", "mali_deqp_*.rs")),
                     key=os.path.basename)
 
     # case -> {stage: source}
@@ -214,8 +215,8 @@ def main():
         f.write("# SPDX-License-Identifier: Apache-2.0\n")
         f.write("# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n")
         f.write("# Mesa 26.2.1 v3d_shc --device 71 (rev 7, compat_rev 0) over the dEQP-GLES2\n")
-        f.write("# shader constants of tests/deqp_repro_shaders.rs and tests/mali_deqp_*.rs\n")
-        f.write("# (dEQP, Apache-2.0; names and counts only); made by\n")
+        f.write("# shader constants of tests/deqp_repro_shaders.rs, tests/mali_deqp_*.rs and\n")
+        f.write("# tests/*/mali_deqp_*.rs (dEQP, Apache-2.0; names and counts only); made by\n")
         f.write("# V3D_SHC=<v3d_shc> tools/cts/deqp-repro-ref71.sh. A lone stage was run with a\n")
         f.write("# stub partner whose numbers are not here.\n")
         f.write("# programs: %d, rows: %d, compiled: %d, refused: %d\n"
