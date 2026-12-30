@@ -38,6 +38,8 @@ const USAGE: &str = "usage: yakogl-tools abi-layout <powervr-bxs-am62p/src>     
 pub const STRUCTS: &[(&str, &str, &str, &str)] = &[
     ("src/core/osal/mod.rs", "OsalGpuMem", "crate::osal::OsalGpuMem", "struct osal_gpu_mem"),
     ("src/core/osal/mod.rs", "OsalOps", "crate::osal::OsalOps", "struct osal_ops"),
+    ("src/core/osal/mod.rs", "OsalScanout", "crate::osal::OsalScanout", "struct osal_scanout"),
+    ("src/core/osal/mod.rs", "OsalScanoutOps", "crate::osal::OsalScanoutOps", "struct osal_scanout_ops"),
     ("src/core/osal/mali.rs", "OsalMaliGpu", "crate::osal::mali::OsalMaliGpu", "struct osal_mali_gpu"),
     ("src/core/osal/mali.rs", "OsalMaliHeap", "crate::osal::mali::OsalMaliHeap", "struct osal_mali_heap"),
     ("src/core/osal/mali.rs", "OsalMaliKick", "crate::osal::mali::OsalMaliKick", "struct osal_mali_kick"),

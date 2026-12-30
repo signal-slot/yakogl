@@ -346,6 +346,35 @@ pub struct OsalOps {
     pub display_busy: Option<unsafe extern "C" fn(phys: *const u64, n: usize) -> u32>,
 }
 
+/// `out` = [`OsalScanoutOps`]: the board's pair that lends window buffers
+/// (`include/gles_osal.h`). An OSAL without it answers -ENOTSUP, as to any
+/// query it does not know.
+pub const OSAL_QUERY_SCANOUT: u32 = 27;
+/// The buffers a board lends, at most (`OSAL_SCANOUT_MAX`).
+pub const OSAL_SCANOUT_MAX: usize = 4;
+
+/// `struct osal_scanout`: buffers the board owns and its display scans.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct OsalScanout {
+    /// From row to row, in every buffer.
+    pub stride_bytes: u32,
+    /// The buffers in `phys`.
+    pub count: u32,
+    /// The window's first pixel in each.
+    pub phys: [u64; OSAL_SCANOUT_MAX],
+}
+
+/// `struct osal_scanout_ops`: lend the buffers of a double-buffered window,
+/// and take them back. The contract is in `include/gles_osal.h`.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct OsalScanoutOps {
+    pub scanout_acquire:
+        Option<unsafe extern "C" fn(width: u32, height: u32, format: u32, out: *mut OsalScanout) -> i32>,
+    pub scanout_release: Option<unsafe extern "C" fn()>,
+}
+
 /* The platform OSALs stay in C (src/osal/{zephyr,baremetal,linux}.c): they
  * are thin glue over C APIs (Zephyr macros and inlines, weak board hooks, a
  * variadic log) that stable Rust cannot define. Each exports its ops table;
@@ -766,6 +795,23 @@ pub fn display_busy(phys: &[u64]) -> u32 {
         Some(f) => unsafe { f(phys.as_ptr(), phys.len()) },
         None => 0,
     }
+}
+
+/// Borrow the board's window buffers for a window of this size and native
+/// format ([`OsalScanoutOps::scanout_acquire`]), with the call that gives
+/// them back. `None` where the platform lends none or refuses these.
+pub fn scanout_acquire(width: u32, height: u32, format: u32) -> Option<(OsalScanout, unsafe extern "C" fn())> {
+    let query = ops().and_then(|o| o.query)?;
+    let mut pair = OsalScanoutOps { scanout_acquire: None, scanout_release: None };
+    // SAFETY: the platform's own function pointer, called as declared; `pair`
+    // is writable for the size passed.
+    let rc = unsafe { query(OSAL_QUERY_SCANOUT, &raw mut pair as *mut c_void, core::mem::size_of::<OsalScanoutOps>()) };
+    let (0, Some(acquire), Some(release)) = (rc, pair.scanout_acquire, pair.scanout_release) else {
+        return None;
+    };
+    let mut lent = OsalScanout::default();
+    // SAFETY: as above; `lent` is a valid out-parameter.
+    (unsafe { acquire(width, height, format, &mut lent) } == 0).then_some((lent, release))
 }
 
 /// Show `mem` on the display (`OsalOps::present`). -ENOTSUP without the op.
