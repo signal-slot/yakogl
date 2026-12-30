@@ -10,7 +10,7 @@
 //! `t = sat((x - edge0) / (edge1 - edge0))`, then `t * (t * (3.0 - 2.0 *
 //! t))` (builtin_functions.cpp:6804-6824; the clamp is a saturate).
 
-use super::{gen, op, Arg, NirOp, PassError, Site, Val, MINMAX, NO_OVERLOAD};
+use super::{gen, op, Arg, NirOp, PassError, Site, Val, VarId, MINMAX, NO_OVERLOAD};
 
 pub(super) const NAME: &str = "smoothstep";
 
@@ -35,10 +35,10 @@ pub(super) fn reads(_: Kind, k: usize) -> u8 {
     }
 }
 
-/// Build the body at `s`: the call's value.
-pub(super) fn build<S: Site>(s: &mut S, _: Kind, width: u8) -> Result<Val, PassError> {
-    /* `t` is of x's type, the call's */
-    let t = s.temp(width, |s| {
+/// `t = clamp((x - e0) / (e1 - e0), 0.0, 1.0)`, the body's first statement:
+/// `t` is of x's type, the call's.
+pub(super) fn first<S: Site>(s: &mut S, width: u8) -> Result<VarId, PassError> {
+    s.temp(width, |s| {
         let (x, e0) = (s.param(2)?, s.param(0)?);
         let a = op(s, NirOp::Fsub, 0, &[x, e0])?;
         let (e1, e0) = (s.param(1)?, s.param(0)?);
@@ -55,7 +55,12 @@ pub(super) fn build<S: Site>(s: &mut S, _: Kind, width: u8) -> Result<Val, PassE
             return op(s, NirOp::Fmin, MINMAX, &[m, one]);
         }
         op(s, NirOp::Fsat, MINMAX, &[q])
-    })?;
+    })
+}
+
+/// Build the body at `s`: the call's value.
+pub(super) fn build<S: Site>(s: &mut S, _: Kind, width: u8) -> Result<Val, PassError> {
+    let t = first(s, width)?;
     s.expression();
     let (t0, t1) = (s.read(t)?, s.read(t)?);
     let three = s.imm(3.0)?;

@@ -39,6 +39,13 @@ fn what_a_built_in_with_an_if_leaves_on_each_side() {
     crate::compare_order::programs_are_mesa_s("block_end");
 }
 
+/// The programs of testdata/g310/argument_product: a matrix product is
+/// flattened ahead of the argument's statement that reads it.
+#[test]
+fn a_product_in_an_argument_goes_ahead_of_that_argument() {
+    crate::compare_order::programs_are_mesa_s("argument_product");
+}
+
 /// The programs of testdata/g310/half_argument: a mediump variable, or
 /// a mediump call's value, passed to a built-in that computes at 32 bits and
 /// reads it more than once or inside its `if`: converted once, ahead of the

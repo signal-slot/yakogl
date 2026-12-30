@@ -11,7 +11,7 @@
 //! then `t` (builtin_functions.cpp:6758-6801); a lowered body returns it
 //! through `f2f32` and `f2fmp` (lower_precision.cpp:1196-1222).
 
-use super::{fp, gen, op, Arg, NirOp, PassError, Site, Val, NO_OVERLOAD};
+use super::{fp, gen, op, Arg, NirOp, PassError, Site, Val, VarId, NO_OVERLOAD};
 
 pub(super) const NAME: &str = "step";
 
@@ -35,28 +35,34 @@ pub(super) fn reads(kind: Kind, _k: usize) -> u8 {
     kind.lanes.max(1)
 }
 
+/// One lane's value. `t` is of x's type, the call's; `gequal(swizzle(x, i,
+/// 1), edge)` reads x first. A lowered body's `b2f` is of its float16 type
+/// (lower_precision).
+fn lane<S: Site>(s: &mut S, width: u8, i: u8) -> Result<Val, PassError> {
+    let b2f = if s.lowered() { NirOp::B2f16 } else { NirOp::B2f32 };
+    let x = s.param(1)?;
+    let x = if width == 1 { x } else { s.swizzle(x, &[i])? };
+    let e = s.param(0)?;
+    let e = if e.width == 1 { e } else { s.swizzle(e, &[i])? };
+    /* `gequal` preserves infinities (glsl_to_nir.cpp:2488-2489) */
+    let c = op(s, NirOp::Fge, fp::PRESERVE_INF, &[x, e])?;
+    op(s, b2f, 0, &[c])
+}
+
+/// `t` of a vector call, the body's statements but the last.
+pub(super) fn first<S: Site>(s: &mut S, width: u8) -> Result<VarId, PassError> {
+    s.temp_lanes(width, |s, i| lane(s, width, i))
+}
+
 /// Build the body at `s`: the call's value.
 pub(super) fn build<S: Site>(s: &mut S, _: Kind, width: u8) -> Result<Val, PassError> {
-    /* `t` is of x's type, the call's; `gequal(swizzle(x, i, 1),
-     * edge)` reads x first. A lowered body's `b2f` is of its
-     * float16 type (lower_precision) */
-    let b2f = if s.lowered() { NirOp::B2f16 } else { NirOp::B2f32 };
-    let lane = |s: &mut S, i: u8| {
-        let x = s.param(1)?;
-        let x = if width == 1 { x } else { s.swizzle(x, &[i])? };
-        let e = s.param(0)?;
-        let e = if e.width == 1 { e } else { s.swizzle(e, &[i])? };
-        /* `gequal` preserves infinities (glsl_to_nir.cpp:2488-2489) */
-        let c = op(s, NirOp::Fge, fp::PRESERVE_INF, &[x, e])?;
-        op(s, b2f, 0, &[c])
-    };
     let r = if width == 1 {
         /* a float's `t` is assigned whole, once, and read once:
          * do_tree_grafting moves its value into the read */
         s.expression();
-        lane(s, 0)?
+        lane(s, 1, 0)?
     } else {
-        let t = s.temp_lanes(width, lane)?;
+        let t = first(s, width)?;
         s.expression();
         s.read(t)?
     };

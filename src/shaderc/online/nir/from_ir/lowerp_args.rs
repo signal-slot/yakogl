@@ -51,6 +51,7 @@ impl Tx<'_, '_, '_, '_> {
             let was = self.b.cursor;
             let unmade = self.same_place(was, at);
             self.b.cursor = at;
+            self.held_products(a.val)?;
             let var = self.temp("lowerp", c.widths[k], 0)?;
             let lhs = self.b.deref_var(var)?;
             self.remake(a.val)?;

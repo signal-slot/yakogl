@@ -107,6 +107,13 @@ pub(super) struct Call {
     pub(super) swizzled: u8,
 }
 
+impl Call {
+    /// The body starts with a statement of its own ([`builtins::first`]).
+    pub(super) fn has_first(&self) -> bool {
+        builtins::has_first(self.body, self.width, self.widths[0])
+    }
+}
+
 /// The value `v` and what it is made of is constants alone.
 pub(super) fn constant_expr(m: &Module<'_>, v: ValueId, depth: u32) -> bool {
     match m.def(v) {
@@ -433,9 +440,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// statement of its own, smoothstep's, goes before the caller's).
     pub(super) fn call(&mut self, c: Call) -> Result<DefId, PassError> {
         if !self.argued.as_slice().contains(&c.r) {
-            self.retval_args(c)?;
+            self.own_arguments(c)?;
         }
-        self.lowerp_args(c)?;
         let mark = self.mark(self.b.cursor);
         /* a lowered call's clamp reads its bounds through `f2fmp`, which
          * GLSL's saturate rule does not see (precision.rs) */
@@ -487,6 +493,89 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(())
     }
 
+    /// The value `v` is a built-in with a body of its own, or a look-up.
+    pub(super) fn is_call(&self, v: ValueId) -> bool {
+        self.calls.iter().any(|c| c.r == v.0) || matches!(self.m.def(v), Some(Op::Tex { .. } | Op::TexSize { .. }))
+    }
+
+    /// The statements of the arguments of the built-in or look-up `v`, made
+    /// here, ahead of the assignment that reads `v` and of that one's matrix
+    /// products (`texture2D(s, refract(t, n, e)) + vec4(m * w, ..)`), and the
+    /// same of an argument that is made in `v`'s own tree.
+    pub(super) fn arguments_ahead(&mut self, v: ValueId) -> Result<(), PassError> {
+        let m = self.m;
+        if let Some(c) = self.calls.iter().find(|c| c.r == v.0).copied() {
+            self.own_arguments(c)?;
+        } else {
+            let l = *self.looks.iter().find(|l| l.r == v.0).ok_or(shape("a look-up that was not planned"))?;
+            for (k, a) in m.origin_args_of(l.args).iter().enumerate() {
+                let each = l.reads_twice() && k == 0;
+                self.retvals_where(*a, &|x| each || (x..v.0).any(|y| super::cf::ends_a_block(m, ValueId(y))))?;
+            }
+            self.nested_ahead(l.args)?;
+        }
+        self.argued.push(self.arena, v.0).map_err(|_| PassError::Mali(MaliError::OutOfScratch))
+    }
+
+    /// The statements of the call `c`'s arguments, then its `lowerp`
+    /// assignments, which come after all of them: `refract(normalize(a),
+    /// normalize(abs(b)), e)` at 32 bits, `a` and `b` at 16, computes
+    /// `abs(b)` ahead of both.
+    fn own_arguments(&mut self, c: Call) -> Result<(), PassError> {
+        self.retval_args(c)?;
+        self.nested_ahead(c.args)?;
+        self.lowerp_args(c)?;
+        self.first_statement(c)
+    }
+
+    /// The first statement of the call `c`'s body ([`builtins::first`]),
+    /// the matrix products it reads before it: GLSL leaves both where the
+    /// call is and moves only the body's value to its reader.
+    /// `vec4(distance(m * a, b), h.x, distance(m * c, d), 1.0)` makes both
+    /// `p` ahead of the lanes.
+    fn first_statement(&mut self, c: Call) -> Result<(), PassError> {
+        let held = |t: &Self| {
+            t.holder.rows().iter().any(|r| {
+                let k = r.0 as usize;
+                r.1 .0 == c.r && matches!(t.chain[k], Chain::Root(_)) && t.flat(k).is_none()
+            })
+        };
+        if !c.has_first() {
+            return Ok(());
+        }
+        if held(self) {
+            let at = self.statement_start();
+            let was = self.b.cursor;
+            let unmade = self.same_place(was, at);
+            self.b.cursor = at;
+            self.held_products(ValueId(c.r))?;
+            if !unmade {
+                self.b.cursor = was;
+            }
+        }
+        let mark = self.mark(self.b.cursor);
+        let var = builtins::first(&mut CallSite { t: self, c, mark }, c.body, c.width)?;
+        if let Some(var) = var {
+            self.firsts.push(self.arena, (c.r, var)).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+        }
+        Ok(())
+    }
+
+    /// [`Tx::arguments_ahead`] of the calls in the arguments `args` that are
+    /// no statement of their own.
+    fn nested_ahead(&mut self, args: (u32, u8)) -> Result<(), PassError> {
+        for a in self.m.origin_args_of(args) {
+            let (found, n) = self.calls_of(*a)?;
+            for &x in &found[..n] {
+                let made = self.retvals.as_slice().iter().any(|e| e.0 == x);
+                if !made && !self.argued.as_slice().contains(&x) {
+                    self.arguments_ahead(ValueId(x))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// The calls of the argument `a`'s tree, each made as a statement
     /// before the current one ([`Tx::retval_statement`]), in the source's
     /// order. A call inside one of them is not of the tree: that one takes
@@ -497,6 +586,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// [`Tx::retvals_of`], of those calls that `stays` names.
     fn retvals_where(&mut self, a: Src, stays: &dyn Fn(u32) -> bool) -> Result<(), PassError> {
+        let (found, n) = self.calls_of(a)?;
+        for &x in found[..n].iter().filter(|&&x| stays(x)) {
+            self.retval_statement(x)?;
+        }
+        Ok(())
+    }
+
+    /// The calls and look-ups of the argument `a`'s tree in the source's
+    /// order, not those inside one of them; how many.
+    fn calls_of(&self, a: Src) -> Result<([u32; 8], usize), PassError> {
         let mut found = [0u32; 8];
         let mut n = 0;
         let mut stack = [a.val; 64];
@@ -530,10 +629,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
         }
         found[..n].sort_unstable();
-        for &x in found[..n].iter().filter(|&&x| stays(x)) {
-            self.retval_statement(x)?;
-        }
-        Ok(())
+        Ok((found, n))
     }
 
     /// The call at `x` made before the current statement and assigned to
@@ -559,6 +655,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let was = self.b.cursor;
         let unmade = self.same_place(was, at);
         self.b.cursor = at;
+        self.held_products(ValueId(x))?;
         let chain = self.chain[i];
         self.chain[i] = Chain::No;
         self.vals[i] = Val::NONE;
@@ -634,6 +731,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// The value `i` read here from the temporary `var` that holds it.
     pub(super) fn read_temporary(&mut self, i: usize, var: VarId) -> Result<(), PassError> {
+        if var.is_none() {
+            return Err(shape("a matrix product read ahead of its flattening_tmp"));
+        }
         let at = self.mark(self.b.cursor);
         let comps = self.b.sh.var(var).ty.vec;
         let d = self.b.deref_var(var)?;
@@ -880,6 +980,10 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         comps: u8,
         rhs: impl FnOnce(&mut Self) -> Result<builtins::Val, PassError>,
     ) -> Result<VarId, PassError> {
+        /* made ahead already ([`Tx::first_statement`]) */
+        if let Some(&(_, var)) = self.t.firsts.as_slice().iter().find(|f| f.0 == self.c.r) {
+            return Ok(var);
+        }
         /* before the caller's statement: after the previous one, as
          * Tx::lhs places a left-hand side */
         let at = self.t.statement_start();
@@ -911,6 +1015,10 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         comps: u8,
         mut lane: impl FnMut(&mut Self, u8) -> Result<builtins::Val, PassError>,
     ) -> Result<VarId, PassError> {
+        /* made ahead already ([`Tx::first_statement`]) */
+        if let Some(&(_, var)) = self.t.firsts.as_slice().iter().find(|f| f.0 == self.c.r) {
+            return Ok(var);
+        }
         /* before the caller's statement, as [`Site::temp`] */
         let at = self.t.statement_start();
         let was = self.t.b.cursor;

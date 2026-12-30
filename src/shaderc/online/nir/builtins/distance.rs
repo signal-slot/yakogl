@@ -9,7 +9,7 @@
 //! `abs(p0 - p1)` of floats; of vectors `p = p0 - p1`, a temporary, then
 //! `sqrt(dot(p, p))` (builtin_functions.cpp:7132-7147).
 
-use super::{dot, op, Arg, NirOp, PassError, Site, Val, KONST_ARG, NO_OVERLOAD};
+use super::{dot, op, Arg, NirOp, PassError, Site, Val, VarId, KONST_ARG, NO_OVERLOAD};
 
 pub(super) const NAME: &str = "distance";
 
@@ -34,21 +34,27 @@ pub(super) fn reads(_: Kind, _k: usize) -> u8 {
     1
 }
 
+/// `p = p0 - p1` of vectors, the body's first statement.
+pub(super) fn first<S: Site>(s: &mut S) -> Result<VarId, PassError> {
+    let n = s.arg_width(0);
+    s.temp(n, difference)
+}
+
+fn difference<S: Site>(s: &mut S) -> Result<Val, PassError> {
+    let (p0, p1) = (s.param(0)?, s.param(1)?);
+    op(s, NirOp::Fsub, 0, &[p0, p1])
+}
+
 /// Build the body at `s`: the call's value. Of vectors, `p` is a
 /// temporary of the body (builtin_functions.cpp:7141-7145) read twice, a
 /// statement of its own.
 pub(super) fn build<S: Site>(s: &mut S, _: Kind, _width: u8) -> Result<Val, PassError> {
-    let n = s.arg_width(0);
-    let sub = |s: &mut S| {
-        let (p0, p1) = (s.param(0)?, s.param(1)?);
-        op(s, NirOp::Fsub, 0, &[p0, p1])
-    };
-    if n == 1 {
+    if s.arg_width(0) == 1 {
         s.expression();
-        let d = sub(s)?;
+        let d = difference(s)?;
         return op(s, NirOp::Fabs, 0, &[d]);
     }
-    let p = s.temp(n, sub)?;
+    let p = first(s)?;
     s.expression();
     let (a, b) = (s.read(p)?, s.read(p)?);
     let d = dot(s, a, b)?;
