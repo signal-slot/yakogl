@@ -20,16 +20,19 @@ configuration and does not edit them:
   `yd_mp2_gpu_power_on_level` at the level the boot set).
 - `prj.conf` is read after mp2_bootstate's and adds the driver's re-init
   entry `gc_reinit` (`CONFIG_YAKOGL_STM32MP2_BOOTSTATE_SWEEP=y`).
-- `Kconfig` adds the options below and sources mp2_bootstate's.
+- `Kconfig` adds the probe's two options below and sources mp2_bootstate's.
 
 ## Options
 
 - `CONFIG_MP2_POWERCYCLE_LOOP_CYCLES` (default 16): the power cycles.
 - `CONFIG_MP2_POWERCYCLE_LOOP_REPEATS` (default 3): frames of each of the
   three draws after each cycle.
-- `CONFIG_MP2_POWERCYCLE_LOOP_FLOP_RESET` (default n): selects the driver's
-  `CONFIG_YAKOGL_STM32MP2_GC_FLOP_RESET`, so the ring init after each
-  power-on first runs the PPU flop-reset job.
+
+The flop-reset job has no option of the probe's own. The board option
+`CONFIG_YAKOGL_STM32MP2_GC_FLOP_RESET` (lib/board/stm32mp2/Kconfig, default
+y) decides it: by default the ring init after each power-on first runs the
+PPU flop-reset job. Add `-DCONFIG_YAKOGL_STM32MP2_GC_FLOP_RESET=n` to the
+build line below for an image with the job off.
 
 ## Build
 
