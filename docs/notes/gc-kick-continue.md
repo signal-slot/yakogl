@@ -2,6 +2,12 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: a render-target change that does not end the kick (design)
 
+> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
+> (issue #24). What this note says of it, `tiled_copy::` names included, is
+> history: row A8 has no code left. T3's file, `tests/gc_tiled_copy_reuse.rs`,
+> is deleted too; its checks for owned storage are
+> `tests/gc_tiled_storage_reuse.rs` (`gc-tiled-storage.md` section 6).
+
 Plan #328, item kick-continue-design (issue #1204). This is the step after
 mip-one-kick. `gc-slow-stream-diff.md` finding 2 (b) asks for it: today a
 render-target change ends the GC kick, so terrain has about 50 more kicks a
@@ -20,7 +26,8 @@ origin/main `c707598d` (2026-11-07, after tiled-copy-rs). Mesa is the
 Plan #328 item gc-frames-ring, in the commit that adds this paragraph
 ("vivante: a render-target change no longer ends the GC kick"): C1, C2, C3
 and C7's comments in `src/vivante/backend.rs`, with T1, T2, T4 and T8 in
-`src/vivante/backend_tests.rs` and T3 in `tests/gc_tiled_copy_reuse.rs`.
+`src/vivante/backend_tests.rs` and T3 in the twin's frame-reuse test (since
+removed; its checks are in `tests/gc_tiled_storage_reuse.rs`).
 A target change inside the stream writes `emit_target_boundary` (the
 colour, depth and shader-L1 flush, the TS flush, an FE-PE stall and the
 descriptor flush mip-one-kick wrote between a chain's levels), and the
@@ -40,7 +47,7 @@ design are those of `c707598d` and are not kept current.
 - **C1-C3, C7 (landed in plan #328, no knob):** `src/vivante/backend.rs`
   (`emit_target_boundary`, `:2671`), pinned by `a_target_change_keeps_the_groups_and_rewrites_the_pixel_engine`
   (`src/vivante/backend_tests.rs:1183`) and `tests/gc_tiled_copy_reuse.rs`
-  (T3; `--features host-test,gpu-vivante,shaderc-online`).
+  (T3, removed since; `--features host-test,gpu-vivante,shaderc-online`).
 - **C4 (landed, no knob):** `backend.rs` stamps `ds_cache::drawn` with
   `gc_kick_id()` after the draw is recorded (`:4432`), exercised by
   `src/vivante/backend_tests_tiled_rt.rs` (`:459` and on).
@@ -297,7 +304,7 @@ submitted stream):
   `dedup::set_verify` on (the host-test default), this also proves the key
   and the words agree across a change. Break: a `dedup::invalidate()` at
   the change (every group then appears twice).
-- **T3** in `tests/gc_tiled_copy_reuse.rs:482-530`
+- **T3** in `tests/gc_tiled_copy_reuse.rs:482-530` (removed since)
   (`a_render_into_the_texture_is_tiled_by_the_rs_with_no_finish`). "The
   render and the draw are two kicks" becomes one kick. In it, the render's
   draw comes before the `RS_KICKER` of the copy, and the copy comes before

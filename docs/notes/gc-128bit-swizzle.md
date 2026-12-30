@@ -2,6 +2,10 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000UL: GL texture swizzle, no_alpha and wrap R on two-plane RGBA32 textures
 
+> Removed code: `src/vivante/tiled_copy.rs`, the derived tiled twin, is deleted
+> (issue #24). What this note says of it, `tiled_copy::` names included, is
+> history: `second_plane_offset` is `vivante::owned::Layout`'s.
+
 Design note for the flip of RGBA32F/UI/I into `GC_SAMPLED_TEXFMTS`
 (item gc-wide128-flip) and for a compiler change after it. **Status: the flip
 is done on the host (`8f019dae`, with `681b728b` storing GL_RGBA32F in the
