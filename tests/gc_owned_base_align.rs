@@ -16,7 +16,9 @@
 //!   array, 3D; glTexStorage*, glTexImage2D, and the storage
 //!   glGenerateMipmap lays out again) and renderbuffers are created without
 //!   a GL error, on a page;
-//! - RGBA8 storage, depth storage and buffers ask for no more than 64 bytes.
+//! - RGBA8 storage and buffers ask for no more than 64 bytes; depth storage,
+//!   SUPER_TILED, asks for a page too (`SUPER_BASE_ALIGN`,
+//!   tests/gc_owned_depth_pictures.rs).
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
 //!
@@ -324,17 +326,22 @@ fn everything_else_asks_for_no_page() {
             let t = texture(GL_TEXTURE_2D);
             glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 64, 64);
             assert!(!tex_mem(t).impl_.is_null());
-            let t = texture(GL_TEXTURE_2D);
-            glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT24, 64, 64);
-            assert!(!tex_mem(t).impl_.is_null());
             assert!(!renderbuffer(GL_RGBA8).impl_.is_null());
-            assert!(!renderbuffer(GL_DEPTH24_STENCIL8).impl_.is_null());
             glGenBuffers(1, &mut buffer);
             glBindBuffer(GL_ARRAY_BUFFER, buffer);
             glBufferData(GL_ARRAY_BUFFER, 8192, core::ptr::null(), GL_STATIC_DRAW);
         }
         assert_eq!(err(), GL_NO_ERROR);
         assert!(most_asked() <= POOL_ALIGN, "a page asked for storage that needs 64 bytes");
+        /* depth storage is SUPER_TILED: a page, as the wide formats */
+        // SAFETY: a plain GL call.
+        unsafe {
+            let t = texture(GL_TEXTURE_2D);
+            glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT24, 64, 64);
+            on_a_page("a depth texture", tex_mem(t));
+        }
+        on_a_page("a depth renderbuffer", renderbuffer(GL_DEPTH24_STENCIL8));
+        assert_eq!(most_asked(), u64::from(owned::SUPER_BASE_ALIGN));
         renderbuffer(GL_RGBA16F);
         assert_eq!(most_asked(), u64::from(WIDE_BASE_ALIGN));
     });

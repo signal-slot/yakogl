@@ -24,8 +24,8 @@
 //! `translate_format_128bit_to_64bit`): pitch and layer stride of 8-byte
 //! texels, the level twice that size, plane 0 every layer's R,G halves and
 //! plane 1 the B,A halves from [`Layout::second_plane_offset`]. A texture of
-//! 8-byte or 16-byte texels starts on a page ([`Layout::align`] 4096), every
-//! other on 64 bytes.
+//! 8-byte or 16-byte texels starts on a page ([`Layout::align`] 4096), a
+//! SUPER_TILED one too ([`SUPER_BASE_ALIGN`]), every other on 64 bytes.
 //!
 //! [`write_rect`] and [`read_rect`] move a rectangle of one layer (cube
 //! face, array layer or 3D slice) of one level between a linear buffer and
@@ -45,7 +45,8 @@
 //! paddingY = 64` (etnaviv_resource.c:311-343) and 4 bytes a texel, so
 //! level `l` is padded to `align(w_l, 64) x align(h_l, 64)`, its pitch
 //! `align(w_l, 64) * 4`, its layer stride `pitch * align(h_l, 64)`, and the
-//! next level starts `align(layers * layer_stride, 64)` on. A texel is where
+//! next level starts `align(layers * layer_stride, 64)` on; the base is on
+//! a page ([`SUPER_BASE_ALIGN`]), so every level and layer is. A texel is where
 //! the pixel engine writes it ([`super::layout::depth_offset`], 64x64
 //! super-tiles of 4x4 tiles in [`super::layout::DEPTH_SUPER_ORDER`]);
 //! [`write_depth_rect`] and [`read_depth_rect`] move the GL core's R32F
@@ -141,6 +142,20 @@ pub const LEVEL_ALIGN: u64 = 64;
 /// the i.MX8MP); the owned layout keeps every wide texture on one.
 pub const WIDE_BASE_ALIGN: u32 = 4096;
 
+/// The base of a SUPER_TILED (depth) layout: a page, where Mesa's etnaviv
+/// has every super-tiled surface (a resource is a buffer object of its own,
+/// and a super-tiled level or layer is a multiple of 64x64 texels, 16 KiB,
+/// from it; here too, since [`owned_layout`] steps by whole layers). Not 64
+/// bytes: the rasteriser's early depth test and the pixel engine's late
+/// depth/stencil stage place a pixel at different bytes of a super-tiled
+/// surface whose base is 64 bytes off a 128-byte boundary, so depth one of
+/// them wrote was read wrongly by the other. Measured on the Armadillo-X2
+/// (GC7000UL), dEQP-GLES3 fbo.render: with a 64-byte base exactly the cases
+/// whose depth image started at 64 modulo 128 and used both stages failed
+/// their image comparison; they pass with early depth off, with a 128-byte
+/// base and with a page (issue #24, tests/gc_owned_depth_pictures.rs).
+pub const SUPER_BASE_ALIGN: u32 = 4096;
+
 /// The base of every other texture: a level's alignment.
 pub const BASE_ALIGN: u32 = LEVEL_ALIGN as u32;
 
@@ -197,7 +212,8 @@ pub struct Layout {
     /// Bytes the storage takes.
     pub bytes: u32,
     /// The alignment of the storage's base: [`WIDE_BASE_ALIGN`] for 8-byte
-    /// and 16-byte texels, [`BASE_ALIGN`] otherwise.
+    /// and 16-byte texels, [`SUPER_BASE_ALIGN`] for a SUPER_TILED layout,
+    /// [`BASE_ALIGN`] otherwise.
     pub align: u32,
     /// Levels in `level`, from 1 to [`MAX_LEVELS`].
     pub levels: u8,
@@ -308,7 +324,13 @@ pub fn owned_layout(kind: Kind, bpp: u32, w: u32, h: u32, layers: u32, levels: u
         bpp,
         pad_x,
         bytes: u32::try_from(at).ok()?,
-        align: if bpp >= 8 { WIDE_BASE_ALIGN } else { BASE_ALIGN },
+        align: if bpp >= 8 {
+            WIDE_BASE_ALIGN
+        } else if pad_x == SUPER_PAD {
+            SUPER_BASE_ALIGN
+        } else {
+            BASE_ALIGN
+        },
         levels,
         level,
     })
