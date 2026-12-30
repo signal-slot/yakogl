@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-30-ok3572-gles2-MS4-1e1a9648: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=ok3572
+set=gles2
+commit=1e1a964866ee67890e51d2d1328f10876fe1725f
+date=2026-12-30
+result=cases
+scope=rows MS4 of tools/cts/ok3572-ms4-tree.txt, Zephyr images (U-Boot's go, tools/board.sh ok3572-c), 4x multisample EGL config rgba8888d24s8ms4 (DEQP_MS4=1, CONFIG_DEQP_GL_CONFIG_NAME)
