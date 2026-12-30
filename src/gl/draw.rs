@@ -3322,6 +3322,12 @@ fn set_target_format(c: &GlContext, d: &mut GlesDraw) {
 /// single-sampled target writes every sample and ignores both (ES 2.0.25
 /// 4.1.3: "No changes to the fragment alpha or coverage values are made at
 /// this step if the value of SAMPLE_BUFFERS is not one").
+///
+/// Alpha to coverage alone is off too when draw buffer 0 has an integer
+/// format (ES 3.0.6 4.1.3: "If draw buffer zero is not NONE and the buffer it
+/// references has an integer format, the SAMPLE_ALPHA_TO_COVERAGE operation is
+/// skipped"; Mesa's st_atom_blend.c st_update_blend does the same). ES 3.0 has
+/// no multisampled integer storage, so no API call reaches that case today.
 fn set_sample_state(c: &GlContext, d: &mut GlesDraw) {
     (d.sample_mask, d.alpha_to_coverage) = (0xf, false);
     if d.samples <= 1 {
@@ -3330,7 +3336,14 @@ fn set_sample_state(c: &GlContext, d: &mut GlesDraw) {
     if c.sample_coverage {
         d.sample_mask = sample_coverage_mask(c, d.samples) & 0xf;
     }
-    d.alpha_to_coverage = c.sample_alpha_to_coverage;
+    d.alpha_to_coverage = c.sample_alpha_to_coverage && !draw_buffer0_integer(c);
+}
+
+/// Is draw buffer 0 not NONE and of an integer format? Asked of attachment 0,
+/// the only one draw buffer 0 can name, not of `d.target_format`, which is the
+/// frame attachment's and may be another one's.
+fn draw_buffer0_integer(c: &GlContext) -> bool {
+    !framebuffer::draw_buffer0_none(c) && gles_surf_is_integer(framebuffer::fb_target_format_n(c, 0))
 }
 
 /// Integer and sRGB surfaces already reported as refused (bit `format -

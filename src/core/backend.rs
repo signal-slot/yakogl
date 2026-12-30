@@ -1655,8 +1655,8 @@ pub struct GlesDraw {
     /// is on and the target has more than one sample; 0xf otherwise. 0 is
     /// a real value (coverage 0.0: no sample written).
     pub sample_mask: u8,
-    /// GL_SAMPLE_ALPHA_TO_COVERAGE is on and the target has more than one
-    /// sample.
+    /// GL_SAMPLE_ALPHA_TO_COVERAGE is on, the target has more than one
+    /// sample and draw buffer 0 is not of an integer format.
     pub alpha_to_coverage: bool,
     /// Attachment 0's row pitch in pixels when it is not
     /// `tex_pitch(target_w)`: the default surface of a window that is a view
