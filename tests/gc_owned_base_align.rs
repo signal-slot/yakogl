@@ -40,7 +40,7 @@ use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::vivante::kick::{GcKick, GC_KICK_MAGIC};
-use yakogl::vivante::owned::WIDE_BASE_ALIGN;
+use yakogl::vivante::owned::{self, WIDE_BASE_ALIGN};
 
 /* ---- the stand-in OSAL: a pool that gives 64 bytes unless asked for more -- */
 
