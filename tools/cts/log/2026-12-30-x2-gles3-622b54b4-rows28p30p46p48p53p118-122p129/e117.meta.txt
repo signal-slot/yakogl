@@ -1,0 +1,6 @@
+t_reboot=1798647354
+jump=ok
+lost=9
+timeline=jump 0s, ping lost 9s, ping back 50s, ssh back 50s, route --crash
+back=1
+t_back=1798647405
