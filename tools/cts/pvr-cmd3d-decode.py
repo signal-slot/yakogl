@@ -25,20 +25,30 @@ its flag word belong to a DDK user-mode struct they do not define. Those
 offsets are the ones the driver writes (render.rs, cited per field, taken from
 the DDK capture: driver/docs/gpu-recipes/coeff_base_analysis.md section 1).
 A dword no source places prints as `(unplaced)`; a flag bit no source names
-prints as `unnamed 0x...`. pds_pr_bgnd's dword is not placed by any source
-(docs/notes/pvr-pr-bgload.md section 4); pass --pr-bgnd-dw N once a capture
-places it.
+prints as `unnamed 0x...`.
 
-3D_PR (the knob-on partial-render fragment command, render.rs `dk_pr`, built
-from PvrRenderKick.frag_pr): a 3D record whose flags dword has bit 19
-(FLAG_PR, 0x80000) is a 3D_PR; its header line says so and the partial-render
-words are named in addition (PR_WORDS below: event_pixel_pds_data = the PR EOT
-data address, the PR PBE words, the Z/S words) together with pds_pr_bgnd[3]
-(lo/hi pairs). The offsets are the ones render.rs writes (cited). No DDK
-header and no ddk_abi_pins.h PIN places pds_pr_bgnd or the flag bit
-(RGXFWIF_CMD3D is a DDK user-mode struct), so those print "(unpinned)".
+Command kind (3D, or 3D_PR: the partial render's fragment command, render.rs
+`dk_pr`, built from PvrRenderKick.frag_pr). Only the log says it: the header
+line "render: pr: 3D: <n> words" or "render: pr: 3D_PR: <n> words" before a
+record's "render: pr: c3d[..]" lines. The scratch flag (dword 76 bit 19,
+0x80000) does not: render.rs sets it on both commands of a kick with a filled
+frag_pr. A flagged record with no such header prints "command kind unknown".
+A 3D_PR's partial-render words are named in addition (PR_WORDS below:
+event_pixel_pds_data = the PR EOT data address, the PR PBE words, the Z/S
+words).
 
-    pvr-cmd3d-decode.py [--pr-bgnd-dw N] [LOG]
+Background triples (pds_bgnd, the clear; pds_pr_bgnd, the load of the SPM
+scratch; three lo/hi pairs each). Where a flagged record carries them depends
+on the placement (render.rs `pr_bgnd_dw`, the table BGND below), taken from
+--placement or, without it, from the latest "render: frag_pr filled
+(placement N)" line before the record. With neither, the triples are named by
+their dword ranges (64..69, 70..75) and the placement is printed as unknown.
+A record without the scratch flag had no frag_pr filled, so no placement
+moved anything: pds_bgnd is at 70..75. No DDK header and no ddk_abi_pins.h
+PIN places pds_pr_bgnd or the flag bit (RGXFWIF_CMD3D is a DDK user-mode
+struct), so pds_pr_bgnd and a moved pds_bgnd print "(unpinned)".
+
+    pvr-cmd3d-decode.py [--placement 0|A|B|C|D] [LOG]
 """
 import argparse
 import re
@@ -90,10 +100,7 @@ for _i in range(MAX_RT):
     for _k, _h in enumerate(("lo", "hi")):
         CMD3D += [(30 + _i * PBE_STRIDE_DW + _k, "pbe_word[%d][0].%s" % (_i, _h), "render.rs:1431"),
                   (32 + _i * PBE_STRIDE_DW + _k, "pbe_word[%d][1].%s" % (_i, _h), "render.rs:1432")]
-# pds_bgnd[3] at dw70.. (render.rs:1434-1436)
-for _i in range(3):
-    CMD3D += [(70 + 2 * _i, "pds_bgnd[%d].lo" % _i, "render.rs:%d" % (1434 + _i)),
-              (71 + 2 * _i, "pds_bgnd[%d].hi" % _i, "render.rs:%d" % (1434 + _i))]
+# The background triples move with the placement: BGND below, not this table.
 
 # RGXFWIF_CMDTA, as render.rs writes it.
 CMDTA = SHARED[:2] + [
@@ -106,9 +113,9 @@ CMDTA = SHARED[:2] + [
     (14, "partial-render fence value", "render.rs:1377,1387"),
 ]
 
-# The 3D_PR marker: render.rs:209 FRAG_FLAGS_SPMSCRATCHBUFFER (Linux
-# ROGUE_FRAG_FLAGS_SCRATCHBUFFER, bit 19), set by render.rs:1528 on the
-# command of a kick with a filled frag_pr. Unpinned: no vendored header names it.
+# render.rs FRAG_FLAGS_SPMSCRATCHBUFFER (Linux ROGUE_FRAG_FLAGS_SCRATCHBUFFER,
+# bit 19), set on both commands of a kick with a filled frag_pr. Unpinned: no
+# vendored header names it.
 FLAG_PR = 0x80000
 
 # The 3D_PR's partial-render words: dword -> what the PR uses it for. The
@@ -125,11 +132,18 @@ for _i in range(MAX_RT):
         PR_WORDS[30 + _i * PBE_STRIDE_DW + _k] = "PR PBE"
 for _dw in range(24, 30):
     PR_WORDS[_dw] = "PR Z/S"
-# pds_pr_bgnd[3] (lo/hi pairs) at dk[64..69], as the plan states it. No DDK
-# header and no ddk_abi_pins.h PIN places it (docs/notes/pvr-pr-bgload.md
-# section 4); render.rs does not write it yet. Printed "(unpinned)";
-# --pr-bgnd-dw overrides.
-PR_BGND_DW = 64
+
+# render.rs pr_bgnd_dw: placement -> command -> (first dword of the clear,
+# first dword of the scratch load), None where the command does not carry it.
+# A value outside 0..4 is laid out as 0, as there.
+PLACEMENTS = ("0", "A", "B", "C", "D")
+BGND = {
+    0: {"3D": (70, None), "3D_PR": (70, None)},
+    1: {"3D": (70, 64), "3D_PR": (70, 64)},
+    2: {"3D": (70, 62), "3D_PR": (70, 62)},
+    3: {"3D": (None, 70), "3D_PR": (70, None)},
+    4: {"3D": (64, 70), "3D_PR": (64, 70)},
+}
 
 # Flag bits. CMD3D.flags: DEPTHBUFFER and STENCILBUFFER from the DDK capture
 # (backend.rs:728,732; driver/src/pvr_drv.h:63-64), GETVISRESULTS
@@ -139,6 +153,11 @@ FLAGS_3D = [(0x20, "GETVISRESULTS"), (0x80, "DEPTHBUFFER"), (0x100, "STENCILBUFF
 FLAGS_GEOM = [(0x1, "FIRSTKICK"), (0x2, "LASTKICK")]
 
 LINE = re.compile(r"\b(c3d|cmd3d|cgeom)\[\s*(\d+)\]:((?: [0-9a-fA-F]{8}){8})\s*$")
+# render.rs's line when a kick's frag_pr is first filled (once per boot).
+FILLED = re.compile(r"render: frag_pr filled \(placement (\d+)\)")
+# The header of one command of the completed kick's dump (pr_diag.rs
+# fmt_pr_cmd): "<n> words", or "no longer in the client CCB".
+PR_HDR = re.compile(r"render: pr: (3D|3D_PR): (\d+ words)?")
 
 
 def flags_text(v, table):
@@ -149,56 +168,127 @@ def flags_text(v, table):
     return "+".join(names) if names else "none"
 
 
-def is_pr(kind, words):
-    return kind != "cgeom" and len(words) > 76 and bool(words[76] & FLAG_PR)
+def flagged(rec):
+    w = rec["words"]
+    return rec["tag"] != "cgeom" and len(w) > 76 and bool(w[76] & FLAG_PR)
 
 
-def decode(kind, words, pr_bgnd_dw):
-    names = {dw: name for dw, name, _ in (CMDTA if kind == "cgeom" else CMD3D)}
-    tag = ""
-    if is_pr(kind, words):
-        for dw, what in PR_WORDS.items():
-            names[dw] = "%s  (%s)" % (names[dw], what)
-        if pr_bgnd_dw is None:
-            pr_bgnd_dw, tag = PR_BGND_DW, "  (unpinned)"
-    if kind != "cgeom" and pr_bgnd_dw is not None:
-        for j in range(6):
-            names[pr_bgnd_dw + j] = "pds_pr_bgnd[%d].%s%s" % (j // 2, ("lo", "hi")[j % 2], tag)
+def triple(names, dw, what, note):
+    for j in range(6):
+        names[dw + j] = "%s[%d].%s%s" % (what, j // 2, ("lo", "hi")[j % 2], note)
+
+
+def bgnd_names(names, rec):
+    """Name the background triples of a 3D or 3D_PR record."""
+    if not flagged(rec):
+        triple(names, 70, "pds_bgnd", "")
+        return
+    p, cmd = rec["placement"], rec["cmd"]
+    if p is None:
+        for dw in (64, 70):
+            triple(names, dw, "bgnd@dw%d..%d" % (dw, dw + 5), "  (placement unknown)")
+        return
+    layout = BGND.get(p, BGND[0])
+    if cmd is None and layout["3D"] != layout["3D_PR"]:
+        triple(names, 70, "bgnd@dw70..75", "  (3D: scratch load; 3D_PR: clear)")
+        return
+    clear, load = layout[cmd or "3D"]
+    if clear is not None:
+        triple(names, clear, "pds_bgnd", "  (clear)" if clear == 70 else "  (clear)  (unpinned)")
+    if load is not None:
+        triple(names, load, "pds_pr_bgnd", "  (scratch load)  (unpinned)")
+
+
+def decode(rec):
+    words = rec["words"]
+    geom = rec["tag"] == "cgeom"
+    names = {dw: name for dw, name, _ in (CMDTA if geom else CMD3D)}
+    if not geom:
+        if rec["cmd"] == "3D_PR":
+            for dw, what in PR_WORDS.items():
+                names[dw] = "%s  (%s)" % (names[dw], what)
+        bgnd_names(names, rec)
     out = []
     for i, w in enumerate(words):
         name = names.get(i, "(unplaced)")
         extra = ""
         if name == "flags":
-            extra = "  [%s]" % flags_text(w, FLAGS_GEOM if kind == "cgeom" else FLAGS_3D)
+            extra = "  [%s]" % flags_text(w, FLAGS_GEOM if geom else FLAGS_3D)
         elif name.startswith("asPRBuffer"):
             extra = "  [%s]" % ("none" if w == 0 else "set")
         out.append("  dw%-2d %08x  %s%s" % (i, w, name, extra))
     return out
 
 
+def records(lines, override):
+    """The command records of a log: tag (the word lines' kind), words, cmd
+    ("3D", "3D_PR" or None) and placement (int or None) with its source."""
+    recs, logged, header = [], None, None
+    for line in lines:
+        line = line.rstrip("\r\n")
+        m = FILLED.search(line)
+        if m:
+            logged = int(m.group(1))
+            continue
+        m = PR_HDR.search(line)
+        if m:
+            header = m.group(1) if m.group(2) else None
+            continue
+        m = LINE.search(line)
+        if not m:
+            continue
+        tag, idx = m.group(1), int(m.group(2))
+        if idx == 0 or not recs or recs[-1]["tag"] != tag or len(recs[-1]["words"]) != idx:
+            cmd = None
+            if idx == 0 and "render: pr: c3d[" in line:
+                cmd, header = header, None
+            recs.append({"tag": tag, "words": [], "cmd": cmd,
+                         "placement": logged if override is None else override,
+                         "source": "from the log" if override is None else "from --placement"})
+        recs[-1]["words"].extend(int(x, 16) for x in m.group(3).split())
+    return recs
+
+
+def title(rec):
+    t = "%s, %d words" % (rec["tag"], len(rec["words"]))
+    if rec["tag"] == "cgeom":
+        return t
+    if rec["cmd"]:
+        t += ", " + rec["cmd"]
+    elif flagged(rec):
+        t += ", command kind unknown (3D or 3D_PR)"
+    if not flagged(rec):
+        return t
+    p = rec["placement"]
+    if p is None:
+        return t + ", placement unknown"
+    name = PLACEMENTS[p] if p < len(PLACEMENTS) else "?"
+    return t + ", placement %s (%d, %s)" % (name, p, rec["source"])
+
+
+def placement(s):
+    u = s.upper()
+    if u in PLACEMENTS:
+        return PLACEMENTS.index(u)
+    if s in ("1", "2", "3", "4"):
+        return int(s)
+    raise argparse.ArgumentTypeError("placement %r is not 0..4 or A..D" % s)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("log", nargs="?", help="serial log (default stdin)")
-    ap.add_argument("--pr-bgnd-dw", type=lambda s: int(s, 0), default=None,
-                    help="dword of pds_pr_bgnd[0].lo, once a DDK capture places it")
+    ap.add_argument("--placement", type=placement, default=None,
+                    help="background placement, 0..4 or A..D; overrides the log's line")
     a = ap.parse_args()
     f = open(a.log, errors="replace") if a.log else sys.stdin
-    recs = []
-    for line in f:
-        m = LINE.search(line.rstrip("\r\n"))
-        if not m:
-            continue
-        kind, idx = m.group(1), int(m.group(2))
-        if idx == 0 or not recs or recs[-1][0] != kind or len(recs[-1][1]) != idx:
-            recs.append([kind, []])
-        recs[-1][1].extend(int(x, 16) for x in m.group(3).split())
+    recs = records(f, a.placement)
     if not recs:
         print("pvr-cmd3d-decode: no c3d/cmd3d/cgeom word lines found", file=sys.stderr)
         return 1
-    for n, (kind, words) in enumerate(recs, 1):
-        print("record %d: %s, %d words%s" % (n, kind, len(words),
-                                             ", 3D_PR" if is_pr(kind, words) else ""))
-        print("\n".join(decode(kind, words, a.pr_bgnd_dw)))
+    for n, rec in enumerate(recs, 1):
+        print("record %d: %s" % (n, title(rec)))
+        print("\n".join(decode(rec)))
     return 0
 
 

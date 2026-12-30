@@ -58,7 +58,7 @@ The stall dump's command word lines come from driver/rust/src/gpu/pvr/render.rs:
 (render.rs:1930, :1937), "render: cmd3d[NN]: ..." at kick time in verbose mode
 (render.rs:1546), and the not-yet-wired pr_diag.rs decodable dump
 "render: stall: c3d[NN]: ..." (pr_diag.rs:166). The word-line shape and the
-Z/S dword names are those of tools/cts/pvr-cmd3d-decode.py (:74-78): dword
+Z/S dword names are those of tools/cts/pvr-cmd3d-decode.py (CMD3D): dword
 26-27 isp_zload_store_base and 28-29 isp_stencil_load_store_base, written
 64-bit lo/hi at render.rs:1498-1499. A packed D24S8 frame carries the same
 address in both pairs (src/pvr/backend.rs), so one address may match both.
