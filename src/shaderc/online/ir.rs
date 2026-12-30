@@ -33,6 +33,8 @@
 //!    `ShcShader`: what a shader keeps is copied into `store::keep()` by
 //!    `super::abi`.
 
+use super::arena::{AVec, Arena, ArenaError};
+
 /// An SSA value: the result of the instruction with the same index.
 ///
 /// There is one instruction array ([`Module::instrs`]); `ValueId(i)` is the
@@ -1289,6 +1291,52 @@ pub enum VaryingUse {
     Refused(&'static str),
 }
 
+/// A property of a module's values held as the rows (value id, property) of
+/// those where it is not the default, by value id: what a table of one entry
+/// per value ([`Module::origin`], [`Module::splat`]) says, in less memory
+/// when few values have a property.
+#[derive(Clone, Copy, Debug)]
+pub struct Sparse<'a, T> {
+    /// How many values the table had: a list is in step with a module of as
+    /// many instructions, as a table is.
+    values: usize,
+    rows: &'a [(u32, T)],
+}
+
+impl<'a, T: Copy + Default + PartialEq> Sparse<'a, T> {
+    /// The list of no value: a module without one.
+    pub const NONE: Sparse<'a, T> = Sparse { values: 0, rows: &[] };
+
+    /// What `table` says, in `arena`; `None` when the list would take no
+    /// less memory than the table.
+    pub fn of(table: &[T], arena: &Arena<'a>) -> Result<Option<Sparse<'a, T>>, ArenaError> {
+        let some = |x: &T| *x != T::default();
+        let n = table.iter().filter(|x| some(x)).count();
+        if n * size_of::<(u32, T)>() >= size_of_val(table) {
+            return Ok(None);
+        }
+        let mut rows = AVec::with_capacity(arena, n)?;
+        for (i, x) in table.iter().enumerate().filter(|(_, x)| some(x)) {
+            rows.push(arena, (i as u32, *x))?;
+        }
+        Ok(Some(Sparse { values: table.len(), rows: rows.into_slice() }))
+    }
+
+    /// The rows, by value id.
+    pub fn rows(&self) -> &'a [(u32, T)] {
+        self.rows
+    }
+
+    /// The property of the value `id` of a module of `values` instructions;
+    /// `None` when the list is not in step with it, or no such value.
+    fn get(&self, id: ValueId, values: usize) -> Option<T> {
+        if self.values != values || id.0 as usize >= values {
+            return None;
+        }
+        Some(self.rows.binary_search_by_key(&id.0, |r| r.0).map_or(T::default(), |k| self.rows[k].1))
+    }
+}
+
 /// A built-in function, by its index in the front end's tables
 /// (`builtin_call::builtin_name`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1518,6 +1566,11 @@ pub struct Module<'a> {
     /// module is [`Module::prec`]'s: an empty table, or one not as long as
     /// `instrs`, is unknown, and the reader refuses the stage.
     pub origin: &'a [Origin],
+    /// [`Module::origin`] as a list, in its place: the Mali shader NIR's
+    /// walk holds one (from_ir/mod.rs `translate_into`), so that the table
+    /// does not lie under it. [`Sparse::NONE`] in every other module; no
+    /// pass rebuilds a module that has one.
+    pub origin_list: Sparse<'a, Origin>,
     /// The operands [`Origin::Div`] and [`Origin::Builtin`] name, in the
     /// order recorded.
     pub origin_args: &'a [Src],
@@ -1526,6 +1579,8 @@ pub struct Module<'a> {
     /// pass that rebuilds the module). Read it through
     /// [`Module::splat_of`].
     pub splat: &'a [Splat],
+    /// [`Module::splat`] as a list, as [`Module::origin_list`] is.
+    pub splat_list: Sparse<'a, Splat>,
     /// Whether Mesa's GLSL IR still names each varying when the link
     /// starts ([`VaryingUse`]), by index into the stage's varying side: a
     /// vertex shader's [`Module::outputs`], a fragment shader's
@@ -1630,8 +1685,10 @@ impl<'a> Module<'a> {
             prec: &[],
             local_prec: &[],
             origin: &[],
+            origin_list: Sparse::NONE,
             origin_args: &[],
             splat: &[],
+            splat_list: Sparse::NONE,
             varying_use: &[],
             local_word: &[],
             uniform_word: &[],
@@ -1664,20 +1721,21 @@ impl<'a> Module<'a> {
     }
 
     /// The [`Origin`] of the value `id`; `None` when the module has no
-    /// origin table in step with its instructions ([`Module::origin`]),
-    /// or no such value.
+    /// origin table or list in step with its instructions
+    /// ([`Module::origin`], [`Module::origin_list`]), or no such value.
     pub fn origin_of(&self, id: ValueId) -> Option<Origin> {
         if self.origin.len() != self.instrs.len() {
-            return None;
+            return self.origin_list.get(id, self.instrs.len());
         }
         self.origin.get(id.0 as usize).copied()
     }
 
     /// The [`Splat`] of the value `id`; `None` when the module has no
-    /// table in step with its instructions ([`Module::splat`]).
+    /// table or list in step with its instructions ([`Module::splat`],
+    /// [`Module::splat_list`]).
     pub fn splat_of(&self, id: ValueId) -> Option<Splat> {
         if self.splat.len() != self.instrs.len() {
-            return None;
+            return self.splat_list.get(id, self.instrs.len());
         }
         self.splat.get(id.0 as usize).copied()
     }
@@ -1988,6 +2046,36 @@ mod tests {
     #[cfg(not(feature = "gpu-vivante"))]
     use crate::shaderc::SHC_STAGE_FRAGMENT;
     use crate::shaderc::SHC_STAGE_VERTEX;
+
+    #[test]
+    fn a_list_answers_as_its_table() {
+        let mut mem = [0u8; 4096];
+        let a = Arena::new(&mut mem);
+        let instrs = [Op::ConstI32([0; 4]); 9];
+        let mut origin = [Origin::Plain; 9];
+        (origin[0], origin[4], origin[8]) = (Origin::Sub, Origin::Step, Origin::Index);
+        let mut splat = [Splat::None; 9];
+        splat[3] = Splat::Ctor;
+        let none = Module { instrs: &instrs, ..Module::empty(SHC_STAGE_VERTEX) };
+        let table = Module { origin: &origin, splat: &splat, ..none };
+        let origin_list = Sparse::of(&origin, &a).unwrap().unwrap();
+        let splat_list = Sparse::of(&splat, &a).unwrap().unwrap();
+        assert_eq!(origin_list.rows(), [(0, Origin::Sub), (4, Origin::Step), (8, Origin::Index)]);
+        let list = Module { origin_list, splat_list, ..none };
+        for v in (0..11).map(ValueId) {
+            assert_eq!(list.origin_of(v), table.origin_of(v), "{v:?}");
+            assert_eq!(list.splat_of(v), table.splat_of(v), "{v:?}");
+            /* neither, or one of another module's length: unknown */
+            let stale = Module { instrs: &instrs[..8], ..list };
+            for m in [none, stale] {
+                assert_eq!((m.origin_of(v), m.splat_of(v)), (None, None), "{v:?}");
+            }
+        }
+        /* all default: a list of no row is no missing one */
+        let plain = Sparse::of(&[Origin::Plain; 9], &a).unwrap().unwrap();
+        assert_eq!(Module { origin_list: plain, ..none }.origin_of(ValueId(2)), Some(Origin::Plain));
+        assert!(Sparse::of(&[Origin::Sub; 9], &a).unwrap().is_none(), "a list larger than its table");
+    }
 
     /// IR v1's texture shape names its gradients by `ValueId` so that an
     /// `Op` stays 32 bytes: two `Src`s would make it 40, on every
