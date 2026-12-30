@@ -1020,8 +1020,8 @@ Comment for #7 (stage 5, more boards):
 > STM32MP257F-DK (Vivante GCNANOULTRA31_VIP2, `gpu-vivante` with
 > `vivante-st`): gl_test and dEQP-GLES2 run on the board from origin/main images
 > with no hang and no refusal; the whole 138-shard sweeps are the slice
-> directories `2026-12-12-mp2-gles2-7abb37b1-shards000-022` to
-> `2026-12-13-mp2-gles2-7abb37b1-shards115-137`,
+> directories `2026-12-30-mp2-gles2-7abb37b1-shards000-022` to
+> `2026-12-30-mp2-gles2-7abb37b1-shards115-137`,
 > `2026-12-22-mp2-gles2-f2538b20-shards000-022` to `-shards115-137` and
 > `2026-12-23-mp2-gles2-7d917455-shards000-022` to `-shards115-137` under
 > `tools/cts/log/`. The DK-only
@@ -1116,9 +1116,9 @@ it.
 
 ## 8. Evidence in the tree
 
-- `tools/cts/log/2026-12-12-mp2-gles2-7abb37b1-shards000-022`,
+- `tools/cts/log/2026-12-30-mp2-gles2-7abb37b1-shards000-022`,
   `...-shards023-045`, `...-shards046-068`,
-  `2026-12-13-mp2-gles2-7abb37b1-shards069-091`, `...-shards092-114`,
+  `2026-12-30-mp2-gles2-7abb37b1-shards069-091`, `...-shards092-114`,
   `...-shards115-137`, `2026-12-13-mp2-gltest-7abb37b1`,
   `2026-12-15-mp2-gles2-2f540d98-shards000-022`, `...-shards023-045`,
   `...-shards046-068`, `2026-12-15-mp2-gltest-2f540d98`,
@@ -1147,7 +1147,7 @@ slice (`git log -- <slice>`), and are not copied here.
 | --- | --- | --- |
 | gl_test set, before the fragment split | `2026-12-13-mp2-gltest-7abb37b1` | the constant-file gate alone fixes nothing: 6, 11, 47, 182 and 189 fail in both runs |
 | gl_test set, before the fragment split | `2026-12-15-mp2-gltest-2f540d98` | 47, 182, 189 and 192 fail in both runs; 6 and 11 follow the boot (fail in one run, pass in the other) |
-| dEQP-GLES2, whole list in six parts, before the fragment split | `2026-12-12-mp2-gles2-7abb37b1-shards000-022`, `2026-12-12-mp2-gles2-7abb37b1-shards023-045`, `2026-12-12-mp2-gles2-7abb37b1-shards046-068`, `2026-12-13-mp2-gles2-7abb37b1-shards069-091`, `2026-12-13-mp2-gles2-7abb37b1-shards092-114`, `2026-12-13-mp2-gles2-7abb37b1-shards115-137` | the colour `texture.*` groups, `fbo.render`, `fragment_ops.interaction.basic_shader` and the `shaders.*` arithmetic still fail with the gate alone (6.7) |
+| dEQP-GLES2, whole list in six parts, before the fragment split | `2026-12-30-mp2-gles2-7abb37b1-shards000-022`, `2026-12-30-mp2-gles2-7abb37b1-shards023-045`, `2026-12-30-mp2-gles2-7abb37b1-shards046-068`, `2026-12-30-mp2-gles2-7abb37b1-shards069-091`, `2026-12-30-mp2-gles2-7abb37b1-shards092-114`, `2026-12-30-mp2-gles2-7abb37b1-shards115-137` | the colour `texture.*` groups, `fbo.render`, `fragment_ops.interaction.basic_shader` and the `shaders.*` arithmetic still fail with the gate alone (6.7) |
 | dEQP-GLES2, before the fragment split, no slice for shards 115-137 (the `texture.*` groups) | `2026-12-15-mp2-gles2-2f540d98-shards000-022`, `2026-12-15-mp2-gles2-2f540d98-shards023-045`, `2026-12-15-mp2-gles2-2f540d98-shards046-068`, `2026-12-23-mp2-gles2-2f540d98-shards069-091`, `2026-12-23-mp2-gles2-2f540d98-shards092-114` | the same `fbo.render`, `fragment_ops.interaction.basic_shader` and `shaders.*` classes fail |
 | gl_test 6, 11, 47, 182, 189 alone, after the fragment split | `2026-12-23-mp2-gltest-f1a37b23` | 6, 11 and 189 pass, 47 and 182 fail in both boots (6.2); no boot level recorded |
 | dEQP-GLES2, `shaders.operator` (shards 62..86) and `texture.filtering.2d` (116, 117), after the fragment split | `2026-12-23-mp2-gles2-f1a37b23-shards062-086-116-117` | the texture cases pass; the Fail cases are the vertex cases of Cause 2 and the `faceforward` and `refract` cases (6.10); the boot level of each shard is the `level` column of `times.tsv` |
