@@ -408,8 +408,10 @@ usage() {
         "and RUN_BOUND as usual; the record notes the farm's console connection)" >&2
     echo "   reterminal (alias cm4; the reTerminal, a CM4: the pi4 tryboot path, records under records/reterminal):" \
         "RETERMINAL_HOST, RETERMINAL_UART or RETERMINAL_CONSOLE_LOG (docs/notes/reterminal-cm4.md)" >&2
-    echo "   imx8mn (the i.MX 8M Nano EVK, console only: status, probe <logdir>, run <image> <logdir> [name], tally;" \
-        "BOARD_UART, IMX8MN_FROM=power after a power cycle; tools/board/imx8mn.sh)" >&2
+    echo "   imx8mn (the i.MX 8M Nano EVK, console only: status, linux, probe <logdir>," \
+        "run [--staged [--selector N]] <image> <logdir> [name], stage [--table] <zephyr.bin> [N], arm [N], disarm," \
+        "TREE_IMAGE=<zephyr.bin> tree [--jog] <table> <outdir>, tally <rundir>;" \
+        "BOARD_UART, IMX8MN_FROM=power after a power cycle; the header of tools/board/imx8mn.sh)" >&2
     exit 2
 }
 [ $# -ge 2 ] || usage
