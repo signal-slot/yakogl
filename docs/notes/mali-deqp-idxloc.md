@@ -6,7 +6,7 @@
 
 **HOST-ONLY.** Plan #387 item idxloc-ref (issue #7, ROADMAP stage 5). This is
 a study with references. Nothing under `src/` changed. It adds
-`tools/mali/testdata/deqp_idxloc_*` (18 references), `tests/mali_deqp_idxloc.rs`
+`tools/mali/testdata/deqp_idxloc_*` (18 references), `tests/mali_deqp_c/mali_deqp_idxloc.rs`
 (it pins each reference's refusal) and this note. Every count is a compile or
 link outcome on the host at tip `4714317e`, never a render verdict.
 
@@ -258,7 +258,7 @@ vs16-2 and the constant-product steps. IL-5 last.
 
 ## 6. The references and the test
 
-`tests/mali_deqp_idxloc.rs` pins the first refusal of each `deqp_idxloc_*`
+`tests/mali_deqp_c/mali_deqp_idxloc.rs` pins the first refusal of each `deqp_idxloc_*`
 pair at the tip (`refusals_pinned`). It checks that the list and the
 directory agree (`references_listed`). It keeps the byte compares
 `#[ignore]`d (`compares`). Eight of the eighteen have a kept loop in Mesa

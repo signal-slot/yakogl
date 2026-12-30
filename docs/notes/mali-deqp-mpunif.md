@@ -4,7 +4,7 @@
 
 **Status: partly lowered** (plan #402, items `ref-mpunif`, then
 `lower-fsunif-old`, section 3; issue #20). The references are `tools/mali/testdata/deqp_mpunif_*`,
-pinned by `tests/mali_deqp_mpunif.rs`. Measured HOST-ONLY at the tip
+pinned by `tests/mali_deqp_d/mali_deqp_mpunif.rs`. Measured HOST-ONLY at the tip
 `7a91313bb`; nothing ran on the NanoPC-T6. Related: `mali-deqp-fsunif7.md`
 (whose "left" matrix rows these references take), `mali-deqp-fsunif5.md`.
 

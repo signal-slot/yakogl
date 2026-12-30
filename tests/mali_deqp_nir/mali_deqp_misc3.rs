@@ -13,7 +13,7 @@
 //! `docs/notes/mali-attribute-records.md`). Mesa draws each with the
 //! `.bind` file's bindings (`gl_ref.py --attrib-bindings`), so each is
 //! compiled the way glBindAttribLocation + glLinkProgram compile it
-//! ([`compile_bound`]), as `tests/mali_deqp_defects.rs` does for its
+//! ([`compile_bound`]), as `tests/mali_deqp_b/mali_deqp_defects.rs` does for its
 //! aliasing references.
 //!
 //! All compile. dEQP's mediump ones match with `mali-shader-nir` alone: the

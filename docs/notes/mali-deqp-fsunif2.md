@@ -6,7 +6,7 @@
 
 **Status: study** (plan #402, item `ref-fsunif2`; issue #20). Nothing under
 `src/` changed. The references are `tools/mali/testdata/deqp_fsunif2_*`,
-pinned by `tests/mali_deqp_fsunif2.rs`. Measured HOST-ONLY at the tip
+pinned by `tests/mali_deqp_c/mali_deqp_fsunif2.rs`. Measured HOST-ONLY at the tip
 **`ef5ce720`** (2026-11-25); nothing here was run on the NanoPC-T6. The
 refusal and its other shapes are in `docs/notes/mali-deqp-fsunif.md`.
 
@@ -63,7 +63,7 @@ Read HOST-ONLY at the tip **`53b04621`** (2026-11-25), file:line of that
 commit. Method: every `MaliError::FsUniform` raise in `src/shaderc/online/mali/**`
 was tagged with `file!()`/`line!()` in the working tree (reverted, nothing
 under `src/` is changed), then the five references were compiled with
-`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_fsunif2 -- --ignored --nocapture`.
+`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c -- mali_deqp_fsunif2:: --ignored --nocapture`.
 The raise that ends each compile is `select.rs:628` for all five, in
 `UboLayout::fs16` (`src/shaderc/online/mali/select.rs`), the `_ =>` arm of
 the match on `u.gl_type`: a read uniform whose type and `array_len` no arm

@@ -6,7 +6,7 @@
 
 Plan #387, item `fr6u-refs`. **HOST-ONLY**: Mesa 26.2.1 references and a design.
 No compiler change, nothing run on a board. Four references
-(`tools/mali/testdata/deqp_fr6u_*`) are pinned by `tests/mali_deqp_fr6u.rs`.
+(`tools/mali/testdata/deqp_fr6u_*`) are pinned by `tests/mali_deqp_b/mali_deqp_fr6u.rs`.
 Schedule rows: `mali-lowering-schedule.md` 5.6a (FS-FR6, FS-FR4) and train 5d.
 `mali-fsintres-lowering.md` (section 2 forms E and I, section 5 steps 4 and 6) is
 not edited here; train 5c owns it.
@@ -149,14 +149,14 @@ new; draw `random.conditionals.fragment.70` first)". At the tip:
   fragment source, which is `deqp_intval_reslib_int_vs.frag`; the ninth is
   `cond_frag70`.
 - `deqp_intval_reslib_int_vs` and `deqp_intval3_reslib_const_int_vs` are in
-  `LOWERED` of `tests/mali_deqp_intval.rs` and `tests/mali_deqp_intval3.rs`;
-  `cond_frag70` is now in `LOWERED` of `tests/mali_deqp_fr6u.rs`.
+  `LOWERED` of `tests/mali_deqp_c/mali_deqp_intval.rs` and `tests/mali_deqp_c/mali_deqp_intval3.rs`;
+  `cond_frag70` is now in `LOWERED` of `tests/mali_deqp_b/mali_deqp_fr6u.rs`.
 - the vertex words of the eight `*_vertex` cases are **not** each pinned: the
   compile outcome is measured, and the fragment words are those of the two pinned
   references; a byte-compare of each vertex shader would need eight more drawings
   (not done; they are int constants folded by the front end and no refusal sits
   there).
-- the name "FR4" is also the name of fsunires step FR4 (`tests/mali_deqp_fsunires.rs`,
+- the name "FR4" is also the name of fsunires step FR4 (`tests/mali_deqp_c/mali_deqp_fsunires.rs`,
   `nir_fs.rs:12375`); they are unrelated steps. FS-FR4 here is only the
   fsintres form E.
 
@@ -184,12 +184,12 @@ may drop FS-FR4 from train 5d: it is 0 cases of work.)
 Sum: 3 cases for FS-FR6's undrawn part; FS-FR4: 0.
 
 Each step moves its reference from `REFUSED` to `LOWERED` in
-`tests/mali_deqp_fr6u.rs` in the same commit and drops its `#[ignore]`.
+`tests/mali_deqp_b/mali_deqp_fr6u.rs` in the same commit and drops its `#[ignore]`.
 
 ## 5. Reproducing
 
 ```sh
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_fr6u
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_b -- mali_deqp_fr6u::
 tools/mali/deqp_ref.sh tools/mali/testdata/deqp_fr6u_<shape>.vert \
     tools/mali/testdata/deqp_fr6u_<shape>.frag "$TMPDIR/deqp_fr6u_<shape>" --instrument shim
 tools/mali/g310_check.sh 'deqp_fr6u_*'

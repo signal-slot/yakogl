@@ -28,7 +28,7 @@
 //! (`tools/mali/README-pan_shc.md`, "Known gaps", mat-order), so its FMA
 //! chains, and with them the order of the loads and of their offsets in
 //! the FAU, are not the GL driver's. `tests/mali_ref` does the compare;
-//! `tests/mali_deqp_newtext.rs` and `tests/mali_deqp_intval5.rs` hold the
+//! `tests/mali_deqp_d/mali_deqp_newtext.rs` and `tests/mali_deqp_c/mali_deqp_intval5.rs` hold the
 //! other three references of the family (12omni, 14omni, 0 + 16 lights).
 //!
 //! ```text

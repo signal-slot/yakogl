@@ -11,7 +11,7 @@ description: **cf-dead** and **the reordered lanes**
 gives each step's shape in Mesa 26.2.1's words, the lowering, the dEQP-GLES2
 groups and a host forecast. Nothing under `src/` changed. The new
 references are `tools/mali/testdata/deqp_cfdead_*` (12 pairs), pinned by
-`tests/mali_deqp_cfdead.rs`. The host measure ran at **`297d118c`**
+`tests/mali_deqp_a/mali_deqp_cfdead.rs`. The host measure ran at **`297d118c`**
 (2026-11-27). The refusals of the twelve references were
 checked again at **`2d1acab1`** (2026-11-28): every text is unchanged, and
 each of the twelve was instrumented again there (section 2) and fires the
@@ -203,7 +203,7 @@ they refuse at `:5698` (`fs_frontfacing`, `fs_int_cond_colour`,
   **vertex** shapes, at sites `nir.rs:6579` and `:5263` that no other
   reference reaches with a `gone` result. They add no new words.
 
-## 4. The references (`tests/mali_deqp_cfdead.rs`)
+## 4. The references (`tests/mali_deqp_a/mali_deqp_cfdead.rs`)
 
 Each is pinned REFUSED with its full first refusal (`refusals_pinned`),
 with an `#[ignore]`d byte-compare (`compares`). Texts:

@@ -105,7 +105,7 @@ The inflow is behind "an integer or boolean value" in the vertex shader (44:
 F2C-3 23, F2C-5 13, F2C-6 8) and the vertex texture refusal (13: F2C-4 11,
 F2C-6 2).
 
-`tests/mali_deqp_fcf2c.rs` pins the 15 new references as refused with the
+`tests/mali_deqp_b/mali_deqp_fcf2c.rs` pins the 15 new references as refused with the
 text above (`REFUSED`) and their fragment word counts (`FS_WORDS`). The
 earlier references stay pinned in their own tests (`mali_deqp_fclane`,
 `_fclane2`, `_fsunif`, `_fsunif2`, `_fsunif3`, `_uniarray`, `_unif2`,
@@ -240,7 +240,7 @@ prerequisites and the order there are current. This section is kept as the
 `758a4bb0a` forecast.
 
 Each step names the references whose pin it moves (from `REFUSED` to
-`LOWERED`, `#[ignore]` dropped) in `tests/mali_deqp_fcf2c.rs` and, for the
+`LOWERED`, `#[ignore]` dropped) in `tests/mali_deqp_b/mali_deqp_fcf2c.rs` and, for the
 earlier references, in their own test. "Tip" is the forecast of first-refusal
 cases the step removes at `758a4bb0a`; "+ inflow" what it would remove once
 the vertex refusal in front of them is gone. Both are upper bounds of new
@@ -309,9 +309,9 @@ At 14431 the 18 others are `I2f` of an int node (12, S10), `F2f16`/`F2f32`
 - `tools/mali/testdata/deqp_fcf2c_*.{vert,frag}` (+ `.license`),
   `.expect.json`, `.nir.sha` (`tools/mali/nir_refs.sh 'deqp_fcf2c_*'` on the
   same drm-shim build: 15 written, 0 errors): the 15 references.
-- `tests/mali_deqp_fcf2c.rs`: `REFUSED` (all 15), `LOWERED`/`DIFFERS`
+- `tests/mali_deqp_b/mali_deqp_fcf2c.rs`: `REFUSED` (all 15), `LOWERED`/`DIFFERS`
   (empty), `FS_WORDS`, `references_parse`, `refusals_pinned`. Run:
-  `cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_fcf2c`.
+  `cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_b -- mali_deqp_fcf2c::`.
 
 ## 9. Step text at main `901d277b7` (item `fcf2c-steps`)
 
@@ -396,14 +396,14 @@ last column (section 9.7 lists the moved cases).
 `901d277b7`, "+ inflow" what it removes once the vertex refusal in front is
 gone; both count new compiles, upper bounds of byte-equal programs (the pins
 decide). "Next" is what the cases met with the throwaway fold of 9.1 in
-place. Pins: `tests/mali_deqp_fcf2c.rs` (this family's `REFUSED` list; a
+place. Pins: `tests/mali_deqp_b/mali_deqp_fcf2c.rs` (this family's `REFUSED` list; a
 step moves its references to `LOWERED`, drops the `#[ignore]`) and, for the
 earlier references, their own tests (named per row). Prerequisite trains are
 the schedule's (`mali-lowering-schedule.md` 5.6a-5.6c).
 
 | Step | What it lowers (the words: section 3) | Functions it edits (`nir_fs.rs`) | Tip | + inflow | Next with the throwaway fold | Pins it moves | Must follow |
 |---|---|---|--:|--:|---|---|---|
-| **F2C-1** | (a) The select chain: `bcsel(m, bcsel(m2, c, 0.0), 0.0)` is `bcsel(iand(m, m2), c, 0.0)` (nir_opt_algebraic.py's `bcsel(a, bcsel(b, c, d), d)`), and `iand(flt(x, k), flt(y, k))` is `flt(fmax(x, y), k)`, so a whole chain is one `FCMP_OR.v2f16.lt` of one `FMAX` tree. (b) Mesa's association of that tree across the elements (9.4: not the order the walk meets them). (c) The colour: `_fragment` (varying folded to 1.0 at the link) `FCMP_OR.v2f16.lt.f1` and the broadcast `IADD.v2u16 r, m.h00, 0x0` / `MKVEC.v2i16 m.h0, alpha` / `MOV.i32` x2; `_both` `FCMP_OR.lt.m1`, `LD_VAR_BUF_IMM.f32` of the varying, `FADD.f32 .h0`, `MUX.v2i16 0, v.h00, m.h00`. (d) In `_both` scalar `float` arrays Mesa does **not** pair two elements' sums: each is `FADD.v2f16 u.h00, r` with the constant pair `(K, K)` from the FAU (`MOV.i32 r, uN.wM`), not `MKVEC` + `FADD_IMM` (`deqp_uniarray_api_float` words 0-7) | `Fs::op` (the `fmul(b2f(a), b)` arm builds the chain), `Fs::and_masks`, a chain record beside `Fs::cmp_product`'s `cmp_chain` (the leaves in source order, for (b)); `vectorise` (the pair `(lane, 1.0)` then reaches the broadcast frame `select` already draws for `fclane_bcast_compare_int`; (d) is `vectorise`'s pairing decision for two scalar uniform sums) | **46** | 0 | 46 compile (`program_ok`); the four `deqp_fcf2c_arr_*` references compile with Mesa's word count and differ only in `FMAX` operand order and placement | `arr_float_initial_fs`, `arr_vec4_fs`; `deqp_uniarray_api_float` (`tests/mali_deqp_uniarray.rs`), `deqp_unif2_vs_mediump_array` (`mali_deqp_unif2`), `deqp_fclane_bcast_compare_array` (`mali_deqp_fclane`) | train 5e (it edits `Fs` selects; rebase), FC-R5/FC-R6 of 5d (same file, ready first). Not FC-R4 |
+| **F2C-1** | (a) The select chain: `bcsel(m, bcsel(m2, c, 0.0), 0.0)` is `bcsel(iand(m, m2), c, 0.0)` (nir_opt_algebraic.py's `bcsel(a, bcsel(b, c, d), d)`), and `iand(flt(x, k), flt(y, k))` is `flt(fmax(x, y), k)`, so a whole chain is one `FCMP_OR.v2f16.lt` of one `FMAX` tree. (b) Mesa's association of that tree across the elements (9.4: not the order the walk meets them). (c) The colour: `_fragment` (varying folded to 1.0 at the link) `FCMP_OR.v2f16.lt.f1` and the broadcast `IADD.v2u16 r, m.h00, 0x0` / `MKVEC.v2i16 m.h0, alpha` / `MOV.i32` x2; `_both` `FCMP_OR.lt.m1`, `LD_VAR_BUF_IMM.f32` of the varying, `FADD.f32 .h0`, `MUX.v2i16 0, v.h00, m.h00`. (d) In `_both` scalar `float` arrays Mesa does **not** pair two elements' sums: each is `FADD.v2f16 u.h00, r` with the constant pair `(K, K)` from the FAU (`MOV.i32 r, uN.wM`), not `MKVEC` + `FADD_IMM` (`deqp_uniarray_api_float` words 0-7) | `Fs::op` (the `fmul(b2f(a), b)` arm builds the chain), `Fs::and_masks`, a chain record beside `Fs::cmp_product`'s `cmp_chain` (the leaves in source order, for (b)); `vectorise` (the pair `(lane, 1.0)` then reaches the broadcast frame `select` already draws for `fclane_bcast_compare_int`; (d) is `vectorise`'s pairing decision for two scalar uniform sums) | **46** | 0 | 46 compile (`program_ok`); the four `deqp_fcf2c_arr_*` references compile with Mesa's word count and differ only in `FMAX` operand order and placement | `arr_float_initial_fs`, `arr_vec4_fs`; `deqp_uniarray_api_float` (`tests/mali_deqp_e/mali_deqp_uniarray.rs`), `deqp_unif2_vs_mediump_array` (`mali_deqp_unif2`), `deqp_fclane_bcast_compare_array` (`mali_deqp_fclane`) | train 5e (it edits `Fs` selects; rebase), FC-R5/FC-R6 of 5d (same file, ready first). Not FC-R4 |
 | **F2C-4** | The texel leaves: three `TEX_SINGLE.slotN.skip.reserved.16.2d.computed` (sampler index from `u2.w0`, `u2.w1`, `u3.w0`), each element's `FADD_IMM.v2f16` of the two texel words and its `FMAX` tree, one compare, the broadcast. Beyond F2C-1 only the look-up placement differs: Mesa issues every look-up before the trees that read them (the throwaway fold put the third `TEX_SINGLE` after the first two trees, words 20-31) | the look-up order in the fragment program (`Fs::op`'s chain record of F2C-1 keeps the leaves; the `Tex` lanes' placement where `vectorise` meets them) | **11** | 11 (after 5h-v's TV1) | 11 compile, `deqp_fcf2c_arr_sampler2d_fs` differs in words 20-31 (look-up and tree order) | `arr_sampler2d_fs` | F2C-1 |
 | **F2C-2** | (a) The `mat4` element trees in Mesa's column order: four columns per element pairwise, then across the elements (3.1 point 5). (b) The assigned `mat4` arrays exceed the pair graph: 3 x 16 lanes of `FADD_IMM` + `FMAX` is more than `MAX_PAIRS` = 255 (`Pairs::push` refuses with `FragmentTooLarge`): newtext's **NT1** (`mali-newtext-lowering.md` 3.1, widen the pair index to `u16`) must land first; the schedule gives NT1 no train | `cmp_product`'s tree order for a `mat4` element (or F2C-1's chain record), `Pairs` (NT1) | **17** (5 without NT1: the two `initial` pairs and `random.80`) | 0 | 5 compile (`arr_mat4_initial_fs`: same 56 words, differs in the tree order, words 6-45); 12 refused `FragmentTooLarge` | `arr_mat4_initial_fs`; `deqp_fsunif_arr_mat4` (`mali_deqp_fsunif`), `deqp_fsunif3_random_80` (`mali_deqp_fsunif3`) | F2C-1; NT1 for 12 |
 | **F2C-3** | Struct members Mesa keeps fp32: two member words narrowed by one `V2F32_TO_V2F16`, lanes re-paired across two converts with `MKVEC.v2i16 a.h1, b.h0`, a lone float member `FADD.f32 r.h0, u, -0`, then `FADD_IMM.v2f16` and F2C-1's fold (3.3). Today the `_both` programs narrow every member word alone (`FADD.f32 .h0` each, constants from the FAU): `deqp_uniarray_struct` is 69 words against Mesa's 54. The `_fragment` programs (varying 1.0 after the link) take `select`'s `bool_colour` route, refused at `reads_member_words_apart` (`mod.rs:1838`, FsUniform) | `vectorise`/`lane_tree` uniform leaves (the pair convert of two fp32 member words, the FsUniform family's narrowing helpers), `reads_member_words_apart` and `bool_colour`'s route in `mod.rs` (FR7) | **87** (43 `_both` after F2C-1; 43 `_fragment` after FR7; `random.75` after NT1) | 0 | 43 compile (all `_both`; the one drawn `_both` reference, `deqp_uniarray_struct`, differs: 69 words against 54); 43 refused FsUniform at `vs_linked` (all `_fragment`); 1 `FragmentTooLarge` (`random.75`) | `struct_float_vec4_fs`, `struct_mat4_mat2_fs`, `sia_float_vec4_fs`, `nested_float_vec4_fs`; `deqp_fclane2_struct_{array,arrmember,basic,nested}_float` (`mali_deqp_fclane2`), `deqp_unif2_vs_mediump_struct` (`mali_deqp_unif2`), `deqp_uniarray_struct` (`mali_deqp_uniarray`), `deqp_intvalvs_rnd75` (`mali_deqp_intvalvs`) | F2C-1; fsunires FR5 one-word narrowing, FR6 pair narrowing, FR7 the `bool_colour` member layout (`mali-train-fsunires` landed FR1-FR3 only); NT1 for `random.75` |
@@ -506,7 +506,7 @@ at FsUniform.
 **Recheck at main `e827f9792`.** Main moved past `901d277b7` while this
 section was written; four commits of it touch `src/shaderc/online/mali`
 (mixprec2 M2-4a and fsunires FR1-FR3). At `e827f9792`
-`tests/mali_deqp_fcf2c.rs` still passes with every one of the 15 references
+`tests/mali_deqp_b/mali_deqp_fcf2c.rs` still passes with every one of the 15 references
 refused with the same pinned refusal, so the steps and their sites stand;
 the case counts are those of `901d277b7` (not re-measured over the 1,729
 cases at `e827f9792`).

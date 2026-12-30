@@ -214,7 +214,7 @@ Each step is byte-compared to the `deqp_intval_*` references that phase 1b
 `pan_ref_diff.py extract --draw`, using the pan_shc method of
 `tools/mali/testdata/gm2_*`. The shader pairs come from the measure's
 `tools/mali/testdata/deqp_shapes/`. Tests go in
-`tests/mali_deqp_intval.rs`. Any glmark2 verdict that moves updates
+`tests/mali_deqp_c/mali_deqp_intval.rs`. Any glmark2 verdict that moves updates
 `tests/fixtures/mali_glmark2_verdicts.txt` in the same commit (CLAUDE.md;
 `corpus-verdicts.txt`/`cases.txt` as #367 does).
 
@@ -494,7 +494,7 @@ the VS meets the same width mix.
 ### (c) Tests each step un-ignores, in order
 
 Remove each test's `#[ignore]` and its `PINNED` entry (`refusals_pinned`,
-`tests/mali_deqp_intval.rs:211`) in the same commit.
+`tests/mali_deqp_c/mali_deqp_intval.rs:211`) in the same commit.
 
 **lower-intval-1** (12 tests): `opfs_not`; `reslib_float_fs`; `reslib_int_fs`;
 `opfs_add_int_mediump`; `opfs_mul_ivec4_highp`; `opfs_sub_assign_ivec2_lowp`;
@@ -567,7 +567,7 @@ commit.
 ## 7. Step 1 (lower-intval-1): the fragment walk, done
 
 Plan #377, item lower-intval-1. The twelve step-1 references of section 5
-compile and are byte-equal to Mesa 26.2.1 (`tests/mali_deqp_intval.rs`, the
+compile and are byte-equal to Mesa 26.2.1 (`tests/mali_deqp_c/mali_deqp_intval.rs`, the
 words, facts, FAU words and padding of every region through `tests/mali_ref`):
 `reslib_float_fs`, `reslib_int_fs`, `reslib_bvec_fs`, `reslib_mixed_fs`,
 `opfs_add_int_mediump`, `opfs_mul_ivec4_highp`, `opfs_sub_assign_ivec2_lowp`,
@@ -684,7 +684,7 @@ Mesa 26.2.1 built by `drm_shim_ref.sh build` into `$CONNECTED_DEPS_DIR/mesa-shim
 
 ### What moved with it
 
-- `tests/mali_deqp_unitype.rs`: with the unitype lowering (205547fa: a
+- `tests/mali_deqp_e/mali_deqp_unitype.rs`: with the unitype lowering (205547fa: a
   struct's members fp32 rows in the FS block) and this step's `bool_colour`
   together, `vsstruct_partial` and `vsstruct_rip` compile and are byte-equal
   (their `isOk` result in the colour): un-ignored, in `MATCHED`.
@@ -744,7 +744,7 @@ Mesa 26.2.1 built by `drm_shim_ref.sh build` into `$CONNECTED_DEPS_DIR/mesa-shim
 ## 8. Step 2 (lower-intval-2): the vertex walk, done for nine of thirteen
 
 Plan #377, item lower-intval-2. Nine step-2 references of section 5 compile
-and are byte-equal to Mesa 26.2.1 (`tests/mali_deqp_intval.rs`, `LOWERED`):
+and are byte-equal to Mesa 26.2.1 (`tests/mali_deqp_c/mali_deqp_intval.rs`, `LOWERED`):
 `opvs_add_int_highp`, `opvs_post_increment_int`, `opvs_mul_ivec3_mediump`,
 `opvs_div_ivec2_highp` (the 144-word varying program, the `nir_lower_idiv`
 sequence twice), `opvs_less_ivec4`, `rsg_conv_vs`, `rsg_constbool_vs` (its
@@ -880,7 +880,7 @@ suite's `mediump vec4 color`, `color.x = float(res)`, `color = color * 0.10
 
 ### What moved with it
 
-- `tests/mali_deqp_colourpair.rs`: `ck_lane` and `lane_zero_load` compile
+- `tests/mali_deqp_a/mali_deqp_colourpair.rs`: `ck_lane` and `lane_zero_load` compile
   and are byte-equal (every region) through the kept lanes alone: their
   fragment shaders have no colour pair, as the colourpair study's table
   already said of Mesa's program ("no colour pair: Mesa keeps all four
@@ -890,7 +890,7 @@ suite's `mediump vec4 color`, `color.x = float(res)`, `color = color * 0.10
   `DIFFERS`, their fragment programs asserted equal. `ck_lane_highpcolour`
   (a highp `color`) is still the colour pair the link folds, as the study
   says: the rule is the mediump vector's `f2f32`.
-- `tests/mali_deqp_unitype.rs`: `vsbvec3`'s pin moves from this refusal to
+- `tests/mali_deqp_e/mali_deqp_unitype.rs`: `vsbvec3`'s pin moves from this refusal to
   the vertex walk's `Arithmetic` (its `all` of the bvec3 `==`'s three `ieq`
   over the `bvec3` uniform's words, Mesa's `LSHIFT_OR.i32` of the words into
   one `CSEL.u32.eq` against 0: the `vs_reduce` arm and the fused compare of
@@ -951,7 +951,7 @@ suite's `mediump vec4 color`, `color.x = float(res)`, `color = color * 0.10
 ## 9. The fragment shader of a `_vertex` case's int output (intval-reslib), done
 
 Plan #387, item intval-reslib. `reslib_int_vs` compiles and is byte-equal
-to Mesa 26.2.1 (`tests/mali_deqp_intval.rs`, `LOWERED`; every region): its
+to Mesa 26.2.1 (`tests/mali_deqp_c/mali_deqp_intval.rs`, `LOWERED`; every region): its
 vertex program since step 2, now its fragment program, dEQP's
 `genFragmentShader` check of an `int` output,
 
@@ -1238,7 +1238,7 @@ families-refresh-5 counted two new intval shapes, `float_compare` (75) and
 `float_compare`, all `uniform_api` vertex texture chains; 0
 `bvec_relational`) and ref-intval-uniapi (261a751e) made four references,
 `deqp_intval_uniapi_{texmixed,mixvec,mixm16,mixm16odd}`. `texchain` could
-not be drawn. `tests/mali_deqp_intval_uniapi.rs` compares all six
+not be drawn. `tests/mali_deqp_c/mali_deqp_intval_uniapi.rs` compares all six
 `deqp_intval_uniapi_*` references (the two `bool_*` ones of section 8 are
 byte-equal as before).
 
@@ -1283,8 +1283,8 @@ The pair still refuses, now in the fragment shader with the gl_FragColor
 lane text: `Fs::mix_product` builds no product of more than two masks when
 one is a bool word's `inot` (`compare_bool(u, false)`; nir_fs.rs, "With
 more masks it pairs otherwise"). The pins of `deqp_vsuniarr2_struct_nested`
-(tests/mali_deqp_vsuniarr2.rs) and `uniapi_mixm16odd`
-(tests/mali_deqp_intval.rs) moved to that text.
+(tests/mali_deqp_e/mali_deqp_vsuniarr2.rs) and `uniapi_mixm16odd`
+(tests/mali_deqp_c/mali_deqp_intval.rs) moved to that text.
 
 ### The two pan_shc references are fp32 programs
 

@@ -7,8 +7,8 @@
 //! src/shaderc/online/mali/snir/, issue #11251,
 //! docs/notes/mali-shader-nir.md). The programs are the references the old
 //! path's tests hold refused (tests/mali_vs_fma_atan.rs `FP16`,
-//! tests/mali_deqp_fmavs.rs `atan_mediump_float`,
-//! tests/mali_deqp_fmavs_trig.rs), Mesa 26.2.1's words
+//! tests/mali_deqp_b/mali_deqp_fmavs.rs `atan_mediump_float`,
+//! tests/mali_deqp_b/mali_deqp_fmavs_trig.rs), Mesa 26.2.1's words
 //! (tools/mali/testdata/<name>.expect.json).
 //!
 //! Mesa's `nir_atan` ends in `nir_copysign`: the operand's sign bit and

@@ -8,7 +8,7 @@
 is a design with references. Nothing under `src/` changed. It adds 80
 references `tools/mali/testdata/deqp_loops2_*` (with `.license` and
 `.nir.sha` files), the table `OPEN_STEPS` and two tests in
-`tests/mali_deqp_loops2.rs`, and this note. Every count is a compile or link
+`tests/mali_deqp_nir/mali_deqp_loops2.rs`, and this note. Every count is a compile or link
 outcome on the host at the integration tip `4d8a0b40`, never a render
 verdict.
 
@@ -17,7 +17,7 @@ The steps of `loops-lower-1` (A0, S4, S3, S5, S6, S2-fs, S7) and of
 [`mali-loops-lowering.md`](mali-loops-lowering.md) sections 4-5 have partly
 landed in trains 1 and 2: the plain mediump kept loop (S3), the `for (;;)`
 break, the vertex kept loop with float counters (S8) and the counted
-constant loops compile today (`COMPILED` in `tests/mali_deqp_loops2.rs`). The
+constant loops compile today (`COMPILED` in `tests/mali_deqp_nir/mali_deqp_loops2.rs`). The
 prototype diff of the rest is lost (the plan's handoff). This note says
 what is still open, measured case by case, and draws the references the
 open steps lacked. Read with [`mali-loops-lowering.md`](mali-loops-lowering.md)
@@ -490,7 +490,7 @@ landed.
 
 ## 5. The test
 
-`tests/mali_deqp_loops2.rs` adds:
+`tests/mali_deqp_nir/mali_deqp_loops2.rs` adds:
 
 - `OPEN_STEPS`: the 80 references, each with its step and its exact first
   refusal at the tip.
@@ -506,7 +506,7 @@ commit. Mesa keeps a loop in 51 of the 80 (LP1's six
 no loop in Mesa's words and are plain `mali_ref::assert_matches`.
 
 ```text
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_loops2
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir -- mali_deqp_loops2::
 ```
 
 `open_steps_refused` passes unchanged on the result commits of the two

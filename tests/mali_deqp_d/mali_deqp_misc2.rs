@@ -15,7 +15,7 @@
 //!   (`shaders.functions.misc.multi_arg_float_fragment`, a `sum()` of four
 //!   lanes through a function; its `_vertex` twin is arith-ref's
 //!   `deqp_arith_other_x_vs_mediump`, the same pair and words, pinned in
-//!   `tests/mali_deqp_arith.rs`), `rebalance_invariant`
+//!   `tests/mali_deqp_a/mali_deqp_arith.rs`), `rebalance_invariant`
 //!   (`shaders.invariance.highp.common_subexpression_1`, the chain under an
 //!   invariant `gl_Position`), `rebalance_random_fs` / `_vs`
 //!   (`shaders.random.all_features.{fragment.24,vertex.35}`).

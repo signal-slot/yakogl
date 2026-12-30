@@ -6,7 +6,7 @@
 
 Date 2026-11-25. Plan #402 item `ref-varyload` (stage 5, issue #20, NanoPC-T6
 Mali-G610). It adds eight references (`tools/mali/testdata/deqp_varyload_*`,
-Mesa 26.2.1 drm-shim, GPU g610) and `tests/mali_deqp_varyload.rs`. It changes
+Mesa 26.2.1 drm-shim, GPU g610) and `tests/mali_deqp_e/mali_deqp_varyload.rs`. It changes
 no code. Read `docs/notes/mali-deqp-mixprec3.md` first: it measured 34 of the
 50 cases from dEQP's generators without a dEQP build. This note measured all
 50 with one, so the 16 `shaders.random.*` cases have their real sources.
@@ -67,7 +67,7 @@ references pin the refusals by shape, so none of this moves a pin here.
 
 ```sh
 tools/mali/deqp_ref.sh <shape>.vert <shape>.frag tools/mali/testdata/deqp_varyload_<shape> --instrument shim
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_varyload
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e -- mali_deqp_varyload::
 ```
 
 `lower-mixprec3` lifts these: when one is byte-equal, remove its `ignore`

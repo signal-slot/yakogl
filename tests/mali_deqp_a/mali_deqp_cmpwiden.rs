@@ -21,7 +21,7 @@
 //! | `sel` | the compare alone, `vec4(float(l) <= j + 0.001 ? 1.0 : 0.0)` | byte-equal |
 //! | `cmp` | the compare as fragment.24's `if`, its side `gl_FragColor = i.zywx` | refused: control flow (`walk_if16` takes no if on a 32-bit compare mask; Mesa's `CSEL.u32.eq` of the fp32 varying lanes) |
 //!
-//! `fragment.24` itself is `deqp_fsint3_rnd_cond24` (`tests/mali_deqp_fsint3.rs`):
+//! `fragment.24` itself is `deqp_fsint3_rnd_cond24` (`tests/mali_deqp_c/mali_deqp_fsint3.rs`):
 //! drawn again here with `--instrument shim`, its `.expect.json` is
 //! byte-equal to the committed one but for the `trace` name, so it is not
 //! committed twice. Its compare compiles now; it is refused next at the same

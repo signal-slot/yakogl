@@ -5,7 +5,7 @@
 //! and cubeharn-snir) on the Mali's shader NIR path (feature
 //! `mali-shader-nir`, issue #11251, docs/notes/mali-shader-nir.md). The old
 //! fragment walk refuses each of them at its colour pair
-//! (tests/mali_deqp_fscubeharn.rs); the owner's rule of 2026-12-20 sends
+//! (tests/mali_deqp_c/mali_deqp_fscubeharn.rs); the owner's rule of 2026-12-20 sends
 //! the shape to this path.
 //!
 //! The struct-sampler shapes read a `sampler2D` and a `samplerCube` of a
@@ -61,7 +61,7 @@ const LOWERED: &[&str] = &[
 /// References of other families the vertex struct-sampler look-ups make
 /// equal on the path (a sampler array in an array of structures, read in
 /// both stages). Their product stays refused at the old walk's colour
-/// pair (tests/mali_deqp_fsarr.rs).
+/// pair (tests/mali_deqp_b/mali_deqp_fsarr.rs).
 const OTHER_FAMILIES: &[&str] = &["deqp_fsarr_arrstruct_both", "deqp_fsarr_init_arrstruct_both"];
 
 /// The path's program of `vs` and `fs`, or its refusal's text.

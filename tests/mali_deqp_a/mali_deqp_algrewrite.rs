@@ -39,7 +39,7 @@ fn const_highp_mat2() {
 /// columns' products by `v_coords` summed, factored twice as Mesa's
 /// `fadd(c, fadd(a, b))` (`FADD.v2f16 r1, u2.w0, u2.w1`, `FADD.v2f16 r1,
 /// u4.w0, r1^`), then one product. The mediump case is
-/// `deqp_irindex_mat3_uniform_conv` (`tests/mali_deqp_irindex.rs`).
+/// `deqp_irindex_mat3_uniform_conv` (`tests/mali_deqp_c/mali_deqp_irindex.rs`).
 #[test]
 fn mul_uniform_lowp_mat3() {
     mali_ref::assert_matches("deqp_res_algebraic_rewrite_mul_uniform_lowp_mat3");

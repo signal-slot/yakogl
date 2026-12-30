@@ -6,7 +6,7 @@
 
 **Status: study** (plan #387, item `negzero-ref`; issues #20, #7). Nothing
 under `src/` changed. The references are `tools/mali/testdata/deqp_negzero_*`,
-pinned by `tests/mali_deqp_negzero.rs`. Measured at the tip **`cc89a1cf3085`**
+pinned by `tests/mali_deqp_d/mali_deqp_negzero.rs`. Measured at the tip **`cc89a1cf3085`**
 (2026-11-20; the host measure's `commit` reads `823c5d0f`, this item's first
 commit, which changes nothing under `src/`). Mesa paths are relative to `src/`
 of the 26.2.1 tree.
@@ -151,8 +151,8 @@ lowering (`arith-ref` / `arith-lower-1`). Its references stay pinned here, and
 
 ## 5. The test
 
-`tests/mali_deqp_negzero.rs`:
-`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_negzero`.
+`tests/mali_deqp_d/mali_deqp_negzero.rs`:
+`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_d -- mali_deqp_negzero::`.
 
 - Nine reference tests, all `#[ignore]` with their refusal quoted.
   Seven are `negzero`; the two `array_inout` ones are arithmetic.
@@ -176,7 +176,7 @@ lowering (`arith-ref` / `arith-lower-1`). Its references stay pinned here, and
 > (84: a compare in `main` reads built-ins on constants) and `mainplain`
 > (31: int and bool constant conversions, a local stored twice). They are pinned
 > against Mesa 26.2.1 references in `tools/mali/testdata/deqp_negzero_*` and
-> `tests/mali_deqp_negzero.rs`.
+> `tests/mali_deqp_d/mali_deqp_negzero.rs`.
 > In every one Mesa folds the constant side in the GLSL front end, so no -0.0
 > reaches a compare. The lowering is constant folding in the front end (const
 > initialisers, built-ins on constants, int and bool conversions, copy

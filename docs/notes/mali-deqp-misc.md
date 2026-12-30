@@ -250,8 +250,8 @@ cut short.
 
 Neither case compiles yet. random.79 refuses next with "an integer or
 boolean value" (the vertex compare chain, `lower-vsuniarr2-rest`'s
-shape). `tests/mali_deqp_irvalues.rs` pins that, and
-`tests/mali_deqp_newtext.rs` re-pins `values_random79`. The test also
+shape). `tests/mali_deqp_c/mali_deqp_irvalues.rs` pins that, and
+`tests/mali_deqp_d/mali_deqp_newtext.rs` re-pins `values_random79`. The test also
 checks the tables with made shaders: 400 unread locals of about eight
 values each compile, and 512 locals compile in both stages while 513 are
 refused. random.3 has no pair in the tree and no reference:
@@ -475,7 +475,7 @@ Order by cost, each step its own commit with its test.
    4. `AlgebraicForm` step A (mat2), then step B (mat4) if the references
       allow.
 
-   Test: `tests/mali_deqp_misc.rs` (header feature set
+   Test: `tests/mali_deqp_d/mali_deqp_misc.rs` (header feature set
    `host-test,gpu-mali,shaderc-online,no-shader-table`). It includes
    `mod mali_ref;` and byte-compares each reference with
    `mali_ref::assert_matches`. It keeps `assert_refused` pins for the
@@ -571,7 +571,7 @@ What these references change in the Plan above, for `lower-misc`:
 
 Item `lower-mixprec` (plan #377), 2026-11-20, on the integration tip
 98969940, after its mixprec step (`mali-deqp-mixprec.md` 8.1). Host only.
-The steps follow the Plan's order. `tests/mali_deqp_misc.rs` byte-compares
+The steps follow the Plan's order. `tests/mali_deqp_d/mali_deqp_misc.rs` byte-compares
 each reference with `mali_ref::assert_matches`.
 
 **Byte-equal now (5 of 11):**
@@ -672,10 +672,10 @@ interface, in `src/shaderc/online/mali/nir.rs`:
 
 **References at ad2b6cc9** (feature set
 `host-test,gpu-mali,shaderc-online,no-shader-table`):
-- `tests/mali_deqp_misc.rs`: `misc_invariant_position` is byte-equal and not
+- `tests/mali_deqp_d/mali_deqp_misc.rs`: `misc_invariant_position` is byte-equal and not
   ignored. The two ignored tests left (`spill_*`) are `Spill`, not this
   text.
-- `tests/mali_deqp_misc2.rs`: `misc2_invariant_cse` (the whole pair,
+- `tests/mali_deqp_d/mali_deqp_misc2.rs`: `misc2_invariant_cse` (the whole pair,
   verbatim `shaders.invariance.highp.common_subexpression_0`),
   `misc2_invariant_cse_vertex` and `misc2_invariant_posonly` are
   byte-equal and not ignored. None of the eight ignored references refuses
@@ -741,16 +741,16 @@ which was lowered long ago. It is now `matrix.div.dynamic_lowp_mat2_float_fragme
   uniform mat3). Admitting `(Op, AddB)` everywhere made `deqp_arith_matrix_storeout_fs_mediump` and
   `deqp_posvary_flat_sep_kau_bs26` compile with words that differ from Mesa's.
 
-**Byte-checked** (`tests/mali_deqp_algrewrite.rs`, Mesa 26.2.1):
+**Byte-checked** (`tests/mali_deqp_a/mali_deqp_algrewrite.rs`, Mesa 26.2.1):
 - **`deqp_res_algebraic_rewrite`:** the old const pair, a pan_shc reference. The test reads pan_shc's `null` FAU
   words (driver-filled) as any value, because `tests/mali_ref`'s reader drops them.
 - **`deqp_res_algebraic_rewrite_mul_uniform_lowp_mat3`:** shim. It is byte-equal now and was refused before.
 - **`deqp_irindex_mat3_uniform_conv`:** the mediump mat3 case, now byte-equal (moved to `LOWERED` in
-  `tests/mali_deqp_irindex.rs`).
+  `tests/mali_deqp_c/mali_deqp_irindex.rs`).
 - **`deqp_res_algebraic_rewrite_div_dynamic_lowp_mat2`:** the shape pair, shim. It is ignored. `refusals_pinned`
   pins `ColourForm` for it and for the `deqp_shapes` pair.
 - **`deqp_highpfs_m4_mul_float`** (`mul.dynamic_mediump_mat4`) now refuses `Defect(LaneCycle)` and is re-pinned so.
-- **`tests/mali_deqp_constres.rs`:** its four CR-4 references (`sf_*`) are pinned at their next refusals:
+- **`tests/mali_deqp_b/mali_deqp_constres.rs`:** its four CR-4 references (`sf_*`) are pinned at their next refusals:
   `ColourForm` (`sf_div_dynamic_mediump_mat3`, `sf_mul_dynamic_mediump_mat2`), `FsOperandForm`
   (`sf_mul_uniform_highp_mat3`) and `FsUniform` (`sf_mul_uniform_lowp_mat4`).
 - **glmark2:** the corpus verdicts did not move (52 of 69 compiled, 23 of 33 scenes clean), so
@@ -790,7 +790,7 @@ line (the last printed is the site). The sites, by line at `ec802a81`:
   `deqp_fsunires_{mat2_add_float,mat4_compmult_dyn,rsg_cond61,vec3_mat3_mul}`, `deqp_unifmp_vec4_mat4_mul`
   (the matrix halves of `mali-fsunires-lowering.md` FR4).
 
-**Lowered (2, byte-equal, `tests/mali_deqp_fsunif7.rs`):** a product of two
+**Lowered (2, byte-equal, `tests/mali_deqp_c/mali_deqp_fsunif7.rs`):** a product of two
 `vec2`s, each beside a constant (`Leaf::Mk` or `Leaf::Lane`), one of them a
 uniform's half: `mul_lane_sconv76` (G8, `vec2(d, 0.5) * vec2(d, 1.0)`) and
 `mul_mk_bexpr80` (G4, `vec2(0.75, a) * vec2(i, -0.25)` beside `vec2(b,
@@ -838,7 +838,7 @@ re-measure them on the host.
 
 Plan #326 item `lower-res3-select-2`. `ref-res3-rest` drew 11 Mesa 26.2.1
 references for the res3 cases that had none,
-`tools/mali/testdata/deqp_misc_res3_*`. `tests/mali_deqp_res3.rs` pins
+`tools/mali/testdata/deqp_misc_res3_*`. `tests/mali_deqp_d/mali_deqp_res3.rs` pins
 each: byte-equal, or refused with its `MaliError` text.
 
 **Byte-equal (7).** Six were byte-equal already at the item's base through
@@ -909,7 +909,7 @@ glmark2 verdict moved.
 The misc shape `texture_lanes` (`MaliError::TexLanes`) refused three dEQP
 cases at one site, the texel arm of `vectorise` (`nir_fs.rs`). The
 references are plan #387's `deqp_newtext_texlanes_{tex44,tex55,struct_sampler_nested}`
-(`tests/mali_deqp_newtext.rs`, NT4 of `mali-newtext-lowering.md`).
+(`tests/mali_deqp_d/mali_deqp_newtext.rs`, NT4 of `mali-newtext-lowering.md`).
 
 Lowered (2, byte-equal): `shaders.random.texture.fragment.44` (`.qspt`) and
 `.55` (`.sqtp`). Two texels of one fp16 look-up from its two words, one a
@@ -959,7 +959,7 @@ build`). Each compares an attribute with `-1.5 * <a constant>` or
 `sign(2.0)`, `max(2.0, 3.0)`, `floor(2.5)`), as `?:` and, in c9, as an `if`.
 The seven `.expect.json` files are byte-identical to the spike's (same
 sha256). All seven compile byte-equal and are in `MATCHED` of
-`tests/mali_deqp_negzero.rs` (10 tests run, 7 ignored and pinned as before).
+`tests/mali_deqp_d/mali_deqp_negzero.rs` (10 tests run, 7 ignored and pinned as before).
 `negzero_abs`, `negzero_min` and `negzero_int` of the lib tests are now
 Mesa's words (`a_negated_operand_the_zero_rule_folds_exactly_is_mesa_s`);
 `negzero_loop_store` stays refused. `tests/fixtures/mali_glmark2_verdicts.txt`

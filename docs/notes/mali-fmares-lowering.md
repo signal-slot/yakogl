@@ -7,7 +7,7 @@
 **Status: design** (plan #387, item `fmares-refs`; issue #7). Nothing under
 `src/` changed. Measured at the integration tip **`349f989f5392bea65c20e7663289e86481e521e0`**
 (2026-11-28). The new references are `tools/mali/testdata/deqp_fmares_*`
-(14), pinned by `tests/mali_deqp_fmares.rs`. HOST-ONLY: every count is a
+(14), pinned by `tests/mali_deqp_b/mali_deqp_fmares.rs`. HOST-ONLY: every count is a
 compile or link outcome on this host, never a board result.
 
 `mali-deqp-families.md` section 19.1 ranks `FusedMultiplyAdd` 10th (116

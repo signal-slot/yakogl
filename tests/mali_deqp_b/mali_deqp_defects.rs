@@ -32,7 +32,7 @@
 //! tests is ignored with its outcome quoted. The `lanecycle` ones are
 //! byte-equal since plan #494's fix-zero-kept: lane w's `(2.0 * b) * 0.0`
 //! is kept a product of the pair as Mesa keeps it (the cycle went with
-//! plan #402 fix-irindex; tests/mali_deqp_zero_kept.rs). The lowering
+//! plan #402 fix-irindex; tests/mali_deqp_e/mali_deqp_zero_kept.rs). The lowering
 //! removes the `ignore` and the entry in `PINNED` or `DIFFERS` together.
 //! `defects_pinned` runs now: it asserts each pinned reference's refusal,
 //! that each of `DIFFERS` compiles and differs, and names every one that
@@ -119,7 +119,7 @@ fn defects_pinned() {
         .expect("tools/mali/testdata")
         .filter_map(|e| e.ok()?.file_name().into_string().ok())
         .filter(|f| f.starts_with("deqp_defects_"))
-        /* the `deqp_defects_irindex_*` references are tests/mali_deqp_irdefect.rs's */
+        /* the `deqp_defects_irindex_*` references are tests/mali_deqp_c/mali_deqp_irdefect.rs's */
         .filter(|f| !f.starts_with("deqp_defects_irindex_"))
         .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
         .collect();

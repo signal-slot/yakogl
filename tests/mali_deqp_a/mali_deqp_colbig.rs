@@ -13,7 +13,7 @@
 //! defect or a panic. Every reference here is byte-equal to Mesa's, and was
 //! before plan #494's item fix-ftl-zero-pairs (nir_fs/vector16.rs
 //! `pair_members16`), whose own case is `deqp_newtext_ftl_struct_in_array_both`
-//! (`tests/mali_deqp_newtext.rs`): they are that change's regression
+//! (`tests/mali_deqp_d/mali_deqp_newtext.rs`): they are that change's regression
 //! references, the same struct members' check pairs.
 //!
 //! ```text

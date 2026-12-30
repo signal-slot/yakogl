@@ -11,7 +11,7 @@
 //!
 //! The words of a kept loop with the counter are pinned against Mesa's
 //! references by the loop targets (`CapEdit`: tests/mali_fs_lone16_phi.rs,
-//! tests/mali_deqp_loops2.rs, tests/mali_int_loops.rs and the others).
+//! tests/mali_deqp_nir/mali_deqp_loops2.rs, tests/mali_int_loops.rs and the others).
 //! This target pins the limit's rule, which no reference shows.
 //!
 //! ```text

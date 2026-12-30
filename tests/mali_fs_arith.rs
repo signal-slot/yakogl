@@ -236,7 +236,7 @@ fn gm2_fsarith_push_the_columns_mesa_reads() {
 /// exponent nir_opt_algebraic rewrites (2.0: `a * a`), `exp2` of a
 /// varying's lane alone beside a constant, and a highp `log2` outside a
 /// `pow`. (A `mat3` uniform's product with a `vec3` in a mediump fragment
-/// shader was one of them until tests/mali_deqp_fclane3.rs's
+/// shader was one of them until tests/mali_deqp_b/mali_deqp_fclane3.rs's
 /// `mul_uniform_lowp_mat3_vec3` drew it.)
 #[test]
 fn the_shapes_no_reference_draws_stay_refused() {

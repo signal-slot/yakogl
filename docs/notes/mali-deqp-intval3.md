@@ -18,7 +18,7 @@ The text is `Valhall: an integer or boolean value is not lowered yet`
 5 to 9, the 25 `deqp_intval_*` references, steps 1 and 2, intval-reslib). It
 adds 22 references, `tools/mali/testdata/deqp_intval3_*`, for the forms that
 still refuse at the tip and that no reference covers. They are pinned by
-`tests/mali_deqp_intval3.rs`.
+`tests/mali_deqp_c/mali_deqp_intval3.rs`.
 
 ## 1. Method
 
@@ -73,7 +73,7 @@ MESA_SHIM_WORK="$CONNECTED_DEPS_DIR/mesa-shim" tools/mali/deqp_ref.sh \
   `ffffffff`. All 22 were drawn twice, and the two sets of `expect.json` are
   byte-identical. The G310 needs no reference of its own
   (`mali-g310-vs-g610.md`).
-- `tests/mali_deqp_intval3.rs` pins them. At the tip **all 22 are refused
+- `tests/mali_deqp_c/mali_deqp_intval3.rs` pins them. At the tip **all 22 are refused
   with exactly this text** (`refusals_pinned`), so every byte-compare is
   `#[ignore]`d. `references_parse` checks the files and the fragment word
   counts quoted in section 3.

@@ -29,7 +29,7 @@ today) and did not re-trace it.
 
 | Reference | Source shape | dEQP cases | Pinned refusal | Root cause (irindex note §5) | Site (today's line) |
 |---|---|---|---|---|---|
-| `deqp_irindex2_op_val` | mediump fragment colour `l - vec4(k,-0.5,-7,c) - vec4(int(j), i, float(h), g)` with two int uniforms and a dead `ivec3` assignment | 2 | `Defect(IrIndex)`, `tests/mali_deqp_irindex2.rs` (`op_val`) | **5.8** an int uniform pair under `fneg` has no value | `nir_fs.rs:19490` (`operand`) from `op` `:19636`, `select` `:15236` |
+| `deqp_irindex2_op_val` | mediump fragment colour `l - vec4(k,-0.5,-7,c) - vec4(int(j), i, float(h), g)` with two int uniforms and a dead `ivec3` assignment | 2 | `Defect(IrIndex)`, `tests/mali_deqp_c/mali_deqp_irindex2.rs` (`op_val`) | **5.8** an int uniform pair under `fneg` has no value | `nir_fs.rs:19490` (`operand`) from `op` `:19636`, `select` `:15236` |
 | `deqp_irindex3_mat4_mat4` | `v_m0 + v_m1`, two mediump mat4 varyings, `.xyz/.yzw/.zwx/.wxy` column sum | about 9 | `Defect(IrIndex)` | **5.2** unread lane in the sum-split test | `nir_fs.rs:11481` (`index`) from `split_lanes` `:11930`, `split_sum` `:11979`, `lane_tree` `:13798` |
 | `deqp_irindex3_mat4_addassign` | `res = v_m0; res += v_m1;` same sum | about 6 | `Defect(IrIndex)` | **5.2** | same as above |
 | `deqp_irindex3_mat4_preinc` | `m = v_mat4; res = ++m;` same sum, vertex shader passes `a_mat4` | about 8 | `Defect(IrIndex)` | **5.2** | same as above |
@@ -45,9 +45,9 @@ All four pins are the whole message
   partner has the same fragment shader; the vertex shader file is the pair's.
 - **Cases.** `refusals.tsv` of the four slices holds `scalar_conversion.fragment.56`
   and `scalar_conversion.combined.56` as the two `Defect(IrIndex)` cases of
-  this shape (the header of `tests/mali_deqp_irindex2.rs` counts 2 of the 206).
+  this shape (the header of `tests/mali_deqp_c/mali_deqp_irindex2.rs` counts 2 of the 206).
 - **Refusal pinned.** `Defect(IrIndex)` (`op_val` in `REFUSED` of
-  `tests/mali_deqp_irindex2.rs`).
+  `tests/mali_deqp_c/mali_deqp_irindex2.rs`).
 - **Root cause.** 5.8. `c - vec4(int(j), i, ...)` becomes an `fneg` of a
   `Leaf::IntWide` pair; `operand` reads its `val`, which is `None` because
   `IntWide` got a value only as a colour root (`nir_fs.rs:15281-15285`) and

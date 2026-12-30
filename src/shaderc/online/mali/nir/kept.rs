@@ -206,7 +206,7 @@ pub(super) fn vs_kept_begin<'s>(
              * 32 bits (`arr[0] = coords`) makes the sum a 32-bit value
              * the 16-bit phi below cannot carry
              * (indexing.tmp_array.vec2_static_write_dynamic_loop_read_vertex,
-             * tests/mali_deqp_regress_tmparr.rs) */
+             * tests/mali_deqp_nir/mali_deqp_regress_tmparr.rs) */
             if masks[l] != 0
                 || slot_of_run(m, l)
                 || d.ty.scalar != ir::ScalarType::F32

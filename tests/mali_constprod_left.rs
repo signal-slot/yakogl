@@ -13,7 +13,7 @@
 //!   shader with no tree Mesa computes at 16 bits and not in an invariant
 //!   output's exact arithmetic (`Nir::medium_build`, `exact_build`): the
 //!   dEQP references of those shapes keep their refusal
-//!   (tests/mali_deqp_vscprod.rs).
+//!   (tests/mali_deqp_nir/mali_deqp_vscprod.rs).
 //! - a vertex dot product's term `a * -b` is fused as `ffma(fneg(b), a, acc)`,
 //!   the negated factor first (gm2_cprod_6's `dot(n, -eye)`).
 //!
@@ -101,9 +101,9 @@ fn gm2_cprod_2_stops_at_its_next_family() {
 /// exact products that no fp16 arm takes (inv_loop3_lowp, inv_cse2_mediump)
 /// keep the constant-product refusal. degrees_mediump_vec3,
 /// inv_loop0_mediump and radians_highp_float are byte-equal since plan #387
-/// mali-train-5b (step VC1; tests/mali_deqp_vscprod.rs). An exact highp
+/// mali-train-5b (step VC1; tests/mali_deqp_nir/mali_deqp_vscprod.rs). An exact highp
 /// product is built as written since plan #435 cfold3-lower (CONST_FOLD G2:
-/// deqp_constprod_constchain_loop_vs, tests/mali_deqp_cfold3.rs).
+/// deqp_constprod_constchain_loop_vs, tests/mali_deqp_a/mali_deqp_cfold3.rs).
 #[test]
 fn the_guarded_shapes_stay_refused() {
     let text = "a constant product in a shape Mesa's algebraic rules move or fold";

@@ -96,7 +96,7 @@ option; the plain draw gives the same words.
 | `q_attr_const_mp`, `q_comp_const_mp`, `q_comp_noconst_mp` | constructed vertex probes (section 5) | 7 each |
 | `p_mat2_cols_mp`, `p_mat3_cols_hp`, `p_mat3_float_mp` | constructed fragment probes (section 4) | 7, 8, 12 |
 
-`tests/mali_deqp_fcr4.rs` pins them: the 20 shapes the compiler refuses are
+`tests/mali_deqp_b/mali_deqp_fcr4.rs` pins them: the 20 shapes the compiler refuses are
 `#[ignore]`d `assert_matches` tests, `refusals_pinned` holds each whole refusal
 text (all `ColourForm`; the S14a ones at the link's `compile_vs_linked`, the
 others at `glCompileShader`), the three `p_*` probes are byte-equal today,
@@ -168,7 +168,7 @@ lanes (`v4`, `v4`, `v2`), `mat3` + `vec3` twelve (three `v4`).
 ## 5. The vertex rule (what Mesa merges, what it does not)
 
 Three constructed probes, drawn like the rest, vary the S14a shape
-(`tests/mali_deqp_fcr4.rs`: `q_*`, vertex words ours/Mesa):
+(`tests/mali_deqp_b/mali_deqp_fcr4.rs`: `q_*`, vertex words ours/Mesa):
 
 | probe | vertex | ours / Mesa | Mesa merges? |
 |---|---|--|---|
@@ -205,7 +205,7 @@ R4-3 = FC-R4c, R4-5 = FC-R4d, R4-4 = FC-R4e + FC-R4f). The table below is kept a
 `fcr4-refs` wrote it.
 
 All steps keep every other reference byte-equal; the test list after each is
-`tests/mali_deqp_fcr4.rs` (move the references it lifts to `LOWERED`, drop their
+`tests/mali_deqp_b/mali_deqp_fcr4.rs` (move the references it lifts to `LOWERED`, drop their
 `#[ignore]`, update `FS_WORDS`/`REFUSED`, the same commit), `mali_deqp_fclres`,
 `mali_deqp_fclane`, `mali_deqp_colourpair`, `mali_deqp_highpfs`,
 `mali_deqp_mixprec*`, `mali_deqp_varylink*`, `mali_deqp_posvary*` and the
@@ -274,7 +274,7 @@ that way).
 ## 9. Files
 
 - This note; `tools/mali/testdata/deqp_fcr4_*` (26 references);
-  `tests/mali_deqp_fcr4.rs`.
+  `tests/mali_deqp_b/mali_deqp_fcr4.rs`.
 - Method: `tools/mali/deqp-host-measure.sh --cts <host CTS> --filter
   shaders.matrix` (and the two other filters) for the cases; the pairs from the
   `.qpa`'s `programs/`; `tools/mali/drm_shim_ref.sh run <shim> <vert> <frag>
@@ -298,7 +298,7 @@ of them).
 
 ### 10.1 The vertex packing, measured
 
-Two measures, both in `tests/mali_deqp_fcr4.rs`:
+Two measures, both in `tests/mali_deqp_b/mali_deqp_fcr4.rs`:
 
 - *The vertex shader alone* (`vertex_layout_pinned`, plain compile, no
   fragment shader): `vs.position` and `vs.varying` byte-equal to Mesa's for all
@@ -359,9 +359,9 @@ the varying's own lanes) with other words (10.1).
 ### 10.3 The steps
 
 Each step is one commit; it moves its references from `REFUSED`/`DIFFERS` to
-`LOWERED` in `tests/mali_deqp_fcr4.rs` (and `FS_WORDS` stays), drops their
-`#[ignore]`, runs `FCR4_STEP=<id> cargo test ... --test mali_deqp_fcr4 --
---ignored step_pins` (every reference `STEPS` gives the step, byte-equal), and
+`LOWERED` in `tests/mali_deqp_b/mali_deqp_fcr4.rs` (and `FS_WORDS` stays), drops their
+`#[ignore]`, runs `FCR4_STEP=<id> cargo test ... --test mali_deqp_b --
+mali_deqp_fcr4::step_pins --ignored` (every reference `STEPS` gives the step, byte-equal), and
 keeps the regression list of section 6 byte-equal (`mali_deqp_fclres`,
 `_fclane`, `_colourpair`, `_highpfs`, `_mixprec*`, `_varylink*`, `_posvary*`,
 the glmark2 corpus tests). Cases are the host first-refusal cases of section 2
@@ -424,7 +424,7 @@ follow; the four undrawn `uniform_*` S14a cases of FC-R4f are the least
 certain (step 0). `host-measure-6` re-ranks at main's tip; the step commits
 should quote their own `deqp-host-measure.sh --filter shaders.matrix` count.
 
-### 10.6 Pins added (`tests/mali_deqp_fcr4.rs`)
+### 10.6 Pins added (`tests/mali_deqp_b/mali_deqp_fcr4.rs`)
 
 - Each `#[ignore]` reason names its step (`FC-R4a: refused; ...`); `STEPS`
   maps every `REFUSED`/`DIFFERS` reference to its step or `control`, and
@@ -474,7 +474,7 @@ should quote their own `deqp-host-measure.sh --filter shaders.matrix` count.
   (section 9's commands on a Mesa 26.2.1 drm-shim build, which reproduce
   `deqp_fcr4_mat2_float_mul_lp.expect.json` byte for byte; only `vs.varying`
   moved, 20 to 21 words, the float attribute's own `LD_ATTR_IMM`), and it is
-  byte-equal in every region (`tests/mali_deqp_constres.rs` `LOWERED`).
+  byte-equal in every region (`tests/mali_deqp_b/mali_deqp_constres.rs` `LOWERED`).
   `deqp_highpfs_m4_mul_float` moved from `Defect(LaneCycle)` to
   the operand-form text (rule 3).
   **Left refused: `mat2_postinc_lp`** (and with it the pre/post increment

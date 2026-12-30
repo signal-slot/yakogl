@@ -199,7 +199,7 @@ so in the commit.
    change expected, but the `uniform_api.value` cases render with arrays set
    by `glUniform*v` of count < array_len (`assign_partial`): the untouched tail
    must stay zero.
-5. Test `tests/mali_deqp_uniarray.rs`: byte-compare each reference below with
+5. Test `tests/mali_deqp_e/mali_deqp_uniarray.rs`: byte-compare each reference below with
    the online compiler (feature set `host-test,gpu-mali,shaderc-online,
    no-shader-table`); add the new shapes' rows to `tools/mali/testdata/
    cases.txt` and verdicts to `tools/mali/corpus-verdicts.txt`; if a glmark2
@@ -311,7 +311,7 @@ index is shifted, and the array is not first in the block (`#0x10`).
 
 ## 8. Lowering (`lower-uniarray` spike, on `af043255`)
 
-Byte-equal (`tests/mali_deqp_uniarray.rs`, `assert_matches`: the
+Byte-equal (`tests/mali_deqp_e/mali_deqp_uniarray.rs`, `assert_matches`: the
 references are drawn with `--uniform-values`, section 7): `float_const_{vs,fs}`,
 `vec2_const_{vs,fs}`, `vec3_const_{vs,fs}`, `vec4_const_{vs,fs}`,
 `loop_{float,vec2,vec3,vec4}_fs`, `dyn_vec{2,3,4}_fs` (15 of 23).
@@ -398,7 +398,7 @@ Left (pins unchanged):
 | `struct`, `api_float` | `ColourForm` / `FsUniform` | `compare_float`'s `abs` and `?:` (Mesa's `FMAX` of the abs values and one `FCMP`) |
 
 No glmark2 verdict moves (`mali_glmark2_corpus`, fixture byte-identical).
-`tests/mali_deqp_unitype.rs`'s `vsmat3_light` still stops at the mediump
+`tests/mali_deqp_e/mali_deqp_unitype.rs`'s `vsmat3_light` still stops at the mediump
 mat3-array uniform rule (`a vertex shader uniform that is not highp`),
 which is unitype's, so its pin stays.
 
@@ -438,7 +438,7 @@ and `struct_member_vs`. Their pins are gone.
 No glmark2 verdict moves (`mali_glmark2_corpus` on a PowerVR
 `tools/hostharness/glmark2/run.sh` corpus of 69 shaders;
 `MALI_GLMARK2_WRITE=1` leaves the fixture byte-identical).
-`tests/mali_deqp_unif2.rs` `arr_struct_array` moved its pin to the
+`tests/mali_deqp_e/mali_deqp_unif2.rs` `arr_struct_array` moved its pin to the
 vertex precision rule (`docs/notes/mali-deqp-unitype.md`, last section).
 
 Left (pins unchanged):
@@ -455,7 +455,7 @@ arrays, `vs_b2f_and`, the `bvec2 ==` reduction; nir_fs.rs `vectorise`'s
 `MKVEC.v2i16` of two uniforms' halves; select.rs) was already at the
 integration tip 7f72cb46, with its pin moves, so this item adds none of it.
 It lowers the two `value.initial` vertex references of
-`tests/mali_deqp_vsuarr.rs` that compiled with other words than Mesa's,
+`tests/mali_deqp_e/mali_deqp_vsuarr.rs` that compiled with other words than Mesa's,
 both now byte-equal and un-ignored:
 
 - **`init_int`** (`mediump int u_var[3]`, each `== 0`). The FAU slots
@@ -484,7 +484,7 @@ there (since lifted by plan #387's VA1, see below), and
 
 **Later: `init_bvec4`, `init_ivec4`, `init_multi` (plan #387 VA1,
 00ec223e).** All three are byte-equal and un-ignored in
-`tests/mali_deqp_vsuarr.rs`. The shape is a vector `==` against zero over
+`tests/mali_deqp_e/mali_deqp_vsuarr.rs`. The shape is a vector `==` against zero over
 every element of an int or bool vector array. nir.rs `vs_reduce` cuts it
 from the last lane first, as Mesa's lower_reduction does: one `umax` chain
 and one `ieq(…, 0)` for ints, one `ior` chain negated once for bools.
@@ -555,7 +555,7 @@ Byte-equal now and un-ignored: `vsuarr init_struct_mat` and
 `init_nested_mat`, and `vsuniarr struct_mat`, `nested_mat` and
 `unused_mat2`. These references were drawn with their struct members set,
 so the tests compare with those values (`differences_members`). Still
-ignored in `tests/mali_deqp_vsuniarr2.rs`: `struct_mat4_arr` and
+ignored in `tests/mali_deqp_e/mali_deqp_vsuniarr2.rs`: `struct_mat4_arr` and
 `struct_vec3_mat2` (this text, the rule above); `struct_nested` (moved to
 "an integer or boolean value": `compare_bool` and `compare_ivec3` beside
 float compares in one chain); `mat2_struct`, `mat4_mixed` and `bvec3_part`
@@ -590,15 +590,15 @@ NotSupported on the board. It has two sub-shapes.
   - `gl_ref.py` sets no array element (`u_arr[4]` at location -1), so the
     array's words are 0 in the draw. The int indices are set (16, 32, 48,
     64).
-  - Test: `tests/mali_deqp_uniarr_dyn.rs` `float_dyn_vs` is byte-equal.
+  - Test: `tests/mali_deqp_e/mali_deqp_uniarr_dyn.rs` `float_dyn_vs` is byte-equal.
     Both halves of the patch are needed: without the `.i16`, `vs.varying`
     differs in its words (35 against 35).
   - No glmark2 verdict moves (`mali_glmark2_corpus` passes unchanged).
 - **B, 8 cases:** `{float,vec2,vec3,vec4}_dynamic_loop_read_{fragment,vertex}`,
   `for (int i = 0; i < ui_four; i++) res += u_arr[i];`. This is still
   refused with `a uniform read at a run-time index other than ...` (the
-  pins in `tests/mali_deqp_loops2.rs` `fs_idx_uni_float` and
-  `fs_idx_uni_vec4`, and in `tests/mali_deqp_idxloc.rs`
+  pins in `tests/mali_deqp_nir/mali_deqp_loops2.rs` `fs_idx_uni_float` and
+  `fs_idx_uni_vec4`, and in `tests/mali_deqp_c/mali_deqp_idxloc.rs`
   `deqp_idxloc_fs_uni_vec3`, are unchanged). The loop's bound is a uniform,
   so the walk keeps it. Mesa unrolls it partially:
   `find_array_access_via_induction` takes `u_arr[i]`'s deref as a guess of
@@ -663,7 +663,7 @@ them.
 - **Test values.** Both references were drawn with their struct members
   set, so they joined `STRUCT_VALUES` in `tests/mali_ref/mod.rs`.
 
-Byte-equal now and un-ignored in `tests/mali_deqp_vsuniarr2.rs`:
+Byte-equal now and un-ignored in `tests/mali_deqp_e/mali_deqp_vsuniarr2.rs`:
 `struct_mat4_arr` and `struct_vec3_mat2`. Unchanged and still byte-equal:
 `vsuarr init_struct_mat` and `init_nested_mat`, and `vsuniarr struct_mat`,
 `nested_mat` and `unused_mat2`. Every `tests/mali_deqp_*.rs` passes, and so
@@ -705,7 +705,7 @@ it.
   see them kept as branches. No pin moved.
 
 Byte-equal now: `deqp_loops2_fs_idx_uni_float`
-(`float_dynamic_loop_read_fragment`), in `tests/mali_deqp_loops2.rs`
+(`float_dynamic_loop_read_fragment`), in `tests/mali_deqp_nir/mali_deqp_loops2.rs`
 `MATCHED`. No glmark2 verdict moves: `mali_glmark2_corpus` was run on the
 69-shader corpus with `MALI_GLMARK2_WRITE=1`, and the fixture stayed
 byte-identical. `--lib shaderc::online::mali` passes.
@@ -740,7 +740,7 @@ references. No board ran them.
   counts and zeros exactly.
 - **Test values.** `mat2_struct` was drawn with its struct members set, so
   its test compares through `mali_ref::differences_members(.., true)`,
-  local to `tests/mali_deqp_vsuniarr2.rs`.
+  local to `tests/mali_deqp_e/mali_deqp_vsuniarr2.rs`.
 
 Byte-equal now and un-ignored: `vsuniarr2 bvec3_part` and `mat2_struct`.
 No other pin moved: every `tests/mali_deqp_*.rs`, `mali_glmark2_corpus` (the
@@ -752,7 +752,7 @@ the same words through `Fs::lane_select_product` and a `cmp_joined` column
 rule. Main's F2C-5 and F2C-2 landed in the meantime and cover both, so only
 the arrangement gate is left from it.
 
-Still pinned in `tests/mali_deqp_vsuniarr2.rs`:
+Still pinned in `tests/mali_deqp_e/mali_deqp_vsuniarr2.rs`:
 
 - `struct_nested`: 'an integer or boolean value', from the vertex shader.
   `Nir::members16` keeps the boolean worklist model away from a chain that
@@ -765,9 +765,9 @@ Still pinned in `tests/mali_deqp_vsuniarr2.rs`:
 
 HOST-ONLY: the bytes were compared with the Mesa 26.2.1 drm-shim
 references. No board ran them. All eight `*_dynamic_loop_read_*` cases are
-byte-equal now: `tests/mali_deqp_uniarr_dyn.rs` (all eight),
-`tests/mali_deqp_loops2.rs` `MATCHED` (`fs_idx_uni_float`,
-`fs_idx_uni_vec4`) and `tests/mali_deqp_idxloc.rs` `MATCHED`
+byte-equal now: `tests/mali_deqp_e/mali_deqp_uniarr_dyn.rs` (all eight),
+`tests/mali_deqp_nir/mali_deqp_loops2.rs` `MATCHED` (`fs_idx_uni_float`,
+`fs_idx_uni_vec4`) and `tests/mali_deqp_c/mali_deqp_idxloc.rs` `MATCHED`
 (`fs_uni_vec3`).
 
 - **Which passes flatten.** Mesa unrolls the loop by the array's length,

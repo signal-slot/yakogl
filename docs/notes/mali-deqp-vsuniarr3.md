@@ -6,7 +6,7 @@
 
 **Status: study, partly lowered** (plan #402, items `ref-vsuniarr3` and
 `lower-vsuniarr3`; issue #20). HOST-ONLY: nothing ran on the NanoPC-T6.
-Test: `tests/mali_deqp_vsuniarr3.rs`. Section 7 is the lowering.
+Test: `tests/mali_deqp_e/mali_deqp_vsuniarr3.rs`. Section 7 is the lowering.
 Earlier notes of this refusal: `mali-deqp-vsuniarr.md`, `mali-deqp-vsuniarr2.md`.
 
 Two sets of references share the prefix. Six are hand-made in dEQP's

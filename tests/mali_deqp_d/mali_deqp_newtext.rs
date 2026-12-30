@@ -346,7 +346,7 @@ fn ubo_light_16dir() {
 }
 
 /// `uniform_api.random.79`: a vertex shader of 3272 IR values and 391
-/// locals (past the old 2048 and 256; tests/mali_deqp_irvalues.rs).
+/// locals (past the old 2048 and 256; tests/mali_deqp_c/mali_deqp_irvalues.rs).
 #[test]
 #[ignore = "refused as a gap; checked by contract"]
 fn values_random79() {

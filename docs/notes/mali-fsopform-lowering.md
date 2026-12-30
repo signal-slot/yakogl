@@ -20,7 +20,7 @@ integration tip `ccc1dc05` (train 5a merged), the same measure gives
 - lists the 176 by shape and refusal site;
 - draws 31 Mesa 26.2.1 references for the shapes that no reference
   covered (`tools/mali/testdata/deqp_fsopform_*`, pinned by
-  `tests/mali_deqp_fsopform.rs`);
+  `tests/mali_deqp_nir/mali_deqp_fsopform.rs`);
 - gives every shape a step (FO1-FO9).
 
 The text is `MaliError::FsOperandForm` (`mod.rs:543`):
@@ -126,7 +126,7 @@ quoted from the `text` of the references' own `.expect.json`, which is Mesa
 - **Unlanded work.** Two finished items of plan #367 have not landed:
   `lower-train-5` (`ba3316bc`) and `apply-g1` (`8f9651ce`). Their `src/`
   diffs, applied onto `ccc1dc05`, leave all 176 at this text, and
-  `tests/mali_deqp_fsopform.rs` passes on both.
+  `tests/mali_deqp_nir/mali_deqp_fsopform.rs` passes on both.
 - **The Verdin iMX95.** The G310's words equal the G610's
   (`mali-g310-vs-g610.md`), so the same steps serve both boards. These
   references are not yet in a G310 check (`g310-equiv-5`'s list).
@@ -366,7 +366,7 @@ loads, `BLEND` and the blend branch are left out.
   `FADD.v2f16 r1, r1^, r3^.neg` and an `FMA.v2f16` by the uniform per
   pair, after the two `FADD_IMM.v2f16` of the constant pairs
   (nir_opt_algebraic.py:2400). Ours is byte-equal (`LOWERED` in
-  `tests/mali_deqp_fsopform.rs`): the lane of the vector `fneg` beside
+  `tests/mali_deqp_nir/mali_deqp_fsopform.rs`): the lane of the vector `fneg` beside
   its folded constant lane is the negated `vec2`
   (`nir_fs/vectorise.rs` `negated_lane_const`), and the constant pair is
   added first (`nir_fs/selection.rs` `negated_mk_sums`).
@@ -575,12 +575,12 @@ stands. If it does not, the program is compiled as before FO1
 (`FsGate::Closed`).
 
 Remove the negative-zero rule when the fold gives Mesa's signs:
-`tests/mali_deqp_fsopform.rs` pins `mb_cond4_combined` as refused, and its
+`tests/mali_deqp_nir/mali_deqp_fsopform.rs` pins `mb_cond4_combined` as refused, and its
 reference has Mesa's words.
 
 ### 7.4 The pins
 
-`tests/mali_deqp_fsopform.rs`:
+`tests/mali_deqp_nir/mali_deqp_fsopform.rs`:
 
 - `LOWERED` holds the references that FO1 makes byte-equal: `ma_rnd_expr3`,
   `ma_inter_25`, `mb_div_float_vec3`, `mb_div_float_vec4`, `ns_rnd_expr64`,

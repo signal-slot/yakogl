@@ -8,7 +8,7 @@
 `lower-vsconst`; issue #20). Step A of section 4 landed in `65a9ba11`;
 step 3 (`fsdiv_highp`) landed with `lower-vsconst` (section 4). The loop
 shapes are still refused. The references are `tools/mali/testdata/deqp_vsconst_*`, and
-`tests/mali_deqp_vsconst.rs` pins them. Measured HOST-ONLY at the integration
+`tests/mali_deqp_e/mali_deqp_vsconst.rs` pins them. Measured HOST-ONLY at the integration
 tip **`e65567ea3dc6`** (2026-11-24). Nothing in this note was checked on the
 NanoPC-T6. Mesa paths are relative to `src/` of the 26.2.1 tree.
 
@@ -256,8 +256,8 @@ below was run at `82326463`; `src/shaderc/**` is the same at both commits:
 
 ## 5. The test
 
-`tests/mali_deqp_vsconst.rs`:
-`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vsconst`.
+`tests/mali_deqp_e/mali_deqp_vsconst.rs`:
+`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e -- mali_deqp_vsconst::`.
 At `e65567ea`, 1 test passed (`refusals_pinned`) and 8 were ignored.
 After `lower-vsconst`, 3 pass (`refusals_pinned`, `fsdiv_highp_mat2`,
 `fsdiv_highp_mat3`, which are in `MATCHED`) and the six loop references are
@@ -285,6 +285,6 @@ neither `REFUSED` nor `MATCHED`, or when a pinned refusal moves. With
 > `matrix.div.const_highp_*` (3): Mesa folds at fp32 and rounds once to the
 > fp16 colour (`4100bccd 3c003800`, where the mediump case gives `37fe`).
 > 8 Mesa 26.2.1 references, `tools/mali/testdata/deqp_vsconst_*`, pinned
-> by `tests/mali_deqp_vsconst.rs`. The other 157 cases are shapes that the
+> by `tests/mali_deqp_e/mali_deqp_vsconst.rs`. The other 157 cases are shapes that the
 > `deqp_cfold2_*`, `deqp_constrnd_*` and `deqp_intval5_*` references
 > already cover. Details: `docs/notes/mali-deqp-vsconst.md`.

@@ -34,7 +34,7 @@
 //!   carries the pass counter the walk adds (nir_fs.rs `loop_cap_limit`, a
 //!   deliberate deviation from Mesa). It is Mesa's words plus the cap's
 //!   edits, every other word, region and fact byte for byte ([`CAPPED`], the
-//!   form of `tests/mali_deqp_loopundef.rs`): not a byte-for-byte compare
+//!   form of `tests/mali_deqp_d/mali_deqp_loopundef.rs`): not a byte-for-byte compare
 //!   with Mesa's program.
 //!
 //! `contract` checks every `deqp_idx_read16_*` reference on disk
@@ -52,7 +52,7 @@ mod mali_ref;
 const MATCHED: &[&str] = &["mat3", "tmp_vec4", "vec4_direct"];
 
 /// One change the kept-loop cap makes to a Mesa 26.2.1 fragment program, as
-/// `tests/mali_deqp_loopundef.rs` `CapEdit`: positions are of the result,
+/// `tests/mali_deqp_d/mali_deqp_loopundef.rs` `CapEdit`: positions are of the result,
 /// the edits applied in order.
 #[derive(Clone, Copy, Debug)]
 enum CapEdit {

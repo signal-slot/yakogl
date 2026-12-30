@@ -19,7 +19,7 @@ mali-vs-constant-products.md); dEQP's were not classified. This note
 classifies them, names Mesa's rule for each shape, and splits the lowering
 into one-session steps ranked by cases. The references are
 `tools/mali/testdata/deqp_constprod_*`, pinned by
-`tests/mali_deqp_constprod.rs`.
+`tests/mali_deqp_a/mali_deqp_constprod.rs`.
 
 Every count below is **HOST-ONLY** (docs/notes/mali-deqp-families.md
 sections 0 and 15): the compile and link outcome of each shader at the tip
@@ -123,7 +123,7 @@ reference.
 | `geom_builtin` | `fma_geom_reflect_vs` (`geometric.reflect.highp_float_vertex`), `fma_geom_refract_vs`, `fma_invariance_vs` (`invariance.highp.subexpression_precision_highp`) | `reflect` is `ffma(fneg(fadd(d, d)), fmul(a, d), a)`: `fmul(a, d)`, `fadd(d, d)` for `2.0 * d`, `fneg`, `ffma`; `refract` adds `fsqrt`, `flt`, `fneg`, `ffma` and a select; `distance`, `fract` follow. The walk has the `is_reflect` shape for one reflect form |
 | `constmat_float` | `alg_constmat_fs` (`mul.const_highp_mat2_float_fragment`: `mat2(0.6, 0.7, -1.0, 0.4) * v`) | `fmul(0.6, v)`, `fneg(v)` (the `-1.0` factor, :296), `fmul(v, 1.1)`: `0.7 * v + 0.4 * v` is `v * (0.7 + 0.4)` (the factoring rule), the sum 1.1 (`0x3f8ccccd` in f32) folded before the `f2f16` of each lane. The compiler takes the factoring only when the sum is 1.0 (`nir_fs.rs:1483-1491`) |
 
-`tests/mali_deqp_constprod.rs` has one test per reference, all 31
+`tests/mali_deqp_a/mali_deqp_constprod.rs` has one test per reference, all 31
 `#[ignore]`d: every reference is refused today, with the whole text of its
 site (31 of 31: `refusals_pinned`). The test asserts the exact refusal; the
 lowering that lifts one moves it to `LOWERED` (and removes the `#[ignore]`)

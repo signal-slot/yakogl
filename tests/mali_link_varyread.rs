@@ -39,7 +39,7 @@
 //!   one vec4 at 0, and the program links. Since plan #435's linkoff-lower
 //!   the pair walk keeps the product (`vec2(2.375 * e, 4.0 * d) * vec2(-0.0,
 //!   f)` in one pair, as Mesa computes it) and the program is Mesa's to the
-//!   byte (tests/mali_deqp_rest2_linkoff.rs, the same pair drawn again).
+//!   byte (tests/mali_deqp_d/mali_deqp_rest2_linkoff.rs, the same pair drawn again).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_link_varyread

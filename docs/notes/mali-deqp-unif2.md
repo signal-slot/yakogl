@@ -56,16 +56,16 @@ and so on), so a row's old and new figures compare the shape by name, not case
 by case; `vs_mat_uniform`, `vs_bool_uniform`, `fs_highp_uniform` and the float
 array no longer appear as a first refusal at all.
 
-Each shape's *current outcome* is what `tests/mali_deqp_unif2.rs` pins on its
+Each shape's *current outcome* is what `tests/mali_deqp_e/mali_deqp_unif2.rs` pins on its
 reference (section 2's last column).
 
 ## 2. Shapes, counts and the reference that covers each
 
 Fail + NotSupported = cases. "Existing" is the `deqp_unitype_*` or
 `deqp_uniarray_*` reference whose vertex and fragment shader are byte-identical
-to the shape's (compared by hash), with its pin in `tests/mali_deqp_unitype.rs`
-or `tests/mali_deqp_uniarray.rs` at the tip. "New" is a `deqp_unif2_<shape>`
-reference of this item; its pin is in `tests/mali_deqp_unif2.rs`.
+to the shape's (compared by hash), with its pin in `tests/mali_deqp_e/mali_deqp_unitype.rs`
+or `tests/mali_deqp_e/mali_deqp_uniarray.rs` at the tip. "New" is a `deqp_unif2_<shape>`
+reference of this item; its pin is in `tests/mali_deqp_e/mali_deqp_unif2.rs`.
 
 | Shape (stage, type, precision, index) | Cases at the tip (Fail + NotSupported by the board); was at abcc9013 | dEQP groups (example) | Reference | Pin at the tip |
 |---|---:|---|---|---|
@@ -277,4 +277,4 @@ the ops.
    `FMA.v2f16` fp16 pair of two mediump uniforms in `nir_fs.rs`.
 
 Each step moves its references from REFUSED to LOWERED in
-`tests/mali_deqp_unif2.rs` in the same commit, and removes the `#[ignore]`.
+`tests/mali_deqp_e/mali_deqp_unif2.rs` in the same commit, and removes the `#[ignore]`.

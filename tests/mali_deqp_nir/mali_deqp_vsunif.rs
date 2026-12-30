@@ -3,7 +3,7 @@
 //! Byte-compare of every `tools/mali/testdata/deqp_vsunif_*` reference (Mesa
 //! 26.2.1 on drm-shim, plan #402 item `ref-vsunif`,
 //! `docs/notes/mali-deqp-vsunif.md`) against the Mali online compiler, in
-//! the form of `tests/mali_deqp_unitype.rs`. They are the shapes behind the
+//! the form of `tests/mali_deqp_e/mali_deqp_unitype.rs`. They are the shapes behind the
 //! vertex-shader refusal "a uniform other than a float, vec2, vec3, vec4 or
 //! mat4" (`MaliError::UniformType`) that no earlier `deqp_*` reference
 //! covers. The ones the compiler makes byte-equal run ([`MATCHED`]); every

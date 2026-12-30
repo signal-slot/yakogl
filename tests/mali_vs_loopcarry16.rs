@@ -26,7 +26,7 @@
 //! DELIBERATE deviation of every kept loop, docs/notes/mali-loop-board-failures.md,
 //! as `tests/mali_vsloop_dwnest.rs`); every other region and fact is
 //! Mesa's. `deqp_varylink2_loop_bcast` (the same loop over a `tmp` written
-//! whole) is `tests/mali_deqp_varylink2.rs`'s `loop_bcast`.
+//! whole) is `tests/mali_deqp_e/mali_deqp_varylink2.rs`'s `loop_bcast`.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_vs_loopcarry16

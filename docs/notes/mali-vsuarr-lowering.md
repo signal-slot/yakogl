@@ -6,7 +6,7 @@
 
 Plan #387, item `vsunifarr-design`: a design and Mesa references, no compiler
 change. Nothing under `src/` changed and no board ran. The references are
-`tools/mali/testdata/deqp_vsuarr_*`, pinned by `tests/mali_deqp_vsuarr.rs`.
+`tools/mali/testdata/deqp_vsuarr_*`, pinned by `tests/mali_deqp_e/mali_deqp_vsuarr.rs`.
 
 ## 1. The text, its site, its cases
 
@@ -27,7 +27,7 @@ change. Nothing under `src/` changed and no board ran. The references are
 - **At the train's tip:** with the compiler train `intval-rest` applied
   (`224cc3f7`, not yet on the tip) the same `return` is at `nir.rs:1143`. The
   train does not change `uniform_of` or `array_element`. The pins of
-  `tests/mali_deqp_vsuarr.rs` pass at `224cc3f7` too: it was checked in a
+  `tests/mali_deqp_e/mali_deqp_vsuarr.rs` pass at `224cc3f7` too: it was checked in a
   scratch worktree, 2 passed, 8 ignored.
 - **Cases:** the Verdin iMX95 (Mali-G310) run of 2026-11-25 has **193** lines
   of this text (`tools/cts/log/2026-11-24-imx95-gles2-S1b-e63ab28e/console/T6S1R19..22.log`,
@@ -169,8 +169,8 @@ Step order for the schedule (`schedule-refresh-2`): **U3 → VA1 → VA2 (with
 U8) → U5 → VA3**. VA1 is the largest residue (24 text, plus 12 more through
 VA2 and VA3) and changes only the compare chain. VA2 needs no struct work.
 VA3 waits on U5's leaf rows. Each step removes its `#[ignore]`s and moves
-the references from `REFUSED` to `MATCHED` in `tests/mali_deqp_vsuarr.rs`,
-`tests/mali_deqp_vsuniarr.rs` and `tests/mali_deqp_vsuniarr2.rs`.
+the references from `REFUSED` to `MATCHED` in `tests/mali_deqp_e/mali_deqp_vsuarr.rs`,
+`tests/mali_deqp_e/mali_deqp_vsuniarr.rs` and `tests/mali_deqp_e/mali_deqp_vsuniarr2.rs`.
 
 How these counts were made: the 193 are the G310 log's case list (it is
 identical to the T6 slice's). Each case was put in a step by its case name

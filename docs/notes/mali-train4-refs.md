@@ -30,7 +30,7 @@ of "the case" has to cover the vertex words too: they are the new references.
 ## 2. The ten new references
 
 Names are `tools/mali/testdata/deqp_t4gap_highpfs_l3_<case>_vs` (the linkage
-one has no `_vs`); the test is `tests/mali_deqp_t4gap.rs`, one `#[ignore]`d
+one has no `_vs`); the test is `tests/mali_deqp_d/mali_deqp_t4gap.rs`, one `#[ignore]`d
 test per reference and the tables `state_pinned` and `refusals_pinned`.
 
 | reference (after `deqp_t4gap_highpfs_l3_`) | dEQP case (`dEQP-GLES2.functional.shaders.`) | vertex shader |
@@ -99,7 +99,7 @@ commit and leave that reference `Ok(false)`.
   `nir_refs.py` was not needed: no shape has an explicit attribute binding or
   `--mat-columns` (the `mat3` varyings are plain).
 * Run the test:
-  `cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_t4gap`
+  `cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_d -- mali_deqp_t4gap::`
   (2 pass, 10 ignored).
 
 ## 4. Every step and its references
@@ -111,7 +111,7 @@ The test file that pins each is the design's own (a `LOWERED` / `OPEN_STEPS` /
 | Commit | Step | References |
 |--:|---|---|
 | 1, 2 | cf-dead; reordered lanes | **left out** (`cfdead-refs`, in review) |
-| 3 | audit F1 (+ D1 residue) | `deqp_audit_f1_*` (10), `deqp_audit_d1_conv_*` (5), `tests/mali_deqp_audit.rs` |
+| 3 | audit F1 (+ D1 residue) | `deqp_audit_f1_*` (10), `deqp_audit_d1_conv_*` (5), `tests/mali_deqp_a/mali_deqp_audit.rs` |
 | 4 | load_mat3 | `deqp_irindex_load_mat3`, `deqp_highpfs_l3_{mat3_to_mat2_fs,mat3_to_mat4_fs,vec3x3_to_mat3_fs,float_mat3_fs,mat3_to_mat3_vs,float_to_mat3_vs,vec3x3_to_mat3_vs}`; **new** the ten of section 2 |
 | 5 | fix C | `deqp_defects_lanecycle_{fs,reduced}`, `deqp_kfold_c_{conv29_fs,cmp29_fs,expr58_fs,conv74_fs}` (the Mesa words the schedule marked "still to draw" are drawn by `kfold-refs`) |
 | 6 | mat4_pair_unread | `deqp_irindex_mat4_pair_unread`, `deqp_highpfs_m4_*` (5) |
@@ -120,7 +120,7 @@ The test file that pins each is the design's own (a `LOWERED` / `OPEN_STEPS` /
 | 9 | K2 | `deqp_constprod_{neglit_pair_*,chainlit_*}`, `deqp_kfold_k2_*` |
 | 10 | K4 | `deqp_constprod_fma_foldcall_*`, `deqp_kfold_k4_*` |
 | 11 | K5 | `deqp_constprod_fma_{trig_*,random_trig}_vs`, `deqp_kfold_k5_*` |
-| 12 | T1 | `deqp_fmaloc_tc_cube_{face,const,rnd_sub}`, `tests/mali_deqp_fmaloc.rs` |
+| 12 | T1 | `deqp_fmaloc_tc_cube_{face,const,rnd_sub}`, `tests/mali_deqp_b/mali_deqp_fmaloc.rs` |
 | 13-15 | loops A0 .. LS2-vs | `deqp_loops_*`, `deqp_loops2_*` (207 files incl. the 80 of `mali-loops2-lowering.md`), `deqp_loops3_*`, `deqp_loops4_*`, `deqp_vsloop_*`, `deqp_vsloop2_*`, `deqp_idxloc_*` (18, `mali-deqp-idxloc.md`) |
 
 Gaps looked for and not found: the loops design's LP5 line "the other 10 have none"
@@ -135,7 +135,7 @@ T1 and F1/D1 were drawn by `fmaloc-lower-1` and `audit-ref`. K5 still waits for 
 * The G310 check (`tools/mali/g310_check.sh 'deqp_t4gap_*'`) was not run;
   `mali-g310-vs-g610.md` holds for the earlier 869 references and the ten
   shapes are plain fp32 conversions.
-* `tests/mali_deqp_t4gap.rs` is not in a `tools/check.sh` row; the
+* `tests/mali_deqp_d/mali_deqp_t4gap.rs` is not in a `tools/check.sh` row; the
   `mali-deqp-tests-runner` item (run every `tests/mali_deqp_*` with its header's
   feature set) is what runs it.
 * At the tip `capi/Cargo.toml` has `vivante-st` twice (lines 41 and 85), so

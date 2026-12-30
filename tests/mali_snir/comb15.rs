@@ -7,7 +7,7 @@
 //! The old fragment walk refuses the program at `f != float(b)`: a mediump
 //! uniform lane against the constant 1.0 the link folds for the varying
 //! `b` (the `fne_mixed`/`fne_lane` arms of nir_fs/instr_builtin.rs; the old
-//! path's test is tests/mali_deqp_vconst_varying.rs). Mesa compiles it as
+//! path's test is tests/mali_deqp_e/mali_deqp_vconst_varying.rs). Mesa compiles it as
 //! `FCMP_OR.v2f16.ne` of the uniform's FAU half against the constant's
 //! FAU half. The owner's rule of 2026-12-20 leaves the old walk as it is.
 //! The shader NIR path already selects that compare (an `fneu` of two

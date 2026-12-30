@@ -206,7 +206,7 @@ refuses it).
 | `random.imul` | fs | 1 | 0 / 1 / 0 | OPERAND | 4 | random 1 | - |
 | **Total** | | **1627** | | | | | |
 
-Reference count: 144 (`tests/mali_deqp_arith.rs`, one test each).
+Reference count: 144 (`tests/mali_deqp_a/mali_deqp_arith.rs`, one test each).
 
 
 ## 3. Mesa 26.2.1's lowering per op
@@ -253,7 +253,7 @@ Rank: the cases a step moves, net of the cases another item owns (`intval-reslib
 (`walk_nodes`; the mediump arm, `alu32` for fp32, the pair trees from line 9000);
 `nir.rs` the vertex walk (`walk`, the op arm from `IrOp::Alu(a, s)` at line 4619,
 `vs_clamp`, `vs_reduce`). Every step byte-compares its references of the table above
-(they are the tests `tests/mali_deqp_arith.rs` un-ignores) and regenerates nothing:
+(they are the tests `tests/mali_deqp_a/mali_deqp_arith.rs` un-ignores) and regenerates nothing:
 the references are fixed. The first-refusal count is an upper bound of the cases a step
 finishes: the operator-suite column of section 2 (a single built-in over a pass-through
 colour) is the likely floor of those it finishes, the random programs finish only when
@@ -283,7 +283,7 @@ Each step is "one session" of the earlier Mali plans: find the arm, make the wal
 both widths and `Ftrunc` at 32; the transcendentals' nodes (`Alu::Fsin` ...) are the
 fragment walk's; a missing row is added with its `isa/` table entry and a unit test), byte-compare the references
 of the step, move the passing ones to `LOWERED` and un-ignore their tests in
-`tests/mali_deqp_arith.rs` (its `refusals_pinned` forces both), and run the host
+`tests/mali_deqp_a/mali_deqp_arith.rs` (its `refusals_pinned` forces both), and run the host
 forecast: `tools/mali/deqp-host-measure.sh --filter` on the step's dEQP group. The first
 refusal that remains in the cases of the step is the next step's input; a case's next
 refusal is in the `next_family` column of `measure.tsv`.
@@ -332,7 +332,7 @@ tools/mali/deqp-host-measure.sh --cts "$CONNECTED_DEPS_DIR/VK-GL-CTS" --out "$TM
 # a reference, per shape:
 tools/mali/deqp_ref.sh "$TMPDIR/measure/src/<case>.vert" "$TMPDIR/measure/src/<case>.frag" \
     tools/mali/testdata/deqp_arith_<shape>_<stage>_<precision> --instrument shim
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_arith
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_a -- mali_deqp_arith::
 ```
 
 The 144 pairs are the `.vert` / `.frag` beside each `expect.json` verbatim from the
@@ -341,7 +341,7 @@ dEQP log of the host run (a case's `.qpa` shader sources).
 ## 7. Lowered since this study: `op_common_mod_fs_highp` (plan #402 `lower-fraglane`)
 
 `deqp_arith_op_common_mod_fs_highp` is byte-equal (`LOWERED` in
-`tests/mali_deqp_arith.rs`). `mod` of highp lanes in a mediump shader takes
+`tests/mali_deqp_a/mali_deqp_arith.rs`). `mod` of highp lanes in a mediump shader takes
 its `ffma` into the highp island (nir_fs.rs `walk_nodes`, nir.rs `is_fmod`),
 with Mesa's negation on the first factor: `FMA.f32 r0, r1^.neg, r2^, r0^`.
 `op_common_smoothstep_fs_highp` and the refract and reflect references keep
@@ -351,7 +351,7 @@ their pins: only `mod`'s `ffma` enters the island. HOST-ONLY.
 
 `deqp_arith_op_angle_{cos,sin,tan}_fs_highp` and
 `deqp_arith_op_exponential_{log,log2,pow}_fs_highp` are byte-equal (`LOWERED`
-in `tests/mali_deqp_arith.rs`). `sin`, `cos` and `log2` of a highp varying's
+in `tests/mali_deqp_a/mali_deqp_arith.rs`). `sin`, `cos` and `log2` of a highp varying's
 lanes in a mediump shader are operations of the highp island (nir_fs/fold.rs
 `hp32_op`): the fp32 kernel on the load's word, narrowed where the mediump
 variable takes it. `pow` is the island's `exp2` of `log2(a) * y` with both

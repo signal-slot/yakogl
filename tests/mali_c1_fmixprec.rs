@@ -103,7 +103,7 @@ fn a_highp_reader_of_the_kernel_stays_refused() {
 
 /// A vector kernel's narrowings are paired another way: not this rule's.
 /// (A vector `sin`, `cos`, `log2` or `pow` is the highp island's,
-/// deqp_highpfs_hp_sin_vec2 in tests/mali_deqp_highpfs.rs; a vector `exp2`
+/// deqp_highpfs_hp_sin_vec2 in tests/mali_deqp_c/mali_deqp_highpfs.rs; a vector `exp2`
 /// has no rule, deqp_highpfs_hp_exp2_vec2.)
 #[test]
 #[cfg(not(mali_snir))]

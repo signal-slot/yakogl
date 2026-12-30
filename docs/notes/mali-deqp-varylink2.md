@@ -8,11 +8,11 @@ Plan #387, item varylink2-ref (ROADMAP stage 5, issue #7). The varying
 layout refusals (the varylink family of `docs/notes/mali-deqp-families.md`
 sections 2, 5 and 17) were studied and partly lowered by plan #377
 (`docs/notes/mali-deqp-varylink.md`, commits 22eb4440 and 09adb275, pinned by
-`tests/mali_deqp_varylink.rs`). This note measures what is left of them at
+`tests/mali_deqp_e/mali_deqp_varylink.rs`). This note measures what is left of them at
 the tip, groups it into shapes, and pins every shape no `deqp_varylink_*`
 reference covers with a Mesa 26.2.1 reference:
 `tools/mali/testdata/deqp_varylink2_<shape>.{vert,frag,expect.json}`, tested
-by `tests/mali_deqp_varylink2.rs`. Nothing under `src/` changed.
+by `tests/mali_deqp_e/mali_deqp_varylink2.rs`. Nothing under `src/` changed.
 
 The four texts (`MaliError`, `src/shaderc/online/mali/mod.rs`; each ends in
 "is not lowered yet"):
@@ -234,7 +234,7 @@ the shapes blocks 100 must-pass cases any more; the family that blocked
 > a distinct lane, at the link), `mat2` 6, `loop_bcast` 9 NS, `vec_uniform` 7,
 > `scalar_uniform` 24, `loop_uniform` 1 NS, `fract_vec2` 6, U 4. Eight Mesa
 > 26.2.1 references `tools/mali/testdata/deqp_varylink2_*`, all refused and
-> pinned by `tests/mali_deqp_varylink2.rs`. Notable: Mesa keeps every lane of
+> pinned by `tests/mali_deqp_e/mali_deqp_varylink2.rs`. Notable: Mesa keeps every lane of
 > a matrix varying (`mat2(in0)`: four stores, the 0.0 included), and stores a
 > broadcast of a loop value three times. Also found: 193 cases meet a
 > `Valhall back end defect` invariant text first at the tip.

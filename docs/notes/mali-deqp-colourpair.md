@@ -146,7 +146,7 @@ the two sites still exist. The shapes with a non-own lane (swizzles) stay
    - Check `opt.rs:lower_mkvec_swz` does not rewrite the (const, lane) form
      (src1 const 0 only), and the FAU packing (`fau.rs`) of a constant half in
      src0 for both 0.5/1.0 words and for `-0.0`.
-3. **Test** `tests/mali_deqp_colourpair.rs` byte-compares `fs.fragment` of
+3. **Test** `tests/mali_deqp_a/mali_deqp_colourpair.rs` byte-compares `fs.fragment` of
    each reference (and the vertex words where the shim program is byte-equal);
    move `tests.rs:1231` and `:1239` to "compiles"; keep `tests.rs:8090` (a
    `ColourPair` of a different cause: the attribute-numbering fold) and fix it
@@ -274,7 +274,7 @@ of the two rebuilt cases would confirm them byte for byte.
 
 Done at 80403eba, after the varying link rules of
 `mali-deqp-varylink.md` ("Lowering"). Nothing was run on a board.
-`tests/mali_deqp_colourpair.rs` holds the result: 12 references are
+`tests/mali_deqp_a/mali_deqp_colourpair.rs` holds the result: 12 references are
 byte-equal in every region it compares, 2 differ in the vertex program
 only (fp16, as before), 5 are refused.
 
@@ -333,7 +333,7 @@ to another family.
 ## Lowering (item spike-colourpair-rest, 2026-11-23)
 
 Done after lower-varylink step B, host only (nothing run on a board).
-`tests/mali_deqp_colourpair.rs` and `tests/mali_deqp_mixcol.rs` hold the
+`tests/mali_deqp_a/mali_deqp_colourpair.rs` and `tests/mali_deqp_d/mali_deqp_mixcol.rs` hold the
 result: no `deqp_colourpair_*` reference is refused any more.
 
 - **A split pair** (`nir_fs.rs`, `Fs::split`): the lanes the walk makes

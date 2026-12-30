@@ -13,7 +13,7 @@
 //! The reference is a `tools/mali/deqp_ref.sh --instrument shim` draw.
 //! Its dEQP twin through a function, `deqp_arith_other_x_vs_mediump`
 //! (`shaders.functions.misc.multi_arg_float_vertex`), is pinned in
-//! `tests/mali_deqp_rebalance.rs`.
+//! `tests/mali_deqp_nir/mali_deqp_rebalance.rs`.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_vs_sum16

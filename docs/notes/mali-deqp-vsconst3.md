@@ -6,7 +6,7 @@
 
 **Status: lowered** (plan #402, items `ref-vsconst-next`, then
 `lower-vsconst3`; issue #20). The reference is `tools/mali/testdata/deqp_vsconst3_random_vertex56`,
-pinned by `tests/mali_deqp_vsconst3.rs`. Measured HOST-ONLY at the tip
+pinned by `tests/mali_deqp_e/mali_deqp_vsconst3.rs`. Measured HOST-ONLY at the tip
 `8ebe4fc8e` (2026-12-03). Follows `mali-deqp-vsconst.md` and `mali-deqp-vsconst2.md`.
 
 ## 1. Measure

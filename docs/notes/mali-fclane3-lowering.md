@@ -13,7 +13,7 @@ continues [`mali-fclane-lowering.md`](mali-fclane-lowering.md) and
 
 **HOST-ONLY.** The references are the G610 drm-shim's
 (`tools/mali/testdata/deqp_fclane3_mat_*`, drawn by item `fclane-refs-mat`
-with `tools/mali/deqp_ref.sh`); the test is `tests/mali_deqp_fclane3.rs`. No
+with `tools/mali/deqp_ref.sh`); the test is `tests/mali_deqp_b/mali_deqp_fclane3.rs`. No
 board ran for this note and it states no board result.
 
 ## 1. The shapes
@@ -188,7 +188,7 @@ only, and declines a lane of a vector operation because
 `is_used_once` fails in Mesa there); the schedule of the two chains; the
 `MOV`s of the block's words that several products read. It is the shape of
 `deqp_fcr4_mat3_mat3_mul_lp`, `_mp` and `deqp_fcr4_mat3_mulassign_mp`
-(a `mat3` varying times a uniform), refused in `tests/mali_deqp_fcr4.rs`;
+(a `mat3` varying times a uniform), refused in `tests/mali_deqp_b/mali_deqp_fcr4.rs`;
 one lowering should take all four references.
 
 ## 5. How the change was checked

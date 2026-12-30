@@ -1029,7 +1029,7 @@ host-test,gpu-v3d,shaderc-online,no-shader-table`. The corpora marked
   `COMPILED_42` 1814, `COMPILED_71` 1815, `ONLY_71_REFUSED` 0. Mesa's table
   counts 1515 programs, 1454 compiled, 61 refused
   (`mali_testdata_counts_71.tsv` header; it keys programs differently from the
-  test's pairs). The `tests/mali_deqp_*.rs` shaders are covered by
+  test's pairs). The `tests/mali_deqp_*/mali_deqp_*.rs` shaders are covered by
   `shaderc71_deqp_repro.rs` (`deqp_repro_counts_71.tsv`).
 
 ### The 7.1 unit rows (`--lib`: 53 passed)

@@ -427,8 +427,8 @@ the uniform array index (uniarray); their uses in the arm go.
 *Cases.* The gates for the 346/116/99 rows; see section 3.2: the count that
 **passes** is measured.
 *Risk.* `deqp_loops_vs_*` pin `UniformPrecision`/`UniformType` text (4 hits
-in `tests/mali_deqp_loops.rs`): their pinned refusal moves to the loop's.
-`tests/mali_deqp_uniarray.rs` (2 hits) the same.
+in `tests/mali_deqp_d/mali_deqp_loops.rs`): their pinned refusal moves to the loop's.
+`tests/mali_deqp_e/mali_deqp_uniarray.rs` (2 hits) the same.
 
 ### M6. A uniform-mediump `ivec`/`bvec` in structs and `info_query`
 
@@ -499,7 +499,7 @@ Mesa 26.2.1's drm-shim (`$CONNECTED_DEPS_DIR/mesa-shim`, built as section 1
 of `mali-deqp-irindex.md` says), `tools/mali/deqp_ref.sh <pair>.vert
 <pair>.frag tools/mali/testdata/deqp_vs16ref_<shape> --instrument shim`,
 uniform values from `gl_ref.py`. 23 references, pinned by
-`tests/mali_deqp_vs16ref.rs`. **Caveat:** the VK-GL-CTS checkout available
+`tests/mali_deqp_e/mali_deqp_vs16ref.rs`. **Caveat:** the VK-GL-CTS checkout available
 (`VK-GL-CTS-gles3`) holds only `data/gles3/shaders`, not the C++ that
 generates `ShaderOperatorCase`/`ShaderUniformCase`, and no deqp-gles2 was
 built, so the pairs are written in the form of the held dEQP-derived pairs
@@ -592,11 +592,11 @@ are the same fp32 FAU words as the highp ones, not an fp16 uniform.
 
 At risk (each is pinned by exact bytes or text):
 
-- `tests/mali_deqp_intval.rs`: `LOWERED` gains `opvs_logical_and` (now in
+- `tests/mali_deqp_c/mali_deqp_intval.rs`: `LOWERED` gains `opvs_logical_and` (now in
   `DIFFERS`) and `opvs_not_equal_bvec3` (now in `REFUSED` with the
   `Arithmetic` text); `refusals_pinned` and the `DIFFERS` loop assert "now
   byte-equal" — move them in the same commit.
-- `tests/mali_deqp_colourpair.rs` `DIFFERS`: `ck_lane_mediump` (the `res =
+- `tests/mali_deqp_a/mali_deqp_colourpair.rs` `DIFFERS`: `ck_lane_mediump` (the `res =
   in0 + in1` of mediump attribute lanes: `FADD.v2f16 r0, r0^.h00, r1^.h10`)
   and `rnd_vs_mediump_kept` (fp16 `FMA.v2f16` of `coords`): they differ today
   by the fp32 sums; M1's narrowing reaches them only if the `Fadd`/`Fmul`
@@ -604,11 +604,11 @@ At risk (each is pinned by exact bytes or text):
   uniforms, `vs_uniform16`). They may turn byte-equal as a *side effect*: the
   test then fails with "now byte-equal; un-ignore its test" — move them to
   the matched list. If M1 is written as a compare-only path they do not move.
-- `tests/mali_deqp_unitype.rs`: `MATCHED` `vsmat2_mediump`, `vsmat3_mediump`
+- `tests/mali_deqp_e/mali_deqp_unitype.rs`: `MATCHED` `vsmat2_mediump`, `vsmat3_mediump`
   (the `vs_narrow_input` and `vs_alu16u` bytes must not change);
   `DIFFERS` `vsapi_mat2`, `vsapi_struct` (M4 only), `vsmat3_lowp`,
   `vsbvec3` (FAU order: untouched by this item), `refusals_pinned`.
-- `tests/mali_deqp_arith.rs` (`REFUSED`, each entry the exact `Arithmetic`
+- `tests/mali_deqp_a/mali_deqp_arith.rs` (`REFUSED`, each entry the exact `Arithmetic`
   text, `refusals_pinned` asserts it): `op_bool_all_vs_none`,
   `op_bool_any_vs_none`, `op_binary_equal_vs_none`, `op_binary_not_equal_vs_none`
   and `op_binary_{equal,not_equal}_vs_mediump` are M3's shapes: when M3
@@ -618,8 +618,8 @@ At risk (each is pinned by exact bytes or text):
   over bool *uniform words*, step 8 of `mali-deqp-arith.md` and owned there by
   `intval-rest`, not by this item; it is the same arm as M3 and its
   byte-compare is the same file.
-- `tests/mali_deqp_loops.rs` (4 mentions of the precision/type text) and
-  `tests/mali_deqp_uniarray.rs` (2) by M5.
+- `tests/mali_deqp_d/mali_deqp_loops.rs` (4 mentions of the precision/type text) and
+  `tests/mali_deqp_e/mali_deqp_uniarray.rs` (2) by M5.
 - `src/shaderc/online/mali/tests.rs` (2 mentions of "not highp"; the int
   probes in `every_reachable_gap_is_reached_by_an_es100_source`),
   `tools/mali/corpus-verdicts.txt` (1: a shader whose verdict moves) —

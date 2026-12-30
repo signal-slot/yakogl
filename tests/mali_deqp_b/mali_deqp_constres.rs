@@ -51,7 +51,7 @@ const LOWERED: &[&str] = &[
 
 /// The references that compile with other words than Mesa's (hazards).
 /// CR-1's mediump case: its fragment program is byte-equal since
-/// lower-constop-fdot (tests/mali_deqp_constfdot.rs `fragment`); its mediump
+/// lower-constop-fdot (tests/mali_deqp_a/mali_deqp_constfdot.rs `fragment`); its mediump
 /// vertex shader is built at fp32 where Mesa builds fp16 (`V2F32_TO_V2F16`,
 /// `FMA.v2f16`), the vertex precision work (M3), not this shape.
 const DIFFERS: &[&str] = &["cdot_cse3_mediump"];

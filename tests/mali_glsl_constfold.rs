@@ -34,7 +34,7 @@
 //! The fold is the fragment walk's only: in a vertex shader the same fold
 //! lets `deqp_vsfold_all_features_vertex_76` compile, past its
 //! guard's refusal, to the vertex walk's own wrong `log` lane
-//! (tests/mali_deqp_vsfold.rs), so it waits for that.
+//! (tests/mali_deqp_e/mali_deqp_vsfold.rs), so it waits for that.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glsl_constfold

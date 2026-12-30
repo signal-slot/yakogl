@@ -10,7 +10,7 @@ vertex cases that no note holds. This note draws their shapes against Mesa
 `vs_kept_end`) or VL-V6 (vector subscript writes in a kept loop) covers it,
 and orders the steps. No compiler change; the references are
 `tools/mali/testdata/deqp_vlx_*` (drm-shim, `deqp_ref.sh --instrument shim`),
-pinned by `tests/mali_deqp_vlx.rs`. The sources are rebuilt from
+pinned by `tests/mali_deqp_e/mali_deqp_vlx.rs`. The sources are rebuilt from
 `es2fShaderIndexingTests.cpp` and `es2fShaderStructTests.cpp` of VK-GL-CTS
 05ca62d, not from a `.qpa`. Self-check: `deqp_loops2_vs_idx_mat3_dynw_dlr`
 drawn again came out byte-equal; the new sources differ from the committed
@@ -62,7 +62,7 @@ Counted on the references' `vs.varying` text:
   `arr[ui_k] = v` becomes `ICMP_OR.u32.eq` + `MUX.v2i16` over fp16 pairs
   (`mat2`: words 6-16). There is no loop, so VL-V3 does not apply; this is the
   same family as the fragment ladders of `mali-deqp-idxloc.md` F2/F3 and the
-  `IDX_DIFFERS` pins of `tests/mali_deqp_loops2.rs`. Ours compiles them (plan
+  `IDX_DIFFERS` pins of `tests/mali_deqp_nir/mali_deqp_loops2.rs`. Ours compiles them (plan
   #377 `lower-dynwrite`) with other words: fp32 `FADD.f32`/`CSEL` per element
   and a loop (`BRANCHZ.reconverge offset:7` / `BRANCHZ.eq offset:-11` in `mat2`),
   41/35, 119/107, 82/76 and 100/99 words (mat2, mat4, tmp vec2, tmp vec3), and
@@ -118,7 +118,7 @@ sets 3, so it would agree); not investigated here.
 
 ## 5. Pins
 
-`tests/mali_deqp_vlx.rs`: `refusals_pinned` (7 refusals, text),
+`tests/mali_deqp_e/mali_deqp_vlx.rs`: `refusals_pinned` (7 refusals, text),
 `compiled_differs_pinned` (4 compiled references, `vs.varying` word counts
 ours/Mesa), `references_listed` (every `deqp_vlx_*` has a pin; the 12
 `iterations` references and the 2 shared ones exist). One `#[ignore]`d

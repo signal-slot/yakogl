@@ -121,9 +121,10 @@ of each lowering item** (the sites move as other items land in `nir_fs.rs`):
 ```sh
 sed -i 's/Err(MaliError::ColourForm)/{ eprintln!("CF@{}", line!()); Err(MaliError::ColourForm) }/' \
     src/shaderc/online/mali/nir_fs.rs
-# print the case name in refusals_pinned's loop: eprintln!("NAME {name}");
+# print the case name in the loop of assert_contract_with (tests/mali_ref/mod.rs):
+# eprintln!("NAME {name}");
 cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table \
-    --test mali_deqp_fclane refusals_pinned -- --nocapture 2>&1 | grep -E "NAME|CF@"
+    --test mali_deqp_b -- mali_deqp_fclane::contract --nocapture 2>&1 | grep -E "NAME|CF@"
 git checkout src tests          # never commit the instrument
 ```
 
@@ -175,7 +176,7 @@ pair graph already packs such lanes: `Leaf::Zext` (`U16_TO_U32`), `Leaf::Lane
 y.h0`) through `vectorise`'s arms for `(computed, Const)`, `mixed_word`,
 `a != b with lane ops` and `lane_word`. The pinned references of that path
 are `deqp_intval_opfs_*_mediump` (`S32_TO_F32` then `FADD.f32 r0.h0`, then
-`U16_TO_U32` and `FMA.v2f16`, `tests/mali_deqp_intval.rs`) and
+`U16_TO_U32` and `FMA.v2f16`, `tests/mali_deqp_c/mali_deqp_intval.rs`) and
 `fsarith_218_shadowcmp`.
 
 The same must happen for **two more places an fp32 lane is narrowed**:
@@ -279,7 +280,7 @@ refusal moves):**
 `Fmul`/`Fadd`), 8799 for `op_pair_yz`, `mat_cols_sum`, `mat4_swz_sum`
 (`(Const, lane)`, the narrowed pair) and `op_pair_x` up to the exp.
 
-**Un-ignores** (move to `LOWERED` in `tests/mali_deqp_fclane.rs`, drop
+**Un-ignores** (move to `LOWERED` in `tests/mali_deqp_b/mali_deqp_fclane.rs`, drop
 `#[ignore]`, keep `refusals_pinned`'s list in step): `op_pair_yz`,
 `op_pair_xyz`, `op_pair_xyzw`, `mat_cols_sum`, `mat_elem_pairs`,
 `mat4_swz_sum`, `mat_vec_lanes` (7 references, 398 of the 406 cases).
@@ -303,12 +304,12 @@ minutes), and state the shift `FRAGCOLOR_LANE -> ARITH` in the commit.
 
 **Pinned tests at risk** (run each after the change; the CI gate runs all):
 
-- `tests/mali_deqp_intval.rs` (`opfs_*_mediump`: `narrow_stored` and
+- `tests/mali_deqp_c/mali_deqp_intval.rs` (`opfs_*_mediump`: `narrow_stored` and
   `Leaf::Zext` of an `I2f`; the new `wide_float` must not change an
   integer's narrowing or its position);
-- `tests/mali_deqp_mixprec.rs`, `tests/mali_fragcoord16.rs` and
+- `tests/mali_deqp_d/mali_deqp_mixprec.rs`, `tests/mali_fragcoord16.rs` and
   `fsarith_218_shadowcmp` (the frag-coord island; `fc32_float`'s users);
-- `tests/mali_deqp_colourpair.rs` (every `Leaf::Mk`/`Lane`/`Pack` word and
+- `tests/mali_deqp_a/mali_deqp_colourpair.rs` (every `Leaf::Mk`/`Lane`/`Pack` word and
   `ColourZeroHalf`: adding `first` to `Lane` and the `(Const, lane)` arm
   must keep `ck_lane_highpcolour`'s `MKVEC r1, 0x0.h0, r0.h0`),
   `tests/mali_glmark2_corpus.rs` and `tests/mali_fragment_random.rs`
@@ -317,9 +318,9 @@ minutes), and state the shift `FRAGCOLOR_LANE -> ARITH` in the commit.
   byte-equal; a new narrowing in a pinned shader means `wide_float` is too
   wide), `tests/mali_fs_arith.rs` (the `gl_FragColor lane other than`
   pinned refusals at 252 and 260: they must keep refusing or move with their
-  commit), `tests/mali_deqp_uniarray.rs` (99, 170), `tests/mali_deqp_unitype.rs`
-  (228, 234: `vec4(ivec4).xy`), `tests/mali_deqp_constop.rs`,
-  `tests/mali_deqp_arith.rs`, `tests/mali_const_fold.rs`,
+  commit), `tests/mali_deqp_e/mali_deqp_uniarray.rs` (99, 170), `tests/mali_deqp_e/mali_deqp_unitype.rs`
+  (228, 234: `vec4(ivec4).xy`), `tests/mali_deqp_a/mali_deqp_constop.rs`,
+  `tests/mali_deqp_a/mali_deqp_arith.rs`, `tests/mali_const_fold.rs`,
   `tests/mali_arith_const.rs`, `tests/mali_locals.rs` and the in-tree
   `src/shaderc/online/mali/tests.rs` (line 1314 `v.xzyw` refusal and 3640
   `fstex_cubeface5`: both are `ColourForm` refusals pinned *as refusals*; a
@@ -331,7 +332,8 @@ minutes), and state the shift `FRAGCOLOR_LANE -> ARITH` in the commit.
   lists. If a pinned shader's words change, stop: the new predicate is too
   wide.
 
-**Deliverable and verification.** `cargo test --test mali_deqp_fclane` with
+**Deliverable and verification.** `cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table
+--test mali_deqp_b -- mali_deqp_fclane::` with
 the 7 references byte-equal (`mali_ref::compare`), the intval and colourpair
 tests above, `cargo fmt --check` and `cargo clippy` on the crate with the
 feature set of the test header; the CI gate does the rest (CLAUDE.md: no
@@ -373,7 +375,7 @@ nothing from other items; C needs the compare lowering; E the integer one.
    v4 straddles two converted words (`FMA.v2f16 r2, r0.h10, ...` then
    `MKVEC r2, r2^.h0, r3.h0`): a new `Leaf::Straddle { k, c, e, d }` reading
    one half of each of two converts; the mixprec family's `alu16`/`vec16`
-   (`vec16.rs`) must not change (`tests/mali_deqp_mixprec.rs`). `rnd_vec4`
+   (`vec16.rs`) must not change (`tests/mali_deqp_d/mali_deqp_mixprec.rs`). `rnd_vec4`
    (66) is the residue of these forms plus `conversion_order`'s swapped
    `V2F32_TO_V2F16 r0, r1^, r0^`: **pin the residue after the other two are in**
    (do not promise all 66; the references are one of many arrangements).
@@ -446,11 +448,11 @@ nothing from other items; C needs the compare lowering; E the integer one.
 
 - This note: `docs/notes/mali-fclane-lowering.md`.
 - Shapes, references, counts: [`mali-deqp-fclane.md`](mali-deqp-fclane.md),
-  `tools/mali/testdata/deqp_fclane_*`, `tests/mali_deqp_fclane.rs`.
+  `tools/mali/testdata/deqp_fclane_*`, `tests/mali_deqp_b/mali_deqp_fclane.rs`.
 - Related: `mali-fragment-outputs.md`, `mali-varying-constants.md`,
   `mali-partial-varyings.md`, `mali-deqp-varylink.md`, `mali-deqp-intval.md`,
   `mali-deqp-families.md` section 18.
-- Run: `cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_fclane`.
+- Run: `cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_b -- mali_deqp_fclane::`.
 
 ## 8. Measured sites at a7260420
 
@@ -528,7 +530,7 @@ Per site: 8735 five references (`mat_elem_pairs`, `mat_vec_lanes`,
   (the `B2f` of a struct-member compare), 8799 for the four float ones (the
   `Bcsel`, 1.0 pair of `bcast_compare_array`). The per-mechanism counts of
   section 4 (A 406, B 36, C 233, D 138, E 8, total 821) are unchanged: the
-  94 must-pass cases of `fclane2_*` (`tests/mali_deqp_fclane2.rs`) are a
+  94 must-pass cases of `fclane2_*` (`tests/mali_deqp_b/mali_deqp_fclane2.rs`) are a
   separate count (`mali-deqp-fclane.md` marks them HOST-ONLY and the
   per-reference split is not measured here), so mechanism C would be 327
   with them if they are not already inside the 229 of `bcast_compare_*`.

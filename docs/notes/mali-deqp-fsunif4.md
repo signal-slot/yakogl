@@ -6,7 +6,7 @@
 
 **Status: study** (plan #402, item `ref-fsunif4`; issue #20). Nothing under
 `src/` changed. The references are `tools/mali/testdata/deqp_fsunif4_*`,
-pinned by `tests/mali_deqp_fsunif4.rs`. Measured HOST-ONLY at the tip
+pinned by `tests/mali_deqp_c/mali_deqp_fsunif4.rs`. Measured HOST-ONLY at the tip
 **`c28470db`** (2026-11-28); nothing here was run on the NanoPC-T6. The
 refusal and its earlier shapes are in `docs/notes/mali-deqp-fsunif.md` and
 `docs/notes/mali-deqp-fsunif2.md`; the shape names S1..S12 are those of
@@ -101,4 +101,4 @@ All three are new arms of `vectorise` before the catch-all at
   to extend to operands, as S4's.
 
 A lowering that takes one removes its `#[ignore]`, moves its entry from
-`REFUSED` to `MATCHED` in `tests/mali_deqp_fsunif4.rs`, and moves the pin.
+`REFUSED` to `MATCHED` in `tests/mali_deqp_c/mali_deqp_fsunif4.rs`, and moves the pin.

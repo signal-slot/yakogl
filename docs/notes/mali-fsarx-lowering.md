@@ -18,7 +18,7 @@ and fsunires merged) the same measure gives **644**. This note:
 - draws 25 Mesa 26.2.1 references for programs no earlier reference
   covers, at least one per cluster that had none
   (`tools/mali/testdata/deqp_fsarx_*`, pinned by
-  `tests/mali_deqp_fsarx.rs`, all `REFUSED` with the whole text);
+  `tests/mali_deqp_b/mali_deqp_fsarx.rs`, all `REFUSED` with the whole text);
 - quotes the words Mesa draws for each cluster and the arm of `nir_fs.rs`
   where the lowering goes (section 4);
 - orders the steps FX1-FX10 with a forecast each, and names the
@@ -114,7 +114,7 @@ quoted from the `text` of the references' own `.expect.json` (Mesa
 - **Unlanded work.** `lower-train-6` (`6f965df4`, plan #367) and
   `apply-g1` (`48f3953c`, plan #367): their `src/` diffs applied onto
   `45cc999e7` (`git apply --3way`) leave every `deqp_fsarx_*` reference
-  refused with the same text; `tests/mali_deqp_fsarx.rs` passes there too.
+  refused with the same text; `tests/mali_deqp_b/mali_deqp_fsarx.rs` passes there too.
 - **The Verdin iMX95.** The G310's words are the G610's
   (`mali-g310-vs-g610.md`), so the steps serve both boards. These
   references are not yet in a G310 check.
@@ -318,7 +318,7 @@ left out.
 "Forecast" is the HOST-ONLY number of cases that leave this text, out of
 the 644 at `45cc999e7`: an upper bound. A case passes only if nothing
 refuses after the step and the board draws the right pixels. Every
-step moves its references in `tests/mali_deqp_fsarx.rs` (to `LOWERED`,
+step moves its references in `tests/mali_deqp_b/mali_deqp_fsarx.rs` (to `LOWERED`,
 `DIFFERS`, or to the new text in `REFUSED`) in its own commit.
 
 | Step | Clusters | Where in `nir_fs.rs` | Change | References | Forecast | dEQP groups |

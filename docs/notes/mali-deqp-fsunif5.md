@@ -6,7 +6,7 @@
 
 **Status: study** (plan #402, item `ref-fsunif5`; issue #20). Nothing under
 `src/` changed. The references are `tools/mali/testdata/deqp_fsunif5_*`,
-pinned by `tests/mali_deqp_fsunif5.rs`. Everything here was measured
+pinned by `tests/mali_deqp_c/mali_deqp_fsunif5.rs`. Everything here was measured
 HOST-ONLY at the tip **`37c92674`** (2026-12-02). Nothing ran on the
 NanoPC-T6. Earlier work on this refusal is in `mali-deqp-fsunif.md`,
 `mali-deqp-fsunif2.md`, `mali-deqp-fsunif4.md` and
@@ -133,14 +133,14 @@ text above.
   push does, and feed the `iand`/`ior` tree. `deqp_unif2_fs_struct_uniform`
   is the same lowering. Plan #387's `mali-train-fsunires` (FR7, not landed
   at this tip) changes this route for float members. The lowering item
-  should re-run `tests/mali_deqp_fsunif5.rs` after it lands.
+  should re-run `tests/mali_deqp_c/mali_deqp_fsunif5.rs` after it lands.
 - **N2** is the two-halves arm at `nir_fs.rs:13250` (FR4 of
   `mali-fsunires-lowering.md`): single halves `.h00`/`.h11` as `FMA.v2f16`
   operands against one `FRCP.f16` of the float uniform's half. It lands
   with FR4's `mat2_div_mat2` / `mat4_div_mat4`.
 
 A lowering that takes a reference removes its `#[ignore]`, moves its entry
-from `REFUSED` to `MATCHED` in `tests/mali_deqp_fsunif5.rs`, and moves the
+from `REFUSED` to `MATCHED` in `tests/mali_deqp_c/mali_deqp_fsunif5.rs`, and moves the
 pin.
 
 ### 4.1 N1 as lowered (plan #402 `lower-fsunif5`)

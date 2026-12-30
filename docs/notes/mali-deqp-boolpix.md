@@ -7,7 +7,7 @@
 **Status: investigation; all three causes landed after the note's tip**
 (plan #387, item `fclane-lower-2`; issues #11306, #7). The item added the
 Mesa 26.2.1 references `tools/mali/testdata/deqp_boolpix_*` (29 shapes)
-and their pin test `tests/mali_deqp_boolpix.rs`, changed no compiler code,
+and their pin test `tests/mali_deqp_a/mali_deqp_boolpix.rs`, changed no compiler code,
 and added the five `lk_*` names to `tests/mali_ref/mod.rs` `STRUCT_VALUES`:
 they are drawn with struct-member values. Sites are `file:line` at the
 note's tip `f70946ff`, read only. Since then `c9eb0307` and `397351b3`
@@ -376,7 +376,7 @@ read is refused (`MaliError::FsUniform`) until it draws Mesa's words.
 
 ## 6. Fix order by cases
 
-| Step | Cause | Cases | Site (tip `f70946ff`) | Change | Moves in `tests/mali_deqp_boolpix.rs` |
+| Step | Cause | Cases | Site (tip `f70946ff`) | Change | Moves in `tests/mali_deqp_a/mali_deqp_boolpix.rs` |
 |--:|---|--:|---|---|---|
 | 1 | BW | 277 | `src/gl/program.rs:2895`; `src/mali/program.rs:108`; `src/mali/frame.rs:3117`; record: `src/shaderc/online/mali/fau.rs` (`FauWord`), `select.rs:603-611`, `:757` | `docs/notes/mali-unif2-lowering.md` section 5 / step 2 (D1): `FauWord::UniformBool { dword }` pushed for a `GL_BOOL*` dword, `PushWord::UniformBool` written as `if w != 0 { !0 } else { 0 }` (a `UboRow` `bool` flag for a block row). Needs a host test from `glUniform1i(b, 1)` to the push word (`src/mali/frame_tests.rs`): `tests/mali_ref` cannot see it. | none (BW is not in the words); board: 277 |
 | 2 | LK | 12 | `src/shaderc/online/mali/mod.rs:1623`, `:1632` | pass `fp32(name)` (the struct-member rule) as the other routes do, so `fs16` keeps a member fp32 (`select.rs:635-641`) | Done at `9fa5bbe0`: `lk_uniform_struct`, `_partial`, `_use_case_rip` are LOWERED; the two `lk_*_vec4` shapes are REFUSED (`FsUniform`), a two-member read narrowed as a pair until O lands |
@@ -386,7 +386,7 @@ read is refused (`MaliError::FsUniform`) until it draws Mesa's words.
 Steps 1 and 2 are independent of each other and of the open compiler
 steps. Step 1 alone covers 277 of the 299 cases of #11306. Steps 2 and 3
 are done (`9fa5bbe0`, `d3876279`); their "Moves" cells record what moved
-in `tests/mali_deqp_boolpix.rs`.
+in `tests/mali_deqp_a/mali_deqp_boolpix.rs`.
 
 ## 7. Caveats
 

@@ -161,7 +161,7 @@ whole ranked list is in `summary.md` of the run.
 - One `tools/shaders` program (`es100/dynvec4.frag` with its partner)
   aborts Mesa's debug build with `--uniform-values` (its IR validator, the
   text in the draw's stdout); ours refuses it.
-- `tests/mali_deqp_audit.rs` (`differs_pinned`: `l1_matrix_sub_uniform_mediump_mat3_vs`
-  is now byte-equal) and `tests/mali_deqp_idxloc.rs` (`refusals_pinned`:
+- `tests/mali_deqp_a/mali_deqp_audit.rs` (`differs_pinned`: `l1_matrix_sub_uniform_mediump_mat3_vs`
+  is now byte-equal) and `tests/mali_deqp_c/mali_deqp_idxloc.rs` (`refusals_pinned`:
   `fs_mat2_dd`'s refusal moved) fail at `92b2601d5` already, without this
   change; neither file is a row of `tools/check.sh`.

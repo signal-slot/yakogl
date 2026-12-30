@@ -13,7 +13,7 @@
 //! `nir_opt_move` runs leave it (nir/bool_chain.rs
 //! `vs_reduction_inot_first`).
 //!
-//! `random.79`'s vertex shader is `tests/mali_deqp_intval_i1.rs`'s
+//! `random.79`'s vertex shader is `tests/mali_deqp_nir/mali_deqp_intval_i1.rs`'s
 //! (`deqp_ivtex_rand79`, the same text): past the node table it still stops
 //! at an integer or boolean value, which that test pins.
 //!

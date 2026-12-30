@@ -16,10 +16,10 @@ first refusal of 196 cases: **176 Fail and 20 NotSupported**. The run at
 `37305608` had 105 Fail and 392 NotSupported.
 
 The references are `tools/mali/testdata/deqp_vsloop_*`. The test is
-`tests/mali_deqp_vsloop.rs`:
+`tests/mali_deqp_nir/mali_deqp_vsloop.rs`:
 
 ```text
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vsloop
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_nir -- mali_deqp_vsloop::
 ```
 
 Every count here comes from the board slices or from a host-only compile.
@@ -104,7 +104,7 @@ The new references cover **54 Fail** cases. The earlier references cover
 (8 cases) were refused with LoopVertex on the board at 8ff01055. In the
 host measure every shader of those 8 cases compiles and links. The verbatim
 `deqp_loops_vs_nested_const` (`nested_sequence_vertex`) is byte-equal (its
-test in `tests/mali_deqp_loops.rs` runs). Commit `4aadf854`, which comes
+test in `tests/mali_deqp_d/mali_deqp_loops.rs` runs). Commit `4aadf854`, which comes
 after `8ff01055`, taught `vs_loop_shape` and `put_loop` the counted loop
 nested in a counted loop. So these 8 cases should leave the family at
 the next board run. Whether they pass there is for that run to say: the
@@ -177,7 +177,7 @@ When a lowering takes a shape, it removes the `#[ignore]` and the
 
 Plan #402 item `lower-vsloop` lowers the loops of section 5 in
 `src/shaderc/online/mali/nir.rs`. Every `deqp_vsloop_*` reference is
-byte-equal: all eight are in `MATCHED` of `tests/mali_deqp_vsloop.rs`, with
+byte-equal: all eight are in `MATCHED` of `tests/mali_deqp_nir/mali_deqp_vsloop.rs`, with
 no `#[ignore]` and no pin left.
 
 - **Unrolling with jumps** (`vs_put_jloop`, `vs_put_jnodes`). A loop that
@@ -214,7 +214,7 @@ Other references this moves:
 
 - **Byte-equal (6):** `deqp_loops2_vs_{do_con_nested, fn_return_in_loop,
   ret_infinite, ret_static, ret_static_loop_always, ret_static_loop_never}`.
-  They are in `MATCHED` of `tests/mali_deqp_loops2.rs`.
+  They are in `MATCHED` of `tests/mali_deqp_nir/mali_deqp_loops2.rs`.
 - **Byte-equal (19), from `OPEN_STEPS`:** the 12 LP4 and 7 of the 8 LP5
   vertex references of `docs/notes/mali-loops2-lowering.md` (the constant
   bounds, and the uniform or dynamic bounds with an unconditional break or

@@ -8,7 +8,7 @@ Date 2026-11-24. Plan #402 item `ref-mixprec3` (stage 5, issue #20, NanoPC-T6
 Mali-G610) added the references and the test; section 5 is the lowering
 that item `lower-mixprec3` made from them. The
 references are `tools/mali/testdata/deqp_mixprec3_*` (Mesa 26.2.1 drm-shim,
-GPU g610) and the test is `tests/mali_deqp_mixprec3.rs`. Read
+GPU g610) and the test is `tests/mali_deqp_d/mali_deqp_mixprec3.rs`. Read
 `docs/notes/mali-deqp-mixcol.md` and `docs/notes/mali-deqp-mixprec.md` first:
 they hold the shapes these two refusals had at 37305608 and bee6896d. All of
 this is HOST-ONLY. Nothing here ran on the board.
@@ -381,7 +381,7 @@ pieces, HOST-ONLY:
 # a reference (MESA_SHIM_WORK defaults to $CONNECTED_DEPS_DIR/mesa-shim)
 tools/mali/deqp_ref.sh <shape>.vert <shape>.frag tools/mali/testdata/deqp_mixprec3_<shape> --instrument shim
 # the test
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_mixprec3
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_d -- mali_deqp_mixprec3::
 ```
 
 The shim used here was built from the tarball of

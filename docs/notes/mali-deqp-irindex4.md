@@ -7,7 +7,7 @@
 **HOST-ONLY.** Plan #402 item `ref-irindex4`. The tip is **`c28470db`** and
 every line number below is that commit's. The item adds no compiler change. It
 adds the references `tools/mali/testdata/deqp_irindex4_*` and
-`tests/mali_deqp_irindex4.rs`. This note adds to
+`tests/mali_deqp_c/mali_deqp_irindex4.rs`. This note adds to
 `docs/notes/mali-deqp-irindex.md`, whose section 5 names root causes 5.1 to
 5.8, and to `docs/notes/mali-deqp-irindex23.md`. It does not edit them.
 
@@ -88,7 +88,7 @@ conversions that 5.4 (`b2f16_pair`) fixed.
   refusal "a gl_FragColor lane other than the varying's own lane or a
   constant is not lowered yet". The fix therefore needs the pairing that
   `deqp_irindex4_u1_*` draws, not only the guards.
-- **Minimal pair** (`tests/mali_deqp_irindex4.rs`, `MINIMAL`). The vertex
+- **Minimal pair** (`tests/mali_deqp_c/mali_deqp_irindex4.rs`, `MINIMAL`). The vertex
   shader writes `varying mediump vec4 m`, and the two shaders differ in one
   swizzle:
 
@@ -167,7 +167,7 @@ Plan #402 item `fix-irindex`, on `fde9ab6e`. The sites above are
 - **U2** is byte-equal. `select_highp` moves each colour lane whose store
   `vectorize16` moved to the store's new source, the half of the two-lane
   `B2f.16`. The minimal shader compiles.
-- `tests/mali_deqp_irindex4.rs`: `u2_not_bvec3` and `u2_not_bvec4` are in
+- `tests/mali_deqp_c/mali_deqp_irindex4.rs`: `u2_not_bvec3` and `u2_not_bvec4` are in
   `LOWERED` and run; the two `u1_*` are in `REFUSED` with the operand-form
   text. Both minimal refusing shaders compile now, so `minimal_pairs` and
   its rows went with the fix.

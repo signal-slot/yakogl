@@ -6,7 +6,7 @@
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`, `d819732ed`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 Plan #402 item `ref-varyload2` (stage 5, issue #20, NanoPC-T6 Mali-G610).
-Test: `tests/mali_deqp_varyload2.rs`. It adds two references and changes no
+Test: `tests/mali_deqp_e/mali_deqp_varyload2.rs`. It adds two references and changes no
 code. Everything here is HOST-ONLY: nothing ran on the board.
 
 ## Method
@@ -73,7 +73,7 @@ Both are refused at the tip with LOAD, and so is everything on d819732ed:
 ```sh
 tools/mali/deqp-host-measure.sh --slice tools/cts/log/2026-11-24-t6-gles2-S1-8ff01055 ... --slice ...-S4-8ff01055
 tools/mali/deqp_ref.sh <program>.vert <program>.frag tools/mali/testdata/deqp_varyload2_<shape> --instrument shim
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_varyload2
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_e -- mali_deqp_varyload2::
 ```
 
 The lowering that makes one byte-equal removes its `ignore` and moves it from

@@ -5,7 +5,7 @@
 //! computed and constant lanes, `tools/mali/testdata/deqp_fstransc_*`
 //! (Mesa 26.2.1's words, drawn by tools/mali/deqp_ref.sh; plan #435, item
 //! fstransc2-snir). The old walk's test of the same references is
-//! tests/mali_deqp_fstransc.rs.
+//! tests/mali_deqp_c/mali_deqp_fstransc.rs.
 //!
 //! `exp(x)` and `log(x)` are one GLSL IR operation each (`ir_unop_exp`,
 //! `ir_unop_log`, builtin_functions.cpp `UNOPA`), which glsl_to_nir makes

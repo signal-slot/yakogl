@@ -204,7 +204,7 @@ draw before lowering the lane case).
 
 ## 5. What `tests/mali_ref` can compare
 
-`tests/mali_deqp_posvary.rs` pins every reference as refused with its whole
+`tests/mali_deqp_d/mali_deqp_posvary.rs` pins every reference as refused with its whole
 message (`refusals_pinned`) and keeps one `#[ignore]`d byte-compare test per
 reference; a lowering step moves its references to a plain `#[test]`. The
 compare reaches the three regions of a draw, so these can be compared as
@@ -291,7 +291,7 @@ tools/mali/deqp-host-measure.sh --stage extract --cts $DEQP_WORK --out $OUT
 tools/mali/drm_shim_ref.sh run <mesa work dir> v.vert f.frag out/deqp_posvary_<name> --uniform-values
 python3 -I tools/mali/pan_ref_diff.py extract out/deqp_posvary_<name>.trace --draw \
     > tools/mali/testdata/deqp_posvary_<name>.expect.json
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_posvary
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_d -- mali_deqp_posvary::
 ```
 
 Caveats. The host run measured the tip `9ac31f30` with the same library as
@@ -306,8 +306,8 @@ LLVM 21, no `LLVM_DIR`); Mesa's output does not depend on them. The
 
 Plan #387, item negzero-lower (a read-only prototype of steps P1-P5 of
 [`mali-posvary-lowering.md`](mali-posvary-lowering.md) section 10, landed by
-posvary-lower-2). The byte compares are `tests/mali_deqp_posvary.rs` and
-`tests/mali_deqp_varylink2.rs`; nothing was measured on the board or with
+posvary-lower-2). The byte compares are `tests/mali_deqp_d/mali_deqp_posvary.rs` and
+`tests/mali_deqp_e/mali_deqp_varylink2.rs`; nothing was measured on the board or with
 the host dEQP run.
 
 | step | change (`src/shaderc/online/mali/`) | byte-equal now |

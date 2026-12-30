@@ -138,7 +138,7 @@ gm2_texswz_7                                     gm2_texswz_7.vert gm2_texswz_7.
 gm2_texswz_8                                     gm2_texswz_8.vert gm2_texswz_8.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:54:07e9d164f7a7
 # #377 lower-intval-1: the dEQP-GLES2 "integer or boolean value" fragment shapes (docs/notes/mali-deqp-intval.md section 7),
 # drawn with --uniform-values. Our compiler is byte-equal to each reference
-# (tests/mali_deqp_intval.rs). pan_shc's SPIR-V path has no lower_precision, so every mediump fragment program and the
+# (tests/mali_deqp_c/mali_deqp_intval.rs). pan_shc's SPIR-V path has no lower_precision, so every mediump fragment program and the
 # passthrough vertex stage's mediump varyings differ (`mediump`). deqp_intval_reslib_mixed_fs and deqp_intval_opfs_logical_xor
 # are not listed: pan_shc's vertex position program has the reference's words but other facts, a result the list has no form for.
 deqp_intval_reslib_float_fs                      deqp_intval_reslib_float_fs.vert deqp_intval_reslib_float_fs.frag triangles vs.position=equal vs.varying=differs:mediump:9:4ac8a047f24b fs.fragment=differs:mediump:23:6ad5f9e76b17
@@ -152,7 +152,7 @@ deqp_intval_opfs_cmp_ivec3                       deqp_intval_opfs_cmp_ivec3.vert
 deqp_intval_opfs_equal_bvec2                     deqp_intval_opfs_equal_bvec2.vert deqp_intval_opfs_equal_bvec2.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:18:a35f38b32d4d
 deqp_intval_opfs_not                             deqp_intval_opfs_not.vert deqp_intval_opfs_not.frag triangles vs.position=equal vs.varying=differs:mediump:15:b9b940b9f09d fs.fragment=differs:mediump:3:f9ed8362c762
 # #377 lower-constop: dEQP shapes of docs/notes/mali-deqp-uniarray.md section 9 and mali-deqp-constop.md section 11, drawn
-# with --uniform-values. Our compiler is byte-equal to each reference (tests/mali_deqp_uniarray.rs, tests/mali_deqp_constop.rs).
+# with --uniform-values. Our compiler is byte-equal to each reference (tests/mali_deqp_e/mali_deqp_uniarray.rs, tests/mali_deqp_a/mali_deqp_constop.rs).
 # deqp_uniarray_loop_float_vs: the vertex loop unrolled, its fp16 array sum differs (`mediump`). deqp_constop_mat3sub_vs is not
 # listed: pan_shc folds its mediump colour at fp32 (FAU 0xb8000000 0x3c003266, Mesa's GLSL path 0xb8009000 0x3c003265), so its
 # fragment program has the reference's words but other facts, a result the list has no form for.

@@ -4,7 +4,7 @@
 //! references `tools/mali/testdata/deqp_fclane3_uapi_*` (plan #435, items
 //! fclane-refs-uapi and fclane-uapi-lower): the dEQP-GLES2 `uniform_api`
 //! shapes the compiler refused with the colour-lane text
-//! (`MaliError::ColourForm`) that `tests/mali_deqp_fclane2.rs` does not
+//! (`MaliError::ColourForm`) that `tests/mali_deqp_b/mali_deqp_fclane2.rs` does not
 //! cover. The shader pairs are verbatim from the host measure's .qpa:
 //!
 //! - `mat_array`: `uniform_api.info_query.basic_array.mat4_fragment`
@@ -96,7 +96,7 @@ fn uapi_unused_elems() {
 /// Byte-equal since plan #494 fix-cf2a-mixmask: the product's masks pair as
 /// in the program that keeps the varying (`Fs::mix_start`), and the
 /// arrangement `mat3`, `mat2`, int, `vec3`, int is measured
-/// (`Fs::mix_measured`; tests/mali_deqp_cf2a_mixmask.rs `random34`).
+/// (`Fs::mix_measured`; tests/mali_deqp_a/mali_deqp_cf2a_mixmask.rs `random34`).
 #[test]
 fn uapi_mat_int_array_elems() {
     assert_matches("deqp_fclane3_uapi_mat_int_array_elems");

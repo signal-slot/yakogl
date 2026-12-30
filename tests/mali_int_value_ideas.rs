@@ -9,7 +9,7 @@
 //! `feq` (or two `fneu`) sharing an operand, and `Fs::and_masks` folds
 //! `iand(flt(a, b), flt(a, c))` into `flt(a, fmin(b, c))`:
 //! deqp_intval3_opfs_logical_and_bool is byte-equal
-//! (`tests/mali_deqp_intval3.rs`).
+//! (`tests/mali_deqp_c/mali_deqp_intval3.rs`).
 //!
 //! Both shaders, and their smaller forms gm2_cf_earlyret_fs and
 //! gm2_cf_constloop_struct_fs, then stopped at the selects of the flattened

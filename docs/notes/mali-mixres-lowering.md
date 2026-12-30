@@ -6,7 +6,7 @@
 
 Plan #387, item mixres-refs. This is a design note: nothing under `src/`
 changes. It adds 26 Mesa 26.2.1 references
-(`tools/mali/testdata/deqp_mixres_*`), pinned by `tests/mali_deqp_mixres.rs`,
+(`tools/mali/testdata/deqp_mixres_*`), pinned by `tests/mali_deqp_d/mali_deqp_mixres.rs`,
 and this note. It does not edit the earlier notes. Read
 `mali-mixprec2-lowering.md` first: its steps M2-1 to M2-4c are the
 skeleton here. `mali-mixcol-lowering.md` steps 3 and 5 are MX3 and MX5.
@@ -300,7 +300,7 @@ Totals: 18 + 4 + 9 + 2 + 6 + 1 + 23 + 8 + 6 + 1 + 6 + 0 = **84**.
 
 ## 5. The test
 
-`tests/mali_deqp_mixres.rs` (features `--no-default-features --features
+`tests/mali_deqp_d/mali_deqp_mixres.rs` (features `--no-default-features --features
 host-test,gpu-mali,shaderc-online,no-shader-table`). Each reference has
 an `assert_matches` test: the four byte-equal at the tip (`hp_mat3_add`,
 `hp_mat4_sub`, `hp_mat2_div`, `hp_mat4_div`) run as plain tests, the 22
@@ -322,7 +322,7 @@ another outcome updates its pin in the same commit, and drops the
 ## 6. Reproducing
 
 ```text
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_mixres
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_d -- mali_deqp_mixres::
 # one reference (MESA_SHIM_WORK defaults to $CONNECTED_DEPS_DIR/mesa-shim)
 tools/mali/deqp_ref.sh build/measure/src/<case>.vert build/measure/src/<case>.frag \
     tools/mali/testdata/deqp_mixres_<name> --instrument shim

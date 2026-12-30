@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The vec3 varying-array shapes of cfold3 on the Mali's shader NIR path
 //! (feature `mali-shader-nir`, src/shaderc/online/mali/snir/, issue #11251).
-//! The old vertex walk refuses them (tests/mali_deqp_cfold3.rs); by the
+//! The old vertex walk refuses them (tests/mali_deqp_a/mali_deqp_cfold3.rs); by the
 //! owner's rule of 2026-12-20 the shape is lowered on this path only.
 //!
 //! The programs are dEQP-GLES2's `shaders.indexing` cases with a mediump

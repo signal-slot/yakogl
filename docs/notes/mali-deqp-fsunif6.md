@@ -6,7 +6,7 @@
 
 **Status: partly lowered** (plan #402, items `ref-fsunif6`, then
 `lower-fsunif6`; issue #20). References: `tools/mali/testdata/deqp_fsunif6_*`,
-pinned by `tests/mali_deqp_fsunif6.rs`. Five of the eight are byte-equal
+pinned by `tests/mali_deqp_c/mali_deqp_fsunif6.rs`. Five of the eight are byte-equal
 (section 4; the two M1 ones since `lower-fsunif-old`, section 5), three stay
 refused. Everything is HOST-ONLY, measured at the tip
 `45cc999e7` (section 1) and `c9cd9fdd2` (section 4); nothing ran on the
@@ -97,7 +97,7 @@ from is not traced (`nir_opt_reassociate` is asahi's only, not panfrost's).
 
 The same change makes `deqp_fsunif5_array_in_struct_initial` and
 `deqp_unif2_fs_struct_uniform` byte-equal (their pins moved in
-`tests/mali_deqp_fsunif5.rs` and `tests/mali_deqp_unif2.rs`). No glmark2
+`tests/mali_deqp_c/mali_deqp_fsunif5.rs` and `tests/mali_deqp_e/mali_deqp_unif2.rs`). No glmark2
 verdict moved (`mali_glmark2_corpus`: 27 of 33 scenes compile-clean).
 `word_not_order`'s refusal of an `iand` of two `inot`s (lower-fsunif5) is
 no longer reached from `bool_product`; whether `mix_product`'s `_both` path

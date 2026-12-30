@@ -13,7 +13,7 @@
 //!
 //! At the tip both pairs compile, so there is no refusal to pin. They are
 //! not byte-equal: the kept loops carry the compiler's deliberate loop cap
-//! (see `tests/mali_deqp_loops.rs`), which the shared compare does not edit.
+//! (see `tests/mali_deqp_d/mali_deqp_loops.rs`), which the shared compare does not edit.
 //! The contract is that each pair keeps compiling; one that becomes
 //! byte-equal is an improvement (printed, not a failure), and every other
 //! reference with the prefix compiles or is refused as a gap.

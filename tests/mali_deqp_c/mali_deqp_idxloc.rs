@@ -20,7 +20,7 @@
 //! the same commit. Mesa keeps a loop in eight of them (`fs_tmp_float_cd`,
 //! `fs_vec2_dl_static`, `fs_vec3_component_dl`, `vs_vec3_dl_component` and
 //! the four `fs_struct_*`): those carry the pass counter the walk adds, so
-//! compare them with `CapEdit` as `tests/mali_deqp_loops.rs` says; the other
+//! compare them with `CapEdit` as `tests/mali_deqp_d/mali_deqp_loops.rs` says; the other
 //! ten have no loop in Mesa's words and are plain
 //! [`mali_ref::assert_matches`]. `fs_struct_uni_nested_array` has
 //! struct-member uniforms: its compare needs its name in `mali_ref`'s
@@ -70,7 +70,7 @@ fn contract() {
 /// `deqp_vsloop4_idx_vec3_dl_direct`. `fs_vec2_dl_static` keeps its loop
 /// as Mesa does (plan #377 `lower-loopundef`): Mesa's words with the
 /// kept-loop cap's, compared with its `CapEdit`s in
-/// `tests/mali_deqp_loopundef.rs`.
+/// `tests/mali_deqp_d/mali_deqp_loopundef.rs`.
 const DIFFERS: &[&str] = &["fs_vec2_dl_static", "vs_vec3_dl_component"];
 
 #[test]

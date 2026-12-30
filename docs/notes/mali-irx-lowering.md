@@ -7,7 +7,7 @@
 Plan #387, item irx-refs. Read-only on the compiler: no compiler line changed.
 Measured on the host at main 5e7fc44d0 (HOST-ONLY; nothing ran on a board).
 References: `tools/mali/testdata/deqp_irx_*`, pinned by
-`tests/mali_deqp_irx.rs`. Schedule row: `mali-lowering-schedule.md` 5.6b,
+`tests/mali_deqp_c/mali_deqp_irx.rs`. Schedule row: `mali-lowering-schedule.md` 5.6b,
 IR-X (not ready, 3 cases).
 
 | dEQP case | reference | outcome at 758a4bb0 |
@@ -26,7 +26,7 @@ G610 drm-shim). G310 = G610 holds for these like for every reference
 
 ## 1. `uniform_api.random.99`: already fixed
 
-Not an open defect. `tests/mali_deqp_vsuniarr3.rs` `r99` is the same pair and
+Not an open defect. `tests/mali_deqp_e/mali_deqp_vsuniarr3.rs` `r99` is the same pair and
 has been byte-equal since lower-vsuniarr3 (758a4bb0): `vs_chain_step` dropped
 the right product's value nodes (`drop_prov`) before deciding the chain was
 poisoned by the bool's `== false`, and the pairwise arm then read the dropped
@@ -110,13 +110,13 @@ fp16).
    `FMA.v2f16` and `F16_TO_F32` pair before `TEX_SINGLE`, the `FCMP_OR`-based
    discard test after it, then `ATEST`/`BLEND`. After the change both
    references move from `REFUSED` to `LOWERED` (or `DIFFERS`) in
-   `tests/mali_deqp_irx.rs`, `#[ignore]` dropped, and the pinned expectation
+   `tests/mali_deqp_c/mali_deqp_irx.rs`, `#[ignore]` dropped, and the pinned expectation
    in `refusals_pinned` updated in the same commit.
 4. Forecast: 2 cases (`discard.static_loop_texture`,
    `discard.function_static_loop_texture`). Host-test:
    `cargo test --no-default-features --features
-   host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_irx`
-   plus `--test mali_deqp_ctrlflow` (the neighbouring unrolled-loop discard
+   host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c -- mali_deqp_irx::`
+   plus `--test mali_deqp_b -- mali_deqp_ctrlflow::` (the neighbouring unrolled-loop discard
    references must not move).
 
 nir_fs.rs is held by train 5a while this note is written; the fix belongs to

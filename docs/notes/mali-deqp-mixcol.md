@@ -121,7 +121,7 @@ before the operation.
 
 The existing references of `mali-deqp-colourpair.md` pin 6 cases at the
 tip: `rnd_fs_ck_product`, `rnd_fs_ck_madd` (2), `rnd_fs_zk_tree` and
-`rnd_fs_uniform_tz_ck` (2). `tests/mali_deqp_colourpair.rs` already pins
+`rnd_fs_uniform_tz_ck` (2). `tests/mali_deqp_a/mali_deqp_colourpair.rs` already pins
 their refusals. The shapes `ck_rnd_product` and `ck_rnd_madd` have the same
 form as those references, so they have no new one.
 
@@ -146,7 +146,7 @@ There are 18 references,
 - **G310.** The words are the same as the G610's
   (`docs/notes/mali-g310-vs-g610.md`).
 
-`tests/mali_deqp_mixcol.rs` pins every reference. Its test is `#[ignore]`d
+`tests/mali_deqp_d/mali_deqp_mixcol.rs` pins every reference. Its test is `#[ignore]`d
 with the refusal, and `refusals_pinned` asserts the exact `MaliError`
 message of each reference and that every reference on disk is listed. The
 compiler at `bee6896d` refuses all 18 with their family's text.
@@ -253,7 +253,7 @@ them does not by itself make a case pass on the board.
 > sums and products 48 + 5, the operator harness's `color * 0.5 + 0.5` 18,
 > and 6 already referenced. There are 18 new Mesa 26.2.1 references
 > `tools/mali/testdata/deqp_mixcol_*`, pinned refused in
-> tests/mali_deqp_mixcol.rs. Note: docs/notes/mali-deqp-mixcol.md (commit
+> tests/mali_deqp_d/mali_deqp_mixcol.rs. Note: docs/notes/mali-deqp-mixcol.md (commit
 > <sha>). Forecast (host rewrites): hp narrowing up to 63, int uniform 19,
 > 243 at most for the three steps.
 

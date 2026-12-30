@@ -76,7 +76,7 @@ viewport transform of this shape.
 
 - **Reference:** `tools/mali/testdata/deqp_cfold2_zero_operand_rcp_inf`
   (the dEQP stub vertex shader, drm-shim reference) is byte-equal and is
-  in `MATCHED` of `tests/mali_deqp_cfold2.rs`
+  in `MATCHED` of `tests/mali_deqp_a/mali_deqp_cfold2.rs`
   (`cfold2_zero_operand_rcp_inf ... ok`). pan_shc gives our words for
   `vec4(0.5, -0.25, 0.75, 0.0)`, `vec4(0.0, 0.0, 0.0, -0.0)` and
   `vec4(1.0, 2.0, 0.0, -0.0)`. No shim reference was drawn for those three.
@@ -103,5 +103,5 @@ viewport transform of this shape.
 - A zero w beside a lane that is not constant (section 3, last item). No
   dEQP-GLES2 API case uses that shape.
 - `deqp_cfold2_zero_operand_{icmp,inot,rcp16}` and the other ignored cases
-  of `tests/mali_deqp_cfold2.rs` (`docs/notes/mali-deqp-cfold2.md`). They are
+  of `tests/mali_deqp_a/mali_deqp_cfold2.rs` (`docs/notes/mali-deqp-cfold2.md`). They are
   not part of this shape.

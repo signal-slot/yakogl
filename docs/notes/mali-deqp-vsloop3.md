@@ -16,7 +16,7 @@ and LP6. This note gives both shapes complete reference sets and names the
 refusal site of each at the tip.
 
 The references are `tools/mali/testdata/deqp_vsloop3_*`. The test is
-`tests/mali_deqp_vsloop3.rs`: a byte-compare through `tests/mali_ref` per
+`tests/mali_deqp_nir/mali_deqp_vsloop3.rs`: a byte-compare through `tests/mali_ref` per
 reference, with its `MATCHED` word counts and a `refusals_pinned` test that
 holds each refusal's exact text. After `lower-vsloop3` (section 5) and
 `lower-vsloop-seq` (section 6) all six references compile and none is
@@ -74,7 +74,7 @@ position program has 24 instructions and 0 loops, because the loops feed only
 `v_color`. Mesa unrolls nothing in these shapes, since every bound is a
 uniform (`ui_N`) or a per-vertex `one*ui_N`. "Same" in the site column means
 the earlier reference's case refuses at the same site. Their pins in
-`tests/mali_deqp_loops2.rs` hold the same refusal text.
+`tests/mali_deqp_nir/mali_deqp_loops2.rs` hold the same refusal text.
 
 ## 3. What Mesa does
 
@@ -147,7 +147,7 @@ Item 4 is replaced by a placement order. Item 3 is not taken.
   `deqp_loops2_vs_{for_uni,wh_dyn,do_uni}_function_call_inout` are Mesa's
   words plus the kept-loop cap's. `CapEdit` unit tests in
   `src/shaderc/online/mali/tests.rs` check them word by word.
-  `tests/mali_deqp_vsloop3.rs` `MATCHED` and `tests/mali_deqp_loops2.rs`
+  `tests/mali_deqp_nir/mali_deqp_vsloop3.rs` `MATCHED` and `tests/mali_deqp_nir/mali_deqp_loops2.rs`
   `COMPILED` pin the word counts.
   - `vs_kept_end` unwraps the inlined highp `inout` parameter's `f2f32` of an
     fp16 lane at the latch (`f2f16(f2f32(x))` is `x`).
@@ -207,11 +207,11 @@ item 3 (the second loop entering on the first loop's fp16 pairs):
   checked word by word by six new `CapEdit` unit tests in
   `src/shaderc/online/mali/tests.rs`. Ours/Mesa `vs.varying` words:
   `for_uni` 39/33, `wh_dyn` 44/38, `do_uni` 38/32, `for_dyn` 45/39,
-  `wh_uni` 38/32, `do_dyn` 44/38. `tests/mali_deqp_vsloop3.rs` has no
-  refused reference left; `tests/mali_deqp_loops2.rs` moves the three LP7
+  `wh_uni` 38/32, `do_dyn` 44/38. `tests/mali_deqp_nir/mali_deqp_vsloop3.rs` has no
+  refused reference left; `tests/mali_deqp_nir/mali_deqp_loops2.rs` moves the three LP7
   ones from `OPEN_STEPS` to `COMPILED`.
 - **Pins that moved with it.** Nine `while (i++ < n)` loops with jumps in
-  `tests/mali_deqp_loops2.rs` `KEPT_JUMPS` lose their latch copy (one word
+  `tests/mali_deqp_nir/mali_deqp_loops2.rs` `KEPT_JUMPS` lose their latch copy (one word
   each) and stay `false`: Mesa splits `i + 1` into its own phi there
   (`opt_split_alu_of_phi`), which the walk does not do in loops with jumps.
   The `deqp_loops2_vs_wh_dyn_unconditional_continue` `CapEdit` list was

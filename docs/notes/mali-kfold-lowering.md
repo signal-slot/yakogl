@@ -7,7 +7,7 @@
 **Status: design** (plan #387, item `kfold-refs`; issue #7). Nothing under
 `src/` changed. Measured at the integration tip **`4d8a0b40`** (2026-11-27).
 The references are `tools/mali/testdata/deqp_kfold_*` (24), pinned by
-`tests/mali_deqp_kfold.rs`. HOST-ONLY: every count is a compile or link
+`tests/mali_deqp_c/mali_deqp_kfold.rs`. HOST-ONLY: every count is a compile or link
 outcome on this host, never a board result.
 
 Train 2 (`arith-lower-2`) left these steps undone and its prototype diffs are
@@ -146,7 +146,7 @@ is in `DIFFERS`.
 
 ## 3. Mesa's folded bits, per step, and the `mesa_fold` entry point it needs
 
-`tests/mali_deqp_kfold.rs` `folded_bits` computes each constant below with the
+`tests/mali_deqp_c/mali_deqp_kfold.rs` `folded_bits` computes each constant below with the
 helper (included by path) and finds it among the reference's words.
 
 ### K2: products of negated literals and literal chains

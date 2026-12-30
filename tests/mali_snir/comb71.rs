@@ -47,7 +47,7 @@ fn cond_comb54() {
 }
 
 /// random.basic_expression.combined.71: the other `combined.71` of the
-/// vertex constant-product family (tests/mali_deqp_vscprod.rs). Both of
+/// vertex constant-product family (tests/mali_deqp_nir/mali_deqp_vscprod.rs). Both of
 /// its stages are Mesa's words on the shader NIR path (deqp_measure_tests),
 /// but Mesa's nir_opt_varyings makes its varyings of uniforms flat, and
 /// the product refuses a flat varying (snir/product.rs `fragment_code`:

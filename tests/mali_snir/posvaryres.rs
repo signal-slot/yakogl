@@ -3,7 +3,7 @@
 //! The posvaryres programs of the Mali shader NIR path (feature
 //! `mali-shader-nir`, issue #11251, docs/notes/mali-shader-nir.md) that
 //! plan #494's item snir-map-posvaryres found Mesa-equal while
-//! tests/mali_deqp_posvaryres.rs still lists them as `DIFFERS` (the old
+//! tests/mali_deqp_d/mali_deqp_posvaryres.rs still lists them as `DIFFERS` (the old
 //! path's words). Each entry is a copy of its `deqp_posvaryres_*` reference
 //! (Mesa's words) as `tools/mali/testdata/deqp_snir_pvr_*`; the path, reached
 //! through `snir::product::compile_program`, must give those words byte for

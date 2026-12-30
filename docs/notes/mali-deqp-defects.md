@@ -15,7 +15,7 @@ Plan #387, item `defects-ref` (ROADMAP stage 5, issue #7). Section 18.4 of
 
 The item changes no compiler code. It commits four references,
 `tools/mali/testdata/deqp_defects_<name>.{vert,frag,expect.json}` (the two
-`encode` ones also have a `.bind` file), and `tests/mali_deqp_defects.rs`.
+`encode` ones also have a `.bind` file), and `tests/mali_deqp_b/mali_deqp_defects.rs`.
 All four fail at the tip: each byte-compare test is ignored, and
 `defects_pinned` pins what happens today (section 5).
 
@@ -255,7 +255,7 @@ handler) has no Rust runtime to turn the overflow into a message, so the
 guard page fault is a plain SIGSEGV that kills the process. In
 `cargo test` the same overflow hits the test thread's guard page, and std
 aborts the whole process with "has overflowed its stack" (SIGABRT).
-Neither can be caught in-process, so `tests/mali_deqp_defects.rs` pins the
+Neither can be caught in-process, so `tests/mali_deqp_b/mali_deqp_defects.rs` pins the
 crash by running the reduced test in a child process (section 5).
 
 On the board, a Zephyr thread's stack is much smaller than 8 MiB. The same
@@ -309,7 +309,7 @@ pairs aborted the test process of their shares, so main was red there from
 the merge of the product route (74ad6cc50) next to these references
 (e993036bf).
 
-## 5. The test (`tests/mali_deqp_defects.rs`)
+## 5. The test (`tests/mali_deqp_b/mali_deqp_defects.rs`)
 
 Features: `--no-default-features --features
 host-test,gpu-mali,shaderc-online,no-shader-table`.
@@ -370,7 +370,7 @@ Run at the tip: 1 passed, 4 ignored. `cargo fmt --check` and `cargo clippy`
 >
 > References: `tools/mali/testdata/deqp_defects_encode_{max_cond_float,reduced}`
 > (Mesa 26.2.1 with dEQP's aliasing bindings, the `.bind` files), and
-> `tests/mali_deqp_defects.rs` (ignored byte-compares, `defects_pinned`).
+> `tests/mali_deqp_b/mali_deqp_defects.rs` (ignored byte-compares, `defects_pinned`).
 > Note: `docs/notes/mali-deqp-defects.md` sections 2 and 4 (fixes A and B).
 >
 > Fix A, one session: defer to the link past 16 locations (`layout_at_link`
@@ -403,7 +403,7 @@ Run at the tip: 1 passed, 4 ignored. `cargo fmt --check` and `cargo clippy`
 > (b, 0.0); 11 words.
 >
 > References: `tools/mali/testdata/deqp_defects_lanecycle_{fs,reduced}`, and
-> `tests/mali_deqp_defects.rs` (ignored byte-compares; `defects_pinned` checks
+> `tests/mali_deqp_b/mali_deqp_defects.rs` (ignored byte-compares; `defects_pinned` checks
 > in a child process that the reduced shape still overflows). Note:
 > `docs/notes/mali-deqp-defects.md` sections 3 and 4 (fix C).
 >
@@ -463,11 +463,11 @@ or in a place no reference draws"), not `Defect(IrIndex)`. No other path
 reads an `IntLane` before the store, so no shader that compiled before
 changes. The glmark2 verdicts do not move.
 
-**Test.** `tests/mali_deqp_irdefect.rs`: the two byte-compares are ignored,
+**Test.** `tests/mali_deqp_c/mali_deqp_irdefect.rs`: the two byte-compares are ignored,
 `refusals_pinned` pins the exact `FsOperandForm` text for each
 `deqp_defects_irindex_*` reference, and `no_measured_case_is_a_defect`
 compiles the four measured pairs and checks that none returns
-`Defect(IrIndex)`. `tests/mali_deqp_defects.rs`'s `defects_pinned` leaves
+`Defect(IrIndex)`. `tests/mali_deqp_b/mali_deqp_defects.rs`'s `defects_pinned` leaves
 the `deqp_defects_irindex_*` references to that test.
 
 ## 9. `Defect(IrIndex)` in `nir_fs::operand`: a colour of one fp32 uniform word
@@ -514,5 +514,5 @@ reference. `operand` gives it its own arm that returns
 keeps `Defect(IrIndex)`, because every path that reads one now makes it
 first.
 
-**Test.** `tests/mali_deqp_defects.rs`: `defects_widelane_uniftype_float`
+**Test.** `tests/mali_deqp_b/mali_deqp_defects.rs`: `defects_widelane_uniftype_float`
 asserts byte-equality, and `defects_pinned` lists the reference in `MATCHED`.

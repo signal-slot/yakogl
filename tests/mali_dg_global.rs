@@ -22,14 +22,14 @@
 //!   conditionals.fragment.2 with `int dg = -2;` added and read by the last
 //!   store in place of `d` (design-dg-global's reproduction).
 //! - `deqp_varyload_cond36` (already in the tree, ignored as differing in
-//!   tests/mali_deqp_varyload.rs): shaders.random.conditionals.fragment.36
+//!   tests/mali_deqp_e/mali_deqp_varyload.rs): shaders.random.conditionals.fragment.36
 //!   (`vec4(-0.75, int(e), -0.75, float(d)) * vec4(c, b, 0, a)` of `int c`,
 //!   `int e`): a product by a zero is +0.0 (`fmul(nsz)`), not -0.0.
-//! - `deqp_varyres_rnd_swz36` (likewise, tests/mali_deqp_varyres.rs):
+//! - `deqp_varyres_rnd_swz36` (likewise, tests/mali_deqp_e/mali_deqp_varyres.rs):
 //!   shaders.random.swizzle.fragment.36, the same last store after six
 //!   others.
 //! - `deqp_fsopform_mb_inter_45` (refused as FsOperandForm before,
-//!   tests/mali_deqp_fsopform.rs): fragment_ops.interaction.basic_shader.45,
+//!   tests/mali_deqp_nir/mali_deqp_fsopform.rs): fragment_ops.interaction.basic_shader.45,
 //!   `gl_FragColor * vec4(d, c, b, a)` of `int c`, `int d`.
 //! - `deqp_dg_global_scf11`: shaders.random.scalar_conversion.fragment.11
 //!   (`vec4(-2.0, f, e, d) * c + gl_FragColor`, read again by the mediump

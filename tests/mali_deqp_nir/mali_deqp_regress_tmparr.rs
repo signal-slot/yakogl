@@ -24,7 +24,7 @@
 //!
 //! The fix: an array's element (or a matrix's column) is not taken by
 //! that narrowing (its reference, deqp_varylink2_loop_bcast of
-//! tests/mali_deqp_varylink2.rs, is a vec2 local), so the loop is the
+//! tests/mali_deqp_e/mali_deqp_varylink2.rs, is a vec2 local), so the loop is the
 //! 32-bit one of 78864907 again; and a 16-bit scalar phi whose latch value
 //! is a 32-bit lane is refused (nir/kept_end.rs), as a pair's phi already
 //! was, instead of being built.

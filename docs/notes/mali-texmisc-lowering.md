@@ -234,7 +234,8 @@ likely map, from reading the arms:
 **Step FC0** (the first action of FC1, ten minutes): instrument each
 `Err(MaliError::FragCoordMediump)` above with `eprintln!("{}", line!())` plus
 the operands, run the six `fcm_*` references through
-`cargo test --test mali_deqp_texmisc -- --ignored` (or the drm-shim
+`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table
+--test mali_deqp_e -- mali_deqp_texmisc:: --ignored` (or the drm-shim
 `deqp_ref.sh` path), record the six sites in this note's section 3.3, revert.
 The recipe is `mali-fclane-lowering.md` section 3.
 
@@ -451,10 +452,10 @@ rule: only TV1 (60) and TK1+TK3 (32) are near it, and none reaches 100 alone.
   `:1299` (highp `gl_FragCoord.x * 0.5`): FC1 relaxes the pair arms; the
   `fc[k]` arm (`nir_fs.rs:2878`) and `vectorise`'s (x, y)-only pairing
   (`:8695`) must stay. Do not weaken `:2878`.
-- `tests/mali_deqp_texmisc.rs` `refusals_pinned` (17 references): each step
+- `tests/mali_deqp_e/mali_deqp_texmisc.rs` `refusals_pinned` (17 references): each step
   moves its references from `#[ignore]` + refusal pin to a byte-equal test,
-  the way `tests/mali_deqp_fmaloc.rs` did; `fmaloc_tk_*` tests in
-  `tests/mali_deqp_fmaloc.rs` (lines 148-178, ignored and pinned `TexKind`)
+  the way `tests/mali_deqp_b/mali_deqp_fmaloc.rs` did; `fmaloc_tk_*` tests in
+  `tests/mali_deqp_b/mali_deqp_fmaloc.rs` (lines 148-178, ignored and pinned `TexKind`)
   move with TK1/TK3.
 - **Compiled-not-Mesa's risk (TK1's dead-look-up pass):** it changes which
   look-ups an already-compiling shader emits. A shader whose result Mesa drops
@@ -468,7 +469,8 @@ rule: only TV1 (60) and TK1+TK3 (32) are near it, and none reaches 100 alone.
   unitype,uniarray,mixprec,colourpair,loops,misc}.rs` and **not**
   `mali_deqp_texmisc.rs` (the `deqp-gate` item adds every `mali_deqp_*.rs`);
   until then a step that edits these tests must name them in its own commit
-  and run `cargo test --test mali_deqp_texmisc` locally (the contract of
+  and run `cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table
+  --test mali_deqp_e -- mali_deqp_texmisc::` locally (the contract of
   `CLAUDE.md`: the tests you changed).
 
 ## 7. Overlaps

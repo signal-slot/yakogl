@@ -11,7 +11,7 @@ first refuse in the fragment shader with "an integer or boolean value" (board
 verdict at `8ff01055`: Fail). Nine have a fragment source byte-equal to an
 earlier reference; the other eight are drawn with `tools/mali/deqp_ref.sh
 --instrument shim` (Mesa 26.2.1 G610 drm-shim, `--uniform-values`) and pinned
-by `tests/mali_deqp_fsint3.rs`. Sources: VK-GL-CTS `93bca01`, verbatim from the
+by `tests/mali_deqp_c/mali_deqp_fsint3.rs`. Sources: VK-GL-CTS `93bca01`, verbatim from the
 host run's `.qpa`.
 
 | Ref (`deqp_fsint3_*`) | dEQP case (`dEQP-GLES2.functional.`) | Shape | fs words | Verdict at the tip |
@@ -67,5 +67,5 @@ plus, for `basic91`, the constant-false-lane fold of `all(a == b)`. Each is
 takes a reference moves it to `MATCHED` with a plain test in the same commit.
 
 ```sh
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_fsint3
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c -- mali_deqp_fsint3::
 ```

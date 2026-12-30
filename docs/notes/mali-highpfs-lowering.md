@@ -17,7 +17,7 @@ prototype diffs are lost. Only the notes describe them:
 This note measures them at the integration tip `4d8a0b40` (after train 3a),
 draws Mesa 26.2.1 references for the dEQP-GLES2 shapes that had none
 (`tools/mali/testdata/deqp_highpfs_<shape>.{vert,frag,expect.json}`,
-`tests/mali_deqp_highpfs.rs`), and writes each step: Mesa's shape, the
+`tests/mali_deqp_c/mali_deqp_highpfs.rs`), and writes each step: Mesa's shape, the
 lowering, the dEQP groups and a forecast. No compiler code was changed.
 
 ## 1. Method (HOST-ONLY)
@@ -72,7 +72,7 @@ dEQP-GLES2 has:
 
 ARITH = `Arithmetic`, MIXED = `MixedPrecision`, FORM = `ColourForm`,
 OPERAND = `FsOperandForm`, LOAD = `FsVaryingLoad` (the whole texts are the
-constants of `tests/mali_deqp_highpfs.rs`). In all: ARITH 26, MIXED 6,
+constants of `tests/mali_deqp_c/mali_deqp_highpfs.rs`). In all: ARITH 26, MIXED 6,
 FORM 11, LOAD 5, OPERAND 2.
 
 ### 2.2 Step 4a's pair-tree cases (144 must-pass cases)
@@ -151,7 +151,7 @@ In all: 28 byte-equal, 4 DIFFERS, 34 OPERAND, 78 FORM (144).
 
 The `*_float` highp references of HF1 (`sin cos tan log2 log pow`), the
 scalar HF2 ones (`mod`, `smoothstep`, highp float) and the `float_vec3` /
-`vec3_float` pair trees were already pinned in `tests/mali_deqp_arith.rs`
+`vec3_float` pair trees were already pinned in `tests/mali_deqp_a/mali_deqp_arith.rs`
 (`deqp_arith_op_*`). They are not drawn again. The steps below name them
 as their byte-compares too.
 
@@ -425,7 +425,7 @@ of first refusals that move, not of passes.
   `mali_glmark2_corpus.rs` (pair registers, `MKVEC.v2i16` order),
   `mali_deqp_arith.rs`, `mali_deqp_opform.rs`, `mali_deqp_mixprec*.rs`,
   `mali_deqp_irindex*.rs`, and this file's `LOWERED` five.
-- `tests/mali_deqp_highpfs.rs` is not in a `tools/check.sh` row. The
+- `tests/mali_deqp_c/mali_deqp_highpfs.rs` is not in a `tools/check.sh` row. The
   `irindex-fix` item, in review, owns the rule that runs every passing
   `tests/mali_deqp_*.rs` in the Mali family row.
 

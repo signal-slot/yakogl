@@ -4,7 +4,7 @@
 //! references `tools/mali/testdata/deqp_texcoord_*` (plan #387, item
 //! texcoord-design, `docs/notes/mali-texcoord-lowering.md`): the dEQP-GLES2
 //! shapes the "texture coordinate" refusal (`MaliError::TexCoord`) blocks that
-//! the four `deqp_fmaloc_tc_*` references (`tests/mali_deqp_fmaloc.rs`) do not
+//! the four `deqp_fmaloc_tc_*` references (`tests/mali_deqp_b/mali_deqp_fmaloc.rs`) do not
 //! cover: the `uniform_api` constant cube directions beside other look-ups,
 //! the `shaders.discard` texture coordinate, and the `shaders.random.texture`
 //! cube directions (implicit level and bias) and computed 2D coordinates.

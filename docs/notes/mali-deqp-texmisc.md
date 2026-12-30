@@ -17,7 +17,7 @@ refusal texts that had no owner and no reference set at the tip
 The item changes no compiler code. It commits 17 references,
 `tools/mali/testdata/deqp_texmisc_<shape>.{vert,frag,expect.json}` with a
 `.license` sidecar per shader naming the case, and
-`tests/mali_deqp_texmisc.rs`. All 17 are refused at the tip: each test is
+`tests/mali_deqp_e/mali_deqp_texmisc.rs`. All 17 are refused at the tip: each test is
 ignored, and `refusals_pinned` pins its refusal text.
 
 **HOST-ONLY.** Every count below comes from `deqp-gles2` run on the host
@@ -85,7 +85,7 @@ The 2D `basic.sampler2D_both` fragment shaders compile.
 
 27 of the 42 are the cases `mali-deqp-fmaloc.md` measured at `cc89a1cf`
 (board TEX_VERTEX) with the references `deqp_fmaloc_tk_*`, still pinned to
-this text at the tip (`tests/mali_deqp_fmaloc.rs` passes). 15
+this text at the tip (`tests/mali_deqp_b/mali_deqp_fmaloc.rs` passes). 15
 `shaders.random.texture.fragment.*` cases are new: their board refusal was
 `CONST_FOLD` (4), `constop` (7) or `intval` (4), and those lowerings moved
 them on to this text. Shapes by the look-ups of the refusing shader:
@@ -251,7 +251,7 @@ connected posts it with the merge; this item posts nothing.
 > (none reads `gl_FragCoord`: `shaders.conversions`' `int(v * 1.0025)`
 > round trip in fp16, 32; random int lanes 9; one function case). 17 new
 > Mesa 26.2.1 drm-shim references (`tools/mali/testdata/deqp_texmisc_*`),
-> pinned as refused in `tests/mali_deqp_texmisc.rs`; with fmaloc's 7
+> pinned as refused in `tests/mali_deqp_e/mali_deqp_texmisc.rs`; with fmaloc's 7
 > `tk_*` references every shape has one. Mesa folds the vertex harness into
 > one `FCMP_OR.v2f16` of an `FMAX` chain, removes dead look-ups entirely
 > (`random.texture.fragment.41`, `.108`), and writes `float(int(x))` either
@@ -270,7 +270,7 @@ connected posts it with the merge; this item posts nothing.
   own.
 - The refusing site of FragCoordMediump per shape is not confirmed (section
   3).
-- `tests/mali_deqp_texmisc.rs` is not in `tools/check.sh`'s list of
+- `tests/mali_deqp_e/mali_deqp_texmisc.rs` is not in `tools/check.sh`'s list of
   `mali_deqp_*` files; adding it is left to the plan.
 
 ## 6. Status: step 1 lowered (plan #387 `mali-train-5h-v`)
@@ -308,7 +308,7 @@ byte-equal to Mesa 26.2.1 (G610 drm-shim; the G310's words are the same,
 
 Byte-equal: `tv_2d_compare` (TV-2), `tv_2d_array_compare` (TV-A),
 `tv_rnd_2d` (TV-R1). `deqp_texmiscres_tv_rnd_2d_ivec` (TV-R4, 2D): the
-vertex shader is byte-equal (`tests/mali_deqp_texmiscres.rs`
+vertex shader is byte-equal (`tests/mali_deqp_e/mali_deqp_texmiscres.rs`
 `vertex_words_lowered`, linked to a pass-through fragment shader). The pair
 is now refused by the fragment shader's `gl_FragColor` lane text.
 

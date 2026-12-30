@@ -475,8 +475,8 @@ on that shader: add it as `deqp_loops3_*` or as the pin's reference, with
 - **Words to reproduce**: `deqp_loops2_fs_for_uni_empty_body` (8 words, 13 cases
   with these words), `deqp_loops_fs_uncond_break` (13, 0 loops), `fs_scope_while`
   (14), `fs_struct_local` (22).
-- **Un-ignores** (`tests/mali_deqp_loops.rs`): `fs_uncond_break`.
-  `tests/mali_deqp_loops2.rs`: `fs_for_uni_empty_body`, `fs_scope_while`,
+- **Un-ignores** (`tests/mali_deqp_d/mali_deqp_loops.rs`): `fs_uncond_break`.
+  `tests/mali_deqp_nir/mali_deqp_loops2.rs`: `fs_for_uni_empty_body`, `fs_scope_while`,
   `fs_struct_local`, and the cases that share these words. Each: drop its
   `REFUSALS` entry, add `mali_ref::assert_matches`.
 - **Pins at risk**: the `Tests.rs` pin of `while (true) { gl_Position = p; break; }`
@@ -927,8 +927,8 @@ the board rerun is the only pass count.
   (`corpus-verdicts.sh --write`) in the same commit as a verdict moves; the glmark2
   fixture `tests/fixtures/mali_glmark2_verdicts.txt` rows 30-32.
 - **Local checks** (CLAUDE.md): `cargo test --no-default-features --features
-  host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_loops
-  --test mali_deqp_loops2 --test mali_int_loops` and the touched `tests.rs`
+  host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_d --test mali_deqp_nir --
+  mali_deqp_loops:: mali_deqp_loops2::`, `--test mali_int_loops` and the touched `tests.rs`
   tests by name; never `tools/check.sh`.
 - **Tests and pins most at risk**, by step: `intloop_loop_nested*`, `intloop_contloops`,
   `intloop_divnest`, `intloop_loop_exit`, `builtin_98`, `builtin_45`, `alu_divloop`,
@@ -970,12 +970,12 @@ Plan #387 item loops-sites. Section 0 marks the compiler sites of section 3 as
 or a test: a scratch test (not committed) compiled every
 `tools/mali/testdata/deqp_loops2_*` reference (127) and every
 `deqp_loops_*` one (26) with `tests/mali_ref::compile_pair` (the vertex shader,
-the fragment shader, the relink, the link, as `tests/mali_deqp_loops2.rs` does;
+the fragment shader, the relink, the link, as `tests/mali_deqp_nir/mali_deqp_loops2.rs` does;
 features `host-test,gpu-mali,shaderc-online,no-shader-table`), with a
 temporary local edit that printed `file:line` at every construction of
 `LoopForm`, `LoopMediump`, `GuardMediump` and `LoopVertex` in `nir.rs` and
 `nir_fs.rs` (reverted; the tree is as committed). The texts agree with
-`REFUSALS` in `tests/mali_deqp_loops2.rs` for all 127 (the test passes at this
+`REFUSALS` in `tests/mali_deqp_nir/mali_deqp_loops2.rs` for all 127 (the test passes at this
 tip). "Back" is the number of backward `BRANCH*` words in the `expect.json`
 disassembly of the stage that carries the loop (`fs.fragment`, or the
 `vs.varying` program for a vertex loop): the loops Mesa keeps; 0 for a loop
@@ -1043,7 +1043,7 @@ only after it.
   `deqp_loops2_*` references.** All 127 stop first at a loop text
   (`LoopMediump` 63, `GuardMediump` 3, `LoopForm` 1, `LoopVertex` 60: 9.2), because the loop is the first
   site in both walks. Of the 26 `deqp_loops_*` references that
-  `tests/mali_deqp_loops.rs` still refuses, 6 stop on another text now:
+  `tests/mali_deqp_d/mali_deqp_loops.rs` still refuses, 6 stop on another text now:
   `loops_fs_dowhile_if` (`ControlFlow`, "control flow (if, a loop, a return
   before the end)"), `loops_vs_dowhile_uni`, `loops_vs_for_uni` (a vertex
   shader uniform that is not highp: `UniformType`'s fp16 text),

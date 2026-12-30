@@ -1114,7 +1114,7 @@ sections below say where each is read from.
   `LSHIFT_AND.v2i16` and `LSHIFT_OR.v2i16` with a zero shift, as
   `bi_emit_alu` does. Tests: `tests/mali_snir_iand16.rs`. In this tree `atan.rs` builds the
   one-argument overload only and refuses `atan(y, x)`. Tests:
-  `tests/mali_snir_mathfn.rs` (with the landing), `tests/mali_deqp_snir_bodies.rs`.
+  `tests/mali_snir_mathfn.rs` (with the landing), `tests/mali_snir/mali_deqp_snir_bodies.rs`.
 
 #### 6.4.5 Thread storage for scratch
 

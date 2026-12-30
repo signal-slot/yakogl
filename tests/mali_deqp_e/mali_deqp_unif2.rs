@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Byte-compare of the Mali online compiler against the Mesa 26.2.1
 //! references `tools/mali/testdata/deqp_unif2_*` (plan #387, item unif-ref,
-//! `docs/notes/mali-deqp-unif2.md`), in the form of `tests/mali_deqp_intval.rs`.
+//! `docs/notes/mali-deqp-unif2.md`), in the form of `tests/mali_deqp_c/mali_deqp_intval.rs`.
 //! They are the uniform shapes of the dEQP-GLES2 shader pairs that no
 //! `deqp_unitype_*` or `deqp_uniarray_*` reference covers (the note's section
 //! 2 names the existing reference of each other shape). Drawn with

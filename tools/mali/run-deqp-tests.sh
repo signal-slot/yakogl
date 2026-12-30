@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# run-deqp-tests.sh: run the tests/mali_deqp_*.rs host tests, each with the
+# run-deqp-tests.sh: run the tests/mali_deqp_* host tests, each with the
 # feature set its header names (docs/notes/mali-deqp-tests-runner.md).
 #
 # A test target is a single file, tests/mali_deqp_<name>.rs, or a directory,

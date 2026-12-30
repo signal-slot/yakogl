@@ -8,7 +8,7 @@ test. The compiler is not changed and nothing ran on a board. The schedule
 "not ready": `gl_ref.py` was thought unable to bind a matrix attribute, so no
 reference existed. It binds the columns (`--mat-columns`), and in a fragment
 shader the matrix arrives through a varying anyway; the three references are
-drawn and pinned in `tests/mali_deqp_ar4dyn.rs`. The uniform part of AR4 is
+drawn and pinned in `tests/mali_deqp_a/mali_deqp_ar4dyn.rs`. The uniform part of AR4 is
 train 5a's (`mali-arithres-lowering.md` section 5, step 4); this note does not
 edit that file.
 
@@ -132,6 +132,6 @@ train 5a lands, because it edits the same `Frcp`/`hp32` code in `nir_fs.rs`
   a uniform divisor, and `fsunires_highp_mat3_dyn_mul` the same for `*`).
 - The case list is from the NanoPC-T6 result tables (R373), which predate
   later trains; the refusal text per case at the tip is the one
-  `tests/mali_deqp_ar4dyn.rs` pins (`refusals_pinned` names a change).
+  `tests/mali_deqp_a/mali_deqp_ar4dyn.rs` pins (`refusals_pinned` names a change).
 - G310 = G610 was not rechecked for these three references
   (`tools/mali/g310_check.sh` is the tool; `g310-equiv-4` style item).

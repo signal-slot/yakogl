@@ -9,7 +9,7 @@ Nothing under `src/` changed. Every dEQP-GLES2 case whose first refusal at the
 integration tip **`349f989f5392`** (2026-11-28) is `MaliError::ControlFlow`
 or `MaliError::DiscardForm` is put in exactly one step row below. The new
 references are `tools/mali/testdata/deqp_ctrlres_*` (15 pairs), pinned by
-`tests/mali_deqp_ctrlres.rs`. The counts are first refusals of the host
+`tests/mali_deqp_b/mali_deqp_ctrlres.rs`. The counts are first refusals of the host
 measure, never render verdicts. The G310 needs no separate work
 ([`mali-g310-vs-g610.md`](mali-g310-vs-g610.md)).
 
@@ -101,7 +101,7 @@ gains the inflow shapes (`basic_shader.4/41/68`, `fragment.23/39/92`,
 4 gains `vertex.6/79/82` and `combined.30/66`. Step 5 loses `affect_ternary`
 to cf-dead.
 
-## 3. The new references (`tests/mali_deqp_ctrlres.rs`)
+## 3. The new references (`tests/mali_deqp_b/mali_deqp_ctrlres.rs`)
 
 All 15 are refused at the tip with the full `ControlFlow` text ("Valhall:
 control flow (if, a loop, a return before the end) is not lowered yet"),
@@ -263,7 +263,7 @@ twice.
 HOST-ONLY, at `5708331f6` (main after train 5c).
 
 - **Step 2, disc-forms (CT-2): landed.** All six references are byte-equal
-  (`tests/mali_deqp_ctrlflow.rs` `MATCHED`), and so is
+  (`tests/mali_deqp_b/mali_deqp_ctrlflow.rs` `MATCHED`), and so is
   `deqp_varylink_discard` (the words of `disc_basic_dynamic`). Three forms,
   all on the fp16 pairs' route (`nir_fs.rs` `Fs::discard`, `select`):
   - `discard;` as a statement of `main`, or under a condition that folds to

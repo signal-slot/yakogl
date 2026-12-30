@@ -6,7 +6,7 @@
 
 **HOST-ONLY.** Plan #402 item `note-fsint2`. A study note, no compiler change.
 It names the shapes of the five references that `ref-fsint2` merged under
-`tools/mali/testdata/deqp_fsint2_*`, pinned by `tests/mali_deqp_fsint2.rs`.
+`tools/mali/testdata/deqp_fsint2_*`, pinned by `tests/mali_deqp_c/mali_deqp_fsint2.rs`.
 They are the extra fragment-shader integer/boolean references that
 `mali-deqp-fsint.md` (the eight `deqp_fsint_*`) left open, in
 particular the two random cases of its section 5.3. Verdicts are host
@@ -56,7 +56,7 @@ byte for byte `deqp_intval4_logical_or_fs`.
 ## 4. Reproducing
 
 ```sh
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_fsint2
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_c -- mali_deqp_fsint2::
 ```
 
 A lowering that takes a reference moves it to `MATCHED` and drops its

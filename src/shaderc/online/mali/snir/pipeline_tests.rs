@@ -1647,7 +1647,7 @@ fn bindings_of(name: &str) -> Vec<(String, u8)> {
 /// shader again with the link's map (`mali::compile_vs_mapped_blocks`,
 /// which moves the module with `powervr::abi::with_attrib_map`). The map is
 /// the one `attrib_layout` builds when every declared attribute is bound,
-/// as each `.bind` file binds them (tests/mali_deqp_misc3.rs `attrib_map`).
+/// as each `.bind` file binds them (tests/mali_deqp_nir/mali_deqp_misc3.rs `attrib_map`).
 /// No bindings: the module as it is. `Err`: an attribute the bindings do
 /// not name, which `attrib_layout` would place by its free-run rule, or one
 /// no load reads, which it leaves without a location (ES 2.0 2.10.4: not

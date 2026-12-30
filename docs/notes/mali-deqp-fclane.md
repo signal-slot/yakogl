@@ -60,7 +60,7 @@ MESA_SHIM_WORK="$CONNECTED_DEPS_DIR/mesa-shim" tools/mali/deqp_ref.sh \
   (`tools/mali/gl_ref.py` draws once through Mesa's panfrost GLES 2 driver on
   the G610 shim) and `pan_ref_diff.py extract <trace> --draw`. The G310 needs
   no separate reference (`mali-g310-vs-g610.md`).
-- `tests/mali_deqp_fclane.rs` pins them. At the tip **all twenty are refused
+- `tests/mali_deqp_b/mali_deqp_fclane.rs` pins them. At the tip **all twenty are refused
   with exactly the colour-lane text** (`refusals_pinned`), so each byte-compare
   is `#[ignore]`d.
 
@@ -181,7 +181,7 @@ of the item, so the site names are the likely ones):
 
 ## 5. Lowering map, ranked by cases (one session each)
 
-Every step is checked against its references (`tests/mali_deqp_fclane.rs`,
+Every step is checked against its references (`tests/mali_deqp_b/mali_deqp_fclane.rs`,
 `LOWERED`) and the host measure (`tools/mali/deqp-host-measure.sh --filter`)
 for its dEQP groups. A reference whose refusal moves to another text when
 its lane is lowered (the lane's *operation* is another family's) stays in
@@ -253,9 +253,9 @@ the step and compared with section 2's counts.
 
 - `tools/mali/testdata/deqp_fclane_*.{vert,frag,expect.json}`: the twenty
   references (shape names in section 2's `Ref` column).
-- `tests/mali_deqp_fclane.rs`: byte-compare per reference (`#[ignore]`d),
+- `tests/mali_deqp_b/mali_deqp_fclane.rs`: byte-compare per reference (`#[ignore]`d),
   `refusals_pinned`.
-- Run: `cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_fclane`.
+- Run: `cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_b -- mali_deqp_fclane::`.
 
 ## 7. Landed: mechanisms A, B and D's `tex_coord_ramp` (plan #387, item fclane-lower-1)
 
@@ -358,9 +358,9 @@ writes the literal 57.295776 itself would get the same word.
 ### 7.4 Checks
 
 `cargo test --no-default-features --features
-host-test,gpu-mali,shaderc-online,no-shader-table`: `--test mali_deqp_fclane
---test mali_deqp_fclane2 --test mali_deqp_mixcol --test mali_deqp_colourpair
---test mali_glmark2_corpus` and `--lib -- shaderc::online::mali` pass. The
+host-test,gpu-mali,shaderc-online,no-shader-table`: `--test mali_deqp_a --test mali_deqp_b --test mali_deqp_d --
+mali_deqp_fclane:: mali_deqp_fclane2:: mali_deqp_mixcol:: mali_deqp_colourpair::`,
+`--test mali_glmark2_corpus` and `--lib -- shaderc::online::mali` pass. The
 glmark2 corpus was generated first (`tools/hostharness/glmark2/run.sh`), so
 its test compared the 69 shaders: 47 compile, 16 of 33 scenes are
 compile-clean, no verdict moved and the fixture is unchanged. Every

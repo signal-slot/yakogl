@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The dEQP-GLES2 programs left refused as `MaliError::PrecisionUnknown`
-//! after tests/mali_deqp_precunknown.rs (plan #494, S3d NC-PREC-UNKNOWN):
+//! after tests/mali_deqp_d/mali_deqp_precunknown.rs (plan #494, S3d NC-PREC-UNKNOWN):
 //! the front end recorded `Prec::Unknown` for a pow/asin/acos argument
 //! that is not a bare read of an input, a uniform or a transcendental of
 //! one (lower.rs `full_width_args`), and the Mali back end refuses it
@@ -9,7 +9,7 @@
 //! `tools/mali/deqp_ref.sh --instrument shim`; the pairs are verbatim from
 //! `tools/cts/deqp-es2-programs.sh` at VK-GL-CTS 93bca01:
 //!
-//! - `deqp_precunknown_af76` (tests/mali_deqp_precunknown.rs's reference)
+//! - `deqp_precunknown_af76` (tests/mali_deqp_d/mali_deqp_precunknown.rs's reference)
 //!   `random.all_features.fragment.76`: `asin(vec4(-1.5, k, -2, j) - f)`,
 //!   a subtraction of two mediump locals. Their storage is 16-bit, so
 //!   Mesa computes the difference at fp16 whatever NIR folds of it

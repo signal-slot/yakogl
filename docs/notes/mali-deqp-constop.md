@@ -291,7 +291,7 @@ are the constants that refuse. Matrix constant inputs
 ## 7. Lowering plan (one session: lower-constop)
 
 All of it is in `src/shaderc/online/mali/**`, with a host test
-`tests/mali_deqp_constop.rs` byte-compared to the `deqp_constop_*` references
+`tests/mali_deqp_a/mali_deqp_constop.rs` byte-compared to the `deqp_constop_*` references
 (section 8). Order: after #367's `CONST_FOLD`/`ARITH_CONST` lowering. Re-probe
 S1b and S2d first.
 
@@ -511,7 +511,7 @@ so each raise site below is named **by reading** the code against the
 reference's source. The first act of lower-constop is a probe that prints
 every pinned reference's first refusal (`file:line`) and checks this map.
 Paths are `src/shaderc/online/mali/` unless given. Every test of
-`tests/mali_deqp_constop.rs` is ignored today (28 tests, one `REFUSED` row
+`tests/mali_deqp_a/mali_deqp_constop.rs` is ignored today (28 tests, one `REFUSED` row
 each, `refusals_pinned`); a lowering un-ignores a test and deletes its
 `REFUSED` row in the same commit, or repins the row to the next refusal.
 
@@ -938,12 +938,12 @@ That rounds more than once: `pow(1.7, 3.5)` is `0x40ccfc0f` in Mesa,
   constant, the lane is `atanf(x)` through `fold_glsl(Libm::Atan, ..)`
   instead of the `iand`/`ior` sign fix-up of the folded polynomial.
 
-**Tests moved.** `tests/mali_deqp_cfold2.rs`:
+**Tests moved.** `tests/mali_deqp_a/mali_deqp_cfold2.rs`:
 `const_call_transcendental_log2`, `_pow`, `_atan` are byte-equal and
-un-ignored (`MATCHED`). `tests/mali_deqp_arith.rs`:
+un-ignored (`MATCHED`). `tests/mali_deqp_a/mali_deqp_arith.rs`:
 `constexpr_fexp2_fs_highp` (8 cases of
 `shaders.constant_expressions.builtin_functions.exponential.exp2_float_fragment`)
-is byte-equal (`LOWERED`). `tests/mali_deqp_newtext.rs`: the pin of
+is byte-equal (`LOWERED`). `tests/mali_deqp_d/mali_deqp_newtext.rs`: the pin of
 `ftl_struct_in_array_both` moves to "an integer or boolean value"; that
 move came with an earlier lowering on the tip, not with this fold.
 
@@ -984,11 +984,11 @@ that needs a normal half still refuses the infinity (`f16_exact`), so
 `tests/mali_const_rcp16.rs`'s `1.0 / 0.0` stays refused. Mesa keeps the zero
 lane vectorised, with the FAU half infinity `7c00` and a run-time `CSEL`, so
 the `atan` lowering must not fold that lane away; until it lands none of the
-seven is byte-equal. Pins moved: `tests/mali_deqp_constres.rs`
+seven is byte-equal. Pins moved: `tests/mali_deqp_b/mali_deqp_constres.rs`
 (`cfd_trig_fragment_3`, `cfd_allfeat_fragment_40`) and
-`tests/mali_deqp_vsconst2.rs` (`rcp0_atan_zero`, `rcp0_atan_vec4_lanes`) and
-`tests/mali_deqp_intrnd.rs` (`trunc_atan_fs`) to the ARITH text.
-`tests/mali_deqp_constop_rcp16.rs` byte-compares the three
+`tests/mali_deqp_e/mali_deqp_vsconst2.rs` (`rcp0_atan_zero`, `rcp0_atan_vec4_lanes`) and
+`tests/mali_deqp_c/mali_deqp_intrnd.rs` (`trunc_atan_fs`) to the ARITH text.
+`tests/mali_deqp_a/mali_deqp_constop_rcp16.rs` byte-compares the three
 `deqp_cfold2_*_rcp16` references and pins the six `rcp(0)` references at
 ARITH.
 
@@ -1024,11 +1024,11 @@ give 0xc016cbd6, where Mesa's GLSL front end folds the call once to
   result that is not zero or a normal float is refused with `ConstantFold`
   too.
 
-**Tests moved.** `tests/mali_deqp_constop.rs`: `ce_atan_separate_fs` is
-byte-equal, and `REFUSED` is now empty. `tests/mali_deqp_kfold.rs`:
+**Tests moved.** `tests/mali_deqp_a/mali_deqp_constop.rs`: `ce_atan_separate_fs` is
+byte-equal, and `REFUSED` is now empty. `tests/mali_deqp_c/mali_deqp_kfold.rs`:
 `k4_atan2_vec4_fs`, `k4_reflect_vec3_fs`, `k4_refract_float_fs` and
 `k4_refract_vec4_fs` are byte-equal (`LOWERED`). `k4_acos_vec2_fs` is
-re-pinned to `ConstantFold`. `tests/mali_deqp_constprod.rs`:
+re-pinned to `ConstantFold`. `tests/mali_deqp_a/mali_deqp_constprod.rs`:
 `foldcall_reflect_fs` is byte-equal (`LOWERED`), and `foldcall_acos_fs` is
 re-pinned to `ConstantFold`. The two acos references now stop at the fold
 of `build_asin`'s expansion; that is not this item's work.
@@ -1081,7 +1081,7 @@ the second program of its case, formatted from VK-GL-CTS 93bca01's
 `es2fShaderInvarianceTests.cpp` with that precision's arguments, and drawn with
 `tools/mali/deqp_ref.sh --instrument shim`.
 
-**Outcome** (`tests/mali_deqp_constfdot.rs`):
+**Outcome** (`tests/mali_deqp_a/mali_deqp_constfdot.rs`):
 
 - Both highp pairs are byte-equal (`cse0_highp`, `cse3_highp`).
 - The fragment program of all six is byte-equal (`fragment`: each reference's
@@ -1093,7 +1093,7 @@ the second program of its case, formatted from VK-GL-CTS 93bca01's
   then `FMA.v2f16`), while the vertex walk builds them at fp32. That is the
   mediump vertex precision work (M3), not this shape.
 
-`tests/mali_deqp_constres.rs` follows: `cdot_cse0_highp` moves to `LOWERED`
+`tests/mali_deqp_b/mali_deqp_constres.rs` follows: `cdot_cse0_highp` moves to `LOWERED`
 and `cdot_cse3_mediump` to `DIFFERS`, for the same vertex reason.
 
 **glmark2 verdicts:** see the item's report. `mali_glmark2_corpus` was run
@@ -1116,9 +1116,9 @@ a constant and the operation is one of the front end's libm calls (`log2`,
 `mesa_fold::fold_glsl` of the call. A result that is not zero or a normal
 float is refused with `ConstantFold`, as in the fragment walk.
 
-**Tests moved.** `tests/mali_deqp_arith.rs`: `constexpr_flog2_vs_highp` and
+**Tests moved.** `tests/mali_deqp_a/mali_deqp_arith.rs`: `constexpr_flog2_vs_highp` and
 `constexpr_fexp2_vs_highp` are byte-equal (`LOWERED`). In
-`tests/mali_deqp_constrnd.rs`, `sqrt_zero_vs` folds its `log2(35.625)` and
+`tests/mali_deqp_b/mali_deqp_constrnd.rs`, `sqrt_zero_vs` folds its `log2(35.625)` and
 compiles, but it still differs. It moves from the `Arithmetic` pin to
 `DIFFERS`. Mesa rewrites its `sqrt(exp2(a))` into `exp2(0.5 * a)` and folds
 the constants, so it has no `FRSQ.f32` and no `FRCP.f32`. In Mesa's `FMA`
@@ -1143,7 +1143,7 @@ exactly, the half folds into the constant. The result is
 other exponent becomes `exp2(Fmul(0.5, a))`. Either way the shader has one
 `FEXP.f32` and no `FRSQ`/`FRCP` pair.
 
-**Tests moved.** `tests/mali_deqp_constrnd.rs`: `sqrt_zero_vs`
+**Tests moved.** `tests/mali_deqp_b/mali_deqp_constrnd.rs`: `sqrt_zero_vs`
 (`exponential.vertex.99`) is byte-equal. Its `#[ignore]` and its `DIFFERS`
 entry are gone. Every `tests/mali_deqp_*.rs` and `mali_glmark2_corpus` pass.
 

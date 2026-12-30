@@ -14,7 +14,7 @@
 //! (`tools/cts/deqp-es2-programs.sh`): `deqp_c1_vceilsign_<op>_<precision>
 //! _<shape>` is `common_functions.<op>.<precision>_<shape>_vertex`. The
 //! `mediump_float` ones are `deqp_arith_op_common_{ceil,sign}_vs_mediump`
-//! (`tests/mali_deqp_arith.rs`).
+//! (`tests/mali_deqp_a/mali_deqp_arith.rs`).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_c1_vceilsign

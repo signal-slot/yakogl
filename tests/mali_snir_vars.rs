@@ -128,7 +128,7 @@ fn bindings(name: &str) -> Vec<(String, u8)> {
 }
 /// The map `src/gl/program.rs` (`attrib_layout`) builds for these bindings:
 /// every declared attribute bound and read, with the GL type and the columns
-/// its declaration in `vs_src` gives (tests/mali_deqp_misc3.rs `attrib_map`).
+/// its declaration in `vs_src` gives (tests/mali_deqp_nir/mali_deqp_misc3.rs `attrib_map`).
 fn attrib_map(vs_src: &str, binds: &[(String, u8)]) -> ShcAttribMap {
     assert!(binds.len() <= SHC_MAX_DECLARED_ATTRIBS);
     let mut map = ShcAttribMap::ZERO;
@@ -234,7 +234,7 @@ fn stage_of(sh: &ShcShader) -> mali_ref::Stage {
 }
 
 /// The product's pair as the GL core builds it with aliasing bindings
-/// (`src/gl/program.rs`; tests/mali_deqp_misc3.rs `compile_bound`): both
+/// (`src/gl/program.rs`; tests/mali_deqp_nir/mali_deqp_misc3.rs `compile_bound`): both
 /// shaders compile, the vertex shader is compiled again with the
 /// program's attribute map and the fragment shader, then the link. Err is
 /// the first failure's log.

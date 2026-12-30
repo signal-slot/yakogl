@@ -3,7 +3,7 @@
 //! Byte-compare of every `tools/mali/testdata/deqp_vsmix_*` reference (Mesa
 //! 26.2.1 on drm-shim, plan #402 item `ref-vsmix3`,
 //! `docs/notes/mali-deqp-vsmix.md`) against the Mali online compiler, in
-//! the form of `tests/mali_deqp_vsunif.rs`. They are the vertex-shader loop
+//! the form of `tests/mali_deqp_nir/mali_deqp_vsunif.rs`. They are the vertex-shader loop
 //! cases of `dEQP-GLES2.functional.shaders.loops.*` that unrolling unmasks
 //! into another refusal. Plan #402 `unmask-forecast` named two such
 //! refusals: an int uniform, "a uniform other than a float, vec2, vec3,

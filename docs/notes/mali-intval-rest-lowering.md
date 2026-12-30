@@ -313,7 +313,7 @@ compares, of two int compares, and of a 16-bit mask with a 32-bit one.
 `MUX.i32`-style `b2i` and `b2f` as the colour's `MUX.v2i16`, `bool(float)` as
 `FCMP_OR.v2f16.ne.m1`, `bvec(vec)` pairs: all of `deqp_intval_opfs_*`,
 `reslib_*_fs`, `mali-int-alu.md` (op table, 2). They are pinned
-(`tests/mali_deqp_intval.rs`). The only conversion the fragment walk lacks is
+(`tests/mali_deqp_c/mali_deqp_intval.rs`). The only conversion the fragment walk lacks is
 `i2b` of a run-time int (4.1).
 
 ### 4.6 What a lane colour needs from the mask (fclane C, not this item)
@@ -491,7 +491,7 @@ cases' own `.qpa` text (no CTS run was made here, the checkout holds only
 `data/`): they are written after the dEQP-GLES2 generator templates the earlier
 references quote verbatim (`deqp_intval3_*`, `deqp_unif2_*`), in the same
 spelling, so a `random` or hand-written shape says so. They are pinned by
-`tests/mali_deqp_intval4.rs` (`REFUSED` / `LOWERED` / `DIFFERS`, one `#[ignore]`d
+`tests/mali_deqp_c/mali_deqp_intval4.rs` (`REFUSED` / `LOWERED` / `DIFFERS`, one `#[ignore]`d
 byte-compare per reference not yet matched, `refusals_pinned`).
 
 Rows already held by an existing reference were **skipped** (no new draw).
@@ -570,7 +570,7 @@ after step 2 (the note of `mali-fclane-lowering.md` 5.2 says after
 
 ## 9. Tests at risk and a forecast
 
-At risk, all in the pinned set (`tests/mali_deqp_{intval,misc,mixprec,arith,
+At risk, all in the pinned set (`tests/mali_deqp_*/mali_deqp_{intval,misc,mixprec,arith,
 unitype,loops,loops2,uniarray,unif2,fclane}.rs`, `tests.rs`, `corpus-verdicts`):
 step 1 and 2 add arms to a function every fragment int program passes; a
 byte-compare of every `LOWERED` row is the check, not a run of the gate
@@ -610,7 +610,7 @@ of `measure.tsv`.
 Plan #387 item `intval5-ref`. Each mark is mapped to the reference that
 settles it: an existing `deqp_intval3_*` / `deqp_intval4_*` one (section 7) or
 one of the 13 drawn here, `tools/mali/testdata/deqp_intval5_*`, pinned by
-`tests/mali_deqp_intval5.rs`. They were drawn with the Mesa 26.2.1 G610
+`tests/mali_deqp_c/mali_deqp_intval5.rs`. They were drawn with the Mesa 26.2.1 G610
 drm-shim (built into `$CONNECTED_DEPS_DIR/mesa-shim` with `drm_shim_ref.sh
 build`), `tools/mali/deqp_ref.sh <vert> <frag> <prefix> --instrument shim`.
 The pairs are hand-written after the dEQP `uniform_api` / operator templates

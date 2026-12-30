@@ -7,7 +7,7 @@
 Plan #387, item `opform-design` (HOST-ONLY, no board). A design for later
 lowering items. It changes no compiler code. It adds the Mesa 26.2.1
 references `tools/mali/testdata/deqp_opform_*` and their test
-`tests/mali_deqp_opform.rs`.
+`tests/mali_deqp_nir/mali_deqp_opform.rs`.
 
 The text is `MaliError::FsOperandForm`:
 
@@ -42,7 +42,7 @@ Mesa's words are quoted from the `text` of the references' own `.expect.json`.
 4. **What the arithmetic design already plans.** Step 4 of
    `docs/notes/mali-arith-lowering.md` (the pair trees, A4a/A4b in
    `docs/notes/mali-lowering-schedule.md`) names most of the forms. Its
-   references in `tests/mali_deqp_arith.rs` pin 10 of the 15 classes below
+   references in `tests/mali_deqp_a/mali_deqp_arith.rs` pin 10 of the 15 classes below
    (O1, plus `Op@AddB`, `HalfSwapped@Output` and the `b2f` mask). The
    **residue** is the forms no design names:
    - vec3 `min`/`max`/`clamp` with non-constant bounds (A4a lowered only
@@ -110,7 +110,7 @@ The CTS sources are a sparse clone at 93bca01
 
 The 169 first-refusal cases still at the text. A case with two productions
 counts under the later step (section 5). "Arith" names the reference in
-`tests/mali_deqp_arith.rs` that already pins the form, if any. "Here" names
+`tests/mali_deqp_a/mali_deqp_arith.rs` that already pins the form, if any. "Here" names
 the reference this item adds.
 
 | Class | Production(s) / site | What the shader does | Cases | dEQP groups (cases) | Arith ref | Here |
@@ -246,7 +246,7 @@ Notes on the steps:
   arithmetic design names for step 4: `tests/mali_fs_arith.rs`,
   `tests/mali_fragment_random.rs`, the glmark2 corpus
   (`tests/mali_glmark2_corpus.rs`, `MKVEC.v2i16` order),
-  `tests/mali_deqp_mixprec.rs` and `tests/mali_fs_operand.rs`.
+  `tests/mali_deqp_d/mali_deqp_mixprec.rs` and `tests/mali_fs_operand.rs`.
   `ADMITTED`'s own test is `the_fragment_productions_are_the_references`
   (`tests.rs`): it must list every new production's reference.
 - **O3, O6 and O8 are small.** They are admission plus a source modifier
@@ -280,7 +280,7 @@ Notes on the steps:
 with `.license` files naming the dEQP case. They were drawn with
 `tools/mali/deqp_ref.sh --instrument shim` and are identical on the G310v2
 (`tools/mali/g310_check.sh 'deqp_opform_*'`: 12 identical, 0 differ).
-`tests/mali_deqp_opform.rs` has the feature set
+`tests/mali_deqp_nir/mali_deqp_opform.rs` has the feature set
 `--no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table`:
 
 - one ignored byte-compare test per reference;
@@ -367,7 +367,7 @@ at "a fragment varying load or conversion"; `rnd_splat18` at
   for them (the gate-off list above): they need the pair graph built from
   Mesa's per-read narrowing (section 5's note). `deqp_intrnd_dead_cond_fs`
   (`Mk@MulB` under a uniform's word, byte-equal with the gate off) is left
-  to its own test's owner (`tests/mali_deqp_intrnd.rs`).
+  to its own test's owner (`tests/mali_deqp_c/mali_deqp_intrnd.rs`).
 
 ## 10. Landed (plan #387, item `mali-train-3c`)
 
@@ -440,6 +440,6 @@ are O4 to O8 of section 5; each has its own commit. Every
   read by `MUX.v2i16`; a compare whose operand is a sum taken as a source
   modifier, and `CSEL.u32` on the fp32 varying words narrowed after). Not
   attempted in this item.
-- `rnd_swz4` of `tests/mali_deqp_mixprec2.rs` reaches this text since
+- `rnd_swz4` of `tests/mali_deqp_d/mali_deqp_mixprec2.rs` reaches this text since
   mixprec2 M2-1 (`Mk@AddA` and `Op@AddB` at the gate: O1's and O2's forms).
 

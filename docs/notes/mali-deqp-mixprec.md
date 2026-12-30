@@ -243,7 +243,7 @@ real behaviour (`link::VaryingConsts`), so keep the dEQP VS as it is and
 record the folded form.
 
 Lowering, in this order, each byte-compared in a new
-`tests/mali_deqp_mixprec.rs` (header feature set
+`tests/mali_deqp_d/mali_deqp_mixprec.rs` (header feature set
 `host-test,gpu-mali,shaderc-online,no-shader-table`):
 
 1. **V1, the rotated colour** (54 cases, smallest change). In
@@ -386,7 +386,7 @@ the integration tip `bd421fef367d3b75995f4c0fb621832302d5e261`. Every file
 line below is at that commit (sections 1 to 6 quote 38ad30eb: `nir_fs.rs`
 moved by about +5 lines in the part this family uses). Status of the
 evidence: the eight first refusals in 7.1 were run
-(`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_mixprec -- --include-ignored`:
+(`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_d -- mali_deqp_mixprec:: --include-ignored`:
 all eight reference tests fail with exactly the pinned texts, and
 `refusals_pinned` passes). **The code site of each refusal and "what comes
 next" were read from the code, not run under a probe**: this session could
@@ -549,13 +549,13 @@ varying load the reference lacks), like the intval note's `rsg_constbool_vs`
 (`mali-deqp-intval.md`, risks (e)). Compare them with the unit tests'
 `check_linked` (`tests.rs:525` `compile_linked`: `fs_constants`,
 `compile_fs_for_vs`, `compile_vs_for_reads`) added to
-`src/shaderc/online/mali/tests.rs`, and keep `tests/mali_deqp_mixprec.rs`'s
+`src/shaderc/online/mali/tests.rs`, and keep `tests/mali_deqp_d/mali_deqp_mixprec.rs`'s
 `cmp*` tests `#[ignore]`d with that reason (their pin still names the
 standalone refusal, which moves with step 2). Add a unit assertion that the
 standalone compile of each `cmp*` fragment shader no longer refuses (that
 is what glCompileShader, and so the dEQP case, needs). `rot1` and `rot3`
 need none of this (no constant varying) and compare in
-`tests/mali_deqp_mixprec.rs` as they are.
+`tests/mali_deqp_d/mali_deqp_mixprec.rs` as they are.
 
 1. **V1: the rotated colour's conversions.** Turns byte-equal: `rot1`,
    `rot3`. Unblocks 54 cases (13 Fail + 41 NotSupported). Functions
@@ -657,7 +657,7 @@ need none of this (no constant varying) and compare in
    :4507; the line stays reachable for a real mix (a highp varying beside
    an fp32 select). Give it its own `MaliError` (a variant in mod.rs:146's
    list, :343's table and :427's text, with a `GAPS` line) so the tally
-   tells the two apart. The pins in `tests/mali_deqp_*.rs`,
+   tells the two apart. The pins in `tests/mali_deqp_*/mali_deqp_*.rs`,
    `tools/cts/mali-family-refusals.txt` and the `refusals.tsv` readers
    (`mali-deqp-tally.py`, owned by plan #373) name the old text: **do not add
    a variant unless those move in the same commit**. No case unblocked.
@@ -695,7 +695,7 @@ there (7.1's shapes). Leave them to a later reference.
 - **Tests that pin what this map changes:**
   `src/shaderc/online/mali/mixprec_tests.rs` (three `MixedPrecision`
   verdicts, all on a highp shader: they stay) and
-  `tests/mali_deqp_mixprec.rs` (`PINNED` and the `#[ignore]`s; item
+  `tests/mali_deqp_d/mali_deqp_mixprec.rs` (`PINNED` and the `#[ignore]`s; item
   `map-misc` re-pins the eight family tests, so read the file at the
   latest main).
 
@@ -705,7 +705,7 @@ Item `lower-mixprec` (plan #377), 2026-11-18, on main 5bd67e35 (after
 `lower-intval-1`, ab9cde96, and `constop`, 0fd576ea). Host only; the board
 is not run.
 
-- **Byte-equal to Mesa 26.2.1** (`tests/mali_deqp_mixprec.rs`, `MATCHED`):
+- **Byte-equal to Mesa 26.2.1** (`tests/mali_deqp_d/mali_deqp_mixprec.rs`, `MATCHED`):
   all eight. The first session (below) made `cmpf`, `cmpv2`, `rot1` and
   `rot3` byte-equal; the second (8.1) made `cmpv3`, `cmpv4`, `cmptex` and
   `cmpmat2` byte-equal, so `DIFFERS` is empty and no test is ignored.
@@ -721,7 +721,7 @@ is not run.
   still refused. This makes `fsload_mk_pair` byte-equal, so it moves from
   the refusal list to the colour-conversion test in `tests.rs`, and
   `fsload_disc_col` remains the `FsVaryingLoad` probe. In
-  `tests/mali_deqp_constop.rs`, `loops_for_basic_mediump_float_fs` becomes
+  `tests/mali_deqp_a/mali_deqp_constop.rs`, `loops_for_basic_mediump_float_fs` becomes
   byte-equal. `loops_while_basic_highp_float_fs` moves on to the
   `MixedPrecision` refusal, which is a real mix.
 - **Steps 2 and 3 (M1).** These are in `walk_nodes`, `Fs::cmp_select` and

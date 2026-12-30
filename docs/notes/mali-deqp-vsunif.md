@@ -13,7 +13,7 @@ section M), `MaliError::UniformType`:
 It grew from 362 Fail at `37305608` to 371 Fail (plus 92 NotSupported) at
 `8ff01055`. This item makes references only; it changes no code. The
 references are `tools/mali/testdata/deqp_vsunif_*` and their test is
-`tests/mali_deqp_vsunif.rs`. Every count here is **HOST-ONLY**: a compile
+`tests/mali_deqp_nir/mali_deqp_vsunif.rs`. Every count here is **HOST-ONLY**: a compile
 and link outcome measured on this host. None of it was run on the board.
 
 ## 1. The measure
@@ -156,7 +156,7 @@ As a self-check, this shim redrew `deqp_unif2_vs_int_uniform` and
 set every uniform (`--uniform-values`: value index k gives 16 (k + 1) + c),
 struct members one by one. The struct references (`struct_cmp`,
 `struct_int`, `struct_dynidx`) are therefore compared with their members'
-values. `tests/mali_deqp_vsunif.rs` calls `mali_ref::differences_members(..,
+values. `tests/mali_deqp_nir/mali_deqp_vsunif.rs` calls `mali_ref::differences_members(..,
 true)` for them, because they are not in `mali_ref::STRUCT_VALUES`.
 
 At `e65567ea` all eight are refused with exactly the refusal above. They
@@ -230,7 +230,7 @@ transform.
 ## 6. For the lowering (`lower-vsunif`)
 
 Ranked by cases. Each one moves its reference from `REFUSED` to `MATCHED`
-in `tests/mali_deqp_vsunif.rs` and removes its `#[ignore]` in the same
+in `tests/mali_deqp_nir/mali_deqp_vsunif.rs` and removes its `#[ignore]` in the same
 commit:
 
 1. `random_dead_int` (111): dead-code elimination of int uniform reads
@@ -255,7 +255,7 @@ forms 12) are lowered with their own references and tests.
 The refusal this note takes, `MaliError::UniformType` in the vertex walk,
 is gone at the tip (`696d5be3`): plan #387's `5e1feec9` (`intval-vs16`,
 step vs16-2) removed the vertex walk's `int` refusal. None of the eight
-references is refused with it now, and `tests/mali_deqp_vsunif.rs` pins
+references is refused with it now, and `tests/mali_deqp_nir/mali_deqp_vsunif.rs` pins
 their new states. HOST-ONLY:
 
 | reference | state | detail |
@@ -277,7 +277,7 @@ check. The references are unchanged.
 ## 8. `lower-vsunif` (plan #402)
 
 `struct_int` is byte-equal (HOST-ONLY, on `7153ca84`) and is in `MATCHED`
-of `tests/mali_deqp_vsunif.rs`. It was refused only because the vertex
+of `tests/mali_deqp_nir/mali_deqp_vsunif.rs`. It was refused only because the vertex
 walk's precision check (`src/shaderc/online/mali/mod.rs`, the loop over the
 block's uniforms before `MaliError::UniformPrecision`) counted a uniform as
 a struct member only when `uniform_precision` could look up its
@@ -289,7 +289,7 @@ an array on its path whose precision is unknown stays refused:
 `deqp_unif2_arr_struct_array`'s `s[0].b[1].b[0]` compiles with that check
 dropped, but not to Mesa's program (Mesa narrows those members with
 `FADD.f32 r0.h0, u7.w1, 0x0.neg` and `FMA.v2f16`, and the FAU words from
-`u5.w3` on are ours 0), so it keeps its refusal in `tests/mali_deqp_unif2.rs`.
+`u5.w3` on are ours 0), so it keeps its refusal in `tests/mali_deqp_e/mali_deqp_unif2.rs`.
 
 What is left, unchanged:
 

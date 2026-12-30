@@ -5,7 +5,7 @@
 **Status: design, no code.** Plan #387 item `fmaloc-design`; the implementation items are the
 steps of section 4, to be filed by the planner. It reads the 15 Mesa 26.2.1 references
 `tools/mali/testdata/deqp_fmaloc_{fma,tc}_*` that [`mali-deqp-fmaloc.md`](mali-deqp-fmaloc.md)
-(item `fmaloc-ref`) pins as refused in `tests/mali_deqp_fmaloc.rs`, and the compiler
+(item `fmaloc-ref`) pins as refused in `tests/mali_deqp_b/mali_deqp_fmaloc.rs`, and the compiler
 (`src/shaderc/online/mali/`, read only) at `5cb80624`. It changes neither. The seven
 `deqp_fmaloc_tk_*` references are `MaliError::TexKind` (a bias or a projection, not
 `TexCoord`) and are outside this note (section 6).
@@ -240,8 +240,8 @@ Ranked by the cases of the shapes the step finishes (pinned counts; the bound of
 the cases it *moves*, as in the arith note: a random case finishes only when every op in it is
 lowered). Each step names its references, its host forecast and its checks; all steps run
 `cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table
---test mali_deqp_fmaloc` with the un-ignored tests, and re-pin
-`tests/mali_deqp_fmaloc.rs`'s `REFUSALS` entries.
+--test mali_deqp_b -- mali_deqp_fmaloc::` with the un-ignored tests, and re-pin
+`tests/mali_deqp_b/mali_deqp_fmaloc.rs`'s `REFUSALS` entries.
 
 | Rank | Step | Shapes (cases) | Host forecast | dEQP groups unblocked |
 |---|---|---|---:|---|
@@ -337,7 +337,7 @@ a verdict may only move forward (to `ok`), a change in place is a regression.
 ## 5a. Measured sites at a7260420
 
 Measured, not read: a scratch test (not committed) compiled every `tools/mali/testdata/deqp_fmaloc_*`
-reference through the Mali online compiler as `tests/mali_deqp_fmaloc.rs` does (features
+reference through the Mali online compiler as `tests/mali_deqp_b/mali_deqp_fmaloc.rs` does (features
 `host-test,gpu-mali,shaderc-online,no-shader-table`), with every `Err(MaliError::{FusedMultiplyAdd,
 TexCoord,TexKind})` temporarily made to print its own `file:line` and, for `tc_2d_scalar`, the
 coordinate lanes' `Val`. The instrumentation was reverted; nothing under `src/` or `tests/` changed.
@@ -397,5 +397,5 @@ steps 1 and 4 (cube directions), the `tc_2d_scalar` step above, and T2 (`tk_*`).
   (`mali-deqp-fmaloc.md` section 1).
 - The two `attribute_location.bind_aliasing.max_cond_vec{2,3}` `Defect(Encode)` cases are not
   a lowering gap.
-- `tests/mali_deqp_fmaloc.rs` is not yet in the `tools/check.sh` list of `mali_deqp_*` files
+- `tests/mali_deqp_b/mali_deqp_fmaloc.rs` is not yet in the `tools/check.sh` list of `mali_deqp_*` files
   (`tools/check.sh:2456-2460`); the first step to land adds it.

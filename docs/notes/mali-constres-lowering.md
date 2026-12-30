@@ -8,7 +8,7 @@
 under `src/` changed. Measured at the integration tip
 **`349f989f5392bea65c20e7663289e86481e521e0`** (2026-11-28; it contains
 train 3a). The new references are `tools/mali/testdata/deqp_constres_*`,
-pinned by `tests/mali_deqp_constres.rs`. Mesa paths are relative to `src/` of
+pinned by `tests/mali_deqp_b/mali_deqp_constres.rs`. Mesa paths are relative to `src/` of
 the 26.2.1 tree.
 
 Section 19.1 of `docs/notes/mali-deqp-families.md` (at `e9033663`) counts the
@@ -162,15 +162,15 @@ references and the 108 case programs give:
   `constres_nsz_basic_expression_fragment_4`) move to `Defect(LaneCycle)`.
 - Nothing else moves.
 
-`tests/mali_deqp_constres.rs` takes these as each row's alternatives: a text,
+`tests/mali_deqp_b/mali_deqp_constres.rs` takes these as each row's alternatives: a text,
 or `EQUAL` (a byte-equal compile). Its `refusals_pinned` therefore passes at
 the tip and with them merged (both were run). It fails when a reference
 moves anywhere else.
 
 ## 6. The test
 
-`tests/mali_deqp_constres.rs`:
-`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_constres`.
+`tests/mali_deqp_b/mali_deqp_constres.rs`:
+`cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_b -- mali_deqp_constres::`.
 
 - 21 reference tests, all `#[ignore]` (refused at the tip).
   `references_parse` checks the files, the `.license` pair, the trace name and
@@ -193,4 +193,4 @@ moves anywhere else.
 > fold's depth cap 2, CR-5 a zero constant sum 2 and CR-6 the select
 > distribution 1. 21 new Mesa 26.2.1 references are in
 > `tools/mali/testdata/deqp_constres_*`, pinned by
-> `tests/mali_deqp_constres.rs`. Details: `docs/notes/mali-constres-lowering.md`.
+> `tests/mali_deqp_b/mali_deqp_constres.rs`. Details: `docs/notes/mali-constres-lowering.md`.

@@ -7,7 +7,7 @@
 Plan #387, item mixprec2-design. This is a design note. Nothing under
 `src/` changes. It adds ten Mesa 26.2.1 references
 (`tools/mali/testdata/deqp_mixprec2_*`), pinned refused by
-`tests/mali_deqp_mixprec2.rs`, and this note.
+`tests/mali_deqp_d/mali_deqp_mixprec2.rs`, and this note.
 
 Read first: `mali-mixcol-lowering.md` (its step 3, "MX3", is the
 declared-highp half of this family; its sections 7 and 8 hold the measured
@@ -84,7 +84,7 @@ below are from it. The refusal has two kinds of site:
   this branch.
 * **The train.** The same 65 pairs compiled at intval-rest's result
   commit `224cc3f7`: all 65 still refuse with this text. The train does not
-  reach this family, and the pins of `tests/mali_deqp_mixprec2.rs` hold in
+  reach this family, and the pins of `tests/mali_deqp_d/mali_deqp_mixprec2.rs` hold in
   either merge order.
 
 ### The 65 cases, by site
@@ -219,7 +219,7 @@ not live, so the walk never sees its operands.
 * Groups: `random.texture.fragment`, `random.scalar_conversion.*`,
   `random.trigonometric.fragment`, `random.swizzle.fragment`,
   `random.comparison_ops.fragment`, `random.exponential.fragment`.
-* At risk: `tests/mali_deqp_mixcol.rs` (`f2i_rnd`'s zero product is not
+* At risk: `tests/mali_deqp_d/mali_deqp_mixcol.rs` (`f2i_rnd`'s zero product is not
   this) and `tests/mali_fragment_random.rs`.
   `tests/mali_glmark2_corpus.rs` is safe: no glmark2 shader stores
   `gl_FragColor` twice.
@@ -339,7 +339,7 @@ holds now: none can start before it lands.
 
 ```text
 # the test (every reference loads, every refusal pinned)
-cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_mixprec2
+cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_d -- mali_deqp_mixprec2::
 # a reference (MESA_SHIM_WORK defaults to $CONNECTED_DEPS_DIR/mesa-shim)
 tools/mali/deqp_ref.sh <case>.vert <case>.frag tools/mali/testdata/deqp_mixprec2_<shape> --instrument shim
 # G310 against G610
@@ -485,7 +485,7 @@ Results:
   `deqp_mixprec5_length_vec3`; `deqp_mixres_hp_sqrt_float` and
   `hp_sqrt_vec4`; `deqp_irindex_sqrt_op_value`.
 - Compile with other words than Mesa's (pinned `Differs` in
-  `tests/mali_deqp_mixres.rs`):
+  `tests/mali_deqp_d/mali_deqp_mixres.rs`):
   - (`deqp_mixres_hp_fract_vec3` (`fract(v_in0.zxy)`) was here: the same 18
     words in another order. Mesa's NIR has `ffloor` of all three lanes,
     then the three `fadd`s, then the three `f2f16`s, in lane order

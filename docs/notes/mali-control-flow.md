@@ -595,7 +595,7 @@ two of them away (docs/notes/mali-ideas.md section 2, reference
 
 Byte-equal: gm2_cf_earlyret_vs's position and varying programs
 (`tests/mali_ideas.rs`); `deqp_ctrlflow_vs_nested` (an `if (false)`
-under a kept `if`, `tests/mali_deqp_ctrlflow.rs`) stays byte-equal through
+under a kept `if`, `tests/mali_deqp_b/mali_deqp_ctrlflow.rs`) stays byte-equal through
 `vs_const_cond`. Still refused: two kept
 `if`s nested (Mesa flattens the inner first, then the outer when the count
 allows; no reference), a side over the limit after its folds, and every

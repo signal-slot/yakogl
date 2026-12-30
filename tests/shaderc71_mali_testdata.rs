@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The dEQP-GLES2 vertex/fragment pairs of `tools/mali/testdata` (the shapes
-//! `tests/mali_deqp_*.rs` measure the Mali back end on) through the V3D online
+//! `tests/mali_deqp_*/mali_deqp_*.rs` measure the Mali back end on) through the V3D online
 //! back ends: the 4.2 one (Raspberry Pi 4, compile and link as
 //! `tests/v3d_online_corpus.rs` does) and the 7.1 one (Raspberry Pi 5,
 //! `chain71::compile_program71` as `tests/v3d71_online_corpus.rs` does).
